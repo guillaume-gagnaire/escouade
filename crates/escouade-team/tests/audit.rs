@@ -21,6 +21,7 @@ both!(
     with_a_machine_the_key_is_the_machines_alone,
     the_key_turns_when_an_emitter_leaves,
     offline_the_facts_wait_and_go_once,
+    the_audit_switched_on_by_an_emitter_alone_lets_the_facts_go,
 );
 
 fn lock_refused(key: &str) -> Fact {
@@ -295,4 +296,49 @@ async fn offline_the_facts_wait_and_go_once(backend: Backend) {
     assert!(got.dropped.is_empty());
     drop((pa, pb));
     w.finish().await;
+}
+
+/// AU-4: a station drops nothing until an emitter switched the audit on; a member does not switch it; switched off,
+/// nothing is queued again (what went stays gone). The key is drawn before Bob joins, as in the app: Bob, who did not
+/// live that epoch, takes it from the administrators of now.
+async fn the_audit_switched_on_by_an_emitter_alone_lets_the_facts_go(backend: Backend) {
+    let w = World::on(&backend).await;
+    let (pa, pb) = (w.place(), w.place());
+    let mut alice = w.create(&pa, member(1)).await;
+    assert_eq!(sync(&mut alice).await.epoch, Some(1), "drawn before Bob");
+    let mut bob = w.join(&mut alice, &pb, member(2), Role::Member).await;
+    sync(&mut alice).await;
+    let b = sync(&mut bob).await;
+    assert!(!b.on, "off until an emitter says so");
+    assert_eq!(
+        audit::note(&bob, &lock_refused("agents.zebrakey"), 1).unwrap(),
+        None
+    );
+    assert_eq!(audit::view(&bob).unwrap().pending, 0, "nothing waits");
+    assert!(
+        audit::switch(&mut bob, true).await.is_err(),
+        "a member does not switch it"
+    );
+
+    assert!(audit::switch(&mut alice, true).await.unwrap().on);
+    let b = sync(&mut bob).await;
+    assert!(b.on, "every member sees it on");
+    assert_eq!(
+        (b.epoch, b.refused),
+        (Some(1), 0),
+        "the key of an epoch Bob did not live"
+    );
+    let id = audit::note(&bob, &lock_refused("agents.zebrakey"), 2)
+        .unwrap()
+        .expect("queued");
+    assert_eq!(sync(&mut bob).await.sent[0].id, id);
+    let got = audit::take(&mut alice).await.unwrap();
+    assert_eq!(got.facts.len(), 1);
+
+    assert!(!audit::switch(&mut alice, false).await.unwrap().on);
+    assert!(!sync(&mut bob).await.on);
+    assert_eq!(
+        audit::note(&bob, &lock_refused("agents.zebrakey"), 3).unwrap(),
+        None
+    );
 }

@@ -37,6 +37,36 @@ pub struct SettingsDraft {
     pub need: usize,
 }
 
+/// A sensitive key or a command of the team accepted (or its consent taken back) on this device: to the team's audit
+/// when it is on (AU-4), the key alone for a sensitive one, the program and fingerprint of a command.
+fn audit_answer(t: &escouade_team::Team, key: &str, view: &View, accepted: bool) {
+    use escouade_team::settings::{Classify, Sort};
+    let value = view.effective.accepted.get(key).or_else(|| {
+        view.effective
+            .pending
+            .iter()
+            .find(|p| p.key == key)
+            .map(|p| &p.value)
+    });
+    let fact = match CORE_KEYS.sort(key) {
+        Some(Sort::Sensitive) => crate::teamaudit::sensitive(key, accepted),
+        Some(Sort::Executable) => crate::teamaudit::command(
+            accepted,
+            key,
+            &value
+                .map(crate::teamaudit::command_text)
+                .unwrap_or_default(),
+            "team",
+        ),
+        _ => None,
+    };
+    if let Some(f) = fact {
+        if let Err(e) = escouade_team::audit::note(t, &f, crate::model::now_ms()) {
+            log::info!("teams: an audit fact not noted: {}", say(&e));
+        }
+    }
+}
+
 /// What the window says of a line of what never enters.
 pub fn never_line(hit: &settings::NeverHit) -> String {
     use settings::Never;
@@ -284,13 +314,16 @@ impl Teams {
         let team = self.team(id)?;
         let view = {
             let t = team.lock().await;
-            settings::consent(&t, &CORE_KEYS, part, key, fingerprint).map_err(|e| match e {
-                escouade_team::Error::Refused(_) => tr!(
-                    "Ce réglage a changé depuis : relis-le.",
-                    "This setting changed since: read it again."
-                ),
-                e => say(&e),
-            })?
+            let view =
+                settings::consent(&t, &CORE_KEYS, part, key, fingerprint).map_err(|e| match e {
+                    escouade_team::Error::Refused(_) => tr!(
+                        "Ce réglage a changé depuis : relis-le.",
+                        "This setting changed since: read it again."
+                    ),
+                    e => say(&e),
+                })?;
+            audit_answer(&t, key, &view, true);
+            view
         };
         self.put_settings(id, view, false);
         self.settings_of(id).await
@@ -307,7 +340,9 @@ impl Teams {
         let team = self.team(id)?;
         let view = {
             let t = team.lock().await;
-            settings::withdraw(&t, &CORE_KEYS, part, key).map_err(|e| say(&e))?
+            let view = settings::withdraw(&t, &CORE_KEYS, part, key).map_err(|e| say(&e))?;
+            audit_answer(&t, key, &view, false);
+            view
         };
         self.put_settings(id, view, false);
         self.settings_of(id).await

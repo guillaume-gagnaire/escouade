@@ -150,6 +150,9 @@ enum KeyEntry {
     },
     /// Wraps of the key of `epoch` for emitters that came after it.
     Wrap { epoch: u64, wraps: Vec<Wrap> },
+    /// The audit of the team switched on or off (AU-4, §6.2: « l'audit est allumé », which every member sees), by an
+    /// emitter: the machine that emits it, or the administrator's device that holds it. Off, a station drops nothing.
+    Switch { on: bool },
 }
 
 impl keyring::Entry for KeyEntry {
@@ -166,6 +169,7 @@ impl keyring::Entry for KeyEntry {
                 wraps,
             },
             KeyEntry::Wrap { epoch, wraps } => Step::Wrap { epoch, wraps },
+            other @ KeyEntry::Switch { .. } => return Err(other),
         })
     }
 
@@ -205,6 +209,8 @@ struct State {
     dropped: u64,
     /// The last facts that went, the newest last.
     sent: VecDeque<StationFact>,
+    /// The audit of the team is on, as the last [`KeyEntry::Switch`] of an emitter says (off until one does).
+    on: bool,
     /// An emitter's: where it stopped reading the facts, and the ids it took.
     facts_cursor: u64,
     taken: VecDeque<String>,
@@ -216,6 +222,8 @@ struct State {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct View {
+    /// The audit of the team is on (AU-4): only then does a station drop its facts ([`note`]).
+    pub on: bool,
     /// The epoch of the emitters' key, when there is one.
     pub epoch: Option<u64>,
     /// This device holds the key (an emitter's).
@@ -320,30 +328,53 @@ fn emitter_at(team: &Team, epoch: u64, who: &Identity) -> bool {
         .filter(|i| i.kind == DeviceKind::Device)
         .map(|i| (i.member, i.device.0))
         .collect();
-    let admins = team.admins_at(epoch);
+    // An epoch this device did not live (it came after: a member's device that joined once the key was drawn) has no
+    // administrators known here: those of now, as the costs' key judges it (`costs::by_an_administrator`).
+    let admins = match team.admins_at(epoch) {
+        Some(then) => then.clone(),
+        None => team
+            .members()
+            .map(|ms| {
+                ms.into_iter()
+                    .filter(|(_, r, _)| *r == Role::Admin)
+                    .map(|(m, _, _)| m)
+                    .collect()
+            })
+            .unwrap_or_default(),
+    };
     emitters_among(
         devices.iter().copied(),
         |m| team.is_machine(m),
-        |m| admins.is_some_and(|a| a.contains(m)),
+        |m| admins.contains(m),
     )
     .get(&hex::encode(who.device.0))
         == Some(&hex::encode(who.member.0))
 }
 
 async fn read_keys(team: &Team, state: &mut State) -> Result<(), Error> {
-    keyring::read_keys::<Audit, KeyEntry>(
+    let mut on = state.on;
+    let read = keyring::read_keys::<Audit, KeyEntry>(
         team,
         KEY_STREAM,
         &mut state.ring,
         &emitter_at,
-        &mut |_| false,
+        &mut |e| match e {
+            KeyEntry::Switch { on: o } => {
+                on = o;
+                true
+            }
+            _ => false,
+        },
     )
-    .await
+    .await;
+    state.on = on;
+    read
 }
 
 fn view_of(state: &State, emitters: &BTreeMap<String, String>, me: &str) -> View {
     let cur = state.ring.current();
     View {
+        on: state.on,
         epoch: cur.map(|(e, _)| e),
         holds: state.ring.holds(),
         emitter: emitters.contains_key(me),
@@ -370,6 +401,31 @@ pub fn queue(team: &Team, fact: &Fact, at: i64) -> Result<String, Error> {
     push(&mut state, fact);
     team.save_extra(STATE, &state)?;
     Ok(id)
+}
+
+/// A fact of this station, put in the queue only when the audit of the team is on (as last read): the facts of a team
+/// that did not switch it on never leave the station. Gives the fact's id, None when the audit is off.
+pub fn note(team: &Team, fact: &Fact, at: i64) -> Result<Option<String>, Error> {
+    if !load(team)?.on {
+        return Ok(None);
+    }
+    queue(team, fact, at).map(Some)
+}
+
+/// Switches the audit of the team on or off (AU-4; AU-5 writes it from its machine or the administrator's screen): an
+/// emitter's device alone (the server refuses a member this stream, and every device an entry of a non-emitter).
+pub async fn switch(team: &mut Team, on: bool) -> Result<View, Error> {
+    let emitters = emitters(team)?;
+    if !emitters.contains_key(&me(team)) {
+        return Err(Error::Refused(
+            "only a device that emits the audit switches it".into(),
+        ));
+    }
+    let payload = seal_entry(team, KEY_STREAM, &KeyEntry::Switch { on })?;
+    team.client()
+        .append_project(&KEY_STREAM.0, &payload)
+        .await?;
+    read(team).await
 }
 
 /// A fact at the end of the queue; past [`MAX_QUEUE`], the oldest falls and is counted.

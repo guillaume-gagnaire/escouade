@@ -1309,7 +1309,11 @@ pub(super) fn approve_ticket(
         },
     )?;
     let since = wait::since(core, &t);
-    core.ticket_approve_detached(&t.id).map_err(refusal)?;
+    core.ticket_approve_detached_by(
+        &t.id,
+        crate::teamaudit::Decider::of(core.overseer_calls(caller)),
+    )
+    .map_err(refusal)?;
     // Counted in the usage statistics once it started, as the window's.
     core.track(Event::TicketApproved);
     answer(core, &t.id, since)
@@ -1352,9 +1356,13 @@ pub(super) async fn reject_ticket(
         "{said} (sent back by {origin} through Escouade)"
     );
     let since = wait::since(core, &t);
-    core.ticket_reject(&t.id, &comment)
-        .await
-        .map_err(|e| unsent(core, &t, e))?;
+    core.ticket_reject_by(
+        &t.id,
+        &comment,
+        crate::teamaudit::Decider::of(core.overseer_calls(caller)),
+    )
+    .await
+    .map_err(|e| unsent(core, &t, e))?;
     answer(core, &t.id, since)
 }
 
@@ -1771,6 +1779,18 @@ pub(super) async fn create_agent(
             })
             .and_then(|()| effort.as_deref().map_or(Ok(()), |e| locks.check_effort(e)));
         if let Err(e) = judged {
+            // Said to the audit of the project's team (AU-4): the key that refused it, never what was asked.
+            let key = if locks.check_engine(engine.as_str()).is_err() {
+                crate::locks::HARNESSES
+            } else if effort
+                .as_deref()
+                .is_some_and(|e| locks.check_effort(e).is_err())
+            {
+                crate::locks::MAX_EFFORT
+            } else {
+                crate::locks::MODELS
+            };
+            core.audit_project(&project.id, crate::teamaudit::lock_refused(&[key], "mcp"));
             return Err(ToolError::Refused(format!("{e:#}")));
         }
     }
@@ -2159,8 +2179,20 @@ pub(super) fn answer_permission(
     // Under its author's name: the card and, for a refusal, Claude are told who answered.
     let origin = activity::caller_name(core, Some(caller));
     let decision = a.decision.name();
-    core.answer_permission_by(&found.id, &request, decision, message, Some(&origin))
-        .map_err(|e| not_answered(core, &found, &request, e))?;
+    let decider = if core.overseer_calls(caller) {
+        crate::teamaudit::Decider::Overseer
+    } else {
+        crate::teamaudit::Decider::Member
+    };
+    core.answer_permission_as(
+        &found.id,
+        &request,
+        decision,
+        message,
+        Some(&origin),
+        decider,
+    )
+    .map_err(|e| not_answered(core, &found, &request, e))?;
     json(&json!({
         "id": found.id, "name": found.name, "request": request, "decision": decision,
     }))

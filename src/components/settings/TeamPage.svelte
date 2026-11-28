@@ -10,6 +10,7 @@
   import Row from './Row.svelte';
   import SharedSection from './SharedSection.svelte';
   import Switch from './Switch.svelte';
+  import TeamAuditSection from './TeamAuditSection.svelte';
 
   // Projets › <projet> › Équipe: what the project shares with those who work on it: the shared Kanban (ESC-190), its
   // settings shared in .escouade.yml (ESC-146), its shared memory.
@@ -93,6 +94,11 @@
 <!-- Gone with the project's shared memory (ESC-658): its memories stay in .escouade/memory/. -->
 {#if app.partOn(project.id, 'memory')}
   <MemorySection {project} />
+{/if}
+
+<!-- « Ce que l’audit de l’équipe reçoit de ce poste » (AU-4): a project of a team alone, never a private one. -->
+{#if project.team && !project.private}
+  <TeamAuditSection {project} />
 {/if}
 
 <style>

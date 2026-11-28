@@ -910,6 +910,7 @@ impl Core {
             d
         };
         self.overseer_changed();
+        self.audit_directive(&d, true);
         Ok(d)
     }
 
@@ -931,6 +932,7 @@ impl Core {
             d.clone()
         };
         self.overseer_changed();
+        self.audit_directive(&d, false);
         Ok(d)
     }
 

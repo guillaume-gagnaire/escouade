@@ -276,7 +276,12 @@ impl Core {
             }
         }
         self.plugin_runtime.forget(id);
+        let was = self.plugins.get(id, crate::i18n::ui());
         let gone = self.plugins.remove(id, keep).map_err(|e| e.to_string())?;
+        if let Some(v) = was.filter(|_| gone) {
+            // To the audit of the team of its store, or of every team of the device (AU-4).
+            self.audit_plugin("plugin.removed", &v, None);
+        }
         if gone && !keep {
             for n in names {
                 if let Err(e) = self.secrets.delete(&n) {

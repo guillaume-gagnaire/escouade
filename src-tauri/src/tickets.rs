@@ -3250,7 +3250,7 @@ impl Core {
     pub async fn ticket_approve(self: &Arc<Self>, id: &str) -> Result<()> {
         // To the end of its cleanup (agent archived, worktree removed), after its step is over.
         let _working = self.working();
-        let t = self.approve_begin(id)?;
+        let t = self.approve_begin(id, crate::teamaudit::Decider::Member)?;
         self.approve_run(id, t).await;
         Ok(())
     }
@@ -3258,10 +3258,20 @@ impl Core {
     /// "Valider…" for a client that does not wait for its end (the MCP server): refused as the
     /// window's, then run in the background; follow it on the ticket (step, blocked, column).
     pub fn ticket_approve_detached(self: &Arc<Self>, id: &str) -> Result<()> {
+        self.ticket_approve_detached_by(id, crate::teamaudit::Decider::Member)
+    }
+
+    /// `ticket_approve_detached`, saying to the audit of the project's team who approved (AU-4): the member, or the
+    /// Overseer under an instruction.
+    pub fn ticket_approve_detached_by(
+        self: &Arc<Self>,
+        id: &str,
+        by: crate::teamaudit::Decider,
+    ) -> Result<()> {
         // Held before the first step is set on the ticket and to the end of the background run: the
         // app does not restart for an update in between.
         let working = self.working_owned();
-        let t = self.approve_begin(id)?;
+        let t = self.approve_begin(id, by)?;
         let (core, id) = (self.clone(), id.to_string());
         tauri::async_runtime::spawn(async move {
             let _working = working;
@@ -3272,7 +3282,7 @@ impl Core {
 
     /// The checks of an approval, and its first step set on the ticket ("Validation…"): from then
     /// on it is held, and a second one is refused.
-    fn approve_begin(self: &Arc<Self>, id: &str) -> Result<Ticket> {
+    fn approve_begin(self: &Arc<Self>, id: &str, by: crate::teamaudit::Decider) -> Result<Ticket> {
         let t = self.ticket(id)?;
         if t.column != Column::Review {
             bail!(Refusal::NotInReview);
@@ -3307,7 +3317,8 @@ impl Core {
             self.facts.emit(
                 crate::facts::Body::TicketApproved {},
                 crate::facts::About::ticket(&t.id),
-            )
+            );
+            self.audit_ticket(t, true, by);
         })
     }
 
@@ -4185,6 +4196,17 @@ impl Core {
     /// Refused while its agent works: the end of that turn would be read as the end of the
     /// rework.
     pub async fn ticket_reject(self: &Arc<Self>, id: &str, comment: &str) -> Result<()> {
+        self.ticket_reject_by(id, comment, crate::teamaudit::Decider::Member)
+            .await
+    }
+
+    /// `ticket_reject`, saying to the audit of the project's team who sent it back (AU-4).
+    pub async fn ticket_reject_by(
+        self: &Arc<Self>,
+        id: &str,
+        comment: &str,
+        by: crate::teamaudit::Decider,
+    ) -> Result<()> {
         let comment = comment.trim();
         if comment.is_empty() {
             return Err(comment_missing());
@@ -4214,6 +4236,9 @@ impl Core {
             },
             crate::facts::About::ticket(id),
         );
+        if let Ok(t) = self.ticket(id) {
+            self.audit_ticket(&t, false, by);
+        }
         self.send_or_block(
             id,
             &agent_id,

@@ -647,6 +647,8 @@ mod team_breakers;
 pub use team_breakers::{
     BreakerAsk, BreakersSink, BreakersView, WithdrawnView, GATE as BREAKER_GATE,
 };
+#[path = "teams_audit.rs"]
+mod team_audit;
 #[path = "teams_costs.rs"]
 mod team_costs;
 
@@ -1434,6 +1436,7 @@ impl Teams {
                             self.read_catalog(&mut t).await;
                             self.read_plugins(&mut t).await;
                             self.read_costs(id, &mut t).await;
+                            self.read_audit(&mut t).await;
                             Ok(())
                         }
                         Err(e) => Err(e),

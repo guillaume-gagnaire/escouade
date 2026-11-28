@@ -1275,6 +1275,18 @@ impl AgentRt {
         Some(self.pending.remove(i))
     }
 
+    /// The tool of a permission waiting, and the command it would run (a shell's `command`): what the audit of the
+    /// project's team names of it, by its program and its fingerprint alone (AU-4, A8-A).
+    pub fn pending_tool(&self, request_id: &str) -> Option<(String, Option<String>)> {
+        let p = self.pending.iter().find(|p| p.item_id == request_id)?;
+        let command = p
+            .input
+            .get("command")
+            .and_then(Value::as_str)
+            .map(str::to_string);
+        Some((p.view.tool.clone(), command))
+    }
+
     #[cfg(test)]
     pub fn has_pending(&self, request_id: &str) -> bool {
         self.pending.iter().any(|p| p.item_id == request_id)

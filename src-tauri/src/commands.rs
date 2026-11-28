@@ -6061,6 +6061,32 @@ pub async fn team_costs_send(core: CoreState<'_>) -> Res<()> {
     Ok(())
 }
 
+// ---------- The audit of the stations (AU-4) ----------
+
+/// « Ce que l'audit de l'équipe reçoit de ce poste »: whether the team's audit is on, the sorts of facts a station says,
+/// what waits, and the last facts that went, as they went.
+#[tauri::command]
+pub async fn team_audit(core: CoreState<'_>, team: String) -> Res<crate::teamaudit::AuditOf> {
+    crate::teamaudit::audit_of(core.inner(), &team).await
+}
+
+/// Switches the team's audit on or off, from an emitter's device (AU-5 gives it its screen): a debug build's alone
+/// until then, for the e2e.
+#[tauri::command]
+pub async fn team_audit_switch(
+    teams: TeamsState<'_>,
+    team: String,
+    on: bool,
+) -> Res<crate::teamaudit::AuditOf> {
+    if !cfg!(debug_assertions) {
+        return Err("a debug build's alone".into());
+    }
+    teams
+        .audit_switch(&team, on)
+        .await
+        .map(|v| crate::teamaudit::AuditOf::of(&v))
+}
+
 // ---------- The team's signed .escouade.yml (TS-13) ----------
 
 /// The team's settings as this device read them: the version in force, the history, what waits for this device.

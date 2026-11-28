@@ -2434,6 +2434,26 @@ impl Core {
             }
             p.shared.trusted = hash.to_string();
             p.shared.seen = None;
+            // Each command trusted, by its program and fingerprint, to the audit of the project's team (AU-4).
+            let commands = p
+                .shared
+                .file
+                .as_ref()
+                .and_then(|f| f.pending.as_ref())
+                .map(|x| x.commands.clone())
+                .unwrap_or_default();
+            drop(projects);
+            for (key, v) in &commands {
+                self.audit_project(
+                    project_id,
+                    crate::teamaudit::command(
+                        true,
+                        key,
+                        &crate::teamaudit::command_text(v),
+                        "repository",
+                    ),
+                );
+            }
         }
         self.read_shared(project_id, false);
         self.project(project_id)
@@ -2454,6 +2474,10 @@ impl Core {
             .flatten()
             .find(|k| self.locks_for(project_id).bounds_file_key(k))
         {
+            self.audit_project(
+                project_id,
+                crate::teamaudit::lock_refused(&[k.as_str()], "export"),
+            );
             bail!(tr!(
                 "{k} n'est pas écrit dans {FILE} : sa valeur est bornée par la stratégie de ce poste.",
                 "{k} is not written into {FILE}: its value is bounded by this device's policy."

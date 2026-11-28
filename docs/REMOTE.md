@@ -549,6 +549,8 @@ Elles agissent sur le cœur, quelle que soit la machine du client :
 - `suggest_worktree_steps`
 - `target_cis`
 - `task_output` · téléphone
+- `team_audit`
+- `team_audit_switch`
 - `team_breaker_lift`
 - `team_breaker_online`
 - `team_breaker_set`

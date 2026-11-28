@@ -54,6 +54,7 @@ import moves from './moves';
 import teamProjects from './teamProjects';
 import teamDocs from './teamDocs';
 import teamCosts from './teamCosts';
+import teamAudit from './teamAudit';
 import teamPlugins from './teamPlugins';
 import wizard from './wizard';
 import voice from './voice';
@@ -121,6 +122,7 @@ export const fr = {
   teamProjects,
   teamDocs,
   teamCosts,
+  teamAudit,
   teamPlugins,
 } as const;
 

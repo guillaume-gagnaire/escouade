@@ -149,6 +149,9 @@ escouade_command::commands! {
         commands::team_costs_untold,
         commands::team_cost_notice,
         commands::team_costs_send,
+        // The audit of the stations (AU-4): what this device sends of itself.
+        commands::team_audit,
+        commands::team_audit_switch,
         commands::team_settings,
         commands::team_settings_check,
         commands::team_settings_propose,

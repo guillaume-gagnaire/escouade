@@ -383,6 +383,9 @@ mod taskout;
 mod team_breakers;
 mod team_projects;
 mod team_settings;
+mod teamaudit;
+#[cfg(test)]
+mod teamaudit_tests;
 mod teamboard;
 mod teamcosts;
 #[cfg(test)]

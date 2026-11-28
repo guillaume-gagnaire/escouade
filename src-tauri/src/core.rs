@@ -2980,20 +2980,45 @@ impl Core {
         let staged = self.plugins.staged(token);
         // A plugin, or an origin, the policies do not allow (TS-12): refused before anything changes.
         if let Some((id, origin)) = self.plugins.staged_origin(token) {
-            self.locks
+            let by_device = self
+                .locks
                 .read()
-                .check_plugin(&id, crate::locks::origin_name(&origin))
-                .map_err(|e| crate::plugins::Refusal::other(e.to_string()))?;
+                .check_plugin(&id, crate::locks::origin_name(&origin));
+            if let Err(e) = by_device {
+                // Refused: to the audit of the team of its store, or of every team of the device (AU-4).
+                let fact = crate::teamaudit::plugin_refused(
+                    &id,
+                    None,
+                    crate::teamaudit::plugin_origin(&origin),
+                    "device",
+                );
+                match origin.team() {
+                    Some(team) => self.audit_to(vec![team.to_owned()], fact),
+                    None => self.audit_device(fact),
+                }
+                return Err(crate::plugins::Refusal::other(e.to_string()));
+            }
             // A plugin of a team's store (TS-14): that team's own installation policy too (§6.4: its origins, the ids it
             // allows or denies), whatever the other teams of the device allow.
             if let Some(team) = origin.team() {
-                if let Some(locks) = self.team_locks.read().get(team) {
-                    locks
-                        .check_plugin(&id, crate::locks::origin_name(&origin))
-                        .map_err(|e| crate::plugins::Refusal::other(e.to_string()))?;
+                let by_team = self
+                    .team_locks
+                    .read()
+                    .get(team)
+                    .map(|locks| locks.check_plugin(&id, crate::locks::origin_name(&origin)));
+                if let Some(Err(e)) = by_team {
+                    self.audit_to(
+                        vec![team.to_owned()],
+                        crate::teamaudit::plugin_refused(&id, None, "private_store", "team"),
+                    );
+                    return Err(crate::plugins::Refusal::other(e.to_string()));
                 }
             }
         }
+        let had = staged
+            .as_ref()
+            .and_then(|(id, _)| self.plugins.get(id, lang))
+            .map(|v| v.version);
         if let Some((id, true)) = &staged {
             self.plugin_runtime.forget(id);
         }
@@ -3001,6 +3026,11 @@ impl Core {
         match (&installed, staged) {
             (Ok(view), _) => {
                 self.plugin_changed(&view.id);
+                // To the audit of the team of its store, or of every team of the device (AU-4).
+                match &had {
+                    Some(from) => self.audit_plugin("plugin.updated", view, Some(from)),
+                    None => self.audit_plugin("plugin.installed", view, None),
+                }
                 // The harnesses it describes as it is now, at once: a start reads the line of the plugin installed at
                 // its launch, never one an update replaced (SEC-01, ESC-697).
                 self.sync_harnesses();
@@ -3440,7 +3470,12 @@ impl Core {
         accounts::normalize(&mut s);
         accounts::check(&s)?;
         // What the policies lock is not the window's to change (TS-11): refused, and said.
-        self.locks.read().check_settings(&s)?;
+        let checked = self.locks.read().check_settings(&s);
+        if let Err(e) = checked {
+            // Said to the audit of the teams that impose what it asked for (AU-4).
+            self.audit_settings_refused(&s, "window");
+            return Err(e);
+        }
         // A private project keeps its last account reserved to it alone while a policy requires one (ESC-564).
         let before_accounts = self.settings.read().accounts.clone();
         self.check_reservations(&before_accounts, &s.accounts)?;
@@ -4011,15 +4046,21 @@ impl Core {
                 let verdict =
                     decide::decide(&me.plugin_runtime, &deciders, &params, what.trim()).await;
                 let answered = match &verdict {
-                    decide::Verdict::Allow { by } => {
-                        me.answer_permission_by(&id, &a.request_id, "allow", None, Some(by))
-                    }
-                    decide::Verdict::Deny { by, message } => me.answer_permission_by(
+                    decide::Verdict::Allow { by } => me.answer_permission_as(
+                        &id,
+                        &a.request_id,
+                        "allow",
+                        None,
+                        Some(by),
+                        crate::teamaudit::Decider::Rule,
+                    ),
+                    decide::Verdict::Deny { by, message } => me.answer_permission_as(
                         &id,
                         &a.request_id,
                         "deny",
                         message.clone(),
                         Some(by),
+                        crate::teamaudit::Decider::Rule,
                     ),
                     decide::Verdict::Ask => {
                         left = true;
@@ -7385,10 +7426,39 @@ impl Core {
         message: Option<String>,
         by: Option<&str>,
     ) -> Result<()> {
+        self.answer_permission_as(
+            id,
+            request_id,
+            decision,
+            message,
+            by,
+            crate::teamaudit::Decider::Member,
+        )
+    }
+
+    /// `answer_permission_by`, saying to the audit of the project's team who decided (AU-4): the member (the window, or
+    /// a client of the MCP server for them), the Overseer, or a rule (a plugin that decides).
+    pub fn answer_permission_as(
+        self: &Arc<Self>,
+        id: &str,
+        request_id: &str,
+        decision: &str,
+        message: Option<String>,
+        by: Option<&str>,
+        decider: crate::teamaudit::Decider,
+    ) -> Result<()> {
+        let asked = self
+            .agent(id)
+            .ok()
+            .and_then(|h| h.lock().pending_tool(request_id));
         self.with_agent(id, |rt, fx| {
             let auto = self.takes_auto(rt.meta.engine, &rt.meta.account, &rt.meta.model);
             rt.answer_permission_in(request_id, decision, message, by, auto, fx)
-        })
+        })?;
+        if let Some((tool, command)) = asked {
+            self.audit_permission(id, &tool, command.as_deref(), decision, decider);
+        }
+        Ok(())
     }
 
     pub async fn set_agent_options(
@@ -7435,6 +7505,7 @@ impl Core {
                 ));
             }
         }
+        let widened;
         let proc = {
             let mut rt = h.lock();
             if let Some(m) = &model {
@@ -7443,11 +7514,39 @@ impl Core {
             if let Some(e) = &effort {
                 rt.meta.effort = e.clone();
             }
+            let before = rt.meta.mode.clone();
             if let Some(m) = &mode {
                 rt.meta.set_mode(m);
             }
+            widened = mode
+                .as_deref()
+                .filter(|m| crate::modes::rank(m) > crate::modes::rank(&before))
+                .map(|m| {
+                    (
+                        before,
+                        m.to_owned(),
+                        rt.meta.project_id.clone(),
+                        rt.meta.ticket_id.clone(),
+                    )
+                });
             rt.proc.clone()
         };
+        // A mode that allows more, to the audit of the project's team (AU-4).
+        if let Some((from, to, project_id, ticket_id)) = widened {
+            let key = ticket_id
+                .as_deref()
+                .and_then(|t| self.ticket(t).ok())
+                .map(|t| t.key);
+            let target = crate::teamaudit::ticket_target(
+                ticket_id.as_deref().unwrap_or(id),
+                self.audit_journal_of(&project_id).as_deref(),
+                key.as_deref(),
+            );
+            self.audit_project(
+                &project_id,
+                crate::teamaudit::mode_changed(target, &from, &to),
+            );
+        }
         self.emit_agent(&h);
         self.request_save();
         if let Some(p) = proc {
@@ -10072,7 +10171,12 @@ impl Core {
             bail!(why);
         }
         // A harness, a mode or the remote control the policies lock (TS-11): refused, and said.
-        self.locks_for(&before.id).check_project(&before, &p)?;
+        let checked = self.locks_for(&before.id).check_project(&before, &p);
+        if let Err(e) = checked {
+            // Said to the audit of the project's team (AU-4).
+            self.audit_project_refused(&before, &p, "window");
+            return Err(e);
+        }
         // A key of the project its team imposes (TS-13, rank 5).
         if let Some((team, layers)) = self.team_layers_for(&before.id) {
             if let Some(why) = crate::projectfile::team_refusal(&p, &team, &layers) {

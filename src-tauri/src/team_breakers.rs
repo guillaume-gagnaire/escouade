@@ -107,18 +107,62 @@ impl Core {
             name: name.to_owned(),
             breakers: v.active.clone(),
         });
-        {
+        let fresh: Vec<Breaker> = {
             let mut all = self.team_breakers.write();
             if all.get(id) == next.as_ref() {
                 return;
             }
+            let before: Vec<String> = all
+                .get(id)
+                .map(|t| t.breakers.iter().map(|b| b.id.clone()).collect())
+                .unwrap_or_default();
+            let fresh = next
+                .as_ref()
+                .map(|t| {
+                    t.breakers
+                        .iter()
+                        .filter(|b| !before.contains(&b.id))
+                        .cloned()
+                        .collect()
+                })
+                .unwrap_or_default();
             match next {
                 Some(t) => all.insert(id.to_owned(), t),
                 None => all.remove(id),
             };
-        }
+            fresh
+        };
         log::info!("teams: the circuit breakers of a team changed, applied");
+        let running = self.team_agents_running(id);
         self.apply_locks();
+        // Each breaker newly applied here, to the team's audit (AU-4): how many of its agents it stopped at once.
+        let stopped = running.saturating_sub(self.team_agents_running(id));
+        for b in &fresh {
+            self.audit_to(
+                vec![id.to_owned()],
+                crate::teamaudit::killswitch_applied(&b.what, b.serial, stopped),
+            );
+        }
+    }
+
+    /// The agents of the team's projects that run now (a process, a terminal, a turn).
+    fn team_agents_running(&self, team: &str) -> u32 {
+        let projects: Vec<String> = self
+            .projects
+            .read()
+            .iter()
+            .filter(|p| p.team.as_deref() == Some(team))
+            .map(|p| p.id.clone())
+            .collect();
+        self.agents
+            .read()
+            .values()
+            .filter(|h| {
+                let rt = h.lock();
+                projects.contains(&rt.meta.project_id)
+                    && (rt.proc.is_some() || rt.tui.is_some() || rt.meta.status.is_active())
+            })
+            .count() as u32
     }
 
     /// What the revocation list of the team `id` withdraws in every version (None: none, or the device left it): read by
