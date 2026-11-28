@@ -42,6 +42,9 @@ ESCOUADE_PORT_BASE=4170 npm run dev:server -- --demo    # the page on base + 1, 
 `--demo` makes agents stopped on a permission, a command of thirty lines, a question and a plan, and a request of the box
 with its renders and its PDF (the fake `claude` of the tests): the page opens on « À toi » with all of them; and a project
 whose Kanban (MO-7) has two tickets to test and one to do: `#kanban` at the end of the page's address opens that tab. The
+« + » (MO-10) clones `https://git.example.test/acme/portail-v2.git` (a repository of the script's, by an `insteadOf` of
+the server's: `ESCOUADE_CLONE_CONFIG`, a build of development's alone), and `…/secret.git` fails for want of access;
+« Un dossier du serveur » opens on the server's `~/projets`, a folder of the script's (`ESCOUADE_BROWSE_HOME`). The
 server's API refuses a browser page's Origin on the loopback (it takes the WebView's through the phone's tunnel alone,
 MO-2): a forward of the script stands for the tunnel and takes the page's Origin off.
 

@@ -1,13 +1,13 @@
 <script lang="ts">
-  // The sheet of the header's « + » (MO-1, docs/MOBILE.md § 3.12): what the phone will create, a project on a server,
-  // an agent and its first message, a dictated ticket. Its gestures come with MO-10 and MO-11: here, they are named,
-  // not offered. Below, the spaces of this phone (MO-4): « Retirer » one (the core asked to revoke it, then its keys
+  // The sheet of the header's « + » (MO-1, MO-10, docs/MOBILE.md § 3.12): what the phone creates, a project on a server,
+  // an agent and its first message (MO-10: each opens its screen), a dictated ticket (MO-11, named, not offered yet).
+  // Below, the spaces of this phone (MO-4): « Retirer » one (the core asked to revoke it, then its keys
   // forgotten), « Appairer un espace ». The system's back, the scrim and « Fermer » close it.
   import { onMount } from 'svelte';
   import Icon from '$shared/components/Icon.svelte';
   import { t } from '$shared/lib/i18n';
   import type { IconName } from '$shared/lib/icons';
-  import { closeSheet } from '../lib/nav.svelte';
+  import { closeSheet, openSheet } from '../lib/nav.svelte';
   import { keptSpaces } from '../lib/paired';
   import { openPairing, removeSpace } from '../lib/pairing.svelte';
   import { phone } from '../lib/phone-spaces.svelte';
@@ -31,10 +31,11 @@
     closeSheet();
     openPairing();
   }
-  const ITEMS: { icon: IconName; title: 'project' | 'agent' | 'ticket' }[] = [
-    { icon: 'folder-plus', title: 'project' },
-    { icon: 'agents', title: 'agent' },
-    { icon: 'mic', title: 'ticket' },
+  // « Nouveau projet » and « Nouvel agent » open their screen (MO-10); « Nouveau ticket » comes with MO-11.
+  const ITEMS: { icon: IconName; title: 'project' | 'agent' | 'ticket'; sheet: 'newProject' | 'newAgent' | null }[] = [
+    { icon: 'folder-plus', title: 'project', sheet: 'newProject' },
+    { icon: 'agents', title: 'agent', sheet: 'newAgent' },
+    { icon: 'mic', title: 'ticket', sheet: null },
   ];
 
   onMount(() => {
@@ -58,16 +59,26 @@
   </div>
   <ul>
     {#each ITEMS as item (item.title)}
-      <li>
-        <span class="k"><Icon name={item.icon} size={18} /></span>
-        <span class="tx">
-          <span class="tt">{t(`mobile.create.${item.title}`)}</span>
-          <span class="ht">{t(`mobile.create.${item.title}Hint`)}</span>
-        </span>
+      <li class:go={item.sheet}>
+        {#if item.sheet}
+          <button type="button" class="it" onclick={() => openSheet(item.sheet!)}>
+            <span class="k"><Icon name={item.icon} size={18} /></span>
+            <span class="tx">
+              <span class="tt">{t(`mobile.create.${item.title}`)}</span>
+              <span class="ht">{t(`mobile.create.${item.title}Hint`)}</span>
+            </span>
+            <Icon name="right" size={16} />
+          </button>
+        {:else}
+          <span class="k"><Icon name={item.icon} size={18} /></span>
+          <span class="tx">
+            <span class="tt">{t(`mobile.create.${item.title}`)}</span>
+            <span class="ht">{t('mobile.create.ticketSoon')}</span>
+          </span>
+        {/if}
       </li>
     {/each}
   </ul>
-  <p class="soon">{t('mobile.create.soon')}</p>
   <h3 class="sub">{t('mobile.manage.title')}</h3>
   <ul class="spaces">
     {#each phone.spaces as s (s.id)}
@@ -233,10 +244,31 @@
     font-weight: 620;
     cursor: pointer;
   }
-  .soon {
-    margin: 12px 0 0;
-    font-size: var(--small);
-    color: var(--muted);
-    text-align: center;
+  li.go {
+    padding: 0;
+  }
+  .it {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    min-height: calc(var(--target) + 12px);
+    padding: 8px 12px;
+    border: 0;
+    border-radius: var(--r-l);
+    background: transparent;
+    color: var(--soft);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  .it .tx {
+    flex: 1;
+  }
+  .it .tt {
+    color: var(--text);
+  }
+  .it:active {
+    background: var(--hover);
   }
 </style>

@@ -2039,9 +2039,15 @@ async fn a_pairing_code_is_given_to_the_window_and_a_computer_and_refused_to_a_p
 /// The commands a phone may call (ESC-570, SR1-01): this list is the review of each; a command put in the scope
 /// `phone` without it here fails, as one taken out.
 const PHONE_COMMANDS: &[&str] = &[
+    "agent_habits",
+    "agent_launch",
     "answer_permission",
     "answer_question",
     "board_glance",
+    "clone_jobs",
+    "clone_start",
+    "folder_project",
+    "fs_browse",
     "get_conversation",
     "inbox_answer",
     "inbox_delegate",

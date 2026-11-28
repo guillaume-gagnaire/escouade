@@ -6,6 +6,7 @@ To write an entry: one or two short sentences, for a human reader. What they can
 
 ## [Unreleased]
 
+- From the mobile app, the “+” makes a project on a server, by cloning a repository (its progress followed, the app tells you when it is ready) or from one of its folders, and starts an agent with its first message, typed or dictated, and a file attached; never in Bypass mode.
 - Team server: the team’s Overseer runs on a machine of the team (`escouade-server team overseer`), on its own accounts and Haiku by default. It launches what you entrust to the machine from a ticket’s card, and proposes the rest in your “Your turn” box; it approves or pushes nothing without an administrator’s instruction, and never a ticket a member holds.
 - Private project: a fenced agent whose Claude Code runs in WSL works in Claude Code’s sandbox, which Escouade turns on and closes for it: its commands no longer read the other projects, not even through `cmd.exe`. Its conversation and “Its files” say what the sandbox cuts.
 - Private network: a company’s connector ships with each version, for Linux (x64, arm64), Windows and as a Docker image, signed. A script sets up its locked-down systemd service on Linux, `escouade-connector install` its Windows service; `escouade-connector update` updates it after checking its signature, or it does so by itself once a day when asked, never during an open connection.

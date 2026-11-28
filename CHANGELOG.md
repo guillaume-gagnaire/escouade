@@ -6,6 +6,7 @@ Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. 
 
 ## [Non publié]
 
+- Depuis l’app mobile, le « + » crée un projet sur un serveur, en clonant un dépôt (la progression suivie, l’app te dit quand il est prêt) ou depuis un de ses dossiers, et lance un agent avec son premier message, tapé ou dicté, et un fichier joint ; jamais en mode Bypass.
 - Serveur d’équipe : l’Overseer d’équipe tourne sur une machine de l’équipe (`escouade-server team overseer`), sur ses comptes à elle et Haiku par défaut. Il lance ce que tu confies à la machine depuis la carte d’un ticket, et te propose le reste dans ta boîte « À toi » ; il ne valide ni ne pousse rien sans la consigne d’un administrateur, et jamais un ticket qu’un membre tient.
 - Projet privé : un agent clôturé dont le Claude Code tourne dans WSL travaille dans le bac à sable de Claude Code, qu’Escouade active et ferme pour lui : ses commandes ne lisent plus les autres projets, même par `cmd.exe`. Sa conversation et « Ses fichiers » disent ce que ce bac à sable coupe.
 - Réseau privé : le connecteur d’une entreprise est livré avec chaque version, pour Linux (x64, arm64), Windows et en image Docker, signé. Un script pose son service systemd verrouillé sous Linux, `escouade-connector install` son service Windows ; `escouade-connector update` le met à jour en vérifiant sa signature, ou il le fait seul une fois par jour si on le lui demande, jamais pendant une connexion ouverte.

@@ -224,6 +224,8 @@ Elles agissent sur le cœur, quelle que soit la machine du client :
 - `agent_folder_principal`
 - `agent_folder_rename`
 - `agent_git_sync`
+- `agent_habits` · téléphone : « Nouvel agent » du téléphone (MO-10) : ce que le projet fait d’habitude, sans Bypass
+- `agent_launch` · téléphone : « Lancer l’agent » du téléphone (MO-10) : jamais en Bypass, son premier message et ses fichiers
 - `agent_local_bytes`
 - `agent_local_image`
 - `agent_logout`
@@ -268,7 +270,9 @@ Elles agissent sur le cœur, quelle que soit la machine du client :
 - `claude_sides`
 - `claude_update_status`
 - `clean_worktrees`
+- `clone_jobs` · téléphone : les clonages suivis (MO-10), où chacun en est, prêt ou pourquoi il a échoué
 - `clone_repo`
+- `clone_start` · téléphone : « Cloner un dépôt » suivi (MO-10) : la progression poussée sur un canal, le projet créé une fois prêt
 - `closed_projects`
 - `code_search`
 - `commit_direct`
@@ -338,7 +342,7 @@ Elles agissent sur le cœur, quelle que soit la machine du client :
 - `forges`
 - `forget_repo`
 - `fs_base`
-- `fs_browse`
+- `fs_browse` · téléphone : « Un dossier du serveur », aussi depuis le téléphone (MO-10)
 - `fs_create`
 - `fs_delete`
 - `fs_mkdir`
@@ -786,6 +790,7 @@ Elles changent de machine en mode serveur (table « Ce qui change de machine »)
 - `demo_remove` : le projet de démonstration, écrit dans le dossier de données de la machine du cœur
 - `docs_document_add` : un chemin de la machine du cœur : il marche tel quel (le navigateur des dossiers du serveur viendra avec le mode serveur)
 - `first_commit` : un chemin de la machine du cœur : il marche tel quel (le navigateur des dossiers du serveur viendra avec le mode serveur)
+- `folder_project` · téléphone : « Un dossier du serveur › Créer le projet ici » du téléphone (MO-10) : un dossier de la machine du cœur fait projet, plus étroit que `create_project`
 - `inspect_folder` : un chemin de la machine du cœur : il marche tel quel (le navigateur des dossiers du serveur viendra avec le mode serveur)
 - `inspect_setup` : un chemin de la machine du cœur : il marche tel quel (le navigateur des dossiers du serveur viendra avec le mode serveur)
 - `onboarding_clone` : un chemin de la machine du cœur : il marche tel quel (le navigateur des dossiers du serveur viendra avec le mode serveur)

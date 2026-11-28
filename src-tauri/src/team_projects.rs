@@ -420,6 +420,97 @@ pub(crate) async fn clone_one(
     Err((no_access_in(&err), err))
 }
 
+/// `clone_one` followed (MO-10, ESC-574): git's `--progress` lines handed to `on` as they come (each line ended by a
+/// `\r` or a `\n`), and its other lines kept for the reason of a failure. No branch: the remote's own.
+pub(crate) async fn clone_followed(
+    a: &Address,
+    dest: &Path,
+    config: &[String],
+    mut on: impl FnMut(&str) + Send,
+) -> Result<(), (bool, String)> {
+    use tokio::io::AsyncReadExt;
+    let parent = dest.parent().unwrap_or(dest).to_string_lossy().to_string();
+    let dest_s = dest.to_string_lossy().to_string();
+    let mut args: Vec<&str> = Vec::new();
+    for c in config {
+        args.push("-c");
+        args.push(c);
+    }
+    args.extend(["clone", "--progress", "--origin", "origin", "--"]);
+    args.extend([a.url.as_str(), dest_s.as_str()]);
+    let mut cmd = crate::git::in_english(crate::git::command(&parent, &args));
+    cmd.stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::piped())
+        .kill_on_drop(true);
+    let mut child = cmd.spawn().map_err(|e| (false, e.to_string()))?;
+    let Some(mut stderr) = child.stderr.take() else {
+        return Err((false, "git: no stderr".into()));
+    };
+    // The lines that are not progress, the last ones (a failure's reason), bounded.
+    let mut said: Vec<String> = Vec::new();
+    let run = async {
+        let mut buf = [0u8; 4096];
+        let mut pending: Vec<u8> = Vec::new();
+        loop {
+            let n = stderr.read(&mut buf).await?;
+            if n == 0 {
+                break;
+            }
+            pending.extend_from_slice(&buf[..n]);
+            while let Some(i) = pending.iter().position(|b| *b == b'\r' || *b == b'\n') {
+                let line = String::from_utf8_lossy(&pending[..i]).trim().to_string();
+                pending.drain(..=i);
+                if line.is_empty() {
+                    continue;
+                }
+                on(&line);
+                if crate::clones::parse(&line).is_none() {
+                    said.push(line);
+                    if said.len() > 40 {
+                        said.remove(0);
+                    }
+                }
+            }
+            // A line never ended stays bounded.
+            if pending.len() > 64 * 1024 {
+                pending.clear();
+            }
+        }
+        child.wait().await
+    };
+    let status = match tokio::time::timeout(CLONE_TIMEOUT, run).await {
+        Ok(Ok(s)) => s,
+        Ok(Err(e)) => return Err((false, e.to_string())),
+        Err(_) => {
+            let _ = child.kill().await;
+            if dest.exists() && !dest.join(".git").join("HEAD").exists() {
+                let _ = std::fs::remove_dir_all(dest);
+            }
+            return Err((
+                false,
+                tr!(
+                    "le clone a pris plus de {min} minutes",
+                    "the clone took more than {min} minutes",
+                    min = CLONE_TIMEOUT.as_secs() / 60
+                ),
+            ));
+        }
+    };
+    if status.success() {
+        return Ok(());
+    }
+    let err = said
+        .iter()
+        .filter(|l| !l.starts_with("Cloning into"))
+        .cloned()
+        .collect::<Vec<_>>()
+        .join("\n");
+    if dest.exists() && !dest.join(".git").join("HEAD").exists() {
+        let _ = std::fs::remove_dir_all(dest);
+    }
+    Err((no_access_in(&err), err))
+}
+
 /// The keys of the remotes of a folder that is a clone already.
 async fn same_clone(dest: &Path, a: &Address) -> bool {
     dest.join(".git").exists() && keys_of(dest).await.contains(&a.key())

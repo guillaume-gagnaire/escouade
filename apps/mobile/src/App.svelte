@@ -3,18 +3,21 @@
   // title and the « + »), the chips of the spaces (on the Kanban, its project and its columns: MO-7), the band of a
   // space that is cut, the tab's content, and the three tabs at the bottom; the sheet of the « + » (or of the Kanban's
   // projects) above. An agent's conversation and the sheets of MO-5 (a render in the viewer, a PDF, a file, a command
-  // read in full screen) above the tabs. With no space paired, « Escouade sur ce téléphone » and its pairing (MO-4); a
+  // read in full screen) above the tabs; the screens of the « + », a project on a server and an agent (MO-10). With no space paired, « Escouade sur ce téléphone » and its pairing (MO-4); a
   // space that revoked this phone, its own screen above all.
   import Icon from '$shared/components/Icon.svelte';
   import IconSprite from '$shared/components/IconSprite.svelte';
   import { t } from '$shared/lib/i18n';
   import AgentsTab from './components/AgentsTab.svelte';
+  import ClonedBand from './components/ClonedBand.svelte';
   import CommandSheet from './components/CommandSheet.svelte';
   import CreateSheet from './components/CreateSheet.svelte';
   import FileSheet from './components/FileSheet.svelte';
   import InboxTab from './components/InboxTab.svelte';
   import KanbanHead from './components/KanbanHead.svelte';
   import KanbanTab from './components/KanbanTab.svelte';
+  import NewAgent from './components/NewAgent.svelte';
+  import NewProject from './components/NewProject.svelte';
   import ProjectSheet from './components/ProjectSheet.svelte';
   import SpaceBands from './components/SpaceBands.svelte';
   import SpaceChips from './components/SpaceChips.svelte';
@@ -22,6 +25,7 @@
   import PdfSheet from './components/PdfSheet.svelte';
   import Revoked from './components/Revoked.svelte';
   import TabBar from './components/TabBar.svelte';
+  import { watchClones } from './lib/create.svelte';
   import Talk from './components/Talk.svelte';
   import Viewer from './components/Viewer.svelte';
   import { pairing } from './lib/pairing.svelte';
@@ -30,6 +34,9 @@
 
   let body = $state<HTMLElement>();
   const revoked = $derived(revokedSpaces(phone.spaces)[0] ?? null);
+
+  // The clones this phone started, read again while they run (MO-10).
+  $effect(() => watchClones());
 
   // A tab opens at its top.
   $effect(() => {
@@ -56,6 +63,7 @@
     </header>
     <div class="body" id="panel" role="tabpanel" aria-labelledby="tab-{nav.tab}" bind:this={body}>
       <SpaceBands />
+      <ClonedBand />
       {#if nav.tab === 'inbox'}
         <InboxTab />
       {:else if nav.tab === 'agents'}
@@ -72,7 +80,7 @@
 {/if}
 {#if nav.sheet === 'create'}<CreateSheet />{:else if nav.sheet === 'project'}<ProjectSheet />{:else if nav.sheet === 'viewer'}<Viewer
   />{:else if nav.sheet === 'pdf'}<PdfSheet />{:else if nav.sheet === 'file'}<FileSheet />{:else if nav.sheet === 'command'}<CommandSheet
-  />{/if}
+  />{:else if nav.sheet === 'newProject'}<NewProject />{:else if nav.sheet === 'newAgent'}<NewAgent />{/if}
 
 <style>
   .shell {

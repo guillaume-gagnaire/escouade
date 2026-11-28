@@ -58,3 +58,131 @@ body {
 :root[data-theme='light'] {
   --on-add: #ffffff;
 }
+
+/* The fields of a creation from the « + » (MO-10, CreateScreen): their labels, inputs, choices, segments, the main
+   gesture and the second one. Prefixed (`mk-`): `.field` and `.primary` are the desktop's (src/app.css). */
+.mk-label {
+  margin: 12px 0 0;
+  font-size: var(--small);
+  font-weight: 650;
+  color: var(--muted);
+}
+.mk-hint {
+  margin: 0;
+  font-size: var(--small);
+  color: var(--muted);
+}
+.mk-input {
+  width: 100%;
+  box-sizing: border-box;
+  min-height: calc(var(--target) + 8px);
+  padding: 10px 14px;
+  border: 0;
+  border-radius: var(--r-l);
+  background: var(--well);
+  box-shadow: inset 0 0 0 1px var(--line-2);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--body);
+}
+.mk-input.mono {
+  font-family: var(--mono);
+  font-size: 14px;
+}
+.mk-input:focus-visible {
+  outline: none;
+  box-shadow:
+    inset 0 0 0 1px var(--teal-ink),
+    0 0 0 3px color-mix(in oklch, var(--teal-ink) 25%, transparent);
+}
+.mk-choice {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: calc(var(--target) + 8px);
+  padding: 8px 14px;
+  border: 0;
+  border-radius: var(--r-l);
+  background: rgba(var(--fg-rgb), 0.03);
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--body);
+  text-align: left;
+  cursor: pointer;
+}
+.mk-choice[aria-checked='true'],
+.mk-choice[aria-pressed='true'] {
+  background: color-mix(in oklch, var(--teal-ink) 10%, transparent);
+  box-shadow: inset 0 0 0 1.5px var(--teal-ink);
+}
+.mk-choice:disabled,
+.mk-choice[aria-disabled='true'] {
+  color: var(--muted);
+  cursor: default;
+}
+.mk-seg {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 4px;
+  padding: 4px;
+  border-radius: var(--r-l);
+  background: rgba(var(--fg-rgb), 0.04);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.mk-seg button {
+  min-height: var(--target);
+  border: 0;
+  border-radius: var(--r-m);
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--body);
+  font-weight: 620;
+  cursor: pointer;
+}
+.mk-seg button[aria-checked='true'] {
+  background: var(--raise-2);
+  box-shadow: inset 0 0 0 1px var(--line-2);
+  color: var(--text);
+}
+.mk-go,
+.mk-second {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: calc(var(--target) + 6px);
+  border: 0;
+  border-radius: var(--r-l);
+  font: inherit;
+  font-size: var(--body);
+  font-weight: 650;
+  cursor: pointer;
+}
+.mk-go {
+  background: var(--text);
+  color: var(--panel);
+}
+.mk-second {
+  background: rgba(var(--fg-rgb), 0.06);
+  box-shadow: inset 0 0 0 1px var(--line-2);
+  color: var(--text);
+}
+.mk-go:disabled,
+.mk-second:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.mk-err {
+  margin: 4px 0 0;
+  padding: 10px 12px;
+  border-radius: var(--r-m);
+  background: color-mix(in oklch, var(--del) 12%, transparent);
+  color: var(--text);
+  font-size: var(--small);
+  overflow-wrap: anywhere;
+}

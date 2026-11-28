@@ -2557,6 +2557,7 @@ impl Core {
                     cwd: None,
                     discussion: None,
                     judge: true,
+                    from_phone: false,
                 },
             )
             .await;

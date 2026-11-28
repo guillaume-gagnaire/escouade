@@ -352,6 +352,10 @@ mod sentfiles;
 mod sentfiles_tests;
 pub mod server;
 // What changes machines in server mode (ESC-538): the folders of the server, for « Nouveau projet ».
+mod clones;
+mod phonecreate;
+#[cfg(test)]
+mod phonecreate_tests;
 #[cfg(test)]
 mod server_moves_tests;
 #[cfg(test)]

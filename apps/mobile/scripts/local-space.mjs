@@ -14,7 +14,37 @@ export const VERSION = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'
 const FAKE = path.join(ROOT, 'tests', 'fixtures', process.platform === 'win32' ? 'fake-claude.cmd' : 'fake-claude');
 const NO_STORE = 'http://127.0.0.1:9';
 
-/** The data folder of a server under `root`, written (its settings: the fake `claude`), and the server's environment. */
+/** The address « Nouveau projet › Cloner un dépôt » clones in the e2e (MO-10): a repository of the test's, by `insteadOf`. */
+export const CLONE_URL = 'https://git.example.test/acme/portail-v2.git';
+/** An address the server has no access to (git reads nothing there). */
+export const NO_ACCESS_URL = 'https://git.example.test/acme/secret.git';
+
+/** `p` as a `file://` address: git's pack protocol, which says its progress (a plain path is copied without it). */
+const fileUrl = (p) => {
+  const s = p.split(path.sep).join('/');
+  return s.startsWith('/') ? `file://${s}` : `file:///${s}`;
+};
+
+/** The server's home of the test (`fs_browse`), its `projets` folder made. */
+export function serverHome(root) {
+  const home = path.join(root, 'srv');
+  fs.mkdirSync(path.join(home, 'projets'), { recursive: true });
+  return home;
+}
+
+/** The bare repository behind `CLONE_URL`: a few files, enough for git to say its progress. */
+function bareRepo(root) {
+  const bare = path.join(root, 'depots', 'portail-v2.git');
+  if (fs.existsSync(bare)) return bare;
+  const work = makeRepo(path.join(root, 'depots'), 'portail-v2-src');
+  for (let i = 0; i < 40; i++) fs.writeFileSync(path.join(work, 'src', `m${i}.ts`), `export const m${i} = ${i};\n`.repeat(400));
+  git(work, 'add', '-A');
+  git(work, 'commit', '-qm', 'modules');
+  git(path.join(root, 'depots'), 'clone', '-q', '--bare', work, bare);
+  return bare;
+}
+
+/** A data folder of a server under `root`: the settings of the tests, the fake `claude` and the environment it runs in. */
 export function prepareServer(root) {
   const data = path.join(root, 'data');
   fs.mkdirSync(data, { recursive: true });
@@ -61,6 +91,13 @@ export function prepareServer(root) {
     CODEX_HOME: path.join(root, 'codex'),
     COPILOT_HOME: path.join(root, 'copilot'),
     XDG_CONFIG_HOME: path.join(root, 'xdg'),
+    // « Nouveau projet » (MO-10): the server's home is the test's (its browser opens on `~/projets`), and an https
+    // address of no network clones from a repository of the test's; another, from none (« pas accès »).
+    ESCOUADE_BROWSE_HOME: serverHome(root),
+    ESCOUADE_CLONE_CONFIG: [
+      `url.${fileUrl(bareRepo(root))}.insteadOf=${CLONE_URL}`,
+      `url.${fileUrl(path.join(root, 'nowhere.git'))}.insteadOf=${NO_ACCESS_URL}`,
+    ].join('\n'),
   };
   for (const k of ['CLAUDE_SECURESTORAGE_CONFIG_DIR', 'CLAUDE_CODE_ENABLE_TODO_TOOLS', 'DISABLE_AUTOUPDATER', 'ESCOUADE_UPDATE_ENDPOINT'])
     delete env[k];

@@ -227,11 +227,51 @@ pub fn folder_of(url: &str) -> String {
     last.strip_suffix(".git").unwrap_or(last).to_string()
 }
 
-/// « Cloner un dépôt »: `url` (https or ssh only, checked as a team's list is: never a local path, `file://`, an option
-/// of git or a credential) cloned into `parent/folder` (none: the one git would name) on the core's machine, by its
-/// account's git. The folder made.
+/// « Cloner un dépôt »: `url` cloned into `parent/folder` (`checked`) on the core's machine, by its account's git. The
+/// folder made.
 /// `config` is given to git with `-c` (the tests' `insteadOf`).
 pub async fn clone(url: &str, parent: &Path, folder: &str, config: &[String]) -> Result<String> {
+    let (address, dest) = checked(url, parent, folder)?;
+    match crate::team_projects::clone_one(&address, "", &dest, config).await {
+        Ok(()) => Ok(dest.to_string_lossy().to_string()),
+        Err((no_access, why)) => bail!(clone_failure(no_access, &why)),
+    }
+}
+
+/// Why a clone failed, as a client says it: for want of access, the server's keys named; a full disk said so.
+pub fn clone_failure(no_access: bool, why: &str) -> String {
+    let lang = crate::i18n::ui();
+    if no_access {
+        tr_in!(
+            lang,
+            "Le serveur n’a pas accès à ce dépôt (ses clés, ses identifiants git) : {why}",
+            "The server has no access to this repository (its keys, its git credentials): {why}"
+        )
+    } else if disk_full(why) {
+        tr_in!(
+            lang,
+            "Le disque du serveur est plein : {why}",
+            "The server’s disk is full: {why}"
+        )
+    } else {
+        tr_in!(lang, "Le clone a échoué : {why}", "The clone failed: {why}")
+    }
+}
+
+/// What git says of a full disk (`No space left on device`).
+pub fn disk_full(why: &str) -> bool {
+    let w = why.to_ascii_lowercase();
+    w.contains("no space left") || w.contains("enospc") || w.contains("disk quota exceeded")
+}
+
+/// The address and the folder of « Cloner un dépôt », checked before git sees them: `url` (https or ssh only, checked as
+/// a team's list is: never a local path, `file://`, an option of git or a credential), `parent/folder` (none: the one
+/// git would name) a folder name, in a folder of the core's machine, free.
+pub fn checked(
+    url: &str,
+    parent: &Path,
+    folder: &str,
+) -> Result<(escouade_team::catalog::Address, PathBuf)> {
     let lang = crate::i18n::ui();
     let address = escouade_team::catalog::address(url).map_err(|e| {
         anyhow::anyhow!(tr_in!(
@@ -270,17 +310,5 @@ pub async fn clone(url: &str, parent: &Path, folder: &str, config: &[String]) ->
             "{p} already exists: choose another folder."
         ));
     }
-    match crate::team_projects::clone_one(&address, "", &dest, config).await {
-        Ok(()) => Ok(dest.to_string_lossy().to_string()),
-        Err((no_access, why)) if no_access => bail!(tr_in!(
-            lang,
-            "Le serveur n’a pas accès à ce dépôt (ses clés, ses identifiants git) : {why}",
-            "The server has no access to this repository (its keys, its git credentials): {why}"
-        )),
-        Err((_, why)) => bail!(tr_in!(
-            lang,
-            "Le clone a échoué : {why}",
-            "The clone failed: {why}"
-        )),
-    }
+    Ok((address, dest))
 }

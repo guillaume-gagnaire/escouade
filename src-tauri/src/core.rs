@@ -956,6 +956,58 @@ pub struct AgentOptions {
     /// agent the Kanban or a tool of the MCP server makes, which no one watches start. The window's is made, its mode
     /// shown as its harness runs it, and its start says why it does not.
     pub judge: bool,
+    /// Made from a phone (MO-10, ESC-574, `docs/MOBILE.md` § 3.12): never in Bypass (its account's Bypass asks instead,
+    /// a harness that runs in Bypass alone is refused: Bypass is chosen at the computer), and in its conversation, never
+    /// a terminal, so that its permissions reach the phone as the others'.
+    pub from_phone: bool,
+}
+
+/// The mode a new agent is asked to be in (TS-11, ESC-497): `asked`, refused when the policies do not allow it; else its
+/// account's (`default`), brought to the nearest the policies allow, and, when its harness would run that one in a mode
+/// they do not allow, to the nearest of its harness's they allow (`nearest_mode` knows nothing of a harness's modes).
+/// Made from a phone (MO-10), never Bypass: asked, it is refused; its account's, it asks instead (`default`).
+pub(crate) fn new_agent_mode(
+    locks: &crate::locks::Locks,
+    default: &str,
+    offered: &[&str],
+    asked: Option<String>,
+    from_phone: bool,
+) -> Result<String> {
+    if let Some(m) = asked {
+        if from_phone && m == crate::bypass::BYPASS {
+            bail!(tr!(
+                "Le mode Bypass se choisit au poste, jamais depuis le téléphone.",
+                "Bypass mode is chosen at the computer, never from the phone."
+            ));
+        }
+        locks.check_mode(&m)?;
+        return Ok(m);
+    }
+    let default = if from_phone && default == crate::bypass::BYPASS {
+        "default"
+    } else {
+        default
+    };
+    let mut m = if locks.check_mode(default).is_err() {
+        locks.nearest_mode(default)
+    } else {
+        default.to_string()
+    };
+    if crate::modes::runs_in(&m, offered).is_some_and(|r| locks.check_mode(&r).is_err()) {
+        if let Some(n) = locks.nearest_mode_of(default, offered) {
+            m = n;
+        }
+    }
+    Ok(m)
+}
+
+/// Why an agent is not made from a phone on a harness that runs in Bypass alone.
+pub(crate) fn phone_bypass(lang: i18n::Lang, harness: &str) -> String {
+    tr_in!(
+        lang,
+        "{harness} ne tourne qu’en mode Bypass : un tel agent se lance au poste, jamais depuis le téléphone.",
+        "{harness} runs in Bypass mode alone: such an agent is started at the computer, never from the phone."
+    )
 }
 
 /// What a copy takes of its original, read while no turn of the original ran.
@@ -1147,6 +1199,8 @@ pub struct Core {
     pub(crate) inbox_summary: Mutex<crate::inboxnotify::Summary>,
     /// Serializes agent creation so that concurrent creations get distinct names.
     create_lock: tokio::sync::Mutex<()>,
+    /// The clones of « Cloner un dépôt » followed (MO-10, ESC-574).
+    pub clones: crate::clones::Clones,
     conv_buffer: Mutex<HashMap<String, Vec<ConvOp>>>,
     conv_flush: tokio::sync::Notify,
     /// Where the agents are in their projects' workflows (ESC-193).
@@ -2655,6 +2709,7 @@ impl Core {
             inbox_snoozes: Mutex::new(inbox_snoozes),
             inbox_summary: Mutex::default(),
             create_lock: tokio::sync::Mutex::new(()),
+            clones: Default::default(),
             conv_buffer: Mutex::default(),
             conv_flush: tokio::sync::Notify::new(),
             wf_tracks: Mutex::default(),
@@ -7774,13 +7829,16 @@ impl Core {
             last_activity: now_ms(),
             // Never a discussion (ESC-289): it stays in its conversation, where Escouade refuses its
             // writes; its first message is sent at its making.
+            // Nor one made from a phone (MO-10): it reads the conversation, where its permissions come.
             terminal: settings.terminal_view
                 && o.ticket_id.is_none()
                 && o.discussion.is_none()
+                && !o.from_phone
                 && crate::engine::by_id(engine).terminal().is_some(),
             attached: settings.terminal_view
                 && o.ticket_id.is_none()
                 && o.discussion.is_none()
+                && !o.from_phone
                 && crate::engine::by_id(engine).attaches(),
             remote_off: o.remote_off || o.copy_of.as_ref().is_some_and(|c| c.remote_off),
             ticket_id: o.ticket_id.clone(),
@@ -7826,27 +7884,7 @@ impl Core {
         // (ESC-497): `nearest_mode` knows nothing of a harness's modes.
         let harness = engine::by_id(engine);
         let offered = crate::modes::offered(harness);
-        meta.mode = match o.mode {
-            Some(m) => {
-                locks.check_mode(&m)?;
-                m
-            }
-            None => {
-                let mut m = if locks.check_mode(&defaults.mode).is_err() {
-                    locks.nearest_mode(&defaults.mode)
-                } else {
-                    defaults.mode.clone()
-                };
-                if crate::modes::runs_in(&m, &offered)
-                    .is_some_and(|r| locks.check_mode(&r).is_err())
-                {
-                    if let Some(n) = locks.nearest_mode_of(&defaults.mode, &offered) {
-                        m = n;
-                    }
-                }
-                m
-            }
-        };
+        meta.mode = new_agent_mode(&locks, &defaults.mode, &offered, o.mode, o.from_phone)?;
         let asked = meta.mode.clone();
         // Its mode as its harness runs it (ESC-489): one it does not have is not taken for true, the one it runs in is
         // its mode, said. A discussion keeps its own: its harness, without one of its modes, does not start it.
@@ -7864,6 +7902,10 @@ impl Core {
                 ));
                 meta.mode = m;
             }
+        }
+        // Made from a phone, never in Bypass (MO-10): a harness that runs in it alone is refused.
+        if o.from_phone && meta.mode == crate::bypass::BYPASS {
+            bail!(phone_bypass(i18n::ui(), harness.name()));
         }
         // The mode its harness runs it in, judged by the policies of the device and of its team, whoever makes it (TS-11,
         // ESC-497). Made by the Kanban or a tool, which no one watches start: judged whole, refused before anything is

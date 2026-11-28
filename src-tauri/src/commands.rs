@@ -1657,6 +1657,109 @@ pub async fn clone_repo(url: String, parent: String, folder: String) -> Res<Stri
         .map_err(err)
 }
 
+/// « Cloner un dépôt » followed (MO-10, ESC-574): `url` cloned into `parent/folder` on the core's machine in the
+/// background, each of its steps on `progress` (the share, the bytes, git's line), then the project `project` made of
+/// it. The clone as it starts; a refused address or folder at once. A client that went away reads it in `clone_jobs`.
+#[tauri::command]
+pub async fn clone_start(
+    core: CoreState<'_>,
+    url: String,
+    parent: String,
+    folder: String,
+    project: Option<crate::clones::ProjectOfClone>,
+    progress: Channel<crate::clones::CloneJob>,
+) -> Res<crate::clones::CloneJob> {
+    core.start_clone(
+        &url,
+        &parent,
+        &folder,
+        project,
+        test_clone_config(),
+        move |j| {
+            // A client gone: the clone goes on, kept for `clone_jobs`.
+            let _ = progress.send(j.clone());
+        },
+    )
+    .map_err(err)
+}
+
+/// The e2e's `-c` of git for a clone (a build of development): `insteadOf` toward a repository of the test's, so that an
+/// https address of no network is cloned from a folder; never in a release.
+fn test_clone_config() -> Vec<String> {
+    if !cfg!(debug_assertions) {
+        return Vec::new();
+    }
+    std::env::var("ESCOUADE_CLONE_CONFIG")
+        .ok()
+        .map(|v| {
+            v.lines()
+                .map(str::trim)
+                .filter(|l| l.starts_with("url.") && l.contains(".insteadOf="))
+                .map(String::from)
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// « Un dossier du serveur › Créer le projet ici » from a phone (MO-10): the folder `path` of the core's machine made a
+/// project, a worktree for each agent, its history brought back when it had one. Narrower than `create_project`, a
+/// computer's (no first agent, no history chosen).
+#[tauri::command]
+pub async fn folder_project(
+    core: CoreState<'_>,
+    path: String,
+    name: String,
+    color: String,
+) -> Res<Project> {
+    let name = match name.trim() {
+        "" => std::path::Path::new(path.trim().trim_end_matches(['/', '\\']))
+            .file_name()
+            .map(|n| n.to_string_lossy().to_string())
+            .unwrap_or_default(),
+        n => n.to_string(),
+    };
+    let r = core
+        .add_project(&path, &name, &color, true, None, true, None)
+        .await
+        .map_err(err);
+    project_added(&core, r)
+}
+
+/// The clones followed, the latest first: where each stands, ready (and its project) or why it failed.
+#[tauri::command(async)]
+pub fn clone_jobs(core: CoreState) -> Res<Vec<crate::clones::CloneJob>> {
+    Ok(core.clone_jobs())
+}
+
+/// What the project does by habit for a new agent made from the phone (MO-10): its harness, model and effort, worktree,
+/// permission mode (never Bypass), and why none is made from the phone when it is so.
+#[tauri::command(async)]
+pub fn agent_habits(core: CoreState, project_id: String) -> Res<crate::phonecreate::AgentHabits> {
+    core.agent_habits(&project_id).map_err(err)
+}
+
+/// « Lancer l'agent » from the phone (MO-10): an agent of `project_id`, never in Bypass, in its conversation, and its
+/// first message with its files.
+#[tauri::command]
+pub async fn agent_launch(
+    core: CoreState<'_>,
+    project_id: String,
+    text: String,
+    attachments: Vec<Attachment>,
+    isolated: Option<bool>,
+    mode: Option<String>,
+) -> Res<AgentView> {
+    let agent = core
+        .launch_from_phone(&project_id, &text, attachments, isolated, mode)
+        .await
+        .map_err(err)?;
+    core.telemetry.track(Event::AgentCreated {
+        worktree: agent.meta.worktree.is_some() || agent.meta.worktree_pending,
+    });
+    core.telemetry.track(Event::MessageSent);
+    Ok(agent)
+}
+
 /// The image of `path` as a logo would be taken, as a `data:` URL: the preview of a logo chosen
 /// before it is saved, or why it would be refused.
 #[tauri::command(async)]

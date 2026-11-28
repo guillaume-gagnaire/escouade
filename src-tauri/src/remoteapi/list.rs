@@ -54,6 +54,12 @@ escouade_command::commands! {
         commands::ticket_reject,
         commands::ticket_resolve_conflict,
         commands::sent_file_bytes,
+        // « + » (MO-10, ESC-574): a project on a server (its folders, a clone followed), an agent and its first message.
+        commands::fs_browse,
+        commands::clone_start,
+        commands::clone_jobs,
+        commands::agent_habits,
+        commands::agent_launch,
     }
     // Served as they are, to a computer alone.
     served(computer) {
@@ -521,7 +527,6 @@ escouade_command::commands! {
         commands::mcp_declare_status,
         commands::mcp_manual_command,
         // What changes machines on a server (ESC-538): the server's side, served as it is.
-        commands::fs_browse,
         commands::clone_repo,
         commands::set_project_logo_bytes,
         commands::agent_local_bytes,
@@ -626,6 +631,11 @@ escouade_command::commands! {
         commands::local_voice_set,
     }
     // They change machines in server mode, and work as they are: served.
+    // « Nouveau projet › Un dossier du serveur » from a phone (MO-10, ESC-574): the folder is the server's, chosen in
+    // `fs_browse` (`create_project`, wider, is a computer's).
+    moves_served(phone) {
+        commands::folder_project,
+    }
     moves_served(computer) {
         commands::claude_locate,
         commands::plugin_inspect_folder,
