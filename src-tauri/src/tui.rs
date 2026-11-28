@@ -1745,7 +1745,7 @@ impl Core {
         let refused = matches!(access, Escouade::Denied { .. });
         // Claude Code's: the fence is a settings file the core writes, in its interface's private file here.
         let by_core = (!spelled.is_empty() || refused)
-            .then(|| harness.fence_settings(refused, &fence, &program))
+            .then(|| harness.fence_settings(refused, &fence, &program, Path::new(&cwd)))
             .flatten();
         // What the core writes in the agent's home for its agents (Vibe's trust and fence, Gemini's settings and rules,
         // Antigravity's hooks of before taken away), written for its interface too, before its plugin reads it.
@@ -3541,7 +3541,7 @@ mod tests {
         let fence = crate::fence::Fence::new(vec![PathBuf::from("/secret")]);
         let program = crate::engine::Program::Native(PathBuf::new());
         let core = crate::engine::CLAUDE
-            .fence_settings(true, &fence, &program)
+            .fence_settings(true, &fence, &program, Path::new("."))
             .unwrap();
         let fenced: Value =
             serde_json::from_str(&with_core_settings(&hooks, &core, true).unwrap()).unwrap();

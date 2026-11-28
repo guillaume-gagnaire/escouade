@@ -278,13 +278,89 @@ pub(crate) fn claude_rule_path(path: &str) -> String {
     out
 }
 
+/// Whether the agent fenced by `fence` runs its Claude Code in its sandbox, which Escouade turns on
+/// (`claude_settings`): a fenced agent whose `claude` is one of WSL (W6, ESC-710).
+pub(crate) fn sandboxed(fence: &Fence, program: &crate::engine::Program) -> bool {
+    !fence.is_empty() && program.wsl().is_some()
+}
+
+/// What the conversation of an agent is told when its Claude Code of WSL starts in the sandbox
+/// Escouade turned on (`sandboxed`): what it refuses, what it cuts, what it needs.
+pub(crate) fn sandbox_notice() -> String {
+    tr!(
+        "Projet privé : Escouade a activé le bac à sable de Claude Code pour cet agent, dont le Claude Code tourne dans WSL. Toutes ses commandes se voient refuser les fichiers des autres projets, sans repli hors du bac à sable. Pour ses commandes, il coupe aussi : le réseau hors des domaines permis (une commande qui en joint un autre le demande, ou échoue), les sockets Unix (Docker, ssh-agent, et l’interop vers cmd.exe et powershell.exe), un serveur qu’il lance, joignable du bac à sable seul, et l’écriture hors du dossier de l’agent et du .git de son dépôt (le cache de npm ou de cargo, par exemple). Claude Code joint lui-même le serveur MCP d’Escouade, hors du bac à sable : il reste joignable, en réseau miroir de WSL seulement. Le bac à sable demande bubblewrap et socat dans la distribution (apt install bubblewrap socat) : sans eux, Claude Code ne démarre pas.",
+        "Private project: Escouade turned on Claude Code’s sandbox for this agent, whose Claude Code runs in WSL. All its commands are refused the other projects’ files, with no fallback outside the sandbox. For its commands, it also cuts: the network outside the allowed domains (a command that reaches another one asks, or fails), Unix sockets (Docker, ssh-agent, and the interop to cmd.exe and powershell.exe), a server it starts, reachable from the sandbox alone, and writing outside the agent’s folder and its repository’s .git (npm’s or cargo’s cache, for instance). Claude Code reaches Escouade’s MCP server itself, outside the sandbox: it stays reachable, in WSL’s mirrored networking only. The sandbox needs bubblewrap and socat in the distribution (apt install bubblewrap socat): without them, Claude Code doesn’t start."
+    )
+}
+
+/// The folder git writes a worktree's commits in, outside of it (its repository's `.git`): read
+/// from the `.git` file of `cwd` (`gitdir:`, then that folder's `commondir`). None for a folder
+/// whose `.git` is a folder (inside it already) or that has none.
+pub(crate) fn git_common_dir(cwd: &std::path::Path) -> Option<PathBuf> {
+    git_dirs(cwd).map(|(common, _)| common)
+}
+
+/// The `.git` of the repository of the worktree `cwd` (`git_common_dir`) and the worktree's own
+/// folder in it (`gitdir:`), `..` resolved.
+fn git_dirs(cwd: &std::path::Path) -> Option<(PathBuf, PathBuf)> {
+    let text = std::fs::read_to_string(cwd.join(".git")).ok()?;
+    let target = text.trim().strip_prefix("gitdir:")?.trim();
+    let gitdir = resolved(&cwd.join(target));
+    let common = match std::fs::read_to_string(gitdir.join("commondir")) {
+        Ok(c) => resolved(&gitdir.join(c.trim())),
+        Err(_) => gitdir.clone(),
+    };
+    common.is_dir().then_some((common, gitdir))
+}
+
+/// `path` with its `..` resolved by its names (no `\\?\` of a canonical path of Windows), as the
+/// sandbox takes a path.
+fn resolved(path: &std::path::Path) -> PathBuf {
+    let mut out = PathBuf::new();
+    for c in path.components() {
+        match c {
+            std::path::Component::ParentDir => {
+                out.pop();
+            }
+            std::path::Component::CurDir => {}
+            c => out.push(c),
+        }
+    }
+    out
+}
+
+/// What of the `.git` of `cwd`'s repository stays refused in writing although the sandbox writes
+/// there (`git_common_dir`): its hooks and its configuration (`core.hooksPath`, `core.fsmonitor`),
+/// which git of Windows would run outside of the sandbox. Empty for a folder that is no worktree
+/// (Claude Code keeps the `.git/hooks` and `.git/config` of its own folder itself).
+fn git_kept(cwd: &std::path::Path) -> Vec<PathBuf> {
+    git_dirs(cwd)
+        .map(|(common, gitdir)| {
+            vec![
+                common.join("hooks"),
+                common.join("config"),
+                gitdir.join("config.worktree"),
+            ]
+        })
+        .unwrap_or_default()
+}
+
 /// What Claude Code is told of `fence` in its settings: `permissions.deny` for its tools that read
 /// (`Read`: Read, Grep, Glob, and the commands of its Bash that it reads the paths of) and write
 /// (`Edit`: Edit, Write), and, where its sandbox runs (macOS, Linux, WSL2; not native Windows),
 /// `sandbox.filesystem`: what holds for every command once the user turned it on.
+///
+/// For a `claude` of WSL (`sandboxed`), Escouade turns its sandbox on itself, closed (W6,
+/// ESC-710): no command outside of it (`allowUnsandboxedCommands`), no start without it
+/// (`failIfUnavailable`), its filter of the Unix sockets kept on (`allowAllUnixSockets`: open, it
+/// lets a command start `cmd.exe` through WSL's interop, a process of Windows that reads the paths
+/// refused), and no weaker nesting. These values of a `--settings` file come before the user's and
+/// the project's. It writes in the agent's folder, and in the `.git` of its repository
+/// (`git_common_dir` of `cwd`) for a worktree's commits.
 pub(crate) fn claude_settings(
     fence: &Fence,
     program: &crate::engine::Program,
+    cwd: &std::path::Path,
 ) -> serde_json::Value {
     let paths = spelled(fence, program);
     let deny: Vec<String> = paths
@@ -300,8 +376,26 @@ pub(crate) fn claude_settings(
         })
         .collect();
     let mut v = serde_json::json!({ "permissions": { "deny": deny } });
-    let sandboxed = !cfg!(windows) || program.wsl().is_some();
-    if sandboxed {
+    if sandboxed(fence, program) {
+        let write: Vec<String> = git_common_dir(cwd)
+            .map(|c| program.file_path(&c))
+            .into_iter()
+            .collect();
+        // Before `allowWrite`: its hooks and its configuration stay out of reach.
+        let deny_write: Vec<String> = paths
+            .iter()
+            .cloned()
+            .chain(git_kept(cwd).iter().map(|p| program.file_path(p)))
+            .collect();
+        v["sandbox"] = serde_json::json!({
+            "enabled": true,
+            "failIfUnavailable": true,
+            "allowUnsandboxedCommands": false,
+            "enableWeakerNestedSandbox": false,
+            "network": { "allowAllUnixSockets": false },
+            "filesystem": { "denyRead": paths, "denyWrite": deny_write, "allowWrite": write },
+        });
+    } else if !cfg!(windows) {
         v["sandbox"] =
             serde_json::json!({ "filesystem": { "denyRead": paths, "denyWrite": paths } });
     }
@@ -332,7 +426,11 @@ mod tests {
         };
         let rule = claude_rule_path(path);
         let program = crate::engine::Program::Native(PathBuf::from("claude"));
-        let v = claude_settings(&Fence::new(vec![PathBuf::from(path)]), &program);
+        let v = claude_settings(
+            &Fence::new(vec![PathBuf::from(path)]),
+            &program,
+            std::path::Path::new("."),
+        );
         let deny: Vec<&str> = v["permissions"]["deny"]
             .as_array()
             .unwrap()
@@ -356,5 +454,103 @@ mod tests {
             assert_eq!(v["sandbox"]["filesystem"]["denyRead"][0], path);
             assert_eq!(v["sandbox"]["filesystem"]["denyWrite"][0], path);
         }
+        // Not turned on by Escouade for a `claude` of the system (ESC-710): the user's choice.
+        assert!(v["sandbox"].get("enabled").is_none(), "{v:#}");
+        assert!(!sandboxed(&Fence::new(vec![PathBuf::from(path)]), &program));
+    }
+
+    fn ubuntu() -> crate::engine::Program {
+        crate::engine::Program::Wsl(crate::wsl::Program {
+            exe: PathBuf::from(r"C:\Windows\System32\wsl.exe"),
+            distro: "Ubuntu".into(),
+            path: "/home/me/.local/bin/claude".into(),
+            home: "/home/me".into(),
+            mount_root: "/mnt/".into(),
+        })
+    }
+
+    #[test]
+    fn a_fenced_claude_code_of_wsl_runs_in_its_sandbox_turned_on_and_closed() {
+        let fence = Fence::new(vec![PathBuf::from(r"C:\code\secret")]);
+        let program = ubuntu();
+        assert!(sandboxed(&fence, &program));
+        let v = claude_settings(&fence, &program, std::path::Path::new("."));
+        let s = &v["sandbox"];
+        assert_eq!(s["enabled"], true, "{v:#}");
+        // No start without it, no command outside of it, nor a weaker one.
+        assert_eq!(s["failIfUnavailable"], true);
+        assert_eq!(s["allowUnsandboxedCommands"], false);
+        assert_eq!(s["enableWeakerNestedSandbox"], false);
+        // Its filter of the Unix sockets on: open, `cmd.exe` would start through WSL's interop.
+        assert_eq!(s["network"]["allowAllUnixSockets"], false);
+        // The paths as Linux names them.
+        assert_eq!(s["filesystem"]["denyRead"][0], "/mnt/c/code/secret");
+        assert_eq!(s["filesystem"]["denyWrite"][0], "/mnt/c/code/secret");
+        assert_eq!(s["filesystem"]["allowWrite"], serde_json::json!([]));
+        // Its tools refused them too.
+        assert_eq!(v["permissions"]["deny"][0], "Read(//mnt/c/code/secret)");
+    }
+
+    #[test]
+    fn a_claude_code_of_wsl_with_no_fence_is_left_as_it_was() {
+        let program = ubuntu();
+        assert!(!sandboxed(&Fence::default(), &program));
+        let v = claude_settings(&Fence::default(), &program, std::path::Path::new("."));
+        assert!(
+            v.get("sandbox").is_none() || v["sandbox"].get("enabled").is_none(),
+            "{v:#}"
+        );
+    }
+
+    #[test]
+    fn a_worktree_writes_its_commits_in_its_repository_s_git() {
+        let dir = std::env::temp_dir().join(format!("esc710-gitdir-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let common = dir.join("repo").join(".git");
+        let gitdir = common.join("worktrees").join("a");
+        std::fs::create_dir_all(&gitdir).unwrap();
+        std::fs::write(gitdir.join("commondir"), "../..\n").unwrap();
+        let wt = dir.join("repo").join(".claude").join("worktrees").join("a");
+        std::fs::create_dir_all(&wt).unwrap();
+        // Relative, as Escouade writes it for git of WSL (`git::relative_gitdir`).
+        std::fs::write(wt.join(".git"), "gitdir: ../../../.git/worktrees/a\n").unwrap();
+        assert_eq!(git_common_dir(&wt), Some(common.clone()));
+        // Absolute, as git writes it.
+        std::fs::write(
+            wt.join(".git"),
+            format!("gitdir: {}\n", gitdir.to_string_lossy()),
+        )
+        .unwrap();
+        assert_eq!(git_common_dir(&wt), Some(common.clone()));
+        // A repository's own folder: its `.git` is in it already.
+        assert_eq!(git_common_dir(&dir.join("repo")), None);
+        let fence = Fence::new(vec![PathBuf::from(r"C:\code\secret")]);
+        let v = claude_settings(&fence, &ubuntu(), &wt);
+        let write = v["sandbox"]["filesystem"]["allowWrite"].as_array().unwrap();
+        assert_eq!(write.len(), 1, "{v:#}");
+        // Its hooks and its configuration refused all the same: git of Windows would run them
+        // outside of the sandbox.
+        let denied: Vec<&str> = v["sandbox"]["filesystem"]["denyWrite"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|p| p.as_str().unwrap())
+            .collect();
+        assert_eq!(denied.len(), 4, "{v:#}");
+        assert_eq!(denied[0], "/mnt/c/code/secret");
+        let slashed = |p: &str| p.replace('\\', "/");
+        assert!(slashed(denied[1]).ends_with("/repo/.git/hooks"), "{v:#}");
+        assert!(slashed(denied[2]).ends_with("/repo/.git/config"), "{v:#}");
+        assert!(
+            slashed(denied[3]).ends_with("/repo/.git/worktrees/a/config.worktree"),
+            "{v:#}"
+        );
+        if cfg!(windows) {
+            // Its Linux path.
+            assert!(write[0].as_str().unwrap().starts_with("/mnt/"), "{v:#}");
+            assert!(write[0].as_str().unwrap().ends_with("/repo/.git"), "{v:#}");
+            assert!(denied[1].starts_with("/mnt/"), "{v:#}");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

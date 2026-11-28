@@ -714,8 +714,9 @@ impl Engine for Claude {
         refused: bool,
         fence: &crate::fence::Fence,
         program: &Program,
+        cwd: &std::path::Path,
     ) -> Option<Value> {
-        let mut v = crate::fence::claude_settings(fence, program);
+        let mut v = crate::fence::claude_settings(fence, program, cwd);
         if refused {
             if let (Some(o), Value::Object(r)) = (v.as_object_mut(), mcp::refusal()) {
                 o.extend(r);

@@ -80,7 +80,8 @@ For a private project, the agents of the other projects neither read nor write i
 
 | Harness | Protection | What is not guaranteed |
 |---|---|---|
-| Claude Code | Guard: its rules refuse these paths to its file tools and to the commands it recognizes (`cat`, `sed`, `Get-Content`…), even in Bypass mode. | A script that opens a file itself. With its sandbox turned on (macOS, Linux, WSL2), all its commands are held too. |
+| Claude Code | Guard: its rules refuse these paths to its file tools and to the commands it recognizes (`cat`, `sed`, `Get-Content`…), even in Bypass mode. | A script that opens a file itself. With its sandbox turned on (macOS, Linux), all its commands are held too. |
+| Claude Code (WSL) | Barrier: for a fenced agent, Escouade turns its sandbox on, with no fallback outside it: all its commands are refused these paths, and the interop to `cmd.exe` and `powershell.exe` is closed. | A command your Claude Code settings take out of the sandbox (`excludedCommands`). For its commands, it also cuts the network outside the allowed domains, Unix sockets (Docker, `ssh-agent`), a server it starts (reachable from the sandbox alone) and writing outside the agent’s folder and its repository’s `.git`. Escouade’s MCP server stays reachable, in mirrored networking. It needs `bubblewrap` and `socat` in the distribution: without them, Claude Code doesn’t start. |
 | Codex | Barrier: its sandbox refuses these paths to all its commands. | Bypass mode, which has no sandbox. |
 | OpenCode | Guard: its rules refuse these paths to its tools and to the commands that name them. | A command that reaches them without naming them: it has no sandbox. |
 | Copilot CLI | Guard: Escouade refuses what it asks about these paths right away, without offering it to you. | Bypass mode, where it asks nothing, and the Copilot CLI view, where its requests don’t go through Escouade. |
@@ -88,7 +89,7 @@ For a private project, the agents of the other projects neither read nor write i
 A guard is a rule of the harness, which a command can get around; a barrier holds for all its commands. A barrier for every harness would take a system account per project: Escouade doesn’t offer it, as the harnesses and their accounts wouldn’t follow. When you change “Private project”, an agent already running takes its new rules before its next turn: its process starts again, its conversation stays. An agent open in a terminal view takes them at its next launch.
 
 > [!WARNING]
-> On Windows, an agent’s fence is an instruction given to its harness, not a partition of the system: Claude Code has no sandbox there, and a command that builds its path another way reads the folder. The page says so under “Private project”. To keep two clients apart, use one Windows account (or one computer) per client.
+> On Windows, an agent’s fence is an instruction given to its harness, not a partition of the system: a Claude Code of Windows has no sandbox there, and a command that builds its path another way reads the folder. A Claude Code of WSL works in its own. The page says so under “Private project”. To keep two clients apart, use one Windows account (or one computer) per client.
 
 A harness from a third-party plugin (one whose id doesn’t start with `dev.escouade.`, whether it serves or describes it) can’t guarantee the fence of a private project: while a private project exists on your machine, it isn’t launched in any project, even turned on. The “Harness” menu says so, an agent on one doesn’t start, and making a project private stops the third-party agents of all your projects, at once at rest, at the end of their turn at work. It comes back once no project is private. Escouade’s own harnesses ask you first in a private project (“Turn on”), then keep their fence.
 

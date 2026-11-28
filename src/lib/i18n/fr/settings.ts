@@ -544,9 +544,17 @@ export default {
     fenceDesc:
       'Les agents des autres projets ne lisent ni n’écrivent son dossier, ses worktrees, ses données dans le dossier d’Escouade ni ses sessions de harness. Les siens ne lisent rien de tout cela pour les autres projets, ni le reste du dossier d’Escouade. Un garde-fou est une règle du harness, qu’une commande peut contourner ; une barrière tient pour toutes ses commandes.',
     fenceKind: { guard: 'Garde-fou', barrier: 'Barrière' },
+    /** The row of a Claude Code of WSL (ESC-710), whose sandbox Escouade turns on. */
+    fenceClaudeWsl: 'Claude Code (WSL)',
     fenceHow: {
       claude:
-        'Refusés à ses outils de fichiers et aux commandes qu’il reconnaît (cat, sed…), pas à un script qui ouvre un fichier lui-même. Avec son bac à sable activé (macOS, Linux, WSL2), toutes ses commandes sont refusées aussi.',
+        'Refusés à ses outils de fichiers et aux commandes qu’il reconnaît (cat, sed…), pas à un script qui ouvre un fichier lui-même. Avec son bac à sable activé (macOS, Linux), toutes ses commandes sont refusées aussi ; dans WSL, Escouade l’active lui-même.',
+      /** Claude Code of Windows, beside one of WSL (ESC-710). */
+      claudeWindows:
+        'Sous Windows : refusés à ses outils de fichiers et aux commandes qu’il reconnaît (cat, sed…), pas à un script qui ouvre un fichier lui-même. Escouade n’y active pas son bac à sable.',
+      /** Claude Code of WSL (ESC-710): what its sandbox refuses, what it cuts, what it needs. */
+      claudeWsl:
+        'Escouade active son bac à sable pour un agent clôturé : toutes ses commandes se voient refuser ces chemins, sans repli hors du bac à sable, et l’interop vers cmd.exe et powershell.exe est fermée. Pour ses commandes, il coupe aussi le réseau hors des domaines permis, les sockets Unix (Docker, ssh-agent), un serveur qu’il lance (joignable du bac à sable seul) et l’écriture hors du dossier de l’agent et du .git de son dépôt. Le serveur MCP d’Escouade reste joignable, en réseau miroir de WSL. Il faut bubblewrap et socat dans la distribution : sans eux, Claude Code ne démarre pas.',
       codex: 'Son bac à sable les refuse à toutes ses commandes, sauf en mode Bypass, qui n’en a pas.',
       opencode: 'Refusés à ses outils et aux commandes qui les nomment. Il n’a pas de bac à sable.',
       copilot:

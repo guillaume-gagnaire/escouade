@@ -325,6 +325,8 @@ export const api = {
   locateClaude: (path: string, wslDistro: string) => invoke<ClaudeLocated>('claude_locate', { path, wslDistro }),
   /** Whether Claude Code is found for the account new agents go to, and by the settings' own path (as at the start). */
   claudeFound: () => invoke<{ claudeFound: boolean; claudePathFound: boolean; enginesFound?: EngineId[] }>('claude_found'),
+  /** Where the Claude Code of the accounts runs, as found already (ESC-710): in WSL for one, on the system for one. */
+  claudeSides: () => invoke<{ wsl: boolean; native: boolean }>('claude_sides'),
   /** Where Escouade's update of Claude Code stands (ESC-133). */
   claudeUpdateStatus: () => invoke<ClaudeUpdateStatus>('claude_update_status'),
   dataDir: () => invoke<string>('data_dir'),

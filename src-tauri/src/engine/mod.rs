@@ -584,12 +584,14 @@ pub trait Engine: Send + Sync {
 
     /// The settings that tell its process the paths of `fence` refused, as `program` names them,
     /// with its refusal of Escouade's server when `refused` (`refusal`): written in a file of the
-    /// agent's own (`Spawn::settings`). None: the harness is told its fence otherwise.
+    /// agent's own (`Spawn::settings`), for an agent working in `cwd`. None: the harness is told
+    /// its fence otherwise.
     fn fence_settings(
         &self,
         _refused: bool,
         _fence: &crate::fence::Fence,
         _program: &Program,
+        _cwd: &std::path::Path,
     ) -> Option<Value> {
         None
     }

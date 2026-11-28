@@ -1036,6 +1036,33 @@ pub fn claude_locate(path: String, wsl_distro: String) -> crate::engine::Located
     crate::engine::Located::of(crate::engine::default().locate(&path, &wsl_distro))
 }
 
+/// Where the Claude Code of the accounts of Claude Code runs (ESC-710), as found already (nothing
+/// is looked for again): in WSL for one of them, where Escouade turns its sandbox on for a fenced
+/// agent, and on the system for one of them. « Ses fichiers » says so.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ClaudeSides {
+    wsl: bool,
+    native: bool,
+}
+
+#[tauri::command(async)]
+pub fn claude_sides(core: CoreState) -> ClaudeSides {
+    let settings = core.settings.read().clone();
+    let principal = crate::accounts::principal_of(crate::model::EngineId::CLAUDE);
+    let programs: Vec<crate::engine::Program> = settings
+        .accounts
+        .iter()
+        .filter(|a| a.engine == crate::model::EngineId::CLAUDE)
+        .chain(std::iter::once(&principal))
+        .filter_map(|a| crate::accounts::program(a, &settings))
+        .collect();
+    ClaudeSides {
+        wsl: programs.iter().any(|p| p.wsl().is_some()),
+        native: programs.is_empty() || programs.iter().any(|p| p.wsl().is_none()),
+    }
+}
+
 /// Whether Claude Code is found, as the start tells it (`claude_found`, `claude_path_found` of
 /// `InitialState`): asked again once its path is saved.
 #[derive(Serialize)]

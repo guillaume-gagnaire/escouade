@@ -200,6 +200,7 @@ escouade_command::commands! {
         commands::plugin_icon,
         commands::account_sign_in_ended,
         commands::claude_found,
+        commands::claude_sides,
         commands::engines,
         commands::account_shareable,
         commands::account_create,

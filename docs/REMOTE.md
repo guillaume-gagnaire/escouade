@@ -265,6 +265,7 @@ Elles agissent sur le cœur, quelle que soit la machine du client :
 - `claude_found`
 - `claude_memory_offer`
 - `claude_memory_take`
+- `claude_sides`
 - `claude_update_status`
 - `clean_worktrees`
 - `clone_repo`

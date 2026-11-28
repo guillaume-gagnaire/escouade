@@ -480,9 +480,14 @@ export default defineZone('settings', {
     fenceDesc:
       'The agents of the other projects neither read nor write its folder, its worktrees, its data in Escouade’s folder or its harness sessions. Its own read none of these for the other projects, nor the rest of Escouade’s folder. A guard is a rule of the harness, which a command can get around; a barrier holds for all its commands.',
     fenceKind: { guard: 'Guard', barrier: 'Barrier' },
+    fenceClaudeWsl: 'Claude Code (WSL)',
     fenceHow: {
       claude:
-        'Refused to its file tools and to the commands it recognizes (cat, sed…), not to a script that opens a file itself. With its sandbox turned on (macOS, Linux, WSL2), all its commands are refused too.',
+        'Refused to its file tools and to the commands it recognizes (cat, sed…), not to a script that opens a file itself. With its sandbox turned on (macOS, Linux), all its commands are refused too; in WSL, Escouade turns it on itself.',
+      claudeWindows:
+        'On Windows: refused to its file tools and to the commands it recognizes (cat, sed…), not to a script that opens a file itself. Escouade doesn’t turn its sandbox on there.',
+      claudeWsl:
+        'Escouade turns its sandbox on for a fenced agent: all its commands are refused these paths, with no fallback outside the sandbox, and the interop to cmd.exe and powershell.exe is closed. For its commands, it also cuts the network outside the allowed domains, Unix sockets (Docker, ssh-agent), a server it starts (reachable from the sandbox alone) and writing outside the agent’s folder and its repository’s .git. Escouade’s MCP server stays reachable, in WSL’s mirrored networking. It needs bubblewrap and socat in the distribution: without them, Claude Code doesn’t start.',
       codex: 'Its sandbox refuses them to all its commands, except in Bypass mode, which has none.',
       opencode: 'Refused to its tools and to the commands that name them. It has no sandbox.',
       copilot:

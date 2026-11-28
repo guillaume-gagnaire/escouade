@@ -4443,6 +4443,28 @@ impl Core {
         }
     }
 
+    /// Once the process of the agent `id` started, in the sandbox Escouade turns on (`sandboxed`,
+    /// `fence::sandboxed`) or not: its conversation is told what the sandbox cuts the first time,
+    /// and that it is off when it no longer is (ESC-710). Nothing when it is as it was.
+    pub(crate) fn tell_sandbox(self: &Arc<Self>, id: &str, sandboxed: bool) {
+        let _ = self.with_agent(id, |rt, fx| {
+            if rt.meta.sandboxed == sandboxed {
+                return Ok(());
+            }
+            rt.meta.sandboxed = sandboxed;
+            let text = if sandboxed {
+                crate::fence::sandbox_notice()
+            } else {
+                tr!(
+                    "Escouade n’active plus le bac à sable de Claude Code pour cet agent : aucun projet privé ne le clôture, ou son Claude Code ne tourne plus dans WSL.",
+                    "Escouade no longer turns on Claude Code’s sandbox for this agent: no private project fences it, or its Claude Code no longer runs in WSL."
+                )
+            };
+            rt.notice("info", text, fx);
+            Ok(())
+        });
+    }
+
     async fn start_process(self: &Arc<Self>, id: &str, warming: bool) -> Result<Process> {
         let h = self.agent(id)?;
         self.start_process_in(&h, id, warming).await
@@ -4655,10 +4677,15 @@ impl Core {
         spawn.private = !privacy.private.is_empty();
         if !spawn.fence.is_empty() {
             let refused = matches!(spawn.escouade, Escouade::Denied { .. });
-            if let Some(v) = engine.fence_settings(refused, &spawn.fence, &spawn.program) {
+            if let Some(v) =
+                engine.fence_settings(refused, &spawn.fence, &spawn.program, Path::new(&spawn.cwd))
+            {
                 spawn.settings = Some(self.write_fence_settings(id, &v)?);
             }
         }
+        // In the sandbox Escouade turns on (a fenced Claude Code of WSL, ESC-710): told once it starts.
+        let sandboxed =
+            crate::fence::sandboxed(&spawn.fence, &spawn.program) && spawn.settings.is_some();
         // Given back when this process ends, unless a newer one of the agent has its own.
         let token = spawn.escouade.token().map(str::to_string);
         let fence = spawn.fence.clone();
@@ -4708,6 +4735,7 @@ impl Core {
                 .is_some_and(|t| self.mcp.caller(t).is_some());
             rt.started_with_escouade(given, self.escouade_granted());
         }
+        self.tell_sandbox(id, sandboxed);
         // The app began to quit while it started: the stop of the processes missed this one.
         if self.quitting.load(Ordering::Acquire) {
             if let Some(p) = h.lock().proc.take() {

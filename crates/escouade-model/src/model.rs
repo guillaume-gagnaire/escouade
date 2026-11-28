@@ -2830,6 +2830,10 @@ pub struct AgentMeta {
     /// reachable from claude.ai / the Claude app, so the agent's process stays up (started with
     /// the app, never idle-stopped).
     pub remote_control: bool,
+    /// Its last process ran in the sandbox Escouade turns on for a fenced Claude Code of WSL
+    /// (ESC-710): its conversation was told what it cuts, once, and is told again when it changes.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub sandboxed: bool,
     /// Where the Remote Control in force comes from: the user's choice for this agent, its
     /// project's setting or the global one. None while it is not in force.
     pub remote_source: Option<RemoteSource>,

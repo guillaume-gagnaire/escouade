@@ -96,6 +96,10 @@ async fn claude_code_is_refused_the_private_projects_folders_and_its_own_agents_
     }
     // Escouade's server kept out of it all the same (the switch is off): in this one file.
     assert_eq!(s["deniedMcpServers"][0]["serverName"], "escouade");
+    // A `claude` of the system: its sandbox left to the user (ESC-710), nothing said of it.
+    assert!(s["sandbox"].get("enabled").is_none(), "{s:#}");
+    assert!(!h.core.agent(&a).unwrap().lock().meta.sandboxed);
+    assert!(sandbox_notices(&h, &a).is_empty());
 
     // An agent of the private project: the other one refused.
     let b = h.core.create_agent(&vault.id, None).await.unwrap().meta.id;
@@ -196,6 +200,48 @@ fn a_path_under_another_of_the_fence_is_not_kept_twice() {
         root.join("vault"),
     ]);
     assert_eq!(f.paths(), [root.join("vault"), root.join("vault2")]);
+}
+
+/// The notices of the agent `id`'s conversation that speak of Claude Code's sandbox.
+fn sandbox_notices(h: &Harness, id: &str) -> Vec<String> {
+    h.items(id)
+        .iter()
+        .filter(|i| i["kind"] == "notice")
+        .filter_map(|i| i["text"].as_str())
+        .filter(|t| t.contains("bac à sable") || t.contains("sandbox"))
+        .map(str::to_string)
+        .collect()
+}
+
+#[tokio::test]
+async fn the_conversation_is_told_once_what_the_sandbox_cuts_and_when_it_is_off() {
+    let h = harness("esc710-told");
+    let ((open, _), _) = two_projects(&h).await;
+    let a = h.core.create_agent(&open.id, None).await.unwrap().meta.id;
+    h.core.tell_sandbox(&a, true);
+    h.core.tell_sandbox(&a, true);
+    let told = sandbox_notices(&h, &a);
+    assert_eq!(told.len(), 1, "{told:?}");
+    assert_eq!(told[0], crate::fence::sandbox_notice());
+    for cut in [
+        "réseau",
+        "sockets Unix",
+        "cmd.exe",
+        "powershell.exe",
+        "serveur MCP",
+        "socat",
+    ] {
+        assert!(told[0].contains(cut), "{cut}: {}", told[0]);
+    }
+    assert!(h.core.agent(&a).unwrap().lock().meta.sandboxed);
+    // Off: said once too.
+    h.core.tell_sandbox(&a, false);
+    h.core.tell_sandbox(&a, false);
+    let told = sandbox_notices(&h, &a);
+    assert_eq!(told.len(), 2, "{told:?}");
+    assert!(told[1].contains("n’active plus"), "{}", told[1]);
+    assert!(!h.core.agent(&a).unwrap().lock().meta.sandboxed);
+    h.core.stop_for_good();
 }
 
 #[tokio::test]

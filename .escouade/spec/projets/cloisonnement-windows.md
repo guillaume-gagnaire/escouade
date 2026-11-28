@@ -1,13 +1,13 @@
 ---
 title: "Cloisonnement sous Windows natif (choisi, à construire)"
 subject: "projets"
-sources: ["docs/WINDOWS-ISOLATION.md","docs/windows-isolation/maquette.ps1 (lancée le 2026-11-26)","docs/security/audit-2026-11/rapport.md (SEC-02)","src-tauri/src/fence.rs","Choix de l'utilisateur, demande a-4 (2026-11-21)","Choix de l'utilisateur, demande a-44 (2026-11-27), option a","OpenAI, Building the Codex Windows sandbox","Microsoft Learn : Windows Sandbox, wsb, AppContainer, CreateRestrictedToken"]
-tickets: ["ESC-591"]
-decisions: [349,350,351,352,353,354]
+sources: ["docs/WINDOWS-ISOLATION.md","docs/windows-isolation/maquette.ps1 (lancée le 2026-11-26)","docs/security/audit-2026-11/rapport.md (SEC-02)","src-tauri/src/fence.rs","Choix de l'utilisateur, demande a-4 (2026-11-21)","Choix de l'utilisateur, demande a-44 (2026-11-27), option a","OpenAI, Building the Codex Windows sandbox","Microsoft Learn : Windows Sandbox, wsb, AppContainer, CreateRestrictedToken","Essai ESC-710 (2026-11-28) : sandbox-runtime 0.0.83 et claude sandbox status 2.1.332 dans une distribution WSL temporaire"]
+tickets: ["ESC-591","ESC-710"]
+decisions: [349,350,351,352,353,354,386]
 compared: null
 ---
 
-> **Choisi le 2026-11-27, pas encore construit.** L'utilisateur a pris les recommandations de l'étude `docs/WINDOWS-ISOLATION.md` (ESC-591), demande a-44, option a : la voie B, et W2 à W8 comme recommandés. Rien de cette page n'est construit : les tickets WB-1 à WB-8 la feront, et WB-1 est une porte (§ « La porte »). Le comportement d'aujourd'hui reste celui de *Projets privés*.
+> **Choisi le 2026-11-27, pas encore construit, sauf W6.** L'utilisateur a pris les recommandations de l'étude `docs/WINDOWS-ISOLATION.md` (ESC-591), demande a-44, option a : la voie B, et W2 à W8 comme recommandés. Les tickets WB-1 à WB-8 la font, et WB-1 est une porte (§ « La porte »). **W6 (WB-8, ESC-710) est construit** : voir *Claude Code dans WSL*, « Projet privé : le bac à sable ». Pour le reste, le comportement d'aujourd'hui reste celui de *Projets privés*.
 
 ## Ce que c'est
 
@@ -21,7 +21,7 @@ Sous Windows natif, la clôture d'un projet privé est une liste de règles de r
 | **B, jeton restreint à faible intégrité** (choisie) | les fichiers des autres projets (liste de refus), l'écriture hors des dossiers étiquetés « bas », les processus et les fenêtres de l'utilisateur | les écritures hors du dossier de l'agent (caches, mise à jour du harness) | aucun | toutes | ≈ 8 tickets, ≈ 18 h d'agent |
 | C, un compte par ensemble | fichiers, registre, processus ; pas le presse-papiers | chaque harness à connecter sous chaque compte, `safe.directory` de git, la lecture des sessions | administrateur à chaque compte | toutes | ≈ 11 tickets, ≈ 28 h d'agent |
 | D, Windows Sandbox | tout ce qui n'est pas partagé | tout : une VM sans nos outils, sans la boucle locale de l'hôte, une instance | administrateur, redémarrage | Pro, Entreprise, Éducation | ≥ 40 h, écartée |
-| E, WSL (existe) | les commandes du bac à sable de Claude Code, s'il est activé | un dépôt sous `/mnt/c` lent ; MCP en réseau miroir | administrateur pour installer WSL | toutes | 1 ticket pour l'activer d'office (W6) |
+| E, WSL (construit, W6) | les commandes du bac à sable de Claude Code, qu'Escouade active pour un agent clôturé, l'interop comprise | un dépôt sous `/mnt/c` lent ; MCP en réseau miroir ; le réseau, les sockets Unix et l'écriture hors du dossier de l'agent pour ses commandes | administrateur pour installer WSL ; bubblewrap et socat dans la distribution | toutes | fait (ESC-710) |
 
 La maquette de l'étude (`docs/windows-isolation/maquette.ps1`, jetable, défaite à chaque lancement) a montré qu'un jeton restreint qui garde le SID de l'utilisateur ouvre un processus ordinaire de l'utilisateur en écriture : il s'en échapperait. En faible intégrité, il ne l'ouvre plus, refuse le dossier privé en lecture et en écriture, et garde git, node, Claude Code et la boucle locale.
 
@@ -34,13 +34,13 @@ La maquette de l'étude (`docs/windows-isolation/maquette.ps1`, jetable, défait
 - **Quand la barrière ne peut pas tenir** (W3 : volume sans ACL, ACE refusée), l'agent n'est pas lancé ; le refus dit le dossier, la raison et le geste possible (déplacer le projet sur un volume NTFS, retirer « Projet privé »).
 - **Les terminaux que l'utilisateur ouvre lui-même** restent hors de la barrière (W7).
 - **Les harness des plugins tiers** restent refusés tant qu'un projet privé existe (W5), réexaminés après les essais de la barrière.
-- **WSL** (W6) : pour un agent clôturé dont le Claude Code tourne dans WSL, Escouade active son bac à sable et vérifie que l'interop ne le contourne pas.
+- **WSL** (W6, construit par ESC-710) : pour un agent clôturé dont le Claude Code tourne dans WSL, Escouade active son bac à sable, fermé (sans repli hors de lui, sans démarrage sans lui, son filtre des sockets Unix tenu). L'essai l'a montré : ce filtre ferme l'interop (`cmd.exe`, `powershell.exe`), qui lit le fichier refusé dès qu'il est levé. La conversation et « Ses fichiers » (« Claude Code (WSL) », Barrière) disent ce qu'il coupe. Détail : *Claude Code dans WSL*, « Projet privé : le bac à sable ».
 - **Réglages › Confidentialité**, « Ses fichiers » : « Barrière » pour les harness d'Escouade sous Windows, et une ligne, dite une fois à l'allumage de « Projet privé » sans accord à part (W8) : « Sous Windows, Escouade pose sur les dossiers des projets une règle de refus pour les agents des autres projets, et une étiquette d'intégrité basse là où ses agents écrivent. »
 - **Retrait** : quand le projet n'est plus privé, quand il est retiré, et à la désinstallation.
 
 ## La porte
 
-WB-1 fait tourner de vraies sessions de Claude Code, Codex, OpenCode et Copilot CLI sous ce jeton, sur le poste de l'utilisateur (≈ 45 min d'essais de sa part). Si elles n'y tiennent pas, rien de plus n'est construit sous Windows natif : restent W6 (WSL) et le conseil d'un compte par ensemble dans la doc du site.
+WB-1 fait tourner de vraies sessions de Claude Code, Codex, OpenCode et Copilot CLI sous ce jeton, sur le poste de l'utilisateur (≈ 45 min d'essais de sa part). Si elles n'y tiennent pas, rien de plus n'est construit sous Windows natif : restent W6 (WSL, fait) et le conseil d'un compte par ensemble dans la doc du site.
 
 ## Limites de la voie B
 
@@ -49,3 +49,7 @@ WB-1 fait tourner de vraies sessions de Claude Code, Codex, OpenCode et Copilot 
 - Un volume sans ACL (FAT32, exFAT, un partage réseau) ne porte pas la barrière (d'où W3).
 - Un fichier déplacé dans un dossier depuis le même volume garde son ACL jusqu'à ce qu'Escouade repose l'héritage.
 - Le presse-papiers, `ssh-agent` et le gestionnaire d'identifiants de git sont à essayer (WB-1).
+
+## Vu en passant (ESC-710)
+
+Claude Code 2.1.332 porte un bac à sable de Windows natif à lui (`claude sandbox install` : un compte `srt-sandbox` et des filtres réseau, une élévation). Escouade ne l'active pas : il n'est ni étudié ni essayé ici, et la voie B reste celle choisie. À regarder avant WB-1.

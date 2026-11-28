@@ -15,6 +15,7 @@
   import { IS_WINDOWS } from '../../lib/platform';
   import { app } from '../../lib/state.svelte';
   import { tip } from '../../lib/tip';
+  import type { Key } from '../../lib/i18n/types';
   import type { Account, Project } from '../../lib/types';
   import Group from './Group.svelte';
   import Row from './Row.svelte';
@@ -97,8 +98,35 @@
     { id: 'gemini', name: 'Gemini CLI', kind: 'guard' },
   ] as const;
 
-  /** The harnesses of FENCE an installed plugin declares (ESC-407). */
-  const fence = $derived(FENCE.filter((f) => installedEngines().some((e) => e.id === f.id)));
+  /**
+   * Under Windows, where the Claude Code of the accounts runs (ESC-710): one of WSL is fenced by its sandbox, which Escouade
+   * turns on (« Barrière »), one of Windows by its rules alone (« Garde-fou »). Asked once the project is private.
+   */
+  let claudeSides = $state<{ wsl: boolean; native: boolean }>({ wsl: false, native: true });
+  $effect(() => {
+    if (!IS_WINDOWS || !draft.private) return;
+    let stale = false;
+    void api
+      .claudeSides()
+      .then((s) => {
+        if (!stale && s) claudeSides = s;
+      })
+      .catch(() => {});
+    return () => {
+      stale = true;
+    };
+  });
+
+  type FenceRow = { id: string; name: string; kind: 'guard' | 'barrier'; how: `settings.project.fenceHow.${string}` & Key };
+  /** The harnesses of FENCE an installed plugin declares (ESC-407); Claude Code of WSL on a row of its own. */
+  const fence = $derived(
+    FENCE.filter((f) => installedEngines().some((e) => e.id === f.id)).flatMap((f): FenceRow[] => {
+      const row: FenceRow = { id: f.id, name: f.name, kind: f.kind, how: `settings.project.fenceHow.${f.id}` };
+      if (f.id !== 'claude' || !claudeSides.wsl) return [row];
+      const wsl: FenceRow = { id: 'claude-wsl', name: t('settings.project.fenceClaudeWsl'), kind: 'barrier', how: 'settings.project.fenceHow.claudeWsl' };
+      return claudeSides.native ? [{ ...row, how: 'settings.project.fenceHow.claudeWindows' }, wsl] : [wsl];
+    }),
+  );
 
   /** The plugins that reach a project one by one (a theme reaches the whole app: it has no switch here). */
   const perProject = $derived(plugins.list.filter((p) => !wholeApp(p)));
@@ -127,7 +155,7 @@
             ><Icon name={f.kind === 'barrier' ? 'lock' : 'shield'} size={12} /><span>{t(`settings.project.fenceKind.${f.kind}`)}</span
             ></span
           >
-          <span class="how">{t(`settings.project.fenceHow.${f.id}`)}</span>
+          <span class="how">{t(f.how)}</span>
         </li>
       {/each}
     </ul>

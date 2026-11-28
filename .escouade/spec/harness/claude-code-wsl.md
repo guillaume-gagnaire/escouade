@@ -1,9 +1,9 @@
 ---
 title: "Claude Code dans WSL"
 subject: "Harness"
-sources: ["docs/SPEC.md"]
-tickets: ["ESC-382"]
-decisions: []
+sources: ["docs/SPEC.md","docs/WINDOWS-ISOLATION.md (§ 4.6, W6)","src-tauri/src/fence.rs (claude_settings, sandboxed, git_common_dir)","Essai ESC-710 (2026-11-28) : sandbox-runtime 0.0.83 et claude sandbox status 2.1.332 dans une distribution WSL temporaire"]
+tickets: ["ESC-382","ESC-710"]
+decisions: [354,386]
 compared: null
 ---
 
@@ -88,3 +88,48 @@ Le serveur MCP et les hooks de la vue Claude Code écoutent sur 127.0.0.1 de Win
 - Les éléments de Principal qui sont des liens dans WSL ne sont ni proposés ni copiés à la création d'un compte.
 - Un projet rangé dans la distribution (`\\wsl.localhost\…`) n'est pas pris en charge.
 - En NAT, ni les outils MCP d'Escouade ni le suivi en direct de la vue Claude Code.
+
+## Projet privé : le bac à sable (ESC-710)
+
+Pour un agent **clôturé** (il existe un projet privé, et des chemins lui sont refusés : voir *Projets privés*, « Ses fichiers ») dont le Claude Code tourne dans WSL, Escouade active lui-même le bac à sable de Claude Code, dans le fichier de réglages de l'agent (`<données>/fence/<agent>.json`, par `--settings`, ou le fichier des hooks en vue Claude Code). Un agent non clôturé, ou un Claude Code de Windows natif, de macOS ou de Linux, ne change pas.
+
+### Ce que le fichier porte
+
+- `sandbox.enabled: true` ;
+- `sandbox.failIfUnavailable: true` : sans bac à sable qui marche (bubblewrap ou socat absents de la distribution), Claude Code refuse de démarrer plutôt que de lancer ses commandes sans lui ; la conversation dit l'échec avec son message ;
+- `sandbox.allowUnsandboxedCommands: false` : aucune commande ne repasse hors du bac à sable (`dangerouslyDisableSandbox` est refusé) ;
+- `sandbox.enableWeakerNestedSandbox: false` ;
+- `sandbox.network.allowAllUnixSockets: false` : son filtre des sockets Unix reste en place (voir plus bas, l'interop) ;
+- `sandbox.filesystem.denyRead` : les chemins refusés, en Linux (`/mnt/c/…`) ;
+- `sandbox.filesystem.allowWrite` : le `.git` du dépôt d'un worktree (lu dans le fichier `.git` du worktree, puis son `commondir`), où git écrit ses commits ; vide pour un agent dans le dossier du dépôt ;
+- `sandbox.filesystem.denyWrite` : les chemins refusés, et pour un worktree les `hooks` et la `config` de ce `.git` et le `config.worktree` du worktree, qui passent avant `allowWrite`. Un hook ou un `core.hooksPath` écrit là serait lancé par git de Windows (les commits et l'état que suit Escouade), hors du bac à sable. Pour un agent dans le dossier du dépôt, Claude Code tient lui-même `.git/hooks` et `.git/config` de son dossier.
+
+Les valeurs d'un fichier `--settings` passent avant celles de l'utilisateur et du projet (`claude sandbox status` le dit : `enabledSource` et `strictModeSource` « policy », `strictMode: true`). Aucun réglage de la distribution (`/etc/wsl.conf`) n'est touché.
+
+### L'interop
+
+L'interop de WSL lance un programme de Windows (`cmd.exe`, `powershell.exe`) sous l'utilisateur entier, hors du bac à sable : il lirait les chemins refusés. Le binaire de l'interop (`/init`) joint WSL par une socket : le filtre des sockets du bac à sable (seccomp) le bloque, et `cmd.exe /c type <fichier refusé>` échoue (`UtilBindVsockAnyPort: socket failed 1`). Avec `allowAllUnixSockets: true`, le même `cmd.exe` lit le fichier : c'est pourquoi Escouade le tient à `false`.
+
+Essayé le 2026-11-28 dans une distribution WSL temporaire (Alpine 3.24, importée puis retirée), avec le bac à sable de Claude Code (`@anthropic-ai/sandbox-runtime` 0.0.83) et `claude sandbox status` de Claude Code 2.1.332, pas par un tour de Claude Code connecté à un compte. Le même essai montre un commit d'un worktree qui passe avec `allowWrite` du `.git` (refusé sans), et un hook ou la `config` refusés.
+
+### Ce que le bac à sable coupe, pour les commandes de l'agent
+
+- le réseau hors des domaines permis : une commande qui joint un autre domaine le demande, ou échoue ;
+- les sockets Unix : Docker, `ssh-agent`, l'interop ;
+- un serveur qu'il lance : joignable de l'intérieur du bac à sable seul ;
+- l'écriture hors du dossier de l'agent, du `.git` de son dépôt et du dossier temporaire de Claude Code (le cache de npm ou de cargo, par exemple).
+
+Le serveur MCP d'Escouade et les hooks ne passent pas par le bac à sable : Claude Code les joint lui-même. Ils restent joignables comme avant, en réseau miroir seulement (voir *Réseau*).
+
+### Ce que l'agent en voit
+
+- Au premier démarrage de son process dans le bac à sable, sa conversation le dit, une fois : « Projet privé : Escouade a activé le bac à sable de Claude Code pour cet agent, dont le Claude Code tourne dans WSL. Toutes ses commandes se voient refuser les fichiers des autres projets, sans repli hors du bac à sable. Pour ses commandes, il coupe aussi : le réseau hors des domaines permis (une commande qui en joint un autre le demande, ou échoue), les sockets Unix (Docker, ssh-agent, et l’interop vers cmd.exe et powershell.exe), un serveur qu’il lance, joignable du bac à sable seul, et l’écriture hors du dossier de l’agent et du .git de son dépôt (le cache de npm ou de cargo, par exemple). Claude Code joint lui-même le serveur MCP d’Escouade, hors du bac à sable : il reste joignable, en réseau miroir de WSL seulement. Le bac à sable demande bubblewrap et socat dans la distribution (apt install bubblewrap socat) : sans eux, Claude Code ne démarre pas. »
+- Quand il ne l'est plus (plus de projet privé, ou un compte de Windows) : « Escouade n’active plus le bac à sable de Claude Code pour cet agent : aucun projet privé ne le clôture, ou son Claude Code ne tourne plus dans WSL. »
+- Ce qui a été dit est gardé avec l'agent (`sandboxed` de ses métadonnées) : rien n'est redit à chaque démarrage.
+- Réglages › Confidentialité, « Ses fichiers » : « Claude Code (WSL) », **Barrière** (voir *Projets privés*, « Réglages »).
+
+### Limites
+
+- Une commande que les réglages de l'utilisateur sortent du bac à sable (`sandbox.excludedCommands`, pris des réglages gérés, de `--settings` ou de l'utilisateur, pas du projet) y échappe : Escouade n'efface pas ce choix de l'utilisateur.
+- Le filtre des sockets demande l'aide seccomp du bac à sable : Claude Code la cherche, et sans elle ne bloque pas les sockets Unix (« apply-seccomp binary not available - unix socket blocking disabled »). `claude sandbox status` ne le dit pas : son absence n'a pas été essayée avec un Claude Code installé par son installeur natif.
+- Ce qui se demande au réseau (un domaine non permis) n'a pas été essayé dans la conversation d'Escouade.
