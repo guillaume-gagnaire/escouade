@@ -420,6 +420,9 @@ async fn every_tool_that_names_something_is_in_the_tests_of_the_private_projects
         "revoke_directive",
         "undo_action",
         "leave_to_user",
+        // The team's Overseer's alone (OE-3), which sees its team's projects in its scope and never a private one
+        // (teamoverseer_core_tests).
+        "team_propose",
         // A browser of the caller's own project alone, by its key (browsers_tests).
         "read_browser",
         // The caller's own project alone: what it opens, and a browser of it by its key

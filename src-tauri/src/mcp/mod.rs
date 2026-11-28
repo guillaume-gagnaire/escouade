@@ -79,7 +79,7 @@ mod read;
 mod remote_tests;
 #[cfg(test)]
 mod requests_tests;
-mod resolve;
+pub(crate) mod resolve;
 mod scheduled;
 #[cfg(test)]
 mod scheduled_tests;

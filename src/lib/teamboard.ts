@@ -59,6 +59,8 @@ export const teamBoardApi = {
   /** « Reprendre le mien » / « Garder le mien » (`keepMine`), « Garder le sien » / « Prendre le sien ». */
   settle: (id: string, field: string, keepMine: boolean) => invoke<Ticket>('ticket_team_settle', { id, field, keepMine }),
   assign: (id: string, me: boolean) => invoke<Ticket>('ticket_team_assign', { id, me }),
+  /** « Confier à la machine de l'équipe » (OE-3): its team's Overseer launches it there. */
+  entrust: (id: string) => invoke<Ticket>('ticket_team_assign', { id, me: false, machine: true }),
   /** « Accepter » a ticket assigned to me whose text a teammate wrote (ESC-645): the writes its card showed. */
   accept: (id: string, seen: string[]) => invoke<Ticket>('ticket_team_accept', { id, seen }),
   local: (id: string, local: boolean) => invoke<Ticket>('ticket_team_local', { id, local }),
@@ -181,8 +183,15 @@ export function assigneeLine(ticket: Ticket): string | null {
   if (!x?.assignee) return null;
   const by = x.assignedBy;
   if (x.assignedMe) return by ? t('teamBoard.card.assignedMeBy', { by }) : t('teamBoard.card.assignedMe');
+  // Entrusted to the team's machine (OE-3): its Overseer launches it there.
+  if (x.assignedMachine) return t('teamBoard.card.entrusted', { name: x.assigneeName || t('teamBoard.card.theMachine') });
   const name = x.assigneeName || t('teamBoard.card.someone');
   return by ? t('teamBoard.card.assignedBy', { name, by }) : t('teamBoard.card.assigned', { name });
+}
+
+/** « Créé par l'Overseer d'équipe » (OE-3), when a machine of the team made it; null else. */
+export function overseerLine(ticket: Ticket): string | null {
+  return ticket.team?.byOverseer ? t('teamBoard.card.byOverseer') : null;
 }
 
 /** Who wrote its text when it is not me (ESC-645): « Texte de Bob Durand »; null when I wrote all of it. */

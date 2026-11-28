@@ -55,6 +55,7 @@ fn the_command_line_reads_its_commands_and_options_and_help_is_never_a_command_r
             socket: None,
             json: false,
             connector: Default::default(),
+            overseer: Default::default(),
         }
     );
     // The connectors' entry is off by default (RP-4).
@@ -76,6 +77,27 @@ fn the_command_line_reads_its_commands_and_options_and_help_is_never_a_command_r
         "--name goes with team pair"
     );
     assert!(server::help().contains("team pair"));
+    // The team's Overseer (OE-3): `team overseer [on|off|status]`, its harness and model with `on` alone.
+    use crate::server::OverseerCommand;
+    for (line, want) in [
+        ("team overseer", OverseerCommand::On),
+        ("team overseer on", OverseerCommand::On),
+        ("team overseer off", OverseerCommand::Off),
+        ("team overseer status", OverseerCommand::Status),
+    ] {
+        assert_eq!(
+            server::parse(&args(line)).unwrap().command,
+            Command::TeamOverseer(want),
+            "{line}"
+        );
+    }
+    let on = server::parse(&args("team overseer on --model sonnet --engine codex")).unwrap();
+    assert_eq!(on.overseer.model.as_deref(), Some("sonnet"));
+    assert_eq!(on.overseer.engine.as_deref(), Some("codex"));
+    assert!(server::parse(&args("team overseer status --model sonnet")).is_err());
+    assert!(server::parse(&args("team overseer on --engine Nim/bus")).is_err());
+    assert!(server::parse(&args("team overseer stop now")).is_err());
+    assert!(server::help().contains("team overseer"));
     // The phone's tunnel (ESC-567).
     use crate::server::PhoneCommand;
     for (line, want) in [

@@ -1542,6 +1542,27 @@ impl Tools {
     }
 
     #[tool(
+        description = "Team's Overseer only (OE-3). Propose something to a member of the team, in their box « À toi », never as an order: to entrust them a ticket, to review their work, to take an interrupted ticket back on the machine, or (to the administrators) to change a setting. They accept or decline; you are told. Written under the lease of the team: refused when this machine no longer holds it.",
+        annotations(
+            read_only_hint = false,
+            destructive_hint = false,
+            open_world_hint = false
+        )
+    )]
+    async fn team_propose(
+        &self,
+        ctx: ToolCtx,
+        Parameters(args): Parameters<TeamProposeArgs>,
+    ) -> CallToolResult {
+        let asked = summary(&[
+            ("project", Some(&args.project)),
+            ("ticket", args.ticket.as_deref()),
+        ]);
+        let result = overseer::team_propose(&ctx.core, &ctx.caller, args).await;
+        ctx.reply("team_propose", &asked, result)
+    }
+
+    #[tool(
         description = "Overseer only. Leave a question or a permission of an agent to the user, when you do not know what the user would answer: it stays in « Attend ta réponse », and the user is told why.",
         annotations(
             read_only_hint = false,

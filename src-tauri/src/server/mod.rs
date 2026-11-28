@@ -10,6 +10,9 @@
 //! - `escouade-server devices [list]`, `devices revoke <id>`: the paired devices;
 //! - `escouade-server team pair <serveur> <CODE> [--name <nom>]` (OE-1): the machine enters a team as a machine of the
 //!   team (the role of service), by the short code an administrator shows (`teampair`);
+//! - `escouade-server team overseer [on|off|status] [--model <modèle>] [--engine <harness>]` (OE-3): the team's Overseer
+//!   on this machine of the team, turned on or off in its setting (`teams/overseer.json`, read again by a server that
+//!   runs), and what the server says of it (`teams/overseer.status.json`): running under the lease, or waiting;
 //! - `escouade-server health`: whether the server of the folder runs and still answers (the image's `HEALTHCHECK`);
 //! - `escouade-server status [--json]` (ESC-706): what the server of the folder says of itself, where its API listens
 //!   (its socket or its port): what the desktop client reads by SSH, never guessing a socket's path;
@@ -112,6 +115,8 @@ pub enum Command {
         server: String,
         code: String,
     },
+    /// `team overseer [on|off|status]` (OE-3): the team's Overseer on this machine.
+    TeamOverseer(OverseerCommand),
     /// `connector pair <nom>` (RP-4): a connector's pairing code.
     ConnectorPair(String),
     /// `connectors [list]` (RP-4).
@@ -120,6 +125,21 @@ pub enum Command {
     ConnectorRemove(String),
     Version,
     Help,
+}
+
+/// What `escouade-server team overseer` asks (OE-3).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OverseerCommand {
+    On,
+    Off,
+    Status,
+}
+
+/// The harness and the model of the team's Overseer (`team overseer --engine … --model …`, OE-3).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct OverseerArgs {
+    pub engine: Option<String>,
+    pub model: Option<String>,
 }
 
 /// What `escouade-server phone` asks (ESC-567).
@@ -164,6 +184,8 @@ pub struct Args {
     pub json: bool,
     /// The connectors' entry (RP-4): `--connector-listen`, its certificate, its address.
     pub connector: ConnectorArgs,
+    /// `team overseer --engine … --model …` (OE-3).
+    pub overseer: OverseerArgs,
 }
 
 /// Where an option came from: the command line wins over its variable.
@@ -230,6 +252,7 @@ pub fn parse_with(
         socket: None,
         json: false,
         connector: ConnectorArgs::default(),
+        overseer: OverseerArgs::default(),
     };
     if let Some(v) = var(CONNECTOR_LISTEN_VAR) {
         out.connector.listen = Some(listen_of(&v)?);
@@ -333,6 +356,8 @@ pub fn parse_with(
             "--endpoint" => out.endpoint = Some(value("--endpoint")?),
             "--qr" => out.qr = true,
             "--name" => out.name = Some(value("--name")?),
+            "--model" => out.overseer.model = Some(value("--model")?),
+            "--engine" => out.overseer.engine = Some(value("--engine")?),
             "--to" => {
                 update_flags = true;
                 out.update.to = Some(value("--to")?);
@@ -382,6 +407,17 @@ pub fn parse_with(
             server: server.to_string(),
             code: code.to_string(),
         },
+        ["team", "overseer"] | ["team", "overseer", "on"] => {
+            Command::TeamOverseer(OverseerCommand::On)
+        }
+        ["team", "overseer", "off"] => Command::TeamOverseer(OverseerCommand::Off),
+        ["team", "overseer", "status"] => Command::TeamOverseer(OverseerCommand::Status),
+        ["team", "overseer", ..] => {
+            return Err(tr!(
+                "team overseer attend on, off ou status (escouade-server team overseer status)",
+                "team overseer needs on, off or status (escouade-server team overseer status)"
+            ))
+        }
         ["connector", "pair", ref name @ ..] if !name.is_empty() => {
             Command::ConnectorPair(name.join(" "))
         }
@@ -456,6 +492,26 @@ pub fn parse_with(
             "--name va avec « team pair »",
             "--name goes with “team pair”"
         ));
+    }
+    let overseer_on = out.command == Command::TeamOverseer(OverseerCommand::On);
+    if (out.overseer.model.is_some() || out.overseer.engine.is_some()) && !overseer_on {
+        return Err(tr!(
+            "--model et --engine vont avec « team overseer on »",
+            "--model and --engine go with “team overseer on”"
+        ));
+    }
+    if let Some(e) = &out.overseer.engine {
+        let e = e.trim();
+        if e.is_empty()
+            || !e
+                .chars()
+                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+        {
+            return Err(tr!(
+                "--engine : « {e} » n’est pas un harness d’Escouade (claude, codex, copilot, cursor, opencode…)",
+                "--engine: “{e}” is not a harness of Escouade (claude, codex, copilot, cursor, opencode…)"
+            ));
+        }
     }
     if update_flags && out.command != Command::Update {
         return Err(tr!(
@@ -592,6 +648,7 @@ pub fn help() -> String {
          escouade-server config             la mise à jour automatique et son canal (automatic on|off, channel stable|beta)\n  \
          escouade-server phone              le tunnel WireGuard du téléphone (on [PORT], off, add NOM [--endpoint HÔTE], remove ID)\n  \
          escouade-server team pair SERVEUR CODE  entre dans une équipe comme machine de l’équipe, par le code que montre un administrateur (--name NOM : son nom ici)\n  \
+         escouade-server team overseer      allume l’Overseer d’équipe sur cette machine de l’équipe (off : l’éteint ; status : ce qu’il fait ; --model MODÈLE, haiku par défaut ; --engine HARNESS, claude par défaut)\n  \
          escouade-server via HÔTE PORT      le ProxyCommand de ssh par la porte (ProxyCommand=\"escouade-server via %h %p\")\n  \
          escouade-server connector pair NOM le code d’appairage d’un connecteur du réseau privé (8 lettres, 10 min, une fois)\n  \
          escouade-server connectors         les connecteurs appairés, leur état, et ceux retirés\n  \
@@ -623,6 +680,7 @@ pub fn help() -> String {
          escouade-server config             the automatic update and its channel (automatic on|off, channel stable|beta)\n  \
          escouade-server phone              the phone's WireGuard tunnel (on [PORT], off, add NAME [--endpoint HOST], remove ID)\n  \
          escouade-server team pair SERVER CODE  enters a team as a machine of the team, by the code an administrator shows (--name NAME: its name here)\n  \
+         escouade-server team overseer      turns the team's Overseer on, on this machine of the team (off: turns it off; status: what it does; --model MODEL, haiku by default; --engine HARNESS, claude by default)\n  \
          escouade-server via HOST PORT      ssh's ProxyCommand through the gate (ProxyCommand=\"escouade-server via %h %p\")\n  \
          escouade-server connector pair NAME  a pairing code for a connector of the private network (8 letters, 10 min, once)\n  \
          escouade-server connectors         the paired connectors, their state, and those removed\n  \
@@ -730,6 +788,7 @@ pub fn main_with(args: Vec<String>, web: Web) -> i32 {
         Command::Config { automatic, beta } => config(&args, *automatic, *beta),
         Command::Phone(what) => phone(&args, what),
         Command::TeamPair { server, code } => team_pair(&args, server, code),
+        Command::TeamOverseer(what) => team_overseer(&args, *what),
         Command::ConnectorPair(name) => connector_pair(&args, name),
         Command::Connectors => connectors(&args),
         Command::ConnectorRemove(name) => connector_remove(&args, name),
@@ -786,6 +845,60 @@ fn team_pair(args: &Args, server: &str, code: &str) -> Result<()> {
             answer.words.join(" ")
         )
     );
+    Ok(())
+}
+
+/// `team overseer [on|off|status]` (OE-3): the machine's setting of its team's Overseer written (a server that runs
+/// reads it again within its pass), then what the server last said of it.
+fn team_overseer(args: &Args, what: OverseerCommand) -> Result<()> {
+    use crate::teamoverseer_core::{read_config, read_status, write_config};
+    let data = data_of(args)?;
+    let teams = data.root().join("teams");
+    let mut config = read_config(&teams);
+    match what {
+        OverseerCommand::On => {
+            config.enabled = true;
+            if let Some(m) = &args.overseer.model {
+                config.model = m.trim().to_string();
+            }
+            if let Some(e) = &args.overseer.engine {
+                config.engine = Some(crate::model::EngineId::new(e.trim()));
+            }
+            write_config(&teams, &config)?;
+            println!(
+                "{}",
+                tr!(
+                    "Overseer d’équipe allumé sur cette machine ({engine} · {model}). Il ne tourne que sous le rôle de service et le bail d’équipe : « escouade-server team overseer status » dit ce qu’il fait.",
+                    "Team's Overseer turned on, on this machine ({engine} · {model}). It runs only under the role of service and the lease of the team: “escouade-server team overseer status” says what it does.",
+                    engine = config.engine().as_str(),
+                    model = config.model()
+                )
+            );
+        }
+        OverseerCommand::Off => {
+            config.enabled = false;
+            write_config(&teams, &config)?;
+            println!(
+                "{}",
+                tr!(
+                    "Overseer d’équipe éteint sur cette machine : le serveur rend le bail d’équipe à sa prochaine passe ; ses agents finissent leur tour.",
+                    "Team's Overseer turned off, on this machine: the server gives the lease of the team back at its next pass; its agents finish their turn."
+                )
+            );
+        }
+        OverseerCommand::Status => {
+            let status = read_status(&teams);
+            println!(
+                "{}",
+                crate::teamoverseer::status_text(
+                    crate::i18n::ui(),
+                    &status,
+                    crate::model::now_ms(),
+                    crate::teamoverseer_core::every().as_millis() as u64
+                )
+            );
+        }
+    }
     Ok(())
 }
 

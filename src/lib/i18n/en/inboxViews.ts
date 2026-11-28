@@ -13,6 +13,7 @@ export default defineZone('inboxViews', {
     review: 'Review',
     handoff: 'Agent passed',
     teamAccept: 'Ticket to accept',
+    teamProposal: 'Proposal of the team’s Overseer',
     scheduled: 'Scheduled task to accept',
     connector: 'Private network cut',
   },
@@ -55,6 +56,7 @@ export default defineZone('inboxViews', {
     docs: 'Open in Docs',
     test: '▶ Test',
     take: 'Take',
+    decline: 'Decline',
     openNetwork: 'See the private network',
   },
   denyLabel: 'A word for the agent (optional)',
@@ -76,6 +78,15 @@ export default defineZone('inboxViews', {
       'The agent {name} scheduled it: it launches no ticket before your go-ahead. Accepted, it launches an agent at each due time, with your accounts; changed afterwards by an agent, it comes back here.',
     handoff:
       'Escouade fetches the branch {branch}, makes a worktree, applies the work in progress, then the agent goes on here on your harness and account, with a handover file.',
+    /** A proposal of the team's Overseer (OE-3), by what it proposes: what “Accept” does. */
+    proposal: {
+      entrust:
+        'A proposal, never an order: accepted, the ticket is assigned to you, and your autopilot takes it if it runs. Declined, it stays where it is.',
+      review: 'Accepted, the review runs on the team’s machine, from your pushed branch, on its own accounts.',
+      resume: 'Your lease of this ticket ran out: accepted, the team’s machine takes it back, on its own accounts.',
+      setting:
+        'For an administrator: the team’s Overseer signs no setting. Accepting tells it you saw it; the setting is changed by your own hand, in the team’s settings.',
+    },
     connector: {
       one: 'A project needs it: its agents reach nothing of this network until the connector comes back, at the company (its machine, its service, its way out through the proxy). This line goes when it does.',
       other:
@@ -85,6 +96,9 @@ export default defineZone('inboxViews', {
   connectorTitle: 'The private network of {name} has been cut since {since}',
   handoffTitle: '{name} passes you {key} · {title}',
   teamAcceptTitle: '{key} · {title} · text by {name}',
+  /** A proposal of the team's Overseer (OE-3). */
+  proposalTitle: '{name} proposes you {key} · {title}',
+  proposalSettingTitle: '{name} proposes · {title}',
   /** A scheduled task an agent made or changed (ESC-647). */
   scheduledTitle: '{name} schedules “{title}”',
   scheduled: {

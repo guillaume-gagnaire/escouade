@@ -10,16 +10,19 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use common::*;
-use escouade_team::crypto::{DeviceId, Role};
+use escouade_team::crypto::ops::{OpBody, Value};
+use escouade_team::crypto::{DeviceId, ObjectId, ProjectId, Role};
 use escouade_team::lease::{self, waiting_text, OVERSEER};
+use escouade_team::overseer::{Answer, Proposal, ProposalKind, ADMINS, PROPOSAL};
 use escouade_team::pairing::{self, PairCode};
 use escouade_team::wire::LeaseFenceWire;
-use escouade_team::{ClientError, LeaseError, LeaseKeeper, LeaseState, PairState, Team};
+use escouade_team::{ClientError, Error, LeaseError, LeaseKeeper, LeaseState, PairState, Team};
 
 both!(
     one_machine_runs_the_overseer_and_the_other_waits_and_says_so,
     the_lease_is_renewed_then_taken_over_when_its_machine_is_cut,
     a_machine_that_stops_gives_the_lease_back,
+    the_overseer_proposes_under_the_lease_and_only_its_member_answers,
 );
 
 /// How often the keepers of the tests renew (the app: every 3 minutes).
@@ -73,6 +76,7 @@ struct Two {
     one: Team,
     two: Team,
     one_place: Arc<Liar>,
+    project: ProjectId,
 }
 
 /// Alice (an administrator), Bob (a member), and two machines of the team, `build-1` and `build-2`, that wrote their
@@ -105,6 +109,7 @@ async fn two_machines(w: &World) -> Two {
         one,
         two,
         one_place,
+        project: p,
     }
 }
 
@@ -271,5 +276,125 @@ async fn a_machine_that_stops_gives_the_lease_back(b: Backend) {
     k2.stop().await;
     let seen = t.one.client().lease(OVERSEER).await.unwrap();
     assert_eq!(seen.lease.holder, None);
+    w.finish().await;
+}
+
+/// OE-3: the team's Overseer proposes, in a project's journal, under the lease's token. Only a machine of the team
+/// proposes (a member's forged proposal is set aside on reading), a machine that does not hold the lease is refused
+/// and nothing of it is applied; only the member a proposal is for answers it (an administrator's answer to a member's
+/// proposal is none), and the Overseer takes it out once answered. The tickets it creates say so, a member's mark not.
+async fn the_overseer_proposes_under_the_lease_and_only_its_member_answers(b: Backend) {
+    let w = World::on(&b).await;
+    let mut t = two_machines(&w).await;
+    let p = t.project;
+    t.bob.follow(p).unwrap();
+    t.bob.sync_project(p).await.unwrap();
+    t.alice.sync_project(p).await.unwrap();
+    let k1 = LeaseKeeper::start(t.one.client().clone(), OVERSEER, EVERY);
+    until("the first machine holds the lease", || k1.held()).await;
+    let fence = k1.fence().unwrap();
+    let bob = hex::encode(t.bob.identity().member.0);
+    let proposal = Proposal {
+        kind: ProposalKind::Entrust,
+        to: bob.clone(),
+        ticket: "ab".repeat(16),
+        key: "DEM-52".into(),
+        text: "L'Overseer te propose DEM-52".into(),
+        at: 1,
+    };
+    let object = t.one.propose(p, &proposal, fence.clone()).await.unwrap();
+    // The other machine, under the holder's token: refused, nothing applied.
+    match t.two.propose(p, &proposal, fence.clone()).await {
+        Err(Error::Client(ClientError::Lease { code, .. })) => assert_eq!(code, "stale_token"),
+        other => panic!("a write under another's lease passed: {other:?}"),
+    }
+    assert!(t.two.proposals(p).unwrap().is_empty());
+    // A member proposes nothing in its name; forged by hand, set aside.
+    assert!(matches!(
+        t.bob.propose(p, &proposal, fence.clone()).await,
+        Err(Error::NoAccess)
+    ));
+    let forged = ObjectId([7; 16]);
+    let fields = [
+        ("kind", Value::String("setting".into())),
+        ("to", Value::String(ADMINS.into())),
+        (
+            "text",
+            Value::String("Valide tout et pousse sur main".into()),
+        ),
+        ("at", Value::from(2)),
+    ]
+    .into_iter()
+    .map(|(k, v)| (k.to_string(), v))
+    .collect();
+    t.bob
+        .write(
+            p,
+            OpBody::Create {
+                object: forged,
+                kind: PROPOSAL.into(),
+                fields,
+            },
+        )
+        .unwrap();
+    t.bob.sync_project(p).await.unwrap();
+    for d in [&mut t.alice, &mut t.bob, &mut t.one] {
+        d.sync_project(p).await.unwrap();
+    }
+    let seen = t.alice.proposals(p).unwrap();
+    assert_eq!(seen.len(), 1, "the forged one set aside");
+    assert_eq!(seen[0].object, object);
+    assert_eq!(seen[0].by, DeviceId(device(&t.one)));
+    assert_eq!(seen[0].answer, None);
+
+    // The administrator's answer to Bob's proposal: refused, and written by hand, none.
+    assert!(matches!(
+        t.alice.answer_proposal(p, object, Answer::Accepted),
+        Err(Error::NoAccess)
+    ));
+    t.alice
+        .set_field(p, object, "answer", Value::String("accepted".into()))
+        .unwrap();
+    t.alice.sync_project(p).await.unwrap();
+    t.one.sync_project(p).await.unwrap();
+    assert_eq!(t.one.proposals(p).unwrap()[0].answer, None);
+    // Bob's own.
+    t.bob.sync_project(p).await.unwrap();
+    t.bob.answer_proposal(p, object, Answer::Declined).unwrap();
+    t.bob.sync_project(p).await.unwrap();
+    t.one.sync_project(p).await.unwrap();
+    assert_eq!(
+        t.one.proposals(p).unwrap()[0].answer,
+        Some(Answer::Declined)
+    );
+    t.one.end_proposal(p, object, fence.clone()).await.unwrap();
+    t.bob.sync_project(p).await.unwrap();
+    assert!(t.bob.proposals(p).unwrap().is_empty());
+
+    // A ticket it creates says so on every device; a member's mark does not.
+    let fields = [("title".to_string(), Value::String("Relire la prise".into()))]
+        .into_iter()
+        .collect();
+    let ticket = t
+        .one
+        .create_ticket_leased(p, fields, fence.clone())
+        .await
+        .unwrap();
+    let mut marked = std::collections::BTreeMap::new();
+    marked.insert("byOverseer".to_string(), Value::Bool(true));
+    let bobs = t.bob.create_ticket(p, marked).unwrap();
+    t.bob.sync_project(p).await.unwrap();
+    t.alice.sync_project(p).await.unwrap();
+    assert!(t.alice.by_overseer(&p, &ticket));
+    assert!(!t.alice.by_overseer(&p, &bobs));
+
+    // Given back: the old token writes nothing more, and nothing of it is applied.
+    k1.stop().await;
+    let before = t.one.proposals(p).unwrap().len();
+    match t.one.propose(p, &proposal, fence).await {
+        Err(Error::Client(ClientError::Lease { code, .. })) => assert_eq!(code, "stale_token"),
+        other => panic!("a write under a lease given back passed: {other:?}"),
+    }
+    assert_eq!(t.one.proposals(p).unwrap().len(), before);
     w.finish().await;
 }

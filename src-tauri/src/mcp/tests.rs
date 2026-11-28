@@ -110,6 +110,7 @@ pub(super) const EXPOSED: &[&str] = &[
     "start_ticket",
     "stop_agent",
     "stop_background_work",
+    "team_propose",
     "undo_action",
     "update_ask",
     "update_folder",

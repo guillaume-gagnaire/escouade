@@ -463,6 +463,73 @@ impl Team {
         })
     }
 
+    /// A write in the name of the team's Overseer (OE-3): sent at once under the lease's token, never left in the outbox
+    /// (a machine that lost the lease writes nothing more in its name). The outbox goes first, so that the device's
+    /// chain keeps its order; offline, nothing is written. Refused by the server (`ClientError::Lease`, `stale_token`)
+    /// once another machine took the lease, or it is over: nothing of it is applied here. The number of its entry.
+    pub async fn write_leased(
+        &mut self,
+        project: ProjectId,
+        body: OpBody,
+        lease: wire::LeaseFenceWire,
+    ) -> Result<u64, Error> {
+        let scope = self.scope_of(&project)?.ok_or(Error::NoProject)?;
+        if scope == Scope::Project && !self.device.in_project(&project) {
+            return Err(Error::NoAccess);
+        }
+        self.flush_project(project).await?;
+        if self.open_replica(&project)?.pending()? > 0 {
+            return Err(Error::Client(ClientError::Net(
+                "the outbox of the project is not sent".into(),
+            )));
+        }
+        let checkpoint = self.device.checkpoint().ok_or(CryptoError::NotInTeam)?;
+        let author = self.device.author();
+        let device = author.device;
+        let (op, bytes, digest, clock) = {
+            let r = self.open_replica(&project)?;
+            let mut meta = r.meta()?;
+            let last = [meta.own, meta.chains.get(&device).copied()]
+                .into_iter()
+                .flatten()
+                .max_by_key(|c| c.dseq);
+            let op = Operation {
+                project,
+                author,
+                dseq: last.map_or(1, |c| c.dseq + 1),
+                prev: last.map_or([0; 32], |c| c.digest),
+                team_epoch: checkpoint.epoch,
+                team_head: checkpoint.head,
+                hlc: meta.clock.tick(now_ms(), device),
+                body,
+            };
+            let bytes = op.to_bytes();
+            let digest = Operation::digest_of(&bytes);
+            (op, bytes, digest, meta.clock)
+        };
+        let sealed = self
+            .device
+            .seal_for(What::Operation, &project, scope, bytes)?;
+        let answer = self
+            .client
+            .append_leased(Some(&project.0), &wire::encode(&sealed), lease)
+            .await;
+        let seq = self.heard(answer)?;
+        self.open_replica(&project)?.atomically(|r| {
+            r.apply(&op, &digest, Some(seq))?;
+            let mut meta = r.meta()?;
+            let chain = Chain {
+                dseq: op.dseq,
+                digest,
+            };
+            meta.own = Some(chain);
+            meta.sent.insert(seq, chain);
+            meta.clock = clock;
+            r.set_meta(&meta)
+        })?;
+        Ok(seq)
+    }
+
     /// Creates a ticket with its first fields (`title`, `description`, `column`…): its id, opaque, drawn here.
     pub fn create_ticket(
         &mut self,

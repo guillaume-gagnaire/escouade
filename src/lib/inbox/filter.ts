@@ -50,6 +50,8 @@ const VIEW_TYPE: Record<ViewSource, InboxType> = {
   teamAccept: 'tickets',
   // A task an agent scheduled (ESC-647): a go-ahead the user alone gives.
   scheduled: 'gate',
+  // A proposal of the team's Overseer (OE-3): about a ticket of the team.
+  teamProposal: 'tickets',
   // A connector of a private network cut (RP-5): something the user alone has done, at the company.
   connector: 'task',
 };

@@ -11,6 +11,7 @@
     handoffLine,
     holderLine,
     localOnly,
+    overseerLine,
     teamBoardApi,
     toAccept,
     writtenLine,
@@ -28,6 +29,8 @@
   const assignee = $derived(assigneeLine(ticket));
   // Who wrote its text when another member did, and a ticket assigned to me with it, to accept (ESC-645).
   const written = $derived(writtenLine(ticket));
+  // Made by the team's Overseer (OE-3).
+  const byOverseer = $derived(overseerLine(ticket));
   // Only « À faire » starts: a ticket under way keeps its agent, its text changed or not.
   const accepting = $derived(toAccept(ticket) && ticket.column === 'todo');
   let sending = $state(false);
@@ -119,6 +122,9 @@
   </div>
 {:else if written}
   <span class="assignee" data-team-written><Icon name="team" size={13} /><span>{written}</span></span>
+{/if}
+{#if byOverseer}
+  <span class="assignee" data-team-overseer><Icon name="team" size={13} /><span>{byOverseer}</span></span>
 {/if}
 {#if assignee}
   <span class="assignee" data-team-assignee><Icon name="user" size={13} /><span>{assignee}</span></span>

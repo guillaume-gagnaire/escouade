@@ -394,6 +394,18 @@ impl Args {
                 .ok_or("ESCOUADE_TEAM_TEST_ADDRESS_RATE: <per second>/<burst>")?;
             config.rates.per_address = escouade_team_server::config::Rate { per_second, burst };
         }
+        // The end-to-end tests of the team's Overseer (OE-3): a claim that runs out in seconds, not ten minutes, so that a
+        // ticket is « interrompu » within the test. In a build of development alone; never in a published server.
+        if let Some(secs) = std::env::var("ESCOUADE_TEAM_TEST_CLAIM_LEASE_S")
+            .ok()
+            .filter(|_| cfg!(debug_assertions))
+        {
+            let secs: u64 = secs
+                .trim()
+                .parse()
+                .map_err(|_| "ESCOUADE_TEAM_TEST_CLAIM_LEASE_S: <seconds>")?;
+            config.limits.claim_lease = std::time::Duration::from_secs(secs.max(1));
+        }
         if let Some(n) = self.number("--max-file", "ESCOUADE_TEAM_MAX_FILE")? {
             config.limits.max_file = n as usize;
         }

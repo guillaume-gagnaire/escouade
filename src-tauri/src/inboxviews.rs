@@ -46,6 +46,8 @@ pub enum ViewSource {
     /// A scheduled task an agent made or changed, waiting for the user's go-ahead (ESC-647): « Claude programme
     /// Maintenance · Accepter ».
     Scheduled,
+    /// A proposal of the team's Overseer (OE-3): « L'Overseer d'équipe te propose DEM-52 · Accepter · Refuser ».
+    TeamProposal,
     /// A connector of a private network cut for more than 10 minutes that a project needs (RP-5, ESC-601): « Le réseau
     /// privé d'Acme est coupé depuis 14:32 ». One per connector, gone when it comes back.
     Connector,
@@ -115,6 +117,8 @@ pub struct InboxItem {
     pub scheduled: Option<ScheduledAsk>,
     /// What the Overseer recommends the user answers to a request it left to them (ESC-646): never an answer.
     pub advice: Option<crate::overseer::Advice>,
+    /// A proposal of the team's Overseer (OE-3): what it proposes (`entrust`, `review`, `resume`, `setting`).
+    pub proposal: Option<escouade_team::overseer::ProposalKind>,
     /// A connector cut (RP-5): its id, name, since when, and the projects that need it.
     pub connector: Option<crate::privatelist::DownConnector>,
     /// The state of its source, that a mark holds (`ViewMark::sign`): changed, the mark falls.
@@ -156,6 +160,7 @@ impl InboxItem {
             mark: None,
             scheduled: None,
             advice: None,
+            proposal: None,
             connector: None,
             sign: String::new(),
         }
@@ -236,6 +241,8 @@ pub enum ViewAct {
     Take {
         engine: Option<crate::model::EngineId>,
     },
+    /// « Refuser » a proposal of the team's Overseer (OE-3).
+    Decline,
 }
 
 impl ViewAct {
@@ -254,6 +261,7 @@ impl ViewAct {
             Self::Accept => "accept",
             Self::Share => "share",
             Self::Take { .. } => "take",
+            Self::Decline => "decline",
         }
     }
 
@@ -268,7 +276,8 @@ impl ViewAct {
             (Self::Resume, S::TicketBlocked) => v.column == Some(Column::Doing) && !v.conflict,
             (Self::Resolve | Self::Dismiss, S::TicketBlocked) => v.conflict,
             (Self::Retarget { .. }, S::TicketBlocked) => v.other_line.is_some(),
-            (Self::Accept, S::Decision | S::TeamAccept | S::Scheduled) => true,
+            (Self::Accept, S::Decision | S::TeamAccept | S::Scheduled | S::TeamProposal) => true,
+            (Self::Decline, S::TeamProposal) => true,
             (Self::Share, S::Docs) => true,
             (Self::Take { .. }, S::Handoff) => true,
             _ => false,
@@ -316,6 +325,10 @@ pub(crate) fn not_markable(source: ViewSource, from_ticket: bool, settle: bool) 
         ViewSource::TeamAccept => Some(tr!(
             "Accepter le texte qu’un collègue a écrit reste le geste de l’utilisateur : cette ligne n’est ni prise en charge ni cochée par un agent.",
             "Accepting a text a teammate wrote stays the user’s gesture: this line is neither taken in hand nor ticked by an agent."
+        )),
+        ViewSource::TeamProposal => Some(tr!(
+            "Répondre à une proposition de l’Overseer d’équipe reste le geste de l’utilisateur : cette ligne n’est ni prise en charge ni cochée par un agent.",
+            "Answering a proposal of the team’s Overseer stays the user’s gesture: this line is neither taken in hand nor ticked by an agent."
         )),
         ViewSource::Scheduled => Some(tr!(
             "Accepter une tâche programmée par un agent reste le geste de l’utilisateur : cette ligne n’est ni prise en charge ni cochée par un agent.",
@@ -551,6 +564,34 @@ impl Core {
             });
             v.sign = sign;
             views.push(v);
+        }
+        // The proposals of the team's Overseer to this member (OE-3), as the last reading of its Kanban found them.
+        for (project_id, list) in self.team_proposals.lock().iter() {
+            let Some((pid, pname, private)) = of(project_id) else {
+                continue;
+            };
+            for pr in list {
+                let mut v = InboxItem::new(
+                    format!("proposal:{project_id}:{}", pr.object),
+                    ViewSource::TeamProposal,
+                    ViewGroup::Today,
+                    (&pid, &pname, private),
+                );
+                v.title = first_line(&pr.text);
+                v.since = pr.at;
+                v.ticket_id = tickets
+                    .iter()
+                    .find(|t| {
+                        t.project_id == *project_id
+                            && !pr.ticket.is_empty()
+                            && t.team.as_ref().is_some_and(|x| x.object == pr.ticket)
+                    })
+                    .map(|t| t.id.clone());
+                v.ticket_key = (!pr.key.is_empty()).then(|| pr.key.clone());
+                v.by = Some(pr.by.clone());
+                v.proposal = Some(pr.kind);
+                views.push(v);
+            }
         }
         // A connector cut for more than 10 minutes that a project needs (RP-5): one view per connector, on the first
         // of its projects; its key holds since when, so that a new cut is a new view (its « Plus tard » not carried).
@@ -898,6 +939,11 @@ impl Core {
                     .unwrap_or_default();
                 self.scheduled_accept(&id, Some(&v.sign))?;
             }
+            // A proposal of the team's Overseer (OE-3): the member's answer, written in the project's journal.
+            ViewAct::Accept if v.source == ViewSource::TeamProposal => {
+                self.team_proposal_answer(&v, true).await?;
+            }
+            ViewAct::Decline => self.team_proposal_answer(&v, false).await?,
             ViewAct::Accept => {
                 let id = v.decision.clone().unwrap_or_default();
                 self.docs_accept_decision(&v.project_id, &crate::docs::Ref::Id(id))
@@ -1073,6 +1119,7 @@ impl InboxItem {
             ViewSource::Handoff => "handoff",
             ViewSource::TeamAccept => "teamAccept",
             ViewSource::Scheduled => "scheduled",
+            ViewSource::TeamProposal => "teamProposal",
             ViewSource::Connector => "connector",
         }
     }

@@ -16,6 +16,9 @@ export default {
     assignedMeBy: 'Assigné à moi par {by}',
     assignedBy: 'Assigné à {name} par {by}',
     writtenBy: 'Texte de {names}',
+    byOverseer: 'Créé par l’Overseer d’équipe',
+    entrusted: 'Confié à la machine {name} : l’Overseer d’équipe le lance',
+    theMachine: 'de l’équipe',
     localOnly: 'Sur ce poste seulement',
     conflict: '{name} a changé {field} en même temps',
     keepMineAgain: 'Reprendre le mien',
@@ -87,6 +90,7 @@ export default {
   menu: {
     assignMe: 'Me l’assigner',
     unassign: 'Ne plus me l’assigner',
+    entrust: 'Confier à la machine de l’équipe',
     local: 'Ne pas partager',
     share: 'Partager avec l’équipe',
   },

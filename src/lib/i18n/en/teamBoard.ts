@@ -15,6 +15,9 @@ export default defineZone('teamBoard', {
     assignedMeBy: 'Assigned to me by {by}',
     assignedBy: 'Assigned to {name} by {by}',
     writtenBy: 'Text by {names}',
+    byOverseer: 'Created by the team’s Overseer',
+    entrusted: 'Entrusted to the machine {name}: the team’s Overseer launches it',
+    theMachine: 'of the team',
     localOnly: 'On this machine only',
     conflict: '{name} changed {field} at the same time',
     keepMineAgain: 'Put mine back',
@@ -84,6 +87,7 @@ export default defineZone('teamBoard', {
   menu: {
     assignMe: 'Assign to me',
     unassign: 'Unassign me',
+    entrust: 'Entrust to the team’s machine',
     local: 'Do not share',
     share: 'Share with the team',
   },

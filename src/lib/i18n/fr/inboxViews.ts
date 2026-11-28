@@ -14,6 +14,7 @@ export default {
     handoff: 'Agent passé',
     teamAccept: 'Ticket à accepter',
     scheduled: 'Tâche programmée à accepter',
+    teamProposal: 'Proposition de l’Overseer d’équipe',
     connector: 'Réseau privé coupé',
   },
   /** Ce qu’une demande bloquante dit de son agent. */
@@ -58,6 +59,7 @@ export default {
     docs: 'Ouvrir dans Docs',
     test: '▶ Tester',
     take: 'Prendre',
+    decline: 'Refuser',
     openNetwork: 'Voir le réseau privé',
   },
   denyLabel: 'Un mot pour l’agent (facultatif)',
@@ -81,6 +83,15 @@ export default {
       'L’agent {name} l’a programmée : elle ne lance aucun ticket avant ton accord. Acceptée, elle lance un agent à chaque échéance, avec tes comptes ; changée ensuite par un agent, elle revient ici.',
     handoff:
       'Escouade récupère la branche {branch}, fait un worktree, applique le travail en cours, puis l’agent repart ici sur ton harness et ton compte, avec un dossier de passation.',
+    /** A proposal of the team's Overseer (OE-3), by what it proposes: what « Accepter » does. */
+    proposal: {
+      entrust:
+        'Une proposition, jamais un ordre : acceptée, le ticket t’est assigné, et ton pilote auto le prend s’il tourne. Refusée, il reste où il est.',
+      review: 'Acceptée, la relecture tourne sur la machine de l’équipe, depuis ta branche poussée, sur ses comptes à elle.',
+      resume: 'Ton bail de ce ticket a expiré : acceptée, la machine de l’équipe le reprend, sur ses comptes à elle.',
+      setting:
+        'Pour un administrateur : l’Overseer d’équipe ne signe aucun réglage. Accepter lui dit que tu l’as vue ; le réglage se change de ta main, dans Réglages de l’équipe.',
+    },
     connector: {
       one: 'Un projet en a besoin : ses agents n’atteignent rien de ce réseau tant que le connecteur ne revient pas, chez l’entreprise (sa machine, son service, sa sortie par le proxy). Cette ligne part quand il revient.',
       other:
@@ -93,6 +104,9 @@ export default {
   handoffTitle: '{name} te passe {key} · {title}',
   /** A ticket assigned to the user with a teammate's text (ESC-645). */
   teamAcceptTitle: '{key} · {title} · texte de {name}',
+  /** A proposal of the team's Overseer (OE-3). */
+  proposalTitle: '{name} te propose {key} · {title}',
+  proposalSettingTitle: '{name} propose · {title}',
   /** A scheduled task an agent made or changed (ESC-647). */
   scheduledTitle: '{name} programme « {title} »',
   scheduled: {

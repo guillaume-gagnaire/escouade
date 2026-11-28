@@ -1869,6 +1869,10 @@ export interface TeamTicket {
   assignee: string | null;
   assigneeName: string | null;
   assignedMe: boolean;
+  /** Assigned to a machine of the team (OE-3, « Confier à la machine de l'équipe »): its team's Overseer launches it. */
+  assignedMachine?: boolean;
+  /** Created by the team's Overseer (OE-3): its mark written by a machine of the team. */
+  byOverseer?: boolean;
   teammate: boolean;
   /** The other members who last wrote its title, description or criteria (ESC-645): its text is theirs. */
   writtenBy?: string[];

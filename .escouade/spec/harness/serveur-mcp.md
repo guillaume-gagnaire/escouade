@@ -2,7 +2,7 @@
 title: "Serveur MCP"
 subject: "Harness"
 sources: ["docs/SPEC.md","docs/superpowers/specs/2026-11-06-dossiers-d-agents-design.md","docs/security/audit-2026-11/rapport.md (branche ticket/esc-418, fiche SEC-03)","docs/security/audit-2026-11/rapport.md (SEC-17)","https://github.com/guillaume-gagnaire/escouade/pull/44","crates/escouade-mcp/src/http.rs (Gate::answer, error)","CI de release/2.3, run 44936350320 (Windows)","docs/security/audit-2026-11/rapport.md, fiche SEC-07 (ESC-595)","https://github.com/guillaume-gagnaire/escouade/pull/46","2026-11-24-escouade-mcp-plan-design.md (PR #46, écrit depuis le pont PhoneBox)"]
-tickets: ["ESC-13","ESC-14","ESC-50","ESC-90","ESC-91","ESC-92","ESC-98","ESC-102","ESC-103","ESC-107","ESC-108","ESC-119","ESC-128","ESC-141","ESC-157","ESC-198","ESC-256","ESC-68","ESC-423","ESC-422","ESC-448","ESC-462","ESC-470","ESC-479","ESC-482","ESC-487","ESC-509","ESC-511","ESC-518","ESC-513","ESC-550","ESC-619","ESC-620","ESC-557","ESC-595","ESC-646"]
+tickets: ["ESC-13","ESC-14","ESC-50","ESC-90","ESC-91","ESC-92","ESC-98","ESC-102","ESC-103","ESC-107","ESC-108","ESC-119","ESC-128","ESC-141","ESC-157","ESC-198","ESC-256","ESC-68","ESC-423","ESC-422","ESC-448","ESC-462","ESC-470","ESC-479","ESC-482","ESC-487","ESC-509","ESC-511","ESC-518","ESC-513","ESC-550","ESC-619","ESC-620","ESC-557","ESC-595","ESC-646","ESC-613"]
 decisions: [153,211,210,242,279,290,302]
 compared: null
 ---
@@ -383,3 +383,13 @@ Ce qui suit complète *Jetons et garde-fous* et la lecture du corps par la porte
 - `plan: null` quand l'agent n'a pas de plan, ou un plan sans tâche.
 - La règle des sous-agents et des tâches s'applique : un appelant qui n'agit pas sur le projet de l'agent (l'agent que le cœur n'a plus) ne reçoit du plan que `{ done, total }`, comme il ne reçoit des lignes que `id`, `type`, `status`, `startedAt` et `endedAt`. Les autres champs de la réponse ne changent pas.
 - Formats dans docs/PROTOCOL.md (ligne de `list_background_work`).
+
+## L'Overseer d'équipe (OE-3, ESC-613)
+
+Ce qui suit complète « L'Overseer (ESC-462) » plus haut, pour l'Overseer d'équipe qui tourne sur une machine de l'équipe (voir *L'Overseer d'équipe*).
+
+- **Ce qu'il voit** : les projets de son équipe dans sa portée, et eux seuls (le Kanban d'équipe que la machine suit, jamais un projet personnel ni privé ni d'une autre équipe) ; tout outil qui nomme un projet, un ticket ou un agent ailleurs répond comme pour ce qui n'existe pas.
+- **Les gardes de l'Overseer** valent pour lui (ses lectures marquées comme données, `answer_permission` allow seulement pour une lecture, la garde des actions qui sortent), mais ses consignes sont celles d'un administrateur de l'équipe, administrateur à leur lecture et à l'action, pour un ticket que la machine tient. Les outils de l'Overseer d'une personne (`add_directive`, `list_directives`, `revoke_directive`, `undo_action`, `leave_to_user`) lui sont refusés, et sa mémoire sans projet n'existe pas : il nomme le projet.
+- **Ce qu'un membre tient** : `approve_ticket`, `reject_ticket`, `move_ticket`, `update_ticket`, `resume_ticket`, `delete_ticket`, `resolve_conflict` et `dismiss_block` le refusent (« Escouade refuse : DEM-4 est tenu par Alice Martin… »).
+- **`create_ticket`** : le ticket qu'il crée est écrit sous le jeton du bail d'équipe et marqué « Créé par l'Overseer d'équipe ».
+- **`team_propose`**, à lui seul (« Cet outil est réservé à l'Overseer d'équipe. ») : une proposition dans la boîte « À toi » d'un membre (`to`, son nom) ou des administrateurs, jamais un ordre : `kind` `entrust` (lui confier un ticket), `review` (relire son travail), `resume` (reprendre sur la machine un ticket interrompu ; sans `to`, à qui le tenait) ou `setting` (un réglage, aux administrateurs), `project`, `ticket` (sauf pour un réglage), `text` (500 caractères). Écrite sous le jeton du bail : refusée quand la machine ne le tient plus. Il rend `proposal`, `to` et `kind`.

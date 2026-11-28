@@ -1187,6 +1187,43 @@ impl RecommendArg {
     }
 }
 
+/// What the team's Overseer proposes to a member (OE-3).
+#[derive(Debug, Clone, Copy, Deserialize, schemars::JsonSchema, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+#[schemars(inline)]
+pub enum ProposalArg {
+    /// To entrust a ticket to the member: accepted, it is assigned to them.
+    Entrust,
+    /// To review their work, on the machine, from the branch pushed.
+    Review,
+    /// To take an interrupted ticket back on the machine.
+    Resume,
+    /// To change a setting of the team: for the administrators.
+    Setting,
+}
+
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+pub struct TeamProposeArgs {
+    #[schemars(
+        description = "The project of the team it is about: its id, or its name in any case."
+    )]
+    pub project: String,
+    #[schemars(
+        description = "What you propose: entrust (a ticket to the member), review (their work), resume (an interrupted ticket, on the machine) or setting (a setting of the team, to the administrators)."
+    )]
+    pub kind: ProposalArg,
+    #[schemars(
+        description = "The member it is for, by the name they wrote in the team's projects; left out for a setting (the administrators), or for resume (whoever held the ticket)."
+    )]
+    pub to: Option<String>,
+    #[schemars(description = "The ticket it is about: its key or its id.")]
+    pub ticket: Option<String>,
+    #[schemars(
+        description = "Your proposal, in one or two sentences, as the member reads it in their box (500 characters at most)."
+    )]
+    pub text: String,
+}
+
 // ---------- the box « À toi » (ESC-509, docs/INBOX.md § 9) ----------
 
 /// The sort of a request.

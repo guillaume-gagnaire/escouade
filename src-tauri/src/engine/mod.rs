@@ -232,7 +232,9 @@ impl Spawn {
             account: meta.account.clone(),
             takes_effort: None,
             // A discussion of the Docs tab, and the Overseer (ESC-462): they write nothing.
-            read_only: meta.discussion.is_some() || meta.project_id == crate::overseer::PROJECT,
+            read_only: meta.discussion.is_some()
+                || meta.project_id == crate::overseer::PROJECT
+                || meta.project_id == crate::teamoverseer::PROJECT,
             agents_mcp: crate::model::AgentsMcp::All,
             bypass: false,
             recap: None,

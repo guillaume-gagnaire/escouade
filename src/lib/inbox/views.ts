@@ -19,6 +19,7 @@ export type ViewSource =
   | 'handoff'
   | 'teamAccept'
   | 'scheduled'
+  | 'teamProposal'
   // A connector of a private network cut for more than 10 minutes that a project needs (RP-5).
   | 'connector';
 export type ViewGroup = 'stopped' | 'today' | 'earlier';
@@ -86,6 +87,8 @@ export interface InboxItem {
   scheduled?: ScheduledAsk | null;
   /** The Overseer's recommendation, on a request it left to the user (ESC-646). */
   advice?: ViewAdvice | null;
+  /** A proposal of the team's Overseer (OE-3): what it proposes. */
+  proposal?: ProposalKind | null;
   /** A connector cut (RP-5): its id, its name, since when, the projects that need it. */
   connector?: DownConnector | null;
 }
@@ -97,6 +100,9 @@ export interface DownConnector {
   since: number;
   projects: string[];
 }
+
+/** What the team's Overseer proposes to a member (OE-3): never an order, the member accepts or declines. */
+export type ProposalKind = 'entrust' | 'review' | 'resume' | 'setting';
 
 /** A scheduled task an agent made or changed, as its « À toi » line describes it (ESC-647). */
 export interface ScheduledAsk {
@@ -132,7 +138,8 @@ export type ViewAct =
   | { act: 'retarget'; target: string }
   | { act: 'accept' }
   | { act: 'share' }
-  | { act: 'take'; engine: EngineId | null };
+  | { act: 'take'; engine: EngineId | null }
+  | { act: 'decline' };
 
 export const readViews = (projectId: string | null = null) => invoke<InboxViews>('inbox_views', { projectId });
 export const actOnView = (key: string, act: ViewAct) => invoke<void>('inbox_view_act', { key, act });
@@ -158,6 +165,7 @@ export interface Gesture {
     | 'share'
     | 'openPr'
     | 'take'
+    | 'decline'
     | 'test'
     | 'openNetwork';
   label: Key;
@@ -216,6 +224,12 @@ export function gesturesOf(v: InboxItem): Gesture[] {
     // A task an agent scheduled (ESC-647): it launches nothing before this go-ahead, which no agent gives.
     case 'scheduled':
       return [{ id: 'accept', label: 'inboxViews.act.accept', primary: true, inBox: true }];
+    // A proposal of the team's Overseer (OE-3): the member's answer, never an agent's.
+    case 'teamProposal':
+      return [
+        { id: 'accept', label: 'inboxViews.act.accept', primary: true, inBox: true },
+        { id: 'decline', label: 'inboxViews.act.decline', inBox: true },
+      ];
     // A connector cut (RP-5): it comes back at the company, never from here; its page says its state and who needs it.
     case 'connector':
       return [{ id: 'openNetwork', label: 'inboxViews.act.openNetwork', primary: true, inBox: false }];

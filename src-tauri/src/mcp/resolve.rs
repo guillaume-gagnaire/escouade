@@ -23,6 +23,9 @@ pub(crate) enum Sight {
     Shared { private: HashSet<String> },
     /// An agent of a private project: its own alone.
     Own(String),
+    /// The team's Overseer (OE-3): the projects of its team in its scope alone (`Core::team_overseer_scope`), never a
+    /// personal nor a private one.
+    Team(HashSet<String>),
 }
 
 impl Sight {
@@ -36,6 +39,9 @@ impl Sight {
             .agent(id)
             .ok()
             .map(|h| h.lock().meta.project_id.clone());
+        if own.as_deref() == Some(crate::teamoverseer::PROJECT) {
+            return Self::Team(core.team_overseer_scope_of(id).into_iter().collect());
+        }
         let projects = core.projects.read();
         if let Some(own) = own.filter(|own| projects.iter().any(|p| p.id == *own && p.private)) {
             return Self::Own(own);
@@ -51,13 +57,14 @@ impl Sight {
 
     /// Whether the project `project_id` is seen. The Overseer's agent (ESC-462) is in none: no tool lists it, nor acts on it.
     pub(crate) fn sees(&self, project_id: &str) -> bool {
-        if project_id == crate::overseer::PROJECT {
+        if project_id == crate::overseer::PROJECT || project_id == crate::teamoverseer::PROJECT {
             return false;
         }
         match self {
             Self::All => true,
             Self::Shared { private } => !private.contains(project_id),
             Self::Own(own) => own == project_id,
+            Self::Team(scope) => scope.contains(project_id),
         }
     }
 }

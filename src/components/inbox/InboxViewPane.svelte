@@ -93,6 +93,8 @@
         return t('inboxViews.note.teamAccept', { name: view.by ?? '' });
       case 'scheduled':
         return t('inboxViews.note.scheduled', { name: view.by ?? '' });
+      case 'teamProposal':
+        return t(`inboxViews.note.proposal.${view.proposal ?? 'entrust'}`);
       case 'connector':
         return t('inboxViews.note.connector', { count: view.connector?.projects.length ?? 1 });
     }

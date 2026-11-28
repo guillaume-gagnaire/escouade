@@ -400,6 +400,8 @@ mod teamdocs_tests;
 mod teamhandoff;
 mod teamjoin;
 mod teammemory;
+mod teamoverseer;
+mod teamoverseer_core;
 mod teamplugins;
 #[cfg(test)]
 mod teamplugins_tests;

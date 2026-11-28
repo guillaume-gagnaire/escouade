@@ -39,6 +39,7 @@ export function goToSource(v: InboxItem) {
     case 'ticketBlocked':
     case 'handoff':
     case 'teamAccept':
+    case 'teamProposal':
       app.closeInbox();
       return app.openBoard(v.projectId);
     case 'decision':
@@ -71,6 +72,7 @@ export function placeOf(v: InboxItem): { label: string; icon: IconName } | null 
     case 'ticketBlocked':
     case 'handoff':
     case 'teamAccept':
+    case 'teamProposal':
       return { label: t('inboxViews.act.board'), icon: 'kanban' };
     case 'decision':
     case 'docs':
@@ -118,6 +120,7 @@ export function run(v: InboxItem, g: Gesture): Promise<boolean> {
     case 'dismiss':
     case 'accept':
     case 'share':
+    case 'decline':
       return act(v, { act: g.id });
     case 'retarget':
       return act(v, { act: 'retarget', target: v.otherLine ?? '' });

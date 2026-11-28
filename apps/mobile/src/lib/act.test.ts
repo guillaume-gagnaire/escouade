@@ -152,6 +152,9 @@ describe('the phone’s gestures', () => {
     expect(viewActLocked(v('ticketReview'), 'approve')).toBe(true);
     expect(viewActLocked(v('scheduled'), 'accept')).toBe(true);
     expect(viewActLocked(v('decision'), 'accept')).toBe(false);
+    // A proposal of the team's Overseer (OE-3): accepted under the lock, declined without.
+    expect(viewActLocked(v('teamProposal'), 'accept')).toBe(true);
+    expect(viewActLocked(v('teamProposal'), 'decline')).toBe(false);
     expect(viewActLocked(v('ticketReview'), 'reject')).toBe(false);
   });
 

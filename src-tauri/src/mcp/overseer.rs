@@ -18,13 +18,65 @@ use std::sync::Arc;
 
 /// The Overseer calls, else the refusal.
 fn overseer_only(core: &Core, caller: &Caller) -> Result<(), ToolError> {
-    if core.overseer_calls(caller) {
+    if core.personal_overseer_calls(caller) {
         return Ok(());
     }
     Err(ToolError::Refused(tr!(
         "Cet outil est réservé à l’Overseer d’Escouade.",
         "This tool is reserved to Escouade’s Overseer."
     )))
+}
+
+/// `team_propose` (OE-3): the team's Overseer's alone, in a project of its scope.
+pub(super) async fn team_propose(
+    core: &Arc<Core>,
+    caller: &Caller,
+    a: super::tools::TeamProposeArgs,
+) -> Result<String, ToolError> {
+    use super::tools::ProposalArg;
+    use escouade_team::overseer::ProposalKind;
+    if !core.team_overseer_calls(caller) {
+        return Err(ToolError::Refused(tr!(
+            "Cet outil est réservé à l’Overseer d’équipe.",
+            "This tool is reserved to the team’s Overseer."
+        )));
+    }
+    let project = resolve::project(core, caller, &a.project)?;
+    let ticket = a
+        .ticket
+        .as_deref()
+        .filter(|t| !t.trim().is_empty())
+        .map(|t| resolve::ticket(core, caller, t))
+        .transpose()?;
+    if ticket.as_ref().is_some_and(|t| t.project_id != project.id) {
+        return Err(ToolError::Failed(tr!(
+            "Ce ticket n’est pas de ce projet.",
+            "This ticket is not of this project."
+        )));
+    }
+    let kind = match a.kind {
+        ProposalArg::Entrust => ProposalKind::Entrust,
+        ProposalArg::Review => ProposalKind::Review,
+        ProposalArg::Resume => ProposalKind::Resume,
+        ProposalArg::Setting => ProposalKind::Setting,
+    };
+    if kind != ProposalKind::Setting && ticket.is_none() {
+        return Err(ToolError::Failed(tr!(
+            "Nomme le ticket de ta proposition (ticket).",
+            "Name the ticket of your proposal (ticket)."
+        )));
+    }
+    let answer = core
+        .team_overseer_propose(
+            caller,
+            &project,
+            kind,
+            a.to.as_deref(),
+            ticket.as_ref(),
+            &a.text,
+        )
+        .await?;
+    json(&answer)
 }
 
 /// The actions named, as the tools take them.

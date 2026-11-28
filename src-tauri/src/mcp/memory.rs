@@ -64,7 +64,7 @@ impl Place {
 }
 
 fn place_of(core: &Core, caller: &Caller, asked: Option<&str>) -> Result<Place, ToolError> {
-    if core.overseer_calls(caller) && asked.is_none_or(|a| a.trim().is_empty()) {
+    if core.personal_overseer_calls(caller) && asked.is_none_or(|a| a.trim().is_empty()) {
         return Ok(Place {
             name: crate::overseer::NAME.into(),
             dir: core.overseer.memory_dir(),

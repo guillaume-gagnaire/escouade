@@ -49,6 +49,8 @@
     handoff: 'swap',
     teamAccept: 'team',
     scheduled: 'clock',
+    // A proposal of the team's Overseer (OE-3).
+    teamProposal: 'team',
     connector: 'plug',
   };
 

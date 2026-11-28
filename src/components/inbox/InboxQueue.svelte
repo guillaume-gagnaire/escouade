@@ -31,6 +31,7 @@
     handoff: 'team',
     teamAccept: 'team',
     scheduled: 'clock',
+    teamProposal: 'team',
     connector: 'plug',
   };
   /** Who a view is about, on its line: its agent, else its ticket, else its project. */

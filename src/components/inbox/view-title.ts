@@ -18,6 +18,11 @@ export function viewTitle(v: InboxItem): string {
       return t('inboxViews.teamAcceptTitle', { name: v.by ?? '', key: v.ticketKey ?? '', title: v.title });
     case 'scheduled':
       return t('inboxViews.scheduledTitle', { name: v.by ?? '', title: v.title });
+    // A proposal of the team's Overseer (OE-3): who proposes, about which ticket, in its words.
+    case 'teamProposal':
+      return v.ticketKey
+        ? t('inboxViews.proposalTitle', { name: v.by ?? '', key: v.ticketKey, title: v.title })
+        : t('inboxViews.proposalSettingTitle', { name: v.by ?? '', title: v.title });
     case 'connector':
       return t('inboxViews.connectorTitle', { name: v.title, since: fTime(v.connector?.since ?? v.since) });
     default:

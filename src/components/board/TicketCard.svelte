@@ -256,6 +256,10 @@
         ticket.team?.assignedMe
           ? { label: t('teamBoard.menu.unassign'), onClick: () => app.run(teamBoardApi.assign(ticket.id, false)) }
           : { label: t('teamBoard.menu.assignMe'), onClick: () => app.run(teamBoardApi.assign(ticket.id, true)) },
+        // « Confier à la machine de l'équipe » (OE-3): its team's Overseer launches it there.
+        ...(ticket.column === 'todo' && !ticket.team?.assignedMachine
+          ? [{ label: t('teamBoard.menu.entrust'), onClick: () => app.run(teamBoardApi.entrust(ticket.id)) }]
+          : []),
         ...(heldElsewhere(ticket)
           ? []
           : [{ label: t('teamBoard.menu.local'), onClick: () => app.run(teamBoardApi.local(ticket.id, true)) }]),

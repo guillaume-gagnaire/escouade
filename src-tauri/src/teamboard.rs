@@ -168,6 +168,7 @@ pub fn holder_of(
     Some(TeamHolder {
         name: name.unwrap_or_default(),
         device: hex::encode(device),
+        member: String::new(),
         mine: device.as_slice() == me.0.as_slice(),
         since: claim.claimed_at * 1000,
         until: claim.until * 1000,
@@ -300,6 +301,11 @@ static BUSY: AtomicBool = AtomicBool::new(false);
 static AGAIN: AtomicBool = AtomicBool::new(false);
 static ONE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
+/// The Kanbans' readings held while a ticket is made and marked (the team's Overseer's, OE-3): none reads it half made.
+pub(crate) async fn board_lock() -> tokio::sync::MutexGuard<'static, ()> {
+    ONE.lock().await
+}
+
 /// A ticket of this machine after a reading: its id, its team's state, its fields as the reading found them, and
 /// those a teammate changed.
 type Update = (
@@ -356,6 +362,8 @@ impl Core {
             }
         });
         self.team_boards_soon();
+        // The team's Overseer (OE-3): it runs only on a machine of the team in server mode, turned on.
+        tauri::async_runtime::spawn(self.clone().team_overseer_loop());
         // The costs of the teams (TS-16): their totals once an hour, their budgets weighed.
         self.start_team_costs();
     }
@@ -449,6 +457,8 @@ impl Core {
                 .lock()
                 .get(project_id)
                 .is_none_or(|at| at.elapsed() > Duration::from_secs(5));
+        // The tickets the team's Overseer created here go under its lease (OE-3).
+        let lease = self.team_overseer_fence(&team_id);
         let mut team = shared.lock().await;
         let out = match board_in_step(
             &mut team,
@@ -459,6 +469,7 @@ impl Core {
             &my_name,
             fresh,
             self.team_machine.load(Ordering::Relaxed),
+            lease,
         )
         .await
         {
@@ -468,7 +479,10 @@ impl Core {
                 return;
             }
         };
+        // The proposals of the team's Overseer to this member (OE-3), for the box « À toi ».
+        let proposals = crate::teamoverseer_core::proposals_for_me(&mut team, pid);
         drop(team);
+        self.set_team_proposals(project_id, proposals);
         if out.claims_read {
             self.team_claims_at
                 .lock()
@@ -919,6 +933,53 @@ impl Core {
         Ok(t)
     }
 
+    /// « Confier à la machine de l'équipe » (OE-3): the ticket assigned to the machine in server mode of the project (the
+    /// first one that said it is one, a machine of the team under the role of service); its team's Overseer launches it
+    /// there. Refused when the project has none.
+    pub(crate) async fn team_entrust(self: &Arc<Self>, id: &str) -> Result<Ticket> {
+        let t = self.ticket(id)?;
+        let project = self.project(&t.project_id)?;
+        let not_team = || {
+            anyhow!(tr!(
+                "Ce ticket n’est pas de l’équipe.",
+                "This ticket is not the team’s."
+            ))
+        };
+        let (teams, team_id, pid) = self.team_project_of(&project).ok_or_else(not_team)?;
+        let machine = {
+            let shared = teams.team(&team_id).map_err(|e| anyhow!(e))?;
+            let mut team = shared.lock().await;
+            let devices = team.machines(pid).unwrap_or_default();
+            devices.into_iter().find_map(|d| {
+                let m = team.member_of(&d)?;
+                team.is_machine(&m)
+                    .then(|| (hex::encode(m.0), team.name_of(pid, &d).unwrap_or_default()))
+            })
+        };
+        let Some((member, name)) = machine else {
+            bail!(tr!(
+                "Aucune machine de l’équipe ne sert ce projet : inscris-en une (Réglages › Équipe › Machines de l’équipe) et fais-lui rejoindre son Kanban.",
+                "No machine of the team serves this project: enroll one (Settings › Team › Machines of the team) and have it join its Kanban."
+            ));
+        };
+        let t = self.edit_ticket(id, |t| {
+            let Some(tt) = t.team.as_mut() else {
+                bail!(not_team());
+            };
+            tt.assignee = Some(member.clone());
+            tt.assignee_name = Some(name.clone());
+            tt.assigned_me = false;
+            tt.assigned_machine = true;
+            tt.assigned_by = None;
+            tt.to_accept = tt.awaits_accept();
+            Ok(t.clone())
+        })?;
+        self.hub.emit(UiEvent::Ticket { ticket: t.clone() });
+        self.request_save();
+        self.schedule();
+        Ok(t)
+    }
+
     /// « Accepter » a ticket of the team assigned to this machine's member whose text another member wrote (ESC-645,
     /// SR3-02): the writes `seen` (those its card showed, `TeamTicket::foreign`) are accepted, and the autopilot, the
     /// Overseer, the MCP server and « Lancer » may start it. Refused when its text changed meanwhile: read again first.
@@ -1026,6 +1087,7 @@ async fn board_in_step(
     my_name: &str,
     fresh: bool,
     machine: bool,
+    lease: Option<escouade_team::wire::LeaseFenceWire>,
 ) -> Result<Outcome, TeamError> {
     let me = DeviceId(team.client().device());
     // Offline as last heard (the team's watch and its live feed find the server again): nothing is asked of it, the
@@ -1064,10 +1126,27 @@ async fn board_in_step(
         let now = fields_of(lt);
         let mut tt = match lt.team.as_ref().filter(|x| !x.object.is_empty()) {
             None => {
+                let by_overseer = lt.team.as_ref().is_some_and(|x| x.by_overseer);
                 let claim = random16();
                 let mut f = now.clone();
                 f.insert("claim".into(), json!(hex::encode(claim)));
-                let object = team.create_ticket(pid, f)?;
+                let object = if by_overseer {
+                    // Created by the team's Overseer (OE-3): at once under its lease, or not before it holds it.
+                    let Some(fence) = lease.clone() else {
+                        continue;
+                    };
+                    match team.create_ticket_leased(pid, f, fence).await {
+                        Ok(o) => o,
+                        Err(e) => {
+                            log::info!(
+                                "team board: a ticket of the team's Overseer not written: {e}"
+                            );
+                            continue;
+                        }
+                    }
+                } else {
+                    team.create_ticket(pid, f)?
+                };
                 TeamTicket {
                     object: hex::encode(object.0),
                     claim: hex::encode(claim),
@@ -1262,6 +1341,15 @@ async fn board_in_step(
             if let Some(x) = claim {
                 tt.version = x.version;
             }
+            let holder = holder.map(|mut h| {
+                if let Some(d) = object_of(&h.device) {
+                    h.member = team
+                        .member_of(&DeviceId(d.0))
+                        .map(|m| hex::encode(m.0))
+                        .unwrap_or_default();
+                }
+                h
+            });
             if tt.token.is_some() && !holder.as_ref().is_some_and(|h| h.mine) {
                 tt.token = None;
             }
@@ -1371,6 +1459,13 @@ async fn board_in_step(
             _ => None,
         };
         tt.to_accept = tt.awaits_accept();
+        // Entrusted to a machine of the team, created by the team's Overseer (OE-3): by the registry and the signers.
+        tt.assigned_machine = tt
+            .assignee
+            .as_deref()
+            .and_then(|a| <[u8; 16]>::try_from(hex::decode(a).unwrap_or_default().as_slice()).ok())
+            .is_some_and(|m| team.is_machine(&MemberId(m)));
+        tt.by_overseer = team.by_overseer(&pid, &o.id);
         // What a teammate changed: the fields that differ from what was seen.
         let pulled: BTreeMap<String, Value> = fields
             .iter()

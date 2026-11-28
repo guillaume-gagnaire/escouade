@@ -1568,7 +1568,10 @@ impl AgentRt {
         if self.meta.discussion.is_some() && !self.pending.is_empty() {
             self.discussion_answers(fx);
         }
-        if self.meta.project_id == crate::overseer::PROJECT && !self.pending.is_empty() {
+        if (self.meta.project_id == crate::overseer::PROJECT
+            || self.meta.project_id == crate::teamoverseer::PROJECT)
+            && !self.pending.is_empty()
+        {
             self.overseer_answers(fx);
         }
     }

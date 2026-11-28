@@ -167,8 +167,14 @@ impl Core {
             .is_ok_and(|h| h.lock().meta.project_id == overseer::PROJECT)
     }
 
-    /// Whether `caller` is the Overseer.
+    /// Whether `caller` is an Overseer: the user's, or a team's (OE-3). The guards of the MCP server hold for both
+    /// (what it reads is data, what goes out passes under an instruction, it allows nothing but a read).
     pub fn overseer_calls(&self, caller: &Caller) -> bool {
+        self.personal_overseer_calls(caller) || self.team_overseer_calls(caller)
+    }
+
+    /// Whether `caller` is the user's Overseer: its own tools, its journal, its memory.
+    pub fn personal_overseer_calls(&self, caller: &Caller) -> bool {
         matches!(caller, Caller::Agent(id) if self.is_overseer(id))
     }
 
@@ -794,7 +800,7 @@ impl Core {
         summary: &str,
         result: &std::result::Result<String, ToolError>,
     ) {
-        if overseer::reads_only(tool) || !self.overseer_calls(caller) {
+        if overseer::reads_only(tool) || !self.personal_overseer_calls(caller) {
             return;
         }
         // A message held is in the journal already (`overseer_hold`).
@@ -836,6 +842,10 @@ impl Core {
     ) -> std::result::Result<(), ToolError> {
         if actions.is_empty() || !self.overseer_calls(caller) {
             return Ok(());
+        }
+        // The team's Overseer (OE-3, O5-A): under an administrator's instruction, for a ticket the machine holds.
+        if self.team_overseer_calls(caller) {
+            return self.team_overseer_gate(caller, actions, place);
         }
         let now = now_ms();
         let used = {

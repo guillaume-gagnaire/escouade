@@ -3811,7 +3811,16 @@ pub fn ticket_team_settle(
 
 /// « Me l'assigner », « Ne plus me l'assigner » (TS-6).
 #[tauri::command]
-pub async fn ticket_team_assign(core: CoreState<'_>, id: String, me: bool) -> Res<Ticket> {
+pub async fn ticket_team_assign(
+    core: CoreState<'_>,
+    id: String,
+    me: bool,
+    machine: Option<bool>,
+) -> Res<Ticket> {
+    // « Confier à la machine de l'équipe » (OE-3).
+    if machine == Some(true) {
+        return core.team_entrust(&id).await.map_err(err);
+    }
     core.team_assign(&id, me).await.map_err(err)
 }
 

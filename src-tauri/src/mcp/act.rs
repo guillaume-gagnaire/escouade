@@ -454,10 +454,29 @@ pub(super) async fn create_ticket(
         decisions: None,
         scheduled: None,
     };
+    // The team's Overseer's (OE-3): marked « créé par l'Overseer d'équipe », written under its lease. The Kanban's
+    // reading waits until it is marked.
+    let overseer = core.team_overseer_calls(caller);
+    let _board = if overseer {
+        Some(crate::teamboard::board_lock().await)
+    } else {
+        None
+    };
     let made = core
         .ticket_create(&project.id, draft)
         .await
         .map_err(failure)?;
+    let made = if overseer {
+        core.edit_ticket(&made.id, |t| {
+            if let Some(tt) = t.team.as_mut() {
+                tt.by_overseer = true;
+            }
+            Ok(t.clone())
+        })
+        .unwrap_or(made)
+    } else {
+        made
+    };
     json(&ticket_view(core, &made))
 }
 
@@ -470,6 +489,8 @@ pub(super) async fn update_ticket(
 ) -> Result<String, ToolError> {
     let t = resolve::ticket(core, caller, &a.ticket)?;
     may_act_on(core, caller, &t.project_id)?;
+    // The team's Overseer never touches what a member holds (OE-3, §5.1).
+    core.team_overseer_hands_off(caller, &t)?;
     // An empty list is none given.
     let (add, remove) = (
         a.add_images.unwrap_or_default(),
@@ -626,6 +647,8 @@ pub(super) fn move_ticket(
 ) -> Result<String, ToolError> {
     let t = resolve::ticket(core, caller, &a.ticket)?;
     may_act_on(core, caller, &t.project_id)?;
+    // The team's Overseer never touches what a member holds (OE-3, §5.1).
+    core.team_overseer_hands_off(caller, &t)?;
     let before = a.before.as_deref().map(str::trim).filter(|b| !b.is_empty());
     let target;
     let to = match (a.position, before) {
@@ -1288,6 +1311,8 @@ pub(super) fn approve_ticket(
 ) -> Result<String, ToolError> {
     let t = resolve::ticket(core, caller, &a.ticket)?;
     may_act_on(core, caller, &t.project_id)?;
+    // The team's Overseer never touches what a member holds (OE-3, §5.1).
+    core.team_overseer_hands_off(caller, &t)?;
     // Its own work merged without a review: that is the user's call.
     not_own_ticket(
         core,
@@ -1328,6 +1353,8 @@ pub(super) async fn reject_ticket(
 ) -> Result<String, ToolError> {
     let t = resolve::ticket(core, caller, &a.ticket)?;
     may_act_on(core, caller, &t.project_id)?;
+    // The team's Overseer never touches what a member holds (OE-3, §5.1).
+    core.team_overseer_hands_off(caller, &t)?;
     not_own_ticket(
         core,
         caller,
@@ -1374,6 +1401,8 @@ pub(super) async fn resume_ticket(
 ) -> Result<String, ToolError> {
     let t = resolve::ticket(core, caller, &a.ticket)?;
     may_act_on(core, caller, &t.project_id)?;
+    // The team's Overseer never touches what a member holds (OE-3, §5.1).
+    core.team_overseer_hands_off(caller, &t)?;
     not_own_ticket(core, caller, &t, own_ticket_with_this_tool())?;
     // Where the window would go ahead: a message to the ticket's agent, else a new agent. One that
     // waits for its quota is refused by the core, which says until when.
@@ -1406,6 +1435,8 @@ pub(super) async fn resolve_conflict(
 ) -> Result<String, ToolError> {
     let t = resolve::ticket(core, caller, &a.ticket)?;
     may_act_on(core, caller, &t.project_id)?;
+    // The team's Overseer never touches what a member holds (OE-3, §5.1).
+    core.team_overseer_hands_off(caller, &t)?;
     not_own_ticket(core, caller, &t, own_ticket_with_this_tool())?;
     if t.column != Column::Review {
         return Err(refusal(Refusal::NotInReview.into()));
@@ -1438,6 +1469,8 @@ pub(super) fn dismiss_block(
 ) -> Result<String, ToolError> {
     let t = resolve::ticket(core, caller, &a.ticket)?;
     may_act_on(core, caller, &t.project_id)?;
+    // The team's Overseer never touches what a member holds (OE-3, §5.1).
+    core.team_overseer_hands_off(caller, &t)?;
     not_own_ticket(core, caller, &t, own_ticket_with_this_tool())?;
     if t.column != Column::Review {
         return Err(refusal(Refusal::NotInReview.into()));
@@ -1465,6 +1498,8 @@ pub(super) async fn delete_ticket(
 ) -> Result<String, ToolError> {
     let t = resolve::ticket(core, caller, &a.ticket)?;
     may_act_on(core, caller, &t.project_id)?;
+    // The team's Overseer never touches what a member holds (OE-3, §5.1).
+    core.team_overseer_hands_off(caller, &t)?;
     not_own_ticket(core, caller, &t, own_ticket_with_this_tool())?;
     // Another one's shared ticket: hidden or deleted for the team by hand alone (ESC-190).
     if let Some(s) = t.shared.as_ref().filter(|s| !s.mine) {
@@ -1943,8 +1978,12 @@ pub(super) async fn send_message(
     }
     let text = message_text(&a.text)?;
     account_not_held(core, &found)?;
+    // The team's Overseer (OE-3): what goes out in it under an administrator's instruction alone.
+    if core.team_overseer_calls(caller) {
+        super::overseer::gate_text(core, caller, &found.id, &found.project_id, text)?;
+    }
     // The Overseer's (ESC-462): what goes out in it under an instruction alone, then held a moment, « Annuler » meanwhile.
-    if core.overseer_calls(caller) {
+    if core.personal_overseer_calls(caller) {
         super::overseer::gate_text(core, caller, &found.id, &found.project_id, text)?;
         let action = core.overseer_hold(&found.id, &found.name, text);
         let secs = core

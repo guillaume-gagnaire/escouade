@@ -1132,6 +1132,11 @@ pub struct Core {
     pub(crate) schedule_clock: crate::scheduled::Clock,
     /// The Overseer (ESC-462): its instructions, its journal, the events that wake it.
     pub(crate) overseer: crate::overseer_core::Hub,
+    /// The team's Overseer (OE-3), on a machine of the team in server mode: its leases, its agents, its wake-ups.
+    pub(crate) team_overseer: crate::teamoverseer_core::TeamHub,
+    /// Its proposals to this device's member, by project, as the last reading of each Kanban found them (OE-3): the
+    /// box « À toi » reads them.
+    pub(crate) team_proposals: Mutex<BTreeMap<String, Vec<crate::teamoverseer_core::ProposalView>>>,
     /// The agents' asynchronous requests (« À toi », ESC-509): `asks`.
     pub(crate) asks: Mutex<crate::asks::AskBox>,
     /// The agents' pages (ESC-673): their registry, and their rows of « Navigateurs » for this run (`pages`).
@@ -2568,6 +2573,7 @@ impl Core {
             crate::plugins::events::QUEUE,
         );
         let overseer = crate::overseer_core::Hub::load(&data);
+        let team_overseer = crate::teamoverseer_core::TeamHub::load(&data);
         let phone = crate::phone::Phone::load(&data, secrets.clone());
         let facts = crate::facts::Bus::new();
         facts.subscribe(plugin_events.clone());
@@ -2642,6 +2648,8 @@ impl Core {
             scheduled_lock: tokio::sync::Mutex::new(()),
             schedule_clock: crate::scheduled::Clock::from_env(),
             overseer,
+            team_overseer,
+            team_proposals: Mutex::default(),
             asks: Mutex::new(asks),
             pages: Mutex::new(pages),
             inbox_snoozes: Mutex::new(inbox_snoozes),
@@ -2671,7 +2679,12 @@ impl Core {
             start_refusals: Mutex::new(HashMap::new()),
             team_link: RwLock::new(None),
             team_deleted: Mutex::default(),
-            team_machine: AtomicBool::new(!cfg!(feature = "desktop")),
+            // A window may play the machine in a build of development (the end-to-end tests of OE-3).
+            team_machine: AtomicBool::new(
+                !cfg!(feature = "desktop")
+                    || (cfg!(debug_assertions)
+                        && std::env::var("ESCOUADE_TEAM_MACHINE").is_ok_and(|v| v == "1")),
+            ),
             handoffs_taking: Mutex::default(),
             native_resumes: Mutex::default(),
             team_handoff_takes: Mutex::default(),
@@ -2772,6 +2785,11 @@ impl Core {
         // The Overseer is woken by the facts too (ESC-462).
         core.facts
             .subscribe(Arc::new(crate::overseer_core::Sink(Arc::downgrade(&core))));
+        // And the team's Overseer, for its agents (OE-3).
+        core.facts
+            .subscribe(Arc::new(crate::teamoverseer_core::TeamSink(
+                Arc::downgrade(&core),
+            )));
         // A fact that moves a view of the box « À toi » has the window read it again (ESC-513).
         core.facts.subscribe(Arc::new(crate::inboxviews::ViewsSink {
             core: Arc::downgrade(&core),

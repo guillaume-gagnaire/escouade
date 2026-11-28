@@ -578,6 +578,15 @@ async fn it_sees_every_project_but_the_private_ones_and_its_tools_are_its_alone(
             );
         }
     }
+    // The team's Overseer's tool (OE-3) is refused to the user's Overseer, to an agent, to Claude outside Escouade.
+    for client in [&c, &outside, &other] {
+        let args = json!({ "project": p.name, "kind": "setting", "text": "Change le réglage" });
+        let (text, error) = call(client, "team_propose", args).await;
+        assert!(
+            error && text.contains("réservé à l’Overseer d’équipe"),
+            "{text}"
+        );
+    }
     // Its memory, without a project, is its own, in the system folder.
     let written = read(
         &c,

@@ -28,6 +28,7 @@ pub mod keychain;
 mod keyring;
 pub mod lease;
 pub mod merge;
+pub mod overseer;
 pub mod pairing;
 pub mod plugins;
 pub mod proposals;

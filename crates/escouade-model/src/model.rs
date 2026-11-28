@@ -2268,6 +2268,11 @@ pub struct TeamTicket {
     pub assignee_name: Option<String>,
     /// It is assigned to this machine's member: its autopilot may take it.
     pub assigned_me: bool,
+    /// It is assigned to a machine of the team (OE-3, « Confier à la machine de l'équipe »): the team's Overseer launches
+    /// it there.
+    pub assigned_machine: bool,
+    /// The team's Overseer created it (OE-3): its mark written by a machine of the team, never by what a field says.
+    pub by_overseer: bool,
     /// Its title, description or criteria were last written on a teammate's machine: the tools of the MCP server give
     /// them as a third party's data.
     pub teammate: bool,
@@ -2342,6 +2347,8 @@ pub struct TeamHolder {
     pub name: String,
     /// The device, hex.
     pub device: String,
+    /// Its member, hex (OE-3: whom the team's Overseer proposes to take an interrupted ticket back); empty when unknown.
+    pub member: String,
     /// This machine.
     pub mine: bool,
     /// Since when (ms), until when its lease runs (ms).
