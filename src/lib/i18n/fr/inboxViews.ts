@@ -14,6 +14,7 @@ export default {
     handoff: 'Agent passé',
     teamAccept: 'Ticket à accepter',
     scheduled: 'Tâche programmée à accepter',
+    connector: 'Réseau privé coupé',
   },
   /** Ce qu’une demande bloquante dit de son agent. */
   stopped: 'l’agent s’est arrêté',
@@ -57,6 +58,7 @@ export default {
     docs: 'Ouvrir dans Docs',
     test: '▶ Tester',
     take: 'Prendre',
+    openNetwork: 'Voir le réseau privé',
   },
   denyLabel: 'Un mot pour l’agent (facultatif)',
   answerLabel: 'Ta réponse',
@@ -79,7 +81,14 @@ export default {
       'L’agent {name} l’a programmée : elle ne lance aucun ticket avant ton accord. Acceptée, elle lance un agent à chaque échéance, avec tes comptes ; changée ensuite par un agent, elle revient ici.',
     handoff:
       'Escouade récupère la branche {branch}, fait un worktree, applique le travail en cours, puis l’agent repart ici sur ton harness et ton compte, avec un dossier de passation.',
+    connector: {
+      one: 'Un projet en a besoin : ses agents n’atteignent rien de ce réseau tant que le connecteur ne revient pas, chez l’entreprise (sa machine, son service, sa sortie par le proxy). Cette ligne part quand il revient.',
+      other:
+        '{count} projets en ont besoin : leurs agents n’atteignent rien de ce réseau tant que le connecteur ne revient pas, chez l’entreprise (sa machine, son service, sa sortie par le proxy). Cette ligne part quand il revient.',
+    },
   },
+  /** A connector of a private network cut for more than 10 minutes (RP-5). */
+  connectorTitle: 'Le réseau privé de {name} est coupé depuis {since}',
   /** An agent a teammate passes (TS-17). */
   handoffTitle: '{name} te passe {key} · {title}',
   /** A ticket assigned to the user with a teammate's text (ESC-645). */

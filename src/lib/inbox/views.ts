@@ -18,7 +18,9 @@ export type ViewSource =
   | 'review'
   | 'handoff'
   | 'teamAccept'
-  | 'scheduled';
+  | 'scheduled'
+  // A connector of a private network cut for more than 10 minutes that a project needs (RP-5).
+  | 'connector';
 export type ViewGroup = 'stopped' | 'today' | 'earlier';
 
 /**
@@ -84,6 +86,16 @@ export interface InboxItem {
   scheduled?: ScheduledAsk | null;
   /** The Overseer's recommendation, on a request it left to the user (ESC-646). */
   advice?: ViewAdvice | null;
+  /** A connector cut (RP-5): its id, its name, since when, the projects that need it. */
+  connector?: DownConnector | null;
+}
+
+/** A connector of a private network cut for more than 10 minutes that a project needs (RP-5, ESC-601). */
+export interface DownConnector {
+  id: string;
+  name: string;
+  since: number;
+  projects: string[];
 }
 
 /** A scheduled task an agent made or changed, as its « À toi » line describes it (ESC-647). */
@@ -146,7 +158,8 @@ export interface Gesture {
     | 'share'
     | 'openPr'
     | 'take'
-    | 'test';
+    | 'test'
+    | 'openNetwork';
   label: Key;
   primary?: boolean;
   /** Done in the box (`inbox_view_act`); otherwise it opens its place (the conversation, the pull request). */
@@ -203,6 +216,9 @@ export function gesturesOf(v: InboxItem): Gesture[] {
     // A task an agent scheduled (ESC-647): it launches nothing before this go-ahead, which no agent gives.
     case 'scheduled':
       return [{ id: 'accept', label: 'inboxViews.act.accept', primary: true, inBox: true }];
+    // A connector cut (RP-5): it comes back at the company, never from here; its page says its state and who needs it.
+    case 'connector':
+      return [{ id: 'openNetwork', label: 'inboxViews.act.openNetwork', primary: true, inBox: false }];
   }
 }
 

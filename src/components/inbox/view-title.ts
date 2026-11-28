@@ -1,6 +1,7 @@
 // What a line of the box says of a view of Escouade's (ESC-513): its title, and the label of a gesture.
 import { t, type Key } from '../../lib/i18n';
 import type { Gesture, InboxItem } from '../../lib/inbox/views';
+import { fTime } from '../../lib/format';
 
 /** The view's title: the request, the ticket's, the decision's; for the docs, how many files; for a plan its first line. */
 export function viewTitle(v: InboxItem): string {
@@ -17,6 +18,8 @@ export function viewTitle(v: InboxItem): string {
       return t('inboxViews.teamAcceptTitle', { name: v.by ?? '', key: v.ticketKey ?? '', title: v.title });
     case 'scheduled':
       return t('inboxViews.scheduledTitle', { name: v.by ?? '', title: v.title });
+    case 'connector':
+      return t('inboxViews.connectorTitle', { name: v.title, since: fTime(v.connector?.since ?? v.since) });
     default:
       return v.title;
   }

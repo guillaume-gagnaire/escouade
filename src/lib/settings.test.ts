@@ -586,6 +586,7 @@ describe('settingsForm', () => {
       'Servers',
       'Devices',
       'Phone',
+      'Private network',
       'Agents',
       'Accounts and harnesses',
       'Connected services',
@@ -603,6 +604,7 @@ describe('settingsForm', () => {
       'Imported tickets',
       'Plugins',
       'Team',
+      'Private network',
       'Privacy',
       'All projects',
     ]);

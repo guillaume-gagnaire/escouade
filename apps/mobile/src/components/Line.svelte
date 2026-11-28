@@ -49,6 +49,7 @@
     handoff: 'swap',
     teamAccept: 'team',
     scheduled: 'clock',
+    connector: 'plug',
   };
 
   const icon = $derived.by((): IconName => {

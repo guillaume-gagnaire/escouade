@@ -667,11 +667,12 @@ jobs:
           CARGO_PROFILE_DEV_DEBUG: 0
         run: cargo nextest archive --profile ci --archive-file ../nextest-windows.tar.zst
 
-      # The core without a window, which server.spec.ts drives the app on (ESC-514): built here too, before the app's
-      # build (nothing is built between the app's build and the end-to-end tests).
-      - name: Build escouade-server for end-to-end tests
+      # The core without a window, which server.spec.ts drives the app on (ESC-514), and the connector of a private
+      # network private-network.spec.ts pairs to it (RP-5): built here too, before the app's build (nothing is built
+      # between the app's build and the end-to-end tests).
+      - name: Build escouade-server and escouade-connector for end-to-end tests
         working-directory: src-tauri
-        run: cargo build --locked --bin escouade-server
+        run: cargo build --locked --bin escouade-server --bin escouade-connector
 
       # The team server the end-to-end tests of the part « team server » start (tests/e2e/team*.spec.ts, ESC-519): built
       # once here, with the profile of the archive above (its test of the binary built it already), never in each part.
@@ -702,6 +703,7 @@ jobs:
             src-tauri/target/debug/escouade.exe
             src-tauri/target/debug/escouade-hook.exe
             src-tauri/target/debug/escouade-server.exe
+            src-tauri/target/debug/escouade-connector.exe
             src-tauri/target/debug/escouade-team-server.exe
             src-tauri/target/plugins-wasm/
           retention-days: 1

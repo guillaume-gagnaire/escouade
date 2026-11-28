@@ -14,6 +14,7 @@ export default defineZone('inboxViews', {
     handoff: 'Agent passed',
     teamAccept: 'Ticket to accept',
     scheduled: 'Scheduled task to accept',
+    connector: 'Private network cut',
   },
   stopped: 'the agent has stopped',
   /** The tooltip of the box's tile: the views it counts besides the requests and the agents stopped. */
@@ -54,6 +55,7 @@ export default defineZone('inboxViews', {
     docs: 'Open in Docs',
     test: '▶ Test',
     take: 'Take',
+    openNetwork: 'See the private network',
   },
   denyLabel: 'A word for the agent (optional)',
   answerLabel: 'Your answer',
@@ -74,7 +76,13 @@ export default defineZone('inboxViews', {
       'The agent {name} scheduled it: it launches no ticket before your go-ahead. Accepted, it launches an agent at each due time, with your accounts; changed afterwards by an agent, it comes back here.',
     handoff:
       'Escouade fetches the branch {branch}, makes a worktree, applies the work in progress, then the agent goes on here on your harness and account, with a handover file.',
+    connector: {
+      one: 'A project needs it: its agents reach nothing of this network until the connector comes back, at the company (its machine, its service, its way out through the proxy). This line goes when it does.',
+      other:
+        '{count} projects need it: their agents reach nothing of this network until the connector comes back, at the company (its machine, its service, its way out through the proxy). This line goes when it does.',
+    },
   },
+  connectorTitle: 'The private network of {name} has been cut since {since}',
   handoffTitle: '{name} passes you {key} · {title}',
   teamAcceptTitle: '{key} · {title} · text by {name}',
   /** A scheduled task an agent made or changed (ESC-647). */

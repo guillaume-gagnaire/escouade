@@ -46,6 +46,9 @@ pub enum ViewSource {
     /// A scheduled task an agent made or changed, waiting for the user's go-ahead (ESC-647): « Claude programme
     /// Maintenance · Accepter ».
     Scheduled,
+    /// A connector of a private network cut for more than 10 minutes that a project needs (RP-5, ESC-601): « Le réseau
+    /// privé d'Acme est coupé depuis 14:32 ». One per connector, gone when it comes back.
+    Connector,
 }
 
 /// The group a view goes in (§ 10.2): « Tes agents se sont arrêtés », « Aujourd'hui », « Plus tôt ».
@@ -112,6 +115,8 @@ pub struct InboxItem {
     pub scheduled: Option<ScheduledAsk>,
     /// What the Overseer recommends the user answers to a request it left to them (ESC-646): never an answer.
     pub advice: Option<crate::overseer::Advice>,
+    /// A connector cut (RP-5): its id, name, since when, and the projects that need it.
+    pub connector: Option<crate::privatelist::DownConnector>,
     /// The state of its source, that a mark holds (`ViewMark::sign`): changed, the mark falls.
     #[serde(skip)]
     pub(crate) sign: String,
@@ -151,6 +156,7 @@ impl InboxItem {
             mark: None,
             scheduled: None,
             advice: None,
+            connector: None,
             sign: String::new(),
         }
     }
@@ -544,6 +550,28 @@ impl Core {
                 tt.written_by.join(", ")
             });
             v.sign = sign;
+            views.push(v);
+        }
+        // A connector cut for more than 10 minutes that a project needs (RP-5): one view per connector, on the first
+        // of its projects; its key holds since when, so that a new cut is a new view (its « Plus tard » not carried).
+        for d in self.down_connectors_now() {
+            let Some((pid, pname, private)) = projects
+                .iter()
+                .find(|p| d.projects.contains(&p.id))
+                .map(|p| (p.id.clone(), p.name.clone(), p.private))
+            else {
+                continue;
+            };
+            let mut v = InboxItem::new(
+                format!("connector:{}:{}", d.id, d.since),
+                ViewSource::Connector,
+                ViewGroup::Today,
+                (&pid, &pname, private),
+            );
+            v.title = first_line(&d.name);
+            v.since = d.since as i64;
+            v.sign = d.since.to_string();
+            v.connector = Some(d);
             views.push(v);
         }
         // The scheduled tasks an agent made or changed (ESC-647): their key holds what the user reads, so that one
@@ -1045,6 +1073,7 @@ impl InboxItem {
             ViewSource::Handoff => "handoff",
             ViewSource::TeamAccept => "teamAccept",
             ViewSource::Scheduled => "scheduled",
+            ViewSource::Connector => "connector",
         }
     }
 }

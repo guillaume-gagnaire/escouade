@@ -141,6 +141,10 @@ pub struct Allowed {
 pub struct ProjectList {
     #[serde(default)]
     pub hosts: Vec<Allowed>,
+    /// The fingerprint of the list its `.escouade.yml` proposed that the user accepted (RP-5): the proposal is asked
+    /// for again when it changes. Empty when none was.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub accepted: String,
 }
 
 /// The lists of every project, as the file holds them.

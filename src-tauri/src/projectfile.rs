@@ -63,6 +63,9 @@ pub enum Kind {
     /// A whole number, 0 (the general setting's) or from `.1` to `.2`: one out of them is brought
     /// back to its bound, and the file is told so (ESC-561).
     Range(u32, u32),
+    /// Hosts of a private network, each `host:port` (`[fd00::5]:22` for an IPv6), put in shape (RP-5, ESC-601): one
+    /// that is no host is told and left out.
+    Hosts,
     /// A page of the repository (`pages.custom`, AP-7): an `.html` document by its path relative to
     /// it, which never leaves it (no absolute path, no `..`).
     Page,
@@ -124,6 +127,10 @@ pub const PLUGINS: &str = "plugins";
 pub const RECOMMENDED: &str = "plugins.recommended";
 /// The extensions of the editor allowed (ESC-481).
 pub const EXTENSIONS_ALLOWED: &str = "editor.extensions_allowed";
+/// The hosts of a private network the project proposes it reaches (RP-5, ESC-601, R5): the file's alone, never applied
+/// by itself. On a server, the user accepts them by their fingerprint (`network_fingerprint`) in Réglages du projet ›
+/// Réseau privé, each within a connector's ceiling; a team's file may impose them. No MCP tool reads nor writes them.
+pub const NETWORK_HOSTS: &str = "private_network.hosts";
 
 /// Whether `path` is the file's alone (`plugins.*`): no field of the project holds it.
 pub fn file_only(path: &str) -> bool {
@@ -363,6 +370,11 @@ pub const KEYS: &[Key] = &[
         RECOMMENDED,
         Kind::PluginIds,
         "The plugins the project proposes, by their id in the store (store.escouade.dev). Escouade names those not installed in Settings › Project, each with its page in the store: it never installs nor turns on anything by itself. A plugin's own settings go under plugins.<id>, never a secret.",
+    ),
+    file_key(
+        NETWORK_HOSTS,
+        Kind::Hosts,
+        "The hosts of a private network the project needs, each host:port (gitlab.acme.internal:22), when its agents run on an Escouade server with a connector (escouade-connector). A proposal alone: nothing is reached until the user accepts this list on the server (Settings › Project › Private network), accepted again when it changes; each host must be within a connector's ceiling, which only the company's IT department widens. A team may impose it (enforced of its .escouade.yml). No agent reads nor writes it.",
     ),
     file_key(
         EXTENSIONS_ALLOWED,
@@ -1173,6 +1185,42 @@ fn value_of(k: &Key, node: &Node, warnings: &mut Vec<Warning>) -> Result<Value, 
             Ok(json!(ids))
         }
         Kind::ExtensionRules => extension_rules(k, node, warnings),
+        Kind::Hosts => {
+            let list: Vec<&Node> = match &node.v {
+                N::Seq(items) => items.iter().collect(),
+                N::Scalar { null: true, .. } => Vec::new(),
+                N::Scalar { .. } => vec![node],
+                _ => {
+                    return Err((
+                        node.line,
+                        tr!("une liste est attendue", "a list is expected"),
+                    ))
+                }
+            };
+            let mut hosts: Vec<String> = Vec::new();
+            for item in list {
+                let text = text_of(item).unwrap_or_default();
+                if text.trim().is_empty() {
+                    continue;
+                }
+                if let Some(t) = network_host(&text) {
+                    let t = t.to_string();
+                    if !hosts.contains(&t) {
+                        hosts.push(t);
+                    }
+                    continue;
+                }
+                let path = k.path;
+                warnings.push(warn(
+                    Some(item.line),
+                    tr!(
+                        "valeur invalide pour {path} : « {text} » n'est pas un hôte et son port, comme gitlab.acme.internal:22 (cette entrée est ignorée)",
+                        "invalid value for {path}: “{text}” is not a host and its port, such as gitlab.acme.internal:22 (this item is ignored)"
+                    ),
+                ));
+            }
+            Ok(json!(hosts))
+        }
         Kind::Dir => rel_dir(node).map(Value::String),
         Kind::Page => {
             let page = text_of(node)?;
@@ -1413,6 +1461,41 @@ pub fn fingerprint(commands: &BTreeMap<String, Value>) -> String {
     digest.iter().map(|b| format!("{b:02x}")).collect()
 }
 
+/// A host of a private network's list, `host:port`, in shape (RP-5): never a pattern (`*.suffix`), nor port 0.
+pub fn network_host(text: &str) -> Option<escouade_gate::Target> {
+    let text = text.trim();
+    if text.contains('*') || text.contains(char::is_whitespace) {
+        return None;
+    }
+    escouade_gate::Target::parse(text)
+}
+
+/// The hosts `values` proposes for a private network (`private_network.hosts`), in shape; none when it says nothing.
+pub fn network_hosts(values: &BTreeMap<String, Value>) -> Option<Vec<escouade_gate::Target>> {
+    let list = values.get(NETWORK_HOSTS)?.as_array()?;
+    let mut out: Vec<escouade_gate::Target> = Vec::new();
+    for t in list
+        .iter()
+        .filter_map(Value::as_str)
+        .filter_map(network_host)
+    {
+        if !out.contains(&t) {
+            out.push(t);
+        }
+    }
+    Some(out)
+}
+
+/// The fingerprint of a private network's list proposed (RP-5): whatever its order and spelling, the same hosts give
+/// the same one; accepted once, asked for again when it changes, as the commands' (`fingerprint`).
+pub fn network_fingerprint(hosts: &[escouade_gate::Target]) -> String {
+    let mut lines: Vec<String> = hosts.iter().map(ToString::to_string).collect();
+    lines.sort();
+    lines.dedup();
+    let digest = Sha256::digest(format!("private-network/1\n{}", lines.join("\n")).as_bytes());
+    digest.iter().map(|b| format!("{b:02x}")).collect()
+}
+
 /// What reading the file did to the project.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Applied {
@@ -1624,7 +1707,7 @@ fn set_value(m: &Mapping, name: &str, k: &Key, v: &Value) {
         Kind::Bool => m.set(name, v.as_bool().unwrap_or_default()),
         // A number written bare, as YAML reads it back (ESC-561).
         Kind::Range(..) => m.set(name, v.as_i64().unwrap_or_default()),
-        Kind::List | Kind::PluginIds => {
+        Kind::List | Kind::PluginIds | Kind::Hosts => {
             let s = Sequence::new();
             for item in v.as_array().into_iter().flatten() {
                 push_text(&s, &scalar_yaml(item));
@@ -1842,6 +1925,10 @@ fn schema_of(k: &Key) -> Value {
             let id = json!({ "type": "string", "pattern": PLUGIN_ID_PATTERN });
             json!({ "oneOf": [{ "type": "array", "items": id, "uniqueItems": true }, id] })
         }
+        Kind::Hosts => {
+            let host = json!({ "type": "string", "pattern": HOST_PORT_PATTERN });
+            json!({ "oneOf": [{ "type": "array", "items": host, "uniqueItems": true }, host] })
+        }
         Kind::ExtensionRules => json!({
             "type": "object",
             "additionalProperties": {
@@ -1859,6 +1946,10 @@ fn schema_of(k: &Key) -> Value {
 
 /// A plugin's id (`plugins::manifest::is_id`): a reversed domain name in lower case, of two words
 /// at least.
+/// A host and its port, as a private network's list names it (`gitlab.acme.internal:22`, `[fd00::5]:22`).
+#[cfg_attr(not(test), allow(dead_code))]
+const HOST_PORT_PATTERN: &str = "^(\\[[0-9A-Fa-f:.]+\\]|[^\\s:\\[\\]*]+):[1-9][0-9]{0,4}$";
+
 #[cfg_attr(not(test), allow(dead_code))]
 const PLUGIN_ID_PATTERN: &str =
     "^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$";
@@ -2315,6 +2406,8 @@ impl Core {
             p.shared.team_parts = named.as_ref().and_then(|(n, l)| team_parts(n, l));
             (before, p.clone(), applied)
         };
+        // The private network's list its team imposes (RP-5): written on a server, as the team says it now.
+        self.settle_network_list(project_id);
         let file = after.shared.file.as_ref();
         let was = before.shared.file.as_ref();
         let name = &after.name;

@@ -2,8 +2,8 @@
 title: "La boîte « À toi »"
 subject: "harness"
 sources: ["docs/INBOX.md (ESC-508, choix de l'utilisateur du 2026-11-17 au § 15 ; § 5, § 11, § 13 pour IN-3 ; § 16 et § 18 pour le reversement)","design/inbox-2-3/README.md (direction B, captures b-)","docs/REMOTE.md (Le classement des commandes)","docs/INBOX.md (ESC-508, choix de l'utilisateur du 2026-11-17 au § 15 ; § 5, § 11, § 13 pour IN-3 ; § 5.1 pour ESC-557 ; § 10.2 pour le filtre d'ESC-578 ; § 18)","Demande de l'utilisateur du 2026-11-20 (ESC-557) : « quand toi, l'agent qui valide et merge un ticket, le fait, de pouvoir cocher comme terminé la tâche dans \"à toi\", afin d'être toujours à jour »","Demande de l'utilisateur du 2026-11-21 (ESC-578) : « Dans le \"À toi\", ajoute le fait de pouvoir filtrer par type de demande. »"]
-tickets: ["ESC-508","ESC-509","ESC-510","ESC-513","ESC-520","ESC-538","ESC-540","ESC-552","ESC-585","ESC-557","ESC-578","ESC-628","ESC-645","ESC-647"]
-decisions: [210,204,240,242,222,227,263,290,296,315,373]
+tickets: ["ESC-508","ESC-509","ESC-510","ESC-513","ESC-520","ESC-538","ESC-540","ESC-552","ESC-585","ESC-557","ESC-578","ESC-628","ESC-645","ESC-647","ESC-601"]
+decisions: [210,204,240,242,222,227,263,290,296,315,340,384,373]
 compared: null
 ---
 
@@ -281,3 +281,12 @@ Demandé le 2026-11-21 : « Dans le "À toi", ajoute le fait de pouvoir filtrer 
 - Son panneau montre ce qu'elle fera : le projet, le rythme (en mots et son expression cron), la consigne, les critères. Son geste : « Accepter ». Sous lui : « L'agent Claude l'a programmée : elle ne lance aucun ticket avant ton accord. Acceptée, elle lance un agent à chaque échéance, avec tes comptes ; changée ensuite par un agent, elle revient ici. »
 - **Sur la vue que l'utilisateur a lue** : sa clé porte l'empreinte de la tâche (projet, titre, consigne, critères, boucles, harness, compte, modèle, effort, rythme, rattrapage) ; une tâche changée entre-temps fait une autre vue, et « Accepter » sur l'ancienne est refusé. L'empreinte est vérifiée encore sous le verrou des tâches.
 - Le chef d'escouade ne la prend pas en charge et ne la coche pas : « Accepter une tâche programmée par un agent reste le geste de l'utilisateur ».
+
+## Un réseau privé coupé (ESC-601)
+
+Une vue d'Escouade de plus, sur un serveur qui sert un réseau privé (voir *Escouade à distance › Atteindre un réseau privé*, « La boîte « À toi » ») : **« Réseau privé coupé »**, « Le réseau privé de Acme est coupé depuis 14:32 », quand un connecteur dont la liste d'un projet a besoin est coupé depuis plus de 10 minutes.
+
+- **Une par connecteur**, sur le premier des projets qui en ont besoin, dans « Aujourd'hui » ; elle compte dans « À toi » ; sa note dit combien de projets en ont besoin et que ce qui le fait revenir est chez l'entreprise.
+- **Son geste** : « Voir le réseau privé », qui ouvre Réglages de l'espace › Réseau privé (aucun geste de la boîte ne ramène un connecteur). « Plus tard » la reporte ; le chef d'escouade peut la prendre en charge ou la dire réglée, comme une autre vue.
+- **Elle part à son retour**, d'elle-même : lue à chaque lecture de la boîte, elle n'est plus là dès que le connecteur est reconnecté. Une nouvelle coupure en fait une nouvelle. Le cœur dit à la fenêtre de relire la boîte quand un connecteur passe ses 10 minutes ou revient (il regarde toutes les 15 s).
+- Son type, pour le filtre de la boîte : « Tâche ».

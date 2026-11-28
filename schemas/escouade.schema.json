@@ -465,6 +465,29 @@
       "description": "« Projet privé »: the agents of the other projects do not know it, nor read its files. The accounts reserved to it stay each machine's. A project private on a machine stays so when the file says false.",
       "type": "boolean"
     },
+    "private_network": {
+      "additionalProperties": false,
+      "properties": {
+        "hosts": {
+          "description": "The hosts of a private network the project needs, each host:port (gitlab.acme.internal:22), when its agents run on an Escouade server with a connector (escouade-connector). A proposal alone: nothing is reached until the user accepts this list on the server (Settings › Project › Private network), accepted again when it changes; each host must be within a connector's ceiling, which only the company's IT department widens. A team may impose it (enforced of its .escouade.yml). No agent reads nor writes it.",
+          "oneOf": [
+            {
+              "items": {
+                "pattern": "^(\\[[0-9A-Fa-f:.]+\\]|[^\\s:\\[\\]*]+):[1-9][0-9]{0,4}$",
+                "type": "string"
+              },
+              "type": "array",
+              "uniqueItems": true
+            },
+            {
+              "pattern": "^(\\[[0-9A-Fa-f:.]+\\]|[^\\s:\\[\\]*]+):[1-9][0-9]{0,4}$",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "type": "object"
+    },
     "team": {
       "additionalProperties": false,
       "properties": {

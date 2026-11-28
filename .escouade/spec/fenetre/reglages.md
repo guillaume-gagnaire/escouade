@@ -2,8 +2,8 @@
 title: "Réglages"
 subject: "Fenêtre"
 sources: ["docs/SPEC.md","design/settings-2-2/PROPOSITION.md","design/settings-2-2/CONSTRUCTION.md","design/settings-2-2/index.html","design/settings-2-2/captures/a-plugins.png","design/settings-2-2/captures/a-projet.png","design/settings-2-2/captures/a-comptes.png"]
-tickets: ["ESC-378","ESC-379","ESC-380","ESC-381","ESC-382","ESC-383","ESC-384","ESC-385","ESC-386","ESC-407","ESC-417","ESC-462","ESC-468","ESC-504","ESC-499","ESC-537","ESC-550","ESC-530","ESC-558","ESC-567","ESC-561","ESC-589","ESC-658","ESC-689"]
-decisions: [118,119,120,121,123,124,126,145,147,181,255,297,311]
+tickets: ["ESC-378","ESC-379","ESC-380","ESC-381","ESC-382","ESC-383","ESC-384","ESC-385","ESC-386","ESC-407","ESC-417","ESC-462","ESC-468","ESC-504","ESC-499","ESC-537","ESC-550","ESC-530","ESC-558","ESC-567","ESC-561","ESC-589","ESC-658","ESC-601","ESC-689"]
+decisions: [118,119,120,121,123,124,126,145,147,181,255,297,311,384]
 compared: null
 ---
 
@@ -243,3 +243,12 @@ Une page de chaque projet de plus, juste après « Projet » : **« Parties du p
 
 - Le registre a une rangée par partie (`partDocs`, `partMemory`, `partKanban`, `partLaunch`), qui ne règle aucune clé du brouillon du projet : chaque interrupteur passe par sa propre commande (`project_set_part`), au geste, comme l'interrupteur d'un plugin dans un projet.
 - **Une partie coupée dans un projet emporte ses pages et ses rangées de ce projet** : la barre et la recherche de ce projet n'ont plus Kanban ni Tickets importés (Kanban coupé), ni Lancement (lancement coupé) ; « Branche des docs » (Docs coupées) et « Mémoire partagée » de la page Équipe (mémoire coupée) partent. Les autres projets les gardent. Une page ouverte d'une partie qu'on coupe laisse la place à « Parties du projet ».
+
+## Réseau privé (ESC-601)
+
+Deux pages de plus, **dans l'espace d'un serveur seulement** (sur « Ce poste », elles ne sont ni dans la barre ni trouvées par leur page) ; ce qu'elles montrent et leurs gestes sont décrits dans *Escouade à distance › Atteindre un réseau privé*, « L'interface, construite ».
+
+- **Réseau privé**, parmi celles d'Escouade, après Téléphone (icône de la prise) : « Les connecteurs qui ouvrent aux agents de ce serveur le réseau d'une entreprise : leur état, leur plafond, leur appairage et le journal de la porte. » La barre devient « Escouade » : Général, Fonctionnalités, Serveurs, Appareils, Téléphone, Réseau privé, Agents, … Ses rangées dans le registre : « Les connecteurs » (`networkConnectors`), « Ajouter un connecteur » (`networkPair`), « Le journal » (`networkJournal`). Avec la stratégie `servers.privateNetwork` à `false`, la page ne dit que pourquoi.
+- **Réseau privé**, parmi celles d'un projet, entre Équipe et Confidentialité (icône de la prise) : « Les hôtes du réseau d'une entreprise que ce projet atteint, dans le plafond de chaque connecteur ». Les pages d'un projet deviennent, sur un serveur : Projet, Parties du projet, Git et worktrees, Lancement, Kanban, Tickets importés, Plugins, Équipe, Réseau privé, Confidentialité. Sa rangée : « Hôtes du réseau privé » (`projectNetworkHosts`).
+- Ni l'une ni l'autre ne règle une clé des réglages de l'app ou du projet : le cœur du serveur garde les connecteurs (`connectors.json`) et les listes des projets (`private-network.json`) ; chaque geste s'y applique aussitôt, par sa commande (`private_network_pair`, `private_network_remove`, `private_network_set_project`, `private_network_accept`), à un poste seulement et jamais par un outil MCP.
+- Un renvoi : la ligne « Réseau privé coupé » de la boîte « À toi » ouvre Réglages de l'espace › Réseau privé ; « Ouvrir Réseau privé de l'espace », d'un projet sans connecteur, aussi.

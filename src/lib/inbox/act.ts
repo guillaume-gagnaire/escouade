@@ -52,6 +52,11 @@ export function goToSource(v: InboxItem) {
       return app.openDocs(v.projectId);
     case 'review':
       if (v.url) void app.run(openUrl(v.url));
+      return;
+    // A connector cut (RP-5): Réglages de l'espace › Réseau privé.
+    case 'connector':
+      app.closeInbox();
+      app.modal = { kind: 'settings', page: 'network' };
   }
 }
 
@@ -74,6 +79,8 @@ export function placeOf(v: InboxItem): { label: string; icon: IconName } | null 
       return null;
     case 'review':
       return null;
+    case 'connector':
+      return { label: t('inboxViews.act.openNetwork'), icon: 'plug' };
   }
 }
 
@@ -125,6 +132,7 @@ export function run(v: InboxItem, g: Gesture): Promise<boolean> {
       goToAgent(v);
       return Promise.resolve(true);
     case 'openPr':
+    case 'openNetwork':
       goToSource(v);
       return Promise.resolve(true);
     // These need a text: their pane asks for it.

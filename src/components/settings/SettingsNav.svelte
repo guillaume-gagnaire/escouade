@@ -40,11 +40,16 @@
         p.id !== 'about' &&
         p.id !== 'allProjects' &&
         (p.id !== 'devices' || onServer()) &&
+        // « Réseau privé » (RP-5): the space's, on a server alone.
+        (p.id !== 'network' || onServer()) &&
         pageShown(p.id, app.settings),
     ),
   );
   // A page of a feature switched off goes with it (F-1): Overseer, Voix, Kanban, Tickets.
-  const PROJECT = $derived(SETTINGS_PAGES.filter((p) => p.scope === 'project' && pageShown(p.id, app.settings)));
+  // « Réseau privé » of a project (RP-5): on a server alone.
+  const PROJECT = $derived(
+    SETTINGS_PAGES.filter((p) => p.scope === 'project' && pageShown(p.id, app.settings) && (p.id !== 'projectNetwork' || onServer())),
+  );
   /** A project's pages: « Plugins » only while a plugin installed and on there declares a setting of each project (ESC-530). */
   const pagesOf = (id: string) => {
     const p = app.projects.find((x) => x.id === id);

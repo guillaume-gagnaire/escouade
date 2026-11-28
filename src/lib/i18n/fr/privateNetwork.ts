@@ -1,0 +1,123 @@
+import type { Tree } from '../types';
+
+// Réglages de l'espace › Réseau privé et Réglages du projet › Réseau privé (RP-5, ESC-601, docs/PRIVATE-NETWORK.md § 4) :
+// les connecteurs d'un serveur, leur appairage, leur journal, et les hôtes qu'un projet atteint dans leur plafond.
+export default {
+  unavailable: 'Le réseau privé se règle dans l’espace d’un serveur Escouade : connecte-toi à un serveur (Réglages › Serveurs).',
+  loading: 'Lecture du réseau privé…',
+  intro:
+    'Les agents de {name} joignent un git, un registre ou une API du réseau d’une entreprise par un connecteur (escouade-connector) installé chez elle : il ouvre une connexion sortante vers ce serveur et ne laisse passer que les hôtes de son plafond, que seul son service informatique écrit.',
+  denied: 'Le réseau privé est coupé ici : {why}',
+  notServed:
+    'Ce serveur ne sert pas de réseau privé : lance escouade-server avec --connector-listen (par exemple 0.0.0.0:8443) pour ouvrir l’entrée des connecteurs.',
+  noGate: 'L’entrée des connecteurs est ouverte, mais la porte des agents ne tourne pas encore : redémarre le serveur.',
+  entry: 'Entrée des connecteurs : {url}',
+  // La limite, dite en clair (§ 4.3, SEC-02, R11).
+  limit: {
+    title: 'Une consigne, pas une cloison',
+    text: 'La liste d’un projet est une consigne donnée à ses agents, pas une cloison : tous les agents d’un serveur partagent un même compte, et un agent détourné peut ignorer ses variables ou se présenter pour un autre projet. Ce qui tient vraiment, c’est le plafond du connecteur, chez l’entreprise.',
+    internet:
+      'Le connecteur borne l’entrée dans le réseau de l’entreprise, pas la sortie de ce serveur vers Internet : un agent qui lit un hôte interne peut envoyer ce qu’il lit ailleurs.',
+  },
+  connectors: {
+    title: 'Les connecteurs',
+    none: 'Aucun connecteur appairé. « Ajouter un connecteur » donne le code que le service informatique tape chez lui.',
+    connected: 'Connecté depuis {when}',
+    down: 'Coupé depuis {when}',
+    never: 'Jamais connecté',
+    lastSeen: 'dernière connexion {when}',
+    paired: 'appairé {when}',
+    version: 'version {version}',
+    noVersion: 'version inconnue',
+    outdated: 'à mettre à jour',
+    tooOld: 'trop ancien',
+    tooNew: 'plus récent que le serveur',
+    ceiling: 'Son plafond',
+    ceilingNone: 'Pas encore reçu : il arrive à sa première connexion.',
+    ceilingDesc:
+      'Les hôtes que le connecteur laisse passer, écrits par le service informatique dans connector.toml. Ce serveur ne peut pas l’élargir.',
+    ranges: 'plages d’adresses permises : {ranges}',
+    remove: 'Retirer',
+    removeTitle: 'Retirer le connecteur « {name} » ?',
+    removeText:
+      'Sa clé ne vaudra plus rien et son canal est fermé aussitôt : les projets qui passent par lui n’atteignent plus ce réseau. Pour le remettre, il faudra un nouveau code et un nouvel appairage chez l’entreprise.',
+    removed: 'Connecteur « {name} » retiré.',
+    removedTitle: 'Retirés',
+    removedLine: '« {name} » retiré {when} par {by}',
+  },
+  pair: {
+    title: 'Ajouter un connecteur',
+    text: 'Donne-lui le nom du réseau (« Acme »), puis donne le code et la commande au service informatique : il les tape sur la machine du connecteur, dans les 10 minutes.',
+    name: 'Nom du connecteur',
+    namePlaceholder: 'Acme',
+    make: 'Créer le code',
+    code: 'Code d’appairage',
+    command: 'La commande à lancer chez l’entreprise',
+    copy: 'Copier la commande',
+    copied: 'Commande copiée.',
+    left: 'valable encore {time}, une seule fois',
+    expired: 'Ce code a expiré : crée-en un autre.',
+    once: 'Il n’est montré qu’ici, une fois : Escouade ne le garde pas.',
+    noEntry: 'Le serveur ne connaît pas l’adresse de son entrée : donne-la avec --connector-url.',
+    paired: '« {name} » est appairé.',
+    waiting: 'Un code attend pour « {name} » jusqu’à {time}.',
+  },
+  journal: {
+    title: 'Le journal',
+    desc: 'Les 1 000 dernières connexions des agents par la porte de ce serveur, permises ou refusées, avec la raison d’un refus. Jamais ce qui passe ni un jeton. Il repart de zéro au redémarrage du serveur.',
+    empty: 'Aucune connexion pour l’instant.',
+    nothing: 'Aucune connexion ne correspond.',
+    all: 'Toutes',
+    allowed: 'Permises',
+    refused: 'Refusées',
+    search: 'Hôte, projet ou agent',
+    connector: 'Connecteur',
+    anyConnector: 'Tous les connecteurs',
+    refresh: 'Relire',
+    shown: { one: '{count} connexion', other: '{count} connexions' },
+    route: {
+      connector: 'par {name}',
+      direct: 'directe',
+      proxy: 'par le proxy',
+      refused: 'refusée',
+    },
+    bytes: '↑ {up} · ↓ {down}',
+    by: { terminal: 'un terminal', launch: 'un lancement', git: 'git d’Escouade' },
+  },
+  // Réglages du projet › Réseau privé.
+  project: {
+    title: 'Hôtes du réseau privé',
+    intro:
+      'Les hôtes du réseau d’une entreprise que les agents de {name} atteignent, choisis dans le plafond de chaque connecteur. Vide par défaut : un projet sans liste n’atteint rien d’un réseau privé.',
+    noConnector: 'Aucun connecteur n’est appairé à ce serveur : ajoute-en un dans Réglages de l’espace › Réseau privé.',
+    openSpace: 'Ouvrir Réseau privé de l’espace',
+    hosts: 'Les hôtes de {name}',
+    pattern: 'Un nom sous {suffix}, port {port}',
+    patternPlaceholder: 'registry{suffix}',
+    add: 'Ajouter',
+    notUnder: '« {host} » n’est pas un nom sous {suffix}.',
+    outside: 'Hors du plafond actuel de son connecteur : le connecteur le refusera.',
+    noLonger: 'Plus dans la liste',
+    unknownConnector: 'connecteur retiré',
+    saved: 'Liste du réseau privé enregistrée.',
+    none: 'Ce projet n’atteint aucun hôte d’un réseau privé.',
+    count: { one: '{count} hôte atteint', other: '{count} hôtes atteints' },
+    proposal: {
+      title: 'Proposée par .escouade.yml',
+      titleTeam: 'Proposée par l’équipe {team}',
+      text: 'Le fichier du dépôt propose ces hôtes. Rien n’est atteint avant ton accord ; s’il change, l’accord est redemandé.',
+      textTeam:
+        'Le .escouade.yml de l’équipe propose ces hôtes. Rien n’est atteint avant ton accord ; s’il change, l’accord est redemandé.',
+      accept: 'Accepter cette liste',
+      accepted: 'La liste proposée par .escouade.yml est acceptée (empreinte {hash}). Tu peux encore la changer ici.',
+      outside: 'dans aucun plafond : laissé de côté',
+      via: 'par {name}',
+      done: 'Liste proposée acceptée.',
+    },
+    fixed: {
+      title: 'Imposée par l’équipe {team}',
+      text: 'Le .escouade.yml de l’équipe fixe cette liste : elle ne se change pas sur ce serveur.',
+      outside: 'dans aucun plafond : pas encore atteint',
+    },
+  },
+} as const satisfies Tree;

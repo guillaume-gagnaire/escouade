@@ -130,6 +130,7 @@ fn lists(hosts: &[(&str, u16)]) -> Lists {
                     connector: "acme".into(),
                 })
                 .collect(),
+            ..Default::default()
         },
     );
     Lists { projects }

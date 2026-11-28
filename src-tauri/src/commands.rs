@@ -7865,13 +7865,26 @@ pub fn private_network_remove(core: CoreState, id: String) -> Res<bool> {
     core.remove_connector(&id, &by).map_err(err)
 }
 
-/// The list of `project`: the hosts of the private networks it reaches, each with its connector.
+/// The private network of `project`, as Réglages du projet › Réseau privé shows it (RP-5): the hosts it reaches, each
+/// with its connector, what its `.escouade.yml` (or its team's) proposes and its fingerprint, what its team imposes.
 #[tauri::command(async)]
 pub fn private_network_project(
     core: CoreState,
     project: String,
-) -> Res<escouade_gate::ProjectList> {
-    core.project_hosts(&project).map_err(err)
+) -> Res<crate::privatelist::ProjectNetwork> {
+    core.project_network(&project).map_err(err)
+}
+
+/// « Accepter cette liste » (RP-5): the list the project's `.escouade.yml` proposes, if it is still the one read (`hash`,
+/// its fingerprint), becomes its list; asked for again when it changes.
+#[tauri::command(async)]
+pub fn private_network_accept(
+    core: CoreState,
+    project: String,
+    hash: String,
+) -> Res<crate::privatelist::ProjectNetwork> {
+    computer_caller(&core)?;
+    core.accept_network_proposal(&project, &hash).map_err(err)
 }
 
 /// The list of `project` written, within its connectors' ceilings (empty: it reaches no private network).

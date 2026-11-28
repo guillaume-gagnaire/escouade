@@ -49,6 +49,7 @@ import teamBreakers from './teamBreakers';
 import remote from './remote';
 import servers from './servers';
 import phone from './phone';
+import privateNetwork from './privateNetwork';
 import spaces from './spaces';
 import mobile from './mobile';
 import moves from './moves';
@@ -117,6 +118,7 @@ export const en = defineCatalog({
   remote,
   servers,
   phone,
+  privateNetwork,
   spaces,
   mobile,
   moves,

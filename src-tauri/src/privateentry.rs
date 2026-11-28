@@ -216,6 +216,8 @@ impl Core {
         registry.reset_connected();
         *self.private_network.registry.lock() = Some(registry);
         *self.private_network.asked.lock() = asked;
+        // The box « À toi » told when a connector a project needs passes its 10 minutes cut, or comes back (RP-5).
+        self.watch_down_connectors();
         self.apply_private_network().await
     }
 
@@ -381,7 +383,7 @@ impl Core {
         Ok(removed.is_some())
     }
 
-    fn lists_file(&self) -> PathBuf {
+    pub(crate) fn lists_file(&self) -> PathBuf {
         self.data.root().join(escouade_gate::lists::FILE)
     }
 
@@ -394,11 +396,29 @@ impl Core {
 
     /// The list of `project` written (empty: it reaches no private network): each host put in shape, of a connector
     /// paired, within that connector's ceiling when it is known (R4: the server cannot widen it). Never by an agent
-    /// (R5): no MCP tool calls this. The gate reads it again at once.
+    /// (R5): no MCP tool calls this. Refused when the project's team imposes its list (`privatelist`). The gate reads it
+    /// again at once.
     pub fn set_project_hosts(
         &self,
         project: &str,
         hosts: Vec<escouade_gate::Allowed>,
+    ) -> Result<escouade_gate::ProjectList> {
+        if let Some(team) = self.network_fixed_by(project) {
+            anyhow::bail!(tr!(
+                "La liste du réseau privé de ce projet est imposée par l’équipe {team} : elle ne se change pas sur ce serveur.",
+                "The private network's list of this project is imposed by the team {team}: it cannot be changed on this server."
+            ));
+        }
+        self.write_project_hosts(project, hosts, None)
+    }
+
+    /// `set_project_hosts` without the team's check; `accepted` the fingerprint of a proposal accepted (None: the one
+    /// kept stays).
+    pub(crate) fn write_project_hosts(
+        &self,
+        project: &str,
+        hosts: Vec<escouade_gate::Allowed>,
+        accepted: Option<String>,
     ) -> Result<escouade_gate::ProjectList> {
         if !self.projects.read().iter().any(|p| p.id == project) {
             anyhow::bail!(tr!("aucun projet {project}", "no project {project}"));
@@ -444,17 +464,27 @@ impl Core {
             }
         }
         let path = self.lists_file();
-        let list = escouade_gate::ProjectList { hosts: shaped };
-        with_file_lock(&path, || {
+        let list = with_file_lock(&path, || {
             let mut lists = escouade_gate::Lists::read(&path).unwrap_or_default();
-            if list.hosts.is_empty() {
+            let kept = lists
+                .projects
+                .get(project)
+                .map(|l| l.accepted.clone())
+                .unwrap_or_default();
+            let list = escouade_gate::ProjectList {
+                hosts: shaped,
+                accepted: accepted.unwrap_or(kept),
+            };
+            // Emptied, it stays while it holds a proposal accepted (the proposal is not asked for again).
+            if list.hosts.is_empty() && list.accepted.is_empty() {
                 lists.projects.remove(project);
             } else {
                 lists.projects.insert(project.to_string(), list.clone());
             }
             let bytes = serde_json::to_vec_pretty(&lists)?;
             crate::paths::write_private(&path, &bytes)
-                .with_context(|| format!("writing {}", escouade_gate::lists::FILE))
+                .with_context(|| format!("writing {}", escouade_gate::lists::FILE))?;
+            Ok(list)
         })?;
         self.gate.reload_if_changed();
         log::info!(

@@ -25,6 +25,8 @@ export type SettingsPage =
   | 'devices'
   // The phone's access to the core the window is on (ESC-567): this computer's, or a server's.
   | 'phone'
+  // The private network of the server the window is on (RP-5, ESC-601): its connectors, their pairing, the gate's journal.
+  | 'network'
   | 'agents'
   | 'accounts'
   | 'services'
@@ -46,6 +48,8 @@ export type SettingsPage =
   /** Its plugins' settings of each project (ESC-530): in the bar only while a plugin on here declares one. */
   | 'projectPlugins'
   | 'team'
+  // The hosts of a private network the project reaches, on a server (RP-5, ESC-601).
+  | 'projectNetwork'
   | 'privacy'
   // Under the projects: what a new project starts with, the closed ones (the app's settings).
   | 'allProjects';
@@ -80,6 +84,7 @@ export const SETTINGS_PAGES: PageInfo[] = [
   page('servers', 'app', 'server'),
   page('devices', 'app', 'monitor'),
   page('phone', 'app', 'phone'),
+  page('network', 'app', 'plug'),
   page('agents', 'app', 'agents'),
   page('accounts', 'app', 'user'),
   page('services', 'app', 'link'),
@@ -97,6 +102,7 @@ export const SETTINGS_PAGES: PageInfo[] = [
   page('tickets', 'project', 'import'),
   page('projectPlugins', 'project', 'puzzle'),
   page('team', 'project', 'team'),
+  page('projectNetwork', 'project', 'plug'),
   page('privacy', 'project', 'lock'),
   page('allProjects', 'app', 'folder'),
 ];
@@ -303,6 +309,10 @@ export const SETTINGS_ROWS: RowInfo[] = [
   row('phoneTailscale', 'phone', 'phone.tailscale.label'),
   row('phonePhones', 'phone', 'phone.phones.title'),
   row('phoneKey', 'phone', 'phone.advanced.rotate', { advanced: true }),
+  // Réglages de l'espace › Réseau privé (RP-5): the server's files (connectors.json, private-network.json), nothing of the settings.
+  row('networkConnectors', 'network', 'privateNetwork.connectors.title'),
+  row('networkPair', 'network', 'privateNetwork.pair.title'),
+  row('networkJournal', 'network', 'privateNetwork.journal.title'),
   row('version', 'about', { raw: 'Escouade' }),
   row('credits', 'about', 'settings.about.credits'),
   row('site', 'about', 'settings.about.site'),
@@ -395,6 +405,8 @@ export const SETTINGS_ROWS: RowInfo[] = [
   row('sharedOnLimit', 'privacy', 'accounts.private.sharedOnLimit', { project: ['sharedOnLimit'] }),
   row('projectRemote', 'privacy', 'settings.project.remote', { project: ['remoteControl'] }),
   row('projectPlugins', 'privacy', 'plugins.projects.title'),
+  // Réglages du projet › Réseau privé (RP-5): the server's private-network.json, nothing of the project's settings.
+  row('projectNetworkHosts', 'projectNetwork', 'privateNetwork.project.title'),
 
   // Tous les projets › Nouveaux projets, Projets fermés.
   row('privateProjects', 'allProjects', 'settings.newProjects.private', s('privateProjects')),

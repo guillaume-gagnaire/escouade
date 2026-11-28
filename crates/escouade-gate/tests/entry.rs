@@ -512,6 +512,7 @@ async fn the_gate_goes_through_the_real_entry_and_refuses_at_once_when_the_chann
                 port: 22,
                 connector: id.clone(),
             }],
+            ..Default::default()
         },
     );
     let gate = Gate::start(GateConfig {

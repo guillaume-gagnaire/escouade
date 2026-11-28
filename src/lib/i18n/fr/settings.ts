@@ -18,6 +18,10 @@ export default {
       label: 'Appareils',
       desc: 'Les appareils appairés au serveur de cet espace : les lister, en retirer un, créer un code pour un nouveau.',
     },
+    network: {
+      label: 'Réseau privé',
+      desc: 'Les connecteurs qui ouvrent aux agents de ce serveur le réseau d’une entreprise : leur état, leur plafond, leur appairage et le journal de la porte.',
+    },
     agents: {
       label: 'Agents',
       desc: 'Les nouveaux agents, leurs permissions, les textes rédigés, le remote control et le pilotage d’Escouade',
@@ -53,6 +57,10 @@ export default {
       desc: 'Ce que les plugins actifs dans ce projet te demandent pour lui. Les autres réglages d’un plugin sont dans sa page.',
     },
     team: { label: 'Équipe', desc: 'Le Kanban partagé, les réglages partagés (.escouade.yml) et la mémoire partagée' },
+    projectNetwork: {
+      label: 'Réseau privé',
+      desc: 'Les hôtes du réseau d’une entreprise que ce projet atteint, dans le plafond de chaque connecteur',
+    },
     privacy: { label: 'Confidentialité', desc: 'Ce que ce projet garde pour lui : ses fichiers, ses comptes, ses plugins' },
     allProjects: { label: 'Tous les projets', desc: 'Ce que reçoit un nouveau projet, le fetch automatique et les projets fermés' },
   },

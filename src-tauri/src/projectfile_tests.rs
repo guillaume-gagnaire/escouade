@@ -76,6 +76,8 @@ pages:
   custom: design/revue.html
 plugins:
   recommended: [dev.exemple.slack]
+private_network:
+  hosts: [gitlab.acme.internal:22]
 team:
   server: https://team.acme.fr
   id: 0123456789abcdef0123456789abcdef

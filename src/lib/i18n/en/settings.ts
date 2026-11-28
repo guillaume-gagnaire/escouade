@@ -17,6 +17,10 @@ export default defineZone('settings', {
       label: 'Devices',
       desc: 'The devices paired with this space’s server: list them, remove one, create a code for a new one.',
     },
+    network: {
+      label: 'Private network',
+      desc: 'The connectors that open a company’s network to this server’s agents: their state, their ceiling, their pairing and the gate’s journal.',
+    },
     agents: { label: 'Agents', desc: 'New agents, their permissions, written texts, remote control and driving Escouade' },
     accounts: {
       label: 'Accounts and harnesses',
@@ -49,6 +53,10 @@ export default defineZone('settings', {
       desc: 'What the plugins on in this project ask you for it. A plugin’s other settings are on its page.',
     },
     team: { label: 'Team', desc: 'The shared Kanban, the shared settings (.escouade.yml) and the shared memory' },
+    projectNetwork: {
+      label: 'Private network',
+      desc: 'The hosts of a company’s network this project reaches, within each connector’s ceiling',
+    },
     privacy: { label: 'Privacy', desc: 'What this project keeps to itself: its files, its accounts, its plugins' },
     allProjects: { label: 'All projects', desc: 'What a new project starts with, the automatic fetch and the closed projects' },
   },

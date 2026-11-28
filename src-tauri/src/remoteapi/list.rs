@@ -420,6 +420,7 @@ escouade_command::commands! {
         commands::private_network_remove,
         commands::private_network_project,
         commands::private_network_set_project,
+        commands::private_network_accept,
         commands::private_network_journal,
         // The box « À toi » (ESC-509): the phone's first screen, its files' bytes in raw frames.
         commands::inbox_closing,

@@ -184,6 +184,7 @@ describe('the register of the settings pages', () => {
       'servers',
       'devices',
       'phone',
+      'network',
       'agents',
       'accounts',
       'services',
@@ -204,6 +205,7 @@ describe('the register of the settings pages', () => {
       'tickets',
       'projectPlugins',
       'team',
+      'projectNetwork',
       'privacy',
     ]);
     for (const p of SETTINGS_PAGES) {
@@ -224,6 +226,7 @@ describe('the register of the settings pages', () => {
       'Servers',
       'Devices',
       'Phone',
+      'Private network',
       'Agents',
       'Accounts and harnesses',
       'Connected services',
@@ -241,6 +244,7 @@ describe('the register of the settings pages', () => {
       'Imported tickets',
       'Plugins',
       'Team',
+      'Private network',
       'Privacy',
       'All projects',
     ]);

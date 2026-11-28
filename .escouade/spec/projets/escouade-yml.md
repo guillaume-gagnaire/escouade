@@ -2,8 +2,8 @@
 title: ".escouade.yml"
 subject: "Projets"
 sources: ["docs/SPEC.md","docs/PLUGINS.md","docs/STORE.md","docs/AGENT-PAGES.md § 7.4 (la page à soi)","ESC-677 (AP-7) : pages.custom ne s'applique qu'après l'accord du poste, ne sort jamais du projet"]
-tickets: ["ESC-146","ESC-163","ESC-156","ESC-160","ESC-167","ESC-288","ESC-309","ESC-446","ESC-481","ESC-493","ESC-530","ESC-560","ESC-561","ESC-653","ESC-658","ESC-677"]
-decisions: [165,201,194,255,294,308,311,"la-page-a-soi-le-poste-l-emporte-pages-c"]
+tickets: ["ESC-146","ESC-163","ESC-156","ESC-160","ESC-167","ESC-288","ESC-309","ESC-446","ESC-481","ESC-493","ESC-530","ESC-560","ESC-561","ESC-653","ESC-658","ESC-601","ESC-677"]
+decisions: [165,201,194,255,294,308,311,384,"la-page-a-soi-le-poste-l-emporte-pages-c"]
 compared: "2026-10-31T10:05:41+01:00"
 ---
 
@@ -230,6 +230,23 @@ parts:
 - `.escouade.yml` n'est lu que s'il est un fichier ordinaire de 1 Mio au plus : un lien (une jonction sous Windows en est un), un tube nommé ou un fichier plus gros n'est pas lu, et le journal le dit. Un lien mis à sa place pendant la lecture n'est pas suivi non plus, sous Windows comme ailleurs.
 - Il n'est jamais écrit à travers un lien, ni par-dessus un fichier qu'il ne lit pas (trop gros) : l'export et « Écrire dans .escouade.yml » le refusent.
 - Sa lecture prend un temps proportionnel à sa taille : un gros fichier ne fige plus l'app.
+
+## La liste d'un réseau privé (ESC-601)
+
+- **`private_network.hosts`** : les hôtes d'un réseau privé dont le projet a besoin quand ses agents tournent sur un serveur Escouade avec un connecteur (voir *Escouade à distance › Atteindre un réseau privé*). Une liste de `hôte:port` (`gitlab.acme.internal:22`, `[fd00::5]:22` pour une IPv6) ; un seul texte vaut une liste d'un. Chaque hôte est mis en forme comme à la porte (minuscules, sans point final) ; un doublon est retiré ; un motif (`*.npm.acme.internal:443`), un hôte sans port ou au port 0 est dit (« valeur invalide pour private_network.hosts : « gitlab » n'est pas un hôte et son port… ») et laissé de côté.
+
+```yaml
+private_network:
+  hosts:
+    - gitlab.acme.internal:22
+    - nexus.acme.internal:443
+```
+
+- **Une proposition, jamais appliquée seule** : comme les commandes du fichier, rien n'est atteint tant que l'utilisateur ne l'a pas acceptée, sur le serveur, dans Réglages du projet › Réseau privé (« Accepter cette liste ») ; son empreinte est gardée, et l'accord est redemandé quand la liste change (le même ensemble d'hôtes, dans un autre ordre ou une autre casse, garde son empreinte). Chaque hôte va au connecteur dont le plafond le tient ; un hôte qu'aucun plafond ne tient est laissé de côté : seul le service informatique de l'entreprise l'élargit.
+- **La clé du fichier seul** : aucun champ du projet ne la tient, elle n'est ni appliquée au projet ni écrite par « Exporter vers .escouade.yml » ; la liste acceptée vit sur le serveur, dans `private-network.json`.
+- **Le `.escouade.yml` d'équipe** peut la recommander (`defaults` : une proposition, quand le dépôt n'en dit rien) ou l'imposer (`enforced` : la liste du projet sur ce serveur, écrite par le cœur, qui ne se change pas sur ce serveur). C'est une valeur pour le fichier d'équipe.
+- **Aucun agent** ne la lit ni ne l'écrit par un outil MCP (R5) : un dépôt piégé ou un agent détourné n'ouvrent pas seuls le réseau d'une entreprise.
+- Le schéma (`schemas/escouade.schema.json`) l'a, une liste de `hôte:port` sans doublon.
 
 ## La page à soi que propose le dépôt (ESC-677)
 

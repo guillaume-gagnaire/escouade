@@ -320,6 +320,10 @@ mod privatenet_tests;
 pub mod privateentry;
 #[cfg(test)]
 mod privateentry_tests;
+// What a project reaches of a private network, its proposal by .escouade.yml, the box for a connector cut (RP-5).
+pub mod privatelist;
+#[cfg(test)]
+mod privatelist_tests;
 #[cfg(test)]
 mod proxysecret_tests;
 mod prread;
