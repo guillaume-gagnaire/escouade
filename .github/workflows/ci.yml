@@ -959,6 +959,70 @@ jobs:
 
   # The Rust tests built once, as on Windows and macOS: compiling them took 4 min and running them 9 to 13 on one runner
   # of 4 vCPUs (2026-11-10).
+  # escouade-connector (RP-6, ESC-602), as the Release builds it: Linux static (musl) and its distroless image tried as a
+  # company runs it (scripts/connector-image-test.sh: read-only, no capability, no shell, 65532); deploy/connector/
+  # install.sh in a container whose PID 1 is systemd (scripts/connector-install-container.sh: the hardened unit,
+  # DynamicUser, `update` and the automatic update by a fake release signed by a key of the test's); and the Windows
+  # service under LocalService, its journal in the event viewer (scripts/connector-service-test.ps1, as an
+  # administrator). Nothing pushed.
+  connector:
+    name: Connector (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: linux
+            runner: ubuntu-24.04
+          - os: windows
+            runner: windows-latest
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: musl (Linux)
+        if: matrix.os == 'linux'
+        run: sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -o Acquire::Retries=3 musl-tools
+
+      - name: Rust toolchain (pinned in src-tauri/rust-toolchain.toml)
+        working-directory: src-tauri
+        run: |
+          rustup toolchain install
+          [ "$RUNNER_OS" != Linux ] || rustup target add x86_64-unknown-linux-musl
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: src-tauri
+          key: connector-${{ matrix.os }}
+
+      - name: Build escouade-connector (a build of development, which reads the tests' fake release)
+        working-directory: src-tauri
+        run: cargo build --locked -p escouade-connector
+
+      - name: The image, from a static build, tried as a company runs it
+        if: matrix.os == 'linux'
+        env:
+          CC_x86_64_unknown_linux_musl: musl-gcc
+        run: |
+          (cd src-tauri && cargo build --locked --release -p escouade-connector --target x86_64-unknown-linux-musl)
+          bin=src-tauri/target/x86_64-unknown-linux-musl/release/escouade-connector
+          file "$bin" | grep -Eq 'statically linked|static-pie linked'
+          sh scripts/connector-package.sh "$bin" 0.0.0-ci linux x64 "$RUNNER_TEMP/dist"
+          docker build -f deploy/connector/Dockerfile --build-arg VERSION=0.0.0-ci -t escouade-connector:ci "$RUNNER_TEMP/dist"
+          sh scripts/connector-image-test.sh escouade-connector:ci
+
+      - name: install.sh in a container whose PID 1 is systemd
+        if: matrix.os == 'linux'
+        run: sh scripts/connector-install-container.sh src-tauri/target/debug/escouade-connector
+
+      - name: The Windows service
+        if: matrix.os == 'windows'
+        shell: pwsh
+        run: ./scripts/connector-service-test.ps1 -Program src-tauri/target/debug/escouade-connector.exe
+
   linux:
     name: Linux (build)
     needs: escouade-js

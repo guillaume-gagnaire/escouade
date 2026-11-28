@@ -1,0 +1,61 @@
+# escouade-connector, the connector of a private network for escouade-server (https://escouade.dev/docs/server/).
+# Put by install.sh in /etc/systemd/system; written again by its next run. Enabled once paired:
+#   sudo escouade-connector pair <address> <code>
+#   sudo systemctl enable --now escouade-connector
+[Unit]
+Description=Escouade connector (escouade-connector)
+Documentation=https://escouade.dev/docs/server/
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=exec
+Environment=ESCOUADE_CONNECTOR_CONFIG=/etc/escouade-connector/connector.toml
+# A proxy with a password, out of connector.toml (readable by all): HTTPS_PROXY=… in this file, mode 0600.
+EnvironmentFile=-/etc/escouade-connector/proxy.env
+# What the automatic update staged (auto_update = true), its signature checked again, put in place with the rights of
+# root ("+": out of the sandbox below); nothing staged, nothing done. It never fails the start.
+ExecStartPre=+/usr/local/bin/escouade-connector apply-update
+ExecStart=/usr/local/bin/escouade-connector run
+# Started again after a crash, and after `escouade-connector update` or the automatic update, on the new program.
+Restart=always
+RestartSec=5
+TimeoutStopSec=30
+
+# An account of its own made by systemd, without shell nor home; its key in /var/lib/escouade-connector (0700, its own).
+DynamicUser=yes
+User=escouade-connector
+StateDirectory=escouade-connector
+StateDirectoryMode=0700
+UMask=0077
+
+# Nothing of the machine but what it needs: the whole system read-only, no home, no capability, IPv4 and IPv6 alone
+# (no Unix socket, no raw socket, no netlink), no new privileges.
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+RestrictAddressFamilies=AF_INET AF_INET6
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectProc=invisible
+ProcSubset=pid
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+LimitNOFILE=8192
+
+[Install]
+WantedBy=multi-user.target

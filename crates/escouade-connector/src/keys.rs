@@ -4,8 +4,9 @@
 //! `%ProgramData%\escouade-connector`):
 //!
 //! - `connector.key`: the private key. Under Unix, 64 hexadecimal digits in a file of mode `0600` in a folder of
-//!   mode `0700` (readable by the service's account alone). Under Windows, sealed by DPAPI for the account that ran
-//!   `pair` (`dpapi:` then the blob in hexadecimal): only that account opens it.
+//!   mode `0700` (readable by the service's account alone). Under Windows, sealed by DPAPI for the machine
+//!   (`dpapi:` then the blob in hexadecimal; RP-6: `pair` run by an administrator, the service under LocalService opens
+//!   it), in a folder that `escouade-connector install` leaves to SYSTEM, the administrators and LocalService alone.
 //! - `paired.toml`: the server's address, its public key, and the connector's own public key (to show it).
 //!
 //! `unpair` writes zeros over the key before it removes both files.
@@ -212,7 +213,29 @@ fn write_private(path: &Path, bytes: &[u8]) -> Result<(), StateError> {
     f.write_all(bytes).map_err(|e| err(&tmp, e))?;
     f.sync_all().map_err(|e| err(&tmp, e))?;
     drop(f);
-    std::fs::rename(&tmp, path).map_err(|e| err(path, e))
+    std::fs::rename(&tmp, path).map_err(|e| err(path, e))?;
+    give_to_folder_owner(path)
+}
+
+/// Under Unix, the file given to its folder's owner when they differ (RP-6): `sudo escouade-connector pair` writes, as
+/// root, into the folder systemd gave the service's account (`DynamicUser=yes`), which then reads it. Nothing changes
+/// when the owner is the same (the service, a user's own folder).
+fn give_to_folder_owner(path: &Path) -> Result<(), StateError> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        let folder = path.parent().unwrap_or(Path::new("."));
+        let (Ok(dir), Ok(file)) = (std::fs::metadata(folder), std::fs::metadata(path)) else {
+            return Ok(());
+        };
+        if dir.uid() != file.uid() || dir.gid() != file.gid() {
+            std::os::unix::fs::chown(path, Some(dir.uid()), Some(dir.gid()))
+                .map_err(|e| err(path, e))?;
+        }
+    }
+    #[cfg(not(unix))]
+    let _ = path;
+    Ok(())
 }
 
 #[cfg(not(windows))]
@@ -241,7 +264,7 @@ fn unseal(text: &str) -> Result<Zeroizing<[u8; 32]>, String> {
         .ok_or("not a key sealed by DPAPI")?;
     let plain = Zeroizing::new(
         dpapi::unprotect(&blob)
-            .ok_or("DPAPI did not open the key: it opens for the account that ran `pair` alone")?,
+            .ok_or("DPAPI did not open the key (sealed for another machine, or for the account that ran `pair` before RP-6): pair again")?,
     );
     let mut out = Zeroizing::new([0u8; 32]);
     if plain.len() != 32 {
@@ -256,7 +279,8 @@ mod dpapi {
     use std::ptr::{null, null_mut};
     use windows_sys::Win32::Foundation::LocalFree;
     use windows_sys::Win32::Security::Cryptography::{
-        CryptProtectData, CryptUnprotectData, CRYPTPROTECT_UI_FORBIDDEN, CRYPT_INTEGER_BLOB,
+        CryptProtectData, CryptUnprotectData, CRYPTPROTECT_LOCAL_MACHINE,
+        CRYPTPROTECT_UI_FORBIDDEN, CRYPT_INTEGER_BLOB,
     };
 
     fn take(out: CRYPT_INTEGER_BLOB) -> Vec<u8> {
@@ -286,7 +310,7 @@ mod dpapi {
                 null(),
                 null(),
                 null(),
-                CRYPTPROTECT_UI_FORBIDDEN,
+                CRYPTPROTECT_UI_FORBIDDEN | CRYPTPROTECT_LOCAL_MACHINE,
                 &mut out,
             )
         };

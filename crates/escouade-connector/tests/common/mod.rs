@@ -26,7 +26,24 @@ use tokio::time::Instant;
 use tokio_tungstenite::tungstenite::protocol::Role;
 use tokio_tungstenite::WebSocketStream;
 
-pub const SERVER_V: Version = Version::new(2, 2, 10);
+/// The server of the tests is of the connector's own version (its major and minor, as `version.mjs` sets them for a
+/// release or a beta): a server fixed at an older one refuses the connector as too new once the version moves.
+pub const SERVER_V: Version = Version::new(
+    num(env!("CARGO_PKG_VERSION_MAJOR")),
+    num(env!("CARGO_PKG_VERSION_MINOR")),
+    num(env!("CARGO_PKG_VERSION_PATCH")),
+);
+
+const fn num(s: &str) -> u16 {
+    let b = s.as_bytes();
+    let mut n = 0u16;
+    let mut i = 0;
+    while i < b.len() {
+        n = n * 10 + (b[i] - b'0') as u16;
+        i += 1;
+    }
+    n
+}
 pub const SERVER_URL: &str = "wss://escouade.test:8443/connector";
 
 /// A DNS whose answers the test writes, one list per call (the last repeated), and that counts its calls.
@@ -201,6 +218,8 @@ pub struct Setup {
     pub server_version: Version,
     pub paired: bool,
     pub dns: Arc<FakeDns>,
+    /// The automatic update (RP-6), none by default.
+    pub auto: Option<Arc<escouade_connector::update::Auto>>,
 }
 
 impl Setup {
@@ -213,6 +232,7 @@ impl Setup {
             server_version: SERVER_V,
             paired: true,
             dns,
+            auto: None,
         }
     }
 }
@@ -248,6 +268,7 @@ pub async fn service(setup: Setup) -> Service {
         version: escouade_connector::version(),
         system_roots: false,
         reload_every: Duration::from_millis(50),
+        auto: setup.auto.clone(),
     };
     let task = tokio::spawn(run::run(opts, dial.clone(), stop_rx));
     Service {

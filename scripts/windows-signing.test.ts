@@ -15,6 +15,7 @@ import {
   missingSecrets,
   pickSdk,
   powershellEnv,
+  signCommand,
   signConfig,
   signatureProblems,
 } from './windows-signing.mjs';
@@ -191,5 +192,15 @@ describe('Windows signing', () => {
       expect(result.stdout).not.toContain('secret');
       expect(result.output).toBe('');
     });
+  });
+
+  it('signs one file by the configuration of setup, %1 being the file (escouade-connector.exe, RP-6)', () => {
+    const config = signConfig({ signtool: 'C:\Kits\signtool.exe', dlib: 'C:\d\dlib.dll', metadata: 'C:\d\m.json' });
+    const { cmd, args } = signCommand(config, 'dist\escouade-connector.exe');
+    expect(cmd).toBe('C:\Kits\signtool.exe');
+    expect(args.at(-1)).toBe('dist\escouade-connector.exe');
+    expect(args).not.toContain('%1');
+    expect(args).toContain('/dlib');
+    expect(() => signCommand({}, 'x.exe')).toThrow(/not a signing configuration/);
   });
 });

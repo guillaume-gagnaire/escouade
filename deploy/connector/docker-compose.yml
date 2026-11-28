@@ -1,0 +1,25 @@
+# escouade-connector in Docker (RP-6): the connector of a private network for escouade-server.
+#
+#   1. connector.toml beside this file (crates/escouade-connector/connector.example.toml: the ceiling, allow = [...])
+#   2. docker compose run --rm connector pair <address> <code>     # from Space settings › Private network
+#   3. docker compose up -d && docker compose logs -f connector
+#
+# An update is a new image: docker compose pull && docker compose up -d. It listens on no port: nothing is published.
+services:
+  connector:
+    image: ghcr.io/guillaume-gagnaire/escouade/escouade-connector:latest
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    # A proxy with a password, out of connector.toml: HTTPS_PROXY=http://user:password@proxy:3128 in connector.env.
+    # env_file: [connector.env]
+    volumes:
+      - ./connector.toml:/etc/escouade-connector/connector.toml:ro
+      - connector-state:/var/lib/escouade-connector
+    tmpfs:
+      - /tmp:size=1m
+
+volumes:
+  connector-state:

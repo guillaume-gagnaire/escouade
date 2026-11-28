@@ -8,6 +8,9 @@
 //     (GITHUB_OUTPUT). Tauri then signs escouade.exe, escouade-hook.exe, escouade-plugin.exe, the NSIS plugins, the uninstaller and the
 //     installer, before the updater's signature. The dlib authenticates with the AZURE_* variables of the build step
 //     (EnvironmentCredential). Without the secrets, a warning and no output: the build is not signed.
+//   node scripts/windows-signing.mjs sign <dir> <file.exe>
+//     Signs one file through the dlib and the metadata that setup put in <dir> (escouade-connector.exe, RP-6, built out
+//     of Tauri), then checks it is validly signed and timestamped. Without the secrets, a warning: left unsigned.
 //   node scripts/windows-signing.mjs verify <setup.exe> [<dir>]
 //     Checks that the installer and the app's binaries in it (extracted with 7-Zip into <dir>) are signed by one
 //     publisher and timestamped.
@@ -216,15 +219,8 @@ function sevenZip() {
   return fs.existsSync(installed) ? installed : '7z';
 }
 
-function verify(installer, dir) {
-  fs.rmSync(dir, { recursive: true, force: true });
-  fs.mkdirSync(dir, { recursive: true });
-  execFileSync(sevenZip(), ['e', '-y', `-o${dir}`, installer, ...INSIDE], { stdio: 'ignore' });
-  const files = [installer, ...INSIDE.map((name) => path.join(dir, name))];
-  const absent = files.filter((file) => !fs.existsSync(file));
-  if (absent.length) return absent.map((file) => `${file}: not found (not in the installer?)`);
-  // One PowerShell for every file: the list goes in by a variable, the results out as JSON. An error stops it, with
-  // its exit code: a file it could not read is not taken for an unsigned one.
+/** The Authenticode signatures of `files`, as PowerShell reads them. One PowerShell for every file: the list goes in by a variable, the results out as JSON. An error stops it, with its exit code: a file it could not read is not taken for an unsigned one. */
+function authenticode(files) {
   const script = `
     $ErrorActionPreference = 'Stop'
     $results = foreach ($file in ($env:ESCOUADE_SIGNED_FILES | ConvertFrom-Json)) {
@@ -236,12 +232,44 @@ function verify(installer, dir) {
     encoding: 'utf8',
     env: { ...powershellEnv(process.env), ESCOUADE_SIGNED_FILES: JSON.stringify(files) },
   });
-  const results = JSON.parse(json);
+  return JSON.parse(json);
+}
+
+function report(results) {
   const found = signatureProblems(results);
   if (!found.length) {
     for (const r of results) console.log(`${r.file}: ${r.subject}, timestamped by ${r.timestamper}`);
   }
   return found;
+}
+
+function verify(installer, dir) {
+  fs.rmSync(dir, { recursive: true, force: true });
+  fs.mkdirSync(dir, { recursive: true });
+  execFileSync(sevenZip(), ['e', '-y', `-o${dir}`, installer, ...INSIDE], { stdio: 'ignore' });
+  const files = [installer, ...INSIDE.map((name) => path.join(dir, name))];
+  const absent = files.filter((file) => !fs.existsSync(file));
+  if (absent.length) return absent.map((file) => `${file}: not found (not in the installer?)`);
+  return report(authenticode(files));
+}
+
+/** The command that signs `file` alone by the configuration `setup` wrote (its signCommand, %1 being the file): escouade-connector.exe (RP-6), signed out of a Tauri build. */
+export function signCommand(config, file) {
+  const command = config?.bundle?.windows?.signCommand;
+  if (!command?.cmd || !Array.isArray(command.args)) throw new Error('not a signing configuration of setup');
+  return { cmd: command.cmd, args: command.args.map((a) => (a === '%1' ? file : a)) };
+}
+
+/** `file` signed through the dlib that `setup` fetched into `dir`, then checked; without the secrets (no configuration in `dir`), a warning and the file left unsigned, as the app's build. */
+function signFile(dir, file) {
+  const config = path.join(dir, 'tauri.signing.conf.json');
+  if (!fs.existsSync(config)) {
+    console.log(`::warning::${path.basename(file)} is not signed: no signing configuration in ${dir} (the AZURE_* secrets missing)`);
+    return [];
+  }
+  const { cmd, args } = signCommand(JSON.parse(fs.readFileSync(config, 'utf8')), file);
+  execFileSync(cmd, args, { stdio: 'inherit' });
+  return report(authenticode([file]));
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
@@ -256,7 +284,9 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     if (command === 'setup' && target) await setup(target);
     else if (command === 'verify' && target) {
       for (const problem of verify(target, dir || path.join(os.tmpdir(), 'escouade-signatures'))) fail(problem);
-    } else fail('usage: node scripts/windows-signing.mjs setup <dir> | verify <setup.exe> [<dir>]');
+    } else if (command === 'sign' && target && dir) {
+      for (const problem of signFile(target, dir)) fail(problem);
+    } else fail('usage: node scripts/windows-signing.mjs setup <dir> | verify <setup.exe> [<dir>] | sign <setup dir> <file.exe>');
   } catch (error) {
     fail(`Windows signing: ${error.message}`);
   }

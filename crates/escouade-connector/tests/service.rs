@@ -244,6 +244,7 @@ async fn a_server_that_no_longer_knows_it_is_said_and_tried_every_minute() {
             version: escouade_connector::version(),
             system_roots: false,
             reload_every: Duration::from_millis(50),
+            auto: None,
         },
         dial.clone(),
         stop_rx,
@@ -326,7 +327,7 @@ async fn another_server_in_connector_toml_is_said() {
     assert!(auto["message"]
         .as_str()
         .unwrap()
-        .contains("does not update itself yet"));
+        .contains("does not update itself here"));
     assert!(s.dial.tries.lock().unwrap().is_empty());
     // Set right, the channel opens.
     std::fs::write(

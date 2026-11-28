@@ -34,9 +34,11 @@ use tokio::time::Instant;
 use tokio_tungstenite::WebSocketStream;
 
 use crate::config::{self, Config, MAX_OPENS_PER_SECOND, MAX_STREAMS};
+use crate::fetch::Way;
 use crate::guard::{self, Guards, Resolve};
 use crate::journal::Journal;
 use crate::keys::{Pairing, State};
+use crate::update::{self, Auto};
 
 /// How often `connector.toml` and the pairing are read again.
 pub const RELOAD_EVERY: Duration = Duration::from_secs(2);
@@ -73,6 +75,9 @@ pub struct Options {
     /// The system's authorities and Mozilla's for the outer TLS (`false` in the tests: the file alone).
     pub system_roots: bool,
     pub reload_every: Duration,
+    /// The automatic update (RP-6), when this program can update itself here (not in the image); it acts only while
+    /// `auto_update = true`.
+    pub auto: Option<Arc<Auto>>,
 }
 
 /// The way to the server for a config and a pairing.
@@ -429,10 +434,10 @@ pub async fn run<D: Dial>(
             "idle_minutes": first.bounds.idle.as_secs() / 60,
         }),
     );
-    if first.auto_update {
+    if first.auto_update && opts.auto.is_none() {
         journal.write(
             "auto-update",
-            json!({"message": "auto_update = true is read; this version does not update itself yet: escouade-connector update"}),
+            json!({"message": "auto_update = true is read, but this program does not update itself here (in the image, a new image is the update)"}),
         );
     }
     let (mut watched, reloader) = spawn_reloader(&opts, Arc::new(first), bytes);
@@ -447,199 +452,359 @@ pub async fn run<D: Dial>(
     let mut backoff = Backoff::new();
     let mut said_unpaired = false;
     let mut said_mismatch: Option<String> = None;
-    let outcome = loop {
-        if *stop.borrow() {
-            break Ok(());
-        }
-        let pairing = match opts.state.load() {
-            Ok(Some(p)) => p,
-            Ok(None) => {
-                if !said_unpaired {
-                    said_unpaired = true;
-                    journal.write(
+    let config_rx = watched.config.clone();
+    let serve = async {
+        loop {
+            if *stop.borrow() {
+                break Ok(());
+            }
+            let pairing = match opts.state.load() {
+                Ok(Some(p)) => p,
+                Ok(None) => {
+                    if !said_unpaired {
+                        said_unpaired = true;
+                        journal.write(
                         "not-paired",
                         json!({"message": "this connector is not paired: escouade-connector pair <address> <code> (the code from Space settings › Private network)"}),
                     );
+                    }
+                    if pause(Duration::from_secs(3600), &mut watched, &mut stop).await {
+                        break Ok(());
+                    }
+                    continue;
                 }
-                if pause(Duration::from_secs(3600), &mut watched, &mut stop).await {
-                    break Ok(());
+                Err(e) => {
+                    journal.write("state-error", json!({"message": e.to_string()}));
+                    if pause(SLOW_RETRY, &mut watched, &mut stop).await {
+                        break Ok(());
+                    }
+                    continue;
                 }
-                continue;
-            }
-            Err(e) => {
-                journal.write("state-error", json!({"message": e.to_string()}));
-                if pause(SLOW_RETRY, &mut watched, &mut stop).await {
-                    break Ok(());
-                }
-                continue;
-            }
-        };
-        if said_unpaired {
-            said_unpaired = false;
-            journal.write(
+            };
+            if said_unpaired {
+                said_unpaired = false;
+                journal.write(
                 "paired",
                 json!({"server": pairing.0.server, "connector_key": pairing.0.connector_key.to_hex()}),
             );
-        }
-        let (pairing, keys) = pairing;
-        journal.forbid(hex::encode(keys.private_bytes()));
-        let config = watched.config.borrow().clone();
-        if let Some(server) = &config.server {
-            if server.trim_end_matches('/') != pairing.server.trim_end_matches('/') {
-                if said_mismatch.as_deref() != Some(server) {
-                    said_mismatch = Some(server.clone());
-                    journal.write(
+            }
+            let (pairing, keys) = pairing;
+            journal.forbid(hex::encode(keys.private_bytes()));
+            let config = watched.config.borrow().clone();
+            if let Some(server) = &config.server {
+                if server.trim_end_matches('/') != pairing.server.trim_end_matches('/') {
+                    if said_mismatch.as_deref() != Some(server) {
+                        said_mismatch = Some(server.clone());
+                        journal.write(
                         "server-mismatch",
                         json!({"configured": server, "paired": pairing.server, "message": "connector.toml names another server than the one paired: change server, or unpair and pair again"}),
                     );
+                    }
+                    let mut config_rx = watched.config.clone();
+                    tokio::select! {
+                        _ = config_rx.changed() => {}
+                        _ = watched.pairing.changed() => {}
+                        _ = stopped(&mut stop) => break Ok(()),
+                    }
+                    continue;
                 }
-                let mut config_rx = watched.config.clone();
-                tokio::select! {
-                    _ = config_rx.changed() => {}
-                    _ = watched.pairing.changed() => {}
-                    _ = stopped(&mut stop) => break Ok(()),
-                }
-                continue;
             }
-        }
-        said_mismatch = None;
-        let client = client_config(&config, &pairing, opts.system_roots);
-        let ws = tokio::select! {
-            ws = dial.dial(&client) => ws,
-            _ = stopped(&mut stop) => break Ok(()),
-        };
-        let ws = match ws {
-            Ok(ws) => ws,
-            Err(e) => {
-                let delay = backoff.next_delay();
-                journal.write(
+            said_mismatch = None;
+            let client = client_config(&config, &pairing, opts.system_roots);
+            let ws = tokio::select! {
+                ws = dial.dial(&client) => ws,
+                _ = stopped(&mut stop) => break Ok(()),
+            };
+            let ws = match ws {
+                Ok(ws) => ws,
+                Err(e) => {
+                    let delay = backoff.next_delay();
+                    journal.write(
                     "unreachable",
                     json!({"server": pairing.server, "proxy": proxy_shown(&client), "message": e.to_string(), "retry_in_ms": delay.as_millis() as u64}),
                 );
-                if pause(delay, &mut watched, &mut stop).await {
-                    break Ok(());
+                    if pause(delay, &mut watched, &mut stop).await {
+                        break Ok(());
+                    }
+                    continue;
                 }
-                continue;
-            }
-        };
-        let limits = Limits {
-            max_streams: MAX_STREAMS,
-            opens_per_second: MAX_OPENS_PER_SECOND,
-            stream_idle: config.bounds.idle,
-            ..Limits::default()
-        };
-        let frame = CeilingFrame {
-            rules: config.ceiling.lines(),
-        };
-        let channel =
-            connect_server(ws, &keys, &pairing.server_key, opts.version, &frame, limits).await;
-        let mut channel = match channel {
-            Ok(c) => c,
-            Err(e) => {
-                let (event, delay) = match &e {
-                    ConnectError::NotPaired => ("not-known", SLOW_RETRY),
-                    ConnectError::NotTheServer => ("not-the-server", SLOW_RETRY),
-                    ConnectError::Version { .. } => ("version-refused", SLOW_RETRY),
-                    _ => ("unreachable", backoff.next_delay()),
-                };
-                let message = match &e {
+            };
+            let limits = Limits {
+                max_streams: MAX_STREAMS,
+                opens_per_second: MAX_OPENS_PER_SECOND,
+                stream_idle: config.bounds.idle,
+                ..Limits::default()
+            };
+            let frame = CeilingFrame {
+                rules: config.ceiling.lines(),
+            };
+            let channel =
+                connect_server(ws, &keys, &pairing.server_key, opts.version, &frame, limits).await;
+            let mut channel = match channel {
+                Ok(c) => c,
+                Err(e) => {
+                    let (event, delay) = match &e {
+                        ConnectError::NotPaired => ("not-known", SLOW_RETRY),
+                        ConnectError::NotTheServer => ("not-the-server", SLOW_RETRY),
+                        ConnectError::Version { .. } => ("version-refused", SLOW_RETRY),
+                        _ => ("unreachable", backoff.next_delay()),
+                    };
+                    let message = match &e {
                     ConnectError::NotPaired => "the server closed at the handshake: it does not know this connector (removed from the space?): unpair, then pair again with a new code".to_string(),
                     other => other.to_string(),
                 };
-                let verdict = match &e {
-                    ConnectError::Version { welcome, .. } => Some(format!("{:?}", welcome.verdict)),
-                    _ => None,
-                };
-                journal.write(
+                    let verdict = match &e {
+                        ConnectError::Version { welcome, .. } => {
+                            Some(format!("{:?}", welcome.verdict))
+                        }
+                        _ => None,
+                    };
+                    journal.write(
                     event,
                     json!({"server": pairing.server, "message": message, "verdict": verdict, "retry_in_ms": delay.as_millis() as u64}),
                 );
-                if pause(delay, &mut watched, &mut stop).await {
-                    break Ok(());
+                    if pause(delay, &mut watched, &mut stop).await {
+                        break Ok(());
+                    }
+                    continue;
                 }
-                continue;
+            };
+            backoff.reset();
+            let welcome = channel.welcome();
+            journal.write(
+                "connected",
+                json!({
+                    "server": pairing.server,
+                    "proxy": proxy_shown(&client),
+                    "server_version": welcome.version.to_string(),
+                    "verdict": format!("{:?}", welcome.verdict),
+                    "ceiling": config.ceiling.lines(),
+                }),
+            );
+            if let Some(advice) = welcome.advice(opts.version) {
+                journal.write("outdated", json!({"message": advice}));
             }
-        };
-        backoff.reset();
-        let welcome = channel.welcome();
-        journal.write(
-            "connected",
-            json!({
-                "server": pairing.server,
-                "proxy": proxy_shown(&client),
-                "server_version": welcome.version.to_string(),
-                "verdict": format!("{:?}", welcome.verdict),
-                "ceiling": config.ceiling.lines(),
-            }),
-        );
-        if let Some(advice) = welcome.advice(opts.version) {
-            journal.write("outdated", json!({"message": advice}));
-        }
-        // Serve until the channel ends, the way or the pairing changes, or the service stops.
-        let mut config_rx = watched.config.clone();
-        config_rx.mark_unchanged();
-        let mut streams = tokio::task::JoinSet::new();
-        let why = loop {
-            tokio::select! {
-                incoming = channel.next_open() => match incoming {
-                    Some(incoming) => {
-                        streams.spawn(serve_open(shared.clone(), incoming));
+            // Serve until the channel ends, the way or the pairing changes, or the service stops.
+            let mut config_rx = watched.config.clone();
+            config_rx.mark_unchanged();
+            let mut streams = tokio::task::JoinSet::new();
+            let why = loop {
+                tokio::select! {
+                    incoming = channel.next_open() => match incoming {
+                        Some(incoming) => {
+                            streams.spawn(serve_open(shared.clone(), incoming));
+                        }
+                        None => break channel.closed().await.to_string(),
+                    },
+                    changed = config_rx.changed() => {
+                        if changed.is_err() {
+                            continue;
+                        }
+                        let new = config_rx.borrow_and_update().clone();
+                        if new.way_differs(&config) {
+                            channel.close();
+                            break "connector.toml changed the way to the server: opened again".into();
+                        }
+                        let frame = CeilingFrame { rules: new.ceiling.lines() };
+                        if let Err(e) = channel.send_ceiling(&frame) {
+                            journal.write("config-error", json!({"message": format!("the ceiling is not sent to the server: {e}")}));
+                        }
                     }
-                    None => break channel.closed().await.to_string(),
-                },
-                changed = config_rx.changed() => {
-                    if changed.is_err() {
-                        continue;
-                    }
-                    let new = config_rx.borrow_and_update().clone();
-                    if new.way_differs(&config) {
+                    _ = watched.pairing.changed() => {
                         channel.close();
-                        break "connector.toml changed the way to the server: opened again".into();
+                        break "the pairing changed on this machine".into();
                     }
-                    let frame = CeilingFrame { rules: new.ceiling.lines() };
-                    if let Err(e) = channel.send_ceiling(&frame) {
-                        journal.write("config-error", json!({"message": format!("the ceiling is not sent to the server: {e}")}));
+                    _ = stopped(&mut stop) => {
+                        channel.close();
+                        break "the service is stopping".into();
                     }
                 }
-                _ = watched.pairing.changed() => {
-                    channel.close();
-                    break "the pairing changed on this machine".into();
-                }
-                _ = stopped(&mut stop) => {
-                    channel.close();
-                    break "the service is stopping".into();
-                }
+            };
+            // The streams open are closed, none taken up again.
+            // The channel's end resets them: each says its end in the journal; what still hangs is cut.
+            drop(channel);
+            let ended = tokio::time::timeout(Duration::from_secs(5), async {
+                while streams.join_next().await.is_some() {}
+            })
+            .await;
+            if ended.is_err() {
+                streams.abort_all();
+                while streams.join_next().await.is_some() {}
             }
-        };
-        // The streams open are closed, none taken up again.
-        // The channel's end resets them: each says its end in the journal; what still hangs is cut.
-        drop(channel);
-        let ended = tokio::time::timeout(Duration::from_secs(5), async {
-            while streams.join_next().await.is_some() {}
-        })
-        .await;
-        if ended.is_err() {
-            streams.abort_all();
-            while streams.join_next().await.is_some() {}
-        }
-        let stopping = *stop.borrow();
-        let delay = if stopping {
-            Duration::ZERO
-        } else {
-            backoff.next_delay()
-        };
-        journal.write(
+            let stopping = *stop.borrow();
+            let delay = if stopping {
+                Duration::ZERO
+            } else {
+                backoff.next_delay()
+            };
+            journal.write(
             "cut",
             json!({"server": pairing.server, "message": why, "retry_in_ms": if stopping { None } else { Some(delay.as_millis() as u64) }}),
         );
-        if stopping {
-            break Ok(());
+            if stopping {
+                break Ok(());
+            }
+            if pause(delay, &mut watched, &mut stop).await {
+                break Ok(());
+            }
         }
-        if pause(delay, &mut watched, &mut stop).await {
-            break Ok(());
+    };
+    let outcome = match opts.auto.clone() {
+        None => serve.await,
+        Some(auto) => {
+            let (staged_tx, staged_rx) = watch::channel(None);
+            let checker = tokio::spawn(auto_loop(
+                auto.clone(),
+                config_rx,
+                journal.clone(),
+                opts.system_roots,
+                staged_tx,
+            ));
+            let outcome = tokio::select! {
+                outcome = serve => outcome,
+                version = at_rest(staged_rx, shared.clone(), journal.clone()) => {
+                    auto.set_restart(version);
+                    Ok(())
+                }
+            };
+            checker.abort();
+            outcome
         }
     };
     reloader.abort();
     journal.write("stopped", json!({}));
     outcome
+}
+
+/// The automatic update's look, once a day (the first [`Auto::first_after`] after the start): while `auto_update =
+/// true`, `escouade-connector.json` read through the company's proxy; a newer version downloaded, its signature
+/// checked and staged, then published to [`at_rest`]. A failure is said and tried again the next day.
+async fn auto_loop(
+    auto: Arc<Auto>,
+    config: watch::Receiver<Arc<Config>>,
+    journal: Journal,
+    system_roots: bool,
+    staged: watch::Sender<Option<String>>,
+) {
+    let current = env!("CARGO_PKG_VERSION");
+    match auto.after_start(current) {
+        Some((tried, true)) => journal.write(
+            "update-took",
+            json!({"version": current, "message": format!("started again at {current} (the update to {tried} took)")}),
+        ),
+        Some((tried, false)) => journal.write(
+            "update-did-not-take",
+            json!({"version": current, "tried": tried, "message": format!("the update to {tried} did not take: this program is still at {current}; not tried again by itself (escouade-connector update)")}),
+        ),
+        None => {}
+    }
+    let mut wait = auto.first_after;
+    loop {
+        tokio::time::sleep(wait).await;
+        wait = auto.every;
+        let c = config.borrow().clone();
+        if !c.auto_update {
+            continue;
+        }
+        let way = Way {
+            proxy: c.proxy.clone(),
+            authorities: c.authorities.clone(),
+            system_roots,
+        };
+        let latest = match auto.release.latest(&way).await {
+            Ok(v) => v,
+            Err(e) => {
+                journal.write(
+                    "update-error",
+                    json!({"message": format!("{e}; tried again in {} h", auto.every.as_secs() / 3600)}),
+                );
+                continue;
+            }
+        };
+        let target = match update::target_of(current, None, Some(&latest)) {
+            Ok(Some(t)) if auto.skipped().as_deref() == Some(t.as_str()) => {
+                journal.write(
+                    "update-checked",
+                    json!({"latest": latest, "message": "this version did not take before: not tried again by itself"}),
+                );
+                continue;
+            }
+            Ok(Some(t)) => t,
+            Ok(None) => {
+                journal.write(
+                    "update-checked",
+                    json!({"latest": latest, "message": "up to date"}),
+                );
+                continue;
+            }
+            Err(e) => {
+                journal.write(
+                    "update-checked",
+                    json!({"latest": latest, "message": e.to_string()}),
+                );
+                continue;
+            }
+        };
+        let checked = match auto.release.download(&way, &target).await {
+            Ok(c) => c,
+            Err(e) => {
+                journal.write(
+                    "update-error",
+                    json!({"version": target, "message": e.to_string()}),
+                );
+                continue;
+            }
+        };
+        match update::stage(&auto.state, &checked) {
+            Ok(file) => {
+                journal.write(
+                    "update-staged",
+                    json!({"version": target, "file": file.display().to_string(), "message": "signature checked; the service starts again on it once no stream is open"}),
+                );
+                let _ = staged.send(Some(target));
+                return;
+            }
+            Err(e) => journal.write(
+                "update-error",
+                json!({"version": target, "message": e.to_string()}),
+            ),
+        }
+    }
+}
+
+/// Resolves with the staged version once no stream is open: the service then stops, to start again on it. An agent's
+/// stream is never cut by an update; while one is open, it waits (said once).
+async fn at_rest(
+    mut staged: watch::Receiver<Option<String>>,
+    shared: Arc<Shared>,
+    journal: Journal,
+) -> String {
+    let version = loop {
+        let got = staged.borrow_and_update().clone();
+        if let Some(v) = got {
+            break v;
+        }
+        if staged.changed().await.is_err() {
+            std::future::pending::<()>().await;
+        }
+    };
+    let mut said = false;
+    loop {
+        let open = shared.active.load(Ordering::SeqCst);
+        if open == 0 {
+            journal.write(
+                "update-restart",
+                json!({"version": version, "message": format!("no stream open: the service stops to start again at {version}")}),
+            );
+            return version;
+        }
+        if !said {
+            said = true;
+            journal.write(
+                "update-waits",
+                json!({"version": version, "streams": open, "message": "the update waits until no stream is open"}),
+            );
+        }
+        tokio::time::sleep(Duration::from_millis(250)).await;
+    }
 }

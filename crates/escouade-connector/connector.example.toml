@@ -9,7 +9,9 @@
 # server = "wss://escouade.example.com:8443/connector"
 
 # The company's proxy out, when the connector must go through one (http:// and Basic alone).
-# Left out: HTTPS_PROXY and NO_PROXY of the environment.
+# Left out: HTTPS_PROXY and NO_PROXY of the environment. Under systemd, this file is readable by every account of the
+# machine: a proxy with a password goes rather in /etc/escouade-connector/proxy.env (mode 0600, read by systemd alone):
+#   HTTPS_PROXY=http://user:password@proxy.example.internal:3128
 # proxy = "http://user:password@proxy.example.internal:3128"
 
 # Authorities more, in PEM, for the company's inspection of TLS.
@@ -26,7 +28,9 @@ allow = [
 # Ranges every address joined must be in (optional).
 # ranges = ["10.20.0.0/16"]
 
-# Read alone for now: `escouade-connector update` is to come.
+# The update: by hand by default (escouade-connector update [--to X.Y.Z] [--check]). true: escouade-connector.json of
+# the releases read once a day through the proxy above, a newer version checked by its signature and put in place
+# once no stream is open (the old program kept as escouade-connector.old). Never in the image: a new image is the update.
 auto_update = false
 
 [limits]

@@ -27,12 +27,23 @@ url = "2"
 hex = "0.4"
 zeroize = "1"
 thiserror = "2"
+# Its update (RP-6, § 4.7): the releases' files signed by the key of the app's updater (minisign), as escouade-server's.
+minisign-verify = "0.3"
+base64 = "0.22"
+semver = "1"
+flate2 = "1"
+tar = { version = "0.4", default-features = false }
 
-# The private key sealed by DPAPI for the account that paired (« le magasin de Windows », § 4.5).
+# The private key sealed by DPAPI (« le magasin de Windows », § 4.5); the service under LocalService and its journal in
+# the event viewer (RP-6, § 4.6).
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security_Cryptography"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security_Cryptography", "Win32_System_EventLog"] }
+windows-service = "0.8"
 
 [dev-dependencies]
 tokio = { version = "1", features = ["rt", "rt-multi-thread", "macros", "net", "sync", "time", "io-util", "test-util"] }
 rcgen = "0.14"
 tempfile = "3"
+# Signatures made in the tests as minisign makes them (BLAKE2b-512 prehashed, Ed25519), by a key of the test's own.
+ed25519-dalek = "2"
+blake2 = "0.10"

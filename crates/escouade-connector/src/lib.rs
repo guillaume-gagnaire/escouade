@@ -12,17 +12,23 @@
 //! - [`config`]: `connector.toml`; [`ceiling`]: the rules and ranges, the shape of a host;
 //! - [`guard`]: the checks of each `open`, the resolution and the connection;
 //! - [`run`]: the service (the channel, the schedule of reconnection, the relay, the reload);
-//! - [`commands`]: `pair`, `unpair`, `check`; [`keys`]: what it keeps; [`journal`]: the journal.
+//! - [`commands`]: `pair`, `unpair`, `check`; [`keys`]: what it keeps; [`journal`]: the journal;
+//! - [`update`]: `update` and the automatic update (RP-6), [`fetch`] the files of the releases; `service`: the Windows
+//!   service (`install`, `uninstall`).
 //!
 //! Nothing here depends on the core of Escouade nor on Tauri (§ 4.6).
 
 pub mod ceiling;
 pub mod commands;
 pub mod config;
+pub mod fetch;
 pub mod guard;
 pub mod journal;
 pub mod keys;
 pub mod run;
+#[cfg(windows)]
+pub mod service;
+pub mod update;
 
 use escouade_connector_proto::Version;
 

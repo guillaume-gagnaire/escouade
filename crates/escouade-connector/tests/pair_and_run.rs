@@ -186,6 +186,7 @@ async fn pair_then_run_over_tls_and_no_secret_written() {
             version,
             system_roots: false,
             reload_every: Duration::from_millis(50),
+            auto: None,
         },
         Wss,
         stop_rx,

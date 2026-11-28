@@ -1,0 +1,75 @@
+# escouade-connector in Kubernetes (RP-6): the connector of a private network for escouade-server, one replica (one
+# connector is one pairing: two pods with the same key would take each other's channel).
+#
+#   kubectl create namespace escouade
+#   kubectl -n escouade create configmap escouade-connector --from-file=connector.toml
+#   kubectl -n escouade apply -f kubernetes.yml
+#   kubectl -n escouade exec -it deploy/escouade-connector -- escouade-connector pair <address> <code>
+#
+# It listens on no port: no Service. A NetworkPolicy may bound its way out to the server (and the company's proxy) and
+# the hosts of its ceiling. An update is a new image (the tag, or its digest).
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: escouade-connector-state
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 16Mi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: escouade-connector
+  labels:
+    app.kubernetes.io/name: escouade-connector
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: escouade-connector
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: escouade-connector
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: connector
+          image: ghcr.io/guillaume-gagnaire/escouade/escouade-connector:latest
+          args: [run]
+          securityContext:
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            privileged: false
+            capabilities:
+              drop: [ALL]
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              memory: 128Mi
+          volumeMounts:
+            - name: config
+              mountPath: /etc/escouade-connector
+              readOnly: true
+            - name: state
+              mountPath: /var/lib/escouade-connector
+      volumes:
+        - name: config
+          configMap:
+            name: escouade-connector
+        - name: state
+          persistentVolumeClaim:
+            claimName: escouade-connector-state

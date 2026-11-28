@@ -38,7 +38,7 @@ describe('the Release of escouade-server', () => {
     expect(server).toContain('TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}');
     expect(server).toContain("PUSH: '1'");
     for (const f of ['*.tar.gz', '*.tar.gz.sha256', '*.tar.gz.sig', 'install.sh']) expect(server).toContain(`dist/${f}`);
-    expect(job(release, 'publish')).toContain('needs: [create, build, server]');
+    expect(job(release, 'publish')).toContain('needs: [create, build, server, connector]');
   });
 
   // ESC-586: the team server is published as escouade-server is, by the same job and the same scripts.
@@ -70,7 +70,7 @@ describe('the Release of escouade-server', () => {
     expect(server).toContain('path: dist/*-${{ matrix.arch }}.digest');
     // One job of images per program, each with its digests.
     const image = job(release, 'server-image');
-    expect(image).toContain('program: [escouade-server, escouade-team-server]');
+    expect(image).toContain('program: [escouade-server, escouade-team-server, escouade-connector]');
     expect(image).toContain('IMAGE: ghcr.io/${{ github.repository }}/${{ matrix.program }}');
     expect(image).toContain('digests/$PROGRAM-x64.digest');
     expect(image).toContain('digests/$PROGRAM-arm64.digest');
@@ -97,7 +97,7 @@ describe('the Release of escouade-server', () => {
 
   it('tags the image only once the release is published, `latest` never for a beta, and attests it', () => {
     const image = job(release, 'server-image');
-    expect(image).toContain('needs: [publish, server]');
+    expect(image).toContain('needs: [publish, server, connector]');
     expect(image).toContain("if: github.repository == 'guillaume-gagnaire/escouade'");
     expect(image).toContain('docker buildx imagetools create');
     expect(image).toContain('node scripts/image-tags.mjs "$IMAGE" "$TAG"');

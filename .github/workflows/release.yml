@@ -4,7 +4,9 @@ name: Release
 # installer (Windows), universal app and disk image (macOS), AppImage and .deb (Linux), signed
 # updater artifacts and the latest.json of the in-app updater, which holds the three systems;
 # escouade-server and escouade-team-server for Linux x64 and arm64 (signed archives; install.sh for the first) and their
-# images on ghcr.io (`latest` for a stable version alone). The app and the servers get the tag's version.
+# images on ghcr.io (`latest` for a stable version alone); escouade-connector (RP-6) for Linux x64 and arm64 (static),
+# Windows x64 (signed) and macOS, signed files, install-connector.sh and its distroless image. The app, the servers and
+# the connector get the tag's version.
 # The release is a draft while the three builds upload to it (~30 min, each one rewriting
 # latest.json), and the last job publishes it once latest.json and every file it names are in:
 # the in-app updater reads the latest release, so it never meets a half-built one. A failed build
@@ -505,12 +507,165 @@ jobs:
           name: server-image-${{ matrix.arch }}
           path: dist/*-${{ matrix.arch }}.digest
 
+  # escouade-connector (RP-6, docs/PRIVATE-NETWORK.md § 4.6): the connector of a private network, a program apart (no
+  # core, no Tauri). Linux x64 and arm64 static (musl), each on a runner of its architecture, then its distroless image
+  # (deploy/connector/Dockerfile) pushed by its digest alone (tagged by `server-image` once the release is published);
+  # Windows x64 signed by Artifact Signing as the app (scripts/windows-signing.mjs sign); macOS arm64 and x64 built,
+  # without service nor Apple's signature. Each file signed by the updater's key (`.sig`: `escouade-connector update`
+  # and install-connector.sh check it), its SHA-256 beside it; Linux x64 adds escouade-connector.json (its latest.json)
+  # and install-connector.sh. All go up to the draft; the attest job attests them with the rest.
+  connector:
+    name: Connector (${{ matrix.os }} ${{ matrix.arch }})
+    needs: [create]
+    if: github.repository == 'guillaume-gagnaire/escouade'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: linux
+            arch: x64
+            runner: ubuntu-22.04
+            target: x86_64-unknown-linux-musl
+          - os: linux
+            arch: arm64
+            runner: ubuntu-22.04-arm
+            target: aarch64-unknown-linux-musl
+          - os: windows
+            arch: x64
+            runner: windows-latest
+            target: x86_64-pc-windows-msvc
+          - os: macos
+            arch: arm64
+            runner: macos-latest
+            target: aarch64-apple-darwin
+          - os: macos
+            arch: x64
+            runner: macos-latest
+            target: x86_64-apple-darwin
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    permissions:
+      contents: write
+      packages: write
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+
+      - name: musl (Linux)
+        if: matrix.os == 'linux'
+        run: sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -o Acquire::Retries=3 musl-tools
+
+      - name: Rust toolchain (pinned in src-tauri/rust-toolchain.toml) and the target
+        working-directory: src-tauri
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          rustup toolchain install
+          rustup target add "$TARGET"
+
+      - name: Connector version from the tag
+        env:
+          TAG: ${{ github.ref_name }}
+        run: node scripts/version.mjs "$TAG"
+
+      - name: Build escouade-connector
+        working-directory: src-tauri
+        env:
+          TARGET: ${{ matrix.target }}
+          CARGO_PROFILE_RELEASE_LTO: thin
+          CC_x86_64_unknown_linux_musl: musl-gcc
+          CC_aarch64_unknown_linux_musl: musl-gcc
+        run: |
+          cargo build --release --locked -p escouade-connector --target "$TARGET"
+          bin=target/$TARGET/release/escouade-connector
+          [ "$RUNNER_OS" != Windows ] || bin=$bin.exe
+          echo "CONNECTOR=src-tauri/$bin" >> "$GITHUB_ENV"
+
+      - name: Static, and it says the tag's version
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then
+            file "$CONNECTOR"
+            file "$CONNECTOR" | grep -Eq 'statically linked|static-pie linked' || { echo "::error::not a static program"; exit 1; }
+          fi
+          "$CONNECTOR" version | tee "$RUNNER_TEMP/version.txt"
+          version=${TAG#v}
+          grep -qx "escouade-connector ${version%%-*}" "$RUNNER_TEMP/version.txt"
+
+      # As the app's build: with the AZURE_* secrets, signtool's dlib signs the .exe and the signature is checked
+      # (one publisher, a timestamp); without them, a warning, unsigned.
+      - name: Sign the Windows program (Artifact Signing)
+        if: matrix.os == 'windows'
+        shell: pwsh
+        env:
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+        run: |
+          node scripts/windows-signing.mjs setup "$env:RUNNER_TEMP\windows-signing"
+          node scripts/windows-signing.mjs sign "$env:RUNNER_TEMP\windows-signing" "$env:CONNECTOR"
+
+      - name: Log in to the GitHub Container Registry
+        if: matrix.os == 'linux'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+
+      # connector-release.sh pushes the image by its digest, which the default builder (the docker driver) refuses, as
+      # for the servers (2.3.0-beta.1): a builder of its own, in a container.
+      - name: A builder for the image
+        if: matrix.os == 'linux'
+        run: docker buildx create --name escouade-connector --driver docker-container --use
+
+      # The signing key only here, as in the servers' step.
+      - name: Files, signatures and image of the system
+        env:
+          TAG: ${{ github.ref_name }}
+          OS: ${{ matrix.os }}
+          ARCH: ${{ matrix.arch }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          IMAGE: ghcr.io/${{ github.repository }}/escouade-connector
+          PUSH: '1'
+        run: sh scripts/connector-release.sh "$CONNECTOR" "${TAG#v}" "$OS" "$ARCH" dist
+
+      - name: Upload to the draft
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_ID: ${{ needs.create.outputs.release-id }}
+        run: |
+          for f in dist/escouade-connector-* dist/escouade-connector.json dist/install-connector.sh; do
+            [ -f "$f" ] || continue
+            case $f in *.digest) continue ;; esac
+            name=$(basename "$f")
+            old=$(gh api "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID/assets?per_page=100" \
+              --jq ".[] | select(.name == \"$name\") | .id")
+            [ -z "$old" ] || gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/assets/$old"
+            curl -fsS -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Content-Type: application/octet-stream" \
+              --data-binary "@$f" "https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID/assets?name=$name" >/dev/null
+            echo "uploaded $name"
+          done
+
+      - name: Keep the image's digest for the last job
+        if: matrix.os == 'linux'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: server-image-connector-${{ matrix.arch }}
+          path: dist/escouade-connector-${{ matrix.arch }}.digest
+
   # Runs only when the three builds succeeded. The updater reads the latest release, so the draft
   # is published once its latest.json holds every system and each file it names is in: the three
   # builds each rewrite latest.json, and two at the same instant can lose one's system.
   publish:
     name: Publish the release once every system is in
-    needs: [create, build, server]
+    needs: [create, build, server, connector]
     if: github.repository == 'guillaume-gagnaire/escouade'
     runs-on: ubuntu-latest
     permissions:
@@ -788,18 +943,19 @@ jobs:
             gh attestation verify "$f" --repo "$GITHUB_REPOSITORY"
           done
 
-  # The image of each server once the release is published: the two architectures' digests (the `server` job's) under
+  # The image of each server and of the connector once the release is published: the two architectures' digests (the
+  # `server` and `connector` jobs') under
   # one index, tagged with the version and `latest` (`beta` for a beta, never `latest`: scripts/image-tags.mjs), then
   # its provenance attested as the binaries' are (Sigstore, stored with the image), and checked as a user would:
   #   gh attestation verify oci://ghcr.io/<repository>/<program>:<version> --repo <repository>
   server-image:
     name: Image of ${{ matrix.program }} (ghcr.io)
-    needs: [publish, server]
+    needs: [publish, server, connector]
     if: github.repository == 'guillaume-gagnaire/escouade'
     strategy:
       fail-fast: false
       matrix:
-        program: [escouade-server, escouade-team-server]
+        program: [escouade-server, escouade-team-server, escouade-connector]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:

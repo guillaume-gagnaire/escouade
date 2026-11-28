@@ -1,13 +1,13 @@
 ---
 title: "Atteindre un réseau privé"
 subject: "a-distance"
-sources: ["docs/PRIVATE-NETWORK.md (ESC-551, l'étude RP-0 ; § 4.2 le protocole, § 4.3 la porte, § 4.4 les refus, § 4.5 l'appairage, § 4.7 la mise à jour, § 4.8 la coupure, § 4.9 la fiche, § 5 les choix R1 à R12, § 6 les tickets RP-1 à RP-9)","Réponse de l'utilisateur du 2026-11-21 (la demande a-22 de la boîte « À toi », ESC-587) : « A · Les recommandations : V0 guidée, V2 construite »","Réponse de l'utilisateur du 2026-11-27 (ESC-600, par l'overseer) : « Les deux » (5 essais par source sans finir le code, 20 par minute sur toute l'entrée), et dire la durée et la taille du code et ce qu'elles bornent","Demande de l'utilisateur du 2026-11-20 (ESC-551) : des agents sur un serveur Escouade qui joignent un git et des services derrière le VPN d'une entreprise","docs/REMOTE.md : « Le mode serveur », MS-1 (ESC-514, l'appairage), MS-3 (ESC-515), « Ce qui change de machine, MS-4 » (ESC-538), « Le téléphone », « Les agents sur le serveur, en auto-hébergé »","docs/SERVER-UX.md","docs/TEAM-SERVER.md § 13","docs/security/audit-2026-11/rapport.md, § 6.1 et SEC-02","src-tauri/src/fence.rs","crates/escouade-model/src/model.rs (proxy_env, network_env)","crates/escouade-plugins/src/procs.rs (variables refusées aux plugins)","crates/escouade-gate (la porte, RP-1 : lib.rs, http.rs, socks.rs, outside.rs, env.rs, via.rs, journal.rs, lists.rs ; tests/gate.rs, le faux connecteur)","crates/escouade-gate/src/entry (l'entrée, RP-4 : mod.rs, bounds.rs, registry.rs, store.rs ; tests/entry.rs, le faux connecteur de la crate du protocole)","src-tauri/src/privatenet.rs et privatenet_tests.rs (le cœur et la porte, RP-1)","src-tauri/src/privateentry.rs et privateentry_tests.rs (le cœur et l'entrée, RP-4)","src-tauri/src/privatelist.rs et privatelist_tests.rs (la liste d'un projet, sa proposition et la boîte, RP-5)","src-tauri/src/projectfile.rs (private_network.hosts, network_fingerprint, RP-5)","src-tauri/src/inboxviews.rs (la vue d'un connecteur coupé, RP-5)","src/components/settings/NetworkPage.svelte, ProjectNetworkPage.svelte, src/lib/private-network.ts (l'interface, RP-5)","tests/e2e/private-network.spec.ts (RP-5)","src-tauri/src/server/mod.rs (--gate, ESCOUADE_SERVER_GATE, via ; --connector-listen, connector pair, connectors)","crates/escouade-model/src/git.rs (set_net_env, les git du cœur)","crates/escouade-connector-proto (ESC-598, RP-2 : le transport, Noise IK, les trames, les versions, les bornes ; ses vecteurs dans tests/vectors.rs ; src/pairing.rs, l'appairage, ESC-599)","fuzz/fuzz_targets/connector-frames.rs, fuzz/fuzz_targets/connector-handshake.rs (ESC-598)","crates/escouade-connector (ESC-599, RP-3 : config.rs, ceiling.rs, guard.rs, run.rs, commands.rs, keys.rs, journal.rs, main.rs ; tests/checks.rs, service.rs, pair_and_run.rs, check_and_crate.rs)"]
+sources: ["docs/PRIVATE-NETWORK.md (ESC-551, l'étude RP-0 ; § 4.2 le protocole, § 4.3 la porte, § 4.4 les refus, § 4.5 l'appairage, § 4.6 la distribution, § 4.7 la mise à jour, § 4.8 la coupure, § 4.9 la fiche, § 5 les choix R1 à R12, § 6 les tickets RP-1 à RP-9)","Réponse de l'utilisateur du 2026-11-21 (la demande a-22 de la boîte « À toi », ESC-587) : « A · Les recommandations : V0 guidée, V2 construite »","Réponse de l'utilisateur du 2026-11-27 (ESC-600, par l'overseer) : « Les deux » (5 essais par source sans finir le code, 20 par minute sur toute l'entrée), et dire la durée et la taille du code et ce qu'elles bornent","docs/REMOTE.md : « Le mode serveur », MS-1 (ESC-514, l'appairage), MS-3 (ESC-515), « Ce qui change de machine, MS-4 » (ESC-538), « Le téléphone », « Les agents sur le serveur, en auto-hébergé »","docs/SERVER-UX.md","docs/TEAM-SERVER.md § 13","docs/security/audit-2026-11/rapport.md, § 6.1 et SEC-02","src-tauri/src/fence.rs","crates/escouade-model/src/model.rs (proxy_env, network_env)","crates/escouade-plugins/src/procs.rs (variables refusées aux plugins)","crates/escouade-gate (la porte, RP-1 : lib.rs, http.rs, socks.rs, outside.rs, env.rs, via.rs, journal.rs, lists.rs ; tests/gate.rs, le faux connecteur)","crates/escouade-gate/src/entry (l'entrée, RP-4 : mod.rs, bounds.rs, registry.rs, store.rs ; tests/entry.rs, le faux connecteur de la crate du protocole)","src-tauri/src/privatenet.rs et privatenet_tests.rs (le cœur et la porte, RP-1)","src-tauri/src/privateentry.rs et privateentry_tests.rs (le cœur et l'entrée, RP-4)","src-tauri/src/server/mod.rs (--gate, ESCOUADE_SERVER_GATE, via ; --connector-listen, connector pair, connectors)","crates/escouade-model/src/git.rs (set_net_env, les git du cœur)","crates/escouade-connector-proto (ESC-598, RP-2 : le transport, Noise IK, les trames, les versions, les bornes ; ses vecteurs dans tests/vectors.rs ; src/pairing.rs, l'appairage, ESC-599)","fuzz/fuzz_targets/connector-frames.rs, fuzz/fuzz_targets/connector-handshake.rs (ESC-598)","Demande de l'utilisateur du 2026-11-20 (ESC-551) : des agents sur un serveur Escouade qui joignent un git et des services derrière le VPN d'une entreprise","crates/escouade-connector (ESC-599, RP-3 : config.rs, ceiling.rs, guard.rs, run.rs, commands.rs, keys.rs, journal.rs, main.rs ; tests/checks.rs, service.rs, pair_and_run.rs, check_and_crate.rs)","crates/escouade-connector (ESC-602, RP-6 : update.rs, fetch.rs, service.rs ; tests/update.rs), deploy/connector (install.sh, escouade-connector.service, Dockerfile, docker-compose.yml, kubernetes.yml), scripts/connector-package.sh, connector-release.sh, connector-install-test.sh, connector-install-container.sh, connector-image-test.sh, connector-service-test.ps1, connector-deploy.test.ts ; .github/workflows/release.yml (job connector) et ci.yml (job connector) ; ce que MS-3 (ESC-515) a fait pour escouade-server (deploy/install.sh, server-install-test.sh, escouade-server update)","docs/PRIVATE-NETWORK.md (ESC-551, l'étude RP-0 ; § 4.2 le protocole, § 4.3 la porte, § 4.4 les refus, § 4.5 l'appairage, § 4.7 la mise à jour, § 4.8 la coupure, § 4.9 la fiche, § 5 les choix R1 à R12, § 6 les tickets RP-1 à RP-9)","src-tauri/src/privatelist.rs et privatelist_tests.rs (la liste d'un projet, sa proposition et la boîte, RP-5)","src-tauri/src/projectfile.rs (private_network.hosts, network_fingerprint, RP-5)","src-tauri/src/inboxviews.rs (la vue d'un connecteur coupé, RP-5)","src/components/settings/NetworkPage.svelte, ProjectNetworkPage.svelte, src/lib/private-network.ts (l'interface, RP-5)","tests/e2e/private-network.spec.ts (RP-5)"]
 tickets: ["ESC-551","ESC-587","ESC-597","ESC-598","ESC-599","ESC-600","ESC-601","ESC-602","ESC-603","ESC-604","ESC-605","ESC-654"]
-decisions: ["reseau-prive-r1-le-serveur-dans-l-entrep","reseau-prive-r2-le-connecteur-parle-par","reseau-prive-r3-une-entree-des-connecteu","reseau-prive-r4-un-plafond-au-connecteur","reseau-prive-r5-la-liste-d-un-projet-est","reseau-prive-r6-l-agent-emprunte-la-port",336,337,338,345,363,359,384,382]
+decisions: ["reseau-prive-r1-le-serveur-dans-l-entrep","reseau-prive-r2-le-connecteur-parle-par","reseau-prive-r3-une-entree-des-connecteu","reseau-prive-r4-un-plafond-au-connecteur","reseau-prive-r5-la-liste-d-un-projet-est","reseau-prive-r6-l-agent-emprunte-la-port",336,337,338,345,363,359,385,384,382]
 compared: null
 ---
 
-> **Décidé ; la porte (RP-1), le protocole (RP-2), le connecteur (RP-3), l'entrée des connecteurs (RP-4) et l'interface (RP-5) construits, le reste à venir.** L'utilisateur a choisi le 2026-11-21 (ESC-587) les recommandations de l'étude RP-0 (`docs/PRIVATE-NETWORK.md`, ESC-551) : « V0 guidée, V2 construite ». Les choix R1 à R12 ci-dessous sont donc ceux de l'étude ; R1 à R6 ont chacun une décision proposée. La construction passe par les tickets RP-1 à RP-9 (ESC-597 à ESC-605), qui mettent cette page à jour à mesure : **RP-1 (ESC-597) a construit la porte** (*La porte, construite*, plus bas). **RP-2 (ESC-598) a construit le protocole** (la crate `escouade-connector-proto`, voir *Le protocole* plus bas). **RP-3 (ESC-599) a construit le programme `escouade-connector`** (*Le connecteur, construit*, plus bas) ; il n'est pas encore distribué (RP-6). **RP-4 (ESC-600) a construit l'entrée des connecteurs** (*L'entrée des connecteurs, construite*, plus bas) : l'appairage, l'état de chaque connecteur, les commandes servies à l'espace, la stratégie `servers.privateNetwork` ; la porte passe par ses canaux. **RP-5 (ESC-601) a construit l'interface** (*L'interface, construite*, plus bas) : Réglages de l'espace et du projet › Réseau privé, la liste proposée par le `.escouade.yml`, la boîte « À toi ».
+> **Décidé ; la porte (RP-1), le protocole (RP-2), le connecteur (RP-3), l'entrée des connecteurs (RP-4), l'interface (RP-5) et la distribution du connecteur (RP-6) construits, le reste à venir.** L'utilisateur a choisi le 2026-11-21 (ESC-587) les recommandations de l'étude RP-0 (`docs/PRIVATE-NETWORK.md`, ESC-551) : « V0 guidée, V2 construite ». Les choix R1 à R12 ci-dessous sont donc ceux de l'étude ; R1 à R6 ont chacun une décision proposée. La construction passe par les tickets RP-1 à RP-9 (ESC-597 à ESC-605), qui mettent cette page à jour à mesure : **RP-1 (ESC-597) a construit la porte** (*La porte, construite*, plus bas). **RP-2 (ESC-598) a construit le protocole** (la crate `escouade-connector-proto`, voir *Le protocole* plus bas). **RP-3 (ESC-599) a construit le programme `escouade-connector`** (*Le connecteur, construit*, plus bas). **RP-4 (ESC-600) a construit l'entrée des connecteurs** (*L'entrée des connecteurs, construite*, plus bas) : l'appairage, l'état de chaque connecteur, les commandes servies à l'espace, la stratégie `servers.privateNetwork` ; la porte passe par ses canaux. **RP-5 (ESC-601) a construit l'interface** (*L'interface, construite*, plus bas) : Réglages de l'espace et du projet › Réseau privé, la liste proposée par le `.escouade.yml`, la boîte « À toi ». **RP-6 (ESC-602) a construit la distribution du connecteur** (*La distribution et la mise à jour du connecteur, construites*, plus bas) : les fichiers signés de la release, l'image, le service systemd et le service Windows, `update` et la mise à jour automatique.
 
 ## Ce que c'est
 
@@ -30,8 +30,8 @@ Des agents qui tournent sur un serveur Escouade (voir *Le mode serveur*) joignen
 - **R6, comment l'agent l'emprunte** : la porte devient le seul proxy des agents (`HTTPS_PROXY`, `HTTP_PROXY`, `ALL_PROXY`), et `ssh` passe par `ProxyCommand="escouade-server via %h %p"` ; ensuite, dans l'image seulement, des noms en boucle locale pour ce qui ignore les proxys (`reseau-prive-r6-l-agent-emprunte-la-port`).
 - **R7, le DNS** : résolu par le connecteur, des noms seulement ; l'adresse résolue vérifiée puis jointe telle quelle.
 - **R8, le journal** : aux deux bouts, en JSON, chaque connexion permise ou refusée, jamais le contenu ; au serveur, les 1 000 dernières dans Réglages de l'espace › Réseau privé › Journal.
-- **R9, les systèmes du connecteur** : Linux (x64, arm64), Windows (x64) et une image ; macOS se construit, sans service ni signature.
-- **R10, la mise à jour du connecteur** : manuelle par défaut, automatique sur demande, signée.
+- **R9, les systèmes du connecteur** : Linux (x64, arm64), Windows (x64) et une image ; macOS se construit, sans service ni signature d'Apple (construits par RP-6 : `reseau-prive-rp-6-la-distribution-le-ser`).
+- **R10, la mise à jour du connecteur** : manuelle par défaut, automatique sur demande, signée (construite par RP-6 : `reseau-prive-rp-6-la-distribution-le-ser`).
 - **R11, la sortie du serveur vers Internet** : hors de ce chantier, dite dans la fiche et dans l'interface.
 - **R12, plusieurs connecteurs** : un serveur, plusieurs connecteurs, un par réseau, chacun son plafond ; la redondance plus tard.
 
@@ -171,7 +171,8 @@ Pour Réglages de l'espace › Réseau privé (l'interface est celle de RP-5), p
 - **L'agent l'emprunte sans le savoir** (R6, *La porte, construite*). Le reste d'Internet sort comme avant.
 - **Les refus** sont lisibles par l'agent : « gitlab.acme.internal:22 n'est pas dans la liste du projet Démo », « … n'est pas permis par le connecteur d'Acme », « le réseau privé d'Acme est injoignable depuis 14:32 ».
 - **La coupure** : le connecteur se reconnecte seul ; pendant la coupure, la porte refuse aussitôt ; les flux ouverts sont fermés, sans reprise. Un connecteur coupé depuis 10 minutes dont un projet a besoin fait une demande dans la boîte « À toi ».
-- **Ce que voit Escouade, l'éditeur** : rien ; aucun relais à lui. Le serveur voit les noms, ports, octets et durées, pas le contenu chiffré de bout en bout.
+- **Où il tourne** (R9) : un service systemd sous Linux (x64, arm64), un service Windows (x64), ou son image pour Docker et Kubernetes ; il se construit pour macOS, sans service (*La distribution et la mise à jour du connecteur, construites*).
+- **Ce que voit Escouade, l'éditeur** : rien ; aucun relais à lui, aucune télémétrie. Le serveur voit les noms, ports, octets et durées, pas le contenu chiffré de bout en bout.
 
 ## Le protocole (RP-2, fait)
 
@@ -190,7 +191,7 @@ La crate `crates/escouade-connector-proto`, partagée par `escouade-server` (RP-
 
 ## Le connecteur, construit (RP-3, ESC-599)
 
-Le programme `escouade-connector`, la crate `crates/escouade-connector`, en Rust, sans rien du cœur ni de Tauri (le protocole, `tokio`, `rustls`, `serde`, TOML). Sa version est celle de l'app (`scripts/version.mjs`) : c'est elle que le serveur juge. Il n'est pas encore distribué ni installé en service (RP-6). Ses textes (commandes, journal, raisons des refus) sont en anglais, comme ceux du protocole ; la porte les met entre parenthèses dans ses propres phrases. Les choix de ce ticket sont la décision proposée `reseau-prive-rp-3-le-connecteur-connecto`.
+Le programme `escouade-connector`, la crate `crates/escouade-connector`, en Rust, sans rien du cœur ni de Tauri (le protocole, `tokio`, `rustls`, `serde`, TOML ; pour sa mise à jour, `minisign-verify`, `tar`, `flate2` ; sous Windows, `windows-service`). Sa version est celle de l'app (`scripts/version.mjs`) : c'est elle que le serveur juge. Sa distribution, ses services et sa mise à jour sont ceux de RP-6 (*La distribution et la mise à jour du connecteur, construites*, plus bas). Ses textes (commandes, journal, raisons des refus) sont en anglais, comme ceux du protocole ; la porte les met entre parenthèses dans ses propres phrases. Les choix de ce ticket sont la décision proposée `reseau-prive-rp-3-le-connecteur-connecto`.
 
 ### `connector.toml`
 
@@ -202,7 +203,7 @@ proxy = "http://it:motdepasse@proxy.acme.internal:3128"  # facultatif : sinon HT
 authorities = "/etc/escouade-connector/acme-root.pem"    # autorités en plus (l'inspection TLS)
 allow = ["gitlab.acme.internal:22", "*.npm.acme.internal:443", "10.20.1.5:8443"]   # le plafond
 ranges = ["10.20.0.0/16"]                                # facultatif : toute adresse jointe y est
-auto_update = false                                      # lu seulement (RP-6 le fera)
+auto_update = false                                      # la mise à jour automatique (RP-6), à la main par défaut
 [limits]
 max_streams = 256        # de 1 à 4 096
 opens_per_second = 32    # de 1 à 1 024
@@ -211,20 +212,22 @@ idle_minutes = 10        # de 1 à 1 440
 
 - **Une clé inconnue est une erreur** (une faute de frappe ne passe pas pour une règle oubliée), comme une règle illisible (`gitlab` sans port, `*.internal:22` sous un nom d'un seul mot, une plage dont les bits passent sa longueur), avec sa ligne ; jamais le mot de passe du proxy dans le message.
 - **Une règle** : `hôte:port` ; `*.suffixe:port` pour chaque nom sous le suffixe, pas le suffixe lui-même ; une adresse écrite telle quelle (`10.20.1.5:8443`, `[fd00::5]:22`), seule façon de permettre une adresse. Les hôtes sont mis en forme comme à la porte : minuscules, sans point final, nom international en `xn--`, IPv6 sans crochets, IPv4 dans IPv6 lue comme IPv4.
-- **Relu à chaud**, toutes les 2 s : le changement est dit au journal (ce qui a été ajouté et retiré du plafond, les bornes) ; le plafond est renvoyé au serveur ; un flux ouvert que le nouveau plafond (ou ses plages) ne permet plus est **fermé**, dit au journal ; un autre serveur, proxy ou fichier d'autorités rouvre le canal ; les nouvelles bornes de flux et d'ouvertures valent aussitôt, le silence à la prochaine connexion. Un fichier qui ne se lit plus : dit au journal, et le dernier lu est gardé. Au démarrage, un fichier illisible arrête le programme avec son erreur.
+- **Relu à chaud**, toutes les 2 s : le changement est dit au journal (ce qui a été ajouté et retiré du plafond, les bornes, `auto_update`) ; le plafond est renvoyé au serveur ; un flux ouvert que le nouveau plafond (ou ses plages) ne permet plus est **fermé**, dit au journal ; un autre serveur, proxy ou fichier d'autorités rouvre le canal ; les nouvelles bornes de flux et d'ouvertures valent aussitôt, le silence à la prochaine connexion. Un fichier qui ne se lit plus : dit au journal, et le dernier lu est gardé. Au démarrage, un fichier illisible arrête le programme avec son erreur.
 - **Le plafond envoyé au serveur** : ses règles mises en forme, puis ses plages, sans port (`10.20.0.0/16`), pour que l'interface les montre.
+- **Sous systemd**, ce fichier est lisible par tous les comptes de la machine : le mot de passe d'un proxy va plutôt dans `/etc/escouade-connector/proxy.env` (`HTTPS_PROXY=…`, mode 0600, lu par systemd seul).
 
 ### Les commandes
 
-- **`pair <adresse> <code>`** (ou `-` pour lire le code sur l'entrée standard, hors de la liste des process) : refuse s'il est déjà appairé, ou si `connector.toml` nomme un autre serveur ; fait une nouvelle paire de clés, s'appaire (le proxy et les autorités de `connector.toml`), et ne garde les clés qu'une fois le serveur d'accord. Il dit l'adresse, la clé publique du serveur et la sienne ; jamais le code. Un code faux : « the code is wrong, expired or already used (ask a new one) ».
+- **`pair <adresse> <code>`** (ou `-` pour lire le code sur l'entrée standard, hors de la liste des process) : refuse s'il est déjà appairé, ou si `connector.toml` nomme un autre serveur ; fait une nouvelle paire de clés, s'appaire (le proxy et les autorités de `connector.toml`), et ne garde les clés qu'une fois le serveur d'accord. Il dit l'adresse, la clé publique du serveur et la sienne ; jamais le code. Un code faux : « the code is wrong, expired or already used (ask a new one) ». Lancé par root dans le dossier d'état du service (`sudo escouade-connector pair`), ses fichiers sont donnés au propriétaire du dossier.
 - **`unpair`** : écrit des zéros sur la clé privée, puis efface les deux fichiers. Le serveur garde le connecteur jusqu'à ce qu'il soit retiré de l'espace ; sans sa clé, rien ne passe.
-- **`run`** : le service, le journal sur la sortie standard ; il s'arrête proprement sur Ctrl+C et, sous Unix, SIGTERM (le canal fermé, les flux fermés).
+- **`run`** : le service, le journal sur la sortie standard ; il s'arrête proprement sur Ctrl+C et, sous Unix, SIGTERM (le canal fermé, les flux fermés). Arrêté pour une mise à jour automatique, il sort avec le code 75.
 - **`check`** : pour chaque règle du plafond, la résolution, les contrôles et une connexion, comme un `open` : « ok gitlab.acme.internal:22: … answers at 10.20.1.5:22 (12 ms) », ou la raison (non résolu, une adresse jamais jointe, ne répond pas) ; un motif est dit, pas essayé. Il dit aussi s'il est appairé. Code de sortie 1 si un hôte ne répond pas.
+- **`update [--to X.Y.Z] [--check]`**, **`apply-update`**, et sous Windows **`install`** et **`uninstall [--purge]`** : voir *La distribution et la mise à jour du connecteur, construites*.
 - **`version`**, et `--state <dossier>` pour le dossier des clés.
 
 ### Ce qu'il garde
 
-Dans son dossier d'état (`--state`, sinon `$STATE_DIRECTORY` de systemd, `/var/lib/escouade-connector`, ou `%ProgramData%\escouade-connector`) : `connector.key`, la clé privée, en mode `0600` dans un dossier `0700` sous Unix, **scellée par DPAPI** sous Windows pour le compte qui a lancé `pair` (lui seul l'ouvre) ; `paired.toml`, l'adresse du serveur, sa clé publique et la sienne. Rien d'autre. Une clé privée qui n'est pas celle que dit `paired.toml` est refusée (« pair again »).
+Dans son dossier d'état (`--state`, sinon `$STATE_DIRECTORY` de systemd, `/var/lib/escouade-connector`, ou `%ProgramData%\escouade-connector`) : `connector.key`, la clé privée, en mode `0600` dans un dossier `0700` sous Unix, **scellée par DPAPI pour la machine** sous Windows (RP-6 : `pair`, lancé par un administrateur, scelle ce que le service sous LocalService ouvre ; le dossier n'est ouvert qu'à SYSTEM, aux administrateurs et à LocalService) ; `paired.toml`, l'adresse du serveur, sa clé publique et la sienne ; avec la mise à jour automatique seulement, `update/` (le fichier téléchargé et sa signature, le temps de le poser) et `update-tried` (la version pour laquelle le service s'est arrêté). Rien d'autre. Une clé privée qui n'est pas celle que dit `paired.toml` est refusée (« pair again ») ; une clé scellée pour un compte avant RP-6 s'ouvre encore pour ce compte.
 
 ### Les contrôles de chaque `open`
 
@@ -244,19 +247,80 @@ Dans cet ordre, chaque refus revenant au serveur avec le code du protocole et sa
 
 ### Le journal
 
-Une ligne JSON par événement sur la sortie standard, avec `time` (UTC, RFC 3339) et `event` :
+Une ligne JSON par événement sur la sortie standard (journald sous systemd, les journaux d'un conteneur), ou dans l'Observateur d'événements pour le service Windows, avec `time` (UTC, RFC 3339) et `event` :
 
 - **`allowed`** (à l'ouverture : hôte, port, adresse jointe, agent et projet annoncés par le serveur, les adresses écartées), **`closed`** (à la fin : les mêmes, `bytes_to_host`, `bytes_from_host`, `duration_ms`, et la raison d'une fermeture par le connecteur), **`refused`** (hôte, port, agent, projet, `code` — `not-allowed`, `unresolved`, `unreachable`, `limits` —, la raison) ;
-- la vie du service : `started`, `connected` (le serveur, sa version, le verdict, le plafond), `outdated`, `unreachable`, `cut`, `not-known`, `version-refused`, `not-paired`, `paired`, `server-mismatch`, `config-reloaded`, `config-error`, `state-error`, `auto-update`, `stopped`.
+- la vie du service : `started`, `connected` (le serveur, sa version, le verdict, le plafond), `outdated`, `unreachable`, `cut`, `not-known`, `version-refused`, `not-paired`, `paired`, `server-mismatch`, `config-reloaded`, `config-error`, `state-error`, `auto-update`, `stopped` ;
+- la mise à jour (RP-6) : `update-checked`, `update-error`, `update-staged`, `update-waits` (le nombre de flux ouverts), `update-restart`, `update-applied`, `update-took`, `update-did-not-take`.
 - **Jamais le contenu, ni le code d'appairage, ni une clé privée** : aucun événement ne les porte, et en dernier garde le journal remplace par `held-back` toute ligne qui contiendrait la clé privée.
 
 ### Ce qu'il ne fait pas
 
-Il n'écoute sur aucun port (aucune socket à l'écoute dans son code) ; il ne se connecte qu'à son serveur (et au proxy de l'entreprise) et aux hôtes de son plafond ; ni UDP ni ICMP.
+Il n'écoute sur aucun port (aucune socket à l'écoute dans son code) ; il ne se connecte qu'à son serveur (et au proxy de l'entreprise), aux hôtes de son plafond et, **seulement si on le lui demande** (`update`, `auto_update = true`), aux releases d'Escouade ; ni UDP ni ICMP ; aucune télémétrie.
 
 ### Les essais
 
 Rust (`cargo nextest run -p escouade-connector`, une quarantaine) : un faux serveur en mémoire et un faux serveur en TLS réel sur 127.0.0.1 (une autorité faite dans le test), des hôtes d'écho sur 127.0.0.1 (la boucle permise par une option des tests seulement, jamais par `connector.toml` ni la ligne de commande), un faux DNS qui change de réponse ; les refus (métadonnées, lien local en IPv4, IPv6 et IPv4 dans IPv6, boucle par défaut, adresse littérale, hors plage, la machine du connecteur, nom inconnu, bornes), le rebinding, le plafond relu à chaud, `check`, la reconnexion en temps simulé, la coupure, les versions, `pair` puis `run` de bout en bout, et aucun code ni clé dans le journal, dans ce que dit `pair` ni dans un fichier autre que la clé.
+
+## La distribution et la mise à jour du connecteur, construites (RP-6, ESC-602)
+
+Ses choix sont la décision proposée `reseau-prive-rp-6-la-distribution-le-ser`.
+
+### Ce que la release publie
+
+Le job `connector` du workflow de release, sur un runner de chaque système, à chaque tag (`vX.Y.Z`), le connecteur à la version du tag :
+
+| Fichier | Pour |
+| --- | --- |
+| `escouade-connector-<version>-linux-x64.tar.gz`, `…-linux-arm64.tar.gz` | Linux, un programme statique (`musl`, environ 4 Mo), avec la licence, `connector.example.toml` et l'unité systemd |
+| `escouade-connector-<version>-windows-x64.exe` | Windows, signé par Azure Artifact Signing comme l'app (un éditeur, un horodatage) |
+| `escouade-connector-<version>-macos-arm64.tar.gz`, `…-macos-x64.tar.gz` | macOS : le programme seul, sans service ni signature d'Apple |
+| `<fichier>.sha256`, `<fichier>.sig` | La SHA-256 de chacun, et sa signature par la clé de l'updater (celle de l'app et d'`escouade-server`), dont le commentaire de confiance nomme le fichier |
+| `escouade-connector.json` | Sa version (`{"version": "X.Y.Z"}`), lue par `update` et la mise à jour automatique |
+| `install-connector.sh` | L'installation sous Linux |
+
+- **L'image** `ghcr.io/guillaume-gagnaire/escouade/escouade-connector`, pour `linux/amd64` et `linux/arm64` : distroless (le programme statique seul sur une base vide, `FROM scratch`), sans shell, l'utilisateur `65532:65532`, pensée pour un système de fichiers en lecture seule, sans capacité ni nouveaux privilèges, ses clés dans le volume `/var/lib/escouade-connector`. Chaque architecture est poussée par son empreinte seule ; une fois la release publiée, l'index des deux est étiqueté (la version, `latest` pour une version stable, `beta` pour une bêta) et attesté, comme les images des serveurs (`gh attestation verify oci://…:<version>`).
+- **Les attestations de provenance** de chaque fichier de la release (les archives, l'`.exe`, les SHA-256, `install-connector.sh`) sont faites par le job `attest` avec les autres, après la publication, et vérifiées comme un utilisateur le ferait (`gh attestation verify`).
+- **La release attend le connecteur** : elle n'est publiée qu'une fois ses fichiers montés. Les jobs ne lisent que les secrets du dépôt (la clé de l'updater, le compte d'Artifact Signing, le jeton du registre) ; aucun secret n'est écrit.
+- **Un Compose et un manifeste Kubernetes** d'exemple (`deploy/connector/docker-compose.yml`, `kubernetes.yml`) : lecture seule, toutes capacités retirées, sans nouveaux privilèges, aucun port publié, une seule réplique (une paire de clés, un connecteur), `connector.toml` monté en lecture seule. L'appairage : `docker compose run --rm connector pair <adresse> <code>`, `kubectl exec … escouade-connector pair …`.
+
+### Linux : `install-connector.sh` et le service systemd
+
+- `sudo sh install-connector.sh [--version X.Y.Z]` : télécharge l'archive de la machine (x64 ou arm64), vérifie sa SHA-256 et sa signature (par `minisign`, sinon `openssl` 3), pose le programme dans `/usr/local/bin/escouade-connector` (l'ancien gardé en `.old`), l'unité dans `/etc/systemd/system/escouade-connector.service` et un `connector.toml` d'exemple s'il n'y en a pas. **Rien n'est activé ni lancé avant l'appairage** : il dit les étapes (écrire le plafond, `sudo escouade-connector pair <adresse> <code>`, `sudo escouade-connector check`, `sudo systemctl enable --now escouade-connector`). Relancé, il ne change que ce qui diffère (une autre version : le service, s'il tourne, est relancé). `--uninstall` retire le service et le programme et garde `connector.toml` et la clé ; `--uninstall --purge` les retire aussi (des zéros sur la clé d'abord).
+- **L'unité** : un compte à lui fait par systemd, sans shell ni dossier personnel (`DynamicUser=yes`), son dossier d'état à lui (`StateDirectory`, 0700) ; `ProtectSystem=strict`, `ProtectHome=yes`, `PrivateTmp`, `PrivateDevices`, `NoNewPrivileges=yes`, `CapabilityBoundingSet=` et `AmbientCapabilities=` vides, `RestrictAddressFamilies=AF_INET AF_INET6` (ni socket Unix, ni brute, ni netlink), les espaces de noms, le temps réel, le SUID, la mémoire écrite et exécutable interdits, le noyau et `/proc` cachés, un filtre d'appels système (`@system-service`, sans `@privileged` ni `@resources`) ; `systemd-analyze security` l'estime à 1,2 (« OK »). `Restart=always` : relancé après un arrêt pour une mise à jour.
+
+### Windows : le service
+
+- `escouade-connector install`, dans une console d'administrateur : copie le programme dans `%ProgramFiles%\escouade-connector`, fait le service `escouade-connector` sous `NT AUTHORITY\LocalService`, démarré au démarrage de la machine, relancé 5 s après un échec (trois fois, le compte remis à zéro après un jour), et la source `escouade-connector` de l'Observateur d'événements (Journaux Windows › Application), où va son journal (un avertissement pour un refus ou une erreur). Il donne `%ProgramData%\escouade-connector` (la clé, `connector.toml`) à SYSTEM, aux administrateurs et à LocalService seuls (par leurs SID). Il ne le démarre pas : `escouade-connector pair <adresse> <code>` d'abord, puis `sc start escouade-connector`.
+- `escouade-connector uninstall` retire le service, sa source et le programme, et garde l'état ; `--purge` retire aussi la clé (des zéros d'abord) et `connector.toml`.
+- Un `.msi` (Intune, GPO) viendra si un service informatique le demande.
+
+### La mise à jour à la main
+
+`escouade-connector update [--to X.Y.Z] [--check]`, lancé par root ou un administrateur :
+
+- la version d'`escouade-connector.json` (ou celle de `--to`) ; **jamais une plus ancienne que la sienne** (« … is older than this program: nothing is changed ») ; la sienne : « up to date » ; `--check` dit la version disponible et ne change rien ;
+- le fichier de son système et sa signature téléchargés par le proxy et les autorités de `connector.toml` (HTTPS seulement, les redirections des releases suivies) ; **la signature vérifiée avant de rien toucher**, son commentaire de confiance devant nommer ce fichier : un fichier changé, signé par une autre clé, ou le fichier signé d'une autre version servi sous ce nom est refusé, rien n'est changé ;
+- le programme posé à la place de celui qui tourne, **l'ancien gardé en `escouade-connector.old`** (`escouade-connector.exe.old`), puis **le service relancé** (`systemctl restart escouade-connector` s'il tourne ; le service Windows arrêté puis démarré) ; sans service, il dit de relancer le programme.
+- **Dans l'image**, `update` refuse : une nouvelle image est la mise à jour (`docker compose pull && docker compose up -d`).
+
+### La mise à jour automatique
+
+Avec `auto_update = true` dans `connector.toml` (relu à chaud), hors de l'image :
+
+- le service lit `escouade-connector.json` **10 minutes après son démarrage, puis une fois par jour**, par le proxy de `connector.toml` ; une version plus récente est téléchargée, sa signature vérifiée, et posée dans `update/` de son dossier d'état (`update-staged`). Une signature refusée ou une erreur est dite (`update-error`) et réessayée le lendemain.
+- **Il ne se met à jour que sans flux ouvert** : tant qu'un flux d'un agent est ouvert (un `git clone`, un `npm install`), il attend (`update-waits`, avec le nombre de flux) ; dès qu'il n'y en a plus, il s'arrête (`update-restart`, code 75) et son superviseur le relance sur le nouveau programme.
+- **Sous systemd**, le service ne peut pas écrire son programme (`ProtectSystem=strict`) : `ExecStartPre=+escouade-connector apply-update`, avec les droits de root et hors du bac à sable, **vérifie de nouveau la signature** du fichier posé (le dossier d'état est celui du service : ce qui s'y trouve ne vaut rien sans elle) et sa version, plus récente que celle du programme, puis le pose, l'ancien gardé en `.old`. Rien de posé, rien de fait ; un fichier refusé est effacé ; cette étape ne fait jamais échouer le démarrage.
+- **Sous Windows**, le service pose lui-même le fichier vérifié à son démarrage suivant (le dossier de son programme est modifiable par LocalService), puis s'arrête pour être relancé par Windows sur le nouveau programme.
+- **Une version qui ne prend pas** (le programme relancé dit encore l'ancienne version) est dite (`update-did-not-take`) et n'est plus jamais retentée d'elle-même : pas de boucle de redémarrages ; `update` la remet d'aplomb. Celle qui prend est dite (`update-took`).
+
+### Les essais
+
+- **Rust** (`tests/update.rs`, avec une clé de test et des signatures faites comme celles de minisign et du signataire de Tauri) : signature bonne (posée, l'ancien en `.old`), mauvaise (un fichier changé, une autre clé, le fichier d'une autre version renommé : rien de changé), version plus vieille refusée (publiée ou nommée, rien de téléchargé), `--check`, le fichier posé revérifié avant d'être mis en place (changé : effacé), le mode automatique qui attend la fin d'un flux ouvert puis s'arrête, qui ne lit rien quand `auto_update = false`, une version qui n'a pas pris, et le vrai client HTTPS par une redirection, une autorité de test et un corps découpé.
+- **systemd dans un conteneur** (`scripts/connector-install-container.sh`, une Debian dont systemd est le PID 1, qui lance `scripts/connector-install-test.sh` comme `server-install-test.sh` pour le serveur) : une fausse release sur 127.0.0.1 signée par une clé du test ; l'installation, l'unité durcie lue par `systemctl show`, rien de lancé avant l'appairage, une archive changée refusée ; le service lancé sous un compte à lui sans capacité ni nouveaux privilèges, l'état écrit par root avant le premier démarrage devenu le sien ; `update` (`--check`, plus vieille, changée, puis posée et le service relancé par systemd) ; la mise à jour automatique (posée, arrêtée au repos, mise en place par `ExecStartPre=+`, relancée, jamais en boucle) ; la désinstallation. Passé dans podman et sous le systemd de WSL.
+- **L'image** (`scripts/connector-image-test.sh`) : lecture seule, sans capacité ni réseau, sa version, sans shell, `65532`, `update` refusé, l'attente de l'appairage dite, l'arrêt propre au SIGTERM.
+- **Le service Windows** (`scripts/connector-service-test.ps1`, dans la CI, en administrateur) : `install`, le compte LocalService, les droits du dossier, les actions d'échec, le journal dans l'Observateur d'événements, l'arrêt propre, `uninstall --purge`.
+- **La release** : `scripts/connector-deploy.test.ts` (les jobs, les signatures, l'image, l'unité) et `actionlint` des workflows ; une release « à blanc » par `scripts/connector-release.sh` avec une clé jetable (rien de publié).
 
 ## L'interface, construite (RP-5, ESC-601)
 
@@ -311,12 +375,13 @@ Une page de chaque projet (icône de la prise), entre Équipe et Confidentialit�
 - TCP seulement : ni UDP, ni ICMP ; rien du réseau de l'entreprise vers le serveur.
 - La porte est une consigne, pas une cloison : les agents d'un serveur partagent un compte, et un agent détourné peut ignorer les variables, lire celles d'un autre agent et se présenter pour un autre projet ; ce qui tient, c'est le plafond du connecteur. L'interface le dit.
 - Le connecteur borne l'entrée dans le réseau de l'entreprise, pas la sortie du serveur vers Internet (R11).
-- Le proxy de l'entreprise, pour la sortie du connecteur : Basic seulement (ni NTLM, ni Kerberos), et en `http://`.
+- Le proxy de l'entreprise, pour la sortie du connecteur et sa mise à jour : Basic seulement (ni NTLM, ni Kerberos), et en `http://`.
 - Ce qui ne suit pas les variables de proxy (Java : Maven, Gradle ; le `fetch` de Node sans `NODE_USE_ENV_PROXY` ; un programme qui ouvre ses sockets lui-même) ne passe pas par la porte : les noms en boucle locale de l'image (RP-7) le couvriront.
 - Le journal de la porte n'est gardé qu'en mémoire : il repart de zéro au redémarrage du serveur ; Réglages de l'espace › Réseau privé › Journal le montre (RP-5).
 - Un attaquant réparti sur beaucoup de sources peut fermer l'appairage à tous, minute après minute (jamais les canaux des connecteurs appairés) : on réessaie la minute suivante, ou on filtre l'entrée par adresse.
-- Sous Windows, la clé du connecteur est scellée pour le compte qui a lancé `pair` : le service doit tourner sous ce compte (RP-6 lancera `pair` sous le compte du service).
-- Le connecteur ne se met pas encore à jour lui-même : `auto_update` est lu et dit, pas fait (RP-6).
+- Sous Windows, la clé scellée pour la machine s'ouvre par tout compte de la machine : seuls les droits de son dossier la gardent ; et LocalService peut écrire le dossier de son programme (pour sa mise à jour automatique) : un connecteur détourné pourrait s'y installer à demeure. Sous Linux, le service n'écrit jamais son programme.
+- macOS : ni service ni signature d'Apple ; pas de `.msi` sous Windows pour l'instant.
+- L'essai du service Windows ne tourne que dans la CI (il faut un administrateur).
 
 ## Les tickets
 
@@ -325,12 +390,12 @@ Une page de chaque projet (icône de la prise), entre Équipe et Confidentialit�
 - **RP-3** (ESC-599) : le programme `escouade-connector`, et l'appairage dans la crate du protocole. **Fait.**
 - **RP-4** (ESC-600) : l'entrée des connecteurs, l'appairage côté serveur, la stratégie `servers.privateNetwork`. **Fait.**
 - **RP-5** (ESC-601) : Réglages de l'espace et du projet › Réseau privé, le `.escouade.yml`, la boîte « À toi ». **Fait.**
-- **RP-6** (ESC-602) : la distribution et la mise à jour du connecteur.
+- **RP-6** (ESC-602) : la distribution et la mise à jour du connecteur. **Fait.**
 - **RP-7** (ESC-603) : les noms en boucle locale dans l'image.
 - **RP-9** (ESC-604) : les guides du site, la fiche pour le service informatique.
 - **RP-8** (ESC-605) : les trois cas de bout en bout, en dernier.
 
-Ce qui attend l'utilisateur ensuite : un essai réel dans un vrai réseau d'entreprise (un connecteur derrière un vrai proxy avec inspection TLS, vers un vrai GitLab), et la fiche lue par un vrai service informatique.
+Ce qui attend l'utilisateur ensuite : un essai réel dans un vrai réseau d'entreprise (un connecteur derrière un vrai proxy avec inspection TLS, vers un vrai GitLab), la fiche lue par un vrai service informatique, et une première vraie release qui publie le connecteur (ses fichiers signés, l'`.exe` signé par Artifact Signing, l'image).
 
 ## Les guides du site (RP-9, ESC-604, fait)
 
