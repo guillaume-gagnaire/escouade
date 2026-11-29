@@ -1,6 +1,7 @@
 //! What `escouade-audit verify` checks of an export (`docs/TEAM-AUDIT.md` §5.4): each line of the model, each signature
 //! against the emitters' keys, each chain without a gap nor a fork (a gap an `audit.dropped` says is not one), each
-//! checkpoint against the chain, and the place of the cross-check of S1 and S2 (§5.3), which AU-5 fills.
+//! checkpoint against the chain, and the cross-check of S1 and S2 (§5.3, AU-5): each event of the machine found among
+//! the server's for the same entry, and the other way round. What it does not prove (§5.5) is said by [`LIMITS`].
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
@@ -10,11 +11,21 @@ use serde::Deserialize;
 use serde_json::Value;
 
 use crate::event::Fact;
-use crate::record::{chain_digest, signature_holds, Record};
-use crate::words::{Digest, PublicKey};
+use crate::record::{chain_digest, signature_holds, Record, Source};
+use crate::words::{Digest, PublicKey, Signature};
+
+/// What `verify` does not prove (§5.5), said under its report.
+pub const LIMITS: &[&str] = &[
+    "the content of an MLS commit: the machine decrypted and checked it before it emitted; without the team's keys, \
+     this check takes its word on that point (it proves the machine signed, not that MLS would have accepted)",
+    "what a hacked station keeps quiet: the facts of the stations say what honest stations do",
+    "an audit machine taken over can sign false events: the cross-check with the server betrays it for what goes \
+     through the server, not for the facts of the stations it alone opens",
+];
 
 /// The emitters' keys (`--keys`): `{"keys": {"<device>": "ed25519:<base64>"}}`, the list the audit machine exports
-/// from the members' journal (AU-5).
+/// from the members' journal (AU-5), signed by one of its keys when it says so (`by`, `sig`: over the canonical JSON
+/// of `{"keys": …}`).
 #[derive(Debug, Clone, Default)]
 pub struct Keys(pub(crate) BTreeMap<String, VerifyingKey>);
 
@@ -22,19 +33,80 @@ pub struct Keys(pub(crate) BTreeMap<String, VerifyingKey>);
 #[serde(deny_unknown_fields)]
 struct KeysFile {
     keys: BTreeMap<String, PublicKey>,
+    #[serde(default)]
+    by: Option<String>,
+    #[serde(default)]
+    sig: Option<Signature>,
+}
+
+/// What a list of keys signs: the canonical JSON of `{"keys": …}`.
+fn list_bytes(keys: &BTreeMap<String, PublicKey>) -> Vec<u8> {
+    crate::jcs::canonical(&serde_json::json!({ "keys": keys })).expect("a list of keys is JSON")
+}
+
+fn list_signed(keys: &BTreeMap<String, PublicKey>, sig: &Signature, key: &VerifyingKey) -> bool {
+    use base64::Engine as _;
+    use ed25519_dalek::Verifier as _;
+    let Some(bytes) = sig
+        .as_str()
+        .strip_prefix("ed25519:")
+        .and_then(|b| base64::engine::general_purpose::STANDARD.decode(b).ok())
+    else {
+        return false;
+    };
+    let Ok(sig) = ed25519_dalek::Signature::from_slice(&bytes) else {
+        return false;
+    };
+    key.verify(&list_bytes(keys), &sig).is_ok()
 }
 
 impl Keys {
     pub fn parse(json: &str) -> Result<Keys, String> {
         let f: KeysFile = serde_json::from_str(json).map_err(|e| e.to_string())?;
         let mut out = BTreeMap::new();
-        for (device, key) in f.keys {
+        for (device, key) in &f.keys {
             let k = key
                 .key()
                 .ok_or_else(|| format!("the key of {device} is not an Ed25519 key"))?;
-            out.insert(device, k);
+            out.insert(device.clone(), k);
+        }
+        match (&f.by, &f.sig) {
+            (None, None) => {}
+            (Some(by), Some(sig)) => {
+                let key = out
+                    .get(by)
+                    .ok_or_else(|| format!("the list is signed by {by}, a key it does not hold"))?;
+                if !list_signed(&f.keys, sig, key) {
+                    return Err(format!("the list's signature by {by} does not hold"));
+                }
+            }
+            _ => return Err("a signed list has both by and sig".to_owned()),
         }
         Ok(Keys(out))
+    }
+
+    /// The list of `keys` as `--keys` reads it, signed by `signer` (its device and its key) when given.
+    pub fn export(
+        keys: &BTreeMap<String, PublicKey>,
+        signer: Option<(&str, &ed25519_dalek::SigningKey)>,
+    ) -> String {
+        let mut v = serde_json::json!({ "keys": keys });
+        if let Some((by, key)) = signer {
+            use base64::Engine as _;
+            use ed25519_dalek::Signer as _;
+            let sig = key.sign(&list_bytes(keys));
+            v["by"] = Value::String(by.to_owned());
+            v["sig"] = Value::String(format!(
+                "ed25519:{}",
+                base64::engine::general_purpose::STANDARD.encode(sig.to_bytes())
+            ));
+        }
+        serde_json::to_string_pretty(&v).expect("a list of keys is JSON")
+    }
+
+    /// The emitters it holds.
+    pub fn devices(&self) -> impl Iterator<Item = &str> {
+        self.0.keys().map(String::as_str)
     }
     pub fn insert(&mut self, device: &str, key: VerifyingKey) {
         self.0.insert(device.to_owned(), key);
@@ -79,6 +151,12 @@ pub enum Problem {
     },
     /// Two events of one entry of the server's journal, of different encrypted bytes (§5.3).
     Anchor { stream: String, n: u64 },
+    /// An event of the machine (S2) whose entry the server (S1) does not say, while it said entries of that stream
+    /// before and after it: the machine invents, or the server hid it.
+    NoServerEntry { stream: String, n: u64 },
+    /// An entry the server (S1) says, of a stream the machine (S2) follows, without its event of the machine: between
+    /// the first and the last it named, or more than an hour before its last event (it no longer follows).
+    NoMachineEvent { stream: String, n: u64 },
 }
 
 impl fmt::Display for Problem {
@@ -118,6 +196,14 @@ impl fmt::Display for Problem {
                     "entry {n} of {stream}: two events of different encrypted bytes"
                 )
             }
+            Problem::NoServerEntry { stream, n } => write!(
+                f,
+                "entry {n} of {stream}: an event of the machine the server does not say"
+            ),
+            Problem::NoMachineEvent { stream, n } => write!(
+                f,
+                "entry {n} of {stream}: said by the server, without its event of the machine"
+            ),
         }
     }
 }
@@ -138,6 +224,8 @@ pub struct Report {
     pub doubles: usize,
     /// Events an `audit.dropped` says were dropped.
     pub dropped: u64,
+    /// The entries both the server and the machine said (§5.3).
+    pub crossed: usize,
     pub findings: Vec<Finding>,
 }
 
@@ -176,6 +264,13 @@ impl fmt::Display for Report {
                 f,
                 ", {} dropped by the buffer (audit.dropped)",
                 self.dropped
+            )?;
+        }
+        if self.crossed > 0 {
+            write!(
+                f,
+                ", {} entries cross-checked between the server and the machine",
+                self.crossed
             )?;
         }
         Ok(())
@@ -385,15 +480,97 @@ pub fn verify(
         }
     }
 
-    report.findings.extend(crosscheck(
-        &read.iter().map(|r| &r.record).collect::<Vec<_>>(),
-    ));
+    let records: Vec<&Record> = read.iter().map(|r| &r.record).collect();
+    report.findings.extend(crosscheck(&records));
+    let (crossed, found) = server_and_machine(&records);
+    report.crossed = crossed;
+    report.findings.extend(found);
     report
 }
 
-/// The cross-check of S1 and S2 (§5.3), by `(anchor.stream, anchor.n)`: here the first rule, a fingerprint of the
-/// encrypted bytes that differs between two events of one entry. AU-5 adds the two others (an event of S2 without its
-/// entry of S1; an entry of S1 without its event of S2 for more than an hour), once both sources emit.
+/// An hour, in milliseconds: how long the machine may be behind the server (§5.3).
+const HOUR_MS: i64 = 3_600_000;
+
+/// For one side, the entries of each stream its events anchor to, and the last `seen` of their events.
+type Side = BTreeMap<String, BTreeMap<u64, i64>>;
+
+/// The second and third rules of §5.3, by `(anchor.stream, anchor.n)`: an event of the machine (S2) whose entry the
+/// server (S1) does not say, while it said entries of that stream before and after it; an entry the server says, of a
+/// stream the machine follows, without its event of the machine, between the first and the last entry it named, or
+/// more than an hour before its last event. Answers how many entries both said, and what is missing. Nothing when the
+/// export holds one side alone.
+pub fn server_and_machine(records: &[&Record]) -> (usize, Vec<Finding>) {
+    let mut server: Side = BTreeMap::new();
+    let mut machine: Side = BTreeMap::new();
+    let mut machine_last = i64::MIN;
+    for r in records {
+        let Some(a) = &r.anchor else { continue };
+        let side = match r.source {
+            Source::Server => &mut server,
+            Source::Machine | Source::Device => {
+                machine_last = machine_last.max(r.seen.millis());
+                &mut machine
+            }
+        };
+        let seen = side
+            .entry(a.stream.as_str().to_owned())
+            .or_default()
+            .entry(a.n)
+            .or_insert(i64::MIN);
+        *seen = (*seen).max(r.seen.millis());
+    }
+    let mut out = Vec::new();
+    let mut crossed = 0;
+    if server.is_empty() || machine.is_empty() {
+        return (0, out);
+    }
+    for (stream, ns) in &machine {
+        let Some(said) = server.get(stream) else {
+            continue;
+        };
+        let (Some(first), Some(last)) = (said.keys().next(), said.keys().next_back()) else {
+            continue;
+        };
+        for n in ns.keys() {
+            if said.contains_key(n) {
+                crossed += 1;
+            } else if n > first && n < last {
+                out.push(Finding {
+                    place: None,
+                    problem: Problem::NoServerEntry {
+                        stream: stream.clone(),
+                        n: *n,
+                    },
+                });
+            }
+        }
+    }
+    for (stream, ns) in &server {
+        let Some(named) = machine.get(stream) else {
+            continue;
+        };
+        let (Some(first), Some(last)) = (named.keys().next(), named.keys().next_back()) else {
+            continue;
+        };
+        for (n, seen) in ns {
+            let inside = n > first && n < last;
+            let behind = n > last && *seen < machine_last.saturating_sub(HOUR_MS);
+            if !named.contains_key(n) && (inside || behind) {
+                out.push(Finding {
+                    place: None,
+                    problem: Problem::NoMachineEvent {
+                        stream: stream.clone(),
+                        n: *n,
+                    },
+                });
+            }
+        }
+    }
+    (crossed, out)
+}
+
+/// The first rule of the cross-check of S1 and S2 (§5.3), by `(anchor.stream, anchor.n)`: a fingerprint of the
+/// encrypted bytes that differs between two events of one entry. The two others are [`server_and_machine`]'s.
 pub fn crosscheck(records: &[&Record]) -> Vec<Finding> {
     let mut seen: BTreeMap<(String, u64), &Digest> = BTreeMap::new();
     let mut out = Vec::new();

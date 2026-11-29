@@ -55,9 +55,48 @@ fn the_command_line_reads_its_commands_and_options_and_help_is_never_a_command_r
             socket: None,
             json: false,
             connector: Default::default(),
+            audit: Default::default(),
+            server_keys: Default::default(),
+            audit_flags: false,
             overseer: Default::default(),
         }
     );
+    // The audit machine (AU-5): `team audit` with the team server's options of the audit.
+    use crate::server::TeamAuditCommand;
+    let a = server::parse(&args(
+        "team audit --audit-syslog tcp://127.0.0.1:6514 --audit-file /var/log/escouade/audit.jsonl --audit-cef \
+         --server-key server-0011223344556677:ed25519:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+    ))
+    .unwrap();
+    assert_eq!(a.command, Command::TeamAudit(TeamAuditCommand::On));
+    assert_eq!(a.audit.syslog.as_deref(), Some("tcp://127.0.0.1:6514"));
+    assert!(a.audit.cef && a.audit.file.is_some() && !a.audit.stdout);
+    assert_eq!(
+        a.server_keys
+            .get("server-0011223344556677")
+            .map(String::as_str),
+        Some("ed25519:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=")
+    );
+    for (line, want) in [
+        ("team audit off", TeamAuditCommand::Off),
+        ("team audit status", TeamAuditCommand::Status),
+        (
+            "team audit export out",
+            TeamAuditCommand::Export("out".into()),
+        ),
+    ] {
+        assert_eq!(
+            server::parse(&args(line)).unwrap().command,
+            Command::TeamAudit(want)
+        );
+    }
+    assert!(server::parse(&args("team audit loud")).is_err());
+    assert!(
+        server::parse(&args("status --audit-stdout")).is_err(),
+        "the audit's options go with team audit"
+    );
+    assert!(server::parse(&args("team audit --server-key nope")).is_err());
+    assert!(server::help().contains("team audit"));
     // The connectors' entry is off by default (RP-4).
     assert_eq!(run.connector.listen, None);
     // A machine of the team (OE-1): `team pair <serveur> <CODE> [--name <nom>]`.
@@ -1089,6 +1128,23 @@ fn status_of(pid: u32, busy: Option<&str>, at: i64) -> status::Status {
         supervisor: Some(status::Supervisor::Systemd),
         update: None,
     }
+}
+
+#[test]
+fn a_live_process_is_seen_alive_on_every_system_and_a_gone_one_is_not() {
+    // Under Windows too (AU-5): `team pair` and `team audit` ask whether the server of the folder runs.
+    assert!(status::alive(std::process::id()));
+    let mut child = std::process::Command::new(if cfg!(windows) { "cmd" } else { "true" })
+        .args(if cfg!(windows) {
+            &["/C", "exit"][..]
+        } else {
+            &[][..]
+        })
+        .spawn()
+        .unwrap();
+    let pid = child.id();
+    child.wait().unwrap();
+    assert!(!status::alive(pid));
 }
 
 #[test]

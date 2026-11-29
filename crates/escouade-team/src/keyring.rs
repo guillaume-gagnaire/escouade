@@ -51,6 +51,23 @@ pub(crate) enum Step {
 pub(crate) trait Entry: Serialize + serde::de::DeserializeOwned + Sized {
     fn step(self) -> Result<Step, Self>;
     fn of(step: Step) -> Self;
+
+    /// A use's own entry an administrator may write too, although `accept` does not take them (the audit: the server's
+    /// key, AU-5): never a step of the ring.
+    fn open_to_admins(&self) -> bool {
+        false
+    }
+}
+
+/// Whether `who` was an administrator at `epoch`; of now, for an epoch this device did not live.
+pub(crate) fn admin_at(team: &Team, epoch: u64, who: &Identity) -> bool {
+    match team.admins_at(epoch) {
+        Some(admins) => admins.contains(&who.member),
+        None => team.members().is_ok_and(|ms| {
+            ms.iter()
+                .any(|(m, r, _)| *m == who.member && *r == escouade_team_crypto::Role::Admin)
+        }),
+    }
 }
 
 /// A pair of an epoch, as this device read it.
@@ -172,8 +189,9 @@ pub(crate) fn is_stale(key: &KeyInfo, holders: &BTreeMap<String, String>) -> boo
 
 pub(crate) enum Opened<T> {
     Ok(MemberId, [u8; 16], T),
-    /// Signed by a device of the team that `accept` does not take: refused, its content said for what it names.
-    Unallowed(T),
+    /// Signed by a device of the team that `accept` does not take: refused, its content said for what it names, with
+    /// its signer and its epoch.
+    Unallowed(T, Identity, u64),
     Refused,
     Later,
 }
@@ -202,7 +220,7 @@ pub(crate) fn open<T: serde::de::DeserializeOwned>(
     };
     match wire::decode::<T>(&plain) {
         Ok(v) if accept(team, sealed.header.epoch, &who) => Opened::Ok(who.member, who.device.0, v),
-        Ok(v) => Opened::Unallowed(v),
+        Ok(v) => Opened::Unallowed(v, who, sealed.header.epoch),
         Err(_) => Opened::Refused,
     }
 }
@@ -222,13 +240,14 @@ pub(crate) fn seal_entry<T: Serialize>(
 }
 
 /// Reads `stream` from where `ring` stopped. `accept` says who may write an entry there; `other` takes a use's own
-/// entry (false: refused).
+/// entry with its signer's member and device (false: refused), and one that [`Entry::open_to_admins`] lets an
+/// administrator write.
 pub(crate) async fn read_keys<U: Use, E: Entry>(
     team: &Team,
     stream: ProjectId,
     ring: &mut Ring,
     accept: &(dyn Fn(&Team, u64, &Identity) -> bool + Sync),
-    other: &mut (dyn FnMut(E) -> bool + Send),
+    other: &mut (dyn FnMut(E, MemberId, [u8; 16]) -> bool + Send),
 ) -> Result<(), Error> {
     if ring.alarm.is_some() {
         return Ok(());
@@ -300,14 +319,25 @@ pub(crate) async fn read_keys<U: Use, E: Entry>(
                         }
                     }
                     Err(own) => {
-                        if !other(own) {
+                        if !other(own, member, device) {
                             ring.refused += 1;
                         }
                     }
                 },
+                Opened::Unallowed(entry, who, epoch)
+                    if entry.open_to_admins() && admin_at(team, epoch, &who) =>
+                {
+                    let taken = match entry.step() {
+                        Err(own) => other(own, who.member, who.device.0),
+                        Ok(_) => false,
+                    };
+                    if !taken {
+                        ring.refused += 1;
+                    }
+                }
                 // Refused, but the epoch it names is past: a pair drawn here goes above it, so that every device, which
                 // took it or not as of its own history (a machine come after it does not), agrees on the next one.
-                Opened::Unallowed(entry) => {
+                Opened::Unallowed(entry, ..) => {
                     if let Ok(Step::Key { epoch, .. }) = entry.step() {
                         ring.top = ring.top.max(epoch);
                     }

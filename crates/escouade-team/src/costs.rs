@@ -413,7 +413,7 @@ async fn read_keys(team: &Team, state: &mut State) -> Result<(), Error> {
         KEY_STREAM,
         &mut state.ring,
         &by_an_administrator,
-        &mut |entry| match entry {
+        &mut |entry, _, _| match entry {
             KeyEntry::Summary { summary: s } if !summary_ok(&s) => false,
             KeyEntry::Summary { summary: s } => {
                 if summary
@@ -458,7 +458,7 @@ async fn read_totals(team: &Team, state: &mut State) -> Result<(), Error> {
                     }
                     None => state.unreadable += 1,
                 },
-                Opened::Unallowed(_) | Opened::Refused => state.ring.refused += 1,
+                Opened::Unallowed(..) | Opened::Refused => state.ring.refused += 1,
                 Opened::Later => break 'read,
             }
             state.totals_cursor = e.seq;

@@ -1,5 +1,5 @@
-//! `escouade-audit`: `verify` checks an export of the team's audit (signatures, chains, checkpoints: `docs/TEAM-AUDIT.md`
-//! §5.4), without the network; `events` lists the closed events and their severity; `never` says what never goes out.
+//! `escouade-audit`: `verify` checks an export of the team's audit (signatures, chains, checkpoints, the cross-check of
+//! the server and the machine: `docs/TEAM-AUDIT.md` §5.4), without the network, and says what it does not prove (§5.5); `events` lists the closed events and their severity; `never` says what never goes out.
 
 use std::io::Read as _;
 use std::process::ExitCode;
@@ -75,6 +75,10 @@ fn run_verify(args: &[String]) -> Result<bool, String> {
     }
     let report = verify::verify(exports, keys.as_ref(), checkpoints);
     println!("{report}");
+    println!("\nWhat this check does not prove (docs/TEAM-AUDIT.md §5.5):");
+    for line in verify::LIMITS {
+        println!("- {line}");
+    }
     Ok(report.ok())
 }
 

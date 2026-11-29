@@ -107,7 +107,25 @@ pub fn alive(pid: u32) -> bool {
         // SAFETY: signal 0 sends nothing; it only says whether the process exists.
         unsafe { libc::kill(pid as libc::pid_t, 0) == 0 }
     }
-    #[cfg(not(unix))]
+    // Under Windows, its exit code (`escouade-server team pair` and `team audit` ask whether the server of the folder
+    // runs: AU-5 found it always said no here).
+    #[cfg(windows)]
+    // SAFETY: a handle opened, read and closed here.
+    unsafe {
+        use windows_sys::Win32::Foundation::{CloseHandle, STILL_ACTIVE};
+        use windows_sys::Win32::System::Threading::{
+            GetExitCodeProcess, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
+        };
+        let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+        if h.is_null() {
+            return false;
+        }
+        let mut code = 0u32;
+        let ok = GetExitCodeProcess(h, &mut code) != 0;
+        CloseHandle(h);
+        ok && code == STILL_ACTIVE as u32
+    }
+    #[cfg(not(any(unix, windows)))]
     {
         let _ = pid;
         false

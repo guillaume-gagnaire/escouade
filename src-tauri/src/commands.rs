@@ -6273,6 +6273,58 @@ pub async fn team_audit_switch(
         .map(|v| crate::teamaudit::AuditOf::of(&v))
 }
 
+// ---------- The audit machine (AU-5) ----------
+
+/// Réglages › Équipe › Audit: whether the team's audit is on and who switched it, what goes out (for every member);
+/// for the device that emits it, its outputs and what it did last, the projects it does not follow.
+#[tauri::command]
+pub async fn team_audit_machine(
+    core: CoreState<'_>,
+    team: String,
+) -> Res<crate::teamauditor::MachineView> {
+    crate::teamauditor::machine_view(core.inner(), &team).await
+}
+
+/// Sets the audit machine's outputs and switches the team's audit on or off: this device's alone, when it emits the
+/// team's audit (its machine, else an administrator's). A pass runs at once: « l'audit est allumé » goes in the journal.
+#[tauri::command]
+pub async fn team_audit_machine_set(
+    core: CoreState<'_>,
+    team: String,
+    config: crate::teamauditor::MachineConfig,
+) -> Res<crate::teamauditor::MachineView> {
+    crate::teamauditor::machine_set(core.inner(), &team, config).await
+}
+
+/// The keys `escouade-audit verify --keys` reads (the emitters' and the server's, as the journal says them) and the
+/// checkpoints read from the team's stream (`--checkpoints`).
+#[tauri::command]
+pub async fn team_audit_exports(
+    teams: TeamsState<'_>,
+    team: String,
+) -> Res<crate::teamauditor::Exports> {
+    let (keys, heads) = teams.audit_exports(&team).await?;
+    Ok(crate::teamauditor::Exports {
+        keys,
+        checkpoints: heads.join("\n"),
+    })
+}
+
+/// Inscribes the team server's audit key (`escouade-team-server audit-key`) in the journal: an administrator.
+#[tauri::command]
+pub async fn team_audit_server_key(
+    core: CoreState<'_>,
+    team: String,
+    emitter: String,
+    public: String,
+) -> Res<crate::teamauditor::MachineView> {
+    let teams = core
+        .teams_link()
+        .ok_or_else(|| "Les équipes ne sont pas prêtes.".to_string())?;
+    teams.audit_server_key(&team, &emitter, &public).await?;
+    crate::teamauditor::machine_view(core.inner(), &team).await
+}
+
 // ---------- The team's signed .escouade.yml (TS-13) ----------
 
 /// The team's settings as this device read them: the version in force, the history, what waits for this device.

@@ -153,9 +153,28 @@ enum KeyEntry {
     /// The audit of the team switched on or off (AU-4, §6.2: « l'audit est allumé », which every member sees), by an
     /// emitter: the machine that emits it, or the administrator's device that holds it. Off, a station drops nothing.
     Switch { on: bool },
+    /// The Ed25519 key the emitter that signs it seals its events with (AU-5, `docs/TEAM-AUDIT.md` §5.2: « la clé
+    /// d'appareil de la machine d'audit, inscrite au journal »): `ed25519:` and its base64.
+    Signer { public: String },
+    /// The audit key of the team server (AU-2), as `escouade-team-server audit-key` prints it: its emitter's id
+    /// (`server-…`) and its public key. Written by an emitter or an administrator (§3.1: « un administrateur
+    /// l'inscrit au journal »), for `escouade-audit verify --keys`.
+    ServerKey { emitter: String, public: String },
+    /// A checkpoint of an emitter's chain (§5.2, link 4): the line of its `audit.checkpoint`, as it went to its
+    /// outputs, signed by its key, and here by its leaf as a head beacon is. Every member reads it.
+    Head { line: String },
 }
 
+/// The checkpoints a device keeps, the newest last: two days of hourly ones for a few emitters.
+const KEPT_HEADS: usize = 256;
+/// The longest line of a checkpoint (an `audit.checkpoint` is well under it).
+const MAX_HEAD_LINE: usize = 4 * 1024;
+
 impl keyring::Entry for KeyEntry {
+    fn open_to_admins(&self) -> bool {
+        matches!(self, KeyEntry::ServerKey { .. })
+    }
+
     fn step(self) -> Result<Step, Self> {
         Ok(match self {
             KeyEntry::Device { public } => Step::Device { public },
@@ -169,7 +188,10 @@ impl keyring::Entry for KeyEntry {
                 wraps,
             },
             KeyEntry::Wrap { epoch, wraps } => Step::Wrap { epoch, wraps },
-            other @ KeyEntry::Switch { .. } => return Err(other),
+            other @ (KeyEntry::Switch { .. }
+            | KeyEntry::Signer { .. }
+            | KeyEntry::ServerKey { .. }
+            | KeyEntry::Head { .. }) => return Err(other),
         })
     }
 
@@ -216,6 +238,14 @@ struct State {
     taken: VecDeque<String>,
     /// Batches sealed to a key this device does not hold (before it emitted, or for others).
     unreadable: usize,
+    /// Who switched it on or off last (member hex).
+    switched_by: Option<String>,
+    /// The emitters' signing keys (device hex → `ed25519:…`), the last each wrote.
+    signers: BTreeMap<String, String>,
+    /// The server's audit keys (its emitter's id → `ed25519:…`).
+    server_keys: BTreeMap<String, String>,
+    /// The checkpoints read (the emitter's device hex, the line), the newest last.
+    heads: VecDeque<(String, String)>,
 }
 
 /// What this device knows of the audit of the stations.
@@ -241,6 +271,25 @@ pub struct View {
     pub sent: Vec<StationFact>,
     pub refused: usize,
     pub unreadable: usize,
+    /// Who switched the audit on or off last (member hex): « l'audit est allumé » says it to every member.
+    pub switched_by: Option<String>,
+    /// The emitters' signing keys inscribed in the stream (device hex → `ed25519:…`), and the server's.
+    pub signers: BTreeMap<String, String>,
+    pub server_keys: BTreeMap<String, String>,
+    /// The checkpoints read.
+    pub heads: usize,
+}
+
+/// An entry of [`FACTS_STREAM`] an emitter read: its number, the SHA-256 of its bytes as the server serves them, the
+/// server's id of the device that wrote it (hex), the hour the server received it (ms), and how many facts it took
+/// from it (the audit machine anchors each to it, and says an entry it took none from: AU-5).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Read {
+    pub seq: u64,
+    pub ct: [u8; 32],
+    pub device: String,
+    pub seen: i64,
+    pub facts: usize,
 }
 
 /// A fact an emitter took: who said it (its signature), when (the station's hour and the server's), and the event.
@@ -250,8 +299,9 @@ pub struct Received {
     /// The device and its member (hex), as the entry's signature says.
     pub device: String,
     pub member: String,
-    /// The entry's number in [`FACTS_STREAM`].
+    /// The entry's number in [`FACTS_STREAM`], and the SHA-256 of its bytes as the server serves them.
     pub seq: u64,
+    pub ct: [u8; 32],
     /// The station's hour of the fact (ms).
     pub at: i64,
     /// The hour the server received it (ms).
@@ -274,6 +324,8 @@ pub struct Dropped {
 pub struct Taken {
     pub facts: Vec<Received>,
     pub dropped: Vec<Dropped>,
+    /// Every entry read, in order.
+    pub entries: Vec<Read>,
 }
 
 fn load(team: &Team) -> Result<State, Error> {
@@ -351,23 +403,73 @@ fn emitter_at(team: &Team, epoch: u64, who: &Identity) -> bool {
         == Some(&hex::encode(who.member.0))
 }
 
+/// Whether `line` is a checkpoint `device` (hex) emitted: an `audit.checkpoint` of the model, of its chain.
+fn head_of(line: &str, device: &str) -> bool {
+    line.len() <= MAX_HEAD_LINE
+        && escouade_audit::Record::from_line(line).is_ok_and(|r| {
+            matches!(r.fact, Fact::AuditCheckpoint { .. }) && r.emitter.device.as_str() == device
+        })
+}
+
 async fn read_keys(team: &Team, state: &mut State) -> Result<(), Error> {
     let mut on = state.on;
+    let mut switched_by = state.switched_by.clone();
+    let mut signers = std::mem::take(&mut state.signers);
+    let mut server_keys = std::mem::take(&mut state.server_keys);
+    let mut heads = std::mem::take(&mut state.heads);
     let read = keyring::read_keys::<Audit, KeyEntry>(
         team,
         KEY_STREAM,
         &mut state.ring,
         &emitter_at,
-        &mut |e| match e {
+        &mut |e, member, device| match e {
             KeyEntry::Switch { on: o } => {
                 on = o;
+                switched_by = Some(hex::encode(member.0));
                 true
+            }
+            KeyEntry::Signer { public } => {
+                let ok = escouade_audit::words::PublicKey::new(public.clone())
+                    .ok()
+                    .and_then(|k| k.key())
+                    .is_some();
+                if ok {
+                    signers.insert(hex::encode(device), public);
+                }
+                ok
+            }
+            KeyEntry::ServerKey { emitter, public } => {
+                let ok = emitter.starts_with("server-")
+                    && escouade_audit::Id::new(emitter.clone()).is_ok()
+                    && escouade_audit::words::PublicKey::new(public.clone())
+                        .ok()
+                        .and_then(|k| k.key())
+                        .is_some();
+                if ok {
+                    server_keys.insert(emitter, public);
+                }
+                ok
+            }
+            KeyEntry::Head { line } => {
+                let device = hex::encode(device);
+                let ok = head_of(&line, &device);
+                if ok {
+                    heads.push_back((device, line));
+                    while heads.len() > KEPT_HEADS {
+                        heads.pop_front();
+                    }
+                }
+                ok
             }
             _ => false,
         },
     )
     .await;
     state.on = on;
+    state.switched_by = switched_by;
+    state.signers = signers;
+    state.server_keys = server_keys;
+    state.heads = heads;
     read
 }
 
@@ -385,6 +487,10 @@ fn view_of(state: &State, emitters: &BTreeMap<String, String>, me: &str) -> View
         sent: state.sent.iter().cloned().collect(),
         refused: state.ring.refused,
         unreadable: state.unreadable,
+        switched_by: state.switched_by.clone(),
+        signers: state.signers.clone(),
+        server_keys: state.server_keys.clone(),
+        heads: state.heads.len(),
     }
 }
 
@@ -421,11 +527,120 @@ pub async fn switch(team: &mut Team, on: bool) -> Result<View, Error> {
             "only a device that emits the audit switches it".into(),
         ));
     }
-    let payload = seal_entry(team, KEY_STREAM, &KeyEntry::Switch { on })?;
+    write_key_entry(team, &KeyEntry::Switch { on }).await
+}
+
+async fn write_key_entry(team: &mut Team, entry: &KeyEntry) -> Result<View, Error> {
+    let payload = seal_entry(team, KEY_STREAM, entry)?;
     team.client()
         .append_project(&KEY_STREAM.0, &payload)
         .await?;
     read(team).await
+}
+
+fn emitting(team: &Team, what: &str) -> Result<(), Error> {
+    if emitters(team)?.contains_key(&me(team)) {
+        Ok(())
+    } else {
+        Err(Error::Refused(format!(
+            "only a device that emits the audit {what}"
+        )))
+    }
+}
+
+/// Inscribes in the stream the Ed25519 key this emitter seals its events with (`ed25519:…`), when it is not there
+/// yet: what [`keys`] exports for `escouade-audit verify` (AU-5).
+pub async fn inscribe_signer(team: &mut Team, public: &str) -> Result<View, Error> {
+    emitting(team, "inscribes its signing key")?;
+    escouade_audit::words::PublicKey::new(public)
+        .ok()
+        .and_then(|k| k.key())
+        .ok_or_else(|| Error::Refused("not an Ed25519 key".into()))?;
+    let view = read(team).await?;
+    if view.signers.get(&me(team)).map(String::as_str) == Some(public) {
+        return Ok(view);
+    }
+    write_key_entry(
+        team,
+        &KeyEntry::Signer {
+            public: public.to_owned(),
+        },
+    )
+    .await
+}
+
+/// Inscribes the team server's audit key (`escouade-team-server audit-key`: its emitter's id and its public key): an
+/// administrator's device, or an emitter's (§3.1).
+pub async fn inscribe_server_key(
+    team: &mut Team,
+    emitter: &str,
+    public: &str,
+) -> Result<View, Error> {
+    let admin = team.is_admin()?;
+    if !admin {
+        emitting(team, "or an administrator inscribes the server's key")?;
+    }
+    let ok = emitter.starts_with("server-")
+        && escouade_audit::Id::new(emitter).is_ok()
+        && escouade_audit::words::PublicKey::new(public)
+            .ok()
+            .and_then(|k| k.key())
+            .is_some();
+    if !ok {
+        return Err(Error::Refused(
+            "the server's key is its emitter (server-…) and an ed25519: key, as escouade-team-server audit-key prints them"
+                .into(),
+        ));
+    }
+    write_key_entry(
+        team,
+        &KeyEntry::ServerKey {
+            emitter: emitter.to_owned(),
+            public: public.to_owned(),
+        },
+    )
+    .await
+}
+
+/// Writes a checkpoint of this emitter's chain (the line of its `audit.checkpoint`) in the stream, which every member
+/// reads (§5.2, link 4).
+pub async fn write_head(team: &mut Team, line: &str) -> Result<View, Error> {
+    emitting(team, "writes its checkpoints")?;
+    if !head_of(line, &me(team)) {
+        return Err(Error::Refused(
+            "not an audit.checkpoint of this device's chain".into(),
+        ));
+    }
+    write_key_entry(
+        team,
+        &KeyEntry::Head {
+            line: line.to_owned(),
+        },
+    )
+    .await
+}
+
+/// The keys `escouade-audit verify --keys` checks an export against, as this device read them from the stream: the
+/// signing keys of the devices that emit the audit now, and the server's.
+pub fn keys(team: &Team) -> Result<BTreeMap<String, escouade_audit::words::PublicKey>, Error> {
+    let state = load(team)?;
+    let emitters = emitters(team)?;
+    let mut out = BTreeMap::new();
+    for (device, public) in state.signers.iter().chain(state.server_keys.iter()) {
+        let current = device.starts_with("server-") || emitters.contains_key(device);
+        if let (true, Ok(k)) = (
+            current,
+            escouade_audit::words::PublicKey::new(public.clone()),
+        ) {
+            out.insert(device.clone(), k);
+        }
+    }
+    Ok(out)
+}
+
+/// The checkpoints read from the stream, as `escouade-audit verify --checkpoints` takes them (one line each).
+pub fn heads(team: &Team) -> Result<Vec<String>, Error> {
+    Ok(load(team)?.heads.into_iter().map(|(_, l)| l).collect())
 }
 
 /// A fact at the end of the queue; past [`MAX_QUEUE`], the oldest falls and is counted.
@@ -557,6 +772,8 @@ async fn take_into(team: &Team, state: &mut State, out: &mut Taken) -> Result<()
             if e.seq <= state.facts_cursor {
                 break 'read;
             }
+            let ct: [u8; 32] = <sha2::Sha256 as sha2::Digest>::digest(&e.payload).into();
+            let before = out.facts.len();
             match open::<FactsEntry>(team, FACTS_STREAM, &e.payload, &|_, _, _| true) {
                 Opened::Ok(member, device, entry) => match state.ring.seeds.get(&entry.epoch) {
                     Some(seed) => {
@@ -567,9 +784,15 @@ async fn take_into(team: &Team, state: &mut State, out: &mut Taken) -> Result<()
                             .ok()
                             .and_then(|plain| wire::decode::<Batch>(&plain).ok());
                         match batch {
-                            Some(b) => {
-                                take_batch(state, out, member, device, e.seq, seen_ms(e.at), b)
-                            }
+                            Some(b) => take_batch(
+                                state,
+                                out,
+                                member,
+                                device,
+                                (e.seq, ct),
+                                seen_ms(e.at),
+                                b,
+                            ),
                             None => state.ring.refused += 1,
                         }
                     }
@@ -580,9 +803,16 @@ async fn take_into(team: &Team, state: &mut State, out: &mut Taken) -> Result<()
                     }
                     None => state.unreadable += 1,
                 },
-                Opened::Unallowed(_) | Opened::Refused => state.ring.refused += 1,
+                Opened::Unallowed(..) | Opened::Refused => state.ring.refused += 1,
                 Opened::Later => break 'read,
             }
+            out.entries.push(Read {
+                seq: e.seq,
+                ct,
+                device: hex::encode(&e.device),
+                seen: seen_ms(e.at),
+                facts: out.facts.len() - before,
+            });
             state.facts_cursor = e.seq;
         }
         if !page.more || page.entries.is_empty() {
@@ -602,7 +832,7 @@ fn take_batch(
     out: &mut Taken,
     member: MemberId,
     device: [u8; 16],
-    seq: u64,
+    (seq, ct): (u64, [u8; 32]),
     seen: i64,
     batch: Batch,
 ) {
@@ -634,6 +864,7 @@ fn take_batch(
                     device: device.clone(),
                     member: member.clone(),
                     seq,
+                    ct,
                     at: f.at,
                     seen,
                     fact,
@@ -771,7 +1002,7 @@ mod tests {
             &mut out,
             MemberId([2; 16]),
             [7; 16],
-            3,
+            (3, [0; 32]),
             99,
             batch.clone(),
         );
@@ -780,7 +1011,7 @@ mod tests {
             &mut out,
             MemberId([2; 16]),
             [7; 16],
-            4,
+            (4, [0; 32]),
             100,
             batch,
         );

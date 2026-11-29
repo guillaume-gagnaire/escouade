@@ -335,6 +335,24 @@ impl Emitter {
     /// [`Emitter::seal`] for another team than the emitter's: the emitter of a server that holds several teams (AU-2)
     /// keeps one chain, each event saying its team.
     pub fn seal_for(&mut self, team: Team, draft: Draft, seen: Time) -> Result<Sealed, SealError> {
+        let source = self.source;
+        self.seal_from(source, team, draft, seen)
+    }
+
+    /// The signing key, to sign what goes beside the chain (the list of keys the audit machine exports, AU-5).
+    pub fn key(&self) -> &SigningKey {
+        &self.key
+    }
+
+    /// [`Emitter::seal_for`] under another source than the emitter's: the audit machine (S2) emits the facts of the
+    /// stations it opened (S3) in its own chain, each saying `device` (AU-5).
+    pub fn seal_from(
+        &mut self,
+        source: Source,
+        team: Team,
+        draft: Draft,
+        seen: Time,
+    ) -> Result<Sealed, SealError> {
         let mut record = Record {
             id: Ulid::new(seen),
             severity: draft.fact.severity(),
@@ -342,7 +360,7 @@ impl Emitter {
             at: draft.at,
             seen,
             team,
-            source: self.source,
+            source,
             emitter: EmitterRef {
                 device: self.device.clone(),
                 seq: self.chain.seq + 1,

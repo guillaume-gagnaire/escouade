@@ -161,6 +161,11 @@ escouade_command::commands! {
         // The audit of the stations (AU-4): what this device sends of itself.
         commands::team_audit,
         commands::team_audit_switch,
+        // The audit machine (AU-5): its outputs on the core's machine, what it did, the exports of verify.
+        commands::team_audit_machine,
+        commands::team_audit_machine_set,
+        commands::team_audit_exports,
+        commands::team_audit_server_key,
         commands::team_settings,
         commands::team_settings_check,
         commands::team_settings_propose,

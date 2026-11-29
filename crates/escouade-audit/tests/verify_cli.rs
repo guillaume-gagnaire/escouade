@@ -35,10 +35,15 @@ fn a_whole_export_verifies_with_its_keys_and_its_checkpoints() {
         "export.jsonl",
     ]);
     assert_eq!(o.status.code(), Some(0), "{}", text(&o));
+    let out = String::from_utf8_lossy(&o.stdout);
+    let mut lines = out.lines();
     assert_eq!(
-        String::from_utf8_lossy(&o.stdout).trim(),
-        "7 events, 2 emitters, whole chains, 0 problems"
+        lines.next(),
+        Some("7 events, 2 emitters, whole chains, 0 problems")
     );
+    // What it does not prove follows (§5.5).
+    assert!(out.contains("What this check does not prove"), "{out}");
+    assert!(out.contains("MLS commit"), "{out}");
 }
 
 #[test]

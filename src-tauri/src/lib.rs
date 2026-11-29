@@ -397,6 +397,9 @@ mod team_settings;
 mod teamaudit;
 #[cfg(test)]
 mod teamaudit_tests;
+mod teamauditor;
+#[cfg(test)]
+mod teamauditor_tests;
 mod teamboard;
 mod teamcosts;
 #[cfg(test)]

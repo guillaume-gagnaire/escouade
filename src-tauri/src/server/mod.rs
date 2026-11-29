@@ -10,6 +10,9 @@
 //! - `escouade-server devices [list]`, `devices revoke <id>`: the paired devices;
 //! - `escouade-server team pair <serveur> <CODE> [--name <nom>]` (OE-1): the machine enters a team as a machine of the
 //!   team (the role of service), by the short code an administrator shows (`teampair`);
+//! - `escouade-server team audit [on|off|status|export <dossier>]` (AU-5): the audit machine of the teams it emits the
+//!   audit of, to the outputs of the team server's options (`--audit-file`, `--audit-stdout`, `--audit-syslog`,
+//!   `--audit-syslog-ca`, `--audit-cef`), the server's keys inscribed (`--server-key`): `teamauditor.rs`;
 //! - `escouade-server team overseer [on|off|status] [--model <modèle>] [--engine <harness>]` (OE-3): the team's Overseer
 //!   on this machine of the team, turned on or off in its setting (`teams/overseer.json`, read again by a server that
 //!   runs), and what the server says of it (`teams/overseer.status.json`): running under the lease, or waiting;
@@ -164,6 +167,9 @@ pub enum Command {
         server: String,
         code: String,
     },
+    /// `team audit [on|off|status|export <dossier>]` (AU-5): the audit machine of the teams this machine emits the
+    /// audit of, its outputs by the server's options (`--audit-file`, `--audit-stdout`, `--audit-syslog`…).
+    TeamAudit(TeamAuditCommand),
     /// `team overseer [on|off|status]` (OE-3): the team's Overseer on this machine.
     TeamOverseer(OverseerCommand),
     /// `connector pair <nom>` (RP-4): a connector's pairing code.
@@ -174,6 +180,17 @@ pub enum Command {
     ConnectorRemove(String),
     Version,
     Help,
+}
+
+/// What `escouade-server team audit` asks (AU-5).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TeamAuditCommand {
+    /// Switched on, to the outputs given.
+    On,
+    Off,
+    Status,
+    /// The keys and the checkpoints of `escouade-audit verify`, copied into this folder.
+    Export(PathBuf),
 }
 
 /// What `escouade-server team overseer` asks (OE-3).
@@ -233,8 +250,36 @@ pub struct Args {
     pub json: bool,
     /// The connectors' entry (RP-4): `--connector-listen`, its certificate, its address.
     pub connector: ConnectorArgs,
+    /// `team audit`'s outputs (`--audit-file`, `--audit-stdout`, `--audit-syslog`, `--audit-syslog-ca`, `--audit-cef`)
+    /// and the server's keys to inscribe (`--server-key server-…:ed25519:…`, AU-5).
+    pub audit: escouade_audit::OutputConfig,
+    pub server_keys: std::collections::BTreeMap<String, String>,
+    /// An option of `team audit` was given.
+    pub audit_flags: bool,
     /// `team overseer --engine … --model …` (OE-3).
     pub overseer: OverseerArgs,
+}
+
+/// `--server-key`: `server-<16 hex>:ed25519:<base64>`, as `escouade-team-server audit-key` prints its two lines, or the
+/// file of keys it prints (`{"keys": {…}}`).
+fn server_keys_of(v: &str) -> std::result::Result<Vec<(String, String)>, String> {
+    if let Ok(text) = std::fs::read_to_string(v) {
+        #[derive(serde::Deserialize)]
+        struct File {
+            keys: std::collections::BTreeMap<String, String>,
+        }
+        let f: File = serde_json::from_str(&text).map_err(|e| format!("{v}: {e}"))?;
+        return Ok(f.keys.into_iter().collect());
+    }
+    match v.split_once(':') {
+        Some((emitter, public)) if emitter.starts_with("server-") && public.starts_with("ed25519:") => {
+            Ok(vec![(emitter.to_string(), public.to_string())])
+        }
+        _ => Err(tr!(
+            "--server-key attend server-…:ed25519:… (escouade-team-server audit-key), ou le fichier de clés qu’il affiche",
+            "--server-key needs server-…:ed25519:… (escouade-team-server audit-key), or the keys' file it prints"
+        )),
+    }
 }
 
 /// Where an option came from: the command line wins over its variable.
@@ -301,6 +346,9 @@ pub fn parse_with(
         socket: None,
         json: false,
         connector: ConnectorArgs::default(),
+        audit: Default::default(),
+        server_keys: Default::default(),
+        audit_flags: false,
         overseer: OverseerArgs::default(),
     };
     if let Some(v) = var(CONNECTOR_LISTEN_VAR) {
@@ -405,6 +453,31 @@ pub fn parse_with(
             "--endpoint" => out.endpoint = Some(value("--endpoint")?),
             "--qr" => out.qr = true,
             "--name" => out.name = Some(value("--name")?),
+            "--audit-file" => {
+                out.audit_flags = true;
+                out.audit.file = Some(PathBuf::from(value("--audit-file")?));
+            }
+            "--audit-stdout" => {
+                out.audit_flags = true;
+                out.audit.stdout = true;
+            }
+            "--audit-syslog" => {
+                out.audit_flags = true;
+                out.audit.syslog = Some(value("--audit-syslog")?);
+            }
+            "--audit-syslog-ca" => {
+                out.audit_flags = true;
+                out.audit.syslog_ca = Some(PathBuf::from(value("--audit-syslog-ca")?));
+            }
+            "--audit-cef" => {
+                out.audit_flags = true;
+                out.audit.cef = true;
+            }
+            "--server-key" => {
+                out.audit_flags = true;
+                out.server_keys
+                    .extend(server_keys_of(&value("--server-key")?)?);
+            }
             "--model" => out.overseer.model = Some(value("--model")?),
             "--engine" => out.overseer.engine = Some(value("--engine")?),
             "--to" => {
@@ -452,6 +525,18 @@ pub fn parse_with(
         ["phone", "off"] => Command::Phone(PhoneCommand::Off),
         ["phone", "add", name] => Command::Phone(PhoneCommand::Add(name.to_string())),
         ["phone", "remove", id] => Command::Phone(PhoneCommand::Remove(id.to_string())),
+        ["team", "audit"] | ["team", "audit", "on"] => Command::TeamAudit(TeamAuditCommand::On),
+        ["team", "audit", "off"] => Command::TeamAudit(TeamAuditCommand::Off),
+        ["team", "audit", "status"] => Command::TeamAudit(TeamAuditCommand::Status),
+        ["team", "audit", "export", dir] => {
+            Command::TeamAudit(TeamAuditCommand::Export(PathBuf::from(dir)))
+        }
+        ["team", "audit", ..] => {
+            return Err(tr!(
+                "team audit [on|off|status|export DOSSIER] (escouade-server team audit --audit-syslog tls://siem.acme.fr:6514)",
+                "team audit [on|off|status|export FOLDER] (escouade-server team audit --audit-syslog tls://siem.acme.fr:6514)"
+            ))
+        }
         ["team", "pair", server, code] => Command::TeamPair {
             server: server.to_string(),
             code: code.to_string(),
@@ -535,6 +620,12 @@ pub fn parse_with(
     }
     if out.qr && out.command != Command::Pair {
         return Err(tr!("--qr va avec « pair »", "--qr goes with “pair”"));
+    }
+    if out.audit_flags && out.command != Command::TeamAudit(TeamAuditCommand::On) {
+        return Err(tr!(
+            "--audit-file, --audit-stdout, --audit-syslog, --audit-syslog-ca, --audit-cef et --server-key vont avec « team audit »",
+            "--audit-file, --audit-stdout, --audit-syslog, --audit-syslog-ca, --audit-cef and --server-key go with “team audit”"
+        ));
     }
     if out.name.is_some() && !matches!(out.command, Command::TeamPair { .. }) {
         return Err(tr!(
@@ -697,6 +788,7 @@ pub fn help() -> String {
          escouade-server config             la mise à jour automatique et son canal (automatic on|off, channel stable|beta)\n  \
          escouade-server phone              le tunnel WireGuard du téléphone (on [PORT], off, add NOM [--endpoint HÔTE], remove ID)\n  \
          escouade-server team pair SERVEUR CODE  entre dans une équipe comme machine de l’équipe, par le code que montre un administrateur (--name NOM : son nom ici)\n  \
+         escouade-server team audit         la machine d’audit de l’équipe : allumée vers --audit-file FICHIER, --audit-stdout, --audit-syslog tls://HÔTE:PORT [--audit-syslog-ca PEM] [--audit-cef] ; --server-key server-…:ed25519:… (escouade-team-server audit-key) ; off, status, export DOSSIER (les clés et les points de contrôle d’escouade-audit verify)\n  \
          escouade-server team overseer      allume l’Overseer d’équipe sur cette machine de l’équipe (off : l’éteint ; status : ce qu’il fait ; --model MODÈLE, haiku par défaut ; --engine HARNESS, claude par défaut)\n  \
          escouade-server via HÔTE PORT      le ProxyCommand de ssh par la porte (ProxyCommand=\"escouade-server via %h %p\")\n  \
          escouade-server connector pair NOM le code d’appairage d’un connecteur du réseau privé (8 lettres, 10 min, une fois)\n  \
@@ -734,6 +826,7 @@ pub fn help() -> String {
          escouade-server config             the automatic update and its channel (automatic on|off, channel stable|beta)\n  \
          escouade-server phone              the phone's WireGuard tunnel (on [PORT], off, add NAME [--endpoint HOST], remove ID)\n  \
          escouade-server team pair SERVER CODE  enters a team as a machine of the team, by the code an administrator shows (--name NAME: its name here)\n  \
+         escouade-server team audit         the team's audit machine: on to --audit-file FILE, --audit-stdout, --audit-syslog tls://HOST:PORT [--audit-syslog-ca PEM] [--audit-cef]; --server-key server-…:ed25519:… (escouade-team-server audit-key); off, status, export FOLDER (the keys and the checkpoints of escouade-audit verify)\n  \
          escouade-server team overseer      turns the team's Overseer on, on this machine of the team (off: turns it off; status: what it does; --model MODEL, haiku by default; --engine HARNESS, claude by default)\n  \
          escouade-server via HOST PORT      ssh's ProxyCommand through the gate (ProxyCommand=\"escouade-server via %h %p\")\n  \
          escouade-server connector pair NAME  a pairing code for a connector of the private network (8 letters, 10 min, once)\n  \
@@ -849,6 +942,7 @@ pub fn main_with(args: Vec<String>, web: Web) -> i32 {
         Command::Config { automatic, beta } => config(&args, *automatic, *beta),
         Command::Phone(what) => phone(&args, what),
         Command::TeamPair { server, code } => team_pair(&args, server, code),
+        Command::TeamAudit(what) => team_audit(&args, what),
         Command::TeamOverseer(what) => team_overseer(&args, *what),
         Command::ConnectorPair(name) => connector_pair(&args, name),
         Command::Connectors => connectors(&args),
@@ -907,6 +1001,162 @@ fn team_pair(args: &Args, server: &str, code: &str) -> Result<()> {
         )
     );
     Ok(())
+}
+
+/// `team audit …` (AU-5): the audit machine's setting for every team this machine emits the audit of
+/// (`teams/audit-machine.json`), read by the server at its next pass (15 s): switched on, it writes « l'audit est
+/// allumé » in the team's journal, which every member sees. `status` says what each team's machine did last; `export`
+/// copies the keys and the checkpoints `escouade-audit verify` takes.
+fn team_audit(args: &Args, what: &TeamAuditCommand) -> Result<()> {
+    use crate::teamauditor::{load_status, save_config, team_dir, MachineConfig, CONFIG_FILE};
+    let data = data_of(args)?;
+    let teams = data.root().join("teams");
+    let running = status::read(&data)
+        .is_some_and(|s| status::healthy(&s, crate::model::now_ms(), status::alive).is_ok());
+    let read_global = || -> MachineConfig {
+        std::fs::read(teams.join(CONFIG_FILE))
+            .ok()
+            .and_then(|b| serde_json::from_slice(&b).ok())
+            .unwrap_or_default()
+    };
+    match what {
+        TeamAuditCommand::On => {
+            let mut config = read_global();
+            if args.audit.is_on() {
+                config.outputs = args.audit.clone();
+            }
+            config.on = true;
+            config.server_keys.extend(args.server_keys.clone());
+            save_config(&teams, None, &config).map_err(|e| anyhow::anyhow!(e))?;
+            println!(
+                "{}",
+                tr!(
+                    "L’audit de l’équipe est réglé sur cette machine : {outputs}.\n\nAu prochain passage du serveur (15 s), « l’audit est allumé » s’écrit au journal de l’équipe, que voit chaque membre dans Réglages › Équipe › Audit. La machine émet alors les faits nommés de l’équipe et ceux des postes, ancrés au journal du serveur, et un point de contrôle de sa tête chaque heure.",
+                    "The team's audit is set on this machine: {outputs}.\n\nAt the server's next pass (15 s), “the audit is on” is written in the team's journal, which every member sees in Settings › Team › Audit. The machine then emits the team's named facts and the stations', anchored to the server's journal, and a checkpoint of its head every hour.",
+                    outputs = outputs_text(&config.outputs)
+                )
+            );
+            if !running {
+                println!(
+                    "\n{}",
+                    tr!(
+                        "Aucun serveur ne tourne sur ce dossier : l’audit partira quand « escouade-server » sera lancé.",
+                        "No server runs on this folder: the audit goes once “escouade-server” is started."
+                    )
+                );
+            }
+            Ok(())
+        }
+        TeamAuditCommand::Off => {
+            let mut config = read_global();
+            config.on = false;
+            save_config(&teams, None, &config).map_err(|e| anyhow::anyhow!(e))?;
+            println!(
+                "{}",
+                tr!(
+                    "L’audit de l’équipe s’éteint au prochain passage : son dernier point de contrôle part, puis « l’audit est éteint » s’écrit au journal.",
+                    "The team's audit goes off at the next pass: its last checkpoint goes, then “the audit is off” is written in the journal."
+                )
+            );
+            Ok(())
+        }
+        TeamAuditCommand::Status => {
+            let all = load_status(&teams);
+            if all.is_empty() {
+                println!(
+                    "{}",
+                    tr!(
+                        "Aucune équipe dont cette machine émet l’audit, ou le serveur n’a pas encore tourné.",
+                        "No team this machine emits the audit of, or the server has not run yet."
+                    )
+                );
+            }
+            for (team, s) in all {
+                println!(
+                    "{team}: {}",
+                    if s.emitting {
+                        tr!(
+                            "émet ({events} événements, {waiting} en attente, chaîne n° {seq}) vers {outputs}",
+                            "emits ({events} events, {waiting} waiting, chain #{seq}) to {outputs}",
+                            events = s.events,
+                            waiting = s.waiting,
+                            seq = s.seq,
+                            outputs = s.outputs.join(", ")
+                        )
+                    } else if s.emitter {
+                        tr!("éteint", "off")
+                    } else {
+                        tr!(
+                            "n’émet pas : l’audit de cette équipe est tenu par un autre appareil",
+                            "does not emit: another device holds this team's audit"
+                        )
+                    }
+                );
+                if !s.unfollowed.is_empty() {
+                    println!(
+                        "  {}",
+                        tr!(
+                            "{n} projets sur {of} ne sont pas suivis : la machine d’audit n’y a pas accès ({names})",
+                            "{n} projects of {of} are not followed: the audit machine has no access to them ({names})",
+                            n = s.unfollowed.len(),
+                            of = s.projects,
+                            names = s.unfollowed.join(", ")
+                        )
+                    );
+                }
+                for f in &s.failing {
+                    println!("  {f}");
+                }
+                if let Some(e) = &s.error {
+                    println!("  {e}");
+                }
+            }
+            Ok(())
+        }
+        TeamAuditCommand::Export(dir) => {
+            std::fs::create_dir_all(dir)?;
+            let mut copied = 0;
+            for team in load_status(&teams).keys() {
+                for (file, to) in [("keys.json", "keys"), ("checkpoints.jsonl", "checkpoints")] {
+                    let from = team_dir(&teams, team).join(file);
+                    if from.exists() {
+                        let ext = if to == "keys" { "json" } else { "jsonl" };
+                        std::fs::copy(&from, dir.join(format!("{team}-{to}.{ext}")))?;
+                        copied += 1;
+                    }
+                }
+            }
+            if copied == 0 {
+                bail!(tr!(
+                    "rien à exporter : la machine n’a pas encore émis l’audit d’une équipe",
+                    "nothing to export: the machine has not emitted a team's audit yet"
+                ));
+            }
+            println!(
+                "{}",
+                tr!(
+                    "Exporté dans {dir} : pour chaque équipe, ses clés (escouade-audit verify --keys) et ses points de contrôle (--checkpoints).",
+                    "Exported into {dir}: for each team, its keys (escouade-audit verify --keys) and its checkpoints (--checkpoints).",
+                    dir = dir.display()
+                )
+            );
+            Ok(())
+        }
+    }
+}
+
+fn outputs_text(o: &escouade_audit::OutputConfig) -> String {
+    let mut out = Vec::new();
+    if let Some(f) = &o.file {
+        out.push(f.display().to_string());
+    }
+    if o.stdout {
+        out.push(tr!("la sortie standard", "the standard output"));
+    }
+    if let Some(s) = &o.syslog {
+        out.push(format!("syslog {s}{}", if o.cef { " (CEF)" } else { "" }));
+    }
+    out.join(", ")
 }
 
 /// `team overseer [on|off|status]` (OE-3): the machine's setting of its team's Overseer written (a server that runs

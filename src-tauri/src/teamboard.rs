@@ -366,6 +366,8 @@ impl Core {
         tauri::async_runtime::spawn(self.clone().team_overseer_loop());
         // The costs of the teams (TS-16): their totals once an hour, their budgets weighed.
         self.start_team_costs();
+        // The audit machine (AU-5): its pass every 15 s, for the teams this device emits the audit of.
+        self.start_team_auditor();
     }
 
     pub(crate) fn teams_link(&self) -> Option<Arc<Teams>> {

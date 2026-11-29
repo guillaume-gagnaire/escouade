@@ -690,6 +690,300 @@ fn two_events_of_one_entry_of_different_encrypted_bytes_are_found() {
     );
 }
 
+/// The server's `stream.written` and the machine's named event of entry `n` of `stream`, of the same bytes.
+fn both_of(
+    server: &mut Emitter,
+    machine: &mut Emitter,
+    stream: &str,
+    n: u64,
+    at: i64,
+) -> (String, String) {
+    let anchor = Anchor {
+        stream: Token::new(stream).unwrap(),
+        n,
+        epoch: 0,
+        ct: Digest::of(format!("entry {n}").as_bytes()),
+    };
+    let s1 = server
+        .seal(
+            Draft {
+                fact: Fact::StreamWritten {
+                    actor: Actor {
+                        device: Some(Id::new("d-77e0").unwrap()),
+                        ..Default::default()
+                    },
+                    target: StreamTarget {
+                        stream: Token::new(stream).unwrap(),
+                    },
+                    detail: Nothing {},
+                },
+                at: Time::from_millis(at),
+                anchor: Some(anchor.clone()),
+            },
+            Time::from_millis(at),
+        )
+        .unwrap()
+        .line;
+    let s2 = machine
+        .seal(
+            Draft {
+                fact: sample("killswitch.raised", 0),
+                at: Time::from_millis(at),
+                anchor: Some(anchor),
+            },
+            Time::from_millis(at + 500),
+        )
+        .unwrap()
+        .line;
+    (s1, s2)
+}
+
+#[test]
+fn the_server_and_the_machine_cross_check_and_an_event_removed_changed_or_invented_is_found() {
+    let mut server = Emitter::new(
+        key(3),
+        Id::new("srv-1").unwrap(),
+        Source::Server,
+        team(),
+        Chain::default(),
+    );
+    let mut machine = emitter(1, "d-0b5e");
+    let (mut s1, mut s2) = (Vec::new(), Vec::new());
+    for n in 1..=5 {
+        let (a, b) = both_of(
+            &mut server,
+            &mut machine,
+            "escouade.breaker",
+            n,
+            T0 + n as i64 * 1_000,
+        );
+        s1.push(a);
+        s2.push(b);
+    }
+    let mut keys = keys_of(&machine);
+    keys.insert("srv-1", server.public_key().key().unwrap());
+    let all =
+        |s1: &[String], s2: &[String]| -> Vec<String> { s1.iter().chain(s2).cloned().collect() };
+
+    // Green: every entry said by both.
+    let r = verify::verify(places(&all(&s1, &s2)), Some(&keys), vec![]);
+    assert!(r.ok(), "{r}");
+    assert_eq!(r.crossed, 5);
+    assert!(r.to_string().contains("5 entries cross-checked"), "{r}");
+
+    // The server's entry 3 taken out of its export (its chain says it, and the machine's event is alone).
+    let mut s1_less = s1.clone();
+    s1_less.remove(2);
+    let r = verify::verify(places(&all(&s1_less, &s2)), Some(&keys), vec![]);
+    assert!(
+        r.findings.iter().any(|f| f.problem
+            == Problem::NoServerEntry {
+                stream: "escouade.breaker".into(),
+                n: 3
+            }),
+        "{r}"
+    );
+
+    // The machine's event of entry 2 taken away: the server says an entry the machine does not.
+    let mut s2_less = s2.clone();
+    s2_less.remove(1);
+    let r = verify::verify(places(&all(&s1, &s2_less)), Some(&keys), vec![]);
+    assert!(
+        r.findings.iter().any(|f| f.problem
+            == Problem::NoMachineEvent {
+                stream: "escouade.breaker".into(),
+                n: 2
+            }),
+        "{r}"
+    );
+
+    // The machine's event of entry 4 changed to other bytes, signed again by a machine taken over: its fingerprint is
+    // not the server's.
+    let mut forger = emitter(1, "d-0b5e");
+    let mut s2_forged = Vec::new();
+    for n in 1..=5u64 {
+        let ct = if n == 4 {
+            "something else".to_owned()
+        } else {
+            format!("entry {n}")
+        };
+        s2_forged.push(
+            forger
+                .seal(
+                    Draft {
+                        fact: sample("killswitch.raised", 0),
+                        at: Time::from_millis(T0),
+                        anchor: Some(Anchor {
+                            stream: Token::new("escouade.breaker").unwrap(),
+                            n,
+                            epoch: 0,
+                            ct: Digest::of(ct.as_bytes()),
+                        }),
+                    },
+                    Time::from_millis(T0 + 500),
+                )
+                .unwrap()
+                .line,
+        );
+    }
+    let r = verify::verify(places(&all(&s1, &s2_forged)), Some(&keys), vec![]);
+    assert_eq!(
+        r.findings.iter().map(|f| &f.problem).collect::<Vec<_>>(),
+        [&Problem::Anchor {
+            stream: "escouade.breaker".into(),
+            n: 4
+        }],
+        "{r}"
+    );
+
+    // An event invented between two entries the server says: the machine names an entry 3 of a stream where the
+    // server wrote 2 and 4 only.
+    let mut liar = emitter(1, "d-0b5e");
+    let mut s1_gap = Vec::new();
+    let mut s2_lie = Vec::new();
+    let mut honest = Emitter::new(
+        key(3),
+        Id::new("srv-1").unwrap(),
+        Source::Server,
+        team(),
+        Chain::default(),
+    );
+    for n in [2u64, 3, 4] {
+        let (a, b) = both_of(&mut honest, &mut liar, "team", n, T0);
+        if n != 3 {
+            s1_gap.push(a);
+        }
+        s2_lie.push(b);
+    }
+    let mut keys2 = keys_of(&liar);
+    keys2.insert("srv-1", honest.public_key().key().unwrap());
+    let r = verify::verify(places(&all(&s1_gap, &s2_lie)), Some(&keys2), vec![]);
+    assert!(
+        r.findings.iter().any(|f| f.problem
+            == Problem::NoServerEntry {
+                stream: "team".into(),
+                n: 3
+            }),
+        "{r}"
+    );
+
+    // The machine more than an hour behind: the server's entries past its last event are said.
+    let mut late = Emitter::new(
+        key(3),
+        Id::new("srv-1").unwrap(),
+        Source::Server,
+        team(),
+        Chain::default(),
+    );
+    let mut m = emitter(1, "d-0b5e");
+    let (a1, b1) = both_of(&mut late, &mut m, "team", 1, T0);
+    let (a2, _) = both_of(&mut late, &mut m, "team", 2, T0 + 1_000);
+    let (a3, b3) = both_of(&mut late, &mut m, "escouade.setting", 1, T0 + 3 * 3_600_000);
+    let mut keys3 = keys_of(&m);
+    keys3.insert("srv-1", late.public_key().key().unwrap());
+    let r = verify::verify(places(&[a1, a2, a3, b1, b3]), Some(&keys3), vec![]);
+    assert!(
+        r.findings.iter().any(|f| f.problem
+            == Problem::NoMachineEvent {
+                stream: "team".into(),
+                n: 2
+            }),
+        "{r}"
+    );
+}
+
+#[test]
+fn the_list_of_keys_the_machine_exports_is_signed_and_a_key_changed_is_refused() {
+    let machine = emitter(1, "d-0b5e");
+    let mut keys = std::collections::BTreeMap::new();
+    keys.insert("d-0b5e".to_owned(), machine.public_key());
+    keys.insert(
+        "server-0011223344556677".to_owned(),
+        PublicKey::of(&key(3).verifying_key()),
+    );
+    let json = verify::Keys::export(&keys, Some(("d-0b5e", machine.key())));
+    let read = verify::Keys::parse(&json).unwrap();
+    assert_eq!(read.devices().count(), 2);
+    // Unsigned, as the server's own list (`escouade-team-server audit-key`): read too.
+    assert!(verify::Keys::parse(&verify::Keys::export(&keys, None)).is_ok());
+    // A key swapped after the signature.
+    let swapped = json.replace(
+        PublicKey::of(&key(3).verifying_key()).as_str(),
+        PublicKey::of(&key(4).verifying_key()).as_str(),
+    );
+    assert!(verify::Keys::parse(&swapped)
+        .unwrap_err()
+        .contains("does not hold"));
+    // Signed by a key it does not hold.
+    let mut v: Value = serde_json::from_str(&json).unwrap();
+    v["by"] = json!("d-other");
+    assert!(verify::Keys::parse(&v.to_string())
+        .unwrap_err()
+        .contains("does not hold"));
+    // The limits are said.
+    assert!(verify::LIMITS.iter().any(|l| l.contains("MLS")));
+}
+
+#[test]
+fn the_outputs_write_one_chain_to_every_output_and_a_station_fact_says_its_source() {
+    let dir = tempfile::tempdir().unwrap();
+    let config = crate::OutputConfig {
+        file: Some(dir.path().join("out").join("audit.jsonl")),
+        ..Default::default()
+    };
+    std::fs::create_dir_all(dir.path().join("out")).unwrap();
+    let mut o = crate::Outputs::open(
+        &config,
+        &dir.path().join("buf"),
+        crate::outputs::Signer {
+            key: key(1),
+            device: Id::new("d-0b5e").unwrap(),
+            source: Source::Machine,
+            team: team(),
+        },
+        "2.3.0",
+        Limits::default(),
+    )
+    .unwrap();
+    o.push(
+        Source::Machine,
+        team(),
+        draft(sample("settings.changed", 0), T0),
+    )
+    .unwrap();
+    o.push(Source::Device, team(), draft(sample("lock.refused", 0), T0))
+        .unwrap();
+    assert!(o.send(&team(), true).is_empty());
+    let text = std::fs::read_to_string(dir.path().join("out").join("audit.jsonl")).unwrap();
+    let lines: Vec<&str> = text.lines().collect();
+    assert_eq!(lines.len(), 2);
+    let v: Value = serde_json::from_str(lines[1]).unwrap();
+    assert_eq!(v["source"], "device");
+    assert_eq!(v["emitter"]["seq"], 2);
+    // Taken up where it stopped.
+    drop(o);
+    let o = crate::Outputs::open(
+        &config,
+        &dir.path().join("buf"),
+        crate::outputs::Signer {
+            key: key(1),
+            device: Id::new("d-0b5e").unwrap(),
+            source: Source::Machine,
+            team: team(),
+        },
+        "2.3.0",
+        Limits::default(),
+    )
+    .unwrap();
+    assert_eq!(o.chain().seq, 2);
+    // CEF without syslog is refused.
+    let bad = crate::OutputConfig {
+        cef: true,
+        ..Default::default()
+    };
+    assert!(bad.check().is_err());
+}
+
 #[test]
 fn an_event_over_8_kib_in_syslog_is_not_sealed() {
     let mut e = emitter(1, "d-0b5e");

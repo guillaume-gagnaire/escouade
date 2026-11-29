@@ -27,6 +27,7 @@ pub mod handoff;
 pub mod keychain;
 mod keyring;
 pub mod lease;
+pub mod machine;
 pub mod merge;
 pub mod overseer;
 pub mod pairing;

@@ -558,6 +558,10 @@ Elles agissent sur le cœur, quelle que soit la machine du client :
 - `target_cis`
 - `task_output` · téléphone
 - `team_audit`
+- `team_audit_exports`
+- `team_audit_machine`
+- `team_audit_machine_set`
+- `team_audit_server_key`
 - `team_audit_switch`
 - `team_breaker_lift`
 - `team_breaker_online`
@@ -1044,6 +1048,16 @@ La spec le décrit (« Escouade à distance › Ce qui change de machine »), av
 - **« Afficher dans l'Explorateur »** : `openProjectFolder` ouvre le panneau Fichiers sur un serveur ; `openPath` refuse un chemin du serveur ; les boutons des dossiers des données sont cachés.
 - **Les essais** : Rust (`server_moves_tests` : la liste des dossiers, ses bornes, le clone et ses refus, le logo en octets, les fichiers reçus et leur type, le clic d'une notification, les événements manqués ; `servers_tests` : un port relayé, le même port ou rien) ; Vitest (`server-moves.test.ts`, `servers/moves.test.ts`) ; e2e (`server-moves.spec.ts`, sur `escouade-server` derrière le faux `ssh`, aux deux tailles : un projet dans un dossier du serveur, un fichier joint, un fichier reçu et un script refusé, un port relayé, une notification nommée, la connexion d'un faux `codex login` relayée). Les crochets des e2e, en build de développement seulement : `ESCOUADE_BROWSE_HOME`, `ESCOUADE_DOWNLOADS_DIR`, `ESCOUADE_OPEN_LOG`, `ESCOUADE_ALERT_LOG`.
 - **Pas encore** : les serveurs de langage de l'éditeur à distance ; un Claude Code du poste qui pilote le serveur MCP du serveur ; les notifications sans contenu d'une stratégie (`servers.contentlessNotifications`, avec les espaces, MS-5).
+
+### La machine d'audit de l'équipe, AU-5 (ESC-614, 2026-11-28) : `escouade-server team audit`
+
+La spec le décrit (« Le serveur d'équipe › L'audit vers un SIEM », *La machine d'audit*). Une machine de l'équipe (`escouade-server team pair`, OE-1) émet l'audit nommé de l'équipe et les faits des postes.
+
+- **`escouade-server team audit`** (ou `team audit on`), avec les options du serveur d'équipe : `--audit-file <chemin>`, `--audit-stdout`, `--audit-syslog tls://hôte:port` (ou `tcp://`), `--audit-syslog-ca <pem>`, `--audit-cef`, et `--server-key server-…:ed25519:…` (ce qu'affiche `escouade-team-server audit-key`, ou son fichier de clés). Ces options ne vont qu'avec `team audit`. La commande écrit `teams/audit-machine.json` du dossier de données ; le serveur qui tourne le lit à son passage suivant (toutes les 15 s, `ESCOUADE_TEAM_AUDIT_EVERY_MS` dans un build de développement) : il écrit « l'audit est allumé » au journal de chaque équipe dont il émet l'audit, puis émet. Elle dit si aucun serveur ne tourne sur le dossier.
+- **`team audit off`** : au passage suivant, le dernier point de contrôle part, puis « éteint ». **`team audit status`** : pour chaque équipe, s'il émet, combien d'événements, ce qui attend, le numéro de sa chaîne, les sorties qui ne répondent pas, et les projets qu'il ne suit pas. **`team audit export <dossier>`** : pour chaque équipe, `<équipe>-keys.json` (les clés de `escouade-audit verify --keys`, signées par la machine) et `<équipe>-checkpoints.jsonl` (`--checkpoints`).
+- **Ses fichiers**, sous `teams/` : `audit-machine.json` (le réglage de toutes les équipes, ou `audit/<équipe>/config.json` pour une seule, celui de Réglages › Équipe › Audit), `audit-machine-status.json` (ce que chaque équipe a fait au dernier passage), `audit/<équipe>/out/<sortie>/` (les tampons), `audit/<équipe>/keys.json` et `checkpoints.jsonl` (les exports). La clé qui signe ses événements est dans la base chiffrée de l'équipe, jamais en clair.
+- **Les commandes de la fenêtre** (`remoteapi/list.rs`, servies à un ordinateur) : `team_audit_machine` (Réglages › Équipe › Audit : allumé, par qui, ce qui sort ; pour l'appareil qui émet, ses sorties et ce qu'il a fait), `team_audit_machine_set` (seul l'appareil qui émet l'audit la règle), `team_audit_exports`, `team_audit_server_key` (un administrateur, ou l'appareil qui émet). Aucun outil du MCP.
+- **Les essais** : `server_tests` (la ligne de commande), `teamauditor_tests` (le poste d'administrateur qui émet, rattrape et s'éteint), `crates/escouade-team/tests/machine.rs`, e2e `tests/e2e/team-audit-machine.spec.ts` (un vrai `escouade-server` entré par `team pair`, `team audit --audit-syslog` vers un collecteur de test, `team audit export` puis `escouade-audit verify`).
 
 ### La mise à jour automatique du serveur (ESC-702, 2026-11-28)
 
