@@ -1958,6 +1958,8 @@ async fn pair(
         code: code.into(),
         name: name.into(),
         key: None,
+        public_key: None,
+        browser: None,
     })
     .await;
     match parse(&c.recv().await.expect("an answer to the pairing")) {
@@ -2253,6 +2255,8 @@ async fn pair_answer(api: &RemoteApi, code: &str) -> ToClient {
         code: code.into(),
         name: "Tablette".into(),
         key: None,
+        public_key: None,
+        browser: None,
     })
     .await;
     parse(&c.recv().await.expect("an answer to the pairing")).expect("a message of the protocol")
@@ -2276,6 +2280,8 @@ async fn pair_from(api: &Arc<RemoteApi>, from: std::net::IpAddr, code: &str) -> 
             code: code.into(),
             name: "Tablette".into(),
             key: None,
+            public_key: None,
+            browser: None,
         })
         .unwrap(),
     ))
@@ -2582,6 +2588,8 @@ fn pair_message(code: &str) -> ToServer {
         code: code.into(),
         name: "Tablette".into(),
         key: None,
+        public_key: None,
+        browser: None,
     }
 }
 
@@ -3675,6 +3683,484 @@ async fn the_server_s_update_is_asked_by_a_computer_alone_and_refused_to_a_phone
         let refused = phone.call(cmd, args).await;
         assert_eq!(code_of(&refused), Some(codes::SCOPE), "{cmd}: {refused:?}");
     }
+}
+
+// ---------- BC-2 (ESC-711): a browser's device, a key of WebCrypto and a signed challenge ----------
+
+use crate::remoteapi::proof::tests::TestKey;
+use crate::remoteapi::proof::{self, Purpose};
+
+/// The `Host` and the `Origin` of the browser's page, as a tunnel on the port 8765 gives them.
+const PAGE_HOST: &str = "127.0.0.1:8765";
+const PAGE_ORIGIN: &str = "http://127.0.0.1:8765";
+
+/// A core whose API serves the browser's page (`--browser`), within `limits`.
+async fn browser_api(
+    name: &str,
+    limits: crate::remoteapi::server::Limits,
+) -> (PathBuf, Headless, Arc<RemoteApi>, String) {
+    let (dir, h, api, token) = served_within(name, limits).await;
+    api.serve_page(Some(test_page()));
+    (dir, h, api, token)
+}
+
+/// A WebSocket of the page, from the loopback, with its `Origin` (`origin`) and the `headers` besides.
+async fn page_ws(api: &Arc<RemoteApi>, origin: &str, headers: &[(&'static str, &str)]) -> Handed {
+    let mut all = vec![("origin", origin)];
+    all.extend_from_slice(headers);
+    handed(api, Via::Loopback, ip("127.0.0.1"), PAGE_HOST, &all)
+        .await
+        .expect("the page's WebSocket opens")
+}
+
+fn browser_pair(code: &str, key: &TestKey) -> ToServer {
+    ToServer::Pair {
+        code: code.into(),
+        name: "Le portable de Camille".into(),
+        key: None,
+        public_key: Some(key.spki()),
+        browser: Some("Chromium".into()),
+    }
+}
+
+/// The browser `key` paired with a new code of `h`: its device.
+async fn paired_browser(
+    api: &Arc<RemoteApi>,
+    h: &Headless,
+    key: &TestKey,
+) -> remoteapi::devices::Device {
+    let code = remoteapi::pairing::create(&h.core.data, crate::model::now_ms()).unwrap();
+    let mut ws = page_ws(api, PAGE_ORIGIN, &[]).await;
+    match answer(&mut ws, &browser_pair(&code.text, key)).await {
+        ToClient::Paired { device, token, key } => {
+            assert!(token.is_empty(), "no token for a browser: {token}");
+            assert!(key.is_none());
+            device
+        }
+        other => panic!("{other:?}"),
+    }
+}
+
+fn prove_message(device: &str, forget: bool) -> ToServer {
+    ToServer::Prove {
+        version: VERSION.into(),
+        device: device.into(),
+        session: None,
+        forget,
+    }
+}
+
+/// The challenge the server sends to `Prove` for `device`.
+async fn challenge_of(ws: &mut Handed, device: &str, forget: bool) -> String {
+    match answer(ws, &prove_message(device, forget)).await {
+        ToClient::Challenge { challenge } => challenge,
+        other => panic!("no challenge: {other:?}"),
+    }
+}
+
+/// The proof of `challenge` by `key` for `device`, signed for `origin`.
+fn proof_of(
+    key: &TestKey,
+    purpose: Purpose,
+    challenge: &str,
+    origin: &str,
+    device: &str,
+) -> ToServer {
+    let message = proof::message(purpose, challenge, origin, device, VERSION);
+    ToServer::Proof {
+        challenge: challenge.into(),
+        signature: key.sign(&message),
+    }
+}
+
+fn token_refused(a: &ToClient) -> bool {
+    matches!(a, ToClient::Refused { code, .. } if code == codes::TOKEN)
+}
+
+/// A browser pairs by its public key, without a token given or kept; it connects by signing the challenge of its
+/// connection, and is served; the list says it is a browser's and keeps its key, never a token.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_browser_pairs_by_its_public_key_and_connects_by_a_signed_challenge() {
+    let (_dir, h, api, _token) = browser_api("remote-browser-pair", Default::default()).await;
+    let key = TestKey::new();
+    let device = paired_browser(&api, &h, &key).await;
+    let browser = device.browser.clone().expect("a browser's device");
+    assert_eq!(browser.public_key, key.spki());
+    assert_eq!(browser.name, "Chromium");
+    assert_eq!(browser.origin, PAGE_ORIGIN);
+    assert_eq!(device.scope, remoteapi::Scope::Computer);
+    assert_eq!(
+        device.kind().as_deref(),
+        Some("Navigateur · Chromium · 127.0.0.1:8765")
+    );
+    let list = std::fs::read_to_string(h.core.data.root().join(remoteapi::devices::FILE)).unwrap();
+    assert!(list.contains("\"publicKey\""), "{list}");
+    assert!(!list.contains("\"token\""), "{list}");
+    // Its challenge signed: welcome, and it is served.
+    let mut ws = page_ws(&api, PAGE_ORIGIN, &[]).await;
+    let challenge = challenge_of(&mut ws, &device.id, false).await;
+    let welcome = answer(
+        &mut ws,
+        &proof_of(&key, Purpose::Connect, &challenge, PAGE_ORIGIN, &device.id),
+    )
+    .await;
+    let ToClient::Welcome { device: name, .. } = &welcome else {
+        panic!("{welcome:?}")
+    };
+    assert_eq!(name, "Le portable de Camille");
+    let pong = answer(&mut ws, &ToServer::Ping { id: 7 }).await;
+    assert!(matches!(pong, ToClient::Pong { id: 7 }), "{pong:?}");
+    // No token finds it.
+    assert!(api.devices().find("").is_none());
+}
+
+/// A challenge serves once, for its connection, its origin and its life alone: a proof replayed on another
+/// connection, signed for another origin, by another key or for another purpose, or answered late, is refused; late
+/// apart (`challenge`), its device still good.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_challenge_replayed_late_of_another_connection_or_another_origin_is_refused() {
+    let limits = crate::remoteapi::server::Limits {
+        challenge: Duration::from_millis(400),
+        ..Default::default()
+    };
+    let (_dir, h, api, _token) = browser_api("remote-browser-refused", limits).await;
+    let key = TestKey::new();
+    let device = paired_browser(&api, &h, &key).await;
+    // A proof that passed, kept.
+    let mut first = page_ws(&api, PAGE_ORIGIN, &[]).await;
+    let challenge = challenge_of(&mut first, &device.id, false).await;
+    let kept = proof_of(&key, Purpose::Connect, &challenge, PAGE_ORIGIN, &device.id);
+    let a = answer(&mut first, &kept).await;
+    assert!(matches!(a, ToClient::Welcome { .. }), "{a:?}");
+    // Replayed on another connection, whose challenge is another: refused.
+    let mut again = page_ws(&api, PAGE_ORIGIN, &[]).await;
+    let _theirs = challenge_of(&mut again, &device.id, false).await;
+    let a = answer(&mut again, &kept).await;
+    assert!(token_refused(&a), "replayed: {a:?}");
+    // Signed for another origin (the page of another port), by another key, for another purpose: refused.
+    let other_key = TestKey::new();
+    for (what, signer, purpose, origin) in [
+        (
+            "another origin",
+            &key,
+            Purpose::Connect,
+            "http://127.0.0.1:5173",
+        ),
+        ("another key", &other_key, Purpose::Connect, PAGE_ORIGIN),
+        ("another purpose", &key, Purpose::Forget, PAGE_ORIGIN),
+    ] {
+        let mut ws = page_ws(&api, PAGE_ORIGIN, &[]).await;
+        let c = challenge_of(&mut ws, &device.id, false).await;
+        let a = answer(&mut ws, &proof_of(signer, purpose, &c, origin, &device.id)).await;
+        assert!(token_refused(&a), "{what}: {a:?}");
+    }
+    // Not from the page (the window's own origin): no challenge at all.
+    let mut other = handed(
+        &api,
+        Via::Loopback,
+        ip("127.0.0.1"),
+        PAGE_HOST,
+        &[("origin", "tauri://localhost")],
+    )
+    .await
+    .unwrap();
+    let a = answer(&mut other, &prove_message(&device.id, false)).await;
+    assert!(token_refused(&a), "not the page: {a:?}");
+    // Answered past its life: refused, said when the challenge ends.
+    let mut late = page_ws(&api, PAGE_ORIGIN, &[]).await;
+    let c = challenge_of(&mut late, &device.id, false).await;
+    tokio::time::sleep(Duration::from_millis(800)).await;
+    let late_proof = proof_of(&key, Purpose::Connect, &c, PAGE_ORIGIN, &device.id);
+    let _ = late
+        .send(Message::text(serde_json::to_string(&late_proof).unwrap()))
+        .await;
+    let mut said = None;
+    while let Ok(Some(Ok(m))) = tokio::time::timeout(Duration::from_secs(10), late.next()).await {
+        if let Some(a) = parse(&m) {
+            said = Some(a);
+            break;
+        }
+    }
+    let said = said.expect("the refusal of a late answer");
+    // Refused apart: the key is still good, the client tries again with a new challenge.
+    assert_eq!(code_of(&said), Some(codes::CHALLENGE), "late: {said:?}");
+    assert!(
+        api.devices().holds(&device.id),
+        "a late answer revokes nothing"
+    );
+}
+
+/// A wrong proof counts as a failed handshake of its source, as a wrong token does: past them, that source's pairing
+/// codes are refused unread.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_wrong_signature_counts_as_a_failed_handshake_of_its_source() {
+    let limits = crate::remoteapi::server::Limits {
+        failures_per_minute: 3,
+        ..Default::default()
+    };
+    let (_dir, h, api, _token) = browser_api("remote-browser-failures", limits).await;
+    let key = TestKey::new();
+    let device = paired_browser(&api, &h, &key).await;
+    for _ in 0..3 {
+        let mut ws = page_ws(&api, PAGE_ORIGIN, &[]).await;
+        let c = challenge_of(&mut ws, &device.id, false).await;
+        let a = answer(
+            &mut ws,
+            &proof_of(
+                &TestKey::new(),
+                Purpose::Connect,
+                &c,
+                PAGE_ORIGIN,
+                &device.id,
+            ),
+        )
+        .await;
+        assert!(token_refused(&a), "{a:?}");
+    }
+    let code = remoteapi::pairing::create(&h.core.data, crate::model::now_ms()).unwrap();
+    let mut ws = page_ws(&api, PAGE_ORIGIN, &[]).await;
+    let a = answer(&mut ws, &browser_pair(&code.text, &TestKey::new())).await;
+    assert_eq!(reason_of(&a), Some("wait"), "{a:?}");
+}
+
+/// The devices of a token keep it, unchanged; a browser's device never comes with a token, nor is found by one; a
+/// device of a token never proves itself as a browser's; a browser's key pairs from the browser's page alone, never
+/// with a phone's, never when the page is off.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_device_of_a_key_never_comes_with_a_token_and_a_token_s_never_proves_itself() {
+    let (_dir, h, api, token) = browser_api("remote-browser-token", Default::default()).await;
+    let key = TestKey::new();
+    let device = paired_browser(&api, &h, &key).await;
+    // The device of a token connects as before.
+    let _phone = Client::connect(&api, &token).await;
+    // An empty token, the device's id or its public key as a token: refused.
+    let spki = key.spki();
+    for presented in ["", device.id.as_str(), spki.as_str()] {
+        let mut ws = page_ws(&api, PAGE_ORIGIN, &[]).await;
+        let a = answer(&mut ws, &hello_message(presented)).await;
+        assert!(token_refused(&a), "{presented}: {a:?}");
+    }
+    // With a token in the phone's header: no challenge.
+    let mut ws = page_ws(&api, PAGE_ORIGIN, &[(proto::DEVICE_HEADER, token.as_str())]).await;
+    let a = answer(&mut ws, &prove_message(&device.id, false)).await;
+    assert!(token_refused(&a), "{a:?}");
+    // A device of a token, presented as a browser's: no challenge.
+    let phone = id_of(&api, "Téléphone");
+    let mut ws = page_ws(&api, PAGE_ORIGIN, &[]).await;
+    let a = answer(&mut ws, &prove_message(&phone, false)).await;
+    assert!(token_refused(&a), "{a:?}");
+    // A browser's key from no page (no `Origin`), with a phone's key, or that is none: refused, the code waits.
+    let code = remoteapi::pairing::create(&h.core.data, crate::model::now_ms()).unwrap();
+    let mut no_page = handed(&api, Via::Loopback, ip("127.0.0.1"), PAGE_HOST, &[])
+        .await
+        .unwrap();
+    let a = answer(&mut no_page, &browser_pair(&code.text, &key)).await;
+    assert_eq!(reason_of(&a), Some("key"), "no page: {a:?}");
+    let mut both = browser_pair(&code.text, &key);
+    if let ToServer::Pair { key: k, .. } = &mut both {
+        *k = Some("AAAA".into());
+    }
+    let mut ws = page_ws(&api, PAGE_ORIGIN, &[]).await;
+    let a = answer(&mut ws, &both).await;
+    assert_eq!(reason_of(&a), Some("key"), "with a phone's key: {a:?}");
+    let mut none = browser_pair(&code.text, &key);
+    if let ToServer::Pair { public_key, .. } = &mut none {
+        *public_key = Some("bm90IGEga2V5".into());
+    }
+    let mut ws = page_ws(&api, PAGE_ORIGIN, &[]).await;
+    let a = answer(&mut ws, &none).await;
+    assert_eq!(reason_of(&a), Some("key"), "no key: {a:?}");
+    assert!(remoteapi::pairing::waiting_until(&h.core.data, crate::model::now_ms()).is_some());
+    // The page off (no `--browser`): its `Origin` is refused before the WebSocket, and no key is taken without it.
+    api.serve_page(None);
+    let mut ws = handed(&api, Via::Loopback, ip("127.0.0.1"), PAGE_HOST, &[])
+        .await
+        .unwrap();
+    let a = answer(&mut ws, &browser_pair(&code.text, &key)).await;
+    assert_eq!(reason_of(&a), Some("key"), "page off: {a:?}");
+}
+
+/// A browser's device revoked: its connection closes, and its next try is told when and by whom (to pair again).
+/// « Oublier ce serveur »: the device revoked at its own demand, by a proof made for it.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_browser_s_device_revoked_is_put_out_and_one_that_forgets_the_server_revokes_itself() {
+    let (_dir, h, api, _token) = browser_api("remote-browser-revoke", Default::default()).await;
+    let key = TestKey::new();
+    let device = paired_browser(&api, &h, &key).await;
+    let mut ws = page_ws(&api, PAGE_ORIGIN, &[]).await;
+    let c = challenge_of(&mut ws, &device.id, false).await;
+    let welcome = answer(
+        &mut ws,
+        &proof_of(&key, Purpose::Connect, &c, PAGE_ORIGIN, &device.id),
+    )
+    .await;
+    assert!(matches!(welcome, ToClient::Welcome { .. }), "{welcome:?}");
+    assert!(api.revoke(&device.id).unwrap());
+    let closed = tokio::time::timeout(Duration::from_secs(20), async {
+        loop {
+            match ws.next().await {
+                Some(Ok(Message::Close(_))) | None | Some(Err(_)) => break,
+                Some(Ok(_)) => continue,
+            }
+        }
+    })
+    .await;
+    assert!(closed.is_ok(), "the revoked browser's connection is closed");
+    let mut ws = page_ws(&api, PAGE_ORIGIN, &[]).await;
+    let a = answer(&mut ws, &prove_message(&device.id, false)).await;
+    let ToClient::Refused { code, revoked, .. } = &a else {
+        panic!("{a:?}")
+    };
+    assert_eq!(code, codes::TOKEN);
+    assert_eq!(
+        revoked.as_ref().map(|r| r.device.as_str()),
+        Some("Le portable de Camille")
+    );
+    // Paired again, then forgotten from the page: revoked, by itself.
+    let device = paired_browser(&api, &h, &key).await;
+    // A proof made to connect does not forget it.
+    let mut ws = page_ws(&api, PAGE_ORIGIN, &[]).await;
+    let c = challenge_of(&mut ws, &device.id, true).await;
+    let a = answer(
+        &mut ws,
+        &proof_of(&key, Purpose::Connect, &c, PAGE_ORIGIN, &device.id),
+    )
+    .await;
+    assert!(token_refused(&a), "{a:?}");
+    assert!(api.devices().holds(&device.id));
+    let mut ws = page_ws(&api, PAGE_ORIGIN, &[]).await;
+    let c = challenge_of(&mut ws, &device.id, true).await;
+    let a = answer(
+        &mut ws,
+        &proof_of(&key, Purpose::Forget, &c, PAGE_ORIGIN, &device.id),
+    )
+    .await;
+    assert!(matches!(a, ToClient::Unpaired {}), "{a:?}");
+    assert!(!api.devices().holds(&device.id));
+    let revoked = api.devices().revoked_browser(&device.id).unwrap();
+    assert_eq!(revoked.by.as_deref(), Some("Le portable de Camille"));
+}
+
+// ---------- BC-2, revue de sécurité (ESC-711) ----------
+
+/// A browser's device proves itself from the origin it was paired from alone: from another page the server takes (a
+/// name of `--allow-host` in https, `localhost` of the same port), it gets no challenge, whatever its key would sign
+/// there; refused as a failed handshake. Its own origin still passes.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_browser_s_proof_is_bound_to_the_origin_it_was_paired_from() {
+    let (_dir, h, api, _token) = browser_api("remote-browser-origin", Default::default()).await;
+    api.allow_hosts(vec!["escouade.example.org".to_string()]);
+    let key = TestKey::new();
+    let device = paired_browser(&api, &h, &key).await;
+    for (host, origin) in [
+        ("escouade.example.org", "https://escouade.example.org"),
+        ("localhost:8765", "http://localhost:8765"),
+    ] {
+        for forget in [false, true] {
+            let mut ws = handed(
+                &api,
+                Via::Loopback,
+                ip("127.0.0.1"),
+                host,
+                &[("origin", origin)],
+            )
+            .await
+            .expect("the page's origin is taken before the WebSocket");
+            let a = answer(&mut ws, &prove_message(&device.id, forget)).await;
+            assert!(token_refused(&a), "{origin} (forget {forget}): {a:?}");
+        }
+    }
+    assert!(api.devices().holds(&device.id), "a refusal revokes nothing");
+    // From the origin of its pairing: proven.
+    let mut ws = page_ws(&api, PAGE_ORIGIN, &[]).await;
+    let c = challenge_of(&mut ws, &device.id, false).await;
+    let a = answer(
+        &mut ws,
+        &proof_of(&key, Purpose::Connect, &c, PAGE_ORIGIN, &device.id),
+    )
+    .await;
+    assert!(matches!(a, ToClient::Welcome { .. }), "{a:?}");
+}
+
+/// A revoked browser's trace is hashed in a domain no token reaches: a `hello` with `browser-device:<id>` as its token
+/// reads nothing of it; the device's own `prove` still says it was revoked.
+#[tokio::test(flavor = "multi_thread")]
+async fn no_token_reads_the_trace_of_a_revoked_browser() {
+    let (_dir, h, api, _token) = browser_api("remote-browser-trace", Default::default()).await;
+    let key = TestKey::new();
+    let device = paired_browser(&api, &h, &key).await;
+    assert!(api.revoke(&device.id).unwrap());
+    for token in [
+        format!("browser-device:{}", device.id),
+        device.id.clone(),
+        key.spki(),
+    ] {
+        let mut ws = page_ws(&api, PAGE_ORIGIN, &[]).await;
+        let a = answer(&mut ws, &hello_message(&token)).await;
+        let ToClient::Refused { code, revoked, .. } = &a else {
+            panic!("{a:?}")
+        };
+        assert_eq!(code, codes::TOKEN);
+        assert!(revoked.is_none(), "{token}: {a:?}");
+    }
+    let mut ws = page_ws(&api, PAGE_ORIGIN, &[]).await;
+    let a = answer(&mut ws, &prove_message(&device.id, false)).await;
+    let ToClient::Refused { revoked, .. } = &a else {
+        panic!("{a:?}")
+    };
+    assert!(revoked.is_some(), "{a:?}");
+}
+
+/// The page has no service worker: a service worker's script asked of the server (`Service-Worker: script`), at any
+/// path, gets the one that unregisters, kept nowhere; without the header, the same paths answer as before.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_service_worker_s_script_is_always_the_one_that_unregisters() {
+    let (_dir, _h, api, _token) = served("remote-page-sw").await;
+    api.serve_page(Some(test_page()));
+    let get = |path: &str, extra: &str| {
+        format!("GET {path} HTTP/1.1\r\nHost: 127.0.0.1:8765\r\n{extra}\r\n")
+    };
+    for path in ["/sw.js", "/assets/app-1.js", "/"] {
+        let a = raw_answer(
+            &api,
+            Via::Loopback,
+            &get(path, "Service-Worker: script\r\n"),
+        )
+        .await
+        .expect("an answer");
+        assert_eq!(a.status, 200, "{path}");
+        assert_eq!(
+            a.header("content-type"),
+            Some("text/javascript; charset=utf-8"),
+            "{path}"
+        );
+        assert_eq!(a.header("cache-control"), Some("no-store"), "{path}");
+        let body = String::from_utf8(a.body.clone()).unwrap();
+        assert_eq!(body, remoteapi::page::SERVICE_WORKER_GONE, "{path}");
+        assert!(body.contains("unregister()"));
+    }
+    // Without it: the page's own answers.
+    let a = raw_answer(&api, Via::Loopback, &get("/sw.js", ""))
+        .await
+        .unwrap();
+    assert_eq!(a.status, 404);
+    let a = raw_answer(&api, Via::Loopback, &get("/assets/app-1.js", ""))
+        .await
+        .unwrap();
+    assert_eq!(a.status, 200);
+    assert_ne!(
+        String::from_utf8_lossy(&a.body),
+        remoteapi::page::SERVICE_WORKER_GONE
+    );
+    // The names are checked first, as for any request of the page.
+    let a = raw_answer(
+        &api,
+        Via::Loopback,
+        "GET /sw.js HTTP/1.1\r\nHost: evil.example\r\nService-Worker: script\r\n\r\n",
+    )
+    .await
+    .unwrap();
+    assert_eq!(a.status, 403);
 }
 
 #[tokio::test(flavor = "multi_thread")]

@@ -21,7 +21,7 @@
   import PluginSettings from './PluginSettings.svelte';
   import PluginTile from './PluginTile.svelte';
   import Seal from './Seal.svelte';
-  import { openUrl } from '@tauri-apps/plugin-opener';
+  import { openOutside } from '../../lib/poste/say';
   import { stateText } from './phase';
   import { tip } from '../../lib/tip';
 
@@ -252,7 +252,7 @@
               <span class="k">{t('plugins.origin.folderLabel')}</span><span class="v mono"
                 ><button
                   class="lnk"
-                  onclick={() => store && openUrl(sourceUrl(store))}
+                  onclick={() => store && void openOutside(sourceUrl(store))}
                   use:tip={{ text: t('plugins.origin.folderTip'), aria: false }}>{store.path}</button
                 ></span
               >
@@ -289,7 +289,9 @@
           >{plugin.choices.enabled ? t('plugins.page.disable') : t('plugins.page.enable')}</button
         >
         {#if plugin.origin.kind !== 'workspace'}<button class="btn" onclick={uninstall}>{t('plugins.page.uninstall')}</button>{/if}
-        {#if store || plugin.inStore}<button class="btn report" onclick={() => openUrl(storePage)}>{t('plugins.store.report')}</button>{/if}
+        {#if store || plugin.inStore}<button class="btn report" onclick={() => void openOutside(storePage)}
+            >{t('plugins.store.report')}</button
+          >{/if}
       </div>
     </aside>
   </div>

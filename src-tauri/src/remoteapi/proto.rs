@@ -122,11 +122,37 @@ pub enum ToServer {
     /// `key` (ESC-570): a phone's public key (X25519, base64), made by its native side. The device's token is then
     /// derived on both sides from the secret they share (`pairing::derive`), never sent: [`ToClient::Paired`] gives
     /// the core's public key in its place.
+    ///
+    /// `publicKey` (BC-2, ESC-711): a browser's key (ECDSA P-256, SPKI in base64), made by WebCrypto and never
+    /// extractable, with `browser`, the browser's name. From the browser's page alone (its `Origin`): the device has no
+    /// token, [`ToClient::Paired`] gives none, and it connects by [`ToServer::Prove`].
     Pair {
         code: String,
         name: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         key: Option<String>,
+        #[serde(default, rename = "publicKey", skip_serializing_if = "Option::is_none")]
+        public_key: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        browser: Option<String>,
+    },
+    /// In place of the handshake, a browser's device (BC-2): its id, the client's version, the session it had before a
+    /// cut, and what it proves itself for (`forget`: « Oublier ce serveur », the device revoked once proven). From the
+    /// browser's page alone. Answered by [`ToClient::Challenge`], which the page signs ([`ToServer::Proof`]), then by
+    /// [`ToClient::Welcome`] (or [`ToClient::Unpaired`]) or [`ToClient::Refused`] (`token`).
+    Prove {
+        version: String,
+        device: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        session: Option<String>,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        forget: bool,
+    },
+    /// The answer to [`ToClient::Challenge`]: the challenge answered, and its signature by the device's key (ECDSA
+    /// P-256 with SHA-256, `r || s` in base64) of `remoteapi::proof::message`.
+    Proof {
+        challenge: String,
+        signature: String,
     },
     /// In place of the handshake, a device that forgets the server (ESC-537, « Retirer un serveur de ce poste »): its
     /// token, which the server revokes (its own name said as who revoked it); answered by [`ToClient::Unpaired`] or
@@ -205,6 +231,9 @@ pub enum ToClient {
     UpdateAsked { to: String },
     /// The answer to [`ToServer::Ping`].
     Pong { id: u64 },
+    /// What a browser's device signs to connect (BC-2): 32 bytes at random (base64url), for this connection alone,
+    /// worth `remoteapi::proof::CHALLENGE_LIFE`, once.
+    Challenge { challenge: String },
     /// The pairing passed (ESC-514): the new device and its token, which the client keeps and gives at each handshake
     /// from now on. Given once; the connection then closes.
     /// For a phone that gave its key (ESC-570), `token` is empty and `key` is the core's public key: the phone derives

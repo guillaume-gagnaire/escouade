@@ -134,6 +134,8 @@ getrandom = "0.4"
 hex = "0.4"
 # A phone's token and pairing key, derived from the secret of its pairing (ESC-570).
 hkdf = "0.13"
+# A browser's device (BC-2): the signature of its challenge checked, ECDSA P-256 (WebCrypto), by ring (already rustls's).
+ring = "0.17"
 # « Codex peut piloter Escouade »: its entry in each account's `config.toml`, the user's comments and layout kept.
 toml_edit = "0.25"
 # What every part stands on (the languages written in now, the guards of the paths), and the parts of the app cut out of

@@ -15,6 +15,7 @@ export default defineZone('remote', {
     tooMany: 'Too many connections to the core are open.',
     busy: 'Too many calls waiting for their answer: try again in a moment.',
     tooLarge: 'Too large a sending for the core.',
+    challenge: 'The connection’s challenge was not answered in time: trying again.',
     lost: 'Connection to the core lost before the answer: “{command}” may not have been done.',
     offline: 'Connection to the core lost: “{command}” was not sent.',
   },

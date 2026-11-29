@@ -1,6 +1,8 @@
 // No module of the window calls the core but through `transport.ts` (ESC-495): Tauri's `invoke` and `Channel` are
-// imported there alone. What stays the window's own (its menus, its dialogs, its window, the opener of a link) is the
-// list below, as `docs/REMOTE.md` says it (« La fondation 2b »).
+// imported there alone. What the window asks of the machine it is shown on (its dialogs, its window, the opener of a
+// link, the events of its windows) goes through the façade `poste` (BC-2, ESC-711): its window's realization,
+// `poste/window.ts`, is the only other module that imports `@tauri-apps/*`, as `docs/REMOTE.md` says it
+// (« Le client navigateur, BC-2 »).
 
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
@@ -22,39 +24,44 @@ function sources(dir: string): string[] {
   return out;
 }
 
-/** The imports of `@tauri-apps/…` of each module, by module (its path from `src`). */
+/** The imports of `@tauri-apps/…` of each module, by module (its path from `src`): static and dynamic ones. */
 function tauriImports(): Record<string, string[]> {
   const found: Record<string, string[]> = {};
   for (const file of sources(SRC)) {
     const text = readFileSync(file, 'utf8');
-    const modules = [...text.matchAll(/from '(@tauri-apps\/[^']+)'/g)].map((m) => m[1]);
+    const modules = [...text.matchAll(/(?:from |import\()\s*'(@tauri-apps\/[^']+)'/g)].map((m) => m[1]);
     if (modules.length) found[relative(SRC, file).replaceAll('\\', '/')] = [...new Set(modules)].sort();
   }
   return found;
 }
 
 describe('the window and the core', () => {
-  it('speaks to the core through transport.ts alone, and keeps to itself what is the window’s', () => {
+  it('speaks to the core through transport.ts alone, and to its machine through the façade poste alone', () => {
     expect(tauriImports()).toEqual({
       // The calls of the core, on Tauri's IPC or the remote API.
       'lib/transport.ts': ['@tauri-apps/api/core'],
-      // The window's own: its dialogs (a folder to pick), the system's browser for a link, its window and webview
-      // (title bar, zoom, theme), the events of the pages of the launches' windows.
-      'components/modals/NewProjectModal.svelte': ['@tauri-apps/plugin-dialog'],
-      'components/onboarding/ProjectStation.svelte': ['@tauri-apps/plugin-dialog'],
-      'components/plugins/PluginPage.svelte': ['@tauri-apps/plugin-opener'],
-      'components/plugins/PluginsView.svelte': ['@tauri-apps/plugin-opener'],
-      'components/plugins/StorePluginPage.svelte': ['@tauri-apps/plugin-opener'],
-      'components/settings/AdvancedPage.svelte': ['@tauri-apps/plugin-dialog'],
-      // « Page à soi » (AP-7): its file picked on this computer, the button gone on a server.
-      'components/settings/LaunchPage.svelte': ['@tauri-apps/plugin-dialog'],
-      'components/team/TeamClone.svelte': ['@tauri-apps/plugin-dialog'],
-      'components/team/TeamPlugins.svelte': ['@tauri-apps/plugin-dialog'],
-      'components/TitleBar.svelte': ['@tauri-apps/api/window'],
-      'lib/appearance.ts': ['@tauri-apps/api/window'],
-      'lib/display.svelte.ts': ['@tauri-apps/api/webview', '@tauri-apps/api/window'],
-      'lib/plugins-view.svelte.ts': ['@tauri-apps/plugin-dialog'],
-      'lib/project-logo.svelte.ts': ['@tauri-apps/plugin-dialog'],
+      // The window's own, as the façade's realization of the desktop: its dialogs (a file or a folder to pick), the
+      // system's browser for a link, its window and webview (title bar, zoom, theme), the events between its windows.
+      'lib/poste/window.ts': [
+        '@tauri-apps/api/event',
+        '@tauri-apps/api/webview',
+        '@tauri-apps/api/window',
+        '@tauri-apps/plugin-dialog',
+        '@tauri-apps/plugin-opener',
+      ],
     });
+  });
+
+  it('finds a dynamic import of Tauri as a static one', () => {
+    const text = "void import('@tauri-apps/api/event').then(() => {}); import { x } from '@tauri-apps/api/window';";
+    const modules = [...text.matchAll(/(?:from |import\()\s*'(@tauri-apps\/[^']+)'/g)].map((m) => m[1]);
+    expect(modules).toEqual(['@tauri-apps/api/event', '@tauri-apps/api/window']);
+  });
+});
+
+describe('the page has no service worker', () => {
+  it('registers none: one of its origin is another page’s, and goes (browser-client.svelte.ts, BC-2)', () => {
+    const found = sources(SRC).filter((file) => /serviceWorker\s*\.\s*register\s*\(/.test(readFileSync(file, 'utf8')));
+    expect(found.map((f) => relative(SRC, f))).toEqual([]);
   });
 });

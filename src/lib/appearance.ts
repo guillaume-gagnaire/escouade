@@ -7,7 +7,7 @@
 //   - the choice is kept in the page's storage as well, read before the first render (`earlyAppearance`, main.ts): the
 //     settings come from the backend a moment later, and a light app never flashes dark.
 
-import { getCurrentWindow } from '@tauri-apps/api/window';
+import { poste } from './poste';
 
 export const THEMES = ['system', 'light', 'dark'] as const;
 export type ThemeChoice = (typeof THEMES)[number];
@@ -73,8 +73,11 @@ export function applyAppearance(choice: ThemeChoice) {
     // Kept by the settings all the same.
   }
   if (!changed) return;
+  // A browser keeps its own window (BC-2): the page's theme is enough there.
+  if (!poste().hasWindow) return;
   try {
-    getCurrentWindow()
+    poste()
+      .window()
       .setTheme(choice === 'system' ? null : choice)
       .catch(() => {});
   } catch {

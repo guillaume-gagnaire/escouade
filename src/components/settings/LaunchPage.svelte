@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { open } from '@tauri-apps/plugin-dialog';
+  import { pickHere } from '../../lib/poste/say';
   import { connection } from '../../lib/connection.svelte';
   import Icon from '../Icon.svelte';
   import { customPageOf, customPageProblem, relativeToProject } from '../../lib/custom-page';
@@ -46,7 +46,7 @@
   const customPage = $derived(customPageOf(project, draft.customPage));
   const customProblem = $derived(customPageProblem(draft.customPage ?? ''));
   async function chooseCustomPage() {
-    const path = await open({
+    const path = await pickHere({
       multiple: false,
       title: t('settings.project.customPagePickTitle'),
       defaultPath: project.path,

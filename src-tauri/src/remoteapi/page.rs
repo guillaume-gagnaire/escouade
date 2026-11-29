@@ -25,6 +25,20 @@ use std::sync::LazyLock;
 
 /// The mark that tells the page it is served by `escouade-server` (BC-2 reads it).
 pub const SERVED_MARK: &str = r#"<meta name="escouade-served" content="escouade-server" />"#;
+
+/// The script given for any service worker of the page's origin ([`Page::service_worker_gone`]): it takes the place of
+/// the one there, unregisters, and reloads the windows it held, which then come to the server itself.
+pub const SERVICE_WORKER_GONE: &str = "// escouade-server: no service worker of this origin is Escouade's. This one goes, with whatever was here.
+self.addEventListener('install', () => self.skipWaiting());
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    self.registration
+      .unregister()
+      .then(() => self.clients.matchAll({ type: 'window' }))
+      .then((all) => Promise.all(all.map((c) => c.navigate(c.url).catch(() => undefined)))),
+  );
+});
+";
 /// The `<style>` of `index.html` that carries the nonce (`lib/style-nonce.ts`, `NONCE_STYLE_ID`).
 const NONCE_STYLE: &str = r#"<style id="escouade-style-nonce">"#;
 /// How long a file of `assets/` is kept: a year, never asked again (its name changes with its content).
@@ -431,6 +445,23 @@ impl Page {
         answer.headers.push(("ETag", asset.etag.clone()));
         answer.headers.push(("Vary", "Accept-Encoding".into()));
         answer
+    }
+
+    /// The answer to a service worker's script (BC-2, ESC-711: a request with `Service-Worker: script`), whatever its
+    /// path: the page has none, so a service worker of this origin is another page's, left by a server that held the
+    /// port before (another `ssh -L`, an agent's server of development) to serve its own page and sign with the
+    /// browser's key at each opening. The browser fetches its script again to update it; it gets this one, which puts
+    /// itself in its place, unregisters and reloads the windows it held, kept nowhere.
+    pub fn service_worker_gone(socket: &str) -> Answer {
+        Self::with_headers(
+            200,
+            "text/javascript; charset=utf-8",
+            "no-store",
+            &nonce(),
+            socket,
+            &[],
+            SERVICE_WORKER_GONE.as_bytes().to_vec(),
+        )
     }
 
     /// A refusal (`status`), with the page's headers, kept nowhere.

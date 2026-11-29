@@ -5,7 +5,7 @@
   // digests are the same; « Publiés »: withdrawn by the team's revocation list. Installing stays each member's gesture,
   // from the page Plugins.
   import { onMount } from 'svelte';
-  import { open } from '@tauri-apps/plugin-dialog';
+  import { pickHere } from '../../lib/poste/say';
   import { t } from '../../lib/i18n';
   import { fDate } from '../../lib/format';
   import { errorText, teams } from '../../lib/teams.svelte';
@@ -71,7 +71,7 @@
   onMount(() => void act(() => teamPluginsApi.get(teamId)));
 
   async function pick(target: 'backup' | 'folder' | 'key') {
-    const got = await open({ directory: target !== 'key', multiple: false });
+    const got = await pickHere({ directory: target !== 'key', multiple: false });
     if (typeof got !== 'string' || !got) return;
     if (target === 'backup') backupDir = got;
     else if (target === 'folder') folder = got;

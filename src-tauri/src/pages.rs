@@ -1388,6 +1388,8 @@ impl Core {
 
     /// Page `page` served from `dir` in its shelter, and its webview opened (hidden, its row waiting) or
     /// reloaded. Without a shelter (the tests), nothing opens.
+    // Without the desktop (escouade-server), its last `return` is the end of the function: clippy would take it as needless.
+    #[cfg_attr(not(feature = "desktop"), allow(clippy::needless_return))]
     fn page_serve(self: &Arc<Self>, page: &str, dir: &Path) {
         let Some(shelter) = self.shelter() else {
             return;
@@ -1531,6 +1533,8 @@ impl Core {
 
     /// Page `page`'s webview is told the answer of its request, once (`answer_script`): a fixed
     /// script, with nothing in it but the options' ids.
+    // Without the desktop (escouade-server), its last `return` is the end of the function: clippy would take it as needless.
+    #[cfg_attr(not(feature = "desktop"), allow(clippy::needless_return))]
     pub(crate) fn page_tell_answer(&self, page: &str) {
         let Some(ask) = self.page_ask(page) else {
             return;

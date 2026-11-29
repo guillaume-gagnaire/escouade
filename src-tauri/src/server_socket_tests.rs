@@ -381,6 +381,8 @@ mod unix {
                 code: code.text.clone(),
                 name: "Poste".into(),
                 key: None,
+                public_key: None,
+                browser: None,
             },
         )
         .await;

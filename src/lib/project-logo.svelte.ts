@@ -1,7 +1,7 @@
 // The projects' logos (ESC-167), as `data:` URLs for their tiles: asked of the backend once per logo file (a new logo
 // is a new file), kept for the rest of the run. Shown in an `<img>`: an SVG's scripts never run.
 
-import { open } from '@tauri-apps/plugin-dialog';
+import { pickHere } from './poste/say';
 import { onServer } from './connection.svelte';
 import { t } from './i18n';
 import { api } from './ipc';
@@ -45,7 +45,7 @@ export const LOGO_EXTENSIONS = ['png', 'jpg', 'jpeg', 'webp', 'svg', 'ico'];
  * heavy, unreadable, of another format), which a toast says.
  */
 export async function pickLogo(): Promise<{ path: string; url: string } | null> {
-  const path = await open({
+  const path = await pickHere({
     multiple: false,
     title: t('settings.project.logoTitle'),
     filters: [{ name: t('settings.project.logoFilter'), extensions: LOGO_EXTENSIONS }],

@@ -20,6 +20,7 @@ pub mod list;
 pub mod outbox;
 pub mod page;
 pub mod pairing;
+pub mod proof;
 pub mod proto;
 pub mod server;
 pub mod sessions;
@@ -473,6 +474,9 @@ pub mod codes {
     pub const VERSION: &str = "version";
     /// No device token, or one that is not (or no longer) a device's.
     pub const TOKEN: &str = "token";
+    /// The challenge of a browser's device not answered within its life (BC-2): its key is still good, the client
+    /// tries again with a new challenge.
+    pub const CHALLENGE: &str = "challenge";
     /// The policies of this device forbid the remote API (`servers.remoteApi`).
     pub const POLICY: &str = "policy";
     /// The first message was not the handshake, or came too late.

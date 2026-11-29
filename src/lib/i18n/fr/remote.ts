@@ -16,6 +16,7 @@ export default {
     tooMany: 'Trop de connexions au cœur ouvertes.',
     busy: 'Trop d’appels en attente de réponse : réessaie dans un instant.',
     tooLarge: 'Envoi trop gros pour le cœur.',
+    challenge: 'Le défi de connexion n’a pas eu sa réponse à temps : nouvel essai.',
     lost: 'Connexion au cœur perdue avant la réponse : « {command} » n’a peut-être pas été faite.',
     offline: 'Connexion au cœur perdue : « {command} » n’a pas été envoyée.',
   },

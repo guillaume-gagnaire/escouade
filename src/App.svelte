@@ -5,6 +5,9 @@
   import { plugins } from './lib/plugins-view.svelte';
   import { DEFAULT_FONT_SIZE, watchZoom } from './lib/display.svelte';
   import { t } from './lib/i18n';
+  import { poste } from './lib/poste';
+  import { browserClient } from './lib/browser-client.svelte';
+  import BrowserPairing from './components/browser/BrowserPairing.svelte';
   import { api } from './lib/ipc';
   import { app } from './lib/state.svelte';
   import { showHostEvent } from './lib/server-moves.svelte';
@@ -136,11 +139,11 @@
     const stopSpaces = inTauri ? startSpaces() : () => {};
     let unlisten: (() => void) | null = null;
     if (inTauri) {
-      void import('@tauri-apps/api/event').then(({ listen }) =>
-        listen<{ space: string; agentId?: string; projectId?: string }>('space-focus', (e) => {
-          void goToSpace(e.payload.space, { agentId: e.payload.agentId ?? undefined, projectId: e.payload.projectId ?? undefined });
-        }).then((u) => (unlisten = u)),
-      );
+      void poste()
+        .listen<{ space: string; agentId?: string; projectId?: string }>('space-focus', (p) => {
+          void goToSpace(p.space, { agentId: p.agentId ?? undefined, projectId: p.projectId ?? undefined });
+        })
+        .then((u) => (unlisten = u));
     }
     // On a server, what its host publishes (a notification, a chime) is shown here, named by its space (ESC-538).
     const stopHost = onHostEvent(showHostEvent);
@@ -614,6 +617,10 @@
 <!-- The Overseer's voice is its own screen's (ESC-468), never this overlay. -->
 {#if conversation.overlay && conversation.agentId !== overseer.view.agentId}
   <ConversationOverlay />
+{/if}
+<!-- The page escouade-server serves, not paired (BC-2): its pairing over the whole page. -->
+{#if browserClient.screen !== 'none'}
+  <BrowserPairing />
 {/if}
 <ContextMenu />
 <PaneDrop />

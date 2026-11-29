@@ -4,10 +4,14 @@
 // serves it with `--browser`. The built page never holds `__TAURI_INTERNALS__` nor `ipc.localhost`: the build fails
 // otherwise. The page learns it is served by the mark the server puts in index.html, never by Tauri's absence.
 
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { mergeConfig, type Plugin, type UserConfig } from 'vite';
 import desktop from './vite.config';
 import { FORBIDDEN_IN_BUNDLE, stubSource } from './src/web/tauri-refused';
+
+/** The app's version, as the server's (package.json and Cargo.toml say the same): the page's handshake says it (BC-2). */
+const VERSION: string = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')).version;
 
 const REFUSED = fileURLToPath(new URL('./src/web/tauri-refused.ts', import.meta.url));
 const STUB = '\0escouade-tauri-stub:';
@@ -57,7 +61,7 @@ export function noTauriInBundle(): Plugin {
 export const web: UserConfig = {
   plugins: [tauriStubs(), noTauriInBundle()],
   // The tests of `inTauri` fall away (`!true && …`): the page never looks for Tauri's IPC.
-  define: { 'import.meta.env.ESCOUADE_WEB': 'true' },
+  define: { 'import.meta.env.ESCOUADE_WEB': 'true', 'import.meta.env.ESCOUADE_VERSION': JSON.stringify(VERSION) },
   // public/ is the window's (desktop's `publicDir`, kept): What's up ? (index.html's `/whats-up/whats-up.js`), the tour's
   // images, the logo, served by escouade-server at the same paths.
   build: { outDir: 'dist-web', emptyOutDir: true, assetsDir: 'assets' },

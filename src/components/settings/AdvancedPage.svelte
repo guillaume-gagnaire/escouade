@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { open } from '@tauri-apps/plugin-dialog';
+  import { pickHere } from '../../lib/poste/say';
   import { fSize, tildify } from '../../lib/format';
   import { t } from '../../lib/i18n';
   import { api } from '../../lib/ipc';
@@ -53,7 +53,7 @@
     };
   });
   async function chooseCa() {
-    const path = await open({
+    const path = await pickHere({
       multiple: false,
       title: t('settings.network.extraCaTitle'),
       filters: [{ name: t('settings.network.extraCaFilter'), extensions: ['pem', 'crt', 'cer'] }],

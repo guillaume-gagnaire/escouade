@@ -1,0 +1,86 @@
+// The façade `poste` (BC-2, ESC-711): chosen by the mark of the served page, the window's by Tauri, the browser's
+// refusing and saying what it does not do yet (never a null that would look like a success), the tests' own.
+
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { setLang } from '../i18n';
+import { browserPoste, refuseDesk } from './browser';
+import { poste, PosteRefusal, servedPage, setPoste } from './index';
+import { testPoste } from './testing';
+
+const dialog = vi.hoisted(() => ({ open: vi.fn() }));
+const opener = vi.hoisted(() => ({ openUrl: vi.fn() }));
+vi.mock('@tauri-apps/plugin-dialog', () => dialog);
+vi.mock('@tauri-apps/plugin-opener', () => opener);
+
+function docWith(meta: string | null): Document {
+  const doc = document.implementation.createHTMLDocument('x');
+  if (meta !== null) {
+    const m = doc.createElement('meta');
+    m.name = 'escouade-served';
+    m.content = meta;
+    doc.head.append(m);
+  }
+  return doc;
+}
+
+describe('the façade poste', () => {
+  afterEach(() => {
+    dialog.open.mockReset();
+    opener.openUrl.mockReset();
+  });
+
+  it('knows the served page by the server’s mark alone, never by the absence of Tauri', () => {
+    expect(servedPage(docWith('escouade-server'))).toBe(true);
+    expect(servedPage(docWith(null))).toBe(false);
+    expect(servedPage(docWith('another'))).toBe(false);
+    // The tests' page (no mark, no Tauri): the window's.
+    expect(poste().kind).toBe('window');
+  });
+
+  it('in the browser, refuses what it does not do yet and says it, never a null', async () => {
+    setLang('fr');
+    expect(browserPoste.hasWindow).toBe(false);
+    const picked = browserPoste.pick({ directory: true });
+    await expect(picked).rejects.toBeInstanceOf(PosteRefusal);
+    await expect(browserPoste.pick({})).rejects.toMatchObject({ what: 'dialog', message: expect.stringContaining('navigateur') });
+    await expect(browserPoste.openUrl('https://escouade.dev')).rejects.toMatchObject({ what: 'opener' });
+    await expect(browserPoste.listen('space-focus', () => {})).rejects.toMatchObject({ what: 'events' });
+    expect(() => browserPoste.window()).toThrow(PosteRefusal);
+    await expect(refuseDesk('servers_list')).rejects.toMatchObject({ what: 'desk', message: expect.stringContaining('servers_list') });
+    expect(dialog.open).not.toHaveBeenCalled();
+    expect(opener.openUrl).not.toHaveBeenCalled();
+  });
+
+  it('in the window, does it by Tauri, a file picked as its path', async () => {
+    dialog.open.mockResolvedValueOnce('/home/me/projet').mockResolvedValueOnce(null).mockResolvedValueOnce(['/a', '/b']);
+    const { windowPoste } = await import('./window');
+    expect(windowPoste.hasWindow).toBe(true);
+    await expect(windowPoste.pick({ directory: true, title: 'Dossier' })).resolves.toBe('/home/me/projet');
+    expect(dialog.open).toHaveBeenCalledWith({ directory: true, title: 'Dossier', multiple: false });
+    await expect(windowPoste.pick({})).resolves.toBeNull();
+    // Never more than one path taken for a success.
+    await expect(windowPoste.pick({})).resolves.toBeNull();
+    await windowPoste.openUrl('https://escouade.dev');
+    expect(opener.openUrl).toHaveBeenCalledWith('https://escouade.dev');
+  });
+
+  it('gives the tests a poste of their own, which notes what was asked', async () => {
+    const mine = testPoste({ picks: ['/tmp/x'] });
+    const before = setPoste(mine);
+    try {
+      await expect(poste().pick({ directory: true })).resolves.toBe('/tmp/x');
+      await expect(poste().pick({})).resolves.toBeNull();
+      await poste().openUrl('https://a.example');
+      await poste().window().setTheme('dark');
+      const got: unknown[] = [];
+      const stop = await poste().listen<{ space: string }>('space-focus', (p) => got.push(p.space));
+      mine.emit('space-focus', { space: 'here' });
+      stop();
+      mine.emit('space-focus', { space: 'gone' });
+      expect(got).toEqual(['here']);
+      expect(mine.asked.map((a) => a.what)).toEqual(['pick', 'pick', 'openUrl', 'window.setTheme', 'listen']);
+    } finally {
+      setPoste(before);
+    }
+  });
+});

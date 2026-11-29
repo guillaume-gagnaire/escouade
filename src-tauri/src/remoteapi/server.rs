@@ -95,6 +95,8 @@ pub struct Limits {
     /// The places beyond `total` kept for the first connection of a device: one that is not connected always gets in,
     /// to revoke the device that took the others.
     pub reserve: usize,
+    /// How long the challenge of a browser's device waits for its signature (BC-2): past it, refused.
+    pub challenge: Duration,
 }
 
 /// The sources whose failures are kept at most: past them, those whose last failure is the oldest are forgotten.
@@ -113,6 +115,7 @@ impl Default for Limits {
             in_flight: 256,
             bodies: 8,
             body_bytes: proto::MAX_BODY + (8 << 20),
+            challenge: super::proof::CHALLENGE_LIFE,
         }
     }
 }
@@ -542,6 +545,7 @@ impl RemoteApi {
         code: &str,
         name: &str,
         key: Option<&str>,
+        browser: Option<super::devices::BrowserKey>,
         tunnel: bool,
         source: &Source,
     ) -> std::result::Result<Paired, (&'static str, String, Option<&'static str>)> {
@@ -614,6 +618,31 @@ impl RemoteApi {
         } else {
             redeemed.scope
         };
+        // A browser's device (BC-2): its key kept, no token made nor given; a computer's scope, never more than its
+        // code's (a code of a phone's QR pairs no browser).
+        if let Some(browser) = browser {
+            if redeemed.scope != super::Scope::Computer {
+                log::warn!("remote API: a browser's pairing refused: the code is a phone's");
+                let refusal = super::pairing::Refusal::NoCode;
+                return Err((codes::PAIRING, refusal.text(), Some(refusal.code())));
+            }
+            return match self
+                .devices
+                .add_browser(&name, paired_by.as_deref(), browser)
+            {
+                Ok(device) => {
+                    log::info!(
+                        "remote API: device « {} » paired (a browser's key)",
+                        device.name
+                    );
+                    Ok((device, String::new(), None))
+                }
+                Err(e) => {
+                    log::error!("remote API: a paired browser not kept: {e:#}");
+                    Err((codes::PAIRING, e.to_string(), None))
+                }
+            };
+        }
         let given = derived.as_ref().map(|d| d.token.clone());
         match self
             .devices
@@ -728,6 +757,123 @@ impl RemoteApi {
                 None
             }
         }
+    }
+
+    /// A browser's device proves itself (BC-2, `remoteapi::proof`): from the browser's page alone, never with a token,
+    /// the device one of a key; a challenge sent, made for this connection alone; its answer in time, the challenge the
+    /// one sent (compared in constant time), the signature its key's of what it is for, the challenge, the page's
+    /// origin, the device and the version. The page's origin is the one the device was paired from: a page of another
+    /// origin (a name of `--allow-host` for a device paired through a tunnel, or the reverse) proves nothing, whatever it
+    /// signs. Each refusal counts as a failed handshake of its source, as a wrong token does; a challenge not answered
+    /// in time is refused apart (`challenge`): the key is still good, the client tries again. The log says why, never
+    /// the challenge, the signature nor the key.
+    async fn prove(
+        &self,
+        sink: &mut WsSink,
+        stream: &mut WsStream,
+        cancel: &Notify,
+        asked: ProofAsked<'_>,
+    ) -> std::result::Result<super::devices::Device, NotProven> {
+        let ProofAsked {
+            purpose,
+            device,
+            version,
+            origin,
+            header_token,
+            source,
+        } = asked;
+        let refused_as = |code: &'static str, why: &str, revoked: Option<proto::Revoked>| {
+            self.failed(source);
+            log::warn!("remote API: a browser's device refused from {source}: {why}");
+            Err(NotProven::Refused { code, revoked })
+        };
+        let refused =
+            |why: &str, revoked: Option<proto::Revoked>| refused_as(codes::TOKEN, why, revoked);
+        let Some(origin) = origin else {
+            return refused("not from the browser's page", None);
+        };
+        // A device of a key never comes with a token, not even the one a phone's proxy writes.
+        if !header_token.is_empty() {
+            return refused("a token given with a browser's device", None);
+        }
+        self.devices.refresh();
+        let Some(known) = self.devices.browser(device) else {
+            let revoked = self.devices.revoked_browser(device);
+            return refused(
+                if self.devices.holds(device) {
+                    "a device of a token, presented as a browser's"
+                } else if revoked.is_some() {
+                    "a revoked browser's device"
+                } else {
+                    "an unknown device"
+                },
+                revoked,
+            );
+        };
+        let Some(paired) = known.browser.as_ref() else {
+            return refused("a device without a key", None);
+        };
+        // Bound to the origin it was paired from: its key, in another page of that origin, would sign anything.
+        if !paired.origin.eq_ignore_ascii_case(origin) {
+            return refused(
+                "a browser's device from another origin than its pairing's",
+                None,
+            );
+        }
+        let key = paired.public_key.clone();
+        let Some(challenge) = super::proof::challenge() else {
+            log::error!("remote API: no random bytes for a browser's challenge");
+            return Err(NotProven::Refused {
+                code: codes::TOKEN,
+                revoked: None,
+            });
+        };
+        let sent = Instant::now();
+        let text = match serde_json::to_string(&ToClient::Challenge {
+            challenge: challenge.clone(),
+        }) {
+            Ok(text) => text,
+            Err(_) => return Err(NotProven::Gone),
+        };
+        if sink.send(Message::text(text)).await.is_err() {
+            return Err(NotProven::Gone);
+        }
+        let life = self.limits.challenge;
+        let answer = tokio::select! {
+            answer = tokio::time::timeout(life, stream.next()) => answer,
+            _ = cancel.notified() => {
+                log::debug!("remote API: a handshake from {source} let go for a newer one");
+                return Err(NotProven::Gone);
+            }
+        };
+        let (answered, signature) = match answer {
+            Err(_) => {
+                return refused_as(codes::CHALLENGE, "the challenge not answered in time", None)
+            }
+            Ok(Some(Ok(Message::Text(text)))) => match serde_json::from_str::<ToServer>(&text) {
+                Ok(ToServer::Proof {
+                    challenge,
+                    signature,
+                }) => (challenge, signature),
+                _ => return refused("no proof in answer to the challenge", None),
+            },
+            Ok(_) => return Err(NotProven::Gone),
+        };
+        if sent.elapsed() > life {
+            return refused_as(
+                codes::CHALLENGE,
+                "the challenge answered past its life",
+                None,
+            );
+        }
+        if !super::proof::same_challenge(&challenge, &answered) {
+            return refused("the proof of another challenge", None);
+        }
+        let message = super::proof::message(purpose, &challenge, origin, &known.id, version);
+        if !super::proof::verify(&key, &message, &signature) {
+            return refused("a signature that is not its key's", None);
+        }
+        Ok(known)
     }
 
     /// The devices read again when another process changed them (`escouade-server devices revoke`): the connections
@@ -946,6 +1092,17 @@ impl RemoteApi {
                         shown(host)
                     );
                     Page::refusal(400, "bad request", "")
+                } else if req
+                    .headers()
+                    .get("service-worker")
+                    .is_some_and(|v| v.as_bytes().eq_ignore_ascii_case(b"script"))
+                {
+                    // A service worker of this origin is never the page's (BC-2): the script that removes it.
+                    log::warn!(
+                        "remote API: a service worker's script asked ({}): one that unregisters given",
+                        shown(req.uri().path())
+                    );
+                    Page::service_worker_gone(&socket)
                 } else {
                     let gzip = req
                         .headers()
@@ -1080,6 +1237,9 @@ impl RemoteApi {
         // A phone's token, written by its native proxy in the request (ESC-570, SR1-15): the WebView's JavaScript never
         // holds it, and says an empty one in its handshake.
         let header_token: Mutex<Option<String>> = Mutex::new(None);
+        // The `Origin` of the browser's page this connection came with (BC-2): what its device's proof is bound to, and
+        // the only one a browser's device pairs or proves itself from.
+        let page_seen: Mutex<Option<String>> = Mutex::new(None);
         // The callback's type is tungstenite's: its error, an HTTP answer, is large.
         #[allow(clippy::result_large_err)]
         let guard = |req: &Request, resp: Response| match guard(req, &hosts, way, browser) {
@@ -1088,6 +1248,7 @@ impl RemoteApi {
                     *forwarded.lock() = forwarded_for(req);
                 }
                 *header_token.lock() = device_header(req);
+                *page_seen.lock() = the_page_s(req, &hosts, way, browser);
                 Ok(resp)
             }
             Err((status, why)) => {
@@ -1129,6 +1290,7 @@ impl RemoteApi {
             source = Source::forwarded(client);
         }
         let header_token = header_token.into_inner().unwrap_or_default();
+        let page_seen = page_seen.into_inner();
         // The token of the handshake, else the one the phone's proxy wrote in the request.
         let token_of = |given: String| -> String {
             if given.is_empty() {
@@ -1182,38 +1344,179 @@ impl RemoteApi {
                 return;
             }
         };
-        let (version, token, asked) = match hello {
+        let (version, presented, asked) = match hello {
             Ok(Some(Ok(Message::Text(text)))) => match serde_json::from_str::<ToServer>(&text) {
                 Ok(ToServer::Hello {
                     version,
                     token,
                     session,
-                }) => (version, token_of(token), session),
-                // A new device's code, in place of the handshake (ESC-514): its token, or why not; closed either way.
-                Ok(ToServer::Pair { code, name, key }) => {
-                    let tunnel = matches!(via, Via::Tunnel(_));
-                    let messages = match self.pair(&code, &name, key.as_deref(), tunnel, &source) {
-                        Ok((device, token, key)) => {
-                            // Through the phone's tunnel: its peer belongs to this device from now on.
-                            if let Via::Tunnel(peer) = &via {
-                                peer.paired(&device.id);
-                            }
-                            let mut out = Vec::new();
-                            if let Ok(text) =
-                                serde_json::to_string(&ToClient::Paired { device, token, key })
-                            {
-                                out.push(Message::text(text));
-                            }
-                            out.push(Message::Close(Some(CloseFrame {
-                                code: CloseCode::Normal,
-                                reason: "paired".into(),
-                            })));
-                            out
+                }) => (version, Presented::Token(token_of(token)), session),
+                // A browser's device (BC-2): its challenge signed, or refused and closed.
+                Ok(ToServer::Prove {
+                    version,
+                    device,
+                    session,
+                    forget,
+                }) => {
+                    let purpose = if forget {
+                        super::proof::Purpose::Forget
+                    } else {
+                        super::proof::Purpose::Connect
+                    };
+                    let proven = self
+                        .prove(
+                            &mut sink,
+                            &mut stream,
+                            &cancel,
+                            ProofAsked {
+                                purpose,
+                                device: &device,
+                                version: &version,
+                                origin: page_seen.as_deref(),
+                                header_token: &header_token,
+                                source: &source,
+                            },
+                        )
+                        .await;
+                    let device = match proven {
+                        Ok(device) => device,
+                        Err(NotProven::Refused { code, revoked }) => {
+                            let error = if code == codes::CHALLENGE {
+                                tr!(
+                                    "Le défi de cette connexion n’a pas eu sa réponse à temps : nouvel essai.",
+                                    "This connection's challenge was not answered in time: trying again."
+                                )
+                            } else {
+                                tr!(
+                                    "Cet appareil n’a pas prouvé qui il est : absent, inconnu ou révoqué.",
+                                    "This device did not prove who it is: missing, unknown or revoked."
+                                )
+                            };
+                            send_all(
+                                &mut sink,
+                                refuse_with(
+                                    code,
+                                    error,
+                                    Some(self.services.core().host.version()),
+                                    None,
+                                    None,
+                                    revoked,
+                                    None,
+                                ),
+                            )
+                            .await;
+                            return;
                         }
-                        Err((code, error, reason)) => {
-                            refuse_with(code, error, None, None, reason, None, None)
+                        // Let go for a newer handshake, or cut: nothing to say.
+                        Err(NotProven::Gone) => return,
+                    };
+                    if forget {
+                        // « Oublier ce serveur » (S15): the device revoked at its own demand, its proof given.
+                        let messages = match self
+                            .devices
+                            .revoke_with(&device.id, Some(&device.name))
+                        {
+                            Ok(gone) => {
+                                self.cut(&device.id, &gone);
+                                log::info!(
+                                    "remote API: device « {} » forgot this server: revoked",
+                                    device.name
+                                );
+                                let mut out = Vec::new();
+                                if let Ok(text) = serde_json::to_string(&ToClient::Unpaired {}) {
+                                    out.push(Message::text(text));
+                                }
+                                out.push(Message::Close(Some(CloseFrame {
+                                    code: CloseCode::Normal,
+                                    reason: "unpaired".into(),
+                                })));
+                                out
+                            }
+                            Err(e) => {
+                                log::error!("remote API: a device that forgot this server not revoked: {e:#}");
+                                refuse(codes::TOKEN, e.to_string(), None, None)
+                            }
+                        };
+                        send_all(&mut sink, messages).await;
+                        return;
+                    }
+                    (version, Presented::Key(device), session)
+                }
+                // A new device's code, in place of the handshake (ESC-514): its token, or why not; closed either way.
+                Ok(ToServer::Pair {
+                    code,
+                    name,
+                    key,
+                    public_key,
+                    browser: browser_name,
+                }) => {
+                    let tunnel = matches!(via, Via::Tunnel(_));
+                    // A browser's key (BC-2): from the browser's page alone, of the form of a key of P-256, never with
+                    // a phone's; read before the code is, a key that is none leaves the code waiting.
+                    let browser_key = match public_key {
+                        None => Ok(None),
+                        Some(public_key) => match page_seen.as_deref() {
+                            Some(origin)
+                                if key.is_none() && super::proof::valid_key(&public_key) =>
+                            {
+                                Ok(Some(super::devices::BrowserKey {
+                                    public_key,
+                                    name: browser_name_of(browser_name.as_deref()),
+                                    origin: origin.to_string(),
+                                }))
+                            }
+                            Some(_) => Err("the browser's key is not one"),
+                            None => Err("a browser's key, not from the browser's page"),
+                        },
+                    };
+                    let browser_key = match browser_key {
+                        Ok(k) => k,
+                        Err(why) => {
+                            self.failed(&source);
+                            log::warn!("remote API: pairing refused from {source}: {why}");
+                            send_all(
+                                &mut sink,
+                                refuse_with(
+                                    codes::PAIRING,
+                                    tr!(
+                                        "La clé de ce navigateur est illisible, ou ne vient pas de la page d’Escouade.",
+                                        "This browser's key is unreadable, or does not come from Escouade's page."
+                                    ),
+                                    None,
+                                    None,
+                                    Some("key"),
+                                    None,
+                                    None,
+                                ),
+                            )
+                            .await;
+                            return;
                         }
                     };
+                    let messages =
+                        match self.pair(&code, &name, key.as_deref(), browser_key, tunnel, &source)
+                        {
+                            Ok((device, token, key)) => {
+                                // Through the phone's tunnel: its peer belongs to this device from now on.
+                                if let Via::Tunnel(peer) = &via {
+                                    peer.paired(&device.id);
+                                }
+                                let mut out = Vec::new();
+                                if let Ok(text) =
+                                    serde_json::to_string(&ToClient::Paired { device, token, key })
+                                {
+                                    out.push(Message::text(text));
+                                }
+                                out.push(Message::Close(Some(CloseFrame {
+                                    code: CloseCode::Normal,
+                                    reason: "paired".into(),
+                                })));
+                                out
+                            }
+                            Err((code, error, reason)) => {
+                                refuse_with(code, error, None, None, reason, None, None)
+                            }
+                        };
                     send_all(&mut sink, messages).await;
                     return;
                 }
@@ -1290,9 +1593,14 @@ impl RemoteApi {
         let server_version = core.host.version();
         // A device paired or revoked by another process meanwhile (`escouade-server pair`, `devices revoke`).
         self.devices.refresh();
+        // The device presented: by its token, or a browser's by its proof (BC-2), never found by a token.
+        let (found, token) = match presented {
+            Presented::Token(token) => (self.devices.find(&token), token),
+            Presented::Key(device) => (self.devices.browser(&device.id), String::new()),
+        };
         let refused = if let Err(e) = core.locks.read().check_remote_api() {
             Err(refuse(codes::POLICY, e.to_string(), None, None))
-        } else if let Some(device) = self.devices.find(&token) {
+        } else if let Some(device) = found {
             if version != server_version {
                 let update = proto::to_update(&server_version, &version);
                 // A newer client knocked: the server looks for its version at once (ESC-702).
@@ -1741,6 +2049,49 @@ impl RemoteApi {
 /// phone's pairing (ESC-570).
 type Paired = (super::devices::Device, String, Option<String>);
 
+/// The device a handshake presents: by its token, or a browser's device by its proof (BC-2), already checked.
+enum Presented {
+    Token(String),
+    Key(super::devices::Device),
+}
+
+/// Why a browser's device was not proven: refused (its code: `token`, or `challenge` for a challenge not answered in
+/// time; the trace of its revocation, when it was revoked), or its
+/// connection gone (cut, or let go for a newer handshake), with nothing to say.
+enum NotProven {
+    Refused {
+        code: &'static str,
+        revoked: Option<proto::Revoked>,
+    },
+    Gone,
+}
+
+/// What a proof is asked for: its purpose, the device, the client's version, the origin of the page the connection
+/// came with, the token a phone's proxy wrote (none here), the source.
+struct ProofAsked<'a> {
+    purpose: super::proof::Purpose,
+    device: &'a str,
+    version: &'a str,
+    origin: Option<&'a str>,
+    header_token: &'a str,
+    source: &'a Source,
+}
+
+/// The browser's name as the page says it, printable, 32 characters at most (« Navigateur » when none).
+fn browser_name_of(given: Option<&str>) -> String {
+    let name: String = given
+        .unwrap_or("")
+        .chars()
+        .filter(|c| !c.is_control())
+        .take(32)
+        .collect();
+    if name.trim().is_empty() {
+        tr!("Navigateur", "Browser")
+    } else {
+        name.trim().to_string()
+    }
+}
+
 /// The handshake of this number over, whatever its end: its place is free.
 struct HandshakeOver(Arc<RemoteApi>, u64);
 
@@ -2118,6 +2469,17 @@ fn page_origin(origin: &str, host: &str, hosts: &[String]) -> bool {
     origin
         .strip_prefix("https://")
         .is_some_and(|rest| page_host(rest) && allowed_host(rest, hosts))
+}
+
+/// The `Origin` of the browser's page a request comes with (BC-2): the page served (`browser`), on the loopback's way,
+/// and its `Origin` the page's ([`page_origin`]). None else: no browser's device pairs nor proves itself there.
+fn the_page_s(req: &Request, hosts: &[String], way: Way, browser: bool) -> Option<String> {
+    if !browser || way != Way::Loopback {
+        return None;
+    }
+    let host = req.headers().get("host")?.to_str().ok()?;
+    let origin = req.headers().get("origin")?.to_str().ok()?;
+    page_origin(origin, host, hosts).then(|| origin.to_string())
 }
 
 /// A `Host` (or an origin's authority) of a strict form: a name of letters, digits, dots and dashes, or `[::1]`, and

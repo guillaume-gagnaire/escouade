@@ -5,8 +5,7 @@
 // The interface is laid out for 1000 × 600 pixels at least (the window's minimum size): a zoom the window cannot hold
 // then is shown at the biggest step it can, and comes back by itself once the window is big enough again.
 
-import { getCurrentWebview } from '@tauri-apps/api/webview';
-import { getCurrentWindow } from '@tauri-apps/api/window';
+import { poste } from './poste';
 import { applyAppearance, themeChoice } from './appearance';
 import { api } from './ipc';
 import { IS_MAC, primaryKey } from './platform';
@@ -79,18 +78,21 @@ export function showZoom() {
   const zoom = Math.min(nearestZoom(app.settings.uiZoom ?? 100), zoomState.fit);
   if (zoom === zoomState.shown) return;
   zoomState.shown = zoom;
-  getCurrentWebview()
+  // A browser zooms its page itself (BC-2): there is no webview of Escouade's to zoom.
+  if (!poste().hasWindow) return;
+  poste()
+    .window()
     .setZoom(zoom / 100)
     .catch(() => {});
 }
 
 /** The size of the window at 100 %, as the zoom is held to it (none known: no hold). */
 async function measureWindow() {
+  if (!poste().hasWindow) return;
   try {
-    const w = getCurrentWindow();
-    const [size, scale] = await Promise.all([w.innerSize(), w.scaleFactor()]);
+    const size = await poste().window().innerSize();
     // Minimized: no size worth holding the zoom to.
-    if (size.width > 0 && size.height > 0) zoomState.fit = fitZoom({ width: size.width / scale, height: size.height / scale });
+    if (size.width > 0 && size.height > 0) zoomState.fit = fitZoom(size);
   } catch {
     // The size could not be read: the zoom is not held.
   }

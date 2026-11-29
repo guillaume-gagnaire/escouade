@@ -1,6 +1,8 @@
 <script lang="ts">
   import ServersPage from '../settings/ServersPage.svelte';
   import DevicesPage from '../settings/DevicesPage.svelte';
+  import BrowserForget from '../browser/BrowserForget.svelte';
+  import { poste } from '../../lib/poste';
   import PhonePage from '../settings/PhonePage.svelte';
   import NetworkPage from '../settings/NetworkPage.svelte';
   import ProjectNetworkPage from '../settings/ProjectNetworkPage.svelte';
@@ -222,7 +224,8 @@
           {:else if info.id === 'features'}
             <FeaturesPage />
           {:else if info.id === 'servers'}
-            <ServersPage />
+            <!-- In the browser's page (BC-2): this browser and « Oublier ce serveur », never the desktop's servers. -->
+            {#if poste().kind === 'browser'}<BrowserForget />{:else}<ServersPage />{/if}
           {:else if info.id === 'devices'}
             <DevicesPage />
           {:else if info.id === 'phone'}

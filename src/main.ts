@@ -10,6 +10,8 @@ import { earlyPluginTheme } from './lib/plugin-theme.svelte';
 import { markWebKit } from './lib/webkit';
 import { app } from './lib/state.svelte';
 import { seenAtStart, showWhatsUp } from './lib/whats-up';
+import { startBrowserClient } from './lib/browser-client.svelte';
+import { served } from './lib/transport';
 
 // The app is a desktop window: keep the browser's own context menu out of the way,
 // except in text fields where copy/paste matters.
@@ -45,3 +47,6 @@ earlyPluginTheme();
 markWebKit();
 
 mount(App, { target: document.getElementById('app')! });
+
+// The page escouade-server serves (BC-2): its device read, then its server, or its pairing.
+if (served) void startBrowserClient();

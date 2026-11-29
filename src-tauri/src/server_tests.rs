@@ -566,6 +566,8 @@ async fn pair(addr: SocketAddr, code: &str, name: &str) -> ToClient {
             code: code.into(),
             name: name.into(),
             key: None,
+            public_key: None,
+            browser: None,
         },
     )
     .await;
@@ -1731,5 +1733,155 @@ async fn serve_with_the_browser_s_page_serves_it_on_the_api_s_port() {
         );
         stop_tx.send(()).unwrap();
         task.await.unwrap().unwrap();
+    }
+}
+
+// ---------- BC-2 (ESC-711): a browser's device on a real server ----------
+
+/// The page's WebSocket on `addr`: its `Host` and its `Origin` those of a tunnel's page (`http://<addr>`).
+async fn open_page(addr: SocketAddr) -> Ws {
+    use tokio_tungstenite::tungstenite::client::IntoClientRequest;
+    let tcp = tokio::net::TcpStream::connect(addr).await.unwrap();
+    let mut req = format!("ws://{addr}{}", proto::PATH)
+        .into_client_request()
+        .unwrap();
+    req.headers_mut()
+        .insert("origin", format!("http://{addr}").parse().unwrap());
+    tokio_tungstenite::client_async(req, tcp).await.unwrap().0
+}
+
+/// `escouade-server --browser` on a new data folder: a browser pairs by its key from the page, connects by the
+/// challenge it signs, is listed as a browser's (« Navigateur · Chromium · 127.0.0.1:<port> »), is put out when
+/// `escouade-server devices revoke` revokes it, and the log says neither the challenge, the signature nor the key.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_browser_pairs_by_its_key_and_proves_itself_and_the_log_says_neither_challenge_nor_signature(
+) {
+    use crate::remoteapi::proof::{self, tests::TestKey, Purpose};
+    use std::io::Write as _;
+    let capturing = capture_log();
+    if std::env::var_os("NEXTEST_RUN_ID").is_some() {
+        assert!(capturing, "the log of this process is captured");
+    }
+    let gz = |text: &str| {
+        let mut e = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+        e.write_all(text.as_bytes()).unwrap();
+        std::borrow::Cow::Owned(e.finish().unwrap())
+    };
+    let index = "<html><head><style id=\"escouade-style-nonce\"></style></head></html>";
+    let (_dir, data) = data("server-browser-key");
+    let root = data.root().to_path_buf();
+    let (ready_tx, ready_rx) = tokio::sync::oneshot::channel();
+    let (stop_tx, stop_rx) = tokio::sync::oneshot::channel::<()>();
+    let endpoint = Endpoint {
+        page: Some(Arc::new(
+            crate::remoteapi::page::Page::new([("index.html".to_string(), gz(index))]).unwrap(),
+        )),
+        ..Endpoint::default()
+    };
+    let task = tokio::spawn(async move {
+        server::serve(
+            data,
+            endpoint,
+            Limits::default(),
+            move |api| {
+                let _ = ready_tx.send(api.addr());
+            },
+            async move {
+                let _ = stop_rx.await;
+                "SIGTERM"
+            },
+        )
+        .await
+    });
+    let addr = ready_rx.await.expect("the server is ready");
+    let origin = format!("http://{addr}");
+    let key = TestKey::new();
+    // `escouade-server pair` beside it; the page pairs with its key.
+    let code = pairing::create(&DataDir::new(root.clone()), crate::model::now_ms()).unwrap();
+    let mut ws = open_page(addr).await;
+    send(
+        &mut ws,
+        &ToServer::Pair {
+            code: code.text.clone(),
+            name: "Tablette".into(),
+            key: None,
+            public_key: Some(key.spki()),
+            browser: Some("Chromium".into()),
+        },
+    )
+    .await;
+    let answer = next(&mut ws).await.expect("an answer to the pairing");
+    let ToClient::Paired { device, token, .. } = answer else {
+        panic!("{answer:?}")
+    };
+    assert!(token.is_empty());
+    assert_eq!(
+        device.kind(),
+        Some(format!("Navigateur · Chromium · {addr}"))
+    );
+    // It connects by its proof, and calls.
+    let mut ws = open_page(addr).await;
+    send(
+        &mut ws,
+        &ToServer::Prove {
+            version: VERSION.into(),
+            device: device.id.clone(),
+            session: None,
+            forget: false,
+        },
+    )
+    .await;
+    let Some(ToClient::Challenge { challenge }) = next(&mut ws).await else {
+        panic!("no challenge")
+    };
+    let signature = key.sign(&proof::message(
+        Purpose::Connect,
+        &challenge,
+        &origin,
+        &device.id,
+        VERSION,
+    ));
+    send(
+        &mut ws,
+        &ToServer::Proof {
+            challenge: challenge.clone(),
+            signature: signature.clone(),
+        },
+    )
+    .await;
+    let welcome = next(&mut ws).await.expect("an answer to the proof");
+    assert!(matches!(welcome, ToClient::Welcome { .. }), "{welcome:?}");
+    let reply = call(&mut ws, 1, "inbox_list", json!({})).await;
+    assert!(
+        matches!(&reply, ToClient::Reply { ok: Some(_), .. }),
+        "{reply:?}"
+    );
+    // The list beside it says so; revoked there, its connection closes within seconds.
+    let beside = Devices::load(
+        &DataDir::new(root.clone()),
+        Arc::new(FileStore::open(&DataDir::new(root.clone())).unwrap()),
+    );
+    let listed = beside.list();
+    assert_eq!(listed.len(), 1);
+    assert!(listed[0].browser.is_some());
+    assert!(beside.revoke(&device.id).unwrap());
+    let closed = tokio::time::timeout(Duration::from_secs(20), async {
+        while next(&mut ws).await.is_some() {}
+    })
+    .await;
+    assert!(closed.is_ok(), "the revoked browser's connection is closed");
+    stop_tx.send(()).unwrap();
+    task.await.unwrap().unwrap();
+    if capturing {
+        let lines = captured().lock().unwrap().join("\n");
+        assert!(lines.contains("a browser's key"), "{lines}");
+        for secret in [
+            challenge.as_str(),
+            signature.as_str(),
+            key.spki().as_str(),
+            &code.text.replace('-', ""),
+        ] {
+            assert!(!lines.contains(secret), "the log says {secret}: {lines}");
+        }
     }
 }

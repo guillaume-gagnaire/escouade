@@ -4,7 +4,7 @@
   // no git access); a repository the member cannot reach said as « Demande l'accès à acme/api sur GitHub »; a project
   // of several repositories clones them all and says which one is missing. Once all are there, the wizard goes on with
   // the folder.
-  import { open } from '@tauri-apps/plugin-dialog';
+  import { pickHere } from '../../lib/poste/say';
   import { untrack } from 'svelte';
   import { t } from '../../lib/i18n';
   import { app } from '../../lib/state.svelte';
@@ -24,7 +24,7 @@
   const missing = $derived(result ? result.repos.filter((r) => !r.done).length : 0);
 
   async function browse() {
-    const dir = await open({ directory: true, multiple: false, title: t('teamProjects.clone.parent') });
+    const dir = await pickHere({ directory: true, multiple: false, title: t('teamProjects.clone.parent') });
     if (typeof dir === 'string') parent = dir;
   }
 

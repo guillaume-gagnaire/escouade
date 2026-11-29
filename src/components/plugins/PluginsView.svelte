@@ -3,7 +3,6 @@
   import { tip } from '../../lib/tip';
   import { onMount } from 'svelte';
   import { t } from '../../lib/i18n';
-  import { openUrl } from '@tauri-apps/plugin-opener';
   import { categoriesOf, ofTheWorkspace } from '../../lib/plugins';
   import { plugins } from '../../lib/plugins-view.svelte';
   import Icon from '../Icon.svelte';

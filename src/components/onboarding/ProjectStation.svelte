@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { open } from '@tauri-apps/plugin-dialog';
+  import { pickHere } from '../../lib/poste/say';
   import { onMount, untrack } from 'svelte';
   import { cloneName, cloneParent, hostRepos, ymlList } from '../../lib/first-project';
   import { tildify } from '../../lib/format';
@@ -72,7 +72,7 @@
   const folderReady = $derived(readFor === path.trim() && !!check?.exists && !!check?.writable);
 
   async function browse() {
-    const dir = await open({ directory: true, multiple: false, title: t('shell.newProject.folderTitle') });
+    const dir = await pickHere({ directory: true, multiple: false, title: t('shell.newProject.folderTitle') });
     if (typeof dir === 'string') path = dir;
   }
 
@@ -131,7 +131,7 @@
   });
 
   async function browseParent() {
-    const dir = await open({ directory: true, multiple: false, title: t('onboarding.project.cloneParent') });
+    const dir = await pickHere({ directory: true, multiple: false, title: t('onboarding.project.cloneParent') });
     if (typeof dir === 'string') parent = dir;
   }
 

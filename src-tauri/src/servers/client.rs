@@ -179,6 +179,8 @@ pub async fn pair(
             code: code.to_string(),
             name: name.to_string(),
             key: None,
+            public_key: None,
+            browser: None,
         },
     )
     .await?;

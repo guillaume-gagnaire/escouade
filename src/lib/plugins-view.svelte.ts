@@ -1,6 +1,6 @@
 // The view Plugins (PLG-4, ESC-176; choices 213 to 218): the installed plugins as the core last gave them, the page shown,
 // and the install window — a plugin is read and set aside first (`inspect*`), installed only on the user's consent.
-import { open } from '@tauri-apps/plugin-dialog';
+import { pickHere } from './poste/say';
 import { untrack } from 'svelte';
 import { fDayMonth, fTime } from './format';
 import { t } from './i18n';
@@ -366,7 +366,7 @@ class PluginsStore {
 
   /** « Depuis un dossier… » (`dev`: « Charger un dossier… »): the folder chosen, then read and shown before anything. */
   async fromFolder(dev = false) {
-    const dir = await open({ directory: true, multiple: false, title: t('plugins.pickFolder') });
+    const dir = await pickHere({ directory: true, multiple: false, title: t('plugins.pickFolder') });
     if (typeof dir !== 'string' || !dir) return;
     await this.inspect(() => (dev ? pluginsApi.inspectDev(dir) : pluginsApi.inspectFolder(dir)));
   }

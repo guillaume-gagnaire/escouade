@@ -1,6 +1,5 @@
 <script lang="ts">
   import { paneDrag } from '../lib/pane-drag.svelte';
-  import { getCurrentWindow } from '@tauri-apps/api/window';
   import { dictation } from '../lib/dictation.svelte';
   import { t } from '../lib/i18n';
   import { deltaDetail } from '../lib/repos';
@@ -16,12 +15,14 @@
   import { knowsServers, openConnect, servers } from '../lib/servers.svelte';
   import { spacesShown, spacesState } from '../lib/spaces.svelte';
   import { windowSpace } from '../lib/transport';
+  import { poste } from '../lib/poste';
 
   // The title bar of the 2.0 design (ESC-158), with no tabs: over the projects' rail, the logo (Windows, Linux) or the
   // room of macOS's traffic lights; over the agents' sidebar, the active project's name and its menu; the search in the
   // middle; the editor and the window's buttons on the right. The projects themselves are on the rail (ProjectRail).
 
-  const win = getCurrentWindow();
+  // Escouade's window (none in a browser, BC-2: it keeps its own, and its buttons are not offered).
+  const win = poste().hasWindow ? poste().window() : null;
   let maximized = $state(false);
   let nameButton = $state<HTMLButtonElement>();
   /** Its menu is the one open. */
@@ -31,6 +32,7 @@
   });
 
   $effect(() => {
+    if (!win) return;
     win.isMaximized().then((m) => (maximized = m));
     const un = win.onResized(() => win.isMaximized().then((m) => (maximized = m)));
     return () => {
@@ -177,7 +179,7 @@
         <Icon name="down" size={14} />
       </button>
     {/if}
-    {#if !IS_MAC}
+    {#if !IS_MAC && win}
       <div class="controls">
         <button class="ctl" use:tip={t('nav.titleBar.minimize')} aria-label={t('nav.titleBar.minimize')} onclick={() => win.minimize()}>
           <Icon name="min" size={14} />

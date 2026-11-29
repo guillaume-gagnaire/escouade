@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { open } from '@tauri-apps/plugin-dialog';
+  import { pickHere } from '../../lib/poste/say';
   import { connection } from '../../lib/connection.svelte';
   import { fDate, tildify } from '../../lib/format';
   import { t } from '../../lib/i18n';
@@ -215,7 +215,7 @@
   const skippable = $derived(!['start', 'copied', 'summary'].includes(form.step));
 
   async function browse() {
-    const dir = await open({ directory: true, multiple: false, title: t('shell.newProject.folderTitle') });
+    const dir = await pickHere({ directory: true, multiple: false, title: t('shell.newProject.folderTitle') });
     if (typeof dir === 'string') form.path = dir;
   }
 

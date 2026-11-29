@@ -1581,10 +1581,15 @@ fn devices(args: &Args) -> Result<()> {
     };
     for d in list {
         let seen = d.last_seen.map(date).unwrap_or_else(|| "—".into());
+        // A browser's device says so (BC-2): « Navigateur · Chrome · 127.0.0.1:8765 », to know which to revoke.
+        let name = match d.kind() {
+            Some(kind) => format!("{}  ({kind})", d.name),
+            None => d.name.clone(),
+        };
         println!(
             "{}  {}  {}",
             d.id,
-            d.name,
+            name,
             tr!(
                 "appairé le {}, vu le {seen}",
                 "paired on {}, seen on {seen}",

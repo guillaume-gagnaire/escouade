@@ -26,12 +26,20 @@
  * - **What the server's host publishes** (ESC-538: a chime, a notification, the count of what waits) is handed to
  *   `onHostEvent`'s listeners, which show it on this computer; a session taken again says how many events of the state
  *   it missed (`connection.missed`, « Reconnecté à Travail · 12 événements rattrapés »).
+ * - **In the page `escouade-server --browser` serves** (BC-2, ESC-711): the mark the server put in it (`servedPage`),
+ *   never the absence of Tauri, puts it on the WebSocket of `ws(s)://<location.host>/remote`. Its device is a key of
+ *   WebCrypto (`poste/identity.ts`): the handshake is `prove`, the server's `challenge` signed (`RemoteLink.device`),
+ *   never a token. The transport waits until the page is paired (`browser-client.svelte.ts` attaches it: `attachRemote`);
+ *   the desktop's commands are refused there and said (`poste/browser.ts`).
  */
 
 import { Channel as TauriChannel, invoke as tauriInvoke } from '@tauri-apps/api/core';
-import { connection, type Connection, type ServerInfo, type ServerProblem, type ServerUpdate } from './connection.svelte';
+import { connection, type Connection, type Refusal, type ServerInfo, type ServerProblem, type ServerUpdate } from './connection.svelte';
 import { fSize } from './format';
 import { t } from './i18n';
+import { servedPage } from './poste';
+import { refuseDesk } from './poste/browser';
+import type { Purpose } from './poste/identity';
 
 type Args = Record<string, unknown> | Uint8Array | ArrayBuffer | number[];
 type Options = Parameters<typeof tauriInvoke>[2];
@@ -65,10 +73,18 @@ export interface RemoteLink {
   url: string;
   token: string;
   version: string;
+  /** A browser's device (BC-2): its id, and what signs the challenge of a connection; the token is then empty. */
+  device?: DeviceLink;
   /** The server it is, as this computer knows it (ESC-537); none for a build of development's link. */
   server?: ServerInfo;
   /** How its tunnel stands (`servers::TunnelState`). */
   tunnel?: { state: 'starting' | 'up' | 'failed'; tries?: number; since?: number; problem?: ServerProblem };
+}
+
+/** A browser's device, as the transport proves it (BC-2): its id, and the signature of a challenge for a purpose. */
+export interface DeviceLink {
+  id: string;
+  prove(purpose: Purpose, challenge: string): Promise<string>;
 }
 
 /** How often the way to the server and back is measured, and how long a ping may wait before the socket is said cut. */
@@ -146,6 +162,8 @@ export function namedError(code: string, command: string, fallback: unknown): un
       return t('remote.error.busy');
     case 'too-large':
       return t('remote.error.tooLarge');
+    case 'challenge':
+      return t('remote.error.challenge');
     default:
       return fallback;
   }
@@ -208,6 +226,8 @@ export class RemoteTransport {
     private refresh: (() => Promise<RemoteLink | null>) | null = null,
     /** Where it says how it stands: the window's `connection`, or a space's own (ESC-539, the piles and « Partout »). */
     private conn: Connection = connection,
+    /** Told when the tries stop on a refusal (the browser's page: a device revoked, another version, BC-2). */
+    private onRefused: ((refusal: Refusal) => void) | null = null,
   ) {
     this.conn.state = 'connecting';
     this.conn.server = link.server ?? null;
@@ -345,8 +365,13 @@ export class RemoteTransport {
     let welcomed = false;
     let refusal: string | null = null;
     this.conn.retryAt = null;
+    const device = this.link.device;
     socket.onopen = () => {
-      socket.send(JSON.stringify({ t: 'hello', version: this.link.version, token: this.link.token, session: this.session ?? undefined }));
+      // A browser's device proves itself (BC-2): never a token.
+      if (device)
+        socket.send(JSON.stringify({ t: 'prove', version: this.link.version, device: device.id, session: this.session ?? undefined }));
+      else
+        socket.send(JSON.stringify({ t: 'hello', version: this.link.version, token: this.link.token, session: this.session ?? undefined }));
     };
     socket.onmessage = (e) => {
       if (this.socket !== socket) return;
@@ -362,6 +387,15 @@ export class RemoteTransport {
         if (m.t === 'welcome') {
           welcomed = true;
           this.welcome(m);
+        } else if (m.t === 'challenge' && device && typeof m.challenge === 'string') {
+          // The challenge of this connection signed by the device's key, once; a key that cannot sign closes it.
+          const challenge = m.challenge;
+          device.prove('connect', challenge).then(
+            (signature) => {
+              if (this.socket === socket) socket.send(JSON.stringify({ t: 'proof', challenge, signature }));
+            },
+            () => socket.close(4003, 'no proof'),
+          );
         } else if (m.t === 'refused') {
           refusal = String(m.code ?? '');
           this.conn.reason = String(namedError(refusal, '', m.error ?? refusal));
@@ -395,6 +429,7 @@ export class RemoteTransport {
         this.stopped = true;
         this.conn.state = 'refused';
         for (const go of this.waiting.splice(0)) go();
+        if (this.onRefused && this.conn.refusal) this.onRefused(this.conn.refusal);
         return;
       }
       this.conn.state = this.everOpen ? 'lost' : 'connecting';
@@ -620,18 +655,28 @@ declare global {
   }
 }
 
-/** A command of this computer's own core, whichever core the window speaks to (its servers, its tunnel). */
+/** The page `escouade-server --browser` serves (BC-2): its mark, put there by the server; never Tauri's absence. */
+export const served = servedPage();
+
+/** A command of this computer's own core, whichever core the window speaks to (its servers, its tunnel). In the
+ * browser's page there is no such core: refused, and said (BC-2). */
 export function local<T>(cmd: string, args?: Args, options?: Options): Promise<T> {
+  if (served) return refuseDesk<T>(cmd);
   return ipcInvoke<T>(cmd, args, options);
 }
 
-const given = typeof window !== 'undefined' ? window.__ESCOUADE_REMOTE__ : undefined;
+/** The WebSocket of the API the page was served by (BC-2): the same host, `wss` under https. */
+export function pageSocketUrl(loc: Pick<Location, 'protocol' | 'host'> = location): string {
+  return `${loc.protocol === 'https:' ? 'wss' : 'ws'}://${loc.host}/remote`;
+}
+
+const given = typeof window !== 'undefined' && !served ? window.__ESCOUADE_REMOTE__ : undefined;
 /** In Escouade's window (not in the tests of the components, which have no Tauri; never in the browser's build). */
 const inTauri = !import.meta.env.ESCOUADE_WEB && typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 
 let remote: RemoteTransport | null = given ? new RemoteTransport(given) : null;
-/** The transport is chosen: calls go straight to it, without waiting. */
-let decided = !!given || !inTauri;
+/** The transport is chosen: calls go straight to it, without waiting. In the browser's page, once it is paired. */
+let decided = !served && (!!given || !inTauri);
 const stale: (() => void)[] = [];
 
 /** The space this window was opened on (ESC-539: a space's own window), none for the main window. */
@@ -643,9 +688,29 @@ async function serverLink(): Promise<RemoteLink | null> {
   return (await ipcInvoke<RemoteLink | null>('server_link', windowSpace ? { space: windowSpace } : undefined)) ?? null;
 }
 
-/** Settled once the window knows which core it speaks to: this computer's, or a server's through its tunnel. */
-const started: Promise<void> =
-  given || !inTauri
+/** The e2e of the cut close the socket as a cut would. */
+function exposeDrop(): void {
+  (window as unknown as { __escouadeRemote?: { drop(holdMs?: number): void } }).__escouadeRemote = {
+    drop: (holdMs?: number) => remote?.drop(holdMs),
+  };
+}
+
+/** The browser's page, once paired: what puts its transport in place (`attachRemote`). */
+let attached: ((t: RemoteTransport) => void) | null = null;
+
+/** Settled once the window knows which core it speaks to: this computer's, or a server's through its tunnel; in the
+ * browser's page, its server's once the page is paired. */
+const started: Promise<void> = served
+  ? new Promise<void>((resolve) => {
+      attached = (t) => {
+        remote = t;
+        decided = true;
+        for (const f of stale) t.onStale(f);
+        exposeDrop();
+        resolve();
+      };
+    })
+  : given || !inTauri
     ? Promise.resolve()
     : serverLink()
         .then((link) => {
@@ -653,14 +718,25 @@ const started: Promise<void> =
           if (!link) return;
           remote = new RemoteTransport(link, undefined, undefined, undefined, serverLink);
           for (const f of stale) remote.onStale(f);
-          (window as unknown as { __escouadeRemote?: { drop(holdMs?: number): void } }).__escouadeRemote = {
-            drop: (holdMs?: number) => remote?.drop(holdMs),
-          };
+          exposeDrop();
         })
         .catch((e) => {
           decided = true;
           console.error('server_link', e);
         });
+
+/**
+ * The browser's page puts its transport in place, once paired (`browser-client.svelte.ts`): the calls that waited go.
+ * A second time (paired again after a revocation), the page is read again from the server instead: its state is
+ * another device's.
+ */
+export function attachRemote(t: RemoteTransport): boolean {
+  if (!attached) return false;
+  const go = attached;
+  attached = null;
+  go(t);
+  return true;
+}
 
 /** Calls the command `cmd` of the core, as Tauri's `invoke` does, on the transport of this window. */
 export function invoke<T>(cmd: string, args?: Args, options?: Options): Promise<T> {
@@ -687,10 +763,4 @@ export function remoteTransport(): RemoteTransport | null {
 /** Settled once the transport is chosen. */
 export const transportReady = started;
 
-// The e2e of the cut close the socket as a cut would.
-if (remote) {
-  const r = remote;
-  (window as unknown as { __escouadeRemote?: { drop(holdMs?: number): void } }).__escouadeRemote = {
-    drop: (holdMs?: number) => r.drop(holdMs),
-  };
-}
+if (remote) exposeDrop();

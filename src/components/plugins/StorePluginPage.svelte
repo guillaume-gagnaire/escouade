@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { openUrl } from '@tauri-apps/plugin-opener';
+  import { openOutside } from '../../lib/poste/say';
   import { fDate } from '../../lib/format';
   import { locale, t } from '../../lib/i18n';
   import { asksOf, roleKey, textOf } from '../../lib/plugins';
@@ -104,7 +104,9 @@
         <section class="box">
           <h5>{t('plugins.store.about')}</h5>
           <p class="text">{textOf(p.description, lang) || t('plugins.page.noDescription')}</p>
-          <button class="btn lnkb" onclick={() => openUrl(storePage)}><Icon name="ext" size={14} />{t('plugins.store.readme')}</button>
+          <button class="btn lnkb" onclick={() => void openOutside(storePage)}
+            ><Icon name="ext" size={14} />{t('plugins.store.readme')}</button
+          >
         </section>
       {:else if tab === 'permissions'}
         <p class="hint">{t('plugins.store.permsIntro')}</p>
@@ -155,7 +157,7 @@
         </div>
       </section>
       <div class="btns">
-        <button class="btn" onclick={() => openUrl(storePage)}>{t('plugins.store.report')}</button>
+        <button class="btn" onclick={() => void openOutside(storePage)}>{t('plugins.store.report')}</button>
       </div>
     </aside>
   </div>

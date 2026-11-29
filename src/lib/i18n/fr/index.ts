@@ -46,6 +46,7 @@ import team from './team';
 import teamBoard from './teamBoard';
 import teamBreakers from './teamBreakers';
 import remote from './remote';
+import browser from './browser';
 import servers from './servers';
 import phone from './phone';
 import privateNetwork from './privateNetwork';
@@ -115,6 +116,7 @@ export const fr = {
   teamBoard,
   teamBreakers,
   remote,
+  browser,
   servers,
   phone,
   privateNetwork,
