@@ -4,7 +4,7 @@ Tenu par GAGNAIRE DEVELOPPEMENT pour Escouade. À mettre à jour à chaque chang
 
 ## Responsable du traitement
 
-GAGNAIRE DEVELOPPEMENT, SAS au capital de 1 000 €, 2 rue du Taillis, 33620 Cavignac, France. RCS Libourne 953 269 263. Représentée par Guillaume Gagnaire, président. Contact : guillaume@gagnaire.dev. Pas de délégué à la protection des données (non obligatoire).
+GAGNAIRE DEVELOPPEMENT, EURL au capital de 1 000 €, 2 rue du Taillis, 33620 Cavignac, France. RCS Libourne 953 269 263. Représentée par Guillaume Gagnaire, gérant. Contact : guillaume@gagnaire.dev. Pas de délégué à la protection des données (non obligatoire).
 
 ## Traitement 1 : statistiques d'usage de l'application
 

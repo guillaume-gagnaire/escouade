@@ -39,6 +39,7 @@ describe('the legal notice’s Markdown', () => {
       const text = plain(source(lang));
       for (const fact of [
         'GAGNAIRE DEVELOPPEMENT',
+        '(EURL',
         '2 rue du Taillis, 33620 Cavignac',
         'RCS Libourne 953 269 263',
         'SIRET 953 269 263 00018',
