@@ -164,7 +164,10 @@ platform :ios do
     )
     marketing = ENV["ESCOUADE_MARKETING_VERSION"].to_s
     code = ENV["ESCOUADE_VERSION_CODE"].to_s
-    xcargs = []
+    # The team and the manual signing for every target, not the App's alone: the resource bundles of the Swift
+    # packages (OSBarcodeLib_OSBarcodeLib, the QR code's reader) are signed too since Xcode 14, and stop the archive
+    # (« requires a development team ») without them. A bundle needs no profile: the distribution certificate signs it.
+    xcargs = ["DEVELOPMENT_TEAM=#{ENV.fetch('APPLE_TEAM_ID')}", "CODE_SIGN_STYLE=Manual"]
     xcargs << "MARKETING_VERSION=#{marketing}" unless marketing.empty?
     xcargs << "CURRENT_PROJECT_VERSION=#{code}" unless code.empty?
     build_app(
