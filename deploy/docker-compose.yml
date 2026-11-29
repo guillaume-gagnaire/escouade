@@ -25,6 +25,11 @@ services:
       # an SSH tunnel's (below) or a proxy's in front (Caddy, Traefik), never a port on a public address. Without it,
       # the API listens on 127.0.0.1 of the container alone, and nothing reaches it from outside.
       ESCOUADE_SERVER_LISTEN: 0.0.0.0
+      # The private network (https://escouade.dev/docs/server/): the names on the loopback, for what ignores the proxies
+      # (Maven, Gradle, a program that opens its sockets itself). The gate then also listens on an address 127.77.x.y of
+      # each host of the projects' lists, on its port, and passes the bytes as they are to its connector (the certificate is
+      # checked end to end, by the name); the extra_hosts below make each name that address. Off by default.
+      # ESCOUADE_SERVER_GATE_LOOPBACK: 1
       # The browser's client stays off here: "1" serves the interface on the same port, opened through the SSH tunnel
       # (http://127.0.0.1:46480 on your computer) or behind a TLS proxy (https:// alone, with ESCOUADE_SERVER_ALLOW_HOSTS).
       # ESCOUADE_SERVER_BROWSER: "1"
@@ -43,6 +48,17 @@ services:
       - no-new-privileges:true
     cap_drop:
       - ALL
+    # The names on the loopback listen on the hosts' own ports (443, 22): under 1024 in the container's network, a sysctl
+    # of that network alone, allowed without any capability (cap_drop: ALL stays). Harmless without the private network.
+    sysctls:
+      - net.ipv4.ip_unprivileged_port_start=0
+    # The names on the loopback (ESCOUADE_SERVER_GATE_LOOPBACK above): each host of the projects' lists at its address
+    # 127.77.x.y, written by Docker in the container's /etc/hosts (nothing else writes it). The address of a name is the
+    # same at every start and on every server: generate these lines from the lists, then docker compose up -d again:
+    #   docker compose exec escouade escouade-server gate-hosts
+    # extra_hosts:
+    #   - 'nexus.acme.internal:127.77.58.106'
+    #   - 'gitlab.acme.internal:127.77.237.168'
     # The agents' turns are cut cleanly at a stop: give it time.
     stop_grace_period: 60s
     # Measured on 2026-11-18 on this image (x64): the server at rest, its plugins loaded, ~235 MB and ~106 tasks

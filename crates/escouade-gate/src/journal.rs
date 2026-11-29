@@ -34,7 +34,7 @@ pub struct Entry {
     pub agent: String,
     /// The project's id; empty when no token said it.
     pub project: String,
-    /// `http` or `socks`.
+    /// `http`, `socks`, or `loopback` (RP-7: a name on the loopback, no token).
     pub by: &'static str,
     pub route: Route,
     /// The connector's id, for a flow of a private network.

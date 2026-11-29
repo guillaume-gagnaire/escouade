@@ -20,6 +20,8 @@ pub enum Reason {
     UnknownToken,
     /// A host of a private network, out of the project's list.
     NotInList { target: String, project: String },
+    /// On the loopback (RP-7): a host no project's list holds (any more).
+    NotListed { target: String },
     /// In the project's list, out of its connector's ceiling.
     NotInCeiling { target: String, connector: String },
     /// Refused by the connector itself.
@@ -72,7 +74,7 @@ impl Reason {
         match self {
             Self::NoToken => "no-token",
             Self::UnknownToken => "unknown-token",
-            Self::NotInList { .. } => "not-in-list",
+            Self::NotInList { .. } | Self::NotListed { .. } => "not-in-list",
             Self::NotInCeiling { .. } => "not-in-ceiling",
             Self::RefusedByConnector { .. } => "refused-by-connector",
             Self::Down { .. } => "connector-down",
@@ -107,6 +109,8 @@ impl Reason {
             (Self::UnknownToken, Lang::En) => "Escouade's gate does not know this token (a stopped agent, or a restarted server)".into(),
             (Self::NotInList { target, project }, Lang::Fr) => format!("{target} n’est pas dans la liste du projet {project}"),
             (Self::NotInList { target, project }, Lang::En) => format!("{target} is not in the list of the project {project}"),
+            (Self::NotListed { target }, Lang::Fr) => format!("{target} n’est dans la liste d’aucun projet"),
+            (Self::NotListed { target }, Lang::En) => format!("{target} is in the list of no project"),
             (Self::NotInCeiling { target, connector }, Lang::Fr) => format!("{target} n’est pas permis par le connecteur {}", of_fr(connector)),
             (Self::NotInCeiling { target, connector }, Lang::En) => format!("{target} is not allowed by the connector of {connector}"),
             (Self::RefusedByConnector { target, connector, why }, Lang::Fr) => format!("{target} n’est pas permis par le connecteur {} ({why})", of_fr(connector)),

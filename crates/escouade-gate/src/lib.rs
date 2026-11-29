@@ -21,6 +21,7 @@ pub mod env;
 mod http;
 pub mod journal;
 pub mod lists;
+pub mod loopback;
 pub mod outside;
 pub mod pipe;
 pub mod reason;
@@ -78,6 +79,10 @@ struct Inner {
     tokens: RwLock<HashMap<[u8; 32], Holder>>,
     journal: Mutex<journal::Journal>,
     at_once: Semaphore,
+    /// The listeners on the loopback (RP-7), off by default.
+    loopback: Mutex<loopback::Listeners>,
+    /// The runtime the gate was started on, where the listeners on the loopback are served.
+    rt: tokio::runtime::Handle,
 }
 
 /// The gate, served until it is dropped or stopped.
@@ -333,6 +338,8 @@ impl Gate {
             tokens: RwLock::default(),
             journal: Mutex::default(),
             at_once: Semaphore::new(AT_ONCE),
+            loopback: Mutex::default(),
+            rt: tokio::runtime::Handle::current(),
         });
         let serving = tokio::spawn(serve(listener, Arc::downgrade(&inner)));
         log::info!("gate: on {addr}");
@@ -373,7 +380,30 @@ impl Gate {
 
     /// The lists of the projects, read again.
     pub fn set_lists(&self, lists: Lists) {
-        *self.inner.lists.write() = lists.shaped();
+        let lists = lists.shaped();
+        *self.inner.lists.write() = lists.clone();
+        let mut l = self.inner.loopback.lock();
+        if l.is_on() {
+            l.follow(&lists, &Arc::downgrade(&self.inner), &self.inner.rt);
+        }
+    }
+
+    /// The names on the loopback (RP-7, [`loopback`]) turned on or off: on, the gate also listens on the address
+    /// `127.77.x.y` of each host of the lists, on its port, and follows the lists as they change. Gives where it listens.
+    pub fn set_loopback(&self, on: bool) -> std::collections::BTreeMap<Target, SocketAddr> {
+        let mut l = self.inner.loopback.lock();
+        if on {
+            let lists = self.inner.lists.read().clone();
+            l.follow(&lists, &Arc::downgrade(&self.inner), &self.inner.rt);
+        } else {
+            l.off();
+        }
+        l.at()
+    }
+
+    /// Where the gate listens on the loopback now, by host.
+    pub fn loopback(&self) -> std::collections::BTreeMap<Target, SocketAddr> {
+        self.inner.loopback.lock().at()
     }
 
     /// The way out, when the space's proxy changed.
@@ -404,6 +434,7 @@ impl Gate {
     /// The gate closed: its port, and what it serves.
     pub fn stop(&self) {
         self.serving.0.abort();
+        self.inner.loopback.lock().off();
     }
 }
 

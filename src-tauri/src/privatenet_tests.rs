@@ -198,3 +198,65 @@ fn escouade_server_via_and_gate_are_read_from_the_command_line() {
     assert!(!off.gate);
     assert!(server::help().contains("via"));
 }
+
+#[tokio::test]
+async fn the_names_on_the_loopback_follow_the_lists_file_and_give_the_extra_hosts() {
+    let name = "nexus.acme.internal";
+    let ip = escouade_gate::loopback::address(name);
+    // 127.77.0.0/16 is on the loopback under Linux and Windows, not macOS without an alias.
+    let Ok(free) = std::net::TcpListener::bind((ip, 0)) else {
+        eprintln!("127.77.0.0/16 is not on the loopback here: skipped");
+        return;
+    };
+    let port = free.local_addr().unwrap().port();
+    drop(free);
+    let h = harness("gate-loopback");
+    let (p, _) = h.project(false).await;
+    let gate = h.core.start_gate(Arc::new(NoConnectors)).await.unwrap();
+    h.core.gate.set_loopback(true);
+    assert!(gate.loopback().is_empty(), "no list, nothing listened on");
+    let file = h.core.data.root().join(escouade_gate::lists::FILE);
+    std::fs::write(
+        &file,
+        format!(
+            r#"{{"projects":{{"{}":{{"hosts":[{{"host":"{name}","port":{port},"connector":"acme"}},{{"host":"10.20.0.5","port":443,"connector":"acme"}}]}}}}}}"#,
+            p.id
+        ),
+    )
+    .unwrap();
+    assert!(h.core.gate.reload_if_changed());
+    let at = gate.loopback();
+    let t = escouade_gate::Target::new(name, port).unwrap();
+    assert_eq!(at.len(), 1, "an address in a list needs no name: {at:?}");
+    assert_eq!(at[&t], std::net::SocketAddr::from((ip, port)));
+    tokio::net::TcpStream::connect(at[&t])
+        .await
+        .expect("listened on");
+    let yaml = crate::privatenet::extra_hosts_yaml(&escouade_gate::Lists::read(&file).unwrap());
+    assert_eq!(yaml, format!("    extra_hosts:\n      - '{name}:{ip}'\n"));
+    assert!(crate::privatenet::extra_hosts_yaml(&escouade_gate::Lists::default()).starts_with('#'));
+    // The gate stopped: nothing is listened on any more.
+    h.core.gate.stop();
+    assert!(gate.loopback().is_empty());
+}
+
+#[test]
+fn gate_loopback_is_read_from_the_command_line_and_turns_the_gate_on() {
+    use crate::server;
+    let on = server::parse_with(&["--gate-loopback".to_string()], |_| None).unwrap();
+    assert!(on.gate_loopback && !on.gate);
+    let by_var = server::parse_with(&[], |k| {
+        (k == server::GATE_LOOPBACK_VAR).then(|| "on".into())
+    })
+    .unwrap();
+    assert!(by_var.gate_loopback);
+    assert!(!server::parse_with(&[], |_| None).unwrap().gate_loopback);
+    let hosts = server::parse_with(&["gate-hosts".to_string()], |_| None).unwrap();
+    assert_eq!(hosts.command, server::Command::GateHosts);
+    assert!(server::help().contains("--gate-loopback"));
+    assert!(crate::privateentry::Asked {
+        loopback: true,
+        ..Default::default()
+    }
+    .any());
+}

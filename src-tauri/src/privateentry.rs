@@ -105,6 +105,8 @@ pub fn registry_of(data: &DataDir, secrets: Arc<FileStore>) -> Arc<Registry> {
 pub struct Asked {
     /// `--gate`: the gate, without the entry.
     pub gate: bool,
+    /// `--gate-loopback` (RP-7): the gate also on the loopback's names, in the image.
+    pub loopback: bool,
     /// `--connector-listen`: the entry (and the gate with it).
     pub listen: Option<SocketAddr>,
     /// `--connector-cert`, `--connector-key`: a certificate of its own (else behind a TLS proxy).
@@ -119,7 +121,7 @@ pub struct Asked {
 impl Asked {
     /// Whether anything of the private network was asked.
     pub fn any(&self) -> bool {
-        self.gate || self.listen.is_some()
+        self.gate || self.loopback || self.listen.is_some()
     }
 
     /// The entry's address as the connectors reach it: `--connector-url`, else `wss://<listening address or this
@@ -247,6 +249,9 @@ impl Core {
         }
         if !self.gate.is_on() {
             self.start_gate(registry.clone()).await?;
+            if asked.loopback {
+                self.gate.set_loopback(true);
+            }
         }
         let Some(listen) = asked.listen else {
             return Ok(());

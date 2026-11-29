@@ -188,12 +188,46 @@ describe('the image and its examples open nothing by default', () => {
       expect(active).toMatch(/pids_limit: \d+/);
       // A domain only through Coolify's proxy, which holds TLS; nothing else listens on the Internet.
       expect(active).not.toContain('SERVICE_FQDN');
+      // The names on the loopback (RP-7): the sysctl of the container's network, active, no capability given back; the
+      // extra_hosts of each name at its address 127.77.x.y, from `escouade-server gate-hosts`; the variable that turns
+      // them on said.
+      expect(active).toMatch(/sysctls:\n\s+- net\.ipv4\.ip_unprivileged_port_start=0\n/);
+      expect(active).not.toMatch(/cap_add/);
+      expect(text).toMatch(/# extra_hosts:\n(\s+#\s+- '[a-z0-9.-]+:127\.77\.\d{1,3}\.\d{1,3}'\n)+/);
+      expect(text).toContain('escouade-server gate-hosts');
+      expect(text).toMatch(/ESCOUADE_SERVER_GATE_LOOPBACK[=:] ?1/);
+      // The addresses of the example are the ones the plan gives those names (escouade_gate::loopback, pinned there).
+      expect(text).toContain("'nexus.acme.internal:127.77.58.106'");
+      expect(text).toContain("'gitlab.acme.internal:127.77.237.168'");
       // The browser's client (BC-1) left off, and said so in a comment.
       expect(active).not.toContain('ESCOUADE_SERVER_BROWSER');
       expect(text).toMatch(/#\s*-?\s*ESCOUADE_SERVER_BROWSER/);
       expect(text).toMatch(/browser's client stays off/);
     });
   }
+
+  it('out of the image, nothing writes /etc/hosts (RP-7): the code only names it in its comments', () => {
+    const roots = ['crates', 'src-tauri/src', 'src', 'deploy', 'plugins'];
+    const seen = [];
+    const walk = (dir) => {
+      for (const e of fs.readdirSync(path.join(ROOT, dir), { withFileTypes: true })) {
+        const p = path.join(dir, e.name);
+        if (e.isDirectory()) {
+          if (!['node_modules', 'target', 'dist', '.svelte-kit'].includes(e.name)) walk(p);
+        } else if (/\.(rs|ts|js|mjs|sh|svelte|py)$/.test(e.name) || e.name === 'Dockerfile') {
+          const text = fs.readFileSync(path.join(ROOT, p), 'utf8');
+          for (const line of text.split('\n')) {
+            if (!line.includes('/etc/hosts')) continue;
+            const t = line.trim();
+            const comment = t.startsWith('//') || t.startsWith('#') || t.startsWith('*') || t.startsWith('/*');
+            if (!comment) seen.push(`${p}: ${t}`);
+          }
+        }
+      }
+    };
+    for (const r of roots) if (fs.existsSync(path.join(ROOT, r))) walk(r);
+    expect(seen).toEqual([]);
+  }, 60_000);
 
   it('the image’s name is the one the server tells a client to pull', () => {
     expect(read('src-tauri/src/remoteapi/proto.rs')).toContain(`pub const SERVER_IMAGE: &str = "${IMAGE}";`);

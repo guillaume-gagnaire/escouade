@@ -82,6 +82,21 @@ pub fn outside_of(settings: &Settings) -> Outside {
     Outside::of_proxy(&settings.proxy_url, &settings.no_proxy)
 }
 
+/// The `extra_hosts` of the Compose for `lists` (RP-7), in YAML: one line per name of the lists, at its address on
+/// the loopback; a comment when there is none.
+pub fn extra_hosts_yaml(lists: &Lists) -> String {
+    let lines = escouade_gate::loopback::extra_hosts(lists);
+    if lines.is_empty() {
+        return "# no host by name in the projects' lists (private-network.json): no extra_hosts\n"
+            .into();
+    }
+    let mut out = String::from("    extra_hosts:\n");
+    for l in lines {
+        out.push_str(&format!("      - '{l}'\n"));
+    }
+    out
+}
+
 /// The user's own ssh command for `dir`: its repository's `core.sshCommand`, else the process's `GIT_SSH_COMMAND`.
 fn their_ssh(dir: &str) -> Option<String> {
     let own = std::process::Command::new("git")
@@ -172,6 +187,20 @@ impl GateSlot {
         g.set_lists(read_lists(path));
         log::info!("gate: the projects' lists read again");
         true
+    }
+
+    /// The names on the loopback (RP-7) turned on or off; on, where the gate listens said in the log, with the
+    /// `extra_hosts` the Compose needs for it.
+    pub fn set_loopback(&self, on: bool) {
+        let Some(g) = self.gate() else { return };
+        let at = g.set_loopback(on);
+        if on {
+            let lines: Vec<String> = at.iter().map(|(t, a)| format!("{t} at {a}")).collect();
+            log::info!(
+                "gate: the names on the loopback (--gate-loopback): {}; the Compose's extra_hosts: escouade-server gate-hosts",
+                if lines.is_empty() { "none listed yet".to_string() } else { lines.join(", ") }
+            );
+        }
     }
 
     fn exe(&self) -> &str {

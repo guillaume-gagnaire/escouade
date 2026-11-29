@@ -29,6 +29,10 @@
 //!   the core puts in `GIT_SSH_COMMAND` and `core.sshCommand`; nothing else read, nothing logged;
 //! - `--gate` (`ESCOUADE_SERVER_GATE`, RP-1): the gate of the private network on 127.0.0.1, the agents' one proxy
 //!   (`privatenet`); off by default;
+//! - `--gate-loopback` (`ESCOUADE_SERVER_GATE_LOOPBACK`, RP-7), in the image: the gate also on an address `127.77.x.y`
+//!   of each host of the projects' lists, on its port, for what ignores the proxies (`escouade_gate::loopback`); off by
+//!   default, the gate with it; `escouade-server gate-hosts`: the Compose's `extra_hosts` for the lists of the data
+//!   folder (nothing writes `/etc/hosts`);
 //! - `--socket <path>` (`ESCOUADE_SERVER_SOCKET`, ESC-706): the API on a Unix socket in a folder `0700` of its user's, in
 //!   place of the port (`socket`: the folder and those above checked, a lock, a dead socket replaced, `0600`); it and
 //!   `--port`/`--listen` exclude each other; refused under Windows;
@@ -135,6 +139,8 @@ pub const PROXIES_VAR: &str = "ESCOUADE_SERVER_TRUST_PROXIES";
 pub const SOCKET_VAR: &str = "ESCOUADE_SERVER_SOCKET";
 /// `--gate` (RP-1): `1`, `true`, `on` or `yes`.
 pub const GATE_VAR: &str = "ESCOUADE_SERVER_GATE";
+/// `--gate-loopback` (RP-7): `1`, `true`, `on` or `yes`.
+pub const GATE_LOOPBACK_VAR: &str = "ESCOUADE_SERVER_GATE_LOOPBACK";
 /// `--browser` (BC-1): `1`, `true`, `on` or `yes`.
 pub const BROWSER_VAR: &str = "ESCOUADE_SERVER_BROWSER";
 /// `--connector-listen` and its company (RP-4).
@@ -178,6 +184,8 @@ pub enum Command {
     Connectors,
     /// `connectors remove <nom>` (RP-4).
     ConnectorRemove(String),
+    /// `gate-hosts` (RP-7): the Compose's `extra_hosts` of the names on the loopback.
+    GateHosts,
     Version,
     Help,
 }
@@ -233,6 +241,8 @@ pub struct Args {
     pub debug: bool,
     /// The gate of the private network (`--gate`, RP-1): the agents’ one proxy.
     pub gate: bool,
+    /// The names on the loopback (`--gate-loopback`, RP-7), in the image: the gate with them.
+    pub gate_loopback: bool,
     /// The page of the browser's client on the API's port (`--browser`, BC-1): off by default.
     pub browser: bool,
     /// What `update` is asked.
@@ -338,6 +348,7 @@ pub fn parse_with(
         proxies: Vec::new(),
         debug: false,
         gate: var(GATE_VAR).is_some_and(|v| on(&v)),
+        gate_loopback: var(GATE_LOOPBACK_VAR).is_some_and(|v| on(&v)),
         browser: var(BROWSER_VAR).is_some_and(|v| on(&v)),
         update: update::Asked::default(),
         endpoint: None,
@@ -439,6 +450,7 @@ pub fn parse_with(
             }
             "--debug" => out.debug = true,
             "--gate" => out.gate = true,
+            "--gate-loopback" => out.gate_loopback = true,
             "--browser" => out.browser = true,
             "--connector-listen" => {
                 out.connector.listen = Some(listen_of(&value("--connector-listen")?)?)
@@ -565,6 +577,7 @@ pub fn parse_with(
         ["connectors", "remove", ref name @ ..] if !name.is_empty() => {
             Command::ConnectorRemove(name.join(" "))
         }
+        ["gate-hosts"] => Command::GateHosts,
         ["connectors", "remove"] => {
             return Err(tr!(
                 "connectors remove attend le nom ou l’id d’un connecteur (escouade-server connectors)",
@@ -793,7 +806,8 @@ pub fn help() -> String {
          escouade-server via HÔTE PORT      le ProxyCommand de ssh par la porte (ProxyCommand=\"escouade-server via %h %p\")\n  \
          escouade-server connector pair NOM le code d’appairage d’un connecteur du réseau privé (8 lettres, 10 min, une fois)\n  \
          escouade-server connectors         les connecteurs appairés, leur état, et ceux retirés\n  \
-         escouade-server connectors remove NOM  retire un connecteur : sa clé ne vaut plus, son canal est fermé\n\n\
+         escouade-server connectors remove NOM  retire un connecteur : sa clé ne vaut plus, son canal est fermé\n  \
+         escouade-server gate-hosts         les extra_hosts du Compose pour les noms en boucle locale (--gate-loopback)\n\n\
          Options :\n  \
          --data-dir DOSSIER  le dossier des données (sinon ~/.escouade)\n  \
          --port N            le port de l’API distante (sinon {port})\n  \
@@ -802,6 +816,7 @@ pub fn help() -> String {
          --allow-host NOM    accepte ce nom dans l’en-tête Host (celui d’un proxy TLS devant le serveur)\n  \
          --trust-proxy IP    lit X-Forwarded-For de ce proxy seul : chaque client y compte ses échecs à part\n  \
          --gate              la porte du réseau privé : le seul proxy des agents, sur 127.0.0.1\n  \
+         --gate-loopback     dans l’image : la porte aussi sur une adresse 127.77.x.y par hôte des listes, pour ce qui ignore les proxys (Java), et la porte avec elle\n  \
          --browser           sert l’interface dans un navigateur sur le port de l’API (éteint sinon) ; derrière un proxy, en https:// seulement\n  \
          --connector-listen ADRESSE:PORT  l’entrée des connecteurs (éteinte sinon), et la porte avec elle : le seul protocole des connecteurs, jamais l’API distante\n  \
          --connector-cert FICHIER, --connector-key FICHIER  son certificat TLS (sinon, derrière un proxy TLS)\n  \
@@ -831,7 +846,8 @@ pub fn help() -> String {
          escouade-server via HOST PORT      ssh's ProxyCommand through the gate (ProxyCommand=\"escouade-server via %h %p\")\n  \
          escouade-server connector pair NAME  a pairing code for a connector of the private network (8 letters, 10 min, once)\n  \
          escouade-server connectors         the paired connectors, their state, and those removed\n  \
-         escouade-server connectors remove NAME  removes a connector: its key no longer holds, its channel is closed\n\n\
+         escouade-server connectors remove NAME  removes a connector: its key no longer holds, its channel is closed\n  \
+         escouade-server gate-hosts         the Compose's extra_hosts for the names on the loopback (--gate-loopback)\n\n\
          Options:\n  \
          --data-dir FOLDER  the data folder (else ~/.escouade)\n  \
          --port N           the port of the remote API (else {port})\n  \
@@ -840,6 +856,7 @@ pub fn help() -> String {
          --allow-host NAME  takes this name in the Host header (a TLS proxy's in front of the server)\n  \
          --trust-proxy IP   reads X-Forwarded-For from this proxy alone: each client behind it counts its failures apart\n  \
          --gate             the gate of the private network: the agents' one proxy, on 127.0.0.1\n  \
+         --gate-loopback    in the image: the gate also on an address 127.77.x.y per host of the lists, for what ignores the proxies (Java), and the gate with it\n  \
          --browser          serves the interface to a browser on the API's port (off otherwise); behind a proxy, in https:// alone\n  \
          --connector-listen ADDRESS:PORT  the connectors' entry (off otherwise), and the gate with it: the connectors' protocol alone, never the remote API\n  \
          --connector-cert FILE, --connector-key FILE  its TLS certificate (else, behind a TLS proxy)\n  \
@@ -947,6 +964,7 @@ pub fn main_with(args: Vec<String>, web: Web) -> i32 {
         Command::ConnectorPair(name) => connector_pair(&args, name),
         Command::Connectors => connectors(&args),
         Command::ConnectorRemove(name) => connector_remove(&args, name),
+        Command::GateHosts => gate_hosts(&args),
         Command::Run => run(&args, web),
     };
     match done {
@@ -1000,6 +1018,17 @@ fn team_pair(args: &Args, server: &str, code: &str) -> Result<()> {
             answer.words.join(" ")
         )
     );
+    Ok(())
+}
+
+/// `gate-hosts` (RP-7): the `extra_hosts` of the Compose for the lists of the data folder, in YAML, to paste under the
+/// service (the address of each name, `escouade_gate::loopback::plan`). Nothing writes `/etc/hosts`: in the image,
+/// Docker writes it from the Compose.
+fn gate_hosts(args: &Args) -> Result<()> {
+    let data = data_of(args)?;
+    let path = data.root().join(escouade_gate::lists::FILE);
+    let lists = escouade_gate::Lists::read(&path).with_context(|| format!("{}", path.display()))?;
+    print!("{}", crate::privatenet::extra_hosts_yaml(&lists));
     Ok(())
 }
 
@@ -1744,11 +1773,12 @@ fn run(args: &Args, web: Web) -> Result<()> {
         port: args.port,
         hosts: args.hosts.clone(),
         proxies: args.proxies.clone(),
-        gate: args.gate,
+        gate: args.gate || args.gate_loopback,
         page,
         socket: args.socket.clone(),
         private: crate::privateentry::Asked {
-            gate: args.gate,
+            gate: args.gate || args.gate_loopback,
+            loopback: args.gate_loopback,
             listen: args.connector.listen,
             cert: args.connector.cert.clone(),
             key: args.connector.key.clone(),
