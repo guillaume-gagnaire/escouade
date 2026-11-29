@@ -557,6 +557,10 @@ jobs:
         with:
           node-version: 22
 
+      - name: GNU tar (macOS)
+        if: matrix.os == 'macos'
+        run: command -v gtar >/dev/null 2>&1 || brew install gnu-tar
+
       - name: musl (Linux)
         if: matrix.os == 'linux'
         run: sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -o Acquire::Retries=3 musl-tools

@@ -36,7 +36,10 @@ else
   cp "$root/LICENSE" "$p/LICENSE"
   cp "$root/crates/escouade-connector/connector.example.toml" "$p/connector.example.toml"
   cp "$root/deploy/connector/escouade-connector.service" "$p/escouade-connector.service"
-  tarred() { tar --sort=name --owner=0 --group=0 --numeric-owner --mtime="@$epoch" "$@"; }
+  # GNU tar: on macOS, `gtar` (the BSD tar has neither --sort nor --owner).
+  gnutar=tar
+  command -v gtar >/dev/null 2>&1 && gnutar=gtar
+  tarred() { "$gnutar" --sort=name --owner=0 --group=0 --numeric-owner --mtime="@$epoch" "$@"; }
   (
     cd "$stage"
     tarred --mode=u=rwX,go=rX --exclude=escouade-connector/escouade-connector -cf "$stage/a.tar" escouade-connector
@@ -44,6 +47,7 @@ else
   )
   gzip -n -9 <"$stage/a.tar" >"$out/$name"
 fi
-(cd "$out" && sha256sum "$name" >"$name.sha256")
+# sha256sum, or shasum on macOS: the same output.
+if command -v sha256sum >/dev/null 2>&1; then (cd "$out" && sha256sum "$name" >"$name.sha256"); else (cd "$out" && shasum -a 256 "$name" >"$name.sha256"); fi
 echo "$out/$name"
 cat "$out/$name.sha256"
