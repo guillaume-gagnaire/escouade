@@ -21,7 +21,7 @@
   import { pendingFor, pendingLabel, pendingText } from '../lib/later';
   import { tip } from '../lib/tip';
   import Everywhere from './servers/Everywhere.svelte';
-  import { currentId, spaceList, spacesShown, spacesState } from '../lib/spaces.svelte';
+  import { currentId, spaceList, spacesShown, spacesState, switcher } from '../lib/spaces.svelte';
 
   // « Vue d’ensemble » (Ctrl+Shift+A): every agent of every project in one list, the ones waiting for an answer first,
   // whose permissions are answered on the spot; a line opens its agent.
@@ -282,7 +282,7 @@
   // Escape goes back to the view « Vue d’ensemble » covers. Seen before the others (capture): a dialog or a menu open
   // closes first, alone.
   function onWindowKey(e: KeyboardEvent) {
-    if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing || app.modal || menu.open) return;
+    if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing || app.modal || menu.open || switcher.open) return;
     app.closeOverview();
   }
 

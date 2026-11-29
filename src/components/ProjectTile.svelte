@@ -179,21 +179,22 @@
   .tile.dragging > * {
     visibility: hidden;
   }
+  /* What waits: the same pill, at the same place, as the box's on its tile (ProjectRail `.badge`, ESC-732). */
   .ask {
     position: absolute;
-    top: -6px;
-    right: -7px;
+    top: -5px;
+    right: -6px;
     display: grid;
     place-items: center;
     min-width: 18px;
-    height: 18px;
-    padding: 0 5px;
-    border-radius: 9px;
+    height: 16px;
+    padding: 0 4px;
+    border-radius: 8px;
     background: var(--wait);
     color: var(--on-wait);
     box-shadow: 0 0 0 2px var(--frame);
-    font-size: 11px;
-    font-weight: 650;
+    font-size: 10.5px;
+    font-weight: 700;
     font-variant-numeric: tabular-nums;
     letter-spacing: 0;
   }

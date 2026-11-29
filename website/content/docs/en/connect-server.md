@@ -16,7 +16,7 @@ Host acme-escouade
 
 ## The first connection
 
-1. Open Settings › “Servers” and choose “Connect to a server”. Once a server is known, the entry is also in the menu of the “+” of the projects bar.
+1. Open Settings › “Servers” and choose “Connect to a server”. The entry is also in the logo’s menu, top left, then, once a server is known, at the foot of the title bar’s switcher and in the menu of the “+” of the projects bar.
 2. **The SSH host**: pick a host from `~/.ssh/config` (those with a pattern, like `Host *`, and those without a `HostName` are not listed), or type `user@address:port`. Change “Escouade’s port on the server” only if `escouade-server` runs with another `--port`.
 3. **The connection**: Escouade reads over SSH where the server listens (`escouade-server status --json`), then opens `ssh -N -L <local port>:<its socket> <host>`, or `ssh -N -L <local port>:127.0.0.1:46480 <host>` on a port, and checks that Escouade answers on the server, and in which version. If the SSH server refuses the forward to the socket, the dialog says so and offers the fallback: the service on a port (see [Troubleshoot the tunnel](server#troubleshoot-the-tunnel)).
 4. **The pairing**, once: on the server, run `escouade-server pair` and type the code it shows (8 characters, valid 10 minutes, for one device). Or click “run it from here over SSH”: Escouade runs it through the same connection and fills in the code. Name the space (“Work”) and this computer, as the server will see it.
@@ -33,7 +33,7 @@ Once a server is known, the machine shows wherever a mistake would cost:
 
 - **The title bar**: the space’s plate and name before the project (“Work acme-escouade / billing”), or “This computer”. At 1024 pixels wide, the SSH host goes away, the name stays.
 - **The status bar**: “Work · ssh acme-escouade · 38 ms”, the round trip time.
-- **The projects bar**: the open space above its projects, the others as piles under the “+”, a click away (see [the spaces](spaces)).
+- **The title bar**: the machine, first word, opens the switcher to the other spaces (see [the spaces](spaces)); the projects bar only shows the projects of the open space.
 - **The foot of the sidebar**: “Work:” before the project’s folder, a server icon instead of a folder.
 - **A terminal**: “Work · escouade@vps.example.net” in its header.
 - **“New project”**: “on Work · escouade.acme.internal”; the folders are the server’s, not this computer’s (see below).
@@ -82,6 +82,6 @@ If the server is in your company’s network, you connect to it over SSH through
 
 ## Coming back to this computer, removing a server
 
-- “This computer” in the projects bar, or “Go to This computer” in the band of a cut, brings the window back here. The app reopens on the last machine you were on.
+- “This computer” in the switcher (`Alt+1`), or “Go to This computer” in the band of a cut, brings the window back here. The app reopens on the last machine you were on.
 - Settings › “Servers” lists the servers this computer knows, their state and the matching gesture: “Open”, “Try again”, “Copy the command”, “Pair again”.
 - “Remove” forgets the token and the connection on this computer, and asks the server to revoke this computer if it can be reached. The server’s agents keep working; coming back will take a new code.

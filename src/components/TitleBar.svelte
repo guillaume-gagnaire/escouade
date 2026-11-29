@@ -12,9 +12,8 @@
   import { tip } from '../lib/tip';
   import Icon from './Icon.svelte';
   import PrivateMark from './PrivateMark.svelte';
-  import SpacePlate from './servers/SpacePlate.svelte';
-  import { connection } from '../lib/connection.svelte';
-  import { knowsServers } from '../lib/servers.svelte';
+  import TitleMachine from './servers/TitleMachine.svelte';
+  import { knowsServers, openConnect, servers } from '../lib/servers.svelte';
   import { spacesShown, spacesState } from '../lib/spaces.svelte';
   import { windowSpace } from '../lib/transport';
 
@@ -47,13 +46,24 @@
   /** A shortcut as the bar writes it: « Ctrl K ». */
   const kbd = (s: string) => keyLabel(s).split('+').join(' ');
 
-  // The machine (ESC-537, docs/SERVER-UX.md § 4): once this computer knows a server, the space before the project — its
-  // plate and name, the SSH host (not at 1024), amber with « reconnexion » while cut; « Ce poste » on this computer.
-  const server = $derived(connection.server);
-  const cut = $derived(server !== null && connection.state !== 'open');
+  // The machine (ESC-537, then ESC-732: direction A of docs/SERVER-UX.md § 4 to 6): once this computer knows a server,
+  // the space before the project, and the button of the switcher (TitleMachine). This computer alone: nothing more in
+  // the bar, the logo's menu has « Se connecter à un serveur ».
   const machineShown = $derived(knowsServers());
-  // « Partout » (ESC-539, direction B): no machine in particular, each row says its own.
+  const logoMenu = $derived(!machineShown && !windowSpace && !first);
+  // « Partout » (ESC-539, kept by ESC-732): no machine in particular, each row says its own.
   const everywhere = $derived(app.ui.view === 'overview' && spacesShown() && spacesState.filter === 'all');
+
+  function openLogoMenu(anchor: HTMLElement) {
+    const device = servers.view?.thisDevice?.split(' · ')[0];
+    menu.showAt(anchor, [
+      { label: t('servers.thisComputer'), icon: 'monitor', detail: device || undefined, checked: true, disabled: true },
+      { label: '', separator: true },
+      { label: t('spaces.logo.connect'), icon: 'server', onClick: () => openConnect() },
+      { label: t('spaces.logo.settings'), icon: 'sliders', hint: keyLabel('Ctrl+,'), onClick: () => (app.modal = { kind: 'settings' }) },
+      { label: t('spaces.logo.about'), icon: 'info', onClick: () => (app.modal = { kind: 'settings', page: 'about' }) },
+    ]);
+  }
 
   function openMenu() {
     if (!activeProject || !nameButton) return;
@@ -66,24 +76,23 @@
   <div class="left" data-tauri-drag-region>
     <!-- macOS draws its own buttons (traffic lights) in this corner. -->
     <div class="corner" data-tauri-drag-region>
-      {#if !IS_MAC}<img class="mark" src="/logo.svg" alt="Escouade" draggable="false" />{/if}
+      {#if !IS_MAC && logoMenu}
+        <!-- This computer alone (direction A, ESC-732): the logo is where « Se connecter à un serveur » is found, without
+             a pixel more in the bar. -->
+        <button
+          class="logo-btn"
+          aria-haspopup="menu"
+          aria-label={t('spaces.logo.label')}
+          onclick={(e) => openLogoMenu(e.currentTarget)}
+          data-testid="logo-menu"><img class="mark" src="/logo.svg" alt="Escouade" draggable="false" /></button
+        >
+      {:else if !IS_MAC}<img class="mark" src="/logo.svg" alt="Escouade" draggable="false" />{/if}
     </div>
     {#if everywhere}
-      <span class="machine" role="status" data-testid="title-machine"><Icon name="overview" size={13} /><b>{t('spaces.all')}</b></span>
+      <TitleMachine everywhere />
       <span class="slash" aria-hidden="true">/</span><b class="view">{t('common.overview')}</b>
     {:else if machineShown}
-      <span
-        class="machine"
-        class:cut
-        role="status"
-        aria-label={t('servers.machineLabel', { name: server ? server.name : t('servers.thisComputer') })}
-        data-testid="title-machine"
-      >
-        <SpacePlate name={server?.name ?? ''} here={!server} {cut} size={18} />
-        <b>{server ? server.name : t('servers.thisComputer')}</b>
-        {#if server}<span class="host">{server.ssh}</span>{/if}
-        {#if cut && connection.state !== 'refused'}<span class="re"><Icon name="refresh" size={11} />{t('servers.reconnecting')}</span>{/if}
-      </span>
+      <TitleMachine />
       {#if activeProject && !first}<span class="slash" aria-hidden="true">/</span>{/if}
     {/if}
     {#if activeProject && !first}
@@ -249,42 +258,35 @@
     display: block;
     pointer-events: none;
   }
-  /* The machine (ESC-537): the space's plate and name, its SSH host; amber while cut. */
-  .machine {
-    display: inline-flex;
-    flex: none;
-    align-items: center;
-    gap: 7px;
-    height: 28px;
-    margin-left: 2px;
-    padding: 0 9px 0 5px;
+  /* This computer alone: the logo opens its menu (« Se connecter à un serveur »), the same 22 px mark in a 30 px hit. */
+  .logo-btn {
+    display: grid;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    border: none;
     border-radius: 8px;
-    color: var(--text);
-    font-size: 13px;
-    white-space: nowrap;
-    box-shadow: inset 0 0 0 1px var(--line-2);
+    background: transparent;
+    cursor: pointer;
+    transition: background-color 0.15s;
   }
-  .machine b {
-    font-weight: 620;
+  .logo-btn:hover,
+  .logo-btn:focus-visible {
+    background: var(--hover);
   }
-  .machine .host {
-    color: var(--muted);
-    font-size: 12px;
-    font-weight: 500;
+  .logo-btn:focus-visible {
+    outline: 2px solid var(--p-ink);
+    outline-offset: 0;
   }
-  .machine.cut {
-    color: var(--wait);
-    box-shadow: inset 0 0 0 1px var(--wait-line);
-  }
-  .machine.cut b {
-    color: var(--wait);
-  }
-  .machine .re {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    font-size: 12px;
-    font-weight: 600;
+  @container corner (min-width: 160px) {
+    .logo-btn {
+      justify-self: start;
+      margin-left: 11px;
+    }
+    .logo-btn .mark {
+      margin-left: 0;
+    }
   }
   .view {
     font-size: 13px;
@@ -294,12 +296,6 @@
   .slash {
     color: var(--dim);
     margin: 0 2px;
-  }
-  /* At 1024, the host leaves the bar: the plate and the name stay (§ 11). */
-  @media (max-width: 1100px) {
-    .machine .host {
-      display: none;
-    }
   }
   /* The active project, over its sidebar: its name, its changes, the same menu as its tile. */
   .proj {

@@ -544,7 +544,7 @@ Elles agissent sur le cœur, quelle que soit la machine du client :
 - `shared_trust`
 - `shared_unkeep`
 - `shared_write`
-- `space_glance` · téléphone : « Partout » et les piles (ESC-539) : ce qui attend sur le cœur, lu par la connexion de chaque espace
+- `space_glance` · téléphone : « Partout » et l'aiguillage de la barre de titre (ESC-539, ESC-732) : ce qui attend sur le cœur, lu par la connexion de chaque espace
 - `stats`
 - `stop_bg_task`
 - `stop_subagent`
@@ -733,7 +733,7 @@ Refusées à distance avec l'erreur `desk-only` : le client les fait chez lui.
 - `server_forget` : les serveurs que connaît ce poste, leur tunnel SSH et leur jeton (ESC-537) : toujours ceux du poste, quel que soit le cœur de la fenêtre
 - `server_leave` : les serveurs que connaît ce poste, leur tunnel SSH et leur jeton (ESC-537) : toujours ceux du poste, quel que soit le cœur de la fenêtre
 - `server_link` : les serveurs que connaît ce poste, leur tunnel SSH et leur jeton (ESC-537) : toujours ceux du poste, quel que soit le cœur de la fenêtre
-- `server_links` : les espaces (ESC-539) : le lien de chaque serveur connu, pour les connexions des piles et de « Partout »
+- `server_links` : les espaces (ESC-539) : le lien de chaque serveur connu, pour les connexions de l'aiguillage et de « Partout »
 - `server_note` : les serveurs que connaît ce poste, leur tunnel SSH et leur jeton (ESC-537) : toujours ceux du poste, quel que soit le cœur de la fenêtre
 - `server_open` : les serveurs que connaît ce poste, leur tunnel SSH et leur jeton (ESC-537) : toujours ceux du poste, quel que soit le cœur de la fenêtre
 - `server_pair` : les serveurs que connaît ce poste, leur tunnel SSH et leur jeton (ESC-537) : toujours ceux du poste, quel que soit le cœur de la fenêtre
@@ -977,7 +977,7 @@ La page du site « Mode serveur » (`website/content/docs/*/server.md`) est le g
 
 ### Le client, MS-3 (ESC-537, 2026-11-18) : « Se connecter à un serveur »
 
-La spec le décrit (« Escouade à distance › Se connecter à un serveur ») ; le parcours et les états viennent de [`SERVER-UX.md`](SERVER-UX.md) (§ 2, 3, 4), la direction est B (« les piles », S1), un serveur à la fois.
+La spec le décrit (« Escouade à distance › Se connecter à un serveur ») ; le parcours et les états viennent de [`SERVER-UX.md`](SERVER-UX.md) (§ 2, 3, 4), la direction était B (« les piles », S1), un serveur à la fois ; depuis ESC-732, le poste ou le serveur se choisit dans la barre de titre (direction A).
 
 - **Les serveurs connus** (`src-tauri/src/servers/`, du bureau seulement) : `servers.json` dans les données de l'app (le nom de l'espace, l'hôte SSH, le port d'`escouade-server`, le nom de ce poste là-bas, la version et la machine vues, le dernier état), jamais de jeton. Le jeton : au trousseau du poste, une entrée par serveur (`server-token-<id>`), ou, sans trousseau (Linux), dans `servers-tokens.json` lisible du seul propriétaire ; jamais dans les réglages ni le journal.
 - **`~/.ssh/config`** (`servers::sshconfig`) : les `Host` (plusieurs noms par ligne), `HostName`, `Port`, `User`, `ProxyJump`, `Include` (relatif à `~/.ssh`, avec `*` et `?`, 16 niveaux), la première valeur gagne, `Match` sauté ; sont proposés les noms sans motif qui ont un `HostName`. Rien d'autre n'est lu : ni clé, ni `known_hosts`.
@@ -1009,7 +1009,7 @@ L'accueil (`welcome.machine`) dit le système du serveur (`os` : `windows`, `mac
 
 ### Les espaces, MS-5 (ESC-539, 2026-11-18) : plusieurs serveurs dans un même Escouade
 
-La spec le décrit (« Escouade à distance › Les espaces ») ; la conception vient de [`SERVER-UX.md`](SERVER-UX.md) (§ 5, 6, 7), la direction est B (« les piles », S1), avec « Partout » d'où l'on répond sans changer d'espace (S8 et S9 suivent B).
+La spec le décrit (« Escouade à distance › Les espaces ») ; la conception vient de [`SERVER-UX.md`](SERVER-UX.md) (§ 5, 6, 7), la direction était B (« les piles », S1), remplacée pour le placement par l'aiguillage de la barre de titre (direction A, ESC-732), avec « Partout » d'où l'on répond sans changer d'espace (S8 et S9 suivent B).
 
 - **Un tunnel par serveur** (`servers::Servers`, `live` par serveur) : chaque serveur connu a le sien, ouvert au démarrage (`resume` → `ensure`, sauf s'il est refusé par la stratégie ou n'a plus de jeton), tenu avec ses propres essais ; aller sur ce poste ne le ferme pas, « Retirer » le ferme. `open` passe par le tunnel déjà tenu (une poignée de main avec le jeton), sinon en ouvre un. `link_of(id)`, `links()` ; `server_retry` d'un espace ne relance que son tunnel.
 - **La fenêtre lit les autres espaces** (`src/lib/spaces.svelte.ts`) : une `RemoteTransport` par serveur, chacune son état (`connectionOf`) et sa reprise, ou l'IPC de ce poste quand la fenêtre est sur un serveur ; toutes les 3 s, `space_glance`.

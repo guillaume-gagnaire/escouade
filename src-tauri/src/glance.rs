@@ -1,5 +1,5 @@
-//! What waits in a core, at a glance (ESC-539, `docs/SERVER-UX.md` § 5 and 6, direction B « les piles »): what the
-//! piles of the projects' rail count and « Partout » shows of a space the window is not on — the agents that wait for
+//! What waits in a core, at a glance (ESC-539, `docs/SERVER-UX.md` § 5 and 6; ESC-732, direction A): what the machine
+//! of the title bar counts, its switcher and « Partout » show of a space the window is not on — the agents that wait for
 //! an answer, those at work, the requests of the box « À toi » — without its conversations nor its whole state.
 //!
 //! The window asks it of each other space (`space_glance`, served: through the space's own connection), every few

@@ -87,8 +87,11 @@ test('connects to a server through an SSH tunnel: pairing, an agent, a cut and b
 
   // The window on the server: the machine said in the title bar, the rail, the status bar.
   await expect(page.getByTestId('title-machine')).toContainText('Travail', { timeout: 60_000 });
-  // This computer as a pile (direction B, ESC-539): « Poste » under its plate, its whole name said.
-  await expect(page.getByTestId('rail-space-other')).toHaveAccessibleName(/^Ce poste, /);
+  // The machine, the button of the switcher (direction A, ESC-732), where this computer is a lane.
+  await expect(page.getByTestId('title-machine')).toHaveAttribute('aria-haspopup', 'dialog');
+  await page.getByTestId('title-machine').click();
+  await expect(page.getByRole('option', { name: /^Ce poste,/ })).toBeVisible();
+  await page.keyboard.press('Escape');
   // The token in the keychain of this computer, never in its settings nor its log.
   const servers = fs.readFileSync(path.join(app.data, 'servers.json'), 'utf8');
   expect(servers).toContain('Travail');
@@ -104,7 +107,8 @@ test('connects to a server through an SSH tunnel: pairing, an agent, a cut and b
   await addProject(page, app.repo);
   // The status bar and the rail, once a project is there: the tunnel and its space.
   await expect(page.getByTestId('status-tunnel')).toContainText('Travail · ssh travail', { timeout: 30_000 });
-  await expect(page.getByTestId('rail-space')).toContainText('Travail');
+  await expect(page.getByTestId('title-machine')).toContainText('Travail');
+  await expect(page.getByTestId('rail-space')).toHaveCount(0);
   await expect(page.getByTestId('side-machine')).toHaveText('Travail :');
   await send(page, 'Bonjour');
   await expect(page.getByText('Bonjour, tu as dit : Bonjour')).toBeVisible({ timeout: 30_000 });
@@ -154,7 +158,9 @@ test('connects to a server through an SSH tunnel: pairing, an agent, a cut and b
   await screen.getByRole('button', { name: 'Aller sur Ce poste' }).click();
   await expect(page.getByTestId('title-machine')).toContainText('Ce poste', { timeout: 30_000 });
   await expect(page.getByTestId('status-tunnel')).toHaveCount(0);
-  await expect(page.getByTestId('rail-space-other')).toContainText('Travail');
+  await page.getByTestId('title-machine').click();
+  await expect(page.getByRole('option', { name: /^Travail,/ })).toBeVisible();
+  await page.keyboard.press('Escape');
   // Réglages › Serveurs: the server known, its state said.
   const again = await openSettingsPage(page, 'Serveurs');
   const row = again.getByTestId('server-row');

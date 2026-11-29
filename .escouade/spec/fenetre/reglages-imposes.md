@@ -2,8 +2,8 @@
 title: "Réglages imposés"
 subject: "fenetre"
 sources: ["docs/TEAM-SERVER.md §6.1, §6.2, §6.3, §6.4, §6.5, §16 (TS-11, TS-12, TS-13)","crates/escouade-policy/README.md (TS-0b ESC-454, TS-12 ESC-465)","crates/escouade-policy/src/list.rs (la liste unique)","src-tauri/src/team_settings.rs (TS-13)","crates/escouade-forge/src/integrations/kept.rs (ESC-499, ESC-520)","src-tauri/src/locks.rs (accounts.reservation, ESC-564)"]
-tickets: ["ESC-455","ESC-465","ESC-471","ESC-478","ESC-497","ESC-520","ESC-481","ESC-539","ESC-546","ESC-550","ESC-567","ESC-564","ESC-620","ESC-651","ESC-600"]
-decisions: [169,175,183,189,198,197,204,201,218,282,281,309,363]
+tickets: ["ESC-455","ESC-465","ESC-471","ESC-478","ESC-497","ESC-520","ESC-481","ESC-539","ESC-546","ESC-550","ESC-567","ESC-564","ESC-620","ESC-651","ESC-600","ESC-732"]
+decisions: [169,175,183,189,198,197,204,201,218,282,281,309,363,392]
 compared: null
 ---
 
@@ -75,7 +75,7 @@ Un `REG_DWORD` 0 ou 1 devient un booléen quand la liste le dit ; une chaîne se
 | `updates.automatic` | restreindre (éteint seulement) | Réglages › Général › « Installer les mises à jour automatiquement » |
 | `servers.allowed` | restreindre, une borne (adresses) | un serveur hors de la liste, refusé |
 | `servers.personalSpace` | restreindre (`false` seulement) | seuls les serveurs de `servers.allowed` s'ajoutent comme espaces ; sans cette liste, aucun ; ce poste reste un espace (voir *Les espaces*) |
-| `servers.aggregateView` | restreindre (`false` seulement) | « Partout » ne montre d'un serveur de travail (de `servers.allowed`, ou tout serveur sans liste) que ses nombres, ni texte ni geste ; posée sur un serveur, elle vaut pour lui |
+| `servers.aggregateView` | restreindre (`false` seulement) | « Partout » et l'aiguillage de la barre de titre ne montrent d'un serveur de travail (de `servers.allowed`, ou tout serveur sans liste) que ses nombres, ni texte ni geste ; posée sur un serveur, elle vaut pour lui |
 | `servers.contentlessNotifications` | restreindre (`true` seulement) | les notifications d'un serveur de travail disent qu'un agent attend, jamais quoi ; posée sur un serveur, elle vaut pour lui |
 | `servers.remoteApi` | restreindre (éteint seulement) | l'API distante du cœur (« Escouade à distance › L'API distante ») : refusée à son démarrage et à chaque nouvelle connexion |
 | `mcp.externalClients` | restreindre, un plafond (`denied`, `readOnly`, `allowed`) | Claude hors d'Escouade : refusé à la connexion (`denied`), ou ses outils qui écrivent refusés (`readOnly` : seuls `get_*`, `list_*`, `read_*`, `search_*`, `wait_*` passent) |

@@ -7671,7 +7671,7 @@ pub fn server_link(servers: ServersState, space: Option<String>) -> Option<crate
     }
 }
 
-/// Where to reach every server known (ESC-539): the piles of the rail and « Partout » open a connection of their own
+/// Where to reach every server known (ESC-539): the switcher of the title bar and « Partout » open a connection of their own
 /// to each space the window is not on.
 #[cfg(feature = "desktop")]
 #[tauri::command]
@@ -7833,7 +7833,7 @@ pub fn server_leave(servers: ServersState) {
     servers.leave();
 }
 
-/// « Réessayer »: the tunnel started again now: the one of the server `id` (a pile, « Partout », a space's window), or
+/// « Réessayer »: the tunnel started again now: the one of the server `id` (the switcher, « Partout », a space's window), or
 /// of the server the window is on.
 #[cfg(feature = "desktop")]
 #[tauri::command]
@@ -7945,7 +7945,7 @@ pub async fn inbox_save_file(
 //
 // Served: the window asks them of each space through its own connection (this computer's core over the IPC).
 
-/// What waits in this core at a glance: the piles of the rail and « Partout » read it of a space the window is not on.
+/// What waits in this core at a glance: the switcher of the title bar and « Partout » read it of a space the window is not on.
 /// `counts`: the numbers alone (the window's policy denies the aggregate view for this space).
 #[tauri::command(async)]
 pub fn space_glance(core: CoreState, counts: Option<bool>) -> crate::glance::Glance {

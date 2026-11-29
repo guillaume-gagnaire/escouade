@@ -1,6 +1,7 @@
 <script lang="ts">
-  // « Partout » (ESC-539, direction B, docs/SERVER-UX.md § 5 and 6): what waits in every space, each one under its
-  // machine — its plate, its name, its address and its way there and back — and answered here, without changing space.
+  // « Partout » (ESC-539, kept by ESC-732 when the spaces moved to the title bar; docs/SERVER-UX.md § 5 and 6): what
+  // waits in every space, each one under its machine — its plate, its name, its address and its way there and back —
+  // and answered here, without changing space.
   // The three safeguards: the machine is written on each request and on the gesture that answers it (« Autoriser sur
   // Travail »), a space that is cut greys its rows and takes their gestures away; a space whose policy denies the
   // aggregate view gives its numbers alone; a request that is not read whole here (cut, refused by default, a question)
@@ -11,6 +12,7 @@
   import {
     callIn,
     countsOnly,
+    glanceOf,
     goToSpace,
     pollAll,
     retrySpace,
@@ -46,48 +48,6 @@
   const ordered = $derived([...shown.filter((s) => s.current), ...shown.filter((s) => !s.current)]);
   let busy = $state<Record<string, boolean>>({});
   let failed = $state<Record<string, string>>({});
-
-  /** What waits in the space the window is on: the window's own state, fresher than a glance. */
-  function ownGlance(s: Space): Glance {
-    const agents: GlanceAgent[] = Object.values(app.agents)
-      .filter((a) => !a.archived && (a.status === 'waiting' || a.status === 'running'))
-      .sort((a, b) =>
-        a.status === b.status
-          ? a.status === 'waiting'
-            ? a.lastActivity - b.lastActivity
-            : b.lastActivity - a.lastActivity
-          : a.status === 'waiting'
-            ? -1
-            : 1,
-      )
-      .map((a) => ({
-        id: a.id,
-        projectId: a.projectId,
-        name: a.name,
-        status: a.status,
-        activity: a.activity ?? null,
-        lastActivity: a.lastActivity,
-        request: a.requests[0] ?? null,
-      }));
-    const waiting = agents.filter((a) => a.status === 'waiting').length;
-    const asks = spacesState.watched[s.id]?.glance?.asks ?? [];
-    return {
-      machine: connection.machine,
-      version: '',
-      waiting: waiting + asks.length,
-      running: agents.length - waiting,
-      countsOnly: false,
-      contentless: false,
-      colors: [],
-      projects: app.projects.map((p) => ({ id: p.id, name: p.name, color: p.color })),
-      agents,
-      asks,
-    };
-  }
-
-  function glanceOf(s: Space): Glance | null {
-    return s.current ? ownGlance(s) : (spacesState.watched[s.id]?.glance ?? null);
-  }
 
   /** What a row says on its second line: the request, what the agent does, or the request of the box. */
   function lineOf(a: GlanceAgent): string {

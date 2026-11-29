@@ -1,5 +1,5 @@
-// The spaces (ESC-539, direction B « les piles », docs/SERVER-UX.md § 5 and 6): the piles of the rail and their packing
-// into plates, « Partout » and its filter, the machine on each request and on the gesture that answers it, a request
+// The spaces (ESC-539, placed by ESC-732 in the title bar: direction A, docs/SERVER-UX.md § 5, 6 and 11): the machine
+// of the title bar and its switcher (opened, walked with the arrows, Entrée, Ctrl+Entrée, Échap), « Partout » and its filter, the machine on each request and on the gesture that answers it, a request
 // answered on its own space's connection, a space that is cut greyed with no gesture, `servers.aggregateView` to false
 // leaving the numbers alone, the shortcuts, the named notifications, Réglages de l'espace › Appareils.
 
@@ -13,14 +13,15 @@ import { locks, NO_LOCKS } from '../../lib/locks.svelte';
 import { servers } from '../../lib/servers.svelte';
 import { spaceKey } from '../../lib/shortcuts';
 import {
-  compactPiles,
   contentless,
   countsOnly,
   notification,
   setSpaceLink,
   spaceList,
+  spaceShortcut,
   spacesShown,
   spacesState,
+  switcher,
   workSpace,
   type Glance,
 } from '../../lib/spaces.svelte';
@@ -30,7 +31,8 @@ import type { Locks } from '../../lib/types';
 import DevicesPage from '../settings/DevicesPage.svelte';
 import ServersPage from '../settings/ServersPage.svelte';
 import Everywhere from './Everywhere.svelte';
-import RailSpace from './RailSpace.svelte';
+import TitleBar from '../TitleBar.svelte';
+import TitleMachine from './TitleMachine.svelte';
 
 const server = (id: string, name: string, host: string, ssh: string): ServerInfo => ({
   id,
@@ -175,13 +177,6 @@ describe('the spaces', () => {
     expect(spacesShown()).toBe(true);
   });
 
-  it('pack their piles into plates beyond three spaces, or at 1024', () => {
-    expect(compactPiles(2, 1440)).toBe(false);
-    expect(compactPiles(3, 1440)).toBe(false);
-    expect(compactPiles(4, 1440)).toBe(true);
-    expect(compactPiles(3, 1024)).toBe(true);
-  });
-
   it('take Alt+1…9 (⌃ on macOS) and Ctrl+² by the key’s place', () => {
     const key = (o: Partial<KeyboardEvent>) => new KeyboardEvent('keydown', o as KeyboardEventInit);
     expect(spaceKey(key({ code: 'Digit2', key: 'é', altKey: true }), false)).toBe(2);
@@ -191,7 +186,7 @@ describe('the spaces', () => {
     expect(spaceKey(key({ code: 'Digit2', altKey: true }), true)).toBeNull();
     expect(spaceKey(key({ code: 'Digit2', altKey: true, ctrlKey: true }), false)).toBeNull();
     expect(spaceKey(key({ code: 'Numpad2', altKey: true }), false)).toBeNull();
-    expect(spaceKey(key({ code: 'Backquote', key: '²', ctrlKey: true }), false)).toBe('next');
+    expect(spaceKey(key({ code: 'Backquote', key: '²', ctrlKey: true }), false)).toBe('switcher');
   });
 
   it('say which server is a work one, and what the policies leave of it', () => {
@@ -225,57 +220,153 @@ describe('the spaces', () => {
   });
 });
 
-describe('the piles of the rail', () => {
-  beforeEach(() => Object.defineProperty(window, 'innerWidth', { value: 1440, configurable: true }));
-  afterEach(() => Object.defineProperty(window, 'innerWidth', { value: 1024, configurable: true }));
+describe('the machine of the title bar and its switcher (direction A, ESC-732)', () => {
+  beforeEach(() => {
+    Object.defineProperty(window, 'innerWidth', { value: 1440, configurable: true });
+    switcher.open = false;
+  });
+  afterEach(() => {
+    Object.defineProperty(window, 'innerWidth', { value: 1024, configurable: true });
+    switcher.open = false;
+  });
 
-  it('head the projects with the open space, and stack each other space with what waits there', () => {
+  /** Two servers: Travail open with two requests, Perso cut; the window on this computer. */
+  function setup() {
     view([TRAVAIL, PERSO]);
     setSpaceLink('s1', null, conn());
     spacesState.watched.s1.glance = glance();
     setSpaceLink('s2', null, conn('lost'));
-    render(RailSpace, { part: 'head' });
-    expect(screen.getByTestId('rail-space')).toHaveAccessibleName('Espace ouvert : Ce poste');
-    cleanup();
-    render(RailSpace, { part: 'others' });
-    const nav = screen.getByRole('navigation', { name: 'Espaces' });
-    const piles = within(nav).getAllByTestId('rail-space-other');
-    expect(piles.map((p) => p.getAttribute('aria-label'))).toEqual(['Travail, 2 en attente (Alt 2)', 'Perso, coupé (Alt 3)']);
-    expect(within(piles[0]).getByTestId('pile-count')).toHaveTextContent('2');
-    // Two of its projects as cards behind its plate.
-    expect(piles[0].querySelectorAll('.stack i')).toHaveLength(2);
-    expect(nav).toHaveAttribute('data-compact', 'false');
+  }
+
+  it('is a button that says the space and what waits in the others, and opens the switcher', async () => {
+    setup();
+    render(TitleMachine);
+    const machine = screen.getByRole('button', {
+      name: 'Espace : Ce poste. 2 demandes attendent dans les autres espaces. Changer d’espace (Ctrl+²)',
+    });
+    expect(machine).toHaveAttribute('aria-haspopup', 'dialog');
+    expect(machine).toHaveAttribute('aria-expanded', 'false');
+    expect(within(machine).getByTestId('title-machine-else')).toHaveTextContent('2');
+    await userEvent.click(machine);
+    expect(machine).toHaveAttribute('aria-expanded', 'true');
+    const dialog = screen.getByRole('dialog', { name: 'Changer d’espace' });
+    expect(dialog).toHaveTextContent('2 attendent, partout');
+    const list = within(dialog).getByRole('listbox', { name: 'Espaces' });
+    // The focus on the list, the space after the one the window is on chosen: `Ctrl+²` `Entrée` goes there.
+    expect(list).toHaveFocus();
+    const options = within(list).getAllByRole('option');
+    expect(options.map((o) => o.getAttribute('aria-label'))).toEqual([
+      'Ce poste (Ici), Rien n’attend. (Alt 1)',
+      'Travail, 2 attendent (Alt 2)',
+      'Perso, reconnexion (Alt 3)',
+    ]);
+    expect(list).toHaveAttribute('aria-activedescendant', options[1].id);
+    expect(options[0]).toHaveAttribute('aria-current', 'true');
+    // Its first two requests, each with its kind, its project and its agent; never a gesture that answers (S8).
+    const waits = within(options[1]).getAllByTestId('lane-wait');
+    expect(waits.map((w) => w.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
+      'Autorisation facturation · relances-impayes · Bash : psql $DATABASE_URL -f migrations/0042_relances.sql',
+      'Question infra-k8s · quotas-pods · Limiter la mémoire des workers à 512 Mo ou 1 Go ?',
+    ]);
+    expect(within(dialog).queryByRole('button', { name: /Autoriser/ })).toBeNull();
+    expect(within(options[1]).getByText(/38 ms/)).toBeVisible();
+    expect(options[2]).toHaveTextContent('reconnexion');
   });
 
-  it('turn into plates at 1024', () => {
-    Object.defineProperty(window, 'innerWidth', { value: 1024, configurable: true });
-    view([TRAVAIL, PERSO]);
-    render(RailSpace, { part: 'others' });
-    expect(screen.getByTestId('rail-piles')).toHaveAttribute('data-compact', 'true');
+  it('is walked with the arrows; Entrée goes, Ctrl+Entrée opens a window, Échap gives the focus back', async () => {
+    setup();
+    backend = fakeBackend({
+      remote_devices: () => [],
+      space_window: () => false,
+      server_open: () => ({ outcome: 'problem', problem: { kind: 'revoked' } }),
+    });
+    render(TitleMachine);
+    const machine = screen.getByTestId('title-machine');
+    await userEvent.click(machine);
+    const list = screen.getByRole('listbox');
+    const active = () => document.getElementById(list.getAttribute('aria-activedescendant') ?? '')?.dataset.space;
+    expect(active()).toBe('s1');
+    await userEvent.keyboard('{ArrowDown}');
+    expect(active()).toBe('s2');
+    await userEvent.keyboard('{ArrowDown}');
+    expect(active()).toBe('here');
+    await userEvent.keyboard('{ArrowUp}');
+    expect(active()).toBe('s2');
+    await userEvent.keyboard('{Home}');
+    expect(active()).toBe('here');
+    await userEvent.keyboard('{End}');
+    expect(active()).toBe('s2');
+    // Ctrl+Entrée: Perso in its own window, the switcher closed.
+    await userEvent.keyboard('{Control>}{Enter}{/Control}');
+    await vi.waitFor(() => expect(backend.called('space_window')[0]?.args).toEqual({ space: 's2' }));
+    expect(switcher.open).toBe(false);
+    flushSync();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    // Échap: closed, the focus back on the machine.
+    await userEvent.click(machine);
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(machine).toHaveFocus();
+    // Entrée: the window goes to Travail.
+    await userEvent.click(machine);
+    await userEvent.keyboard('{Enter}');
+    await vi.waitFor(() => expect(backend.called('server_open')[0]?.args).toEqual({ id: 's1' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
-  it('turn into plates beyond three spaces', () => {
-    view([TRAVAIL, PERSO, LABO]);
-    render(RailSpace, { part: 'others' });
-    const nav = screen.getByTestId('rail-piles');
-    expect(nav).toHaveAttribute('data-compact', 'true');
-    expect(nav.querySelectorAll('.stack i')).toHaveLength(0);
-    expect(within(nav).getAllByTestId('rail-space-other')).toHaveLength(3);
+  it('takes Ctrl+² for the switcher and Alt+n for a space', () => {
+    setup();
+    expect(spaceShortcut('switcher')).toBe(true);
+    expect(switcher.open).toBe(true);
+    expect(spaceShortcut('switcher')).toBe(true);
+    expect(switcher.open).toBe(false);
+    // One space: no switcher, the keys are left to the rest.
+    view([]);
+    expect(spaceShortcut('switcher')).toBe(false);
+    expect(switcher.open).toBe(false);
   });
 
-  it('open a space’s menu: in its own window, retry while cut', async () => {
-    view([TRAVAIL, PERSO]);
-    setSpaceLink('s2', null, conn('lost'));
+  it('gives the numbers alone of a work server when the policy denies the aggregate view', async () => {
+    setup();
+    locks.current = lock({ 'servers.aggregateView': false });
+    flushSync();
+    render(TitleMachine);
+    await userEvent.click(screen.getByTestId('title-machine'));
+    const travail = screen.getAllByRole('option')[1];
+    expect(within(travail).getByTestId('lane-counts')).toHaveTextContent('2 en attente · 1 au travail');
+    expect(within(travail).queryAllByTestId('lane-wait')).toHaveLength(0);
+    expect(travail).not.toHaveTextContent('psql');
+  });
+
+  it('opens the space’s menu on a right click: the other spaces, in their own window', async () => {
+    setup();
     const { menu } = await import('../../lib/menu.svelte');
-    render(RailSpace, { part: 'others' });
-    const perso = screen.getAllByTestId('rail-space-other')[1];
-    await userEvent.pointer({ keys: '[MouseRight]', target: perso });
+    render(TitleMachine);
+    await userEvent.pointer({ keys: '[MouseRight]', target: screen.getByTestId('title-machine') });
     const labels = (menu.open?.items ?? []).map((i) => i.label);
-    expect(labels).toEqual(
-      expect.arrayContaining(['Aller sur Perso', 'Ouvrir dans une fenêtre', 'Réessayer', 'Retirer Perso de ce poste…']),
-    );
-    menu.open?.items.find((i) => i.label === 'Ouvrir dans une fenêtre')?.onClick?.();
-    await vi.waitFor(() => expect(backend.called('space_window')[0]?.args).toMatchObject({ space: 's2' }));
+    expect(labels).toEqual(expect.arrayContaining(['Aller sur Travail', 'Aller sur Perso', 'Ouvrir dans une fenêtre · Perso']));
+    menu.open = null;
+  });
+
+  it('says « Tous les espaces » on « Partout », and still opens the switcher', async () => {
+    setup();
+    render(TitleMachine, { everywhere: true });
+    const machine = screen.getByTestId('title-machine');
+    expect(machine).toHaveTextContent('Tous les espaces');
+    await userEvent.click(machine);
+    expect(screen.getByRole('dialog', { name: 'Changer d’espace' })).toBeVisible();
+  });
+
+  it('this computer alone: no machine in the title bar, « Se connecter à un serveur » in the logo’s menu', async () => {
+    view([]);
+    const { menu } = await import('../../lib/menu.svelte');
+    render(TitleBar);
+    expect(screen.queryByTestId('title-machine')).toBeNull();
+    await userEvent.click(screen.getByTestId('logo-menu'));
+    const item = menu.open?.items.find((i) => i.label === 'Se connecter à un serveur…');
+    expect(item).toBeDefined();
+    item?.onClick?.();
+    expect(app.modal).toEqual({ kind: 'connectServer' });
     menu.open = null;
   });
 });

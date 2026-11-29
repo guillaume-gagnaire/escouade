@@ -1,5 +1,4 @@
 <script lang="ts">
-  import RailSpace from './servers/RailSpace.svelte';
   import { knowsServers, openConnect } from '../lib/servers.svelte';
   import { untrack } from 'svelte';
   import { fDate } from '../lib/format';
@@ -139,7 +138,7 @@
   async function add(e: MouseEvent) {
     const button = e.currentTarget as HTMLElement;
     const closed = (await api.closedProjects().catch(() => [])).filter((c) => !c.unreadable);
-    // With a server known (ESC-537), the menu too: « Se connecter à un serveur » is there (direction B).
+    // With a server known (ESC-537), the menu too: « Se connecter à un serveur » is there as in the logo's menu.
     if (!closed.length && !knowsServers()) {
       app.modal = { kind: 'newProject' };
       return;
@@ -232,7 +231,8 @@
 </script>
 
 <nav class="rail" aria-label={t('nav.rail.label')} data-tip-edge bind:this={nav}>
-  <!-- With spaces (ESC-539, S2), this computer stays one even without a project: its head and « Partout ». -->
+  <!-- With spaces (ESC-539, S2), this computer stays one even without a project: « Partout » and the box. The spaces
+       themselves are in the title bar (ESC-732, direction A): the rail holds the projects of the open space alone. -->
   {#if !first || knowsServers()}
     <button
       class="tile global"
@@ -276,8 +276,6 @@
       >
     {/if}
     <div class="sep"></div>
-    <!-- The open space, once this computer knows a server (ESC-537, direction B). -->
-    {#if knowsServers()}<RailSpace part="head" />{/if}
     {#if above}
       <button
         class="more"
@@ -335,8 +333,6 @@
     use:tip={{ title: t('nav.rail.add'), rows: [t('nav.rail.addTip')], side: 'right', aria: false }}
     onclick={add}><Icon name="plus" /><span class="lbl" aria-hidden="true"><span class="tx">{t('nav.rail.add')}</span></span></button
   >
-  <!-- The other spaces, under « + » (ESC-537, direction B): the way back to this computer, or to a server. -->
-  {#if knowsServers()}<RailSpace part="others" />{/if}
   <div class="spacer"></div>
   <!-- « Aide » (ESC-504), above the stats: the first launch again, the documentation. -->
   <button

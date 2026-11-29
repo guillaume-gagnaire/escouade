@@ -115,17 +115,21 @@ Dès deux espaces, **une colonne d'espaces** de 64 px s'ouvre à gauche du rail 
 
 **A, l'aiguillage**, avec deux emprunts à C : le menu de l'espace (nouvelle fenêtre, réglages, notifications, se déconnecter, retirer) au clic droit sur la machine de la barre de titre, et une info-bulle qui détaille, espace par espace, le nombre de l'aiguillage. Les raisons sont dans [`docs/SERVER-UX.md`](../../docs/SERVER-UX.md) § 6.
 
-## Ce qui a été construit : la direction B (ESC-539)
+## Ce qui a été construit : B (ESC-539), puis l'aiguillage de A (ESC-732)
 
-L'utilisateur a choisi **B, les piles**, le 2026-11-18. Les captures de l'app construite sont dans [`espaces/`](espaces/). Elles sont prises par l'e2e `tests/e2e/spaces.spec.ts` (`ESCOUADE_E2E_SHOTS`), à 1440 et à 1024, en sombre et en clair, contre deux `escouade-server`.
+L'utilisateur a choisi **B, les piles**, le 2026-11-18 (ESC-539). En 2.3.0-beta.3, il a demandé que le poste ou le serveur se choisisse dans la barre de titre, tout en haut, et relevé que les logos du rail étaient décalés. ESC-732 remplace donc le placement : **l'aiguillage de A** dans la barre de titre, le rail réduit aux projets de l'espace ouvert et réaligné. « Partout » et ses garde-fous, apportés par B, restent.
 
-| Écran | Capture | Maquette |
-| --- | --- | --- |
-| Deux espaces, ce poste en pile | `espaces/espaces-deux.png` | `captures/b-deux.png` |
-| Trois espaces, les piles (plaques à 1024) | `espaces/espaces-piles.png`, `espaces/espaces-piles-1024.png` | `captures/b-serveur.png` |
-| « Partout », la machine sur chaque demande | `espaces/espaces-partout.png` | `captures/b-trois.png` |
-| Un espace coupé, sans geste | `espaces/espaces-coupe.png` | `captures/b-coupure.png` |
-| La vue agrégée interdite : des nombres | `espaces/espaces-masque.png` | réglage de `captures/x-etats.png` |
-| Réglages de l'espace › Appareils | `espaces/espaces-appareils.png` | `captures/b-appareils.png` |
+Les captures sont prises par l'e2e `tests/e2e/spaces.spec.ts` (`ESCOUADE_E2E_SHOTS`), à 1440 × 900 et à 1024 × 728 (`-1024`), en sombre et en clair (`-clair`), contre deux `escouade-server`. `espaces/avant/` montre B tel qu'il était le 2026-11-29, avant ESC-732 ; `espaces/` montre l'app après.
+
+| Écran | Avant (B) | Après (A) | Maquette |
+| --- | --- | --- | --- |
+| Le poste seul | `espaces/avant/espaces-un.png` | `espaces/espaces-un.png` (« Se connecter à un serveur » dans le menu du logo) | `captures/a-un.png` |
+| Un poste et un serveur | `espaces/avant/espaces-deux.png` | `espaces/espaces-deux.png` | `captures/a-deux.png` |
+| Un poste et deux serveurs | `espaces/avant/espaces-piles.png` (les piles, hors de l'axe) | `espaces/espaces-trois.png` (le rail sur un axe) | `captures/a-serveur.png` |
+| L'aiguillage ouvert | — | `espaces/espaces-aiguillage.png` | `captures/a-trois.png` |
+| « Partout », la machine sur chaque demande | `espaces/avant/espaces-partout.png` | `espaces/espaces-partout.png` | `captures/b-trois.png` |
+| Un espace coupé, sans geste | `espaces/avant/espaces-coupe.png` | `espaces/espaces-coupe.png` | `captures/a-coupure.png` |
+| La vue agrégée interdite : des nombres | `espaces/avant/espaces-masque.png` | `espaces/espaces-masque.png` | réglage de `captures/x-etats.png` |
+| Réglages de l'espace › Appareils | `espaces/avant/espaces-appareils.png` | `espaces/espaces-appareils.png` | `captures/a-appareils.png` |
 
 `espaces/memoire.txt` donne la mémoire mesurée, avec un espace puis avec trois connectés.

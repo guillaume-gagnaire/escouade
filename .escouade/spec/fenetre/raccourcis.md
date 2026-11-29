@@ -2,8 +2,8 @@
 title: "Raccourcis"
 subject: "Fenêtre"
 sources: ["docs/SPEC.md","docs/INBOX.md (§ 8.2, § 8.3, choix I4)","design/inbox-2-3/README.md (direction B)"]
-tickets: ["ESC-392","ESC-432","ESC-464","ESC-468","ESC-510","ESC-539"]
-decisions: [128,158,176,181,240,218]
+tickets: ["ESC-392","ESC-432","ESC-464","ESC-468","ESC-510","ESC-539","ESC-732"]
+decisions: [128,158,176,181,240,218,392]
 compared: null
 ---
 
@@ -89,10 +89,10 @@ Hors d'un champ, d'un menu ou d'une boîte de dialogue, sans modificateur :
 - Sous macOS, le shell ne reçoit jamais `Cmd` : les raccourcis de l'app y marchent, et `Cmd+C`, `Cmd+V`, `Cmd+A` restent au terminal (copier, coller, tout sélectionner).
 - Le raccourci global de l'Overseer est pris par le système avant tout terminal.
 
-### Espaces (ESC-539)
+### Espaces (ESC-539, ESC-732)
 
 Dès que ce poste connaît un serveur (voir *Les espaces*), lus par la place de la touche (AZERTY compris), jamais avec `Maj` ni AltGr, ni depuis le pavé numérique :
 
 - `Alt+1..9` (`⌃1..9` sous macOS, où `Alt` tape un caractère) : le n-ième espace, ce poste étant le premier.
-- `Ctrl+²` (la touche sous Échap, de code `Backquote`) : l'espace suivant.
+- `Ctrl+²` (la touche sous Échap, de code `Backquote` ; `⌃²` sous macOS) : ouvre l'aiguillage de la barre de titre, ou le ferme. Dans l'aiguillage : `↑` `↓` (`Début`, `Fin`) parcourent les espaces, `Entrée` y va, `Ctrl+Entrée` l'ouvre dans sa propre fenêtre, `Échap` ferme et rend le focus à la machine.
 - Ils valent dans un terminal et dans la vue VS Code (qui ne reçoit plus `Alt+1..9` ni `Ctrl+²`), jamais dans un dialogue. **Une question à l'écran, là où l'on y répond, garde `Alt+1..9` pour ses options**, comme avant. Avec un seul espace, ils ne prennent rien.

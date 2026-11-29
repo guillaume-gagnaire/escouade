@@ -430,10 +430,10 @@ describe('Réglages › Serveurs', () => {
   });
 });
 
-describe('the spaces in the rail (direction B)', () => {
+describe('the spaces in the title bar (direction A, ESC-732)', () => {
   afterEach(cleanup);
 
-  it('heads the projects with the open space, and leads to the other one under « + »', async () => {
+  it('goes to the other space from the switcher of the machine; nothing of the spaces in the rail', async () => {
     setLang('fr');
     resetApp();
     resetConnection();
@@ -442,21 +442,28 @@ describe('the spaces in the rail (direction B)', () => {
       server_open: () => ({ outcome: 'problem', problem: { kind: 'revoked' } }),
       servers_view: () => servers.view,
     });
-    const RailSpace = (await import('./RailSpace.svelte')).default;
-    render(RailSpace, { props: { part: 'head' } });
-    // This computer's label under its plate is « Poste » (direction B, ESC-539); its name is said whole.
-    expect(screen.getByTestId('rail-space')).toHaveTextContent('Poste');
-    expect(screen.getByRole('button', { name: 'Espace ouvert : Ce poste' })).toBeInTheDocument();
-    cleanup();
-    render(RailSpace, { props: { part: 'others' } });
-    const nav = screen.getByRole('navigation', { name: 'Espaces' });
-    await userEvent.click(within(nav).getByRole('button', { name: /^Travail,/ }));
+    const TitleMachine = (await import('./TitleMachine.svelte')).default;
+    render(TitleMachine);
+    const machine = screen.getByTestId('title-machine');
+    expect(machine).toHaveTextContent('Ce poste');
+    await userEvent.click(machine);
+    const lanes = within(screen.getByRole('listbox', { name: 'Espaces' }));
+    await userEvent.click(lanes.getByRole('option', { name: /^Travail,/ }));
     expect(backend.called('server_open')[0].args).toEqual({ id: 's1' });
     // Refused (here revoked): Réglages › Serveurs says why.
     await vi.waitFor(() => expect(app.modal).toEqual({ kind: 'settings', page: 'servers' }));
     cleanup();
+    // On the server, this computer is a lane of the switcher.
     connection.server = TRAVAIL;
-    render(RailSpace, { props: { part: 'others' } });
-    expect(screen.getByRole('button', { name: /^Ce poste,/ })).toBeVisible();
+    render(TitleMachine);
+    await userEvent.click(screen.getByTestId('title-machine'));
+    expect(screen.getByRole('option', { name: /^Ce poste,/ })).toBeVisible();
+    cleanup();
+    // The rail holds the projects of the open space alone: no head of a space, no pile.
+    const ProjectRail = (await import('../ProjectRail.svelte')).default;
+    render(ProjectRail);
+    expect(screen.queryByTestId('rail-space')).toBeNull();
+    expect(screen.queryByTestId('rail-piles')).toBeNull();
+    expect(screen.queryByRole('navigation', { name: 'Espaces' })).toBeNull();
   });
 });

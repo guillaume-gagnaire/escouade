@@ -179,10 +179,6 @@ export default defineZone('servers', {
     on: 'on {name} · {host}',
     folders: 'These folders are on {name}, not on this computer.',
   },
-  rail: {
-    spaces: 'Spaces',
-    current: 'Open space: {name}',
-  },
   settings: {
     title: 'Servers',
     empty: 'No server. Escouade can run on a server (a VPS) around the clock, and this computer drive it through an SSH tunnel.',

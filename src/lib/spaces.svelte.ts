@@ -1,17 +1,18 @@
 /**
- * The spaces (ESC-539, `docs/SERVER-UX.md` § 5 and 6, direction B « les piles »): this computer and each server it
- * knows. The window is on one of them; it reads each of the others through a connection of its own — a transport to
- * the server through its tunnel, with its own tries (a cut of one never touches another), or this computer's core
- * over the IPC when the window is on a server — and asks it what waits there (`space_glance`) every few seconds: the
- * piles of the rail count it, « Partout » shows it and answers it there, the notifications name its space.
+ * The spaces (ESC-539, `docs/SERVER-UX.md` § 5 and 6; placed by ESC-732 in the title bar, direction A « l'aiguillage »):
+ * this computer and each server it knows. The window is on one of them; it reads each of the others through a connection
+ * of its own — a transport to the server through its tunnel, with its own tries (a cut of one never touches another), or
+ * this computer's core over the IPC when the window is on a server — and asks it what waits there (`space_glance`) every
+ * few seconds: the machine of the title bar counts it, the switcher (`Ctrl+²`) shows its first requests, « Partout »
+ * shows it and answers it there, the notifications name its space.
  *
  * **The three safeguards** told the user: the machine is written on each request of « Partout » and on the gesture
  * that answers it (« Autoriser sur Travail »), and a request of a space that is cut is greyed, with no gesture;
  * `servers.aggregateView` to `false` (this computer's policy for a work server, or the server's own) leaves the
- * numbers alone, never a text nor a gesture — the texts never even reach the window then; the piles turn into plain
- * plates beyond three spaces or at 1024 px.
+ * numbers alone, never a text nor a gesture — the texts never even reach the window then, nor the switcher; and nothing
+ * of the spaces takes room in the projects' rail: at 1024 px the machine of the title bar keeps its plate and its name.
  *
- * A space's own window (`?space=`) reads no other: its title bar says its machine, the main window keeps the piles.
+ * A space's own window (`?space=`) reads no other: its title bar says its machine, the main window keeps the switcher.
  */
 
 import { connection, connectionOf, type Connection, type ServerInfo } from './connection.svelte';
@@ -27,9 +28,6 @@ import type { AgentStatus, Locks, PendingRequest } from './types';
 export const HERE = 'here';
 /** How often another space is asked what waits there. */
 export const GLANCE_EVERY = 3000;
-/** Beyond this many spaces, the piles turn into plates (and at the width below). */
-export const PILES_MAX = 3;
-export const NARROW_WIDTH = 1024;
 
 export interface GlanceProject {
   id: string;
@@ -134,7 +132,7 @@ export function spaceList(): Space[] {
   return list;
 }
 
-/** The spaces are shown (the piles, « Partout », the shortcuts): two of them at least, in the main window. */
+/** The spaces are shown (the switcher, « Partout », the shortcuts): two of them at least, in the main window. */
 export const spacesShown = (): boolean => !windowSpace && spaceList().length > 1;
 
 // ---------- the policies ----------
@@ -375,13 +373,24 @@ export function takeOpening(): void {
   if (o.agentId && app.agents[o.agentId]) app.selectAgent(o.agentId);
 }
 
-/** `Alt+n` / `⌃n` (`n` from 1), or `next` (`Ctrl+²`): the space it names. Whether there was one to go to. */
-export function spaceShortcut(k: number | 'next'): boolean {
+/** The switcher of the title bar (direction A, ESC-732): open or not. */
+export const switcher = $state<{ open: boolean }>({ open: false });
+
+/** `Ctrl+²`: the switcher opened, or closed when it is. */
+export function toggleSwitcher(): void {
+  switcher.open = !switcher.open;
+}
+
+/** `Alt+n` / `⌃n` (`n` from 1): the space it names; `switcher` (`Ctrl+²`): the switcher. Whether it was taken. */
+export function spaceShortcut(k: number | 'switcher'): boolean {
   if (!spacesShown()) return false;
-  const list = spaceList();
-  const i = list.findIndex((s) => s.current);
-  const to = k === 'next' ? list[(i + 1) % list.length] : list[k - 1];
+  if (k === 'switcher') {
+    toggleSwitcher();
+    return true;
+  }
+  const to = spaceList()[k - 1];
   if (!to) return false;
+  switcher.open = false;
   void goToSpace(to.id);
   return true;
 }
@@ -416,7 +425,99 @@ export function stateOf(s: Space): Connection['state'] {
   return spacesState.watched[s.id]?.conn.state ?? 'connecting';
 }
 
-/** The piles turn into plates: beyond three spaces, or at 1024 px. */
-export function compactPiles(count: number, width: number): boolean {
-  return count > PILES_MAX || width <= NARROW_WIDTH;
+/** What waits in the spaces other than the one the window is on: the number on the machine of the title bar. */
+export function waitingElsewhere(): number {
+  return spaceList()
+    .filter((s) => !s.current)
+    .reduce((n, s) => n + waitingIn(s), 0);
+}
+
+/** What waits in every space: the head of the switcher (« 4 attendent, partout »). */
+export function waitingEverywhere(): number {
+  return spaceList().reduce((n, s) => n + waitingIn(s), 0);
+}
+
+/** What waits in the space the window is on: the window's own state, fresher than a glance. */
+function ownGlance(s: Space): Glance {
+  const agents: GlanceAgent[] = Object.values(app.agents)
+    .filter((a) => !a.archived && (a.status === 'waiting' || a.status === 'running'))
+    .sort((a, b) =>
+      a.status === b.status
+        ? a.status === 'waiting'
+          ? a.lastActivity - b.lastActivity
+          : b.lastActivity - a.lastActivity
+        : a.status === 'waiting'
+          ? -1
+          : 1,
+    )
+    .map((a) => ({
+      id: a.id,
+      projectId: a.projectId,
+      name: a.name,
+      status: a.status,
+      activity: a.activity ?? null,
+      lastActivity: a.lastActivity,
+      request: a.requests[0] ?? null,
+    }));
+  const waiting = agents.filter((a) => a.status === 'waiting').length;
+  const asks = spacesState.watched[s.id]?.glance?.asks ?? [];
+  return {
+    machine: connection.machine,
+    version: '',
+    waiting: waiting + asks.length,
+    running: agents.length - waiting,
+    countsOnly: false,
+    contentless: false,
+    colors: [],
+    projects: app.projects.map((p) => ({ id: p.id, name: p.name, color: p.color })),
+    agents,
+    asks,
+  };
+}
+
+/** What the window knows of what waits in `s`: its own state for the space it is on, else its last glance. */
+export function glanceOf(s: Space): Glance | null {
+  return s.current ? ownGlance(s) : (spacesState.watched[s.id]?.glance ?? null);
+}
+
+/** A request that waits in a space, as the switcher writes it on one line. */
+export interface Wait {
+  key: string;
+  /** « Autorisation », « Question », « Demande », « Attend ta réponse ». */
+  kind: string;
+  project: string;
+  color: string;
+  /** The agent, none for a request of the box. */
+  agent: string;
+  text: string;
+}
+
+/** The first `n` requests that wait in `g`: the agents' (oldest first), then the box's. */
+export function waitsOf(g: Glance, n = 2): Wait[] {
+  const proj = (id: string) => g.projects.find((p) => p.id === id);
+  const out: Wait[] = [];
+  for (const a of g.agents) {
+    if (a.status !== 'waiting') continue;
+    const r = a.request;
+    const kind = !r ? t('spaces.kind.waits') : r.kind === 'question' ? t('spaces.kind.question') : t('spaces.kind.permission');
+    const text = !r
+      ? ''
+      : r.kind === 'question'
+        ? (r.questions[0]?.question ?? r.arg)
+        : `${r.tool}${r.arg ? ` : ${r.arg.split('\n')[0]}` : ''}`;
+    const p = proj(a.projectId);
+    out.push({ key: `a-${a.id}`, kind, project: p?.name ?? '', color: p?.color ?? 'var(--muted)', agent: a.name, text });
+  }
+  for (const k of g.asks) {
+    const p = proj(k.projectId);
+    out.push({
+      key: `k-${k.id}`,
+      kind: t('spaces.kind.ask'),
+      project: p?.name ?? '',
+      color: p?.color ?? 'var(--muted)',
+      agent: '',
+      text: k.title,
+    });
+  }
+  return out.slice(0, n);
 }

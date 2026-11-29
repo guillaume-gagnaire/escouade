@@ -1,0 +1,2 @@
+1440x900 · memory: one space 21 MB (app) / 16 MB (heap); three spaces 23 MB / 21 MB
+1024x728 · memory: one space 19 MB (app) / 15 MB (heap); three spaces 23 MB / 20 MB

@@ -1,10 +1,11 @@
-// The spaces (ESC-539, direction B « les piles », docs/SERVER-UX.md § 5 and 6): two `escouade-server` (their debug
-// build) behind the fake `ssh` of tests/fixtures/fake-ssh.mjs, each its own local forward — never a real SSH. Two spaces
-// paired from the window; a request on each; the piles of the rail (and their packing at 1024, the rail never
-// scrolling); « Partout », the machine on each request and on its gesture, a request answered from there on the right
-// server; one server cut without touching the other; the policy that leaves the numbers alone; the shortcuts; a space
-// in its own window, one at most; Réglages de l'espace › Appareils; the memory of three connections, measured. At both
-// sizes (ESCOUADE_E2E_VIEWPORT=1024x728).
+// The spaces (ESC-539; placed by ESC-732 in the title bar, direction A « l'aiguillage », docs/SERVER-UX.md § 5, 6 and
+// 11): two `escouade-server` (their debug build) behind the fake `ssh` of tests/fixtures/fake-ssh.mjs, each its own
+// local forward — never a real SSH. Two spaces paired from the window; a request on each; the machine of the title bar
+// and its switcher (its lanes, the keys, `Ctrl+²`, `Ctrl+Entrée`, `Échap`); a rail with the projects alone, every tile
+// on the same axis; « Partout », the machine on each request and on its gesture, a request answered from there on the
+// right server; one server cut without touching the other; the policy that leaves the numbers alone; a space in its own
+// window, one at most; Réglages de l'espace › Appareils; the memory of three connections, measured. At both sizes
+// (ESCOUADE_E2E_VIEWPORT=1024x728) and at the CI's (1028x779).
 //
 // With ESCOUADE_E2E_SHOTS=<folder>, the screens are captured there, dark and light, at the window's size.
 
@@ -71,6 +72,45 @@ async function waitingAgent(page: Page, repo: string) {
 
 const section = (page: Page, name: string): Locator => page.getByTestId('everywhere-space').and(page.locator(`[aria-label="${name}"]`));
 
+/**
+ * The rail realigned (ESC-732): every tile of the rail on the same axis, the projects' and the others', whatever their
+ * ring; a project's pill of what waits at the same place as the box's. Gives what is off, empty when nothing is.
+ */
+async function railOff(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const rail = document.querySelector('nav.rail');
+    if (!rail) return ['no rail'];
+    const tiles = [...rail.querySelectorAll<HTMLElement>('.tile')].filter((t) => t.offsetParent !== null);
+    const centre = (el: Element) => {
+      const r = el.getBoundingClientRect();
+      return r.left + r.width / 2;
+    };
+    const axis = centre(tiles[0]);
+    const out = tiles
+      .filter((t) => Math.abs(centre(t) - axis) > 0.5)
+      .map((t) => `${t.getAttribute('aria-label')}: ${(centre(t) - axis).toFixed(1)} px off the axis`);
+    for (const t of tiles) {
+      const w = t.getBoundingClientRect().width;
+      if (Math.abs(w - 36) > 0.5) out.push(`${t.getAttribute('aria-label')}: ${w} px wide`);
+    }
+    for (const pill of rail.querySelectorAll<HTMLElement>('.tile .ask, .tile .badge')) {
+      const p = pill.getBoundingClientRect();
+      const t = pill.parentElement!.getBoundingClientRect();
+      const at = `${(t.top - p.top).toFixed(1)}/${(p.right - t.right).toFixed(1)}/${p.height.toFixed(1)}`;
+      if (at !== '5.0/6.0/16.0') out.push(`pill of ${pill.parentElement!.getAttribute('aria-label')} at ${at}`);
+    }
+    return out;
+  });
+}
+
+/** The switcher, opened by the machine of the title bar. */
+async function openSwitcher(page: Page): Promise<Locator> {
+  const dialog = page.getByRole('dialog', { name: 'Changer d’espace' });
+  if (!(await dialog.isVisible())) await page.getByTestId('title-machine').click();
+  await expect(dialog).toBeVisible();
+  return dialog;
+}
+
 /** The core's and the window's memory now: the app's private memory (MB) and the page's JS heap (MB). */
 async function memory(page: Page, exe: string): Promise<{ app: number; heap: number }> {
   const heap = await page.evaluate(() => (performance as unknown as { memory?: { usedJSHeapSize: number } }).memory?.usedJSHeapSize ?? 0);
@@ -93,7 +133,7 @@ async function memory(page: Page, exe: string): Promise<{ app: number; heap: num
   return { app: Math.round(app / 1048576), heap: Math.round(heap / 1048576) };
 }
 
-test('two servers as spaces: piles, « Partout » answered on the right server, a cut of one alone, the policy, the shortcuts, a space in its window', async ({
+test('two servers as spaces: the switcher of the title bar, « Partout » answered on the right server, a cut of one alone, the policy, the shortcuts, a space in its window', async ({
   app,
 }, testInfo) => {
   test.setTimeout(600_000);
@@ -101,18 +141,30 @@ test('two servers as spaces: piles, « Partout » answered on the right server, 
   const second = ssh.second!;
   const { page } = app;
   const exe = path.join(path.dirname(ssh.program), `escouade${path.extname(ssh.program)}`);
-  // One space: the window of today, no machine, no pile.
+  // One space: the window of today, no machine, nothing of the spaces in the rail. At the first start, the logo alone
+  // (choice 49): its menu, with « Se connecter à un serveur », comes with a project (spaces.test.ts).
   await expect(page.getByTestId('title-machine')).toHaveCount(0);
-  await expect(page.getByTestId('rail-piles')).toHaveCount(0);
+  await expect(page.getByTestId('rail-space')).toHaveCount(0);
+  await expect(page.getByTestId('logo-menu')).toHaveCount(0);
+  // A project on this computer: the logo opens its menu, where « Se connecter à un serveur » is (direction A, `a-un`).
+  await addProject(page, app.repo);
+  await page.getByTestId('logo-menu').click();
+  await expect(page.getByRole('menuitem', { name: 'Se connecter à un serveur…' })).toBeVisible();
   await page.waitForTimeout(1500);
+  await shot(page, 'espaces-un');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('menuitem', { name: 'Se connecter à un serveur…' })).toHaveCount(0);
   const before = await memory(page, exe);
 
   // Travail, paired over SSH: the window goes on it; a request there.
   await connect(page, 'travail', 'Travail');
   await waitingAgent(page, app.repo);
-  // Two spaces: the open one heads the projects, this computer is a pile.
-  await expect(page.getByTestId('rail-space')).toContainText('Travail');
-  await expect(page.getByTestId('rail-space-other')).toHaveAccessibleName(/^Ce poste, \d+ en attente \(Alt 1\)$/, { timeout: 20_000 });
+  // Two spaces: the machine, first word of the title bar, is the button of the switcher; the rail, the projects alone.
+  const machine = page.getByTestId('title-machine');
+  await expect(machine).toHaveAttribute('aria-haspopup', 'dialog');
+  await expect(machine).toHaveAccessibleName(/^Espace : Travail\. 0 demande attend dans les autres espaces/);
+  await expect(page.getByTestId('rail-space')).toHaveCount(0);
+  await expect(page.getByTestId('rail-piles')).toHaveCount(0);
   await shot(page, 'espaces-deux');
 
   // Perso, its code typed (its port on the server: 46481): the window goes on it; a request there too.
@@ -125,23 +177,35 @@ test('two servers as spaces: piles, « Partout » answered on the right server, 
   });
   await waitingAgent(page, app.repo);
 
-  // Three spaces: two piles, Travail's counting its request; the rail never scrolls; packed into plates at 1024.
-  const piles = page.getByTestId('rail-piles');
-  await expect(piles.getByTestId('rail-space-other')).toHaveCount(2);
-  const travailPile = piles.locator('[data-testid="rail-space-other"]', { hasText: 'Travail' });
-  await expect(travailPile).toHaveAccessibleName('Travail, 1 en attente (Alt 2)', { timeout: 20_000 });
-  await expect(piles).toHaveAttribute('data-compact', NARROW ? 'true' : 'false');
+  // Three spaces: the machine counts Travail's request; the rail never scrolls, every tile on the same axis.
+  await expect(machine).toHaveAccessibleName(/^Espace : Perso\. 1 demande attend dans les autres espaces/, { timeout: 20_000 });
+  await expect(page.getByTestId('title-machine-else')).toHaveText('1');
   const rail = page.getByRole('navigation', { name: /Projets/ }).first();
   const overflow = await rail.evaluate((el) => el.scrollHeight - el.clientHeight);
   expect(overflow, 'the rail does not scroll').toBeLessThanOrEqual(0);
-  for (const p of await piles.getByTestId('rail-space-other').all()) await expect(p).toBeInViewport();
+  expect(await railOff(page), 'the rail on one axis').toEqual([]);
   const three = await memory(page, exe);
-  await shot(page, 'espaces-piles');
+  await shot(page, 'espaces-trois');
+
+  // The switcher: a lane per space, Travail's first request, the space after Perso chosen; Échap gives the focus back.
+  let dialog = await openSwitcher(page);
+  const lanes = dialog.getByRole('listbox', { name: 'Espaces' });
+  await expect(lanes).toBeFocused();
+  await expect(lanes.getByRole('option')).toHaveCount(3);
+  const travailLane = lanes.getByRole('option', { name: /^Travail,/ });
+  await expect(travailLane).toHaveAccessibleName('Travail, 1 attend (Alt 2)');
+  await expect(travailLane.getByTestId('lane-wait').first()).toContainText('rm -rf build');
+  await expect(lanes.getByRole('option', { name: /^Perso \(Ici\)/ })).toHaveAttribute('aria-current', 'true');
+  await expect(dialog).toBeInViewport({ ratio: 1 });
+  await shot(page, 'espaces-aiguillage');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(machine).toBeFocused();
 
   // « Partout »: every space under its machine, the open one first; the machine on each request and on its gesture.
   await page.keyboard.press('Control+Shift+A');
   await expect(page.getByRole('tab', { name: /Partout/ })).toHaveAttribute('aria-selected', 'true');
-  await expect(page.getByTestId('title-machine')).toContainText('Tous les espaces');
+  await expect(machine).toContainText('Tous les espaces');
   await expect(page.getByTestId('everywhere-space')).toHaveCount(3);
   await expect(page.getByTestId('everywhere-space').first()).toHaveAttribute('aria-label', 'Perso');
   const travail = section(page, 'Travail');
@@ -159,27 +223,33 @@ test('two servers as spaces: piles, « Partout » answered on the right server, 
   await allowTravail.click();
   await expect(travail.getByRole('button', { name: /^Autoriser/ })).toHaveCount(0, { timeout: 20_000 });
   await expect(perso.getByRole('button', { name: /^Autoriser sur Perso/ })).toBeVisible();
-  await expect(page.getByTestId('title-machine')).toContainText('Tous les espaces');
-  await expect(travailPile).toHaveAccessibleName('Travail, 0 en attente (Alt 2)', { timeout: 20_000 });
+  await expect(machine).toContainText('Tous les espaces');
+  await expect(page.getByTestId('title-machine-else')).toHaveCount(0, { timeout: 20_000 });
 
-  // Travail cut, and unreachable a while: its section greyed, with no gesture; Perso untouched (no band, its gesture).
+  // Travail cut, and unreachable a while: its section greyed, with no gesture, its lane « reconnexion »; Perso untouched.
   fs.writeFileSync(path.join(ssh.dir, 'down-travail'), '');
   fs.writeFileSync(path.join(ssh.dir, 'cut-travail'), '');
   await expect(travail.getByRole('heading')).toContainText('reconnexion', { timeout: 30_000 });
-  await expect(travailPile).toHaveAccessibleName('Travail, coupé (Alt 2)');
   await expect(travail.getByRole('button', { name: /Autoriser|Ouvrir/ })).toHaveCount(0);
   await expect(page.getByTestId('connection-band')).toHaveCount(0);
   await expect(perso.getByRole('button', { name: /^Autoriser sur Perso/ })).toBeVisible();
+  dialog = await openSwitcher(page);
+  await expect(dialog.getByRole('option', { name: 'Travail, reconnexion (Alt 2)' })).toBeVisible();
+  await page.keyboard.press('Escape');
   await shot(page, 'espaces-coupe');
   fs.rmSync(path.join(ssh.dir, 'down-travail'));
   await expect(travail.getByRole('heading')).not.toContainText('reconnexion', { timeout: 60_000 });
 
-  // This computer's policy denies the aggregate view: Travail's numbers alone, no text, no gesture.
+  // This computer's policy denies the aggregate view: Travail's numbers alone, no text, no gesture; in the switcher too.
   fs.writeFileSync(POLICIES, JSON.stringify({ 'servers.aggregateView': false }));
   await expect(travail.getByTestId('everywhere-counts')).toBeVisible({ timeout: 30_000 });
   await expect(travail.getByTestId('everywhere-row')).toHaveCount(0);
   await expect(travail).not.toContainText('rm -rf build');
   await shot(page, 'espaces-masque');
+  dialog = await openSwitcher(page);
+  await expect(dialog.getByRole('option', { name: /^Travail,/ }).getByTestId('lane-counts')).toBeVisible();
+  await expect(dialog.getByRole('option', { name: /^Travail,/ }).getByTestId('lane-wait')).toHaveCount(0);
+  await page.keyboard.press('Escape');
   // Locked in Réglages › Serveurs, with who imposes it.
   const settings = await openSettingsPage(page, 'Serveurs');
   await expect(settings.getByTestId('server-policy')).toContainText('Imposé par la stratégie de ce poste');
@@ -198,16 +268,21 @@ test('two servers as spaces: piles, « Partout » answered on the right server, 
   await shot(page, 'espaces-appareils');
   await page.keyboard.press('Escape');
 
-  // A space in its own window (S14): this computer's, from its pile's menu; asked again, the same window comes back.
-  const poste = piles.locator('[data-testid="rail-space-other"]', { hasText: 'Poste' });
+  // A space in its own window (S14): this computer's, `Ctrl+Entrée` on its lane; asked again, the same window comes back.
+  const inWindow = async () => {
+    await openSwitcher(page);
+    await page.keyboard.press('Home');
+    await page.keyboard.press('Control+Enter');
+    await expect(page.getByRole('dialog', { name: 'Changer d’espace' })).toHaveCount(0);
+  };
   const opened = page.context().waitForEvent('page');
-  await poste.click({ button: 'right' });
-  await page.getByRole('menuitem', { name: 'Ouvrir dans une fenêtre' }).click();
+  await inWindow();
   const win = await opened;
   await win.waitForURL(/space=here/, { timeout: 30_000 });
   await expect(win.getByTestId('title-machine')).toContainText('Ce poste', { timeout: 30_000 });
-  await poste.click({ button: 'right' });
-  await page.getByRole('menuitem', { name: 'Ouvrir dans une fenêtre' }).click();
+  // Its own window only says its machine: nothing to switch to from there.
+  await expect(win.getByTestId('title-machine')).toHaveAttribute('role', 'status');
+  await inWindow();
   await page.waitForTimeout(1500);
   expect(
     page
@@ -228,7 +303,7 @@ test('two servers as spaces: piles, « Partout » answered on the right server, 
     )
     .toBe(0);
 
-  // The shortcuts: Alt+1 this computer, Ctrl+² the next space, Alt+3 Perso.
+  // The shortcuts: Alt+1 this computer, Ctrl+² the switcher (Entrée: the space after this one, Travail), Alt+3 Perso.
   await page.keyboard.press('Escape');
   await page
     .locator('body')
@@ -237,12 +312,15 @@ test('two servers as spaces: piles, « Partout » answered on the right server, 
   // A request card just shown holds the keys that answer a moment (500 ms): past it, Alt+1 is the space's.
   await page.waitForTimeout(800);
   await page.keyboard.press('Alt+Digit1');
-  await expect(page.getByTestId('rail-space')).toContainText('Poste', { timeout: 30_000 });
-  await expect(page.getByTestId('title-machine')).toContainText('Ce poste');
+  await expect(machine).toContainText('Ce poste', { timeout: 30_000 });
+  await expect(machine).toHaveAttribute('data-space', 'here');
+  expect(await railOff(page), 'the rail on one axis, on this computer').toEqual([]);
   await page.keyboard.press('Control+Backquote');
-  await expect(page.getByTestId('rail-space')).toContainText('Travail', { timeout: 30_000 });
+  await expect(page.getByRole('dialog', { name: 'Changer d’espace' })).toBeVisible();
+  await page.keyboard.press('Enter');
+  await expect(machine).toContainText('Travail', { timeout: 30_000 });
   await page.keyboard.press('Alt+Digit3');
-  await expect(page.getByTestId('rail-space')).toContainText('Perso', { timeout: 30_000 });
+  await expect(machine).toContainText('Perso', { timeout: 30_000 });
 
   // The memory of three connections (this computer's core, two servers through their tunnels), against one space.
   const note = `memory: one space ${before.app} MB (app) / ${before.heap} MB (heap); three spaces ${three.app} MB / ${three.heap} MB`;

@@ -16,7 +16,7 @@ Host acme-escouade
 
 ## La première connexion
 
-1. Ouvre Réglages › « Serveurs » et choisis « Se connecter à un serveur ». Dès qu’un serveur est connu, l’entrée est aussi dans le menu du « + » de la barre des projets.
+1. Ouvre Réglages › « Serveurs » et choisis « Se connecter à un serveur ». L’entrée est aussi dans le menu du logo, en haut à gauche, puis, dès qu’un serveur est connu, au pied de l’aiguillage de la barre de titre et dans le menu du « + » de la barre des projets.
 2. **L’hôte SSH** : choisis un hôte de `~/.ssh/config` (ceux à motif, comme `Host *`, et ceux sans `HostName` ne sont pas listés), ou tape `utilisateur@adresse:port`. Le « Port d’Escouade sur le serveur » ne se change que si `escouade-server` tourne avec un autre `--port`.
 3. **La connexion** : Escouade lit par SSH où écoute le serveur (`escouade-server status --json`), puis ouvre `ssh -N -L <port local>:<sa socket> <hôte>`, ou `ssh -N -L <port local>:127.0.0.1:46480 <hôte>` sur un port, et vérifie qu’Escouade répond sur le serveur, et dans quelle version. Si le serveur SSH refuse la redirection vers la socket, le dialogue le dit et propose le repli : le service sur un port (voir [Dépanner le tunnel](server#depanner-le-tunnel)).
 4. **L’appairage**, une seule fois : sur le serveur, lance `escouade-server pair` et tape le code qu’il affiche (8 caractères, valable 10 minutes, pour un seul appareil). Ou clique « le lancer d’ici par SSH » : Escouade le lance par la même connexion et remplit le code. Donne un nom à l’espace (« Travail ») et à ce poste, tel que le serveur le verra.
@@ -33,7 +33,7 @@ Dès qu’un serveur est connu, la machine se dit partout où se tromper coûter
 
 - **La barre de titre** : la plaque et le nom de l’espace avant le projet (« Travail acme-escouade / facturation »), ou « Ce poste ». À 1024 pixels de large, l’hôte SSH s’efface, le nom reste.
 - **La barre d’état** : « Travail · ssh acme-escouade · 38 ms », le temps d’un aller-retour.
-- **La barre des projets** : l’espace ouvert au-dessus de ses projets, les autres en piles sous le « + », à un clic (voir [les espaces](spaces)).
+- **La barre de titre** : la machine, premier mot, ouvre l’aiguillage vers les autres espaces (voir [les espaces](spaces)) ; la barre des projets ne montre que les projets de l’espace ouvert.
 - **Le pied de la barre latérale** : « Travail : » devant le dossier du projet, l’icône d’un serveur à la place d’un dossier.
 - **Un terminal** : « Travail · escouade@vps.example.net » dans son en-tête.
 - **« Nouveau projet »** : « sur Travail · escouade.acme.internal » ; les dossiers sont ceux du serveur, pas de ce poste (voir plus bas).
@@ -82,6 +82,6 @@ Si le serveur est dans le réseau de ton entreprise, tu t’y connectes par SSH 
 
 ## Revenir sur ce poste, retirer un serveur
 
-- « Ce poste » dans la barre des projets, ou « Aller sur Ce poste » dans la bande d’une coupure, ramène la fenêtre ici. L’app rouvre sur la dernière machine où tu étais.
+- « Ce poste » dans l’aiguillage (`Alt+1`), ou « Aller sur Ce poste » dans la bande d’une coupure, ramène la fenêtre ici. L’app rouvre sur la dernière machine où tu étais.
 - Réglages › « Serveurs » liste les serveurs que ce poste connaît, leur état et le geste qui va avec : « Ouvrir », « Réessayer », « Copier la commande », « Appairer de nouveau ».
 - « Retirer » oublie le jeton et la connexion sur ce poste, et demande au serveur de révoquer ce poste s’il est joignable. Les agents du serveur continuent ; pour revenir, il faudra un nouveau code.

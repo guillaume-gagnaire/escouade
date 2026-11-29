@@ -1,9 +1,9 @@
 ---
 title: "Barre des projets"
 subject: "Fenêtre"
-sources: ["docs/SPEC.md","docs/INBOX.md (§ 6, § 10.1, § 15)","design/inbox-2-3/README.md (direction B)","docs/SERVER-UX.md (§ 4, § 5, § 6 direction B, § 11)","design/server-2-3 (captures b-*)"]
-tickets: ["ESC-158","ESC-72","ESC-167","ESC-168","ESC-504","ESC-510","ESC-537","ESC-539"]
-decisions: [240,218]
+sources: ["docs/SPEC.md","docs/INBOX.md (§ 6, § 10.1, § 15)","design/inbox-2-3/README.md (direction B)","docs/SERVER-UX.md (§ 4, § 5, § 6 direction A, § 11)","design/server-2-3 (captures a-*, et espaces/ : l'app avant et après ESC-732)"]
+tickets: ["ESC-158","ESC-72","ESC-167","ESC-168","ESC-504","ESC-510","ESC-537","ESC-539","ESC-732"]
+decisions: [240,218,392]
 compared: null
 ---
 
@@ -28,9 +28,8 @@ Une colonne à gauche de la fenêtre, de la barre de titre à la barre de statut
 
 ### Les espaces
 
-- Un seul espace (ce poste ne connaît aucun serveur) : la colonne est celle d'avant, rien de plus.
-- Dès deux espaces : **l'espace ouvert** au-dessus de ses projets (sa plaque, son nom court, « Poste » pour ce poste ; un clic ouvre son menu), puis, sous le `+` et un filet, **une pile par autre espace** : deux de ses projets en cartes décalées derrière sa plaque, ce qui y attend dans une pastille ambre, son nom dessous (en ambre s'il est coupé). Un clic y mène, le clic droit ouvre son menu.
-- **Au-delà de trois espaces, ou à 1024 px de large, les piles se tassent en simples plaques** (la plaque et sa pastille) : la barre ne défile jamais pour elles.
+- **La colonne ne montre que les projets de l'espace ouvert**, quel que soit le nombre d'espaces : ni en-tête d'espace, ni pile. Le poste ou le serveur se choisit dans la barre de titre (la machine et l'aiguillage, ESC-732 ; voir *Les espaces*).
+- **Un seul axe** : chaque tuile de la colonne (vue d'ensemble, « À toi », projets, `+`, aide, stats, plugins, réglages) fait 36 px et a le même centre ; l'anneau du projet ouvert (2 px de fond, 2 px d'encre) se dessine autour de la tuile sans rien déplacer ; la pastille de ce qui attend est à la même place sur un projet et sur « À toi » (5 px au-dessus, 6 px à droite, 16 px de haut), en clair comme en sombre, à 1440 comme à 1024.
 
 ### Une tuile
 
@@ -61,7 +60,7 @@ Une colonne à gauche de la fenêtre, de la barre de titre à la barre de statut
 
 ### Gestes
 
-- Clic ou `Ctrl+1…9` : afficher le projet. `Alt+1…9` (`⌃1…9` sous macOS) et `Ctrl+²` : un espace (voir *Les espaces*).
+- Clic ou `Ctrl+1…9` : afficher le projet. `Alt+1…9` (`⌃1…9` sous macOS) : un espace ; `Ctrl+²` : l'aiguillage (voir *Les espaces*).
 - Ordre : glisser-déposer, ou `Alt+↑` / `Alt+↓` sur la tuile qui a le focus. L'ordre est gardé.
 - Clic droit (ou clic du milieu) sur une tuile, comme sur le nom du projet dans la barre de titre : renommer, couleur, worktree par agent, « Réglages du projet… » (onglet « Projets » des réglages), ouvrir le dossier, Monter, Descendre, fermer le projet (voir *Fermer un projet*).
 - `+` ouvre « Nouveau projet » (voir *Nouveau projet*). S'il y a des projets fermés, ou qu'un serveur est connu, il ouvre d'abord un menu : « Ajouter un projet… », les cinq derniers projets fermés (« Rouvrir »), « Tous les projets fermés… » (Réglages › Projets), puis « Se connecter à un serveur… ».
@@ -71,8 +70,8 @@ Une colonne à gauche de la fenêtre, de la barre de titre à la barre de statut
 ### Barre de titre
 
 - 44 px de haut, au-dessus de la zone de travail.
-- À gauche, au-dessus de la barre des projets : le logo d'Escouade (Windows, Linux) ou les feux de macOS.
-- **La machine**, dès que ce poste connaît un serveur : la plaque et le nom de l'espace avant le projet, avec l'hôte SSH d'un serveur (masqué sous 1100 px de large), « Ce poste » sur ce poste ; en ambre avec « reconnexion » quand la connexion est coupée. Un `status` pour les lecteurs d'écran. Sur « Partout », « Tous les espaces / Vue d'ensemble » : aucune machine en particulier, chaque ligne dit la sienne. Une fenêtre d'espace a sa propre barre, donc sa machine.
+- À gauche, au-dessus de la barre des projets et sur son axe : le logo d'Escouade (Windows, Linux) ou les feux de macOS. Tant que ce poste ne connaît aucun serveur, un clic sur le logo ouvre un menu court : « Ce poste », « Se connecter à un serveur… », « Réglages », « À propos d'Escouade ».
+- **La machine**, dès que ce poste connaît un serveur, premier mot de la barre : la plaque et le nom de l'espace avant le projet, avec l'hôte SSH d'un serveur (masqué sous 1100 px de large), « Ce poste » sur ce poste ; en ambre avec « reconnexion » quand la connexion est coupée ; le nombre de ce qui attend dans les autres espaces ; un chevron. **C'est le bouton de l'aiguillage** (`aria-haspopup="dialog"`, `Ctrl+²`), son clic droit ouvre le menu de l'espace (voir *Les espaces*). Sur « Partout », « Tous les espaces / Vue d'ensemble » : aucune machine en particulier, chaque ligne dit la sienne, et le bouton ouvre toujours l'aiguillage. Une fenêtre d'espace a sa propre barre, donc sa machine, qui n'y est qu'un `status`.
 - Puis le projet affiché : pastille de couleur, nom, cadenas, `Δ n`, menu.
 - Au centre : « Rechercher » (`Ctrl+K`, voir *Rechercher dans les conversations*).
 - À droite : « Éditeur » et les boutons de la fenêtre. « Éditeur » ouvre un menu, « Éditeur » ou « Workspace » (voir *Workspace*).

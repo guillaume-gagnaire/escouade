@@ -3,14 +3,14 @@ number: 218
 id: "les-espaces-du-mode-serveur-en-piles-dir"
 title: "Les espaces du mode serveur en piles (direction B), « Partout » qui répond sans changer d'espace, et ses trois garde-fous"
 date: "2026-11-18"
-state: "accepted"
+state: "superseded"
 origin: "ticket"
 origin_ref: "ESC-539"
 pages: ["a-distance/les-espaces","a-distance/se-connecter-a-un-serveur","a-distance/mode-serveur","fenetre/barre-des-projets","fenetre/raccourcis","fenetre/reglages-imposes","fenetre/vue-d-ensemble"]
 tickets: ["ESC-539"]
 documents: []
 supersedes: []
-superseded_by: null
+superseded_by: 392
 changes: [{"page":"a-distance/les-espaces","added":41,"removed":0},{"page":"a-distance/se-connecter-a-un-serveur","added":6,"removed":6},{"page":"a-distance/mode-serveur","added":1,"removed":2},{"page":"fenetre/barre-des-projets","added":12,"removed":5},{"page":"fenetre/raccourcis","added":9,"removed":1},{"page":"fenetre/reglages-imposes","added":6,"removed":3},{"page":"fenetre/vue-d-ensemble","added":5,"removed":1}]
 accepted_at: "2026-11-19T14:24:22+01:00"
 accepted_by: "Guillaume Gagnaire"

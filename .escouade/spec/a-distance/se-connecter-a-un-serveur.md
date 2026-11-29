@@ -2,18 +2,18 @@
 title: "Se connecter à un serveur"
 subject: "a-distance"
 sources: ["docs/SERVER-UX.md (§ 2 le parcours, § 3 la connexion et ses états, § 4 dire sur quelle machine on est, § 7 S1, S4, S10, S11, S15, § 9, § 10, § 11)","design/server-2-3 (maquettes et captures : x-hote, b-connexion, b-erreur, b-coupure, x-etats, x-version, x-jeton, b-deux)","docs/REMOTE.md, « Le mode serveur », « Le tunnel : SSH d'abord », « Le client, MS-3 (ESC-537) », « La socket Unix, BC-5 (ESC-706) »","docs/BROWSER-CLIENT-STUDY.md, § 4 (ESC-655, choix B3)","src-tauri/src/servers (mod.rs, sshconfig.rs, tunnel.rs, client.rs)","src-tauri/src/remoteapi (proto.rs, server.rs, devices.rs, pairing.rs)","src/lib/transport.ts, src/lib/servers.svelte.ts, src/components/servers","tests/fixtures/fake-ssh.mjs, tests/e2e/server-connect.spec.ts, src-tauri/src/servers_tests.rs","crates/escouade-model/src/job.rs (le job des tunnels, ESC-541)"]
-tickets: ["ESC-537","ESC-539","ESC-541","ESC-654","ESC-706"]
-decisions: [212,218,220,289,355,379]
+tickets: ["ESC-537","ESC-539","ESC-541","ESC-654","ESC-706","ESC-732"]
+decisions: [212,218,220,289,355,379,392]
 compared: null
 ---
 
 # Se connecter à un serveur
 
-Le client de bureau pilote un Escouade qui tourne sur un serveur (voir *Le mode serveur*) par un tunnel SSH qu'il ouvre lui-même. Une fenêtre est sur une machine à la fois : **Ce poste** (son cœur est dans l'app) ou un serveur. La direction retenue pour ranger les machines est B, « les piles » : chaque serveur connu est un espace de plus, tenu connecté, et la vue « Partout » les réunit (voir *Les espaces*).
+Le client de bureau pilote un Escouade qui tourne sur un serveur (voir *Le mode serveur*) par un tunnel SSH qu'il ouvre lui-même. Une fenêtre est sur une machine à la fois : **Ce poste** (son cœur est dans l'app) ou un serveur. Chaque serveur connu est un espace de plus, tenu connecté ; le poste ou le serveur se choisit dans la barre de titre, par la machine et son aiguillage (direction A, ESC-732), et la vue « Partout » les réunit (voir *Les espaces*).
 
 ## L'entrée
 
-« Se connecter à un serveur » est dans Réglages › Serveurs, et dans le menu du « + » de la barre des projets dès qu'un serveur est connu ou qu'un projet a été fermé (sinon le « + » ouvre « Nouveau projet » comme avant). Il n'y a pas de palette de commandes dans l'app.
+« Se connecter à un serveur » est dans le menu du logo de la barre de titre tant qu'aucun serveur n'est connu, au pied de l'aiguillage ensuite, dans Réglages › Serveurs, et dans le menu du « + » de la barre des projets dès qu'un serveur est connu ou qu'un projet a été fermé (sinon le « + » ouvre « Nouveau projet » comme avant). Il n'y a pas de palette de commandes dans l'app.
 
 ## Le dialogue
 
@@ -68,9 +68,9 @@ Chaque état dit **ce qui s'est passé**, **ce qui n'a pas changé** (« Rien n'
 
 Dès qu'un serveur est connu :
 
-- **La barre de titre** : la plaque (une lettre pour un serveur, un écran pour ce poste) et le nom de l'espace avant le projet, avec l'hôte SSH (masqué sous 1100 px de large) ; « Ce poste » sur ce poste. Un `status` pour les lecteurs d'écran.
+- **La barre de titre** : la plaque (une lettre pour un serveur, un écran pour ce poste) et le nom de l'espace avant le projet, avec l'hôte SSH (masqué sous 1100 px de large) ; « Ce poste » sur ce poste. C'est le bouton de l'aiguillage (`aria-haspopup="dialog"`), qui mène aux autres espaces ; dans la fenêtre d'un espace, un `status`.
 - **La barre d'état** : « Travail · ssh acme-escouade · 38 ms » (la latence d'un aller-retour), ou la reprise en ambre.
-- **La barre des projets** (B) : l'espace ouvert au-dessus de ses projets ; les autres en piles sous le « + », qui y mènent (voir *Les espaces*).
+- **La barre des projets** : les projets de l'espace ouvert, rien de plus (voir *Les espaces*).
 - **Le pied de la barre latérale** : « Travail : » devant le dossier du projet, l'icône d'un serveur.
 - **L'en-tête d'un terminal** : « Travail · escouade@vps.example.net ».
 - **« Nouveau projet »** : « sur Travail · escouade.acme.internal » et « Les dossiers sont ceux de Travail, pas de ce poste. » ; le sélecteur de dossier du système n'y paraît pas (le chemin se tape ; le navigateur des dossiers du serveur viendra).
@@ -78,7 +78,7 @@ Dès qu'un serveur est connu :
 ## Revenir sur ce poste, Réglages › Serveurs
 
 - Aller d'une machine à l'autre recharge la fenêtre sur l'autre cœur. L'app rouvre sur la dernière machine où était la fenêtre, les tunnels de tous les serveurs connus relancés.
-- **Réglages › Serveurs** (une page de l'app, sur ce poste) : les serveurs connus, chacun avec sa plaque, son hôte, son état (« Connecté » dès que sa connexion est ouverte, qu'il soit l'espace ouvert ou une pile, « Reconnexion », « Pas connecté », « Injoignable », « Clé d'hôte inconnue », « Pas d'Escouade », « Version différente », « Jeton révoqué », « Refusé par la stratégie ») et son geste (« Ouvrir », « Réessayer », « Copier la commande », « Appairer de nouveau », « Aller sur Ce poste ») ; « Retirer », après confirmation.
+- **Réglages › Serveurs** (une page de l'app, sur ce poste) : les serveurs connus, chacun avec sa plaque, son hôte, son état (« Connecté » dès que sa connexion est ouverte, qu'il soit l'espace ouvert ou un autre, « Reconnexion », « Pas connecté », « Injoignable », « Clé d'hôte inconnue », « Pas d'Escouade », « Version différente », « Jeton révoqué », « Refusé par la stratégie ») et son geste (« Ouvrir », « Réessayer », « Copier la commande », « Appairer de nouveau », « Aller sur Ce poste ») ; « Retirer », après confirmation.
 - **Retirer un serveur** : le serveur est prié de révoquer ce poste s'il est joignable (le refus suivant dira « depuis » ce poste), puis le jeton et la ligne sont oubliés ici. Les agents du serveur continuent ; revenir demandera un nouveau code.
 
 ## Ce que le serveur donne au client

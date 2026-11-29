@@ -182,10 +182,6 @@ export default {
     on: 'sur {name} · {host}',
     folders: 'Les dossiers sont ceux de {name}, pas de ce poste.',
   },
-  rail: {
-    spaces: 'Espaces',
-    current: 'Espace ouvert : {name}',
-  },
   settings: {
     title: 'Serveurs',
     empty: 'Aucun serveur. Escouade peut tourner sur un serveur (un VPS) H24, et ce poste le piloter par un tunnel SSH.',

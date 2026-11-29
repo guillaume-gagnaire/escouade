@@ -1,15 +1,50 @@
 import type { Tree } from '../types';
 
-// Les espaces (ESC-539, direction B « les piles », docs/SERVER-UX.md § 5, 6 et 10) : les piles du rail, « Partout »,
-// les raccourcis, un espace dans sa fenêtre, les notifications nommées, Réglages de l'espace › Appareils.
+// Les espaces (ESC-539, puis ESC-732 : l'aiguillage de la barre de titre, docs/SERVER-UX.md § 5, 6, 10 et 11) : la
+// machine et l'aiguillage, « Partout », les raccourcis, un espace dans sa fenêtre, les notifications nommées, Réglages
+// de l'espace › Appareils.
 export default {
   here: 'Poste',
   all: 'Tous les espaces',
   everywhere: 'Partout',
   count: '{n} espaces',
   tabs: 'Les espaces de la vue d’ensemble',
-  pile: '{name}, {n} en attente ({key})',
-  pileCut: '{name}, coupé ({key})',
+  // La machine, premier mot de la barre de titre, et l'aiguillage qu'elle ouvre (direction A).
+  machine: {
+    one: 'Espace : {name}. {count} demande attend dans les autres espaces. Changer d’espace ({key})',
+    other: 'Espace : {name}. {count} demandes attendent dans les autres espaces. Changer d’espace ({key})',
+  },
+  machineElse: {
+    one: '{count} demande attend dans les autres espaces',
+    other: '{count} demandes attendent dans les autres espaces',
+  },
+  machineTip: '{key} pour changer d’espace',
+  switcher: {
+    title: 'Espaces',
+    label: 'Changer d’espace',
+    waiting: {
+      one: '{count} attend, partout',
+      other: '{count} attendent, partout',
+    },
+    here: 'Ici',
+    onHere: 'sur ce poste',
+    ssh: 'ssh {host}',
+    latency: '{ms} ms',
+    window: 'Fenêtre',
+    windowLabel: 'Ouvrir {name} dans une nouvelle fenêtre',
+    manage: 'Gérer les serveurs',
+    choose: 'choisir',
+    open: 'ouvrir',
+    inWindow: 'dans une nouvelle fenêtre',
+    nothing: 'Rien n’attend.',
+    option: '{name}, {state} ({key})',
+  },
+  logo: {
+    label: 'Escouade : ce poste, se connecter à un serveur',
+    connect: 'Se connecter à un serveur…',
+    settings: 'Réglages',
+    about: 'À propos d’Escouade',
+  },
   cut: '{name} est coupé : réessaie quand il revient.',
   cantGo: 'Impossible d’aller sur {name} : Réglages › Serveurs dit pourquoi.',
   reading: 'Lecture de ce qui attend…',

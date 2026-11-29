@@ -148,19 +148,19 @@ export function appWinsInVscode(e: KeyboardEvent, mac = IS_MAC): boolean {
 
 /**
  * The spaces' keys (ESC-539, S3), read by the key's place (AZERTY too): `Alt+1`…`Alt+9` (`⌃1`…`⌃9` on macOS, where
- * Alt types characters) for the nth space, `Ctrl+²` (the key under Escape, `Backquote`) for the next one. Never from
+ * Alt types characters) for the nth space, `Ctrl+²` (the key under Escape, `Backquote`) for the switcher. Never from
  * the numpad (Alt+digits type a character by its code on Windows), never with Shift or AltGr.
  */
-export function spaceKey(e: KeyboardEvent, mac = IS_MAC): number | 'next' | null {
+export function spaceKey(e: KeyboardEvent, mac = IS_MAC): number | 'switcher' | null {
   if (e.repeat || e.shiftKey || e.metaKey) return null;
-  if (e.code === 'Backquote' && e.ctrlKey && !e.altKey) return 'next';
+  if (e.code === 'Backquote' && e.ctrlKey && !e.altKey) return 'switcher';
   const d = /^Digit([1-9])$/.exec(e.code)?.[1];
   if (!d) return null;
   return (mac ? e.ctrlKey && !e.altKey : e.altKey && !e.ctrlKey) ? Number(d) : null;
 }
 
 /** Where the spaces' keys go (`spaces.svelte.ts` sets it): whether one was taken. */
-export const spaceKeys: { go: ((k: number | 'next', target: EventTarget | null) => boolean) | null; shown: () => boolean } = {
+export const spaceKeys: { go: ((k: number | 'switcher', target: EventTarget | null) => boolean) | null; shown: () => boolean } = {
   go: null,
   shown: () => false,
 };

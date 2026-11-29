@@ -8,6 +8,7 @@
   import { app } from '../lib/state.svelte';
   import { inVscode } from '../lib/shortcuts';
   import { menu } from '../lib/menu.svelte';
+  import { switcher } from '../lib/spaces.svelte';
   import { canWriteSub, crumbs, subagentInfo, subDuration, threadOf } from '../lib/subagents';
   import type { Agent, ConvItem, Project, TranscriptCursor } from '../lib/types';
   import Markdown from './conv/Markdown.svelte';
@@ -170,7 +171,7 @@
   // Escape goes back to the agent's conversation. Seen before the others (capture): a dialog or a menu open closes
   // first, alone; a field with text in it keeps its Escape (a draft is not lost to a key).
   function onWindowKey(e: KeyboardEvent) {
-    if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing || app.modal || menu.open || inVscode(e.target)) return;
+    if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing || app.modal || menu.open || switcher.open || inVscode(e.target)) return;
     const typed = e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLInputElement ? e.target.value.trim() : '';
     if (typed) return;
     app.closeSubagent(agent.id);

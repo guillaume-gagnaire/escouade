@@ -12,8 +12,8 @@
 //!   of the window's own tries (250 ms … 5 s), on the same local port when it is still free; an end that trying again
 //!   cannot mend (a host key, a refused account) stops it, and says why. The window asks where to connect
 //!   ([`Servers::link`]) before each of its tries.
-//! - **Several servers at once** (ESC-539, the spaces of direction B): every server known keeps its own tunnel up, each
-//!   with its own tries ([`Servers::resume`] at the start, [`Servers::ensure`] after a pairing): the piles of the rail
+//! - **Several servers at once** (ESC-539, the spaces; ESC-732, chosen in the title bar): every server known keeps its own tunnel up, each
+//!   with its own tries ([`Servers::resume`] at the start, [`Servers::ensure`] after a pairing): the switcher of the title bar
 //!   and « Partout » read each space through it, and a space opens in its own window ([`Servers::link_of`]). One that
 //!   goes down never touches another's.
 //! - **Forgetting a server** ([`Servers::forget`]): the server asked to revoke this computer when it answers (S15), its
@@ -1025,7 +1025,7 @@ impl Servers {
     }
 
     /// At the app's start: every server known gets its tunnel, kept up (the window connects to the one it was on as it
-    /// comes; the piles and « Partout » to the others). One the policy now refuses is not reached; when the window was
+    /// comes; the switcher and « Partout » to the others). One the policy now refuses is not reached; when the window was
     /// on it, it is back on this computer.
     pub fn resume(self: &Arc<Self>) {
         if let Some(id) = self.active() {
@@ -1247,7 +1247,7 @@ impl Servers {
         }
     }
 
-    /// Back on this computer. The tunnels stay up: the servers are still spaces (their piles, « Partout »); the ports
+    /// Back on this computer. The tunnels stay up: the servers are still spaces (the switcher, « Partout »); the ports
     /// relayed for the server the window was on stop (ESC-538).
     pub fn leave(&self) {
         self.stop_relays();

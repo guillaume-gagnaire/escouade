@@ -151,7 +151,8 @@ describe('TitleBar in English', () => {
   });
 });
 
-// The machine (ESC-537, docs/SERVER-UX.md § 4): said once this computer knows a server, amber while cut.
+// The machine (ESC-537, then ESC-732: direction A of docs/SERVER-UX.md § 4 to 6): said once this computer knows a server,
+// the button of the switcher, amber while cut.
 describe('TitleBar, the machine', () => {
   beforeEach(() => {
     setLang('fr');
@@ -177,7 +178,10 @@ describe('TitleBar, the machine', () => {
     fakeBackend();
     const { unmount } = render(TitleBar);
     expect(screen.getByTestId('title-machine')).toHaveTextContent('Ce poste');
-    expect(screen.getByRole('status', { name: 'Machine : Ce poste' })).toBeInTheDocument();
+    // The button of the switcher (direction A, ESC-732): the space, what waits elsewhere, the key.
+    expect(
+      screen.getByRole('button', { name: 'Espace : Ce poste. 0 demande attend dans les autres espaces. Changer d’espace (Ctrl+²)' }),
+    ).toHaveAttribute('aria-haspopup', 'dialog');
     unmount();
     connection.server = { ...travail, active: true };
     connection.state = 'open';

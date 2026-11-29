@@ -4,12 +4,13 @@ One Escouade can drive several servers, one for work and one of your own. Each m
 
 Nothing crosses from one space to another. As long as you have one space, the window does not change.
 
-## The spaces in the projects bar
+## This computer or a server, at the top of the window
 
-- **The open space** heads its projects: its plate (a screen for this computer, a letter for a server) and its name.
-- **Each other space** is a pile under the “+”: two of its projects as cards behind its plate, and a dot with the number of requests waiting there. A click takes you there. Its name turns amber when its connection is cut.
-- Beyond three spaces, or in a window 1024 pixels wide, the piles pack into plain plates: the bar never scrolls for them.
-- A right click on a space opens its menu: “Go to…”, “Open in a window”, “Retry” when it is cut, the space’s settings, “Remove… from this computer”.
+- **The machine is the first word of the title bar**, before the project: its plate (a screen for this computer, a letter for a server), its name, and the number of requests waiting in the other spaces. It turns amber, with “reconnecting”, when its connection is cut.
+- **A click on the machine, or Ctrl and the key under Escape**, opens the switcher: a lane per space, with its way there (this computer, or the SSH host and the round trip time), its projects, its shortcut and its first two requests. `↑` `↓` to choose, `Enter` to go, `Ctrl+Enter` to open it in its own window, `Escape` to close.
+- **A right click on the machine** opens the space’s menu: “Go to…”, “Open in a window”, “Retry” when it is cut, the space’s settings, “Remove… from this computer”.
+- The projects bar only shows the projects of the open space.
+- With one space, nothing is added: “Connect to a server” is in the logo’s menu, top left.
 
 Each server stays connected, even while you are on another space: its SSH tunnel and its connection come back by themselves after a cut, without touching the others.
 
@@ -24,9 +25,9 @@ From two spaces on, the overview (`Ctrl+Shift+A`) opens on **“Everywhere”**:
 
 ## Changing space
 
-- A click on a pile, “Open” in “Everywhere”, or a notification.
-- `Alt+1` to `Alt+9` (`⌃1` to `⌃9` on macOS): the nth space, this computer being the first. Ctrl and the key under Escape: the next space. `Ctrl+1` to `Ctrl+9` stay the projects’; a question on screen keeps `Alt+1` to `Alt+9` for its options.
-- “Open in a window” puts a space in its own window, with its title bar and its machine. One window per space: asking again brings back the first.
+- The machine’s switcher, “Open” in “Everywhere”, or a notification.
+- `Alt+1` to `Alt+9` (`⌃1` to `⌃9` on macOS): the nth space, this computer being the first. Ctrl and the key under Escape: the switcher. `Ctrl+1` to `Ctrl+9` stay the projects’; a question on screen keeps `Alt+1` to `Alt+9` for its options.
+- `Ctrl+Enter` in the switcher, or “Open in a window”, puts a space in its own window, with its title bar and its machine. One window per space: asking again brings back the first.
 
 ## Notifications
 
@@ -41,7 +42,7 @@ On a server, Settings › “Devices” lists the paired devices (this computer 
 The [device policies](managed-policies) can:
 
 - **`servers.personalSpace` set to `false`**: only add the servers of the allowed servers’ list (`servers.allowed`); this computer stays a space.
-- **`servers.aggregateView` set to `false`**: “Everywhere” shows only the numbers of a work server, no text nor button; the details stay in its space.
+- **`servers.aggregateView` set to `false`**: “Everywhere” and the switcher show only the numbers of a work server, no text nor button; the details stay in its space.
 - **`servers.contentlessNotifications` set to `true`**: a work server’s notifications say an agent is waiting, never what.
 
 A work server is one of the `servers.allowed` list when it is set, else any server. These locks show in Settings › “Servers”, under “Imposed on this computer”.

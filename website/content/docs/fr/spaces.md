@@ -4,12 +4,13 @@ Un même Escouade peut piloter plusieurs serveurs, un pour le travail et un pers
 
 Rien ne passe d’un espace à l’autre. Tant que tu n’as qu’un espace, la fenêtre ne change pas.
 
-## Les espaces dans la barre des projets
+## Le poste ou le serveur, en haut de la fenêtre
 
-- **L’espace ouvert** est en tête de ses projets : sa plaque (un écran pour ce poste, une lettre pour un serveur) et son nom.
-- **Chaque autre espace** est une pile sous le « + » : deux de ses projets en cartes derrière sa plaque, et une pastille avec le nombre de demandes qui y attendent. Un clic y mène. Son nom passe en ambre quand sa connexion est coupée.
-- Au-delà de trois espaces, ou dans une fenêtre de 1024 pixels de large, les piles se tassent en simples plaques : la barre ne défile pas pour elles.
-- Le clic droit sur un espace ouvre son menu : « Aller sur… », « Ouvrir dans une fenêtre », « Réessayer » s’il est coupé, les réglages de l’espace, « Retirer… de ce poste ».
+- **La machine est le premier mot de la barre de titre**, avant le projet : sa plaque (un écran pour ce poste, une lettre pour un serveur), son nom, et le nombre de demandes qui attendent dans les autres espaces. Elle passe en ambre, avec « reconnexion », quand sa connexion est coupée.
+- **Un clic sur la machine, ou `Ctrl+²`** (la touche sous Échap), ouvre l’aiguillage : une ligne par espace, avec son chemin (ce poste, ou l’hôte SSH et le temps d’un aller-retour), ses projets, son raccourci et ses deux premières demandes. `↑` `↓` pour choisir, `Entrée` pour y aller, `Ctrl+Entrée` pour l’ouvrir dans sa propre fenêtre, `Échap` pour fermer.
+- **Le clic droit sur la machine** ouvre le menu de l’espace : « Aller sur… », « Ouvrir dans une fenêtre », « Réessayer » s’il est coupé, les réglages de l’espace, « Retirer… de ce poste ».
+- La barre des projets ne montre que les projets de l’espace ouvert.
+- Avec un seul espace, rien ne s’ajoute : « Se connecter à un serveur » est dans le menu du logo, en haut à gauche.
 
 Chaque serveur reste connecté, même quand tu es sur un autre espace : son tunnel SSH et sa connexion reprennent seuls après une coupure, sans toucher aux autres.
 
@@ -24,9 +25,9 @@ Dès deux espaces, la vue d’ensemble (`Ctrl+Maj+A`) s’ouvre sur **« Partou
 
 ## Changer d’espace
 
-- Un clic sur une pile, « Ouvrir » dans « Partout », ou une notification.
-- `Alt+1` à `Alt+9` (`⌃1` à `⌃9` sous macOS) : le n-ième espace, ce poste étant le premier. `Ctrl+²` (la touche sous Échap) : l’espace suivant. `Ctrl+1` à `Ctrl+9` restent aux projets ; une question à l’écran garde `Alt+1` à `Alt+9` pour ses options.
-- « Ouvrir dans une fenêtre » met un espace dans sa propre fenêtre, avec sa barre de titre et sa machine. Une seule fenêtre par espace : la redemander ramène la première.
+- L’aiguillage de la machine, « Ouvrir » dans « Partout », ou une notification.
+- `Alt+1` à `Alt+9` (`⌃1` à `⌃9` sous macOS) : le n-ième espace, ce poste étant le premier. `Ctrl+²` (la touche sous Échap) : l’aiguillage. `Ctrl+1` à `Ctrl+9` restent aux projets ; une question à l’écran garde `Alt+1` à `Alt+9` pour ses options.
+- `Ctrl+Entrée` dans l’aiguillage, ou « Ouvrir dans une fenêtre », met un espace dans sa propre fenêtre, avec sa barre de titre et sa machine. Une seule fenêtre par espace : la redemander ramène la première.
 
 ## Les notifications
 
@@ -41,7 +42,7 @@ Sur un serveur, Réglages › « Appareils » liste les appareils appairés (c
 Les [stratégies du poste](managed-policies) peuvent :
 
 - **`servers.personalSpace` à `false`** : n’ajouter que les serveurs de la liste des serveurs permis (`servers.allowed`) ; ce poste reste un espace.
-- **`servers.aggregateView` à `false`** : « Partout » ne montre d’un serveur de travail que ses nombres, ni texte ni bouton ; le détail reste dans son espace.
+- **`servers.aggregateView` à `false`** : « Partout » et l’aiguillage ne montrent d’un serveur de travail que ses nombres, ni texte ni bouton ; le détail reste dans son espace.
 - **`servers.contentlessNotifications` à `true`** : les notifications d’un serveur de travail disent qu’un agent attend, jamais quoi.
 
 Un serveur de travail est un serveur de la liste `servers.allowed` quand elle est posée, sinon tout serveur. Ces verrous se voient dans Réglages › « Serveurs », sous « Imposé sur ce poste ».

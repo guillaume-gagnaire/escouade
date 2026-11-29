@@ -1,14 +1,47 @@
 import type { Tree } from '../types';
 
-// The spaces (ESC-539, direction B « the piles », docs/SERVER-UX.md § 5, 6 and 10).
+// The spaces (ESC-539, then ESC-732: the switcher of the title bar, docs/SERVER-UX.md § 5, 6, 10 and 11).
 export default {
   here: 'Computer',
   all: 'All spaces',
   everywhere: 'Everywhere',
   count: '{n} spaces',
   tabs: 'The spaces of the overview',
-  pile: '{name}, {n} waiting ({key})',
-  pileCut: '{name}, cut off ({key})',
+  machine: {
+    one: 'Space: {name}. {count} request waiting in the other spaces. Switch space ({key})',
+    other: 'Space: {name}. {count} requests waiting in the other spaces. Switch space ({key})',
+  },
+  machineElse: {
+    one: '{count} request waiting in the other spaces',
+    other: '{count} requests waiting in the other spaces',
+  },
+  machineTip: '{key} to switch space',
+  switcher: {
+    title: 'Spaces',
+    label: 'Switch space',
+    waiting: {
+      one: '{count} waiting, everywhere',
+      other: '{count} waiting, everywhere',
+    },
+    here: 'Here',
+    onHere: 'on this computer',
+    ssh: 'ssh {host}',
+    latency: '{ms} ms',
+    window: 'Window',
+    windowLabel: 'Open {name} in a new window',
+    manage: 'Manage servers',
+    choose: 'choose',
+    open: 'open',
+    inWindow: 'in a new window',
+    nothing: 'Nothing waits.',
+    option: '{name}, {state} ({key})',
+  },
+  logo: {
+    label: 'Escouade: this computer, connect to a server',
+    connect: 'Connect to a server…',
+    settings: 'Settings',
+    about: 'About Escouade',
+  },
   cut: '{name} is cut off: try again when it is back.',
   cantGo: 'Could not go to {name}: Settings › Servers says why.',
   reading: 'Reading what waits…',
