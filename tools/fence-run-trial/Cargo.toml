@@ -1,0 +1,35 @@
+# Le lanceur d'essai de WB-1 (ESC-705, docs/WINDOWS-ISOLATION.md § 3, « La porte ») : jamais branché à l'app.
+#
+# Une crate à part, hors des espaces de travail du dépôt (`[workspace]` vide) : rien d'Escouade n'en dépend, la CI ne la
+# construit pas. Elle lance une commande sous le jeton B2 de la maquette (restreint, SID d'un ensemble, faible
+# intégrité), et pose puis retire elle-même un projet d'essai dans un dossier temporaire.
+[package]
+name = "fence-run-trial"
+version = "0.0.0"
+edition = "2021"
+publish = false
+license = "MIT"
+description = "Lanceur d'essai du cloisonnement Windows (WB-1), jamais branché à Escouade"
+
+[workspace]
+
+[[bin]]
+name = "fence-run-trial"
+path = "src/main.rs"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Security_Authorization",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Console",
+    "Win32_System_DataExchange",
+    "Win32_System_JobObjects",
+    "Win32_System_Memory",
+    "Win32_System_Ole",
+    "Win32_System_Threading",
+] }
+
+[target.'cfg(windows)'.dev-dependencies]
+portable-pty = "0.9"
