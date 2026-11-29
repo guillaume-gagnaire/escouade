@@ -1,13 +1,13 @@
 # Deploying escouade-server
 
 Escouade's server mode: its core without a window, on a machine with no desktop, driven from Escouade on your computer.
-The user's guide is the site's page, [Server mode](https://escouade.dev/docs/server/) (in French at `/docs/server/`).
+The user's guide is the site's page, [Server mode](https://escouade.dev/en/docs/server/) (in French at `/docs/server/`).
 
 | File | What it is |
 |---|---|
 | `Dockerfile` | The image `ghcr.io/guillaume-gagnaire/escouade/escouade-server` (linux/amd64, linux/arm64), built from the archives of a release |
 | `docker-compose.yml` | An example: the port on `127.0.0.1` of the host alone, read-only, no capability, the advised limits |
-| `coolify/docker-compose.yml` | The same as Coolify takes it; a domain behind its proxy, in TLS, commented out |
+| `coolify/docker-compose.yml` | The same as Coolify takes it; a domain behind its proxy, in TLS, commented out. Its step by step: [On Coolify](https://escouade.dev/en/docs/server/#on-coolify) |
 | `install.sh` | systemd without Docker: the archive checked (SHA-256, signature), a service of the user or of the system, idempotent, `--browser` / `--no-browser`, `--archive <file>`, `--uninstall [--purge]` |
 
 What none of them does: publish the API without TLS on the Internet. By default the API listens on `127.0.0.1` (of the
@@ -16,6 +16,18 @@ container, in Docker); the examples publish it on `127.0.0.1` of the host, for a
 ```sh
 ssh -N -L 46480:127.0.0.1:46480 <the server>
 ```
+
+With the image, `escouade-server` is in the container, not on the host: the tunnel needs an SSH account on the host,
+best one of the tunnel alone, whose key opens that port and nothing else (in `authorized_keys`:
+`restrict,port-forwarding,permitopen="127.0.0.1:46480",command="/usr/sbin/nologin" <public key>`, its shell
+`/usr/sbin/nologin`). The client finds no `escouade-server status --json` on such a host and takes the port
+(`src-tauri/src/servers_tests.rs`, the restricted account behind `tests/fixtures/fake-ssh.mjs`); the pairing code is
+asked for in the container (`docker exec escouade escouade-server pair`, or the resource's terminal on Coolify), and the
+harnesses install from Escouade (Settings › Accounts and harnesses, « Install »), that terminal as the fallback. The site's page [SSH access to the host](https://escouade.dev/en/docs/server/#ssh-access-to-the-host)
+says the whole of it.
+
+Everything is in the volume (`/data`): a restart, a redeploy and a new image keep it; `docker volume rm`, or deleting a
+Coolify resource with its volumes, erases it.
 
 ## Building the image here
 

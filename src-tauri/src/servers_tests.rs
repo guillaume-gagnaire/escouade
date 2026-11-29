@@ -595,6 +595,77 @@ async fn each_failure_before_the_pairing_is_its_own_state() {
     }
 }
 
+/// The Docker image on Coolify (ESC-731): the host has no `escouade-server` (it is in the container), and the SSH
+/// account is one of a tunnel alone, its key `restrict,port-forwarding,permitopen="127.0.0.1:46480"`, its shell bash
+/// or nologin. Reading the status fails as « not found » (127) or « not available » (1): the client takes the port,
+/// pairs and opens the space through the forward `permitopen` allows. A code asked over SSH is « no Escouade » (it
+/// is asked in the container's terminal), and another port is refused by the host.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_tunnel_account_restricted_to_the_port_of_the_docker_image_pairs_and_opens() {
+    for shell in ["bash", "nologin"] {
+        let b = bench(&format!("restricted-{shell}"), VERSION, None).await;
+        let mut ssh = fake_ssh(&b.dir, &format!("{}={}", tunnel::SERVER_PORT, b.port), None);
+        ssh.env.push(("FAKE_SSH_RESTRICTED".into(), shell.into()));
+        ssh.env.push((
+            "FAKE_SSH_PERMITOPEN".into(),
+            format!("127.0.0.1:{}", tunnel::SERVER_PORT).into(),
+        ));
+        let servers = Servers::load(
+            &b.root,
+            b.store.clone(),
+            ssh,
+            VERSION.into(),
+            Arc::new(|_: &str| Ok(())),
+            None,
+        );
+        let host = "escouade-tunnel@serveur.exemple.fr";
+        let reached = ok(servers.attempt(host, None, None).await);
+        assert_eq!(reached.version, VERSION, "{shell}");
+        // « Le lancer d'ici par SSH » cannot: the program is not on the host. With bash, « no Escouade »; with
+        // nologin, what `ssh` said, as an end the window shows as « ne répond pas » (the site says both).
+        match (
+            shell,
+            problem_of(servers.code_over_ssh(&reached.attempt).await),
+        ) {
+            ("bash", Problem::NoEscouade { .. }) => {}
+            (
+                "nologin",
+                Problem::Unreachable {
+                    why: Why::Ended,
+                    output,
+                    ..
+                },
+            ) => assert!(output.contains("not available"), "{output}"),
+            (_, p) => panic!("{shell}: {p:?}"),
+        }
+        // The code of the container's terminal (`escouade-server pair`), typed.
+        let code = pairing::create(&b.data, crate::model::now_ms()).unwrap();
+        let id = ok(servers
+            .pair(&reached.attempt, &code.text, "Coolify", "Poste")
+            .await);
+        let known = servers.view().servers[0].known.clone();
+        assert_eq!(known.socket, None, "{shell}: the port, never a socket");
+        assert_eq!(known.remote_port, tunnel::SERVER_PORT);
+        ok(servers.open(&id).await);
+        assert_eq!(
+            servers.link().map(|l| l.tunnel),
+            Some(TunnelState::Up),
+            "{shell}"
+        );
+        servers.leave();
+        // Another port typed: the host refuses it (permitopen), said as a forward refused.
+        let other = tunnel::free_port().unwrap();
+        match problem_of(servers.attempt(host, Some(other), None).await) {
+            Problem::Unreachable { why, output, .. } => {
+                assert_eq!(why, Why::Forwarding, "{shell}");
+                assert!(output.contains("administratively prohibited"), "{output}");
+            }
+            p => panic!("{shell}: {p:?}"),
+        }
+        servers.shutdown();
+    }
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn another_version_is_refused_with_the_side_to_update() {
     let b = bench("version", "0.0.1", None).await;

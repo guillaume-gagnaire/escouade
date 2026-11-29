@@ -1,15 +1,21 @@
-# The team server on Coolify (https://escouade.dev/docs/team/install#avec-coolify): a « Docker Compose » resource, this
-# file pasted as it is (or the repository and the path crates/escouade-team-server/deploy/coolify.yml).
+# The team server on Coolify, step by step: https://escouade.dev/en/docs/team/install/#with-coolify (in French:
+# https://escouade.dev/docs/team/install/#avec-coolify). A « Docker Compose Empty » resource, this file pasted as it is
+# (or the repository and the path crates/escouade-team-server/deploy/coolify.yml).
 #
-# Coolify makes a domain for the port 8443 (SERVICE_FQDN_TEAM_8443, to set to your own name in the resource's
-# « Domains ») and routes it through its proxy (Traefik), which gets the certificate by Let's Encrypt and passes HTTPS
-# and the WebSocket of /v1/live: the members reach the server at https://<that domain>. Nothing else is published.
+# 1. The domain: the team service › « Domains », https://<your name> (pointed at the Coolify machine, ports 80 and 443
+#    open). Coolify starts from SERVICE_FQDN_TEAM_8443 and routes it through its proxy (Traefik), which gets the
+#    certificate by Let's Encrypt and passes HTTPS and the WebSocket of /v1/live to the port 8443. Nothing else is
+#    published.
+# 2. ESCOUADE_TEAM_TAG, in the resource's environment variables: `latest` (the last stable version) by default, which
+#    does not exist before 2.3.0; `beta` (the last beta) or a version (`2.3.0-beta.3`) during the beta.
+# 3. Deploy; https://<your name>/healthz answers `ok`.
+# 4. In Coolify, the resource › Terminal (the team container): escouade-team-server init. It prints, once, the token
+#    that creates the team (one use, 24 hours).
+# 5. In Escouade, « Create a team »: the address https://<your name>, that token, a name.
 #
-# Then, in Coolify, the resource › Terminal (the team container): escouade-team-server init — it prints, once, the token
-# that creates the team.
-#
-# ESCOUADE_TEAM_TAG: `latest` (the last stable version) by default; `beta` (the last beta) or a version
-# (`2.3.0-beta.1`) to try a beta. Back up the `team-data` volume: it holds only encrypted bytes.
+# What survives a restart, a redeploy and a new image: the team-data volume (the base, the encrypted files, the audit
+# key). /tmp and the sessions are in memory: the apps reconnect. Deleting the resource with its volumes, or
+# `docker volume rm`, erases everything: back the volume up, the resource stopped; it holds only encrypted bytes.
 
 services:
   team:

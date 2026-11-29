@@ -1,12 +1,30 @@
-# escouade-server on Coolify (https://escouade.dev/docs/server/#coolify): a « Docker Compose » resource, this file
-# pasted as it is (or the repository and the path deploy/coolify/docker-compose.yml).
+# escouade-server on Coolify, step by step: https://escouade.dev/en/docs/server/#on-coolify (in French:
+# https://escouade.dev/docs/server/#sur-coolify). A « Docker Compose Empty » resource, this file pasted (or the
+# repository and the path deploy/coolify/docker-compose.yml). During the beta, the image's tag is `beta` (or the exact
+# version): `2.3` is put on the stable versions of 2.3 alone (scripts/image-tags.mjs).
 #
-# As it is, nothing goes on the Internet: the API is published on 127.0.0.1 of the Coolify server alone, and reached
-# through an SSH tunnel to it:
+# As it is, nothing goes on the Internet: the API is published on 127.0.0.1 of the Coolify host alone, and reached
+# through an SSH tunnel to it. escouade-server is in the container, not on the host: the tunnel needs an SSH account on
+# the host, best one of the tunnel alone, made in Coolify › Servers › localhost › Terminal:
 #
-#   ssh -N -L 46480:127.0.0.1:46480 <the Coolify server>
+#   useradd -m -s /usr/sbin/nologin escouade-tunnel
+#   install -d -m 700 -o escouade-tunnel -g escouade-tunnel /home/escouade-tunnel/.ssh
+#   echo 'restrict,port-forwarding,permitopen="127.0.0.1:46480",command="/usr/sbin/nologin" <public key>' \
+#     > /home/escouade-tunnel/.ssh/authorized_keys
+#   chown escouade-tunnel: /home/escouade-tunnel/.ssh/authorized_keys && chmod 600 /home/escouade-tunnel/.ssh/authorized_keys
 #
-# Pairing: in Coolify, the resource › Terminal (the escouade container): escouade-server pair
+# Its key opens a forward to 127.0.0.1:46480 and nothing else (no command, no other port). From your computer:
+#
+#   ssh -N -L 46480:127.0.0.1:46480 escouade-tunnel@<the Coolify host>
+#
+# In Escouade, « Connect to a server » with that host: it finds no escouade-server on the host and takes the port.
+# Pairing: in Coolify, the resource › Terminal (the escouade container): escouade-server pair. The harnesses install
+# from Escouade (Settings › Accounts and harnesses of the server's space, « Install »), into /data, that terminal as the
+# fallback; their accounts sign in there too (« Add an account… »).
+#
+# What survives a restart, a redeploy and a new image: the volume escouade-data (/data: the state, the projects and
+# worktrees, the harnesses and their accounts). /tmp is in memory. Deleting the resource with its volumes, or
+# `docker volume rm`, erases everything: back the volume up, the resource stopped (the page's « Back up »).
 #
 # With a domain, behind Coolify's proxy (Traefik, TLS by Let's Encrypt), instead of the tunnel: uncomment the two
 # lines marked « domain » and remove the `ports`. Then the API is on the Internet behind TLS: whoever reaches the domain

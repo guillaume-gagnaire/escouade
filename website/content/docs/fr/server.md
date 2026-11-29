@@ -26,7 +26,7 @@ docker exec escouade escouade-server pair
 
 La dernière affiche le code d’appairage (voir [L’appairage](#l-appairage)).
 
-- **Ce qu’elle contient.** Debian 13 mince, `escouade-server` et l’amorce de ses plugins, `git`, `openssh-client`, `curl`, `tini` (qui recueille les processus orphelins des harness), Node.js et npm (pour les harness qui s’installent par `npm install -g`). Elle pèse 427 Mo décompressée, environ 150 Mo à télécharger. Aucun harness ni aucun compte : tu les installes et les connectes depuis Escouade.
+- **Ce qu’elle contient.** Debian 13 mince, `escouade-server` et l’amorce de ses plugins, `git`, `openssh-client`, `curl`, `tini` (qui recueille les processus orphelins des harness), Node.js et npm (pour les harness qui s’installent par `npm install -g`). Elle pèse 427 Mo décompressée, environ 150 Mo à télécharger. Aucun harness ni aucun compte : tu installes les harness et connectes leurs comptes depuis Escouade (voir [Les harness sur le serveur](#les-harness-sur-le-serveur)).
 - **Un utilisateur sans privilège.** Elle tourne en `escouade` (uid 10001), sans root ni sudo, avec un système de fichiers en lecture seule (`--read-only`) et sans aucune capacité (`--cap-drop ALL`).
 - **Tout dans `/data`.** `HOME` est `/data` : les données d’Escouade (`/data/.escouade`), tes projets et leurs worktrees (clone-les dans `/data/projects`), les harness et leurs connexions (`/data/.local`, `/data/.npm-global`, `/data/.claude`…). Rien n’est écrit ailleurs, hormis `/tmp`, en mémoire.
 - **Rien d’exposé par défaut.** Sans `ESCOUADE_SERVER_LISTEN`, l’API n’écoute que sur `127.0.0.1` du conteneur : même un port publié n’y mène pas. `ESCOUADE_SERVER_LISTEN=0.0.0.0` l’ouvre au réseau du conteneur, pour le port publié sur `127.0.0.1` de l’hôte seulement. L’API y est alors **en clair** (HTTP et WebSocket sans TLS) : tout autre conteneur de ce réseau (sur Coolify, les autres ressources du même réseau) l’atteint et peut tenter des codes d’appairage. Le TLS est celui du proxy : mets-en un devant (le Traefik de Coolify, Caddy) ou passe par un tunnel SSH, jamais un port publié sur une adresse publique.
@@ -35,6 +35,30 @@ La dernière affiche le code d’appairage (voir [L’appairage](#l-appairage)).
 - **Au premier démarrage**, sur un volume vide, le journal (`docker logs escouade`) dit quoi faire : lancer `docker exec <conteneur> escouade-server pair`. Il ne dit jamais le code lui-même.
 
 Un volume monté depuis un dossier de l’hôte (`-v /srv/escouade:/data`) doit appartenir à l’uid 10001 : `sudo chown 10001:10001 /srv/escouade`.
+
+### L’accès SSH à l’hôte
+
+Avec l’image, `escouade-server` est dans le conteneur, pas sur l’hôte, et son port n’est publié que sur `127.0.0.1` de l’hôte. Ton poste y arrive par un tunnel SSH vers l’hôte : il lui faut un compte SSH sur l’hôte. Plutôt que ton compte ou celui de root, donne-lui un compte qui ne sert qu’au tunnel. Sur l’hôte, en root, la clé publique de ton poste à la place de `<clé publique>` :
+
+```sh
+useradd -m -s /usr/sbin/nologin escouade-tunnel
+install -d -m 700 -o escouade-tunnel -g escouade-tunnel /home/escouade-tunnel/.ssh
+echo 'restrict,port-forwarding,permitopen="127.0.0.1:46480",command="/usr/sbin/nologin" <clé publique>' > /home/escouade-tunnel/.ssh/authorized_keys
+chown escouade-tunnel: /home/escouade-tunnel/.ssh/authorized_keys && chmod 600 /home/escouade-tunnel/.ssh/authorized_keys
+```
+
+Ce que permet cette clé, et rien d’autre :
+
+- **`restrict`** ferme tout ce qu’une clé ouvre d’ordinaire : le terminal, la redirection de l’agent et de X11, les redirections de port, `~/.ssh/rc`.
+- **`port-forwarding`** rouvre les redirections, et **`permitopen="127.0.0.1:46480"`** les borne au port de l’API : un tunnel vers un autre port de l’hôte, ou vers une autre machine, est refusé (`administratively prohibited`). Volée, la clé n’atteint que l’API, qui demande encore un jeton d’appareil ou un code d’appairage.
+- **`command="/usr/sbin/nologin"`** et le shell `/usr/sbin/nologin` : aucune commande ne tourne sur l’hôte par cette clé. Le tunnel (`ssh -N`) n’en lance aucune et passe quand même.
+- **`permitopen` ne borne que les redirections TCP.** Une redirection vers une socket Unix n’ouvre que celles que ce compte peut ouvrir : il n’est d’aucun groupe. Ne le mets jamais dans le groupe `docker`, dont la socket vaut root.
+
+Escouade s’en accommode : il cherche d’abord `escouade-server status --json` sur l’hôte, n’y trouve rien (le programme est dans le conteneur, et le compte ne lance aucune commande), et prend alors le port `46480`. Dans « Se connecter à un serveur », l’hôte est `escouade-tunnel@serveur.exemple.fr`, et le code d’appairage se demande dans le conteneur (`docker exec escouade escouade-server pair`) : « le lancer d’ici par SSH » ne le trouve pas sur l’hôte. Le même tunnel à la main :
+
+```sh
+ssh -N -L 46480:127.0.0.1:46480 escouade-tunnel@serveur.exemple.fr
+```
 
 ## Avec Docker Compose
 
@@ -48,9 +72,102 @@ docker compose exec escouade escouade-server pair
 
 ## Sur Coolify
 
-`deploy/coolify/docker-compose.yml` est le Compose tel que Coolify le prend : une ressource « Docker Compose », ce fichier collé tel quel. Le code d’appairage se demande depuis le terminal de la ressource : `escouade-server pair`.
+`deploy/coolify/docker-compose.yml` est le Compose tel que Coolify le prend. Tel quel, rien ne va sur Internet : l’API est publiée sur `127.0.0.1` de la machine de Coolify, et ton poste l’atteint par un tunnel SSH vers elle. Il ne te faut aucun accès SSH à cette machine au départ : les terminaux de Coolify suffisent. De bout en bout :
 
-Tel quel, rien ne va sur Internet : l’API est publiée sur `127.0.0.1` du serveur de Coolify, et tu l’atteins par un tunnel SSH vers lui. Le même fichier propose, en commentaire, un domaine derrière le proxy de Coolify (Traefik, en TLS) : deux lignes à décommenter, `SERVICE_FQDN_ESCOUADE_46480` et `ESCOUADE_SERVER_ALLOW_HOSTS`, et le `ports` à retirer. Lis d’abord [ses risques](#un-proxy-tls-devant).
+1. [Créer la ressource](#creer-la-ressource) avec le Compose du dépôt.
+2. [Créer le compte du tunnel](#creer-le-compte-du-tunnel) sur l’hôte, depuis le terminal du serveur dans Coolify.
+3. [Vérifier le tunnel](#verifier-le-tunnel) depuis ton poste.
+4. [Appairer ton poste](#appairer-ton-poste) avec un code demandé dans le terminal du conteneur.
+5. [Installer les harness](#installer-les-harness) depuis Escouade, puis connecter leurs comptes.
+6. Savoir [ce qui survit à un redémarrage](#ce-qui-survit-a-un-redemarrage), et [mettre à jour](#mettre-a-jour-sur-coolify).
+
+Les exemples nomment la machine de Coolify `serveur.exemple.fr` : mets la tienne.
+
+### Créer la ressource
+
+1. Dans Coolify, ton projet › « + New » › « Docker Compose Empty », sur le serveur qui portera Escouade (`localhost` quand c’est la machine de Coolify elle-même).
+2. Colle `deploy/coolify/docker-compose.yml`. Pendant la bêta, remplace l’étiquette de l’image, `:2.3`, par `:beta` (ou la version exacte, `:2.3.0-beta.3`) : `2.3` ne désigne que les versions stables de la 2.3, et n’existe pas avant la 2.3.0. Prends la même version que ton poste.
+3. Ne donne aucun domaine au service `escouade` : l’API reste sur `127.0.0.1:46480` de l’hôte. Le domaine en commentaire dans le fichier (`SERVICE_FQDN_ESCOUADE_46480`, `ESCOUADE_SERVER_ALLOW_HOSTS`, le `ports` à retirer) met l’API sur Internet : lis d’abord [ses risques](#un-proxy-tls-devant).
+4. « Deploy ». Le conteneur passe « Healthy », et son journal (« Logs ») dit de lancer `escouade-server pair` : ce sera l’étape 4.
+
+### Créer le compte du tunnel
+
+Le tunnel passe par un compte SSH sur l’hôte de Coolify. Donne-lui un compte qui ne sert qu’à lui, borné au port de l’API ([ce qu’il permet, et pourquoi](#l-acces-ssh-a-l-hote)).
+
+1. Sur ton poste, une clé à part : `ssh-keygen -t ed25519 -f ~/.ssh/escouade-tunnel -C escouade-tunnel`. Escouade ne tape jamais de phrase de passe : si tu en mets une, charge la clé dans ton agent (`ssh-add ~/.ssh/escouade-tunnel`).
+2. Dans Coolify › Servers › `localhost` › Terminal (un shell root sur l’hôte), colle ces lignes, le contenu de `~/.ssh/escouade-tunnel.pub` à la place de `<clé publique>` :
+
+   ```sh
+   useradd -m -s /usr/sbin/nologin escouade-tunnel
+   install -d -m 700 -o escouade-tunnel -g escouade-tunnel /home/escouade-tunnel/.ssh
+   echo 'restrict,port-forwarding,permitopen="127.0.0.1:46480",command="/usr/sbin/nologin" <clé publique>' > /home/escouade-tunnel/.ssh/authorized_keys
+   chown escouade-tunnel: /home/escouade-tunnel/.ssh/authorized_keys && chmod 600 /home/escouade-tunnel/.ssh/authorized_keys
+   ```
+
+3. Sur ton poste, un hôte dans `~/.ssh/config` : Escouade le propose alors dans « Se connecter à un serveur ».
+
+   ```
+   Host escouade-coolify
+     HostName serveur.exemple.fr
+     User escouade-tunnel
+     IdentityFile ~/.ssh/escouade-tunnel
+     IdentitiesOnly yes
+   ```
+
+### Vérifier le tunnel
+
+Avant Escouade, ouvre le tunnel à la main, depuis ton poste :
+
+```sh
+ssh -N -L 46480:127.0.0.1:46480 escouade-coolify
+```
+
+La première fois, `ssh` demande d’accepter la clé de l’hôte. Compare son empreinte avec celle que donne le terminal du serveur (`ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`), puis réponds `yes` : Escouade n’accepte jamais une clé à ta place, et cette connexion la met dans `known_hosts`. Ensuite la commande ne dit plus rien : le tunnel est ouvert.
+
+Dans un autre terminal, lance `curl -s --max-time 5 http://127.0.0.1:46480/`. Ce que répond `curl` importe peu (l’API ne sert pas de page) : regarde le terminal du tunnel. S’il ne dit rien, le tunnel mène à `escouade-server`. S’il écrit `open failed: connect failed`, rien n’écoute sur `46480` de l’hôte ; s’il écrit `administratively prohibited`, la clé n’ouvre pas ce port (voir [Quand ça ne marche pas](#quand-ca-ne-marche-pas)). Ferme ensuite le tunnel (`Ctrl+C`) : Escouade ouvre le sien.
+
+### Appairer ton poste
+
+1. Dans Coolify › la ressource › Terminal, choisis le conteneur `escouade` et lance `escouade-server pair`. Il affiche un code, comme `8NUC-W6HS`, valable une fois et 10 minutes.
+2. Dans Escouade, sur ton poste : « Se connecter à un serveur », l’hôte `escouade-coolify` (ou `escouade-tunnel@serveur.exemple.fr`), puis « Se connecter ». Escouade cherche `escouade-server` sur l’hôte, ne l’y trouve pas (il est dans le conteneur) et passe par le port `46480` : c’est attendu.
+3. Colle le code, nomme l’espace et ce poste, puis « Appairer ». La fenêtre passe sur l’espace du serveur.
+
+N’utilise pas « le lancer d’ici par SSH » : il lance `escouade-server pair` sur l’hôte, où il n’est pas : un compte au shell `nologin` n’y lance rien, et Escouade dit « … ne répond pas » (`This account is currently not available.`) ; avec un shell `bash`, « Pas d’Escouade sur le serveur ».
+
+### Installer les harness
+
+1. Dans Escouade, sur l’espace du serveur : Réglages › Comptes et harness. Pour un harness introuvable, la page montre la commande d’installation pour le système du serveur ; « Installer » la lance dans le conteneur, après ta confirmation, sous l’utilisateur `escouade` (voir [Les harness sur le serveur](#les-harness-sur-le-serveur)). Claude Code se pose dans `/data/.local/bin`, les harness de npm dans `/data/.npm-global` : dans le volume.
+2. Puis « Ajouter un compte… » sur ce harness. La connexion s’ouvre dans le navigateur de ton poste, et le compte reste sur le serveur, dans `/data`.
+
+Le repli, si le bouton échoue : Coolify › la ressource › Terminal, conteneur `escouade`, puis la commande que montre la page (pour Claude Code, `curl -fsSL https://claude.ai/install.sh | bash` ; pour les autres, `npm install -g` et leur paquet : `@openai/codex`, `@github/copilot`, `@google/gemini-cli`, `opencode-ai`). Escouade trouve le harness sans autre réglage.
+
+### Ce qui survit à un redémarrage
+
+- **Ce qui survit : tout le volume `escouade-data`**, monté sur `/data`. L’état d’Escouade, les appareils appairés, les projets et leurs worktrees, les harness et leurs comptes connectés. Il tient à un redémarrage (« Restart »), à un « Redeploy » et à une nouvelle image.
+- **Ce qui se perd : `/tmp`**, en mémoire. Les agents en plein tour sont coupés ; leurs conversations sont gardées, et chacun reprend sa session au démarrage suivant.
+- **Ce qui efface tout** : supprimer la ressource dans Coolify en cochant la suppression de ses volumes, ou `docker volume rm` du volume. Rien d’autre ne le vide.
+- **Le sauvegarder** : Coolify ne sauvegarde pas ce volume de lui-même. Arrête la ressource (« Stop ») pour un état cohérent, puis, dans le terminal du serveur, cherche le nom du volume (Coolify le préfixe de l’identifiant de la ressource) et archive-le, comme dans [Sauvegarder](#sauvegarder). Relance la ressource (« Deploy ») ensuite.
+
+  ```sh
+  docker volume ls --format '{{.Name}}' | grep escouade-data
+  docker run --rm -v <nom du volume>:/data -v /root:/backup debian:trixie-slim tar -czf /backup/escouade-data.tar.gz -C /data .
+  ```
+
+  L’archive contient les connexions des comptes et les secrets : sors-la de la machine, chiffrée.
+
+### Mettre à jour sur Coolify
+
+L’image ne se remplace pas elle-même : le serveur dit qu’une nouvelle image existe, dans son journal et dans Réglages › Général de l’espace. Pour la prendre, lance dans le terminal du serveur `docker pull` sur l’image du Compose (`ghcr.io/guillaume-gagnaire/escouade/escouade-server:2.3`, ou `:beta`), puis « Redeploy » dans la ressource : le conteneur est recréé sur le même volume, et les agents reprennent leurs sessions. L’étiquette `2.3` suit les correctifs stables de la 2.3, `beta` la dernière bêta ; une version exacte ne bouge pas : change-la dans le Compose pour en prendre une autre. Ton poste et le serveur doivent avoir la même version (voir [Mettre à jour](#mettre-a-jour)).
+
+### Quand ça ne marche pas
+
+- **« … refuse la connexion SSH »** (`Permission denied (publickey)`). La clé proposée n’est pas celle d’`authorized_keys` : vérifie `IdentityFile`, ou charge la clé (`ssh-add`). Sur l’hôte, `.ssh` doit être en `700` et `authorized_keys` en `600`, tous deux à `escouade-tunnel`. Si le journal de sshd (`journalctl -u ssh`) dit `account is locked`, `usermod --password '*' escouade-tunnel` déverrouille le compte sans lui donner de mot de passe.
+- **« Clé d’hôte inconnue »**. Connecte-toi une fois à la main, comme dans [Vérifier le tunnel](#verifier-le-tunnel).
+- **« Pas d’Escouade sur le serveur »**, et `open failed: connect failed` dans ce que dit `ssh`. Rien n’écoute sur `46480` de l’hôte : le conteneur est arrêté ou pas encore « Healthy », ou le `ports` du Compose a changé. Dans le terminal du serveur, `ss -ltn | grep 46480` doit montrer `127.0.0.1:46480`.
+- **« … ne répond pas » ou « Pas d’Escouade sur le serveur » après « le lancer d’ici par SSH »**. C’est attendu : le code se demande dans le terminal du conteneur.
+- **« … refuse la redirection »** (`administratively prohibited`). Le port demandé n’est pas celui que permet `permitopen` : un autre port tapé dans « Port d’Escouade sur le serveur », ou un `permitopen` mal recopié. Escouade le dit aujourd’hui comme un serveur SSH qui interdit toute redirection : vérifie d’abord la ligne d’`authorized_keys`.
+- **« Ce code a expiré »**, **« Ce code n’est pas le bon »**, **« Trop d’essais faux »**. Relance `escouade-server pair` dans le terminal du conteneur, et colle le nouveau code dans les 10 minutes.
+- **« … a une autre version d’Escouade »**. Le poste et l’image doivent avoir la même : mets à jour le côté que dit l’écran (pour le serveur, [une nouvelle image](#mettre-a-jour-sur-coolify)).
 
 ## Sans Docker, avec systemd
 
@@ -124,7 +241,7 @@ Le bouton « Installer », à côté de la commande, la lance sur le serveur. 
 
 Sans le bouton, tu peux aussi lancer la commande toi-même dans un terminal du serveur : en Docker, `docker exec -it -u escouade escouade bash`, puis la commande. Un harness posé dans `~/.local/bin` ou `~/.npm-global/bin` du serveur est trouvé sans aucun réglage.
 
-La connexion d’un compte s’ouvre sur ton poste : l’adresse de connexion du harness s’ouvre dans ton navigateur, et le compte reste sur le serveur.
+La connexion d’un compte s’ouvre depuis ton poste, sur l’espace du serveur : Réglages › Comptes et harness › « Ajouter un compte… ». L’adresse de connexion du harness s’ouvre dans ton navigateur, et le compte reste sur le serveur.
 
 ## Atteindre un réseau privé
 

@@ -17,6 +17,12 @@
 //   its output; `escouade-server status --json` runs FAKE_SSH_SERVER `status --json` the same way, and with
 //   FAKE_SSH_SOCKET a server that runs says that socket (ESC-706); without FAKE_SSH_SERVER, « escouade-server: not
 //   found » (127).
+// - FAKE_SSH_RESTRICTED (ESC-731): the account of a tunnel alone on the host of the Docker image, its key
+//   `restrict,port-forwarding,permitopen="127.0.0.1:46480"` in authorized_keys: a command never finds
+//   `escouade-server` (it is in the container); `bash` (its shell) says « not found » (127), `nologin` (its shell
+//   /usr/sbin/nologin, or `command="/usr/sbin/nologin"`) « This account is currently not available. » (1). With
+//   FAKE_SSH_PERMITOPEN (`127.0.0.1:46480`), a forward to any other address (a socket too) is refused at each
+//   connection, as `permitopen` does: « channel 2: open failed: administratively prohibited: open failed ».
 // - The host says the failure it plays: `…inconnu…` an unknown host key, `…change…` a changed one, `…injoignable…` a
 //   timed out connection, `…refuse…` an account refused.
 // - FAKE_SSH_DIR: each run appends its arguments to `runs.log` there; while `down` exists there, every run fails as an
@@ -103,6 +109,10 @@ if (dir && (fs.existsSync(path.join(dir, 'down')) || fs.existsSync(path.join(dir
   setTimeout(() => fail([`ssh: connect to host 10.255.0.1 port 22: Connection timed out`]), 300);
 } else if (host.includes('refuse')) {
   fail([`escouade@${host}: Permission denied (publickey).`]);
+} else if (!noCommand && process.env.FAKE_SSH_RESTRICTED) {
+  // The account of a tunnel alone: no escouade-server on the host.
+  if (process.env.FAKE_SSH_RESTRICTED === 'nologin') fail(['This account is currently not available.'], 1);
+  fail(['escouade-server: not found'], 127);
 } else if (!noCommand) {
   // A command on the host.
   if (!/escouade-server/.test(command)) fail([`fake-ssh: unknown command ${command}`], 1);
@@ -168,6 +178,12 @@ if (dir && (fs.existsSync(path.join(dir, 'down')) || fs.existsSync(path.join(dir
   let channel = 1;
   const server = net.createServer((client) => {
     channel++;
+    const permitted = process.env.FAKE_SSH_PERMITOPEN;
+    if (permitted && (toSocket || `127.0.0.1:${m[2]}` !== permitted)) {
+      say(`channel ${channel}: open failed: administratively prohibited: open failed`);
+      client.destroy();
+      return;
+    }
     if (toSocket && noStreamLocal()) {
       say(`channel ${channel}: open failed: administratively prohibited: open failed`);
       client.destroy();

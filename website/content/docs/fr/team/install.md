@@ -107,14 +107,25 @@ docker compose up -d
 
 ## Avec Coolify
 
-Le compose de Coolify (`deploy/coolify.yml` de l’archive, `crates/escouade-team-server/deploy/coolify.yml` dans le dépôt) se colle tel quel dans une ressource « Docker Compose », ou se prend du dépôt par son chemin.
+Le compose de Coolify (`deploy/coolify.yml` de l’archive, `crates/escouade-team-server/deploy/coolify.yml` dans le dépôt) se colle tel quel dans une ressource. Il ne publie aucun port : le proxy de Coolify (Traefik) tient le TLS et passe HTTPS et le WebSocket au serveur. Les exemples nomment le domaine `team.exemple.fr` : mets le tien, pointé vers la machine de Coolify.
 
-1. Crée la ressource, colle le fichier, et mets ton nom de domaine dans « Domains » du service `team` (Coolify le crée à partir de `SERVICE_FQDN_TEAM_8443`). Son proxy (Traefik) obtient le certificat par Let’s Encrypt et passe HTTPS et le WebSocket au serveur.
-2. Pendant la bêta, mets la variable `ESCOUADE_TEAM_TAG` à `beta` dans l’onglet des variables.
-3. Déploie, puis, dans la ressource › Terminal (le conteneur `team`), lance `escouade-team-server init` : il affiche, une fois, le jeton qui crée l’équipe.
-4. Les membres joignent `https://<ton domaine>`.
+1. **La ressource.** Dans Coolify, ton projet › « + New » › « Docker Compose Empty », puis colle le fichier (ou prends le dépôt d’Escouade comme source, avec ce chemin).
+2. **Le domaine.** Dans la ressource, service `team` › « Domains » : `https://team.exemple.fr`. Coolify part de `SERVICE_FQDN_TEAM_8443`, qui dit le port du serveur : garde-le, Traefik mène le domaine au port `8443` du conteneur. Le `https://` fait demander le certificat à Let’s Encrypt, qui doit joindre la machine sur les ports 80 et 443.
+3. **L’étiquette de l’image.** Pendant la bêta, dans l’onglet des variables d’environnement, `ESCOUADE_TEAM_TAG` à `beta`. Sans elle, l’image est `latest`, qui ne désigne qu’une version stable : avant la 2.3.0, il n’y en a pas, et le déploiement échoue.
+4. **Le déploiement.** « Deploy ». Le serveur crée sa base au démarrage. `https://team.exemple.fr/healthz` doit répondre `ok`.
+5. **Le jeton de création.** Dans la ressource › Terminal, conteneur `team` : `escouade-team-server init`. Il affiche, une fois, le jeton qui crée l’équipe, valable 24 heures et pour un seul usage (avec la clé publique de l’audit du serveur). Le conteneur a déjà `ESCOUADE_TEAM_DATA=/data` : pas d’option à ajouter.
+6. **L’équipe.** Dans Escouade, « Créer une équipe » (voir [Créer l’équipe](#creer-l-equipe)) : l’adresse `https://team.exemple.fr`, le jeton dans « Jeton de création », un nom. Les membres joignent ensuite la même adresse.
 
-Le conteneur tourne en lecture seule, sans capacité, sous son propre utilisateur ; seul `/data` (le volume `team-data`) est écrit. `ESCOUADE_TEAM_TRUST_PROXY=1` y est mis : Traefik est le seul à joindre le serveur, aucun port n’est publié.
+Le conteneur tourne en lecture seule, sans capacité, sous son propre utilisateur ; seul `/data` (le volume `team-data`) est écrit. `ESCOUADE_TEAM_TRUST_PROXY=1` y est mis : Traefik est le seul à joindre le serveur.
+
+**Ce qui survit à un redémarrage.** Tout ce qui est dans le volume `team-data` : la base, les fichiers chiffrés, la clé de l’audit. Il tient à un redémarrage, à un « Redeploy » et à une nouvelle image. `/tmp` (les fichiers temporaires de SQLite) est en mémoire, et les sessions des membres aussi : leurs apps se reconnectent d’elles-mêmes. Deux gestes effacent tout : supprimer la ressource en cochant la suppression de ses volumes, ou `docker volume rm` du volume. Pour le sauvegarder, arrête la ressource (« Stop »), puis copie le volume depuis le terminal du serveur (`docker volume ls --format '{{.Name}}' | grep team-data` donne son nom, préfixé par Coolify), comme dans [Sauvegarder et restaurer](#sauvegarder-et-restaurer).
+
+**Quand ça ne marche pas.**
+
+- **Le déploiement échoue sur l’image** (`manifest unknown`, `not found`) : `ESCOUADE_TEAM_TAG` manque ou nomme une version qui n’existe pas. Mets `beta`, ou la version exacte (`2.3.0-beta.3`).
+- **Le navigateur dit que le certificat ne vaut pas, ou rien ne répond** : le domaine ne pointe pas encore vers la machine, les ports 80 et 443 sont fermés, ou « Domains » est en `http://`. Le journal du proxy de Coolify dit ce que répond Let’s Encrypt.
+- **« Ce jeton n’est pas (ou plus) valable » dans « Créer une équipe »** : le jeton a déjà servi, ou a plus de 24 heures. Relance `escouade-team-server init` pour un nouveau jeton.
+- **« Mets Escouade à jour » ou « le serveur d’équipe est en retard »** : l’app et le serveur ne parlent pas la même version du protocole (voir [Mettre à jour](#mettre-a-jour)).
 
 ## Avec systemd
 

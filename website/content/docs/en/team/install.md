@@ -107,14 +107,25 @@ docker compose up -d
 
 ## With Coolify
 
-Coolify’s compose file (`deploy/coolify.yml` in the archive, `crates/escouade-team-server/deploy/coolify.yml` in the repository) is pasted as it is into a “Docker Compose” resource, or taken from the repository by its path.
+Coolify’s compose file (`deploy/coolify.yml` in the archive, `crates/escouade-team-server/deploy/coolify.yml` in the repository) is pasted as it is into a resource. It publishes no port: Coolify’s proxy (Traefik) holds TLS and passes HTTPS and the WebSocket to the server. The examples name the domain `team.example.org`: put yours, pointed at the Coolify machine.
 
-1. Create the resource, paste the file, and put your domain name in “Domains” of the `team` service (Coolify makes it from `SERVICE_FQDN_TEAM_8443`). Its proxy (Traefik) gets the certificate from Let’s Encrypt and passes HTTPS and the WebSocket to the server.
-2. During the beta, set the variable `ESCOUADE_TEAM_TAG` to `beta` in the variables tab.
-3. Deploy, then, in the resource › Terminal (the `team` container), run `escouade-team-server init`: it prints, once, the token that creates the team.
-4. The members reach `https://<your domain>`.
+1. **The resource.** In Coolify, your project › “+ New” › “Docker Compose Empty”, then paste the file (or take Escouade’s repository as the source, with that path).
+2. **The domain.** In the resource, the `team` service › “Domains”: `https://team.example.org`. Coolify starts from `SERVICE_FQDN_TEAM_8443`, which names the server’s port: keep it, Traefik leads the domain to the container’s port `8443`. The `https://` has the certificate asked of Let’s Encrypt, which must reach the machine on ports 80 and 443.
+3. **The image’s tag.** During the beta, in the environment variables tab, `ESCOUADE_TEAM_TAG` set to `beta`. Without it, the image is `latest`, which names a stable version only: before 2.3.0 there is none, and the deployment fails.
+4. **The deployment.** “Deploy”. The server creates its base at startup. `https://team.example.org/healthz` must answer `ok`.
+5. **The creation token.** In the resource › Terminal, `team` container: `escouade-team-server init`. It prints, once, the token that creates the team, valid for 24 hours and a single use (with the public key of the server’s audit). The container already has `ESCOUADE_TEAM_DATA=/data`: no option to add.
+6. **The team.** In Escouade, “Create a team” (see [Create the team](#create-the-team)): the address `https://team.example.org`, the token in “Creation token”, a name. The members then reach the same address.
 
-The container runs read-only, with no capability, as its own user; only `/data` (the `team-data` volume) is written. `ESCOUADE_TEAM_TRUST_PROXY=1` is set: Traefik alone reaches the server, no port is published.
+The container runs read-only, with no capability, as its own user; only `/data` (the `team-data` volume) is written. `ESCOUADE_TEAM_TRUST_PROXY=1` is set: Traefik alone reaches the server.
+
+**What survives a restart.** Everything in the `team-data` volume: the base, the encrypted files, the audit key. It holds through a restart, a “Redeploy” and a new image. `/tmp` (SQLite’s temporary files) is in memory, and so are the members’ sessions: their apps reconnect by themselves. Two gestures erase everything: deleting the resource with the deletion of its volumes checked, or `docker volume rm` of the volume. To back it up, stop the resource (“Stop”), then copy the volume from the server’s terminal (`docker volume ls --format '{{.Name}}' | grep team-data` gives its name, prefixed by Coolify), as in [Back up and restore](#back-up-and-restore).
+
+**When it does not work.**
+
+- **The deployment fails on the image** (`manifest unknown`, `not found`): `ESCOUADE_TEAM_TAG` is missing or names a version that does not exist. Set `beta`, or the exact version (`2.3.0-beta.3`).
+- **The browser says the certificate is not valid, or nothing answers**: the domain does not point at the machine yet, ports 80 and 443 are closed, or “Domains” is in `http://`. The log of Coolify’s proxy says what Let’s Encrypt answers.
+- **“Create a team” says the token is not (or no longer) valid**: the token was already used, or is more than 24 hours old. Run `escouade-team-server init` again for a new token.
+- **“Update Escouade”, or the team server is behind**: the app and the server do not speak the same version of the protocol (see [Update](#update)).
 
 ## With systemd
 
