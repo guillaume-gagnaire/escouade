@@ -64,6 +64,28 @@
       <string>readOnly</string>
       <key>network.offline</key>
       <true/>
+      <key>overseer.budget</key>
+      <integer>200</integer>
+      <key>overseer.enabled</key>
+      <false/>
+      <key>overseer.engines</key>
+      <array>
+        <string>claude</string>
+      </array>
+      <key>overseer.maxAgents</key>
+      <integer>2</integer>
+      <key>overseer.mayApprove</key>
+      <false/>
+      <key>overseer.model</key>
+      <array>
+        <string>haiku</string>
+        <string>sonnet</string>
+      </array>
+      <key>overseer.projects</key>
+      <array>
+        <string>api</string>
+        <string>web</string>
+      </array>
       <key>permissions.allowBypass</key>
       <false/>
       <key>permissions.defaultMode</key>

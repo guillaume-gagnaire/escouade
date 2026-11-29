@@ -118,6 +118,60 @@
       "title": "Offline mode",
       "type": "boolean"
     },
+    "overseer.budget": {
+      "description": "In dollars a month, for its agents and itself (a plan account counted at the API’s price). Without this key, the team’s budgets (costs.budgets) are enough. Between this device and the team, the lower one holds. Beyond it, it launches nothing more; its agents finish their turn then stop, and a request goes to the administrators.",
+      "maximum": 1000000,
+      "minimum": 1,
+      "title": "Budget of the team’s Overseer",
+      "type": "integer"
+    },
+    "overseer.enabled": {
+      "description": "The team’s Overseer does not run on this machine (escouade-server team overseer). Only the value false (0) is imposed. “team overseer on” leaves it off and status says why; its agents finish their turn, then stop.",
+      "enum": [
+        false
+      ],
+      "title": "Forbid the team’s Overseer",
+      "type": "boolean"
+    },
+    "overseer.engines": {
+      "description": "The harnesses the team’s Overseer and its agents may take, by their id, crossed with the team’s (harnesses.allowed). Another harness leaves it stopped (status says why) and a ticket on another harness is not launched.",
+      "items": {
+        "type": "string"
+      },
+      "title": "Harnesses of the team’s Overseer",
+      "type": "array"
+    },
+    "overseer.maxAgents": {
+      "description": "The most agents the team’s Overseer runs at once, from 1 to 64 (3 without this key). Between this device and the team, the lower one holds. Beyond it, it launches nothing more until one of its own finishes.",
+      "maximum": 64,
+      "minimum": 1,
+      "title": "Agents of the team’s Overseer at once",
+      "type": "integer"
+    },
+    "overseer.mayApprove": {
+      "description": "false: the team’s Overseer never approves, merges, pushes, tags nor publishes, even under an administrator’s instruction. Only the value false (0) is imposed. Each of these actions is refused with the reason; it proposes it to the members.",
+      "enum": [
+        false
+      ],
+      "title": "The team’s Overseer never approves",
+      "type": "boolean"
+    },
+    "overseer.model": {
+      "description": "The models the team’s Overseer and its agents may take, crossed with the team’s (harnesses.allowedModels). Another model leaves it stopped (status says why) and a ticket that asks for another is not launched.",
+      "items": {
+        "type": "string"
+      },
+      "title": "Models of the team’s Overseer",
+      "type": "array"
+    },
+    "overseer.projects": {
+      "description": "The team’s projects where the team’s Overseer acts, by their name or id; by default, all those the machine holds. Between this device and the team, what both allow. Outside these projects, it sees nothing, launches nothing and proposes nothing.",
+      "items": {
+        "type": "string"
+      },
+      "title": "Projects of the team’s Overseer",
+      "type": "array"
+    },
     "permissions.allowBypass": {
       "description": "The mode where a harness asks nothing (bypassPermissions) is no longer allowed to any agent. Only the value false (0) is imposed. Settings › Agents › “Allow Bypass mode”, off and grayed; the Bypass mode refused everywhere.",
       "enum": [

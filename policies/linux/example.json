@@ -27,6 +27,21 @@
   "harnesses.maxEffort": "high",
   "mcp.externalClients": "readOnly",
   "network.offline": true,
+  "overseer.budget": 200,
+  "overseer.enabled": false,
+  "overseer.engines": [
+    "claude"
+  ],
+  "overseer.maxAgents": 2,
+  "overseer.mayApprove": false,
+  "overseer.model": [
+    "haiku",
+    "sonnet"
+  ],
+  "overseer.projects": [
+    "api",
+    "web"
+  ],
   "permissions.allowBypass": false,
   "permissions.defaultMode": "default",
   "permissions.modes": [

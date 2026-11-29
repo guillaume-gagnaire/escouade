@@ -60,6 +60,10 @@ pub struct TeamState {
     pub answered: BTreeSet<String>,
     /// The keys of the tickets it launched, the last ones.
     pub launched: Vec<String>,
+    /// Why it is stopped (OE-5), and what the stop interrupted: told once it runs again.
+    pub stopped: Option<limits::Stopped>,
+    /// What it said of a budget, once a month for each (`scope|month`).
+    pub said: BTreeSet<String>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -92,6 +96,10 @@ pub struct TeamHub {
     started: std::sync::atomic::AtomicBool,
     /// One pass at a time (the loop's, a test's).
     pass_lock: tokio::sync::Mutex<()>,
+    /// The teams this device is a machine of (the role of service), as the last pass read them (OE-5).
+    services: Mutex<BTreeSet<String>>,
+    /// What the machine starts no more, by team (OE-5): `team_gate` reads it before every start.
+    gates: Mutex<BTreeMap<String, limits::Gate>>,
 }
 
 /// How often it looks, and how often its lease is renewed (the tests make both short).
@@ -160,6 +168,8 @@ impl TeamHub {
             passes: AtomicU64::new(0),
             started: std::sync::atomic::AtomicBool::new(false),
             pass_lock: tokio::sync::Mutex::const_new(()),
+            services: Mutex::default(),
+            gates: Mutex::default(),
         }
     }
 
@@ -245,12 +255,13 @@ impl Core {
             .collect()
     }
 
-    /// The projects of `team` in its scope (`teamoverseer::in_scope`).
+    /// The projects of `team` in its scope (`teamoverseer::in_scope`), within `overseer.projects` (OE-5).
     pub(crate) fn team_overseer_scope(&self, team: &str) -> Vec<Project> {
+        let bounds = self.team_overseer_bounds(team);
         self.projects
             .read()
             .iter()
-            .filter(|p| in_scope(p, team))
+            .filter(|p| in_scope(p, team) && bounds.allows_project(p))
             .cloned()
             .collect()
     }
@@ -319,6 +330,13 @@ impl Core {
             k.stop().await;
             self.team_overseer_rest(&team);
         }
+        self.team_overseer.set_services(
+            views
+                .iter()
+                .filter(|v| machine && v.joined && v.role == "service")
+                .map(|v| v.id.clone())
+                .collect(),
+        );
         for v in views {
             let mut ts = TeamStatus {
                 team: v.id.clone(),
@@ -360,6 +378,7 @@ impl Core {
                     k.stop().await;
                 }
                 self.team_overseer_rest(&v.id);
+                self.team_overseer.set_gate(&v.id, None);
                 status.teams.push(ts);
                 continue;
             }
@@ -435,6 +454,24 @@ impl Core {
             );
             return;
         };
+        // Its bounds (OE-5): stopped by a circuit breaker, the team, its harness, the machine or an hour offline, it
+        // opens no turn; its agents follow as the stop says.
+        let (bounds, stop) = self.team_overseer_stop_of(team_id, config);
+        ts.max_agents = bounds.max_agents;
+        if let Some(stop) = stop {
+            if stop.told() {
+                let k = self.team_overseer.keepers.lock().remove(team_id);
+                if let Some(k) = k {
+                    k.stop().await;
+                }
+            }
+            let scope = self.team_overseer_scope(team_id);
+            ts.projects = scope.iter().map(|p| p.name.clone()).collect();
+            self.team_overseer_halt(team_id, &stop, &scope);
+            ts.state.clone_from(&stop.kind);
+            ts.text = stop.text;
+            return;
+        }
         let keeper = {
             let existing = self.team_overseer.keepers.lock().get(team_id).cloned();
             match existing {
@@ -523,8 +560,14 @@ impl Core {
                 return;
             }
         }
+        self.team_overseer_back(team_id);
+        // What holds its launches (a budget, the scope « Overseer d'équipe » on a project).
+        let open = self.team_overseer_holds(team_id, &bounds, &scope, ts).await;
         for p in &scope {
-            self.team_overseer_launch(team_id, &shared, p).await;
+            if open.iter().any(|o| o.id == p.id) {
+                self.team_overseer_launch(team_id, &shared, p, &bounds)
+                    .await;
+            }
             self.team_overseer_propose_resumes(team_id, &shared, p)
                 .await;
             ts.proposals += self.team_overseer_answers(team_id, &shared, p).await;
@@ -695,6 +738,7 @@ impl Core {
         team_id: &str,
         shared: &crate::teams::Shared,
         p: &Project,
+        bounds: &crate::teamoverseer_bounds::Bounds,
     ) {
         let tickets = self.tickets.read().clone();
         let running = tickets
@@ -707,7 +751,8 @@ impl Core {
                         .is_some_and(|x| x.assigned_machine || x.assignee.is_none())
             })
             .count();
-        let mut free = teamoverseer::MAX_AGENTS.saturating_sub(running);
+        let mut free = bounds.max_agents.saturating_sub(running);
+        let locks = self.locks_for(&p.id);
         let entrusted: Vec<crate::model::Ticket> =
             confided(&tickets, &p.id, p.board.team_take_todo)
                 .into_iter()
@@ -738,6 +783,20 @@ impl Core {
                 self.team_overseer.save();
             }
             if free == 0 || self.ticket(&t.id).is_ok_and(|x| x.forced) {
+                continue;
+            }
+            // Its harness and its model (`overseer.engines`, `overseer.model`, crossed with the team's).
+            let engine = t
+                .engine
+                .or(p.engine)
+                .unwrap_or(crate::model::EngineId::CLAUDE);
+            let model = if t.model.is_empty() {
+                p.board.model.clone()
+            } else {
+                t.model.clone()
+            };
+            if let Some(why) = bounds.engine_refusal(&locks, engine.as_str(), &model, i18n::ui()) {
+                log::info!("team overseer: {} not launched: {why}", t.key);
                 continue;
             }
             // Its text written by other members: accepted on the machine only as the team's rule lets it.
@@ -1225,6 +1284,10 @@ impl Core {
             // A member's ticket: `gate` says why, never.
             Rule::Never | Rule::OnlyProposing => {}
         }
+        // `overseer.mayApprove: false` (OE-5): nothing goes out, even under an instruction.
+        if let Some(why) = self.team_overseer_bounds(&team).approve_refusal(lang) {
+            return Err(ToolError::Refused(why));
+        }
         let config = self.team_overseer.config.lock().clone();
         let read = self
             .team_overseer
@@ -1443,3 +1506,6 @@ pub(crate) fn registry_of(team: &mut escouade_team::Team) -> Registry {
 #[cfg(test)]
 #[path = "teamoverseer_core_tests.rs"]
 mod tests;
+
+#[path = "teamoverseer_limits.rs"]
+mod limits;

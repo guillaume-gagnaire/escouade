@@ -322,7 +322,9 @@ fn the_table_names_its_keys_once_with_their_sort_and_rows() {
                     // Refused at the start of a team agent (TS-15, the circuit breaker).
                     MAX_OFFLINE_HOURS,
                 ]
-                .contains(&k.key),
+                .contains(&k.key)
+                    // The team's Overseer's bounds (OE-5): read on the machine, by `teamoverseer_bounds`.
+                    || k.key.starts_with("overseer."),
                 "{} locks no row",
                 k.key
             );

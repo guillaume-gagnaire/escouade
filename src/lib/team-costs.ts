@@ -86,6 +86,8 @@ export interface TeamCostsView {
   summary: Summary | null;
   projects: Record<string, string>;
   budgets: BudgetState[];
+  /** The members that are machines of the team (OE-5): « machine de l'équipe », whatever the grain. */
+  machines?: string[];
 }
 
 export interface CostNotice {
@@ -148,12 +150,18 @@ export interface Line {
 }
 
 /** The dimensions a view offers: by member only when the team chose it and the device sees others. */
-export function dimensions(v: Pick<TeamCostsView, 'admin' | 'rules'>): By[] {
-  return v.admin && v.rules.byMember ? ['member', 'project', 'ticket', 'model'] : ['project', 'ticket', 'model'];
+export function dimensions(v: Pick<TeamCostsView, 'admin' | 'rules' | 'machines'>): By[] {
+  return v.admin && (v.rules.byMember || (v.machines?.length ?? 0) > 0)
+    ? ['member', 'project', 'ticket', 'model']
+    : ['project', 'ticket', 'model'];
 }
 
-export function memberLabel(member: string | null, me: string): string {
+/** The board its own session is counted under (OE-5): « Overseer d'équipe », never a project. */
+export const OVERSEER_BOARD = 'overseer';
+
+export function memberLabel(member: string | null, me: string, machines: string[] = []): string {
   if (!member) return t('teamCosts.member.unnamed');
+  if (machines.includes(member)) return t('teamCosts.member.machine', { id: member.slice(0, 8) });
   return member === me ? t('teamCosts.member.me') : t('teamCosts.member.other', { id: member.slice(0, 8) });
 }
 
@@ -181,7 +189,7 @@ export function lines(v: TeamCostsView, by: By, bounds: [string, string]): Line[
       const tokens = r.input + r.output + r.cache;
       const [key, label] =
         by === 'member'
-          ? [r.member ?? '', memberLabel(r.member, v.me)]
+          ? [r.member ?? '', memberLabel(r.member, v.me, v.machines)]
           : by === 'project'
             ? [r.project, projectName(v, r.project)]
             : [`${r.harness}|${r.model}`, `${r.harness} · ${r.model}`];
@@ -197,6 +205,7 @@ function planned(v: TeamCostsView, bounds: [string, string]): Set<string> {
 }
 
 export function projectName(v: Pick<TeamCostsView, 'projects'>, journal: string): string {
+  if (journal === OVERSEER_BOARD) return t('teamCosts.overseer');
   return v.projects[journal] ?? journal.slice(0, 8);
 }
 

@@ -237,6 +237,23 @@ async fn every_device_refuses_what_a_machine_signs_out_of_its_role(b: Backend) {
         .await,
         Err(Error::Crypto(CryptoError::NotAdmin))
     ));
+    // Nor the scope « Overseer d'équipe » that stops its own Overseer (OE-5), nor its lifting.
+    assert!(matches!(
+        breaker::set(
+            &mut machine,
+            breaker::Scope::Team,
+            breaker::What::Overseer,
+            "r",
+            "Machine",
+            NOW
+        )
+        .await,
+        Err(Error::Crypto(CryptoError::NotAdmin))
+    ));
+    assert!(matches!(
+        breaker::lift(&mut machine, &"00".repeat(16), "Machine", NOW).await,
+        Err(Error::Crypto(CryptoError::NotAdmin))
+    ));
     assert!(matches!(
         plugins::dismiss(&mut machine, &"00".repeat(16), "no", NOW).await,
         Err(Error::Crypto(CryptoError::NotAdmin))

@@ -345,6 +345,10 @@ pub struct Locks {
     /// A circuit breaker that stops every agent (TS-15): none starts, those that run stop at once.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub halt: Option<LockedBy>,
+    /// A circuit breaker of the scope « Overseer d'équipe » (OE-5, §9): the team's Overseer stops at once and opens no
+    /// turn, its agents finish theirs and then stop (`teamoverseer_core`); the members' agents untouched.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub overseer_halt: Option<LockedBy>,
     /// The circuit breakers of one project of the team: applied to that project's locks alone (`for_project`).
     #[serde(skip)]
     pub scoped: Vec<(String, Breaker)>,
@@ -781,6 +785,10 @@ impl Locks {
         let (key, id) = match &b.what {
             Cut::Agents => {
                 self.halt.get_or_insert(by);
+                return;
+            }
+            Cut::Overseer => {
+                self.overseer_halt.get_or_insert(by);
                 return;
             }
             Cut::Harness { id } => (HARNESSES, id),

@@ -246,6 +246,28 @@ test('an administrator cuts a harness: the other client’s agent stops between 
   await send(bob, 'Rebonjour');
   await expect(bob.getByText('Bonjour, tu as dit : Rebonjour')).toBeVisible({ timeout: 60_000 });
 
+  // The scope « Overseer d'équipe » (OE-5): Alice stops the team's Overseer alone; Bob's band says it, his agent goes on.
+  const again = await openTeams(alice);
+  await again.getByRole('button', { name: 'Coupe-circuit' }).click();
+  const form2 = screen.getByRole('region', { name: 'Poser un coupe-circuit' });
+  await form2.getByRole('radio', { name: 'L’Overseer d’équipe' }).click();
+  await form2.getByRole('textbox', { name: 'Raison' }).fill('consigne mal donnée');
+  await form2.getByRole('textbox', { name: 'Signé par' }).fill('Claire Martin');
+  await form2.getByRole('button', { name: 'Continuer' }).click();
+  const confirm2 = screen.getByTestId('breaker-confirm');
+  await expect(confirm2).toContainText('L’Overseer d’équipe s’arrête seul');
+  await expect(confirm2).toContainText('Les agents des membres ne sont pas touchés');
+  await shots(alice, 'team-breaker-overseer-confirm');
+  await confirm2.getByRole('button', { name: 'Couper' }).click();
+  await expect(screen.getByTestId('breaker-active')).toContainText('consigne mal donnée');
+  await expect(band).toContainText('Retiré : l’Overseer d’équipe · toute l’équipe ACME', { timeout: 30_000 });
+  await send(bob, 'Toujours là');
+  await expect(bob.getByText('Bonjour, tu as dit : Toujours là')).toBeVisible({ timeout: 60_000 });
+  await screen.getByTestId('breaker-active').getByRole('button', { name: 'Lever' }).click();
+  await expect(screen.getByText('Aucun coupe-circuit en cours.')).toBeVisible({ timeout: 30_000 });
+  await expect(band).toHaveCount(0, { timeout: 30_000 });
+  await alice.keyboard.press('Escape');
+
   // The server reads neither what was cut nor why.
   const disk = fs
     .readdirSync(dir, { recursive: true, withFileTypes: true })

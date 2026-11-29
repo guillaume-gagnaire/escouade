@@ -415,6 +415,7 @@ mod teamhandoff;
 mod teamjoin;
 mod teammemory;
 mod teamoverseer;
+mod teamoverseer_bounds;
 mod teamoverseer_core;
 mod teamplugins;
 #[cfg(test)]

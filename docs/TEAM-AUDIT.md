@@ -63,7 +63,7 @@ Un RSSI veut répondre à quelques questions : qui est entré, avec quels appare
 
 | Événement | Source | Sév. | Ce qu'il dit |
 | --- | --- | --- | --- |
-| `killswitch.raised`, `killswitch.lifted` | S2 | 5 | la portée (l'équipe, un projet, un harness, un modèle, un plugin, tous les agents), la raison, le `serial`, l'administrateur |
+| `killswitch.raised`, `killswitch.lifted` | S2 | 5 | la portée (l'équipe, un projet, un harness, un modèle, un plugin, tous les agents, l'Overseer d'équipe), la raison, le `serial`, l'administrateur |
 | `killswitch.applied` | S3 | 3 | un poste l'a appliqué : combien d'agents il a arrêtés, à quelle heure. Ce qui manque au bout d'une heure dit les postes hors ligne |
 
 ### 1.5 Le store privé (TS-14)

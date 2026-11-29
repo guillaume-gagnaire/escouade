@@ -276,6 +276,48 @@ Key: team.onlyThisServer (Boolean, true (1)). Sort: restrict. “Disabled” rem
 On the device: The start of a team agent is refused, with the hour of the last contact; the team’s band says it.
 
 Key: team.maxOfflineHours (number, 1–720). Sort: restrict.</string>
+      <string id="overseer_enabled">Forbid the team’s Overseer</string>
+      <string id="overseer_enabled_Explain">The team’s Overseer does not run on this machine (escouade-server team overseer). Only the value false (0) is imposed.
+
+On the device: “team overseer on” leaves it off and status says why; its agents finish their turn, then stop.
+
+Key: overseer.enabled (Boolean, false (0)). Sort: restrict. “Disabled” removes the policy: the setting is free again.</string>
+      <string id="overseer_projects">Projects of the team’s Overseer</string>
+      <string id="overseer_projects_Explain">The team’s projects where the team’s Overseer acts, by their name or id; by default, all those the machine holds. Between this device and the team, what both allow.
+
+On the device: Outside these projects, it sees nothing, launches nothing and proposes nothing.
+
+Key: overseer.projects (list). Sort: restrict.</string>
+      <string id="overseer_maxAgents">Agents of the team’s Overseer at once</string>
+      <string id="overseer_maxAgents_Explain">The most agents the team’s Overseer runs at once, from 1 to 64 (3 without this key). Between this device and the team, the lower one holds.
+
+On the device: Beyond it, it launches nothing more until one of its own finishes.
+
+Key: overseer.maxAgents (number, 1–64). Sort: restrict.</string>
+      <string id="overseer_budget">Budget of the team’s Overseer</string>
+      <string id="overseer_budget_Explain">In dollars a month, for its agents and itself (a plan account counted at the API’s price). Without this key, the team’s budgets (costs.budgets) are enough. Between this device and the team, the lower one holds.
+
+On the device: Beyond it, it launches nothing more; its agents finish their turn then stop, and a request goes to the administrators.
+
+Key: overseer.budget (number, 1–1000000). Sort: restrict.</string>
+      <string id="overseer_model">Models of the team’s Overseer</string>
+      <string id="overseer_model_Explain">The models the team’s Overseer and its agents may take, crossed with the team’s (harnesses.allowedModels).
+
+On the device: Another model leaves it stopped (status says why) and a ticket that asks for another is not launched.
+
+Key: overseer.model (list). Sort: restrict.</string>
+      <string id="overseer_engines">Harnesses of the team’s Overseer</string>
+      <string id="overseer_engines_Explain">The harnesses the team’s Overseer and its agents may take, by their id, crossed with the team’s (harnesses.allowed).
+
+On the device: Another harness leaves it stopped (status says why) and a ticket on another harness is not launched.
+
+Key: overseer.engines (list). Sort: restrict.</string>
+      <string id="overseer_mayApprove">The team’s Overseer never approves</string>
+      <string id="overseer_mayApprove_Explain">false: the team’s Overseer never approves, merges, pushes, tags nor publishes, even under an administrator’s instruction. Only the value false (0) is imposed.
+
+On the device: Each of these actions is refused with the reason; it proposes it to the members.
+
+Key: overseer.mayApprove (Boolean, false (0)). Sort: restrict. “Disabled” removes the policy: the setting is free again.</string>
       <string id="features_kanban">Kanban feature</string>
       <string id="features_kanban_Explain">Tickets, the autopilot and ticket sources: true turns it on, false turns it off (its tab, its MCP tools, its autopilot). Its tickets are kept.
 
@@ -411,6 +453,21 @@ Key: features.voice (Boolean, true, false). Sort: value.</string>
       </presentation>
       <presentation id="team_maxOfflineHours">
         <decimalTextBox refId="team_maxOfflineHours">No new team agent without contact for N hours</decimalTextBox>
+      </presentation>
+      <presentation id="overseer_projects">
+        <listBox refId="overseer_projects">Projects of the team’s Overseer</listBox>
+      </presentation>
+      <presentation id="overseer_maxAgents">
+        <decimalTextBox refId="overseer_maxAgents">Agents of the team’s Overseer at once</decimalTextBox>
+      </presentation>
+      <presentation id="overseer_budget">
+        <decimalTextBox refId="overseer_budget">Budget of the team’s Overseer</decimalTextBox>
+      </presentation>
+      <presentation id="overseer_model">
+        <listBox refId="overseer_model">Models of the team’s Overseer</listBox>
+      </presentation>
+      <presentation id="overseer_engines">
+        <listBox refId="overseer_engines">Harnesses of the team’s Overseer</listBox>
       </presentation>
     </presentationTable>
   </resources>

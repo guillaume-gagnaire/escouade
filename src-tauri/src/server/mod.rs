@@ -16,6 +16,8 @@
 //! - `escouade-server team overseer [on|off|status] [--model <modèle>] [--engine <harness>]` (OE-3): the team's Overseer
 //!   on this machine of the team, turned on or off in its setting (`teams/overseer.json`, read again by a server that
 //!   runs), and what the server says of it (`teams/overseer.status.json`): running under the lease, or waiting;
+//!   `team overseer stop` (OE-5) stops it on this machine, without the server: its agent at once, its agents at the end
+//!   of their turn, nothing launched until `on`;
 //! - `escouade-server health`: whether the server of the folder runs and still answers (the image's `HEALTHCHECK`);
 //! - `escouade-server status [--json]` (ESC-706): what the server of the folder says of itself, where its API listens
 //!   (its socket or its port): what the desktop client reads by SSH, never guessing a socket's path;
@@ -206,6 +208,8 @@ pub enum TeamAuditCommand {
 pub enum OverseerCommand {
     On,
     Off,
+    /// `team overseer stop` (OE-5): stopped here, without the server.
+    Stop,
     Status,
 }
 
@@ -557,11 +561,12 @@ pub fn parse_with(
             Command::TeamOverseer(OverseerCommand::On)
         }
         ["team", "overseer", "off"] => Command::TeamOverseer(OverseerCommand::Off),
+        ["team", "overseer", "stop"] => Command::TeamOverseer(OverseerCommand::Stop),
         ["team", "overseer", "status"] => Command::TeamOverseer(OverseerCommand::Status),
         ["team", "overseer", ..] => {
             return Err(tr!(
-                "team overseer attend on, off ou status (escouade-server team overseer status)",
-                "team overseer needs on, off or status (escouade-server team overseer status)"
+                "team overseer attend on, off, stop ou status (escouade-server team overseer status)",
+                "team overseer needs on, off, stop or status (escouade-server team overseer status)"
             ))
         }
         ["connector", "pair", ref name @ ..] if !name.is_empty() => {
@@ -802,7 +807,7 @@ pub fn help() -> String {
          escouade-server phone              le tunnel WireGuard du téléphone (on [PORT], off, add NOM [--endpoint HÔTE], remove ID)\n  \
          escouade-server team pair SERVEUR CODE  entre dans une équipe comme machine de l’équipe, par le code que montre un administrateur (--name NOM : son nom ici)\n  \
          escouade-server team audit         la machine d’audit de l’équipe : allumée vers --audit-file FICHIER, --audit-stdout, --audit-syslog tls://HÔTE:PORT [--audit-syslog-ca PEM] [--audit-cef] ; --server-key server-…:ed25519:… (escouade-team-server audit-key) ; off, status, export DOSSIER (les clés et les points de contrôle d’escouade-audit verify)\n  \
-         escouade-server team overseer      allume l’Overseer d’équipe sur cette machine de l’équipe (off : l’éteint ; status : ce qu’il fait ; --model MODÈLE, haiku par défaut ; --engine HARNESS, claude par défaut)\n  \
+         escouade-server team overseer      allume l’Overseer d’équipe sur cette machine de l’équipe (off : l’éteint ; stop : l’arrête en local, sans le serveur ; status : ce qu’il fait ; --model MODÈLE, haiku par défaut ; --engine HARNESS, claude par défaut)\n  \
          escouade-server via HÔTE PORT      le ProxyCommand de ssh par la porte (ProxyCommand=\"escouade-server via %h %p\")\n  \
          escouade-server connector pair NOM le code d’appairage d’un connecteur du réseau privé (8 lettres, 10 min, une fois)\n  \
          escouade-server connectors         les connecteurs appairés, leur état, et ceux retirés\n  \
@@ -842,7 +847,7 @@ pub fn help() -> String {
          escouade-server phone              the phone's WireGuard tunnel (on [PORT], off, add NAME [--endpoint HOST], remove ID)\n  \
          escouade-server team pair SERVER CODE  enters a team as a machine of the team, by the code an administrator shows (--name NAME: its name here)\n  \
          escouade-server team audit         the team's audit machine: on to --audit-file FILE, --audit-stdout, --audit-syslog tls://HOST:PORT [--audit-syslog-ca PEM] [--audit-cef]; --server-key server-…:ed25519:… (escouade-team-server audit-key); off, status, export FOLDER (the keys and the checkpoints of escouade-audit verify)\n  \
-         escouade-server team overseer      turns the team's Overseer on, on this machine of the team (off: turns it off; status: what it does; --model MODEL, haiku by default; --engine HARNESS, claude by default)\n  \
+         escouade-server team overseer      turns the team's Overseer on, on this machine of the team (off: turns it off; stop: stops it here, without the server; status: what it does; --model MODEL, haiku by default; --engine HARNESS, claude by default)\n  \
          escouade-server via HOST PORT      ssh's ProxyCommand through the gate (ProxyCommand=\"escouade-server via %h %p\")\n  \
          escouade-server connector pair NAME  a pairing code for a connector of the private network (8 letters, 10 min, once)\n  \
          escouade-server connectors         the paired connectors, their state, and those removed\n  \
@@ -1198,6 +1203,7 @@ fn team_overseer(args: &Args, what: OverseerCommand) -> Result<()> {
     match what {
         OverseerCommand::On => {
             config.enabled = true;
+            config.stopped = false;
             if let Some(m) = &args.overseer.model {
                 config.model = m.trim().to_string();
             }
@@ -1223,6 +1229,17 @@ fn team_overseer(args: &Args, what: OverseerCommand) -> Result<()> {
                 tr!(
                     "Overseer d’équipe éteint sur cette machine : le serveur rend le bail d’équipe à sa prochaine passe ; ses agents finissent leur tour.",
                     "Team's Overseer turned off, on this machine: the server gives the lease of the team back at its next pass; its agents finish their turn."
+                )
+            );
+        }
+        OverseerCommand::Stop => {
+            config.stopped = true;
+            write_config(&teams, &config)?;
+            println!(
+                "{}",
+                tr!(
+                    "Overseer d’équipe arrêté sur cette machine, sans le serveur : le serveur arrête son agent à sa prochaine passe, ses agents finissent leur tour puis s’arrêtent, et la machine ne lance plus rien jusqu’à « escouade-server team overseer on ».",
+                    "Team's Overseer stopped on this machine, without the server: the server stops its agent at its next pass, its agents finish their turn then stop, and the machine launches nothing more until “escouade-server team overseer on”."
                 )
             );
         }

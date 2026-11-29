@@ -254,6 +254,17 @@ async fn the_machine_names_every_source_never_a_title_and_crosses_the_server(bac
     breaker::lift(&mut alice, &breaker_id, "Alice Martin", NOW)
         .await
         .unwrap();
+    // The scope « Overseer d'équipe » (OE-5): raised as its own scope.
+    breaker::set(
+        &mut alice,
+        Scope::Team,
+        What::Overseer,
+        "Consigne mal donnée",
+        "Alice Martin",
+        NOW,
+    )
+    .await
+    .unwrap();
     let daily = SigningKey::generate().unwrap();
     plugins::declare(&mut alice, vec![daily.public()], "fr.acme.*", NOW)
         .await
@@ -293,6 +304,15 @@ async fn the_machine_names_every_source_never_a_title_and_crosses_the_server(bac
         assert!(names.contains(&want), "{want} not among {names:?}");
     }
     let by = |n: &'static str| pass.found.iter().filter(move |f| name_of(f) == n);
+    // Each breaker raised by its scope: every agent, then the team's Overseer alone (OE-5).
+    let raised = by("killswitch.raised")
+        .map(json_of)
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(
+        raised.contains("\"agents\"") && raised.contains("\"overseer\""),
+        "{raised}"
+    );
     // Bob named, his role; the ticket by its key; the setting by its key, its sensitive value by its fingerprint.
     let added = by("member.added")
         .map(json_of)

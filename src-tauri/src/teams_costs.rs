@@ -13,6 +13,8 @@ pub struct CostsOf {
     /// This device's member (hex).
     pub me: String,
     pub view: View,
+    /// The machines of the team (the role of service, OE-1), by member (hex): « machine de l'équipe » in the table.
+    pub machines: std::collections::BTreeSet<String>,
 }
 
 /// The month in progress, `2026-11`, in local time.
@@ -80,11 +82,22 @@ impl Teams {
             Some(v) => v,
             None => costs::view(&t).map_err(|e| say(&e))?,
         };
+        let machines = t
+            .roster()
+            .map(|r| {
+                r.members
+                    .iter()
+                    .filter(|(_, role)| **role == escouade_team::crypto::Role::Service)
+                    .map(|(m, _)| m.to_string())
+                    .collect()
+            })
+            .unwrap_or_default();
         Ok(CostsOf {
             name: self.known(id).map(|k| k.name).unwrap_or_default(),
             admin: t.is_admin().unwrap_or(false),
             me: t.identity().member.to_string(),
             view,
+            machines,
         })
     }
 

@@ -123,6 +123,7 @@ fn the_command_line_reads_its_commands_and_options_and_help_is_never_a_command_r
         ("team overseer", OverseerCommand::On),
         ("team overseer on", OverseerCommand::On),
         ("team overseer off", OverseerCommand::Off),
+        ("team overseer stop", OverseerCommand::Stop),
         ("team overseer status", OverseerCommand::Status),
     ] {
         assert_eq!(

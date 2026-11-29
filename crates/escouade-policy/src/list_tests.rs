@@ -89,7 +89,7 @@ fn the_list_covers_what_the_managed_device_imposes_in_6_4() {
     assert!(def("network.offline").is_some());
     // The private network of a server (RP-4, ESC-600).
     assert!(def("servers.privateNetwork").is_some());
-    assert_eq!(POLICIES.len(), 49);
+    assert_eq!(POLICIES.len(), 56);
 }
 
 #[test]

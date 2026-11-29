@@ -61,7 +61,9 @@
         ? { kind, id: model.trim() }
         : kind === 'plugin'
           ? { kind, id: plugin.trim(), uninstall }
-          : { kind: 'agents' },
+          : kind === 'overseer'
+            ? { kind: 'overseer' }
+            : { kind: 'agents' },
   );
   const scope = $derived.by<Scope>(() => {
     if (scopeKind === 'team') return { kind: 'team' };
@@ -71,7 +73,7 @@
   const ready = $derived(
     reason.trim().length > 0 &&
       by.trim().length > 0 &&
-      (what.kind === 'agents' || what.id.length > 0) &&
+      (what.kind === 'agents' || what.kind === 'overseer' || what.id.length > 0) &&
       (scope.kind === 'team' || scope.project.length > 0),
   );
 
@@ -176,7 +178,7 @@
         <fieldset>
           <legend>{t('teamBreakers.form.what')}</legend>
           <div class="kinds">
-            {#each ['harness', 'model', 'plugin', 'agents'] as const as k (k)}
+            {#each ['harness', 'model', 'plugin', 'agents', 'overseer'] as const as k (k)}
               <label class="radio"><input type="radio" bind:group={kind} value={k} />{t(`teamBreakers.form.${k}`)}</label>
             {/each}
           </div>

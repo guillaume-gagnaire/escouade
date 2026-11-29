@@ -90,9 +90,27 @@ async fn an_administrator_sets_and_lifts_and_a_member_reads(backend: Backend) {
     .await
     .unwrap()
     .0;
+    // The scope « Overseer d'équipe » (OE-5): set by an administrator, read as it is.
+    let overseer = breaker::set(
+        &mut alice,
+        Scope::Team,
+        What::Overseer,
+        "consigne mal donnée",
+        "Claire Martin",
+        NOW + 1,
+    )
+    .await
+    .unwrap()
+    .0;
+    let seen = sync(&mut bob).await;
+    assert_eq!(seen.active[0].id, overseer);
+    assert_eq!(seen.active[0].what, What::Overseer);
+    breaker::lift(&mut alice, &overseer, "Claire Martin", NOW + 1)
+        .await
+        .unwrap();
     let seen = sync(&mut bob).await;
     assert_eq!(seen.active.len(), 2);
-    assert_eq!(seen.serial, 2);
+    assert_eq!(seen.serial, 4);
     // The most recent first.
     assert_eq!(seen.active[0].id, agents);
     let b = &seen.active[1];
@@ -122,10 +140,10 @@ async fn an_administrator_sets_and_lifts_and_a_member_reads(backend: Backend) {
         .unwrap();
     let seen = sync(&mut bob).await;
     assert_eq!(seen.active.len(), 1);
-    assert_eq!(seen.lifted.len(), 1);
+    assert_eq!(seen.lifted.len(), 2);
     assert_eq!(seen.lifted[0].breaker.id, id);
     assert_eq!(seen.lifted[0].at, NOW + 2);
-    assert_eq!(seen.serial, 3);
+    assert_eq!(seen.serial, 5);
     // A breaker not in force is not lifted.
     assert!(matches!(
         breaker::lift(&mut alice, &id, "Claire Martin", NOW).await,
@@ -144,6 +162,11 @@ async fn a_member_cannot_set_nor_lift(backend: Backend) {
     // The client refuses it before it leaves.
     assert!(matches!(
         breaker::set(&mut bob, Scope::Team, What::Agents, "r", "Bob", NOW).await,
+        Err(Error::Crypto(CryptoError::NotAdmin))
+    ));
+    // The scope « Overseer d'équipe » (OE-5) neither.
+    assert!(matches!(
+        breaker::set(&mut bob, Scope::Team, What::Overseer, "r", "Bob", NOW).await,
         Err(Error::Crypto(CryptoError::NotAdmin))
     ));
     assert!(matches!(

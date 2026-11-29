@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { setLang } from '../../lib/i18n';
 import { denial, lockLine, locks, setLocks } from '../../lib/locks.svelte';
 import { app } from '../../lib/state.svelte';
-import { bandOf, type Breaker, type BreakersView } from '../../lib/team-breakers';
+import { bandOf, stopsText, whatText, type Breaker, type BreakersView } from '../../lib/team-breakers';
 import { teams, type TeamView } from '../../lib/teams.svelte';
 import { fakeBackend, project, resetApp } from '../../test/ipc';
 import BreakerBand from './BreakerBand.svelte';
@@ -201,6 +201,46 @@ describe('the team’s circuit breakers in its window (TS-15)', () => {
         what: { kind: 'agents' },
       }),
     );
+  });
+});
+
+describe('the scope « Overseer d’équipe » (OE-5)', () => {
+  beforeEach(() => {
+    setLang('fr');
+    resetApp();
+    teams.list = [TEAM];
+    teams.breakers = {};
+  });
+
+  it('stops the team’s Overseer alone, said before it is set, and shows it in force', async () => {
+    const OVERSEER = { ...CUT, id: 'o', what: { kind: 'overseer' } as const, reason: 'consigne mal donnée' };
+    const backend = fakeBackend({
+      team_breakers: () => view({}, []),
+      team_breaker_online: () => 2,
+      team_breaker_set: () => view({}, [OVERSEER]),
+    });
+    render(TeamBreakers, { teamId: 'acme', onback: () => {} });
+    const form = await screen.findByRole('region', { name: 'Poser un coupe-circuit' });
+    await userEvent.click(within(form).getByRole('radio', { name: 'L’Overseer d’équipe' }));
+    await userEvent.type(within(form).getByRole('textbox', { name: 'Raison' }), 'consigne mal donnée');
+    await userEvent.click(within(form).getByRole('button', { name: 'Continuer' }));
+    const confirm = await screen.findByTestId('breaker-confirm');
+    expect(confirm).toHaveTextContent('L’Overseer d’équipe s’arrête seul');
+    expect(confirm).toHaveTextContent('Les agents des membres ne sont pas touchés');
+    await userEvent.click(within(confirm).getByRole('button', { name: 'Couper' }));
+    await waitFor(() =>
+      expect(backend.called('team_breaker_set')[0]?.args.ask).toMatchObject({
+        scope: { kind: 'team' },
+        what: { kind: 'overseer' },
+      }),
+    );
+    expect(await screen.findByTestId('breaker-active')).toHaveTextContent('l’Overseer d’équipe');
+  });
+
+  it('says it in English too', () => {
+    setLang('en');
+    expect(whatText({ kind: 'overseer' })).toBe('the team’s Overseer');
+    expect(stopsText({ kind: 'overseer' })).toContain('The members’ agents are not touched');
   });
 });
 

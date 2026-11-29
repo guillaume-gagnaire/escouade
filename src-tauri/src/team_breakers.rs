@@ -261,6 +261,8 @@ impl Core {
         for (id, why) in halted {
             self.halt_agent(&id, &why);
         }
+        // The team's Overseer (OE-5): with every agent, or alone by the scope « Overseer d'équipe ».
+        self.team_overseer_settle_breakers();
     }
 
     /// The agent `id` stopped at once, as quitting the app does: its process and its interface, the turn under way
@@ -328,6 +330,10 @@ impl Core {
             if !matches!(read, Ok(Ok(()))) {
                 log::info!("teams: the breakers of a team not read before a start (offline)");
             }
+        }
+        // On a machine of the team (OE-5): what its Overseer's bounds hold, and an hour without contact.
+        if let Some(why) = self.team_overseer_refusal(&team, project_id) {
+            bail!(why);
         }
         let hours = self
             .locks

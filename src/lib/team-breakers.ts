@@ -8,7 +8,11 @@ import { t } from './i18n';
 export type Scope = { kind: 'team' } | { kind: 'project'; project: string; name: string };
 
 export type What =
-  { kind: 'plugin'; id: string; uninstall: boolean } | { kind: 'harness'; id: string } | { kind: 'model'; id: string } | { kind: 'agents' };
+  | { kind: 'plugin'; id: string; uninstall: boolean }
+  | { kind: 'harness'; id: string }
+  | { kind: 'model'; id: string }
+  | { kind: 'agents' }
+  | { kind: 'overseer' };
 
 export interface Breaker {
   id: string;
@@ -83,6 +87,8 @@ export function whatText(what: What, names: (engine: string) => string = (e) => 
         : t('teamBreakers.what.pluginOf', { name: what.id });
     case 'agents':
       return t('teamBreakers.what.agentsOf');
+    case 'overseer':
+      return t('teamBreakers.what.overseerOf');
   }
 }
 
@@ -106,6 +112,8 @@ export function stopsText(what: What, names: (engine: string) => string = (e) =>
         : t('teamBreakers.stops.plugin', { name: what.id });
     case 'agents':
       return t('teamBreakers.stops.agents');
+    case 'overseer':
+      return t('teamBreakers.stops.overseer');
   }
 }
 

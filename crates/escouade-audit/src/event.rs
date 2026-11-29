@@ -284,6 +284,8 @@ pub enum Scope {
     Model(Token),
     Plugin(PluginId),
     Agents,
+    /// The team's Overseer alone (OE-5, the scope « Overseer d'équipe »).
+    Overseer,
 }
 
 /// The target of a kill switch.

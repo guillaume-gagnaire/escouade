@@ -38,7 +38,9 @@ export default {
     me: 'Toi',
     other: 'Membre {id}',
     unnamed: 'Sans nom (par projet)',
+    machine: 'Machine de l’équipe {id}',
   },
+  overseer: 'Overseer d’équipe',
   plan: {
     only: 'équivalent API',
     some: 'en partie un équivalent API',

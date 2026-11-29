@@ -418,6 +418,55 @@
         <decimal id="team_maxOfflineHours" valueName="team.maxOfflineHours" required="true" minValue="1" maxValue="720" />
       </elements>
     </policy>
+    <policy name="overseer_enabled" class="Both" displayName="$(string.overseer_enabled)" explainText="$(string.overseer_enabled_Explain)" key="Software\Policies\Escouade" valueName="overseer.enabled">
+      <parentCategory ref="servers" />
+      <supportedOn ref="SUPPORTED_ESCOUADE_2_3" />
+      <enabledValue>
+        <decimal value="0" />
+      </enabledValue>
+    </policy>
+    <policy name="overseer_projects" class="Both" displayName="$(string.overseer_projects)" explainText="$(string.overseer_projects_Explain)" presentation="$(presentation.overseer_projects)" key="Software\Policies\Escouade">
+      <parentCategory ref="servers" />
+      <supportedOn ref="SUPPORTED_ESCOUADE_2_3" />
+      <elements>
+        <list id="overseer_projects" key="Software\Policies\Escouade\overseer.projects" valuePrefix="" />
+      </elements>
+    </policy>
+    <policy name="overseer_maxAgents" class="Both" displayName="$(string.overseer_maxAgents)" explainText="$(string.overseer_maxAgents_Explain)" presentation="$(presentation.overseer_maxAgents)" key="Software\Policies\Escouade">
+      <parentCategory ref="servers" />
+      <supportedOn ref="SUPPORTED_ESCOUADE_2_3" />
+      <elements>
+        <decimal id="overseer_maxAgents" valueName="overseer.maxAgents" required="true" minValue="1" maxValue="64" />
+      </elements>
+    </policy>
+    <policy name="overseer_budget" class="Both" displayName="$(string.overseer_budget)" explainText="$(string.overseer_budget_Explain)" presentation="$(presentation.overseer_budget)" key="Software\Policies\Escouade">
+      <parentCategory ref="servers" />
+      <supportedOn ref="SUPPORTED_ESCOUADE_2_3" />
+      <elements>
+        <decimal id="overseer_budget" valueName="overseer.budget" required="true" minValue="1" maxValue="1000000" />
+      </elements>
+    </policy>
+    <policy name="overseer_model" class="Both" displayName="$(string.overseer_model)" explainText="$(string.overseer_model_Explain)" presentation="$(presentation.overseer_model)" key="Software\Policies\Escouade">
+      <parentCategory ref="servers" />
+      <supportedOn ref="SUPPORTED_ESCOUADE_2_3" />
+      <elements>
+        <list id="overseer_model" key="Software\Policies\Escouade\overseer.model" valuePrefix="" />
+      </elements>
+    </policy>
+    <policy name="overseer_engines" class="Both" displayName="$(string.overseer_engines)" explainText="$(string.overseer_engines_Explain)" presentation="$(presentation.overseer_engines)" key="Software\Policies\Escouade">
+      <parentCategory ref="servers" />
+      <supportedOn ref="SUPPORTED_ESCOUADE_2_3" />
+      <elements>
+        <list id="overseer_engines" key="Software\Policies\Escouade\overseer.engines" valuePrefix="" />
+      </elements>
+    </policy>
+    <policy name="overseer_mayApprove" class="Both" displayName="$(string.overseer_mayApprove)" explainText="$(string.overseer_mayApprove_Explain)" key="Software\Policies\Escouade" valueName="overseer.mayApprove">
+      <parentCategory ref="servers" />
+      <supportedOn ref="SUPPORTED_ESCOUADE_2_3" />
+      <enabledValue>
+        <decimal value="0" />
+      </enabledValue>
+    </policy>
     <policy name="features_kanban" class="Both" displayName="$(string.features_kanban)" explainText="$(string.features_kanban_Explain)" key="Software\Policies\Escouade" valueName="features.kanban">
       <parentCategory ref="features" />
       <supportedOn ref="SUPPORTED_ESCOUADE_2_3" />

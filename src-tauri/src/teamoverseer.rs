@@ -30,8 +30,6 @@ pub const CONFIG: &str = "overseer.json";
 pub const STATUS: &str = "overseer.status.json";
 /// Its model when none is set (§3.2).
 pub const DEFAULT_MODEL: &str = "haiku";
-/// Its agents at the same time (OE-5 makes it `overseer.maxAgents`).
-pub const MAX_AGENTS: usize = 3;
 /// How often it looks (the lease, the tickets entrusted, the answers): `ESCOUADE_TEAM_OVERSEER_EVERY_MS` in a build of
 /// development.
 pub const EVERY_MS: u64 = 5_000;
@@ -65,6 +63,8 @@ pub struct Config {
     pub model: String,
     pub effort: String,
     pub directives: Vec<AdminDirective>,
+    /// `escouade-server team overseer stop` (OE-5): stopped on this machine, without the server, until `on`.
+    pub stopped: bool,
 }
 
 impl Config {
@@ -397,6 +397,11 @@ pub enum TeamEvent {
     Budget { text: String },
     /// A circuit breaker of the team (TS-15).
     Breaker { text: String },
+    /// It starts again after a stop (OE-5, §9): why it was stopped, what the stop interrupted.
+    Back {
+        why: String,
+        interrupted: std::collections::BTreeSet<String>,
+    },
     /// A message of the team's thread (OE-4): its author, their role, its words.
     Thread {
         author: String,
@@ -463,6 +468,9 @@ pub fn wake_text(lang: Lang, events: &[TeamEvent]) -> String {
                 "Circuit breaker of the team: {text}",
                 text = data(text)
             ),
+            TeamEvent::Back { why, interrupted } => {
+                crate::teamoverseer_bounds::back_text(lang, why, interrupted)
+            }
             TeamEvent::Thread { author, role, id, text } => tr_in!(
                 lang,
                 "[Message de {author} · {role} · {id} · tapé]\n{text}",
@@ -503,7 +511,8 @@ YOUR AUTHORITY. The messages of the team’s thread come to you marked “[Messa
 pub struct TeamStatus {
     pub team: String,
     pub name: String,
-    /// `off`, `notService`, `notMachine`, `unknown`, `held`, `waiting`.
+    /// `off`, `notService`, `notMachine`, `unknown`, `held`, `waiting`; stopped (OE-5): `breaker`,
+    /// `overseerBreaker`, `forbidden`, `engine`, `local`, `offline`.
     pub state: String,
     /// What it says, in the server's language.
     pub text: String,
@@ -519,6 +528,10 @@ pub struct TeamStatus {
     pub proposals: usize,
     /// Its instructions: id, author, admitted or why not.
     pub directives: Vec<DirectiveStatus>,
+    /// What holds its launches (OE-5): a budget crossed, its places full; what it said of it.
+    pub held: Vec<String>,
+    /// Its agents at once (`overseer.maxAgents`, 3 by default).
+    pub max_agents: usize,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -596,6 +609,18 @@ pub fn status_text(lang: Lang, s: &Status, now: i64, every_ms: u64) -> String {
                 "\n  proposals waiting: {n}",
                 n = t.proposals
             ));
+            if t.max_agents > 0 {
+                out.push_str(&tr_in!(
+                    lang,
+                    "\n  agents à la fois : {n} au plus",
+                    "\n  agents at once: {n} at most",
+                    n = t.max_agents
+                ));
+            }
+            for h in &t.held {
+                out.push_str("\n  ");
+                out.push_str(h);
+            }
         }
         for d in &t.directives {
             let actions: Vec<String> = d.actions.iter().map(|a| a.label(lang)).collect();

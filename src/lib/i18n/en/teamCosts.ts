@@ -36,7 +36,9 @@ export default defineZone('teamCosts', {
     me: 'You',
     other: 'Member {id}',
     unnamed: 'Unnamed (by project)',
+    machine: 'Team’s machine {id}',
   },
+  overseer: 'Team’s Overseer',
   plan: {
     only: 'API equivalent',
     some: 'partly an API equivalent',

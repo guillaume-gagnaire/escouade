@@ -294,6 +294,13 @@ pub const TEAM_SERVER: &str = "team.server";
 pub const TEAM_FINGERPRINT: &str = "team.fingerprint";
 pub const ONLY_THIS_SERVER: &str = "team.onlyThisServer";
 pub const MAX_OFFLINE_HOURS: &str = "team.maxOfflineHours";
+pub const OVERSEER_ENABLED: &str = "overseer.enabled";
+pub const OVERSEER_PROJECTS: &str = "overseer.projects";
+pub const OVERSEER_MAX_AGENTS: &str = "overseer.maxAgents";
+pub const OVERSEER_BUDGET: &str = "overseer.budget";
+pub const OVERSEER_MODELS: &str = "overseer.model";
+pub const OVERSEER_ENGINES: &str = "overseer.engines";
+pub const OVERSEER_MAY_APPROVE: &str = "overseer.mayApprove";
 pub const FEATURE_KANBAN: &str = "features.kanban";
 pub const FEATURE_DOCS: &str = "features.docs";
 pub const FEATURE_EDITOR: &str = "features.editor";
@@ -1146,6 +1153,150 @@ pub const POLICIES: &[Def] = &[
             title: "No new team agent without contact for N hours",
             help: "An agent of a team’s project no longer starts when its team’s server has not answered for this many hours: a circuit breaker set meanwhile cannot be missed. Personal projects are not touched.",
             locks: "The start of a team agent is refused, with the hour of the last contact; the team’s band says it.",
+        },
+    },
+    // ---------- the team's Overseer (OE-5, ESC-616, docs/TEAM-OVERSEER.md §8) ----------
+    Def {
+        key: OVERSEER_ENABLED,
+        sort: Sort::Restrict,
+        form: off(),
+        rows: &[],
+        within: None,
+        category: Category::Servers,
+        later: false,
+        example: "false",
+        fr: Text {
+            title: "Interdire l’Overseer d’équipe",
+            help: "L’Overseer d’équipe ne tourne pas sur cette machine (escouade-server team overseer). Seule la valeur false (0) s’impose.",
+            locks: "« team overseer on » le laisse éteint et status dit pourquoi ; ses agents finissent leur tour, puis s’arrêtent.",
+        },
+        en: Text {
+            title: "Forbid the team’s Overseer",
+            help: "The team’s Overseer does not run on this machine (escouade-server team overseer). Only the value false (0) is imposed.",
+            locks: "“team overseer on” leaves it off and status says why; its agents finish their turn, then stop.",
+        },
+    },
+    Def {
+        key: OVERSEER_PROJECTS,
+        sort: Sort::Restrict,
+        form: Form::Bound { universe: None },
+        rows: &[],
+        within: None,
+        category: Category::Servers,
+        later: false,
+        example: r#"["api", "web"]"#,
+        fr: Text {
+            title: "Projets de l’Overseer d’équipe",
+            help: "Les projets de l’équipe où l’Overseer d’équipe agit, par leur nom ou leur id ; par défaut, tous ceux que la machine tient. Entre ce poste et l’équipe, ce que les deux permettent.",
+            locks: "Hors de ces projets, il ne voit rien, ne lance rien et ne propose rien.",
+        },
+        en: Text {
+            title: "Projects of the team’s Overseer",
+            help: "The team’s projects where the team’s Overseer acts, by their name or id; by default, all those the machine holds. Between this device and the team, what both allow.",
+            locks: "Outside these projects, it sees nothing, launches nothing and proposes nothing.",
+        },
+    },
+    Def {
+        key: OVERSEER_MAX_AGENTS,
+        sort: Sort::Restrict,
+        form: Form::Number { min: 1, max: 64 },
+        rows: &[],
+        within: None,
+        category: Category::Servers,
+        later: false,
+        example: "2",
+        fr: Text {
+            title: "Agents de l’Overseer d’équipe à la fois",
+            help: "Le plus d’agents que l’Overseer d’équipe fait tourner à la fois, de 1 à 64 (3 sans cette clé). Entre ce poste et l’équipe, le plus bas tient.",
+            locks: "Au-delà, il ne lance plus rien jusqu’à ce qu’un des siens finisse.",
+        },
+        en: Text {
+            title: "Agents of the team’s Overseer at once",
+            help: "The most agents the team’s Overseer runs at once, from 1 to 64 (3 without this key). Between this device and the team, the lower one holds.",
+            locks: "Beyond it, it launches nothing more until one of its own finishes.",
+        },
+    },
+    Def {
+        key: OVERSEER_BUDGET,
+        sort: Sort::Restrict,
+        form: Form::Number {
+            min: 1,
+            max: 1_000_000,
+        },
+        rows: &[],
+        within: None,
+        category: Category::Servers,
+        later: false,
+        example: "200",
+        fr: Text {
+            title: "Budget de l’Overseer d’équipe",
+            help: "En dollars par mois, pour ses agents et lui (un compte à forfait compté en équivalent API). Sans cette clé, les budgets de l’équipe (costs.budgets) suffisent. Entre ce poste et l’équipe, le plus bas tient.",
+            locks: "Au-delà, il ne lance plus rien ; ses agents finissent leur tour puis s’arrêtent, et une demande va aux administrateurs.",
+        },
+        en: Text {
+            title: "Budget of the team’s Overseer",
+            help: "In dollars a month, for its agents and itself (a plan account counted at the API’s price). Without this key, the team’s budgets (costs.budgets) are enough. Between this device and the team, the lower one holds.",
+            locks: "Beyond it, it launches nothing more; its agents finish their turn then stop, and a request goes to the administrators.",
+        },
+    },
+    Def {
+        key: OVERSEER_MODELS,
+        sort: Sort::Restrict,
+        form: Form::Bound { universe: None },
+        rows: &[],
+        within: None,
+        category: Category::Servers,
+        later: false,
+        example: r#"["haiku", "sonnet"]"#,
+        fr: Text {
+            title: "Modèles de l’Overseer d’équipe",
+            help: "Les modèles que l’Overseer d’équipe et ses agents peuvent prendre, croisés avec ceux de l’équipe (harnesses.allowedModels).",
+            locks: "Un autre modèle le laisse arrêté (status dit pourquoi) et un ticket qui en demande un autre n’est pas lancé.",
+        },
+        en: Text {
+            title: "Models of the team’s Overseer",
+            help: "The models the team’s Overseer and its agents may take, crossed with the team’s (harnesses.allowedModels).",
+            locks: "Another model leaves it stopped (status says why) and a ticket that asks for another is not launched.",
+        },
+    },
+    Def {
+        key: OVERSEER_ENGINES,
+        sort: Sort::Restrict,
+        form: Form::Bound { universe: None },
+        rows: &[],
+        within: None,
+        category: Category::Servers,
+        later: false,
+        example: r#"["claude"]"#,
+        fr: Text {
+            title: "Harness de l’Overseer d’équipe",
+            help: "Les harness que l’Overseer d’équipe et ses agents peuvent prendre, par leur id, croisés avec ceux de l’équipe (harnesses.allowed).",
+            locks: "Un autre harness le laisse arrêté (status dit pourquoi) et un ticket sur un autre harness n’est pas lancé.",
+        },
+        en: Text {
+            title: "Harnesses of the team’s Overseer",
+            help: "The harnesses the team’s Overseer and its agents may take, by their id, crossed with the team’s (harnesses.allowed).",
+            locks: "Another harness leaves it stopped (status says why) and a ticket on another harness is not launched.",
+        },
+    },
+    Def {
+        key: OVERSEER_MAY_APPROVE,
+        sort: Sort::Restrict,
+        form: off(),
+        rows: &[],
+        within: None,
+        category: Category::Servers,
+        later: false,
+        example: "false",
+        fr: Text {
+            title: "L’Overseer d’équipe ne valide jamais",
+            help: "false : l’Overseer d’équipe ne valide, ne fusionne, ne pousse, ne pose de tag ni ne publie jamais, même sous la consigne d’un administrateur. Seule la valeur false (0) s’impose.",
+            locks: "Chacune de ces actions est refusée avec la raison ; il le propose aux membres.",
+        },
+        en: Text {
+            title: "The team’s Overseer never approves",
+            help: "false: the team’s Overseer never approves, merges, pushes, tags nor publishes, even under an administrator’s instruction. Only the value false (0) is imposed.",
+            locks: "Each of these actions is refused with the reason; it proposes it to the members.",
         },
     },
     // ---------- features (F-1, ESC-550) ----------

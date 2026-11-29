@@ -319,9 +319,11 @@ pub struct TeamCostsView {
     pub records: Vec<Record>,
     pub tickets: Vec<TicketRecord>,
     pub summary: Option<Summary>,
-    /// Journal (hex) → the project's name, as this device knows it.
+    /// Journal (hex) → the project's name, as this device knows it; `overseer` → « Overseer d'équipe » (OE-5).
     pub projects: BTreeMap<String, String>,
     pub budgets: Vec<BudgetState>,
+    /// The members that are machines of the team (hex): « machine de l'équipe », whatever the grain (OE-5).
+    pub machines: Vec<String>,
 }
 
 fn budget_text(scope: &str, name: &str, pct: f64) -> String {
@@ -453,7 +455,7 @@ impl Core {
     }
 
     fn cost_names(&self, team: &str) -> Names {
-        let boards = self
+        let boards: HashMap<String, String> = self
             .team_projects_of(team)
             .into_iter()
             .map(|(id, _, board)| (id, board))
@@ -487,11 +489,65 @@ impl Core {
             .filter(|u| !accounts.iter().any(|a| a.id == u.id && a.api_key))
             .map(|u| u.id.clone())
             .collect();
+        let mut boards = boards;
+        // The session of the team's Overseer on this machine (OE-5): under « Overseer d'équipe », never a project.
+        if self.team_overseer_agent_of(team).is_some() {
+            boards.insert(
+                crate::teamoverseer::PROJECT.to_owned(),
+                crate::teamoverseer_bounds::COST_BOARD.to_owned(),
+            );
+        }
         Names {
             boards,
             tickets,
             plans,
         }
+    }
+
+    /// The turns of a team's projects since `since`, and those of its Overseer's session on this machine alone (the
+    /// project of the teams' Overseers holds every team's).
+    fn team_turn_lines(&self, team: &str, since: i64, names: &Names) -> Vec<TurnLine> {
+        let projects: Vec<String> = names.boards.keys().cloned().collect();
+        let overseer = self.team_overseer_agent_of(team);
+        self.stats
+            .turn_lines(since, &projects)
+            .into_iter()
+            .filter(|l| {
+                l.project != crate::teamoverseer::PROJECT || overseer.as_deref() == Some(&l.agent)
+            })
+            .collect()
+    }
+
+    /// This device's spending of the month in a team: its projects and, on a machine of the team, its Overseer's
+    /// session (`overseer.budget`, OE-5). A turn on a plan counts at the API's price, as the table shows it.
+    pub(crate) fn team_month_spent(&self, team: &str) -> f64 {
+        self.own_month(team).values().sum()
+    }
+
+    /// A budget crossed with `costs.stopAutopilot`, as `weigh_team` would leave it: a project's (`project`), or the
+    /// team's (`team_why`); None and empty clear them.
+    #[cfg(test)]
+    pub(crate) fn test_cost_stops(
+        &self,
+        team: &str,
+        team_why: Option<&str>,
+        project: Option<(&str, &str)>,
+    ) {
+        self.with_costs(|c| {
+            c.stops.clear();
+            if let Some((p, why)) = project {
+                c.stops.insert(p.to_owned(), why.to_owned());
+            }
+            match team_why {
+                Some(w) => c.team_stops.insert(team.to_owned(), w.to_owned()),
+                None => c.team_stops.remove(team),
+            };
+        });
+    }
+
+    /// Why every project of a team stops (a budget of the team, or of this member, with `costs.stopAutopilot`).
+    pub(crate) fn team_cost_team_stop(&self, team: &str) -> Option<String> {
+        self.with_costs(|c| c.team_stops.get(team).cloned())
     }
 
     /// This device's totals of a team since `since` (ms), for the days `days`.
@@ -503,8 +559,7 @@ impl Core {
         member: Option<String>,
     ) -> Totals {
         let names = self.cost_names(team);
-        let projects: Vec<String> = names.boards.keys().cloned().collect();
-        let lines = self.stats.turn_lines(since, &projects);
+        let lines = self.team_turn_lines(team, since, &names);
         let quota =
             self.with_costs(|c| c.file.as_ref().map(|f| f.quota.clone()).unwrap_or_default());
         totals_of(&lines, days, &names, &quota, member, now_ms())
@@ -570,7 +625,9 @@ impl Core {
                 let rules = self.team_cost_rules(&id);
                 let told =
                     self.with_costs(|c| c.file.as_ref().is_some_and(|f| f.told.contains(&id)));
-                let named = rules.by_member && told;
+                // A machine of the team is no person: its totals always carry its member, « machine de l'équipe »
+                // (OE-5), whatever the grain.
+                let named = (rules.by_member && told) || self.team_overseer.is_service(&id);
                 let today = Local::now().date_naive();
                 let sent = teams
                     .costs_send(&id, |me, whole| {
@@ -614,9 +671,8 @@ impl Core {
         let today = Local::now().date_naive();
         let first = today.with_day(1).unwrap_or(today);
         let names = self.cost_names(team);
-        let projects: Vec<String> = names.boards.keys().cloned().collect();
         let mut out = BTreeMap::new();
-        for l in self.stats.turn_lines(start_of(first), &projects) {
+        for l in self.team_turn_lines(team, start_of(first), &names) {
             *out.entry(l.project).or_insert(0.0) += l.cost;
         }
         out
@@ -950,11 +1006,11 @@ impl Core {
             for d in &of.view.received {
                 let mine = d.author == of.me;
                 for (day, got) in &d.days {
-                    let member = if rules.by_member {
-                        got.member.clone()
-                    } else {
-                        None
-                    };
+                    // A machine of the team is named whatever the grain: it is no person (OE-5).
+                    let member = got
+                        .member
+                        .clone()
+                        .filter(|m| rules.by_member || of.machines.contains(m));
                     for r in &got.rows {
                         records.push(Record {
                             member: member.clone(),
@@ -1022,6 +1078,10 @@ impl Core {
                 }
             }
         }
+        projects.insert(
+            crate::teamoverseer_bounds::COST_BOARD.to_owned(),
+            crate::teamoverseer::NAME.to_owned(),
+        );
         for r in &records {
             projects
                 .entry(r.project.clone())
@@ -1045,6 +1105,7 @@ impl Core {
             summary: of.view.summary.clone(),
             projects,
             budgets,
+            machines: of.machines.iter().cloned().collect(),
         })
     }
 

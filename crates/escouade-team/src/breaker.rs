@@ -73,6 +73,10 @@ pub enum What {
     Model { id: String },
     /// Every agent of the team's projects: as quitting the app, the turn under way lost.
     Agents,
+    /// The team's Overseer alone (OE-5, `docs/TEAM-OVERSEER.md` §9, the scope « Overseer d'équipe »): it stops at
+    /// once and opens no turn, its agents finish theirs and then stop, the members' agents untouched. Held for a
+    /// project, it launches nothing more there. The machine's role of service never signs it nor lifts it.
+    Overseer,
 }
 
 /// An entry of the stream, as it is sealed.
@@ -260,7 +264,7 @@ pub fn check(scope: &Scope, what: &What, reason: &str, by: &str) -> Result<(), S
         What::Plugin { id, .. } => ident(id, "the plugin"),
         What::Harness { id } => ident(id, "the harness"),
         What::Model { id } => ident(id, "the model"),
-        What::Agents => Ok(()),
+        What::Agents | What::Overseer => Ok(()),
     }
 }
 

@@ -228,6 +228,8 @@ async fn the_trapped_data_of_au_1_is_in_nothing_that_leaves_a_station() {
         ),
         teamaudit::plugin_refused("fr.acme.zebra", None, "private_store", "team"),
         teamaudit::killswitch_applied(&escouade_team::breaker::What::Agents, 4, 2),
+        // The scope « Overseer d'équipe » (OE-5): a fact the model knows.
+        teamaudit::killswitch_applied(&escouade_team::breaker::What::Overseer, 5, 1),
     ];
     let n = facts.len();
     for f in facts {

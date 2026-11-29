@@ -633,6 +633,8 @@ fn scope_of(scope: &breaker::Scope, what: &breaker::What, names: &Names) -> Opti
         (breaker::What::Harness { id }, _) => Scope::Harness(Token::new(id.clone()).ok()?),
         (breaker::What::Model { id }, _) => Scope::Model(Token::new(id.clone()).ok()?),
         (breaker::What::Agents, breaker::Scope::Team) => Scope::Agents,
+        // The scope « Overseer d'équipe » (OE-5): held for the team, or for a project, it is the Overseer's.
+        (breaker::What::Overseer, _) => Scope::Overseer,
         (breaker::What::Agents, breaker::Scope::Project { project, name }) => {
             Scope::Project(escouade_audit::event::ProjectTarget {
                 project: id_of(project)?,

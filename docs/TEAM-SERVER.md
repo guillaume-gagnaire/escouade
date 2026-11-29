@@ -680,14 +680,15 @@ Coût du store privé : environ 7 j (TS-14).
 - **Ce qu'il fait, pour toute l'équipe ou pour un projet** :
   - retirer un plugin : il est désactivé, puis désinstallé si l'administrateur le dit ;
   - retirer un harness ou un modèle : plus aucun agent ne démarre dessus, et ceux qui tournent s'arrêtent entre deux tours ;
-  - **arrêter tous les agents** des projets de l'équipe : comme quitter l'app. Le tour en cours est perdu, et chaque agent reprend sa session plus tard.
+  - **arrêter tous les agents** des projets de l'équipe : comme quitter l'app. Le tour en cours est perdu, et chaque agent reprend sa session plus tard. L'Overseer d'équipe s'arrête avec eux ;
+  - **arrêter l'Overseer d'équipe seul** (la portée « Overseer d'équipe », OE-5, ESC-616) : il s'arrête tout de suite, ses agents finissent leur tour puis s'arrêtent, les agents des membres continuent. La machine de l'équipe ne la pose ni ne la lève.
 - **Comment** :
   - une entrée signée par un administrateur au journal (§3.7), avec sa portée, sa raison et un `serial` ;
   - le serveur la pousse à chaque poste en ligne, qui l'applique dans la seconde ;
   - elle dure jusqu'à ce qu'un administrateur la lève ;
   - la bande la dit : « Arrêt demandé par Claire Martin : fuite de clé chez le fournisseur X ».
 - **Il ne fait que restreindre** : il ne lance rien. Un coupe-circuit forgé serait un déni de service, pas une prise de contrôle. Il est signé quand même.
-- **Hors ligne**, il ne s'applique qu'au retour. Une stratégie du poste géré peut demander « pas de nouvel agent d'équipe sans contact avec le serveur depuis N heures ».
+- **Hors ligne**, il ne s'applique qu'au retour. Une stratégie du poste géré peut demander « pas de nouvel agent d'équipe sans contact avec le serveur depuis N heures ». Une machine de l'équipe l'applique d'office avec N = 1 h (OE-5).
 - **Sa portée** : l'espace de l'équipe seulement. Il n'arrête jamais les agents d'un projet perso, sauf par la stratégie du poste géré.
 - Coût : environ 3 j (TS-15).
 - **Fait (ESC-546)** : l'entrée va dans un flux scellé de l'équipe (comme la liste des projets de TS-8, et non dans les commits MLS), signée par la feuille de son administrateur et jugée sur chaque poste ; le `serial` refuse tout rejeu. Sur le poste, c'est une restriction de rang 5 du verrou (§6.2) que son `locked_by` nomme. Un plugin coupé est de l'app : il l'est sur tout le poste. La stratégie du poste est `team.maxOfflineHours`. Le coupe-circuit lit aussi la liste de révocation de l'équipe (TS-14, §7) : un plugin qu'elle retire dans toutes ses versions est un refus du verrou de plus (`LockedBy::Withdrawn`), un retrait de quelques versions reste celui de la liste. Voir la page de spec « Le coupe-circuit de l'administrateur » et le README d'`escouade-team`.

@@ -276,6 +276,48 @@ Clé : team.onlyThisServer (booléen, true (1)). Sorte : restreindre. « Désac
 Sur le poste : Le démarrage d’un agent d’équipe est refusé, avec l’heure du dernier contact ; la bande de l’équipe le dit.
 
 Clé : team.maxOfflineHours (nombre, 1–720). Sorte : restreindre.</string>
+      <string id="overseer_enabled">Interdire l’Overseer d’équipe</string>
+      <string id="overseer_enabled_Explain">L’Overseer d’équipe ne tourne pas sur cette machine (escouade-server team overseer). Seule la valeur false (0) s’impose.
+
+Sur le poste : « team overseer on » le laisse éteint et status dit pourquoi ; ses agents finissent leur tour, puis s’arrêtent.
+
+Clé : overseer.enabled (booléen, false (0)). Sorte : restreindre. « Désactivé » retire la stratégie : le réglage redevient libre.</string>
+      <string id="overseer_projects">Projets de l’Overseer d’équipe</string>
+      <string id="overseer_projects_Explain">Les projets de l’équipe où l’Overseer d’équipe agit, par leur nom ou leur id ; par défaut, tous ceux que la machine tient. Entre ce poste et l’équipe, ce que les deux permettent.
+
+Sur le poste : Hors de ces projets, il ne voit rien, ne lance rien et ne propose rien.
+
+Clé : overseer.projects (liste). Sorte : restreindre.</string>
+      <string id="overseer_maxAgents">Agents de l’Overseer d’équipe à la fois</string>
+      <string id="overseer_maxAgents_Explain">Le plus d’agents que l’Overseer d’équipe fait tourner à la fois, de 1 à 64 (3 sans cette clé). Entre ce poste et l’équipe, le plus bas tient.
+
+Sur le poste : Au-delà, il ne lance plus rien jusqu’à ce qu’un des siens finisse.
+
+Clé : overseer.maxAgents (nombre, 1–64). Sorte : restreindre.</string>
+      <string id="overseer_budget">Budget de l’Overseer d’équipe</string>
+      <string id="overseer_budget_Explain">En dollars par mois, pour ses agents et lui (un compte à forfait compté en équivalent API). Sans cette clé, les budgets de l’équipe (costs.budgets) suffisent. Entre ce poste et l’équipe, le plus bas tient.
+
+Sur le poste : Au-delà, il ne lance plus rien ; ses agents finissent leur tour puis s’arrêtent, et une demande va aux administrateurs.
+
+Clé : overseer.budget (nombre, 1–1000000). Sorte : restreindre.</string>
+      <string id="overseer_model">Modèles de l’Overseer d’équipe</string>
+      <string id="overseer_model_Explain">Les modèles que l’Overseer d’équipe et ses agents peuvent prendre, croisés avec ceux de l’équipe (harnesses.allowedModels).
+
+Sur le poste : Un autre modèle le laisse arrêté (status dit pourquoi) et un ticket qui en demande un autre n’est pas lancé.
+
+Clé : overseer.model (liste). Sorte : restreindre.</string>
+      <string id="overseer_engines">Harness de l’Overseer d’équipe</string>
+      <string id="overseer_engines_Explain">Les harness que l’Overseer d’équipe et ses agents peuvent prendre, par leur id, croisés avec ceux de l’équipe (harnesses.allowed).
+
+Sur le poste : Un autre harness le laisse arrêté (status dit pourquoi) et un ticket sur un autre harness n’est pas lancé.
+
+Clé : overseer.engines (liste). Sorte : restreindre.</string>
+      <string id="overseer_mayApprove">L’Overseer d’équipe ne valide jamais</string>
+      <string id="overseer_mayApprove_Explain">false : l’Overseer d’équipe ne valide, ne fusionne, ne pousse, ne pose de tag ni ne publie jamais, même sous la consigne d’un administrateur. Seule la valeur false (0) s’impose.
+
+Sur le poste : Chacune de ces actions est refusée avec la raison ; il le propose aux membres.
+
+Clé : overseer.mayApprove (booléen, false (0)). Sorte : restreindre. « Désactivé » retire la stratégie : le réglage redevient libre.</string>
       <string id="features_kanban">Fonctionnalité Kanban</string>
       <string id="features_kanban_Explain">Les tickets, le pilote auto et les sources de tickets : true l’allume, false la coupe (son onglet, ses outils MCP, son pilote auto). Ses tickets restent.
 
@@ -411,6 +453,21 @@ Clé : features.voice (booléen, true, false). Sorte : valeur.</string>
       </presentation>
       <presentation id="team_maxOfflineHours">
         <decimalTextBox refId="team_maxOfflineHours">Pas de nouvel agent d’équipe sans contact depuis N heures</decimalTextBox>
+      </presentation>
+      <presentation id="overseer_projects">
+        <listBox refId="overseer_projects">Projets de l’Overseer d’équipe</listBox>
+      </presentation>
+      <presentation id="overseer_maxAgents">
+        <decimalTextBox refId="overseer_maxAgents">Agents de l’Overseer d’équipe à la fois</decimalTextBox>
+      </presentation>
+      <presentation id="overseer_budget">
+        <decimalTextBox refId="overseer_budget">Budget de l’Overseer d’équipe</decimalTextBox>
+      </presentation>
+      <presentation id="overseer_model">
+        <listBox refId="overseer_model">Modèles de l’Overseer d’équipe</listBox>
+      </presentation>
+      <presentation id="overseer_engines">
+        <listBox refId="overseer_engines">Harness de l’Overseer d’équipe</listBox>
       </presentation>
     </presentationTable>
   </resources>

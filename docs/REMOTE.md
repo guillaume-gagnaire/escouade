@@ -1097,6 +1097,14 @@ La conception est `docs/TEAM-OVERSEER.md` (§3 à §6), la page de spec « L'Ove
 - **Ce qu'il lance seul** : les tickets confiés à la machine (« Confier à la machine de l'équipe » sur la carte, ou « À faire » là où la machine prend « À faire »), trois au plus à la fois ; un texte écrit par un autre membre ne part que si la règle `handoff.machineTakes` de l'équipe le permet (un administrateur par défaut). **Ce qu'il propose** (l'outil `team_propose`, et de lui-même pour un ticket interrompu) va dans la boîte « À toi » du membre ou des administrateurs, sous le jeton du bail ; la réponse est un champ que seul ce membre écrit.
 - **Les essais** : `teamoverseer_tests`, `teamoverseer_core_tests` (deux machines, un administrateur, un membre, le vrai serveur d'équipe), `server_tests` (la ligne de commande), `crates/escouade-team/tests/leases.rs` (les propositions sous le bail), `TeamProposal.test.ts`, `tests/e2e/team-overseer.spec.ts` (la fenêtre joue la machine par `ESCOUADE_TEAM_MACHINE=1` ; les prises y durent 6 s par `ESCOUADE_TEAM_TEST_CLAIM_LEASE_S` du serveur d'équipe, en build de développement seulement).
 
+### Les bornes de l'Overseer d'équipe, OE-5 (ESC-616, 2026-11-28)
+
+- **Les pièces** : `teamoverseer_bounds.rs` (pur : `Bounds::of(locks)` lit les clés `overseer.*` dans les verrous de l'équipe, `stop_of` dit pourquoi il est arrêté, les textes) ; `teamoverseer_limits.rs` (enfant de `teamoverseer_core` : `team_overseer_halt`, `team_overseer_back`, `team_overseer_holds`, `team_overseer_refusal` lu par `team_gate`, `team_overseer_settle_breakers` appelé par `settle_breakers`).
+- **Les clés `overseer.*`** sont dans la liste unique des stratégies (`escouade_policy::list`, catégorie Serveurs) : ADMX, profils et page du site régénérés par `cargo run -p escouade-policy --example generate`.
+- **Le coupe-circuit** : `What::Overseer` (`escouade-team::breaker`) devient `Locks::overseer_halt` ; posé pour un projet, il reste à part (`scoped`) et ne vaut que dans `for_project`.
+- **Les coûts** : sur une machine de l'équipe, les totaux portent toujours son membre ; la session de l'Overseer va sous le tableau `overseer` (`COST_BOARD`) ; l'écran des coûts reçoit `machines`.
+- **`escouade-server team overseer stop`** pose `stopped` dans `teams/overseer.json` ; `on` l'enlève.
+
 ### Le client navigateur, BC-1 (ESC-704, 2026-11-28) : la page servie par `escouade-server --browser`
 
 L'étude est [`BROWSER-CLIENT-STUDY.md`](BROWSER-CLIENT-STUDY.md) (ESC-655) ; la spec le décrit (« Escouade à distance › Le mode serveur », « L'API distante »). Ce ticket sert la page et tient sa surface ; la page qui se connecte (la marque lue, l'appairage, l'identité de l'appareil) est BC-2.

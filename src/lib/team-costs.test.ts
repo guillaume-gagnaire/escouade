@@ -79,6 +79,25 @@ describe('the costs of a team (TS-16)', () => {
     ]);
   });
 
+  it('names the team’s machine and its Overseer’s session, never a real member (OE-5)', () => {
+    const MACHINE = 'cd'.repeat(16);
+    const v = costsView({
+      machines: [MACHINE],
+      records: [
+        record({ member: MACHINE, project: 'overseer', cost: 0.4 }),
+        record({ member: MACHINE, cost: 2 }),
+        record({ member: null, cost: 1 }),
+      ],
+    });
+    // « par projet », the machine's member still shows: it is no person.
+    expect(dimensions(v)).toEqual(['member', 'project', 'ticket', 'model']);
+    expect(lines(v, 'member', ['2026-11-01', '2026-11-30']).map((l) => [l.label, l.cost])).toEqual([
+      [`Machine de l’équipe ${MACHINE.slice(0, 8)}`, 2.4],
+      ['Sans nom (par projet)', 1],
+    ]);
+    expect(lines(v, 'project', ['2026-11-01', '2026-11-30']).map((l) => l.label)).toContain('Overseer d’équipe');
+  });
+
   it('tells each member the team’s choice', () => {
     const v = costsView();
     expect(grainLine(v)).toBe('L’équipe ACME voit les totaux par projet : les tiens partent sans ton nom.');

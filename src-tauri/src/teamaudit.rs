@@ -321,6 +321,7 @@ pub fn killswitch_applied(
         What::Harness { id } => json!({ "harness": token(id) }),
         What::Model { id } => json!({ "model": token(id) }),
         What::Agents => json!("agents"),
+        What::Overseer => json!("overseer"),
     };
     fact(
         "killswitch.applied",

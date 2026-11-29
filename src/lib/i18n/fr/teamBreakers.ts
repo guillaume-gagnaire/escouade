@@ -5,7 +5,7 @@ import type { Tree } from '../types';
 export default {
   open: 'Coupe-circuit',
   title: 'Coupe-circuit de l’équipe',
-  lead: 'Un administrateur retire un harness, un modèle ou un plugin des projets de l’équipe, ou arrête tous ses agents : chaque poste en ligne l’applique dans la seconde, les autres à leur retour. Il ne fait que restreindre, et dure jusqu’à ce qu’un administrateur le lève. Les projets personnels ne sont jamais touchés.',
+  lead: 'Un administrateur retire un harness, un modèle ou un plugin des projets de l’équipe, arrête tous ses agents ou l’Overseer d’équipe seul : chaque poste en ligne l’applique dans la seconde, les autres à leur retour. Il ne fait que restreindre, et dure jusqu’à ce qu’un administrateur le lève. Les projets personnels ne sont jamais touchés.',
   leadMember: 'Seul un administrateur pose ou lève un coupe-circuit. Ce poste vérifie la signature de chacun et le rôle de son auteur.',
   none: 'Aucun coupe-circuit en cours.',
   active: 'En cours',
@@ -42,6 +42,7 @@ export default {
     model: 'Un modèle',
     plugin: 'Un plugin',
     agents: 'Tous les agents',
+    overseer: 'L’Overseer d’équipe',
     modelId: 'Modèle',
     pluginId: 'Plugin',
     pluginHint:
@@ -69,6 +70,7 @@ export default {
     pluginOf: 'le plugin {name}',
     pluginUninstalledOf: 'le plugin {name} (désinstallé)',
     agentsOf: 'tous les agents',
+    overseerOf: 'l’Overseer d’équipe',
   },
   scope: {
     teamOf: 'toute l’équipe {team}',
@@ -81,6 +83,8 @@ export default {
     pluginUninstall: 'Le plugin {name} est désactivé puis désinstallé sur chaque poste.',
     agents:
       'Tous les agents des projets de l’équipe s’arrêtent tout de suite, comme à la sortie de l’app : le tour en cours est perdu, chacun reprendra sa session une fois le coupe-circuit levé.',
+    overseer:
+      'L’Overseer d’équipe s’arrête seul, tout de suite, et n’ouvre plus de tour ; ses agents finissent leur tour puis s’arrêtent. Les agents des membres ne sont pas touchés. Levé, il repart et ne relance rien seul de ce que l’arrêt a interrompu.',
   },
   band: {
     asked: 'Arrêt demandé par {by} : {reason}',

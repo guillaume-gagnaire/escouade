@@ -4,7 +4,7 @@ import { defineZone } from '../types';
 export default defineZone('teamBreakers', {
   open: 'Circuit breaker',
   title: 'The team’s circuit breaker',
-  lead: 'An administrator takes a harness, a model or a plugin out of the team’s projects, or stops all its agents: each device online applies it within the second, the others when they come back. It only restricts, and lasts until an administrator lifts it. Personal projects are never touched.',
+  lead: 'An administrator takes a harness, a model or a plugin out of the team’s projects, stops all its agents or the team’s Overseer alone: each device online applies it within the second, the others when they come back. It only restricts, and lasts until an administrator lifts it. Personal projects are never touched.',
   leadMember: 'Only an administrator sets or lifts a circuit breaker. This device checks each one’s signature and its author’s role.',
   none: 'No circuit breaker in force.',
   active: 'In force',
@@ -41,6 +41,7 @@ export default defineZone('teamBreakers', {
     model: 'A model',
     plugin: 'A plugin',
     agents: 'All agents',
+    overseer: 'The team’s Overseer',
     modelId: 'Model',
     pluginId: 'Plugin',
     pluginHint:
@@ -68,6 +69,7 @@ export default defineZone('teamBreakers', {
     pluginOf: 'the plugin {name}',
     pluginUninstalledOf: 'the plugin {name} (uninstalled)',
     agentsOf: 'all agents',
+    overseerOf: 'the team’s Overseer',
   },
   scope: {
     teamOf: 'the whole team {team}',
@@ -80,6 +82,8 @@ export default defineZone('teamBreakers', {
     pluginUninstall: 'The plugin {name} is switched off, then uninstalled, on each device.',
     agents:
       'All agents of the team’s projects stop at once, as when the app quits: the turn under way is lost, each resumes its session once the circuit breaker is lifted.',
+    overseer:
+      'The team’s Overseer alone stops at once and opens no more turns; its agents finish their turn, then stop. The members’ agents are not touched. Lifted, it starts again and relaunches nothing the stop interrupted on its own.',
   },
   band: {
     asked: 'Stop asked by {by}: {reason}',

@@ -2,7 +2,7 @@
 title: "Le .escouade.yml d'équipe"
 subject: "serveur-equipe"
 sources: ["docs/TEAM-SERVER.md §6.1, §6.2, §6.5, §6.6, §15.2 (C12-B), §16 (TS-13)","crates/escouade-team/src/settings.rs","src-tauri/src/team_settings.rs, src-tauri/src/teams_settings.rs","Revue de sécurité de la 2.3 (ESC-626), constats SR3-05 et SR3-07 : corrigés par ESC-649"]
-tickets: ["ESC-471","ESC-480","ESC-493","ESC-547","ESC-532","ESC-649"]
+tickets: ["ESC-471","ESC-480","ESC-493","ESC-547","ESC-532","ESC-649","ESC-616"]
 decisions: [183,186,194,225]
 compared: null
 ---
@@ -113,6 +113,17 @@ Trois clés de l'équipe seule (le poste géré n'en a pas), lues par l'app et n
 - `costs.stopAutopilot` (restreindre) : au-delà d'un budget, le pilote auto s'arrête.
 
 Imposées (`enforced`) ou recommandées (`defaults`), elles valent pareil : la version imposée passe devant.
+
+## Les bornes de l'Overseer d'équipe (OE-5)
+
+Sept clés de la sorte « restreindre », dans la liste unique des stratégies : le moteur des couches et le verrou (`locks.rs`) les lisent et les croisent comme les autres, sans second chemin. Le poste géré peut les imposer aussi (ADMX, profil MDM, `/etc`) ; entre lui et l'équipe, la plus stricte tient. Elles ne valent qu'imposées (`enforced`) ; une valeur qui élargirait (`enabled: true`, `mayApprove: true`) est ignorée et dite.
+
+- `overseer.enabled` : `false` l'interdit sur les machines de l'équipe ;
+- `overseer.projects` : les projets où il agit, par nom ou id de journal (par défaut, ceux que la machine tient) ; hors d'eux il ne voit, ne lance ni ne propose rien ;
+- `overseer.maxAgents` : ses agents à la fois, de 1 à 64 (3 sans la clé) ; le plus bas tient ;
+- `overseer.budget` : en dollars par mois, ses agents et lui (un compte à forfait compté en équivalent API) ; sans la clé, les budgets de `costs.budgets` suffisent ;
+- `overseer.model`, `overseer.engines` : ses modèles et ses harness permis, croisés avec `harnesses.allowedModels` et `harnesses.allowed` de l'équipe ; un modèle se reconnaît par son id ou sa famille (`haiku`) ;
+- `overseer.mayApprove` : `false`, il ne valide, ne fusionne, ne pousse, ne pose de tag ni ne publie jamais, même sous la consigne d'un administrateur.
 
 ## Les passages vers la machine de l'équipe (SR3-05)
 

@@ -6,6 +6,7 @@ To write an entry: one or two short sentences, for a human reader. What they can
 
 ## [Unreleased]
 
+- Team server: the team’s Overseer has its bounds. The team’s budgets stop it as they stop the autopilot, its costs show under “Team’s machine” and “Team’s Overseer”, and the team’s file bounds its projects, its agents at once, its budget, its models and whether it may approve. The circuit breaker can stop it alone, without touching the members’ agents, and `escouade-server team overseer stop` stops it on the machine.
 - Server mode: `escouade-server --browser` also serves the phone’s app at `/m/`, to install without a store (PWA) from your server’s domain. It pairs by a key of the browser, opens offline on its last state and asks for the phone’s lock before each answer that makes an agent act; notifications stay with the store app.
 - Server mode: a Settings › SSH keys page manages the server’s keys without a terminal. You generate or import a key, copy its public key for GitHub or GitLab, add a host after seeing its fingerprint, write the config by host (jump host, private network) in a form, then test the connection.
 - Server mode and team server: the site’s documentation deploys them on Coolify step by step, from the SSH account reserved for the tunnel on the host to the token that creates the team, with the pairing from the container’s terminal, the harnesses installed from Escouade, what survives a restart and the common errors.
