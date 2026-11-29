@@ -1191,7 +1191,7 @@ fn program(tool: Tool) -> (PathBuf, Vec<String>) {
         }
     }
     // Beside the system's `ssh` (Windows's OpenSSH in System32), else by the PATH.
-    let ssh = crate::servers::tunnel::Ssh::system().program;
+    let ssh = system_ssh();
     let found = match tool {
         Tool::Ssh => ssh,
         _ => {
@@ -1208,6 +1208,24 @@ fn program(tool: Tool) -> (PathBuf, Vec<String>) {
         }
     };
     (found, Vec::new())
+}
+
+/// OpenSSH of the system: under Windows, `System32\OpenSSH\ssh.exe` when it is there (not Git's, which a `PATH` would
+/// put first); elsewhere `ssh` of the `PATH`. The same as the tunnel's (`servers::tunnel`), which a build without the
+/// desktop (`escouade-server`) does not have.
+fn system_ssh() -> PathBuf {
+    #[cfg(windows)]
+    {
+        let root = std::env::var_os("SystemRoot").unwrap_or_else(|| "C:\\Windows".into());
+        let p = PathBuf::from(root)
+            .join("System32")
+            .join("OpenSSH")
+            .join("ssh.exe");
+        if p.is_file() {
+            return p;
+        }
+    }
+    PathBuf::from("ssh")
 }
 
 /// `tool` run with `args` and the variables `env`, its input closed, stopped past 25 s.
