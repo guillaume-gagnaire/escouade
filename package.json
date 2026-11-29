@@ -7,7 +7,8 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "build:web": "vite build -c vite.web.config.ts",
+    "build:web": "vite build -c vite.web.config.ts && npm run build:pwa",
+    "build:pwa": "vite build -c apps/mobile/vite.config.ts --mode pwa",
     "check": "svelte-check --tsconfig ./tsconfig.json",
     "test": "vitest run",
     "tauri": "tauri",

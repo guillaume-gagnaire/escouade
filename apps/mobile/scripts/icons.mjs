@@ -8,6 +8,9 @@
 //   values/ic_launcher_background.xml, the tile's teal), the legacy square and round icons, the launch screens.
 // - Google Play: the 512 icon, full bleed (Play rounds it), and the 1024 × 500 feature graphic, a PNG without alpha,
 //   in French and in English, into apps/mobile/store/graphics/play/.
+// - The PWA (ESC-5, served by escouade-server at /m/): the logo at 192 and 512 (`any`), the maskable 512 (the teal over
+//   the whole square, the glyph inside the 80 % of its safe zone) and the 180 of iOS's home screen (full bleed,
+//   opaque), into apps/mobile/pwa/icons/. `--pwa` draws these alone.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -19,6 +22,7 @@ const MOBILE = path.join(ROOT, 'apps', 'mobile');
 const RES = path.join(MOBILE, 'android', 'app', 'src', 'main', 'res');
 const ASSETS = path.join(MOBILE, 'ios', 'App', 'App', 'Assets.xcassets');
 const PLAY = path.join(MOBILE, 'store', 'graphics', 'play');
+const PWA = path.join(MOBILE, 'pwa', 'icons');
 const FONT = path.join(ROOT, 'node_modules', '@fontsource-variable', 'inter', 'files', 'inter-latin-wght-normal.woff2');
 
 /** The app's dark panel (src/app.css, `--panel`), under the launch screens and the feature graphic. */
@@ -45,6 +49,8 @@ const DRAWINGS = {
   foreground: svg(108, glyph(72 / 84, 54, 54)),
   /** The legacy icon: the logo itself. */
   square: svg(100, TILE + GLYPH),
+  /** The PWA's maskable icon: the teal over the whole square, the glyph within the safe zone (80 %). */
+  maskable: svg(100, `<rect width="100" height="100" fill="${TEAL}" />${glyph(0.8)}`),
   /** The legacy round icon: a teal disc, the glyph as on the tile. */
   round: svg(100, `<circle cx="50" cy="50" r="46" fill="${TEAL}" />${GLYPH}`),
 };
@@ -79,7 +85,26 @@ const launch = (width, height) => {
   return `<div style="width:${width}px;height:${height}px;background:${PANEL};display:grid;place-items:center">${square(DRAWINGS.square, n)}</div>`;
 };
 
+/** The PWA's icons (ESC-5). */
+async function pwaIcons() {
+  await draw(path.join(PWA, 'icon-192.png'), 192, 192, square(DRAWINGS.square, 192), true);
+  await draw(path.join(PWA, 'icon-512.png'), 512, 512, square(DRAWINGS.square, 512), true);
+  await draw(path.join(PWA, 'maskable-512.png'), 512, 512, square(DRAWINGS.maskable, 512));
+  await draw(path.join(PWA, 'apple-touch-icon-180.png'), 180, 180, square(DRAWINGS.bleed, 180));
+}
+
+if (process.argv.includes('--pwa')) {
+  try {
+    await pwaIcons();
+  } finally {
+    await browser.close();
+  }
+  console.log('written: the PWA icons');
+  process.exit(0);
+}
+
 try {
+  await pwaIcons();
   // Android: the icons of each density, the launch screens of each orientation.
   for (const dir of fs.readdirSync(RES).filter((d) => d.startsWith('mipmap-') && !d.includes('anydpi'))) {
     for (const [name, drawing, transparent] of [
@@ -131,4 +156,4 @@ try {
 } finally {
   await browser.close();
 }
-console.log('written: the Android and iOS icons and launch screens, and the images of Google Play');
+console.log('written: the Android and iOS icons and launch screens, the images of Google Play and the PWA icons');

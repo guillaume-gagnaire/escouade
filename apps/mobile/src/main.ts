@@ -12,6 +12,10 @@ import { back, followHistory, goTab, tabOf } from './lib/nav.svelte';
 import { allSpaces } from './lib/paired';
 import { onSpacesChanged } from './lib/pairing.svelte';
 import { pauseSpaces, resumeSpaces, startSpaces } from './lib/phone-spaces.svelte';
+import { startPwa } from './lib/pwa/client.svelte';
+import { watchInstall } from './lib/pwa/install.svelte';
+import { pwa } from './lib/pwa/mode';
+import { watchNetwork } from './lib/pwa/network.svelte';
 
 const platform = platformOf();
 const theme = systemTheme();
@@ -24,9 +28,16 @@ followSystemTheme((next) => {
 // The views over every space take Escouade's teal (src/lib/theme.ts), as « Partout » on the desktop.
 applyTheme(null);
 
-startSpaces(allSpaces());
-// A space paired or removed (MO-4): the connections opened again.
-onSpacesChanged(() => startSpaces(allSpaces()));
+if (pwa) {
+  // The PWA (ESC-5): its one server, by the browser's key; its shell offline, its offer to install.
+  watchNetwork();
+  watchInstall();
+  void startPwa();
+} else {
+  startSpaces(allSpaces());
+  // A space paired or removed (MO-4): the connections opened again.
+  onSpacesChanged(() => startSpaces(allSpaces()));
+}
 // In the background, no connection, and nothing of a request kept in memory (M13).
 onForeground((active) => {
   if (active) resumeSpaces();

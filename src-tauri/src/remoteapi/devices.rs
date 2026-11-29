@@ -314,12 +314,14 @@ impl Devices {
     }
 
     /// A new browser's device named `name` (BC-2), paired from `paired_by`, of the key `browser`: no token, nothing
-    /// kept in the keychain; the scope of a computer (the page is the whole interface).
+    /// kept in the keychain; the scope of a computer (the page is the whole interface), or a phone's (the phone's app
+    /// served as a PWA, ESC-5: `scope` is what the page asked, never more than its code's).
     pub fn add_browser(
         &self,
         name: &str,
         paired_by: Option<&str>,
         browser: BrowserKey,
+        scope: Scope,
     ) -> Result<Device> {
         let name = name.trim();
         if name.is_empty() {
@@ -331,7 +333,7 @@ impl Devices {
             created_at: now_ms(),
             last_seen: None,
             paired_by: paired_by.map(str::to_string),
-            scope: Scope::Computer,
+            scope,
             browser: Some(browser),
         };
         self.change(|known| known.push((device.clone(), String::new(), false)))?;

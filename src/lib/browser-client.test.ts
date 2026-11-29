@@ -265,6 +265,37 @@ describe('the browser’s page as a client', () => {
     await expect(m.client.dropServiceWorkers()).resolves.toBe(0);
   });
 
+  it("keeps Escouade's own service worker (the phone's app's, /m/sw.js of scope /m/), and drops one that only looks like it", async () => {
+    const worker = (url: string) => ({ scriptURL: url }) as ServiceWorker;
+    const ours = {
+      scope: `${ORIGIN}/m/`,
+      active: worker(`${ORIGIN}/m/sw.js`),
+      waiting: null,
+      installing: null,
+      unregister: vi.fn(async () => true),
+    };
+    const wider = {
+      scope: `${ORIGIN}/`,
+      active: worker(`${ORIGIN}/m/sw.js`),
+      waiting: null,
+      installing: null,
+      unregister: vi.fn(async () => true),
+    };
+    const other = {
+      scope: `${ORIGIN}/m/`,
+      active: worker(`${ORIGIN}/m/sw.js`),
+      waiting: worker(`${ORIGIN}/evil.js`),
+      installing: null,
+      unregister: vi.fn(async () => true),
+    };
+    m.workers.registered.push(ours, wider, other);
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await expect(m.client.dropServiceWorkers()).resolves.toBe(2);
+    expect(ours.unregister).not.toHaveBeenCalled();
+    expect(wider.unregister).toHaveBeenCalledTimes(1);
+    expect(other.unregister).toHaveBeenCalledTimes(1);
+  });
+
   it('keeps its key when a challenge is answered too late, and tries again', async () => {
     const { keys } = await m.identity.newKeys();
     await m.store.put({ device: 'dev-1', name: 'Tablette', keys, origin: ORIGIN, at: 1 });

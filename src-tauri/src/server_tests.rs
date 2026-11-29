@@ -569,6 +569,7 @@ async fn pair(addr: SocketAddr, code: &str, name: &str) -> ToClient {
             key: None,
             public_key: None,
             browser: None,
+            scope: None,
         },
     )
     .await;
@@ -1808,6 +1809,7 @@ async fn a_browser_pairs_by_its_key_and_proves_itself_and_the_log_says_neither_c
             key: None,
             public_key: Some(key.spki()),
             browser: Some("Chromium".into()),
+            scope: None,
         },
     )
     .await;

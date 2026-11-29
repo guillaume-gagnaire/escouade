@@ -410,6 +410,7 @@ async fn a_peer_paired_as_a_device_takes_that_devices_token_alone() {
             key: None,
             public_key: None,
             browser: None,
+            scope: None,
         },
     )
     .await;
@@ -957,6 +958,7 @@ async fn paired_phone(h: &Headless, name: &str) -> (Phone, String, String, Strin
             key: None,
             public_key: None,
             browser: None,
+            scope: None,
         },
     )
     .await;
@@ -1148,6 +1150,7 @@ async fn paired_by_qr(h: &Headless) -> (crate::phone::QrPayload, String, String,
             key: Some(mine_public),
             public_key: None,
             browser: None,
+            scope: None,
         },
     )
     .await;
@@ -1378,6 +1381,7 @@ async fn a_phone_s_key_that_is_none_leaves_the_code_waiting() {
                 key: Some(key.into()),
                 public_key: None,
                 browser: None,
+                scope: None,
             },
         )
         .await;

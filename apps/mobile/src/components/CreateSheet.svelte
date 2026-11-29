@@ -11,6 +11,8 @@
   import { keptSpaces } from '../lib/paired';
   import { openPairing, removeSpace } from '../lib/pairing.svelte';
   import { phone } from '../lib/phone-spaces.svelte';
+  import PwaManage from './pwa/PwaManage.svelte';
+  import { pwa } from '../lib/pwa/mode';
 
   let sheet = $state<HTMLElement>();
   let confirming = $state<string | null>(null);
@@ -79,29 +81,34 @@
       </li>
     {/each}
   </ul>
-  <h3 class="sub">{t('mobile.manage.title')}</h3>
-  <ul class="spaces">
-    {#each phone.spaces as s (s.id)}
-      <li class="space">
-        <span class="k"><Icon name={s.here ? 'monitor' : 'remote'} size={18} /></span>
-        {#if confirming === s.id}
-          <span class="tx"><span class="ht" role="alert">{t('mobile.manage.confirm', { name: s.name })}</span></span>
-          <button type="button" class="rm danger" disabled={removing} onclick={() => remove(s.id)}>{t('mobile.manage.confirmYes')}</button>
-        {:else}
-          <span class="tx"><span class="tt">{s.name}</span></span>
-          {#if kept.has(s.id)}
-            <button
-              type="button"
-              class="rm"
-              aria-label={t('mobile.manage.removeLabel', { name: s.name })}
-              onclick={() => (confirming = s.id)}>{t('mobile.manage.remove')}</button
+  {#if pwa}
+    <PwaManage />
+  {:else}
+    <h3 class="sub">{t('mobile.manage.title')}</h3>
+    <ul class="spaces">
+      {#each phone.spaces as s (s.id)}
+        <li class="space">
+          <span class="k"><Icon name={s.here ? 'monitor' : 'remote'} size={18} /></span>
+          {#if confirming === s.id}
+            <span class="tx"><span class="ht" role="alert">{t('mobile.manage.confirm', { name: s.name })}</span></span>
+            <button type="button" class="rm danger" disabled={removing} onclick={() => remove(s.id)}>{t('mobile.manage.confirmYes')}</button
             >
+          {:else}
+            <span class="tx"><span class="tt">{s.name}</span></span>
+            {#if kept.has(s.id)}
+              <button
+                type="button"
+                class="rm"
+                aria-label={t('mobile.manage.removeLabel', { name: s.name })}
+                onclick={() => (confirming = s.id)}>{t('mobile.manage.remove')}</button
+              >
+            {/if}
           {/if}
-        {/if}
-      </li>
-    {/each}
-  </ul>
-  <button type="button" class="add" onclick={pairAnother}><Icon name="plus" size={18} />{t('mobile.manage.add')}</button>
+        </li>
+      {/each}
+    </ul>
+    <button type="button" class="add" onclick={pairAnother}><Icon name="plus" size={18} />{t('mobile.manage.add')}</button>
+  {/if}
 </div>
 
 <style>

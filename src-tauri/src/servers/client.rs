@@ -181,6 +181,7 @@ pub async fn pair(
             key: None,
             public_key: None,
             browser: None,
+            scope: None,
         },
     )
     .await?;

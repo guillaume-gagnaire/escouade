@@ -122,12 +122,68 @@ ${printed}`);
 export const stoppedAgent = (space: TestSpace): Promise<void> => stopAgent(space.call, space.root);
 
 /** A project of the space (its repository in the test's folder). */
-export const projectOf = (space: TestSpace, name?: string, color?: string): Promise<{ id: string }> =>
+export const projectOf = (space: Pick<TestSpace, 'call' | 'root'>, name?: string, color?: string): Promise<{ id: string }> =>
   makeProject(space.call, space.root, name, color);
 
 /** An agent of the project told the text: the fake claude plays what it names (« permission », « question »…). */
-export const agentTold = (space: TestSpace, project: { id: string }, text: string): Promise<{ id: string }> =>
+export const agentTold = (space: Pick<TestSpace, 'call' | 'root'>, project: { id: string }, text: string): Promise<{ id: string }> =>
   agentSaying(space.call, project, text);
 
 /** What waits on a demo's space (MO-5): a permission, thirty lines, a question, a plan, a request with renders and a PDF. */
 export const demo = (space: TestSpace): Promise<void> => demoSpace(space.call, space.root);
+
+/** The PWA's server (ESC-5): an `escouade-server --browser` of the test's, which serves the app at /m/. */
+export interface PwaSpace {
+  server: BareServer;
+  /** The app's address: `http://localhost:<port>/m/` (a domain: WebAuthn takes no IP address as its `rpId`). */
+  url: string;
+  root: string;
+  data: string;
+  pairCode(): string;
+  call<T = unknown>(cmd: string, args?: Record<string, unknown>): Promise<T>;
+  stop(): Promise<void>;
+}
+
+/** The server of the PWA's e2e, on the worktree's port (base + 6), its browser's page on (`ESCOUADE_SERVER_BROWSER`). */
+export async function startPwaSpace(): Promise<PwaSpace> {
+  if (!fs.existsSync(SERVER))
+    throw new Error(
+      `build the server first: npm run build:web, then cargo build --bin escouade-server with ESCOUADE_WEB_DIST=dist-web (missing ${SERVER})`,
+    );
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'escouade-pwa-e2e-'));
+  const prepared = prepareServer(root);
+  const data: string = prepared.data;
+  const env = { ...prepared.env, ESCOUADE_SERVER_BROWSER: '1' };
+  const server = await startBareServer(SERVER, data, env, PWA_PORT);
+  let api: Awaited<ReturnType<typeof apiClient>> | null = null;
+  try {
+    const token = await pairPhone(SERVER, data, env, server.port);
+    api = await apiClient(`ws://127.0.0.1:${server.port}/remote`, token);
+    const own = api;
+    return {
+      server,
+      url: `http://localhost:${server.port}/m/`,
+      root,
+      data,
+      pairCode: () => {
+        const printed = execFileSync(SERVER, ['pair', '--data-dir', data], { env, encoding: 'utf8', timeout: 60_000 });
+        const code = /([A-Z2-9]{4}-[A-Z2-9]{4})/.exec(printed)?.[1];
+        if (!code) throw new Error(`escouade-server pair printed no code:\n${printed}`);
+        return code;
+      },
+      call: own.call,
+      stop: async () => {
+        own.close();
+        await server.stop();
+        await removeLater(root);
+      },
+    };
+  } catch (e) {
+    api?.close();
+    await server.stop();
+    throw e;
+  }
+}
+
+/** The port of the PWA's server: base + 6 (0, a free one, without a base). */
+export const PWA_PORT = BASE ? BASE + 6 : 0;

@@ -174,7 +174,9 @@ describe('the bundle of the browser', () => {
     const names = (webConfig.plugins ?? []).flat().map((p: unknown) => (p && typeof p === 'object' && 'name' in p ? p.name : ''));
     expect(names).toEqual(expect.arrayContaining(['escouade-tauri-stubs', 'escouade-no-tauri-in-bundle', 'vite-plugin-svelte']));
     const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')) as { scripts: Record<string, string> };
-    expect(pkg.scripts['build:web']).toBe('vite build -c vite.web.config.ts');
+    // Then the phone's app as a PWA, into dist-web/m/ (ESC-5), after the page that empties dist-web/.
+    expect(pkg.scripts['build:web']).toBe('vite build -c vite.web.config.ts && npm run build:pwa');
+    expect(pkg.scripts['build:pwa']).toBe('vite build -c apps/mobile/vite.config.ts --mode pwa');
     expect(fs.readFileSync(path.join(ROOT, '.gitignore'), 'utf8')).toMatch(/^dist-web$/m);
   });
 });

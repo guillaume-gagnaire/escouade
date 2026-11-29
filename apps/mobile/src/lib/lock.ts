@@ -9,18 +9,25 @@
  * - **A failure or a cancel changes nothing**: `false`, the request stays open, the gesture is made again.
  * - **In a browser** (the e2e), the plugin's web side stands for it: `window.__ESCOUADE_LOCK__` says what the system
  *   answers.
+ * - **In the PWA** (ESC-5), never the plugin's web side (it would always say yes): WebAuthn with the phone's
+ *   authenticator, `userVerification: "required"` (`pwa/webauthn.ts`).
  */
 
 import { EscouadeMobile, type EscouadeMobilePlugin, type LockState } from '@escouade/capacitor-mobile';
+import { pwa } from './pwa/mode';
+import { webAuthnLock } from './pwa/webauthn';
 
 type Lock = Pick<EscouadeMobilePlugin, 'unlock' | 'lockState'>;
 
+/** The lock of this build: the system's through the app's plugin, or WebAuthn in the PWA. */
+const own = (): Lock => (pwa ? webAuthnLock : EscouadeMobile);
+
 /** The plugin the lock goes through: the app's, or a test's. */
-let plugin: Lock = EscouadeMobile;
+let plugin: Lock = own();
 
 /** A test's plugin in place of the app's; the app's again with none. */
 export function useLock(fake: Lock | null): void {
-  plugin = fake ?? EscouadeMobile;
+  plugin = fake ?? own();
 }
 
 /**

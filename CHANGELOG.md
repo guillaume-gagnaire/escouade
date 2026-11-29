@@ -6,6 +6,7 @@ Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. 
 
 ## [Non publié]
 
+- Mode serveur : `escouade-server --browser` sert aussi l’app du téléphone à `/m/`, à installer sans store (PWA) depuis le domaine de ton serveur. Elle s’appaire par une clé du navigateur, s’ouvre hors ligne sur son dernier état et demande le verrou du téléphone avant chaque réponse qui fait agir un agent ; les notifications restent à l’app des stores.
 - Mode serveur : une page Réglages › Clés SSH gère les clés du serveur sans terminal. Tu génères ou importes une clé, copies sa clé publique pour GitHub ou GitLab, ajoutes un hôte après avoir vu son empreinte, écris la config par hôte (bastion, réseau privé) dans un formulaire, puis testes la connexion.
 - Mode serveur et serveur d’équipe : la documentation du site les déploie sur Coolify pas à pas, du compte SSH réservé au tunnel sur l’hôte jusqu’au jeton qui crée l’équipe, avec l’appairage depuis le terminal du conteneur, les harness installés depuis Escouade, ce qui survit à un redémarrage et les erreurs courantes.
 - Réseau privé : dans l’image Docker du serveur, Maven, Gradle et les programmes qui ignorent les proxys atteignent aussi les hôtes du réseau de l’entreprise, par leur nom, le certificat vérifié de bout en bout (`ESCOUADE_SERVER_GATE_LOOPBACK`). `escouade-server gate-hosts` donne les lignes `extra_hosts` à coller dans le Compose.

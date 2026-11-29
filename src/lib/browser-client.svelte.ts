@@ -33,6 +33,7 @@ import {
   type KeyStore,
   type Purpose,
 } from './poste/identity';
+import { dropForeignWorkers } from './service-worker';
 import { attachRemote, pageSocketUrl, RemoteTransport, remoteTransport, type RemoteLink, type Socket } from './transport';
 
 /** Where the page stands as a client of its server. */
@@ -126,22 +127,15 @@ function connectWith(id: Identity): void {
   }
 }
 
-/** At the start of the page served: its device, or the pairing. */
-/** Every service worker of the page's origin unregistered: the page has none (BC-2). How many there were. */
+/**
+ * Every service worker of the page's origin unregistered but Escouade's own (BC-2; ESC-5: the phone's app's, `/m/sw.js`
+ * of scope `/m/`, which never serves this page). How many there were.
+ */
 export async function dropServiceWorkers(): Promise<number> {
-  const workers = D().workers;
-  if (!workers) return 0;
-  try {
-    const all = await workers.getRegistrations();
-    await Promise.all(all.map((r) => r.unregister().catch(() => false)));
-    if (all.length) console.warn(`escouade: ${all.length} service worker(s) of this origin unregistered: the page has none`);
-    return all.length;
-  } catch {
-    // Not allowed here (a private window): there is none to fear either.
-    return 0;
-  }
+  return dropForeignWorkers(D().workers, D().origin);
 }
 
+/** At the start of the page served: its device, or the pairing. */
 export async function startBrowserClient(): Promise<void> {
   await dropServiceWorkers();
   if (!D().supported) {

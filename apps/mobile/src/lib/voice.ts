@@ -10,6 +10,7 @@
 import { locale } from '$shared/lib/i18n';
 import type { Attachment } from '$shared/lib/types';
 import { EscouadeMobile, type EscouadeMobilePlugin } from '@escouade/capacitor-mobile';
+import { pwa } from './pwa/mode';
 
 type Voice = Pick<EscouadeMobilePlugin, 'dictate' | 'stopDictation' | 'openFile'>;
 let plugin: Voice = EscouadeMobile;
@@ -21,6 +22,8 @@ export function useVoice(fake: Voice | null): void {
 
 /** What the system heard, or null (cancelled, nothing heard, no dictation on this phone). */
 export async function dictate(): Promise<string | null> {
+  // The PWA (ESC-5) has no dictation of its own: the keyboard's, never the browser's recognition (M9).
+  if (pwa) return null;
   try {
     const { text } = await plugin.dictate({ lang: locale.ui === 'en' ? 'en-US' : 'fr-FR' });
     return text.trim() || null;

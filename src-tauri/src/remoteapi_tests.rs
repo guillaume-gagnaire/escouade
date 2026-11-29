@@ -1960,6 +1960,7 @@ async fn pair(
         key: None,
         public_key: None,
         browser: None,
+        scope: None,
     })
     .await;
     match parse(&c.recv().await.expect("an answer to the pairing")) {
@@ -2257,6 +2258,7 @@ async fn pair_answer(api: &RemoteApi, code: &str) -> ToClient {
         key: None,
         public_key: None,
         browser: None,
+        scope: None,
     })
     .await;
     parse(&c.recv().await.expect("an answer to the pairing")).expect("a message of the protocol")
@@ -2282,6 +2284,7 @@ async fn pair_from(api: &Arc<RemoteApi>, from: std::net::IpAddr, code: &str) -> 
             key: None,
             public_key: None,
             browser: None,
+            scope: None,
         })
         .unwrap(),
     ))
@@ -2590,6 +2593,7 @@ fn pair_message(code: &str) -> ToServer {
         key: None,
         public_key: None,
         browser: None,
+        scope: None,
     }
 }
 
@@ -3720,6 +3724,7 @@ fn browser_pair(code: &str, key: &TestKey) -> ToServer {
         key: None,
         public_key: Some(key.spki()),
         browser: Some("Chromium".into()),
+        scope: None,
     }
 }
 
@@ -4195,6 +4200,249 @@ async fn installing_a_harness_is_a_computer_s_and_refused_to_a_phone_by_its_scop
     assert_eq!(code_of(&refused), None, "{refused:?}");
     assert!(format!("{refused:?}").contains("plugin"), "{refused:?}");
     h.stop();
+}
+
+// ---------- ESC-5: the phone's app as a PWA, at /m/ of the browser's page ----------
+
+const TEST_APP_INDEX: &str = "<!doctype html><html><head><style id=\"escouade-style-nonce\"></style>\
+    <link rel=\"manifest\" href=\"/m/manifest.webmanifest\" />\
+    <script type=\"module\" crossorigin src=\"/m/assets/phone-1.js\"></script></head><body></body></html>";
+const TEST_APP_WORKER: &str = "// escouade's shell\nself.addEventListener('fetch', () => {});";
+
+/// The page of `test_page()`, with the phone's app: its index, a script, its manifest and its service worker.
+fn test_page_with_app() -> Arc<remoteapi::page::Page> {
+    Arc::new(
+        remoteapi::page::Page::new([
+            ("index.html".to_string(), gz(TEST_INDEX.as_bytes())),
+            ("assets/app-1.js".to_string(), gz(TEST_APP.as_bytes())),
+            ("m/index.html".to_string(), gz(TEST_APP_INDEX.as_bytes())),
+            (
+                "m/assets/phone-1.js".to_string(),
+                gz(b"console.log('phone')"),
+            ),
+            (
+                "m/manifest.webmanifest".to_string(),
+                gz(b"{\"name\":\"Escouade\",\"scope\":\"/m/\"}"),
+            ),
+            ("m/sw.js".to_string(), gz(TEST_APP_WORKER.as_bytes())),
+        ])
+        .unwrap(),
+    )
+}
+
+fn get_raw(path: &str, extra: &str) -> String {
+    format!("GET {path} HTTP/1.1\r\nHost: {PAGE_HOST}\r\n{extra}\r\n")
+}
+
+/// The directive `name` of a policy, its values.
+fn directive<'a>(csp: &'a str, name: &str) -> Vec<&'a str> {
+    csp.split("; ")
+        .find_map(|d| d.strip_prefix(name).and_then(|r| r.strip_prefix(' ')))
+        .map(|v| v.split(' ').collect())
+        .unwrap_or_default()
+}
+
+/// The phone's app is served at `/m/` alone (`/m` leads there, `/m/index.html` is no other address), with the page's
+/// headers and a nonce of its own, without the mark of the browser's page; its manifest has its type. Its pages may
+/// start its service worker and its `assets/` alone (`worker-src`), the browser's page keeps the window's.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_phone_s_app_is_served_at_m_with_its_manifest_and_its_own_worker_src() {
+    let (_dir, _h, api, _token) = served("remote-pwa-routes").await;
+    api.serve_page(Some(test_page_with_app()));
+    let a = raw_answer(&api, Via::Loopback, &get_raw("/m/", ""))
+        .await
+        .unwrap();
+    assert_eq!(a.status, 200);
+    assert_eq!(a.header("content-type"), Some("text/html; charset=utf-8"));
+    assert_eq!(a.header("cache-control"), Some("no-cache"));
+    let csp = a.header("content-security-policy").unwrap().to_string();
+    let nonce = style_nonce(&csp);
+    let body = String::from_utf8(a.body.clone()).unwrap();
+    assert!(
+        body.contains(&format!(
+            "<style nonce=\"{nonce}\" id=\"escouade-style-nonce\">"
+        )),
+        "{body}"
+    );
+    assert!(!body.contains("escouade-served"), "{body}");
+    assert_eq!(
+        directive(&csp, "worker-src"),
+        [
+            "http://127.0.0.1:8765/m/sw.js",
+            "http://127.0.0.1:8765/m/assets/"
+        ]
+    );
+    assert_eq!(
+        directive(&csp, "connect-src"),
+        ["'self'", "blob:", "data:", "ws://127.0.0.1:8765"]
+    );
+    assert_eq!(
+        a.header("permissions-policy"),
+        Some(remoteapi::page::PERMISSIONS)
+    );
+    assert!(a.header("service-worker-allowed").is_none());
+    // The browser's page keeps the window's workers.
+    let a = raw_answer(&api, Via::Loopback, &get_raw("/", ""))
+        .await
+        .unwrap();
+    let csp = a.header("content-security-policy").unwrap().to_string();
+    assert_eq!(directive(&csp, "worker-src"), ["'self'", "blob:"]);
+    // `/m` leads to `/m/`; its index has no other name.
+    let a = raw_answer(&api, Via::Loopback, &get_raw("/m", ""))
+        .await
+        .unwrap();
+    assert_eq!(a.status, 308);
+    assert_eq!(a.header("location"), Some("/m/"));
+    for path in ["/m/index.html", "/m/nothing.js", "/M/"] {
+        let a = raw_answer(&api, Via::Loopback, &get_raw(path, ""))
+            .await
+            .unwrap();
+        assert_eq!(a.status, 404, "{path}");
+    }
+    // Its manifest and its files.
+    let a = raw_answer(&api, Via::Loopback, &get_raw("/m/manifest.webmanifest", ""))
+        .await
+        .unwrap();
+    assert_eq!(a.status, 200);
+    assert_eq!(a.header("content-type"), Some("application/manifest+json"));
+    let csp = a.header("content-security-policy").unwrap().to_string();
+    assert_eq!(directive(&csp, "worker-src").len(), 2, "{csp}");
+    let a = raw_answer(&api, Via::Loopback, &get_raw("/m/assets/phone-1.js", ""))
+        .await
+        .unwrap();
+    assert_eq!(a.status, 200);
+    assert_eq!(
+        a.header("cache-control"),
+        Some("public, max-age=31536000, immutable")
+    );
+    // Behind a proxy in https, the workers are the name's.
+    assert_eq!(
+        directive(
+            &remoteapi::page::policy_for("N", "wss://escouade.example.org", &[], true),
+            "worker-src"
+        ),
+        [
+            "https://escouade.example.org/m/sw.js",
+            "https://escouade.example.org/m/assets/"
+        ]
+    );
+    // A page without the app: `/m/` is no page.
+    api.serve_page(Some(test_page()));
+    let a = raw_answer(&api, Via::Loopback, &get_raw("/m/", ""))
+        .await
+        .unwrap();
+    assert_eq!(a.status, 404);
+}
+
+/// The one service worker of the origin is Escouade's: `/m/sw.js` exactly, its bytes those of the binary, allowed
+/// `/m/` and no wider, revalidated each time. Every other script asked as a service worker (another path, another
+/// spelling of it, a query, a page without the app) gets the one that unregisters, kept nowhere.
+#[tokio::test(flavor = "multi_thread")]
+async fn only_escouade_s_service_worker_is_served_and_any_other_unregisters() {
+    let (_dir, _h, api, _token) = served("remote-pwa-sw").await;
+    api.serve_page(Some(test_page_with_app()));
+    let script = "Service-Worker: script\r\n";
+    let a = raw_answer(&api, Via::Loopback, &get_raw("/m/sw.js", script))
+        .await
+        .unwrap();
+    assert_eq!(a.status, 200);
+    assert_eq!(String::from_utf8_lossy(&a.body), TEST_APP_WORKER);
+    assert_eq!(a.header("service-worker-allowed"), Some("/m/"));
+    assert_eq!(a.header("cache-control"), Some("no-cache"));
+    assert_eq!(
+        a.header("content-type"),
+        Some("text/javascript; charset=utf-8")
+    );
+    assert!(a.header("content-security-policy").is_some());
+    for path in [
+        "/m/sw.js?v=2",
+        "/sw.js",
+        "/m/assets/phone-1.js",
+        "/m//sw.js",
+        "/M/sw.js",
+        "/m/sw.js/",
+        "/m/manifest.webmanifest",
+        "/",
+        "/m/",
+    ] {
+        let a = raw_answer(&api, Via::Loopback, &get_raw(path, script))
+            .await
+            .unwrap();
+        assert_eq!(a.status, 200, "{path}");
+        assert_eq!(
+            String::from_utf8_lossy(&a.body),
+            remoteapi::page::SERVICE_WORKER_GONE,
+            "{path}"
+        );
+        assert!(a.header("service-worker-allowed").is_none(), "{path}");
+        assert_eq!(a.header("cache-control"), Some("no-store"), "{path}");
+    }
+    // A page without the app has no service worker at all.
+    api.serve_page(Some(test_page()));
+    let a = raw_answer(&api, Via::Loopback, &get_raw("/m/sw.js", script))
+        .await
+        .unwrap();
+    assert_eq!(
+        String::from_utf8_lossy(&a.body),
+        remoteapi::page::SERVICE_WORKER_GONE
+    );
+    // The names are checked first, as for any request of the page.
+    api.serve_page(Some(test_page_with_app()));
+    let a = raw_answer(
+        &api,
+        Via::Loopback,
+        "GET /m/sw.js HTTP/1.1\r\nHost: evil.example\r\nService-Worker: script\r\n\r\n",
+    )
+    .await
+    .unwrap();
+    assert_eq!(a.status, 403);
+}
+
+/// The phone's app pairs its browser's key with a phone's scope (as the app of the stores): it connects by its signed
+/// challenge, is served the phone's commands, and refused a computer's by its scope. Without a scope asked, a
+/// browser's page stays a computer.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_phone_s_app_pairs_its_browser_s_key_with_a_phone_s_scope() {
+    let (_dir, h, api, _token) = browser_api("remote-pwa-scope", Default::default()).await;
+    api.serve_page(Some(test_page_with_app()));
+    let key = TestKey::new();
+    let code = remoteapi::pairing::create(&h.core.data, crate::model::now_ms()).unwrap();
+    let mut ws = page_ws(&api, PAGE_ORIGIN, &[]).await;
+    let mut pair = browser_pair(&code.text, &key);
+    if let ToServer::Pair { scope, .. } = &mut pair {
+        *scope = Some(remoteapi::Scope::Phone);
+    }
+    let device = match answer(&mut ws, &pair).await {
+        ToClient::Paired { device, token, .. } => {
+            assert!(token.is_empty());
+            device
+        }
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(device.scope, remoteapi::Scope::Phone);
+    assert!(device.browser.is_some());
+    let mut ws = page_ws(&api, PAGE_ORIGIN, &[]).await;
+    let challenge = challenge_of(&mut ws, &device.id, false).await;
+    let welcome = answer(
+        &mut ws,
+        &proof_of(&key, Purpose::Connect, &challenge, PAGE_ORIGIN, &device.id),
+    )
+    .await;
+    assert!(matches!(welcome, ToClient::Welcome { .. }), "{welcome:?}");
+    let call = |id: u64, cmd: &str| ToServer::Call {
+        id,
+        cmd: cmd.into(),
+        args: serde_json::Map::new(),
+        body: None,
+        headers: Default::default(),
+    };
+    let served = answer(&mut ws, &call(1, "space_glance")).await;
+    assert_eq!(code_of(&served), None, "{served:?}");
+    let refused = answer(&mut ws, &call(2, "server_update_state")).await;
+    assert_eq!(code_of(&refused), Some(codes::SCOPE), "{refused:?}");
+    // Without a scope asked, a browser's page is a computer.
+    let other = paired_browser(&api, &h, &TestKey::new()).await;
+    assert_eq!(other.scope, remoteapi::Scope::Computer);
 }
 
 #[tokio::test(flavor = "multi_thread")]

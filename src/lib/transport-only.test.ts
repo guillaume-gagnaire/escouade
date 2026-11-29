@@ -64,4 +64,10 @@ describe('the page has no service worker', () => {
     const found = sources(SRC).filter((file) => /serviceWorker\s*\.\s*register\s*\(/.test(readFileSync(file, 'utf8')));
     expect(found.map((f) => relative(SRC, f))).toEqual([]);
   });
+
+  it("leaves the origin's one service worker to the phone's app, registered in one module alone (ESC-5)", () => {
+    const app = join(SRC, '..', 'apps', 'mobile', 'src');
+    const found = sources(app).filter((file) => /(serviceWorker|workers)\s*\.\s*register\s*\(/.test(readFileSync(file, 'utf8')));
+    expect(found.map((f) => relative(app, f).replaceAll('\\', '/'))).toEqual(['lib/pwa/shell.ts']);
+  });
 });

@@ -423,10 +423,12 @@ jobs:
         run: node scripts/version.mjs "$TAG"
 
       # The page of the browser's client (BC-1), before the binary that embeds it (crates/escouade-web): the interface
-      # built without Tauri into dist-web/, which fails if it keeps a mark of Tauri's IPC.
+      # built without Tauri into dist-web/, which fails if it keeps a mark of Tauri's IPC; then the phone's app as a PWA
+      # (ESC-5) into dist-web/m/, whose build reads Capacitor's packages of apps/mobile.
       - name: The browser's page (npm run build:web)
         run: |
           npm ci
+          npm ci --ignore-scripts --prefix apps/mobile
           npm run build:web
 
       - name: Build escouade-server without the desktop

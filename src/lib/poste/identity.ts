@@ -83,7 +83,6 @@ export function browserName(agent: string = typeof navigator !== 'undefined' ? n
 
 const DB = 'escouade-browser-client';
 const STORE = 'device';
-const KEY = 'this';
 
 function request<T>(r: IDBRequest<T>): Promise<T> {
   return new Promise((resolve, reject) => {
@@ -116,19 +115,28 @@ async function inStore<T>(mode: IDBTransactionMode, f: (store: IDBObjectStore) =
   }
 }
 
-/** The identity in this origin's IndexedDB: the `CryptoKey`s themselves (structured clone), never their bytes. */
-export const indexedDbStore: KeyStore = {
-  async get() {
-    const got = (await inStore('readonly', (s) => s.get(KEY))) as Identity | undefined;
-    return got && got.keys?.privateKey && typeof got.device === 'string' ? got : null;
-  },
-  async put(identity) {
-    await inStore('readwrite', (s) => s.put(identity, KEY));
-  },
-  async clear() {
-    await inStore('readwrite', (s) => s.delete(KEY));
-  },
-};
+/**
+ * An identity in this origin's IndexedDB under `key`: the `CryptoKey`s themselves (structured clone), never their bytes.
+ * The browser's page keeps its own (`this`), the phone's app served as a PWA its own (`phone`, ESC-5): two devices of
+ * their own scopes, never one taken for the other.
+ */
+export function keyStore(key: string): KeyStore {
+  return {
+    async get() {
+      const got = (await inStore('readonly', (s) => s.get(key))) as Identity | undefined;
+      return got && got.keys?.privateKey && typeof got.device === 'string' ? got : null;
+    },
+    async put(identity) {
+      await inStore('readwrite', (s) => s.put(identity, key));
+    },
+    async clear() {
+      await inStore('readwrite', (s) => s.delete(key));
+    },
+  };
+}
+
+/** The browser's page's identity (BC-2). */
+export const indexedDbStore: KeyStore = keyStore('this');
 
 /** An identity kept in memory (the tests). */
 export function memoryStore(): KeyStore & { kept: Identity | null } {

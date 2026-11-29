@@ -14,6 +14,11 @@
 //!   `ETag` (a `304` when the client has it already), `index.html` without one (its nonce changes each time).
 //! - **The mark**: `<meta name="escouade-served" content="escouade-server">` in `index.html`, which tells the page it is
 //!   served (BC-2): never Tauri's absence.
+//! - **The phone's app as a PWA** (ESC-5, `docs/REMOTE.md` « L'app du téléphone en PWA »): `m/index.html` at `/m/`
+//!   (`apps/mobile`'s build for the browser, `npm run build:web`), its manifest, its icons, and **the one service worker of
+//!   this origin**, `/m/sw.js`, of scope `/m/` (`Service-Worker-Allowed: /m/`, no wider). Any other script asked as a
+//!   service worker gets [`SERVICE_WORKER_GONE`]. Its pages' `worker-src` is that script and the app's `m/assets/` alone
+//!   (pdf.js's worker), never `blob:`.
 
 use anyhow::{bail, Context, Result};
 use base64::Engine as _;
@@ -39,6 +44,15 @@ self.addEventListener('activate', (event) => {
   );
 });
 ";
+/// Where the phone's app is served (ESC-5): its pages, and the scope of its service worker, no wider.
+pub const APP_SCOPE: &str = "/m/";
+/// The one service worker of this origin (ESC-5): the phone's app's, at this path alone, from the binary.
+pub const APP_WORKER: &str = "/m/sw.js";
+/// The phone's app's page, served at [`APP_SCOPE`] (never at its own name).
+const APP_INDEX: &str = "m/index.html";
+/// The workers a page of the phone's app may start (`worker-src`), after its origin: its service worker, and the
+/// scripts of its `assets/` (pdf.js's worker); never `blob:`.
+const APP_WORKERS: [&str; 2] = [APP_WORKER, "/m/assets/"];
 /// The `<style>` of `index.html` that carries the nonce (`lib/style-nonce.ts`, `NONCE_STYLE_ID`).
 const NONCE_STYLE: &str = r#"<style id="escouade-style-nonce">"#;
 /// How long a file of `assets/` is kept: a year, never asked again (its name changes with its content).
@@ -62,6 +76,12 @@ static WINDOW_CSP: LazyLock<String> = LazyLock::new(|| {
 /// development's `ws://127.0.0.1:*`); `style-src` takes `nonce`; `connect-src` takes `socket` (the page's
 /// `ws(s)://<Host>`); `script-src` takes the hashes of the inline scripts of an HTML of `assets/` (as Tauri does).
 pub fn policy(nonce: &str, socket: &str, script_hashes: &[String]) -> String {
+    policy_for(nonce, socket, script_hashes, false)
+}
+
+/// The page's [`policy`], or the phone's app's (`app`, ESC-5): its `worker-src` its service worker and its `assets/`
+/// alone, at the page's origin (drawn from `socket`: `ws://h` is `http://h`, `wss://h` is `https://h`).
+pub fn policy_for(nonce: &str, socket: &str, script_hashes: &[String], app: bool) -> String {
     let tauri = |v: &str| {
         matches!(
             v,
@@ -77,6 +97,16 @@ pub fn policy(nonce: &str, socket: &str, script_hashes: &[String]) -> String {
             "style-src" => values.push(format!("'nonce-{nonce}'")),
             "connect-src" if !socket.is_empty() => values.push(socket.to_string()),
             "script-src" => values.extend(script_hashes.iter().map(|h| format!("'sha256-{h}'"))),
+            "worker-src" if app => {
+                let origin = socket
+                    .strip_prefix("wss://")
+                    .map(|h| format!("https://{h}"))
+                    .or_else(|| socket.strip_prefix("ws://").map(|h| format!("http://{h}")));
+                values = match origin {
+                    Some(o) => APP_WORKERS.iter().map(|p| format!("{o}{p}")).collect(),
+                    None => vec!["'none'".into()],
+                };
+            }
             _ => {}
         }
         out.push(format!("{name} {}", values.join(" ")));
@@ -235,6 +265,8 @@ fn matches_etag(if_none_match: &str, etag: &str) -> bool {
 /// The page, as the server serves it.
 pub struct Page {
     index: Html,
+    /// The phone's app (ESC-5), served at [`APP_SCOPE`]: none in a page built without it.
+    app: Option<Html>,
     assets: HashMap<String, Asset>,
     /// What the log says of it.
     pub summary: String,
@@ -258,6 +290,7 @@ impl Answer {
     pub fn bytes(&self, head_only: bool) -> Vec<u8> {
         let reason = match self.status {
             200 => "OK",
+            308 => "Permanent Redirect",
             304 => "Not Modified",
             400 => "Bad Request",
             403 => "Forbidden",
@@ -298,6 +331,7 @@ fn kind_of(name: &str) -> &'static str {
         "js" | "mjs" => "text/javascript; charset=utf-8",
         "css" => "text/css; charset=utf-8",
         "json" => "application/json",
+        "webmanifest" => "application/manifest+json",
         "wasm" => "application/wasm",
         "svg" => "image/svg+xml",
         "png" => "image/png",
@@ -323,6 +357,7 @@ impl Page {
     /// would not serve as it is ([`servable`]).
     pub fn new(files: impl IntoIterator<Item = (String, Cow<'static, [u8]>)>) -> Result<Self> {
         let mut index = None;
+        let mut app = None;
         let mut assets = HashMap::new();
         let (mut count, mut bytes) = (0usize, 0usize);
         for (name, gzip) in files {
@@ -334,6 +369,15 @@ impl Page {
                     bail!("index.html has no single {NONCE_STYLE}");
                 }
                 index = Some(Html::new(text, true));
+                continue;
+            }
+            if name == APP_INDEX {
+                let text = String::from_utf8(gunzip(&gzip)?).context(APP_INDEX)?;
+                if text.matches(NONCE_STYLE).count() != 1 {
+                    bail!("{APP_INDEX} has no single {NONCE_STYLE}");
+                }
+                // Not marked: the phone's app knows itself by its build, and speaks to its server by its own links.
+                app = Some(Html::new(text, false));
                 continue;
             }
             if !servable(&name) {
@@ -349,7 +393,11 @@ impl Page {
                 None
             };
             let etag = format!("\"{}\"", hex::encode(&sha2::Sha256::digest(&gzip)[..16]));
-            let hashed = name.starts_with(HASHED);
+            // The page's `assets/` and the phone's app's (ESC-5): named from their content.
+            let hashed = name.starts_with(HASHED)
+                || name
+                    .strip_prefix("m/")
+                    .is_some_and(|n| n.starts_with(HASHED));
             assets.insert(
                 name,
                 Asset {
@@ -364,6 +412,7 @@ impl Page {
         let index = index.context("the page has no index.html")?;
         Ok(Self {
             index,
+            app,
             assets,
             summary: format!("{count} files, {} kB compressed", bytes / 1000),
         })
@@ -393,22 +442,38 @@ impl Page {
     ) -> Answer {
         let path = path.split(['?', '#']).next().unwrap_or("");
         let nonce = nonce();
-        if path == "/" {
-            let body = self.index.with(&nonce).into_bytes();
-            return Self::with_headers(
+        // The phone's app's pages (ESC-5): their own `worker-src`.
+        let app = path == "/m" || path.starts_with(APP_SCOPE);
+        let page = |html: &Html| {
+            Self::with_headers(
                 200,
                 "text/html; charset=utf-8",
                 "no-cache",
                 &nonce,
                 socket,
-                &self.index.scripts,
-                body,
-            );
+                &html.scripts,
+                app,
+                html.with(&nonce).into_bytes(),
+            )
+        };
+        if path == "/" {
+            return page(&self.index);
         }
-        // index.html has one address, `/`.
+        if let Some(index) = &self.app {
+            // The app has one address, `/m/`: `/m` leads there (its scope, and its relative names, are `/m/`'s).
+            if path == APP_SCOPE {
+                return page(index);
+            }
+            if path == "/m" {
+                let mut a = Self::refusal(308, "/m/", socket);
+                a.headers.push(("Location", APP_SCOPE.into()));
+                return a;
+            }
+        }
+        // index.html has one address, `/`; the app's, `/m/`.
         let asset = path
             .strip_prefix('/')
-            .filter(|name| *name != "index.html")
+            .filter(|name| *name != "index.html" && *name != APP_INDEX)
             .and_then(|name| self.assets.get(name));
         let Some(asset) = asset else {
             return Self::refusal(404, "not found", socket);
@@ -416,42 +481,75 @@ impl Page {
         let cache = if asset.hashed { IMMUTABLE } else { "no-cache" };
         if let Some(html) = &asset.html {
             let body = html.with(&nonce).into_bytes();
-            return Self::with_headers(200, asset.kind, cache, &nonce, socket, &html.scripts, body);
-        }
-        if if_none_match.is_some_and(|tags| matches_etag(tags, &asset.etag)) {
-            let mut a = Self::with_headers(304, asset.kind, cache, &nonce, socket, &[], Vec::new());
-            a.headers.push(("ETag", asset.etag.clone()));
-            a.headers.push(("Vary", "Accept-Encoding".into()));
-            return a;
-        }
-        let mut answer = if gzip {
-            let mut a = Self::with_headers(
+            return Self::with_headers(
                 200,
                 asset.kind,
                 cache,
                 &nonce,
                 socket,
-                &[],
-                asset.gzip.to_vec(),
+                &html.scripts,
+                app,
+                body,
             );
+        }
+        let file = |status: u16, body: Vec<u8>| {
+            let mut a =
+                Self::with_headers(status, asset.kind, cache, &nonce, socket, &[], app, body);
+            a.headers.push(("ETag", asset.etag.clone()));
+            a.headers.push(("Vary", "Accept-Encoding".into()));
+            a
+        };
+        if if_none_match.is_some_and(|tags| matches_etag(tags, &asset.etag)) {
+            return file(304, Vec::new());
+        }
+        if gzip {
+            let mut a = file(200, asset.gzip.to_vec());
             a.headers.push(("Content-Encoding", "gzip".into()));
             a
         } else {
             match gunzip(&asset.gzip) {
-                Ok(body) => Self::with_headers(200, asset.kind, cache, &nonce, socket, &[], body),
-                Err(_) => return Self::refusal(404, "not found", socket),
+                Ok(body) => file(200, body),
+                Err(_) => Self::refusal(404, "not found", socket),
             }
-        };
-        answer.headers.push(("ETag", asset.etag.clone()));
-        answer.headers.push(("Vary", "Accept-Encoding".into()));
-        answer
+        }
     }
 
-    /// The answer to a service worker's script (BC-2, ESC-711: a request with `Service-Worker: script`), whatever its
-    /// path: the page has none, so a service worker of this origin is another page's, left by a server that held the
-    /// port before (another `ssh -L`, an agent's server of development) to serve its own page and sign with the
-    /// browser's key at each opening. The browser fetches its script again to update it; it gets this one, which puts
-    /// itself in its place, unregisters and reloads the windows it held, kept nowhere.
+    /// The answer to a service worker's script (a request with `Service-Worker: script`) of the request's `target` (its
+    /// path and query, as it came).
+    ///
+    /// - **The phone's app's** (ESC-5): [`APP_WORKER`] exactly (no query, no other spelling), when the page has it: its
+    ///   bytes from the binary, never kept without asking again (`no-cache`: a new page is a new script), and
+    ///   `Service-Worker-Allowed: /m/`, its own folder and no wider. It never serves `/` nor the API.
+    /// - **Any other** (BC-2, ESC-711): a service worker of this origin that is not Escouade's is another page's, left by
+    ///   a server that held the port before (another `ssh -L`, an agent's server of development) to serve its own page
+    ///   and sign with the browser's key at each opening. The browser fetches its script again to update it; it gets
+    ///   [`SERVICE_WORKER_GONE`], which puts itself in its place, unregisters and reloads the windows it held, kept
+    ///   nowhere.
+    pub fn service_worker(&self, target: &str, socket: &str) -> Answer {
+        if target == APP_WORKER && self.app.is_some() {
+            if let Some(body) = self
+                .assets
+                .get(&APP_WORKER[1..])
+                .and_then(|a| gunzip(&a.gzip).ok())
+            {
+                let mut a = Self::with_headers(
+                    200,
+                    "text/javascript; charset=utf-8",
+                    "no-cache",
+                    &nonce(),
+                    socket,
+                    &[],
+                    true,
+                    body,
+                );
+                a.headers.push(("Service-Worker-Allowed", APP_SCOPE.into()));
+                return a;
+            }
+        }
+        Self::service_worker_gone(socket)
+    }
+
+    /// The script that unregisters a service worker that is not Escouade's ([`Page::service_worker`]).
     pub fn service_worker_gone(socket: &str) -> Answer {
         Self::with_headers(
             200,
@@ -460,8 +558,14 @@ impl Page {
             &nonce(),
             socket,
             &[],
+            false,
             SERVICE_WORKER_GONE.as_bytes().to_vec(),
         )
+    }
+
+    /// Whether the page carries the phone's app (ESC-5).
+    pub fn has_app(&self) -> bool {
+        self.app.is_some()
     }
 
     /// A refusal (`status`), with the page's headers, kept nowhere.
@@ -473,10 +577,12 @@ impl Page {
             &nonce(),
             socket,
             &[],
+            false,
             why.as_bytes().to_vec(),
         )
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn with_headers(
         status: u16,
         kind: &str,
@@ -484,6 +590,7 @@ impl Page {
         nonce: &str,
         socket: &str,
         scripts: &[String],
+        app: bool,
         body: Vec<u8>,
     ) -> Answer {
         Answer {
@@ -491,7 +598,10 @@ impl Page {
             headers: vec![
                 ("Content-Type", kind.to_string()),
                 ("Cache-Control", cache.to_string()),
-                ("Content-Security-Policy", policy(nonce, socket, scripts)),
+                (
+                    "Content-Security-Policy",
+                    policy_for(nonce, socket, scripts, app),
+                ),
                 ("X-Content-Type-Options", "nosniff".into()),
                 ("Referrer-Policy", "no-referrer".into()),
                 ("Cross-Origin-Opener-Policy", "same-origin".into()),

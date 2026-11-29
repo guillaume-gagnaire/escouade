@@ -10,7 +10,7 @@
  * The phone has no core of its own: a command the core keeps for its own window (`desk`) is refused here, never run.
  */
 
-import { connectionOf, type Connection } from '$shared/lib/connection.svelte';
+import { connectionOf, type Connection, type Refusal } from '$shared/lib/connection.svelte';
 import { t } from '$shared/lib/i18n';
 import type { InboxItem, InboxViews } from '$shared/lib/inbox/views';
 import type { Glance, GlanceAgent, GlanceAsk, GlanceProject } from '$shared/lib/spaces.svelte';
@@ -66,6 +66,10 @@ export interface SpacesOptions {
   version?: string;
   /** The native side the ways of the spaces kept by the app are asked of (a test's). */
   native?: Pick<EscouadeMobilePlugin, 'startTunnel' | 'tunnelStatus' | 'stopTunnel'>;
+  /** Told when the tries of a space stop on a refusal (the PWA, ESC-5: its key revoked, another version). */
+  onRefused?: (id: string, refusal: Refusal) => void;
+  /** Offline, a gesture is refused at once rather than left waiting (the PWA, ESC-5: its last state, read only). */
+  offlineReadOnly?: boolean;
 }
 
 const links = new Map<string, Link>();
@@ -102,11 +106,17 @@ export function startSpaces(paired: PairedSpace[], opts: SpacesOptions = {}): ()
   for (const [i, p] of paired.entries()) {
     const conn = phone.spaces[i].conn;
     const made = (first: RemoteLink, refresh: (() => Promise<RemoteLink | null>) | null) => {
-      const link = new RemoteTransport(first, opts.open, deskOnly, opts.delays ?? RETRY_DELAYS, refresh, conn);
+      const refused = opts.onRefused ? (r: Refusal) => opts.onRefused?.(p.id, r) : null;
+      const link = new RemoteTransport(first, opts.open, deskOnly, opts.delays ?? RETRY_DELAYS, refresh, conn, refused);
       links.set(p.id, link);
       link.onStale(() => void poll(p.id));
       void poll(p.id);
     };
+    if (p.device) {
+      // The PWA's server (ESC-5): the browser's key proves the device, never a token.
+      made({ url: p.url, token: '', version, device: p.device }, null);
+      continue;
+    }
     if (!p.kept) {
       made({ url: p.url, token: p.token, version }, null);
       continue;
@@ -182,6 +192,8 @@ export function retrySpace(id: string): void {
 export function callIn<T>(id: string, cmd: string, args?: Record<string, unknown>): Promise<T> {
   const link = links.get(id);
   if (!link) return Promise.reject(t('mobile.spaces.chipCut', { name: spaceOf(id)?.name ?? id }));
+  if (options.offlineReadOnly && typeof navigator !== 'undefined' && navigator.onLine === false)
+    return Promise.reject(t('mobile.pwa.offlineGesture'));
   return link.invoke<T>(cmd, args);
 }
 

@@ -14,6 +14,8 @@ const phone = { isMobile: true, hasTouch: true, deviceScaleFactor: 2 };
 export default defineConfig({
   testDir: '.',
   testMatch: '**/*.spec.ts',
+  // The PWA's (ESC-5) has its own configuration, without Vite's server: pwa.config.ts.
+  testIgnore: 'pwa.spec.ts',
   timeout: 90_000,
   expect: { timeout: 15_000 },
   workers: 1,

@@ -383,6 +383,7 @@ mod unix {
                 key: None,
                 public_key: None,
                 browser: None,
+                scope: None,
             },
         )
         .await;

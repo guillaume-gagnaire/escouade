@@ -38,6 +38,20 @@ When a space is cut off, its chip says so, a band offers “Try again”, and th
 
 At pairing, the app offers notifications. Their text is sealed by your computer with the pairing’s key: the publisher’s relay, Google and Apple only see a wake-up. Tapping one reopens what it announces, or says the request was settled in the meantime. Without them, nothing goes through the publisher.
 
+## The app without a store (PWA)
+
+Your server can serve the app itself, as a page to install: no store, the same tabs.
+
+1. Start the server with its page: `escouade-server --browser` (or `ESCOUADE_SERVER_BROWSER=1`), behind an https proxy declared by `--allow-host escouade.example.com`.
+2. On the phone, open `https://escouade.example.com/m/` and type the code of `escouade-server pair`. The browser keeps a key no page can read, never a token; the device has a phone’s scope.
+3. Install it: “Install the app” on Android; on iOS, Share › Add to Home Screen.
+
+It opens offline and says “Offline”, with the last known state, read only. Each answer that makes an agent act asks for the phone’s lock (WebAuthn: the fingerprint, the face or the code). Through an SSH tunnel, open `http://localhost:8765/m/`, not `127.0.0.1`: the lock needs a name, not an IP address.
+
+What stays with the store app: notifications, the WireGuard tunnel (here, your server answers over https on your domain), its dictation (here, your keyboard’s alone) and the Keystore or the Secure Enclave.
+
+It lives on your domain, never on an Escouade domain: the browser’s key is bound to the page’s address, and a shared address would be the key to every server.
+
 ## Revoking a phone
 
 On the computer, Settings › Phone › “Phones”: “Remove” revokes its tunnel, its token and its notification registration at once. The phone says so at its next connection (“This phone is no longer paired with…”) and erases what it knew of that space; the others do not move. From the app, “Your spaces” in the “+” sheet removes a space.

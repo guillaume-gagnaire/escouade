@@ -1,3 +1,5 @@
+import type { DeviceLink } from '$shared/lib/transport';
+
 /**
  * The spaces this phone is paired with (MO-1, MO-4): each its name and how it is reached.
  *
@@ -22,6 +24,8 @@ export interface PairedSpace {
   token: string;
   /** Kept by the app (MO-4): its address and token are the native side's, `url` and `token` empty here. */
   kept?: boolean;
+  /** The PWA's server (ESC-5): its device is the browser's key, which proves itself by a signed challenge; no token. */
+  device?: DeviceLink;
 }
 
 /** A space the app paired, as its list keeps it: no address, no key, no token. */

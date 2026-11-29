@@ -545,7 +545,7 @@ impl RemoteApi {
         code: &str,
         name: &str,
         key: Option<&str>,
-        browser: Option<super::devices::BrowserKey>,
+        browser: Option<(super::devices::BrowserKey, super::Scope)>,
         tunnel: bool,
         source: &Source,
     ) -> std::result::Result<Paired, (&'static str, String, Option<&'static str>)> {
@@ -619,8 +619,9 @@ impl RemoteApi {
             redeemed.scope
         };
         // A browser's device (BC-2): its key kept, no token made nor given; a computer's scope, never more than its
-        // code's (a code of a phone's QR pairs no browser).
-        if let Some(browser) = browser {
+        // code's (a code of a phone's QR pairs no browser). The phone's app served as a PWA (ESC-5) asks a phone's
+        // scope for its device: narrower, as the app of the stores.
+        if let Some((browser, asked)) = browser {
             if redeemed.scope != super::Scope::Computer {
                 log::warn!("remote API: a browser's pairing refused: the code is a phone's");
                 let refusal = super::pairing::Refusal::NoCode;
@@ -628,12 +629,13 @@ impl RemoteApi {
             }
             return match self
                 .devices
-                .add_browser(&name, paired_by.as_deref(), browser)
+                .add_browser(&name, paired_by.as_deref(), browser, asked)
             {
                 Ok(device) => {
                     log::info!(
-                        "remote API: device « {} » paired (a browser's key)",
-                        device.name
+                        "remote API: device « {} » paired (a browser's key, a {}'s scope)",
+                        device.name,
+                        device.scope.as_str()
                     );
                     Ok((device, String::new(), None))
                 }
@@ -1097,12 +1099,17 @@ impl RemoteApi {
                     .get("service-worker")
                     .is_some_and(|v| v.as_bytes().eq_ignore_ascii_case(b"script"))
                 {
-                    // A service worker of this origin is never the page's (BC-2): the script that removes it.
-                    log::warn!(
-                        "remote API: a service worker's script asked ({}): one that unregisters given",
-                        shown(req.uri().path())
-                    );
-                    Page::service_worker_gone(&socket)
+                    // The one service worker of this origin is the phone's app's, at its path alone (ESC-5); any other
+                    // is never the page's (BC-2): the script that removes it.
+                    let target = req.uri().path_and_query().map(|p| p.as_str()).unwrap_or("");
+                    let answer = page.service_worker(target, &socket);
+                    if answer.header("Service-Worker-Allowed").is_none() {
+                        log::warn!(
+                            "remote API: a service worker's script asked ({}): one that unregisters given",
+                            shown(target)
+                        );
+                    }
+                    answer
                 } else {
                     let gzip = req
                         .headers()
@@ -1449,6 +1456,7 @@ impl RemoteApi {
                     key,
                     public_key,
                     browser: browser_name,
+                    scope: browser_scope,
                 }) => {
                     let tunnel = matches!(via, Via::Tunnel(_));
                     // A browser's key (BC-2): from the browser's page alone, of the form of a key of P-256, never with
@@ -1493,30 +1501,35 @@ impl RemoteApi {
                             return;
                         }
                     };
-                    let messages =
-                        match self.pair(&code, &name, key.as_deref(), browser_key, tunnel, &source)
-                        {
-                            Ok((device, token, key)) => {
-                                // Through the phone's tunnel: its peer belongs to this device from now on.
-                                if let Via::Tunnel(peer) = &via {
-                                    peer.paired(&device.id);
-                                }
-                                let mut out = Vec::new();
-                                if let Ok(text) =
-                                    serde_json::to_string(&ToClient::Paired { device, token, key })
-                                {
-                                    out.push(Message::text(text));
-                                }
-                                out.push(Message::Close(Some(CloseFrame {
-                                    code: CloseCode::Normal,
-                                    reason: "paired".into(),
-                                })));
-                                out
+                    let messages = match self.pair(
+                        &code,
+                        &name,
+                        key.as_deref(),
+                        browser_key.map(|k| (k, browser_scope.unwrap_or_default())),
+                        tunnel,
+                        &source,
+                    ) {
+                        Ok((device, token, key)) => {
+                            // Through the phone's tunnel: its peer belongs to this device from now on.
+                            if let Via::Tunnel(peer) = &via {
+                                peer.paired(&device.id);
                             }
-                            Err((code, error, reason)) => {
-                                refuse_with(code, error, None, None, reason, None, None)
+                            let mut out = Vec::new();
+                            if let Ok(text) =
+                                serde_json::to_string(&ToClient::Paired { device, token, key })
+                            {
+                                out.push(Message::text(text));
                             }
-                        };
+                            out.push(Message::Close(Some(CloseFrame {
+                                code: CloseCode::Normal,
+                                reason: "paired".into(),
+                            })));
+                            out
+                        }
+                        Err((code, error, reason)) => {
+                            refuse_with(code, error, None, None, reason, None, None)
+                        }
+                    };
                     send_all(&mut sink, messages).await;
                     return;
                 }

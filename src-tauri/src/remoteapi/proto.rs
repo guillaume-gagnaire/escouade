@@ -135,6 +135,10 @@ pub enum ToServer {
         public_key: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         browser: Option<String>,
+        /// `scope` (ESC-5): with a browser's key, the scope the page asks for its device, never more than its code's:
+        /// `phone` for the phone's app served as a PWA (`/m/`), as narrow as the app of the stores; none, a computer's.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        scope: Option<super::Scope>,
     },
     /// In place of the handshake, a browser's device (BC-2): its id, the client's version, the session it had before a
     /// cut, and what it proves itself for (`forget`: « Oublier ce serveur », the device revoked once proven). From the

@@ -38,6 +38,20 @@ Quand un espace est coupé, sa puce le dit, une bande propose « Réessayer »
 
 À l’appairage, l’app propose les notifications. Leur texte est scellé par ton poste avec la clé de l’appairage : le relais de l’éditeur, Google et Apple ne voient qu’un réveil. La toucher rouvre ce qu’elle annonce, ou dit que la demande a été réglée entre-temps. Sans elles, rien ne passe par l’éditeur.
 
+## L’app sans store (PWA)
+
+Ton serveur peut servir l’app lui-même, comme une page à installer : sans store, avec les mêmes onglets.
+
+1. Lance le serveur avec sa page : `escouade-server --browser` (ou `ESCOUADE_SERVER_BROWSER=1`), derrière un proxy en https déclaré par `--allow-host escouade.exemple.fr`.
+2. Sur le téléphone, ouvre `https://escouade.exemple.fr/m/` et tape le code d’`escouade-server pair`. Le navigateur garde une clé qu’aucune page ne peut lire, jamais un jeton ; l’appareil a la portée d’un téléphone.
+3. Installe-la : « Installer l’app » sous Android ; sous iOS, Partager › Sur l’écran d’accueil.
+
+Elle s’ouvre hors ligne et dit « Hors ligne », avec le dernier état connu en lecture seule. Chaque réponse qui fait agir un agent demande le verrou du téléphone (WebAuthn : l’empreinte, le visage ou le code). Par un tunnel SSH, ouvre `http://localhost:8765/m/`, pas `127.0.0.1` : le verrou demande un nom, pas une adresse IP.
+
+Ce qui reste à l’app des stores : les notifications, le tunnel WireGuard (ici, ton serveur répond en https sur ton domaine), sa dictée (ici, celle de ton clavier seulement) et le Keystore ou la Secure Enclave.
+
+Elle vit sur ton domaine, jamais sur un domaine d’Escouade : la clé du navigateur est liée à l’adresse de la page, et une adresse commune serait la clé de tous les serveurs.
+
 ## Révoquer un téléphone
 
 Sur le poste, Réglages › Téléphone › « Les téléphones » : « Retirer » révoque à la fois son tunnel, son jeton et son inscription aux notifications. Le téléphone le dit à sa prochaine connexion (« Ce téléphone n’est plus appairé à… ») et efface ce qu’il savait de cet espace ; les autres ne bougent pas. Depuis l’app, « Tes espaces » dans la feuille du « + » retire un espace.

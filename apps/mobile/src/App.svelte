@@ -31,9 +31,15 @@
   import { pairing } from './lib/pairing.svelte';
   import { nav, openSheet } from './lib/nav.svelte';
   import { phone, revokedSpaces } from './lib/phone-spaces.svelte';
+  import PwaBands from './components/pwa/PwaBands.svelte';
+  import PwaPairing from './components/pwa/PwaPairing.svelte';
+  import { pwaClient } from './lib/pwa/client.svelte';
+  import { pwa } from './lib/pwa/mode';
 
   let body = $state<HTMLElement>();
-  const revoked = $derived(revokedSpaces(phone.spaces)[0] ?? null);
+  // The PWA (ESC-5): its one server; a revocation brings its own pairing back, never the app's screen of a space.
+  const revoked = $derived(pwa ? null : (revokedSpaces(phone.spaces)[0] ?? null));
+  const pwaPairing = $derived(pwa && pwaClient.screen !== 'app');
 
   // The clones this phone started, read again while they run (MO-10).
   $effect(() => watchClones());
@@ -46,9 +52,13 @@
 </script>
 
 <IconSprite />
-{#if revoked}
+{#if pwaPairing}
+  {#if pwaClient.screen === 'pairing'}<PwaPairing />{:else if pwaClient.screen === 'version'}<p class="version" role="alert">
+      {t('mobile.pwa.version', { server: pwaClient.versions?.server ?? '', client: pwaClient.versions?.client ?? '' })}
+    </p>{/if}
+{:else if revoked}
   <Revoked space={revoked} />
-{:else if !phone.spaces.length || pairing.open}
+{:else if !pwa && (!phone.spaces.length || pairing.open)}
   <Pairing />
 {:else}
   <div class="shell" inert={nav.sheet !== null || nav.talk !== null}>
@@ -62,6 +72,7 @@
       {#if nav.tab !== 'kanban'}<SpaceChips />{:else}<KanbanHead />{/if}
     </header>
     <div class="body" id="panel" role="tabpanel" aria-labelledby="tab-{nav.tab}" bind:this={body}>
+      {#if pwa}<PwaBands />{/if}
       <SpaceBands />
       <ClonedBand />
       {#if nav.tab === 'inbox'}
@@ -75,7 +86,7 @@
     <TabBar />
   </div>
 {/if}
-{#if nav.talk && !revoked}
+{#if nav.talk && !revoked && !pwaPairing}
   {#key `${nav.talk.space}:${nav.talk.agent}`}<div class="layer" inert={nav.sheet !== null}><Talk talk={nav.talk} /></div>{/key}
 {/if}
 {#if nav.sheet === 'create'}<CreateSheet />{:else if nav.sheet === 'project'}<ProjectSheet />{:else if nav.sheet === 'viewer'}<Viewer
@@ -83,6 +94,12 @@
   />{:else if nav.sheet === 'newProject'}<NewProject />{:else if nav.sheet === 'newAgent'}<NewAgent />{/if}
 
 <style>
+  .version {
+    margin: 0;
+    padding: calc(24px + var(--safe-top)) var(--gut);
+    font-size: var(--body);
+    line-height: 1.5;
+  }
   .shell {
     height: 100%;
     display: flex;
