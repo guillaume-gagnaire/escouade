@@ -17,6 +17,13 @@
  */
 export type ConnectionState = 'local' | 'connecting' | 'open' | 'lost' | 'refused';
 
+/** The machine a core runs on (`remoteapi::proto::Machine`): its name, its account, its system (ESC-733; none from a server of before). */
+export interface Machine {
+  host: string;
+  user: string;
+  os?: 'windows' | 'mac' | 'linux';
+}
+
 /** A server the window may be on, as this computer knows it (`servers::ServerView`). */
 export interface ServerInfo {
   id: string;
@@ -26,7 +33,7 @@ export interface ServerInfo {
   remotePort: number;
   device: string;
   version?: string;
-  machine?: { host: string; user: string };
+  machine?: Machine;
   lastSeen?: number;
   problem?: ServerProblem;
   active: boolean;
@@ -74,7 +81,7 @@ export interface Connection {
   reason: string;
   secretsInFile: boolean;
   server: ServerInfo | null;
-  machine: { host: string; user: string } | null;
+  machine: Machine | null;
   latency: number | null;
   lostAt: number | null;
   tries: number;

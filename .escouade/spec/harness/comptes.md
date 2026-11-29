@@ -2,7 +2,7 @@
 title: "Comptes"
 subject: "Harness"
 sources: ["docs/SPEC.md","tests/fixtures/claude-usage/real-2.1.314.json","tests/fixtures/quota-pace.json","design/settings-2-2/PROPOSITION.md","docs/PROTOCOL.md"]
-tickets: ["ESC-30","ESC-52","ESC-88","ESC-120","ESC-124","ESC-128","ESC-141","ESC-147","ESC-148","ESC-162","ESC-312","ESC-382","ESC-425","ESC-428","ESC-441","ESC-442","ESC-489","ESC-497","ESC-511","ESC-521","ESC-538","ESC-556","ESC-564","ESC-522"]
+tickets: ["ESC-30","ESC-52","ESC-88","ESC-120","ESC-124","ESC-128","ESC-141","ESC-147","ESC-148","ESC-162","ESC-312","ESC-382","ESC-425","ESC-428","ESC-441","ESC-442","ESC-489","ESC-497","ESC-511","ESC-521","ESC-538","ESC-556","ESC-564","ESC-522","ESC-733"]
 decisions: [20,24,123,154,160,213,161,198,197,211,239,257,367,282]
 compared: "2026-10-31T17:26:28+01:00"
 ---
@@ -21,6 +21,10 @@ Un compte est l'identité d'un harness sur laquelle tournent des agents. Pour Cl
 - Le compte de la machine d'un harness (son Principal) a l'id `principal` pour Claude Code, `principal-<harness>` pour un autre. Le Principal de Claude Code s'appelle « Principal » / « Main » tant qu'il n'est pas renommé.
 - Un harness qui a des comptes en garde au moins un actif (le premier sinon).
 - Toutes les règles de cette page (réservations, compte préféré, choix, bascule, pause, reprise sur un autre compte) valent à l'intérieur d'un harness : un agent ne part jamais sur le compte d'un autre harness. Un projet qu'aucun compte actif d'un harness ne sert ne démarre rien sur lui : « Aucun compte Codex actif ne sert le projet « X » : … ».
+
+### Installer un harness (ESC-733)
+
+Un harness introuvable montre, dans Réglages › Comptes et harness, la commande d'installation de son plugin pour le **système de la machine de l'espace** : celle du serveur dans l'espace d'un serveur (son accueil le dit, `Machine.os` ; un serveur d'avant est pris pour un Linux), jamais celle du poste qui l'affiche. « Installer », à côté, la lance sur cette machine après une confirmation qui montre la commande exacte, la machine et le plugin qui la donne (l'avertissement de SEC-30 pour un plugin tiers). Sa sortie défile ; à la fin le harness est relu (version, chemin), un échec dit son code et sa sortie. La commande est toujours celle du manifeste, jamais un texte saisi ; seul un poste la lance (jamais un téléphone), jamais en root, et chaque geste est journalisé (voir « Le mode serveur »).
 
 ### Ajouter un compte
 

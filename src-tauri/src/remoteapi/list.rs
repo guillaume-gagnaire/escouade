@@ -85,6 +85,9 @@ escouade_command::commands! {
         commands::set_ui,
         commands::save_settings,
         commands::claude_update_status,
+        // « Installer » of a harness not found (ESC-733): run on the core's machine, a computer's alone.
+        commands::harness_install,
+        commands::harness_install_status,
         commands::data_dir,
         // « Mode hors ligne » (ESC-596): the core's, whose flows stop, and the policy of its machine.
         commands::plugins_list,

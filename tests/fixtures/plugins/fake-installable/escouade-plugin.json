@@ -1,0 +1,37 @@
+{
+  "$schema": "https://escouade.dev/schemas/plugin-1.json",
+  "id": "dev.example.fake-installable",
+  "name": "Faux installable",
+  "version": "1.0.0",
+  "description": {
+    "fr": "Un faux harness que son installation pose dans le dossier de FAKE_INST_BIN, pour les tests de « Installer ».",
+    "en": "A fake harness its installation puts in the folder of FAKE_INST_BIN, for the tests of “Install”."
+  },
+  "author": { "name": "Escouade" },
+  "license": "MIT",
+  "escouade": { "api": "1", "min": "2.1.0" },
+  "contributes": {
+    "harnesses": [
+      {
+        "id": "fake-inst",
+        "name": "Faux installable",
+        "speaker": "Faux installable",
+        "locate": { "names": ["fake-inst"] },
+        "tested": { "oldest": "1.0.0", "newest": "1.2.0" },
+        "caps": {
+          "modes": [{ "id": "default", "meaning": { "fr": "Ses commandes demandent.", "en": "Its commands ask." } }]
+        },
+        "models": [{ "id": "rapide", "label": "Rapide" }],
+        "accountVar": "FAKE_INST_HOME",
+        "install": {
+          "windows": "New-Item -ItemType Directory -Force $env:FAKE_INST_BIN | Out-Null; Set-Content -Path (Join-Path $env:FAKE_INST_BIN 'fake-inst.cmd') -Value '@echo fake-inst 1.1.0'; Write-Output 'fake-inst installé'",
+          "unix": "mkdir -p \"$FAKE_INST_BIN\" && printf '#!/bin/sh\\necho fake-inst 1.1.0\\n' > \"$FAKE_INST_BIN/fake-inst\" && chmod +x \"$FAKE_INST_BIN/fake-inst\" && echo 'fake-inst installé'"
+        },
+        "acp": {
+          "args": ["acp"],
+          "modes": { "default": "ask" }
+        }
+      }
+    ]
+  }
+}

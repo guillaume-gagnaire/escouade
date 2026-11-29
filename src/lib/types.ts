@@ -531,6 +531,24 @@ export interface ClaudeUpdateStatus {
   at: number | null;
 }
 
+/** A run of « Installer » of a harness not found (`harness_install`, ESC-733), on the machine of the space. */
+export interface HarnessInstallRun {
+  engine: EngineId;
+  state: 'running' | 'done' | 'failed';
+  /** The command run, as its plugin's manifest gives it. */
+  command: string;
+  /** The plugin of anyone's that words it (SEC-30). */
+  from?: string;
+  /** The system it runs on. */
+  os: 'windows' | 'mac' | 'linux';
+  /** Its output and errors, as they are now. */
+  output: string;
+  code?: number;
+  error?: string;
+  startedAt: number;
+  endedAt?: number;
+}
+
 /** How a new account shares Principal's items: linked (one change for both accounts) or copied. */
 export type ShareMode = 'link' | 'copy';
 

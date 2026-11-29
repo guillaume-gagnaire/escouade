@@ -6,6 +6,7 @@ Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. 
 
 ## [Non publié]
 
+- Mode serveur : dans l’espace d’un serveur, Réglages › Comptes et harness donne la commande d’installation du système du serveur, et non plus celle de ton poste (un poste Windows ne propose plus `irm … | iex` à un serveur Linux). Le bouton « Installer » la lance sur le serveur après une confirmation qui montre la commande et son plugin ; sa sortie défile, le harness est relu, un échec dit sa sortie. Un harness posé dans `~/.local/bin` ou `~/.npm-global/bin` du serveur est trouvé sans réglage.
 - Depuis l’app mobile, le « + » crée un projet sur un serveur, en clonant un dépôt (la progression suivie, l’app te dit quand il est prêt) ou depuis un de ses dossiers, et lance un agent avec son premier message, tapé ou dicté, et un fichier joint ; jamais en mode Bypass.
 - Serveur d’équipe : l’Overseer d’équipe tourne sur une machine de l’équipe (`escouade-server team overseer`), sur ses comptes à elle et Haiku par défaut. Il lance ce que tu confies à la machine depuis la carte d’un ticket, et te propose le reste dans ta boîte « À toi » ; il ne valide ni ne pousse rien sans la consigne d’un administrateur, et jamais un ticket qu’un membre tient.
 - Projet privé : un agent clôturé dont le Claude Code tourne dans WSL travaille dans le bac à sable de Claude Code, qu’Escouade active et ferme pour lui : ses commandes ne lisent plus les autres projets, même par `cmd.exe`. Sa conversation et « Ses fichiers » disent ce que ce bac à sable coupe.

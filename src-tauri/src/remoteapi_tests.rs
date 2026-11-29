@@ -3676,3 +3676,37 @@ async fn the_server_s_update_is_asked_by_a_computer_alone_and_refused_to_a_phone
         assert_eq!(code_of(&refused), Some(codes::SCOPE), "{cmd}: {refused:?}");
     }
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn installing_a_harness_is_a_computer_s_and_refused_to_a_phone_by_its_scope() {
+    let (_dir, h, api, token) = served("remote-harness-install").await;
+    let (_, phone_token) = api
+        .devices()
+        .add_as("Pixel", None, remoteapi::Scope::Phone, None)
+        .unwrap();
+    // A phone (ESC-733): refused by its scope, before the command runs, and nothing journaled.
+    let mut phone = Client::connect(&api, &phone_token).await;
+    for cmd in ["harness_install", "harness_install_status"] {
+        let refused = phone.call(cmd, json!({ "engine": "claude" })).await;
+        assert_eq!(code_of(&refused), Some(codes::SCOPE), "{cmd}: {refused:?}");
+    }
+    assert!(!crate::harnessinstall::journal_file(h.core.data.root()).exists());
+    // A computer is served: no run yet; a harness no plugin brings is refused with its reason.
+    let mut laptop = Client::connect(&api, &token).await;
+    let none = laptop
+        .ok(
+            "harness_install_status",
+            json!({ "engine": "plugin:dev.example.none:none" }),
+        )
+        .await;
+    assert_eq!(none, serde_json::Value::Null);
+    let refused = laptop
+        .call(
+            "harness_install",
+            json!({ "engine": "plugin:dev.example.none:none" }),
+        )
+        .await;
+    assert_eq!(code_of(&refused), None, "{refused:?}");
+    assert!(format!("{refused:?}").contains("plugin"), "{refused:?}");
+    h.stop();
+}

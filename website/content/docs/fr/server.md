@@ -115,7 +115,11 @@ Ses risques : l’API est alors sur Internet. Qui atteint le domaine peut tenter
 
 ## Les harness sur le serveur
 
-Les agents utilisent les harness installés sur le serveur. Escouade les installe par la commande de leur plugin, comme sur ton poste : pour Claude Code, `curl -fsSL https://claude.ai/install.sh | bash`, qui le pose dans `~/.local/bin` (en Docker : `/data/.local/bin`, dans le volume) ; Codex, Copilot CLI, Gemini CLI et OpenCode s’installent par `npm install -g` (en Docker, dans `/data/.npm-global`). Ils survivent à une nouvelle image.
+Les agents utilisent les harness installés sur le serveur. Dans l’espace du serveur, Réglages › Comptes et harness montre, pour un harness introuvable, la commande d’installation de son plugin pour le **système du serveur**, même si ton poste est sous Windows : pour Claude Code sous Linux, `curl -fsSL https://claude.ai/install.sh | bash`, qui le pose dans `~/.local/bin` (en Docker : `/data/.local/bin`, dans le volume) ; Codex, Copilot CLI, Gemini CLI et OpenCode s’installent par `npm install -g` (en Docker, dans `/data/.npm-global`). Ils survivent à une nouvelle image.
+
+Le bouton « Installer », à côté de la commande, la lance sur le serveur. Il demande d’abord confirmation : la fenêtre montre la commande exacte, le serveur où elle tourne et le plugin qui la donne (pour un plugin tiers, l’avertissement que la commande vient de lui et pas d’Escouade). La commande vient toujours du manifeste du plugin, jamais d’un texte saisi. Elle tourne dans le dossier personnel du compte du serveur (`/data` en Docker, sous l’utilisateur `escouade`), jamais en root. Sa sortie défile pendant l’installation. À la fin, Escouade relit le harness et affiche sa version et son chemin ; en cas d’échec, il affiche le code et la sortie. Chaque installation est écrite dans `harness-installs.jsonl`, dans les données du serveur : quand, quel appareil, quelle commande, quel plugin, et comment elle a fini. Seul un poste peut l’utiliser : un téléphone n’a pas ce bouton, et le serveur le refuse à un appareil appairé comme téléphone.
+
+Sans le bouton, tu peux aussi lancer la commande toi-même dans un terminal du serveur : en Docker, `docker exec -it -u escouade escouade bash`, puis la commande. Un harness posé dans `~/.local/bin` ou `~/.npm-global/bin` du serveur est trouvé sans aucun réglage.
 
 La connexion d’un compte s’ouvre sur ton poste : l’adresse de connexion du harness s’ouvre dans ton navigateur, et le compte reste sur le serveur.
 

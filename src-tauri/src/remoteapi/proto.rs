@@ -149,6 +149,10 @@ pub struct Machine {
     pub host: String,
     /// The account the server runs as.
     pub user: String,
+    /// Its system, as the window names it (`windows`, `mac`, `linux`, ESC-733): the install command of a harness
+    /// the window shows is this system's, not the client's. Empty from a server of before.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub os: String,
 }
 
 /// A device's token refused because it was revoked (ESC-537): when, and by whom (the name of the device that asked

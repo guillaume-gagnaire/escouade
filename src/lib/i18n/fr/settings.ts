@@ -267,6 +267,30 @@ export default {
     remoteOnly: '{harness} seulement : les autres harness n’ont pas de remote control.',
     install: 'Installation',
     installDesc: 'Introuvable sur ce poste : installe-le avec cette commande, puis indique son chemin ici s’il n’est pas dans le PATH.',
+    /** In a server's space (ESC-733): the command is the server's system's, run on it. */
+    installDescServer:
+      'Introuvable sur {machine} : « Installer » y lance cette commande, ou lance-la toi-même dans un terminal du serveur.',
+    /** « Installer » of a harness not found (ESC-733). */
+    installRun: {
+      button: 'Installer',
+      buttonLabel: 'Installer {harness}',
+      title: 'Installer {harness} sur {machine} ?',
+      runs: 'Escouade lance cette commande sur {machine}, dans le dossier personnel du compte qui le fait tourner (jamais root) :',
+      fromEscouade: 'Commande donnée par le plugin {plugin}, publié par Escouade.',
+      fromEscouadeNoId: 'Commande donnée par son plugin, publié par Escouade.',
+      journal: 'Le geste est écrit dans le journal des installations de {machine}.',
+      confirm: 'Installer',
+      running: 'Installation de {harness} en cours…',
+      output: 'Sortie de l’installation de {harness}',
+      done: 'Installé. Escouade a relu le harness.',
+      doneFound: 'Installé : {harness} {version}, {path}.',
+      doneNotFound:
+        'La commande a fini sans erreur, mais {harness} reste introuvable : son dossier n’est peut-être pas dans le PATH. Indique son chemin, ou relance Escouade.',
+      failed: 'L’installation a échoué (code {code}) : voir sa sortie.',
+      failedNoCode: 'L’installation a échoué : {error}',
+      thisComputer: 'ce poste',
+      theServer: 'le serveur',
+    },
     executable: 'Exécutable',
     path: "Chemin de l'exécutable",
     pathHint: 'vide = détection automatique',

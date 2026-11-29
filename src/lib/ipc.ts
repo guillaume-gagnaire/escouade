@@ -86,6 +86,7 @@ import type {
   CheckedUpdate,
   ClaudeLocated,
   ClaudeUpdateStatus,
+  HarnessInstallRun,
   EngineId,
   HarnessScope,
   EngineInfo,
@@ -329,6 +330,10 @@ export const api = {
   claudeSides: () => invoke<{ wsl: boolean; native: boolean }>('claude_sides'),
   /** Where Escouade's update of Claude Code stands (ESC-133). */
   claudeUpdateStatus: () => invoke<ClaudeUpdateStatus>('claude_update_status'),
+  /** « Installer » of a harness not found (ESC-733): its plugin's command, run on the machine of the core. */
+  harnessInstall: (engine: EngineId) => invoke<HarnessInstallRun>('harness_install', { engine }),
+  /** Where the last « Installer » of `engine` stands, its output as it is now. */
+  harnessInstallStatus: (engine: EngineId) => invoke<HarnessInstallRun | null>('harness_install_status', { engine }),
   dataDir: () => invoke<string>('data_dir'),
   /** Every harness with what is found of it here: its program, version and state (versions read again). */
   engines: () => invoke<EngineInfo[]>('engines'),

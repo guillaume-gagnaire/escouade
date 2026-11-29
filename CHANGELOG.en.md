@@ -6,6 +6,7 @@ To write an entry: one or two short sentences, for a human reader. What they can
 
 ## [Unreleased]
 
+- Server mode: in a server’s space, Settings › Accounts and harnesses gives the install command of the server’s system, no longer your computer’s (a Windows computer no longer offers `irm … | iex` to a Linux server). The “Install” button runs it on the server after a confirmation that shows the command and its plugin; its output scrolls, the harness is read again, a failure shows its output. A harness put in `~/.local/bin` or `~/.npm-global/bin` on the server is found with no setting.
 - From the mobile app, the “+” makes a project on a server, by cloning a repository (its progress followed, the app tells you when it is ready) or from one of its folders, and starts an agent with its first message, typed or dictated, and a file attached; never in Bypass mode.
 - Team server: the team’s Overseer runs on a machine of the team (`escouade-server team overseer`), on its own accounts and Haiku by default. It launches what you entrust to the machine from a ticket’s card, and proposes the rest in your “Your turn” box; it approves or pushes nothing without an administrator’s instruction, and never a ticket a member holds.
 - Private project: a fenced agent whose Claude Code runs in WSL works in Claude Code’s sandbox, which Escouade turns on and closes for it: its commands no longer read the other projects, not even through `cmd.exe`. Its conversation and “Its files” say what the sandbox cuts.

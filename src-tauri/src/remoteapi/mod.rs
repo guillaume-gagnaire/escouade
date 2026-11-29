@@ -430,6 +430,7 @@ pub fn this_machine() -> proto::Machine {
     proto::Machine {
         host: host.trim().to_string(),
         user: user.trim().to_string(),
+        os: crate::harnessinstall::this_os().to_string(),
     }
 }
 

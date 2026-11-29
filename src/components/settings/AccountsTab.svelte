@@ -42,7 +42,7 @@
   import { t, type Key } from '../../lib/i18n';
   import { harnessInstalled, installedEngines } from '../../lib/installed';
   import { api } from '../../lib/ipc';
-  import { OS } from '../../lib/platform';
+  import { elsewhere, install, installCommand, installs, machineName } from '../../lib/harness-install.svelte';
   import { settingsForm } from '../../lib/settings.svelte';
   import { app } from '../../lib/state.svelte';
   import type {
@@ -63,6 +63,7 @@
   import NoPlugin from './NoPlugin.svelte';
   import Row from './Row.svelte';
   import ReserveConfirm from './ReserveConfirm.svelte';
+  import HarnessInstallConfirm from './HarnessInstallConfirm.svelte';
   import { lockLine, reservationLock } from '../../lib/locks.svelte';
   import Switch from './Switch.svelte';
   import Icon from '../Icon.svelte';
@@ -124,8 +125,11 @@
   // Where the `claude` of the path is, asked a moment after the path or the distribution changes (a look into WSL
   // may take seconds): an answer to an earlier path is dropped.
   let located = $state<ClaudeLocated | null>(null);
+  /** Bumped once a harness is installed (ESC-733): where its program is, read again. */
+  let relocate = $state(0);
   $effect(() => {
     const [path, distro] = [draft.claudePath, draft.wslDistro];
+    void relocate;
     let stale = false;
     const timer = setTimeout(async () => {
       const found = await api.locateClaude(path, distro).catch(() => null);
@@ -212,8 +216,52 @@
     advancedOpen = true;
   });
 
-  /** The command that installs a harness on this system. */
-  const installOf = (d: EngineDecl) => (OS === 'windows' ? d.install.windows : d.install.unix);
+  // « Installer » (ESC-733): the command of the system of the machine of the space (a server's, not this computer's),
+  // run there once confirmed, its output followed; then the harness is read again.
+  const away = $derived(elsewhere());
+  const machine = $derived(machineName());
+  /** The harness whose installation is asked, until confirmed or cancelled. */
+  let confirming = $state<EngineDecl | null>(null);
+  /** What the harnesses said once read again after an installation, by harness. */
+  let after = $state<Record<string, EngineInfo | null>>({});
+  async function reread(engine: EngineId) {
+    relocate++;
+    const all = await api.engines().catch(() => null);
+    if (all) infos = all;
+    after[engine] = all?.find((i) => i.id === engine) ?? null;
+    // Found now: its accounts may be added, its menus offer it.
+    await app.refreshEngines();
+  }
+  function runInstall(d: EngineDecl) {
+    delete after[d.id];
+    void install(d.id, () => void reread(d.id));
+  }
+  // The page closed during a run: the run goes on and stays in `installs`, followed by the loop that started it.
+  /** Its output scrolled to its end as it comes. */
+  function follow(node: HTMLElement, _text: string) {
+    node.scrollTop = node.scrollHeight;
+    return {
+      update() {
+        node.scrollTop = node.scrollHeight;
+      },
+    };
+  }
+  /** What a run that ended says. */
+  function endText(engine: EngineId, harness: string): string {
+    const run = installs.runs[engine];
+    if (!run || run.state === 'running') return '';
+    if (run.state === 'failed') {
+      return run.code !== undefined
+        ? t('settings.claude.installRun.failed', { code: run.code })
+        : t('settings.claude.installRun.failedNoCode', { error: run.error ?? '' });
+    }
+    if (!(engine in after)) return t('settings.claude.installRun.running', { harness });
+    const i = after[engine];
+    if (!i || i.state === 'absent') return t('settings.claude.installRun.doneNotFound', { harness });
+    return i.version && i.located?.path
+      ? t('settings.claude.installRun.doneFound', { harness, version: i.version, path: i.located.path })
+      : t('settings.claude.installRun.done');
+  }
 
   /**
    * Under its name: what keeps it from running, or that it did not tell its version; nothing of the tested ones (ESC-159).
@@ -540,6 +588,10 @@
     >
   </div>
 {/each}
+{#if confirming}
+  {@const d = confirming}
+  <HarnessInstallConfirm decl={d} onConfirm={() => runInstall(d)} onclose={() => (confirming = null)} />
+{/if}
 {#if asking}
   <ReserveConfirm
     account={asking.account}
@@ -602,8 +654,20 @@
     {/snippet}
     {#snippet action()}
       {#if absent && decl}
-        <!-- Not found on this machine: the command that installs it, where an account would be added. -->
-        <code class="mono cmd" aria-label={t('settings.claude.install')}>{installOf(decl)}</code>
+        <!-- Not found on the machine of the space: the command that installs it there (its system's, ESC-733), and
+             « Installer », where an account would be added. -->
+        {@const cmd = installCommand(decl)}
+        <span class="install">
+          <code class="mono cmd" aria-label={t('settings.claude.install')}>{cmd}</code>
+          {#if cmd}
+            <button
+              class="btn"
+              aria-label={t('settings.claude.installRun.buttonLabel', { harness })}
+              disabled={installs.runs[g.engine]?.state === 'running'}
+              onclick={() => (confirming = decl)}><Icon name="download" size={14} />{t('settings.claude.installRun.button')}</button
+            >
+          {/if}
+        </span>
       {:else if addable.has(g.engine)}
         <button class="btn" aria-label={t('accounts.tab.addTo', { harness })} onclick={() => addAccount(g.engine)}
           ><Icon name="plus" size={14} />{t('accounts.tab.addTo', { harness })}</button
@@ -613,13 +677,35 @@
     {#if versionSaid}<p class="hnote {tone}" id="engine-version-{g.engine}">{versionSaid}</p>{/if}
     {#if absent && decl}
       <!-- Claude Code's says whether its installation was cut half-way, with its repair (ESC-133). -->
-      <p class="hnote">{(info?.state === 'absent' && info.note) || t('settings.claude.installDesc')}</p>
+      <p class="hnote">
+        {(info?.state === 'absent' && info.note) ||
+          (away ? t('settings.claude.installDescServer', { machine }) : t('settings.claude.installDesc'))}
+      </p>
       {#if decl.installFrom}
         <!-- Worded by a plugin of anyone's, not by Escouade (SEC-30). -->
         <p class="hnote warn" data-command-from={decl.installFrom}>
           {t('plugins.harness.commandFrom', { plugin: decl.installFrom })}
         </p>
       {/if}
+    {/if}
+    {@const run = installs.runs[g.engine]}
+    {#if run}
+      <!-- « Installer » (ESC-733): its output as it comes, then what it ended with. -->
+      {@const end = endText(g.engine, harness)}
+      <div class="run" data-testid="install-run" data-state={run.state}>
+        {#if run.state === 'running'}
+          <p class="hnote" role="status">{t('settings.claude.installRun.running', { harness })}</p>
+        {:else}
+          <p class="hnote {run.state === 'failed' ? 'bad' : ''}" role={run.state === 'failed' ? 'alert' : 'status'}>{end}</p>
+        {/if}
+        {#if run.output}
+          <pre
+            class="mono out"
+            role="log"
+            use:follow={run.output}
+            aria-label={t('settings.claude.installRun.output', { harness })}>{run.output}</pre>
+        {/if}
+      </div>
     {/if}
     {#if !list.length}
       <!-- A harness installed without an account (ESC-128): nothing starts on it until one is added. -->
@@ -1113,6 +1199,34 @@
     box-shadow: inset 0 0 0 1px var(--line);
     font-size: 12px;
     user-select: all;
+    overflow-wrap: anywhere;
+  }
+  .install {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+    min-width: 0;
+  }
+  /* Its output, as it comes: the end in sight. */
+  .run {
+    display: grid;
+    gap: 6px;
+    margin-top: 8px;
+  }
+  .out {
+    max-height: 220px;
+    margin: 0;
+    padding: 8px 10px;
+    overflow: auto;
+    border-radius: 7px;
+    background: var(--well);
+    box-shadow: inset 0 0 0 1px var(--line);
+    color: var(--soft);
+    font-size: 11.5px;
+    line-height: 1.5;
+    white-space: pre-wrap;
     overflow-wrap: anywhere;
   }
   .input {

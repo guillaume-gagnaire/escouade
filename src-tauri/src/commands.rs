@@ -444,6 +444,53 @@ pub fn claude_update_status(core: CoreState) -> crate::selfupdate::Status {
     crate::selfupdate::status(&core.settings.read())
 }
 
+/// « Installer » of a harness not found (ESC-733), in Réglages › Comptes et harness: the command its plugin's manifest
+/// gives for the system of the machine of the core (a server's, not the client's), run there in its home folder; its
+/// run as it starts. A computer's alone (the window, or a device of the scope `computer`: never a phone), journaled.
+#[tauri::command(async)]
+pub fn harness_install(core: CoreState, engine: EngineId) -> Res<crate::harnessinstall::Run> {
+    let who = match crate::remoteapi::current_device() {
+        None => "window".to_string(),
+        Some(id) => {
+            let devices =
+                crate::remoteapi::devices::Devices::load(&core.data, core.secrets.clone());
+            match devices.get(&id) {
+                Some(d) if d.scope == crate::remoteapi::Scope::Computer => d.name.clone(),
+                _ => {
+                    let why = tr!(
+                        "Seul un poste installe un harness : pas un téléphone.",
+                        "Only a computer installs a harness: not a phone."
+                    );
+                    log::warn!(
+                        "harness install of {} refused to the device {id}",
+                        engine.as_str()
+                    );
+                    return Err(why);
+                }
+            }
+        }
+    };
+    let home = dirs::home_dir()
+        .filter(|h| h.is_dir())
+        .unwrap_or_else(std::env::temp_dir);
+    crate::harnessinstall::start(crate::harnessinstall::Ask {
+        data: core.data.root(),
+        engine,
+        who: &who,
+        os: crate::harnessinstall::this_os(),
+        home,
+    })
+}
+
+/// Where the last « Installer » of `engine` stands (ESC-733): its output as it is now; none since the core started.
+#[tauri::command(async)]
+pub fn harness_install_status(
+    core: CoreState,
+    engine: EngineId,
+) -> Option<crate::harnessinstall::Run> {
+    crate::harnessinstall::status(core.data.root(), engine)
+}
+
 /// The folder of Escouade's data (`~/.escouade`, another one for a development build or a sandbox), for
 /// « Réglages › À propos › Données locales » and its « Ouvrir le dossier ».
 #[tauri::command(async)]

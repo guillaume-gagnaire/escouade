@@ -123,7 +123,12 @@
     FENCE.filter((f) => installedEngines().some((e) => e.id === f.id)).flatMap((f): FenceRow[] => {
       const row: FenceRow = { id: f.id, name: f.name, kind: f.kind, how: `settings.project.fenceHow.${f.id}` };
       if (f.id !== 'claude' || !claudeSides.wsl) return [row];
-      const wsl: FenceRow = { id: 'claude-wsl', name: t('settings.project.fenceClaudeWsl'), kind: 'barrier', how: 'settings.project.fenceHow.claudeWsl' };
+      const wsl: FenceRow = {
+        id: 'claude-wsl',
+        name: t('settings.project.fenceClaudeWsl'),
+        kind: 'barrier',
+        how: 'settings.project.fenceHow.claudeWsl',
+      };
       return claudeSides.native ? [{ ...row, how: 'settings.project.fenceHow.claudeWindows' }, wsl] : [wsl];
     }),
   );

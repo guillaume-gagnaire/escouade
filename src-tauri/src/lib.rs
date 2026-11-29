@@ -163,6 +163,9 @@ mod handover;
 mod harness_scope;
 #[cfg(test)]
 mod harness_scope_tests;
+mod harnessinstall;
+#[cfg(test)]
+mod harnessinstall_tests;
 /// The core without a window (ESC-451): what `escouade-server` will run.
 pub mod headless;
 #[cfg(test)]

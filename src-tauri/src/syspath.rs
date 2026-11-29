@@ -148,21 +148,60 @@ pub fn install_folders(
     appdata: Option<&Path>,
     local_appdata: Option<&Path>,
 ) -> Vec<PathBuf> {
-    let mut out = Vec::new();
     let npmrc = home.and_then(|h| std::fs::read_to_string(h.join(".npmrc")).ok());
-    let prefix = npmrc.as_deref().and_then(npm_prefix);
-    if cfg!(windows) {
+    let npm_env = std::env::var_os("NPM_CONFIG_PREFIX")
+        .filter(|v| !v.is_empty())
+        .map(PathBuf::from);
+    folders_of(
+        cfg!(unix),
+        home,
+        appdata,
+        local_appdata,
+        npm_env.as_deref(),
+        npmrc.as_deref(),
+    )
+    .into_iter()
+    .filter(|p| p.is_dir())
+    .collect()
+}
+
+/// The folders of `install_folders` on Unix (`unix`) or Windows, whether they are there or not. The home folder is the
+/// core's (`HOME`: `/data` in the image of `escouade-server`, ESC-733), so that a harness installed in it by
+/// « Installer » or by hand in the container's terminal is found with no setting: npm's prefix of the environment
+/// (`NPM_CONFIG_PREFIX`, the image's `/data/.npm-global`), of `~/.npmrc` (`~/` read as the home folder), the
+/// `~/.npm-global` of npm's own guide for an account without privileges, then `~/.local/bin`.
+pub fn folders_of(
+    unix: bool,
+    home: Option<&Path>,
+    appdata: Option<&Path>,
+    local_appdata: Option<&Path>,
+    npm_env: Option<&Path>,
+    npmrc: Option<&str>,
+) -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    let in_home = |p: PathBuf| -> PathBuf {
+        let s = p.to_string_lossy().into_owned();
+        match (s.strip_prefix("~/").or_else(|| s.strip_prefix("~\\")), home) {
+            (Some(rest), Some(h)) => h.join(rest),
+            _ => p,
+        }
+    };
+    let prefix = npmrc.and_then(npm_prefix).map(in_home);
+    if unix {
+        out.extend(npm_env.map(|p| p.join("bin")));
+        out.extend(prefix.map(|p| p.join("bin")));
+        out.extend(home.map(|h| h.join(".npm-global").join("bin")));
+        out.extend(["/opt/homebrew/bin", "/usr/local/bin"].map(PathBuf::from));
+    } else {
         // npm's programs are in its prefix itself under Windows.
+        out.extend(npm_env.map(Path::to_path_buf));
         out.extend(prefix.or_else(|| appdata.map(|a| a.join("npm"))));
         out.extend(local_appdata.map(|l| l.join("Microsoft").join("WinGet").join("Links")));
-    } else {
-        out.extend(prefix.map(|p| p.join("bin")));
-        out.extend(["/opt/homebrew/bin", "/usr/local/bin"].map(PathBuf::from));
     }
     if let Some(h) = home {
         out.push(h.join(".local").join("bin"));
     }
-    out.into_iter().filter(|p| p.is_dir()).collect()
+    out
 }
 
 /// The `prefix` an `.npmrc` sets (`prefix=C:\Users\me\npm-global`, `~/` for the home folder

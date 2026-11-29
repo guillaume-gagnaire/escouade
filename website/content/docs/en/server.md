@@ -115,7 +115,11 @@ Its risks: the API is then on the Internet. Anyone who reaches the domain may tr
 
 ## The harnesses on the server
 
-The agents use the harnesses installed on the server. Escouade installs them with their plugin’s command, as on your computer: for Claude Code, `curl -fsSL https://claude.ai/install.sh | bash`, which puts it in `~/.local/bin` (in Docker: `/data/.local/bin`, in the volume); Codex, Copilot CLI, Gemini CLI and OpenCode install with `npm install -g` (in Docker, into `/data/.npm-global`). They survive a new image.
+The agents use the harnesses installed on the server. In the server’s space, Settings › Accounts and harnesses shows, for a harness that is not found, its plugin’s install command for the **server’s system**, even when your computer runs Windows: for Claude Code on Linux, `curl -fsSL https://claude.ai/install.sh | bash`, which puts it in `~/.local/bin` (in Docker: `/data/.local/bin`, in the volume); Codex, Copilot CLI, Gemini CLI and OpenCode install with `npm install -g` (in Docker, into `/data/.npm-global`). They survive a new image.
+
+The “Install” button, next to the command, runs it on the server. It asks first: the window shows the exact command, the server it runs on and the plugin that gives it (for a third-party plugin, the warning that the command comes from that plugin, not from Escouade). The command always comes from the plugin’s manifest, never from typed text. It runs in the home folder of the server’s account (`/data` in Docker, as the `escouade` user), never as root. Its output scrolls while it installs. When it ends, Escouade reads the harness again and shows its version and path; when it fails, it shows the exit code and the output. Each installation is written to `harness-installs.jsonl`, in the server’s data: when, which device, which command, which plugin, and how it ended. Only a computer can use it: a phone has no such button, and the server refuses it to a device paired as a phone.
+
+Without the button, you can run the command yourself in a terminal of the server: in Docker, `docker exec -it -u escouade escouade bash`, then the command. A harness put in `~/.local/bin` or `~/.npm-global/bin` on the server is found with no setting.
 
 Signing an account in opens on your computer: the harness’s sign-in address opens in your browser, and the account stays on the server.
 
