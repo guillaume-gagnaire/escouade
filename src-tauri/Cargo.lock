@@ -2159,6 +2159,7 @@ dependencies = [
  "croner",
  "ctor",
  "dirs 7.0.0",
+ "ed25519-dalek",
  "escouade-acp",
  "escouade-audit",
  "escouade-base",

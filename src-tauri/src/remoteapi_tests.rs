@@ -4196,3 +4196,62 @@ async fn installing_a_harness_is_a_computer_s_and_refused_to_a_phone_by_its_scop
     assert!(format!("{refused:?}").contains("plugin"), "{refused:?}");
     h.stop();
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_ssh_keys_are_a_computer_s_and_refused_to_a_phone_by_their_scope() {
+    let (_dir, h, api, token) = served("remote-ssh-keys").await;
+    let (_, phone_token) = api
+        .devices()
+        .add_as("Pixel", None, remoteapi::Scope::Phone, None)
+        .unwrap();
+    // A phone (ESC-4): every command of Réglages › Clés SSH refused by its scope, before it runs.
+    let mut phone = Client::connect(&api, &phone_token).await;
+    for (cmd, args) in [
+        ("ssh_state", json!({})),
+        ("ssh_key_generate", json!({ "name": "k", "comment": "" })),
+        (
+            "ssh_key_import",
+            json!({ "name": "k", "key": "-----BEGIN OPENSSH PRIVATE KEY-----" }),
+        ),
+        ("ssh_key_delete", json!({ "name": "k" })),
+        ("ssh_host_scan", json!({ "host": "github.com", "port": 22 })),
+        ("ssh_host_accept", json!({ "id": "x" })),
+        ("ssh_host_remove", json!({ "line": 0, "fingerprint": "x" })),
+        (
+            "ssh_config_save",
+            json!({ "entry": { "alias": "a", "hostName": "h", "privateNetwork": false }, "previous": null }),
+        ),
+        ("ssh_config_remove", json!({ "alias": "a" })),
+        ("ssh_test", json!({ "target": "git@github.com" })),
+    ] {
+        let refused = phone.call(cmd, args).await;
+        assert_eq!(code_of(&refused), Some(codes::SCOPE), "{cmd}: {refused:?}");
+    }
+    assert!(!crate::sshkeys::journal_file(h.core.data.root()).exists());
+    // A computer is served: its gestures reach the commands, which judge them (nothing is written on this machine).
+    let mut laptop = Client::connect(&api, &token).await;
+    let refused = laptop
+        .call(
+            "ssh_key_generate",
+            json!({ "name": "../escape", "comment": "" }),
+        )
+        .await;
+    assert_eq!(code_of(&refused), None, "{refused:?}");
+    assert!(
+        format!("{refused:?}").contains("Nom refusé")
+            || format!("{refused:?}").contains("Name refused"),
+        "{refused:?}"
+    );
+    let refused = laptop
+        .call("ssh_test", json!({ "target": "-oProxyCommand=x" }))
+        .await;
+    assert_eq!(code_of(&refused), None, "{refused:?}");
+    // Journaled, with who asked.
+    let journal =
+        std::fs::read_to_string(crate::sshkeys::journal_file(h.core.data.root())).unwrap();
+    assert!(
+        journal.contains("\"event\":\"generate\"") && journal.contains("\"event\":\"test\""),
+        "{journal}"
+    );
+    h.stop();
+}

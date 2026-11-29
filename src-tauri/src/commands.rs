@@ -491,6 +491,359 @@ pub fn harness_install_status(
     crate::harnessinstall::status(core.data.root(), engine)
 }
 
+// ─── Réglages de l'espace › Clés SSH (ESC-4) ────────────────────────────────────────────────────────────────────────
+
+/// Who asks a gesture of the SSH keys: the window, or a device of the scope `computer`; a phone (or any device of
+/// another scope) refused, the refusal journaled. Checked here as well as by `remoteapi/list.rs`.
+fn ssh_caller(core: &Core, what: &str) -> Res<String> {
+    match crate::remoteapi::current_device() {
+        None => Ok("window".to_string()),
+        Some(id) => {
+            let devices =
+                crate::remoteapi::devices::Devices::load(&core.data, core.secrets.clone());
+            match devices.get(&id) {
+                Some(d) if d.scope == crate::remoteapi::Scope::Computer => Ok(d.name.clone()),
+                _ => {
+                    crate::sshkeys::journal(
+                        core.data.root(),
+                        "refused",
+                        &id,
+                        serde_json::json!({ "gesture": what }),
+                    );
+                    Err(tr!(
+                        "Seul un poste gère les clés SSH : pas un téléphone.",
+                        "Only a computer manages SSH keys: not a phone."
+                    ))
+                }
+            }
+        }
+    }
+}
+
+/// A host of a project's list of the private network (RP-4): what may go through the gate.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SshPrivateHost {
+    pub host: String,
+    pub port: u16,
+    pub project_id: String,
+    pub project_name: String,
+}
+
+/// What Réglages › Clés SSH shows: the keys, the known hosts, Escouade's hosts of the config, and the private network.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SshState {
+    /// The folder, as the page says it (`~/.ssh`, its path when the tests give their own).
+    pub dir: String,
+    pub keys: Vec<crate::sshkeys::Key>,
+    pub known: Vec<crate::sshkeys::KnownHost>,
+    pub hosts: Vec<crate::sshkeys::HostEntry>,
+    /// Whether the gate of the private network runs (a server's, RP-1).
+    pub gate: bool,
+    /// The line that sends ssh through the gate (`ProxyCommand …`), when it runs.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub proxy_command: Option<String>,
+    /// The hosts of the projects' lists of the private network.
+    pub private_hosts: Vec<SshPrivateHost>,
+}
+
+pub(crate) fn ssh_private_hosts(core: &Core) -> Vec<SshPrivateHost> {
+    let file = core.data.root().join(escouade_gate::lists::FILE);
+    let lists = escouade_gate::Lists::read(&file).unwrap_or_default();
+    let projects = core.projects.read().clone();
+    let mut out: Vec<SshPrivateHost> = lists
+        .projects
+        .iter()
+        .flat_map(|(id, l)| {
+            let name = projects
+                .iter()
+                .find(|p| &p.id == id)
+                .map(|p| p.name.clone())
+                .unwrap_or_else(|| id.clone());
+            l.hosts.iter().map(move |a| SshPrivateHost {
+                host: a.host.clone(),
+                port: a.port,
+                project_id: id.clone(),
+                project_name: name.clone(),
+            })
+        })
+        .collect();
+    out.sort_by(|a, b| (&a.host, a.port).cmp(&(&b.host, b.port)));
+    out
+}
+
+/// The gate's variables for ssh to `host:port` of a private network, by the first project whose list has it.
+pub(crate) fn ssh_gate_env(core: &Core, host: &str, port: u16) -> Option<Vec<(String, String)>> {
+    let found = ssh_private_hosts(core)
+        .into_iter()
+        .find(|h| h.host == host.to_ascii_lowercase() && h.port == port)?;
+    let dir = core
+        .projects
+        .read()
+        .iter()
+        .find(|p| p.id == found.project_id)
+        .map(|p| p.path.clone())
+        .unwrap_or_default();
+    let mut env = Vec::new();
+    core.gate_project_env(
+        crate::privatenet::Kind::Git,
+        &found.project_id,
+        &dir,
+        &mut env,
+    )
+    .then_some(env)
+}
+
+fn ssh_state_of(core: &Core) -> SshState {
+    let (dir, tilde) = crate::sshkeys::ssh_dir();
+    let hosts = crate::sshkeys::read_config(&dir);
+    let gate = core.gate.is_on();
+    SshState {
+        dir: if tilde {
+            "~/.ssh".into()
+        } else {
+            dir.to_string_lossy().into_owned()
+        },
+        keys: crate::sshkeys::list_keys(&dir, &hosts),
+        known: crate::sshkeys::list_known(&dir),
+        hosts,
+        gate,
+        proxy_command: gate.then(|| core.gate.proxy_command()),
+        private_hosts: ssh_private_hosts(core),
+    }
+}
+
+/// Réglages › Clés SSH (ESC-4): the keys of the core's machine by their public half, its known hosts, Escouade's
+/// hosts of `~/.ssh/config` and the private network. A computer's alone. Never a private key.
+#[tauri::command(async)]
+pub fn ssh_state(core: CoreState) -> Res<SshState> {
+    ssh_caller(&core, "state")?;
+    Ok(ssh_state_of(&core))
+}
+
+/// « Générer une clé » (ESC-4): an ed25519 key without a passphrase in `~/.ssh` of the core's machine; its public half
+/// returned, its private half never. A computer's alone, journaled.
+#[tauri::command(async)]
+pub fn ssh_key_generate(
+    core: CoreState,
+    name: String,
+    comment: String,
+) -> Res<crate::sshkeys::Key> {
+    let who = ssh_caller(&core, "generate")?;
+    let (dir, _) = crate::sshkeys::ssh_dir();
+    let hosts = crate::sshkeys::read_config(&dir);
+    let r = crate::sshkeys::generate(&dir, &name, &comment, &hosts);
+    ssh_journal(
+        &core,
+        "generate",
+        &who,
+        &name,
+        r.as_ref().map(|k| k.fingerprint.as_str()),
+    );
+    r.map_err(|e| e.text())
+}
+
+/// « Importer une clé » (ESC-4): a private key pasted, written `0600` in `~/.ssh` of the core's machine and never read
+/// back; one under a passphrase refused. A computer's alone (through its tunnel), journaled without the key.
+#[tauri::command(async)]
+pub fn ssh_key_import(core: CoreState, name: String, key: String) -> Res<crate::sshkeys::Key> {
+    let who = ssh_caller(&core, "import")?;
+    let (dir, _) = crate::sshkeys::ssh_dir();
+    let hosts = crate::sshkeys::read_config(&dir);
+    let r = crate::sshkeys::import(&dir, &name, &key, &hosts);
+    drop(key);
+    ssh_journal(
+        &core,
+        "import",
+        &who,
+        &name,
+        r.as_ref().map(|k| k.fingerprint.as_str()),
+    );
+    r.map_err(|e| e.text())
+}
+
+/// « Supprimer » a key (ESC-4), refused while a host of Escouade's block uses it. A computer's alone, journaled.
+#[tauri::command(async)]
+pub fn ssh_key_delete(core: CoreState, name: String) -> Res<()> {
+    let who = ssh_caller(&core, "delete")?;
+    let (dir, _) = crate::sshkeys::ssh_dir();
+    let hosts = crate::sshkeys::read_config(&dir);
+    let fp = crate::sshkeys::list_keys(&dir, &hosts)
+        .into_iter()
+        .find(|k| k.name == name)
+        .map(|k| k.fingerprint);
+    let r = crate::sshkeys::delete(&dir, &name, &hosts);
+    ssh_journal(
+        &core,
+        "delete",
+        &who,
+        &name,
+        r.as_ref().map(|_| fp.as_deref().unwrap_or("")),
+    );
+    r.map_err(|e| e.text())
+}
+
+fn ssh_journal(
+    core: &Core,
+    event: &str,
+    who: &str,
+    name: &str,
+    r: std::result::Result<&str, &crate::sshkeys::Error>,
+) {
+    let what = match r {
+        Ok(fp) => serde_json::json!({ "name": name, "fingerprint": fp, "ok": true }),
+        Err(e) => serde_json::json!({ "name": name, "ok": false, "error": e.text() }),
+    };
+    crate::sshkeys::journal(core.data.root(), event, who, what);
+}
+
+/// « Ajouter un hôte » (ESC-4): its keys read (`ssh-keyscan`; through the gate for a host of a private network) and
+/// shown by their fingerprint, nothing written yet: `ssh_host_accept` writes them. A computer's alone, journaled.
+#[tauri::command(async)]
+pub fn ssh_host_scan(
+    core: CoreState,
+    host: String,
+    port: Option<u16>,
+) -> Res<crate::sshkeys::Scan> {
+    let who = ssh_caller(&core, "host-scan")?;
+    let host = host.trim().to_ascii_lowercase();
+    let port = port.unwrap_or(22);
+    if !crate::sshkeys::valid_host(&host) || port == 0 {
+        return Err(tr!("Hôte refusé.", "Host refused."));
+    }
+    let (dir, _) = crate::sshkeys::ssh_dir();
+    let private = ssh_gate_env(&core, &host, port);
+    let r = match &private {
+        Some(env) => crate::sshkeys::scan_through(&host, port, &core.gate.proxy_command(), env),
+        None => crate::sshkeys::scan_direct(&host, port),
+    };
+    let what = match &r {
+        Ok(lines) => serde_json::json!({
+            "host": crate::sshkeys::host_field(&host, port),
+            "fingerprints": lines.iter().map(|(_, b)| crate::sshkeys::fingerprint(b)).collect::<Vec<_>>(),
+            "privateNetwork": private.is_some(),
+        }),
+        Err(e) => {
+            serde_json::json!({ "host": crate::sshkeys::host_field(&host, port), "error": e.text() })
+        }
+    };
+    crate::sshkeys::journal(core.data.root(), "host-scan", &who, what);
+    let lines = r.map_err(|e| e.text())?;
+    Ok(crate::sshkeys::hold_scan(
+        &dir,
+        &host,
+        port,
+        lines,
+        private.is_some(),
+    ))
+}
+
+/// « Accepter » a host read (ESC-4): its keys written in `known_hosts` as they were shown. A computer's alone, journaled.
+#[tauri::command(async)]
+pub fn ssh_host_accept(core: CoreState, id: String) -> Res<Vec<crate::sshkeys::KnownHost>> {
+    let who = ssh_caller(&core, "host-accept")?;
+    let r = crate::sshkeys::accept_scan(&id);
+    let what = match &r {
+        Ok((host, fps)) => serde_json::json!({ "host": host, "fingerprints": fps }),
+        Err(e) => serde_json::json!({ "error": e.text() }),
+    };
+    crate::sshkeys::journal(core.data.root(), "host-accept", &who, what);
+    r.map_err(|e| e.text())?;
+    Ok(crate::sshkeys::list_known(&crate::sshkeys::ssh_dir().0))
+}
+
+/// « Retirer » a known host (ESC-4): its line, named by its place and its fingerprint. A computer's alone, journaled.
+#[tauri::command(async)]
+pub fn ssh_host_remove(
+    core: CoreState,
+    line: usize,
+    fingerprint: String,
+) -> Res<Vec<crate::sshkeys::KnownHost>> {
+    let who = ssh_caller(&core, "host-remove")?;
+    let (dir, _) = crate::sshkeys::ssh_dir();
+    let r = crate::sshkeys::remove_known(&dir, line, &fingerprint);
+    let what = match &r {
+        Ok(host) => serde_json::json!({ "host": host, "fingerprint": fingerprint }),
+        Err(e) => serde_json::json!({ "fingerprint": fingerprint, "error": e.text() }),
+    };
+    crate::sshkeys::journal(core.data.root(), "host-remove", &who, what);
+    r.map_err(|e| e.text())?;
+    Ok(crate::sshkeys::list_known(&dir))
+}
+
+/// A host of Escouade's block of `~/.ssh/config` saved (ESC-4): in place of `previous` (its alias before), else added;
+/// the user's own lines untouched. A computer's alone, journaled.
+#[tauri::command(async)]
+pub fn ssh_config_save(
+    core: CoreState,
+    entry: crate::sshkeys::HostEntry,
+    previous: Option<String>,
+) -> Res<Vec<crate::sshkeys::HostEntry>> {
+    let who = ssh_caller(&core, "config-save")?;
+    let (dir, tilde) = crate::sshkeys::ssh_dir();
+    let hosts = crate::sshkeys::read_config(&dir);
+    let keys = crate::sshkeys::list_keys(&dir, &hosts);
+    let r = crate::sshkeys::check_entry(&entry, &keys, core.gate.is_on())
+        .and_then(|e| crate::sshkeys::save_entry(&hosts, e, previous.as_deref()))
+        .and_then(|all| {
+            crate::sshkeys::write_config(&dir, tilde, &all, &core.gate.proxy_command())?;
+            Ok(all)
+        });
+    let what = match &r {
+        Ok(_) => {
+            serde_json::json!({ "alias": entry.alias, "hostName": entry.host_name, "key": entry.key, "privateNetwork": entry.private_network })
+        }
+        Err(e) => serde_json::json!({ "alias": entry.alias, "error": e.text() }),
+    };
+    crate::sshkeys::journal(core.data.root(), "config-save", &who, what);
+    r.map_err(|e| e.text())
+}
+
+/// A host taken out of Escouade's block of `~/.ssh/config` (ESC-4). A computer's alone, journaled.
+#[tauri::command(async)]
+pub fn ssh_config_remove(core: CoreState, alias: String) -> Res<Vec<crate::sshkeys::HostEntry>> {
+    let who = ssh_caller(&core, "config-remove")?;
+    let (dir, tilde) = crate::sshkeys::ssh_dir();
+    let hosts: Vec<_> = crate::sshkeys::read_config(&dir)
+        .into_iter()
+        .filter(|h| h.alias != alias)
+        .collect();
+    let r = crate::sshkeys::write_config(&dir, tilde, &hosts, &core.gate.proxy_command());
+    crate::sshkeys::journal(
+        core.data.root(),
+        "config-remove",
+        &who,
+        serde_json::json!({ "alias": alias, "ok": r.is_ok() }),
+    );
+    r.map_err(|e| e.text())?;
+    Ok(hosts)
+}
+
+/// « Tester » (ESC-4): `ssh -T` to a host of the config or `user@host`, from the core's machine, its result said
+/// simply; through the gate for a host of a private network. A computer's alone, journaled.
+#[tauri::command(async)]
+pub fn ssh_test(core: CoreState, target: String) -> Res<crate::sshkeys::Tested> {
+    let who = ssh_caller(&core, "test")?;
+    let (dir, tilde) = crate::sshkeys::ssh_dir();
+    let target = target.trim().to_string();
+    // A host of the block through the gate: the variables of a project whose list has it.
+    let entry = crate::sshkeys::read_config(&dir)
+        .into_iter()
+        .find(|h| h.alias == target);
+    let env = entry
+        .filter(|h| h.private_network)
+        .and_then(|h| ssh_gate_env(&core, &h.host_name, h.port.unwrap_or(22)))
+        .unwrap_or_default();
+    let r = crate::sshkeys::test(&dir, tilde, &target, &env);
+    let what = match &r {
+        Ok(t) => serde_json::json!({ "target": target, "outcome": t.outcome }),
+        Err(e) => serde_json::json!({ "target": target, "error": e.text() }),
+    };
+    crate::sshkeys::journal(core.data.root(), "test", &who, what);
+    r.map_err(|e| e.text())
+}
+
 /// The folder of Escouade's data (`~/.escouade`, another one for a development build or a sandbox), for
 /// « Réglages › À propos › Données locales » and its « Ouvrir le dossier ».
 #[tauri::command(async)]

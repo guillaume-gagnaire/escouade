@@ -29,6 +29,8 @@ export type SettingsPage =
   | 'network'
   | 'agents'
   | 'accounts'
+  // The SSH keys of the machine of the space (ESC-4): its keys, its known hosts, Escouade's block of its ~/.ssh/config.
+  | 'sshKeys'
   | 'services'
   | 'overseer'
   | 'voice'
@@ -87,6 +89,7 @@ export const SETTINGS_PAGES: PageInfo[] = [
   page('network', 'app', 'plug'),
   page('agents', 'app', 'agents'),
   page('accounts', 'app', 'user'),
+  page('sshKeys', 'app', 'key'),
   page('services', 'app', 'link'),
   page('overseer', 'app', 'sparkle'),
   page('voice', 'app', 'mic'),
@@ -313,6 +316,11 @@ export const SETTINGS_ROWS: RowInfo[] = [
   row('networkConnectors', 'network', 'privateNetwork.connectors.title'),
   row('networkPair', 'network', 'privateNetwork.pair.title'),
   row('networkJournal', 'network', 'privateNetwork.journal.title'),
+  // Réglages de l'espace › Clés SSH (ESC-4): the files of ~/.ssh of the core's machine, nothing of the settings.
+  row('sshKeysList', 'sshKeys', 'sshKeys.keys.title'),
+  row('sshKeysKnown', 'sshKeys', 'sshKeys.known.title'),
+  row('sshKeysConfig', 'sshKeys', 'sshKeys.config.title'),
+  row('sshKeysTest', 'sshKeys', 'sshKeys.test.title'),
   row('version', 'about', { raw: 'Escouade' }),
   row('credits', 'about', 'settings.about.credits'),
   row('site', 'about', 'settings.about.site'),

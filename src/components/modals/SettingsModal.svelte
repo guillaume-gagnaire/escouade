@@ -5,6 +5,7 @@
   import { poste } from '../../lib/poste';
   import PhonePage from '../settings/PhonePage.svelte';
   import NetworkPage from '../settings/NetworkPage.svelte';
+  import SshKeysPage from '../settings/SshKeysPage.svelte';
   import ProjectNetworkPage from '../settings/ProjectNetworkPage.svelte';
   import { onDestroy, tick, untrack } from 'svelte';
   import { trapFocus } from '../../lib/focus';
@@ -236,6 +237,8 @@
             <AgentsPage />
           {:else if info.id === 'accounts'}
             <AccountsTab />
+          {:else if info.id === 'sshKeys'}
+            <SshKeysPage />
           {:else if info.id === 'services'}
             <ServicesPage />
           {:else if info.id === 'overseer'}

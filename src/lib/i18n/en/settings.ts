@@ -22,6 +22,10 @@ export default defineZone('settings', {
       desc: 'The connectors that open a company’s network to this server’s agents: their state, their ceiling, their pairing and the gate’s journal.',
     },
     agents: { label: 'Agents', desc: 'New agents, their permissions, written texts, remote control and driving Escouade' },
+    sshKeys: {
+      label: 'SSH keys',
+      desc: 'The SSH keys of the space’s machine, its known hosts and its config by host: for git, without a terminal.',
+    },
     accounts: {
       label: 'Accounts and harnesses',
       desc: 'This machine’s harnesses, their accounts, and what happens at the limit',

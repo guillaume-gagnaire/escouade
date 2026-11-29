@@ -6,6 +6,7 @@ To write an entry: one or two short sentences, for a human reader. What they can
 
 ## [Unreleased]
 
+- Server mode: a Settings › SSH keys page manages the server’s keys without a terminal. You generate or import a key, copy its public key for GitHub or GitLab, add a host after seeing its fingerprint, write the config by host (jump host, private network) in a form, then test the connection.
 - Server mode and team server: the site’s documentation deploys them on Coolify step by step, from the SSH account reserved for the tunnel on the host to the token that creates the team, with the pairing from the container’s terminal, the harnesses installed from Escouade, what survives a restart and the common errors.
 - Private network: in the server’s Docker image, Maven, Gradle and the programs that ignore proxies reach the hosts of the company’s network too, by their name, the certificate checked end to end (`ESCOUADE_SERVER_GATE_LOOPBACK`). `escouade-server gate-hosts` gives the `extra_hosts` lines to paste in the Compose.
 - Server mode: the page `escouade-server --browser` serves now connects. You pair it with the code of `escouade-server pair`; your browser keeps a key no page can read or carry away, never a token, and signs a challenge at each connection. It resumes after a cut, goes back to pairing if you revoke this browser, and Settings › Servers offers “Forget this server”. Keep that page’s port to Escouade alone.

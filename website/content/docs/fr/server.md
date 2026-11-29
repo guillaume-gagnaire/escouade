@@ -243,6 +243,23 @@ Sans le bouton, tu peux aussi lancer la commande toi-même dans un terminal du s
 
 La connexion d’un compte s’ouvre depuis ton poste, sur l’espace du serveur : Réglages › Comptes et harness › « Ajouter un compte… ». L’adresse de connexion du harness s’ouvre dans ton navigateur, et le compte reste sur le serveur.
 
+## Clés SSH
+
+Pour cloner et pousser en SSH, le serveur a besoin de ses propres clés. Dans l’espace du serveur, Réglages › Clés SSH les gère sans terminal. Elles vivent dans `~/.ssh` du compte du serveur (`/data/.ssh` en Docker, dans le volume).
+
+- **Générer une clé** : ed25519, sans phrase de passe, puisque le serveur s’en sert seul. La page montre la clé publique, avec un bouton pour la copier et où la coller : « Deploy keys » d’un dépôt GitHub (coche « Allow write access » pour pousser), « Deploy keys » d’un projet GitLab, ou les clés SSH de ton compte. La clé privée ne quitte jamais le serveur : ni la page ni l’API ne la rendent.
+- **Importer une clé** : colle une clé privée existante. Elle est écrite en 0600 et ne se relit jamais. Une clé protégée par une phrase de passe est refusée, puisque personne ne la taperait.
+- **Supprimer** une clé, après confirmation. Une clé qu’un hôte de la config utilise doit d’abord en être retirée.
+- **Les hôtes connus** : « Lire sa clé » montre l’empreinte de l’hôte avant de rien écrire. Pour github.com et gitlab.com, la page la compare aux empreintes qu’ils publient. Rien n’est accepté sans ton clic sur « Accepter ». Un hôte se retire de la liste.
+- **La config par hôte** : un formulaire (alias, nom d’hôte, port, utilisateur, clé, bastion `ProxyJump`). Escouade écrit ces hôtes dans un bloc à lui en tête de `~/.ssh/config`, entre deux marqueurs, et ne touche jamais tes propres lignes. Le dépôt s’écrit alors `git@<alias>:org/depot.git`.
+- **Tester** lance `ssh -T` depuis le serveur et dit le résultat : « Connecté en tant que … », « Clé refusée », « Hôte inconnu ».
+
+**Git derrière un VPN.** Pour un hôte de la liste d’un projet du [réseau privé](private-network/introduction), le formulaire propose « Par le réseau privé » : il ajoute à l’hôte la ligne `ProxyCommand <escouade-server> via %h %p`, qui le fait passer par la porte du connecteur. « Lire sa clé » et « Tester » passent alors aussi par elle. La case ne s’offre que si la porte tourne.
+
+Seul un poste appairé gère les clés : un téléphone ne les voit pas, et le serveur lui refuse ces commandes. Aucun outil MCP ne lit, ne crée ni ne supprime une clé. Chaque geste est écrit dans `ssh-keys.jsonl`, dans les données du serveur : quand, quel appareil, quel nom, quel hôte, quelle empreinte, jamais une clé.
+
+**La limite** : les agents tournent sous le même compte que le serveur, et git a besoin de ces clés. Ils peuvent donc les lire : aucune barrière ne leur ferme `~/.ssh`. Donne à chaque clé le moins de droits possible, une clé de déploiement par dépôt plutôt que la clé de ton compte.
+
 ## Atteindre un réseau privé
 
 Si tes agents doivent joindre un git, un registre de paquets ou une API qu’on ne voit que dans le réseau d’une entreprise, derrière son VPN, deux voies : poser le serveur dans ce réseau (voir [Escouade dans le réseau de ton entreprise](private-network/company-server)), ou garder le serveur ici et faire installer chez l’entreprise un connecteur, qui ouvre une connexion sortante vers lui et ne laisse passer que les hôtes de sa liste (voir [le connecteur](private-network/connector)). Comment choisir : [Atteindre un réseau privé](private-network/introduction).

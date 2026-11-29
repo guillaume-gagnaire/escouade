@@ -210,6 +210,11 @@ impl GateSlot {
             .unwrap_or("escouade-server")
     }
 
+    /// `ssh`'s `ProxyCommand` through the gate (`<escouade-server> via %h %p`), for a host of the config (ESC-4).
+    pub fn proxy_command(&self) -> String {
+        escouade_gate::env::proxy_command(self.exe())
+    }
+
     /// The ssh command of git in `dir`: the user's own, through `escouade-server via`.
     pub fn ssh_command(&self, dir: &str) -> String {
         escouade_gate::env::ssh_command(their_ssh(dir).as_deref(), self.exe())

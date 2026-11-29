@@ -415,9 +415,9 @@ test('the settings open still with prefers-reduced-motion, their icons drawn', a
     .first()
     .evaluate((e) => getComputedStyle(e, '::after').transitionDuration);
   expect(Number.parseFloat(knob)).toBeLessThan(0.01);
-  // Each page of Escouade its icon (« Serveurs » too, ESC-537, « Fonctionnalités », ESC-550, « Téléphone », ESC-567), « Tous les projets » and
+  // Each page of Escouade its icon (« Serveurs » too, ESC-537, « Fonctionnalités », ESC-550, « Téléphone », ESC-567, « Clés SSH », ESC-4), « Tous les projets » and
   // « À propos » too, and « Fermer ».
-  await expect(win.locator('.s-i svg[data-icon]')).toHaveCount(14);
+  await expect(win.locator('.s-i svg[data-icon]')).toHaveCount(15);
   await expect(win.getByRole('button', { name: 'Fermer' }).locator('svg[data-icon="close"]')).toBeVisible();
   await page.emulateMedia({ reducedMotion: 'no-preference' });
 });

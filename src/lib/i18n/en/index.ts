@@ -51,6 +51,7 @@ import browser from './browser';
 import servers from './servers';
 import phone from './phone';
 import privateNetwork from './privateNetwork';
+import sshKeys from './sshKeys';
 import spaces from './spaces';
 import mobile from './mobile';
 import moves from './moves';
@@ -121,6 +122,7 @@ export const en = defineCatalog({
   servers,
   phone,
   privateNetwork,
+  sshKeys,
   spaces,
   mobile,
   moves,

@@ -88,6 +88,18 @@ escouade_command::commands! {
         // « Installer » of a harness not found (ESC-733): run on the core's machine, a computer's alone.
         commands::harness_install,
         commands::harness_install_status,
+        // Réglages de l'espace › Clés SSH (ESC-4): the keys, the known hosts and the config of the core's machine; a
+        // computer's alone (checked again in the commands), journaled, never a private key returned, never an MCP tool's.
+        commands::ssh_state,
+        commands::ssh_key_generate,
+        commands::ssh_key_import,
+        commands::ssh_key_delete,
+        commands::ssh_host_scan,
+        commands::ssh_host_accept,
+        commands::ssh_host_remove,
+        commands::ssh_config_save,
+        commands::ssh_config_remove,
+        commands::ssh_test,
         commands::data_dir,
         // « Mode hors ligne » (ESC-596): the core's, whose flows stop, and the policy of its machine.
         commands::plugins_list,

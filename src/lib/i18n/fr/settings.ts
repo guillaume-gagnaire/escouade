@@ -26,6 +26,10 @@ export default {
       label: 'Agents',
       desc: 'Les nouveaux agents, leurs permissions, les textes rédigés, le remote control et le pilotage d’Escouade',
     },
+    sshKeys: {
+      label: 'Clés SSH',
+      desc: 'Les clés SSH de la machine de l’espace, ses hôtes connus et sa config par hôte : pour git, sans terminal.',
+    },
     accounts: {
       label: 'Comptes et harness',
       desc: 'Les harness de ce poste, leurs comptes, et ce qui se passe à la limite',

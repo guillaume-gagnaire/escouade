@@ -243,6 +243,23 @@ Without the button, you can run the command yourself in a terminal of the server
 
 Signing an account in starts from your computer, on the server’s space: Settings › Accounts and harnesses › “Add an account…”. The harness’s sign-in address opens in your browser, and the account stays on the server.
 
+## SSH keys
+
+To clone and push over SSH, the server needs keys of its own. In the server’s space, Settings › SSH keys manages them without a terminal. They live in `~/.ssh` of the server’s account (`/data/.ssh` in Docker, in the volume).
+
+- **Generate a key**: ed25519, no passphrase, since the server uses it on its own. The page shows the public key, with a button to copy it and where to paste it: a GitHub repository’s “Deploy keys” (tick “Allow write access” to push), a GitLab project’s “Deploy keys”, or your account’s SSH keys. The private key never leaves the server: neither the page nor the API returns it.
+- **Import a key**: paste an existing private key. It’s written 0600 and never read back. A key protected by a passphrase is refused, since nobody would type it.
+- **Delete** a key, after a confirmation. A key a host of the config uses must be removed from it first.
+- **Known hosts**: “Read its key” shows the host’s fingerprint before anything is written. For github.com and gitlab.com, the page compares it with the fingerprints they publish. Nothing is accepted until you click “Accept”. A host can be removed from the list.
+- **Config by host**: a form (alias, host name, port, user, key, `ProxyJump` jump host). Escouade writes these hosts in a block of its own at the top of `~/.ssh/config`, between two markers, and never touches your own lines. The repository is then `git@<alias>:org/repo.git`.
+- **Test** runs `ssh -T` from the server and says the result: “Connected as …”, “Key refused”, “Unknown host”.
+
+**Git behind a VPN.** For a host in a project’s list of the [private network](private-network/introduction), the form offers “Through the private network”: it adds the line `ProxyCommand <escouade-server> via %h %p` to the host, which sends it through the connector’s gate. “Read its key” and “Test” then go through it too. The box is only offered while the gate runs.
+
+Only a paired computer manages the keys: a phone doesn’t see them, and the server refuses it these commands. No MCP tool reads, creates or deletes a key. Each gesture is written to `ssh-keys.jsonl`, in the server’s data: when, which device, which name, which host, which fingerprint, never a key.
+
+**The limit**: agents run as the same account as the server, and git needs these keys. So they can read them: no fence keeps them out of `~/.ssh`. Give each key as few rights as you can, one deploy key per repository rather than your account’s key.
+
 ## Reach a private network
 
 If your agents must reach a git, a package registry or an API that can only be seen inside a company’s network, behind its VPN, two ways: put the server in that network (see [Escouade in your company’s network](private-network/company-server)), or keep the server here and have the company install a connector, which opens an outbound connection to it and lets through only the hosts of its list (see [the connector](private-network/connector)). How to choose: [Reach a private network](private-network/introduction).

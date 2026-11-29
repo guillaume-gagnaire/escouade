@@ -6,6 +6,7 @@ Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. 
 
 ## [Non publié]
 
+- Mode serveur : une page Réglages › Clés SSH gère les clés du serveur sans terminal. Tu génères ou importes une clé, copies sa clé publique pour GitHub ou GitLab, ajoutes un hôte après avoir vu son empreinte, écris la config par hôte (bastion, réseau privé) dans un formulaire, puis testes la connexion.
 - Mode serveur et serveur d’équipe : la documentation du site les déploie sur Coolify pas à pas, du compte SSH réservé au tunnel sur l’hôte jusqu’au jeton qui crée l’équipe, avec l’appairage depuis le terminal du conteneur, les harness installés depuis Escouade, ce qui survit à un redémarrage et les erreurs courantes.
 - Réseau privé : dans l’image Docker du serveur, Maven, Gradle et les programmes qui ignorent les proxys atteignent aussi les hôtes du réseau de l’entreprise, par leur nom, le certificat vérifié de bout en bout (`ESCOUADE_SERVER_GATE_LOOPBACK`). `escouade-server gate-hosts` donne les lignes `extra_hosts` à coller dans le Compose.
 - Mode serveur : la page que sert `escouade-server --browser` se connecte. Tu l’appaires avec le code d’`escouade-server pair` ; ton navigateur garde une clé qu’aucune page ne peut lire ni emporter, jamais un jeton, et signe un défi à chaque connexion. Elle reprend après une coupure, revient à l’appairage si tu révoques ce navigateur, et Réglages › Serveurs offre « Oublier ce serveur ». Garde le port de cette page à Escouade seul.

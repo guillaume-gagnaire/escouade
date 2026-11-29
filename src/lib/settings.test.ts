@@ -589,6 +589,7 @@ describe('settingsForm', () => {
       'Private network',
       'Agents',
       'Accounts and harnesses',
+      'SSH keys',
       'Connected services',
       'Overseer',
       'Voice',

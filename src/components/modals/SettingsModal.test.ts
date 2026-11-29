@@ -105,6 +105,7 @@ describe('SettingsModal', () => {
       'Téléphone',
       'Agents',
       'Comptes et harness',
+      'Clés SSH',
       'Services connectés',
       'Overseer',
       'Voix',
@@ -128,6 +129,7 @@ describe('SettingsModal', () => {
       'phone',
       'agents',
       'user',
+      'key',
       'link',
       'sparkle',
       'mic',
@@ -162,7 +164,7 @@ describe('SettingsModal', () => {
     expect(settingsForm.page).toBe('project');
     expect(settingsForm.projectId).toBe('p2');
     // « Plugins »: the settings of each project of the plugin Claude Code (its experimental features, ESC-553).
-    expect(entries().slice(12, 25)).toEqual([
+    expect(entries().slice(13, 26)).toEqual([
       'demo-api',
       'site',
       'Projet',
@@ -1717,6 +1719,7 @@ describe('SettingsModal in English', () => {
       'Phone',
       'Agents',
       'Accounts and harnesses',
+      'SSH keys',
       'Connected services',
       'Overseer',
       'Voice',

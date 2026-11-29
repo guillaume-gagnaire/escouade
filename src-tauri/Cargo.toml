@@ -130,6 +130,8 @@ hyper-util = { version = "0.1", features = ["tokio", "server", "service"] }
 http-body-util = "0.1"
 # Its tokens: 32 bytes from the system's random generator.
 getrandom = "0.4"
+# Réglages › Clés SSH (ESC-4): an ed25519 key generated here, written in OpenSSH's own format.
+ed25519-dalek = "2"
 # The ids of the teams, as their folders and the window name them (`teams`).
 hex = "0.4"
 # A phone's token and pairing key, derived from the secret of its pairing (ESC-570).
