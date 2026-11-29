@@ -8,13 +8,30 @@ use crate::host::HeadlessHost;
 use crate::paths::DataDir;
 use crate::remoteapi::server::RemoteApi;
 use crate::remoteapi::Services;
-use anyhow::{anyhow, Result};
+use anyhow::Result;
 use std::fs::{File, OpenOptions};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 /// The name of the lock's file, in the data folder.
 pub const LOCK_FILE: &str = "instance.lock";
+
+/// The refusal of [`InstanceLock::acquire`] when another process holds the folder: a type of its own, so that
+/// `escouade-server` exits with a code of its own (`server::EXIT_HELD`, BC-6), which systemd does not start again.
+#[derive(Debug)]
+pub struct FolderHeld(pub PathBuf);
+
+impl std::fmt::Display for FolderHeld {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&tr!(
+            "Escouade tourne déjà sur ce dossier de données ({}) : un seul à la fois.",
+            "Escouade already runs on this data folder ({}): one at a time.",
+            self.0.display()
+        ))
+    }
+}
+
+impl std::error::Error for FolderHeld {}
 
 /// The data folder held by one process: one core at a time writes in it. The system lets go of the
 /// lock with its file, when the process ends however it ends: a crash leaves nothing to clean.
@@ -31,13 +48,7 @@ impl InstanceLock {
     pub fn acquire(root: &Path) -> Result<Self> {
         std::fs::create_dir_all(root)?;
         let path = root.join(LOCK_FILE);
-        let held = || {
-            anyhow!(tr!(
-                "Escouade tourne déjà sur ce dossier de données ({}) : un seul à la fois.",
-                "Escouade already runs on this data folder ({}): one at a time.",
-                root.display()
-            ))
-        };
+        let held = || anyhow::Error::new(FolderHeld(root.to_path_buf()));
         let mut options = OpenOptions::new();
         options.create(true).truncate(false).write(true);
         #[cfg(windows)]
@@ -94,7 +105,7 @@ pub fn with_file_lock<T>(file: &Path, f: impl FnOnce() -> Result<T>) -> Result<T
                 Err(e) if e.raw_os_error() == Some(32) && std::time::Instant::now() < until => {
                     std::thread::sleep(std::time::Duration::from_millis(20));
                 }
-                Err(e) => return Err(anyhow!("{}: {e}", path.display())),
+                Err(e) => return Err(anyhow::anyhow!("{}: {e}", path.display())),
             }
         }
     };

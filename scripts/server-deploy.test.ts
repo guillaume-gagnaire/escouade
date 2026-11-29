@@ -217,6 +217,67 @@ describe('the image and its examples open nothing by default', () => {
   });
 });
 
+// BC-6 (ESC-707): systemd starts the server again after a failure, never when that would change nothing.
+describe('the units of install.sh', () => {
+  const install = read('deploy/install.sh');
+  const units = [...install.matchAll(/cat >"\$tmp\/unit" <<EOF\n([\s\S]*?)\nEOF\n/g)].map((m) => m[1]);
+  const code = (name: string) => {
+    const m = read('src-tauri/src/server/mod.rs').match(new RegExp(`pub const ${name}: i32 = (\\d+);`));
+    expect(m, name).not.toBeNull();
+    return Number(m![1]);
+  };
+
+  it('are two, of the system and of the user', () => {
+    expect(units).toHaveLength(2);
+    expect(units[0]).toContain('WantedBy=multi-user.target');
+    expect(units[1]).toContain('WantedBy=default.target');
+  });
+
+  it("start it again after a failure, and not on escouade-server's codes of the arguments and of the folder held", () => {
+    const held = code('EXIT_HELD');
+    const invalid = code('EXIT_INVALID');
+    expect(code('EXIT_FAILED')).toBe(1);
+    expect(new Set([held, invalid, 0, 1]).size).toBe(4);
+    for (const unit of units) {
+      expect(unit).toContain('\nRestart=always\n');
+      const prevent = unit.match(/^RestartPreventExitStatus=(.*)$/m);
+      expect(prevent, unit).not.toBeNull();
+      const codes = prevent![1].split(/\s+/).map(Number).sort();
+      expect(codes).toEqual([invalid, held].sort());
+      // A failure (1), a crash (a signal) and the stop of an update (0) are still started again.
+      expect(codes).not.toContain(0);
+      expect(codes).not.toContain(1);
+      expect(unit).not.toMatch(/RestartPreventExitStatus=.*(SIG|0\b)/);
+    }
+    // The help of escouade-server says them.
+    const help = read('src-tauri/src/server/mod.rs');
+    expect(help).toContain('Codes de sortie :');
+    expect(help).toContain('Exit codes:');
+  });
+
+  it('carry the browser’s client when --browser asks, keep it until --no-browser, and say how to open its page', () => {
+    expect(install).toMatch(/--browser\) browser=1 ;;/);
+    expect(install).toMatch(/--no-browser\) browser=0 ;;/);
+    // Written after ExecStart, in both units, when it is on alone; none of the units writes it by itself.
+    for (const unit of units) expect(unit).not.toContain('ESCOUADE_SERVER_BROWSER');
+    expect(install).toContain('Environment=ESCOUADE_SERVER_BROWSER=1');
+    expect(install).toContain("The browser's client stays on, as the service had it (--no-browser turns it off).");
+    // The address of the page, at the tunnel's own port (the socket's tunnel: 46480; on a port: that port).
+    expect(install).toContain('open http://127.0.0.1:$local_port/');
+    expect(install).toContain('local_port=$DEFAULT_PORT');
+    expect(install).toContain('local_port=$port');
+  });
+
+  it('checks a local archive (--archive) as a download, refuses it unsigned, and says --insecure-unsigned loudly', () => {
+    expect(install).toContain('[ -f "$archive.sig" ] || die');
+    expect(install).toContain('[ -f "$archive.sha256" ] || die');
+    expect(install).toContain('verify "$archive" "$archive.sig" || die');
+    expect(install).toContain('check_sha256 "$archive" "$archive.sha256" || die');
+    expect(install).toContain('THE SIGNATURE OF $name IS NOT CHECKED');
+    expect(install).toContain('--insecure-unsigned goes with --archive');
+  });
+});
+
 // The scripts of the server mode are run by `sh`, which is bash under macOS and Git Bash, and dash under Debian: each
 // shell must read them. An apostrophe in a `"${VAR:?message}"` passes dash and bash in its POSIX mode, and breaks the
 // whole script for bash (ESC-515's test return).

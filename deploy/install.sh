@@ -7,11 +7,17 @@
 #   sudo sh install.sh --system         # a service of the system, run by the user `escouade` (made if missing)
 #
 #   sh install.sh --uninstall [--purge] # the service and the program gone; the data kept, unless --purge
+#   sh install.sh --browser             # the page of the browser's client served too (--no-browser turns it off)
+#   sh install.sh --archive escouade-server-2.3.0-linux-x64.tar.gz   # a local archive, its .sha256 and .sig beside it
 #
 # It downloads the archive of the release for this machine (Linux x64 or arm64), checks its SHA-256 and its signature
 # (the key of Escouade's updater, below: with `minisign` if it is there, else `openssl`), puts the program in place,
 # writes the unit of the service and starts it. Run again, it changes only what differs (another version, another
 # unit); the data is never touched but by --purge.
+#
+# The service is started again after a failure (exit code 1, a crash) and after an update stops it on its new version,
+# never when starting again would change nothing: invalid arguments or configuration (exit code 2) and a data folder
+# held by another server (exit code 3) leave it stopped (RestartPreventExitStatus), said by journalctl.
 #
 # The service listens on a Unix socket by default (ESC-706): $XDG_RUNTIME_DIR/escouade/server.sock for a service of the
 # user, /run/escouade-server/server.sock for one of the system, each in a folder 0700 that is its user's alone: the
@@ -31,6 +37,12 @@
 #   --socket          the API on the service's Unix socket (the default of a new installation)
 #   --port N          the API on 127.0.0.1:N instead of a socket (46480: the usual port; for a proxy, or the fallback)
 #   --no-start        installs without starting the service
+#   --browser         serves the page of the browser's client on the API's port (ESCOUADE_SERVER_BROWSER=1 in the unit),
+#                     kept by the next runs until --no-browser
+#   --no-browser      turns it off
+#   --archive FILE    installs this local archive (built from the sources, or downloaded apart) instead of downloading
+#                     one: FILE.sha256 and FILE.sig beside it are checked as a download's; refused without them
+#   --insecure-unsigned  with --archive, for a trial only: the signature NOT checked, said loudly
 #   --uninstall       removes the service and the program, keeps the data
 #   --purge           with --uninstall: removes the data too (~/.escouade; with --system, the user and its home)
 #   -h, --help
@@ -53,6 +65,9 @@ user=escouade
 start=1
 uninstall=0
 purge=0
+browser=
+archive=
+unsigned=0
 # How the API listens: socket, port, or empty (a new installation: the socket; one there: as it is).
 listen=
 DEFAULT_PORT=46480
@@ -78,6 +93,11 @@ while [ $# -gt 0 ]; do
     --no-start) start=0 ;;
     --uninstall) uninstall=1 ;;
     --purge) purge=1 ;;
+    --browser) browser=1 ;;
+    --no-browser) browser=0 ;;
+    --archive) archive=${2:?--archive needs a file}; shift ;;
+    --archive=*) archive=${1#*=} ;;
+    --insecure-unsigned) unsigned=1 ;;
     -h | --help) usage; exit 0 ;;
     *) die "unknown option: $1 (--help)" ;;
   esac
@@ -85,6 +105,13 @@ while [ $# -gt 0 ]; do
 done
 version=${version#v}
 [ "$purge" = 0 ] || [ "$uninstall" = 1 ] || die "--purge goes with --uninstall"
+[ "$unsigned" = 0 ] || [ -n "$archive" ] || die "--insecure-unsigned goes with --archive"
+if [ -n "$archive" ]; then
+  [ -z "$version" ] || die "--archive and --version: the archive says its version"
+  [ -f "$archive" ] || die "--archive: no file at $archive"
+  # Read before any `cd`, and by a user of the system's service too.
+  case $archive in /*) ;; *) archive=$(pwd)/$archive ;; esac
+fi
 case $version in
   '' | [0-9]*.[0-9]*.[0-9]*) ;;
   *) die "--version: \"$version\" is not a version (X.Y.Z)" ;;
@@ -158,11 +185,13 @@ if [ "$listen" = socket ]; then
   exec_args="run --socket $socket_arg"
   listening="the Unix socket $socket_path"
   hand_tunnel="ssh -N -L $DEFAULT_PORT:$socket_path <this server>"
+  local_port=$DEFAULT_PORT
 else
   # The usual port is written as before (`run`): an installation of before ESC-706 keeps its very unit.
   if [ "$port" = "$DEFAULT_PORT" ]; then exec_args=run; else exec_args="run --port $port"; fi
   listening="the port $port of 127.0.0.1"
   hand_tunnel="ssh -N -L $port:127.0.0.1:$port <this server>"
+  local_port=$port
 fi
 
 # ---------- uninstall ----------
@@ -202,13 +231,15 @@ if command -v curl >/dev/null 2>&1; then
   fetch() { curl -fsSL --proto '=https,http' --retry 3 -o "$2" "$1"; }
 elif command -v wget >/dev/null 2>&1; then
   fetch() { wget -q -O "$2" "$1"; }
-else
+elif [ -z "$archive" ]; then
   die "curl or wget is needed"
 fi
-for tool in tar sha256sum base64 sed; do
+for tool in tar sha256sum base64 sed cmp; do
   command -v "$tool" >/dev/null 2>&1 || die "$tool is needed"
 done
-if command -v minisign >/dev/null 2>&1; then
+if [ "$unsigned" = 1 ]; then
+  verifier=none
+elif command -v minisign >/dev/null 2>&1; then
   verifier=minisign
 elif command -v openssl >/dev/null 2>&1 && openssl list -digest-algorithms 2>/dev/null | grep -qi blake2b512; then
   verifier=openssl
@@ -250,36 +281,77 @@ verify() {
 
 # ---------- the version and its archive ----------
 
-if [ -z "$version" ]; then
+if [ -z "$version" ] && [ -z "$archive" ]; then
   fetch "$url/latest/download/latest.json" "$tmp/latest.json" || die "the latest release is not readable at $url"
   version=$(sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"v\{0,1\}\([0-9][0-9A-Za-z.-]*\)".*/\1/p' "$tmp/latest.json" | head -1)
   [ -n "$version" ] || die "no version in latest.json"
 fi
-name=escouade-server-$version-linux-$arch.tar.gz
-
 installed=
 if [ -x "$dir/escouade-server" ]; then
   installed=$("$dir/escouade-server" --version 2>/dev/null | sed -n 's/^escouade-server //p' || true)
 fi
-changed=0
-if [ "$installed" = "$version" ]; then
-  say "escouade-server $version is already installed in $dir."
-else
-  say "Downloading $name…"
-  base=$url/download/v$version
-  fetch "$base/$name" "$tmp/$name" || die "$base/$name is not readable"
-  fetch "$base/$name.sha256" "$tmp/$name.sha256" || die "$base/$name.sha256 is not readable"
-  fetch "$base/$name.sig" "$tmp/$name.sig" || die "$base/$name.sig is not readable"
-  expected=$(cut -d' ' -f1 <"$tmp/$name.sha256")
-  actual=$(sha256sum "$tmp/$name" | cut -d' ' -f1)
-  [ -n "$expected" ] && [ "$expected" = "$actual" ] || die "SHA-256 refused: the archive is not the release's. Nothing is changed."
-  verify "$tmp/$name" "$tmp/$name.sig" || die "signature refused ($verifier): the archive does not come from Escouade's release. Nothing is changed."
-  say "SHA-256 and signature checked ($verifier)."
+
+check_sha256() { # <archive> <its .sha256>
+  expected=$(cut -d' ' -f1 <"$2")
+  actual=$(sha256sum "$1" | cut -d' ' -f1)
+  [ -n "$expected" ] && [ "$expected" = "$actual" ]
+}
+# The archive checked, opened in $src.
+unpack() {
   mkdir -p "$tmp/x"
-  tar -xzf "$tmp/$name" -C "$tmp/x"
+  tar -xzf "$1" -C "$tmp/x"
   src=$tmp/x
   [ -f "$src/escouade-server" ] || src=$tmp/x/escouade-server
   [ -f "$src/escouade-server" ] || die "the archive holds no escouade-server"
+}
+
+src=
+if [ -n "$archive" ]; then
+  # A local archive (--archive): its SHA-256 and its signature beside it, checked as a download's.
+  name=$(basename "$archive")
+  if [ "$unsigned" = 1 ]; then
+    # Said loudly, on both outputs: nothing proves where this program comes from, and it runs with the sign-ins here.
+    loud="
+!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+!!  WARNING: --insecure-unsigned: THE SIGNATURE OF $name IS NOT CHECKED.
+!!  Nothing proves where this program comes from, and it runs with the accounts signed in on this server.
+!!  For a trial only, never on a server that holds real work: install a signed archive to leave this state.
+!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+"
+    say "$loud"
+    printf '%s\n' "$loud" >&2
+    if [ -f "$archive.sha256" ]; then
+      check_sha256 "$archive" "$archive.sha256" || die "SHA-256 refused: $archive is not the archive its .sha256 names. Nothing is changed."
+      say "SHA-256 checked; the signature NOT checked (--insecure-unsigned)."
+    fi
+  else
+    [ -f "$archive.sha256" ] || die "no $archive.sha256 beside the archive: refused unchecked (--insecure-unsigned, for a trial only). Nothing is changed."
+    [ -f "$archive.sig" ] || die "no $archive.sig beside the archive: refused unsigned (--insecure-unsigned, for a trial only). Nothing is changed."
+    check_sha256 "$archive" "$archive.sha256" || die "SHA-256 refused: $archive is not the archive its .sha256 names. Nothing is changed."
+    verify "$archive" "$archive.sig" || die "signature refused ($verifier): $archive is not signed by Escouade's release key. Nothing is changed."
+    say "SHA-256 and signature checked ($verifier)."
+  fi
+  unpack "$archive"
+  version=$("$src/escouade-server" --version 2>/dev/null | sed -n 's/^escouade-server //p' || true)
+  [ -n "$version" ] || die "the program of $archive does not run here (Linux $arch). Nothing is changed."
+fi
+
+changed=0
+if [ "$installed" = "$version" ] && { [ -z "$src" ] || cmp -s "$src/escouade-server" "$dir/escouade-server"; }; then
+  say "escouade-server $version is already installed in $dir."
+else
+  if [ -z "$src" ]; then
+    name=escouade-server-$version-linux-$arch.tar.gz
+    say "Downloading $name…"
+    base=$url/download/v$version
+    fetch "$base/$name" "$tmp/$name" || die "$base/$name is not readable"
+    fetch "$base/$name.sha256" "$tmp/$name.sha256" || die "$base/$name.sha256 is not readable"
+    fetch "$base/$name.sig" "$tmp/$name.sig" || die "$base/$name.sig is not readable"
+    check_sha256 "$tmp/$name" "$tmp/$name.sha256" || die "SHA-256 refused: the archive is not the release's. Nothing is changed."
+    verify "$tmp/$name" "$tmp/$name.sig" || die "signature refused ($verifier): the archive does not come from Escouade's release. Nothing is changed."
+    say "SHA-256 and signature checked ($verifier)."
+    unpack "$tmp/$name"
+  fi
   if [ "$system" = 1 ] && ! id "$user" >/dev/null 2>&1; then
     useradd --system --create-home --home-dir "$home" --shell /bin/bash "$user"
     say "User $user made (home $home)."
@@ -306,6 +378,14 @@ fi
 
 # ---------- the service ----------
 
+# The browser's client: as asked; else as the unit in place has it, and said (never turned off without a word).
+if [ -z "$browser" ]; then
+  browser=0
+  if [ -f "$unit" ] && grep -qx 'Environment=ESCOUADE_SERVER_BROWSER=1' "$unit"; then
+    browser=1
+    say "The browser's client stays on, as the service had it (--no-browser turns it off)."
+  fi
+fi
 mkdir -p "$unit_dir"
 if [ "$system" = 1 ]; then
   cat >"$tmp/unit" <<EOF
@@ -331,6 +411,9 @@ TimeoutStopSec=90
 # Started again after a crash, and after \`escouade-server update\` or its automatic update stops it on its new version.
 Restart=always
 RestartSec=3
+# Never when that would change nothing: 2, invalid arguments or configuration; 3, the data folder held by another
+# server (the exit codes of escouade-server --help).
+RestartPreventExitStatus=2 3
 UMask=0077
 NoNewPrivileges=yes
 PrivateTmp=yes
@@ -356,12 +439,20 @@ TimeoutStopSec=90
 # Started again after a crash, and after \`escouade-server update\` or its automatic update stops it on its new version.
 Restart=always
 RestartSec=3
+# Never when that would change nothing: 2, invalid arguments or configuration; 3, the data folder held by another
+# server (the exit codes of escouade-server --help).
+RestartPreventExitStatus=2 3
 UMask=0077
 NoNewPrivileges=yes
 
 [Install]
 WantedBy=default.target
 EOF
+fi
+if [ "$browser" = 1 ]; then
+  sed -i '/^ExecStart=/a\
+# The page of the browser'"'"'s client on the API'"'"'s port (install.sh --browser; --no-browser turns it off).\
+Environment=ESCOUADE_SERVER_BROWSER=1' "$tmp/unit"
 fi
 if [ "$kept" = 1 ]; then
   say "Listening kept as the service there does: $listening (--socket or --port N to change it)."
@@ -389,14 +480,24 @@ if [ "$start" = 1 ]; then
     ctl restart "$SERVICE"
   fi
   ok=0
+  journal="journalctl $([ "$system" = 1 ] || printf -- '--user ')-u $SERVICE"
   for _ in $(seq 1 120); do
     if as_user "$dir/escouade-server" health --data-dir "$data" >/dev/null 2>&1; then
       ok=1
       break
     fi
+    # Stopped for good (RestartPreventExitStatus): said at once, and why, rather than waited for.
+    if [ "$(ctl show -p ActiveState --value "$SERVICE" 2>/dev/null)" = failed ]; then
+      code=$(ctl show -p ExecMainStatus --value "$SERVICE" 2>/dev/null || true)
+      case $code in
+        2) die "the server refused its arguments or its configuration (exit code 2) and is not started again: $journal" ;;
+        3) die "the data folder $data is held by another server (exit code 3): stop that one first, then $([ "$system" = 1 ] && printf 'systemctl' || printf 'systemctl --user') restart $SERVICE" ;;
+        *) die "the service stopped (exit code $code): $journal" ;;
+      esac
+    fi
     sleep 1
   done
-  [ "$ok" = 1 ] || die "the service did not come up in 120 s: journalctl $([ "$system" = 1 ] || printf -- '--user ')-u $SERVICE"
+  [ "$ok" = 1 ] || die "the service did not come up in 120 s: $journal"
   say "The service $SERVICE runs ($(as_user "$dir/escouade-server" health --data-dir "$data"))."
 else
   say "Not started (--no-start): $([ "$system" = 1 ] && printf 'systemctl' || printf 'systemctl --user') enable --now $SERVICE"
@@ -426,6 +527,15 @@ Next:
        $hand_tunnel
   3. Updates: automatic (the signature checked, the restart at rest); escouade-server config turns them off or
      changes the channel, escouade-server update runs one now.
+EOF
+if [ "$browser" = 1 ]; then
+  cat <<EOF
+  4. The browser's client is on: open http://127.0.0.1:$local_port/ in a browser of your computer, through the
+     tunnel by hand of step 2 ($hand_tunnel), and pair it with a code of step 1. Behind a TLS proxy, its name alone,
+     in https:// (ESCOUADE_SERVER_ALLOW_HOSTS). sh install.sh --no-browser turns it off.
+EOF
+fi
+cat <<EOF
 
 The accounts the agents use (Claude Code and the others) are signed in on this server and their sign-ins live here,
 in $home: the security of this server (its disk, its SSH access, its backups) becomes theirs.

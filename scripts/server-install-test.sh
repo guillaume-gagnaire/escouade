@@ -8,6 +8,11 @@
 #   the automatic update (ESC-702): off, the version is said and nothing changes; on, the server finds a signed archive of
 #   its channel by itself, checks it, puts it in place, stops at rest and systemd starts it again (the archive of test
 #   holds the same program: the restart then says that the version did not take, and it is not tried again);
+#   what systemd starts again (BC-6): a second server on the same folder (exit code 3) and invalid arguments (2) are
+#   not started again (NRestarts 0), a crash is; --browser writes ESCOUADE_SERVER_BROWSER=1 (the page served, or, from a
+#   program without it, refused with 2 and said at once), kept by a run without it, --no-browser turns it off;
+#   --archive: a local archive unsigned, signed by another key or with a wrong SHA-256 refused, signed taken and
+#   idempotent, --insecure-unsigned said on both outputs;
 #   --uninstall keeps the data, --uninstall --purge removes it;
 # - its listening (ESC-706): by default on the socket /run/escouade-server/server.sock (RuntimeDirectory, 0700, the
 #   service's user's; the socket 0600; said by server-status.json and `status --json`; answered there, refused to
@@ -41,6 +46,9 @@ cleanup() {
 trap cleanup EXIT INT TERM
 
 version=$("$bin" --version | sed 's/^escouade-server //')
+# The channel the first install puts the server on: a beta program (X.Y.Z-beta.N) puts it on the beta channel.
+channel=stable
+case $version in *-*) channel=beta ;; esac
 case $(uname -m) in x86_64) arch=x64 ;; aarch64) arch=arm64 ;; *) fail "arch $(uname -m)" ;; esac
 
 # The test's key, and the Tauri updater's format: the minisign files in base64.
@@ -145,6 +153,154 @@ grep -q 'signature refused' "$work/out" || { cat "$work/out"; fail "the refusal 
 [ "$(pid)" = "$first" ] && [ "$(/usr/local/bin/escouade-server --version)" = "escouade-server $version" ] || fail "a refused archive changed something"
 echo "a changed archive: refused, nothing changed"
 
+# ---------- what systemd starts again (BC-6) ----------
+
+unit=/etc/systemd/system/escouade-server.service
+grep -qx 'RestartPreventExitStatus=2 3' "$unit" || fail "the unit has no RestartPreventExitStatus=2 3"
+grep -q 'ESCOUADE_SERVER_BROWSER' "$unit" && fail "the unit serves the browser's client unasked"
+# A twin of the service, the same program on the same data folder: refused (3), and never started again in a loop.
+# Without RuntimeDirectory: systemd would remove /run/escouade-server, the server's socket with it, when the twin stops.
+sed -e 's/^Description=.*/Description=escouade-server twin (test)/' -e '/^RuntimeDirectory/d' "$unit"   >/etc/systemd/system/escouade-twin.service
+systemctl daemon-reload
+show() { systemctl show -p "$2" --value "$1"; }
+stopped_for_good() { # <unit> <exit code>
+  for _ in $(seq 1 30); do [ "$(show "$1" ActiveState)" = failed ] && break; sleep 0.5; done
+  [ "$(show "$1" ActiveState)" = failed ] || fail "$1 did not stop for good ($(show "$1" ActiveState) $(show "$1" SubState))"
+  [ "$(show "$1" ExecMainStatus)" = "$2" ] || fail "$1 exited with $(show "$1" ExecMainStatus), not $2"
+  # Three times RestartSec: a loop would have started it again by now.
+  sleep 10
+  [ "$(show "$1" NRestarts)" = 0 ] || fail "$1 was started again $(show "$1" NRestarts) times"
+  [ "$(show "$1" ActiveState)" = failed ] || fail "$1 is $(show "$1" ActiveState) again"
+}
+systemctl start escouade-twin
+stopped_for_good escouade-twin 3
+journalctl -u escouade-twin -o cat --no-pager | grep -q 'one at a time' || fail "the twin does not say the folder is held"
+[ "$(pid)" = "$first" ] || fail "the twin disturbed the server"
+echo "a second server on the same folder: exit code 3, not started again (NRestarts 0)"
+# Invalid arguments: refused (2), and not started again either.
+mkdir -p /etc/systemd/system/escouade-twin.service.d
+printf '[Service]\nExecStart=\nExecStart=%s run --no-such-option\n' \
+  /var/lib/escouade/.local/share/escouade-server/escouade-server >/etc/systemd/system/escouade-twin.service.d/test.conf
+systemctl daemon-reload
+systemctl reset-failed escouade-twin
+systemctl start escouade-twin
+stopped_for_good escouade-twin 2
+echo "invalid arguments: exit code 2, not started again (NRestarts 0)"
+# Another data folder on the server's socket (ESC-706): the socket is held by another server (3).
+twin=/var/lib/escouade/.local/share/escouade-server/escouade-server
+printf '[Service]\nExecStart=\nExecStart=%s run --socket %s --data-dir /var/lib/escouade/twin-data\n' "$twin" "$sock" \
+  >/etc/systemd/system/escouade-twin.service.d/test.conf
+systemctl daemon-reload
+systemctl reset-failed escouade-twin
+systemctl start escouade-twin
+stopped_for_good escouade-twin 3
+journalctl -u escouade-twin -o cat --no-pager | grep -q "another server listens on $sock" || fail "the twin does not say the socket is held"
+[ -S "$sock" ] && [ "$(pid)" = "$first" ] || fail "the twin on the socket disturbed the server"
+echo "a second server on the same socket: exit code 3, not started again (NRestarts 0)"
+# A socket in a folder open to the others: a configuration refused (2).
+install -d -m 755 -o escouade /var/lib/escouade/open
+printf '[Service]\nExecStart=\nExecStart=%s run --socket /var/lib/escouade/open/s.sock --data-dir /var/lib/escouade/twin-data\n' "$twin" \
+  >/etc/systemd/system/escouade-twin.service.d/test.conf
+systemctl daemon-reload
+systemctl reset-failed escouade-twin
+systemctl start escouade-twin
+stopped_for_good escouade-twin 2
+echo "a socket in a folder open to the others: exit code 2, not started again (NRestarts 0)"
+rm -rf /var/lib/escouade/twin-data /var/lib/escouade/open
+rm -rf /etc/systemd/system/escouade-twin.service /etc/systemd/system/escouade-twin.service.d
+systemctl daemon-reload
+systemctl reset-failed escouade-twin 2>/dev/null || true
+# A crash is started again.
+before=$(show escouade-server NRestarts)
+kill -KILL "$first"
+for _ in $(seq 1 30); do [ "$(show escouade-server NRestarts)" -gt "$before" ] && [ "$(pid)" != 0 ] && [ "$(pid)" != "$first" ] && break; sleep 0.5; done
+[ "$(show escouade-server NRestarts)" -gt "$before" ] || fail "a crash was not started again"
+runuser -u escouade -- env HOME=/var/lib/escouade escouade-server health >/dev/null 2>&1 || {
+  for _ in $(seq 1 60); do runuser -u escouade -- env HOME=/var/lib/escouade escouade-server health >/dev/null 2>&1 && break; sleep 1; done
+}
+runuser -u escouade -- env HOME=/var/lib/escouade escouade-server health >/dev/null || fail "unhealthy after a crash"
+first=$(pid)
+echo "a crash (SIGKILL): started again by systemd, healthy"
+
+# ---------- the browser's client (--browser, --no-browser) ----------
+
+# Through the service's socket (ESC-706), as the tunnel of install.sh brings it to 127.0.0.1:46480 of the computer.
+page() { curl -s -o "$work/page" -w '%{http_code}' --unix-socket "$sock" -H 'Host: 127.0.0.1:46480' http://127.0.0.1:46480/ || true; }
+if grep -aq "escouade-web-page:" "$bin"; then
+  sh "$install" --system --browser >"$work/out" 2>&1 || { cat "$work/out"; fail "install.sh --browser failed"; }
+  grep -qx 'Environment=ESCOUADE_SERVER_BROWSER=1' "$unit" || fail "--browser did not write ESCOUADE_SERVER_BROWSER=1"
+  [ "$(page)" = 200 ] && grep -qi '<html' "$work/page" || fail "--browser: no page on the API's port"
+  grep -q 'open http://127.0.0.1:46480/' "$work/out" && grep -q "ssh -N -L 46480:$sock" "$work/out" ||
+    { cat "$work/out"; fail "install.sh --browser does not say how to open the page"; }
+  echo "--browser: the page served on the API's port, and how to open it said"
+else
+  # A program without the page (the CI's debug build): --browser is a configuration it refuses (2), said at once.
+  sh "$install" --system --browser >"$work/out" 2>&1 && { cat "$work/out"; fail "--browser on a program without its page came up"; }
+  grep -qx 'Environment=ESCOUADE_SERVER_BROWSER=1' "$unit" || fail "--browser did not write ESCOUADE_SERVER_BROWSER=1"
+  grep -q 'exit code 2' "$work/out" || { cat "$work/out"; fail "install.sh does not say the configuration refused"; }
+  [ "$(show escouade-server NRestarts)" = 0 ] || fail "a refused configuration was started again"
+  echo "--browser on a program without its page: refused (exit code 2), said, not started again"
+fi
+# Run again without it: kept, and said.
+if ! sh "$install" --system >"$work/out" 2>&1 && grep -aq "escouade-web-page:" "$bin"; then
+  cat "$work/out"
+  fail "install.sh run again with the browser's client failed"
+fi
+grep -q "The browser's client stays on" "$work/out" || { cat "$work/out"; fail "run again, the browser's client is not said kept"; }
+grep -qx 'Environment=ESCOUADE_SERVER_BROWSER=1' "$unit" || fail "run again without --browser, it was turned off"
+# --no-browser: off, the service up again without the page.
+sh "$install" --system --no-browser >"$work/out" 2>&1 || { cat "$work/out"; fail "install.sh --no-browser failed"; }
+grep -q 'ESCOUADE_SERVER_BROWSER' "$unit" && fail "--no-browser left ESCOUADE_SERVER_BROWSER"
+grep -q 'open http://127.0.0.1:46480/' "$work/out" && fail "--no-browser still says to open the page"
+[ "$(page)" = 200 ] && grep -qi '<html' "$work/page" && fail "--no-browser: the page is still served"
+first=$(pid)
+echo "--no-browser: off, no page; run again without either, kept"
+
+# ---------- a local archive (--archive) ----------
+
+local=$work/local
+mkdir -p "$local"
+chmod 755 "$work" "$local"
+ESCOUADE_NO_WEB_PAGE=1 sh "$here/server-package.sh" "$bin" 9.9.5 "$arch" "$local" >/dev/null
+archive=$local/escouade-server-9.9.5-linux-$arch.tar.gz
+# Unsigned: refused, nothing changed.
+sh "$install" --system --archive "$archive" >"$work/out" 2>&1 && fail "--archive took an archive without its signature"
+grep -q "\.sig beside the archive" "$work/out" || { cat "$work/out"; fail "--archive does not say the signature missing"; }
+[ "$(pid)" = "$first" ] || fail "a refused local archive changed something"
+# Signed by another key: refused.
+minisign -G -W -p "$work/other.pub" -s "$work/other.sec" >/dev/null
+minisign -S -s "$work/other.sec" -m "$archive" -x "$work/osig" >/dev/null
+base64 -w0 "$work/osig" >"$archive.sig"
+sh "$install" --system --archive "$archive" >"$work/out" 2>&1 && fail "--archive took an archive signed by another key"
+grep -q 'signature refused' "$work/out" || { cat "$work/out"; fail "--archive does not say the signature refused"; }
+# Its SHA-256 wrong: refused.
+mv "$archive.sha256" "$work/sha"
+printf '%064d  %s\n' 0 "$(basename "$archive")" >"$archive.sha256"
+sh "$install" --system --archive "$archive" >"$work/out" 2>&1 && fail "--archive took an archive whose SHA-256 is wrong"
+grep -q 'SHA-256 refused' "$work/out" || { cat "$work/out"; fail "--archive does not say the SHA-256"; }
+mv "$work/sha" "$archive.sha256"
+[ "$(pid)" = "$first" ] || fail "a refused local archive changed something"
+# Signed by the release's key: taken, put in place, idempotent. (It holds the same program as the one in place: that one
+# removed first, so that it is put in place again.)
+rm -rf /var/lib/escouade/.local/share/escouade-server
+minisign -S -s "$work/key.sec" -m "$archive" -x "$work/sig" >/dev/null
+base64 -w0 "$work/sig" >"$archive.sig"
+sh "$install" --system --archive "$archive" >"$work/out" 2>&1 || { cat "$work/out"; fail "--archive of a signed archive failed"; }
+grep -q 'SHA-256 and signature checked (minisign)' "$work/out" || { cat "$work/out"; fail "--archive did not check the signature"; }
+grep -q "put in /var/lib/escouade" "$work/out" || { cat "$work/out"; fail "--archive did not put the program in place"; }
+runuser -u escouade -- env HOME=/var/lib/escouade escouade-server health >/dev/null || fail "unhealthy after --archive"
+first=$(pid)
+sh "$install" --system --archive "$archive" >"$work/out" 2>&1 || { cat "$work/out"; fail "--archive run again failed"; }
+grep -q "already installed" "$work/out" || { cat "$work/out"; fail "--archive run again installed again"; }
+[ "$(pid)" = "$first" ] || fail "--archive run again restarted the service"
+# --insecure-unsigned: taken without its signature, said loudly, on both outputs.
+rm -f "$archive.sig"
+sh "$install" --system --archive "$archive" --insecure-unsigned >"$work/out" 2>"$work/err" || { cat "$work/out" "$work/err"; fail "--insecure-unsigned failed"; }
+grep -q 'IS NOT CHECKED' "$work/out" && grep -q 'IS NOT CHECKED' "$work/err" || fail "--insecure-unsigned is not said loudly"
+sh "$install" --system --insecure-unsigned >"$work/out" 2>&1 && fail "--insecure-unsigned without --archive was taken"
+echo "--archive: unsigned, signed by another key or a wrong SHA-256 refused; signed taken, idempotent; --insecure-unsigned said loudly"
+first=$(pid)
+
 # The update: checked, put in place, the server stopped at rest and started again by systemd.
 runuser -u escouade -- env HOME=/var/lib/escouade ESCOUADE_SERVER_UPDATE_URL="$url" ESCOUADE_SERVER_UPDATE_PUBKEY="$pubkey" \
   escouade-server update --to 9.9.9 >"$work/out" 2>&1 || { cat "$work/out"; fail "escouade-server update failed"; }
@@ -194,7 +350,7 @@ for _ in $(seq 1 90); do [ "$(pid)" != "$before" ] && [ -n "$(pid)" ] && [ "$(pi
 healthy || { journal | tail -30; fail "unhealthy after the automatic update"; }
 sleep 3
 journal >"$work/journal"
-for line in '9.9.7 found on the stable channel' '9.9.7: signature checked' '9.9.7 put in' 'at rest, stopping to start again at 9.9.7' 'did not take'; do
+for line in "9.9.7 found on the $channel channel" '9.9.7: signature checked' '9.9.7 put in' 'at rest, stopping to start again at 9.9.7' 'did not take'; do
   grep -q "$line" "$work/journal" || { tail -40 "$work/journal"; fail "the log does not say: $line"; }
 done
 after=$(pid)
@@ -241,8 +397,17 @@ echo "uninstalled with --purge: the user and its data gone"
 
 # ---------- a service of a user ----------
 
-# A user of the test, as a run cut short may have left it.
-userdel -r esc-user >/dev/null 2>&1 || true
+# The user of the test removed, its systemd of the user stopped first (userdel refuses a user that still runs).
+remove_esc_user() {
+  id esc-user >/dev/null 2>&1 || return 0
+  loginctl disable-linger esc-user 2>/dev/null || true
+  loginctl terminate-user esc-user 2>/dev/null || true
+  for _ in $(seq 1 50); do pgrep -u esc-user >/dev/null || break; pkill -u esc-user 2>/dev/null || true; sleep 0.2; done
+  userdel -r esc-user >/dev/null 2>&1 || userdel esc-user
+  rm -rf /home/esc-user
+}
+# One left by a run that stopped halfway.
+remove_esc_user
 useradd --create-home --shell /bin/sh esc-user
 uid=$(id -u esc-user)
 loginctl enable-linger esc-user
@@ -264,6 +429,7 @@ as_user systemctl --user is-active --quiet escouade-server || fail "the user's s
 [ -f /home/esc-user/.config/systemd/user/escouade-server.service ] || fail "no unit of the user"
 as_user /home/esc-user/.local/bin/escouade-server health || fail "the user's server is not healthy"
 grep -q 'Restart=always' /home/esc-user/.config/systemd/user/escouade-server.service || fail "the unit does not restart"
+grep -qx 'RestartPreventExitStatus=2 3' /home/esc-user/.config/systemd/user/escouade-server.service || fail "the user's unit has no RestartPreventExitStatus=2 3"
 # Its socket (ESC-706): %t/escouade/server.sock, the user's runtime folder.
 grep -q 'ExecStart=.* run --socket %t/escouade/server.sock$' /home/esc-user/.config/systemd/user/escouade-server.service ||
   fail "the user's service does not listen on its socket"
@@ -283,10 +449,7 @@ as_user sh "$install" --uninstall >/dev/null || fail "uninstall as a user"
 [ -d /home/esc-user/.escouade ] || fail "the user's data was removed"
 as_user sh "$install" --uninstall --purge >/dev/null
 [ -e /home/esc-user/.escouade ] && fail "--purge left the user's data"
-loginctl disable-linger esc-user
-# Its systemd of the user ended first: userdel refuses a user that still runs something.
-loginctl terminate-user esc-user >/dev/null 2>&1 || true
-sleep 2
-userdel -r esc-user >/dev/null 2>&1 || true
+remove_esc_user
+id esc-user >/dev/null 2>&1 && fail "the user of the test is still there"
 echo "a service of a user: installed (linger), healthy, idempotent, uninstalled"
 echo "install.sh: all checks passed"

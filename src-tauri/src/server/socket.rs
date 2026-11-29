@@ -99,7 +99,7 @@ pub use unix::{bind, Bound};
 #[cfg(unix)]
 mod unix {
     use super::{ancestor_refusal, folder_refusal, path_refusal};
-    use anyhow::{anyhow, bail, Context, Result};
+    use anyhow::{anyhow, Context, Result};
     use std::fs::{File, OpenOptions};
     use std::os::fd::AsRawFd;
     use std::os::unix::fs::{
@@ -107,6 +107,16 @@ mod unix {
     };
     use std::os::unix::net::{UnixListener, UnixStream};
     use std::path::{Path, PathBuf};
+
+    /// A socket refused by its path or its folders (BC-6, ESC-707): a configuration to fix, `escouade-server` exits
+    /// with 2 (`server::EXIT_INVALID`), which systemd does not start again.
+    macro_rules! refuse {
+        ($why:expr) => {
+            return Err(anyhow::Error::new(crate::server::Invalid(
+                ($why).to_string(),
+            )))
+        };
+    }
 
     /// The socket bound, its lock held: removed when this is dropped (the clean stop), if it is still the one bound.
     pub struct Bound {
@@ -168,7 +178,7 @@ mod unix {
                 continue;
             };
             if let Some(why) = ancestor_refusal(m.uid(), m.mode(), me) {
-                bail!(tr!(
+                refuse!(tr!(
                     "--socket : le dossier {} est refusé : {why}",
                     "--socket: the folder {} is refused: {why}",
                     a.display()
@@ -190,14 +200,14 @@ mod unix {
         let m = std::fs::symlink_metadata(&dir)
             .with_context(|| format!("--socket: {}", dir.display()))?;
         if m.file_type().is_symlink() || !m.is_dir() {
-            bail!(tr!(
+            refuse!(tr!(
                 "--socket : {} n’est pas un dossier (un lien n’est pas pris)",
                 "--socket: {} is not a folder (a link is not taken)",
                 dir.display()
             ));
         }
         if let Some(why) = folder_refusal(m.uid(), m.mode(), me) {
-            bail!(tr!(
+            refuse!(tr!(
                 "--socket : le dossier {} est refusé : {why}",
                 "--socket: the folder {} is refused: {why}",
                 dir.display()
@@ -209,7 +219,7 @@ mod unix {
                 continue;
             };
             if let Some(why) = ancestor_refusal(m.uid(), m.mode(), me) {
-                bail!(tr!(
+                refuse!(tr!(
                     "--socket : le dossier {} est refusé : {why}",
                     "--socket: the folder {} is refused: {why}",
                     a.display()
@@ -219,19 +229,20 @@ mod unix {
         Ok(dir)
     }
 
+    /// Another server's socket: `escouade-server` exits with 3 (`server::EXIT_HELD`), as for its data folder.
     fn taken(path: &Path) -> anyhow::Error {
-        anyhow!(tr!(
+        anyhow::Error::new(crate::server::Held(tr!(
             "un autre serveur écoute sur {} : un seul à la fois",
             "another server listens on {}: one at a time",
             path.display()
-        ))
+        )))
     }
 
     /// The socket `path` bound for the API: its folder and those above checked, its lock taken, a dead socket replaced,
     /// a live one never; `0600`.
     pub fn bind(path: &Path) -> Result<(UnixListener, Bound)> {
         if let Some(why) = path_refusal(path) {
-            bail!(why);
+            refuse!(why);
         }
         folder(path)?;
         let mut lock_name = path.file_name().unwrap_or_default().to_os_string();
@@ -266,7 +277,7 @@ mod unix {
                     path.display()
                 );
             }
-            Ok(_) => bail!(tr!(
+            Ok(_) => refuse!(tr!(
                 "--socket : {} existe et n’est pas une socket : rien n’est retiré à ta place",
                 "--socket: {} exists and is not a socket: nothing is removed in your place",
                 path.display()

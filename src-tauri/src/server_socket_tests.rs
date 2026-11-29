@@ -173,7 +173,13 @@ mod unix {
         assert!(!path.exists(), "removed at the stop");
         // Its folder opened to the group: refused, left as it is.
         chmod(&r.join("run"), 0o750);
-        let e = socket::bind(&path).unwrap_err().to_string();
+        let refused = socket::bind(&path).unwrap_err();
+        // A configuration to fix (BC-6): exit code 2, which systemd does not start again.
+        assert_eq!(
+            crate::server::exit_code(&refused),
+            crate::server::EXIT_INVALID
+        );
+        let e = refused.to_string();
         assert!(
             e.contains("chmod 700") || e.contains("open to others"),
             "{e}"
@@ -194,11 +200,16 @@ mod unix {
         std::fs::create_dir(&real).unwrap();
         chmod(&real, 0o700);
         std::os::unix::fs::symlink(&real, r.join("link")).unwrap();
-        assert!(socket::bind(&r.join("link").join("s.sock")).is_err());
+        let link = socket::bind(&r.join("link").join("s.sock")).unwrap_err();
+        assert_eq!(crate::server::exit_code(&link), crate::server::EXIT_INVALID);
         // Something else at the socket's path: never removed.
         let file = r.join("run").join("file.sock");
         std::fs::write(&file, "x").unwrap();
-        assert!(socket::bind(&file).is_err());
+        let other = socket::bind(&file).unwrap_err();
+        assert_eq!(
+            crate::server::exit_code(&other),
+            crate::server::EXIT_INVALID
+        );
         assert_eq!(std::fs::read_to_string(&file).unwrap(), "x");
     }
 
@@ -207,8 +218,10 @@ mod unix {
         let r = root("sock-lock");
         let path = r.join("run").join("server.sock");
         let (_l, first) = socket::bind(&path).unwrap();
-        // Its lock held: another server is refused, the socket left.
-        let e = socket::bind(&path).unwrap_err().to_string();
+        // Its lock held: another server is refused, the socket left; exit code 3 (BC-6), as a data folder held.
+        let held = socket::bind(&path).unwrap_err();
+        assert_eq!(crate::server::exit_code(&held), crate::server::EXIT_HELD);
+        let e = held.to_string();
         assert!(
             e.contains("un autre serveur écoute sur") || e.contains("another server listens on"),
             "{e}"

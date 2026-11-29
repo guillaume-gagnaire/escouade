@@ -728,6 +728,8 @@ async fn the_server_stops_cleanly_its_state_written_and_its_folder_let_go_and_re
         said.contains("un seul à la fois") || said.contains("one at a time"),
         "{said}"
     );
+    // Its exit code is its own (BC-6): systemd does not start it again.
+    assert_eq!(server::exit_code(&second), server::EXIT_HELD);
     // A project made through the API, then the stop the system asks for.
     let code = pairing::create(&DataDir::new(root.clone()), crate::model::now_ms()).unwrap();
     let ToClient::Paired { token, .. } = pair(api.addr(), &code.text, "Téléphone").await else {
@@ -1552,6 +1554,57 @@ fn the_browser_is_off_unless_asked_and_a_server_without_its_page_refuses_it() {
         refused.to_string().contains("ESCOUADE_WEB_DIST"),
         "{refused}"
     );
+}
+
+/// The exit codes (BC-6): what starting again would not change has a code of its own, stable (the units of `install.sh`
+/// name them in `RestartPreventExitStatus`), said by the help; any other failure stays 1, which systemd starts again.
+#[test]
+fn the_folder_held_and_invalid_arguments_exit_with_codes_of_their_own_that_the_help_says() {
+    // Stable: the units of install.sh and the spec write these numbers.
+    assert_eq!(server::EXIT_FAILED, 1);
+    assert_eq!(server::EXIT_INVALID, 2);
+    assert_eq!(server::EXIT_HELD, 3);
+    // Invalid arguments: refused before anything is read or started.
+    assert_eq!(server::main(args("--no-such-option")), server::EXIT_INVALID);
+    assert_eq!(server::main(args("--port nope")), server::EXIT_INVALID);
+    assert_eq!(server::main(args("devices revoke")), server::EXIT_INVALID);
+    // An invalid configuration: `--browser` on a program without its page, refused before the folder is touched.
+    let (_dir, data) = data("server-exit-invalid");
+    let root = data.root().to_string_lossy().to_string();
+    let line = vec![
+        "run".to_string(),
+        "--browser".into(),
+        "--data-dir".into(),
+        root,
+    ];
+    assert_eq!(server::main(line), server::EXIT_INVALID);
+    let refused = server::browser_page(true, server::Web::default()).unwrap_err();
+    assert_eq!(server::exit_code(&refused), server::EXIT_INVALID);
+    // The folder held, whatever context wraps it.
+    let held = anyhow::Error::new(crate::headless::FolderHeld(data.root().to_path_buf()))
+        .context("escouade-server");
+    assert_eq!(server::exit_code(&held), server::EXIT_HELD);
+    let lock = crate::headless::InstanceLock::acquire(data.root()).unwrap();
+    let again = crate::headless::InstanceLock::acquire(data.root()).unwrap_err();
+    assert_eq!(server::exit_code(&again), server::EXIT_HELD);
+    drop(lock);
+    // Any other failure: 1, started again.
+    assert_eq!(
+        server::exit_code(&anyhow::anyhow!("the port is taken")),
+        server::EXIT_FAILED
+    );
+    // The help says them, in both languages.
+    let help = server::help();
+    assert!(
+        help.contains("\n  2  ") && help.contains("\n  3  "),
+        "{help}"
+    );
+    let source = include_str!("server/mod.rs");
+    assert!(source.contains("{invalid}  arguments ou configuration invalides"));
+    assert!(source
+        .contains("{held}  le dossier de données (ou la socket) est tenu par un autre serveur"));
+    assert!(source.contains("{invalid}  invalid arguments or configuration"));
+    assert!(source.contains("{held}  the data folder (or the socket) is held by another server"));
 }
 
 /// The page given to `serve` (`--browser`) is served on the API's own port, beside its WebSocket; without it, `/` is

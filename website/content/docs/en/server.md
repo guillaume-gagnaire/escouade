@@ -68,6 +68,9 @@ sh install.sh
 - **On a Unix socket**, by default: `$XDG_RUNTIME_DIR/escouade/server.sock` for your user’s service (`%t/escouade/server.sock` in the unit), `/run/escouade-server/server.sock` for the system’s. The socket is `0600`, in a `0700` folder that is the service user’s alone: the other accounts of the machine don’t reach the API, and can’t take its place while it restarts. Escouade on your computer reads where it is over SSH and opens its tunnel to it itself.
 - **On a port**, with `--port 46480` (or another): the API listens on `127.0.0.1` at that port. It is for a proxy in front of the server, or the fallback when the SSH server refuses forwards to a socket (see [Troubleshoot the tunnel](#troubleshoot-the-tunnel)). `--socket` puts it back on the socket.
 - **Run again**, it changes only what differs (another version, another service); at the same version, the server is not restarted. It keeps how the service there listens (the socket or the port), says so, and changes it only with `--socket` or `--port`. `--version X.Y.Z` targets a given version.
+- **The browser client**: `sh install.sh --browser` writes `ESCOUADE_SERVER_BROWSER=1` into the service, which then serves the interface where the API listens (its socket or its port). Run again without it, it keeps it and says so; `--no-browser` turns it off. At the end, it says the address to open in a browser of your computer, `http://127.0.0.1:46480/`, and the tunnel to open by hand for it (`ssh -N -L 46480:<the socket> <your server>`, or the port with `--port`).
+- **A local archive**: `sh install.sh --archive escouade-server-2.3.0-linux-x64.tar.gz` installs an archive built from the sources (`scripts/server-package.sh`) or downloaded separately, instead of downloading one. Its SHA-256 (`<archive>.sha256`) and its signature (`<archive>.sig`), next to it, are checked the same way; without them, it is refused. `--insecure-unsigned` skips the signature, says so in big letters, and is for a trial only: nothing then proves where the program comes from, and it runs with the accounts signed in on the server.
+- **What systemd restarts**: a failure (code 1, a crash) and the stop of an update, always. A server that cannot start, never: invalid arguments or configuration (code 2), a data folder or a socket already held by another server (code 3). The service then stops (`RestartPreventExitStatus=2 3`), and `install.sh` says which.
 - **To uninstall**: `sh install.sh --uninstall` removes the service and the program, and keeps the data. `--uninstall --purge` also removes `~/.escouade`; with `--system`, the user `escouade` and its whole home (the harnesses and their sign-ins included).
 
 At the end, it says how to pair your computer. With `--system`, commands run as the service’s user: `sudo -u escouade -H escouade-server pair`.
@@ -195,6 +198,7 @@ Each option has its environment variable; the option wins over the variable.
 | `--socket <path>` | `ESCOUADE_SERVER_SOCKET` | none (the service of `install.sh` gives it) |
 | `--allow-host <name>` | `ESCOUADE_SERVER_ALLOW_HOSTS` (names separated by commas) | none |
 | `--trust-proxy <address>` | `ESCOUADE_SERVER_TRUST_PROXIES` (addresses separated by commas) | none |
+| `--browser` | `ESCOUADE_SERVER_BROWSER` (`1`) | off |
 | `--gate` | `ESCOUADE_SERVER_GATE` | off |
 | `--connector-listen <address:port>` | `ESCOUADE_SERVER_CONNECTOR_LISTEN` | off |
 | `--connector-cert <file>`, `--connector-key <file>` | `ESCOUADE_SERVER_CONNECTOR_CERT`, `ESCOUADE_SERVER_CONNECTOR_KEY` | none |
@@ -202,5 +206,7 @@ Each option has its environment variable; the option wins over the variable.
 | `--debug` | none | off |
 
 `--listen` on another address than `127.0.0.1` warns in the log: that port must never be open to the Internet.
+
+Its exit codes are stable, and `escouade-server --help` lists them: `0` done; `1` a failure, which systemd restarts; `2` invalid arguments or configuration (an unknown option, `--browser` on a program without its page), or a socket refused (its folder open to others, a link); `3` the data folder or the socket is held by another server. systemd restarts neither `2` nor `3`.
 
 `--socket` replaces the port: `--socket` and `--port` (or `--listen`) exclude each other, and `--socket` is refused under Windows. The socket’s folder is made `0700`, refused if it is not yours or is open to others; each folder above it must be yours or root’s, and no one else may change it, but a sticky folder of root’s (`/tmp`). A lock holds the socket: a socket left by a killed server is replaced, a live one never (“another server listens on …”). The socket is `0600`, and removed at a clean stop.

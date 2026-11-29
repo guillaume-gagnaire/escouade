@@ -45,6 +45,8 @@
 //!   `ESCOUADE_SERVER_ALLOW_HOSTS` (names separated by commas), `ESCOUADE_SERVER_TRUST_PROXIES` (addresses separated by
 //!   commas), `ESCOUADE_SERVER_GATE` and `ESCOUADE_SERVER_BROWSER` (`1`); an option given wins over its variable. So
 //!   `docker exec <container> escouade-server pair` finds the folder of the server it runs beside.
+//! - Its exit codes (BC-6): 1 a failure, [`EXIT_INVALID`] the arguments or the configuration refused, [`EXIT_HELD`] the
+//!   data folder held by another server; `install.sh`'s units do not start the last two again.
 //!
 //! Built without the desktop (`cargo build --bin escouade-server --no-default-features`: no WebKit, no GTK, docs/CRATES.md
 //! § 14); it builds with it too (the e2e under Windows).
@@ -72,6 +74,53 @@ use std::sync::Arc;
 
 /// The port of the remote API when `--port` gives none.
 pub const DEFAULT_PORT: u16 = 46480;
+
+/// The exit codes (BC-6), stable, said by `--help`: 0 done; [`EXIT_FAILED`] a failure, which systemd starts again;
+/// [`EXIT_INVALID`] and [`EXIT_HELD`] what starting again would not change, which the units of `install.sh` name in
+/// `RestartPreventExitStatus`.
+pub const EXIT_FAILED: i32 = 1;
+/// The arguments or the configuration refused (an unknown option, `--browser` on a program without its page…).
+pub const EXIT_INVALID: i32 = 2;
+/// The data folder held by another server (`headless::FolderHeld`), or its socket (`--socket`: [`Held`]).
+pub const EXIT_HELD: i32 = 3;
+
+/// What another server holds besides the data folder (the socket of `--socket`, ESC-706): `escouade-server` exits with
+/// [`EXIT_HELD`].
+#[derive(Debug)]
+pub struct Held(pub String);
+
+impl std::fmt::Display for Held {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for Held {}
+
+/// A refusal of the arguments or of the configuration: `escouade-server` exits with [`EXIT_INVALID`].
+#[derive(Debug)]
+pub struct Invalid(pub String);
+
+impl std::fmt::Display for Invalid {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for Invalid {}
+
+/// The exit code of an error: [`EXIT_HELD`], [`EXIT_INVALID`] or [`EXIT_FAILED`], whatever context wraps it.
+pub fn exit_code(e: &anyhow::Error) -> i32 {
+    if e.chain()
+        .any(|c| c.is::<crate::headless::FolderHeld>() || c.is::<Held>())
+    {
+        EXIT_HELD
+    } else if e.chain().any(|c| c.is::<Invalid>()) {
+        EXIT_INVALID
+    } else {
+        EXIT_FAILED
+    }
+}
 
 /// The variables that stand for the options (an option given wins).
 pub const DATA_VAR: &str = "ESCOUADE_SERVER_DATA";
@@ -666,7 +715,12 @@ pub fn help() -> String {
          --connector-cert FICHIER, --connector-key FICHIER  son certificat TLS (sinon, derrière un proxy TLS)\n  \
          --connector-url wss://…  son adresse telle que les connecteurs la joignent\n  \
          --debug             le journal en détail\n  \
-         --version, --help",
+         --version, --help\n\n\
+         Codes de sortie :\n  \
+         0  fait\n  \
+         1  une panne (systemd relance le service)\n  \
+         {invalid}  arguments ou configuration invalides (systemd ne relance pas : corrige-les)\n  \
+         {held}  le dossier de données (ou la socket) est tenu par un autre serveur (systemd ne relance pas)",
         "escouade-server {version}: Escouade's core without a window, driven from afar.\n\n\
          Usage:\n  \
          escouade-server [run]              serves the remote API on 127.0.0.1 (port {port})\n  \
@@ -698,9 +752,16 @@ pub fn help() -> String {
          --connector-cert FILE, --connector-key FILE  its TLS certificate (else, behind a TLS proxy)\n  \
          --connector-url wss://…  its address as the connectors reach it\n  \
          --debug            a detailed log\n  \
-         --version, --help",
+         --version, --help\n\n\
+         Exit codes:\n  \
+         0  done\n  \
+         1  a failure (systemd starts the service again)\n  \
+         {invalid}  invalid arguments or configuration (systemd does not start it again: fix them)\n  \
+         {held}  the data folder (or the socket) is held by another server (systemd does not start it again)",
         version = env!("CARGO_PKG_VERSION"),
-        port = DEFAULT_PORT
+        port = DEFAULT_PORT,
+        invalid = EXIT_INVALID,
+        held = EXIT_HELD
     )
 }
 
@@ -767,7 +828,7 @@ pub fn main_with(args: Vec<String>, web: Web) -> i32 {
         Ok(a) => a,
         Err(e) => {
             eprintln!("escouade-server: {e}");
-            return 2;
+            return EXIT_INVALID;
         }
     };
     let done = match &args.command {
@@ -799,7 +860,7 @@ pub fn main_with(args: Vec<String>, web: Web) -> i32 {
         Err(e) => {
             log::error!("escouade-server: {e:#}");
             eprintln!("escouade-server: {e:#}");
-            1
+            exit_code(&e)
         }
     }
 }
@@ -1462,10 +1523,11 @@ pub fn browser_page(asked: bool, web: Web) -> Result<Option<Arc<Page>>> {
             log::debug!("escouade-server: the browser's page: {}", web.mark);
             Ok(Some(Arc::new(page)))
         }
-        None => bail!(tr!(
+        None => Err(Invalid(tr!(
             "--browser : ce escouade-server n’a pas la page du navigateur (construit sans ESCOUADE_WEB_DIST : npm run build:web, puis cargo build avec ESCOUADE_WEB_DIST=dist-web)",
             "--browser: this escouade-server carries no browser page (built without ESCOUADE_WEB_DIST: npm run build:web, then cargo build with ESCOUADE_WEB_DIST=dist-web)"
-        )),
+        ))
+        .into()),
     }
 }
 
@@ -1532,7 +1594,8 @@ pub async fn serve(
     stop: impl Future<Output = &'static str>,
 ) -> Result<()> {
     // The data folder first: nothing of it is touched while another process holds it.
-    let lock = crate::headless::InstanceLock::acquire(data.root()).map_err(|e| anyhow!("{e:#}"))?;
+    // Its refusal keeps its type (`FolderHeld`): the exit code says it (`EXIT_HELD`).
+    let lock = crate::headless::InstanceLock::acquire(data.root())?;
     let store = Arc::new(secrets::FileStore::open(&data)?);
     let mut host = HeadlessHost::new(resources()).with_secrets(store.clone());
     // In a build of development only, another version (the e2e of « Mettre à jour le serveur », ESC-702).

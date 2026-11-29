@@ -8,7 +8,7 @@ The user's guide is the site's page, [Server mode](https://escouade.dev/docs/ser
 | `Dockerfile` | The image `ghcr.io/guillaume-gagnaire/escouade/escouade-server` (linux/amd64, linux/arm64), built from the archives of a release |
 | `docker-compose.yml` | An example: the port on `127.0.0.1` of the host alone, read-only, no capability, the advised limits |
 | `coolify/docker-compose.yml` | The same as Coolify takes it; a domain behind its proxy, in TLS, commented out |
-| `install.sh` | systemd without Docker: the archive checked (SHA-256, signature), a service of the user or of the system, idempotent, `--uninstall [--purge]` |
+| `install.sh` | systemd without Docker: the archive checked (SHA-256, signature), a service of the user or of the system, idempotent, `--browser` / `--no-browser`, `--archive <file>`, `--uninstall [--purge]` |
 
 What none of them does: publish the API without TLS on the Internet. By default the API listens on `127.0.0.1` (of the
 container, in Docker); the examples publish it on `127.0.0.1` of the host, for an SSH tunnel:
@@ -37,4 +37,20 @@ its digest), and runs the same way as a dry run with a key of your own and witho
 
 The browser's client is off in the examples: `ESCOUADE_SERVER_BROWSER=1` (or `escouade-server --browser`) serves the
 interface on the API's port, through the SSH tunnel (`http://127.0.0.1:46480`) or behind a TLS proxy named by
-`ESCOUADE_SERVER_ALLOW_HOSTS` (`https://<name>` alone).
+`ESCOUADE_SERVER_ALLOW_HOSTS` (`https://<name>` alone). `sh install.sh --browser` writes it in the unit, kept by the
+next runs until `--no-browser`.
+
+## A server built from the sources
+
+`install.sh --archive <file>` installs a local archive (the one `server-package.sh` makes above) instead of downloading
+one. Its SHA-256 (`<file>.sha256`) and its signature (`<file>.sig`, the updater's format: the minisign signature in
+base64) beside it are checked as a download's, by the key of Escouade's updater; without them it is refused.
+`--insecure-unsigned` skips the signature, says so loudly, and is for a trial only: nothing then proves where the
+program comes from, and it runs with the accounts signed in on the server.
+
+## What systemd starts again
+
+The units of `install.sh` have `Restart=always` and `RestartPreventExitStatus=2 3`: a failure (exit code 1, a crash) and
+the stop of an update are started again; invalid arguments or configuration (2, a socket refused by its folder too) and a data folder
+or a socket held by another server (3) are not, since starting again would change nothing. `escouade-server --help` lists these codes; `install.sh`
+says at once which one stopped the service.
