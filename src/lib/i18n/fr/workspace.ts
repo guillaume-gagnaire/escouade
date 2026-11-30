@@ -3,7 +3,7 @@ import type { Tree } from '../types';
 // The « Workspace »: the canvas of a project's agents, its compasses and its controls. The names of the
 // agents and what they do are their own words: shown as they come, never translated.
 export default {
-  /** The entry of the menu of the « Éditeur » button, and that button when the editor is off. */
+  /** Its button in the title bar, beside « Éditeur ». */
   open: 'Workspace',
   exit: 'Quitter le workspace',
   label: 'Toile des agents',

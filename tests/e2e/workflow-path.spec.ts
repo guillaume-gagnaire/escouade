@@ -81,8 +81,7 @@ const fits = (scope: Locator, frame: Locator) =>
 /** The « Workspace » open (from the menu of « Éditeur »), then the diagram from the step on `name`'s card. */
 async function openStep(page: Page, name: string) {
   if (!(await page.locator('.ws').count())) {
-    await page.getByRole('button', { name: 'Éditeur ou workspace du projet' }).click();
-    await page.getByRole('menuitemradio', { name: 'Workspace' }).click();
+    await page.getByRole('button', { name: 'Workspace du projet' }).click();
   }
   await page.locator('.ws article.agent').filter({ hasText: name }).getByTestId('card-step').click();
   await expect(page.getByTestId('workflow-diagram-big')).toBeVisible();

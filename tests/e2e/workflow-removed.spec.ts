@@ -100,8 +100,7 @@ test('a workflow deleted, here or by hand, never comes back; no workflow for the
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
   // « Workflows » of the « Workspace » says it too, and where it is undone (ESC-689).
-  await page.getByRole('button', { name: 'Éditeur ou workspace du projet' }).click();
-  await page.getByRole('menuitemradio', { name: 'Workspace' }).click();
+  await page.getByRole('button', { name: 'Workspace du projet' }).click();
   await page
     .locator('.ws')
     .getByRole('button', { name: /^Workflows/ })

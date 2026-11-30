@@ -170,6 +170,6 @@ L'état des fonctionnalités vient du cœur : un client de l'API distante ou une
 
 La 2.2.13 à la 2.2.14 ont apporté le Workspace (la toile des agents) : le bouton « Éditeur » de la barre de titre ouvre un menu (« Éditeur », « Workspace »), et les workflows ont quitté le panneau latéral pour la toile. Sur la 2.3, ce que l'Éditeur et les Workflows emportent suit ces nouvelles places ; ceci précise leurs lignes du tableau :
 
-- **Éditeur coupé** : le bouton reste dans la barre de titre, pour « Workspace », mais son menu n'a plus l'entrée « Éditeur », et son glisser vers un volet n'ouvre plus rien. Le reste de la ligne vaut tel quel.
+- **Éditeur coupé** : le bouton « Éditeur » quitte la barre de titre (le bouton « Workspace », à part depuis la 2.3.0-beta.8, reste), et rien n'ouvre plus l'éditeur. Le reste de la ligne vaut tel quel.
 - **Workflows coupés** : la barre du Workspace n'a plus « Workflows » ni son panneau, et la carte d'un agent n'a plus l'étape de son workflow (ni son schéma à ouvrir). L'onglet « Workflow » du panneau latéral n'existe plus, allumé ou non. Le groupe « Workflow » de Réglages › Projet › Kanban, `get_workflow` et le fond s'en vont comme avant.
 - Le **Workspace** lui-même n'est pas une fonctionnalité : il n'a pas d'interrupteur.

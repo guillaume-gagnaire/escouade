@@ -92,8 +92,7 @@ test('the Kanban’s « Après validation » opens Projets › demo-api › Kanb
 
 test('« Workflows » of the Workspace opens Projets › demo-api › Kanban, on its workflow (ESC-689)', async ({ app }) => {
   const page = app.page;
-  await page.getByRole('button', { name: 'Éditeur ou workspace du projet' }).click();
-  await page.getByRole('menuitemradio', { name: 'Workspace' }).click();
+  await page.getByRole('button', { name: 'Workspace du projet' }).click();
   await page
     .locator('.ws')
     .getByRole('button', { name: /^Workflows/ })

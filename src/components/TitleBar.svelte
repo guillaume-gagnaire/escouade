@@ -149,35 +149,36 @@
       </button>
     {/if}
     {#if activeProject && !first}
-      <!-- « Éditeur » opens the menu of the project's views: the editor (when its feature is on, F-1), the « Workspace ». -->
+      <!-- « Workspace » and « Éditeur », two buttons of their own like the Overseer's: each opens its view of the
+           project, or closes it when it is on screen. The editor's only when its feature is on (F-1). -->
       <button
         class="btn-bar"
-        data-discover="editor"
-        aria-haspopup="menu"
-        aria-label={t('nav.titleBar.openEditor')}
-        use:tip={t('nav.titleBar.openEditorTitle')}
-        onclick={(e) =>
-          menu.showAt(e.currentTarget, [
-            ...(app.feature('editor')
-              ? [
-                  {
-                    label: t('common.editor'),
-                    icon: 'code' as const,
-                    checked: app.editorOn,
-                    onClick: () => app.openEditor({ projectId: activeProject.id, source: 'project' }),
-                  },
-                ]
-              : []),
-            { label: t('workspace.open'), icon: 'diagram', checked: app.workspaceOn, onClick: () => app.openWorkspace(activeProject.id) },
-          ])}
-        onpointerdown={(e) => {
-          if (app.feature('editor')) paneDrag.press(e, { kind: 'editor' }, t('common.editor'));
-        }}
+        class:on={app.workspaceOn}
+        aria-pressed={app.workspaceOn}
+        aria-label={t('nav.titleBar.openWorkspace')}
+        use:tip={t('nav.titleBar.openWorkspaceTitle')}
+        onclick={() => (app.workspaceOn ? app.closeWorkspace(activeProject.id) : app.openWorkspace(activeProject.id))}
+        data-workspace-button
       >
-        <Icon name="code" />
-        <span class="lbl">{t('common.editor')}</span>
-        <Icon name="down" size={14} />
+        <Icon name="diagram" />
+        <span class="lbl">{t('workspace.open')}</span>
       </button>
+      {#if app.feature('editor')}
+        <button
+          class="btn-bar"
+          class:on={app.editorOn}
+          data-discover="editor"
+          aria-pressed={app.editorOn}
+          aria-label={t('nav.titleBar.openEditor')}
+          use:tip={t('nav.titleBar.openEditorTitle')}
+          onclick={() =>
+            app.editorOn ? app.closeEditor(activeProject.id) : app.openEditor({ projectId: activeProject.id, source: 'project' })}
+          onpointerdown={(e) => paneDrag.press(e, { kind: 'editor' }, t('common.editor'))}
+        >
+          <Icon name="code" />
+          <span class="lbl">{t('common.editor')}</span>
+        </button>
+      {/if}
     {/if}
     {#if !IS_MAC && win}
       <div class="controls">

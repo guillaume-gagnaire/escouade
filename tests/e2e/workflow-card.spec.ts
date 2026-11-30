@@ -62,7 +62,7 @@ const L = {
     step: 'Étape : GSD · Plan phase\nEnsuite : Execute phase',
     ticketLoop: 'boucle 1/5 du ticket',
     divider: 'Voir l’étape sur le schéma du workflow',
-    workspace: 'Éditeur ou workspace du projet',
+    workspace: 'Workspace du projet',
     entered: 'entré par',
     close: 'Fermer (Échap)',
   },
@@ -76,7 +76,7 @@ const L = {
     step: 'Step: GSD · Plan phase\nNext: Execute phase',
     ticketLoop: 'ticket loop 1/5',
     divider: 'See the step on the workflow’s diagram',
-    workspace: 'Editor or workspace of the project',
+    workspace: 'Project workspace',
     entered: 'entered by',
     close: 'Close (Esc)',
   },
@@ -138,7 +138,6 @@ async function goThrough(page: Page, repo: string, lang: Language) {
   // In GSD with its ticket and its loop, and in « Tickets » on « En cours »: « Workflows » of the canvas.
   const ticketName = (await ticketCard.locator('.name').textContent())!.trim();
   await page.getByRole('button', { name: l.workspace }).click();
-  await page.getByRole('menuitemradio', { name: 'Workspace' }).click();
   await page
     .locator('.ws')
     .getByRole('button', { name: /^Workflows/ })

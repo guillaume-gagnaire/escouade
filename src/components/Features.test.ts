@@ -4,7 +4,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DictationTarget } from '../lib/dictation.svelte';
 import { FEATURES, featureOn } from '../lib/features';
 import { setLang } from '../lib/i18n';
-import { menu } from '../lib/menu.svelte';
 import { app } from '../lib/state.svelte';
 import type { Feature, Features } from '../lib/types';
 import { heat } from '../test/heat';
@@ -74,27 +73,22 @@ describe('Espace Docs off', () => {
 });
 
 describe('Éditeur off', () => {
-  it('takes the editor out of the menu of the project’s views (the « Workspace » stays), and the editor cannot open', async () => {
+  it('takes the « Éditeur » button out of the title bar (the « Workspace » one stays), and the editor cannot open', async () => {
     only('editor');
-    menu.close();
     app.ui.activeProject = 'p1';
     render(TitleBar);
-    // The button opens the menu of the project's views (ESC-701: the 2.2's menu, its « Éditeur » entry the feature's).
-    await userEvent.click(screen.getByRole('button', { name: 'Éditeur ou workspace du projet' }));
-    expect(menu.open!.items.filter((i) => !i.separator).map((i) => i.label)).toEqual(['Workspace']);
-    menu.close();
+    expect(screen.queryByRole('button', { name: 'Éditeur du projet' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Workspace du projet' })).toBeInTheDocument();
     await app.openEditor({ projectId: 'p1', source: 'project' });
     expect(app.editorOn).toBe(false);
   });
 
-  it('keeps the editor in the menu once on', async () => {
+  it('keeps the « Éditeur » button once on', () => {
     only();
-    menu.close();
     app.ui.activeProject = 'p1';
     render(TitleBar);
-    await userEvent.click(screen.getByRole('button', { name: 'Éditeur ou workspace du projet' }));
-    expect(menu.open!.items.filter((i) => !i.separator).map((i) => i.label)).toEqual(['Éditeur', 'Workspace']);
-    menu.close();
+    expect(screen.getByRole('button', { name: 'Éditeur du projet' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Workspace du projet' })).toBeInTheDocument();
   });
 });
 

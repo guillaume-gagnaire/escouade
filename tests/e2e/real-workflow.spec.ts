@@ -237,8 +237,7 @@ async function turn(page: Page, text: string) {
  * the canvas closed, back to the conversation.
  */
 async function readWorkflows(page: Page, label: string) {
-  await page.getByRole('button', { name: 'Éditeur ou workspace du projet' }).click();
-  await page.getByRole('menuitemradio', { name: 'Workspace' }).click();
+  await page.getByRole('button', { name: 'Workspace du projet' }).click();
   await page
     .locator('.ws')
     .getByRole('button', { name: /^Workflows/ })

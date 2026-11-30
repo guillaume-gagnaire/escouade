@@ -59,7 +59,7 @@ const L = {
   fr: {
     done: 'Fait.',
     newAgent: 'Nouvel agent',
-    views: 'Éditeur ou workspace du projet',
+    views: 'Workspace du projet',
     tabs: ['Non commités', 'Historique', 'PR et CI'],
     close: 'Fermer le panneau',
     pass: '2ᵉ passage',
@@ -77,7 +77,7 @@ const L = {
     // The fake agent's own words, in French whatever the interface.
     done: 'Fait.',
     newAgent: 'New agent',
-    views: 'Editor or workspace of the project',
+    views: 'Project workspace',
     tabs: ['Uncommitted', 'History', 'PR and CI'],
     close: 'Close the panel',
     pass: 'pass 2',
@@ -148,7 +148,6 @@ async function controlsApart(page: Page) {
 
 async function openCanvas(page: Page, lang: Language) {
   await page.getByRole('button', { name: L[lang].views }).click();
-  await page.getByRole('menuitemradio', { name: 'Workspace' }).click();
   await expect(page.locator('.ws')).toBeVisible();
 }
 

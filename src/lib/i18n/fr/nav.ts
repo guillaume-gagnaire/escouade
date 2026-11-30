@@ -202,8 +202,10 @@ export default {
     search: 'Rechercher',
     /** `{key}`: the shortcut. */
     searchLabel: 'Rechercher dans les conversations ({key})',
-    openEditor: 'Éditeur ou workspace du projet',
-    openEditorTitle: 'Ouvrir l’éditeur du projet, ou la toile de ses agents',
+    openEditor: 'Éditeur du projet',
+    openEditorTitle: 'Ouvrir ou fermer l’éditeur du projet',
+    openWorkspace: 'Workspace du projet',
+    openWorkspaceTitle: 'Ouvrir ou fermer la toile des agents du projet',
     stats: 'Stats',
     minimize: 'Réduire',
     maximize: 'Agrandir',

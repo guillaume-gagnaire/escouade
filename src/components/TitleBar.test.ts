@@ -70,7 +70,8 @@ describe('TitleBar', () => {
     app.openStats();
     render(TitleBar);
     expect(screen.queryByRole('button', { name: /Menu du projet/ })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Éditeur ou workspace du projet' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Éditeur du projet' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Workspace du projet' })).not.toBeInTheDocument();
   });
 
   it('opens the search of the conversations from its field, Ctrl K', async () => {
@@ -83,29 +84,36 @@ describe('TitleBar', () => {
     expect(app.modal).toEqual({ kind: 'convSearch' });
   });
 
-  it('opens the editor on the active project, from the menu of its button', async () => {
+  it('opens and closes the editor of the active project with its own button, no menu', async () => {
     fakeBackend();
     app.ui.activeProject = 'p2';
     render(TitleBar);
-    const editor = screen.getByRole('button', { name: 'Éditeur ou workspace du projet' });
+    const editor = screen.getByRole('button', { name: 'Éditeur du projet' });
     expect(editor).toHaveTextContent('Éditeur');
-    expect(editor).toHaveAttribute('aria-haspopup', 'menu');
+    expect(editor).not.toHaveAttribute('aria-haspopup');
+    expect(editor).toHaveAttribute('aria-pressed', 'false');
     expect(editor.querySelector('[data-icon="code"]')).not.toBeNull();
     await userEvent.click(editor);
-    expect(app.editor.p2?.on).toBeFalsy();
-    menu.open!.items.find((i) => i.label === 'Éditeur')!.onClick!();
+    expect(menu.open).toBeFalsy();
     expect(app.editor.p2).toMatchObject({ on: true, source: 'project' });
+    expect(editor).toHaveAttribute('aria-pressed', 'true');
+    await userEvent.click(editor);
+    expect(app.editor.p2?.on).toBe(false);
   });
 
-  it('offers the editor or the workspace from the « Éditeur » button', async () => {
+  it('opens and closes the « Workspace » with its own button, beside « Éditeur »', async () => {
     fakeBackend();
     app.ui.activeProject = 'p2';
     render(TitleBar);
-    await userEvent.click(screen.getByRole('button', { name: 'Éditeur ou workspace du projet' }));
-    const items = menu.open!.items.filter((i) => !i.separator);
-    expect(items.map((i) => i.label)).toEqual(['Éditeur', 'Workspace']);
-    items[1].onClick!();
+    const ws = screen.getByRole('button', { name: 'Workspace du projet' });
+    expect(ws).toHaveTextContent('Workspace');
+    expect(ws.querySelector('[data-icon="diagram"]')).not.toBeNull();
+    await userEvent.click(ws);
+    expect(menu.open).toBeFalsy();
     expect(app.workspaceOn).toBe(true);
+    expect(ws).toHaveAttribute('aria-pressed', 'true');
+    await userEvent.click(ws);
+    expect(app.workspaceOn).toBe(false);
   });
 
   it('draws the window’s buttons as icons, no character', () => {
@@ -142,9 +150,10 @@ describe('TitleBar in English', () => {
     expect(screen.getByRole('button', { name: 'Menu of the project demo-api' })).toBeInTheDocument();
     expect(getByTip(document.body, 'Uncommitted git changes')).toHaveTextContent('Δ 3');
     expect(screen.getByRole('button', { name: 'Search the conversations (Ctrl+K)' })).toHaveTextContent('Search');
-    expect(screen.getByRole('button', { name: 'Editor or workspace of the project' })).toHaveAttribute(
+    expect(screen.getByRole('button', { name: 'Project editor' })).toHaveAttribute('data-tip', 'Open or close the project’s editor');
+    expect(screen.getByRole('button', { name: 'Project workspace' })).toHaveAttribute(
       'data-tip',
-      'Open the project’s editor, or the canvas of its agents',
+      'Open or close the canvas of the project’s agents',
     );
     expect(screen.getByRole('button', { name: 'Minimize' })).toHaveAttribute('data-tip', 'Minimize');
     expect(screen.getByRole('button', { name: 'Close' })).toHaveAttribute('data-tip', 'Close (the app stays in the notification area)');

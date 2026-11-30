@@ -15,7 +15,7 @@ Une toile où l'on voit d'un regard ce que font les agents d'un projet, comme un
 
 ### Ouvrir et quitter
 
-- Le bouton « Éditeur » de la barre de titre ouvre un menu : « Éditeur » et « Workspace », celle qui est ouverte cochée. Le glisser du bouton vers un volet ouvre toujours l'éditeur (voir *Écran partagé*).
+- La barre de titre a deux boutons à eux, comme celui de l'Overseer : « Workspace » et « Éditeur » (depuis la 2.3.0-beta.8 ; avant, un seul bouton « Éditeur » ouvrait un menu des deux). Chacun ouvre sa vue du projet, ou la ferme quand elle est à l'écran, et se montre enfoncé tant qu'elle l'est. Le glisser du bouton « Éditeur » vers un volet ouvre toujours l'éditeur (voir *Écran partagé*).
 - « Workspace » ouvre la toile du projet affiché à la place de la zone de travail ; la barre latérale reste. Choisir autre chose dans la barre latérale (un agent, le Kanban, les docs, un terminal…) quitte la toile.
 - La « Vue d'ensemble » a un bouton « Workspace » : la toile des agents de tous les projets, à la place de sa liste.
 - « Quitter le workspace », en haut à gauche et le premier dans l'ordre du clavier, ou Échap quand aucun champ n'a le focus et qu'aucune fenêtre n'est ouverte, revient à la vue d'avant, telle qu'elle était (le Kanban, les docs, les PR, un terminal, l'éditeur, ou la liste de la « Vue d'ensemble »).
@@ -96,6 +96,6 @@ Les workflows du projet, que montrait l'onglet Workflow du panneau de droite, so
 
 ## Sur la 2.3 (ESC-701)
 
-- Le menu du bouton « Éditeur » n'a l'entrée « Éditeur » que si la fonctionnalité Éditeur est allumée, et son glisser vers un volet n'ouvre l'éditeur qu'alors ; « Workspace » y est toujours (voir *Fonctionnalités*).
+- Le bouton « Éditeur » n'est dans la barre de titre que si la fonctionnalité Éditeur est allumée ; « Workspace » y est toujours (voir *Fonctionnalités*).
 - « Workflows » de la barre, son panneau et l'étape sur la carte d'un agent suivent l'interrupteur des Workflows : coupé, ils ne sont pas là.
 - L'éditeur qu'ouvre « Éditeur » est celui de la 2.3, la vue de VS Code (voir *Éditeur*).
