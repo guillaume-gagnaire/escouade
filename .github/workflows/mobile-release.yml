@@ -85,7 +85,7 @@ jobs:
         working-directory: crates/escouade-mobile
         run: rustup toolchain install && rustup target add aarch64-linux-android x86_64-linux-android
 
-      - uses: taiki-e/install-action@cfdb7ed4ccc7c7dce37759eae89dc5674b469b39 # v2.90.3
+      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
         with:
           tool: cargo-ndk@4.1.2
 
@@ -101,7 +101,7 @@ jobs:
           node ../../node_modules/vite/bin/vite.js build
           npx cap sync android
 
-      - uses: ruby/setup-ruby@b3aaceaef7e0ee231b499e7b5f49c03fc1d32199 # v1.338.0
+      - uses: ruby/setup-ruby@145243922b4465b78e04dd66294782c7de45901f # v1.345.0
         with:
           ruby-version: '3.3'
           working-directory: apps/mobile
@@ -197,7 +197,7 @@ jobs:
           node ../../node_modules/vite/bin/vite.js build
           npx cap sync ios
 
-      - uses: ruby/setup-ruby@b3aaceaef7e0ee231b499e7b5f49c03fc1d32199 # v1.338.0
+      - uses: ruby/setup-ruby@145243922b4465b78e04dd66294782c7de45901f # v1.345.0
         with:
           ruby-version: '3.3'
           working-directory: apps/mobile
