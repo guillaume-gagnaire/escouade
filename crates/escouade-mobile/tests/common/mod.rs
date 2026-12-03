@@ -5,6 +5,8 @@
 
 #![allow(dead_code)]
 
+pub mod fake_core;
+
 use std::collections::VecDeque;
 use std::io::{ErrorKind, Read, Write};
 use std::net::{Ipv4Addr, Shutdown, SocketAddr, TcpListener, TcpStream, UdpSocket};

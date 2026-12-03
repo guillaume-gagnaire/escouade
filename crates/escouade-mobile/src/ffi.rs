@@ -139,7 +139,7 @@ impl From<TunnelStatus> for MobileTunnelStatus {
 /// A space's tunnel and its proxy (one per space the phone is paired with).
 #[derive(uniffi::Object)]
 pub struct MobileTunnel {
-    inner: Tunnel,
+    pub(crate) inner: Tunnel,
 }
 
 #[uniffi::export]
@@ -166,7 +166,7 @@ impl MobileTunnel {
 /// secret and the device's token, to a TCP address.
 #[derive(uniffi::Object)]
 pub struct MobileDirect {
-    inner: Direct,
+    pub(crate) inner: Direct,
 }
 
 #[uniffi::export]

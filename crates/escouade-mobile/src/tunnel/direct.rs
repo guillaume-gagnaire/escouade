@@ -87,6 +87,14 @@ impl Direct {
         }
     }
 
+    /// Where the car's calls go (CAR-2): this proxy, live until it stops.
+    pub fn route(&self) -> crate::car::Route {
+        let inner = self.inner.clone();
+        crate::car::Route::new(self.proxy, &self.inner.secret, move || {
+            !inner.stop.load(Ordering::SeqCst)
+        })
+    }
+
     /// No new connection; the accepting thread ends. Idempotent.
     pub fn stop(&self) {
         if !self.inner.stop.swap(true, Ordering::SeqCst) {

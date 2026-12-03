@@ -7,6 +7,9 @@ The Rust of Escouade's mobile app (MO-3, [`docs/MOBILE.md`](../../docs/MOBILE.md
   whose path starts with the session's secret.
 - `notification`: the sealed notifications (XChaCha20-Poly1305 under a key HKDF draws from the pairing key), their
   format (version 1), and the replay guard.
+- `car` (CAR-2, [`docs/CAR.md`](../../docs/CAR.md) § 8.6): Escouade in the car, for the native side without the
+  WebView: `device_car_state` and `car_agents` through the tunnel, and a voice flow (`car_voice_open`: Opus up, states
+  and Opus down, hung up from either side, held in memory through a cut two minutes at most, closed by a revocation).
 - `ffi` (feature `uniffi`): what the Capacitor plugin ([`apps/mobile-plugin`](../../apps/mobile-plugin)) sees through
   UniFFI's Kotlin and Swift bindings.
 

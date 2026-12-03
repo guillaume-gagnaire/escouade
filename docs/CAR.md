@@ -273,6 +273,23 @@ Aucune notification `MessagingStyle`, aucun `ConversationItem`, aucun receiver d
 - **MO-9 (ESC-577)** (UnifiedPush, en option) : le réveil d'Android sans FCM ; CAR-6 le branche s'il existe, pour le rappel.
 - **L'Overseer** (ESC-462, ESC-468) et l'API distante : faits.
 
+### 8.6 Le Rust du téléphone et le flux de voix, sur le fil (CAR-2)
+
+Fait par CAR-2 (ESC-724) dans `crates/escouade-mobile` (module `car`) ; le côté du cœur est de CAR-1 (les appels) et de CAR-3 (le flux), qui s'accordent sur ce qui suit. Le faux cœur des tests (`crates/escouade-mobile/tests/common/fake_core.rs`) le parle.
+
+- **Le chemin** : le natif (la scène CarPlay, le `CarAppService`) appelle le Rust par UniFFI : `MobileTunnel.car(appVersion)` (ou `MobileDirect.car`) donne un `MobileCar` ; `deviceCarState(driving)`, `carAgents()`, `carVoiceOpen(target)` ; ce dernier donne un `MobileCarVoice` : `send(opus)`, `nextEvent(timeoutMs)`, `hangUp()`. Une erreur arrive en `CarException.<Variante>` (Kotlin) ou `CarError.<Variante>` (Swift) : `Stopped`, `Revoked`, `Version`, `Refused`, `Unreachable`, `Failed`, `Busy`, `Closed`, `TooLarge`. Aucune WebView.
+- **Le jeton et la clé** ne passent jamais par là : le Rust de la voiture ouvre le WebSocket de l'API (`/remote`) par le proxy local du tunnel, qui écrit lui-même le jeton (`X-Escouade-Device`) ; le `hello` part avec un jeton vide et la version de l'app (celle du cœur, sinon `Version`).
+- **`origin: "car"`** est écrit par le Rust dans les arguments de chaque appel (`device_car_state`, `car_agents`, `car_voice_open`, `car_voice_close`), par-dessus tout autre : le natif ne passe aucun argument libre.
+- **`device_car_state`** : `{ driving, origin }` ; la réponse est ignorée.
+- **`car_agents`** : `{ origin }` ; la réponse est un tableau, ou `{ agents: [...] }`, de lignes `{ id, kind: "overseer" | "agent" | "space", name, project?, state: "waiting" | "working", count? }` (`space` : la ligne d'un espace sous `servers.aggregateView`, son `count`, sans `id`). Une ligne illisible est laissée ; 12 au plus.
+- **`car_voice_open`** : `{ agent: "<id>" }` ou `{ overseer: true }`, `channel: "__CHANNEL__:<n>"` (choisi par le téléphone), `codec: "opus"`, `origin`, et `resume: "<id>"` à la reprise d'un flux coupé ; la réponse `{ voice: "<id>" }`. Un refus (agent inconnu, mode voiture éteint…) est une `reply` en erreur avec son `code`.
+- **Le son montant** : une trame binaire de sorte **6** (nouvelle, `Voice`), puis le canal sur 8 octets (gros-boutiste), puis **un paquet Opus** (48 kHz, mono, 20 ms d'ordinaire ; 8 Kio au plus).
+- **Ce qui descend**, sur le canal : des messages `channel` dont `data` est `{ state: "listening" | "thinking" | "speaking", text? }` (`text` : la phrase entendue, pour le natif seul), ou `{ state: "closed", reason? }` quand le cœur raccroche ; le son en trames binaires de sorte 1 (`Channel`), un paquet Opus chacune.
+- **Raccrocher** depuis le téléphone : `car_voice_close` `{ channel, origin }`, puis la fermeture.
+- **La coupure** : le Rust envoie un `ping` toutes les 500 ms ; un paquet ne compte comme reçu qu'après le `pong` d'un `ping` parti après lui. Sans `pong` en 5 s (ou la connexion perdue), il garde ce qui n'est pas confirmé, dit `Reconnecting`, se reconnecte dans la même session (`hello` avec `session`), rouvre le flux sur un canal neuf avec `resume`, dit `Resumed` et renvoie ce qu'il gardait. Le cœur peut donc recevoir deux fois la fin d'une phrase coupée. **Ce qui attend plus de deux minutes est abandonné** : `NotSent` (« pas envoyé, redis-le »).
+- **La révocation** : un `hello` refusé pour le jeton (`code: "token"`) ferme le flux (`Closed` `Revoked`) et marque le client révoqué : tout appel suivant est refusé sans réseau. Un tunnel arrêté (l'app oublie l'espace) ferme le flux (`Stopped`) et refuse les appels.
+- **En mémoire seulement** : le son et les textes reçus ne sont écrits ni sur le disque ni dans un journal (le module n'en écrit aucun ; son `Debug` ne dit que des longueurs ; un test le vérifie).
+
 ## 9. Les essais, la publication, le découpage
 
 ### 9.1 Les essais

@@ -18,7 +18,8 @@ crate-type = ["lib", "cdylib", "staticlib"]
 default = ["tunnel"]
 # The WireGuard peer and the local proxy. Without it, the sealed notifications alone: what the core needs to seal
 # them (MO-6), with neither boringtun nor smoltcp.
-tunnel = ["dep:boringtun", "dep:smoltcp", "dep:mio"]
+# With it, the car's calls (CAR-2): the remote API's WebSocket through the proxy, for the native side.
+tunnel = ["dep:boringtun", "dep:smoltcp", "dep:mio", "dep:tungstenite"]
 # The UniFFI scaffolding, for the Kotlin and Swift bindings of the Capacitor plugin.
 uniffi = ["dep:uniffi", "tunnel"]
 # The bindings' generator (`cargo run --features uniffi-cli --bin uniffi-bindgen -- generate …`).
@@ -42,6 +43,8 @@ boringtun = { version = "0.7.1", default-features = false, optional = true }
 smoltcp = { version = "0.14", default-features = false, features = ["std", "medium-ip", "proto-ipv4", "socket-tcp"], optional = true }
 mio = { version = "1", features = ["net", "os-poll"], optional = true }
 uniffi = { version = "0.32", optional = true }
+# The car's client (CAR-2): the remote API's WebSocket, plain (the tunnel ciphers it), through the local proxy.
+tungstenite = { version = "0.30", default-features = false, features = ["handshake"], optional = true }
 
 [dev-dependencies]
 # The test's WebSocket, through the proxy and the tunnel.
@@ -64,6 +67,10 @@ strip = true
 # The tunnel's tests need the tunnel (`--no-default-features` leaves the notifications alone).
 [[test]]
 name = "tunnel"
+required-features = ["tunnel"]
+
+[[test]]
+name = "car"
 required-features = ["tunnel"]
 
 # A package of its own (its lock, its toolchain), like fuzz/ and plugins/: nothing of it reaches src-tauri/Cargo.lock,

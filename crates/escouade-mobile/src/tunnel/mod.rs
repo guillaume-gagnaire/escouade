@@ -235,6 +235,14 @@ impl Tunnel {
         &self.secret
     }
 
+    /// Where the car's calls go (CAR-2): this proxy, live until the tunnel stops.
+    pub fn route(&self) -> crate::car::Route {
+        let stop = self.stop.clone();
+        crate::car::Route::new(self.proxy, &self.secret, move || {
+            !stop.load(Ordering::SeqCst)
+        })
+    }
+
     pub fn status(&self) -> TunnelStatus {
         let s = self
             .shared
