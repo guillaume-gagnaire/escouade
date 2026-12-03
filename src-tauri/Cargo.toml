@@ -45,8 +45,8 @@ uuid = { version = "1", features = ["v4"] }
 chrono = { version = "0.4", features = ["serde"] }
 dirs = "7"
 portable-pty = "0.9"
-notify = "8"
-rusqlite = { version = "0.41", features = ["bundled"] }
+notify = "9"
+rusqlite = { version = "0.43", features = ["bundled"] }
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "rustls-tls-native-roots", "json"] }
 base64 = "0.23"
 # The captures of `capture_browser` (ESC-670): decoded, reduced and written in JPEG, 600 KB at most.
@@ -127,7 +127,7 @@ tauri-winrt-notification = "0.8"
 # The path of a file the page hands the window (`fileorigin`): WebView2's own COM interfaces, in the
 # versions Tauri's wry already uses (`windows-core` for `Interface::cast`, which webview2-com does not re-export).
 webview2-com = "0.39"
-windows-core = "0.62"
+windows-core = "0.100"
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
@@ -140,8 +140,8 @@ gtk = "0.18"
 webkit2gtk = { version = "2.0", features = ["v2_22"] }
 # The read bridge of the browsers (`browserread`, ESC-668): the result of a script in Escouade's world
 # (JavaScriptCore's value) and a capture cut and written in PNG (cairo), in the versions wry uses.
-javascriptcore-rs = "=1.1.2"
-cairo-rs = { version = "0.18", features = ["png"] }
+javascriptcore-rs = "=2.0.0"
+cairo-rs = { version = "0.22", features = ["png"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 tauri-plugin-notification = "2"
@@ -257,7 +257,7 @@ escouade-model = { path = "../crates/escouade-model", features = ["testing"] }
 # The harnesses as the tests have them: no program of the machine found, no keychain read (`locate`, `signin`).
 escouade-engines = { path = "../crates/escouade-engines", features = ["testing"] }
 # The modules and the archives the tests of the plugins make by hand (those that stay here: a `core`, the fake services).
-wasmtime = { version = "=50.0.3", default-features = false, features = ["cranelift", "runtime", "std", "parallel-compilation", "call-hook"] }
+wasmtime = { version = "=51.0.0", default-features = false, features = ["cranelift", "runtime", "std", "parallel-compilation", "call-hook"] }
 flate2 = "1"
 tar = { version = "0.4", default-features = false }
 # The host as the tests start it (the secrets in memory, the runtime of the workspace's plugins, the fake isola).
