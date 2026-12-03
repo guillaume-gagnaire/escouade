@@ -297,6 +297,37 @@ describe('the reviewer agent’s remarks (ESC-490)', () => {
     expect(within(main).getByRole('article', { name: `Remarque de l’agent sur ${LINK.path}:3` })).toBeInTheDocument();
   });
 
+  it('on a host that comments no line, the confirmation says they go in one comment with their place (ESC-39)', async () => {
+    app.codeHosts = { p1: { kind: 'gitlab', name: 'GitLab', word: 'MR', pullRequests: true, deployments: true } };
+    const { be, sent } = backend([SECURITY, DETAIL, BUG], {
+      pr_contents: () => ({ data: { ...contents([]), word: 'MR', writing: { ...ALL, lineComment: false, reopen: false } } }),
+    });
+    render(PrView, { project: project(), number: 214 });
+    const main = await screen.findByRole('main', { name: 'La MR #214' });
+    await userEvent.click(await within(main).findByRole('tab', { name: /^Fichiers/ }));
+    for (const line of [2, 4]) {
+      const th = await within(main).findByRole('article', { name: `Remarque de l’agent sur ${LINK.path}:${line}` });
+      await userEvent.click(within(th).getByRole('button', { name: /^Garder/ }));
+      await waitFor(() => expect(th).toHaveTextContent('Gardée'));
+    }
+    await userEvent.click(within(main).getByRole('button', { name: 'Publier les 2 remarques gardées' }));
+    const dialog = within(main).getByRole('dialog', { name: 'Publier les 2 remarques gardées ?' });
+    expect(dialog).toHaveTextContent(
+      'GitLab ne commente pas une ligne depuis Escouade : elles partent en un commentaire de la MR, avec leur fichier et leur ligne',
+    );
+    expect([...dialog.querySelectorAll('li .mono')].map((x) => x.textContent)).toEqual([`${LINK.path}:2`, `${LINK.path}:4`]);
+    expect(be.called('pr_review_send')).toHaveLength(0);
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Publier les 2' }));
+    await waitFor(() =>
+      expect(sent).toEqual([
+        [
+          { id: 1, onLine: false },
+          { id: 2, onLine: false },
+        ],
+      ]),
+    );
+  });
+
   it('a refused publication is said in the thread, the remark kept to publish', async () => {
     backend([SECURITY], {
       pr_review_send: () => ({

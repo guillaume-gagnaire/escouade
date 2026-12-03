@@ -94,7 +94,8 @@ pub struct ReviewAsk {
 pub struct Submitted {
     /// The remarks published on their lines.
     pub lines: usize,
-    /// The remarks whose line was gone, published in the review's text with their place.
+    /// The remarks published in the review's text with their place: their line gone, or a host that does not comment a
+    /// line (ESC-39).
     pub stale: usize,
     /// The ticket whose agent got the changes asked (its key).
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -240,10 +241,11 @@ pub fn place_of(n: &PendingNote) -> String {
 }
 
 /// The review's text as it goes: the user's, then each stale remark with its place, as a comment of the pull request
-/// (« `lien.ts:12` : … », as an agent's remark outside the diff goes).
-pub fn review_text(body: &str, notes: &[PendingNote]) -> String {
+/// (« `lien.ts:12` : … », as an agent's remark outside the diff goes). On a host that does not comment a line
+/// (`on_lines` false, ESC-39), every remark goes there so, in its order.
+pub fn review_text(body: &str, notes: &[PendingNote], on_lines: bool) -> String {
     let mut out = body.trim().to_string();
-    for n in notes.iter().filter(|n| n.stale) {
+    for n in notes.iter().filter(|n| n.stale || !on_lines) {
         if !out.is_empty() {
             out.push_str("\n\n");
         }
@@ -252,15 +254,21 @@ pub fn review_text(body: &str, notes: &[PendingNote]) -> String {
     out
 }
 
-/// The review as it goes to the host: its verdict, its text, the remarks on their lines, on the commit read.
-pub fn draft_of(review: &PendingReview, verdict: ReviewState, commit: &str) -> ReviewDraft {
+/// The review as it goes to the host: its verdict, its text, the remarks on their lines, on the commit read. On a host
+/// that does not comment a line (`on_lines` false, ESC-39), its remarks are in its text with their place.
+pub fn draft_of(
+    review: &PendingReview,
+    verdict: ReviewState,
+    commit: &str,
+    on_lines: bool,
+) -> ReviewDraft {
     ReviewDraft {
         state: verdict,
-        body: review_text(&review.body, &review.notes),
+        body: review_text(&review.body, &review.notes, on_lines),
         lines: review
             .notes
             .iter()
-            .filter(|n| !n.stale)
+            .filter(|n| !n.stale && on_lines)
             .map(|n| ReviewLine {
                 path: n.path.clone(),
                 line: n.line,
@@ -606,9 +614,9 @@ impl Core {
             return here(why);
         }
         let tip = contents.as_ref().map(|c| c.tip.clone()).unwrap_or_default();
-        let draft = draft_of(&review, ask.verdict, &tip);
+        let draft = draft_of(&review, ask.verdict, &tip, can.writing.line_comment);
         let lines = draft.lines.len();
-        let stale = review.notes.iter().filter(|n| n.stale).count();
+        let stale = review.notes.len() - lines;
         if let Err(e) = client.review(&repo, number, &draft).await {
             let mut f = write_failure(&e, client.rate_limit());
             if lines_refused(&e) {

@@ -16,7 +16,7 @@ Ce plugin est un module WASM : il tourne dans Escouade, isolé, sans programme �
 Il lit, avec ton compte :
 
 - ton identité dans l'organisation (pour la ligne du compte, pour voter et pour activer l'auto-complete) ;
-- les PR des dépôts de tes projets : leur état, leurs relecteurs et leurs votes, leurs conflits, leurs fils de commentaires, les évaluations des stratégies de leur branche, leurs statuts, leurs builds et les journaux de leurs tâches ; les stratégies de merge de la branche cible ;
+- les PR des dépôts de tes projets : leur état, leur description, leurs commits, leurs itérations et leurs fichiers changés, leurs relecteurs et leurs votes, leurs conflits, leurs fils de commentaires, les évaluations des stratégies de leur branche, leurs statuts, leurs builds et les journaux de leurs tâches ; les stratégies de merge de la branche cible ;
 - pour Azure Boards : les projets de l'organisation, leurs types d'éléments de travail et leurs états, et les éléments ouverts du projet lié (titre, description, critères d'acceptation, étapes de reproduction d'un bug, type, état, personne assignée, auteur, tags).
 
 Il écrit, quand Escouade le lui demande :
@@ -24,7 +24,7 @@ Il écrit, quand Escouade le lui demande :
 - une PR (son titre, sa description, sa branche, brouillon ou non), ses relecteurs, ses étiquettes et l'élément de travail qu'elle ferme ;
 - son merge, ou son auto-complete ;
 - la relance d'un build ;
-- une relecture que tu as validée et ton vote, une réponse dans un fil, sa résolution, un commentaire ;
+- une relecture que tu as validée (son texte, ses remarques sur leurs lignes) et ton vote, un commentaire sur une ligne, une réponse dans un fil, sa résolution ou sa réouverture, un commentaire ;
 - pour Azure Boards : l'état d'un élément de travail (`System.State`), un commentaire.
 
 Il ne pousse aucun code : c'est `git`, lancé par Escouade, qui pousse les branches. Il ne supprime ni branche, ni dépôt, ni élément de travail.

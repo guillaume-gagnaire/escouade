@@ -272,7 +272,7 @@
       out = await api.prReviewSend(
         project.id,
         number,
-        items.map(({ n, body }) => ({ id: n.id, body, onLine: !!c && onItsLine(c.files, n) })),
+        items.map(({ n, body }) => ({ id: n.id, body, onLine: !!c && writing.lineComment && onItsLine(c.files, n) })),
       );
     } catch (e) {
       return String(e);
@@ -445,7 +445,7 @@
   /** « + » on a line: a comment on it, or (Maj+clic) up to it from the line picked. */
   function onComment(f: PrContentsFile, l: PrLine, i: number, extend: boolean) {
     const pick = pickOf(f.path, l, i);
-    if (!pick || !writing.lineComment) return;
+    if (!pick || !(writing.lineComment || canReview)) return;
     const was = composing;
     composing = extend ? extendPick(was, pick) : pick;
     // A range made from a line picked: its draft goes with it.
@@ -918,15 +918,20 @@
   <div class="new-comment">
     <p class="nc-head"><Icon name="edit" size={12} />{t('prs.page.threads.commentOn', { place: pickPlace(p) })}</p>
     {#if composeFailure}<p class="fail" role="alert"><Icon name="info" size={13} />{composeFailure}</p>{/if}
+    {#if !writing.lineComment}<p class="muted nc-hint">{t('prs.page.mine.composerNoLines', { host })}</p>{/if}
     <PrComposer
       draftKey={keyOf(lineTarget(p.path, p.side, p.line))}
       label={t('prs.page.threads.commentOn', { place: `${p.path} · ${pickPlace(p)}` })}
-      submit={canReview ? t('prs.page.mine.commentNow') : t('prs.page.threads.send')}
+      submit={!writing.lineComment
+        ? t('prs.page.mine.addToReview')
+        : canReview
+          ? t('prs.page.mine.commentNow')
+          : t('prs.page.threads.send')}
       {host}
       busy={composeBusy}
       autofocus
-      onSend={sendLine}
-      alt={canReview
+      onSend={writing.lineComment ? sendLine : addToReview}
+      alt={canReview && writing.lineComment
         ? {
             label: t('prs.page.mine.addToReview'),
             hint: t('prs.page.mine.composerHint', { host }),
@@ -948,7 +953,7 @@
     note={n}
     {host}
     {word}
-    onLine={!!c && onItsLine(c.files, n)}
+    onLine={!!c && writing.lineComment && onItsLine(c.files, n)}
     current={currentThread === noteKey(n)}
     {showPlace}
     {decide}
@@ -1443,7 +1448,9 @@
             {#if batchOpen && kept.length}
               <div class="batch" role="dialog" aria-modal="false" aria-label={t('prs.review.batch.title', { count: kept.length })}>
                 <p class="b-t">{t('prs.review.batch.title', { count: kept.length })}</p>
-                <p class="muted">{t('prs.review.batch.body', { host })}</p>
+                <p class="muted">
+                  {writing.lineComment ? t('prs.review.batch.body', { host }) : t('prs.review.batch.bodyNoLines', { host, word })}
+                </p>
                 <ol>
                   {#each kept as n (n.id)}
                     <li>
@@ -1475,7 +1482,7 @@
             {head}
             threads={(f) => fileThreads[f.path] ?? NO_THREADS}
             {reveal}
-            onComment={writing.lineComment ? onComment : undefined}
+            onComment={writing.lineComment || canReview ? onComment : undefined}
           />
         {:else if tab === 'checks'}
           {#if !detail}

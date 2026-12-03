@@ -549,6 +549,28 @@ fn azure_routes(s: &FakeServer) {
         fx("pull-request.json"),
     );
     s.on("POST", &format!("{pr}/threads"), 200, json!({ "id": 1 }));
+    // The vote of the user (the id of connection-data.json), last of a review: the port's recording answered it 404.
+    s.on(
+        "PUT",
+        &format!("{pr}/reviewers/6f7e6b4f-1c2d-4a3b-9e8f-0a1b2c3d4e5f"),
+        200,
+        json!({ "vote": 10 }),
+    );
+    // Its iterations and the last one's changes, where a comment on lines goes (ESC-39): the commit read is `abc`.
+    s.on(
+        "GET",
+        &format!("{pr}/iterations"),
+        200,
+        json!({ "value": [{ "id": 1, "sourceRefCommit": { "commitId": "abc0000" } }], "count": 1 }),
+    );
+    s.on(
+        "GET",
+        &format!("{pr}/iterations/1/changes"),
+        200,
+        json!({ "changeEntries": [
+            { "changeTrackingId": 4, "item": { "path": "/src/main.rs" }, "changeType": "edit" }
+        ] }),
+    );
     s.on_text(
         "GET",
         &format!("{project}/build/builds/501/logs/1"),
@@ -1232,8 +1254,10 @@ async fn parity(
 /// again and comments lines since ESC-474, and controls a pull request since ESC-488 (its state for the merge, who may
 /// review and its labels, a draft made ready, reviewers and labels asked and taken back, its branch updated, one check
 /// run again, its auto-merge turned off, its branch deleted), and its review takes a range, the side of a line removed
-/// and the commit read since ESC-494 (« Ta relecture »); the other hosts' plugins did not change.
-const SINCE_THE_PORT: [(&str, &str, &str); 15] = [
+/// and the commit read since ESC-494 (« Ta relecture »). Azure DevOps opens a thread again, comments lines (on the last
+/// iteration, with the file's `changeTrackingId`) and posts its review's text first, then its comments on their lines
+/// placed so, then its vote, since ESC-39; the other hosts' plugins did not change.
+const SINCE_THE_PORT: [(&str, &str, &str); 18] = [
     ("github", "forge/resolve", "ESC-474"),
     ("github", "forge/unresolve", "ESC-474"),
     ("github", "forge/lineComment", "ESC-474"),
@@ -1249,6 +1273,9 @@ const SINCE_THE_PORT: [(&str, &str, &str); 15] = [
     ("github", "forge/cancelAutoMerge", "ESC-488"),
     ("github", "forge/deleteBranch", "ESC-488"),
     ("github", "forge/review", "ESC-494"),
+    ("azure-devops", "forge/unresolve", "ESC-39"),
+    ("azure-devops", "forge/lineComment", "ESC-39"),
+    ("azure-devops", "forge/review", "ESC-39"),
 ];
 
 async fn host(i: usize) {

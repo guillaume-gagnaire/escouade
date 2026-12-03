@@ -149,12 +149,42 @@ fn the_review_goes_whole_its_stale_remarks_in_its_text_with_their_place() {
         ],
         ..Default::default()
     };
-    let d = draft_of(&review, ReviewState::ChangesRequested, "abc");
+    let d = draft_of(&review, ReviewState::ChangesRequested, "abc", true);
     assert_eq!(d.state, ReviewState::ChangesRequested);
     assert_eq!(d.commit, "abc");
     assert_eq!(d.lines.len(), 1, "the stale one is not on a line");
     assert_eq!((d.lines[0].line, d.lines[0].start_line), (2, Some(1)));
     assert_eq!(d.body, "Deux points.\n\n`lien.ts:9` : Remarque 2");
+}
+
+#[test]
+fn on_a_host_that_does_not_comment_a_line_the_remarks_go_in_the_text_with_their_place_in_order() {
+    let review = PendingReview {
+        body: "Deux points.".into(),
+        notes: vec![
+            PendingNote {
+                start_line: Some(1),
+                ..note(1, 2, &["a", "b"])
+            },
+            note(2, 9, &["z"]),
+        ],
+        ..Default::default()
+    };
+    let d = draft_of(&review, ReviewState::Commented, "abc", false);
+    assert!(d.lines.is_empty(), "no comment on a line is asked of it");
+    assert_eq!(
+        d.body,
+        "Deux points.\n\n`lien.ts:1-2` : Remarque 1\n\n`lien.ts:9` : Remarque 2"
+    );
+    // Without a text of its own, its remarks are its text.
+    let bare = PendingReview {
+        body: String::new(),
+        ..review
+    };
+    assert_eq!(
+        draft_of(&bare, ReviewState::Commented, "", false).body,
+        "`lien.ts:1-2` : Remarque 1\n\n`lien.ts:9` : Remarque 2"
+    );
 }
 
 #[test]

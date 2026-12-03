@@ -11,9 +11,13 @@ export const MANIFEST = 'escouade-plugin.json';
  * the module of `scripts/plugins-wasm.sh`, compiled against `crates/`. Out of this list once the crate is published, their
  * Cargo.lock written again (`sh scripts/plugin-lock.sh <name>`). GitHub 2.3.0 (ESC-452: a pull request read whole) waits for
  * escouade-plugin-kit 0.1.3 and escouade-plugin-protocol 0.1.4 (0.1.3, published from main with the 2.2.3, lacks the types of the
- * pull requests); since ESC-494 (« Ta relecture »: a review's range, side and commit read), kit 0.1.4 and protocol 0.1.5.
+ * pull requests); since ESC-494 (« Ta relecture »: a review's range, side and commit read), kit 0.1.5 and protocol 0.1.6.
+ * Azure DevOps 2.3.0 (ESC-39: a pull request read whole, a line commented, a thread reopened) stands on the same kit.
  */
-export const AWAITING_PUBLICATION = { github: 'escouade-plugin-kit 0.1.4 and escouade-plugin-protocol 0.1.5' };
+export const AWAITING_PUBLICATION = {
+  github: 'escouade-plugin-kit 0.1.5 and escouade-plugin-protocol 0.1.6',
+  'azure-devops': 'escouade-plugin-kit 0.1.5 and escouade-plugin-protocol 0.1.6',
+};
 
 /**
  * What judges or builds every plugin: a change there runs them all. `crates/` is the kit and the bench's library, the

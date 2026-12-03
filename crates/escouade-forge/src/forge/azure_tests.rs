@@ -943,9 +943,22 @@ async fn an_answer_a_resolution_and_a_comment_are_published() {
 }
 
 #[tokio::test]
-async fn a_validated_review_posts_its_threads_then_votes() {
+async fn a_validated_review_posts_its_text_its_threads_on_their_lines_then_votes() {
     let server = FakeServer::start().await;
     server.on("POST", &format!("{PR}/threads"), 200, json!({"id": 160}));
+    // Its remarks go on the last iteration, the one read, with their file's change (ESC-39).
+    server.on(
+        "GET",
+        &format!("{PR}/iterations"),
+        200,
+        json!({"value": [{"id": 1, "sourceRefCommit": {"commitId": "b60280bc6e62e2f880f1b63c1e24987664d3bda3"}}], "count": 1}),
+    );
+    server.on(
+        "GET",
+        &format!("{PR}/iterations/1/changes"),
+        200,
+        json!({"changeEntries": [{"changeTrackingId": 7, "item": {"path": "/src/login.ts"}, "changeType": "edit"}]}),
+    );
     server.on(
         "GET",
         "/acme/_apis/connectionData",
@@ -967,18 +980,23 @@ async fn a_validated_review_posts_its_threads_then_votes() {
                     body: "Renomme.".into(),
                     ..Default::default()
                 }],
-                commit: String::new(),
+                commit: "b60280bc6e62e2f880f1b63c1e24987664d3bda3".into(),
             },
         )
         .await
         .unwrap();
     let w = server.writes();
     assert_eq!(w.len(), 3);
-    let line = w[0].json();
+    assert_eq!(w[0].json()["comments"][0]["content"], "Deux points.");
+    let line = w[1].json();
     assert_eq!(line["threadContext"]["filePath"], "/src/login.ts");
     assert_eq!(line["threadContext"]["rightFileStart"]["line"], 12);
     assert_eq!(line["comments"][0]["content"], "Renomme.");
-    assert_eq!(w[1].json()["comments"][0]["content"], "Deux points.");
+    assert_eq!(line["pullRequestThreadContext"]["changeTrackingId"], 7);
+    assert_eq!(
+        line["pullRequestThreadContext"]["iterationContext"]["secondComparingIteration"],
+        1
+    );
     assert_eq!(
         (w[2].path(), w[2].json()),
         (me.as_str(), json!({"vote": -5}))

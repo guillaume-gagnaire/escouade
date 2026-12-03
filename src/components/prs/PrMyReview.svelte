@@ -168,7 +168,8 @@
           </li>
         {/each}
       </ul>
-      {#if notes.some((n) => n.stale)}<p class="hint">{t('prs.page.mine.staleHint', { word })}</p>{/if}
+      {#if !writing.lineComment}<p class="hint">{t('prs.page.mine.notesNoLines', { host })}</p>
+      {:else if notes.some((n) => n.stale)}<p class="hint">{t('prs.page.mine.staleHint', { word })}</p>{/if}
     {:else}
       <p class="hint">{t('prs.page.mine.noNotes')}</p>
     {/if}

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.3.0
+
+- A pull request read whole and written on, for Escouade 2.3 (ESC-39): its description, its commits page after page, the files of its last iteration and its threads (lines, sides, replies, state; Azure’s own threads and deleted ones left out); a comment on a line on the last iteration with the file’s `changeTrackingId` (a line read on an older iteration is refused in 422, nothing posted), a thread reopened, and a review posted in order: its text, each remark on its lines, then the vote, saying what already went out if a call fails. It stands on escouade-plugin-kit 0.1.5.
+
 ## 2.2.6
 
 - A name put in a route of the API (a branch’s, a repository’s) that is `.` or `..`, or their forms in `%2e`, is refused before anything is sent: the parser of addresses would have resolved it into another route (ESC-648).

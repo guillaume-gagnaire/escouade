@@ -530,9 +530,15 @@ export function startFakeTrackers(port = 0, adjust = (db) => db) {
     const az = db.azure;
     m = p.match(/^\/__azure\/pulls\/(\d+)$/);
     if (m) {
-      const pull = az.pulls.find((x) => x.id === Number(m[1]));
+      let pull = az.pulls.find((x) => x.id === Number(m[1]));
+      const set = json() ?? {};
+      // One the test opens itself (ESC-39): with its title, as Azure keeps it.
+      if (!pull && set.title) {
+        pull = { id: Number(m[1]), status: 'active', draft: false, checks: 'SUCCESS', changesRequested: false, base: 'main' };
+        az.pulls.push(pull);
+      }
       if (!pull) return send(404, { message: 'TF401180: The requested pull request was not found.' });
-      Object.assign(pull, json() ?? {});
+      Object.assign(pull, set);
       return send(200, pull);
     }
     if (p.startsWith('/azure/')) {
@@ -546,7 +552,11 @@ export function startFakeTrackers(port = 0, adjust = (db) => db) {
         sourceRefName: `refs/heads/${x.head}`,
         targetRefName: `refs/heads/${x.base}`,
         mergeStatus: 'succeeded',
-        lastMergeSourceCommit: { commitId: `sha${x.id}` },
+        lastMergeSourceCommit: { commitId: x.sha ?? `sha${x.id}` },
+        lastMergeTargetCommit: { commitId: x.baseSha ?? `base${x.id}` },
+        labels: (x.labels ?? []).map((name) => ({ name, active: true })),
+        creationDate: '2026-12-01T09:00:00Z',
+        createdBy: { displayName: x.author ?? 'Ada Lovelace', uniqueName: 'ada@acme.dev' },
         reviewers: x.changesRequested ? [{ id: 'bob-id', displayName: 'Bob Martin', uniqueName: 'bob@acme.dev', vote: -5 }] : [],
         autoCompleteSetBy: null,
         // No webUrl, as Azure's lists of pull requests (and often its reads) say it (ESC-437).
@@ -580,13 +590,53 @@ export function startFakeTrackers(port = 0, adjust = (db) => db) {
       }
       if (a === `${repo}/pullrequests`) {
         const ref = url.searchParams.get('searchCriteria.sourceRefName');
+        // Without a branch: the open ones, as the view « Pull requests » asks them.
+        if (!ref) return send(200, { value: az.pulls.filter((x) => x.status === 'active').map(azPull) });
         return send(200, { value: az.pulls.filter((x) => `refs/heads/${x.head}` === ref).map(azPull) });
       }
-      m = a.match(/^\/acme\/demo\/_apis\/git\/repositories\/demo\/pullrequests\/(\d+)(\/threads|\/statuses)?$/);
+      m = a.match(
+        /^\/acme\/demo\/_apis\/git\/repositories\/demo\/pullrequests\/(\d+)(\/threads|\/statuses|\/commits|\/iterations|\/iterations\/\d+\/changes|\/threads\/\d+)?$/,
+      );
       if (m) {
         const pull = az.pulls.find((x) => x.id === Number(m[1]));
         if (!pull) return send(404, { message: 'TF401180: The requested pull request was not found.' });
         if (m[2] === '/statuses') return send(200, { value: [] });
+        // A pull request read whole (ESC-39): its commits (the newest first, as Azure lists them), its one iteration on
+        // its tip, its files, and its threads written by the test (`threads`), answered and reopened by the app.
+        if (m[2] === '/commits')
+          return send(200, {
+            value: [...(pull.commits ?? [])]
+              .reverse()
+              .map((c) => ({ commitId: c.sha, comment: c.message, author: { name: c.author, date: c.date } })),
+          });
+        if (m[2] === '/iterations')
+          return send(200, { value: [{ id: 1, sourceRefCommit: { commitId: pull.sha ?? `sha${pull.id}` } }], count: 1 });
+        if (m[2]?.endsWith('/changes'))
+          return send(200, {
+            changeEntries: (pull.changes ?? []).map((c, i) => ({
+              changeTrackingId: i + 1,
+              changeType: c.type ?? 'edit',
+              item: { path: `/${c.path}` },
+            })),
+          });
+        if (pull.threads && m[2] === '/threads' && method === 'POST') {
+          const b = json();
+          const id = 100 + pull.threads.length;
+          pull.threads.push({
+            id,
+            status: b.status,
+            threadContext: b.threadContext,
+            comments: b.comments.map((c, i) => ({ ...c, id: i + 1, author: { displayName: 'Ada Lovelace' } })),
+          });
+          return send(200, { id });
+        }
+        if (pull.threads && m[2]?.startsWith('/threads/')) {
+          const t = pull.threads.find((x) => x.id === Number(m[2].slice('/threads/'.length)));
+          if (!t) return send(404, { message: 'TF401181: The thread was not found.' });
+          Object.assign(t, json() ?? {});
+          return send(200, { id: t.id });
+        }
+        if (pull.threads && m[2] === '/threads') return send(200, { value: pull.threads });
         if (m[2] === '/threads') {
           const thread = {
             id: 1,

@@ -12,7 +12,9 @@ The plugin serves two things of Escouade on the same account: the Azure DevOps c
 
 **Merge.** By the strategies the target branch's policy allows: merge, squash, rebase, semi-linear. A strategy the branch does not allow is refused, and the message says those it allows. "Merge when green" sets Azure's auto-complete.
 
-**Reviews.** The plugin reads the comment threads people wrote (not Azure's own: votes, pushes), replies in a thread, resolves it, and publishes the review you approved: its comments, then your vote.
+**The whole pull request.** A pull request's view in Escouade shows its description, its labels, its commits (page after page), the files of its last iteration and its threads, each on its line and side, with its replies and its state (active or pending: open; fixed, closed, won't fix, by design: resolved).
+
+**Reviews.** The plugin reads the comment threads people wrote (not Azure's own: votes, pushes, nor deleted ones), replies in a thread, resolves or reopens it, comments on a line of the last iteration, and publishes the review you approved: its text, each remark on its line, then your vote. A line read on an older iteration is posted nowhere: the message says to read the pull request again. If a call fails on the way, the message says what already went out.
 
 **No deployments.** Azure Pipelines' environments say nothing simple about a branch: Escouade only follows the CI there.
 

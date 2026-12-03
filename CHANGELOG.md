@@ -6,6 +6,7 @@ Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. 
 
 ## [Non publié]
 
+- Azure DevOps : la vue d’une PR montre sa description, ses commits, ses fichiers et ses fils ; tu y commentes une ligne, rouvres un fil et publies ta relecture ou celle d’un agent, remarques sur leurs lignes. Sur GitLab, Bitbucket et Gitea, les remarques gardées partent ensemble en un commentaire de la PR, chacune avec son fichier et sa ligne.
 - L’app mobile crée un ticket à la voix : dicte-le, son titre et ses critères (« critère : … ») s’écrivent en direct ; relis-les, corrige-les, puis « Créer dans À faire » ou « Créer et lancer » sous le verrou du téléphone.
 - Serveur d’équipe : la documentation du site branche l’audit sur Splunk, Elastic, Microsoft Sentinel ou Datadog, donne les règles qui recoupent le serveur et la machine d’audit et la façon de vérifier un export, et la fiche de registre RGPD à recopier avec l’information du CSE. Splunk et Elastic sont essayés ; Sentinel et Datadog restent à essayer.
 - Client navigateur : la vue Plugins est sur le rail de la page du serveur. Tu y installes depuis le store, un dépôt git ou un dossier du serveur ; le mode développeur reste sur ton poste, et la page le dit.
