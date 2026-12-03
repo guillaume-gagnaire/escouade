@@ -7,8 +7,8 @@ use super::harness_choice_tests::{codex_account, ids, known_models};
 use super::private_tests::make_private;
 use super::tools_tests::{external, project, put, read, refused, ticket, Client};
 use crate::core_tests::{harness, Harness};
-use crate::locks::{Managed, TeamPolicies, ACCOUNT_RESERVATION, HARNESSES, MAX_EFFORT, MODELS};
 use crate::engine::Engine;
+use crate::locks::{Managed, TeamPolicies, ACCOUNT_RESERVATION, HARNESSES, MAX_EFFORT, MODELS};
 use crate::model::*;
 use serde_json::{json, Value};
 
@@ -73,7 +73,8 @@ fn refused_entry(row: &Value, id: &str) -> Value {
 /// A harness the policies of the device or of the project's team do not allow: in `harnessesRefused` with who imposes
 /// it, and refused by the four tools that choose one (and by an account of it), with the same words; nothing written.
 #[tokio::test]
-async fn a_harness_the_policies_do_not_allow_is_refused_by_the_tools_and_listed_with_who_imposes_it() {
+async fn a_harness_the_policies_do_not_allow_is_refused_by_the_tools_and_listed_with_who_imposes_it(
+) {
     for team in [false, true] {
         let h = harness(&format!("esc38-harness-policies-{team}"));
         let p = project(&h).await;
@@ -223,7 +224,10 @@ async fn a_model_or_an_effort_the_policies_do_not_allow_is_refused_for_a_ticket_
             json!({ "project": p.id, "title": "Permis", "model": "haiku", "effort": "low" }),
         )
         .await;
-        assert_eq!((&v["model"], &v["effort"]), (&json!("haiku"), &json!("low")));
+        assert_eq!(
+            (&v["model"], &v["effort"]),
+            (&json!("haiku"), &json!("low"))
+        );
         c.cancel().await.unwrap();
         h.core.mcp.stop();
     }
@@ -234,7 +238,8 @@ async fn a_model_or_an_effort_the_policies_do_not_allow_is_refused_for_a_ticket_
 /// device requires an account reserved to it (`accounts.reservation`), a harness of which it has none is refused and
 /// listed, an account shared refused, with who imposes it.
 #[tokio::test]
-async fn a_private_project_keeps_its_own_accounts_and_its_harnesses_and_the_reservation_a_device_imposes() {
+async fn a_private_project_keeps_its_own_accounts_and_its_harnesses_and_the_reservation_a_device_imposes(
+) {
     let h = harness("esc38-private");
     let p = project(&h).await;
     known_models(&h);
@@ -277,7 +282,10 @@ async fn a_private_project_keeps_its_own_accounts_and_its_harnesses_and_the_rese
         json!({ "project": p.id, "title": "x", "harness": "codex" }),
     )
     .await;
-    assert!(said.contains("n’est pas activé pour ce projet privé"), "{said}");
+    assert!(
+        said.contains("n’est pas activé pour ce projet privé"),
+        "{said}"
+    );
     // An account it shares with the other projects: refused, said so.
     let said = refused(
         &c,
@@ -327,7 +335,8 @@ async fn a_private_project_keeps_its_own_accounts_and_its_harnesses_and_the_rese
     ] {
         let said = refused(&c, tool, args.clone()).await;
         assert!(
-            said.contains("accounts.reservation") || said.contains("n’utilise que ses propres comptes"),
+            said.contains("accounts.reservation")
+                || said.contains("n’utilise que ses propres comptes"),
             "{tool} {args}: {said}"
         );
     }
@@ -341,7 +350,8 @@ async fn a_private_project_keeps_its_own_accounts_and_its_harnesses_and_the_rese
 /// its own. A ticket a teammate holds is refused with their name before any harness is set; the policies imposed by
 /// the team judge the choice (above).
 #[tokio::test]
-async fn the_harness_of_a_team_ticket_stays_on_this_machine_and_a_held_one_is_refused_with_its_holder() {
+async fn the_harness_of_a_team_ticket_stays_on_this_machine_and_a_held_one_is_refused_with_its_holder(
+) {
     let h = harness("esc38-team-ticket");
     let p = project(&h).await;
     known_models(&h);

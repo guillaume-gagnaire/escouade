@@ -935,7 +935,9 @@ fn judge_choice(
     let locks = core.locks_for(project_id);
     let engine = on.engine.as_str();
     let judged = if chosen {
-        locks.check_engine(engine).map_err(|e| (crate::locks::HARNESSES, e))
+        locks
+            .check_engine(engine)
+            .map_err(|e| (crate::locks::HARNESSES, e))
     } else {
         Ok(())
     }
@@ -1801,10 +1803,7 @@ fn harness_choices_on(
 /// (`harness` of `create_ticket`, `update_ticket`, `start_ticket`, `create_agent`), each with its models, its efforts
 /// and the accounts of it the project may use, then the others, each with why it is refused. Its models and its efforts
 /// are those the policies of the device and of the project's team leave (ESC-38): a tool is refused the others.
-pub(super) fn harnesses_of(
-    core: &Core,
-    project: &Project,
-) -> (Vec<Value>, Vec<Value>) {
+pub(super) fn harnesses_of(core: &Core, project: &Project) -> (Vec<Value>, Vec<Value>) {
     let (mut allowed, mut refused) = (Vec::new(), Vec::new());
     let locks = core.locks_for(&project.id);
     for e in crate::engine::registry::all() {
@@ -2037,9 +2036,7 @@ pub(super) async fn create_agent(
     if let Some(id) = &account {
         let refusal = core
             .reservation_refusal(&project.id, engine, Some(id))
-            .or_else(|| {
-                accounts::ticket_refusal(&core.settings.read(), &project, engine, id)
-            });
+            .or_else(|| accounts::ticket_refusal(&core.settings.read(), &project, engine, id));
         if let Some(e) = refusal {
             return Err(ToolError::Refused(format!("{e:#}")));
         }

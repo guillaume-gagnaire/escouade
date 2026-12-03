@@ -4520,9 +4520,7 @@ async fn a_client_at_a_distance_is_refused_a_ticket_on_a_harness_the_policies_ta
         .into(),
         warnings: Vec::new(),
     });
-    let draft = |engine: &str| {
-        json!({ "projectId": p["id"], "draft": { "title": "Sur un harness", "engine": engine } })
-    };
+    let draft = |engine: &str| json!({ "projectId": p["id"], "draft": { "title": "Sur un harness", "engine": engine } });
     match c.call("ticket_create", draft("codex")).await {
         ToClient::Reply { error: Some(e), .. } => {
             assert!(
