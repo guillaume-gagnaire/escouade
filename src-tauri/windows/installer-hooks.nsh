@@ -75,13 +75,15 @@ Var ExitStart
 !macroend
 
 ; The other programs of the folder can run on their own when the installer starts (a hook of a
-; Claude Code session started outside Escouade, a plugin command in a terminal): a file in use cannot
+; Claude Code session started outside Escouade, a plugin command in a terminal, the fence's launcher of
+; an agent of a private project): a file in use cannot
 ; be replaced, and the silent installer skips it without a word, the folder half up to date. Windows
 ; lets a running program be renamed: it is set aside (`<name>.<n>.old`, its process running on), and
 ; the new one written in its place; `aside` keeps where (empty: nothing set aside), so that an install
 ; that fails after puts it back. What was set aside before goes once nothing runs it any more.
 Var HookAside
 Var PluginAside
+Var FenceAside
 
 !macro EscouadeSetAside name aside
   Push $0
@@ -126,6 +128,7 @@ Var PluginAside
 Function .onInstFailed
   !insertmacro EscouadePutBack "escouade-hook.exe" $HookAside
   !insertmacro EscouadePutBack "escouade-plugin.exe" $PluginAside
+  !insertmacro EscouadePutBack "escouade-fence-run.exe" $FenceAside
   ${If} $RestartedApp != ""
     ClearErrors
     ${GetOptions} $CMDLINE "/R" $R0
@@ -148,6 +151,7 @@ FunctionEnd
   ${EndIf}
   !insertmacro EscouadeSetAside "escouade-hook.exe" $HookAside
   !insertmacro EscouadeSetAside "escouade-plugin.exe" $PluginAside
+  !insertmacro EscouadeSetAside "escouade-fence-run.exe" $FenceAside
   StrCpy $CameFromOldName 0
   StrCpy $OldHadDesktopShortcut 0
   ReadRegStr $OldUninstaller HKCU "${OLD_UNINSTKEY}" "UninstallString"
@@ -225,5 +229,6 @@ FunctionEnd
   ; empty (the template removed it before, when nothing else was left in it).
   Delete "$INSTDIR\escouade-hook.exe.*.old"
   Delete "$INSTDIR\escouade-plugin.exe.*.old"
+  Delete "$INSTDIR\escouade-fence-run.exe.*.old"
   RMDir "$INSTDIR"
 !macroend

@@ -1,0 +1,45 @@
+[package]
+name = "escouade-winfence"
+version = "0.1.0"
+description = "The fence of a private project under native Windows (WB-2, docs/WINDOWS-ISOLATION.md § 5.1): escouade-fence-run.exe runs a command under a restricted token at low integrity, with its own default DACL, its handles and console inherited, and relays its exit code; never a launch without the fence. Empty elsewhere."
+authors = ["Guillaume Gagnaire"]
+license = "GPL-3.0-or-later"
+edition = "2021"
+rust-version = "1.88"
+workspace = "../../src-tauri"
+# A part of the app, never published. The app ships its program as `escouade-fence-run` (src-tauri/src/bin).
+publish = false
+
+# The tests' own programs, never shipped: the launcher with the very `main` of escouade-fence-run.exe (the app's
+# binary, in another package, has no CARGO_BIN_EXE_ here), and the probes the tests run under the token.
+[[bin]]
+name = "winfence-launcher"
+path = "tests/support/launcher.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "winfence-probe"
+path = "tests/support/probe.rs"
+test = false
+doc = false
+
+[dependencies]
+# All already in the app's tree: nothing new to vet.
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Security_Authorization",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Console",
+    "Win32_System_JobObjects",
+    "Win32_System_Threading",
+] }
+
+[target.'cfg(windows)'.dev-dependencies]
+# The pseudo-console of a terminal view, as src-tauri/src/pty.rs opens it.
+portable-pty = "0.9"

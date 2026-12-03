@@ -2184,6 +2184,7 @@ dependencies = [
  "escouade-voice-local",
  "escouade-vsx",
  "escouade-web",
+ "escouade-winfence",
  "flate2",
  "futures-util",
  "getrandom 0.4.3",
@@ -2800,6 +2801,16 @@ name = "escouade-web"
 version = "0.1.0"
 dependencies = [
  "flate2",
+]
+
+[[package]]
+name = "escouade-winfence"
+version = "0.1.0"
+dependencies = [
+ "portable-pty",
+ "serde",
+ "serde_json",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

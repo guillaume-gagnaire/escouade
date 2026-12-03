@@ -1,13 +1,13 @@
 ---
 title: "Cloisonnement sous Windows natif (choisi, à construire)"
 subject: "projets"
-sources: ["docs/WINDOWS-ISOLATION.md","docs/windows-isolation/maquette.ps1 (lancée le 2026-11-26)","tools/fence-run-trial (lanceur d'essai de WB-1, essais du 2026-11-28)","docs/security/audit-2026-11/rapport.md (SEC-02)","src-tauri/src/fence.rs","Choix de l'utilisateur, demande a-4 (2026-11-21)","Choix de l'utilisateur, demande a-44 (2026-11-27), option a","OpenAI, Building the Codex Windows sandbox","Microsoft Learn : Windows Sandbox, wsb, AppContainer, CreateRestrictedToken","Essai ESC-710 (2026-11-28) : sandbox-runtime 0.0.83 et claude sandbox status 2.1.332 dans une distribution WSL temporaire"]
-tickets: ["ESC-591","ESC-705","ESC-710"]
-decisions: [349,350,351,352,353,354,386]
+sources: ["docs/WINDOWS-ISOLATION.md","docs/windows-isolation/maquette.ps1 (lancée le 2026-11-26)","tools/fence-run-trial (lanceur d'essai de WB-1, essais du 2026-11-28)","crates/escouade-winfence et src-tauri/src/bin/escouade-fence-run.rs (WB-2, ESC-708)","Essai ESC-708 (2026-12-03) : SChannel sous un jeton restreint","docs/security/audit-2026-11/rapport.md (SEC-02)","src-tauri/src/fence.rs","Choix de l'utilisateur, demande a-4 (2026-11-21)","Choix de l'utilisateur, demande a-44 (2026-11-27), option a","OpenAI, Building the Codex Windows sandbox","Microsoft Learn : Windows Sandbox, wsb, AppContainer, CreateRestrictedToken","Essai ESC-710 (2026-11-28) : sandbox-runtime 0.0.83 et claude sandbox status 2.1.332 dans une distribution WSL temporaire"]
+tickets: ["ESC-591","ESC-705","ESC-708","ESC-710"]
+decisions: [349,350,351,352,353,354,386,405]
 compared: null
 ---
 
-> **Choisi le 2026-11-27, pas encore construit, sauf W6.** L'utilisateur a pris les recommandations de l'étude `docs/WINDOWS-ISOLATION.md` (ESC-591), demande a-44, option a : la voie B, et W2 à W8 comme recommandés. Les tickets WB-1 à WB-8 la font, et WB-1 est une porte (§ « La porte »). **W6 (WB-8, ESC-710) est construit** : voir *Claude Code dans WSL*, « Projet privé : le bac à sable ». Pour le reste, le comportement d'aujourd'hui reste celui de *Projets privés*.
+> **Choisi le 2026-11-27, pas encore construit, sauf W6.** L'utilisateur a pris les recommandations de l'étude `docs/WINDOWS-ISOLATION.md` (ESC-591), demande a-44, option a : la voie B, et W2 à W8 comme recommandés. Les tickets WB-1 à WB-8 la font, et WB-1 est une porte (§ « La porte »). **W6 (WB-8, ESC-710) est construit** : voir *Claude Code dans WSL*, « Projet privé : le bac à sable ». **Le lanceur (WB-2, ESC-708) est construit, livré et signé, mais pas encore branché aux agents** (WB-4) : voir « Le lanceur ». Pour le reste, le comportement d'aujourd'hui reste celui de *Projets privés*.
 
 ## Ce que c'est
 
@@ -49,9 +49,23 @@ Les essais de l'agent sont faits (le 2026-11-28, `tools/fence-run-trial`, jamais
 
 Le verdict est **go** (le 2026-11-29), après l’essai réel lancé par le chef sur les comptes de l’utilisateur. Sous le jeton, Claude Code et OpenCode font leurs gestes, et Windows leur refuse le dossier privé et les écritures hors du projet. Ce que l’essai ajoute à WB-2 à WB-4 :
 
-- **Le TLS de Windows (SChannel) ne marche pas sous le jeton.** Il faut des racines dans un fichier et OpenSSL pour git ; Codex se répare ainsi. Copilot CLI reste sans réseau sous la barrière tant qu’un relais hors du jeton ou la cause n’est pas trouvé.
+- **Le TLS de Windows (SChannel) ne marche pas sous le jeton.** Il faut des racines dans un fichier et OpenSSL pour git ; Codex se répare ainsi. Copilot CLI reste sans réseau sous la barrière tant qu’il n’a pas de relais hors du jeton. La cause est trouvée (WB-2, « Le lanceur ») : LSA refuse SChannel à tout jeton restreint.
 - **Chaque harness reçoit le Git Bash de la copie** autrement que par `PATH` : OpenCode suit `SHELL`. `PWD` ne passe pas.
 - **Le bac à sable de Codex** reste à essayer avec un modèle que le compte accepte.
+
+## Le lanceur (construit, WB-2)
+
+`escouade-fence-run.exe` est livré et signé avec l'app, à côté d'`escouade-hook.exe`, et mis de côté pendant une mise à jour s'il tourne. Sa crate est `crates/escouade-winfence` ; ailleurs que sous Windows, il refuse. Aucun agent ne passe encore par lui : c'est WB-4.
+
+- **Son appel** : `escouade-fence-run --config <fichier> -- <programme> [arguments…]`. Ni SID ni chemin en argument : le fichier de configuration, dans le dossier de données d'Escouade, donne le SID de l'ensemble et la liste restrictive.
+- **La liste n'est pas crue.** Elle doit être exactement l'utilisateur et sa session (ceux du lanceur), Tout le monde, Utilisateurs authentifiés, Utilisateurs, Interactif, RESTRICTED et le SID de l'ensemble `S-1-9-…`. Un SID de plus ou de moins, ou une autre session, est un refus. La session change à chaque ouverture de session Windows : Escouade écrit le fichier à chaque lancement.
+- **Le fichier hors d'atteinte des agents.** Le lanceur essaie, sous le jeton de la barrière, de l'écrire, de le supprimer, de le renommer ou d'en changer les droits, ainsi que son dossier et chaque dossier au-dessus. Si Windows le permet, c'est un refus : un agent choisirait l'ensemble de son prochain lancement.
+- **Le jeton** : restreint par cette liste, en faible intégrité, avec le DACL par défaut de WB-1 (SYSTEM, `LOCAL`, le SID de l'ensemble, et `OWNER RIGHTS` réduit à la lecture du descripteur, jamais l'utilisateur). Il est relu avant le lancement.
+- **Le lancement** : ses trois poignées standard et sa console héritées, la pseudo-console d'une vue terminal comprise ; l'environnement et le dossier du lanceur. Tout l'arbre est dans un Job qui meurt avec le lanceur, et le code de sortie est relayé.
+- **Jamais de lancement sans la barrière.** Chaque étape qui échoue s'arrête avant le lancement, avec un code de sortie à elle (`0xE5CF0001` à `0xE5CF000C`) et une ligne « escouade-fence-run : la barrière n'a pas pu être posée (étape) : raison ». Un lanceur déjà sous une barrière refuse d'en poser une autre.
+- **Un `.cmd` ou un `.bat`** passe par `cmd /d /v:off /s /c`, chaque argument entre guillemets ; un argument avec `"`, `%` ou un saut de ligne est refusé.
+
+**SChannel, le TLS de Windows, ne marche pas sous le jeton, et ne se répare pas dans le jeton.** LSA refuse ses identifiants à tout jeton restreint (`SEC_E_NO_CREDENTIALS`), quels que soient les SID de la liste, et même à un jeton « write-restricted ». La faible intégrité seule le laisse passer, mais sans liste restrictive il n'y a plus de barrière. WB-4 donne donc aux harness un TLS hors de SChannel (OpenSSL et des racines dans un fichier), ou un relais hors du jeton pour Copilot CLI.
 
 ## Limites de la voie B
 

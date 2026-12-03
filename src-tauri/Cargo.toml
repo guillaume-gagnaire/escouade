@@ -6,7 +6,7 @@ authors = ["Guillaume Gagnaire"]
 license = "GPL-3.0-or-later"
 edition = "2021"
 rust-version = "1.88"
-# The app; `escouade-hook` and `escouade-plugin` (src/bin) are the other programs the installers ship beside it.
+# The app; `escouade-hook`, `escouade-plugin` and `escouade-fence-run` (src/bin) are the other programs the installers ship beside it.
 default-run = "escouade"
 
 [features]
@@ -182,6 +182,9 @@ escouade-audit = { path = "../crates/escouade-audit" }
 escouade-web = { path = "../crates/escouade-web" }
 # The extensions of the editor (ESC-481): Open VSX by the core, checked, served.
 escouade-vsx = { path = "../crates/escouade-vsx" }
+# The fence of a private project under Windows (WB-2, docs/WINDOWS-ISOLATION.md § 5.1): named by the
+# `escouade-fence-run` binary alone (src/bin), shipped and signed beside the app.
+escouade-winfence = { path = "../crates/escouade-winfence" }
 # The QR code of an invitation of one's own device (§3.4), drawn as SVG: no image library.
 qrcode = { version = "0.14", default-features = false, features = ["svg"] }
 # The head of a request to the remote API's port, read before the WebSocket: the page of the browser (BC-1).
@@ -274,6 +277,7 @@ members = [
     "../crates/escouade-gate",
     "../crates/escouade-audit",
     "../crates/escouade-web",
+    "../crates/escouade-winfence",
 ]
 default-members = [
     ".",
@@ -303,6 +307,7 @@ default-members = [
     "../crates/escouade-gate",
     "../crates/escouade-audit",
     "../crates/escouade-web",
+    "../crates/escouade-winfence",
 ]
 
 # The plugins depend on the kit by version, as the store reads them (their folder, published crates, the checksum of their
