@@ -1,0 +1,765 @@
+<!doctype html>
+<!--
+  ESC-14 : la relecture en direct (l'éditeur suit l'agent, chaque changement s'accepte ou se refuse), deux directions.
+  Maquette statique, rien n'est branché. ?d=a|b, &theme=light, puis :
+    #suivi  l'éditeur suit l'agent ; avant écriture (mode Demander), sa demande de modifier pain008.ts s'y relit en diff,
+            un bloc écarté, « Accepter 2 blocs sur 3 » ;
+    #refus  après écriture (mode Édits auto) : le suivi en pause parce que tu as pris la main, un bloc refusé avec sa raison,
+            un nouveau fichier arrivé dans un nouvel onglet ;
+    #fin    la fin du tour : les fichiers du tour, relus ou non, « Tout garder », le lien avec le ticket.
+  A « Dans le texte » : les décisions sont posées dans l'éditeur de VS Code, sur chaque bloc ; la liste du tour est une vue
+  de sa barre latérale. B « Le banc » : une file des changements du tour à gauche de l'éditeur, les décisions dans une
+  gouttière et une barre en pied.
+  La page prend la taille de la fenêtre : 1440 × 900 ou 1024 × 728. Jetons, polices et icônes de l'app (src/app.css,
+  src/lib/icons.ts) ; données fictives (projet « facturation », agent « export-sepa », ticket FAC-91).
+  Captures : node design/live-review-2-3/render.mjs [--sheets]
+-->
+<html lang="fr">
+<head>
+<meta charset="utf-8" />
+<title>ESC-14 · relecture en direct</title>
+<link rel="stylesheet" href="../../node_modules/@fontsource-variable/inter/opsz.css" />
+<link rel="stylesheet" href="../../node_modules/@fontsource/jetbrains-mono/400.css" />
+<link rel="stylesheet" href="../../node_modules/@fontsource/jetbrains-mono/500.css" />
+<script src="icons.js"></script>
+<style>
+  :root {
+    --p: oklch(0.72 0.12 155);
+    --frame: color-mix(in oklch, var(--p) 8%, #08090a);
+    --panel: color-mix(in oklch, var(--p) 4.5%, #0e0f11);
+    --raise: color-mix(in oklch, var(--p) 6%, #15161a);
+    --raise-2: color-mix(in oklch, var(--p) 6%, #1b1c20);
+    --well: color-mix(in oklch, var(--p) 2%, #0a0b0d);
+    --fg-rgb: 255, 255, 255;
+    --line: rgba(255, 255, 255, 0.075);
+    --line-2: rgba(255, 255, 255, 0.12);
+    --line-3: rgba(255, 255, 255, 0.2);
+    --hover: rgba(255, 255, 255, 0.045);
+    --text: #f7f8f8;
+    --soft: #d0d3d8;
+    --muted: #989da6;
+    --dim: #8f949e;
+    --text-ai: #e9ebee;
+    --p-ink: color-mix(in oklch, var(--p) 70%, white);
+    --run: oklch(0.79 0.15 155);
+    --wait: oklch(0.84 0.14 82);
+    --wait-bg: oklch(from var(--wait) l c h / 0.07);
+    --wait-line: oklch(from var(--wait) l c h / 0.32);
+    --on-wait: #1a1405;
+    --add: oklch(0.8 0.13 155);
+    --del: oklch(0.74 0.14 22);
+    --git-m: oklch(0.82 0.11 75);
+    --add-bg: oklch(from var(--add) l c h / 0.1);
+    --add-strong: oklch(from var(--add) l c h / 0.2);
+    --del-bg: oklch(from var(--del) l c h / 0.1);
+    --del-line: oklch(from var(--del) l c h / 0.36);
+    --idle: #7a7f88;
+    --primary: #f2f3f4;
+    --on-primary: #08090a;
+    --code-fg: #d5d8dd;
+    --code-ln: #6a6f78;
+    --syn-k: oklch(0.78 0.11 300);
+    --syn-f: oklch(0.83 0.09 235);
+    --syn-s: oklch(0.82 0.11 150);
+    --syn-t: oklch(0.84 0.08 190);
+    --syn-n: oklch(0.84 0.11 65);
+    --syn-c: #7d828b;
+    --shadow-float: 0 24px 64px -12px rgba(0, 0, 0, 0.75);
+    --shadow-panel: 0 8px 24px -6px rgba(0, 0, 0, 0.5);
+    --mono: 'JetBrains Mono', ui-monospace, Consolas, monospace;
+    --side: 276px;
+    color-scheme: dark;
+  }
+  :root[data-theme='light'] {
+    --frame: color-mix(in oklch, var(--p) 7%, #f0f1f3);
+    --panel: color-mix(in oklch, var(--p) 2.5%, #fdfdfd);
+    --raise: color-mix(in oklch, var(--p) 4%, #f4f5f7);
+    --raise-2: color-mix(in oklch, var(--p) 5%, #eceef1);
+    --well: color-mix(in oklch, var(--p) 2.5%, #f6f7f9);
+    --fg-rgb: 15, 17, 22;
+    --line: rgba(15, 17, 22, 0.09);
+    --line-2: rgba(15, 17, 22, 0.14);
+    --line-3: rgba(15, 17, 22, 0.24);
+    --hover: rgba(15, 17, 22, 0.045);
+    --text: #15171c;
+    --soft: #363a42;
+    --muted: #555a63;
+    --dim: #5c616a;
+    --text-ai: #1d2026;
+    --p-ink: color-mix(in oklch, var(--p) 50%, #15171c);
+    --run: oklch(0.48 0.13 155);
+    --wait: oklch(0.5 0.11 70);
+    --wait-bg: oklch(from var(--wait) l c h / 0.09);
+    --wait-line: oklch(from var(--wait) l c h / 0.4);
+    --on-wait: #fff;
+    --add: oklch(0.47 0.12 155);
+    --del: oklch(0.5 0.18 25);
+    --git-m: oklch(0.5 0.11 65);
+    --add-bg: oklch(from var(--add) l c h / 0.09);
+    --add-strong: oklch(from var(--add) l c h / 0.17);
+    --del-bg: oklch(from var(--del) l c h / 0.08);
+    --del-line: oklch(from var(--del) l c h / 0.4);
+    --primary: #1b1d22;
+    --on-primary: #f7f8f8;
+    --code-fg: #24272e;
+    --code-ln: #868b93;
+    --syn-k: oklch(0.5 0.16 300);
+    --syn-f: oklch(0.5 0.13 250);
+    --syn-s: oklch(0.5 0.12 150);
+    --syn-t: oklch(0.5 0.09 200);
+    --syn-n: oklch(0.53 0.13 55);
+    --syn-c: #6b7078;
+    --shadow-float: 0 24px 64px -12px rgba(15, 17, 22, 0.28);
+    --shadow-panel: 0 8px 24px -6px rgba(15, 17, 22, 0.15);
+    color-scheme: light;
+  }
+  @media (max-width: 1100px) { :root { --side: 236px; } }
+  * { box-sizing: border-box; }
+  html, body { background: var(--frame); }
+  body { margin: 0; font: 13px/1.45 'Inter Variable', Inter, 'Segoe UI', system-ui, sans-serif; font-feature-settings: 'cv11', 'ss03';
+    color: var(--text); -webkit-font-smoothing: antialiased; overflow: hidden; }
+  ::selection { background: oklch(from var(--p) l c h / 0.32); }
+  p { margin: 0; }
+  button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: default; }
+  svg.i { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+  .mono { font-family: var(--mono); font-size: 0.92em; letter-spacing: -0.01em; }
+  .ell { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  .sp { margin-left: auto; }
+  .tn { font-variant-numeric: tabular-nums; }
+  @media (max-width: 1100px) { .wide-only { display: none !important; } }
+  @media (min-width: 1101px) { .narrow-only { display: none !important; } }
+  kbd { font: 500 11px/1 'Inter Variable', Inter, sans-serif; padding: 3px 5px; border-radius: 5px; box-shadow: inset 0 0 0 1px var(--line-2); color: var(--muted); white-space: nowrap; }
+  .btn kbd { margin-left: 2px; }
+  .btn.pri kbd { color: inherit; opacity: .7; box-shadow: inset 0 0 0 1px oklch(from var(--on-primary) l c h / 0.25); }
+  .btn.wt kbd { color: inherit; opacity: .75; box-shadow: inset 0 0 0 1px oklch(from var(--on-wait) l c h / 0.3); }
+
+  /* ───────── La fenêtre ───────── */
+  .win { width: 100vw; height: 100vh; display: grid; grid-template-columns: 52px var(--side) minmax(0, 1fr); grid-template-rows: 44px minmax(0, 1fr) 30px; overflow: hidden; }
+  .tb { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; padding-left: 14px; color: var(--muted); min-width: 0; }
+  .tb .logo { width: 22px; height: 22px; border-radius: 6px; background: #35c1bd; display: grid; place-items: center; color: #08090a; flex: none; }
+  .tb .proj { display: inline-flex; align-items: center; gap: 8px; color: var(--text); font-weight: 600; white-space: nowrap; margin-left: 10px; }
+  .tb .proj .sq { width: 8px; height: 8px; border-radius: 2.5px; background: var(--p); }
+  .tb .search { margin: 0 auto; height: 30px; border-radius: 8px; background: var(--raise); box-shadow: inset 0 0 0 1px var(--line); display: flex; align-items: center; gap: 8px;
+    padding: 0 6px 0 11px; flex: 0 1 340px; min-width: 120px; }
+  .tb .search kbd { margin-left: auto; }
+  .tb .tbtn { display: inline-flex; align-items: center; gap: 7px; height: 30px; padding: 0 10px; border-radius: 8px; color: var(--soft); font-weight: 550; white-space: nowrap; }
+  .tb .tbtn.on { background: var(--raise-2); box-shadow: inset 0 0 0 1px var(--line-2); color: var(--text); }
+  .tb .wb { display: flex; }
+  .tb .wbtn { width: 46px; height: 44px; display: grid; place-items: center; color: var(--muted); }
+  .rail { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 6px 0 8px; }
+  .rail .r-i { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; color: var(--muted); position: relative; }
+  .rail .sep { width: 22px; height: 1px; background: var(--line-2); }
+  .rail .low { margin-top: auto; }
+  .badge { position: absolute; top: -4px; right: -6px; min-width: 18px; height: 16px; padding: 0 4px; border-radius: 8px; font-size: 10.5px; font-weight: 700; display: grid; place-items: center;
+    background: var(--wait); color: var(--on-wait); box-shadow: 0 0 0 2px var(--frame); font-variant-numeric: tabular-nums; }
+  .tile { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; font-weight: 700; font-size: 12px; color: #101114; position: relative; }
+  .tile.cur { box-shadow: 0 0 0 2px var(--frame), 0 0 0 3.5px var(--p); }
+  .tile .wd { position: absolute; top: -3px; right: -3px; width: 10px; height: 10px; border-radius: 50%; background: var(--wait); box-shadow: 0 0 0 2px var(--frame); }
+  .side { min-width: 0; padding: 4px 10px 10px; display: flex; flex-direction: column; gap: 4px; min-height: 0; }
+  .stabs { display: flex; gap: 2px; padding: 3px; border-radius: 10px; background: var(--raise); box-shadow: inset 0 0 0 1px var(--line); }
+  .stabs span { flex: 1; display: inline-flex; justify-content: center; align-items: center; gap: 5px; height: 26px; border-radius: 7px; color: var(--muted); font-weight: 550; font-size: 12px; }
+  .stabs span.on { background: var(--panel); color: var(--text); box-shadow: inset 0 0 0 1px var(--line-2), 0 1px 2px rgba(0, 0, 0, 0.18); }
+  .new { display: flex; align-items: center; gap: 8px; height: 32px; margin: 8px 0 4px; padding: 0 8px 0 9px; color: var(--soft); font-weight: 550; }
+  .new .plus { width: 20px; height: 20px; border-radius: 6px; display: grid; place-items: center; background: rgba(var(--fg-rgb), 0.07); box-shadow: inset 0 0 0 1px var(--line); }
+  .new kbd { margin-left: auto; }
+  .agent { border-radius: 11px; padding: 10px 12px; display: grid; gap: 3px; font-size: 12.5px; }
+  .agent.on { background: var(--raise); box-shadow: inset 0 0 0 1px var(--line-2); }
+  .agent.wt { background: var(--wait-bg); box-shadow: inset 0 0 0 1px var(--wait-line); }
+  .agent .r { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .agent .n { font-weight: 620; }
+  .agent .key { color: var(--muted); font-size: 11.5px; font-weight: 550; margin-left: auto; white-space: nowrap; }
+  .agent .m { color: var(--muted); font-size: 12px; }
+  .agent.wt .m { color: var(--wait); }
+  .agent .eye { color: var(--p-ink); display: inline-flex; }
+  .ring { width: 9px; height: 9px; border-radius: 50%; box-shadow: inset 0 0 0 1.6px var(--run); flex: none; }
+  .ring.wt { box-shadow: inset 0 0 0 1.6px var(--wait), 0 0 0 3px oklch(from var(--wait) l c h / 0.18); }
+  .ring.idle { box-shadow: inset 0 0 0 1.6px var(--idle); }
+  .ring.done { background: var(--run); box-shadow: none; }
+  .status { grid-column: 1 / -1; display: flex; align-items: center; gap: 16px; padding: 0 14px; color: var(--muted); font-size: 12px; white-space: nowrap; min-width: 0; }
+  .status b { color: var(--text); font-weight: 600; }
+  .dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; background: var(--idle); flex: none; }
+  .dot.run { background: var(--run); } .dot.wt { background: var(--wait); }
+
+  /* ───────── Les volets ───────── */
+  .work { display: grid; grid-template-columns: minmax(320px, 40fr) minmax(0, 60fr); gap: 8px; padding: 0 8px 0 0; min-height: 0; min-width: 0; }
+  .pane { background: var(--panel); border-radius: 12px; box-shadow: 0 0 0 1px var(--line), var(--shadow-panel); display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; position: relative; }
+  .pane.act { box-shadow: 0 0 0 1px oklch(from var(--p) l c h / 0.55), var(--shadow-panel); }
+  .pane.dimmed { background: color-mix(in oklch, var(--panel) 92%, var(--frame)); }
+  .btn { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: 8px; font-weight: 550; font-size: 12.5px; white-space: nowrap; flex: none;
+    background: rgba(var(--fg-rgb), 0.04); box-shadow: inset 0 0 0 1px var(--line-2); color: var(--text); }
+  .btn.sm { height: 24px; padding: 0 8px; font-size: 12px; border-radius: 7px; gap: 5px; }
+  .btn.pri { background: var(--primary); color: var(--on-primary); box-shadow: inset 0 -1px 0 rgba(0, 0, 0, 0.18); }
+  .btn.wt { background: var(--wait); color: var(--on-wait); box-shadow: none; }
+  .btn.ghost { background: none; box-shadow: none; color: var(--muted); }
+  .btn.danger { color: var(--del); }
+  .btn.ic { width: 28px; padding: 0; justify-content: center; }
+  .btn.ic.sm { width: 24px; }
+  .btn.press { background: oklch(from var(--p) l c h / 0.14); box-shadow: inset 0 0 0 1px oklch(from var(--p) l c h / 0.45); color: var(--p-ink); }
+
+  /* La conversation */
+  .ahead { display: flex; align-items: center; gap: 9px; height: 46px; padding: 0 10px 0 16px; border-bottom: 1px solid var(--line); flex: none; min-width: 0; }
+  .ahead .nm { font-weight: 600; font-size: 14px; letter-spacing: -0.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .chip { display: inline-flex; align-items: center; gap: 5px; height: 20px; padding: 0 7px; border-radius: 6px; font-size: 11.5px; font-weight: 550; color: var(--soft);
+    box-shadow: inset 0 0 0 1px var(--line-2); white-space: nowrap; flex: none; }
+  .chip.wt { color: var(--wait); background: var(--wait-bg); box-shadow: inset 0 0 0 1px var(--wait-line); }
+  .chip.run { color: var(--run); background: oklch(from var(--run) l c h / 0.1); box-shadow: inset 0 0 0 1px oklch(from var(--run) l c h / 0.3); }
+  .conv { flex: 1; min-height: 0; overflow: hidden; padding: 18px 18px 0; display: flex; flex-direction: column; gap: 12px; }
+  .umsg { align-self: flex-end; max-width: 88%; background: var(--raise-2); box-shadow: inset 0 0 0 1px var(--line); border-radius: 12px 12px 4px 12px; padding: 9px 12px; color: var(--text); }
+  .amsg { color: var(--text-ai); font-size: 13.5px; line-height: 1.55; }
+  .tools { display: grid; gap: 1px; }
+  .tool { display: flex; align-items: center; gap: 8px; height: 26px; color: var(--muted); font-size: 12.5px; min-width: 0; }
+  .tool .what { color: var(--soft); }
+  .tool .p { color: var(--text); }
+  .num { font-size: 11.5px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .num .a { color: var(--add); } .num .d { color: var(--del); }
+  .tag { display: inline-flex; align-items: center; gap: 4px; height: 18px; padding: 0 6px; border-radius: 5px; font-size: 11px; font-weight: 600; white-space: nowrap; flex: none; }
+  .tag.ok { color: var(--muted); box-shadow: inset 0 0 0 1px var(--line-2); }
+  .tag.new { color: var(--add); background: var(--add-bg); box-shadow: inset 0 0 0 1px oklch(from var(--add) l c h / 0.32); }
+  .tag.wt { color: var(--wait); background: var(--wait-bg); box-shadow: inset 0 0 0 1px var(--wait-line); }
+  .tag.del { color: var(--del); background: var(--del-bg); box-shadow: inset 0 0 0 1px var(--del-line); }
+  .tag.dim { color: var(--dim); box-shadow: inset 0 0 0 1px var(--line); }
+  .shim { background: linear-gradient(90deg, var(--muted) 0%, var(--text) 45%, var(--muted) 70%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .perm { border-radius: 12px; background: var(--wait-bg); box-shadow: inset 0 0 0 1px var(--wait-line); padding: 12px 14px; display: grid; gap: 8px; }
+  .perm .t { display: flex; align-items: center; gap: 8px; font-weight: 600; color: var(--text); }
+  .perm .t svg { color: var(--wait); }
+  .perm .d { color: var(--soft); font-size: 12.5px; }
+  .perm .where { display: flex; align-items: center; gap: 7px; color: var(--wait); font-size: 12px; font-weight: 550; }
+  .perm .acts { display: flex; gap: 6px; flex-wrap: wrap; }
+  .note { display: grid; grid-template-columns: 16px 1fr; gap: 8px; align-items: start; font-size: 12.5px; color: var(--muted); padding: 8px 10px; border-radius: 10px;
+    box-shadow: inset 0 0 0 1px var(--line); }
+  .note b { color: var(--soft); font-weight: 600; }
+  .note q { color: var(--text); quotes: '« ' ' »'; }
+  .work-blk { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 10px; border-radius: 9px; box-shadow: inset 0 0 0 1px var(--line); color: var(--muted); font-size: 12.5px; }
+  .work-blk b { color: var(--soft); font-weight: 600; }
+  .rev { border-radius: 12px; box-shadow: inset 0 0 0 1px var(--line-2); background: var(--raise); padding: 11px 13px; display: grid; gap: 8px; }
+  .rev .r1 { display: flex; align-items: center; gap: 8px; font-weight: 600; }
+  .rev .bar { height: 4px; border-radius: 2px; background: rgba(var(--fg-rgb), 0.08); overflow: hidden; display: flex; }
+  .rev .bar i { display: block; height: 100%; background: var(--run); }
+  .rev .bar i.x { background: var(--del); }
+  .rev .r2 { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); flex-wrap: wrap; }
+  .composer { margin: 10px 14px 14px; border-radius: 12px; background: var(--raise); box-shadow: inset 0 0 0 1px var(--line-2), 0 12px 32px -12px rgba(0, 0, 0, 0.6); padding: 10px 10px 8px 14px;
+    display: grid; gap: 6px; flex: none; }
+  .composer .ph { color: var(--dim); }
+  .composer .r { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; min-width: 0; }
+  .composer .send { width: 26px; height: 26px; border-radius: 8px; display: grid; place-items: center; background: var(--primary); color: var(--on-primary); margin-left: auto; flex: none; }
+  .composer .send.stop { background: rgba(var(--fg-rgb), 0.1); color: var(--text); }
+
+  /* L'éditeur : la barre de la vue (Escouade), puis le plan de travail de VS Code */
+  .ebar { display: flex; align-items: center; gap: 8px; height: 46px; padding: 0 10px 0 12px; border-bottom: 1px solid var(--line); flex: none; min-width: 0; }
+  .src { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 8px; border-radius: 7px; color: var(--soft); font-weight: 550; font-size: 12px; box-shadow: inset 0 0 0 1px var(--line); white-space: nowrap; min-width: 0; }
+  .follow { display: inline-flex; align-items: center; gap: 7px; height: 28px; padding: 0 4px 0 9px; border-radius: 8px; font-size: 12.5px; font-weight: 550; white-space: nowrap; min-width: 0;
+    background: oklch(from var(--p) l c h / 0.1); box-shadow: inset 0 0 0 1px oklch(from var(--p) l c h / 0.34); color: var(--text); }
+  .follow .live { width: 7px; height: 7px; border-radius: 50%; background: var(--run); box-shadow: 0 0 0 3px oklch(from var(--run) l c h / 0.2); flex: none; }
+  .follow .who { color: var(--p-ink); }
+  .follow.paused { background: rgba(var(--fg-rgb), 0.04); box-shadow: inset 0 0 0 1px var(--line-2); padding-left: 8px; }
+  .follow.paused .who { color: var(--soft); }
+  .follow .cnt { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; display: grid; place-items: center; font-size: 11px; font-weight: 700; color: var(--text);
+    background: rgba(var(--fg-rgb), 0.1); font-variant-numeric: tabular-nums; }
+  .follow .btn { height: 22px; border-radius: 6px; font-size: 12px; padding: 0 7px; }
+  .vs { flex: 1; min-height: 0; display: flex; min-width: 0; position: relative; }
+  .vs.col { flex-direction: column; }
+  .vs-main { flex: 1; min-width: 0; display: flex; flex-direction: column; min-height: 0; position: relative; }
+  .vtabs { display: flex; height: 35px; background: var(--frame); background: color-mix(in oklch, var(--panel) 55%, var(--frame)); border-bottom: 1px solid var(--line); flex: none; overflow: hidden; }
+  .vtab { display: flex; align-items: center; gap: 7px; padding: 0 10px 0 12px; height: 35px; border-right: 1px solid var(--line); color: var(--muted); font-size: 12.5px; white-space: nowrap; position: relative; flex: none; }
+  .vtab.on { background: var(--panel); color: var(--text); }
+  .vtab.on::after { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 2px; background: var(--p); }
+  .vtab.preview .fn { font-style: italic; }
+  .vtab .lt { font-weight: 700; font-size: 11.5px; }
+  .lt.M { color: var(--git-m); } .lt.A { color: var(--add); } .lt.D { color: var(--del); }
+  .vtab .unread { width: 7px; height: 7px; border-radius: 50%; background: var(--p-ink); }
+  .vtab .ok { color: var(--muted); display: inline-flex; }
+  .fico { width: 14px; height: 14px; border-radius: 3px; display: grid; place-items: center; font: 700 7.5px/1 var(--mono); color: #0b1b2b; background: oklch(0.72 0.11 235); flex: none; }
+  .fico.md { background: oklch(0.75 0.06 250); } .fico.xml { background: oklch(0.75 0.11 50); } .fico.json { background: oklch(0.82 0.12 90); }
+  .crumb { display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px 0 14px; color: var(--muted); font-size: 12px; flex: none; border-bottom: 1px solid var(--line); min-width: 0; white-space: nowrap; }
+  .crumb .base { color: var(--soft); }
+  .seg { display: inline-flex; gap: 2px; padding: 2px; border-radius: 7px; background: rgba(var(--fg-rgb), 0.035); box-shadow: inset 0 0 0 1px var(--line); flex: none; }
+  .seg span { height: 20px; padding: 0 7px; display: inline-flex; align-items: center; border-radius: 5px; font-size: 11.5px; color: var(--muted); font-weight: 550; }
+  .seg span.on { background: var(--raise-2); color: var(--text); box-shadow: inset 0 0 0 1px var(--line-2); }
+  .code { flex: 1; min-height: 0; overflow: hidden; font: 12.5px/20px var(--mono); color: var(--code-fg); padding: 4px 0 60px; position: relative; letter-spacing: -0.01em; }
+  .l { display: grid; grid-template-columns: 4px 44px 18px minmax(0, 1fr); height: 20px; white-space: pre; }
+  .l .g { }
+  .l .n { color: var(--code-ln); text-align: right; padding-right: 6px; font-variant-numeric: tabular-nums; }
+  .l .s { color: var(--code-ln); text-align: center; }
+  .l .t { overflow: hidden; }
+  .l.add { background: var(--add-bg); } .l.add .g { background: var(--add); } .l.add .s { color: var(--add); }
+  .l.del { background: var(--del-bg); } .l.del .g { background: var(--del); } .l.del .s { color: var(--del); }
+  .l.del .t { color: color-mix(in oklch, var(--code-fg) 75%, var(--del)); }
+  .l.flash { background: var(--add-strong); }
+  .l.excl { background: none; } .l.excl .t { opacity: .42; text-decoration: line-through; text-decoration-color: var(--muted); }
+  .l.excl .g { background: repeating-linear-gradient(180deg, var(--muted) 0 3px, transparent 3px 6px); }
+  .l.excl .s { color: var(--dim); }
+  .l.kept .g { background: color-mix(in oklch, var(--add) 45%, transparent); }
+  .l.kept.add { background: oklch(from var(--add) l c h / 0.045); }
+  .l.kept.del { background: oklch(from var(--del) l c h / 0.045); }
+  .l.cut { background: var(--del-bg); } .l.cut .t { text-decoration: line-through; text-decoration-color: var(--del); opacity: .7; }
+  .l.cut .g { background: var(--del); }
+  .k { color: var(--syn-k); } .s1 { color: var(--syn-s); } .f { color: var(--syn-f); } .ty { color: var(--syn-t); } .nb { color: var(--syn-n); } .c { color: var(--syn-c); font-style: italic; }
+  /* Un bloc, A : sa barre posée dans le texte, au-dessus de ses lignes (une « view zone » de VS Code). */
+  .hz { height: 30px; display: flex; align-items: center; gap: 6px; padding: 0 10px 0 66px; font: 12px/1 'Inter Variable', Inter, sans-serif; color: var(--muted); letter-spacing: 0; }
+  .hz .lab { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 0 1 auto; }
+  .hz .lab b { color: var(--soft); font-weight: 600; }
+  .hz .btn { height: 22px; font-size: 12px; padding: 0 7px; border-radius: 6px; gap: 4px; }
+  .hz .btn.on-in { color: var(--add); box-shadow: inset 0 0 0 1px oklch(from var(--add) l c h / 0.4); background: var(--add-bg); }
+  .hz .btn.on-out { color: var(--muted); box-shadow: inset 0 0 0 1px var(--line-3); background: none; }
+  /* La raison d'un refus, ouverte sous son bloc. */
+  .why { margin: 4px 12px 8px 66px; border-radius: 10px; background: var(--raise); box-shadow: inset 0 0 0 1px var(--del-line), var(--shadow-float); padding: 10px 12px; display: grid; gap: 8px;
+    font: 12.5px/1.45 'Inter Variable', Inter, sans-serif; letter-spacing: 0; white-space: normal; color: var(--text); position: relative; z-index: 2; }
+  .why .h { display: flex; align-items: center; gap: 7px; font-weight: 600; }
+  .why .h svg { color: var(--del); }
+  .why .field { border-radius: 7px; background: var(--well); box-shadow: inset 0 0 0 1px oklch(from var(--p) l c h / 0.6), 0 0 0 3px oklch(from var(--p) l c h / 0.14); padding: 7px 9px; min-height: 50px; color: var(--text); }
+  .why .field .caret { display: inline-block; width: 1.5px; height: 15px; background: var(--text); vertical-align: -3px; margin-left: 1px; }
+  .why .r { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .why .hint { color: var(--muted); font-size: 12px; }
+  /* La demande d'écrire, A : posée en haut du texte, ambre (l'agent attend), jusqu'à la réponse. */
+  .ask { margin: 8px 10px 4px 10px; border-radius: 10px; background: var(--wait-bg); box-shadow: inset 0 0 0 1px var(--wait-line); padding: 9px 10px 9px 12px; display: flex; align-items: center; gap: 10px;
+    flex: none; min-width: 0; flex-wrap: wrap; row-gap: 8px; }
+  .ask .w { display: grid; gap: 1px; min-width: 0; flex: 1 1 220px; }
+  .ask .w b { font-weight: 600; color: var(--text); font-size: 13px; }
+  .ask .w span { color: var(--wait); font-size: 12px; }
+  .ask .acts { display: flex; gap: 6px; flex: none; margin-left: auto; }
+  /* La barre de fin de tour, A : flottante en bas de l'éditeur. */
+  .rbar { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 6px 0 8px; border-radius: 11px;
+    background: var(--raise-2); box-shadow: inset 0 0 0 1px var(--line-2), var(--shadow-float); white-space: nowrap; max-width: calc(100% - 24px); z-index: 3; }
+  .rbar .pos { font-weight: 600; font-variant-numeric: tabular-nums; }
+  .rbar .sepv { width: 1px; height: 18px; background: var(--line-2); }
+  .rbar .m { color: var(--muted); font-size: 12px; }
+  /* La barre latérale de VS Code, A : sa vue « Relecture du tour ». */
+  .vside { width: 248px; flex: none; border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; background: color-mix(in oklch, var(--panel) 60%, var(--frame)); }
+  @media (max-width: 1100px) { .vside { width: 196px; } }
+  .vact { width: 40px; flex: none; border-right: 1px solid var(--line); display: flex; flex-direction: column; align-items: center; gap: 4px; padding-top: 6px; color: var(--dim); background: color-mix(in oklch, var(--panel) 40%, var(--frame)); }
+  .vact span { width: 30px; height: 30px; display: grid; place-items: center; border-radius: 6px; position: relative; }
+  .vact span.on { color: var(--text); }
+  .vact span.on::before { content: ''; position: absolute; left: -5px; top: 6px; bottom: 6px; width: 2px; border-radius: 1px; background: var(--p); }
+  .vact .vb { position: absolute; bottom: 2px; right: 1px; min-width: 14px; height: 14px; border-radius: 7px; font-size: 9.5px; font-weight: 700; display: grid; place-items: center; background: var(--p); color: #0b0c0e; padding: 0 3px; }
+  .vtitle { height: 32px; display: flex; align-items: center; gap: 6px; padding: 0 10px 0 14px; font-size: 11px; font-weight: 650; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); flex: none; }
+  .vsum { padding: 0 14px 8px; color: var(--muted); font-size: 12px; display: grid; gap: 6px; }
+  .vsum .bar { height: 4px; border-radius: 2px; background: rgba(var(--fg-rgb), 0.08); display: flex; overflow: hidden; }
+  .vsum .bar i { height: 100%; background: var(--run); } .vsum .bar i.x { background: var(--del); }
+  .frow { display: grid; grid-template-columns: 16px 14px minmax(0, 1fr) auto; align-items: center; gap: 7px; height: 30px; padding: 0 10px 0 12px; font-size: 12.5px; color: var(--soft); }
+  .frow.on { background: oklch(from var(--p) l c h / 0.13); box-shadow: inset 2px 0 0 var(--p); color: var(--text); }
+  .frow .st { display: grid; place-items: center; color: var(--muted); }
+  .frow .st.ok { color: var(--run); } .frow .st.x { color: var(--del); } .frow .st.todo { color: var(--p-ink); }
+  .frow .dir { color: var(--dim); font-size: 11.5px; }
+  .frow .num { justify-self: end; }
+  .vgrp { padding: 10px 14px 4px; font-size: 11px; color: var(--dim); font-weight: 600; }
+  .vfoot { margin-top: auto; padding: 10px 12px; border-top: 1px solid var(--line); display: grid; gap: 8px; font-size: 12px; color: var(--muted); }
+  .vfoot .btn { justify-content: center; }
+
+  /* B « Le banc » : la file à gauche, la gouttière des décisions, la barre en pied. */
+  .queue { width: 236px; flex: none; border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
+  .qhead { display: flex; align-items: center; gap: 8px; height: 38px; padding: 0 10px 0 14px; font-weight: 600; font-size: 12.5px; flex: none; border-bottom: 1px solid var(--line); }
+  .qhead .m { color: var(--muted); font-weight: 500; }
+  .qpause { margin: 8px 8px 2px; border-radius: 8px; padding: 7px 9px; display: flex; align-items: center; gap: 7px; font-size: 12px; color: var(--soft); box-shadow: inset 0 0 0 1px var(--line-2); background: rgba(var(--fg-rgb), 0.03); }
+  .qlist { flex: 1; min-height: 0; overflow: hidden; padding: 6px 6px; display: grid; align-content: start; gap: 2px; }
+  .ev { display: grid; grid-template-columns: 38px minmax(0, 1fr); gap: 2px 6px; padding: 7px 8px; border-radius: 8px; font-size: 12.5px; position: relative; }
+  .ev .tm { color: var(--dim); font-size: 11.5px; font-variant-numeric: tabular-nums; padding-top: 1px; }
+  .ev .fn { color: var(--text); font-weight: 550; }
+  .ev .meta { grid-column: 2; display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 11.5px; min-width: 0; }
+  .ev.on { background: oklch(from var(--p) l c h / 0.13); box-shadow: inset 0 0 0 1px oklch(from var(--p) l c h / 0.4); }
+  .ev.wt { background: var(--wait-bg); box-shadow: inset 0 0 0 1px var(--wait-line); }
+  .ev.new::before { content: ''; position: absolute; left: 2px; top: 13px; width: 5px; height: 5px; border-radius: 50%; background: var(--p-ink); }
+  .qfoot { padding: 10px; border-top: 1px solid var(--line); display: grid; gap: 7px; font-size: 12px; color: var(--muted); }
+  .qfoot .btn { justify-content: center; }
+  .qstrip { display: flex; gap: 6px; padding: 7px 10px; border-bottom: 1px solid var(--line); overflow: hidden; flex: none; align-items: center; }
+  .qchip { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 8px; border-radius: 7px; font-size: 12px; white-space: nowrap; box-shadow: inset 0 0 0 1px var(--line); color: var(--soft); flex: none; }
+  .qchip.on { box-shadow: inset 0 0 0 1px oklch(from var(--p) l c h / 0.5); background: oklch(from var(--p) l c h / 0.12); color: var(--text); }
+  .qchip.wt { box-shadow: inset 0 0 0 1px var(--wait-line); background: var(--wait-bg); color: var(--text); }
+  .lb { display: grid; grid-template-columns: 30px 4px 40px 18px minmax(0, 1fr); height: 20px; white-space: pre; }
+  .lb .dg { display: grid; place-items: center; }
+  .lb .g { } .lb .n { color: var(--code-ln); text-align: right; padding-right: 6px; } .lb .s { color: var(--code-ln); text-align: center; } .lb .t { overflow: hidden; }
+  .lb.add { background: var(--add-bg); } .lb.add .g { background: var(--add); } .lb.add .s { color: var(--add); }
+  .lb.del { background: var(--del-bg); } .lb.del .g { background: var(--del); } .lb.del .s { color: var(--del); }
+  .lb.del .t { color: color-mix(in oklch, var(--code-fg) 75%, var(--del)); }
+  .lb.excl { background: none; } .lb.excl .t { opacity: .42; text-decoration: line-through; text-decoration-color: var(--muted); }
+  .lb.excl .g { background: repeating-linear-gradient(180deg, var(--muted) 0 3px, transparent 3px 6px); }
+  .lb.kept.add { background: oklch(from var(--add) l c h / 0.045); } .lb.kept.del { background: oklch(from var(--del) l c h / 0.045); }
+  .lb.kept .g { background: color-mix(in oklch, var(--add) 45%, transparent); }
+  .lb.cut { background: var(--del-bg); } .lb.cut .t { text-decoration: line-through; text-decoration-color: var(--del); opacity: .7; } .lb.cut .g { background: var(--del); }
+  .dgb { width: 22px; height: 18px; border-radius: 5px; display: grid; place-items: center; }
+  .dgb.in { color: var(--add); background: var(--add-bg); box-shadow: inset 0 0 0 1px oklch(from var(--add) l c h / 0.4); }
+  .dgb.out { color: var(--muted); box-shadow: inset 0 0 0 1px var(--line-3); }
+  .dgb.x { color: var(--del); background: var(--del-bg); box-shadow: inset 0 0 0 1px var(--del-line); }
+  .dgb.q { color: var(--muted); box-shadow: inset 0 0 0 1px var(--line-2); }
+  .hsep { height: 10px; }
+  .dock { flex: none; display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-top: 1px solid var(--line); min-width: 0; flex-wrap: wrap; row-gap: 8px; }
+  .dock.wt { background: var(--wait-bg); box-shadow: inset 0 1px 0 var(--wait-line); border-top: 0; }
+  .dock .w { display: grid; gap: 1px; min-width: 0; flex: 1 1 200px; }
+  .dock .w b { font-weight: 600; }
+  .dock .w span { color: var(--wait); font-size: 12px; }
+  .dock .w span.m { color: var(--muted); }
+  .dock .acts { display: flex; gap: 6px; margin-left: auto; flex: none; }
+  .why.b { margin-left: 92px; }
+  @media (max-width: 1100px) { .why { margin-left: 30px; } .why.b { margin-left: 34px; } .hz { padding-left: 30px; } }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+const q = new URLSearchParams(location.search);
+const D = (q.get('d') || 'a').toLowerCase();
+if (q.get('theme') === 'light') document.documentElement.dataset.theme = 'light';
+const ROUTE = location.hash.slice(1) || 'suivi';
+const NARROW = innerWidth < 1100;
+const ic = (n, s = 14) => `<svg class="i" viewBox="0 0 16 16" style="width:${s}px;height:${s}px" aria-hidden="true">${ICONS[n] || ''}</svg>`;
+const g = (s) => `«&nbsp;${s}&nbsp;»`;
+const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+/* ───────── La coloration (de quoi lire, pas un vrai analyseur) ───────── */
+const KW = /\b(import|from|export|function|const|let|for|of|if|throw|new|return|type|true|false)\b/g;
+function hl(src) {
+  let out = '';
+  const re = /(\/\*\*.*?\*\/|\/\/.*$)|('(?:[^'\\]|\\.)*')|\b(\d+(?:\.\d+)?)\b|\b([A-Z][A-Za-z0-9]+)\b|\b([a-z][A-Za-z0-9]*)(?=\()|(\b(?:import|from|export|function|const|let|for|of|if|throw|new|return|type|async|await|expect|describe|it)\b)/g;
+  let last = 0, m;
+  while ((m = re.exec(src))) {
+    out += esc(src.slice(last, m.index));
+    const [t] = m;
+    if (m[1]) out += `<span class="c">${esc(t)}</span>`;
+    else if (m[2]) out += `<span class="s1">${esc(t)}</span>`;
+    else if (m[3]) out += `<span class="nb">${t}</span>`;
+    else if (m[4]) out += `<span class="ty">${t}</span>`;
+    else if (m[6]) out += `<span class="k">${t}</span>`;
+    else if (m[5]) out += ['describe', 'it', 'expect'].includes(t) ? `<span class="k">${t}</span>` : `<span class="f">${t}</span>`;
+    last = m.index + t.length;
+  }
+  return out + esc(src.slice(last));
+}
+
+/* ───────── Le fichier : src/sepa/pain008.ts, avant et après le changement de l'agent ───────── */
+// [kind, text, hunk] : ' ' inchangée, '+' ajoutée, '-' retirée ; hunk : le bloc (1, 2, 3).
+const PAIN = [
+  [' ', "import { create } from 'xmlbuilder2';"],
+  [' ', "import type { Batch } from './types';"],
+  [' ', "import { iban, isoDate } from './checks';"],
+  [' ', ''],
+  [' ', '/** Un lot de prélèvements SEPA (pain.008.001.08). */'],
+  [' ', 'export function pain008(batch: Batch, now = new Date()): string {'],
+  [' ', "  const doc = create({ version: '1.0', encoding: 'UTF-8' })"],
+  [' ', "    .ele('Document', { xmlns: NS })"],
+  [' ', "    .ele('CstmrDrctDbtInitn');"],
+  [' ', "  const head = doc.ele('GrpHdr');"],
+  [' ', "  head.ele('MsgId').txt(batch.id);"],
+  ['-', "  head.ele('CreDtTm').txt(now.toISOString());", 1],
+  ['+', "  head.ele('CreDtTm').txt(isoSeconds(now));", 1],
+  [' ', "  head.ele('NbOfTxs').txt(String(batch.items.length));"],
+  ['-', "  head.ele('CtrlSum').txt(sum(batch.items));", 2],
+  ['+', "  head.ele('CtrlSum').txt(sum(batch.items).toFixed(2));", 2],
+  [' ', "  head.ele('InitgPty').ele('Nm').txt(batch.creditor.name);"],
+  [' ', ''],
+  [' ', '  for (const m of batch.items) {'],
+  [' ', "    const tx = doc.ele('PmtInf').ele('DrctDbtTxInf');"],
+  [' ', "    tx.ele('PmtId').ele('EndToEndId').txt(m.reference);"],
+  [' ', "    tx.ele('InstdAmt', { Ccy: 'EUR' }).txt(m.amount.toFixed(2));"],
+  ['+', "    const mandate = tx.ele('DrctDbtTx').ele('MndtRltdInf');", 3],
+  ['+', "    mandate.ele('MndtId').txt(m.mandate.id);", 3],
+  ['+', "    mandate.ele('DtOfSgntr').txt(yymmdd(m.mandate.signedAt));", 3],
+  ['+', '    if (!iban(m.debtor.iban)) throw new BadIban(m.debtor.iban);', 3],
+  [' ', '  }'],
+  [' ', '  return doc.end({ prettyPrint: true });'],
+  [' ', '}'],
+];
+const TEST = [
+  "import { describe, expect, it } from 'vitest';",
+  "import { pain008 } from '../../src/sepa/pain008';",
+  "import { lot12 } from '../fixtures/sepa';",
+  '',
+  "describe('pain008', () => {",
+  "  it('écrit le mandat de chaque transaction', () => {",
+  '    const xml = pain008(lot12, new Date(Date.UTC(2026, 11, 3, 9)));',
+  "    expect(xml).toContain('<MndtId>RUM-2026-0412</MndtId>');",
+  "    expect(xml).toContain('<DtOfSgntr>2026-03-14</DtOfSgntr>');",
+  '  });',
+  '',
+  "  it('refuse un IBAN invalide', () => {",
+  "    const bad = { ...lot12, items: [{ ...lot12.items[0], debtor: { iban: 'FR00' } }] };",
+  '    expect(() => pain008(bad)).toThrow(BadIban);',
+  '  });',
+  '',
+  "  it('arrondit la somme de contrôle au centime', () => {",
+  '    expect(pain008(lot12)).toMatch(/<CtrlSum>1284.50<\\/CtrlSum>/);',
+  '  });',
+  '});',
+];
+
+// Les numéros : ceux du fichier après (une ligne retirée n'en a pas).
+function numbered(lines) {
+  let n = 0;
+  return lines.map(([k, t, h]) => ({ k, t, h, n: k === '-' ? '' : ++n }));
+}
+
+/* ───────── Les données (fictives) ───────── */
+const AGENTS = [
+  ['export-sepa', 'FAC-91'],
+  ['relances-impayes', 'FAC-88', 'Lance vitest run'],
+  ['tests-factures', 'FAC-79', 'Lit src/invoice/total.ts'],
+  ['revue-tva', 'FAC-85', 'À tester', 'idle'],
+];
+const R = {
+  suivi: { mode: 'Demander', state: ['wt', 'Attend ton autorisation'] },
+  refus: { mode: 'Édits auto', state: ['run', 'Écrit tests/sepa/pain008.test.ts'] },
+  fin: { mode: 'Édits auto', state: ['done', 'Tour fini · à relire'] },
+}[ROUTE];
+
+/* ───────── La fenêtre ───────── */
+function titlebar() {
+  return `<header class="tb"><span class="logo">${ic('agents', 13)}</span>
+    <span class="proj"><span class="sq"></span>facturation ${ic('down', 12)}</span>
+    <span class="search">${ic('search', 13)}<span class="ell">Rechercher</span><kbd>Ctrl K</kbd></span>
+    <span class="tbtn wide-only">${ic('overview', 14)}Workspace</span><span class="tbtn on">${ic('code', 14)}Éditeur</span>
+    <span class="wb"><span class="wbtn">${ic('min', 13)}</span><span class="wbtn">${ic('max', 12)}</span><span class="wbtn">${ic('close', 13)}</span></span></header>`;
+}
+function rail() {
+  return `<nav class="rail" aria-label="Projets"><span class="r-i">${ic('overview', 15)}</span><span class="r-i">${ic('inbox', 16)}<span class="badge">2</span></span><span class="sep"></span>
+    <span class="tile cur" style="background:oklch(0.72 0.12 155)">FA</span><span class="tile" style="background:oklch(0.72 0.12 300)">AC<span class="wd"></span></span>
+    <span class="tile" style="background:oklch(0.72 0.12 200)">IK</span><span class="low r-i">${ic('sliders', 15)}</span></nav>`;
+}
+function sidebar() {
+  const [st, line] = R.state;
+  const first = `<div class="agent ${st === 'wt' ? 'wt' : 'on'}"><div class="r"><span class="ring ${st === 'wt' ? 'wt' : st === 'done' ? 'done' : ''}"></span><span class="n ell">export-sepa</span>
+      <span class="eye" aria-label="Suivi dans l'éditeur">${ic('read', 13)}</span><span class="key">FAC-91</span></div><div class="m ell">${line}</div></div>`;
+  const rest = AGENTS.slice(1)
+    .map(([n, k, m, s]) => `<div class="agent"><div class="r"><span class="ring ${s || ''}"></span><span class="n ell">${n}</span><span class="key">${k}</span></div><div class="m ell">${m}</div></div>`)
+    .join('');
+  return `<aside class="side"><div class="stabs"><span class="on">${ic('agents', 13)}Agents</span><span>${ic('kanban', 13)}Kanban</span></div>
+    <div class="new"><span class="plus">${ic('plus', 12)}</span>Nouvel agent<kbd>Ctrl N</kbd></div>${first}${rest}</aside>`;
+}
+function statusbar() {
+  return `<footer class="status"><span><span class="dot ${R.state[0] === 'wt' ? 'wt' : 'run'}"></span> 3 agents au travail</span><span class="wide-only">Opus · medium</span>
+    <span class="sp tn">ticket/fac-91 ↑2</span><span class="tn">Aujourd'hui <b>4,12 $</b></span><span class="tn wide-only">5h ▮▮▮▯▯ 61 %</span></footer>`;
+}
+
+/* ───────── La conversation (à gauche) ───────── */
+function conversation() {
+  const [st, line] = R.state;
+  const chip = st === 'wt' ? `<span class="chip wt">${ic('shield', 12)}Autorisation</span>` : st === 'run' ? `<span class="chip run">En cours</span>` : `<span class="chip">Tour fini</span>`;
+  const head = `<div class="ahead"><span class="ring ${st === 'wt' ? 'wt' : st === 'done' ? 'done' : ''}"></span><span class="nm">export-sepa</span>${chip}
+    <span class="sp"></span><span class="chip wide-only">${R.mode}</span><button class="btn ic sm press" aria-pressed="true" aria-label="Relire en direct : l'éditeur suit export-sepa">${ic('read', 14)}</button><button class="btn ic sm ghost" aria-label="Plus">${ic('more', 14)}</button></div>`;
+  const ask = `<div class="umsg">Ajoute le mandat (MndtRltdInf) à chaque transaction de pain.008, et vérifie les IBAN avant d'écrire le lot.</div>
+    <p class="amsg">Je lis le générateur et les types, puis j'ajoute le bloc du mandat et la vérification de l'IBAN.</p>`;
+  const reads = `<div class="tool">${ic('read', 13)}<span class="what">Lu</span><span class="p ell mono">src/sepa/pain008.ts</span></div>
+    <div class="tool">${ic('read', 13)}<span class="what">Lu</span><span class="p ell mono">src/sepa/types.ts</span>, <span class="mono">checks.ts</span></div>`;
+  const mand = `<div class="tool">${ic('edit', 13)}<span class="what">Modifié</span><span class="p ell mono">src/sepa/mandates.ts</span><span class="num"><span class="a">+8</span> <span class="d">−2</span></span><span class="tag ok">${ic('check', 11)}Relu</span></div>`;
+  let body = '';
+  if (ROUTE === 'suivi') {
+    body = `${ask}<div class="tools">${reads}${mand}</div>
+      <div class="perm" role="group" aria-label="Autorisation demandée"><div class="t">${ic('shield', 15)}Claude demande une autorisation</div>
+        <div class="d">Modifier <span class="mono">src/sepa/pain008.ts</span> · 3 blocs, <span class="num"><span class="a">+6</span> <span class="d">−2</span></span></div>
+        <div class="where">${ic('code', 13)}Ouverte dans l'éditeur, à côté : tu peux y écarter un bloc</div>
+        <div class="acts"><button class="btn sm">Refuser…</button><button class="btn sm">Accepter tout</button></div></div>`;
+  } else if (ROUTE === 'refus') {
+    body = `${ask}<div class="tools">${reads}${mand}
+      <div class="tool">${ic('edit', 13)}<span class="what">Modifié</span><span class="p ell mono">src/sepa/pain008.ts</span><span class="num"><span class="a">+6</span> <span class="d">−2</span></span><span class="tag wt">À relire</span></div>
+      <div class="tool">${ic('file-plus', 13)}<span class="what shim">Écrit</span><span class="p ell mono">tests/sepa/pain008.test.ts</span><span class="tag new">Nouveau</span></div></div>
+      <p class="amsg">Le bloc du mandat est en place. J'écris les tests du lot 12 avant de lancer vitest.</p>`;
+  } else {
+    body = `<div class="umsg">Ajoute le mandat (MndtRltdInf) à chaque transaction de pain.008, et vérifie les IBAN avant d'écrire le lot.</div>
+      <div class="work-blk">${ic('right', 12)}<b>Travail</b> · 4 min · 9 outils · 6 fichiers<span class="sp num"><span class="a">+112</span> <span class="d">−9</span></span></div>
+      <div class="note">${ic('undo', 14)}<span><b>Tu as refusé un bloc</b> de <span class="mono">pain008.ts</span> (l. 23‑26) : <q>La date de signature est en ISO (AAAA-MM-JJ) dans pain.008, garde isoDate.</q> Reçu par export-sepa à 14:06.</span></div>
+      <p class="amsg">C'est fait : chaque transaction porte son mandat, la date de signature reste en ISO comme tu l'as demandé, et un IBAN invalide arrête le lot avant l'écriture. Les 14 tests de <span class="mono">tests/sepa</span> passent.</p>
+      <div class="rev"><div class="r1">${ic('read', 14)}Relecture du tour<span class="sp num tn" style="color:var(--muted)">4 sur 6 relus</span></div>
+        <div class="bar"><i style="width:50%"></i><i class="x" style="width:16.6%"></i></div>
+        <div class="r2"><span>2 fichiers à relire, dont 1 nouveau</span><button class="btn sm sp">Relire dans l'éditeur</button></div></div>`;
+  }
+  const composer = `<div class="composer"><span class="ph">Écris à export-sepa…</span><div class="r">${ic('clip', 13)}<span class="wide-only">Opus · medium</span><span class="send ${st === 'run' ? 'stop' : ''}">${st === 'run' ? ic('stop', 12) : ic('up', 13)}</span></div></div>`;
+  return `<section class="pane ${ROUTE === 'fin' ? 'act' : ''}" aria-label="Conversation d'export-sepa">${head}<div class="conv">${body}</div>${composer}</section>`;
+}
+
+/* ───────── L'éditeur, commun : sa barre et ses onglets ───────── */
+function followChip() {
+  if (ROUTE === 'refus')
+    return `<span class="follow paused" role="status">${ic('pause', 13)}<span class="who ell">En pause</span><span class="cnt" aria-label="1 changement depuis">1</span>
+      <button class="btn">${ic('play', 11)}Reprendre<kbd class="wide-only">Ctrl Alt R</kbd></button></span>`;
+  if (ROUTE === 'fin') return `<span class="follow paused" role="status">${ic('check-c', 13)}<span class="who ell">Tour fini<span class="wide-only"> · export-sepa</span></span></span>`;
+  return `<span class="follow" role="status"><span class="live"></span><span class="ell">Suit <span class="who">export-sepa</span></span><button class="btn ic ghost" aria-label="Mettre le suivi en pause">${ic('pause', 12)}</button></span>`;
+}
+function ebar() {
+  return `<div class="ebar"><span class="src">${ic('branch', 12)}<span class="ell">export-sepa</span></span>${followChip()}<span class="sp"></span>
+    <button class="btn sm ghost wide-only">${ic('swap', 13)}Comparer à main</button><button class="btn ic sm ghost" aria-label="Plus">${ic('more', 14)}</button></div>`;
+}
+const FILES = {
+  mand: ['mandates.ts', 'ts', 'M'],
+  pain: ['pain008.ts', 'ts', 'M'],
+  test: ['pain008.test.ts', 'ts', 'A'],
+  fix: ['lot-12.xml', 'xml', 'A'],
+  doc: ['sepa.md', 'md', 'M'],
+  lock: ['package-lock.json', 'json', 'M'],
+};
+function vtab(key, o = {}) {
+  const [name, ext, lt] = FILES[key];
+  const mark = o.wt ? `<span class="tag wt">Demande</span>` : o.unread ? `<span class="unread" aria-label="pas encore vu"></span>` : o.ok ? `<span class="ok" aria-label="relu">${ic('check', 12)}</span>` : '';
+  return `<span class="vtab ${o.on ? 'on' : ''}"><span class="fico ${ext}">${ext === 'md' ? 'MD' : ext === 'xml' ? '&lt;&gt;' : ext === 'json' ? '{}' : 'TS'}</span><span class="fn">${name}</span><span class="lt ${lt}">${lt}</span>${mark}</span>`;
+}
+
+/* ───────── Les lignes de code, A ───────── */
+function lineA(l, cls = '') {
+  return `<div class="l ${l.k === '+' ? 'add' : l.k === '-' ? 'del' : ''} ${cls}"><span class="g"></span><span class="n">${l.n}</span><span class="s">${l.k === ' ' ? '' : l.k === '+' ? '+' : '−'}</span><span class="t">${hl(l.t)}</span></div>`;
+}
+// Le fichier, ses blocs : zone(h) dit ce qu'on pose au-dessus du bloc h, cls(h, l) la classe de ses lignes, after(h) sous lui.
+function codeA(lines, o) {
+  let out = '';
+  let prev = 0;
+  const lst = numbered(lines);
+  lst.forEach((l, i) => {
+    if (i < (o.from || 0)) return;
+    if (l.h && l.h !== prev && o.zone) out += o.zone(l.h);
+    out += lineA(l, l.h ? o.cls?.(l.h, l) || '' : '');
+    if (l.h && lst[i + 1]?.h !== l.h && o.after) out += o.after(l.h);
+    prev = l.h || 0;
+  });
+  return out;
+}
+const hunkName = { 1: 'CreDtTm', 2: 'CtrlSum', 3: 'le mandat' };
+const hunkLines = { 1: 'l. 12', 2: 'l. 14', 3: 'l. 22‑25' };
+
+/* ───────── A « Dans le texte » ───────── */
+function editorA() {
+  if (ROUTE === 'suivi') {
+    const zone = (h) =>
+      `<div class="hz"><span class="lab">Bloc ${h} sur 3 · <b>${hunkName[h]}</b></span><span class="sp"></span>${
+        h === 3
+          ? `<button class="btn on-out">${ic('close', 11)}Écarté</button><button class="btn">${ic('check', 11)}Inclure</button>`
+          : `<button class="btn on-in">${ic('check', 11)}Inclus</button><button class="btn">${ic('close', 11)}Écarter</button>`
+      }</div>`;
+    const code = codeA(PAIN, { zone, cls: (h) => (h === 3 ? 'excl' : '') });
+    return `<section class="pane act" aria-label="Éditeur">${ebar()}<div class="vs"><div class="vs-main">
+      <div class="vtabs">${vtab('mand', { ok: true })}${vtab('pain', { on: true, wt: true })}</div>
+      <div class="crumb"><span class="ell mono">src › sepa › pain008.ts</span><span class="sp"></span><span class="base wide-only">Proposé · rien n'est écrit</span><span class="seg"><span class="on">En ligne</span><span>Côte à côte</span></span></div>
+      <div class="ask" role="group" aria-label="Demande d'autorisation"><div class="w"><b>export-sepa veut modifier ce fichier</b><span>2 blocs inclus sur 3 · le bloc écarté lui sera dit</span></div>
+        <div class="acts"><button class="btn sm">Refuser…</button><button class="btn sm wt">Accepter 2 blocs<kbd>Ctrl ↵</kbd></button></div></div>
+      <div class="code">${code}</div></div></div></section>`;
+  }
+  if (ROUTE === 'refus') {
+    const zone = (h) =>
+      h === 3
+        ? `<div class="hz"><span class="lab">Bloc 3 sur 3 · <b>le mandat</b><span class="wide-only"> · écrit à 14:05</span></span><span class="sp"></span><button class="btn">${ic('check', 11)}Garder</button><button class="btn danger" style="box-shadow: inset 0 0 0 1px var(--del-line); background: var(--del-bg)">${ic('undo', 11)}Refuser…</button></div>`
+        : `<div class="hz"><span class="lab">Bloc ${h} · <b>${hunkName[h]}</b></span><span class="sp"></span><span class="tag ok">${ic('check', 11)}Gardé</span></div>`;
+    const after = (h) =>
+      h === 3
+        ? `<div class="why" role="dialog" aria-label="Refuser le bloc 3"><div class="h">${ic('undo', 14)}Refuser ce bloc : il sera retiré du fichier</div>
+            <div class="field">La date de signature est en ISO (AAAA-MM-JJ) dans pain.008, garde isoDate.<span class="caret"></span></div>
+            <div class="r"><span class="hint">export-sepa reçoit ta raison à sa prochaine étape, sans arrêter son tour.</span><span class="sp"></span><button class="btn sm ghost">Annuler</button><button class="btn sm pri">Refuser et le lui dire<kbd>Ctrl ↵</kbd></button></div></div>`
+        : '';
+    const code = codeA(PAIN, { from: NARROW ? 12 : 7, zone, after, cls: (h) => (h === 3 ? '' : 'kept') });
+    return `<section class="pane act" aria-label="Éditeur">${ebar()}<div class="vs"><div class="vs-main">
+      <div class="vtabs">${vtab('mand', { ok: true })}${vtab('pain', { on: true })}${vtab('test', { unread: true })}</div>
+      <div class="crumb"><span class="ell mono">src › sepa › pain008.ts</span><span class="sp"></span><span class="base wide-only">Depuis le début du tour</span><span class="seg"><span class="on">En ligne</span><span>Côte à côte</span></span></div>
+      <div class="code">${code}</div></div></div></section>`;
+  }
+  // fin
+  const zone = () => `<div class="hz"><span class="lab">Nouveau fichier · <b>20 lignes</b></span><span class="sp"></span><button class="btn">${ic('check', 11)}Garder</button><button class="btn">${ic('undo', 11)}Refuser…</button></div>`;
+  const code = zone() + TEST.map((t, i) => lineA({ k: '+', t, n: i + 1 })).join('');
+  const rows = [
+    ['ok', 'mand', 'src/sepa', '+8', '−2'],
+    ['x', 'pain', 'src/sepa', '+2', '−2', '1 bloc refusé'],
+    ['todo', 'test', 'tests/sepa', '+20', '', '', true],
+    ['todo', 'fix', 'tests/fixtures/sepa', '+64', ''],
+    ['ok', 'doc', 'docs', '+14', '−3'],
+    ['ok', 'lock', '', '+4', '−2', 'généré'],
+  ];
+  const st = { ok: ic('check-c', 14), x: ic('undo', 13), todo: ic('circle', 13) };
+  const list = rows
+    .map(([s, k, dir, a, d, extra, on]) => {
+      const [name, ext] = FILES[k];
+      return `<div class="frow ${on ? 'on' : ''}"><span class="st ${s}">${st[s]}</span><span class="fico ${ext}">${ext === 'md' ? 'MD' : ext === 'xml' ? '&lt;&gt;' : ext === 'json' ? '{}' : 'TS'}</span>
+        <span class="ell">${name} <span class="dir">${extra || dir}</span></span><span class="num"><span class="a">${a}</span> <span class="d">${d}</span></span></div>`;
+    })
+    .join('');
+  return `<section class="pane" aria-label="Éditeur">${ebar()}<div class="vs">
+    <div class="vact" aria-hidden="true"><span>${ic('file', 15)}</span><span>${ic('search', 15)}</span><span class="on">${ic('read', 15)}<span class="vb">2</span></span></div>
+    ${NARROW ? '' : `<div class="vside"><div class="vtitle">Relecture du tour</div>
+      <div class="vsum"><span>4 sur 6 relus · 1 bloc refusé</span><div class="bar"><i style="width:50%"></i><i class="x" style="width:16.6%"></i></div></div>${list}
+      <div class="vfoot"><span>FAC-91 passe « À tester » avec ce compte.</span><button class="btn sm">${ic('check', 12)}Tout garder</button></div></div>`}
+    <div class="vs-main">
+      <div class="vtabs">${vtab('pain', { ok: true })}${vtab('test', { on: true })}${NARROW ? '' : vtab('fix', { unread: true })}</div>
+      <div class="crumb"><span class="ell mono">tests › sepa › pain008.test.ts</span><span class="sp"></span><span class="base wide-only">Nouveau · absent au début du tour</span></div>
+      <div class="code">${code}</div>
+      <div class="rbar"><button class="btn ic sm ghost" aria-label="Fichier précédent">${ic('left', 13)}</button><span class="pos">3 sur 6</span><button class="btn ic sm ghost" aria-label="Fichier suivant">${ic('right', 13)}</button>
+        <span class="sepv"></span><span class="m wide-only">2 à relire</span><button class="btn sm pri">Tout garder</button></div>
+    </div></div></section>`;
+}
+
+/* ───────── B « Le banc » ───────── */
+function lineB(l, dg = '', cls = '') {
+  return `<div class="lb ${l.k === '+' ? 'add' : l.k === '-' ? 'del' : ''} ${cls}"><span class="dg">${dg}</span><span class="g"></span><span class="n">${l.n}</span><span class="s">${l.k === ' ' ? '' : l.k === '+' ? '+' : '−'}</span><span class="t">${hl(l.t)}</span></div>`;
+}
+function codeB(lines, o) {
+  let out = '';
+  let prev = 0;
+  const lst = numbered(lines);
+  lst.forEach((l, i) => {
+    if (i < (o.from || 0)) return;
+    const first = l.h && l.h !== prev;
+    const last = l.h && (lst[i + 1]?.h !== l.h);
+    out += lineB(l, first ? o.dg(l.h) : '', l.h ? o.cls?.(l.h) || '' : '');
+    if (last && o.after) out += o.after(l.h);
+    prev = l.h || 0;
+  });
+  return out;
+}
+function queue(items, o = {}) {
+  if (NARROW) {
+    return `<div class="qstrip" aria-label="Les changements du tour">${items
+      .map((e) => `<span class="qchip ${e.on ? 'on' : ''} ${e.wt ? 'wt' : ''}">${e.ico}<span>${e.file}</span>${e.tag || ''}</span>`)
+      .join('')}</div>`;
+  }
+  return `<div class="queue"><div class="qhead">${o.title}<span class="sp m">${o.count}</span></div>${o.pause || ''}<div class="qlist">${items
+    .map(
+      (e) => `<div class="ev ${e.on ? 'on' : ''} ${e.wt ? 'wt' : ''} ${e.fresh ? 'new' : ''}"><span class="tm">${e.tm}</span><span class="fn ell">${e.file}</span>
+        <span class="meta"><span class="num"><span class="a">${e.a}</span> <span class="d">${e.d || ''}</span></span>${e.tag || ''}</span></div>`,
+    )
+    .join('')}</div>${o.foot || ''}</div>`;
+}
+function editorB() {
+  if (ROUTE === 'suivi') {
+    const items = [
+      { tm: '14:02', file: 'mandates.ts', a: '+8', d: '−2', tag: `<span class="tag ok">Accepté</span>`, ico: ic('check', 12) },
+      { tm: '14:04', file: 'pain008.ts', a: '+6', d: '−2', tag: `<span class="tag wt">Demande</span>`, on: true, wt: true, ico: ic('shield', 12) },
+    ];
+    const dg = (h) => (h === 3 ? `<span class="dgb out" aria-label="Bloc 3 écarté">${ic('close', 11)}</span>` : `<span class="dgb in" aria-label="Bloc ${h} inclus">${ic('check', 11)}</span>`);
+    const code = codeB(PAIN, { dg, cls: (h) => (h === 3 ? 'excl' : '') });
+    return `<section class="pane act" aria-label="Éditeur">${ebar()}<div class="vs ${NARROW ? 'col' : ''}">${queue(items, { title: 'Ce tour', count: '2 changements' })}
+      <div class="vs-main"><div class="crumb"><span class="ell mono">src › sepa › pain008.ts</span><span class="sp"></span><span class="base wide-only">Proposé · rien n'est écrit</span><span class="seg"><span class="on">En ligne</span><span>Côte à côte</span></span></div>
+      <div class="code">${code}</div>
+      <div class="dock wt" role="group" aria-label="Demande d'autorisation"><div class="w"><b>export-sepa veut modifier pain008.ts</b><span>2 blocs inclus sur 3 · le bloc écarté lui sera dit</span></div>
+        <div class="acts"><button class="btn sm">Refuser…</button><button class="btn sm wt">Accepter 2 blocs<kbd>Ctrl ↵</kbd></button></div></div></div></div></section>`;
+  }
+  if (ROUTE === 'refus') {
+    const items = [
+      { tm: '14:02', file: 'mandates.ts', a: '+8', d: '−2', tag: `<span class="tag ok">Relu</span>`, ico: ic('check', 12) },
+      { tm: '14:05', file: 'pain008.ts', a: '+6', d: '−2', tag: `<span class="tag wt">1 bloc à relire</span>`, on: true, ico: ic('edit', 12) },
+      { tm: '14:06', file: 'pain008.test.ts', a: '+20', tag: `<span class="tag new">Nouveau</span>`, fresh: true, ico: ic('file-plus', 12) },
+    ];
+    const pause = `<div class="qpause">${ic('pause', 12)}<span class="ell">En pause · 1 nouveau</span><button class="btn sm sp">Reprendre</button></div>`;
+    const dg = (h) => (h === 3 ? `<span class="dgb x" aria-label="Bloc 3 : refuser">${ic('undo', 11)}</span>` : `<span class="dgb in" aria-label="Bloc ${h} gardé">${ic('check', 11)}</span>`);
+    const after = (h) =>
+      h === 3
+        ? `<div class="why b" role="dialog" aria-label="Refuser le bloc 3"><div class="h">${ic('undo', 14)}Refuser ce bloc : il sera retiré du fichier</div>
+          <div class="field">La date de signature est en ISO (AAAA-MM-JJ) dans pain.008, garde isoDate.<span class="caret"></span></div>
+          <div class="r"><span class="hint">export-sepa reçoit ta raison à sa prochaine étape.</span><span class="sp"></span><button class="btn sm ghost">Annuler</button><button class="btn sm pri">Refuser et le lui dire<kbd>Ctrl ↵</kbd></button></div></div>`
+        : '';
+    const code = codeB(PAIN, { from: NARROW ? 12 : 7, dg, after, cls: (h) => (h === 3 ? '' : 'kept') });
+    return `<section class="pane act" aria-label="Éditeur">${ebar()}<div class="vs ${NARROW ? 'col' : ''}">${queue(items, { title: 'Ce tour', count: '3 changements', pause })}
+      <div class="vs-main"><div class="crumb"><span class="ell mono">src › sepa › pain008.ts</span><span class="sp"></span><span class="base wide-only">Depuis le début du tour</span><span class="seg"><span class="on">En ligne</span><span>Côte à côte</span></span></div>
+      <div class="code">${code}</div></div></div></section>`;
+  }
+  const items = [
+    { tm: '14:02', file: 'mandates.ts', a: '+8', d: '−2', tag: `<span class="tag ok">Relu</span>`, ico: ic('check', 12) },
+    { tm: '14:05', file: 'pain008.ts', a: '+2', d: '−2', tag: `<span class="tag del">1 bloc refusé</span>`, ico: ic('undo', 12) },
+    { tm: '14:06', file: 'pain008.test.ts', a: '+20', tag: `<span class="tag new">À relire</span>`, on: true, ico: ic('circle', 12) },
+    { tm: '14:07', file: 'lot-12.xml', a: '+64', tag: `<span class="tag new">À relire</span>`, ico: ic('circle', 12) },
+    { tm: '14:08', file: 'sepa.md', a: '+14', d: '−3', tag: `<span class="tag ok">Relu</span>`, ico: ic('check', 12) },
+    { tm: '14:09', file: 'package-lock.json', a: '+4', d: '−2', tag: `<span class="tag dim">Généré</span>`, ico: ic('check', 12) },
+  ];
+  const foot = `<div class="qfoot"><span>4 sur 6 relus · FAC-91 passe « À tester » avec ce compte.</span><button class="btn sm pri">Tout garder</button></div>`;
+  const dg = () => `<span class="dgb q" aria-label="Bloc à relire">${ic('circle', 10)}</span>`;
+  const code = TEST.map((t, i) => lineB({ k: '+', t, n: i + 1 }, i === 0 ? dg() : '')).join('');
+  return `<section class="pane" aria-label="Éditeur">${ebar()}<div class="vs ${NARROW ? 'col' : ''}">${queue(items, { title: 'Tour fini', count: '6 fichiers', foot })}
+    <div class="vs-main"><div class="crumb"><span class="ell mono">tests › sepa › pain008.test.ts</span><span class="sp"></span><span class="base wide-only">Nouveau · absent au début du tour</span></div>
+    <div class="code">${code}</div>
+    <div class="dock"><div class="w"><b>pain008.test.ts · nouveau</b><span class="m">3 sur 6 · ‹ et › pour passer au suivant</span></div><div class="acts"><button class="btn sm">${ic('undo', 12)}Refuser…</button><button class="btn sm">${ic('check', 12)}Garder</button></div></div>
+    </div></div></section>`;
+}
+
+document.getElementById('root').innerHTML = `<div class="win">${titlebar()}${rail()}${sidebar()}<main class="work">${conversation()}${D === 'b' ? editorB() : editorA()}</main>${statusbar()}</div>`;
+</script>
+</body>
+</html>
