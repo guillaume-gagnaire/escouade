@@ -4,6 +4,10 @@ Les changements visibles d'Escouade, version par version. Les notes de la mise �
 
 Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. Ce qu'il voit ou peut faire de nouveau, et pourquoi c'est utile ; le détail (cas limites, réglages, noms de fichiers, outils, numéros de ticket) va dans la documentation, pas ici. Chaque entrée a sa traduction anglaise dans CHANGELOG.en.md, sous la même version et le même titre (`## [Unreleased]` pour `## [Non publié]`) : un test de la CI refuse une version sans elle.
 
+## [Non publié]
+
+- Site et dépôt : une page « Contributeurs » et une section du README remercient celles et ceux qui ont aidé Escouade, avec leur photo, leur profil GitHub et ce qu’ils ont apporté.
+
 ## [2.2.21] — 2026-12-03
 
 - Un superviseur peut confier ses tickets et ses agents à plusieurs harness par le serveur MCP : il choisit Claude Code, Codex ou un autre par ticket, relit le choix, et sait ce que chaque projet permet, modèles, efforts et comptes compris. Les comptes en automatique gardent la relève sur quota. Merci à @yusufm99 (#49).

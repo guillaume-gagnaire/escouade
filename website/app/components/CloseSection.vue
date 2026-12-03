@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { DOWNLOAD, REPO } from '~/data/site';
 
-// The page's last word: one more chance to download, under Escouade's light.
+// The page's last word: one more chance to download, under Escouade's light, and the people who helped.
 const { text } = useLang();
 </script>
 
@@ -14,6 +14,7 @@ const { text } = useLang();
         <a class="btn primary" :href="DOWNLOAD">{{ text.hero.download }}</a>
         <a class="btn" :href="REPO">{{ text.hero.github }}</a>
       </p>
+      <ContributorsRow />
     </div>
   </section>
 </template>
