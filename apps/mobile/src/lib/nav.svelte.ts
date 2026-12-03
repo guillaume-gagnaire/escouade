@@ -11,7 +11,7 @@
 
 export type Tab = 'inbox' | 'agents' | 'kanban';
 export const TABS: Tab[] = ['inbox', 'agents', 'kanban'];
-export type Sheet = 'create' | 'project' | 'viewer' | 'pdf' | 'command' | 'file' | 'newProject' | 'newAgent';
+export type Sheet = 'create' | 'project' | 'viewer' | 'pdf' | 'command' | 'file' | 'newProject' | 'newAgent' | 'ticket';
 
 /** An agent's conversation, in its space. */
 export interface Talk {

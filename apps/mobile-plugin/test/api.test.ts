@@ -36,13 +36,15 @@ const variants = (name: string) => {
 };
 
 describe('the Capacitor plugin', () => {
-  const methods = sorted(all(body('EscouadeMobilePlugin'), /^ {2}(\w+)\(/gm));
+  // `addListener` is Capacitor's own: its events are checked below.
+  const methods = sorted(all(body('EscouadeMobilePlugin'), /^ {2}(\w+)\(/gm)).filter((m) => m !== 'addListener');
 
   it('has the same methods in TypeScript, Kotlin and Swift', () => {
     expect(methods).toEqual([
       'dictate',
       'finishPairing',
       'forgetSpace',
+      'listen',
       'lockState',
       'openFile',
       'openNotification',
@@ -50,6 +52,7 @@ describe('the Capacitor plugin', () => {
       'readPairing',
       'startTunnel',
       'stopDictation',
+      'stopListening',
       'stopTunnel',
       'tunnelStatus',
       'unlock',
@@ -58,9 +61,24 @@ describe('the Capacitor plugin', () => {
     expect(sorted(all(kotlin, /@PluginMethod\s+fun (\w+)\(/g))).toEqual(methods);
     expect(sorted(all(swift, /CAPPluginMethod\(name: "(\w+)"/g))).toEqual(methods);
     expect(sorted(all(swift, /@objc func (\w+)\(_ call: CAPPluginCall\)/g))).toEqual(methods);
-    expect(kotlin).toContain('@CapacitorPlugin(name = "EscouadeMobile")');
+    expect(kotlin).toMatch(/@CapacitorPlugin\(\s*name = "EscouadeMobile"/);
     expect(swift).toContain('public let jsName = "EscouadeMobile"');
     expect(read('../src/index.ts')).toContain("registerPlugin<EscouadeMobilePlugin>('EscouadeMobile', {");
+  });
+
+  it('sends the same events of the live dictation from Kotlin and Swift (MO-11)', () => {
+    const events = sorted(all(body('EscouadeMobilePlugin'), /addListener\(eventName: '(\w+)'/g));
+    expect(events).toEqual(['heard', 'listenEnded']);
+    expect(sorted(all(kotlin, /notifyListeners\("(\w+)"/g))).toEqual(events);
+    expect(sorted(all(swift, /notifyListeners\("(\w+)"/g))).toEqual(events);
+    // The reasons it ends on are the API's.
+    const reasons = union('ListenEndReason');
+    for (const native of [kotlin, swift]) for (const r of all(native, /"(stopped|silence|error)"/g)) expect(reasons).toContain(r);
+    // The microphone is asked, and the recognizer hears offline or on the device when it can.
+    expect(kotlin).toContain('Manifest.permission.RECORD_AUDIO');
+    expect(kotlin).toContain('EXTRA_PARTIAL_RESULTS, true');
+    expect(swift).toContain('shouldReportPartialResults = true');
+    expect(swift).toContain('requiresOnDeviceRecognition = true');
   });
 
   it('reads only the options the API names', () => {
@@ -73,6 +91,7 @@ describe('the Capacitor plugin', () => {
         'OpenNotificationOptions',
         'DictateOptions',
         'OpenFileOptions',
+        'ListenOptions',
       ].flatMap(fields),
     );
     const kotlinReads = all(kotlin, /call\.get(?:String|Int)\("(\w+)"\)/g);
@@ -89,9 +108,12 @@ describe('the Capacitor plugin', () => {
   it('answers only the fields the API names', () => {
     // `token` is the browser's alone (no proxy writes it there): never a native side's answer.
     const answers = new Set(
-      [...['TunnelStatus', 'OpenedNotification', 'LockState', 'PairingFound', 'PairingKey', 'Dictated'].flatMap(fields), 'version'].filter(
-        (f) => f !== 'token',
-      ),
+      [
+        ...['TunnelStatus', 'OpenedNotification', 'LockState', 'PairingFound', 'PairingKey', 'Dictated', 'Heard', 'ListenEnded'].flatMap(
+          fields,
+        ),
+        'version',
+      ].filter((f) => f !== 'token'),
     );
     const kotlinPuts = all(kotlin, /\.put\("(\w+)"/g);
     // A dictionary's literal keys, and the optional ones set after (`o["target"] = t`).

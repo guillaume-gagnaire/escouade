@@ -29,6 +29,8 @@ public class EscouadeMobilePlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "stopTunnel", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "openNotification", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "version", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "listen", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "stopListening", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "dictate", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "stopDictation", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "openFile", returnType: CAPPluginReturnPromise),
@@ -326,6 +328,88 @@ public class EscouadeMobilePlugin: CAPPlugin, CAPBridgedPlugin {
         call.resolve(["version": EscouadeMobileCore.mobileVersion()])
     }
 
+    // ---------- the live dictation (M9, MO-11) ----------
+
+    /// The dictation under way: its engine, its request and its task; `stopping` once the user ended it.
+    private var live: (engine: AVAudioEngine, request: SFSpeechAudioBufferRecognitionRequest, task: SFSpeechRecognitionTask?)?
+    private var stopping = false
+
+    /// The system's speech recognizer, on the device when it supports it (`requiresOnDeviceRecognition`), with its
+    /// partial results: what it hears comes as `heard` (all of it so far), its end as `listenEnded`. The audio never
+    /// leaves the phone for Escouade's core. The recognition and the microphone are asked the first time.
+    @objc func listen(_ call: CAPPluginCall) {
+        let lang = call.getString("lang") ?? "fr-FR"
+        SFSpeechRecognizer.requestAuthorization { status in
+            guard status == .authorized else { return call.reject("dictation not allowed", "NoDictation") }
+            AVAudioSession.sharedInstance().requestRecordPermission { granted in
+                guard granted else { return call.reject("microphone not allowed", "NoDictation") }
+                DispatchQueue.main.async { self.startListening(call, lang) }
+            }
+        }
+    }
+
+    private func startListening(_ call: CAPPluginCall, _ lang: String) {
+        endListening(nil)
+        guard let recognizer = SFSpeechRecognizer(locale: Locale(identifier: lang)), recognizer.isAvailable else {
+            return call.reject("no dictation on this phone", "NoDictation")
+        }
+        let request = SFSpeechAudioBufferRecognitionRequest()
+        request.shouldReportPartialResults = true
+        if recognizer.supportsOnDeviceRecognition { request.requiresOnDeviceRecognition = true }
+        let engine = AVAudioEngine()
+        do {
+            let session = AVAudioSession.sharedInstance()
+            try session.setCategory(.record, mode: .measurement, options: .duckOthers)
+            try session.setActive(true, options: .notifyOthersOnDeactivation)
+            let input = engine.inputNode
+            input.installTap(onBus: 0, bufferSize: 1024, format: input.outputFormat(forBus: 0)) { buffer, _ in request.append(buffer) }
+            engine.prepare()
+            try engine.start()
+        } catch {
+            return call.reject("no dictation on this phone", "NoDictation")
+        }
+        stopping = false
+        live = (engine, request, nil)
+        live?.task = recognizer.recognitionTask(with: request) { [weak self] result, error in
+            DispatchQueue.main.async {
+                guard let self, let current = self.live, current.request === request else { return }
+                if let result {
+                    let text = result.bestTranscription.formattedString
+                    if !text.isEmpty { self.notifyListeners("heard", data: ["text": text, "final": result.isFinal]) }
+                    if result.isFinal { self.endListening(self.stopping ? "stopped" : "silence") }
+                } else if error != nil {
+                    self.endListening(self.stopping ? "stopped" : "error")
+                }
+            }
+        }
+        call.resolve()
+    }
+
+    /// The dictation's engine stopped; `reason` said to the page, when there is one.
+    private func endListening(_ reason: String?) {
+        guard let current = live else { return }
+        live = nil
+        current.engine.stop()
+        current.engine.inputNode.removeTap(onBus: 0)
+        current.request.endAudio()
+        current.task?.cancel()
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        if let reason { notifyListeners("listenEnded", data: ["reason": reason]) }
+    }
+
+    /// The user ended it: the audio ends, the recognizer gives its last result as final, then `listenEnded`.
+    @objc func stopListening(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            if let current = self.live {
+                self.stopping = true
+                current.engine.stop()
+                current.engine.inputNode.removeTap(onBus: 0)
+                current.request.endAudio()
+            }
+            call.resolve()
+        }
+    }
+
     // ---------- the dictation (M9) and the files of a request (MO-5) ----------
 
     /// The dictation under way: its engine, its request, its task, and the call it answers.
@@ -339,12 +423,12 @@ public class EscouadeMobilePlugin: CAPPlugin, CAPBridgedPlugin {
             guard status == .authorized else { return call.reject("dictation not allowed", "NoDictation") }
             AVAudioSession.sharedInstance().requestRecordPermission { granted in
                 guard granted else { return call.reject("microphone not allowed", "NoDictation") }
-                DispatchQueue.main.async { self.listen(call, lang) }
+                DispatchQueue.main.async { self.hear(call, lang) }
             }
         }
     }
 
-    private func listen(_ call: CAPPluginCall, _ lang: String) {
+    private func hear(_ call: CAPPluginCall, _ lang: String) {
         guard hearing == nil, let recognizer = SFSpeechRecognizer(locale: Locale(identifier: lang)), recognizer.isAvailable else {
             return call.reject("no dictation on this phone", "NoDictation")
         }

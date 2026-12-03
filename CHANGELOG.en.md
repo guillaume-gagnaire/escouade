@@ -7,6 +7,7 @@ To write an entry: one or two short sentences, for a human reader. What they can
 ## [Unreleased]
 
 - The harness, the model and the effort a supervisor chooses through the MCP follow the policies of the device and of the team, and a private project’s accounts: what is forbidden is refused with who imposes it, as in the window.
+- The mobile app creates a ticket by voice: dictate it, and its title and criteria (“criterion: …”) are written live; read them over, correct them, then “Create in To do” or “Create and start” behind the phone’s lock.
 - Team server: the website’s documentation connects the audit to Splunk, Elastic, Microsoft Sentinel or Datadog, gives the rules that cross-check the server and the audit machine and how to verify an export, and the GDPR record of processing to copy with how to inform the works council. Splunk and Elastic are tried; Sentinel and Datadog remain to be tried.
 - Browser client: the view Plugins is on the rail of the server’s page. You install from the store, a git repository or a folder of the server there; the developer mode stays on your computer, and the page says so.
 - Server mode: “Send to a server…”, in the project’s menu, moves a project of your computer and its Kanban to your server. The server clones the repository with its own keys (a refused access is fixed on the same screen), the tickets arrive with their criteria, dependencies and attached files, moved or copied, and the project’s settings follow.

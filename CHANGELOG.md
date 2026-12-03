@@ -7,6 +7,7 @@ Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. 
 ## [Non publié]
 
 - Le harness, le modèle et l’effort qu’un superviseur choisit par le MCP respectent les stratégies du poste et de l’équipe, et les comptes d’un projet privé : ce qui est interdit est refusé avec qui l’impose, comme dans la fenêtre.
+- L’app mobile crée un ticket à la voix : dicte-le, son titre et ses critères (« critère : … ») s’écrivent en direct ; relis-les, corrige-les, puis « Créer dans À faire » ou « Créer et lancer » sous le verrou du téléphone.
 - Serveur d’équipe : la documentation du site branche l’audit sur Splunk, Elastic, Microsoft Sentinel ou Datadog, donne les règles qui recoupent le serveur et la machine d’audit et la façon de vérifier un export, et la fiche de registre RGPD à recopier avec l’information du CSE. Splunk et Elastic sont essayés ; Sentinel et Datadog restent à essayer.
 - Client navigateur : la vue Plugins est sur le rail de la page du serveur. Tu y installes depuis le store, un dépôt git ou un dossier du serveur ; le mode développeur reste sur ton poste, et la page le dit.
 - Mode serveur : « Envoyer sur un serveur… », dans le menu du projet, passe un projet du poste et son Kanban sur ton serveur. Le serveur clone le dépôt avec ses clés (un accès refusé se règle dans le même écran), les tickets arrivent avec leurs critères, dépendances et fichiers joints, déplacés ou copiés, et les réglages du projet suivent.
