@@ -254,7 +254,7 @@ describe('through the space’s connection', () => {
       isolated: false,
       mode: 'acceptEdits',
     });
-    travail().answer('agent_launch', { id: 'a1' });
-    expect(await launched).toBe('launched');
+    travail().answer('agent_launch', { id: 'a1', name: 'export' });
+    expect(await launched).toEqual({ id: 'a1', name: 'export' });
   });
 });

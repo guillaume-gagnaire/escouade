@@ -1,8 +1,10 @@
 <script lang="ts">
-  // « Agents » (MO-1, direction B): the agents of the spaces the chip shows, those that wait first, then those at work
-  // with what they do; touched, its conversation (MO-5).
+  // « Agents » (MO-1, direction B): the agents of the spaces the chip shows, those that wait first (for an answer, or for
+  // their account to sign in again at the computer), then those at work with what they do, then those at rest (stopped
+  // or created within the hour, ESC-7); touched, its conversation (MO-5).
   import { t } from '$shared/lib/i18n';
-  import { ALL, allAgents, phone, shownSpaces } from '../lib/phone-spaces.svelte';
+  import type { GlanceAgent } from '$shared/lib/spaces.svelte';
+  import { ALL, agentState, allAgents, phone, shownSpaces } from '../lib/phone-spaces.svelte';
   import { openTalk } from '../lib/nav.svelte';
   import Empty from './Empty.svelte';
   import Row from './Row.svelte';
@@ -10,19 +12,34 @@
   const shown = $derived(shownSpaces(phone.spaces, phone.filter));
   const agents = $derived(allAgents(shown));
   const one = $derived(phone.filter === ALL ? null : shown[0]);
+
+  function kindOf(a: GlanceAgent): string {
+    switch (agentState(a)) {
+      case 'signIn':
+        return t('spaces.kind.signIn', { account: a.signIn ?? '' });
+      case 'waiting':
+        return t('spaces.kind.waits');
+      case 'running':
+        return a.activity || t('spaces.kind.working');
+      default:
+        return t('mobile.agents.resting');
+    }
+  }
 </script>
 
 {#if agents.length}
   <ul>
     {#each agents as x (`${x.space.id}:${x.item.id}`)}
+      {@const state = agentState(x.item)}
       <Row
-        icon={x.item.status === 'waiting' ? 'shield' : 'agents'}
+        icon={state === 'signIn' ? 'key' : state === 'waiting' ? 'shield' : 'agents'}
         title={x.item.name}
-        kind={x.item.status === 'waiting' ? t('spaces.kind.waits') : x.item.activity || t('spaces.kind.working')}
+        kind={kindOf(x.item)}
         space={x.space}
         project={x.project}
-        waits={x.item.status === 'waiting'}
-        onOpen={() => openTalk(x.space.id, x.item.id)}
+        waits={state === 'waiting' || state === 'signIn'}
+        note={state === 'signIn' ? t('mobile.agents.signInWhere') : null}
+        onOpen={() => openTalk(x.space.id, x.item.id, x.item.name)}
       />
     {/each}
   </ul>

@@ -129,6 +129,16 @@ export const projectOf = (space: Pick<TestSpace, 'call' | 'root'>, name?: string
 export const agentTold = (space: Pick<TestSpace, 'call' | 'root'>, project: { id: string }, text: string): Promise<{ id: string }> =>
   agentSaying(space.call, project, text);
 
+/**
+ * Its account's sign-in lost (ESC-162, ESC-7): the fake `claude` fails every turn as « OAuth session expired and could not
+ * be refreshed », and no sign-in is on disk: the agent waits for the account to sign in again.
+ */
+export function loseSignIn(space: Pick<TestSpace, 'root'>): void {
+  const dir = path.join(space.root, 'claude');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'fake-oauth-lost'), '');
+}
+
 /** What waits on a demo's space (MO-5): a permission, thirty lines, a question, a plan, a request with renders and a PDF. */
 export const demo = (space: TestSpace): Promise<void> => demoSpace(space.call, space.root);
 

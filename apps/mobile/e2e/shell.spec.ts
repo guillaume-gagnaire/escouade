@@ -3,7 +3,7 @@
 // safe areas, the system's theme followed (light and dark), French and English, the sizes of what a finger touches.
 
 import { expect, test as base } from '@playwright/test';
-import { startSpace, stoppedAgent, type TestSpace } from './harness';
+import { agentTold, loseSignIn, projectOf, startSpace, stoppedAgent, type TestSpace } from './harness';
 import { open, shot, tab, targetOf } from './page';
 
 const test = base.extend<{ space: TestSpace }>({
@@ -92,6 +92,46 @@ test('an agent stopped on the server shows in « À toi » and « Agents », in 
     await expect(page.getByRole('dialog', { name: 'Créer' })).toBeVisible();
     await shot(page, info, 'creer');
   }
+});
+
+test('an agent whose account is to sign in again waits for you, and one at rest stays in « Agents » (ESC-7)', async ({ page, space }) => {
+  loseSignIn(space);
+  const project = await projectOf(space);
+  // One just created, never told anything: at rest.
+  const resting = await space.call<{ id: string; name: string }>('create_agent', {
+    projectId: project.id,
+    model: null,
+    engine: null,
+    isolated: null,
+    base: null,
+  });
+  const lost = await agentTold(space, project, 'Bonjour');
+  await expect
+    .poll(
+      async () => {
+        const g = await space.call<{ waiting: number; agents: { id: string; signIn: string | null }[] }>('space_glance', { counts: false });
+        return [g.waiting, g.agents.find((a) => a.id === lost.id)?.signIn ?? null];
+      },
+      { timeout: 45_000 },
+    )
+    .toEqual([1, 'Principal']);
+  await open(page, [{ id: 'travail', name: 'Travail', url: space.url, token: space.token }]);
+  // Counted where the phone counts what waits, and in the thread with where to do it.
+  await expect(tab(page, 'À toi, 1 en attente')).toBeVisible({ timeout: 45_000 });
+  await expect(page.getByRole('radio', { name: 'Travail, 1 en attente' })).toBeVisible();
+  const line = page.getByTestId('line').filter({ hasText: 'Compte Principal à reconnecter' });
+  await expect(line).toBeVisible();
+  await tab(page, 'Agents').click();
+  const signIn = page.getByRole('listitem').filter({ hasText: 'Compte Principal à reconnecter' });
+  await expect(signIn).toContainText('Sur le poste : Réglages de l’espace › Comptes et harness › Se reconnecter');
+  await expect(signIn).toContainText('facturation');
+  const rest = page.getByRole('listitem').filter({ hasText: resting.name });
+  await expect(rest).toContainText('Au repos');
+  // Its conversation opens, and stays open.
+  await rest.getByRole('button', { name: resting.name }).click();
+  await expect(page.getByRole('dialog', { name: resting.name })).toBeVisible();
+  await page.waitForTimeout(4000);
+  await expect(page.getByRole('dialog', { name: resting.name })).toBeVisible();
 });
 
 test.describe('two spaces', () => {

@@ -63,6 +63,8 @@ export default {
     waits: 'Attend ta réponse',
     working: 'Au travail',
     ask: 'Demande',
+    /** ESC-7 : l’agent attend que son compte soit reconnecté, un geste du poste. */
+    signIn: 'Compte {account} à reconnecter',
   },
   allowOn: 'Autoriser sur {name}',
   allowOnLabel: 'Autoriser sur {name} la demande de {agent}',

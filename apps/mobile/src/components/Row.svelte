@@ -14,6 +14,7 @@
     space,
     project,
     waits = false,
+    note = null,
     onOpen,
   }: {
     icon: IconName;
@@ -22,6 +23,8 @@
     space: Pick<PhoneSpace, 'name' | 'here'>;
     project: GlanceProject | null;
     waits?: boolean;
+    /** A line under the others, whole (where to do what it waits for). */
+    note?: string | null;
     onOpen?: () => void;
   } = $props();
 </script>
@@ -41,6 +44,7 @@
       <span class="pj">{project.name}</span>
     {/if}
   </span>
+  {#if note}<span class="note">{note}</span>{/if}
 </li>
 
 <style>
@@ -115,5 +119,12 @@
   .pj {
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+  .note {
+    grid-column: 2;
+    font-size: var(--small);
+    line-height: 1.4;
+    color: var(--soft);
+    overflow-wrap: anywhere;
   }
 </style>

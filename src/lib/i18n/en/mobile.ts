@@ -46,7 +46,10 @@ export default defineZone('mobile', {
   agents: {
     empty: 'No agent',
     emptyIn: 'No agent on {name}',
-    emptyText: 'The agents of your spaces, at work or stopped, show here with what they are doing.',
+    emptyText: 'The agents of your spaces, at work, waiting, or stopped within the hour, show here.',
+    resting: 'Resting',
+    signInKind: 'Sign-in',
+    signInWhere: 'On the computer: Space settings › Accounts and harnesses › Sign in again',
   },
   kanban: {
     choose: 'Choose a project',

@@ -6,6 +6,7 @@ To write an entry: one or two short sentences, for a human reader. What they can
 
 ## [Unreleased]
 
+- On the phone, an agent no longer vanishes from the Agents tab: one whose account must sign in again waits for you, with where to do it on the computer, and those stopped or created within the hour stay “Resting”. Creating an agent opens its conversation at once.
 - Private project under Windows: the app ships, signed, `escouade-fence-run.exe`, the launcher that will run a fenced agent and all it starts under a restricted, low-integrity token, the other projects’ folders refused by Windows itself. It is not wired to the agents yet.
 - Server SSH keys: the first key generated is named `id_ed25519`, the one ssh offers by itself. A key of another name is linked to github.com or another host in one click (“Use for…”), and “Test” says why a key is refused: no key offered, or a key offered and refused, with its fingerprint. A refused clone gives the same diagnosis.
 - Title bar: “Editor” and “Workspace” are two buttons, like the Overseer’s. One click opens the view, a second closes it; no menu to open first.

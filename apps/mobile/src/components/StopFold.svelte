@@ -146,6 +146,8 @@
         </div>
       {/if}
     {/each}
+  {:else if line.stop === 'signIn'}
+    <p class="note">{t('mobile.agents.signInWhere')}</p>
   {:else}
     <p class="note">{t('mobile.answer.delete')}</p>
   {/if}

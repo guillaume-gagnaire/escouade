@@ -57,6 +57,7 @@
       const arg = r.arg.split('\n')[0];
       return `${t('spaces.kind.permission')} · ${r.tool}${arg ? ` : ${arg}` : ''}`;
     }
+    if (a.status === 'waiting' && a.signIn) return t('spaces.kind.signIn', { account: a.signIn });
     if (a.status === 'waiting') return t('spaces.kind.waits');
     return a.activity || t('spaces.kind.working');
   }

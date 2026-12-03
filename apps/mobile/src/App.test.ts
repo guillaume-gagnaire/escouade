@@ -78,6 +78,33 @@ describe('the phone’s shell', () => {
     expect(screen.getByRole('heading', { name: 'Rien ne t’attend sur Ce poste' })).toBeInTheDocument();
   });
 
+  it('keeps in « Agents » an agent that waits for its account, with where to sign it in, and one at rest (ESC-7)', async () => {
+    await withSpaces([
+      {},
+      {
+        waiting: 1,
+        projects: [project],
+        agents: [
+          { id: 'g1', projectId: 'p1', name: 'essai', status: 'waiting', activity: null, lastActivity: 1, request: null, signIn: 'main' },
+        ],
+        resting: [{ id: 'g2', projectId: 'p1', name: 'export', status: 'idle', activity: null, lastActivity: 2, request: null }],
+      },
+    ]);
+    render(App);
+    expect(screen.getByRole('tab', { name: 'À toi, 1 en attente' })).toBeInTheDocument();
+    expect(screen.getByText('Compte main à reconnecter')).toBeInTheDocument();
+    await fireEvent.click(screen.getByRole('tab', { name: 'À toi, 1 en attente' }));
+    await fireEvent.click(screen.getByRole('tab', { name: 'Agents' }));
+    const rows = screen.getAllByRole('listitem');
+    expect(rows.map((r) => r.querySelector('.tt')?.textContent)).toEqual(['essai', 'export']);
+    expect(rows[0]).toHaveTextContent('Compte main à reconnecter');
+    expect(rows[0]).toHaveTextContent('Sur le poste : Réglages de l’espace › Comptes et harness › Se reconnecter');
+    expect(rows[1]).toHaveTextContent('Au repos');
+    await fireEvent.click(within(rows[1]).getByRole('button', { name: 'export' }));
+    expect(nav.talk).toEqual({ space: 'travail', agent: 'g2', name: 'export' });
+    nav.talk = null;
+  });
+
   it('opens each tab on its empty state', async () => {
     await withSpaces([{}, {}]);
     render(App);

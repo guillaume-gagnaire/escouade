@@ -7,7 +7,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { expect, test as base, type CDPSession, type Page } from '@playwright/test';
-import { agentTold, projectOf, startPwaSpace, type PwaSpace } from './harness';
+import { agentTold, loseSignIn, projectOf, startPwaSpace, type PwaSpace } from './harness';
 
 const test = base.extend<{ space: PwaSpace }>({
   space: async ({}, use) => {
@@ -153,4 +153,19 @@ test('an authorization answered after the lock (WebAuthn, the user verified), re
   const { credentials } = await cdp.send('WebAuthn.getCredentials', { authenticatorId: id });
   expect(credentials.length).toBe(1);
   expect(credentials[0].rpId).toBe('localhost');
+});
+
+test('an agent whose account is to sign in again stays in « Agents », with where to sign it in (ESC-7)', async ({ page, space }) => {
+  loseSignIn(space);
+  await pair(page, space);
+  const agent = await agentTold(space, await projectOf(space), 'Bonjour');
+  await expect(page.getByRole('tab', { name: 'À toi, 1 en attente' })).toBeVisible({ timeout: 45_000 });
+  await page.getByRole('tab', { name: 'Agents' }).click();
+  const row = page.getByRole('listitem').filter({ hasText: 'Compte Principal à reconnecter' });
+  await expect(row).toContainText('Sur le poste : Réglages de l’espace › Comptes et harness › Se reconnecter');
+  const g = await space.call<{ waiting: number; agents: { id: string; status: string; signIn: string | null }[] }>('space_glance', {
+    counts: false,
+  });
+  expect(g.waiting).toBe(1);
+  expect(g.agents.find((a) => a.id === agent.id)).toMatchObject({ status: 'waiting', signIn: 'Principal' });
 });

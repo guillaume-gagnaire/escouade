@@ -6,6 +6,7 @@ Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. 
 
 ## [Non publié]
 
+- Sur le téléphone, un agent ne disparaît plus de l’onglet Agents : celui dont le compte est à reconnecter t’attend, avec où le faire au poste, et ceux arrêtés ou créés depuis moins d’une heure restent « Au repos ». Créer un agent ouvre sa conversation tout de suite.
 - Projet privé sous Windows : l’app livre, signé, `escouade-fence-run.exe`, le lanceur qui fera tourner un agent clôturé et tout ce qu’il lance sous un jeton restreint à faible intégrité, les dossiers des autres projets refusés par Windows lui-même. Il n’est pas encore branché aux agents.
 - Clés SSH du serveur : la première clé générée s’appelle `id_ed25519`, celle que ssh propose de lui-même. Une clé d’un autre nom se lie à github.com ou à un autre hôte en un clic (« Utiliser pour… »), et « Tester » dit pourquoi une clé est refusée : aucune clé proposée, ou une clé proposée et refusée, avec son empreinte. Un clone refusé donne le même diagnostic.
 - Barre de titre : « Éditeur » et « Workspace » sont deux boutons, comme celui de l’Overseer. Un clic ouvre la vue, un second la ferme ; plus de menu à ouvrir d’abord.

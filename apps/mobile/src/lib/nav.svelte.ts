@@ -17,6 +17,8 @@ export type Sheet = 'create' | 'project' | 'viewer' | 'pdf' | 'command' | 'file'
 export interface Talk {
   space: string;
   agent: string;
+  /** Its name when the one who opens it knows it (just created: no glance named it yet). */
+  name?: string;
 }
 
 export const nav = $state<{ tab: Tab; sheet: Sheet | null; talk: Talk | null; open: string | null }>({
@@ -47,9 +49,9 @@ export function closeSheet(): void {
 }
 
 /** An agent's conversation opened (from a line, the « Agents » tab). */
-export function openTalk(space: string, agent: string): void {
+export function openTalk(space: string, agent: string, name?: string): void {
   nav.sheet = null;
-  nav.talk = { space, agent };
+  nav.talk = name ? { space, agent, name } : { space, agent };
 }
 
 export function closeTalk(): void {

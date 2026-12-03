@@ -276,7 +276,10 @@ export async function fileAttachment(
   return t('mobile.newAgent.fileKind');
 }
 
-/** « Lancer l'agent »: under the system's lock, the agent made in `projectId` of `space` with its first message. */
+/**
+ * « Lancer l'agent »: under the system's lock, the agent made in `projectId` of `space` with its first message; its id
+ * and name, for its conversation opened at once (ESC-7).
+ */
 export async function launchAgent(
   space: PhoneSpace,
   project: GlanceProject,
@@ -284,12 +287,18 @@ export async function launchAgent(
   attachments: Attachment[],
   isolated: boolean,
   mode: string,
-): Promise<'launched' | 'cancelled'> {
+): Promise<{ id: string; name: string } | 'cancelled'> {
   if (mode === 'bypassPermissions') throw t('mobile.newAgent.noBypass');
   const reason = t('mobile.lock.reason', { what: t('mobile.newAgent.lock', { project: project.name }), space: space.name });
   if (!(await confirmByLock(reason))) return 'cancelled';
-  await callIn(space.id, 'agent_launch', { projectId: project.id, text: text.trim(), attachments, isolated, mode });
-  return 'launched';
+  const a = await callIn<{ id: string; name?: string }>(space.id, 'agent_launch', {
+    projectId: project.id,
+    text: text.trim(),
+    attachments,
+    isolated,
+    mode,
+  });
+  return { id: a.id, name: a.name ?? '' };
 }
 
 /** A space by its id. */

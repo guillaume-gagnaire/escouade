@@ -30,9 +30,11 @@
 
   const space = $derived(phone.spaces.find((s) => s.id === talk.space));
   const cut = $derived(!space || stateOf(space) !== 'open');
-  const agent = $derived(space?.glance?.agents.find((a) => a.id === talk.agent) ?? null);
-  /** Its name and project, kept once known: an agent that stops waiting leaves the glance. */
-  let known = $state<{ name: string; project: string }>({ name: '', project: '' });
+  const agent = $derived(
+    space?.glance?.agents.find((a) => a.id === talk.agent) ?? space?.glance?.resting?.find((a) => a.id === talk.agent) ?? null,
+  );
+  /** Its name and project, kept once known: an agent at rest for more than an hour leaves the glance. */
+  let known = $state<{ name: string; project: string }>({ name: untrack(() => talk.name ?? ''), project: '' });
   $effect(() => {
     const p = space?.glance?.projects.find((x) => x.id === agent?.projectId);
     if (agent) known = { name: agent.name, project: p?.name ?? untrack(() => known.project) };
@@ -119,11 +121,7 @@
   }
 
   const status = $derived(
-    agent?.status === 'waiting'
-      ? t('mobile.talk.waits')
-      : agent && agent.status !== 'idle'
-        ? t('mobile.talk.working')
-        : t('mobile.talk.idle'),
+    agent?.status === 'waiting' ? t('mobile.talk.waits') : agent?.status === 'running' ? t('mobile.talk.working') : t('mobile.talk.idle'),
   );
   const toolLine = (i: ToolItem) => toolArg(i, '');
 </script>
@@ -172,7 +170,9 @@
             ? t('inboxViews.kind.question')
             : stopped.stop === 'plan'
               ? t('inboxViews.kind.plan')
-              : t('inboxViews.kind.permission')} · {t('inboxViews.stopped')}
+              : stopped.stop === 'signIn'
+                ? stopped.title
+                : t('inboxViews.kind.permission')} · {t('inboxViews.stopped')}
         </p>
         <StopFold line={stopped} {cut} inTalk onSettled={() => void read(true)} />
       </div>

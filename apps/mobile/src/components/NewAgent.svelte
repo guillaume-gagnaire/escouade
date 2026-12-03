@@ -18,7 +18,7 @@
     readProjects,
     type AgentHabits,
   } from '../lib/create.svelte';
-  import { goTab } from '../lib/nav.svelte';
+  import { goTab, openTalk } from '../lib/nav.svelte';
   import { phone, pollAll } from '../lib/phone-spaces.svelte';
   import { photoAttachment } from '../lib/voice';
   import CreateScreen from './CreateScreen.svelte';
@@ -104,9 +104,11 @@
     error = null;
     try {
       const r = await launchAgent(current.space, current.project, text, file ? [file] : [], isolated, mode);
-      if (r === 'launched') {
+      if (r !== 'cancelled') {
         void pollAll();
+        // Its conversation opened at once, over the tab « Agents » (ESC-7): it stays open even if the agent stops.
         goTab('agents');
+        openTalk(current.space.id, r.id, r.name);
       }
     } catch (e) {
       error = String(e);

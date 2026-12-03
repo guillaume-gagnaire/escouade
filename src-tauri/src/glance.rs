@@ -11,7 +11,7 @@
 
 use crate::core::Core;
 use crate::locks::{AGGREGATE_VIEW, CONTENTLESS};
-use crate::model::{AgentStatus, Column, PendingView, Ticket};
+use crate::model::{now_ms, AgentStatus, AgentView, Column, PendingView, Ticket};
 use crate::remoteapi::proto::Machine;
 use serde::Serialize;
 use serde_json::Value;
@@ -22,6 +22,11 @@ pub const MAX_AGENTS: usize = 40;
 pub const MAX_ASKS: usize = 20;
 /// The most characters of a request's argument it carries: « Partout » shows two lines of it.
 pub const MAX_ARG: usize = 400;
+/// How long an agent that stopped stays in the phone's tab « Agents », « Au repos » (ESC-7): an hour since its last
+/// activity (its creation, its last turn).
+pub const RESTING_MS: i64 = 60 * 60 * 1000;
+/// The most agents « Au repos » a glance names (the latest first).
+pub const MAX_RESTING: usize = 20;
 
 /// What waits in a core.
 #[derive(Debug, Clone, Default, Serialize)]
@@ -43,6 +48,9 @@ pub struct Glance {
     /// The projects of the agents and requests named.
     pub projects: Vec<GlanceProject>,
     pub agents: Vec<GlanceAgent>,
+    /// The agents that stopped within `RESTING_MS` (ESC-7): the phone keeps them in its tab « Agents », « Au repos »,
+    /// so that one just created never vanishes. Neither waiting nor running: not counted.
+    pub resting: Vec<GlanceAgent>,
     pub asks: Vec<GlanceAsk>,
 }
 
@@ -54,14 +62,18 @@ pub struct GlanceProject {
     pub color: String,
 }
 
-/// An agent that waits or works.
+/// An agent that waits or works (or rests, in `Glance::resting`).
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GlanceAgent {
     pub id: String,
     pub project_id: String,
     pub name: String,
+    /// `Waiting` too for an agent that waits for its account's sign-in (`sign_in`), whatever its own status.
     pub status: AgentStatus,
+    /// The name of the account it waits to be signed in again (ESC-162, `AgentMeta::sign_in`): « Compte main à
+    /// reconnecter », a gesture of the computer (Réglages de l'espace › Comptes et harness).
+    pub sign_in: Option<String>,
     /// What it does now (« Lance npx vitest run src/sepa »).
     pub activity: Option<String>,
     pub last_activity: i64,
@@ -95,19 +107,23 @@ impl Core {
         let contentless = locks.value(CONTENTLESS) == Some(&Value::Bool(true));
         drop(locks);
         let counts_only = counts || denied;
-        let mut agents: Vec<_> = self
-            .agent_views()
-            .into_iter()
-            .filter(|a| !a.meta.archived && a.meta.status.is_active())
-            .collect();
-        let waiting_agents = agents
-            .iter()
-            .filter(|a| a.meta.status == AgentStatus::Waiting)
-            .count();
+        let now = now_ms();
+        let mut agents = Vec::new();
+        let mut resting = Vec::new();
+        for a in self.agent_views().into_iter().filter(|a| !a.meta.archived) {
+            if a.meta.status.is_active() || waits_for_sign_in(&a) {
+                agents.push(a);
+            } else if a.meta.last_activity >= now - RESTING_MS {
+                resting.push(a);
+            }
+        }
+        let waits = |a: &AgentView| a.meta.status == AgentStatus::Waiting || waits_for_sign_in(a);
+        let waiting_agents = agents.iter().filter(|a| waits(a)).count();
         let running = agents.len() - waiting_agents;
+        resting.sort_by_key(|a| -a.meta.last_activity);
         // The waiting first, the longest waiting first; then the latest at work.
         agents.sort_by_key(|a| {
-            let waiting = a.meta.status == AgentStatus::Waiting;
+            let waiting = waits(a);
             (
                 !waiting,
                 if waiting {
@@ -147,23 +163,44 @@ impl Core {
         if counts_only {
             return g;
         }
-        g.agents = agents
-            .into_iter()
-            .take(MAX_AGENTS)
-            .map(|a| GlanceAgent {
+        let lang = crate::i18n::ui();
+        let account_name = |id: &str| {
+            crate::accounts::find(&self.settings.read(), id)
+                .map_or_else(|| id.to_string(), |a| crate::accounts::name_in(lang, a))
+        };
+        let glance_agent = |a: AgentView| {
+            let sign_in = waits_for_sign_in(&a)
+                .then(|| a.meta.sign_in.as_ref().map(|w| account_name(&w.account)))
+                .flatten();
+            GlanceAgent {
                 request: a.requests.first().cloned().map(|mut r| {
                     let (arg, was_cut) = cut(&r.arg, MAX_ARG);
                     r.arg = arg;
                     r.cut |= was_cut;
                     r
                 }),
+                status: if sign_in.is_some() {
+                    AgentStatus::Waiting
+                } else {
+                    a.meta.status
+                },
+                sign_in,
                 id: a.meta.id,
                 project_id: a.meta.project_id,
                 name: a.meta.name,
-                status: a.meta.status,
                 activity: a.activity,
                 last_activity: a.meta.last_activity,
-            })
+            }
+        };
+        g.agents = agents
+            .into_iter()
+            .take(MAX_AGENTS)
+            .map(glance_agent)
+            .collect();
+        g.resting = resting
+            .into_iter()
+            .take(MAX_RESTING)
+            .map(glance_agent)
             .collect();
         g.asks = asks
             .into_iter()
@@ -178,6 +215,7 @@ impl Core {
         let named: std::collections::HashSet<&str> = g
             .agents
             .iter()
+            .chain(&g.resting)
             .map(|a| a.project_id.as_str())
             .chain(g.asks.iter().map(|a| a.project_id.as_str()))
             .collect();
@@ -194,6 +232,11 @@ impl Core {
             .collect();
         g
     }
+}
+
+/// The agent waits for its account to sign in again (ESC-162): stopped, not at work again since.
+fn waits_for_sign_in(a: &AgentView) -> bool {
+    a.meta.sign_in.is_some() && a.meta.status != AgentStatus::Running
 }
 
 // ---------- The board of a project, for the phone (MO-7, `docs/MOBILE.md` § 3.7) ----------

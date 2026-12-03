@@ -210,6 +210,9 @@ test('« Nouvel agent »: its first message and a file, « Comment » folded, ne
   await expect.poll(() => unlocks(page)).toEqual(['Lancer un agent dans facturation · Escouade · Travail']);
   await expect(screen).toBeHidden();
   await expect(page.getByRole('heading', { name: 'Agents' })).toBeVisible();
+  // Its conversation opened at once (ESC-7), its first message in it.
+  const talk = page.getByTestId('conversation');
+  await expect(talk).toContainText('Ajoute l’export des avoirs au format FEC, permission', { timeout: 30_000 });
 
   // On the server: an agent of facturation, never in Bypass, which got its message and the file, and answered.
   const stdin = path.join(space.root, 'fake-claude.stdin.jsonl');
@@ -225,6 +228,8 @@ test('« Nouvel agent »: its first message and a file, « Comment » folded, ne
   const [agent] = (await space.call<Glance>('space_glance', {})).agents;
   const items = await space.call<{ kind: string; text?: string }[]>('get_conversation', { id: agent.id });
   expect(items.find((i) => i.kind === 'user')?.text).toBe('Ajoute l’export des avoirs au format FEC, permission');
+  // Still open once it stopped.
+  await expect(talk).toBeVisible();
   await expect(page.locator('#panel')).toContainText('facturation', { timeout: 15_000 });
   await shot(page, info, 'creer-agent-lance');
 });

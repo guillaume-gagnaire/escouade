@@ -60,6 +60,7 @@ export default {
     waits: 'Waiting for you',
     working: 'At work',
     ask: 'Request',
+    signIn: 'Account {account} to sign in again',
   },
   allowOn: 'Allow on {name}',
   allowOnLabel: 'Allow on {name} the request of {agent}',

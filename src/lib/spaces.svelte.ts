@@ -15,6 +15,7 @@
  * A space's own window (`?space=`) reads no other: its title bar says its machine, the main window keeps the switcher.
  */
 
+import { accountName } from './accounts';
 import { connection, connectionOf, type Connection, type ServerInfo } from './connection.svelte';
 import { t } from './i18n';
 import { locks } from './locks.svelte';
@@ -43,6 +44,8 @@ export interface GlanceAgent {
   activity: string | null;
   lastActivity: number;
   request: PendingRequest | null;
+  /** The account it waits to be signed in again (ESC-7): its status is then `waiting`, with no request. */
+  signIn?: string | null;
 }
 
 export interface GlanceAsk {
@@ -63,6 +66,8 @@ export interface Glance {
   colors: string[];
   projects: GlanceProject[];
   agents: GlanceAgent[];
+  /** The agents stopped within the hour (ESC-7), for the phone’s tab « Agents »: not counted. */
+  resting?: GlanceAgent[];
   asks: GlanceAsk[];
 }
 
@@ -273,18 +278,20 @@ async function poll(s: Space): Promise<void> {
 export function notification(
   space: Pick<Space, 'name'>,
   g: Pick<Glance, 'projects'>,
-  a: Pick<GlanceAgent, 'name' | 'projectId' | 'request'>,
+  a: Pick<GlanceAgent, 'name' | 'projectId' | 'request' | 'signIn'>,
   bare: boolean,
 ): { title: string; body: string } {
   const project = g.projects.find((p) => p.id === a.projectId)?.name;
   const title = [space.name, ...(bare ? [] : [project, a.name].filter(Boolean))].join(' · ');
   if (bare) return { title, body: t('spaces.notify.bare') };
   const r = a.request;
-  const body = r
-    ? r.kind === 'question'
-      ? t('spaces.notify.question', { text: r.questions[0]?.question ?? r.arg })
-      : t('spaces.notify.permission', { tool: r.tool, arg: r.arg.split('\n')[0] })
-    : t('spaces.notify.waits');
+  const body = a.signIn
+    ? t('spaces.kind.signIn', { account: a.signIn })
+    : r
+      ? r.kind === 'question'
+        ? t('spaces.notify.question', { text: r.questions[0]?.question ?? r.arg })
+        : t('spaces.notify.permission', { tool: r.tool, arg: r.arg.split('\n')[0] })
+      : t('spaces.notify.waits');
   return { title, body };
 }
 
@@ -439,8 +446,16 @@ export function waitingEverywhere(): number {
 
 /** What waits in the space the window is on: the window's own state, fresher than a glance. */
 function ownGlance(s: Space): Glance {
+  // An agent that waits for its account to sign in again waits for the user (ESC-7), as the glance of a core says it.
+  const signIn = (a: (typeof app.agents)[string]): string | null => {
+    if (!a.signIn || a.status === 'running') return null;
+    const account = (app.settings.accounts ?? []).find((x) => x.id === a.signIn?.account);
+    return account ? accountName(account) : a.signIn.account;
+  };
   const agents: GlanceAgent[] = Object.values(app.agents)
-    .filter((a) => !a.archived && (a.status === 'waiting' || a.status === 'running'))
+    .filter((a) => !a.archived)
+    .map((a) => ({ ...a, signInName: signIn(a), status: signIn(a) ? ('waiting' as const) : a.status }))
+    .filter((a) => a.status === 'waiting' || a.status === 'running')
     .sort((a, b) =>
       a.status === b.status
         ? a.status === 'waiting'
@@ -458,6 +473,7 @@ function ownGlance(s: Space): Glance {
       activity: a.activity ?? null,
       lastActivity: a.lastActivity,
       request: a.requests[0] ?? null,
+      signIn: a.signInName,
     }));
   const waiting = agents.filter((a) => a.status === 'waiting').length;
   const asks = spacesState.watched[s.id]?.glance?.asks ?? [];
@@ -499,7 +515,13 @@ export function waitsOf(g: Glance, n = 2): Wait[] {
   for (const a of g.agents) {
     if (a.status !== 'waiting') continue;
     const r = a.request;
-    const kind = !r ? t('spaces.kind.waits') : r.kind === 'question' ? t('spaces.kind.question') : t('spaces.kind.permission');
+    const kind = a.signIn
+      ? t('spaces.kind.signIn', { account: a.signIn })
+      : !r
+        ? t('spaces.kind.waits')
+        : r.kind === 'question'
+          ? t('spaces.kind.question')
+          : t('spaces.kind.permission');
     const text = !r
       ? ''
       : r.kind === 'question'

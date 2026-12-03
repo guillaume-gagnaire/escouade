@@ -47,7 +47,13 @@ export default {
   agents: {
     empty: 'Aucun agent',
     emptyIn: 'Aucun agent sur {name}',
-    emptyText: 'Les agents de tes espaces, au travail ou arrêtés, s’affichent ici avec ce qu’ils font.',
+    emptyText: 'Les agents de tes espaces, au travail, en attente ou arrêtés depuis moins d’une heure, s’affichent ici.',
+    /** ESC-7 : arrêté ou créé depuis moins d’une heure. */
+    resting: 'Au repos',
+    /** Le genre d’une ligne du fil : l’agent attend que son compte soit reconnecté. */
+    signInKind: 'Connexion',
+    /** Où reconnecter un compte : jamais sur le téléphone. */
+    signInWhere: 'Sur le poste : Réglages de l’espace › Comptes et harness › Se reconnecter',
   },
   kanban: {
     choose: 'Choisis un projet',

@@ -348,7 +348,11 @@ export function boxAsks(spaces: PhoneSpace[]): Item<GlanceAsk>[] {
   ).sort((a, b) => b.item.createdAt - a.item.createdAt);
 }
 
-/** The agents of every space shown: those that wait, then those at work (the latest first). */
+/**
+ * The agents of every space shown: those that wait (for an answer, or for their account to sign in again), then those at
+ * work (the latest first), then those at rest: stopped or created within the hour (`glance::RESTING_MS`, ESC-7), the
+ * latest first, so that an agent just made never vanishes.
+ */
 export function allAgents(spaces: PhoneSpace[]): Item<GlanceAgent>[] {
   const items = itemsOf(
     spaces,
@@ -357,7 +361,20 @@ export function allAgents(spaces: PhoneSpace[]): Item<GlanceAgent>[] {
   );
   const waiting = items.filter((x) => x.item.status === 'waiting').sort((a, b) => a.item.lastActivity - b.item.lastActivity);
   const working = items.filter((x) => x.item.status !== 'waiting').sort((a, b) => b.item.lastActivity - a.item.lastActivity);
-  return [...waiting, ...working];
+  const resting = itemsOf(
+    spaces,
+    (g) => g.resting ?? [],
+    (a) => a.projectId,
+  ).sort((a, b) => b.item.lastActivity - a.item.lastActivity);
+  return [...waiting, ...working, ...resting];
+}
+
+/** How an agent stands in the tab « Agents ». */
+export type AgentState = 'signIn' | 'waiting' | 'running' | 'resting';
+
+export function agentState(a: Pick<GlanceAgent, 'status' | 'signIn'>): AgentState {
+  if (a.status === 'waiting') return a.signIn ? 'signIn' : 'waiting';
+  return a.status === 'running' ? 'running' : 'resting';
 }
 
 /** The spaces shown whose glance gives its numbers alone (`servers.aggregateView`). */

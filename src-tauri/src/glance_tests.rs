@@ -83,6 +83,58 @@ async fn a_glance_names_what_waits_and_a_policy_against_the_aggregate_view_leave
     assert!(!text.contains("budget.txt"), "{text}");
 }
 
+/// ESC-7: an agent that waits for its account's sign-in waits for the user (counted, named with its account); one
+/// that stopped within the hour rests, named apart and not counted; one older is no longer named.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_glance_counts_an_agent_waiting_for_its_sign_in_and_names_the_agents_resting() {
+    let h = harness("glance-rest");
+    let (p, _) = h.project(false).await;
+    let id = h.core.create_agent(&p.id, None).await.unwrap().meta.id;
+    // Just created, at rest: named « Au repos », not counted.
+    let g = h.core.glance(false);
+    assert_eq!((g.waiting, g.running), (0, 0));
+    assert!(g.agents.is_empty());
+    assert_eq!(g.resting.len(), 1);
+    assert_eq!(g.resting[0].id, id);
+    assert_eq!(g.resting[0].sign_in, None);
+    assert_eq!(g.projects.len(), 1, "its project is named");
+    // Its account to sign in again: it waits for the user, with the account's name.
+    h.core
+        .with_agent(&id, |rt, _| {
+            rt.meta.sign_in = Some(SignInWait {
+                account: "main".into(),
+                stamp: None,
+            });
+            Ok(())
+        })
+        .unwrap();
+    let g = h.core.glance(false);
+    assert_eq!((g.waiting, g.running), (1, 0));
+    assert!(g.resting.is_empty());
+    let a = &g.agents[0];
+    assert_eq!(
+        (a.id.as_str(), a.status),
+        (id.as_str(), AgentStatus::Waiting)
+    );
+    assert_eq!(a.sign_in.as_deref(), Some("main"));
+    assert!(a.request.is_none());
+    let v = serde_json::to_value(&g).unwrap();
+    assert_eq!(v["agents"][0]["signIn"], json!("main"));
+    // Counted even when the numbers alone are asked.
+    assert_eq!(h.core.glance(true).waiting, 1);
+    // Signed in again, then idle for more than an hour: no longer named.
+    h.core
+        .with_agent(&id, |rt, _| {
+            rt.meta.sign_in = None;
+            rt.meta.last_activity = now_ms() - crate::glance::RESTING_MS - 1000;
+            Ok(())
+        })
+        .unwrap();
+    let g = h.core.glance(false);
+    assert_eq!(g.waiting, 0);
+    assert!(g.agents.is_empty() && g.resting.is_empty());
+}
+
 fn draft(title: &str) -> TicketDraft {
     TicketDraft {
         title: title.into(),

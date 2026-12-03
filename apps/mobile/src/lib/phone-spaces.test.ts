@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { FakeSocket, glance, tick } from '../test/fake-socket';
 import {
   ALL,
+  agentState,
   allAgents,
   boxAsks,
   callIn,
@@ -146,6 +147,26 @@ describe('what the screens read of the spaces', () => {
     expect(stoppedAgents(spaces).map((x) => x.item.id)).toEqual(['w1', 'w2']);
     expect(allAgents(spaces).map((x) => x.item.id)).toEqual(['w1', 'w2', 'r2', 'r1']);
     expect(stoppedAgents(spaces)[0]).toMatchObject({ space: { id: 'b', name: 'b' }, project });
+  });
+
+  it('names an agent that waits for its account among those that wait, and those at rest last, the latest first (ESC-7)', () => {
+    const signIn = { ...agent('s1', 'waiting', 30), signIn: 'main' };
+    const spaces = [
+      space(
+        'a',
+        glance({
+          projects: [project],
+          agents: [signIn, agent('r1', 'running', 5)],
+          resting: [agent('i2', 'idle', 40), agent('i1', 'done', 3)],
+        }),
+      ),
+      space('b', glance({ projects: [project], agents: [agent('w1', 'waiting', 10)] })),
+    ];
+    expect(allAgents(spaces).map((x) => x.item.id)).toEqual(['w1', 's1', 'r1', 'i2', 'i1']);
+    expect(allAgents(spaces).map((x) => agentState(x.item))).toEqual(['waiting', 'signIn', 'running', 'resting', 'resting']);
+    // It waits for the user: in the thread and in the count of the space.
+    expect(stoppedAgents(spaces).map((x) => x.item.id)).toEqual(['w1', 's1']);
+    expect(waitingIn({ glance: spaces[0].glance, box: { enabled: true, asks: [], views: [], at: 1 } })).toBe(1);
   });
 
   it('shows the requests of the box, the newest first, and nothing of a space that gives its numbers alone', () => {

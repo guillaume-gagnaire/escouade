@@ -56,13 +56,26 @@
 
   const icon = $derived.by((): IconName => {
     if (line.kind === 'stopped')
-      return line.stop === 'question' ? 'question' : line.stop === 'plan' ? 'sheet' : line.stop === 'delete' ? 'trash' : 'shield';
+      return line.stop === 'question'
+        ? 'question'
+        : line.stop === 'plan'
+          ? 'sheet'
+          : line.stop === 'delete'
+            ? 'trash'
+            : line.stop === 'signIn'
+              ? 'key'
+              : 'shield';
     if (line.kind === 'ask') return line.ask ? ASK_ICON[line.ask.kind] : 'inbox';
     return VIEW_ICON[line.view.source];
   });
 
   const kind = $derived.by(() => {
-    if (line.kind === 'stopped') return line.stop === 'delete' ? t('inbox.queue.stoppedWhat.delete') : t(`inboxViews.kind.${line.stop}`);
+    if (line.kind === 'stopped')
+      return line.stop === 'delete'
+        ? t('inbox.queue.stoppedWhat.delete')
+        : line.stop === 'signIn'
+          ? t('mobile.agents.signInKind')
+          : t(`inboxViews.kind.${line.stop}`);
     if (line.kind === 'ask') return line.ask ? t(`inbox.kind.${line.ask.kind}`) : t('spaces.kind.ask');
     return t(`inboxViews.kind.${line.view.source}`);
   });

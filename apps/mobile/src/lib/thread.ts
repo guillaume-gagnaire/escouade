@@ -11,12 +11,14 @@
 
 import { isClosed, isOpen, isToday, closedAt, RECENT_MS, startOfDay } from '$shared/lib/inbox/rules';
 import { waitsForUser, type InboxItem } from '$shared/lib/inbox/views';
+import { t } from '$shared/lib/i18n';
 import type { GlanceAgent, GlanceAsk, GlanceProject } from '$shared/lib/spaces.svelte';
 import type { PendingRequest, WindowAsk } from '$shared/lib/types';
 import type { PhoneSpace } from './phone-spaces.svelte';
 
 /** What an agent stopped for. */
-export type Stop = 'permission' | 'question' | 'plan' | 'delete';
+/** `signIn`: its account to sign in again, at the computer (ESC-7); nothing to answer here. */
+export type Stop = 'permission' | 'question' | 'plan' | 'delete' | 'signIn';
 
 /** Where a line comes from: its space, by what names it. */
 export type SpaceRef = Pick<PhoneSpace, 'id' | 'name' | 'here'>;
@@ -137,12 +139,12 @@ export function threadOf(spaces: PhoneSpace[], now: number, planTitle: string): 
         key: `${s.id}:agent:${a.id}`,
         space,
         project: projectOf(a.projectId),
-        title: stoppedTitle(a.request, planTitle) || a.name,
+        title: a.signIn ? t('spaces.kind.signIn', { account: a.signIn }) : stoppedTitle(a.request, planTitle) || a.name,
         since: a.lastActivity,
-        mark: `agent:${a.request?.id ?? ''}`,
+        mark: `agent:${a.signIn ? 'signIn' : (a.request?.id ?? '')}`,
         agentId: a.id,
         agentName: a.name,
-        stop: a.request ? stopOf(a.request) : 'delete',
+        stop: a.signIn ? 'signIn' : a.request ? stopOf(a.request) : 'delete',
         request: a.request,
         view: null,
       });
