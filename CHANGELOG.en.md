@@ -6,6 +6,7 @@ To write an entry: one or two short sentences, for a human reader. What they can
 
 ## [Unreleased]
 
+- Team server: the website’s documentation connects the audit to Splunk, Elastic, Microsoft Sentinel or Datadog, gives the rules that cross-check the server and the audit machine and how to verify an export, and the GDPR record of processing to copy with how to inform the works council. Splunk and Elastic are tried; Sentinel and Datadog remain to be tried.
 - Browser client: the view Plugins is on the rail of the server’s page. You install from the store, a git repository or a folder of the server there; the developer mode stays on your computer, and the page says so.
 - Server mode: “Send to a server…”, in the project’s menu, moves a project of your computer and its Kanban to your server. The server clones the repository with its own keys (a refused access is fixed on the same screen), the tickets arrive with their criteria, dependencies and attached files, moved or copied, and the project’s settings follow.
 - On the phone, an agent no longer vanishes from the Agents tab: one whose account must sign in again waits for you, with where to do it on the computer, and those stopped or created within the hour stay “Resting”. Creating an agent opens its conversation at once.

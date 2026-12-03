@@ -85,7 +85,10 @@ export const DOC_GROUPS = [
       'plugins/faq',
     ],
   },
-  { id: 'team', pages: ['team/join', 'team/install', 'team/security', 'team/data'] },
+  {
+    id: 'team',
+    pages: ['team/join', 'team/install', 'team/security', 'team/data', 'team/audit', 'team/audit-checks', 'team/audit-gdpr'],
+  },
   {
     id: 'network',
     pages: [

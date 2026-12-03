@@ -151,6 +151,10 @@ Le service informatique impose aussi des réglages par ses propres outils, sans 
 - **Pour une même clé** : une borne (les harness permis, les modes permis) se croise, il reste ce que les deux permettent ; une valeur (l’adresse du proxy) du poste géré gagne.
 - **Il enrôle et borne** : `team.server` et `team.fingerprint` posent le serveur et l’empreinte de l’équipe de l’entreprise, `team.onlyThisServer` refuse tout autre serveur d’équipe, `servers.allowed` borne les serveurs joints. Le préremplissage de l’écran d’entrée dans l’équipe par ces valeurs est à venir ; le refus est en place.
 
+## L’audit vers un SIEM
+
+Le serveur et une machine de l’équipe écrivent, si l’équipe l’allume, un journal d’audit signé et chaîné vers son SIEM : qui entre, avec quels appareils, qui a eu quels droits, qui a changé une règle, qui a laissé un agent faire quoi. Jamais le contenu chiffré ni un secret. Voir [brancher un SIEM](team/audit), [recouper et vérifier l’audit](team/audit-checks) et [l’audit et le RGPD](team/audit-gdpr).
+
 ## Ce qui reste de confiance
 
 - **Le code d’Escouade sur chaque poste**, et ses mises à jour : c’est lui qui vérifie les signatures, les chaînes et les règles. Le code est ouvert.

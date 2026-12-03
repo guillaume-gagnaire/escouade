@@ -151,6 +151,10 @@ The IT department also imposes settings through its own tools, with no team serv
 - **For the same key**: a bound (the allowed harnesses, the allowed modes) is intersected, what both allow remains; a value (the proxy’s address) from the managed device wins.
 - **It enrolls and bounds**: `team.server` and `team.fingerprint` set the company’s team server and fingerprint, `team.onlyThisServer` refuses any other team server, `servers.allowed` bounds the servers reached. Prefilling the team entry screen with these values is coming; the refusal is in place.
 
+## The audit to a SIEM
+
+The server and a machine of the team write, if the team turns it on, a signed and chained audit log to its SIEM: who comes in, with which devices, who got which rights, who changed a rule, who let an agent do what. Never the encrypted content nor a secret. See [connect a SIEM](team/audit), [cross-check and verify the audit](team/audit-checks) and [the audit and the GDPR](team/audit-gdpr).
+
 ## What remains a matter of trust
 
 - **Escouade’s code on each device**, and its updates: it is what checks the signatures, the chains and the rules. The code is open.
