@@ -1572,6 +1572,8 @@ export interface Ticket {
   pushed?: BranchCi | null;
   /** The scheduled task that made it at one of its due times (ESC-448): « ⏱ programmée » on its card. */
   scheduled?: string;
+  /** « Déplacer » of « Envoyer sur un serveur… » (ESC-8): it went to that server, which launches it; « Sur {serveur} » here. */
+  sentTo?: { server: string; name: string; at: number } | null;
 }
 
 /** How often a scheduled task comes back (ESC-448). */

@@ -24,7 +24,7 @@ const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// A core without a window on a data folder of its own (the fake `claude`), its remote API served on a free port of
 /// 127.0.0.1, and the token of a device « Téléphone ».
-async fn served(name: &str) -> (PathBuf, Headless, Arc<RemoteApi>, String) {
+pub(crate) async fn served(name: &str) -> (PathBuf, Headless, Arc<RemoteApi>, String) {
     let (dir, data) = data(name);
     let h = Headless::start(data).unwrap();
     let api = h.serve_remote(0).await.unwrap();
@@ -59,7 +59,7 @@ async fn open(
 }
 
 /// A client of the remote API, as the tests drive it.
-struct Client {
+pub(crate) struct Client {
     ws: Ws,
     next: u64,
     /// What came and was not taken yet.
@@ -86,7 +86,7 @@ impl Client {
     }
 
     /// Connected, its handshake passed.
-    async fn connect(api: &RemoteApi, token: &str) -> Self {
+    pub(crate) async fn connect(api: &RemoteApi, token: &str) -> Self {
         let (c, welcome) = Self::hello(api, VERSION, token).await;
         assert!(matches!(welcome, ToClient::Welcome { .. }), "{welcome:?}");
         c
@@ -120,7 +120,7 @@ impl Client {
     }
 
     /// The command `cmd` called with `args`: its answer (the messages that came meanwhile kept).
-    async fn call(&mut self, cmd: &str, args: Value) -> ToClient {
+    pub(crate) async fn call(&mut self, cmd: &str, args: Value) -> ToClient {
         let id = self.next;
         self.next += 1;
         let Value::Object(args) = args else {
@@ -220,7 +220,7 @@ async fn project(c: &mut Client, dir: &Path) -> Value {
     .await
 }
 
-fn code_of(reply: &ToClient) -> Option<&str> {
+pub(crate) fn code_of(reply: &ToClient) -> Option<&str> {
     match reply {
         ToClient::Reply { code, .. } => code.as_deref(),
         ToClient::Refused { code, .. } => Some(code),
@@ -1000,7 +1000,7 @@ impl Client {
     }
 
     /// The command `cmd` called with `args` and a raw body, sent before it in parts, with `headers`.
-    async fn call_body(
+    pub(crate) async fn call_body(
         &mut self,
         cmd: &str,
         args: Value,

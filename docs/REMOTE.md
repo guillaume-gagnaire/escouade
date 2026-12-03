@@ -501,6 +501,11 @@ Elles agissent sur le cœur, quelle que soit la machine du client :
 - `project_team_hint_dismiss`
 - `project_team_pour`
 - `project_team_pour_preview`
+- `receive_board` : « Envoyer sur un serveur… » (ESC-8) : les tickets d’un poste faits sur ce serveur par leurs clés, comme ceux de l’utilisateur (son identité adoptée quand la sienne était tirée au hasard), leurs dépendances faites siennes ; d’un poste seulement, journalisé, jamais un outil MCP
+- `receive_bundle` : « Envoyer sur un serveur… » (ESC-8) : le bundle git d’un dépôt sans origin, en corps brut (60 Mo au plus), gardé jusqu’à son clone ; d’un poste seulement, journalisé
+- `receive_file` : « Envoyer sur un serveur… » (ESC-8) : un fichier joint d’un ticket arrivé, en corps brut (`x-ticket`, `x-file`), seulement un que le ticket liste et qui n’est pas encore là (20 Mo au plus) ; d’un poste seulement, journalisé
+- `receive_probe` : « Envoyer sur un serveur… » (ESC-8) : « Déjà sur {serveur} » (même origin, ou un projet que cet appareil a déjà envoyé), sinon le dossier où va le clone ; d’un poste seulement, journalisé
+- `receive_project` : « Envoyer sur un serveur… » (ESC-8) : le dépôt cloné avec les clés du serveur (son origin, sur sa branche) ou depuis un bundle, le projet fait avec les réglages du poste ; un accès refusé rendu comme tel, avec l’hôte ; d’un poste seulement, journalisé
 - `refine_workflows`
 - `refresh_repos`
 - `refresh_usage`
@@ -528,7 +533,13 @@ Elles agissent sur le cœur, quelle que soit la machine du client :
 - `search_conversations` · téléphone
 - `secrets_file` : les secrets des plugins gardés dans un fichier (ESC-499) : le fichier et le trousseau de la machine du cœur
 - `secrets_file_remove` : les secrets des plugins gardés dans un fichier (ESC-499) : le fichier et le trousseau de la machine du cœur
+- `send_bundle` : « Envoyer sur un serveur… » (ESC-8) : le dépôt d’un projet sans origin en bundle git (60 Mo au plus), en octets
+- `send_export` : « Envoyer sur un serveur… » (ESC-8) : le Kanban qui part, les colonnes choisies, ses tickets sans ce qui est du poste (agent, compte, intégration, PR, partage)
+- `send_file` : « Envoyer sur un serveur… » (ESC-8) : les octets d’un fichier joint d’un ticket qui part, un que le ticket liste seulement
+- `send_mark` : « Déplacer » (ESC-8) : chaque ticket envoyé est « Sur {serveur} » ici et ne se lance plus
 - `send_message` · téléphone
+- `send_plan` : « Envoyer sur un serveur… » (ESC-8) : ce que l’écran dit avant l’envoi (origin et branche, commits non poussés, tickets par colonne, réglages copiés, identité)
+- `send_push` : « Pousser d’abord » (ESC-8) : la branche du projet poussée sur son origin
 - `sent_file_bytes` · téléphone
 - `sent_files`
 - `server_update_start` : « Mettre à jour le serveur » (ESC-702) : le serveur posé à une version signée, jamais plus ancienne, redémarré au repos ; d’un poste seulement, jamais d’un téléphone
@@ -665,6 +676,7 @@ Elles agissent sur le cœur, quelle que soit la machine du client :
 - `ticket_set_target`
 - `ticket_share`
 - `ticket_start` · téléphone
+- `ticket_take_back` : « Reprendre ici » (ESC-8) : un ticket envoyé avec « Déplacer » est de nouveau du poste
 - `ticket_team_accept`
 - `ticket_team_assign`
 - `ticket_team_handoff`
@@ -1021,6 +1033,20 @@ La spec le décrit (« Le mode serveur › Les clés SSH du serveur »). Réglag
 ### Les harness d'un serveur (ESC-733, 2026-11-29) : la commande de son système et « Installer »
 
 L'accueil (`welcome.machine`) dit le système du serveur (`os` : `windows`, `mac`, `linux` ; absent d'un serveur d'avant, que la fenêtre prend pour un Linux). Réglages › Comptes et harness de l'espace d'un serveur montre donc la commande d'installation de ce système, même depuis un poste Windows (`src/lib/harness-install.svelte.ts`, `spaceOs`). « Installer » appelle `harness_install` (servie à un poste seulement : la portée `computer`, vérifiée encore dans la commande), qui lance la commande du manifeste du plugin, jamais un texte du client, sur la machine du cœur, dans son HOME, par PowerShell sous Windows et `sh -c` ailleurs, jamais en root ; sa sortie va dans un fichier des données que `harness_install_status` relit pendant qu'elle tourne. À la fin, le PATH du jour est relu et les versions oubliées : le harness est trouvé dans `~/.local/bin` ou `~/.npm-global/bin` du HOME du serveur sans réglage. Le journal `harness-installs.jsonl` garde chaque départ, refus et fin (quand, l'appareil, la commande, le plugin, l'état, le code). Repli : la même commande dans le terminal du conteneur (`docker exec -it -u escouade escouade bash`).
+
+### Envoyer un projet sur un serveur (ESC-8, 2026-12-03) : « Envoyer sur un serveur… »
+
+Un projet du poste et son Kanban passent sur un `escouade-server` en un geste, depuis le menu du projet (son nom dans la barre de titre, sa tuile du rail), dès qu'un serveur est connu et que la fenêtre est sur le poste. La spec le décrit (« Le mode serveur › Envoyer un projet sur un serveur ») ; la décision proposée est dans `.escouade/decisions`.
+
+- **Qui porte l'envoi** : la fenêtre (`src/lib/send-to-server.ts`, l'écran `SendToServerModal.svelte`). Elle lit le poste par son cœur (`send_plan`, `send_export`, `send_file`, `send_bundle`, `send_mark`, `send_push` : `src-tauri/src/sendproject.rs`) et parle au serveur par la connexion de son espace (`callIn` de `spaces.svelte.ts`, dans le tunnel), à ses commandes `receive_*` (`src-tauri/src/receiveproject.rs`). Aucun client Rust de plus : le transport des espaces porte déjà les corps bruts (trames `Body`, ESC-495), que `callIn` passe avec leurs en-têtes.
+- **Le dépôt** : le serveur clone l'adresse de `origin` sur la branche du poste, avec ses propres clés (`team_projects::clone_one`), dans son dossier des projets (`receive_probe` le propose, libre : `facturation-2` si `facturation` est pris) ; une branche jamais poussée prend la branche par défaut, et l'écran le dit avant. Un refus d'accès revient comme tel (`Arrived::NoAccess` : l'hôte, le port, ssh ou https, un hôte inconnu) : l'écran appelle alors les commandes des clés SSH du serveur (ESC-4 : `ssh_state`, `ssh_key_generate`, `ssh_host_scan`, `ssh_host_accept`), montre la clé publique et la page de la forge où la coller, puis « Réessayer ». Sans `origin`, le dépôt part en bundle git (`git bundle create --all`, 60 Mo au plus, sous les 64 Mo d'un corps de l'API), cloné puis sa remote retirée.
+- **Déjà sur {serveur}** : un projet du serveur dont `origin` a la même clé (`catalog::key` : hôte et chemin, quelle que soit sa forme, https ou ssh), ou celui que ce même appareil a envoyé en bundle (`received-projects.json` des données). L'écran propose « L'ouvrir » ou « Envoyer seulement le Kanban ».
+- **Le Kanban** : par l'API, jamais par des fichiers du dépôt. Les colonnes au choix (« Fait » décoché d'abord ; « En revue » va avec « À tester »). Chaque ticket part nettoyé de ce qui est du poste (son agent, son compte, son intégration, sa PR, son partage) et arrive comme un ticket du serveur, sans `shared` ni `team` : le pilote auto et le MCP du serveur le lancent. Ses clés sont gardées, la suite des numéros reprend après la plus haute ; un ticket dont la clé est déjà là n'est pas refait. Les dépendances (`after`) sont refaites avec les ids du serveur. Un ticket « En cours » arrive arrêté (bloqué, « Reprendre » le lance là-bas) ; son agent reste sur le poste. Les images et les fichiers joints suivent un par un, en corps brut ; au-delà de 20 Mo, ils restent sur le poste et l'écran le dit. Les tickets partagés par le dépôt (ESC-190) suivent par git, ceux d'une équipe restent avec elle : comptés à part.
+- **L'identité** : `receive_board` reçoit celle du poste (`user_id`, nom) ; le serveur la prend quand la sienne était vide ou tirée au hasard (pas celle de son propre e-mail git), pour que les tickets partagés y soient aussi « à moi ».
+- **Déplacer ou Copier** : « Déplacer » (par défaut) marque chaque ticket envoyé `sent_to` sur le poste : sa carte dit « Sur {serveur} », ni le pilote auto ni « Lancer » ni « Reprendre » ne le lancent plus, « Reprendre ici » le rend au poste (`ticket_take_back`). « Copier » ne marque rien.
+- **Ce qui suit encore** : ce qui est dans git (`.escouade.yml`, `.escouade/`) ; les réglages du projet gardés par le cœur (`sendproject::COPIED` : nom, couleur, tuile, harness, réglages du Kanban dont le modèle, parties, « Projet privé », worktrees et branches…), jamais l'id, le chemin, les comptes (`account`, `remoteControl`), les intégrations, le chef ni le logo. **Ne suivent pas**, et l'écran le dit en une ligne : les conversations et les agents du poste, les comptes, les secrets.
+- **Les permissions** : les douze commandes sont de la portée `computer` (`remoteapi/list.rs`) ; les `receive_*` la vérifient encore (`receiveproject::caller`) et journalisent chaque geste et chaque refus dans `received-projects.jsonl` des données. Aucun outil MCP n'envoie un projet ni un Kanban.
+- **Les essais** : Rust (`sendproject_tests` : le clone sur sa branche avec les réglages copiés, retrouvé par son origin, le refus d'accès puis la reprise, le bundle par l'API, le Kanban par l'API avec ses clés, critères, dépendances, joints et l'identité, lançable par le pilote auto, rien dans le dépôt, « Déplacer » et « Copier », les tickets partagés et les gros fichiers qui restent, un téléphone refusé et le journal, aucun outil MCP), Vitest (`src/components/servers/send-to-server.test.ts`), l'e2e `server-send.spec.ts`.
 
 ### Les espaces, MS-5 (ESC-539, 2026-11-18) : plusieurs serveurs dans un même Escouade
 

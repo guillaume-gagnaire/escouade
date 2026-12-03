@@ -2092,6 +2092,137 @@ pub async fn fs_browse(
     .map_err(err)
 }
 
+// ─── « Envoyer sur un serveur… » (ESC-8) ────────────────────────────────────────────────────────────────────────────
+// The computer's side (`send_*`): what the screen says and what leaves, carried by the window to the server's side
+// (`receive_*`), a computer's alone, journaled, never an MCP tool's.
+
+/// What the screen says before the send: the address and the branch, the commits not pushed, the tickets by column.
+#[tauri::command]
+pub async fn send_plan(core: CoreState<'_>, project_id: String) -> Res<crate::sendproject::Plan> {
+    core.send_plan(&project_id).await.map_err(err)
+}
+
+/// « Pousser d'abord »: the branch checked out pushed to its remote.
+#[tauri::command]
+pub async fn send_push(core: CoreState<'_>, project_id: String) -> Res<String> {
+    core.send_push(&project_id).await.map_err(err)
+}
+
+/// The Kanban as it leaves, the columns `parts` alone.
+#[tauri::command(async)]
+pub fn send_export(
+    core: CoreState,
+    project_id: String,
+    parts: Vec<crate::sendproject::Part>,
+) -> Res<crate::sendproject::Export> {
+    core.send_export(&project_id, &parts).map_err(err)
+}
+
+/// The bytes of a joined file (or image) of a ticket that leaves.
+#[tauri::command]
+pub async fn send_file(
+    core: CoreState<'_>,
+    project_id: String,
+    ticket_id: String,
+    file: String,
+) -> Res<tauri::ipc::Response> {
+    let core = core.inner().clone();
+    let bytes = tokio::task::spawn_blocking(move || core.send_file(&project_id, &ticket_id, &file))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(err)?;
+    Ok(tauri::ipc::Response::new(bytes))
+}
+
+/// The repository as a git bundle, for a project without `origin`.
+#[tauri::command]
+pub async fn send_bundle(core: CoreState<'_>, project_id: String) -> Res<tauri::ipc::Response> {
+    let bytes = core.send_bundle(&project_id).await.map_err(err)?;
+    Ok(tauri::ipc::Response::new(bytes))
+}
+
+/// « Déplacer »: the tickets sent are « Sur {serveur} » here and no longer start.
+#[tauri::command(async)]
+pub fn send_mark(
+    core: CoreState,
+    project_id: String,
+    ids: Vec<String>,
+    server: String,
+    name: String,
+) -> Res<u32> {
+    core.send_mark(&project_id, &ids, &server, &name)
+        .map_err(err)
+}
+
+/// « Reprendre ici »: a ticket sent with « Déplacer » is this board's again.
+#[tauri::command(async)]
+pub fn ticket_take_back(core: CoreState, id: String) -> Res<Ticket> {
+    core.ticket_take_back(&id).map_err(err)
+}
+
+/// « Déjà sur {serveur} », or where the clone goes. A computer's alone, journaled.
+#[tauri::command]
+pub async fn receive_probe(
+    core: CoreState<'_>,
+    origin: Option<String>,
+    source: String,
+    name: String,
+) -> Res<crate::receiveproject::Probe> {
+    core.receive_probe(origin.as_deref(), &source, &name)
+        .await
+        .map_err(err)
+}
+
+/// The repository cloned on this machine with its own keys (or from a bundle), the project made with the computer's
+/// settings; a refusal of access said with the host whose keys to set. A computer's alone, journaled.
+#[tauri::command]
+pub async fn receive_project(
+    core: CoreState<'_>,
+    incoming: crate::receiveproject::Incoming,
+) -> Res<crate::receiveproject::Arrived> {
+    core.receive_project(incoming, &test_clone_config())
+        .await
+        .map_err(err)
+}
+
+/// A git bundle of a computer's repository, its raw bytes: its handle. A computer's alone, journaled.
+#[tauri::command(async)]
+pub fn receive_bundle(core: CoreState, request: crate::remoteapi::Body) -> Res<String> {
+    let Some(bytes) = request.raw() else {
+        return Err(tr!(
+            "Le bundle vient brut, pas en JSON.",
+            "The bundle comes raw, not as JSON."
+        ));
+    };
+    core.receive_bundle(bytes).map_err(err)
+}
+
+/// The tickets of a computer's Kanban made here, as the user's own. A computer's alone, journaled.
+#[tauri::command(async)]
+pub fn receive_board(
+    core: CoreState,
+    project_id: String,
+    tickets: Vec<crate::sendproject::SentTicket>,
+    identity: crate::sendproject::Identity,
+) -> Res<crate::receiveproject::BoardArrived> {
+    core.receive_board(&project_id, tickets, identity)
+        .map_err(err)
+}
+
+/// A joined file of a ticket that arrived, its raw bytes (`x-ticket`, `x-file`). A computer's alone, journaled.
+#[tauri::command(async)]
+pub fn receive_file(core: CoreState, request: crate::remoteapi::Body) -> Res<()> {
+    let Some(bytes) = request.raw() else {
+        return Err(tr!(
+            "Le fichier vient brut, pas en JSON.",
+            "The file comes raw, not as JSON."
+        ));
+    };
+    let ticket = request.header("x-ticket").unwrap_or_default().to_string();
+    let file = request.header("x-file").unwrap_or_default().to_string();
+    core.receive_file(&ticket, &file, bytes).map_err(err)
+}
+
 /// « Cloner un dépôt » (ESC-538): `url` (https or ssh) cloned into `parent/folder` on the core's machine; the folder.
 #[tauri::command]
 pub async fn clone_repo(url: String, parent: String, folder: String) -> Res<String> {
@@ -2128,7 +2259,7 @@ pub async fn clone_start(
 
 /// The e2e's `-c` of git for a clone (a build of development): `insteadOf` toward a repository of the test's, so that an
 /// https address of no network is cloned from a folder; never in a release.
-fn test_clone_config() -> Vec<String> {
+pub(crate) fn test_clone_config() -> Vec<String> {
     if !cfg!(debug_assertions) {
         return Vec::new();
     }

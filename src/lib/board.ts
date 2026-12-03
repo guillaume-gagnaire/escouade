@@ -120,6 +120,8 @@ export function waitLabel(
   waiting: string[] = [],
   redTarget = false,
 ): string {
+  // Sent to a server with « Déplacer » (ESC-8): it runs there.
+  if (ticket.sentTo) return t('sendServer.cardHint', { server: ticket.sentTo.name });
   if (issue) return t('boardSettings.wait.targetBranch');
   if (waiting.length && !ticket.forced) return t('boardSettings.wait.after', { keys: keyList(waiting) });
   if (pause) return t('boardSettings.wait.pause');
@@ -195,6 +197,8 @@ export function canStart(
   // Another one's shared ticket (ESC-190) is launched by hand whatever the autopilot: it never starts it. One whose file
   // cannot be read never starts. Held by a red target (ESC-63), the autopilot starts none: « Lancer » does.
   if (ticket.shared?.problem) return false;
+  // Sent to a server with « Déplacer » (ESC-8): it runs there, never here.
+  if (ticket.sentTo) return false;
   // A teammate's text assigned to me (ESC-645): « Accepter » first.
   if (ticket.team?.toAccept) return false;
   // A ticket of the team the autopilot was not given (TS-6, C11-A: neither assigned to me nor « À faire » taken by this

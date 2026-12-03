@@ -262,6 +262,19 @@ Seul un poste appairé gère les clés : un téléphone ne les voit pas, et le s
 
 **La limite** : les agents tournent sous le même compte que le serveur, et git a besoin de ces clés. Ils peuvent donc les lire : aucune barrière ne leur ferme `~/.ssh`. Donne à chaque clé le moins de droits possible, une clé de déploiement par dépôt plutôt que la clé de ton compte.
 
+## Envoyer un projet et son Kanban sur ton serveur
+
+Un projet de ton poste passe sur le serveur en un geste : clic droit sur son nom dans le rail (ou clic sur son nom dans la barre de titre), puis « Envoyer sur un serveur… ». L’entrée n’apparaît que si un serveur est appairé.
+
+- **Le dépôt.** Le serveur clone `origin` sur ta branche courante, avec ses propres clés. S’il n’a pas accès au dépôt, l’écran le dit et t’aide sans terminal : génère une clé, copie sa clé publique, ouvre la page des clés de GitHub, GitLab, Bitbucket ou Codeberg, accepte l’hôte d’après son empreinte, puis « Réessayer ». Un dépôt sans `origin` part tel quel, en bundle git, jusqu’à 60 Mo.
+- **Ce qui n’est pas poussé.** Les commits pas encore poussés et les fichiers modifiés sont signalés avant l’envoi, avec « Pousser d’abord ». Les fichiers modifiés restent sur ton poste.
+- **Le Kanban.** Il passe par la connexion au serveur, jamais par des fichiers du dépôt. Coche les colonnes qui partent : À faire, En cours, À tester, et Fait si tu veux. Chaque ticket garde sa clé, ses critères, ses dépendances, ses images et ses fichiers joints (au-delà de 20 Mo, un fichier reste sur le poste, et l’écran le dit). Sur le serveur, les tickets sont les tiens : le pilote auto et les agents les lancent comme les autres. Un ticket « En cours » arrive arrêté, « Reprendre » le lance sur le serveur ; son agent reste sur ton poste.
+- **Déplacer ou copier.** « Déplacer » marque chaque ticket envoyé « Sur {serveur} » sur ton poste : il ne s’y lance plus, et son menu offre « Reprendre ici ». « Copier » laisse ton Kanban tel quel.
+- **Les réglages du projet.** Ils suivent : nom, couleur, Kanban, worktrees, commandes de lancement, harness… L’écran dit en une ligne ce qui reste : les comptes, les secrets comme `.env`, les agents en cours et leurs conversations. Les tickets partagés par le dépôt ou par l’équipe restent aussi là où ils sont.
+- **Déjà sur le serveur.** Si le serveur a déjà ce projet, l’écran affiche « Déjà sur {serveur} » et propose « L’ouvrir » ou « Envoyer seulement le Kanban ». Un ticket déjà envoyé n’est jamais doublé.
+
+Seul un poste appairé peut envoyer un projet : le serveur refuse un téléphone. Chaque réception est écrite dans `received-projects.jsonl`, dans les données du serveur. Aucun outil MCP ne le fait.
+
 ## Atteindre un réseau privé
 
 Si tes agents doivent joindre un git, un registre de paquets ou une API qu’on ne voit que dans le réseau d’une entreprise, derrière son VPN, deux voies : poser le serveur dans ce réseau (voir [Escouade dans le réseau de ton entreprise](private-network/company-server)), ou garder le serveur ici et faire installer chez l’entreprise un connecteur, qui ouvre une connexion sortante vers lui et ne laisse passer que les hôtes de sa liste (voir [le connecteur](private-network/connector)). Comment choisir : [Atteindre un réseau privé](private-network/introduction).

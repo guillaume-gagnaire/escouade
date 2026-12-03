@@ -55,6 +55,7 @@ import sshKeys from './sshKeys';
 import spaces from './spaces';
 import mobile from './mobile';
 import moves from './moves';
+import sendServer from './sendServer';
 import teamProjects from './teamProjects';
 import teamDocs from './teamDocs';
 import teamCosts from './teamCosts';
@@ -126,6 +127,7 @@ export const en = defineCatalog({
   spaces,
   mobile,
   moves,
+  sendServer,
   teamProjects,
   teamDocs,
   teamCosts,

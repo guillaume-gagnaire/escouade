@@ -964,6 +964,8 @@ export const api = {
   /** "Lancer": starts even with the autopilot off. */
   ticketStart: (id: string) => invoke<void>('ticket_start', { id }),
   ticketResume: (id: string) => invoke<void>('ticket_resume', { id }),
+  /** « Reprendre ici » (ESC-8): a ticket sent to a server with « Déplacer » is this board's again. */
+  ticketTakeBack: (id: string) => invoke<Ticket>('ticket_take_back', { id }),
   ticketApprove: (id: string) => invoke<void>('ticket_approve', { id }),
   ticketReject: (id: string, comment: string) => invoke<void>('ticket_reject', { id, comment }),
   ticketResolveConflict: (id: string) => invoke<void>('ticket_resolve_conflict', { id }),

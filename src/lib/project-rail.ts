@@ -1,7 +1,10 @@
 // The projects' rail (ESC-158, the 2.0 design): a tile per open project, on the left, as Slack's workspaces. What a
 // tile says of its project, the project's menu (its tile's right click, its name in the title bar) and its order.
 
+import { connection } from './connection.svelte';
 import { openProjectFolder } from './opener';
+import { servers } from './servers.svelte';
+import { windowSpace } from './transport';
 import { t } from './i18n';
 import { api } from './ipc';
 import type { MenuItem } from './menu.svelte';
@@ -136,6 +139,11 @@ export function dropProject(id: string, index: number) {
   if (list.some((p, i) => p.id !== app.projects[i].id)) setOrder(list);
 }
 
+/** « Envoyer sur un serveur… » is offered: the window is on this computer (its own projects), and a server is known. */
+export function canSendToServer(): boolean {
+  return !connection.server && !windowSpace && (servers.view?.servers.length ?? 0) > 0;
+}
+
 /** The project's menu: on its tile (with Monter and Descendre, the keyboard's way to reorder) and on its name above. */
 export function projectMenu(p: Project): MenuItem[] {
   const i = app.projects.findIndex((x) => x.id === p.id);
@@ -176,6 +184,19 @@ export function projectMenu(p: Project): MenuItem[] {
           app.toast(String(err), 'error'),
         ),
     },
+    // « Envoyer sur un serveur… » (ESC-8): a project of this computer, once a server is known.
+    ...(canSendToServer()
+      ? [
+          {
+            label: t('sendServer.menu'),
+            icon: 'server',
+            detail: t('sendServer.menuDetail'),
+            onClick: () => {
+              app.modal = { kind: 'sendServer', projectId: p.id };
+            },
+          } satisfies MenuItem,
+        ]
+      : []),
     { label: '', separator: true },
     { label: t('nav.rail.up'), icon: 'up', hint: t('nav.rail.upKey'), disabled: i <= 0, onClick: () => moveProject(p.id, -1) },
     {

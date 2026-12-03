@@ -262,6 +262,19 @@ Only a paired computer manages the keys: a phone doesn’t see them, and the ser
 
 **The limit**: agents run as the same account as the server, and git needs these keys. So they can read them: no fence keeps them out of `~/.ssh`. Give each key as few rights as you can, one deploy key per repository rather than your account’s key.
 
+## Send a project and its Kanban to your server
+
+A project on your computer moves to the server in one gesture: right-click its name in the rail (or click its name in the title bar), then “Send to a server…”. The entry only shows once a server is paired.
+
+- **The repository.** The server clones `origin` on your current branch, with its own keys. If it has no access, the screen says so and helps without a terminal: generate a key, copy its public key, open the keys page of GitHub, GitLab, Bitbucket or Codeberg, accept the host by its fingerprint, then “Try again”. A repository without `origin` goes as it is, as a git bundle, up to 60 MB.
+- **What isn’t pushed.** Commits not yet pushed and changed files are flagged before the send, with “Push first”. Changed files stay on your computer.
+- **The Kanban.** It goes over the connection to the server, never through files in the repository. Tick the columns that go: To do, In progress, To test, and Done if you like. Each ticket keeps its key, criteria, dependencies, images and attached files (above 20 MB, a file stays on the computer, and the screen says so). On the server, the tickets are yours: the autopilot and the agents start them like any other. A ticket “In progress” arrives stopped, and “Resume” starts it on the server; its agent stays on your computer.
+- **Move or copy.** “Move” marks each ticket sent “On {server}” on your computer: it no longer starts there, and its menu offers “Take back here”. “Copy” leaves your Kanban as it is.
+- **The project’s settings.** They follow: name, color, Kanban, worktrees, launch commands, harness… The screen says in one line what stays behind: the accounts, secrets such as `.env`, running agents and their conversations. Tickets shared through the repository or with the team also stay where they are.
+- **Already on the server.** If the server already has the project, the screen shows “Already on {server}” and offers “Open it” or “Send the Kanban only”. A ticket already sent is never doubled.
+
+Only a paired computer can send a project: the server refuses a phone. Each reception is written to `received-projects.jsonl`, in the server’s data. No MCP tool does it.
+
 ## Reach a private network
 
 If your agents must reach a git, a package registry or an API that can only be seen inside a company’s network, behind its VPN, two ways: put the server in that network (see [Escouade in your company’s network](private-network/company-server)), or keep the server here and have the company install a connector, which opens an outbound connection to it and lets through only the hosts of its list (see [the connector](private-network/connector)). How to choose: [Reach a private network](private-network/introduction).

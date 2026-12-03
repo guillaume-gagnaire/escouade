@@ -216,7 +216,7 @@ pub(crate) fn ticket_agent_options(
     (model, effort, mode)
 }
 
-fn ticket_not_found() -> anyhow::Error {
+pub(crate) fn ticket_not_found() -> anyhow::Error {
     anyhow!(tr!("ticket introuvable", "ticket not found"))
 }
 
@@ -1232,6 +1232,10 @@ impl Core {
         // A teammate's text assigned to this member waits for its « Accepter » (ESC-645): « Lancer » included.
         if let Some(why) = crate::teamboard::accept_refusal(&ticket) {
             bail!(why);
+        }
+        // Sent to a server (« Déplacer », ESC-8): launched there, never here, until « Reprendre ici ».
+        if let Some(to) = &ticket.sent_to {
+            bail!(crate::sendproject::sent_refusal(&to.name));
         }
         let project = ticket.project_id.clone();
         let engine = self.ticket_engine(&ticket);
@@ -3100,6 +3104,9 @@ impl Core {
             ));
         }
         let t = self.edit_ticket(id, |t| {
+            if let Some(to) = &t.sent_to {
+                bail!(crate::sendproject::sent_refusal(&to.name));
+            }
             if t.column != Column::Doing {
                 bail!(tr!(
                     "Ce ticket n'est pas en cours.",

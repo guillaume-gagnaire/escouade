@@ -109,6 +109,7 @@
   import TeamHandoffTakeModal from './components/board/TeamHandoffTakeModal.svelte';
   import ConnectionBand from './components/ConnectionBand.svelte';
   import ConnectServerModal from './components/servers/ConnectServerModal.svelte';
+  import SendToServerModal from './components/servers/SendToServerModal.svelte';
   import ServerScreen from './components/servers/ServerScreen.svelte';
   import { connection } from './lib/connection.svelte';
   import { loadServers, servers } from './lib/servers.svelte';
@@ -510,6 +511,8 @@
   <NewProjectModal />
 {:else if app.modal?.kind === 'connectServer'}
   <ConnectServerModal existing={app.modal.existing} />
+{:else if app.modal?.kind === 'sendServer'}
+  <SendToServerModal projectId={app.modal.projectId} />
 {:else if app.modal?.kind === 'settings'}
   <SettingsModal
     page={app.modal.page}

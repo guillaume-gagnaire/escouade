@@ -6,6 +6,7 @@ To write an entry: one or two short sentences, for a human reader. What they can
 
 ## [Unreleased]
 
+- Server mode: “Send to a server…”, in the project’s menu, moves a project of your computer and its Kanban to your server. The server clones the repository with its own keys (a refused access is fixed on the same screen), the tickets arrive with their criteria, dependencies and attached files, moved or copied, and the project’s settings follow.
 - On the phone, an agent no longer vanishes from the Agents tab: one whose account must sign in again waits for you, with where to do it on the computer, and those stopped or created within the hour stay “Resting”. Creating an agent opens its conversation at once.
 - Private project under Windows: the app ships, signed, `escouade-fence-run.exe`, the launcher that will run a fenced agent and all it starts under a restricted, low-integrity token, the other projects’ folders refused by Windows itself. It is not wired to the agents yet.
 - Server SSH keys: the first key generated is named `id_ed25519`, the one ssh offers by itself. A key of another name is linked to github.com or another host in one click (“Use for…”), and “Test” says why a key is refused: no key offered, or a key offered and refused, with its fingerprint. A refused clone gives the same diagnosis.

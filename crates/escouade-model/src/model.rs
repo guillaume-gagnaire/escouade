@@ -1955,6 +1955,22 @@ pub struct Ticket {
     /// its card says « ⏱ programmée » with a link to it. None for any other ticket.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub scheduled: Option<String>,
+    /// « Envoyer sur un serveur… » with « Déplacer » (ESC-8): this ticket went to a server's Kanban, which launches it
+    /// from now on. It no longer starts here (neither the autopilot nor « Lancer »); its card says « Sur {serveur} »
+    /// until « Reprendre ici ». None: this board's.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sent_to: Option<SentTo>,
+}
+
+/// Where a ticket went (« Déplacer », ESC-8): the server's space and its name as this computer knew it, and when.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct SentTo {
+    /// The server's id among this computer's servers.
+    pub server: String,
+    /// Its name, as the card says it.
+    pub name: String,
+    pub at: i64,
 }
 
 /// How often a scheduled task comes back (ESC-448).

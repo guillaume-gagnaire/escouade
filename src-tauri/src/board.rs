@@ -441,6 +441,8 @@ pub fn to_start(
             t.column == Column::Todo
                 && (t.forced || (s.autopilot && !waits(t) && !theirs(t) && given(t)))
         })
+        // Sent to a server (« Déplacer », ESC-8): that server launches it, never this board.
+        .filter(|t| t.sent_to.is_none())
         // A shared ticket whose file cannot be read, or hidden here, never starts (ESC-190).
         .filter(|t| {
             t.shared

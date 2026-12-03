@@ -101,6 +101,20 @@ escouade_command::commands! {
         commands::ssh_config_remove,
         commands::ssh_key_use_for,
         commands::ssh_test,
+        // « Envoyer sur un serveur… » (ESC-8): what leaves a computer (`send_*`) and what arrives on the server
+        // (`receive_*`, checked again by the commands, journaled); never an MCP tool's.
+        commands::send_plan,
+        commands::send_push,
+        commands::send_export,
+        commands::send_file,
+        commands::send_bundle,
+        commands::send_mark,
+        commands::ticket_take_back,
+        commands::receive_probe,
+        commands::receive_project,
+        commands::receive_bundle,
+        commands::receive_board,
+        commands::receive_file,
         commands::data_dir,
         // « Mode hors ligne » (ESC-596): the core's, whose flows stop, and the policy of its machine.
         commands::plugins_list,

@@ -197,13 +197,22 @@ let poller: ReturnType<typeof setInterval> | null = null;
 /** The requests already told, by space: a notification for a new one alone. */
 const told = new Map<string, Set<string>>();
 
-/** A command of the space `id`: the window's own transport when it is on it, this computer's core, or its connection. */
-export function callIn<T>(id: string, cmd: string, args?: Record<string, unknown>): Promise<T> {
-  if (id === currentId()) return invoke<T>(cmd, args);
-  if (id === HERE) return local<T>(cmd, args);
+/** The options of a call: the headers of a raw body. */
+export type CallOptions = { headers: Record<string, string> };
+
+/**
+ * A command of the space `id`: the window's own transport when it is on it, this computer's core, or its connection.
+ * `args` may be raw bytes, their headers in `options` (« Envoyer sur un serveur… », ESC-8: a bundle, a joined file).
+ */
+export function callIn<T>(id: string, cmd: string, args?: Record<string, unknown> | Uint8Array, options?: CallOptions): Promise<T> {
+  const a = args as Record<string, unknown> | undefined;
+  // The options only when there are some: a call of JSON goes as it always went.
+  const o: [CallOptions] | [] = options ? [options] : [];
+  if (id === currentId()) return invoke<T>(cmd, a, ...o);
+  if (id === HERE) return local<T>(cmd, a, ...o);
   const tr = transports.get(id);
   if (!tr) return Promise.reject(t('spaces.cut', { name: nameOf(id) }));
-  return tr.invoke<T>(cmd, args);
+  return tr.invoke<T>(cmd, a, ...o);
 }
 
 const nameOf = (id: string): string => spaceList().find((s) => s.id === id)?.name ?? id;

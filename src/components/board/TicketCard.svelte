@@ -453,6 +453,21 @@
         >{t('scheduled.card.mark')}</button
       >
     {/if}
+    {#if ticket.sentTo}
+      <!-- Sent to a server with « Déplacer » (ESC-8): it runs there, never here; « Reprendre ici » in its menu. -->
+      {@const to = ticket.sentTo}
+      <button
+        class="sent-mark"
+        data-sent-mark
+        use:tip={t('sendServer.cardHint', { server: to.name })}
+        onclick={(e) => {
+          e.stopPropagation();
+          menu.showAt(e.currentTarget as HTMLElement, [
+            { label: t('sendServer.takeBack'), icon: 'undo', onClick: () => void app.run(api.ticketTakeBack(ticket.id)) },
+          ]);
+        }}><Icon name="server" size={12} />{t('sendServer.card', { server: to.name })}</button
+      >
+    {/if}
     {#if isMine(ticket) && !ticket.shared?.gone}
       <!-- Shared with the team by this machine's user (ESC-190, choice 116): a discreet mark, its file in the tooltip. -->
       <span
@@ -987,6 +1002,25 @@
   .row {
     flex-wrap: wrap;
     gap: 6px;
+  }
+  /* « Sur {serveur} » (ESC-8): sent with « Déplacer », its menu takes it back. */
+  .sent-mark {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 0 6px;
+    border: none;
+    border-radius: 999px;
+    background: var(--raise);
+    color: var(--muted);
+    font: inherit;
+    font-size: 11px;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  .sent-mark:hover {
+    color: var(--text);
   }
   /* « ⏱ programmée » (ESC-448): the link to the task that made it. */
   .sched-mark {

@@ -372,6 +372,11 @@ mod server_tests;
 #[cfg(test)]
 mod server_update_tests;
 mod serverfolders;
+// « Envoyer sur un serveur… » (ESC-8): the computer's side (what leaves) and the server's (what arrives).
+mod receiveproject;
+mod sendproject;
+#[cfg(test)]
+mod sendproject_tests;
 // « Se connecter à un serveur » (ESC-537): the client of the server mode, its SSH tunnel and its pairing.
 mod parallel;
 #[cfg(test)]
