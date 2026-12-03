@@ -66,6 +66,10 @@ struct ProjectRow {
     efforts: Vec<String>,
     /// The accounts of its harness a new agent may go to (`create_agent`'s `account`): id, name.
     accounts: Vec<Value>,
+    /// The harnesses a tool may choose for its tickets and agents (`harness`, ESC-13): id, name, default (its own),
+    /// models, efforts and accounts; then those it may not, with why.
+    harnesses: Vec<Value>,
+    harnesses_refused: Vec<Value>,
 }
 
 /// A repository of a project of several, and its branch (ESC-169).
@@ -247,6 +251,7 @@ pub(super) async fn projects<R: Runtime>(
             None => Some(git::head_branch(&p.path).await),
         };
         let (engine, models, efforts) = super::act::harness_choices(core, &p);
+        let (harnesses, harnesses_refused) = super::act::harnesses_of(core, &p);
         let accounts = accounts::for_project_of(&core.settings.read(), p.engine(), &p)
             .accounts
             .iter()
@@ -255,6 +260,8 @@ pub(super) async fn projects<R: Runtime>(
             .collect();
         rows.push(ProjectRow {
             accounts,
+            harnesses,
+            harnesses_refused,
             engine: serde_json::to_value(engine).unwrap_or_default(),
             models,
             efforts,
@@ -506,6 +513,10 @@ struct TicketRow {
     agent: Option<String>,
     /// Why it no longer moves on by itself.
     blocked: Option<String>,
+    /// The harness it is set to (ESC-13): its id, or `auto` for its project's; and the one its agent runs on (its
+    /// agent's, a handover included, else the one it would start on).
+    harness: String,
+    engine: EngineId,
     /// The account (its name), the model and the effort it is set to (ESC-153): left out when
     /// « Auto ».
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -554,9 +565,24 @@ pub(super) fn tickets<R: Runtime>(
         .filter(|t| t.project_id == project.id && column.is_none_or(|c| t.column == c))
         .collect();
     kanban_order(&mut list);
+    let engines: HashMap<String, EngineId> = core
+        .agents
+        .read()
+        .values()
+        .map(|h| {
+            let rt = h.lock();
+            (rt.meta.id.clone(), rt.meta.engine)
+        })
+        .collect();
     let rows: Vec<TicketRow> = list
         .into_iter()
         .map(|t| TicketRow {
+            harness: super::act::harness_word(t.engine),
+            engine: t
+                .agent_id
+                .as_ref()
+                .and_then(|a| engines.get(a).copied())
+                .unwrap_or_else(|| core.ticket_engine(t)),
             id: t.id.clone(),
             key: t.key.clone(),
             title: t.title.clone(),
@@ -637,6 +663,10 @@ pub(crate) struct TicketView {
     /// Its other files, of any format, in its order: joined in its window or attached by the tools;
     /// its agent is given their paths with its first message, and `get_ticket_file` reads one.
     files: Vec<FileView>,
+    /// The harness it is set to (ESC-13): its id, or `auto` for its project's; and the one its agent runs on (its
+    /// agent's, a handover included, else the one it would start on).
+    harness: String,
+    engine: EngineId,
     /// The account its agents start on (its name, `auto`: the current account of its harness),
     /// and its id; the model and the effort (`auto`: the Kanban's, else the account's) (ESC-153).
     account: String,
@@ -792,6 +822,7 @@ pub(crate) fn ticket_view<R: Runtime>(core: &Core<R>, t: &Ticket) -> TicketView 
         .collect();
     let mut worktree = None;
     let mut agent_pr = None;
+    let mut engine = None;
     let agent = t.agent_id.as_ref().map(|id| {
         let Ok(h) = core.agent(id) else {
             return TicketAgent {
@@ -803,6 +834,7 @@ pub(crate) fn ticket_view<R: Runtime>(core: &Core<R>, t: &Ticket) -> TicketView 
         };
         let rt = h.lock();
         worktree = rt.meta.worktree.clone();
+        engine = Some(rt.meta.engine);
         agent_pr = rt
             .meta
             .prs
@@ -831,6 +863,8 @@ pub(crate) fn ticket_view<R: Runtime>(core: &Core<R>, t: &Ticket) -> TicketView 
         progress: t.progress.clone(),
         images: images::listed(&core.data.ticket_dir(&t.id), &t.images),
         files: files::listed(&core.data.ticket_dir(&t.id), &t.files),
+        harness: super::act::harness_word(t.engine),
+        engine: engine.unwrap_or_else(|| core.ticket_engine(t)),
         account: match t.account.as_str() {
             "" => AUTO.into(),
             id => account_name(core, id),

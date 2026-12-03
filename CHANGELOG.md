@@ -4,6 +4,10 @@ Les changements visibles d'Escouade, version par version. Les notes de la mise �
 
 Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. Ce qu'il voit ou peut faire de nouveau, et pourquoi c'est utile ; le détail (cas limites, réglages, noms de fichiers, outils, numéros de ticket) va dans la documentation, pas ici. Chaque entrée a sa traduction anglaise dans CHANGELOG.en.md, sous la même version et le même titre (`## [Unreleased]` pour `## [Non publié]`) : un test de la CI refuse une version sans elle.
 
+## [Non publié]
+
+- Un superviseur peut confier ses tickets et ses agents à plusieurs harness par le serveur MCP : il choisit Claude Code, Codex ou un autre par ticket, relit le choix, et sait ce que chaque projet permet, modèles, efforts et comptes compris. Les comptes en automatique gardent la relève sur quota. Merci à @yusufm99 (#49).
+
 ## [2.2.20] — 2026-11-28
 
 - Sur la toile du Workspace, « Masquer les inactifs » ne garde que les agents qui travaillent, attendent ou ont échoué, et la barre de zoom reste au-dessus des cartes. Merci à @OshOEz (#48).

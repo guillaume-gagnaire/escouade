@@ -4,6 +4,10 @@ Escouade's visible changes, version by version, in English. The notes of each Gi
 
 To write an entry: one or two short sentences, for a human reader. What they can now see or do, and why it helps; the details (edge cases, settings, file names, tools, ticket numbers) go in the documentation, not here. Each entry of CHANGELOG.md has its English one here, under the same version and the same heading (`## [Unreleased]` for `## [Non publié]`).
 
+## [Unreleased]
+
+- A supervisor can hand its tickets and agents to several harnesses through the MCP server: it picks Claude Code, Codex or another one per ticket, reads the choice back, and knows what each project allows, models, efforts and accounts included. Accounts on auto keep switching at the quota limit. Thanks to @yusufm99 (#49).
+
 ## [2.2.20] — 2026-11-28
 
 - On the Workspace canvas, “Hide idle” keeps only the agents that work, wait or failed, and the zoom bar stays above the cards. Thanks to @OshOEz (#48).

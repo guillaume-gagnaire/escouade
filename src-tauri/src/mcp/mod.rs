@@ -42,6 +42,8 @@ mod files;
 #[cfg(test)]
 mod files_tests;
 #[cfg(test)]
+mod harness_choice_tests;
+#[cfg(test)]
 mod harness_scope_tests;
 mod http;
 mod images;

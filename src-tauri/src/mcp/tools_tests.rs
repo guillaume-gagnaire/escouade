@@ -300,7 +300,18 @@ async fn the_projects_are_listed_with_their_branch_agents_and_tickets_by_column(
         put(&h, ticket(&p, key, key, column, 1));
     }
     let c = external(&h).await;
-    let projects = read(&c, "list_projects", json!({})).await;
+    let mut projects = read(&c, "list_projects", json!({})).await;
+    // The harnesses a tool may choose (ESC-13): Claude Code alone here, the others not found, each with why.
+    let row = projects[0].as_object_mut().unwrap();
+    let allowed = row.remove("harnesses").unwrap();
+    assert_eq!(allowed[0]["id"], "claude", "{allowed}");
+    assert_eq!(allowed.as_array().unwrap().len(), 1, "{allowed}");
+    let refused_list = row.remove("harnessesRefused").unwrap();
+    assert!(refused_list
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|r| !r["why"].as_str().unwrap().is_empty()));
     assert_eq!(
         projects[0],
         json!({
@@ -590,6 +601,9 @@ async fn the_tickets_of_a_project_are_listed_in_the_kanban_order() {
             "after": ["DEM-1"],
             "agent": null,
             "blocked": null,
+            // Its harness left to the project's, and the one it would start on (ESC-13).
+            "harness": "auto",
+            "engine": "claude",
         })
     );
     let doing = read(
@@ -697,6 +711,8 @@ async fn a_ticket_is_read_whole_by_its_key_in_any_case_or_its_id() {
         "progress": ["Fichier écrit"],
         "images": [],
         "files": [],
+        "harness": "auto",
+        "engine": "claude",
         "account": "auto",
         "model": "auto",
         "effort": "auto",
