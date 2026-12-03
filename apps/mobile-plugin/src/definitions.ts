@@ -1,3 +1,5 @@
+import type { PluginListenerHandle } from '@capacitor/core';
+
 /**
  * The API the mobile app's Svelte interface sees of its native side and its Rust (`crates/escouade-mobile`, MO-3 and
  * MO-4, `docs/MOBILE.md`): the pairing of a space, its keys kept by the system (Android Keystore, iOS Keychain), its
@@ -73,6 +75,23 @@ export interface EscouadeMobilePlugin {
   version(): Promise<{ version: string }>;
 
   /**
+   * The system's dictation, live (M9, MO-11): Android's `SpeechRecognizer` (offline preferred), iOS's speech recognizer
+   * (on the device when it supports it), with their partial results. Resolves once it listens: what it hears comes by
+   * the `heard` event, its end by `listenEnded`. The audio never reaches Escouade's core. The microphone (and, under iOS,
+   * the recognition) is asked the first time. Rejects with `NoDictation` (none on this phone, or refused).
+   */
+  listen(options: ListenOptions): Promise<void>;
+
+  /** Ends the listening under way: its last words come as `heard`, then `listenEnded`. Resolves even when none. */
+  stopListening(): Promise<void>;
+
+  /** What the dictation hears, as it hears it. */
+  addListener(eventName: 'heard', listener: (event: Heard) => void): Promise<PluginListenerHandle>;
+
+  /** The dictation ended: stopped, a silence, or an error of the system. */
+  addListener(eventName: 'listenEnded', listener: (event: ListenEnded) => void): Promise<PluginListenerHandle>;
+
+  /**
    * The system's dictation (M9, MO-5), on the device when it allows: Android's recognition sheet (offline preferred),
    * iOS's speech recognizer (on the device when it supports it). Resolves with what was heard, to read again before
    * it goes; the audio never reaches Escouade's core. Rejects with `Cancelled` (closed, or nothing heard) or
@@ -94,6 +113,27 @@ export interface EscouadeMobilePlugin {
 export interface DictateOptions {
   /** The language to hear (`fr-FR`, `en-US`): the app's. */
   lang: string;
+}
+
+export interface ListenOptions {
+  /** The language to hear (`fr-FR`, `en-US`): the app's. */
+  lang: string;
+}
+
+/**
+ * A phrase under way: `text` is all of it heard so far, and replaces the last `heard` that was not `final`. A `final`
+ * one is settled: the next `heard` begins another phrase.
+ */
+export interface Heard {
+  text: string;
+  final: boolean;
+}
+
+/** Why the dictation ended. */
+export type ListenEndReason = 'stopped' | 'silence' | 'error';
+
+export interface ListenEnded {
+  reason: ListenEndReason;
 }
 
 export interface Dictated {
@@ -223,7 +263,7 @@ export interface OpenedNotification {
 /**
  * The `code` of a rejected promise: the crate's error (`MobileError`), then the plugin's own: `NoTunnel`, `NoSpace`
  * (nothing kept of that space), `NoLock` (no screen lock), `Cancelled` (the lock or the dictation cancelled or failed),
- * `BadPairing` (not a QR code of Escouade's pairing), `NoDictation` (no dictation on this phone), `NoApp` (no app opens
+ * `BadPairing` (not a QR code of Escouade's pairing), `NoDictation` (no dictation on this phone, or the microphone refused), `NoApp` (no app opens
  * that file).
  */
 export type EscouadeMobileErrorCode =

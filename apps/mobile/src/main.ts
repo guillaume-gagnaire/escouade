@@ -8,7 +8,7 @@ import App from './App.svelte';
 import { applyAppearance, followSystemTheme, systemTheme } from './lib/appearance';
 import { barsFor, onBackButton, onForeground, platformOf } from './lib/native';
 import { forgetFiles } from './lib/act';
-import { back, followHistory, goTab, tabOf } from './lib/nav.svelte';
+import { back, followHistory, goTab, openSheet, tabOf } from './lib/nav.svelte';
 import { allSpaces } from './lib/paired';
 import { onSpacesChanged } from './lib/pairing.svelte';
 import { pauseSpaces, resumeSpaces, startSpaces } from './lib/phone-spaces.svelte';
@@ -49,6 +49,8 @@ onForeground((active) => {
 
 const asked = tabOf(location.hash);
 if (asked) goTab(asked);
+// `#nouveau-ticket`: « Nouveau ticket » opened at once (MO-11), the way to try it in development.
+if (location.hash === '#nouveau-ticket') openSheet('ticket');
 onBackButton(back);
 followHistory();
 

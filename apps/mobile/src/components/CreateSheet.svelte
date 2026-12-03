@@ -1,6 +1,6 @@
 <script lang="ts">
   // The sheet of the header's « + » (MO-1, MO-10, docs/MOBILE.md § 3.12): what the phone creates, a project on a server,
-  // an agent and its first message (MO-10: each opens its screen), a dictated ticket (MO-11, named, not offered yet).
+  // an agent and its first message (MO-10), a dictated ticket (MO-11): each opens its screen.
   // Below, the spaces of this phone (MO-4): « Retirer » one (the core asked to revoke it, then its keys
   // forgotten), « Appairer un espace ». The system's back, the scrim and « Fermer » close it.
   import { onMount } from 'svelte';
@@ -33,11 +33,11 @@
     closeSheet();
     openPairing();
   }
-  // « Nouveau projet » and « Nouvel agent » open their screen (MO-10); « Nouveau ticket » comes with MO-11.
-  const ITEMS: { icon: IconName; title: 'project' | 'agent' | 'ticket'; sheet: 'newProject' | 'newAgent' | null }[] = [
+  // « Nouveau projet » and « Nouvel agent » open their screen (MO-10), « Nouveau ticket » its own (MO-11).
+  const ITEMS: { icon: IconName; title: 'project' | 'agent' | 'ticket'; sheet: 'newProject' | 'newAgent' | 'ticket' }[] = [
     { icon: 'folder-plus', title: 'project', sheet: 'newProject' },
     { icon: 'agents', title: 'agent', sheet: 'newAgent' },
-    { icon: 'mic', title: 'ticket', sheet: null },
+    { icon: 'mic', title: 'ticket', sheet: 'ticket' },
   ];
 
   onMount(() => {
@@ -61,23 +61,15 @@
   </div>
   <ul>
     {#each ITEMS as item (item.title)}
-      <li class:go={item.sheet}>
-        {#if item.sheet}
-          <button type="button" class="it" onclick={() => openSheet(item.sheet!)}>
-            <span class="k"><Icon name={item.icon} size={18} /></span>
-            <span class="tx">
-              <span class="tt">{t(`mobile.create.${item.title}`)}</span>
-              <span class="ht">{t(`mobile.create.${item.title}Hint`)}</span>
-            </span>
-            <Icon name="right" size={16} />
-          </button>
-        {:else}
+      <li class="go">
+        <button type="button" class="it" onclick={() => openSheet(item.sheet)}>
           <span class="k"><Icon name={item.icon} size={18} /></span>
           <span class="tx">
             <span class="tt">{t(`mobile.create.${item.title}`)}</span>
-            <span class="ht">{t('mobile.create.ticketSoon')}</span>
+            <span class="ht">{t(`mobile.create.${item.title}Hint`)}</span>
           </span>
-        {/if}
+          <Icon name="right" size={16} />
+        </button>
       </li>
     {/each}
   </ul>

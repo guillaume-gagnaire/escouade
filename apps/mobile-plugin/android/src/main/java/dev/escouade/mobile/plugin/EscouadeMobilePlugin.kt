@@ -1,14 +1,18 @@
 package dev.escouade.mobile.plugin
 
+import android.Manifest
 import android.app.KeyguardManager
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.Bundle
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
+import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
 import android.util.Base64
 import androidx.activity.result.ActivityResult
 import androidx.biometric.BiometricManager
@@ -17,11 +21,14 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.fragment.app.FragmentActivity
 import com.getcapacitor.JSObject
+import com.getcapacitor.PermissionState
 import com.getcapacitor.Plugin
 import com.getcapacitor.PluginCall
 import com.getcapacitor.PluginMethod
 import com.getcapacitor.annotation.ActivityCallback
 import com.getcapacitor.annotation.CapacitorPlugin
+import com.getcapacitor.annotation.Permission
+import com.getcapacitor.annotation.PermissionCallback
 import java.io.File
 import java.security.KeyStore
 import java.util.concurrent.ConcurrentHashMap
@@ -48,7 +55,11 @@ import uniffi.escouade_mobile.openNotification as rustOpenNotification
  * up: allowBackup false, data_extraction_rules). The JavaScript passes a space's id, never a key.
  * The API is src/definitions.ts; a failure rejects with the crate's error as the code (`Forged`, `BadKey`…).
  */
-@CapacitorPlugin(name = "EscouadeMobile")
+@CapacitorPlugin(
+    name = "EscouadeMobile",
+    // The live dictation (M9, MO-11) hears through the microphone, asked the first time.
+    permissions = [Permission(strings = [Manifest.permission.RECORD_AUDIO], alias = "microphone")],
+)
 class EscouadeMobilePlugin : Plugin() {
     /** A space's way: its tunnel, or a proxy to its address. */
     private class Way(val tunnel: MobileTunnel?, val direct: MobileDirect?) {
@@ -326,6 +337,102 @@ class EscouadeMobilePlugin : Plugin() {
     @PluginMethod
     fun version(call: PluginCall) = call.resolve(JSObject().put("version", mobileVersion()))
 
+    // ---------- the live dictation (M9, MO-11) ----------
+
+    /** The dictation under way, on the main thread alone; `stopping` once the user ended it. */
+    private var recognizer: SpeechRecognizer? = null
+    private var stopping = false
+
+    /**
+     * The system's recognizer, offline preferred, with its partial results: each phrase heard comes as `heard`, then
+     * the recognizer listens again for the next, until the user stops it or a silence ends it. The audio stays on the
+     * phone's recognizer: nothing of it reaches Escouade's core.
+     */
+    @PluginMethod
+    fun listen(call: PluginCall) {
+        if (getPermissionState("microphone") != PermissionState.GRANTED) {
+            return requestPermissionForAlias("microphone", call, "microphoneAnswered")
+        }
+        startListening(call)
+    }
+
+    @PermissionCallback
+    private fun microphoneAnswered(call: PluginCall) {
+        if (getPermissionState("microphone") != PermissionState.GRANTED) return call.reject("microphone not allowed", "NoDictation")
+        startListening(call)
+    }
+
+    private fun startListening(call: PluginCall) {
+        val lang = call.getString("lang") ?: "fr-FR"
+        activity.runOnUiThread {
+            if (!SpeechRecognizer.isRecognitionAvailable(context)) return@runOnUiThread call.reject("no dictation on this phone", "NoDictation")
+            endRecognizer()
+            stopping = false
+            val r = SpeechRecognizer.createSpeechRecognizer(context)
+            recognizer = r
+            r.setRecognitionListener(hearing(r, lang))
+            r.startListening(recognition(lang))
+            call.resolve()
+        }
+    }
+
+    private fun recognition(lang: String) = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+        .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+        .putExtra(RecognizerIntent.EXTRA_LANGUAGE, lang)
+        .putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+        .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+        .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+
+    private fun hearing(r: SpeechRecognizer, lang: String) = object : RecognitionListener {
+        private fun first(b: Bundle?) = b?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
+        private fun heard(text: String, final: Boolean) {
+            if (text.isNotBlank()) notifyListeners("heard", JSObject().put("text", text).put("final", final))
+        }
+
+        override fun onPartialResults(partial: Bundle?) = heard(first(partial), false)
+        override fun onResults(results: Bundle?) {
+            heard(first(results), true)
+            // The next phrase, until the user ends it.
+            if (recognizer === r && !stopping) r.startListening(recognition(lang)) else ended("stopped")
+        }
+        override fun onError(error: Int) {
+            if (recognizer !== r) return
+            ended(
+                when {
+                    stopping -> "stopped"
+                    error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "silence"
+                    else -> "error"
+                },
+            )
+        }
+        override fun onReadyForSpeech(params: Bundle?) {}
+        override fun onBeginningOfSpeech() {}
+        override fun onRmsChanged(rmsdB: Float) {}
+        override fun onBufferReceived(buffer: ByteArray?) {}
+        override fun onEndOfSpeech() {}
+        override fun onEvent(eventType: Int, params: Bundle?) {}
+    }
+
+    private fun ended(reason: String) {
+        endRecognizer()
+        notifyListeners("listenEnded", JSObject().put("reason", reason))
+    }
+
+    private fun endRecognizer() {
+        recognizer?.let { it.cancel(); it.destroy() }
+        recognizer = null
+    }
+
+    /** The user ended it: the recognizer gives what it heard last (`onResults`), then ends. */
+    @PluginMethod
+    fun stopListening(call: PluginCall) {
+        activity.runOnUiThread {
+            stopping = true
+            val r = recognizer
+            if (r == null) call.resolve() else { r.stopListening(); call.resolve() }
+        }
+    }
+
     // ---------- the dictation (M9) and the files of a request (MO-5) ----------
 
     /**
@@ -385,6 +492,7 @@ class EscouadeMobilePlugin : Plugin() {
     }
 
     override fun handleOnDestroy() {
+        activity?.runOnUiThread { endRecognizer() }
         ways.keys.toList().forEach(::stop)
         super.handleOnDestroy()
     }

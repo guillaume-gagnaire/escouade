@@ -75,7 +75,7 @@ test('« Nouveau projet »: a repository cloned by the server, followed to ready
   await page.getByRole('button', { name: 'Créer' }).click();
   const menu = page.getByRole('dialog', { name: 'Créer' });
   await expect(menu.getByRole('button', { name: /Nouvel agent/ })).toBeVisible();
-  await expect(menu).toContainText('Bientôt sur le téléphone');
+  await expect(menu.getByRole('button', { name: /Nouveau ticket/ })).toBeVisible();
   await shot(page, info, 'creer');
   await menu.getByRole('button', { name: /Nouveau projet/ }).click();
 

@@ -9,7 +9,8 @@
 // The page on base + 1, the server on base + 2, the forward on base + 3 (without a base: 5174, then free ports).
 // `--demo`: agents stopped on a permission, a command of thirty lines, a question and a plan, and a request of the box
 // with its renders and its PDF (the fake `claude`, MO-5), for « À toi » and « Agents »; and a project whose Kanban has
-// two tickets « À tester » and one « À faire » (MO-7: open the page on #kanban). The server's data folder is a
+// two tickets « À tester » and one « À faire » (MO-7: open the page on #kanban; MO-11: #nouveau-ticket opens
+// « Nouveau ticket », where the keyboard writes what a phone would dictate). The server's data folder is a
 // temporary one, removed at the end.
 
 import { execFileSync, spawn } from 'node:child_process';

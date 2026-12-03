@@ -6,6 +6,9 @@ import {
   type Dictated,
   type EscouadeMobilePlugin,
   type FinishPairingOptions,
+  type Heard,
+  type ListenEndReason,
+  type ListenOptions,
   type LockState,
   type OpenFileOptions,
   type OpenedNotification,
@@ -24,7 +27,9 @@ import { b64, derive, unb64 } from './derive';
  * token derived as the native side derives it, WebCrypto here), and the token is kept in the page's storage and given in
  * the handshake (`TunnelStatus.token`): what the native side never does. The screen lock is the test's:
  * `window.__ESCOUADE_LOCK__` is `'ok'` (by default), `'cancel'` (the sheet cancelled) or `'none'` (no screen lock).
- * The dictation is the test's too (`window.__ESCOUADE_DICTATE__`: what the system hears; none, no dictation), and a file
+ * The live dictation is the test's too: with `window.__ESCOUADE_MIC__` true, `listen` listens, and the test speaks by
+ * `window.__ESCOUADE_SAY__(text, final)` and falls silent by `window.__ESCOUADE_SILENCE__()`; without it, no dictation.
+ * The one-shot dictation (MO-5) is the test's as well (`window.__ESCOUADE_DICTATE__`: what the system hears; none, no dictation), and a file
  * opened is downloaded by the browser, its name said in `window.__ESCOUADE_OPENED__`.
  */
 
@@ -42,6 +47,12 @@ declare global {
     __ESCOUADE_LOCK__?: 'ok' | 'cancel' | 'none';
     /** What the lock was asked, for the e2e (the reasons, in order). */
     __ESCOUADE_UNLOCKS__?: string[];
+    /** This browser has a dictation (the e2e's): `listen` listens. */
+    __ESCOUADE_MIC__?: boolean;
+    /** What the dictation hears now, while it listens (the e2e speaks). */
+    __ESCOUADE_SAY__?: (text: string, final?: boolean) => void;
+    /** The dictation falls silent: it ends as the system's does after a silence. */
+    __ESCOUADE_SILENCE__?: () => void;
     /** What the system's dictation hears, for the e2e; none: this browser has no dictation. */
     __ESCOUADE_DICTATE__?: string;
     /** The files opened, for the e2e (their names, in order). */
@@ -175,6 +186,28 @@ export class EscouadeMobileWeb extends WebPlugin implements EscouadeMobilePlugin
 
   async version(): Promise<{ version: string }> {
     return { version: 'escouade-mobile (web)' };
+  }
+
+  /** The dictation under way: the test speaks through the window's hooks. */
+  private listening = false;
+
+  async listen(_options: ListenOptions): Promise<void> {
+    if (typeof window === 'undefined' || !window.__ESCOUADE_MIC__) throw this.fail('no dictation in this browser', 'NoDictation');
+    this.listening = true;
+    window.__ESCOUADE_SAY__ = (text, final = false) => {
+      if (this.listening) this.notifyListeners('heard', { text, final } satisfies Heard);
+    };
+    window.__ESCOUADE_SILENCE__ = () => this.endListening('silence');
+  }
+
+  async stopListening(): Promise<void> {
+    this.endListening('stopped');
+  }
+
+  private endListening(reason: ListenEndReason): void {
+    if (!this.listening) return;
+    this.listening = false;
+    this.notifyListeners('listenEnded', { reason });
   }
 
   async dictate(_options: DictateOptions): Promise<Dictated> {
