@@ -396,6 +396,31 @@ fn recording(short: &str) -> PathBuf {
         .join(format!("{short}.jsonl"))
 }
 
+/// `v` with every `resetsAt` that is the first of a month at midnight UTC said as such: a plugin that is told no reset
+/// gives the first of the month after its reading (Copilot's credits), so the native's recording and the module's
+/// turn, read on different days, agree on what it is and not on the day (it broke on the first of December 2026).
+fn without_month_resets(v: &mut Value) {
+    match v {
+        Value::Object(o) => {
+            for (k, x) in o.iter_mut() {
+                let first_of_month = k == "resetsAt"
+                    && x.as_i64()
+                        .and_then(chrono::DateTime::from_timestamp_millis)
+                        .is_some_and(|d| {
+                            d.format("%d %H:%M:%S%.3f").to_string() == "01 00:00:00.000"
+                        });
+                if first_of_month {
+                    *x = json!("the first of a month");
+                } else {
+                    without_month_resets(x);
+                }
+            }
+        }
+        Value::Array(a) => a.iter_mut().for_each(without_month_resets),
+        _ => {}
+    }
+}
+
 /// `step` without its `turnModels`, which the native plugins did not have (ESC-662, ESC-691): each is checked against
 /// the `turn` that follows it, whose usage is their sum.
 fn without_turn_models(step: &mut Value) {
@@ -454,10 +479,15 @@ fn parity_of(h: &Harness) {
     let mut hosted = Hosted::start(wasm, Fetcher::new(h.id, &[], &net));
     let mut steps = transcript(&mut hosted, h);
     steps.iter_mut().for_each(without_turn_models);
+    steps.iter_mut().for_each(without_month_resets);
     let text = std::fs::read_to_string(recording(h.short)).expect("a recording of the native");
     let native: Vec<Value> = text
         .lines()
-        .map(|l| serde_json::from_str(l).unwrap())
+        .map(|l| {
+            let mut v = serde_json::from_str(l).unwrap();
+            without_month_resets(&mut v);
+            v
+        })
         .collect();
     for (a, b) in steps.iter().zip(&native) {
         assert_eq!(a, b);
