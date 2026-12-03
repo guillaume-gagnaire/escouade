@@ -4503,3 +4503,37 @@ async fn the_ssh_keys_are_a_computer_s_and_refused_to_a_phone_by_their_scope() {
     );
     h.stop();
 }
+
+// The harness of a ticket chosen by a client at a distance (ESC-38): the core judges it by the policies as it judges the
+// window's and the MCP server's choice, refused with who imposes it; the one allowed is made.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_client_at_a_distance_is_refused_a_ticket_on_a_harness_the_policies_take_out() {
+    let (dir, h, api, token) = served("remote-harness-policy").await;
+    let mut c = Client::connect(&api, &token).await;
+    c.ok("subscribe", json!({"channel": "__CHANNEL__:1"})).await;
+    let p = project(&mut c, &dir).await;
+    h.core.set_managed(crate::locks::Managed {
+        values: [(
+            crate::locks::HARNESSES.to_string(),
+            (json!(["claude"]), "test".to_string()),
+        )]
+        .into(),
+        warnings: Vec::new(),
+    });
+    let draft = |engine: &str| {
+        json!({ "projectId": p["id"], "draft": { "title": "Sur un harness", "engine": engine } })
+    };
+    match c.call("ticket_create", draft("codex")).await {
+        ToClient::Reply { error: Some(e), .. } => {
+            assert!(
+                e.to_string().contains("par la stratégie de ce poste"),
+                "{e:?}"
+            )
+        }
+        other => panic!("not refused: {other:?}"),
+    }
+    assert!(h.core.tickets.read().is_empty(), "nothing made");
+    let made = c.ok("ticket_create", draft("claude")).await;
+    assert_eq!(made["engine"], "claude", "{made}");
+    h.stop();
+}

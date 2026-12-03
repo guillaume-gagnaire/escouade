@@ -286,7 +286,7 @@ describe('the privacy page’s Markdown', () => {
     for (const lang of LANGS) {
       const text = source(lang).replace(/ /g, ' ');
       for (const fact of [
-        'GAGNAIRE DEVELOPPEMENT, SAS, 2 rue du Taillis, 33620 Cavignac',
+        'GAGNAIRE DEVELOPPEMENT, EURL, 2 rue du Taillis, 33620 Cavignac',
         '(mailto:guillaume@gagnaire.dev)',
         '6.1.a',
         'article 82',

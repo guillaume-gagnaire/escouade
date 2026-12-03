@@ -97,7 +97,7 @@ fn described(rt: &Arc<Runtime>, owner: &str, decl: Value) -> &'static ProcessEng
 }
 
 /// The fake ACP agent's harness, from its manifest alone.
-fn fake(name: &str) -> (Arc<Runtime>, &'static ProcessEngine) {
+pub(crate) fn fake(name: &str) -> (Arc<Runtime>, &'static ProcessEngine) {
     let (rt, _, _) = runtime(name);
     let decl = fake_manifest()["contributes"]["harnesses"][0].clone();
     let engine = described(&rt, OWNER, decl);

@@ -6,6 +6,7 @@ To write an entry: one or two short sentences, for a human reader. What they can
 
 ## [Unreleased]
 
+- The harness, the model and the effort a supervisor chooses through the MCP follow the policies of the device and of the team, and a private project’s accounts: what is forbidden is refused with who imposes it, as in the window.
 - Team server: the website’s documentation connects the audit to Splunk, Elastic, Microsoft Sentinel or Datadog, gives the rules that cross-check the server and the audit machine and how to verify an export, and the GDPR record of processing to copy with how to inform the works council. Splunk and Elastic are tried; Sentinel and Datadog remain to be tried.
 - Browser client: the view Plugins is on the rail of the server’s page. You install from the store, a git repository or a folder of the server there; the developer mode stays on your computer, and the page says so.
 - Server mode: “Send to a server…”, in the project’s menu, moves a project of your computer and its Kanban to your server. The server clones the repository with its own keys (a refused access is fixed on the same screen), the tickets arrive with their criteria, dependencies and attached files, moved or copied, and the project’s settings follow.
@@ -123,6 +124,10 @@ To write an entry: one or two short sentences, for a human reader. What they can
 - Device policies now cover everything an IT department can impose (proxy and certificates, plugins, private projects, voice, updates, models and effort, servers, outside MCP clients), and apply without a restart when it changes them. Escouade comes with its ADMX, an example MDM profile and a documentation page on how to deploy them.
 - An agent that reads a GitHub pull request now gets all of it: its description, its commits, its files and its discussion threads with their answers and their state. It is the first stone of the pull request view in Escouade.
 - Security: seven low findings of the 2.2.0 audit fixed. A harness’s plugin no longer writes through a link out of the agent’s folder nor a script beside its settings, a harness can no longer stop the app with an absurd message length, a plugin’s output is capped at its memory per turn, the tests’ variables are no longer read by the published app, the local servers cut a silent connection sooner, and the window and the website have stricter security policies.
+
+## [2.2.21] — 2026-12-03
+
+- A supervisor can hand its tickets and agents to several harnesses through the MCP server: it picks Claude Code, Codex or another one per ticket, reads the choice back, and knows what each project allows, models, efforts and accounts included. Accounts on auto keep switching at the quota limit. Thanks to @yusufm99 (#49).
 
 ## [2.2.20] — 2026-11-28
 

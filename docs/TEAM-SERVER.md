@@ -409,6 +409,7 @@ Le serveur garde le contenu en clair (chiffré sur son disque, et en TLS sur le 
 
 - Le Kanban d'un projet d'équipe montre les tickets de l'équipe. Un changement d'un collègue s'y voit en moins d'une seconde : le serveur le pousse par la WebSocket.
 - Un ticket peut rester **sur ce poste seulement** (« Ne pas partager ») : un brouillon, une note. Ce sont les tickets locaux d'aujourd'hui.
+- **Le harness, le compte, le modèle et l'effort d'un ticket** restent des choix du poste : ils ne partent pas dans le journal (`SHARED_FIELDS`), puisque chaque membre a ses harness et ses comptes. Choisis dans la fenêtre ou par le MCP (`harness`, ESC-38), ils passent par les stratégies imposées par l'équipe comme par celles du poste, et un ticket tenu par un collègue est refusé avec son nom.
 - La carte dit qui tient le ticket, et depuis quand ; « injoignable depuis 12 min » si son poste ne répond plus.
 - **Les clés des tickets.** Les tickets de l'équipe ont une numérotation commune, tirée d'un compteur du serveur. Le serveur ne voit que le compteur : le préfixe (`DEM`) est chiffré, et le poste forme la clé. Les `DEM-12@alice` d'aujourd'hui disparaissent. Les tickets importés gardent leur clé d'origine.
 

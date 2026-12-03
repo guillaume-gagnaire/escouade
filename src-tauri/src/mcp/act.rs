@@ -72,7 +72,7 @@ use crate::tickets::{
     comment_missing, only_todo_is_edited, ticket_agent_options, title_missing, Refusal, TicketDraft,
 };
 use serde::Serialize;
-use serde_json::json;
+use serde_json::{json, Value};
 use std::sync::Arc;
 
 /// The longest title a ticket made here has, in characters.
@@ -411,10 +411,20 @@ pub(super) async fn create_ticket(
     may_act_on(core, caller, &project.id)?;
     // The copies of the drafts the core does not move into the ticket go once the call is over.
     let mut drafted = Drafted::new(core);
-    // The model and the effort fit the harness that will carry them (ESC-248).
+    // The harness it is set on (ESC-13), one the project may use; the model and the effort fit the harness that will
+    // carry them (ESC-248).
+    let harness = harness_setting(core, &project, a.harness.as_deref())?;
     let account = account_setting(core, a.account.as_deref());
-    let on = carrier(core, &project, None, account.as_deref());
+    let on = carrier_on(core, &project, None, account.as_deref(), harness);
     let (model, effort) = model_and_effort(core, &on, a.model.as_deref(), a.effort.as_deref())?;
+    judge_choice(
+        core,
+        &project.id,
+        &on,
+        harness.is_some() || account.as_deref().is_some_and(|a| !a.is_empty()),
+        model.as_deref(),
+        effort.as_deref(),
+    )?;
     let draft = TicketDraft {
         title: title(&a.title)?,
         description: described(core, caller, a.description.as_deref().unwrap_or_default())?,
@@ -443,8 +453,8 @@ pub(super) async fn create_ticket(
             }
             _ => None,
         },
-        // The tools do not name a harness: the project's.
-        engine: None,
+        // Left out or auto: the project's.
+        engine: harness,
         account,
         model,
         effort,
@@ -508,6 +518,7 @@ pub(super) async fn update_ticket(
         && remove.is_empty()
         && add_files.is_empty()
         && remove_files.is_empty()
+        && a.harness.is_none()
         && a.account.is_none()
         && a.model.is_none()
         && a.effort.is_none()
@@ -515,8 +526,8 @@ pub(super) async fn update_ticket(
         && a.target.is_none()
     {
         return Err(ToolError::Failed(tr!(
-            "Rien à modifier : donne au moins un des champs title, description, criteria, after, addImages, removeImages, addFiles, removeFiles, account, model, effort, shared ou target.",
-            "Nothing to change: give at least one of the fields title, description, criteria, after, addImages, removeImages, addFiles, removeFiles, account, model, effort, shared or target."
+            "Rien à modifier : donne au moins un des champs title, description, criteria, after, addImages, removeImages, addFiles, removeFiles, harness, account, model, effort, shared ou target.",
+            "Nothing to change: give at least one of the fields title, description, criteria, after, addImages, removeImages, addFiles, removeFiles, harness, account, model, effort, shared or target."
         )));
     }
     // Shared or no longer, and nothing else (ESC-190): in any column.
@@ -528,6 +539,7 @@ pub(super) async fn update_ticket(
         && remove.is_empty()
         && add_files.is_empty()
         && remove_files.is_empty()
+        && a.harness.is_none()
         && a.account.is_none()
         && a.model.is_none()
         && a.effort.is_none()
@@ -572,9 +584,20 @@ pub(super) async fn update_ticket(
         None if edited => without_origin(&t.description).to_string(),
         None => t.description.clone(),
     };
+    let harness = harness_setting(core, &project, a.harness.as_deref())?;
     let account = account_setting(core, a.account.as_deref());
-    let on = carrier(core, &project, Some(&t), account.as_deref());
+    let on = carrier_on(core, &project, Some(&t), account.as_deref(), harness);
     let (model, effort) = model_and_effort(core, &on, a.model.as_deref(), a.effort.as_deref())?;
+    judge_choice(
+        core,
+        &project.id,
+        &on,
+        harness.is_some() || account.as_deref().is_some_and(|a| !a.is_empty()),
+        model.as_deref(),
+        effort.as_deref(),
+    )?;
+    // Moved to another harness: its model and its effort, of the one it leaves, go back to auto unless given.
+    let (model, effort) = moved_on(core, &t, harness, model, effort);
     let mut draft = TicketDraft {
         title: match &a.title {
             Some(new) => title(new)?,
@@ -601,8 +624,8 @@ pub(super) async fn update_ticket(
         // Its images and its files stay as they are unless a list is built below.
         images: None,
         files: None,
-        // Not the tools' to change either: the ticket keeps its harness.
-        engine: None,
+        // Left out: the ticket keeps its harness; an account of the one it leaves goes back to auto (the core).
+        engine: harness,
         account,
         model,
         effort,
@@ -697,14 +720,29 @@ pub(super) async fn start_ticket(
         return Err(ToolError::Refused(why));
     }
     // Before anything: a model or an effort that does not fit starts nothing, writes nothing.
-    let account = account_setting(core, a.account.as_deref());
     let project = project_of(core, &t.project_id)?;
-    let on = carrier(core, &project, Some(&t), account.as_deref());
+    let harness = harness_setting(core, &project, a.harness.as_deref())?;
+    let account = account_setting(core, a.account.as_deref());
+    let on = carrier_on(core, &project, Some(&t), account.as_deref(), harness);
     let (model, effort) = model_and_effort(core, &on, a.model.as_deref(), a.effort.as_deref())?;
+    judge_choice(
+        core,
+        &project.id,
+        &on,
+        harness.is_some() || account.as_deref().is_some_and(|a| !a.is_empty()),
+        model.as_deref(),
+        effort.as_deref(),
+    )?;
+    let (model, effort) = moved_on(core, &t, harness, model, effort);
+    // The ticket as it will start: on the harness chosen, if one is.
+    let chosen = Ticket {
+        engine: harness.unwrap_or(t.engine),
+        ..t.clone()
+    };
     // A ticket that left « À faire » is told so by the core.
     if t.column == Column::Todo {
         let project = project_of(core, &t.project_id)?;
-        let engine = core.ticket_engine(&t);
+        let engine = core.ticket_engine(&chosen);
         // Its harness off for the project (ESC-404): no tool turns it on, the user does.
         if let Some(why) = core.harness_refusal(engine, &project.id) {
             return Err(ToolError::Refused(why));
@@ -724,10 +762,19 @@ pub(super) async fn start_ticket(
         if let Err(e) = core.judge_mode(&project.id, crate::engine::by_id(engine), &mode) {
             return Err(ToolError::Refused(e.to_string()));
         }
-        // Set on an account (by this call or before), it waits for that one alone (ESC-153).
+        // Set on an account (by this call or before), it waits for that one alone (ESC-153). One of the harness it
+        // leaves goes back to auto.
+        let same_harness = !t.account.is_empty()
+            && accounts::find(&core.settings.read(), &t.account)
+                .is_some_and(|x| x.engine == engine);
+        let kept = if same_harness {
+            t.account.clone()
+        } else {
+            String::new()
+        };
         let pinned = Ticket {
-            account: account.clone().unwrap_or_else(|| t.account.clone()),
-            ..t.clone()
+            account: account.clone().unwrap_or(kept),
+            ..chosen.clone()
         };
         match core.pinned(&project, &pinned, engine) {
             Some(id) => {
@@ -790,7 +837,7 @@ pub(super) async fn start_ticket(
                 x.folder = folder.clone();
                 Ok(())
             })
-            .and_then(|_| core.ticket_start_on(&t.id, account, model, effort));
+            .and_then(|_| core.ticket_start_as(&t.id, harness, account, model, effort));
         // Refused: the ticket keeps its folder, and none is left made for it.
         if let Err(e) = started {
             let _ = core.edit_ticket(&t.id, |x| {
@@ -804,7 +851,7 @@ pub(super) async fn start_ticket(
         }
         folder
     } else {
-        core.ticket_start_on(&t.id, account, model, effort)
+        core.ticket_start_as(&t.id, harness, account, model, effort)
             .map_err(refusal)?;
         None
     };
@@ -823,7 +870,13 @@ pub(super) async fn start_ticket(
     let (model, effort, _) = ticket_agent_options(&started, &project.board, &defaults, &|_| true);
     // The model its harness runs it on (a harness other than Claude Code: its own, by default).
     let model = core.model_for(engine, model);
-    let mut answer = json!({ "key": started.key, "starting": true, "model": model });
+    let mut answer = json!({
+        "key": started.key,
+        "starting": true,
+        "harness": harness_word(started.engine),
+        "engine": engine,
+        "model": model,
+    });
     answer["folder"] = json!(folder.and_then(|id| {
         let p = core.project(&started.project_id).ok()?;
         p.agent_folders
@@ -836,6 +889,72 @@ pub(super) async fn start_ticket(
         answer["effort"] = json!(effort);
     }
     json(&answer)
+}
+
+/// The model and the effort of a ticket moved to another harness (ESC-13): those given, else auto, as its account
+/// goes back to auto (`Core::ticket_update`): a model of the harness it leaves is not one of the other's. Not moved:
+/// as given.
+fn moved_on(
+    core: &Core,
+    t: &Ticket,
+    harness: Option<Option<EngineId>>,
+    model: Option<String>,
+    effort: Option<String>,
+) -> (Option<String>, Option<String>) {
+    let Some(chosen) = harness else {
+        return (model, effort);
+    };
+    let now = core.ticket_engine(t);
+    let then = core.ticket_engine(&Ticket {
+        engine: chosen,
+        ..t.clone()
+    });
+    if now == then {
+        return (model, effort);
+    }
+    (
+        model.or_else(|| Some(String::new())),
+        effort.or_else(|| Some(String::new())),
+    )
+}
+
+/// The harness, the model and the effort a tool chooses for a ticket or an agent of the project `project_id` (ESC-38),
+/// judged by the policies of the device (a managed device's included) and of the project's team as the window's are
+/// judged when its agent starts (TS-11, TS-12, TS-15, ESC-520): refused before anything is written, with who imposes it,
+/// the key that refused it said to the audit of the project's team (AU-4), never what was asked. The harness `on`
+/// carries them is judged when the call chooses it (`harness`, or an account of it); a model or an effort when one is
+/// given (auto, empty, is the default, judged at the start).
+fn judge_choice(
+    core: &Core,
+    project_id: &str,
+    on: &Carrier,
+    chosen: bool,
+    model: Option<&str>,
+    effort: Option<&str>,
+) -> Result<(), ToolError> {
+    let locks = core.locks_for(project_id);
+    let engine = on.engine.as_str();
+    let judged = if chosen {
+        locks.check_engine(engine).map_err(|e| (crate::locks::HARNESSES, e))
+    } else {
+        Ok(())
+    }
+    .and_then(|()| match model.filter(|m| !m.is_empty()) {
+        Some(m) => locks
+            .check_model(engine, m)
+            .map_err(|e| (crate::locks::MODELS, e)),
+        None => Ok(()),
+    })
+    .and_then(|()| match effort.filter(|e| !e.is_empty()) {
+        Some(e) => locks
+            .check_effort(e)
+            .map_err(|e| (crate::locks::MAX_EFFORT, e)),
+        None => Ok(()),
+    });
+    judged.map_err(|(key, e)| {
+        core.audit_project(project_id, crate::teamaudit::lock_refused(&[key], "mcp"));
+        ToolError::Refused(format!("{e:#}"))
+    })
 }
 
 // ---------- the Kanban's settings ----------
@@ -1544,6 +1663,18 @@ pub(super) fn carrier(
     ticket: Option<&Ticket>,
     account: Option<&str>,
 ) -> Carrier {
+    carrier_on(core, project, ticket, account, None)
+}
+
+/// `carrier` on the harness the call chooses (`harness_setting`, ESC-13): Some(Some), that one; Some(None), auto,
+/// the project's; None, left out, as `carrier` finds it.
+fn carrier_on(
+    core: &Core,
+    project: &Project,
+    ticket: Option<&Ticket>,
+    account: Option<&str>,
+    harness: Option<Option<EngineId>>,
+) -> Carrier {
     let named = account
         .filter(|a| !a.is_empty())
         .or_else(|| ticket.map(|t| t.account.as_str()).filter(|a| !a.is_empty()))
@@ -1553,10 +1684,13 @@ pub(super) fn carrier(
         .as_deref()
         .and_then(|id| accounts::find(&settings, id))
         .map(|a| a.engine);
-    let engine = ticket
-        .and_then(|t| t.engine)
-        .or(of_account)
-        .unwrap_or(project.engine());
+    let engine = match harness {
+        Some(chosen) => chosen.unwrap_or(project.engine()),
+        None => ticket
+            .and_then(|t| t.engine)
+            .or(of_account)
+            .unwrap_or(project.engine()),
+    };
     drop(settings);
     // No account named, or of another harness: the one a new agent of the harness would go to.
     let account = named
@@ -1633,7 +1767,16 @@ pub(super) fn harness_choices(
     core: &Core,
     project: &Project,
 ) -> (EngineId, Vec<String>, Vec<String>) {
-    let on = carrier(core, project, None, None);
+    harness_choices_on(core, project, project.engine())
+}
+
+/// `harness_choices` for `engine`, one the project may use or not.
+fn harness_choices_on(
+    core: &Core,
+    project: &Project,
+    engine: EngineId,
+) -> (EngineId, Vec<String>, Vec<String>) {
+    let on = carrier_on(core, project, None, None, Some(Some(engine)));
     let efforts = crate::engine::by_id(on.engine)
         .efforts()
         .iter()
@@ -1652,6 +1795,111 @@ pub(super) fn harness_choices(
         }
     }
     (on.engine, ids, efforts)
+}
+
+/// The harnesses of the registry for `project`, as `list_projects` gives them (ESC-13): those a tool may choose
+/// (`harness` of `create_ticket`, `update_ticket`, `start_ticket`, `create_agent`), each with its models, its efforts
+/// and the accounts of it the project may use, then the others, each with why it is refused. Its models and its efforts
+/// are those the policies of the device and of the project's team leave (ESC-38): a tool is refused the others.
+pub(super) fn harnesses_of(
+    core: &Core,
+    project: &Project,
+) -> (Vec<Value>, Vec<Value>) {
+    let (mut allowed, mut refused) = (Vec::new(), Vec::new());
+    let locks = core.locks_for(&project.id);
+    for e in crate::engine::registry::all() {
+        let engine = e.id();
+        match core.harness_choice_refusal(engine, &project.id) {
+            None => {
+                let (_, models, efforts) = harness_choices_on(core, project, engine);
+                let models: Vec<String> = models
+                    .into_iter()
+                    .filter(|m| locks.check_model(engine.as_str(), m).is_ok())
+                    .collect();
+                let efforts: Vec<String> = efforts
+                    .into_iter()
+                    .filter(|x| locks.check_effort(x).is_ok())
+                    .collect();
+                let accounts: Vec<Value> =
+                    accounts::for_project_of(&core.settings.read(), engine, project)
+                        .accounts
+                        .iter()
+                        .filter(|a| a.active && a.engine == engine)
+                        .map(|a| json!({ "id": a.id, "name": accounts::name_in(i18n::ui(), a) }))
+                        .collect();
+                allowed.push(json!({
+                    "id": engine,
+                    "name": e.name(),
+                    "default": engine == project.engine(),
+                    "models": models,
+                    "efforts": efforts,
+                    "accounts": accounts,
+                }));
+            }
+            Some(why) => refused.push(json!({ "id": engine, "name": e.name(), "why": why })),
+        }
+    }
+    (allowed, refused)
+}
+
+/// The harness a tool names for a ticket or an agent of `project` (ESC-13): None when left out, Some(None) for `auto`
+/// or an empty one (the project's), else one the project may use, by its id or its name in any case. One it may not
+/// use is refused with why (`Core::harness_choice_refusal`); one unknown, with those it may.
+fn harness_setting(
+    core: &Core,
+    project: &Project,
+    asked: Option<&str>,
+) -> Result<Option<Option<EngineId>>, ToolError> {
+    let Some(asked) = auto_off(asked).map(str::trim) else {
+        return Ok(None);
+    };
+    if asked.is_empty() {
+        return Ok(Some(None));
+    }
+    let found = crate::engine::registry::all().into_iter().find(|e| {
+        e.id().as_str().eq_ignore_ascii_case(asked) || e.name().eq_ignore_ascii_case(asked)
+    });
+    let Some(e) = found else {
+        let (allowed, _) = harnesses_of(core, project);
+        let mut choices = vec!["auto".to_string()];
+        choices.extend(
+            allowed
+                .iter()
+                .filter_map(|h| h["id"].as_str().map(str::to_string)),
+        );
+        return Err(ToolError::Failed(tr!(
+            "Harness « {asked} » inconnu. Harness permis pour le projet {project} : {choices}.",
+            "Unknown harness “{asked}”. Harnesses the project {project} may use: {choices}.",
+            project = project.name,
+            choices = choices.join(", ")
+        )));
+    };
+    let engine = e.id();
+    if let Some(why) = core.harness_choice_refusal(engine, &project.id) {
+        // A harness the policies take out, said to the audit of the project's team (AU-4), as a model or an effort.
+        if core
+            .locks_for(&project.id)
+            .check_engine(engine.as_str())
+            .is_err()
+        {
+            core.audit_project(
+                &project.id,
+                crate::teamaudit::lock_refused(&[crate::locks::HARNESSES], "mcp"),
+            );
+        }
+        return Err(ToolError::Refused(tr!(
+            "{name} n’est pas permis pour le projet {project} : {why}",
+            "{name} may not be used for the project {project}: {why}",
+            name = e.name(),
+            project = project.name
+        )));
+    }
+    Ok(Some(Some(engine)))
+}
+
+/// What the tools say of a harness chosen (ESC-13): its id, or `auto` for the project's.
+pub(super) fn harness_word(chosen: Option<EngineId>) -> String {
+    chosen.map_or_else(|| "auto".to_string(), |e| e.as_str().to_string())
 }
 
 /// A model as its harness names it, one the window offers when it knows the list: for Claude Code
@@ -1781,54 +2029,39 @@ pub(super) async fn create_agent(
         )));
     }
     super::overseer::gate_text(core, caller, "", &project.id, message)?;
-    // An account of the project's harness it may use (ESC-153's checks), else the automatic choice.
+    // The harness it runs on (ESC-13): one the project may use, else the project's.
+    let harness = harness_setting(core, &project, a.harness.as_deref())?;
+    let engine = harness.flatten().unwrap_or(project.engine());
+    // An account of that harness it may use (ESC-153's checks), else the automatic choice.
     let account = account_setting(core, a.account.as_deref()).filter(|id| !id.is_empty());
     if let Some(id) = &account {
         let refusal = core
-            .reservation_refusal(&project.id, project.engine(), Some(id))
+            .reservation_refusal(&project.id, engine, Some(id))
             .or_else(|| {
-                accounts::ticket_refusal(&core.settings.read(), &project, project.engine(), id)
+                accounts::ticket_refusal(&core.settings.read(), &project, engine, id)
             });
         if let Some(e) = refusal {
             return Err(ToolError::Refused(format!("{e:#}")));
         }
     }
-    let on = carrier(core, &project, None, account.as_deref());
+    let on = carrier_on(core, &project, None, account.as_deref(), harness);
     let model = model(core, &on, auto_off(a.model.as_deref()))?;
     check_effort(core, &on, model.as_deref(), auto_off(a.effort.as_deref()))?;
     // Auto (empty) is no effort asked: its account's.
     let effort =
         effort_setting(i18n::ui(), auto_off(a.effort.as_deref()))?.filter(|e| !e.is_empty());
-    // The harness of the account it chose, the model and the effort it asked for: judged by the policies of the
-    // device and of the project's team (TS-11, TS-12, ESC-520) before anything is made, refused with who imposes it.
-    // An effort left to its account comes down under their ceiling (`create_agent_with`), as for any other creation.
-    {
-        let locks = core.locks_for(&project.id);
-        let engine = project.engine();
-        let judged = locks
-            .check_engine(engine.as_str())
-            .and_then(|()| {
-                model
-                    .as_deref()
-                    .map_or(Ok(()), |m| locks.check_model(engine.as_str(), m))
-            })
-            .and_then(|()| effort.as_deref().map_or(Ok(()), |e| locks.check_effort(e)));
-        if let Err(e) = judged {
-            // Said to the audit of the project's team (AU-4): the key that refused it, never what was asked.
-            let key = if locks.check_engine(engine.as_str()).is_err() {
-                crate::locks::HARNESSES
-            } else if effort
-                .as_deref()
-                .is_some_and(|e| locks.check_effort(e).is_err())
-            {
-                crate::locks::MAX_EFFORT
-            } else {
-                crate::locks::MODELS
-            };
-            core.audit_project(&project.id, crate::teamaudit::lock_refused(&[key], "mcp"));
-            return Err(ToolError::Refused(format!("{e:#}")));
-        }
-    }
+    // The harness it runs on or that of the account it chose, the model and the effort it asked for: judged by the
+    // policies of the device and of the project's team (TS-11, TS-12, ESC-520, ESC-38) before anything is made, refused
+    // with who imposes it. An effort left to its account comes down under their ceiling (`create_agent_with`), as for
+    // any other creation.
+    judge_choice(
+        core,
+        &project.id,
+        &on,
+        true,
+        model.as_deref(),
+        effort.as_deref(),
+    )?;
     match &account {
         // Asked for by name, it waits for that one alone.
         Some(id) => {
@@ -1836,7 +2069,7 @@ pub(super) async fn create_agent(
                 return Err(ToolError::Refused(why(core, &held)));
             }
         }
-        None => not_held(core, &project.id, project.engine())?,
+        None => not_held(core, &project.id, engine)?,
     }
     // One at a time from the count to the first message: two calls at once do not both find a
     // place free.
@@ -1866,6 +2099,7 @@ pub(super) async fn create_agent(
         .create_agent_with(
             &project.id,
             AgentOptions {
+                engine: harness.flatten(),
                 model,
                 effort,
                 isolated: a.worktree,
@@ -1905,6 +2139,7 @@ pub(super) async fn create_agent(
         .takes_effort(view.meta.engine, &view.meta.account, &view.meta.model)
         .then_some(view.meta.effort);
     let model = view.meta.model;
+    let ran_on = view.meta.engine;
     // Under its author's name, as every message from the server: not taken for the user's words.
     let origin = activity::caller_name(core, Some(caller));
     if let Err(e) = core
@@ -1920,6 +2155,8 @@ pub(super) async fn create_agent(
         "id": id,
         "name": name,
         "folder": folder_ref(core, &project.id, &id),
+        "harness": harness_word(harness.flatten()),
+        "engine": ran_on,
         "account": account,
         "model": model,
         "effort": effort,

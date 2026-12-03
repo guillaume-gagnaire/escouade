@@ -138,7 +138,7 @@ The id is drawn at random. It is derived from nothing about your machine or abou
 
 ## The controller
 
-GAGNAIRE DEVELOPPEMENT, SAS, 2 rue du Taillis, 33620 Cavignac, France, the publisher of Escouade (see the [legal notice](/en/legal/)). Contact: [guillaume@gagnaire.dev](mailto:guillaume@gagnaire.dev). A data protection officer is not required for this processing: there is none.
+GAGNAIRE DEVELOPPEMENT, EURL, 2 rue du Taillis, 33620 Cavignac, France, the publisher of Escouade (see the [legal notice](/en/legal/)). Contact: [guillaume@gagnaire.dev](mailto:guillaume@gagnaire.dev). A data protection officer is not required for this processing: there is none.
 
 ## Who receives the data
 

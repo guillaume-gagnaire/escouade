@@ -20,5 +20,13 @@
   },
   "devDependencies": {
     "vitest": "^5.1.0"
+  },
+  "overrides": {
+    "@mapbox/node-pre-gyp": {
+      "tar": "8.0.4"
+    },
+    "readdir-glob": {
+      "minimatch": "11.0.10"
+    }
   }
 }

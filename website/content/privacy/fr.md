@@ -138,7 +138,7 @@ L’identifiant est tiré au hasard. Il ne dérive de rien de ta machine ni de t
 
 ## Le responsable du traitement
 
-GAGNAIRE DEVELOPPEMENT, SAS, 2 rue du Taillis, 33620 Cavignac, France, éditeur d’Escouade (voir les [mentions légales](/legal/)). Contact : [guillaume@gagnaire.dev](mailto:guillaume@gagnaire.dev). Un délégué à la protection des données n’est pas obligatoire pour ce traitement : il n’y en a pas.
+GAGNAIRE DEVELOPPEMENT, EURL, 2 rue du Taillis, 33620 Cavignac, France, éditeur d’Escouade (voir les [mentions légales](/legal/)). Contact : [guillaume@gagnaire.dev](mailto:guillaume@gagnaire.dev). Un délégué à la protection des données n’est pas obligatoire pour ce traitement : il n’y en a pas.
 
 ## Qui reçoit les données
 

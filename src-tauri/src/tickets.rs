@@ -590,6 +590,11 @@ impl Core {
         }
         // Refused before a key is used up.
         let engine = d.engine.flatten().unwrap_or(project.engine());
+        // A harness given that the policies do not allow (TS-11), as `ticket_update` refuses it (ESC-38): the window, a
+        // client of the remote API and the MCP server alike.
+        if d.engine.flatten().is_some() {
+            self.locks_for(&project.id).check_engine(engine.as_str())?;
+        }
         let account = self.ticket_account(&project, engine, d.account.as_deref())?;
         let branch = self.ticket_branch(&project, &d.branch).await?;
         // Its own target (ESC-552), checked before a key is used up: empty for the board's.
@@ -1227,8 +1232,22 @@ impl Core {
         model: Option<String>,
         effort: Option<String>,
     ) -> Result<()> {
+        self.ticket_start_as(id, None, account, model, effort)
+    }
+
+    /// `ticket_start_on` on `engine` too (`start_ticket`'s `harness`, ESC-13): given, it is the ticket's harness from
+    /// now on (Some(None): its project's); an account of another harness it had goes back to « Auto », as the form
+    /// does.
+    pub(crate) fn ticket_start_as(
+        self: &Arc<Self>,
+        id: &str,
+        engine: Option<Option<EngineId>>,
+        account: Option<String>,
+        model: Option<String>,
+        effort: Option<String>,
+    ) -> Result<()> {
         // A project no account serves starts nothing, nor later on its own once one does.
-        let ticket = self.ticket(id)?;
+        let mut ticket = self.ticket(id)?;
         // A teammate's text assigned to this member waits for its « Accepter » (ESC-645): « Lancer » included.
         if let Some(why) = crate::teamboard::accept_refusal(&ticket) {
             bail!(why);
@@ -1237,8 +1256,19 @@ impl Core {
         if let Some(to) = &ticket.sent_to {
             bail!(crate::sendproject::sent_refusal(&to.name));
         }
+        let engine_set = engine;
+        if let Some(chosen) = engine_set {
+            ticket.engine = chosen;
+        }
         let project = ticket.project_id.clone();
         let engine = self.ticket_engine(&ticket);
+        // Its account, kept, of another harness than the one it now has: « Auto ».
+        let account = account.or_else(|| {
+            (!ticket.account.is_empty()
+                && accounts::find(&self.settings.read(), &ticket.account)
+                    .is_some_and(|a| a.engine != engine))
+            .then(String::new)
+        });
         let account = match account {
             Some(asked) => {
                 let p = self.project(&project)?;
@@ -1264,6 +1294,9 @@ impl Core {
                 ));
             }
             t.forced = true;
+            if let Some(chosen) = engine_set {
+                t.engine = chosen;
+            }
             if let Some(account) = account {
                 t.account = account;
                 t.account_lost = None;

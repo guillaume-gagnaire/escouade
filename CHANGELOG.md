@@ -6,6 +6,7 @@ Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. 
 
 ## [Non publié]
 
+- Le harness, le modèle et l’effort qu’un superviseur choisit par le MCP respectent les stratégies du poste et de l’équipe, et les comptes d’un projet privé : ce qui est interdit est refusé avec qui l’impose, comme dans la fenêtre.
 - Serveur d’équipe : la documentation du site branche l’audit sur Splunk, Elastic, Microsoft Sentinel ou Datadog, donne les règles qui recoupent le serveur et la machine d’audit et la façon de vérifier un export, et la fiche de registre RGPD à recopier avec l’information du CSE. Splunk et Elastic sont essayés ; Sentinel et Datadog restent à essayer.
 - Client navigateur : la vue Plugins est sur le rail de la page du serveur. Tu y installes depuis le store, un dépôt git ou un dossier du serveur ; le mode développeur reste sur ton poste, et la page le dit.
 - Mode serveur : « Envoyer sur un serveur… », dans le menu du projet, passe un projet du poste et son Kanban sur ton serveur. Le serveur clone le dépôt avec ses clés (un accès refusé se règle dans le même écran), les tickets arrivent avec leurs critères, dépendances et fichiers joints, déplacés ou copiés, et les réglages du projet suivent.
@@ -127,6 +128,10 @@ Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. 
 - Les stratégies du poste couvrent maintenant tout ce qu’un service informatique peut imposer (proxy et certificats, plugins, projets privés, voix, mises à jour, modèles et effort, serveurs, clients MCP extérieurs), et s’appliquent sans redémarrer quand il les change. Escouade est livré avec son ADMX, un profil MDM d’exemple et une page de la doc qui dit comment les déployer.
 - Un agent qui lit une PR de GitHub en a maintenant tout : sa description, ses commits, ses fichiers et ses fils de discussion avec leurs réponses et leur état. C’est la première pierre de la vue des PR dans Escouade.
 - Sécurité : sept constats faibles de l’audit de la 2.2.0 corrigés. Un plugin de harness n’écrit plus à travers un lien hors du dossier de l’agent ni un script à côté de ses réglages, un harness ne peut plus arrêter l’app par une longueur de message absurde, la sortie d’un plugin est plafonnée à sa mémoire par tour, les variables des tests ne sont plus lues par l’app publiée, les serveurs locaux coupent plus tôt une connexion muette, la fenêtre et le site ont des politiques de sécurité plus strictes.
+
+## [2.2.21] — 2026-12-03
+
+- Un superviseur peut confier ses tickets et ses agents à plusieurs harness par le serveur MCP : il choisit Claude Code, Codex ou un autre par ticket, relit le choix, et sait ce que chaque projet permet, modèles, efforts et comptes compris. Les comptes en automatique gardent la relève sur quota. Merci à @yusufm99 (#49).
 
 ## [2.2.20] — 2026-11-28
 

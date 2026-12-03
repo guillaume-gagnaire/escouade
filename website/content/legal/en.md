@@ -4,7 +4,7 @@ The legal information for this site and for the Escouade app: who publishes them
 
 ## Publisher
 
-This site is published by GAGNAIRE DEVELOPPEMENT, a société par actions simplifiée (SAS, a French simplified joint-stock company) with a share capital of €1,000, whose registered office is at 2 rue du Taillis, 33620 Cavignac, France.
+This site is published by GAGNAIRE DEVELOPPEMENT, an entreprise unipersonnelle à responsabilité limitée (EURL, a French single-member limited liability company) with a share capital of €1,000, whose registered office is at 2 rue du Taillis, 33620 Cavignac, France.
 
 - RCS Libourne 953 269 263
 - SIRET 953 269 263 00018
@@ -12,7 +12,7 @@ This site is published by GAGNAIRE DEVELOPPEMENT, a société par actions simpli
 
 ## Publication director
 
-Guillaume Gagnaire, president.
+Guillaume Gagnaire, managing director (gérant).
 
 ## Contact
 

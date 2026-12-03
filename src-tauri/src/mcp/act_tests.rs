@@ -303,6 +303,9 @@ async fn a_ticket_is_created_in_to_do_with_its_criteria_and_what_it_comes_after(
             "progress": [],
             "images": [],
             "files": [],
+            // Its harness left to the project's, and the one it would start on (ESC-13).
+            "harness": "auto",
+            "engine": "claude",
             // Its account, model and effort left to their default (ESC-153).
             "account": "auto",
             "model": "auto",
@@ -981,8 +984,13 @@ async fn an_agent_is_created_in_a_project_with_its_first_message_and_the_user_s_
     .await;
     let id = v["id"].as_str().unwrap().to_string();
     assert_eq!(v["name"], "agent-1");
-    assert_eq!(v.as_object().unwrap().len(), 6);
+    assert_eq!(v.as_object().unwrap().len(), 8);
     assert_eq!(v["folder"], serde_json::Value::Null);
+    // No harness asked: the project's (ESC-13).
+    assert_eq!(
+        (&v["harness"], &v["engine"]),
+        (&json!("auto"), &json!("claude"))
+    );
     // What it took, its account's defaults when nothing was asked.
     let took = h.agent(&id);
     assert_eq!(v["account"], "Principal");
@@ -4879,7 +4887,7 @@ async fn a_ticket_is_launched_with_a_model_and_an_effort_of_its_own_and_the_answ
     .await;
     assert_eq!(
         v,
-        json!({ "key": "DEM-1", "starting": true, "model": "opus", "effort": "max", "folder": null })
+        json!({ "key": "DEM-1", "starting": true, "harness": "auto", "engine": "claude", "model": "opus", "effort": "max", "folder": null })
     );
     let t = stored(&h, &a.id);
     assert_eq!((t.model.as_str(), t.effort.as_str()), ("opus", "max"));
@@ -4897,7 +4905,7 @@ async fn a_ticket_is_launched_with_a_model_and_an_effort_of_its_own_and_the_answ
     let v = read(&c, "start_ticket", json!({ "ticket": b.key })).await;
     assert_eq!(
         v,
-        json!({ "key": "DEM-2", "starting": true, "model": "sonnet", "effort": "medium", "folder": null })
+        json!({ "key": "DEM-2", "starting": true, "harness": "auto", "engine": "claude", "model": "sonnet", "effort": "medium", "folder": null })
     );
     let t = stored(&h, &b.id);
     assert_eq!((t.model.as_str(), t.effort.as_str()), ("", ""));
@@ -4940,7 +4948,7 @@ async fn a_ticket_is_launched_with_a_model_and_an_effort_of_its_own_and_the_answ
     .await;
     assert_eq!(
         v,
-        json!({ "key": "DEM-3", "starting": true, "model": "sonnet", "effort": "high", "folder": null })
+        json!({ "key": "DEM-3", "starting": true, "harness": "auto", "engine": "claude", "model": "sonnet", "effort": "high", "folder": null })
     );
     let t = stored(&h, &third.id);
     assert_eq!((t.model.as_str(), t.effort.as_str()), ("sonnet", ""));
@@ -4982,7 +4990,7 @@ async fn the_answer_of_start_ticket_has_no_effort_when_the_model_of_its_agent_ta
     .await;
     assert_eq!(
         v,
-        json!({ "key": "DEM-1", "starting": true, "model": "haiku", "folder": null })
+        json!({ "key": "DEM-1", "starting": true, "harness": "auto", "engine": "claude", "model": "haiku", "folder": null })
     );
     // The same for a Kanban on haiku, with a ticket that says nothing of its own.
     h.core
@@ -4998,7 +5006,7 @@ async fn the_answer_of_start_ticket_has_no_effort_when_the_model_of_its_agent_ta
     let v = read(&c, "start_ticket", json!({ "ticket": b.key })).await;
     assert_eq!(
         v,
-        json!({ "key": "DEM-2", "starting": true, "model": "haiku", "folder": null })
+        json!({ "key": "DEM-2", "starting": true, "harness": "auto", "engine": "claude", "model": "haiku", "folder": null })
     );
     for id in [&a.id, &b.id] {
         h.wait("its turn to end", |h| {

@@ -119,6 +119,57 @@ impl Core {
         }
     }
 
+    /// Why a tool of the MCP server may not choose `engine` for an agent or a ticket of the project `project_id`
+    /// (ESC-13), None when it may: what the menus « Harness » of the project offer without a question
+    /// (`engines_usable_in`), each reason said. A private project's harness not turned on yet is refused here: the
+    /// user turns it on, no tool does. The policies of the device (the managed device's included) and of the project's
+    /// team judge it as every start does (`Locks::check_engine`, TS-11, TS-15), and a private project that may go only
+    /// on an account reserved to it refuses a harness of which it has none (`accounts.reservation`, ESC-564), each with
+    /// who imposes it (ESC-38).
+    pub fn harness_choice_refusal(&self, engine: EngineId, project_id: &str) -> Option<String> {
+        let name = crate::engine::by_name(engine);
+        if !crate::engine::written(engine) {
+            return Some(crate::engine::absent_line(engine, crate::i18n::ui()));
+        }
+        if let Err(e) = self.locks_for(project_id).check_engine(engine.as_str()) {
+            return Some(format!("{e:#}"));
+        }
+        if !self.engine_plugged(engine) {
+            return Some(tr!(
+                "Le plugin de {name} est coupé ou n’est pas installé (Réglages › Plugins).",
+                "{name}’s plugin is off or not installed (Settings › Plugins).",
+                name = name
+            ));
+        }
+        if let Some(why) = self.harness_refusal(engine, project_id) {
+            return Some(why);
+        }
+        if !self.engine_found(engine) {
+            return Some(tr!(
+                "{name} n’est pas trouvé sur cet ordinateur (Réglages › Comptes et harness).",
+                "{name} is not found on this computer (Settings › Accounts and harnesses).",
+                name = name
+            ));
+        }
+        let settings = self.settings.read().clone();
+        if !crate::accounts::has_any(&settings, engine) {
+            return Some(format!("{:#}", crate::accounts::no_account_of(engine)));
+        }
+        if !crate::accounts::serves_any(&settings, engine, Some(project_id)) {
+            let project = self
+                .project(project_id)
+                .map_or_else(|_| project_id.to_string(), |p| p.name);
+            return Some(format!(
+                "{:#}",
+                crate::accounts::no_account(project_id, &project, engine)
+            ));
+        }
+        if let Some(e) = self.reservation_refusal(project_id, engine, None) {
+            return Some(format!("{e:#}"));
+        }
+        None
+    }
+
     /// `harness_refusal` as an error.
     pub(crate) fn check_harness_in(&self, engine: EngineId, project_id: &str) -> Result<()> {
         match self.harness_refusal(engine, project_id) {

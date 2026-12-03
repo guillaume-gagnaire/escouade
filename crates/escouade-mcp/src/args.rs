@@ -433,6 +433,10 @@ pub struct CreateTicketArgs {
     )]
     pub files: Option<Vec<FileArg>>,
     #[schemars(
+        description = "The harness its agents run on, by its id (claude, codex, opencode, copilot, cursor…: list_projects gives those the project may use, in harnesses, with their models, efforts and accounts), or auto for the project's. A harness the project may not use (its plugin off or not installed, its program not found, turned off for the project, a private project it is not turned on for, no account of it serving the project) is refused, with why. With account auto, its agents still go from one account of that harness to another at the usage limit. Leave it out for auto (the default)."
+    )]
+    pub harness: Option<String>,
+    #[schemars(
         description = "The account its agents start on, every time: its name (in any case) or its id, or auto (the default), the current account of the ticket's harness. Set on an account, its agents stay there: at its usage limit or past the threshold to change accounts, they wait for its reset. An account its project may not use is refused, with why."
     )]
     pub account: Option<String>,
@@ -559,6 +563,10 @@ pub struct UpdateTicketArgs {
     )]
     pub remove_files: Option<Vec<FileRef>>,
     #[schemars(
+        description = "The harness its agents run on, by its id (claude, codex, opencode, copilot, cursor…: list_projects gives those the project may use, in harnesses, with their models, efforts and accounts), or auto for the project's. A harness the project may not use (its plugin off or not installed, its program not found, turned off for the project, a private project it is not turned on for, no account of it serving the project) is refused, with why. With account auto, its agents still go from one account of that harness to another at the usage limit. Moved to another harness, its account, model and effort go back to auto unless given with it. Leave it out to keep it."
+    )]
+    pub harness: Option<String>,
+    #[schemars(
         description = "The account its agents start on, every time: its name (in any case) or its id, or auto, the current account of the ticket's harness. Set on an account, its agents stay there: at its usage limit or past the threshold to change accounts, they wait for its reset. An account its project may not use is refused, with why. Leave it out to keep it."
     )]
     pub account: Option<String>,
@@ -610,6 +618,10 @@ pub struct StartTicketArgs {
         description = "The ticket to launch: its key (like ATL-12, in any case) or its id."
     )]
     pub ticket: String,
+    #[schemars(
+        description = "The harness its agents run on, by its id (claude, codex, opencode, copilot, cursor…: list_projects gives those the project may use, in harnesses, with their models, efforts and accounts), or auto for the project's. A harness the project may not use (its plugin off or not installed, its program not found, turned off for the project, a private project it is not turned on for, no account of it serving the project) is refused, with why. With account auto, its agents still go from one account of that harness to another at the usage limit. It is the ticket's from then on; moved to another harness, its account, model and effort go back to auto unless given with it. Leave it out to leave it as it is."
+    )]
+    pub harness: Option<String>,
     #[schemars(
         description = "The account this ticket's agent starts on: its name (in any case) or its id, or auto for the current account of its harness. It is the ticket's from then on, as its model and effort are, and takes precedence over the one it had. Leave it out to leave it as it is."
     )]
@@ -879,6 +891,10 @@ pub struct CreateAgentArgs {
         description = "true: the agent works in a worktree of its own; false: in the project's folder. Leave it out to do as the project does by default."
     )]
     pub worktree: Option<bool>,
+    #[schemars(
+        description = "The harness the agent runs on, by its id (claude, codex, opencode, copilot, cursor…: list_projects gives those the project may use, in harnesses, with their models, efforts and accounts), or auto (the default) for the project's. A harness the project may not use is refused, with why; its model, effort and account are checked against it."
+    )]
+    pub harness: Option<String>,
     #[schemars(
         description = "The model, as the project's harness names it (sonnet, opus, haiku for Claude Code; gpt-6-luna… for Codex; list_projects gives its models). Leave it out for the default model."
     )]

@@ -165,6 +165,18 @@ test('the search ignores accents and case, marks what it found, and filters by l
   await expect(page.locator('.none')).toContainText('Aucun plugin ne répond');
   // « / » puts the cursor in the page's search.
   await page.goto('/search');
+  // The shortcut is the header's, listened once it is mounted, when Nuxt has hydrated the page: some milliseconds
+  // after `load`, where goto returns. A « / » pressed in between reaches no listener: the test raced the hydration
+  // (it lost 3 times in 5 on Nuxt 4.6.4 too, measured), and lost it each time in the CI on Nuxt 4.7 (ESC-36).
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          (document.querySelector('#__nuxt') as { __vue_app__?: { $nuxt?: { isHydrating?: boolean } } } | null)?.__vue_app__?.$nuxt
+            ?.isHydrating === false,
+      ),
+    )
+    .toBe(true);
   await page.keyboard.press('/');
   await expect(page.locator('.results-head input[name=q]')).toBeFocused();
 });

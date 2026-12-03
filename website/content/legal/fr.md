@@ -4,7 +4,7 @@ Les informations légales de ce site et de l’application Escouade : qui les é
 
 ## Éditeur
 
-Ce site est édité par GAGNAIRE DEVELOPPEMENT, société par actions simplifiée (SAS) au capital de 1 000 €, dont le siège social est au 2 rue du Taillis, 33620 Cavignac, France.
+Ce site est édité par GAGNAIRE DEVELOPPEMENT, entreprise unipersonnelle à responsabilité limitée (EURL) au capital de 1 000 €, dont le siège social est au 2 rue du Taillis, 33620 Cavignac, France.
 
 - RCS Libourne 953 269 263
 - SIRET 953 269 263 00018
@@ -12,7 +12,7 @@ Ce site est édité par GAGNAIRE DEVELOPPEMENT, société par actions simplifié
 
 ## Directeur de la publication
 
-Guillaume Gagnaire, président.
+Guillaume Gagnaire, gérant.
 
 ## Contact
 

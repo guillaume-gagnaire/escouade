@@ -48,5 +48,16 @@
     "typescript": "~6.0.3",
     "vitest": "^5.1.0",
     "vue-tsc": "^3.3.14"
+  },
+  "overrides": {
+    "@mapbox/node-pre-gyp": {
+      "tar": "8.0.4"
+    },
+    "readdir-glob": {
+      "minimatch": "11.0.10"
+    },
+    "@esbuild-kit/core-utils": {
+      "esbuild": "0.28.2"
+    }
   }
 }
