@@ -1,0 +1,774 @@
+<!doctype html>
+<!--
+  ESC-2 : l'équipe (2.3), trois directions. Maquette statique, rien n'est branché.
+  ?d=a|b|c, &theme=light, puis #entree (où commence « Partager »), #apercu (ce qui part, ce qui reste, avant de partager),
+  #fait (partagé : le commit de .escouade.yml et les fichiers figés), #equipe (les membres, leurs appareils, leurs rôles),
+  #reglages (les réglages de l'équipe, lisibles), #admin (coûts, journal, coupe-circuit) ou #inviter (l'invitation).
+  ?d=x#propose (un membre qui n'est pas administrateur propose) et ?d=x#accepter (l'administrateur accepte, dans « À toi ») :
+  communs aux trois.
+  La page prend la taille de la fenêtre du navigateur : 1440 × 900 ou 1024 × 728.
+  Jetons de src/app.css, polices de l'app (node_modules), icônes de src/lib/icons.ts (icons.js) ; données fictives (l'équipe
+  Acme sur team.acme.fr, ses membres, ses projets). Captures : node design/team-2-3/render.mjs
+-->
+<html lang="fr">
+<head>
+<meta charset="utf-8" />
+<title>ESC-2 · l'équipe</title>
+<link rel="stylesheet" href="../../node_modules/@fontsource-variable/inter/opsz.css" />
+<link rel="stylesheet" href="../../node_modules/@fontsource/jetbrains-mono/400.css" />
+<link rel="stylesheet" href="../../node_modules/@fontsource/jetbrains-mono/500.css" />
+<script src="icons.js"></script>
+<style>
+  /* Les jetons de src/app.css (sombre, puis clair). Teint du projet ouvert : --p, posé par la page. */
+  :root {
+    --p: oklch(0.72 0.12 250);
+    --frame: color-mix(in oklch, var(--p) 8%, #08090a);
+    --panel: color-mix(in oklch, var(--p) 4.5%, #0e0f11);
+    --raise: color-mix(in oklch, var(--p) 6%, #15161a);
+    --raise-2: color-mix(in oklch, var(--p) 6%, #1b1c20);
+    --well: color-mix(in oklch, var(--p) 2%, #0a0b0d);
+    --col: #050607;
+    --fg-rgb: 255, 255, 255;
+    --line: rgba(255, 255, 255, 0.075);
+    --line-2: rgba(255, 255, 255, 0.12);
+    --line-3: rgba(255, 255, 255, 0.2);
+    --hover: rgba(255, 255, 255, 0.045);
+    --text: #f7f8f8;
+    --soft: #d0d3d8;
+    --muted: #989da6;
+    --dim: #8f949e;
+    --text-ai: #e9ebee;
+    --brand: #35c1bd;
+    --teal-ink: oklch(0.86 0.08 190);
+    --run: oklch(0.79 0.15 155);
+    --wait: oklch(0.84 0.14 82);
+    --wait-bg: oklch(from var(--wait) l c h / 0.07);
+    --wait-line: oklch(from var(--wait) l c h / 0.32);
+    --del: oklch(0.74 0.14 22);
+    --del-bg: oklch(from var(--del) l c h / 0.08);
+    --del-line: oklch(from var(--del) l c h / 0.36);
+    --idle: #7a7f88;
+    --primary: #f2f3f4;
+    --on-primary: #08090a;
+    --code-fg: #d5d8dd;
+    --term: #0b0c0e;
+    --scrim: rgba(3, 4, 5, 0.66);
+    --shadow-float: 0 24px 64px -12px rgba(0, 0, 0, 0.75);
+    --mono: 'JetBrains Mono', ui-monospace, Consolas, monospace;
+    --side: 276px;
+    color-scheme: dark;
+  }
+  :root[data-theme='light'] {
+    --frame: color-mix(in oklch, var(--p) 7%, #f0f1f3);
+    --panel: color-mix(in oklch, var(--p) 2.5%, #fdfdfd);
+    --raise: color-mix(in oklch, var(--p) 4%, #f4f5f7);
+    --raise-2: color-mix(in oklch, var(--p) 5%, #eceef1);
+    --well: color-mix(in oklch, var(--p) 2.5%, #f6f7f9);
+    --col: #dcdee2;
+    --fg-rgb: 15, 17, 22;
+    --line: rgba(15, 17, 22, 0.09);
+    --line-2: rgba(15, 17, 22, 0.14);
+    --line-3: rgba(15, 17, 22, 0.24);
+    --hover: rgba(15, 17, 22, 0.045);
+    --text: #15171c;
+    --soft: #363a42;
+    --muted: #555a63;
+    --dim: #5c616a;
+    --text-ai: #1d2026;
+    --brand: oklch(0.52 0.09 190);
+    --teal-ink: oklch(0.47 0.08 190);
+    --run: oklch(0.48 0.13 155);
+    --wait: oklch(0.5 0.11 70);
+    --wait-bg: oklch(from var(--wait) l c h / 0.09);
+    --wait-line: oklch(from var(--wait) l c h / 0.4);
+    --del: oklch(0.5 0.18 25);
+    --del-bg: oklch(from var(--del) l c h / 0.07);
+    --del-line: oklch(from var(--del) l c h / 0.4);
+    --primary: #1b1d22;
+    --on-primary: #f7f8f8;
+    --code-fg: #24272e;
+    --term: #fbfbfc;
+    --scrim: rgba(24, 26, 32, 0.34);
+    --shadow-float: 0 24px 64px -12px rgba(15, 17, 22, 0.28);
+    color-scheme: light;
+  }
+  @media (max-width: 1100px) { :root { --side: 236px; } }
+  * { box-sizing: border-box; }
+  html { background: var(--frame); }
+  body { margin: 0; font: 13px/1.45 'Inter Variable', Inter, 'Segoe UI', system-ui, sans-serif; font-feature-settings: 'cv11', 'ss03';
+    font-variant-ligatures: none; color: var(--text); -webkit-font-smoothing: antialiased; overflow: hidden; background: var(--frame); }
+  p { margin: 0; }
+  h1, h2, h3 { margin: 0; text-wrap: balance; }
+  button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: default; }
+  svg.i { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+  .mono { font-family: var(--mono); font-size: 0.92em; letter-spacing: -0.01em; }
+  b .mono, h3 .mono { font-weight: 500; }
+  .muted { color: var(--muted); }
+  .ell { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  .sp { margin-left: auto; }
+  .tn { font-variant-numeric: tabular-nums; }
+  @media (max-width: 1100px) { .wide-only { display: none !important; } }
+  @media (min-width: 1101px) { .narrow-only { display: none !important; } }
+
+  /* ───────── La fenêtre (la coque de la 2.0) ───────── */
+  .win { width: 100vw; height: 100vh; display: grid; grid-template-columns: 52px var(--side) minmax(0, 1fr); grid-template-rows: 44px minmax(0, 1fr) 30px;
+    background: var(--frame); overflow: hidden; position: relative; }
+  .win.view { grid-template-columns: 52px minmax(0, 1fr); }
+  .tb { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; padding: 0 0 0 14px; color: var(--muted); min-width: 0; position: relative; }
+  .tb .logo { width: 22px; height: 22px; border-radius: 6px; background: #35c1bd; display: grid; place-items: center; color: #08090a; flex: none; }
+  .tb .lefts { display: flex; align-items: center; gap: 6px; min-width: 0; margin-left: 10px; flex: 0 1 auto; }
+  .tb .proj { display: inline-flex; align-items: center; gap: 8px; color: var(--text); font-weight: 600; white-space: nowrap; height: 30px; padding: 0 8px; border-radius: 8px; min-width: 0; }
+  .tb .proj.open { background: var(--raise-2); box-shadow: inset 0 0 0 1px var(--line-3); }
+  .tb .proj .sq { width: 8px; height: 8px; border-radius: 2.5px; background: var(--p); flex: none; }
+  .tb .proj .shr { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); font-weight: 550; font-size: 12px; }
+  .tb .search { margin: 0 auto; height: 30px; border-radius: 8px; background: var(--raise); box-shadow: inset 0 0 0 1px var(--line);
+    display: flex; align-items: center; gap: 8px; padding: 0 6px 0 11px; flex: 0 1 340px; min-width: 120px; }
+  .tb .search kbd { margin-left: auto; }
+  .tb .ed { display: inline-flex; gap: 7px; align-items: center; color: var(--soft); white-space: nowrap; }
+  .tb .wb { display: flex; }
+  .tb .wbtn { width: 46px; height: 44px; display: grid; place-items: center; color: var(--muted); }
+  kbd { font: 500 11px/1 'Inter Variable', Inter, sans-serif; padding: 3px 6px; border-radius: 5px; box-shadow: inset 0 0 0 1px var(--line-2); color: var(--muted); white-space: nowrap; }
+
+  .rail { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 6px 0 8px; min-height: 0; }
+  .rail .low { margin-top: auto; display: grid; gap: 6px; }
+  .rail .r-i { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; color: var(--muted); position: relative; flex: none; }
+  .rail .r-i.on { color: var(--text); background: var(--raise); box-shadow: inset 0 0 0 1px var(--line-2); }
+  .rail .r-i .badge { position: absolute; top: -4px; right: -6px; }
+  .rail .tplate { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; position: relative; flex: none; background: var(--raise-2);
+    box-shadow: inset 0 0 0 1px var(--line-2); font-weight: 720; font-size: 14px; color: var(--text); }
+  .rail .tplate.on { box-shadow: 0 0 0 2px var(--frame), 0 0 0 3.5px var(--brand); }
+  .rail .tplate .badge { position: absolute; top: -5px; right: -7px; }
+  .tile { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; font-weight: 700; font-size: 12px; color: #101114; position: relative; flex: none; }
+  .tile.cur { box-shadow: 0 0 0 2px var(--frame), 0 0 0 3.5px var(--p); }
+  .tile .wd { position: absolute; top: -3px; right: -3px; width: 10px; height: 10px; border-radius: 50%; background: var(--wait); box-shadow: 0 0 0 2px var(--frame); }
+  /* Un projet partagé : un coin de la tuile porte la plaque de l'équipe. */
+  .tile .tm { position: absolute; bottom: -4px; right: -5px; width: 15px; height: 15px; border-radius: 4.5px; display: grid; place-items: center; font-size: 8.5px; font-weight: 760;
+    background: var(--raise-2); color: var(--text); box-shadow: 0 0 0 2px var(--frame), inset 0 0 0 1px var(--line-3); }
+  .rail .sep { width: 22px; height: 1px; background: var(--line-2); flex: none; }
+  .badge { min-width: 18px; height: 16px; padding: 0 4px; border-radius: 8px; font-size: 10.5px; font-weight: 700; display: grid; place-items: center;
+    background: var(--wait); color: #1a1405; box-shadow: 0 0 0 2px var(--frame); font-variant-numeric: tabular-nums; }
+  :root[data-theme='light'] .badge { color: #fff; }
+
+  .side { min-width: 0; padding: 4px 10px 10px 10px; display: flex; flex-direction: column; gap: 4px; min-height: 0; }
+  .stabs { display: flex; gap: 2px; padding: 3px; border-radius: 10px; background: var(--raise); box-shadow: inset 0 0 0 1px var(--line); flex: none; }
+  .stabs span { flex: 1 1 auto; padding: 0 4px; display: inline-flex; justify-content: center; align-items: center; gap: 4px; height: 26px; border-radius: 7px; color: var(--muted);
+    font-weight: 550; font-size: 12px; white-space: nowrap; min-width: 0; }
+  .stabs span.on { background: var(--panel); color: var(--text); box-shadow: inset 0 0 0 1px var(--line-2), 0 1px 2px rgba(0, 0, 0, 0.18); }
+  .stabs .c { color: var(--dim); font-size: 11.5px; font-weight: 500; font-variant-numeric: tabular-nums; }
+  .new { display: flex; align-items: center; gap: 8px; height: 32px; margin: 8px 0 4px; padding: 0 8px 0 9px; color: var(--soft); font-weight: 550; flex: none; }
+  .new .plus { width: 20px; height: 20px; border-radius: 6px; display: grid; place-items: center; background: rgba(var(--fg-rgb), 0.07); box-shadow: inset 0 0 0 1px var(--line); }
+  .new kbd { margin-left: auto; }
+  .agent { border-radius: 11px; padding: 10px 12px; display: grid; gap: 3px; font-size: 12.5px; flex: none; }
+  .agent.on { background: var(--raise); box-shadow: inset 0 0 0 1px var(--line-2); }
+  .agent.wt { background: var(--wait-bg); box-shadow: inset 0 0 0 1px var(--wait-line); }
+  .agent .r { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .agent .n { font-weight: 620; }
+  .agent .key { color: var(--muted); font-size: 11.5px; font-weight: 550; white-space: nowrap; }
+  .agent .m { color: var(--muted); font-size: 12px; }
+  .agent.wt .m { color: var(--wait); }
+  .ring { width: 9px; height: 9px; border-radius: 50%; box-shadow: inset 0 0 0 1.6px var(--run); flex: none; }
+  .ring.wt { box-shadow: inset 0 0 0 1.6px var(--wait), 0 0 0 3px oklch(from var(--wait) l c h / 0.18); }
+  .ring.idle { box-shadow: inset 0 0 0 1.6px var(--idle); }
+  .side .foot { margin-top: auto; border-top: 1px solid var(--line); padding: 10px 6px 0; display: grid; gap: 8px; color: var(--muted); font-size: 12px; flex: none; }
+  .side .foot .r { display: flex; gap: 8px; align-items: center; min-width: 0; }
+  .main { min-width: 0; min-height: 0; background: var(--panel); border-radius: 12px 0 0 0; box-shadow: inset 0 0 0 1px var(--line); display: flex;
+    flex-direction: column; overflow: hidden; position: relative; }
+  .status { grid-column: 1 / -1; display: flex; align-items: center; gap: 16px; padding: 0 14px; color: var(--muted); font-size: 12px; white-space: nowrap; min-width: 0; }
+  .status b { color: var(--text); font-weight: 600; }
+  .dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; background: var(--idle); flex: none; }
+  .dot.ok { background: var(--run); } .dot.wt { background: var(--wait); } .dot.err { background: var(--del); }
+  .pdot { width: 8px; height: 8px; border-radius: 2.5px; flex: none; display: inline-block; }
+
+  /* ───────── Commun ───────── */
+  .btn { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 11px; border-radius: 8px; box-shadow: inset 0 0 0 1px var(--line-2);
+    color: var(--text); font-weight: 550; font-size: 12.5px; white-space: nowrap; background: rgba(var(--fg-rgb), 0.04); flex: none; }
+  .btn.sm { height: 26px; padding: 0 9px; font-size: 12px; border-radius: 7px; }
+  .btn.quiet { box-shadow: none; background: none; color: var(--muted); }
+  .btn.primary { background: var(--primary); color: var(--on-primary); box-shadow: none; }
+  .btn.primary kbd { color: inherit; box-shadow: inset 0 0 0 1px oklch(from var(--on-primary) l c h / 0.3); }
+  .btn.danger { color: var(--del); box-shadow: inset 0 0 0 1px var(--del-line); background: var(--del-bg); }
+  .btn.quiet.danger { box-shadow: none; background: none; }
+  .pill { display: inline-flex; align-items: center; gap: 5px; height: 21px; padding: 0 7px; border-radius: 6px; font-size: 11.5px; font-weight: 600;
+    white-space: nowrap; flex: none; color: var(--soft); box-shadow: inset 0 0 0 1px var(--line-2); }
+  .pill.wt { color: var(--wait); box-shadow: inset 0 0 0 1px var(--wait-line); background: var(--wait-bg); }
+  .pill.ok { color: var(--run); box-shadow: inset 0 0 0 1px oklch(from var(--run) l c h / 0.4); background: oklch(from var(--run) l c h / 0.07); }
+  .pill.err { color: var(--del); box-shadow: inset 0 0 0 1px var(--del-line); background: var(--del-bg); }
+  .pill.k { color: var(--muted); font-weight: 550; }
+  .seg { display: inline-flex; gap: 2px; padding: 2px; border-radius: 9px; background: rgba(var(--fg-rgb), 0.035); box-shadow: inset 0 0 0 1px var(--line); flex: none; }
+  .seg span { height: 26px; padding: 0 10px; border-radius: 7px; display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12.5px; font-weight: 550; white-space: nowrap; }
+  .seg span.on { background: var(--raise-2); color: var(--text); box-shadow: inset 0 0 0 1px var(--line-2); }
+  .field { height: 30px; border-radius: 7px; background: var(--well); box-shadow: inset 0 0 0 1px var(--line-2); display: flex; align-items: center; gap: 8px;
+    padding: 0 8px 0 10px; color: var(--muted); font-size: 12.5px; min-width: 0; }
+  .field.filled { color: var(--text); }
+  .field .ell { flex: 1; }
+  .hint { display: flex; align-items: center; gap: 6px; color: var(--dim); font-size: 11.5px; min-width: 0; }
+  .menu { position: absolute; z-index: 25; min-width: 270px; border-radius: 10px; background: var(--raise-2); box-shadow: inset 0 0 0 1px var(--line-2), var(--shadow-float); padding: 5px; display: grid; gap: 1px; }
+  .menu .mi { display: flex; align-items: center; gap: 9px; height: 30px; padding: 0 9px; border-radius: 7px; color: var(--soft); font-size: 12.5px; white-space: nowrap; }
+  .menu .mi.on { background: rgba(var(--fg-rgb), 0.07); color: var(--text); }
+  .menu .mi kbd { margin-left: auto; }
+  .menu .mi .tp { width: 18px; height: 18px; border-radius: 5px; font-size: 10px; }
+  .menu hr { border: 0; height: 1px; background: var(--line); margin: 4px 2px; }
+  .menu .mlab { padding: 6px 9px 3px; color: var(--dim); font-size: 11px; font-weight: 600; }
+  .modal-wrap { position: absolute; inset: 0; background: var(--scrim); display: grid; place-items: center; z-index: 30; padding: 24px; }
+
+  /* La plaque de l'équipe, un avatar, une case à cocher. */
+  .tp { width: 22px; height: 22px; border-radius: 6px; display: inline-grid; place-items: center; flex: none; background: var(--raise-2); box-shadow: inset 0 0 0 1px var(--line-3);
+    font-weight: 740; font-size: 11px; color: var(--text); }
+  .tp.lg { width: 40px; height: 40px; border-radius: 11px; font-size: 17px; }
+  .av { width: 26px; height: 26px; border-radius: 50%; display: inline-grid; place-items: center; flex: none; font-size: 10.5px; font-weight: 680; color: var(--text);
+    background: rgba(var(--fg-rgb), 0.08); box-shadow: inset 0 0 0 1px var(--line-2); }
+  .av.sm { width: 20px; height: 20px; font-size: 8.5px; }
+  .avs { display: inline-flex; }
+  .avs .av { box-shadow: 0 0 0 2px var(--frame), inset 0 0 0 1px var(--line-2); background: var(--raise-2); }
+  .avs .av + .av { margin-left: -6px; }
+  .chk { width: 15px; height: 15px; border-radius: 4px; box-shadow: inset 0 0 0 1.5px var(--line-3); display: inline-grid; place-items: center; flex: none; }
+  .chk.on { background: var(--primary); box-shadow: none; color: var(--on-primary); }
+  .switch { width: 30px; height: 18px; border-radius: 9px; background: var(--line-3); position: relative; flex: none; }
+  .switch::after { content: ''; position: absolute; top: 3px; left: 3px; width: 12px; height: 12px; border-radius: 50%; background: #fff; }
+  .switch.on { background: var(--brand); }
+  .switch.on::after { left: 15px; }
+
+  /* ── La conversation de fond ── */
+  .chead { display: flex; align-items: center; gap: 10px; padding: 12px 20px; border-bottom: 1px solid var(--line); min-width: 0; flex: none; }
+  .chead b { font-weight: 640; }
+  .chead .meta { color: var(--muted); font-size: 12px; display: inline-flex; gap: 8px; align-items: center; white-space: nowrap; min-width: 0; }
+  .conv { flex: 1; min-height: 0; overflow: hidden; padding: 20px 28px 0; }
+  .conv .col2 { width: min(720px, 100%); margin: 0 auto; display: grid; gap: 14px; }
+  .bubble-me { justify-self: end; max-width: 82%; padding: 9px 13px; border-radius: 12px 12px 4px 12px; background: var(--raise-2); box-shadow: inset 0 0 0 1px var(--line); }
+  .ai { color: var(--text-ai); line-height: 1.6; }
+  .tool { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12px; min-width: 0; }
+  .tool b { color: var(--soft); font-weight: 600; }
+  .composer { width: min(744px, calc(100% - 48px)); margin: 12px auto 14px; border-radius: 12px; background: var(--raise); box-shadow: inset 0 0 0 1px var(--line-2); padding: 10px 12px; display: grid; gap: 10px; flex: none; }
+  .composer .row { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12px; }
+  .composer .chip { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 8px; border-radius: 7px; box-shadow: inset 0 0 0 1px var(--line-2); color: var(--soft); white-space: nowrap; }
+  .composer .send { width: 28px; height: 28px; border-radius: 8px; background: var(--primary); color: var(--on-primary); display: grid; place-items: center; }
+
+  /* ───────── Le partage : commun aux trois, posé dans un dialogue (A), une page (B) ou une bulle (C) ───────── */
+  .dialog { width: min(640px, 100%); max-height: 100%; background: var(--panel); border-radius: 14px; box-shadow: inset 0 0 0 1px var(--line-2), var(--shadow-float);
+    display: grid; overflow: hidden; }
+  .cbody { padding: 20px 22px 16px; display: grid; gap: 14px; align-content: start; min-width: 0; }
+  .cbody h3 { font-size: 16px; font-weight: 640; letter-spacing: -0.01em; display: flex; gap: 10px; align-items: center; }
+  .cbody .acts, .pop .acts { display: flex; gap: 8px; align-items: center; border-top: 1px solid var(--line); padding-top: 14px; }
+  .oneline { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 5px 10px; padding: 10px 12px; border-radius: 10px; background: var(--raise); box-shadow: inset 0 0 0 1px var(--line);
+    font-size: 12.5px; color: var(--soft); align-items: baseline; }
+  .oneline b { font-weight: 620; color: var(--text); white-space: nowrap; display: inline-flex; gap: 6px; align-items: center; }
+  .plan { display: grid; gap: 0; }
+  .prow { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: 2px 10px; padding: 9px 0; border-top: 1px solid var(--line); align-items: center; }
+  .prow:first-child { border-top: 0; }
+  .prow .n { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; font-weight: 700; color: var(--muted); box-shadow: inset 0 0 0 1px var(--line-3); grid-row: span 2; }
+  .prow.done .n { background: oklch(from var(--run) l c h / 0.14); color: var(--run); box-shadow: none; }
+  .prow.run .n { box-shadow: inset 0 0 0 1.5px var(--brand); color: var(--teal-ink); }
+  .prow b { font-weight: 600; font-size: 12.5px; }
+  .prow .s { grid-column: 2; color: var(--muted); font-size: 12px; min-width: 0; }
+  .prow .r { grid-row: 1 / span 2; grid-column: 3; display: flex; gap: 6px; align-items: center; }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; grid-column: 2 / -1; margin-top: 6px; }
+  .chips > span { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 8px 0 6px; border-radius: 7px; box-shadow: inset 0 0 0 1px var(--line-2); font-size: 12px; color: var(--soft); white-space: nowrap; }
+  .chips > span.off { color: var(--dim); }
+  .who { display: flex; gap: 10px; align-items: center; font-size: 12.5px; color: var(--soft); flex-wrap: wrap; }
+  .who .sel { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 8px 0 10px; border-radius: 7px; box-shadow: inset 0 0 0 1px var(--line-2); background: var(--well); color: var(--text); font-weight: 550; }
+  .next { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; gap: 2px 12px; padding: 11px 12px; border-radius: 10px; background: var(--raise); box-shadow: inset 0 0 0 1px var(--line); align-items: center; }
+  .next .ic { grid-row: span 2; width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; background: var(--well); box-shadow: inset 0 0 0 1px var(--line); color: var(--soft); }
+  .next b { font-weight: 600; font-size: 12.5px; }
+  .next .s { grid-column: 2; color: var(--muted); font-size: 12px; min-width: 0; }
+  .next .r { grid-row: 1 / span 2; grid-column: 3; display: flex; gap: 6px; }
+  .diff { font-family: var(--mono); font-size: 11.5px; line-height: 1.6; color: var(--code-fg); background: var(--well); box-shadow: inset 0 0 0 1px var(--line); border-radius: 8px; padding: 8px 12px; white-space: pre; overflow: hidden; }
+  .diff .a { color: var(--run); }
+  .diff .d { color: var(--muted); }
+  .note { display: flex; gap: 8px; align-items: flex-start; color: var(--muted); font-size: 12px; line-height: 1.5; }
+  .note .i { margin-top: 2px; }
+
+  /* ───────── La page Équipe : commune dans son fond, posée dans une vue (A), les réglages (B) ou une fenêtre (C) ───────── */
+  .tview { flex: 1; min-height: 0; display: grid; grid-template-columns: 210px minmax(0, 1fr); }
+  @media (max-width: 1100px) { .tview { grid-template-columns: 176px minmax(0, 1fr); } }
+  .tnav { border-right: 1px solid var(--line); padding: 16px 10px; display: flex; flex-direction: column; gap: 1px; min-height: 0; }
+  .tnav .thead { display: flex; gap: 10px; align-items: center; padding: 0 6px 14px; min-width: 0; }
+  .tnav .thead b { font-size: 14px; font-weight: 660; display: block; }
+  .tnav .thead span { color: var(--muted); font-size: 11.5px; }
+  .tnav .g { color: var(--dim); font-size: 11px; font-weight: 600; padding: 14px 10px 5px; }
+  .tnav .it, .settings nav .it { display: flex; align-items: center; gap: 9px; padding: 0 10px; height: 29px; border-radius: 8px; color: var(--soft); font-size: 12.5px; font-weight: 550; white-space: nowrap; flex: none; }
+  .tnav .it.on, .settings nav .it.on { background: var(--raise); color: var(--text); box-shadow: inset 0 0 0 1px var(--line-2); }
+  .tnav .it .c, .settings nav .it .c { margin-left: auto; color: var(--dim); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+  .tnav .it .badge, .settings nav .it .badge { margin-left: auto; box-shadow: none; }
+  .tbody { padding: 18px 26px; display: flex; flex-direction: column; gap: 4px; min-width: 0; min-height: 0; overflow: hidden; }
+  .phead { display: flex; align-items: flex-start; gap: 12px; padding-bottom: 12px; border-bottom: 1px solid var(--line); margin-bottom: 2px; }
+  .phead h2 { font-size: 17px; font-weight: 640; }
+  .phead p { color: var(--muted); font-size: 12.5px; margin-top: 3px; max-width: 72ch; }
+  .phead .acts { margin-left: auto; display: flex; gap: 8px; flex: none; }
+  .sec { font-size: 12px; color: var(--muted); font-weight: 600; margin: 14px 0 2px; display: flex; gap: 8px; align-items: center; }
+  .mrow { display: grid; grid-template-columns: 30px minmax(0, 1.3fr) minmax(0, 1fr) 128px auto; gap: 2px 12px; padding: 9px 0; border-top: 1px solid rgba(var(--fg-rgb), 0.05); align-items: center; }
+  .mrow:first-of-type { border-top: 0; }
+  .mrow .av { grid-row: span 2; }
+  .mrow b { font-weight: 610; font-size: 13px; display: flex; gap: 7px; align-items: center; min-width: 0; }
+  .mrow .s { grid-column: 2; color: var(--muted); font-size: 12px; min-width: 0; }
+  .mrow .devs { grid-column: 3; grid-row: 1 / span 2; display: grid; gap: 2px; color: var(--soft); font-size: 12px; min-width: 0; }
+  .mrow .devs span { display: flex; gap: 6px; align-items: center; min-width: 0; }
+  .mrow .devs .muted { color: var(--dim); }
+  .mrow .role { grid-column: 4; grid-row: 1 / span 2; }
+  .mrow .acts { grid-column: 5; grid-row: 1 / span 2; display: flex; gap: 6px; }
+  .rsel { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 7px 0 9px; border-radius: 7px; box-shadow: inset 0 0 0 1px var(--line-2); font-size: 12px; font-weight: 550; color: var(--soft); white-space: nowrap; }
+  .rsel.ro { box-shadow: none; padding-left: 0; color: var(--muted); }
+  .wrow { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; gap: 2px 12px; padding: 9px 12px; border-radius: 10px; align-items: center; margin-top: 4px; }
+  .wrow.wt { background: var(--wait-bg); box-shadow: inset 0 0 0 1px var(--wait-line); }
+  .wrow.k { box-shadow: inset 0 0 0 1px var(--line); }
+  .wrow .ic { grid-row: span 2; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; color: var(--muted); box-shadow: inset 0 0 0 1px dashed var(--line-3); border: 1px dashed var(--line-3); }
+  .wrow b { font-weight: 600; font-size: 12.5px; }
+  .wrow.wt b { color: var(--wait); }
+  .wrow .s { grid-column: 2; color: var(--muted); font-size: 12px; }
+  .wrow .acts { grid-row: 1 / span 2; grid-column: 3; display: flex; gap: 6px; }
+  .srow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 20px; padding: 10px 0; border-top: 1px solid rgba(var(--fg-rgb), 0.05); align-items: center; }
+  @media (max-width: 1100px) { .srow { padding: 8px 0; } }
+  .srow b { font-weight: 600; font-size: 12.5px; display: flex; gap: 7px; align-items: center; }
+  .srow .d { grid-column: 1; color: var(--muted); font-size: 12px; line-height: 1.5; }
+  .srow .v { grid-row: 1 / span 2; grid-column: 2; display: flex; gap: 8px; align-items: center; color: var(--soft); font-size: 12.5px; }
+  .srow .why { color: var(--soft); }
+  .ver { display: flex; gap: 10px; align-items: center; padding: 10px 12px; border-radius: 10px; background: var(--raise); box-shadow: inset 0 0 0 1px var(--line); font-size: 12.5px; color: var(--soft); flex-wrap: wrap; }
+  .bars { display: grid; gap: 7px; padding: 6px 0 2px; }
+  .bar { display: grid; grid-template-columns: 150px minmax(0, 1fr) 76px; gap: 12px; align-items: center; font-size: 12.5px; }
+  .bar .t { display: flex; gap: 8px; align-items: center; min-width: 0; color: var(--soft); }
+  .bar .track { height: 8px; border-radius: 4px; background: rgba(var(--fg-rgb), 0.06); overflow: hidden; }
+  .bar .track i { display: block; height: 100%; border-radius: 4px; }
+  .bar .n { text-align: right; font-variant-numeric: tabular-nums; color: var(--text); font-weight: 600; }
+  .bar .n.over { color: var(--wait); }
+  .log { display: grid; }
+  .log div { display: grid; grid-template-columns: 74px minmax(0, 1fr); gap: 12px; padding: 6px 0; border-top: 1px solid rgba(var(--fg-rgb), 0.05); font-size: 12px; color: var(--soft); }
+  .log div:first-child { border-top: 0; }
+  .log .t { color: var(--dim); font-variant-numeric: tabular-nums; }
+  .breaker { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 16px; padding: 12px 14px; border-radius: 10px; box-shadow: inset 0 0 0 1px var(--del-line); background: var(--del-bg); align-items: center; margin-top: 6px; }
+  .breaker b { font-weight: 620; font-size: 12.5px; }
+  .breaker .d { color: var(--soft); font-size: 12px; grid-column: 1; }
+  .breaker .acts { grid-row: 1 / span 2; grid-column: 2; display: flex; gap: 8px; }
+  .twocol { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 4px 28px; }
+  .twocol > div { min-width: 0; }
+  .prj { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; gap: 2px 12px; padding: 9px 0; border-top: 1px solid rgba(var(--fg-rgb), 0.05); align-items: center; }
+  .prj .pq { grid-row: span 2; width: 26px; height: 26px; border-radius: 7px; display: grid; place-items: center; font-size: 9.5px; font-weight: 720; color: #101114; }
+  .prj b { font-weight: 610; font-size: 12.5px; display: flex; gap: 7px; align-items: center; }
+  .prj .s { grid-column: 2; color: var(--muted); font-size: 12px; min-width: 0; }
+  .prj .r { grid-row: 1 / span 2; grid-column: 3; display: flex; gap: 6px; align-items: center; }
+
+  /* ── L'invitation, commune ── */
+  .invite { display: grid; gap: 12px; }
+  .ilink { display: flex; gap: 8px; align-items: center; }
+  .ilink .field { flex: 1; }
+  .words { display: flex; gap: 6px; flex-wrap: wrap; }
+  .words span { height: 28px; padding: 0 10px; border-radius: 7px; display: inline-flex; align-items: center; background: var(--well); box-shadow: inset 0 0 0 1px var(--line-2); font-weight: 600; font-size: 13px; color: var(--text); }
+  .irow { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; font-size: 12.5px; color: var(--soft); }
+  .irow .lb { color: var(--muted); font-size: 12px; font-weight: 600; width: 92px; flex: none; }
+
+  /* ───────── A · La place ───────── */
+  .tview-in { display: contents; }
+
+  /* ───────── B · Les réglages ───────── */
+  .settings { width: min(1040px, 100%); height: min(720px, 100%); background: var(--panel); border-radius: 14px; box-shadow: inset 0 0 0 1px var(--line-2), var(--shadow-float);
+    display: grid; grid-template-columns: 228px minmax(0, 1fr); overflow: hidden; }
+  @media (max-width: 1100px) { .settings { grid-template-columns: 196px minmax(0, 1fr); } }
+  .settings nav { border-right: 1px solid var(--line); padding: 12px 10px; display: flex; flex-direction: column; gap: 1px; min-height: 0; overflow: hidden; }
+  .settings nav .srch { height: 30px; border-radius: 8px; background: var(--well); box-shadow: inset 0 0 0 1px var(--line); display: flex; align-items: center; gap: 8px; padding: 0 10px; color: var(--dim); font-size: 12.5px; margin-bottom: 8px; flex: none; white-space: nowrap; overflow: hidden; }
+  .settings nav .g { color: var(--dim); font-size: 11px; font-weight: 600; padding: 10px 10px 4px; display: flex; gap: 7px; align-items: center; white-space: nowrap; }
+  .settings nav .it.sub { padding-left: 30px; height: 27px; }
+  .settings nav .it .tp { width: 18px; height: 18px; border-radius: 5px; font-size: 9.5px; }
+  .settings nav .it .pdot { margin: 0 1px; }
+  .settings .sb { padding: 18px 26px; display: flex; flex-direction: column; gap: 4px; overflow: hidden; min-height: 0; min-width: 0; }
+  .card { display: grid; gap: 12px; padding: 14px 16px; border-radius: 12px; background: var(--raise); box-shadow: inset 0 0 0 1px var(--line-2); margin-top: 8px; }
+  .card.open { box-shadow: inset 0 0 0 1px var(--line-3); }
+  .card .ch { display: flex; gap: 12px; align-items: center; }
+  .card .ch b { font-weight: 640; font-size: 13.5px; display: block; }
+  .card .ch span { color: var(--muted); font-size: 12px; }
+  .card .oneline { background: var(--panel); }
+
+  /* ───────── C · Le bouton ───────── */
+  .share { display: inline-flex; align-items: center; gap: 7px; height: 28px; padding: 0 10px; border-radius: 8px; box-shadow: inset 0 0 0 1px var(--line-2);
+    background: rgba(var(--fg-rgb), 0.04); color: var(--text); font-weight: 580; font-size: 12.5px; white-space: nowrap; flex: none; }
+  .share.open { background: var(--raise-2); box-shadow: inset 0 0 0 1px var(--line-3); }
+  .share.on { padding-left: 4px; }
+  .share .avs .av { box-shadow: 0 0 0 2px var(--raise-2), inset 0 0 0 1px var(--line-2); }
+  .pop { position: absolute; z-index: 26; top: 42px; width: min(468px, calc(100vw - 24px)); border-radius: 14px; background: var(--panel);
+    box-shadow: inset 0 0 0 1px var(--line-2), var(--shadow-float); padding: 16px 16px 14px; display: grid; gap: 12px; max-height: calc(100vh - 54px); overflow: hidden; }
+  .pop h3 { font-size: 14px; font-weight: 650; display: flex; gap: 8px; align-items: center; }
+  .pop .rowx { display: flex; gap: 10px; align-items: center; min-width: 0; }
+  .pop .rowx b { font-weight: 600; }
+  .pop .people { display: grid; gap: 2px; }
+  .pop .people div { display: flex; gap: 10px; align-items: center; height: 34px; font-size: 12.5px; min-width: 0; }
+  .pop .people .r { margin-left: auto; color: var(--muted); font-size: 12px; white-space: nowrap; }
+  .pop .oneline { font-size: 12px; }
+  .pop .prow { padding: 7px 0; }
+  /* La fenêtre de l'équipe (C) : une vue à onglets, posée sur la fenêtre. */
+  .tsheet { width: min(1080px, 100%); height: min(740px, 100%); background: var(--panel); border-radius: 14px; box-shadow: inset 0 0 0 1px var(--line-2), var(--shadow-float);
+    display: flex; flex-direction: column; overflow: hidden; }
+  .tsheet .th { display: flex; gap: 12px; align-items: center; padding: 14px 20px 0; min-width: 0; }
+  .tsheet .th b { font-size: 16px; font-weight: 660; }
+  .tsheet .th .muted { font-size: 12px; }
+  .ttabs { display: flex; gap: 2px; padding: 12px 16px 0; border-bottom: 1px solid var(--line); }
+  .ttabs > span { height: 34px; padding: 0 12px; display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-weight: 560; font-size: 12.5px; white-space: nowrap;
+    box-shadow: inset 0 -2px 0 transparent; }
+  .ttabs > span.on { color: var(--text); box-shadow: inset 0 -2px 0 var(--text); }
+  .ttabs .c { color: var(--dim); font-variant-numeric: tabular-nums; }
+  .ttabs .badge { box-shadow: none; }
+  .tsheet .tbody { flex: 1; }
+  @media (max-width: 1100px) { .tsheet .tbody { padding-top: 12px; } }
+  .pcards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; margin-top: 8px; }
+  .pcard { border-radius: 12px; background: var(--raise); box-shadow: inset 0 0 0 1px var(--line); padding: 12px 14px; display: grid; gap: 8px; align-content: start; min-width: 0; }
+  .pcard.wt { background: var(--wait-bg); box-shadow: inset 0 0 0 1px var(--wait-line); }
+  .pcard.dash { background: none; box-shadow: none; border: 1px dashed var(--line-3); }
+  .pcard .hd { display: flex; gap: 10px; align-items: center; min-width: 0; }
+  .pcard .hd b { font-weight: 630; display: block; }
+  .pcard .hd span { color: var(--muted); font-size: 12px; }
+  .pcard .dv { display: grid; gap: 3px; font-size: 12px; color: var(--soft); border-top: 1px solid var(--line); padding-top: 8px; }
+  .pcard .dv span { display: flex; gap: 6px; align-items: center; min-width: 0; }
+  .pcard .dv .muted { color: var(--dim); }
+  .pcard .ft { display: flex; gap: 6px; align-items: center; }
+
+  /* ── « À toi » (commun) ── */
+  .inbox { flex: 1; min-height: 0; padding: 18px 26px; display: grid; align-content: start; gap: 10px; overflow: hidden; }
+  .req { border-radius: 12px; background: var(--raise); box-shadow: inset 0 0 0 1px var(--line-2); padding: 14px 16px; display: grid; gap: 10px; max-width: 820px; }
+  .req .hd { display: flex; gap: 10px; align-items: center; color: var(--muted); font-size: 12px; min-width: 0; }
+  .req h3 { font-size: 14.5px; font-weight: 640; }
+  .req .acts { display: flex; gap: 8px; align-items: center; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+const q = new URLSearchParams(location.search);
+const D = (q.get('d') || 'a').toLowerCase();
+const LIGHT = q.get('theme') === 'light';
+if (LIGHT) document.documentElement.dataset.theme = 'light';
+const ROUTE = location.hash.slice(1) || 'entree';
+const NARROW = innerWidth < 1100;
+const ic = (n, s = 14) => `<svg class="i" viewBox="0 0 16 16" style="width:${s}px;height:${s}px" aria-hidden="true">${ICONS[n] || ''}</svg>`;
+const g = (s) => `«&nbsp;${s}&nbsp;»`;
+
+/* ───────── Les données fictives ───────── */
+const PROJ = {
+  FA: { name: 'facturation', color: 'oklch(0.72 0.12 155)', wait: true },
+  AC: { name: 'api-clients', color: 'oklch(0.72 0.12 300)', team: true },
+  PA: { name: 'portail-adherents', color: 'oklch(0.72 0.12 250)', team: true },
+  BL: { name: 'blog', color: 'oklch(0.72 0.12 85)' },
+};
+const TEAM = { name: 'Acme', glyph: 'A', host: 'team.acme.fr', words: ['marée', 'cobalt', 'ferme', 'lynx', 'prisme', 'ocre'] };
+// Les membres : nom, initiales, rôle, appareils [nom, type, vu], dernier passage.
+const MEMBERS = [
+  ['Léa Moreau', 'LM', 'Administratrice', [['DESKTOP-7QK2', 'monitor', 'ce poste'], ['Pixel 8', 'phone', 'il y a 2 h']], 'toi'],
+  ['Claire Martin', 'CM', 'Propriétaire', [['MacBook-Pro', 'monitor', 'il y a 5 min']], ''],
+  ['Hugo Lefèvre', 'HL', 'Administrateur', [['DESKTOP-H4N1', 'monitor', 'hier'], ['ThinkPad-X1', 'monitor', 'il y a 6 j']], ''],
+  ['Inès Roux', 'IR', 'Membre', [['MacBook-Air', 'monitor', 'il y a 3 j']], ''],
+  ['Paul Garnier', 'PG', 'Lecteur', [['iPad', 'tablet', 'il y a 12 j']], ''],
+];
+const AGENTS = [['relances-impayes', 'FAC-88', 'Attend ton autorisation', 'wt'], ['export-sepa', 'FAC-91', 'Écrit src/sepa/pain008.ts', 'on'], ['tests-factures', 'FAC-79', 'Lance vitest run'], ['revue-tva', 'FAC-85', 'À tester', 'idle']];
+const setP = (k) => document.documentElement.style.setProperty('--p', PROJ[k].color);
+const tp = (cls = '') => `<span class="tp ${cls}" aria-hidden="true">${TEAM.glyph}</span>`;
+const av = (i, cls = '') => `<span class="av ${cls}" aria-hidden="true">${i}</span>`;
+const chk = (on = true) => `<span class="chk ${on ? 'on' : ''}" aria-hidden="true">${on ? ic('check', 11) : ''}</span>`;
+
+/* ───────── La fenêtre ───────── */
+// o.shared : le projet ouvert est déjà partagé. o.share : le bouton « Partager » de C ('', 'open', 'on', 'on-open').
+function titlebar(o) {
+  const proj = o.view
+    ? `<span class="proj">${o.title}</span>`
+    : `<span class="proj ${o.projOpen ? 'open' : ''}"><span class="sq"></span><span class="ell">${PROJ[o.cur].name}</span>${o.shared && !o.share ? `<span class="shr">${tp()}Acme</span>` : ''}${ic('down', 12)}</span>`;
+  let share = '';
+  if (o.share !== undefined) {
+    const on = o.share.startsWith('on');
+    share = on
+      ? `<button class="share on ${o.share.endsWith('open') ? 'open' : ''}" aria-haspopup="dialog" aria-label="Partagé avec Acme, 5 membres">${tp()}Acme<span class="avs">${['CM', 'HL', 'IR'].map((i) => av(i, 'sm')).join('')}</span></button>`
+      : `<button class="share ${o.share === 'open' ? 'open' : ''}" aria-haspopup="dialog">${ic('team', 14)}Partager</button>`;
+  }
+  return `<header class="tb"><span class="logo">${ic('agents', 13)}</span><span class="lefts">${proj}</span>
+    <span class="search">${ic('search', 13)}<span class="ell">Rechercher</span><kbd>Ctrl K</kbd></span>${share}<span class="ed wide-only">${ic('code', 14)}Éditeur</span>
+    <span class="wb"><span class="wbtn">${ic('min', 13)}</span><span class="wbtn">${ic('max', 12)}</span><span class="wbtn">${ic('close', 13)}</span></span></header>`;
+}
+function tiles(o) {
+  return ['FA', 'AC', 'PA', 'BL']
+    .map((k) => {
+      const team = PROJ[k].team || (k === 'FA' && o.shared);
+      return `<span class="tile ${k === o.cur && !o.view ? 'cur' : ''}" style="background:${PROJ[k].color}" aria-label="${PROJ[k].name}${team ? ', partagé avec Acme' : ''}">${k}${PROJ[k].wait && k !== o.cur ? '<span class="wd"></span>' : ''}${team && o.marks ? `<span class="tm">${TEAM.glyph}</span>` : ''}</span>`;
+    })
+    .join('');
+}
+// o.place : A met l'équipe dans le rail, sous la vue d'ensemble et « À toi ».
+function rail(o) {
+  const team = o.place ? `<span class="tplate ${o.teamOn ? 'on' : ''}" aria-label="Équipe Acme${o.teamBadge ? `, ${o.teamBadge} à traiter` : ''}">${TEAM.glyph}${o.teamBadge ? `<span class="badge">${o.teamBadge}</span>` : ''}</span>` : '';
+  return `<nav class="rail" aria-label="Projets"><span class="r-i ${o.inboxOn ? 'on' : ''}" aria-label="À toi">${ic('inbox', 16)}<span class="badge">${o.inbox ?? 2}</span></span><span class="r-i" aria-label="Vue d’ensemble">${ic('overview', 15)}</span>${team}<span class="sep"></span>
+    ${tiles(o)}<span class="r-i">${ic('plus', 15)}</span><span class="low"><span class="r-i">${ic('stats', 15)}</span><span class="r-i">${ic('puzzle', 15)}</span><span class="r-i ${o.gear ? 'on' : ''}">${ic('sliders', 15)}</span></span></nav>`;
+}
+function side(o) {
+  const list = AGENTS.map(([n, k, m, st]) => `<div class="agent ${st === 'on' ? 'on' : ''} ${st === 'wt' ? 'wt' : ''}"><div class="r"><span class="ring ${st === 'wt' ? 'wt' : st === 'idle' ? 'idle' : ''}"></span><span class="n ell">${n}</span><span class="key sp">${k}</span></div><div class="m ell">${m}</div></div>`).join('');
+  return `<div class="side"><div class="stabs"><span class="on">Agents<span class="c">4</span></span><span>Kanban</span><span>PR</span><span>Docs</span></div>
+    <div class="new"><span class="plus">${ic('plus', 12)}</span>Nouvel agent<kbd>Ctrl N</kbd></div>${list}
+    <div class="foot"><div class="r">${ic('folder', 13)}<span class="mono ell">~/dev/facturation</span></div><div class="r">${ic('branch', 13)}<span class="mono ell">main</span></div></div></div>`;
+}
+function statusbar() {
+  return `<footer class="status"><span><span class="dot ok"></span> <b>3</b> actifs</span><span><span class="dot wt"></span> <b>1</b> en attente</span><span><span class="dot"></span> <b>1</b> terminé</span>
+    <span class="sp wide-only">5h <b>34 %</b> · 7j <b>61 %</b></span><span>${ic('branch', 12)} <span class="mono">main</span></span></footer>`;
+}
+function conversation() {
+  return `<div class="chead"><b>export-sepa</b><span class="pill ok">En cours</span><span class="meta">${ic('branch', 12)}<span class="mono ell">escouade/export-sepa</span></span></div>
+    <div class="conv"><div class="col2">
+      <div class="bubble-me">Génère le fichier de prélèvement SEPA (pain.008) des relances de novembre, à partir de la table des échéances.</div>
+      <div class="tool">${ic('read', 13)}<b>Lu</b> src/sepa/schema.ts · src/db/echeances.sql</div>
+      <div class="tool">${ic('edit', 13)}<b>Écrit</b> src/sepa/pain008.ts · <b>+184</b> lignes</div>
+      <div class="ai"><p>Le fichier suit le schéma pain.008.001.02 : une remise par date d’échéance, le mandat repris de la table des adhérents. J’écris les tests des trois cas de la banque.</p></div>
+      <div class="tool">${ic('bash', 13)}<b>Lance</b> <span class="mono ell">npx vitest run src/sepa</span></div>
+    </div></div><div class="composer"><div style="color:var(--muted)">Écris à l’agent…</div><div class="row"><span class="chip">${ic('shield', 12)}Édits auto</span><span class="chip">Opus · moyen</span><span class="sp"></span>${ic('clip', 15)}${ic('mic', 15)}<span class="send">${ic('up', 14)}</span></div></div>`;
+}
+function shell(o, main, over = '') {
+  setP(o.cur || 'FA');
+  return `<div class="win ${o.view ? 'view' : ''}">${titlebar(o)}${rail(o)}${o.view ? '' : side(o)}<div class="main">${main}</div>${statusbar()}${over}</div>`;
+}
+
+/* ───────── Le partage, commun dans son fond ───────── */
+// La ligne qui dit ce qui part et ce qui reste.
+const oneline = () => `<div class="oneline"><b>${ic('up', 12)}Part chez Acme</b><span>les tickets, la spec, les décisions, les documents et la mémoire, chiffrés sur ce poste.</span>
+  <b>${ic('lock', 12)}Reste ici</b><span>le code (il reste dans Git), les conversations, les comptes, les pièces jointes.</span></div>`;
+// Les quatre gestes que « Partager » fait d'un coup. state : 'plan' (avant), 'run' (en cours), 'done'.
+function plan(state, o = {}) {
+  const s = (i) => (state === 'done' || (state === 'run' && i < 2) ? 'done' : state === 'run' && i === 2 ? 'run' : '');
+  const n = (i) => (s(i) === 'done' ? ic('check', 12) : i + 1);
+  const chips = [['23 tickets', 1], ['Spec · 4 pages', 1], ['12 décisions', 1], ['3 documents', 1], ['Mémoire · 9 notes', 1]];
+  return `<div class="plan">
+    <div class="prow ${s(0)}"><span class="n">${n(0)}</span><b>Ajouter à la liste d’Acme</b><span class="s ell"><span class="mono">git@github.com:acme/facturation.git</span> · main · lu du dépôt</span></div>
+    <div class="prow ${s(1)}"><span class="n">${n(1)}</span><b>Rattacher le projet</b><span class="s">La clé <span class="mono">team</span> s’ajoute à <span class="mono">.escouade.yml</span>. Tu la commites.</span></div>
+    <div class="prow ${s(2)}"><span class="n">${n(2)}</span><b>Inscrire le Kanban</b><span class="s">${state === 'done' ? 'Inscrit. Les 4 autres membres le voient.' : 'Les 4 autres membres le verront.'}</span></div>
+    <div class="prow ${s(3)}"><span class="n">${n(3)}</span><b>Verser</b><span class="s">${state === 'done' ? '23 tickets versés : FAC-1 à FAC-23. L’ancienne clé reste sur chaque carte.' : '18 tickets de ce poste, 5 de <span class="mono">.escouade/tickets</span>.'}</span>
+      ${state === 'plan' && !o.noChips ? `<span class="chips">${chips.map(([t, on]) => `<span class="${on ? '' : 'off'}">${chk(on)}${t}</span>`).join('')}</span>` : ''}</div>
+  </div>`;
+}
+const access = () => `<div class="who">Accès<span class="sel">Toute l’équipe · 5${ic('down', 11)}</span><span class="avs">${MEMBERS.map((m) => av(m[1], 'sm')).join('')}</span></div>`;
+// Ce qui reste à faire après : le commit de .escouade.yml, les fichiers figés.
+function after(o = {}) {
+  return `<div class="next"><span class="ic">${ic('edit', 14)}</span><b><span class="mono">.escouade.yml</span> modifié</b><span class="s">La clé <span class="mono">team</span> dit qui ouvre le dépôt que le projet est à Acme. Rien de secret.</span><span class="r"><button class="btn sm">Voir le diff</button><button class="btn sm">Commiter…</button></span></div>
+    ${o.diff ? `<div class="diff"><span class="d">  harness: claude</span>
+<span class="a">+ team:</span>
+<span class="a">+   server: https://team.acme.fr</span>
+<span class="a">+   id: t_7f3k2q · project: p_9xw4mz · name: Acme</span></div>` : ''}
+    <div class="next"><span class="ic">${ic('archive', 14)}</span><b><span class="mono">.escouade/tickets/</span> figé</b><span class="s">Escouade n’y écrit plus. 5 fichiers à retirer du dépôt quand tu veux.</span><span class="r"><button class="btn sm">${ic('copy', 12)}git rm -r</button></span></div>`;
+}
+
+/* ───────── L'équipe, commune dans son fond ───────── */
+function memberRows(o = {}) {
+  return MEMBERS.slice(0, o.limit || 9).map(([name, ini, role, devs, me]) => {
+    const roleCell = me || role === 'Propriétaire' ? `<span class="rsel ro">${role}</span>` : `<span class="rsel">${role}${ic('down', 11)}</span>`;
+    const ds = devs.map(([d, t, seen]) => `<span>${ic(t, 12)}<span class="ell">${d}</span><span class="muted">· ${seen}</span></span>`).join('');
+    return `<div class="mrow">${av(ini)}<b><span class="ell">${name}</span>${me ? '<span class="pill k">Toi</span>' : ''}</b><span class="s ell">${devs.length} appareil${devs.length > 1 ? 's' : ''}</span>
+      <span class="devs">${ds}</span><span class="role">${roleCell}</span><span class="acts">${me ? `<button class="btn sm quiet">${ic('plus', 12)}Appareil</button>` : `<button class="btn sm quiet" aria-label="Plus">${ic('more', 13)}</button>`}</span></div>`;
+  }).join('');
+}
+const pending = () => `<div class="wrow wt"><span class="ic">${ic('user', 13)}</span><b>Malik Benali veut entrer</b><span class="s">Par le lien du 1ᵉʳ déc. · Membre · empreinte vérifiée de son côté</span><span class="acts"><button class="btn sm">Refuser</button><button class="btn sm primary">Faire entrer</button></span></div>
+  <div class="wrow k"><span class="ic">${ic('link', 13)}</span><b>Lien ouvert · Membre</b><span class="s">Créé hier par Hugo Lefèvre · expire dans 2 j · pas encore servi</span><span class="acts"><button class="btn sm quiet">Révoquer</button></span></div>`;
+const teamHead = (sub) => `<div class="phead"><div><h2>${sub.title}</h2><p>${sub.desc}</p></div><span class="acts">${sub.acts || ''}</span></div>`;
+function membersBody(o = {}) {
+  return `${teamHead({ title: 'Membres', desc: '5 membres, 7 appareils. Un administrateur invite, fait entrer et change les rôles.', acts: `<button class="btn ${o.invitePrimary === false ? '' : 'primary'}">${ic('plus', 12)}Inviter</button>` })}
+    <div class="sec">À traiter</div>${pending()}
+    <div class="sec">Dans l’équipe</div>${memberRows()}`;
+}
+function projectsList() {
+  const rows = [
+    ['FA', 'facturation', 'github.com/acme/facturation · 23 tickets', 'Toute l’équipe', 'Ici', 'new'],
+    ['AC', 'api-clients', 'github.com/acme/api-clients · 41 tickets', 'Toute l’équipe', 'Ici'],
+    ['PA', 'portail-adherents', 'gitlab.acme.fr/web/portail · 18 tickets', '3 membres', 'Ici'],
+    ['IK', 'infra-k8s', 'gitlab.acme.fr/ops/infra · 9 tickets', 'Toute l’équipe', ''],
+  ];
+  return rows.map(([k, n, s, who, here, isNew]) => `<div class="prj"><span class="pq" style="background:${PROJ[k] ? PROJ[k].color : 'oklch(0.72 0.12 200)'}">${k}</span><b>${n}${isNew ? '<span class="pill ok">Partagé à l’instant</span>' : ''}</b><span class="s ell">${s} · ${who}</span>
+    <span class="r">${here ? '<span class="pill k">Sur ce poste</span>' : '<button class="btn sm">Cloner</button>'}</span></div>`).join('');
+}
+function projectsBody() {
+  return `${teamHead({ title: 'Projets partagés', desc: 'Les projets d’Acme. Le code reste chez ton hébergeur : un projet se clone avec tes accès.' })}${projectsList()}
+    <div class="sec">Proposés par un membre</div><div class="wrow wt"><span class="ic">${ic('up', 13)}</span><b>Inès Roux propose recettes-api</b><span class="s">github.com/acme/recettes-api · 7 tickets · toute l’équipe</span><span class="acts"><button class="btn sm">Voir</button><button class="btn sm primary">Accepter</button></span></div>
+    <p class="note" style="margin-top:10px">${ic('info', 12)}<span>Pour partager un de tes projets : « Partager avec Acme » dans son menu.</span></p>`;
+}
+function settingsBody(o = {}) {
+  return `${teamHead({ title: 'Réglages de l’équipe', desc: 'Ce qu’Acme impose et recommande à ses projets. Lu ici, signé par ses administrateurs.', acts: '<button class="btn">Modifier…</button>' })}
+    <div class="ver">${ic('shield', 14)}<b>Version 7</b><span>signée par Claire Martin et Hugo Lefèvre, le 28 nov.</span><span class="muted">· 2 signatures sur 2</span><span class="sp"></span><button class="btn sm quiet">Historique</button></div>
+    <div class="sec">${ic('lock', 12)}Imposé</div>
+    <div class="srow"><b>Modèles des agents</b><span class="v">Sonnet, Opus</span><span class="d">« Fable coûte trop pour l’usage courant. » · Claire Martin</span></div>
+    <div class="srow"><b>Mode « Tout autoriser »</b><span class="v">Interdit</span><span class="d">« Pas d’agent sans garde-fou sur les dépôts clients. » · Hugo Lefèvre</span></div>
+    <div class="srow"><b>Proxy</b><span class="v"><span class="mono">proxy.acme.fr:3128</span><span class="pill ok">${ic('check', 11)}Accepté ici</span></span><span class="d">Touche le réseau : ne s’applique qu’avec ton accord, sur ce poste.</span></div>
+    <div class="srow"><b>Préparer un worktree</b><span class="v"><span class="mono">npm ci</span><span class="pill wt">À relire</span><button class="btn sm">Relire</button></span><span class="d">Une commande lancée sur ce poste, avec tes droits : elle attend ton accord.</span></div>
+    <div class="sec">Recommandé</div>
+    <div class="srow"><b>Effort par défaut</b><span class="v">Moyen</span><span class="d">Tu peux le changer dans tes projets.</span></div>
+    <div class="srow"><b>Langue des commits</b><span class="v">Anglais</span><span class="d">Tu peux la changer dans tes projets.</span></div>`;
+}
+function adminBody(o = {}) {
+  const bars = [['FA', 'facturation', 38, '312 €'], ['AC', 'api-clients', 92, '771 €', 1], ['PA', 'portail-adherents', 22, '184 €'], ['IK', 'infra-k8s', 6, '17 €']];
+  return `${teamHead({ title: 'Administration', desc: 'Visible des seuls administrateurs. Les coûts remontent en totaux par jour, jamais le travail.' })}
+    <div class="twocol"><div><div class="sec">Coûts de décembre<span class="sp muted" style="font-weight:500">1 284 € · par projet</span></div>
+      <div class="bars">${bars.map(([k, n, w, v, over]) => `<div class="bar"><span class="t"><span class="pdot" style="background:${PROJ[k] ? PROJ[k].color : 'oklch(0.72 0.12 200)'}"></span><span class="ell">${n}</span></span><span class="track"><i style="width:${w}%;background:${over ? 'var(--wait)' : 'var(--line-3)'}"></i></span><span class="n ${over ? 'over' : ''}">${v}</span></div>`).join('')}</div>
+      <p class="hint" style="margin-top:6px">${ic('info', 12)}api-clients a dépensé 92 % de son budget du mois (840 €).</p>
+      <div class="srow" style="margin-top:6px"><b>Coûts par membre</b><span class="v"><span class="rsel">Cachés${ic('down', 11)}</span></span><span class="d">Chacun ne voit que les siens. Les montrer se dit à chaque membre.</span></div></div>
+      <div><div class="sec">Journal<span class="sp"><button class="btn sm quiet">Tout voir</button></span></div>
+      <div class="log"><div><span class="t">10:42</span><span>Léa Moreau a partagé facturation</span></div><div><span class="t">hier 17:05</span><span>Hugo Lefèvre a créé un lien d’invitation</span></div>
+        <div><span class="t">28 nov.</span><span>Réglages version 7 : 2 clés changées</span></div><div><span class="t">26 nov.</span><span>Inès Roux a ajouté MacBook-Air</span></div><div><span class="t">22 nov.</span><span>Coupe-circuit levé par Claire Martin</span></div></div></div></div>
+    <div class="sec">Coupe-circuit</div>
+    <div class="breaker"><b>Arrêter tous les agents de l’équipe</b><span class="acts"><button class="btn sm quiet">Par projet…</button><button class="btn sm danger">${ic('stop', 12)}Tout arrêter</button></span><span class="d">Chaque poste en ligne les arrête dans la seconde, jusqu’à ce qu’un administrateur lève l’arrêt. Les projets perso ne sont pas touchés.</span></div>`;
+}
+// L'invitation : un lien qui sert une fois, et six mots à dire de vive voix.
+function inviteBody(o = {}) {
+  return `<div class="invite">
+    <div class="irow"><span class="lb">Rôle</span><span class="seg"><span class="on">Membre</span><span>Lecteur</span><span>Administrateur</span></span></div>
+    <div class="irow"><span class="lb">Projets</span><span class="seg"><span class="on">Tous</span><span>Choisir…</span></span></div>
+    <div class="irow"><span class="lb">Expire</span><span class="seg"><span>24 h</span><span class="on">72 h</span><span>7 j</span></span></div>
+    ${o.link === false ? '' : `<div class="ilink"><span class="field filled"><span class="ell mono">escouade://team/join/team.acme.fr/i_k2m9…#s=…</span></span><button class="btn primary">${ic('copy', 12)}Copier le lien</button></div>
+    <div class="irow"><span class="lb">À dire</span><span class="words">${TEAM.words.map((w) => `<span>${w}</span>`).join('')}</span></div>
+    <p class="note">${ic('info', 12)}<span>Le lien sert une fois. Envoie-le par écrit, dis les six mots de vive voix : la personne les retrouve à l’entrée.</span></p>`}
+  </div>`;
+}
+
+/* ═════════════════════ A · La place ═════════════════════ */
+// L'équipe a sa place dans le rail, sous « À toi » et la vue d'ensemble ; le partage part du menu du projet.
+function teamViewA(page, body) {
+  const its = [['Membres', '5', 'users'], ['Projets', '4'], ['Réglages', ''], ['Administration', '']]
+    .map(([l, c]) => `<span class="it ${l === page ? 'on' : ''}">${l}${l === 'Membres' ? '<span class="badge">1</span>' : c ? `<span class="c">${c}</span>` : ''}</span>`).join('');
+  return `<div class="tview"><nav class="tnav" aria-label="Équipe Acme"><div class="thead">${tp('lg')}<div style="min-width:0"><b>Acme</b><span class="ell">team.acme.fr</span></div></div>${its}
+    <span class="g">Mes projets partagés</span>${['FA', 'AC', 'PA'].map((k) => `<span class="it"><span class="pdot" style="background:${PROJ[k].color}"></span>${PROJ[k].name}</span>`).join('')}
+    <span class="sp"></span><span class="hint" style="margin-top:auto;padding:0 8px">${ic('shield', 12)}<span class="ell">${TEAM.words.join(' · ')}</span></span></nav><div class="tbody">${body}</div></div>`;
+}
+const A = {
+  entree: () => {
+    const menu = `<div class="menu" role="menu" style="top:40px;left:62px"><div class="mi" role="menuitem">${ic('sliders', 14)}Réglages du projet</div><div class="mi" role="menuitem">${ic('folder', 14)}Ouvrir le dossier</div><hr>
+      <div class="mi on" role="menuitem">${tp()}Partager avec Acme…</div><div class="mi" role="menuitem">${ic('team', 14)}Ouvrir l’équipe</div><hr><div class="mi" role="menuitem">${ic('archive', 14)}Fermer le projet</div></div>`;
+    return shell({ cur: 'FA', place: true, projOpen: true, teamBadge: 1, marks: true }, conversation(), menu);
+  },
+  apercu: () => {
+    const dlg = `<div class="modal-wrap"><div class="dialog" role="dialog" aria-label="Partager facturation avec Acme"><div class="cbody"><h3>${tp()}Partager facturation avec Acme</h3>
+      ${oneline()}${plan('plan')}${access()}
+      <div class="acts"><span class="hint">${ic('info', 12)}Rien ne part avant « Partager ».</span><span class="sp"></span><button class="btn">Annuler</button><button class="btn primary">Partager<kbd>Entrée</kbd></button></div></div></div></div>`;
+    return shell({ cur: 'FA', place: true, teamBadge: 1, marks: true }, conversation(), dlg);
+  },
+  fait: () => {
+    const dlg = `<div class="modal-wrap"><div class="dialog" role="dialog" aria-label="facturation est partagé avec Acme"><div class="cbody"><h3>${ic('check', 16)}facturation est partagé avec Acme</h3>
+      ${plan('done')}${after({ diff: true })}
+      <div class="acts"><button class="btn quiet">${ic('team', 13)}Ouvrir l’équipe</button><span class="sp"></span><button class="btn primary">Fermer</button></div></div></div></div>`;
+    return shell({ cur: 'FA', place: true, shared: true, teamBadge: 1, marks: true }, conversation(), dlg);
+  },
+  equipe: () => shell({ cur: 'FA', place: true, teamOn: true, view: true, title: 'Équipe', teamBadge: 1, marks: true, shared: true }, teamViewA('Membres', membersBody())),
+  projets: () => shell({ cur: 'FA', place: true, teamOn: true, view: true, title: 'Équipe', teamBadge: 1, marks: true, shared: true }, teamViewA('Projets', projectsBody())),
+  reglages: () => shell({ cur: 'FA', place: true, teamOn: true, view: true, title: 'Équipe', teamBadge: 1, marks: true, shared: true }, teamViewA('Réglages', settingsBody())),
+  admin: () => shell({ cur: 'FA', place: true, teamOn: true, view: true, title: 'Équipe', teamBadge: 1, marks: true, shared: true }, teamViewA('Administration', adminBody())),
+  inviter: () => {
+    const dlg = `<div class="modal-wrap"><div class="dialog" role="dialog" aria-label="Inviter dans Acme"><div class="cbody"><h3>${tp()}Inviter dans Acme</h3>${inviteBody()}
+      <div class="acts"><span class="hint">${ic('clock', 12)}Tu fais entrer la personne quand elle a ouvert le lien.</span><span class="sp"></span><button class="btn">Fermer</button></div></div></div></div>`;
+    return shell({ cur: 'FA', place: true, teamOn: true, view: true, title: 'Équipe', teamBadge: 1, marks: true, shared: true }, teamViewA('Membres', membersBody({ invitePrimary: false })), dlg);
+  },
+};
+
+/* ═════════════════════ B · Les réglages ═════════════════════ */
+// L'équipe est un groupe des réglages, en tête, à la place d'« Avancé » ; le partage part de la page Équipe du projet.
+function settingsB(page, body, o = {}) {
+  const team = ['Membres', 'Projets partagés', 'Réglages de l’équipe', 'Administration']
+    .map((l) => `<span class="it sub ${l === page ? 'on' : ''}">${l}${l === 'Membres' ? '<span class="badge">1</span>' : ''}</span>`).join('');
+  const app = ['Général', 'Serveurs', 'Agents', 'Comptes et harness', 'Notifications', 'Avancé'].map((l) => `<span class="it">${l}</span>`).join('');
+  const proj = o.proj
+    ? `<span class="it"><span class="pdot" style="background:${PROJ.FA.color}"></span>facturation</span>${['Projet', 'Kanban', 'Équipe'].map((l) => `<span class="it sub ${l === o.proj ? 'on' : ''}">${l}</span>`).join('')}`
+    : `<span class="it"><span class="pdot" style="background:${PROJ.FA.color}"></span>facturation</span>`;
+  const nav = `<nav aria-label="Réglages"><span class="srch">${ic('search', 13)}Rechercher un réglage</span>
+    <span class="it ${o.proj ? '' : 'on'}" style="${o.proj ? '' : 'background:none;box-shadow:none'}">${tp()}Équipe · Acme</span>${o.proj ? '' : team}
+    <span class="g">Escouade</span>${app}<span class="g">Projets</span>${proj}<span class="it"><span class="pdot" style="background:${PROJ.AC.color}"></span>api-clients${tp('sm')}</span></nav>`;
+  return `<div class="modal-wrap"><div class="settings" role="dialog" aria-label="Réglages">${nav}<div class="sb">${body}</div></div></div>`;
+}
+function projTeamB(state) {
+  const head = teamHead({ title: 'Équipe', desc: 'Ce que facturation partage, et avec qui.' });
+  const card =
+    state === 'entree'
+      ? `<div class="card"><div class="ch">${tp('lg')}<div style="min-width:0"><b>facturation n’est qu’à toi</b><span>Tu es dans Acme (team.acme.fr), 5 membres.</span></div><span class="sp"></span><button class="btn primary">Partager avec Acme…</button></div>${oneline()}</div>`
+      : state === 'apercu'
+        ? `<div class="card open"><div class="ch">${tp('lg')}<div style="min-width:0"><b>Partager facturation avec Acme</b><span>Quatre gestes, faits d’un coup.</span></div></div>${oneline()}${plan('plan')}${access()}
+          <div style="display:flex;gap:8px;align-items:center;border-top:1px solid var(--line);padding-top:12px"><span class="hint">${ic('info', 12)}Rien ne part avant « Partager ».</span><span class="sp"></span><button class="btn">Annuler</button><button class="btn primary">Partager</button></div></div>`
+        : `<div class="card"><div class="ch">${tp('lg')}<div style="min-width:0"><b>Partagé avec Acme</b><span>Aujourd’hui à 10:42 · toute l’équipe · Kanban inscrit, 23 tickets versés</span></div><span class="sp"></span><button class="btn sm quiet">Ne plus partager…</button></div>${plan('done')}</div>${after()}`;
+  const rest = state === 'fait' ? '' : `<div class="sec">Sur ce poste</div>
+    <div class="srow"><b>Ton nom dans ce projet</b><span class="v"><span class="field filled" style="width:180px"><span class="ell">Léa Moreau</span></span></span><span class="d">Sur les tickets que tu crées et prends.</span></div>
+    <div class="srow"><b>Chef d’escouade</b><span class="v"><span class="rsel">Aucun${ic('down', 11)}</span></span><span class="d">L’agent qui répond aux autres agents du projet.</span></div>`;
+  return head + card + (state === 'apercu' ? '' : rest);
+}
+const B = {
+  entree: () => shell({ cur: 'FA', gear: true, marks: true }, conversation(), settingsB('', projTeamB('entree'), { proj: 'Équipe' })),
+  apercu: () => shell({ cur: 'FA', gear: true, marks: true }, conversation(), settingsB('', projTeamB('apercu'), { proj: 'Équipe' })),
+  fait: () => shell({ cur: 'FA', gear: true, marks: true, shared: true }, conversation(), settingsB('', projTeamB('fait'), { proj: 'Équipe' })),
+  equipe: () => shell({ cur: 'FA', gear: true, marks: true, shared: true }, conversation(), settingsB('Membres', membersBody())),
+  projets: () => shell({ cur: 'FA', gear: true, marks: true, shared: true }, conversation(), settingsB('Projets partagés', projectsBody().replace('« Partager avec Acme » dans son menu', 'Réglages du projet › Équipe'))),
+  reglages: () => shell({ cur: 'FA', gear: true, marks: true, shared: true }, conversation(), settingsB('Réglages de l’équipe', settingsBody())),
+  admin: () => shell({ cur: 'FA', gear: true, marks: true, shared: true }, conversation(), settingsB('Administration', adminBody())),
+  inviter: () => {
+    const body = `${teamHead({ title: 'Membres', desc: '5 membres, 7 appareils. Un administrateur invite, fait entrer et change les rôles.' })}
+      <div class="card open"><div class="ch">${ic('plus', 15)}<div><b>Inviter dans Acme</b></div><span class="sp"></span><button class="btn sm quiet">${ic('close', 12)}</button></div>${inviteBody()}</div>
+      <div class="sec">Dans l’équipe</div>${memberRows({ limit: 3 })}<span class="hint" style="padding-top:6px">et 2 autres</span>`;
+    return shell({ cur: 'FA', gear: true, marks: true, shared: true }, conversation(), settingsB('Membres', body));
+  },
+};
+
+/* ═════════════════════ C · Le bouton ═════════════════════ */
+// Un bouton « Partager » dans la barre de titre, pour le projet ouvert ; l'équipe s'ouvre dans sa fenêtre, à onglets.
+const popPos = () => 'right:' + (NARROW ? 12 : 230) + 'px';
+function popC(state) {
+  if (state === 'entree')
+    return `<div class="pop" role="dialog" aria-label="Partager facturation" style="${popPos()}"><h3>Partager facturation</h3>
+      <div class="rowx">${av('LM')}<span><b>Toi seule</b><span class="muted"> · aujourd’hui</span></span></div>
+      <div class="rowx" style="justify-content:space-between"><span class="who"><span class="sel">${tp()}Acme · team.acme.fr${ic('down', 11)}</span></span><button class="btn primary">Partager avec Acme</button></div>
+      ${oneline()}
+      <div class="acts"><button class="btn sm quiet">${ic('read', 12)}Voir le détail</button><span class="sp"></span><button class="btn sm quiet">${ic('team', 12)}Ouvrir Acme</button></div></div>`;
+  if (state === 'apercu')
+    return `<div class="pop" role="dialog" aria-label="Partager facturation : le détail" style="${popPos()}"><h3>${ic('left', 13)}Partager avec Acme</h3>
+      ${plan('plan')}${access()}
+      <div class="acts"><span class="hint">${ic('info', 12)}Rien ne part avant « Partager ».</span><span class="sp"></span><button class="btn primary">Partager</button></div></div>`;
+  if (state === 'fait')
+    return `<div class="pop" role="dialog" aria-label="facturation est partagé avec Acme" style="${popPos()}"><h3>${tp()}Partagé avec Acme</h3>
+      <div class="people">${MEMBERS.slice(0, 4).map(([n, i, r, , me]) => `<div>${av(i)}<span class="ell">${n}${me ? ' (toi)' : ''}</span><span class="r">${r}</span></div>`).join('')}<div class="muted" style="height:24px;font-size:12px">et Paul Garnier, lecteur</div></div>
+      ${after()}
+      <div class="acts"><button class="btn sm quiet">${ic('plus', 12)}Inviter dans Acme</button><span class="sp"></span><button class="btn sm quiet">${ic('team', 12)}Ouvrir Acme</button></div></div>`;
+  // L'invitation, depuis le même bouton.
+  return `<div class="pop" role="dialog" aria-label="Inviter dans Acme" style="${popPos()}"><h3>${ic('left', 13)}Inviter dans Acme</h3>${inviteBody()}</div>`;
+}
+function sheetC(page, body) {
+  const tabs = [['Membres', '5'], ['Projets', '4'], ['Réglages', ''], ['Administration', '']]
+    .map(([l, c]) => `<span class="${l === page ? 'on' : ''}">${l}${l === 'Membres' ? '<span class="badge">1</span>' : c ? `<span class="c">${c}</span>` : ''}</span>`).join('');
+  return `<div class="modal-wrap"><div class="tsheet" role="dialog" aria-label="Équipe Acme"><div class="th">${tp('lg')}<div style="min-width:0"><b>Acme</b><div class="muted ell">team.acme.fr · empreinte ${TEAM.words.join(' · ')}</div></div><span class="sp"></span><button class="btn sm quiet">${ic('close', 13)}</button></div>
+    <div class="ttabs">${tabs}</div><div class="tbody">${body}</div></div></div>`;
+}
+function peopleCards() {
+  const cards = MEMBERS.map(([name, ini, role, devs, me]) => `<div class="pcard"><div class="hd">${av(ini)}<div style="min-width:0"><b class="ell">${name}${me ? ' · toi' : ''}</b><span>${role}</span></div><span class="sp"></span>${me || role === 'Propriétaire' ? '' : `<span class="rsel">${ic('more', 12)}</span>`}</div>
+    <div class="dv">${devs.map(([d, t, seen]) => `<span>${ic(t, 12)}<span class="ell">${d}</span><span class="muted">· ${seen}</span></span>`).join('')}</div></div>`).join('');
+  return `<div class="pcards"><div class="pcard wt"><div class="hd">${av('MB')}<div style="min-width:0"><b>Malik Benali</b><span>veut entrer · Membre</span></div></div><div class="ft"><button class="btn sm">Refuser</button><button class="btn sm primary">Faire entrer</button></div></div>${cards}
+    <div class="pcard dash"><div class="hd"><span class="av">${ic('link', 12)}</span><div style="min-width:0"><b>Lien ouvert</b><span>Membre · expire dans 2 j</span></div></div><div class="ft"><button class="btn sm quiet">Révoquer</button></div></div></div>`;
+}
+const C = {
+  entree: () => shell({ cur: 'FA', share: 'open', marks: true }, conversation(), popC('entree')),
+  apercu: () => shell({ cur: 'FA', share: 'open', marks: true }, conversation(), popC('apercu')),
+  fait: () => shell({ cur: 'FA', share: 'on-open', shared: true, marks: true }, conversation(), popC('fait')),
+  equipe: () => shell({ cur: 'FA', share: 'on', shared: true, marks: true }, conversation(), sheetC('Membres', `${teamHead({ title: 'Membres', desc: '5 membres, 7 appareils. Un administrateur invite, fait entrer et change les rôles.', acts: `<button class="btn primary">${ic('plus', 12)}Inviter</button>` })}${peopleCards()}`)),
+  projets: () => shell({ cur: 'FA', share: 'on', shared: true, marks: true }, conversation(), sheetC('Projets', projectsBody().replace('« Partager avec Acme » dans son menu', 'le bouton « Partager » de sa barre de titre'))),
+  reglages: () => shell({ cur: 'FA', share: 'on', shared: true, marks: true }, conversation(), sheetC('Réglages', settingsBody())),
+  admin: () => shell({ cur: 'FA', share: 'on', shared: true, marks: true }, conversation(), sheetC('Administration', adminBody())),
+  inviter: () => shell({ cur: 'FA', share: 'on-open', shared: true, marks: true }, conversation(), popC('inviter')),
+};
+
+/* ═════════════════════ Communs (x) ═════════════════════ */
+const X = {
+  // Inès, membre : « Partager » devient « Proposer à Acme » ; rien ne part avant qu'un administrateur accepte.
+  propose: () => {
+    const dlg = `<div class="modal-wrap"><div class="dialog" role="dialog" aria-label="Proposé à Acme"><div class="cbody"><h3>${ic('clock', 16)}Proposé à Acme</h3>
+      <p style="color:var(--soft)">Un administrateur d’Acme accepte, puis le partage se fait seul, dès que ce poste est en ligne. Rien n’est parti.</p>
+      ${plan('plan', { noChips: true })}
+      <div class="next"><span class="ic">${ic('user', 14)}</span><b>En attente · Claire Martin, Hugo Lefèvre, Léa Moreau</b><span class="s">Ils le voient dans « À toi ». Tu peux retirer la proposition jusque-là.</span><span class="r"><button class="btn sm quiet">Retirer</button></span></div>
+      <div class="acts"><span class="sp"></span><button class="btn primary">Fermer</button></div></div></div></div>`;
+    return shell({ cur: 'FA', marks: true }, conversation(), dlg);
+  },
+  // L'administrateur, dans « À toi » : la proposition, son aperçu, un geste.
+  accepter: () => {
+    const body = `<div class="chead"><b>À toi</b><span class="meta">3 demandes</span></div><div class="inbox">
+      <div class="req"><div class="hd">${av('IR', 'sm')}<span>Inès Roux · il y a 8 min</span><span class="sp"></span><span class="pill k">${tp()}Acme</span></div>
+        <h3>Inès propose de partager <span class="mono">facturation</span> avec Acme</h3>
+        <div class="plan">
+          <div class="prow"><span class="n">1</span><b>Dépôt</b><span class="s ell"><span class="mono">git@github.com:acme/facturation.git</span> · main</span></div>
+          <div class="prow"><span class="n">2</span><b>Verser</b><span class="s">23 tickets, spec · 4 pages, 12 décisions, 3 documents, mémoire · 9 notes</span></div>
+          <div class="prow"><span class="n">3</span><b>Accès</b><span class="s">Toute l’équipe · 5 membres</span></div></div>
+        <div class="acts"><button class="btn primary">Accepter</button><button class="btn">Restreindre l’accès…</button><span class="sp"></span><button class="btn quiet">Refuser</button></div></div>
+      <div class="req" style="opacity:.75"><div class="hd">${ic('user', 13)}<span>Malik Benali · hier</span><span class="sp"></span><span class="pill k">${tp()}Acme</span></div><h3>Malik Benali veut entrer dans Acme</h3></div></div>`;
+    return shell({ cur: 'FA', view: true, title: 'À toi', inboxOn: true, inbox: 3, marks: true }, body);
+  },
+};
+
+const DIRS = { a: A, b: B, c: C, x: X };
+const set = DIRS[D] || A;
+const view = set[ROUTE] || A.entree;
+document.getElementById('root').innerHTML = view();
+</script>
+</body>
+</html>
