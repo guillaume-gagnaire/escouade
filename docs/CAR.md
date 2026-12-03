@@ -311,6 +311,7 @@ Apple et Google disent de ne pas se fier au seul simulateur : l'essai en voiture
 - **Apple** : la demande de l'autorisation de **la conversation à la voix**, par le compte de développeur de l'utilisateur, avec son texte (CAR-7, écrit d'abord : c'est le plus long délai, et le seul qu'on ne maîtrise pas) ; puis l'App ID, le profil, TestFlight, l'App Review.
 - **Google Play** (si l'appel s'établit) : le facteur de forme Android Auto dans la Play Console, sur le test fermé (la revue n'y bloque pas) ; la production attend que Google ouvre l'appel (en bêta) ou nous admette en accès anticipé, et qu'il admette un agent comme correspondant (§ 2.4). **D'ici là, la production n'a pas de mode voiture sous Android** : aucun repli par la messagerie.
 - **Les agents ne créent aucun compte, ne déposent aucune demande** chez Apple ou Google, ne lisent ni ne copient aucune clé : ils écrivent les textes.
+- **Les textes** (la demande à Apple, la question à Google, les fiches, la confidentialité, les notes pour les revues) : [`CAR-PUBLICATION.md`](CAR-PUBLICATION.md) (CAR-7, ESC-729).
 
 ### 9.3 Le découpage en tickets
 
