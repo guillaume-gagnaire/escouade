@@ -7,6 +7,7 @@
   import PluginTile from './PluginTile.svelte';
   import AskList from './AskList.svelte';
   import Seal from './Seal.svelte';
+  import ServerFolders from '../servers/ServerFolders.svelte';
   import { tip } from '../../lib/tip';
 
   // The install window (PLG-4; §3.4 of docs/PLUGINS.md, choices 177 and 178): who made the plugin and where it comes from
@@ -25,13 +26,15 @@
   // From a team's private store (TS-14): signed by the team's key, checked twice by its devices, never by Escouade.
   const team = $derived(p?.origin.kind === 'team' ? p.origin : null);
   const title = $derived(
-    !p
-      ? t('plugins.install.gitTitle')
-      : dev
-        ? t('plugins.install.devTitle', { name: p.name })
-        : update
-          ? t('plugins.install.updateTitle', { name: p.name })
-          : t('plugins.install.title', { name: p.name }),
+    step.kind === 'folder'
+      ? t('plugins.install.folderTitle')
+      : !p
+        ? t('plugins.install.gitTitle')
+        : dev
+          ? t('plugins.install.devTitle', { name: p.name })
+          : update
+            ? t('plugins.install.updateTitle', { name: p.name })
+            : t('plugins.install.title', { name: p.name }),
   );
   const adds = $derived(contributionsOf(m, lang));
   // An update: what it adds that the version installed did not, marked as its permissions are (ESC-436).
@@ -97,6 +100,17 @@
       <p class="hint">{t('plugins.install.gitHint')}</p>
       {#if step.error}<p class="err" role="alert">{step.error}</p>{/if}
     </form>
+  {:else if step.kind === 'folder'}
+    <!-- « Depuis un dossier… » where the core is elsewhere (BC-4, ESC-715): the server's folders, never this machine's. -->
+    <div class="git" data-testid="plugin-server-folder">
+      <p class="hint">{t('plugins.install.folderLead')}</p>
+      <ServerFolders selected={step.path} onpick={(path) => (step.path = path)} />
+      <label class="w-fld">
+        <span>{t('plugins.install.folderPath')}</span>
+        <input class="field mono" bind:value={step.path} placeholder={t('plugins.install.folderPlaceholder')} spellcheck="false" />
+      </label>
+      {#if step.error}<p class="err" role="alert">{step.error}</p>{/if}
+    </div>
   {:else if p}
     <div class="body">
       <div class="who">
@@ -205,6 +219,10 @@
     <button class="btn" onclick={() => plugins.cancel()}>{t('common.cancel')}</button>
     {#if step.kind === 'git'}
       <button class="btn primary" disabled={step.busy || !step.url.trim() || !step.tag.trim()} onclick={() => plugins.readGit()}
+        >{step.busy ? t('plugins.install.reading') : t('plugins.install.read')}</button
+      >
+    {:else if step.kind === 'folder'}
+      <button class="btn primary" disabled={step.busy || !step.path.trim()} onclick={() => plugins.readFolder()}
         >{step.busy ? t('plugins.install.reading') : t('plugins.install.read')}</button
       >
     {:else}

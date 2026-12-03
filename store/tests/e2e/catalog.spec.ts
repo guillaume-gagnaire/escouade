@@ -180,6 +180,9 @@ test('a plugin’s page shows its README cut down, its copied image, its permiss
   await expect(page.locator('.plug-head')).toContainText('En revue');
   await expect(page.locator('.plug-head .line')).toContainText(seeded.login);
   await expect(page.getByRole('link', { name: 'Ouvrir dans Escouade' })).toHaveAttribute('href', `escouade://plugin/${seeded.ids.slack}`);
+  // Escouade open in a browser on a server (BC-4, ESC-715): the link does not reach it; the identifier, copied, finds it there.
+  await expect(page.getByRole('button', { name: 'Copier l’identifiant' })).toBeVisible();
+  await expect(page.locator('.plug-head .act')).toContainText('installe-le depuis sa vue Plugins (Store)');
   const md = page.locator('.readme .md');
   await expect(md).toContainText('Quand un ticket passe À tester');
   // The traps: nothing that runs, styles or tracks survived; the page is whole and nothing ran.

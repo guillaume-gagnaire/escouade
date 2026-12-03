@@ -49,6 +49,18 @@ A plugin installed from a folder or a git repository whose id is on the store sa
 > [!NOTE]
 > If you accepted the usage statistics, an install from the store is counted on the store (`POST /api/v1/installs`: the id, the version, “install” or “update”, nothing else) and in Escouade’s statistics (“plugin installed from the store”, without its name). Without your consent, nothing is sent.
 
+## In the browser, on a server
+
+Escouade open in a browser (the page of a [server](server) started with `--browser`) has the same view Plugins, on the rail: the server’s plugins, their settings, their pages, the store and the updates. Plugins are installed on the server, and the server checks the catalog, the archives and the signatures.
+
+- **From the store** and **from a git repository**: as on the desktop.
+- **From a folder…** shows the server’s folders (not your computer’s): choose the plugin’s, or type its path, then “Read the plugin”. To install a plugin that is on your computer, copy it to the server first, or publish it in a git repository.
+- **Load a folder…** (the developer mode) is not done in the browser, and says so: a plugin is worked on with Escouade on the computer you write it on.
+- **Open in Escouade**, on store.escouade.dev, does not reach the browser: “Copy the identifier”, then search for it in the Store of the view Plugins.
+- **Links** (“Report on the store”, the store’s page) open in a new tab, without saying where they come from (`noopener`, `noreferrer`); a link that is not `http` or `https` does not open, and that is said.
+
+Escouade’s window connected to a server does the same for “From a folder…” and “Load a folder…”.
+
 ## The install window
 
 It tells, before anything is installed:

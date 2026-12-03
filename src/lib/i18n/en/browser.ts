@@ -39,7 +39,7 @@ export default defineZone('browser', {
   },
   refused: {
     dialog: 'Picking a file or a folder of this computer is not done in the browser yet.',
-    opener: 'Opening a link in another tab is not done in the browser yet.',
+    opener: 'This link does not open in the browser: only http and https links open, in a new tab ({url}).',
     window: 'Escouade’s window does not exist in the browser: it keeps its own.',
     events: 'The events of the desktop’s windows do not exist in the browser.',
     desk: '“{command}” is done on a desktop computer, not in the browser.',

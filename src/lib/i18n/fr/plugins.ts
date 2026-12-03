@@ -29,6 +29,13 @@ export default {
   fromGit: 'Depuis un dépôt git…',
   loadDev: 'Charger un dossier…',
   pickFolder: 'Choisis le dossier du plugin',
+  // A folder in development stays the desktop's (BC-4, ESC-715): written on this machine, followed as it changes.
+  devAway: {
+    browser:
+      'Un plugin en développement se charge depuis Escouade sur le poste où tu l’écris, pas dans le navigateur. Ici, installe-le depuis un dossier du serveur, un dépôt git ou le store.',
+    server:
+      'Un plugin en développement se charge depuis Escouade sur le poste où tu l’écris, pas sur un serveur. Ici, installe-le depuis un dossier du serveur, un dépôt git ou le store.',
+  },
 
   store: {
     title: 'Store',
@@ -525,6 +532,11 @@ export default {
     update: 'Mettre à jour',
     load: 'Charger',
     gitTitle: 'Installer depuis un dépôt git',
+    folderTitle: 'Installer depuis un dossier du serveur',
+    folderLead:
+      'Le dossier du plugin, celui de son escouade-plugin.json, sur le serveur : Escouade en copie le plugin et le fixe par son empreinte.',
+    folderPath: 'Dossier du plugin',
+    folderPlaceholder: '/home/escouade/plugins/mon-plugin',
     gitUrl: 'Adresse du dépôt',
     gitUrlPlaceholder: 'https://github.com/auteur/escouade-plugin',
     gitTagPlaceholder: 'v1.0.0',

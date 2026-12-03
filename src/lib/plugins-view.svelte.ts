@@ -1,6 +1,8 @@
 // The view Plugins (PLG-4, ESC-176; choices 213 to 218): the installed plugins as the core last gave them, the page shown,
 // and the install window — a plugin is read and set aside first (`inspect*`), installed only on the user's consent.
 import { pickHere } from './poste/say';
+import { poste } from './poste';
+import { onServer } from './connection.svelte';
 import { untrack } from 'svelte';
 import { fDayMonth, fTime } from './format';
 import { t } from './i18n';
@@ -43,9 +45,18 @@ export type StoreTab = 'overview' | 'permissions' | 'versions';
 const SUGGESTIONS_KEY = 'escouade.store.suggestions';
 const WEEK = 7 * 24 * 3600 * 1000;
 
+/**
+ * Whether the core is on another machine than the interface (BC-4, ESC-715): the page `escouade-server --browser` serves,
+ * or the window on a server (ESC-538). A folder is then the server's, chosen among its own (`fs_browse`), never this
+ * machine's by a dialog that cannot reach the server.
+ */
+export const coreElsewhere = (): boolean => poste().kind === 'browser' || onServer();
+
 /** What the install window shows: a plugin read, or the fields of a git repository before it is read. */
 export type InstallStep =
   | { kind: 'git'; url: string; tag: string; busy: boolean; error: string | null }
+  /** « Depuis un dossier… » where the core is elsewhere (BC-4, ESC-715): a folder of the server, chosen in the window. */
+  | { kind: 'folder'; path: string; busy: boolean; error: string | null }
   | { kind: 'preview'; preview: PluginPreview; busy: boolean; error: string | null }
   /** « Tout mettre à jour »: the updates that ask for nothing more, agreed to together (ESC-436). */
   | { kind: 'batch'; previews: PluginPreview[]; busy: boolean; error: string | null };
@@ -364,8 +375,17 @@ class PluginsStore {
     this.checking = false;
   }
 
-  /** « Depuis un dossier… » (`dev`: « Charger un dossier… »): the folder chosen, then read and shown before anything. */
+  /**
+   * « Depuis un dossier… » (`dev`: « Charger un dossier… »): the folder chosen, then read and shown before anything. Where
+   * the core is elsewhere (BC-4, ESC-715), the folder is one of the server's, chosen in the install window; a folder in
+   * development, written on this machine and followed as it changes, stays the desktop's: refused, and said.
+   */
   async fromFolder(dev = false) {
+    if (coreElsewhere()) {
+      if (dev) app.toast(t(poste().kind === 'browser' ? 'plugins.devAway.browser' : 'plugins.devAway.server'), 'error');
+      else this.install = { kind: 'folder', path: '', busy: false, error: null };
+      return;
+    }
     const dir = await pickHere({ directory: true, multiple: false, title: t('plugins.pickFolder') });
     if (typeof dir !== 'string' || !dir) return;
     await this.inspect(() => (dev ? pluginsApi.inspectDev(dir) : pluginsApi.inspectFolder(dir)));
@@ -374,6 +394,23 @@ class PluginsStore {
   /** « Depuis un dépôt git… »: its address and its tag asked first. */
   fromGit(url = '', tag = '') {
     this.install = { kind: 'git', url, tag, busy: false, error: null };
+  }
+
+  /** Reads the folder of the server chosen in the window (BC-4): `plugin_inspect_folder` on the core's own path. */
+  async readFolder() {
+    const step = this.install;
+    if (step?.kind !== 'folder' || !step.path.trim()) return;
+    step.busy = true;
+    step.error = null;
+    try {
+      const preview = await pluginsApi.inspectFolder(step.path.trim());
+      this.install = { kind: 'preview', preview, busy: false, error: null };
+    } catch (e) {
+      if (this.install === step) {
+        step.busy = false;
+        step.error = refusalText(e);
+      }
+    }
   }
 
   /** Reads the repository the window was given. */

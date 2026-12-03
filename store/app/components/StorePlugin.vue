@@ -61,6 +61,14 @@ const systems = computed(() => {
 });
 const hint = computed(() => `Escouade ${page.value.latest?.escouade ?? ''} · ${systems.value}`);
 const copied = ref(false);
+// The identifier (BC-4, ESC-715): a link escouade:// does not reach Escouade open in a browser on a server; its view
+// Plugins finds the plugin by it.
+const copiedId = ref(false);
+async function copyId() {
+  await navigator.clipboard?.writeText(e.value.id).catch(() => {});
+  copiedId.value = true;
+  setTimeout(() => (copiedId.value = false), 1600);
+}
 async function copyRepo() {
   if (!repoUrl.value) return;
   await navigator.clipboard?.writeText(repoUrl.value).catch(() => {});
@@ -93,7 +101,11 @@ async function copyRepo() {
         <button v-if="repoUrl" type="button" class="btn" @click="copyRepo">
           <StoreIcon :name="copied ? 'check' : 'copy'" />{{ copied ? words.plugin.copied : words.plugin.copy }}
         </button>
+        <button type="button" class="btn" @click="copyId">
+          <StoreIcon :name="copiedId ? 'check' : 'copy'" />{{ copiedId ? words.plugin.copiedId : words.plugin.copyId }}
+        </button>
         <span class="hint">{{ hint }}</span>
+        <span class="hint browser">{{ words.plugin.browserHint }}</span>
       </div>
     </section>
 
@@ -335,6 +347,12 @@ async function copyRepo() {
   color: var(--dim);
   font-size: 12px;
   text-align: center;
+}
+.act .browser {
+  max-width: 260px;
+  justify-self: center;
+  font-size: 11.5px;
+  line-height: 1.45;
 }
 .tabs {
   display: flex;

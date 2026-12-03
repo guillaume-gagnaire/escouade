@@ -62,7 +62,10 @@
 <div class="browser" data-testid="server-folders">
   <div class="head">
     <Icon name="server" size={12} />
-    <span class="mono where" use:tip={{ text: listing?.path ?? '', cut: true }}>{name} : {head.dir}<b>{head.last}</b></span>
+    <span class="mono where" use:tip={{ text: listing?.path ?? '', cut: true }}
+      >{#if name}{name} :
+      {/if}{head.dir}<b>{head.last}</b></span
+    >
     <span class="sp"></span>
     <button
       class="btn small ghost"

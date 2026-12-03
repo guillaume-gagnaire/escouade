@@ -3,7 +3,7 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { setLang } from '../i18n';
-import { browserPoste, refuseDesk } from './browser';
+import { browserPoste, openableLink, openLink, refuseDesk } from './browser';
 import { poste, PosteRefusal, servedPage, setPoste } from './index';
 import { testPoste } from './testing';
 
@@ -43,12 +43,41 @@ describe('the façade poste', () => {
     const picked = browserPoste.pick({ directory: true });
     await expect(picked).rejects.toBeInstanceOf(PosteRefusal);
     await expect(browserPoste.pick({})).rejects.toMatchObject({ what: 'dialog', message: expect.stringContaining('navigateur') });
-    await expect(browserPoste.openUrl('https://escouade.dev')).rejects.toMatchObject({ what: 'opener' });
+    await expect(browserPoste.openUrl('escouade://plugin/dev.exemple.slack')).rejects.toMatchObject({ what: 'opener' });
     await expect(browserPoste.listen('space-focus', () => {})).rejects.toMatchObject({ what: 'events' });
     expect(() => browserPoste.window()).toThrow(PosteRefusal);
     await expect(refuseDesk('servers_list')).rejects.toMatchObject({ what: 'desk', message: expect.stringContaining('servers_list') });
     expect(dialog.open).not.toHaveBeenCalled();
     expect(opener.openUrl).not.toHaveBeenCalled();
+  });
+
+  it('in the browser, opens an http(s) link in a new tab with noopener,noreferrer, and refuses any other scheme, said (BC-4)', async () => {
+    setLang('fr');
+    const open = vi.fn(() => null);
+    await openLink('https://store.escouade.dev/plugins/dev.exemple.slack', open);
+    expect(open).toHaveBeenCalledWith('https://store.escouade.dev/plugins/dev.exemple.slack', '_blank', 'noopener,noreferrer');
+    await openLink(' http://example.com/a b ', open);
+    expect(open).toHaveBeenLastCalledWith('http://example.com/a%20b', '_blank', 'noopener,noreferrer');
+    for (const bad of [
+      'javascript:alert(1)',
+      'escouade://plugin/x',
+      'file:///etc/passwd',
+      'data:text/html,x',
+      '/relative',
+      'mailto:a@b.c',
+      '',
+    ])
+      await expect(openLink(bad, open)).rejects.toMatchObject({ what: 'opener', message: expect.stringContaining('http et https') });
+    expect(open).toHaveBeenCalledTimes(2);
+    expect(openableLink('HTTPS://Example.com')).toBe('https://example.com/');
+    // The poste's own goes by window.open, with the same features.
+    const spy = vi.spyOn(window, 'open').mockReturnValue(null);
+    try {
+      await browserPoste.openUrl('https://escouade.dev');
+      expect(spy).toHaveBeenCalledWith('https://escouade.dev/', '_blank', 'noopener,noreferrer');
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   it('in the window, does it by Tauri, a file picked as its path', async () => {

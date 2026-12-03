@@ -49,6 +49,18 @@ Un plugin installé depuis un dossier ou un dépôt git dont l’id est au store
 > [!NOTE]
 > Si tu as accepté les statistiques d’usage, une installation depuis le store est comptée sur le store (`POST /api/v1/installs` : l’id, la version, « install » ou « update », rien d’autre) et dans les statistiques d’Escouade (« plugin installé depuis le store », sans son nom). Sans ton accord, rien ne part.
 
+## Dans le navigateur, sur un serveur
+
+Escouade ouverte dans un navigateur (la page d’un [serveur](server) lancé avec `--browser`) a la même vue Plugins, sur le rail : les plugins du serveur, leurs réglages, leurs pages, le store et les mises à jour. Les plugins sont installés sur le serveur, et c’est lui qui vérifie le catalogue, les archives et les signatures.
+
+- **Depuis le store** et **depuis un dépôt git** : comme sur le bureau.
+- **Depuis un dossier…** montre les dossiers du serveur (pas ceux de ton poste) : choisis celui du plugin, ou tape son chemin, puis « Lire le plugin ». Pour installer un plugin qui est sur ton poste, copie-le d’abord sur le serveur, ou publie-le dans un dépôt git.
+- **Charger un dossier…** (le mode développeur) ne se fait pas dans le navigateur, et le dit : un plugin se met au point avec Escouade sur le poste où tu l’écris.
+- **Ouvrir dans Escouade**, sur store.escouade.dev, n’arrive pas jusqu’au navigateur : « Copier l’identifiant », puis cherche-le dans le Store de la vue Plugins.
+- **Les liens** (« Signaler sur le store », la page du store) s’ouvrent dans un nouvel onglet, sans dire d’où ils viennent (`noopener`, `noreferrer`) ; un lien qui n’est pas en `http` ou `https` ne s’ouvre pas, et c’est dit.
+
+La fenêtre d’Escouade connectée à un serveur fait de même pour « Depuis un dossier… » et « Charger un dossier… ».
+
 ## La fenêtre d’installation
 
 Elle dit, avant que rien ne soit installé :

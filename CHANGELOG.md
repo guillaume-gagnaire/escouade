@@ -6,6 +6,7 @@ Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. 
 
 ## [Non publié]
 
+- Client navigateur : la vue Plugins est sur le rail de la page du serveur. Tu y installes depuis le store, un dépôt git ou un dossier du serveur ; le mode développeur reste sur ton poste, et la page le dit.
 - Mode serveur : « Envoyer sur un serveur… », dans le menu du projet, passe un projet du poste et son Kanban sur ton serveur. Le serveur clone le dépôt avec ses clés (un accès refusé se règle dans le même écran), les tickets arrivent avec leurs critères, dépendances et fichiers joints, déplacés ou copiés, et les réglages du projet suivent.
 - Sur le téléphone, un agent ne disparaît plus de l’onglet Agents : celui dont le compte est à reconnecter t’attend, avec où le faire au poste, et ceux arrêtés ou créés depuis moins d’une heure restent « Au repos ». Créer un agent ouvre sa conversation tout de suite.
 - Projet privé sous Windows : l’app livre, signé, `escouade-fence-run.exe`, le lanceur qui fera tourner un agent clôturé et tout ce qu’il lance sous un jeton restreint à faible intégrité, les dossiers des autres projets refusés par Windows lui-même. Il n’est pas encore branché aux agents.

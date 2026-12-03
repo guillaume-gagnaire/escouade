@@ -41,7 +41,7 @@ export default {
   },
   refused: {
     dialog: 'Choisir un fichier ou un dossier de ce poste ne se fait pas encore dans le navigateur.',
-    opener: 'Ouvrir un lien dans un autre onglet ne se fait pas encore dans le navigateur.',
+    opener: 'Ce lien ne s’ouvre pas dans le navigateur : seuls les liens http et https s’ouvrent, dans un nouvel onglet ({url}).',
     window: 'La fenêtre d’Escouade n’existe pas dans le navigateur : il garde la sienne.',
     events: 'Les événements des fenêtres de bureau n’existent pas dans le navigateur.',
     desk: '« {command} » se fait sur un poste de bureau, pas dans le navigateur.',

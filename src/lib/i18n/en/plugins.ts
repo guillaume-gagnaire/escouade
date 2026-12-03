@@ -29,6 +29,12 @@ export default defineZone('plugins', {
   fromGit: 'From a git repository…',
   loadDev: 'Load a folder…',
   pickFolder: 'Choose the plugin’s folder',
+  devAway: {
+    browser:
+      'A plugin in development is loaded from Escouade on the computer you write it on, not in the browser. Here, install it from a folder of the server, a git repository or the store.',
+    server:
+      'A plugin in development is loaded from Escouade on the computer you write it on, not on a server. Here, install it from a folder of the server, a git repository or the store.',
+  },
 
   store: {
     title: 'Store',
@@ -522,6 +528,11 @@ export default defineZone('plugins', {
     update: 'Update',
     load: 'Load',
     gitTitle: 'Install from a git repository',
+    folderTitle: 'Install from a folder of the server',
+    folderLead:
+      'The plugin’s folder, the one of its escouade-plugin.json, on the server: Escouade copies the plugin from it and pins it by its fingerprint.',
+    folderPath: 'Plugin folder',
+    folderPlaceholder: '/home/escouade/plugins/my-plugin',
     gitUrl: 'Repository address',
     gitUrlPlaceholder: 'https://github.com/author/escouade-plugin',
     gitTagPlaceholder: 'v1.0.0',

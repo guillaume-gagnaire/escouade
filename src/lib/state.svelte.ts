@@ -30,6 +30,7 @@ import { micMeter } from './mic-meter.svelte';
 import { mcp } from './mcp.svelte';
 import { plugins } from './plugins-view.svelte';
 import { storeApi, type DeepLink } from './store';
+import { poste } from './poste';
 import { readPref, writePref } from './prefs';
 import { errorText, missingAccountOf, missingAccountProjectOf, notOpened } from './refusal';
 import { parseTestId, parseWorktreeRunId, testCommand, worktreeCommand } from './recipe';
@@ -2638,9 +2639,11 @@ class AppState {
   /**
    * The links `escouade://` not yet taken: a plugin's page opened in the view Plugins (STORE-11), an agent's conversation
    * shown with its composer focused (PR #47), a link the app cannot read said; the last one wins. Navigation only: any page
-   * or app may open such a link, so it never installs, sends, answers, starts nor stops anything.
+   * or app may open such a link, so it never installs, sends, answers, starts nor stops anything. None reaches a browser
+   * (BC-4, ESC-715): the system gives them to the desktop's app, so the page a server serves never asks for them.
    */
   async takeLinks() {
+    if (poste().kind === 'browser') return;
     let links: DeepLink[] = [];
     try {
       links = (await storeApi.deepLinks()) ?? [];

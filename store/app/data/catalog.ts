@@ -111,6 +111,10 @@ const fr = {
     openHint: 'Escouade 2.2 ou plus · Windows, macOS, Linux',
     copy: 'Copier l’adresse du dépôt',
     copied: 'Adresse copiée',
+    copyId: 'Copier l’identifiant',
+    copiedId: 'Identifiant copié',
+    browserHint:
+      'Escouade ouverte dans un navigateur, sur un serveur ? Ce lien n’y arrive pas : installe-le depuis sa vue Plugins (Store), en y cherchant l’identifiant.',
     tabs: { readme: 'Présentation', docs: 'Documentation', versions: 'Versions' },
     can: 'Ce qu’il pourra faire',
     review: 'La revue',
@@ -260,6 +264,10 @@ const en: CatalogText = {
     openHint: 'Escouade 2.2 or later · Windows, macOS, Linux',
     copy: 'Copy the repository’s address',
     copied: 'Address copied',
+    copyId: 'Copy the identifier',
+    copiedId: 'Identifier copied',
+    browserHint:
+      'Escouade open in a browser, on a server? This link does not reach it: install it from its Plugins view (Store), searching for the identifier there.',
     tabs: { readme: 'Overview', docs: 'Documentation', versions: 'Versions' },
     can: 'What it will be able to do',
     review: 'The review',
