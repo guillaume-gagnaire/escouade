@@ -35,6 +35,7 @@ export default {
     busy: 'Clone en cours sur {name}…',
     done: 'Cloné dans {path}',
     note: 'Le serveur clone avec ses propres clés et identifiants git : rien ne passe par ce poste.',
+    sshKeys: 'Ouvrir les Clés SSH',
   },
   files: {
     sentFrom: 'envoyé depuis {name}',

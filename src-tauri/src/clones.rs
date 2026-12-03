@@ -321,7 +321,7 @@ impl Core {
                 },
                 Err((no_access, why)) => (
                     CloneState::Failed,
-                    Some(crate::serverfolders::clone_failure(no_access, &why)),
+                    Some(crate::serverfolders::clone_refused(&address.url, no_access, &why).await),
                     no_access,
                     None,
                 ),

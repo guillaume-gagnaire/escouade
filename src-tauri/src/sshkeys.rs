@@ -10,7 +10,10 @@
 //!   exactly as they were shown (a scan is kept by its id). Never accepted silently.
 //! - **The config by host**: a form, written in a block of Escouade's between two markers; the user's own lines are
 //!   never touched. A host of a private network may go through the gate (`ProxyCommand <escouade-server> via %h %p`).
-//! - **« Tester »**: `ssh -T` to a host, its result said simply.
+//! - **« Tester »**: `ssh -v -T` to a host, its result said simply; a refusal says why (ESC-10): no key offered (ssh
+//!   offers its default names alone, `id_ed25519`…, or the one a host of the config names), or a key offered and
+//!   refused by the host, with its fingerprint.
+//! - **« Utiliser pour… »** (ESC-10): a key of another name linked to a host in a gesture, a host of the block written.
 //!
 //! Every gesture is a computer's alone (`remoteapi/list.rs`, checked again by the commands) and goes in the journal
 //! `ssh-keys.jsonl` of the data: when, who, what, never a key.
@@ -27,6 +30,41 @@ use std::time::{Duration, Instant};
 
 const B64: base64::engine::GeneralPurpose = base64::engine::general_purpose::STANDARD;
 const B64_NO_PAD: base64::engine::GeneralPurpose = base64::engine::general_purpose::STANDARD_NO_PAD;
+
+/// The names `ssh` offers to every host by itself, when no config names a key (`IdentityFile`).
+pub const DEFAULT_NAMES: &[&str] = &[
+    "id_rsa",
+    "id_ecdsa",
+    "id_ecdsa_sk",
+    "id_ed25519",
+    "id_ed25519_sk",
+    "id_xmss",
+    "id_dsa",
+];
+
+/// The name a generated key takes while it is free: one ssh offers by itself.
+pub const DEFAULT_NAME: &str = "id_ed25519";
+
+/// Whether ssh offers a key of `name` to every host by itself.
+pub fn offered_by_default(name: &str) -> bool {
+    DEFAULT_NAMES.contains(&name)
+}
+
+/// The name « Générer une clé » proposes: `id_ed25519` while it is free (ssh then offers it everywhere), else
+/// `escouade`, `escouade-2`… (a key a host of the config must name).
+pub fn suggested_name(keys: &[Key]) -> String {
+    let taken = |n: &str| keys.iter().any(|k| k.name == n);
+    if !taken(DEFAULT_NAME) {
+        return DEFAULT_NAME.to_string();
+    }
+    let mut n = "escouade".to_string();
+    let mut i = 2;
+    while taken(&n) {
+        n = format!("escouade-{i}");
+        i += 1;
+    }
+    n
+}
 
 /// The marks of Escouade's block in `~/.ssh/config`.
 pub const BLOCK_START: &str = "# >>> Escouade: written by Settings › SSH keys, do not edit by hand";
@@ -186,6 +224,9 @@ pub struct Key {
     pub created_at: i64,
     /// The hosts of Escouade's block that use it.
     pub used_by: Vec<String>,
+    /// Whether ssh offers it to every host by itself (one of `DEFAULT_NAMES`); else only a host of the config that
+    /// names it gets it.
+    pub offered_by_default: bool,
 }
 
 /// The kind of a key as people say it.
@@ -254,6 +295,7 @@ pub fn list_keys(dir: &Path, config: &[HostEntry]) -> Vec<Key> {
                     .map(|h| h.alias.clone())
                     .collect(),
                 private: private.is_file(),
+                offered_by_default: offered_by_default(&name),
                 fingerprint: fingerprint(&blob),
                 kind: kind_name(&algo),
                 public: line.to_string(),
@@ -1148,6 +1190,33 @@ pub fn save_entry(
     Ok(out)
 }
 
+/// « Utiliser pour {host} » (ESC-10): the block's hosts with `key` linked to `host`: the host of that alias given the
+/// key (its other fields kept), else a host `host` added (`HostName host`, `User git`), so that `git@host:…` takes it.
+pub fn use_for(
+    entries: &[HostEntry],
+    key: &str,
+    host: &str,
+    port: Option<u16>,
+) -> Result<Vec<HostEntry>> {
+    let host = host.trim().to_ascii_lowercase();
+    if !valid_host(&host) || host.contains(':') {
+        return Err(Error::Invalid(tr!("Hôte refusé.", "Host refused.")));
+    }
+    let mut out = entries.to_vec();
+    match out.iter_mut().find(|e| e.alias.eq_ignore_ascii_case(&host)) {
+        Some(e) => e.key = Some(key.to_string()),
+        None => out.push(HostEntry {
+            alias: host.clone(),
+            host_name: host,
+            port: port.filter(|p| *p != 22),
+            user: Some("git".into()),
+            key: Some(key.to_string()),
+            ..Default::default()
+        }),
+    }
+    Ok(out)
+}
+
 // ─── The programs ───────────────────────────────────────────────────────────────────────────────────────────────────
 
 #[derive(Debug, Clone, Copy)]
@@ -1175,9 +1244,22 @@ pub struct Ran {
     pub stderr: String,
 }
 
+#[cfg(test)]
+thread_local! {
+    /// The fake of a unit test (`tests/fixtures/fake-ssh-tools.mjs`), for its thread alone: the others keep theirs.
+    pub static FAKE: std::cell::RefCell<Option<PathBuf>> = const { std::cell::RefCell::new(None) };
+}
+
 /// The program of `tool`: the system's (`ssh` beside Git for Windows' when the system has none), or in a build of
 /// development the fake of the tests (`ESCOUADE_SSHKEYS_FAKE`, a script run by `node`, the tool's name first).
 fn program(tool: Tool) -> (PathBuf, Vec<String>) {
+    #[cfg(test)]
+    if let Some(fake) = FAKE.with(|f| f.borrow().clone()) {
+        return (
+            PathBuf::from("node"),
+            vec![fake.to_string_lossy().into_owned(), tool.name().to_string()],
+        );
+    }
     if cfg!(debug_assertions) {
         if let Some(fake) = std::env::var_os("ESCOUADE_SSHKEYS_FAKE").filter(|v| !v.is_empty()) {
             let node = std::env::var_os("ESCOUADE_SSHKEYS_NODE")
@@ -1387,8 +1469,15 @@ pub enum Outcome {
         #[serde(skip_serializing_if = "Option::is_none")]
         account: Option<String>,
     },
-    /// The host refused the key.
-    KeyRefused,
+    /// The host refused the keys ssh offered it (none listed when ssh did not say them).
+    KeyRefused {
+        offered: Vec<OfferedKey>,
+    },
+    /// The host refused, and ssh offered it no key: none of the default names was there, no host of the config names
+    /// one. `unlinked`: the keys of the folder that could be linked to it (« Utiliser pour… »).
+    NoKeyOffered {
+        unlinked: Vec<String>,
+    },
     /// The host is not in `known_hosts`.
     UnknownHost,
     /// Its key is not the one `known_hosts` has.
@@ -1400,12 +1489,23 @@ pub enum Outcome {
     Other,
 }
 
+/// A key `ssh -v` offered a host: its file's name and its fingerprint.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OfferedKey {
+    pub name: String,
+    pub fingerprint: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Tested {
     pub target: String,
+    /// The host a key would be linked to (« Utiliser pour… »): the target's alias when the block has it, else its
+    /// host.
+    pub host: String,
     pub outcome: Outcome,
-    /// What `ssh` said last, in a line or two.
+    /// What `ssh` said last, in a line or two (its `debug` lines left out).
     pub detail: String,
 }
 
@@ -1417,9 +1517,42 @@ pub fn valid_target(target: &str) -> bool {
     }
 }
 
-/// `ssh -T`'s output judged.
+/// The keys `ssh -v` says it offered (`Offering public key: <file> ED25519 SHA256:… explicit`, or the older
+/// `Offering public key: ED25519 SHA256:… <file>`, or `Trying private key: <file>` for a key without its public half),
+/// in order, each once.
+pub fn offered_keys(err: &str) -> Vec<OfferedKey> {
+    let mut out: Vec<OfferedKey> = Vec::new();
+    for l in err.lines() {
+        let rest = ["Offering public key:", "Trying private key:"]
+            .iter()
+            .find_map(|m| l.find(m).map(|at| &l[at + m.len()..]));
+        let Some(rest) = rest else { continue };
+        let words: Vec<&str> = rest.split_whitespace().collect();
+        let fingerprint = words
+            .iter()
+            .find(|w| w.starts_with("SHA256:"))
+            .map(|w| w.to_string())
+            .unwrap_or_default();
+        let file = words
+            .iter()
+            .find(|w| w.contains('/') || w.contains('\\'))
+            .or_else(|| words.first())
+            .copied()
+            .unwrap_or("");
+        let name = file.rsplit(['/', '\\']).next().unwrap_or(file).to_string();
+        if name.is_empty() || out.iter().any(|k| k.name == name) {
+            continue;
+        }
+        out.push(OfferedKey { name, fingerprint });
+    }
+    out
+}
+
+/// `ssh -T`'s output judged. A refusal says why when ssh spoke in `-v` (its `debug1:` lines): the keys it offered, or
+/// none.
 pub fn judge_test(code: Option<i32>, out: &str, err: &str) -> Outcome {
-    let all = format!("{out}\n{err}");
+    let said: Vec<&str> = err.lines().filter(|l| !l.starts_with("debug")).collect();
+    let all = format!("{out}\n{}", said.join("\n"));
     let after = |mark: &str, ends: &[char]| -> Option<String> {
         let at = all.find(mark)? + mark.len();
         let rest = &all[at..];
@@ -1449,7 +1582,15 @@ pub fn judge_test(code: Option<i32>, out: &str, err: &str) -> Outcome {
         return Outcome::UnknownHost;
     }
     if all.contains("Permission denied") {
-        return Outcome::KeyRefused;
+        let offered = offered_keys(err);
+        let verbose = err.lines().any(|l| l.starts_with("debug1:"));
+        return if verbose && offered.is_empty() {
+            Outcome::NoKeyOffered {
+                unlinked: Vec::new(),
+            }
+        } else {
+            Outcome::KeyRefused { offered }
+        };
     }
     if all.contains("Could not resolve hostname") || all.contains("Name or service not known") {
         return Outcome::NotFound;
@@ -1472,9 +1613,43 @@ pub fn judge_test(code: Option<i32>, out: &str, err: &str) -> Outcome {
     Outcome::Other
 }
 
-/// « Tester »: `ssh -T` to `target`, with the files of `dir` and the variables `env` (the gate's, for a host of a
-/// private network).
-pub fn test(dir: &Path, tilde: bool, target: &str, env: &[(String, String)]) -> Result<Tested> {
+/// A refusal made whole with the keys of the folder: the ones to link when ssh offered none (those with their private
+/// half that no host of the block named `host` uses), and the fingerprint of an offered key ssh did not say.
+pub fn with_keys(outcome: Outcome, keys: &[Key], host: &str) -> Outcome {
+    match outcome {
+        Outcome::NoKeyOffered { .. } => Outcome::NoKeyOffered {
+            unlinked: keys
+                .iter()
+                .filter(|k| k.private && !k.used_by.iter().any(|h| h.eq_ignore_ascii_case(host)))
+                .map(|k| k.name.clone())
+                .collect(),
+        },
+        Outcome::KeyRefused { offered } => Outcome::KeyRefused {
+            offered: offered
+                .into_iter()
+                .map(|mut o| {
+                    if o.fingerprint.is_empty() {
+                        if let Some(k) = keys.iter().find(|k| k.name == o.name) {
+                            o.fingerprint = k.fingerprint.clone();
+                        }
+                    }
+                    o
+                })
+                .collect(),
+        },
+        o => o,
+    }
+}
+
+/// « Tester »: `ssh -v -T` to `target` (on `port`, else its config's or 22), with the files of `dir` and the variables
+/// `env` (the gate's, for a host of a private network); a refusal said with the keys offered, or the ones to link.
+pub fn test(
+    dir: &Path,
+    tilde: bool,
+    target: &str,
+    port: Option<u16>,
+    env: &[(String, String)],
+) -> Result<Tested> {
     if !valid_target(target) {
         return Err(Error::Invalid(tr!("Hôte refusé.", "Host refused.")));
     }
@@ -1487,25 +1662,104 @@ pub fn test(dir: &Path, tilde: bool, target: &str, env: &[(String, String)]) -> 
         args.push("-o".into());
         args.push(o.into());
     }
-    args.extend(["-T".into(), "--".into(), target.to_string()]);
+    if let Some(p) = port.filter(|p| *p != 22) {
+        args.extend(["-p".into(), p.to_string()]);
+    }
+    args.extend(["-v".into(), "-T".into(), "--".into(), target.to_string()]);
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     let ran = run(Tool::Ssh, &args, env)?;
     let text = format!("{}\n{}", ran.stdout, ran.stderr);
     let lines: Vec<&str> = text
         .lines()
         .map(str::trim)
-        .filter(|l| !l.is_empty() && !l.starts_with("Warning: Permanently added"))
+        .filter(|l| {
+            !l.is_empty()
+                && !l.starts_with("debug")
+                && !l.starts_with("OpenSSH_")
+                && !l.starts_with("Warning: Permanently added")
+        })
         .collect();
     let detail = lines[lines.len().saturating_sub(2)..]
         .join(" ")
         .chars()
         .take(400)
         .collect();
+    let config = read_config(dir);
+    let bare = target.rsplit('@').next().unwrap_or(target);
+    let host = config
+        .iter()
+        .find(|h| h.alias == bare)
+        .map(|h| h.alias.clone())
+        .unwrap_or_else(|| bare.to_ascii_lowercase());
+    let keys = list_keys(dir, &config);
     Ok(Tested {
         target: target.to_string(),
-        outcome: judge_test(ran.code, &ran.stdout, &ran.stderr),
+        outcome: with_keys(judge_test(ran.code, &ran.stdout, &ran.stderr), &keys, &host),
+        host,
         detail,
     })
+}
+
+/// The ssh target of a repository's address: `[user@]host` and its port, for `ssh://[user@]host[:port]/…` and the
+/// scp-like `[user@]host:path`; none for another scheme.
+pub fn ssh_target_of(url: &str) -> Option<(String, Option<u16>)> {
+    let url = url.trim();
+    let (auth, port) = if let Some(rest) = url.strip_prefix("ssh://") {
+        let auth = rest.split('/').next()?;
+        match auth.rsplit_once(':') {
+            Some((a, p)) => (a, Some(p.parse().ok()?)),
+            None => (auth, None),
+        }
+    } else if url.contains("://") {
+        return None;
+    } else {
+        (url.split_once(':')?.0, None)
+    };
+    valid_target(auth).then(|| (auth.to_string(), port))
+}
+
+/// What « Tester » found, in a sentence for a clone refused (ESC-10): a refusal said with its why and where to mend it;
+/// none for another outcome.
+pub fn refusal_text(t: &Tested) -> Option<String> {
+    let host = &t.host;
+    match &t.outcome {
+        Outcome::NoKeyOffered { unlinked } if unlinked.is_empty() => Some(tr!(
+            "Aucune clé proposée à {host} : cette machine n’a pas de clé. Génère-en une dans Réglages de l’espace › Clés SSH.",
+            "No key offered to {host}: this machine has no key. Generate one in Space settings › SSH keys."
+        )),
+        Outcome::NoKeyOffered { unlinked } => {
+            let keys = unlinked.join(", ");
+            Some(tr!(
+                "Aucune clé proposée à {host} : {keys} n’y est pas liée. Réglages de l’espace › Clés SSH › « Utiliser pour {host} ».",
+                "No key offered to {host}: {keys} isn’t linked to it. Space settings › SSH keys › “Use for {host}”."
+            ))
+        }
+        Outcome::KeyRefused { offered } if !offered.is_empty() => {
+            let keys = offered
+                .iter()
+                .map(|k| format!("{} ({})", k.name, k.fingerprint))
+                .collect::<Vec<_>>()
+                .join(", ");
+            Some(tr!(
+                "Clé proposée, refusée par {host} : {keys}. Compare cette empreinte à celle collée chez l’hébergeur (Réglages de l’espace › Clés SSH).",
+                "Key offered, refused by {host}: {keys}. Compare this fingerprint with the one pasted at the host (Space settings › SSH keys)."
+            ))
+        }
+        Outcome::KeyRefused { .. } => Some(tr!(
+            "Clé refusée par {host} : Réglages de l’espace › Clés SSH › « Tester » dit pourquoi.",
+            "Key refused by {host}: Space settings › SSH keys › “Test” says why."
+        )),
+        _ => None,
+    }
+}
+
+/// Why a clone of `url` was refused for want of a key, as « Tester » says it: `ssh -v -T` to its host with the keys
+/// of this machine. None for an address that is no ssh one, or a test that says nothing of a refusal.
+pub fn clone_refusal(url: &str) -> Option<String> {
+    let (target, port) = ssh_target_of(url)?;
+    let (dir, tilde) = ssh_dir();
+    let tested = test(&dir, tilde, &target, port, &[]).ok()?;
+    refusal_text(&tested)
 }
 
 // ─── The journal ────────────────────────────────────────────────────────────────────────────────────────────────────

@@ -6,6 +6,7 @@ To write an entry: one or two short sentences, for a human reader. What they can
 
 ## [Unreleased]
 
+- Server SSH keys: the first key generated is named `id_ed25519`, the one ssh offers by itself. A key of another name is linked to github.com or another host in one click (“Use for…”), and “Test” says why a key is refused: no key offered, or a key offered and refused, with its fingerprint. A refused clone gives the same diagnosis.
 - Title bar: “Editor” and “Workspace” are two buttons, like the Overseer’s. One click opens the view, a second closes it; no menu to open first.
 - Team server: the team’s Overseer has its bounds. The team’s budgets stop it as they stop the autopilot, its costs show under “Team’s machine” and “Team’s Overseer”, and the team’s file bounds its projects, its agents at once, its budget, its models and whether it may approve. The circuit breaker can stop it alone, without touching the members’ agents, and `escouade-server team overseer stop` stops it on the machine.
 - Server mode: `escouade-server --browser` also serves the phone’s app at `/m/`, to install without a store (PWA) from your server’s domain. It pairs by a key of the browser, opens offline on its last state and asks for the phone’s lock before each answer that makes an agent act; notifications stay with the store app.

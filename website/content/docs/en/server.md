@@ -252,7 +252,9 @@ To clone and push over SSH, the server needs keys of its own. In the server’s 
 - **Delete** a key, after a confirmation. A key a host of the config uses must be removed from it first.
 - **Known hosts**: “Read its key” shows the host’s fingerprint before anything is written. For github.com and gitlab.com, the page compares it with the fingerprints they publish. Nothing is accepted until you click “Accept”. A host can be removed from the list.
 - **Config by host**: a form (alias, host name, port, user, key, `ProxyJump` jump host). Escouade writes these hosts in a block of its own at the top of `~/.ssh/config`, between two markers, and never touches your own lines. The repository is then `git@<alias>:org/repo.git`.
-- **Test** runs `ssh -T` from the server and says the result: “Connected as …”, “Key refused”, “Unknown host”.
+- **A key’s name matters.** ssh only offers a host its default names (`id_ed25519`, `id_rsa`…) or the key the config names for it. The first key generated therefore takes `id_ed25519`. A key of another name is offered to no host: “Use for…” (github.com, gitlab.com, a known host) writes its block in the config in one click, and `git@github.com:org/repo.git` takes it with the same address.
+- **Test** runs `ssh -v -T` from the server and says the result: “Connected as …”, “Unknown host”… A refusal says why: **no key offered** (the page shows the key to link and its “Use for {host}” button), or **key offered, refused by the host**, with its fingerprint: compare it with the key pasted at the host.
+- **A refused clone** (“New project › Clone a repository”) with `Permission denied (publickey)` gives the same diagnosis, and “Open SSH keys” runs that test on the repository’s host.
 
 **Git behind a VPN.** For a host in a project’s list of the [private network](private-network/introduction), the form offers “Through the private network”: it adds the line `ProxyCommand <escouade-server> via %h %p` to the host, which sends it through the connector’s gate. “Read its key” and “Test” then go through it too. The box is only offered while the gate runs.
 

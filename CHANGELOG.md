@@ -6,6 +6,7 @@ Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. 
 
 ## [Non publié]
 
+- Clés SSH du serveur : la première clé générée s’appelle `id_ed25519`, celle que ssh propose de lui-même. Une clé d’un autre nom se lie à github.com ou à un autre hôte en un clic (« Utiliser pour… »), et « Tester » dit pourquoi une clé est refusée : aucune clé proposée, ou une clé proposée et refusée, avec son empreinte. Un clone refusé donne le même diagnostic.
 - Barre de titre : « Éditeur » et « Workspace » sont deux boutons, comme celui de l’Overseer. Un clic ouvre la vue, un second la ferme ; plus de menu à ouvrir d’abord.
 - Serveur d’équipe : l’Overseer d’équipe a ses bornes. Les budgets de l’équipe l’arrêtent comme le pilote auto, ses coûts s’affichent sous « Machine de l’équipe » et « Overseer d’équipe », et le fichier de l’équipe borne ses projets, ses agents à la fois, son budget, ses modèles et s’il peut valider. Le coupe-circuit peut l’arrêter seul, sans toucher aux agents des membres, et `escouade-server team overseer stop` l’arrête sur la machine.
 - Mode serveur : `escouade-server --browser` sert aussi l’app du téléphone à `/m/`, à installer sans store (PWA) depuis le domaine de ton serveur. Elle s’appaire par une clé du navigateur, s’ouvre hors ligne sur son dernier état et demande le verrou du téléphone avant chaque réponse qui fait agir un agent ; les notifications restent à l’app des stores.

@@ -3,7 +3,9 @@
 // its fingerprint, a host of the config written by the form, then « Tester »: refused until its public key is in the
 // forge's deploy keys, connected after. `ssh` and `ssh-keyscan` are the fakes of tests/fixtures/fake-ssh-tools.mjs
 // (ESCOUADE_SSHKEYS_FAKE, run by the server); the keys go in a folder of the test's (ESCOUADE_SSH_DIR), never this
-// computer's ~/.ssh. The journal of the server's data says each gesture, without a key. At both sizes
+// computer's ~/.ssh. ESC-10: the first key proposed as id_ed25519; a key named « forge » offered to no host (« Tester »
+// says so), linked by « Utiliser pour », then refused with its fingerprint, then accepted. The journal of the server's
+// data says each gesture, without a key. At both sizes
 // (ESCOUADE_E2E_VIEWPORT=1028x779).
 
 import fs from 'node:fs';
@@ -43,7 +45,11 @@ test('manages the server’s SSH keys without a terminal: generate, copy the pub
   // « Générer une clé »: ed25519, its public key and where to paste it.
   await settings.getByRole('button', { name: 'Générer une clé' }).click();
   const form = settings.getByTestId('ssh-key-form');
+  // The first key is proposed under the name ssh offers by itself (ESC-10); another name is said to need a host.
+  await expect(form.getByLabel('Nom')).toHaveValue('id_ed25519');
+  await expect(form.getByTestId('ssh-key-name-hint')).toContainText('ssh la propose à tous les hôtes.');
   await form.getByLabel('Nom').fill('forge');
+  await expect(form.getByTestId('ssh-key-name-hint')).toContainText('ne la propose qu’à un hôte qui la désigne');
   await form.getByLabel('Commentaire').fill('escouade@serveur');
   await form.getByRole('button', { name: 'Générer' }).click();
   const key = settings.getByTestId('ssh-key');
@@ -72,6 +78,26 @@ test('manages the server’s SSH keys without a terminal: generate, copy the pub
   await expect(known).toContainText('git.test.local');
   await expect(known).toContainText(FINGERPRINT);
 
+  // ESC-10: « Tester » on the host itself. The key « forge » is offered to no host: said so, with « Utiliser pour ».
+  await expect(key).toContainText('Proposée à aucun hôte');
+  const fingerprint = (await key.getByTestId('ssh-key-fingerprint').textContent())!.trim();
+  const free = settings.locator('[data-anchor="test"]');
+  await free.getByLabel('Tester une connexion').fill('git@git.test.local');
+  await free.getByRole('button', { name: 'Tester' }).click();
+  const freeTest = free.getByTestId('ssh-test-result');
+  await expect(freeTest).toContainText('Aucune clé proposée à git.test.local', { timeout: 30_000 });
+  await expect(freeTest.getByTestId('ssh-test-unlinked')).toContainText('forge');
+  // Linked in a gesture: the host's block written and the test run again: offered now, refused by the host, its
+  // fingerprint said.
+  await freeTest.getByRole('button', { name: 'Utiliser pour git.test.local' }).click();
+  await expect(freeTest).toContainText('Clé proposée, refusée par git.test.local', { timeout: 30_000 });
+  await expect(freeTest.getByTestId('ssh-test-offered')).toContainText(`forge ${fingerprint}`);
+  expect(fs.readFileSync(path.join(sshDir, 'config'), 'utf8')).toContain(
+    'Host git.test.local\n  HostName git.test.local\n  User git\n  IdentityFile ',
+  );
+  await expect(key).toContainText('Utilisée par git.test.local');
+  await expect(key).not.toContainText('Proposée à aucun hôte');
+
   // A host of the config by the form, then « Tester »: refused until the forge has the public key.
   await settings.getByRole('button', { name: 'Ajouter', exact: true }).click();
   const host = settings.getByTestId('ssh-host-form');
@@ -79,16 +105,19 @@ test('manages the server’s SSH keys without a terminal: generate, copy the pub
   await host.getByLabel('Nom d’hôte').fill('git.test.local');
   await host.getByLabel('Clé').selectOption('forge');
   await host.getByRole('button', { name: 'Enregistrer' }).click();
-  const row = settings.getByTestId('ssh-host');
-  await expect(row).toContainText('git@forge:org/depot.git');
+  const row = settings.getByTestId('ssh-host').filter({ hasText: 'git@forge:org/depot.git' });
+  await expect(row).toBeVisible();
   const config = fs.readFileSync(path.join(sshDir, 'config'), 'utf8');
   expect(config).toContain('Host forge\n  HostName git.test.local\n  User git\n');
   await row.getByRole('button', { name: 'Tester' }).click();
-  await expect(row.getByTestId('ssh-test-result')).toContainText('Clé refusée', { timeout: 30_000 });
+  await expect(row.getByTestId('ssh-test-result')).toContainText('Clé proposée, refusée par forge', { timeout: 30_000 });
   // The user pastes the public key in the forge's deploy keys.
   fs.writeFileSync(authorized, `${publicKey}\n`);
   await row.getByRole('button', { name: 'Tester' }).click();
   await expect(row.getByTestId('ssh-test-result')).toContainText('Connecté en tant que tester.', { timeout: 30_000 });
+  // And the host linked by « Utiliser pour »: accepted too.
+  await free.getByRole('button', { name: 'Tester' }).click();
+  await expect(freeTest).toContainText('Connecté en tant que tester.', { timeout: 30_000 });
 
   // Journaled on the server, without a key; nothing of it on this computer's own core.
   const journal = fs.readFileSync(path.join(server.data, 'ssh-keys.jsonl'), 'utf8');

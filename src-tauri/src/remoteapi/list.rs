@@ -99,6 +99,7 @@ escouade_command::commands! {
         commands::ssh_host_remove,
         commands::ssh_config_save,
         commands::ssh_config_remove,
+        commands::ssh_key_use_for,
         commands::ssh_test,
         commands::data_dir,
         // « Mode hors ligne » (ESC-596): the core's, whose flows stop, and the policy of its machine.

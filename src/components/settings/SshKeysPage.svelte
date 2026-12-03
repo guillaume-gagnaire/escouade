@@ -8,13 +8,18 @@
   import { t } from '../../lib/i18n';
   import { invoke } from '../../lib/transport';
   import { app } from '../../lib/state.svelte';
+  import { onMount } from 'svelte';
   import {
+    DEFAULT_NAMES,
     blankHost,
+    linkHosts,
+    takeTest,
     gitUrl,
     outcomeText,
     privateHostOf,
     testTarget,
     type HostEntry,
+    type LinkHost,
     type KnownHost,
     type Scan,
     type SshKey,
@@ -70,7 +75,8 @@
 
   function openAdd(kind: 'generate' | 'import') {
     adding = adding === kind ? null : kind;
-    keyName = kind === 'generate' ? 'escouade' : '';
+    // The first key takes the name ssh offers by itself (ESC-10); a key of another name is offered to a host that names it.
+    keyName = kind === 'generate' ? (ssh?.suggestedName ?? 'id_ed25519') : '';
     keyComment = '';
     keyText = '';
   }
@@ -101,6 +107,21 @@
     } catch (e) {
       app.toast(String(e), 'error');
     }
+  }
+
+  // « Utiliser pour… » (ESC-10): a key of another name linked to a host, its block of the config written in a gesture.
+  let picking = $state<string | null>(null);
+  let otherHost = $state('');
+
+  async function useFor(name: string, to: LinkHost): Promise<boolean> {
+    const r = await act('ssh_key_use_for', { name, host: to.host, port: to.port ?? null }, () =>
+      t('sshKeys.keys.linked', { name, host: to.host }),
+    );
+    if (r) {
+      picking = null;
+      otherHost = '';
+    }
+    return !!r;
   }
 
   async function deleteKey(k: SshKey) {
@@ -176,17 +197,51 @@
     freeTest = 'running';
     freeTest = await test(target.trim());
   }
+
+  // A test asked by another page (a clone refused for want of a key): run as the page opens, its diagnosis shown.
+  onMount(() => {
+    const asked = takeTest();
+    if (asked) {
+      target = asked;
+      void testFree();
+    }
+  });
+
+  /** A key linked from a test's diagnosis, then the test run again. */
+  async function linkAndRetest(name: string, host: string, again: () => Promise<void>) {
+    if (await useFor(name, { host })) await again();
+  }
 </script>
 
-{#snippet result(r: Tested | 'running' | null | undefined)}
+{#snippet result(r: Tested | 'running' | null | undefined, again: () => Promise<void>)}
   {#if r === 'running'}
     <p class="tested" data-testid="ssh-test-result">{t('sshKeys.config.testing')}</p>
   {:else if r}
-    <p class="tested" class:good={r.outcome.kind === 'connected'} data-testid="ssh-test-result" role="status">
-      <Icon name={r.outcome.kind === 'connected' ? 'check' : 'warn'} size={12} />
-      {outcomeText(r.outcome)}
-      {#if r.outcome.kind === 'other' && r.detail}<span class="mono muted">{r.detail}</span>{/if}
-    </p>
+    {@const o = r.outcome}
+    <div class="tested" class:good={o.kind === 'connected'} data-testid="ssh-test-result" role="status">
+      <p class="said">
+        <Icon name={o.kind === 'connected' ? 'check' : 'warn'} size={12} />
+        {outcomeText(o, r.host)}
+        {#if o.kind === 'other' && r.detail}<span class="mono muted">{r.detail}</span>{/if}
+      </p>
+      {#if o.kind === 'keyRefused' && o.offered.length}
+        <ul class="why" data-testid="ssh-test-offered">
+          {#each o.offered as k (k.name)}<li><b class="mono">{k.name}</b> <code class="mono">{k.fingerprint}</code></li>{/each}
+        </ul>
+      {:else if o.kind === 'noKeyOffered' && o.unlinked.length}
+        <p class="hint">{t('sshKeys.test.toLink', { host: r.host })}</p>
+        <ul class="why" data-testid="ssh-test-unlinked">
+          {#each o.unlinked as name (name)}
+            <li>
+              <b class="mono">{name}</b>
+              <button class="btn" disabled={busy} onclick={() => void linkAndRetest(name, r.host, again)}
+                >{t('sshKeys.keys.useForHost', { host: r.host })}</button
+              >
+            </li>
+          {/each}
+        </ul>
+      {/if}
+    </div>
   {/if}
 {/snippet}
 
@@ -232,6 +287,9 @@
             />
           </label>
           <p class="hint">{t('sshKeys.keys.generateHint')}</p>
+          <p class="hint" data-testid="ssh-key-name-hint">
+            {DEFAULT_NAMES.includes(keyName.trim()) ? t('sshKeys.keys.defaultHint') : t('sshKeys.keys.namedHint')}
+          </p>
         {:else}
           <label class="wide">
             <span>{t('sshKeys.keys.privateKey')}</span>
@@ -263,6 +321,7 @@
               <b class="mono">{k.name}</b>
               <span class="tag">{k.kind}</span>
               {#if !k.private}<span class="tag">{t('sshKeys.keys.publicOnly')}</span>{/if}
+              {#if k.private && !k.offeredByDefault && !k.usedBy.length}<span class="tag warn">{t('sshKeys.keys.notLinked')}</span>{/if}
             </div>
             <span class="l2 mono" data-testid="ssh-key-fingerprint">{k.fingerprint}</span>
             <span class="l2"
@@ -284,9 +343,49 @@
                 <p class="hint">{t('sshKeys.keys.writeHint')}</p>
               </div>
             {/if}
+            {#if picking === k.name}
+              <div class="pub" data-testid="ssh-use-for" role="group" aria-label={t('sshKeys.keys.useForPick', { name: k.name })}>
+                <p class="hint">{t('sshKeys.keys.useForPick', { name: k.name })}</p>
+                <div class="line">
+                  {#each linkHosts(s, k) as h (h.host)}
+                    <button class="btn" disabled={busy} onclick={() => void useFor(k.name, h)}
+                      >{h.port ? `${h.host}:${h.port}` : h.host}</button
+                    >
+                  {/each}
+                </div>
+                <form
+                  class="line"
+                  onsubmit={(e) => {
+                    e.preventDefault();
+                    void useFor(k.name, { host: otherHost.trim() });
+                  }}
+                >
+                  <input
+                    class="field input mono grow"
+                    spellcheck="false"
+                    placeholder={t('sshKeys.known.hostPlaceholder')}
+                    bind:value={otherHost}
+                    aria-label={t('sshKeys.keys.useForOther')}
+                  />
+                  <button class="btn" disabled={busy || !otherHost.trim()}
+                    >{t('sshKeys.keys.useForHost', { host: otherHost.trim() || '…' })}</button
+                  >
+                </form>
+              </div>
+            {/if}
           </div>
           <div class="acts">
             <button class="btn" onclick={() => void copy(k)}><Icon name="copy" size={12} />{t('sshKeys.keys.copy')}</button>
+            {#if k.private && !k.offeredByDefault}
+              <button
+                class="btn ghost"
+                aria-expanded={picking === k.name}
+                onclick={() => {
+                  picking = picking === k.name ? null : k.name;
+                  otherHost = '';
+                }}>{t('sshKeys.keys.useFor')}</button
+              >
+            {/if}
             <button class="btn ghost" aria-expanded={shown === k.name} onclick={() => (shown = shown === k.name ? null : k.name)}
               >{t('sshKeys.keys.show')}</button
             >
@@ -467,7 +566,7 @@
                 },
               )}</span
             >
-            {@render result(tests[h.alias])}
+            {@render result(tests[h.alias], () => testHost(h))}
           </div>
           <div class="acts">
             <button class="btn" disabled={tests[h.alias] === 'running'} onclick={() => void testHost(h)}>{t('sshKeys.config.test')}</button>
@@ -498,7 +597,7 @@
       />
       <button class="btn" disabled={freeTest === 'running' || !target.trim()}>{t('sshKeys.test.run')}</button>
     </form>
-    {@render result(freeTest)}
+    {@render result(freeTest, testFree)}
   </Group>
 {/if}
 
@@ -657,11 +756,35 @@
     color: var(--soft);
     font-size: 12px;
   }
-  .tested {
+  .why {
+    margin: 2px 0 0;
+    padding-left: 18px;
+    display: grid;
+    gap: 4px;
+    font-size: 12px;
+  }
+  .why li {
     display: flex;
     flex-wrap: wrap;
     gap: 6px;
     align-items: center;
+  }
+  .why code {
+    overflow-wrap: anywhere;
+  }
+  .said {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+    margin: 0;
+  }
+  .tag.warn {
+    color: var(--warn);
+  }
+  .tested {
+    display: grid;
+    gap: 4px;
     margin: 4px 0 0;
     font-size: 12px;
   }

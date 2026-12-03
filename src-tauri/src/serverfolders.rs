@@ -234,7 +234,22 @@ pub async fn clone(url: &str, parent: &Path, folder: &str, config: &[String]) ->
     let (address, dest) = checked(url, parent, folder)?;
     match crate::team_projects::clone_one(&address, "", &dest, config).await {
         Ok(()) => Ok(dest.to_string_lossy().to_string()),
-        Err((no_access, why)) => bail!(clone_failure(no_access, &why)),
+        Err((no_access, why)) => bail!(clone_refused(&address.url, no_access, &why).await),
+    }
+}
+
+/// `clone_failure`, and for a clone refused for want of a key (`Permission denied (publickey)`), why, as Réglages de
+/// l'espace › Clés SSH › « Tester » says it (ESC-10): no key offered to the host (the one to link to it), or a key
+/// offered and refused (its fingerprint).
+pub async fn clone_refused(url: &str, no_access: bool, why: &str) -> String {
+    let said = clone_failure(no_access, why);
+    if !no_access || !why.to_ascii_lowercase().contains("publickey") {
+        return said;
+    }
+    let url = url.to_string();
+    match tokio::task::spawn_blocking(move || crate::sshkeys::clone_refusal(&url)).await {
+        Ok(Some(refusal)) => format!("{said}\n{refusal}"),
+        _ => said,
     }
 }
 

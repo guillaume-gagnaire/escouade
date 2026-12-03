@@ -33,6 +33,7 @@ export default defineZone('moves', {
     busy: 'Cloning on {name}…',
     done: 'Cloned into {path}',
     note: 'The server clones with its own keys and git credentials: nothing goes through this computer.',
+    sshKeys: 'Open SSH keys',
   },
   files: {
     sentFrom: 'sent from {name}',

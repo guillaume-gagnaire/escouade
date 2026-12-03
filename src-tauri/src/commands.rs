@@ -546,6 +546,8 @@ pub struct SshState {
     pub proxy_command: Option<String>,
     /// The hosts of the projects' lists of the private network.
     pub private_hosts: Vec<SshPrivateHost>,
+    /// The name « Générer une clé » proposes (ESC-10): `id_ed25519` while it is free.
+    pub suggested_name: String,
 }
 
 pub(crate) fn ssh_private_hosts(core: &Core) -> Vec<SshPrivateHost> {
@@ -599,13 +601,15 @@ fn ssh_state_of(core: &Core) -> SshState {
     let (dir, tilde) = crate::sshkeys::ssh_dir();
     let hosts = crate::sshkeys::read_config(&dir);
     let gate = core.gate.is_on();
+    let keys = crate::sshkeys::list_keys(&dir, &hosts);
     SshState {
         dir: if tilde {
             "~/.ssh".into()
         } else {
             dir.to_string_lossy().into_owned()
         },
-        keys: crate::sshkeys::list_keys(&dir, &hosts),
+        suggested_name: crate::sshkeys::suggested_name(&keys),
+        keys,
         known: crate::sshkeys::list_known(&dir),
         hosts,
         gate,
@@ -820,6 +824,45 @@ pub fn ssh_config_remove(core: CoreState, alias: String) -> Res<Vec<crate::sshke
     Ok(hosts)
 }
 
+/// « Utiliser pour {host} » (ESC-10): the key `name` linked to `host` in Escouade's block of `~/.ssh/config`, in a
+/// gesture: the host of that alias given the key, else a host `host` added (`User git`), so that `git@host:…` offers
+/// it. A computer's alone, journaled.
+#[tauri::command(async)]
+pub fn ssh_key_use_for(
+    core: CoreState,
+    name: String,
+    host: String,
+    port: Option<u16>,
+) -> Res<Vec<crate::sshkeys::HostEntry>> {
+    let who = ssh_caller(&core, "config-save")?;
+    let (dir, tilde) = crate::sshkeys::ssh_dir();
+    let hosts = crate::sshkeys::read_config(&dir);
+    let keys = crate::sshkeys::list_keys(&dir, &hosts);
+    let gate = core.gate.is_on();
+    let r = crate::sshkeys::use_for(&hosts, &name, &host, port)
+        .and_then(|mut all| {
+            // The host linked checked as the form checks it; the others as they were.
+            let alias = host.trim().to_ascii_lowercase();
+            for e in all
+                .iter_mut()
+                .filter(|e| e.alias.eq_ignore_ascii_case(&alias))
+            {
+                *e = crate::sshkeys::check_entry(e, &keys, gate)?;
+            }
+            Ok(all)
+        })
+        .and_then(|all| {
+            crate::sshkeys::write_config(&dir, tilde, &all, &core.gate.proxy_command())?;
+            Ok(all)
+        });
+    let what = match &r {
+        Ok(_) => serde_json::json!({ "alias": host, "key": name, "useFor": true }),
+        Err(e) => serde_json::json!({ "alias": host, "key": name, "error": e.text() }),
+    };
+    crate::sshkeys::journal(core.data.root(), "config-save", &who, what);
+    r.map_err(|e| e.text())
+}
+
 /// « Tester » (ESC-4): `ssh -T` to a host of the config or `user@host`, from the core's machine, its result said
 /// simply; through the gate for a host of a private network. A computer's alone, journaled.
 #[tauri::command(async)]
@@ -835,7 +878,7 @@ pub fn ssh_test(core: CoreState, target: String) -> Res<crate::sshkeys::Tested> 
         .filter(|h| h.private_network)
         .and_then(|h| ssh_gate_env(&core, &h.host_name, h.port.unwrap_or(22)))
         .unwrap_or_default();
-    let r = crate::sshkeys::test(&dir, tilde, &target, &env);
+    let r = crate::sshkeys::test(&dir, tilde, &target, None, &env);
     let what = match &r {
         Ok(t) => serde_json::json!({ "target": target, "outcome": t.outcome }),
         Err(e) => serde_json::json!({ "target": target, "error": e.text() }),

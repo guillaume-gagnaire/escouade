@@ -479,7 +479,7 @@ fn a_test_is_said_simply() {
             "",
             "git@github.com: Permission denied (publickey)."
         ),
-        Outcome::KeyRefused
+        Outcome::KeyRefused { offered: vec![] }
     );
     assert_eq!(
         judge_test(Some(255), "", "No ED25519 host key is known for x and you have requested strict checking.\r\nHost key verification failed."),
@@ -623,4 +623,238 @@ async fn a_host_of_a_private_network_s_list_goes_through_the_gate() {
     );
     assert_eq!(read_config(&ssh), vec![entry]);
     h.core.gate.stop();
+}
+
+// ─── ESC-10: a key of another name, « Utiliser pour… », and why a key is refused ───────────────────────────────────
+
+#[test]
+fn the_first_key_takes_the_name_ssh_offers_by_itself() {
+    let d = dir();
+    let ssh = d.path().join(".ssh");
+    assert_eq!(suggested_name(&[]), "id_ed25519");
+    let first = generate(&ssh, &suggested_name(&list_keys(&ssh, &[])), "", &[]).unwrap();
+    assert_eq!(first.name, "id_ed25519");
+    assert!(first.offered_by_default);
+    // Taken: another name, which a host must name.
+    let keys = list_keys(&ssh, &[]);
+    assert_eq!(suggested_name(&keys), "escouade");
+    let other = generate(&ssh, &suggested_name(&keys), "", &[]).unwrap();
+    assert!(!other.offered_by_default);
+    assert_eq!(suggested_name(&list_keys(&ssh, &[])), "escouade-2");
+    for n in ["id_rsa", "id_ecdsa", "id_ed25519_sk"] {
+        assert!(offered_by_default(n), "{n}");
+    }
+    assert!(!offered_by_default("deploy"));
+}
+
+#[test]
+fn use_for_writes_the_host_s_block_in_a_gesture() {
+    let d = dir();
+    let ssh = d.path().join(".ssh");
+    generate(&ssh, "escouade", "", &[]).unwrap();
+    std::fs::write(ssh.join("config"), "Host *\n  ServerAliveInterval 30\n").unwrap();
+    // A host not in the block: added, named by its own name, so that git@github.com:… takes the key.
+    let all = use_for(&[], "escouade", "GitHub.com", None).unwrap();
+    assert_eq!(
+        all,
+        vec![HostEntry {
+            alias: "github.com".into(),
+            host_name: "github.com".into(),
+            user: Some("git".into()),
+            key: Some("escouade".into()),
+            ..Default::default()
+        }]
+    );
+    write_config(&ssh, true, &all, "").unwrap();
+    let text = std::fs::read_to_string(ssh.join("config")).unwrap();
+    assert!(
+        text.contains(
+            "Host github.com\n  HostName github.com\n  User git\n  IdentityFile ~/.ssh/escouade\n  IdentitiesOnly yes\n"
+        ),
+        "{text}"
+    );
+    assert!(
+        text.ends_with("Host *\n  ServerAliveInterval 30\n"),
+        "{text}"
+    );
+    assert_eq!(
+        list_keys(&ssh, &read_config(&ssh))[0].used_by,
+        vec!["github.com"]
+    );
+    // A host of the block: given the key, its other fields kept.
+    let mut forge = entry("forge");
+    forge.port = Some(2222);
+    let again = use_for(&[forge.clone()], "escouade", "forge", None).unwrap();
+    assert_eq!(again.len(), 1);
+    assert_eq!(
+        (again[0].key.as_deref(), again[0].port),
+        (Some("escouade"), Some(2222))
+    );
+    // Off 22, the port kept; never an option nor a port in the name.
+    assert_eq!(
+        use_for(&[], "k", "git.acme", Some(2222)).unwrap()[0].port,
+        Some(2222)
+    );
+    assert!(use_for(&[], "k", "-oProxyCommand=x", None).is_err());
+    assert!(use_for(&[], "k", "host:22", None).is_err());
+}
+
+#[test]
+fn the_keys_ssh_offered_are_read_from_its_v() {
+    let err = "OpenSSH_9.6p1\n\
+        debug1: Will attempt key: /root/.ssh/id_ed25519 ED25519 SHA256:abc explicit\n\
+        debug1: Offering public key: /root/.ssh/id_ed25519 ED25519 SHA256:abc explicit\n\
+        debug1: Offering public key: RSA SHA256:old /home/u/.ssh/id_rsa\n\
+        debug1: Trying private key: C:\\Users\\u\\.ssh\\id_ecdsa\n\
+        debug1: Offering public key: /root/.ssh/id_ed25519 ED25519 SHA256:abc explicit\n\
+        git@github.com: Permission denied (publickey).";
+    assert_eq!(
+        offered_keys(err),
+        vec![
+            OfferedKey {
+                name: "id_ed25519".into(),
+                fingerprint: "SHA256:abc".into()
+            },
+            OfferedKey {
+                name: "id_rsa".into(),
+                fingerprint: "SHA256:old".into()
+            },
+            OfferedKey {
+                name: "id_ecdsa".into(),
+                fingerprint: String::new()
+            },
+        ]
+    );
+    // Said in -v with no key offered: no key, not a key refused.
+    let none = "debug1: Authentications that can continue: publickey\n\
+        debug1: No more authentication methods to try.\n\
+        git@github.com: Permission denied (publickey).";
+    assert_eq!(
+        judge_test(Some(255), "", none),
+        Outcome::NoKeyOffered { unlinked: vec![] }
+    );
+    assert!(matches!(
+        judge_test(Some(255), "", err),
+        Outcome::KeyRefused { offered } if offered.len() == 3
+    ));
+    // The debug lines never make an outcome.
+    let ok = "debug1: Connection closed by 1.2.3.4\n\
+        Hi octo! You have successfully authenticated, but GitHub does not provide shell access.";
+    assert_eq!(
+        judge_test(Some(1), "", ok),
+        Outcome::Connected {
+            account: Some("octo".into())
+        }
+    );
+}
+
+#[test]
+fn a_clone_s_address_gives_its_ssh_target() {
+    assert_eq!(
+        ssh_target_of("git@github.com:acme/api.git"),
+        Some(("git@github.com".into(), None))
+    );
+    assert_eq!(
+        ssh_target_of("ssh://git@git.acme:2222/acme/api.git"),
+        Some(("git@git.acme".into(), Some(2222)))
+    );
+    assert_eq!(
+        ssh_target_of("ssh://gitlab.com/acme/api"),
+        Some(("gitlab.com".into(), None))
+    );
+    assert_eq!(ssh_target_of("https://github.com/acme/api.git"), None);
+    assert_eq!(ssh_target_of("-oProxyCommand=x:y"), None);
+}
+
+/// The fake ssh of the e2e (`tests/fixtures/fake-ssh-tools.mjs`), for this test's thread.
+fn fake_ssh() {
+    let fake = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("..")
+        .join("tests")
+        .join("fixtures")
+        .join("fake-ssh-tools.mjs");
+    FAKE.with(|f| *f.borrow_mut() = Some(fake));
+}
+
+const FAKE_HOST_KEY: &str =
+    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIL9HhKJvKRlFYyE4GJwKHBx5TZKUUUWlS5KSHnHlqdEC";
+
+#[test]
+fn test_says_no_key_offered_then_a_key_refused_then_connected() {
+    fake_ssh();
+    let d = dir();
+    let ssh = d.path().join(".ssh");
+    let key = generate(&ssh, "escouade", "", &[]).unwrap();
+    std::fs::write(
+        known_hosts_file(&ssh),
+        format!("git.test.local {FAKE_HOST_KEY}\n"),
+    )
+    .unwrap();
+    let authorized = d.path().join("deploy-keys");
+    let env = vec![(
+        "FAKE_SSH_AUTHORIZED".to_string(),
+        authorized.to_string_lossy().into_owned(),
+    )];
+    // A key named « escouade »: ssh offers it to no host.
+    let t = test(&ssh, false, "git@git.test.local", None, &env).unwrap();
+    assert_eq!(t.host, "git.test.local");
+    assert_eq!(
+        t.outcome,
+        Outcome::NoKeyOffered {
+            unlinked: vec!["escouade".into()]
+        }
+    );
+    assert!(!t.detail.contains("debug1"), "{}", t.detail);
+    let said = refusal_text(&t).unwrap();
+    assert!(
+        said.contains("escouade") && said.contains("git.test.local"),
+        "{said}"
+    );
+    // « Utiliser pour git.test.local »: offered now, refused by the host (not in its keys), with its fingerprint.
+    let all = use_for(&read_config(&ssh), "escouade", &t.host, None).unwrap();
+    write_config(&ssh, false, &all, "").unwrap();
+    let t = test(&ssh, false, "git@git.test.local", None, &env).unwrap();
+    assert_eq!(
+        t.outcome,
+        Outcome::KeyRefused {
+            offered: vec![OfferedKey {
+                name: "escouade".into(),
+                fingerprint: key.fingerprint.clone()
+            }]
+        }
+    );
+    assert!(refusal_text(&t).unwrap().contains(&key.fingerprint));
+    // Pasted at the host: connected.
+    std::fs::write(&authorized, format!("{}\n", key.public)).unwrap();
+    let t = test(&ssh, false, "git@git.test.local", None, &env).unwrap();
+    assert_eq!(
+        t.outcome,
+        Outcome::Connected {
+            account: Some("tester".into())
+        }
+    );
+    assert_eq!(refusal_text(&t), None);
+}
+
+#[test]
+fn a_key_of_the_default_name_is_offered_without_a_host() {
+    fake_ssh();
+    let d = dir();
+    let ssh = d.path().join(".ssh");
+    let key = generate(&ssh, DEFAULT_NAME, "", &[]).unwrap();
+    std::fs::write(
+        known_hosts_file(&ssh),
+        format!("git.test.local {FAKE_HOST_KEY}\n"),
+    )
+    .unwrap();
+    let t = test(&ssh, false, "git@git.test.local", None, &[]).unwrap();
+    assert_eq!(
+        t.outcome,
+        Outcome::KeyRefused {
+            offered: vec![OfferedKey {
+                name: "id_ed25519".into(),
+                fingerprint: key.fingerprint
+            }]
+        }
+    );
 }

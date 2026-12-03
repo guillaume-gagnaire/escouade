@@ -6,6 +6,8 @@
   import { t } from '../../lib/i18n';
   import { api } from '../../lib/ipc';
   import { cloneFolder, joinServer } from '../../lib/server-browse';
+  import { askTest, refusedForKey, sshTargetOf } from '../../lib/ssh-keys';
+  import { app } from '../../lib/state.svelte';
   import { tip } from '../../lib/tip';
   import Icon from '../Icon.svelte';
 
@@ -17,6 +19,14 @@
   let busy = $state(false);
   let error = $state('');
   let done = $state('');
+  let failedUrl = '';
+
+  // A clone refused for want of a key (ESC-10): Réglages de l'espace › Clés SSH, its « Tester » run on the repository's
+  // host, says why (no key offered, the one to link; or a key refused, its fingerprint).
+  function openKeys() {
+    askTest(sshTargetOf(failedUrl));
+    app.modal = { kind: 'settings', page: 'sshKeys', at: 'test' };
+  }
   const name = $derived(connection.server?.name ?? '');
 
   $effect(() => {
@@ -35,6 +45,7 @@
       oncloned(path);
     } catch (err) {
       error = String(err);
+      failedUrl = url.trim();
     } finally {
       busy = false;
     }
@@ -64,7 +75,12 @@
       ><Icon name="download" size={14} />{busy ? t('moves.clone.busy', { name }) : t('moves.clone.go', { name })}</button
     >
   </div>
-  {#if error}<p class="err" role="alert">{error}</p>{/if}
+  {#if error}
+    <p class="err" role="alert">{error}</p>
+    {#if refusedForKey(error)}
+      <button type="button" class="btn keys" onclick={openKeys}><Icon name="key" size={12} />{t('moves.clone.sshKeys')}</button>
+    {/if}
+  {/if}
   {#if done}<p class="ok" role="status"><Icon name="check" size={12} />{t('moves.clone.done', { path: done })}</p>{/if}
 </form>
 
@@ -107,8 +123,14 @@
     margin: 0;
     font-size: 12px;
   }
+  .keys {
+    justify-self: start;
+  }
   .err {
     color: var(--del);
+  }
+  .err {
+    white-space: pre-line;
   }
   .ok {
     color: var(--run);
