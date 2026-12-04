@@ -99,16 +99,17 @@ pub fn extra_hosts_yaml(lists: &Lists) -> String {
 
 /// The user's own ssh command for `dir`: its repository's `core.sshCommand`, else the process's `GIT_SSH_COMMAND`.
 fn their_ssh(dir: &str) -> Option<String> {
-    let own = crate::proc::no_console(&mut std::process::Command::new("git"))
-        .args(["-C", dir, "config", "--get", "core.sshCommand"])
-        .stdin(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .output()
-        .ok()
-        .filter(|o| o.status.success())
-        .and_then(|o| String::from_utf8(o.stdout).ok())
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty());
+    // Started again when the system could not start it (ESC-68): a git that did not start is no « none ».
+    let own = crate::git::blocking_output(
+        None,
+        &["-C", dir, "config", "--get", "core.sshCommand"],
+        true,
+    )
+    .ok()
+    .filter(|o| o.status.success())
+    .and_then(|o| String::from_utf8(o.stdout).ok())
+    .map(|s| s.trim().to_string())
+    .filter(|s| !s.is_empty());
     own.or_else(|| {
         std::env::var("GIT_SSH_COMMAND")
             .ok()
@@ -231,10 +232,12 @@ impl GateSlot {
             return;
         }
         let ours = escouade_gate::env::ssh_command(theirs.as_deref(), self.exe());
-        let written = crate::proc::no_console(&mut std::process::Command::new("git"))
-            .args(["-C", dir, "config", "core.sshCommand", &ours])
-            .stdin(std::process::Stdio::null())
-            .output();
+        // A git that could not start wrote nothing: started again (ESC-68).
+        let written = crate::git::blocking_output(
+            None,
+            &["-C", dir, "config", "core.sshCommand", &ours],
+            false,
+        );
         match written {
             Ok(o) if o.status.success() => {
                 log::info!("gate: core.sshCommand of {dir} goes through escouade-server via")

@@ -700,22 +700,24 @@ fn no_submodule(cwd: &Path, path: &Path) -> bool {
         return false;
     };
     let rel = rel.to_string_lossy().replace('\\', "/");
-    let mut cmd = std::process::Command::new("git");
-    cmd.args(["--literal-pathspecs", "-c", "core.fsmonitor=false"])
-        .args(["ls-files", "--stage", "-z", "--", &rel])
-        .current_dir(&root)
-        .env("GIT_TERMINAL_PROMPT", "0")
-        .stdin(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null());
-    // No console of its own (ESC-40).
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        cmd.creation_flags(crate::proc::DETACHED_PROCESS);
-    }
     let (tx, rx) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
-        let _ = tx.send(cmd.output());
+        // No console of its own, started again when the system could not start it (ESC-40, ESC-68).
+        let args = [
+            "--literal-pathspecs",
+            "-c",
+            "core.fsmonitor=false",
+            "ls-files",
+            "--stage",
+            "-z",
+            "--",
+            rel.as_str(),
+        ];
+        let _ = tx.send(escouade_model::git::blocking_output(
+            Some(&root),
+            &args,
+            true,
+        ));
     });
     match rx.recv_timeout(GIT_WITHIN) {
         Ok(Ok(out)) if out.status.success() => !out

@@ -1431,17 +1431,8 @@ pub(crate) fn read_dir(dir: &Path) -> Option<BTreeMap<String, String>> {
 /// `git config user.name` in `path`, empty when git has none (or no git): `Core::me_in` is called
 /// where nothing awaits, and git answers it at once.
 fn git_name_now(path: &str) -> String {
-    let mut cmd = std::process::Command::new("git");
-    cmd.args(["-C", path, "config", "--get", "user.name"])
-        .env("GIT_TERMINAL_PROMPT", "0")
-        .stdin(std::process::Stdio::null());
-    // No console of its own (ESC-40).
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        cmd.creation_flags(crate::proc::DETACHED_PROCESS);
-    }
-    cmd.output()
+    // No console of its own, started again when the system could not start it (ESC-40, ESC-68).
+    crate::git::blocking_output(None, &["-C", path, "config", "--get", "user.name"], true)
         .ok()
         .filter(|o| o.status.success())
         .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())

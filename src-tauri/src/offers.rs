@@ -628,7 +628,8 @@ impl Core {
     pub async fn feature_offer(&self, visible: &[String]) -> OfferView {
         let (now, offset) = (now_ms(), local_offset_min());
         self.offer_note_waiting();
-        let live = self.offers_live(now, offset).await;
+        // The spec's commits of every project: a read in the background, which takes its turns (ESC-40, ESC-68).
+        let live = crate::git::in_background(self.offers_live(now, offset)).await;
         let moment = self.offer_moment(visible);
         let features = self.settings.read().features.clone().unwrap_or_default();
         // Read before the proposals' lock: one lock at a time.

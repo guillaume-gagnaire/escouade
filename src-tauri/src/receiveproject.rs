@@ -723,12 +723,15 @@ impl Core {
             return false;
         }
         if !ours.is_empty() {
-            let email = crate::proc::no_console(&mut std::process::Command::new("git"))
-                .args(["config", "--global", "--get", "user.email"])
-                .output()
-                .ok()
-                .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
-                .unwrap_or_default();
+            // Started again when the system could not start it (ESC-68).
+            let email = crate::git::blocking_output(
+                None,
+                &["config", "--global", "--get", "user.email"],
+                true,
+            )
+            .ok()
+            .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+            .unwrap_or_default();
             if crate::sharing::person_id(&email).as_deref() == Some(ours.as_str()) {
                 return false;
             }

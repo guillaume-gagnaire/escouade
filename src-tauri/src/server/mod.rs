@@ -934,6 +934,9 @@ pub struct Web {
 
 /// `escouade-server` with `args`, and the page `web` it serves with `--browser`: its exit code.
 pub fn main_with(args: Vec<String>, web: Web) -> i32 {
+    // No box of the system for a child that cannot start (git, `0xc0000142`), before any child (ESC-40, ESC-68).
+    #[cfg(windows)]
+    crate::crashlog::quiet_child_errors();
     // `ssh`’s ProxyCommand (RP-1): nothing else read, nothing logged; its refusal on its standard error.
     if args.first().map(String::as_str) == Some("via") {
         return escouade_gate::via::main(&args[1..]);

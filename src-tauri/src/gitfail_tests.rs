@@ -13,10 +13,10 @@ use crate::paths::test_dir;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-const FAKE: &str = "ESCOUADE_FAKE_GIT";
+pub(crate) const FAKE: &str = "ESCOUADE_FAKE_GIT";
 
 /// The failing git (`examples/fake_git.rs`), built beside the tests by `cargo test`.
-fn fake_git() -> std::ffi::OsString {
+pub(crate) fn fake_git() -> std::ffi::OsString {
     let name = if cfg!(windows) {
         "fake_git.exe"
     } else {
@@ -35,7 +35,7 @@ fn fake_git() -> std::ffi::OsString {
 
 /// How git fails.
 #[derive(Clone, Copy, Debug)]
-enum Failing {
+pub(crate) enum Failing {
     /// It exits at once with `0xc0000142` (`STATUS_DLL_INIT_FAILED`), printing nothing.
     NotStarted,
     /// It cannot be started: the system refuses the program.
@@ -47,7 +47,7 @@ enum Failing {
 }
 
 /// Puts back the real git when the test ends, even by a panic.
-struct RealGitBack;
+pub(crate) struct RealGitBack;
 
 impl Drop for RealGitBack {
     fn drop(&mut self) {
@@ -56,7 +56,7 @@ impl Drop for RealGitBack {
 }
 
 /// From now on, git fails as `how` says (`dir`: where to write what it needs).
-fn make_git_fail(how: Failing, dir: &Path) -> RealGitBack {
+pub(crate) fn make_git_fail(how: Failing, dir: &Path) -> RealGitBack {
     let me = fake_git();
     let fake = |mode: String| Some((me.clone(), vec![(FAKE.to_string(), mode)]));
     let set = match how {
@@ -79,7 +79,7 @@ fn make_git_fail(how: Failing, dir: &Path) -> RealGitBack {
 }
 
 /// A repository with a commit, a second branch, a bare remote it tracks, a worktree and a change.
-fn repo_with_everything(dir: &Path) -> (String, String) {
+pub(crate) fn repo_with_everything(dir: &Path) -> (String, String) {
     let r = dir.join("repo");
     std::fs::create_dir_all(&r).unwrap();
     git(&r, &["init", "-q", "-b", "main"]);
@@ -194,7 +194,7 @@ async fn every_read(repo: &str, wt: &str) -> Vec<(&'static str, String)> {
 
 /// What git says, in the app's language, when Windows stopped it as it started, without the
 /// command (the first that failed says it: `git remote`, `git status`…).
-fn not_started_said() -> String {
+pub(crate) fn not_started_said() -> String {
     let said = g::start_failure_in(crate::i18n::ui(), &[], 0xc000_0142);
     said.trim_start_matches("git").to_string()
 }

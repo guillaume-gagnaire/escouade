@@ -1,5 +1,6 @@
 //! What the app says in its journal (`app.log`) as it dies, and what keeps it from dying of a
-//! memory the system lacks for a moment (ESC-40).
+//! memory the system lacks for a moment (ESC-40). `escouade-server` does the same in its own log
+//! (`server.log`, which turns: `turn_journal`, ESC-68).
 //!
 //! The app's four stops of 2026-11-28 to 2026-12-03 (`0xc0000409`, a `__fastfail` of
 //! `std::process::abort`) were all a failed allocation of about 2 MB (the state saved, `save_state`)
@@ -22,19 +23,62 @@ use std::alloc::{GlobalAlloc, Layout, System};
 use std::fmt::{self, Write as _};
 use std::fs::File;
 use std::io::Write as _;
-use std::sync::OnceLock;
+use std::sync::atomic::{AtomicPtr, AtomicUsize, Ordering::SeqCst};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-/// The journal's file, opened in append mode for the life of the process (`init_logging`).
-static JOURNAL: OnceLock<&'static File> = OnceLock::new();
+/// The journal's file, opened in append mode: the app's for the life of the process (`init_logging`, `set_journal`),
+/// `escouade-server`'s as its log turns (`turn_journal`). Null while there is none.
+static JOURNAL: AtomicPtr<File> = AtomicPtr::new(std::ptr::null_mut());
+
+/// The journal `turn_journal` gave, which it closes once another takes its place.
+static OWNED: AtomicPtr<File> = AtomicPtr::new(std::ptr::null_mut());
+
+/// The writers of the journal at this moment (`with_journal`): a journal replaced is closed once none is left.
+static WRITING: AtomicUsize = AtomicUsize::new(0);
+
+/// How long `turn_journal` waits for the writers of the journal it replaces before it leaves it open for good.
+const TURN_WAIT: Duration = Duration::from_secs(2);
 
 /// Gives the panic hook and the allocator the journal's file. The first one stays.
 pub fn set_journal(file: &'static File) {
-    let _ = JOURNAL.set(file);
+    let _ = JOURNAL.compare_exchange(
+        std::ptr::null_mut(),
+        file as *const File as *mut File,
+        SeqCst,
+        SeqCst,
+    );
 }
 
-fn journal() -> Option<&'static File> {
-    JOURNAL.get().copied()
+/// Gives the panic hook and the allocator `file` as the journal from now on, in place of the one before: the log of
+/// `escouade-server` (`server.log`), which turns at 5 MB (ESC-68). The one an earlier call gave is closed once nobody
+/// writes to it (left open if a writer still does after `TURN_WAIT`).
+pub fn turn_journal(file: File) {
+    let new = Box::into_raw(Box::new(file));
+    let old = JOURNAL.swap(new, SeqCst);
+    let owned = OWNED.swap(new, SeqCst);
+    if old.is_null() || old != owned {
+        return;
+    }
+    let waited = std::time::Instant::now();
+    while WRITING.load(SeqCst) > 0 {
+        if waited.elapsed() > TURN_WAIT {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    // SAFETY: `old` came from `Box::into_raw` above, in an earlier call; no writer holds it any more
+    // (`with_journal` counts itself before it reads `JOURNAL`, which no longer gives it).
+    drop(unsafe { Box::from_raw(old) });
+}
+
+/// `f` given the journal, which stays open while it runs (`turn_journal`). Allocates nothing.
+fn with_journal<T>(f: impl FnOnce(Option<&File>) -> T) -> T {
+    WRITING.fetch_add(1, SeqCst);
+    // SAFETY: a journal is closed only by `turn_journal`, once it is out of `JOURNAL` and `WRITING` is zero.
+    let journal = unsafe { JOURNAL.load(SeqCst).as_ref() };
+    let out = f(journal);
+    WRITING.fetch_sub(1, SeqCst);
+    out
 }
 
 /// A line formatted on the stack: what does not fit in `N` bytes is cut, nothing is allocated.
@@ -111,10 +155,11 @@ fn civil_from_days(days: i64) -> (i64, u32, u32) {
 pub fn install_panic_hook() {
     let previous = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
-        if let Some(file) = journal() {
-            let mut out = file;
-            write_panic(&mut out, info);
-        }
+        with_journal(|journal| {
+            if let Some(mut out) = journal {
+                write_panic(&mut out, info);
+            }
+        });
         previous(info);
     }));
 }
@@ -228,13 +273,19 @@ pub struct Retrying;
 // SAFETY: every call goes to `System` with the same arguments; trying again only calls it again.
 unsafe impl GlobalAlloc for Retrying {
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
-        retry(layout.size(), &WAITS, journal(), || unsafe {
-            System.alloc(layout)
-        })
+        let ptr = unsafe { System.alloc(layout) };
+        if !ptr.is_null() {
+            return ptr;
+        }
+        retry_in_journal(layout.size(), &WAITS, || unsafe { System.alloc(layout) })
     }
 
     unsafe fn alloc_zeroed(&self, layout: Layout) -> *mut u8 {
-        retry(layout.size(), &WAITS, journal(), || unsafe {
+        let ptr = unsafe { System.alloc_zeroed(layout) };
+        if !ptr.is_null() {
+            return ptr;
+        }
+        retry_in_journal(layout.size(), &WAITS, || unsafe {
             System.alloc_zeroed(layout)
         })
     }
@@ -245,7 +296,11 @@ unsafe impl GlobalAlloc for Retrying {
 
     unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
         // A refused `realloc` leaves `ptr` as it was: trying again is sound.
-        retry(new_size, &WAITS, journal(), || unsafe {
+        let moved = unsafe { System.realloc(ptr, layout, new_size) };
+        if !moved.is_null() {
+            return moved;
+        }
+        retry_in_journal(new_size, &WAITS, || unsafe {
             System.realloc(ptr, layout, new_size)
         })
     }
@@ -291,6 +346,16 @@ pub fn retry(
         ),
     );
     std::ptr::null_mut()
+}
+
+/// `retry`, said in the journal of the moment (`with_journal`): what the allocator runs once the system refused an
+/// allocation. Allocates nothing.
+pub fn retry_in_journal(
+    size: usize,
+    waits: &[Duration],
+    attempt: impl FnMut() -> *mut u8,
+) -> *mut u8 {
+    with_journal(|journal| retry(size, waits, journal, attempt))
 }
 
 /// A line of the journal, written without allocating.

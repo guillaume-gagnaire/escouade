@@ -6,6 +6,7 @@ Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. 
 
 ## [Non publié]
 
+- Le serveur Escouade tient lui aussi quand la machine manque de mémoire : il réessaie, et une panique ou un manque de mémoire s’écrit dans son journal. Les clones des projets de l’équipe et les réglages du réseau privé relancent un git que le système n’a pas pu démarrer.
 - Projet privé, sous Windows : Escouade sait poser la barrière du système d’un agent clôturé, une règle de refus de Windows sur les autres projets et ses propres données, une étiquette d’intégrité basse là où l’agent écrit, sans jamais te fermer tes dossiers. Elle n’est pas encore appliquée aux lancements.
 - Dépendances de l’app et du store mises à jour (Svelte, Vite, Vitest, jsdom, PDF.js, marked et le reste de l’outillage), sans changement visible ; Dependabot ne propose plus TypeScript 7 ni windows-core 0.63 tant que les outils qui en dépendent ne les prennent pas.
 - Les tests de bout en bout ne te prennent plus le clavier : aucune fenêtre de l’app qu’ils ouvrent (un espace, une fenêtre d’une page, une notification) ne vient devant toi ni sur ton écran, et leurs sous-processus n’ouvrent plus de console.
@@ -133,6 +134,7 @@ Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. 
 - Les stratégies du poste couvrent maintenant tout ce qu’un service informatique peut imposer (proxy et certificats, plugins, projets privés, voix, mises à jour, modèles et effort, serveurs, clients MCP extérieurs), et s’appliquent sans redémarrer quand il les change. Escouade est livré avec son ADMX, un profil MDM d’exemple et une page de la doc qui dit comment les déployer.
 - Un agent qui lit une PR de GitHub en a maintenant tout : sa description, ses commits, ses fichiers et ses fils de discussion avec leurs réponses et leur état. C’est la première pierre de la vue des PR dans Escouade.
 - Sécurité : sept constats faibles de l’audit de la 2.2.0 corrigés. Un plugin de harness n’écrit plus à travers un lien hors du dossier de l’agent ni un script à côté de ses réglages, un harness ne peut plus arrêter l’app par une longueur de message absurde, la sortie d’un plugin est plafonnée à sa mémoire par tour, les variables des tests ne sont plus lues par l’app publiée, les serveurs locaux coupent plus tôt une connexion muette, la fenêtre et le site ont des politiques de sécurité plus strictes.
+
 ## [2.2.22] — 2026-12-04
 
 - Sécurité : DOMPurify, qui assainit le HTML des messages, passe en 3.5.1 et corrige une faille de gravité haute de son option `SAFE_FOR_TEMPLATES` (qu’Escouade n’emploie pas).

@@ -296,7 +296,8 @@ pub async fn locals(projects: Vec<Project>) -> Vec<Local> {
             board: p.team_project,
         }
     });
-    futures_util::future::join_all(reads).await
+    // Every project's remotes at once: their git take the turns of the reads in the background (ESC-40, ESC-68).
+    crate::git::in_background(futures_util::future::join_all(reads)).await
 }
 
 // === « Cloner » ===
@@ -405,14 +406,19 @@ pub(crate) async fn clone_one(
     args.extend(["--", a.url.as_str(), dest_s.as_str()]);
     let mut cmd = crate::git::in_english(crate::git::command(&parent, &args));
     cmd.kill_on_drop(true);
-    let out = match escouade_model::proc::output_within(cmd, CLONE_TIMEOUT).await {
+    // Started again when the system could not start it (ESC-40, ESC-68): such a clone did nothing.
+    let out = match crate::git::output_for(cmd, &args, CLONE_TIMEOUT, false).await {
         Ok(o) => o,
-        Err(e) => return Err((false, e.to_string())),
+        Err(e) => return Err((false, format!("{e:#}"))),
     };
     if out.status.success() {
         return Ok(());
     }
-    let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
+    let err = match crate::git::start_failure(out.status) {
+        // Not « no access »: git could not start.
+        Some(code) => crate::git::start_failure_in(crate::i18n::ui(), &args, code),
+        None => String::from_utf8_lossy(&out.stderr).trim().to_string(),
+    };
     // A clone stopped halfway leaves its folder: it goes, so that « Réessayer » finds the place free.
     if dest.exists() && !dest.join(".git").join("HEAD").exists() {
         let _ = std::fs::remove_dir_all(dest);
@@ -442,62 +448,104 @@ pub(crate) async fn clone_followed(
     cmd.stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::piped())
         .kill_on_drop(true);
-    let mut child = cmd.spawn().map_err(|e| (false, e.to_string()))?;
-    let Some(mut stderr) = child.stderr.take() else {
-        return Err((false, "git: no stderr".into()));
-    };
-    // The lines that are not progress, the last ones (a failure's reason), bounded.
-    let mut said: Vec<String> = Vec::new();
-    let run = async {
-        let mut buf = [0u8; 4096];
-        let mut pending: Vec<u8> = Vec::new();
-        loop {
-            let n = stderr.read(&mut buf).await?;
-            if n == 0 {
-                break;
-            }
-            pending.extend_from_slice(&buf[..n]);
-            while let Some(i) = pending.iter().position(|b| *b == b'\r' || *b == b'\n') {
-                let line = String::from_utf8_lossy(&pending[..i]).trim().to_string();
-                pending.drain(..=i);
-                if line.is_empty() {
-                    continue;
-                }
-                on(&line);
-                if crate::clones::parse(&line).is_none() {
-                    said.push(line);
-                    if said.len() > 40 {
-                        said.remove(0);
+    let mut tries = crate::git::START_AGAIN.iter();
+    let (status, said) = loop {
+        let mut child = match cmd.spawn() {
+            Ok(child) => child,
+            Err(e) => {
+                let gone: std::io::Result<std::process::Output> = Err(e);
+                match tries.next() {
+                    Some(wait) if crate::git::worth_starting_again(&gone, false) => {
+                        tokio::time::sleep(*wait).await;
+                        continue;
+                    }
+                    _ => {
+                        let said = match &gone {
+                            Err(e) => format!("{:#}", crate::git::not_started(&args, e)),
+                            Ok(_) => String::new(),
+                        };
+                        return Err((false, said));
                     }
                 }
             }
-            // A line never ended stays bounded.
-            if pending.len() > 64 * 1024 {
-                pending.clear();
+        };
+        let Some(mut stderr) = child.stderr.take() else {
+            return Err((false, "git: no stderr".into()));
+        };
+        // The lines that are not progress, the last ones (a failure's reason), bounded.
+        let mut said: Vec<String> = Vec::new();
+        let run = async {
+            let mut buf = [0u8; 4096];
+            let mut pending: Vec<u8> = Vec::new();
+            loop {
+                let n = stderr.read(&mut buf).await?;
+                if n == 0 {
+                    break;
+                }
+                pending.extend_from_slice(&buf[..n]);
+                while let Some(i) = pending.iter().position(|b| *b == b'\r' || *b == b'\n') {
+                    let line = String::from_utf8_lossy(&pending[..i]).trim().to_string();
+                    pending.drain(..=i);
+                    if line.is_empty() {
+                        continue;
+                    }
+                    on(&line);
+                    if crate::clones::parse(&line).is_none() {
+                        said.push(line);
+                        if said.len() > 40 {
+                            said.remove(0);
+                        }
+                    }
+                }
+                // A line never ended stays bounded.
+                if pending.len() > 64 * 1024 {
+                    pending.clear();
+                }
             }
-        }
-        child.wait().await
-    };
-    let status = match tokio::time::timeout(CLONE_TIMEOUT, run).await {
-        Ok(Ok(s)) => s,
-        Ok(Err(e)) => return Err((false, e.to_string())),
-        Err(_) => {
-            let _ = child.kill().await;
-            if dest.exists() && !dest.join(".git").join("HEAD").exists() {
-                let _ = std::fs::remove_dir_all(dest);
+            child.wait().await
+        };
+        let status = match tokio::time::timeout(CLONE_TIMEOUT, run).await {
+            Ok(Ok(s)) => s,
+            Ok(Err(e)) => return Err((false, e.to_string())),
+            Err(_) => {
+                let _ = child.kill().await;
+                if dest.exists() && !dest.join(".git").join("HEAD").exists() {
+                    let _ = std::fs::remove_dir_all(dest);
+                }
+                return Err((
+                    false,
+                    tr!(
+                        "le clone a pris plus de {min} minutes",
+                        "the clone took more than {min} minutes",
+                        min = CLONE_TIMEOUT.as_secs() / 60
+                    ),
+                ));
             }
-            return Err((
-                false,
-                tr!(
-                    "le clone a pris plus de {min} minutes",
-                    "the clone took more than {min} minutes",
-                    min = CLONE_TIMEOUT.as_secs() / 60
-                ),
-            ));
+        };
+        // A git the system could not start did nothing: started again (ESC-40, ESC-68).
+        let ended = Ok(std::process::Output {
+            status,
+            stdout: Vec::new(),
+            stderr: Vec::new(),
+        });
+        if let Some(wait) = tries
+            .next()
+            .filter(|_| crate::git::worth_starting_again(&ended, false))
+        {
+            tokio::time::sleep(*wait).await;
+            continue;
         }
+        break (status, said);
     };
     if status.success() {
         return Ok(());
+    }
+    if let Some(code) = crate::git::start_failure(status) {
+        // Not « no access »: git could not start.
+        return Err((
+            false,
+            crate::git::start_failure_in(crate::i18n::ui(), &args, code),
+        ));
     }
     let err = said
         .iter()

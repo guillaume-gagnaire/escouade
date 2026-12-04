@@ -361,7 +361,11 @@ impl Core {
             );
         };
         plan.branch = wt.branch.clone();
-        let remotes = crate::git::remotes(&cwd).await;
+        // A git that could not say its remotes is said as such, not as « no host » (ESC-40, ESC-68).
+        let remotes = match crate::git::remote_list(&cwd).await {
+            Ok(remotes) => remotes,
+            Err(e) => return refuse(plan, e),
+        };
         let Some(remote) = crate::git::sync_remote(&remotes, None) else {
             let branch = plan.branch.clone();
             return refuse(
@@ -894,7 +898,8 @@ impl Core {
             .toplevel(&project.path)
             .await
             .unwrap_or(project.path.clone());
-        let remotes = crate::git::remotes(&root).await;
+        // A git that could not say its remotes is said as such, not as « no remote » (ESC-40, ESC-68).
+        let remotes = crate::git::remote_list(&root).await?;
         // A remote of the repository, never an address the offer gives (SR3-06).
         let Some(remote) = remote_for(&remotes, &offer.remote) else {
             bail!(tr!(

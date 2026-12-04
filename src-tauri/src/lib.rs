@@ -80,6 +80,8 @@ mod core;
 mod core_tests;
 pub mod crashlog;
 #[cfg(test)]
+mod crashlog_23_tests;
+#[cfg(test)]
 mod crashlog_tests;
 #[cfg(test)]
 mod cursor_tests;
@@ -162,6 +164,8 @@ mod fsedit;
 #[cfg(test)]
 mod gemini_tui_tests;
 mod git;
+#[cfg(test)]
+mod gitfail_23_tests;
 #[cfg(test)]
 mod gitfail_tests;
 mod glance;

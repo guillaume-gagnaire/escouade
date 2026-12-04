@@ -26,6 +26,8 @@ struct Sink {
     file: Option<File>,
     written: u64,
     turn_at: u64,
+    /// Whether the panic hook and the allocator write to this file too (`crashlog`, ESC-68): the process's log.
+    crash_journal: bool,
 }
 
 impl Sink {
@@ -60,6 +62,18 @@ impl Sink {
         let _ = std::fs::rename(&self.path, numbered(1));
         self.file = Self::open(&self.path);
         self.written = 0;
+        self.give_crash_journal();
+    }
+
+    /// The panic hook and the allocator given the file now written to, when this is the process's log (ESC-68): a
+    /// handle of their own, which they write to without this sink's lock (`crashlog::turn_journal`).
+    fn give_crash_journal(&self) {
+        if !self.crash_journal {
+            return;
+        }
+        if let Some(own) = self.file.as_ref().and_then(|f| f.try_clone().ok()) {
+            crate::crashlog::turn_journal(own);
+        }
     }
 
     fn write(&mut self, line: &str) {
@@ -105,6 +119,7 @@ impl Logger {
                 path,
                 written,
                 turn_at,
+                crash_journal: false,
             }),
             debug,
             stdout,
@@ -119,6 +134,17 @@ impl Logger {
             level,
             text
         )
+    }
+
+    /// This log made the one of the process's death as well (ESC-68): a panic (its place, its thread, its backtrace)
+    /// and an allocation the system refused are written to it, as the app writes them to `app.log` (`crashlog`).
+    pub fn with_crash_journal(self) -> Self {
+        {
+            let mut sink = self.sink.lock();
+            sink.crash_journal = true;
+            sink.give_crash_journal();
+        }
+        self
     }
 
     pub fn write(&self, level: log::Level, text: &str) {
@@ -153,10 +179,13 @@ impl log::Log for Logger {
     }
 }
 
-/// The server's logger made the process's.
+/// The server's logger made the process's, with its panics and the allocations the system refused (ESC-68).
 pub fn install(dir: &Path, debug: bool) {
-    let logger = Box::leak(Box::new(Logger::new(dir, TURN_AT, debug, true)));
+    let logger = Box::leak(Box::new(
+        Logger::new(dir, TURN_AT, debug, true).with_crash_journal(),
+    ));
     if log::set_logger(logger).is_ok() {
         log::set_max_level(log::LevelFilter::Debug);
     }
+    crate::crashlog::install_panic_hook();
 }

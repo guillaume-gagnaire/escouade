@@ -208,12 +208,24 @@ pub async fn output(cmd: tokio::process::Command, args: &[&str]) -> Result<std::
 }
 
 pub async fn output_within(
-    mut cmd: tokio::process::Command,
+    cmd: tokio::process::Command,
     args: &[&str],
     limit: Limit,
 ) -> Result<std::process::Output> {
     let reads = matches!(limit, Limit::Reads);
-    let limit = limit.duration(args);
+    output_for(cmd, args, limit.duration(args), reads).await
+}
+
+/// `output_within` for a git with a time limit of its own (a team project's clone, ESC-68): its turn among the reads in
+/// the background when it is one (`in_background`), started again when the system could not start it, killed past
+/// `limit`. `reads`: whether it only reads, which is run again after a lack of memory halfway as well
+/// (`worth_starting_again`).
+pub async fn output_for(
+    mut cmd: tokio::process::Command,
+    args: &[&str],
+    limit: Duration,
+    reads: bool,
+) -> Result<std::process::Output> {
     // A read in the background waits for its turn (`in_background`); the time it waits is not git's.
     let _turn = background_turn().await;
     let _counted = InFlight::start();
@@ -253,8 +265,59 @@ pub async fn output_within(
     }
 }
 
-/// How long a git that did not start waits before each new try (`worth_starting_again`).
-const START_AGAIN: [Duration; 2] = if cfg!(any(test, feature = "testing")) {
+/// A git run to its end there and then, outside of tokio (a setting read or written: `git -C <dir> config …`), with
+/// `args` as they are, in `dir` when it is given: without a console, its input empty, and started again as
+/// `output_for` does when the system could not start it (ESC-40, ESC-68). `reads`: whether it only reads (`worth_starting_again`). For the short
+/// commands of a setting alone: nothing bounds how long it runs.
+pub fn blocking_output(
+    dir: Option<&std::path::Path>,
+    args: &[&str],
+    reads: bool,
+) -> std::io::Result<std::process::Output> {
+    let mut cmd = std::process::Command::new("git");
+    #[cfg(any(test, feature = "testing"))]
+    if let Some((program, env)) = FAKE_GIT.lock().unwrap_or_else(|e| e.into_inner()).clone() {
+        cmd = std::process::Command::new(program);
+        cmd.envs(env);
+    }
+    if let Some(dir) = dir {
+        cmd.current_dir(dir);
+    }
+    cmd.args(args)
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    // No console of its own: its outputs are pipes (`proc::DETACHED_PROCESS`).
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(crate::proc::DETACHED_PROCESS);
+    }
+    let _counted = InFlight::start();
+    let mut out = cmd.output();
+    for wait in START_AGAIN {
+        if !worth_starting_again(&out, reads) {
+            break;
+        }
+        log::warn!(
+            "git {} did not start ({}), tried again in {} ms",
+            subcommand(args).unwrap_or("?"),
+            match &out {
+                Ok(o) => format!("{:#010x}", o.status.code().unwrap_or(0) as u32),
+                Err(e) => e.to_string(),
+            },
+            wait.as_millis()
+        );
+        std::thread::sleep(wait);
+        out = cmd.output();
+    }
+    out
+}
+
+/// How long a git that did not start waits before each new try (`worth_starting_again`): also for a git followed as
+/// it runs, which goes through no `output_for` (a team project's clone, ESC-68).
+pub const START_AGAIN: [Duration; 2] = if cfg!(any(test, feature = "testing")) {
     // The tests make git fail on purpose, dozens of times.
     [Duration::from_millis(10), Duration::from_millis(20)]
 } else {

@@ -6,6 +6,7 @@ To write an entry: one or two short sentences, for a human reader. What they can
 
 ## [Unreleased]
 
+- The Escouade server holds too when the machine runs short of memory: it tries again, and a panic or a lack of memory is written to its log. The clones of the team’s projects and the private network’s settings start again a git the system could not start.
 - Private project, on Windows: Escouade can now set a fenced agent’s system barrier, a Windows deny rule on the other projects and on its own data, and a low integrity label where the agent writes, never locking you out of your folders. It is not applied to launches yet.
 - The app’s and the store’s dependencies are updated (Svelte, Vite, Vitest, jsdom, PDF.js, marked and the rest of the tooling), with nothing to see; Dependabot no longer proposes TypeScript 7 or windows-core 0.63 while the tools that rely on them do not take them.
 - End-to-end tests no longer take your keyboard: no window of the app they open (a space, a page’s window, a notification) comes in front of you or onto your screen, and their child processes no longer open a console.
@@ -129,6 +130,7 @@ To write an entry: one or two short sentences, for a human reader. What they can
 - Device policies now cover everything an IT department can impose (proxy and certificates, plugins, private projects, voice, updates, models and effort, servers, outside MCP clients), and apply without a restart when it changes them. Escouade comes with its ADMX, an example MDM profile and a documentation page on how to deploy them.
 - An agent that reads a GitHub pull request now gets all of it: its description, its commits, its files and its discussion threads with their answers and their state. It is the first stone of the pull request view in Escouade.
 - Security: seven low findings of the 2.2.0 audit fixed. A harness’s plugin no longer writes through a link out of the agent’s folder nor a script beside its settings, a harness can no longer stop the app with an absurd message length, a plugin’s output is capped at its memory per turn, the tests’ variables are no longer read by the published app, the local servers cut a silent connection sooner, and the window and the website have stricter security policies.
+
 ## [2.2.22] — 2026-12-04
 
 - Security: DOMPurify, which sanitises the HTML of messages, moves to 3.5.1, fixing a high-severity flaw in its `SAFE_FOR_TEMPLATES` option (which Escouade does not use).
