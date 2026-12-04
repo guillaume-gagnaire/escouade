@@ -15,6 +15,7 @@
 
   // `edits`: the files this turn edited, recapped once the agent is done. `latest`: the conversation's
   // latest turn (notices may follow it). `marked`: the conversation went from one harness to another, each turn says its own.
+  // `listed`: false when the blocks of the turn's work already show its files (ESC-12): the card keeps their count.
   let {
     item,
     agent,
@@ -22,7 +23,8 @@
     latest = last,
     edits = [],
     marked = false,
-  }: { item: TurnItem; agent: Agent; last: boolean; latest?: boolean; edits?: FileEdit[]; marked?: boolean } = $props();
+    listed = true,
+  }: { item: TurnItem; agent: Agent; last: boolean; latest?: boolean; edits?: FileEdit[]; marked?: boolean; listed?: boolean } = $props();
 
   const big = $derived(last && agent.status === 'done' && !item.isError && !item.interrupted);
 
@@ -160,7 +162,7 @@
           use:tip={estimated ? t('stats.cost.estimatedHint') : undefined}>{cost}</span
         >{/if}<span>{t('conv.turn.filesEdited', { count: edits.length })}</span>{#if mark}<span>{mark}</span>{/if}
     </div>
-    {#if edits.length}
+    {#if edits.length && listed}
       <ul class="recap" aria-label={t('conv.turn.editedFiles')}>
         {#each edits as e (e.path)}
           <li>

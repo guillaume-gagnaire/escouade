@@ -6,6 +6,7 @@ To write an entry: one or two short sentences, for a human reader. What they can
 
 ## [Unreleased]
 
+- Conversation: the agent’s work between two messages (thinking, tools, interim texts) goes into a “Work” block above its answer. Folded, it shows its steps, its files with their `+ / −`, its commands and how long it took, and each file opens as a diff in the editor; a question, a permission, an error or the plan never fold. `Ctrl+Shift+E` folds or unfolds them all. Thanks to Metalzoid for the idea.
 - Server mode, in the browser: you attach a file with the picker, drag and drop or paste, and an agent’s files download without ever opening in the page; a program, a script or a page only has “Download”, with a warning. Browser notifications arrive while the tab isn’t being looked at, links open in a new tab, and what’s missing (voice, the server’s ports, updates) is said, with the `ssh -L` tunnel line to copy.
 - Server mode: the phone’s app installed from your server (PWA) has its notifications. “Turn on notifications” in the sheet of the “+”: your server sends them itself, encrypted for your browser, the only one that reads them; they say an agent waits, never what it asks. On an iPhone, once the app is installed on the Home Screen (iOS 16.4 or later).
 - Each beta now announces only what is new since the previous one, in the update, on GitHub and on Discord; the final version gathers everything it brings. The changelog has a section for each beta of 2.3.

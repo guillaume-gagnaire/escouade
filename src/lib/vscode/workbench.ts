@@ -90,7 +90,7 @@ import { EscouadeFileSystem, FileType, type Source } from './fs-provider';
 import { appTakes, utf16Column } from './keys';
 import { closePreviews, registerPreviews } from './previews/panes';
 import { previewOf } from './previews/kinds';
-import { addSource, contributions, followChanges, removeProject } from './scm';
+import { addSource, compareWithBase, contributions, followChanges, removeProject } from './scm';
 import { THEME_IDS, readTokens, themeSettings, vscodeTheme } from './theme';
 import { type Unsaved, viewUnsaved } from './unsaved.svelte';
 
@@ -791,11 +791,13 @@ async function shown(): Promise<boolean> {
 
 /**
  * Opens the file `rel` of the source in a tab (the source's folder in the workspace first), at `line` and `col` when
- * given (1-based, the column in characters), the keyboard in it.
+ * given (1-based, the column in characters), the keyboard in it. With `diff`, in VS Code's diff editor against its base
+ * (a file the work of an agent changed, ESC-12); a file the same as its base opens as usual.
  */
-export async function openFile(src: Source, rel: string, at: { line?: number; col?: number } = {}) {
+export async function openFile(src: Source, rel: string, at: { line?: number; col?: number; diff?: boolean } = {}) {
   const uri = files?.uriOf(src, rel);
   if (!uri) return;
+  if (at.diff && (await shown()) && (await compareWithBase(uri))) return;
   let selection: vscode.Range | undefined;
   // A file shown in its preview has no text to put a caret in; a Markdown one is brought to its line by its preview.
   const kind = previewOf(rel)?.kind;

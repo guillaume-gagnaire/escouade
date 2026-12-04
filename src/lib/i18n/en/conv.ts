@@ -191,6 +191,21 @@ export default defineZone('conv', {
 
   thinking: { title: 'Thinking' },
 
+  work: {
+    title: 'Work',
+    live: 'Working',
+    steps: { one: '{count} step', other: '{count} steps' },
+    thoughts: { one: '{count} thought', other: '{count} thoughts' },
+    reads: { one: '{count} read', other: '{count} reads' },
+    commands: { one: '{count} command', other: '{count} commands' },
+    files: { one: '{count} file', other: '{count} files' },
+    failed: { one: '{count} failure', other: '{count} failures' },
+    lines: 'lines: {add} added, {del} removed',
+    created: 'new',
+    openDiff: 'See the changes to {path} in the editor',
+    hint: 'Fold or unfold all: {key}',
+  },
+
   tool: {
     openFile: 'Open {path} in the editor',
     /** The link of the page an `Artifact` call published (ESC-400), opened in the browser. */

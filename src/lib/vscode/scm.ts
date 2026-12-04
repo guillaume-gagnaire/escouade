@@ -115,7 +115,9 @@ export function followChanges(files: EscouadeFileSystem<vscode.Uri>, fold: boole
   vscode.commands.registerCommand('escouade.compareWithSaved', (uri?: vscode.Uri) =>
     vscode.commands.executeCommand('workbench.files.action.compareWithSaved', uri ?? activeFile()),
   );
-  viewShown.serve(() => compareWithBase());
+  viewShown.serve(async () => {
+    await compareWithBase();
+  });
 
   // The file on disk, or the project's git state, changed: the bases and the files changed read again, at most once in
   // a while for a project an agent writes into.
@@ -223,18 +225,25 @@ function activeFile(): vscode.Uri | undefined {
   return undefined;
 }
 
-/** The file (the active one when none is given) in VS Code's diff editor, against its base; a file deleted against nothing. */
-export async function compareWithBase(uri?: vscode.Uri, deleted = false) {
+/**
+ * The file (the active one when none is given) in VS Code's diff editor, against its base; a file deleted against nothing.
+ * False when there is nothing to compare it with (a file the same as its base, a source without one).
+ */
+export async function compareWithBase(uri?: vscode.Uri, deleted = false): Promise<boolean> {
   let file = uri ?? activeFile();
   if (file?.scheme === BASE_SCHEME) file = changes?.fileOf(file) ?? undefined;
   const at = file && fs?.sourceOf(file);
   const pair = file && at && changes?.comparison(file, deleted);
-  if (!file || !at || !pair) return console.warn('[vscode] nothing to compare with its base:', String(file));
+  if (!file || !at || !pair) {
+    console.warn('[vscode] nothing to compare with its base:', String(file));
+    return false;
+  }
   // The base read first: its name (« main ») goes in the title.
   await changes!.text(pair.left);
   const name = at.rel.split('/').pop() ?? at.rel;
   const reference = changes!.reference(at.source) ?? t('editor.vscode.theBase');
   await vscode.commands.executeCommand('vscode.diff', pair.left, pair.right, `${name} (${reference}) ↔ ${name}`, { preview: false });
+  return true;
 }
 
 type Node = { source: Source } | { source: Source; change: Changed };

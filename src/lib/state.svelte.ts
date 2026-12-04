@@ -395,7 +395,7 @@ export interface EditorState {
   source: string;
   places: Record<string, EditorPlace>;
   /** A line to bring into view, the cursor on its column (in characters) when given (`seq` changes for each request). */
-  reveal: { path: string; line?: number; col?: number; seq: number } | null;
+  reveal: { path: string; line?: number; col?: number; diff?: boolean; seq: number } | null;
 }
 
 /** The split screens read back from the settings, each checked (`parseLayout`): what is malformed is dropped. */
@@ -2257,9 +2257,10 @@ class AppState {
 
   /**
    * Opens the editor of a project on `source`; with a file (`path` from the source's root, or an absolute `abs`), shows
-   * it, at `line` and `col` when given (1-based, the column in characters: an emoji is one).
+   * it, at `line` and `col` when given (1-based, the column in characters: an emoji is one), or with `diff` against its
+   * base (the files of an agent's work, ESC-12).
    */
-  async openEditor(req: { projectId?: string; source: string; path?: string; abs?: string; line?: number; col?: number }) {
+  async openEditor(req: { projectId?: string; source: string; path?: string; abs?: string; line?: number; col?: number; diff?: boolean }) {
     const projectId = req.projectId ?? this.ui.activeProject;
     if (!projectId || !this.feature('editor')) return;
     // The file comes first: one outside the source's folder opens nothing, the editor stays as it was.
@@ -2303,6 +2304,7 @@ class AppState {
       // the one it showed last (ESC-464).
       const seq = (st.reveal?.seq ?? 0) + 1;
       st.reveal = req.line ? (req.col ? { path, line: req.line, col: req.col, seq } : { path, line: req.line, seq }) : { path, seq };
+      if (req.diff) st.reveal.diff = true;
       discoverSeen('editor');
     }
     this.paneShow(projectId, { kind: 'editor' });

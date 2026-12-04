@@ -5,6 +5,7 @@ import { findInFiles } from './editor/search.svelte';
 import { DEFAULT_SHORTCUT, matchesShortcut, parseShortcut } from './dictation';
 import { dictation } from './dictation.svelte';
 import { IS_MAC, primaryKey } from './platform';
+import { workFolds } from './workfolds.svelte';
 import { app } from './state.svelte';
 
 /**
@@ -250,6 +251,13 @@ export function handleShortcut(e: KeyboardEvent, mac = IS_MAC): boolean {
   }
   if (k === 'l' && e.shiftKey) {
     app.toggleLayout();
+    return true;
+  }
+  // Every block of work of the conversation on screen folded, or unfolded (ESC-12).
+  if (k === 'e' && e.shiftKey && app.agent) {
+    const toggle = workFolds.togglers.get(app.agent.id);
+    if (!toggle) return false;
+    toggle();
     return true;
   }
   if (handlePaneKey(e, mac)) return true;

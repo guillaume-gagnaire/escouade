@@ -236,6 +236,22 @@ export default {
 
   thinking: { title: 'Réflexion' },
 
+  /** The work of the agent between two messages, gathered in a block that folds (ESC-12). */
+  work: {
+    title: 'Travail',
+    live: 'Au travail',
+    steps: { one: '{count} étape', other: '{count} étapes' },
+    thoughts: { one: '{count} réflexion', other: '{count} réflexions' },
+    reads: { one: '{count} lecture', other: '{count} lectures' },
+    commands: { one: '{count} commande', other: '{count} commandes' },
+    files: { one: '{count} fichier', other: '{count} fichiers' },
+    failed: { one: '{count} échec', other: '{count} échecs' },
+    lines: 'lignes : {add} en plus, {del} en moins',
+    created: 'nouveau',
+    openDiff: 'Voir les changements de {path} dans l’éditeur',
+    hint: 'Tout replier ou tout déplier : {key}',
+  },
+
   /** A tool call (its row) and the summary of its result. */
   tool: {
     openFile: 'Ouvrir {path} dans l’éditeur',

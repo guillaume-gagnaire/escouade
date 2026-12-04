@@ -61,6 +61,9 @@
   import { driveCall } from '../lib/drives.svelte';
   import SetupProgress from './conv/SetupProgress.svelte';
   import Thinking from './conv/Thinking.svelte';
+  import WorkBlock from './conv/WorkBlock.svelte';
+  import { groupWork } from '../lib/workgroups';
+  import { workFolds } from '../lib/workfolds.svelte';
   import ToolRow from './conv/ToolRow.svelte';
   import TurnCard from './conv/TurnCard.svelte';
   import Handover from './conv/Handover.svelte';
@@ -152,6 +155,51 @@
     for (let i = top.length - 1; i >= 0; i--) if (top[i].kind === 'turn') return top[i].id;
     return null;
   });
+  // The work of the agent between two messages, gathered in blocks that fold (ESC-12): of the items drawn, by runs; the
+  // last one under way while a turn is.
+  const turnUnderWay = $derived(agent.status === 'running' || agent.status === 'waiting');
+  const rows = $derived(
+    groupWork(drawn, { cwd: agent.cwd, working: turnUnderWay, shows, stays: (i) => i.kind === 'tool' && !!pageCall(i) }),
+  );
+  // The block each item of a block is in: a search result in a folded one opens it.
+  const blockOfItem = $derived.by(() => {
+    const m = new Map<string, string>();
+    for (const r of rows) if (r.kind === 'work') for (const i of r.items) m.set(i.id, r.id);
+    return m;
+  });
+  // The files the last turn edited are on its blocks: its card counts them without listing them again.
+  const lastTurnInBlocks = $derived.by(() => {
+    for (let n = rows.length - 2; n >= 0; n--) {
+      const r = rows[n];
+      if (r.kind === 'work' && r.files.length) return true;
+      if (r.kind === 'item' && (r.item.kind === 'turn' || r.item.kind === 'user')) return false;
+    }
+    return false;
+  });
+  const rankIn = $derived(new Map(drawn.map((x, j) => [x.id, j])));
+  /** Every block of the conversation folded when one is open, else every one unfolded (Ctrl+Shift+E). */
+  function toggleAllWork() {
+    const work = rows.filter((r) => r.kind === 'work');
+    const open = work.some((r) => workFolds.isOpen(agent.id, r.id, r.live));
+    workFolds.setAll(
+      agent.id,
+      work.map((r) => r.id),
+      !open,
+    );
+  }
+  $effect(() => {
+    const id = agent.id;
+    workFolds.togglers.set(id, toggleAllWork);
+    return () => {
+      if (workFolds.togglers.get(id) === toggleAllWork) workFolds.togglers.delete(id);
+    };
+  });
+  /** Whether the `k`-th item of a block is tied to the next one it draws: a call followed by a call of the same block. */
+  function linkedIn(items: ConvItem[], k: number) {
+    for (let n = k + 1; n < items.length; n++) if (shows(items[n])) return isCall(items[n]);
+    return false;
+  }
+
   // Once the conversation went from one harness to another (ESC-88), each turn says the one that ran it.
   const marked = $derived(conv.items.some((i) => i.kind === 'handover'));
   // Subagents named after their tasks, for their messages.
@@ -302,6 +350,8 @@
   /** The block that draws the item `id`, if it is drawn (not every item draws one). */
   function blockOf(id: string): HTMLElement | undefined {
     for (const b of content?.children ?? []) if (b instanceof HTMLElement && b.dataset.item === id) return b;
+    // Inside a block of work (ESC-12).
+    return content?.querySelector<HTMLElement>(`.work-item [data-item="${CSS.escape(id)}"]`) ?? undefined;
   }
 
   function restore(place: ReadingPlace) {
@@ -482,7 +532,14 @@
         conv.jump = null;
         opened = true;
         include(conv.shownAs(id));
-        tick().then(() => reveal(id));
+        tick()
+          .then(() => {
+            const shown = conv.shownAs(id);
+            const block = shown ? blockOfItem.get(shown) : undefined;
+            if (block) workFolds.set(agent.id, block, true);
+            return tick();
+          })
+          .then(() => reveal(id));
       } else if (!opened) {
         opened = true;
         putBack();
@@ -929,9 +986,31 @@
             {t('conv.older.show', { count: older, n: fInt(older) })}
           </button>
         {/if}
-        {#each drawn as item, j (item.id)}
-          <!-- Its rank in the whole conversation. -->
-          {@const i = start + j}
+        {#each rows as row (row.kind === 'work' ? `work:${row.id}` : row.item.id)}
+          {#if row.kind === 'work'}
+            {@render dividersOf(row.items[0])}
+            <!-- The work between two messages, folded (ESC-12): its first item names it for the reading place. -->
+            <div class="item work-item" data-item={row.items[0].id}>
+              <WorkBlock
+                block={row}
+                {agent}
+                open={workFolds.isOpen(agent.id, row.id, row.live)}
+                onToggle={(open) => workFolds.set(agent.id, row.id, open)}
+              >
+                {#snippet body()}
+                  {#each row.items as item, k (item.id)}
+                    {#if k}{@render dividersOf(item)}{/if}
+                    {@render one(item, linkedIn(row.items, k))}
+                  {/each}
+                {/snippet}
+              </WorkBlock>
+            </div>
+          {:else}
+            {@render dividersOf(row.item)}
+            {@render one(row.item, nextIsTool(rankIn.get(row.item.id)!))}
+          {/if}
+        {/each}
+        {#snippet dividersOf(item: ConvItem)}
           {#each dividers.get(item.id) ?? [] as d (d.key)}
             <div class="wf-div" data-testid="step-divider">
               <button use:tip={t('workflow.divider')} onclick={() => openWorkflow(d.workflow)}
@@ -939,6 +1018,8 @@
               >{#if d.door}<span class="mono">{d.door}</span>{/if}<span>{fTime(d.at)}</span>
             </div>
           {/each}
+        {/snippet}
+        {#snippet one(item: ConvItem, linked: boolean)}
           {#if shows(item)}
             <!-- The block of an item, found by it (reveal). -->
             <div class="item" class:found={found === item.id} class:tool-item={isCall(item)} data-item={item.id}>
@@ -988,12 +1069,12 @@
                 <PageCard {item} {agent} />
               {:else if item.kind === 'tool' && !item.parent && driveCall(item)}
                 <!-- A gesture of the agent's on a browser (drive_browser, AB-8): its numbered row; a failed call keeps its row. -->
-                <DriveRow {item} linked={nextIsTool(j)} />
+                <DriveRow {item} {linked} />
               {:else if item.kind === 'tool'}
                 <ToolRow
                   {item}
                   cwd={agent.cwd}
-                  linked={nextIsTool(j)}
+                  {linked}
                   childrenOf={(id) => children.get(id) ?? []}
                   onOpenFile={openFile}
                   onOpenSub={openSub}
@@ -1014,9 +1095,10 @@
                 <TurnCard
                   {item}
                   {agent}
-                  last={i === top.length - 1}
+                  last={rankIn.get(item.id)! + start === top.length - 1}
                   latest={item.id === latestTurn}
-                  edits={i === top.length - 1 ? lastEdits : []}
+                  edits={rankIn.get(item.id)! + start === top.length - 1 ? lastEdits : []}
+                  listed={!lastTurnInBlocks}
                   {marked}
                 />
               {:else if item.kind === 'handover'}
@@ -1026,7 +1108,7 @@
               {/if}
             </div>
           {/if}
-        {/each}
+        {/snippet}
         {#each conv.waiting as item (item.id)}
           <UserMessage {item} waiting engine={agent.engine} />
         {/each}

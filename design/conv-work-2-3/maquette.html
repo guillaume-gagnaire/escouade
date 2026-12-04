@@ -1,0 +1,399 @@
+<!doctype html>
+<!--
+  ESC-12 : regrouper le travail de l'agent entre deux messages, deux directions. Maquette statique, rien n'est branché.
+  ?d=a|b, &theme=light, puis #replie (le tour fini, travail replié), #deplie (le même, travail déplié) ou #encours (un tour en
+  cours, avec une autorisation qui attend). La page prend la taille de la fenêtre : 1440 × 900 ou 1024 × 728.
+  Jetons, polices et icônes de l'app (src/app.css, src/lib/icons.ts) ; données fictives (projet « portail-adherents »,
+  agent « export-csv », ticket DEM-11). Captures : node design/conv-work-2-3/render.mjs
+-->
+<html lang="fr">
+<head>
+<meta charset="utf-8" />
+<title>ESC-12 · le travail entre deux messages</title>
+<link rel="stylesheet" href="../../node_modules/@fontsource-variable/inter/opsz.css" />
+<link rel="stylesheet" href="../../node_modules/@fontsource/jetbrains-mono/400.css" />
+<link rel="stylesheet" href="../../node_modules/@fontsource/jetbrains-mono/500.css" />
+<script src="icons.js"></script>
+<style>
+  :root {
+    --p: oklch(0.72 0.12 250);
+    --frame: color-mix(in oklch, var(--p) 8%, #08090a);
+    --panel: color-mix(in oklch, var(--p) 4.5%, #0e0f11);
+    --raise: color-mix(in oklch, var(--p) 6%, #15161a);
+    --raise-2: color-mix(in oklch, var(--p) 6%, #1b1c20);
+    --well: color-mix(in oklch, var(--p) 2%, #0a0b0d);
+    --fg-rgb: 255, 255, 255;
+    --line: rgba(255, 255, 255, 0.075);
+    --line-2: rgba(255, 255, 255, 0.12);
+    --line-3: rgba(255, 255, 255, 0.2);
+    --hover: rgba(255, 255, 255, 0.045);
+    --text: #f7f8f8;
+    --soft: #d0d3d8;
+    --muted: #989da6;
+    --dim: #8f949e;
+    --text-ai: #e9ebee;
+    --brand: #35c1bd;
+    --brain: oklch(0.8 0.12 300);
+    --teal-ink: oklch(0.86 0.08 190);
+    --p-ink: color-mix(in oklch, var(--p) 70%, white);
+    --run: oklch(0.79 0.15 155);
+    --wait: oklch(0.84 0.14 82);
+    --wait-bg: oklch(from var(--wait) l c h / 0.07);
+    --wait-line: oklch(from var(--wait) l c h / 0.32);
+    --add: oklch(0.8 0.13 155);
+    --del: oklch(0.74 0.14 22);
+    --idle: #7a7f88;
+    --primary: #f2f3f4;
+    --on-primary: #08090a;
+    --code-fg: #d5d8dd;
+    --mono: 'JetBrains Mono', ui-monospace, Consolas, monospace;
+    --side: 276px;
+    color-scheme: dark;
+  }
+  :root[data-theme='light'] {
+    --frame: color-mix(in oklch, var(--p) 7%, #f0f1f3);
+    --panel: color-mix(in oklch, var(--p) 2.5%, #fdfdfd);
+    --raise: color-mix(in oklch, var(--p) 4%, #f4f5f7);
+    --raise-2: color-mix(in oklch, var(--p) 5%, #eceef1);
+    --well: color-mix(in oklch, var(--p) 2.5%, #f6f7f9);
+    --fg-rgb: 15, 17, 22;
+    --line: rgba(15, 17, 22, 0.09);
+    --line-2: rgba(15, 17, 22, 0.14);
+    --line-3: rgba(15, 17, 22, 0.24);
+    --hover: rgba(15, 17, 22, 0.045);
+    --text: #15171c;
+    --soft: #363a42;
+    --muted: #555a63;
+    --dim: #5c616a;
+    --text-ai: #1d2026;
+    --brand: oklch(0.52 0.09 190);
+    --brain: oklch(0.5 0.16 300);
+    --teal-ink: oklch(0.47 0.08 190);
+    --p-ink: color-mix(in oklch, var(--p) 50%, #15171c);
+    --run: oklch(0.48 0.13 155);
+    --wait: oklch(0.5 0.11 70);
+    --wait-bg: oklch(from var(--wait) l c h / 0.09);
+    --wait-line: oklch(from var(--wait) l c h / 0.4);
+    --add: oklch(0.47 0.12 155);
+    --del: oklch(0.5 0.18 25);
+    --primary: #1b1d22;
+    --on-primary: #f7f8f8;
+    --code-fg: #24272e;
+    color-scheme: light;
+  }
+  @media (max-width: 1100px) { :root { --side: 236px; } }
+  * { box-sizing: border-box; }
+  html { background: var(--frame); }
+  body { margin: 0; font: 13px/1.45 'Inter Variable', Inter, 'Segoe UI', system-ui, sans-serif; font-feature-settings: 'cv11', 'ss03';
+    font-variant-ligatures: none; color: var(--text); -webkit-font-smoothing: antialiased; overflow: hidden; background: var(--frame); }
+  p { margin: 0; }
+  svg.i { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+  .mono { font-family: var(--mono); font-size: 0.92em; letter-spacing: -0.01em; }
+  .ell { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  .sp { margin-left: auto; }
+  @media (max-width: 1100px) { .wide-only { display: none !important; } }
+  kbd { font: 500 11px/1 'Inter Variable', Inter, sans-serif; padding: 3px 6px; border-radius: 5px; box-shadow: inset 0 0 0 1px var(--line-2); color: var(--muted); white-space: nowrap; }
+
+  /* ───────── La fenêtre (comme design/inbox-2-3) ───────── */
+  .win { width: 100vw; height: 100vh; display: grid; grid-template-columns: 52px var(--side) minmax(0, 1fr); grid-template-rows: 44px minmax(0, 1fr) 30px;
+    background: var(--frame); overflow: hidden; }
+  .tb { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; padding: 0 0 0 14px; color: var(--muted); min-width: 0; }
+  .tb .logo { width: 22px; height: 22px; border-radius: 6px; background: #35c1bd; display: grid; place-items: center; color: #08090a; flex: none; }
+  .tb .proj { display: inline-flex; align-items: center; gap: 8px; color: var(--text); font-weight: 600; margin-left: 18px; white-space: nowrap; }
+  .tb .proj .sq { width: 8px; height: 8px; border-radius: 2.5px; background: var(--p); }
+  .tb .search { margin: 0 auto; height: 30px; border-radius: 8px; background: var(--raise); box-shadow: inset 0 0 0 1px var(--line);
+    display: flex; align-items: center; gap: 8px; padding: 0 6px 0 11px; flex: 0 1 340px; min-width: 0; }
+  .tb .search kbd { margin-left: auto; }
+  .tb .ed { display: inline-flex; gap: 7px; align-items: center; color: var(--soft); white-space: nowrap; }
+  .tb .wb { display: flex; }
+  .tb .wbtn { width: 46px; height: 44px; display: grid; place-items: center; color: var(--muted); }
+  .rail { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 6px 0 8px; min-height: 0; }
+  .rail .low { margin-top: auto; display: grid; gap: 6px; }
+  .rail .r-i { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; color: var(--muted); }
+  .rail .tile { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; font-weight: 700; font-size: 12px; color: #101114; }
+  .rail .tile.cur { box-shadow: 0 0 0 2px var(--frame), 0 0 0 3.5px var(--p); }
+  .rail .sep { width: 22px; height: 1px; background: var(--line-2); }
+  .side { min-width: 0; padding: 4px 10px 10px 10px; display: flex; flex-direction: column; gap: 4px; min-height: 0; }
+  .stabs { display: flex; gap: 2px; padding: 3px; border-radius: 10px; background: var(--raise); box-shadow: inset 0 0 0 1px var(--line); flex: none; }
+  .stabs span { flex: 1 1 auto; display: inline-flex; justify-content: center; align-items: center; gap: 4px; height: 26px; border-radius: 7px; color: var(--muted);
+    font-weight: 550; font-size: 12px; white-space: nowrap; }
+  .stabs span.on { background: var(--panel); color: var(--text); box-shadow: inset 0 0 0 1px var(--line-2), 0 1px 2px rgba(0, 0, 0, 0.18); }
+  .stabs .c { color: var(--dim); font-size: 11.5px; }
+  .new { display: flex; align-items: center; gap: 8px; height: 32px; margin: 8px 0 4px; padding: 0 8px 0 9px; color: var(--soft); font-weight: 550; flex: none; }
+  .new .plus { width: 20px; height: 20px; border-radius: 6px; display: grid; place-items: center; background: rgba(var(--fg-rgb), 0.07); box-shadow: inset 0 0 0 1px var(--line); }
+  .new kbd { margin-left: auto; }
+  .agent { border-radius: 11px; padding: 10px 12px; display: grid; gap: 3px; font-size: 12.5px; flex: none; }
+  .agent.on { background: var(--raise); box-shadow: inset 0 0 0 1px var(--line-2); }
+  .agent .r { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .agent .n { font-weight: 620; }
+  .agent .key { color: var(--muted); font-size: 11.5px; font-weight: 550; white-space: nowrap; }
+  .agent .m { color: var(--muted); font-size: 12px; }
+  .ring { width: 9px; height: 9px; border-radius: 50%; box-shadow: inset 0 0 0 1.6px var(--run); flex: none; }
+  .ring.wt { box-shadow: inset 0 0 0 1.6px var(--wait), 0 0 0 3px oklch(from var(--wait) l c h / 0.18); }
+  .ring.idle { box-shadow: inset 0 0 0 1.6px var(--idle); }
+  .side .foot { margin-top: auto; border-top: 1px solid var(--line); padding: 10px 6px 0; display: grid; gap: 8px; color: var(--muted); font-size: 12px; flex: none; }
+  .side .foot .r { display: flex; gap: 8px; align-items: center; min-width: 0; }
+  .main { min-width: 0; min-height: 0; background: var(--panel); border-radius: 12px 0 0 0; box-shadow: inset 0 0 0 1px var(--line); display: flex; flex-direction: column; overflow: hidden; }
+  .status { grid-column: 1 / -1; display: flex; align-items: center; gap: 16px; padding: 0 14px; color: var(--muted); font-size: 12px; white-space: nowrap; min-width: 0; }
+  .status b { color: var(--text); font-weight: 600; }
+  .dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; background: var(--idle); }
+  .dot.ok { background: var(--run); } .dot.wt { background: var(--wait); }
+  .btn { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 11px; border-radius: 8px; box-shadow: inset 0 0 0 1px var(--line-2);
+    color: var(--soft); font-weight: 550; font-size: 12.5px; white-space: nowrap; }
+  .btn.primary { background: var(--primary); color: var(--on-primary); box-shadow: none; }
+  .btn.primary kbd { color: inherit; box-shadow: inset 0 0 0 1px oklch(from var(--on-primary) l c h / 0.3); padding: 2px 5px; }
+  .btn.quiet { box-shadow: none; color: var(--muted); padding: 0 6px; }
+  .pill { display: inline-flex; align-items: center; gap: 5px; height: 21px; padding: 0 7px; border-radius: 6px; font-size: 11.5px; font-weight: 600;
+    box-shadow: inset 0 0 0 1px var(--line-2); color: var(--muted); white-space: nowrap; }
+  .pill.wt { color: var(--wait); box-shadow: inset 0 0 0 1px var(--wait-line); background: var(--wait-bg); }
+  .pill.run { color: var(--run); box-shadow: inset 0 0 0 1px oklch(from var(--run) l c h / 0.4); background: oklch(from var(--run) l c h / 0.07); }
+
+  /* ───────── L'en-tête et la saisie de la conversation ───────── */
+  .chead { display: flex; align-items: center; gap: 10px; padding: 12px 20px; border-bottom: 1px solid var(--line); min-width: 0; flex: none; }
+  .chead .t { display: grid; gap: 3px; min-width: 0; }
+  .chead .t .r1 { display: flex; gap: 10px; align-items: center; }
+  .chead b { font-weight: 640; font-size: 15px; }
+  .chead .meta { color: var(--muted); font-size: 12px; display: inline-flex; gap: 8px; align-items: center; white-space: nowrap; min-width: 0; }
+  .chead dl { display: flex; gap: 22px; margin: 0 0 0 auto; font-size: 12px; }
+  .chead dl div { display: grid; gap: 2px; }
+  .chead dt { color: var(--muted); }
+  .chead dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+  @media (max-width: 1100px) { .chead dl div:nth-child(n + 3) { display: none; } }
+  .conv { flex: 1; min-height: 0; overflow: hidden; position: relative; }
+  .msgs { width: min(780px, 100% - 64px); margin: 0 auto; padding: 22px 0 24px; display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); }
+  .conv.end { display: flex; flex-direction: column; justify-content: flex-end; }
+  .conv.end .msgs { margin-top: 0; }
+  .composer { width: min(780px, calc(100% - 64px)); margin: 10px auto 14px; border-radius: 12px; background: var(--raise); box-shadow: inset 0 0 0 1px var(--line-2); padding: 11px 12px 9px 14px; display: grid; gap: 12px; flex: none; }
+  .composer .ph { color: var(--muted); }
+  .composer .row { display: flex; align-items: center; gap: 14px; color: var(--muted); font-size: 12px; }
+  .composer .row b { color: var(--soft); font-weight: 600; }
+  .composer .send { display: inline-flex; align-items: center; gap: 8px; height: 28px; padding: 0 10px; border-radius: 8px; background: rgba(var(--fg-rgb), 0.12); color: var(--soft); font-weight: 600; }
+
+  /* ───────── Le fil, comme l'app ───────── */
+  .bubble { justify-self: end; max-width: 82%; padding: 10px 14px; border-radius: 14px 14px 4px 14px; background: var(--raise-2); box-shadow: inset 0 0 0 1px var(--line); font-size: 13.5px; line-height: 1.5; }
+  .ai { color: var(--text-ai); font-size: 13.5px; line-height: 1.62; display: grid; gap: 8px; }
+  .ai ul { margin: 0; padding-left: 20px; display: grid; gap: 4px; }
+  .ai code, .q code { font-family: var(--mono); font-size: 0.88em; padding: 1px 5px; border-radius: 5px; background: rgba(var(--fg-rgb), 0.06); color: var(--code-fg); }
+  .ai.mid { color: var(--soft); font-size: 13px; }
+  .tool { display: flex; align-items: center; gap: 10px; min-height: 30px; padding: 0 8px 0 4px; border-radius: 7px; color: var(--soft); font-size: 12.5px; min-width: 0; position: relative; }
+  .tool .ic { flex: none; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 6px; background: rgba(var(--fg-rgb), 0.05); box-shadow: inset 0 0 0 1px var(--line); color: var(--muted); }
+  .tool.linked .ic::after { content: ''; position: absolute; left: 14.5px; top: 26px; width: 1px; height: 12px; background: var(--line-2); }
+  .tool .badge { flex: none; font-weight: 600; color: var(--text); }
+  .tool .arg { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-family: var(--mono); font-size: 0.92em; letter-spacing: -0.01em; }
+  .tool .arg.link { color: var(--soft); text-decoration: underline; text-decoration-color: var(--line-3); text-underline-offset: 3px; }
+  .tool .res { flex: none; margin-left: auto; display: inline-flex; gap: 6px; align-items: center; padding-left: 12px; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .tool .res .ok { color: var(--run); }
+  .tool .spin { width: 12px; height: 12px; border-radius: 50%; border: 1.5px solid var(--line-3); border-top-color: var(--soft); }
+  .think { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12.5px; min-height: 26px; }
+  .think.in { padding-left: 4px; }
+  .think .ic { width: 22px; height: 22px; display: grid; place-items: center; color: var(--brain); }
+  .add { color: var(--add); } .del { color: var(--del); }
+  .tn { font-variant-numeric: tabular-nums; }
+
+  /* Une question répondue, une autorisation : les cartes de l'app, jamais repliées. */
+  .q { border-radius: 11px; box-shadow: inset 0 0 0 1px var(--line); padding: 12px 14px; display: grid; gap: 9px; }
+  .q .h { display: flex; align-items: center; gap: 8px; font-weight: 600; }
+  .q .h svg { color: var(--muted); }
+  .q .opts { display: flex; gap: 6px; flex-wrap: wrap; }
+  .q .opt { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: 8px; box-shadow: inset 0 0 0 1px var(--line); color: var(--muted); font-size: 12.5px; }
+  .q .opt.on { box-shadow: inset 0 0 0 1.5px var(--p-ink); color: var(--text); background: oklch(from var(--p) l c h / 0.08); }
+  .q.perm { background: var(--wait-bg); box-shadow: inset 0 0 0 1px var(--wait-line); }
+  .q.perm .h svg { color: var(--wait); }
+  .q.perm pre { margin: 0; padding: 8px 10px; border-radius: 7px; background: var(--well); box-shadow: inset 0 0 0 1px var(--line); font: 12px/1.5 var(--mono); color: var(--code-fg); }
+  .q .acts { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .done { border-radius: 11px; box-shadow: inset 0 0 0 1px var(--line); padding: 12px 14px; display: grid; gap: 8px; }
+  .done .h { display: flex; align-items: center; gap: 8px; font-weight: 600; }
+  .done .h svg { color: var(--add); }
+  .done .stats { display: flex; gap: 6px 18px; flex-wrap: wrap; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .sepl { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 11.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .sepl::before, .sepl::after { content: ''; flex: 1; height: 1px; background: var(--line); }
+  .fade { opacity: 0.55; }
+
+  /* ═════════════ Direction A : le travail au-dessus de la réponse ═════════════ */
+  .wk { border-radius: 10px; box-shadow: inset 0 0 0 1px var(--line); min-width: 0; }
+  .wk .hd { display: flex; align-items: center; gap: 10px; min-height: 38px; padding: 6px 12px 6px 8px; color: var(--soft); font-size: 12.5px; min-width: 0; }
+  .wk .hd .chev { display: grid; place-items: center; width: 22px; height: 22px; color: var(--muted); }
+  .wk.open .hd .chev svg { transform: rotate(90deg); }
+  .wk .hd b { font-weight: 620; color: var(--text); white-space: nowrap; }
+  .wk .hd .sum { display: inline-flex; gap: 6px; align-items: center; color: var(--muted); white-space: nowrap; min-width: 0; overflow: hidden; }
+  .wk .hd .sum i { font-style: normal; color: var(--line-3); }
+  .wk .hd .dur { margin-left: auto; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .wk .files { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 12px 10px 40px; }
+  .fchip { display: inline-flex; align-items: center; gap: 7px; height: 24px; padding: 0 8px; border-radius: 6px; background: rgba(var(--fg-rgb), 0.035); box-shadow: inset 0 0 0 1px var(--line);
+    font-size: 12px; color: var(--soft); white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .fchip .mono { color: var(--soft); }
+  .fchip .new { color: var(--muted); font-size: 11px; }
+  .wk .body { border-top: 1px solid var(--line); padding: 8px 10px 10px 8px; display: grid; gap: 2px; }
+  .wk .body .ai.mid { padding: 6px 4px 6px 36px; }
+  .wk.live { box-shadow: inset 0 0 0 1px var(--line-2); }
+  .wk.live .hd b { color: var(--run); }
+  .wk .now { color: var(--soft); font-size: 12px; }
+  .wk .hd .key { display: inline-flex; gap: 6px; align-items: center; color: var(--muted); font-size: 11.5px; white-space: nowrap; }
+  .wk.focus .hd { outline: 2px solid var(--p-ink); outline-offset: -2px; border-radius: 10px; }
+  .wk.open.focus .hd { border-radius: 10px 10px 0 0; }
+
+  /* ═════════════ Direction B : le récap sous ton message ═════════════ */
+  .umsg { display: grid; justify-items: end; gap: 6px; }
+  .rcpt { display: inline-flex; align-items: center; gap: 8px; max-width: 82%; height: 28px; padding: 0 6px 0 10px; border-radius: 8px; color: var(--muted); font-size: 12px; min-width: 0;
+    box-shadow: inset 0 0 0 1px var(--line); white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .rcpt .lead { color: var(--soft); font-weight: 600; }
+  .rcpt i { font-style: normal; color: var(--line-3); }
+  .rcpt .chev { display: grid; place-items: center; width: 20px; height: 20px; }
+  .rcpt.open .chev svg { transform: rotate(90deg); }
+  .rcpt.live .lead { color: var(--run); }
+  .rcpt .now { color: var(--soft); overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .ledger { width: 100%; border-radius: 11px; background: rgba(var(--fg-rgb), 0.02); box-shadow: inset 0 0 0 1px var(--line); display: grid; }
+  .ledger .tabs { display: flex; align-items: center; gap: 4px; padding: 8px 10px; border-bottom: 1px solid var(--line); font-size: 12px; }
+  .ledger .tabs span { height: 24px; padding: 0 9px; border-radius: 7px; display: inline-flex; align-items: center; gap: 5px; color: var(--muted); font-weight: 550; white-space: nowrap; }
+  .ledger .tabs span.on { background: var(--raise-2); color: var(--text); box-shadow: inset 0 0 0 1px var(--line-2); }
+  .ledger .tabs .c { color: var(--dim); font-variant-numeric: tabular-nums; }
+  .ledger .grp { display: grid; gap: 2px; padding: 8px 10px; }
+  .ledger .grp + .grp { border-top: 1px solid var(--line); }
+  .ledger h4 { margin: 0 0 2px 4px; font-size: 11.5px; font-weight: 600; color: var(--muted); display: flex; gap: 6px; align-items: center; }
+  .ledger h4 .c { color: var(--dim); font-weight: 500; }
+  .ledger .more { margin: 2px 0 0 36px; color: var(--muted); font-size: 12px; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+const q = new URLSearchParams(location.search);
+const D = (q.get('d') || 'a').toLowerCase();
+if (q.get('theme') === 'light') document.documentElement.dataset.theme = 'light';
+const ROUTE = location.hash.slice(1) || 'replie';
+const NARROW = innerWidth < 1100;
+const ic = (n, s = 14) => `<svg class="i" viewBox="0 0 16 16" style="width:${s}px;height:${s}px" aria-hidden="true">${ICONS[n] || ''}</svg>`;
+const g = (s) => `«&nbsp;${s}&nbsp;»`;
+const brain = `<svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 2.75a2.25 2.25 0 0 0-2.2 2.7A2.5 2.5 0 0 0 3.5 10a2.25 2.25 0 0 0 2.5 3.25h.25V2.8A2.3 2.3 0 0 0 6 2.75zM10 2.75a2.25 2.25 0 0 1 2.2 2.7A2.5 2.5 0 0 1 12.5 10 2.25 2.25 0 0 1 10 13.25h-.25V2.8A2.3 2.3 0 0 1 10 2.75z"/></svg>`;
+
+/* ───────── La coque ───────── */
+const titlebar = () => `<div class="tb"><span class="logo">${ic('agents', 13)}</span><span class="proj"><span class="sq"></span>portail-adherents ${ic('down', 12)}</span>
+  <span class="search">${ic('search', 13)}Rechercher<kbd>Ctrl K</kbd></span><span class="ed wide-only">${ic('code', 14)}Éditeur</span>
+  <span class="wb"><span class="wbtn">${ic('min', 13)}</span><span class="wbtn">${ic('max', 12)}</span><span class="wbtn">${ic('close', 13)}</span></span></div>`;
+const rail = () => `<div class="rail"><span class="r-i">${ic('overview', 15)}</span><span class="r-i">${ic('inbox', 16)}</span><span class="sep"></span>
+  <span class="tile cur" style="background:var(--p)">PA</span><span class="tile" style="background:oklch(0.72 0.12 48)">AW</span>
+  <span class="r-i">${ic('plus', 15)}</span><span class="low"><span class="r-i">${ic('stats', 15)}</span><span class="r-i">${ic('puzzle', 15)}</span><span class="r-i">${ic('sliders', 15)}</span></span></div>`;
+const side = (live) => `<div class="side"><div class="stabs"><span class="on">Agents<span class="c">3</span></span><span>Kanban</span><span>PR</span><span>Docs</span></div>
+  <div class="new"><span class="plus">${ic('plus', 12)}</span>Nouvel agent<kbd>Ctrl N</kbd></div>
+  <div class="agent on"><div class="r"><span class="ring ${live ? 'wt' : 'idle'}"></span><span class="n ell">export-csv</span><span class="key sp">DEM-11</span></div>
+    <div class="m ell">${live ? 'Attend ton autorisation' : 'Terminé · 3 fichiers modifiés'}</div></div>
+  <div class="agent"><div class="r"><span class="ring"></span><span class="n ell">emails</span><span class="key sp">DEM-17</span></div><div class="m ell">Modifie src/mail/welcome.mjml</div></div>
+  <div class="agent"><div class="r"><span class="ring"></span><span class="n ell">etude-paiement</span><span class="key sp">DEM-9</span></div><div class="m ell">Lit docs/offres/b.md</div></div>
+  <div class="foot"><div class="r">${ic('folder', 13)}<span class="mono ell">~/dev/portail-adherents</span></div><div class="r">${ic('branch', 13)}<span class="mono ell">escouade/dem-11</span></div></div></div>`;
+const status = (live) => `<div class="status"><span><span class="dot ok"></span> <b>2</b> actifs</span><span><span class="dot ${live ? 'wt' : ''}"></span> <b>${live ? 1 : 0}</b> en attente</span>
+  <span><span class="dot"></span> <b>${live ? 0 : 1}</b> terminé</span><span class="sp wide-only">5h <b>34 %</b> · 7j <b>61 %</b></span><span class="wide-only">Aujourd’hui <b>4,12 $</b></span><span>${ic('branch', 12)} <span class="mono">escouade/dem-11</span></span></div>`;
+const chead = (live) => `<div class="chead"><div class="t"><div class="r1"><b>export-csv</b>${live ? '<span class="pill wt">Question</span>' : '<span class="pill">Terminé</span>'}</div>
+  <span class="meta"><span class="pill" style="height:18px">Claude Code</span><span class="mono ell">portail-adherents / escouade/dem-11</span></span></div>
+  <dl><div><dt>Contexte</dt><dd>${live ? '61,2 k' : '48,9 k'}</dd></div><div><dt>Coût</dt><dd>${live ? '1,71 $' : '1,42 $'}</dd></div><div><dt>Fichiers</dt><dd>3</dd></div><div><dt>Durée</dt><dd>${live ? '5m 20s' : '4m 12s'}</dd></div></dl></div>`;
+const composer = () => `<div class="composer"><div class="ph">Envoyer un message à export-csv…</div>
+  <div class="row"><span>Modèle <b>Opus 5.5</b></span><span>Effort <b>Moyen</b></span><span>Mode <b>Édits auto</b></span><span class="sp"></span>${ic('clip', 15)}${ic('mic', 15)}<span class="send">Envoyer</span></div></div>`;
+const win = (live, conv) => `<div class="win">${titlebar()}${rail()}${side(live)}<div class="main">${chead(live)}${conv}${composer()}</div>${status(live)}</div>`;
+
+/* ───────── Le tour fictif : l'export CSV des adhérents ───────── */
+const USER1 = 'Ajoute l’export CSV des adhérents depuis la liste, avec les filtres actifs.';
+// Avant la question : 4 étapes, aucune modification.
+const PART1 = [
+  ['think', 'Réflexion', '6 s'],
+  ['read', 'Read', 'src/routes/adherents/+page.svelte', '212 lignes'],
+  ['search', 'Grep', 'useFilters', '4 fichiers'],
+  ['read', 'Read', 'src/lib/filters.ts', '88 lignes'],
+  ['text', 'La liste garde ses filtres dans l’URL : l’export peut les relire côté serveur. Une question avant d’écrire.'],
+];
+const Q1 = `<div class="q"><div class="h">${ic('question', 14)}Quel séparateur pour le CSV&nbsp;?<span class="sp"></span><span class="pill" style="font-weight:550">Répondue</span></div>
+  <div class="opts"><span class="opt on">${ic('check', 12)}Point-virgule (Excel en français)</span><span class="opt">Virgule</span><span class="opt">Tabulation</span></div></div>`;
+// Après : 10 étapes, 3 fichiers, 3 commandes.
+const PART2 = [
+  ['think', 'Réflexion', '11 s'],
+  ['edit', 'Write', 'src/lib/export/csv.ts', '<span class="add">+64</span>', true],
+  ['edit', 'Write', 'src/routes/api/export/+server.ts', '<span class="add">+28</span>', true],
+  ['edit', 'Edit', 'src/routes/adherents/+page.svelte', '<span class="add">+12</span> <span class="del">−3</span>', true],
+  ['bash', 'Bash', 'npm test -- export', '<span class="del">1 échec</span> · 11 réussis'],
+  ['text', 'Un test échoue : les noms accentués sortent mal dans Excel. J’ajoute l’en-tête UTF-8 (BOM) que l’export doit porter.'],
+  ['think', 'Réflexion', '4 s'],
+  ['edit', 'Edit', 'src/lib/export/csv.ts', '<span class="add">+4</span> <span class="del">−1</span>', true],
+  ['bash', 'Bash', 'npm test -- export', '<span class="ok">✓</span> 12 réussis'],
+  ['bash', 'Bash', 'npm run check', '<span class="ok">✓</span> 0 erreur'],
+];
+const FILES = [['csv.ts', '+68', '−1', 'nouveau'], ['+server.ts', '+28', '', 'nouveau'], ['+page.svelte', '+12', '−3', '']];
+const REPLY = `<div class="ai"><p>L’export suit les filtres actifs de la liste&nbsp;: le bouton ${g('Exporter')} envoie la même requête que la liste, et le serveur écrit le fichier.</p>
+  <ul><li>Séparateur point-virgule et en-tête UTF-8, pour qu’Excel en français l’ouvre tel quel.</li>
+  <li><code>GET /api/export?format=csv</code> relit les filtres de l’URL&nbsp;; au-delà de 50&nbsp;000 lignes, il répond 413.</li>
+  <li>12 tests couvrent les filtres, les accents et la limite.</li></ul></div>`;
+const DONE = (files) => `<div class="done"><div class="h">${ic('check-c', 14)}Tâche terminée</div><div class="stats"><span>4m 12s</span><span>182,4 k tokens</span><span>1,42 $</span>${files ? '<span>3 fichiers modifiés</span>' : ''}</div></div>`;
+// L'étape précédente, déjà repliée, en haut de l'écran (à demi hors de la vue).
+const PREV_A = `<div class="ai fade"><p>Les colonnes de la liste sont maintenant triables. Le tri reste dans l’URL, comme les filtres.</p></div>`;
+
+function step(s, i, arr, o = {}) {
+  const [k, a, b, c] = s;
+  if (k === 'text') return `<div class="ai mid">${a}</div>`;
+  if (k === 'think') return `<div class="think ${o.indent ? 'in' : ''}"><span class="ic">${brain}</span>${a}<span style="color:var(--dim)">· ${b}</span></div>`;
+  const next = arr[i + 1];
+  const linked = next && next[0] !== 'text' && next[0] !== 'think';
+  const icn = { read: 'read', search: 'search', edit: 'edit', bash: 'bash' }[k];
+  return `<div class="tool ${linked ? 'linked' : ''}"><span class="ic">${ic(icn, 13)}</span><span class="badge">${a}</span><span class="arg ${s[4] ? 'link' : ''}">${b}</span>${c ? `<span class="res">${c}</span>` : ''}</div>`;
+}
+const steps = (arr, o) => arr.map((s, i) => step(s, i, arr, o)).join('');
+const count = (arr) => arr.filter((s) => s[0] !== 'text').length;
+
+/* ═════════════════════ A : le travail au-dessus de la réponse ═════════════════════ */
+function wkA(arr, o = {}) {
+  const n = count(arr);
+  const think = arr.filter((s) => s[0] === 'think').length;
+  const cmds = arr.filter((s) => s[0] === 'bash').length;
+  const reads = arr.filter((s) => s[0] === 'read' || s[0] === 'search').length;
+  const parts = o.files
+    ? [`${n} étapes`, `3 fichiers <span class="add">+108</span> <span class="del">−4</span>`, `${cmds} commandes`]
+    : [`${n} étapes`, `${think} réflexion`, `${reads} lectures`];
+  const sum = parts.join(' <i>·</i> ');
+  const chips = o.files && !o.open ? `<div class="files">${FILES.map(([f, a, d, nw]) => `<span class="fchip">${ic('edit', 12)}<span class="mono">${f}</span><span class="add">${a}</span>${d ? `<span class="del">${d}</span>` : ''}${nw ? `<span class="new">${nw}</span>` : ''}</span>`).join('')}</div>` : '';
+  const files = o.open && o.files ? `<div class="files" style="padding-top:2px">${FILES.map(([f, a, d, nw]) => `<span class="fchip">${ic('edit', 12)}<span class="mono">${f}</span><span class="add">${a}</span>${d ? `<span class="del">${d}</span>` : ''}${nw ? `<span class="new">${nw}</span>` : ''}</span>`).join('')}</div>` : '';
+  return `<div class="wk ${o.open ? 'open' : ''} ${o.focus ? 'focus' : ''}"><div class="hd"><span class="chev">${ic('right', 14)}</span><b>Travail</b><span class="sum">${sum}</span>
+    ${o.focus ? `<span class="key wide-only"><kbd>Entrée</kbd> ${o.open ? 'replier' : 'déplier'}</span>` : ''}<span class="dur">${o.dur}</span></div>${chips}${files}
+    ${o.open ? `<div class="body">${steps(arr)}</div>` : ''}</div>`;
+}
+const A = {
+  replie: () => win(false, `<div class="conv end"><div class="msgs">${PREV_A}<div class="sepl">2m 41s · 96,0 k tokens · 0,74 $</div>
+    <div class="bubble">${USER1}</div>${wkA(PART1, { dur: '38 s' })}${Q1}${wkA(PART2, { files: true, dur: '3m 34s' })}${REPLY}${DONE(false)}</div></div>`),
+  deplie: () => win(false, `<div class="conv"><div class="msgs" style="padding-top:18px"><div class="bubble">${USER1}</div>${wkA(PART1, { dur: '38 s' })}${Q1}
+    ${wkA(PART2, { files: true, open: true, dur: '3m 34s' })}${REPLY}${DONE(false)}</div></div>`),
+  encours: () => win(true, `<div class="conv end"><div class="msgs"><div class="bubble">${USER1}</div>${wkA(PART1, { dur: '38 s' })}${Q1}${wkA(PART2, { files: true, dur: '3m 34s' })}${REPLY}${DONE(false)}
+    <div class="bubble">Propose aussi l’export en XLSX, avec les mêmes filtres.</div>
+    <div class="wk open live"><div class="hd"><span class="chev">${ic('right', 14)}</span><b>Au travail</b><span class="sum">4 étapes <i>·</i> 1 fichier <span class="add">+9</span></span><span class="dur">1m 08s</span></div>
+      <div class="body">${steps([['think', 'Réflexion', '7 s'], ['read', 'Read', 'src/lib/export/csv.ts', '72 lignes'], ['search', 'Grep', 'exceljs', 'aucun résultat'], ['edit', 'Edit', 'src/routes/adherents/+page.svelte', '<span class="add">+9</span>', true]])}
+      <div class="tool"><span class="ic">${ic('bash', 13)}</span><span class="badge">Bash</span><span class="arg">npm install exceljs</span><span class="res"><span class="spin"></span>attend ton autorisation</span></div></div></div>
+    <div class="q perm"><div class="h">${ic('shield', 14)}Autoriser Bash&nbsp;?</div><pre>npm install exceljs</pre>
+      <div class="acts"><span class="btn primary">Autoriser <kbd>Entrée</kbd></span><span class="btn">Toujours pour npm install</span><span class="btn quiet">Refuser</span></div></div></div></div>`),
+};
+
+/* ═════════════════════ B : le récap sous ton message ═════════════════════ */
+const rcpt = (o = {}) => `<span class="rcpt ${o.open ? 'open' : ''} ${o.live ? 'live' : ''}"><span class="lead">${o.lead}</span>${o.body}<span class="chev">${ic('right', 13)}</span></span>`;
+const RC_DONE = (open) => rcpt({ open, lead: '14 étapes', body: ` <i>·</i> 3 fichiers <span class="add">+108</span> <span class="del">−4</span> <i>·</i> 3 commandes <i>·</i> 4m 12s` });
+function ledger() {
+  const edits = [['edit', 'Write', 'src/lib/export/csv.ts', '<span class="add">+68</span> <span class="del">−1</span> · nouveau', true], ['edit', 'Write', 'src/routes/api/export/+server.ts', '<span class="add">+28</span> · nouveau', true], ['edit', 'Edit', 'src/routes/adherents/+page.svelte', '<span class="add">+12</span> <span class="del">−3</span>', true]];
+  const cmds = [['bash', 'Bash', 'npm test -- export', '<span class="del">1 échec</span> · 11 réussis'], ['bash', 'Bash', 'npm test -- export', '<span class="ok">✓</span> 12 réussis'], ['bash', 'Bash', 'npm run check', '<span class="ok">✓</span> 0 erreur']];
+  return `<div class="ledger"><div class="tabs"><span class="on">Par sorte</span><span>Dans l’ordre</span><span class="sp"></span><span style="color:var(--muted)">et 2 réflexions</span></div>
+    <div class="grp"><h4>Fichiers modifiés <span class="c">3</span></h4>${steps(edits)}</div>
+    <div class="grp"><h4>Commandes <span class="c">3</span></h4>${steps(cmds)}</div>
+    <div class="grp"><h4>Lectures et recherches <span class="c">3</span></h4>${steps([PART1[1], PART1[2], PART1[3]])}</div></div>`;
+}
+// Le texte entre deux outils (« Un test échoue… ») reste dans le fil : en B, seuls les outils et les réflexions se replient.
+const MID_B = `<div class="ai mid">Un test échoue&nbsp;: les noms accentués sortent mal dans Excel. J’ai ajouté l’en-tête UTF-8 (BOM).</div>`;
+const B = {
+  replie: () => win(false, `<div class="conv end"><div class="msgs">${PREV_A}<div class="sepl">2m 41s · 96,0 k tokens · 0,74 $</div>
+    <div class="umsg"><div class="bubble">${USER1}</div>${RC_DONE(false)}</div>
+    <div class="ai mid">La liste garde ses filtres dans l’URL&nbsp;: l’export peut les relire côté serveur. Une question avant d’écrire.</div>${Q1}${MID_B}${REPLY}${DONE(true)}</div></div>`),
+  deplie: () => win(false, `<div class="conv"><div class="msgs" style="padding-top:18px"><div class="umsg"><div class="bubble">${USER1}</div>${RC_DONE(true)}${ledger()}</div>
+    <div class="ai mid">La liste garde ses filtres dans l’URL&nbsp;: l’export peut les relire côté serveur. Une question avant d’écrire.</div>${Q1}${MID_B}${REPLY}${DONE(true)}</div></div>`),
+  encours: () => win(true, `<div class="conv end"><div class="msgs"><div class="umsg"><div class="bubble">${USER1}</div>${RC_DONE(false)}</div>
+    <div class="ai mid">La liste garde ses filtres dans l’URL&nbsp;: l’export peut les relire côté serveur. Une question avant d’écrire.</div>${Q1}${MID_B}${REPLY}${DONE(true)}
+    <div class="umsg"><div class="bubble">Propose aussi l’export en XLSX, avec les mêmes filtres.</div>
+      ${rcpt({ live: true, lead: 'Au travail', body: ` <i>·</i> 5 étapes <i>·</i> 1m 08s <i>·</i> <span class="now">en ce moment&nbsp;: <span class="mono">npm install exceljs</span></span>` })}</div>
+    <div class="q perm"><div class="h">${ic('shield', 14)}Autoriser Bash&nbsp;?</div><pre>npm install exceljs</pre>
+      <div class="acts"><span class="btn primary">Autoriser <kbd>Entrée</kbd></span><span class="btn">Toujours pour npm install</span><span class="btn quiet">Refuser</span></div></div></div></div>`),
+};
+
+const view = ({ a: A, b: B }[D] || A)[ROUTE] || A.replie;
+document.getElementById('root').innerHTML = view();
+</script>
+</body>
+</html>
