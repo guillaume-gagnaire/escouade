@@ -48,7 +48,9 @@ Ton serveur peut servir l’app lui-même, comme une page à installer : sans st
 
 Elle s’ouvre hors ligne et dit « Hors ligne », avec le dernier état connu en lecture seule. Chaque réponse qui fait agir un agent demande le verrou du téléphone (WebAuthn : l’empreinte, le visage ou le code). Par un tunnel SSH, ouvre `http://localhost:8765/m/`, pas `127.0.0.1` : le verrou demande un nom, pas une adresse IP.
 
-Ce qui reste à l’app des stores : les notifications, le tunnel WireGuard (ici, ton serveur répond en https sur ton domaine), sa dictée (ici, celle de ton clavier seulement) et le Keystore ou la Secure Enclave.
+Ses notifications : dans la feuille du « + », touche « Activer les notifications » et accepte la demande du navigateur. Ton serveur les envoie lui-même au service de push du navigateur (Google, Mozilla ou Apple), chiffrées pour ce navigateur seul : ce service ne voit qu’un réveil, sans passer par l’éditeur. Elles disent ce qui attend, le projet et l’agent, jamais le texte d’une question ni d’une commande ; la toucher ouvre l’agent. Révoquer le téléphone ou « Oublier ce serveur » les coupe. Sur iPhone, elles ne viennent qu’à l’app installée sur l’écran d’accueil (iOS 16.4 ou plus), ouverte depuis l’écran d’accueil, jamais à un onglet de Safari.
+
+Ce qui reste à l’app des stores : les notifications sur iPhone tant que l’app n’est pas installée, le tunnel WireGuard (ici, ton serveur répond en https sur ton domaine), sa dictée (ici, celle de ton clavier seulement) et le Keystore ou la Secure Enclave.
 
 Elle vit sur ton domaine, jamais sur un domaine d’Escouade : la clé du navigateur est liée à l’adresse de la page, et une adresse commune serait la clé de tous les serveurs.
 

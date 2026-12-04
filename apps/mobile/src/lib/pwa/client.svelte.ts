@@ -29,6 +29,7 @@ import {
 import { pageSocketUrl, type Socket } from '$shared/lib/transport';
 import type { PairedSpace } from '../paired';
 import { startSpaces, stopSpaces } from '../phone-spaces.svelte';
+import { dropLocalPush } from './push.svelte';
 import { registerShell } from './shell';
 import { lockAvailable } from './webauthn';
 
@@ -158,6 +159,8 @@ export function onRefused(_space: string, refusal: Refusal): void {
   if (refusal.code === 'token') {
     d.disconnect();
     void d.store.clear().catch(() => {});
+    // Revoked: the server forgot its subscription with it (ESC-6); the browser's goes too.
+    void dropLocalPush().catch(() => {});
     Object.assign(pwaClient, { revoked: true, notice: '', screen: 'pairing' });
     return;
   }
@@ -291,6 +294,8 @@ export async function forgetPwa(): Promise<boolean> {
     }
   }
   await d.store.clear().catch(() => {});
+  // Its notifications (ESC-6): forgotten by the server with the device, the browser's subscription dropped here.
+  await dropLocalPush().catch(() => {});
   Object.assign(pwaClient, {
     revoked: false,
     notice: revoked ? t('mobile.pwa.forgotten') : t('browser.forget.notRevoked'),

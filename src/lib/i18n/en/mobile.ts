@@ -368,12 +368,25 @@ export default defineZone('mobile', {
     noLock:
       'This browser has no device lock (WebAuthn): authorizing a command, approving or starting is done from the store app or the computer.',
     limitsTitle: 'What stays with the store app',
-    limitPush: 'Notifications.',
+    limitPush: 'Notifications on an iPhone until the app is installed on the Home Screen (iOS 16.4 or later).',
     limitTunnel: 'The WireGuard tunnel: here, your server answers over https on your domain.',
     limitDictation: 'The app’s dictation: here, your keyboard’s alone.',
     limitKeystore: 'The Keystore or the Secure Enclave: here, the key is the browser’s, not extractable.',
     why: 'This app lives on your server’s domain: its key opens that server alone.',
     forget: 'Forget this server',
+    // Notifications by Web Push (ESC-6).
+    push: {
+      title: 'Notifications',
+      lead: 'Be told when an agent waits, with the app closed. Your server sends them itself, encrypted for this browser: the push service reads nothing, and they never say what is asked.',
+      on: 'Turn on notifications',
+      off: 'Turn off notifications',
+      working: 'One moment…',
+      enabled: 'On for this phone.',
+      denied: 'The browser refuses them: allow them in the site’s settings, then try again.',
+      unsupported: 'This browser does not receive Web Push notifications.',
+      ios: 'On an iPhone, install the app first (Share › Add to Home Screen, iOS 16.4 or later) and open it from the Home Screen: Safari only sends notifications to the installed app.',
+      failed: 'Notifications could not be turned on: {error}',
+    },
   },
   error: {
     deskOnly: '{command} is done on the computer.',

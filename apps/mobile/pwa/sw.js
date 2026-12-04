@@ -11,6 +11,10 @@
 // - It never serves another page of the origin: its scope is /m/, and / (the browser's page) is outside it.
 // - The page is asked of the network first (its policy's nonce is drawn for each answer), the copy kept only offline;
 //   the other files, named from their content, from the copy.
+// - Its notifications (ESC-6, Web Push): the server encrypts each for this browser alone (RFC 8291); the push service
+//   only wakes this worker, which shows what the server said may be shown (what waits, the project, the agent: never a
+//   question's text, a command or a secret) and, touched, opens /m/ on what it announced, by ids alone. Nothing of it
+//   is kept, and it never opens a page out of its scope.
 
 const VERSION = '__ESCOUADE_SHELL_VERSION__';
 const FILES = __ESCOUADE_SHELL_FILES__;
@@ -60,4 +64,67 @@ self.addEventListener('fetch', (event) => {
   }
   if (!SHELL.has(href)) return;
   event.respondWith(caches.match(href, { cacheName: CACHE }).then((kept) => kept || fetch(request)));
+});
+
+// ---------- the notifications (ESC-6) ----------
+
+const ICON = new URL('icons/icon-192.png', SCOPE).href;
+const ID = /^[A-Za-z0-9_-]{1,80}$/;
+
+/** What a notice opens, its ids checked: an agent's conversation, a project's board, or none. */
+function targetOf(t) {
+  if (!t || typeof t !== 'object') return null;
+  if (t.open === 'agent' && ID.test(t.projectId) && ID.test(t.agentId))
+    return { open: 'agent', projectId: t.projectId, agentId: t.agentId };
+  if (t.open === 'board' && ID.test(t.projectId)) return { open: 'board', projectId: t.projectId };
+  return null;
+}
+
+/** The address of the app that opens `target`: always /m/, its fragment the target's. */
+function urlOf(target) {
+  if (!target) return PAGE;
+  if (target.open === 'agent') return PAGE + '#agent/' + target.projectId + '/' + target.agentId;
+  return PAGE + '#kanban';
+}
+
+function text(value, most) {
+  return typeof value === 'string' ? value.slice(0, most) : '';
+}
+
+self.addEventListener('push', (event) => {
+  let notice = null;
+  try {
+    notice = event.data ? event.data.json() : null;
+  } catch {
+    notice = null;
+  }
+  // `userVisibleOnly`: every push shows a notification, at worst « Escouade ».
+  const target = targetOf(notice && notice.target);
+  const title = text(notice && notice.title, 120) || 'Escouade';
+  event.waitUntil(
+    self.registration.showNotification(title, {
+      body: text(notice && notice.body, 200),
+      icon: ICON,
+      badge: ICON,
+      tag: target && target.open === 'agent' ? 'agent-' + target.agentId : 'escouade',
+      renotify: true,
+      data: { target },
+    }),
+  );
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const target = targetOf(event.notification.data && event.notification.data.target);
+  const url = urlOf(target);
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windows) => {
+      const open = windows.find((w) => w.url.startsWith(PAGE));
+      if (open) {
+        open.postMessage({ escouade: 'open', target });
+        return open.focus();
+      }
+      return self.clients.openWindow(url);
+    }),
+  );
 });

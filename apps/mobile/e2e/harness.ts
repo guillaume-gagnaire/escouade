@@ -150,6 +150,8 @@ export interface PwaSpace {
   root: string;
   data: string;
   pairCode(): string;
+  /** The device `id` revoked by `escouade-server devices revoke` (ESC-6: its push subscription with it). */
+  revoke(id: string): string;
   call<T = unknown>(cmd: string, args?: Record<string, unknown>): Promise<T>;
   stop(): Promise<void>;
 }
@@ -181,6 +183,7 @@ export async function startPwaSpace(): Promise<PwaSpace> {
         if (!code) throw new Error(`escouade-server pair printed no code:\n${printed}`);
         return code;
       },
+      revoke: (id) => execFileSync(SERVER, ['devices', 'revoke', id, '--data-dir', data], { env, encoding: 'utf8', timeout: 60_000 }),
       call: own.call,
       stop: async () => {
         own.close();

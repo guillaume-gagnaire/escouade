@@ -1932,6 +1932,10 @@ pub async fn serve(
     core.phone.mark_server();
     // Its Kanbans go up to 64 tickets at once (ESC-620).
     core.mark_server();
+    // The VAPID key of Web Push (ESC-6), made at the first start, kept with the other secrets; never logged.
+    if let Err(e) = crate::webpush::Vapid::ensure(&*core.secrets) {
+        log::warn!("escouade-server: no VAPID key, no Web Push for the PWA: {e:#}");
+    }
     // The private network (RP-1, RP-4), before any agent starts: the gate, the agents’ one proxy, and the connectors'
     // entry, whose channels the gate goes through; neither when a policy forbids it (`servers.privateNetwork`).
     let mut private = endpoint.private.clone();

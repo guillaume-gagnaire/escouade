@@ -6,6 +6,7 @@ To write an entry: one or two short sentences, for a human reader. What they can
 
 ## [Unreleased]
 
+- Server mode: the phone’s app installed from your server (PWA) has its notifications. “Turn on notifications” in the sheet of the “+”: your server sends them itself, encrypted for your browser, the only one that reads them; they say an agent waits, never what it asks. On an iPhone, once the app is installed on the Home Screen (iOS 16.4 or later).
 - Each beta now announces only what is new since the previous one, in the update, on GitHub and on Discord; the final version gathers everything it brings. The changelog has a section for each beta of 2.3.
 - Publishing: the release pipeline moves to tauri-action 1.0 and keeps the usual download links in the in-app update; the Macs’ update file now carries the version in its name.
 - Team server: the “Team’s Overseer” screen opens the team’s thread. Anyone writes to the team’s Overseer there; it answers in the thread and shows its actions with “Undo”. Only an administrator gives it a durable instruction, and switches it on on a machine of the team from this screen. The thread can also be read from the phone.
