@@ -1,8 +1,8 @@
 // @vitest-environment node
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { END, START, compare, isExcluded, readmeSection, tally, withSection } from './contributors.mjs';
-import { CONTRIBUTORS, EXCLUDED, REPO_SLUG, SET_ASIDE } from '../website/app/data/contributors';
+import { END, START, compare, isExcluded, readmeSection, tally, withSection } from '../../scripts/contributors.mjs';
+import { CONTRIBUTORS, EXCLUDED, REPO_SLUG, SET_ASIDE } from '../app/data/contributors';
 
 const item = (number: number, login: string, pull = false, type = 'User') => ({ number, login, type, pull });
 
@@ -64,7 +64,7 @@ describe('the contributors script', () => {
   });
 
   it('is what README.md holds', () => {
-    const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
+    const readme = readFileSync(new URL('../../README.md', import.meta.url), 'utf8');
     expect(readme).toContain(readmeSection(CONTRIBUTORS, 'fr', REPO_SLUG));
   });
 });
