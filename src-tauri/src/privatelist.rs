@@ -25,6 +25,23 @@ use std::sync::Arc;
 /// How long a connector a project needs may be cut before the box asks for it: 10 minutes.
 pub const DOWN_ASK_MS: u64 = 10 * 60 * 1000;
 
+/// The variable that shortens [`DOWN_ASK_MS`] in a build of development (the e2e of RP-8, ESC-605); never read in a
+/// release.
+pub const TEST_DOWN_ASK_VAR: &str = "ESCOUADE_TEST_DOWN_ASK_MS";
+
+/// How long a connector may be cut before the box asks for it: [`DOWN_ASK_MS`], or in a build of development what
+/// [`TEST_DOWN_ASK_VAR`] says (in milliseconds), so that an e2e sees the request without waiting 10 minutes.
+pub fn down_ask_ms() -> u64 {
+    #[cfg(debug_assertions)]
+    if let Some(ms) = std::env::var(TEST_DOWN_ASK_VAR)
+        .ok()
+        .and_then(|v| v.trim().parse::<u64>().ok())
+    {
+        return ms;
+    }
+    DOWN_ASK_MS
+}
+
 /// The tests' clock ahead of the system's, so that 10 minutes pass at once (nextest runs each test in its own process).
 #[cfg(test)]
 pub static AHEAD_MS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
@@ -145,7 +162,7 @@ pub struct DownConnector {
     pub projects: Vec<String>,
 }
 
-/// The connectors cut for more than [`DOWN_ASK_MS`] at `now` that a project's list of `lists` needs: one each.
+/// The connectors cut for more than [`down_ask_ms`] at `now` that a project's list of `lists` needs: one each.
 pub fn down_connectors(known: &[Known], lists: &Lists, now: u64) -> Vec<DownConnector> {
     let mut out: Vec<DownConnector> = known
         .iter()
@@ -153,7 +170,7 @@ pub fn down_connectors(known: &[Known], lists: &Lists, now: u64) -> Vec<DownConn
             let Reach::Down { since_ms } = k.reach else {
                 return None;
             };
-            if now.saturating_sub(since_ms) < DOWN_ASK_MS {
+            if now.saturating_sub(since_ms) < down_ask_ms() {
                 return None;
             }
             let projects: Vec<String> = lists

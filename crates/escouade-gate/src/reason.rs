@@ -103,8 +103,8 @@ impl Reason {
     /// The sentence the agent reads.
     pub fn say(&self, lang: Lang) -> String {
         match (self, lang) {
-            (Self::NoToken, Lang::Fr) => "la porte d’Escouade veut le jeton de l’agent dans l’adresse du proxy (http://<jeton>@127.0.0.1:<port>)".into(),
-            (Self::NoToken, Lang::En) => "Escouade's gate wants the agent's token in the proxy's address (http://<token>@127.0.0.1:<port>)".into(),
+            (Self::NoToken, Lang::Fr) => "la porte d’Escouade veut le jeton de l’agent dans l’adresse du proxy (http://<jeton>:escouade@127.0.0.1:<port>)".into(),
+            (Self::NoToken, Lang::En) => "Escouade's gate wants the agent's token in the proxy's address (http://<token>:escouade@127.0.0.1:<port>)".into(),
             (Self::UnknownToken, Lang::Fr) => "la porte d’Escouade ne connaît pas ce jeton (un agent arrêté, ou un serveur redémarré)".into(),
             (Self::UnknownToken, Lang::En) => "Escouade's gate does not know this token (a stopped agent, or a restarted server)".into(),
             (Self::NotInList { target, project }, Lang::Fr) => format!("{target} n’est pas dans la liste du projet {project}"),

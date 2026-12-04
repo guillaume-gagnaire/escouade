@@ -630,15 +630,15 @@ async fn the_variables_name_the_gate_with_the_token() {
     };
     assert_eq!(
         get("HTTPS_PROXY"),
-        format!("http://{token}@127.0.0.1:{port}")
+        format!("http://{token}:escouade@127.0.0.1:{port}")
     );
     assert_eq!(
         get("http_proxy"),
-        format!("http://{token}@127.0.0.1:{port}")
+        format!("http://{token}:escouade@127.0.0.1:{port}")
     );
     assert_eq!(
         get("ALL_PROXY"),
-        format!("socks5h://{token}@127.0.0.1:{port}")
+        format!("socks5h://{token}:escouade@127.0.0.1:{port}")
     );
     assert_eq!(get("NO_PROXY"), "127.0.0.1,localhost");
     assert_eq!(

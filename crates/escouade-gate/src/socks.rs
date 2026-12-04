@@ -1,5 +1,5 @@
 //! The gate in SOCKS5 (RFC 1928), by name (`socks5h`): the token as the user's name of RFC 1929 (what a client makes of
-//! `socks5h://<token>@127.0.0.1:P`), `CONNECT` only. An address the agent resolved itself is taken as an address: it is
+//! `socks5h://<token>:escouade@127.0.0.1:P`), `CONNECT` only. An address the agent resolved itself is taken as an address: it is
 //! never taken for a name of a private network, and goes where an address goes (§ 4.4: a literal address is refused by
 //! a connector unless its ceiling writes it so).
 

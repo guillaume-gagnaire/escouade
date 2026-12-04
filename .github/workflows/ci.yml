@@ -668,11 +668,14 @@ jobs:
         run: cargo nextest archive --profile ci --archive-file ../nextest-windows.tar.zst
 
       # The core without a window, which server.spec.ts drives the app on (ESC-514), and the connector of a private
-      # network private-network.spec.ts pairs to it (RP-5): built here too, before the app's build (nothing is built
-      # between the app's build and the end-to-end tests).
+      # network private-network.spec.ts pairs to it (RP-5), and the connector of the test private-network-cases.spec.ts
+      # runs (RP-8: an example of the crate, the service with the resolver of the fake network, never released): built
+      # here too, before the app's build (nothing is built between the app's build and the end-to-end tests).
       - name: Build escouade-server and escouade-connector for end-to-end tests
         working-directory: src-tauri
-        run: cargo build --locked --bin escouade-server --bin escouade-connector
+        run: |
+          cargo build --locked --bin escouade-server --bin escouade-connector
+          cargo build --locked -p escouade-connector --example e2e-connector
 
       # The team server the end-to-end tests of the part « team server » start (tests/e2e/team*.spec.ts, ESC-519): built
       # once here, with the profile of the archive above (its test of the binary built it already), never in each part.
@@ -704,6 +707,7 @@ jobs:
             src-tauri/target/debug/escouade-hook.exe
             src-tauri/target/debug/escouade-server.exe
             src-tauri/target/debug/escouade-connector.exe
+            src-tauri/target/debug/examples/e2e-connector.exe
             src-tauri/target/debug/escouade-team-server.exe
             src-tauri/target/plugins-wasm/
           retention-days: 1
@@ -918,6 +922,24 @@ jobs:
 
       - name: No library of the desktop linked (ldd)
         run: sh scripts/server-libs.sh src-tauri/target/debug/escouade-server
+
+      # Atteindre un réseau privé, its three cases end to end (RP-8, ESC-605, tests/private-network/e2e.mjs): this server
+      # with its gate and its connectors' entry, the connector of the test paired by a code, an agent of the fake claude
+      # that clones over SSH, installs from a registry of npm and runs tests that call an API, against a fake network on
+      # 127.0.0.1 (names in *.acme.internal only the connector resolves, an authority of the test); then the refusals, a
+      # connector cut and back, one too old. No real network. Node 24: its fetch through the proxy of the environment.
+      - name: Node 24, for the private network end to end
+        if: matrix.arch == 'x64'
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+
+      - name: A private network end to end, against a fake one
+        if: matrix.arch == 'x64'
+        run: |
+          sh scripts/plugins-wasm.sh claude
+          (cd src-tauri && cargo build --locked -p escouade-connector --example e2e-connector)
+          node tests/private-network/e2e.mjs
 
       - name: In a bare Debian container, no display
         run: >-
