@@ -2069,6 +2069,10 @@ const PHONE_COMMANDS: &[&str] = &[
     "inbox_views",
     "interrupt",
     "offline_state",
+    // The notifications of the PWA (ESC-6): a browser's device alone, its own subscription, to a known service only.
+    "push_web_state",
+    "push_web_subscribe",
+    "push_web_unsubscribe",
     "remote_image",
     "search_conversations",
     "send_message",

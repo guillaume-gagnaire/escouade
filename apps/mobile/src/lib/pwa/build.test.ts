@@ -65,7 +65,16 @@ function sandbox(files: Record<string, string>, network: (url: string) => Promis
     location: { href: 'https://escouade.example.org/m/sw.js', origin: 'https://escouade.example.org' },
     addEventListener: (type: string, f: (e: any) => void) => (handlers[type] = f),
     skipWaiting: vi.fn(async () => {}),
-    clients: { claim: vi.fn(async () => {}) },
+    clients: {
+      claim: vi.fn(async () => {}),
+      // The app's windows open (ESC-6): those of a notification touched.
+      windows: [] as { url: string; postMessage: ReturnType<typeof vi.fn>; focus: ReturnType<typeof vi.fn> }[],
+      matchAll: vi.fn(async function (this: any) {
+        return self.clients.windows;
+      }),
+      openWindow: vi.fn(async (_url: string) => null),
+    },
+    registration: { showNotification: vi.fn(async (_title: string, _options: Record<string, unknown>) => {}) },
   };
   const fetch = vi.fn((r: Request | string) => network(typeof r === 'string' ? r : r.url));
   new Function('self', 'caches', 'fetch', code)(self, caches, fetch);
@@ -79,7 +88,7 @@ function sandbox(files: Record<string, string>, network: (url: string) => Promis
     return answer;
   };
   const request = (url: string, mode = 'cors', method = 'GET') => ({ request: { url, mode, method } });
-  return { code, stores, fetch, event, request };
+  return { code, stores, fetch, event, request, self };
 }
 
 const BUNDLE = {
@@ -161,5 +170,86 @@ describe('the service worker of the PWA', () => {
     await sw.event('activate');
     expect([...sw.stores.keys()].filter((k) => k.startsWith('escouade-shell-'))).toHaveLength(1);
     expect(sw.stores.has('someone-else')).toBe(true);
+  });
+});
+
+describe('the notifications of the service worker (ESC-6)', () => {
+  const push = (data: unknown) => ({
+    data: data === undefined ? null : { json: () => (typeof data === 'string' ? JSON.parse(data) : data) },
+  });
+  const notice = {
+    v: 1,
+    kind: 'question',
+    title: 'Un agent attend ta réponse',
+    body: 'Escouade · tests-e2e',
+    target: { open: 'agent', projectId: 'p1', agentId: 'a_1' },
+    at: 1,
+  };
+
+  it('shows what the server said may be shown, its target by ids alone', async () => {
+    const sw = sandbox(BUNDLE, async (u) => new Response(u));
+    await sw.event('push', push(notice));
+    const [title, options] = sw.self.registration.showNotification.mock.calls[0];
+    expect(title).toBe('Un agent attend ta réponse');
+    expect(options).toMatchObject({
+      body: 'Escouade · tests-e2e',
+      icon: `${O}/m/icons/icon-192.png`,
+      tag: 'agent-a_1',
+      data: { target: { open: 'agent', projectId: 'p1', agentId: 'a_1' } },
+    });
+  });
+
+  it('shows « Escouade » for a push it cannot read, and drops a target that is not ids', async () => {
+    const sw = sandbox(BUNDLE, async (u) => new Response(u));
+    await sw.event('push', push(undefined));
+    await sw.event('push', {
+      data: {
+        json: () => {
+          throw new SyntaxError('x');
+        },
+      },
+    });
+    await sw.event('push', push({ title: 'T', target: { open: 'agent', projectId: '../x', agentId: 'a' } }));
+    await sw.event('push', push({ title: 'x'.repeat(500), body: 42, target: { open: 'elsewhere', url: 'https://evil.example' } }));
+    const calls = sw.self.registration.showNotification.mock.calls;
+    expect(calls.map((c) => c[0])).toEqual(['Escouade', 'Escouade', 'T', 'x'.repeat(120)]);
+    expect(calls.map((c) => (c[1] as { data: unknown }).data)).toEqual([
+      { target: null },
+      { target: null },
+      { target: null },
+      { target: null },
+    ]);
+    expect((calls[3][1] as { body: string }).body).toBe('');
+  });
+
+  it('touched: opens /m/ on its agent, or focuses the app open and tells it; never another page', async () => {
+    const sw = sandbox(BUNDLE, async (u) => new Response(u));
+    const close = vi.fn();
+    const touched = (target: unknown) => ({ notification: { close, data: { target } } });
+    await sw.event('notificationclick', touched({ open: 'agent', projectId: 'p1', agentId: 'a1' }));
+    expect(close).toHaveBeenCalled();
+    expect(sw.self.clients.openWindow).toHaveBeenLastCalledWith(`${O}/m/#agent/p1/a1`);
+    await sw.event('notificationclick', touched({ open: 'board', projectId: 'p1' }));
+    expect(sw.self.clients.openWindow).toHaveBeenLastCalledWith(`${O}/m/#kanban`);
+    // A target the worker does not take opens the app's page and nothing else.
+    await sw.event('notificationclick', touched({ open: 'agent', projectId: 'p1', agentId: 'https://evil.example' }));
+    expect(sw.self.clients.openWindow).toHaveBeenLastCalledWith(`${O}/m/`);
+    // The app open (and the browser's page of / beside it): the app focused, told what to open.
+    const page = { url: `${O}/`, postMessage: vi.fn(), focus: vi.fn() };
+    const app = { url: `${O}/m/#inbox`, postMessage: vi.fn(), focus: vi.fn() };
+    sw.self.clients.windows.push(page, app);
+    sw.self.clients.openWindow.mockClear();
+    await sw.event('notificationclick', touched({ open: 'agent', projectId: 'p1', agentId: 'a1' }));
+    expect(sw.self.clients.openWindow).not.toHaveBeenCalled();
+    expect(app.focus).toHaveBeenCalled();
+    expect(app.postMessage).toHaveBeenCalledWith({ escouade: 'open', target: { open: 'agent', projectId: 'p1', agentId: 'a1' } });
+    expect(page.postMessage).not.toHaveBeenCalled();
+  });
+
+  it('still keeps no answer of the API', () => {
+    const { code } = sandbox(BUNDLE, async () => new Response('x'));
+    const live = code.replace(/^\s*\/\/.*$/gm, '').replace(/\/\*\*.*\*\//g, '');
+    expect(live).not.toContain('/remote');
+    expect(live.match(/cache\.put/g)).toHaveLength(1);
   });
 });

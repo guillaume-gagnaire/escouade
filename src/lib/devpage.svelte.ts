@@ -7,6 +7,7 @@
 import { untrack } from 'svelte';
 import { t } from './i18n';
 import { api } from './ipc';
+import { inBrowserPage } from './connection.svelte';
 import { openUrl } from './opener';
 import { onThisComputer } from './server-moves.svelte';
 import { app } from './state.svelte';
@@ -178,6 +179,11 @@ export async function newBrowser(projectId: string, typed: string): Promise<stri
     app.toast(address.error, 'error');
     return null;
   }
+  // In the browser's page (BC-3): its browsers are the desktop's (`devpage_open` is), the address opens in a tab.
+  if (inBrowserPage()) {
+    await app.run(openUrl(address.url));
+    return null;
+  }
   const key = newKey();
   const here = await onThisComputer(address.url);
   const title = hostOf(here);
@@ -207,9 +213,10 @@ export async function newBrowser(projectId: string, typed: string): Promise<stri
  */
 export async function openLaunchPage(agent: Agent, address: string, named?: string): Promise<'agent' | 'system'> {
   const where = pagesOpenOf(app.projects.find((p) => p.id === agent.projectId));
-  if (where === 'system') {
+  // In the browser's page (BC-3), a tab of the browser, the server's loopback said (`poste/tunnel.svelte.ts`).
+  if (where === 'system' || inBrowserPage()) {
     await openUrl(address);
-    return where;
+    return 'system';
   }
   const title = named ?? pageTitle(agent, address);
   // On a server (ESC-538): its test server relayed to a port of this computer, where the page opens.
@@ -255,7 +262,7 @@ export const projectPageKey = (projectId: string, commandId: string) => `run:${p
  * when the user was looking at the command's log, as an agent's when they looked at the agent; elsewhere it waits.
  */
 export async function openProjectPage(project: Project, commandId: string, title: string, address: string): Promise<'agent' | 'system'> {
-  if (pagesOpenOf(project) === 'system') {
+  if (pagesOpenOf(project) === 'system' || inBrowserPage()) {
     await openUrl(address);
     return 'system';
   }

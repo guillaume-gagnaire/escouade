@@ -440,3 +440,23 @@ async fn the_box_asks_for_a_connector_cut_for_ten_minutes_and_lets_it_go_when_it
     h.core.private_network.close();
     h.core.gate.stop();
 }
+
+/// RP-8 (ESC-605): a build of development reads the e2e's wait before the box asks; without it, 10 minutes. nextest runs
+/// each test in its own process, so the variable set here is seen by no other.
+#[test]
+fn the_e2e_may_shorten_the_wait_before_the_box_asks_in_a_build_of_development() {
+    std::env::remove_var(privatelist::TEST_DOWN_ASK_VAR);
+    assert_eq!(privatelist::down_ask_ms(), DOWN_ASK_MS);
+    std::env::set_var(privatelist::TEST_DOWN_ASK_VAR, "2000");
+    assert_eq!(
+        privatelist::down_ask_ms(),
+        if cfg!(debug_assertions) {
+            2000
+        } else {
+            DOWN_ASK_MS
+        }
+    );
+    std::env::set_var(privatelist::TEST_DOWN_ASK_VAR, "deux secondes");
+    assert_eq!(privatelist::down_ask_ms(), DOWN_ASK_MS);
+    std::env::remove_var(privatelist::TEST_DOWN_ASK_VAR);
+}

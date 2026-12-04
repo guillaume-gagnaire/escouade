@@ -2,7 +2,7 @@
   // « Cloner un dépôt » (ESC-538, docs/SERVER-UX.md § 4): the usual way of a project on a server. The address (https or
   // ssh), the folder of the server it goes in (the browser's), the folder's name (the one git would make); the server
   // clones with its own keys and git credentials (`clone_repo`), then the assistant goes on with the folder made.
-  import { connection } from '../../lib/connection.svelte';
+  import { coreMachine } from '../../lib/connection.svelte';
   import { t } from '../../lib/i18n';
   import { api } from '../../lib/ipc';
   import { cloneFolder, joinServer } from '../../lib/server-browse';
@@ -27,7 +27,7 @@
     askTest(sshTargetOf(failedUrl));
     app.modal = { kind: 'settings', page: 'sshKeys', at: 'test' };
   }
-  const name = $derived(connection.server?.name ?? '');
+  const name = $derived(coreMachine()?.name ?? '');
 
   $effect(() => {
     const u = url;

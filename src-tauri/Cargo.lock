@@ -2334,6 +2334,7 @@ dependencies = [
  "objc2-foundation",
  "objc2-web-kit",
  "os_info",
+ "p256 0.13.2",
  "parking_lot 0.13.0",
  "pdf-extract",
  "portable-pty",

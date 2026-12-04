@@ -2,7 +2,7 @@
 title: "Conversation"
 subject: "Conversation"
 sources: ["docs/SPEC.md"]
-tickets: ["ESC-76","ESC-127","ESC-95","ESC-108","ESC-89","ESC-398","ESC-400","ESC-416","ESC-538","ESC-555"]
+tickets: ["ESC-76","ESC-127","ESC-95","ESC-108","ESC-89","ESC-398","ESC-400","ESC-416","ESC-538","ESC-555","ESC-12"]
 decisions: [136,256]
 compared: "2026-10-30T05:32:58+01:00"
 gaps: [{"text":"La spec dit que l'en-tête se replie sous 1000 px (Tokens et Fichiers s'effacent, la vue cachée perd son mot) et sous 760 px (Durée aussi, boutons réduits à l'icône), puis sous 580 px pour les chiffres. Le code utilise d'autres seuils échelonnés. À 1100 px, Durée et le mot de la vue cachée disparaissent. À 960 px, c'est Fichiers. À 880 px, c'est Tokens. À 800 px, les boutons passent à l'icône. À 680 px, le sélecteur de disposition disparaît. À 440 px, les vues en segments disparaissent. Seul le seuil de 580 px pour les chiffres correspond.","code":["src/components/Conversation.svelte"]}]
@@ -38,7 +38,22 @@ La conversation est la vue d'un agent dans Escouade : son en-tête, ses messages
 - Assistant : du Markdown, sans avatar ; le code dans un cadre, colorié dans les deux thèmes. La réflexion est repliée, dépliable.
 - Appels d'outils, en un fil, sans boîte par appel : l'icône de ce que fait l'appel, le verbe, la cible, le résultat à droite, un trait entre les appels qui se suivent. Ils se déplient : le diff d'Edit/Write dans un cadre (unifié ou côte à côte, selon le style choisi pour les vues de diff), la sortie de Bash…
 - Les artefacts de Claude Code (voir *Pilotage de Claude Code*) : leurs outils ont l'icône d'une page et un nom en clair, « Artefact » (la cible : le titre, sinon le nom du fichier publié ; « Supprimer <lien> » pour une suppression), « Commentaires d’artefact », « Données d’artefact », « Vérification d’artefact ». Une page publiée met à la place du résultat le lien « Ouvrir l’artefact » (infobulle « Ouvrir <lien> dans le navigateur ») : un clic l'ouvre dans le navigateur du système, sans déplier la ligne ; rien ne s'ouvre avant. Seule une adresse `https://claude.ai/artifact/…` (ou d'un sous-domaine de claude.ai) lue dans le résultat d'une publication réussie est un lien ; jamais pendant l'appel, après une erreur ni pour une suppression.
+- Le travail entre deux messages est rangé dans des blocs « Travail » repliables (voir *Le travail entre deux messages*).
 - Pendant un tour : « Claude travaille… » (une étincelle qui tourne, un reflet qui passe sur les mots, arrêtés l'un et l'autre par prefers-reduced-motion) et le bouton Stop, qui interrompt le tour.
+
+### Le travail entre deux messages (ESC-12)
+
+Idée de Metalzoid ; direction A choisie le 2026-12-03 sur maquettes (`design/conv-work-2-3/`).
+
+- Chaque suite de réflexions, d'appels d'outils et de textes intermédiaires de l'agent est rangée dans un bloc « Travail », au-dessus de la réponse qui la termine. Les textes qui suivent sa dernière étape restent dehors, en entier.
+- Ce qui s'adresse à l'utilisateur ne se replie jamais et coupe le travail en deux blocs : une question, une autorisation, la fin d'un tour (et son erreur), le plan proposé, les fichiers envoyés, une page montrée.
+- Moins de 2 étapes (réflexions et appels) : pas de bloc, le fil tel quel.
+- Replié, une ligne : « Travail · 9 étapes · 3 fichiers +108 −4 · 3 commandes » (sans fichier : « 4 étapes · 1 réflexion · 3 lectures » ; « 1 échec » quand un appel a échoué), la durée à droite (du premier élément daté à ce qui le suit ; jusqu'à maintenant pendant le travail).
+- Dessous, une puce par fichier modifié : son nom, +ajouts −suppressions, « nouveau » pour un fichier écrit en entier. Un clic l'ouvre dans l'éditeur contre sa base (le diff de VS Code ; un fichier identique à sa base s'ouvre tel quel).
+- Déplié : le fil, dans l'ordre.
+- Pendant un tour, ses blocs sont ouverts et titrés « Au travail » ; ils se replient à la fin du tour, sauf ceux que l'utilisateur a ouverts ou repliés lui-même. Cet état est gardé par conversation sur la machine (200 conversations, 400 blocs chacune), après un rechargement ou un redémarrage.
+- `Ctrl+Maj+E` (hors de l'éditeur) replie tous les blocs de la conversation affichée si l'un est ouvert, sinon les déplie ; un bloc venu après suit de nouveau son travail. Le raccourci est dit en infobulle de l'en-tête du bloc.
+- Lecteurs d'écran : l'en-tête est un bouton qui dit s'il est déplié, nommé par son résumé entier (« Travail, 9 étapes, 3 fichiers (lignes : 108 en plus, 4 en moins), 3 commandes, 3m 34s »).
 
 ### Longues conversations
 
@@ -69,7 +84,7 @@ La conversation est la vue d'un agent dans Escouade : son en-tête, ses messages
 
 ### Fin d'un tour
 
-- Le dernier tour d'un agent « Terminé » finit par la carte « Tâche terminée » : durée, tokens, coût, nombre de fichiers modifiés, puis leur liste (chemin, +ajouts −suppressions), chaque chemin ouvrant le fichier dans l'éditeur.
+- Le dernier tour d'un agent « Terminé » finit par la carte « Tâche terminée » : durée, tokens, coût, nombre de fichiers modifiés, puis leur liste (chemin, +ajouts −suppressions), chaque chemin ouvrant le fichier dans l'éditeur ; pas de liste quand les blocs « Travail » du tour montrent déjà ces fichiers.
 - Les autres tours finissent par une ligne « durée · tokens · coût » (« Interrompu » à la place de la durée).
 - Un tour en erreur : « Le tour s'est terminé en erreur », sa raison, et « Reprise automatique … » avec « Annuler la reprise » quand une reprise est prévue.
 - Un tour arrêté par la limite d'usage propose en plus « Reprendre sur <compte> », et, si cette reprise a échoué, « Revenir sur <compte> » (voir *Comptes*).
@@ -132,6 +147,7 @@ La conversation est la vue d'un agent dans Escouade : son en-tête, ses messages
   - « Purger les copies après » : « jours, 0 = tant que leur propriétaire existe » ; 0.
 - Les trois nombres sont des entiers de 0 ou plus ; un champ vidé vaut 0.
 - La disposition se change par le sélecteur de l'en-tête ou `Ctrl+Maj+L`.
+- `Ctrl+Maj+E` replie ou déplie tout le travail de l'agent affiché (voir *Le travail entre deux messages*).
 
 ## Limites
 

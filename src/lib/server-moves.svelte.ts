@@ -17,13 +17,14 @@
  *   (`local_voice_get`, `local_voice_set`), only the text goes to the server.
  */
 
-import { connection, onServer } from './connection.svelte';
+import { coreMachine, inBrowserPage, onServer } from './connection.svelte';
 import { t } from './i18n';
+import { downloadReceived } from './poste/received';
 import { Channel, invoke, local } from './transport';
 import type { Settings, VoiceSettings } from './types';
 
-/** The name of the space the window is on (« Travail »). */
-export const spaceName = (): string => connection.server?.name ?? '';
+/** The name of the space the window is on (« Travail »); in the browser's page, the server's machine (BC-3). */
+export const spaceName = (): string => coreMachine()?.name ?? '';
 
 // ---------- the files received (S12) ----------
 
@@ -32,7 +33,7 @@ export interface Received {
   path: string;
   folder: string;
   name: string;
-  kind: 'program' | 'script' | 'image' | 'pdf' | 'file';
+  kind: 'program' | 'script' | 'page' | 'image' | 'pdf' | 'file';
   runnable: boolean;
   /**
    * How Escouade opens it (ESC-629): `system` (an image, a PDF: with what reads that type), `editor` (plain text,
@@ -66,6 +67,9 @@ export const downloading = $state<Record<string, boolean>>({});
 /**
  * The file `name` of the server (its bytes, read by `bytes`) kept on this computer, then opened (`open`: never a
  * program nor a script, shown in its folder instead), shown in its folder (`reveal`), or only kept (`keep`).
+ *
+ * In the browser's page (BC-3, ESC-714): downloaded by the browser, whatever `mode` (`poste/received.ts`: a `Blob` of
+ * type `application/octet-stream`, never a navigation, never opened); its kind read in its bytes.
  */
 export async function receive(
   key: string,
@@ -76,6 +80,12 @@ export async function receive(
   downloading[key] = true;
   try {
     const body = new Uint8Array(await bytes());
+    if (inBrowserPage()) {
+      const d = downloadReceived(name, body);
+      const got: Received = { path: '', folder: '', name: d.name, kind: d.kind, runnable: d.runnable, opens: 'folder', opened: false };
+      received[key] = got;
+      return got;
+    }
     const headers: Record<string, string> = {
       'x-space': encodeURIComponent(spaceName()),
       'x-name': encodeURIComponent(name),
@@ -98,6 +108,8 @@ export function showReceived(r: Received, reveal: boolean): Promise<void> {
 /** What the window says of a copy made: where it went, and why it was only shown in its folder. */
 export function receivedText(r: Received): string {
   const words = { name: r.name, folder: r.folder };
+  // In the browser's page (BC-3): a download of the browser, never opened from here.
+  if (inBrowserPage()) return t(r.runnable ? 'browser.files.runnableSaved' : 'browser.files.saved', words);
   if (r.runnable) return t('moves.files.scriptSaved', words);
   if (r.opens === 'editor') return t('moves.files.editorSaved', words);
   if (r.opens === 'folder') return t('moves.files.typeSaved', words);
@@ -152,6 +164,22 @@ export async function onThisComputer(address: string): Promise<string> {
   if (u.hostname === '0.0.0.0') u.hostname = '127.0.0.1';
   u.port = String(r.local);
   return u.toString();
+}
+
+/**
+ * In the browser's page (BC-3, ESC-714), a port of the server is not relayed: the user opens a tunnel from the machine
+ * the browser is on, by this line, the same port on both sides (a sign-in's return waits on it). The server's account
+ * and machine, as its `welcome` said them; `<serveur>` when it said none.
+ */
+export function tunnelLine(port: number): string {
+  const m = coreMachine();
+  const at = m && m.host.includes('@') ? m.host : '<serveur>';
+  return `ssh -N -L ${port}:127.0.0.1:${port} ${at}`;
+}
+
+/** The port of an address of the server's loopback, or null for any other address. */
+export function loopbackPortOf(address: string): number | null {
+  return isLoopback(address) ? loopbackPort(address) : null;
 }
 
 // ---------- the sign-in of an account (S13) ----------

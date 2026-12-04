@@ -1,8 +1,8 @@
 ---
 title: "Ce qui change de machine"
 subject: "a-distance"
-sources: ["docs/REMOTE.md, « Ce qui change de machine », « Ce qui change de machine, MS-4 (ESC-538) »","docs/SERVER-UX.md, § 4, § 7 (S12, S13), § 9, § 10","design/server-2-3/ (captures x-fichier, x-compte, x-notifs, *-projet)","src-tauri/src/serverfolders.rs, src-tauri/src/servers/received.rs, src-tauri/src/servers/mod.rs (relay)","src/lib/server-moves.svelte.ts, src/lib/server-browse.ts, src/components/servers/","Revue de sécurité de la 2.3 (ESC-624), constat SR1-06 (rapport privé, hors du dépôt)"]
-tickets: ["ESC-538","ESC-629","ESC-651"]
+sources: ["docs/REMOTE.md, « Ce qui change de machine », « Ce qui change de machine, MS-4 (ESC-538) », « Le client navigateur, BC-3 (ESC-714) »","docs/BROWSER-CLIENT-STUDY.md, § 6 et § 8","src/lib/poste/ (browser.ts, received.ts, alerts.ts, tunnel.svelte.ts), src/components/browser/","docs/SERVER-UX.md, § 4, § 7 (S12, S13), § 9, § 10","design/server-2-3/ (captures x-fichier, x-compte, x-notifs, *-projet)","src-tauri/src/serverfolders.rs, src-tauri/src/servers/received.rs, src-tauri/src/servers/mod.rs (relay)","src/lib/server-moves.svelte.ts, src/lib/server-browse.ts, src/components/servers/","Revue de sécurité de la 2.3 (ESC-624), constat SR1-06 (rapport privé, hors du dépôt)"]
+tickets: ["ESC-538","ESC-629","ESC-651","ESC-714"]
 decisions: [217,284,299,309]
 compared: null
 ---
@@ -12,6 +12,40 @@ compared: null
 Quand la fenêtre est sur un serveur (voir *Se connecter à un serveur*), le cœur, ses agents et leurs fichiers sont sur le serveur ; l'utilisateur, son navigateur, son micro, son presse-papiers et ses dossiers sont sur le poste. Cette page dit, ligne par ligne, ce que fait chaque chose qui changerait de sens d'une machine à l'autre. **Sur le poste, rien ne change.**
 
 La règle commune : **rien de ce que le serveur envoie ne s'ouvre ni ne s'exécute sur le poste sans un geste de l'utilisateur** ; le poste n'écoute que sur son 127.0.0.1 ; ce qui part du poste vers le serveur est dit là où il part.
+
+Le **client navigateur** (la page que sert `escouade-server --browser`, voir *Le mode serveur*) est un poste de plus, sans Escouade installé : il suit la même règle, avec ce qu'un navigateur sait faire. Ce qu'il ne fait pas est **dit** dans la page (Réglages › Serveurs, « Ce qui ne se fait pas dans le navigateur ») et refusé avec sa raison quand un geste le demande, jamais fait à moitié.
+
+## Le poste et le navigateur, ligne par ligne
+
+| Quoi | Sur un poste (Escouade installé, connecté au serveur) | Dans le navigateur |
+| --- | --- | --- |
+| « Nouveau projet », un dossier | « Cloner un dépôt », « Un dossier du serveur » | Les mêmes, servis par le serveur ; aucun sélecteur de dossier de la machine du navigateur (un de ses chemins ne veut rien dire pour le serveur) |
+| Le logo d'un projet | Lu sur le poste, ses octets envoyés | Choisi dans le sélecteur du navigateur, lu dans la page (1 Mo au plus), ses octets envoyés |
+| Joindre un fichier | Une copie envoyée en octets bruts | Le sélecteur du navigateur, le glisser-déposer ou le collage, puis la même copie, par la connexion de la page (aucune autre route) ; jamais le chemin du fichier |
+| Coller une image | Le presse-papiers du poste | Les fichiers du collage, sinon le presse-papiers du navigateur, lu au geste |
+| Un fichier d'un agent | Copié dans `Téléchargements/Escouade/<espace>`, une image ou un PDF ouvert | **Téléchargé, jamais ouvert** : voir ci-dessous |
+| Un lien | Le navigateur du poste ; une adresse de bouclage du serveur relayée | Un nouvel onglet, coupé de la page (`http`, `https`, `mailto`, `tel` seuls) ; une adresse de bouclage du serveur dite (le tunnel à ouvrir), jamais réécrite |
+| Les ports d'un serveur de test | Relayés par une redirection SSH de plus | **Absents** : « Ouvre un tunnel vers le port 5173 du serveur », la ligne `ssh -L` à copier, puis « Ouvrir localhost:5173 » |
+| Les notifications, le son | Celles du système du poste | Celles du navigateur (voir ci-dessous) ; le carillon après un premier geste ; ce qui attend compté dans le titre de l'onglet |
+| La connexion d'un compte | La page ouverte sur le poste, le retour par `localhost` relayé, sinon le code | La page dans un onglet ; pour un retour par `localhost` (Codex 1455, Gemini), la ligne `ssh -L` de son port à copier ; le code quand le harness en donne un |
+| La voix | Celle du poste | **Absente**, et dit : le micro est grisé, Réglages › Voix le dit |
+| La mise à jour | Celle de l'app, et celle du serveur | **Rien à faire dans la page** : elle est celle du serveur, se met à jour avec lui (`escouade-server update`) et se recharge ; c'est dit dans Réglages › Général |
+| « Afficher dans l'Explorateur » | Le panneau Fichiers | Le panneau Fichiers ; un chemin du serveur n'est jamais ouvert |
+
+### Les fichiers des agents, dans le navigateur
+
+- **Un téléchargement, jamais une navigation** : les octets du fichier, lus par la connexion de la page, sont mis dans un fichier de type `application/octet-stream` que le navigateur ne peut qu'enregistrer ; son nom est assaini (sa dernière partie, sans caractère réservé ni caractère de contrôle). La page ne va jamais vers le fichier d'un agent, ne l'ouvre dans aucun onglet ni cadre : une page HTML ou un SVG ouvert dans la page y ferait tourner son script, avec l'appareil de la page.
+- **Ce qu'on peut voir sans le télécharger** : une image dans la visionneuse (une image, jamais un document) ; un PDF ou un texte dans l'éditeur d'Escouade, sur le serveur (le PDF par son lecteur, sans script).
+- **Un programme, un script ou une page** (HTML, SVG), d'après ses octets ou son nom : seulement « Télécharger », avec la mise en garde « programme, script ou page : se télécharge seulement, jamais ouvert d'ici ; vérifie-le avant de le lancer », redite après le téléchargement.
+- Les fichiers d'une demande de la boîte « À toi » et la visionneuse suivent la même règle : « Télécharger », rien qui s'ouvre.
+
+### Les notifications, dans le navigateur
+
+- La permission est demandée **au premier geste** dans la page (un clic, une touche), et seulement si les notifications sont allumées (Réglages › Notifications) ; jamais au chargement de la page. Allumées plus tard, le geste suivant la demande ; refusées par le navigateur, elles ne sont plus demandées, et Réglages › Notifications dit ce que le navigateur a répondu.
+- **Rien quand l'onglet est regardé** (visible, sa fenêtre au premier plan).
+- **Une notification par alerte** : la même alerte n'en fait jamais deux.
+- Un clic ramène l'onglet et fait ce qu'il ferait sur le bureau (le serveur le dit, comme pour un poste).
+- Ce que le serveur demanderait d'ouvrir n'est jamais ouvert.
 
 ## « Nouveau projet » sur un serveur
 
@@ -23,7 +57,7 @@ La règle commune : **rien de ce que le serveur envoie ne s'ouvre ni ne s'exécu
   - s'il est **déjà un projet** : grisé, « Déjà un projet », il ne se choisit pas une seconde fois ;
   - sinon « dossier ».
 - Le pied dit **la place libre du disque du serveur** (« Le disque du serveur : 41 Go libres sur 80 Go »). Un clic choisit un dossier, un double clic (ou Entrée) y entre ; « Dossier parent », « Dossier personnel », « Choisir ce dossier » (le dossier montré lui-même).
-- **Les bornes** : des dossiers seulement (jamais le nom ni le contenu d'un fichier), les dossiers cachés laissés de côté, 500 au plus (le reste est compté : « 12 dossiers de plus, non listés : tape le chemin »), un chemin absolu que le compte du service peut lire ; sinon l'erreur le dit. Un appareil appairé a déjà le shell du serveur (ses terminaux) : le navigateur ne lui donne rien de plus.
+- **Les bornes** : des dossiers seulement (jamais le nom ni le contenu d'un fichier), les dossiers cachés laissés de côté, 500 au plus (le reste est compté : « 12 dossiers de plus, non listés : tape le chemin »), un chemin absolu que le compte du service peut lire ; sinon l'erreur le dit. Un appareil appairé a déjà le shell du serveur (ses terminaux) : le navigateur ne lui donne rien de plus. Il n'est **pas borné au dossier personnel** du compte du service (examiné pour le client navigateur, ESC-714) : une borne n'ôterait rien à un appareil qui a ce shell, et empêcherait les projets rangés hors du dossier personnel (`/srv`, `/opt`, un volume monté) ; les fichiers privés des agents n'y paraissent pas (aucun fichier n'est listé, les dossiers cachés non plus).
 
 ## Les fichiers envoyés au serveur
 

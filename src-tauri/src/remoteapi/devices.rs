@@ -163,6 +163,20 @@ pub fn push_entry(id: &str) -> String {
     format!("remote-device-push-{id}")
 }
 
+/// The ids of the browsers' devices of `data` (BC-2), read from the devices' file alone: no token, no keychain
+/// (ESC-6: what `Core::alert` asks before a Web Push, at each alert).
+pub fn browser_ids(data: &DataDir) -> Vec<String> {
+    let Ok(bytes) = std::fs::read(data.root().join(FILE)) else {
+        return Vec::new();
+    };
+    let devices: Vec<serde_json::Value> = serde_json::from_slice(&bytes).unwrap_or_default();
+    devices
+        .iter()
+        .filter(|d| d.get("browser").is_some_and(|b| !b.is_null()))
+        .filter_map(|d| d.get("id")?.as_str().map(str::to_string))
+        .collect()
+}
+
 fn read_traces(file: &Path) -> Vec<Trace> {
     std::fs::read(file)
         .ok()

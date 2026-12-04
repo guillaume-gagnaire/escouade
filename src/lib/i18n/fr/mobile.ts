@@ -380,12 +380,25 @@ export default {
     noLock:
       'Ce navigateur n’a pas de verrou de l’appareil (WebAuthn) : autoriser une commande, valider ou lancer se fait depuis l’app des stores ou le poste.',
     limitsTitle: 'Ce qui reste à l’app des stores',
-    limitPush: 'Les notifications.',
+    limitPush: 'Les notifications sur iPhone tant que l’app n’est pas installée sur l’écran d’accueil (iOS 16.4 ou plus).',
     limitTunnel: 'Le tunnel WireGuard : ici, ton serveur répond en https sur ton domaine.',
     limitDictation: 'La dictée de l’app : ici, celle de ton clavier seulement.',
     limitKeystore: 'Le Keystore ou la Secure Enclave : ici, la clé est celle du navigateur, non extractible.',
     why: 'Cette app vit sur le domaine de ton serveur : sa clé n’ouvre que lui.',
     forget: 'Oublier ce serveur',
+    // Les notifications par Web Push (ESC-6).
+    push: {
+      title: 'Notifications',
+      lead: 'Être prévenu quand un agent attend, l’app fermée. Ton serveur les envoie lui-même, chiffrées pour ce navigateur : le service de push ne lit rien, et elles ne disent jamais ce qui est demandé.',
+      on: 'Activer les notifications',
+      off: 'Couper les notifications',
+      working: 'Un instant…',
+      enabled: 'Activées sur ce téléphone.',
+      denied: 'Le navigateur les refuse : autorise-les dans les réglages du site, puis réessaie.',
+      unsupported: 'Ce navigateur ne reçoit pas de notifications Web Push.',
+      ios: 'Sur iPhone, installe d’abord l’app (Partager › Sur l’écran d’accueil, iOS 16.4 ou plus) et ouvre-la depuis l’écran d’accueil : Safari n’envoie de notifications qu’à l’app installée.',
+      failed: 'Les notifications ne s’activent pas : {error}',
+    },
   },
   error: {
     deskOnly: '{command} se fait au poste.',

@@ -48,7 +48,9 @@ Your server can serve the app itself, as a page to install: no store, the same t
 
 It opens offline and says “Offline”, with the last known state, read only. Each answer that makes an agent act asks for the phone’s lock (WebAuthn: the fingerprint, the face or the code). Through an SSH tunnel, open `http://localhost:8765/m/`, not `127.0.0.1`: the lock needs a name, not an IP address.
 
-What stays with the store app: notifications, the WireGuard tunnel (here, your server answers over https on your domain), its dictation (here, your keyboard’s alone) and the Keystore or the Secure Enclave.
+Its notifications: in the sheet of the “+”, tap “Turn on notifications” and accept the browser’s request. Your server sends them itself to the browser’s push service (Google, Mozilla or Apple), encrypted for this browser alone: that service sees only a wake-up, and nothing goes through the publisher. They say what waits, the project and the agent, never the text of a question or a command; tapping one opens the agent. Revoking the phone or “Forget this server” turns them off. On an iPhone, they only reach the app installed on the Home Screen (iOS 16.4 or later) and opened from there, never a Safari tab.
+
+What stays with the store app: notifications on an iPhone until the app is installed, the WireGuard tunnel (here, your server answers over https on your domain), its dictation (here, your keyboard’s alone) and the Keystore or the Secure Enclave.
 
 It lives on your domain, never on an Escouade domain: the browser’s key is bound to the page’s address, and a shared address would be the key to every server.
 

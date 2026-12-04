@@ -91,6 +91,8 @@
 // whose message comes from claude-haiku-5-5, then hands back its result.
 // "lire-fichier <path>" in the message makes it ask the permission to `Read` that file, "modifier-fichier <path>" to `Edit` it
 // (the rest of the first line is the path); answered, it says « Read : allow » (or deny, Edit…) and ends the turn.
+// "[exécute] <command>" runs the rest of the line for real, by the shell, with the agent's environment (RP-8, ESC-605):
+// see executeTurn.
 // "commande de fond 20s", "surveillance de fond 20s" and "commande premier plan 20s" run a command, a `Monitor` and a
 // command that goes to the background from the foreground, as Claude Code 2.1.301 does (ESC-14): see bgRun (the output
 // grows by a line every 200 ms, answers `get_task_output`, ends by itself after that long or by a `stop_task`).
@@ -2384,6 +2386,46 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     result();
   }
 
+  // ---------- "[exécute]" ----------
+
+  // "[exécute] <command>" (RP-8, ESC-605): the rest of the line run for real by the shell, in the agent's folder and with
+  // its environment, as Claude Code's Bash runs it (on a server with a private network: the gate's HTTPS_PROXY and
+  // GIT_SSH_COMMAND, docs/PRIVATE-NETWORK.md § 4.3). Its output is the tool's result, "Commande finie (code N)" ends the
+  // turn; each run is also appended to <log>.exec.jsonl ({command, cwd, code, output}).
+  function executeTurn(command) {
+    const id = `toolu_exec${++msg}`;
+    assistant({ type: 'tool_use', id, name: 'Bash', input: { command, description: command } });
+    const child = spawn(command, {
+      shell: true,
+      cwd: process.cwd(),
+      env: process.env,
+      stdio: ['ignore', 'pipe', 'pipe'],
+      windowsHide: true,
+    });
+    const chunks = [];
+    child.stdout.on('data', (d) => chunks.push(d));
+    child.stderr.on('data', (d) => chunks.push(d));
+    let ended = false;
+    const done = (code) => {
+      if (ended) return;
+      ended = true;
+      const output = Buffer.concat(chunks).toString('utf8');
+      try {
+        fs.appendFileSync(`${logFile}.exec.jsonl`, JSON.stringify({ command, cwd: process.cwd(), code, output }) + '\n');
+      } catch {
+        // the log is for the tests: a run goes on without it
+      }
+      toolResult(id, `${output.slice(-20_000)}\n(exit code ${code})`);
+      streamText(`Commande finie (code ${code})`);
+      result();
+    };
+    child.on('error', (e) => {
+      chunks.push(Buffer.from(String(e.message)));
+      done(127);
+    });
+    child.on('close', (code) => done(code ?? 1));
+  }
+
   // ---------- "faits-workflow" ----------
 
   // The facts of an agent in a workflow, one turn: see the head of this file.
@@ -3425,6 +3467,8 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     }
     if (text.includes('envoie des fichiers')) return sendFiles(text);
     if (text.includes('sorties piégées')) return trappedOutputs();
+    const execute = /\[exécute\] (.+)/.exec(text);
+    if (execute) return executeTurn(execute[1].trim());
     if (sys) return ticketTurn(text);
     const facts = /faits-workflow(-erreur)?:\s*(\[[\s\S]*\])/.exec(text);
     if (facts) {

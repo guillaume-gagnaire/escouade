@@ -1,6 +1,6 @@
 <script lang="ts">
   import { pickHere } from '../../lib/poste/say';
-  import { connection } from '../../lib/connection.svelte';
+  import { coreMachine } from '../../lib/connection.svelte';
   import { fDate, tildify } from '../../lib/format';
   import { t } from '../../lib/i18n';
   import { tip } from '../../lib/tip';
@@ -46,11 +46,13 @@
   let cloned = $state(false);
 
   // On a server (ESC-538, docs/SERVER-UX.md § 4): the folders are the server's. « Cloner un dépôt » first (the usual
-  // way), or « Un dossier du serveur » (its browser); the system's picker, this computer's, never shows.
+  // way), or « Un dossier du serveur » (its browser); the system's picker, this computer's, never shows. The same in the
+  // page a server serves (BC-3, ESC-714): `ServerFolders` and `CloneRepo`, served commands, named by the server's machine.
+  const server = $derived(coreMachine());
   let source = $state<'clone' | 'folder'>(startPath ? 'folder' : 'clone');
   /** The folder of the server the browser shows: where a clone goes. */
   let browseAt = $state('');
-  if (connection.server && !existing)
+  if (coreMachine() && !existing)
     void api
       .fsBrowse()
       .then((l) => (browseAt ||= l.path))
@@ -312,8 +314,8 @@
 >
   {#snippet badge()}
     <!-- On a server (ESC-537): where the project will be, before anything else. -->
-    {#if connection.server}<span class="chip-sm on-server" data-testid="new-project-machine"
-        ><Icon name="server" size={12} />{t('servers.newProject.on', { name: connection.server.name, host: connection.server.host })}</span
+    {#if server}<span class="chip-sm on-server" data-testid="new-project-machine"
+        ><Icon name="server" size={12} />{t('servers.newProject.on', { name: server.name, host: server.host })}</span
       >{/if}
     {#if form.path.trim()}<span class="chip-sm mono path">{tildify(form.path.trim())}</span>{/if}
     <span class="chip-sm" data-step-of>{t('wizard.stepOf', { n: at + 1, count: form.steps.length })}</span>
@@ -361,9 +363,9 @@
           {#if cloneFrom}<p class="lead">
               {t('teamProjects.clone.cloned', { path: tildify(form.path.trim()), team: cloneFrom.teamName })}
             </p>{/if}
-          {#if connection.server}
+          {#if server}
             <p class="server-lead" data-testid="server-lead">
-              <Icon name="server" size={14} />{t('moves.browse.lead', { name: connection.server.name, host: connection.server.host })}
+              <Icon name="server" size={14} />{t('moves.browse.lead', { name: server.name, host: server.host })}
             </p>
             <div class="sources" role="tablist" aria-label={t('moves.browse.sources')}>
               <button role="tab" class="src" aria-selected={source === 'clone'} onclick={() => (source = 'clone')}
@@ -397,9 +399,7 @@
                 autofocus
               />
               <!-- The system's folder picker is this computer's: never on a server, whose folders are browsed above. -->
-              {#if !connection.server}<button class="btn" onclick={browse}
-                  ><Icon name="folder" size={14} />{t('shell.newProject.browse')}</button
-                >{/if}
+              {#if !server}<button class="btn" onclick={browse}><Icon name="folder" size={14} />{t('shell.newProject.browse')}</button>{/if}
             </div>
             <span class="git" style:color={gitLine.color} use:tip={info?.repos?.length ? t('repos.wizard.foundHint') : undefined}
               ><span class="gd" style:background={gitLine.color}></span>{gitLine.text}</span

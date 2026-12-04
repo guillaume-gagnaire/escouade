@@ -34,6 +34,12 @@ export function tabOf(hash: string): Tab | null {
   return (TABS as string[]).includes(asked) ? (asked as Tab) : null;
 }
 
+/** The agent a page's address names (`#agent/<project>/<agent>`: a notification touched, ESC-6), if any. */
+export function talkOf(hash: string): string | null {
+  const m = /^#agent\/[A-Za-z0-9_-]{1,80}\/([A-Za-z0-9_-]{1,80})$/.exec(hash);
+  return m ? m[1] : null;
+}
+
 export function goTab(tab: Tab): void {
   nav.sheet = null;
   nav.talk = null;

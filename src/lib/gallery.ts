@@ -1,4 +1,4 @@
-import { onServer } from './connection.svelte';
+import { coreElsewhere, inBrowserPage } from './connection.svelte';
 import { api } from './ipc';
 import { openUrl } from './opener';
 import { receive, received, showReceived, type Received } from './server-moves.svelte';
@@ -75,10 +75,11 @@ function bytesOf(s: Exclude<ImageSource, { kind: 'remote' }>, name: string): [()
  * image or a PDF is opened (ESC-629), anything else shown in its folder. The copy, when one is made or shown.
  */
 export async function openSource(s: ImageSource, reveal: boolean, name = ''): Promise<Received | void> {
-  if (onServer() && s.kind !== 'remote') {
+  // In the browser's page (BC-3): downloaded by the browser each time it is asked, never opened (`poste/received.ts`).
+  if (coreElsewhere() && s.kind !== 'remote') {
     const key = copyKey(s);
     const had = received[key];
-    if (had) {
+    if (had && !inBrowserPage()) {
       await showReceived(had, reveal);
       return had;
     }

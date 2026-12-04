@@ -1,12 +1,13 @@
 <script lang="ts">
   // The PWA's server in the sheet of the « + » (ESC-5), in place of the app's spaces: its name, « Oublier ce serveur »
-  // after a confirmation; « Installer l'app » (or iOS's note) and what stays with the app of the stores.
+  // after a confirmation; its notifications by Web Push (ESC-6); « Installer l'app » (or iOS's note) and what stays with the app of the stores.
   import Icon from '$shared/components/Icon.svelte';
   import { t } from '$shared/lib/i18n';
   import { closeSheet } from '../../lib/nav.svelte';
   import { forgetPwa } from '../../lib/pwa/client.svelte';
   import { phone } from '../../lib/phone-spaces.svelte';
   import InstallOffer from './InstallOffer.svelte';
+  import PwaNotifications from './PwaNotifications.svelte';
   import StoreLimits from './StoreLimits.svelte';
 
   let confirming = $state(false);
@@ -38,6 +39,7 @@
     </li>
   {/each}
 </ul>
+<PwaNotifications />
 <div class="more">
   <InstallOffer />
   <StoreLimits />

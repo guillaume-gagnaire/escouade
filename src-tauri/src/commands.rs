@@ -8665,6 +8665,63 @@ pub fn phone_pair_qr(core: CoreState) -> Res<crate::phone::PairQr> {
         .map_err(err)
 }
 
+// ---------- the notifications of the phone's PWA by Web Push (ESC-6) ----------
+
+/// The browser's device of the call (BC-2), its id: the window and a device of a token are refused (they have no
+/// browser's push subscription).
+fn web_push_caller(core: &Core) -> Res<String> {
+    let refused = || {
+        tr!(
+            "Seule l’app du téléphone servie par le serveur (PWA) s’abonne aux notifications Web Push.",
+            "Only the phone's app served by the server (PWA) subscribes to Web Push notifications."
+        )
+    };
+    let id = crate::remoteapi::current_device().ok_or_else(refused)?;
+    let devices = crate::remoteapi::devices::Devices::load(&core.data, core.secrets.clone());
+    devices.browser(&id).map(|d| d.id).ok_or_else(refused)
+}
+
+/// What the PWA needs to subscribe (ESC-6): the server's VAPID public key (made at its first start, or now), and
+/// whether this device is subscribed already.
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WebPushState {
+    pub key: String,
+    pub subscribed: bool,
+    /// The endpoint kept, for the page to tell whether it is still its browser's.
+    pub endpoint: Option<String>,
+}
+
+#[tauri::command(async)]
+pub fn push_web_state(core: CoreState) -> Res<WebPushState> {
+    let id = web_push_caller(&core)?;
+    let vapid = crate::webpush::Vapid::ensure(&*core.secrets).map_err(err)?;
+    let kept = crate::webpush::subscription_of(&*core.secrets, &id);
+    Ok(WebPushState {
+        key: vapid.public_key(),
+        subscribed: kept.is_some(),
+        endpoint: kept.map(|s| s.endpoint),
+    })
+}
+
+/// This device's Web Push subscription kept (ESC-6), in place of the one it had: refused for a push service that is
+/// not a known one (Google, Mozilla, Apple) or keys that are not RFC 8291's.
+#[tauri::command(async)]
+pub fn push_web_subscribe(core: CoreState, subscription: crate::webpush::Subscription) -> Res<()> {
+    let id = web_push_caller(&core)?;
+    let devices = crate::remoteapi::devices::Devices::load(&core.data, core.secrets.clone());
+    crate::webpush::subscribe(&devices, &*core.secrets, &id, subscription).map_err(err)?;
+    log::info!("Web Push: device {id} subscribed");
+    Ok(())
+}
+
+/// This device's Web Push subscription forgotten (ESC-6): false when it had none.
+#[tauri::command(async)]
+pub fn push_web_unsubscribe(core: CoreState) -> Res<bool> {
+    let id = web_push_caller(&core)?;
+    crate::webpush::unsubscribe(&*core.secrets, &id).map_err(err)
+}
+
 /// A pairing code (S5): ten minutes, one device; it takes the place of the one that waited. Asked by the window alone:
 /// a device paired to the API is refused, so that a leaked token cannot make devices of its own (SR1-02).
 #[derive(serde::Serialize)]

@@ -1,7 +1,10 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
   import { trapFocus } from '../../lib/focus';
+  import { inBrowserPage } from '../../lib/connection.svelte';
   import { copyImage, openSource, type ViewedImage } from '../../lib/gallery';
+  import { downloadReceived } from '../../lib/poste/received';
+  import { bytesOfDataUrl } from '../../lib/server-moves.svelte';
   import { t } from '../../lib/i18n';
   import { api } from '../../lib/ipc';
   import { app } from '../../lib/state.svelte';
@@ -153,7 +156,14 @@
       app.refused(e);
     }
   }
+  // In the browser's page (BC-3): the image saved as a download of the browser (its bytes in a `Blob` of
+  // `application/octet-stream`, never a navigation); its file is the server's, nothing of it opens here.
+  const browser = inBrowserPage();
   async function save() {
+    if (browser && current?.url.startsWith('data:')) {
+      downloadReceived(current.name || 'image', bytesOfDataUrl(current.url));
+      return;
+    }
     if (current && (await app.run(api.saveImage(current.url, current.name)))) app.toast(t('conv.sent.saved'));
   }
   const open = (reveal: boolean) => current?.source && app.run(openSource(current.source, reveal, current.name));
@@ -213,7 +223,7 @@
     <button class="round" aria-label={t('conv.sent.save')} use:tip={t('conv.sent.save')} onclick={save}
       ><Icon name="download" size={15} /></button
     >
-    {#if current?.source}
+    {#if current?.source && (current.source.kind === 'remote' || !browser)}
       {@const web = current.source.kind === 'remote'}
       <button
         class="round"

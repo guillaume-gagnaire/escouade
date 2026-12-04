@@ -60,14 +60,15 @@ escouade_command::commands! {
         commands::clone_jobs,
         commands::agent_habits,
         commands::agent_launch,
-        // The screen « Overseer d'équipe » (OE-4, ESC-615): the team's thread read and written, « Annuler », « Retirer »;
-        // each message signed by the core's device of the team.
+        // The notifications of the PWA by Web Push (ESC-6): a browser's device alone, its own subscription.
+        commands::push_web_state,
+        commands::push_web_subscribe,
+        commands::push_web_unsubscribe,
         commands::team_overseer_thread,
         commands::team_overseer_say,
         commands::team_overseer_undo,
         commands::team_overseer_withdraw,
         commands::team_overseer_retry,
-        // Escouade en voiture (CAR-1, ESC-723): the phone says its user drives, the car's list of the agents.
         commands::device_car_state,
         commands::car_agents,
     }

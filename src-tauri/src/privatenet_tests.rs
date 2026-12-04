@@ -28,14 +28,20 @@ fn get<'a>(env: &'a [(String, String)], k: &str) -> Option<&'a str> {
     env.iter().find(|(n, _)| n == k).map(|(_, v)| v.as_str())
 }
 
-/// The token of a proxy's address `http://<token>@127.0.0.1:P`.
+/// The token of a proxy's address `http://<token>:escouade@127.0.0.1:P` (the user's name; the password says nothing).
 fn token_of(url: &str) -> String {
-    url.trim_start_matches("http://")
+    let user = url
+        .trim_start_matches("http://")
         .trim_start_matches("socks5h://")
         .split('@')
         .next()
-        .unwrap()
-        .to_string()
+        .unwrap();
+    assert_eq!(
+        user.split_once(':').map(|(_, p)| p),
+        Some(escouade_gate::PASSWORD),
+        "{url}"
+    );
+    user.split(':').next().unwrap().to_string()
 }
 
 #[tokio::test]
@@ -66,7 +72,10 @@ async fn an_agent_on_a_server_with_the_gate_goes_out_by_it_with_a_token_of_its_o
     let token = token_of(&proxy);
     assert_eq!(
         seen["allProxy"].as_str().unwrap(),
-        format!("socks5h://{token}@127.0.0.1:{port}")
+        format!(
+            "socks5h://{token}:{}@127.0.0.1:{port}",
+            escouade_gate::PASSWORD
+        )
     );
     assert_eq!(seen["noProxy"], "127.0.0.1,localhost");
     let ssh = seen["gitSsh"].as_str().unwrap();

@@ -1,7 +1,7 @@
 //! The gate in HTTP: `CONNECT host:port` (a tunnel, for HTTPS and `escouade-server via`), and a request in plain HTTP
 //! in its absolute form (`GET http://host/path`, what `HTTP_PROXY` makes of an `http://` address), sent on with
 //! `Connection: close`. The token comes in `Proxy-Authorization` (Basic, the token as the user's name), as clients
-//! send it from `http://<token>@127.0.0.1:P`.
+//! send it from `http://<token>:escouade@127.0.0.1:P`.
 
 use crate::lists::Target;
 use crate::pipe::{pipe, read_head};
@@ -212,6 +212,12 @@ mod tests {
         );
         assert_eq!(token_of(&v).as_deref(), Some("abc"));
         assert_eq!(token_of("Bearer x"), None);
+        // As Node's fetch sends it from the gate's address (RP-8): the password is not read.
+        let v = format!(
+            "Basic {}",
+            base64::engine::general_purpose::STANDARD.encode(format!("abc123:{}", crate::PASSWORD))
+        );
+        assert_eq!(token_of(&v).as_deref(), Some("abc123"));
     }
 
     #[test]

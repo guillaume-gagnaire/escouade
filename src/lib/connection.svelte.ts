@@ -1,3 +1,5 @@
+import { servedPage } from './poste';
+
 /**
  * Where the window stands with the core (ESC-495): `local` on Tauri's IPC (it never loses it), else the remote API's
  * WebSocket, opening, open, lost (a new try is under way) or refused (the tries stopped: `reason` says why). The band
@@ -117,3 +119,39 @@ export function connectionOf(): Connection {
 
 /** The window is on a server (not this computer's core). */
 export const onServer = (): boolean => connection.server !== null;
+
+/** This page is the one `escouade-server --browser` serves (BC-2): its core is the server's, from the start. */
+let inPage = servedPage();
+
+/**
+ * The tests' own: the interface taken for the page a server serves (or not), its calls left on the test's IPC. What it
+ * was, to put back.
+ */
+export function setInBrowserPage(on: boolean): boolean {
+  const before = inPage;
+  inPage = on;
+  return before;
+}
+
+/** The interface is the page a server serves, in a browser (BC-3, ESC-714). */
+export const inBrowserPage = (): boolean => inPage;
+
+/**
+ * The core is on another machine than the one the interface is shown on (BC-3, ESC-714): a server the window is on, or
+ * the server whose page this is. What changes machines (the folders, the files sent and received, the clipboard, the
+ * links, the notifications) goes by it.
+ */
+export const coreElsewhere = (): boolean => connection.server !== null || inPage;
+
+/**
+ * The machine of the core, as the interface names it where things change machines: the space of a server (its name,
+ * its host), or, in the page, the server's machine its `welcome` said (its name, `user@host`), else the page's address.
+ * Null when the core is this machine's.
+ */
+export function coreMachine(): { name: string; host: string } | null {
+  if (connection.server) return { name: connection.server.name, host: connection.server.host };
+  if (!inPage) return null;
+  const m = connection.machine;
+  const here = typeof location !== 'undefined' ? location.host : '';
+  return { name: m?.host || here, host: m ? `${m.user}@${m.host}` : here };
+}

@@ -2,7 +2,7 @@
 // « À toi », then out of the app.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { waitFor } from '@testing-library/svelte';
-import { back, closeSheet, followHistory, goTab, nav, openSheet, openTalk, tabOf, unfold } from './nav.svelte';
+import { back, closeSheet, followHistory, goTab, nav, openSheet, openTalk, tabOf, talkOf, unfold } from './nav.svelte';
 
 describe('the system’s back', () => {
   beforeEach(() => {
@@ -27,6 +27,14 @@ describe('the system’s back', () => {
     expect(tabOf('#agents')).toBe('agents');
     expect(tabOf('')).toBeNull();
     expect(tabOf('#reglages')).toBeNull();
+  });
+
+  it('opens the agent a touched notification names (ESC-6), ids alone', () => {
+    expect(talkOf('#agent/p1/a_1')).toBe('a_1');
+    expect(talkOf('#agent/p1')).toBeNull();
+    expect(talkOf('#agent/p1/a1/x')).toBeNull();
+    expect(talkOf('#agent/p1/..%2F')).toBeNull();
+    expect(talkOf('#kanban')).toBeNull();
   });
 
   it('a tab chosen closes the sheet', () => {

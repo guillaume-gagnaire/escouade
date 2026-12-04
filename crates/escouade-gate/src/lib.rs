@@ -3,7 +3,7 @@
 //!
 //! - **One port, two tongues**: HTTP (`CONNECT host:port`, and a request in plain HTTP in its absolute form) and SOCKS5
 //!   by name (`socks5h`), told apart by their first byte.
-//! - **A token per agent** in the proxy's address (`http://<token>@127.0.0.1:P`, `socks5h://<token>@…`): it says the
+//! - **A token per agent** in the proxy's address (`http://<token>:escouade@127.0.0.1:P`, `socks5h://<token>:escouade@…`): it says the
 //!   agent and its project. None, or one the gate did not give, is refused.
 //! - **The routes** ([`decide`]): a host of the project's list goes to the connector of its network (R12); a host of a
 //!   private network out of the list (a connector's ceiling, another project's list) is refused; the rest goes out
@@ -416,14 +416,17 @@ impl Gate {
         self.inner.journal.lock().entries()
     }
 
-    /// The proxy's address for `token`, in HTTP.
+    /// The proxy's address for `token`, in HTTP: the token as the user's name, and [`PASSWORD`].
     pub fn http_url(&self, token: &str) -> String {
-        format!("http://{token}@127.0.0.1:{}", self.addr.port())
+        format!("http://{token}:{PASSWORD}@127.0.0.1:{}", self.addr.port())
     }
 
-    /// The proxy's address for `token`, in SOCKS5 by name.
+    /// The proxy's address for `token`, in SOCKS5 by name, in the same form.
     pub fn socks_url(&self, token: &str) -> String {
-        format!("socks5h://{token}@127.0.0.1:{}", self.addr.port())
+        format!(
+            "socks5h://{token}:{PASSWORD}@127.0.0.1:{}",
+            self.addr.port()
+        )
     }
 
     /// What a process given `token` goes out with (`env::gate_env`).
@@ -437,6 +440,11 @@ impl Gate {
         self.inner.loopback.lock().off();
     }
 }
+
+/// The password of the gate's addresses, never read (the token is the user's name): `fetch` of Node, through the proxy of
+/// the environment (`NODE_USE_ENV_PROXY`, undici), sends `Proxy-Authorization` only when the address has a password,
+/// and a token alone was answered 407 (found by the e2e of RP-8, ESC-605: C3, a test that calls an API).
+pub const PASSWORD: &str = "escouade";
 
 async fn serve(listener: TcpListener, inner: std::sync::Weak<Inner>) {
     loop {

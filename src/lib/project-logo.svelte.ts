@@ -2,7 +2,8 @@
 // is a new file), kept for the rest of the run. Shown in an `<img>`: an SVG's scripts never run.
 
 import { pickHere } from './poste/say';
-import { onServer } from './connection.svelte';
+import { coreElsewhere, inBrowserPage, onServer } from './connection.svelte';
+import { chooseFiles } from './poste/browser';
 import { t } from './i18n';
 import { api } from './ipc';
 import { baseName, bytesOfDataUrl } from './server-moves.svelte';
@@ -45,6 +46,7 @@ export const LOGO_EXTENSIONS = ['png', 'jpg', 'jpeg', 'webp', 'svg', 'ico'];
  * heavy, unreadable, of another format), which a toast says.
  */
 export async function pickLogo(): Promise<{ path: string; url: string } | null> {
+  if (inBrowserPage()) return pickLogoInBrowser();
   const path = await pickHere({
     multiple: false,
     title: t('settings.project.logoTitle'),
@@ -56,12 +58,37 @@ export async function pickLogo(): Promise<{ path: string; url: string } | null> 
   return url ? { path, url } : null;
 }
 
+/** The most a logo weighs (`projectlogo::MAX_LOGO`): said here before its bytes go. */
+const MAX_LOGO = 1024 * 1024;
+
+/**
+ * In the browser's page (BC-3, ESC-714): the image chosen in the browser's picker, read here as a `data:` URL for its
+ * preview (an `<img>`: an SVG's scripts never run); its bytes go to the server once the project is saved
+ * (`set_project_logo_bytes`, which checks them as a logo). Its name stands for its path.
+ */
+async function pickLogoInBrowser(): Promise<{ path: string; url: string } | null> {
+  const [file] = await chooseFiles({ accept: LOGO_EXTENSIONS.map((e) => `.${e}`).join(',') });
+  if (!file) return null;
+  if (file.size > MAX_LOGO) {
+    app.toast(t('browser.logo.tooBig', { name: file.name }), 'error');
+    return null;
+  }
+  const url = await new Promise<string | null>((resolve) => {
+    const r = new FileReader();
+    r.onload = () => resolve(typeof r.result === 'string' ? r.result : null);
+    r.onerror = () => resolve(null);
+    r.readAsDataURL(file);
+  });
+  if (!url) app.toast(t('composer.attachments.unreadable', { name: file.name }), 'error');
+  return url ? { path: file.name, url } : null;
+}
+
 /**
  * The logo chosen (`path` of this computer, its preview `url`) saved as the project's, or removed (null). On a server,
- * the image is sent as bytes, never its path, which is this computer's (ESC-538).
+ * and in the browser's page (BC-3), the image is sent as bytes, never its path, which is this computer's (ESC-538).
  */
 export function saveLogo(id: string, path: string | null, url?: string | null) {
-  if (path && url && onServer()) return api.setProjectLogoBytes(id, baseName(path), bytesOfDataUrl(url));
+  if (path && url && coreElsewhere()) return api.setProjectLogoBytes(id, baseName(path), bytesOfDataUrl(url));
   return api.setProjectLogo(id, path);
 }
 

@@ -595,6 +595,7 @@ async fn a_host_of_a_private_network_s_list_goes_through_the_gate() {
         .split('@')
         .next()
         .unwrap()
+        .trim_end_matches(&format!(":{}", escouade_gate::PASSWORD))
         .to_string();
     let holder = gate.holder(&token).unwrap();
     assert_eq!(

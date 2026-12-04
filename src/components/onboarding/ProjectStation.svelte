@@ -1,5 +1,6 @@
 <script lang="ts">
   import { pickHere } from '../../lib/poste/say';
+  import { coreElsewhere } from '../../lib/connection.svelte';
   import { onMount, untrack } from 'svelte';
   import { cloneName, cloneParent, hostRepos, ymlList } from '../../lib/first-project';
   import { tildify } from '../../lib/format';
@@ -273,7 +274,8 @@
                 aria-label={t('onboarding.project.folderLabel')}
                 placeholder={t('onboarding.project.folderPlaceholder')}
               />
-              <button class="btn" onclick={browse}>{t('onboarding.project.browse')}</button>
+              <!-- The system's picker is this computer's: never when the core is elsewhere (a server, the browser's page). -->
+              {#if !coreElsewhere()}<button class="btn" onclick={browse}>{t('onboarding.project.browse')}</button>{/if}
             </span>
             {#if readFor && readFor === path.trim()}
               {#if !check?.exists}
@@ -313,7 +315,7 @@
                 <span>{t('onboarding.project.cloneParent')}</span>
                 <span class="field-row">
                   <input class="field mono" bind:value={parent} spellcheck="false" aria-label={t('onboarding.project.cloneParent')} />
-                  <button class="btn" onclick={browseParent}>{t('onboarding.project.browse')}</button>
+                  {#if !coreElsewhere()}<button class="btn" onclick={browseParent}>{t('onboarding.project.browse')}</button>{/if}
                 </span>
               </label>
               <label class="fld">

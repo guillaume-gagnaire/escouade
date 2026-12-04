@@ -8,12 +8,13 @@ import App from './App.svelte';
 import { applyAppearance, followSystemTheme, systemTheme } from './lib/appearance';
 import { barsFor, onBackButton, onForeground, platformOf } from './lib/native';
 import { forgetFiles } from './lib/act';
-import { back, followHistory, goTab, openSheet, tabOf } from './lib/nav.svelte';
+import { back, followHistory, goTab, openSheet, openTalk, tabOf, talkOf } from './lib/nav.svelte';
 import { allSpaces } from './lib/paired';
 import { onSpacesChanged } from './lib/pairing.svelte';
 import { pauseSpaces, resumeSpaces, startSpaces } from './lib/phone-spaces.svelte';
 import { startPwa } from './lib/pwa/client.svelte';
 import { watchInstall } from './lib/pwa/install.svelte';
+import { followNotices } from './lib/pwa/push.svelte';
 import { pwa } from './lib/pwa/mode';
 import { watchNetwork } from './lib/pwa/network.svelte';
 
@@ -32,6 +33,8 @@ if (pwa) {
   // The PWA (ESC-5): its one server, by the browser's key; its shell offline, its offer to install.
   watchNetwork();
   watchInstall();
+  // A notification touched while the app is open (ESC-6): the worker says what it opens.
+  followNotices();
   void startPwa();
 } else {
   startSpaces(allSpaces());
@@ -49,6 +52,9 @@ onForeground((active) => {
 
 const asked = tabOf(location.hash);
 if (asked) goTab(asked);
+// A notification touched with the app closed (ESC-6): /m/#agent/<project>/<agent>, its conversation opened.
+const talk = pwa ? talkOf(location.hash) : null;
+if (talk) openTalk('server', talk);
 // `#nouveau-ticket`: « Nouveau ticket » opened at once (MO-11), the way to try it in development.
 if (location.hash === '#nouveau-ticket') openSheet('ticket');
 onBackButton(back);

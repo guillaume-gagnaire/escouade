@@ -3,7 +3,7 @@
   // is on, served by its core (`fs_browse`), never this computer's. Each line says whether it is a repository and its
   // branch, or a project already (greyed: not chosen twice); the foot says the room left on the server's disk. A click
   // chooses a folder, a double click (or Entrée on it) goes into it.
-  import { connection } from '../../lib/connection.svelte';
+  import { coreMachine } from '../../lib/connection.svelte';
   import { t } from '../../lib/i18n';
   import { api } from '../../lib/ipc';
   import { diskText, entryNote, type BrowseEntry, type BrowseListing } from '../../lib/server-browse';
@@ -24,7 +24,7 @@
   let listing = $state<BrowseListing | null>(null);
   let error = $state('');
   let loading = $state(false);
-  const name = $derived(connection.server?.name ?? '');
+  const name = $derived(coreMachine()?.name ?? '');
 
   async function load(path?: string) {
     loading = true;

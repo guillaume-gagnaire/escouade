@@ -155,6 +155,187 @@ test('an authorization answered after the lock (WebAuthn, the user verified), re
   expect(credentials[0].rpId).toBe('localhost');
 });
 
+/**
+ * The browser's push service stood in for (ESC-6): Playwright's Chromium has no key of Google's push service (FCM), so
+ * `PushManager.subscribe` cannot reach it. The page's `PushManager` gives a subscription of its own, kept across
+ * reloads: an endpoint of FCM's form, a real P-256 key and authentication secret, made in the page. Everything else is
+ * the app's, the server's and the service worker's own; what a real push service and phone do is the user's trial.
+ */
+async function standInPushService(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const KEPT = 'e2e-push-subscription';
+    const enc = (b: ArrayBuffer | Uint8Array) =>
+      btoa(String.fromCharCode(...new Uint8Array(b instanceof Uint8Array ? b : new Uint8Array(b))))
+        .replace(/\+/g, '-')
+        .replace(/\//g, '_')
+        .replace(/=+$/, '');
+    const dec = (s: string) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
+    const w = window as unknown as Record<string, unknown>;
+    const made = (k: { endpoint: string; p256dh: string; auth: string; key: string }) => ({
+      endpoint: k.endpoint,
+      options: { applicationServerKey: dec(k.key).buffer, userVisibleOnly: true },
+      toJSON: () => ({ endpoint: k.endpoint, keys: { p256dh: k.p256dh, auth: k.auth } }),
+      unsubscribe: async () => {
+        localStorage.removeItem(KEPT);
+        w.e2eUnsubscribed = true;
+        return true;
+      },
+    });
+    // A phone's browser that was never asked says `default` (headless Chromium says `denied`): the page's permission is
+    // that of a fresh browser, granted at its request (the test grants Chromium's own to the worker).
+    const ASKED = 'e2e-permission';
+    Object.defineProperty(Notification, 'permission', {
+      configurable: true,
+      get: () => (localStorage.getItem(ASKED) as NotificationPermission | null) ?? 'default',
+    });
+    Notification.requestPermission = async () => {
+      w.e2eAsked = ((w.e2eAsked as number | undefined) ?? 0) + 1;
+      localStorage.setItem(ASKED, 'granted');
+      return 'granted';
+    };
+    PushManager.prototype.getSubscription = async function () {
+      const kept = localStorage.getItem(KEPT);
+      return (kept ? made(JSON.parse(kept)) : null) as unknown as PushSubscription;
+    };
+    PushManager.prototype.subscribe = async function (o?: PushSubscriptionOptionsInit) {
+      const pair = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']);
+      const raw = await crypto.subtle.exportKey('raw', pair.publicKey);
+      const key = new Uint8Array(o!.applicationServerKey as Uint8Array);
+      w.e2eSubscribed = { userVisibleOnly: o!.userVisibleOnly, keyLength: key.length, permission: Notification.permission };
+      const k = {
+        endpoint: 'https://fcm.googleapis.com/fcm/send/e2e-' + Math.random().toString(36).slice(2),
+        p256dh: enc(raw),
+        auth: enc(crypto.getRandomValues(new Uint8Array(16))),
+        key: enc(key),
+      };
+      localStorage.setItem(KEPT, JSON.stringify(k));
+      return made(k) as unknown as PushSubscription;
+    };
+  });
+}
+
+test('its notifications by Web Push: after the gesture and the permission, kept with the device, gone with it', async ({
+  page,
+  space,
+}, info) => {
+  const origin = new URL(space.url).origin;
+  // Chromium's own permission, for its worker to show (the page sees a fresh browser's: standInPushService).
+  await page.context().grantPermissions(['notifications']);
+  await standInPushService(page);
+  await pair(page, space);
+  await page.getByRole('button', { name: 'Créer' }).click();
+  const card = page.getByTestId('pwa-push');
+  await expect(card).toBeVisible();
+  await expect(page.getByTestId('pwa-limits')).toContainText('Les notifications sur iPhone tant que l’app n’est pas installée');
+
+  if (info.project.name.startsWith('ios')) {
+    // An iPhone's tab of Safari: Web Push only for the app installed on the Home Screen (iOS 16.4+), said in place of
+    // the button.
+    await expect(card).toHaveAttribute('data-status', 'ios-install');
+    await expect(page.getByTestId('pwa-push-ios')).toContainText('iOS 16.4 ou plus');
+    await expect(card.getByRole('button', { name: 'Activer les notifications' })).toHaveCount(0);
+    return;
+  }
+
+  // Nothing asked, nothing subscribed before the gesture.
+  await expect(card).toHaveAttribute('data-status', 'off');
+  expect(await page.evaluate(() => (window as unknown as { e2eSubscribed?: unknown }).e2eSubscribed)).toBeUndefined();
+  expect(await page.evaluate(() => (window as unknown as { e2eAsked?: number }).e2eAsked)).toBeUndefined();
+  const secrets = () => JSON.stringify(JSON.parse(fs.readFileSync(path.join(space.data, 'secrets.json'), 'utf8')));
+  const devices = JSON.parse(fs.readFileSync(path.join(space.data, 'remote-devices.json'), 'utf8'));
+  const list: { id: string; browser?: unknown }[] = Array.isArray(devices) ? devices : (devices.devices ?? []);
+  const device = list.find((d) => d.browser)!.id;
+  // The VAPID key was made at the server's first start, kept with its secrets, never in its log.
+  const vapid = JSON.parse(fs.readFileSync(path.join(space.data, 'secrets.json'), 'utf8'));
+  const flat = JSON.stringify(vapid);
+  expect(flat).toContain('remote-vapid-key');
+  expect(flat).not.toContain(`remote-device-push-${device}`);
+  const vapidValue = /"remote-vapid-key"\s*:\s*"([^"]+)"/.exec(flat)?.[1];
+  expect(vapidValue).toBeTruthy();
+  expect(space.server.log()).not.toContain(vapidValue!);
+
+  // The gesture: the permission granted, the browser subscribed with the server's key, the server told.
+  await card.getByRole('button', { name: 'Activer les notifications' }).click();
+  await expect(card).toHaveAttribute('data-status', 'on');
+  await expect(card).toContainText('Activées sur ce téléphone.');
+  expect(await page.evaluate(() => (window as unknown as { e2eSubscribed: unknown }).e2eSubscribed)).toEqual({
+    userVisibleOnly: true,
+    keyLength: 65,
+    permission: 'granted',
+  });
+  // Asked once, at the gesture.
+  expect(await page.evaluate(() => (window as unknown as { e2eAsked?: number }).e2eAsked)).toBe(1);
+  await expect.poll(secrets).toContain(`remote-device-push-${device}`);
+  expect(secrets()).toContain('https://fcm.googleapis.com/fcm/send/e2e-');
+  // Read again after a reload: on, the server keeping this browser's endpoint.
+  await page.reload();
+  await expect(page.getByRole('tablist')).toBeVisible({ timeout: 30_000 });
+  await page.getByRole('button', { name: 'Créer' }).click();
+  await expect(page.getByTestId('pwa-push')).toHaveAttribute('data-status', 'on');
+
+  // The service worker, still the only one of the origin, takes a push it is given (Chromium's own delivery, by CDP:
+  // what the push service would bring once decrypted) and asks to show it, its target by ids alone. Headless Chromium
+  // refuses every notification whatever its permission (« No notification permission has been granted »): what the
+  // worker asks of `showNotification` is recorded in the worker itself; the display is Vitest's and the phone's trial.
+  await page.waitForFunction(() => navigator.serviceWorker.controller !== null, null, { timeout: 30_000 });
+  const workers = await page.evaluate(async () => (await navigator.serviceWorker.getRegistrations()).map((r) => r.active?.scriptURL));
+  expect(workers).toEqual([`${origin}/m/sw.js`]);
+  const worker = page
+    .context()
+    .serviceWorkers()
+    .find((w) => w.url() === `${origin}/m/sw.js`)!;
+  expect(worker).toBeTruthy();
+  await worker.evaluate(() => {
+    // The worker's global (the DOM's types know no ServiceWorkerGlobalScope).
+    const scope = self as unknown as { registration: ServiceWorkerRegistration; e2eShown: unknown[] };
+    scope.e2eShown = [];
+    scope.registration.showNotification = async (title: string, options?: NotificationOptions) => {
+      scope.e2eShown.push({ title, body: options?.body, tag: options?.tag, data: options?.data });
+    };
+  });
+  const cdp = await page.context().newCDPSession(page);
+  const registered = new Promise<string>((resolve) =>
+    cdp.on(
+      'ServiceWorker.workerRegistrationUpdated',
+      (e: { registrations: { registrationId: string; scopeURL: string; isDeleted: boolean }[] }) => {
+        const mine = e.registrations.find((r) => r.scopeURL === `${origin}/m/` && !r.isDeleted);
+        if (mine) resolve(mine.registrationId);
+      },
+    ),
+  );
+  await cdp.send('ServiceWorker.enable');
+  const registrationId = await registered;
+  await cdp.send('ServiceWorker.deliverPushMessage', {
+    origin,
+    registrationId,
+    data: JSON.stringify({
+      v: 1,
+      kind: 'question',
+      title: 'Un agent attend ta réponse',
+      body: 'Démo · tests-e2e',
+      target: { open: 'agent', projectId: 'p1', agentId: 'a1' },
+      at: Date.now(),
+    }),
+  });
+  const shown = () => worker.evaluate(() => (self as unknown as { e2eShown: unknown[] }).e2eShown);
+  await expect.poll(shown, { timeout: 15_000 }).toEqual([
+    {
+      title: 'Un agent attend ta réponse',
+      body: 'Démo · tests-e2e',
+      tag: 'agent-a1',
+      data: { target: { open: 'agent', projectId: 'p1', agentId: 'a1' } },
+    },
+  ]);
+
+  // Revoked on the server: its subscription goes with it; the app, refused, drops the browser's and pairs again.
+  space.revoke(device);
+  expect(secrets()).not.toContain(`remote-device-push-${device}`);
+  expect(secrets()).not.toContain('fcm.googleapis.com');
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Appairer ce téléphone' })).toBeVisible({ timeout: 30_000 });
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('e2e-push-subscription'))).toBeNull();
+});
+
 test('an agent whose account is to sign in again stays in « Agents », with where to sign it in (ESC-7)', async ({ page, space }) => {
   loseSignIn(space);
   await pair(page, space);

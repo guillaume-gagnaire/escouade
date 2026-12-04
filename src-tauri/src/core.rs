@@ -4390,6 +4390,10 @@ impl Core {
         if self.host.attended() {
             return;
         }
+        // The phones' PWAs that subscribed to Web Push (ESC-6): what waits, never its text.
+        if wanted {
+            self.web_push(kind, &title, &focus);
+        }
         self.host.flash();
         if wanted && settings.os_notifications {
             let weak = Arc::downgrade(self);

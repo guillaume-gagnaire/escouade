@@ -12,7 +12,7 @@
   import type { Account, EngineId, MachineAccount, ShareMode } from '../../lib/types';
   import Icon from '../Icon.svelte';
   import Modal from './Modal.svelte';
-  import { connection } from '../../lib/connection.svelte';
+  import { coreMachine } from '../../lib/connection.svelte';
   import SecretsOnServer from '../servers/SecretsOnServer.svelte';
   import ServerSignIn from '../servers/ServerSignIn.svelte';
 
@@ -48,6 +48,8 @@
     forAgent?: string;
     onclose?: () => void;
   } = $props();
+  /** The server the account is signed in on (ESC-538), or the page's (BC-3): its terminal is there, not here. */
+  const remote = $derived(coreMachine());
   /** The project the account is added for, while it is open still. */
   const reservedTo = $derived(reserveFor ? app.projects.find((p) => p.id === reserveFor) : undefined);
 
@@ -385,7 +387,7 @@
         if (closed) return;
       }
       loginText = '';
-      const info = await openAccountLogin(account.id, connection.server ? (s) => (loginText = (loginText + s).slice(-16_000)) : undefined);
+      const info = await openAccountLogin(account.id, remote ? (s) => (loginText = (loginText + s).slice(-16_000)) : undefined);
       if (closed) return disposeTerminal(info.id);
       termId = info.id;
       clearInterval(poll);
@@ -615,8 +617,8 @@
     {@render keyField()}
   {:else}
     <div class="w-fld">
-      <span class="lab">{connection.server ? t('moves.login.title', { name: connection.server.name }) : t('accounts.modal.signIn')}</span>
-      {#if connection.server && termId && !signedIn}<ServerSignIn text={loginText} />{/if}
+      <span class="lab">{remote ? t('moves.login.title', { name: remote.name }) : t('accounts.modal.signIn')}</span>
+      {#if remote && termId && !signedIn}<ServerSignIn text={loginText} />{/if}
       {#if termId}<div class="term" bind:this={box}></div>{/if}
       <p class="said" class:ok={signedIn} role="status">
         {#if signedIn}
@@ -624,11 +626,9 @@
             ? t('accounts.modal.connected', { email: signedIn.email })
             : t('accounts.modal.connectedNoEmail')}
         {:else if !(exited && !signedIn)}
-          <span class="spin" aria-hidden="true"></span>{connection.server
-            ? t('moves.login.hint', { name: connection.server.name })
-            : t(says.hint)}
+          <span class="spin" aria-hidden="true"></span>{remote ? t('moves.login.hint', { name: remote.name }) : t(says.hint)}
         {:else}
-          {connection.server ? t('moves.login.hint', { name: connection.server.name }) : t(says.hint)}
+          {remote ? t('moves.login.hint', { name: remote.name }) : t(says.hint)}
         {/if}
       </p>
     </div>

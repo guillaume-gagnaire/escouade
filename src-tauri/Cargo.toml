@@ -138,6 +138,8 @@ hex = "0.4"
 hkdf = "0.13"
 # A browser's device (BC-2): the signature of its challenge checked, ECDSA P-256 (WebCrypto), by ring (already rustls's).
 ring = "0.17"
+# Web Push of the phone's PWA (ESC-6): the ECDH of RFC 8291 by an ephemeral key (and the RFC's vectors), already in the build (openmls).
+p256 = { version = "0.13", default-features = false, features = ["ecdh", "std"] }
 # « Codex peut piloter Escouade »: its entry in each account's `config.toml`, the user's comments and layout kept.
 toml_edit = "0.25"
 # What every part stands on (the languages written in now, the guards of the paths), and the parts of the app cut out of
