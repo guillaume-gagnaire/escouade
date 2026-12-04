@@ -150,6 +150,8 @@
       <array>
         <string>https://escouade.corp.example.com</string>
       </array>
+      <key>servers.carMode</key>
+      <false/>
       <key>servers.contentlessNotifications</key>
       <true/>
       <key>servers.personalSpace</key>

@@ -126,6 +126,9 @@ export default defineZone('conv', {
     ask: 'Your answer',
     askHint: 'Your answer to a request of the “Your turn” box, given back to the agent',
     saidAloud: 'Said aloud',
+    car: 'Said in the car',
+    carHint: 'Said from the car: nothing is allowed, validated or launched from there',
+    dictated: 'Dictated',
   },
 
   held: {

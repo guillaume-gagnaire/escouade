@@ -1189,6 +1189,8 @@ pub struct Core {
     /// Its proposals to this device's member, by project, as the last reading of each Kanban found them (OE-3): the
     /// box « À toi » reads them.
     pub(crate) team_proposals: Mutex<BTreeMap<String, Vec<crate::teamoverseer_core::ProposalView>>>,
+    /// The devices whose user drives (CAR-1, `docs/CAR.md` § 8.1): in memory alone.
+    pub(crate) drives: crate::car::Drives,
     /// The agents' asynchronous requests (« À toi », ESC-509): `asks`.
     pub(crate) asks: Mutex<crate::asks::AskBox>,
     /// The agents' pages (ESC-673): their registry, and their rows of « Navigateurs » for this run (`pages`).
@@ -2704,6 +2706,7 @@ impl Core {
             overseer,
             team_overseer,
             team_proposals: Mutex::default(),
+            drives: crate::car::Drives::default(),
             asks: Mutex::new(asks),
             pages: Mutex::new(pages),
             inbox_snoozes: Mutex::new(inbox_snoozes),
@@ -6496,6 +6499,79 @@ impl Core {
             .await
     }
 
+    /// `send_message_files` of a message whose `origin` its caller says (CAR-1, `docs/CAR.md` § 7.2): typed,
+    /// dictated by the app's dictation, or said in the car. A device whose user drives sends from the car whatever it
+    /// says. Kept with the message, as its item's `origin`.
+    pub async fn send_message_origin(
+        self: &Arc<Self>,
+        id: &str,
+        text: String,
+        attachments: Vec<Attachment>,
+        files: Vec<AttachedFile>,
+        origin: crate::car::Origin,
+    ) -> Result<()> {
+        use crate::car::Origin;
+        let origin = if self.car_session() {
+            Origin::Car
+        } else {
+            origin
+        };
+        match origin {
+            Origin::Typed => self.send_message_files(id, text, attachments, files).await,
+            Origin::Dictated => {
+                self.send(
+                    id,
+                    None,
+                    text,
+                    attachments,
+                    files,
+                    true,
+                    false,
+                    Some("dictated"),
+                )
+                .await
+            }
+            Origin::Car if self.is_overseer(id) => self
+                .overseer_send_from(&text, Origin::Car)
+                .await
+                .map(|_| ()),
+            Origin::Car => self.send_car(id, text).await,
+        }
+    }
+
+    /// A message said in the car to an agent (CAR-1): refused where the car is (`car_refusal`); kept in « À toi »
+    /// for an agent that acts without asking (§ 7.1); else sent with the voice's and the car's instructions, its turn
+    /// marked as born in the car (`AgentMeta::car`).
+    pub async fn send_car(self: &Arc<Self>, id: &str, text: String) -> Result<()> {
+        if let Some(why) = self.car_refusal(true) {
+            bail!(why);
+        }
+        let (mode, name, project_id) = {
+            let h = self.agent(id)?;
+            let rt = h.lock();
+            (
+                rt.meta.mode.clone(),
+                rt.meta.name.clone(),
+                rt.meta.project_id.clone(),
+            )
+        };
+        if crate::car::acts_alone(&mode) {
+            self.car_keep(id, &name, &project_id, &text)?;
+            bail!(crate::car::kept_text(i18n::ui()));
+        }
+        self.send(
+            id,
+            None,
+            text,
+            Vec::new(),
+            Vec::new(),
+            true,
+            true,
+            Some("car"),
+        )
+        .await
+    }
+
     /// A sentence said in a conversation (ESC-97): the agent is asked to end its answer with a passage to be read
     /// aloud (`voice::spoken`).
     pub async fn send_spoken(self: &Arc<Self>, id: &str, text: String) -> Result<()> {
@@ -6592,7 +6668,7 @@ impl Core {
     /// agent is named from the text alone, never from those lines. `spoken`: said in a conversation, it ends with the
     /// instruction of `voice::spoken`.
     #[allow(clippy::too_many_arguments)]
-    async fn send(
+    pub(crate) async fn send(
         self: &Arc<Self>,
         id: &str,
         origin: Option<&str>,
@@ -6609,7 +6685,11 @@ impl Core {
             Some(origin) => from_origin(i18n::ui(), origin, &text),
             None => text.clone(),
         };
-        let delivered = if spoken {
+        // Said in the car (CAR-1): the voice's instruction with the car's.
+        let car = kind == Some("car");
+        let delivered = if car {
+            crate::car::with_instruction(self.lang().claude, &delivered)
+        } else if spoken {
             crate::voice::spoken::with_instruction(self.lang().claude, &delivered)
         } else {
             delivered
@@ -6624,6 +6704,12 @@ impl Core {
             (rt.meta.engine, rt.meta.project_id.clone())
         };
         self.check_harness_in(engine, &project_id)?;
+        // A message of the user's (not the app's, nor another agent's) says whether the turn it starts is born in the
+        // car (CAR-1, § 7.2), before it is delivered: the turn's first tool finds it.
+        let users = origin.is_none() && (names || matches!(kind, Some("ask" | "dictated" | "car")));
+        if users {
+            self.car_mark(id, car);
+        }
         // Its worktree went to another branch since it was last told (`agentbranch`): the agent
         // reads it first, the conversation shows the message alone.
         let note = self.branch_note(id);
@@ -7514,6 +7600,10 @@ impl Core {
         decision: &str,
         message: Option<String>,
     ) -> Result<()> {
+        // From the car (CAR-1, § 7.1): « Refuser » alone; never « oui » to a permission or a plan.
+        if decision != "deny" {
+            self.car_gate()?;
+        }
         self.answer_permission_by(id, request_id, decision, message, None)
     }
 

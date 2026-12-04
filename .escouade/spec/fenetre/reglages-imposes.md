@@ -77,6 +77,7 @@ Un `REG_DWORD` 0 ou 1 devient un booléen quand la liste le dit ; une chaîne se
 | `servers.personalSpace` | restreindre (`false` seulement) | seuls les serveurs de `servers.allowed` s'ajoutent comme espaces ; sans cette liste, aucun ; ce poste reste un espace (voir *Les espaces*) |
 | `servers.aggregateView` | restreindre (`false` seulement) | « Partout » et l'aiguillage de la barre de titre ne montrent d'un serveur de travail (de `servers.allowed`, ou tout serveur sans liste) que ses nombres, ni texte ni geste ; posée sur un serveur, elle vaut pour lui |
 | `servers.contentlessNotifications` | restreindre (`true` seulement) | les notifications d'un serveur de travail disent qu'un agent attend, jamais quoi ; posée sur un serveur, elle vaut pour lui |
+| `servers.carMode` | restreindre (`false` seulement) | Escouade en voiture (CarPlay, Android Auto) interdit sur l’espace : ni la liste des agents ni l’appel ; déjà coupé sous les notifications sans contenu ; posée sur un serveur, elle vaut pour lui |
 | `servers.remoteApi` | restreindre (éteint seulement) | l'API distante du cœur (« Escouade à distance › L'API distante ») : refusée à son démarrage et à chaque nouvelle connexion |
 | `mcp.externalClients` | restreindre, un plafond (`denied`, `readOnly`, `allowed`) | Claude hors d'Escouade : refusé à la connexion (`denied`), ou ses outils qui écrivent refusés (`readOnly` : seuls `get_*`, `list_*`, `read_*`, `search_*`, `wait_*` passent) |
 | `team.server`, `team.fingerprint`, `team.onlyThisServer` | valeur ; restreindre | l'enrôlement (ci-dessous) |

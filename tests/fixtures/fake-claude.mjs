@@ -3283,7 +3283,8 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     if (attached.length) return readAttached(attached);
     // The Overseer answers a sentence said in its screen itself (ESC-468): `overseerTurn`, through `ticketTurn`.
     const overseerAgent = appended.startsWith('Tu es l’Overseer') || appended.startsWith('You are Escouade’s Overseer');
-    if (text.includes('<escouade-voice>') && !overseerAgent) return voiceTurn(text);
+    // A permission asked in a voice conversation (or from the car, CAR-1): the request first.
+    if (text.includes('<escouade-voice>') && !overseerAgent && !text.includes('lire-fichier ')) return voiceTurn(text);
     if (text.includes('[ferme-lentement]')) slowClose = true;
     if (text.includes('[quota-rythme]')) pace();
     const entering = text.match(/\[worktree ([\w./-]+)\]/);

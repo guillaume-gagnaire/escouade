@@ -1203,6 +1203,8 @@ impl Core {
 
     /// "Lancer": a ticket that starts even with the autopilot off.
     pub fn ticket_start(self: &Arc<Self>, id: &str) -> Result<()> {
+        // Never launched from the car (CAR-1, § 7.1).
+        self.car_gate()?;
         self.ticket_start_with(id, None, None)
     }
 
@@ -3086,6 +3088,8 @@ impl Core {
     /// first message gets it, with the ticket's description and criteria), or, when it has none
     /// left, the ticket starts again. The block goes as the message is sent.
     pub async fn ticket_resume(self: &Arc<Self>, id: &str) -> Result<()> {
+        // Never launched again from the car (CAR-1, § 7.1).
+        self.car_gate()?;
         let lang = self.lang().claude;
         // Its agent waits for its quota: a message now would meet the limit again (and drop the
         // automatic resume, which takes it up).
@@ -3256,6 +3260,8 @@ impl Core {
     /// with the reason ("Réessayer" runs it again). Refused while its agent works (its files would
     /// be committed mid-write) and while a validation of it runs (a second click).
     pub async fn ticket_approve(self: &Arc<Self>, id: &str) -> Result<()> {
+        // Never validated from the car (CAR-1, § 7.1).
+        self.car_gate()?;
         // To the end of its cleanup (agent archived, worktree removed), after its step is over.
         let _working = self.working();
         let t = self.approve_begin(id, crate::teamaudit::Decider::Member)?;

@@ -126,6 +126,7 @@ export default defineZone('overseer', {
     send: 'Send',
     typed: 'typed',
     said: 'said',
+    car: 'said in the car',
     directives: 'Instructions · {n}',
     undo: 'Undo',
     undone: 'undone',

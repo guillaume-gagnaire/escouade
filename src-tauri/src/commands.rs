@@ -2568,7 +2568,8 @@ pub async fn search_conversations(
 }
 
 /// A message to the agent. `files`: the files joined by their path (`attachfiles`); a window that
-/// does not send any (an older one) sends none.
+/// does not send any (an older one) sends none. `origin` (CAR-1): how it came, as the caller says it (`typed` when
+/// none; `car` from the car's native app).
 #[tauri::command]
 pub async fn send_message(
     core: CoreState<'_>,
@@ -2576,16 +2577,31 @@ pub async fn send_message(
     text: String,
     attachments: Vec<Attachment>,
     files: Option<Vec<AttachedFile>>,
+    origin: Option<crate::car::Origin>,
 ) -> Res<()> {
     let files = files.unwrap_or_default();
     // Sent by hand: what the proposals at the right moment notice of it, for the features that are off (F-3).
     let names: Vec<String> = files.iter().map(|f| f.name.clone()).collect();
     core.offer_note_message(&id, &text, &names);
     let r = core
-        .send_message_files(&id, text, attachments, files)
+        .send_message_origin(&id, text, attachments, files, origin.unwrap_or_default())
         .await
         .map_err(err);
     counted(&core, Event::MessageSent, r)
+}
+
+/// The phone says its user drives, or no longer does (CAR-1, `docs/CAR.md` § 8.1): at each change and every 10
+/// minutes; off by itself after 15 minutes without news. In memory alone.
+#[tauri::command(async)]
+pub fn device_car_state(core: CoreState, driving: bool) -> Res<()> {
+    core.car_state_set(driving).map_err(err)
+}
+
+/// The car's list of the agents that run (CAR-1, § 5.1): the Overseer first when it is on, then those that wait for
+/// the user, then those at work; never a message's text. Refused under `servers.carMode` to `false`.
+#[tauri::command(async)]
+pub fn car_agents(core: CoreState) -> Res<crate::car::CarAgents> {
+    core.car_agents().map_err(err)
 }
 
 /// A file to copy for `owner` (an agent's id, or `"draft"`): its handle, for its chunks.
@@ -7636,10 +7652,21 @@ pub fn overseer_view(core: CoreState) -> Res<crate::overseer_core::OverseerView>
     Ok(core.overseer_view())
 }
 
-/// A message of the user to the Overseer (its discussion), typed or said: answers its id.
+/// A message of the user to the Overseer (its discussion), typed or said: answers its id. `origin` (CAR-1), as the
+/// caller says it, wins over `said` (`dictated` for a message said, `car` from the car's native app).
 #[tauri::command]
-pub async fn overseer_send(core: CoreState<'_>, text: String, said: bool) -> Res<String> {
-    core.overseer_send(&text, said).await.map_err(err)
+pub async fn overseer_send(
+    core: CoreState<'_>,
+    text: String,
+    said: Option<bool>,
+    origin: Option<crate::car::Origin>,
+) -> Res<String> {
+    let origin = origin.unwrap_or(if said.unwrap_or(false) {
+        crate::car::Origin::Dictated
+    } else {
+        crate::car::Origin::Typed
+    });
+    core.overseer_send_from(&text, origin).await.map_err(err)
 }
 
 /// « Annuler » of one of its actions.

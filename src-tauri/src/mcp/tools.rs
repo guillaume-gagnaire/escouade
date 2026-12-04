@@ -2277,6 +2277,35 @@ impl ServerHandler for Tools {
                 return Ok(CallToolResult::error(vec![ContentBlock::text(why)]).into());
             }
         }
+        // A turn born of a message said in the car (CAR-1, `docs/CAR.md` § 7.2), the Overseer's or an agent's: no
+        // green light, refused before it runs, and what it asked left in « À toi ».
+        if let Some(c) = ctx.as_ref() {
+            if let Caller::Agent(id) = &c.caller {
+                if c.core.car_turn(id) && crate::car::green_light(&tool, request.arguments.as_ref())
+                {
+                    let project = call_project(&c.core, &c.caller, request.arguments.as_ref());
+                    let why =
+                        c.core
+                            .car_refuse_tool(id, &tool, request.arguments.as_ref(), project);
+                    activity::record(
+                        &c.core,
+                        Some(&c.caller),
+                        &activity::clip(&tool),
+                        "",
+                        Outcome::Refused(why.clone()),
+                    );
+                    if c.core.overseer_calls(&c.caller) {
+                        c.core.overseer_record(
+                            &c.caller,
+                            &tool,
+                            "",
+                            &Err(ToolError::Refused(why.clone())),
+                        );
+                    }
+                    return Ok(CallToolResult::error(vec![ContentBlock::text(why)]).into());
+                }
+            }
+        }
         let answer = self
             .router
             .call(ToolCallContext::new(self, request, context))

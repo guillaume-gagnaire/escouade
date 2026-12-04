@@ -210,13 +210,14 @@ Une consigne ne suffit jamais. `ear_text()` (ESC-696 § 3.4) s'applique à ce qu
 - **Ce qui reste permis** : refuser, répondre à une question qui ne fait pas agir, envoyer un message, « plus tard », demander des nouvelles, retirer une consigne.
 - **Une demande d'autorisation d'un agent**, en voiture : la voix la **dit** sans la lire en entier (« tests-e2e demande à lancer une commande sur Atlas ; je te la garde pour le téléphone ») ; elle **reste** dans « Attend ta réponse » et dans « À toi », pour le téléphone, à l'arrêt, sous verrou. La commande n'est jamais lue.
 - **Un agent qui agit sans demander** (le mode Bypass, ou un mode qui accepte seul) : un message de la voiture **ne lui part pas** ; la voix dit « il agit sans te demander : je te le garde pour le téléphone », et le message attend dans « À toi » (recommandé, dans C8). Sinon un passager ou une dictée fautive lui ferait pousser du code.
+- **Quels modes, tranché sur ESC-723 (2026-12-03, par le chef pour l'utilisateur, à revoir dans la décision proposée)** : **Bypass seul** retient le message (et un harness tenu pour Bypass, qui ne déclare aucun mode). **Un agent en Auto** (le mode par défaut) **reçoit** le message de la voiture, mais **chaque demande d'autorisation qu'il pose ensuite ne se répond jamais depuis la voiture** : elle reste dans « Attend ta réponse » et dans « À toi », pour l'ordinateur ou le téléphone hors de la voiture, et la voix le dit (« il te demande quelque chose, tu répondras à l'arrêt »). Le cœur le tient : le « oui » d'un appareil qui conduit et celui d'un tour né d'un message `car` sont refusés (§ 7.2).
 
 ### 7.2 Tenue par le cœur, avec `origin: car`
 
 - `origin` (`typed`, `dictated`, `car`) est posé **par le natif** (l'app de CarPlay, le receiver d'Android Auto), jamais par le texte, sur `overseer_send` et sur l'envoi d'un message à un agent. Le cœur le garde avec le message et l'affiche (« dicté en voiture »).
 - **Pour le chef** : un tour né d'un message `car` se voit **refuser les outils de feu vert** du serveur MCP (comme ses droits sont déjà tenus par le cœur, `OVERSEER.md`), avec « depuis la voiture : déposé dans À toi » ; il crée alors la demande dans la boîte. `add_directive` refuse un message `car`.
 - **Pour un agent** : la voix en voiture du cœur **n'a pas** la réponse vocale aux autorisations ; le cœur refuse `answer_permission` (allow), `approve_ticket`, `start_ticket` et les feux verts quand l'appel vient d'une session de voiture ; il refuse l'envoi d'un message `car` à un agent qui agit sans demander.
-- **Testé par nextest** : c'est la partie qui protège.
+- **Testé par nextest** : c'est la partie qui protège. **Fait par CAR-1 (ESC-723)** : `src-tauri/src/car.rs` et `mcp/car_tests.rs` ; « une session de voiture » y est double : le tour d'un agent né d'un message `car` (`AgentMeta::car`, passé à l'agent à qui ce tour écrit) et l'appareil qui a dit conduire (`device_car_state`) ; le détail des outils et des commandes refusés est dans `docs/REMOTE.md`, « Escouade en voiture, le cœur, CAR-1 ».
 
 ### 7.3 Les passagers, la dictée, les clés
 

@@ -157,6 +157,11 @@ export default {
     ask: 'Réponse de l’utilisateur',
     askHint: 'Ta réponse à une demande de la boîte « À toi », rendue à l’agent',
     saidAloud: 'Dit à voix haute',
+    /** Said in the car (CAR-1, ESC-723): its native app says so (`origin: car`). */
+    car: 'Dicté en voiture',
+    carHint: 'Dit depuis la voiture : rien ne s’y autorise, ne s’y valide ni ne s’y lance',
+    /** Dictated by the app's dictation (`origin: dictated`). */
+    dictated: 'Dicté',
   },
 
   /** A message held before it goes (`outbox.svelte.ts`). `{s}`: seconds left. */

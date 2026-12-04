@@ -52,6 +52,7 @@ mod browserread;
 #[cfg(test)]
 mod browserread_tests;
 mod bypass;
+mod car;
 #[cfg(feature = "desktop")]
 mod clipboard;
 mod closed;

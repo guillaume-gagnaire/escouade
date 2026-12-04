@@ -873,6 +873,16 @@ impl Core {
     /// (one settled meanwhile is refused). Its source then knows it: the agent goes on, the ticket
     /// moves, the decision is accepted, the docs are shared.
     pub async fn inbox_view_act(self: &Arc<Self>, key: &str, act: ViewAct) -> Result<()> {
+        // From the car (CAR-1, § 7.1): refuse, answer a question, send back, cancel; never a green light.
+        if !matches!(
+            act,
+            ViewAct::Deny { .. }
+                | ViewAct::Answer { .. }
+                | ViewAct::Reject { .. }
+                | ViewAct::Dismiss
+        ) {
+            self.car_gate()?;
+        }
         let v = self.inbox_view(key).await?;
         if !act.fits(&v) {
             bail!(tr!(

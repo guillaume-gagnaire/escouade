@@ -5,6 +5,7 @@
 //! journal of actions, with what can be undone; and what the window reads of it (`OverseerView`).
 
 use crate::agent::{AgentHandle, AgentRt};
+use crate::car::Origin;
 use crate::core::Core;
 use crate::facts::{Body, Fact};
 use crate::i18n;
@@ -441,19 +442,45 @@ impl Core {
 
     /// A message of the user to the Overseer (its discussion): kept, with its id, then sent marked as the user's.
     pub async fn overseer_send(self: &Arc<Self>, text: &str, said: bool) -> Result<String> {
-        self.overseer_message(text, said, false).await
+        let origin = if said {
+            Origin::Dictated
+        } else {
+            Origin::Typed
+        };
+        self.overseer_send_from(text, origin).await
+    }
+
+    /// `overseer_send` of a message whose `origin` its caller says (CAR-1): one said in the car is refused where the
+    /// car is (`car_refusal`), told the car's instruction, and its turn refused every green light (§ 7.2). A device
+    /// whose user drives sends from the car whatever it says.
+    pub async fn overseer_send_from(
+        self: &Arc<Self>,
+        text: &str,
+        origin: Origin,
+    ) -> Result<String> {
+        let origin = if self.car_session() {
+            Origin::Car
+        } else {
+            origin
+        };
+        if origin.is_car() {
+            if let Some(why) = self.car_refusal(true) {
+                bail!(why);
+            }
+        }
+        self.overseer_message(text, origin, origin.is_car()).await
     }
 
     /// A sentence said in the voice conversation of its screen (ESC-468): a message « dit », its answer ending with a
     /// passage to be read aloud, as a conversation with an agent asks (`send_spoken`).
     pub async fn overseer_said(self: &Arc<Self>, text: &str) -> Result<String> {
-        self.overseer_message(text, true, true).await
+        self.overseer_message(text, Origin::Dictated, true).await
     }
 
     async fn overseer_message(
         self: &Arc<Self>,
         text: &str,
-        said: bool,
+        origin: Origin,
         spoken: bool,
     ) -> Result<String> {
         let text = text.trim();
@@ -473,7 +500,8 @@ impl Core {
             let m = UserMessage {
                 id: st.next_id("m"),
                 text: text.to_string(),
-                said,
+                said: origin != Origin::Typed,
+                origin,
                 at: now_ms(),
             };
             st.keep_message(m.clone());
@@ -481,7 +509,19 @@ impl Core {
         };
         self.overseer_changed();
         let body = self.overseer_renewed(&h, overseer::user_text(i18n::claude(), &m));
-        if spoken {
+        if origin.is_car() {
+            self.send(
+                &id,
+                None,
+                body,
+                Vec::new(),
+                Vec::new(),
+                true,
+                true,
+                Some("car"),
+            )
+            .await?;
+        } else if spoken {
             self.send_spoken(&id, body).await?;
         } else {
             self.send_message_from(&id, None, body, Vec::new()).await?;
@@ -901,6 +941,12 @@ impl Core {
             let source = check_source(&st.messages, message, quote, &actions, now)
                 .map_err(|r| ToolError::Refused(r.text(lang)))?
                 .clone();
+            // A message said in the car makes no lasting instruction (CAR-1, § 7.1), whenever it is quoted.
+            if source.origin.is_car() {
+                return Err(ToolError::Refused(
+                    crate::car::refused_text(lang).to_string(),
+                ));
+            }
             let mut actions = actions;
             actions.dedup();
             let d = Directive {
@@ -979,6 +1025,8 @@ impl Core {
             id
         };
         self.overseer_changed();
+        // Sent from a turn born in the car (CAR-1): the agent's turn is too, no green light from it either.
+        let car = self.overseer_agent().is_some_and(|h| h.lock().meta.car);
         let (core, to, text, act) = (
             self.clone(),
             agent_id.to_string(),
@@ -1002,6 +1050,9 @@ impl Core {
                 return;
             }
             core.overseer_changed();
+            if car {
+                core.car_mark(&to, true);
+            }
             if let Err(e) = core
                 .send_message_from(&to, Some(overseer::NAME), text, Vec::new())
                 .await

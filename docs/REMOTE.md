@@ -259,6 +259,7 @@ Elles agissent sur le cœur, quelle que soit la machine du client :
 - `branches_merged`
 - `cancel_restore`
 - `cancel_resume`
+- `car_agents` · téléphone : la liste de la voiture (CAR-1, ESC-723) : l’Overseer en tête, les agents qui t’attendent puis ceux qui travaillent, sans texte de message
 - `ci_detail`
 - `ci_job_log`
 - `ci_log_to_agent`
@@ -286,6 +287,7 @@ Elles agissent sur le cœur, quelle que soit la machine du client :
 - `data_dir`
 - `delete_agent`
 - `delete_loss` : ce que perdrait la suppression qu’un agent demande (PR 44, ESC-511), lu par git sur la machine du cœur
+- `device_car_state` · téléphone : le téléphone dit que l’utilisateur conduit, ou non (CAR-1, ESC-723) : en mémoire, éteint seul après 15 minutes
 - `discover_act`
 - `discover_view`
 - `discussion_drop`
@@ -426,7 +428,7 @@ Elles agissent sur le cœur, quelle que soit la machine du client :
 - `onboarding_offers`
 - `onboarding_view`
 - `overseer_revoke`
-- `overseer_send`
+- `overseer_send` : `origin` (`typed`, `dictated`, `car`) dit par l’appelant, à la place de `said` (CAR-1)
 - `overseer_undo`
 - `overseer_view`
 - `overview_prs`
@@ -537,7 +539,7 @@ Elles agissent sur le cœur, quelle que soit la machine du client :
 - `send_export` : « Envoyer sur un serveur… » (ESC-8) : le Kanban qui part, les colonnes choisies, ses tickets sans ce qui est du poste (agent, compte, intégration, PR, partage)
 - `send_file` : « Envoyer sur un serveur… » (ESC-8) : les octets d’un fichier joint d’un ticket qui part, un que le ticket liste seulement
 - `send_mark` : « Déplacer » (ESC-8) : chaque ticket envoyé est « Sur {serveur} » ici et ne se lance plus
-- `send_message` · téléphone
+- `send_message` · téléphone : `origin` (`typed`, `dictated`, `car`) dit par l’appelant (CAR-1)
 - `send_plan` : « Envoyer sur un serveur… » (ESC-8) : ce que l’écran dit avant l’envoi (origin et branche, commits non poussés, tickets par colonne, réglages copiés, identité)
 - `send_push` : « Pousser d’abord » (ESC-8) : la branche du projet poussée sur son origin
 - `sent_file_bytes` · téléphone
@@ -1231,6 +1233,21 @@ La spec le décrit (« Escouade à distance › Le tunnel du téléphone »). Le
 - **Le QR code** (`Phone::pair_qr`, la commande `phone_pair_qr`, `escouade-server pair --qr [--endpoint HÔTE]`) : une paire de clés faite pour le téléphone, son pair ajouté aussitôt mais **en attente** (`pendingUntil`, les dix minutes du code), et un code d'appairage de la portée `phone` qui le nomme (`remote-pairing.json` : `scope`, `peer`, le hash du code). Le QR porte `{ escouade: "pair/1", name, here, version, code, expiresAt, tunnel: { privateKey, peerPublicKey, endpoint, address, api } }` ; la fenêtre n'en reçoit que le SVG, le code et sa fin, jamais le texte. Un nouveau QR prend la place du précédent et retire son pair en attente ; un pair dont le code a fini sans servir part (la veille de deux secondes, `drop_expired`). Appairé par lui, le pair est à l'appareil né (`paired`) et n'attend plus.
 - **Le code à 8 caractères** est celui du QR, écrit à côté. Tapé sur le téléphone, il va avec l'adresse d'un espace joint **sans** le tunnel WireGuard (son adresse Tailscale) : le natif ouvre le même proxy local vers cette adresse (`MobileDirect`), qui y écrit le jeton de même.
 - **La révocation** (`remote_device_revoke`, « Retirer » de Réglages › Téléphone, `devices revoke`) retire le jeton, la clé de l'appairage (`remote-device-key-<id>`) et l'inscription au push (`remote-device-push-<id>`, que MO-6 écrira), et le pair WireGuard aussitôt (`Phone::drop_revoked`) ; les connexions de l'appareil se ferment dans les deux secondes, quelle que soit la relecture du fichier qui a vu la révocation la première (`sync_devices` regarde toujours chaque connexion).
+
+### Escouade en voiture, le cœur, CAR-1 (ESC-723, 2026-12-03)
+
+La part du cœur d'un « WhatsApp » des agents (`docs/CAR.md` § 5 à 8, spec « Escouade en voiture ») ; `src-tauri/src/car.rs`. Ni la voix (CAR-3) ni le natif (CAR-4, CAR-5) : ce que le cœur sait et refuse. Rien ne se voit encore sans le natif, sinon la mention « Dicté en voiture » d'un message qui en vient.
+
+- **`origin`** (`typed`, `dictated`, `car`) sur `send_message` et `overseer_send` (qui garde `said` pour la fenêtre), posé par l'appelant, jamais lu dans le texte. Le cœur le garde : l'`origin` de l'élément de la conversation (« Dicté en voiture », « Dicté » sous la bulle, sur le poste comme sur le téléphone) et celui du message de l'Overseer (`UserMessage::origin`, « dicté en voiture » dans son en-tête et sur son écran). Un appareil qui a dit conduire envoie « de la voiture » quoi qu'il dise. Un message `car` finit par la consigne de la voiture, dans le même `<escouade-voice>` que celle de la conversation vocale (§ 6.1).
+- **`device_car_state`** (portée `phone`, `driving: true|false`) : l'appareil de la connexion, jamais un argument ; en mémoire (`car::Drives`), éteint seul après 15 minutes sans nouvelle (le natif le redit toutes les 10 minutes).
+- **`car_agents`** (portée `phone`) : l'Overseer en tête quand il est allumé (`ready` au repos), puis les agents qui t'attendent (`waiting`), puis ceux qui travaillent (`working`), le plus récent d'abord dans chaque groupe ; ni les finis, ni les arrêtés, ni les archivés, ni ceux d'un ticket « À tester », « En revue » ou « Terminé », ni ceux d'un projet privé ; 12 lignes ; une ligne : `id`, `name`, `project`, `state`, `overseer`. `servers.aggregateView` à `false` : `countsOnly` et les nombres seuls.
+- **Aucun feu vert depuis la voiture** (§ 7.2), tenu en deux endroits :
+  - **un tour né d'un message `car`** (`AgentMeta::car`, posé avant la remise du message, ôté par un message de l'utilisateur qui n'en vient pas ; passé à l'agent à qui ce tour écrit, par `send_message` ou un message de l'Overseer) se voit refuser avant leur exécution les outils de `car::GREEN_LIGHTS` (`answer_permission` sauf `deny`, `approve_ticket`, `start_ticket`, `resume_ticket`, `move_ticket`, `create_agent`, `add_directive`, `answer_ask`, les suppressions, `share_docs`, `set_board`, les tâches programmées…), avec « Depuis la voiture : déposé dans À toi » ; la demande est déposée dans la boîte (un « oui ou non » de l'agent, sa réponse lui revient). `add_directive` refuse aussi, à tout moment, une consigne tirée d'un message `car` ;
+  - **un appareil qui conduit** se voit refuser `answer_permission` (sauf `deny`), `ticket_start`, `ticket_resume`, `ticket_approve`, `agent_launch`, le « oui » d'une demande `confirm` ou d'un feu vert de la boîte, et les gestes de `inbox_view_act` autres que refuser, répondre à une question, renvoyer, annuler (`Core::car_gate`).
+- **Un agent en Bypass** ne reçoit aucun message `car` : il attend dans « À toi » (une demande « à répondre » qui le cite, le message proposé en réponse), et l'appelant reçoit « Il agit sans te demander : je te le garde pour le téléphone. ». Un agent en Auto (le défaut) le reçoit ; ses demandes d'autorisation ne se répondent jamais depuis la voiture (règle du chef, ESC-723).
+- **`servers.carMode`** (stratégie nouvelle, C5) : vrai par défaut, faux sous `servers.contentlessNotifications` ; à faux, `car_agents` et un message `car` (à un agent ou à l'Overseer) sont refusés. `voice.dictation` coupée refuse le message `car` (l'appel), pas la liste.
+- **`ear_text()`** (§ 6.2) et la phrase d'un agent qui demande (`asking_text`) sont prêts pour la voix de CAR-3.
+- **Les essais** : `car.rs` (l'origine, l'état qui s'éteint, la consigne, `ear_text` sur du code, un tableau, des chemins et des adresses, un texte long, sans `<spoken>`, une erreur ; les feux verts ; Bypass), `mcp/car_tests.rs` (l'origine gardée chez un agent et chez l'Overseer, l'appareil qui conduit, chaque refus du chef et d'un agent et la demande déposée, Auto qui reçoit sans être autorisé, Bypass qui ne reçoit rien, la liste et ses exclusions, `servers.carMode`), Vitest (`UserMessage.test.ts`).
 
 ### Architecture retenue
 

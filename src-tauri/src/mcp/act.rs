@@ -1999,6 +1999,12 @@ pub(super) async fn send_message(
     let queued = core
         .agent(&found.id)
         .is_ok_and(|h| h.lock().meta.status.is_active());
+    // From a turn born in the car (CAR-1, § 7.2): the agent's turn is too, no green light from it either.
+    if let Caller::Agent(id) = caller {
+        if core.car_turn(id) {
+            core.car_mark(&found.id, true);
+        }
+    }
     // Under its author's name: the agent and the conversation tell it from the user's words.
     let origin = activity::caller_name(core, Some(caller));
     core.send_message_from(&found.id, Some(&origin), text.to_string(), vec![])

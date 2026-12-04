@@ -2310,6 +2310,13 @@ impl Core {
         if !self.inbox_enabled() {
             return Err(self.inbox_closed());
         }
+        // From the car (CAR-1, § 7.1): no « oui » to a go-ahead.
+        if self.car_session() {
+            let a = self.ask(id)?;
+            if a.gate || (a.kind == AskKind::Confirm && ans.yes == Some(true)) {
+                self.car_gate()?;
+            }
+        }
         if files.len() > FILES_MAX {
             bail!(too_many_files(i18n::ui(), files.len()));
         }

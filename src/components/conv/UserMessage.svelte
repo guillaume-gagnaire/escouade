@@ -58,9 +58,16 @@
         </div>
       {/if}
     </div>
-    {#if shown.spoken || waiting || item.queued || item.origin === 'remote' || item.origin === 'ask' || extra}
+    {#if shown.spoken || waiting || item.queued || item.origin === 'remote' || item.origin === 'ask' || item.origin === 'dictated' || item.origin === 'car' || extra}
       <div class="meta">
-        {#if shown.spoken}<span class="note aloud" data-said-aloud><Icon name="wave" size={14} />{t('conv.user.saidAloud')}</span>{/if}
+        <!-- Said in the car (CAR-1): its native app says so; the voice's instruction is taken off as for a conversation. -->
+        {#if item.origin === 'car'}<span class="note aloud" data-said-in-car use:tip={t('conv.user.carHint')}
+            ><Icon name="wave" size={14} />{t('conv.user.car')}</span
+          >
+        {:else if shown.spoken}<span class="note aloud" data-said-aloud><Icon name="wave" size={14} />{t('conv.user.saidAloud')}</span>
+        {:else if item.origin === 'dictated'}<span class="note aloud" data-dictated
+            ><Icon name="mic" size={14} />{t('conv.user.dictated')}</span
+          >{/if}
         <!-- Sent while the worktree is prepared: the backend takes it once that is over. -->
         {#if waiting}<span class="note">{t('conv.user.waiting')}</span>{/if}
         <!-- Sent while Claude worked: the CLI takes it at the turn's next step (after the running tool). -->

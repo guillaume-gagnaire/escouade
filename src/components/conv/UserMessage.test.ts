@@ -76,3 +76,24 @@ describe('UserMessage in English', () => {
     expect(screen.getByText('Waiting for the setup…')).toBeInTheDocument();
   });
 });
+
+describe('UserMessage by its origin (CAR-1)', () => {
+  it('says a message was said in the car, without the instructions Escouade added for the agent', () => {
+    const { container } = render(UserMessage, {
+      item: {
+        ...item(false),
+        origin: 'car' as const,
+        text: 'Où en es-tu ?\n\n<escouade-voice>Conversation vocale. L’utilisateur conduit.</escouade-voice>',
+      },
+    });
+    const car = container.querySelector('[data-said-in-car]')!;
+    expect(car).toHaveTextContent('Dicté en voiture');
+    expect(container.querySelector('[data-said-aloud]')).toBeNull();
+    expect(container.querySelector('.bubble')).toHaveTextContent(/^Où en es-tu \?$/);
+  });
+
+  it('says a message was dictated', () => {
+    const { container } = render(UserMessage, { item: { ...item(false), origin: 'dictated' as const } });
+    expect(container.querySelector('[data-dictated]')).toHaveTextContent('Dicté');
+  });
+});

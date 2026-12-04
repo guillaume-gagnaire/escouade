@@ -338,6 +338,14 @@
       "title": "Allowed servers",
       "type": "array"
     },
+    "servers.carMode": {
+      "description": "The car (CarPlay, Android Auto) neither shows this space’s agents nor calls them: no list, no voice. Already off under the notifications without content. Set on a server, it holds for it. Only the value false (0) is imposed. The list of the agents and the call in the car refused for this space.",
+      "enum": [
+        false
+      ],
+      "title": "Deny Escouade in the car",
+      "type": "boolean"
+    },
     "servers.contentlessNotifications": {
       "description": "The notifications from a work server (of the allowed servers’ list, or any server without one) say an agent is waiting, never what. Set on a server, it holds for it. Only the value true (1) is imposed. The notifications of these spaces carry no text.",
       "enum": [

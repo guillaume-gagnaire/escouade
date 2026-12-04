@@ -128,6 +128,7 @@ export default {
     send: 'Envoyer',
     typed: 'tapé',
     said: 'dit',
+    car: 'dicté en voiture',
     directives: 'Consignes · {n}',
     undo: 'Annuler',
     undone: 'annulé',
