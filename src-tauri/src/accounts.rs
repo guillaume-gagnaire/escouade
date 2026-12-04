@@ -2537,12 +2537,14 @@ impl Core {
                     .claude_account_status(&account.id)
                     .await
                     .is_ok_and(|s| s.connected);
-            let (state, mut note) = registry::state_of(
+            let (state, mut note) = registry::state_of_account(
                 crate::i18n::ui(),
                 harness,
                 found.is_some(),
                 version.as_deref(),
                 connected,
+                &account,
+                &settings,
             );
             // Claude Code not found: its installation cut half-way, or what installs it (ESC-133).
             if found.is_none() {

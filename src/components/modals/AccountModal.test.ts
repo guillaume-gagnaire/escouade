@@ -208,7 +208,7 @@ describe('AccountModal', () => {
         account_key: () => KEPT,
       });
       render(AccountModal, { engine: 'cursor' });
-      expect(await screen.findByRole('dialog', { name: 'Ajouter un compte Cursor CLI' })).toBeInTheDocument();
+      expect(await screen.findByRole('dialog', { name: 'Ajouter un compte Cursor CLI (ancien)' })).toBeInTheDocument();
       expect(screen.getByText('La clé d’API d’un autre compte Cursor, gardée dans le trousseau du système.')).toBeInTheDocument();
       // A key, hidden as it is typed; nothing to share.
       const key = screen.getByLabelText('Clé d’API');

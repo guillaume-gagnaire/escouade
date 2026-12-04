@@ -1622,8 +1622,8 @@ impl Core {
         })?;
         // The gesture by which a harness described by anyone's plugin may be asked its version.
         crate::engine::registry::gesture(harness.id());
-        // A version older than the tested ones is refused, with its reason.
-        crate::engine::registry::check(harness, &program).await?;
+        // A version older than the tested ones is refused, with its reason; one another program answers too (GB-1).
+        crate::engine::registry::check_account(harness, &program, &account, &settings).await?;
         let port = self.hook_port()?;
         let dir = self.data.root().join("tui");
         std::fs::create_dir_all(&dir)?;

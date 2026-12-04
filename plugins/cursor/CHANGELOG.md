@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.2.6
+
+- Cursor became Grok Build: the plugin is now “Cursor CLI (legacy)” (« Cursor CLI (ancien) »), and its description sends to the Grok Build plugin.
+- Its manifest refuses an `agent` passed to Grok Build (a version before 2026, `unsupported`): said “Not supported”, with the Grok Build plugin and `cursor-agent update --channel cursor` as ways out, never “too old” nor started (Escouade 2.3; an older one ignores it).
+- The usage link goes to `grok.com/dashboard/usage` (Escouade 2.3).
+
 ## 2.2.5
 
 - Its manifest declares the environment variables its launches set (`permissions.env`: `MSYSTEM`, `EXEPATH`), shown before it is installed: from Escouade 2.2, a plugin sets no other (ESC-424).

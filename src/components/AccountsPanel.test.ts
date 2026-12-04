@@ -256,12 +256,12 @@ describe('AccountsPanel with the accounts of two harnesses (ESC-30)', () => {
     app.usage.accounts = [read('principal', { fiveHour: win(10) }), read('principal-cursor', { engine: 'cursor' })];
     opened.length = 0;
     render(AccountsPanel, { onclose: () => {} });
-    const cursor = within(panel()).getByRole('region', { name: 'Comptes Cursor CLI' });
+    const cursor = within(panel()).getByRole('region', { name: 'Comptes Cursor CLI (ancien)' });
     expect(within(cursor).queryByRole('meter')).not.toBeInTheDocument();
     expect(within(cursor).queryByText(/Aujourd’hui/)).not.toBeInTheDocument();
-    expect(within(cursor).getByText(/Cursor CLI ne donne ni son usage ni son coût à Escouade/)).toBeInTheDocument();
-    await userEvent.click(within(cursor).getByRole('button', { name: 'Voir l’usage sur cursor.com' }));
-    expect(opened).toEqual(['https://cursor.com/dashboard?tab=usage']);
+    expect(within(cursor).getByText(/Cursor CLI \(ancien\) ne donne ni son usage ni son coût à Escouade/)).toBeInTheDocument();
+    await userEvent.click(within(cursor).getByRole('button', { name: 'Voir l’usage sur grok.com' }));
+    expect(opened).toEqual(['https://grok.com/dashboard/usage']);
   });
 
   it('shows what a Vibe account spent today, with no quota and its usage on Mistral’s console (ESC-267)', async () => {

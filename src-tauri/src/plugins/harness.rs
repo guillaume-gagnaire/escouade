@@ -457,6 +457,50 @@ pub fn install_of(engine: EngineId) -> Install {
     install
 }
 
+/// The reason of the first range of `refused` (`HarnessDecl::unsupported`, GB-1) that `version` is below, in `lang`.
+pub fn unsupported_in(
+    refused: &[proto::UnsupportedDecl],
+    lang: crate::i18n::Lang,
+    version: &crate::engine::registry::Version,
+) -> Option<String> {
+    use crate::engine::registry::Version;
+    // A version of one number (`2026`) is that number and zeros: `Version::find` takes a dotted one alone.
+    let below = |b: &str| match b.contains('.') {
+        true => Version::parse(b),
+        false => Version::parse(&format!("{b}.0")),
+    };
+    refused
+        .iter()
+        .find(|r| *version < below(&r.below))
+        .map(|r| r.reason.get(lang.tag()))
+}
+
+/// What the manifest of the plugin of `engine` refuses (`unsupported`, GB-1): its harness's when it is plugged, else the
+/// manifest the app gives of that plugin, read once. Empty for a harness of no plugin of the app.
+pub fn unsupported_of(engine: EngineId) -> Vec<proto::UnsupportedDecl> {
+    let Some(plugin) = plugin_of_engine(engine) else {
+        return Vec::new();
+    };
+    if let Some(e) = plugged(plugin) {
+        return e.decl.unsupported.clone();
+    }
+    static READ: Mutex<Vec<(&'static str, Vec<proto::UnsupportedDecl>)>> = Mutex::new(Vec::new());
+    let mut read = READ.lock();
+    if let Some((_, u)) = read.iter().find(|(p, _)| *p == plugin) {
+        return u.clone();
+    }
+    let declared = super::builtin::manifest_text(plugin, "")
+        .and_then(|m| serde_json::from_str::<Value>(&m).ok())
+        .and_then(|m| {
+            serde_json::from_value::<proto::HarnessDecl>(m["contributes"]["harnesses"][0].clone())
+                .ok()
+        })
+        .map(|d| d.unsupported)
+        .unwrap_or_default();
+    read.push((plugin, declared.clone()));
+    declared
+}
+
 /// Starts an agent of the engine `name` through the harness of its plugin `plugin`; told when the plugin is off or not
 /// loaded (its session kept for the next message).
 pub fn spawn_plugged(
@@ -702,6 +746,11 @@ impl ProcessEngine {
     pub fn with_prepare(mut self, prepare: Prepare) -> Self {
         self.prepare = Some(prepare);
         self
+    }
+
+    /// The harness as its manifest declares it.
+    pub fn decl(&self) -> &proto::HarnessDecl {
+        &self.decl
     }
 
     /// The plugin it is served by.
@@ -1719,6 +1768,14 @@ impl Engine for ProcessEngine {
 
     fn tested(&self) -> Tested {
         self.tested
+    }
+    /// What its manifest refuses (`unsupported`, GB-1): the reason of the first range `version` is below.
+    fn unsupported_line(
+        &self,
+        lang: crate::i18n::Lang,
+        version: &crate::engine::registry::Version,
+    ) -> Option<String> {
+        unsupported_in(&self.decl.unsupported, lang, version)
     }
     fn oldest_reason(&self, lang: crate::i18n::Lang) -> String {
         let (name, oldest) = (self.name, self.tested.oldest);

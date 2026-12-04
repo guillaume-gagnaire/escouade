@@ -1285,3 +1285,62 @@ fn w04_a_fence_said_where_no_one_reads_it_no_longer_launches_a_third_party_in_a_
     forgot.fence_applied = true;
     assert!(check_launch("Minimal", true, None, &fence, false, None, &forgot).is_err());
 }
+
+/// GB-1 (ESC-17): the versions a manifest refuses (`unsupported`) are said by `ProcessEngine::unsupported_line`, with
+/// their reason in the app's language, the first range below which the version is; above them, nothing is said.
+#[test]
+fn the_versions_a_manifest_refuses_are_said_with_their_reason() {
+    let (rt, base) = minimal("gb1-unsupported", 0);
+    let mut decl = base.decl().clone();
+    decl.unsupported = serde_json::from_value(json!([
+        { "below": "2026", "reason": { "fr": "Un autre programme.", "en": "Another program." } },
+        { "below": "2026.10.22", "reason": "Too old a line." }
+    ]))
+    .unwrap();
+    let engine = ProcessEngine::new(rt.clone(), ID, decl);
+    let v = crate::engine::registry::Version::parse;
+    let (fr, en) = (crate::i18n::Lang::Fr, crate::i18n::Lang::En);
+    assert_eq!(
+        engine.unsupported_line(fr, &v("2.0.6")).as_deref(),
+        Some("Un autre programme.")
+    );
+    assert_eq!(
+        engine.unsupported_line(en, &v("2.0.6")).as_deref(),
+        Some("Another program.")
+    );
+    assert_eq!(
+        engine.unsupported_line(fr, &v("2026.1.5")).as_deref(),
+        Some("Too old a line.")
+    );
+    assert_eq!(engine.unsupported_line(en, &v("2026.12.02")), None);
+    // Its state: « not supported », with the reason, never « too old », whatever its tested range.
+    let (state, note) = crate::engine::registry::state_of(en, &engine, true, Some("2.0.6"), true);
+    assert_eq!(state, crate::engine::registry::EngineState::Unsupported);
+    assert_eq!(note.as_deref(), Some("Another program."));
+    // A manifest without it refuses nothing.
+    assert_eq!(base.unsupported_line(en, &v("0.0.1")), None);
+}
+
+/// GB-1 (ESC-17): `unsupported` is a field an app older than 2.3 does not know: its reader of a harness takes the
+/// manifest all the same (an unknown field is left aside), and the manifest of the plugin Cursor CLI keeps the
+/// Escouade it ran on (`escouade.min`).
+#[test]
+fn a_field_a_reader_does_not_know_is_left_aside_and_the_cursor_plugin_still_runs_on_2_2() {
+    let text = std::fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../plugins/cursor/escouade-plugin.json"),
+    )
+    .unwrap();
+    let m: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(m["escouade"]["min"], "2.2.0");
+    let mut h = m["contributes"]["harnesses"][0].clone();
+    // As an app of 2.2 reads it: a field after its time is one it does not know.
+    h["comesAfter"] = json!([{ "below": "9", "reason": "?" }]);
+    let decl: proto::HarnessDecl = serde_json::from_value(h).expect("an unknown field left aside");
+    assert_eq!(decl.unsupported.len(), 1);
+    assert_eq!(decl.unsupported[0].below, "2026");
+    let fr = decl.unsupported[0].reason.get("fr");
+    assert!(
+        fr.contains("Grok Build") && fr.contains("cursor-agent update --channel cursor"),
+        "{fr}"
+    );
+}

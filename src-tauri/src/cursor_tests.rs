@@ -519,7 +519,7 @@ async fn compact_typed_to_a_cursor_agent_is_refused_with_where_it_works() {
         .unwrap_err();
     assert_eq!(
         format!("{e:#}"),
-        "Cursor CLI ne compacte pas depuis Escouade : tape /summarize dans sa vue terminal."
+        "Cursor CLI (ancien) ne compacte pas depuis Escouade : tape /summarize dans sa vue terminal."
     );
     assert!(!h.items(&id).iter().any(|i| i["text"] == "/compact"));
     assert!(!h.agent(&id).status.is_active());
@@ -565,4 +565,154 @@ async fn a_cursor_agent_says_its_plugin_is_off_and_talks_again_once_it_is_on() {
             .unwrap();
     }
     wait_long(&h, &a, "its answer", 30, ended).await;
+}
+
+/// What `agent` says of Cursor CLI's state in `lang` for `account` (`registry::state_of_account`), its version read.
+async fn state_for(
+    h: &Harness,
+    account: &str,
+    lang: crate::i18n::Lang,
+) -> (crate::engine::registry::EngineState, Option<String>) {
+    use crate::engine::registry;
+    let settings = h.core.settings.read().clone();
+    let account = settings
+        .accounts
+        .iter()
+        .find(|a| a.id == account)
+        .unwrap()
+        .clone();
+    let harness = crate::engine::by_id(EngineId::CURSOR);
+    let program = crate::accounts::program(&account, &settings).expect("the fake agent");
+    let version = registry::version(harness, &program).await;
+    registry::state_of_account(
+        lang,
+        harness,
+        true,
+        version.as_deref(),
+        true,
+        &account,
+        &settings,
+    )
+}
+
+/// What an agent's start said: its error, else its conversation.
+async fn start_said(h: &Harness, id: &str) -> String {
+    match h.core.send_message(id, "bonjour".into(), vec![]).await {
+        Err(e) => format!("{e:#}"),
+        Ok(_) => {
+            tokio::time::sleep(Duration::from_secs(3)).await;
+            Value::Array(h.items(id)).to_string()
+        }
+    }
+}
+
+/// Says « not supported » with the reason and both ways out, never « too old » nor an update.
+fn grok_said(state: crate::engine::registry::EngineState, note: Option<&str>, lang: &str) {
+    assert_eq!(state, crate::engine::registry::EngineState::Unsupported);
+    let note = note.unwrap_or_default();
+    let (plugin, too_old) = if lang == "fr" {
+        ("Installe le plugin Grok Build", "trop ancien")
+    } else {
+        ("Install the Grok Build plugin", "too old")
+    };
+    assert!(
+        note.contains("Grok Build") && note.contains(plugin),
+        "{note}"
+    );
+    assert!(
+        note.contains("cursor-agent update --channel cursor"),
+        "{note}"
+    );
+    assert!(
+        !note.contains(too_old) && !note.contains("(agent update)"),
+        "{note}"
+    );
+}
+
+/// GB-1 (ESC-17): an `agent` passed to Grok Build answers its version (`2.0.6`): Cursor CLI is « not supported », with
+/// the reason and both ways (the plugin Grok Build, `cursor-agent update --channel cursor`), never « too old », no
+/// update offered; an agent of it starts nothing, its view in a terminal neither.
+#[tokio::test]
+async fn an_agent_passed_to_grok_build_is_said_not_supported_and_never_started() {
+    let h = harness("gb1-grok-version");
+    let log = h.dir.join("fake-cursor.jsonl");
+    std::env::set_var("FAKE_CURSOR_VERSION", "2.0.6");
+    std::env::set_var("FAKE_CURSOR_LOG", &log);
+    let (p, _) = h.project(false).await;
+    cursor_account(&h, &crate::engine::fake_cursor());
+    let (state, note) = state_for(&h, "principal-cursor", crate::i18n::Lang::Fr).await;
+    grok_said(state, note.as_deref(), "fr");
+    let (state, note) = state_for(&h, "principal-cursor", crate::i18n::Lang::En).await;
+    grok_said(state, note.as_deref(), "en");
+    // As the settings show it.
+    let shown = h.core.engines().await;
+    let cursor = shown.iter().find(|e| e.id == EngineId::CURSOR).unwrap();
+    assert_eq!(
+        cursor.state,
+        crate::engine::registry::EngineState::Unsupported
+    );
+    assert!(cursor
+        .note
+        .as_deref()
+        .unwrap_or_default()
+        .contains("Grok Build"));
+    // An agent of it: refused with the reason, nothing started.
+    let a = cursor_agent(&h, &p.id, "default").await;
+    let said = start_said(&h, &a).await;
+    assert!(said.contains("Grok Build"), "{said}");
+    assert!(!said.contains("trop ancien"), "{said}");
+    assert!(!h.agent(&a).status.is_active());
+    assert!(
+        !log.exists(),
+        "no agent launched: {:?}",
+        std::fs::read_to_string(&log)
+    );
+}
+
+/// GB-1 (ESC-17): an account whose configuration folder holds `grok-switch.json` is « not supported » alone, its file
+/// never read (a folder of that name says it as well); an `agent` 2026.12.02 without it is taken and runs.
+#[tokio::test]
+async fn a_folder_passed_to_grok_build_refuses_its_account_alone_and_a_new_cursor_stays_taken() {
+    let h = harness("gb1-grok-switch");
+    std::env::set_var("FAKE_CURSOR_VERSION", "2026.12.02-8b70b6c");
+    let (p, _) = h.project(false).await;
+    cursor_account(&h, &crate::engine::fake_cursor());
+    // An account of its own (by its key), its folder passed to Grok Build.
+    let id = key_account(&h, "Passé à Grok", Some("cle-essai-grok-0000000003")).await;
+    let switched = {
+        let settings = h.core.settings.read();
+        let a = settings.accounts.iter().find(|a| a.id == id).unwrap();
+        std::path::PathBuf::from(&a.config_dir)
+    };
+    assert!(!switched.as_os_str().is_empty());
+    // A folder, not a file: whatever it holds, only its being there counts.
+    std::fs::create_dir_all(switched.join("grok-switch.json")).unwrap();
+    let (state, note) = state_for(&h, &id, crate::i18n::Lang::Fr).await;
+    grok_said(state, note.as_deref(), "fr");
+    let (state, note) = state_for(&h, "principal-cursor", crate::i18n::Lang::Fr).await;
+    assert_eq!(
+        state,
+        crate::engine::registry::EngineState::Ready,
+        "{note:?}"
+    );
+    // Its agent is refused, said; the machine's runs.
+    let log = h.dir.join("fake-cursor.jsonl");
+    std::env::set_var("FAKE_CURSOR_LOG", &log);
+    let lost = agent_on(&h, &p.id, &id).await;
+    let said = start_said(&h, &lost).await;
+    assert!(said.contains("Grok Build"), "{said}");
+    assert!(
+        !log.exists(),
+        "no agent launched: {:?}",
+        std::fs::read_to_string(&log)
+    );
+    let a = agent_on(&h, &p.id, "principal-cursor").await;
+    h.core
+        .send_message(&a, "bonjour".into(), vec![])
+        .await
+        .unwrap();
+    wait_long(&h, &a, "its answer", 30, |h| {
+        texts(h, &a).iter().any(|t| t == "Cursor a reçu : bonjour")
+    })
+    .await;
 }

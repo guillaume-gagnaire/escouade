@@ -4687,8 +4687,8 @@ impl Core {
         crate::proxysecret::refuse_without_password(&settings)?;
         // Starting an agent is the gesture by which a harness described by anyone's plugin may be asked its version.
         engine::registry::gesture(harness.id());
-        // A version older than the tested ones is refused, with its reason.
-        engine::registry::check(harness, &program).await?;
+        // A version older than the tested ones is refused, with its reason; one another program answers too (GB-1).
+        engine::registry::check_account(harness, &program, &account, &settings).await?;
         // Read already by the check: kept with what its models say.
         let version = engine::registry::version(harness, &program)
             .await
@@ -5086,7 +5086,9 @@ impl Core {
         };
         let Some(program) = found else { return };
         // One older than the tested ones is not started, as an agent's is not.
-        if let Err(e) = engine::registry::check(harness, &program).await {
+        if let Err(e) =
+            engine::registry::check_account(harness, &program, &account, &settings).await
+        {
             log::info!("account {id}: models not read: {e:#}");
             return;
         }
@@ -5148,6 +5150,13 @@ impl Core {
         };
         let Some(program) = found else { return };
         let harness = crate::engine::by_id(account.engine);
+        // Never from a program that is another behind the harness's name (GB-1): it would be started.
+        if let Some(why) =
+            engine::registry::unsupported(harness, &program, account, &settings).await
+        {
+            log::info!("account {}: models not read: {why}", account.id);
+            return;
+        }
         // Read even from a version older than the tested ones (`registry::check`): `model/list`
         // reads and starts nothing, and the menu would say its list is being read for good.
         let version = engine::registry::version(harness, &program)
@@ -9262,6 +9271,12 @@ impl Core {
             let name = engine.command();
             anyhow!(tr!("{name} introuvable", "{name} not found"))
         })?;
+        // Never a program that is another behind the harness's name, nor a line it does not drive (GB-1).
+        if let Some(why) =
+            engine::registry::unsupported(engine, &program, &account, &settings).await
+        {
+            bail!(why);
+        }
         let env = [settings.claude_env(), accounts::launch_env(&account)].concat();
         self.before_claude(&account).await;
         let model = if engine.writer_takes_model() {
