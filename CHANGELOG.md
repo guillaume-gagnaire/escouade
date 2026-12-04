@@ -7,6 +7,7 @@ Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. 
 ## [Non publié]
 
 - Chaque bêta n’annonce plus que ce qui est nouveau depuis la précédente, dans la mise à jour, sur GitHub et sur Discord ; la version finale rassemble tout ce qu’elle apporte. Le journal a une section par bêta de la 2.3.
+- Publication : la chaîne de release passe à tauri-action 1.0 et garde les liens de téléchargement habituels dans la mise à jour intégrée ; le fichier de mise à jour des Mac porte désormais la version dans son nom.
 - Serveur d’équipe : l’écran « Overseer d’équipe » ouvre le fil de l’équipe. Chacun y écrit à l’Overseer d’équipe, qui répond dans le fil et y montre ses actions avec « Annuler ». Seul un administrateur lui donne une consigne durable, et l’active sur une machine de l’équipe depuis cet écran. Le fil se lit aussi depuis le téléphone.
 - Serveur d’équipe : l’app interroge beaucoup moins le serveur d’équipe et respecte ses refus « trop de requêtes ». Une équipe derrière le même accès Internet ne se fait plus bloquer, et prendre un ticket ou écrire au fil attend un instant au lieu d’échouer.
 - Réglages › Serveurs reprend la forme des autres pages : « Se connecter à un serveur » à droite du titre de la liste, le trousseau dit sous ce titre, et sans serveur, quelques mots sur ce qu’est un serveur avec le bouton juste à côté. Retirer un serveur se confirme sous sa ligne. Et chaque page des réglages commence à la même distance sous son titre.

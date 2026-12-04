@@ -7,6 +7,7 @@ To write an entry: one or two short sentences, for a human reader. What they can
 ## [Unreleased]
 
 - Each beta now announces only what is new since the previous one, in the update, on GitHub and on Discord; the final version gathers everything it brings. The changelog has a section for each beta of 2.3.
+- Publishing: the release pipeline moves to tauri-action 1.0 and keeps the usual download links in the in-app update; the Macs’ update file now carries the version in its name.
 - Team server: the “Team’s Overseer” screen opens the team’s thread. Anyone writes to the team’s Overseer there; it answers in the thread and shows its actions with “Undo”. Only an administrator gives it a durable instruction, and switches it on on a machine of the team from this screen. The thread can also be read from the phone.
 - Team server: the app asks the team server far less often and respects its “too many requests” refusals. A team behind the same Internet connection is no longer blocked, and taking a ticket or writing to the thread waits a moment instead of failing.
 - Settings › Servers now looks like the other pages: “Connect to a server” on the right of the list’s title, the keychain said under that title, and with no server, a few words on what a server is with the button right beside them. Removing a server is confirmed under its row. And every page of the settings starts at the same distance under its title.

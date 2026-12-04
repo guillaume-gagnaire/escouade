@@ -6,6 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { REQUIRED, problems } from './release-check.mjs';
+import { relink } from './release-links.mjs';
 
 const TAG = 'v1.7.7';
 const BASE = `https://github.com/guillaume-gagnaire/escouade/releases/download/${TAG}`;
@@ -23,10 +24,10 @@ function latestJson() {
       'linux-x86_64-deb': entry('Escouade_1.7.7_amd64.deb'),
       'windows-x86_64': entry('Escouade_1.7.7_x64-setup.exe'),
       'windows-x86_64-nsis': entry('Escouade_1.7.7_x64-setup.exe'),
-      'darwin-aarch64': entry('Escouade_universal.app.tar.gz'),
-      'darwin-x86_64': entry('Escouade_universal.app.tar.gz'),
-      'darwin-aarch64-app': entry('Escouade_universal.app.tar.gz'),
-      'darwin-x86_64-app': entry('Escouade_universal.app.tar.gz'),
+      'darwin-aarch64': entry('Escouade_1.7.7_universal.app.tar.gz'),
+      'darwin-x86_64': entry('Escouade_1.7.7_universal.app.tar.gz'),
+      'darwin-aarch64-app': entry('Escouade_1.7.7_universal.app.tar.gz'),
+      'darwin-x86_64-app': entry('Escouade_1.7.7_universal.app.tar.gz'),
     } as Record<string, { signature: string; url: string }>,
   };
 }
@@ -42,8 +43,8 @@ function assetList() {
     asset('Escouade_1.7.7_universal.dmg'),
     asset('Escouade_1.7.7_x64-setup.exe'),
     asset('Escouade_1.7.7_x64-setup.exe.sig'),
-    asset('Escouade_universal.app.tar.gz'),
-    asset('Escouade_universal.app.tar.gz.sig'),
+    asset('Escouade_1.7.7_universal.app.tar.gz'),
+    asset('Escouade_1.7.7_universal.app.tar.gz.sig'),
     asset('latest.json'),
   ];
 }
@@ -116,10 +117,10 @@ describe('release check', () => {
   });
 
   it('refuses a file still being uploaded', () => {
-    const assets = assetList().map((a) => (a.name === 'Escouade_universal.app.tar.gz' ? { ...a, state: 'starter' } : a));
+    const assets = assetList().map((a) => (a.name === 'Escouade_1.7.7_universal.app.tar.gz' ? { ...a, state: 'starter' } : a));
     const found = problems(latestJson(), assets, TAG);
     expect(found.length).toBeGreaterThan(0);
-    expect(found.every((f) => f.includes('Escouade_universal.app.tar.gz'))).toBe(true);
+    expect(found.every((f) => f.includes('Escouade_1.7.7_universal.app.tar.gz'))).toBe(true);
     expect(found[0]).toContain('starter');
   });
 
@@ -133,7 +134,7 @@ describe('release check', () => {
   it('refuses a link under another tag, such as the untagged one of a draft', () => {
     const latest = latestJson();
     latest.platforms['darwin-aarch64'].url =
-      'https://github.com/guillaume-gagnaire/escouade/releases/download/untagged-0123abcd/Escouade_universal.app.tar.gz';
+      'https://github.com/guillaume-gagnaire/escouade/releases/download/untagged-0123abcd/Escouade_1.7.7_universal.app.tar.gz';
     const found = problems(latest, assetList(), TAG);
     expect(found).toHaveLength(1);
     expect(found[0]).toContain('darwin-aarch64');
@@ -200,5 +201,88 @@ describe('release check command', () => {
     expect(errors).toHaveLength(2);
     expect(result.stdout).toContain('darwin-x86_64');
     expect(result.stdout).toContain('windows-x86_64');
+  });
+});
+
+// tauri-action 1.0: the links of latest.json are the API addresses of the files, by asset id, and the .app.tar.gz has the version.
+describe('a latest.json of tauri-action 1.0', () => {
+  const REPO = 'guillaume-gagnaire/escouade';
+  const withIds = () => assetList().map((a, i) => ({ ...a, id: 1000 + i }));
+  function latestOfOneZero() {
+    const latest = latestJson();
+    const ids = new Map(withIds().map((a) => [a.name, a.id]));
+    for (const p of Object.values(latest.platforms)) {
+      p.url = `https://api.github.com/repos/${REPO}/releases/assets/${ids.get(decodeURIComponent(p.url.split('/').pop() as string))}`;
+    }
+    return latest;
+  }
+
+  it('is refused as it is: its links are not download links', () => {
+    const found = problems(latestOfOneZero(), withIds(), TAG);
+    expect(found).toHaveLength(Object.keys(latestJson().platforms).length);
+    expect(found.every((f) => f.includes('releases/download'))).toBe(true);
+  });
+
+  it('is accepted once its links are put back to the download ones', () => {
+    const { latest, problems: lost } = relink(latestOfOneZero(), withIds(), TAG);
+    expect(lost).toEqual([]);
+    expect(latest.platforms['darwin-aarch64'].url).toBe(`https://github.com/${REPO}/releases/download/${TAG}/Escouade_1.7.7_universal.app.tar.gz`);
+    expect(latest.platforms['windows-x86_64'].url).toBe(`${BASE}/Escouade_1.7.7_x64-setup.exe`);
+    expect(problems(latest, withIds(), TAG)).toEqual([]);
+  });
+
+  it('keeps the signatures, the notes and the version, and leaves a link already a download one', () => {
+    const one = latestOfOneZero();
+    one.platforms['linux-x86_64-deb'].url = `${BASE}/Escouade_1.7.7_amd64.deb`;
+    const { latest } = relink(one, withIds(), TAG);
+    expect(latest.version).toBe('1.7.7');
+    expect(latest.notes).toBe('Notes.');
+    expect(latest.platforms['windows-x86_64'].signature).toBe(one.platforms['windows-x86_64'].signature);
+    expect(latest.platforms['linux-x86_64-deb'].url).toBe(`${BASE}/Escouade_1.7.7_amd64.deb`);
+  });
+
+  it('writes a file name with a space or an accent as a link', () => {
+    const one = latestOfOneZero();
+    const assets = [...withIds(), { id: 7, name: 'Escouade é 1.7.7.exe', state: 'uploaded', size: 10 }];
+    one.platforms['windows-x86_64'].url = `https://api.github.com/repos/${REPO}/releases/assets/7`;
+    const { latest } = relink(one, assets, TAG);
+    expect(latest.platforms['windows-x86_64'].url).toBe(`${BASE}/Escouade%20%C3%A9%201.7.7.exe`);
+    expect(problems(latest, assets, TAG)).toEqual([]);
+  });
+
+  it('says a link by id that names no file of the release, and leaves it', () => {
+    const one = latestOfOneZero();
+    one.platforms['windows-x86_64'].url = `https://api.github.com/repos/${REPO}/releases/assets/424242`;
+    const { latest, problems: lost } = relink(one, withIds(), TAG);
+    expect(lost).toHaveLength(1);
+    expect(lost[0]).toContain('windows-x86_64');
+    expect(latest.platforms['windows-x86_64'].url).toBe(one.platforms['windows-x86_64'].url);
+  });
+
+  describe('by the command', () => {
+    const script = path.join(path.dirname(fileURLToPath(import.meta.url)), 'release-links.mjs');
+    function run(latest: unknown, assets: unknown) {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ccm-release-links-'));
+      const latestFile = path.join(dir, 'latest.json');
+      const assetsFile = path.join(dir, 'assets.json');
+      fs.writeFileSync(latestFile, JSON.stringify(latest));
+      fs.writeFileSync(assetsFile, JSON.stringify(assets));
+      const result = spawnSync(process.execPath, [script, latestFile, assetsFile, TAG], { encoding: 'utf8' });
+      return { result, written: JSON.parse(fs.readFileSync(latestFile, 'utf8')) };
+    }
+
+    it('rewrites latest.json in place, which release-check then accepts', () => {
+      const { result, written } = run(latestOfOneZero(), withIds());
+      expect(result.status).toBe(0);
+      expect(problems(written, withIds(), TAG)).toEqual([]);
+    });
+
+    it('prints a workflow error and exits 1 for a link by id it cannot place', () => {
+      const one = latestOfOneZero();
+      one.platforms['darwin-aarch64'].url = `https://api.github.com/repos/${REPO}/releases/assets/424242`;
+      const { result } = run(one, withIds());
+      expect(result.status).toBe(1);
+      expect(result.stdout).toContain('::error::darwin-aarch64');
+    });
   });
 });

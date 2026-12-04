@@ -132,6 +132,24 @@ describe('the Apple secrets (SEC-18)', () => {
   });
 });
 
+describe('tauri-action 1.0 (ESC-47)', () => {
+  it('uploads latest.json by its new name, and its links are put back to download links before the check', () => {
+    const text = workflow('release.yml');
+    expect(text).not.toContain('includeUpdaterJson');
+    const uses = text.match(/tauri-apps\/tauri-action@[0-9a-f]{40} # action-v[\w.]+/g) ?? [];
+    expect(uses).toHaveLength(2);
+    expect(uses.every((u) => u.endsWith('action-v1.0.0'))).toBe(true);
+    for (const s of steps(text, 'build').filter((x) => x.body.includes('tauri-apps/tauri-action@'))) {
+      expect(s.body).toContain('uploadUpdaterJson: true');
+      expect(s.body).not.toContain('tagName');
+    }
+    const publish = steps(text, 'publish').find((s) => s.body.includes('release-check.mjs'))!.body;
+    expect(publish.indexOf('node scripts/release-links.mjs')).toBeGreaterThan(-1);
+    expect(publish.indexOf('node scripts/release-links.mjs')).toBeLessThan(publish.indexOf('uploads.github.com'));
+    expect(publish.indexOf('uploads.github.com')).toBeLessThan(publish.indexOf('node scripts/release-check.mjs'));
+  });
+});
+
 describe('the advisories of the store and the site (SEC-04)', () => {
   const text = workflow('advisories.yml');
 
