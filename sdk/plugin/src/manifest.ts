@@ -50,6 +50,13 @@ export interface Manifest {
       id: string;
       /** One text, or a text by language (`en` first, then `fr`). */
       name?: string | Record<string, string>;
+      /** Versions of its program refused whatever `tested` says, each with why: another program behind the same name. Said as « not supported », never « too old », no update offered, never started (Escouade 2.3 and later: an older one ignores it). */
+      unsupported?: Array<{
+        /** The first version taken again: every version before it is refused (`2026`). */
+        below: string;
+        /** One text, or a text by language (`en` first, then `fr`). */
+        reason: string | Record<string, string>;
+      }>;
     }>;
     /** Launch environments: the up, ls, down and destroy of a worktree. */
     launchEnvironments?: Array<{

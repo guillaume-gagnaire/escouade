@@ -3089,6 +3089,125 @@
         "permissions.network[5] host"
       ],
       "ignored": []
+    },
+    {
+      "name": "a harness refuses the versions of another program behind its name, each with its reason (GB-1, ESC-17)",
+      "manifest": {
+        "id": "dev.exemple.outil",
+        "name": "Outil",
+        "version": "1.0.0",
+        "escouade": {
+          "api": "1",
+          "min": "2.2.0"
+        },
+        "contributes": {
+          "harnesses": [
+            {
+              "id": "outil",
+              "name": "Outil",
+              "locate": {
+                "names": ["outil"]
+              },
+              "unsupported": [
+                {
+                  "below": "2026",
+                  "reason": {
+                    "fr": "Ton `outil` lance maintenant un autre programme.",
+                    "en": "Your `outil` now runs another program."
+                  }
+                },
+                {
+                  "below": "2026.10.22",
+                  "reason": "Too old a line."
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "errors": [],
+      "ignored": []
+    },
+    {
+      "name": "the versions a harness refuses are a list (GB-1, ESC-17)",
+      "manifest": {
+        "id": "dev.exemple.outil",
+        "name": "Outil",
+        "version": "1.0.0",
+        "escouade": {
+          "api": "1",
+          "min": "2.2.0"
+        },
+        "contributes": {
+          "harnesses": [
+            {
+              "id": "outil",
+              "name": "Outil",
+              "locate": {
+                "names": ["outil"]
+              },
+              "unsupported": {
+                "below": "2026"
+              }
+            }
+          ]
+        }
+      },
+      "errors": ["contributes.harnesses[0].unsupported type"],
+      "ignored": []
+    },
+    {
+      "name": "each version a harness refuses has a version below which, and its reason, a text (GB-1, ESC-17)",
+      "manifest": {
+        "id": "dev.exemple.outil",
+        "name": "Outil",
+        "version": "1.0.0",
+        "escouade": {
+          "api": "1",
+          "min": "2.2.0"
+        },
+        "contributes": {
+          "harnesses": [
+            {
+              "id": "outil",
+              "name": "Outil",
+              "locate": {
+                "names": ["outil"]
+              },
+              "unsupported": [
+                "2026",
+                {},
+                {
+                  "below": "2.x",
+                  "reason": ""
+                },
+                {
+                  "below": 2026,
+                  "reason": {
+                    "de": "Nein"
+                  }
+                },
+                {
+                  "below": "2026.1.2.3",
+                  "reason": 7
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "errors": [
+        "contributes.harnesses[0].unsupported[0] type",
+        "contributes.harnesses[0].unsupported[1].below required",
+        "contributes.harnesses[0].unsupported[1].reason required",
+        "contributes.harnesses[0].unsupported[2].below version",
+        "contributes.harnesses[0].unsupported[2].reason empty",
+        "contributes.harnesses[0].unsupported[3].below type",
+        "contributes.harnesses[0].unsupported[3].reason empty",
+        "contributes.harnesses[0].unsupported[4].below version",
+        "contributes.harnesses[0].unsupported[4].reason type"
+      ],
+      "ignored": []
     }
   ],
   "hosts": {

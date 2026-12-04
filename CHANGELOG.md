@@ -6,6 +6,7 @@ Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. 
 
 ## [Non publié]
 
+- Serveur d’équipe : l’app connaît chaque membre de l’équipe, son nom, son rôle et ses appareils (poste, téléphone ou serveur) avec le jour de leur dernier passage, et un administrateur change un rôle. Le dernier administrateur garde le sien, et l’app dit pourquoi. La page Équipe viendra le montrer.
 - Dépendances à jour : ONNX Runtime pour Rust (ort 2.0.0-rc.15), qui fait parler la voix locale et calcule les vecteurs de la mémoire, et les correctifs de rmcp, hyper, zip et d’autres. Sous Linux et sur les Mac Intel, la voix locale charge toujours l’ONNX Runtime 1.23.2 livré avec l’app.
 - Serveur d’équipe : partager un projet avec l’équipe tient en un geste dans le cœur. Un aperçu donne l’adresse lue des remotes, ce qui part, le nombre de membres et ce qui bloque ; puis les quatre étapes s’enchaînent et reprennent là où elles se sont arrêtées. Le bouton « Partager » de la fenêtre suit.
 - Plugins de harness : un harness décrit par ACP qui demande une connexion (comme Grok Build) se connecte avec la clé d’API du compte ou la connexion gardée sur la machine ; sinon l’agent dit « Connecte ce compte » au lieu d’échouer sans raison.

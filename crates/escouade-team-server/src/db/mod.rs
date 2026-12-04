@@ -53,6 +53,9 @@ pub struct Device {
     pub role: Role,
     pub created_at: i64,
     pub revoked_at: Option<i64>,
+    /// The day it last opened a session (TU-2): seconds since the epoch at midnight UTC, the day alone. None before
+    /// its first session since the server kept it.
+    pub seen_at: Option<i64>,
 }
 
 /// What a stream entry is, for the server: an MLS commit (ordered by epoch, the first one wins: the team's group in the
@@ -740,6 +743,8 @@ pub trait Store: Send + Sync {
     /// Sets the role of a device of `team` on the server; false if it is not one. The last administrator not revoked
     /// is never made a member (`LastAdmin`).
     async fn set_role(&self, team: Id, device: Id, role: Role) -> Result<bool>;
+    /// Notes the day a device opened a session (TU-2): `day` is midnight UTC, kept only when later than the one kept.
+    async fn seen(&self, device: Id, day: i64) -> Result<()>;
     /// The team's tokens used again after their first use.
     async fn token_alerts(&self, team: Id) -> Result<Vec<TokenAlert>>;
     /// Forgets the used tokens whose time is over.

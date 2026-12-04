@@ -423,6 +423,16 @@ pub trait Engine: Send + Sync {
     ) -> Option<String> {
         None
     }
+    /// Why it is refused for `account` whatever its version, in `lang`: what its configuration folder holds says another
+    /// program runs behind its name there (Cursor CLI's `agent` passed to Grok Build, GB-1). None for the others.
+    fn unsupported_for(
+        &self,
+        _lang: crate::i18n::Lang,
+        _account: &crate::model::Account,
+        _settings: &crate::model::Settings,
+    ) -> Option<String> {
+        None
+    }
     /// Why a version older than `tested().oldest` is refused, in `lang`.
     fn oldest_reason(&self, lang: crate::i18n::Lang) -> String;
     /// The command that updates it, as the refusal tells it.

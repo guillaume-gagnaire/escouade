@@ -1,6 +1,8 @@
-# Cursor CLI
+# Cursor CLI (legacy)
 
-This plugin makes Cursor CLI a harness of Escouade, over ACP. Your agents run on your machine’s `agent`, with your Cursor account, and their conversation shows in Escouade: replies and reasoning live, tools with their diffs, permission, question and plan cards, tasks and subagents.
+Cursor became Grok Build (announced on 30 November 2026): Grok Build’s CLI (`grok`) is served by the Grok Build plugin. This plugin keeps the legacy Cursor CLI (`agent`), still published, with no end date announced.
+
+This plugin makes the legacy Cursor CLI a harness of Escouade, over ACP. Your agents run on your machine’s `agent`, with your Cursor account, and their conversation shows in Escouade: replies and reasoning live, tools with their diffs, permission, question and plan cards, tasks and subagents.
 
 It is for anyone with a Cursor account, Free included.
 
@@ -8,6 +10,7 @@ It is for anyone with a Cursor account, Free included.
 
 - Cursor CLI installed on the machine (tried with 2026.10.22), signed in by `agent login`.
 - A Cursor CLI account added in Settings › Accounts and harnesses: this machine’s account, or another one by its API key.
+- An `agent` still Cursor CLI. Once passed to Grok Build (`cursor-agent update --channel grok`), it is said “Not supported” and never started: install the Grok Build plugin, or go back to Cursor CLI with `cursor-agent update --channel cursor`.
 
 ## What it can do
 

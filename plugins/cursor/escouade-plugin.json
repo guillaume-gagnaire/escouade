@@ -1,11 +1,11 @@
 {
   "$schema": "https://escouade.dev/schemas/plugin-1.json",
   "id": "dev.escouade.cursor-cli",
-  "name": "Cursor CLI",
-  "version": "2.2.5",
+  "name": { "fr": "Cursor CLI (ancien)", "en": "Cursor CLI (legacy)" },
+  "version": "2.2.6",
   "description": {
-    "fr": "Cursor CLI comme harness, par ACP : la conversation, sa vue terminal, les permissions, les modèles et l'usage du compte.",
-    "en": "Cursor CLI as a harness, over ACP: the conversation, its terminal view, permissions, models and the account's usage."
+    "fr": "L'ancien Cursor CLI (`agent`) comme harness, par ACP : Cursor est devenu Grok Build, dont le plugin Grok Build sert le CLI. La conversation, sa vue terminal, les permissions, les modèles et l'usage du compte.",
+    "en": "The legacy Cursor CLI (`agent`) as a harness, over ACP: Cursor became Grok Build, whose CLI the Grok Build plugin serves. The conversation, its terminal view, permissions, models and the account's usage."
   },
   "author": {
     "name": "Escouade",
@@ -24,12 +24,21 @@
     "harnesses": [
       {
         "id": "cursor",
-        "name": "Cursor CLI",
+        "name": "Cursor CLI (legacy)",
         "speaker": "Cursor",
         "writer": "Cursor (Auto)",
         "locate": { "names": ["agent"] },
         "versionArgs": ["--version"],
         "tested": { "oldest": "2026.10.22", "newest": "2026.10.22" },
+        "unsupported": [
+          {
+            "below": "2026",
+            "reason": {
+              "fr": "Ton `agent` lance maintenant Grok Build. Installe le plugin Grok Build, ou reviens à Cursor CLI : `cursor-agent update --channel cursor`.",
+              "en": "Your `agent` now runs Grok Build. Install the Grok Build plugin, or go back to Cursor CLI: `cursor-agent update --channel cursor`."
+            }
+          }
+        ],
         "caps": {
           "modes": ["default", "plan", "acceptEdits", "bypassPermissions"],
           "effort": true,

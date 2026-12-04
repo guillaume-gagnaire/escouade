@@ -75,7 +75,7 @@ fn a_link_is_read_pasted_or_opened_and_shown_as_a_qr_code() {
     assert!(svg.contains("<svg") && svg.contains("#000000"));
 }
 
-async fn server() -> (
+pub(crate) async fn server() -> (
     Arc<escouade_team_server::Server>,
     String,
     tokio::task::JoinHandle<()>,
@@ -114,7 +114,7 @@ pub(crate) async fn let_in(inviter: &Teams, invitee: &Teams, id: &str) {
     assert!(joined.join_words.is_empty());
 }
 
-fn teams(root: &std::path::Path, store: Arc<dyn SecretStore>) -> Arc<Teams> {
+pub(crate) fn teams(root: &std::path::Path, store: Arc<dyn SecretStore>) -> Arc<Teams> {
     Arc::new(Teams::open(
         root.to_path_buf(),
         store,

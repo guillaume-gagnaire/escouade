@@ -179,6 +179,10 @@ pub struct DeviceInfo {
     /// A live connection of it is open now (TS-15). Absent from a server of before: false.
     #[serde(default)]
     pub online: bool,
+    /// The day it last opened a session (TU-2): seconds since the epoch at midnight UTC. Absent before its first
+    /// session since the server kept it, and from a server of before.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seen: Option<i64>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]

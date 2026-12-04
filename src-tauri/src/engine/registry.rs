@@ -367,6 +367,24 @@ pub fn state_of(
     (state, None)
 }
 
+/// `state_of` for `account` (GB-1): refused first for what its configuration folder says (`Engine::unsupported_for`).
+pub fn state_of_account(
+    lang: Lang,
+    engine: &dyn Engine,
+    found: bool,
+    version: Option<&str>,
+    connected: bool,
+    account: &crate::model::Account,
+    settings: &crate::model::Settings,
+) -> (EngineState, Option<String>) {
+    if found {
+        if let Some(why) = engine.unsupported_for(lang, account, settings) {
+            return (EngineState::Unsupported, Some(why));
+        }
+    }
+    state_of(lang, engine, found, version, connected)
+}
+
 /// Refused, in `lang`: the version `found` of `engine` is older than the tested ones.
 pub fn too_old(lang: Lang, engine: &dyn Engine, found: &str) -> String {
     let (name, oldest) = (engine.name(), engine.tested().oldest);
@@ -479,6 +497,40 @@ pub async fn check(engine: &dyn Engine, program: &Program) -> anyhow::Result<()>
         }
         _ => Ok(()),
     }
+}
+
+/// `check` for `account` (GB-1): refused first, without asking its program anything, for what its configuration folder
+/// says (`Engine::unsupported_for`).
+pub async fn check_account(
+    engine: &dyn Engine,
+    program: &Program,
+    account: &crate::model::Account,
+    settings: &crate::model::Settings,
+) -> anyhow::Result<()> {
+    if let Some(why) = engine.unsupported_for(i18n::ui(), account, settings) {
+        return Err(anyhow::anyhow!(why));
+    }
+    check(engine, program).await
+}
+
+/// Why `program` is never started for `account`, whatever the tested range (GB-1): its folder says another program
+/// answers to the harness's name (`Engine::unsupported_for`), or its version is of a line Escouade does not drive
+/// (`Engine::unsupported_line`). What a version older than the tested ones says is `check`'s alone.
+pub async fn unsupported(
+    engine: &dyn Engine,
+    program: &Program,
+    account: &crate::model::Account,
+    settings: &crate::model::Settings,
+) -> Option<String> {
+    let lang = i18n::ui();
+    if let Some(why) = engine.unsupported_for(lang, account, settings) {
+        return Some(why);
+    }
+    version(engine, program)
+        .await
+        .as_deref()
+        .and_then(Version::find)
+        .and_then(|v| engine.unsupported_line(lang, &v))
 }
 
 #[cfg(test)]

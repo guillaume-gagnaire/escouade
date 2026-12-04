@@ -223,7 +223,7 @@ test.describe('a Cursor account added by its API key', () => {
     await page.getByRole('button', { name: 'Réglages (Ctrl+,)' }).click();
     const dialog = page.getByRole('dialog', { name: 'Réglages' });
     await openSettingsPage(dialog, 'Comptes et harness');
-    await dialog.getByRole('button', { name: 'Ajouter un compte Cursor CLI…' }).click();
+    await dialog.getByRole('button', { name: 'Ajouter un compte Cursor CLI (ancien)…' }).click();
     const modal = page.getByRole('dialog', { name: 'Ajouter un compte Cursor CLI' });
     // The machine's is there already: a new one, by its key.
     await expect(modal.getByRole('radio', { name: /Un nouveau compte/ })).toBeChecked();
@@ -234,7 +234,7 @@ test.describe('a Cursor account added by its API key', () => {
     const team = settings.getByRole('list', { name: 'Comptes Cursor CLI' }).getByRole('listitem', { name: 'Équipe' });
     await expect(team).toContainText('Connecté · clé …abcd');
     await expect(team.getByRole('button', { name: 'Changer la clé…' })).toBeVisible();
-    await expect(team.getByRole('button', { name: 'Usage sur cursor.com' })).toBeVisible();
+    await expect(team.getByRole('button', { name: 'Usage sur grok.com' })).toBeVisible();
     // Nothing of it in the settings' file.
     expect(fs.readFileSync(path.join(app.data, 'settings.json'), 'utf8')).not.toContain('cle-essai');
     // The machine's account off: new Cursor agents go to the key's.
@@ -313,7 +313,7 @@ test.describe('« Vue Cursor CLI » (ESC-49)', () => {
     expect(fs.existsSync(rule)).toBe(true);
 
     // Its question about the folder, in amber, answered in the terminal; then the band of its limited following.
-    await expect(view.getByRole('status')).toContainText('Cursor CLI demande s’il peut faire confiance au dossier de l’agent.');
+    await expect(view.getByRole('status')).toContainText('Cursor CLI (ancien) demande s’il peut faire confiance au dossier de l’agent.');
     await view.locator('.xterm').click();
     await page.keyboard.press('a');
     const note = view.getByRole('note');

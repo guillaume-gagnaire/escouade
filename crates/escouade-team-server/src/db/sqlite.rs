@@ -25,7 +25,8 @@ CREATE TABLE IF NOT EXISTS devices (
     public_key BLOB NOT NULL UNIQUE,
     role TEXT NOT NULL,
     created_at INTEGER NOT NULL,
-    revoked_at INTEGER
+    revoked_at INTEGER,
+    seen_at INTEGER
 );
 CREATE INDEX IF NOT EXISTS devices_team ON devices(team_id);
 CREATE TABLE IF NOT EXISTS tokens (
@@ -355,8 +356,16 @@ fn id_of(v: Vec<u8>) -> Result<Id> {
         .map_err(|_| backend("an id of the wrong length"))
 }
 
-/// A row of `devices`: id, team, key, role, created, revoked.
-type DeviceRow = (Vec<u8>, Vec<u8>, Vec<u8>, String, i64, Option<i64>);
+/// A row of `devices`: id, team, key, role, created, revoked, seen.
+type DeviceRow = (
+    Vec<u8>,
+    Vec<u8>,
+    Vec<u8>,
+    String,
+    i64,
+    Option<i64>,
+    Option<i64>,
+);
 
 fn device_row(row: &rusqlite::Row) -> rusqlite::Result<DeviceRow> {
     Ok((
@@ -366,6 +375,7 @@ fn device_row(row: &rusqlite::Row) -> rusqlite::Result<DeviceRow> {
         row.get(3)?,
         row.get(4)?,
         row.get(5)?,
+        row.get(6)?,
     ))
 }
 
@@ -380,10 +390,11 @@ fn to_device(r: DeviceRow) -> Result<Device> {
         role: Role::parse(&r.3),
         created_at: r.4,
         revoked_at: r.5,
+        seen_at: r.6,
     })
 }
 
-const DEVICE_COLUMNS: &str = "id, team_id, public_key, role, created_at, revoked_at";
+const DEVICE_COLUMNS: &str = "id, team_id, public_key, role, created_at, revoked_at, seen_at";
 
 impl Sqlite {
     pub fn open(path: &Path) -> Result<Self> {
@@ -509,6 +520,8 @@ impl Store for Sqlite {
                 ("team_entries", "voided", "INTEGER NOT NULL DEFAULT 0"),
                 ("projects", "reserved", "INTEGER NOT NULL DEFAULT 0"),
                 ("project_entries", "voided", "INTEGER NOT NULL DEFAULT 0"),
+                // A base made before the last passage of a device (TU-2).
+                ("devices", "seen_at", "INTEGER"),
             ] {
                 let has: bool = c
                     .prepare(&format!("SELECT 1 FROM pragma_table_info('{table}') WHERE name = ?1"))?
@@ -646,6 +659,7 @@ impl Store for Sqlite {
                 role,
                 created_at: now,
                 revoked_at: None,
+                seen_at: None,
             }, TokenKind::from_code(kind)))
         })
         .await
@@ -710,6 +724,17 @@ impl Store for Sqlite {
             )?;
             tx.commit()?;
             Ok(true)
+        })
+        .await
+    }
+
+    async fn seen(&self, device: Id, day: i64) -> Result<()> {
+        self.run(move |c| {
+            c.execute(
+                "UPDATE devices SET seen_at = ?2 WHERE id = ?1 AND (seen_at IS NULL OR seen_at < ?2)",
+                params![device.as_slice(), day],
+            )?;
+            Ok(())
         })
         .await
     }
@@ -1778,6 +1803,46 @@ mod tests {
         assert!(!gone);
         // Again: nothing to do.
         store.migrate().await.unwrap();
+    }
+
+    /// TU-2: a base from before the last passage gets its column; a day kept never goes back, a later one replaces it.
+    #[tokio::test]
+    async fn the_last_passage_is_a_day_that_only_moves_on() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Sqlite::open(&dir.path().join("team.db")).unwrap();
+        let (team, device) = ([1u8; 16], [2u8; 16]);
+        store
+            .run(move |c| {
+                c.execute_batch(
+                    "CREATE TABLE teams (id BLOB PRIMARY KEY, created_at INTEGER NOT NULL, seq INTEGER NOT NULL DEFAULT 0,
+                        commits INTEGER NOT NULL DEFAULT 0, stored INTEGER NOT NULL DEFAULT 0);
+                     CREATE TABLE devices (id BLOB PRIMARY KEY, team_id BLOB NOT NULL REFERENCES teams(id),
+                        public_key BLOB NOT NULL UNIQUE, role TEXT NOT NULL, created_at INTEGER NOT NULL,
+                        revoked_at INTEGER);",
+                )?;
+                c.execute(
+                    "INSERT INTO teams (id, created_at) VALUES (?1, 0)",
+                    [team.as_slice()],
+                )?;
+                c.execute(
+                    "INSERT INTO devices VALUES (?1, ?2, ?3, 'admin', 0, NULL)",
+                    params![device.as_slice(), team.as_slice(), [3u8; 32].as_slice()],
+                )?;
+                Ok(())
+            })
+            .await
+            .unwrap();
+        store.migrate().await.unwrap();
+        assert_eq!(store.device(device).await.unwrap().unwrap().seen_at, None);
+        store.seen(device, 2 * 86_400).await.unwrap();
+        store.seen(device, 86_400).await.unwrap();
+        assert_eq!(
+            store.device(device).await.unwrap().unwrap().seen_at,
+            Some(2 * 86_400)
+        );
+        store.seen(device, 3 * 86_400).await.unwrap();
+        let all = store.devices(team).await.unwrap();
+        assert_eq!(all[0].seen_at, Some(3 * 86_400));
     }
 
     /// A project holds `MAX_CLAIMS` claims at most (TS-18): one more ticket is refused, one held already is still

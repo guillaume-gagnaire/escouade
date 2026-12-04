@@ -4,6 +4,9 @@ Les messages ci-dessous sont ceux qu’Escouade et le plugin affichent, mot pour
 
 ## L’agent ne démarre pas
 
+**« Ton `agent` lance maintenant Grok Build. Installe le plugin Grok Build, ou reviens à Cursor CLI : `cursor-agent update --channel cursor`. »**
+Ton `agent` répond une version de Grok Build (`2.x`), ou le dossier de configuration de ce compte (le compte de la machine : `~/.cursor`) contient `grok-switch.json`, que laisse `cursor-agent update --channel grok`. Escouade ne lit pas ce fichier : il regarde seulement s’il est là. Cursor CLI est dit « Non pris en charge » et ses agents ne démarrent pas : lancé, le CLI de Grok ne séparerait pas les comptes. `agent update` n’y remettrait pas Cursor.
+
 **« Cursor CLI introuvable. Installe-le ou indique son chemin dans les réglages. »**
 Escouade n’a pas trouvé `agent`. Installe Cursor CLI (voir l’onglet Installer), ou donne le chemin de son exécutable dans Réglages › Comptes et harness.
 

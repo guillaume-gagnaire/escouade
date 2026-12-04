@@ -11,6 +11,8 @@ Install it with its script:
 
 Then sign it in, in a terminal: `agent login`. Escouade finds it in the `PATH`, and on Windows in `%LOCALAPPDATA%\cursor-agent` even when it isn’t in the `PATH`. Settings › Accounts and harnesses shows the executable found and its version. The plugin was tried with Cursor CLI 2026.10.22. `agent update` updates it.
 
+Cursor became Grok Build: this plugin serves the legacy Cursor CLI, `agent`’s. If your `agent` moved to Grok Build’s CLI (`cursor-agent update --channel grok`), Escouade says it is “Not supported” and never starts it: install the Grok Build plugin, or go back to Cursor CLI with `cursor-agent update --channel cursor`.
+
 ## 2. Install the plugin
 
 1. Open the Plugins view: the puzzle-piece icon in the projects bar, or Settings › Plugins.
@@ -38,4 +40,4 @@ The sign-in of `agent login` is the machine’s: a configuration folder doesn’
 - **The machine’s sign-in** stays Cursor’s. Escouade doesn’t read it.
 - **Each agent** has its own Cursor configuration folder (`CURSOR_CONFIG_DIR`), removed with it: its rules, its model and its sessions are kept there, never in your Cursor config.
 
-Cursor doesn’t tell its month’s usage: the link to cursor.com, in Settings › Accounts and harnesses, and in the quota panel, opens its dashboard.
+Cursor doesn’t tell its month’s usage: the link to grok.com, in Settings › Accounts and harnesses, and in the quota panel, opens its dashboard (`grok.com/dashboard/usage`, since Cursor became Grok Build).

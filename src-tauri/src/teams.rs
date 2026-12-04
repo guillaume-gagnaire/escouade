@@ -209,6 +209,10 @@ pub fn qr_svg(text: &str) -> String {
     }
 }
 
+/// The team keeps an administrator (TU-2): the journal refuses it on this device, the server too (`409 last_admin`).
+const LAST_ADMIN: &str =
+    "C’est le dernier administrateur de l’équipe : nomme d’abord quelqu’un d’autre administrateur.";
+
 /// What the window says of an error of the team client, in French.
 pub fn say(e: &TeamError) -> String {
     if e.alarm().is_some() {
@@ -230,6 +234,8 @@ pub fn say(e: &TeamError) -> String {
         TeamError::Crypto(CryptoError::Invitation(InvitationError::Refused)) => "Cette invitation a été annulée : les six mots de sa demande différaient de ceux de l’invité. Fais une nouvelle invitation.".into(),
         TeamError::Crypto(CryptoError::Words) => "Ces mots ne sont pas une clé de secours : vérifie-les (24 mots, dans l’ordre).".into(),
         TeamError::Crypto(CryptoError::NotAdmin) => "Seul un administrateur de l’équipe peut le faire.".into(),
+        TeamError::Crypto(CryptoError::LastAdmin) => LAST_ADMIN.into(),
+        TeamError::Client(c) if c.code() == Some("last_admin") => LAST_ADMIN.into(),
         TeamError::Crypto(CryptoError::Decrypt) => "Ces mots n’ouvrent pas la dernière clé de secours de l’équipe : est-ce la clé en vigueur ?".into(),
         TeamError::Client(ClientError::Net(m)) => format!("Le serveur d’équipe ne répond pas : {m}"),
         TeamError::Client(ClientError::SignInRefused) => "Le serveur refuse cet appareil : il a été retiré de l’équipe.".into(),
@@ -460,6 +466,36 @@ pub struct MachineView {
     pub me: bool,
 }
 
+/// A member of the team as the page « Équipe » shows them (TU-2): read from the signed journal (role, devices), the
+/// projects (name, type of each device) and the server (the day of each device's last passage).
+#[derive(Clone, Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct TeamMemberView {
+    /// Its id in the roster (hex).
+    pub id: String,
+    /// The name a device of theirs wrote in a project of the team; None before they wrote one.
+    pub name: Option<String>,
+    /// `admin`, `member` or `service` (a machine of the team).
+    pub role: String,
+    /// This device's member.
+    pub me: bool,
+    pub devices: Vec<TeamDeviceView>,
+}
+
+#[derive(Clone, Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct TeamDeviceView {
+    /// Its id in the group (hex).
+    pub id: String,
+    /// `desktop`, `phone`, `server`, or `unknown` while it has not said it in a project of the team.
+    pub kind: String,
+    /// The day it last opened a session on the server: seconds since the epoch, at midnight UTC. None before its
+    /// first since the server keeps it (or a server of before).
+    pub last_seen: Option<i64>,
+    /// This device.
+    pub me: bool,
+}
+
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Created {
@@ -624,6 +660,8 @@ pub struct Teams {
     cost_members: Mutex<BTreeMap<String, String>>,
     /// What the live feed told of each team since its last reading in the background (ESC-615).
     heard: Mutex<team_heard::HeardMap>,
+    /// The last passages the server gave of each team's devices (TU-2), kept for a reading offline.
+    seen: Mutex<BTreeMap<String, BTreeMap<[u8; 16], i64>>>,
 }
 
 /// Where a reading of a team is told: the team's id (TS-9).
@@ -721,6 +759,7 @@ impl Teams {
             cost_views: Mutex::default(),
             cost_members: Mutex::default(),
             heard: Mutex::default(),
+            seen: Mutex::default(),
         };
         let known = teams.known.lock().clone();
         for k in known {
@@ -1215,6 +1254,100 @@ impl Teams {
                 .await
                 .map_err(|e| self.failed(id, e))?;
             let _ = t.serve(now()).await;
+        }
+        (self.changed)();
+        self.view(id).await
+    }
+
+    /// The members of the team (TU-2): people first, then the machines of the team, each with their devices, their
+    /// type and their last passage. The server is asked for the passages; offline, the last ones it gave are shown.
+    pub async fn members(&self, id: &str) -> Result<Vec<TeamMemberView>, String> {
+        let team = self.team(id)?;
+        let mut t = team.lock().await;
+        let people = t.people().map_err(|e| say(&e))?;
+        let seen = match t.last_seen().await {
+            Ok(s) => {
+                let s: BTreeMap<[u8; 16], i64> = s.into_iter().map(|(d, at)| (d.0, at)).collect();
+                self.seen.lock().insert(id.to_string(), s.clone());
+                s
+            }
+            Err(_) => self.seen.lock().get(id).cloned().unwrap_or_default(),
+        };
+        let me = t.identity();
+        Ok(people
+            .into_iter()
+            .map(|p| TeamMemberView {
+                id: hex::encode(p.member.0),
+                name: p.name,
+                role: role_name(p.role),
+                me: p.member == me.member,
+                devices: p
+                    .devices
+                    .into_iter()
+                    .map(|d| TeamDeviceView {
+                        id: hex::encode(d.device.0),
+                        kind: d.kind.map_or("unknown", |k| k.name()).to_string(),
+                        last_seen: seen.get(&d.device.0).copied(),
+                        me: d.device == me.device,
+                    })
+                    .collect(),
+            })
+            .collect())
+    }
+
+    /// « Changer le rôle » (TU-2): an administrator makes a person of the team an administrator or a member, by an
+    /// entry of the signed journal; the server follows it. A machine of the team keeps its role, and the last
+    /// administrator stays one: both refused in words.
+    pub async fn set_role(&self, id: &str, member: &str, role: &str) -> Result<TeamView, String> {
+        self.unblocked(id)?;
+        let role = match role.trim() {
+            "admin" => Role::Admin,
+            "member" => Role::Member,
+            _ => {
+                return Err(tr!(
+                    "Un rôle est « administrateur » ou « membre ».",
+                    "A role is « administrator » or « member »."
+                ))
+            }
+        };
+        let not_in = || {
+            tr!(
+                "Cette personne n’est pas de l’équipe.",
+                "This person is not of the team."
+            )
+        };
+        let member = MemberId(hex_id(member.trim()).map_err(|_| not_in())?);
+        let team = self.team(id)?;
+        {
+            let mut t = team.lock().await;
+            let roster = t.roster().map_err(|e| say(&e))?;
+            if !t.is_admin().unwrap_or(false) {
+                return Err(tr!(
+                    "Seul un administrateur de l’équipe change un rôle.",
+                    "Only an administrator of the team changes a role."
+                ));
+            }
+            match roster.role(&member) {
+                None => return Err(not_in()),
+                Some(Role::Service) => {
+                    return Err(tr!(
+                        "Une machine de l’équipe garde son rôle : retire-la, puis inscris-en une autre.",
+                        "A machine of the team keeps its role: remove it, then enrol another."
+                    ))
+                }
+                Some(r) if r == role => return Ok(self.view_of(&self.known(id)?, Some(&t))),
+                Some(Role::Admin) if roster.admins() <= 1 => return Err(LAST_ADMIN.into()),
+                Some(_) => {}
+            }
+            t.set_role(member, role)
+                .await
+                .map_err(|e| self.failed(id, e))?;
+            // The server follows the journal at once (an administrator's reading); a refusal of it comes in words.
+            if let Err(e) = t.serve(now()).await {
+                let mut view = self.view_of(&self.known(id)?, Some(&t));
+                view.last_error = Some(say(&e));
+                return Ok(view);
+            }
         }
         (self.changed)();
         self.view(id).await

@@ -1533,6 +1533,11 @@ pub struct HarnessDecl {
     pub version_args: Vec<String>,
     #[serde(default)]
     pub tested: TestedDecl,
+    /// Versions of its program Escouade refuses whatever `tested` says, each with why (GB-1, ESC-17): another program
+    /// behind the same name (Cursor CLI's `agent` passed to Grok Build answers `2.x`). Never "too old", no update offered.
+    /// An app older than 2.3 ignores it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unsupported: Vec<UnsupportedDecl>,
     #[serde(default)]
     pub caps: CapsDecl,
     #[serde(default)]
@@ -1804,6 +1809,15 @@ pub struct Locate {
     pub program: Option<String>,
     #[serde(default)]
     pub names: Vec<String>,
+}
+
+/// A range of versions refused (`HarnessDecl::unsupported`): those below `below`, said with `reason`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UnsupportedDecl {
+    /// The first version taken again (`2026`: every version before 2026).
+    pub below: String,
+    /// Why, in the languages of the app: what the user can do.
+    pub reason: Text,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

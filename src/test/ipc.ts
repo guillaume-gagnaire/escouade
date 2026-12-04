@@ -564,8 +564,8 @@ export const BARE_ENGINE: EngineDecl = {
 export const CURSOR_ENGINE: EngineDecl = {
   ...BARE_ENGINE,
   id: 'cursor',
-  name: 'Cursor CLI',
-  caps: { ...BARE_ENGINE.caps, midTurn: 'turnEnd', usagePage: 'https://cursor.com/dashboard?tab=usage', accountsByKey: true },
+  name: 'Cursor CLI (ancien)',
+  caps: { ...BARE_ENGINE.caps, midTurn: 'turnEnd', usagePage: 'https://grok.com/dashboard/usage', accountsByKey: true },
 };
 
 /** Mistral Vibe as the tests see it (ESC-267): no quota, its cost told, its usage on Mistral's console, its accounts by API key. */

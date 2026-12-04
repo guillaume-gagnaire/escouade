@@ -17,6 +17,7 @@ both!(
     the_roles_follow_the_administrator_and_one_stays,
     the_recovery_token_enrols_an_administrator_of_the_team,
     the_pairing_relay_takes_one_try,
+    the_devices_say_the_day_they_were_last_seen,
 );
 
 async fn register(admin: &Device, token: &str, expires_in: Option<u64>) -> Answer<Registered> {
@@ -167,6 +168,24 @@ async fn the_roles_follow_the_administrator_and_one_stays(b: Backend) {
         set_role(&alice, &z, Role::Admin).await,
         StatusCode::NOT_FOUND
     );
+    s.finish().await;
+}
+
+/// TU-2: the server gives the day each device last opened a session, midnight UTC, the hour never kept; none before
+/// its first session.
+async fn the_devices_say_the_day_they_were_last_seen(b: Backend) {
+    let s = TestServer::start(&b).await;
+    let alice = s.new_team().await;
+    let bob = s.add_device(&alice).await;
+    let token = "derived-from-the-secret-after-the-hash-0003";
+    register(&alice, token, None).await.ok();
+    let carol = Device::enroll(&s, token).await.unwrap();
+    let today = escouade_team_server::util::now().div_euclid(86_400) * 86_400;
+    let devices: Devices = bob.client.get("/v1/devices").await.ok();
+    let seen = |id: &[u8]| devices.devices.iter().find(|d| d.id == id).unwrap().seen;
+    assert_eq!(seen(&alice.id), Some(today));
+    assert_eq!(seen(&bob.id), Some(today));
+    assert_eq!(seen(&carol.id), None, "enrolled, never signed in");
     s.finish().await;
 }
 

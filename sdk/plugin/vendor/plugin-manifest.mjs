@@ -760,6 +760,26 @@ export function validate(manifest, options = {}) {
               } else if (typeof v !== 'boolean') problem(p, 'type', 'auth');
             }
           }
+        // The versions of a harness refused whatever its tested range (GB-1): each a version `below` which it is refused,
+        // and its `reason`, a text. An app older than 2.3 ignores it.
+        if (point === 'harnesses')
+          for (const [at, it] of list) {
+            if (!('unsupported' in it)) continue;
+            const p = join(at, 'unsupported');
+            if (!Array.isArray(it.unsupported)) {
+              problem(p, 'type', 'array');
+              continue;
+            }
+            it.unsupported.forEach((u, i) => {
+              const pu = `${p}[${i}]`;
+              if (!object(u, pu)) return;
+              required(u, 'below', join(pu, 'below'), (b, pb) => {
+                const s = string(b, pb);
+                if (s !== null && !isAppVersion(s)) problem(pb, 'version');
+              });
+              required(u, 'reason', join(pu, 'reason'), text);
+            });
+          }
         // A harness of anyone's (ESC-424): no shell nor interpreter as its program, no variable Escouade refuses, set or
         // taken off (SEC-30).
         if (point === 'harnesses' && !firstParty) {

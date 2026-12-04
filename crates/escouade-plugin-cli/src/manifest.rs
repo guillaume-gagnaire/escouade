@@ -2107,6 +2107,43 @@ impl Checker {
         }
     }
 
+    /// The versions of a harness refused whatever its tested range (`unsupported`, GB-1): each a version `below` which it
+    /// is refused, and its `reason`, a text. An app older than 2.3 ignores it.
+    fn unsupported(&mut self, at: &str, item: &Map<String, Value>) {
+        let Some(list) = item.get("unsupported") else {
+            return;
+        };
+        let p = join(at, "unsupported");
+        let Some(list) = list.as_array() else {
+            self.wrong_type(&p, "array");
+            return;
+        };
+        for (i, u) in list.iter().enumerate() {
+            let pu = format!("{p}[{i}]");
+            let Some(u) = self.object(u, &pu) else {
+                continue;
+            };
+            let pb = join(&pu, "below");
+            match u.get("below") {
+                None => self.problem(&pb, Code::Required),
+                Some(b) => {
+                    if let Some(b) = self.string(b, &pb) {
+                        if !is_app_version(b) {
+                            self.problem(&pb, Code::Version);
+                        }
+                    }
+                }
+            }
+            let pr = join(&pu, "reason");
+            match u.get("reason") {
+                None => self.problem(&pr, Code::Required),
+                Some(r) => {
+                    self.text(r, &pr);
+                }
+            }
+        }
+    }
+
     /// A harness of anyone's (ESC-424): its program (`locate.names`, else its id) no shell nor interpreter, and the
     /// variables it sets (`acp.env`, `accountVar`, `keyVar`) and those it takes off (`acp.removeEnv`, SEC-30) none that
     /// Escouade refuses a plugin: taking off the proxy or the authorities the core gives is as much as setting others.
@@ -2447,6 +2484,7 @@ impl Checker {
             if point == "harnesses" {
                 for (at, item) in &items {
                     self.acp_described(at, item);
+                    self.unsupported(at, item);
                 }
             }
             if point == "harnesses" && self.hand == Hand::Third {
@@ -2549,6 +2587,24 @@ pub fn schema() -> Value {
             "items": { "type": "object", "required": ["id"], "properties": props },
         })
     };
+    // A harness: the versions refused whatever its tested range (GB-1).
+    let mut harnesses = with_id("Harnesses.", true);
+    harnesses["items"]["properties"]["unsupported"] = json!({
+        "type": "array",
+        "description": "Versions of its program refused whatever `tested` says, each with why: another program behind the same name. Said as « not supported », never « too old », no update offered, never started (Escouade 2.3 and later: an older one ignores it).",
+        "items": {
+            "type": "object",
+            "required": ["below", "reason"],
+            "properties": {
+                "below": {
+                    "type": "string",
+                    "pattern": app_version["pattern"].clone(),
+                    "description": "The first version taken again: every version before it is refused (`2026`).",
+                },
+                "reason": text.clone(),
+            },
+        },
+    });
     // A reader of workflows: the files of the project it is given, as globs from its folder.
     let mut readers = with_id(
         "Readers of workflows Escouade does not read by itself (it gives them the project's files).",
@@ -2729,7 +2785,7 @@ pub fn schema() -> Value {
             "accounts": with_id("A kind of account its points share.", false),
             "ticketSources": with_id("Sources of the Kanban.", true),
             "forges": with_id("Code hosts: pull requests, CI, deployments.", true),
-            "harnesses": with_id("Harnesses.", true),
+            "harnesses": harnesses,
             "launchEnvironments": with_id("Launch environments: the up, ls, down and destroy of a worktree.", false),
             "workflowReaders": readers,
             "themes": open("Themes."),

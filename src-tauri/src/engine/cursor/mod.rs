@@ -378,10 +378,47 @@ fn session_refused(lang: Lang, e: &anyhow::Error) -> String {
     )
 }
 
-/// Where the user sees the usage of a Cursor account, its limit and its plan: Cursor's dashboard
-/// (its `/usage` says it). Escouade reads no usage of Cursor's (ESC-43): ACP tells none, and its
-/// dashboard's API takes the token of the sign-in, which Escouade never reads.
-pub const DASHBOARD: &str = "https://cursor.com/dashboard?tab=usage";
+/// Where the user sees the usage of a Cursor account, its limit and its plan: since Cursor became Grok Build
+/// (2026-11-30), its dashboard is grok.com's (GB-1). Escouade reads no usage of Cursor's (ESC-43): ACP tells none, and
+/// its dashboard's API takes the token of the sign-in, which Escouade never reads.
+pub const DASHBOARD: &str = "https://grok.com/dashboard/usage";
+
+/// What `cursor-agent update --channel grok` leaves in Cursor's configuration folder (docs/GROK-BUILD.md § 2.2): its
+/// `agent` then runs Grok Build's CLI. Only whether it is there is looked at, never what it holds.
+pub(crate) const GROK_SWITCH: &str = "grok-switch.json";
+
+/// The configuration folder of Cursor CLI for `account`, as its installer looks for `GROK_SWITCH`: the account's own,
+/// else `$CURSOR_CONFIG_DIR`, else `$XDG_CONFIG_HOME/cursor` (but under Windows), else `~/.cursor`.
+pub(crate) fn switch_folder(
+    account: &crate::model::Account,
+    settings: &crate::model::Settings,
+) -> std::path::PathBuf {
+    let dir = crate::accounts::config_dir(account, settings);
+    // Never the machine user's in the tests (as `accounts::config_dir`).
+    let machine = crate::accounts::own_dir(account).is_none()
+        && !cfg!(test)
+        && !cfg!(windows)
+        && std::env::var_os(CONFIG_VAR).is_none_or(|v| v.is_empty());
+    if machine {
+        if let Some(xdg) = std::env::var_os("XDG_CONFIG_HOME").filter(|v| !v.is_empty()) {
+            return std::path::PathBuf::from(xdg).join("cursor");
+        }
+    }
+    dir
+}
+
+/// Why an `agent` passed to Grok Build is never started, in `lang` (GB-1): what the manifest of the plugin Cursor CLI
+/// says (`unsupported`), else the same words.
+pub(crate) fn grok_line(lang: Lang) -> String {
+    match crate::plugins::harness::unsupported_of(EngineId::CURSOR).first() {
+        Some(r) => r.reason.get(lang.tag()),
+        None => tr_in!(
+            lang,
+            "Ton `agent` lance maintenant Grok Build. Installe le plugin Grok Build, ou reviens à Cursor CLI : `cursor-agent update --channel cursor`.",
+            "Your `agent` now runs Grok Build. Install the Grok Build plugin, or go back to Cursor CLI: `cursor-agent update --channel cursor`."
+        ),
+    }
+}
 
 /// A message to Cursor: its text, the images joined to it (ACP's `image` blocks), the text files
 /// joined to it as text. A PDF is refused.
@@ -683,8 +720,12 @@ impl Engine for Cursor {
         })
     }
 
+    /// The old Cursor CLI, since Cursor became Grok Build (GB-1).
     fn name(&self) -> &'static str {
-        "Cursor CLI"
+        match i18n::ui() {
+            Lang::Fr => "Cursor CLI (ancien)",
+            _ => "Cursor CLI (legacy)",
+        }
     }
 
     fn speaker(&self) -> &'static str {
@@ -707,6 +748,29 @@ impl Engine for Cursor {
 
     fn tested(&self) -> Tested {
         TESTED
+    }
+
+    /// An `agent` that answers a version of Grok Build (`2.x`): what the manifest of its plugin refuses (GB-1).
+    fn unsupported_line(&self, lang: Lang, version: &super::registry::Version) -> Option<String> {
+        crate::plugins::harness::unsupported_in(
+            &crate::plugins::harness::unsupported_of(EngineId::CURSOR),
+            lang,
+            version,
+        )
+    }
+
+    /// An account whose configuration folder holds `grok-switch.json` (GB-1): its `agent` runs Grok Build there.
+    fn unsupported_for(
+        &self,
+        lang: Lang,
+        account: &crate::model::Account,
+        settings: &crate::model::Settings,
+    ) -> Option<String> {
+        let switch = switch_folder(account, settings).join(GROK_SWITCH);
+        // Its existence alone: never opened.
+        std::fs::symlink_metadata(&switch)
+            .is_ok()
+            .then(|| grok_line(lang))
     }
 
     fn oldest_reason(&self, lang: Lang) -> String {

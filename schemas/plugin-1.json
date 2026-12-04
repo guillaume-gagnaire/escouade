@@ -236,6 +236,44 @@
                     "type": "object"
                   }
                 ]
+              },
+              "unsupported": {
+                "description": "Versions of its program refused whatever `tested` says, each with why: another program behind the same name. Said as « not supported », never « too old », no update offered, never started (Escouade 2.3 and later: an older one ignores it).",
+                "items": {
+                  "properties": {
+                    "below": {
+                      "description": "The first version taken again: every version before it is refused (`2026`).",
+                      "pattern": "^[0-9]+(\\.[0-9]+){0,2}$",
+                      "type": "string"
+                    },
+                    "reason": {
+                      "description": "One text, or a text by language (`en` first, then `fr`).",
+                      "oneOf": [
+                        {
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        {
+                          "additionalProperties": {
+                            "type": "string"
+                          },
+                          "anyOf": [
+                            {
+                              "required": ["en"]
+                            },
+                            {
+                              "required": ["fr"]
+                            }
+                          ],
+                          "type": "object"
+                        }
+                      ]
+                    }
+                  },
+                  "required": ["below", "reason"],
+                  "type": "object"
+                },
+                "type": "array"
               }
             },
             "required": ["id"],

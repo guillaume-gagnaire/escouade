@@ -261,8 +261,8 @@ describe('AccountsTab', () => {
     // Neither its cost of the day nor a budget: Cursor tells none.
     expect(within(team).queryByText(/Aujourd’hui/)).not.toBeInTheDocument();
     expect(within(team).queryByRole('textbox', { name: 'Budget par jour ($)' })).not.toBeInTheDocument();
-    await userEvent.click(within(team).getByRole('button', { name: 'Usage sur cursor.com' }));
-    expect(opened).toEqual(['https://cursor.com/dashboard?tab=usage']);
+    await userEvent.click(within(team).getByRole('button', { name: 'Usage sur grok.com' }));
+    expect(opened).toEqual(['https://grok.com/dashboard/usage']);
     // Its key, given again; the machine's signs in by agent login.
     await userEvent.click(within(team).getByRole('button', { name: 'Changer la clé…' }));
     expect(app.modal).toEqual({ kind: 'account', accountId: 'equipe' });

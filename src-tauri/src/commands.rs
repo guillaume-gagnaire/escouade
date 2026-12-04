@@ -6549,6 +6549,26 @@ pub async fn team_machine_remove(
     teams.remove_machine(&team, &machine).await
 }
 
+/// The members of the team (TU-2): their names, their devices with their type and last passage, their role.
+#[tauri::command]
+pub async fn team_members(
+    teams: TeamsState<'_>,
+    team: String,
+) -> Res<Vec<crate::teams::TeamMemberView>> {
+    teams.members(&team).await
+}
+
+/// « Changer le rôle » (TU-2): an entry of the signed journal, an administrator's. The desktop's only, as an admission.
+#[tauri::command]
+pub async fn team_set_role(
+    teams: TeamsState<'_>,
+    team: String,
+    member: String,
+    role: String,
+) -> Res<crate::teams::TeamView> {
+    teams.set_role(&team, &member, &role).await
+}
+
 #[tauri::command]
 pub async fn team_pair_step(teams: TeamsState<'_>, team: String) -> Res<crate::teams::PairView> {
     teams.pair_step(&team).await

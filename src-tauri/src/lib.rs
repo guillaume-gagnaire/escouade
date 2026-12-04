@@ -443,6 +443,8 @@ mod teamplugins_tests;
 mod teampour;
 mod teams;
 #[cfg(test)]
+mod teams_members_tests;
+#[cfg(test)]
 mod teams_tests;
 mod teamshare;
 mod telemetry;

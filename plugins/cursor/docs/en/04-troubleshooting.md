@@ -4,6 +4,9 @@ The messages below are those Escouade and the plugin show, word for word, in the
 
 ## The agent doesn’t start
 
+**“Your `agent` now runs Grok Build. Install the Grok Build plugin, or go back to Cursor CLI: `cursor-agent update --channel cursor`.”**
+Your `agent` answers a version of Grok Build (`2.x`), or the configuration folder of this account (the machine’s account: `~/.cursor`) holds `grok-switch.json`, which `cursor-agent update --channel grok` leaves. Escouade doesn’t read that file: it only looks whether it is there. Cursor CLI is said “Not supported” and its agents don’t start: started, Grok’s CLI wouldn’t keep the accounts apart. `agent update` wouldn’t bring Cursor back.
+
 **“Cursor CLI not found. Install it or give its path in the settings.”**
 Escouade didn’t find `agent`. Install Cursor CLI (see the Install tab), or give its executable’s path in Settings › Accounts and harnesses.
 
