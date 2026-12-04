@@ -6,6 +6,7 @@ Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. 
 
 ## [Non publié]
 
+- Sécurité : DOMPurify, qui assainit le HTML des messages, passe en 3.5.1 et corrige une faille de gravité haute de son option `SAFE_FOR_TEMPLATES` (qu’Escouade n’emploie pas).
 - Site et dépôt : une page « Contributeurs » et une section du README remercient celles et ceux qui ont aidé Escouade, avec leur photo, leur profil GitHub et ce qu’ils ont apporté.
 - Sous Windows, quand le poste manque de mémoire, Escouade ne s’arrête plus d’un coup : elle attend un instant et réessaie, et une panique ou un manque de mémoire est écrit dans son journal. Un git que le système refuse de démarrer ne montre plus de fenêtre « Erreur d’application » : l’erreur est dite, et les lectures de fond lancent moins de git à la fois, sans console.
 
