@@ -1386,10 +1386,11 @@ fn git_name_now(path: &str) -> String {
     cmd.args(["-C", path, "config", "--get", "user.name"])
         .env("GIT_TERMINAL_PROMPT", "0")
         .stdin(std::process::Stdio::null());
+    // No console of its own (ESC-40).
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
-        cmd.creation_flags(crate::proc::CREATE_NO_WINDOW);
+        cmd.creation_flags(crate::proc::DETACHED_PROCESS);
     }
     cmd.output()
         .ok()

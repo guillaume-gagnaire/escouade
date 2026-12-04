@@ -188,6 +188,14 @@ Un agent de ticket reprend de la même façon : son ticket n’est pas bloqué. 
 
 **Solution.** Lance la même commande à la main dans un terminal ouvert dans le dossier du projet pour voir ce qui la bloque (un hook, les identifiants du dépôt distant, le réseau), puis refais l’action dans Escouade.
 
+### git n’a pas pu démarrer (Windows)
+
+**Symptôme.** Un message dit « git status n’a pas pu démarrer (0xc0000142) : le système manque de ressources (mémoire, tas du bureau) ; réessaie quand la charge baisse » (la commande et le code changent : 0xc0000142, 0xc000012d), ou « git status n’a pas pu être lancé : … », dans l’interface ou dans le journal.
+
+**Cause.** Windows a refusé de démarrer git : le poste manque de mémoire (le fichier d’échange est plein) ou de tas du bureau, souvent sous forte charge (plusieurs agents, des compilations, des suites de tests). Escouade ne laisse plus Windows afficher une fenêtre « git.exe - Erreur d’application » pour cela, lance git sans console et n’en lance que quelques-uns à la fois pour ses lectures de fond ; une allocation que le système refuse un instant est retentée, et ce qui échoue est écrit dans le journal.
+
+**Solution.** Refais l’action quand la charge baisse. Si cela revient souvent, ferme des programmes, laisse moins d’agents compiler à la fois, ou agrandis le fichier d’échange de Windows (Paramètres › Système › Informations système › Paramètres avancés du système › Performances).
+
 ## Notifications
 
 ### Les notifications n’apparaissent pas

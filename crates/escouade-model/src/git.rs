@@ -7,6 +7,11 @@ use std::time::Duration;
 
 pub fn command(cwd: &str, args: &[&str]) -> tokio::process::Command {
     let mut cmd = tokio::process::Command::new("git");
+    #[cfg(any(test, feature = "testing"))]
+    if let Some((program, env)) = FAKE_GIT.lock().unwrap_or_else(|e| e.into_inner()).clone() {
+        cmd = tokio::process::Command::new(program);
+        cmd.envs(env);
+    }
     cmd.arg("-C")
         .arg(cwd)
         .arg("--no-optional-locks")
@@ -17,9 +22,63 @@ pub fn command(cwd: &str, args: &[&str]) -> tokio::process::Command {
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
+    // No console of its own: its outputs are pipes (ESC-40, `proc::DETACHED_PROCESS`).
     #[cfg(windows)]
-    cmd.creation_flags(crate::proc::CREATE_NO_WINDOW);
+    cmd.creation_flags(crate::proc::DETACHED_PROCESS);
     cmd
+}
+
+/// The program `command` starts instead of git, with its environment, for the tests that make git
+/// fail (ESC-40): for the whole process (nextest runs each test in its own).
+#[cfg(any(test, feature = "testing"))]
+pub static FAKE_GIT: std::sync::Mutex<Option<FakeGit>> = std::sync::Mutex::new(None);
+
+/// A program in git's place (`FAKE_GIT`), and the variables it is started with.
+#[cfg(any(test, feature = "testing"))]
+pub type FakeGit = (std::ffi::OsString, Vec<(String, String)>);
+
+/// What a git that could not be started at all says: the system's reason (`os error 1455`, the
+/// paging file too small), and the command.
+pub fn not_started(args: &[&str], e: &std::io::Error) -> anyhow::Error {
+    let cmd = subcommand(args)
+        .map(|c| format!(" {c}"))
+        .unwrap_or_default();
+    let said = tr_in!(
+        crate::i18n::ui(),
+        "git{cmd} n’a pas pu être lancé : {e}",
+        "git{cmd} could not be started: {e}",
+        cmd = cmd,
+        e = e
+    );
+    // A git missing is the setup's, said where it is looked for: not at each read.
+    if e.kind() != std::io::ErrorKind::NotFound {
+        log::warn!("{said}");
+    }
+    // The `io::Error` stays reachable (`downcast_ref`): a git missing is told apart by its kind.
+    anyhow::Error::new(std::io::Error::new(e.kind(), e.to_string())).context(said)
+}
+
+/// The code of a process Windows stopped before it could run (an NTSTATUS of error, `0xC…`):
+/// `0xc0000142` (a DLL that could not start, the desktop heap full), `0xc000012d` (no more memory
+/// to commit), `0xc0000135` (a DLL missing). None for a code the program chose.
+pub fn start_failure(status: std::process::ExitStatus) -> Option<u32> {
+    let code = status.code()? as u32;
+    (cfg!(windows) && code & 0xF000_0000 == 0xC000_0000).then_some(code)
+}
+
+/// What a git that Windows stopped as it started says (`start_failure`), in `lang`.
+pub fn start_failure_in(lang: crate::i18n::Lang, args: &[&str], code: u32) -> String {
+    let cmd = subcommand(args)
+        .map(|c| format!(" {c}"))
+        .unwrap_or_default();
+    let code = format!("{code:#010x}");
+    tr_in!(
+        lang,
+        "git{cmd} n’a pas pu démarrer ({code}) : le système manque de ressources (mémoire, tas du bureau) ; réessaie quand la charge baisse",
+        "git{cmd} could not start ({code}): the system is short of resources (memory, desktop heap); try again once the load drops",
+        cmd = cmd,
+        code = code
+    )
 }
 
 /// Runs a git command that reads (status, diff, log, rev-parse…) or moves little: killed past
@@ -46,7 +105,7 @@ pub async fn run_capped(cwd: &str, args: &[&str], max: usize) -> Result<(Vec<u8>
     let mut out = match crate::proc::output_capped(command(cwd, args), limit, max).await {
         Ok(out) => out,
         Err(e) if e.kind() == std::io::ErrorKind::TimedOut => return Err(stopped(args, limit)),
-        Err(e) => return Err(e.into()),
+        Err(e) => return Err(not_started(args, &e)),
     };
     if out.stdout.len() > max {
         out.stdout.truncate(max);
@@ -99,13 +158,34 @@ pub async fn output(cmd: tokio::process::Command, args: &[&str]) -> Result<std::
 }
 
 pub async fn output_within(
-    cmd: tokio::process::Command,
+    mut cmd: tokio::process::Command,
     args: &[&str],
     limit: Limit,
 ) -> Result<std::process::Output> {
+    let reads = matches!(limit, Limit::Reads);
     let limit = limit.duration();
+    // A read in the background waits for its turn (`in_background`); the time it waits is not git's.
+    let _turn = background_turn().await;
+    let _counted = InFlight::start();
     let started = std::time::Instant::now();
-    let out = crate::proc::output_within(cmd, limit).await;
+    let mut out = crate::proc::output_capped_again(&mut cmd, limit, usize::MAX).await;
+    // A git the system could not start did nothing: tried again a moment later (ESC-40).
+    for wait in START_AGAIN {
+        if !worth_starting_again(&out, reads) {
+            break;
+        }
+        log::warn!(
+            "git {} did not start ({}), tried again in {} ms",
+            subcommand(args).unwrap_or("?"),
+            match &out {
+                Ok(o) => format!("{:#010x}", o.status.code().unwrap_or(0) as u32),
+                Err(e) => e.to_string(),
+            },
+            wait.as_millis()
+        );
+        tokio::time::sleep(wait).await;
+        out = crate::proc::output_capped_again(&mut cmd, limit, usize::MAX).await;
+    }
     // On a loaded machine (other builds running) a git can take seconds just to start (ESC-687):
     // the log says it, as what the window then waits for.
     let took = started.elapsed();
@@ -119,8 +199,93 @@ pub async fn output_within(
     match out {
         Ok(out) => Ok(out),
         Err(e) if e.kind() == std::io::ErrorKind::TimedOut => Err(stopped(args, limit)),
-        Err(e) => Err(e.into()),
+        Err(e) => Err(not_started(args, &e)),
     }
+}
+
+/// How long a git that did not start waits before each new try (`worth_starting_again`).
+const START_AGAIN: [Duration; 2] = if cfg!(any(test, feature = "testing")) {
+    // The tests make git fail on purpose, dozens of times.
+    [Duration::from_millis(10), Duration::from_millis(20)]
+} else {
+    [Duration::from_millis(500), Duration::from_millis(2000)]
+};
+
+/// Whether `out` is a git that did not start, which can be run again without harm: the loader
+/// stopped it before its first instruction (`0xc0000142`, `0xc0000135`), or the system refused
+/// to create it (not a git missing). A read is run again too when it ran out of memory to commit
+/// (`0xc000012d`, which may come later in its run): a command that writes is not.
+pub fn worth_starting_again(out: &std::io::Result<std::process::Output>, reads: bool) -> bool {
+    match out {
+        Ok(out) => match start_failure(out.status) {
+            Some(0xc000_0142 | 0xc000_0135) => true,
+            Some(_) => reads,
+            None => false,
+        },
+        Err(e) => !matches!(
+            e.kind(),
+            std::io::ErrorKind::NotFound
+                | std::io::ErrorKind::TimedOut
+                | std::io::ErrorKind::PermissionDenied
+        ),
+    }
+}
+
+/// How many git the reads in the background (`in_background`) run at once at most, whatever the
+/// number of projects and worktrees (ESC-40): each git is a process to start, which a loaded system
+/// can refuse (`0xc0000142`, `0xc000012d`). The user's own commands do not wait for them.
+pub const BACKGROUND_READS: usize = 4;
+
+static BACKGROUND: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(BACKGROUND_READS);
+
+tokio::task_local! {
+    /// Set over a read in the background (`in_background`).
+    static IN_BACKGROUND: ();
+}
+
+/// Runs `work` as a read in the background: each git command it runs (`output_within`) waits for
+/// one of the `BACKGROUND_READS` turns. Only the task that runs `work` is concerned, not those it
+/// spawns.
+pub async fn in_background<F: std::future::Future>(work: F) -> F::Output {
+    IN_BACKGROUND.scope((), work).await
+}
+
+/// A turn of the reads in the background, when the caller is one; nothing to wait for otherwise.
+async fn background_turn() -> Option<tokio::sync::SemaphorePermit<'static>> {
+    if IN_BACKGROUND.try_with(|_| ()).is_err() {
+        return None;
+    }
+    BACKGROUND.acquire().await.ok()
+}
+
+/// The git commands of the process running at this moment (`output_within`), and the most there
+/// were at once: what ESC-40 measured.
+static IN_FLIGHT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+static MOST_IN_FLIGHT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+/// One git command counted in `IN_FLIGHT` while it lives.
+struct InFlight;
+
+impl InFlight {
+    fn start() -> Self {
+        use std::sync::atomic::Ordering::Relaxed;
+        let now = IN_FLIGHT.fetch_add(1, Relaxed) + 1;
+        MOST_IN_FLIGHT.fetch_max(now, Relaxed);
+        InFlight
+    }
+}
+
+impl Drop for InFlight {
+    fn drop(&mut self) {
+        IN_FLIGHT.fetch_sub(1, std::sync::atomic::Ordering::Relaxed);
+    }
+}
+
+/// The most git commands that ran at once since the last call, which starts counting again from
+/// those running now.
+pub fn most_in_flight() -> usize {
+    use std::sync::atomic::Ordering::Relaxed;
+    MOST_IN_FLIGHT.swap(IN_FLIGHT.load(Relaxed), Relaxed)
 }
 
 /// A command killed for not being done within `limit`.
@@ -231,7 +396,7 @@ pub async fn run_net_command_within(
         never_prompt(&mut cmd);
         crate::job::isolate(&mut cmd);
     }
-    let child = cmd.spawn()?;
+    let child = cmd.spawn().map_err(|e| not_started(args, &e))?;
     let job = if background {
         crate::job::Job::for_child(&child)
     } else {
@@ -249,6 +414,11 @@ pub async fn run_net_command_within(
 }
 
 pub fn checked(out: std::process::Output, args: &[&str]) -> Result<Vec<u8>> {
+    if let Some(code) = start_failure(out.status) {
+        let said = start_failure_in(crate::i18n::ui(), args, code);
+        log::warn!("{said}");
+        bail!(said);
+    }
     if !out.status.success() {
         let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
         let msg = if err.is_empty() {

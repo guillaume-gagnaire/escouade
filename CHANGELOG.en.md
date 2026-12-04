@@ -7,6 +7,7 @@ To write an entry: one or two short sentences, for a human reader. What they can
 ## [Unreleased]
 
 - Site and repository: a “Contributors” page and a README section thank the people who helped Escouade, with their photo, their GitHub profile and what they brought.
+- On Windows, when the machine runs short of memory, Escouade no longer stops at once: it waits a moment and tries again, and a panic or a lack of memory is written to its log. A git the system refuses to start no longer shows an “Application Error” window: the error is said, and the background reads run fewer git at once, without a console.
 
 ## [2.2.21] — 2026-12-03
 

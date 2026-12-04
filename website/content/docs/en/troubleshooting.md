@@ -188,6 +188,14 @@ When an agent is deleted, a teardown command that fails is reported the same way
 
 **Fix.** Run the same command by hand in a terminal opened in the project’s folder to see what blocks it (a hook, the remote’s credentials, the network), then do the action again in Escouade.
 
+### git could not start (Windows)
+
+**Symptom.** A message says “git status could not start (0xc0000142): the system is short of resources (memory, desktop heap); try again once the load drops” (the command and the code change: 0xc0000142, 0xc000012d), or “git status could not be started: …”, in the interface or in the log.
+
+**Cause.** Windows refused to start git: the machine is short of memory (the paging file is full) or of desktop heap, often under heavy load (several agents, builds, test suites). Escouade no longer lets Windows show a “git.exe - Application Error” window for it, starts git without a console and runs only a few at once for its background reads; an allocation the system refuses for a moment is tried again, and what fails is written to the log.
+
+**Fix.** Do the action again once the load drops. If it comes back often, close programs, let fewer agents build at once, or enlarge Windows’ paging file (Settings › System › About › Advanced system settings › Performance).
+
 ## Notifications
 
 ### Notifications don’t appear

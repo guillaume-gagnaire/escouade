@@ -34,7 +34,7 @@ flate2 = "1"
 uuid = { version = "1", features = ["v4"] }
 dirs = "7"
 log = "0.4"
-tokio = { version = "1", features = ["process", "io-util", "time"] }
+tokio = { version = "1", features = ["process", "io-util", "time", "rt", "sync"] }
 portable-pty = "0.9"
 # What a watcher of files was told (`git::is_read`).
 notify = "8"

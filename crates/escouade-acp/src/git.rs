@@ -16,9 +16,10 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-/// A console-less child (`CREATE_NO_WINDOW`): no window flashes under Windows.
+/// A child without a console at all (`DETACHED_PROCESS`): git's outputs are pipes, no window
+/// flashes and no `conhost.exe` is started for it (ESC-40).
 #[cfg(windows)]
-const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+const DETACHED_PROCESS: u32 = 0x0000_0008;
 
 /// The shell that reads a script.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -510,7 +511,7 @@ fn git_paths(cwd: &Path) -> Option<String> {
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
-        cmd.creation_flags(CREATE_NO_WINDOW);
+        cmd.creation_flags(DETACHED_PROCESS);
     }
     let (tx, rx) = std::sync::mpsc::channel();
     std::thread::spawn(move || {

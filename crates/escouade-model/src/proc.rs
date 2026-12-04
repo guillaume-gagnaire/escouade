@@ -17,6 +17,14 @@ use tokio::time::{sleep_until, timeout, Instant};
 #[cfg(windows)]
 pub const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
+/// The creation flag that starts a console program of Windows with no console at all, for one
+/// whose input and outputs are redirected (git): unlike `CREATE_NO_WINDOW`, no `conhost.exe` is
+/// started for it, nor the desktop heap it takes. Measured (ESC-40): five `git checkout` running a
+/// hook in `sh`, five `conhost.exe` with `CREATE_NO_WINDOW`, none with this flag, and no window
+/// either way, from a parent with or without a console.
+#[cfg(windows)]
+pub const DETACHED_PROCESS: u32 = 0x0000_0008;
+
 /// Once the process has ended, how long its pipes may stay silent before what was read is taken
 /// as the whole output: a program it started and left running can hold them open.
 const EOF_GRACE: Duration = Duration::from_secs(2);
@@ -32,6 +40,15 @@ pub async fn output_within(cmd: Command, limit: Duration) -> io::Result<Output> 
 /// is killed and its stdout is longer than `max_stdout` (what it printed past them is not read).
 pub async fn output_capped(
     mut cmd: Command,
+    limit: Duration,
+    max_stdout: usize,
+) -> io::Result<Output> {
+    output_capped_again(&mut cmd, limit, max_stdout).await
+}
+
+/// `output_capped`, keeping `cmd` to run it again (git's tries again, ESC-40).
+pub async fn output_capped_again(
+    cmd: &mut Command,
     limit: Duration,
     max_stdout: usize,
 ) -> io::Result<Output> {
