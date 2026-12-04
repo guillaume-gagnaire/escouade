@@ -737,7 +737,11 @@ async fn the_console_says_what_its_buffer_dropped_and_reads_from_a_time() {
         assert_eq!(v["entries"], json!([]), "{since}");
         assert_eq!(v["dropped"], 0, "{since}");
     }
-    let v = console(&c, json!({ "browser": a.id, "since": first, "limit": 500 })).await;
+    // A time before them all: every entry kept, and every one lost. Not `first` itself: the 520
+    // entries take more than one millisecond on a loaded machine, and those lost before `first`
+    // are not counted after it.
+    let before = first - 60_000;
+    let v = console(&c, json!({ "browser": a.id, "since": before, "limit": 500 })).await;
     assert_eq!(v["entries"].as_array().unwrap().len(), 500);
     assert_eq!(v["dropped"], 20);
     for since in ["hier", "1.", "2026-13-45T00:00:00Z"] {
