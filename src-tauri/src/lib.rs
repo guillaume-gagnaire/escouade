@@ -78,6 +78,9 @@ mod copilot_tui_tests;
 mod core;
 #[cfg(test)]
 mod core_tests;
+pub mod crashlog;
+#[cfg(test)]
+mod crashlog_tests;
 #[cfg(test)]
 mod cursor_tests;
 #[cfg(test)]
@@ -159,6 +162,8 @@ mod fsedit;
 #[cfg(test)]
 mod gemini_tui_tests;
 mod git;
+#[cfg(test)]
+mod gitfail_tests;
 mod glance;
 #[cfg(test)]
 mod glance_tests;
@@ -502,7 +507,11 @@ use tauri_plugin_window_state::StateFlags;
 
 #[cfg(feature = "desktop")]
 struct FileLogger {
-    file: parking_lot::Mutex<std::fs::File>,
+    /// Kept for the life of the process: the panic hook and the allocator write to it as well
+    /// (`crashlog`), without this lock.
+    file: &'static std::fs::File,
+    /// One line at a time.
+    order: parking_lot::Mutex<()>,
 }
 
 #[cfg(feature = "desktop")]
@@ -524,7 +533,8 @@ impl log::Log for FileLogger {
                 r.level(),
                 r.args()
             );
-            let _ = self.file.lock().write_all(line.as_bytes());
+            let _order = self.order.lock();
+            let _ = (&mut &*self.file).write_all(line.as_bytes());
             #[cfg(debug_assertions)]
             eprint!("{line}");
         }
@@ -546,12 +556,17 @@ fn init_logging() {
         .append(true)
         .open(&path)
     {
+        let file: &'static std::fs::File = Box::leak(Box::new(file));
         let logger = Box::leak(Box::new(FileLogger {
-            file: parking_lot::Mutex::new(file),
+            file,
+            order: parking_lot::Mutex::new(()),
         }));
         if log::set_logger(logger).is_ok() {
             log::set_max_level(log::LevelFilter::Debug);
         }
+        // A panic and a refused allocation said in the journal (ESC-40).
+        crashlog::set_journal(file);
+        crashlog::install_panic_hook();
     }
 }
 
@@ -726,6 +741,9 @@ pub fn run() {
     desktop::name_the_program();
     #[cfg(unix)]
     shellenv::adopt_login_path();
+    // No box of the system for a child that cannot start, before any child (ESC-40).
+    #[cfg(windows)]
+    crashlog::quiet_child_errors();
     // Started by a process whose PATH is older than the user's (ESC-186): today's, before any thread.
     #[cfg(windows)]
     syspath::refresh();

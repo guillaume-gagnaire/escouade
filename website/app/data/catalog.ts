@@ -124,7 +124,19 @@ export interface Catalog {
     mobile: string;
     privacy: string;
     legal: string;
+    contributors: string;
     note: string;
+  };
+  /** The page of the contributors, and their row at the bottom of the home page. */
+  contributors: {
+    title: string;
+    lede: string;
+    pulls: string;
+    issues: string;
+    /** The quiet call to contribute, at the end of the page. */
+    join: { title: string; text: string; repo: string; issues: string };
+    /** The row of the home page; its title takes `{count}`, how many they are. */
+    home: { title: string; all: string };
   };
   /** For an address that leads nowhere. */
   notFound: { title: string; text: string; home: string };

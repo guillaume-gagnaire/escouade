@@ -3289,7 +3289,8 @@ impl Core {
             // Shortly after startup, then regularly: the commits to pull show up by themselves.
             tokio::time::sleep(Duration::from_secs(15)).await;
             loop {
-                c.fetch_all().await;
+                // Its reads take their turns with the others in the background (ESC-40).
+                git::in_background(c.fetch_all()).await;
                 tokio::time::sleep(FETCH_LOOK.min(fetch_minute())).await;
             }
         });
@@ -10935,7 +10936,8 @@ impl Core {
                         }
                         let c = self.clone();
                         tauri::async_runtime::spawn(async move {
-                            c.compute_git(&pid).await;
+                            // At most `git::BACKGROUND_READS` git at once, all projects together (ESC-40).
+                            git::in_background(c.compute_git(&pid)).await;
                             c.git_inflight.lock().remove(&pid);
                         });
                     }

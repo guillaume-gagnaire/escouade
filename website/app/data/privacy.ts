@@ -6,16 +6,20 @@ import { pathIn, type Lang } from './language';
 export type PageId = 'privacy' | 'legal' | 'mobile' | 'mobile-privacy';
 export const PAGE_IDS: readonly PageId[] = ['privacy', 'legal', 'mobile', 'mobile-privacy'];
 
+/** A page of the site besides the home page and the documentation: those of their own, and the contributors’ (data/contributors.ts). */
+export type SitePageId = PageId | 'contributors';
+
 /** The route of each page, in French (the English one under /en/). */
-const ROUTES: Record<PageId, string> = {
+const ROUTES: Record<SitePageId, string> = {
   privacy: '/privacy/',
   legal: '/legal/',
   mobile: '/mobile/',
   'mobile-privacy': '/mobile/privacy/',
+  contributors: '/contributors/',
 };
 
 /** Where a page lives in `lang` (a route, without the base URL). */
-export const pagePath = (id: PageId, lang: Lang) => pathIn(lang, ROUTES[id]);
+export const pagePath = (id: SitePageId, lang: Lang) => pathIn(lang, ROUTES[id]);
 
 /** The Markdown file of a page, from the website’s folder: what the “edit this page” link opens on GitHub. */
 export const pageSource = (id: PageId, lang: Lang) => `content/${id}/${lang}.md`;

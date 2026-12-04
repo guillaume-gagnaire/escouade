@@ -1,6 +1,6 @@
 import { CATALOGS } from '~/data/catalogs';
 import { LANGS, redirectScript, type Lang } from '~/data/language';
-import { pagePath, type PageId } from '~/data/privacy';
+import { pagePath, type PageId, type SitePageId } from '~/data/privacy';
 import { renderDoc, type RenderedDoc } from '~/data/render';
 import { SITE, imageOf } from '~/data/site';
 
@@ -16,11 +16,11 @@ export async function loadPage(id: PageId, lang: Lang, link: (path: string) => s
 }
 
 /**
- * The head of a page of its own: its name and description for search engines and social networks, the address to
+ * The head of a page of its own (or of the contributors’ page): its name and description for search engines and social networks, the address to
  * index and that of the page in the other language. Like the French root, the French page sends a first visit from
  * a browser without French to the English one.
  */
-export function usePageHead(id: PageId, o: { title: string; description: string }) {
+export function usePageHead(id: SitePageId, o: { title: string; description: string }) {
   const { lang } = useLang();
   const asset = useAsset();
   const url = (l: Lang) => `${SITE}${pagePath(id, l).slice(1)}`;

@@ -37,7 +37,7 @@ uuid = { version = "1", features = ["v4"] }
 dirs = "7"
 log = "0.4"
 # `select!` (`proc`): the macros, which the app's features gave it until a crate built it alone (escouade-policy, ESC-620).
-tokio = { version = "1", features = ["process", "io-util", "time", "macros"] }
+tokio = { version = "1", features = ["process", "io-util", "time", "macros", "rt", "sync"] }
 portable-pty = "0.9"
 # What a watcher of files was told (`git::is_read`).
 notify = "8"

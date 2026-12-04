@@ -215,7 +215,8 @@ La CI (`.github/workflows/ci.yml`) exécute l'ensemble sur chaque push et pull r
    - `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` : son mot de passe (vide s'il n'y en a pas) ;
    - optionnel, pour signer et notariser l'app macOS (sans eux, elle est signée ad hoc et macOS demande une confirmation au premier lancement) : `APPLE_CERTIFICATE` (certificat Developer ID Application exporté en `.p12`, encodé en base64), `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY` (ex. `Developer ID Application: Nom (TEAMID)`), `APPLE_ID`, `APPLE_PASSWORD` (mot de passe d'application) et `APPLE_TEAM_ID`.
 2. Si la version apporte des nouveautés visibles, prépare sa fiche (What’s up ?, la fenêtre qui les montre une fois après la mise à jour), en français et en anglais, captures faites dans l’atelier avec Playwright, puis sa PR sur `main`. La fiche est facultative : une version de correctifs part sans. Comment faire : [docs/WHATS-UP.md](docs/WHATS-UP.md).
-3. Mets à jour la version partout, committe, tague et pousse :
+3. Relis les contributeurs : `node scripts/contributors.mjs` lit les PR, les issues et les auteurs de commits du dépôt (`gh api`, en lecture seule), signale qui n'est pas encore dans `website/app/data/contributors.ts` (un nouveau venu, un numéro pas encore crédité), télécharge leurs photos dans `website/public/contributors/` et réécrit la section [Contributeurs](#contributeurs) de ce README. Il sort en erreur tant qu'il reste quelqu'un à ajouter : écris sa phrase en français et en anglais dans le fichier de données (ou mets ses numéros dans `SET_ASIDE`), relance-le, puis committe. `--check` vérifie sans rien écrire.
+4. Mets à jour la version partout, committe, tague et pousse :
 
    ```powershell
    npm run version:set -- 0.2.0
@@ -293,6 +294,42 @@ Il existe en français (à la racine) et en anglais (sous `/en/`) ; ses textes s
 - `src/` : interface Svelte 5 ; ses textes sont dans `src/lib/i18n/` (un catalogue par langue).
 - `design/` : maquette de référence.
 - `docs/SPEC.md` : spécification.
+
+## Contributeurs
+
+Escouade avance aussi grâce à celles et ceux qui ont proposé du code, signalé un bug ou suggéré une idée. Leur liste est aussi sur le site : [escouade.dev/contributors](https://escouade.dev/contributors/).
+
+<!-- contributors:start: written by scripts/contributors.mjs from website/app/data/contributors.ts -->
+
+<p>
+<a href="https://github.com/Metalzoid" title="Florian Gagnaire"><img src="https://github.com/Metalzoid.png?size=128" width="56" height="56" alt="Florian Gagnaire (@Metalzoid)"></a>
+<a href="https://github.com/OshOEz" title="OshOEz"><img src="https://github.com/OshOEz.png?size=128" width="56" height="56" alt="OshOEz (@OshOEz)"></a>
+<a href="https://github.com/epommereuil" title="Eric Pommereuil"><img src="https://github.com/epommereuil.png?size=128" width="56" height="56" alt="Eric Pommereuil (@epommereuil)"></a>
+<a href="https://github.com/mpweb01" title="mpweb01"><img src="https://github.com/mpweb01.png?size=128" width="56" height="56" alt="mpweb01 (@mpweb01)"></a>
+<a href="https://github.com/darkomenx" title="darkomen"><img src="https://github.com/darkomenx.png?size=128" width="56" height="56" alt="darkomen (@darkomenx)"></a>
+<a href="https://github.com/cderv" title="Christophe Dervieux"><img src="https://github.com/cderv.png?size=128" width="56" height="56" alt="Christophe Dervieux (@cderv)"></a>
+<a href="https://github.com/btouchard" title="Benjamin Touchard"><img src="https://github.com/btouchard.png?size=128" width="56" height="56" alt="Benjamin Touchard (@btouchard)"></a>
+<a href="https://github.com/Chapercher" title="Quentin"><img src="https://github.com/Chapercher.png?size=128" width="56" height="56" alt="Quentin (@Chapercher)"></a>
+<a href="https://github.com/ibasaw" title="Sébastien Vérité"><img src="https://github.com/ibasaw.png?size=128" width="56" height="56" alt="Sébastien Vérité (@ibasaw)"></a>
+<a href="https://github.com/tbo-cosp" title="Thomas BOUAL"><img src="https://github.com/tbo-cosp.png?size=128" width="56" height="56" alt="Thomas BOUAL (@tbo-cosp)"></a>
+<a href="https://github.com/yusufm99" title="Yusuf Mohammed"><img src="https://github.com/yusufm99.png?size=128" width="56" height="56" alt="Yusuf Mohammed (@yusufm99)"></a>
+</p>
+
+- **[Florian Gagnaire](https://github.com/Metalzoid) (@Metalzoid)** : Les dossiers d’agents, la visionneuse d’images, les messages modifiables pendant un tour, le choix du compte selon ses quotas et la branche de départ des agents. (PR [#6](https://github.com/guillaume-gagnaire/escouade/pull/6), [#7](https://github.com/guillaume-gagnaire/escouade/pull/7), [#17](https://github.com/guillaume-gagnaire/escouade/pull/17), [#18](https://github.com/guillaume-gagnaire/escouade/pull/18), [#19](https://github.com/guillaume-gagnaire/escouade/pull/19), [#20](https://github.com/guillaume-gagnaire/escouade/pull/20), [#21](https://github.com/guillaume-gagnaire/escouade/pull/21), [#23](https://github.com/guillaume-gagnaire/escouade/pull/23), [#24](https://github.com/guillaume-gagnaire/escouade/pull/24), [#25](https://github.com/guillaume-gagnaire/escouade/pull/25), [#27](https://github.com/guillaume-gagnaire/escouade/pull/27), [#44](https://github.com/guillaume-gagnaire/escouade/pull/44))
+- **[@OshOEz](https://github.com/OshOEz)** : La toile des agents, la fenêtre des nouveautés, les liens escouade://agent et le plan d’un agent dans le serveur MCP ; depuis son fork, un client navigateur et un audit du mode serveur. (PR [#45](https://github.com/guillaume-gagnaire/escouade/pull/45), [#46](https://github.com/guillaume-gagnaire/escouade/pull/46), [#47](https://github.com/guillaume-gagnaire/escouade/pull/47), [#48](https://github.com/guillaume-gagnaire/escouade/pull/48), [#51](https://github.com/guillaume-gagnaire/escouade/pull/51))
+- **[Eric Pommereuil](https://github.com/epommereuil) (@epommereuil)** : La projection de chaque quota à sa remise à zéro, son réglage, et le modèle sur lequel tourne vraiment un sous-agent. (PR [#12](https://github.com/guillaume-gagnaire/escouade/pull/12), [#14](https://github.com/guillaume-gagnaire/escouade/pull/14), [#16](https://github.com/guillaume-gagnaire/escouade/pull/16))
+- **[@mpweb01](https://github.com/mpweb01)** : Sept rapports précis en écrivant un plugin : réglages et secrets par projet, jokers des commandes, secrets sans trousseau, plugins en développement. (issues [#37](https://github.com/guillaume-gagnaire/escouade/issues/37), [#38](https://github.com/guillaume-gagnaire/escouade/issues/38), [#39](https://github.com/guillaume-gagnaire/escouade/issues/39), [#40](https://github.com/guillaume-gagnaire/escouade/issues/40), [#41](https://github.com/guillaume-gagnaire/escouade/issues/41), [#42](https://github.com/guillaume-gagnaire/escouade/issues/42), [#43](https://github.com/guillaume-gagnaire/escouade/issues/43))
+- **[darkomen](https://github.com/darkomenx) (@darkomenx)** : Les premiers essais sous Windows et WSL : Claude Code introuvable, son chemin dans WSL, sa version et ses commandes. (issues [#2](https://github.com/guillaume-gagnaire/escouade/issues/2), [#3](https://github.com/guillaume-gagnaire/escouade/issues/3), [#13](https://github.com/guillaume-gagnaire/escouade/issues/13))
+- **[Christophe Dervieux](https://github.com/cderv) (@cderv)** : Le dossier des worktrees choisi par projet, et l’import des tickets GitHub sans rien écrire en retour. (issues [#4](https://github.com/guillaume-gagnaire/escouade/issues/4), [#5](https://github.com/guillaume-gagnaire/escouade/issues/5))
+- **[Benjamin Touchard](https://github.com/btouchard) (@btouchard)** : Les liens d’une conversation qui s’ouvraient dans la fenêtre d’Escouade, et les modèles absents du choix du modèle. (issues [#9](https://github.com/guillaume-gagnaire/escouade/issues/9), [#11](https://github.com/guillaume-gagnaire/escouade/issues/11))
+- **[Quentin](https://github.com/Chapercher) (@Chapercher)** : L’idée de la dictée, et une mesure précise de la mémoire prise par le remote control au démarrage. (issues [#8](https://github.com/guillaume-gagnaire/escouade/issues/8), [#26](https://github.com/guillaume-gagnaire/escouade/issues/26))
+- **[Sébastien Vérité](https://github.com/ibasaw) (@ibasaw)** : La taille du texte de l’interface, réglable sans toucher à celle du système. (issue [#10](https://github.com/guillaume-gagnaire/escouade/issues/10))
+- **[Thomas BOUAL](https://github.com/tbo-cosp) (@tbo-cosp)** : Le choix entre le rail vertical et les onglets pour les projets. (issue [#15](https://github.com/guillaume-gagnaire/escouade/issues/15))
+- **[Yusuf Mohammed](https://github.com/yusufm99) (@yusufm99)** : Le harness d’un ticket choisi par le serveur MCP, pour qu’un agent chef répartisse le travail entre plusieurs harness. (issue [#49](https://github.com/guillaume-gagnaire/escouade/issues/49))
+
+<!-- contributors:end -->
+
+Pour contribuer à ton tour : les [issues](https://github.com/guillaume-gagnaire/escouade/issues) et [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Soutenir
 

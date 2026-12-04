@@ -334,7 +334,22 @@ export const fr: Catalog = {
     mobile: 'App mobile',
     privacy: 'Confidentialité',
     legal: 'Mentions légales',
+    contributors: 'Contributeurs',
     note: 'Projet indépendant, non affilié à Anthropic, OpenAI ni GitHub. Claude et Claude Code sont des marques d’Anthropic, Codex d’OpenAI, GitHub Copilot de GitHub.',
+  },
+
+  contributors: {
+    title: 'Contributeurs',
+    lede: 'Escouade avance aussi grâce à celles et ceux qui ont proposé du code, signalé un bug ou suggéré une idée. Merci à eux.',
+    pulls: 'Pull requests',
+    issues: 'Issues',
+    join: {
+      title: 'Contribuer',
+      text: 'Un bug, une idée, un correctif : tout commence par une issue ou une pull request.',
+      repo: 'Le dépôt',
+      issues: 'Les issues',
+    },
+    home: { title: 'Avec l’aide de {count} contributeurs', all: 'Voir les contributeurs' },
   },
 
   notFound: { title: 'Page introuvable', text: 'Cette adresse ne mène nulle part.', home: 'Retour à l’accueil' },

@@ -2733,10 +2733,18 @@ fn no_remote(lang: crate::i18n::Lang) -> String {
 }
 
 pub async fn remotes(repo: &str) -> Vec<String> {
-    text(repo, &["remote"])
-        .await
-        .map(|s| s.lines().map(str::to_string).collect())
-        .unwrap_or_default()
+    remote_list(repo).await.unwrap_or_default()
+}
+
+/// The remotes of `repo`, or why git could not say them: what refuses an action for want of a
+/// remote reads this, so that a git that could not start is said as such, not as « no remote »
+/// (ESC-40).
+pub async fn remote_list(repo: &str) -> Result<Vec<String>> {
+    Ok(text(repo, &["remote"])
+        .await?
+        .lines()
+        .map(str::to_string)
+        .collect())
 }
 
 /// The default branch of each remote, as the last clone or `remote set-head` left it
@@ -2894,7 +2902,8 @@ fn sync_branch(st: &Status) -> Result<&str> {
 
 /// Fetches the remote the current branch syncs with (every remote when that is ambiguous).
 pub async fn fetch(repo: &str, background: bool) -> Result<()> {
-    let (st, remotes) = tokio::join!(status(repo), remotes(repo));
+    let (st, remotes) = tokio::join!(status(repo), remote_list(repo));
+    let remotes = remotes?;
     if remotes.is_empty() {
         bail!(no_remote(crate::i18n::ui()));
     }
@@ -2932,7 +2941,18 @@ pub async fn fetch_background(
     limit: Duration,
     still: impl FnOnce() -> bool,
 ) -> BackgroundFetch {
-    let (st, remotes) = tokio::join!(status(repo), remotes(repo));
+    let (st, remotes) = tokio::join!(status(repo), remote_list(repo));
+    let remotes = match remotes {
+        Ok(remotes) => remotes,
+        Err(e) => {
+            return BackgroundFetch {
+                result: Err(e),
+                skipped: false,
+                timed_out: false,
+                windows_ssh: false,
+            }
+        }
+    };
     if remotes.is_empty() {
         return BackgroundFetch {
             result: Err(anyhow::anyhow!(no_remote(crate::i18n::ui()))),
@@ -3131,7 +3151,7 @@ pub async fn fetch_branch(repo: &str, branch: &str) -> Result<()> {
     }
     let spec = format!("refs/heads/{branch}:refs/heads/{branch}");
     let mut last = None;
-    for remote in remotes(repo).await {
+    for remote in remote_list(repo).await? {
         match run_net(repo, &["fetch", "--quiet", &remote, &spec], false).await {
             Ok(_) => return Ok(()),
             Err(e) => last = Some(e),
@@ -3238,7 +3258,7 @@ pub async fn push(repo: &str) -> Result<String> {
             .map_err(rejected)?;
         return Ok(pushed(crate::i18n::ui(), st.ahead));
     }
-    let remotes = remotes(repo).await;
+    let remotes = remote_list(repo).await?;
     let Some(remote) = sync_remote(&remotes, st.upstream.as_deref()) else {
         if remotes.is_empty() {
             bail!(no_remote(crate::i18n::ui()));
@@ -3260,7 +3280,7 @@ pub async fn push(repo: &str) -> Result<String> {
 /// Publishes `branch` from `cwd` on the repository's remote (`-u`): origin, else the only one.
 /// Returns the remote's name.
 pub async fn push_branch(cwd: &str, branch: &str) -> Result<String> {
-    let remotes = remotes(cwd).await;
+    let remotes = remote_list(cwd).await?;
     let Some(remote) = sync_remote(&remotes, None).map(str::to_string) else {
         if remotes.is_empty() {
             bail!(no_remote(crate::i18n::ui()));
@@ -3283,7 +3303,7 @@ pub async fn push_branch_lease(cwd: &str, branch: &str) -> Result<String> {
     if branch.is_empty() || branch.starts_with('-') {
         bail!(invalid_branch(branch));
     }
-    let remotes = remotes(cwd).await;
+    let remotes = remote_list(cwd).await?;
     let Some(remote) = sync_remote(&remotes, None).map(str::to_string) else {
         bail!(no_remote(crate::i18n::ui()));
     };

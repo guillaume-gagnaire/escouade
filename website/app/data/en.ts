@@ -330,7 +330,22 @@ export const en: Catalog = {
     mobile: 'Mobile app',
     privacy: 'Privacy',
     legal: 'Legal notice',
+    contributors: 'Contributors',
     note: 'Independent project, not affiliated with Anthropic, OpenAI or GitHub. Claude and Claude Code are trademarks of Anthropic, Codex of OpenAI, GitHub Copilot of GitHub.',
+  },
+
+  contributors: {
+    title: 'Contributors',
+    lede: 'Escouade also moves forward thanks to the people who proposed code, reported a bug or suggested an idea. Thank you.',
+    pulls: 'Pull requests',
+    issues: 'Issues',
+    join: {
+      title: 'Contribute',
+      text: 'A bug, an idea, a fix: it all starts with an issue or a pull request.',
+      repo: 'The repository',
+      issues: 'The issues',
+    },
+    home: { title: 'With the help of {count} contributors', all: 'See the contributors' },
   },
 
   notFound: { title: 'Page not found', text: 'There is nothing at this address.', home: 'Back to the home page' },

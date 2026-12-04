@@ -48,6 +48,8 @@ describe('catalogs', () => {
         'header.discord',
         'header.plugins',
         'footer.discord',
+        'contributors.pulls',
+        'contributors.issues',
         'demo.status.question',
         'demo.agents',
         'demo.kanban',

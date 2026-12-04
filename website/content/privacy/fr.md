@@ -250,3 +250,5 @@ Quand tu connectes GitHub, GitLab, Bitbucket Cloud, Gitea, Forgejo ou Azure DevO
 ## Ce site
 
 Le code de ce site n’inclut ni cookie ni outil de mesure d’audience. Il garde seulement ton choix de langue dans le stockage local de ton navigateur (la clé `escouade-lang`), pour te laisser sur la bonne langue à ta prochaine visite. Cette valeur reste dans ton navigateur et n’est envoyée nulle part. Comme pour les statistiques, le reverse proxy du serveur garde un journal d’accès de tes visites : voir [les journaux du serveur](#les-journaux-du-serveur).
+
+Les images de ce site, y compris les photos des contributeurs, sont des fichiers du site lui-même : une visite ne charge rien chez GitHub ni chez un tiers.

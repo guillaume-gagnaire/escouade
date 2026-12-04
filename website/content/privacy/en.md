@@ -250,3 +250,5 @@ When you connect GitHub, GitLab, Bitbucket Cloud, Gitea, Forgejo or Azure DevOps
 ## This site
 
 This site’s code includes no cookie and no analytics tool. It only keeps your language choice in your browser’s local storage (the `escouade-lang` key), to leave you on the right language at your next visit. That value stays in your browser and is sent nowhere. As with the statistics, the server’s reverse proxy keeps an access log of your visits: see [server logs](#server-logs).
+
+This site’s images, the contributors’ photos included, are files of the site itself: a visit loads nothing from GitHub or any third party.

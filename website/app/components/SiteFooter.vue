@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { contributorsPath } from '~/data/contributors';
 import { docPath } from '~/data/docs';
 import { legalPath, mobilePath, privacyPath } from '~/data/privacy';
 import { DISCORD, REPO, STORE, SUPPORT } from '~/data/site';
@@ -17,6 +18,7 @@ const { lang, text } = useLang();
           <NuxtLink :to="mobilePath(lang)">{{ text.footer.mobile }}</NuxtLink>
           <NuxtLink :to="privacyPath(lang)">{{ text.footer.privacy }}</NuxtLink>
           <NuxtLink :to="legalPath(lang)">{{ text.footer.legal }}</NuxtLink>
+          <NuxtLink :to="contributorsPath(lang)">{{ text.footer.contributors }}</NuxtLink>
           <a :href="REPO">{{ text.footer.github }}</a>
           <a :href="DISCORD">{{ text.footer.discord }}</a>
           <a :href="SUPPORT[lang]">{{ text.footer.support }}</a>
@@ -48,7 +50,7 @@ const { lang, text } = useLang();
   font-weight: 600;
   letter-spacing: -0.01em;
 }
-/* Eight links: on a phone, they go on to a second line rather than past the screen's edge. */
+/* Ten links: on a phone, they go on to a second line rather than past the screen's edge. */
 .links {
   display: flex;
   flex-wrap: wrap;
