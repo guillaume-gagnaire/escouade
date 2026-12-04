@@ -132,6 +132,9 @@ test.describe('an agent on Copilot CLI', () => {
     const fold = banner.locator('button.fold');
     if ((await fold.getAttribute('aria-expanded')) === 'false') await fold.click();
     await expect(banner).toContainText('Résumer');
+    // The turn done, its work is folded (ESC-12): unfolded, the subagent's tool is drawn again.
+    const work = page.locator('main.conv:not(.subview) [data-testid="work-block"]').last().locator('button.hd');
+    if ((await work.getAttribute('aria-expanded')) === 'false') await work.click();
     await expect(page.locator('.tool', { hasText: 'Résumé du README' }).first()).toBeVisible();
 
     // Restarted, the app resumes its session.

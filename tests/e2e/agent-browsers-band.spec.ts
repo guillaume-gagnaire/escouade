@@ -124,6 +124,18 @@ async function shot(page: Page, name: string, lang: string, theme: string, size:
   capture(path.join(SHOTS, `${name}-${lang}-${theme}-${size.width}.png`), size.width, size.height, await windowScale(page));
 }
 
+/**
+ * The turn ended, its work unfolded: ESC-12 folds the work of a turn done, the numbered rows of the driving with it
+ * (they are its tools' rows). Waits for no block under way, then opens every folded one.
+ */
+async function unfolded(page: Page) {
+  const blocks = page.locator('main.conv:not(.subview) [data-testid="work-block"]');
+  await expect(blocks.and(page.locator('.live'))).toHaveCount(0, { timeout: 30_000 });
+  const folded = blocks.locator('button.hd[aria-expanded="false"]');
+  for (let n = await folded.count(); n > 0; n--) await folded.first().click();
+  await expect(folded).toHaveCount(0);
+}
+
 async function scenario(page: Page, repo: string, size: { width: number; height: number }, lang: 'fr' | 'en', theme: string) {
   const w = WORDS[lang];
   await page.setViewportSize(size);
@@ -146,6 +158,8 @@ async function scenario(page: Page, repo: string, size: { width: number; height:
   await send(page, 'Montre-moi le critère qui coince [pilote p-1]');
   const rows = page.getByTestId('drive-row');
   await expect(rows).toHaveCount(3, { timeout: 30_000 });
+  await unfolded(page);
+  await expect(rows).toHaveCount(3);
   await expect(rows.nth(2)).toHaveAttribute('data-step', '3', { timeout: 30_000 });
   expect(await rows.evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.step))).toEqual(['1', '2', '3']);
   await expect(rows.nth(1)).toContainText(w.highlight);
@@ -179,6 +193,7 @@ async function scenario(page: Page, repo: string, size: { width: number; height:
   await send(page, 'Continue [pilote p-1 encore]');
   // Its call refused: a row of a tool in error, not a numbered one; the agent says it waits.
   await expect(page.locator('main.conv').getByText('j’attends que tu me la rendes').first()).toBeVisible({ timeout: 30_000 });
+  await unfolded(page);
   await expect(page.locator('main.conv .tool.err')).toHaveCount(1);
   await page.locator('main.conv .tool.err .row').first().click();
   await expect(page.locator('main.conv .tool.err')).toContainText(w.refused);
@@ -193,6 +208,8 @@ async function scenario(page: Page, repo: string, size: { width: number; height:
   await expect(page.locator('main.conv').getByText(w.given).first()).toBeVisible({ timeout: 30_000 });
   await send(page, 'Vas-y [pilote p-1 encore]');
   await expect(rows).toHaveCount(4, { timeout: 30_000 });
+  await unfolded(page);
+  await expect(rows).toHaveCount(4);
   await expect(rows.nth(3)).toHaveAttribute('data-step', '4', { timeout: 30_000 });
   await expect(rail.locator('[data-pin]')).toHaveCount(4);
 
@@ -202,6 +219,7 @@ async function scenario(page: Page, repo: string, size: { width: number; height:
   await shot(page, 'continuer', lang, theme, size);
   await band.getByRole('button', { name: w.cont }).click();
   await expect(band.getByRole('button', { name: w.cont })).toHaveCount(0, { timeout: 15_000 });
+  await unfolded(page);
   await expect(rows).toHaveCount(5, { timeout: 30_000 });
 
   // A pin of the rail: the page goes back where the agent had put it.

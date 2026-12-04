@@ -96,6 +96,7 @@ fn outside() -> Vec<PathBuf> {
         dirs::home_dir().as_deref(),
         std::env::var_os("APPDATA").as_deref().map(Path::new),
         std::env::var_os("LOCALAPPDATA").as_deref().map(Path::new),
+        npm_env_prefix().as_deref(),
     ));
     out
 }
@@ -138,26 +139,34 @@ fn system() -> Vec<PathBuf> {
     read
 }
 
+/// npm's global prefix that the environment sets: `NPM_CONFIG_PREFIX`, or `npm_config_prefix` (npm reads its
+/// `npm_config_*` in any case, and before `~/.npmrc`). The Windows runners of GitHub set it (`C:\npm\prefix`).
+pub fn npm_env_prefix() -> Option<PathBuf> {
+    ["NPM_CONFIG_PREFIX", "npm_config_prefix"]
+        .into_iter()
+        .filter_map(std::env::var_os)
+        .find(|v| !v.is_empty())
+        .map(PathBuf::from)
+}
+
 /// The folders the harnesses' installers put their programs in, which the PATH of a process
-/// started before may lack: npm's global prefix (`prefix=` of `~/.npmrc`, else its default:
-/// `%APPDATA%\npm` under Windows), winget's links (`%LOCALAPPDATA%\Microsoft\WinGet\Links`: Copilot
-/// CLI by `winget install GitHub.Copilot`), `~/.local/bin` (Claude Code's native installer), and
-/// Homebrew's elsewhere. Only those that are there.
+/// started before may lack: npm's global prefix (`npm_env`, the environment's, `npm_env_prefix`; then `prefix=` of
+/// `~/.npmrc`, else its default: `%APPDATA%\npm` under Windows), winget's links
+/// (`%LOCALAPPDATA%\Microsoft\WinGet\Links`: Copilot CLI by `winget install GitHub.Copilot`), `~/.local/bin` (Claude
+/// Code's native installer), and Homebrew's elsewhere. Only those that are there.
 pub fn install_folders(
     home: Option<&Path>,
     appdata: Option<&Path>,
     local_appdata: Option<&Path>,
+    npm_env: Option<&Path>,
 ) -> Vec<PathBuf> {
     let npmrc = home.and_then(|h| std::fs::read_to_string(h.join(".npmrc")).ok());
-    let npm_env = std::env::var_os("NPM_CONFIG_PREFIX")
-        .filter(|v| !v.is_empty())
-        .map(PathBuf::from);
     folders_of(
         cfg!(unix),
         home,
         appdata,
         local_appdata,
-        npm_env.as_deref(),
+        npm_env,
         npmrc.as_deref(),
     )
     .into_iter()
@@ -305,7 +314,9 @@ mod tests {
         std::fs::create_dir_all(home.join(".local").join("bin")).unwrap();
         let winget = local.join("Microsoft").join("WinGet").join("Links");
         std::fs::create_dir_all(&winget).unwrap();
-        let found = install_folders(Some(&home), Some(&appdata), Some(&local));
+        // No prefix in the environment here: the test's, not the machine's (the Windows runners of GitHub set
+        // `NPM_CONFIG_PREFIX`, ESC-72).
+        let found = install_folders(Some(&home), Some(&appdata), Some(&local), None);
         assert!(
             found.contains(&home.join(".local").join("bin")),
             "{found:?}"
@@ -320,10 +331,20 @@ mod tests {
             std::fs::create_dir_all(&home).unwrap();
             std::fs::write(home.join(".npmrc"), format!("prefix={}\n", own.display())).unwrap();
             assert_eq!(
-                install_folders(Some(&home), Some(&appdata), Some(&local))[0],
+                install_folders(Some(&home), Some(&appdata), Some(&local), None)[0],
                 own
             );
         }
+        // The environment's prefix comes first, before `~/.npmrc`'s, as npm reads them.
+        let env = dir.join("npm-env");
+        let bin = if cfg!(windows) {
+            env.clone()
+        } else {
+            env.join("bin")
+        };
+        std::fs::create_dir_all(&bin).unwrap();
+        let found = install_folders(Some(&home), Some(&appdata), Some(&local), Some(&env));
+        assert_eq!(found[0], bin, "{found:?}");
     }
 
     #[cfg(windows)]

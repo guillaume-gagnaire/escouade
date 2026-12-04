@@ -960,7 +960,7 @@ fn builder<R: Runtime>(
     tell: Tell,
 ) -> Result<WebviewBuilder<R>, String> {
     let windows = cfg!(windows);
-    let mut b = WebviewBuilder::new(label(page), WebviewUrl::CustomProtocol(url(page)))
+    let mut b = crate::appwindow::webview(label(page), WebviewUrl::CustomProtocol(url(page)))
         .incognito(true)
         .devtools(true)
         .general_autofill_enabled(false)

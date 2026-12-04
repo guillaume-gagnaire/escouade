@@ -97,7 +97,8 @@ test('a harness uninstalled leaves Comptes et harness and the search, its accoun
   await expect(dialog.getByRole('region', { name: 'Claude Code', exact: true })).toHaveCount(0);
   await expect(dialog.getByRole('list', { name: 'Comptes Claude Code' })).toHaveCount(0);
   await expect(dialog.locator('#settings-panel')).not.toContainText('Non installé');
-  await expect(dialog.locator('#settings-panel').getByRole('button', { name: /^Installer/ })).toHaveCount(0);
+  // Nor an offer to install it: « Installer <harness> » of ESC-733 stays for the harnesses installed but not found.
+  await expect(dialog.locator('#settings-panel').getByRole('button', { name: /^Installer Claude Code/ })).toHaveCount(0);
   await openAdvanced(dialog);
   await expect(dialog.getByRole('list', { name: 'Ordre des harness' })).not.toContainText('Claude Code');
   await expect(dialog.locator('#settings-panel')).not.toContainText(SELF_UPDATE);

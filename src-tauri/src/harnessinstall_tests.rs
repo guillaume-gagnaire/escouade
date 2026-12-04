@@ -132,8 +132,10 @@ fn installing_runs_the_command_in_the_home_folder_its_output_followed_and_journa
             .join(if cfg!(windows) { "inst.cmd" } else { "inst" });
     assert!(program.is_file(), "{program:?}");
     // Its folder is one the PATH of today gains: the harness is found with no setting.
-    assert!(crate::syspath::install_folders(Some(&home), None, None)
-        .contains(&home.join(".local").join("bin")));
+    assert!(
+        crate::syspath::install_folders(Some(&home), None, None, None)
+            .contains(&home.join(".local").join("bin"))
+    );
     // Journaled: who, what, from which plugin, how it ended.
     let lines = journal(&data);
     assert_eq!(lines.len(), 2, "{lines:?}");
@@ -232,7 +234,7 @@ fn a_harness_in_the_servers_home_is_found_in_its_local_bin_or_npm_global_with_no
     let home = dir.join("home");
     std::fs::create_dir_all(home.join(".local").join("bin")).unwrap();
     std::fs::create_dir_all(home.join(".npm-global").join("bin")).unwrap();
-    let found = crate::syspath::install_folders(Some(&home), None, None);
+    let found = crate::syspath::install_folders(Some(&home), None, None, None);
     assert!(
         found.contains(&home.join(".local").join("bin")),
         "{found:?}"

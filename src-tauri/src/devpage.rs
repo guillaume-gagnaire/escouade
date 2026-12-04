@@ -1210,7 +1210,7 @@ fn builder<R: Runtime>(
         local,
         tell: tell.clone(),
     });
-    let mut b = WebviewBuilder::new(label, WebviewUrl::External(url))
+    let mut b = crate::appwindow::webview(label, WebviewUrl::External(url))
         .devtools(true)
         .initialization_script(shortcut_script());
     // WebKit gives the app no console: a relay in the page tells Escouade's world (ESC-668).

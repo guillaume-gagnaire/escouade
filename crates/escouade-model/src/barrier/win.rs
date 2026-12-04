@@ -704,6 +704,13 @@ pub fn deny(
     let new = with_entries(d.dacl(), &entries).map_err(|e| refused(e.to_string()))?;
     // Avant de poser : l'utilisateur garde au moins ce qu'il a.
     let before = granted_by(d.sd.0, user).map_err(|e| refused(e.to_string()))?;
+    // Une règle que l'utilisateur ne pourrait pas retirer lui-même n'est pas posée : sans `WRITE_DAC` à lui, seul un
+    // privilège d'administrateur la passerait (un lanceur élevé, comme ceux de la CI : ESC-72), et elle resterait.
+    if before & WRITE_DAC == 0 {
+        return Err(refused(format!(
+            "the user can't change the folder's rights ({before:#x}): rule not set"
+        )));
+    }
     let after = granted_with(&d, new.0 as *mut ACL, user).map_err(|e| refused(e.to_string()))?;
     if after & before != before {
         return Err(refused(format!(
