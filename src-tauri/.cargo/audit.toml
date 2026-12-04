@@ -13,6 +13,8 @@ ignore = [
     "RUSTSEC-2026-0548",
     # crypto-bigint 0.5.5 (P-256/P-384/K-256 of openmls_rust_crypto, never used by the team's suite 0x0003): deny.toml's.
     "RUSTSEC-2026-0387",
+    # curve25519-dalek 4.1.3 (AVX-512 backend, compiled only by a nightly rustc): deny.toml's.
+    "RUSTSEC-2026-0620",
     # libcrux-kem 0.0.9: in Cargo.lock only, never compiled (`cargo tree -i libcrux-kem --target all -e all` prints
     # nothing): hpke-rs-libcrux 0.7.0, which pins it (=0.0.9, no `cargo update` can lift it), is an optional backend of
     # hpke-rs that openmls_rust_crypto does not turn on (it uses hpke-rs-rust-crypto). Fixed in 0.0.10.
