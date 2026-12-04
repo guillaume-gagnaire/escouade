@@ -45,8 +45,16 @@ fn a_panic_is_written_to_the_journal_with_its_place_its_thread_and_a_backtrace()
         "{said}"
     );
     assert!(said.contains("pile (programme chargé vers 0x"), "{said}");
-    // The backtrace, with this test among its frames (a debug build has its symbols).
-    assert!(said.contains("a_panic_is_written_to_the_journal"), "{said}");
+    assert!(said.contains("\n- "), "{said}");
+    // The backtrace, with this test among its frames when the build has its symbols: the CI builds
+    // its tests without debug information (CARGO_PROFILE_DEV_DEBUG=0), where the app's frames are
+    // `<unknown>`. A backtrace taken here tells which build this is.
+    let symbols = std::backtrace::Backtrace::force_capture()
+        .to_string()
+        .contains("a_panic_is_written_to_the_journal");
+    if symbols {
+        assert!(said.contains("a_panic_is_written_to_the_journal"), "{said}");
+    }
 }
 
 #[test]
