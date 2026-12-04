@@ -72,6 +72,8 @@ export default defineZone('accounts', {
     removeConfirm: {
       title: 'Remove the account “{name}”?',
       body: 'New agents will no longer start on it. Its folder stays on the disk, with its sign-in and its conversations: {path}',
+      bodyPurge: 'New agents will no longer start on it. Unticked, its folder stays on the disk, with its sign-in and its conversations.',
+      purge: 'Also delete its folder ({path}) and its Claude Code sign-in',
       confirm: 'Remove',
     },
   },

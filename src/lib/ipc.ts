@@ -281,7 +281,8 @@ export const api = {
   favoriteModelSet: (engine: EngineId, model: string, favorite: boolean) =>
     invoke<Partial<Record<EngineId, string[]>>>('favorite_model_set', { engine, model, favorite }),
   /** The account removed, its folder left on the disk; refused while an agent not archived runs on it. */
-  accountRemove: (id: string) => invoke<Account[]>('account_remove', { id }),
+  /** `purge`: a Claude Code account's own folder to the Trash and its sign-in out of the keychain too; `problems`, what failed of it. */
+  accountRemove: (id: string, purge: boolean) => invoke<{ accounts: Account[]; problems: string[] }>('account_remove', { id, purge }),
   accountStatus: (id: string) => invoke<AccountStatus>('account_status', { id }),
   /** The menu of the models of an account opened: they are read again when a day old (ESC-186), told by `accountModels`. */
   accountModelsRefresh: (id: string) => invoke<void>('account_models_refresh', { id }),

@@ -427,7 +427,10 @@
     if (list) app.settings.accounts = list;
   }
 
-  /** Asks before removing it, unless agents still run on it; back to this tab either way. The machine's stays signed in. */
+  /**
+   * Asks before removing it, unless agents still run on it; back to this tab either way. The machine's stays signed in;
+   * a Claude Code account with a folder of its own offers to delete it with its sign-in (ticked), what failed of it told.
+   */
   function remove(a: Account) {
     const n = agentsOn(a.id);
     if (n) {
@@ -439,15 +442,22 @@
     const path = tildify(a.configDir || statuses[a.id]?.dir || '');
     const machine = isPrincipal(a);
     const says = machine ? 'removeMachineConfirm' : 'removeConfirm';
+    const purgeable = !machine && !!a.configDir && engineOfAccount(a) === 'claude';
     app.modal = {
       kind: 'confirm',
       title: t(`accounts.tab.${says}.title`, { name: accountName(a) }),
-      body: t(`accounts.tab.${says}.body`, { path, harness: engineName(engineOfAccount(a)) }),
+      body: purgeable
+        ? t('accounts.tab.removeConfirm.bodyPurge')
+        : t(`accounts.tab.${says}.body`, { path, harness: engineName(engineOfAccount(a)) }),
+      option: purgeable ? { label: t('accounts.tab.removeConfirm.purge', { path }), value: true } : undefined,
       confirm: t(`accounts.tab.${says}.confirm`),
       danger: true,
-      onConfirm: async () => {
-        const list = await app.run(api.accountRemove(id));
-        if (list) app.settings.accounts = list;
+      onConfirm: async (purge) => {
+        const done = await app.run(api.accountRemove(id, purgeable && purge));
+        if (done) {
+          app.settings.accounts = done.accounts;
+          for (const p of done.problems) app.toast(p, 'error');
+        }
         backToAccounts();
       },
       onCancel: backToAccounts,

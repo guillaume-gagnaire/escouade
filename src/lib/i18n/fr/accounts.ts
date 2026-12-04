@@ -88,6 +88,9 @@ export default {
     removeConfirm: {
       title: 'Supprimer le compte « {name} » ?',
       body: 'Les nouveaux agents ne partiront plus dessus. Son dossier reste sur le disque, avec sa connexion et ses conversations : {path}',
+      bodyPurge:
+        'Les nouveaux agents ne partiront plus dessus. Case décochée, son dossier reste sur le disque, avec sa connexion et ses conversations.',
+      purge: 'Supprimer aussi son dossier ({path}) et sa connexion Claude Code',
       confirm: 'Supprimer',
     },
   },

@@ -739,6 +739,69 @@ pub(crate) fn own_dir(account: &Account) -> Option<&str> {
     (!is_principal(account) && !dir.is_empty()).then_some(dir)
 }
 
+/// « Supprimer aussi son dossier et sa connexion Claude Code » of a removed Claude Code account:
+/// its own folder sent to `trash` and its keychain entry (`keychain_service` of the folder its
+/// processes got) to `forget`. Only a folder inside `root` (the accounts' folder), links resolved;
+/// none for a Principal (`~/.claude` is the machine's). What failed or was refused, as told.
+pub(crate) fn purge_folder(
+    account: &Account,
+    root: &Path,
+    trash: impl FnOnce(&Path) -> Result<()>,
+    forget: impl FnOnce(&str) -> Result<()>,
+) -> Vec<String> {
+    let Some(dir) = own_dir(account).filter(|_| account.engine == EngineId::CLAUDE) else {
+        return Vec::new();
+    };
+    let inside = match (std::fs::canonicalize(dir), std::fs::canonicalize(root)) {
+        (Ok(d), Ok(r)) if d.starts_with(&r) && d != r => d,
+        _ => {
+            return vec![tr!(
+                "Dossier laissé sur le disque : {dir} n’est pas dans {root}.",
+                "Folder left on the disk: {dir} isn’t inside {root}.",
+                dir = dir,
+                root = root.display()
+            )]
+        }
+    };
+    let mut problems = Vec::new();
+    if let Err(e) = trash(&inside) {
+        problems.push(tr!(
+            "Le dossier {dir} n’a pas pu aller à la Corbeille : {e}",
+            "The folder {dir} couldn’t go to the Trash: {e}",
+            dir = dir,
+            e = format!("{e:#}")
+        ));
+    }
+    if let Err(e) = forget(&crate::usage::keychain_service(Some(dir))) {
+        problems.push(tr!(
+            "La connexion Claude Code n’a pas pu être retirée du Trousseau : {e}",
+            "The Claude Code sign-in couldn’t be removed from the keychain: {e}",
+            e = format!("{e:#}")
+        ));
+    }
+    problems
+}
+
+/// The keychain entry named `service` deleted (macOS; elsewhere Claude Code keeps its sign-in in
+/// the folder). One already gone is no failure.
+#[cfg(target_os = "macos")]
+pub(crate) fn forget_keychain_entry(service: &str) -> Result<()> {
+    let out = std::process::Command::new("/usr/bin/security")
+        .args(["delete-generic-password", "-s", service])
+        .stdin(std::process::Stdio::null())
+        .output()?;
+    // 44: errSecItemNotFound.
+    if out.status.success() || out.status.code() == Some(44) {
+        return Ok(());
+    }
+    bail!("{}", String::from_utf8_lossy(&out.stderr).trim())
+}
+
+#[cfg(not(target_os = "macos"))]
+pub(crate) fn forget_keychain_entry(_service: &str) -> Result<()> {
+    Ok(())
+}
+
 /// What the account's harness is launched with besides the network settings
 /// (`Settings::claude_env`): the variable of its configuration folder its harness declares
 /// (`Engine::accounts`: `CLAUDE_CONFIG_DIR`, `CODEX_HOME`), exactly the folder saved, when it
@@ -2795,6 +2858,97 @@ mod tests {
 
     fn ids(s: &Settings) -> Vec<&str> {
         s.accounts.iter().map(|a| a.id.as_str()).collect()
+    }
+
+    /// `purge_folder` of `account` with `root`, the trash and the keychain faked (`fail`: the
+    /// trash fails): what was trashed, what was forgotten, the problems told.
+    fn purged(account: &Account, root: &Path, fail: bool) -> (Vec<PathBuf>, Vec<String>, Vec<String>) {
+        let (trashed, forgotten) = (std::cell::RefCell::new(vec![]), std::cell::RefCell::new(vec![]));
+        let problems = purge_folder(
+            account,
+            root,
+            |p| {
+                trashed.borrow_mut().push(p.to_path_buf());
+                if fail {
+                    bail!("disque plein")
+                }
+                Ok(())
+            },
+            |s| {
+                forgotten.borrow_mut().push(s.to_string());
+                Ok(())
+            },
+        );
+        (trashed.into_inner(), forgotten.into_inner(), problems)
+    }
+
+    #[test]
+    fn purging_an_account_trashes_its_folder_and_forgets_its_keychain_entry() {
+        let root = test_dir("purge-ok").join("claude");
+        let dir = root.join("pro");
+        std::fs::create_dir_all(&dir).unwrap();
+        let s = dir.to_string_lossy().to_string();
+        let (trashed, forgotten, problems) = purged(&account("pro", &s), &root, false);
+        assert_eq!(trashed, vec![std::fs::canonicalize(&dir).unwrap()]);
+        assert_eq!(forgotten, vec![crate::usage::keychain_service(Some(&s))]);
+        assert!(forgotten[0].starts_with("Claude Code-credentials-"));
+        assert!(problems.is_empty(), "{problems:?}");
+    }
+
+    #[test]
+    fn purging_the_machines_account_touches_nothing() {
+        let root = test_dir("purge-principal").join("claude");
+        std::fs::create_dir_all(&root).unwrap();
+        let home = dirs::home_dir().unwrap().join(".claude");
+        for a in [
+            principal_of(EngineId::CLAUDE),
+            // A Principal whose settings name a folder still has none of its own.
+            Account { config_dir: home.to_string_lossy().into(), ..principal_of(EngineId::CLAUDE) },
+            account("vide", ""),
+        ] {
+            assert_eq!(purged(&a, &root, false), (vec![], vec![], vec![]));
+        }
+    }
+
+    #[test]
+    fn purging_refuses_a_folder_outside_the_accounts_folder() {
+        let base = test_dir("purge-outside");
+        let root = base.join("claude");
+        let outside = base.join("ailleurs");
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::create_dir_all(&outside).unwrap();
+        for dir in [outside.clone(), root.join("..").join("ailleurs"), root.clone()] {
+            let (trashed, forgotten, problems) = purged(&account("pro", &dir.to_string_lossy()), &root, false);
+            assert!(trashed.is_empty() && forgotten.is_empty(), "{dir:?}");
+            assert_eq!(problems.len(), 1, "{dir:?}");
+        }
+        assert!(outside.exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn purging_refuses_a_link_that_leaves_the_accounts_folder() {
+        let base = test_dir("purge-link");
+        let root = base.join("claude");
+        let outside = base.join("ailleurs");
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::create_dir_all(&outside).unwrap();
+        std::os::unix::fs::symlink(&outside, root.join("pro")).unwrap();
+        let (trashed, forgotten, problems) =
+            purged(&account("pro", &root.join("pro").to_string_lossy()), &root, false);
+        assert!(trashed.is_empty() && forgotten.is_empty());
+        assert_eq!(problems.len(), 1);
+    }
+
+    #[test]
+    fn a_trash_that_fails_is_told_and_the_keychain_entry_still_forgotten() {
+        let root = test_dir("purge-fail").join("claude");
+        std::fs::create_dir_all(root.join("pro")).unwrap();
+        let (_, forgotten, problems) =
+            purged(&account("pro", &root.join("pro").to_string_lossy()), &root, true);
+        assert_eq!(forgotten.len(), 1);
+        assert_eq!(problems.len(), 1);
+        assert!(problems[0].contains("disque plein"), "{problems:?}");
     }
 
     #[test]
