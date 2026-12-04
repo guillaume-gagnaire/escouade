@@ -87,6 +87,9 @@ pub enum Error {
     Words,
     #[error("only an administrator can do this")]
     NotAdmin,
+    /// The change would leave the team with no administrator (TU-2): another is named first.
+    #[error("the team keeps one administrator: name another before this one leaves the role")]
+    LastAdmin,
     #[error("this device is not in the team")]
     NotInTeam,
     #[error("this device is not in the project's group")]

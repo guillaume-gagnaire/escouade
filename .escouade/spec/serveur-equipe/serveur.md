@@ -13,14 +13,14 @@ Un binaire à part, `escouade-team-server`, que l'équipe héberge elle-même (D
 
 ## Aveugle
 
-- Il ne garde que des octets chiffrés de bout en bout (seul mode), et les métadonnées que voici : des ids opaques, les clés publiques des appareils, leurs rôles, les tailles, les heures, l'appareil qui a écrit, le projet auquel un fichier est rattaché, l'empreinte (SHA-256) des jetons d'inscription.
+- Il ne garde que des octets chiffrés de bout en bout (seul mode), et les métadonnées que voici : des ids opaques, les clés publiques des appareils, leurs rôles, le jour de leur dernier passage, les tailles, les heures, l'appareil qui a écrit, le projet auquel un fichier est rattaché, l'empreinte (SHA-256) des jetons d'inscription.
 - Il n'exécute rien (aucun agent, commande, plugin ni harness) et n'a aucune clé de contenu. Il ne voit jamais le secret d'une invitation ni un code court : le lien d'une invitation (`escouade://team/join/…`) ne passe par aucune de ses pages.
 - D'une opération d'un projet, il ne voit que son époque, sa taille, son heure et l'appareil qui l'envoie.
 - Son journal et ses métriques Prometheus ne portent aucun id d'équipe, de projet, d'appareil ni de fichier, aucune adresse, aucun jeton : seulement les modèles des routes, les statuts et des compteurs. **Ses erreurs non plus** (SR2-10) : une erreur de la base n'y dit que sa sorte (son code), jamais son texte, qui peut citer une valeur ; une erreur du stockage S3, que sa sorte (délai, connexion, envoi, corps) ou le statut rendu, jamais l'adresse de la requête, qui porte l'équipe et le fichier.
 
 ## Les appareils et l'entrée
 
-- Un appareil : un id, une clé publique Ed25519, une équipe, un rôle (administrateur ou membre), révoqué ou non. L'id d'un appareil sur le serveur est aussi celui de son identité dans le groupe MLS de l'équipe, mais sa clé pour le serveur n'est pas sa clé MLS.
+- Un appareil : un id, une clé publique Ed25519, une équipe, un rôle (administrateur ou membre), révoqué ou non, et **le jour de son dernier passage** (TU-2) : le jour, à minuit UTC, de sa dernière session ouverte, jamais l'heure ; il ne recule pas. La liste des appareils le rend à chaque appareil de l'équipe ; un appareil qui n'a pas ouvert de session depuis que le serveur le garde n'en a pas. L'id d'un appareil sur le serveur est aussi celui de son identité dans le groupe MLS de l'équipe, mais sa clé pour le serveur n'est pas sa clé MLS.
 - `escouade-team-server init` crée la base et affiche un jeton à usage unique : le premier appareil qui s'inscrit avec crée l'équipe et en devient administrateur. **Le jeton dure 24 heures** (SR2-11), ce que `init` dit en l'affichant : resté dans un terminal ou un historique et jamais servi, il ne crée plus d'équipe ensuite. Une base d'avant donne aussi 24 heures, depuis sa création, à un jeton d'`init` non servi.
 - Un administrateur demande un jeton d'inscription par nouvel appareil (24 h par défaut, 7 jours au plus), ou enregistre l'empreinte d'un jeton qu'il a fait lui-même : celui d'une invitation, dérivé du secret après le `#`.
 - **Un jeton sert une fois** : un second usage est refusé en disant « déjà utilisé » (et non « inconnu »), et noté ; les administrateurs de l'équipe lisent ces seconds usages. Un jeton expiré est inconnu.

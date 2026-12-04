@@ -1105,6 +1105,15 @@ async fn board_in_step(
     let _ = team.set_name(pid, my_name);
     // A machine in server mode says so: a passage offers it as the team's machine (TS-17).
     let _ = team.set_machine(pid, machine);
+    // What this device is, for the members' list (TU-2).
+    let _ = team.set_device_type(
+        pid,
+        if machine {
+            escouade_team::team::DeviceType::Server
+        } else {
+            escouade_team::team::DeviceType::Desktop
+        },
+    );
     for o in deleted.iter().filter_map(|o| object_of(o)) {
         let _ = team.delete_ticket(pid, o);
     }

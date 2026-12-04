@@ -34,6 +34,7 @@ CREATE TABLE IF NOT EXISTS tokens (
     created_at BIGINT NOT NULL,
     expires_at BIGINT
 );
+ALTER TABLE devices ADD COLUMN IF NOT EXISTS seen_at BIGINT;
 ALTER TABLE tokens ADD COLUMN IF NOT EXISTS used_at BIGINT;
 ALTER TABLE tokens ADD COLUMN IF NOT EXISTS reused_at BIGINT;
 CREATE TABLE IF NOT EXISTS team_entries (
@@ -417,10 +418,11 @@ fn to_device(r: &tokio_postgres::Row) -> Result<Device> {
         role: Role::parse(r.get(3)),
         created_at: r.get(4),
         revoked_at: r.get(5),
+        seen_at: r.get(6),
     })
 }
 
-const DEVICE_COLUMNS: &str = "id, team_id, public_key, role, created_at, revoked_at";
+const DEVICE_COLUMNS: &str = "id, team_id, public_key, role, created_at, revoked_at, seen_at";
 
 impl Postgres {
     /// Connects, and works in `schema` if one is given (made if missing).
@@ -687,6 +689,7 @@ impl Store for Postgres {
                 role,
                 created_at: now,
                 revoked_at: None,
+                seen_at: None,
             },
             TokenKind::from_code(kind),
         ))
@@ -758,6 +761,18 @@ impl Store for Postgres {
         .await?;
         tx.commit().await?;
         Ok(true)
+    }
+
+    async fn seen(&self, device: Id, day: i64) -> Result<()> {
+        self.client
+            .lock()
+            .await
+            .execute(
+                "UPDATE devices SET seen_at = $2 WHERE id = $1 AND (seen_at IS NULL OR seen_at < $2)",
+                &[&device.as_slice(), &day],
+            )
+            .await?;
+        Ok(())
     }
 
     async fn set_role(&self, team: Id, device: Id, role: Role) -> Result<bool> {

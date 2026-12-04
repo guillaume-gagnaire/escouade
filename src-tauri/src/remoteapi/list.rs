@@ -138,6 +138,8 @@ escouade_command::commands! {
         commands::plugin_need_engine,
         commands::store_view,
         commands::team_list,
+        // The members of a team (TU-2), read as the list of the teams.
+        commands::team_members,
         commands::team_projects,
         // The team's private store (TS-14, ESC-579): the window's alone, never the MCP server's.
         commands::team_plugins,
@@ -591,6 +593,8 @@ escouade_command::commands! {
         commands::team_admit,
         // A machine of the team taken out (OE-1), an administrator's gesture as an admission.
         commands::team_machine_remove,
+        // A role changed (TU-2), an administrator's gesture as an admission.
+        commands::team_set_role,
         commands::set_held,
         commands::open_url,
         commands::devpage_open,

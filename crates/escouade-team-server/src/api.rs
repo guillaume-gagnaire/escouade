@@ -179,6 +179,10 @@ pub mod wire {
         /// before: false.
         #[serde(default)]
         pub online: bool,
+        /// The day it last opened a session (TU-2): seconds since the epoch at midnight UTC. Absent before its first
+        /// session since the server kept it, and from a server of before.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pub seen: Option<i64>,
     }
 
     #[derive(Debug, Serialize, Deserialize)]
@@ -397,6 +401,9 @@ pub mod wire {
 }
 
 use wire::*;
+
+/// A day in seconds: the last passage of a device is kept to the day (TU-2).
+const DAY_SECS: i64 = 24 * 3600;
 
 fn device_id(bytes: &[u8]) -> Result<Id, Problem> {
     id_from(bytes).ok_or_else(|| Problem::bad_request("bad_id", "an id is 16 bytes"))
@@ -666,6 +673,14 @@ pub async fn session(
     }
     let ttl = app.limits.session_ttl;
     let token = app.sessions.open(id, Instant::now() + ttl)?;
+    // The day alone (TU-2): the members see « vu aujourd’hui », the server keeps no hour of it.
+    let day = now().div_euclid(DAY_SECS) * DAY_SECS;
+    if let Err(e) = app.store.seen(id, day).await {
+        tracing::warn!(
+            "last passage of a device not kept: {}",
+            crate::db::kind_of(&format!("{e:?}"))
+        );
+    }
     app.audit.session_opened(&device, ip);
     Ok(Cbor(TokenResponse {
         token,
@@ -809,6 +824,7 @@ pub async fn devices(State(app): State<Shared>, authed: Authed) -> Result<Cbor<D
                 role: d.role,
                 revoked: d.revoked_at.is_some(),
                 online: app.hub.is_live(&d.id),
+                seen: d.seen_at,
             })
             .collect(),
     }))

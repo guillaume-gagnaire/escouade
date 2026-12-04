@@ -93,7 +93,7 @@ escouade-audit verify --keys keys.json /var/log/escouade/audit*.jsonl
 | `POST /v1/enroll` `{token, public_key}` | non | inscrit un appareil avec un jeton à usage unique : celui d'`init` crée l'équipe, dans les 24 h (SR2-11 ; 401 `bad_token` après). Un jeton déjà servi est refusé en 409 `token_used` (« invitation déjà utilisée »), et ce second usage est noté pour les administrateurs |
 | `POST /v1/auth/challenge` `{device}` | non | un défi, pour un appareil connu et non révoqué |
 | `POST /v1/auth/session` `{device, challenge, signature}` | non | un jeton de session (`Authorization: Bearer …`) |
-| `GET /v1/devices` | oui | les appareils de l'équipe : id, clé publique, rôle, révoqué |
+| `GET /v1/devices` | oui | les appareils de l’équipe : id, clé publique, rôle, révoqué, en ligne, et le jour de leur dernier passage (`seen`, minuit UTC de leur dernière session ouverte, jamais l’heure ; TU-2) |
 | `POST /v1/devices/enrollments` `{expires_in?, token_hash?}` | administrateur | un jeton d'inscription pour un appareil de plus (24 h par défaut, 7 jours au plus). Avec `token_hash`, le serveur enregistre le SHA-256 d'un jeton que l'administrateur a fait lui-même (celui d'une invitation, dérivé du secret après le `#`, TS-3) et ne rend que sa durée |
 | `GET /v1/devices/enrollments/alerts` | administrateur | les jetons de l'équipe servis une seconde fois : leur SHA-256, quand ils ont servi, quand ils ont resservi |
 | `POST /v1/devices/{id}/role` `{role}` | administrateur | le rôle d'un appareil sur le serveur, tenu au pas du registre par les appareils des administrateurs ; le dernier administrateur ne devient jamais membre (409 `last_admin`) |

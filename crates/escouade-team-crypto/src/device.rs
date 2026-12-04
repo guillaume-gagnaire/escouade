@@ -829,6 +829,10 @@ impl<P: OpenMlsProvider> TeamDevice<P> {
                 }
                 // A machine of the team stays one, a person stays one (OE-1): refused here before every device does.
                 check_roles(&old, &roster)?;
+                // The team keeps an administrator (TU-2): the last one does not leave the role.
+                if old.admins() > 0 && roster.admins() == 0 {
+                    return Err(Error::LastAdmin);
+                }
                 self.stage_commit(Vec::new(), Vec::new(), Some(roster), None)
             }
             Change::SetEscrow(escrow) => {

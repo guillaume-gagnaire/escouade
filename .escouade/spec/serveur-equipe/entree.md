@@ -2,7 +2,7 @@
 title: "Entrer dans une équipe"
 subject: "serveur-equipe"
 sources: ["docs/TEAM-SERVER.md","crates/escouade-team/README.md","crates/escouade-team-server/README.md","crates/escouade-team-crypto/README.md","Revue de sécurité de la 2.3 (ESC-625), SR2-08 : la vérification hors bande à l'admission","Revue de sécurité de la 2.3 (ESC-625), SR2-05 : le relais d'appairage"]
-tickets: ["ESC-461","ESC-632","ESC-633","ESC-634","ESC-639","ESC-606"]
+tickets: ["ESC-61","ESC-461","ESC-632","ESC-633","ESC-634","ESC-639","ESC-606"]
 decisions: [173,286,288,329,332,342]
 compared: null
 ---
@@ -100,6 +100,22 @@ Créer une équipe sur un serveur d'équipe, y inviter, y ajouter ses autres app
 - Si le serveur montre deux versions de l'équipe (une fourche), revient en arrière sur ce que l'appareil avait lu, ou change une entrée lue, la carte de l'équipe dit : « Le serveur montre deux versions de l'équipe : contacte un administrateur. », et pourquoi.
 - **Ce que l'app bloque** : elle ne lit plus le flux de l'équipe et n'y envoie plus rien depuis cet appareil : ni invitation, ni entrée d'un invité, ni nouvel appareil, ni nouvelle clé de secours.
 - **Ce que l'utilisateur peut faire** : comparer avec un administrateur les six mots de la tête de l'équipe (s'ils diffèrent, le serveur ment à l'un des deux) ; « Réessayer » (une lecture qui passe lève l'alerte) ; « Retirer l'équipe de cet appareil » (ses clés sont effacées ; un administrateur retire l'appareil du groupe).
+
+## Les membres et leurs rôles (TU-2)
+
+Le cœur donne la liste des membres de l'équipe (`team_members`), pour la page Équipe et la bulle « Partager » ; elle n'a pas encore d'écran. Les personnes d'abord, puis les machines de l'équipe ; pour chacune :
+
+- **son rôle et ses appareils**, lus du journal signé des membres (le groupe vérifié) : le serveur ne peut y ajouter personne. La feuille de la clé de secours n'est pas un appareil de la liste ;
+- **son nom** : celui qu'un de ses appareils a écrit, chiffré, dans un projet de l'équipe (celui qui dit « pris par Alice ») ; aucun tant qu'elle n'en a écrit nulle part ;
+- **le type de chaque appareil** (poste, téléphone, serveur), que l'appareil écrit lui-même au même endroit. Une machine en mode serveur, ou une machine de l'équipe, est un serveur avant même de l'avoir écrit ; sinon « inconnu » ;
+- **son dernier passage**, au jour près, que rend le serveur (voir « Le serveur d'équipe ») ; hors ligne, le dernier qu'il a donné.
+
+**Changer un rôle** (`team_set_role`, depuis le poste seulement, comme une admission) : un administrateur fait d'une personne un administrateur ou un membre, par une entrée signée du journal ; les rôles du serveur suivent aussitôt, l'administrateur nommé avant celui qui redevient membre. Refusé, en mots :
+
+- à un membre : « Seul un administrateur de l'équipe change un rôle. » ;
+- pour le dernier administrateur, par lui-même ou par l'appareil qui rédige l'entrée, et par le serveur (`409 last_admin`) : « C'est le dernier administrateur de l'équipe : nomme d'abord quelqu'un d'autre administrateur. » ;
+- pour une machine de l'équipe, qui garde son rôle ;
+- pour un autre rôle : les rôles restent administrateur, membre, secours et service. Le rôle Lecteur n'est pas là tant que l'utilisateur ne l'a pas demandé.
 
 ## Retirer une équipe de cet appareil
 

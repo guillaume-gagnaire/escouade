@@ -56,8 +56,10 @@ use crate::wire::{self, DroppedInfo, Entry, Kind, TeamMessage};
 use crate::{CryptoError, Error};
 
 pub(crate) mod claims;
+mod people;
 mod sync;
 
+pub use people::{DeviceType, Person, PersonDevice};
 pub use sync::{ProjectSynced, Refused, SyncState};
 
 /// How many times a change is staged again after losing its epoch, before giving up for now.
@@ -2338,7 +2340,10 @@ impl Team {
             return Ok(());
         }
         let roster = self.device.roster()?;
-        let leaves = self.device.leaves()?;
+        let mut leaves = self.device.leaves()?;
+        // The administrators first (TU-2): one who hands the role over is made a member on the server only once the
+        // new one is an administrator there, else the server refuses it (`last_admin`).
+        leaves.sort_by_key(|l| roster.role(&l.member) != Some(Role::Admin));
         let devices = self.client.devices().await?;
         for leaf in leaves.iter().filter(|l| l.kind == DeviceKind::Device) {
             let want = match roster.role(&leaf.member) {

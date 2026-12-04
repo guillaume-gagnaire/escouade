@@ -2326,3 +2326,28 @@ fn the_role_of_service_never_changes() {
         Some(Role::Service)
     );
 }
+
+/// TU-2: the last administrator does not leave the role; with another named first, they do.
+#[test]
+fn the_last_administrator_keeps_the_role() {
+    let (mut relay, mut alice, _) = new_team(None);
+    let mut bob = join(
+        &mut relay,
+        &mut alice,
+        Purpose::NewMember(Role::Member),
+        member(2),
+    );
+    assert!(matches!(
+        alice.set_role(member(1), Role::Member),
+        Err(Error::LastAdmin)
+    ));
+    publish(&mut relay, alice.set_role(member(2), Role::Admin).unwrap());
+    sync(&relay, &mut [&mut bob]);
+    publish(&mut relay, bob.set_role(member(1), Role::Member).unwrap());
+    sync(&relay, &mut [&mut alice]);
+    assert_eq!(alice.roster().unwrap().role(&member(1)), Some(Role::Member));
+    assert!(matches!(
+        bob.set_role(member(2), Role::Member),
+        Err(Error::LastAdmin)
+    ));
+}
