@@ -2,10 +2,11 @@
 
 Les changements visibles d'Escouade, version par version. Les notes de la mise à jour intégrée et du salon Discord en français reprennent la section de sa version ; celles de chaque release GitHub et du salon en anglais, sa section de [CHANGELOG.en.md](CHANGELOG.en.md), en anglais.
 
-Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. Ce qu'il voit ou peut faire de nouveau, et pourquoi c'est utile ; le détail (cas limites, réglages, noms de fichiers, outils, numéros de ticket) va dans la documentation, pas ici. Chaque entrée a sa traduction anglaise dans CHANGELOG.en.md, sous la même version et le même titre (`## [Unreleased]` pour `## [Non publié]`) : un test de la CI refuse une version sans elle.
+Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. Ce qu'il voit ou peut faire de nouveau, et pourquoi c'est utile ; le détail (cas limites, réglages, noms de fichiers, outils, numéros de ticket) va dans la documentation, pas ici. Chaque entrée a sa traduction anglaise dans CHANGELOG.en.md, sous la même version et le même titre (`## [Unreleased]` pour `## [Non publié]`) : un test de la CI refuse une version sans elle. Une bêta a sa propre section, faite à sa sortie par `scripts/version.mjs`, avec ce qui est venu depuis la précédente ; la version finale les rassemble en une.
 
 ## [Non publié]
 
+- Chaque bêta n’annonce plus que ce qui est nouveau depuis la précédente, dans la mise à jour, sur GitHub et sur Discord ; la version finale rassemble tout ce qu’elle apporte. Le journal a une section par bêta de la 2.3.
 - Serveur d’équipe : l’écran « Overseer d’équipe » ouvre le fil de l’équipe. Chacun y écrit à l’Overseer d’équipe, qui répond dans le fil et y montre ses actions avec « Annuler ». Seul un administrateur lui donne une consigne durable, et l’active sur une machine de l’équipe depuis cet écran. Le fil se lit aussi depuis le téléphone.
 - Serveur d’équipe : l’app interroge beaucoup moins le serveur d’équipe et respecte ses refus « trop de requêtes ». Une équipe derrière le même accès Internet ne se fait plus bloquer, et prendre un ticket ou écrire au fil attend un instant au lieu d’échouer.
 - Réglages › Serveurs reprend la forme des autres pages : « Se connecter à un serveur » à droite du titre de la liste, le trousseau dit sous ce titre, et sans serveur, quelques mots sur ce qu’est un serveur avec le bouton juste à côté. Retirer un serveur se confirme sous sa ligne. Et chaque page des réglages commence à la même distance sous son titre.
@@ -13,6 +14,9 @@ Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. 
 - Dépendances de l’app et du store mises à jour (Svelte, Vite, Vitest, jsdom, PDF.js, marked et le reste de l’outillage), sans changement visible ; Dependabot ne propose plus TypeScript 7 ni windows-core 0.63 tant que les outils qui en dépendent ne les prennent pas.
 - Les tests de bout en bout ne te prennent plus le clavier : aucune fenêtre de l’app qu’ils ouvrent (un espace, une fenêtre d’une page, une notification) ne vient devant toi ni sur ton écran, et leurs sous-processus n’ouvrent plus de console.
 - Le harness, le modèle et l’effort qu’un superviseur choisit par le MCP respectent les stratégies du poste et de l’équipe, et les comptes d’un projet privé : ce qui est interdit est refusé avec qui l’impose, comme dans la fenêtre.
+
+## [2.3.0-beta.9] — 2026-12-03
+
 - Azure DevOps : la vue d’une PR montre sa description, ses commits, ses fichiers et ses fils ; tu y commentes une ligne, rouvres un fil et publies ta relecture ou celle d’un agent, remarques sur leurs lignes. Sur GitLab, Bitbucket et Gitea, les remarques gardées partent ensemble en un commentaire de la PR, chacune avec son fichier et sa ligne.
 - L’app mobile crée un ticket à la voix : dicte-le, son titre et ses critères (« critère : … ») s’écrivent en direct ; relis-les, corrige-les, puis « Créer dans À faire » ou « Créer et lancer » sous le verrou du téléphone.
 - Serveur d’équipe : la documentation du site branche l’audit sur Splunk, Elastic, Microsoft Sentinel ou Datadog, donne les règles qui recoupent le serveur et la machine d’audit et la façon de vérifier un export, et la fiche de registre RGPD à recopier avec l’information du CSE. Splunk et Elastic sont essayés ; Sentinel et Datadog restent à essayer.
@@ -21,8 +25,17 @@ Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. 
 - Sur le téléphone, un agent ne disparaît plus de l’onglet Agents : celui dont le compte est à reconnecter t’attend, avec où le faire au poste, et ceux arrêtés ou créés depuis moins d’une heure restent « Au repos ». Créer un agent ouvre sa conversation tout de suite.
 - Projet privé sous Windows : l’app livre, signé, `escouade-fence-run.exe`, le lanceur qui fera tourner un agent clôturé et tout ce qu’il lance sous un jeton restreint à faible intégrité, les dossiers des autres projets refusés par Windows lui-même. Il n’est pas encore branché aux agents.
 - Clés SSH du serveur : la première clé générée s’appelle `id_ed25519`, celle que ssh propose de lui-même. Une clé d’un autre nom se lie à github.com ou à un autre hôte en un clic (« Utiliser pour… »), et « Tester » dit pourquoi une clé est refusée : aucune clé proposée, ou une clé proposée et refusée, avec son empreinte. Un clone refusé donne le même diagnostic.
+
+## [2.3.0-beta.8] — 2026-11-30
+
 - Barre de titre : « Éditeur » et « Workspace » sont deux boutons, comme celui de l’Overseer. Un clic ouvre la vue, un second la ferme ; plus de menu à ouvrir d’abord.
+
+## [2.3.0-beta.7] — 2026-11-29
+
 - Serveur d’équipe : l’Overseer d’équipe a ses bornes. Les budgets de l’équipe l’arrêtent comme le pilote auto, ses coûts s’affichent sous « Machine de l’équipe » et « Overseer d’équipe », et le fichier de l’équipe borne ses projets, ses agents à la fois, son budget, ses modèles et s’il peut valider. Le coupe-circuit peut l’arrêter seul, sans toucher aux agents des membres, et `escouade-server team overseer stop` l’arrête sur la machine.
+
+## [2.3.0-beta.6] — 2026-11-29
+
 - Mode serveur : `escouade-server --browser` sert aussi l’app du téléphone à `/m/`, à installer sans store (PWA) depuis le domaine de ton serveur. Elle s’appaire par une clé du navigateur, s’ouvre hors ligne sur son dernier état et demande le verrou du téléphone avant chaque réponse qui fait agir un agent ; les notifications restent à l’app des stores.
 - Mode serveur : une page Réglages › Clés SSH gère les clés du serveur sans terminal. Tu génères ou importes une clé, copies sa clé publique pour GitHub ou GitLab, ajoutes un hôte après avoir vu son empreinte, écris la config par hôte (bastion, réseau privé) dans un formulaire, puis testes la connexion.
 - Mode serveur et serveur d’équipe : la documentation du site les déploie sur Coolify pas à pas, du compte SSH réservé au tunnel sur l’hôte jusqu’au jeton qui crée l’équipe, avec l’appairage depuis le terminal du conteneur, les harness installés depuis Escouade, ce qui survit à un redémarrage et les erreurs courantes.
@@ -31,6 +44,13 @@ Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. 
 - Espaces : le poste ou le serveur se choisit en haut de la fenêtre. La machine, premier mot de la barre de titre, ouvre l’aiguillage (`Ctrl+²`) : chaque espace, ce qui y attend, `Entrée` pour y aller, `Ctrl+Entrée` pour l’ouvrir dans sa fenêtre. La barre des projets ne montre plus que les projets de l’espace ouvert, chaque tuile sur le même axe ; « Partout » reste.
 - Serveur d’équipe : la machine d’audit envoie à l’outil de sécurité de l’équipe (un fichier, syslog sur TLS) ce qui s’y passe, nommé : les membres et leurs appareils, les réglages imposés, les coupe-circuits, le store privé, les prises de tickets, les faits des postes ; jamais un titre ni un texte. On l’allume par `escouade-server team audit` sur la machine, ou dans Réglages › Équipe › Audit d’un administrateur ; chaque membre y voit qu’elle est allumée et ce qui sort, et `escouade-audit verify` recoupe son export avec celui du serveur.
 - Mode serveur : un serveur qui ne peut pas démarrer (un autre tient déjà son dossier de données ou sa socket, des arguments faux) sort avec un code à lui (3, 2), et le service d’`install.sh` ne le relance plus en boucle. `install.sh --browser` allume le client navigateur (`--no-browser` l’éteint) et dit quelle adresse ouvrir ; `install.sh --archive` installe une archive locale, sa SHA-256 et sa signature vérifiées.
+
+## [2.3.0-beta.5] — 2026-11-29
+
+Aucun changement visible depuis la version précédente.
+
+## [2.3.0-beta.4] — 2026-11-29
+
 - Mode serveur : dans l’espace d’un serveur, Réglages › Comptes et harness donne la commande d’installation du système du serveur, et non plus celle de ton poste (un poste Windows ne propose plus `irm … | iex` à un serveur Linux). Le bouton « Installer » la lance sur le serveur après une confirmation qui montre la commande et son plugin ; sa sortie défile, le harness est relu, un échec dit sa sortie. Un harness posé dans `~/.local/bin` ou `~/.npm-global/bin` du serveur est trouvé sans réglage.
 - Depuis l’app mobile, le « + » crée un projet sur un serveur, en clonant un dépôt (la progression suivie, l’app te dit quand il est prêt) ou depuis un de ses dossiers, et lance un agent avec son premier message, tapé ou dicté, et un fichier joint ; jamais en mode Bypass.
 - Serveur d’équipe : l’Overseer d’équipe tourne sur une machine de l’équipe (`escouade-server team overseer`), sur ses comptes à elle et Haiku par défaut. Il lance ce que tu confies à la machine depuis la carte d’un ticket, et te propose le reste dans ta boîte « À toi » ; il ne valide ni ne pousse rien sans la consigne d’un administrateur, et jamais un ticket qu’un membre tient.
@@ -42,6 +62,17 @@ Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. 
 - Mode serveur : installé par `install.sh`, ton serveur écoute sur une socket Unix qui n’est qu’à son utilisateur, et non plus sur un port que tous les comptes de la machine atteignent. Escouade la trouve par SSH et y ouvre son tunnel ; si le serveur SSH refuse la redirection vers une socket, il le dit et propose le repli sur un port (`install.sh --port`).
 - Mode serveur : `escouade-server --browser` (ou `ESCOUADE_SERVER_BROWSER=1`) sert l’interface d’Escouade à un navigateur, sur le port de l’API, par ton tunnel SSH ou derrière un proxy en https. Éteint par défaut ; la page est dans le programme, avec la politique de sécurité de la fenêtre. Se connecter depuis cette page vient ensuite.
 - Sur le téléphone, « À toi » montre tout ce qui t’attend dans tes espaces, rangé comme la boîte du bureau, et tu y réponds sur place : la commande entière avant « Autoriser » et le verrou du téléphone, une question, un plan, un choix et ses rendus, un PDF. Tu y lis une conversation et envoies un message, dicté ou avec une photo ; coupé, le téléphone garde ce qu’il savait, daté, sans répondre sur un écran périmé.
+
+## [2.3.0-beta.3] — 2026-11-28
+
+Aucun changement visible depuis la version précédente.
+
+## [2.3.0-beta.2] — 2026-11-28
+
+Aucun changement visible depuis la version précédente.
+
+## [2.3.0-beta.1] — 2026-11-28
+
 - Réglages › Téléphone : un port UDP tapé et pas encore appliqué ne s’efface plus quand tu bascules un autre réglage de la page (STUN, Tailscale) entre-temps.
 - Les navigateurs pilotés par les agents, leurs pages, le Workspace et la fenêtre des nouveautés de la 2.2 arrivent dans la 2.3. Sur un serveur sans fenêtre, un agent apprend qu’il n’y a ni navigateur ni page ; l’entrée « Éditeur » du menu et les workflows du Workspace suivent leurs interrupteurs de Réglages › Fonctionnalités.
 - Réseau privé : `escouade-server` ouvre, si tu le lui demandes (`--connector-listen`), une entrée à part pour les connecteurs d’une entreprise, qui ne parle que leur protocole et jamais l’API distante. `escouade-server connector pair NOM` donne le code de 8 lettres (10 minutes, une fois) que le service informatique tape sur sa machine, `connectors` montre leur état et leur version, `connectors remove` en retire un et ferme son canal ; la stratégie `servers.privateNetwork` l’interdit.

@@ -1,12 +1,17 @@
 #!/usr/bin/env node
 // Keeps the app version identical in package.json, tauri.conf.json, Cargo.toml, the crate of `escouade-plugin` and the
 // team server's (ESC-586: its archives and image are published with the app's version).
-//   node scripts/version.mjs 1.2.0 (or v1.2.0, a tag) → sets the version everywhere
+// Cuts the changelogs at the same time (ESC-69): each beta announces only what came since the one before it.
+//   node scripts/version.mjs 1.2.0 (or v1.2.0, a tag) → sets the version everywhere; « Non publié » and the sections of
+//                                                      1.2.0-* gathered under « ## [1.2.0] — <today, UTC> »
+//   node scripts/version.mjs 1.2.0-beta.3             → the same; « Non publié » moved under « ## [1.2.0-beta.3] — … »
+//   node scripts/version.mjs 1.2.0 --date 2026-12-04  → with that date
 //   node scripts/version.mjs                         → prints the version of each manifest
 
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { cutChangelogs } from './changelog.mjs';
 
 const SEMVER = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
 const CARGO_VERSION = /^(\[package\][\s\S]*?\nversion\s*=\s*")([^"]+)(")/;
@@ -73,9 +78,16 @@ export function setVersion(root, input) {
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-  const [first] = process.argv.slice(2);
+  const args = process.argv.slice(2);
+  const at = args.indexOf('--date');
+  const date = at < 0 ? new Date().toISOString().slice(0, 10) : args[at + 1];
+  const first = args.find((a, i) => !a.startsWith('--') && args[i - 1] !== '--date');
   if (first) {
-    console.log(`version set to ${setVersion(root, first)}`);
+    const version = setVersion(root, first);
+    console.log(`version set to ${version}`);
+    for (const { file, entries } of cutChangelogs(root, version, date)) {
+      console.log(`${file}: ${entries} entr${entries > 1 ? 'ies' : 'y'} under [${version}]`);
+    }
   } else {
     console.log(JSON.stringify(readVersions(root)));
   }
