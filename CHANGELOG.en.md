@@ -4,6 +4,10 @@ Escouade's visible changes, version by version, in English. The notes of each Gi
 
 To write an entry: one or two short sentences, for a human reader. What they can now see or do, and why it helps; the details (edge cases, settings, file names, tools, ticket numbers) go in the documentation, not here. Each entry of CHANGELOG.md has its English one here, under the same version and the same heading (`## [Unreleased]` for `## [Non publié]`).
 
+## [Unreleased]
+
+- Approving a ticket whose work is already in its target branch, merged by hand, now moves it to Done with “Already in …”, with no empty commit, no block, and without sending its agent back to work, even when its branch is behind.
+
 ## [2.2.22] — 2026-12-04
 
 - Security: DOMPurify, which sanitises the HTML of messages, moves to 3.5.1, fixing a high-severity flaw in its `SAFE_FOR_TEMPLATES` option (which Escouade does not use).

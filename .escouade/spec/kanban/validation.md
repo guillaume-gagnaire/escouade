@@ -2,7 +2,7 @@
 title: "Validation"
 subject: "Kanban"
 sources: ["docs/SPEC.md"]
-tickets: ["ESC-143","ESC-259","ESC-263","ESC-59","ESC-61"]
+tickets: ["ESC-143","ESC-259","ESC-263","ESC-59","ESC-61","ESC-70"]
 decisions: [58]
 compared: null
 ---
@@ -21,6 +21,7 @@ Valider un ticket « À tester » termine son travail. Escouade lance les tests,
 
 1. La validation est refusée tant que l'agent travaille : ses fichiers seraient commités en cours d'écriture.
 2. Les lancements de test de l'agent s'arrêtent ; aucun ne part tant que le ticket est en validation.
+   Si son travail est déjà dans la cible (versé à la main, en squash par exemple), même quand sa branche est en retard, le ticket passe aussitôt « Terminé » avec « ✓ Déjà dans <cible> » : ni tests, ni commit, ni merge, PR ou push, ni message à l'agent ; il est rangé comme après un merge. C'est le cas quand le worktree n'a rien à commiter, que la branche a des commits à elle et que sa fusion à blanc dans la cible ne change rien, ou ne bute que sur des lignes que la branche ajoute et que la cible a déjà, dans leur ordre (une entrée de CHANGELOG suivie d'autres). Tout autre apport ou conflit suit les étapes ci-dessous.
 3. Les tests, facultatifs : la commande du Kanban, 20 min au plus, avec `ESCOUADE_PORT_BASE` défini. En échec, le ticket repart chez son agent avec les 80 dernières lignes.
 4. Les décisions que son agent a proposées sont acceptées (voir *Décisions*) ; une qui ne peut s'écrire n'arrête rien.
 5. Les modifications restantes sont commitées. Le message suit Conventional Commits et porte la clé ; il est écrit par le modèle des textes rédigés (voir *Langues*), `feat: <titre> [<clé>]` à défaut. Les fichiers copiés en sont exclus.

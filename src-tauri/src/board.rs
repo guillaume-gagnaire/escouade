@@ -1347,6 +1347,12 @@ pub fn nothing_outcome(lang: Lang) -> String {
     tr_in!(lang, "∅ Aucune modification", "∅ No changes")
 }
 
+/// Validated with nothing to merge, propose or push: its work is in `target` already (squashed by
+/// hand, ESC-70).
+pub fn already_in_outcome(lang: Lang, target: &str) -> String {
+    tr_in!(lang, "✓ Déjà dans {target}", "✓ Already in {target}")
+}
+
 /// Added to a merge's outcome when its worktree and branch could not be removed after it.
 pub fn worktree_kept(lang: Lang) -> String {
     tr_in!(lang, " · worktree gardé", " · worktree kept")

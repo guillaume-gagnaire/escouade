@@ -3070,8 +3070,16 @@ impl<R: Runtime> Core<R> {
         let target = self.target_of(&project).await;
         // Its test launches stop first: their servers would hold the worktree's files and ports.
         self.stop_test_runs(&agent_id);
+        // Its work in the target already (squashed there by hand, ESC-70): done as it is, without
+        // tests, commit, merge or a word to its agent, whether its branch is behind the target or not.
+        let already = !wt.is_multi()
+            && s.action != "keep"
+            && already_in_target(&wt.path, &wt.branch, &target).await;
+        if already {
+            log::info!("ticket {}: its work is in {target} already", t.key);
+        }
         // Tests.
-        if s.tests_first_on() {
+        if !already && s.tests_first_on() {
             self.set_step(&t.id, "Tests…");
             let settings = self.settings.read().clone();
             let shell = crate::pty::detect_shells(&settings)
@@ -3121,10 +3129,14 @@ impl<R: Runtime> Core<R> {
         };
         // The decisions its agent left are accepted by this validation (docs/FACTORY.md), before
         // the commit, so they are merged with the ticket. One that cannot be written stops nothing.
-        match self
-            .docs_accept_ticket_decisions(&project.id, &agent_id, &t.key, &target)
-            .await
-        {
+        // Already in the target, nothing more is merged with it.
+        let accepted = if already {
+            Ok(Vec::new())
+        } else {
+            self.docs_accept_ticket_decisions(&project.id, &agent_id, &t.key, &target)
+                .await
+        };
+        match accepted {
             Ok(n) if !n.is_empty() => {
                 log::info!("ticket {}: decisions {n:?} accepted", t.key);
                 self.docs_changed(&project.id).await;
@@ -3150,8 +3162,8 @@ impl<R: Runtime> Core<R> {
             let mut message = None;
             // The branch brings nothing (no change, or only changes taken back): the ticket is done
             // all the same, with nothing to merge, propose or push.
-            let mut nothing = false;
-            if s.action != "keep" {
+            let mut nothing = already;
+            if s.action != "keep" && !already {
                 if !git::branch_exists(&wt.path, &target).await {
                     bail!(tr!(
                         "La branche cible {target} n'existe pas.",
@@ -3198,6 +3210,7 @@ impl<R: Runtime> Core<R> {
             // comment published for the team).
             let lang = self.lang().claude;
             let outcome: board::Outcome = match s.action.as_str() {
+                _ if already => board::Outcome::of(lang, |l| board::already_in_outcome(l, &target)),
                 _ if nothing => board::Outcome::of(lang, board::nothing_outcome),
                 "merge" => {
                     self.set_step(&t.id, "Merge…");
@@ -4242,6 +4255,19 @@ pub(crate) fn merge_lock_key(repo: &str) -> String {
         Ok(p) => p.to_string_lossy().into_owned(),
         Err(_) => repo.replace('\\', "/").trim_end_matches('/').to_lowercase(),
     }
+}
+
+/// The work of the ticket's branch `branch`, checked out in `dir`, is in `target` already (ESC-70):
+/// nothing left to commit in its worktree, commits of its own, and what they change in the target
+/// already (`git::already_in`). A branch with no commit of its own is « Aucune modification ».
+async fn already_in_target(dir: &str, branch: &str, target: &str) -> bool {
+    git::branch_exists(dir, target).await
+        && git::current_branch(dir).await == branch
+        && git::is_clean(dir).await
+        && git::ahead_of(dir, target, branch)
+            .await
+            .is_ok_and(|n| n > 0)
+        && git::already_in(dir, target, branch).await
 }
 
 /// `t` is still "À tester" with this agent, its validation under way.
