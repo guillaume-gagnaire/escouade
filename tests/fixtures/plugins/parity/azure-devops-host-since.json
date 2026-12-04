@@ -4,14 +4,8 @@
       {
         "body": "",
         "headers": [
-          [
-            "accept",
-            "application/json"
-          ],
-          [
-            "authorization",
-            "Basic OnRva18x"
-          ]
+          ["accept", "application/json"],
+          ["authorization", "Basic OnRva18x"]
         ],
         "method": "GET",
         "target": "/acme/Demo%20Project/_apis/git/repositories/demo/pullRequests/22/iterations/1/changes?$top=2000&$skip=0&api-version=7.1"
@@ -19,14 +13,8 @@
       {
         "body": "",
         "headers": [
-          [
-            "accept",
-            "application/json"
-          ],
-          [
-            "authorization",
-            "Basic OnRva18x"
-          ]
+          ["accept", "application/json"],
+          ["authorization", "Basic OnRva18x"]
         ],
         "method": "GET",
         "target": "/acme/Demo%20Project/_apis/git/repositories/demo/pullRequests/22/iterations?api-version=7.1"
@@ -34,18 +22,9 @@
       {
         "body": "{\"comments\":[{\"commentType\":1,\"content\":\"Bien vu\",\"parentCommentId\":0}],\"status\":\"active\"}",
         "headers": [
-          [
-            "accept",
-            "application/json"
-          ],
-          [
-            "authorization",
-            "Basic OnRva18x"
-          ],
-          [
-            "content-type",
-            "application/json"
-          ]
+          ["accept", "application/json"],
+          ["authorization", "Basic OnRva18x"],
+          ["content-type", "application/json"]
         ],
         "method": "POST",
         "target": "/acme/Demo%20Project/_apis/git/repositories/demo/pullRequests/22/threads?api-version=7.1"
@@ -53,18 +32,9 @@
       {
         "body": "{\"comments\":[{\"commentType\":1,\"content\":\"Ici\",\"parentCommentId\":0}],\"pullRequestThreadContext\":{\"changeTrackingId\":4,\"iterationContext\":{\"firstComparingIteration\":1,\"secondComparingIteration\":1}},\"status\":\"active\",\"threadContext\":{\"filePath\":\"/src/main.rs\",\"rightFileEnd\":{\"line\":3,\"offset\":1},\"rightFileStart\":{\"line\":3,\"offset\":1}}}",
         "headers": [
-          [
-            "accept",
-            "application/json"
-          ],
-          [
-            "authorization",
-            "Basic OnRva18x"
-          ],
-          [
-            "content-type",
-            "application/json"
-          ]
+          ["accept", "application/json"],
+          ["authorization", "Basic OnRva18x"],
+          ["content-type", "application/json"]
         ],
         "method": "POST",
         "target": "/acme/Demo%20Project/_apis/git/repositories/demo/pullRequests/22/threads?api-version=7.1"
@@ -72,18 +42,9 @@
       {
         "body": "{\"vote\":10}",
         "headers": [
-          [
-            "accept",
-            "application/json"
-          ],
-          [
-            "authorization",
-            "Basic OnRva18x"
-          ],
-          [
-            "content-type",
-            "application/json"
-          ]
+          ["accept", "application/json"],
+          ["authorization", "Basic OnRva18x"],
+          ["content-type", "application/json"]
         ],
         "method": "PUT",
         "target": "/acme/Demo%20Project/_apis/git/repositories/demo/pullRequests/22/reviewers/6f7e6b4f-1c2d-4a3b-9e8f-0a1b2c3d4e5f?api-version=7.1"
@@ -100,18 +61,9 @@
       {
         "body": "{\"status\":\"active\"}",
         "headers": [
-          [
-            "accept",
-            "application/json"
-          ],
-          [
-            "authorization",
-            "Basic OnRva18x"
-          ],
-          [
-            "content-type",
-            "application/json"
-          ]
+          ["accept", "application/json"],
+          ["authorization", "Basic OnRva18x"],
+          ["content-type", "application/json"]
         ],
         "method": "PATCH",
         "target": "/acme/Demo%20Project/_apis/git/repositories/demo/pullRequests/22/threads/11?api-version=7.1"
@@ -128,14 +80,8 @@
       {
         "body": "",
         "headers": [
-          [
-            "accept",
-            "application/json"
-          ],
-          [
-            "authorization",
-            "Basic OnRva18x"
-          ]
+          ["accept", "application/json"],
+          ["authorization", "Basic OnRva18x"]
         ],
         "method": "GET",
         "target": "/acme/Demo%20Project/_apis/git/repositories/demo/pullRequests/22/iterations/1/changes?$top=2000&$skip=0&api-version=7.1"
@@ -143,14 +89,8 @@
       {
         "body": "",
         "headers": [
-          [
-            "accept",
-            "application/json"
-          ],
-          [
-            "authorization",
-            "Basic OnRva18x"
-          ]
+          ["accept", "application/json"],
+          ["authorization", "Basic OnRva18x"]
         ],
         "method": "GET",
         "target": "/acme/Demo%20Project/_apis/git/repositories/demo/pullRequests/22/iterations?api-version=7.1"
@@ -158,18 +98,9 @@
       {
         "body": "{\"comments\":[{\"commentType\":1,\"content\":\"Pourquoi ?\",\"parentCommentId\":0}],\"pullRequestThreadContext\":{\"changeTrackingId\":4,\"iterationContext\":{\"firstComparingIteration\":1,\"secondComparingIteration\":1}},\"status\":\"active\",\"threadContext\":{\"filePath\":\"/src/main.rs\",\"leftFileEnd\":{\"line\":4,\"offset\":1},\"leftFileStart\":{\"line\":2,\"offset\":1}}}",
         "headers": [
-          [
-            "accept",
-            "application/json"
-          ],
-          [
-            "authorization",
-            "Basic OnRva18x"
-          ],
-          [
-            "content-type",
-            "application/json"
-          ]
+          ["accept", "application/json"],
+          ["authorization", "Basic OnRva18x"],
+          ["content-type", "application/json"]
         ],
         "method": "POST",
         "target": "/acme/Demo%20Project/_apis/git/repositories/demo/pullRequests/22/threads?api-version=7.1"

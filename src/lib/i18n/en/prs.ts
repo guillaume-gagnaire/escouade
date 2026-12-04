@@ -506,7 +506,8 @@ export default defineZone('prs', {
       addToReview: 'Add to my review',
       commentNow: 'Comment now',
       composerHint: '“Comment now” publishes it alone on {host}; “Add to my review” keeps it pending, on this machine.',
-      composerNoLines: '{host} doesn’t comment a line from Escouade: your remark will go in your review’s text, with its file and its line.',
+      composerNoLines:
+        '{host} doesn’t comment a line from Escouade: your remark will go in your review’s text, with its file and its line.',
       notesNoLines: '{host} doesn’t comment a line from Escouade: your remarks go in your review’s text, with their file and their line.',
     },
     // The control of a pull request and its merge box (ESC-488, PR-8).
