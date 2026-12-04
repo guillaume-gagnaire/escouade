@@ -3862,6 +3862,180 @@ async fn a_ticket_with_nothing_to_merge_is_done_without_a_change() {
     assert!(wt.is_dir() && has_branch(&r, "ticket/dem-2"));
 }
 
+/// Commits all that is in `dir`, new files too.
+pub(crate) fn commit_all(dir: &Path, msg: &str) {
+    git(dir, &["add", "-A"]);
+    git(
+        dir,
+        &[
+            "-c",
+            "user.email=t@t",
+            "-c",
+            "user.name=t",
+            "commit",
+            "-qm",
+            msg,
+        ],
+    );
+}
+
+/// The chef's merge by hand (ESC-70): the ticket's branch committed in its worktree `wt`, then
+/// squashed into the branch checked out in the project's folder `r`.
+pub(crate) fn squash_by_hand(r: &Path, wt: &Path, branch: &str) {
+    commit_all(wt, "travail de l'agent");
+    git(r, &["merge", "-q", "--squash", branch]);
+    commit_all(r, "squash à la main");
+}
+
+/// Tests that fail whenever they run: an approval that runs them sends the ticket back.
+const FAILING_TESTS: &str = "node -e \"process.exit(3)\"";
+
+#[tokio::test]
+async fn a_ticket_squashed_by_hand_into_its_target_is_done_without_a_commit() {
+    let h = harness("tk-already-in");
+    let (p, r) = h.project(false).await;
+    h.set_board(&p.id, |s| {
+        s.tests_first = true;
+        s.test_command = FAILING_TESTS.into();
+    });
+    let (t, wt) = reviewed(&h, &p.id, "Fichier [ok]").await;
+    squash_by_hand(&r, &wt, "ticket/dem-1");
+    let head = git(&r, &["rev-parse", "main"]);
+    let sent = h.stdin_messages(&wt).len();
+    h.core.ticket_approve(&t.id).await.unwrap();
+    let t = h.ticket(&t.id);
+    assert_eq!(
+        (t.column, t.outcome.as_deref(), t.blocked.as_deref()),
+        (Column::Done, Some("✓ Déjà dans main"), None)
+    );
+    assert_eq!(t.outcome_claude, t.outcome);
+    assert!(t.done_at.is_some() && t.step.is_none() && t.outcome_commit.is_none());
+    // No commit on the target, empty or not, and nothing in the project's folder left to commit.
+    assert_eq!(git(&r, &["rev-parse", "main"]), head);
+    assert_eq!(git(&r, &["status", "--porcelain"]), "");
+    // No tests, no word to its agent: cleaned up as after a merge.
+    assert_eq!(h.stdin_messages(&wt).len(), sent);
+    assert!(h.agent(t.agent_id.as_deref().unwrap()).archived);
+    assert!(!wt.exists());
+    assert!(!has_branch(&r, "ticket/dem-1"));
+    assert!(
+        h.alerts().iter().all(|a| !a.contains("bloqué")),
+        "{:?}",
+        h.alerts()
+    );
+}
+
+/// A CHANGELOG in the project, its ticket's line written by the agent in its worktree and
+/// committed with its work, squashed into main by hand, then main gone on: a line just above the
+/// ticket's and a change elsewhere. A merge of the branch would conflict on the CHANGELOG.
+async fn behind_squashed(h: &Harness, project_id: &str, r: &Path) -> (Ticket, PathBuf) {
+    std::fs::write(r.join("CHANGELOG.md"), "# CL\n\n## Non publié\n\n- a\n").unwrap();
+    commit_all(r, "changelog");
+    let (t, wt) = reviewed(h, project_id, "Fichier [ok]").await;
+    std::fs::write(
+        wt.join("CHANGELOG.md"),
+        "# CL\n\n## Non publié\n\n- X\n- a\n",
+    )
+    .unwrap();
+    squash_by_hand(r, &wt, "ticket/dem-1");
+    std::fs::write(
+        r.join("CHANGELOG.md"),
+        "# CL\n\n## Non publié\n\n- Y\n- X\n- a\n",
+    )
+    .unwrap();
+    commit_all(r, "une autre entrée");
+    commit_change(r, "const a = 2;\n", "main avance");
+    (t, wt)
+}
+
+#[tokio::test]
+async fn a_ticket_behind_its_target_whose_work_is_in_it_is_done_without_its_agent() {
+    let h = harness("tk-already-in-behind");
+    let (p, r) = h.project(false).await;
+    h.set_board(&p.id, |s| {
+        s.tests_first = true;
+        s.test_command = FAILING_TESTS.into();
+        s.cleanup = false;
+    });
+    let (t, wt) = behind_squashed(&h, &p.id, &r).await;
+    assert_eq!(
+        git(&wt, &["rev-list", "--count", "ticket/dem-1..main"]),
+        "3"
+    );
+    let head = git(&r, &["rev-parse", "main"]);
+    let sent = h.stdin_messages(&wt).len();
+    h.core.ticket_approve(&t.id).await.unwrap();
+    let t = h.ticket(&t.id);
+    assert_eq!(
+        (
+            t.column,
+            t.outcome.as_deref(),
+            t.blocked.as_deref(),
+            t.conflict
+        ),
+        (Column::Done, Some("✓ Déjà dans main"), None, false)
+    );
+    assert_eq!(git(&r, &["rev-parse", "main"]), head);
+    // Neither tests nor a merge of main asked of its agent: not a word.
+    assert_eq!(h.stdin_messages(&wt).len(), sent);
+    assert!(h.agent(t.agent_id.as_deref().unwrap()).archived);
+    // Without "Supprimer le worktree", it stays, as after a merge.
+    assert!(wt.is_dir() && has_branch(&r, "ticket/dem-1"));
+}
+
+#[tokio::test]
+async fn a_ticket_behind_its_target_that_still_brings_something_goes_the_usual_way() {
+    let h = harness("tk-already-in-more");
+    let (p, r) = h.project(false).await;
+    h.set_board(&p.id, |s| {
+        s.tests_first = true;
+        s.test_command = FAILING_TESTS.into();
+    });
+    let (t, wt) = behind_squashed(&h, &p.id, &r).await;
+    // Something new since the squash: committed, or left in the worktree.
+    std::fs::write(wt.join("neuf.txt"), "neuf\n").unwrap();
+    commit_all(&wt, "du neuf");
+    h.core.ticket_approve(&t.id).await.unwrap();
+    // Its tests run, and fail: the ticket goes back to its agent, as before.
+    h.wait_sent(&wt, &format!("Les tests (`{FAILING_TESTS}`) échouent :"))
+        .await;
+    assert_ne!(h.ticket(&t.id).column, Column::Done);
+    // Only new work left in the worktree, not committed: the same.
+    let h = harness("tk-already-in-dirty");
+    let (p, r) = h.project(false).await;
+    h.set_board(&p.id, |s| {
+        s.tests_first = true;
+        s.test_command = FAILING_TESTS.into();
+    });
+    let (t, wt) = behind_squashed(&h, &p.id, &r).await;
+    std::fs::write(wt.join("neuf.txt"), "neuf\n").unwrap();
+    h.core.ticket_approve(&t.id).await.unwrap();
+    h.wait_sent(&wt, &format!("Les tests (`{FAILING_TESTS}`) échouent :"))
+        .await;
+    assert_ne!(h.ticket(&t.id).column, Column::Done);
+}
+
+#[tokio::test]
+async fn a_ticket_behind_its_target_with_a_line_of_its_own_in_conflict_goes_to_its_conflict() {
+    let h = harness("tk-already-in-conflict");
+    let (p, r) = h.project(false).await;
+    let (t, wt) = behind_squashed(&h, &p.id, &r).await;
+    // Its CHANGELOG line written again since the squash: the target does not have it.
+    std::fs::write(
+        wt.join("CHANGELOG.md"),
+        "# CL\n\n## Non publié\n\n- X bis\n- a\n",
+    )
+    .unwrap();
+    commit_all(&wt, "ligne réécrite");
+    let head = git(&r, &["rev-parse", "main"]);
+    h.core.ticket_approve(&t.id).await.unwrap();
+    let t = h.ticket(&t.id);
+    assert_ne!(t.column, Column::Done);
+    assert_ne!(t.outcome.as_deref(), Some("✓ Déjà dans main"));
+    assert!(t.conflict || t.blocked.is_some(), "{t:?}");
+    assert_eq!(git(&r, &["rev-parse", "main"]), head);
+}
+
 #[tokio::test]
 async fn a_merged_ticket_keeps_the_commit_its_merge_made_on_the_target() {
     for strategy in ["merge", "squash", "rebase"] {

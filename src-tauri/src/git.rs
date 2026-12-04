@@ -2231,6 +2231,167 @@ async fn brings_nothing(repo: &str, base: &str, tree: &str, refname: &str) -> bo
     .is_ok_and(|out| out.lines().next() == Some(tree))
 }
 
+/// True when the work of `branch` is in `target` already (ESC-70), its history aside: merging it
+/// would leave the target's tree as it is (squashed by hand), or its only conflicts are lines the
+/// branch adds that the target has already, in their order, where it adds them (a CHANGELOG
+/// squashed by hand, other entries written since). Anything else the branch brings, any other
+/// conflict, or a git that cannot tell (older than 2.43): false.
+pub async fn already_in(repo: &str, target: &str, branch: &str) -> bool {
+    match already_in_or_err(repo, target, branch).await {
+        Ok(yes) => yes,
+        Err(e) => {
+            log::info!("{branch} in {target}: cannot tell ({e:#})");
+            false
+        }
+    }
+}
+
+/// The marker size of the conflicts `already_in` reads: no line of a file looks like one.
+const MARKER: usize = 31;
+
+async fn already_in_or_err(repo: &str, target: &str, branch: &str) -> Result<bool> {
+    let target_tree = tree_of(repo, target).await?;
+    let args = [
+        "merge-tree",
+        "--write-tree",
+        "--no-messages",
+        target,
+        branch,
+    ];
+    let out = output(command(repo, &args), &args).await?;
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let mut lines = stdout.lines();
+    let Some(tree) = lines.next() else {
+        return Ok(false);
+    };
+    match out.status.code() {
+        Some(0) => return Ok(tree == target_tree),
+        // Conflicts: the entries of each conflicted file follow, `<mode> <oid> <stage>\t<path>`.
+        Some(1) => {}
+        _ => return Ok(false),
+    }
+    let mut conflicted: std::collections::BTreeMap<&str, [Option<&str>; 3]> = Default::default();
+    for line in lines.take_while(|l| !l.is_empty()) {
+        let Some((meta, path)) = line.split_once('\t') else {
+            return Ok(false);
+        };
+        let mut parts = meta.split(' ');
+        let (Some(_mode), Some(oid), Some(stage)) = (parts.next(), parts.next(), parts.next())
+        else {
+            return Ok(false);
+        };
+        let Some(stage @ 1..=3) = stage.parse::<usize>().ok() else {
+            return Ok(false);
+        };
+        conflicted.entry(path).or_default()[stage - 1] = Some(oid);
+    }
+    if conflicted.is_empty() {
+        return Ok(false);
+    }
+    // Out of its conflicts, the merge changes nothing of the target.
+    let diff = run(
+        repo,
+        &[
+            "diff",
+            "--name-only",
+            "--no-renames",
+            "-z",
+            &target_tree,
+            tree,
+        ],
+    )
+    .await?;
+    let diff = String::from_utf8_lossy(&diff);
+    if diff
+        .split('\0')
+        .filter(|p| !p.is_empty())
+        .any(|p| !conflicted.contains_key(p))
+    {
+        return Ok(false);
+    }
+    for stages in conflicted.values() {
+        // A file both sides changed (one deleted, or added on both: no base) is no added lines.
+        let [Some(base), Some(ours), Some(theirs)] = *stages else {
+            return Ok(false);
+        };
+        let marker = format!("--marker-size={MARKER}");
+        let args = [
+            "merge-file",
+            "-p",
+            "--diff3",
+            &marker,
+            "--object-id",
+            ours,
+            base,
+            theirs,
+        ];
+        let merged = output(command(repo, &args), &args).await?;
+        // Its exit code counts its conflicts; a negative one (255 and over) is an error (binary).
+        if !matches!(merged.status.code(), Some(0..=127)) {
+            return Ok(false);
+        }
+        let ours = text_of_blob(repo, ours).await?;
+        if !added_lines_only(&String::from_utf8_lossy(&merged.stdout), &ours) {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
+async fn text_of_blob(repo: &str, oid: &str) -> Result<String> {
+    let bytes = run(repo, &["cat-file", "blob", oid]).await?;
+    Ok(String::from_utf8_lossy(&bytes).into_owned())
+}
+
+/// True when `merged` (`git merge-file --diff3` of the target's file `ours`, its base and a
+/// branch's, markers of `MARKER`) is the target's file once each conflict takes the target's side,
+/// and each conflict is lines the branch only adds (its base a subsequence of the branch's side)
+/// that the target has already, in their order (the branch's side a subsequence of the target's).
+pub(crate) fn added_lines_only(merged: &str, ours: &str) -> bool {
+    #[derive(PartialEq)]
+    enum At {
+        Out,
+        Ours,
+        Base,
+        Theirs,
+    }
+    let marker = |c: char, l: &str| {
+        let rest = l.strip_prefix(&c.to_string().repeat(MARKER));
+        rest.is_some_and(|r| r.is_empty() || r.starts_with(' '))
+    };
+    let mut at = At::Out;
+    let mut resolved: Vec<&str> = Vec::new();
+    let (mut t, mut o, mut b): (Vec<&str>, Vec<&str>, Vec<&str>) = Default::default();
+    for line in merged.lines() {
+        match at {
+            At::Out if marker('<', line) => at = At::Ours,
+            At::Out => resolved.push(line),
+            At::Ours if marker('|', line) => at = At::Base,
+            At::Ours => {
+                resolved.push(line);
+                t.push(line);
+            }
+            At::Base if marker('=', line) => at = At::Theirs,
+            At::Base => o.push(line),
+            At::Theirs if marker('>', line) => {
+                if !subsequence(&o, &b) || !subsequence(&b, &t) {
+                    return false;
+                }
+                (t, o, b) = Default::default();
+                at = At::Out;
+            }
+            At::Theirs => b.push(line),
+        }
+    }
+    at == At::Out && resolved.iter().copied().eq(ours.lines())
+}
+
+/// Every line of `small` is in `big`, in the same order.
+fn subsequence(small: &[&str], big: &[&str]) -> bool {
+    let mut big = big.iter();
+    small.iter().all(|s| big.any(|b| b == s))
+}
+
 /// True when the work of `refname` (a full ref: `refs/heads/feat`) is in `base`: part of it, or
 /// merging it would change nothing (squash-merged).
 pub async fn is_merged(repo: &str, refname: &str, base: &str) -> bool {
@@ -2660,6 +2821,14 @@ pub async fn has_tracked_changes(repo: &str) -> Result<bool> {
             .await?
             .is_empty(),
     )
+}
+
+/// True when nothing is left to commit: no change to a tracked file, no new file git does not
+/// ignore. False when git cannot tell.
+pub async fn is_clean(repo: &str) -> bool {
+    run(repo, &["status", "--porcelain", "--untracked-files=normal"])
+        .await
+        .is_ok_and(|out| out.is_empty())
 }
 
 /// `has_tracked_changes`, the shared tickets' files left out (ESC-190, choice 121): Escouade writes them in the
@@ -6592,6 +6761,92 @@ sleep {seconds}
         assert!(!is_merged(&r, "refs/heads/open", "main").await);
         assert!(merged_into(&r, "nowhere").await.is_err());
         assert!(merged_into(&r, "--all").await.is_err());
+    }
+
+    #[tokio::test]
+    async fn a_branch_squashed_by_hand_is_already_in_its_target_even_behind_it() {
+        let r = repo("git-already-in");
+        git(&r, &["config", "core.autocrlf", "false"]);
+        let root = Path::new(&r);
+        let write = |f: &str, s: &str| std::fs::write(root.join(f), s).unwrap();
+        let commit = |m: &str| {
+            git(&r, &["add", "-A"]);
+            git(&r, &["commit", "-qm", m]);
+        };
+        write("CHANGELOG.md", "# CL\n\n## Non publié\n\n- a\n");
+        commit("changelog");
+        // The ticket: a file of its own and its line in the CHANGELOG, in two commits.
+        git(&r, &["checkout", "-qb", "t"]);
+        write("t.txt", "t\n");
+        commit("t 1");
+        write("CHANGELOG.md", "# CL\n\n## Non publié\n\n- X\n- a\n");
+        commit("t 2");
+        git(&r, &["checkout", "-q", "main"]);
+        // Not merged yet: it brings something.
+        assert!(!already_in(&r, "main", "t").await);
+        git(&r, &["merge", "-q", "--squash", "t"]);
+        git(&r, &["commit", "-qm", "squash t"]);
+        assert!(already_in(&r, "main", "t").await);
+        // The target moves on, on another file and with another line just above the ticket's: a
+        // merge conflicts on the CHANGELOG, but on lines the target has already.
+        write("autre.txt", "autre\n");
+        write("CHANGELOG.md", "# CL\n\n## Non publié\n\n- Y\n- X\n- a\n");
+        commit("later");
+        assert!(already_in(&r, "main", "t").await);
+
+        // A branch behind that still brings something: a line of the CHANGELOG the target lacks,
+        // or a file of its own, besides lines it has.
+        git(&r, &["checkout", "-qb", "u", "t"]);
+        write("CHANGELOG.md", "# CL\n\n## Non publié\n\n- Z\n- X\n- a\n");
+        commit("u");
+        git(&r, &["checkout", "-qb", "v", "t"]);
+        write("v.txt", "v\n");
+        commit("v");
+        // One that changes a line the target changed otherwise: a true conflict.
+        git(&r, &["checkout", "-qb", "w", "t"]);
+        write("CHANGELOG.md", "# CL\n\n## Non publié\n\n- X\n- b\n");
+        commit("w");
+        // One that deletes a line the target kept.
+        git(&r, &["checkout", "-qb", "d", "t"]);
+        write("CHANGELOG.md", "# CL\n\n## Non publié\n\n- X\n");
+        commit("d");
+        git(&r, &["checkout", "-q", "main"]);
+        for b in ["u", "v", "w", "d"] {
+            assert!(!already_in(&r, "main", b).await, "{b}");
+        }
+        // What git cannot read is no.
+        assert!(!already_in(&r, "main", "nowhere").await);
+        assert!(!already_in(&r, "nowhere", "t").await);
+    }
+
+    #[test]
+    fn a_conflict_is_lines_already_there_when_the_branch_adds_what_the_target_has() {
+        let (lt, bar, eq, gt) = (
+            "<".repeat(MARKER),
+            "|".repeat(MARKER),
+            "=".repeat(MARKER),
+            ">".repeat(MARKER),
+        );
+        let merged = |ours: &str, base: &str, theirs: &str| {
+            format!("a\n{lt} o\n{ours}{bar} b\n{base}{eq}\n{theirs}{gt} t\nz\n")
+        };
+        let ours = "a\nY\nX\nz\n";
+        assert!(added_lines_only(&merged("Y\nX\n", "", "X\n"), ours));
+        // A line the target does not have, or not in this order.
+        assert!(!added_lines_only(&merged("Y\nX\n", "", "Q\n"), ours));
+        assert!(!added_lines_only(
+            &merged("Y\nX\n", "", "X\nY\n"),
+            "a\nY\nX\nz\n"
+        ));
+        // A base line the branch took out.
+        assert!(!added_lines_only(&merged("Y\nX\n", "Y\n", "X\n"), ours));
+        // Out of its conflicts, the merge differs from the target.
+        assert!(!added_lines_only(
+            &merged("Y\nX\n", "", "X\n"),
+            "a\nY\nX\nzz\n"
+        ));
+        // A conflict left open.
+        assert!(!added_lines_only(&format!("a\n{lt} o\nY\n"), "a\nY\n"));
     }
 
     #[tokio::test]

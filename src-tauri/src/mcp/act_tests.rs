@@ -16,7 +16,9 @@ use crate::core::RESUME_MARGIN_MS;
 use crate::core_tests::{agent_on, git, harness, repo, Harness};
 use crate::model::*;
 use crate::tickets::TicketDraft;
-use crate::tickets_tests::{conflicting, draft, gated_tests, reviewed, wait_running};
+use crate::tickets_tests::{
+    conflicting, draft, gated_tests, reviewed, squash_by_hand, wait_running,
+};
 use crate::usage::Reading;
 use base64::Engine;
 use serde_json::{json, Value};
@@ -3001,6 +3003,35 @@ async fn a_ticket_is_approved_in_the_background_merged_and_its_merge_commit_kept
     // Done: nothing more to approve.
     let late = refused(&c, "approve_ticket", json!({ "ticket": t.key })).await;
     assert_eq!(late, NOT_IN_REVIEW);
+    c.cancel().await.unwrap();
+    h.core.mcp.stop();
+}
+
+#[tokio::test]
+async fn approving_through_the_server_a_ticket_squashed_by_hand_makes_it_done() {
+    let h = harness("mcp-act-approve-already-in");
+    let (p, r) = h.project(false).await;
+    let (t, wt) = reviewed(&h, &p.id, "Fichier [ok]").await;
+    let agent = t.agent_id.clone().unwrap();
+    squash_by_hand(&r, &wt, "ticket/dem-1");
+    let head = git(&r, &["rev-parse", "main"]);
+    let c = external(&h).await;
+    read(&c, "approve_ticket", json!({ "ticket": t.key })).await;
+    h.wait_ticket(&t.id, "the ticket to be done", |t| t.column == Column::Done)
+        .await;
+    let done = stored(&h, &t.id);
+    assert_eq!(
+        (done.outcome.as_deref(), done.blocked.as_deref()),
+        (Some("✓ Déjà dans main"), None)
+    );
+    let read_back = read(&c, "get_ticket", json!({ "ticket": t.key })).await;
+    assert_eq!(read_back["outcome"]["text"], "✓ Déjà dans main");
+    // No commit on the target; its agent archived and its worktree gone, as after a merge.
+    assert_eq!(git(&r, &["rev-parse", "main"]), head);
+    h.wait("its agent archived and its worktree removed", |h| {
+        h.agent(&agent).archived && !wt.exists()
+    })
+    .await;
     c.cancel().await.unwrap();
     h.core.mcp.stop();
 }
