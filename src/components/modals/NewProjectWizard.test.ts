@@ -115,7 +115,7 @@ describe('the new project’s assistant', () => {
 
     // « Réglages copiés », by group, each to take or not.
     expect(step()).toBe('copied');
-    expect(screen.getByRole('heading', { name: /Réglages copiés · web-shop/ })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /Réglages copiés\s*· web-shop/ })).toBeInTheDocument();
     const groups = screen.getAllByRole('region').map((r) => r.getAttribute('aria-label'));
     expect(groups).toEqual(['Worktrees', 'Lancement', 'Kanban', 'Git et compte']);
     const launch = screen.getByRole('region', { name: 'Lancement' });
@@ -860,7 +860,7 @@ describe('the assistant in English', () => {
     await userEvent.click(screen.getByRole('radio', { name: /^Copy a project’s setup/ }));
     await waitFor(() => expect(screen.getByRole('button', { name: 'Next' })).toBeEnabled());
     await userEvent.click(screen.getByRole('button', { name: 'Next' }));
-    expect(screen.getByRole('heading', { name: /Copied settings · web-shop/ })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /Copied settings\s*· web-shop/ })).toBeInTheDocument();
     expect(screen.getByText(/folder “web” not found here/)).toBeInTheDocument();
     expect(screen.getByText(/branch not found: the current branch instead/)).toBeInTheDocument();
     expect(

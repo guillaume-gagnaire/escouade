@@ -161,7 +161,7 @@ describe('the tab « Fichiers » (ESC-467)', () => {
     });
     render(PrView, { project: project(), number: 214 });
     const main = await screen.findByRole('main', { name: 'La PR #214' });
-    await userEvent.click(await within(main).findByRole('tab', { name: 'Commits 2' }));
+    await userEvent.click(await within(main).findByRole('tab', { name: 'Commits2' }));
     await userEvent.click(within(main).getByRole('button', { name: 'Voir les fichiers du commit 9e8f7a6' }));
     expect(within(main).getByRole('tab', { name: /^Fichiers/ })).toHaveAttribute('aria-selected', 'true');
     await waitFor(() =>

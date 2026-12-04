@@ -3144,7 +3144,7 @@ describe('Sidebar of the 2.0 design (ESC-73)', () => {
       const backend = fakeBackend();
       render(Sidebar, { project: project() });
       expect(app.agent?.id).toBe('a1');
-      await userEvent.click(screen.getByRole('button', { name: '2 Seulement auth' }));
+      await userEvent.click(screen.getByRole('button', { name: '2Seulement auth' }));
       expect(backend.called('answer_question')).toEqual([
         {
           cmd: 'answer_question',
@@ -3153,18 +3153,18 @@ describe('Sidebar of the 2.0 design (ESC-73)', () => {
       ]);
       expect(app.agent?.id).toBe('a1');
       // Once: a second click while the request is still there sends nothing.
-      await userEvent.click(screen.getByRole('button', { name: '1 Oui' }));
+      await userEvent.click(screen.getByRole('button', { name: '1Oui' }));
       expect(backend.called('answer_question')).toHaveLength(1);
     });
 
     it('answers again a request that comes back under the same id once the agent went on', async () => {
       const backend = fakeBackend();
       render(Sidebar, { project: project() });
-      await userEvent.click(screen.getByRole('button', { name: '1 Oui' }));
+      await userEvent.click(screen.getByRole('button', { name: '1Oui' }));
       app.agents.a2 = { ...app.agents.a2, status: 'running', requests: [] };
-      await waitFor(() => expect(screen.queryByRole('button', { name: '1 Oui' })).toBeNull());
+      await waitFor(() => expect(screen.queryByRole('button', { name: '1Oui' })).toBeNull());
       app.agents.a2 = { ...app.agents.a2, status: 'waiting', requests: [ask] };
-      await userEvent.click(await screen.findByRole('button', { name: '2 Seulement auth' }));
+      await userEvent.click(await screen.findByRole('button', { name: '2Seulement auth' }));
       expect(backend.called('answer_question')).toHaveLength(2);
     });
 
@@ -3219,7 +3219,7 @@ describe('Sidebar of the 2.0 design (ESC-73)', () => {
     it('flashes green the card of the agent that leaves, and says what was answered', async () => {
       fakeBackend();
       render(Sidebar, { project: project() });
-      await userEvent.click(screen.getByRole('button', { name: '1 Oui' }));
+      await userEvent.click(screen.getByRole('button', { name: '1Oui' }));
       await waitFor(() => expect(document.querySelector('[data-agent="a2"]')).toHaveClass('flash'));
       expect(app.toasts.at(-1)).toMatchObject({ text: 'tests-e2e : « Oui »' });
     });
@@ -3233,12 +3233,12 @@ describe('Sidebar of the 2.0 design (ESC-73)', () => {
       render(Sidebar, { project: project() });
       const card = screen.getByRole('button', { name: /tests-e2e/ });
       expect(card).toHaveTextContent('Question 1 sur 2');
-      await userEvent.click(screen.getByRole('button', { name: '2 Seulement auth' }));
+      await userEvent.click(screen.getByRole('button', { name: '2Seulement auth' }));
       expect(backend.called('answer_question')).toEqual([]);
       expect(card).toHaveTextContent('Question 2 sur 2');
       expect(card).toHaveTextContent('Et la CI ?');
       // A second click of a double-click, on the next question come in its place, answers nothing.
-      await userEvent.click(screen.getByRole('button', { name: '1 Oui' }));
+      await userEvent.click(screen.getByRole('button', { name: '1Oui' }));
       expect(backend.called('answer_question')).toEqual([]);
       expect(card).toHaveTextContent('Question 2 sur 2');
       // The keys take the next question at once: 2 then 1, typed in a row.
@@ -3300,8 +3300,8 @@ describe('Sidebar of the 2.0 design (ESC-73)', () => {
         requests: [{ ...app.agents.a2.requests[0], id: 'req_c', alwaysScope: 'session' }],
       };
       render(Sidebar, { project: project() });
-      expect(screen.getByRole('button', { name: '2 Pour cette session' })).toBeInTheDocument();
-      await userEvent.click(screen.getByRole('button', { name: '3 Refuser' }));
+      expect(screen.getByRole('button', { name: '2Pour cette session' })).toBeInTheDocument();
+      await userEvent.click(screen.getByRole('button', { name: '3Refuser' }));
       expect(backend.called('answer_permission')[1].args).toMatchObject({ requestId: 'req_c', decision: 'deny' });
       expect(app.agent?.id).toBe('a1');
     });

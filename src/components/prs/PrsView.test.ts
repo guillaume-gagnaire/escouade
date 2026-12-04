@@ -46,11 +46,11 @@ describe('the « Pull requests » view (ESC-65)', () => {
     expect(rows[2]).toHaveTextContent('Conflit');
     expect(screen.getByText('3 ouvertes')).toBeInTheDocument();
     const tabs = screen.getByRole('tablist', { name: 'Quelles PR' });
-    expect(within(tabs).getByRole('tab', { name: 'Toutes 3' })).toHaveAttribute('aria-selected', 'true');
+    expect(within(tabs).getByRole('tab', { name: 'Toutes3' })).toHaveAttribute('aria-selected', 'true');
 
-    await userEvent.click(within(tabs).getByRole('tab', { name: 'Les miennes 1' }));
+    await userEvent.click(within(tabs).getByRole('tab', { name: 'Les miennes1' }));
     expect(screen.getAllByRole('listitem').map((r) => r.textContent)).toEqual([expect.stringContaining('#12')]);
-    await userEvent.click(within(tabs).getByRole('tab', { name: 'Relecture demandée 1' }));
+    await userEvent.click(within(tabs).getByRole('tab', { name: 'Relecture demandée1' }));
     expect(screen.getAllByRole('listitem').map((r) => r.textContent)).toEqual([expect.stringContaining('#11')]);
     expect(localStorage.getItem('escouade.prsFilter')).toBe('review');
   });
@@ -166,7 +166,7 @@ describe('the « Pull requests » view (ESC-65)', () => {
     render(PrsView, { project: project() });
     const rows = await screen.findAllByRole('listitem');
     expect(within(rows[0]).getByRole('button', { name: 'Start an agent' })).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: 'Review requested 1' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Review requested1' })).toBeInTheDocument();
     expect(rows[1]).toHaveTextContent('Your review');
   });
 });

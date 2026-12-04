@@ -1630,7 +1630,7 @@ describe('TicketForm: its harness (ESC-29)', () => {
     fakeBackend();
     usableEngines('claude', 'codex');
     const { onsubmit } = show();
-    expect(field()).toHaveAccessibleName('Harness Celui du projet (Claude Code)');
+    expect(field()).toHaveAccessibleName('Harness Celui du projet(Claude Code)');
     await userEvent.click(field()!);
     expect(menu.open!.items.map((i) => i.label)).toEqual(['Celui du projet (Claude Code)', 'Claude Code', 'Harness nu']);
     menu.open!.items[2].onClick!();

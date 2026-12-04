@@ -141,9 +141,9 @@ describe('the view of a pull request (ESC-457)', () => {
     expect(main).toHaveTextContent('3 commits');
     // The tabs and their counts; Fichiers open (ESC-467).
     const tabs = within(main).getByRole('tablist', { name: 'Onglets de la PR' });
-    expect(within(tabs).getByRole('tab', { name: 'Conversation 4' })).toHaveAttribute('aria-selected', 'true');
-    expect(within(tabs).getByRole('tab', { name: 'Commits 3' })).toBeInTheDocument();
-    await waitFor(() => expect(within(tabs).getByRole('tab', { name: 'Contrôles 1/2' })).toBeInTheDocument());
+    expect(within(tabs).getByRole('tab', { name: 'Conversation4' })).toHaveAttribute('aria-selected', 'true');
+    expect(within(tabs).getByRole('tab', { name: 'Commits3' })).toBeInTheDocument();
+    await waitFor(() => expect(within(tabs).getByRole('tab', { name: 'Contrôles1/2' })).toBeInTheDocument());
     expect(within(tabs).getByRole('tab', { name: /^Fichiers/ })).not.toHaveAttribute('aria-disabled');
 
     // The description: marked as a third party's, its image not loaded and no link of its own.
@@ -186,7 +186,7 @@ describe('the view of a pull request (ESC-457)', () => {
     });
     render(PrView, { project: project(), number: 214 });
     const main = await screen.findByRole('main', { name: 'La PR #214' });
-    await userEvent.click(await within(main).findByRole('tab', { name: 'Commits 3' }));
+    await userEvent.click(await within(main).findByRole('tab', { name: 'Commits3' }));
     const list = within(main).getByRole('list', { name: 'Commits de la PR' });
     expect(within(list).getAllByRole('listitem')).toHaveLength(3);
     expect(list).toHaveTextContent('feat: lien magique');
@@ -195,7 +195,7 @@ describe('the view of a pull request (ESC-457)', () => {
     await userEvent.click(within(list).getByRole('button', { name: 'Afficher le message entier' }));
     expect(list).toHaveTextContent('Le lien vaut 10 minutes.');
 
-    await userEvent.click(within(main).getByRole('tab', { name: 'Contrôles 1/2' }));
+    await userEvent.click(within(main).getByRole('tab', { name: 'Contrôles1/2' }));
     await userEvent.click(await within(main).findByRole('button', { name: /e2e/ }));
     await waitFor(() => expect(main).toHaveTextContent('FAIL login.expired'));
     expect(backend.called('pr_log').map((c) => c.args)).toEqual([{ projectId: 'p1', number: 214, job: '77' }]);

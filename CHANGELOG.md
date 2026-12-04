@@ -6,6 +6,7 @@ Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. 
 
 ## [Non publié]
 
+- Dépendances de l’app et du store mises à jour (Svelte, Vite, Vitest, jsdom, PDF.js, marked et le reste de l’outillage), sans changement visible ; Dependabot ne propose plus TypeScript 7 ni windows-core 0.63 tant que les outils qui en dépendent ne les prennent pas.
 - Le harness, le modèle et l’effort qu’un superviseur choisit par le MCP respectent les stratégies du poste et de l’équipe, et les comptes d’un projet privé : ce qui est interdit est refusé avec qui l’impose, comme dans la fenêtre.
 - Azure DevOps : la vue d’une PR montre sa description, ses commits, ses fichiers et ses fils ; tu y commentes une ligne, rouvres un fil et publies ta relecture ou celle d’un agent, remarques sur leurs lignes. Sur GitLab, Bitbucket et Gitea, les remarques gardées partent ensemble en un commentaire de la PR, chacune avec son fichier et sa ligne.
 - L’app mobile crée un ticket à la voix : dicte-le, son titre et ses critères (« critère : … ») s’écrivent en direct ; relis-les, corrige-les, puis « Créer dans À faire » ou « Créer et lancer » sous le verrou du téléphone.

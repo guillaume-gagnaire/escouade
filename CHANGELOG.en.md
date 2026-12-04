@@ -6,6 +6,7 @@ To write an entry: one or two short sentences, for a human reader. What they can
 
 ## [Unreleased]
 
+- The app’s and the store’s dependencies are updated (Svelte, Vite, Vitest, jsdom, PDF.js, marked and the rest of the tooling), with nothing to see; Dependabot no longer proposes TypeScript 7 or windows-core 0.63 while the tools that rely on them do not take them.
 - The harness, the model and the effort a supervisor chooses through the MCP follow the policies of the device and of the team, and a private project’s accounts: what is forbidden is refused with who imposes it, as in the window.
 - Azure DevOps: a PR’s view shows its description, commits, files and threads; you comment on a line, reopen a thread and publish your review or an agent’s, remarks on their lines. On GitLab, Bitbucket and Gitea, kept remarks go out together in one comment on the PR, each with its file and line.
 - The mobile app creates a ticket by voice: dictate it, and its title and criteria (“criterion: …”) are written live; read them over, correct them, then “Create in To do” or “Create and start” behind the phone’s lock.

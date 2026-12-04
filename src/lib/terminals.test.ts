@@ -859,12 +859,18 @@ describe('freeing a terminal', () => {
 });
 
 describe('the room of an element', () => {
+  afterEach(() => {
+    document.body.replaceChildren();
+  });
+
   /** An element jsdom gives the size of a laid out one: `client` its width and height, `padding` its padding (CSS). */
   function laidOut(client: { width: number; height: number }, padding?: string) {
     const el = document.createElement('div');
     if (padding) el.style.padding = padding;
     Object.defineProperty(el, 'clientWidth', { value: client.width });
     Object.defineProperty(el, 'clientHeight', { value: client.height });
+    // Attached: since jsdom 31, a detached element has no computed style (as in a browser).
+    document.body.appendChild(el);
     return el;
   }
 

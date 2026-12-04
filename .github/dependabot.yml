@@ -17,6 +17,10 @@ updates:
       cargo-app-major:
         update-types: [major]
         patterns: ['*']
+    # No windows-core 0.63 yet: wry and webview2-com, which Tauri builds on, stay on 0.62, and two versions would clash.
+    ignore:
+      - dependency-name: windows-core
+        update-types: [version-update:semver-major]
     open-pull-requests-limit: 2
 
   - package-ecosystem: cargo
@@ -43,6 +47,10 @@ updates:
       npm-app-major:
         update-types: [major]
         patterns: ['*']
+    # No TypeScript 7 yet: svelte-check does not take it. The minors and patches still come in the other group.
+    ignore:
+      - dependency-name: typescript
+        update-types: [version-update:semver-major]
     open-pull-requests-limit: 2
 
   - package-ecosystem: npm
@@ -56,6 +64,10 @@ updates:
       npm-store-major:
         update-types: [major]
         patterns: ['*']
+    # No TypeScript 7 yet: vue-tsc (Nuxt’s typecheck) does not take it. The minors and patches still come in the other group.
+    ignore:
+      - dependency-name: typescript
+        update-types: [version-update:semver-major]
     open-pull-requests-limit: 2
 
   - package-ecosystem: npm
