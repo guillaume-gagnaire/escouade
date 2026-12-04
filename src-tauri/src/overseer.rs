@@ -198,8 +198,11 @@ pub fn covering<'a>(
 pub struct UserMessage {
     pub id: String,
     pub text: String,
-    /// Said (by the voice), else typed.
+    /// Said (by the voice, the dictation or in the car), else typed.
     pub said: bool,
+    /// How it came, as its caller said (CAR-1): `car` refuses every green light to the turn it starts, and makes no
+    /// instruction (`check_source`).
+    pub origin: crate::car::Origin,
     pub at: i64,
 }
 
@@ -848,7 +851,9 @@ fn event_line(lang: Lang, e: &Event) -> String {
 
 /// The user's message as it is sent to it: its id first (which an instruction names), then how it came.
 pub fn user_text(lang: Lang, m: &UserMessage) -> String {
-    let how = if m.said {
+    let how = if m.origin.is_car() {
+        tr_in!(lang, "dicté en voiture", "said in the car")
+    } else if m.said {
         tr_in!(lang, "dit", "said")
     } else {
         tr_in!(lang, "tapé", "typed")

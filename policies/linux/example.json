@@ -85,6 +85,7 @@
   "servers.allowed": [
     "https://escouade.corp.example.com"
   ],
+  "servers.carMode": false,
   "servers.contentlessNotifications": true,
   "servers.personalSpace": false,
   "servers.phone": false,

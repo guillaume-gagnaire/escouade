@@ -17,7 +17,7 @@ For you if your projects have their repository in Azure Repos, or if your team t
 
 - Reach `dev.azure.com` and its subdomains, `*.visualstudio.com`, and the Azure DevOps Server you add.
 - Receive from you the token of each of your accounts, which Escouade keeps in the system keychain.
-- Read your repositories' pull requests, their policies, statuses, builds and logs, comment threads; open a pull request, merge it or set its auto-complete; retry a build; publish a review and its vote, reply in a thread and resolve it. For Azure Boards: read the projects, their types and states, their work items; change an item's state; comment on it.
+- Read your repositories' pull requests, their policies, statuses, builds and logs, description, commits, files and comment threads; open a pull request, merge it or set its auto-complete; retry a build; publish a review, its remarks on their lines and its vote, comment on a line, reply in a thread, resolve and reopen it. For Azure Boards: read the projects, their types and states, their work items; change an item's state; comment on it.
 - Nothing else: it runs no program (neither `git` nor `az`: Escouade pushes the branches and asks `az` for its token), reads no file and receives nothing from your agents beyond what Escouade asks it to publish.
 
 ## Learn more

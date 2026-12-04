@@ -1,8 +1,11 @@
 //! Azure DevOps' client, on the REST API 7.1 of Azure Repos and Azure Pipelines: pull requests
 //! (drafts, reviewers' votes, conflicts), merge by the strategies the branch's policy allows and
 //! auto-complete, checks (the build and status policies' evaluations, the statuses, the builds),
-//! the builds' logs and their retry, threads of comments, answers and resolution, and a validated
-//! review (its comments, then a vote). Written from Microsoft's documentation, tried against a
+//! the builds' logs and their retry, threads of comments, answers, resolution and reopening, a pull
+//! request read whole (its description, its commits, its last iteration's files, its threads with
+//! their lines; ESC-39), comments on lines (on the iteration read, with the file's
+//! `changeTrackingId`), and a validated review (its text, its comments on their lines, then a
+//! vote). Written from Microsoft's documentation, tried against a
 //! fake server; `real_azure_devops` tries it on a real organization.
 //!
 //! A refused token comes back as a 401, or as a 203 or a sign-in page (HTML): all three are a
@@ -226,6 +229,297 @@ fn thread_of(id: &str) -> Result<(&str, &str)> {
             "{NAME}: unknown comment ({id})"
         ))
     })
+}
+
+/// The thread of a `ReviewThread::id` (`<thread>`), or of a `ReviewComment::id` (`<thread>:<comment>`).
+fn thread_id(id: &str) -> Result<&str> {
+    let thread = id.split(':').next().unwrap_or("");
+    if thread.is_empty() || !thread.bytes().all(|b| b.is_ascii_digit()) {
+        return Err(anyhow!(tr!(
+            "{NAME} : fil inconnu ({id})",
+            "{NAME}: unknown thread ({id})"
+        )));
+    }
+    Ok(thread)
+}
+
+/// A review's call that failed, with what went before it: Azure's error kept (its status says what it is), its words
+/// told what is already on the pull request.
+fn after(went: &[String], e: anyhow::Error) -> anyhow::Error {
+    let before = match went.is_empty() {
+        true => tr!("Rien n'est parti.", "Nothing went."),
+        false => {
+            let list = went.join(", ");
+            tr!(
+                "Déjà parti sur la PR : {list}.",
+                "Already on the pull request: {list}."
+            )
+        }
+    };
+    match e.downcast_ref::<HttpError>() {
+        Some(h) => HttpError {
+            status: h.status,
+            message: format!("{} {before}", h.message),
+        }
+        .into(),
+        None => match e.downcast_ref::<Refused>() {
+            Some(r) => Refused(format!("{} {before}", r.0)).into(),
+            None => anyhow!("{e:#} {before}"),
+        },
+    }
+}
+
+/// How many pages of a list are followed at most.
+const MAX_PAGES: usize = 50;
+/// The commits of a page (`$top`), and the changes.
+const COMMITS_PAGE: u32 = 100;
+const CHANGES_PAGE: u32 = 2000;
+
+/// Two ids of one commit, one of them perhaps abridged.
+fn same_commit(a: &str, b: &str) -> bool {
+    let n = a.len().min(b.len());
+    n > 0 && a[..n].eq_ignore_ascii_case(&b[..n])
+}
+
+/// A comment on lines that has no place in the pull request as it is now: a 422, as GitHub says a line it cannot
+/// resolve, so that the window says it and reads the diff again.
+fn not_placed(why: String) -> anyhow::Error {
+    HttpError {
+        status: 422,
+        message: tr!(
+            "{NAME} : la ligne ne se place pas : {why}.",
+            "{NAME}: the line can’t be placed: {why}."
+        ),
+    }
+    .into()
+}
+
+/// Where comments on lines go: the last iteration and what it changes.
+struct Spot {
+    iteration: u64,
+    changes: Vec<Value>,
+}
+
+impl Spot {
+    /// The `changeTrackingId` of `path` in the iteration (a file it renamed too).
+    fn tracking(&self, path: &str) -> Result<u64> {
+        let wanted = format!("/{}", path.trim_start_matches('/'));
+        self.changes
+            .iter()
+            .find(|c| c["item"]["path"].as_str() == Some(wanted.as_str()))
+            .and_then(|c| c["changeTrackingId"].as_u64())
+            .ok_or_else(|| {
+                let iteration = self.iteration;
+                not_placed(tr!(
+                    "{path} n'est pas dans les changements de l'itération {iteration}",
+                    "{path} isn’t among the changes of iteration {iteration}"
+                ))
+            })
+    }
+
+    /// The thread Azure creates for a comment on lines: its file with its `/`, its lines on their side (the tip's, or
+    /// the base's for a line removed), and the iteration and the change it was written on.
+    fn thread(&self, l: &LineSpot<'_>) -> Result<Value> {
+        let tracking = self.tracking(l.path)?;
+        let start = l.start_line.filter(|s| *s < l.line).unwrap_or(l.line);
+        let (from, to) = match l.side {
+            DiffSide::Left => ("leftFileStart", "leftFileEnd"),
+            DiffSide::Right => ("rightFileStart", "rightFileEnd"),
+        };
+        let mut context = json!({ "filePath": format!("/{}", l.path.trim_start_matches('/')) });
+        context[from] = json!({ "line": start, "offset": 1 });
+        context[to] = json!({ "line": l.line, "offset": 1 });
+        Ok(json!({
+            "comments": [{ "parentCommentId": 0, "content": l.body, "commentType": 1 }],
+            "status": "active",
+            "threadContext": context,
+            "pullRequestThreadContext": {
+                "changeTrackingId": tracking,
+                "iterationContext": {
+                    "firstComparingIteration": 1,
+                    "secondComparingIteration": self.iteration,
+                },
+            },
+        }))
+    }
+}
+
+/// A comment on lines as `Spot::thread` takes it, from a `LineComment` or a review's `ReviewLine`.
+struct LineSpot<'a> {
+    path: &'a str,
+    line: u32,
+    start_line: Option<u32>,
+    side: DiffSide,
+    body: &'a str,
+}
+
+/// The description of a pull request (`GET pullRequests/<n>`): its tip's and base's commits, its labels on, and when it
+/// last changed (its threads' last change: Azure keeps no date of a pull request's own).
+pub fn description_of(p: &Value, threads: &[Value]) -> PrDescription {
+    let updated = threads
+        .iter()
+        .flat_map(|t| [&t["lastUpdatedDate"], &t["publishedDate"]])
+        .chain([&p["creationDate"], &p["closedDate"]])
+        .filter_map(instant)
+        .max()
+        .unwrap_or(0);
+    PrDescription {
+        body: p["description"].as_str().unwrap_or("").to_string(),
+        head_sha: p["lastMergeSourceCommit"]["commitId"]
+            .as_str()
+            .unwrap_or("")
+            .to_string(),
+        base_sha: p["lastMergeTargetCommit"]["commitId"]
+            .as_str()
+            .unwrap_or("")
+            .to_string(),
+        updated,
+        labels: p["labels"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|l| l["active"] != false)
+            .filter_map(|l| l["name"].as_str())
+            .map(str::to_string)
+            .collect(),
+        ..Default::default()
+    }
+}
+
+/// A commit of `GET pullRequests/<n>/commits`: its author's name as git keeps it, its link under the repository's.
+pub fn commit_of(c: &Value, repo_web: &str) -> PrCommit {
+    let sha = c["commitId"].as_str().unwrap_or("").to_string();
+    PrCommit {
+        url: (!sha.is_empty()).then(|| format!("{}/commit/{sha}", repo_web.trim_end_matches('/'))),
+        message: c["comment"].as_str().unwrap_or("").to_string(),
+        author: c["author"]["name"].as_str().unwrap_or("?").to_string(),
+        created: instant(&c["author"]["date"])
+            .or_else(|| instant(&c["committer"]["date"]))
+            .unwrap_or(0),
+        sha,
+    }
+}
+
+/// A file of an iteration's changes (`changeEntries`), none for a folder. Its lines are git's, read by the core.
+pub fn file_of(c: &Value) -> Option<PrFile> {
+    if c["item"]["isFolder"] == true {
+        return None;
+    }
+    let path = c["item"]["path"]
+        .as_str()?
+        .trim_start_matches('/')
+        .to_string();
+    let kind = c["changeType"]
+        .as_str()
+        .unwrap_or("edit")
+        .to_ascii_lowercase();
+    let has = |w: &str| kind.split(',').any(|k| k.trim() == w);
+    let before = c["sourceServerItem"]
+        .as_str()
+        .or_else(|| c["originalPath"].as_str())
+        .map(|p| p.trim_start_matches('/').to_string())
+        .filter(|p| !p.is_empty() && *p != path);
+    let status = if has("delete") {
+        FileStatus::Removed
+    } else if has("add") {
+        FileStatus::Added
+    } else if has("rename") || before.is_some() {
+        FileStatus::Renamed
+    } else {
+        FileStatus::Modified
+    };
+    Some(PrFile {
+        previous_path: (status == FileStatus::Renamed).then_some(before).flatten(),
+        path,
+        status,
+        additions: 0,
+        deletions: 0,
+    })
+}
+
+/// A line of a thread's context (`rightFileStart`…), when it has one.
+fn line_at(v: &Value) -> Option<u32> {
+    v["line"]
+        .as_u64()
+        .filter(|l| *l > 0)
+        .and_then(|l| u32::try_from(l).ok())
+}
+
+/// The threads people wrote, as Azure tells them (`GET threads`): on lines of a file (the tip's side, or the base's
+/// for lines removed) or of the conversation, with their answers, open (`active`, `pending`) or resolved. Azure's
+/// own (votes, pushes, reviewers: `CodeReviewThreadType`, or system comments alone) and those deleted are left out.
+pub fn threads_of(list: &[Value]) -> Vec<ReviewThread> {
+    list.iter()
+        .filter(|t| t["isDeleted"] != true)
+        .filter(|t| t["properties"]["CodeReviewThreadType"].is_null())
+        .filter_map(|t| {
+            let thread = t["id"].as_u64()?;
+            let mut written: Vec<&Value> = written(t).collect();
+            if written.is_empty() {
+                return None;
+            }
+            written.sort_by_key(|c| c["id"].as_u64().unwrap_or(0));
+            let comments = written
+                .iter()
+                .map(|c| {
+                    let created = instant(&c["publishedDate"]).unwrap_or(0);
+                    ThreadComment {
+                        id: format!("{thread}:{}", c["id"].as_u64().unwrap_or(0)),
+                        author: c["author"]["displayName"]
+                            .as_str()
+                            .or_else(|| c["author"]["uniqueName"].as_str())
+                            .unwrap_or("?")
+                            .to_string(),
+                        body: c["content"].as_str().unwrap_or("").to_string(),
+                        created,
+                        updated: instant(&c["lastContentUpdatedDate"])
+                            .filter(|u| *u != created)
+                            .unwrap_or(0),
+                    }
+                })
+                .collect();
+            let ctx = &t["threadContext"];
+            let path = ctx["filePath"]
+                .as_str()
+                .map(|p| p.trim_start_matches('/').to_string())
+                .filter(|p| !p.is_empty());
+            let right = line_at(&ctx["rightFileStart"]).is_some()
+                || line_at(&ctx["rightFileEnd"]).is_some();
+            let (side, from, to, orig) = if right || line_at(&ctx["leftFileStart"]).is_none() {
+                (
+                    DiffSide::Right,
+                    "rightFileStart",
+                    "rightFileEnd",
+                    "origRightFileEnd",
+                )
+            } else {
+                (
+                    DiffSide::Left,
+                    "leftFileStart",
+                    "leftFileEnd",
+                    "origLeftFileEnd",
+                )
+            };
+            let start = line_at(&ctx[from]);
+            let line = line_at(&ctx[to]).or(start);
+            let tracked = &t["pullRequestThreadContext"]["trackingCriteria"];
+            Some(ReviewThread {
+                id: thread.to_string(),
+                line: path.as_ref().and(line),
+                start_line: path.as_ref().and(start).filter(|s| Some(*s) < line),
+                original_line: path.as_ref().and(line_at(&tracked[orig])),
+                path,
+                side,
+                state: if resolved(&t["status"]) {
+                    ThreadState::Resolved
+                } else {
+                    ThreadState::Open
+                },
+                comments,
+                excerpt: None,
+            })
+        })
+        .collect()
 }
 
 pub struct Azure {
@@ -567,13 +861,96 @@ impl Azure {
         self.get(self.pr_api(repo, number)).await
     }
 
-    async fn threads(&self, repo: &RepoRef, number: u64) -> Result<Vec<Value>> {
+    /// The threads of a pull request as Azure tells them, those deleted left out. With `iteration`, their lines are
+    /// tracked to that iteration's diff against the base (`$iteration`, `$baseIteration=0`): where they are now.
+    async fn thread_values(
+        &self,
+        repo: &RepoRef,
+        number: u64,
+        iteration: Option<u64>,
+    ) -> Result<Vec<Value>> {
+        let mut url = format!("{}/threads", self.pr_api(repo, number));
+        if let Some(n) = iteration {
+            url.push_str(&format!("?$iteration={n}&$baseIteration=0"));
+        }
         Ok(self
-            .list(format!("{}/threads", self.pr_api(repo, number)), VERSION)
+            .list(url, VERSION)
             .await?
             .into_iter()
             .filter(|t| t["isDeleted"] != true)
             .collect())
+    }
+
+    /// The iterations of a pull request (each push), the first first.
+    async fn iterations(&self, repo: &RepoRef, number: u64) -> Result<Vec<Value>> {
+        let mut all = self
+            .list(format!("{}/iterations", self.pr_api(repo, number)), VERSION)
+            .await?;
+        all.sort_by_key(|i| i["id"].as_u64().unwrap_or(0));
+        Ok(all)
+    }
+
+    /// What an iteration changes against the base (`$compareTo` left at 0: the whole pull request), page after page.
+    async fn changes(&self, repo: &RepoRef, number: u64, iteration: u64) -> Result<Vec<Value>> {
+        let at = format!(
+            "{}/iterations/{iteration}/changes",
+            self.pr_api(repo, number)
+        );
+        let mut out = Vec::new();
+        let mut skip = 0u64;
+        for _ in 0..MAX_PAGES {
+            let page = self
+                .get(format!("{at}?$top={CHANGES_PAGE}&$skip={skip}"))
+                .await?;
+            let entries = page["changeEntries"]
+                .as_array()
+                .cloned()
+                .unwrap_or_default();
+            let got = entries.len() as u64;
+            out.extend(entries);
+            match page["nextSkip"].as_u64() {
+                Some(next) if next > skip && got > 0 => skip = next,
+                _ => break,
+            }
+        }
+        Ok(out)
+    }
+
+    /// Where a comment on lines of `path` goes: the pull request's last iteration and the file's `changeTrackingId` in
+    /// it. `commit` is the tip the user read (empty: now); read on an iteration that is no longer the last one, or on a
+    /// file the pull request does not change, its line cannot be placed: said, and nothing is posted (as GitHub's 422
+    /// of a line it cannot resolve).
+    async fn spot(&self, repo: &RepoRef, number: u64, commit: &str) -> Result<Spot> {
+        let iterations = self.iterations(repo, number).await?;
+        let last = iterations
+            .last()
+            .and_then(|i| i["id"].as_u64())
+            .ok_or_else(|| {
+                not_placed(tr!(
+                    "la PR n'a pas d'itération",
+                    "the pull request has no iteration"
+                ))
+            })?;
+        if !commit.is_empty() {
+            let read = iterations.iter().find(|i| {
+                i["sourceRefCommit"]["commitId"]
+                    .as_str()
+                    .is_some_and(|c| same_commit(c, commit))
+            });
+            let read = read.and_then(|i| i["id"].as_u64());
+            if read != Some(last) {
+                let was = read.map(|n| n.to_string()).unwrap_or_else(|| "?".into());
+                return Err(not_placed(tr!(
+                    "la PR a changé depuis ta lecture (itération {last}, tu as lu la {was}). Relis-la",
+                    "the pull request changed since you read it (iteration {last}, you read {was}). Read it again"
+                )));
+            }
+        }
+        let changes = self.changes(repo, number, last).await?;
+        Ok(Spot {
+            iteration: last,
+            changes,
+        })
     }
 
     /// A pull request with its open threads and its checks in one word, for an open one (a
@@ -583,7 +960,7 @@ impl Azure {
         if pr.state != PrState::Open {
             return Ok(pr);
         }
-        let threads = self.threads(repo, pr.number).await?;
+        let threads = self.thread_values(repo, pr.number, None).await?;
         pr.open_threads = threads
             .iter()
             .filter(|t| {
@@ -916,6 +1293,24 @@ impl Azure {
 }
 
 impl Azure {
+    /// A thread's status set: `fixed` resolves it, `active` opens it again.
+    async fn thread_status(
+        &self,
+        repo: &RepoRef,
+        number: u64,
+        thread: &str,
+        status: &str,
+    ) -> Result<()> {
+        let thread = thread_id(thread)?;
+        self.write(
+            reqwest::Method::PATCH,
+            format!("{}/threads/{}", self.pr_api(repo, number), enc(thread)),
+            json!({ "status": status }),
+        )
+        .await?;
+        Ok(())
+    }
+
     /// Abandons a pull request (what the real trial leaves behind it).
     pub async fn abandon(&self, repo: &RepoRef, number: u64) -> Result<()> {
         self.write(
@@ -1335,7 +1730,7 @@ impl Forge for Azure {
     ) -> BoxFuture<'a, Result<Vec<ReviewComment>>> {
         Box::pin(async move {
             let mut out = Vec::new();
-            for t in self.threads(repo, number).await? {
+            for t in self.thread_values(repo, number, None).await? {
                 let ctx = &t["threadContext"];
                 let path = ctx["filePath"]
                     .as_str()
@@ -1384,8 +1779,10 @@ impl Forge for Azure {
         })
     }
 
-    /// Its comments on lines and its text first, each a thread, then the token's vote: 10 to
-    /// approve, -5 (waiting for the author) to ask for changes, none for a comment.
+    /// « Ta relecture » and an agent's, as Azure has no review of its own: its text in a thread of the pull request,
+    /// then each comment in a thread on its lines (on the iteration the user read, `Spot`), then the token's vote: 10
+    /// to approve, -5 (waiting for the author) to ask for changes, none for a comment. In this order; the lines are
+    /// placed before anything goes (a line out of place sends nothing), and a call that fails says what went before it.
     fn review<'a>(
         &'a self,
         repo: &'a RepoRef,
@@ -1394,23 +1791,31 @@ impl Forge for Azure {
     ) -> BoxFuture<'a, Result<()>> {
         Box::pin(async move {
             let at = self.pr_api(repo, number);
-            for l in &review.lines {
-                let spot = json!({ "line": l.line, "offset": 1 });
-                self.write(
-                    reqwest::Method::POST,
-                    format!("{at}/threads"),
-                    json!({
-                        "comments": [{ "parentCommentId": 0, "content": l.body, "commentType": 1 }],
-                        "status": "active",
-                        "threadContext": {
-                            "filePath": format!("/{}", l.path.trim_start_matches('/')),
-                            "rightFileStart": spot,
-                            "rightFileEnd": spot,
-                        },
-                    }),
-                )
-                .await?;
-            }
+            let threads = match review.lines.is_empty() {
+                true => Vec::new(),
+                false => {
+                    let spot = self.spot(repo, number, &review.commit).await?;
+                    review
+                        .lines
+                        .iter()
+                        .map(|l| {
+                            let place = match l.start_line.filter(|s| *s < l.line) {
+                                Some(s) => format!("{}:{s}-{}", l.path, l.line),
+                                None => format!("{}:{}", l.path, l.line),
+                            };
+                            let thread = spot.thread(&LineSpot {
+                                path: &l.path,
+                                line: l.line,
+                                start_line: l.start_line,
+                                side: l.side,
+                                body: &l.body,
+                            })?;
+                            Ok((place, thread))
+                        })
+                        .collect::<Result<Vec<_>>>()?
+                }
+            };
+            let mut went: Vec<String> = Vec::new();
             if !review.body.trim().is_empty() {
                 self.write(
                     reqwest::Method::POST,
@@ -1420,20 +1825,31 @@ impl Forge for Azure {
                         "status": "active",
                     }),
                 )
-                .await?;
+                .await
+                .map_err(|e| after(&went, e))?;
+                went.push(tr!("le texte", "the text"));
+            }
+            for (place, thread) in threads {
+                self.write(reqwest::Method::POST, format!("{at}/threads"), thread)
+                    .await
+                    .map_err(|e| after(&went, e))?;
+                went.push(format!("`{place}`"));
             }
             let vote = match review.state {
                 ReviewState::Approved => 10,
                 ReviewState::ChangesRequested => -5,
                 ReviewState::Commented => return Ok(()),
             };
-            let me = self.my_id(parts(repo).0).await?;
-            self.write(
-                reqwest::Method::PUT,
-                format!("{at}/reviewers/{}", enc(&me)),
-                json!({ "vote": vote }),
-            )
-            .await?;
+            let voted = async {
+                let me = self.my_id(parts(repo).0).await?;
+                self.write(
+                    reqwest::Method::PUT,
+                    format!("{at}/reviewers/{}", enc(&me)),
+                    json!({ "vote": vote }),
+                )
+                .await
+            };
+            voted.await.map_err(|e| after(&went, e))?;
             Ok(())
         })
     }
@@ -1465,21 +1881,133 @@ impl Forge for Azure {
         })
     }
 
+    /// Its status `fixed`: a thread read whole (`ReviewThread::id`) or by a comment of it (`<thread>:<comment>`).
     fn resolve<'a>(
         &'a self,
         repo: &'a RepoRef,
         number: u64,
-        comment: &'a str,
+        thread: &'a str,
+    ) -> BoxFuture<'a, Result<()>> {
+        Box::pin(async move { self.thread_status(repo, number, thread, "fixed").await })
+    }
+
+    /// Opened again: its status `active` (ESC-39).
+    fn unresolve<'a>(
+        &'a self,
+        repo: &'a RepoRef,
+        number: u64,
+        thread: &'a str,
+    ) -> BoxFuture<'a, Result<()>> {
+        Box::pin(async move { self.thread_status(repo, number, thread, "active").await })
+    }
+
+    /// A thread on lines of the diff the user read (ESC-39): on the last iteration, the file's change in it, its side
+    /// and its range. Read on an iteration that is no longer the last, it says so and posts nothing.
+    fn line_comment<'a>(
+        &'a self,
+        repo: &'a RepoRef,
+        number: u64,
+        comment: &'a LineComment,
     ) -> BoxFuture<'a, Result<()>> {
         Box::pin(async move {
-            let (thread, _) = thread_of(comment)?;
+            let spot = self.spot(repo, number, &comment.commit).await?;
+            let thread = spot.thread(&LineSpot {
+                path: &comment.path,
+                line: comment.line,
+                start_line: comment.start_line,
+                side: comment.side,
+                body: &comment.body,
+            })?;
             self.write(
-                reqwest::Method::PATCH,
-                format!("{}/threads/{}", self.pr_api(repo, number), enc(thread)),
-                json!({ "status": "fixed" }),
+                reqwest::Method::POST,
+                format!("{}/threads", self.pr_api(repo, number)),
+                thread,
             )
             .await?;
             Ok(())
+        })
+    }
+
+    /// Its description in Markdown, its tip's commit, and when it last changed (its threads' last change).
+    fn description<'a>(
+        &'a self,
+        repo: &'a RepoRef,
+        number: u64,
+    ) -> BoxFuture<'a, Result<PrDescription>> {
+        Box::pin(async move {
+            let p = self.pr_value(repo, number).await?;
+            let threads = self.thread_values(repo, number, None).await?;
+            Ok(description_of(&p, &threads))
+        })
+    }
+
+    /// Its commits page after page (`x-ms-continuationtoken`), the oldest first.
+    fn commits<'a>(
+        &'a self,
+        repo: &'a RepoRef,
+        number: u64,
+    ) -> BoxFuture<'a, Result<Vec<PrCommit>>> {
+        Box::pin(async move {
+            let at = format!("{}/commits", self.pr_api(repo, number));
+            let web = self.repo_web(repo, &Value::Null);
+            let mut out = Vec::new();
+            let mut token: Option<String> = None;
+            for _ in 0..MAX_PAGES {
+                let mut url = format!("{at}?$top={COMMITS_PAGE}");
+                if let Some(t) = &token {
+                    url.push_str(&format!("&continuationToken={}", enc(t)));
+                }
+                let (page, headers) = self
+                    .call(reqwest::Method::GET, &v(url, VERSION), None)
+                    .await?;
+                out.extend(
+                    page["value"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .map(|c| commit_of(c, &web)),
+                );
+                token = header(&headers, "x-ms-continuationtoken")
+                    .map(str::trim)
+                    .filter(|t| !t.is_empty())
+                    .map(str::to_string);
+                if token.is_none() {
+                    break;
+                }
+            }
+            // Azure lists them the newest first.
+            out.reverse();
+            out.sort_by_key(|c| c.created);
+            Ok(out)
+        })
+    }
+
+    /// What its last iteration changes against its base: added, modified, removed, renamed.
+    fn files<'a>(&'a self, repo: &'a RepoRef, number: u64) -> BoxFuture<'a, Result<Vec<PrFile>>> {
+        Box::pin(async move {
+            let iterations = self.iterations(repo, number).await?;
+            let Some(last) = iterations.last().and_then(|i| i["id"].as_u64()) else {
+                return Ok(Vec::new());
+            };
+            let changes = self.changes(repo, number, last).await?;
+            Ok(changes.iter().filter_map(file_of).collect())
+        })
+    }
+
+    /// Its threads people wrote, their lines tracked to its last iteration: on lines, then of the conversation.
+    fn threads<'a>(
+        &'a self,
+        repo: &'a RepoRef,
+        number: u64,
+    ) -> BoxFuture<'a, Result<Vec<ReviewThread>>> {
+        Box::pin(async move {
+            let iterations = self.iterations(repo, number).await?;
+            let last = iterations.last().and_then(|i| i["id"].as_u64());
+            let list = self.thread_values(repo, number, last).await?;
+            let mut out = threads_of(&list);
+            // On lines first, as GitHub gives them.
+            out.sort_by_key(|t| t.path.is_none());
+            Ok(out)
         })
     }
 

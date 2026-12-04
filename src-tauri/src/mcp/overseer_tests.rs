@@ -37,6 +37,7 @@ fn says(h: &Harness, text: &str) -> String {
         id: id.clone(),
         text: text.into(),
         said: false,
+        origin: Default::default(),
         at: now_ms(),
     });
     id

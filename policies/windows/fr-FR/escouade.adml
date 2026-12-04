@@ -225,6 +225,12 @@ Clé : servers.aggregateView (booléen, false (0)). Sorte : restreindre. « Dé
 Sur le poste : Les notifications de ces espaces n’ont pas de texte.
 
 Clé : servers.contentlessNotifications (booléen, true (1)). Sorte : restreindre. « Désactivé » retire la stratégie : le réglage redevient libre.</string>
+      <string id="servers_carMode">Interdire Escouade en voiture</string>
+      <string id="servers_carMode_Explain">La voiture (CarPlay, Android Auto) ne montre pas les agents de cet espace et ne les appelle pas : ni la liste, ni la voix. Déjà coupée sous les notifications sans contenu. Posée sur un serveur, elle vaut pour lui. Seule la valeur false (0) s’impose.
+
+Sur le poste : La liste des agents et l’appel en voiture refusés pour cet espace.
+
+Clé : servers.carMode (booléen, false (0)). Sorte : restreindre. « Désactivé » retire la stratégie : le réglage redevient libre.</string>
       <string id="servers_remoteApi">Interdire l’API distante</string>
       <string id="servers_remoteApi_Explain">L’API distante du cœur (le mode serveur, le téléphone) ne s’allume pas sur ce poste : aucun autre appareil ne le pilote. Seule la valeur false (0) s’impose.
 

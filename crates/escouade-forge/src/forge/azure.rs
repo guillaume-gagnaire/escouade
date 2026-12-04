@@ -101,10 +101,16 @@ impl Provider for AzureProvider {
             // Azure Pipelines' environments say nothing simple of a branch: none.
             deployments: false,
             rerun: true,
-            // Not read yet (PR-9): its client says `unsupported`.
-            reading: Reading::default(),
-            // Its client comments, answers and resolves (PR-9 tries it for real).
-            writing: Writing::ANSWERS,
+            // Read whole by its plugin 2.3.0 (ESC-39): the description, the commits, the last iteration's files and
+            // the threads with their lines.
+            reading: Reading::ALL,
+            // Its client comments, on lines too (on the iteration read), answers, resolves and opens again; its review
+            // is a thread for its text, one per remark on its lines, then the vote (ESC-39).
+            writing: Writing {
+                line_comment: true,
+                reopen: true,
+                ..Writing::ANSWERS
+            },
             merge_strategies: vec![
                 MergeStrategy::Merge,
                 MergeStrategy::Squash,

@@ -942,3 +942,137 @@ async fn an_answer_that_is_no_review_says_so_and_keeps_the_remarks_before() {
     h.core.pr_reviews_prune(&p.id, &[99], true);
     assert!(h.core.pr_reviews_of(&p.id).is_empty());
 }
+
+/// A project on a GitLab of its own (the fake server), its account connected: GitLab comments no line from Escouade.
+async fn gitlab_project(h: &Harness, server: &FakeServer) -> Project {
+    server.on(
+        "GET",
+        "/api/v4/user",
+        200,
+        json!({ "id": 1, "username": "ada", "name": "Ada" }),
+    );
+    h.core
+        .forge_connect(crate::forge::connect::ForgeForm {
+            kind: "gitlab".into(),
+            url: server.url.clone(),
+            token: "glpat-secret".into(),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    let (p, r) = h.project(false).await;
+    git(
+        &r,
+        &[
+            "remote",
+            "add",
+            "origin",
+            &format!("{}/acme/demo.git", server.url),
+        ],
+    );
+    p
+}
+
+#[tokio::test]
+async fn on_a_host_that_comments_no_line_the_kept_remarks_go_in_one_comment_with_their_place_in_order(
+) {
+    let h = harness("prreview-no-lines");
+    let server = FakeServer::start().await;
+    let p = gitlab_project(&h, &server).await;
+    let notes = "/api/v4/projects/acme%2Fdemo/merge_requests/7/notes";
+    server.on("POST", notes, 201, json!({ "id": 30 }));
+    assert!(
+        !h.core.pr_comments_lines(&p.id).await,
+        "GitLab comments no line"
+    );
+
+    let mut on_pr = note(1, 0, NoteChoice::Kept);
+    on_pr.path = String::new();
+    on_pr.body = "La description ne dit pas comment tester.".into();
+    let mut ranged = note(2, 14, NoteChoice::Kept);
+    ranged.start_line = Some(12);
+    ranged.body = "Le jeton expire ?".into();
+    ranged.suggestion = Some("if (expired) refresh();".into());
+    let mut last = note(3, 3, NoteChoice::Kept);
+    last.path = "src/z.ts".into();
+    let open = note(4, 5, NoteChoice::Open);
+    h.core.pr_reviews.write().push(PrReview {
+        project_id: p.id.clone(),
+        number: 7,
+        word: "MR".into(),
+        host: "GitLab".into(),
+        kind: "gitlab".into(),
+        phase: ReviewPhase::Ready,
+        notes: vec![on_pr, ranged, last, open],
+        ..Default::default()
+    });
+
+    // The window asks them on their line: GitLab has none, they go together, in the order asked.
+    let items = [2, 1, 3]
+        .into_iter()
+        .map(|id| NoteSend {
+            id,
+            body: (id == 3).then(|| " Renomme `z`. ".to_string()),
+            on_line: true,
+        })
+        .collect();
+    let out = h.core.pr_review_send(&p.id, 7, items).await.unwrap();
+    assert!(out.failure.is_none(), "{:?}", out.failure);
+    assert_eq!(out.sent, [2, 1, 3]);
+    let w: Vec<_> = server.writes();
+    assert_eq!(w.len(), 1, "one comment of the merge request");
+    assert_eq!(w[0].path(), notes);
+    assert_eq!(
+        w[0].json()["body"],
+        "`src/app.ts:12-14` : Le jeton expire ?\n\n```\nif (expired) refresh();\n```\n\n\
+         La description ne dit pas comment tester.\n\n\
+         `src/z.ts:3` : Renomme `z`."
+    );
+    let choices: Vec<NoteChoice> = out.review.notes.iter().map(|n| n.choice).collect();
+    assert_eq!(
+        choices,
+        [
+            NoteChoice::Published,
+            NoteChoice::Published,
+            NoteChoice::Published,
+            NoteChoice::Open
+        ]
+    );
+    assert!(out.review.notes[..3]
+        .iter()
+        .all(|n| n.published_at.is_some()));
+
+    // Refused by the host: none of them went, all stay to publish.
+    let mut again = note(5, 8, NoteChoice::Kept);
+    again.body = "Encore.".into();
+    h.core.pr_reviews.write()[0].notes.push(again);
+    server.on("POST", notes, 403, json!({ "message": "403 Forbidden" }));
+    let out = h
+        .core
+        .pr_review_send(
+            &p.id,
+            7,
+            vec![NoteSend {
+                id: 5,
+                body: None,
+                on_line: true,
+            }],
+        )
+        .await
+        .unwrap();
+    assert!(out.sent.is_empty());
+    assert!(out.failure.is_some());
+    assert_eq!(out.review.notes[4].choice, NoteChoice::Kept);
+}
+
+#[test]
+fn one_comment_puts_each_remark_after_its_place_in_order() {
+    let mut a = note(1, 4, NoteChoice::Kept);
+    a.body = "Un.".into();
+    let mut b = note(2, 0, NoteChoice::Kept);
+    b.body = "Deux.".into();
+    assert_eq!(
+        one_comment(&[a, b], "gitea"),
+        "`src/app.ts:4` : Un.\n\n`src/app.ts` : Deux."
+    );
+}

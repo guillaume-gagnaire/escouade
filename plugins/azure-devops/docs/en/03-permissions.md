@@ -16,7 +16,7 @@ This plugin is a WASM module: it runs inside Escouade, isolated, with no program
 It reads, with your account:
 
 - your identity in the organization (for the account's row, to vote and to set the auto-complete);
-- the pull requests of your projects' repositories: their state, reviewers and votes, conflicts, comment threads, the evaluations of their branch's policies, their statuses, builds and the logs of their tasks; the target branch's merge policies;
+- the pull requests of your projects' repositories: their state, description, commits, iterations and changed files, reviewers and votes, conflicts, comment threads, the evaluations of their branch's policies, their statuses, builds and the logs of their tasks; the target branch's merge policies;
 - for Azure Boards: the organization's projects, their work item types and states, and the linked project's open items (title, description, acceptance criteria, a bug's repro steps, type, state, assignee, author, tags).
 
 It writes, when Escouade asks it to:
@@ -24,7 +24,7 @@ It writes, when Escouade asks it to:
 - a pull request (its title, description, branch, draft or not), its reviewers, its labels and the work item it closes;
 - its merge, or its auto-complete;
 - retrying a build;
-- a review you approved and your vote, a reply in a thread, its resolution, a comment;
+- a review you approved (its text, its remarks on their lines) and your vote, a comment on a line, a reply in a thread, its resolution or reopening, a comment;
 - for Azure Boards: a work item's state (`System.State`), a comment.
 
 It pushes no code: `git`, run by Escouade, pushes the branches. It deletes no branch, repository or work item.

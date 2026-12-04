@@ -247,3 +247,148 @@ test('Azure Boards takes the Azure DevOps account, its project offered by the im
   const now = await (await fetch(`${fake.url}${item}`)).json();
   expect(now.fields['System.State']).toBe('Active');
 });
+
+// A pull request read whole and written on (ESC-39, PR-9 for Azure DevOps): its description, its commits, the files of
+// its last iteration and its threads (Azure's own and the deleted left out), a line commented on that iteration with
+// its file's changeTrackingId, a thread resolved then opened again; and no word of what Azure would not give.
+test('a pull request of Azure DevOps read whole: description, commits, files, threads; a line commented, a thread reopened (1024 × 728)', async ({
+  app,
+}) => {
+  test.setTimeout(300_000);
+  const { page } = app;
+  await page.setViewportSize({ width: 1024, height: 728 });
+  const bare = path.join(app.root, 'origin.git');
+  git(app.root, 'init', '-q', '--bare', bare);
+  const url = 'https://dev.azure.com/acme/demo/_git/demo';
+  git(app.repo, 'remote', 'add', 'origin', url);
+  git(app.repo, 'config', `url.${bare.replace(/\\/g, '/')}.insteadOf`, url);
+  git(app.repo, 'push', '-q', 'origin', 'main');
+  // Its branch, two commits; Azure keeps its merge under refs/pull/101/merge, the tip its second parent.
+  git(app.repo, 'checkout', '-qb', 'feat/jeton');
+  fs.mkdirSync(path.join(app.repo, 'src'), { recursive: true });
+  fs.writeFileSync(path.join(app.repo, 'src/app.ts'), 'export const a = 1;\nexport const b = 2;\nexport const c = 3;\n');
+  git(app.repo, 'add', '-A');
+  git(app.repo, 'commit', '-qm', 'feat: le jeton');
+  const first = git(app.repo, 'rev-parse', 'HEAD');
+  fs.writeFileSync(path.join(app.repo, 'src/util.ts'), 'export const util = true;\n');
+  git(app.repo, 'add', '-A');
+  git(app.repo, 'commit', '-qm', 'feat: les outils');
+  const tip = git(app.repo, 'rev-parse', 'HEAD');
+  git(app.repo, 'checkout', '-q', 'main');
+  git(app.repo, 'merge', '-q', '--no-ff', '--no-edit', '-m', 'Merge pull request 101', 'feat/jeton');
+  const merge = git(app.repo, 'rev-parse', 'HEAD');
+  git(app.repo, 'reset', '-q', '--hard', 'HEAD~1');
+  git(app.repo, 'push', '-q', 'origin', 'feat/jeton', `${merge}:refs/pull/101/merge`);
+  const PR = `${PULLS}/101`;
+  const thread = (id: number, over: object) => ({
+    id,
+    status: 'active',
+    publishedDate: '2026-12-01T10:00:00Z',
+    lastUpdatedDate: '2026-12-01T10:00:00Z',
+    ...over,
+  });
+  const said = (id: number, who: string, content: string) => ({
+    id,
+    author: { displayName: who },
+    content,
+    commentType: 'text',
+    publishedDate: '2026-12-01T10:00:00Z',
+  });
+  await fetch(`${fake.url}/__azure/pulls/101`, {
+    method: 'POST',
+    body: JSON.stringify({
+      title: 'Connexion par jeton',
+      description: 'Le jeton **expire** après une heure.',
+      head: 'feat/jeton',
+      sha: tip,
+      labels: ['sécurité'],
+      commits: [
+        { sha: first, message: 'feat: le jeton', author: 'Bob Martin', date: '2026-12-01T09:10:00Z' },
+        { sha: tip, message: 'feat: les outils', author: 'Bob Martin', date: '2026-12-01T09:20:00Z' },
+      ],
+      changes: [
+        { path: 'src/app.ts', type: 'add' },
+        { path: 'src/util.ts', type: 'add' },
+      ],
+      threads: [
+        thread(1, {
+          threadContext: { filePath: '/src/app.ts', rightFileStart: { line: 2, offset: 1 }, rightFileEnd: { line: 2, offset: 1 } },
+          comments: [said(1, 'Bob Martin', 'Pourquoi deux constantes ?')],
+        }),
+        thread(2, {
+          status: 'fixed',
+          threadContext: { filePath: '/src/app.ts', rightFileStart: { line: 1, offset: 1 }, rightFileEnd: { line: 1, offset: 1 } },
+          comments: [said(1, 'Bob Martin', 'Le nom a.'), said(2, 'Ada Lovelace', 'Gardé.')],
+        }),
+        thread(3, { comments: [said(1, 'Bob Martin', 'Merci pour la PR !')] }),
+        // Azure's own (a vote) and one deleted: not shown.
+        thread(4, {
+          properties: { CodeReviewThreadType: { $value: 'VoteUpdate' } },
+          comments: [{ id: 1, content: 'Bob Martin a voté 10', commentType: 'system' }],
+        }),
+        thread(5, { isDeleted: true, comments: [said(1, 'Bob Martin', 'Message effacé')] }),
+      ],
+    }),
+  });
+
+  await addProject(page, app.repo, { firstAgent: false });
+  await connectAzure(page);
+  await page.locator('.side .seg').getByRole('button', { name: 'PR', exact: true }).click();
+  await page
+    .locator('main.prs')
+    .getByRole('listitem')
+    .filter({ hasText: '#101' })
+    .getByRole('button', { name: /PR #101/ })
+    .click();
+  const view = page.getByRole('main', { name: 'La PR #101' });
+  await expect(view.getByRole('tabpanel')).toBeVisible({ timeout: 60_000 });
+
+  // Read whole: its description and its label, its threads counted, nothing said missing.
+  await expect(view).toContainText('expire', { timeout: 30_000 });
+  await expect(view.locator('strong').filter({ hasText: 'expire' })).toHaveCount(1);
+  await expect(view).toContainText('sécurité');
+  await expect(view).toContainText('1 fil ouvert · 1 résolu');
+  await expect(view).toContainText('Merci pour la PR !');
+  await expect(view).not.toContainText('ne donne pas à Escouade');
+  await expect(view).not.toContainText('a voté 10');
+  await expect(view).not.toContainText('Message effacé');
+  // Its two commits.
+  await view.getByRole('tab', { name: /^Commits/ }).click();
+  await expect(view).toContainText('feat: le jeton');
+  await expect(view).toContainText('feat: les outils');
+
+  // Its files, its threads under their line.
+  await view.getByRole('tab', { name: /^Fichiers/ }).click();
+  const file = view.getByRole('region', { name: 'src/app.ts' });
+  await expect(file.getByRole('table')).toContainText('export const c = 3;', { timeout: 30_000 });
+  await expect(view.getByRole('region', { name: 'src/util.ts' })).toBeVisible();
+  const open = file.getByRole('article', { name: 'Fil sur src/app.ts:2' });
+  await expect(open).toContainText('Pourquoi deux constantes ?');
+
+  // A comment on line 3: on the last iteration, with its file's changeTrackingId.
+  const before = (await writes()).length;
+  await file.locator('.row[data-new="3"]').hover();
+  await file.getByRole('button', { name: 'Commenter la ligne 3' }).click();
+  await file.getByRole('textbox', { name: /ligne 3/ }).fill('Et **c** ?');
+  await file.getByRole('button', { name: 'Commenter maintenant', exact: true }).click();
+  await expect(file.locator('.row[data-new="3"] + .under').getByRole('article')).toContainText('Et', { timeout: 120_000 });
+  const posted = (await writes()).slice(before).filter((w) => w.method === 'POST');
+  expect(posted.map((w) => w.path.toLowerCase())).toEqual([`${PR}/threads`]);
+  expect(posted[0].body).toMatchObject({
+    comments: [{ parentCommentId: 0, content: 'Et **c** ?', commentType: 1 }],
+    status: 'active',
+    threadContext: { filePath: '/src/app.ts', rightFileStart: { line: 3, offset: 1 }, rightFileEnd: { line: 3, offset: 1 } },
+    pullRequestThreadContext: { changeTrackingId: 1, iterationContext: { firstComparingIteration: 1, secondComparingIteration: 1 } },
+  });
+
+  // Bob's thread resolved, then opened again: each a PATCH of its status.
+  await open.getByRole('button', { name: 'Résoudre' }).click();
+  const folded = file.locator('[data-thread-key="1"]');
+  await expect(folded).toContainText('résolu', { timeout: 120_000 });
+  await folded.getByRole('button', { name: 'Rouvrir' }).click();
+  await expect(file.getByRole('article', { name: 'Fil sur src/app.ts:2' })).toContainText('Pourquoi deux constantes ?', {
+    timeout: 120_000,
+  });
+  const patched = (await writes()).filter((w) => w.method === 'PATCH' && w.path.toLowerCase() === `${PR}/threads/1`).map((w) => w.body);
+  expect(patched).toEqual([{ status: 'fixed' }, { status: 'active' }]);
+});

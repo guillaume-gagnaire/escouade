@@ -60,6 +60,9 @@ escouade_command::commands! {
         commands::clone_jobs,
         commands::agent_habits,
         commands::agent_launch,
+        // Escouade en voiture (CAR-1, ESC-723): the phone says its user drives, the car's list of the agents.
+        commands::device_car_state,
+        commands::car_agents,
     }
     // Served as they are, to a computer alone.
     served(computer) {

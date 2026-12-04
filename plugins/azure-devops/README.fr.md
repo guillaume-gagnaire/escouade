@@ -17,7 +17,7 @@ Pour toi si tes projets ont leur dépôt dans Azure Repos, ou si ton équipe sui
 
 - Joindre `dev.azure.com` et ses sous-domaines, `*.visualstudio.com`, et l'Azure DevOps Server que tu ajoutes.
 - Recevoir de toi le jeton de chacun de tes comptes, qu'Escouade garde dans le trousseau du système.
-- Lire les PR de tes dépôts, leurs stratégies, statuts, builds et journaux, leurs fils de commentaires ; ouvrir une PR, la merger ou activer son auto-complete ; relancer un build ; publier une relecture et son vote, répondre dans un fil et le résoudre. Pour Azure Boards : lire les projets, leurs types et leurs états, leurs éléments de travail ; changer l'état d'un élément ; le commenter.
+- Lire les PR de tes dépôts, leurs stratégies, statuts, builds et journaux, leur description, leurs commits, leurs fichiers et leurs fils de commentaires ; ouvrir une PR, la merger ou activer son auto-complete ; relancer un build ; publier une relecture, ses remarques sur leurs lignes et son vote, commenter une ligne, répondre dans un fil, le résoudre et le rouvrir. Pour Azure Boards : lire les projets, leurs types et leurs états, leurs éléments de travail ; changer l'état d'un élément ; le commenter.
 - Rien d'autre : il ne lance aucun programme (ni `git`, ni `az` : c'est Escouade qui pousse les branches et demande son jeton à `az`), ne lit aucun fichier et ne reçoit rien de tes agents en dehors de ce qu'Escouade lui demande de publier.
 
 ## En savoir plus

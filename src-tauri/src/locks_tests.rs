@@ -314,6 +314,8 @@ fn the_table_names_its_keys_once_with_their_sort_and_rows() {
                     PERSONAL_SPACE,
                     AGGREGATE_VIEW,
                     CONTENTLESS,
+                    // Read by the car (CAR-1): car_agents and the car voice refuse, no row to lock.
+                    CAR_MODE,
                     REMOTE_API,
                     MCP_EXTERNAL,
                     TEAM_SERVER,

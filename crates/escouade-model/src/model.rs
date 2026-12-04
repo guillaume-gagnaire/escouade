@@ -2881,6 +2881,11 @@ pub struct AgentMeta {
     /// memories it writes say so, and are given to the agents as data. Reset with its session (`/clear`).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub third_party: bool,
+    /// Its turn was born of a message said in the car (`origin: car`, CAR-1, `docs/CAR.md` § 7.2), or of a message
+    /// of an agent whose turn was: Escouade refuses it every green light (allow, approve, validate, launch…) until a
+    /// message of the user that is not from the car.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub car: bool,
     /// What the agent last said it does (`report_progress`, a tool of Escouade's MCP server), on
     /// one line of `PROGRESS_LINE_MAX` characters at most: shown on its card and its ticket's,
     /// until its next call.

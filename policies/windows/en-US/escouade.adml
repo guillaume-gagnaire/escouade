@@ -225,6 +225,12 @@ Key: servers.aggregateView (Boolean, false (0)). Sort: restrict. “Disabled” 
 On the device: The notifications of these spaces carry no text.
 
 Key: servers.contentlessNotifications (Boolean, true (1)). Sort: restrict. “Disabled” removes the policy: the setting is free again.</string>
+      <string id="servers_carMode">Deny Escouade in the car</string>
+      <string id="servers_carMode_Explain">The car (CarPlay, Android Auto) neither shows this space’s agents nor calls them: no list, no voice. Already off under the notifications without content. Set on a server, it holds for it. Only the value false (0) is imposed.
+
+On the device: The list of the agents and the call in the car refused for this space.
+
+Key: servers.carMode (Boolean, false (0)). Sort: restrict. “Disabled” removes the policy: the setting is free again.</string>
       <string id="servers_remoteApi">Deny the remote API</string>
       <string id="servers_remoteApi_Explain">The core’s remote API (the server mode, the phone) does not turn on on this device: no other device drives it. Only the value false (0) is imposed.
 

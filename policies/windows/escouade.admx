@@ -346,6 +346,13 @@
         <decimal value="1" />
       </enabledValue>
     </policy>
+    <policy name="servers_carMode" class="Both" displayName="$(string.servers_carMode)" explainText="$(string.servers_carMode_Explain)" key="Software\Policies\Escouade" valueName="servers.carMode">
+      <parentCategory ref="servers" />
+      <supportedOn ref="SUPPORTED_ESCOUADE_2_3" />
+      <enabledValue>
+        <decimal value="0" />
+      </enabledValue>
+    </policy>
     <policy name="servers_remoteApi" class="Both" displayName="$(string.servers_remoteApi)" explainText="$(string.servers_remoteApi_Explain)" key="Software\Policies\Escouade" valueName="servers.remoteApi">
       <parentCategory ref="servers" />
       <supportedOn ref="SUPPORTED_ESCOUADE_2_3" />

@@ -74,6 +74,8 @@
     id: string;
     text: string;
     said?: boolean;
+    /** Said in the car (CAR-1). */
+    car?: boolean;
     ts?: number;
     news?: OverseerNews;
   }
@@ -85,8 +87,10 @@
       if (it.kind === 'user') {
         if (isWake(it.text)) continue;
         const words = userWords(it.text);
-        const said = words ? view.messages.find((m) => m.id === words.id)?.said : false;
-        out.push({ kind: 'user', id: it.id, text: withoutInstruction(words?.text ?? it.text).text, said, ts: it.ts });
+        const kept = words ? view.messages.find((m) => m.id === words.id) : undefined;
+        const said = kept?.said ?? false;
+        const car = kept?.origin === 'car';
+        out.push({ kind: 'user', id: it.id, text: withoutInstruction(words?.text ?? it.text).text, said, car, ts: it.ts });
       } else if (it.kind === 'text' && it.text.trim() && !it.parent && !QUIET.test(it.text.trim())) {
         out.push({ kind: 'text', id: it.id, text: it.text });
       }
@@ -283,9 +287,11 @@
             <div class="msg user" data-user-message>
               <p>{l.text}</p>
               <span class="meta"
-                ><Icon name={l.said ? 'mic' : 'edit'} size={11} />{l.said ? t('overseer.panel.said') : t('overseer.panel.typed')}{l.ts
-                  ? ` · ${fTime(l.ts)}`
-                  : ''}</span
+                ><Icon name={l.said ? 'mic' : 'edit'} size={11} />{l.car
+                  ? t('overseer.panel.car')
+                  : l.said
+                    ? t('overseer.panel.said')
+                    : t('overseer.panel.typed')}{l.ts ? ` · ${fTime(l.ts)}` : ''}</span
               >
             </div>
           {:else if l.kind === 'news' && l.news}

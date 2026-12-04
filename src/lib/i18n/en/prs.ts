@@ -172,6 +172,8 @@ export default defineZone('prs', {
       button: { one: 'Publish the kept remark', other: 'Publish the {count} kept remarks' },
       title: { one: 'Publish the kept remark?', other: 'Publish the {count} kept remarks?' },
       body: 'They go to {host} under your account, as your comments, in this order:',
+      bodyNoLines:
+        '{host} doesn’t comment a line from Escouade: they go in one comment of the {word}, with their file and their line, under your account, in this order:',
       confirm: { one: 'Publish', other: 'Publish the {count}' },
       stopped: 'Publication stopped: {why}',
     },
@@ -504,6 +506,9 @@ export default defineZone('prs', {
       addToReview: 'Add to my review',
       commentNow: 'Comment now',
       composerHint: '“Comment now” publishes it alone on {host}; “Add to my review” keeps it pending, on this machine.',
+      composerNoLines:
+        '{host} doesn’t comment a line from Escouade: your remark will go in your review’s text, with its file and its line.',
+      notesNoLines: '{host} doesn’t comment a line from Escouade: your remarks go in your review’s text, with their file and their line.',
     },
     // The control of a pull request and its merge box (ESC-488, PR-8).
     control: {

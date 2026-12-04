@@ -178,7 +178,7 @@ dependencies = [
 
 [[package]]
 name = "escouade-plugin-azure-devops"
-version = "2.2.6"
+version = "2.3.0"
 dependencies = [
  "anyhow",
  "escouade-plugin-kit",

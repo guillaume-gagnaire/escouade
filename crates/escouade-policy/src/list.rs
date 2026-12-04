@@ -289,6 +289,8 @@ pub const REMOTE_API: &str = "servers.remoteApi";
 pub const PHONE: &str = "servers.phone";
 pub const PRIVATE_NETWORK: &str = "servers.privateNetwork";
 pub const CONTENTLESS: &str = "servers.contentlessNotifications";
+/// Escouade en voiture (C5, CAR-1, ESC-723): the list of the agents and the call by voice, true by default.
+pub const CAR_MODE: &str = "servers.carMode";
 pub const MCP_EXTERNAL: &str = "mcp.externalClients";
 pub const TEAM_SERVER: &str = "team.server";
 pub const TEAM_FINGERPRINT: &str = "team.fingerprint";
@@ -989,6 +991,26 @@ pub const POLICIES: &[Def] = &[
             title: "Notifications without content",
             help: "The notifications from a work server (of the allowed servers’ list, or any server without one) say an agent is waiting, never what. Set on a server, it holds for it. Only the value true (1) is imposed.",
             locks: "The notifications of these spaces carry no text.",
+        },
+    },
+    Def {
+        key: CAR_MODE,
+        sort: Sort::Restrict,
+        form: off(),
+        rows: &[],
+        within: None,
+        category: Category::Servers,
+        later: false,
+        example: "false",
+        fr: Text {
+            title: "Interdire Escouade en voiture",
+            help: "La voiture (CarPlay, Android Auto) ne montre pas les agents de cet espace et ne les appelle pas : ni la liste, ni la voix. Déjà coupée sous les notifications sans contenu. Posée sur un serveur, elle vaut pour lui. Seule la valeur false (0) s’impose.",
+            locks: "La liste des agents et l’appel en voiture refusés pour cet espace.",
+        },
+        en: Text {
+            title: "Deny Escouade in the car",
+            help: "The car (CarPlay, Android Auto) neither shows this space’s agents nor calls them: no list, no voice. Already off under the notifications without content. Set on a server, it holds for it. Only the value false (0) is imposed.",
+            locks: "The list of the agents and the call in the car refused for this space.",
         },
     },
     Def {

@@ -3028,7 +3028,8 @@ export interface UserItem extends Base {
   ts: number;
   queued: boolean;
   /** "remote": sent from claude.ai / the Claude app (Remote Control); "ask": the answer to a request of the box « À toi » (ESC-509). */
-  origin?: 'remote' | 'handover' | 'resume' | 'ask';
+  /** "dictated": the app's dictation; "car": said in the car, from its native app (CAR-1). */
+  origin?: 'remote' | 'handover' | 'resume' | 'ask' | 'dictated' | 'car';
 }
 export interface TextItem extends Base {
   kind: 'text';
@@ -4642,6 +4643,8 @@ export interface OverseerMessage {
   id: string;
   text: string;
   said: boolean;
+  /** How it came (CAR-1): "car" for one said in the car. */
+  origin?: 'typed' | 'dictated' | 'car';
   at: number;
 }
 

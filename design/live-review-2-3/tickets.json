@@ -1,0 +1,118 @@
+[
+  {
+    "id": "LR-1",
+    "title": "Relecture en direct (LR-1) : le tour d'un agent dans le cœur — le contenu du début du tour, les blocs et leur état, garder et refuser un bloc sur le disque",
+    "description": "Part de `release/2.3`. Étude : `docs/LIVE-REVIEW.md` (ESC-14), § 2.2, 3.2, 3.4, 5 ; page de spec *Relecture en direct* ; décisions « Relecture en direct, LR2 à LR4 » et « LR8 à LR10 ». Direction choisie : {DIR}.\n\nLe cœur tient, par agent, **le tour à relire** : pour chaque fichier que l'agent touche pendant son tour, le contenu du début du tour (gardé au premier écrit quand l'écriture est vue avant d'être faite : la demande `can_use_tool` ou le hook `PreToolUse` de Claude Code, l'item `fileChange` de Codex ; sinon reconstitué en défaisant le patch que l'outil rapporte), dans `~/.escouade/`, jamais dans le worktree ; les blocs (hunks du diff début du tour → maintenant) et leur état (à relire, gardé, refusé), l'empreinte du contenu ; l'attribution par les appels d'outils de l'agent (un changement d'un autre dans un fichier du tour : « modifié hors de son tour »).\n\nCommandes (fenêtre, API distante pour le mode serveur) : `review_turn(agent)` (la liste et les blocs), `review_keep(agent, file, block|all)`, `review_refuse(agent, file, block|file, expectedHash)` qui défait sur le disque si l'empreinte tient, sinon refuse (« Le bloc a changé depuis : relis-le »), `review_undo` (10 s). Événement `review` à chaque changement. Effacé à la fin de la relecture du tour (tout relu, ou nouveau tour sur un fichier relu). Un nouveau fichier refusé en entier est supprimé, son contenu gardé pour l'annulation pendant la session. Seuils du § 5 (1 Mo, 20 000 lignes ; générés : verrous, `.gitattributes` `linguist-generated`/`-diff`, `dist/`, `build/`, `target/` ; binaires) : marqués, refusables en entier seulement.",
+    "criteria": [
+      "Le cœur garde le contenu du début du tour de chaque fichier touché (avant écriture quand le harness le permet, sinon reconstitué depuis le patch de l'outil), hors du worktree, et l'efface à la fin de la relecture",
+      "review_turn rend les fichiers du tour avec +N −M, leurs blocs, leur état et leur empreinte ; un changement d'un autre est dit « modifié hors de son tour »",
+      "review_refuse défait un bloc sur le disque seulement si l'empreinte tient ; sinon il refuse avec un message lisible et le bloc redevient « à relire » ; refuser le fichier rend le contenu du début du tour (un nouveau fichier est supprimé) ; review_undo le remet pendant 10 s",
+      "Les seuils et les fichiers générés et binaires sont marqués et ne se refusent qu'en entier",
+      "Tests Rust : reconstitution à l'envers, refus d'un bloc entre deux autres sans toucher aux voisins, empreinte changée refusée, nouveau fichier supprimé puis rendu, fichier modifié hors du tour, gros fichier et verrou ; les commandes passent aussi par l'API distante"
+    ],
+    "estimate": "5 h",
+    "after": []
+  },
+  {
+    "id": "LR-2",
+    "title": "Relecture en direct (LR-2) : l'éditeur suit l'agent — « Relire en direct », le diff du tour, un onglet par fichier, la pause quand tu prends la main",
+    "description": "Part de `release/2.3`. Étude : `docs/LIVE-REVIEW.md` § 2 ; décisions « LR1, LR5, LR6 » et « LR2 à LR4 » ; maquette `design/live-review-2-3/` (direction {DIR}, écrans `#suivi` et `#refus`).\n\nL'œil « Relire en direct » de l'en-tête d'un agent (et du menu de sa carte, un petit œil sur la carte quand il est allumé) ouvre l'éditeur dans un volet à droite (40 / 60) ou réutilise celui qui est ouvert ; retenu par agent. Un agent suivi par éditeur (celui du volet actif). L'éditeur suit l'agent dans sa source (son worktree ajouté à l'espace de travail de la vue). À chaque fichier écrit (résultat de l'outil, événement `review` de LR-1) : le fichier s'ouvre en diff du tour (un schéma `escouade-turn:` en lecture seule, à côté d'`escouade-base:`), en ligne par défaut, côte à côte au choix (retenu par projet), au premier bloc du dernier appel, éclairé un instant (rien avec `prefers-reduced-motion`). Un onglet par fichier du tour ; un nouveau fichier ouvre un nouvel onglet marqué « A » et « pas encore vu » ; huit onglets ouverts par le suivi au plus, le plus ancien relu fermé d'abord, jamais un onglet ouvert par l'utilisateur, épinglé ou modifié. La puce du suivi dans la barre de la vue : « Suit <agent> », « En pause · N · Reprendre », « Tour fini ». Prise de main = défiler, cliquer ou sélectionner dans le texte, taper, changer d'onglet, ouvrir un fichier, la recherche ou la palette ; pas le survol ni la conversation. Reprise par le bouton ou Ctrl+Alt+R (volet actif : l'éditeur ou la conversation de l'agent), au dernier changement ; jamais seule ; la pause est levée au tour suivant. Textes en français et en anglais.",
+    "criteria": [
+      "L'œil ouvre l'éditeur à droite de la conversation et le suivi s'allume ; rien ne s'ouvre sans ce geste ; l'état est retenu par agent",
+      "Chaque fichier écrit s'ouvre en diff du tour sur son premier bloc changé ; un nouveau fichier ouvre un nouvel onglet marqué ; huit onglets du suivi au plus, sans jamais fermer un onglet de l'utilisateur",
+      "Défiler, cliquer, taper ou changer d'onglet met le suivi en pause, avec le compte des changements depuis ; Reprendre et Ctrl+Alt+R reprennent au dernier ; il ne reprend jamais seul pendant le tour",
+      "Un seul agent suivi par éditeur, celui du volet actif ; un agent sans worktree est suivi dans le dossier du projet",
+      "Vitest des règles (prise de main, onglets à fermer) ; e2e avec le faux Claude Code : trois écritures et un nouveau fichier suivis, une pause par défilement, la reprise ; captures sombre et clair à 1440 et 1024 comparées à la maquette"
+    ],
+    "estimate": "6 h",
+    "after": [
+      "LR-1"
+    ]
+  },
+  {
+    "id": "LR-3",
+    "title": "Relecture en direct (LR-3) : avant écriture, la demande d'éditer relue dans l'éditeur, bloc par bloc, et répondue à chaque harness",
+    "description": "Part de `release/2.3`. Étude : `docs/LIVE-REVIEW.md` § 1 et 3.1 ; décision « LR7 » ; maquette `#suivi` (direction {DIR}).\n\nQuand l'agent suivi demande à éditer, le fichier s'ouvre sur le contenu proposé, en diff contre le fichier actuel (« Proposé · rien n'est écrit »), avec la demande en ambre ({DIR_ASK}) : « <agent> veut modifier ce fichier », « Refuser… », « Accepter » (Ctrl+Entrée). C'est le même request que la carte de la conversation, qui dit « Ouverte dans l'éditeur, à côté » : répondu d'un côté, il l'est de l'autre. Chaque bloc : « Inclus » / « Écarter » ; le bouton devient « Accepter N blocs ». Réponses : Claude Code `allow` avec l'entrée recalculée (`Write` : le contenu sans les blocs écartés ; `Edit` : `new_string` recalculé ; `MultiEdit` : `edits` retirés ou recalculés), puis une note mise en file qui nomme les blocs écartés et la raison ; Codex `decline` + `turn/steer` « refais ce patch sans … » (un patch sur plusieurs fichiers ouvre tous ses onglets, « 1 demande, 3 fichiers ») ; OpenCode `reject` + `message`, Copilot CLI `reject` + `feedback` qui disent quoi garder ; ACP `reject_once` puis un message à la fin du tour. Pour ceux-là, le bouton dit « Lui demander de refaire sans ce bloc ». Dans la vue Claude Code (terminal), pas d'avant écriture dans l'éditeur, et l'œil le dit.",
+    "criteria": [
+      "Une demande d'éditer de l'agent suivi s'ouvre dans l'éditeur sur le contenu proposé ; la carte et l'éditeur répondent au même request",
+      "Écarter un bloc : Claude Code reçoit l'entrée recalculée (Write, Edit, MultiEdit) et la note ; Codex, OpenCode, Copilot et ACP reçoivent un refus avec le message qui dit quoi garder, et l'écran le dit",
+      "Un patch Codex sur plusieurs fichiers se relit en entier, ses fichiers ouverts ensemble",
+      "Tests Rust de l'entrée recalculée pour Write, Edit et MultiEdit ; e2e : un bloc écarté avec le faux Claude Code et avec le faux Codex, la réponse lue dans le faux harness"
+    ],
+    "estimate": "6 h",
+    "after": [
+      "LR-1",
+      "LR-2"
+    ]
+  },
+  {
+    "id": "LR-4",
+    "title": "Relecture en direct (LR-4) : après écriture, garder ou refuser un bloc écrit, le défaire et le dire à l'agent sans arrêter son tour",
+    "description": "Part de `release/2.3`. Étude : `docs/LIVE-REVIEW.md` § 3.2 à 3.4 ; décision « LR8 à LR10 » ; maquette `#refus` (direction {DIR}).\n\nChaque bloc écrit porte « Garder » et « Refuser… » ({DIR_BLOCK}). « Refuser… » ouvre la raison sous le bloc ; « Refuser et le lui dire » (Ctrl+Entrée) appelle `review_refuse` (LR-1) puis met la note dans l'outbox de l'agent (`outbox.svelte.ts`), modifiable et annulable pendant le « Délai avant l'envoi pendant un tour », les refus d'un même fichier regroupés en une note, envoyée selon `MidTurn` (en file, immédiate, fin du tour) ; jamais d'interruption. Le texte (§ 3.3), dans la langue des textes pour l'agent, nomme le fichier, les lignes, l'extrait et la raison. Dans la conversation, une ligne du travail du tour (avec ESC-12), pas une bulle. « Annuler » (notification de 10 s, Ctrl+Z tant que la note n'est pas partie) remet le bloc et retire la note. « Refuser le fichier… » (menu de l'onglet et de la liste). Un bloc changé après décision redevient « à relire ».",
+    "criteria": [
+      "Garder marque le bloc relu ; Refuser défait le bloc sur le disque, sans toucher aux voisins, et met la note dans l'outbox de l'agent",
+      "La note part selon le harness (en file pour Claude Code, immédiate pour Codex et Copilot, à la fin du tour pour OpenCode et Cursor), sans interrompre le tour ; elle est modifiable et annulable pendant le délai",
+      "Annuler remet le bloc et retire la note ; Refuser le fichier rend le contenu du début du tour ; un bloc changé après décision redevient à relire",
+      "La conversation montre une ligne du refus dans le travail du tour",
+      "e2e : refus d'un bloc en Édits auto avec le faux Claude Code et le faux Codex, la note lue par le faux harness ; un refus dont l'empreinte a changé ; Annuler"
+    ],
+    "estimate": "5 h",
+    "after": [
+      "LR-1",
+      "LR-2"
+    ]
+  },
+  {
+    "id": "LR-5",
+    "title": "Relecture en direct (LR-5) : la relecture du tour — la liste, « Tout garder », le résumé dans la conversation et le compte à la validation « À tester »",
+    "description": "Part de `release/2.3`. Étude : `docs/LIVE-REVIEW.md` § 4 ; décision « LR11 et LR12 » ; maquette `#fin` (direction {DIR}).\n\n{DIR_LIST} Chaque fichier : à relire, relu, refusé en partie, généré, modifié hors de son tour, avec +N −M ; « relu » retenu par fichier et empreinte. ‹ › et Alt+↓ / Alt+↑ passent au fichier à relire suivant. « Tout garder » marque tout relu et accepte les demandes qui attendent en le disant (« Tout accepter (2 demandes) ») ; pas de raccourci hors du focus de la liste. Dans la conversation, le bloc « Travail » d'ESC-12 (direction A d'a-74, modèle src/lib/workgroups.ts, files: { path, add, del, created }[]) : « · 2 à relire » dans son en-tête, l'état de relecture de chaque fichier (à relire, relu, refusé en partie) sur sa puce, ajouté au modèle ; un clic sur une puce ouvre le fichier dans la relecture et allume le suivi. La fenêtre de validation d'un ticket dit « N fichiers sur M relus », chaque fichier non relu cliquable ; le réglage du projet « Relire avant de valider » (éteint par défaut) ajoute une confirmation, sans jamais bloquer ; le pilote auto et le serveur MCP l'ignorent ; `get_ticket` rend le compte.",
+    "criteria": [
+      "La liste du tour montre chaque fichier avec son état et ses comptes ; relu tient tant que l'empreinte ne change pas",
+      "Tout garder marque tout relu et accepte les demandes en attente en le disant",
+      "La conversation résume la relecture sous le travail de l'agent et ouvre un fichier dans la relecture",
+      "La validation « À tester » dit le compte des fichiers relus ; « Relire avant de valider » confirme sans bloquer ; le pilote auto et le MCP ne sont pas bloqués",
+      "Vitest de l'état relu ; e2e : fin de tour, Tout garder, validation avec deux fichiers non relus et le réglage allumé ; captures comparées à la maquette"
+    ],
+    "estimate": "4 h",
+    "after": [
+      "LR-2",
+      "LR-4",
+      "ESC-12"
+    ]
+  },
+  {
+    "id": "LR-6",
+    "title": "Relecture en direct (LR-6) : les limites — gros fichiers, générés, binaires, écritures concurrentes, mode serveur et téléphone",
+    "description": "Part de `release/2.3`. Étude : `docs/LIVE-REVIEW.md` § 5 ; décision « LR13 ».\n\nDans l'éditeur : un fichier au-delà des seuils n'est pas ouvert par le suivi (« Trop gros pour le suivre en direct · Comparer ») ; un bloc de plus de 400 lignes est replié ; les fichiers générés sont listés, jamais ouverts, relus d'office ; une image s'ouvre avant / après ; les autres binaires sont listés avec leur taille. Une écriture de l'agent pendant la relecture refait le diff en gardant la position (ancrée sur le texte) et les décisions des blocs inchangés. Mode serveur : la relecture passe par l'API distante (commandes de LR-1) ; e2e contre le faux serveur. Téléphone (app et PWA) : la liste du tour et le diff d'un fichier (PatchView) en lecture, « à relire sur le poste » ; les demandes d'écriture acceptées ou refusées en entier comme les autres autorisations.",
+    "criteria": [
+      "Un fichier de 2 Mo n'est pas ouvert par le suivi et le dit ; un package-lock.json est listé, relu d'office, refusable en entier ; une image s'ouvre avant / après",
+      "Une écriture de l'agent pendant la relecture garde la position et les décisions des blocs inchangés",
+      "En mode serveur, garder et refuser un bloc marchent par l'API distante",
+      "Sur le téléphone, la liste du tour et les diffs se lisent, sans refus par bloc ; les demandes d'écriture se répondent en entier",
+      "Tests Rust et e2e de chacun de ces cas, dont l'e2e du serveur et celui du téléphone"
+    ],
+    "estimate": "3 h",
+    "after": [
+      "LR-1",
+      "LR-2",
+      "LR-4"
+    ]
+  },
+  {
+    "id": "LR-7",
+    "title": "Relecture en direct (LR-7) : les essais réels par harness, la spec construite, la page du site (fr, en) et le CHANGELOG",
+    "description": "Part de `release/2.3`. Étude : `docs/LIVE-REVIEW.md` § 9.\n\nLes cinq essais réels du § 9, sur les comptes de l'utilisateur (demande dans « À toi », quelques centimes chacun) : `updatedInput` d'un Edit et d'un Write appliqué par Claude Code, la note en file lue dans le tour ; le contenu d'avant lu au PreToolUse ; Codex qui refait un patch après decline + steer ; OpenCode et Copilot CLI qui refont l'édition après un refus avec message ; les quatre qui relisent après un bloc défait. Un essai qui échoue change ce que l'écran promet pour ce harness (retour à « Refuser » de la colonne du § 3.1) et la spec le dit. Puis : la page de spec *Relecture en direct* passe de « à trancher » à construite (sans draft), la page du site (fr, en) dans la documentation de l'éditeur, une entrée courte du CHANGELOG.",
+    "criteria": [
+      "Les cinq essais du § 9 sont faits et leurs résultats écrits dans docs/LIVE-REVIEW.md ; ce qu'un essai infirme est corrigé dans le produit ou dans ce qu'il promet",
+      "La page de spec décrit ce qui est construit ; la documentation du site (fr, en) et le CHANGELOG sont à jour",
+      "Les tests du site passent en local (build de Coolify reproduit)"
+    ],
+    "estimate": "2 h + les essais",
+    "after": [
+      "LR-3",
+      "LR-4",
+      "LR-5",
+      "LR-6"
+    ]
+  }
+]

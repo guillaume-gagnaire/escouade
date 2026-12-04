@@ -49,6 +49,8 @@ fn the_list_covers_what_the_managed_device_imposes_in_6_4() {
         "servers.personalSpace",
         "servers.aggregateView",
         "servers.contentlessNotifications",
+        // Escouade en voiture (CAR-1, ESC-723).
+        "servers.carMode",
         // The remote API of the core (ESC-478, docs/REMOTE.md).
         "servers.remoteApi",
         // The phone's tunnel (ESC-567).
@@ -89,7 +91,9 @@ fn the_list_covers_what_the_managed_device_imposes_in_6_4() {
     assert!(def("network.offline").is_some());
     // The private network of a server (RP-4, ESC-600).
     assert!(def("servers.privateNetwork").is_some());
-    assert_eq!(POLICIES.len(), 56);
+    // Escouade en voiture (CAR-1, ESC-723).
+    assert!(def("servers.carMode").is_some());
+    assert_eq!(POLICIES.len(), 57);
 }
 
 #[test]

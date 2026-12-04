@@ -620,6 +620,16 @@ pub fn write_of(n: &ReviewNote, kind: &str, on_line: bool) -> PrWrite {
     }
 }
 
+/// The remarks of a host that does not comment a line (`Writing::line_comment`, ESC-39) in **one** comment of the pull
+/// request, in their order: each with its place before it (`path:line`), as it goes alone in the conversation.
+pub fn one_comment(notes: &[ReviewNote], kind: &str) -> String {
+    notes
+        .iter()
+        .map(|n| published_body(n, kind, false))
+        .collect::<Vec<_>>()
+        .join("\n\n")
+}
+
 /// Where a pull request is read from, to read it now or to publish on it.
 struct Source {
     repo: RepoRef,
@@ -719,6 +729,21 @@ fn gone(word: &str, number: u64) -> anyhow::Error {
 }
 
 impl Core {
+    /// Whether the host of the project's remote comments a line of a pull request (`Writing::line_comment`): its kept
+    /// remarks go each on its line, else all in one comment (ESC-39). A host unknown is asked as one that does.
+    pub(crate) async fn pr_comments_lines(&self, project_id: &str) -> bool {
+        self.project_forge(project_id)
+            .await
+            .and_then(|r| r.kind)
+            .and_then(|k| {
+                self.forges
+                    .read()
+                    .get(&k)
+                    .map(|p| p.capabilities().writing.line_comment)
+            })
+            .unwrap_or(true)
+    }
+
     /// Who reads, as the settings of the written texts say; refused when it cannot go without
     /// tools.
     fn pr_review_reader(&self) -> Result<String> {
@@ -1083,6 +1108,72 @@ impl Core {
         };
         let mut sent = Vec::new();
         let mut failure = None;
+        if !self.pr_comments_lines(project_id).await {
+            // A host that does not comment a line (ESC-39): all of them in one comment of the pull request, in order,
+            // each with its place; it goes whole or not at all.
+            let mut notes = Vec::new();
+            let mut kind = String::new();
+            for it in &items {
+                let corrected = self.pr_review_change(project_id, number, |r| {
+                    let note = r
+                        .notes
+                        .iter_mut()
+                        .find(|n| n.id == it.id)
+                        .ok_or_else(|| anyhow!("no remark {}", it.id))?;
+                    if let Some(body) = &it.body {
+                        note.body = checked_body(body)?;
+                    }
+                    Ok((note.clone(), r.kind.clone()))
+                });
+                match corrected {
+                    Ok((_, (n, k))) => {
+                        notes.push(n);
+                        kind = k;
+                    }
+                    Err(e) => {
+                        failure = Some(here(&e));
+                        break;
+                    }
+                }
+            }
+            if failure.is_none() && !notes.is_empty() {
+                let body = one_comment(&notes, &kind);
+                let done = self
+                    .pr_write(project_id, number, "", PrWrite::Comment { body })
+                    .await;
+                match done.failure {
+                    None => {
+                        let at = now_ms();
+                        let _ = self.pr_review_change(project_id, number, |r| {
+                            for n in r
+                                .notes
+                                .iter_mut()
+                                .filter(|n| items.iter().any(|it| it.id == n.id))
+                            {
+                                n.choice = NoteChoice::Published;
+                                n.published_at = Some(at);
+                            }
+                            Ok(())
+                        });
+                        sent = items.iter().map(|it| it.id).collect();
+                    }
+                    Some(f) => failure = Some(f),
+                }
+            }
+            for key in &claimed {
+                release(key);
+            }
+            let review = self
+                .pr_reviews_of(project_id)
+                .into_iter()
+                .find(|r| r.number == number)
+                .ok_or_else(gone_review)?;
+            return Ok(Sent {
+                review,
+                sent,
+                failure,
+            });
+        }
         for (it, key) in items.iter().zip(&claimed) {
             if failure.is_some() {
                 release(key);

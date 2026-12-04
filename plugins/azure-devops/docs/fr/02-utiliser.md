@@ -12,7 +12,9 @@ Le plugin sert deux choses d'Escouade sur le même compte : l'hébergeur de code
 
 **Merger.** Par les stratégies que la stratégie de branche de la cible permet : merge, squash, rebase, semi-linéaire. Une stratégie que la branche ne permet pas est refusée, et le message dit celles qu'elle permet. « Merger quand c'est vert » active l'auto-complete d'Azure.
 
-**Les relectures.** Le plugin lit les fils de commentaires écrits par des personnes (pas ceux d'Azure : votes, pushs), répond dans un fil, le résout, et publie la relecture que tu as validée : ses commentaires, puis ton vote.
+**La PR entière.** La vue d'une PR dans Escouade montre sa description, ses étiquettes, ses commits (page après page), les fichiers de sa dernière itération et ses fils, chacun sur sa ligne et son côté, avec ses réponses et son état (actif ou en attente : ouvert ; corrigé, fermé, ne sera pas corrigé, par conception : résolu).
+
+**Les relectures.** Le plugin lit les fils de commentaires écrits par des personnes (pas ceux d'Azure : votes, pushs, ni les supprimés), répond dans un fil, le résout ou le rouvre, commente une ligne sur la dernière itération, et publie la relecture que tu as validée : son texte, chaque remarque sur sa ligne, puis ton vote. Une ligne lue sur une itération plus ancienne n'est posée nulle part : le message dit de relire la PR. Si un appel échoue en route, le message dit ce qui est déjà parti.
 
 **Pas de déploiements.** Les environnements d'Azure Pipelines ne disent rien de simple d'une branche : Escouade n'y suit que la CI.
 

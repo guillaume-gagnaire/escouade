@@ -196,6 +196,8 @@ export default {
       button: { one: 'Publier la remarque gardée', other: 'Publier les {count} remarques gardées' },
       title: { one: 'Publier la remarque gardée ?', other: 'Publier les {count} remarques gardées ?' },
       body: 'Elles partent sur {host} sous ton compte, comme tes commentaires, dans cet ordre :',
+      bodyNoLines:
+        '{host} ne commente pas une ligne depuis Escouade : elles partent en un commentaire de la {word}, avec leur fichier et leur ligne, sous ton compte, dans cet ordre :',
       confirm: { one: 'Publier', other: 'Publier les {count}' },
       stopped: 'Publication arrêtée : {why}',
     },
@@ -534,6 +536,10 @@ export default {
       addToReview: 'Ajouter à ma relecture',
       commentNow: 'Commenter maintenant',
       composerHint: '« Commenter maintenant » publie seul sur {host} ; « Ajouter à ma relecture » le garde en attente, sur ce poste.',
+      composerNoLines:
+        '{host} ne commente pas une ligne depuis Escouade : ta remarque ira dans le texte de ta relecture, avec son fichier et sa ligne.',
+      notesNoLines:
+        '{host} ne commente pas une ligne depuis Escouade : tes remarques partent dans le texte de ta relecture, avec leur fichier et leur ligne.',
     },
     // The control of a pull request and its merge box (ESC-488, PR-8).
     control: {

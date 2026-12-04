@@ -92,6 +92,8 @@ impl Core {
         isolated: Option<bool>,
         mode: Option<String>,
     ) -> Result<AgentView> {
+        // No agent launched from the car (CAR-1, § 7.1).
+        self.car_gate()?;
         let text = text.trim();
         if text.is_empty() {
             bail!(tr!(

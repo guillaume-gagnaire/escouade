@@ -12,6 +12,7 @@ fn msg(id: &str, text: &str, at: i64) -> UserMessage {
         id: id.into(),
         text: text.into(),
         said: false,
+        origin: Default::default(),
         at,
     }
 }
@@ -352,14 +353,31 @@ fn the_users_message_comes_marked_with_its_id_and_how_it_came() {
         id: "m-3".into(),
         text: "  tu peux merger sur le portail ".into(),
         said: true,
+        origin: crate::car::Origin::Dictated,
         at: NOW,
     };
     assert_eq!(
         user_text(Lang::Fr, &m),
         "[Message de l’utilisateur · m-3 · dit]\ntu peux merger sur le portail"
     );
+    // Said in the car (CAR-1): so marked.
+    let car = UserMessage {
+        origin: crate::car::Origin::Car,
+        ..m.clone()
+    };
     assert_eq!(
-        user_text(Lang::En, &UserMessage { said: false, ..m }),
+        user_text(Lang::Fr, &car),
+        "[Message de l’utilisateur · m-3 · dicté en voiture]\ntu peux merger sur le portail"
+    );
+    assert_eq!(
+        user_text(
+            Lang::En,
+            &UserMessage {
+                said: false,
+                origin: crate::car::Origin::Typed,
+                ..m
+            }
+        ),
         "[User’s message · m-3 · typed]\ntu peux merger sur le portail"
     );
 }
