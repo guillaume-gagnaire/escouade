@@ -6,6 +6,7 @@ Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. 
 
 ## [Non publié]
 
+- Dépendances à jour : ONNX Runtime pour Rust (ort 2.0.0-rc.15), qui fait parler la voix locale et calcule les vecteurs de la mémoire, et les correctifs de rmcp, hyper, zip et d’autres. Sous Linux et sur les Mac Intel, la voix locale charge toujours l’ONNX Runtime 1.23.2 livré avec l’app.
 - Serveur d’équipe : partager un projet avec l’équipe tient en un geste dans le cœur. Un aperçu donne l’adresse lue des remotes, ce qui part, le nombre de membres et ce qui bloque ; puis les quatre étapes s’enchaînent et reprennent là où elles se sont arrêtées. Le bouton « Partager » de la fenêtre suit.
 - Plugins de harness : un harness décrit par ACP qui demande une connexion (comme Grok Build) se connecte avec la clé d’API du compte ou la connexion gardée sur la machine ; sinon l’agent dit « Connecte ce compte » au lieu d’échouer sans raison.
 - Le serveur Escouade tient lui aussi quand la machine manque de mémoire : il réessaie, et une panique ou un manque de mémoire s’écrit dans son journal. Les clones des projets de l’équipe et les réglages du réseau privé relancent un git que le système n’a pas pu démarrer.

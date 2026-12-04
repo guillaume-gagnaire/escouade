@@ -546,7 +546,7 @@ async fn the_real_model_downloads_and_searches_in_french_and_english() {
     // The repo's docs through the index: throughput, then incremental, then search with a filter.
     let model: Arc<dyn Embedder> = Arc::new(model);
     let mut ix = Index::in_memory(model).unwrap();
-    let docs = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../docs");
+    let docs = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../docs");
     let started = Instant::now();
     let mut chunks = 0;
     for (name, src) in [("SPEC.md", Source::Spec), ("FACTORY.md", Source::Document)] {

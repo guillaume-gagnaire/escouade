@@ -208,9 +208,11 @@ pub fn runtime_path() -> PathBuf {
     }
 }
 
-/// ONNX Runtime made ready, once: loaded from its library where it is not linked in.
-pub fn runtime() -> Result<()> {
-    static READY: std::sync::OnceLock<std::result::Result<(), String>> = std::sync::OnceLock::new();
+/// ONNX Runtime made ready, once: loaded from its library where it is not linked in, then its environment built. ort
+/// allows a single environment per process: every session, of the voice and of the vectors, is made in this one.
+pub fn runtime() -> Result<ort::environment::Environment> {
+    static READY: std::sync::OnceLock<std::result::Result<ort::environment::Environment, String>> =
+        std::sync::OnceLock::new();
     READY
         .get_or_init(|| {
             #[cfg(any(
@@ -218,19 +220,25 @@ pub fn runtime() -> Result<()> {
                 target_os = "linux",
                 all(target_os = "macos", target_arch = "x86_64")
             ))]
-            {
+            let builder = {
                 let path = runtime_path();
                 let started = std::time::Instant::now();
-                ort::init_from(&path)
-                    .map_err(|e| format!("ONNX Runtime ({}): {e}", path.display()))?
-                    .commit();
+                let builder = ort::init_from(&path)
+                    .map_err(|e| format!("ONNX Runtime ({}): {e}", path.display()))?;
                 log::info!(
                     "speech: ONNX Runtime loaded from {} in {:?}",
                     path.display(),
                     started.elapsed()
                 );
-            }
-            Ok(())
+                builder
+            };
+            #[cfg(not(any(
+                feature = "ort-dynamic",
+                target_os = "linux",
+                all(target_os = "macos", target_arch = "x86_64")
+            )))]
+            let builder = ort::init();
+            builder.build().map_err(|e| format!("ONNX Runtime: {e}"))
         })
         .clone()
         .map_err(|e| anyhow::anyhow!(e))
@@ -278,12 +286,12 @@ pub fn normalize(samples: &mut [f32]) {
 impl Piper {
     /// `model` in `slot`, loaded there unless it already is (with ONNX Runtime, the first time).
     fn load<'a>(&self, slot: &'a mut Option<Loaded>, model: &Path) -> Result<&'a mut Loaded> {
-        runtime()?;
+        let env = runtime()?;
         if slot.as_ref().map(|l| l.path.as_path()) != Some(model) {
             *slot = None;
             let config = read_config(model)?;
             let started = std::time::Instant::now();
-            let session = ort::session::Session::builder()
+            let session = ort::session::Session::builder(&env)
                 .map_err(|e| anyhow::anyhow!("{e}"))?
                 .commit_from_file(model)
                 .map_err(|e| anyhow::anyhow!("{e}"))?;
@@ -515,6 +523,22 @@ mod tests {
                 "{first:?} / {next:?}"
             );
         }
+    }
+
+    /// ort 2.0.0-rc.14 on: one environment per process, built once and handed to every session (the voice's, the
+    /// vectors'); a second call gives the same, never an error. Where the library is loaded at run time and the
+    /// machine has none (the CI of Linux and Intel Macs), there is nothing to build.
+    #[test]
+    fn onnx_runtime_s_environment_is_built_once_and_shared() {
+        if DYNAMIC && !runtime_path().exists() {
+            return;
+        }
+        use ort::AsPointer;
+        let first = runtime().unwrap();
+        let second = runtime().unwrap();
+        assert_eq!(first.ptr(), second.ptr());
+        // A session can be made in it: its builder accepts it.
+        ort::session::Session::builder(&second).unwrap();
     }
 
     /// The real thing, when a voice is given (`ESCOUADE_SPEECH_TEST_VOICE`, its `.onnx`): speaks a French sentence,

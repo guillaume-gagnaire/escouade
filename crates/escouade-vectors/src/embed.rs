@@ -59,7 +59,7 @@ pub struct Onnx {
 impl Onnx {
     /// The model `model` (ONNX) and its tokenizer (`tokenizer.json`), loaded. ONNX Runtime is made ready first.
     pub fn load(id: &str, model: &Path, tokenizer: &Path, prefixes: Prefixes) -> Result<Self> {
-        escouade_voice_local::speech::piper::runtime()?;
+        let env = escouade_voice_local::speech::piper::runtime()?;
         let mut tok = tokenizers::Tokenizer::from_file(tokenizer)
             .map_err(|e| anyhow!("{}: {e}", tokenizer.display()))?;
         tok.with_truncation(Some(tokenizers::TruncationParams {
@@ -71,7 +71,7 @@ impl Onnx {
             strategy: tokenizers::PaddingStrategy::BatchLongest,
             ..Default::default()
         }));
-        let session = ort::session::Session::builder()
+        let session = ort::session::Session::builder(&env)
             .map_err(|e| anyhow!("{e}"))?
             .commit_from_file(model)
             .map_err(|e| anyhow!("{}: {e}", model.display()))?;
