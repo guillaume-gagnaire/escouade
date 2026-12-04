@@ -1664,6 +1664,95 @@
       "ignored": []
     },
     {
+      "name": "a harness described by ACP asks to be signed in by authenticate, true or its methods in order (ESC-20)",
+      "manifest": {
+        "id": "dev.exemple.outil",
+        "name": "Outil",
+        "version": "1.0.0",
+        "escouade": {
+          "api": "1",
+          "min": "2.3.0"
+        },
+        "contributes": {
+          "harnesses": [
+            {
+              "id": "outil",
+              "name": "Outil",
+              "acp": {
+                "args": ["agent", "stdio"],
+                "authenticate": ["xai.api_key", "cached_token"]
+              }
+            },
+            {
+              "id": "autre",
+              "name": "Autre",
+              "acp": {
+                "args": ["acp"],
+                "authenticate": true
+              }
+            },
+            {
+              "id": "sans",
+              "name": "Sans",
+              "acp": {
+                "args": ["acp"],
+                "authenticate": false
+              }
+            }
+          ]
+        }
+      },
+      "errors": [],
+      "ignored": []
+    },
+    {
+      "name": "acp.authenticate is true or false, or a list of the ids of its methods (ESC-20)",
+      "manifest": {
+        "id": "dev.exemple.outil",
+        "name": "Outil",
+        "version": "1.0.0",
+        "escouade": {
+          "api": "1",
+          "min": "2.3.0"
+        },
+        "contributes": {
+          "harnesses": [
+            {
+              "id": "outil",
+              "name": "Outil",
+              "acp": {
+                "args": ["acp"],
+                "authenticate": "cached_token"
+              }
+            },
+            {
+              "id": "autre",
+              "name": "Autre",
+              "acp": {
+                "args": ["acp"],
+                "authenticate": []
+              }
+            },
+            {
+              "id": "trois",
+              "name": "Trois",
+              "acp": {
+                "args": ["acp"],
+                "authenticate": ["xai.api_key", 2, ""]
+              }
+            }
+          ]
+        }
+      },
+      "errors": [
+        "contributes.harnesses[0].acp.authenticate type",
+        "contributes.harnesses[1].acp.authenticate empty",
+        "contributes.harnesses[2].acp.authenticate[1] type",
+        "contributes.harnesses[2].acp.authenticate[2] empty"
+      ],
+      "ignored": []
+    },
+    {
       "name": "the reserved points load all the same, each said as reserved, with no effect",
       "manifest": {
         "id": "dev.exemple.reserve",

@@ -13,6 +13,9 @@
 //   session/cancel;  mode — says the mode it is in;  serveurs — says the MCP servers its session was given (no token).
 // Sessions are kept in $FAKE_ACP_HOME/sessions/<id>.json and replayed by session/load. Each message, and each launch
 // ({launch: {argv, cwd, home}}), goes to $FAKE_ACP_LOG when set.
+// With $FAKE_ACP_AUTH (ESC-20, as Grok Build's `grok agent stdio`), it asks to be signed in: `initialize` gives the
+// methods it names (`1`: `xai.api_key` and `cached_token`), and no session opens before `authenticate` with one of
+// them; `xai.api_key` needs $FAKE_ACP_KEY, and the method named by $FAKE_ACP_AUTH_REFUSE is refused.
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -40,6 +43,16 @@ const sessionsDir = path.join(home, 'sessions');
 fs.mkdirSync(sessionsDir, { recursive: true });
 
 let clientFs = { readTextFile: false, writeTextFile: false };
+const AUTH_METHODS = {
+  'xai.api_key': { id: 'xai.api_key', name: 'xAI API key', description: 'Uses XAI_API_KEY' },
+  cached_token: { id: 'cached_token', name: 'Cached sign-in', description: 'The sign-in kept by grok login' },
+};
+const authAsked = process.env.FAKE_ACP_AUTH
+  ? process.env.FAKE_ACP_AUTH === '1'
+    ? Object.keys(AUTH_METHODS)
+    : process.env.FAKE_ACP_AUTH.split(',').filter(Boolean)
+  : null;
+let signedIn = !authAsked;
 const sessions = new Map(); // id → { cwd, mode, history: [update], mcpServers }
 let nextId = 1000;
 const waiting = new Map(); // our request id → resolve
@@ -266,7 +279,25 @@ async function handle(msg) {
   switch (method) {
     case 'initialize':
       clientFs = params?.clientCapabilities?.fs ?? clientFs;
-      return result({ protocolVersion: 1, agentCapabilities: { loadSession: true, promptCapabilities: {} }, authMethods: [] });
+      return result({
+        protocolVersion: 1,
+        agentCapabilities: { loadSession: true, promptCapabilities: {} },
+        authMethods: (authAsked ?? []).map((m) => AUTH_METHODS[m] ?? { id: m, name: m }),
+      });
+    case 'authenticate': {
+      const m = params?.methodId;
+      if (!authAsked?.includes(m)) return error(-32602, `unknown method ${m}`);
+      if (m === process.env.FAKE_ACP_AUTH_REFUSE) return error(-32000, `${m}: sign-in refused`);
+      if (m === 'xai.api_key' && !process.env.FAKE_ACP_KEY) return error(-32000, 'XAI_API_KEY is not set');
+      signedIn = true;
+      return result({});
+    }
+    case 'session/new':
+    case 'session/load':
+    case 'session/prompt':
+      if (!signedIn) return error(-32000, 'Authentication required');
+  }
+  switch (method) {
     case 'session/new': {
       const s = { id: crypto.randomUUID(), cwd: params.cwd, mode: 'ask', history: [], mcpServers: params.mcpServers ?? [] };
       sessions.set(s.id, s);

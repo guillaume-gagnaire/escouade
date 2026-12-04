@@ -26,6 +26,45 @@ pub(crate) fn session_refused(lang: &str, name: &str, e: &str) -> String {
     )
 }
 
+/// Its harness asks to be signed in (`authenticate`, ESC-20) and none of its methods fits the account, or it refused
+/// the one chosen: no session, the account to connect. `offered`: the ids of its methods, when none fit; `refused`: its
+/// words.
+pub(crate) fn connect_account(
+    lang: &str,
+    name: &str,
+    by_key: bool,
+    offered: Option<&str>,
+    refused: Option<&str>,
+) -> String {
+    let (why_fr, why_en) = match (refused, offered) {
+        (Some(e), _) => (
+            format!("il a refusé la connexion : {e}"),
+            format!("it refused the sign-in: {e}"),
+        ),
+        (None, Some(o)) if by_key => (
+            format!("il n’offre pas de connexion par clé d’API (ses méthodes : {o})"),
+            format!("it offers no sign-in by API key (its methods: {o})"),
+        ),
+        (None, Some(o)) => (
+            format!("il n’offre pas de connexion gardée sur cette machine (ses méthodes : {o})"),
+            format!("it offers no sign-in kept on this machine (its methods: {o})"),
+        ),
+        (None, None) => (String::new(), String::new()),
+    };
+    match by_key {
+        true => tr(
+            lang,
+            format!("Connecte ce compte : {name} n’ouvre pas la session de l’agent sans connexion, et {why_fr}. Donne de nouveau sa clé dans Réglages › Comptes, « Changer la clé… »."),
+            format!("Connect this account: {name} doesn’t open the agent’s session without a sign-in, and {why_en}. Give its key again in Settings › Accounts, “Change the key…”."),
+        ),
+        false => tr(
+            lang,
+            format!("Connecte ce compte : {name} n’ouvre pas la session de l’agent sans connexion, et {why_fr}. Connecte-le dans Réglages › Comptes, ou donne-lui une clé d’API."),
+            format!("Connect this account: {name} doesn’t open the agent’s session without a sign-in, and {why_en}. Sign it in in Settings › Accounts, or give it an API key."),
+        ),
+    }
+}
+
 pub(crate) fn not_resumed(lang: &str, name: &str) -> String {
     tr(
         lang,

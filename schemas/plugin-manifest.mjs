@@ -747,6 +747,18 @@ export function validate(manifest, options = {}) {
               if (!isObject(it.acp.usage)) problem(p, 'type', 'object');
               else for (const k of ['context', 'window']) if (k in it.acp.usage) pointer(it.acp.usage[k], join(p, k));
             }
+            // ESC-20: `true`, or the ids of its sign-in methods in the order they are preferred.
+            if ('authenticate' in it.acp) {
+              const p = join(a, 'authenticate');
+              const v = it.acp.authenticate;
+              if (Array.isArray(v)) {
+                if (!v.length) problem(p, 'empty');
+                v.forEach((x, i) => {
+                  if (typeof x !== 'string') problem(`${p}[${i}]`, 'type', 'string');
+                  else if (!x) problem(`${p}[${i}]`, 'empty');
+                });
+              } else if (typeof v !== 'boolean') problem(p, 'type', 'auth');
+            }
           }
         // A harness of anyone's (ESC-424): no shell nor interpreter as its program, no variable Escouade refuses, set or
         // taken off (SEC-30).
@@ -837,6 +849,7 @@ const TYPES = {
     array: 'une liste',
     boolean: 'true ou false',
     text: 'un texte, ou un objet de textes par langue',
+    auth: 'true ou false, ou la liste de ses méthodes de connexion',
   },
   en: {
     string: 'a text',
@@ -844,6 +857,7 @@ const TYPES = {
     array: 'a list',
     boolean: 'true or false',
     text: 'a text, or an object of texts by language',
+    auth: 'true or false, or the list of its sign-in methods',
   },
 };
 

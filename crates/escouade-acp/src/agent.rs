@@ -26,6 +26,8 @@ use std::collections::{HashMap, VecDeque};
 #[derive(Debug, Clone)]
 enum Ours {
     Initialize,
+    /// `authenticate` (ESC-20): its answer opens the session, or says the account to connect.
+    Authenticate,
     New,
     Load(String),
     Prompt,
@@ -256,6 +258,17 @@ const QUESTION: &str = "escouade/question";
 const VIBE_CALLS: usize = 200;
 
 /// The time (ms since the epoch).
+/// ACP's error « authentication required ».
+const AUTH_REQUIRED: i64 = -32000;
+
+/// Whether a method of `authMethods` signs in by a key (ESC-20): of the type `env_var` (ACP), or named so
+/// (`xai.api_key`, `apiKey`).
+fn key_method(m: &Value) -> bool {
+    let id = m["id"].as_str().unwrap_or_default().to_ascii_lowercase();
+    let id: String = id.chars().filter(char::is_ascii_alphanumeric).collect();
+    m["type"] == "env_var" || id.contains("apikey")
+}
+
 fn now_ms() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -695,45 +708,51 @@ impl Agent {
                 }
                 // Gemini is always asked (a session that cannot be loaded gives a new one).
                 self.can_load = self.gemini || result["agentCapabilities"]["loadSession"] == true;
-                let mcp = crate::mcp_servers(
-                    self.escouade
-                        .as_ref()
-                        .map(|(u, t)| (u.as_str(), t.as_str())),
-                );
-                if matches!(self.start, StartAt::Resume { .. }) && !self.can_load {
-                    let said = texts::no_load(&self.lang, &self.name);
-                    self.fresh_session(said, out);
-                }
-                let line = match self.start.clone() {
-                    StartAt::Resume { session } if self.can_load => {
-                        self.loading = true;
-                        self.request(
-                            "session/load",
-                            json!({ "sessionId": session, "cwd": self.cwd, "mcpServers": mcp }),
-                            Ours::Load(session),
-                        )
+                // It asks to be signed in first (ESC-20): one of its methods, else the account to connect. A harness
+                // that offers none needs none.
+                if self.acp.authenticate.as_ref().is_some_and(|a| a.wanted()) {
+                    let methods = result["authMethods"]
+                        .as_array()
+                        .cloned()
+                        .unwrap_or_default();
+                    if !methods.is_empty() {
+                        match self.auth_method(&methods) {
+                            Some(id) => {
+                                let l = self.request(
+                                    "authenticate",
+                                    json!({ "methodId": id }),
+                                    Ours::Authenticate,
+                                );
+                                return out.push(write(l));
+                            }
+                            None => {
+                                let offered = methods
+                                    .iter()
+                                    .filter_map(|m| m["id"].as_str())
+                                    .collect::<Vec<_>>()
+                                    .join(", ");
+                                let why = texts::connect_account(
+                                    &self.lang,
+                                    &self.name,
+                                    self.by_key,
+                                    Some(&offered),
+                                    None,
+                                );
+                                return self.refused(why, out);
+                            }
+                        }
                     }
-                    // A copy of all of it: Vibe's `session/fork` takes no point (the original is idle).
-                    StartAt::Fork { of, .. } if self.vibe => self.request(
-                        "session/fork",
-                        json!({ "sessionId": of, "cwd": self.cwd, "mcpServers": mcp }),
-                        Ours::Fork,
-                    ),
-                    _ => self.request(
-                        "session/new",
-                        json!({ "cwd": self.cwd, "mcpServers": mcp }),
-                        Ours::New,
-                    ),
-                };
-                out.push(write(line));
-                // Cursor's models and the option of their efforts, asked beside the session (it needs none): the
-                // effort is set once both are there.
-                if self.cursor {
-                    let line =
-                        self.request("cursor/list_available_models", json!({}), Ours::Models);
-                    out.push(write(line));
                 }
+                self.open_session(out);
             }
+            Ours::Authenticate => match error {
+                None => self.open_session(out),
+                Some(e) => {
+                    let why =
+                        texts::connect_account(&self.lang, &self.name, self.by_key, None, Some(&e));
+                    self.refused(why, out)
+                }
+            },
             Ours::Load(session) => {
                 self.loading = false;
                 match error {
@@ -771,7 +790,14 @@ impl Agent {
                 (None, Some(id)) => self.opened(id.to_string(), &result, out),
                 (e, _) => {
                     let e = e.unwrap_or_else(|| "no session".into());
-                    let why = self.session_refused(&e);
+                    // ACP's « authentication required » of a harness that asks to be signed in (ESC-20).
+                    let why = if self.error_code == Some(AUTH_REQUIRED)
+                        && self.acp.authenticate.as_ref().is_some_and(|a| a.wanted())
+                    {
+                        texts::connect_account(&self.lang, &self.name, self.by_key, None, Some(&e))
+                    } else {
+                        self.session_refused(&e)
+                    };
                     self.refused(why, out)
                 }
             },
@@ -873,6 +899,66 @@ impl Agent {
                 }
             }
         }
+    }
+
+    /// The session opened, once `initialize` (and `authenticate`, ESC-20) answered: the one to resume loaded when it can
+    /// be, else a new one (a copy for Vibe).
+    fn open_session(&mut self, out: &mut Vec<Item>) {
+        let mcp = crate::mcp_servers(
+            self.escouade
+                .as_ref()
+                .map(|(u, t)| (u.as_str(), t.as_str())),
+        );
+        if matches!(self.start, StartAt::Resume { .. }) && !self.can_load {
+            let said = texts::no_load(&self.lang, &self.name);
+            self.fresh_session(said, out);
+        }
+        let line = match self.start.clone() {
+            StartAt::Resume { session } if self.can_load => {
+                self.loading = true;
+                self.request(
+                    "session/load",
+                    json!({ "sessionId": session, "cwd": self.cwd, "mcpServers": mcp }),
+                    Ours::Load(session),
+                )
+            }
+            // A copy of all of it: Vibe's `session/fork` takes no point (the original is idle).
+            StartAt::Fork { of, .. } if self.vibe => self.request(
+                "session/fork",
+                json!({ "sessionId": of, "cwd": self.cwd, "mcpServers": mcp }),
+                Ours::Fork,
+            ),
+            _ => self.request(
+                "session/new",
+                json!({ "cwd": self.cwd, "mcpServers": mcp }),
+                Ours::New,
+            ),
+        };
+        out.push(write(line));
+        // Cursor's models and the option of their efforts, asked beside the session (it needs none): the effort is set
+        // once both are there.
+        if self.cursor {
+            let line = self.request("cursor/list_available_models", json!({}), Ours::Models);
+            out.push(write(line));
+        }
+    }
+
+    /// The method of `methods` (the `authMethods` of `initialize`) it signs in by (ESC-20): a key's for an account by its
+    /// key, another (a sign-in it keeps) else; among those its manifest names, in their order, when it names some.
+    fn auth_method(&self, methods: &[Value]) -> Option<String> {
+        let fits = |m: &Value| key_method(m) == self.by_key;
+        let offered = methods.iter().filter(|m| fits(m));
+        let ids = offered.filter_map(|m| m["id"].as_str()).collect::<Vec<_>>();
+        let order = self
+            .acp
+            .authenticate
+            .as_ref()
+            .map(|a| a.order())
+            .unwrap_or_default();
+        if order.is_empty() {
+            return ids.first().map(|id| id.to_string());
+        }
+        order.iter().find(|o| ids.contains(&o.as_str())).cloned()
     }
 
     /// No session: the messages waiting end in error.
@@ -2629,3 +2715,7 @@ impl Agent {
 #[cfg(test)]
 #[path = "agent_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "auth_tests.rs"]
+mod auth_tests;

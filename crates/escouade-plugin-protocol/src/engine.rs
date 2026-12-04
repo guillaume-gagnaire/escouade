@@ -1725,6 +1725,38 @@ pub struct AcpDecl {
     /// Where its `session/update`s tell what its context holds, by JSON pointers into their `update` (ESC-491).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub usage: Option<AcpUsage>,
+    /// It asks to be signed in by `authenticate` after `initialize` (ESC-20, Grok Build): `true`, or the ids of its
+    /// methods in the order they are preferred. One of the `authMethods` its answer to `initialize` gives is chosen, the
+    /// method of a key for an account by its key, another (a sign-in it keeps) else; none that fits, or a refusal, and
+    /// the agent says « Connecte ce compte » with no session. Left out (or `false`), nothing is sent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub authenticate: Option<AcpAuthenticate>,
+}
+
+/// `AcpDecl::authenticate`: `true`, or the order of the methods preferred.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum AcpAuthenticate {
+    On(bool),
+    Order(Vec<String>),
+}
+
+impl AcpAuthenticate {
+    /// Whether `authenticate` is sent.
+    pub fn wanted(&self) -> bool {
+        match self {
+            AcpAuthenticate::On(on) => *on,
+            AcpAuthenticate::Order(_) => true,
+        }
+    }
+
+    /// The methods preferred, in their order: none said, the agent's own order.
+    pub fn order(&self) -> &[String] {
+        match self {
+            AcpAuthenticate::On(_) => &[],
+            AcpAuthenticate::Order(o) => o,
+        }
+    }
 }
 
 /// A value of JSON in a declaration (`AcpDecl::turn_end`): equal as JSON is, which has no NaN.

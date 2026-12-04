@@ -93,8 +93,9 @@ The `acp` object:
 - `resume`: the arguments that resume a session at the launch (`["--resume", "{session}"]`) and, in `session`, a JSON pointer to the id the harness keeps it under (answer to `session/new`);
 - `turnEnd`: the JSON pointers and their values that end a turn the harness begins by itself; with it, that turn is one of the conversation;
 - `efforts` and `effortOption`: the value of its option of reasoning (`thought_level` by default) for each effort of Escouade;
-- `usage`: the JSON pointers of what its context holds (`context`) and of its window (`window`).
+- `usage`: the JSON pointers of what its context holds (`context`) and of its window (`window`);
+- `authenticate`: the agent asks for a sign-in after `initialize` (as Grok Build does); `true`, or the ids of its methods in the order preferred (`["xai.api_key", "cached_token"]`). Escouade takes the method of a key for an account by API key, the kept sign-in otherwise; when none fits, or the agent refuses it, the agent says “Connect this account” without opening a session.
 
-These last four need Escouade 2.2.3; an older version ignores them, and the harness works as before.
+`resume`, `turnEnd`, `efforts` and `usage` need Escouade 2.2.3, `authenticate` Escouade 2.3; an older version ignores them, and the harness works as before.
 
 To try it, install the plugin’s folder from the Plugins view (“From a folder…”), then pick its harness. `escouade-plugin validate <folder>` reads the manifest as the app does.

@@ -2,7 +2,7 @@
 title: "Les harness ACP décrits"
 subject: "plugins"
 sources: ["docs/PLUGINS-DESIGN.md §1.1, §4.4, §4.12, §8.27, §8.31","docs/TODO-2.2.md, PLG-6","Essai réel de Goose 1.57.0 sur Ollama, 2026-11-01 (ESC-178)","Audit de sécurité 2026-11 (ESC-418), fiches SEC-05, SEC-06 et SEC-30 : docs/security/audit-2026-11/rapport.md","docs/PLUGINS.md §1.3, §2.2","Essai réel de Prime Agent 0.10.3 dans une distribution WSL jetable, 2026-11-16 (ESC-485) : tests/fixtures/prime-agent/","https://github.com/PrimeIntellect-ai/prime-agent (README, CHANGELOG 0.10.3, crates/pa-cli/src/interactive_mode/daemon.rs, crates/pa-core/src/platform/process.rs, crates/pa-daemon/src/platform/paths.rs)","Essai réel d'Unharnessed 0.9.8 sur Ollama dans une distribution WSL jetable, 2026-11-16 (ESC-484) : tests/fixtures/unharnessed/","https://github.com/unharnessed-agent/Unharnessed (README, crates/uh-daemon, vscode/scripts/package.mjs)","Audit de sécurité 2026-11, fiche SEC-01 et test W-25 : docs/security/audit-2026-11/rapport.md","Choix de l'utilisateur du 2026-11-21 (a-3) : « A · Étendre le réglage, accord au premier lancement »","src-tauri/src/plugins/consent.rs, src-tauri/src/third_party.rs","CI de main 45992705126 sur 98840a5c8 (2026-11-27) : third_party::tests::a_line_changed_by_an_update_asks_again_and_a_refusal_is_said en échec sous Windows ; src-tauri/src/third_party_tests.rs (ESC-697)"]
-tickets: ["ESC-178","ESC-222","ESC-281","ESC-282","ESC-347","ESC-361","ESC-362","ESC-424","ESC-428","ESC-442","ESC-443","ESC-489","ESC-484","ESC-485","ESC-491","ESC-589","ESC-697"]
+tickets: ["ESC-178","ESC-222","ESC-281","ESC-282","ESC-347","ESC-361","ESC-362","ESC-424","ESC-428","ESC-442","ESC-443","ESC-489","ESC-484","ESC-485","ESC-491","ESC-589","ESC-697","ESC-20"]
 decisions: [152,213,161,162,198,205,207,206,297,"la-ligne-d-un-harness-tiers-est-relue-su"]
 compared: null
 ---
@@ -148,6 +148,15 @@ Ceci remplace, dans « Prime Agent », la phrase sur le niveau de réflexion et 
 - **Le contrat reste compatible** : tous ces champs sont facultatifs, jugés par le lecteur du manifeste (codes `pointer` et `session` ; `escouade-plugin validate`, l'app, le store), et ignorés par une app qui ne les connaît pas. Les réponses d'`agent/sendMessage` et `agent/interrupt` peuvent porter des `items` à côté de leurs `writes` (la fin d'un tour du harness), ce que le cœur sait déjà.
 
 - **Les tours du harness ne valent qu'avec `acp.turnEnd`.** Ce qui précède sur les tours qu'un harness lance seul ne vaut que pour un manifeste qui dit comment ils finissent (`acp.turnEnd`, Unharnessed et Prime Agent) : le message suivant et l'arrêt ne les finissent que quand sa marque n'est pas venue. Sans `acp.turnEnd`, ce qu'un harness dit après la réponse à son prompt est lu comme avant (Goose, et les flux enregistrés des autres harness, rejoués à l'identique par les tests de parité).
+
+## Ajouts d'ESC-20 (Grok Build, GB-2) : la connexion par `authenticate`
+
+Grok Build (`grok agent stdio`) demande, d'après son exemple officiel d'ACP, `authenticate` après `initialize` avec une des `authMethods` de sa réponse : `xai.api_key` (la clé de `XAI_API_KEY`) ou `cached_token` (la connexion gardée).
+
+- **`acp.authenticate`**, facultatif : `true`, ou les ids de ses méthodes dans l'ordre préféré (`["xai.api_key", "cached_token"]`). Le lecteur du manifeste (l'app, `escouade-plugin validate`, le store) le veut `true`/`false` ou une liste de textes non vides (codes `type`, `empty`) ; une app plus ancienne l'ignore.
+- **Le choix** : la méthode d'une clé (de type `env_var` d'ACP, ou dont l'id dit `api_key`) pour un compte par clé d'API, une autre (la connexion gardée sur la machine) pour les autres comptes. Avec une liste, seules les méthodes qu'elle nomme, dans son ordre ; avec `true`, l'ordre du harness. `authenticate` part avant `session/new` ou `session/load` ; sa réponse ouvre la session comme avant. Un harness qui n'offre aucune méthode n'en reçoit pas.
+- **Aucune qui convienne, ou un refus** (une erreur d'`authenticate`, ou une session refusée par l'erreur `-32000` d'ACP, « authentification requise ») : l'agent dit « Connecte ce compte : <harness> n'ouvre pas la session de l'agent sans connexion, et … » (« Connect this account: … »), avec les méthodes offertes ou les mots du refus, et où le faire (« Changer la clé… » pour un compte par clé, Réglages › Comptes sinon). Aucune session ni aucun tour ne part ; le message en attente finit en erreur.
+- **Sans le champ**, rien n'est envoyé ni dit autrement : Cursor, Gemini, Vibe et Goose gardent leur flux (tests de parité).
 
 ## Ajouts d'ESC-589 (audit de sécurité, SEC-01) : l'accord au premier lancement
 

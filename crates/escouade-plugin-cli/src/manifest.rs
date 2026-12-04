@@ -554,6 +554,8 @@ fn type_name(lang: Lang, expected: &str) -> String {
         ("boolean", Lang::En) => "true or false".into(),
         ("text", Lang::Fr) => "un texte, ou un objet de textes par langue".into(),
         ("text", Lang::En) => "a text, or an object of texts by language".into(),
+        ("auth", Lang::Fr) => "true ou false, ou la liste de ses méthodes de connexion".into(),
+        ("auth", Lang::En) => "true or false, or the list of its sign-in methods".into(),
         (other, _) => other.into(),
     }
 }
@@ -2083,6 +2085,24 @@ impl Checker {
                         pointer(self, v, &join(&p, k));
                     }
                 }
+            }
+        }
+        // ESC-20: `true`, or the ids of its sign-in methods in the order they are preferred.
+        if let Some(a) = acp.get("authenticate") {
+            let p = join(&at, "authenticate");
+            match a {
+                Value::Bool(_) => {}
+                Value::Array(ids) if ids.is_empty() => self.problem(&p, Code::Empty),
+                Value::Array(ids) => {
+                    for (i, id) in ids.iter().enumerate() {
+                        match id.as_str() {
+                            Some("") => self.problem(&format!("{p}[{i}]"), Code::Empty),
+                            Some(_) => {}
+                            None => self.wrong_type(&format!("{p}[{i}]"), "string"),
+                        }
+                    }
+                }
+                _ => self.wrong_type(&p, "auth"),
             }
         }
     }
