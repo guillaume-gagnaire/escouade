@@ -290,6 +290,7 @@
         <button class="btn" onclick={() => onstep('device', team.id)}>{t('team.card.device')}</button>
         <button class="btn" onclick={() => onstep('projects', team.id)}>{t('teamProjects.open')}</button>
         <button class="btn" onclick={() => onstep('settings', team.id)}>{t('team.settings.open')}</button>
+        <button class="btn" onclick={() => onstep('overseer', team.id)}>{t('teamOverseer.open')}</button>
         <button class="btn" onclick={() => onstep('breakers', team.id)}>{t('teamBreakers.open')}</button>
         <button class="btn" onclick={() => onstep('audit', team.id)}>{t('teamAudit.machine.open')}</button>
         <button class="btn" onclick={() => onstep('costs', team.id)}>{t('teamCosts.open')}</button>

@@ -6,6 +6,8 @@ To write an entry: one or two short sentences, for a human reader. What they can
 
 ## [Unreleased]
 
+- Team server: the “Team’s Overseer” screen opens the team’s thread. Anyone writes to the team’s Overseer there; it answers in the thread and shows its actions with “Undo”. Only an administrator gives it a durable instruction, and switches it on on a machine of the team from this screen. The thread can also be read from the phone.
+- Team server: the app asks the team server far less often and respects its “too many requests” refusals. A team behind the same Internet connection is no longer blocked, and taking a ticket or writing to the thread waits a moment instead of failing.
 - Private project, on Windows: Escouade can now set a fenced agent’s system barrier, a Windows deny rule on the other projects and on its own data, and a low integrity label where the agent writes, never locking you out of your folders. It is not applied to launches yet.
 - The app’s and the store’s dependencies are updated (Svelte, Vite, Vitest, jsdom, PDF.js, marked and the rest of the tooling), with nothing to see; Dependabot no longer proposes TypeScript 7 or windows-core 0.63 while the tools that rely on them do not take them.
 - End-to-end tests no longer take your keyboard: no window of the app they open (a space, a page’s window, a notification) comes in front of you or onto your screen, and their child processes no longer open a console.

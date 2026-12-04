@@ -64,6 +64,9 @@ pub struct TeamState {
     pub stopped: Option<limits::Stopped>,
     /// What it said of a budget, once a month for each (`scope|month`).
     pub said: BTreeSet<String>,
+    /// The thread of the team (OE-4): the last entry it took in, its actions that can be undone, its counters.
+    #[serde(flatten)]
+    pub thread: thread::Kept,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -100,6 +103,8 @@ pub struct TeamHub {
     services: Mutex<BTreeSet<String>>,
     /// What the machine starts no more, by team (OE-5): `team_gate` reads it before every start.
     gates: Mutex<BTreeMap<String, limits::Gate>>,
+    /// The thread of each team as last read, and what waits to be written in it (OE-4).
+    pub(crate) threads: Mutex<BTreeMap<String, thread::Live>>,
 }
 
 /// How often it looks, and how often its lease is renewed (the tests make both short).
@@ -170,6 +175,7 @@ impl TeamHub {
             pass_lock: tokio::sync::Mutex::const_new(()),
             services: Mutex::default(),
             gates: Mutex::default(),
+            threads: Mutex::default(),
         }
     }
 
@@ -295,7 +301,7 @@ impl Core {
                 .into_iter()
                 .collect();
         for (team, k) in keepers {
-            k.stop().await;
+            self.team_overseer_give_back(&team, k).await;
             self.team_overseer_rest(&team);
         }
     }
@@ -329,6 +335,7 @@ impl Core {
         for (team, k) in gone {
             k.stop().await;
             self.team_overseer_rest(&team);
+            self.team_overseer.threads.lock().remove(&team);
         }
         self.team_overseer.set_services(
             views
@@ -349,8 +356,24 @@ impl Core {
                 ts.state = state.into();
                 ts.text = text;
             };
-            if !config.enabled {
-                off(&mut ts, "off", tr_in!(lang, "éteint", "off"));
+            // An administrator's switch in the team's thread (OE-4) wins over the machine's setting: on this machine,
+            // off, or on another one.
+            let service = machine && v.joined && v.role == "service";
+            let switched = if service {
+                self.team_overseer_switched(&teams, &v.id).await
+            } else {
+                None
+            };
+            let enabled = switched.unwrap_or(config.enabled);
+            status.enabled |= enabled;
+            if !enabled {
+                let text = match switched {
+                    Some(false) => self
+                        .team_overseer_switch_text(&v.id)
+                        .unwrap_or_else(|| tr_in!(lang, "éteint", "off")),
+                    _ => tr_in!(lang, "éteint", "off"),
+                };
+                off(&mut ts, "off", text);
             } else if !machine {
                 off(
                     &mut ts,
@@ -375,7 +398,7 @@ impl Core {
             if !ts.state.is_empty() {
                 let k = self.team_overseer.keepers.lock().remove(&v.id);
                 if let Some(k) = k {
-                    k.stop().await;
+                    self.team_overseer_give_back(&v.id, k).await;
                 }
                 self.team_overseer_rest(&v.id);
                 self.team_overseer.set_gate(&v.id, None);
@@ -462,7 +485,7 @@ impl Core {
             if stop.told() {
                 let k = self.team_overseer.keepers.lock().remove(team_id);
                 if let Some(k) = k {
-                    k.stop().await;
+                    self.team_overseer_give_back(team_id, k).await;
                 }
             }
             let scope = self.team_overseer_scope(team_id);
@@ -580,6 +603,11 @@ impl Core {
             .get(team_id)
             .map(|s| s.launched.clone())
             .unwrap_or_default();
+        // The thread (OE-4): it says it runs here, takes in the new messages and the « Annuler », writes what waits.
+        let name = self.team_overseer_signer(&shared).await;
+        self.team_overseer_announce(team_id, &name);
+        self.team_overseer_thread_work(team_id, &shared, &registry)
+            .await;
         self.team_overseer_flush(team_id).await;
     }
 
@@ -627,6 +655,33 @@ impl Core {
         }
         if changed {
             self.team_overseer.save();
+        }
+        // Those of the thread (OE-4): admitted while their author is an administrator.
+        let (from_thread, read) = self.team_overseer_thread_directives(team_id);
+        for d in from_thread {
+            let (admitted, why) = match read.get(&d.id) {
+                Some(Read::Admitted(a)) if registry.admins.contains(&a.member) => (true, None),
+                Some(Read::Admitted(a)) => (
+                    false,
+                    Some(tr_in!(
+                        lang,
+                        "{name} n’est plus administrateur : elle ne vaut plus",
+                        "{name} is no longer an administrator: it no longer holds",
+                        name = a.name
+                    )),
+                ),
+                _ => (false, None),
+            };
+            ts.directives.push(DirectiveStatus {
+                id: d.id.clone(),
+                by: match read.get(&d.id) {
+                    Some(Read::Admitted(a)) => a.name.clone(),
+                    _ => d.by.clone(),
+                },
+                actions: d.actions.clone(),
+                admitted,
+                why,
+            });
         }
     }
 
@@ -1137,6 +1192,10 @@ impl Core {
             .map(|a| a.id.clone())
             .unwrap_or_default();
         if !agent_id.is_empty() && self.is_team_overseer(&agent_id) {
+            // Its own turn ended: what it said goes in the thread (OE-4).
+            if matches!(fact.body, Body::TurnEnded { .. }) {
+                self.team_overseer_turn_ended(&agent_id);
+            }
             return;
         }
         let Some(p) = fact.project.as_ref().filter(|p| !p.private) else {
@@ -1232,6 +1291,32 @@ impl Core {
         if h.lock().meta.status.is_active() {
             return;
         }
+        // A message of the thread (OE-4) goes alone, marked with its author, as a person's to their Overseer; the
+        // events of the team, gathered, after it.
+        let thread = {
+            let mut b = self.team_overseer.batch.lock();
+            let list = b.entry(team.to_string()).or_default();
+            list.iter()
+                .position(|e| matches!(e, TeamEvent::Thread { .. }))
+                .map(|i| list.remove(i))
+        };
+        if let Some(TeamEvent::Thread {
+            author,
+            role,
+            id,
+            text,
+            said,
+        }) = thread
+        {
+            let len = h.lock().conv.items().len();
+            self.team_overseer_answering(team, &id, len);
+            let text = teamoverseer::thread_text(i18n::claude(), &author, &role, &id, said, &text);
+            self.team_overseer.wakes.fetch_add(1, Ordering::AcqRel);
+            if let Err(e) = self.send_by_app(&id_of_agent(&h), text).await {
+                log::warn!("team overseer: the thread's message not given: {e:#}");
+            }
+            return;
+        }
         let events = self
             .team_overseer
             .batch
@@ -1289,7 +1374,7 @@ impl Core {
             return Err(ToolError::Refused(why));
         }
         let config = self.team_overseer.config.lock().clone();
-        let read = self
+        let mut read = self
             .team_overseer
             .state
             .lock()
@@ -1297,6 +1382,11 @@ impl Core {
             .get(&team)
             .map(|s| s.read.clone())
             .unwrap_or_default();
+        // The instructions of the setting, then those of the thread (OE-4).
+        let mut directives = config.directives.clone();
+        let (from_thread, thread_read) = self.team_overseer_thread_directives(&team);
+        directives.extend(from_thread);
+        read.extend(thread_read);
         let registry = self
             .team_overseer
             .registries
@@ -1311,7 +1401,7 @@ impl Core {
             .map(|p| (p.id.clone(), p.name.clone()))
             .collect();
         gate(
-            &config.directives,
+            &directives,
             &read,
             &registry,
             &projects,
@@ -1469,6 +1559,10 @@ impl Core {
     }
 }
 
+fn id_of_agent(h: &AgentHandle) -> String {
+    h.lock().meta.id.clone()
+}
+
 fn only(lang: crate::i18n::Lang) -> String {
     tr_in!(
         lang,
@@ -1509,3 +1603,6 @@ mod tests;
 
 #[path = "teamoverseer_limits.rs"]
 mod limits;
+
+#[path = "teamoverseer_thread.rs"]
+pub(crate) mod thread;

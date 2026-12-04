@@ -604,6 +604,11 @@ impl Core {
         project: &Project,
         id: &str,
     ) -> Result<(), String> {
+        // A gesture: a passing 429 of the team's server is waited out, then said if it lasts (ESC-615).
+        escouade_team::client::patiently(self.team_take_now(project, id)).await
+    }
+
+    async fn team_take_now(self: &Arc<Self>, project: &Project, id: &str) -> Result<(), String> {
         let Some((teams, team_id, pid)) = self.team_project_of(project) else {
             return Ok(());
         };

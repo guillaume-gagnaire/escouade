@@ -1043,11 +1043,15 @@ pub const AUDIT_FACTS_STREAM: Id = *b"escouade/audit/f";
 /// The streams of the audit of the stations, whose content no file of the team joins.
 pub const AUDIT_STREAMS: [Id; 2] = [AUDIT_KEY_STREAM, AUDIT_FACTS_STREAM];
 
+/// The stream of the team's thread (`escouade_team::thread::THREAD_STREAM`, OE-4): every device of the team writes
+/// there (the clients judge who wrote what at the reading); the team's Overseer under the token of the lease.
+pub const THREAD_STREAM: Id = *b"escouade/threads";
+
 /// The streams of the team itself (its list of projects, its settings, the proposals of its members, TS-7, the costs,
-/// TS-16, its private store, TS-14, the circuit breakers, TS-15, the audit of the stations, AU-3): open to every device
+/// TS-16, its private store, TS-14, the circuit breakers, TS-15, the audit of the stations, AU-3, the thread, OE-4): open to every device
 /// of the team, always (but the facts of the audit, which a member does not read). Nobody restricts them, or a member
 /// could shut the administrators out of them.
-pub const TEAM_STREAMS: [Id; 9] = [
+pub const TEAM_STREAMS: [Id; 10] = [
     CATALOG_STREAM,
     *b"escouade/setting",
     *b"escouade/propose",
@@ -1057,6 +1061,7 @@ pub const TEAM_STREAMS: [Id; 9] = [
     BREAKER_STREAM,
     AUDIT_KEY_STREAM,
     AUDIT_FACTS_STREAM,
+    THREAD_STREAM,
 ];
 
 /// Whether `authed` may read `project`'s entries (or its frames in the live, or its files) beyond its access: the facts

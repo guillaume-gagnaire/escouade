@@ -60,6 +60,13 @@ escouade_command::commands! {
         commands::clone_jobs,
         commands::agent_habits,
         commands::agent_launch,
+        // The screen « Overseer d'équipe » (OE-4, ESC-615): the team's thread read and written, « Annuler », « Retirer »;
+        // each message signed by the core's device of the team.
+        commands::team_overseer_thread,
+        commands::team_overseer_say,
+        commands::team_overseer_undo,
+        commands::team_overseer_withdraw,
+        commands::team_overseer_retry,
         // Escouade en voiture (CAR-1, ESC-723): the phone says its user drives, the car's list of the agents.
         commands::device_car_state,
         commands::car_agents,
@@ -196,6 +203,8 @@ escouade_command::commands! {
         commands::team_audit_machine_set,
         commands::team_audit_exports,
         commands::team_audit_server_key,
+        // « Activer l'Overseer d'équipe » (OE-4): an administrator, on a machine of the team, a computer's alone.
+        commands::team_overseer_switch,
         commands::team_settings,
         commands::team_settings_check,
         commands::team_settings_propose,

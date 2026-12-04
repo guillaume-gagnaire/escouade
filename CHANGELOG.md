@@ -6,6 +6,8 @@ Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. 
 
 ## [Non publié]
 
+- Serveur d’équipe : l’écran « Overseer d’équipe » ouvre le fil de l’équipe. Chacun y écrit à l’Overseer d’équipe, qui répond dans le fil et y montre ses actions avec « Annuler ». Seul un administrateur lui donne une consigne durable, et l’active sur une machine de l’équipe depuis cet écran. Le fil se lit aussi depuis le téléphone.
+- Serveur d’équipe : l’app interroge beaucoup moins le serveur d’équipe et respecte ses refus « trop de requêtes ». Une équipe derrière le même accès Internet ne se fait plus bloquer, et prendre un ticket ou écrire au fil attend un instant au lieu d’échouer.
 - Projet privé, sous Windows : Escouade sait poser la barrière du système d’un agent clôturé, une règle de refus de Windows sur les autres projets et ses propres données, une étiquette d’intégrité basse là où l’agent écrit, sans jamais te fermer tes dossiers. Elle n’est pas encore appliquée aux lancements.
 - Dépendances de l’app et du store mises à jour (Svelte, Vite, Vitest, jsdom, PDF.js, marked et le reste de l’outillage), sans changement visible ; Dependabot ne propose plus TypeScript 7 ni windows-core 0.63 tant que les outils qui en dépendent ne les prennent pas.
 - Les tests de bout en bout ne te prennent plus le clavier : aucune fenêtre de l’app qu’ils ouvrent (un espace, une fenêtre d’une page, une notification) ne vient devant toi ni sur ton écran, et leurs sous-processus n’ouvrent plus de console.

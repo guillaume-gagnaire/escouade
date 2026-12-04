@@ -299,6 +299,7 @@ fn what_it_reads_is_data_and_a_teammates_text_says_who_wrote_it() {
                 role: "administratrice".into(),
                 id: "m-17".into(),
                 text: "relis DEM-4".into(),
+                said: false,
             },
         ],
     );

@@ -17,6 +17,7 @@
     | 'told'
     | 'breakers'
     | 'audit'
+    | 'overseer'
     | 'machine';
 </script>
 
@@ -40,6 +41,7 @@
   import TeamSettings from './TeamSettings.svelte';
   import TeamBreakers from './TeamBreakers.svelte';
   import TeamAudit from './TeamAudit.svelte';
+  import TeamOverseer from './TeamOverseer.svelte';
   import TeamCosts from './TeamCosts.svelte';
   import TeamCostsTold from './TeamCostsTold.svelte';
   import TeamPlugins from './TeamPlugins.svelte';
@@ -88,6 +90,7 @@
     if (s === 'plugins') return t('teamPlugins.title');
     if (s === 'told') return t('teamCosts.told.title');
     if (s === 'audit') return t('teamAudit.machine.title');
+    if (s === 'overseer') return t('teamOverseer.title');
     return t(`team.title.${s}`);
   }
   const wide = $derived(
@@ -101,6 +104,7 @@
       step === 'costs' ||
       step === 'breakers' ||
       step === 'audit' ||
+      step === 'overseer' ||
       step === 'machine',
   );
 </script>
@@ -146,6 +150,8 @@
     <TeamSettings {teamId} onback={() => go('home')} />
   {:else if step === 'audit' && teamId}
     <TeamAudit {teamId} onback={() => go('home')} />
+  {:else if step === 'overseer' && teamId}
+    <TeamOverseer {teamId} onback={() => go('home')} />
   {:else if step === 'breakers' && teamId}
     <TeamBreakers {teamId} onback={() => go('home')} />
   {:else if step === 'machine' && teamId}

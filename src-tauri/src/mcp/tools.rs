@@ -1491,7 +1491,11 @@ impl Tools {
             ("project", args.project.as_deref()),
             ("ticket", args.ticket.as_deref()),
         ]);
-        let result = overseer::add(&ctx.core, &ctx.caller, args);
+        let result = if ctx.core.team_overseer_calls(&ctx.caller) {
+            overseer::team_add(&ctx.core, &ctx.caller, args).await
+        } else {
+            overseer::add(&ctx.core, &ctx.caller, args)
+        };
         ctx.reply("add_directive", &asked, result)
     }
 
@@ -1500,7 +1504,11 @@ impl Tools {
         annotations(read_only_hint = true, open_world_hint = false)
     )]
     async fn list_directives(&self, ctx: ToolCtx) -> CallToolResult {
-        let result = overseer::list(&ctx.core, &ctx.caller);
+        let result = if ctx.core.team_overseer_calls(&ctx.caller) {
+            overseer::team_list(&ctx.core, &ctx.caller)
+        } else {
+            overseer::list(&ctx.core, &ctx.caller)
+        };
         ctx.reply("list_directives", "", result)
     }
 
@@ -1522,7 +1530,11 @@ impl Tools {
             ("directive", args.directive.as_deref()),
             ("actions", actions.as_deref()),
         ]);
-        let result = overseer::revoke(&ctx.core, &ctx.caller, args);
+        let result = if ctx.core.team_overseer_calls(&ctx.caller) {
+            overseer::team_revoke(&ctx.core, &ctx.caller, args).await
+        } else {
+            overseer::revoke(&ctx.core, &ctx.caller, args)
+        };
         ctx.reply("revoke_directive", &asked, result)
     }
 
@@ -1540,7 +1552,11 @@ impl Tools {
         Parameters(args): Parameters<UndoActionArgs>,
     ) -> CallToolResult {
         let asked = summary(&[("action", Some(&args.action))]);
-        let result = overseer::undo(&ctx.core, &ctx.caller, args).await;
+        let result = if ctx.core.team_overseer_calls(&ctx.caller) {
+            overseer::team_undo()
+        } else {
+            overseer::undo(&ctx.core, &ctx.caller, args).await
+        };
         ctx.reply("undo_action", &asked, result)
     }
 

@@ -30,7 +30,7 @@ fn on_board(h: &Harness, project: &str, title: &str) -> Ticket {
 }
 
 /// A machine of the team enrolled by Alice's short code (OE-1), as `escouade-server team pair` does.
-async fn enroll(alice: &Arc<Teams>, machine: &Arc<Teams>, host: &str, id: &str) {
+pub(super) async fn enroll(alice: &Arc<Teams>, machine: &Arc<Teams>, host: &str, id: &str) {
     let shown = alice.pair_start(id, true).await.unwrap();
     let joining = {
         let (m, host, code) = (machine.clone(), host.to_string(), shown.code.clone());
@@ -47,7 +47,7 @@ async fn enroll(alice: &Arc<Teams>, machine: &Arc<Teams>, host: &str, id: &str) 
     assert_eq!(machine.sync(id).await.unwrap().role, "service");
 }
 
-fn config(h: &Harness, enabled: bool, directives: Vec<AdminDirective>) {
+pub(super) fn config(h: &Harness, enabled: bool, directives: Vec<AdminDirective>) {
     write_config(
         &h.core.data.root().join("teams"),
         &Config {
@@ -60,7 +60,7 @@ fn config(h: &Harness, enabled: bool, directives: Vec<AdminDirective>) {
 }
 
 /// Passes until the status of the team says `state`.
-async fn pass_until(h: &Harness, team: &str, state: &str) -> TeamStatus {
+pub(super) async fn pass_until(h: &Harness, team: &str, state: &str) -> TeamStatus {
     for _ in 0..100 {
         h.core.team_overseer_pass().await;
         let s = read_status(&h.core.data.root().join("teams"));
