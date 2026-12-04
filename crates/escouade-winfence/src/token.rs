@@ -377,8 +377,19 @@ mod tests {
             .err()
             .expect("refusé");
         assert_eq!(e.step, Step::DefaultDacl, "{e}");
-        // A level above the launcher's own (high, system): Windows refuses to raise it.
-        for level in ["S-1-16-12288", "S-1-16-16384"] {
+        // A level above the launcher's own: Windows refuses to raise it. High is not above the token of an elevated
+        // administrator (the runners of GitHub): there, it is lowered, and the check refuses it (ESC-72).
+        let own_level = own.integrity().unwrap();
+        let above: Vec<_> = [(0x3000, "S-1-16-12288"), (0x4000, "S-1-16-16384")]
+            .into_iter()
+            .filter(|(rid, _)| *rid > own_level)
+            .map(|(_, sid)| sid)
+            .collect();
+        assert!(
+            !above.is_empty(),
+            "the tests run below system: {own_level:#x}"
+        );
+        for level in above {
             let e = derive_with(&own, &sids, &dacl, level, &sids)
                 .err()
                 .expect("refusé");
