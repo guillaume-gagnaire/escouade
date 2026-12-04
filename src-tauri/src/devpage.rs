@@ -1057,15 +1057,14 @@ fn popup<R: Runtime>(
         ))
     });
     let (x, y) = at.unwrap_or((120.0, 120.0));
-    let mut b = tauri::WebviewWindowBuilder::new(&g.app, &label, WebviewUrl::External(blank))
+    let mut b = crate::appwindow::builder(&g.app, &label, WebviewUrl::External(blank))
         .title(popup_title(to, ""))
         // The tab's session (its environment, related view or configuration), then its own bounds.
         .window_features(features)
         .inner_size(width, height)
         .position(x, y)
         .devtools(true)
-        .always_on_top(false)
-        .focused(true);
+        .always_on_top(false);
     // Windows: owned by Escouade's window, above it and never above another application.
     #[cfg(windows)]
     {
@@ -1095,7 +1094,8 @@ fn popup<R: Runtime>(
             let _ = w.set_title(&popup_title(&url, &title));
         }
     });
-    let window = match b.build() {
+    // Focused as it opens; out of sight in a run kept out of the user's way (ESC-41).
+    let window = match crate::appwindow::build(b) {
         Ok(w) => w,
         Err(e) => {
             g.pages.remove_popup(&label);

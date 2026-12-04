@@ -22,7 +22,7 @@ use std::sync::{mpsc, Arc};
 use std::time::{Duration, Instant};
 #[cfg(target_os = "linux")]
 use tauri::Manager;
-use tauri::{State, Url, WebviewUrl, WebviewWindowBuilder};
+use tauri::{State, Url, WebviewUrl};
 
 /// What left the page, by the listeners.
 #[derive(Debug, Clone, PartialEq, serde::Serialize)]
@@ -262,14 +262,16 @@ pub fn cli(args: Vec<String>, context: tauri::Context) -> i32 {
             ],
         ))
         .setup(move |app| {
-            WebviewWindowBuilder::new(
-                app,
-                "main",
-                WebviewUrl::External(Url::parse("about:blank")?),
-            )
-            .title("agentpage_probe")
-            .inner_size(900.0, 660.0)
-            .build()?;
+            // Out of sight under ESCOUADE_HIDDEN_WINDOW, as the app's windows (ESC-41).
+            crate::appwindow::build(
+                crate::appwindow::builder(
+                    app,
+                    "main",
+                    WebviewUrl::External(Url::parse("about:blank")?),
+                )
+                .title("agentpage_probe")
+                .inner_size(900.0, 660.0),
+            )?;
             let handle = app.handle().clone();
             let (title_tx, titles) = mpsc::channel::<(String, String)>();
             let tell: agentpage::Tell = Arc::new(move |e| {

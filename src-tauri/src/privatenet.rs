@@ -99,7 +99,7 @@ pub fn extra_hosts_yaml(lists: &Lists) -> String {
 
 /// The user's own ssh command for `dir`: its repository's `core.sshCommand`, else the process's `GIT_SSH_COMMAND`.
 fn their_ssh(dir: &str) -> Option<String> {
-    let own = std::process::Command::new("git")
+    let own = crate::proc::no_console(&mut std::process::Command::new("git"))
         .args(["-C", dir, "config", "--get", "core.sshCommand"])
         .stdin(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
@@ -231,7 +231,7 @@ impl GateSlot {
             return;
         }
         let ours = escouade_gate::env::ssh_command(theirs.as_deref(), self.exe());
-        let written = std::process::Command::new("git")
+        let written = crate::proc::no_console(&mut std::process::Command::new("git"))
             .args(["-C", dir, "config", "core.sshCommand", &ours])
             .stdin(std::process::Stdio::null())
             .output();

@@ -21,7 +21,13 @@ export default defineConfig({
   workers: 1,
   retries: process.env.CI ? 2 : 0,
   reporter: process.env.CI ? [['github'], ['list']] : 'list',
-  use: { baseURL: `http://127.0.0.1:${PAGE_PORT}`, trace: process.env.CI ? 'on-first-retry' : 'retain-on-failure', locale: 'fr-FR' },
+  // Headless, always: no browser window on the screen of whoever runs the tests (ESC-41).
+  use: {
+    headless: true,
+    baseURL: `http://127.0.0.1:${PAGE_PORT}`,
+    trace: process.env.CI ? 'on-first-retry' : 'retain-on-failure',
+    locale: 'fr-FR',
+  },
   projects: [
     {
       name: 'android-360',

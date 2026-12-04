@@ -18,7 +18,7 @@ use std::net::TcpListener;
 use std::sync::mpsc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-use tauri::{Manager, Url, WebviewUrl, WebviewWindowBuilder};
+use tauri::{Manager, Url, WebviewUrl};
 
 const PAGE: &str = r#"<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
 <meta name="csrf-token" content="secret-meta-668"><title>Sonde ESC-668</title>
@@ -473,14 +473,16 @@ pub fn cli(args: Vec<String>, context: tauri::Context) -> i32 {
     let app = tauri::Builder::default()
         .manage(pages.clone())
         .setup(move |app| {
-            WebviewWindowBuilder::new(
-                app,
-                "main",
-                WebviewUrl::External(Url::parse("about:blank")?),
-            )
-            .title("agentbrowser_probe")
-            .inner_size(900.0, 760.0)
-            .build()?;
+            // Out of sight under ESCOUADE_HIDDEN_WINDOW, as the app's windows (ESC-41).
+            crate::appwindow::build(
+                crate::appwindow::builder(
+                    app,
+                    "main",
+                    WebviewUrl::External(Url::parse("about:blank")?),
+                )
+                .title("agentbrowser_probe")
+                .inner_size(900.0, 760.0),
+            )?;
             let own: devpage::Own = Arc::new(|u: &Url| {
                 crate::navigation::destination(u, None) == crate::navigation::Destination::App
             });

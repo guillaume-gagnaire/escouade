@@ -23,7 +23,8 @@ export default defineConfig({
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'list',
-  use: { baseURL: site, ...devices['Desktop Chrome'] },
+  // Headless, always: no browser window on the screen of whoever runs the tests (ESC-41).
+  use: { baseURL: site, ...devices['Desktop Chrome'], headless: true },
   webServer: [
     {
       command: 'node tests/fake/github.mjs',

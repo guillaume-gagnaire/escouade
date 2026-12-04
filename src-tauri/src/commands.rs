@@ -3985,6 +3985,10 @@ pub async fn agent_local_open(
 pub async fn save_image(app: tauri::AppHandle, data_url: String, name: String) -> Res<bool> {
     use tauri_plugin_dialog::DialogExt;
     let (bytes, name) = crate::sentfiles::image_to_save(&data_url, &name).map_err(err)?;
+    // No dialog of the system in a run kept out of the user's way (ESC-41): taken as cancelled.
+    if !crate::appwindow::dialogs_allowed() {
+        return Ok(false);
+    }
     tauri::async_runtime::spawn_blocking(move || -> anyhow::Result<bool> {
         let Some(path) = app
             .dialog()
@@ -8253,9 +8257,7 @@ pub fn space_window(
                 .filter(|w| w.is_visible().unwrap_or(false))
             {
                 Some(w) => {
-                    let _ = w.show();
-                    let _ = w.unminimize();
-                    let _ = w.set_focus();
+                    crate::appwindow::front(&w);
                     true
                 }
                 None => false,
@@ -8478,6 +8480,10 @@ pub async fn inbox_save_file(
 ) -> Res<bool> {
     use tauri_plugin_dialog::DialogExt;
     let (f, from) = core.inbox_file_copy(&id, &file).map_err(err)?;
+    // No dialog of the system in a run kept out of the user's way (ESC-41): taken as cancelled.
+    if !crate::appwindow::dialogs_allowed() {
+        return Ok(false);
+    }
     tauri::async_runtime::spawn_blocking(move || -> anyhow::Result<bool> {
         let Some(path) = app
             .dialog()

@@ -223,6 +223,11 @@ fn reload_with<R: Runtime>(
 
 /// Asks with a dialog of the system, over the window: a page that froze cannot ask itself.
 fn ask_to_reload<R: Runtime>(app: &AppHandle<R>, unsaved: usize, go: Box<dyn FnOnce() + Send>) {
+    // No dialog of the system in a run kept out of the user's way (ESC-41): taken as cancelled.
+    if !crate::appwindow::dialogs_allowed() {
+        log::info!("reload dialog held out of sight");
+        return;
+    }
     let [question, reload, cancel] = reload_dialog(i18n::ui(), unsaved);
     app.dialog()
         .message(question)

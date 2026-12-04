@@ -28,7 +28,8 @@ export default defineConfig({
     ],
     // A plugin's template runs its own tests, with node --test, once written (sdk/scripts/template-ci.mjs).
     exclude: [...configDefaults.exclude, 'sdk/create-escouade-plugin/templates/**'],
-    setupFiles: ['./src/test/setup.ts'],
+    // The tests' processes open no console under Windows (ESC-41).
+    setupFiles: ['./tests/hide-consoles.ts', './src/test/setup.ts'],
     // A temporary folder of its own, removed at the end (scripts/test-tmp.ts).
     globalSetup: ['./scripts/vitest-global-tmp.ts'],
     restoreMocks: true,

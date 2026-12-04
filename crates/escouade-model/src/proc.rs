@@ -17,6 +17,17 @@ use tokio::time::{sleep_until, timeout, Instant};
 #[cfg(windows)]
 pub const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
+/// `cmd` (a console program) started without a console window of its own under Windows: the app has none to lend it,
+/// and a window would flash on the user's screen (ESC-41).
+pub fn no_console(cmd: &mut std::process::Command) -> &mut std::process::Command {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+    cmd
+}
+
 /// Once the process has ended, how long its pipes may stay silent before what was read is taken
 /// as the whole output: a program it started and left running can hold them open.
 const EOF_GRACE: Duration = Duration::from_secs(2);

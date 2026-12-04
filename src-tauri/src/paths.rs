@@ -136,7 +136,7 @@ pub fn make_dir_link(target: &Path, link: &Path) -> bool {
             return true;
         }
         // Fall back to junction (no special privileges needed)
-        std::process::Command::new("cmd")
+        crate::proc::no_console(&mut std::process::Command::new("cmd"))
             .args(["/C", "mklink", "/J"])
             .arg(link.to_string_lossy().replace('/', "\\"))
             .arg(target.to_string_lossy().replace('/', "\\"))

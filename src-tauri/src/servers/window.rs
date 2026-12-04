@@ -3,7 +3,7 @@
 //! this computer): its transport asks the link of that space ([`super::Servers::link_of`]), and its title bar says its
 //! machine. Closing it closes it (the main window alone goes to the tray).
 
-use tauri::{AppHandle, Manager, Runtime, WebviewUrl, WebviewWindowBuilder};
+use tauri::{AppHandle, Manager, Runtime, WebviewUrl};
 
 /// The labels of the spaces' windows: `space-<id>`, `space-here`.
 pub const WINDOW_PREFIX: &str = "space-";
@@ -40,11 +40,8 @@ pub fn open<R: Runtime>(
     title: &str,
     main_on: bool,
 ) -> Result<(), String> {
-    let front = |w: tauri::WebviewWindow<R>| {
-        let _ = w.show();
-        let _ = w.unminimize();
-        let _ = w.set_focus();
-    };
+    // Brought forward, or only shown out of sight in a run kept out of the user's way (ESC-41).
+    let front = |w: tauri::WebviewWindow<R>| crate::appwindow::front(&w);
     if main_on {
         if let Some(w) = app.get_webview_window("main") {
             front(w);
@@ -57,7 +54,7 @@ pub fn open<R: Runtime>(
         return Ok(());
     }
     let url = format!("index.html?space={}", urlencode(space));
-    let mut builder = WebviewWindowBuilder::new(app, &label, WebviewUrl::App(url.into()))
+    let mut builder = crate::appwindow::builder(app, &label, WebviewUrl::App(url.into()))
         .title(format!("Escouade · {title}"))
         .inner_size(1280.0, 820.0)
         .min_inner_size(1000.0, 600.0)
@@ -74,9 +71,7 @@ pub fn open<R: Runtime>(
     let dev = app
         .try_state::<crate::navigation::Home>()
         .and_then(|h| h.dev.clone());
-    crate::navigation::guard(builder, dev)
-        .build()
-        .map_err(|e| e.to_string())?;
+    crate::appwindow::build(crate::navigation::guard(builder, dev)).map_err(|e| e.to_string())?;
     Ok(())
 }
 

@@ -1,4 +1,6 @@
 import { defineConfig } from '@playwright/test';
+// The tests' processes open no console under Windows (ESC-41); each worker loads this config.
+import './tests/hide-consoles';
 
 // The CI's parts (ESC-519): `ESCOUADE_E2E_PART=team` runs the specs of the team server alone (tests/e2e/team*.spec.ts, its
 // part « team server »), `rest` every other one (the five parts); unset, all of them.

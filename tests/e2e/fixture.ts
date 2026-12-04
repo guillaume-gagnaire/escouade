@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import '../hide-consoles';
 import { freePort, waitForPortToClose } from './port';
 import { endTree, listenersOn } from './proctree';
 import { serverProgram, startBareServer, startServer, type BareServer, type Server } from './server';

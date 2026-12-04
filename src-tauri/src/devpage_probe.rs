@@ -17,7 +17,7 @@ use std::net::TcpListener;
 use std::sync::mpsc;
 use std::sync::Arc;
 use std::time::Duration;
-use tauri::{Manager, Url, WebviewUrl, WebviewWindowBuilder};
+use tauri::{Manager, Url, WebviewUrl};
 
 const PAGE: &str = r#"<!doctype html><meta charset="utf-8"><title>sonde</title><h1>Sonde ESC-311</h1><script>
 addEventListener('resize', () => fetch('/width?w=' + innerWidth));
@@ -256,14 +256,16 @@ pub fn cli(args: Vec<String>, context: tauri::Context) -> i32 {
             tauri::generate_handler![crate::commands::open_url, crate::commands::devpage_mode],
         ))
         .setup(move |app| {
-            WebviewWindowBuilder::new(
-                app,
-                "main",
-                WebviewUrl::External(Url::parse("about:blank")?),
-            )
-            .title("devpage_probe")
-            .inner_size(900.0, 660.0)
-            .build()?;
+            // Out of sight under ESCOUADE_HIDDEN_WINDOW, as the app's windows (ESC-41).
+            crate::appwindow::build(
+                crate::appwindow::builder(
+                    app,
+                    "main",
+                    WebviewUrl::External(Url::parse("about:blank")?),
+                )
+                .title("devpage_probe")
+                .inner_size(900.0, 660.0),
+            )?;
             let own: devpage::Own = Arc::new(|u: &Url| {
                 crate::navigation::destination(u, None) == crate::navigation::Destination::App
             });

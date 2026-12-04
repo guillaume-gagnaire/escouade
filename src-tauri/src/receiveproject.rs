@@ -723,7 +723,7 @@ impl Core {
             return false;
         }
         if !ours.is_empty() {
-            let email = std::process::Command::new("git")
+            let email = crate::proc::no_console(&mut std::process::Command::new("git"))
                 .args(["config", "--global", "--get", "user.email"])
                 .output()
                 .ok()

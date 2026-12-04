@@ -31,6 +31,8 @@ mod agentprs_tests;
 mod agy_tests;
 #[cfg(test)]
 mod agy_tui_tests;
+#[cfg(feature = "desktop")]
+mod appwindow;
 mod asks;
 #[cfg(test)]
 mod asks_tests;
@@ -998,11 +1000,8 @@ pub fn run() {
                         w.set_background_color(Some(tauri::window::Color(0xf0, 0xf1, 0xf3, 0xff)));
                 }
                 match window {
-                    _ if paths::hidden_window() => notify::show_out_of_sight(&w),
-                    updates::Window::Front => {
-                        let _ = w.show();
-                        let _ = w.set_focus();
-                    }
+                    _ if paths::hidden_window() => appwindow::show_out_of_sight(&w),
+                    updates::Window::Front => appwindow::front(&w),
                     updates::Window::Behind => {
                         let _ = w.show();
                     }
