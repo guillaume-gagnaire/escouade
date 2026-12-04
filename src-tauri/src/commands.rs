@@ -7231,6 +7231,44 @@ pub async fn team_project_put(
     Ok(team_projects_of(&core, &team, of).await)
 }
 
+/// « Partager avec l'équipe » (TU-1): the one preview: the address read from the remotes, what would be poured, the
+/// team's members, what stops it and why.
+#[tauri::command]
+pub async fn team_share_preview(
+    core: CoreState<'_>,
+    project: String,
+    team: String,
+) -> Res<crate::teamshare::SharePreview> {
+    core.team_share_preview(&project, &team)
+        .await
+        .map_err(|e| format!("{e:#}"))
+}
+
+/// « Partager » (TU-1): the project in the team's list, attached, its Kanban the team's, its tickets poured; each
+/// step told as it goes (`teamShare`), played again without a double. What the user does after is given, not done.
+#[tauri::command]
+pub async fn team_share(
+    core: CoreState<'_>,
+    project: String,
+    team: String,
+    choice: Option<crate::teamshare::ShareChoice>,
+) -> Res<crate::teamshare::ShareDone> {
+    core.team_share(&project, &team, choice)
+        .await
+        .map_err(|e| format!("{e:#}"))
+}
+
+/// « Reprendre le partage » (TU-1): a gesture that stopped (offline, a refusal), taken up where it was.
+#[tauri::command]
+pub async fn team_share_resume(
+    core: CoreState<'_>,
+    project: String,
+) -> Res<crate::teamshare::ShareDone> {
+    core.team_share_resume(&project)
+        .await
+        .map_err(|e| format!("{e:#}"))
+}
+
 /// An administrator's « Inscrire le Kanban »: the Kanban a member proposed for a project of the list (TS-7).
 #[tauri::command]
 pub async fn team_project_accept_board(

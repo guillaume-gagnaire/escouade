@@ -418,6 +418,15 @@ pub enum UiEvent {
     TeamDocs {
         project_id: String,
     },
+    /// A step of « Partager avec l'équipe » (TU-1, `teamshare`): running, done or already done, failed with its error.
+    #[serde(rename_all = "camelCase")]
+    TeamShare {
+        project_id: String,
+        team: String,
+        step: crate::teamshare::ShareStep,
+        status: crate::teamshare::StepStatus,
+        error: Option<String>,
+    },
     /// The pages of a project being compared to the code (ESC-263), told when one starts or ends.
     #[serde(rename_all = "camelCase")]
     DocsCompared {

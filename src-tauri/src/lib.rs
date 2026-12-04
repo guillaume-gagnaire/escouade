@@ -444,6 +444,7 @@ mod teampour;
 mod teams;
 #[cfg(test)]
 mod teams_tests;
+mod teamshare;
 mod telemetry;
 #[cfg(test)]
 mod terminal_tests;

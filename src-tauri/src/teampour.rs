@@ -125,7 +125,7 @@ fn doc_files(project: &crate::model::Project) -> (Vec<String>, Vec<String>, Vec<
     (pages, decisions, documents)
 }
 
-fn relative_folder(project: &crate::model::Project) -> String {
+pub(crate) fn relative_folder(project: &crate::model::Project) -> String {
     let dir = sharing::dir_of(project);
     dir.strip_prefix(&project.path)
         .map(|p| p.to_string_lossy().replace('\\', "/"))
@@ -255,8 +255,63 @@ impl Core {
         })
     }
 
+    /// The preview of « Verser à l'équipe » for a project whose Kanban is not the team's yet (TU-1, `teamshare`):
+    /// the tickets of the files, none poured, and those of this machine; the docs as they would go. Reads nothing
+    /// from the server. A project whose Kanban is the team's has [`Core::team_pour_preview`].
+    pub(crate) async fn team_pour_preview_before(
+        &self,
+        project: &crate::model::Project,
+    ) -> Result<PourPreview> {
+        let files = sharing::read_dir(&sharing::dir_of(project))
+            .ok_or_else(|| anyhow!(sharing::too_many_files()))?;
+        let files = files
+            .iter()
+            .map(|(sid, text)| {
+                let read = sharing::read(text);
+                let problem = problem_of(&read);
+                let (key, title, column, external) = match &read {
+                    Read::Ok(f, _) => (
+                        f.key.clone(),
+                        f.title.clone(),
+                        f.status,
+                        f.external.is_some(),
+                    ),
+                    _ => (sid.clone(), format!("{sid}.yml"), Column::Todo, false),
+                };
+                PourItem {
+                    id: sid.clone(),
+                    key,
+                    title,
+                    column,
+                    external,
+                    poured: false,
+                    problem,
+                }
+            })
+            .collect();
+        let tickets = self.tickets.read().clone();
+        let locals = local_choices(&tickets, &project.id)
+            .into_iter()
+            .map(|t| PourItem {
+                external: t.external.is_some(),
+                id: t.id,
+                key: t.key,
+                title: t.title,
+                column: t.column,
+                poured: false,
+                problem: None,
+            })
+            .collect();
+        Ok(PourPreview {
+            files,
+            locals,
+            folder: relative_folder(project),
+            docs: self.pour_docs(project).await,
+        })
+    }
+
     /// What becomes of the docs of the repository's `.escouade/` at « Verser » (the module's doc).
-    async fn pour_docs(&self, project: &crate::model::Project) -> PourDocs {
+    pub(crate) async fn pour_docs(&self, project: &crate::model::Project) -> PourDocs {
         let (pages, decisions, documents) = doc_files(project);
         let memories: Vec<String> = crate::memory::list(&crate::memory::dir_of(project))
             .unwrap_or_default()

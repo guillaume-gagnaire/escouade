@@ -6,6 +6,7 @@ To write an entry: one or two short sentences, for a human reader. What they can
 
 ## [Unreleased]
 
+- Team server: sharing a project with the team takes one gesture in the core. A preview gives the address read from the remotes, what goes, how many members there are and what stops it; then the four steps run one after the other and resume where they stopped. The window’s “Share” button follows.
 - Harness plugins: a harness described by ACP that asks for a sign-in (as Grok Build does) signs in with the account’s API key or the sign-in kept on the machine; otherwise the agent says “Connect this account” instead of failing without a reason.
 - The Escouade server holds too when the machine runs short of memory: it tries again, and a panic or a lack of memory is written to its log. The clones of the team’s projects and the private network’s settings start again a git the system could not start.
 - Conversation: the agent’s work between two messages (thinking, tools, interim texts) goes into a “Work” block above its answer. Folded, it shows its steps, its files with their `+ / −`, its commands and how long it took, and each file opens as a diff in the editor; a question, a permission, an error or the plan never fold. `Ctrl+Shift+E` folds or unfolds them all. Thanks to Metalzoid for the idea.

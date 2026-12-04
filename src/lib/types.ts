@@ -3452,6 +3452,15 @@ export type UiEvent =
   /** What a project's docs have to share (the changes not shared yet), and the conflict a « Partager » stopped on. */
   | { type: 'docsShare'; projectId: string; pending: number; conflict: DocsConflict | null }
   | { type: 'teamDocs'; projectId: string }
+  /** A step of « Partager avec l'équipe » (TU-1): running, done, already done (played again) or failed with its error. */
+  | {
+      type: 'teamShare';
+      projectId: string;
+      team: string;
+      step: 'list' | 'attach' | 'board' | 'pour';
+      status: 'running' | 'done' | 'already' | 'failed';
+      error: string | null;
+    }
   /** The pages of a project being compared to the code (ESC-263), told when one starts or ends. */
   | { type: 'docsCompared'; projectId: string; comparing: string[] }
   /** Lines a step of the setup of an agent's worktree wrote since the last event, `total` counting all it wrote; a step starts with none. */

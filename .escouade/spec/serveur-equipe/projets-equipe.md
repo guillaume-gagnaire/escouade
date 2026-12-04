@@ -1,8 +1,8 @@
 ---
 title: "Les projets de l'équipe"
 subject: "serveur-equipe"
-sources: ["docs/TEAM-SERVER.md §5, §2.2, §2.6, §2.7, §3.8, §14, §16 (TS-8, TS-7, TS-18)","crates/escouade-team/src/catalog.rs, crates/escouade-team/src/proposals.rs, crates/escouade-team/src/fuzzing/catalog.rs","src-tauri/src/team_projects.rs, src-tauri/src/teams_catalog.rs, src-tauri/src/teamjoin.rs","src/components/team/TeamProjects.svelte, src/components/team/TeamClone.svelte, src/lib/team-projects.ts"]
-tickets: ["ESC-480","ESC-493","ESC-519"]
+sources: ["docs/TEAM-SERVER.md §5, §2.2, §2.6, §2.7, §3.8, §14, §16 (TS-8, TS-7, TS-18)","docs/TEAM-UX.md §5 (TU-1)","crates/escouade-team/src/catalog.rs, crates/escouade-team/src/proposals.rs, crates/escouade-team/src/fuzzing/catalog.rs","src-tauri/src/team_projects.rs, src-tauri/src/teams_catalog.rs, src-tauri/src/teamjoin.rs, src-tauri/src/teamshare.rs","src/components/team/TeamProjects.svelte, src/components/team/TeamClone.svelte, src/lib/team-projects.ts"]
+tickets: ["ESC-480","ESC-493","ESC-519","ESC-60"]
 decisions: [186,194,199]
 compared: null
 ---
@@ -61,6 +61,23 @@ Un bouton de chaque équipe dans la fenêtre des équipes (la barre des projets 
 - **Sans accès**, l'assistant le dit sous le dépôt : « Demande l'accès à acme/api sur GitHub ».
 - **Un projet à plusieurs dépôts** les clone tous, chacun dans son dossier, et dit lequel manque (« 1 dépôt manque : le projet attend qu'il soit cloné ») ; « Réessayer » ne clone que ce qui manque. Un clone arrêté en route ne laisse pas de dossier.
 - Une fois tout cloné, l'assistant continue sur le dossier (« Cloné dans … Le projet sera un projet de l'équipe ACME. ») avec le nom, la couleur et le logo de la liste proposés ; le projet créé est rattaché à l'équipe comme ci-dessus : **son Kanban est celui de la liste, avec ses tickets, sans identifiant à copier**. Les tickets des fichiers `.escouade/tickets/` du clone, s'il en a, sont ceux du Kanban de l'équipe (même id) : jamais en double.
+
+## Partager un projet en un geste
+
+Le cœur fait d'un projet du poste un projet de l'équipe en un geste, après un seul aperçu (TU-1, `docs/TEAM-UX.md`). Le bouton « Partager » de la fenêtre viendra avec TU-4.
+
+- **L'aperçu** (`team_share_preview`) :
+  - l'adresse du dépôt, **lue de l'`origin`** ; sans `origin` en https ou ssh, le premier remote qui l'est. Chaque remote est montré, avec ce qui le rend utilisable ou non (un chemin local, un `file://` ne l'est pas). On en choisit un autre dans l'aperçu ; jamais une adresse tapée : celle choisie doit être celle d'un remote du dépôt ;
+  - ce que verserait « Verser à l'équipe » : les tickets de `.escouade/tickets/`, ceux du poste, les docs et la mémoire, comme dans l'aperçu du versement ;
+  - le nombre de membres de l'équipe, et si le poste en est administrateur ;
+  - l'entrée de la liste qui tient déjà le projet, s'il y en a une, et si le partage est fait ;
+  - **ce qui bloque, avec sa raison** : un projet privé (« il ne quitte pas ce poste »), pas de remote https ou ssh (« l'équipe ne saurait pas où le cloner »), un membre (« Seul un administrateur d'Acme partage un projet »), un poste hors de l'équipe, un projet déjà d'une autre équipe. Une équipe qui garde ses docs dans le dépôt ne bloque que les docs : le reste part.
+- **Le geste** (`team_share`) enchaîne quatre étapes : **ajouter à la liste** (l'entrée au nom du projet, à l'adresse choisie), **rattacher** (la clé `team` du `.escouade.yml` nomme l'entrée), **inscrire le Kanban** (celui que la liste nomme, sinon un nouveau journal écrit dans l'entrée), **verser** (les tickets cochés, et les docs quand l'équipe n'en a pas encore).
+  - **Chaque étape se rejoue sans doublon** : elle regarde ce qui est fait avant d'agir. Un projet que la liste tient déjà (par un de ses remotes) n'y est pas écrit deux fois ; un Kanban déjà inscrit n'est pas recréé ; un ticket déjà versé ne l'est pas deux fois. Rejouée, une étape dit « déjà fait ».
+  - **L'avancement est émis étape par étape** (l'événement `teamShare` : en cours, fait, déjà fait, arrêté avec son erreur).
+  - **Un arrêt** (hors ligne, refus du serveur) garde l'état du geste sur le poste : les étapes faites, celle qui s'est arrêtée et pourquoi. « Reprendre le partage » (`team_share_resume`), ou le geste refait, reprend là, avec les mêmes choix. Fini, cet état s'efface.
+- **Ce qui reste à l'utilisateur est rendu, jamais fait** : commiter `.escouade.yml` (son diff est donné), et retirer `.escouade/tickets/` du dépôt (les fichiers suivis par git sont nommés, avec `git rm -r -- .escouade/tickets`). Escouade ne commite ni ne retire rien.
+- **Un membre ne partage pas** : l'aperçu le dit et le geste est refusé, rien ne part. Sa proposition aux administrateurs viendra avec TU-3.
 
 ## Ce que voit le serveur
 

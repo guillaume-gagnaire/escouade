@@ -249,7 +249,7 @@ pub fn combine(of: crate::teams::CatalogOf, team: &str, locals: &[Local]) -> Tea
 }
 
 /// The folders of a project's repositories: its own, or each of them (ESC-169).
-fn repo_dirs(p: &Project) -> Vec<PathBuf> {
+pub(crate) fn repo_dirs(p: &Project) -> Vec<PathBuf> {
     let root = PathBuf::from(&p.path);
     if p.repos.is_empty() {
         vec![root]

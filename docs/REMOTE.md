@@ -656,6 +656,9 @@ Elles agissent sur le cœur, quelle que soit la machine du client :
 - `team_settings_retry`
 - `team_settings_seen`
 - `team_settings_withdraw`
+- `team_share` : « Partager avec l'équipe » (TU-1, ESC-60) : la liste de l'équipe, le rattachement, le Kanban et le versement enchaînés, chaque étape rejouable, l'avancement émis (`teamShare`) ; les suites (commit de `.escouade.yml`, `git rm` de `.escouade/tickets/`) rendues, jamais faites ; refusé à un membre
+- `team_share_preview` : l'aperçu du partage (TU-1) : l'adresse lue des remotes, ce que verserait « Verser », le nombre de membres, ce qui bloque et pourquoi
+- `team_share_resume` : « Reprendre le partage » (TU-1) : un partage arrêté (hors ligne, refus du serveur) repris là où il s'est arrêté
 - `team_sync`
 - `team_sync_status`
 - `telemetry_set`

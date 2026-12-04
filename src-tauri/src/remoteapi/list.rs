@@ -151,6 +151,10 @@ escouade_command::commands! {
         commands::team_project_remove,
         commands::team_projects_retry,
         commands::team_project_accept_board,
+        // « Partager avec l'équipe » en un geste (TU-1).
+        commands::team_share_preview,
+        commands::team_share,
+        commands::team_share_resume,
         commands::team_create,
         commands::team_escrow_new,
         commands::team_confirm_words,
