@@ -43,7 +43,10 @@ export function relink(latest, assets, tag) {
       platforms[name] = entry;
       continue;
     }
-    platforms[name] = { ...entry, url: `https://github.com/${api.repo}/releases/download/${encodeURIComponent(tag)}/${encodeURIComponent(asset.name)}` };
+    platforms[name] = {
+      ...entry,
+      url: `https://github.com/${api.repo}/releases/download/${encodeURIComponent(tag)}/${encodeURIComponent(asset.name)}`,
+    };
   }
   return { latest: { ...latest, platforms }, problems: found };
 }

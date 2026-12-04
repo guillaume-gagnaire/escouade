@@ -226,7 +226,9 @@ describe('a latest.json of tauri-action 1.0', () => {
   it('is accepted once its links are put back to the download ones', () => {
     const { latest, problems: lost } = relink(latestOfOneZero(), withIds(), TAG);
     expect(lost).toEqual([]);
-    expect(latest.platforms['darwin-aarch64'].url).toBe(`https://github.com/${REPO}/releases/download/${TAG}/Escouade_1.7.7_universal.app.tar.gz`);
+    expect(latest.platforms['darwin-aarch64'].url).toBe(
+      `https://github.com/${REPO}/releases/download/${TAG}/Escouade_1.7.7_universal.app.tar.gz`,
+    );
     expect(latest.platforms['windows-x86_64'].url).toBe(`${BASE}/Escouade_1.7.7_x64-setup.exe`);
     expect(problems(latest, withIds(), TAG)).toEqual([]);
   });
