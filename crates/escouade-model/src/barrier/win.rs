@@ -11,9 +11,9 @@
 //!   « RETIRE », puis le secret lu). Avec elle, les droits du propriétaire passent par les ACE, et le refus de
 //!   l'ensemble vient avant : l'agent ne lit plus le descripteur ni ne l'écrit (erreur 5), l'utilisateur garde tout.
 //!   Sur un dossier de niveau moyen, l'étiquette suffisait déjà (`WRITE_DAC` est une écriture vers le haut).
-//! - **La propagation** à ce qui est dessous (`TreeSetNamedSecurityInfoW`) appelle `progress` à chaque objet : un dépôt
-//!   et ses `node_modules` disent leur avancée. Un sous-dossier dont l'héritage est coupé (`SE_DACL_PROTECTED`) ne la
-//!   reçoit pas : il reçoit la sienne, et le registre le note.
+//! - **La propagation** à ce qui est dessous (`SetNamedSecurityInfoW`, jamais `TreeSetNamedSecurityInfoW` : voir
+//!   `tree_set`) ; `progress` dit chaque chemin fait, avec ce qu'il comptait d'objets. Un sous-dossier dont l'héritage
+//!   est coupé (`SE_DACL_PROTECTED`) ne la reçoit pas : il reçoit la sienne, et le registre le note.
 //! - **Jamais l'utilisateur dehors** : avant de poser une ACE de refus, `AccessCheck` du jeton de l'utilisateur sur le
 //!   descripteur qu'elle donnerait dit qu'il garde au moins ce qu'il a, et le SID refusé n'est pas dans son jeton ;
 //!   sinon elle n'est pas posée. Après coup, ce serait trop tard : l'ACE refuse aussi `WRITE_DAC`, donc son retrait
@@ -31,11 +31,9 @@ use std::path::{Path, PathBuf};
 use windows_sys::Win32::Foundation::{LocalFree, ERROR_SUCCESS};
 use windows_sys::Win32::Security::Authorization::{
     ConvertSecurityDescriptorToStringSecurityDescriptorW, ConvertSidToStringSidW,
-    ConvertStringSecurityDescriptorToSecurityDescriptorW, GetNamedSecurityInfoW,
-    ProgressCancelOperation, ProgressInvokeEveryObject, SetEntriesInAclW, SetNamedSecurityInfoW,
-    TreeSetNamedSecurityInfoW, DENY_ACCESS, EXPLICIT_ACCESS_W, GRANT_ACCESS, NO_MULTIPLE_TRUSTEE,
-    PROG_INVOKE_SETTING, SE_FILE_OBJECT, TREE_SEC_INFO_SET, TRUSTEE_IS_SID, TRUSTEE_IS_UNKNOWN,
-    TRUSTEE_W,
+    ConvertStringSecurityDescriptorToSecurityDescriptorW, GetNamedSecurityInfoW, SetEntriesInAclW,
+    SetNamedSecurityInfoW, DENY_ACCESS, EXPLICIT_ACCESS_W, GRANT_ACCESS, NO_MULTIPLE_TRUSTEE,
+    SE_FILE_OBJECT, TRUSTEE_IS_SID, TRUSTEE_IS_UNKNOWN, TRUSTEE_W,
 };
 use windows_sys::Win32::Security::{
     AccessCheck, AclSizeInformation, GetAce, GetAclInformation, GetSecurityDescriptorControl,
@@ -531,10 +529,12 @@ pub struct Progress<'a> {
     pub total: u64,
 }
 
-/// Ce que compte la marche d'un dossier avant sa pose : ses objets, et ses sous-dossiers à l'héritage coupé.
+/// Ce que compte la marche d'un dossier avant sa pose : ses objets, ses sous-dossiers à l'héritage coupé, et un
+/// fichier dessous, que la pose sonde avec le dossier.
 struct Walk {
     total: u64,
     protected: Vec<PathBuf>,
+    file: Option<PathBuf>,
 }
 
 /// Compte ce qui est sous `root` (sans suivre les liens ni les jonctions), et relève les sous-dossiers dont le DACL ne
@@ -543,6 +543,7 @@ fn walk(root: &Path) -> Walk {
     let mut w = Walk {
         total: 1,
         protected: Vec::new(),
+        file: None,
     };
     let mut stack = vec![root.to_path_buf()];
     while let Some(dir) = stack.pop() {
@@ -558,48 +559,25 @@ fn walk(root: &Path) -> Walk {
                     w.protected.push(p.clone());
                 }
                 stack.push(p);
+            } else if t.is_file() && w.file.is_none() {
+                w.file = Some(e.path());
             }
         }
     }
     w
 }
 
-/// Ce que suit le rappel de `TreeSetNamedSecurityInfoW`.
-struct Track<'a, 'b> {
-    path: &'a Path,
-    done: u64,
-    total: u64,
-    failed: Vec<(String, u32)>,
-    progress: &'a mut (dyn FnMut(&Progress<'_>) + 'b),
-    panicked: bool,
-}
-
-unsafe extern "system" fn on_object(
-    name: *const u16,
-    status: u32,
-    invoke: *mut PROG_INVOKE_SETTING,
-    args: *const c_void,
-    _set: windows_sys::core::BOOL,
-) {
-    // SAFETY: `args` est le `Track` que `tree_set` a donné, vivant pendant l'appel.
-    let t = &mut *(args as *mut Track<'_, '_>);
-    t.done += 1;
-    if status != 0 {
-        t.failed.push((from_wide_ptr(name), status));
-    }
-    let p = Progress {
-        path: t.path,
-        done: t.done,
-        total: t.total.max(t.done),
-    };
-    let progress = &mut t.progress;
-    if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| (progress)(&p))).is_err() {
-        t.panicked = true;
-        *invoke = ProgressCancelOperation;
-    }
-}
-
-/// Pose le DACL `dacl` ou le SACL `sacl` (`info`) sur `path` et propage l'héritage à ce qui est dessous, avec l'avancée.
+/// Pose le DACL `dacl` ou le SACL `sacl` (`info`) sur `path` et propage l'héritage à ce qui est dessous, puis dit
+/// l'avancée : `total` objets (comptés avant) faits.
+///
+/// Par `SetNamedSecurityInfoW`, qui recalcule les ACE héritées de chaque objet dessous d'après leur drapeau
+/// `INHERITED_ACE`, dans l'ordre canonique (refus avant accords). Jamais par `TreeSetNamedSecurityInfoW` (ESC-72) : quand
+/// les ACE dont un dossier hérite sont scindées en une ACE effective et une ACE « héritage seul » aux droits génériques
+/// (`GA`, `GXGR` : la racine d'un disque, `D:\`, ou le `%TEMP%` des runners de GitHub), elle ne reconnaît plus les ACE
+/// héritées d'un fichier dessous, les garde devant (en explicites, parfois) et met le refus de l'ensemble après elles :
+/// un accord des « Utilisateurs » passait avant, et l'agent lisait les fichiers d'un dossier refusé, alors que la sonde
+/// du dossier lui-même disait « refusé ». Aucun de ses modes n'y échappait (`SET`, `RESET_KEEP_EXPLICIT`, avec ou sans
+/// les ACE héritées dans le DACL donné).
 pub(crate) fn tree_set(
     path: &Path,
     info: OBJECT_SECURITY_INFORMATION,
@@ -609,41 +587,9 @@ pub(crate) fn tree_set(
     progress: &mut dyn FnMut(&Progress<'_>),
 ) -> Result<(), String> {
     let w = wide(path);
-    if !path.is_dir() {
-        // SAFETY: les ACL vivent jusqu'à la fin de l'appel.
-        let r = unsafe {
-            SetNamedSecurityInfoW(
-                w.as_ptr(),
-                SE_FILE_OBJECT,
-                info,
-                std::ptr::null_mut(),
-                std::ptr::null_mut(),
-                dacl,
-                sacl,
-            )
-        };
-        progress(&Progress {
-            path,
-            done: 1,
-            total: 1,
-        });
-        return if r == ERROR_SUCCESS {
-            Ok(())
-        } else {
-            Err(io::Error::from_raw_os_error(r as i32).to_string())
-        };
-    }
-    let mut track = Track {
-        path,
-        done: 0,
-        total,
-        failed: Vec::new(),
-        progress,
-        panicked: false,
-    };
-    // SAFETY: les ACL et `track` vivent jusqu'à la fin de l'appel, qui rappelle `on_object` sur ce fil.
+    // SAFETY: les ACL vivent jusqu'à la fin de l'appel.
     let r = unsafe {
-        TreeSetNamedSecurityInfoW(
+        SetNamedSecurityInfoW(
             w.as_ptr(),
             SE_FILE_OBJECT,
             info,
@@ -651,26 +597,18 @@ pub(crate) fn tree_set(
             std::ptr::null_mut(),
             dacl,
             sacl,
-            TREE_SEC_INFO_SET,
-            Some(on_object),
-            ProgressInvokeEveryObject,
-            &mut track as *mut Track<'_, '_> as *const c_void,
         )
     };
-    if track.panicked {
-        return Err("interrupted".into());
-    }
     if r != ERROR_SUCCESS {
         return Err(io::Error::from_raw_os_error(r as i32).to_string());
     }
-    match track.failed.first() {
-        None => Ok(()),
-        Some((name, code)) => Err(format!(
-            "{} object(s), first {name}: {}",
-            track.failed.len(),
-            io::Error::from_raw_os_error(*code as i32)
-        )),
-    }
+    let total = total.max(1);
+    progress(&Progress {
+        path,
+        done: total,
+        total,
+    });
+    Ok(())
 }
 
 /// Une ACE à ajouter par `SetEntriesInAclW`.
@@ -778,6 +716,7 @@ pub fn deny(
         Walk {
             total: 1,
             protected: Vec::new(),
+            file: None,
         }
     };
     tree_set(
@@ -797,14 +736,19 @@ pub fn deny(
         protected.extend(a.protected);
     }
     if let Some(agent) = agent {
-        let probe = match scope {
-            Scope::Tree => Some(path.to_path_buf()),
+        let probes = match scope {
+            // Le dossier, et un fichier dessous : l'héritage propagé, pas seulement l'ACE posée (ESC-72).
+            Scope::Tree => std::iter::once(path.to_path_buf())
+                .chain(walked.file.clone())
+                .collect(),
             // Un fichier du dossier, s'il y en a un.
             Scope::Files => std::fs::read_dir(path)
                 .ok()
-                .and_then(|it| it.flatten().map(|e| e.path()).find(|p| p.is_file())),
+                .and_then(|it| it.flatten().map(|e| e.path()).find(|p| p.is_file()))
+                .into_iter()
+                .collect::<Vec<_>>(),
         };
-        if let Some(probe) = probe {
+        for probe in probes {
             let g = granted(&probe, agent).map_err(|e| refused(e.to_string()))?;
             if g & (FILE_READ_DATA | FILE_WRITE_DATA | WRITE_DAC) != 0 {
                 return Err(refused(format!(
