@@ -25,7 +25,7 @@
   import Row from './Row.svelte';
   import ServerUpdates from './ServerUpdates.svelte';
   import Switch from './Switch.svelte';
-  import { connection } from '../../lib/connection.svelte';
+  import { connection, inBrowserPage } from '../../lib/connection.svelte';
 
   // The page « Général » (PROPOSITION.md §2, design/settings-2-2/index.html#a-general):
   // - « Apparence » (the theme, the colours, the zoom, the font size of the terminals), applied and saved as it changes,
@@ -225,6 +225,11 @@
 <!-- On a server's space (ESC-702): the server's own updates and its switches, which are its settings. -->
 {#if connection.server}
   <ServerUpdates name={connection.server.name} />
+{:else if inBrowserPage()}
+  <!-- In the page a server serves (BC-3): the page is the server's, in its program; it updates with it, then reloads. -->
+  <Group title={t('settings.groups.updates')}>
+    <Row label="Escouade {shownVersion(app.version)}" desc={t('browser.missing.update')} row="browserUpdate" />
+  </Group>
 {:else}
   <Group title={t('settings.groups.updates')}>
     <Row label="Escouade {shownVersion(app.version)}" desc={upToDate && !update ? t('settings.about.noUpdate') : ''}>

@@ -37,12 +37,14 @@ describe('the façade poste', () => {
     expect(poste().kind).toBe('window');
   });
 
-  it('in the browser, refuses what it does not do yet and says it, never a null', async () => {
+  it('in the browser, refuses what it does not do and says it, never a null', async () => {
     setLang('fr');
     expect(browserPoste.hasWindow).toBe(false);
     const picked = browserPoste.pick({ directory: true });
     await expect(picked).rejects.toBeInstanceOf(PosteRefusal);
     await expect(browserPoste.pick({})).rejects.toMatchObject({ what: 'dialog', message: expect.stringContaining('navigateur') });
+    // A link opens in a tab since BC-3 (`browser-moves.test.ts`); an address of another kind is refused and said.
+    await expect(browserPoste.openUrl('javascript:alert(1)')).rejects.toMatchObject({ what: 'opener' });
     await expect(browserPoste.openUrl('escouade://plugin/dev.exemple.slack')).rejects.toMatchObject({ what: 'opener' });
     await expect(browserPoste.listen('space-focus', () => {})).rejects.toMatchObject({ what: 'events' });
     expect(() => browserPoste.window()).toThrow(PosteRefusal);

@@ -2,6 +2,7 @@
   import ServersPage from '../settings/ServersPage.svelte';
   import DevicesPage from '../settings/DevicesPage.svelte';
   import BrowserForget from '../browser/BrowserForget.svelte';
+  import BrowserMissing from '../browser/BrowserMissing.svelte';
   import { poste } from '../../lib/poste';
   import PhonePage from '../settings/PhonePage.svelte';
   import NetworkPage from '../settings/NetworkPage.svelte';
@@ -226,7 +227,8 @@
             <FeaturesPage />
           {:else if info.id === 'servers'}
             <!-- In the browser's page (BC-2): this browser and « Oublier ce serveur », never the desktop's servers. -->
-            {#if poste().kind === 'browser'}<BrowserForget />{:else}<ServersPage />{/if}
+            <!-- BC-3: what the page does not do, said, with the line `ssh -L` of a tunnel. -->
+            {#if poste().kind === 'browser'}<BrowserForget /><BrowserMissing />{:else}<ServersPage />{/if}
           {:else if info.id === 'devices'}
             <DevicesPage />
           {:else if info.id === 'phone'}
@@ -244,7 +246,8 @@
           {:else if info.id === 'overseer'}
             <OverseerPage />
           {:else if info.id === 'voice'}
-            <VoiceTab />
+            <!-- In the browser's page (BC-3): the voice is the desktop's, said. -->
+            {#if poste().kind === 'browser'}<BrowserMissing only="voice" />{:else}<VoiceTab />{/if}
           {:else if info.id === 'notifications'}
             <NotificationsPage />
           {:else if info.id === 'plugins'}

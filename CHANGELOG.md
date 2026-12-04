@@ -6,6 +6,7 @@ Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. 
 
 ## [Non publié]
 
+- Mode serveur, dans le navigateur : tu joins un fichier par le sélecteur, le glisser-déposer ou le collage, et ceux d’un agent se téléchargent sans jamais s’ouvrir dans la page ; un programme, un script ou une page n’a que « Télécharger », avec une mise en garde. Les notifications du navigateur arrivent quand l’onglet n’est pas regardé, les liens s’ouvrent dans un nouvel onglet, et ce qui manque (la voix, les ports du serveur, la mise à jour) est dit, avec la ligne `ssh -L` du tunnel à copier.
 - Mode serveur : l’app du téléphone installée depuis ton serveur (PWA) a ses notifications. « Activer les notifications » dans la feuille du « + » : ton serveur les envoie lui-même, chiffrées pour ton navigateur, qui seul les lit ; elles disent qu’un agent attend, jamais ce qu’il demande. Sur iPhone, une fois l’app installée sur l’écran d’accueil (iOS 16.4 ou plus).
 - Chaque bêta n’annonce plus que ce qui est nouveau depuis la précédente, dans la mise à jour, sur GitHub et sur Discord ; la version finale rassemble tout ce qu’elle apporte. Le journal a une section par bêta de la 2.3.
 - Publication : la chaîne de release passe à tauri-action 1.0 et garde les liens de téléchargement habituels dans la mise à jour intégrée ; le fichier de mise à jour des Mac porte désormais la version dans son nom.

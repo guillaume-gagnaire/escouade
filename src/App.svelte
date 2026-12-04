@@ -8,10 +8,13 @@
   import { poste } from './lib/poste';
   import { browserClient } from './lib/browser-client.svelte';
   import BrowserPairing from './components/browser/BrowserPairing.svelte';
+  import BrowserTunnel from './components/browser/BrowserTunnel.svelte';
   import { api } from './lib/ipc';
   import { app } from './lib/state.svelte';
   import { showHostEvent } from './lib/server-moves.svelte';
-  import { onHostEvent } from './lib/transport';
+  import { inBrowserPage } from './lib/connection.svelte';
+  import { pageAlerts } from './lib/poste/alerts';
+  import { invoke, onHostEvent } from './lib/transport';
   import { dictation } from './lib/dictation.svelte';
   import { conversation } from './lib/conversation.svelte';
   import { dictationKey, handleShortcut, holdPrint, inVscode } from './lib/shortcuts';
@@ -146,15 +149,29 @@
         })
         .then((u) => (unlisten = u));
     }
-    // On a server, what its host publishes (a notification, a chime) is shown here, named by its space (ESC-538).
-    const stopHost = onHostEvent(showHostEvent);
+    // On a server, what its host publishes (a notification, a chime) is shown here, named by its space (ESC-538); in
+    // the page a server serves, by the browser's notifications, asked at the first gesture (BC-3, poste/alerts.ts).
+    let stopHost: () => void;
+    if (inBrowserPage()) {
+      const alerts = pageAlerts(
+        () => ({ notifications: !!app.settings.osNotifications, sound: !!app.settings.sound }),
+        (id) => invoke('host_notification_click', { id }),
+      );
+      const disarm = alerts.arm();
+      const stopEvents = onHostEvent((e) => alerts.show(e));
+      stopHost = () => {
+        disarm();
+        stopEvents();
+      };
+    } else stopHost = onHostEvent(showHostEvent);
     if (!import.meta.env.PROD)
       return () => {
         stopHost();
         stopSpaces();
         unlisten?.();
       };
-    const stopChecks = watchForUpdates();
+    // The page a server serves updates with it (BC-3): nothing to check from the page.
+    const stopChecks = inBrowserPage() ? () => {} : watchForUpdates();
     const stopPresence = watchPresence();
     return () => {
       stopHost();
@@ -625,6 +642,8 @@
 {#if browserClient.screen !== 'none'}
   <BrowserPairing />
 {/if}
+<!-- A port of the server asked in that page (BC-3): the tunnel to open, its line `ssh -L`. -->
+{#if inBrowserPage()}<BrowserTunnel />{/if}
 <ContextMenu />
 <PaneDrop />
 <Toasts />

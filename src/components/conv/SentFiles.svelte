@@ -2,7 +2,7 @@
   import { fileCategory } from '../../lib/attachments';
   import { speakerOf } from '../../lib/engines';
   import { fList, fSize } from '../../lib/format';
-  import { connection } from '../../lib/connection.svelte';
+  import { coreMachine, inBrowserPage } from '../../lib/connection.svelte';
   import { copyKey, galleryOf } from '../../lib/gallery';
   import { downloading, openingOf, receive, received, receivedText, showReceived } from '../../lib/server-moves.svelte';
   import { t } from '../../lib/i18n';
@@ -70,14 +70,25 @@
   // (Téléchargements/Escouade/<espace>) and opens the copy; plain text, Markdown, CSV and JSON open in Escouade's editor,
   // on the server; anything else (ESC-629), a program or a script first, is only downloaded and shown in its folder,
   // with why; « Voir sur le serveur » shows it in the panel of the files, on the server.
-  const server = $derived(connection.server);
+  //
+  // In the browser's page (BC-3, ESC-714): the files are the server's, and the browser never opens one. An image is seen
+  // in the viewer (an `<img>` of the core's copy), a PDF or a text in Escouade's editor (pdf.js, no script of the app);
+  // « Télécharger » saves its bytes as a download (a `Blob` of `application/octet-stream`, never a navigation), and is
+  // all a program, a script or a page has, with the warning.
+  const server = $derived(coreMachine());
+  const browser = inBrowserPage();
   const keyOf = (index: number) => copyKey({ kind: 'sent', agent: agentId, item: item.id, index });
   async function download(index: number, name: string, mode: 'open' | 'reveal') {
     const key = keyOf(index);
     const had = received[key];
-    if (had) return void app.run(showReceived(had, mode === 'reveal'));
+    if (had && !browser) return void app.run(showReceived(had, mode === 'reveal'));
     const got = await app.run(receive(key, name, () => api.sentFileBytes(agentId, item.id, index), mode));
-    if (got && !got.opened) app.toast(receivedText(got), 'ok');
+    if (got && !got.opened) app.toast(receivedText(got), got.runnable ? 'error' : 'ok');
+  }
+  /** In the browser, an image of the row seen in the viewer: its `<img>`, the core's copy. */
+  function viewRow(index: number) {
+    const img = document.querySelector<HTMLImageElement>(`[data-sent="${CSS.escape(item.id)}"] img[data-index="${index}"]`);
+    if (img) shown = galleryOf(img);
   }
   /** How a file of the server opens here: never a program nor a script; else what its copy said, or its name. */
   const openingAt = (index: number, name: string, runnable?: boolean) =>
@@ -158,7 +169,15 @@
               {:else}
                 {#if v.size != null}<span class="size">{fSize(v.size)}</span>{/if}
                 {#if v.big}<span>· {t('conv.sent.big')}</span>{/if}
-                {#if server}
+                {#if server && browser}
+                  {#if v.runnable || received[keyOf(f.index)]?.runnable}
+                    <span class="where warn" data-testid="sent-runnable"
+                      >· {t('moves.files.onServer', { name: server.name })} · {t('browser.files.runnable')}</span
+                    >
+                  {:else}
+                    <span class="where">· {t('moves.files.onServer', { name: server.name })}</span>
+                  {/if}
+                {:else if server}
                   {@const copy = received[keyOf(f.index)]}
                   {@const opens = openingAt(f.index, f.name, v.runnable)}
                   {#if copy && opens === 'system'}
@@ -178,7 +197,33 @@
               {/if}
             </span>
           </span>
-          {#if there && server}
+          {#if there && server && browser}
+            {@const copy = received[keyOf(f.index)]}
+            {@const busy = downloading[keyOf(f.index)]}
+            {@const runnable = !!v.runnable || !!copy?.runnable}
+            <span class="acts" data-testid="sent-acts" data-browser>
+              {#if copy}<span class="got"><Icon name="check" size={11} />{t('moves.files.downloaded')}</span>{/if}
+              {#if !runnable && v.kind === 'image' && v.url}
+                <button class="act" aria-label={t('conv.sent.view', { name: f.name })} onclick={() => viewRow(f.index)}
+                  ><Icon name="image" size={13} /><span class="lbl">{t('browser.files.view')}</span></button
+                >
+              {:else if !runnable && openingOf(f.name) !== 'folder'}
+                <!-- A PDF, a text: read in Escouade's editor, on the server (its PDF by pdf.js, no script of the app). -->
+                <button class="act" aria-label={t('conv.sent.openName', { name: f.name })} onclick={() => seeOnServer(f.index)}
+                  ><Icon name="ext" size={13} /><span class="lbl">{t('common.openInEditor')}</span></button
+                >
+              {/if}
+              <!-- A download, never a navigation: a program, a script or a page has nothing else. -->
+              <button
+                class="act"
+                disabled={busy}
+                aria-label={t('browser.files.downloadName', { name: f.name })}
+                data-testid="sent-download"
+                onclick={() => download(f.index, f.name, 'reveal')}
+                ><Icon name="download" size={13} /><span class="lbl">{t('browser.files.download')}</span></button
+              >
+            </span>
+          {:else if there && server}
             {@const copy = received[keyOf(f.index)]}
             {@const busy = downloading[keyOf(f.index)]}
             {@const opens = openingAt(f.index, f.name, v.runnable)}

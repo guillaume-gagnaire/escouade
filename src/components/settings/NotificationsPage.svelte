@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { inBrowserPage } from '../../lib/connection.svelte';
   import { t } from '../../lib/i18n';
   import { api } from '../../lib/ipc';
   import { IS_MAC } from '../../lib/platform';
@@ -12,6 +13,10 @@
   // The page « Notifications » (PROPOSITION.md §2, as the 2.0 tab): what alerts the user, the pull requests and the
   // deployments, the channels, the sound.
   const s = $derived(settingsForm.settings);
+
+  /** In the browser's page: what the browser answered for its notifications (`unsupported` without them). */
+  const permission: NotificationPermission | 'unsupported' =
+    typeof window !== 'undefined' && 'Notification' in window ? window.Notification.permission : 'unsupported';
 </script>
 
 <Group
@@ -53,9 +58,17 @@
   </div>
 </Group>
 <Group title={t('settings.notifications.channels')}>
-  <Row label={t('settings.notifications.system', { os: IS_MAC ? 'macOS' : 'Windows' })}>
-    <Switch label={t('settings.notifications.systemLabel')} bind:on={s.osNotifications} />
-  </Row>
+  {#if inBrowserPage()}
+    <!-- In the page a server serves (BC-3): the browser's notifications, its permission asked at the first gesture once
+         they are on (`poste/alerts.ts`); what it answered, said. -->
+    <Row label={t('browser.notify.label')} desc={t(`browser.notify.${permission}`)} row="browserNotifications">
+      <Switch label={t('settings.notifications.systemLabel')} bind:on={s.osNotifications} />
+    </Row>
+  {:else}
+    <Row label={t('settings.notifications.system', { os: IS_MAC ? 'macOS' : 'Windows' })}>
+      <Switch label={t('settings.notifications.systemLabel')} bind:on={s.osNotifications} />
+    </Row>
+  {/if}
 </Group>
 <Group title={t('settings.notifications.sound')}>
   <Row label={t('settings.notifications.soundOn')} desc={t('settings.notifications.soundOnDesc')}>

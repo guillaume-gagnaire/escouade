@@ -3,6 +3,7 @@
   import { dictation, type DictationTarget } from '../lib/dictation.svelte';
   import { fBytes } from '../lib/format';
   import { t } from '../lib/i18n';
+  import { inBrowserPage } from '../lib/connection.svelte';
   import { app } from '../lib/state.svelte';
   import { tip } from '../lib/tip';
   import { HOVER_REST_MS, offer } from '../lib/discover.svelte';
@@ -54,8 +55,15 @@
   }
 </script>
 
-<!-- The feature Voix off (F-1): no microphone anywhere. -->
-{#if app.feature('voice')}
+<!-- The feature Voix off (F-1): no microphone anywhere. In the browser's page (BC-3), the voice is the desktop's: the
+     microphone is there, off, and says so. -->
+{#if app.feature('voice') && inBrowserPage()}
+  <span class="mic-wrap" use:tip={t('browser.missing.voiceShort')}>
+    <button class="icon-btn mic" disabled aria-label={t('browser.missing.voiceShort')} data-testid="mic-browser"
+      ><Icon name="mic" size={14} /></button
+    >
+  </span>
+{:else if app.feature('voice')}
   <div class="mic-wrap">
     {#if panel && phase !== 'idle'}
       <div class="panel" class:below role="status" aria-live="polite" data-voice-phase={phase}>

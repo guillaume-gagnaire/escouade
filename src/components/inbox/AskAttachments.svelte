@@ -1,7 +1,7 @@
 <script lang="ts">
   import { fileCategory } from '../../lib/attachments';
   import { fSize } from '../../lib/format';
-  import { onServer } from '../../lib/connection.svelte';
+  import { coreElsewhere, inBrowserPage } from '../../lib/connection.svelte';
   import { openSource, type ViewedImage } from '../../lib/gallery';
   import { receivedText } from '../../lib/server-moves.svelte';
   import { t } from '../../lib/i18n';
@@ -78,10 +78,20 @@
   async function saveAs(f: AskFile) {
     if (await app.run(api.inboxSaveFile(ask.id, f.file))) app.toast(t('inbox.files.saved', { name: f.name }), 'ok');
   }
+  /**
+   * In the browser's page (BC-3): a file of the request downloaded by the browser (a `Blob` of
+   * `application/octet-stream`, never a navigation), a program or a script with its warning; nothing opens here.
+   */
+  const browser = inBrowserPage();
+  function download(f: AskFile) {
+    void app.run(openSource({ kind: 'ask', id: ask.id, file: f.file }, true, f.name)).then((got) => {
+      if (got) app.toast(receivedText(got), got.runnable ? 'error' : 'ok');
+    });
+  }
   function open(f: AskFile, reveal: boolean) {
     if (!reveal) void looked(f);
     // Here, a file Escouade does not open (a program, a script: ESC-593) offers « Afficher dans le dossier ».
-    if (!reveal && !onServer())
+    if (!reveal && !coreElsewhere())
       return void app.openFile(api.inboxOpenFile(ask.id, f.file, false), () => api.inboxOpenFile(ask.id, f.file, true));
     // On a server (ESC-538, ESC-540), the file is downloaded to this computer, its copy opened or shown there; what
     // Escouade does not open (ESC-629) is shown in its folder, and the window says why.
@@ -116,8 +126,8 @@
             <button class="a" aria-pressed={reading === f.file} onclick={() => ((reading = f.file), looked(f))} data-testid="ask-pdf-read"
               >{t('inbox.files.read')}</button
             >
-          {:else if f.kind === 'markdown' || f.kind === 'image'}
-            <!-- Drawn in place: nothing to open. -->
+          {:else if f.kind === 'markdown' || f.kind === 'image' || browser}
+            <!-- Drawn in place: nothing to open. In the browser, nothing opens: it downloads (below). -->
           {:else if runs(f)}
             <span aria-hidden="true">·</span>
             <button class="a" onclick={() => open(f, true)}>{t('inbox.files.reveal')}</button>
@@ -126,7 +136,8 @@
             <button class="a" onclick={() => open(f, false)} data-testid="ask-open">{t('inbox.files.open')}</button>
           {/if}
           <span aria-hidden="true">·</span>
-          <button class="a" onclick={() => saveAs(f)} data-testid="ask-save">{t('inbox.files.saveAs')}</button>
+          {#if browser}<button class="a" onclick={() => download(f)} data-testid="ask-download">{t('browser.files.download')}</button
+            >{:else}<button class="a" onclick={() => saveAs(f)} data-testid="ask-save">{t('inbox.files.saveAs')}</button>{/if}
         </span>
       </li>
     {/each}

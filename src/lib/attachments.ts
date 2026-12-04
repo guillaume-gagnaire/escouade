@@ -1,7 +1,8 @@
 // Files attached to a message: images, PDFs and text files go in the message, as Claude reads them; any other file, or
 // one too big for the message, goes by its path (a copy the backend keeps, or the file itself).
 
-import { onServer } from './connection.svelte';
+import { inBrowserPage, onServer } from './connection.svelte';
+import { clipboardImage as browserClipboardImage } from './poste/browser';
 import { local } from './transport';
 import { fBytes } from './format';
 import { t } from './i18n';
@@ -273,13 +274,16 @@ export async function base64(f: File): Promise<string> {
 
 /**
  * The image of the system's clipboard, for a paste WebKitGTK (Linux) leaves without it (WebKit bug
- * 218519): the app reads it itself. Null without one, and always elsewhere (the WebView gives it).
+ * 218519): the app reads it itself. Null without one, and always elsewhere (the WebView gives it). In the browser's
+ * page (BC-3), the browser's own reading of its clipboard, the paste's files being taken first.
  * One read at a time (ESC-239): a paste made while one goes on gets null, the image going to the first.
  */
 export async function clipboardImage(): Promise<File | null> {
   if (readingClipboard) return null;
   readingClipboard = true;
   try {
+    // In the browser's page (BC-3), the browser's clipboard, read at the gesture of the paste (`navigator.clipboard`).
+    if (inBrowserPage()) return await browserClipboardImage();
     // On a server (ESC-538), the clipboard is this computer's: read here, then sent as any image pasted.
     const png = onServer() ? await local<ArrayBuffer>('clipboard_image') : await api.clipboardImage();
     return png.byteLength ? new File([png], 'image.png', { type: 'image/png' }) : null;

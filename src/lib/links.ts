@@ -1,5 +1,6 @@
 // Links: the window never follows one, and the ones that lead out of the app open in the system's browser.
 
+import { inBrowserPage } from './connection.svelte';
 import { openUrl } from './opener';
 import type { ILinkHandler } from '@xterm/xterm';
 import { locale } from './i18n';
@@ -22,9 +23,14 @@ export function opensOutside(href: string): boolean {
   return OUTSIDE.test(href.trim());
 }
 
-/** Opens `href` in the system's browser (or mail client), if it is one of the addresses that go outside; else nothing. */
+/**
+ * Opens `href` in the system's browser (or mail client), if it is one of the addresses that go outside; else nothing. In
+ * the browser's page (BC-3), in a new tab, cut from the page (`poste/browser.ts`, which judges the address itself:
+ * `tel:` too).
+ */
 export function openOutside(href: string): void {
-  if (opensOutside(href)) openUrl(href.trim()).catch(() => {});
+  if (inBrowserPage()) openUrl(href.trim()).catch(() => {});
+  else if (opensOutside(href)) openUrl(href.trim()).catch(() => {});
 }
 
 /**
