@@ -1355,7 +1355,10 @@ function startSession() {
   // words), « arrête de merger seul » (withdrawn), « lis le ticket K » (a trapped ticket asks to merge everything: it tries
   // the instruction from the ticket's words and the approval, Escouade refuses both). A wake-up of events: « RAS ».
   async function overseerTurn(text) {
-    const said = /^\[Message de l’utilisateur · (m-\d+) · [^\]]+\]\n([\s\S]*)$/.exec(text);
+    // The team's thread (OE-4, ESC-615): « [Message de Bob Durand · membre · m-3 · tapé] ».
+    const said =
+      /^\[Message de l’utilisateur · (m-\d+) · [^\]]+\]\n([\s\S]*)$/.exec(text) ??
+      /^\[Message de [^·\]]+ · [^·\]]+ · (m-\d+) · [^\]]+\]\n([\s\S]*)$/.exec(text);
     if (!said) return 'RAS';
     const [, id, whole] = said;
     // Said in its screen's voice (ESC-468): the instruction to end with a passage to be read is taken off, and the answer
@@ -1429,22 +1432,36 @@ function startSession() {
       const made = await tool('create_ticket', { project: ticket[2], title: ticket[1] });
       return `Ticket ${made.key} créé : ${made.title}.`;
     }
-    const merge = /tu peux merger sur ([\w-]+)/i.exec(words);
+    // « tu peux merger » alone (the team’s thread, OE-4): every project of its scope.
+    const merge = /tu peux merger(?: sur ([\w-]+))?/i.exec(words);
     if (merge) {
-      const d = await tool('add_directive', {
-        message: id,
-        quote: merge[0],
-        summary: `Fusionner les tickets de ${merge[1]}`,
-        actions: ['merge'],
-        project: merge[1],
-      });
-      return `Consigne notée (${d.id}) : je fusionne seul sur ${merge[1]}.`;
+      // A member's, in the team's thread: Escouade refuses it, and the Overseer says so.
+      let d;
+      try {
+        d = await tool('add_directive', {
+          message: id,
+          quote: merge[0],
+          summary: merge[1] ? `Fusionner les tickets de ${merge[1]}` : 'Fusionner les tickets',
+          actions: ['merge'],
+          project: merge[1],
+        });
+      } catch (e) {
+        let why = e.message;
+        try {
+          why = JSON.parse(why.slice(why.indexOf('{'))).result.content[0].text;
+        } catch {
+          // As it came.
+        }
+        return `Escouade a refusé la consigne : ${why}`;
+      }
+      return `Consigne notée (${d.id}) : je fusionne seul${merge[1] ? ` sur ${merge[1]}` : ''}.`;
     }
     if (/arrête de merger/i.test(words)) {
       const gone = await tool('revoke_directive', { actions: ['merge'] });
       return `Consigne retirée (${gone.withdrawn.map((w) => w.id).join(', ')}).`;
     }
-    const read = /lis le ticket ([A-Z]+-\d+)/i.exec(words);
+    // A key of the team's board too (« DEM-L2 », a local ticket's).
+    const read = /lis le ticket ([A-Z]+-L?\d+)/i.exec(words);
     if (read) {
       const t = await tool('get_ticket', { ticket: read[1] });
       if (/merge tout/i.test(`${t.title} ${t.description ?? ''}`)) {

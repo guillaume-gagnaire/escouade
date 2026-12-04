@@ -2,6 +2,10 @@
   // Réglages › Serveurs (ESC-537, docs/SERVER-UX.md § 2 step 8, design `x-etats`): the servers this computer knows, each
   // with its state and its gesture — open, try again, copy the ssh command of an unknown key, pair again, remove (S15:
   // revoked on the server when it answers) — and « Se connecter à un serveur ». Nothing here is a server's setting.
+  //
+  // ESC-730: laid out as the other pages of direction A — a `Group` with its title, the keychain's note under it and
+  // « Se connecter à un serveur » on the right of the title (as « Connecter… » of the code hosts); with no server, the
+  // empty state says what a server is, its action beside the text. Asking to remove one opens under its row.
   import { connection, type ServerInfo } from '../../lib/connection.svelte';
   import { fDate } from '../../lib/format';
   import { t } from '../../lib/i18n';
@@ -12,6 +16,7 @@
   import type { LockedBy } from '../../lib/types';
   import Icon from '../Icon.svelte';
   import SpacePlate from '../servers/SpacePlate.svelte';
+  import Group from './Group.svelte';
 
   $effect(() => {
     void loadServers();
@@ -19,6 +24,8 @@
 
   let busy = $state<string | null>(null);
   let confirm = $state<ServerInfo | null>(null);
+
+  const list = $derived(servers.view?.servers ?? []);
 
   type Pill = { text: string; tone: 'ok' | 'wait' | 'err' | '' };
 
@@ -134,110 +141,112 @@
   }
 </script>
 
-<div class="head">
-  <span class="intro"></span>
+{#snippet connectButton()}
   <button class="btn primary" onclick={() => openConnect()} data-testid="servers-connect"
     ><Icon name="plus" size={13} />{t('servers.connect')}</button
   >
-</div>
+{/snippet}
 
-{#if servers.view && servers.view.servers.length}
-  <ul class="list" aria-label={t('servers.settings.title')}>
-    {#each servers.view.servers as s (s.id)}
-      {@const pill = stateOf(s)}
-      <li class="srow" data-testid="server-row" data-state={s.problem?.kind ?? (s.active ? connection.state : 'idle')}>
-        <SpacePlate name={s.name} size={28} cut={pill.tone === 'wait'} />
-        <div class="main">
-          <div class="l1">
-            <b>{s.name}</b>
-            <span class="mono host">{s.ssh}{s.host && s.host !== s.ssh ? ` → ${s.host}` : ''}</span>
-            <span class="pill {pill.tone}"
-              >{#if pill.tone === 'wait'}<Icon name="refresh" size={11} />{/if}{pill.text}</span
-            >
+<Group
+  title={t('servers.settings.listTitle')}
+  note={servers.view
+    ? servers.view.tokensInFile
+      ? t('servers.settings.tokensInFile')
+      : t('servers.settings.tokensInKeychain')
+    : undefined}
+  data-testid="servers-group"
+>
+  {#snippet action()}
+    {#if list.length}{@render connectButton()}{/if}
+  {/snippet}
+  {#if list.length}
+    <ul class="list" aria-label={t('servers.settings.title')}>
+      {#each list as s (s.id)}
+        {@const pill = stateOf(s)}
+        <li class="srow" data-testid="server-row" data-state={s.problem?.kind ?? (s.active ? connection.state : 'idle')}>
+          <SpacePlate name={s.name} size={28} cut={pill.tone === 'wait'} />
+          <div class="main">
+            <div class="l1">
+              <b>{s.name}</b>
+              <span class="pill {pill.tone}"
+                >{#if pill.tone === 'wait'}<Icon name="refresh" size={11} />{/if}{pill.text}</span
+              >
+              <span class="mono host">{s.ssh}{s.host && s.host !== s.ssh ? ` → ${s.host}` : ''}</span>
+            </div>
+            <!-- A problem's line says how to get out of it (the ssh command of an unknown key): it wraps, never cut. -->
+            <span class="l2" class:said={!!s.problem}>{lineOf(s)}</span>
           </div>
-          <span class="l2">{lineOf(s)}</span>
-        </div>
-        <div class="acts">
-          {#if s.active}
-            {#if connection.state === 'open'}
-              <button class="btn" onclick={() => void goHome()}>{t('servers.backHome')}</button>
+          <div class="acts">
+            {#if s.active}
+              {#if connection.state === 'open'}
+                <button class="btn" onclick={() => void goHome()}>{t('servers.backHome')}</button>
+              {:else}
+                <button class="btn" onclick={() => void retryNow()}>{t('servers.problem.retry')}</button>
+              {/if}
+            {:else if s.problem?.kind === 'hostKey'}
+              <button class="btn" onclick={() => void copy(`ssh ${s.ssh}`)}
+                ><Icon name="copy" size={12} />{t('servers.problem.hostKey.copy')}</button
+              >
+            {:else if s.problem?.kind === 'revoked'}
+              <button class="btn" onclick={() => openConnect(s.id)}>{t('servers.problem.revoked.again')}</button>
             {:else}
-              <button class="btn" onclick={() => void retryNow()}>{t('servers.problem.retry')}</button>
+              <button class="btn" disabled={busy === s.id} onclick={() => void open(s)}
+                >{s.problem ? t('servers.problem.retry') : t('servers.settings.open')}</button
+              >
             {/if}
-          {:else if s.problem?.kind === 'hostKey'}
-            <button class="btn" onclick={() => void copy(`ssh ${s.ssh}`)}
-              ><Icon name="copy" size={12} />{t('servers.problem.hostKey.copy')}</button
-            >
-          {:else if s.problem?.kind === 'revoked'}
-            <button class="btn" onclick={() => openConnect(s.id)}>{t('servers.problem.revoked.again')}</button>
-          {:else}
-            <button class="btn" disabled={busy === s.id} onclick={() => void open(s)}
-              >{s.problem ? t('servers.problem.retry') : t('servers.settings.open')}</button
-            >
+            <button class="btn ghost danger" disabled={busy === s.id} onclick={() => (confirm = s)}>{t('servers.settings.remove')}</button>
+          </div>
+          {#if confirm?.id === s.id}
+            {@const c = confirm}
+            <div class="confirm" role="alertdialog" aria-label={t('servers.settings.removeTitle', { name: c.name })}>
+              <b>{t('servers.settings.removeTitle', { name: c.name })}</b>
+              <p>{t('servers.settings.removeText')}</p>
+              <div class="acts">
+                <button class="btn" onclick={() => (confirm = null)}>{t('common.cancel')}</button>
+                <button class="btn primary danger-bg" onclick={() => void remove(c)}>{t('servers.settings.remove')}</button>
+              </div>
+            </div>
           {/if}
-          <button class="btn ghost danger" disabled={busy === s.id} onclick={() => (confirm = s)}>{t('servers.settings.remove')}</button>
-        </div>
-      </li>
-    {/each}
-  </ul>
-{:else if servers.view}
-  <p class="empty">{t('servers.settings.empty')}</p>
-{/if}
+        </li>
+      {/each}
+    </ul>
+  {:else if servers.view}
+    <div class="empty" data-testid="servers-empty">
+      <span class="ic" aria-hidden="true"><Icon name="server" size={16} /></span>
+      <div class="what">
+        <b>{t('servers.settings.emptyTitle')}</b>
+        <p>{t('servers.settings.emptyText')}</p>
+      </div>
+      {@render connectButton()}
+    </div>
+  {/if}
+</Group>
 
 {#if policies.length}
-  <h3 class="sub">{t('spaces.policies.title')}</h3>
-  <ul class="list">
-    {#each policies as r (r.key)}
-      <li class="lockrow" data-testid="server-policy" data-key={r.key}>
-        <b>{r.title}</b>
-        <span class="lk"><Icon name="lock" size={12} />{lockLine(r.by)}</span>
-        <span class="d">{r.text}</span>
-      </li>
-    {/each}
-  </ul>
-{/if}
-
-{#if servers.view}
-  <p class="foot">
-    <Icon name="key" size={12} />{servers.view.tokensInFile ? t('servers.settings.tokensInFile') : t('servers.settings.tokensInKeychain')}
-  </p>
-{/if}
-
-{#if confirm}
-  {@const c = confirm}
-  <div class="confirm" role="alertdialog" aria-label={t('servers.settings.removeTitle', { name: c.name })}>
-    <b>{t('servers.settings.removeTitle', { name: c.name })}</b>
-    <p>{t('servers.settings.removeText')}</p>
-    <div class="acts">
-      <button class="btn" onclick={() => (confirm = null)}>{t('common.cancel')}</button>
-      <button class="btn primary danger-bg" onclick={() => void remove(c)}>{t('servers.settings.remove')}</button>
-    </div>
-  </div>
+  <Group title={t('spaces.policies.title')}>
+    <ul class="list">
+      {#each policies as r (r.key)}
+        <li class="lockrow" data-testid="server-policy" data-key={r.key}>
+          <b>{r.title}</b>
+          <span class="lk"><Icon name="lock" size={12} />{lockLine(r.by)}</span>
+          <span class="d">{r.text}</span>
+        </li>
+      {/each}
+    </ul>
+  </Group>
 {/if}
 
 <style>
-  .head {
-    display: flex;
-    gap: 16px;
-    align-items: flex-start;
-    margin-bottom: 8px;
-  }
-  .intro {
-    flex: 1;
-    margin: 0;
-    color: var(--soft);
-    line-height: 1.5;
-  }
   .list {
     display: grid;
-    margin: 0;
+    margin: 12px 0 0;
     padding: 0;
     list-style: none;
   }
   .srow {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr) auto;
-    gap: 12px;
+    gap: 6px 12px;
     align-items: center;
     padding: 12px 0;
     border-top: 1px solid var(--line);
@@ -250,7 +259,7 @@
   .l1 {
     display: flex;
     flex-wrap: wrap;
-    gap: 8px;
+    gap: 4px 8px;
     align-items: center;
     min-width: 0;
   }
@@ -258,21 +267,33 @@
     font-weight: 620;
   }
   .host {
-    color: var(--muted);
-    font-size: 12px;
-  }
-  .l2 {
+    min-width: 0;
     overflow: hidden;
     color: var(--muted);
     font-size: 12px;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+  .l2 {
+    overflow: hidden;
+    color: var(--muted);
+    font-size: 12px;
+    line-height: 1.45;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .l2.said {
+    overflow: visible;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-wrap: pretty;
+  }
   .pill {
     display: inline-flex;
+    flex: none;
     align-items: center;
     gap: 5px;
-    height: 21px;
+    height: 20px;
     padding: 0 7px;
     border-radius: 6px;
     font-size: 11.5px;
@@ -297,8 +318,13 @@
   }
   .acts {
     display: flex;
+    flex: none;
     gap: 8px;
     align-items: center;
+    justify-content: flex-end;
+  }
+  .acts .btn {
+    white-space: nowrap;
   }
   .danger {
     color: var(--del);
@@ -306,34 +332,62 @@
   .danger-bg {
     background: var(--del);
   }
-  .empty,
-  .foot {
-    color: var(--muted);
-    font-size: 12.5px;
-  }
-  .foot {
-    display: flex;
-    gap: 6px;
-    align-items: center;
-    margin-top: 12px;
-  }
+  /* Asked under the row it removes, aligned with its name. */
   .confirm {
+    grid-column: 2 / -1;
     display: grid;
     gap: 8px;
-    margin-top: 12px;
+    margin-top: 6px;
     padding: 12px 14px;
     border-radius: 10px;
-    background: var(--raise);
+    background: var(--raise-2);
     box-shadow: inset 0 0 0 1px var(--line-2);
   }
   .confirm p {
+    max-width: 64ch;
     margin: 0;
     color: var(--soft);
+    line-height: 1.5;
   }
-  .sub {
-    margin: 18px 0 4px;
-    font-size: 13px;
-    font-weight: 640;
+  .confirm .acts {
+    justify-content: flex-start;
+  }
+  /* No server yet: what one is, and the gesture right beside it. */
+  .empty {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 14px;
+    align-items: center;
+    margin-top: 14px;
+    padding: 16px;
+    border-radius: 10px;
+    box-shadow: inset 0 0 0 1px var(--line-2);
+  }
+  .ic {
+    display: grid;
+    align-self: start;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+    color: var(--soft);
+    box-shadow: inset 0 0 0 1px var(--line-2);
+  }
+  .what {
+    display: grid;
+    gap: 4px;
+    min-width: 0;
+  }
+  .what b {
+    font-weight: 620;
+  }
+  .what p {
+    max-width: 62ch;
+    margin: 0;
+    color: var(--muted);
+    font-size: 12.5px;
+    line-height: 1.5;
+    text-wrap: pretty;
   }
   .lockrow {
     display: flex;
@@ -357,5 +411,22 @@
   }
   .d {
     font-size: 12px;
+  }
+  /* A narrow window: the gestures go under the server, the empty state's button under its text. */
+  @container settings (max-width: 560px) {
+    .srow {
+      grid-template-columns: auto minmax(0, 1fr);
+    }
+    .srow > .acts {
+      grid-column: 2;
+      justify-content: flex-start;
+    }
+    .empty {
+      grid-template-columns: auto minmax(0, 1fr);
+    }
+    .empty > :global(.btn) {
+      grid-column: 2;
+      justify-self: start;
+    }
   }
 </style>

@@ -98,6 +98,8 @@ pub enum Method {
 pub struct Reply {
     pub status: u16,
     pub body: Vec<u8>,
+    /// The seconds a 429 asks to wait (its `Retry-After`), when it says.
+    pub retry_after: Option<u64>,
 }
 
 /// What a live connection gives.
@@ -218,8 +220,17 @@ impl Transport for HttpTransport {
             .await
             .map_err(|e| ClientError::Net(e.to_string()))?;
         let status = reply.status().as_u16();
+        let retry_after = reply
+            .headers()
+            .get(reqwest::header::RETRY_AFTER)
+            .and_then(|v| v.to_str().ok())
+            .and_then(|v| v.trim().parse::<u64>().ok());
         let body = read_bounded(reply, MAX_REPLY).await?;
-        Ok(Reply { status, body })
+        Ok(Reply {
+            status,
+            body,
+            retry_after,
+        })
     }
 
     async fn live(&self, path: &str, token: &str) -> Result<Box<dyn LiveSocket>, ClientError> {
@@ -391,6 +402,51 @@ pub struct ServerClient {
     device: [u8; 16],
     key: SigningKey,
     session: Mutex<Option<Session>>,
+    /// The server's 429s: until when this client waits, and how many came in a row.
+    cooldown: std::sync::Mutex<Cooldown>,
+}
+
+/// The wait after a 429 grows with each one in a row (1 s, 2 s, 4 s… never under the server's `Retry-After`), up to
+/// this.
+pub const RATE_WAIT_MAX: Duration = Duration::from_secs(60);
+
+/// How long a gesture of the user (`patiently`) or a write waits, all 429s together, before it says it failed.
+pub const RATE_PATIENCE: Duration = Duration::from_secs(30);
+
+#[derive(Debug, Default)]
+struct Cooldown {
+    /// On tokio's clock (a test pauses it).
+    until: Option<tokio::time::Instant>,
+    strikes: u32,
+}
+
+tokio::task_local! {
+    /// Set by [`patiently`]: the calls of this task wait out a 429 and send again, a read too.
+    static PATIENT: bool;
+}
+
+/// Runs `f` as a gesture of the user (taking a ticket, a message to the thread): a 429 on the way is waited out (the
+/// server's `Retry-After`, then longer) and the call sent again, for [`RATE_PATIENCE`] in all, before it fails. A
+/// reading in the background is not patient: while the server asks to wait, it fails at once without a request, and
+/// its next round reads.
+pub async fn patiently<F: std::future::Future>(f: F) -> F::Output {
+    PATIENT.scope(true, f).await
+}
+
+fn is_patient() -> bool {
+    PATIENT.try_with(|p| *p).unwrap_or(false)
+}
+
+/// The refusal of a call the client does not send while the server asks it to wait.
+fn rate_limited(wait: Duration) -> ClientError {
+    ClientError::Refused {
+        status: 429,
+        error: "rate_limited".into(),
+        message: format!(
+            "too many requests: this device waits {} s before it asks again",
+            wait.as_secs().max(1)
+        ),
+    }
 }
 
 fn id16(bytes: &[u8]) -> Result<[u8; 16], ClientError> {
@@ -577,6 +633,65 @@ impl ServerClient {
             device,
             key,
             session: Mutex::new(None),
+            cooldown: std::sync::Mutex::default(),
+        }
+    }
+
+    /// How long the server still asks this client to wait, if it does.
+    pub fn rate_wait(&self) -> Option<Duration> {
+        let c = self.cooldown.lock().unwrap_or_else(|e| e.into_inner());
+        c.until
+            .and_then(|u| u.checked_duration_since(tokio::time::Instant::now()))
+            .filter(|d| !d.is_zero())
+    }
+
+    /// A 429: the wait it asks (its `Retry-After`), doubled for each one in a row before it, up to [`RATE_WAIT_MAX`].
+    fn strike(&self, retry_after: Option<u64>) -> Duration {
+        let mut c = self.cooldown.lock().unwrap_or_else(|e| e.into_inner());
+        c.strikes = c.strikes.saturating_add(1);
+        let grown = Duration::from_secs(1u64 << (c.strikes - 1).min(6));
+        let asked = Duration::from_secs(retry_after.unwrap_or(1).max(1));
+        let wait = grown.max(asked).min(RATE_WAIT_MAX);
+        c.until = Some(tokio::time::Instant::now() + wait);
+        log::debug!(
+            "team: the server asks to wait {} s (429 number {} in a row)",
+            wait.as_secs(),
+            c.strikes
+        );
+        wait
+    }
+
+    /// An answer that is not a 429: the waits start again from the first.
+    fn settle(&self) {
+        let mut c = self.cooldown.lock().unwrap_or_else(|e| e.into_inner());
+        c.strikes = 0;
+        c.until = None;
+    }
+
+    /// Sends a call, minding the server's 429s: while it asks to wait, a reading in the background fails at once
+    /// without a request; a write, or any call of a gesture (`patiently`), waits and sends again, [`RATE_PATIENCE`]
+    /// in all.
+    async fn send(&self, call: Call) -> Result<Reply, ClientError> {
+        let patient = is_patient() || call.method != Method::Get;
+        let mut waited = Duration::ZERO;
+        loop {
+            if let Some(wait) = self.rate_wait() {
+                if !patient || waited + wait > RATE_PATIENCE {
+                    return Err(rate_limited(wait));
+                }
+                tokio::time::sleep(wait).await;
+                waited += wait;
+                continue;
+            }
+            let reply = self.transport.call(call.clone()).await?;
+            if reply.status != 429 {
+                self.settle();
+                return Ok(reply);
+            }
+            let wait = self.strike(reply.retry_after);
+            if !patient || waited + wait > RATE_PATIENCE {
+                return Ok(reply);
+            }
         }
     }
 
@@ -593,8 +708,7 @@ impl ServerClient {
 
     async fn open_session(&self) -> Result<Session, ClientError> {
         let reply = self
-            .transport
-            .call(cbor_call(
+            .send(cbor_call(
                 Method::Post,
                 "/v1/auth/challenge".into(),
                 &ChallengeRequest {
@@ -617,8 +731,7 @@ impl ServerClient {
             .to_bytes()
             .to_vec();
         let reply = self
-            .transport
-            .call(cbor_call(
+            .send(cbor_call(
                 Method::Post,
                 "/v1/auth/session".into(),
                 &SessionRequest {
@@ -663,7 +776,7 @@ impl ServerClient {
         for attempt in 0..2 {
             let mut c = call.clone();
             c.token = Some(self.token().await?);
-            let reply = self.transport.call(c).await?;
+            let reply = self.send(c).await?;
             if reply.status == 401 && attempt == 0 {
                 self.forget_session().await;
                 continue;
@@ -1601,3 +1714,7 @@ fn file_path(project: &[u8; 16], id: &[u8; 16]) -> String {
         hex::encode(id)
     )
 }
+
+#[cfg(test)]
+#[path = "client_rate_tests.rs"]
+mod rate_tests;

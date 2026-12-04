@@ -359,3 +359,66 @@ pub(super) fn gate_text(
     }
     Ok(())
 }
+
+// ---------- the team's Overseer (OE-4): its instructions come from the team's thread ----------
+
+/// `add_directive` of the team's Overseer: born of an administrator's message of the team's thread (`m-17`), by its
+/// words; written in the thread under the lease of the team.
+pub(super) async fn team_add(
+    core: &Arc<Core>,
+    caller: &Caller,
+    a: AddDirectiveArgs,
+) -> Result<String, ToolError> {
+    let actions = actions_of(&a.actions)?;
+    let project = a
+        .project
+        .as_deref()
+        .filter(|p| !p.trim().is_empty())
+        .map(|p| resolve::project(core, caller, p))
+        .transpose()?;
+    let until = until_of(a.until.as_deref())?;
+    let answer = core
+        .team_overseer_add_directive(
+            caller,
+            &a.message,
+            &a.quote,
+            &a.summary,
+            actions,
+            project.as_ref(),
+            until,
+        )
+        .await?;
+    json(&answer)
+}
+
+/// `revoke_directive` of the team's Overseer, at a member's word in the thread.
+pub(super) async fn team_revoke(
+    core: &Arc<Core>,
+    caller: &Caller,
+    a: RevokeDirectiveArgs,
+) -> Result<String, ToolError> {
+    let actions = a.actions.as_deref().map(actions_of).transpose()?;
+    let directive = a
+        .directive
+        .as_deref()
+        .map(str::trim)
+        .filter(|d| !d.is_empty());
+    let answer = core
+        .team_overseer_revoke(caller, directive, actions)
+        .await?;
+    json(&answer)
+}
+
+/// `list_directives` of the team's Overseer: the instructions of the thread in force.
+pub(super) fn team_list(core: &Core, caller: &Caller) -> Result<String, ToolError> {
+    json(&core.team_overseer_list(caller)?)
+}
+
+/// `undo_action` of the team's Overseer: « Annuler » is the gesture of who asked for the action or an administrator,
+/// in the thread.
+pub(super) fn team_undo() -> Result<String, ToolError> {
+    Err(ToolError::Refused(tr!(
+        "« Annuler » une action de l’Overseer d’équipe se fait dans le fil, par qui l’a demandée ou un administrateur.",
+        "“Undo” of an action of the team’s Overseer is done in the thread, by whoever asked for it or an administrator."
+    )))
+}

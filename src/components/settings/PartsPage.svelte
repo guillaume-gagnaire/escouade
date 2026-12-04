@@ -105,6 +105,10 @@
     gap: 14px;
     padding: 14px 0;
   }
+  /* The first at the top of the page: the room under the title is the window's (ESC-730). */
+  .part:first-child {
+    padding-top: 0;
+  }
   .part + .part {
     border-top: 1px solid rgba(var(--fg-rgb), 0.06);
   }

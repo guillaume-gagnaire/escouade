@@ -184,7 +184,10 @@ export default {
   },
   settings: {
     title: 'Serveurs',
-    empty: 'Aucun serveur. Escouade peut tourner sur un serveur (un VPS) H24, et ce poste le piloter par un tunnel SSH.',
+    listTitle: 'Serveurs de ce poste',
+    emptyTitle: 'Aucun serveur pour l’instant',
+    emptyText:
+      'Un serveur, c’est une machine toujours allumée (un VPS, un poste au bureau) où Escouade tourne H24 : ses agents continuent quand ce poste dort, et tu le pilotes d’ici par un tunnel SSH, comme un espace à part.',
     open: 'Ouvrir',
     current: 'Ouvert',
     connected: 'Connecté',

@@ -60,6 +60,7 @@ import teamProjects from './teamProjects';
 import teamDocs from './teamDocs';
 import teamCosts from './teamCosts';
 import teamAudit from './teamAudit';
+import teamOverseer from './teamOverseer';
 import teamPlugins from './teamPlugins';
 import wizard from './wizard';
 import voice from './voice';
@@ -132,5 +133,6 @@ export const en = defineCatalog({
   teamDocs,
   teamCosts,
   teamAudit,
+  teamOverseer,
   teamPlugins,
 });

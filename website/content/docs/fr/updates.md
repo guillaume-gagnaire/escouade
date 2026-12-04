@@ -141,4 +141,4 @@ Escouade s’appelait « Claude Code Manager ». La mise à jour qui l’a ren
 ## Lire ce qui a changé
 
 - **Dans l’app.** La fenêtre d’une mise à jour prête montre ses notes. Après l’installation, « Voir les nouveautés » ouvre « Nouveautés d’Escouade 1.8.0 ».
-- **Sur GitHub.** Le [journal des versions](https://github.com/guillaume-gagnaire/escouade/blob/main/CHANGELOG.md) liste, version par version, ce qui change. Les notes de chaque release en reprennent la section de la version.
+- **Sur GitHub.** Le [journal des versions](https://github.com/guillaume-gagnaire/escouade/blob/main/CHANGELOG.md) liste, version par version, ce qui change. Les notes de chaque release en reprennent la section de la version. Une bêta a sa propre section, avec ce qui est nouveau depuis la bêta précédente : ses notes ne répètent pas celles d’avant. La version finale les rassemble en une seule, tout ce qu’elle apporte depuis la version stable précédente.

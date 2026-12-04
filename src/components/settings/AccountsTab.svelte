@@ -563,7 +563,7 @@
 </script>
 
 <!-- Always there, empty while every project has an account: a screen reader hears it fill. (Above the groups: between two, it would part their hairline.) -->
-<p class="orphans" class:on={orphans.length > 0} role="status">{orphansText}</p>
+<p class="orphans" class:on={orphans.length > 0} data-quiet={orphans.length > 0 ? undefined : ''} role="status">{orphansText}</p>
 <!-- A project without an account because one is reserved elsewhere (ESC-556): that account, who holds it, and « Partager à nouveau ». -->
 {#each awayRows as r (r.account.id)}
   {@const owners = reservedTo(r.account)}

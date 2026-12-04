@@ -6872,6 +6872,82 @@ pub async fn team_audit_server_key(
     crate::teamauditor::machine_view(core.inner(), &team).await
 }
 
+// ---------- The team's thread and its Overseer (OE-4) ----------
+
+/// The screen « Overseer d'équipe »: the discussion, the actions and their « Annuler », the instructions with their
+/// author, where the Overseer runs and the machines it may run on.
+#[tauri::command]
+pub async fn team_overseer_thread(
+    teams: TeamsState<'_>,
+    team: String,
+) -> Res<crate::teams::OverseerScreen> {
+    teams.overseer_screen(&team).await
+}
+
+/// A message to the team's Overseer, signed by this device: a member's or an administrator's. No tool of the MCP server
+/// writes in the thread in a member's name.
+#[tauri::command]
+pub async fn team_overseer_say(
+    teams: TeamsState<'_>,
+    team: String,
+    text: String,
+    said: Option<bool>,
+    project: Option<String>,
+    by: String,
+) -> Res<crate::teams::OverseerScreen> {
+    // A gesture: a passing 429 of the team's server is waited out (ESC-615).
+    escouade_team::client::patiently(teams.overseer_say(
+        &team,
+        &text,
+        said.unwrap_or(false),
+        project,
+        &by,
+    ))
+    .await
+}
+
+/// « Annuler » an action of the Overseer: its asker or an administrator; the machine does it.
+#[tauri::command]
+pub async fn team_overseer_undo(
+    teams: TeamsState<'_>,
+    team: String,
+    action: String,
+    by: String,
+) -> Res<crate::teams::OverseerScreen> {
+    escouade_team::client::patiently(teams.overseer_undo(&team, &action, &by)).await
+}
+
+/// « Retirer » an instruction: its author or an administrator.
+#[tauri::command]
+pub async fn team_overseer_withdraw(
+    teams: TeamsState<'_>,
+    team: String,
+    directive: String,
+    by: String,
+) -> Res<crate::teams::OverseerScreen> {
+    escouade_team::client::patiently(teams.overseer_withdraw(&team, &directive, &by)).await
+}
+
+/// « Activer l'Overseer d'équipe » on a machine of the team, or « Éteindre » (`machine` None): an administrator's alone.
+#[tauri::command]
+pub async fn team_overseer_switch(
+    teams: TeamsState<'_>,
+    team: String,
+    machine: Option<String>,
+    by: String,
+) -> Res<crate::teams::OverseerScreen> {
+    escouade_team::client::patiently(teams.overseer_switch(&team, machine, &by)).await
+}
+
+/// « Réessayer » after an alarm of the thread.
+#[tauri::command]
+pub async fn team_overseer_retry(
+    teams: TeamsState<'_>,
+    team: String,
+) -> Res<crate::teams::OverseerScreen> {
+    escouade_team::client::patiently(teams.overseer_retry(&team)).await
+}
+
 // ---------- The team's signed .escouade.yml (TS-13) ----------
 
 /// The team's settings as this device read them: the version in force, the history, what waits for this device.

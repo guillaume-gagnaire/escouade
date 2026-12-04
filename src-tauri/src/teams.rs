@@ -622,6 +622,8 @@ pub struct Teams {
     cost_views: Mutex<BTreeMap<String, escouade_team::costs::View>>,
     /// This device's member in each team (hex), as last read.
     cost_members: Mutex<BTreeMap<String, String>>,
+    /// What the live feed told of each team since its last reading in the background (ESC-615).
+    heard: Mutex<team_heard::HeardMap>,
 }
 
 /// Where a reading of a team is told: the team's id (TS-9).
@@ -650,12 +652,18 @@ pub use team_breakers::{
 #[path = "teams_audit.rs"]
 mod team_audit;
 pub use team_audit::AuditScreen;
+#[path = "teams_thread.rs"]
+mod team_thread;
+pub use team_thread::OverseerScreen;
 #[path = "teams_costs.rs"]
 mod team_costs;
 
+#[path = "teams_heard.rs"]
+mod team_heard;
 #[path = "teams_plugins.rs"]
 mod team_plugins;
 pub use team_costs::month_now;
+pub use team_heard::{full_every as heard_full_every, Plan as ReadPlan};
 pub use team_plugins::StoreOf;
 
 impl Teams {
@@ -712,6 +720,7 @@ impl Teams {
             stale: Mutex::default(),
             cost_views: Mutex::default(),
             cost_members: Mutex::default(),
+            heard: Mutex::default(),
         };
         let known = teams.known.lock().clone();
         for k in known {
@@ -1416,6 +1425,32 @@ impl Teams {
 
     /// Reads the team's stream and does an online device's work. Under an alarm, a reading that passes lifts it.
     pub async fn sync(&self, id: &str) -> Result<TeamView, String> {
+        self.sync_with(id, ReadPlan::full()).await
+    }
+
+    /// A reading in the background (the watch, a frame of the live feed): the team's stream, and of the others what
+    /// the live feed named since the last one, everything now and then (`teams_heard.rs`). One that fails reads
+    /// everything next time.
+    pub async fn sync_heard(&self, id: &str) -> Result<TeamView, String> {
+        let plan = self.plan(id);
+        let again = plan.clone();
+        let read = self.sync_with(id, plan).await;
+        // A reading of one of its streams refused by a 429 (the server asks to wait) is logged, not failed: it is read
+        // again with everything else.
+        let cooling = match self.team(id) {
+            Ok(t) => t.lock().await.client().rate_wait().is_some(),
+            Err(_) => false,
+        };
+        let failed =
+            cooling || read.is_err() || self.known(id).is_ok_and(|k| k.last_error.is_some());
+        if failed {
+            self.replan(id, again);
+        }
+        read
+    }
+
+    async fn sync_with(&self, id: &str, plan: ReadPlan) -> Result<TeamView, String> {
+        use escouade_team::{audit, breaker, catalog, costs, plugins, settings};
         let team = self.team(id)?;
         let before = self.view(id).await?;
         let done = {
@@ -1425,19 +1460,31 @@ impl Teams {
                 // The server answered: its circuit breakers first of all (TS-15), so that one set applies before
                 // anything else of the reading.
                 self.touch(id);
-                self.read_breakers(id, &mut t).await;
+                if plan.reads(&breaker::BREAKER_STREAM.0) {
+                    self.read_breakers(id, &mut t).await;
+                }
             } else {
                 self.mark_stale(id);
             }
             match read {
                 Ok(_) => match t.serve(now()).await {
-                    Ok(_) => match sync_projects(&mut t).await {
+                    Ok(_) => match sync_projects(&mut t, &plan).await {
                         Ok(()) => {
-                            self.read_settings(id, &mut t).await;
-                            self.read_catalog(&mut t).await;
-                            self.read_plugins(&mut t).await;
-                            self.read_costs(id, &mut t).await;
-                            self.read_audit(&mut t).await;
+                            if plan.reads(&settings::SETTINGS_STREAM.0) {
+                                self.read_settings(id, &mut t).await;
+                            }
+                            if plan.reads(&catalog::CATALOG_STREAM.0) {
+                                self.read_catalog(&mut t).await;
+                            }
+                            if plan.reads(&plugins::PLUGINS_STREAM.0) {
+                                self.read_plugins(&mut t).await;
+                            }
+                            if plan.reads_any(&[&costs::KEY_STREAM.0, &costs::TOTALS_STREAM.0]) {
+                                self.read_costs(id, &mut t).await;
+                            }
+                            if plan.reads(&audit::KEY_STREAM.0) {
+                                self.read_audit(&mut t).await;
+                            }
                             Ok(())
                         }
                         Err(e) => Err(e),
@@ -1602,7 +1649,7 @@ impl Teams {
             for id in ids {
                 if self.open.lock().contains_key(&id) {
                     self.ensure_live(&id).await;
-                    let _ = self.sync(&id).await;
+                    let _ = self.sync_heard(&id).await;
                 }
             }
             tokio::time::sleep(every).await;
@@ -1631,6 +1678,9 @@ impl Teams {
                     |e: &escouade_team::LiveEvent| matches!(e, escouade_team::LiveEvent::Claim(..));
                 let mut claims = claim(&event);
                 let mut others = !claims;
+                // What the frames say to read again (ESC-615): the streams they name, or everything.
+                let mut told: Vec<team_heard::Told> =
+                    team_heard::told(&event).into_iter().collect();
                 // A burst of frames is read once.
                 for _ in 0..50 {
                     match tokio::time::timeout(Duration::from_millis(100), feed.next()).await {
@@ -1639,11 +1689,15 @@ impl Teams {
                             let c = claim(&e);
                             claims |= c;
                             others |= !c;
+                            told.extend(team_heard::told(&e));
                         }
                         Err(_) => break,
                     }
                 }
                 let Some(teams) = me.upgrade() else { break };
+                for t in told {
+                    teams.hear(&key, t);
+                }
                 if claims {
                     teams.claim_frames.lock().insert(key.clone());
                 }
@@ -1651,7 +1705,7 @@ impl Teams {
                     continue;
                 }
                 if others {
-                    let _ = teams.sync(&key).await;
+                    let _ = teams.sync_heard(&key).await;
                 } else {
                     // Claims alone: nothing to read of the streams, the Kanban reads the claims (TS-6).
                     let sink = teams.on_projects.lock().clone();
@@ -1730,8 +1784,12 @@ pub fn watch_every() -> Duration {
 
 /// Reads the projects of the team this device follows (TS-5) and sends what waits: the copies the window will read
 /// (TS-6). A project kept to members this device is not among is left aside.
-async fn sync_projects(t: &mut Team) -> Result<(), TeamError> {
+async fn sync_projects(t: &mut Team, plan: &ReadPlan) -> Result<(), TeamError> {
     for project in t.projects() {
+        // In the background, a project a frame named alone (`teams_heard.rs`).
+        if !plan.reads(&project.0) {
+            continue;
+        }
         match t.sync_project(project).await {
             Ok(_) | Err(TeamError::NoAccess) | Err(TeamError::NoProject) => {}
             Err(e) => return Err(e),

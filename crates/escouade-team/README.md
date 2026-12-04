@@ -62,6 +62,7 @@ La plus haute époque vue et sa tête vont dans leur propre entrée du trousseau
 ### Le client du serveur
 
 - L'inscription par jeton (`ServerClient::enroll`), le défi signé et la session, renouvelée seule 30 s avant sa fin, ou sur un 401 (le serveur a redémarré).
+- Un 429 du serveur est respecté (ESC-615) : le client attend son `Retry-After`, et plus longtemps à chaque refus de suite (1 s, 2 s, 4 s… 1 min au plus, `RATE_WAIT_MAX`). Pendant cette attente, une lecture de fond échoue sur place, sans requête ; une écriture, et tout appel d'un geste (`client::patiently`), attend et renvoie, 30 s en tout (`RATE_PATIENCE`). Tests : `client_rate_tests.rs` (horloge de tokio arrêtée) et `tests/rate.rs` (contre le vrai serveur).
 - Les flux : l'écriture d'un commit (`append_commit`, refusé en `EpochTaken`) ou d'un message, et la lecture par `since` et page.
 - Les fichiers chiffrés : `Team::put_file` les scelle comme un objet du projet, avant l'envoi.
 - `/v1/live` : il revient seul après une coupure (attente croissante), signe de nouveau quand le serveur ferme la session (4001), et s'arrête à la révocation (4003, ou une connexion refusée). Il dit `Connected` à chaque retour, pour relire les flux depuis leur dernier numéro.
@@ -115,6 +116,10 @@ La plus haute époque vue et sa tête vont dans leur propre entrée du trousseau
 ### Ce qu'écrit l'Overseer d'équipe (OE-3)
 
 `overseer.rs` : `Team::write_leased` (`team/sync.rs`) envoie une opération aussitôt sous le jeton du bail (la file d'envoi d'abord, pour garder l'ordre de la chaîne ; hors ligne, rien) et ne l'applique qu'une fois prise par le serveur : refusée (`stale_token`), rien n'en reste. Dessus : `propose` (un objet `overseer-proposal` du journal du projet : `kind` entrust, review, resume ou setting, `to` un membre ou `admins`, le ticket, ses mots), `create_ticket_leased` (marqué `byOverseer`), `end_proposal`, réservés à une machine de l'équipe. À la lecture, `proposals` ne croit une proposition que si chacun de ses champs a été signé par une machine de l'équipe, et sa réponse (`answer_proposal`, `accepted` ou `declined`) que si le membre visé l'a signée (un administrateur pour `admins`) ; `by_overseer` de même pour la marque d'un ticket. Tests : `tests/leases.rs` (`the_overseer_proposes_under_the_lease_and_only_its_member_answers`).
+
+### Le fil de l'équipe (OE-4)
+
+`thread.rs` : le fil où les membres parlent à l'Overseer d'équipe, un flux de l'équipe à lui (`THREAD_STREAM`, `escouade/threads`). Chaque entrée (`Entry` : l'heure, le nom de qui l'écrit, `Body`) est scellée par la clé de l'équipe de l'époque et signée par l'appareil. `sync` et `view` la lisent en jugeant la signature (`Refused::Unsigned`), le rôle de l'auteur à l'époque de l'entrée (`Writer` : une personne dit (`Say`), annule (`Undo`), retire (`Withdraw`) ; un administrateur seul active (`Switch`) ; une machine répond, agit, consigne, dit son état ; sinon `Refused::NotAllowed`) et la forme (`check`) ; un appareil qui n'est plus dans l'équipe est marqué `revoked`. Une consigne (`Directive`) n'est admise que née d'un message d'un administrateur ; un retrait, que de son auteur, d'un administrateur ou d'une machine. `say`, `undo`, `withdraw`, `switch` (un administrateur) écrivent pour une personne ; `write_leased` pour la machine, sous le jeton du bail. La rupture du flux (retour en arrière, réécriture, fourche) lève une alarme (`retry`). Tests : `tests/thread.rs` (SQLite puis PostgreSQL : signé et répondu sous le bail, forgé par le serveur, rôle sans droit, appareil retiré, jeton dépassé, consignes et retraits).
 
 ### Les rôles du serveur au pas du registre
 

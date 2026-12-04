@@ -348,15 +348,29 @@
   .s-body {
     flex: 1;
     min-height: 0;
-    padding: 0 40px 20px 32px;
+    padding: 20px 40px 20px 32px;
     overflow: auto;
   }
   .inner {
     max-width: 720px;
     container: settings / inline-size;
   }
+  /* The room under the hairline of the title is the window's, the same for every page (Général's, 20 px; ESC-730):
+     whatever a page starts with — a group, an intro, an empty state, a list, a notice — adds none of its own. A group
+     loses the room it keeps above its title, an element its top margin. A page that starts with something not shown yet (a
+     live region still empty, `data-quiet`) is measured from what follows it. A first row that keeps room above itself
+     (a list's, an identity's) drops it in its page. Kept by tests/e2e/settings-gap.spec.ts. */
+  /* The first child shown: one after none but quiet ones (empty, `hidden`, `data-quiet`). */
+  .inner > :global(:not(:empty, [hidden], [data-quiet]):not(:not(:empty, [hidden], [data-quiet]) ~ *)) {
+    margin-top: 0;
+  }
+  .inner > :global(.sg:not(:not(:empty, [hidden], [data-quiet]) ~ *)),
+  /* A first group without a title (« Projet privé »): its first row, the room it keeps above itself. */
+  .inner > :global(.sg:not(:not(:empty, [hidden], [data-quiet]) ~ *) > .sr:first-child) {
+    padding-top: 0;
+  }
   .none {
-    margin: 20px 0 0;
+    margin: 0;
     font-size: 12.5px;
     color: var(--muted);
   }

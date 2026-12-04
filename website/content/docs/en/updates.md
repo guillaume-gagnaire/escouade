@@ -141,4 +141,4 @@ Escouade used to be called “Claude Code Manager”. The update that renamed it
 ## Reading what changed
 
 - **In the app.** The window of a ready update shows its notes. After the installation, “See what’s new” opens “What’s new in Escouade 1.8.0”.
-- **On GitHub.** The [changelog](https://github.com/guillaume-gagnaire/escouade/blob/main/CHANGELOG.md) lists, version by version, what changes. The notes of each release reuse that version’s section.
+- **On GitHub.** The [changelog](https://github.com/guillaume-gagnaire/escouade/blob/main/CHANGELOG.en.md) lists, version by version, what changes. The notes of each release reuse that version’s section. A beta has its own section, with what is new since the previous beta: its notes do not repeat the earlier ones. The final version gathers them into one, everything it brings since the previous stable version.

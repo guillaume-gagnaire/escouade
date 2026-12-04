@@ -840,6 +840,11 @@ impl Core {
         summary: &str,
         result: &std::result::Result<String, ToolError>,
     ) {
+        // The team's Overseer's (OE-4): in the team's thread, with what can be undone of it.
+        if self.team_overseer_calls(caller) {
+            self.team_overseer_record(caller, tool, summary, result);
+            return;
+        }
         if overseer::reads_only(tool) || !self.personal_overseer_calls(caller) {
             return;
         }

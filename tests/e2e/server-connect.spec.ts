@@ -41,7 +41,8 @@ test('connects to a server through an SSH tunnel: pairing, an agent, a cut and b
 
   // Réglages › Serveurs › « Se connecter à un serveur ».
   const settings = await openSettingsPage(page, 'Serveurs');
-  await expect(settings.getByText('Aucun serveur.', { exact: false })).toBeVisible();
+  await expect(settings.getByText(/^Aucun serveur/)).toBeVisible();
+  await shot(page, 'serveurs-vide');
   await settings.getByTestId('servers-connect').click();
   const dialog = page.getByRole('dialog', { name: 'Se connecter à un serveur' });
   await expect(dialog).toBeVisible();

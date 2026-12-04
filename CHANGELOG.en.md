@@ -2,15 +2,23 @@
 
 Escouade's visible changes, version by version, in English. The notes of each GitHub release and the English Discord channel take the section of its version; the French notes, those of the in-app update included, are in [CHANGELOG.md](CHANGELOG.md), which also holds the versions before 1.8.2.
 
-To write an entry: one or two short sentences, for a human reader. What they can now see or do, and why it helps; the details (edge cases, settings, file names, tools, ticket numbers) go in the documentation, not here. Each entry of CHANGELOG.md has its English one here, under the same version and the same heading (`## [Unreleased]` for `## [Non publié]`).
+To write an entry: one or two short sentences, for a human reader. What they can now see or do, and why it helps; the details (edge cases, settings, file names, tools, ticket numbers) go in the documentation, not here. Each entry of CHANGELOG.md has its English one here, under the same version and the same heading (`## [Unreleased]` for `## [Non publié]`). A beta has its own section, made when it goes out by `scripts/version.mjs`, with what came since the one before; the final version gathers them into one.
 
 ## [Unreleased]
 
 - The Escouade server holds too when the machine runs short of memory: it tries again, and a panic or a lack of memory is written to its log. The clones of the team’s projects and the private network’s settings start again a git the system could not start.
+- Each beta now announces only what is new since the previous one, in the update, on GitHub and on Discord; the final version gathers everything it brings. The changelog has a section for each beta of 2.3.
+- Publishing: the release pipeline moves to tauri-action 1.0 and keeps the usual download links in the in-app update; the Macs’ update file now carries the version in its name.
+- Team server: the “Team’s Overseer” screen opens the team’s thread. Anyone writes to the team’s Overseer there; it answers in the thread and shows its actions with “Undo”. Only an administrator gives it a durable instruction, and switches it on on a machine of the team from this screen. The thread can also be read from the phone.
+- Team server: the app asks the team server far less often and respects its “too many requests” refusals. A team behind the same Internet connection is no longer blocked, and taking a ticket or writing to the thread waits a moment instead of failing.
+- Settings › Servers now looks like the other pages: “Connect to a server” on the right of the list’s title, the keychain said under that title, and with no server, a few words on what a server is with the button right beside them. Removing a server is confirmed under its row. And every page of the settings starts at the same distance under its title.
 - Private project, on Windows: Escouade can now set a fenced agent’s system barrier, a Windows deny rule on the other projects and on its own data, and a low integrity label where the agent writes, never locking you out of your folders. It is not applied to launches yet.
 - The app’s and the store’s dependencies are updated (Svelte, Vite, Vitest, jsdom, PDF.js, marked and the rest of the tooling), with nothing to see; Dependabot no longer proposes TypeScript 7 or windows-core 0.63 while the tools that rely on them do not take them.
 - End-to-end tests no longer take your keyboard: no window of the app they open (a space, a page’s window, a notification) comes in front of you or onto your screen, and their child processes no longer open a console.
 - The harness, the model and the effort a supervisor chooses through the MCP follow the policies of the device and of the team, and a private project’s accounts: what is forbidden is refused with who imposes it, as in the window.
+
+## [2.3.0-beta.9] — 2026-12-03
+
 - Azure DevOps: a PR’s view shows its description, commits, files and threads; you comment on a line, reopen a thread and publish your review or an agent’s, remarks on their lines. On GitLab, Bitbucket and Gitea, kept remarks go out together in one comment on the PR, each with its file and line.
 - The mobile app creates a ticket by voice: dictate it, and its title and criteria (“criterion: …”) are written live; read them over, correct them, then “Create in To do” or “Create and start” behind the phone’s lock.
 - Team server: the website’s documentation connects the audit to Splunk, Elastic, Microsoft Sentinel or Datadog, gives the rules that cross-check the server and the audit machine and how to verify an export, and the GDPR record of processing to copy with how to inform the works council. Splunk and Elastic are tried; Sentinel and Datadog remain to be tried.
@@ -19,8 +27,17 @@ To write an entry: one or two short sentences, for a human reader. What they can
 - On the phone, an agent no longer vanishes from the Agents tab: one whose account must sign in again waits for you, with where to do it on the computer, and those stopped or created within the hour stay “Resting”. Creating an agent opens its conversation at once.
 - Private project under Windows: the app ships, signed, `escouade-fence-run.exe`, the launcher that will run a fenced agent and all it starts under a restricted, low-integrity token, the other projects’ folders refused by Windows itself. It is not wired to the agents yet.
 - Server SSH keys: the first key generated is named `id_ed25519`, the one ssh offers by itself. A key of another name is linked to github.com or another host in one click (“Use for…”), and “Test” says why a key is refused: no key offered, or a key offered and refused, with its fingerprint. A refused clone gives the same diagnosis.
+
+## [2.3.0-beta.8] — 2026-11-30
+
 - Title bar: “Editor” and “Workspace” are two buttons, like the Overseer’s. One click opens the view, a second closes it; no menu to open first.
+
+## [2.3.0-beta.7] — 2026-11-29
+
 - Team server: the team’s Overseer has its bounds. The team’s budgets stop it as they stop the autopilot, its costs show under “Team’s machine” and “Team’s Overseer”, and the team’s file bounds its projects, its agents at once, its budget, its models and whether it may approve. The circuit breaker can stop it alone, without touching the members’ agents, and `escouade-server team overseer stop` stops it on the machine.
+
+## [2.3.0-beta.6] — 2026-11-29
+
 - Server mode: `escouade-server --browser` also serves the phone’s app at `/m/`, to install without a store (PWA) from your server’s domain. It pairs by a key of the browser, opens offline on its last state and asks for the phone’s lock before each answer that makes an agent act; notifications stay with the store app.
 - Server mode: a Settings › SSH keys page manages the server’s keys without a terminal. You generate or import a key, copy its public key for GitHub or GitLab, add a host after seeing its fingerprint, write the config by host (jump host, private network) in a form, then test the connection.
 - Server mode and team server: the site’s documentation deploys them on Coolify step by step, from the SSH account reserved for the tunnel on the host to the token that creates the team, with the pairing from the container’s terminal, the harnesses installed from Escouade, what survives a restart and the common errors.
@@ -29,6 +46,13 @@ To write an entry: one or two short sentences, for a human reader. What they can
 - Spaces: this computer or a server is chosen at the top of the window. The machine, first word of the title bar, opens the switcher (`Ctrl+²`): each space, what waits there, `Enter` to go, `Ctrl+Enter` to open it in its own window. The projects bar now only shows the projects of the open space, every tile on the same axis; “Everywhere” stays.
 - Team server: the audit machine sends the team’s security tool (a file, syslog over TLS) what happens in the team, named: members and their devices, enforced settings, circuit breakers, the private store, ticket claims, the stations’ facts; never a title nor a text. Turn it on with `escouade-server team audit` on the machine, or in an administrator’s Settings › Team › Audit; every member sees there that it is on and what goes out, and `escouade-audit verify` cross-checks its export with the server’s.
 - Server mode: a server that cannot start (another one already holds its data folder or its socket, wrong arguments) exits with a code of its own (3, 2), and `install.sh`’s service no longer starts it again in a loop. `install.sh --browser` turns the browser client on (`--no-browser` turns it off) and says which address to open; `install.sh --archive` installs a local archive, its SHA-256 and signature checked.
+
+## [2.3.0-beta.5] — 2026-11-29
+
+No visible change since the previous version.
+
+## [2.3.0-beta.4] — 2026-11-29
+
 - Server mode: in a server’s space, Settings › Accounts and harnesses gives the install command of the server’s system, no longer your computer’s (a Windows computer no longer offers `irm … | iex` to a Linux server). The “Install” button runs it on the server after a confirmation that shows the command and its plugin; its output scrolls, the harness is read again, a failure shows its output. A harness put in `~/.local/bin` or `~/.npm-global/bin` on the server is found with no setting.
 - From the mobile app, the “+” makes a project on a server, by cloning a repository (its progress followed, the app tells you when it is ready) or from one of its folders, and starts an agent with its first message, typed or dictated, and a file attached; never in Bypass mode.
 - Team server: the team’s Overseer runs on a machine of the team (`escouade-server team overseer`), on its own accounts and Haiku by default. It launches what you entrust to the machine from a ticket’s card, and proposes the rest in your “Your turn” box; it approves or pushes nothing without an administrator’s instruction, and never a ticket a member holds.
@@ -40,6 +64,17 @@ To write an entry: one or two short sentences, for a human reader. What they can
 - Server mode: installed by `install.sh`, your server listens on a Unix socket that is its user’s alone, no longer on a port every account of the machine reaches. Escouade finds it over SSH and opens its tunnel there; if the SSH server refuses forwards to a socket, it says so and offers the fallback to a port (`install.sh --port`).
 - Server mode: `escouade-server --browser` (or `ESCOUADE_SERVER_BROWSER=1`) serves Escouade’s interface to a browser, on the API’s port, through your SSH tunnel or behind a proxy in https. Off by default; the page is inside the program, with the window’s security policy. Signing in from that page comes next.
 - On the phone, “Your turn” shows everything waiting for you in your spaces, ordered as the desktop’s box, and you answer on the spot: the whole command before “Allow” and the phone’s lock, a question, a plan, a choice and its renders, a PDF. You read a conversation there and send a message, dictated or with a photo; cut off, the phone keeps what it knew, dated, and never answers from a stale screen.
+
+## [2.3.0-beta.3] — 2026-11-28
+
+No visible change since the previous version.
+
+## [2.3.0-beta.2] — 2026-11-28
+
+No visible change since the previous version.
+
+## [2.3.0-beta.1] — 2026-11-28
+
 - Settings › Phone: a UDP port typed and not applied yet is no longer wiped when you switch another setting of the page (STUN, Tailscale) meanwhile.
 - The 2.2’s browsers driven by agents, their pages, the Workspace and the window of what’s new come into 2.3. On a server without a window, an agent is told there is no browser nor page; the menu’s “Editor” entry and the Workspace’s workflows follow their switches in Settings › Features.
 - Private network: `escouade-server` opens, when you ask it to (`--connector-listen`), an entry apart for a company’s connectors, which speaks their protocol alone and never the remote API. `escouade-server connector pair NAME` gives the 8-letter code (10 minutes, once) the IT department types on its machine, `connectors` shows their state and version, `connectors remove` removes one and closes its channel; the policy `servers.privateNetwork` denies it.
@@ -55,11 +90,15 @@ To write an entry: one or two short sentences, for a human reader. What they can
 - Security: behind a proxy, your server refuses a request that comes under two names at once (two `Host` or `Origin` headers, or an address that names another), so that the proxy and the server always read the same one.
 - Team server: a machine of the team, in server mode, enrolls under a role of service, neither a member nor an administrator. An administrator shows a code in “Machines of the team”, the machine types it (`escouade-server team pair`); it reads and writes the projects opened to it and takes tickets, and can never sign a member, a role, a setting, a circuit breaker or a private plugin.
 - Security: on the team server, a member can no longer skew the team’s costs or put their spending in someone else’s name, nor give your agents an instruction through the memory: a teammate’s memory kept by them alone comes as data, with its author. The team’s machine takes on its own only the agents an administrator passes, without overwriting one of your branches, and the “auto” mode a team imposes waits for your consent in “Your turn”.
+- Security: trusting a project for its language servers no longer covers what its agent writes. In an agent’s worktree, a program of that worktree or a server that runs code (rust-analyzer, TypeScript, gopls) asks for your trust again for that worktree, with the program’s path.
+- Security: an editor extension that is turned off, or that the allowed list refuses, is no longer served at all. The list your team imposes holds in all your views, and Open VSX’s signing key is now written into Escouade instead of being read from it; its redirects stay on its side.
+- Security: a branch or repository name made of dots (`..`) can no longer turn a request to the code hosts toward another route of their API. And signing a team plugin first says that your device is about to compile your teammate’s plugin.
 - Security: phone access no longer takes an operator’s address (a 4G key, a shared connection) for Tailscale’s, and serves on Tailscale only if you turn it on. Settings › Phone says whom your computer asks for its public address (STUN, at Cloudflare and Google) and lets you turn it off; on the phone, another app can no longer shut Escouade out by opening silent connections.
 - Security: on the team server, a team can no longer stop the others from signing in, nor a stranger hold connections open by trickling their requests; connections are capped, and a new device’s short code grows to 10 characters, much harder to find. Keep the server behind its proxy (Caddy, Traefik) if it can be reached from the Internet.
 - Security: `escouade-server update` never goes back to an older version unless you name it (`--to X.Y.Z --downgrade`), takes the newest of the channels with `--beta`, and refuses a signed archive served under another version’s name. The server started by hand keeps its data folder and its log to its own user, and the Docker image stands on pinned bases.
 - Security: on the team server, a member or a hijacked agent can no longer freeze the team or a project with an invalid commit. Every device passes it, an administrator voids it and sees who posted it on the team’s card, then removes the member and changes the keys as usual; only administrators commit, but for a member’s own devices.
 - Security: the Overseer now grants an agent nothing but reading files of its project or its worktree. A command, a write, the network stay yours: it leaves the request in “Your turn” with what it recommends. And it reads only its own folder, the projects and their spec, never a harness’s credentials nor a key.
+- Security: a device no longer joins a team on its invitation link alone. The guest and whoever invites them see six words, which they compare out loud before “The words are the same”; different words refuse the request, cancel the invitation and warn the administrators: a leaked link no longer lets in whoever found it.
 - Security: behind a TLS proxy, each client of your server counts its failed tries apart (`--trust-proxy`), and wrong pairing codes from elsewhere never block the one you type on the machine or through SSH. Through Tailscale, only the phone app opens the API, no longer a web page of another machine.
 - Security: a ticket of a team Kanban that a teammate wrote and that is assigned to you waits for your go-ahead: neither the autopilot, the Overseer nor your agents start it before you accept it, on its card or in the “Your turn” box. The card says who wrote its text and who assigned it, and a text a teammate changes after your go-ahead asks again.
 - Security: whoever hosts a team server can unfreeze a team or a project blocked by an unreadable entry, with `escouade-team-server drop-entry`. They see the entry, confirm, and the database keeps who removed it, when and its digest, never its content; the devices read on instead of taking it for a rollback, and the administrators see it on the team’s card.

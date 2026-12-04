@@ -2077,6 +2077,12 @@ const PHONE_COMMANDS: &[&str] = &[
     "subagent_transcript",
     "subscribe",
     "task_output",
+    // The screen « Overseer d’équipe » (OE-4).
+    "team_overseer_retry",
+    "team_overseer_say",
+    "team_overseer_thread",
+    "team_overseer_undo",
+    "team_overseer_withdraw",
     "ticket_approve",
     "ticket_create",
     "ticket_images",
