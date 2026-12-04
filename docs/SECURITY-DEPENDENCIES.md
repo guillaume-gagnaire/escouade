@@ -22,6 +22,9 @@ dès sa fusion.
 
 ## zip 4.6.1, par tauri-plugin-updater (ESC-517, 2026-11-17)
 
+**Clos le 2026-12-03 (ESC-43)** : `tauri-plugin-updater` 2.14.1 passe à zip 9 ; zip 4 a quitté `Cargo.lock` et les
+ignores sont retirés de `deny.toml` et `src-tauri/.cargo/audit.toml`. L'analyse ci-dessous reste pour l'historique.
+
 Avis : RUSTSEC-2026-0367, 0368, 0369, 0429 (`ZipArchive::extract`), 0545 (entrées AES), 0548 (`ZipStreamReader`). Tous
 corrigés en zip ≥ 9 (≥ 9.0.5 pour 0548).
 

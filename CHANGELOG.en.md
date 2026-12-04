@@ -6,6 +6,7 @@ To write an entry: one or two short sentences, for a human reader. What they can
 
 ## [Unreleased]
 
+- The app moves to Tauri 2.13 and its updater to 2.14, which checks an update’s signature again right before installing it. On Linux, it follows Tauri’s new GTK stack, and the browsers’ pages are placed there by Tauri itself.
 - Team server: the app knows each member of the team, their name, their role and their devices (desktop, phone or server) with the day each was last seen, and an administrator changes a role. The last administrator keeps theirs, and the app says why. The Team page will show it.
 - Dependencies up to date: ONNX Runtime for Rust (ort 2.0.0-rc.15), which gives the local voice its speech and computes the memory’s vectors, and the fixes of rmcp, hyper, zip and others. On Linux and Intel Macs, the local voice still loads the ONNX Runtime 1.23.2 shipped with the app.
 - Team server: sharing a project with the team takes one gesture in the core. A preview gives the address read from the remotes, what goes, how many members there are and what stops it; then the four steps run one after the other and resume where they stopped. The window’s “Share” button follows.

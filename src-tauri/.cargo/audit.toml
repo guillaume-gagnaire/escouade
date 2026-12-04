@@ -4,13 +4,6 @@
 # together: an ignore leaves with the dependency that carries it.
 [advisories]
 ignore = [
-    # zip 4.6.1 (tauri-plugin-updater 2.13.1, Windows): the reasons are deny.toml's.
-    "RUSTSEC-2026-0367",
-    "RUSTSEC-2026-0368",
-    "RUSTSEC-2026-0369",
-    "RUSTSEC-2026-0429",
-    "RUSTSEC-2026-0545",
-    "RUSTSEC-2026-0548",
     # crypto-bigint 0.5.5 (P-256/P-384/K-256 of openmls_rust_crypto, never used by the team's suite 0x0003): deny.toml's.
     "RUSTSEC-2026-0387",
     # curve25519-dalek 4.1.3 (AVX-512 backend, compiled only by a nightly rustc): deny.toml's.
@@ -23,6 +16,6 @@ ignore = [
 ]
 
 # The warnings it still prints, none failing it: the unmaintained crates deny.toml ignores with their reasons (chrono,
-# paste, proc-macro-error and proc-macro-error2, ttf-parser, zbus_names, zvariant, zvariant_derive), and glib 0.18's
-# « unsound » RUSTSEC-2024-0429 (glib::VariantStrIter, which the app's code never names: its glib is tauri's gtk3 on Linux; fixed in
-# glib 0.20, which gtk 0.18 does not take). heapless 0.8 (RUSTSEC-2026-0580/0581/0582) left with smoltcp 0.14.
+# paste, proc-macro-error2, ttf-parser, zbus_names, zvariant, zvariant_derive). glib 0.18's « unsound » RUSTSEC-2024-0429 left
+# with Tauri 2.13 (glib 0.22), zip 4's advisories with tauri-plugin-updater 2.14.1 (zip 9), heapless 0.8
+# (RUSTSEC-2026-0580/0581/0582) with smoltcp 0.14.
