@@ -181,7 +181,10 @@ export default defineZone('servers', {
   },
   settings: {
     title: 'Servers',
-    empty: 'No server. Escouade can run on a server (a VPS) around the clock, and this computer drive it through an SSH tunnel.',
+    listTitle: 'This computer’s servers',
+    emptyTitle: 'No server yet',
+    emptyText:
+      'A server is an always-on machine (a VPS, a computer at the office) where Escouade runs around the clock: its agents keep working while this computer sleeps, and you drive it from here through an SSH tunnel, as a space of its own.',
     open: 'Open',
     current: 'Open',
     connected: 'Connected',

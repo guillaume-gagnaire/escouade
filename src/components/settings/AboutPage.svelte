@@ -52,7 +52,8 @@
     display: flex;
     align-items: center;
     gap: 14px;
-    padding: 22px 0 18px;
+    /* At the top of the page: the room under the title is the window's (ESC-730). */
+    padding: 0 0 18px;
   }
   .about-id img {
     width: 44px;

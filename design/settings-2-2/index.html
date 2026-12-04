@@ -707,10 +707,14 @@
         flex: 1;
         min-height: 0;
         overflow: hidden;
-        padding: 0 40px 20px 32px;
+        padding: 20px 40px 20px 32px;
       }
       .a-body > .inner {
         max-width: 720px;
+      }
+      /* The room under the title is the window's, 20 px for every page (ESC-730): a first group adds none. */
+      .a-body > .inner > .sg:first-child {
+        padding-top: 0;
       }
 
       /* ---------- Direction B: the home of the settings ---------- */

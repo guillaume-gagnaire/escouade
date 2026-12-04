@@ -85,8 +85,9 @@
   .part {
     padding: 26px 0 2px;
   }
+  /* At the top of the page: the room under the title is the window's (ESC-730). */
   .part:first-child {
-    padding-top: 6px;
+    padding-top: 0;
   }
   :global(.sg) + .part {
     margin-top: 14px;

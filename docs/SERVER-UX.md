@@ -32,7 +32,7 @@ Les demandes de l'utilisateur : « lancer Escouade sur un serveur VPS et utilise
 5. **L'appairage**, la première fois : « Sur le serveur, lance `escouade-server pair` » (copiable), ou « le lancer d'ici par SSH » (S4) ; le code de 8 caractères ; le nom de l'espace (pris de l'alias SSH, « Travail ») et le nom de ce poste vu du serveur (« DESKTOP-7QK2 · Windows »). Capture `*-connexion`.
 6. **L'espace** s'ouvre, vide la première fois : « Nouveau projet » y propose de cloner un dépôt ou de choisir un dossier **du serveur** (§ 4). Capture `*-projet`.
 7. **Tous les jours** : passer d'un espace à l'autre (§ 5), recevoir les notifications de tous les espaces avec leur nom en tête, voir la connexion tomber et reprendre sans rien perdre (`*-coupure`), revenir sur ce poste d'un clic.
-8. **Gérer** : Réglages › Serveurs (ce que ce poste connaît, leurs états, les retirer ; `x-etats`) ; Réglages de l'espace › Appareils (les appareils appairés au serveur, en retirer un, créer un code ; `*-appareils`).
+8. **Gérer** : Réglages › Serveurs (ce que ce poste connaît, leurs états, les retirer ; `x-etats`), en groupe des réglages de la direction A (ESC-730) : « Serveurs de ce poste », la note du trousseau sous le titre, « Se connecter à un serveur » à droite du titre ; sans serveur, ce qu'est un serveur et le bouton à côté du texte ; « Retirer » demande sous la rangée du serveur ; Réglages de l'espace › Appareils (les appareils appairés au serveur, en retirer un, créer un code ; `*-appareils`).
 9. **Retirer un serveur de ce poste** : oublie son jeton et sa connexion ici, et demande au serveur de révoquer ce poste s'il est joignable ; les agents du serveur continuent (S15).
 
 ## 3. La connexion et ses états
