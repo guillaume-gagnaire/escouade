@@ -315,8 +315,9 @@ async fn no_path_of_the_core_panics_when_what_git_prints_is_cut() {
     core_fails(Failing::Cut).await;
 }
 
-#[tokio::test]
-async fn a_git_that_did_not_start_is_run_again_and_answers() {
+/// A git that did not start the first time (the fake git's `once`): a read and a command that writes
+/// are both run again, and answer.
+async fn did_not_start_once() {
     let dir = test_dir("gitfail-once");
     let (repo, _) = repo_with_everything(&dir);
     let marker = dir.join("not-started-once");
@@ -333,6 +334,15 @@ async fn a_git_that_did_not_start_is_run_again_and_answers() {
     std::fs::remove_file(&marker).unwrap();
     g::run_hooks(&repo, &["add", "-A"]).await.unwrap();
     assert!(marker.exists());
+}
+
+#[tokio::test]
+async fn a_git_that_did_not_start_is_run_again_and_answers() {
+    // Only Windows tells a process that did not start by its exit status (0xc0000142): elsewhere the
+    // fake git's code is cut to 8 bits and reads as git's own failure, never run again.
+    if cfg!(windows) {
+        did_not_start_once().await;
+    }
     // Out of memory to commit (0xc000012d) halfway: a read is run again, a write is not.
     let failed = |code: u32| {
         Ok(std::process::Output {
