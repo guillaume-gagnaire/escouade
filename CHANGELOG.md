@@ -4,7 +4,7 @@ Les changements visibles d'Escouade, version par version. Les notes de la mise �
 
 Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. Ce qu'il voit ou peut faire de nouveau, et pourquoi c'est utile ; le détail (cas limites, réglages, noms de fichiers, outils, numéros de ticket) va dans la documentation, pas ici. Chaque entrée a sa traduction anglaise dans CHANGELOG.en.md, sous la même version et le même titre (`## [Unreleased]` pour `## [Non publié]`) : un test de la CI refuse une version sans elle.
 
-## [Non publié]
+## [2.2.22] — 2026-12-04
 
 - Sécurité : DOMPurify, qui assainit le HTML des messages, passe en 3.5.1 et corrige une faille de gravité haute de son option `SAFE_FOR_TEMPLATES` (qu’Escouade n’emploie pas).
 - Site et dépôt : une page « Contributeurs » et une section du README remercient celles et ceux qui ont aidé Escouade, avec leur photo, leur profil GitHub et ce qu’ils ont apporté.
