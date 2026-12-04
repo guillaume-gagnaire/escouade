@@ -420,6 +420,24 @@ impl DataDir {
         self.0.join("fence").join(format!("{name}.json"))
     }
 
+    /// The temporary folder of an agent under the Windows barrier (`TEMP`, `TMP`; WB-3, ESC-709): its own, labeled
+    /// « bas » (`barrier`). One whose id is not a name of its own (`is_agent_folder_id`) never names another's.
+    pub fn agent_temp(&self, agent_id: &str) -> PathBuf {
+        let own = is_agent_folder_id(agent_id);
+        self.agent_temps().join(if own { agent_id } else { "_" })
+    }
+
+    /// The folder of the agents' temporary folders (`agent_temp`).
+    pub fn agent_temps(&self) -> PathBuf {
+        self.0.join("agent-temp")
+    }
+
+    /// The register of what the Windows barrier posed on the disk (`barrier::Register`), for its removal (WB-5): in a
+    /// folder of its own, refused to every agent.
+    pub fn barrier_register(&self) -> PathBuf {
+        self.0.join("barrier").join("posed.json")
+    }
+
     /// The settings an agent refused Escouade's tools is started with (`--settings`): Escouade's
     /// server kept out of it, whatever config declares it (`Engine::refusal`).
     pub fn mcp_refusal_file(&self) -> PathBuf {

@@ -518,3 +518,63 @@ async fn real_fence() {
     h.core.archive_agent(&id, true).await.ok();
     h.core.stop_for_good();
 }
+
+/// The Windows barrier of an agent (WB-3), through the core: none with no private project; the
+/// private projects' folders and Escouade's state refused to the public set, the other projects'
+/// to the private one's; where the agent writes labeled « bas »; refused on the user's own
+/// harness folder (W4: a low `~/.claude` would take an agent's hook into the user's own CLI).
+#[tokio::test]
+async fn the_windows_barrier_of_an_agent_comes_from_its_fence_and_never_labels_the_users_harness() {
+    use escouade_model::barrier::{self, Reason, Refusal, Scope, PUBLIC_SID};
+    let h = harness("wb3-barrier");
+    let (open, open_dir) = project_in(&h, "open", false).await;
+    let a = h.core.create_agent(&open.id, None).await.unwrap().meta.id;
+    assert!(h.core.agent_barrier(&a).unwrap().is_empty());
+
+    let (vault, vault_dir) = project_in(&h, "vault", true).await;
+    // On the Principal (the user's own `~/.claude`): refused, the reason said.
+    let err = h.core.agent_barrier(&a).unwrap_err();
+    let refusal = err
+        .downcast_ref::<Refusal>()
+        .expect("a refusal of the barrier");
+    assert_eq!(refusal.reason, Reason::UserHarness, "{refusal}");
+
+    // On an account of its own: the barrier of the public set.
+    let work = work_account(&h, EngineId::CLAUDE, crate::core_tests::fake_cli());
+    let b = agent_of(&h, &open.id, EngineId::CLAUDE).await;
+    let bar = h.core.agent_barrier(&b).unwrap();
+    assert_eq!(bar.sid, PUBLIC_SID);
+    assert!(bar.refuses(&vault_dir.join("secret.txt")), "{bar:#?}");
+    assert!(bar.refuses(&h.core.data.state_file()), "{bar:#?}");
+    assert!(!bar.refuses(&open_dir.join("README.md")), "{bar:#?}");
+    assert!(
+        !bar.refuses(&h.core.data.agent_temp(&b).join("x")),
+        "{bar:#?}"
+    );
+    let data_root = h.core.data.root().to_path_buf();
+    assert!(bar
+        .deny
+        .iter()
+        .any(|d| d.path == data_root && d.scope == Scope::Files));
+    assert!(bar
+        .deny
+        .iter()
+        .any(|d| Some(d.path.as_path()) == h.core.data.barrier_register().parent() && d.make));
+    for place in [open_dir.clone(), h.core.data.agent_temp(&b), work.clone()] {
+        assert!(
+            bar.low.contains(&place),
+            "{} {:?}",
+            place.display(),
+            bar.low
+        );
+    }
+
+    // An agent of the private project: its own set, the other project refused.
+    let c = agent_of(&h, &vault.id, EngineId::CLAUDE).await;
+    let bar = h.core.agent_barrier(&c).unwrap();
+    assert_eq!(bar.sid, barrier::set_sid(&vault.id, true));
+    assert_ne!(bar.sid, PUBLIC_SID);
+    assert!(bar.refuses(&open_dir.join("README.md")), "{bar:#?}");
+    assert!(!bar.refuses(&vault_dir.join("secret.txt")), "{bar:#?}");
+    h.core.stop_for_good();
+}

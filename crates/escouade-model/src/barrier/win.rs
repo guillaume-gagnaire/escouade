@@ -1,0 +1,1043 @@
+//! La pose de la barrière sous Windows (WB-3) : les ACE de refus, les ACE de lecture et l'étiquette « bas », par l'API
+//! (`icacls` refuse un SID qu'il ne sait pas nommer), avec ce qui la précède et ce qui la suit.
+//!
+//! - **Avant** (`pose`, rien n'est changé tant qu'un chemin ne passe pas) : le volume de chaque chemin garde des ACL et
+//!   n'est pas un partage réseau, et le dossier est à l'utilisateur (W3, `check_volume`, `check_owner`).
+//! - **L'ACE de refus** d'un chemin refusé (`deny`) : `FILE_ALL_ACCESS` refusé au SID de l'ensemble, héritée, **avec
+//!   une ACE `OWNER RIGHTS` (`S-1-3-4`) qui accorde le contrôle total au propriétaire**. Sans elle, le propriétaire (le
+//!   SID de l'utilisateur, que le jeton de l'agent garde dans ses deux passes) reçoit de Windows `READ_CONTROL` et
+//!   `WRITE_DAC` avant toute ACE de refus : sur un dossier étiqueté « bas » (le worktree d'un agent d'un autre
+//!   ensemble), l'agent retirerait l'ACE qui le vise, puis lirait tout (essayé le 2026-12-03 avec le lanceur de WB-1 :
+//!   « RETIRE », puis le secret lu). Avec elle, les droits du propriétaire passent par les ACE, et le refus de
+//!   l'ensemble vient avant : l'agent ne lit plus le descripteur ni ne l'écrit (erreur 5), l'utilisateur garde tout.
+//!   Sur un dossier de niveau moyen, l'étiquette suffisait déjà (`WRITE_DAC` est une écriture vers le haut).
+//! - **La propagation** à ce qui est dessous (`TreeSetNamedSecurityInfoW`) appelle `progress` à chaque objet : un dépôt
+//!   et ses `node_modules` disent leur avancée. Un sous-dossier dont l'héritage est coupé (`SE_DACL_PROTECTED`) ne la
+//!   reçoit pas : il reçoit la sienne, et le registre le note.
+//! - **Jamais l'utilisateur dehors** : avant de poser une ACE de refus, `AccessCheck` du jeton de l'utilisateur sur le
+//!   descripteur qu'elle donnerait dit qu'il garde au moins ce qu'il a, et le SID refusé n'est pas dans son jeton ;
+//!   sinon elle n'est pas posée. Après coup, ce serait trop tard : l'ACE refuse aussi `WRITE_DAC`, donc son retrait
+//!   (essayé : un dossier de test fermé à son propre utilisateur ne s'ouvre plus qu'en administrateur).
+//! - **Après** : avec un jeton comme celui de l'agent (restreint, faible intégrité, le SID de l'ensemble, comme WB-2),
+//!   `AccessCheck` dit que le chemin lui est bien refusé ; sinon, c'est un refus.
+//!
+//! Idempotente : ce qui est déjà posé ne l'est pas deux fois, et le registre ne prend pas de ligne de plus.
+
+use std::ffi::{c_void, OsStr, OsString};
+use std::io;
+use std::os::windows::ffi::{OsStrExt, OsStringExt};
+use std::path::{Path, PathBuf};
+
+use windows_sys::Win32::Foundation::{LocalFree, ERROR_SUCCESS};
+use windows_sys::Win32::Security::Authorization::{
+    ConvertSecurityDescriptorToStringSecurityDescriptorW, ConvertSidToStringSidW,
+    ConvertStringSecurityDescriptorToSecurityDescriptorW, GetNamedSecurityInfoW,
+    ProgressCancelOperation, ProgressInvokeEveryObject, SetEntriesInAclW, SetNamedSecurityInfoW,
+    TreeSetNamedSecurityInfoW, DENY_ACCESS, EXPLICIT_ACCESS_W, GRANT_ACCESS, NO_MULTIPLE_TRUSTEE,
+    PROG_INVOKE_SETTING, SE_FILE_OBJECT, TREE_SEC_INFO_SET, TRUSTEE_IS_SID, TRUSTEE_IS_UNKNOWN,
+    TRUSTEE_W,
+};
+use windows_sys::Win32::Security::{
+    AccessCheck, AclSizeInformation, GetAce, GetAclInformation, GetSecurityDescriptorControl,
+    GetSecurityDescriptorDacl, GetSecurityDescriptorGroup, GetSecurityDescriptorOwner,
+    GetSecurityDescriptorSacl, InitializeSecurityDescriptor, SetSecurityDescriptorDacl,
+    SetSecurityDescriptorGroup, SetSecurityDescriptorOwner, SetSecurityDescriptorSacl, ACE_HEADER,
+    ACL, ACL_SIZE_INFORMATION, DACL_SECURITY_INFORMATION, GENERIC_MAPPING,
+    GROUP_SECURITY_INFORMATION, LABEL_SECURITY_INFORMATION, OBJECT_SECURITY_INFORMATION,
+    OWNER_SECURITY_INFORMATION, PRIVILEGE_SET, PSECURITY_DESCRIPTOR, PSID, SECURITY_DESCRIPTOR,
+    TOKEN_DUPLICATE, TOKEN_QUERY,
+};
+use windows_sys::Win32::Storage::FileSystem::{
+    GetDriveTypeW, GetVolumeInformationW, GetVolumePathNameW,
+};
+
+use escouade_winfence::config::FenceConfig;
+pub use escouade_winfence::sid::{Sid, Token};
+
+use super::{Barrier, Posed, Reason, Refusal, Register, Scope};
+
+/// Ce qui est refusé à l'ensemble : tout (`FILE_ALL_ACCESS`), `Modify` et `WRITE_DAC`, `WRITE_OWNER` compris.
+pub const DENY_MASK: u32 = FULL_CONTROL;
+/// `FILE_ALL_ACCESS` : ce que `OWNER RIGHTS` accorde au propriétaire.
+pub const FULL_CONTROL: u32 = 0x001F_01FF;
+/// Ce qu'une ACE de lecture accorde : lire et exécuter (`FILE_GENERIC_READ | FILE_GENERIC_EXECUTE`).
+pub const READ_MASK: u32 = 0x0012_00A9;
+/// `OWNER RIGHTS` : les droits du propriétaire, quand une ACE le nomme, au lieu de ceux que Windows lui donne seul.
+pub const OWNER_RIGHTS: &str = "S-1-3-4";
+/// Le niveau d'intégrité « bas ».
+pub use escouade_winfence::token::LOW_INTEGRITY;
+/// L'étiquette « bas » d'un dossier, héritée : pas d'écriture d'en dessous.
+const LOW_LABEL_DIR: &str = "S:(ML;OICI;NW;;;LW)";
+const LOW_LABEL_FILE: &str = "S:(ML;;NW;;;LW)";
+
+const ACCESS_ALLOWED_ACE_TYPE: u8 = 0;
+const ACCESS_DENIED_ACE_TYPE: u8 = 1;
+const SYSTEM_MANDATORY_LABEL_ACE_TYPE: u8 = 0x11;
+pub(crate) const OBJECT_INHERIT_ACE: u8 = 0x1;
+pub(crate) const CONTAINER_INHERIT_ACE: u8 = 0x2;
+const NO_PROPAGATE_INHERIT_ACE: u8 = 0x4;
+const INHERIT_ONLY_ACE: u8 = 0x8;
+const INHERITED_ACE: u8 = 0x10;
+const SE_DACL_PROTECTED: u16 = 0x1000;
+const MAXIMUM_ALLOWED: u32 = 0x0200_0000;
+const FILE_PERSISTENT_ACLS: u32 = 0x8;
+const DRIVE_REMOTE: u32 = 4;
+/// `FILE_READ_DATA` (`FILE_LIST_DIRECTORY` d'un dossier).
+pub const FILE_READ_DATA: u32 = 0x1;
+/// `FILE_WRITE_DATA` (`FILE_ADD_FILE` d'un dossier).
+pub const FILE_WRITE_DATA: u32 = 0x2;
+/// `WRITE_DAC`.
+pub const WRITE_DAC: u32 = 0x0004_0000;
+const FILE_MAPPING: GENERIC_MAPPING = GENERIC_MAPPING {
+    GenericRead: 0x0012_0089,
+    GenericWrite: 0x0012_0116,
+    GenericExecute: 0x0012_00A0,
+    GenericAll: 0x001F_01FF,
+};
+
+fn wide(s: impl AsRef<OsStr>) -> Vec<u16> {
+    s.as_ref().encode_wide().chain(std::iter::once(0)).collect()
+}
+
+/// # Safety
+/// `p` est nul ou montre une chaîne terminée par un zéro.
+unsafe fn from_wide_ptr(p: *const u16) -> String {
+    if p.is_null() {
+        return String::new();
+    }
+    let mut n = 0;
+    while *p.add(n) != 0 {
+        n += 1;
+    }
+    OsString::from_wide(std::slice::from_raw_parts(p, n))
+        .to_string_lossy()
+        .into_owned()
+}
+
+fn last_error(what: &str) -> io::Error {
+    let e = io::Error::last_os_error();
+    io::Error::new(e.kind(), format!("{what}: {e}"))
+}
+
+fn win32_error(what: &str, code: u32) -> io::Error {
+    let e = io::Error::from_raw_os_error(code as i32);
+    io::Error::new(e.kind(), format!("{what}: {e}"))
+}
+
+/// Une mémoire rendue par `LocalAlloc` (un SDDL, un descripteur, une ACL), libérée à la fin.
+pub(crate) struct Local(pub(crate) *mut c_void);
+
+impl Drop for Local {
+    fn drop(&mut self) {
+        if !self.0.is_null() {
+            // SAFETY: rendue par Windows avec LocalAlloc.
+            unsafe { LocalFree(self.0 as _) };
+        }
+    }
+}
+
+/// Le texte du SID que `p` montre.
+///
+/// # Safety
+/// `p` montre un SID valide.
+unsafe fn sid_text(p: PSID) -> String {
+    let mut s = std::ptr::null_mut();
+    if ConvertSidToStringSidW(p, &mut s) == 0 {
+        return String::new();
+    }
+    let _s = Local(s as _);
+    from_wide_ptr(s)
+}
+
+/// Une erreur de la crate du lanceur (WB-2), en `io::Error`.
+fn of_winfence(e: impl std::fmt::Display) -> io::Error {
+    io::Error::other(e.to_string())
+}
+
+/// Lit un SID de son texte.
+fn parse_sid(text: &str) -> io::Result<Sid> {
+    Sid::parse(text).map_err(of_winfence)
+}
+
+/// Le SID de l'utilisateur.
+pub fn current_user() -> io::Result<Sid> {
+    escouade_winfence::sid::own_token()
+        .and_then(|t| t.user())
+        .map_err(of_winfence)
+}
+
+/// Le jeton de l'utilisateur, pour `AccessCheck` (une copie d'emprunt du jeton du processus).
+pub fn user_token() -> io::Result<Token> {
+    Token::own(TOKEN_QUERY | TOKEN_DUPLICATE)
+        .and_then(|t| t.impersonation())
+        .map_err(of_winfence)
+}
+
+/// Le jeton d'un agent de l'ensemble `set`, tel que le lanceur de WB-2 le dérive (`escouade_winfence::token`, la
+/// même configuration que celle qu'Escouade lui écrit), en copie d'emprunt pour `AccessCheck` : il ne lance rien.
+pub fn agent_token(set: &Sid) -> io::Result<Token> {
+    use escouade_winfence::token;
+    let own = token::launcher_token().map_err(of_winfence)?;
+    let user = own.user().map_err(of_winfence)?.to_string();
+    let logon = own.logon().map_err(of_winfence)?.to_string();
+    let config = FenceConfig::new(&user, &logon, &set.to_string());
+    let (sids, set) = token::sids_of(&own, &config).map_err(of_winfence)?;
+    token::derive(&own, &sids, &set)
+        .map_err(of_winfence)?
+        .impersonation()
+        .map_err(of_winfence)
+}
+
+/// Le descripteur de sécurité d'un chemin.
+pub(crate) struct Descriptor {
+    pub(crate) sd: Local,
+}
+
+impl Descriptor {
+    pub(crate) fn read(path: &Path, info: OBJECT_SECURITY_INFORMATION) -> io::Result<Descriptor> {
+        let w = wide(path);
+        let mut sd: PSECURITY_DESCRIPTOR = std::ptr::null_mut();
+        // SAFETY: `w` est terminé par un zéro ; `sd` est libéré par `Local`.
+        let r = unsafe {
+            GetNamedSecurityInfoW(
+                w.as_ptr(),
+                SE_FILE_OBJECT,
+                info,
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+                &mut sd,
+            )
+        };
+        if r != ERROR_SUCCESS {
+            return Err(win32_error(&format!("security of {}", path.display()), r));
+        }
+        Ok(Descriptor { sd: Local(sd) })
+    }
+
+    pub(crate) fn dacl(&self) -> *mut ACL {
+        let (mut present, mut defaulted) = (0, 0);
+        let mut dacl: *mut ACL = std::ptr::null_mut();
+        // SAFETY: un descripteur valide.
+        unsafe { GetSecurityDescriptorDacl(self.sd.0, &mut present, &mut dacl, &mut defaulted) };
+        if present == 0 {
+            std::ptr::null_mut()
+        } else {
+            dacl
+        }
+    }
+
+    fn sacl(&self) -> *mut ACL {
+        let (mut present, mut defaulted) = (0, 0);
+        let mut sacl: *mut ACL = std::ptr::null_mut();
+        // SAFETY: un descripteur valide.
+        unsafe { GetSecurityDescriptorSacl(self.sd.0, &mut present, &mut sacl, &mut defaulted) };
+        if present == 0 {
+            std::ptr::null_mut()
+        } else {
+            sacl
+        }
+    }
+
+    fn owner(&self) -> Option<Sid> {
+        let mut owner: PSID = std::ptr::null_mut();
+        let mut defaulted = 0;
+        // SAFETY: un descripteur valide ; le SID rendu vit avec lui, copié aussitôt.
+        unsafe {
+            GetSecurityDescriptorOwner(self.sd.0, &mut owner, &mut defaulted);
+            (!owner.is_null()).then(|| Sid::copy(owner))
+        }
+    }
+
+    fn protected(&self) -> bool {
+        let mut control = 0u16;
+        let mut revision = 0u32;
+        // SAFETY: un descripteur valide.
+        unsafe { GetSecurityDescriptorControl(self.sd.0, &mut control, &mut revision) };
+        control & SE_DACL_PROTECTED != 0
+    }
+
+    fn sddl(&self, info: OBJECT_SECURITY_INFORMATION) -> String {
+        let mut s = std::ptr::null_mut();
+        // SAFETY: un descripteur valide ; `s` est libéré par `Local`.
+        unsafe {
+            if ConvertSecurityDescriptorToStringSecurityDescriptorW(
+                self.sd.0,
+                1,
+                info,
+                &mut s,
+                std::ptr::null_mut(),
+            ) == 0
+            {
+                return String::new();
+            }
+            let _s = Local(s as _);
+            from_wide_ptr(s)
+        }
+    }
+}
+
+/// Une ACE d'une ACL, lue.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Ace {
+    pub kind: u8,
+    pub flags: u8,
+    pub mask: u32,
+    pub sid: String,
+}
+
+impl Ace {
+    pub fn inherited(&self) -> bool {
+        self.flags & INHERITED_ACE != 0
+    }
+}
+
+/// Les ACE de `acl` (une ACE d'accès, de refus ou d'étiquette : même forme, le masque puis le SID).
+fn aces_of(acl: *mut ACL) -> Vec<Ace> {
+    if acl.is_null() {
+        return Vec::new();
+    }
+    let mut info = ACL_SIZE_INFORMATION {
+        AceCount: 0,
+        AclBytesInUse: 0,
+        AclBytesFree: 0,
+    };
+    // SAFETY: une ACL valide ; chaque ACE lue est dans sa mémoire.
+    unsafe {
+        if GetAclInformation(
+            acl,
+            &mut info as *mut _ as _,
+            std::mem::size_of::<ACL_SIZE_INFORMATION>() as u32,
+            AclSizeInformation,
+        ) == 0
+        {
+            return Vec::new();
+        }
+        (0..info.AceCount)
+            .filter_map(|i| {
+                let mut p: *mut c_void = std::ptr::null_mut();
+                if GetAce(acl, i, &mut p) == 0 {
+                    return None;
+                }
+                let header = &*(p as *const ACE_HEADER);
+                let kind = header.AceType;
+                if !matches!(
+                    kind,
+                    ACCESS_ALLOWED_ACE_TYPE
+                        | ACCESS_DENIED_ACE_TYPE
+                        | SYSTEM_MANDATORY_LABEL_ACE_TYPE
+                ) {
+                    return Some(Ace {
+                        kind,
+                        flags: header.AceFlags,
+                        mask: 0,
+                        sid: String::new(),
+                    });
+                }
+                let body = (p as *const u8).add(std::mem::size_of::<ACE_HEADER>());
+                let mask = std::ptr::read_unaligned(body as *const u32);
+                let sid = body.add(4) as PSID;
+                Some(Ace {
+                    kind,
+                    flags: header.AceFlags,
+                    mask,
+                    sid: sid_text(sid),
+                })
+            })
+            .collect()
+    }
+}
+
+/// Les ACE du DACL de `path`.
+pub fn aces(path: &Path) -> io::Result<Vec<Ace>> {
+    let d = Descriptor::read(path, DACL_SECURITY_INFORMATION)?;
+    Ok(aces_of(d.dacl()))
+}
+
+/// L'étiquette d'intégrité de `path`, en SDDL (`S:(ML;OICI;NW;;;LW)`) ; None sans étiquette.
+pub fn label(path: &Path) -> io::Result<Option<String>> {
+    let d = Descriptor::read(path, LABEL_SECURITY_INFORMATION)?;
+    let s = d.sddl(LABEL_SECURITY_INFORMATION);
+    Ok((!s.trim().is_empty() && s.contains("(ML;")).then_some(s))
+}
+
+/// Si `path` est étiqueté « bas » (par une étiquette à lui ou héritée).
+pub fn is_low(path: &Path) -> io::Result<bool> {
+    let d = Descriptor::read(path, LABEL_SECURITY_INFORMATION)?;
+    Ok(aces_of(d.sacl()).iter().any(|a| {
+        a.kind == SYSTEM_MANDATORY_LABEL_ACE_TYPE && a.sid == LOW_INTEGRITY && a.mask & 1 != 0
+    }))
+}
+
+/// Le descripteur de `path` en SDDL (DACL et étiquette), pour lire ou montrer.
+pub fn sddl(path: &Path) -> io::Result<String> {
+    let info = DACL_SECURITY_INFORMATION | LABEL_SECURITY_INFORMATION;
+    Ok(Descriptor::read(path, info)?.sddl(info))
+}
+
+/// Les drapeaux d'héritage d'une ACE posée sur `path` pour `scope`.
+fn inheritance(scope: Scope, dir: bool) -> u8 {
+    match (scope, dir) {
+        (_, false) => 0,
+        (Scope::Tree, true) => OBJECT_INHERIT_ACE | CONTAINER_INHERIT_ACE,
+        (Scope::Files, true) => OBJECT_INHERIT_ACE | NO_PROPAGATE_INHERIT_ACE | INHERIT_ONLY_ACE,
+    }
+}
+
+/// Ce que Windows accorde à `token` sur `path` (`MAXIMUM_ALLOWED`), étiquette et deux passes d'un jeton restreint
+/// comprises.
+pub fn granted(path: &Path, token: &Token) -> io::Result<u32> {
+    let d = Descriptor::read(path, FULL_INFO)?;
+    granted_by(d.sd.0, token)
+}
+
+/// Ce qu'une ACE lit d'un descripteur pour `AccessCheck` : propriétaire, groupe, DACL, étiquette.
+const FULL_INFO: OBJECT_SECURITY_INFORMATION = OWNER_SECURITY_INFORMATION
+    | GROUP_SECURITY_INFORMATION
+    | DACL_SECURITY_INFORMATION
+    | LABEL_SECURITY_INFORMATION;
+
+/// Ce que Windows accorderait à `token` sous le DACL `dacl` à la place de celui de `d` (le reste de `d` gardé) : de
+/// quoi juger une règle avant de la poser.
+pub(crate) fn granted_with(d: &Descriptor, dacl: *mut ACL, token: &Token) -> io::Result<u32> {
+    // SAFETY: un descripteur absolu à nous, qui montre le propriétaire, le groupe et l'étiquette de `d` et `dacl`,
+    // tous vivants jusqu'à la fin de l'appel.
+    unsafe {
+        let mut sd: SECURITY_DESCRIPTOR = std::mem::zeroed();
+        let psd = &mut sd as *mut SECURITY_DESCRIPTOR as PSECURITY_DESCRIPTOR;
+        if InitializeSecurityDescriptor(psd, 1) == 0 {
+            return Err(last_error("InitializeSecurityDescriptor"));
+        }
+        let (mut owner, mut group): (PSID, PSID) = (std::ptr::null_mut(), std::ptr::null_mut());
+        let mut defaulted = 0;
+        GetSecurityDescriptorOwner(d.sd.0, &mut owner, &mut defaulted);
+        GetSecurityDescriptorGroup(d.sd.0, &mut group, &mut defaulted);
+        SetSecurityDescriptorOwner(psd, owner, 0);
+        SetSecurityDescriptorGroup(psd, group, 0);
+        SetSecurityDescriptorDacl(psd, 1, dacl, 0);
+        let sacl = d.sacl();
+        if !sacl.is_null() {
+            SetSecurityDescriptorSacl(psd, 1, sacl, 0);
+        }
+        granted_by(psd, token)
+    }
+}
+
+/// Si `token` porte `sid`, comme utilisateur ou comme groupe (même « refus seulement » : une ACE de refus le vise).
+pub fn token_holds(token: &Token, sid: &Sid) -> io::Result<bool> {
+    token.holds(sid).map_err(of_winfence)
+}
+
+/// `AccessCheck` de `token` sur le descripteur `sd`, pour tout ce qu'il accorde.
+fn granted_by(sd: PSECURITY_DESCRIPTOR, token: &Token) -> io::Result<u32> {
+    let mut privileges = vec![0u64; 8];
+    let mut privileges_len = (privileges.len() * 8) as u32;
+    let mut granted = 0u32;
+    let mut status = 0;
+    // SAFETY: un descripteur et un jeton d'emprunt valides ; les tampons ont leur taille.
+    let ok = unsafe {
+        AccessCheck(
+            sd,
+            token.handle(),
+            MAXIMUM_ALLOWED,
+            &FILE_MAPPING,
+            privileges.as_mut_ptr() as *mut PRIVILEGE_SET,
+            &mut privileges_len,
+            &mut granted,
+            &mut status,
+        )
+    };
+    if ok == 0 {
+        return Err(last_error("AccessCheck"));
+    }
+    Ok(if status == 0 { 0 } else { granted })
+}
+
+/// Le plus proche chemin qui existe, de `path` vers sa racine.
+fn existing(path: &Path) -> Option<&Path> {
+    path.ancestors().find(|p| p.exists())
+}
+
+/// W3 : le volume de `path` (ou du plus proche dossier au-dessus qui existe) garde-t-il des ACL, et n'est-il pas un
+/// partage réseau ? Le chemin est suivi jusqu'à sa cible (une jonction vers un partage est un partage).
+pub fn check_volume(path: &Path) -> Result<(), Reason> {
+    let Some(at) = existing(path) else {
+        return Err(Reason::Unreadable {
+            error: "no folder".into(),
+        });
+    };
+    let target = std::fs::canonicalize(at).unwrap_or_else(|_| at.to_path_buf());
+    let w = wide(&target);
+    let mut root = vec![0u16; 1024];
+    // SAFETY: `w` est terminé par un zéro ; `root` a sa taille.
+    if unsafe { GetVolumePathNameW(w.as_ptr(), root.as_mut_ptr(), root.len() as u32) } == 0 {
+        return Err(Reason::Unreadable {
+            error: io::Error::last_os_error().to_string(),
+        });
+    }
+    // SAFETY: `root` est terminé par un zéro.
+    let remote = unsafe { GetDriveTypeW(root.as_ptr()) } == DRIVE_REMOTE
+        || target.to_string_lossy().starts_with(r"\\?\UNC\");
+    let mut flags = 0u32;
+    let mut fs = vec![0u16; 64];
+    // SAFETY: `root` est terminé par un zéro ; les tampons ont leur taille.
+    let ok = unsafe {
+        GetVolumeInformationW(
+            root.as_ptr(),
+            std::ptr::null_mut(),
+            0,
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+            &mut flags,
+            fs.as_mut_ptr(),
+            fs.len() as u32,
+        )
+    };
+    if ok == 0 && !remote {
+        return Err(Reason::Unreadable {
+            error: io::Error::last_os_error().to_string(),
+        });
+    }
+    // SAFETY: `fs` est terminé par un zéro.
+    let fs = unsafe { from_wide_ptr(fs.as_ptr()) };
+    match super::volume_reason(remote, flags & FILE_PERSISTENT_ACLS != 0, &fs) {
+        Some(r) => Err(r),
+        None => Ok(()),
+    }
+}
+
+/// W3 : `path` est-il à l'utilisateur ? Sinon, sa règle n'est pas à lui de poser ni de retirer.
+pub fn check_owner(path: &Path, user: &Sid) -> Result<(), Reason> {
+    let d = Descriptor::read(path, OWNER_SECURITY_INFORMATION).map_err(|e| Reason::AceRefused {
+        error: e.to_string(),
+    })?;
+    match d.owner() {
+        Some(o) if o == *user => Ok(()),
+        Some(o) => Err(Reason::OtherOwner {
+            owner: o.to_string(),
+        }),
+        None => Err(Reason::OtherOwner {
+            owner: String::new(),
+        }),
+    }
+}
+
+/// L'avancée d'une pose : `done` objets sur `total` (compté avant) sous `path`.
+#[derive(Debug, Clone)]
+pub struct Progress<'a> {
+    pub path: &'a Path,
+    pub done: u64,
+    pub total: u64,
+}
+
+/// Ce que compte la marche d'un dossier avant sa pose : ses objets, et ses sous-dossiers à l'héritage coupé.
+struct Walk {
+    total: u64,
+    protected: Vec<PathBuf>,
+}
+
+/// Compte ce qui est sous `root` (sans suivre les liens ni les jonctions), et relève les sous-dossiers dont le DACL ne
+/// reçoit pas l'héritage.
+fn walk(root: &Path) -> Walk {
+    let mut w = Walk {
+        total: 1,
+        protected: Vec::new(),
+    };
+    let mut stack = vec![root.to_path_buf()];
+    while let Some(dir) = stack.pop() {
+        let Ok(it) = std::fs::read_dir(&dir) else {
+            continue;
+        };
+        for e in it.flatten() {
+            w.total += 1;
+            let Ok(t) = e.file_type() else { continue };
+            if t.is_dir() && !t.is_symlink() {
+                let p = e.path();
+                if Descriptor::read(&p, DACL_SECURITY_INFORMATION).is_ok_and(|d| d.protected()) {
+                    w.protected.push(p.clone());
+                }
+                stack.push(p);
+            }
+        }
+    }
+    w
+}
+
+/// Ce que suit le rappel de `TreeSetNamedSecurityInfoW`.
+struct Track<'a, 'b> {
+    path: &'a Path,
+    done: u64,
+    total: u64,
+    failed: Vec<(String, u32)>,
+    progress: &'a mut (dyn FnMut(&Progress<'_>) + 'b),
+    panicked: bool,
+}
+
+unsafe extern "system" fn on_object(
+    name: *const u16,
+    status: u32,
+    invoke: *mut PROG_INVOKE_SETTING,
+    args: *const c_void,
+    _set: windows_sys::core::BOOL,
+) {
+    // SAFETY: `args` est le `Track` que `tree_set` a donné, vivant pendant l'appel.
+    let t = &mut *(args as *mut Track<'_, '_>);
+    t.done += 1;
+    if status != 0 {
+        t.failed.push((from_wide_ptr(name), status));
+    }
+    let p = Progress {
+        path: t.path,
+        done: t.done,
+        total: t.total.max(t.done),
+    };
+    let progress = &mut t.progress;
+    if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| (progress)(&p))).is_err() {
+        t.panicked = true;
+        *invoke = ProgressCancelOperation;
+    }
+}
+
+/// Pose le DACL `dacl` ou le SACL `sacl` (`info`) sur `path` et propage l'héritage à ce qui est dessous, avec l'avancée.
+pub(crate) fn tree_set(
+    path: &Path,
+    info: OBJECT_SECURITY_INFORMATION,
+    dacl: *const ACL,
+    sacl: *const ACL,
+    total: u64,
+    progress: &mut dyn FnMut(&Progress<'_>),
+) -> Result<(), String> {
+    let w = wide(path);
+    if !path.is_dir() {
+        // SAFETY: les ACL vivent jusqu'à la fin de l'appel.
+        let r = unsafe {
+            SetNamedSecurityInfoW(
+                w.as_ptr(),
+                SE_FILE_OBJECT,
+                info,
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+                dacl,
+                sacl,
+            )
+        };
+        progress(&Progress {
+            path,
+            done: 1,
+            total: 1,
+        });
+        return if r == ERROR_SUCCESS {
+            Ok(())
+        } else {
+            Err(io::Error::from_raw_os_error(r as i32).to_string())
+        };
+    }
+    let mut track = Track {
+        path,
+        done: 0,
+        total,
+        failed: Vec::new(),
+        progress,
+        panicked: false,
+    };
+    // SAFETY: les ACL et `track` vivent jusqu'à la fin de l'appel, qui rappelle `on_object` sur ce fil.
+    let r = unsafe {
+        TreeSetNamedSecurityInfoW(
+            w.as_ptr(),
+            SE_FILE_OBJECT,
+            info,
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+            dacl,
+            sacl,
+            TREE_SEC_INFO_SET,
+            Some(on_object),
+            ProgressInvokeEveryObject,
+            &mut track as *mut Track<'_, '_> as *const c_void,
+        )
+    };
+    if track.panicked {
+        return Err("interrupted".into());
+    }
+    if r != ERROR_SUCCESS {
+        return Err(io::Error::from_raw_os_error(r as i32).to_string());
+    }
+    match track.failed.first() {
+        None => Ok(()),
+        Some((name, code)) => Err(format!(
+            "{} object(s), first {name}: {}",
+            track.failed.len(),
+            io::Error::from_raw_os_error(*code as i32)
+        )),
+    }
+}
+
+/// Une ACE à ajouter par `SetEntriesInAclW`.
+pub(crate) fn entry(sid: &Sid, mask: u32, mode: i32, flags: u8) -> EXPLICIT_ACCESS_W {
+    EXPLICIT_ACCESS_W {
+        grfAccessPermissions: mask,
+        grfAccessMode: mode,
+        grfInheritance: flags as u32,
+        Trustee: TRUSTEE_W {
+            pMultipleTrustee: std::ptr::null_mut(),
+            MultipleTrusteeOperation: NO_MULTIPLE_TRUSTEE,
+            TrusteeForm: TRUSTEE_IS_SID,
+            TrusteeType: TRUSTEE_IS_UNKNOWN,
+            ptstrName: sid.as_psid() as _,
+        },
+    }
+}
+
+/// `old` avec `entries` ajoutées, dans l'ordre que Windows veut.
+pub(crate) fn with_entries(old: *mut ACL, entries: &[EXPLICIT_ACCESS_W]) -> io::Result<Local> {
+    let mut new: *mut ACL = std::ptr::null_mut();
+    // SAFETY: `entries` et les SID qu'elles montrent vivent jusqu'à la fin de l'appel ; `new` est libéré par `Local`.
+    let r = unsafe { SetEntriesInAclW(entries.len() as u32, entries.as_ptr(), old, &mut new) };
+    if r != ERROR_SUCCESS {
+        return Err(win32_error("SetEntriesInAcl", r));
+    }
+    Ok(Local(new as _))
+}
+
+/// Ce qu'une pose a fait sur un chemin.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Applied {
+    /// Le descripteur a changé (faux : c'était déjà posé).
+    pub changed: bool,
+    /// L'ACE `OWNER RIGHTS` est d'Escouade (posée maintenant) : le retrait l'ôtera.
+    pub owner_rights: bool,
+    /// Les sous-dossiers à l'héritage coupé qui ont reçu leur propre refus, et si leur `OWNER RIGHTS` est d'Escouade.
+    pub protected: Vec<(PathBuf, bool)>,
+}
+
+/// Si `aces` porte déjà le refus de `sid` pour `flags`, et une ACE `OWNER RIGHTS` à lui (pas héritée).
+fn deny_state(aces: &[Ace], sid: &str, flags: u8) -> (bool, bool) {
+    let denied = aces.iter().any(|a| {
+        a.kind == ACCESS_DENIED_ACE_TYPE
+            && !a.inherited()
+            && a.sid == sid
+            && a.flags & !INHERITED_ACE == flags
+            && a.mask & DENY_MASK == DENY_MASK
+    });
+    let owner = aces
+        .iter()
+        .any(|a| a.kind == ACCESS_ALLOWED_ACE_TYPE && !a.inherited() && a.sid == OWNER_RIGHTS);
+    (denied, owner)
+}
+
+/// Pose le refus de `set` sur `path` pour `scope`, et `OWNER RIGHTS` avec lui s'il n'y en a pas, propagés à ce qui
+/// est dessous ; puis vérifie que l'ensemble est refusé. **Jamais une règle qui fermerait le dossier à l'utilisateur**
+/// : elle est jugée avant d'être posée (`AccessCheck` du jeton de l'utilisateur sur le descripteur qu'elle donnerait,
+/// et `set` absent de son jeton), car une fois posée, son refus de `WRITE_DAC` empêcherait de la retirer. Ne vérifie
+/// pas que `set` est un SID d'ensemble : `pose` le fait.
+pub fn deny(
+    path: &Path,
+    set: &Sid,
+    scope: Scope,
+    user: &Token,
+    agent: Option<&Token>,
+    progress: &mut dyn FnMut(&Progress<'_>),
+) -> Result<Applied, Reason> {
+    let refused = |e: String| Reason::AceRefused { error: e };
+    let dir = path.is_dir();
+    let flags = inheritance(scope, dir);
+    let d = Descriptor::read(path, FULL_INFO).map_err(|e| refused(e.to_string()))?;
+    let list = aces_of(d.dacl());
+    let sid = set.to_string();
+    let (denied, owner_before) = deny_state(&list, &sid, flags);
+    if denied {
+        return Ok(Applied {
+            changed: false,
+            owner_rights: false,
+            protected: Vec::new(),
+        });
+    }
+    if token_holds(user, set).map_err(|e| refused(e.to_string()))? {
+        return Err(refused(format!(
+            "the user's token holds {sid}: the rule would close the folder to the user, not set"
+        )));
+    }
+    let owner = Sid::parse(OWNER_RIGHTS).map_err(refused)?;
+    let mut entries = vec![entry(set, DENY_MASK, DENY_ACCESS, flags)];
+    if !owner_before {
+        entries.push(entry(&owner, FULL_CONTROL, GRANT_ACCESS, flags));
+    }
+    let new = with_entries(d.dacl(), &entries).map_err(|e| refused(e.to_string()))?;
+    // Avant de poser : l'utilisateur garde au moins ce qu'il a.
+    let before = granted_by(d.sd.0, user).map_err(|e| refused(e.to_string()))?;
+    let after = granted_with(&d, new.0 as *mut ACL, user).map_err(|e| refused(e.to_string()))?;
+    if after & before != before {
+        return Err(refused(format!(
+            "the user would lose access ({before:#x} → {after:#x}): rule not set"
+        )));
+    }
+    let walked = if dir && scope == Scope::Tree {
+        walk(path)
+    } else {
+        Walk {
+            total: 1,
+            protected: Vec::new(),
+        }
+    };
+    tree_set(
+        path,
+        DACL_SECURITY_INFORMATION,
+        new.0 as *const ACL,
+        std::ptr::null(),
+        walked.total,
+        progress,
+    )
+    .map_err(refused)?;
+    // Les sous-dossiers à l'héritage coupé reçoivent leur propre refus.
+    let mut protected = Vec::new();
+    for p in &walked.protected {
+        let a = deny(p, set, Scope::Tree, user, agent, &mut |_| {})?;
+        protected.push((p.clone(), a.owner_rights));
+        protected.extend(a.protected);
+    }
+    if let Some(agent) = agent {
+        let probe = match scope {
+            Scope::Tree => Some(path.to_path_buf()),
+            // Un fichier du dossier, s'il y en a un.
+            Scope::Files => std::fs::read_dir(path)
+                .ok()
+                .and_then(|it| it.flatten().map(|e| e.path()).find(|p| p.is_file())),
+        };
+        if let Some(probe) = probe {
+            let g = granted(&probe, agent).map_err(|e| refused(e.to_string()))?;
+            if g & (FILE_READ_DATA | FILE_WRITE_DATA | WRITE_DAC) != 0 {
+                return Err(refused(format!(
+                    "the rule doesn't hold on {} ({g:#x})",
+                    probe.display()
+                )));
+            }
+        }
+    }
+    Ok(Applied {
+        changed: true,
+        owner_rights: !owner_before,
+        protected,
+    })
+}
+
+/// Accorde la lecture de `path` (un fichier d'un dossier refusé) à `set`, par une ACE à lui, avant celles héritées.
+pub fn allow_read(path: &Path, set: &Sid) -> Result<bool, Reason> {
+    let refused = |e: String| Reason::AceRefused { error: e };
+    let d =
+        Descriptor::read(path, DACL_SECURITY_INFORMATION).map_err(|e| refused(e.to_string()))?;
+    let sid = set.to_string();
+    let has = aces_of(d.dacl()).iter().any(|a| {
+        a.kind == ACCESS_ALLOWED_ACE_TYPE
+            && !a.inherited()
+            && a.sid == sid
+            && a.mask & READ_MASK == READ_MASK
+    });
+    if has {
+        return Ok(false);
+    }
+    let new = with_entries(d.dacl(), &[entry(set, READ_MASK, GRANT_ACCESS, 0)])
+        .map_err(|e| refused(e.to_string()))?;
+    tree_set(
+        path,
+        DACL_SECURITY_INFORMATION,
+        new.0 as *const ACL,
+        std::ptr::null(),
+        1,
+        &mut |_| {},
+    )
+    .map_err(refused)?;
+    Ok(true)
+}
+
+/// Pose l'étiquette « bas » sur `path` et ce qui est dessous. Rend l'étiquette d'avant (son SDDL) quand il change ;
+/// None quand il était déjà « bas ».
+pub fn label_low(
+    path: &Path,
+    progress: &mut dyn FnMut(&Progress<'_>),
+) -> Result<Option<Option<String>>, Reason> {
+    let refused = |e: String| Reason::AceRefused { error: e };
+    if is_low(path).map_err(|e| refused(e.to_string()))? {
+        return Ok(None);
+    }
+    let was = label(path).map_err(|e| refused(e.to_string()))?;
+    let dir = path.is_dir();
+    let w = wide(if dir { LOW_LABEL_DIR } else { LOW_LABEL_FILE });
+    let mut sd: PSECURITY_DESCRIPTOR = std::ptr::null_mut();
+    // SAFETY: `w` est terminé par un zéro ; `sd` est libéré par `Local`.
+    if unsafe {
+        ConvertStringSecurityDescriptorToSecurityDescriptorW(
+            w.as_ptr(),
+            1,
+            &mut sd,
+            std::ptr::null_mut(),
+        )
+    } == 0
+    {
+        return Err(refused(io::Error::last_os_error().to_string()));
+    }
+    let sd = Descriptor { sd: Local(sd) };
+    let total = if dir { walk(path).total } else { 1 };
+    tree_set(
+        path,
+        LABEL_SECURITY_INFORMATION,
+        std::ptr::null(),
+        sd.sacl() as *const ACL,
+        total,
+        progress,
+    )
+    .map_err(refused)?;
+    Ok(Some(was))
+}
+
+/// Ce qu'a fait une pose (`pose`).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Report {
+    /// Les chemins dont le descripteur a changé.
+    pub changed: Vec<PathBuf>,
+    /// Ceux qui l'avaient déjà.
+    pub kept: Vec<PathBuf>,
+    /// Les chemins refusés qui n'existent pas encore : la prochaine pose les prendra (un dossier né sous un chemin
+    /// refusé reçoit l'héritage).
+    pub absent: Vec<PathBuf>,
+}
+
+fn now_ms() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0)
+}
+
+/// Une pose à la fois, dans ce processus : le registre est lu, complété et écrit sous ce verrou.
+static POSING: parking_lot::Mutex<()> = parking_lot::Mutex::new(());
+
+/// Pose la barrière `b` (W8 : à l'allumage de « Projet privé », sans accord à part ; WB-4 l'appelle avant chaque
+/// lancement), et note ce qu'elle pose dans le registre `register` avant de le poser. Rien n'est posé tant qu'un chemin
+/// ne passe pas les contrôles de W3. `progress` dit l'avancée de chaque chemin.
+pub fn pose(
+    b: &Barrier,
+    register: &Path,
+    progress: &mut dyn FnMut(&Progress<'_>),
+) -> Result<Report, Refusal> {
+    let mut report = Report::default();
+    if b.is_empty() {
+        return Ok(report);
+    }
+    let fail = |path: &Path, e: io::Error| {
+        Refusal::new(
+            path,
+            Reason::AceRefused {
+                error: e.to_string(),
+            },
+        )
+    };
+    // Jamais un SID que porterait un compte, ou le jeton de l'utilisateur : seul un SID d'ensemble est refusé.
+    if !super::is_set_sid(&b.sid) {
+        return Err(Refusal::new(
+            PathBuf::new(),
+            Reason::AceRefused {
+                error: format!("{} is not a set's SID", b.sid),
+            },
+        ));
+    }
+    let set = parse_sid(&b.sid).map_err(|e| fail(Path::new(""), e))?;
+    let user_sid = current_user().map_err(|e| fail(Path::new(""), e))?;
+
+    // W3 d'abord, sur tout : rien n'est posé si un chemin ne peut pas la tenir.
+    let all = b
+        .deny
+        .iter()
+        .map(|d| &d.path)
+        .chain(b.readable.iter())
+        .chain(b.low.iter());
+    for p in all {
+        check_volume(p).map_err(|r| Refusal::new(p.clone(), r))?;
+        if p.exists() {
+            check_owner(p, &user_sid).map_err(|r| Refusal::new(p.clone(), r))?;
+        }
+    }
+
+    let _one = POSING.lock();
+    let mut reg = Register::load(register).map_err(|e| fail(register, e))?;
+    let user = user_token().map_err(|e| fail(Path::new(""), e))?;
+    let agent = agent_token(&set).map_err(|e| fail(Path::new(""), e))?;
+
+    for d in &b.deny {
+        if !d.path.exists() {
+            if d.make {
+                std::fs::create_dir_all(&d.path).map_err(|e| fail(&d.path, e))?;
+            } else {
+                report.absent.push(d.path.clone());
+                continue;
+            }
+        }
+        // Noté avant d'être posé : une pose interrompue est dans le registre.
+        let owner_before = aces(&d.path)
+            .map(|a| deny_state(&a, &b.sid, inheritance(d.scope, d.path.is_dir())).1)
+            .unwrap_or(true);
+        reg.record(Posed::Deny {
+            path: d.path.clone(),
+            sid: b.sid.clone(),
+            scope: d.scope,
+            owner_rights: !owner_before,
+            at: now_ms(),
+        });
+        reg.save(register).map_err(|e| fail(register, e))?;
+        let applied = deny(&d.path, &set, d.scope, &user, Some(&agent), progress)
+            .map_err(|r| Refusal::new(d.path.clone(), r))?;
+        for (p, owner_rights) in &applied.protected {
+            reg.record(Posed::Deny {
+                path: p.clone(),
+                sid: b.sid.clone(),
+                scope: Scope::Tree,
+                owner_rights: *owner_rights,
+                at: now_ms(),
+            });
+        }
+        if !applied.protected.is_empty() {
+            reg.save(register).map_err(|e| fail(register, e))?;
+        }
+        if applied.changed {
+            report.changed.push(d.path.clone());
+        } else {
+            report.kept.push(d.path.clone());
+        }
+    }
+    for r in &b.readable {
+        if !r.exists() {
+            report.absent.push(r.clone());
+            continue;
+        }
+        reg.record(Posed::Read {
+            path: r.clone(),
+            sid: b.sid.clone(),
+            at: now_ms(),
+        });
+        reg.save(register).map_err(|e| fail(register, e))?;
+        let changed = allow_read(r, &set).map_err(|why| Refusal::new(r.clone(), why))?;
+        if changed {
+            report.changed.push(r.clone());
+        } else {
+            report.kept.push(r.clone());
+        }
+    }
+    for l in &b.low {
+        std::fs::create_dir_all(l).map_err(|e| fail(l, e))?;
+        let low_before = is_low(l).map_err(|e| fail(l, e))?;
+        if !low_before {
+            let was = label(l).map_err(|e| fail(l, e))?;
+            reg.record(Posed::Low {
+                path: l.clone(),
+                was,
+                at: now_ms(),
+            });
+            reg.save(register).map_err(|e| fail(register, e))?;
+        }
+        match label_low(l, progress).map_err(|r| Refusal::new(l.clone(), r))? {
+            Some(_) => report.changed.push(l.clone()),
+            None => report.kept.push(l.clone()),
+        }
+    }
+    Ok(report)
+}

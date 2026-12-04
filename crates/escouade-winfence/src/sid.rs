@@ -3,9 +3,9 @@
 use windows_sys::Win32::Foundation::{CloseHandle, LocalFree, HANDLE};
 use windows_sys::Win32::Security::Authorization::{ConvertSidToStringSidW, ConvertStringSidToSidW};
 use windows_sys::Win32::Security::{
-    CopySid, GetLengthSid, GetTokenInformation, IsTokenRestricted, TokenGroups,
-    TokenIntegrityLevel, TokenUser, PSID, TOKEN_GROUPS, TOKEN_INFORMATION_CLASS,
-    TOKEN_MANDATORY_LABEL, TOKEN_QUERY, TOKEN_USER,
+    CopySid, DuplicateToken, EqualSid, GetLengthSid, GetTokenInformation, IsTokenRestricted,
+    SecurityImpersonation, TokenGroups, TokenIntegrityLevel, TokenUser, PSID, TOKEN_GROUPS,
+    TOKEN_INFORMATION_CLASS, TOKEN_MANDATORY_LABEL, TOKEN_QUERY, TOKEN_USER,
 };
 use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
 
@@ -73,6 +73,15 @@ impl std::fmt::Display for Sid {
     }
 }
 
+impl PartialEq for Sid {
+    fn eq(&self, other: &Sid) -> bool {
+        // SAFETY: two valid SIDs.
+        unsafe { EqualSid(self.as_psid(), other.as_psid()) != 0 }
+    }
+}
+
+impl Eq for Sid {}
+
 impl std::fmt::Debug for Sid {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         std::fmt::Display::fmt(self, f)
@@ -95,6 +104,32 @@ impl Token {
 
     pub fn handle(&self) -> HANDLE {
         self.0
+    }
+
+    /// A copy of the token for impersonation, as `AccessCheck` wants it (the barrier's checks, WB-3): it runs
+    /// nothing. The token must be open with `TOKEN_DUPLICATE`.
+    pub fn impersonation(&self) -> Result<Token, String> {
+        let mut dup: HANDLE = std::ptr::null_mut();
+        // SAFETY: a token handle of ours; `dup` is closed by Drop.
+        if unsafe { DuplicateToken(self.0, SecurityImpersonation, &mut dup) } == 0 {
+            return Err(last_error("DuplicateToken"));
+        }
+        Ok(Token(dup))
+    }
+
+    /// Whether the token bears `sid`, as its user or as a group (a deny-only group too: a deny ACE aims at it).
+    pub fn holds(&self, sid: &Sid) -> Result<bool, String> {
+        if self.user()? == *sid {
+            return Ok(true);
+        }
+        let buf = self.info(TokenGroups)?;
+        // SAFETY: `buf` holds a TOKEN_GROUPS given by Windows, of `GroupCount` groups.
+        unsafe {
+            let groups = &*(buf.as_ptr() as *const TOKEN_GROUPS);
+            let list =
+                std::slice::from_raw_parts(groups.Groups.as_ptr(), groups.GroupCount as usize);
+            Ok(list.iter().any(|g| EqualSid(g.Sid, sid.as_psid()) != 0))
+        }
     }
 
     /// One of the token's informations, in memory aligned on 8 bytes.

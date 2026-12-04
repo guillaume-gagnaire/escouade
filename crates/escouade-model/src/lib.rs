@@ -16,6 +16,7 @@ pub mod asks;
 pub mod attachfiles;
 pub mod backup_view;
 pub mod backups;
+pub mod barrier;
 pub mod branchci;
 pub mod cputime;
 pub mod discussion;

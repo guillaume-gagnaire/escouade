@@ -58,7 +58,7 @@ pub struct Privacy {
     pub private: Vec<String>,
 }
 
-fn key_of(p: &Path) -> String {
+pub(crate) fn key_of(p: &Path) -> String {
     crate::paths::folder_key(&p.to_string_lossy())
 }
 
@@ -118,14 +118,17 @@ pub struct Ground {
 }
 
 /// The folders of Escouade's data an agent still reads: those of the files joined to messages
-/// (`DataDir::attachments`) and to tickets (`DataDir::tickets`), each owner's apart.
-const DATA_KEPT: [&str; 2] = ["attachments", "tickets"];
+/// (`DataDir::attachments`) and to tickets (`DataDir::tickets`), and the agents' temporary folders
+/// (`DataDir::agent_temps`, the Windows barrier's), each owner's apart.
+pub(crate) const DATA_KEPT: [&str; 3] = ["attachments", "tickets", "agent-temp"];
 
 /// What Escouade's folder holds of every project (`DataDir`), refused whether it is there yet or
 /// not (`state.json` is written after an agent starts): the rest of the folder, as it is at the
 /// agent's start, too.
-const DATA_ALL: [&str; 21] = [
+const DATA_ALL: [&str; 22] = [
     "state.json",
+    // What the Windows barrier posed (`barrier::Register`).
+    "barrier",
     "settings.json",
     "integrations.json",
     "sync-queue.json",
@@ -149,7 +152,7 @@ const DATA_ALL: [&str; 21] = [
 ];
 
 /// What a harness keeps of every project's sessions mixed: refused whenever a fence is up.
-fn mixed(kind: HomeKind) -> &'static [&'static str] {
+pub(crate) fn mixed(kind: HomeKind) -> &'static [&'static str] {
     match kind {
         HomeKind::Claude => &[
             "history.jsonl",
@@ -179,7 +182,7 @@ fn mixed(kind: HomeKind) -> &'static [&'static str] {
 }
 
 /// Files a harness keeps mixed, by their extension: Codex's and OpenCode's databases.
-fn mixed_db(kind: HomeKind, name: &str) -> bool {
+pub(crate) fn mixed_db(kind: HomeKind, name: &str) -> bool {
     match kind {
         HomeKind::Codex => name.contains(".sqlite"),
         HomeKind::Opencode | HomeKind::Copilot => name.contains(".db"),
@@ -215,7 +218,7 @@ fn claude_name_of(name: &str, full: &str) -> bool {
 }
 
 /// The names of what is in `dir` (nothing when it cannot be read).
-fn entries(dir: &Path) -> Vec<String> {
+pub(crate) fn entries(dir: &Path) -> Vec<String> {
     std::fs::read_dir(dir)
         .map(|it| {
             it.flatten()
@@ -227,6 +230,12 @@ fn entries(dir: &Path) -> Vec<String> {
 
 /// The fence of an agent of `g.own`.
 pub fn compute(g: &Ground) -> Fence {
+    Fence::new(raw(g))
+}
+
+/// The paths of the fence of an agent of `g.own` (`compute`), before those under another are left out: each as it
+/// was found, the Windows barrier taking some apart (`barrier::derive`). Empty when nothing is refused.
+pub(crate) fn raw(g: &Ground) -> Vec<PathBuf> {
     let own_private = g.projects.iter().any(|p| p.id == g.own && p.private);
     let walled: Vec<&Side> = g
         .projects
@@ -234,7 +243,7 @@ pub fn compute(g: &Ground) -> Fence {
         .filter(|p| p.id != g.own && (own_private || p.private))
         .collect();
     if !own_private && walled.is_empty() {
-        return Fence::default();
+        return Vec::new();
     }
     let own = g.projects.iter().find(|p| p.id == g.own);
     let mut paths: Vec<PathBuf> = Vec::new();
@@ -322,7 +331,7 @@ pub fn compute(g: &Ground) -> Fence {
         let key = key_of(p);
         !keep.iter().any(|k| under(k, &key))
     });
-    Fence::new(paths)
+    paths
 }
 
 #[cfg(test)]

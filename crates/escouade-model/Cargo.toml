@@ -17,6 +17,8 @@ testing = []
 [dependencies]
 # The languages written in now, the guards of the paths.
 escouade-base = { path = "../escouade-base" }
+# The launcher of WB-2: the SIDs, tokens and configuration the Windows barrier checks itself against (WB-3).
+escouade-winfence = { path = "../escouade-winfence" }
 # An agent's plan (`AgentMeta::plan`).
 escouade-plan = { path = "../escouade-plan" }
 # The data of the code hosts (a ticket's pull requests, a branch's checks).
@@ -45,9 +47,11 @@ unicode-normalization = "0.1"
 url = "2"
 # How a decision is cited, as the MCP tools describe it (rmcp's version).
 schemars = "1"
+# The stable print of a private project's id in its set's SID (`barrier::set_sid`, WB-3).
+sha2 = "0.11"
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_System_Diagnostics_ToolHelp", "Win32_System_JobObjects", "Win32_System_ProcessStatus", "Win32_System_Registry", "Win32_System_SystemInformation", "Win32_System_Threading", "Win32_UI_WindowsAndMessaging"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_Security_Authorization", "Win32_Storage_FileSystem", "Win32_System_Diagnostics_ToolHelp", "Win32_System_JobObjects", "Win32_System_ProcessStatus", "Win32_System_Registry", "Win32_System_SystemInformation", "Win32_System_Threading", "Win32_UI_WindowsAndMessaging"] }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"

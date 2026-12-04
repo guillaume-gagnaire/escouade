@@ -6,6 +6,7 @@ Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. 
 
 ## [Non publié]
 
+- Projet privé, sous Windows : Escouade sait poser la barrière du système d’un agent clôturé, une règle de refus de Windows sur les autres projets et ses propres données, une étiquette d’intégrité basse là où l’agent écrit, sans jamais te fermer tes dossiers. Elle n’est pas encore appliquée aux lancements.
 - Dépendances de l’app et du store mises à jour (Svelte, Vite, Vitest, jsdom, PDF.js, marked et le reste de l’outillage), sans changement visible ; Dependabot ne propose plus TypeScript 7 ni windows-core 0.63 tant que les outils qui en dépendent ne les prennent pas.
 - Le harness, le modèle et l’effort qu’un superviseur choisit par le MCP respectent les stratégies du poste et de l’équipe, et les comptes d’un projet privé : ce qui est interdit est refusé avec qui l’impose, comme dans la fenêtre.
 - Azure DevOps : la vue d’une PR montre sa description, ses commits, ses fichiers et ses fils ; tu y commentes une ligne, rouvres un fil et publies ta relecture ou celle d’un agent, remarques sur leurs lignes. Sur GitLab, Bitbucket et Gitea, les remarques gardées partent ensemble en un commentaire de la PR, chacune avec son fichier et sa ligne.

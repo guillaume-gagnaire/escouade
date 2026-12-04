@@ -18,6 +18,7 @@
 // The paths refused and their rules, in `escouade-model` (docs/CRATES.md); what reads the projects and the agents stays.
 pub use escouade_model::fence::*;
 
+use escouade_model::barrier;
 use std::path::PathBuf;
 
 impl crate::core::Core {
@@ -52,16 +53,22 @@ impl crate::core::Core {
     /// The fence of the agent `id` as the projects are now (`compute`); none for an agent the
     /// core does not have.
     pub(crate) fn agent_fence(&self, id: &str) -> Fence {
-        let Ok(h) = self.agent(id) else {
-            return Fence::default();
-        };
+        self.agent_ground(id)
+            .map(|g| compute(&g))
+            .unwrap_or_default()
+    }
+
+    /// What the fence of the agent `id` is computed from (`agent_fence`, `agent_barrier`): None
+    /// for an agent the core does not have, or with no private project.
+    fn agent_ground(&self, id: &str) -> Option<Ground> {
+        let h = self.agent(id).ok()?;
         let (own, cwd, ticket) = {
             let m = &h.lock().meta;
             (m.project_id.clone(), m.cwd.clone(), m.ticket_id.clone())
         };
         let projects = self.projects.read().clone();
         if !projects.iter().any(|p| p.private) {
-            return Fence::default();
+            return None;
         }
         // Read apart: an agent's lock is never held with the list's.
         let handles: Vec<crate::agent::AgentHandle> =
@@ -89,6 +96,8 @@ impl crate::core::Core {
                         folders.push(PathBuf::from(cwd));
                         if crate::paths::is_agent_folder_id(agent) {
                             data.push(self.data.agent_files(agent));
+                            // Its temporary folder under the Windows barrier (WB-3).
+                            data.push(self.data.agent_temp(agent));
                         }
                     }
                 }
@@ -105,13 +114,17 @@ impl crate::core::Core {
                 }
             })
             .collect();
-        let mut keep = vec![PathBuf::from(&cwd), self.data.agent_files(id)];
+        let mut keep = vec![
+            PathBuf::from(&cwd),
+            self.data.agent_files(id),
+            self.data.agent_temp(id),
+        ];
         if let Some(t) = &ticket {
             keep.push(self.data.ticket_dir(t));
         }
         let settings = self.settings.read().clone();
         let (homes, files) = homes(&settings);
-        compute(&Ground {
+        Some(Ground {
             own,
             projects: sides,
             data_root: self.data.root().to_path_buf(),
@@ -120,6 +133,78 @@ impl crate::core::Core {
             files,
         })
     }
+
+    /// The Windows barrier of the agent `id` (WB-3, docs/WINDOWS-ISOLATION.md): its fence taken as
+    /// deny ACEs for the SID of its set (`barrier::set_sid`: its project's if private, else the
+    /// public one), and the « bas » labels of where it writes (its folder, its temporary folder,
+    /// its harness account's folder). Empty with no private project. Refused (W3, W4) when its
+    /// account is the user's own (`~/.claude`…: a low folder there would let an agent put a hook
+    /// in the user's own harness), or a path to label is one of the user's (`barrier::Guard`).
+    /// Posed by WB-4 (`barrier::win::pose`).
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub(crate) fn agent_barrier(&self, id: &str) -> anyhow::Result<barrier::Barrier> {
+        let Some(ground) = self.agent_ground(id) else {
+            return Ok(barrier::Barrier::default());
+        };
+        let h = self.agent(id)?;
+        let (project, cwd) = {
+            let m = &h.lock().meta;
+            (m.project_id.clone(), m.cwd.clone())
+        };
+        let private = self
+            .projects
+            .read()
+            .iter()
+            .any(|p| p.id == project && p.private);
+        let account = self.agent_account(&h)?;
+        let settings = self.settings.read().clone();
+        let places = barrier::Places {
+            sid: barrier::set_sid(&project, private),
+            folders: vec![PathBuf::from(&cwd)],
+            temp: Some(self.data.agent_temp(id)),
+            harness_homes: vec![crate::accounts::config_dir(&account, &settings)],
+            readable: vec![self.data.fence_settings(id), self.data.mcp_agent_config(id)],
+        };
+        let guard = barrier::Guard {
+            home: crate::accounts::app_env().1,
+            system: system_dirs(),
+            user_harness: principal_dirs(&settings),
+        };
+        Ok(barrier::derive(&ground, &places, &guard)?)
+    }
+}
+
+/// The folders a program the user runs comes from (`barrier::Guard::system`): Windows's, the
+/// programs', and those of the `PATH`. Never the machine's in the tests.
+#[cfg_attr(not(test), allow(dead_code))]
+fn system_dirs() -> Vec<PathBuf> {
+    if cfg!(test) {
+        return Vec::new();
+    }
+    let mut dirs: Vec<PathBuf> = [
+        "SystemRoot",
+        "ProgramFiles",
+        "ProgramFiles(x86)",
+        "ProgramData",
+    ]
+    .iter()
+    .filter_map(std::env::var_os)
+    .map(PathBuf::from)
+    .collect();
+    if let Some(path) = std::env::var_os("PATH") {
+        dirs.extend(std::env::split_paths(&path).filter(|p| p.is_absolute()));
+    }
+    dirs
+}
+
+/// The folders of the user's own harnesses (`barrier::Guard::user_harness`): each one's
+/// Principal's, which the user runs outside of Escouade too.
+#[cfg_attr(not(test), allow(dead_code))]
+fn principal_dirs(settings: &crate::model::Settings) -> Vec<PathBuf> {
+    crate::engine::registry::all()
+        .into_iter()
+        .map(|e| crate::accounts::config_dir(&crate::accounts::principal_of(e.id()), settings))
+        .collect()
 }
 
 impl crate::core::Core {

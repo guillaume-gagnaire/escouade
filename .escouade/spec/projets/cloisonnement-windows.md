@@ -1,13 +1,13 @@
 ---
 title: "Cloisonnement sous Windows natif (choisi, à construire)"
 subject: "projets"
-sources: ["docs/WINDOWS-ISOLATION.md","docs/windows-isolation/maquette.ps1 (lancée le 2026-11-26)","tools/fence-run-trial (lanceur d'essai de WB-1, essais du 2026-11-28)","crates/escouade-winfence et src-tauri/src/bin/escouade-fence-run.rs (WB-2, ESC-708)","Essai ESC-708 (2026-12-03) : SChannel sous un jeton restreint","docs/security/audit-2026-11/rapport.md (SEC-02)","src-tauri/src/fence.rs","Choix de l'utilisateur, demande a-4 (2026-11-21)","Choix de l'utilisateur, demande a-44 (2026-11-27), option a","OpenAI, Building the Codex Windows sandbox","Microsoft Learn : Windows Sandbox, wsb, AppContainer, CreateRestrictedToken","Essai ESC-710 (2026-11-28) : sandbox-runtime 0.0.83 et claude sandbox status 2.1.332 dans une distribution WSL temporaire"]
-tickets: ["ESC-591","ESC-705","ESC-708","ESC-710"]
+sources: ["docs/WINDOWS-ISOLATION.md","docs/windows-isolation/maquette.ps1 (lancée le 2026-11-26)","tools/fence-run-trial (lanceur d'essai de WB-1, essais du 2026-11-28)","crates/escouade-winfence et src-tauri/src/bin/escouade-fence-run.rs (WB-2, ESC-708)","crates/escouade-model/src/barrier.rs et barrier/win.rs (WB-3, ESC-709)","Essai ESC-708 (2026-12-03) : SChannel sous un jeton restreint","docs/security/audit-2026-11/rapport.md (SEC-02)","src-tauri/src/fence.rs","Choix de l'utilisateur, demande a-4 (2026-11-21)","Choix de l'utilisateur, demande a-44 (2026-11-27), option a","OpenAI, Building the Codex Windows sandbox","Microsoft Learn : Windows Sandbox, wsb, AppContainer, CreateRestrictedToken","Essai ESC-710 (2026-11-28) : sandbox-runtime 0.0.83 et claude sandbox status 2.1.332 dans une distribution WSL temporaire"]
+tickets: ["ESC-591","ESC-705","ESC-708","ESC-709","ESC-710"]
 decisions: [349,350,351,352,353,354,386,405]
 compared: null
 ---
 
-> **Choisi le 2026-11-27, pas encore construit, sauf W6.** L'utilisateur a pris les recommandations de l'étude `docs/WINDOWS-ISOLATION.md` (ESC-591), demande a-44, option a : la voie B, et W2 à W8 comme recommandés. Les tickets WB-1 à WB-8 la font, et WB-1 est une porte (§ « La porte »). **W6 (WB-8, ESC-710) est construit** : voir *Claude Code dans WSL*, « Projet privé : le bac à sable ». **Le lanceur (WB-2, ESC-708) est construit, livré et signé, mais pas encore branché aux agents** (WB-4) : voir « Le lanceur ». Pour le reste, le comportement d'aujourd'hui reste celui de *Projets privés*.
+> **Choisi le 2026-11-27, pas encore construit, sauf W6.** L'utilisateur a pris les recommandations de l'étude `docs/WINDOWS-ISOLATION.md` (ESC-591), demande a-44, option a : la voie B, et W2 à W8 comme recommandés. Les tickets WB-1 à WB-8 la font, et WB-1 est une porte (§ « La porte »). **W6 (WB-8, ESC-710) est construit** : voir *Claude Code dans WSL*, « Projet privé : le bac à sable ». **Le lanceur (WB-2, ESC-708) est construit, livré et signé, mais pas encore branché aux agents** (WB-4) : voir « Le lanceur ». **WB-3 (ESC-709) est construit, pas branché non plus** : voir « Ce que pose WB-3 ». Pour le reste, le comportement d'aujourd'hui reste celui de *Projets privés*.
 
 ## Ce que c'est
 
@@ -39,6 +39,18 @@ La maquette de l'étude (`docs/windows-isolation/maquette.ps1`, jetable, défait
 - **WSL** (W6, construit par ESC-710) : pour un agent clôturé dont le Claude Code tourne dans WSL, Escouade active son bac à sable, fermé (sans repli hors de lui, sans démarrage sans lui, son filtre des sockets Unix tenu). L'essai l'a montré : ce filtre ferme l'interop (`cmd.exe`, `powershell.exe`), qui lit le fichier refusé dès qu'il est levé. La conversation et « Ses fichiers » (« Claude Code (WSL) », Barrière) disent ce qu'il coupe. Détail : *Claude Code dans WSL*, « Projet privé : le bac à sable ».
 - **Réglages › Confidentialité**, « Ses fichiers » : « Barrière » pour les harness d'Escouade sous Windows, et une ligne, dite une fois à l'allumage de « Projet privé » sans accord à part (W8) : « Sous Windows, Escouade pose sur les dossiers des projets une règle de refus pour les agents des autres projets, et une étiquette d'intégrité basse là où ses agents écrivent. »
 - **Retrait** : quand le projet n'est plus privé, quand il est retiré, et à la désinstallation.
+
+## Ce que pose WB-3 (construit, pas encore branché)
+
+WB-3 (ESC-709) dérive et pose la barrière d'un agent ; WB-4 la branche aux lancements. Détail : `docs/WINDOWS-ISOLATION.md` § 5.6.
+
+- **Les SID** : `S-1-9-1163084612-1-…` par projet privé, dérivé de son id (stable), et `S-1-9-1163084612-0` pour les projets publics.
+- **La liste** : la clôture, moins ce que le harness tient pour tous les projets, moins ce que l'agent tient ; dans le dossier d'Escouade, ses fichiers (`state.json`…) et chacun de ses dossiers (conversations, journaux, registre), sauf les fichiers joints, les tickets et les dossiers temporaires des agents, rangés par propriétaire, et les dossiers des comptes.
+- **L'ACE de refus** refuse tout au SID de l'ensemble, héritée, **avec `OWNER RIGHTS`** : sans elle, le propriétaire (l'utilisateur, dont le SID est dans le jeton de l'agent) garde le droit de changer l'ACL, et un agent sur un dossier « bas » retirait le refus.
+- **Jamais fermé à l'utilisateur** : la règle est vérifiée avant d'être posée (le SID refusé n'est pas le sien ; son accès reste entier sur le descripteur à venir), puis l'agent doit être refusé, sous le jeton que dérive le lanceur de WB-2 (sa crate donne les SID, les jetons et la configuration ; WB-3 n'en a pas d'autres).
+- **L'étiquette « bas »** sur le dossier de l'agent, son dossier temporaire et le dossier de son compte ; jamais sur les dossiers de l'utilisateur, ses caches, ceux du système, ni **ceux de ses propres harness** (`~/.claude`…) : un agent clôturé y prend un compte d'Escouade.
+- **W3** : un partage réseau, un volume sans ACL, un dossier d'un autre propriétaire ou une ACE refusée : rien n'est posé, et le refus dit le chemin, la raison et le geste.
+- **Idempotente**, avec l'avancée sur un gros dossier ; **un registre** (`<données>/barrier/posed.json`, refusé aux agents) dit ce qui est posé, pour le retrait (WB-5). Ce dossier, refusé à tous et jamais « bas », est celui où WB-4 écrit la configuration du lanceur.
 
 ## La porte
 
