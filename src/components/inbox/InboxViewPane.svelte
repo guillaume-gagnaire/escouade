@@ -11,6 +11,7 @@
   import RejectForm from '../board/RejectForm.svelte';
   import Icon from '../Icon.svelte';
   import PrivateMark from '../PrivateMark.svelte';
+  import TeamProjectAsk from './TeamProjectAsk.svelte';
   import { gestureLabel, viewTitle } from './view-title';
 
   // A view of the box « À toi » opened in the panel of its screen (ESC-513, in ESC-510's `InboxScreen`): what its source
@@ -24,6 +25,9 @@
   let busy = $state(false);
   let denying = $state(false);
   let rejecting = $state(false);
+  /** A project a member proposes (TU-3): « Restreindre l’accès… » and « Refuser » ask first. */
+  let restricting = $state(false);
+  let declining = $state(false);
   let word = $state('');
   /** The option picked for each question, by question. */
   let picked = $state<Record<string, string>>({});
@@ -35,6 +39,8 @@
     void view.key;
     denying = false;
     rejecting = false;
+    restricting = false;
+    declining = false;
     word = '';
     picked = {};
   });
@@ -67,6 +73,8 @@
 
   function doGesture(g: Gesture) {
     if (g.id === 'deny') denying = true;
+    else if (g.id === 'restrict') restricting = true;
+    else if (g.id === 'decline' && view.source === 'teamProject') declining = true;
     else if (g.id === 'reject') rejecting = true;
     else if (g.id === 'answer') void go(act(view, { act: 'answer', answers: picked }));
     else void go(run(view, g));
@@ -97,6 +105,8 @@
         return t(`inboxViews.note.proposal.${view.proposal ?? 'entrust'}`);
       case 'connector':
         return t('inboxViews.note.connector', { count: view.connector?.projects.length ?? 1 });
+      case 'teamProject':
+        return t('inboxViews.note.teamProject', { team: view.teamProject?.teamName ?? view.projectName });
     }
   });
 
@@ -208,6 +218,19 @@
     </dl>
   {/if}
 
+  {#if view.teamProject}
+    <TeamProjectAsk
+      ask={view.teamProject}
+      mode={restricting ? 'restrict' : declining ? 'decline' : 'none'}
+      {busy}
+      onsend={(a) => go(act(view, a))}
+      oncancel={() => {
+        restricting = false;
+        declining = false;
+      }}
+    />
+  {/if}
+
   {#if denying}
     <div class="form">
       <label class="field-label" for="ivw-deny">{t('inboxViews.denyLabel')}</label>
@@ -223,6 +246,8 @@
     <div class="form">
       <RejectForm onsubmit={(comment) => go(act(view, { act: 'reject', comment }))} oncancel={() => (rejecting = false)} />
     </div>
+  {:else if restricting || declining}
+    <!-- Their form is the proposal's, above. -->
   {:else if view.mark?.kind !== 'settled'}
     <div class="acts">
       {#each gestures as g (g.id)}

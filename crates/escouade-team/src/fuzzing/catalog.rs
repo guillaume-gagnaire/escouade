@@ -83,7 +83,7 @@ fn listed_holds(project: &Listed) {
                 && !f.contains(['/', '\\'])
                 && f != ".."
                 && f != "."
-                && !(several && f.starts_with('.')),
+                && (!several || !f.starts_with('.')),
             "a folder out of the project: {f:?}"
         );
     }

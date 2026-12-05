@@ -397,7 +397,8 @@
   }
   .acct-note .btn {
     flex: none;
-    height: 26px;
+    --control-h: var(--control-h-sm);
+    --control-pad: var(--control-pad-sm);
   }
   .grow {
     flex: 1;

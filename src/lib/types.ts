@@ -3465,6 +3465,8 @@ export type UiEvent =
       status: 'running' | 'done' | 'already' | 'failed';
       error: string | null;
     }
+  /** A member's proposal of a project answered (TU-3): accepted (and shared by this device) or refused, with its reason. */
+  | { type: 'teamProposal'; projectId: string; team: string; state: 'pending' | 'accepted' | 'refused'; reason: string }
   /** The pages of a project being compared to the code (ESC-263), told when one starts or ends. */
   | { type: 'docsCompared'; projectId: string; comparing: string[] }
   /** Lines a step of the setup of an agent's worktree wrote since the last event, `total` counting all it wrote; a step starts with none. */

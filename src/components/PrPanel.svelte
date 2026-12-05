@@ -440,9 +440,9 @@
     margin-top: 4px;
   }
   .acts .btn {
-    height: 26px;
+    --control-h: var(--control-h-sm);
+    --control-pad: var(--control-pad-sm);
     padding: 0 9px;
-    font-size: 12px;
   }
   /* The glyphs, as the card draws a pull request's CI. */
   .ic {
@@ -546,16 +546,17 @@
   }
   .btn.view {
     margin-left: auto;
-    height: 24px;
+    --control-h: var(--control-h-xs);
+    --control-pad: var(--control-pad-xs);
     padding: 0 8px;
-    font-size: 12px;
   }
   .btn.view + .ext {
     margin-left: 0;
   }
   .ext {
-    width: 22px;
-    height: 22px;
+    width: var(--control-h);
+    --control-h: var(--control-h-xs);
+    --control-pad: var(--control-pad-xs);
     border-radius: 5px;
   }
   .say {

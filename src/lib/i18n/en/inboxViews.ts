@@ -16,6 +16,7 @@ export default defineZone('inboxViews', {
     teamProposal: 'Proposal of the team’s Overseer',
     scheduled: 'Scheduled task to accept',
     connector: 'Private network cut',
+    teamProject: 'Project proposed to the team',
   },
   stopped: 'the agent has stopped',
   /** The tooltip of the box's tile: the views it counts besides the requests and the agents stopped. */
@@ -58,6 +59,7 @@ export default defineZone('inboxViews', {
     take: 'Take',
     decline: 'Decline',
     openNetwork: 'See the private network',
+    restrict: 'Restrict access…',
   },
   denyLabel: 'A word for the agent (optional)',
   answerLabel: 'Your answer',
@@ -87,6 +89,8 @@ export default defineZone('inboxViews', {
       setting:
         'For an administrator: the team’s Overseer signs no setting. Accepting tells it you saw it; the setting is changed by your own hand, in the team’s settings.',
     },
+    teamProject:
+      'Accepted, the project goes into {team}’s list with its Kanban, and the member’s device shares it on its own. Refused, the member reads it, with your reason.',
     connector: {
       one: 'A project needs it: its agents reach nothing of this network until the connector comes back, at the company (its machine, its service, its way out through the proxy). This line goes when it does.',
       other:
@@ -99,6 +103,26 @@ export default defineZone('inboxViews', {
   /** A proposal of the team's Overseer (OE-3). */
   proposalTitle: '{name} proposes you {key} · {title}',
   proposalSettingTitle: '{name} proposes · {title}',
+  /** A project a member proposes to the team (TU-3). */
+  teamProjectTitle: '{name} proposes “{title}”',
+  teamProject: {
+    someone: 'A member',
+    address: 'Address',
+    name: 'Name',
+    goes: 'What will go',
+    tickets: { one: '{count} ticket', other: '{count} tickets' },
+    pages: { one: 'the spec ({count} page)', other: 'the spec ({count} pages)' },
+    decisions: { one: '{count} decision', other: '{count} decisions' },
+    documents: { one: '{count} document', other: '{count} documents' },
+    memories: { one: '{count} memory', other: '{count} memories' },
+    nothing: 'The project alone, no ticket or doc.',
+    access: 'Who has access',
+    proposer: 'proposed it',
+    you: 'You',
+    admin: 'administrator',
+    restrictSend: 'Accept for them',
+    declineLabel: 'The reason, for the member (optional)',
+  },
   /** A scheduled task an agent made or changed (ESC-647). */
   scheduledTitle: '{name} schedules “{title}”',
   scheduled: {

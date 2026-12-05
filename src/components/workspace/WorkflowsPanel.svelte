@@ -249,16 +249,17 @@
     white-space: nowrap;
   }
   .btn.sm {
-    height: 26px;
+    --control-h: var(--control-h-sm);
+    --control-pad: var(--control-pad-sm);
     padding: 0 9px;
     gap: 6px;
-    font-size: 12px;
   }
   .who {
     margin: 0 0 6px;
     padding: 0 6px;
     list-style: none;
   }
+  /* off-scale: a row of the list of choices, as tall as a menu's row. */
   .who button {
     display: flex;
     align-items: center;

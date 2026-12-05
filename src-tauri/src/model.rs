@@ -436,6 +436,14 @@ pub enum UiEvent {
         status: crate::teamshare::StepStatus,
         error: Option<String>,
     },
+    /// A member's proposal of a project answered (TU-3, `teampropose`): accepted (and shared) or refused, its reason.
+    #[serde(rename_all = "camelCase")]
+    TeamProposal {
+        project_id: String,
+        team: String,
+        state: crate::teampropose::ProposedState,
+        reason: String,
+    },
     /// The pages of a project being compared to the code (ESC-263), told when one starts or ends.
     #[serde(rename_all = "camelCase")]
     DocsCompared {

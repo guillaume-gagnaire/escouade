@@ -4,6 +4,7 @@ import { loadPosteVoice, withPosteVoice } from './server-moves.svelte';
 import { setLocks } from './locks.svelte';
 import { openUrl } from './opener';
 import { teams } from './teams.svelte';
+import { teamShareRuns } from './team-share.svelte';
 import { api } from './ipc';
 import { onStale, transportReady } from './transport';
 import { overseer } from './overseer.svelte';
@@ -1279,6 +1280,9 @@ class AppState {
         break;
       case 'docsShare':
         this.docsShare[e.projectId] = { pending: e.pending, conflict: e.conflict };
+        break;
+      case 'teamShare':
+        teamShareRuns.take(e);
         break;
       case 'teamDocs':
         this.teamDocsTick[e.projectId] = (this.teamDocsTick[e.projectId] ?? 0) + 1;

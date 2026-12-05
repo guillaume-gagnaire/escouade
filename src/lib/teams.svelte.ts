@@ -130,6 +130,8 @@ export interface TeamView {
   dropAlerts: DropAlertView[];
   /** The commits found null (SR2-02), the newest first: shown to the administrators. */
   nullAlerts: NullAlertView[];
+  /** The projects members proposed that wait for an answer (TU-3), an administrator's: they count in the team's badge. */
+  projectProposals?: number;
   lastError: string | null;
 }
 

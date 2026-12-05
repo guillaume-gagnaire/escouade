@@ -102,4 +102,21 @@ export const ALLOWED: Allowed[] = [
     text: '.escouade/workflows/',
     why: 'le nom d’un fichier, le même dans toutes les langues',
   },
+
+  // ESC-63 — « Partager » dans la barre de titre (TU-4)
+  {
+    file: 'src/components/team/ShareBubble.svelte',
+    text: 'team',
+    why: 'le nom de la clé de .escouade.yml, la même dans toutes les langues',
+  },
+  {
+    file: 'src/components/team/ShareBubble.svelte',
+    text: '.escouade.yml',
+    why: 'le nom d’un fichier, le même dans toutes les langues',
+  },
+  {
+    file: 'src/components/team/ShareBubble.svelte',
+    text: 'git rm -r',
+    why: 'la commande git que le bouton copie, la même dans toutes les langues (son nom accessible est traduit)',
+  },
 ];

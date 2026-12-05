@@ -126,9 +126,8 @@
   .segmented {
     margin-left: auto;
     flex: none;
-  }
-  .segmented button {
-    height: 22px;
+    --control-h: var(--control-h-sm);
+    --control-pad: var(--control-pad-sm);
   }
   .body {
     flex: 1;

@@ -379,6 +379,9 @@
   }
   /* A toolbar of the 2.0 design, as the terminal's and the editor's: 30 px controls, 6 px apart. */
   .bar {
+    /* A header’s bar: its controls compact (ESC-71). */
+    --control-h: var(--control-h-sm);
+    --control-pad: var(--control-pad-sm);
     display: flex;
     align-items: center;
     gap: 6px;

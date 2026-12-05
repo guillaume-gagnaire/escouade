@@ -491,8 +491,9 @@
     width: auto;
   }
   .ra .icon-btn {
-    width: 22px;
-    height: 22px;
+    width: var(--control-h);
+    --control-h: var(--control-h-xs);
+    --control-pad: var(--control-pad-xs);
   }
   /* The address asked by « + »: a row of its own, a field of the app (`field`, as the page's address). */
   .add {
@@ -519,8 +520,9 @@
     color: var(--dim);
   }
   .add .icon-btn {
-    width: 22px;
-    height: 22px;
+    width: var(--control-h);
+    --control-h: var(--control-h-xs);
+    --control-pad: var(--control-pad-xs);
   }
   .none {
     padding: 2px 9px 6px;

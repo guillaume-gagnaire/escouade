@@ -1605,10 +1605,10 @@
     box-shadow: inset 0 0 0 1px var(--wait-line);
     color: var(--wait);
   }
-  /* The card's buttons, 28 pixels high as the preview's « Valider » and « Tester ». */
+  /* The card's buttons, compact (« Valider », « Tester »). */
   .btn.small {
-    height: 28px;
-    font-size: 12.5px;
+    --control-h: var(--control-h-sm);
+    --control-pad: var(--control-pad-sm);
   }
   .btn[aria-disabled='true'] {
     opacity: 0.5;

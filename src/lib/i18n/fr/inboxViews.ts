@@ -16,6 +16,7 @@ export default {
     scheduled: 'Tâche programmée à accepter',
     teamProposal: 'Proposition de l’Overseer d’équipe',
     connector: 'Réseau privé coupé',
+    teamProject: 'Projet proposé à l’équipe',
   },
   /** Ce qu’une demande bloquante dit de son agent. */
   stopped: 'l’agent s’est arrêté',
@@ -61,6 +62,7 @@ export default {
     take: 'Prendre',
     decline: 'Refuser',
     openNetwork: 'Voir le réseau privé',
+    restrict: 'Restreindre l’accès…',
   },
   denyLabel: 'Un mot pour l’agent (facultatif)',
   answerLabel: 'Ta réponse',
@@ -92,6 +94,8 @@ export default {
       setting:
         'Pour un administrateur : l’Overseer d’équipe ne signe aucun réglage. Accepter lui dit que tu l’as vue ; le réglage se change de ta main, dans Réglages de l’équipe.',
     },
+    teamProject:
+      'Acceptée, le projet entre dans la liste de {team} avec son Kanban, et le poste du membre le partage seul. Refusée, le membre le lit, avec ta raison.',
     connector: {
       one: 'Un projet en a besoin : ses agents n’atteignent rien de ce réseau tant que le connecteur ne revient pas, chez l’entreprise (sa machine, son service, sa sortie par le proxy). Cette ligne part quand il revient.',
       other:
@@ -107,6 +111,26 @@ export default {
   /** A proposal of the team's Overseer (OE-3). */
   proposalTitle: '{name} te propose {key} · {title}',
   proposalSettingTitle: '{name} propose · {title}',
+  /** A project a member proposes to the team (TU-3). */
+  teamProjectTitle: '{name} propose « {title} »',
+  teamProject: {
+    someone: 'Un membre',
+    address: 'Adresse',
+    name: 'Nom',
+    goes: 'Ce qui partira',
+    tickets: { one: '{count} ticket', other: '{count} tickets' },
+    pages: { one: 'la spec ({count} page)', other: 'la spec ({count} pages)' },
+    decisions: { one: '{count} décision', other: '{count} décisions' },
+    documents: { one: '{count} document', other: '{count} documents' },
+    memories: { one: '{count} souvenir', other: '{count} souvenirs' },
+    nothing: 'Le projet seul, sans ticket ni doc.',
+    access: 'Qui y a accès',
+    proposer: 'a proposé',
+    you: 'Toi',
+    admin: 'administrateur',
+    restrictSend: 'Accepter pour eux',
+    declineLabel: 'La raison, pour le membre (facultatif)',
+  },
   /** A scheduled task an agent made or changed (ESC-647). */
   scheduledTitle: '{name} programme « {title} »',
   scheduled: {

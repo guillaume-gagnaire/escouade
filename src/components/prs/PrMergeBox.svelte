@@ -323,8 +323,8 @@
     justify-self: start;
   }
   .btn.small {
-    height: 24px;
-    font-size: 12px;
+    --control-h: var(--control-h-xs);
+    --control-pad: var(--control-pad-xs);
     padding: 0 8px;
   }
   .btn.ko {

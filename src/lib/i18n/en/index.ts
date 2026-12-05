@@ -62,6 +62,7 @@ import teamCosts from './teamCosts';
 import teamAudit from './teamAudit';
 import teamOverseer from './teamOverseer';
 import teamPlugins from './teamPlugins';
+import teamShare from './teamShare';
 import wizard from './wizard';
 import voice from './voice';
 import plugins from './plugins';
@@ -135,4 +136,5 @@ export const en = defineCatalog({
   teamAudit,
   teamOverseer,
   teamPlugins,
+  teamShare,
 });

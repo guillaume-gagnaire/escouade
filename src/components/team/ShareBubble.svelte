@@ -1,0 +1,876 @@
+<script lang="ts">
+  // The bubble of « Partager » (TU-4, direction C of docs/TEAM-UX.md, maquettes c-entree, c-apercu, c-fait), under its
+  // button of the title bar. Before the share: « Rien que toi », the team (a choice when there are several), « Partager
+  // avec <équipe> » and the line of what goes and what stays; « Voir le détail » gives the whole preview of TU-1 (the four
+  // steps, the address read from the remotes and the choice between them, what is poured, checked, and who has access).
+  // What stops the gesture is said with its reason: a member sees why, and no button (the proposal is TU-3's). While it
+  // runs, the four steps tick one by one; a stop shows « Reprendre le partage ». Shared: who has access, what is left to
+  // the user (commit `.escouade.yml` with its diff before the eyes, take `.escouade/tickets/` out of the repository),
+  // « Inviter dans <équipe> » (today's invitation) and « Ouvrir <équipe> ». `Échap` closes it, the focus back on the button.
+  import { onMount, untrack } from 'svelte';
+  import { t } from '../../lib/i18n';
+  import Rich from '../../lib/i18n/Rich.svelte';
+  import { app } from '../../lib/state.svelte';
+  import {
+    addresses,
+    choiceOf,
+    defaultTeam,
+    docsToPour,
+    facesOf,
+    runDone,
+    SHARE_STEPS,
+    shareButton,
+    shareTeams,
+    stopper,
+    teamShareApi,
+    teamShareRuns,
+    ticketsToPour,
+    type FollowUps,
+    type SharePreview,
+    type ShareStep,
+  } from '../../lib/team-share.svelte';
+  import { errorText, teams } from '../../lib/teams.svelte';
+  import type { Project } from '../../lib/types';
+  import Icon from '../Icon.svelte';
+  import SpacePlate from '../servers/SpacePlate.svelte';
+  import Faces from './Faces.svelte';
+
+  let { project, anchor, onclose }: { project: Project; anchor: HTMLElement; onclose: (back: boolean) => void } = $props();
+
+  type View = 'entry' | 'detail' | 'progress' | 'shared';
+
+  const list = $derived(shareTeams(teams.list));
+  const button = $derived(shareButton(project, teams.list, Object.values(app.tickets), app.settings.userName));
+  let teamId = $state(untrack(() => defaultTeam(project, shareTeams(teams.list))?.id ?? ''));
+  const team = $derived(list.find((x) => x.id === teamId) ?? null);
+  const run = $derived(teamShareRuns.runs[project.id]);
+
+  let view = $state<View>(
+    untrack(() => {
+      const r = teamShareRuns.runs[project.id];
+      if (r && (r.running || r.failed)) return 'progress';
+      return button?.kind === 'shared' ? 'shared' : 'entry';
+    }),
+  );
+  let preview = $state<SharePreview | null>(null);
+  let failure = $state('');
+  let follow = $state<FollowUps | null>(null);
+  let diffOpen = $state(false);
+  let takeTickets = $state(true);
+  let takeDocs = $state(true);
+  let address = $state<string | null>(null);
+
+  let box = $state<HTMLElement>();
+  let place = $state({ right: 12, top: 42 });
+
+  onMount(() => {
+    const r = anchor.getBoundingClientRect();
+    place = { right: Math.max(12, window.innerWidth - r.right), top: r.bottom + 6 };
+    box?.focus();
+    const outside = (e: PointerEvent) => {
+      const target = e.target as Node | null;
+      if (!target || box?.contains(target) || anchor.contains(target)) return;
+      onclose(false);
+    };
+    window.addEventListener('pointerdown', outside, true);
+    return () => window.removeEventListener('pointerdown', outside, true);
+  });
+
+  // Another view: the button that led there is gone, the focus comes back to the bubble (`Échap` still reaches it).
+  let seen = untrack(() => view);
+  $effect(() => {
+    if (view === seen) return;
+    seen = view;
+    box?.focus();
+  });
+
+  // The preview of the team chosen (TU-1), or what is left once shared.
+  $effect(() => {
+    const id = teamId;
+    const v = untrack(() => view);
+    if (v === 'shared') void loadFollowUps();
+    else if (id) void loadPreview(id);
+  });
+
+  async function loadPreview(id: string) {
+    failure = '';
+    try {
+      const p = await teamShareApi.preview(project.id, id);
+      if (id !== teamId) return;
+      preview = p;
+      address = p.resume?.choice.address ?? p.address;
+      if (p.shared && view !== 'progress') {
+        view = 'shared';
+        void loadFollowUps();
+      }
+    } catch (e) {
+      failure = errorText(e);
+    }
+  }
+
+  async function loadFollowUps() {
+    try {
+      follow = await teamShareApi.followUps(project.id);
+    } catch {
+      follow = null;
+    }
+  }
+
+  const stops = $derived(preview ? stopper(preview) : null);
+  const blocks = $derived(preview?.blocks ?? []);
+  const tickets = $derived(preview ? ticketsToPour(preview.pour) : { files: 0, locals: 0, total: 0 });
+  const docs = $derived(preview ? docsToPour(preview.pour) : { pages: 0, decisions: 0, documents: 0, memories: 0 });
+  const docsAny = $derived(docs.pages + docs.decisions + docs.documents + docs.memories > 0);
+  const docsWhat = $derived(
+    [
+      docs.pages && t('teamShare.detail.pages', { count: docs.pages }),
+      docs.decisions && t('teamShare.detail.decisions', { count: docs.decisions }),
+      docs.documents && t('teamShare.detail.documents', { count: docs.documents }),
+      docs.memories && t('teamShare.detail.memories', { count: docs.memories }),
+    ]
+      .filter(Boolean)
+      .join(' · '),
+  );
+  const remotes = $derived(preview ? addresses(preview) : []);
+  const members = $derived(preview?.members ?? team?.members ?? 0);
+  const faces = $derived(facesOf(project.id, Object.values(app.tickets), app.settings.userName));
+  const me = $derived(faces.find((f) => f.me) ?? null);
+  /** The gesture can go: a preview read, nothing that stops it, an administrator. */
+  const canShare = $derived(!!preview && !stops && preview.admin);
+  const resumable = $derived(!!preview?.resume && !stops);
+  const teamName = $derived(preview?.teamName || team?.name || '');
+
+  const stepTitle = (s: ShareStep) =>
+    s === 'list'
+      ? t('teamShare.detail.list', { team: teamName })
+      : s === 'attach'
+        ? t('teamShare.detail.attach')
+        : s === 'board'
+          ? t('teamShare.detail.board')
+          : t('teamShare.detail.pour');
+
+  async function share() {
+    if (!preview || !canShare) return;
+    const choice = choiceOf(preview, { tickets: takeTickets, docs: takeDocs, address });
+    await go(() => teamShareApi.share(project.id, preview!.team, choice), []);
+  }
+
+  async function resume() {
+    if (!preview) return;
+    const before = preview.resume?.done ?? SHARE_STEPS.filter((s) => run?.steps[s] === 'done' || run?.steps[s] === 'already');
+    await go(() => teamShareApi.resume(project.id), before);
+  }
+
+  async function go(gesture: () => Promise<import('../../lib/team-share.svelte').ShareDone>, before: ShareStep[]) {
+    const id = preview!.team;
+    teamShareRuns.start(project.id, id, before);
+    view = 'progress';
+    try {
+      const done = await gesture();
+      app.replaceProject(done.project);
+      follow = done.followUps;
+      teamShareRuns.end(project.id, null);
+      view = 'shared';
+    } catch (e) {
+      const error = errorText(e);
+      teamShareRuns.end(project.id, error);
+      try {
+        preview = await teamShareApi.preview(project.id, id);
+      } catch {
+        // The stop is said already.
+      }
+    }
+  }
+
+  function onKey(e: KeyboardEvent) {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      // The detail goes back to the bubble; the bubble closes.
+      if (view === 'detail') view = 'entry';
+      else onclose(true);
+    }
+  }
+
+  function openTeam() {
+    onclose(false);
+    app.modal = { kind: 'team', step: 'home', teamId: teamId || undefined };
+  }
+
+  function invite() {
+    onclose(false);
+    app.modal = { kind: 'team', step: 'invite', teamId };
+  }
+
+  function commit() {
+    onclose(false);
+    app.modal = { kind: 'commit', projectId: project.id, agentId: null };
+  }
+
+  async function copy(command: string) {
+    try {
+      await navigator.clipboard.writeText(command);
+      app.toast(t('teamShare.shared.copied', { command }), 'info');
+    } catch {
+      // The command stays written on the button.
+    }
+  }
+
+  const label = $derived(
+    view === 'detail'
+      ? t('teamShare.detail.label', { project: project.name })
+      : view === 'progress'
+        ? t('teamShare.progress.label', { project: project.name })
+        : view === 'shared'
+          ? t('teamShare.shared.label', { project: project.name, team: teamName })
+          : t('teamShare.bubble.title', { project: project.name }),
+  );
+  /** Those named in the bubble once shared: four at most, this device's user first. */
+  const named = $derived(faces.slice(0, 4));
+  const others = $derived(Math.max(0, members - named.length));
+  const diffLines = $derived(
+    (follow?.commit?.diff ?? '').split('\n').filter((l) => l && !l.startsWith('diff --git') && !l.startsWith('index ')),
+  );
+</script>
+
+{#snippet n(i: number, s: ShareStep)}
+  {@const st = run?.steps[s]}
+  <span class="n" class:ok={st === 'done' || st === 'already'} class:run={st === 'running'} class:ko={st === 'failed'} aria-hidden="true">
+    {#if st === 'done' || st === 'already'}<Icon name="check" size={12} />{:else if st === 'failed'}<Icon
+        name="warn"
+        size={12}
+      />{:else}{i + 1}{/if}
+  </span>
+{/snippet}
+
+{#snippet blockList()}
+  {#if blocks.length}
+    <ul class="blocks" aria-label={t('teamShare.bubble.blocked')} data-testid="share-blocks">
+      {#each blocks as b (b.kind)}
+        <li class:stops={b.stops} data-kind={b.kind}><Icon name={b.stops ? 'lock' : 'info'} size={12} /><span>{b.reason}</span></li>
+      {/each}
+    </ul>
+  {/if}
+{/snippet}
+
+{#snippet resumeBand()}
+  {#if preview?.resume?.stopped}
+    <p class="band" role="status" data-testid="share-resume-band">
+      <Icon name="warn" size={13} />
+      <span
+        >{t('teamShare.progress.resumeBand', {
+          team: teamName,
+          step: stepTitle(preview.resume.stopped.step),
+          error: preview.resume.stopped.error,
+        })}</span
+      >
+    </p>
+  {/if}
+{/snippet}
+
+<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+<div
+  class="pop"
+  role="dialog"
+  aria-label={label}
+  tabindex="-1"
+  bind:this={box}
+  style:right="{place.right}px"
+  style:top="{place.top}px"
+  onkeydown={onKey}
+  data-testid="share-bubble"
+  data-view={view}
+>
+  {#if view === 'entry'}
+    <h3>{t('teamShare.bubble.title', { project: project.name })}</h3>
+    <div class="rowx">
+      <span class="av">{me?.initials ?? '?'}</span>
+      <span><b>{t('teamShare.bubble.onlyYou')}</b> <span class="muted">· {t('teamShare.bubble.forNow')}</span></span>
+    </div>
+    <div class="rowx spread">
+      {#if list.length > 1}
+        <label class="sel">
+          <SpacePlate name={team?.name ?? ''} size={20} />
+          <select bind:value={teamId} aria-label={t('teamShare.bubble.team')} data-testid="share-team">
+            {#each list as x (x.id)}<option value={x.id}>{t('teamShare.bubble.teamOption', { team: x.name, server: x.server })}</option
+              >{/each}
+          </select>
+        </label>
+      {:else if team}
+        <span class="sel still"
+          ><SpacePlate name={team.name} size={20} /><span class="ell"
+            >{t('teamShare.bubble.teamOption', { team: team.name, server: team.server })}</span
+          ></span
+        >
+      {/if}
+      {#if resumable}
+        <button class="btn primary" onclick={resume} data-testid="share-resume">{t('teamShare.progress.resume')}</button>
+      {:else if canShare}
+        <button class="btn primary" onclick={share} data-testid="share-go">{t('teamShare.bubble.shareWith', { team: teamName })}</button>
+      {/if}
+    </div>
+    {@render resumeBand()}
+    <div class="oneline">
+      <b><Icon name="up" size={12} />{t('teamShare.bubble.goes', { team: teamName })}</b><span>{t('teamShare.bubble.goesWhat')}</span>
+      <b><Icon name="lock" size={12} />{t('teamShare.bubble.stays')}</b><span>{t('teamShare.bubble.staysWhat')}</span>
+    </div>
+    {#if !preview && !failure}<p class="muted small">{t('teamShare.bubble.loading')}</p>{/if}
+    {#if failure}<p class="err" role="alert">{failure}</p>{/if}
+    {@render blockList()}
+    <div class="acts">
+      <button class="btn ghost sm" onclick={() => (view = 'detail')} disabled={!preview} data-testid="share-detail"
+        ><Icon name="read" size={12} />{t('teamShare.bubble.detail')}</button
+      >
+      <span class="sp"></span>
+      {#if team}<button class="btn ghost sm" onclick={openTeam}
+          ><Icon name="team" size={12} />{t('teamShare.bubble.openTeam', { team: team.name })}</button
+        >{/if}
+    </div>
+  {:else if view === 'detail' && preview}
+    <h3>
+      <button class="back" aria-label={t('teamShare.bubble.back')} onclick={() => (view = 'entry')}><Icon name="left" size={13} /></button>
+      {t('teamShare.detail.title', { team: teamName })}
+    </h3>
+    <ol class="plan" data-testid="share-plan">
+      <li class="prow">
+        {@render n(0, 'list')}<b>{stepTitle('list')}</b>
+        {#if preview.listed}
+          <span class="s">{t('teamShare.detail.listAlready', { team: teamName })}</span>
+        {:else if remotes.length > 1}
+          <span class="s">
+            <select class="mono addr" bind:value={address} aria-label={t('teamShare.detail.address')} data-testid="share-address">
+              {#each remotes as r (r.name)}<option value={r.url}>{r.name} · {r.url}</option>{/each}
+            </select>
+          </span>
+        {:else}
+          <span class="s ell"
+            ><span class="mono" data-testid="share-address">{preview.address ?? ''}</span> · {t('teamShare.detail.listRead')}</span
+          >
+        {/if}
+      </li>
+      <li class="prow">
+        {@render n(1, 'attach')}<b>{stepTitle('attach')}</b>
+        <span class="s"
+          ><Rich k="teamShare.detail.attachWhat"
+            >{#snippet key()}<span class="mono">team</span>{/snippet}{#snippet file()}<span class="mono">.escouade.yml</span
+              >{/snippet}</Rich
+          ></span
+        >
+      </li>
+      <li class="prow">
+        {@render n(2, 'board')}<b>{stepTitle('board')}</b>
+        <span class="s">{members > 1 ? t('teamShare.detail.boardWhat', { count: members - 1 }) : t('teamShare.detail.boardAlone')}</span>
+      </li>
+      <li class="prow">
+        {@render n(3, 'pour')}<b>{stepTitle('pour')}</b>
+        {#if tickets.total || docsAny}
+          <span class="s"
+            ><Rich k="teamShare.detail.pourWhat">{#snippet folder()}<span class="mono">{preview!.pour.folder}</span>{/snippet}</Rich></span
+          >
+          <span class="chips">
+            {#if tickets.total}
+              <label class="chip"
+                ><input type="checkbox" bind:checked={takeTickets} data-testid="share-take-tickets" />{t('teamShare.detail.tickets', {
+                  count: tickets.total,
+                })}</label
+              >
+            {/if}
+            {#if docsAny}
+              <label class="chip"
+                ><input type="checkbox" bind:checked={takeDocs} data-testid="share-take-docs" />{t('teamShare.detail.docs', {
+                  what: docsWhat,
+                })}</label
+              >
+            {/if}
+          </span>
+        {:else}
+          <span class="s">{t('teamShare.detail.nothing')}</span>
+        {/if}
+      </li>
+    </ol>
+    <div class="who" data-testid="share-access">
+      <span class="muted">{t('teamShare.detail.access')}</span>
+      <b>{t('teamShare.detail.accessAll', { count: members })}</b>
+      <Faces faces={faces.slice(0, 5)} more={Math.max(0, members - Math.min(5, faces.length))} size={20} ring="var(--panel)" />
+    </div>
+    {@render resumeBand()}
+    {@render blockList()}
+    <div class="acts">
+      <span class="hint"><Icon name="info" size={12} />{t('teamShare.detail.nothingLeaves')}</span>
+      <span class="sp"></span>
+      {#if resumable}
+        <button class="btn primary" onclick={resume} data-testid="share-resume">{t('teamShare.progress.resume')}</button>
+      {:else if canShare}
+        <button class="btn primary" onclick={share} data-testid="share-submit">{t('teamShare.detail.share')}</button>
+      {/if}
+    </div>
+  {:else if view === 'progress'}
+    <h3>{t('teamShare.progress.title', { team: teamName })}</h3>
+    <ol class="plan" data-testid="share-progress" aria-live="polite">
+      {#each SHARE_STEPS as s, i (s)}
+        {@const st = run?.steps[s]}
+        <li class="prow" data-step={s} data-status={st ?? 'waiting'}>
+          {@render n(i, s)}<b>{stepTitle(s)}</b>
+          <span class="s">
+            {#if st === 'running'}{t('teamShare.progress.running')}{:else if st === 'done'}{t(
+                'teamShare.progress.done',
+              )}{:else if st === 'already'}{t('teamShare.progress.already')}{:else if st === 'failed'}{t('teamShare.progress.failed')}{/if}
+          </span>
+        </li>
+      {/each}
+    </ol>
+    {#if run?.failed && !run.running}
+      <p class="err" role="alert" data-testid="share-stopped">
+        {t('teamShare.progress.stopped', { step: stepTitle(run.failed.step), error: run.failed.error })}
+      </p>
+      <div class="acts">
+        <span class="sp"></span>
+        <button class="btn primary" onclick={resume} data-testid="share-resume">{t('teamShare.progress.resume')}</button>
+      </div>
+    {:else if runDone(run) && !run?.running}
+      <div class="acts">
+        <span class="sp"></span>
+        <button class="btn" onclick={() => (view = 'shared')}>{t('teamShare.progress.done')}</button>
+      </div>
+    {/if}
+  {:else if view === 'shared'}
+    <h3><SpacePlate name={teamName} size={22} />{t('teamShare.shared.title', { team: teamName })}</h3>
+    <div class="people" data-testid="share-people">
+      {#each named as f (f.name)}
+        <div>
+          <span class="av">{f.initials}</span><span class="ell">{f.me ? t('teamShare.shared.you', { name: f.name }) : f.name}</span>
+        </div>
+      {/each}
+      {#if others > 0}<span class="muted small">{t('teamShare.shared.others', { count: others })}</span>{/if}
+      <span class="muted small">{t('teamShare.shared.whole', { count: members })}</span>
+    </div>
+    {#if follow?.commit || follow?.remove}
+      <div class="next-list" aria-label={t('teamShare.shared.left')}>
+        {#if follow.commit}
+          <div class="next" data-testid="share-commit">
+            <span class="ic"><Icon name="edit" size={14} /></span>
+            <b
+              ><Rich k={follow.commit.new ? 'teamShare.shared.commitNew' : 'teamShare.shared.commitTitle'}
+                >{#snippet file()}<span class="mono">{follow!.commit!.path}</span>{/snippet}</Rich
+              ></b
+            >
+            <span class="s"
+              ><Rich k="teamShare.shared.commitWhat" team={teamName}>{#snippet key()}<span class="mono">team</span>{/snippet}</Rich></span
+            >
+            <span class="r">
+              <button class="btn sm" aria-expanded={diffOpen} onclick={() => (diffOpen = !diffOpen)} data-testid="share-diff"
+                >{diffOpen ? t('teamShare.shared.hideDiff') : t('teamShare.shared.diff')}</button
+              >
+              <button class="btn sm" onclick={commit} data-testid="share-commit-open">{t('teamShare.shared.commit')}</button>
+            </span>
+          </div>
+          {#if diffOpen}
+            <pre class="diff mono" data-testid="share-diff-text">{#each diffLines as l, i (i)}<span
+                  class:a={l.startsWith('+') && !l.startsWith('+++')}
+                  class:d={l.startsWith('-') && !l.startsWith('---')}
+                  class:h={l.startsWith('@@') || l.startsWith('+++') || l.startsWith('---')}>{l}</span
+                >{'\n'}{/each}</pre>
+          {/if}
+        {/if}
+        {#if follow.remove}
+          {@const rm = follow.remove}
+          <div class="next" data-testid="share-remove">
+            <span class="ic"><Icon name="archive" size={14} /></span>
+            <b><Rich k="teamShare.shared.removeTitle">{#snippet folder()}<span class="mono">{rm.folder}/</span>{/snippet}</Rich></b>
+            <span class="s"
+              >{rm.tracked.length ? t('teamShare.shared.removeWhat', { count: rm.tracked.length }) : t('teamShare.shared.removeDisk')}</span
+            >
+            {#if rm.command}
+              <span class="r">
+                <button
+                  class="btn sm"
+                  aria-label={t('teamShare.shared.copy', { command: rm.command })}
+                  onclick={() => copy(rm.command)}
+                  data-testid="share-rm"><Icon name="copy" size={12} /><span class="mono">git rm -r</span></button
+                >
+              </span>
+            {/if}
+          </div>
+        {/if}
+      </div>
+    {/if}
+    <div class="acts">
+      {#if team?.role === 'admin'}
+        <button class="btn ghost sm" onclick={invite} data-testid="share-invite"
+          ><Icon name="plus" size={12} />{t('teamShare.shared.invite', { team: teamName })}</button
+        >
+      {/if}
+      <span class="sp"></span>
+      {#if team}<button class="btn ghost sm" onclick={openTeam}
+          ><Icon name="team" size={12} />{t('teamShare.bubble.openTeam', { team: team.name })}</button
+        >{/if}
+    </div>
+  {:else}
+    <p class="muted small">{t('teamShare.bubble.loading')}</p>
+  {/if}
+</div>
+
+<style>
+  .pop {
+    position: fixed;
+    z-index: 80;
+    width: min(468px, calc(100vw - 24px));
+    max-height: calc(100vh - 54px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    display: grid;
+    gap: 12px;
+    align-content: start;
+    padding: 16px 16px 14px;
+    border-radius: 14px;
+    background: var(--panel);
+    box-shadow:
+      inset 0 0 0 1px var(--line-2),
+      0 18px 48px -10px rgba(0, 0, 0, calc(0.8 * var(--shade)));
+    color: var(--text);
+    font-size: 13px;
+    animation: ccFadeIn 0.16s var(--ease);
+    outline: none;
+    user-select: text;
+  }
+  h3 {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    font-size: 14px;
+    font-weight: 650;
+  }
+  .back {
+    display: grid;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    margin-left: -4px;
+    padding: 0;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--muted);
+    cursor: pointer;
+  }
+  .back:hover {
+    background: var(--hover);
+    color: var(--text);
+  }
+  .rowx {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+  .rowx b {
+    font-weight: 600;
+  }
+  .spread {
+    justify-content: space-between;
+  }
+  .muted {
+    color: var(--muted);
+  }
+  .small {
+    margin: 0;
+    font-size: 12px;
+  }
+  .ell {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .av {
+    display: inline-grid;
+    flex: none;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    background: rgba(var(--fg-rgb), 0.08);
+    box-shadow: inset 0 0 0 1px var(--line-2);
+    color: var(--text);
+    font-size: 10.5px;
+    font-weight: 680;
+  }
+  .sel {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    height: 30px;
+    padding: 0 8px 0 5px;
+    border-radius: 8px;
+    box-shadow: inset 0 0 0 1px var(--line-2);
+    font-weight: 600;
+    font-size: 12.5px;
+  }
+  .sel select {
+    min-width: 0;
+    border: none;
+    background: transparent;
+    color: var(--text);
+    font: inherit;
+    cursor: pointer;
+  }
+  .sel select option {
+    background: var(--panel);
+  }
+  .oneline {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 5px 10px;
+    align-items: baseline;
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: var(--raise);
+    box-shadow: inset 0 0 0 1px var(--line);
+    color: var(--soft);
+    font-size: 12px;
+  }
+  .oneline b {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--text);
+    font-weight: 620;
+    white-space: nowrap;
+  }
+  .blocks {
+    display: grid;
+    gap: 6px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    font-size: 12px;
+    color: var(--soft);
+  }
+  .blocks li {
+    display: flex;
+    align-items: baseline;
+    gap: 7px;
+  }
+  .blocks li.stops {
+    color: var(--warn-ink);
+  }
+  .blocks :global(.icon) {
+    flex: none;
+    transform: translateY(2px);
+  }
+  .band,
+  .err {
+    display: flex;
+    align-items: baseline;
+    gap: 7px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    margin: 0;
+    padding: 8px 10px;
+    border-radius: 8px;
+    background: oklch(from var(--wait) l c h / 0.1);
+    color: var(--warn-ink);
+    font-size: 12px;
+  }
+  .err {
+    background: oklch(from var(--del) l c h / 0.1);
+    color: var(--del);
+  }
+  .acts {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding-top: 12px;
+    border-top: 1px solid var(--line);
+  }
+  .sp {
+    flex: 1;
+  }
+  .hint {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--muted);
+    font-size: 12px;
+  }
+  .plan {
+    display: grid;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .prow {
+    display: grid;
+    grid-template-columns: 24px minmax(0, 1fr);
+    gap: 2px 10px;
+    align-items: center;
+    padding: 7px 0;
+    border-top: 1px solid var(--line);
+  }
+  .prow:first-child {
+    border-top: 0;
+  }
+  .prow b {
+    font-weight: 620;
+    font-size: 12.5px;
+  }
+  .prow .s,
+  .prow .chips {
+    grid-column: 2;
+    color: var(--muted);
+    font-size: 12px;
+    overflow-wrap: anywhere;
+  }
+  .n {
+    display: grid;
+    grid-row: span 2;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    box-shadow: inset 0 0 0 1px var(--line-3);
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 700;
+  }
+  .n.ok {
+    background: oklch(from var(--run) l c h / 0.14);
+    box-shadow: none;
+    color: var(--run);
+  }
+  .n.run {
+    box-shadow: inset 0 0 0 1.5px var(--brand);
+    color: var(--teal-ink);
+    animation: share-pulse 1s ease-in-out infinite alternate;
+  }
+  .n.ko {
+    background: oklch(from var(--del) l c h / 0.12);
+    box-shadow: none;
+    color: var(--del);
+  }
+  @keyframes share-pulse {
+    from {
+      box-shadow: inset 0 0 0 1.5px color-mix(in oklch, var(--brand) 35%, transparent);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .n.run {
+      animation: none;
+    }
+  }
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 4px;
+  }
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 24px;
+    padding: 2px 8px 2px 6px;
+    border-radius: 7px;
+    box-shadow: inset 0 0 0 1px var(--line-2);
+    color: var(--soft);
+    font-size: 12px;
+    cursor: pointer;
+  }
+  .chip input {
+    margin: 0;
+    accent-color: var(--primary);
+  }
+  .addr {
+    max-width: 100%;
+    border: none;
+    border-radius: 6px;
+    background: rgba(var(--fg-rgb), 0.04);
+    box-shadow: inset 0 0 0 1px var(--line-2);
+    color: var(--text);
+    font-size: 11.5px;
+  }
+  .who {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 12.5px;
+  }
+  .who b {
+    font-weight: 600;
+  }
+  .people {
+    display: grid;
+    gap: 2px;
+  }
+  .people div {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    height: 34px;
+    font-size: 12.5px;
+  }
+  .next-list {
+    display: grid;
+    gap: 10px;
+  }
+  .next {
+    display: grid;
+    grid-template-columns: 28px minmax(0, 1fr) auto;
+    gap: 3px 10px;
+    align-items: center;
+    padding: 12px;
+    border-radius: 10px;
+    background: var(--raise);
+    box-shadow: inset 0 0 0 1px var(--line);
+  }
+  .next .ic {
+    display: grid;
+    grid-row: span 2;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+    background: rgba(var(--fg-rgb), 0.05);
+    color: var(--soft);
+  }
+  .next b {
+    font-size: 12.5px;
+    font-weight: 620;
+  }
+  .next .s {
+    grid-column: 2;
+    color: var(--muted);
+    font-size: 12px;
+  }
+  .next .r {
+    display: flex;
+    grid-column: 3;
+    grid-row: 1 / span 2;
+    gap: 6px;
+  }
+  .diff {
+    max-height: 180px;
+    margin: -4px 0 0;
+    padding: 8px 10px;
+    overflow: auto;
+    border-radius: 8px;
+    background: var(--raise);
+    box-shadow: inset 0 0 0 1px var(--line);
+    color: var(--soft);
+    font-size: 11.5px;
+    line-height: 1.5;
+    white-space: pre;
+  }
+  .diff .a {
+    color: var(--add, var(--run));
+  }
+  .diff .d {
+    color: var(--del);
+  }
+  .diff .h {
+    color: var(--muted);
+  }
+</style>

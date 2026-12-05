@@ -433,6 +433,7 @@
     gap: 10px;
     padding: 0 22px 30px;
   }
+  /* off-scale: the voice conversation's big buttons, laid over the whole conversation, to hit at a glance. */
   .bar .btn {
     height: 36px;
     padding: 0 14px;

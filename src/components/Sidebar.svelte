@@ -1868,8 +1868,10 @@
   .seg {
     display: flex;
     gap: 2px;
-    padding: 3px;
-    border-radius: 10px;
+    --control-h: var(--control-h-md);
+    --control-pad: var(--control-pad-md);
+    padding: var(--control-seg-pad);
+    border-radius: var(--control-r);
     background: var(--raise);
     box-shadow: inset 0 0 0 1px var(--line);
   }
@@ -1880,15 +1882,16 @@
     align-items: center;
     justify-content: center;
     gap: 5px;
-    height: 28px;
+    height: calc(var(--control-h) - 2 * var(--control-seg-pad));
+    border-radius: calc(var(--control-r) - var(--control-seg-pad));
     padding: 0 6px;
     border: none;
-    border-radius: 7px;
     background: transparent;
     color: var(--muted);
-    font: inherit;
-    font-size: 12.5px;
-    font-weight: 550;
+    font-family: var(--font);
+    font-size: var(--control-fs);
+    font-weight: var(--control-fw);
+    line-height: 1;
     white-space: nowrap;
     cursor: pointer;
     transition:
@@ -2389,7 +2392,7 @@
     border: none;
     background: transparent;
     color: var(--wait);
-    font-size: 12px;
+    font-size: var(--control-fs);
     font-weight: 550;
   }
   .del-btn:hover {
@@ -2937,8 +2940,9 @@
     width: auto;
   }
   .row-item .ra .icon-btn {
-    width: 22px;
-    height: 22px;
+    width: var(--control-h);
+    --control-h: var(--control-h-xs);
+    --control-pad: var(--control-pad-xs);
   }
   .none {
     padding: 2px 9px 6px;

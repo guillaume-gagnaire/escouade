@@ -21,7 +21,9 @@ export type ViewSource =
   | 'scheduled'
   | 'teamProposal'
   // A connector of a private network cut for more than 10 minutes that a project needs (RP-5).
-  | 'connector';
+  | 'connector'
+  // A project a member proposes to the team (TU-3), an administrator's: of no project of this device.
+  | 'teamProject';
 export type ViewGroup = 'stopped' | 'today' | 'earlier';
 
 /**
@@ -91,6 +93,36 @@ export interface InboxItem {
   proposal?: ProposalKind | null;
   /** A connector cut (RP-5): its id, its name, since when, the projects that need it. */
   connector?: DownConnector | null;
+  /** A project a member proposes (TU-3): the preview of the proposal and the people « Restreindre l’accès… » offers. */
+  teamProject?: TeamProjectAsk | null;
+}
+
+/** What the preview of a project proposed ticked (TU-3): counts, never the tickets themselves. */
+export interface ProposalOffer {
+  files: boolean;
+  tickets: number;
+  docs: boolean;
+  pages: number;
+  decisions: number;
+  documents: number;
+  memories: number;
+}
+
+/** A project a member proposes to a team (TU-3, `teampropose::TeamProjectAsk`). */
+export interface TeamProjectAsk {
+  team: string;
+  teamName: string;
+  /** Its id in the team's stream. */
+  id: string;
+  name: string;
+  repos: { url: string; folder: string }[];
+  prefix: string;
+  offer: ProposalOffer;
+  /** The member who proposed it (hex), and the name they give themselves. */
+  by: string;
+  author: string;
+  at: number;
+  members: { id: string; admin: boolean; me: boolean }[];
 }
 
 /** A connector of a private network cut for more than 10 minutes that a project needs (RP-5, ESC-601). */
@@ -139,7 +171,9 @@ export type ViewAct =
   | { act: 'accept' }
   | { act: 'share' }
   | { act: 'take'; engine: EngineId | null }
-  | { act: 'decline' };
+  | { act: 'decline'; reason?: string | null }
+  /** « Restreindre l’accès… » to a project a member proposes (TU-3): accepted for these members. */
+  | { act: 'restrict'; members: string[] };
 
 export const readViews = (projectId: string | null = null) => invoke<InboxViews>('inbox_views', { projectId });
 export const actOnView = (key: string, act: ViewAct) => invoke<void>('inbox_view_act', { key, act });
@@ -167,7 +201,8 @@ export interface Gesture {
     | 'take'
     | 'decline'
     | 'test'
-    | 'openNetwork';
+    | 'openNetwork'
+    | 'restrict';
   label: Key;
   primary?: boolean;
   /** Done in the box (`inbox_view_act`); otherwise it opens its place (the conversation, the pull request). */
@@ -228,6 +263,13 @@ export function gesturesOf(v: InboxItem): Gesture[] {
     case 'teamProposal':
       return [
         { id: 'accept', label: 'inboxViews.act.accept', primary: true, inBox: true },
+        { id: 'decline', label: 'inboxViews.act.decline', inBox: true },
+      ];
+    // A project a member proposes (TU-3): an administrator's answer; « Restreindre » and « Refuser » ask in the pane.
+    case 'teamProject':
+      return [
+        { id: 'accept', label: 'inboxViews.act.accept', primary: true, inBox: true },
+        { id: 'restrict', label: 'inboxViews.act.restrict', inBox: true },
         { id: 'decline', label: 'inboxViews.act.decline', inBox: true },
       ];
     // A connector cut (RP-5): it comes back at the company, never from here; its page says its state and who needs it.

@@ -894,12 +894,10 @@
     gap: 6px;
     margin-left: auto;
   }
+  /* The composer’s icons, drawn as its chips: no padding, their font. */
   .end :global(.icon-btn) {
-    width: 30px;
-    height: 28px;
     padding: 0;
-    border-radius: 7px;
-    font-size: 12.5px;
+    font-size: var(--control-fs);
     font-weight: 500;
   }
   .c-sep {
@@ -916,14 +914,12 @@
     font-size: 10.5px;
   }
   .stop.icon {
-    width: 30px;
+    width: var(--control-h);
     padding: 0;
     justify-content: center;
   }
   .send {
-    height: 32px;
     padding: 0 10px 0 12px;
-    border-radius: 9px;
   }
   .send kbd {
     border-color: var(--on-primary-kbd);

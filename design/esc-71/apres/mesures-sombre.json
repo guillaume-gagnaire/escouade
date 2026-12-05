@@ -1,0 +1,30 @@
+[
+  {
+    "what": "Ouvrir une PR",
+    "height": 26,
+    "top": 109.9,
+    "font": "550 12.5px",
+    "radius": "7px"
+  },
+  {
+    "what": "Vue de l’agent",
+    "height": 26,
+    "top": 109.9,
+    "font": "550 12.5px",
+    "radius": "7px"
+  },
+  {
+    "what": "Actions de l’agent",
+    "height": 26,
+    "top": 109.9,
+    "font": "550 12.5px",
+    "radius": "7px"
+  },
+  {
+    "what": "Disposition (Ctrl+Maj+L)",
+    "height": 26,
+    "top": 109.9,
+    "font": "550 12.5px",
+    "radius": "7px"
+  }
+]

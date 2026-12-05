@@ -58,21 +58,21 @@ impl Relay {
     }
 }
 
-struct Two {
-    ha: Harness,
-    pa: Project,
-    pa_path: std::path::PathBuf,
-    alice: Arc<crate::teams::Teams>,
-    bob: Arc<crate::teams::Teams>,
-    team: String,
+pub(crate) struct Two {
+    pub(crate) ha: Harness,
+    pub(crate) pa: Project,
+    pub(crate) pa_path: std::path::PathBuf,
+    pub(crate) alice: Arc<crate::teams::Teams>,
+    pub(crate) bob: Arc<crate::teams::Teams>,
+    pub(crate) team: String,
     relay: Arc<Relay>,
-    task: tokio::task::JoinHandle<()>,
+    pub(crate) task: tokio::task::JoinHandle<()>,
     _server: Arc<escouade_team_server::Server>,
     _dir: tempfile::TempDir,
 }
 
 /// Bob's own machine, with a project of a new repository (a harness costs seconds: only the test of a member has it).
-async fn bob_side(w: &Two, name: &str) -> (Harness, Project, std::path::PathBuf) {
+pub(crate) async fn bob_side(w: &Two, name: &str) -> (Harness, Project, std::path::PathBuf) {
     let hb = harness(&format!("{name}-bob"));
     hb.core.settings.write().user_name = "Bob Durand".into();
     let (pb, pb_path) = hb.project(false).await;
@@ -82,7 +82,7 @@ async fn bob_side(w: &Two, name: &str) -> (Harness, Project, std::path::PathBuf)
 
 /// Alice (the team's owner, an administrator) with a project of a new repository, and Bob (a member), through a relay
 /// to the server.
-async fn two(name: &str) -> Two {
+pub(crate) async fn two(name: &str) -> Two {
     let (server, host, task, dir) = server().await;
     let relay = Arc::new(Relay::to(&host).await);
     let store = Arc::new(MemoryStore::default());
@@ -118,14 +118,14 @@ async fn two(name: &str) -> Two {
     }
 }
 
-const ORIGIN: &str = "https://github.com/acme/api.git";
+pub(crate) const ORIGIN: &str = "https://github.com/acme/api.git";
 
-fn remote(path: &std::path::Path, name: &str, url: &str) {
+pub(crate) fn remote(path: &std::path::Path, name: &str, url: &str) {
     git(path, &["remote", "add", name, url]);
 }
 
 /// Two tickets of ESC-190's files, committed in the repository.
-fn with_files(h: &Harness, project: &str, path: &std::path::Path) {
+pub(crate) fn with_files(h: &Harness, project: &str, path: &std::path::Path) {
     let dir = path.join(sharing::DIR);
     std::fs::create_dir_all(&dir).unwrap();
     for (id, key, title) in [
@@ -168,7 +168,7 @@ fn kinds(p: &SharePreview) -> Vec<BlockKind> {
 }
 
 /// The team's list, read from the server.
-async fn listed(w: &Two) -> Vec<escouade_team::catalog::Item> {
+pub(crate) async fn listed(w: &Two) -> Vec<escouade_team::catalog::Item> {
     w.alice.catalog(&w.team).await.unwrap().catalog.projects
 }
 
@@ -327,7 +327,16 @@ async fn one_gesture_shares_the_project_and_once_more_writes_nothing_twice() {
         .ticket_create(&w.pa.id, draft("Brouillon d’Alice", false))
         .await
         .unwrap();
-    let seen = record(ha);
+    // The steps, and the toasts of the gestures it chains (rattacher, the Kanban, « Verser à l'équipe »), which stay
+    // quiet: the bubble of « Partager » says each step (TU-4). The hub keeps one sink for the window: one for both.
+    let seen: Arc<parking_lot::Mutex<Vec<(ShareStep, StepStatus)>>> = Arc::default();
+    let toasts: Arc<parking_lot::Mutex<Vec<String>>> = Arc::default();
+    let (s, t) = (seen.clone(), toasts.clone());
+    ha.core.hub.subscribe(Box::new(move |e| match e {
+        UiEvent::TeamShare { step, status, .. } => s.lock().push((step, status)),
+        UiEvent::Toast { text } => t.lock().push(text),
+        _ => {}
+    }));
 
     let done = ha
         .core
@@ -341,6 +350,8 @@ async fn one_gesture_shares_the_project_and_once_more_writes_nothing_twice() {
         )
         .await
         .unwrap();
+    assert_eq!(*toasts.lock(), Vec::<String>::new());
+    assert!(!crate::teamshare::sharing(&w.pa.id));
     assert_eq!(
         done.steps,
         STEPS

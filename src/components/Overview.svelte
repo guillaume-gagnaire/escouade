@@ -583,22 +583,26 @@
     display: inline-flex;
     flex: none;
     gap: 2px;
-    padding: 2px;
-    border-radius: 8px;
+    --control-h: var(--control-h-md);
+    --control-pad: var(--control-pad-md);
+    padding: var(--control-seg-pad);
+    border-radius: var(--control-r);
     box-shadow: inset 0 0 0 1px var(--line-2);
   }
   .seg button {
     display: inline-flex;
     gap: 8px;
     align-items: center;
-    height: 26px;
+    height: calc(var(--control-h) - 2 * var(--control-seg-pad));
+    border-radius: calc(var(--control-r) - var(--control-seg-pad));
     padding: 0 10px;
     border: 0;
-    border-radius: 6px;
     background: none;
     color: var(--soft);
-    font-size: 12.5px;
-    font-weight: 600;
+    font-family: var(--font);
+    font-size: var(--control-fs);
+    font-weight: var(--control-fw);
+    line-height: 1;
   }
   .seg button.on {
     background: var(--raise-2);
@@ -980,8 +984,8 @@
     gap: 6px;
   }
   .acts .btn {
-    height: 28px;
-    font-size: 12.5px;
+    --control-h: var(--control-h-sm);
+    --control-pad: var(--control-pad-sm);
   }
   .sr {
     position: absolute;

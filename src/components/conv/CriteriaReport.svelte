@@ -135,6 +135,7 @@
   }
   .test {
     justify-self: start;
-    height: 30px;
+    --control-h: var(--control-h-md);
+    --control-pad: var(--control-pad-md);
   }
 </style>

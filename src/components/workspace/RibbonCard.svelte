@@ -220,7 +220,6 @@
   }
   .btn {
     padding: 2px 8px;
-    font-size: 11.5px;
   }
   .sr {
     position: absolute;

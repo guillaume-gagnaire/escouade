@@ -447,6 +447,7 @@ mod teamplugins;
 #[cfg(test)]
 mod teamplugins_tests;
 mod teampour;
+mod teampropose;
 mod teams;
 #[cfg(test)]
 mod teams_members_tests;

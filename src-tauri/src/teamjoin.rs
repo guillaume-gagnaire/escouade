@@ -103,6 +103,8 @@ impl Core {
             name,
         };
         match self.write_team_key(project_id, Some(&key)) {
+            // Within « Partager » (TU-4) its bubble says it, with the diff: no toast.
+            Ok(true) if crate::teamshare::sharing(project_id) => {}
             Ok(true) => self.hub.emit(UiEvent::Toast {
                 text: tr!(
                     "{name} : la clé « team » est écrite dans {FILE}. Commite-la : qui ouvrira le dépôt saura qu’il est de l’équipe.",

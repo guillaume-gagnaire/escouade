@@ -869,6 +869,7 @@
     gap: 8px;
     min-height: 32px;
   }
+  /* off-scale: a colour's swatch, a square of the colour to choose, not a button with words. */
   .swatches button {
     width: 22px;
     height: 22px;

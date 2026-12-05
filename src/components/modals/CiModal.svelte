@@ -128,9 +128,9 @@
     color: var(--p-ink);
   }
   .refresh {
-    height: 26px;
+    --control-h: var(--control-h-sm);
+    --control-pad: var(--control-pad-sm);
     padding: 0 9px;
-    font-size: 12px;
   }
   .ci-win {
     min-height: 120px;

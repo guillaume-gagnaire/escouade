@@ -16,6 +16,9 @@
   import { spacesShown, spacesState } from '../lib/spaces.svelte';
   import { windowSpace } from '../lib/transport';
   import { poste } from '../lib/poste';
+  import { shareTeams } from '../lib/team-share.svelte';
+  import { teams } from '../lib/teams.svelte';
+  import ShareButton from './team/ShareButton.svelte';
 
   // The title bar of the 2.0 design (ESC-158), with no tabs: over the projects' rail, the logo (Windows, Linux) or the
   // room of macOS's traffic lights; over the agents' sidebar, the active project's name and its menu; the search in the
@@ -45,6 +48,9 @@
   // The project on screen (none behind « Vue d'ensemble » or the statistics).
   const activeProject = $derived(app.ui.view === 'project' ? (app.projects.find((p) => p.id === app.ui.activeProject) ?? null) : null);
   const changes = $derived(activeProject ? (app.git[activeProject.id]?.total ?? 0) : 0);
+  /** « Partager » (TU-4) is in the bar: a project open, and a team on this device. At 1024 px the buttons after it
+   *  lose their labels to make room for it (the editor's first, as on the maquette). */
+  const sharing = $derived(!!activeProject && !first && shareTeams(teams.list).length > 0);
   /** A shortcut as the bar writes it: « Ctrl K ». */
   const kbd = (s: string) => keyLabel(s).split('+').join(' ');
 
@@ -74,7 +80,7 @@
   }
 </script>
 
-<header class="bar" class:mac={IS_MAC} data-tauri-drag-region>
+<header class="bar" class:mac={IS_MAC} class:sharing data-tauri-drag-region>
   <div class="left" data-tauri-drag-region>
     <!-- macOS draws its own buttons (traffic lights) in this corner. -->
     <div class="corner" data-tauri-drag-region>
@@ -149,6 +155,8 @@
       </button>
     {/if}
     {#if activeProject && !first}
+      <!-- « Partager » (TU-4): the project's state with the team, and its bubble. -->
+      <ShareButton project={activeProject} />
       <!-- « Workspace » and « Éditeur », two buttons of their own like the Overseer's: each opens its view of the
            project, or closes it when it is on screen. The editor's only when its feature is on (F-1). -->
       <button
@@ -265,8 +273,8 @@
   .logo-btn {
     display: grid;
     place-items: center;
-    width: 30px;
-    height: 30px;
+    width: var(--control-h-md);
+    height: var(--control-h-md);
     padding: 0;
     border: none;
     border-radius: 8px;
@@ -371,13 +379,17 @@
     display: inline-flex;
     align-items: center;
     gap: 7px;
-    height: 28px;
+    --control-h: var(--control-h-sm);
+    --control-pad: var(--control-pad-sm);
     padding: 0 9px;
     border: none;
     border-radius: 7px;
     background: transparent;
     color: var(--muted);
-    font: 500 13px/1 var(--font);
+    font-family: var(--font);
+    font-size: var(--control-fs);
+    font-weight: var(--control-fw);
+    line-height: 1;
     white-space: nowrap;
     cursor: pointer;
     transition:
@@ -387,6 +399,16 @@
   .btn-bar:hover {
     background: var(--hover);
     color: var(--text);
+  }
+  /* « Partager » in the bar (TU-4): up to 1180 px the buttons after it keep their icon alone (their name stays their
+     label and their tooltip), as the editor on the maquette at 1024. */
+  @media (max-width: 1180px) {
+    .bar.sharing .btn-bar {
+      padding: 0 7px;
+    }
+    .bar.sharing .btn-bar .lbl {
+      display: none;
+    }
   }
   .controls {
     display: flex;

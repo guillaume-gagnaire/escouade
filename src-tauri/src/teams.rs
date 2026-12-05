@@ -451,7 +451,17 @@ pub struct TeamView {
     pub drop_alerts: Vec<DropAlertView>,
     /// The commits found null (SR2-02), the newest first.
     pub null_alerts: Vec<NullAlertView>,
+    /// The projects members proposed that wait for an answer (TU-3), an administrator's: they count in the team's
+    /// badge.
+    pub project_proposals: usize,
     pub last_error: Option<String>,
+}
+
+/// A team of this device, by its id and name.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct KnownTeam {
+    pub id: String,
+    pub name: String,
 }
 
 /// A machine of the team (role of service, OE-1), as Réglages › Équipe ranks it apart: its opaque id, its devices.
@@ -929,6 +939,7 @@ impl Teams {
             snapshot_alerts: Vec::new(),
             drop_alerts: Vec::new(),
             null_alerts: Vec::new(),
+            project_proposals: 0,
             last_error: known.last_error.clone(),
         };
         let Some(team) = team.filter(|_| joined) else {
@@ -977,6 +988,11 @@ impl Teams {
             })
             .collect();
         let admin = view.role == "admin";
+        if admin {
+            view.project_proposals = escouade_team::proposals::view(team)
+                .map(|p| p.waiting().count())
+                .unwrap_or(0);
+        }
         view.refusals = team
             .refusals()
             .into_iter()
@@ -1061,6 +1077,18 @@ impl Teams {
             }
             None => self.view_of(&known, None),
         })
+    }
+
+    /// The teams of this device: their id and name (no server, no lock of a team).
+    pub fn list_known(&self) -> Vec<KnownTeam> {
+        self.known
+            .lock()
+            .iter()
+            .map(|k| KnownTeam {
+                id: k.id.clone(),
+                name: k.name.clone(),
+            })
+            .collect()
     }
 
     pub async fn list(&self) -> Vec<TeamView> {

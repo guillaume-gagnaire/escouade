@@ -473,9 +473,9 @@
     width: 240px;
   }
   .btn.sm {
-    height: 26px;
+    --control-h: var(--control-h-sm);
+    --control-pad: var(--control-pad-sm);
     padding: 0 10px;
-    font-size: 12px;
   }
   /* A secret on several lines, kept: its lines and its size, never its text. */
   .kept {

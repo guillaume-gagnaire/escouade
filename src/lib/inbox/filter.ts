@@ -54,6 +54,8 @@ const VIEW_TYPE: Record<ViewSource, InboxType> = {
   teamProposal: 'tickets',
   // A connector of a private network cut (RP-5): something the user alone has done, at the company.
   connector: 'task',
+  // A project a member proposes (TU-3): a go-ahead an administrator alone gives.
+  teamProject: 'gate',
 };
 
 /** The type of what Escouade puts in the box (a view). */

@@ -883,7 +883,7 @@
       <!-- « Escouade | <harness> »: never for a ticket's agent, which its board drives over the stream. The view shown is
            named, the other one an icon. -->
       {#if canSwitchView(agent)}
-        <div class="vseg" role="group" aria-label={t('conv.header.view')}>
+        <div class="vseg segmented" role="group" aria-label={t('conv.header.view')}>
           <button
             aria-pressed={!harnessView}
             aria-label={t('conv.header.toRich')}
@@ -924,7 +924,11 @@
         onclick={(e) => app.askAgentMenu(agent.id, e.currentTarget, folded(e.currentTarget))}><Icon name="more" size={14} /></button
       >
       <!-- In a pane of the split screen (ESC-392) the files open over the conversation: no layout to choose. -->
-      {#if !pane}<div class="layout-seg" role="group" aria-label={t('conv.header.layout', { key: keyLabel('Ctrl+Shift+L') })}>
+      {#if !pane}<div
+          class="layout-seg segmented icons"
+          role="group"
+          aria-label={t('conv.header.layout', { key: keyLabel('Ctrl+Shift+L') })}
+        >
           <button
             aria-pressed={!app.split}
             aria-label={t('conv.header.layoutClassic')}
@@ -1395,74 +1399,27 @@
     background: rgba(var(--fg-rgb), 0.06);
     box-shadow: inset 0 0 0 1px var(--line-2);
   }
+  /* A header's bar: its buttons, « Escouade | <harness> » and the layout all compact, on one line (ESC-71). */
   .actions {
     flex: none;
     display: flex;
     align-items: center;
     gap: 6px;
-  }
-  .actions .btn {
-    height: 30px;
+    --control-h: var(--control-h-sm);
+    --control-pad: var(--control-pad-sm);
   }
   .btn.icon {
-    width: 30px;
+    width: var(--control-h);
     padding: 0;
     justify-content: center;
   }
-  .vseg {
-    display: inline-flex;
-    padding: 2px;
-    border-radius: 8px;
-    background: rgba(var(--fg-rgb), 0.04);
-    box-shadow: inset 0 0 0 1px var(--line);
-  }
-  .vseg button {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    height: 26px;
-    padding: 0 10px;
-    border: none;
-    border-radius: 6px;
-    background: transparent;
-    color: var(--muted);
-    font-size: 12.5px;
-    font-weight: 550;
-    white-space: nowrap;
-    cursor: pointer;
-  }
-  .vseg button:hover {
-    color: var(--text);
-  }
-  .vseg button[aria-pressed='true'] {
-    background: rgba(var(--fg-rgb), 0.09);
-    box-shadow: inset 0 0 0 1px var(--line-2);
-    color: var(--text);
+  /* The view shown is named, the other one an icon. */
+  .vseg button[aria-pressed='false'] {
+    width: calc(var(--control-h) - 2 * var(--control-seg-pad));
+    padding: 0;
   }
   .vseg button[aria-pressed='false'] .lbl {
     display: none;
-  }
-  .layout-seg {
-    display: inline-flex;
-    padding: 2px;
-    border-radius: 8px;
-    box-shadow: inset 0 0 0 1px var(--line-2);
-  }
-  .layout-seg button {
-    display: grid;
-    place-items: center;
-    width: 26px;
-    height: 24px;
-    padding: 0;
-    border: none;
-    border-radius: 6px;
-    background: transparent;
-    color: var(--muted);
-    cursor: pointer;
-  }
-  .layout-seg button[aria-pressed='true'] {
-    background: rgba(var(--fg-rgb), 0.08);
-    color: var(--text);
   }
   /* The header folds by the width of the conversation, not the window's (the side panel open, the split layout, a small
      window), for its name and its state to keep their room (ESC-166): the figures go one by one (Durée, Fichiers, Tokens; 56 px
@@ -1473,6 +1430,10 @@
     .figures .fig-dur,
     .vseg .lbl {
       display: none;
+    }
+    .vseg button {
+      width: calc(var(--control-h) - 2 * var(--control-seg-pad));
+      padding: 0;
     }
     .sbx {
       gap: 0;
@@ -1507,7 +1468,7 @@
       display: none;
     }
     .head .btn:has(.lbl) {
-      width: 30px;
+      width: var(--control-h);
       padding: 0;
       justify-content: center;
     }
@@ -1552,9 +1513,9 @@
   /* Above the items drawn: the slice before them. */
   .older {
     justify-self: center;
-    height: 28px;
+    --control-h: var(--control-h-sm);
+    --control-pad: var(--control-pad-sm);
     padding: 0 12px;
-    font-size: 12px;
     font-weight: 500;
     color: var(--muted);
   }
@@ -1798,7 +1759,8 @@
   }
   .banner .btn {
     flex: none;
-    height: 28px;
+    --control-h: var(--control-h-sm);
+    --control-pad: var(--control-pad-sm);
   }
   .banner.err {
     background: oklch(from var(--del) l c h / 0.07);

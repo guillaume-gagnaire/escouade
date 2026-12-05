@@ -217,12 +217,12 @@
     text-overflow: ellipsis;
   }
   .mini-btn {
-    height: 24px;
+    height: var(--control-h-xs);
     padding: 0 8px;
     white-space: nowrap;
     border-radius: 6px;
     color: var(--muted);
-    font-size: 12px;
+    font-size: var(--control-fs);
     font-weight: 550;
   }
   .mini-btn:hover {
@@ -319,8 +319,9 @@
     margin-left: 2px;
   }
   .ra .icon-btn {
-    width: 22px;
-    height: 22px;
+    width: var(--control-h);
+    --control-h: var(--control-h-xs);
+    --control-pad: var(--control-pad-xs);
   }
   .group-label {
     padding: 6px 9px 2px;
