@@ -22,6 +22,7 @@ Escouade keeps its data in `~/.escouade/` (`C:\Users\<you>\.escouade` on Windows
 | `mcp/<agent>.json` | The MCP configuration of an Escouade agent, with its token. Deleted when its process stops, and each time the app starts and quits. |
 | `tui/<agent>.json` | The hook settings that an agent’s Claude Code view passes to Claude Code. The token isn’t in it: it goes through an environment variable. |
 | `logs/<agent>-setup.log` | The full output of the last setup of an agent’s worktree. Deleted with the agent; that of a closed project stays with its history. |
+| `barrier/posed.json` | On Windows, with a private project: the register of what the barrier set on your folders (each deny rule, each low integrity label and the one before it), to remove it when a project is no longer private, is removed, or at uninstall. `barrier/run/<agent>.json`: the launcher’s configuration of each fenced agent. |
 | `voice/models/` | The Whisper models downloaded for dictation and the voice conversation (`ggml-<model>.bin`). Each one is deleted from [Settings › Voice](settings-voice#whisper-s-models). |
 | `voice/voices/` | The voice conversation’s downloaded voices (`<voice>.onnx` and `<voice>.onnx.json`). Each one is deleted from Settings › Voice. |
 | `voice/espeak-ng-data/` | eSpeak NG’s pronunciation data (French and English), written by the app at the first reading aloud and written again after an update. |

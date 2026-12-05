@@ -3471,6 +3471,8 @@ export type UiEvent =
   | { type: 'autopilotPause'; pause: AutopilotPause | null; projects?: Record<string, AutopilotPause> }
   /** The CI of a project's target branch as last read (ESC-63), or null when there is none to show. */
   | { type: 'targetCi'; projectId: string; ci: BranchCi | null }
+  /** « Réparer la barrière » under way (WB-5): the refused folder it goes through, `done` objects of `total`. */
+  | { type: 'barrierRepair'; path: string; done: number; total: number }
   /** A plugin of the seed installed for a gesture that needs it (ESC-373): said in a line, the plugins read again. */
   | { type: 'pluginSeeded'; id: string; text: string }
   /** Plugins updated by themselves, or one that failed (ESC-700): the plugins read again, without a word. */

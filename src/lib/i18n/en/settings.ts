@@ -526,6 +526,12 @@ export default defineZone('settings', {
     },
     fenceNote:
       'A barrier for every harness would take a system account per project: Escouade doesn’t offer it, as the harnesses and their accounts wouldn’t follow. An agent already running takes this setting before its next turn (its process starts again, its conversation stays); a terminal view, at its next launch.',
+    repairBarrier: 'Repair the barrier',
+    repairBarrierDesc:
+      'A file moved into a refused folder from the same drive keeps its former rights, without the barrier’s rule. Escouade sets it again on the top of each folder when an agent starts; this sets it again on every refused folder, whole.',
+    repairBarrierRunning: '{done} of {total} · {path}',
+    repairBarrierDone: '{paths} refused folders gone through, {objects} files and folders.',
+    repairBarrierFailed: 'Not repaired: {list}',
     worktreePerAgent: 'One worktree per agent',
     worktreePerAgentDesc: 'Keeps each new agent’s changes in its own branch.',
     worktreeAtFirstMessage: 'Create the worktree at the first message, under the agent’s name',

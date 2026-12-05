@@ -156,8 +156,55 @@ impl crate::core::Core {
         homes: Vec<PathBuf>,
         readable: Vec<PathBuf>,
     ) -> anyhow::Result<barrier::Barrier> {
-        let Some(ground) = self.agent_ground(id) else {
+        let Some((ground, places, guard)) = self.barrier_inputs(id, homes, readable)? else {
             return Ok(barrier::Barrier::default());
+        };
+        Ok(barrier::derive(&ground, &places, &guard)?)
+    }
+
+    /// What the register of the barrier keeps (WB-5): the union of today's barriers of every agent
+    /// (`barrier::derive_lenient`: an agent on the user's own account, which is never started under the barrier, still
+    /// keeps its set's rules on the other projects). Nothing with no private project left: all goes. An agent whose
+    /// barrier can't be read keeps all of its set's (`Wanted::unsure`).
+    #[cfg(windows)]
+    pub(crate) fn barrier_wanted(&self) -> barrier::Wanted {
+        let mut wanted = barrier::Wanted::nothing();
+        let projects = self.projects.read().clone();
+        if !projects.iter().any(|p| p.private) {
+            return wanted;
+        }
+        let agents: Vec<(String, String)> = self
+            .agents
+            .read()
+            .values()
+            .map(|h| {
+                let m = &h.lock().meta;
+                (m.id.clone(), m.project_id.clone())
+            })
+            .collect();
+        for (id, project) in agents {
+            match self.barrier_inputs(&id, Vec::new(), Vec::new()) {
+                Ok(Some((g, p, guard))) => wanted.add(&barrier::derive_lenient(&g, &p, &guard)),
+                Ok(None) => {}
+                Err(e) => {
+                    log::warn!("barrier of agent {id} not read: its set's rules stay: {e:#}");
+                    let private = projects.iter().any(|p| p.id == project && p.private);
+                    wanted.unsure(&barrier::set_sid(&project, private));
+                }
+            }
+        }
+        wanted
+    }
+
+    /// What the barrier of the agent `id` is derived from: None with no private project.
+    fn barrier_inputs(
+        &self,
+        id: &str,
+        homes: Vec<PathBuf>,
+        readable: Vec<PathBuf>,
+    ) -> anyhow::Result<Option<(Ground, barrier::Places, barrier::Guard)>> {
+        let Some(ground) = self.agent_ground(id) else {
+            return Ok(None);
         };
         let h = self.agent(id)?;
         let (project, cwd) = {
@@ -195,7 +242,7 @@ impl crate::core::Core {
             system: system_dirs(),
             user_harness: principal_dirs(&settings),
         };
-        Ok(barrier::derive(&ground, &places, &guard)?)
+        Ok(Some((ground, places, guard)))
     }
 }
 

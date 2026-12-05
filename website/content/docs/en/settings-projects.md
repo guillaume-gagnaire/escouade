@@ -91,6 +91,8 @@ A guard is a rule of the harness, which a command can get around; a barrier hold
 > [!WARNING]
 > On Windows, an agent’s fence is an instruction given to its harness, not a partition of the system: a Claude Code of Windows has no sandbox there, and a command that builds its path another way reads the folder. A Claude Code of WSL works in its own. The page says so under “Private project”. To keep two clients apart, use one Windows account (or one computer) per client.
 
+On Windows, a private project’s barrier removes itself: when the project is no longer private, when you remove it from Escouade, when no project is private any more, and at the next start for what changed while Escouade was closed. Escouade removes only what its register says it set: a rule or a label set by you or another program stays. A folder gone or moved is skipped. A file moved into a refused folder from the same drive keeps its former rights: Escouade sets the rule again on the top of each refused folder when an agent starts, and “Repair the barrier”, under “Its files”, sets it again on every refused folder, whole, with its progress.
+
 A harness from a third-party plugin (one whose id doesn’t start with `dev.escouade.`, whether it serves or describes it) can’t guarantee the fence of a private project: while a private project exists on your machine, it isn’t launched in any project, even turned on. The “Harness” menu says so, an agent on one doesn’t start, and making a project private stops the third-party agents of all your projects, at once at rest, at the end of their turn at work. It comes back once no project is private. Escouade’s own harnesses ask you first in a private project (“Turn on”), then keep their fence.
 
 ## Workflow

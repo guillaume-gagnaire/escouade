@@ -318,6 +318,13 @@ pub enum UiEvent {
         project_id: String,
         ci: Option<crate::branchci::BranchCi>,
     },
+    /// « Réparer la barrière » (WB-5) under way: the folder it goes through, `done` objects of `total`.
+    #[serde(rename_all = "camelCase")]
+    BarrierRepair {
+        path: String,
+        done: u64,
+        total: u64,
+    },
     /// Why no ticket of a board starts for now (a quota, a usage limit), or None once they may
     /// start again: `pause` for the projects that go to any account, `projects` for the paused
     /// ones that prefer an account (each pauses on its own).

@@ -274,6 +274,7 @@ escouade_command::commands! {
         commands::account_sign_in_ended,
         commands::claude_found,
         commands::claude_sides,
+        commands::barrier_repair,
         commands::engines,
         commands::account_shareable,
         commands::account_create,

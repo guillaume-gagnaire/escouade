@@ -1506,6 +1506,17 @@ pub fn claude_sides(core: CoreState) -> ClaudeSides {
     }
 }
 
+/// « Réparer la barrière » (WB-5): the inheritance of the Windows barrier's rules posed again on the whole of each
+/// refused folder, its progress said by `UiEvent::BarrierRepair`; what was moved into one takes its rule again.
+#[tauri::command(async)]
+pub async fn barrier_repair(core: CoreState<'_>) -> Res<crate::fencerun::BarrierRepaired> {
+    let core = core.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || core.barrier_repair())
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(err)
+}
+
 /// Whether Claude Code is found, as the start tells it (`claude_found`, `claude_path_found` of
 /// `InitialState`): asked again once its path is saved.
 #[derive(Serialize)]

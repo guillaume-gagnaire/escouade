@@ -329,6 +329,8 @@ export const api = {
   claudeFound: () => invoke<{ claudeFound: boolean; claudePathFound: boolean; enginesFound?: EngineId[] }>('claude_found'),
   /** Where the Claude Code of the accounts runs, as found already (ESC-710): in WSL for one, on the system for one. */
   claudeSides: () => invoke<{ wsl: boolean; native: boolean }>('claude_sides'),
+  /** « Réparer la barrière » (WB-5): the Windows barrier's inheritance posed again on each refused folder, whole. */
+  barrierRepair: () => invoke<{ paths: number; objects: number; failed: string[] }>('barrier_repair'),
   /** Where Escouade's update of Claude Code stands (ESC-133). */
   claudeUpdateStatus: () => invoke<ClaudeUpdateStatus>('claude_update_status'),
   /** « Installer » of a harness not found (ESC-733): its plugin's command, run on the machine of the core. */

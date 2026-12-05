@@ -596,6 +596,13 @@ export default {
     },
     fenceNote:
       'Une barrière pour tous les harness demanderait un compte système par projet : Escouade ne le propose pas, les harness et leurs comptes n’y suivraient pas. Un agent déjà lancé prend ce réglage avant son prochain tour (son process repart, sa conversation reste) ; une vue terminal, à son prochain lancement.',
+    /** « Réparer la barrière » (WB-5), under « Ses fichiers » on Windows. */
+    repairBarrier: 'Réparer la barrière',
+    repairBarrierDesc:
+      'Un fichier déplacé dans un dossier refusé depuis le même disque garde ses droits d’avant, sans la règle de la barrière. Escouade la repose sur le haut de chaque dossier au démarrage d’un agent ; ceci la repose sur tous les dossiers refusés, en entier.',
+    repairBarrierRunning: '{done} sur {total} · {path}',
+    repairBarrierDone: '{paths} dossiers refusés repris, {objects} fichiers et dossiers parcourus.',
+    repairBarrierFailed: 'Pas repris : {list}',
     worktreePerAgent: 'Un worktree par agent',
     worktreePerAgentDesc: 'Isole les modifications de chaque nouvel agent dans sa propre branche.',
     worktreeAtFirstMessage: 'Créer le worktree au premier message, au nom de l’agent',

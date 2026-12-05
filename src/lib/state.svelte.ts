@@ -627,6 +627,8 @@ class AppState {
   envView = $state<Record<string, boolean>>({});
   /** The CI of each project's target branch as last read (ESC-63): the pill of its board's header. */
   targetCi = $state<Record<string, BranchCi>>({});
+  /** Where « Réparer la barrière » is (WB-5), while it runs: the folder, done of total. */
+  barrierRepair = $state<{ path: string; done: number; total: number } | null>(null);
   /** What each project's docs have to share (ESC-257), by project id: the status bar says « N changements à partager ». */
   docsShare = $state<Record<string, { pending: number; conflict: DocsConflict | null }>>({});
   /** The pages of each project being compared to the code (ESC-263). */
@@ -1321,6 +1323,9 @@ class AppState {
       case 'targetCi':
         if (e.ci) this.targetCi[e.projectId] = e.ci;
         else delete this.targetCi[e.projectId];
+        break;
+      case 'barrierRepair':
+        this.barrierRepair = { path: e.path, done: e.done, total: e.total };
         break;
       case 'autopilotPause':
         this.autopilotPause = e.pause;

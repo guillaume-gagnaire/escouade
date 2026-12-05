@@ -62,6 +62,8 @@ L’installeur et l’app sont signés au nom de GAGNAIRE DEVELOPPEMENT, l’éd
 > [!NOTE]
 > Escouade s’appelait « Claude Code Manager ». Installée sur une ancienne version, elle la remplace et garde tes réglages et tes conversations.
 
+Pour la désinstaller : Paramètres de Windows › Applications › Escouade › Désinstaller. Avant de retirer ses fichiers, le désinstalleur fait retirer à Escouade les règles de refus et les étiquettes d’intégrité basse que la barrière d’un [projet privé](settings-projects#ses-fichiers) a posées sur tes dossiers. Elle ne retire que ce que son registre (`barrier/posed.json`) dit qu’elle a posé, sous ton compte, sans droit d’administrateur. Elle le fait que tu gardes ses données ou non ; une mise à jour, elle, laisse la barrière en place.
+
 ### macOS
 
 1. Télécharge le `.dmg` de la dernière release. Il est universel : le même fichier sert aux Mac Apple Silicon et Intel.

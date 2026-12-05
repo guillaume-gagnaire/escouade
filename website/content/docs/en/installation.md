@@ -62,6 +62,8 @@ The installer and the app are signed by GAGNAIRE DEVELOPPEMENT, Escouade’s pub
 > [!NOTE]
 > Escouade used to be called “Claude Code Manager”. Installed over an old version, it replaces it and keeps your settings and conversations.
 
+To uninstall it: Windows Settings › Apps › Escouade › Uninstall. Before it removes its files, the uninstaller has Escouade remove the deny rules and low integrity labels that a [private project](settings-projects#its-files)’s barrier set on your folders. It removes only what its register (`barrier/posed.json`) says it set, under your account, without administrator rights. It does so whether you keep its data or not; an update leaves the barrier in place.
+
 ### macOS
 
 1. Download the `.dmg` of the latest release. It is universal: the same file works on Apple Silicon and Intel Macs.

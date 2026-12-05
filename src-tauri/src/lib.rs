@@ -756,6 +756,11 @@ pub fn run() {
         println!("{out}");
         std::process::exit(code);
     }
+    // Told `--remove-barrier` by the uninstaller (WB-5): what the Windows barrier of « Projet privé » posed is taken
+    // away, by its register, then it stops. Before anything, and without a window.
+    if std::env::args().nth(1).as_deref() == Some(fencerun::REMOVE_BARRIER) {
+        std::process::exit(fencerun::remove_all_cli(&paths::default_data_dir()));
+    }
     // Before GTK starts: the window's app_id and WM_CLASS, which find its icon (ESC-239).
     #[cfg(target_os = "linux")]
     desktop::name_the_program();

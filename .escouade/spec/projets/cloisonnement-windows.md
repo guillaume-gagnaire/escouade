@@ -1,13 +1,13 @@
 ---
 title: "Cloisonnement sous Windows natif (choisi, en construction)"
 subject: "projets"
-sources: ["docs/WINDOWS-ISOLATION.md","docs/windows-isolation/maquette.ps1 (lancée le 2026-11-26)","tools/fence-run-trial (lanceur d'essai de WB-1, essais du 2026-11-28)","crates/escouade-winfence et src-tauri/src/bin/escouade-fence-run.rs (WB-2, ESC-708)","crates/escouade-model/src/barrier.rs et barrier/win.rs (WB-3, ESC-709)","src-tauri/src/fencerun.rs (WB-4, ESC-712)","Essai ESC-708 (2026-12-03) : SChannel sous un jeton restreint","docs/security/audit-2026-11/rapport.md (SEC-02)","src-tauri/src/fence.rs","Choix de l'utilisateur, demande a-4 (2026-11-21)","Choix de l'utilisateur, demande a-44 (2026-11-27), option a","OpenAI, Building the Codex Windows sandbox","Microsoft Learn : Windows Sandbox, wsb, AppContainer, CreateRestrictedToken","Essai ESC-710 (2026-11-28) : sandbox-runtime 0.0.83 et claude sandbox status 2.1.332 dans une distribution WSL temporaire"]
-tickets: ["ESC-591","ESC-705","ESC-708","ESC-709","ESC-710","ESC-712"]
+sources: ["docs/WINDOWS-ISOLATION.md","docs/windows-isolation/maquette.ps1 (lancée le 2026-11-26)","tools/fence-run-trial (lanceur d'essai de WB-1, essais du 2026-11-28)","crates/escouade-winfence et src-tauri/src/bin/escouade-fence-run.rs (WB-2, ESC-708)","crates/escouade-model/src/barrier.rs et barrier/win.rs (WB-3, ESC-709)","src-tauri/src/fencerun.rs (WB-4, ESC-712)","barrier/win.rs (retire, reinherit, repair) et src-tauri/windows/installer-hooks.nsh (WB-5, ESC-713)","Essai ESC-708 (2026-12-03) : SChannel sous un jeton restreint","docs/security/audit-2026-11/rapport.md (SEC-02)","src-tauri/src/fence.rs","Choix de l'utilisateur, demande a-4 (2026-11-21)","Choix de l'utilisateur, demande a-44 (2026-11-27), option a","OpenAI, Building the Codex Windows sandbox","Microsoft Learn : Windows Sandbox, wsb, AppContainer, CreateRestrictedToken","Essai ESC-710 (2026-11-28) : sandbox-runtime 0.0.83 et claude sandbox status 2.1.332 dans une distribution WSL temporaire"]
+tickets: ["ESC-591","ESC-705","ESC-708","ESC-709","ESC-710","ESC-712","ESC-713"]
 decisions: [349,350,351,352,353,354,386,405]
 compared: null
 ---
 
-> **Choisi le 2026-11-27, pas encore construit, sauf W6.** L'utilisateur a pris les recommandations de l'étude `docs/WINDOWS-ISOLATION.md` (ESC-591), demande a-44, option a : la voie B, et W2 à W8 comme recommandés. Les tickets WB-1 à WB-8 la font, et WB-1 est une porte (§ « La porte »). **W6 (WB-8, ESC-710) est construit** : voir *Claude Code dans WSL*, « Projet privé : le bac à sable ». **Le lanceur (WB-2, ESC-708), la pose (WB-3, ESC-709) et le branchement (WB-4, ESC-712) sont construits** : chaque lancement d'un agent clôturé passe par la barrière, voir « Le branchement ». Restent le retrait (WB-5), l'interface (WB-6) et les essais (WB-7). Pour le reste, le comportement d'aujourd'hui reste celui de *Projets privés*.
+> **Choisi le 2026-11-27, pas encore construit, sauf W6.** L'utilisateur a pris les recommandations de l'étude `docs/WINDOWS-ISOLATION.md` (ESC-591), demande a-44, option a : la voie B, et W2 à W8 comme recommandés. Les tickets WB-1 à WB-8 la font, et WB-1 est une porte (§ « La porte »). **W6 (WB-8, ESC-710) est construit** : voir *Claude Code dans WSL*, « Projet privé : le bac à sable ». **Le lanceur (WB-2, ESC-708), la pose (WB-3, ESC-709) et le branchement (WB-4, ESC-712) sont construits** : chaque lancement d'un agent clôturé passe par la barrière, voir « Le branchement ». **Le retrait (WB-5, ESC-713) est construit**, voir « Le retrait ». Restent l'interface (WB-6) et les essais (WB-7). Pour le reste, le comportement d'aujourd'hui reste celui de *Projets privés*.
 
 ## Ce que c'est
 
@@ -61,6 +61,17 @@ Sous Windows natif, quand un projet privé existe, chaque lancement d'un agent c
 - **Codex** tourne sans son propre bac à sable (`danger-full-access`), que Windows refuse sous le jeton (`CreateRestrictedToken failed: 87`) : la barrière tient la clôture, ses approbations restent celles de son mode.
 - **Les refus (W3)** arrêtent le lancement et se disent dans la conversation de l'agent : la barrière qui ne peut pas tenir (le Principal, un volume sans ACL…), le lanceur absent. **Copilot CLI** reste refusé sous la barrière, faute de réseau (SChannel), et le dit. **Les harness tiers** restent refusés (W5).
 - **Ce qui n'y passe pas** : les terminaux de l'utilisateur (W7), la connexion à un compte, ce qu'Escouade demande à un harness hors de tout agent (sa version, ses modèles, son quota), le banc d'un harness. Un test énumère chaque lancement du code et son verdict.
+
+## Le retrait (construit, WB-5)
+
+Escouade retire ce que sa barrière a posé, **d'après son registre et seulement ce qu'il tient**. Détail : `docs/WINDOWS-ISOLATION.md` § 5.8.
+
+- **Quand** : un projet n'est plus privé, un projet est retiré, plus aucun projet privé n'existe ; et au démarrage d'Escouade, pour ce qui a changé pendant qu'elle était fermée et pour un retrait interrompu. Ce qui reste est l'union des barrières des agents d'aujourd'hui ; le reste part.
+- **Seulement ce qu'il a posé** : une règle de refus ou de lecture pour un de ses SID d'ensemble, avec les drapeaux de sa pose ; l'ACE `OWNER RIGHTS` qu'il a ajoutée, avec la dernière de ses règles sur le chemin ; l'étiquette « bas » qu'il a mise, remise comme elle était. Une ACE ou une étiquette d'un autre (même un SID `S-1-9-…`) reste. Le retrait ne ferme jamais un dossier à l'utilisateur.
+- **Un dossier disparu ou déplacé** est passé et sa ligne ôtée ; **un retrait interrompu** reprend au démarrage suivant.
+- **La désinstallation** retire tout ce que le registre tient (`escouade --remove-barrier`, lancé par le désinstalleur sous l'utilisateur, l'app fermée), que les données restent ou non ; jamais une mise à jour.
+- **L'héritage reposé** : au démarrage d'un agent clôturé, ce qui est directement dans un dossier refusé et n'a pas la règle (déplacé là depuis le même volume) la reprend. « Réparer la barrière », sous « Ses fichiers » d'un projet privé (Windows), le fait sur tous les dossiers refusés en entier, avec son avancée.
+- **Limite** : un fichier qu'un agent a créé dans un dossier « bas » garde l'étiquette basse que Windows lui a donnée.
 
 ## La porte
 

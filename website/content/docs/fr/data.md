@@ -22,6 +22,7 @@ Escouade range ses données dans `~/.escouade/` (`C:\Users\<toi>\.escouade` sous
 | `mcp/<agent>.json` | La configuration MCP d’un agent d’Escouade, avec son jeton. Effacée quand son processus s’arrête, et à chaque démarrage et arrêt de l’app. |
 | `tui/<agent>.json` | Les réglages de hooks que la vue Claude Code d’un agent passe à Claude Code. Le jeton n’y est pas : il passe par une variable d’environnement. |
 | `logs/<agent>-setup.log` | La sortie complète de la dernière préparation du worktree d’un agent. Effacé avec l’agent ; celui d’un projet fermé reste avec son historique. |
+| `barrier/posed.json` | Sous Windows, avec un projet privé : le registre de ce que la barrière a posé sur tes dossiers (chaque règle de refus, chaque étiquette d’intégrité basse et celle d’avant), pour le retirer quand un projet n’est plus privé, est retiré, ou à la désinstallation. `barrier/run/<agent>.json` : la configuration du lanceur de chaque agent clôturé. |
 | `voice/models/` | Les modèles de Whisper téléchargés pour la dictée et la conversation vocale (`ggml-<modèle>.bin`). Chacun s’efface depuis [Réglages › Voix](settings-voice#les-modeles-de-whisper). |
 | `voice/voices/` | Les voix de la conversation vocale téléchargées (`<voix>.onnx` et `<voix>.onnx.json`). Chacune s’efface depuis Réglages › Voix. |
 | `voice/espeak-ng-data/` | Les données de prononciation d’eSpeak NG (français et anglais), écrites par l’app à la première lecture à voix haute et réécrites après une mise à jour. |

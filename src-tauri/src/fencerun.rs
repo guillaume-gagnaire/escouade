@@ -394,6 +394,15 @@ fn prepare(
 ) -> Result<(Option<PathBuf>, Option<PathBuf>)> {
     use escouade_model::barrier::win;
     win::pose(b, register, &mut |_| {}).map_err(|r| anyhow::anyhow!(r.message()))?;
+    // Its inheritance posed again where it was lost (WB-5): what was moved into a refused folder from the same volume
+    // keeps its ACL, without the rule. The top of each refused path; « Réparer la barrière » goes through it whole.
+    let fixed = win::reinherit(b).map_err(|r| anyhow::anyhow!(r.message()))?;
+    if !fixed.is_empty() {
+        log::info!(
+            "barrier: its inheritance posed again on {} moved object(s)",
+            fixed.len()
+        );
+    }
     let own = escouade_winfence::sid::own_token().map_err(anyhow::Error::msg)?;
     let user = own.user().map_err(anyhow::Error::msg)?.to_string();
     let logon = own.logon().map_err(anyhow::Error::msg)?.to_string();
@@ -463,15 +472,146 @@ impl Core {
             return Ok(());
         }
         let sid = escouade_model::barrier::set_sid(&project, private);
+        // Noted in the register first, to be taken away (WB-5).
         #[cfg(windows)]
-        {
-            let set = escouade_winfence::sid::Sid::parse(&sid).map_err(anyhow::Error::msg)?;
-            escouade_model::barrier::win::allow_read(file, &set).map_err(|reason| {
-                anyhow::anyhow!(escouade_model::barrier::Refusal::new(file, reason).message())
-            })?;
-        }
+        escouade_model::barrier::win::allow_read_noted(file, &sid, &self.data.barrier_register())
+            .map_err(|r| anyhow::anyhow!(r.message()))?;
         #[cfg(not(windows))]
         let _ = (sid, file);
         Ok(())
     }
 }
+
+/// What « Réparer la barrière » did (WB-5), for the window.
+#[derive(Debug, Clone, Default, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BarrierRepaired {
+    /// The refused folders gone through whole.
+    pub paths: usize,
+    /// The objects in them.
+    pub objects: u64,
+    /// Those that could not be, with why.
+    pub failed: Vec<String>,
+}
+
+impl Core {
+    /// Takes away what the register of the barrier holds that today's barriers no longer want (WB-5): a project no
+    /// longer private, removed, no private project left; at the start, what changed while Escouade was closed and a
+    /// retreat cut short. In the background; nothing where the barrier does not apply.
+    pub(crate) fn barrier_catch_up(self: &std::sync::Arc<Self>, why: &'static str) {
+        if !self.barrier_on() {
+            return;
+        }
+        let core = self.clone();
+        tauri::async_runtime::spawn_blocking(move || {
+            if let Err(e) = core.barrier_catch_up_now(why) {
+                log::warn!("barrier ({why}): not taken away: {e:#}");
+            }
+        });
+    }
+
+    /// `barrier_catch_up`, on this thread.
+    pub(crate) fn barrier_catch_up_now(&self, why: &str) -> Result<()> {
+        #[cfg(windows)]
+        {
+            let register = self.data.barrier_register();
+            if !register.is_file() {
+                return Ok(());
+            }
+            let r = escouade_model::barrier::win::retire(
+                &register,
+                || self.barrier_wanted(),
+                &mut |_| {},
+            )?;
+            if r != Default::default() {
+                log::info!(
+                    "barrier ({why}): {} taken away, {} gone, {} already so, {} failed{}",
+                    r.removed.len(),
+                    r.gone.len(),
+                    r.absent.len(),
+                    r.failed.len(),
+                    r.failed
+                        .first()
+                        .map(|(p, e)| format!(" (first {}: {e})", p.display()))
+                        .unwrap_or_default()
+                );
+            }
+        }
+        #[cfg(not(windows))]
+        let _ = why;
+        Ok(())
+    }
+
+    /// « Réparer la barrière » (WB-5): the inheritance of each rule of the register posed again on the whole folder,
+    /// its progress said to the window (`UiEvent::BarrierRepair`, a few times a second at most). What was moved into
+    /// a refused folder from the same volume takes its rule again.
+    pub(crate) fn barrier_repair(&self) -> Result<BarrierRepaired> {
+        #[cfg(windows)]
+        {
+            let register = self.data.barrier_register();
+            let mut last = std::time::Instant::now() - std::time::Duration::from_secs(1);
+            let r = escouade_model::barrier::win::repair(&register, &mut |p| {
+                if p.done == p.total || last.elapsed() >= std::time::Duration::from_millis(150) {
+                    last = std::time::Instant::now();
+                    self.hub.emit(crate::model::UiEvent::BarrierRepair {
+                        path: p.path.to_string_lossy().into_owned(),
+                        done: p.done,
+                        total: p.total,
+                    });
+                }
+            })?;
+            Ok(BarrierRepaired {
+                paths: r.paths.len(),
+                objects: r.objects,
+                failed: r
+                    .failed
+                    .iter()
+                    .map(|(p, e)| format!("{}: {e}", p.display()))
+                    .collect(),
+            })
+        }
+        #[cfg(not(windows))]
+        bail!("the barrier of a private project is Windows's")
+    }
+}
+
+/// The argument the uninstaller runs Escouade with (`remove_all_cli`).
+pub(crate) const REMOVE_BARRIER: &str = "--remove-barrier";
+
+/// `escouade --remove-barrier` (WB-5), run by the uninstaller before it removes the app, with the data kept or not:
+/// all that the register of the barrier holds taken away, under the user (no administrator). Gives the exit code.
+pub fn remove_all_cli(data: &Path) -> i32 {
+    #[cfg(windows)]
+    {
+        let register = crate::paths::DataDir::new(data.to_path_buf()).barrier_register();
+        if !register.is_file() {
+            return 0;
+        }
+        match escouade_model::barrier::win::retire(
+            &register,
+            escouade_model::barrier::Wanted::nothing,
+            &mut |_| {},
+        ) {
+            Ok(r) if r.failed.is_empty() => 0,
+            Ok(r) => {
+                for (p, e) in &r.failed {
+                    eprintln!("{}: {e}", p.display());
+                }
+                1
+            }
+            Err(e) => {
+                eprintln!("{e}");
+                1
+            }
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = data;
+        0
+    }
+}
+
+#[cfg(all(test, windows))]
+#[path = "fencerun_retire_tests.rs"]
+mod retire_tests;

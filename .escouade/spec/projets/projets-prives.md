@@ -85,7 +85,7 @@ Seule exception : quand un projet devient privé (par la fenêtre ou par le `.es
 
 ## Limites
 
-- Le cloisonnement des fichiers est un « garde-fou » ou une « barrière » selon le harness, jamais une vraie barrière pour tous : un compte système par projet n'est pas proposé, les harness, leurs comptes et les outils de l'utilisateur n'y suivraient pas. Sous Windows natif, les harness d'Escouade tournent derrière une barrière du système (voir *Cloisonnement sous Windows natif*) ; Copilot CLI, sans réseau derrière elle, y est refusé tant qu'un projet privé existe.
+- Le cloisonnement des fichiers est un « garde-fou » ou une « barrière » selon le harness, jamais une vraie barrière pour tous : un compte système par projet n'est pas proposé, les harness, leurs comptes et les outils de l'utilisateur n'y suivraient pas. Sous Windows natif, les harness d'Escouade tournent derrière une barrière du système (voir *Cloisonnement sous Windows natif*) ; Copilot CLI, sans réseau derrière elle, y est refusé tant qu'un projet privé existe. Cette barrière se retire d'elle-même quand le projet n'est plus privé ou est retiré, et à la désinstallation, sans toucher à ce qu'Escouade n'a pas posé (WB-5).
 - Entre projets qui ne sont pas privés, rien n'est cloisonné.
 - Sur un compte partagé, ce que le harness tient lui-même pour tous les projets (l'historique des prompts que Claude Code rappelle, sa mémoire globale, ses réglages) reste commun : la clôture ne vaut que pour les outils des agents.
 - Un projet privé sur le poste prive tous les projets des harness des plugins tiers (voir plus bas) : c'est le prix de la clôture, tant que le contrat des plugins ne permet pas à un tiers de la prouver.

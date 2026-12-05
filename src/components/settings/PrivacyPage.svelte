@@ -133,6 +133,25 @@
     }),
   );
 
+  /**
+   * « Réparer la barrière » (WB-5): the Windows barrier's inheritance posed again on every refused folder, whole, its
+   * progress said by the core (`app.barrierRepair`); what it did, once done.
+   */
+  let repairing = $state(false);
+  let repaired = $state<{ paths: number; objects: number; failed: string[] } | null>(null);
+  async function repairBarrier() {
+    repairing = true;
+    repaired = null;
+    app.barrierRepair = null;
+    try {
+      const r = await app.run(api.barrierRepair());
+      if (r) repaired = r;
+    } finally {
+      repairing = false;
+      app.barrierRepair = null;
+    }
+  }
+
   /** The plugins that reach a project one by one (a theme reaches the whole app: it has no switch here). */
   const perProject = $derived(plugins.list.filter((p) => !wholeApp(p)));
 </script>
@@ -165,6 +184,25 @@
       {/each}
     </ul>
     <p class="note">{t('settings.project.fenceNote')}</p>
+    {#if IS_WINDOWS && live.private}
+      <Row label={t('settings.project.repairBarrier')} desc={t('settings.project.repairBarrierDesc')}>
+        <button class="btn" data-testid="repair-barrier" disabled={repairing} onclick={repairBarrier}
+          >{t('settings.project.repairBarrier')}</button
+        >
+      </Row>
+      {#if repairing && app.barrierRepair}
+        {@const p = app.barrierRepair}
+        <div class="repair" role="status" data-testid="repair-progress">
+          <progress max={p.total} value={p.done}></progress>
+          <span class="path">{t('settings.project.repairBarrierRunning', { done: p.done, total: p.total, path: p.path })}</span>
+        </div>
+      {:else if repaired}
+        <p class="note" role="status" data-testid="repair-done">
+          {t('settings.project.repairBarrierDone', { paths: repaired.paths, objects: repaired.objects })}
+          {#if repaired.failed.length}{t('settings.project.repairBarrierFailed', { list: repaired.failed.join(' ; ') })}{/if}
+        </p>
+      {/if}
+    {/if}
     <!-- Its accounts (ESC-141): reserved to it alone, or shared, said as a fact (ESC-556): what its sessions keep there, what
          stays common, and the reservation as one more layer of isolation, optional. -->
     <div class="sub-h" data-anchor="private-accounts"><b>{t('accounts.tab.list')}</b></div>
@@ -296,6 +334,25 @@
     color: var(--muted);
     font-size: 12px;
     font-weight: 550;
+  }
+  /* « Réparer la barrière » under way: a bar and the folder, cut on one line. */
+  .repair {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 8px 0 0;
+    color: var(--muted);
+    font-size: 12px;
+  }
+  .repair progress {
+    flex: none;
+    width: 160px;
+  }
+  .repair .path {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   /* A title inside a group, its explanation beside it. */
   .sub-h {

@@ -6,6 +6,7 @@ Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. 
 
 ## [Non publié]
 
+- Projet privé, sous Windows : la barrière se retire d’elle-même quand un projet n’est plus privé ou est retiré, et à la désinstallation, sans toucher à ce qu’Escouade n’a pas posé. Un fichier déplacé dans un dossier refusé reprend sa règle au démarrage d’un agent, et « Réparer la barrière » la repose sur tous les dossiers.
 - Mode serveur : le serveur se sauvegarde depuis ton poste, sans l’arrêter ni ouvrir de terminal. Réglages › Général de l’espace du serveur › « Sauvegarder… » : l’archive arrive sur ton poste, chiffrée avec une phrase de passe qui n’en sort pas, et rien n’en reste sur le serveur. « Ouvrir une sauvegarde… » la rouvre pour la restaurer.
 - Sécurité, client navigateur : l’écran d’appairage, `install.sh` et la doc disent ce que risque le port local de la page : un autre programme servi sur ce port, avant ou après, agit comme ce navigateur tant qu’une de ses pages reste ouverte ou en cache. `install.sh` propose un port peu commun, à garder à Escouade seul ; après l’avoir prêté, « Oublier ce serveur » puis appairer de nouveau.
 - Bitbucket : la vue d’une PR montre sa description, ses commits, ses fichiers et ses fils ; tu y commentes une ligne, rouvres un fil et publies ta relecture ou celle d’un agent, remarques sur leurs lignes.

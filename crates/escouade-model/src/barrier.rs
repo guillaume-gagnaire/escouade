@@ -38,6 +38,9 @@ pub mod win;
 #[cfg(test)]
 mod tests;
 
+#[cfg(all(test, windows))]
+mod retire_tests;
+
 /// « ESCD » : la première sous-autorité des SID d'Escouade.
 pub const SID_TAG: u32 = 0x4553_4344;
 
@@ -337,6 +340,18 @@ fn is_root(path: &Path) -> bool {
 /// module). Vide sans projet privé. Un refus quand un chemin à étiqueter est gardé (`low_refusal`), ou quand un chemin
 /// à refuser est trop large (la racine d'un volume, le dossier de l'utilisateur).
 pub fn derive(g: &Ground, p: &Places, guard: &Guard) -> Result<Barrier, Refusal> {
+    derive_with(g, p, guard, true)
+}
+
+/// `derive` sans refus : ce que la barrière d'un agent tiendrait, ce qu'elle ne peut pas tenir laissé de côté (un
+/// chemin trop large, un dossier à ne pas étiqueter). De quoi dire ce que le registre doit garder (`Wanted`, WB-5) :
+/// un agent sur le compte de l'utilisateur, qui ne se lance pas sous la barrière, garde tout de même la règle posée
+/// pour son ensemble sur les autres projets.
+pub fn derive_lenient(g: &Ground, p: &Places, guard: &Guard) -> Barrier {
+    derive_with(g, p, guard, false).unwrap_or_default()
+}
+
+fn derive_with(g: &Ground, p: &Places, guard: &Guard, strict: bool) -> Result<Barrier, Refusal> {
     let home = guard.home.as_path();
     let raw = crate::fence::raw(g);
     if raw.is_empty() {
@@ -383,6 +398,9 @@ pub fn derive(g: &Ground, p: &Places, guard: &Guard) -> Result<Barrier, Refusal>
             continue;
         }
         if key == data_key || is_root(&path) || under(&key_of(home), &key) {
+            if !strict {
+                continue;
+            }
             return Err(Refusal::new(path, Reason::TooWide));
         }
         deny.push(Deny {
@@ -467,6 +485,9 @@ pub fn derive(g: &Ground, p: &Places, guard: &Guard) -> Result<Barrier, Refusal>
         .chain(p.harness_homes.iter())
     {
         if let Some(reason) = low_refusal(f, data, guard) {
+            if !strict {
+                continue;
+            }
             return Err(Refusal::new(f.clone(), reason));
         }
         if !barrier.low.iter().any(|l| key_of(l) == key_of(f)) {
@@ -584,6 +605,95 @@ impl Register {
                 }
             }
             None => self.posed.push(p),
+        }
+    }
+
+    /// Ce que le registre tient et que `wanted` ne veut plus (WB-5) : à retirer.
+    pub fn stale(&self, wanted: &Wanted) -> Vec<Posed> {
+        self.posed
+            .iter()
+            .filter(|p| !wanted.keeps(p))
+            .cloned()
+            .collect()
+    }
+
+    /// Ôte `p` du registre (ce qui le désigne).
+    pub fn forget(&mut self, p: &Posed) {
+        let key = p.key();
+        self.posed.retain(|q| q.key() != key);
+    }
+
+    /// Une autre règle de refus que `p` encore notée sur son chemin : celle qui garde l'ACE `OWNER RIGHTS` qu'il a
+    /// posée.
+    pub fn other_deny_on(&self, p: &Posed) -> Option<usize> {
+        let (key, path) = (p.key(), key_of(p.path()));
+        self.posed.iter().position(|q| {
+            matches!(q, Posed::Deny { .. }) && q.key() != key && key_of(q.path()) == path
+        })
+    }
+}
+
+/// Ce que la barrière doit tenir aujourd'hui (WB-5) : l'union des barrières des agents (`derive_lenient`). Ce que le
+/// registre tient d'autre est retiré : quand un projet n'est plus privé, quand il est retiré, quand plus aucun projet
+/// privé n'existe (alors `Wanted` est vide, et tout part), et au démarrage d'Escouade pour ce qui a changé pendant
+/// qu'elle était fermée.
+#[derive(Debug, Clone, Default)]
+pub struct Wanted {
+    deny: Vec<(String, String, Scope)>,
+    sids: Vec<String>,
+    low: Vec<String>,
+    /// Les ensembles dont la barrière d'un agent n'a pas pu se dériver : tout ce qui est noté pour eux reste.
+    unsure: Vec<String>,
+}
+
+impl Wanted {
+    /// Rien : tout ce que le registre tient est retiré (plus aucun projet privé, la désinstallation).
+    pub fn nothing() -> Wanted {
+        Wanted::default()
+    }
+
+    /// Ajoute la barrière `b` d'un agent.
+    pub fn add(&mut self, b: &Barrier) {
+        if b.is_empty() {
+            return;
+        }
+        if !self.sids.contains(&b.sid) {
+            self.sids.push(b.sid.clone());
+        }
+        for d in &b.deny {
+            self.deny.push((key_of(&d.path), b.sid.clone(), d.scope));
+        }
+        self.low.extend(b.low.iter().map(|l| key_of(l)));
+    }
+
+    /// La barrière d'un agent de l'ensemble `sid` ne s'est pas dérivée : rien de ce qui est noté pour lui ni des
+    /// étiquettes n'est retiré (un retrait de trop ouvrirait un projet privé ; il se ferait au rattrapage suivant).
+    pub fn unsure(&mut self, sid: &str) {
+        if !self.unsure.iter().any(|s| s == sid) {
+            self.unsure.push(sid.to_string());
+        }
+    }
+
+    /// Si ce qui est noté `p` doit rester. Une règle posée sur un sous-dossier à l'héritage coupé (`win::deny`) reste
+    /// avec celle du dossier au-dessus.
+    pub fn keeps(&self, p: &Posed) -> bool {
+        match p {
+            Posed::Deny {
+                path, sid, scope, ..
+            } => {
+                let key = key_of(path);
+                self.unsure.contains(sid)
+                    || self.deny.iter().any(|(k, s, sc)| {
+                        s == sid
+                            && if *k == key {
+                                sc == scope
+                            } else {
+                                *sc == Scope::Tree && under(&key, k)
+                            }
+                    })
+            }
+            Posed::Read { sid, .. } => self.unsure.contains(sid) || self.sids.contains(sid),
+            Posed::Low { path, .. } => !self.unsure.is_empty() || self.low.contains(&key_of(path)),
         }
     }
 }

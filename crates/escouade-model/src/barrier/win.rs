@@ -36,14 +36,15 @@ use windows_sys::Win32::Security::Authorization::{
     SE_FILE_OBJECT, TRUSTEE_IS_SID, TRUSTEE_IS_UNKNOWN, TRUSTEE_W,
 };
 use windows_sys::Win32::Security::{
-    AccessCheck, AclSizeInformation, GetAce, GetAclInformation, GetSecurityDescriptorControl,
-    GetSecurityDescriptorDacl, GetSecurityDescriptorGroup, GetSecurityDescriptorOwner,
-    GetSecurityDescriptorSacl, InitializeSecurityDescriptor, SetSecurityDescriptorDacl,
-    SetSecurityDescriptorGroup, SetSecurityDescriptorOwner, SetSecurityDescriptorSacl, ACE_HEADER,
-    ACL, ACL_SIZE_INFORMATION, DACL_SECURITY_INFORMATION, GENERIC_MAPPING,
-    GROUP_SECURITY_INFORMATION, LABEL_SECURITY_INFORMATION, OBJECT_SECURITY_INFORMATION,
-    OWNER_SECURITY_INFORMATION, PRIVILEGE_SET, PSECURITY_DESCRIPTOR, PSID, SECURITY_DESCRIPTOR,
-    TOKEN_DUPLICATE, TOKEN_QUERY,
+    AccessCheck, AclSizeInformation, DeleteAce, GetAce, GetAclInformation,
+    GetSecurityDescriptorControl, GetSecurityDescriptorDacl, GetSecurityDescriptorGroup,
+    GetSecurityDescriptorOwner, GetSecurityDescriptorSacl, InitializeAcl,
+    InitializeSecurityDescriptor, SetSecurityDescriptorDacl, SetSecurityDescriptorGroup,
+    SetSecurityDescriptorOwner, SetSecurityDescriptorSacl, ACE_HEADER, ACL, ACL_REVISION,
+    ACL_SIZE_INFORMATION, DACL_SECURITY_INFORMATION, GENERIC_MAPPING, GROUP_SECURITY_INFORMATION,
+    LABEL_SECURITY_INFORMATION, OBJECT_SECURITY_INFORMATION, OWNER_SECURITY_INFORMATION,
+    PRIVILEGE_SET, PSECURITY_DESCRIPTOR, PSID, SECURITY_DESCRIPTOR, TOKEN_DUPLICATE, TOKEN_QUERY,
+    UNPROTECTED_DACL_SECURITY_INFORMATION,
 };
 use windows_sys::Win32::Storage::FileSystem::{
     GetDriveTypeW, GetVolumeInformationW, GetVolumePathNameW,
@@ -52,7 +53,7 @@ use windows_sys::Win32::Storage::FileSystem::{
 use escouade_winfence::config::FenceConfig;
 pub use escouade_winfence::sid::{Sid, Token};
 
-use super::{Barrier, Posed, Reason, Refusal, Register, Scope};
+use super::{Barrier, Posed, Reason, Refusal, Register, Scope, Wanted};
 
 /// Ce qui est refusé à l'ensemble : tout (`FILE_ALL_ACCESS`), `Modify` et `WRITE_DAC`, `WRITE_OWNER` compris.
 pub const DENY_MASK: u32 = FULL_CONTROL;
@@ -991,4 +992,456 @@ pub fn pose(
         }
     }
     Ok(report)
+}
+
+// ——— Le retrait (WB-5, ESC-713) ———
+
+/// Ce qu'un retrait a fait d'une ligne du registre.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Unposed {
+    /// Retirée.
+    Removed,
+    /// Plus là (retirée à la main, ou changée depuis) : rien n'est touché.
+    Absent,
+    /// Le chemin n'existe plus (un dossier retiré ou déplacé).
+    Gone,
+}
+
+/// `acl` sans les ACE d'index `drop`, en une copie à nous (alignée).
+fn without(acl: *mut ACL, drop: &[u32]) -> io::Result<Vec<u32>> {
+    // SAFETY: une ACL valide, de `AclSize` octets ; la copie a sa taille, et `DeleteAce` y travaille seule.
+    unsafe {
+        let size = (*acl).AclSize as usize;
+        let mut buf = vec![0u32; size.div_ceil(4)];
+        std::ptr::copy_nonoverlapping(acl as *const u8, buf.as_mut_ptr() as *mut u8, size);
+        let p = buf.as_mut_ptr() as *mut ACL;
+        let mut drop = drop.to_vec();
+        drop.sort_unstable();
+        drop.dedup();
+        for i in drop.into_iter().rev() {
+            if DeleteAce(p, i) == 0 {
+                return Err(last_error("DeleteAce"));
+            }
+        }
+        Ok(buf)
+    }
+}
+
+/// Une ACL vide (un SACL sans étiquette).
+fn empty_acl() -> io::Result<Vec<u32>> {
+    let mut buf = vec![0u32; 4];
+    // SAFETY: un tampon de 16 octets, assez pour l'en-tête d'une ACL.
+    if unsafe { InitializeAcl(buf.as_mut_ptr() as *mut ACL, 16, ACL_REVISION) } == 0 {
+        return Err(last_error("InitializeAcl"));
+    }
+    Ok(buf)
+}
+
+/// Le nombre d'objets sous `path`, pour l'avancée (1 pour un fichier).
+fn count(path: &Path) -> u64 {
+    if path.is_dir() {
+        walk(path).total
+    } else {
+        1
+    }
+}
+
+/// Retire ce que dit `p`, et l'ACE `OWNER RIGHTS` posée avec sa règle quand `with_owner` (aucune autre règle d'Escouade
+/// ne reste sur le chemin). **Seulement ce qu'Escouade a posé** : une ACE de refus ou de lecture pour un SID d'ensemble
+/// d'Escouade (`is_set_sid`), non héritée, avec les drapeaux de sa pose ; l'ACE `OWNER RIGHTS` qu'elle a ajoutée ;
+/// l'étiquette « bas » à lui du chemin, remise comme elle était. Une ACE étrangère, même pour un SID `S-1-9-…`, reste.
+/// Le retrait se propage à ce qui est dessous (les ACE et l'étiquette héritées partent avec).
+pub fn unpose(
+    p: &Posed,
+    with_owner: bool,
+    progress: &mut dyn FnMut(&Progress<'_>),
+) -> Result<Unposed, String> {
+    let path = p.path();
+    if std::fs::symlink_metadata(path).is_err() {
+        return Ok(Unposed::Gone);
+    }
+    match p {
+        Posed::Deny { sid, .. } | Posed::Read { sid, .. } if !super::is_set_sid(sid) => {
+            Ok(Unposed::Absent)
+        }
+        Posed::Deny { sid, scope, .. } => {
+            let flags = inheritance(*scope, path.is_dir());
+            let d = Descriptor::read(path, DACL_SECURITY_INFORMATION).map_err(|e| e.to_string())?;
+            let list = aces_of(d.dacl());
+            let mut drop = Vec::new();
+            for (i, a) in list.iter().enumerate() {
+                let rule = a.kind == ACCESS_DENIED_ACE_TYPE
+                    && !a.inherited()
+                    && a.sid == *sid
+                    && a.flags == flags
+                    && a.mask & DENY_MASK == DENY_MASK;
+                let owner = with_owner
+                    && a.kind == ACCESS_ALLOWED_ACE_TYPE
+                    && !a.inherited()
+                    && a.sid == OWNER_RIGHTS
+                    && a.mask == FULL_CONTROL;
+                if rule || owner {
+                    drop.push(i as u32);
+                }
+            }
+            let has_rule = list
+                .iter()
+                .enumerate()
+                .any(|(i, a)| drop.contains(&(i as u32)) && a.kind == ACCESS_DENIED_ACE_TYPE);
+            if !has_rule {
+                // Un retrait interrompu a pu ôter la règle du dossier sans la propager : ce qui est dessous garde
+                // l'ACE héritée tant que l'héritage n'est pas reposé.
+                if *scope == Scope::Tree && path.is_dir() {
+                    tree_set(
+                        path,
+                        DACL_SECURITY_INFORMATION,
+                        d.dacl(),
+                        std::ptr::null(),
+                        count(path),
+                        progress,
+                    )?;
+                }
+                return Ok(Unposed::Absent);
+            }
+            let new = without(d.dacl(), &drop).map_err(|e| e.to_string())?;
+            let total = if *scope == Scope::Tree {
+                count(path)
+            } else {
+                1
+            };
+            tree_set(
+                path,
+                DACL_SECURITY_INFORMATION,
+                new.as_ptr() as *const ACL,
+                std::ptr::null(),
+                total,
+                progress,
+            )?;
+            Ok(Unposed::Removed)
+        }
+        Posed::Read { sid, .. } => {
+            let d = Descriptor::read(path, DACL_SECURITY_INFORMATION).map_err(|e| e.to_string())?;
+            let drop: Vec<u32> = aces_of(d.dacl())
+                .iter()
+                .enumerate()
+                .filter(|(_, a)| {
+                    a.kind == ACCESS_ALLOWED_ACE_TYPE
+                        && !a.inherited()
+                        && a.sid == *sid
+                        && a.flags == 0
+                        && a.mask == READ_MASK
+                })
+                .map(|(i, _)| i as u32)
+                .collect();
+            if drop.is_empty() {
+                return Ok(Unposed::Absent);
+            }
+            let new = without(d.dacl(), &drop).map_err(|e| e.to_string())?;
+            tree_set(
+                path,
+                DACL_SECURITY_INFORMATION,
+                new.as_ptr() as *const ACL,
+                std::ptr::null(),
+                1,
+                progress,
+            )?;
+            Ok(Unposed::Removed)
+        }
+        Posed::Low { was, .. } => {
+            let d =
+                Descriptor::read(path, LABEL_SECURITY_INFORMATION).map_err(|e| e.to_string())?;
+            let ours = aces_of(d.sacl()).iter().any(|a| {
+                a.kind == SYSTEM_MANDATORY_LABEL_ACE_TYPE
+                    && !a.inherited()
+                    && a.sid == LOW_INTEGRITY
+            });
+            if !ours {
+                return Ok(Unposed::Absent);
+            }
+            // L'étiquette d'avant, ou aucune.
+            let before = match was {
+                Some(sddl) => {
+                    let w = wide(sddl);
+                    let mut sd: PSECURITY_DESCRIPTOR = std::ptr::null_mut();
+                    // SAFETY: `w` est terminé par un zéro ; `sd` est libéré par `Local`.
+                    if unsafe {
+                        ConvertStringSecurityDescriptorToSecurityDescriptorW(
+                            w.as_ptr(),
+                            1,
+                            &mut sd,
+                            std::ptr::null_mut(),
+                        )
+                    } == 0
+                    {
+                        return Err(io::Error::last_os_error().to_string());
+                    }
+                    Some(Descriptor { sd: Local(sd) })
+                }
+                None => None,
+            };
+            let empty = empty_acl().map_err(|e| e.to_string())?;
+            let sacl = match before.as_ref().map(|b| b.sacl()) {
+                Some(s) if !s.is_null() => s as *const ACL,
+                _ => empty.as_ptr() as *const ACL,
+            };
+            tree_set(
+                path,
+                LABEL_SECURITY_INFORMATION,
+                std::ptr::null(),
+                sacl,
+                count(path),
+                progress,
+            )?;
+            Ok(Unposed::Removed)
+        }
+    }
+}
+
+/// Ce qu'a fait un retrait (`retire`).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Retired {
+    /// Les chemins dont une règle ou une étiquette a été retirée.
+    pub removed: Vec<PathBuf>,
+    /// Ceux qui n'avaient plus ce qui était noté (rien touché).
+    pub absent: Vec<PathBuf>,
+    /// Ceux qui n'existent plus : leur ligne est ôtée du registre.
+    pub gone: Vec<PathBuf>,
+    /// Ceux dont le retrait a échoué : leur ligne reste, le rattrapage suivant les reprend.
+    pub failed: Vec<(PathBuf, String)>,
+}
+
+/// Retire ce que le registre `register` tient et que `wanted` ne veut plus (WB-5) : quand un projet n'est plus privé,
+/// est retiré, quand plus aucun projet privé n'existe (`Wanted::nothing`, la désinstallation aussi), et au démarrage
+/// d'Escouade. `wanted` est lu sous le verrou des poses : une pose qui la précède y est vue, une qui la suit repose ce
+/// qu'il lui faut. Chaque ligne est ôtée du registre une fois retirée, pas avant : un retrait interrompu reprend au
+/// rattrapage suivant. Ne retire jamais ce que le registre ne tient pas (`unpose`).
+pub fn retire(
+    register: &Path,
+    wanted: impl FnOnce() -> Wanted,
+    progress: &mut dyn FnMut(&Progress<'_>),
+) -> io::Result<Retired> {
+    let mut out = Retired::default();
+    let _one = POSING.lock();
+    let mut reg = Register::load(register)?;
+    if reg.posed.is_empty() {
+        return Ok(out);
+    }
+    let wanted = wanted();
+    let mut tried: Vec<Posed> = Vec::new();
+    while let Some(p) = reg
+        .posed
+        .iter()
+        .find(|p| !wanted.keeps(p) && !tried.contains(p))
+        .cloned()
+    {
+        tried.push(p.clone());
+        // L'ACE `OWNER RIGHTS` part avec la dernière règle d'Escouade sur le chemin : une autre la garde.
+        let mut with_owner = matches!(
+            p,
+            Posed::Deny {
+                owner_rights: true,
+                ..
+            }
+        );
+        if with_owner {
+            if let Some(i) = reg.other_deny_on(&p) {
+                if let Posed::Deny { owner_rights, .. } = &mut reg.posed[i] {
+                    *owner_rights = true;
+                }
+                with_owner = false;
+            }
+        }
+        let path = p.path().to_path_buf();
+        match unpose(&p, with_owner, progress) {
+            Ok(done) => {
+                reg.forget(&p);
+                match done {
+                    Unposed::Removed => out.removed.push(path),
+                    Unposed::Absent => out.absent.push(path),
+                    Unposed::Gone => out.gone.push(path),
+                }
+            }
+            Err(e) => out.failed.push((path, e)),
+        }
+        reg.save(register)?;
+    }
+    Ok(out)
+}
+
+/// Les ACE que `path` a héritées d'ailleurs remplacées par celles de son dossier (les siennes gardées), et ce qui est
+/// dessous de même : un fichier ou un dossier déplacé dans un dossier refusé depuis le même volume y garde son ACL, sans
+/// la règle (WB-5).
+fn inherit_again(path: &Path, d: &Descriptor) -> Result<(), String> {
+    let inherited: Vec<u32> = aces_of(d.dacl())
+        .iter()
+        .enumerate()
+        .filter(|(_, a)| a.inherited())
+        .map(|(i, _)| i as u32)
+        .collect();
+    let empty;
+    let acl = if d.dacl().is_null() {
+        empty = empty_acl().map_err(|e| e.to_string())?;
+        empty.as_ptr() as *const ACL
+    } else {
+        empty = without(d.dacl(), &inherited).map_err(|e| e.to_string())?;
+        empty.as_ptr() as *const ACL
+    };
+    tree_set(
+        path,
+        DACL_SECURITY_INFORMATION | UNPROTECTED_DACL_SECURITY_INFORMATION,
+        acl,
+        std::ptr::null(),
+        count(path),
+        &mut |_| {},
+    )
+}
+
+/// Si `d` porte, héritée, la règle de refus de `sid`.
+fn inherits_rule(d: &Descriptor, sid: &str) -> bool {
+    aces_of(d.dacl()).iter().any(|a| {
+        a.kind == ACCESS_DENIED_ACE_TYPE
+            && a.inherited()
+            && a.sid == sid
+            && a.mask & DENY_MASK == DENY_MASK
+    })
+}
+
+/// Au démarrage d'un agent clôturé (WB-5) : le haut de chaque chemin refusé de sa barrière `b` (ce qui est directement
+/// dedans) porte-t-il la règle héritée ? Ce qui ne la porte pas (déplacé là depuis le même volume) la reçoit, avec ce
+/// qui est dessous. Un sous-dossier à l'héritage coupé a sa propre règle (`deny`) : laissé. Rend ce qui a été repris.
+pub fn reinherit(b: &Barrier) -> Result<Vec<PathBuf>, Refusal> {
+    let mut fixed = Vec::new();
+    for d in &b.deny {
+        if !d.path.is_dir() {
+            continue;
+        }
+        let Ok(it) = std::fs::read_dir(&d.path) else {
+            continue;
+        };
+        for e in it.flatten() {
+            let Ok(t) = e.file_type() else { continue };
+            if t.is_symlink() || (d.scope == Scope::Files && t.is_dir()) {
+                continue;
+            }
+            let p = e.path();
+            let Ok(desc) = Descriptor::read(&p, DACL_SECURITY_INFORMATION) else {
+                continue;
+            };
+            if desc.protected() || inherits_rule(&desc, &b.sid) {
+                continue;
+            }
+            inherit_again(&p, &desc)
+                .map_err(|e| Refusal::new(p.clone(), Reason::AceRefused { error: e }))?;
+            fixed.push(p);
+        }
+    }
+    Ok(fixed)
+}
+
+/// Ce qu'a fait « Réparer la barrière » (`repair`).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Repaired {
+    /// Les chemins refusés repris en entier.
+    pub paths: Vec<PathBuf>,
+    /// Les objets parcourus.
+    pub objects: u64,
+    /// Ceux qui n'ont pas pu l'être, et pourquoi.
+    pub failed: Vec<(PathBuf, String)>,
+}
+
+/// « Réparer la barrière » (WB-5) : l'héritage de chaque règle de refus du registre reposé sur tout le dossier, avec
+/// l'avancée ; ce qui y a été déplacé depuis le même volume reprend la règle. Rien n'est ajouté : seules les règles
+/// déjà notées se propagent.
+pub fn repair(register: &Path, progress: &mut dyn FnMut(&Progress<'_>)) -> io::Result<Repaired> {
+    let _one = POSING.lock();
+    let reg = Register::load(register)?;
+    let mut out = Repaired::default();
+    let denies: Vec<(PathBuf, Scope, String)> = reg
+        .posed
+        .iter()
+        .filter_map(|p| match p {
+            Posed::Deny {
+                path, scope, sid, ..
+            } if path.is_dir() && super::is_set_sid(sid) => {
+                Some((path.clone(), *scope, sid.clone()))
+            }
+            _ => None,
+        })
+        .collect();
+    let keys: Vec<String> = denies
+        .iter()
+        .filter(|d| d.1 == Scope::Tree)
+        .map(|d| super::key_of(&d.0))
+        .collect();
+    let mut done: Vec<String> = Vec::new();
+    for (path, scope, sid) in denies {
+        let key = super::key_of(&path);
+        if done.contains(&key) {
+            continue;
+        }
+        let Ok(d) = Descriptor::read(&path, DACL_SECURITY_INFORMATION) else {
+            continue;
+        };
+        if scope == Scope::Files {
+            // Les fichiers directement dedans.
+            let one = Barrier {
+                sid,
+                deny: vec![super::Deny {
+                    path: path.clone(),
+                    scope,
+                    make: false,
+                }],
+                ..Barrier::default()
+            };
+            if let Err(r) = reinherit(&one) {
+                out.failed.push((r.path, format!("{:?}", r.reason)));
+            }
+            continue;
+        }
+        // Sous une autre règle reprise en entier, il l'est avec elle, sauf s'il coupe l'héritage.
+        if !d.protected() && keys.iter().any(|k| *k != key && super::under(&key, k)) {
+            continue;
+        }
+        done.push(key);
+        let w = walk(&path);
+        out.objects += w.total;
+        match tree_set(
+            &path,
+            DACL_SECURITY_INFORMATION,
+            d.dacl(),
+            std::ptr::null(),
+            w.total,
+            progress,
+        ) {
+            Ok(()) => out.paths.push(path),
+            Err(e) => out.failed.push((path, e)),
+        }
+    }
+    Ok(out)
+}
+
+/// `allow_read`, noté d'abord dans le registre `register` pour être retiré (WB-5) : un fichier qu'Escouade écrit pour
+/// un agent dans un dossier refusé à son ensemble une fois sa barrière posée (une image collée dans sa vue terminal).
+pub fn allow_read_noted(path: &Path, sid: &str, register: &Path) -> Result<bool, Refusal> {
+    let fail = |e: io::Error| {
+        Refusal::new(
+            path,
+            Reason::AceRefused {
+                error: e.to_string(),
+            },
+        )
+    };
+    if !super::is_set_sid(sid) {
+        return Err(fail(io::Error::other(format!("{sid} is not a set's SID"))));
+    }
+    let set = parse_sid(sid).map_err(fail)?;
+    let _one = POSING.lock();
+    let mut reg = Register::load(register).map_err(fail)?;
+    reg.record(Posed::Read {
+        path: path.to_path_buf(),
+        sid: sid.to_string(),
+        at: now_ms(),
+    });
+    reg.save(register).map_err(fail)?;
+    allow_read(path, &set).map_err(|r| Refusal::new(path, r))
 }

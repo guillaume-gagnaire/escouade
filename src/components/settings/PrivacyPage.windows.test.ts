@@ -1,4 +1,5 @@
 import { render, screen, waitFor, within } from '@testing-library/svelte';
+import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { app } from '../../lib/state.svelte';
 import { fakeBackend, project, resetApp } from '../../test/ipc';
@@ -77,5 +78,37 @@ describe('PrivacyPage under Windows', () => {
   it('says nothing of it for a project that is not private', () => {
     render(SettingsModal, { page: 'privacy', projectId: 'p1' });
     expect(screen.queryByTestId('private-third-party')).toBeNull();
+  });
+
+  // WB-5 (ESC-713): « Réparer la barrière », for a private project, its progress while it runs, then what it did.
+  describe('« Réparer la barrière »', () => {
+    it('repairs on a click, says where it is, then what it did', async () => {
+      resetApp({ projects: [project({ private: true })] });
+      app.modal = { kind: 'settings' };
+      let done!: (r: { paths: number; objects: number; failed: string[] }) => void;
+      const backend = fakeBackend({ barrier_repair: () => new Promise((r) => (done = r)) });
+      render(SettingsModal, { page: 'privacy', projectId: 'p1' });
+      const button = screen.getByTestId('repair-barrier');
+      expect(button).toHaveTextContent('Réparer la barrière');
+      expect(screen.getByText(/^Un fichier déplacé dans un dossier refusé depuis le même disque/)).toBeInTheDocument();
+      await userEvent.click(button);
+      expect(backend.called('barrier_repair')).toHaveLength(1);
+      expect(button).toBeDisabled();
+      app.barrierRepair = { path: 'C:\projets\client', done: 40, total: 120 };
+      const progress = await screen.findByTestId('repair-progress');
+      expect(progress).toHaveTextContent('40 sur 120 · C:\projets\client');
+      expect(progress.querySelector('progress')).toHaveAttribute('max', '120');
+      done({ paths: 3, objects: 120, failed: [] });
+      await waitFor(() =>
+        expect(screen.getByTestId('repair-done')).toHaveTextContent('3 dossiers refusés repris, 120 fichiers et dossiers parcourus.'),
+      );
+      expect(screen.queryByTestId('repair-progress')).toBeNull();
+      expect(button).not.toBeDisabled();
+    });
+
+    it('is not offered for a project that is not private', () => {
+      render(SettingsModal, { page: 'privacy', projectId: 'p1' });
+      expect(screen.queryByTestId('repair-barrier')).toBeNull();
+    });
   });
 });

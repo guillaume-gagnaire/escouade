@@ -3146,6 +3146,9 @@ impl Core {
         self.asks_sweep();
         // The agents' pages whose agent or project went meanwhile (ESC-673).
         self.pages_sweep();
+        // The Windows barrier's register as the projects are now (WB-5): a project removed or no longer private while
+        // Escouade was closed, a retreat cut short.
+        self.barrier_catch_up("start");
         // The plugins that decide run before the first permission asked (PLG-8).
         crate::plugins::decide::warm(&self.plugins, &self.plugin_runtime);
         self.telemetry.track(self.started_event());
@@ -10523,6 +10526,10 @@ impl Core {
         let updated = cur.clone();
         drop(projects);
         self.request_save();
+        // No longer private: what the Windows barrier posed for it taken away (WB-5).
+        if before.private && !updated.private {
+            self.barrier_catch_up("project no longer private");
+        }
         if !kept.is_empty() {
             self.kept_on_machine(&updated, kept.len());
         }
@@ -10960,6 +10967,8 @@ impl Core {
         self.update_tray();
         // Its agents are gone: one of them may have held the board waiting for its quota.
         self.schedule();
+        // What the Windows barrier posed for it, or for the others against it, taken away (WB-5).
+        self.barrier_catch_up("project removed");
         Ok(())
     }
 

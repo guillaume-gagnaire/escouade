@@ -441,6 +441,96 @@ fn the_register_keeps_one_line_per_thing_posed() {
     );
 }
 
+/// WB-5 : ce que le registre garde, d'après les barrières des agents d'aujourd'hui.
+#[test]
+fn what_the_register_keeps_is_what_today_s_barriers_hold() {
+    let private = set_sid("p", true);
+    let gone = set_sid("plus-prive", true);
+    let at = |s: &str| PathBuf::from(format!("/r/{s}"));
+    let deny = |p: &str, sid: &str, scope| Posed::Deny {
+        path: at(p),
+        sid: sid.into(),
+        scope,
+        owner_rights: false,
+        at: 0,
+    };
+    let mut reg = Register::default();
+    for p in [
+        deny("projet-p", PUBLIC_SID, Scope::Tree),
+        // Le sous-dossier à l'héritage coupé, posé avec lui.
+        deny("projet-p/coupe", PUBLIC_SID, Scope::Tree),
+        deny("projet-p", PUBLIC_SID, Scope::Files),
+        deny("autre", &gone, Scope::Tree),
+        Posed::Read {
+            path: at("data/mcp/a.json"),
+            sid: gone.clone(),
+            at: 0,
+        },
+        Posed::Read {
+            path: at("data/mcp/b.json"),
+            sid: private.clone(),
+            at: 0,
+        },
+        Posed::Low {
+            path: at("wt-a"),
+            was: None,
+            at: 0,
+        },
+        Posed::Low {
+            path: at("wt-parti"),
+            was: None,
+            at: 0,
+        },
+    ] {
+        reg.record(p);
+    }
+    let today = |sid: &str, deny: &[&str], low: &[&str]| Barrier {
+        sid: sid.into(),
+        deny: deny
+            .iter()
+            .map(|p| Deny {
+                path: at(p),
+                scope: Scope::Tree,
+                make: false,
+            })
+            .collect(),
+        readable: Vec::new(),
+        low: low.iter().map(|l| at(l)).collect(),
+    };
+    let mut w = Wanted::nothing();
+    w.add(&today(PUBLIC_SID, &["projet-p"], &["wt-a"]));
+    w.add(&today(&private, &["autre"], &[]));
+    let stale: Vec<String> = reg
+        .stale(&w)
+        .iter()
+        .map(|p| p.path().to_string_lossy().into_owned())
+        .collect();
+    // L'ensemble qui n'existe plus, la règle d'une autre portée, l'étiquette d'un agent parti.
+    assert_eq!(
+        stale,
+        vec![
+            "/r/projet-p",
+            "/r/autre",
+            "/r/data/mcp/a.json",
+            "/r/wt-parti"
+        ],
+        "{stale:?}"
+    );
+    // Plus aucun projet privé : tout part.
+    assert_eq!(reg.stale(&Wanted::nothing()).len(), reg.posed.len());
+    // Une barrière qui ne s'est pas dérivée : rien de son ensemble ni des étiquettes ne part.
+    let mut unsure = Wanted::nothing();
+    unsure.unsure(&gone);
+    let stale = reg.stale(&unsure);
+    assert!(stale.iter().all(|p| !matches!(p, Posed::Low { .. })));
+    assert!(!stale
+        .iter()
+        .any(|p| matches!(p, Posed::Deny { sid, .. } | Posed::Read { sid, .. } if *sid == gone)));
+    // `OWNER RIGHTS` : une autre règle sur le même chemin la garde.
+    assert!(reg.other_deny_on(&reg.posed[0].clone()).is_some());
+    assert!(reg.other_deny_on(&reg.posed[3].clone()).is_none());
+}
+
 #[cfg(windows)]
 mod windows {
     //! La pose, sous Windows, dans des dossiers temporaires : ce que voient l'utilisateur et un jeton comme celui d'un

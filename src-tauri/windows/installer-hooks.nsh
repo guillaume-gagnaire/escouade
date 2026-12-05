@@ -224,6 +224,20 @@ FunctionEnd
   ${EndIf}
 !macroend
 
+; « Projet privé » under Windows (WB-5): the rules and the « bas » labels its barrier posed on the user's folders
+; are taken away before the app goes, with its data kept or not, by Escouade itself from its register
+; (`escouade --remove-barrier`: only what it posed, under the user, no administrator). Never on an update: the
+; barrier stays. The app is closed first (asked when uninstalling by hand), so that it poses nothing meanwhile; the
+; template's own check after this finds it closed.
+!macro NSIS_HOOK_PREUNINSTALL
+  ${If} $UpdateMode <> 1
+    !insertmacro CheckIfAppIsRunning "$INSTDIR\${MAINBINARYNAME}.exe" "${PRODUCTNAME}"
+    ${If} ${FileExists} "$INSTDIR\${MAINBINARYNAME}.exe"
+      ExecWait '"$INSTDIR\${MAINBINARYNAME}.exe" --remove-barrier'
+    ${EndIf}
+  ${EndIf}
+!macroend
+
 !macro NSIS_HOOK_POSTUNINSTALL
   ; What an install set aside (`EscouadeSetAside`) goes with the app, and so does its folder, once
   ; empty (the template removed it before, when nothing else was left in it).
