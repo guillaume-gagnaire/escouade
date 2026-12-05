@@ -72,6 +72,9 @@ unsigned=0
 listen=
 DEFAULT_PORT=46480
 port=$DEFAULT_PORT
+# The local port proposed for the browser's page (ESC-75): an uncommon one, kept to Escouade alone. The page's key
+# belongs to the origin http://127.0.0.1:<port>: whatever another program serves there, before or after, acts as it.
+PAGE_PORT=47823
 
 say() { printf '%s\n' "$*"; }
 die() {
@@ -186,13 +189,13 @@ if [ "$listen" = socket ]; then
   exec_args="run --socket $socket_arg"
   listening="the Unix socket $socket_path"
   hand_tunnel="ssh -N -L $DEFAULT_PORT:$socket_path <this server>"
-  local_port=$DEFAULT_PORT
+  page_tunnel="ssh -N -L $PAGE_PORT:$socket_path <this server>"
 else
   # The usual port is written as before (`run`): an installation of before ESC-706 keeps its very unit.
   if [ "$port" = "$DEFAULT_PORT" ]; then exec_args=run; else exec_args="run --port $port"; fi
   listening="the port $port of 127.0.0.1"
   hand_tunnel="ssh -N -L $port:127.0.0.1:$port <this server>"
-  local_port=$port
+  page_tunnel="ssh -N -L $PAGE_PORT:127.0.0.1:$port <this server>"
 fi
 
 # ---------- uninstall ----------
@@ -578,9 +581,13 @@ Next:
 EOF
 if [ "$browser" = 1 ]; then
   cat <<EOF
-  4. The browser's client is on: open http://127.0.0.1:$local_port/ in a browser of your computer, through the
-     tunnel by hand of step 2 ($hand_tunnel), and pair it with a code of step 1. Behind a TLS proxy, its name alone,
-     in https:// (ESCOUADE_SERVER_ALLOW_HOSTS). sh install.sh --no-browser turns it off.
+  4. The browser's client is on: open http://127.0.0.1:$PAGE_PORT/ in a browser of your computer, through its own
+     tunnel by hand ($page_tunnel), and pair it with a code of step 1. Behind a TLS proxy, its name alone, in
+     https:// (ESCOUADE_SERVER_ALLOW_HOSTS). sh install.sh --no-browser turns it off.
+     Keep that local port ($PAGE_PORT, or another uncommon one) to Escouade alone: the browser's key belongs to that
+     address, and another program served on it, before or after (another tunnel, a development server), acts as that
+     browser as long as one of its pages stays open or cached. After lending the port: « Oublier ce serveur » (Forget
+     this server) in the page, then pair it again.
 EOF
 fi
 cat <<EOF

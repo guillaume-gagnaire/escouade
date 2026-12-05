@@ -34,17 +34,17 @@ An `escouade-server` built without the page (a development build) refuses `--bro
 
 ## Opening the page through the tunnel
 
-This is the advised access: nothing new is opened on the server. On the computer where the browser runs, open the tunnel, leave it open, then open `http://127.0.0.1:46480/`.
+This is the advised access: nothing new is opened on the server. On the computer where the browser runs, open the tunnel, leave it open, then open `http://127.0.0.1:47823/`. `47823` is the port of your computer that `install.sh` proposes: an uncommon one, that nothing else uses.
 
 ```sh
-ssh -N -L 46480:/run/user/1000/escouade/server.sock <your server>   # on a socket (install.sh’s service)
-ssh -N -L 46480:127.0.0.1:46480 <your server>                       # on a port (Docker, install.sh --port)
+ssh -N -L 47823:/run/user/1000/escouade/server.sock <your server>   # on a socket (install.sh’s service)
+ssh -N -L 47823:127.0.0.1:46480 <your server>                       # on a port (Docker, install.sh --port)
 ```
 
-The socket’s path is the one `install.sh` says at the end, or `escouade-server status` on the server (`/run/escouade-server/server.sock` for the system’s service). The first `46480` is your computer’s port: take another one if it is taken, and the address to open changes with it.
+The socket’s path is the one `install.sh` says at the end, or `escouade-server status` on the server (`/run/escouade-server/server.sock` for the system’s service). `47823` is your computer’s port: if it is taken, take another just as uncommon, and the address to open changes with it.
 
-> [!TIP]
-> Keep this port to Escouade alone. Another page served later at the same address (another tunnel on `46480`, an agent’s development server forwarded to this port) would be the same site for the browser, and could use the device’s key while it is open. It would keep nothing of it: the server and the page remove any service worker left there, except the phone app’s.
+> [!WARNING]
+> Keep this port to Escouade alone. Another program served on this port, before or after (another tunnel, an agent’s development server), acts as this browser as long as one of its pages stays open or cached. The server cannot prevent it: a page kept open or cached does not contact it. If you lent it, use “Forget this server” (Settings › Servers), then pair again.
 
 ## Pairing a browser
 
@@ -62,10 +62,10 @@ From then on, the page reconnects by itself: reloaded, reopened or after a cut o
 
 - **A key, no token.** The browser makes a signing key (ECDSA P-256, through WebCrypto) that it keeps in IndexedDB without ever exposing it: the page uses it to answer the server’s challenge at each connection, but neither it, nor another page, nor an extension can read it or carry it elsewhere. A leak therefore lasts no longer than the open page.
 - **Nothing else**: no token in `localStorage`, `sessionStorage`, a cookie or the address. The only memory of the session is the server version the page reloaded for.
-- **One key per address.** The key is bound to the address where the browser was paired: `http://127.0.0.1:46480` and `http://localhost:46480`, or your proxy’s name, are three devices to pair separately.
+- **One key per address.** The key is bound to the address where the browser was paired: `http://127.0.0.1:47823` and `http://localhost:47823`, or your proxy’s name, are three devices to pair separately.
 - **A recent browser.** Without WebCrypto or IndexedDB (a page that is neither on `http://127.0.0.1`, nor on `http://localhost`, nor in https), the page does not pair and says so.
 
-On the server, `escouade-server devices` names each browser as such, so you know which to remove: `Tablet  (Browser · Firefox · 127.0.0.1:46480)`.
+On the server, `escouade-server devices` names each browser as such, so you know which to remove: `Tablet  (Browser · Firefox · 127.0.0.1:47823)`.
 
 ## Forgetting this server, revoking
 

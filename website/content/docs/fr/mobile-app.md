@@ -46,7 +46,7 @@ Ton serveur peut servir l’app lui-même, comme une page à installer : sans st
 2. Sur le téléphone, ouvre `https://escouade.exemple.fr/m/` et tape un code : Réglages › Appareils › « Créer un code » depuis un poste appairé, ou `escouade-server pair`. Le navigateur garde une clé qu’aucune page ne peut lire, jamais un jeton ; l’appareil a la portée d’un téléphone.
 3. Installe-la : « Installer l’app » sous Android ; sous iOS, Partager › Sur l’écran d’accueil.
 
-Elle s’ouvre hors ligne et dit « Hors ligne », avec le dernier état connu en lecture seule. Chaque réponse qui fait agir un agent demande le verrou du téléphone (WebAuthn : l’empreinte, le visage ou le code). Par un tunnel SSH, ouvre `http://localhost:8765/m/`, pas `127.0.0.1` : le verrou demande un nom, pas une adresse IP.
+Elle s’ouvre hors ligne et dit « Hors ligne », avec le dernier état connu en lecture seule. Chaque réponse qui fait agir un agent demande le verrou du téléphone (WebAuthn : l’empreinte, le visage ou le code). Par un tunnel SSH, ouvre `http://localhost:47823/m/`, pas `127.0.0.1` : le verrou demande un nom, pas une adresse IP.
 
 Ses notifications : dans la feuille du « + », touche « Activer les notifications » et accepte la demande du navigateur. Ton serveur les envoie lui-même au service de push du navigateur (Google, Mozilla ou Apple), chiffrées pour ce navigateur seul : ce service ne voit qu’un réveil, sans passer par l’éditeur. Elles disent ce qui attend, le projet et l’agent, jamais le texte d’une question ni d’une commande ; la toucher ouvre l’agent. Révoquer le téléphone ou « Oublier ce serveur » les coupe. Sur iPhone, elles ne viennent qu’à l’app installée sur l’écran d’accueil (iOS 16.4 ou plus), ouverte depuis l’écran d’accueil, jamais à un onglet de Safari.
 

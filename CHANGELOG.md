@@ -6,6 +6,7 @@ Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. 
 
 ## [Non publié]
 
+- Sécurité, client navigateur : l’écran d’appairage, `install.sh` et la doc disent ce que risque le port local de la page : un autre programme servi sur ce port, avant ou après, agit comme ce navigateur tant qu’une de ses pages reste ouverte ou en cache. `install.sh` propose un port peu commun, à garder à Escouade seul ; après l’avoir prêté, « Oublier ce serveur » puis appairer de nouveau.
 - Bitbucket : la vue d’une PR montre sa description, ses commits, ses fichiers et ses fils ; tu y commentes une ligne, rouvres un fil et publies ta relecture ou celle d’un agent, remarques sur leurs lignes.
 - Sécurité : `install.sh --system` ne fait plus rien en root dans le dossier du compte du service : il y copie le programme sous ce compte, demande sa version à une archive locale sous `nobody`, et `/usr/local/bin/escouade-server` refuse root et dit `sudo -u escouade -H escouade-server …`.
 - Kanban : les cartes sont repliées par défaut. Une barre fine dit les critères atteints (« 3/5 ») à la place de leur liste, la ligne de l’agent reste, et un chevron déplie une carte ; le menu « Cartes » déplie ou replie tout, et décoche ce repli par défaut.

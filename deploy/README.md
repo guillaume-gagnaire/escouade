@@ -48,9 +48,11 @@ its digest), and runs the same way as a dry run with a key of your own and witho
 `debian:trixie` with systemd).
 
 The browser's client is off in the examples: `ESCOUADE_SERVER_BROWSER=1` (or `escouade-server --browser`) serves the
-interface on the API's port, through the SSH tunnel (`http://127.0.0.1:46480`) or behind a TLS proxy named by
-`ESCOUADE_SERVER_ALLOW_HOSTS` (`https://<name>` alone). `sh install.sh --browser` writes it in the unit, kept by the
-next runs until `--no-browser`.
+interface on the API's port, through an SSH tunnel on an uncommon local port (`ssh -N -L 47823:127.0.0.1:46480 <server>`,
+then `http://127.0.0.1:47823`) or behind a TLS proxy named by `ESCOUADE_SERVER_ALLOW_HOSTS` (`https://<name>` alone).
+`sh install.sh --browser` writes it in the unit, kept by the next runs until `--no-browser`. Keep that local port to
+Escouade alone: another program served on it, before or after, acts as that browser as long as one of its pages stays
+open or cached; after lending it, « Oublier ce serveur » (Forget this server) in the page, then pair again.
 
 ## A server built from the sources
 

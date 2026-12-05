@@ -8,7 +8,7 @@ export default {
     lead: 'Sur le serveur, lance escouade-server pair : il affiche un code valable 10 minutes. Tape-le ici avec un nom pour ce navigateur.',
     keyNote: 'Ce navigateur garde une clé qui ne quitte jamais cette page, ni ne se lit : aucun jeton n’est enregistré.',
     portNote:
-      'Garde cette adresse à Escouade seul : une autre page servie plus tard sur le même port pourrait se servir de la clé tant qu’elle est ouverte.',
+      'Garde ce port local à Escouade seul, un port peu commun : un autre programme servi sur ce port, avant ou après, agit comme ce navigateur tant qu’une de ses pages reste ouverte ou en cache. Après l’avoir prêté, fais « Oublier ce serveur » (Réglages › Serveurs), puis appaire de nouveau.',
     code: 'Code d’appairage',
     codePlaceholder: 'ABCD-EFGH',
     name: 'Nom de cet appareil',

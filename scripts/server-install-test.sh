@@ -258,13 +258,14 @@ echo "a crash (SIGKILL): started again by systemd, healthy"
 
 # ---------- the browser's client (--browser, --no-browser) ----------
 
-# Through the service's socket (ESC-706), as the tunnel of install.sh brings it to 127.0.0.1:46480 of the computer.
-page() { curl -s -o "$work/page" -w '%{http_code}' --unix-socket "$sock" -H 'Host: 127.0.0.1:46480' http://127.0.0.1:46480/ || true; }
+# Through the service's socket (ESC-706), as the page's tunnel of install.sh brings it to 127.0.0.1:47823 of the computer.
+page() { curl -s -o "$work/page" -w '%{http_code}' --unix-socket "$sock" -H 'Host: 127.0.0.1:47823' http://127.0.0.1:47823/ || true; }
 if grep -aq "escouade-web-page:" "$bin"; then
   sh "$install" --system --browser >"$work/out" 2>&1 || { cat "$work/out"; fail "install.sh --browser failed"; }
   grep -qx 'Environment=ESCOUADE_SERVER_BROWSER=1' "$unit" || fail "--browser did not write ESCOUADE_SERVER_BROWSER=1"
   [ "$(page)" = 200 ] && grep -qi '<html' "$work/page" || fail "--browser: no page on the API's port"
-  grep -q 'open http://127.0.0.1:46480/' "$work/out" && grep -q "ssh -N -L 46480:$sock" "$work/out" ||
+  grep -q 'open http://127.0.0.1:47823/' "$work/out" && grep -q "ssh -N -L 47823:$sock" "$work/out" &&
+    grep -q 'Oublier ce serveur' "$work/out" ||
     { cat "$work/out"; fail "install.sh --browser does not say how to open the page"; }
   echo "--browser: the page served on the API's port, and how to open it said"
 else
@@ -285,7 +286,7 @@ grep -qx 'Environment=ESCOUADE_SERVER_BROWSER=1' "$unit" || fail "run again with
 # --no-browser: off, the service up again without the page.
 sh "$install" --system --no-browser >"$work/out" 2>&1 || { cat "$work/out"; fail "install.sh --no-browser failed"; }
 grep -q 'ESCOUADE_SERVER_BROWSER' "$unit" && fail "--no-browser left ESCOUADE_SERVER_BROWSER"
-grep -q 'open http://127.0.0.1:46480/' "$work/out" && fail "--no-browser still says to open the page"
+grep -q 'open http://127.0.0.1:47823/' "$work/out" && fail "--no-browser still says to open the page"
 [ "$(page)" = 200 ] && grep -qi '<html' "$work/page" && fail "--no-browser: the page is still served"
 first=$(pid)
 echo "--no-browser: off, no page; run again without either, kept"

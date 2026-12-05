@@ -6,7 +6,8 @@ export default defineZone('browser', {
     title: 'Pair this browser',
     lead: 'On the server, run escouade-server pair: it shows a code valid for 10 minutes. Type it here with a name for this browser.',
     keyNote: 'This browser keeps a key that never leaves this page and cannot be read: no token is stored.',
-    portNote: 'Keep this address to Escouade alone: another page served later on the same port could use the key while it is open.',
+    portNote:
+      'Keep this local port to Escouade alone, an uncommon one: another program served on this port, before or after, acts as this browser as long as one of its pages stays open or cached. After lending it, use “Forget this server” (Settings › Servers), then pair again.',
     code: 'Pairing code',
     codePlaceholder: 'ABCD-EFGH',
     name: 'Name of this device',

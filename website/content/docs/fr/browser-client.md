@@ -34,17 +34,17 @@ Un `escouade-server` construit sans la page (un build de développement) refuse 
 
 ## Ouvrir la page par le tunnel
 
-C’est l’accès conseillé : rien de nouveau n’est ouvert sur le serveur. Sur le poste où tourne le navigateur, ouvre le tunnel, laisse-le ouvert, puis ouvre `http://127.0.0.1:46480/`.
+C’est l’accès conseillé : rien de nouveau n’est ouvert sur le serveur. Sur le poste où tourne le navigateur, ouvre le tunnel, laisse-le ouvert, puis ouvre `http://127.0.0.1:47823/`. `47823` est le port de ton poste que propose `install.sh` : un port peu commun, que rien d’autre n’utilise.
 
 ```sh
-ssh -N -L 46480:/run/user/1000/escouade/server.sock <ton serveur>   # sur une socket (le service d’install.sh)
-ssh -N -L 46480:127.0.0.1:46480 <ton serveur>                       # sur un port (Docker, install.sh --port)
+ssh -N -L 47823:/run/user/1000/escouade/server.sock <ton serveur>   # sur une socket (le service d’install.sh)
+ssh -N -L 47823:127.0.0.1:46480 <ton serveur>                       # sur un port (Docker, install.sh --port)
 ```
 
-Le chemin de la socket est celui que dit `install.sh` à la fin, ou `escouade-server status` sur le serveur (`/run/escouade-server/server.sock` pour le service du système). Le premier `46480` est le port de ton poste : prends-en un autre s’il est pris, l’adresse à ouvrir change avec lui.
+Le chemin de la socket est celui que dit `install.sh` à la fin, ou `escouade-server status` sur le serveur (`/run/escouade-server/server.sock` pour le service du système). `47823` est le port de ton poste : s’il est pris, prends-en un autre aussi peu commun, l’adresse à ouvrir change avec lui.
 
-> [!TIP]
-> Garde ce port à Escouade seul. Une autre page servie plus tard à la même adresse (un autre tunnel sur `46480`, le serveur de développement d’un agent relayé sur ce port) serait du même site pour le navigateur, et pourrait se servir de la clé de l’appareil tant qu’elle est ouverte. Elle n’en garderait rien : le serveur et la page retirent tout service worker laissé là, hors celui de l’app du téléphone.
+> [!WARNING]
+> Garde ce port à Escouade seul. Un autre programme servi sur ce port, avant ou après (un autre tunnel, le serveur de développement d’un agent), agit comme ce navigateur tant qu’une de ses pages reste ouverte ou en cache. Le serveur ne peut pas l’empêcher : une page gardée ouverte ou en cache ne le contacte pas. Si tu l’as prêté, fais « Oublier ce serveur » (Réglages › Serveurs), puis appaire de nouveau.
 
 ## Appairer un navigateur
 
@@ -62,10 +62,10 @@ Ensuite, la page se reconnecte d’elle-même : rechargée, rouverte ou après u
 
 - **Une clé, aucun jeton.** Le navigateur fait une clé de signature (ECDSA P-256, par WebCrypto) qu’il garde dans IndexedDB sans jamais l’exposer : la page s’en sert pour répondre au défi du serveur à chaque connexion, mais ni elle, ni une autre page, ni une extension ne peuvent la lire ou l’emporter ailleurs. Une fuite ne dure donc pas plus que la page ouverte.
 - **Rien d’autre** : aucun jeton dans le `localStorage`, le `sessionStorage`, un cookie ou l’adresse. Le seul souvenir de la session est la version du serveur pour laquelle la page s’est rechargée.
-- **Une clé par adresse.** La clé est liée à l’adresse où le navigateur a été appairé : `http://127.0.0.1:46480` et `http://localhost:46480`, ou le nom de ton proxy, sont trois appareils à appairer à part.
+- **Une clé par adresse.** La clé est liée à l’adresse où le navigateur a été appairé : `http://127.0.0.1:47823` et `http://localhost:47823`, ou le nom de ton proxy, sont trois appareils à appairer à part.
 - **Un navigateur récent.** Sans WebCrypto ni IndexedDB (une page qui n’est ni en `http://127.0.0.1`, ni en `http://localhost`, ni en https), la page ne s’appaire pas et le dit.
 
-Sur le serveur, `escouade-server devices` dit chaque navigateur comme tel, pour savoir lequel retirer : `Tablette  (Navigateur · Firefox · 127.0.0.1:46480)`.
+Sur le serveur, `escouade-server devices` dit chaque navigateur comme tel, pour savoir lequel retirer : `Tablette  (Navigateur · Firefox · 127.0.0.1:47823)`.
 
 ## Oublier ce serveur, révoquer
 

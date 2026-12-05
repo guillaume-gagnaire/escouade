@@ -46,7 +46,7 @@ Your server can serve the app itself, as a page to install: no store, the same t
 2. On the phone, open `https://escouade.example.com/m/` and type a code: Settings › Devices › “Create a code” from a paired computer, or `escouade-server pair`. The browser keeps a key no page can read, never a token; the device has a phone’s scope.
 3. Install it: “Install the app” on Android; on iOS, Share › Add to Home Screen.
 
-It opens offline and says “Offline”, with the last known state, read only. Each answer that makes an agent act asks for the phone’s lock (WebAuthn: the fingerprint, the face or the code). Through an SSH tunnel, open `http://localhost:8765/m/`, not `127.0.0.1`: the lock needs a name, not an IP address.
+It opens offline and says “Offline”, with the last known state, read only. Each answer that makes an agent act asks for the phone’s lock (WebAuthn: the fingerprint, the face or the code). Through an SSH tunnel, open `http://localhost:47823/m/`, not `127.0.0.1`: the lock needs a name, not an IP address.
 
 Its notifications: in the sheet of the “+”, tap “Turn on notifications” and accept the browser’s request. Your server sends them itself to the browser’s push service (Google, Mozilla or Apple), encrypted for this browser alone: that service sees only a wake-up, and nothing goes through the publisher. They say what waits, the project and the agent, never the text of a question or a command; tapping one opens the agent. Revoking the phone or “Forget this server” turns them off. On an iPhone, they only reach the app installed on the Home Screen (iOS 16.4 or later) and opened from there, never a Safari tab.
 

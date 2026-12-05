@@ -296,10 +296,21 @@ describe('the units of install.sh', () => {
     for (const unit of units) expect(unit).not.toContain('ESCOUADE_SERVER_BROWSER');
     expect(install).toContain('Environment=ESCOUADE_SERVER_BROWSER=1');
     expect(install).toContain("The browser's client stays on, as the service had it (--no-browser turns it off).");
-    // The address of the page, at the tunnel's own port (the socket's tunnel: 46480; on a port: that port).
-    expect(install).toContain('open http://127.0.0.1:$local_port/');
-    expect(install).toContain('local_port=$DEFAULT_PORT');
-    expect(install).toContain('local_port=$port');
+    // The address of the page, at an uncommon local port of its own (ESC-75): not 46480, the API's, nor 8765.
+    expect(install).toContain('PAGE_PORT=47823');
+    expect(install).toContain('open http://127.0.0.1:$PAGE_PORT/');
+    expect(install).toContain('page_tunnel="ssh -N -L $PAGE_PORT:$socket_path <this server>"');
+    expect(install).toContain('page_tunnel="ssh -N -L $PAGE_PORT:127.0.0.1:$port <this server>"');
+    expect(install).not.toContain('local_port');
+  });
+
+  it('says what a local port lent to another program risks, before or after, and what to do (ESC-75, BC9-03)', () => {
+    const step = install.slice(install.indexOf("4. The browser's client is on"));
+    const said = step.slice(0, step.indexOf('EOF')).replace(/\s+/g, ' ');
+    expect(said).toContain('Keep that local port ($PAGE_PORT, or another uncommon one) to Escouade alone');
+    expect(said).toContain('another program served on it, before or after');
+    expect(said).toContain('acts as that browser as long as one of its pages stays open or cached');
+    expect(said).toContain('« Oublier ce serveur » (Forget this server) in the page, then pair it again');
   });
 
   it('runs the program in place as its user alone: with --system, the service’s user may change it (BC-9)', () => {

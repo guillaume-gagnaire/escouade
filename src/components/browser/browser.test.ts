@@ -22,7 +22,12 @@ describe('the browser’s pairing screen', () => {
     render(BrowserPairing);
     expect(screen.getByRole('heading', { name: 'Appairer ce navigateur' })).toBeTruthy();
     expect(screen.getByText(/aucun jeton n’est enregistré/)).toBeTruthy();
-    expect(screen.getByTestId('browser-port-note').textContent).toContain('Garde cette adresse à Escouade seul');
+    // What a local port lent to another program risks, before or after, and what to do (ESC-75, BC9-03).
+    expect(screen.getByTestId('browser-port-note').textContent).toBe(
+      'Garde ce port local à Escouade seul, un port peu commun : un autre programme servi sur ce port, avant ou après, ' +
+        'agit comme ce navigateur tant qu’une de ses pages reste ouverte ou en cache. Après l’avoir prêté, fais ' +
+        '« Oublier ce serveur » (Réglages › Serveurs), puis appaire de nouveau.',
+    );
     const submit = screen.getByRole('button', { name: 'Appairer' }) as HTMLButtonElement;
     expect(submit.disabled).toBe(true);
     await userEvent.type(screen.getByTestId('browser-pair-code'), 'abcd-efgh');
@@ -32,6 +37,16 @@ describe('the browser’s pairing screen', () => {
     expect(submit.disabled).toBe(false);
     await userEvent.click(submit);
     expect(pair).toHaveBeenCalledWith('abcd-efgh', 'Tablette');
+  });
+
+  it('says in English what a lent local port risks and what to do (ESC-75)', () => {
+    setLang('en');
+    render(BrowserPairing);
+    expect(screen.getByTestId('browser-port-note').textContent).toBe(
+      'Keep this local port to Escouade alone, an uncommon one: another program served on this port, before or after, ' +
+        'acts as this browser as long as one of its pages stays open or cached. After lending it, use ' +
+        '“Forget this server” (Settings › Servers), then pair again.',
+    );
   });
 
   it('says why a pairing failed, a revocation and a server forgotten', async () => {

@@ -46,6 +46,12 @@ const clearStorage = (page: Page) =>
 test('paired by a code, its key not extractable, nothing kept in the clear; reloaded, it speaks by its key', async ({ page, space }) => {
   await page.goto(space.url);
   await expect(page.getByRole('heading', { name: 'Appairer ce navigateur' })).toBeVisible();
+  // What a local port lent to another program risks, before or after, and what to do (ESC-75, BC9-03).
+  const note = page.getByTestId('browser-port-note');
+  await expect(note).toBeVisible();
+  await expect(note).toContainText('Garde ce port local à Escouade seul, un port peu commun');
+  await expect(note).toContainText('avant ou après, agit comme ce navigateur tant qu’une de ses pages reste ouverte ou en cache');
+  await expect(note).toContainText('fais « Oublier ce serveur » (Réglages › Serveurs), puis appaire de nouveau');
   // A code no `pair` printed: refused in its words, nothing kept.
   await page.getByTestId('browser-pair-code').fill('ABCD-EFGH');
   await page.getByTestId('browser-pair-name').fill('Navigateur de test');
