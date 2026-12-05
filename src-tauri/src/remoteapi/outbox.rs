@@ -8,7 +8,9 @@
 //!   terminal's output is dropped, and the client is told ([`ToClient::Gap`]) once the queue has room again, to resume
 //!   it from its numbered ring (`termlog`).
 //! - **Past the hard bound** ([`Bounds::hard_bytes`], answers and replays included), or **nothing sent for
-//!   [`Bounds::stall`]** while something waits: the connection is to close ([`Outbox::stuck`]).
+//!   [`Bounds::stall`]** while something waits: the connection is to close ([`Outbox::stuck`]). The message the
+//!   writer took and has not sent yet waits too: the last one of a burst, blocked on a full socket, leaves the queue
+//!   empty, and a client that read nothing was then never closed.
 
 use super::proto::{self, ToClient};
 use parking_lot::Mutex;
@@ -69,6 +71,8 @@ struct Queue {
     overflow: bool,
     /// When something was last sent, or began to wait in an empty queue.
     progress: Instant,
+    /// The writer took a message and has not sent it yet (`next`, then `sent`): it waits, as the queued ones do.
+    sending: bool,
     /// The most bytes that waited at once.
     peak: usize,
     /// What was dropped, in messages.
@@ -102,6 +106,7 @@ impl Outbox {
                 gaps: BTreeSet::new(),
                 overflow: false,
                 progress: Instant::now(),
+                sending: false,
                 peak: 0,
                 dropped: 0,
                 done: false,
@@ -160,7 +165,8 @@ impl Outbox {
     }
 
     fn queue(q: &mut Queue, message: Message, lane: Lane, size: usize) {
-        if q.items.is_empty() {
+        // Begins to wait now, unless a message being sent already waits: the clock counts from the last one sent.
+        if q.items.is_empty() && !q.sending {
             q.progress = Instant::now();
         }
         q.items.push_back(Item {
@@ -183,6 +189,7 @@ impl Outbox {
                 }
                 if let Some(item) = q.items.pop_front() {
                     q.bytes -= item.size;
+                    q.sending = true;
                     if matches!(&item.message, Message::Text(t) if t.as_str() == r#"{"t":"resync"}"#)
                     {
                         q.resync = false;
@@ -209,7 +216,9 @@ impl Outbox {
 
     /// A message was sent: the client reads.
     pub fn sent(&self) {
-        self.q.lock().progress = Instant::now();
+        let mut q = self.q.lock();
+        q.progress = Instant::now();
+        q.sending = false;
     }
 
     /// No more messages but the ones queued (and `last`, a close, after them).
@@ -224,13 +233,15 @@ impl Outbox {
         self.ready.notify_one();
     }
 
-    /// Why the connection is to close: too much unread, or nothing sent for too long while something waits.
+    /// Why the connection is to close: too much unread, or nothing sent for too long while something waits (queued, or
+    /// taken by the writer and not sent).
     pub fn stuck(&self, now: Instant) -> Option<&'static str> {
         let q = self.q.lock();
         if q.overflow {
             return Some("too much left unread");
         }
-        if !q.items.is_empty() && now.duration_since(q.progress) >= self.bounds.stall {
+        if (!q.items.is_empty() || q.sending) && now.duration_since(q.progress) >= self.bounds.stall
+        {
             return Some("nothing read for too long");
         }
         None
@@ -249,5 +260,65 @@ impl Outbox {
     /// What was dropped, in messages.
     pub fn dropped(&self) -> u64 {
         self.q.lock().dropped
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn bounds() -> Bounds {
+        Bounds {
+            messages: 64,
+            bytes: 256 << 10,
+            hard_bytes: 4 << 20,
+            stall: Duration::from_secs(2),
+        }
+    }
+
+    fn resync() -> Message {
+        Message::text(serde_json::to_string(&ToClient::Resync {}).unwrap())
+    }
+
+    /// The message the writer took and cannot send (the socket full: the client reads nothing) still waits. Once, the
+    /// queue empty, nothing waited: a client that read nothing was never closed when the last message it was sent
+    /// blocked, as the re-read of a burst that a slow machine took last (the red of Windows in the beta 10's CI).
+    #[tokio::test]
+    async fn the_message_being_sent_waits_until_it_is_sent() {
+        let out = Outbox::new(bounds());
+        out.push(resync(), Lane::Control);
+        let taken = out.next().await;
+        assert!(taken.is_some());
+        let later = Instant::now() + Duration::from_secs(3);
+        assert_eq!(out.stuck(later), Some("nothing read for too long"));
+        // Sent: nothing waits.
+        out.sent();
+        assert_eq!(out.stuck(Instant::now() + Duration::from_secs(3)), None);
+    }
+
+    /// While a message is being sent, another one queued does not set the clock back: the stall counts from the last
+    /// message sent.
+    #[tokio::test]
+    async fn a_message_queued_while_one_is_sent_does_not_set_the_clock_back() {
+        let out = Outbox::new(bounds());
+        out.push(resync(), Lane::Control);
+        let _taken = out.next().await;
+        let start = Instant::now();
+        std::thread::sleep(Duration::from_millis(50));
+        out.push(Message::text("{\"t\":\"x\"}"), Lane::State);
+        assert_eq!(
+            out.stuck(start + Duration::from_secs(2)),
+            Some("nothing read for too long")
+        );
+    }
+
+    /// Idle, nothing waits, however long.
+    #[tokio::test]
+    async fn an_idle_queue_never_stalls() {
+        let out = Outbox::new(bounds());
+        out.push(resync(), Lane::Control);
+        let _ = out.next().await;
+        out.sent();
+        assert_eq!(out.stuck(Instant::now() + Duration::from_secs(60)), None);
     }
 }
