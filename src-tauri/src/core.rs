@@ -1191,6 +1191,8 @@ pub struct Core {
     pub(crate) team_proposals: Mutex<BTreeMap<String, Vec<crate::teamoverseer_core::ProposalView>>>,
     /// The devices whose user drives (CAR-1, `docs/CAR.md` § 8.1): in memory alone.
     pub(crate) drives: crate::car::Drives,
+    /// The calls from the car under way, one per device (CAR-3, `car_voice`): their voice led here, without a window.
+    pub(crate) car_calls: crate::car_voice::Calls,
     /// The agents' asynchronous requests (« À toi », ESC-509): `asks`.
     pub(crate) asks: Mutex<crate::asks::AskBox>,
     /// The review of each agent's turn (LR-1, `review`): the starts of its files in `review/` of the data folder.
@@ -2712,6 +2714,7 @@ impl Core {
             team_overseer,
             team_proposals: Mutex::default(),
             drives: crate::car::Drives::default(),
+            car_calls: crate::car_voice::Calls::default(),
             asks: Mutex::new(asks),
             reviews: crate::review::Reviews::new(data_review),
             pages: Mutex::new(pages),

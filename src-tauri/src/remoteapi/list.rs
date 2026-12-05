@@ -71,6 +71,8 @@ escouade_command::commands! {
         commands::team_overseer_retry,
         commands::device_car_state,
         commands::car_agents,
+        commands::car_voice_open,
+        commands::car_voice_close,
     }
     // Served as they are, to a computer alone.
     served(computer) {
@@ -96,6 +98,12 @@ escouade_command::commands! {
         commands::set_ui,
         commands::save_settings,
         commands::claude_update_status,
+        // « La voix en voiture, sur Travail » (CAR-3): the voice of the calls from the car on this core, a key of a service
+        // kept on it (never sent back), a computer's alone.
+        commands::car_voice_get,
+        commands::car_voice_set,
+        commands::car_voice_key_set,
+        commands::car_voice_key_delete,
         // « Installer » of a harness not found (ESC-733): run on the core's machine, a computer's alone.
         commands::harness_install,
         commands::harness_install_status,

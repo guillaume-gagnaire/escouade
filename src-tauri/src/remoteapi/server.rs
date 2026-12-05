@@ -1882,6 +1882,17 @@ impl RemoteApi {
                         }),
                     },
                     Some(Ok(Message::Binary(bytes))) => {
+                        // The sound of a call from the car (CAR-3): to its call, never kept.
+                        if let Some((Frame::Voice, channel, packet)) = proto::read_frame(&bytes) {
+                            match u32::try_from(channel) {
+                                Ok(n) => core.car_voice_feed(&device.id, n, packet),
+                                Err(_) => conn.send(&ToClient::Error {
+                                    code: codes::BAD_MESSAGE.into(),
+                                    error: "a channel past 32 bits".into(),
+                                }),
+                            }
+                            continue;
+                        }
                         if let Err(why) = body_part(&mut bodies, &bytes, &self.limits) {
                             conn.send(&ToClient::Error {
                                 code: codes::TOO_LARGE.into(),

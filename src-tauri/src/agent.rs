@@ -219,6 +219,9 @@ pub struct AgentRt {
     /// The latest text of the running turn's main thread that no tool followed: its final reply,
     /// for the notification.
     final_text: String,
+    /// The passage for the ear of the last text of a turn born in the car (`AgentMeta::car`), raw, as the agent wrote it:
+    /// what the car's voice says of it, under the guard of `car::ear_text` (CAR-3). In memory alone, taken by the call.
+    pub(crate) car_spoken: Option<String>,
     /// The setup of its new worktree under way: the step running ("npm ci (1/2)").
     pub setup: Option<String>,
     /// What the step of that setup wrote, its last lines: sent to the window as it comes, apart
@@ -543,6 +546,7 @@ impl AgentRt {
             plan_memory: BgMemory::default(),
             turn_text: String::new(),
             final_text: String::new(),
+            car_spoken: None,
             setup: None,
             setup_output: None,
             setup_failure: None,
@@ -947,6 +951,12 @@ impl AgentRt {
             || !change["spoken"].is_null()
         {
             return;
+        }
+        // A turn born in the car keeps its passage as written, for the car's voice to guard it (CAR-3).
+        if self.meta.car {
+            if let Some(raw) = change["text"].as_str().and_then(crate::car::passage) {
+                self.car_spoken = Some(raw.to_string());
+            }
         }
         let Some((rest, passage)) = change["text"]
             .as_str()

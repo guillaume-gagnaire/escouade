@@ -56,6 +56,8 @@ mod browserread;
 mod browserread_tests;
 mod bypass;
 mod car;
+// The voice of a call from the car, without a window (CAR-3, ESC-725).
+mod car_voice;
 #[cfg(feature = "desktop")]
 mod clipboard;
 mod closed;

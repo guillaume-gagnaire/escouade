@@ -16,6 +16,7 @@
   import OnlineKey from './OnlineKey.svelte';
   import OnlineModel from './OnlineModel.svelte';
   import Row from './Row.svelte';
+  import CarVoiceOnServer from './CarVoiceOnServer.svelte';
   import SpeechSettings from './SpeechSettings.svelte';
   import { tip } from '../../lib/tip';
   import Icon from '../Icon.svelte';
@@ -239,6 +240,9 @@
 </Group>
 
 <SpeechSettings />
+
+<!-- On a server (CAR-3): the voice of the calls from the car, heard and spoken by the server. -->
+<CarVoiceOnServer />
 
 <style>
   .vnote {

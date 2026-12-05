@@ -11,6 +11,7 @@ pub mod audio;
 pub mod models;
 pub mod source;
 pub mod speech;
+pub mod stream;
 pub mod transcribe;
 pub mod vad;
 

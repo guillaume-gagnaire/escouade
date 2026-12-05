@@ -2148,6 +2148,9 @@ const PHONE_COMMANDS: &[&str] = &[
     "answer_question",
     "board_glance",
     "car_agents",
+    // The call from the car (CAR-3): its voice session on the core, the phone's own device alone; hung up by it.
+    "car_voice_close",
+    "car_voice_open",
     "clone_jobs",
     "clone_start",
     "device_car_state",

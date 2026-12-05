@@ -186,6 +186,20 @@ import type {
  * What a terminal tells the app's log (see pty.rs): which renderer draws it, or that an echo was slow. Durations only, in
  * ms (fractional) from `performance.now()`: the window's clock is never compared with the backend's.
  */
+/** The voice of the calls from the car on the core (CAR-3): never a key, only the services that have one. */
+export interface CarVoiceChoice {
+  transcription: 'local' | 'online' | string;
+  service: string;
+  speech: 'local' | 'online' | string;
+  speechService: string;
+}
+
+export interface CarVoiceView extends CarVoiceChoice {
+  services: { id: string; label: string }[];
+  keys: string[];
+  onlineAllowed: boolean;
+}
+
 export type TermReport =
   /** `detail`: the GPU's name for WebGL (a software one, SwiftShader, would say so), or why WebGL is not used. */
   | { kind: 'renderer'; renderer: 'webgl' | 'dom'; detail?: string }
@@ -295,6 +309,12 @@ export const api = {
   /** Keeps a service's key in the system keychain (never in a file); fails when the keychain refuses it. */
   voiceOnlineKeySet: (service: string, key: string) => invoke<void>('voice_online_key_set', { service, key }),
   voiceOnlineKeyDelete: (service: string) => invoke<void>('voice_online_key_delete', { service }),
+  /** « La voix en voiture, sur Travail » (CAR-3): who hears and speaks in the calls from the car, on the core. */
+  carVoiceGet: () => invoke<CarVoiceView>('car_voice_get'),
+  carVoiceSet: (choice: CarVoiceChoice) => invoke<CarVoiceView>('car_voice_set', { choice }),
+  /** A service's key kept on the core (a server's file of secrets); never sent back. */
+  carVoiceKeySet: (service: string, key: string) => invoke<CarVoiceView>('car_voice_key_set', { service, key }),
+  carVoiceKeyDelete: (service: string) => invoke<CarVoiceView>('car_voice_key_delete', { service }),
   /** The models and voices of a service on line (ESC-132): what was listed, read again with the key when `refresh`. */
   voiceOnlineCatalog: (service: string, refresh = false) => invoke<ServiceCatalog>('voice_online_catalog', { service, refresh }),
   // The voice conversation (ESC-97).

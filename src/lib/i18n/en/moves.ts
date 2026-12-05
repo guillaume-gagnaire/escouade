@@ -90,5 +90,23 @@ export default defineZone('moves', {
   },
   voice: {
     onPoste: 'The voice is this computer’s: its microphone, its transcription and its keys. Only the text goes to {name}.',
+    car: {
+      title: 'The voice in the car, on {name}',
+      desc: 'When you call an agent from the car, {name} hears you and answers, not your phone. Without a key, Whisper and Piper run on {name}.',
+      hear: 'Hear',
+      speak: 'Speak',
+      whisper: 'Whisper, on {name}',
+      piper: 'Piper, on {name}',
+      online: 'An online service',
+      service: 'Service',
+      key: '{service} key',
+      keySaved: 'Key kept on {name}',
+      keyMissing: 'No key on {name}: without it, this service does not work in the car.',
+      keySave: 'Keep',
+      keyDelete: 'Forget',
+      keyPlaceholder: 'Paste the key here',
+      saved: 'Saved on {name}',
+      onlineDenied: 'Imposed on {name}: Whisper and Piper only (voice.onlineAllowed).',
+    },
   },
 });

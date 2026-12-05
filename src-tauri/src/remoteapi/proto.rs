@@ -319,6 +319,9 @@ pub enum Frame {
     ReplyPart = 4,
     /// From the client: a part of the raw body of the call of this id, before the call.
     Body = 5,
+    /// From a phone (CAR-3, `docs/CAR.md` § 8.6): a packet of the sound of a call from the car (Opus), on the channel of
+    /// its `car_voice_open`.
+    Voice = 6,
 }
 
 /// The length of a binary frame's head.
@@ -354,6 +357,7 @@ pub fn read_frame(bytes: &[u8]) -> Option<(Frame, u64, &[u8])> {
         3 => Frame::Term,
         4 => Frame::ReplyPart,
         5 => Frame::Body,
+        6 => Frame::Voice,
         _ => return None,
     };
     let id = u64::from_be_bytes(bytes[1..FRAME_HEAD].try_into().ok()?);

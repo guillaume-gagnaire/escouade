@@ -34,8 +34,6 @@ pub const DRIVING_TTL_MS: i64 = 15 * 60 * 1000;
 /// The most lines of the car's list (§ 5.1).
 pub const MAX_LINES: usize = 12;
 /// The most characters said of a turn (§ 6.2).
-// Said by the car's voice (CAR-3, ESC-725), which is not built yet.
-#[cfg_attr(not(test), allow(dead_code))]
 pub const EAR_MAX: usize = 600;
 
 // ---------- the origin of a message ----------
@@ -117,8 +115,6 @@ pub fn with_instruction(lang: Lang, text: &str) -> String {
 }
 
 /// What a block taken out of what is said becomes.
-// Said by the car's voice (CAR-3, ESC-725), which is not built yet.
-#[cfg_attr(not(test), allow(dead_code))]
 fn detail(lang: Lang) -> &'static str {
     match lang {
         Lang::Fr => "du détail, sur ton téléphone",
@@ -127,8 +123,6 @@ fn detail(lang: Lang) -> &'static str {
 }
 
 /// Said of a turn without a passage for the ear.
-// Said by the car's voice (CAR-3, ESC-725), which is not built yet.
-#[cfg_attr(not(test), allow(dead_code))]
 pub fn no_passage(lang: Lang) -> &'static str {
     match lang {
         Lang::Fr => "C’est fait. La réponse est sur ton téléphone.",
@@ -137,8 +131,6 @@ pub fn no_passage(lang: Lang) -> &'static str {
 }
 
 /// Said of a turn that ended on an error.
-// Said by the car's voice (CAR-3, ESC-725), which is not built yet.
-#[cfg_attr(not(test), allow(dead_code))]
 pub fn failed(lang: Lang) -> &'static str {
     match lang {
         Lang::Fr => "L’agent s’est arrêté sur une erreur.",
@@ -148,8 +140,6 @@ pub fn failed(lang: Lang) -> &'static str {
 
 /// What is said in the car of a turn whose whole answer is `answer` (§ 6.2): its passage `<spoken>`, under the guard
 /// of `ear_guard`; « C'est fait… » without one; « L'agent s'est arrêté… » when the turn `error`ed.
-// Said by the car's voice (CAR-3, ESC-725), which is not built yet.
-#[cfg_attr(not(test), allow(dead_code))]
 pub fn ear_text(lang: Lang, answer: &str, error: bool) -> String {
     if error {
         return failed(lang).to_string();
@@ -166,9 +156,7 @@ pub fn ear_text(lang: Lang, answer: &str, error: bool) -> String {
 }
 
 /// The last passage `<spoken>` of `text`, raw (one whose end was cut off runs to the end).
-// Said by the car's voice (CAR-3, ESC-725), which is not built yet.
-#[cfg_attr(not(test), allow(dead_code))]
-fn passage(text: &str) -> Option<&str> {
+pub(crate) fn passage(text: &str) -> Option<&str> {
     use crate::voice::spoken::{CLOSE, OPEN};
     let start = text.rfind(OPEN)? + OPEN.len();
     let inner = match text[start..].find(CLOSE) {
@@ -180,8 +168,6 @@ fn passage(text: &str) -> Option<&str> {
 
 /// The guard of what is said (§ 6.2): the code blocks and the tables become « du détail, sur ton téléphone », the
 /// Markdown is read as words, the paths and the addresses are taken out, and it is cut past `EAR_MAX` characters.
-// Said by the car's voice (CAR-3, ESC-725), which is not built yet.
-#[cfg_attr(not(test), allow(dead_code))]
 pub fn ear_guard(lang: Lang, text: &str) -> String {
     let mut kept: Vec<String> = Vec::new();
     let mut fence: Option<&str> = None;
@@ -225,8 +211,6 @@ pub fn ear_guard(lang: Lang, text: &str) -> String {
 }
 
 /// A word not to say: a path, an address (a link, a mail), a file's name.
-// Said by the car's voice (CAR-3, ESC-725), which is not built yet.
-#[cfg_attr(not(test), allow(dead_code))]
 fn unsaid(word: &str) -> bool {
     let w = word.trim_matches(|c: char| {
         matches!(
@@ -271,8 +255,6 @@ fn unsaid(word: &str) -> bool {
 
 /// `text` cut to `max` characters: at the end of its last sentence within them when that keeps half of it, else at
 /// its last space, « … » after.
-// Said by the car's voice (CAR-3, ESC-725), which is not built yet.
-#[cfg_attr(not(test), allow(dead_code))]
 fn cut(text: &str, max: usize) -> String {
     let Some((at, _)) = text.char_indices().nth(max) else {
         return text.to_string();
@@ -349,8 +331,6 @@ pub fn refused_text(lang: Lang) -> &'static str {
 
 /// What the car says of an agent that waits for a permission (an agent in « Auto » that asks): it is answered once
 /// stopped, never from the car (§ 7.1).
-// Said by the car's voice (CAR-3, ESC-725), which is not built yet.
-#[cfg_attr(not(test), allow(dead_code))]
 pub fn asking_text(lang: Lang) -> &'static str {
     match lang {
         Lang::Fr => "Il te demande quelque chose, tu répondras à l’arrêt.",

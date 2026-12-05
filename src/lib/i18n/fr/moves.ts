@@ -94,5 +94,23 @@ export default {
   },
   voice: {
     onPoste: 'La voix est celle de ce poste : son micro, sa transcription et ses clés. Seul le texte part vers {name}.',
+    car: {
+      title: 'La voix en voiture, sur {name}',
+      desc: 'Quand tu appelles un agent depuis la voiture, c’est {name} qui t’entend et te répond, pas ton téléphone. Sans clé, Whisper et Piper tournent sur {name}.',
+      hear: 'Entendre',
+      speak: 'Parler',
+      whisper: 'Whisper, sur {name}',
+      piper: 'Piper, sur {name}',
+      online: 'Un service en ligne',
+      service: 'Service',
+      key: 'Clé {service}',
+      keySaved: 'Clé gardée sur {name}',
+      keyMissing: 'Pas de clé sur {name} : sans elle, ce service ne marche pas en voiture.',
+      keySave: 'Garder',
+      keyDelete: 'Oublier',
+      keyPlaceholder: 'Colle la clé ici',
+      saved: 'Enregistré sur {name}',
+      onlineDenied: 'Imposé sur {name} : Whisper et Piper seulement (voice.onlineAllowed).',
+    },
   },
 } as const satisfies Tree;

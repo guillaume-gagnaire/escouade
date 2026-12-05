@@ -2615,6 +2615,113 @@ pub fn car_agents(core: CoreState) -> Res<crate::car::CarAgents> {
     core.car_agents().map_err(err)
 }
 
+/// The phone calls an agent, or the Overseer (`overseer`), from the car (CAR-3, `docs/CAR.md` § 8.2 and 8.6): a voice
+/// session of the core for this call, its states and its voice in Opus on `channel`, its sound coming up on the same
+/// channel (`Frame::Voice`). One call per device: another one hangs this one up. `resume`: the call of this device
+/// taken up again on a new channel after a cut. A phone's alone; refused under `servers.carMode` or `voice.dictation`
+/// off. `codec`: `opus`, the only one; `origin`: `car`, written by the phone (its value is not trusted: the call is the
+/// car's whatever it says).
+#[tauri::command(async)]
+pub fn car_voice_open(
+    core: CoreState,
+    channel: crate::remoteapi::NumberedChannel,
+    agent: Option<String>,
+    overseer: Option<bool>,
+    codec: Option<String>,
+    resume: Option<String>,
+    origin: Option<crate::car::Origin>,
+) -> Res<crate::car_voice::Opened> {
+    let _ = origin;
+    let (Some(device), Some(number)) = (crate::remoteapi::current_device(), channel.number) else {
+        return Err(tr!(
+            "Seul un téléphone appelle un agent depuis la voiture.",
+            "Only a phone calls an agent from the car."
+        ));
+    };
+    if codec.as_deref().is_some_and(|c| c != "opus") {
+        return Err(tr!(
+            "Le son d’un appel est en Opus.",
+            "The sound of a call is Opus."
+        ));
+    }
+    let target = match (overseer, agent) {
+        (Some(true), _) => crate::car_voice::Target::Overseer,
+        (_, Some(id)) => crate::car_voice::Target::Agent(id),
+        _ => return Err(tr!("Qui appeler ?", "Whom to call?")),
+    };
+    let ch = channel.channel;
+    let send: std::sync::Arc<dyn Fn(tauri::ipc::InvokeResponseBody) + Send + Sync> =
+        std::sync::Arc::new(move |b| {
+            let _ = ch.send(b);
+        });
+    core.inner()
+        .car_voice_open(
+            &device,
+            crate::car_voice::Ask {
+                target,
+                number,
+                send,
+                resume,
+            },
+        )
+        .map_err(err)
+}
+
+/// The phone hangs up its call from the car (CAR-3): the one on `channel`, its voice stopped.
+#[tauri::command(async)]
+pub fn car_voice_close(
+    core: CoreState,
+    channel: Option<String>,
+    origin: Option<crate::car::Origin>,
+) -> Res<()> {
+    let _ = origin;
+    let Some(device) = crate::remoteapi::current_device() else {
+        return Err(tr!(
+            "Seul un téléphone raccroche un appel de la voiture.",
+            "Only a phone hangs up a call from the car."
+        ));
+    };
+    let number = channel
+        .as_deref()
+        .and_then(|c| c.strip_prefix("__CHANNEL__:"))
+        .and_then(|n| n.parse::<u32>().ok());
+    core.car_voice_close(&device, number);
+    Ok(())
+}
+
+/// « La voix en voiture, sur Travail » (CAR-3, Réglages › Voix of a server space): who hears and who speaks in the calls
+/// from the car on this core, the services whose key is kept on it (never a key).
+#[tauri::command(async)]
+pub fn car_voice_get(core: CoreState) -> crate::car_voice::VoiceView {
+    core.car_voice_view()
+}
+
+/// Who hears (Whisper on this core, or a service) and who speaks (Piper, or a service) in the calls from the car.
+#[tauri::command(async)]
+pub fn car_voice_set(
+    core: CoreState,
+    choice: crate::car_voice::VoiceChoice,
+) -> Res<crate::car_voice::VoiceView> {
+    core.car_voice_set(choice).map_err(err)
+}
+
+/// The key of a voice service kept on this core for the calls from the car (on a server: « Gardée dans un fichier sur
+/// Travail »). Never sent back, never in the log, never on the phone.
+#[tauri::command(async)]
+pub fn car_voice_key_set(
+    core: CoreState,
+    service: String,
+    key: String,
+) -> Res<crate::car_voice::VoiceView> {
+    core.car_voice_key_set(&service, &key).map_err(err)
+}
+
+/// The key of a voice service forgotten on this core.
+#[tauri::command(async)]
+pub fn car_voice_key_delete(core: CoreState, service: String) -> Res<crate::car_voice::VoiceView> {
+    core.car_voice_key_delete(&service).map_err(err)
+}
+
 /// A file to copy for `owner` (an agent's id, or `"draft"`): its handle, for its chunks.
 #[tauri::command(async)]
 pub fn attach_open(core: CoreState, owner: String, name: String, size: u64) -> Res<String> {
@@ -5555,7 +5662,7 @@ pub fn voice_delete_model(voice: VoiceState, model: String) -> Res<()> {
 // The voice conversation (`voice::conversation`, `voice::speech`, ESC-97).
 
 /// The language a conversation is held in: Whisper's, when it is one the voices speak, else the interface's.
-fn speech_lang(settings: &Settings) -> &'static str {
+pub(crate) fn speech_lang(settings: &Settings) -> &'static str {
     match crate::voice::whisper_language(&settings.voice.language, i18n::ui()).as_str() {
         "fr" => "fr",
         "en" => "en",
@@ -5579,7 +5686,7 @@ fn speak_options(settings: &Settings, voice: &str) -> crate::voice::speech::Spea
 }
 
 /// What a conversation is held with, from `settings`, and its language.
-fn conv_choice(
+pub(crate) fn conv_choice(
     settings: &Settings,
     secrets: &dyn crate::integrations::secrets::SecretStore,
     catalog: &crate::voice::online_catalog::CatalogStore,

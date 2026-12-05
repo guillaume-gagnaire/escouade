@@ -36,6 +36,8 @@ cpal = { version = "0.18", optional = true }
 whisper-rs = { version = "0.16", features = ["log_backend"] }
 # A WAV file as the sound source: the end-to-end tests, which have no microphone.
 hound = "3.5"
+# The sound of a call from the car (CAR-3), both ways: Opus, by a codec in Rust alone (no C, nothing to build).
+opus-pure = "0.2"
 # Piper's voices: the text becomes phonemes through eSpeak NG (its port to Rust, the data of French and English built
 # in), which the voice's VITS model, run by ONNX Runtime, turns into sound.
 espeak-ng = { version = "0.3", default-features = false, features = ["bundled-data-fr", "bundled-data-en"] }

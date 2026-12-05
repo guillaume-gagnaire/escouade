@@ -1,0 +1,931 @@
+//! La voix sans fenêtre (CAR-3, ESC-725): a call from the car heard and spoken by the core, without a window. A WAV of
+//! speech (`voice/testdata/question-fr.wav`) goes up as the phone sends it (Opus, 20 ms a packet, in real time); Whisper
+//! (the fake transcriber of the tests, on its model) or a fake service on line (`FakeService`, standing for ElevenLabs as
+//! a plugin would) hears it; the text goes to the agent of the fake `claude` as a message `car`; its passage `<spoken>`,
+//! under `ear_text()`, is said by the fake voice and comes back in Opus. One call per device, hung up by the phone or
+//! after its silence; the policies; nothing of the sound on the disk nor in the log. Then the same through the remote
+//! API of the core without a window (`Headless`: `escouade-server`'s), over its WebSocket.
+
+use super::*;
+use crate::core_tests::{harness, Harness};
+use crate::locks::{Locks, Managed, CAR_MODE, DICTATION, KEYS};
+use crate::model::SpeechVoice;
+use crate::voice::online::{OnlineError, Provider, Spec};
+use crate::voice::online_catalog::{Listed, ServiceCatalog};
+use crate::voice::online_speech::SpeakChoice;
+use crate::voice::service::{LocalFuture, SendFuture, VoiceService};
+use crate::voice::speech::Audio;
+use crate::voice::transcribe;
+use std::sync::atomic::AtomicBool;
+
+const PHONE: &str = "tel-de-test";
+
+fn wav() -> std::path::PathBuf {
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/voice/testdata/question-fr.wav")
+}
+
+/// The test WAV as the phone sends it: 48 kHz, Opus packets of 20 ms.
+fn wav_packets() -> Vec<Vec<u8>> {
+    let (mono, rate) = crate::voice::source::read_wav(&wav()).unwrap();
+    let pcm = escouade_voice::resample(&mono, rate, stream::RATE);
+    let mut enc = stream::OpusOut::new().unwrap();
+    pcm.chunks(stream::FRAME)
+        .map(|f| enc.encode(f).unwrap())
+        .collect()
+}
+
+/// What the phone got: the channel's messages, and the packets of the voice.
+#[derive(Clone, Default)]
+struct Phone {
+    messages: Arc<Mutex<Vec<Value>>>,
+    packets: Arc<Mutex<Vec<Vec<u8>>>>,
+}
+
+impl Phone {
+    fn send(&self) -> super::Send {
+        let p = self.clone();
+        Arc::new(move |b| match b {
+            InvokeResponseBody::Json(s) => {
+                p.messages.lock().push(serde_json::from_str(&s).unwrap())
+            }
+            InvokeResponseBody::Raw(bytes) => p.packets.lock().push(bytes),
+        })
+    }
+
+    fn states(&self) -> Vec<String> {
+        self.messages
+            .lock()
+            .iter()
+            .map(|m| m["state"].as_str().unwrap_or("").to_string())
+            .collect()
+    }
+
+    /// The `n`th message whose state is `state` (from 1), waited 30 s at most.
+    fn wait(&self, state: &str, n: usize) -> Value {
+        let end = Instant::now() + Duration::from_secs(30);
+        loop {
+            if let Some(m) = self
+                .messages
+                .lock()
+                .iter()
+                .filter(|m| m["state"] == state)
+                .nth(n - 1)
+            {
+                return m.clone();
+            }
+            assert!(
+                Instant::now() < end,
+                "no {state} #{n}: {:?}",
+                self.messages.lock()
+            );
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+
+    /// The first sentence heard: its `thinking` with its text (the one before the listening, while the voice gets
+    /// ready, has none).
+    fn heard(&self) -> Value {
+        let end = Instant::now() + Duration::from_secs(30);
+        loop {
+            if let Some(m) = self
+                .messages
+                .lock()
+                .iter()
+                .find(|m| m["state"] == "thinking" && m["text"].is_string())
+            {
+                return m.clone();
+            }
+            assert!(
+                Instant::now() < end,
+                "nothing heard: {:?}",
+                self.messages.lock()
+            );
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+}
+
+/// The packets of `packets` sent on the call of `device`, in real time.
+fn play(core: &Arc<Core>, device: &str, number: u32, packets: &[Vec<u8>]) {
+    for p in packets {
+        core.car_voice_feed(device, number, p);
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+/// The fake voice and the fake Whisper of a call; Whisper's model and the voice of the settings put on the disk, as
+/// downloaded.
+fn ready(h: &Harness, heard: &str) -> (Arc<transcribe::Fake>, Arc<speech::Fake>) {
+    let t = Arc::new(transcribe::Fake::new(heard));
+    let e = Arc::new(speech::Fake::new(None));
+    h.core.car_calls.set_parts(Parts {
+        transcriber: t.clone(),
+        engine: e.clone(),
+        fake_online: false,
+        models_url: "http://127.0.0.1:9/models".into(),
+        voices_url: "http://127.0.0.1:9/voices".into(),
+    });
+    put_voice_files(&h.core);
+    (t, e)
+}
+
+fn put_voice_files(core: &Arc<Core>) {
+    let settings = core.settings.read().clone();
+    let voice = core.data.root().join("voice");
+    let model = crate::voice::models::find(&settings.voice.model).unwrap_or_else(|| {
+        crate::voice::models::find(crate::voice::models::DEFAULT_MODEL).unwrap()
+    });
+    let store = crate::voice::models::Store {
+        dir: voice.join("models"),
+    };
+    std::fs::create_dir_all(&store.dir).unwrap();
+    std::fs::File::create(store.path(model.id))
+        .unwrap()
+        .set_len(model.size)
+        .unwrap();
+    let lang = crate::commands::speech_lang(&settings);
+    let id = settings.voice.speech.voice(lang);
+    let info = speech::catalog::find(&id).unwrap();
+    let voices = speech::VoiceStore {
+        dir: voice.join("voices"),
+    };
+    std::fs::create_dir_all(&voices.dir).unwrap();
+    std::fs::File::create(voices.model(&id))
+        .unwrap()
+        .set_len(info.onnx_size)
+        .unwrap();
+    std::fs::File::create(voices.config(&id))
+        .unwrap()
+        .set_len(info.json_size)
+        .unwrap();
+}
+
+fn open(
+    core: &Arc<Core>,
+    device: &str,
+    target: Target,
+    phone: &Phone,
+    number: u32,
+) -> Result<Opened> {
+    core.car_voice_open(
+        device,
+        Ask {
+            target,
+            number,
+            send: phone.send(),
+            resume: None,
+        },
+    )
+}
+
+fn policy(pairs: &[(&str, Value)]) -> Locks {
+    Locks::compute(
+        KEYS,
+        None,
+        &Managed {
+            values: pairs
+                .iter()
+                .map(|(k, v)| {
+                    (
+                        (*k).to_owned(),
+                        (v.clone(), "the machine's policy".to_owned()),
+                    )
+                })
+                .collect(),
+            warnings: Vec::new(),
+        },
+    )
+}
+
+/// The user's items of the agent `id`'s conversation.
+fn users(h: &Harness, id: &str) -> Vec<Value> {
+    h.items(id)
+        .into_iter()
+        .filter(|i| i["kind"] == "user")
+        .collect()
+}
+
+/// The files of `dir`, with their length and time, to see what a call wrote.
+fn files(dir: &std::path::Path) -> HashMap<std::path::PathBuf, (u64, std::time::SystemTime)> {
+    let mut out = HashMap::new();
+    let mut stack = vec![dir.to_path_buf()];
+    while let Some(d) = stack.pop() {
+        for e in std::fs::read_dir(&d).into_iter().flatten().flatten() {
+            let p = e.path();
+            match e.metadata() {
+                Ok(m) if m.is_dir() => stack.push(p),
+                Ok(m) => {
+                    out.insert(p, (m.len(), m.modified().unwrap()));
+                }
+                Err(_) => {}
+            }
+        }
+    }
+    out
+}
+
+/// What the log was told in this process (nextest runs each test in its own).
+fn captured() -> &'static Mutex<Vec<String>> {
+    static LINES: OnceLock<Mutex<Vec<String>>> = OnceLock::new();
+    LINES.get_or_init(|| Mutex::new(Vec::new()))
+}
+
+struct Capture;
+
+impl log::Log for Capture {
+    fn enabled(&self, _: &log::Metadata) -> bool {
+        true
+    }
+    fn log(&self, r: &log::Record) {
+        captured()
+            .lock()
+            .push(format!("{} {}", r.target(), r.args()));
+    }
+    fn flush(&self) {}
+}
+
+fn capture_log() -> bool {
+    static INSTALLED: OnceLock<bool> = OnceLock::new();
+    *INSTALLED.get_or_init(|| {
+        let ok = log::set_boxed_logger(Box::new(Capture)).is_ok();
+        if ok {
+            log::set_max_level(log::LevelFilter::Debug);
+        }
+        ok
+    })
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_call_hears_the_wav_by_whisper_sends_a_car_message_and_says_the_passage_in_opus() {
+    let logged = capture_log();
+    let h = harness("car-voice-whisper");
+    let (p, _) = h.project(false).await;
+    let id = h.core.create_agent(&p.id, None).await.unwrap().meta.id;
+    let (t, e) = ready(&h, "Où en es-tu ?");
+    let before = files(&h.dir);
+    let started = std::time::SystemTime::now();
+    let phone = Phone::default();
+    let opened = open(&h.core, PHONE, Target::Agent(id.clone()), &phone, 3).unwrap();
+    assert!(opened.voice.starts_with('v'));
+    phone.wait("listening", 1);
+    // The WAV, as the phone sends it.
+    let core = h.core.clone();
+    let packets = wav_packets();
+    let sent = packets.len();
+    tokio::task::spawn_blocking(move || play(&core, PHONE, 3, &packets))
+        .await
+        .unwrap();
+    // Heard by Whisper (the fake, on its model), at 16 kHz, in the conversation's language.
+    let heard = phone.heard();
+    assert_eq!(heard["text"], json!("Où en es-tu ?"));
+    let calls = t.calls.lock().clone();
+    assert_eq!(calls.len(), 1, "{calls:?}");
+    // The sentence (3.7 s of speech, its lead and its silence) at 16 kHz.
+    assert!(
+        calls[0].0 > 16_000 * 3 && calls[0].0 < 16_000 * 7,
+        "{calls:?}"
+    );
+    assert!(
+        !t.models.lock()[0].as_os_str().is_empty(),
+        "Whisper's model"
+    );
+    // Sent to the agent as a message said in the car.
+    h.wait("the car's message", |h| !users(h, &id).is_empty())
+        .await;
+    let u = &users(&h, &id)[0];
+    assert_eq!(u["origin"], json!("car"));
+    assert!(u["text"].as_str().unwrap().starts_with("Où en es-tu ?"));
+    // The passage `<spoken>` of its turn, under `ear_text`, said by the voice, in Opus.
+    phone.wait("speaking", 1);
+    phone.wait("listening", 2);
+    assert_eq!(
+        *e.said.lock(),
+        vec!["C'est noté, je m'en occupe.".to_string()]
+    );
+    let back = phone.packets.lock().clone();
+    assert!(back.len() > 20, "{} packets", back.len());
+    let mut dec = stream::OpusIn::new().unwrap();
+    for p in &back {
+        assert_eq!(dec.decode(p).unwrap().len(), stream::FRAME);
+    }
+    let call = h.core.car_calls.of(PHONE).unwrap();
+    // Heard while it listened; what came while it thought was dropped, never heard.
+    assert!(call.heard.load(Ordering::Relaxed) > 0);
+    assert_eq!(
+        call.heard.load(Ordering::Relaxed) + call.dropped.load(Ordering::Relaxed),
+        sent as u64
+    );
+    h.core.car_voice_close(PHONE, Some(3));
+    let closed = phone.wait("closed", 1);
+    assert_eq!(closed["reason"], json!("hungUp"));
+    assert_eq!(h.core.car_calls.count(), 0);
+    // Nothing of the sound on the disk: no file written since that holds a sound.
+    for (path, (len, at)) in files(&h.dir) {
+        if before.get(&path) == Some(&(len, at)) || at < started {
+            continue;
+        }
+        let name = path.to_string_lossy().to_lowercase();
+        for ext in [".wav", ".opus", ".ogg", ".pcm", ".raw", ".caf"] {
+            assert!(!name.ends_with(ext), "{name}");
+        }
+        let head: Vec<u8> = std::fs::read(&path)
+            .unwrap_or_default()
+            .into_iter()
+            .take(4)
+            .collect();
+        assert!(head != b"RIFF" && head != b"OggS", "{name}");
+    }
+    // Nor in the log: the opening and the closing, never what was heard or said.
+    if logged {
+        let log = captured().lock().join("\n");
+        assert!(log.contains("car voice: call"), "{log}");
+        for text in ["Où en es-tu", "C'est noté", "je m'en occupe"] {
+            assert!(!log.contains(text), "{text} in the log");
+        }
+    }
+}
+
+/// A fake service on line, standing for ElevenLabs as its plugin would: it hears every sentence as `text`, reads a
+/// tone, and keeps what it was asked (the key, the samples, the sentences).
+struct FakeService {
+    text: String,
+    heard: Mutex<Vec<(String, usize, String)>>,
+    read: Mutex<Vec<String>>,
+}
+
+impl VoiceService for FakeService {
+    fn id(&self) -> String {
+        "elevenlabs".into()
+    }
+    fn label(&self) -> String {
+        "ElevenLabs".into()
+    }
+    fn account_entry(&self) -> String {
+        Provider::ElevenLabs.entry()
+    }
+    fn default_model(&self) -> String {
+        Provider::ElevenLabs.model().into()
+    }
+    fn transcribe(
+        &self,
+        spec: &Spec,
+        samples: &[f32],
+        language: &str,
+        _: &Arc<AtomicBool>,
+    ) -> std::result::Result<String, OnlineError> {
+        self.heard
+            .lock()
+            .push((spec.key.clone(), samples.len(), language.to_string()));
+        Ok(self.text.clone())
+    }
+    fn offers_live(&self) -> bool {
+        false
+    }
+    fn live_model(&self, chosen: &str) -> String {
+        chosen.into()
+    }
+    fn open_live(
+        &self,
+        _: &Spec,
+        _: &str,
+        _: u32,
+        _: crate::voice::live::Partial,
+    ) -> crate::voice::live::LiveStream {
+        unreachable!("not live")
+    }
+    fn max_chars(&self) -> usize {
+        1_000
+    }
+    fn speak<'a>(
+        &'a self,
+        _: &'a Spec,
+        _: &'a SpeakChoice,
+        sentence: &'a str,
+        _: &'a AtomicBool,
+        on: &'a mut dyn FnMut(Audio),
+    ) -> LocalFuture<'a, std::result::Result<Option<Duration>, OnlineError>> {
+        self.read.lock().push(sentence.to_string());
+        Box::pin(async move {
+            on(Audio {
+                samples: (0..8_000).map(|i| (i as f32 * 0.07).sin() * 0.3).collect(),
+                rate: 16_000,
+            });
+            Ok(Some(Duration::from_millis(5)))
+        })
+    }
+    fn catalog(&self, listed: Option<&Listed>, error: Option<String>) -> ServiceCatalog {
+        crate::voice::online_catalog::catalog(Provider::ElevenLabs, listed, error)
+    }
+    fn list<'a>(&'a self, _: &'a Spec) -> SendFuture<'a, std::result::Result<Listed, OnlineError>> {
+        Box::pin(async move { Err(OnlineError::Network(Provider::ElevenLabs, "fake".into())) })
+    }
+}
+
+/// The voice of the settings on line: ElevenLabs hears and speaks, its key kept on the core (`dictation-elevenlabs`).
+fn on_line(h: &Harness) -> Arc<FakeService> {
+    let svc = Arc::new(FakeService {
+        text: "Lance les tests".into(),
+        heard: Mutex::new(Vec::new()),
+        read: Mutex::new(Vec::new()),
+    });
+    crate::voice::service::register(svc.clone());
+    {
+        let mut s = h.core.settings.write();
+        s.voice.transcription = "online".into();
+        s.voice.online_service = "elevenlabs".into();
+        s.voice.speech.engine = "online".into();
+        s.voice.speech.online_service = "elevenlabs".into();
+    }
+    crate::voice::online::save_key(&*h.core.secrets, "elevenlabs", "sk-fake-1234").unwrap();
+    svc
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_call_is_heard_and_spoken_by_the_service_set_with_the_core_s_key() {
+    let logged = capture_log();
+    let h = harness("car-voice-online");
+    let (p, _) = h.project(false).await;
+    let id = h.core.create_agent(&p.id, None).await.unwrap().meta.id;
+    let (t, e) = ready(&h, "jamais");
+    let svc = on_line(&h);
+    let phone = Phone::default();
+    // Encoded before the call: in a debug build, it takes longer than the silence before the speech.
+    let packets = wav_packets();
+    open(&h.core, PHONE, Target::Agent(id.clone()), &phone, 1).unwrap();
+    phone.wait("listening", 1);
+    let core = h.core.clone();
+    tokio::task::spawn_blocking(move || play(&core, PHONE, 1, &packets))
+        .await
+        .unwrap();
+    assert_eq!(phone.heard()["text"], json!("Lance les tests"));
+    // The service heard it, with the key of the core; Whisper heard nothing.
+    let heard = svc.heard.lock().clone();
+    assert_eq!(heard.len(), 1);
+    assert_eq!(heard[0].0, "sk-fake-1234");
+    assert!(heard[0].1 > 16_000 * 3, "{heard:?}");
+    assert!(t.calls.lock().is_empty());
+    h.wait("the car's message", |h| !users(h, &id).is_empty())
+        .await;
+    assert_eq!(users(&h, &id)[0]["origin"], json!("car"));
+    // The service read the passage, Piper nothing; the phone got it in Opus.
+    phone.wait("listening", 2);
+    assert_eq!(
+        *svc.read.lock(),
+        vec!["C'est noté, je m'en occupe.".to_string()]
+    );
+    assert!(e.said.lock().is_empty());
+    assert!(phone.packets.lock().len() > 10);
+    // The key never in the log, nor on the phone.
+    for m in phone.messages.lock().iter() {
+        assert!(!m.to_string().contains("sk-fake"), "{m}");
+    }
+    if logged {
+        assert!(!captured().lock().join("\n").contains("sk-fake"));
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn voice_online_allowed_off_brings_the_call_back_to_whisper_and_piper() {
+    let h = harness("car-voice-local-only");
+    let (p, _) = h.project(false).await;
+    let id = h.core.create_agent(&p.id, None).await.unwrap().meta.id;
+    let (t, e) = ready(&h, "Où en es-tu ?");
+    let svc = on_line(&h);
+    *h.core.locks.write() = policy(&[(VOICE_ONLINE, json!(false))]);
+    let phone = Phone::default();
+    // Encoded before the call: in a debug build, it takes longer than the silence before the speech.
+    let packets = wav_packets();
+    open(&h.core, PHONE, Target::Agent(id), &phone, 1).unwrap();
+    phone.wait("listening", 1);
+    let core = h.core.clone();
+    tokio::task::spawn_blocking(move || play(&core, PHONE, 1, &packets))
+        .await
+        .unwrap();
+    assert_eq!(phone.heard()["text"], json!("Où en es-tu ?"));
+    phone.wait("listening", 2);
+    assert_eq!(t.calls.lock().len(), 1);
+    assert!(svc.heard.lock().is_empty() && svc.read.lock().is_empty());
+    assert_eq!(e.said.lock().len(), 1);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_policies_refuse_the_call_and_the_window_never_calls() {
+    let h = harness("car-voice-policies");
+    let (p, _) = h.project(false).await;
+    let id = h.core.create_agent(&p.id, None).await.unwrap().meta.id;
+    ready(&h, "x");
+    let phone = Phone::default();
+    for (key, value) in [(CAR_MODE, json!(false)), (DICTATION, json!(false))] {
+        *h.core.locks.write() = policy(&[(key, value)]);
+        let e = open(&h.core, PHONE, Target::Agent(id.clone()), &phone, 1).unwrap_err();
+        assert!(e.to_string().contains(key), "{key}: {e}");
+        assert_eq!(h.core.car_calls.count(), 0);
+    }
+    *h.core.locks.write() = policy(&[]);
+    // An unknown agent, an agent of a private project, the Overseer off.
+    assert!(open(&h.core, PHONE, Target::Agent("nope".into()), &phone, 1).is_err());
+    assert!(open(&h.core, PHONE, Target::Overseer, &phone, 1).is_err());
+    {
+        let mut projects = h.core.projects.write();
+        projects.iter_mut().find(|x| x.id == p.id).unwrap().private = true;
+    }
+    assert!(open(&h.core, PHONE, Target::Agent(id), &phone, 1).is_err());
+    assert_eq!(h.core.car_calls.count(), 0);
+    assert!(phone.messages.lock().is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn one_call_at_a_time_per_device_and_one_hung_up_or_silent_for_a_minute_is_closed() {
+    let h = harness("car-voice-one");
+    let (p, _) = h.project(false).await;
+    let a = h.core.create_agent(&p.id, None).await.unwrap().meta.id;
+    let b = h.core.create_agent(&p.id, None).await.unwrap().meta.id;
+    ready(&h, "x");
+    let (first, second, other) = (Phone::default(), Phone::default(), Phone::default());
+    let one = open(&h.core, PHONE, Target::Agent(a.clone()), &first, 1).unwrap();
+    first.wait("listening", 1);
+    // Another call of the same phone hangs the first one up.
+    let two = open(&h.core, PHONE, Target::Agent(b), &second, 2).unwrap();
+    assert_ne!(one.voice, two.voice);
+    assert_eq!(first.wait("closed", 1)["reason"], json!("replaced"));
+    assert_eq!(h.core.car_calls.count(), 1);
+    assert_eq!(h.core.car_calls.of(PHONE).unwrap().id(), two.voice);
+    // Another phone has its own.
+    open(&h.core, "autre-tel", Target::Agent(a), &other, 1).unwrap();
+    assert_eq!(h.core.car_calls.count(), 2);
+    second.wait("listening", 1);
+    other.wait("listening", 1);
+    // A packet of the first call's channel is no longer heard.
+    let packets = wav_packets();
+    h.core.car_voice_feed(PHONE, 1, &packets[50]);
+    assert_eq!(
+        h.core
+            .car_calls
+            .of(PHONE)
+            .unwrap()
+            .heard
+            .load(Ordering::Relaxed),
+        0
+    );
+    // Taken up again after a cut, on a new channel: the same call.
+    let again = Phone::default();
+    let resumed = h
+        .core
+        .car_voice_open(
+            PHONE,
+            Ask {
+                target: Target::Overseer,
+                number: 9,
+                send: again.send(),
+                resume: Some(two.voice.clone()),
+            },
+        )
+        .unwrap();
+    assert_eq!(resumed.voice, two.voice);
+    again.wait("listening", 1);
+    // Hung up by the phone: closed, its channel told.
+    h.core.car_voice_close(PHONE, Some(9));
+    assert_eq!(again.wait("closed", 1)["reason"], json!("hungUp"));
+    assert_eq!(h.core.car_calls.count(), 1);
+    // A call where nothing is said for its minute (a second here) is hung up by the core.
+    h.core
+        .car_calls
+        .set_times(Duration::from_millis(800), LONG_TURN);
+    let quiet = Phone::default();
+    let a2 = h.core.create_agent(&p.id, None).await.unwrap().meta.id;
+    open(&h.core, PHONE, Target::Agent(a2), &quiet, 4).unwrap();
+    quiet.wait("listening", 1);
+    let closed = quiet.wait("closed", 1);
+    assert_eq!(closed["reason"], json!("idle"));
+    assert!(h.core.car_calls.of(PHONE).is_none());
+    // The other phone's call, opened before the shorter minute, goes on.
+    assert!(h.core.car_calls.of("autre-tel").is_some());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_long_turn_is_said_to_be_under_way_then_its_answer_and_the_overseer_is_called_too() {
+    let h = harness("car-voice-long");
+    let (p, _) = h.project(false).await;
+    let id = h.core.create_agent(&p.id, None).await.unwrap().meta.id;
+    let (_, e) = ready(&h, "Prends ton temps, ça peut durer longtemps");
+    // A long turn from 1 s on (its answer comes after 4 s); the silence of a minute (2.5 s here) does not count while
+    // the turn goes on.
+    h.core
+        .car_calls
+        .set_times(Duration::from_millis(2500), Duration::from_secs(1));
+    let phone = Phone::default();
+    // Encoded before the call: in a debug build, it takes longer than the silence before the speech.
+    let packets = wav_packets();
+    open(&h.core, PHONE, Target::Agent(id), &phone, 1).unwrap();
+    phone.wait("listening", 1);
+    let core = h.core.clone();
+    tokio::task::spawn_blocking(move || play(&core, PHONE, 1, &packets))
+        .await
+        .unwrap();
+    phone.wait("listening", 2);
+    let said = e.said.lock().clone();
+    assert_eq!(
+        said,
+        vec![
+            "C’est parti, je te le dis quand c’est fini.".to_string(),
+            "C'est noté, je m'en occupe.".to_string()
+        ]
+    );
+    let states = phone.states();
+    assert!(
+        states.windows(2).any(|w| w == ["speaking", "thinking"]),
+        "{states:?}"
+    );
+    h.core.car_voice_close(PHONE, None);
+    phone.wait("closed", 1);
+
+    // The Overseer, called as an agent is.
+    {
+        let mut s = h.core.settings.write();
+        s.overseer.enabled = true;
+        s.mcp_enabled = true;
+    }
+    let (_, e) = ready(&h, "Qu’est-ce qui m’attend ?");
+    let phone = Phone::default();
+    // Encoded before the call: in a debug build, it takes longer than the silence before the speech.
+    let packets = wav_packets();
+    open(&h.core, PHONE, Target::Overseer, &phone, 2).unwrap();
+    phone.wait("listening", 1);
+    let core = h.core.clone();
+    tokio::task::spawn_blocking(move || play(&core, PHONE, 2, &packets))
+        .await
+        .unwrap();
+    phone.wait("speaking", 1);
+    phone.wait("listening", 2);
+    assert_eq!(
+        *e.said.lock(),
+        vec!["C’est noté, je m’en occupe.".to_string()]
+    );
+    let kept = h.core.overseer.state.lock().messages.clone();
+    assert!(kept.iter().any(|m| m.origin == Origin::Car));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_voice_of_the_calls_is_set_on_the_core_and_its_key_kept_there_never_given_back() {
+    let logged = capture_log();
+    let h = harness("car-voice-settings");
+    let svc = Arc::new(FakeService {
+        text: String::new(),
+        heard: Mutex::new(Vec::new()),
+        read: Mutex::new(Vec::new()),
+    });
+    crate::voice::service::register(svc);
+    // Whisper and Piper by default; the services of the plugins installed, none with a key.
+    let view = h.core.car_voice_view();
+    assert_eq!(
+        (view.transcription.as_str(), view.speech.as_str()),
+        ("local", "local")
+    );
+    assert!(view
+        .services
+        .iter()
+        .any(|s| s.id == "elevenlabs" && s.label == "ElevenLabs"));
+    assert!(view.keys.is_empty() && view.online_allowed);
+    // ElevenLabs hears and speaks: the settings of the core.
+    let choice = |t: &str, s: &str| VoiceChoice {
+        transcription: t.into(),
+        service: "elevenlabs".into(),
+        speech: s.into(),
+        speech_service: "elevenlabs".into(),
+    };
+    let view = h.core.car_voice_set(choice("online", "online")).unwrap();
+    assert_eq!(
+        (view.transcription.as_str(), view.speech.as_str()),
+        ("online", "online")
+    );
+    {
+        let s = h.core.settings.read();
+        assert_eq!(s.voice.transcription, "online");
+        assert_eq!(s.voice.online_service, "elevenlabs");
+        assert_eq!(s.voice.speech.engine, "online");
+    }
+    // An unknown service is refused.
+    let mut bad = choice("online", "local");
+    bad.service = "nope".into();
+    assert!(h.core.car_voice_set(bad).is_err());
+    // Its key, kept on the core: the view says it is there, never what it is.
+    let view = h
+        .core
+        .car_voice_key_set("elevenlabs", "sk-cle-du-serveur")
+        .unwrap();
+    assert_eq!(view.keys, vec!["elevenlabs".to_string()]);
+    assert!(!serde_json::to_string(&view).unwrap().contains("sk-cle"));
+    let entry = Provider::ElevenLabs.entry();
+    assert_eq!(
+        h.core.secrets.get(&entry).unwrap().as_deref(),
+        Some("sk-cle-du-serveur")
+    );
+    let view = h.core.car_voice_key_delete("elevenlabs").unwrap();
+    assert!(view.keys.is_empty());
+    assert!(h.core.secrets.get(&entry).unwrap().is_none());
+    // `voice.onlineAllowed` off: a service on line is refused, Whisper and Piper are not.
+    *h.core.locks.write() = policy(&[(VOICE_ONLINE, json!(false))]);
+    assert!(!h.core.car_voice_view().online_allowed);
+    let e = h.core.car_voice_set(choice("online", "local")).unwrap_err();
+    assert!(e.to_string().contains("voice.onlineAllowed"), "{e}");
+    h.core.car_voice_set(choice("local", "local")).unwrap();
+    if logged {
+        assert!(!captured()
+            .lock()
+            .join(
+                "
+"
+            )
+            .contains("sk-cle"));
+    }
+}
+
+// ---------- through the remote API of the core without a window (escouade-server's) ----------
+
+mod server {
+    use super::*;
+    use crate::remoteapi::proto::{self, Frame, ToClient, ToServer};
+    use futures_util::{SinkExt, StreamExt};
+    use tokio_tungstenite::tungstenite::Message;
+
+    type Ws = tokio_tungstenite::WebSocketStream<tokio::net::TcpStream>;
+
+    async fn send(ws: &mut Ws, m: &ToServer) {
+        ws.send(Message::text(serde_json::to_string(m).unwrap()))
+            .await
+            .unwrap();
+    }
+
+    /// The next message that `pred` takes, 60 s at most.
+    async fn until(ws: &mut Ws, what: &str, pred: impl Fn(&Message) -> bool) -> Message {
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(60);
+        loop {
+            let left = deadline.saturating_duration_since(tokio::time::Instant::now());
+            match tokio::time::timeout(left, ws.next()).await {
+                Ok(Some(Ok(m))) if pred(&m) => return m,
+                Ok(Some(Ok(_))) => {}
+                other => panic!("waiting for {what}: {other:?}"),
+            }
+        }
+    }
+
+    fn state(m: &Message, channel: u32) -> Option<Value> {
+        match m {
+            Message::Text(t) => match serde_json::from_str::<ToClient>(t).ok()? {
+                ToClient::Channel { channel: c, data } if c == channel => Some(data),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_phone_calls_an_agent_through_the_remote_api_of_escouade_server() {
+        let (dir, h, api, token) = crate::remoteapi_tests::served("car-voice-server").await;
+        let r = crate::core_tests::repo(&dir);
+        let p = h
+            .core
+            .create_project(
+                &r.to_string_lossy(),
+                "demo",
+                "oklch(0.72 0.12 48)",
+                false,
+                None,
+                true,
+            )
+            .await
+            .unwrap();
+        // The fake `claude` of the tests, as a server would have the real one.
+        h.core.settings.write().claude_path = crate::core_tests::fake_cli();
+        let id = h.core.create_agent(&p.id, None).await.unwrap().meta.id;
+        let t = Arc::new(transcribe::Fake::new("Où en es-tu ?"));
+        let e = Arc::new(speech::Fake::new(None));
+        h.core.car_calls.set_parts(Parts {
+            transcriber: t.clone(),
+            engine: e.clone(),
+            fake_online: false,
+            models_url: "http://127.0.0.1:9/models".into(),
+            voices_url: "http://127.0.0.1:9/voices".into(),
+        });
+        put_voice_files(&h.core);
+        let tcp = tokio::net::TcpStream::connect(api.addr()).await.unwrap();
+        let url = format!("ws://{}{}", api.addr(), proto::PATH);
+        let mut ws = tokio_tungstenite::client_async(url, tcp).await.unwrap().0;
+        send(
+            &mut ws,
+            &ToServer::Hello {
+                version: env!("CARGO_PKG_VERSION").into(),
+                token,
+                session: None,
+            },
+        )
+        .await;
+        until(
+            &mut ws,
+            "the welcome",
+            |m| matches!(m, Message::Text(t) if t.contains("\"welcome\"")),
+        )
+        .await;
+        let mut args = serde_json::Map::new();
+        args.insert("agent".into(), json!(id));
+        args.insert("channel".into(), json!("__CHANNEL__:3"));
+        args.insert("codec".into(), json!("opus"));
+        args.insert("origin".into(), json!("car"));
+        send(
+            &mut ws,
+            &ToServer::Call {
+                id: 1,
+                cmd: "car_voice_open".into(),
+                args,
+                body: None,
+                headers: Default::default(),
+            },
+        )
+        .await;
+        let reply = until(
+            &mut ws,
+            "the call's answer",
+            |m| matches!(m, Message::Text(t) if t.contains("\"reply\"")),
+        )
+        .await;
+        let Message::Text(reply) = reply else {
+            unreachable!()
+        };
+        let reply: ToClient = serde_json::from_str(&reply).unwrap();
+        let ToClient::Reply { ok: Some(ok), .. } = reply else {
+            panic!("{reply:?}")
+        };
+        assert!(ok["voice"].as_str().unwrap().starts_with('v'));
+        until(&mut ws, "listening", |m| {
+            state(m, 3).is_some_and(|d| d["state"] == "listening")
+        })
+        .await;
+        // The sound goes up in binary frames of its own (`Frame::Voice`), in real time.
+        for packet in wav_packets() {
+            let mut frame = vec![Frame::Voice as u8];
+            frame.extend_from_slice(&3u64.to_be_bytes());
+            frame.extend_from_slice(&packet);
+            ws.send(Message::binary(frame)).await.unwrap();
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        let heard = until(&mut ws, "thinking", |m| {
+            state(m, 3).is_some_and(|d| d["state"] == "thinking" && d["text"].is_string())
+        })
+        .await;
+        assert_eq!(state(&heard, 3).unwrap()["text"], json!("Où en es-tu ?"));
+        // The voice comes down on the channel, in Opus.
+        let first = until(&mut ws, "the voice", |m| {
+            matches!(m, Message::Binary(b) if matches!(proto::read_frame(b), Some((Frame::Channel, 3, _))))
+        })
+        .await;
+        let Message::Binary(b) = first else {
+            unreachable!()
+        };
+        let (_, _, packet) = proto::read_frame(&b).unwrap();
+        assert_eq!(
+            stream::OpusIn::new().unwrap().decode(packet).unwrap().len(),
+            stream::FRAME
+        );
+        until(&mut ws, "listening again", |m| {
+            state(m, 3).is_some_and(|d| d["state"] == "listening")
+        })
+        .await;
+        assert_eq!(
+            *e.said.lock(),
+            vec!["C'est noté, je m'en occupe.".to_string()]
+        );
+        let users: Vec<Value> = h
+            .core
+            .agent(&id)
+            .unwrap()
+            .lock()
+            .conv
+            .items()
+            .into_iter()
+            .filter(|i| i["kind"] == "user")
+            .collect();
+        assert_eq!(users[0]["origin"], json!("car"));
+        // Hung up by the phone.
+        let mut args = serde_json::Map::new();
+        args.insert("channel".into(), json!("__CHANNEL__:3"));
+        args.insert("origin".into(), json!("car"));
+        send(
+            &mut ws,
+            &ToServer::Call {
+                id: 2,
+                cmd: "car_voice_close".into(),
+                args,
+                body: None,
+                headers: Default::default(),
+            },
+        )
+        .await;
+        let closed = until(&mut ws, "closed", |m| {
+            state(m, 3).is_some_and(|d| d["state"] == "closed")
+        })
+        .await;
+        assert_eq!(state(&closed, 3).unwrap()["reason"], json!("hungUp"));
+        assert_eq!(h.core.car_calls.count(), 0);
+        h.stop();
+    }
+}

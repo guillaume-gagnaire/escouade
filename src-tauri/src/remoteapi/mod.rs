@@ -329,6 +329,33 @@ impl<'c> FromCall<'c> for TermChannel {
     }
 }
 
+/// The channel of a call from the car (CAR-3, `car_voice_open`): the channel itself, and the number the client gave it,
+/// which the packets of its sound come on (`proto::Frame::Voice`). None from the window: a call is a phone's.
+pub struct NumberedChannel {
+    pub number: Option<u32>,
+    pub channel: tauri::ipc::Channel<InvokeResponseBody>,
+}
+
+#[cfg(feature = "desktop")]
+impl<'de, R: Runtime> CommandArg<'de, R> for NumberedChannel {
+    fn from_command(command: CommandItem<'de, R>) -> Result<Self, InvokeError> {
+        Ok(NumberedChannel {
+            number: None,
+            channel: CommandArg::from_command(command)?,
+        })
+    }
+}
+
+impl<'c> FromCall<'c> for NumberedChannel {
+    fn from_call(call: &'c Call, key: &str) -> Result<Self, Failure> {
+        let number = channel_id(call, key)?;
+        Ok(NumberedChannel {
+            number: Some(number),
+            channel: tauri::ipc::Channel::new(call.channels.open(number)),
+        })
+    }
+}
+
 /// The id of the channel the client gave for `key`: `__CHANNEL__:<id>`, as the IPC's.
 fn channel_id(call: &Call, key: &str) -> Result<u32, Failure> {
     let value = call.args.get(key);

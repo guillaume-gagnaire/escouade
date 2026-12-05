@@ -167,44 +167,85 @@ pub struct Silent;
 
 impl Output for Silent {
     fn open(&self, rate: u32, volume: f32, done: Done) -> Result<Arc<dyn Playing>, String> {
-        let queue = Arc::new(Queue::new(rate, rate, volume, done));
-        let stopped = Arc::new(AtomicBool::new(false));
-        let (tx, rx) = mpsc::channel::<()>();
-        {
-            let queue = queue.clone();
-            let stopped = stopped.clone();
-            std::thread::Builder::new()
-                .name("speech-silent".into())
-                .spawn(move || {
-                    let per = (rate as usize / 50).max(1);
-                    let mut frame = vec![0f32; per];
-                    let started = std::time::Instant::now();
-                    let mut played = 0u64;
-                    loop {
-                        match rx.recv_timeout(Duration::from_millis(20)) {
-                            Err(mpsc::RecvTimeoutError::Timeout) => {}
-                            _ => return,
-                        }
-                        if stopped.load(Ordering::Acquire) {
-                            return;
-                        }
-                        // What the clock says is due, as a sound card would have asked for it by now: a timer that
-                        // wakes late (a busy machine, macOS's coalesced timers) is caught up, never fallen behind.
-                        let due = started.elapsed().as_millis() as u64 * rate as u64 / 1000;
-                        while played + per as u64 <= due {
-                            queue.pull(&mut frame);
-                            played += per as u64;
-                        }
-                    }
-                })
-                .map_err(|e| e.to_string())?;
-        }
-        Ok(Arc::new(Handle {
-            queue,
-            stop: Mutex::new(Some(tx)),
-            stopped,
-        }))
+        paced(rate, rate, volume, done, Duration::ZERO, None)
     }
+}
+
+/// What a paced playback hands each frame of 20 ms to, at its rate.
+pub type Frames = Arc<dyn Fn(&[f32]) + Send + Sync>;
+
+/// Plays in real time to `frames` (CAR-3: the voice of a call, encoded and sent to the phone): 20 ms at a time at
+/// `rate`, `lead` ahead of the clock (what the far end keeps in its buffer), as a sound card would ask for them.
+pub struct Paced {
+    pub rate: u32,
+    pub lead: Duration,
+    pub frames: Frames,
+}
+
+impl Output for Paced {
+    fn open(&self, rate: u32, volume: f32, done: Done) -> Result<Arc<dyn Playing>, String> {
+        paced(
+            rate,
+            self.rate,
+            volume,
+            done,
+            self.lead,
+            Some(self.frames.clone()),
+        )
+    }
+}
+
+/// A playback of samples at `from` Hz, pulled at `to` Hz in real time (`lead` ahead of the clock), each frame of
+/// 20 ms handed to `frames` when there is one.
+fn paced(
+    from: u32,
+    to: u32,
+    volume: f32,
+    done: Done,
+    lead: Duration,
+    frames: Option<Frames>,
+) -> Result<Arc<dyn Playing>, String> {
+    let queue = Arc::new(Queue::new(from, to, volume, done));
+    let stopped = Arc::new(AtomicBool::new(false));
+    let (tx, rx) = mpsc::channel::<()>();
+    {
+        let queue = queue.clone();
+        let stopped = stopped.clone();
+        std::thread::Builder::new()
+            .name("speech-paced".into())
+            .spawn(move || {
+                let per = (to as usize / 50).max(1);
+                let mut frame = vec![0f32; per];
+                let started = std::time::Instant::now();
+                let lead = lead.as_millis() as u64;
+                let mut played = 0u64;
+                loop {
+                    if stopped.load(Ordering::Acquire) {
+                        return;
+                    }
+                    // What the clock says is due, as a sound card would have asked for it by now: a timer that
+                    // wakes late (a busy machine, macOS's coalesced timers) is caught up, never fallen behind.
+                    let due = (started.elapsed().as_millis() as u64 + lead) * to as u64 / 1000;
+                    while played + per as u64 <= due {
+                        queue.pull(&mut frame);
+                        if let Some(f) = &frames {
+                            f(&frame);
+                        }
+                        played += per as u64;
+                    }
+                    match rx.recv_timeout(Duration::from_millis(20)) {
+                        Err(mpsc::RecvTimeoutError::Timeout) => {}
+                        _ => return,
+                    }
+                }
+            })
+            .map_err(|e| e.to_string())?;
+    }
+    Ok(Arc::new(Handle {
+        queue,
+        stop: Mutex::new(Some(tx)),
+        stopped,
+    }))
 }
 
 /// The system's speakers (its default output), through cpal: the stream lives on a thread of its own.

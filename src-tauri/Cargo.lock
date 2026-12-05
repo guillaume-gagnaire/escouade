@@ -2887,6 +2887,7 @@ dependencies = [
  "espeak-ng",
  "hound",
  "log",
+ "opus-pure",
  "ort",
  "parking_lot 0.13.0",
  "reqwest 0.12.28",
@@ -6069,6 +6070,12 @@ name = "option-ext"
 version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "04744f49eae99ab78e0d5c0b603ab218f515ea8cfe5a456d7629ad883a3b6e7d"
+
+[[package]]
+name = "opus-pure"
+version = "0.2.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5698f600b1e6ade6b0122e8de6f94c30cb2d15cd74df2e0e34ebaeca3c6ba7f7"
 
 [[package]]
 name = "ordered-multimap"
