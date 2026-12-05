@@ -6,6 +6,8 @@ Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. 
 
 ## [Non publié]
 
+## [2.3.0-beta.10] — 2026-12-05
+
 - Sécurité : relancer `install.sh --system` n’exécute plus jamais en root le programme installé, qui appartient au compte du service : sa version lui est demandée sous ce compte, comme ses autres commandes.
 - Sécurité : un poste qui joint son serveur par sa socket la garde pendant que le serveur redémarre ou se met à jour, au lieu de passer à son port, qu’un autre compte de la machine pourrait tenir ; il ne passe au port que si le serveur dit y tourner.
 - Serveur d’équipe : un bouton « Partager » dans la barre de titre, pour le projet ouvert. Sa bulle dit ce qui part et ce qui reste, montre le détail (les quatre étapes, l’adresse du dépôt, ce qui est versé, qui y a accès), les coche une à une et reprend un partage arrêté. Ensuite le bouton affiche l’équipe et les visages de ses membres, la tuile du projet sa plaque, et la bulle ce qu’il te reste : commiter `.escouade.yml`, retirer `.escouade/tickets/` du dépôt, inviter quelqu’un.
