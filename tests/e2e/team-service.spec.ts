@@ -243,7 +243,10 @@ test('an administrator enrolls a machine of the team, it takes a ticket, and its
   await machineCard.getByRole('button', { name: 'Lancer' }).click({ timeout: 15_000 });
   await machine.waitForSelector('[data-team-holder="here"]', { timeout: 30_000 });
   const aliceCard = alice.locator('.card', { hasText: 'Le rapport de nuit' });
-  await expect(aliceCard.locator('[data-team-holder="held"]')).toContainText('Pris par Machine de nuit', { timeout: 15_000 });
+  // A machine of the team holds it: its Overseer runs it there (OE-6, ESC-618).
+  await expect(aliceCard.locator('[data-team-holder="machine"]')).toContainText('Pris par l’Overseer d’équipe (machine Machine de nuit)', {
+    timeout: 15_000,
+  });
   await expect(aliceCard.getByRole('button', { name: 'Lancer' })).toHaveCount(0);
 
   for (const p of [alice, machine]) {

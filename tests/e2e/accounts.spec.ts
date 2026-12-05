@@ -361,6 +361,7 @@ test.describe('the accounts of two harnesses', () => {
       /Mistral Vibe/,
       /Antigravity CLI/,
       /Gemini CLI/,
+      /Grok Build/,
     ]);
     await order.getByRole('button', { name: 'Monter Codex' }).click();
     await expect(order.getByRole('listitem')).toHaveText([
@@ -372,8 +373,11 @@ test.describe('the accounts of two harnesses', () => {
       /Mistral Vibe/,
       /Antigravity CLI/,
       /Gemini CLI/,
+      /Grok Build/,
     ]);
-    await expect.poll(() => settings().engineOrder).toEqual(['codex', 'claude', 'copilot', 'opencode', 'cursor', 'vibe', 'agy', 'gemini']);
+    await expect
+      .poll(() => settings().engineOrder)
+      .toEqual(['codex', 'claude', 'copilot', 'opencode', 'cursor', 'vibe', 'agy', 'gemini', 'grok']);
     // The groups follow it.
     await expect
       .poll(() => dialog.getByRole('list', { name: /^Comptes / }).evaluateAll((ls) => ls.map((l) => l.getAttribute('aria-label'))))
