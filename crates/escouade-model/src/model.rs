@@ -2374,6 +2374,9 @@ pub struct TeamHolder {
     pub interrupted: bool,
     /// Its machine renews nothing for so many minutes (past twice the renewal): « injoignable depuis 12 min ».
     pub unreachable_min: Option<u32>,
+    /// A machine of the team (its member under the role of service, OE-6): « Pris par l'Overseer d'équipe (machine
+    /// build-1) ».
+    pub machine: bool,
 }
 
 /// A write of this machine that lost to a teammate's, field by field (C2-A): the last writer won.

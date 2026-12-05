@@ -100,6 +100,36 @@ describe('what the card says of a ticket of the team (TS-6)', () => {
     expect(screen.queryByRole('button', { name: 'Lancer' })).toBeNull();
   });
 
+  it('says « Pris par l’Overseer d’équipe (machine build-1) » for a ticket the team’s machine holds (OE-6)', () => {
+    fakeBackend();
+    const machine = holder({ name: 'build-1', machine: true });
+    expect(holderLine(ofTeam({}, { holder: machine }))).toMatchObject({
+      text: 'Pris par l’Overseer d’équipe (machine build-1) · depuis 14:02',
+      tone: 'machine',
+      resumable: false,
+    });
+    expect(holderLine(ofTeam({}, { holder: holder({ name: '', machine: true }) }))?.text).toBe(
+      'Pris par l’Overseer d’équipe (machine de l’équipe) · depuis 14:02',
+    );
+    // Its lease ran out (the machine cut): nobody takes it up alone, « Reprendre » stays a gesture.
+    expect(holderLine(ofTeam({}, { holder: holder({ name: 'build-1', machine: true, interrupted: true }) }))).toMatchObject({
+      text: 'Interrompu sur la machine build-1 : son bail a expiré. Ni le pilote auto ni l’Overseer d’équipe ne le reprennent seuls.',
+      tone: 'interrupted',
+      resumable: true,
+    });
+    // This machine's own: « Pris par ce poste ».
+    expect(holderLine(ofTeam({}, { holder: holder({ name: 'build-1', machine: true, mine: true }) }))?.tone).toBe('here');
+    const { container } = show(ofTeam({ column: 'doing' }, { holder: machine }));
+    const band = container.querySelector('[data-team-holder="machine"]')!;
+    expect(band).toHaveTextContent('Pris par l’Overseer d’équipe (machine build-1) · depuis 14:02');
+    // No member's disc: the team's mark.
+    expect(band.querySelector('.disc')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Lancer' })).toBeNull();
+    setLang('en');
+    expect(holderLine(ofTeam({}, { holder: machine }))?.text).toBe('Taken by the team’s Overseer (machine build-1) · since 2:02 PM');
+    setLang('fr');
+  });
+
   it('offers « Lancer » for a ticket of the team the autopilot was not given, and it goes through the claim', async () => {
     const backend = fakeBackend();
     show(ofTeam());

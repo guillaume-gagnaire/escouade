@@ -8,6 +8,10 @@ export default defineZone('teamBoard', {
     someone: 'a teammate',
     unreachable: 'Unreachable for {count} min',
     interrupted: 'Interrupted at {name}’s: their lease ran out. The autopilot does not take it up.',
+    // Held by a machine of the team (OE-6): the team's Overseer runs it there.
+    heldByMachine: 'Taken by the team’s Overseer (machine {name}) · since {since}',
+    interruptedMachine:
+      'Interrupted on the machine {name}: its lease ran out. Neither the autopilot nor the team’s Overseer takes it up on their own.',
     resume: 'Take up',
     reviewElsewhere: 'On the machine that took it: it is approved there.',
     assigned: 'Assigned to {name}',

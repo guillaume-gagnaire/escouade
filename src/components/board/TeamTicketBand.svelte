@@ -91,7 +91,7 @@
 {/if}
 {#if holder}
   <div class="holder {holder.tone}" role="status" data-team-holder={holder.tone}>
-    {#if holder.tone !== 'here' && ticket.team?.holder}
+    {#if holder.tone !== 'here' && holder.tone !== 'machine' && ticket.team?.holder}
       {@const h = ticket.team.holder}
       <i class="disc" style:--h={hueOf(h.device || h.name)} aria-hidden="true">{initialOf(h.name || '?')}</i>
     {:else}

@@ -500,7 +500,7 @@ pub(super) async fn update_ticket(
     let t = resolve::ticket(core, caller, &a.ticket)?;
     may_act_on(core, caller, &t.project_id)?;
     // The team's Overseer never touches what a member holds (OE-3, §5.1).
-    core.team_overseer_hands_off(caller, &t)?;
+    core.overseers_bound(caller, &t)?;
     // An empty list is none given.
     let (add, remove) = (
         a.add_images.unwrap_or_default(),
@@ -671,7 +671,7 @@ pub(super) fn move_ticket(
     let t = resolve::ticket(core, caller, &a.ticket)?;
     may_act_on(core, caller, &t.project_id)?;
     // The team's Overseer never touches what a member holds (OE-3, §5.1).
-    core.team_overseer_hands_off(caller, &t)?;
+    core.overseers_bound(caller, &t)?;
     let before = a.before.as_deref().map(str::trim).filter(|b| !b.is_empty());
     let target;
     let to = match (a.position, before) {
@@ -719,6 +719,8 @@ pub(super) async fn start_ticket(
     if let Some(why) = crate::teamboard::start_refusal(&t) {
         return Err(ToolError::Refused(why));
     }
+    // A member's own Overseer starts its member's tickets alone (OE-6, §7.3).
+    core.overseers_bound(caller, &t)?;
     // Before anything: a model or an effort that does not fit starts nothing, writes nothing.
     let project = project_of(core, &t.project_id)?;
     let harness = harness_setting(core, &project, a.harness.as_deref())?;
@@ -1433,7 +1435,7 @@ pub(super) fn approve_ticket(
     let t = resolve::ticket(core, caller, &a.ticket)?;
     may_act_on(core, caller, &t.project_id)?;
     // The team's Overseer never touches what a member holds (OE-3, §5.1).
-    core.team_overseer_hands_off(caller, &t)?;
+    core.overseers_bound(caller, &t)?;
     // Its own work merged without a review: that is the user's call.
     not_own_ticket(
         core,
@@ -1475,7 +1477,7 @@ pub(super) async fn reject_ticket(
     let t = resolve::ticket(core, caller, &a.ticket)?;
     may_act_on(core, caller, &t.project_id)?;
     // The team's Overseer never touches what a member holds (OE-3, §5.1).
-    core.team_overseer_hands_off(caller, &t)?;
+    core.overseers_bound(caller, &t)?;
     not_own_ticket(
         core,
         caller,
@@ -1523,7 +1525,7 @@ pub(super) async fn resume_ticket(
     let t = resolve::ticket(core, caller, &a.ticket)?;
     may_act_on(core, caller, &t.project_id)?;
     // The team's Overseer never touches what a member holds (OE-3, §5.1).
-    core.team_overseer_hands_off(caller, &t)?;
+    core.overseers_bound(caller, &t)?;
     not_own_ticket(core, caller, &t, own_ticket_with_this_tool())?;
     // Where the window would go ahead: a message to the ticket's agent, else a new agent. One that
     // waits for its quota is refused by the core, which says until when.
@@ -1557,7 +1559,7 @@ pub(super) async fn resolve_conflict(
     let t = resolve::ticket(core, caller, &a.ticket)?;
     may_act_on(core, caller, &t.project_id)?;
     // The team's Overseer never touches what a member holds (OE-3, §5.1).
-    core.team_overseer_hands_off(caller, &t)?;
+    core.overseers_bound(caller, &t)?;
     not_own_ticket(core, caller, &t, own_ticket_with_this_tool())?;
     if t.column != Column::Review {
         return Err(refusal(Refusal::NotInReview.into()));
@@ -1591,7 +1593,7 @@ pub(super) fn dismiss_block(
     let t = resolve::ticket(core, caller, &a.ticket)?;
     may_act_on(core, caller, &t.project_id)?;
     // The team's Overseer never touches what a member holds (OE-3, §5.1).
-    core.team_overseer_hands_off(caller, &t)?;
+    core.overseers_bound(caller, &t)?;
     not_own_ticket(core, caller, &t, own_ticket_with_this_tool())?;
     if t.column != Column::Review {
         return Err(refusal(Refusal::NotInReview.into()));
@@ -1620,7 +1622,7 @@ pub(super) async fn delete_ticket(
     let t = resolve::ticket(core, caller, &a.ticket)?;
     may_act_on(core, caller, &t.project_id)?;
     // The team's Overseer never touches what a member holds (OE-3, §5.1).
-    core.team_overseer_hands_off(caller, &t)?;
+    core.overseers_bound(caller, &t)?;
     not_own_ticket(core, caller, &t, own_ticket_with_this_tool())?;
     // Another one's shared ticket: hidden or deleted for the team by hand alone (ESC-190).
     if let Some(s) = t.shared.as_ref().filter(|s| !s.mine) {

@@ -6,6 +6,7 @@ To write an entry: one or two short sentences, for a human reader. What they can
 
 ## [Unreleased]
 
+- Team server: your own Overseer lives alongside the team’s. It sees « Taken by the team’s Overseer (machine build-1) », acts on your tickets alone and writes nothing in the thread. When another machine takes over the lease, it reads the thread from the last message handled, launches nothing that runs elsewhere and offers an interrupted ticket to whoever held it.
 - The app’s and the plugins’ Rust dependencies are updated (notify, rusqlite, tokenizers, espeak-ng, sha2, base64, parking_lot, dirs), with nothing to see.
 - Grok Build, SpaceXAI’s `grok` CLI that follows Cursor CLI, becomes a harness of Escouade through its plugin: its agents sign in with the chosen account, get Escouade’s MCP server, follow the four modes and the effort, and Grok can write the texts. Its agents carry neither its automatic update nor the MCP servers and hooks written for Claude Code and Cursor.
 - Server mode: no more terminal after the setup. From your computer, the server space’s Settings show its state and log, create a code for a new device and remove a device, each gesture confirmed and logged. When a new image is out, Escouade gives the gesture that takes it: Coolify’s button, or `docker compose pull && docker compose up -d`.

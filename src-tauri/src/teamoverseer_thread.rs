@@ -64,6 +64,68 @@ pub struct Live {
     pub said_held: Option<i64>,
     /// When its pass last read the thread (ESC-615): again when a frame names it, not at each pass.
     pub read_at: Option<std::time::Instant>,
+    /// Since it took the lease, the thread was read again from the last message a machine handled (OE-6, §7.1).
+    pub resumed: bool,
+}
+
+/// The machine the lease is taken after (OE-6): the last state said in the thread, when another machine said it; its
+/// name as it signed.
+pub fn resumed_after(view: &View, me: &str) -> Option<String> {
+    let last = view.machines.first()?;
+    if last.member == me {
+        return None;
+    }
+    let name = view
+        .items
+        .iter()
+        .find(|i| i.seq == last.seq)
+        .map(shown_name)
+        .unwrap_or_else(|| last.member.chars().take(8).collect());
+    Some(name)
+}
+
+/// What the machine that takes the lease after `before` says in the thread (OE-6, §7.1).
+pub fn takeover_text(
+    lang: i18n::Lang,
+    name: &str,
+    before: &str,
+    seen: u64,
+    elsewhere: &[String],
+) -> String {
+    let mut out = if seen > 0 {
+        tr_in!(
+            lang,
+            "L’Overseer d’équipe reprend sur la machine {name}, après {before} : le fil est relu depuis le dernier message traité ({id}).",
+            "The team’s Overseer goes on on the machine {name}, after {before}: the thread is read again from the last message handled ({id}).",
+            name = name,
+            before = before,
+            id = message_id(seen)
+        )
+    } else {
+        tr_in!(
+            lang,
+            "L’Overseer d’équipe reprend sur la machine {name}, après {before}.",
+            "The team’s Overseer goes on on the machine {name}, after {before}.",
+            name = name,
+            before = before
+        )
+    };
+    out.push(' ');
+    out.push_str(&if elsewhere.is_empty() {
+        tr_in!(
+            lang,
+            "Rien de ce qui tourne ailleurs n’est relancé ici.",
+            "Nothing that runs elsewhere is launched again here."
+        )
+    } else {
+        tr_in!(
+            lang,
+            "Rien de ce qui tourne ailleurs n’est relancé ici ({keys}) : un agent d’avant ne vient ici que par un passage.",
+            "Nothing that runs elsewhere is launched again here ({keys}): an agent of before comes here by a passage alone.",
+            keys = elsewhere.join(", ")
+        )
+    });
+    out
 }
 
 /// The id of a message of the thread (« m-17 ») and back.
@@ -182,24 +244,70 @@ impl Core {
         })
     }
 
-    /// The machine holds the lease: it says so in the thread when it takes it, then every 10 minutes.
-    pub(crate) fn team_overseer_announce(&self, team_id: &str, name: &str) {
+    /// The machine holds the lease: it says so in the thread when it takes it, then every 10 minutes, with the last
+    /// message it handled. Taking it after another machine (OE-6, §7.1), it reads the thread from the last message a
+    /// machine handled (written in the thread by the one before), and says so: what runs elsewhere (`elsewhere`, the
+    /// keys of the tickets another machine holds) is not launched again here; an agent of before comes here by a passage
+    /// alone (TS-17).
+    pub(crate) fn team_overseer_announce(
+        &self,
+        team_id: &str,
+        name: &str,
+        me: &str,
+        elsewhere: &[String],
+    ) {
         let now = now_ms();
+        let lang = i18n::ui();
+        let resume = {
+            let mut threads = self.team_overseer.threads.lock();
+            let live = threads.entry(team_id.to_string()).or_default();
+            if live.resumed || live.view.is_none() {
+                None
+            } else {
+                live.resumed = true;
+                Some(live.view.clone())
+            }
+        };
+        let mut takeover = None;
+        if let Some(view) = resume {
+            let handled = view.as_ref().map_or(0, |v| v.handled);
+            let seen = {
+                let mut st = self.team_overseer.state.lock();
+                let s = st.teams.entry(team_id.to_string()).or_default();
+                s.thread.thread_seen = s.thread.thread_seen.max(handled);
+                s.thread.thread_seen
+            };
+            self.team_overseer.save();
+            takeover = view
+                .as_ref()
+                .and_then(|v| resumed_after(v, me))
+                .map(|before| takeover_text(lang, name, &before, seen, elsewhere));
+        }
+        let seen = self
+            .team_overseer
+            .state
+            .lock()
+            .teams
+            .get(team_id)
+            .map_or(0, |s| s.thread.thread_seen);
         let mut threads = self.team_overseer.threads.lock();
         let live = threads.entry(team_id.to_string()).or_default();
-        if live.said_held.is_some_and(|at| now - at < STATE_EVERY_MS) {
+        if takeover.is_none() && live.said_held.is_some_and(|at| now - at < STATE_EVERY_MS) {
             return;
         }
         live.said_held = Some(now);
-        let lang = i18n::ui();
-        live.outbox.push(Body::State {
-            state: "held".into(),
-            text: tr_in!(
+        let text = takeover.unwrap_or_else(|| {
+            tr_in!(
                 lang,
                 "L’Overseer d’équipe tourne sur la machine {name}.",
                 "The team’s Overseer runs on the machine {name}.",
                 name = name
-            ),
+            )
+        });
+        live.outbox.push(Body::State {
+            state: "held".into(),
+            text,
+            seen: (seen > 0).then_some(seen),
         });
     }
 
@@ -214,6 +322,13 @@ impl Core {
             if let Ok(shared) = teams.team(team_id) {
                 let name = self.team_overseer_signer(&shared).await;
                 let lang = i18n::ui();
+                let seen = self
+                    .team_overseer
+                    .state
+                    .lock()
+                    .teams
+                    .get(team_id)
+                    .map_or(0, |s| s.thread.thread_seen);
                 let body = Body::State {
                     state: "off".into(),
                     text: tr_in!(
@@ -222,6 +337,7 @@ impl Core {
                         "The team’s Overseer stopped on the machine {name}.",
                         name = name
                     ),
+                    seen: (seen > 0).then_some(seen),
                 };
                 let mut team = shared.lock().await;
                 if let Err(e) =
@@ -236,6 +352,7 @@ impl Core {
         }
         if let Some(live) = self.team_overseer.threads.lock().get_mut(team_id) {
             live.said_held = None;
+            live.resumed = false;
             live.outbox.clear();
             live.answering = None;
         }

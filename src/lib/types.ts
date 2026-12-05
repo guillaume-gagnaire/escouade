@@ -1865,6 +1865,8 @@ export interface TeamHolder {
   interrupted: boolean;
   /** Its machine renewed nothing for so many minutes. */
   unreachableMin: number | null;
+  /** A machine of the team (OE-6): « Pris par l'Overseer d'équipe (machine build-1) ». */
+  machine?: boolean;
 }
 
 /** A write of this machine that lost to a teammate's (TS-6, §4.3). */

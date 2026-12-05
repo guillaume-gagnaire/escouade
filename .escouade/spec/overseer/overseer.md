@@ -2,7 +2,7 @@
 title: "L'Overseer"
 subject: "Overseer"
 sources: ["docs/OVERSEER.md","design/overseer/ecran-discussion.png","design/overseer/voix-tu-parles.png","design/overseer/voix-il-repond.png","design/overseer/maquettes-discussion.html","design/overseer/maquettes-voix.html","src-tauri/src/overseer.rs","src-tauri/src/overseer_core.rs","src-tauri/src/overseer_reads.rs","src-tauri/src/mcp/overseer.rs","src-tauri/src/hotkey.rs","src-tauri/src/voice/conversation.rs","src/lib/orbit.ts","src/lib/overseer-voice.svelte.ts","src/components/overseer/OverseerScreen.svelte","src/components/overseer/Orbit.svelte","src/components/settings/OverseerPage.svelte","src/components/inbox/InboxViewPane.svelte","Revue de sécurité de la 2.3 (ESC-627), constats SR4-02 et SR4-03 (rapport privé, hors du dépôt)"]
-tickets: ["ESC-462","ESC-468","ESC-646"]
+tickets: ["ESC-462","ESC-468","ESC-646","ESC-618"]
 decisions: [174,181,372]
 compared: null
 ---
@@ -115,6 +115,15 @@ Par ce qu'Escouade a déjà : la conversation vocale (voir *Conversation vocale*
 - **Par défaut** : ⌥⌘O sous macOS ; Alt+Maj+O sous Windows et Linux (pas Ctrl+Alt, qui est AltGr sur beaucoup de claviers et y tape des lettres). Il est enregistré auprès du système (`tauri-plugin-global-shortcut`) tant que l'Overseer est allumé, rendu quand il s'éteint.
 - **Réglable** dans Réglages › Overseer › Son écran › « Raccourci global » : « Changer » puis les touches (Échap annule), « Par défaut », « Retirer » (aucun). Un raccourci demande Ctrl, Alt ou Cmd (ou une touche F1 à F24). Le nouveau est enregistré avant que l'ancien soit rendu : **déjà pris par une autre app ou par le système, il est refusé** (« Ce raccourci est déjà pris par une autre app ou par le système (…) : choisis-en un autre. ») et l'ancien reste. La rangée dit « Actif », ou « Actif quand l'Overseer est allumé ».
 - **Windows** : `RegisterHotKey`, qui refuse un raccourci déjà pris. **macOS** : un raccourci d'événement du système. **Linux sous X11** : une saisie de touche sur l'écran X. **Linux sous Wayland**, une app ne peut pas avoir de raccourci global : aucun n'est enregistré, et la rangée dit d'ajouter dans les raccourcis du bureau (GNOME, KDE…) la commande `xdg-open escouade://overseer`.
+
+## Sur un projet de l'équipe
+
+Sur un projet d'une équipe (page « L'Overseer d'équipe », OE-6), il reste l'Overseer de l'utilisateur :
+
+- **Au nom de l'utilisateur seulement**, avec ses droits, ses comptes et ses consignes, sur les tickets que l'utilisateur tient ou se fait assigner (ou que personne ne tient encore). Escouade lui refuse, avec la raison, de lancer, modifier, déplacer, valider, renvoyer, reprendre ou supprimer un ticket qu'un collègue tient ou s'est fait assigner, qu'on a confié à la machine de l'équipe ou qu'elle tient (« DEM-1 est pris par l'Overseer d'équipe (machine build-1) »), et un ticket interrompu chez un collègue (personne ne le reprend seul).
+- **Il voit l'Overseer d'équipe** : un ticket que tient la machine dit « Pris par l'Overseer d'équipe (machine build-1) » (`team.takenBy` dans `get_ticket` et `list_tickets`) ; il peut le dire à l'utilisateur (« l'Overseer d'équipe relit déjà DEM-41 »).
+- **Il ne parle pas au nom de l'équipe et n'écrit pas dans le fil de l'équipe** : aucun de ses outils ne le fait ; l'utilisateur le peut, de l'écran « Overseer d'équipe ».
+- **Aucun ordre entre Overseers** : il n'en donne pas à l'Overseer d'équipe et n'en reçoit pas de lui ; ce que l'un écrit dans un ticket est une donnée pour l'autre, marquée comme telle.
 
 ## Serveur MCP
 

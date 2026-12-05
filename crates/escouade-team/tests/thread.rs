@@ -22,6 +22,7 @@ both!(
     what_the_server_forges_or_a_role_may_not_write_is_refused,
     a_device_out_of_the_team_is_obeyed_by_none,
     an_instruction_is_an_administrators_and_withdrawn_by_who_may,
+    the_machine_that_takes_the_lease_reads_the_thread_from_the_last_message_handled,
 );
 
 const EVERY: Duration = Duration::from_millis(300);
@@ -409,5 +410,83 @@ async fn an_instruction_is_an_administrators_and_withdrawn_by_who_may(b: Backend
     assert_eq!(by, t.alice.identity().member.to_string());
     assert_ne!(t.alice.identity().member, MemberId([0; 16]));
     k.stop().await;
+    w.finish().await;
+}
+
+/// OE-6 (§7.1): the machine that holds the lease marks in the thread the last message it handled (its answer's, its
+/// action's, the mark of its state); a mark past its own entry, or a person's, counts for nothing. Cut, its lease runs
+/// out; the second machine takes it and reads the thread from that mark: only the messages after it are left to handle.
+async fn the_machine_that_takes_the_lease_reads_the_thread_from_the_last_message_handled(
+    b: Backend,
+) {
+    let w = World::on_with(&b, |c| c.limits.team_lease = Duration::from_secs(2)).await;
+    let mut t = three(&w).await;
+    let p2 = w.place();
+    let mut two = enroll(&mut t.alice, &p2).await;
+    for x in [&mut t.alice, &mut t.bob, &mut t.machine] {
+        x.sync().await.unwrap();
+    }
+    let say = |v: View| v.items.last().unwrap().seq;
+    let m1 = say(
+        thread::say(&mut t.bob, "Où en est la release ?", false, None, "Bob", 1)
+            .await
+            .unwrap(),
+    );
+    let m2 = say(
+        thread::say(&mut t.alice, "Relis API-3", false, None, "Alice", 2)
+            .await
+            .unwrap(),
+    );
+    let k1 = LeaseKeeper::start(t.machine.client().clone(), OVERSEER, EVERY);
+    until("the first machine holds the lease", || k1.held()).await;
+    let k2 = LeaseKeeper::start(two.client().clone(), OVERSEER, EVERY);
+    until("the second machine waits", || k2.holder().is_some()).await;
+    let fence = k1.fence().unwrap();
+    let answer = Body::Answer {
+        text: "La release attend API-3.".into(),
+        to: Some(m1),
+    };
+    thread::write_leased(&mut t.machine, answer, fence.clone(), "build-1", 3)
+        .await
+        .unwrap();
+    assert_eq!(read(&mut t.bob).await.handled, m1);
+    let state = |seen: u64| Body::State {
+        state: "held".into(),
+        text: "L’Overseer d’équipe tourne sur la machine build-1.".into(),
+        seen: Some(seen),
+    };
+    thread::write_leased(&mut t.machine, state(m2), fence.clone(), "build-1", 4)
+        .await
+        .unwrap();
+    // A mark past its own entry counts for nothing.
+    thread::write_leased(&mut t.machine, state(9_999), fence, "build-1", 5)
+        .await
+        .unwrap();
+    assert_eq!(read(&mut t.alice).await.handled, m2);
+    // Bob asks again: not handled yet when the first machine is cut.
+    let m3 = say(
+        thread::say(&mut t.bob, "Et la doc ?", false, None, "Bob", 6)
+            .await
+            .unwrap(),
+    );
+    t.places[2].liar.lies.lock().unwrap().offline = true;
+    until("the second machine takes the lease at its end", || {
+        k2.held()
+    })
+    .await;
+    let seen = read(&mut two).await;
+    assert_eq!(seen.handled, m2);
+    let left: Vec<u64> = seen
+        .items
+        .iter()
+        .filter(|i| i.seq > seen.handled && matches!(i.body, Body::Say { .. }))
+        .map(|i| i.seq)
+        .collect();
+    assert_eq!(left, vec![m3]);
+    k2.stop().await;
+    t.places[2].liar.lies.lock().unwrap().offline = false;
+    k1.stop().await;
+    drop(p2);
+    drop(t.places);
     w.finish().await;
 }

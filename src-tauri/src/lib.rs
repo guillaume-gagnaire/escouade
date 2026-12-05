@@ -430,6 +430,7 @@ mod teamauditor;
 #[cfg(test)]
 mod teamauditor_tests;
 mod teamboard;
+mod teamcohabit;
 mod teamcosts;
 #[cfg(test)]
 mod teamcosts_tests;

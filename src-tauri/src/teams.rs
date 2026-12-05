@@ -1490,6 +1490,26 @@ impl Teams {
         self.join_by(&link, name).await
     }
 
+    /// Paired as `pair_join`, then reaching the server by `via` alone (a relay the test cuts): the link names the
+    /// server where the team was made.
+    #[cfg(test)]
+    pub(crate) async fn pair_join_via(
+        &self,
+        server: &str,
+        code: &str,
+        name: &str,
+        via: &str,
+    ) -> Result<TeamView, String> {
+        let (base, _) = address(server)?;
+        let code = PairCode::parse(code).map_err(|_| "code".to_string())?;
+        let transport = self.transport(&base)?;
+        let mut link = escouade_team::pairing::fetch_link(&*transport, &code, PAIR_WAIT)
+            .await
+            .map_err(|e| say(&e))?;
+        link.server = via.to_string();
+        self.join_by(&link, name).await
+    }
+
     // === Recovery ===
 
     /// The holder of the recovery key brings the team back on this device (every administrator lost theirs): the

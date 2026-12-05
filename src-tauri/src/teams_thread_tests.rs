@@ -65,6 +65,7 @@ fn thread() -> View {
                 Body::State {
                     state: "held".into(),
                     text: "tourne sur build-1".into(),
+                    seen: None,
                 },
             ),
             say(3, BOB, "member", "Bob", "relance DEM-4"),
@@ -115,6 +116,7 @@ fn thread() -> View {
                 Body::State {
                     state: "held".into(),
                     text: "tourne sur build-1".into(),
+                    seen: None,
                 },
             ),
         ],

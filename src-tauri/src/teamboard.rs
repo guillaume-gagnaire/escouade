@@ -174,6 +174,7 @@ pub fn holder_of(
         until: claim.until * 1000,
         interrupted: claim.until <= now,
         unreachable_min: (silent > UNREACHABLE_AFTER_S).then_some((silent / 60) as u32),
+        machine: false,
     })
 }
 
@@ -276,6 +277,12 @@ pub fn start_refusal(t: &Ticket) -> Option<String> {
     if h.mine || h.interrupted {
         return None;
     }
+    // Held by the team's machine (OE-6): « pris par l'Overseer d'équipe (machine build-1) ».
+    let who = if h.machine {
+        crate::teamcohabit::overseer_name(&h.name, crate::i18n::ui())
+    } else {
+        h.name.clone()
+    };
     Some(refusal(
         &t.key,
         &TeamError::Client(ClientError::Claim {
@@ -292,7 +299,7 @@ pub fn start_refusal(t: &Ticket) -> Option<String> {
                 handed_by: None,
             }),
         }),
-        Some(&h.name),
+        Some(&who),
     ))
 }
 
@@ -1359,10 +1366,10 @@ async fn board_in_step(
             }
             let holder = holder.map(|mut h| {
                 if let Some(d) = object_of(&h.device) {
-                    h.member = team
-                        .member_of(&DeviceId(d.0))
-                        .map(|m| hex::encode(m.0))
-                        .unwrap_or_default();
+                    let member = team.member_of(&DeviceId(d.0));
+                    h.member = member.map(|m| hex::encode(m.0)).unwrap_or_default();
+                    // A machine of the team (OE-6): its member under the role of service.
+                    h.machine = member.is_some_and(|m| team.is_machine(&m));
                 }
                 h
             });

@@ -606,7 +606,11 @@ impl Core {
             }
         };
         drop(team);
-        let holder = holder_of(&answer.claim, answer.now, &me, Some(target.name.clone()));
+        let holder =
+            holder_of(&answer.claim, answer.now, &me, Some(target.name.clone())).map(|mut h| {
+                h.machine = target.machine;
+                h
+            });
         let handoff = TeamHandoff {
             object: hex::encode(object.0),
             from_name: my_name,

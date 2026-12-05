@@ -197,6 +197,18 @@ pub(crate) async fn server() -> (
     tokio::task::JoinHandle<()>,
     tempfile::TempDir,
 ) {
+    server_with(|_| {}).await
+}
+
+/// The team's server, its configuration changed by `change` first (a lease of seconds, OE-6).
+pub(crate) async fn server_with(
+    change: impl FnOnce(&mut escouade_team_server::config::Config),
+) -> (
+    Arc<escouade_team_server::Server>,
+    String,
+    tokio::task::JoinHandle<()>,
+    tempfile::TempDir,
+) {
     let dir = tempfile::tempdir().unwrap();
     let mut config = escouade_team_server::config::Config::in_folder(dir.path().join("server"));
     // Every machine of a test is on 127.0.0.1: they share one bucket of the address, where real members have one each.
@@ -208,6 +220,7 @@ pub(crate) async fn server() -> (
         per_second: 1000.0,
         burst: 4000.0,
     };
+    change(&mut config);
     let server = Arc::new(escouade_team_server::Server::open(config).await.unwrap());
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
@@ -219,14 +232,14 @@ pub(crate) async fn server() -> (
 }
 
 /// A TCP relay before the server: cut, the server cannot be reached (its connections too).
-struct Relay {
+pub(crate) struct Relay {
     addr: std::net::SocketAddr,
     on: Arc<std::sync::atomic::AtomicBool>,
     conns: Arc<parking_lot::Mutex<Vec<tokio::task::JoinHandle<()>>>>,
 }
 
 impl Relay {
-    async fn to(target: &str) -> Relay {
+    pub(crate) async fn to(target: &str) -> Relay {
         let target: std::net::SocketAddr = target.parse().unwrap();
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
@@ -248,11 +261,11 @@ impl Relay {
         Relay { addr, on, conns }
     }
 
-    fn host(&self) -> String {
+    pub(crate) fn host(&self) -> String {
         format!("127.0.0.1:{}", self.addr.port())
     }
 
-    fn cut(&self) {
+    pub(crate) fn cut(&self) {
         self.on.store(false, std::sync::atomic::Ordering::Release);
         for c in self.conns.lock().drain(..) {
             c.abort();
