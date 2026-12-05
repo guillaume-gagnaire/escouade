@@ -467,6 +467,9 @@ escouade_command::commands! {
         // « Mettre à jour le serveur » (ESC-702): the server's own update, a computer's alone.
         commands::server_update_state,
         commands::server_update_start,
+        // The server without a terminal (ESC-1): its state and the end of its log, a computer's alone.
+        commands::server_overview,
+        commands::server_logs,
         commands::phone_pair_qr,
         // Réglages › Téléphone (ESC-567): the phone's tunnel of this core, a server's from its space's settings.
         commands::phone_status,

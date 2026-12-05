@@ -107,15 +107,26 @@ describe('« Mettre à jour le serveur » on the refusal of the versions', () =>
     const backend = fakeBackend();
     const write = vi.fn(async () => {});
     Object.defineProperty(navigator, 'clipboard', { value: { writeText: write }, configurable: true });
-    const command = 'docker pull ghcr.io/guillaume-gagnaire/escouade/escouade-server:2.3.2 && docker compose up -d';
+    const command = 'docker compose pull && docker compose up -d';
     refusedFor({ how: 'image', command });
     render(ServerScreen);
-    expect(screen.getByTestId('update-server')).toHaveTextContent('Dans l’image Docker, rien n’est remplacé');
+    expect(screen.getByTestId('update-server')).toHaveTextContent('La mise à jour est une nouvelle image. Sur l’hôte');
     expect(screen.getByText(command)).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Mettre à jour le serveur' })).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'Copier la commande' }));
     expect(write).toHaveBeenCalledWith(command);
     expect(backend.called('server_update_ask')).toHaveLength(0);
+  });
+
+  it('on Coolify, says its button and no command', () => {
+    fakeBackend();
+    refusedFor({ how: 'coolify', command: 'docker compose pull && docker compose up -d' });
+    render(ServerScreen);
+    expect(screen.getByTestId('update-server-image')).toHaveTextContent(
+      'La mise à jour est une nouvelle image. Dans Coolify : la ressource › Advanced › Pull Latest Images & Restart.',
+    );
+    expect(screen.queryByRole('button', { name: 'Copier la commande' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Mettre à jour le serveur' })).toBeNull();
   });
 
   it('speaks English too', () => {
@@ -189,12 +200,26 @@ describe('Réglages › Général on a server: the server’s own updates', () =
       phase: 'image',
       image: true,
       installs: false,
-      command: 'docker pull ghcr.io/guillaume-gagnaire/escouade/escouade-server:2.3.1 && docker compose up -d',
+      command: 'docker compose pull && docker compose up -d',
     });
     render(SettingsModal, { page: 'general' });
     const again = await screen.findByTestId('server-updates');
     await vi.waitFor(() => expect(again).toHaveTextContent('Une nouvelle image existe : 2.3.1'));
-    expect(again).toHaveTextContent('docker pull ghcr.io/guillaume-gagnaire/escouade/escouade-server:2.3.1');
+    expect(again).toHaveTextContent('docker compose pull && docker compose up -d');
     expect(within(again).queryByRole('button', { name: 'Mettre à jour le serveur' })).toBeNull();
+    // On Coolify (ESC-1): its button, no command that would not run there.
+    cleanup();
+    now = state({
+      phase: 'image',
+      image: true,
+      installs: false,
+      platform: 'coolify',
+      command: 'docker compose pull && docker compose up -d',
+    });
+    render(SettingsModal, { page: 'general' });
+    const coolify = await screen.findByTestId('server-updates');
+    await vi.waitFor(() => expect(coolify).toHaveTextContent('Dans Coolify : la ressource › Advanced › Pull Latest Images & Restart.'));
+    expect(coolify).not.toHaveTextContent('docker compose pull');
+    expect(within(coolify).getByTestId('server-update-coolify')).toHaveTextContent('Le volume reste');
   });
 });

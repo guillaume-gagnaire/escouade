@@ -1286,8 +1286,9 @@ pub fn clip_title(title: &str) -> String {
     words.join(" ").chars().take(120).collect()
 }
 
-/// A page's storage, its project's: a folder (Windows, Linux), a data store (macOS 14 and later),
-/// a private session before (WKWebView has no folder of its own to give it there).
+/// A page's storage, its project's: a folder (Windows, Linux), a data store (macOS 14 and later: Tauri's
+/// `profile_identifier` since 2.13, the same `WKWebsiteDataStore` as `data_store_identifier` before), a private
+/// session before (WKWebView has no folder of its own to give it there).
 #[cfg(feature = "desktop")]
 fn with_store<R: Runtime>(
     b: WebviewBuilder<R>,
@@ -1302,7 +1303,7 @@ fn with_store<R: Runtime>(
             _ => 0,
         };
         if major >= 14 {
-            b.data_store_identifier(store_id(project_id))
+            b.profile_identifier(store_id(project_id))
         } else {
             b.incognito(true)
         }
@@ -1358,73 +1359,9 @@ pub(crate) fn set_bounds<R: Runtime>(webview: &tauri::Webview<R>, b: Bounds) -> 
     webview
         .set_size(LogicalSize::new(b.width, b.height))
         .map_err(|e| e.to_string())?;
-    // WebKitGTK: Tauri 2.12 packs a window's child webviews in a `GtkBox`, one after the other, and
-    // only allocates a size once: a page there can neither be placed nor narrowed, and a size
-    // requested of it grows the window (seen by `devpage_probe`). It goes into a `gtk::Layout`
-    // that takes the place of the window's own webview in the box, and is placed there.
-    #[cfg(target_os = "linux")]
-    {
-        let (x, y) = (b.x.round() as i32, b.y.round() as i32);
-        let (w, h) = (
-            b.width.round().max(1.0) as i32,
-            b.height.round().max(1.0) as i32,
-        );
-        webview
-            .with_webview(move |platform| {
-                use gtk::prelude::*;
-                let view = platform.inner();
-                if let Some(layout) = gtk_layout_of(view.upcast_ref()) {
-                    view.set_size_request(w, h);
-                    layout.move_(&view, x, y);
-                }
-            })
-            .map_err(|e| e.to_string())?;
-    }
+    // WebKitGTK: since Tauri 2.13, a window's child webviews are in a `gtk::Fixed` that places them at
+    // their bounds (Tauri 2.12 stacked them in a `GtkBox`: Escouade moved them into a `gtk::Layout` of its own).
     Ok(())
-}
-
-/// The `gtk::Layout` `view` is placed in: made the first time, in the place of the window's own
-/// webview in its `GtkBox` (which then follows the size the layout is given), `view` moved in.
-/// A layout asks the window for no size: the window still shrinks as the user wants.
-#[cfg(target_os = "linux")]
-#[cfg(feature = "desktop")]
-fn gtk_layout_of(view: &gtk::Widget) -> Option<gtk::Layout> {
-    use gtk::prelude::*;
-    let parent = view.parent()?;
-    if let Ok(layout) = parent.clone().downcast::<gtk::Layout>() {
-        return Some(layout);
-    }
-    let boxed = parent.downcast::<gtk::Box>().ok()?;
-    let children = boxed.children();
-    let layout = match children
-        .iter()
-        .find_map(|c| c.clone().downcast::<gtk::Layout>().ok())
-    {
-        Some(layout) => layout,
-        None => {
-            // The window's own webview: the first child that is not this page.
-            let own = children.iter().find(|c| *c != view)?.clone();
-            let layout = gtk::Layout::new(None::<&gtk::Adjustment>, None::<&gtk::Adjustment>);
-            boxed.remove(&own);
-            boxed.pack_start(&layout, true, true, 0);
-            boxed.reorder_child(&layout, 0);
-            layout.put(&own, 0, 0);
-            let follow = own.clone();
-            layout.connect_size_allocate(move |_, room| {
-                if follow.allocated_width() != room.width()
-                    || follow.allocated_height() != room.height()
-                {
-                    follow.set_size_request(room.width(), room.height());
-                }
-            });
-            layout.show_all();
-            layout
-        }
-    };
-    boxed.remove(view);
-    layout.put(view, 0, 0);
-    view.show();
-    Some(layout)
 }
 
 /// The page `agent_id` in the window: placed at `bounds` and shown, or hidden. `placement`: where

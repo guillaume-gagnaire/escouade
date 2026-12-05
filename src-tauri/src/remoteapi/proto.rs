@@ -400,11 +400,19 @@ pub fn channel_json(channel: u32, json: &str) -> String {
 
 /// How a server is put at a client's version (ESC-515): `command`, `escouade-server update --to <version>` run on the
 /// server (it checks the signature and waits for the turns), or `image`, a new image of the container (the server
-/// never changes itself there), and what to run.
+/// never changes itself there), and what to run; `coolify` (ESC-1), a new image that Coolify's button pulls.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ServerUpdate {
     pub how: String,
     pub command: String,
+}
+
+/// Where a server of the image runs, when it can tell (ESC-1): the shortest gesture of a new image is that platform's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Platform {
+    /// Coolify: Advanced › Pull Latest Images & Restart.
+    Coolify,
 }
 
 /// The image of the server (`deploy/Dockerfile`, published by the Release).
@@ -419,8 +427,11 @@ pub fn server_update(client: &str, in_image: bool) -> ServerUpdate {
         .collect();
     if in_image {
         ServerUpdate {
-            how: "image".into(),
-            command: format!("docker pull {SERVER_IMAGE}:{version} && docker compose up -d"),
+            how: match crate::server::admin::platform() {
+                Some(Platform::Coolify) => "coolify".into(),
+                None => "image".into(),
+            },
+            command: crate::server::autoupdate::image_command(),
         }
     } else {
         ServerUpdate {

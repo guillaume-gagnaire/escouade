@@ -43,7 +43,8 @@ export interface ServerInfo {
 
 /** How to put a server at the client's version (`remoteapi::proto::ServerUpdate`, ESC-515). */
 export interface ServerUpdate {
-  how: 'command' | 'image';
+  /** `coolify` (ESC-1): a new image too, that Coolify's button pulls; no command. */
+  how: 'command' | 'image' | 'coolify';
   command: string;
 }
 

@@ -119,7 +119,11 @@ export default {
     none: 'Aucun appareil appairé.',
     pairTitle: 'Appairer un appareil',
     pairText:
-      'Un poste : « Créer un code » (10 minutes, un seul appareil), à donner à « Se connecter à un serveur ». Un téléphone : son QR code. Sur le serveur, escouade-server pair (--qr) fait de même. Un téléphone appairé n’en crée jamais : il n’a pas cette portée.',
+      'Un poste : un code de 10 minutes, à taper dans « Se connecter à un serveur ». Un téléphone : son QR code. Un téléphone appairé n’en crée jamais.',
+    // ESC-1 : le code se crée après confirmation, et se journalise.
+    makeCodeTitle: 'Créer un code d’appairage ?',
+    makeCodeText: 'Valable 10 minutes, pour un seul appareil. Il remplace le code qui attend.',
+    makeCodeConfirm: 'Créer',
     phoneTitle: 'Appairer un téléphone',
     makeCode: 'Créer un code',
     code: 'Code : {code} · valable jusqu’à {time}',
@@ -129,6 +133,33 @@ export default {
     scopePhoneDesc:
       'La boîte « À toi », les réponses, les conversations et le Kanban : ni terminal, ni fichiers, ni secrets, ni plugins, ni appareils, ni réseau',
     unavailable: 'Les appareils se lisent sur un serveur : va sur l’espace d’un serveur.',
+  },
+  // Réglages › Général d'un serveur (ESC-1) : son état et la fin de son journal, sans terminal.
+  state: {
+    title: 'État de {name}',
+    since: 'En marche depuis le {date}',
+    api: 'API : {api}',
+    by: 'Lancé par',
+    byCoolify: 'Coolify (Docker)',
+    byDocker: 'Docker',
+    bySystemd: 'systemd',
+    byHand: 'À la main',
+    turns: { one: '{count} agent en plein tour', other: '{count} agents en plein tour' },
+    rest: 'Au repos',
+    devices: { one: '{count} appareil appairé', other: '{count} appareils appairés' },
+    seeDevices: 'Voir',
+    data: 'Données : {data}',
+    failed: 'État illisible : {error}',
+  },
+  logs: {
+    title: 'Journal de {name}',
+    note: 'Les {count} dernières lignes.',
+    more: 'Plus de lignes',
+    refresh: 'Rafraîchir',
+    copy: 'Copier',
+    copied: 'Copié',
+    empty: 'Journal vide.',
+    failed: 'Journal illisible : {error}',
   },
   // Réglages › Général d'un serveur (ESC-702) : la mise à jour du serveur, la sienne, pas celle de ce poste.
   update: {
@@ -148,7 +179,10 @@ export default {
     readyWaits: 'Le serveur redémarre dès qu’il est au repos ; il attend : {why}.',
     restarting: 'Le serveur redémarre en {version}…',
     image: 'Une nouvelle image existe : {version}',
-    imageDesc: 'Dans l’image Docker, rien n’est remplacé. Sur le serveur :',
+    imageDesc: 'Rien n’est remplacé dans le conteneur. Sur l’hôte, dans le dossier du Compose :',
+    // ESC-1 : sur Coolify, son bouton tire l'image de l'étiquette du Compose (2.3, beta).
+    coolify: 'Dans Coolify : la ressource › Advanced › Pull Latest Images & Restart.',
+    coolifyDesc: 'Le volume reste ; les agents reprennent leurs sessions.',
     failed: 'La dernière tentative a échoué : {error}',
     asked: 'Mise à jour vers {version} demandée : le serveur la pose, puis redémarre au repos.',
     auto: 'Mettre le serveur à jour automatiquement',

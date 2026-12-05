@@ -8672,15 +8672,71 @@ fn revoker(devices: &crate::remoteapi::devices::Devices) -> String {
 /// two seconds. Who asked is the caller (`revoker`). False when there was none.
 #[tauri::command(async)]
 pub fn remote_device_revoke(core: CoreState, id: String) -> Res<bool> {
-    computer_caller(&core)?;
+    admin_caller(&core, "remote_device_revoke")?;
     let devices = crate::remoteapi::devices::Devices::load(&core.data, core.secrets.clone());
     let by = revoker(&devices);
+    let name = devices.get(&id).map(|d| d.name);
     let revoked = devices.revoke_by(&id, Some(&by)).map_err(err)?;
     // Its phone's peer goes at once (ESC-570), not at the tunnel's next look.
     if revoked {
         core.phone.drop_revoked();
+        crate::server::admin::journal(
+            core.data.root(),
+            "revoke",
+            &by,
+            serde_json::json!({ "device": id, "name": name }),
+        );
     }
     Ok(revoked)
+}
+
+/// Who asks a gesture of the server's administration (ESC-1): the window, or a device of the scope `computer`, by its
+/// name. Any other is refused, the refusal journaled (`server::admin`) with the command it asked.
+fn admin_caller(core: &crate::core::Core, command: &str) -> Res<String> {
+    let Some(id) = crate::remoteapi::current_device() else {
+        return Ok(tr!("la fenêtre d’Escouade", "Escouade’s window"));
+    };
+    let devices = crate::remoteapi::devices::Devices::load(&core.data, core.secrets.clone());
+    match devices.get(&id) {
+        Some(d) if d.scope == crate::remoteapi::Scope::Computer => Ok(d.name),
+        other => {
+            let who = other.map(|d| d.name).unwrap_or(id);
+            crate::server::admin::journal(
+                core.data.root(),
+                "refused",
+                &who,
+                serde_json::json!({ "command": command }),
+            );
+            Err(tr!(
+                "Seul un poste appairé administre le serveur : pas un téléphone.",
+                "Only a paired computer administers the server: not a phone."
+            ))
+        }
+    }
+}
+
+/// The server's state (ESC-1, Réglages › Général of a server's space): its version, since when it runs, where its API
+/// listens, what runs it (Docker, Coolify, systemd), its agents in a turn, its devices. None from a core that is not a
+/// server's. A computer's alone.
+#[tauri::command(async)]
+pub fn server_overview(core: CoreState) -> Res<Option<crate::server::admin::Overview>> {
+    admin_caller(&core, "server_overview")?;
+    let devices = crate::remoteapi::devices::Devices::load(&core.data, core.secrets.clone());
+    Ok(crate::server::admin::overview(
+        &core.data,
+        devices.list().len(),
+    ))
+}
+
+/// The end of the server's log (ESC-1): its last `lines` (200 by default, 1000 at most), the oldest first. A
+/// computer's alone: the log names devices and projects.
+#[tauri::command(async)]
+pub fn server_logs(core: CoreState, lines: Option<usize>) -> Res<crate::server::admin::Logs> {
+    admin_caller(&core, "server_logs")?;
+    Ok(crate::server::admin::logs(
+        core.data.root(),
+        lines.unwrap_or(200),
+    ))
 }
 
 /// Where the server's own update stands (ESC-702, Réglages › Général of a server's space): its version, the version
@@ -8807,13 +8863,20 @@ fn computer_caller(core: &crate::core::Core) -> Res<()> {
 
 #[tauri::command(async)]
 pub fn remote_pair_code(core: CoreState) -> Res<PairCode> {
-    computer_caller(&core)?;
+    let who = admin_caller(&core, "remote_pair_code")?;
     let code = crate::remoteapi::pairing::create_by(
         &core.data,
         crate::model::now_ms(),
         crate::remoteapi::current_device().as_deref(),
     )
     .map_err(err)?;
+    // Never the code: who made one, and until when it holds.
+    crate::server::admin::journal(
+        core.data.root(),
+        "pair-code",
+        &who,
+        serde_json::json!({ "expiresAt": code.expires_at }),
+    );
     Ok(PairCode {
         code: code.text,
         expires_at: code.expires_at,

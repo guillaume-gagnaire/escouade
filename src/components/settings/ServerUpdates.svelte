@@ -22,6 +22,8 @@
     image: boolean;
     installs: boolean;
     command?: string;
+    /** `coolify` when Coolify runs the container (ESC-1): its button takes the new image. */
+    platform?: 'coolify';
     error?: string;
     busy?: string;
   }
@@ -114,8 +116,13 @@
 <Group title={t('spaces.update.title', { name })} data-testid="server-updates" data-phase={info?.phase ?? ''}>
   <Row label={t('spaces.update.version', { version: info?.version ?? '…' })} desc={line} />
   {#if info?.phase === 'image' && info.available}
-    <Row label={t('spaces.update.image', { version: info.available })} desc={t('spaces.update.imageDesc')}>
-      {#snippet extra()}{#if info?.command}{@render command(info.command)}{/if}{/snippet}
+    {@const coolify = info.platform === 'coolify'}
+    <Row
+      label={t('spaces.update.image', { version: info.available })}
+      desc={coolify ? t('spaces.update.coolify') : t('spaces.update.imageDesc')}
+    >
+      {#snippet extra()}{#if coolify}<span class="ok" data-testid="server-update-coolify">{t('spaces.update.coolifyDesc')}</span
+          >{:else if info?.command}{@render command(info.command)}{/if}{/snippet}
     </Row>
   {:else if info?.phase === 'ready' && info.available}
     <Row

@@ -8,7 +8,7 @@ The app comes first as a closed test on Google Play and in TestFlight, then on b
 
 ## Pairing it
 
-1. On your computer: Settings › Phone, turn on “Access from the phone”, then “Pair a phone” shows a QR code. On a server: `escouade-server pair --qr`.
+1. On your computer: Settings › Phone, turn on “Access from the phone”, then “Pair a phone” shows a QR code. On a server: its space’s Settings › Devices › “Pair a phone” (or `escouade-server pair --qr`).
 2. In the app: “Scan the QR code”, or type the 8-character code beside it with the space’s address.
 3. Give this phone a name, then “Pair this phone”.
 
@@ -43,7 +43,7 @@ At pairing, the app offers notifications. Their text is sealed by your computer 
 Your server can serve the app itself, as a page to install: no store, the same tabs.
 
 1. Start the server with its page: `escouade-server --browser` (or `ESCOUADE_SERVER_BROWSER=1`), behind an https proxy declared by `--allow-host escouade.example.com`.
-2. On the phone, open `https://escouade.example.com/m/` and type the code of `escouade-server pair`. The browser keeps a key no page can read, never a token; the device has a phone’s scope.
+2. On the phone, open `https://escouade.example.com/m/` and type a code: Settings › Devices › “Create a code” from a paired computer, or `escouade-server pair`. The browser keeps a key no page can read, never a token; the device has a phone’s scope.
 3. Install it: “Install the app” on Android; on iOS, Share › Add to Home Screen.
 
 It opens offline and says “Offline”, with the last known state, read only. Each answer that makes an agent act asks for the phone’s lock (WebAuthn: the fingerprint, the face or the code). Through an SSH tunnel, open `http://localhost:8765/m/`, not `127.0.0.1`: the lock needs a name, not an IP address.

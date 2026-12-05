@@ -3,8 +3,8 @@
 // server's own updates (its version, 9.9.9 found, its command, its two switches), never this computer's. The server then
 // started again at an older version (ESCOUADE_SERVER_TEST_VERSION, debug builds only): the whole space says both versions,
 // « Mettre à jour le serveur » asks it after a confirmation, through the tunnel, by this computer's token; the server
-// (under Windows, without systemd) refuses and says why, once. In the image (ESCOUADE_SERVER_IMAGE), the `docker pull`
-// to copy, no button. At both sizes and at 1028 × 779 (ESCOUADE_E2E_VIEWPORT).
+// (under Windows, without systemd) refuses and says why, once. In the image (ESCOUADE_SERVER_IMAGE), the `docker compose
+// pull` to copy, no button; on Coolify (ESCOUADE_SERVER_PLATFORM, ESC-1), its button and no command. At both sizes and at 1028 × 779 (ESCOUADE_E2E_VIEWPORT).
 //
 // With ESCOUADE_E2E_SHOTS=<folder>, the screens are captured there, dark and light, at the window's size.
 
@@ -127,11 +127,32 @@ test('the server’s update: its state on its space, then « Mettre à jour le s
   // by its own « Réessayer », until the server's refusal of the versions comes back.
   await expect(async () => {
     await screen.getByRole('button', { name: 'Réessayer' }).first().click();
-    await expect(page.getByTestId('update-server')).toContainText('Dans l’image Docker, rien n’est remplacé', { timeout: 10_000 });
+    await expect(page.getByTestId('update-server')).toContainText('La mise à jour est une nouvelle image', { timeout: 10_000 });
   }).toPass({ timeout: 90_000 });
   expect(image.log()).toContain('refused a connection (version)');
-  await expect(page.getByTestId('update-server')).toContainText('docker pull ghcr.io/guillaume-gagnaire/escouade/escouade-server:');
+  // The Compose's tag pulled again (ESC-1), never an exact version the tag would not follow.
+  await expect(page.getByTestId('update-server')).toContainText('docker compose pull && docker compose up -d');
   await expect(page.getByTestId('update-server').getByRole('button', { name: 'Mettre à jour le serveur' })).toHaveCount(0);
   await shot(page, 'maj-serveur-image');
   await image.stop();
+
+  // On Coolify (ESC-1): its button, no command that would not run on its host.
+  const coolify = await startBareServer(
+    ssh.program,
+    ssh.server.data,
+    { ...ssh.env, ESCOUADE_SERVER_TEST_VERSION: '2.2.0', ESCOUADE_SERVER_IMAGE: '1', ESCOUADE_SERVER_PLATFORM: 'coolify' },
+    ssh.server.port,
+  );
+  await expect(async () => {
+    await screen.getByRole('button', { name: 'Réessayer' }).first().click();
+    await expect(page.getByTestId('update-server-image')).toContainText(
+      'Dans Coolify : la ressource › Advanced › Pull Latest Images & Restart.',
+      {
+        timeout: 10_000,
+      },
+    );
+  }).toPass({ timeout: 90_000 });
+  await expect(page.getByTestId('update-server')).not.toContainText('docker compose pull');
+  await shot(page, 'maj-serveur-coolify');
+  await coolify.stop();
 });

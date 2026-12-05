@@ -226,13 +226,13 @@ libc = "0.2"
 [target.'cfg(target_os = "linux")'.dependencies]
 # The image of a paste, which WebKitGTK does not give the page: read from GTK's clipboard (the one
 # Tauri's windows already run on).
-gtk = { version = "0.18", optional = true }
+gtk = { version = "0.19", optional = true }
 # The end of the page's process (`pagecrash`), on the WebView wry makes: its version.
-webkit2gtk = { version = "2.0", features = ["v2_22"], optional = true }
+webkit2gtk = { version = "3", features = ["v2_22"], optional = true }
 # The read bridge of the browsers (`browserread`, ESC-668): the result of a script in Escouade's world
 # (JavaScriptCore's value) and a capture cut and written in PNG (cairo), in the versions wry uses.
-javascriptcore-rs = { version = "=1.1.2", optional = true }
-cairo-rs = { version = "0.18", features = ["png"], optional = true }
+javascriptcore-rs = { version = "2", optional = true }
+cairo-rs = { version = "0.22", features = ["png"], optional = true }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 tauri-plugin-notification = { version = "2", optional = true }
@@ -374,7 +374,7 @@ escouade-model = { path = "../crates/escouade-model", features = ["testing"] }
 # The harnesses as the tests have them: no program of the machine found, no keychain read (`locate`, `signin`).
 escouade-engines = { path = "../crates/escouade-engines", features = ["testing"] }
 # The modules and the archives the tests of the plugins make by hand (those that stay here: a `core`, the fake services).
-wasmtime = { version = "=50.0.3", default-features = false, features = ["cranelift", "runtime", "std", "parallel-compilation", "call-hook"] }
+wasmtime = { version = "=51.0.1", default-features = false, features = ["cranelift", "runtime", "std", "parallel-compilation", "call-hook"] }
 # The host as the tests start it (the secrets in memory, the runtime of the workspace's plugins, the fake isola).
 escouade-plugins = { path = "../crates/escouade-plugins", features = ["testing"] }
 # The hosts and the sources as the tests have them (the secrets in memory, the fake services, a host served by its plugin).

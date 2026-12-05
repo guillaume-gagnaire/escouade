@@ -71,7 +71,7 @@ Un plantage (un signal, une panique) reste une panne, relancée. Relancer un 2 o
 
 ## L'appairage d'un appareil
 
-1. Sur le serveur : `escouade-server pair` affiche un code, par exemple `8NUC-W6HS`, valable **une fois** et **10 minutes**. Un nouveau `pair` remplace le code précédent. Le client peut aussi le lancer lui-même par SSH (« le lancer d'ici par SSH »).
+1. Sur le serveur : `escouade-server pair` affiche un code, par exemple `8NUC-W6HS`, valable **une fois** et **10 minutes**. Un nouveau `pair` remplace le code précédent. Le client peut aussi le lancer lui-même par SSH (« le lancer d'ici par SSH »). Depuis un poste déjà appairé, Réglages › Appareils de l'espace « Créer un code » fait de même, après une confirmation (ESC-1) : c'est le chemin d'un deuxième appareil, sans terminal.
 2. Dans le client, l'utilisateur donne ce code et un nom pour l'appareil (« Portable du bureau »).
 3. Le client l'envoie à l'API **à la place de la poignée de main**. Le serveur répond le **jeton d'appareil**, donné une seule fois, que le client garde et redonne à chaque connexion.
 
@@ -88,7 +88,7 @@ Le code est comparé **en temps constant**. Un code refusé compte comme une poi
 
 ## Les appareils révoqués
 
-Un appareil révoqué (par `escouade-server devices revoke`, ou à sa propre demande quand il retire le serveur) laisse une trace : son nom, la date, qui l'a révoqué et l'empreinte de son jeton, jamais le jeton ; les 32 derniers sont gardés. Un client qui présente encore ce jeton est refusé avec ces informations, pour dire « Ce poste n'est plus appairé », quand et depuis où. L'appareil d'un navigateur, qui n'a pas de jeton, laisse la même trace, gardée par son id : la page qui se présente encore le dit et revient à l'appairage.
+Un appareil révoqué (par Réglages › Appareils d'un poste appairé, après une confirmation, par `escouade-server devices revoke`, ou à sa propre demande quand il retire le serveur) laisse une trace : son nom, la date, qui l'a révoqué et l'empreinte de son jeton, jamais le jeton ; les 32 derniers sont gardés. Un client qui présente encore ce jeton est refusé avec ces informations, pour dire « Ce poste n'est plus appairé », quand et depuis où. L'appareil d'un navigateur, qui n'a pas de jeton, laisse la même trace, gardée par son id : la page qui se présente encore le dit et revient à l'appairage.
 
 ## Les secrets sur un serveur
 
@@ -168,7 +168,7 @@ Le serveur se met à jour **tout seul**, par les fonctions mêmes de `escouade-s
 - **Ce qu'il fait** d'une version de son canal plus récente que lui, sous systemd sous Linux et l'automatique allumé : il la télécharge, vérifie sa signature, la pose, puis attend **le repos** (aucun tour, aucune question, aucune tâche de fond, aucun lancement, aucun terminal servi depuis 5 minutes, ce qui retient le redémarrage de l'app) ; au repos, il note le redémarrage (`server-update.json`), s'arrête comme à SIGTERM (les agents reprennent leurs sessions) et systemd le relance. Au démarrage suivant, il dit qu'il a redémarré sur la nouvelle version ; s'il est encore à l'ancienne, il dit que la version n'a pas pris et ne la réessaie plus de lui-même (pas de boucle de redémarrages).
 - **Jamais plus ancien** que lui : une version publiée plus ancienne vaut « rien de plus récent ». **Une archive dont la signature ne tient pas** ne change rien et n'est plus jamais retéléchargée d'elle-même.
 - **L'automatique éteint, sans systemd, ou hors de Linux** : il dit la version trouvée et la commande (`escouade-server update --to X.Y.Z`), ne pose rien.
-- **Dans l'image**, rien n'est remplacé : il dit qu'une nouvelle image existe, avec la commande `docker pull ghcr.io/…/escouade-server:<version> && docker compose up -d`, dans son journal, dans `server-status.json` et au client.
+- **Dans l'image**, rien n'est remplacé : il dit qu'une nouvelle image existe, avec la commande `docker compose pull && docker compose up -d` (l'étiquette du Compose, `2.3` ou `beta`, reprise), dans son journal, dans `server-status.json` et au client. **Sur Coolify** (`ESCOUADE_SERVER_PLATFORM=coolify` du Compose d'Escouade, ou une variable `COOLIFY_*`), il dit son bouton à la place : la ressource › Advanced › Pull Latest Images & Restart (ESC-1).
 - **Le journal** dit chaque version trouvée, vérifiée, posée, l'attente du repos et ce qui le retient, l'arrêt pour la mise à jour et le redémarrage, et chaque refus avec sa raison (une version plus ancienne, une signature refusée, un téléchargement ou une pose ratés, une version qui n'a pas pris), une fois par version.
 
 ## « Mettre à jour le serveur » (ESC-702)
@@ -176,7 +176,7 @@ Le serveur se met à jour **tout seul**, par les fonctions mêmes de `escouade-s
 - **Sur le refus de version**, quand c'est le serveur à mettre à jour (voir *L'API distante*, `serverUpdate`), l'espace du serveur dit sa version et celle du poste, et offre **« Mettre à jour le serveur »**. Après une confirmation qui dit ce qui suit (le téléchargement, la signature, le redémarrage au repos, aucun agent coupé), le poste le demande au serveur par son jeton, à la place de la poignée de main ; le serveur se met à la version du poste, jamais plus ancienne que la sienne, par la mise à jour automatique (même s'il a l'automatique éteint), puis redémarre au repos. L'espace dit que c'est demandé et retente la connexion toutes les 30 secondes. La commande à lancer à la main sur le serveur reste affichée, à copier, avec « Réessayer ».
 - **Réservée à un poste** : seul un appareil de la portée `computer` (l'administrateur du serveur, qui l'a appairé) le demande ; un téléphone est refusé (`scope`), un jeton inconnu aussi (`token`), sous les stratégies du serveur (`servers.remoteApi`).
 - **Une erreur se dit une fois** (dans l'image, sans systemd, une version plus ancienne, un jeton refusé), avec le bouton pour réessayer à la main : jamais de nouvelle demande d'elle-même.
-- **Dans l'image**, l'écran donne la commande `docker pull` à recopier sur le serveur, sans bouton qui changerait le serveur.
+- **Dans l'image**, l'écran donne la commande `docker compose pull && docker compose up -d` à lancer sur l'hôte, dans le dossier du Compose ; sur Coolify, son bouton (Advanced › Pull Latest Images & Restart), sans commande. Aucun bouton qui changerait le serveur.
 - **Connecté**, Réglages › Général d'un espace de serveur montre **les mises à jour du serveur** à la place de celles du poste : sa version, la version trouvée et où elle en est (posée, en attente du repos et ce qui le retient, en redémarrage, une nouvelle image et sa commande, une erreur), « Mettre à jour le serveur » avec la même confirmation quand une version attend et qu'il peut la poser, et ses deux réglages, sous ses stratégies.
 - **Le téléphone** n'y a pas accès, et sa boîte « À toi » ne dit pas la version du serveur.
 
@@ -199,6 +199,7 @@ Chaque ligne va sur la **sortie standard**, pour le journal de systemd et les lo
 - chaque socket morte remplacée ;
 - chaque appareil appairé, chaque connexion ;
 - chaque étape de sa mise à jour automatique (voir plus haut) et chaque demande d'un administrateur ;
+- chaque code créé et chaque appareil retiré depuis Escouade, et chaque refus d'un appareil qui n'est pas un poste (`server admin: …`, aussi dans `server-admin.jsonl` des données, ESC-1) ;
 - chaque refus et sa raison ;
 - l'arrêt et ce qui l'a demandé.
 
@@ -233,6 +234,32 @@ La page servie est un client comme la fenêtre : elle s'appaire, se connecte, re
 - **« Oublier ce serveur »**, dans Réglages › Serveurs de la page (« Ce navigateur », à la place des serveurs d'un poste) : après confirmation, la page ferme sa connexion, demande au serveur de révoquer l'appareil par une preuve faite pour cela (comme un poste qui retire un serveur), puis efface sa clé et revient à l'appairage (« Ce serveur est oublié »). Si le serveur ne répond pas, la clé est effacée quand même, et la page dit de révoquer l'appareil avec `escouade-server devices revoke`.
 - **Ce qui change de machine** (BC-3) se fait par les moyens du navigateur, décrits dans *Ce qui change de machine*, « Le poste et le navigateur, ligne par ligne » : les fichiers joints par le sélecteur, le glisser-déposer et le collage, ceux d'un agent téléchargés et jamais ouverts, les notifications du navigateur, le presse-papiers au geste. Un lien `http`, `https`, `mailto` ou `tel` s'ouvre dans un nouvel onglet, avec `noopener,noreferrer` (ceux du store, `http` et `https` seuls) ; un autre schéma est refusé et dit. Ce que la page ne fait pas est **refusé et dit**, jamais fait semblant : choisir un chemin de ce poste, les commandes du poste (ses serveurs, sa voix, ses fenêtres). La vue Plugins et le store y sont comme sur le bureau, « Depuis un dossier… » par un dossier du serveur, le mode développement refusé (BC-4, voir *Le store dans l'app*, « Dans le navigateur »). La barre de titre n'a pas les boutons d'une fenêtre (le navigateur garde la sienne), le zoom et le thème sont ceux de la page.
 - **`escouade-server devices`** dit l'appareil d'un navigateur comme tel : « Tablette  (Navigateur · Firefox · 127.0.0.1:8765) », pour savoir lequel révoquer.
+
+## Sans terminal après l'installation (ESC-1)
+
+Le terminal du serveur ne sert qu'à l'installation : l'image ou `install.sh`, le compte du tunnel SSH, le premier code. Ensuite, chaque geste se fait depuis Escouade, sur un poste appairé, dans les réglages de l'espace du serveur.
+
+- **Réservé à un poste** : chaque commande est de la portée `computer` (`remoteapi/list.rs`), vérifiée encore dans la commande ; un téléphone, ou la page d'un navigateur sans cette portée, est refusé, et son refus est journalisé.
+- **Confirmé et journalisé** : chaque geste qui change quelque chose demande une confirmation et va dans le journal du serveur ; les gestes sur les appareils aussi dans `server-admin.jsonl` des données (quand, qui, quoi ; jamais un code).
+- **L'état et le journal** : Réglages › Général de l'espace dit depuis quand le serveur tourne, son API, ce qui le lance (Docker, Coolify, systemd, à la main), ses agents en plein tour, ses appareils, son dossier de données, puis les 200 dernières lignes de son journal (1 000 sur demande), à rafraîchir et à copier.
+
+| Geste au terminal | Dans Escouade | Portée |
+| --- | --- | --- |
+| `pair` (un appareil de plus) | Réglages › Appareils › « Créer un code », confirmé | poste |
+| `pair --qr` | Réglages › Appareils › « Appairer un téléphone » | poste |
+| `devices` | Réglages › Appareils | poste |
+| `devices revoke ID` | Réglages › Appareils › « Retirer », confirmé | poste |
+| `status`, `docker logs`, `journalctl` | Réglages › Général › « État de … », « Journal de … » | poste |
+| `curl … \| bash`, `npm install -g` (un harness) | Réglages › Comptes et harness › « Installer » (ESC-733) | poste |
+| `update` | Réglages › Général › « Mettre à jour le serveur » (ESC-702) | poste |
+| `config automatic`, `config channel` | Réglages › Général, ses deux interrupteurs | poste |
+| `phone on`, `off`, `add`, `remove` | Réglages › Téléphone (ESC-567) | poste |
+| `connector pair`, `connectors`, `connectors remove` | Réglages › Réseau privé (RP-5) | poste |
+| `team audit` | Réglages du projet › Équipe › l'audit (AU-5) | poste |
+| `team pair SERVEUR CODE` | ESC-L767, à la suite | |
+| `team overseer` | ESC-L767, à la suite | |
+
+**Ce qui reste au terminal** : l'installation et le premier code (il faut un premier poste) ; la nouvelle image, qui se tire sur l'hôte (Escouade le dit quand elle sort, avec le geste le plus court : le bouton de Coolify, ou `docker compose pull && docker compose up -d`) ; la sauvegarde du volume, serveur arrêté (ESC-L768, à la suite) ; les lignes `extra_hosts` du Compose (`gate-hosts`), écrites dans le Compose de l'hôte ; `health` (le `HEALTHCHECK` de l'image) et `via` (le `ProxyCommand` des agents), qui ne sont pas des gestes de l'utilisateur.
 
 ## Les harness sur le serveur (ESC-733)
 

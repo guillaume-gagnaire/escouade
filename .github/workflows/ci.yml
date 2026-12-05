@@ -979,6 +979,72 @@ jobs:
             -t escouade-team-server:ci "$RUNNER_TEMP/team-dist"
           sh scripts/team-server-image-test.sh escouade-team-server:ci
 
+  # The browser's client end to end (BC-7, ESC-717, playwright.browser.config.ts, docs/REMOTE.md « Le client navigateur,
+  # BC-7 »): escouade-server without the desktop, built with its page (`ESCOUADE_WEB_DIST=dist-web`) and Claude Code's
+  # module (the fake `claude`'s agents), then the page in Chromium and Firefox at 1440 × 900, 1024 × 728 and 1028 × 779,
+  # each test against a server of its own through a local forward that stands for `ssh -L`. A job of its own, beside the
+  # others: it adds no time to the run's longest job (the Mac's).
+  browser-e2e:
+    name: Browser client (Linux, Chromium and Firefox)
+    needs: escouade-js
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Download escouade-js
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: escouade-js
+          path: src-tauri/escouade-js/target
+
+      - name: System libraries (whisper.cpp's tools; no WebKitGTK, no GTK, no sound)
+        run: sh scripts/linux-deps.sh server
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies, the phone app's too (its PWA is in the page)
+        run: |
+          npm ci
+          npm ci --prefix apps/mobile --no-audit --no-fund
+
+      - name: The page (npm run build:web)
+        run: npm run build:web
+
+      - name: Rust toolchain (pinned in src-tauri/rust-toolchain.toml)
+        working-directory: src-tauri
+        run: rustup toolchain install
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: src-tauri
+          key: browser-e2e
+
+      - name: Build escouade-server with the page, and Claude Code's module
+        run: |
+          sh scripts/plugins-wasm.sh claude
+          (cd src-tauri && ESCOUADE_WEB_DIST=dist-web cargo build --locked -p escouade --bin escouade-server --no-default-features)
+
+      - name: Chromium and Firefox for Playwright
+        run: |
+          sh scripts/linux-deps.sh dns
+          npx playwright install --with-deps chromium firefox
+
+      - name: End-to-end tests of the browser's client
+        run: npm run test:browser
+
+      - name: Upload Playwright traces
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-traces-browser
+          path: test-results/
+          if-no-files-found: ignore
+          retention-days: 7
+
   # The Rust tests built once, as on Windows and macOS: compiling them took 4 min and running them 9 to 13 on one runner
   # of 4 vCPUs (2026-11-10).
   # escouade-connector (RP-6, ESC-602), as the Release builds it: Linux static (musl) and its distroless image tried as a

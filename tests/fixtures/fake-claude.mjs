@@ -2181,6 +2181,10 @@ function startSession() {
       // And a file of no type Escouade opens (ESC-629), which runs nothing either (a `.terminal` is a script since
       // ESC-628): only downloaded and shown in its folder, with why.
       ...(text.includes('[script]') ? [['etude.docx', Buffer.from('PK\x03\x04\x14\x00\x00\x00')]] : []),
+      // « [html] » (ESC-717): a page with a script, which the browser's page downloads and never navigates to.
+      ...(text.includes('[html]')
+        ? [['apercu.html', Buffer.from('<!doctype html><title>Aperçu</title><script>document.title = "ran";</script>\n')]]
+        : []),
     ].map(([name, bytes]) => {
       const file = path.join(dir, name);
       fs.writeFileSync(file, bytes);

@@ -262,8 +262,10 @@ test('two servers as spaces: the switcher of the title bar, « Partout » answer
   const devices = await openSettingsPage(page, 'Appareils');
   await expect(devices.getByTestId('device-row').first()).toContainText('Ce poste');
   await expect(devices.getByTestId('device-scope').first()).toHaveText('Poste');
-  await expect(devices.getByText(/Un poste : « Créer un code » \(10 minutes, un seul appareil\)/)).toBeVisible();
+  await expect(devices.getByText(/Un poste : un code de 10 minutes/)).toBeVisible();
   await devices.getByRole('button', { name: 'Créer un code' }).click();
+  // After a confirmation (ESC-1).
+  await devices.getByRole('alertdialog', { name: 'Créer un code d’appairage ?' }).getByRole('button', { name: 'Créer' }).click();
   await expect(devices.getByTestId('device-code')).toContainText(/Code : [A-Z2-9]{4}-?[A-Z2-9]{4} · valable jusqu’à/);
   await shot(page, 'espaces-appareils');
   await page.keyboard.press('Escape');

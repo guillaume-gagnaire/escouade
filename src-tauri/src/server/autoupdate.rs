@@ -115,6 +115,9 @@ pub struct State {
     /// Why the last try failed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
+    /// `coolify` when Coolify runs its container (ESC-1): « Pull Latest Images & Restart » takes the new image.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub platform: Option<crate::remoteapi::proto::Platform>,
     /// Why a version ready waits (`status::busy_word`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub busy: Option<String>,
@@ -219,12 +222,10 @@ fn periods() -> (Duration, Duration) {
     (FIRST, EVERY)
 }
 
-/// What runs to put a server in the image at `version`.
-pub fn image_command(version: &str) -> String {
-    format!(
-        "docker pull {}:{version} && docker compose up -d",
-        crate::remoteapi::proto::SERVER_IMAGE
-    )
+/// What runs, beside the Compose, to put a server of the image at the version of its tag (`2.3`, `beta`): the tag's new
+/// image pulled, the container made again on the same volume (ESC-1: pulling `:X.Y.Z` left the Compose's tag as it was).
+pub fn image_command() -> String {
+    "docker compose pull && docker compose up -d".to_string()
 }
 
 impl ServerUpdate {
@@ -249,6 +250,11 @@ impl ServerUpdate {
                 image,
                 installs: target.installs && !image,
                 channel: "stable".into(),
+                platform: if image {
+                    super::admin::platform()
+                } else {
+                    None
+                },
                 ..State::default()
             }),
             data,
@@ -317,7 +323,7 @@ impl ServerUpdate {
             bail!(tr!(
                 "dans l’image Docker, la mise à jour est une nouvelle image : « {} ». Rien n’est changé.",
                 "in the Docker image, an update is a new image: “{}”. Nothing is changed.",
-                image_command(version.trim().trim_start_matches('v'))
+                image_command()
             ));
         }
         if !state.installs {
@@ -419,7 +425,7 @@ impl ServerUpdate {
         }
         let state = self.state();
         if state.image {
-            let command = image_command(&target);
+            let command = image_command();
             self.say(
                 Phase::Image,
                 &target,

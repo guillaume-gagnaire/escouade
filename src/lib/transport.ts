@@ -139,7 +139,7 @@ const FINAL = new Set(['token', 'version', 'policy']);
 export function serverUpdateOf(m: Record<string, any>): ServerUpdate | undefined {
   const how = m.serverUpdate?.how;
   const command = m.serverUpdate?.command;
-  if ((how !== 'command' && how !== 'image') || typeof command !== 'string' || !command) return undefined;
+  if ((how !== 'command' && how !== 'image' && how !== 'coolify') || typeof command !== 'string' || !command) return undefined;
   return { how, command };
 }
 

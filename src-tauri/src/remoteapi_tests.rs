@@ -2126,6 +2126,9 @@ fn each_command_has_its_scope_and_a_phone_reaches_none_of_a_computer_s() {
         "phone_pair_qr",
         "remote_devices",
         "remote_device_revoke",
+        // The server's state and the end of its log (ESC-1).
+        "server_overview",
+        "server_logs",
         "phone_status",
         "phone_set",
         "phone_remove",
@@ -4512,6 +4515,103 @@ async fn the_ssh_keys_are_a_computer_s_and_refused_to_a_phone_by_their_scope() {
     assert!(
         journal.contains("\"event\":\"generate\"") && journal.contains("\"event\":\"test\""),
         "{journal}"
+    );
+    h.stop();
+}
+
+// ---------- ESC-1: the server without a terminal ----------
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_server_s_state_and_log_are_a_computer_s_and_its_gestures_are_journaled() {
+    let (_dir, h, api, token) = served("remote-server-admin").await;
+    let root = h.core.data.root().to_path_buf();
+    let journal = crate::server::admin::journal_file(&root);
+    let (pixel, phone_token) = api
+        .devices()
+        .add_as("Pixel", None, remoteapi::Scope::Phone, None)
+        .unwrap();
+    // A phone: refused by its scope, before the command runs.
+    let mut phone = Client::connect(&api, &phone_token).await;
+    for cmd in [
+        "server_overview",
+        "server_logs",
+        "remote_devices",
+        "remote_pair_code",
+        "remote_device_revoke",
+    ] {
+        let refused = phone.call(cmd, json!({ "id": "x" })).await;
+        assert_eq!(code_of(&refused), Some(codes::SCOPE), "{cmd}: {refused:?}");
+    }
+    // Should its scope be checked nowhere else, the command refuses it itself, and journals the refusal.
+    let refused = remoteapi::as_caller(remoteapi::Client::Remote(9), pixel.id.clone(), || {
+        crate::commands::server_logs(remoteapi::State::of_test(&h.core), None)
+    });
+    assert!(refused.is_err());
+    let revoked = remoteapi::as_caller(remoteapi::Client::Remote(9), pixel.id.clone(), || {
+        crate::commands::remote_device_revoke(remoteapi::State::of_test(&h.core), "x".into())
+    });
+    assert!(revoked.is_err());
+    let lines = std::fs::read_to_string(&journal).unwrap();
+    assert!(
+        lines.contains("\"event\":\"refused\"")
+            && lines.contains("\"who\":\"Pixel\"")
+            && lines.contains("server_logs")
+            && lines.contains("remote_device_revoke"),
+        "{lines}"
+    );
+
+    // A computer: no state from a core that is not a server's; with one, its version and devices.
+    let mut laptop = Client::connect(&api, &token).await;
+    assert_eq!(laptop.ok("server_overview", json!({})).await, Value::Null);
+    crate::server::status::write(
+        &h.core.data,
+        &crate::server::status::Status {
+            pid: std::process::id(),
+            version: "2.3.0".into(),
+            api: "127.0.0.1:46480".into(),
+            socket: None,
+            started_at: 1_000,
+            at: crate::model::now_ms(),
+            busy: None,
+            turns: 2,
+            supervisor: Some(crate::server::status::Supervisor::Docker),
+            update: None,
+        },
+    )
+    .unwrap();
+    let state = laptop.ok("server_overview", json!({})).await;
+    assert_eq!(state["version"], "2.3.0");
+    assert_eq!(state["supervisor"], "docker");
+    assert_eq!(state["turns"], 2);
+    assert_eq!(state["devices"], 2);
+    // The end of its log, the oldest first.
+    std::fs::write(root.join("server.log"), "one\ntwo\nthree\n").unwrap();
+    let logs = laptop.ok("server_logs", json!({ "lines": 2 })).await;
+    assert_eq!(logs["lines"], json!(["two", "three"]));
+    assert_eq!(logs["more"], true);
+
+    // A code made and a device removed: journaled with who asked, never the code.
+    let code = laptop.ok("remote_pair_code", json!({})).await;
+    let gone = laptop
+        .ok("remote_device_revoke", json!({ "id": pixel.id }))
+        .await;
+    assert_eq!(gone, json!(true));
+    let lines = std::fs::read_to_string(&journal).unwrap();
+    assert!(!lines.contains(code["code"].as_str().unwrap()), "{lines}");
+    let made = lines
+        .lines()
+        .map(|l| serde_json::from_str::<Value>(l).unwrap())
+        .collect::<Vec<_>>();
+    assert!(
+        made.iter()
+            .any(|l| l["event"] == "pair-code" && l["who"] == "Téléphone"),
+        "{lines}"
+    );
+    assert!(
+        made.iter().any(|l| l["event"] == "revoke"
+            && l["who"] == "Téléphone"
+            && l["what"]["name"] == "Pixel"),
+        "{lines}"
     );
     h.stop();
 }
