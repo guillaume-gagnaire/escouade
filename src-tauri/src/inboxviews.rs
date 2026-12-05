@@ -595,7 +595,14 @@ impl Core {
         }
         // A connector cut for more than 10 minutes that a project needs (RP-5): one view per connector, on the first
         // of its projects; its key holds since when, so that a new cut is a new view (its « Plus tard » not carried).
-        for d in self.down_connectors_now() {
+        let down = self.down_connectors_now();
+        self.private_network.note_served(
+            &down
+                .iter()
+                .map(|d| (d.id.clone(), d.since, d.projects.clone()))
+                .collect::<Vec<_>>(),
+        );
+        for d in down {
             let Some((pid, pname, private)) = projects
                 .iter()
                 .find(|p| d.projects.contains(&p.id))

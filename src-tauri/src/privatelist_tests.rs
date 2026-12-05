@@ -432,6 +432,11 @@ async fn the_box_asks_for_a_connector_cut_for_ten_minutes_and_lets_it_go_when_it
     assert!(total >= 1);
     // The same once read again: one per connector.
     assert_eq!(connector_views(h.core.inbox_views(None).await).len(), 1);
+    // Kept as served, once: the watch tells its project when it comes back, though it never saw it cut (ESC-72).
+    let served = h.core.private_network.take_served();
+    assert_eq!(served.len(), 1, "{served:?}");
+    assert_eq!(served[0].2, vec![p.id.clone()]);
+    assert!(h.core.private_network.take_served().is_empty());
     // Back: gone.
     let _back = fake.connect(addr, &["gitlab.acme.internal:22"]).await;
     until("back", || registry.is_connected(&id)).await;
@@ -439,6 +444,36 @@ async fn the_box_asks_for_a_connector_cut_for_ten_minutes_and_lets_it_go_when_it
     privatelist::AHEAD_MS.store(0, std::sync::atomic::Ordering::Relaxed);
     h.core.private_network.close();
     h.core.gate.stop();
+}
+
+/// The watch tells a project's box to read again when one of its connectors is cut or back since its last look, and
+/// when one the box served is back, though the watch never saw it cut: the window read it between two looks, and the
+/// connector came back before the next (ESC-72, the e2e of RP-8).
+#[test]
+fn the_watch_tells_a_connector_back_that_the_box_served_though_it_never_saw_it_cut() {
+    let acme = |since: u64| ("acme".to_string(), since, vec!["api".to_string()]);
+    let other = ("other".to_string(), 5, vec!["web".to_string()]);
+    let tell =
+        |was: &[privatelist::Down], served: &[privatelist::Down], now: &[privatelist::Down]| {
+            privatelist::projects_to_tell(was, served, now)
+                .into_iter()
+                .collect::<Vec<_>>()
+        };
+    // Nothing cut, nothing served, nothing cut now: nothing.
+    assert!(tell(&[], &[], &[]).is_empty());
+    // Cut, or back, since the last look: its projects.
+    assert_eq!(tell(&[], &[], &[acme(1)]), ["api"]);
+    assert_eq!(tell(&[acme(1)], &[], &[]), ["api"]);
+    // Cut again since another time: a new cut.
+    assert_eq!(tell(&[acme(1)], &[], &[acme(2)]), ["api"]);
+    // Still cut, served meanwhile: nothing to tell.
+    assert!(tell(&[acme(1)], &[acme(1)], &[acme(1)]).is_empty());
+    // Served cut, back before the watch looked: told, though it never saw it cut.
+    assert_eq!(tell(&[], &[acme(1)], &[]), ["api"]);
+    // Served cut, still cut while the watch had not seen it yet: told as a new cut, for the other windows.
+    assert_eq!(tell(&[], &[acme(1)], &[acme(1)]), ["api"]);
+    // Another connector, unchanged, not told.
+    assert!(tell(&[other.clone()], &[other.clone()], &[other.clone()]).is_empty());
 }
 
 /// RP-8 (ESC-605): a build of development reads the e2e's wait before the box asks; without it, 10 minutes. nextest runs
