@@ -183,6 +183,10 @@ Aucun changement visible depuis la version précédente.
 - Un agent qui lit une PR de GitHub en a maintenant tout : sa description, ses commits, ses fichiers et ses fils de discussion avec leurs réponses et leur état. C’est la première pierre de la vue des PR dans Escouade.
 - Sécurité : sept constats faibles de l’audit de la 2.2.0 corrigés. Un plugin de harness n’écrit plus à travers un lien hors du dossier de l’agent ni un script à côté de ses réglages, un harness ne peut plus arrêter l’app par une longueur de message absurde, la sortie d’un plugin est plafonnée à sa mémoire par tour, les variables des tests ne sont plus lues par l’app publiée, les serveurs locaux coupent plus tôt une connexion muette, la fenêtre et le site ont des politiques de sécurité plus strictes.
 
+## [2.2.24] — 2026-12-05
+
+- Sécurité : les plugins tournent sur wasmtime 50.0.4, qui corrige les avis publiés le 4 décembre (RUSTSEC-2026-0633 à 0642 : mémoire, compilateur, Spectre, pile) ; leurs modules précompilés sont refaits une fois à la mise à jour.
+
 ## [2.2.23] — 2026-12-04
 
 - Valider un ticket dont le travail est déjà dans sa branche cible, versé à la main, le passe en Fait avec « Déjà dans … », sans commit vide, sans blocage et sans relancer son agent, même quand sa branche est en retard.

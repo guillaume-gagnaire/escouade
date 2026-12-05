@@ -183,6 +183,10 @@ No visible change since the previous version.
 - An agent that reads a GitHub pull request now gets all of it: its description, its commits, its files and its discussion threads with their answers and their state. It is the first stone of the pull request view in Escouade.
 - Security: seven low findings of the 2.2.0 audit fixed. A harness’s plugin no longer writes through a link out of the agent’s folder nor a script beside its settings, a harness can no longer stop the app with an absurd message length, a plugin’s output is capped at its memory per turn, the tests’ variables are no longer read by the published app, the local servers cut a silent connection sooner, and the window and the website have stricter security policies.
 
+## [2.2.24] — 2026-12-05
+
+- Security: plugins run on wasmtime 50.0.4, which fixes the advisories published on December 4 (RUSTSEC-2026-0633 to 0642: memory, compiler, Spectre, stack); their precompiled modules are made again once after the update.
+
 ## [2.2.23] — 2026-12-04
 
 - Approving a ticket whose work is already in its target branch, merged by hand, now moves it to Done with “Already in …”, with no empty commit, no block, and without sending its agent back to work, even when its branch is behind.
