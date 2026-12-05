@@ -6,6 +6,7 @@ Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. 
 
 ## [Non publié]
 
+- Sécurité : `install.sh --system` ne fait plus rien en root dans le dossier du compte du service : il y copie le programme sous ce compte, demande sa version à une archive locale sous `nobody`, et `/usr/local/bin/escouade-server` refuse root et dit `sudo -u escouade -H escouade-server …`.
 - Kanban : les cartes sont repliées par défaut. Une barre fine dit les critères atteints (« 3/5 ») à la place de leur liste, la ligne de l’agent reste, et un chevron déplie une carte ; le menu « Cartes » déplie ou replie tout, et décoche ce repli par défaut.
 
 ## [2.3.0-beta.10] — 2026-12-05

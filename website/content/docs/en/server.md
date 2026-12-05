@@ -192,7 +192,7 @@ sh install.sh
 - **What systemd restarts**: a failure (code 1, a crash) and the stop of an update, always. A server that cannot start, never: invalid arguments or configuration (code 2), a data folder or a socket already held by another server (code 3). The service then stops (`RestartPreventExitStatus=2 3`), and `install.sh` says which.
 - **To uninstall**: `sh install.sh --uninstall` removes the service and the program, and keeps the data. `--uninstall --purge` also removes `~/.escouade`; with `--system`, the user `escouade` and its whole home (the harnesses and their sign-ins included).
 
-At the end, it says how to pair your computer. With `--system`, commands run as the service’s user: `sudo -u escouade -H escouade-server pair`.
+At the end, it says how to pair your computer. With `--system`, commands run as the service’s user: `sudo -u escouade -H escouade-server pair`. `escouade-server` refuses to run as root or as another account, and gives that command: its program belongs to the service’s account, which its agents may change.
 
 ## Pairing
 

@@ -14,6 +14,9 @@
 #   --archive: a local archive unsigned, signed by another key or with a wrong SHA-256 refused, signed taken and
 #   idempotent, --insecure-unsigned said on both outputs;
 #   --uninstall keeps the data, --uninstall --purge removes it;
+#   what the service's user may change never runs nor is written as root (BC9-05): /usr/local/bin holds a launcher of
+#   root's that refuses root and any other account; the program of an unsigned archive is asked its version as nobody;
+#   a link the user plants in its folder makes install.sh write nothing outside it;
 # - its listening (ESC-706): by default on the socket /run/escouade-server/server.sock (RuntimeDirectory, 0700, the
 #   service's user's; the socket 0600; said by server-status.json and `status --json`; answered there, refused to
 #   another user); `--port N` puts it on a port (for a proxy, or the fallback); run again without --socket or --port,
@@ -90,7 +93,16 @@ grep -q 'SHA-256 and signature checked (minisign)' "$work/out" || { cat "$work/o
 systemctl is-active --quiet escouade-server || fail "the service does not run"
 systemctl is-enabled --quiet escouade-server || fail "the service does not start at boot"
 [ "$(stat -c %U /var/lib/escouade/.local/share/escouade-server/escouade-server)" = escouade ] || fail "the program is not its user's"
-[ "$(readlink /usr/local/bin/escouade-server)" = /var/lib/escouade/.local/share/escouade-server/escouade-server ] || fail "no link in /usr/local/bin"
+# /usr/local/bin: a launcher of root's (BC9-05), not a link to the program its user may change: it refuses root and any
+# other account, and says how to run it.
+launcher=/usr/local/bin/escouade-server
+[ ! -L "$launcher" ] && [ "$(stat -c '%U %a' "$launcher")" = "root 755" ] || fail "/usr/local/bin/escouade-server is not a launcher of root's ($(ls -l "$launcher"))"
+grep -qx 'exec /var/lib/escouade/.local/share/escouade-server/escouade-server "$@"' "$launcher" || { cat "$launcher"; fail "the launcher does not run the program"; }
+"$launcher" --version >"$work/l.out" 2>&1 && fail "the launcher ran the program as root"
+grep -q 'sudo -u escouade -H escouade-server --version' "$work/l.out" || { cat "$work/l.out"; fail "the launcher does not say sudo -u escouade -H"; }
+runuser -u nobody -- "$launcher" --version >/dev/null 2>&1 && fail "the launcher ran the program as another account"
+[ "$(runuser -u escouade -- "$launcher" --version)" = "escouade-server $version" ] || fail "the launcher does not run the program as escouade"
+echo "/usr/local/bin: a launcher of root's, refused to root and to nobody, run by escouade"
 [ "$(ps -o user= -p "$(pid)")" = escouade ] || fail "the server does not run as escouade"
 runuser -u escouade -- env HOME=/var/lib/escouade escouade-server health || fail "health"
 grep -q 'sudo -u escouade -H escouade-server pair' "$work/out" || fail "install.sh does not say how to pair"
@@ -172,7 +184,7 @@ echo "--port 46490: on the port, kept when run again; --socket: back on the sock
 
 sh "$install" --system --version 9.9.8 >"$work/out" 2>&1 && fail "an archive whose signature does not hold was taken"
 grep -q 'signature refused' "$work/out" || { cat "$work/out"; fail "the refusal does not say the signature"; }
-[ "$(pid)" = "$first" ] && [ "$(/usr/local/bin/escouade-server --version)" = "escouade-server $version" ] || fail "a refused archive changed something"
+[ "$(pid)" = "$first" ] && [ "$(runuser -u escouade -- /usr/local/bin/escouade-server --version)" = "escouade-server $version" ] || fail "a refused archive changed something"
 echo "a changed archive: refused, nothing changed"
 
 # ---------- what systemd starts again (BC-6) ----------
@@ -321,6 +333,53 @@ sh "$install" --system --archive "$archive" --insecure-unsigned >"$work/out" 2>"
 grep -q 'IS NOT CHECKED' "$work/out" && grep -q 'IS NOT CHECKED' "$work/err" || fail "--insecure-unsigned is not said loudly"
 sh "$install" --system --insecure-unsigned >"$work/out" 2>&1 && fail "--insecure-unsigned without --archive was taken"
 echo "--archive: unsigned, signed by another key or a wrong SHA-256 refused; signed taken, idempotent; --insecure-unsigned said loudly"
+
+# BC9-05: the program of an unsigned archive never runs as root. Its program notes who runs it, then runs the real one.
+spyd=$work/spy
+mkdir -p "$spyd/pkg" "$work/runs"
+chmod 755 "$spyd" "$spyd/pkg"
+# The folder of the notes: open to all, not sticky (protected_regular would refuse a file of another's there).
+chmod 777 "$work/runs"
+: >"$work/runs/log"
+chmod 666 "$work/runs/log"
+cp "$bin" "$spyd/real"
+chmod 755 "$spyd/real"
+cat >"$spyd/pkg/escouade-server" <<SPY
+#!/bin/sh
+id -u >>$work/runs/log
+exec $spyd/real "\$@"
+SPY
+chmod 755 "$spyd/pkg/escouade-server"
+spy_archive=$spyd/escouade-server-9.9.4-linux-$arch.tar.gz
+tar -czf "$spy_archive" -C "$spyd/pkg" escouade-server
+sh "$install" --system --archive "$spy_archive" --insecure-unsigned --no-start >"$work/out" 2>&1 || { cat "$work/out"; fail "--insecure-unsigned of the spy's archive failed"; }
+grep -q "escouade-server $version put in" "$work/out" || { cat "$work/out"; fail "the spy's archive was not put in place: the trial proves nothing"; }
+grep -qx "$(id -u nobody)" "$work/runs/log" || { cat "$work/runs/log"; fail "the unsigned archive was not asked its version as nobody"; }
+grep -qx 0 "$work/runs/log" && fail "install.sh ran as root the program of an unsigned archive"
+echo "an unsigned archive: its program asked its version as uid $(sort -u "$work/runs/log" | tr '\n' ' ')never as root"
+# The signed one back in place (the spy's program asked its version as escouade, never as root).
+minisign -S -s "$work/key.sec" -m "$archive" -x "$work/sig" >/dev/null
+base64 -w0 "$work/sig" >"$archive.sig"
+sh "$install" --system --archive "$archive" >"$work/out" 2>&1 || { cat "$work/out"; fail "--archive back to the signed archive failed"; }
+grep -qx 0 "$work/runs/log" && fail "install.sh ran as root the program its service's user may change"
+runuser -u escouade -- env HOME=/var/lib/escouade escouade-server health >/dev/null || fail "unhealthy after the signed archive back"
+
+# BC9-05: a link the service's user plants in its folder makes install.sh write nothing outside it. Its .local/share
+# becomes a link to a folder of root's, which it may read and not write: install.sh, which then sees no program in
+# place, copies it as that user, refused there, and changes nothing.
+victim=$work/victim
+mkdir -p "$victim"
+chmod 755 "$victim"
+share=/var/lib/escouade/.local/share
+runuser -u escouade -- sh -c 'mv "$1" "$1.kept" && ln -s "$2" "$1"' - "$share" "$victim"
+before=$(pid)
+sh "$install" --system --archive "$archive" >"$work/out" 2>&1 && { cat "$work/out"; fail "install.sh put the program through a link of its user's"; }
+grep -q 'escouade could not copy the program' "$work/out" || { cat "$work/out"; fail "install.sh does not say the copy refused"; }
+[ -z "$(ls -A "$victim")" ] || { ls -la "$victim"; fail "install.sh wrote as root through a link of its user's"; }
+[ "$(stat -c %U "$victim")" = root ] || fail "install.sh gave a folder of root's to its user"
+[ "$(pid)" = "$before" ] || fail "a refused copy restarted the service"
+runuser -u escouade -- sh -c 'rm "$1" && mv "$1.kept" "$1"' - "$share"
+echo "a link of its user's in its folder: nothing written through it, the service untouched"
 first=$(pid)
 
 # The update: checked, put in place, the server stopped at rest and started again by systemd.

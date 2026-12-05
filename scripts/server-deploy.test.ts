@@ -311,6 +311,39 @@ describe('the units of install.sh', () => {
     expect(install).toContain('as_user() { runuser -u "$user" -- env HOME="$home" "$@"; }');
   });
 
+  it('with --system, writes and runs nothing its service’s user may change as root (BC9-05)', () => {
+    const code = install.split('\n').filter((l) => !/^\s*#/.test(l));
+    // What touches the folder of the program ($dir, in the user's home) is done as that user, root writing nothing there.
+    const touches = code.filter((l) => /^\s*(rm|cp|mv|mkdir|chown|ln)\b.*"\$(dir|home)[/".]/.test(l));
+    // The removal of a user's folder whose account is gone and --purge (its home with it) are root's alone; the link of
+    // a service of the user is that user's own (no root there).
+    const allowed = /rm -rf "\$dir" "\$dir.new" "\$dir.old"|rm -rf "\$home"|rm -rf "\$data"|ln -sfn "\$dir\/escouade-server" "\$bin_link"/;
+    expect(touches.filter((l) => !allowed.test(l))).toEqual([]);
+    for (const op of ['rm -rf "$dir.new"', 'cp -R "$src" "$dir.new"', 'rm -rf "$dir.old"', 'mv "$dir.new" "$dir"'])
+      expect(install).toContain(`as_user ${op}`);
+    expect(install).toContain(`as_user sh -c '[ ! -d "$1" ] || mv "$1" "$1.old"' - "$dir"`);
+    expect(install).toContain('as_user mkdir -p "$home/.local/share" "$home/.local/bin"');
+    expect(code.join('\n')).not.toMatch(/chown -R/);
+    // Opened as root's, whatever owner the archive names, readable by the user and nobody, writable by none.
+    expect(install).toContain('tar --no-same-owner -xzf');
+    expect(install).toContain('chmod -R u+rwX,go=rX "$tmp/x"');
+    // The program of an archive asked its version as nobody, or not run (its name read), never as root.
+    expect(install).toContain('runuser -u nobody -- env HOME=/nonexistent "$src/escouade-server" --version');
+    expect(install).toContain('version=$(archive_version)');
+    const runsSrc = code.filter((l) => /"\$src\/escouade-server" --version/.test(l));
+    expect(runsSrc).toHaveLength(2);
+    expect(code.join('\n')).toMatch(/if \[ "\$system" = 0 \]; then\n\s*"\$src\/escouade-server" --version/);
+    // /usr/local/bin: a launcher of root's that runs the program as its user alone, and says sudo -u.
+    expect(install).toContain('install -m 0755 -o root -g root "$tmp/launcher" "$bin_link.new"');
+    expect(install).toContain('if [ "\\$(id -u)" != "\\$(id -u $user 2>/dev/null)" ]; then');
+    expect(install).toContain('sudo -u $user -H escouade-server \\$*');
+    expect(install).toContain('exec $dir/escouade-server "\\$@"');
+    // The link stays for a service of the user alone (its ~/.local/bin, no root there): after the launcher's branch.
+    expect(install.split('ln -sfn')).toHaveLength(2);
+    expect(install.indexOf('ln -sfn')).toBeGreaterThan(install.indexOf('exec $dir/escouade-server'));
+    expect(install).toContain('die "--user: the service never runs as root (its agents would)"');
+  });
+
   it('checks a local archive (--archive) as a download, refuses it unsigned, and says --insecure-unsigned loudly', () => {
     expect(install).toContain('[ -f "$archive.sig" ] || die');
     expect(install).toContain('[ -f "$archive.sha256" ] || die');

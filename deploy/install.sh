@@ -119,6 +119,7 @@ esac
 case $user in
   *[!a-z0-9_-]* | '') die "--user: \"$user\" is not a user name" ;;
 esac
+[ "$system" = 0 ] || [ "$user" != root ] || die "--user: the service never runs as root (its agents would)"
 case $port in
   '' | *[!0-9]*) die "--port: \"$port\" is not a port" ;;
 esac
@@ -206,7 +207,12 @@ if [ "$uninstall" = 1 ]; then
     ctl daemon-reload || true
     say "The service $SERVICE is stopped and removed."
   fi
-  rm -rf "$dir" "$dir.new" "$dir.old"
+  # In the service's user's folder: removed as that user while it exists (BC9-05).
+  if [ "$system" = 0 ] || id "$user" >/dev/null 2>&1; then
+    as_user rm -rf "$dir" "$dir.new" "$dir.old"
+  else
+    rm -rf "$dir" "$dir.new" "$dir.old"
+  fi
   if [ -L "$bin_link" ] || [ -f "$bin_link" ]; then rm -f "$bin_link"; fi
   say "The program is removed."
   if [ "$purge" = 1 ]; then
@@ -298,13 +304,29 @@ check_sha256() { # <archive> <its .sha256>
   actual=$(sha256sum "$1" | cut -d' ' -f1)
   [ -n "$expected" ] && [ "$expected" = "$actual" ]
 }
-# The archive checked, opened in $src.
+# The archive checked, opened in $src: root's, never the owner's that the archive names; readable by the service's
+# user (who copies it in place) and by `nobody` (who asks an archive its version), writable by none of them.
 unpack() {
   mkdir -p "$tmp/x"
-  tar -xzf "$1" -C "$tmp/x"
+  tar --no-same-owner -xzf "$1" -C "$tmp/x"
+  chmod -R u+rwX,go=rX "$tmp/x"
+  chmod 711 "$tmp"
   src=$tmp/x
   [ -f "$src/escouade-server" ] || src=$tmp/x/escouade-server
   [ -f "$src/escouade-server" ] || die "the archive holds no escouade-server"
+}
+# The version of the program of an archive just opened (--archive), asked of it. With --system, never as root (BC9-05):
+# as `nobody`, who owns nothing here; without that account, read in the archive's name, its program not run.
+archive_version() {
+  if [ "$system" = 0 ]; then
+    "$src/escouade-server" --version 2>/dev/null | sed -n 's/^escouade-server //p' || true
+  elif id nobody >/dev/null 2>&1; then
+    (cd / && runuser -u nobody -- env HOME=/nonexistent "$src/escouade-server" --version) 2>/dev/null |
+      sed -n 's/^escouade-server //p' || true
+  else
+    say "No account nobody here: the version read in the archive's name, its program not run as root." >&2
+    printf '%s\n' "$name" | sed -n 's/^escouade-server-\([0-9][0-9A-Za-z.-]*\)-linux-[a-z0-9]*\.tar\.gz$/\1/p'
+  fi
 }
 
 src=
@@ -334,12 +356,12 @@ if [ -n "$archive" ]; then
     say "SHA-256 and signature checked ($verifier)."
   fi
   unpack "$archive"
-  version=$("$src/escouade-server" --version 2>/dev/null | sed -n 's/^escouade-server //p' || true)
+  version=$(archive_version)
   [ -n "$version" ] || die "the program of $archive does not run here (Linux $arch). Nothing is changed."
 fi
 
 changed=0
-if [ "$installed" = "$version" ] && { [ -z "$src" ] || cmp -s "$src/escouade-server" "$dir/escouade-server"; }; then
+if [ "$installed" = "$version" ] && { [ -z "$src" ] || as_user cmp -s "$src/escouade-server" "$dir/escouade-server"; }; then
   say "escouade-server $version is already installed in $dir."
 else
   if [ -z "$src" ]; then
@@ -354,28 +376,52 @@ else
     say "SHA-256 and signature checked ($verifier)."
     unpack "$tmp/$name"
   fi
-  if [ "$system" = 1 ] && ! id "$user" >/dev/null 2>&1; then
-    useradd --system --create-home --home-dir "$home" --shell /bin/bash "$user"
-    say "User $user made (home $home)."
+  if [ "$system" = 1 ]; then
+    if ! id "$user" >/dev/null 2>&1; then
+      useradd --system --create-home --home-dir "$home" --shell /bin/bash "$user"
+      say "User $user made (home $home)."
+    fi
+    # A user there without its home: made by root, then its alone (its parent is root's, as /var/lib).
+    [ -d "$home" ] || install -d -m 0750 -o "$user" -g "$(id -gn "$user")" "$home"
   fi
-  mkdir -p "$(dirname "$dir")"
-  rm -rf "$dir.new"
-  cp -R "$src" "$dir.new"
-  rm -rf "$dir.old"
-  [ ! -d "$dir" ] || mv "$dir" "$dir.old"
-  mv "$dir.new" "$dir"
+  # Put in place by the service's user itself (BC9-05): the folder is its own, so a link it planted there (or swapped in
+  # while this runs) leads nowhere it may not write already. Never written by root, never followed by root.
+  as_user mkdir -p "$(dirname "$dir")" || die "$user cannot write in $(dirname "$dir"): its home ($home) must be its own"
+  as_user rm -rf "$dir.new"
+  as_user cp -R "$src" "$dir.new" || die "$user could not copy the program into $dir.new. Nothing else is changed."
+  as_user rm -rf "$dir.old"
+  as_user sh -c '[ ! -d "$1" ] || mv "$1" "$1.old"' - "$dir"
+  as_user mv "$dir.new" "$dir"
   changed=1
   say "escouade-server $version put in $dir."
 fi
 if [ "$system" = 1 ]; then
-  id "$user" >/dev/null 2>&1 || useradd --system --create-home --home-dir "$home" --shell /bin/bash "$user"
-  mkdir -p "$home/.local/share" "$home/.local/bin"
-  # The program is its user's, as the app is: `escouade-server update`, run by it, puts the next version in place.
-  chown -R "$user:" "$home/.local"
+  # The program is its user's, as the app is: `escouade-server update`, run by it, puts the next version in place. All
+  # of $home/.local is made by that user (above), so nothing there is root's to give back: no `chown -R` by root.
+  as_user mkdir -p "$home/.local/share" "$home/.local/bin"
+  # In /usr/local/bin, a launcher of root's rather than a link to that program: it runs it as its user alone. A
+  # `sudo escouade-server …` would otherwise run as root a program the service's user (its agents) may change (BC9-05).
+  cat >"$tmp/launcher" <<LAUNCHER
+#!/bin/sh
+# Written by install.sh --system (https://escouade.dev/docs/server/); written again by the next run.
+# escouade-server is the program of the user $user, who may change it (escouade-server update): it runs as that user
+# alone, never as root nor as another account.
+if [ "\$(id -u)" != "\$(id -u $user 2>/dev/null)" ]; then
+  printf '%s\n' "escouade-server runs as its user $user alone, never as \$(id -un): sudo -u $user -H escouade-server \$*" >&2
+  exit 1
 fi
-mkdir -p "$(dirname "$bin_link")"
-if [ "$(readlink "$bin_link" 2>/dev/null || true)" != "$dir/escouade-server" ]; then
-  ln -sfn "$dir/escouade-server" "$bin_link"
+exec $dir/escouade-server "\$@"
+LAUNCHER
+  mkdir -p "$(dirname "$bin_link")"
+  if [ -L "$bin_link" ] || ! cmp -s "$tmp/launcher" "$bin_link"; then
+    install -m 0755 -o root -g root "$tmp/launcher" "$bin_link.new"
+    mv -f "$bin_link.new" "$bin_link"
+  fi
+else
+  mkdir -p "$(dirname "$bin_link")"
+  if [ "$(readlink "$bin_link" 2>/dev/null || true)" != "$dir/escouade-server" ]; then
+    ln -sfn "$dir/escouade-server" "$bin_link"
+  fi
 fi
 
 # ---------- the service ----------
