@@ -289,7 +289,12 @@ async function main() {
     ends.push(() => connector.end());
     const status = () => api.call('private_network_status');
     const acmeView = async () => (await status()).connectors.find((c) => c.name === 'Acme');
-    const connected = await until('the connector connected', async () => (await acmeView())?.state === 'connected' && (await acmeView()));
+    // The ceiling comes in a frame of its own, after the channel opens: a status read in between says « connected » with
+    // none yet (the CI of the beta 10, 2026-12-05). Wait for both, from one reading.
+    const connected = await until('the connector connected, with its ceiling', async () => {
+      const view = await acmeView();
+      return view?.state === 'connected' && view.ceiling.length > 0 && view;
+    });
     check(
       ['git', 'npm', 'api', 'wiki', 'metadata'].every((k) => connected.ceiling.includes(acme.rules[k])),
       'its ceiling as the window shows it',
