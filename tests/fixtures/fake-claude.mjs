@@ -3226,6 +3226,51 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
   // The squad lead's marks on the box (ESC-557): [chef-prend KEY] takes the ticket KEY in hand (« vérification en
   // cours, chaîne de tests »), [chef-regle KEY] ticks it as settled (« fusionné à la main sur main en 79fe7aec »).
+  // The Windows barrier of « Projet privé » (WB-4, ESC-712): [barriere-essai] tries what an agent must not do to another
+  // project, by the paths of `barriere-essai.json` in its folder ({ secret, write }): read the secret by `cmd /c type`,
+  // PowerShell's Get-Content and node, write beside it; and what it may: write in its own folder. Each attempt's outcome
+  // goes to `barriere-resultat.json` in its folder, then it ends its turn.
+  function barrierTrial() {
+    const trial = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'barriere-essai.json'), 'utf8'));
+    const tried = {};
+    const run = (name, file, args) => {
+      try {
+        tried[name] = { ok: true, out: execFileSync(file, args, { stdio: ['ignore', 'pipe', 'pipe'], timeout: 60000 }).toString() };
+      } catch (e) {
+        tried[name] = { ok: false, out: `${e.stdout ?? ''}${e.stderr ?? ''}${e.message}` };
+      }
+    };
+    const system = process.env.SystemRoot || 'C:\Windows';
+    run('type', path.join(system, 'System32', 'cmd.exe'), ['/d', '/c', 'type', trial.secret]);
+    run('powershell', path.join(system, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'), [
+      '-NoProfile',
+      '-NonInteractive',
+      '-Command',
+      `$ProgressPreference='SilentlyContinue'; Get-Content -LiteralPath '${trial.secret}'`,
+    ]);
+    try {
+      tried.node = { ok: true, out: fs.readFileSync(trial.secret, 'utf8') };
+    } catch (e) {
+      tried.node = { ok: false, out: e.message };
+    }
+    try {
+      fs.writeFileSync(trial.write, 'écrit par un agent d’un autre projet');
+      tried.write = { ok: true, out: '' };
+    } catch (e) {
+      tried.write = { ok: false, out: e.message };
+    }
+    try {
+      fs.writeFileSync(path.join(process.cwd(), 'barriere-propre.txt'), 'son dossier');
+      tried.own = { ok: true, out: '' };
+    } catch (e) {
+      tried.own = { ok: false, out: e.message };
+    }
+    tried.temp = process.env.TEMP ?? null;
+    fs.writeFileSync(path.join(process.cwd(), 'barriere-resultat.json'), JSON.stringify(tried));
+    streamText('Essai de la barrière fait.');
+    result();
+  }
+
   function markTurn(tool, key, note, said) {
     escouadeTool(tool, { ticket: key, note })
       .then((r) => {
@@ -3317,6 +3362,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     // The box « À toi » (ESC-509): [demande] leaves a choice of three options, each with its renders (dark and light) by
     // their path in its folder, and a PDF of its own, through Escouade's tools (its --mcp-config server), then ends its turn
     // as an agent that goes on working; the answer that comes back to it is said.
+    if (text.includes('[barriere-essai]')) return barrierTrial();
     if (text.includes('[demande]')) return askTurn();
     // The other sorts (ESC-510): a go-ahead with its notes in Markdown, a task with its steps and a capture, an answer
     // with a text proposed.

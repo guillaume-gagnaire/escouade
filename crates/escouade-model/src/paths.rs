@@ -438,6 +438,21 @@ impl DataDir {
         self.0.join("barrier").join("posed.json")
     }
 
+    /// The configuration file of the launcher of the agent `agent_id` under the Windows barrier
+    /// (`escouade-fence-run --config`, WB-4): beside the register, in a folder refused to every set and never « bas »,
+    /// which the launcher wants out of the fenced token's reach. Rewritten at each launch (the logon session changes).
+    pub fn fence_run_config(&self, agent_id: &str) -> PathBuf {
+        let name = if is_agent_folder_id(agent_id) {
+            agent_id
+        } else {
+            "_"
+        };
+        self.0
+            .join("barrier")
+            .join("run")
+            .join(format!("{name}.json"))
+    }
+
     /// The settings an agent refused Escouade's tools is started with (`--settings`): Escouade's
     /// server kept out of it, whatever config declares it (`Engine::refusal`).
     pub fn mcp_refusal_file(&self) -> PathBuf {

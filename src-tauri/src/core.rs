@@ -1234,6 +1234,8 @@ pub struct Core {
     pub(crate) settings_writing: Mutex<()>,
     waiting: AtomicUsize,
     pub quitting: AtomicBool,
+    /// The Windows barrier of a private project asked by a test (`Core::barrier_on`): elsewhere, Windows native.
+    pub(crate) barrier_forced: AtomicBool,
     /// Files left unsaved in the editor, as the window last said.
     pub unsaved: AtomicUsize,
     /// The agents the window holds a message for (`outbox.svelte.ts`).
@@ -2733,6 +2735,7 @@ impl Core {
             settings_writing: Mutex::default(),
             waiting: AtomicUsize::new(usize::MAX),
             quitting: AtomicBool::new(false),
+            barrier_forced: AtomicBool::new(false),
             unsaved: AtomicUsize::new(0),
             held: Mutex::default(),
             page_crash: Mutex::default(),
@@ -4772,6 +4775,26 @@ impl Core {
                 spawn.settings = Some(self.write_fence_settings(id, &v)?);
             }
         }
+        // Under the Windows barrier of « Projet privé » (WB-4): its program behind the launcher, its barrier posed and
+        // its variables given, its files above written first. A refusal (W3) stops its start, said; its grant given back.
+        let native = spawn.program.clone();
+        spawn.program = match self
+            .under_barrier(id, native, engine.id(), crate::fencerun::Extra::default())
+            .await
+        {
+            Ok(p) => p,
+            Err(e) => {
+                if let Some(t) = spawn.escouade.token() {
+                    self.mcp.release_agent(id, t);
+                }
+                let said = e.to_string();
+                let _ = self.with_agent(id, |rt, fx| {
+                    rt.notice("error", said, fx);
+                    Ok(())
+                });
+                return Err(e);
+            }
+        };
         // In the sandbox Escouade turns on (a fenced Claude Code of WSL, ESC-710): told once it starts.
         let sandboxed =
             crate::fence::sandboxed(&spawn.fence, &spawn.program) && spawn.settings.is_some();
@@ -9292,6 +9315,23 @@ impl Core {
         } else {
             String::new()
         };
+        // A text about an agent under the Windows barrier of « Projet privé » is written under its barrier too (WB-4),
+        // the writer's account labeled « bas » with its own, in its temporary folder when it reads no folder. Refused,
+        // it is not written (W3).
+        let (program, temp) = match agent {
+            Some(a) => {
+                let extra = crate::fencerun::Extra {
+                    homes: vec![accounts::config_dir(&account, &settings)],
+                    readable: Vec::new(),
+                };
+                let p = self.under_barrier(a, program, id, extra).await?;
+                let temp =
+                    (p.fenced() && weight != Weight::Reading).then(|| self.data.agent_temp(a));
+                (p, temp)
+            }
+            None => (program, None),
+        };
+        let cwd = temp.as_deref().unwrap_or(cwd);
         engine::oneshot::ask(
             engine,
             OneShot {

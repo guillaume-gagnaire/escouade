@@ -140,9 +140,22 @@ impl crate::core::Core {
     /// its harness account's folder). Empty with no private project. Refused (W3, W4) when its
     /// account is the user's own (`~/.claude`…: a low folder there would let an agent put a hook
     /// in the user's own harness), or a path to label is one of the user's (`barrier::Guard`).
-    /// Posed by WB-4 (`barrier::win::pose`).
+    /// Posed by WB-4 before each of its launches (`fencerun`, `barrier::win::pose`).
     #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) fn agent_barrier(&self, id: &str) -> anyhow::Result<barrier::Barrier> {
+        self.agent_barrier_more(id, Vec::new(), Vec::new())
+    }
+
+    /// `agent_barrier`, with `homes` labeled « bas » too (the account of the harness that writes a text for it) and
+    /// `readable` files of a refused folder it reads (its terminal view's). Its own configuration folder
+    /// (`DataDir::agent_home`, Cursor's) is one of its homes, and the files its terminal view was given (`tui/<id>.*`)
+    /// are readable (WB-4).
+    pub(crate) fn agent_barrier_more(
+        &self,
+        id: &str,
+        homes: Vec<PathBuf>,
+        readable: Vec<PathBuf>,
+    ) -> anyhow::Result<barrier::Barrier> {
         let Some(ground) = self.agent_ground(id) else {
             return Ok(barrier::Barrier::default());
         };
@@ -158,12 +171,24 @@ impl crate::core::Core {
             .any(|p| p.id == project && p.private);
         let account = self.agent_account(&h)?;
         let settings = self.settings.read().clone();
+        let mut harness_homes = vec![crate::accounts::config_dir(&account, &settings)];
+        if crate::engine::of(&h.lock().meta).agent_home_var().is_some() {
+            harness_homes.push(self.data.agent_home(id));
+        }
+        for home in homes {
+            if !harness_homes.contains(&home) {
+                harness_homes.push(home);
+            }
+        }
+        let mut files = vec![self.data.fence_settings(id), self.data.mcp_agent_config(id)];
+        files.extend(self.terminal_files(id));
+        files.extend(readable);
         let places = barrier::Places {
             sid: barrier::set_sid(&project, private),
             folders: vec![PathBuf::from(&cwd)],
             temp: Some(self.data.agent_temp(id)),
-            harness_homes: vec![crate::accounts::config_dir(&account, &settings)],
-            readable: vec![self.data.fence_settings(id), self.data.mcp_agent_config(id)],
+            harness_homes,
+            readable: files,
         };
         let guard = barrier::Guard {
             home: crate::accounts::app_env().1,

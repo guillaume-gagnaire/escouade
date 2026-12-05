@@ -2,7 +2,7 @@
 
 Ticket ESC-708 (WB-2) de [`docs/WINDOWS-ISOLATION.md`](../../docs/WINDOWS-ISOLATION.md) § 5.1 et § 7, après le go de WB-1 (ESC-705, le 2026-11-29). La crate du programme **`escouade-fence-run.exe`**, que l'app livre et signe à côté d'elle (`src-tauri/src/bin/escouade-fence-run.rs`, signé par la chaîne Azure comme `escouade-hook.exe`). Ailleurs que sous Windows, elle ne tient que la configuration et les refus, et le programme refuse.
 
-**Pas encore branché à l'app** : c'est WB-4. Les ACE de refus et les étiquettes « bas » des dossiers sont à WB-3.
+**Branché à l'app par WB-4** (ESC-712, `src-tauri/src/fencerun.rs`, [`docs/WINDOWS-ISOLATION.md`](../../docs/WINDOWS-ISOLATION.md) § 5.7) : chaque lancement d'un agent clôturé passe par lui. Les ACE de refus et les étiquettes « bas » des dossiers sont à WB-3. Le lanceur ne transmet pas `PWD` (OpenCode le suit).
 
 ## Ce qu'il fait
 
@@ -72,7 +72,7 @@ Cherché le 2026-12-03 avec le lanceur d'essai et le `curl.exe` de `System32` :
 | un jeton « write-restricted », où la liste ne vaut que pour l'écriture   | échec                |
 | **bas seul, sans liste restrictive**                                      | **200**              |
 
-Ôter la liste, ce serait ôter la barrière : les ACE de refus du SID de l'ensemble ne vaudraient plus. WB-4 donne donc aux harness un TLS hors de SChannel : OpenSSL et des racines dans un fichier (`http.sslBackend=openssl`, `SSL_CERT_FILE`, `CODEX_CA_CERTIFICATE`, `NODE_EXTRA_CA_CERTS`), ou un relais hors du jeton pour Copilot CLI.
+Ôter la liste, ce serait ôter la barrière : les ACE de refus du SID de l'ensemble ne vaudraient plus. WB-4 donne donc aux harness un TLS hors de SChannel : OpenSSL et des racines dans un fichier (`http.sslBackend=openssl`, `SSL_CERT_FILE`, `CODEX_CA_CERTIFICATE`, `NODE_EXTRA_CA_CERTS`). Copilot CLI, sans réseau sous le jeton, reste hors des projets privés sous Windows.
 
 ## Les tests
 

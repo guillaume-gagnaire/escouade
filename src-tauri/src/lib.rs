@@ -145,6 +145,8 @@ mod features;
 mod fence;
 #[cfg(test)]
 mod fence_tests;
+// « Projet privé » sous Windows natif, le branchement (WB-4) : chaque lancement d'un agent clôturé passe par le lanceur.
+mod fencerun;
 #[cfg(test)]
 mod fetch_tests;
 mod fileorigin;

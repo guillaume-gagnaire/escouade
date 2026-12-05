@@ -1,13 +1,13 @@
 ---
-title: "Cloisonnement sous Windows natif (choisi, à construire)"
+title: "Cloisonnement sous Windows natif (choisi, en construction)"
 subject: "projets"
-sources: ["docs/WINDOWS-ISOLATION.md","docs/windows-isolation/maquette.ps1 (lancée le 2026-11-26)","tools/fence-run-trial (lanceur d'essai de WB-1, essais du 2026-11-28)","crates/escouade-winfence et src-tauri/src/bin/escouade-fence-run.rs (WB-2, ESC-708)","crates/escouade-model/src/barrier.rs et barrier/win.rs (WB-3, ESC-709)","Essai ESC-708 (2026-12-03) : SChannel sous un jeton restreint","docs/security/audit-2026-11/rapport.md (SEC-02)","src-tauri/src/fence.rs","Choix de l'utilisateur, demande a-4 (2026-11-21)","Choix de l'utilisateur, demande a-44 (2026-11-27), option a","OpenAI, Building the Codex Windows sandbox","Microsoft Learn : Windows Sandbox, wsb, AppContainer, CreateRestrictedToken","Essai ESC-710 (2026-11-28) : sandbox-runtime 0.0.83 et claude sandbox status 2.1.332 dans une distribution WSL temporaire"]
-tickets: ["ESC-591","ESC-705","ESC-708","ESC-709","ESC-710"]
+sources: ["docs/WINDOWS-ISOLATION.md","docs/windows-isolation/maquette.ps1 (lancée le 2026-11-26)","tools/fence-run-trial (lanceur d'essai de WB-1, essais du 2026-11-28)","crates/escouade-winfence et src-tauri/src/bin/escouade-fence-run.rs (WB-2, ESC-708)","crates/escouade-model/src/barrier.rs et barrier/win.rs (WB-3, ESC-709)","src-tauri/src/fencerun.rs (WB-4, ESC-712)","Essai ESC-708 (2026-12-03) : SChannel sous un jeton restreint","docs/security/audit-2026-11/rapport.md (SEC-02)","src-tauri/src/fence.rs","Choix de l'utilisateur, demande a-4 (2026-11-21)","Choix de l'utilisateur, demande a-44 (2026-11-27), option a","OpenAI, Building the Codex Windows sandbox","Microsoft Learn : Windows Sandbox, wsb, AppContainer, CreateRestrictedToken","Essai ESC-710 (2026-11-28) : sandbox-runtime 0.0.83 et claude sandbox status 2.1.332 dans une distribution WSL temporaire"]
+tickets: ["ESC-591","ESC-705","ESC-708","ESC-709","ESC-710","ESC-712"]
 decisions: [349,350,351,352,353,354,386,405]
 compared: null
 ---
 
-> **Choisi le 2026-11-27, pas encore construit, sauf W6.** L'utilisateur a pris les recommandations de l'étude `docs/WINDOWS-ISOLATION.md` (ESC-591), demande a-44, option a : la voie B, et W2 à W8 comme recommandés. Les tickets WB-1 à WB-8 la font, et WB-1 est une porte (§ « La porte »). **W6 (WB-8, ESC-710) est construit** : voir *Claude Code dans WSL*, « Projet privé : le bac à sable ». **Le lanceur (WB-2, ESC-708) est construit, livré et signé, mais pas encore branché aux agents** (WB-4) : voir « Le lanceur ». **WB-3 (ESC-709) est construit, pas branché non plus** : voir « Ce que pose WB-3 ». Pour le reste, le comportement d'aujourd'hui reste celui de *Projets privés*.
+> **Choisi le 2026-11-27, pas encore construit, sauf W6.** L'utilisateur a pris les recommandations de l'étude `docs/WINDOWS-ISOLATION.md` (ESC-591), demande a-44, option a : la voie B, et W2 à W8 comme recommandés. Les tickets WB-1 à WB-8 la font, et WB-1 est une porte (§ « La porte »). **W6 (WB-8, ESC-710) est construit** : voir *Claude Code dans WSL*, « Projet privé : le bac à sable ». **Le lanceur (WB-2, ESC-708), la pose (WB-3, ESC-709) et le branchement (WB-4, ESC-712) sont construits** : chaque lancement d'un agent clôturé passe par la barrière, voir « Le branchement ». Restent le retrait (WB-5), l'interface (WB-6) et les essais (WB-7). Pour le reste, le comportement d'aujourd'hui reste celui de *Projets privés*.
 
 ## Ce que c'est
 
@@ -40,7 +40,7 @@ La maquette de l'étude (`docs/windows-isolation/maquette.ps1`, jetable, défait
 - **Réglages › Confidentialité**, « Ses fichiers » : « Barrière » pour les harness d'Escouade sous Windows, et une ligne, dite une fois à l'allumage de « Projet privé » sans accord à part (W8) : « Sous Windows, Escouade pose sur les dossiers des projets une règle de refus pour les agents des autres projets, et une étiquette d'intégrité basse là où ses agents écrivent. »
 - **Retrait** : quand le projet n'est plus privé, quand il est retiré, et à la désinstallation.
 
-## Ce que pose WB-3 (construit, pas encore branché)
+## Ce que pose WB-3 (construit)
 
 WB-3 (ESC-709) dérive et pose la barrière d'un agent ; WB-4 la branche aux lancements. Détail : `docs/WINDOWS-ISOLATION.md` § 5.6.
 
@@ -51,6 +51,16 @@ WB-3 (ESC-709) dérive et pose la barrière d'un agent ; WB-4 la branche aux lan
 - **L'étiquette « bas »** sur le dossier de l'agent, son dossier temporaire et le dossier de son compte ; jamais sur les dossiers de l'utilisateur, ses caches, ceux du système, ni **ceux de ses propres harness** (`~/.claude`…) : un agent clôturé y prend un compte d'Escouade.
 - **W3** : un partage réseau, un volume sans ACL, un dossier d'un autre propriétaire ou une ACE refusée : rien n'est posé, et le refus dit le chemin, la raison et le geste.
 - **Idempotente**, avec l'avancée sur un gros dossier ; **un registre** (`<données>/barrier/posed.json`, refusé aux agents) dit ce qui est posé, pour le retrait (WB-5). Ce dossier, refusé à tous et jamais « bas », est celui où WB-4 écrit la configuration du lanceur.
+
+## Le branchement (construit, WB-4)
+
+Sous Windows natif, quand un projet privé existe, chaque lancement d'un agent clôturé d'un harness d'Escouade passe par `escouade-fence-run.exe`, après la pose de sa barrière. Détail : `docs/WINDOWS-ISOLATION.md` § 5.7.
+
+- **Ce qui y passe** : le process de l'agent et tout ce qu'il lance (ses commandes, ses tâches de fond, ses outils), sa vue terminal et ce que son harness demande avant elle, l'interface attachée d'OpenCode, les textes rédigés à son sujet, ses commandes de lancement et les étapes de sa recette (dans WSL, elles sont refusées sous la barrière).
+- **Ses variables (W4)** : `TEMP`, `TMP` et `npm_config_cache` dans son dossier temporaire « bas » ; `DISABLE_AUTOUPDATER=1` pour Claude Code ; un TLS hors de SChannel (`SSL_CERT_FILE`, `CODEX_CA_CERTIFICATE`, `NODE_EXTRA_CA_CERTS` sur un fichier de racines qui reprend celles de Windows, `http.sslBackend=openssl` pour git) ; la copie de Git de son ensemble devant dans `PATH`, donnée à Claude Code (`CLAUDE_CODE_GIT_BASH_PATH`) et à OpenCode (`SHELL`) ; `PWD` jamais transmis. Aucun secret en argument : le lanceur ne reçoit que le chemin de sa configuration.
+- **Codex** tourne sans son propre bac à sable (`danger-full-access`), que Windows refuse sous le jeton (`CreateRestrictedToken failed: 87`) : la barrière tient la clôture, ses approbations restent celles de son mode.
+- **Les refus (W3)** arrêtent le lancement et se disent dans la conversation de l'agent : la barrière qui ne peut pas tenir (le Principal, un volume sans ACL…), le lanceur absent. **Copilot CLI** reste refusé sous la barrière, faute de réseau (SChannel), et le dit. **Les harness tiers** restent refusés (W5).
+- **Ce qui n'y passe pas** : les terminaux de l'utilisateur (W7), la connexion à un compte, ce qu'Escouade demande à un harness hors de tout agent (sa version, ses modèles, son quota), le banc d'un harness. Un test énumère chaque lancement du code et son verdict.
 
 ## La porte
 
@@ -67,7 +77,7 @@ Le verdict est **go** (le 2026-11-29), après l’essai réel lancé par le chef
 
 ## Le lanceur (construit, WB-2)
 
-`escouade-fence-run.exe` est livré et signé avec l'app, à côté d'`escouade-hook.exe`, et mis de côté pendant une mise à jour s'il tourne. Sa crate est `crates/escouade-winfence` ; ailleurs que sous Windows, il refuse. Aucun agent ne passe encore par lui : c'est WB-4.
+`escouade-fence-run.exe` est livré et signé avec l'app, à côté d'`escouade-hook.exe`, et mis de côté pendant une mise à jour s'il tourne. Sa crate est `crates/escouade-winfence` ; ailleurs que sous Windows, il refuse. Chaque agent clôturé passe par lui (WB-4, « Le branchement »).
 
 - **Son appel** : `escouade-fence-run --config <fichier> -- <programme> [arguments…]`. Ni SID ni chemin en argument : le fichier de configuration, dans le dossier de données d'Escouade, donne le SID de l'ensemble et la liste restrictive.
 - **La liste n'est pas crue.** Elle doit être exactement l'utilisateur et sa session (ceux du lanceur), Tout le monde, Utilisateurs authentifiés, Utilisateurs, Interactif, RESTRICTED et le SID de l'ensemble `S-1-9-…`. Un SID de plus ou de moins, ou une autre session, est un refus. La session change à chaque ouverture de session Windows : Escouade écrit le fichier à chaque lancement.

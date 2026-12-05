@@ -135,15 +135,12 @@ pub(super) fn command_of(
     args: &[String],
     env: &[(String, String)],
 ) -> Result<crate::engine::Launch> {
-    if let Program::Native(launcher) = program {
+    if let Some(launcher) = program.native_path() {
         if let Some((node, index)) = super::locate::native_of(launcher) {
             let mut all = vec![index.to_string_lossy().into_owned()];
             all.extend_from_slice(args);
-            return Ok(crate::engine::Launch {
-                program: node,
-                args: all,
-                env: env.to_vec(),
-            });
+            // Under the barrier too, when its launcher is (WB-4).
+            return program.with_native(node).launch(cwd, &all, env);
         }
     }
     program.launch(cwd, args, env)

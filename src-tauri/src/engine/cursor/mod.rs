@@ -48,9 +48,7 @@ pub fn plugged() -> Option<&'static crate::plugins::harness::ProcessEngine> {
 /// What the launcher Cursor's installer leaves runs: the `node` and the `index.js` of its newest version
 /// (`ProcessEngine::with_native`).
 pub fn native(program: &Program) -> Option<(std::path::PathBuf, Vec<String>)> {
-    let Program::Native(launcher) = program else {
-        return None;
-    };
+    let launcher = program.native_path()?;
     locate::native_of(launcher)
         .map(|(node, index)| (node, vec![index.to_string_lossy().into_owned()]))
 }

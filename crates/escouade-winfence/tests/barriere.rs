@@ -121,6 +121,28 @@ fn the_standard_handles_environment_and_folder_are_inherited() {
     assert_eq!(String::from_utf8_lossy(&o.stdout).trim(), "ligne WB2 lue");
 }
 
+/// WB-4: `PWD` never reaches the command (OpenCode would take the folder it names for its own).
+#[test]
+fn pwd_is_not_passed_on() {
+    let f = Fence::new();
+    let o = f
+        .command_with(
+            &f.default_config(),
+            [
+                cmd().to_str().unwrap(),
+                "/d",
+                "/c",
+                "echo [%PWD%] [%WB4_OTHER%]",
+            ],
+        )
+        .env("PWD", r"C:\ailleurs")
+        .env("WB4_OTHER", "autre")
+        .output()
+        .unwrap();
+    let out = String::from_utf8_lossy(&o.stdout);
+    assert!(out.contains("[%PWD%] [autre]"), "{}", text(&o));
+}
+
 /// Runs the launcher with `args` in a pseudo-console (ConPTY, as `src-tauri/src/pty.rs`), types `input`, and gives
 /// what the console showed and the exit code.
 fn in_conpty(args: &[&str], cwd: &Path, input: &str) -> (String, u32) {
@@ -416,8 +438,25 @@ fn an_agent_of_another_set_does_not_open_its_processes() {
     assert_eq!(o.status.code(), Some(3), "un autre ensemble : {}", text(&o));
     let o = f.run([PROBE, "open", &pid]);
     assert!(o.status.success(), "le même ensemble : {}", text(&o));
-    agent.kill().unwrap();
-    agent.wait().unwrap();
+    // The job kills the probe a moment after the launcher: the folder goes only once the probe has ended.
+    use windows_sys::Win32::Foundation::{CloseHandle, WAIT_OBJECT_0};
+    use windows_sys::Win32::System::Threading::{
+        OpenProcess, WaitForSingleObject, PROCESS_SYNCHRONIZE,
+    };
+    // SAFETY: a handle to wait on, closed at the end.
+    unsafe {
+        let h = OpenProcess(PROCESS_SYNCHRONIZE, 0, pid.parse().unwrap());
+        agent.kill().unwrap();
+        agent.wait().unwrap();
+        if !h.is_null() {
+            assert_eq!(
+                WaitForSingleObject(h, 15_000),
+                WAIT_OBJECT_0,
+                "la sonde survit au lanceur"
+            );
+            CloseHandle(h);
+        }
+    }
 }
 
 #[test]

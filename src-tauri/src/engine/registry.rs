@@ -51,6 +51,11 @@ pub fn register(engine: &'static dyn Engine) {
 
 /// Takes the harness `id` added before out of the registry: its agents are « harness absent » until it comes back
 /// (a plugin uninstalled or turned off). A built-in one stays.
+/// Whether the harness `id` was added by a plugin (not one of the app's own, `BUILT_IN`).
+pub fn added(id: EngineId) -> bool {
+    ADDED.read().iter().any(|e| e.id() == id)
+}
+
 pub fn unregister(id: EngineId) {
     ADDED.write().retain(|e| e.id() != id);
 }
@@ -417,10 +422,8 @@ type Read = (Option<SystemTime>, Option<String>);
 static VERSIONS: Mutex<Option<HashMap<String, Read>>> = Mutex::new(None);
 
 fn modified(program: &Program) -> Option<SystemTime> {
-    match program {
-        Program::Native(path) => std::fs::metadata(path).and_then(|m| m.modified()).ok(),
-        Program::Wsl(_) => None,
-    }
+    let path = program.native_path()?;
+    std::fs::metadata(path).and_then(|m| m.modified()).ok()
 }
 
 /// Forgets the versions read: asked again when the user looks (maybe just updated).

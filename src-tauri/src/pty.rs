@@ -713,6 +713,40 @@ pub fn open_browser_apart(_opener: &Path, _env: &mut Vec<(String, String)>) -> s
     Ok(())
 }
 
+/// `cmd`, a shell's command line (`spawn_inner`), behind the launcher of the Windows barrier `f` (WB-4): its arguments
+/// after `--`, the variables it set and `env` under the agent's. Git Bash is the copy of the agent's set (the
+/// installation's dies under the low integrity while a Git Bash of the user runs).
+fn fenced_command(
+    cmd: &CommandBuilder,
+    shell: &ShellInfo,
+    f: &crate::engine::Fenced,
+    env: Vec<(String, String)>,
+) -> (CommandBuilder, Vec<(String, String)>) {
+    let argv: Vec<String> = cmd
+        .get_argv()
+        .iter()
+        .map(|a| a.to_string_lossy().into_owned())
+        .collect();
+    let copy = (shell.id == "bash")
+        .then(|| {
+            f.env
+                .iter()
+                .find(|(k, _)| k == "CLAUDE_CODE_GIT_BASH_PATH")
+                .map(|(_, v)| PathBuf::from(v))
+        })
+        .flatten();
+    let program = copy.unwrap_or_else(|| PathBuf::from(&argv[0]));
+    let mut vars: Vec<(String, String)> = cmd
+        .iter_extra_env_as_str()
+        .map(|(k, v)| (k.to_string(), v.to_string()))
+        .collect();
+    vars.extend(env);
+    let launch = f.launch_of(&program, &argv[1..], &vars);
+    let mut out = CommandBuilder::new(&launch.program);
+    out.args(&launch.args);
+    (out, launch.env)
+}
+
 /// Whether this process may run the file `path`: not on a file system mounted `noexec`, whatever
 /// the file's mode.
 #[cfg(unix)]
@@ -1005,7 +1039,7 @@ impl PtyManager {
         on_exit: impl FnOnce(Option<u32>) + Send + 'static,
     ) -> Result<()> {
         self.spawn_inner(
-            info, shell, wsl_distro, cwd, size, env, None, on_data, on_exit,
+            info, shell, wsl_distro, cwd, size, env, None, None, on_data, on_exit,
         )
     }
 
@@ -1027,6 +1061,28 @@ impl PtyManager {
         on_data: impl Fn(Vec<u8>) + Send + 'static,
         on_exit: impl FnOnce(Option<u32>) + Send + 'static,
     ) -> Result<()> {
+        self.spawn_command_under(
+            info, shell, wsl_distro, cwd, size, env, cursor_row, command, None, on_data, on_exit,
+        )
+    }
+
+    /// `spawn_command`, under the Windows barrier of an agent's private project when `fence` is given (WB-4): its
+    /// shell behind the launcher, with the agent's variables (Git Bash: the copy of its set's).
+    #[allow(clippy::too_many_arguments)]
+    pub fn spawn_command_under(
+        &self,
+        info: TermInfo,
+        shell: &ShellInfo,
+        wsl_distro: &str,
+        cwd: &str,
+        size: (u16, u16),
+        env: Vec<(String, String)>,
+        cursor_row: u16,
+        command: &str,
+        fence: Option<&crate::engine::Fenced>,
+        on_data: impl Fn(Vec<u8>) + Send + 'static,
+        on_exit: impl FnOnce(Option<u32>) + Send + 'static,
+    ) -> Result<()> {
         let (me, id) = (self.clone(), info.id.clone());
         let answer = format!("\x1b[{};1R", cursor_row.max(1));
         let query = Mutex::new(CursorQuery::default());
@@ -1044,6 +1100,7 @@ impl PtyManager {
             size,
             env,
             Some(command),
+            fence,
             on_data,
             on_exit,
         )
@@ -1097,9 +1154,16 @@ impl PtyManager {
         size: (u16, u16),
         env: Vec<(String, String)>,
         command: Option<&str>,
+        fence: Option<&crate::engine::Fenced>,
         on_data: impl Fn(Vec<u8>) + Send + 'static,
         on_exit: impl FnOnce(Option<u32>) + Send + 'static,
     ) -> Result<()> {
+        if fence.is_some() && shell.id == "wsl" {
+            anyhow::bail!(tr!(
+                "Sous la barrière de « Projet privé », les commandes de lancement d’un agent ne tournent pas dans WSL : choisis PowerShell ou Git Bash pour elles.",
+                "Under the “Private project” barrier, an agent’s launch commands don’t run in WSL: choose PowerShell or Git Bash for them."
+            ));
+        }
         let mut cmd = CommandBuilder::new(&shell.path);
         match (shell.id.as_str(), command) {
             ("pwsh" | "powershell", None) => cmd.arg("-NoLogo"),
@@ -1133,6 +1197,11 @@ impl PtyManager {
             }
             _ => {}
         }
+        let (cmd, env) = match fence {
+            Some(f) => fenced_command(&cmd, shell, f, env),
+            None => (cmd, env),
+        };
+        let mut cmd = cmd;
         if Path::new(cwd).is_dir() {
             cmd.cwd(cwd);
         }

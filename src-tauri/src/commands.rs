@@ -4184,12 +4184,20 @@ pub fn run_start(
         name: spec.name,
         shell: sh.id.clone(),
     };
+    // Run for an agent's worktree: under its Windows barrier when it has one (WB-4).
+    let fence = match &agent_id {
+        Some(a) => core
+            .launch_fence(a, std::path::Path::new(&sh.path))
+            .map_err(err)?,
+        None => None,
+    };
     let launch = Launch {
         info,
         shell: sh,
         cwd: &spec.cwd,
         env: spec.env,
         command: &spec.command,
+        fence,
     };
     let r = spawn_launch(
         core.inner(),
@@ -4214,6 +4222,8 @@ struct Launch<'a> {
     /// Its own variables, after the proxy's when terminals go through it.
     env: Vec<(String, String)>,
     command: &'a str,
+    /// The Windows barrier of the agent it runs for (WB-4): its shell behind the launcher.
+    fence: Option<crate::engine::Fenced>,
 }
 
 /// Starts `launch` in a read-only terminal of its own, which ends with its command
@@ -4242,7 +4252,7 @@ fn spawn_launch(
     let hub_core = Arc::downgrade(core);
     let id = launch.info.id.clone();
     core.pty
-        .spawn_command(
+        .spawn_command_under(
             launch.info.clone(),
             launch.shell,
             &settings.wsl_distro,
@@ -4251,6 +4261,7 @@ fn spawn_launch(
             env,
             cursor_row.unwrap_or(1),
             launch.command,
+            launch.fence.as_ref(),
             crate::termlog::feed(output.sink()),
             move |code| {
                 if let Some(c) = hub_core.upgrade() {
@@ -4778,12 +4789,17 @@ pub fn test_run_start(
         name: spec.name,
         shell: sh.id.clone(),
     };
+    // A step of the agent's recipe: under its Windows barrier when it has one (WB-4).
+    let fence = core
+        .launch_fence(&agent_id, std::path::Path::new(&sh.path))
+        .map_err(err)?;
     let launch = Launch {
         info,
         shell: sh,
         cwd: &spec.cwd,
         env: spec.env,
         command: &spec.command,
+        fence,
     };
     let info = spawn_launch(
         core.inner(),

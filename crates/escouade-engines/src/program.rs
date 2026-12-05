@@ -8,11 +8,106 @@ use serde::Serialize;
 use std::path::{Path, PathBuf};
 
 /// The `claude` an account runs: a program of the system, or, under Windows, one installed in WSL
-/// and run through `wsl.exe`.
+/// and run through `wsl.exe`; or a program of the system run under the barrier of a private project
+/// (Windows native, WB-4): `escouade-fence-run.exe` in front of it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Program {
     Native(PathBuf),
     Wsl(wsl::Program),
+    Fenced(Box<Fenced>),
+}
+
+/// A program of the system under the barrier of a private project (Windows native, WB-4 of
+/// `docs/WINDOWS-ISOLATION.md`): every launch of it goes through the launcher, with the launcher's
+/// configuration file (its path alone on the command line, never a SID nor a secret) and the
+/// variables of its agent (W4: its temporary folder, its caches, its TLS out of SChannel, its copy of
+/// Git) over those of the launch.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Fenced {
+    /// The harness's own program (or a shell, a launch command's).
+    pub program: PathBuf,
+    /// `escouade-fence-run.exe`.
+    pub launcher: PathBuf,
+    /// The launcher's configuration file (`escouade_winfence::config::FenceConfig`).
+    pub config: PathBuf,
+    /// The agent's variables, over those of the launch.
+    pub env: Vec<(String, String)>,
+    /// The folders put first on its `PATH` (the copy of Git of its set).
+    pub path_first: Vec<PathBuf>,
+    /// Git's configuration given by `GIT_CONFIG_COUNT`/`KEY_n`/`VALUE_n`, after what the launch gives already
+    /// (`http.sslBackend=openssl`: SChannel refuses a restricted token).
+    pub git_config: Vec<(String, String)>,
+}
+
+impl Fenced {
+    /// The program `program` under this barrier.
+    pub fn with_program(&self, program: PathBuf) -> Fenced {
+        Fenced {
+            program,
+            ..self.clone()
+        }
+    }
+
+    /// The launch of `program` with `args`, under the barrier: the launcher in front, its configuration
+    /// file, `--`, then the program and its arguments; the variables of the launch, then the agent's over
+    /// them, its `PATH` with the copy of Git first, Git's configuration added after what the launch gives.
+    pub fn launch_of(&self, program: &Path, args: &[String], env: &[(String, String)]) -> Launch {
+        let mut out = vec![
+            "--config".to_string(),
+            self.config.to_string_lossy().into_owned(),
+            "--".to_string(),
+            program.to_string_lossy().into_owned(),
+        ];
+        out.extend(args.iter().cloned());
+        let mut vars: Vec<(String, String)> = env
+            .iter()
+            .filter(|(k, _)| !self.env.iter().any(|(f, _)| f.eq_ignore_ascii_case(k)))
+            .cloned()
+            .collect();
+        vars.extend(self.env.iter().cloned());
+        if !self.path_first.is_empty() {
+            let given = vars
+                .iter()
+                .position(|(k, _)| k.eq_ignore_ascii_case("PATH"))
+                .map(|i| vars.remove(i).1);
+            let rest = given
+                .or_else(|| std::env::var("PATH").ok())
+                .unwrap_or_default();
+            let mut path: Vec<String> = self
+                .path_first
+                .iter()
+                .map(|p| p.to_string_lossy().into_owned())
+                .collect();
+            if !rest.is_empty() {
+                path.push(rest);
+            }
+            vars.push((
+                "PATH".into(),
+                path.join(if cfg!(windows) { ";" } else { ":" }),
+            ));
+        }
+        if !self.git_config.is_empty() {
+            let count_at = vars.iter().position(|(k, _)| k == "GIT_CONFIG_COUNT");
+            let first: usize = count_at
+                .map(|i| vars.remove(i).1)
+                .or_else(|| std::env::var("GIT_CONFIG_COUNT").ok())
+                .and_then(|n| n.trim().parse().ok())
+                .unwrap_or(0);
+            for (i, (key, value)) in self.git_config.iter().enumerate() {
+                vars.push((format!("GIT_CONFIG_KEY_{}", first + i), key.clone()));
+                vars.push((format!("GIT_CONFIG_VALUE_{}", first + i), value.clone()));
+            }
+            vars.push((
+                "GIT_CONFIG_COUNT".into(),
+                (first + self.git_config.len()).to_string(),
+            ));
+        }
+        Launch {
+            program: self.launcher.clone(),
+            args: out,
+            env: vars,
+        }
+    }
 }
 
 /// A process to start: its program, its arguments and the variables it gets on top of the app's.
@@ -53,6 +148,7 @@ impl Program {
                     env: env.to_vec(),
                 })
             }
+            Program::Fenced(f) => return Ok(f.launch_of(&f.program, args, env)),
             Program::Wsl(wsl) => wsl,
         };
         let dir = wsl
@@ -107,7 +203,7 @@ impl Program {
         let path = file.to_string_lossy();
         match self {
             Program::Wsl(wsl) => wsl.linux_path(&path),
-            Program::Native(_) => None,
+            Program::Native(_) | Program::Fenced(_) => None,
         }
         .unwrap_or_else(|| path.into_owned())
     }
@@ -117,6 +213,7 @@ impl Program {
         match self {
             Program::Native(path) => path.display().to_string(),
             Program::Wsl(wsl) => format!("{} (WSL {})", wsl.path, wsl.distro),
+            Program::Fenced(f) => f.program.display().to_string(),
         }
     }
 
@@ -124,7 +221,38 @@ impl Program {
     pub fn wsl(&self) -> Option<&wsl::Program> {
         match self {
             Program::Wsl(wsl) => Some(wsl),
-            Program::Native(_) => None,
+            Program::Native(_) | Program::Fenced(_) => None,
+        }
+    }
+
+    /// The path of a program of the system: its own, under the barrier too. None for one of WSL.
+    pub fn native_path(&self) -> Option<&Path> {
+        match self {
+            Program::Native(path) => Some(path),
+            Program::Fenced(f) => Some(&f.program),
+            Program::Wsl(_) => None,
+        }
+    }
+
+    /// The program of the system `path` in place of this one, under its barrier when it has one: what
+    /// runs a launcher's own program (Cursor's `node`, Vibe's interface) never leaves the barrier.
+    pub fn with_native(&self, path: PathBuf) -> Program {
+        match self {
+            Program::Fenced(f) => Program::Fenced(Box::new(f.with_program(path))),
+            _ => Program::Native(path),
+        }
+    }
+
+    /// Whether it runs under the barrier of a private project.
+    pub fn fenced(&self) -> bool {
+        matches!(self, Program::Fenced(_))
+    }
+
+    /// The barrier it runs under, if any.
+    pub fn fence(&self) -> Option<&Fenced> {
+        match self {
+            Program::Fenced(f) => Some(f),
+            _ => None,
         }
     }
 }
@@ -151,6 +279,10 @@ impl Located {
         let located = match found {
             Some(Program::Native(path)) => Located {
                 path: Some(path.display().to_string()),
+                ..Default::default()
+            },
+            Some(Program::Fenced(f)) => Located {
+                path: Some(f.program.display().to_string()),
                 ..Default::default()
             },
             Some(Program::Wsl(wsl)) => Located {
@@ -374,5 +506,107 @@ mod tests {
                 env
             }
         );
+    }
+
+    fn fenced() -> Fenced {
+        Fenced {
+            program: PathBuf::from(r"C:\tools\claude.exe"),
+            launcher: PathBuf::from(r"C:\Program Files\Escouade\escouade-fence-run.exe"),
+            config: PathBuf::from(r"C:\Users\me\.escouade\barrier\run\a1.json"),
+            env: vec![
+                ("TEMP".into(), r"C:\Users\me\.escouade\agent-temp\a1".into()),
+                ("TMP".into(), r"C:\Users\me\.escouade\agent-temp\a1".into()),
+            ],
+            path_first: vec![PathBuf::from(r"C:\git\cmd")],
+            git_config: vec![("http.sslBackend".into(), "openssl".into())],
+        }
+    }
+
+    /// WB-4: a program under the barrier starts through the launcher, its configuration file named by its path
+    /// alone, the program and its arguments after `--` as they were; the agent's variables over the launch's,
+    /// its copy of Git first on the `PATH`, Git's configuration after what the launch gave.
+    #[test]
+    fn a_program_under_the_barrier_starts_through_the_launcher_with_the_agents_variables() {
+        let p = Program::Fenced(Box::new(fenced()));
+        let args = strings(&["-p", "--settings", r"C:\x.json", ""]);
+        let env = vec![
+            ("CLAUDE_CONFIG_DIR".to_string(), r"C:\cfg".to_string()),
+            ("temp".to_string(), r"C:\Windows\Temp".to_string()),
+            ("PATH".to_string(), r"C:\bin".to_string()),
+            ("GIT_CONFIG_COUNT".to_string(), "1".to_string()),
+            (
+                "GIT_CONFIG_KEY_0".to_string(),
+                "core.sshCommand".to_string(),
+            ),
+            ("GIT_CONFIG_VALUE_0".to_string(), "ssh -i k".to_string()),
+        ];
+        let launch = p.launch(r"C:\p", &args, &env).unwrap();
+        assert_eq!(
+            launch.program,
+            PathBuf::from(r"C:\Program Files\Escouade\escouade-fence-run.exe")
+        );
+        assert_eq!(
+            launch.args,
+            strings(&[
+                "--config",
+                r"C:\Users\me\.escouade\barrier\run\a1.json",
+                "--",
+                r"C:\tools\claude.exe",
+                "-p",
+                "--settings",
+                r"C:\x.json",
+                "",
+            ])
+        );
+        let get = |k: &str| {
+            launch
+                .env
+                .iter()
+                .filter(|(n, _)| n.eq_ignore_ascii_case(k))
+                .map(|(_, v)| v.clone())
+                .collect::<Vec<_>>()
+        };
+        // The agent's temporary folder, once, in place of the launch's (whatever its case).
+        assert_eq!(get("TEMP"), [r"C:\Users\me\.escouade\agent-temp\a1"]);
+        assert_eq!(get("CLAUDE_CONFIG_DIR"), [r"C:\cfg"]);
+        let sep = if cfg!(windows) { ";" } else { ":" };
+        assert_eq!(get("PATH"), [format!(r"C:\git\cmd{sep}C:\bin")]);
+        // Git's configuration after the launch's own.
+        assert_eq!(get("GIT_CONFIG_COUNT"), ["2"]);
+        assert_eq!(get("GIT_CONFIG_KEY_0"), ["core.sshCommand"]);
+        assert_eq!(get("GIT_CONFIG_KEY_1"), ["http.sslBackend"]);
+        assert_eq!(get("GIT_CONFIG_VALUE_1"), ["openssl"]);
+        // Nothing of the barrier on the command line but the configuration file's path.
+        assert!(!launch.args.iter().any(|a| a.starts_with("S-1-")));
+    }
+
+    #[test]
+    fn a_program_put_in_place_of_one_under_the_barrier_stays_under_it() {
+        let p = Program::Fenced(Box::new(fenced()));
+        assert!(p.fenced());
+        assert_eq!(p.native_path(), Some(Path::new(r"C:\tools\claude.exe")));
+        assert_eq!(p.describe(), r"C:\tools\claude.exe");
+        assert!(p.wsl().is_none());
+        let node = p.with_native(PathBuf::from(r"C:\node\node.exe"));
+        let launch = node.launch(r"C:\p", &strings(&["index.js"]), &[]).unwrap();
+        assert_eq!(launch.program, fenced().launcher);
+        assert_eq!(
+            launch.args[3..],
+            strings(&[r"C:\node\node.exe", "index.js"])
+        );
+        // A program of the system stays one.
+        let plain = Program::Native(PathBuf::from("a")).with_native(PathBuf::from("b"));
+        assert_eq!(plain, Program::Native(PathBuf::from("b")));
+        assert!(!plain.fenced());
+        // Without a count given, Git's configuration starts after the app's own.
+        let launch = p.launch(r"C:\p", &[], &[]).unwrap();
+        let base: usize = std::env::var("GIT_CONFIG_COUNT")
+            .ok()
+            .and_then(|n| n.parse().ok())
+            .unwrap_or(0);
+        assert!(launch.env.contains(&(
+            format!("GIT_CONFIG_KEY_{base}"),
+            "http.sslBackend".to_string()
+        )));
     }
 }

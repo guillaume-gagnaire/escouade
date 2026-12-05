@@ -9,7 +9,7 @@ use serde_json::Value;
 use std::path::{Path, PathBuf};
 
 /// A project of the folder `<test dir>/<name>/repo`, private or not, as « Projet privé » saves it.
-async fn project_in(h: &Harness, name: &str, private: bool) -> (Project, PathBuf) {
+pub(crate) async fn project_in(h: &Harness, name: &str, private: bool) -> (Project, PathBuf) {
     let r = repo(&h.dir.join(name));
     let p = h
         .core
@@ -258,7 +258,7 @@ async fn without_a_private_project_claude_code_starts_as_before() {
 }
 
 /// An account of `engine` in `<test dir>/work` on its fake CLI, active.
-fn work_account(h: &Harness, engine: EngineId, program: String) -> PathBuf {
+pub(crate) fn work_account(h: &Harness, engine: EngineId, program: String) -> PathBuf {
     let work = h.dir.join("work");
     std::fs::create_dir_all(&work).unwrap();
     // The fake `opencode` reads its providers there.
@@ -290,7 +290,7 @@ fn work_account(h: &Harness, engine: EngineId, program: String) -> PathBuf {
     work
 }
 
-async fn agent_of(h: &Harness, project: &str, engine: EngineId) -> String {
+pub(crate) async fn agent_of(h: &Harness, project: &str, engine: EngineId) -> String {
     h.core
         .create_agent_with(
             project,

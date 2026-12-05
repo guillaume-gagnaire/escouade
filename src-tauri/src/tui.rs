@@ -1878,6 +1878,22 @@ impl Core {
             }
             return Err(e);
         }
+        // Under the Windows barrier of « Projet privé » (WB-4): what follows runs behind the launcher (what its harness
+        // is asked before, its interface), its barrier posed once its files above are written. A refusal stops it (W3).
+        let program = match self
+            .under_barrier(id, program, harness.id(), crate::fencerun::Extra::default())
+            .await
+        {
+            Ok(p) => p,
+            Err(e) => {
+                self.hooks.revoke(id);
+                if let Some(t) = access.token() {
+                    self.mcp.release_agent(id, t);
+                    take_token_out(&holding, t);
+                }
+                return Err(e);
+            }
+        };
         // Cursor: the conversation so far, where its interface reads it.
         self.relay_to_interface(view, h).await;
         let judged = launch.clone();
@@ -1902,6 +1918,11 @@ impl Core {
         }
         let mut args = launch.args.clone();
         args.extend(prepared);
+        // Codex under the Windows barrier: its interface without its own sandbox, which cannot start under the token
+        // (WB-4); what its harness is asked before is asked with the same arguments.
+        if program.fenced() && harness.id() == crate::model::EngineId::CODEX {
+            args = crate::fencerun::codex_args_unsandboxed(args);
+        }
         // What its harness has to be asked before it starts (Codex: the trust of its hooks; Copilot CLI: a model its
         // account does not list), by a process of its account.
         if let Some(before) = told.before {
@@ -2143,7 +2164,33 @@ impl Core {
             uuid::Uuid::new_v4().simple()
         ));
         std::fs::write(&file, bytes).with_context(|| file.display().to_string())?;
+        // Under the Windows barrier, its view reads it in a folder refused to its set (WB-4).
+        self.let_read(id, &file)?;
         Ok(program.file_path(&file))
+    }
+
+    /// The files of the agent `id`'s terminal view in Escouade's folder, which it reads under the Windows barrier
+    /// (WB-4): its hooks' file (`tui/<id>.json`, there or not yet), what its plugin wrote beside it (`tui/<id>.*`), and
+    /// the images pasted in it (`tui/pastes/<id>-*`).
+    pub(crate) fn terminal_files(&self, id: &str) -> Vec<PathBuf> {
+        let dir = self.data.root().join("tui");
+        let mut out = vec![dir.join(format!("{id}.json"))];
+        let own = format!("{id}.");
+        let pasted = format!("{id}-");
+        for (folder, prefix) in [(dir.clone(), &own), (self.pastes_dir(), &pasted)] {
+            for entry in std::fs::read_dir(&folder).into_iter().flatten().flatten() {
+                let path = entry.path();
+                if entry
+                    .file_name()
+                    .to_string_lossy()
+                    .starts_with(prefix.as_str())
+                    && !out.contains(&path)
+                {
+                    out.push(path);
+                }
+            }
+        }
+        out
     }
 
     /// Where the images pasted in the interfaces are kept.
@@ -2768,11 +2815,20 @@ impl Core {
         // By its plugin, a process of the account (`account/read` of `fork`): its answer is the copy's id.
         let copied = async {
             let plugin = crate::plugins::harness::plugged_for(harness.id(), harness.name(), true)?;
+            // In the agent's folder, under its Windows barrier as its interface (WB-4).
+            let program = self
+                .under_barrier(
+                    id,
+                    program.clone(),
+                    harness.id(),
+                    crate::fencerun::Extra::default(),
+                )
+                .await?;
             let v = plugin
                 .account_read(
                     "fork",
                     json!({ "of": of, "at": at }),
-                    program,
+                    &program,
                     &env,
                     &config_dir,
                     Some(&cwd),

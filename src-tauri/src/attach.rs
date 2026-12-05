@@ -158,6 +158,15 @@ impl Core {
             ))
         })?;
         crate::proxysecret::refuse_without_password(&settings)?;
+        // Under the Windows barrier of « Projet privé », as its process (WB-4).
+        let program = self
+            .under_barrier(
+                id,
+                program,
+                account.engine,
+                crate::fencerun::Extra::default(),
+            )
+            .await?;
         let mut env = [settings.agent_env(), accounts::launch_env(&account)].concat();
         env.extend(attach.env.iter().cloned());
         crate::tui::no_proxy(&mut env);

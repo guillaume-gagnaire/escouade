@@ -2,7 +2,7 @@
 title: "Harness"
 subject: "Harness"
 sources: ["docs/SPEC.md","docs/PLUGINS.md","docs/TODO-2.1.md"]
-tickets: ["ESC-42","ESC-49","ESC-133","ESC-159","ESC-266","ESC-268","ESC-269","ESC-270","ESC-271","ESC-272","ESC-273","ESC-274","ESC-275","ESC-209","ESC-391"]
+tickets: ["ESC-712","ESC-42","ESC-49","ESC-133","ESC-159","ESC-266","ESC-268","ESC-269","ESC-270","ESC-271","ESC-272","ESC-273","ESC-274","ESC-275","ESC-209","ESC-391"]
 decisions: [131]
 compared: "2026-10-31T10:07:12+01:00"
 order: 3
@@ -85,6 +85,7 @@ Le modèle qui rédige les textes sans session (nom d'un agent, message de commi
 - OpenCode 2 (`@opencode/cli`) est refusé.
 - Gemini CLI n'a été étudié que sans compte, l'utilisateur n'en ayant pas à y consacrer : son adaptateur se fonde sur sa documentation, son code installé et le vrai binaire contre un faux serveur d'API, jamais sur un tour réel. Ce qui reste à voir avec un compte est dans docs/TODO-2.1.md.
 - Antigravity CLI ne prend qu'un compte Google, celui de la machine ; un autre compte passe par une clé d'API Gemini.
+- Sous Windows natif, quand un projet privé existe, l'agent clôturé d'un harness d'Escouade tourne derrière la barrière de Windows (*Cloisonnement sous Windows natif*, « Le branchement ») : son harness reçoit un dossier temporaire à lui, un TLS hors de SChannel (des racines dans un fichier, OpenSSL pour git) et une copie de Git Bash. Codex y tourne sans son propre bac à sable ; Copilot CLI, sans réseau derrière elle, y est refusé.
 
 ## Harness absent
 

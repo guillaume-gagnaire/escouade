@@ -76,8 +76,15 @@ pub fn run(inv: &Invocation) -> Result<u32, Refusal> {
     let program = resolve(&inv.program).map_err(|e| Refusal::new(Step::Program, e))?;
     let (app, line) =
         command_line(&program, &inv.args).map_err(|e| Refusal::new(Step::Program, e))?;
+    // `PWD` is never passed on (WB-4): a program that reads it (OpenCode) would take it for its folder, which is the
+    // launcher's, given by Escouade. The command inherits the launcher's environment (`CreateProcessAsUser` without a
+    // block of its own): taken out of the launcher's, it is out of the command's.
+    std::env::remove_var(DROPPED_VAR);
     start(&fenced, &app, line)
 }
+
+/// The variable the command never inherits from the launcher (`run`).
+pub const DROPPED_VAR: &str = "PWD";
 
 /// Looks for `program` in `PATH` as a shell would; a path is kept as it is.
 pub fn resolve(program: &OsStr) -> Result<PathBuf, String> {

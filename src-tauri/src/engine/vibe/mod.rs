@@ -635,9 +635,9 @@ async fn one_shot(ask: OneShot<'_>) -> Result<String> {
     let mut env = ask.env.clone();
     let home = throwaway_home(&mut env)?;
     env.push(("VIBE_ENABLE_TELEMETRY".into(), "false".into()));
-    let program = match ask.program {
-        Program::Native(path) => Program::Native(locate::interface_of(&path)),
-        other => other,
+    let program = match ask.program.native_path() {
+        Some(path) => ask.program.with_native(locate::interface_of(path)),
+        None => ask.program,
     };
     let question = print_prompt(ask.system, ask.prompt);
     let out = super::oneshot::run(

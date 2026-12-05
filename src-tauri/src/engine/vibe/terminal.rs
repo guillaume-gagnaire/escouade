@@ -69,7 +69,7 @@ pub(crate) fn latest_segment(dir: &Path) -> Option<PathBuf> {
 /// The interface beside its ACP server (`vibe-acp` → `vibe`, its extension kept); any other program
 /// as it is (a fake, which plays both).
 pub(crate) fn interface_of(program: &Program) -> Program {
-    let Program::Native(path) = program else {
+    let Some(path) = program.native_path() else {
         return program.clone();
     };
     let stem = path
@@ -84,7 +84,7 @@ pub(crate) fn interface_of(program: &Program) -> Program {
         None => path.with_file_name(INTERFACE),
     };
     if beside.is_file() {
-        Program::Native(beside)
+        program.with_native(beside)
     } else {
         program.clone()
     }

@@ -1037,7 +1037,8 @@ impl ProcessEngine {
             let (program, args) = match self.native.and_then(|n| n(program)) {
                 Some((p, mut first)) => {
                     first.extend(launch.args.iter().cloned());
-                    (Program::Native(p), first)
+                    // Under the barrier too, when the harness's program is (WB-4).
+                    (program.with_native(p), first)
                 }
                 None => (program.clone(), launch.args.clone()),
             };
@@ -1877,6 +1878,8 @@ impl Engine for ProcessEngine {
         // A harness of a third party: its command agreed to first, and held to it (SEC-01, ESC-589).
         let line = self.agreed(&spawn.program)?;
         let key = format!("{}-{}", self.id, uuid::Uuid::new_v4().simple());
+        // Codex under the Windows barrier: without its own sandbox, which cannot start under the token (WB-4).
+        let unsandboxed = spawn.program.fenced() && self.id == EngineId::CODEX;
         let session = match &spawn.start {
             Start::Resume { session } => Some(session.clone()),
             _ => None,
@@ -1901,6 +1904,7 @@ impl Engine for ProcessEngine {
             key_var: self.key_var,
             close_grace: self.close_grace,
             framed: self.decl.framing.as_deref() == Some("contentLength"),
+            unsandboxed,
             close_line: self.decl.close_line.clone(),
             opens: self.decl.opens,
             relaunches: self.decl.relaunches,
@@ -2015,6 +2019,9 @@ pub struct ProcessEngineProcess {
     close_grace: Option<Duration>,
     /// Its messages go with `Content-Length` headers (`HarnessDecl::framing`), not by lines.
     framed: bool,
+    /// Codex under the Windows barrier (WB-4): its arguments and its messages without its own sandbox
+    /// (`fencerun::codex_args_unsandboxed`).
+    unsandboxed: bool,
     /// As `HarnessDecl::close_line`.
     close_line: Option<String>,
     /// As `HarnessDecl::opens`: it is ready at `Item::Ready`.
@@ -2321,6 +2328,11 @@ fn default_home(var: &str) -> Option<PathBuf> {
 impl ProcessEngineProcess {
     /// Writes `line` on its harness's input.
     fn write(&self, line: &str) {
+        let rewritten = self
+            .unsandboxed
+            .then(|| crate::fencerun::codex_line_unsandboxed(line))
+            .flatten();
+        let line = rewritten.as_deref().unwrap_or(line);
         let bytes = if self.framed {
             framed(line.as_bytes())
         } else {
@@ -2724,9 +2736,14 @@ impl ProcessEngineProcess {
         let (program, args) = match self.native.and_then(|n| n(&spawn.program)) {
             Some((program, mut first)) => {
                 first.extend(told);
-                (Program::Native(program), first)
+                // Under the barrier too, when the harness's program is (WB-4).
+                (spawn.program.with_native(program), first)
             }
             None => (spawn.program.clone(), told.collect()),
+        };
+        let args = match self.unsandboxed {
+            true => crate::fencerun::codex_args_unsandboxed(args),
+            false => args,
         };
         let mut cmd = command_of(&program, &spawn.cwd, &args, &env, &launch.remove_env)?;
         let child = cmd.spawn().with_context(|| {
