@@ -9,7 +9,9 @@
 //!   of Claude Code and Cursor); the account's `GROK_HOME` and `XAI_API_KEY` are the core's.
 //! - Its answer (`-p --output-format json`): one object, `text`, `sessionId` and `stopReason` [à vérifier, GB-7].
 
-use escouade_plugin_protocol::engine::{EnvVar, OneShotLaunch, OneShotOutput, OneShotParams, OneShotText};
+use escouade_plugin_protocol::engine::{
+    EnvVar, OneShotLaunch, OneShotOutput, OneShotParams, OneShotText,
+};
 use serde_json::Value;
 
 /// The variables of its agents' launches, as its manifest gives them.
@@ -31,9 +33,9 @@ fn env() -> Vec<EnvVar> {
 fn plain(model: &str) -> bool {
     !model.is_empty()
         && !model.starts_with('-')
-        && model
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.' | '/' | ':' | '[' | ']' | '='))
+        && model.chars().all(|c| {
+            c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.' | '/' | ':' | '[' | ']' | '=')
+        })
 }
 
 /// How the core runs the question `p`.
@@ -44,10 +46,16 @@ pub fn launch(p: &OneShotParams, lang: &str) -> Result<OneShotLaunch, String> {
             _ => "Grok Build ne répond pas sans ses outils".to_string(),
         });
     }
-    let mut args: Vec<String> = ["--no-auto-update", "--output-format", "json", "--permission-mode", "dontAsk"]
-        .iter()
-        .map(|a| a.to_string())
-        .collect();
+    let mut args: Vec<String> = [
+        "--no-auto-update",
+        "--output-format",
+        "json",
+        "--permission-mode",
+        "dontAsk",
+    ]
+    .iter()
+    .map(|a| a.to_string())
+    .collect();
     if p.weight == "reading" {
         args.extend(["--allow".to_string(), "Read".to_string()]);
     }
@@ -69,7 +77,11 @@ pub fn launch(p: &OneShotParams, lang: &str) -> Result<OneShotLaunch, String> {
 
 /// The object it answered: the last line of its output that is one, or its whole output.
 fn answer(stdout: &str) -> Option<Value> {
-    let object = |s: &str| serde_json::from_str::<Value>(s.trim()).ok().filter(Value::is_object);
+    let object = |s: &str| {
+        serde_json::from_str::<Value>(s.trim())
+            .ok()
+            .filter(Value::is_object)
+    };
     stdout
         .lines()
         .rev()
