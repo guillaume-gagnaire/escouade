@@ -76,7 +76,19 @@ pub(super) fn config(h: &Harness, enabled: bool, directives: Vec<AdminDirective>
     .unwrap();
 }
 
-/// Passes until the status of the team says `state`.
+/// How long the team's server still asks this device to wait (a 429), if it does.
+pub(super) async fn rate_wait(h: &Harness, team: &str) -> Duration {
+    let Some(t) = h.core.teams_link().and_then(|t| t.team(team).ok()) else {
+        return Duration::ZERO;
+    };
+    let wait = t.lock().await.client().rate_wait();
+    wait.unwrap_or_default()
+}
+
+/// Passes until the status of the team says `state`. The product makes one every 5 s, the test ten a second: on a fast
+/// machine (the CI's Mac) they emptied the device's bucket of the server, its readings were refused while it asked to
+/// wait, and the lease went unread for the whole loop (« en attente du bail d’équipe », ESC-72). Its wait is let pass
+/// between two passes, as the product's pace does.
 pub(super) async fn pass_until(h: &Harness, team: &str, state: &str) -> TeamStatus {
     for _ in 0..100 {
         h.core.team_overseer_pass().await;
@@ -84,7 +96,7 @@ pub(super) async fn pass_until(h: &Harness, team: &str, state: &str) -> TeamStat
         if let Some(t) = s.teams.iter().find(|t| t.team == team && t.state == state) {
             return t.clone();
         }
-        tokio::time::sleep(Duration::from_millis(100)).await;
+        tokio::time::sleep(Duration::from_millis(100) + rate_wait(h, team).await).await;
     }
     panic!(
         "never {state}: {:?}",

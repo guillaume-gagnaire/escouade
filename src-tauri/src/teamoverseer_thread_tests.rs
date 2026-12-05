@@ -5,7 +5,7 @@
 //! admitted and lets a merge go out, until Claire makes her a member. « Annuler »: refused to Alice, now a member who did
 //! not ask; done for Bob. Switched off: the machine gives the lease back and says so.
 
-use super::super::tests::{config, enroll, pass_until};
+use super::super::tests::{config, enroll, pass_until, rate_wait};
 use super::*;
 use crate::core_tests::harness;
 use crate::integrations::secrets::MemoryStore;
@@ -28,7 +28,8 @@ async fn until(
             return s;
         }
         last = Some(s);
-        tokio::time::sleep(Duration::from_millis(200)).await;
+        // The server's wait let pass, as in `pass_until`.
+        tokio::time::sleep(Duration::from_millis(200) + rate_wait(h1, team).await).await;
     }
     // What the machine's Overseer was given and said, to see where it stopped.
     let agent = h1

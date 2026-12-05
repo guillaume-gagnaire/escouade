@@ -759,6 +759,18 @@ impl Core {
         project_id: &str,
         team_project: Option<String>,
     ) -> Result<Project> {
+        // A gesture (« Kanban de l'équipe », « Partager », a project ticked in its team): a passing 429 of the team's
+        // server is waited out, as for taking a ticket (ESC-615). Impatient, the reading that sends a new journal
+        // failed at once on a busy device and the journal stayed in its outbox: a teammate who followed it then was
+        // told it is not there (ESC-72).
+        escouade_team::client::patiently(self.link_team_board_now(project_id, team_project)).await
+    }
+
+    async fn link_team_board_now(
+        self: &Arc<Self>,
+        project_id: &str,
+        team_project: Option<String>,
+    ) -> Result<Project> {
         let project = self.project(project_id)?;
         let team_id = project.team.clone().ok_or_else(|| {
             anyhow!(tr!(
@@ -776,9 +788,14 @@ impl Core {
                         .ok_or_else(|| anyhow!("an id of 32 hexadecimal digits"))?;
                     let pid = ProjectId(o.0);
                     team.follow(pid).map_err(|e| anyhow!(e.to_string()))?;
-                    team.sync_project(pid)
-                        .await
-                        .map_err(|e| anyhow!(crate::teams::say(&e)))?;
+                    team.sync_project(pid).await.map_err(|e| match e {
+                        // Nothing of it on the server yet: its author's device has not sent it.
+                        TeamError::NoProject => anyhow!(tr!(
+                            "Ce Kanban n’est pas encore sur le serveur de l’équipe : l’appareil qui l’a créé ne l’a pas envoyé. Réessaie une fois cet appareil en ligne.",
+                            "This Kanban is not on the team’s server yet: the device that made it has not sent it. Try again once that device is online."
+                        )),
+                        e => anyhow!(crate::teams::say(&e)),
+                    })?;
                     pid
                 }
                 None => {
@@ -796,7 +813,10 @@ impl Core {
                         .map_err(|e| anyhow!(e.to_string()))?;
                     team.set_field(pid, o, "name", json!(project.name))
                         .map_err(|e| anyhow!(e.to_string()))?;
-                    let _ = team.sync_project(pid).await;
+                    // Offline, the journal waits in the outbox: the next reading sends it.
+                    if let Err(e) = team.sync_project(pid).await {
+                        log::info!("team board: the new journal is not sent yet: {e}");
+                    }
                     let _ = team.sync_access(pid).await;
                     pid
                 }

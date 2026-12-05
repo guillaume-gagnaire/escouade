@@ -778,3 +778,66 @@ async fn a_ticket_a_teammate_writes_and_assigns_waits_for_its_accept() {
     ha.wait_ticket(&seen.id, "started by her autopilot", started)
         .await;
 }
+
+/// ESC-72: a busy device (the CI's Mac) has emptied its bucket of the server when « Kanban de l'équipe » makes a new
+/// journal. The gesture waits the 429 out, so that the journal is on the server when it returns and a teammate (the
+/// team's machine) who follows it right after finds it; impatient, its readings failed at once and the journal stayed
+/// in the outbox, the teammate told « this project is not on this device ». Alice's device gets one request a second
+/// once her bucket is empty: a reading of a few requests passes only by waiting.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_new_journal_made_while_the_server_asks_to_wait_is_sent_before_a_teammate_follows_it() {
+    let (server, host, _task, dir) = server_with(|c| {
+        c.rates.per_device = escouade_team_server::config::Rate {
+            per_second: 1.0,
+            burst: 400.0,
+        }
+    })
+    .await;
+    let store = Arc::new(MemoryStore::default());
+    let alice_teams = teams(&dir.path().join("a"), store.clone());
+    let bob_teams = teams(&dir.path().join("b"), store.clone());
+    let token = server.new_team_token().await.unwrap();
+    let id = alice_teams
+        .create(&host, &token, "ACME", None)
+        .await
+        .unwrap()
+        .team
+        .id;
+    let invite = alice_teams.invite(&id, "member", None).await.unwrap();
+    bob_teams.join(&invite.url, "").await.unwrap();
+    crate::teams_tests::let_in(&alice_teams, &bob_teams, &id).await;
+    let ha = harness("teamboard-busy-alice");
+    let hb = harness("teamboard-busy-bob");
+    let (pa, _) = ha.project(false).await;
+    let (pb, _) = hb.project(false).await;
+    ha.core.set_teams(alice_teams.clone());
+    hb.core.set_teams(bob_teams.clone());
+    ha.core.set_project_team(&pa.id, Some(id.clone())).unwrap();
+    hb.core.set_project_team(&pb.id, Some(id.clone())).unwrap();
+    // Alice's readings in a row, until the server refuses her device one and her client waits (a write refused on
+    // the way is waited out within the reading: the client then asks again at once).
+    let shared = alice_teams.team(&id).unwrap();
+    let waits = || async { shared.lock().await.client().rate_wait().is_some() };
+    for _ in 0..400 {
+        if waits().await {
+            break;
+        }
+        let _ = alice_teams.sync(&id).await;
+    }
+    assert!(
+        waits().await,
+        "the server never asked Alice's device to wait"
+    );
+
+    let linked = ha.core.link_team_board(&pa.id, None).await.unwrap();
+    let journal = linked.team_project.clone().unwrap();
+    let pid = ProjectId(object_of(&journal).unwrap().0);
+    let pending = shared.lock().await.pending(&pid);
+    assert_eq!(pending.unwrap(), 0, "the new journal is sent");
+    let followed = hb
+        .core
+        .link_team_board(&pb.id, Some(journal.clone()))
+        .await
+        .unwrap();
+    assert_eq!(followed.team_project.as_deref(), Some(journal.as_str()));
+}
