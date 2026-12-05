@@ -356,6 +356,8 @@ impl Core {
             if let Some(core) = me.upgrade() {
                 core.team_boards_soon();
                 core.team_join_listed_soon();
+                // The projects members proposed (TU-3): « À toi » told, the answers to this member followed.
+                core.team_proposals_after_read(id);
                 // The team's revocation list to its plugins here (TS-14).
                 core.team_plugins_after_read(id);
             }

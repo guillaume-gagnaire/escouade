@@ -54,6 +54,9 @@ export function goToSource(v: InboxItem) {
     case 'review':
       if (v.url) void app.run(openUrl(v.url));
       return;
+    // A project a member proposes (TU-3): of no project here; its pane is its place.
+    case 'teamProject':
+      return;
     // A connector cut (RP-5): Réglages de l'espace › Réseau privé.
     case 'connector':
       app.closeInbox();
@@ -78,6 +81,7 @@ export function placeOf(v: InboxItem): { label: string; icon: IconName } | null 
     case 'docs':
       return { label: t('inboxViews.act.docs'), icon: 'file' };
     case 'scheduled':
+    case 'teamProject':
       return null;
     case 'review':
       return null;
@@ -139,6 +143,7 @@ export function run(v: InboxItem, g: Gesture): Promise<boolean> {
       goToSource(v);
       return Promise.resolve(true);
     // These need a text: their pane asks for it.
+    case 'restrict':
     case 'answer':
     case 'reject':
     case 'test':

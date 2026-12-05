@@ -88,8 +88,11 @@ export function answerQuestion(line: StoppedLine, answers: Record<string, string
 /** Whether a gesture of a view makes an agent or the machine act (M3). */
 export function viewActLocked(v: InboxItem, act: ViewAct['act']): boolean {
   if (act === 'allow' || act === 'approve' || act === 'take') return true;
-  // A proposal of the team's Overseer accepted makes the team's machine act (OE-3): under the lock too.
-  return act === 'accept' && (v.source === 'scheduled' || v.source === 'teamAccept' || v.source === 'teamProposal');
+  // A proposal of the team's Overseer accepted makes the team's machine act (OE-3): under the lock too. A project a
+  // member proposes (TU-3), accepted, enters the team's list and is shared by their device.
+  return (
+    act === 'accept' && (v.source === 'scheduled' || v.source === 'teamAccept' || v.source === 'teamProposal' || v.source === 'teamProject')
+  );
 }
 
 /** A gesture of a view of the box (a ticket, a decision, the docs…), under the lock when it makes something act. */

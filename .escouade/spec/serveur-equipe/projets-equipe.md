@@ -1,8 +1,8 @@
 ---
 title: "Les projets de l'équipe"
 subject: "serveur-equipe"
-sources: ["docs/TEAM-SERVER.md §5, §2.2, §2.6, §2.7, §3.8, §14, §16 (TS-8, TS-7, TS-18)","docs/TEAM-UX.md §5 (TU-1)","crates/escouade-team/src/catalog.rs, crates/escouade-team/src/proposals.rs, crates/escouade-team/src/fuzzing/catalog.rs","src-tauri/src/team_projects.rs, src-tauri/src/teams_catalog.rs, src-tauri/src/teamjoin.rs, src-tauri/src/teamshare.rs","src/components/team/TeamProjects.svelte, src/components/team/TeamClone.svelte, src/lib/team-projects.ts"]
-tickets: ["ESC-480","ESC-493","ESC-519","ESC-60"]
+sources: ["docs/TEAM-SERVER.md §5, §2.2, §2.6, §2.7, §3.8, §14, §16 (TS-8, TS-7, TS-18)","docs/TEAM-UX.md §1, §5 (TU-1, TU-3)","crates/escouade-team/src/catalog.rs, crates/escouade-team/src/proposals.rs, crates/escouade-team/src/fuzzing/catalog.rs","src-tauri/src/team_projects.rs, src-tauri/src/teams_catalog.rs, src-tauri/src/teamjoin.rs, src-tauri/src/teamshare.rs, src-tauri/src/teampropose.rs","src/components/inbox/TeamProjectAsk.svelte","src/components/team/TeamProjects.svelte, src/components/team/TeamClone.svelte, src/lib/team-projects.ts"]
+tickets: ["ESC-480","ESC-493","ESC-519","ESC-60","ESC-62"]
 decisions: [186,194,199]
 compared: null
 ---
@@ -77,7 +77,28 @@ Le cœur fait d'un projet du poste un projet de l'équipe en un geste, après un
   - **L'avancement est émis étape par étape** (l'événement `teamShare` : en cours, fait, déjà fait, arrêté avec son erreur).
   - **Un arrêt** (hors ligne, refus du serveur) garde l'état du geste sur le poste : les étapes faites, celle qui s'est arrêtée et pourquoi. « Reprendre le partage » (`team_share_resume`), ou le geste refait, reprend là, avec les mêmes choix. Fini, cet état s'efface.
 - **Ce qui reste à l'utilisateur est rendu, jamais fait** : commiter `.escouade.yml` (son diff est donné), et retirer `.escouade/tickets/` du dépôt (les fichiers suivis par git sont nommés, avec `git rm -r -- .escouade/tickets`). Escouade ne commite ni ne retire rien.
-- **Un membre ne partage pas** : l'aperçu le dit et le geste est refusé, rien ne part. Sa proposition aux administrateurs viendra avec TU-3.
+- **Un membre ne partage pas** un projet que la liste ne tient pas : l'aperçu le dit et le geste est refusé, rien ne part. **Il le propose** (ci-dessous). Une fois sa proposition acceptée, la liste tient le projet avec son Kanban : le geste lui est permis, et sa première étape dit « déjà fait ».
+
+## Un membre propose un projet entier
+
+Un membre propose un projet du poste à l'équipe ; un administrateur l'accepte ou le refuse dans « À toi » ; acceptée, le poste du membre le partage seul (TU-3, `docs/TEAM-UX.md` §1). Le bouton « Proposer à Acme » de la fenêtre viendra avec TU-4.
+
+- **La proposition** (`team_share_propose`) est une entrée du flux des propositions de l'équipe, scellée sous la clé d'équipe et signée par l'appareil du membre, comme la proposition d'un Kanban. Elle porte :
+  - le nom du projet et l'adresse de ses dépôts, lue de leurs remotes comme pour le partage (l'`origin`, ou un autre remote choisi ; jamais une adresse tapée) ;
+  - le préfixe de ses tickets, pour son Kanban ;
+  - ce que l'aperçu coche, **en nombres** : les tickets, les pages de la spec, les décisions, les documents, les souvenirs. **Jamais les tickets eux-mêmes**, ni leurs titres ;
+  - le nom que le membre se donne (« Ton nom »), déclaré : l'appareil qui a signé dit qui c'est.
+- **Rien ne part avant l'accord** : ni ticket, ni doc, ni entrée dans la liste, ni clé `team` dans `.escouade.yml`. Le poste garde la proposition et le choix de l'aperçu (les tickets cochés compris). Proposer de nouveau rend la proposition qui attend, sans la doubler.
+- **Chez les administrateurs**, la proposition arrive dans « À toi » (« Bob Durand propose « api » »), avec son aperçu : le nom, l'adresse, ce qui partira. Elle compte dans la pastille de l'équipe (`projectProposals` de la vue de l'équipe). Trois gestes, d'un administrateur seul (aucun agent ne la prend en charge ni ne la coche) :
+  - **« Accepter »** : un journal du Kanban est fait pour toute l'équipe, et le projet est écrit dans la liste avec lui ;
+  - **« Restreindre l'accès… »** : la même chose, le Kanban et l'entrée gardés aux membres choisis. Le membre qui propose en est toujours, et l'administrateur qui répond aussi : qui fait un projet restreint y a accès ;
+  - **« Refuser »**, avec une raison facultative.
+
+  Un projet que la liste tient déjà (par un de ses dépôts) n'y est pas écrit deux fois : l'acceptation nomme cette entrée.
+- **La réponse** est une entrée du même flux. Elle ne compte que signée par un administrateur, jamais par l'auteur de la proposition : un membre qui accepte (sa proposition ou une autre) est refusé, et une réponse écrite à la main par un membre n'est pas lue. La première réponse lue est la seule.
+- **Après la réponse**, à la lecture suivante de l'équipe :
+  - **acceptée**, le poste du membre fait le partage seul, avec le choix qu'il avait gardé : rattacher, suivre le Kanban, verser. Il le dit (« Acme a accepté « api » : il est partagé. »). Hors ligne, il reprend à une lecture suivante, au plus une fois par minute ;
+  - **refusée**, il le dit avec la raison (« Acme a refusé « api » : … »), et l'aperçu du partage la montre jusqu'à ce que le membre propose de nouveau.
 
 ## Ce que voit le serveur
 

@@ -96,7 +96,8 @@
   }
 
   const marked = $derived(view.mark);
-  const shown = $derived(gestures.filter((g) => g.inBox || g.id === 'openPr' || g.id === 'inConversation'));
+  // « Restreindre l’accès… » (TU-3) chooses members: the desktop's box alone offers it.
+  const shown = $derived(gestures.filter((g) => g.id !== 'restrict' && (g.inBox || g.id === 'openPr' || g.id === 'inConversation')));
 </script>
 
 <div class="fold">

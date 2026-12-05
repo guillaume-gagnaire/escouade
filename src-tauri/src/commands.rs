@@ -7289,6 +7289,40 @@ pub async fn team_share_resume(
         .map_err(|e| format!("{e:#}"))
 }
 
+/// « Proposer à l'équipe » (TU-3): a member proposes the project to the administrators; nothing else goes before
+/// their answer.
+#[tauri::command]
+pub async fn team_share_propose(
+    core: CoreState<'_>,
+    project: String,
+    team: String,
+    choice: Option<crate::teamshare::ShareChoice>,
+) -> Res<crate::teampropose::MyProposal> {
+    core.team_share_propose(&project, &team, choice)
+        .await
+        .map_err(|e| format!("{e:#}"))
+}
+
+/// The projects members proposed that wait for this administrator's answer (TU-3), every team.
+#[tauri::command]
+pub fn team_project_asks(core: CoreState<'_>) -> Vec<crate::teampropose::TeamProjectAsk> {
+    core.team_project_asks()
+}
+
+/// An administrator answers a project a member proposed (TU-3): « Accepter », « Restreindre l'accès… » (`members`)
+/// or « Refuser » (`reason`).
+#[tauri::command]
+pub async fn team_project_answer(
+    core: CoreState<'_>,
+    team: String,
+    proposal: String,
+    answer: crate::teampropose::ProposalAnswer,
+) -> Res<()> {
+    core.team_project_answer(&team, &proposal, answer)
+        .await
+        .map_err(|e| format!("{e:#}"))
+}
+
 /// An administrator's « Inscrire le Kanban »: the Kanban a member proposed for a project of the list (TS-7).
 #[tauri::command]
 pub async fn team_project_accept_board(

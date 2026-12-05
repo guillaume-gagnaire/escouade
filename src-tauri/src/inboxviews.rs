@@ -51,6 +51,9 @@ pub enum ViewSource {
     /// A connector of a private network cut for more than 10 minutes that a project needs (RP-5, ESC-601): « Le réseau
     /// privé d'Acme est coupé depuis 14:32 ». One per connector, gone when it comes back.
     Connector,
+    /// A project a member proposes to the team (TU-3), an administrator's: « Bob propose api à Acme · Accepter ·
+    /// Restreindre l'accès… · Refuser ». Of no project of this device: its project is the team's name.
+    TeamProject,
 }
 
 /// The group a view goes in (§ 10.2): « Tes agents se sont arrêtés », « Aujourd'hui », « Plus tôt ».
@@ -121,6 +124,9 @@ pub struct InboxItem {
     pub proposal: Option<escouade_team::overseer::ProposalKind>,
     /// A connector cut (RP-5): its id, name, since when, and the projects that need it.
     pub connector: Option<crate::privatelist::DownConnector>,
+    /// A project a member proposes (TU-3): the preview of the proposal, and the people « Restreindre l'accès… »
+    /// offers.
+    pub team_project: Option<crate::teampropose::TeamProjectAsk>,
     /// The state of its source, that a mark holds (`ViewMark::sign`): changed, the mark falls.
     #[serde(skip)]
     pub(crate) sign: String,
@@ -162,6 +168,7 @@ impl InboxItem {
             advice: None,
             proposal: None,
             connector: None,
+            team_project: None,
             sign: String::new(),
         }
     }
@@ -241,8 +248,13 @@ pub enum ViewAct {
     Take {
         engine: Option<crate::model::EngineId>,
     },
-    /// « Refuser » a proposal of the team's Overseer (OE-3).
-    Decline,
+    /// « Refuser » a proposal of the team's Overseer (OE-3), or a project a member proposes (TU-3) with its reason.
+    Decline {
+        #[serde(default)]
+        reason: Option<String>,
+    },
+    /// « Restreindre l'accès… » to a project a member proposes (TU-3): accepted, kept to these members (hex).
+    Restrict { members: Vec<String> },
 }
 
 impl ViewAct {
@@ -261,7 +273,8 @@ impl ViewAct {
             Self::Accept => "accept",
             Self::Share => "share",
             Self::Take { .. } => "take",
-            Self::Decline => "decline",
+            Self::Decline { .. } => "decline",
+            Self::Restrict { .. } => "restrict",
         }
     }
 
@@ -277,7 +290,8 @@ impl ViewAct {
             (Self::Resolve | Self::Dismiss, S::TicketBlocked) => v.conflict,
             (Self::Retarget { .. }, S::TicketBlocked) => v.other_line.is_some(),
             (Self::Accept, S::Decision | S::TeamAccept | S::Scheduled | S::TeamProposal) => true,
-            (Self::Decline, S::TeamProposal) => true,
+            (Self::Decline { .. }, S::TeamProposal | S::TeamProject) => true,
+            (Self::Accept | Self::Restrict { .. }, S::TeamProject) => true,
             (Self::Share, S::Docs) => true,
             (Self::Take { .. }, S::Handoff) => true,
             _ => false,
@@ -329,6 +343,10 @@ pub(crate) fn not_markable(source: ViewSource, from_ticket: bool, settle: bool) 
         ViewSource::TeamProposal => Some(tr!(
             "Répondre à une proposition de l’Overseer d’équipe reste le geste de l’utilisateur : cette ligne n’est ni prise en charge ni cochée par un agent.",
             "Answering a proposal of the team’s Overseer stays the user’s gesture: this line is neither taken in hand nor ticked by an agent."
+        )),
+        ViewSource::TeamProject => Some(tr!(
+            "Accepter ou refuser le projet qu’un membre propose à l’équipe reste le geste d’un administrateur : cette ligne n’est ni prise en charge ni cochée par un agent.",
+            "Accepting or refusing the project a member proposes to the team stays an administrator’s gesture: this line is neither taken in hand nor ticked by an agent."
         )),
         ViewSource::Scheduled => Some(tr!(
             "Accepter une tâche programmée par un agent reste le geste de l’utilisateur : cette ligne n’est ni prise en charge ni cochée par un agent.",
@@ -617,6 +635,22 @@ impl Core {
         }
         // The scheduled tasks an agent made or changed (ESC-647): their key holds what the user reads, so that one
         // changed meanwhile is refused, never accepted unread.
+        // The projects members propose to a team of this administrator (TU-3), as this device read them last: of no
+        // project of this device, their place is the team.
+        for ask in self.team_project_asks() {
+            let mut v = InboxItem::new(
+                format!("teamproject:{}:{}", ask.team, ask.proposal.id),
+                ViewSource::TeamProject,
+                ViewGroup::Today,
+                ("", &ask.team_name, false),
+            );
+            v.title = first_line(&ask.proposal.name);
+            v.since = i64::try_from(ask.proposal.at.saturating_mul(1000)).unwrap_or(0);
+            v.by = (!ask.proposal.author.trim().is_empty()).then(|| ask.proposal.author.clone());
+            v.sign = ask.proposal.id.clone();
+            v.team_project = Some(ask);
+            views.push(v);
+        }
         for sv in self.scheduled_views() {
             let st = &sv.task;
             if !st.awaiting {
@@ -953,7 +987,36 @@ impl Core {
             ViewAct::Accept if v.source == ViewSource::TeamProposal => {
                 self.team_proposal_answer(&v, true).await?;
             }
-            ViewAct::Decline => self.team_proposal_answer(&v, false).await?,
+            // A project a member proposes (TU-3): an administrator's answer, written in the team's stream.
+            ViewAct::Accept | ViewAct::Restrict { .. } | ViewAct::Decline { .. }
+                if v.source == ViewSource::TeamProject =>
+            {
+                let ask = v
+                    .team_project
+                    .as_ref()
+                    .ok_or_else(|| anyhow!("the proposal"))?;
+                let answer = match act {
+                    ViewAct::Decline { reason } => crate::teampropose::ProposalAnswer {
+                        accept: false,
+                        members: None,
+                        reason,
+                    },
+                    ViewAct::Restrict { members } => crate::teampropose::ProposalAnswer {
+                        accept: true,
+                        members: Some(members),
+                        reason: None,
+                    },
+                    _ => crate::teampropose::ProposalAnswer {
+                        accept: true,
+                        ..Default::default()
+                    },
+                };
+                self.team_project_answer(&ask.team, &ask.proposal.id, answer)
+                    .await?;
+            }
+            ViewAct::Decline { .. } => self.team_proposal_answer(&v, false).await?,
+            // Only a project a member proposes is restricted (`fits` refused it above otherwise).
+            ViewAct::Restrict { .. } => bail!("restrict"),
             ViewAct::Accept => {
                 let id = v.decision.clone().unwrap_or_default();
                 self.docs_accept_decision(&v.project_id, &crate::docs::Ref::Id(id))
@@ -1131,6 +1194,7 @@ impl InboxItem {
             ViewSource::Scheduled => "scheduled",
             ViewSource::TeamProposal => "teamProposal",
             ViewSource::Connector => "connector",
+            ViewSource::TeamProject => "teamProject",
         }
     }
 }

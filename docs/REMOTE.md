@@ -648,6 +648,8 @@ Elles agissent sur le cœur, quelle que soit la machine du client :
 - `team_plugins_all`
 - `team_plugins_retry`
 - `team_project_accept_board`
+- `team_project_answer` : la réponse d'un administrateur au projet qu'un membre propose (TU-3, ESC-62) : « Accepter » (son Kanban fait et le projet écrit dans la liste), « Restreindre l'accès… » (les membres choisis, celui qui propose toujours dedans) ou « Refuser » (une raison facultative) ; refusée à un membre et à l'auteur de la proposition
+- `team_project_asks` : les projets que des membres proposent et qui attendent la réponse de cet administrateur (TU-3), toutes équipes, tels que le poste les a lus
 - `team_project_put`
 - `team_project_remove`
 - `team_projects`
@@ -665,6 +667,7 @@ Elles agissent sur le cœur, quelle que soit la machine du client :
 - `team_settings_withdraw`
 - `team_share` : « Partager avec l'équipe » (TU-1, ESC-60) : la liste de l'équipe, le rattachement, le Kanban et le versement enchaînés, chaque étape rejouable, l'avancement émis (`teamShare`) ; les suites (commit de `.escouade.yml`, `git rm` de `.escouade/tickets/`) rendues, jamais faites ; refusé à un membre
 - `team_share_preview` : l'aperçu du partage (TU-1) : l'adresse lue des remotes, ce que verserait « Verser », le nombre de membres, ce qui bloque et pourquoi
+- `team_share_propose` : « Proposer à l'équipe » (TU-3, ESC-62) : un membre propose le projet entier (son nom, l'adresse de ses dépôts, ce que l'aperçu coche, en nombres) ; rien d'autre ne part avant la réponse ; acceptée, le poste du membre fait `team_share` seul (événement `teamProposal`)
 - `team_share_resume` : « Reprendre le partage » (TU-1) : un partage arrêté (hors ligne, refus du serveur) repris là où il s'est arrêté
 - `team_sync`
 - `team_sync_status`

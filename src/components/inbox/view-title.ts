@@ -23,6 +23,9 @@ export function viewTitle(v: InboxItem): string {
       return v.ticketKey
         ? t('inboxViews.proposalTitle', { name: v.by ?? '', key: v.ticketKey, title: v.title })
         : t('inboxViews.proposalSettingTitle', { name: v.by ?? '', title: v.title });
+    // A project a member proposes (TU-3): who, and the name proposed.
+    case 'teamProject':
+      return t('inboxViews.teamProjectTitle', { name: v.by || t('inboxViews.teamProject.someone'), title: v.title });
     case 'connector':
       return t('inboxViews.connectorTitle', { name: v.title, since: fTime(v.connector?.since ?? v.since) });
     default:

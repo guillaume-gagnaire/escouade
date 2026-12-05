@@ -17,7 +17,9 @@
 //!   data: `team_share_resume`, or `team_share` called again, takes it up where it stopped. Done, the file goes.
 //! - **What the user does after** is given, never done: commit `.escouade.yml` (with its diff) and take
 //!   `.escouade/tickets/` out of the repository (`git rm`).
-//! - **A member does not share** (the preview says so, the gesture is refused): a member's proposal is TU-3's.
+//! - **A member does not share** a project the list does not hold (the preview says so, the gesture is refused): they
+//!   propose it (TU-3, `teampropose`). Once an administrator accepted it, the list holds it with its Kanban, and the
+//!   member's device shares it: the first step is then « already ».
 
 use std::collections::HashSet;
 use std::path::Path;
@@ -91,7 +93,7 @@ pub struct RepoRemotes {
 pub enum BlockKind {
     /// This device is not in the team.
     NotInTeam,
-    /// A member proposes, an administrator shares (TU-3).
+    /// A member proposes, an administrator shares (TU-3): « Proposer à l'équipe ».
     Member,
     /// A private project never leaves this device.
     Private,
@@ -187,6 +189,8 @@ pub struct SharePreview {
     pub blocks: Vec<Block>,
     /// A gesture that stopped, to take up.
     pub resume: Option<ShareState>,
+    /// A member's proposal of the project to this team (TU-3): waiting, accepted, or refused with its reason.
+    pub proposal: Option<crate::teampropose::MyProposal>,
 }
 
 /// A step as the gesture ended it.
@@ -329,7 +333,7 @@ pub async fn repos_of(project: &Project) -> Vec<RepoRemotes> {
 }
 
 /// The repositories that go in the list: the main one at `address` (one of its usable remotes), the others at theirs.
-fn listed_repos(repos: &[RepoRemotes], address: Option<&str>) -> Result<Vec<Repo>> {
+pub(crate) fn listed_repos(repos: &[RepoRemotes], address: Option<&str>) -> Result<Vec<Repo>> {
     let mut out = Vec::new();
     for (i, r) in repos.iter().enumerate() {
         let url = match (i, address) {
@@ -454,7 +458,14 @@ impl Core {
         };
         let team_name = place.map(|(_, _, n)| n).unwrap_or_default();
         let admin = of.as_ref().is_some_and(|o| o.admin);
-        if of.is_some() && !admin {
+        let listed = match &of {
+            Some(o) => crate::teamjoin::item_holding(&o.catalog, &project).await,
+            None => None,
+        };
+        // A member shares a project the list holds with its Kanban (an administrator accepted it, TU-3): attaching,
+        // following and pouring are a member's gestures. Else they propose it.
+        let accepted = listed.as_ref().is_some_and(|i| !i.project.board.is_empty());
+        if of.is_some() && !admin && !accepted {
             blocks.push(Block {
                 kind: BlockKind::Member,
                 reason: tr!(
@@ -516,10 +527,6 @@ impl Core {
                 stops: false,
             });
         }
-        let listed = match &of {
-            Some(o) => crate::teamjoin::item_holding(&o.catalog, &project).await,
-            None => None,
-        };
         let resume = self
             .team_share_state(project_id)
             .filter(|s| s.team == team_id);
@@ -542,6 +549,9 @@ impl Core {
             shared,
             blocks,
             resume,
+            proposal: self
+                .team_proposal_mine(project_id)
+                .filter(|m| m.team == team_id),
         })
     }
 
@@ -842,4 +852,4 @@ pub async fn follow_ups(project: &Project) -> FollowUps {
 
 #[cfg(test)]
 #[path = "teamshare_tests.rs"]
-mod tests;
+pub(crate) mod tests;

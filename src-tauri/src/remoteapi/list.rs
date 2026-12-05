@@ -162,6 +162,10 @@ escouade_command::commands! {
         commands::team_share_preview,
         commands::team_share,
         commands::team_share_resume,
+        // Un membre propose un projet entier, un administrateur répond (TU-3).
+        commands::team_share_propose,
+        commands::team_project_asks,
+        commands::team_project_answer,
         commands::team_create,
         commands::team_escrow_new,
         commands::team_confirm_words,

@@ -1,0 +1,278 @@
+//! « Proposer à l'équipe » (TU-3) against the real `escouade-team-server`: a member proposes a whole project and
+//! nothing of it goes; an administrator reads it in « À toi » and accepts it, then the member's device shares it
+//! alone; a refusal comes back with its reason; « Restreindre l'accès… » keeps the project to its members; a member
+//! who answers (their own proposal, or by writing an answer by hand) is refused.
+
+use super::*;
+use crate::core_tests::Harness;
+use crate::inboxviews::{ViewAct, ViewSource};
+use crate::teamshare::tests::{bob_side, listed, remote, two, with_files, Two, ORIGIN};
+
+/// What the hub said in toasts.
+fn toasts(h: &Harness) -> Arc<parking_lot::Mutex<Vec<String>>> {
+    let seen: Arc<parking_lot::Mutex<Vec<String>>> = Arc::default();
+    let s = seen.clone();
+    h.core.hub.subscribe(Box::new(move |e| {
+        if let UiEvent::Toast { text } = e {
+            s.lock().push(text);
+        }
+    }));
+    seen
+}
+
+/// Alice's box « À toi », the proposals read from the server first.
+async fn alice_box(w: &Two) -> Vec<crate::inboxviews::InboxItem> {
+    w.alice.proposals(&w.team).await.unwrap();
+    w.ha.core
+        .inbox_view_items()
+        .await
+        .into_iter()
+        .filter(|v| v.source == ViewSource::TeamProject)
+        .collect()
+}
+
+/// Bob's device reads the team (as the app does before following: it joins the groups of the projects kept to him),
+/// then the answers, and does what they say.
+async fn bob_follows(w: &Two, hb: &Harness) {
+    w.bob.sync(&w.team).await.unwrap();
+    w.bob.proposals(&w.team).await.unwrap();
+    hb.core.team_proposed_follow().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_member_proposes_an_administrator_accepts_and_the_members_device_shares_alone() {
+    let w = two("propose").await;
+    let ha = &w.ha;
+    ha.core.settings.write().mcp_enabled = true;
+    let (hb, pb, pb_path) = bob_side(&w, "propose").await;
+    remote(&pb_path, "origin", ORIGIN);
+    with_files(&hb, &pb.id, &pb_path);
+    let said = toasts(&hb);
+
+    // Bob is a member: « Partager » stops, « Proposer » goes.
+    let p = hb.core.team_share_preview(&pb.id, &w.team).await.unwrap();
+    assert!(!p.admin && p.proposal.is_none());
+    assert!(p.blocks.iter().any(|b| b.kind == BlockKind::Member));
+    let mine = hb
+        .core
+        .team_share_propose(&pb.id, &w.team, None)
+        .await
+        .unwrap();
+    assert_eq!(mine.state, ProposedState::Pending);
+    assert!(mine.offer.files);
+    assert_eq!(
+        mine.offer.tickets, 2,
+        "the two tickets of the files, counted"
+    );
+    // Proposed again: the same proposal, not a second one.
+    let again = hb
+        .core
+        .team_share_propose(&pb.id, &w.team, None)
+        .await
+        .unwrap();
+    assert_eq!(again.id, mine.id);
+    let p = hb.core.team_share_preview(&pb.id, &w.team).await.unwrap();
+    assert_eq!(
+        p.proposal.as_ref().map(|m| m.state),
+        Some(ProposedState::Pending)
+    );
+
+    // Nothing went before the answer: no entry in the list, the project still Bob's alone, no key `team`.
+    assert!(listed(&w).await.is_empty(), "nothing in the list");
+    let shown = hb.core.project(&pb.id).unwrap();
+    assert!(shown.team.is_none() && shown.team_project.is_none());
+    assert!(!std::fs::read_to_string(pb_path.join(".escouade.yml"))
+        .unwrap_or_default()
+        .contains(&w.team));
+    assert!(hb.core.team_share_state(&pb.id).is_none());
+
+    // Alice reads it in « À toi »: the address, the name, what is ticked; never the tickets themselves.
+    let views = alice_box(&w).await;
+    assert_eq!(views.len(), 1, "{views:?}");
+    let v = &views[0];
+    assert_eq!(v.project_name, "ACME");
+    assert_eq!(v.title, pb.name);
+    assert_eq!(v.by.as_deref(), Some("Bob Durand"));
+    let ask = v.team_project.as_ref().unwrap();
+    assert_eq!(ask.proposal.repos[0].url, ORIGIN);
+    assert_eq!(ask.proposal.offer.tickets, 2);
+    assert_eq!(ask.members.len(), 2, "Alice and Bob, for « Restreindre »");
+    let json = serde_json::to_string(ask).unwrap();
+    assert!(
+        !json.contains("Le bail") && !json.contains("DEM-12"),
+        "no ticket goes with the proposal: {json}"
+    );
+    // It counts in the team's badge.
+    let team = w
+        .alice
+        .list()
+        .await
+        .into_iter()
+        .find(|t| t.id == w.team)
+        .unwrap();
+    assert_eq!(team.project_proposals, 1);
+    // Bob does not see it in his box: it is no administrator's.
+    assert!(hb.core.team_project_asks().is_empty());
+
+    // Bob answers nothing: not his own proposal, not by hand.
+    let refused = hb
+        .core
+        .team_project_answer(
+            &w.team,
+            &mine.id,
+            ProposalAnswer {
+                accept: true,
+                ..Default::default()
+            },
+        )
+        .await;
+    assert!(refused.is_err(), "a member accepts nothing");
+    {
+        let shared = w.bob.team(&w.team).unwrap();
+        let mut t = shared.lock().await;
+        escouade_team::proposals::answer_unchecked(&mut t, &mine.id, Some(&"ab".repeat(16)), 1)
+            .await
+            .unwrap();
+    }
+    let read = w.alice.proposals(&w.team).await.unwrap();
+    assert!(
+        read.project(&mine.id).unwrap().answer.is_none(),
+        "an answer a member wrote by hand is not read"
+    );
+    assert!(read.refused >= 1);
+    bob_follows(&w, &hb).await;
+    assert!(
+        hb.core.project(&pb.id).unwrap().team.is_none(),
+        "nothing shared on a forged answer"
+    );
+
+    // « Accepter » in Alice's box: the project in the list, with a Kanban of the whole team.
+    ha.core
+        .inbox_view_act(&v.key, ViewAct::Accept)
+        .await
+        .unwrap();
+    let items = listed(&w).await;
+    assert_eq!(items.len(), 1);
+    assert_eq!(items[0].project.repos[0].url, ORIGIN);
+    assert_eq!(items[0].project.access, Access::Team);
+    assert!(!items[0].project.board.is_empty(), "its Kanban made");
+    assert!(alice_box(&w).await.is_empty(), "answered: out of the box");
+    // Answered once only.
+    assert!(ha
+        .core
+        .team_project_answer(&w.team, &mine.id, ProposalAnswer::default())
+        .await
+        .is_err());
+
+    // Bob's device shares it alone, and says so.
+    bob_follows(&w, &hb).await;
+    let shown = hb.core.project(&pb.id).unwrap();
+    assert_eq!(shown.team.as_deref(), Some(w.team.as_str()));
+    assert_eq!(
+        shown.team_project.as_deref(),
+        Some(items[0].project.board.as_str())
+    );
+    assert!(hb.core.team_proposal_mine(&pb.id).is_none(), "done");
+    assert!(hb.core.team_share_state(&pb.id).is_none(), "nothing left");
+    let p = hb.core.team_share_preview(&pb.id, &w.team).await.unwrap();
+    assert!(p.shared, "{:?}", p.blocks);
+    assert!(
+        said.lock()
+            .iter()
+            .any(|t| t.contains("accepté") || t.contains("accepted")),
+        "{:?}",
+        said.lock()
+    );
+    // The tickets of its files poured into the team's Kanban by Bob's device.
+    crate::teamboard::tests::read(&hb, &pb.id).await;
+    for title in ["Le bail", "La reprise"] {
+        let t = crate::teamboard::tests::find(&hb, &pb.id, title).expect(title);
+        assert!(t.team.is_some(), "{title} is the team's");
+    }
+    w.task.abort();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_refusal_says_why_and_a_restricted_access_keeps_the_project_to_its_members() {
+    let w = two("proposeno").await;
+    let ha = &w.ha;
+    ha.core.settings.write().mcp_enabled = true;
+
+    // Refused, with its reason.
+    let (hb, pb, pb_path) = bob_side(&w, "proposeno").await;
+    remote(&pb_path, "origin", "https://github.com/acme/web.git");
+    let said = toasts(&hb);
+    let mine = hb
+        .core
+        .team_share_propose(&pb.id, &w.team, None)
+        .await
+        .unwrap();
+    let views = alice_box(&w).await;
+    assert_eq!(views.len(), 1);
+    ha.core
+        .inbox_view_act(
+            &views[0].key,
+            ViewAct::Decline {
+                reason: Some("On le garde hors de l’équipe pour l’instant.".into()),
+            },
+        )
+        .await
+        .unwrap();
+    assert!(listed(&w).await.is_empty(), "nothing in the list");
+    bob_follows(&w, &hb).await;
+    let kept = hb.core.team_proposal_mine(&pb.id).unwrap();
+    assert_eq!(kept.state, ProposedState::Refused);
+    assert_eq!(kept.reason, "On le garde hors de l’équipe pour l’instant.");
+    assert!(
+        said.lock()
+            .iter()
+            .any(|t| t.contains("On le garde hors de l’équipe")),
+        "{:?}",
+        said.lock()
+    );
+    let p = hb.core.team_share_preview(&pb.id, &w.team).await.unwrap();
+    assert_eq!(
+        p.proposal.as_ref().map(|m| m.reason.as_str()),
+        Some("On le garde hors de l’équipe pour l’instant.")
+    );
+    assert!(hb.core.project(&pb.id).unwrap().team.is_none());
+    // Proposed again after a refusal: a new proposal.
+    let next = hb
+        .core
+        .team_share_propose(&pb.id, &w.team, None)
+        .await
+        .unwrap();
+    assert_ne!(next.id, mine.id);
+    assert_eq!(next.state, ProposedState::Pending);
+
+    // « Restreindre l'accès… »: nobody else chosen; Bob (who proposed) and Alice (who makes it) keep access.
+    let views = alice_box(&w).await;
+    assert_eq!(views.len(), 1);
+    let alice_id = w.alice.catalog(&w.team).await.unwrap().me;
+    let bob_id = views[0].team_project.as_ref().unwrap().proposal.by.clone();
+    ha.core
+        .inbox_view_act(&views[0].key, ViewAct::Restrict { members: vec![] })
+        .await
+        .unwrap();
+    let items = listed(&w).await;
+    assert_eq!(items.len(), 1);
+    assert_eq!(
+        items[0].project.access,
+        Access::Members {
+            members: {
+                let mut m = vec![alice_id, bob_id];
+                m.sort();
+                m
+            }
+        }
+    );
+    bob_follows(&w, &hb).await;
+    let shown = hb.core.project(&pb.id).unwrap();
+    assert_eq!(
+        shown.team_project.as_deref(),
+        Some(items[0].project.board.as_str()),
+        "{:?}",
+        said.lock()
+    );
+    w.task.abort();
+}

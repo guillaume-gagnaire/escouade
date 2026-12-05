@@ -33,6 +33,7 @@
     scheduled: 'clock',
     teamProposal: 'team',
     connector: 'plug',
+    teamProject: 'team',
   };
   /** Who a view is about, on its line: its agent, else its ticket, else its project. */
   const whoOf = (v: InboxItem) => v.agentName ?? v.ticketKey ?? v.projectName;

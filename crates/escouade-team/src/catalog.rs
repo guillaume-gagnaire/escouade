@@ -441,9 +441,8 @@ pub fn check(listed: &Listed) -> Result<(), String> {
         }
     }
     let c = listed.color.trim();
-    if !c.is_empty()
-        && !(c.len() == 7 && c.starts_with('#') && c[1..].chars().all(|x| x.is_ascii_hexdigit()))
-    {
+    let hex = c.len() == 7 && c.starts_with('#') && c[1..].chars().all(|x| x.is_ascii_hexdigit());
+    if !c.is_empty() && !hex {
         return Err(format!("{c}: a colour is #rrggbb"));
     }
     if let Some(logo) = &listed.logo {
