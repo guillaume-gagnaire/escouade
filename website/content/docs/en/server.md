@@ -132,6 +132,8 @@ In another terminal, run `curl -s --max-time 5 http://127.0.0.1:46480/`. What `c
 2. In Escouade, on your computer: “Connect to a server”, the host `escouade-coolify` (or `escouade-tunnel@server.example.org`), then “Connect”. Escouade looks for `escouade-server` on the host, does not find it there (it is in the container) and goes through the port `46480`: that is expected.
 3. Paste the code, name the space and this computer, then “Pair”. The window moves to the server’s space.
 
+This is the last gesture in the terminal: the other devices, the server’s state and log are then done in Escouade (see [No terminal after the setup](#no-terminal-after-the-setup)).
+
 Do not use “run it from here over SSH”: it runs `escouade-server pair` on the host, where it is not: an account with the `nologin` shell runs nothing there, and Escouade says “… isn’t answering” (`This account is currently not available.`); with a `bash` shell, “No Escouade on the server”.
 
 ### Install the harnesses
@@ -157,7 +159,7 @@ The fallback, if the button fails: Coolify › the resource › Terminal, `escou
 
 ### Update on Coolify
 
-The image does not replace itself: the server says a new image exists, in its log and in the space’s Settings › General. To take it, run `docker pull` on the Compose file’s image in the server’s terminal (`ghcr.io/guillaume-gagnaire/escouade/escouade-server:2.3`, or `:beta`), then “Redeploy” in the resource: the container is made again on the same volume, and the agents resume their sessions. The `2.3` tag follows the stable fixes of 2.3, `beta` the last beta; an exact version does not move: change it in the Compose file to take another. Your computer and the server must have the same version (see [Update](#update)).
+The image does not replace itself: when a new one is out, Escouade says so in the space’s Settings › General, and on the server’s screen if your computer already moved to the new version. To take it: in Coolify, the resource › **Advanced › Pull Latest Images & Restart**. Coolify pulls the image of the Compose file’s tag and makes the container again on the same volume; the agents resume their sessions. A plain “Restart” or “Redeploy” does not pull the image. The `2.3` tag follows the stable fixes of 2.3, `beta` the last beta; an exact version does not move: change it in the Compose file to take another. Your computer and the server must have the same version (see [Update](#update)).
 
 ### When it does not work
 
@@ -166,7 +168,7 @@ The image does not replace itself: the server says a new image exists, in its lo
 - **“No Escouade on the server”**, and `open failed: connect failed` in what `ssh` says. Nothing listens on the host’s `46480`: the container is stopped or not “Healthy” yet, or the Compose file’s `ports` changed. In the server’s terminal, `ss -ltn | grep 46480` must show `127.0.0.1:46480`.
 - **“… isn’t answering” or “No Escouade on the server” after “run it from here over SSH”**. That is expected: the code is asked for in the container’s terminal.
 - **“… refuses the forward”** (`administratively prohibited`). The port asked for is not the one `permitopen` allows: another port typed in “Escouade’s port on the server”, or a `permitopen` copied wrong. Escouade says it today as an SSH server that forbids all forwarding: check the line in `authorized_keys` first.
-- **“That code has expired”**, **“That code is wrong”**, **“Too many wrong tries”**. Run `escouade-server pair` again in the container’s terminal, and paste the new code within 10 minutes.
+- **“That code has expired”**, **“That code is wrong”**, **“Too many wrong tries”**. Ask for a new code and paste it within 10 minutes: from a computer already paired, Settings › Devices › “Create a code”; for the first computer, `escouade-server pair` in the container’s terminal.
 - **“… runs another version of Escouade”**. The computer and the image must have the same: update the side the screen says (for the server, [a new image](#update-on-coolify)).
 
 ## Without Docker, with systemd
@@ -194,9 +196,29 @@ At the end, it says how to pair your computer. With `--system`, commands run as 
 
 ## Pairing
 
-1. On the server: `escouade-server pair` (in Docker: `docker exec escouade escouade-server pair`). It prints a code, like `8NUC-W6HS`, good once and for 10 minutes; 5 wrong tries end it.
+1. On the server: `escouade-server pair` (in Docker: `docker exec escouade escouade-server pair`). It prints a code, like `8NUC-W6HS`, good once and for 10 minutes; a wrong code does not void it.
 2. In Escouade, on your computer: “Connect to a server”, the SSH host, then this code and a name for the device.
-3. The computer receives its own token, which it keeps. `escouade-server devices` lists the paired devices, `escouade-server devices revoke <id>` revokes one: its connections close within seconds.
+3. The computer receives its own token, which it keeps.
+
+The next devices no longer need the terminal: from a paired computer, the space’s Settings › Devices › “Create a code”, then “Create” to confirm. The same page lists the devices and removes one, once confirmed: its connections close within seconds.
+
+## No terminal after the setup
+
+Once the first computer is paired, everything is done in Escouade, on the server’s space. Only a paired computer has access: never a phone. Each gesture that changes something asks for a confirmation and goes to the server’s log.
+
+| In the terminal | In Escouade |
+|---|---|
+| `escouade-server pair` (another device) | Settings › Devices › “Create a code” |
+| `escouade-server pair --qr` | Settings › Devices › “Pair a phone” |
+| `escouade-server devices`, `devices revoke` | Settings › Devices, “Remove” |
+| `escouade-server status`, `docker logs`, `journalctl` | Settings › General › “State of …” and “Log of …” |
+| `curl … \| bash` for a harness | Settings › Accounts and harnesses › “Install” |
+| `escouade-server update`, `config` | Settings › General › the server’s updates |
+| `escouade-server phone` | Settings › Phone |
+| `escouade-server connector pair`, `connectors` | Settings › Private network |
+| `escouade-server team audit` | Project settings › Team |
+
+Left to the terminal: the setup and the first code; the new image, pulled on the host (Escouade tells you when it is out, with Coolify’s button or the command); the [backup](#back-up); the `extra_hosts` lines of `gate-hosts`; `team pair` and `team overseer`, for now.
 
 Neither the code nor the token is ever written to the log.
 
@@ -312,10 +334,10 @@ escouade-server config channel beta         # or stable
 
 From your computer, on the server’s space, **Settings › General** shows its version, the one it found and these two settings; “Update the server” asks it. A policy of your company or your team may impose either (`updates.automatic`, `updates.channel`), as for the app. Without systemd, the server puts nothing in place itself: it says the version and the command to run.
 
-- **In Docker**, an update is a new image: `docker compose pull && docker compose up -d` (or `docker pull`, then the container made again on the same volume). The agents resume their sessions. `escouade-server update` refuses to run in the image, and the server never replaces anything there: it says that a new image exists, in its log and in your Settings, with the `docker pull` command.
+- **In Docker**, an update is a new image: `docker compose pull && docker compose up -d` in the Compose file’s folder (or `docker pull`, then the container made again on the same volume). On Coolify: Advanced › Pull Latest Images & Restart. The agents resume their sessions. `escouade-server update` refuses to run in the image, and the server never replaces anything there: it says that a new image exists, in its log and in your Settings, with that gesture.
 - **With systemd, by hand**: `escouade-server update`. It reads the latest version (`--to X.Y.Z` for a given version, `--beta` for the higher of the beta and stable channels, `--check` to only say it), downloads the archive, checks its signature with the key of the app’s updates and that this signature names this very archive, then puts each file in place of the old one, kept as `.old`. It then waits for the server to be at rest (no turn under way, no question waiting, no background task, no terminal used in the last 5 minutes); in a terminal, it offers to restart right away, cutting the turns, and `--now` does so without waiting. systemd starts the server again on the new version. It never goes back to an older version than its own unless it is named: `--to X.Y.Z --downgrade`.
 
-When your computer’s version and the server’s differ, the server refuses the connection and says which to update. When it is the server, the space says both versions and offers **“Update the server”**: once you confirm, your computer asks it with its token (a phone cannot), and the server moves to your version, then restarts at rest; your computer reconnects. In Docker, the screen gives the `docker pull` command to copy on the server.
+When your computer’s version and the server’s differ, the server refuses the connection and says which to update. When it is the server, the space says both versions and offers **“Update the server”**: once you confirm, your computer asks it with its token (a phone cannot), and the server moves to your version, then restarts at rest; your computer reconnects. In Docker, the screen gives the command to run on the host; on Coolify, its button.
 
 ## Advised limits
 

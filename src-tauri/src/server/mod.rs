@@ -60,6 +60,7 @@
 //! Built without the desktop (`cargo build --bin escouade-server --no-default-features`: no WebKit, no GTK, docs/CRATES.md
 //! § 14); it builds with it too (the e2e under Windows).
 
+pub mod admin;
 pub mod autoupdate;
 pub mod logs;
 pub mod secrets;

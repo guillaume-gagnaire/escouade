@@ -132,6 +132,8 @@ Dans un autre terminal, lance `curl -s --max-time 5 http://127.0.0.1:46480/`. Ce
 2. Dans Escouade, sur ton poste : « Se connecter à un serveur », l’hôte `escouade-coolify` (ou `escouade-tunnel@serveur.exemple.fr`), puis « Se connecter ». Escouade cherche `escouade-server` sur l’hôte, ne l’y trouve pas (il est dans le conteneur) et passe par le port `46480` : c’est attendu.
 3. Colle le code, nomme l’espace et ce poste, puis « Appairer ». La fenêtre passe sur l’espace du serveur.
 
+C’est le dernier geste dans le terminal : les autres appareils, l’état et le journal du serveur se font ensuite dans Escouade (voir [Sans terminal après l’installation](#sans-terminal-apres-l-installation)).
+
 N’utilise pas « le lancer d’ici par SSH » : il lance `escouade-server pair` sur l’hôte, où il n’est pas : un compte au shell `nologin` n’y lance rien, et Escouade dit « … ne répond pas » (`This account is currently not available.`) ; avec un shell `bash`, « Pas d’Escouade sur le serveur ».
 
 ### Installer les harness
@@ -157,7 +159,7 @@ Le repli, si le bouton échoue : Coolify › la ressource › Terminal, conteneu
 
 ### Mettre à jour sur Coolify
 
-L’image ne se remplace pas elle-même : le serveur dit qu’une nouvelle image existe, dans son journal et dans Réglages › Général de l’espace. Pour la prendre, lance dans le terminal du serveur `docker pull` sur l’image du Compose (`ghcr.io/guillaume-gagnaire/escouade/escouade-server:2.3`, ou `:beta`), puis « Redeploy » dans la ressource : le conteneur est recréé sur le même volume, et les agents reprennent leurs sessions. L’étiquette `2.3` suit les correctifs stables de la 2.3, `beta` la dernière bêta ; une version exacte ne bouge pas : change-la dans le Compose pour en prendre une autre. Ton poste et le serveur doivent avoir la même version (voir [Mettre à jour](#mettre-a-jour)).
+L’image ne se remplace pas elle-même : quand une nouvelle sort, Escouade le dit dans Réglages › Général de l’espace, et sur l’écran du serveur si ton poste est déjà passé à la nouvelle version. Pour la prendre : dans Coolify, la ressource › **Advanced › Pull Latest Images & Restart**. Coolify tire l’image de l’étiquette du Compose et recrée le conteneur sur le même volume ; les agents reprennent leurs sessions. Un simple « Restart » ou « Redeploy » ne tire pas l’image. L’étiquette `2.3` suit les correctifs stables de la 2.3, `beta` la dernière bêta ; une version exacte ne bouge pas : change-la dans le Compose pour en prendre une autre. Ton poste et le serveur doivent avoir la même version (voir [Mettre à jour](#mettre-a-jour)).
 
 ### Quand ça ne marche pas
 
@@ -166,7 +168,7 @@ L’image ne se remplace pas elle-même : le serveur dit qu’une nouvelle image
 - **« Pas d’Escouade sur le serveur »**, et `open failed: connect failed` dans ce que dit `ssh`. Rien n’écoute sur `46480` de l’hôte : le conteneur est arrêté ou pas encore « Healthy », ou le `ports` du Compose a changé. Dans le terminal du serveur, `ss -ltn | grep 46480` doit montrer `127.0.0.1:46480`.
 - **« … ne répond pas » ou « Pas d’Escouade sur le serveur » après « le lancer d’ici par SSH »**. C’est attendu : le code se demande dans le terminal du conteneur.
 - **« … refuse la redirection »** (`administratively prohibited`). Le port demandé n’est pas celui que permet `permitopen` : un autre port tapé dans « Port d’Escouade sur le serveur », ou un `permitopen` mal recopié. Escouade le dit aujourd’hui comme un serveur SSH qui interdit toute redirection : vérifie d’abord la ligne d’`authorized_keys`.
-- **« Ce code a expiré »**, **« Ce code n’est pas le bon »**, **« Trop d’essais faux »**. Relance `escouade-server pair` dans le terminal du conteneur, et colle le nouveau code dans les 10 minutes.
+- **« Ce code a expiré »**, **« Ce code n’est pas le bon »**, **« Trop d’essais faux »**. Demande un nouveau code et colle-le dans les 10 minutes : depuis un poste déjà appairé, Réglages › Appareils › « Créer un code » ; pour le premier poste, `escouade-server pair` dans le terminal du conteneur.
 - **« … a une autre version d’Escouade »**. Le poste et l’image doivent avoir la même : mets à jour le côté que dit l’écran (pour le serveur, [une nouvelle image](#mettre-a-jour-sur-coolify)).
 
 ## Sans Docker, avec systemd
@@ -194,9 +196,29 @@ sh install.sh
 
 ## L’appairage
 
-1. Sur le serveur : `escouade-server pair` (en Docker : `docker exec escouade escouade-server pair`). Il affiche un code, comme `8NUC-W6HS`, valable une fois et 10 minutes ; 5 essais faux y mettent fin.
+1. Sur le serveur : `escouade-server pair` (en Docker : `docker exec escouade escouade-server pair`). Il affiche un code, comme `8NUC-W6HS`, valable une fois et 10 minutes ; un code faux ne l’annule pas.
 2. Dans Escouade, sur ton poste : « Se connecter à un serveur », l’hôte SSH, puis ce code et un nom pour l’appareil.
-3. Le poste reçoit son propre jeton, qu’il garde. `escouade-server devices` liste les appareils appairés, `escouade-server devices revoke <id>` en révoque un : ses connexions se ferment en quelques secondes.
+3. Le poste reçoit son propre jeton, qu’il garde.
+
+Les appareils suivants n’ont plus besoin du terminal : depuis un poste appairé, Réglages › Appareils de l’espace › « Créer un code », puis « Créer » pour confirmer. La même page liste les appareils et en retire un, après confirmation : ses connexions se ferment en quelques secondes.
+
+## Sans terminal après l’installation
+
+Une fois le premier poste appairé, tout se fait dans Escouade, sur l’espace du serveur. Seul un poste appairé y a accès : jamais un téléphone. Chaque geste qui change quelque chose demande une confirmation et va dans le journal du serveur.
+
+| Au terminal | Dans Escouade |
+|---|---|
+| `escouade-server pair` (un autre appareil) | Réglages › Appareils › « Créer un code » |
+| `escouade-server pair --qr` | Réglages › Appareils › « Appairer un téléphone » |
+| `escouade-server devices`, `devices revoke` | Réglages › Appareils, « Retirer » |
+| `escouade-server status`, `docker logs`, `journalctl` | Réglages › Général › « État de … » et « Journal de … » |
+| `curl … | bash` pour un harness | Réglages › Comptes et harness › « Installer » |
+| `escouade-server update`, `config` | Réglages › Général › les mises à jour du serveur |
+| `escouade-server phone` | Réglages › Téléphone |
+| `escouade-server connector pair`, `connectors` | Réglages › Réseau privé |
+| `escouade-server team audit` | Réglages du projet › Équipe |
+
+Restent au terminal : l’installation et le premier code ; la nouvelle image, qui se tire sur l’hôte (Escouade te le dit quand elle sort, avec le bouton de Coolify ou la commande) ; la [sauvegarde](#sauvegarder) ; les lignes `extra_hosts` de `gate-hosts` ; `team pair` et `team overseer`, pour l’instant.
 
 Ni le code ni le jeton ne sont jamais écrits dans le journal.
 
@@ -312,10 +334,10 @@ escouade-server config channel beta         # ou stable
 
 Depuis ton poste, sur l’espace du serveur, **Réglages › Général** montre sa version, celle qu’il a trouvée et ces deux réglages ; « Mettre à jour le serveur » la lui demande. Une stratégie de ton entreprise ou de ton équipe peut imposer l’un ou l’autre (`updates.automatic`, `updates.channel`), comme pour l’app. Le serveur ne pose rien lui-même sans systemd : il dit la version et la commande à lancer.
 
-- **En Docker**, la mise à jour est une nouvelle image : `docker compose pull && docker compose up -d` (ou `docker pull`, puis le conteneur recréé sur le même volume). Les agents reprennent leurs sessions. `escouade-server update` refuse de tourner dans l’image, et le serveur n’y remplace jamais rien : il dit qu’une nouvelle image existe, dans son journal et dans tes Réglages, avec la commande `docker pull`.
+- **En Docker**, la mise à jour est une nouvelle image : `docker compose pull && docker compose up -d` dans le dossier du Compose (ou `docker pull`, puis le conteneur recréé sur le même volume). Sur Coolify : Advanced › Pull Latest Images & Restart. Les agents reprennent leurs sessions. `escouade-server update` refuse de tourner dans l’image, et le serveur n’y remplace jamais rien : il dit qu’une nouvelle image existe, dans son journal et dans tes Réglages, avec ce geste.
 - **Avec systemd, à la main** : `escouade-server update`. Il lit la dernière version (`--to X.Y.Z` pour une version précise, `--beta` pour la plus haute du canal bêta et du canal stable, `--check` pour seulement la dire), télécharge l’archive, vérifie sa signature avec la clé des mises à jour de l’app et que cette signature nomme bien cette archive, puis pose chaque fichier à la place de l’ancien, gardé en `.old`. Il attend ensuite que le serveur soit au repos (aucun tour en cours, aucune question en attente, aucune tâche de fond, aucun terminal utilisé dans les 5 dernières minutes) ; dans un terminal, il propose de redémarrer tout de suite en coupant les tours, et `--now` le fait sans attendre. systemd relance le serveur sur la nouvelle version. Il ne revient jamais à une version plus ancienne que la sienne, sauf nommée : `--to X.Y.Z --downgrade`.
 
-Quand la version de ton poste et celle du serveur diffèrent, le serveur refuse la connexion et dit lequel mettre à jour. Quand c’est le serveur, l’espace dit les deux versions et propose **« Mettre à jour le serveur »** : après ta confirmation, ton poste le lui demande avec son jeton (un téléphone ne le peut pas), et le serveur se met à ta version puis redémarre au repos ; ton poste s’y reconnecte. En Docker, l’écran donne la commande `docker pull` à recopier sur le serveur.
+Quand la version de ton poste et celle du serveur diffèrent, le serveur refuse la connexion et dit lequel mettre à jour. Quand c’est le serveur, l’espace dit les deux versions et propose **« Mettre à jour le serveur »** : après ta confirmation, ton poste le lui demande avec son jeton (un téléphone ne le peut pas), et le serveur se met à ta version puis redémarre au repos ; ton poste s’y reconnecte. En Docker, l’écran donne la commande à lancer sur l’hôte ; sur Coolify, son bouton.
 
 ## Les limites conseillées
 

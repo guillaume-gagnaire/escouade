@@ -311,6 +311,8 @@ describe('the transport on the remote API', () => {
         serverUpdate: { how: 'image', command: 'docker pull ghcr.io/x/escouade-server:2.3.0 && docker compose up -d' },
       }),
     ).toEqual({ how: 'image', command: 'docker pull ghcr.io/x/escouade-server:2.3.0 && docker compose up -d' });
+    // On Coolify (ESC-1): said, for its button.
+    expect(serverUpdateOf({ serverUpdate: { how: 'coolify', command: 'x' } })).toEqual({ how: 'coolify', command: 'x' });
     expect(serverUpdateOf({ update: 'client' })).toBeUndefined();
     expect(serverUpdateOf({ serverUpdate: { how: 'other', command: 'x' } })).toBeUndefined();
     expect(serverUpdateOf({ serverUpdate: { how: 'command', command: 3 } })).toBeUndefined();

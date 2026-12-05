@@ -286,13 +286,13 @@ fn in_the_image_nothing_is_replaced_and_the_new_image_is_said() {
     assert_eq!(s.available.as_deref(), Some("9.9.9"));
     assert_eq!(
         s.command.as_deref(),
-        Some("docker pull ghcr.io/guillaume-gagnaire/escouade/escouade-server:9.9.9 && docker compose up -d")
+        Some("docker compose pull && docker compose up -d")
     );
     assert_eq!(program_of(&dir), "the old program");
     assert!(asked.lock().unwrap().iter().all(|p| p.ends_with(".json")));
     // Nor at an administrator's request.
     let e = u.ask("9.9.9").unwrap_err();
-    assert!(e.to_string().contains("docker pull"), "{e}");
+    assert!(e.to_string().contains("docker compose pull"), "{e}");
 }
 
 #[test]

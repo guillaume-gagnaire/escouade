@@ -474,8 +474,16 @@ describe('Réglages', () => {
     expect(within(rows[0]).getByTestId('device-scope')).toHaveTextContent('Poste');
     expect(within(rows[1]).getByTestId('device-scope')).toHaveTextContent('Téléphone');
     // This window's connection is a computer's: it creates a code (the server refuses it to a phone), and a phone's QR code.
+    // After a confirmation (ESC-1): nothing asked before it, nothing on « Annuler ».
     await userEvent.click(screen.getByRole('button', { name: /Créer un code/ }));
+    const ask = screen.getByRole('alertdialog', { name: 'Créer un code d’appairage ?' });
+    expect(ask).toHaveTextContent('Il remplace le code qui attend.');
+    await userEvent.click(within(ask).getByRole('button', { name: 'Annuler' }));
+    expect(backend.called('remote_pair_code')).toHaveLength(0);
+    await userEvent.click(screen.getByRole('button', { name: /Créer un code/ }));
+    await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Créer' }));
     expect(await screen.findByTestId('device-code')).toHaveTextContent('ABCD-EFGH');
+    expect(backend.called('remote_pair_code')).toHaveLength(1);
     expect(screen.getByRole('button', { name: /Appairer un téléphone/ })).toBeVisible();
   });
 

@@ -18,7 +18,9 @@
 #   ssh -N -L 46480:127.0.0.1:46480 escouade-tunnel@<the Coolify host>
 #
 # In Escouade, « Connect to a server » with that host: it finds no escouade-server on the host and takes the port.
-# Pairing: in Coolify, the resource › Terminal (the escouade container): escouade-server pair. The harnesses install
+# First pairing: in Coolify, the resource › Terminal (the escouade container): escouade-server pair. Then nothing more
+# in a terminal: the other devices, the server's state and log are in Escouade (Settings of the server's space,
+# « Devices », « General »); a new image is Advanced › Pull Latest Images & Restart. The harnesses install
 # from Escouade (Settings › Accounts and harnesses of the server's space, « Install »), into /data, that terminal as the
 # fallback; their accounts sign in there too (« Add an account… »).
 #
@@ -43,6 +45,8 @@ services:
       # (plain HTTP and WebSocket, no TLS): every container of this network (on Coolify, the other resources sharing it)
       # reaches it and may try pairing codes. TLS is the tunnel's or Coolify's proxy's (the « domain » lines).
       - ESCOUADE_SERVER_LISTEN=0.0.0.0
+      # Coolify runs it: for a new image, Escouade says Coolify's button (Advanced › Pull Latest Images & Restart).
+      - ESCOUADE_SERVER_PLATFORM=coolify
       # The private network (https://escouade.dev/docs/server/): the names on the loopback, for what ignores the proxies
       # (Maven, Gradle, a program that opens its sockets itself). The gate then also listens on an address 127.77.x.y of
       # each host of the projects' lists, on its port, and passes the bytes as they are to its connector (the certificate is

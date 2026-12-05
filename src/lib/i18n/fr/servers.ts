@@ -131,7 +131,9 @@ export default {
       reconnect: 'Se reconnecter',
       failed: 'La mise à jour n’a pas été demandée : {error}',
       byHand: 'Ou, sur le serveur :',
-      image: 'Dans l’image Docker, rien n’est remplacé : la mise à jour est une nouvelle image. Sur le serveur :',
+      image: 'La mise à jour est une nouvelle image. Sur l’hôte, dans le dossier du Compose :',
+      // ESC-1 : sur Coolify, son bouton.
+      coolify: 'La mise à jour est une nouvelle image. Dans Coolify : la ressource › Advanced › Pull Latest Images & Restart.',
       copy: 'Copier la commande',
       copied: 'Copiée',
     },

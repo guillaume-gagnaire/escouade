@@ -8,7 +8,7 @@ L’app arrive d’abord en test fermé sur Google Play et dans TestFlight, puis
 
 ## L’appairer
 
-1. Sur ton poste : Réglages › Téléphone, allume « Accès depuis le téléphone », puis « Appairer un téléphone » montre un QR code. Sur un serveur : `escouade-server pair --qr`.
+1. Sur ton poste : Réglages › Téléphone, allume « Accès depuis le téléphone », puis « Appairer un téléphone » montre un QR code. Sur un serveur : Réglages › Appareils de son espace › « Appairer un téléphone » (ou `escouade-server pair --qr`).
 2. Dans l’app : « Scanner le QR code », ou tape le code à 8 caractères qui l’accompagne avec l’adresse de l’espace.
 3. Donne un nom à ce téléphone, puis « Appairer ce téléphone ».
 
@@ -43,7 +43,7 @@ Quand un espace est coupé, sa puce le dit, une bande propose « Réessayer »
 Ton serveur peut servir l’app lui-même, comme une page à installer : sans store, avec les mêmes onglets.
 
 1. Lance le serveur avec sa page : `escouade-server --browser` (ou `ESCOUADE_SERVER_BROWSER=1`), derrière un proxy en https déclaré par `--allow-host escouade.exemple.fr`.
-2. Sur le téléphone, ouvre `https://escouade.exemple.fr/m/` et tape le code d’`escouade-server pair`. Le navigateur garde une clé qu’aucune page ne peut lire, jamais un jeton ; l’appareil a la portée d’un téléphone.
+2. Sur le téléphone, ouvre `https://escouade.exemple.fr/m/` et tape un code : Réglages › Appareils › « Créer un code » depuis un poste appairé, ou `escouade-server pair`. Le navigateur garde une clé qu’aucune page ne peut lire, jamais un jeton ; l’appareil a la portée d’un téléphone.
 3. Installe-la : « Installer l’app » sous Android ; sous iOS, Partager › Sur l’écran d’accueil.
 
 Elle s’ouvre hors ligne et dit « Hors ligne », avec le dernier état connu en lecture seule. Chaque réponse qui fait agir un agent demande le verrou du téléphone (WebAuthn : l’empreinte, le visage ou le code). Par un tunnel SSH, ouvre `http://localhost:8765/m/`, pas `127.0.0.1` : le verrou demande un nom, pas une adresse IP.

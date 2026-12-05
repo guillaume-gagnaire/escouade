@@ -30,7 +30,8 @@
   let target = $state('');
   let copied = $state(false);
 
-  const image = $derived(how?.how === 'image');
+  // A new image (ESC-1: on Coolify too, its button).
+  const image = $derived(how?.how === 'image' || how?.how === 'coolify');
 
   async function ask() {
     step = 'asking';
@@ -70,7 +71,9 @@
 
 <div class="upd" data-testid="update-server" data-step={image ? 'image' : step}>
   {#if image}
-    <p>{t('servers.problem.version.image')}</p>
+    <p data-testid="update-server-image">
+      {how?.how === 'coolify' ? t('servers.problem.version.coolify') : t('servers.problem.version.image')}
+    </p>
   {:else if step === 'confirm'}
     <div class="confirm" role="group" aria-label={t('servers.problem.version.confirmTitle', { name, version })}>
       <b>{t('servers.problem.version.confirmTitle', { name, version })}</b>
@@ -88,7 +91,7 @@
     <p class="err" role="alert" data-testid="update-failed">{t('servers.problem.version.failed', { error })}</p>
   {/if}
 
-  {#if how?.command && (image || step !== 'confirm')}
+  {#if how?.command && how.how !== 'coolify' && (image || step !== 'confirm')}
     {#if !image}<span class="lbl">{t('servers.problem.version.byHand')}</span>{/if}
     <div class="code">
       <code>{how.command}</code>

@@ -5,7 +5,7 @@
   // paired from it, said before (SR1-02). Each device says its scope (ESC-570): a computer, or a phone. « Créer un code »
   // pairs a computer, « Appairer un téléphone » shows a phone's QR code (MO-4): the server gives them to a computer's
   // connection alone, never to a phone's. Read from the server, through the window's own connection: nothing of it is
-  // this computer's.
+  // this computer's. Each gesture asks a confirmation and the server journals it (ESC-1): no terminal after the setup.
   import { connection } from '../../lib/connection.svelte';
   import { fDate } from '../../lib/format';
   import { t } from '../../lib/i18n';
@@ -31,8 +31,11 @@
   let confirm = $state<Device | null>(null);
   let busy = $state(false);
   let code = $state<{ code: string; expiresAt: number } | null>(null);
+  /** « Créer un code » asked: it waits for its confirmation (ESC-1), the server journals it. */
+  let confirmCode = $state(false);
 
   async function makeCode() {
+    confirmCode = false;
     try {
       code = await invoke<{ code: string; expiresAt: number }>('remote_pair_code');
     } catch (e) {
@@ -166,8 +169,20 @@
       <b>{t('spaces.devices.pairTitle')}</b>
       <p>{t('spaces.devices.pairText')}</p>
       <div class="acts">
-        <button class="btn" onclick={() => void makeCode()}><Icon name="key" size={12} />{t('spaces.devices.makeCode')}</button>
+        <button class="btn" disabled={confirmCode} onclick={() => (confirmCode = true)}
+          ><Icon name="key" size={12} />{t('spaces.devices.makeCode')}</button
+        >
       </div>
+      {#if confirmCode}
+        <div class="confirm" role="alertdialog" aria-label={t('spaces.devices.makeCodeTitle')}>
+          <b>{t('spaces.devices.makeCodeTitle')}</b>
+          <p>{t('spaces.devices.makeCodeText')}</p>
+          <div class="acts">
+            <button class="btn" onclick={() => (confirmCode = false)}>{t('common.cancel')}</button>
+            <button class="btn primary" onclick={() => void makeCode()}>{t('spaces.devices.makeCodeConfirm')}</button>
+          </div>
+        </div>
+      {/if}
       {#if code}
         <p class="mono" data-testid="device-code">
           {t('spaces.devices.code', {

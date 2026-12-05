@@ -547,6 +547,8 @@ Elles agissent sur le cœur, quelle que soit la machine du client :
 - `send_push` : « Pousser d’abord » (ESC-8) : la branche du projet poussée sur son origin
 - `sent_file_bytes` · téléphone
 - `sent_files`
+- `server_logs` : la fin du journal du serveur (ESC-1), ses dernières lignes (200, 1000 au plus) ; d’un poste seulement, jamais d’un téléphone
+- `server_overview` : l’état du serveur (ESC-1) : sa version, depuis quand il tourne, son API, ce qui le lance (Docker, Coolify, systemd), ses agents en tour, ses appareils ; d’un poste seulement
 - `server_update_start` : « Mettre à jour le serveur » (ESC-702) : le serveur posé à une version signée, jamais plus ancienne, redémarré au repos ; d’un poste seulement, jamais d’un téléphone
 - `server_update_state` : la mise à jour du serveur (ESC-702) : sa version, celle trouvée, l’automatique et le canal, la commande de l’image
 - `set_agent_account`
@@ -1049,6 +1051,17 @@ La spec le décrit (« Le mode serveur › Les clés SSH du serveur »). Réglag
 ### Les harness d'un serveur (ESC-733, 2026-11-29) : la commande de son système et « Installer »
 
 L'accueil (`welcome.machine`) dit le système du serveur (`os` : `windows`, `mac`, `linux` ; absent d'un serveur d'avant, que la fenêtre prend pour un Linux). Réglages › Comptes et harness de l'espace d'un serveur montre donc la commande d'installation de ce système, même depuis un poste Windows (`src/lib/harness-install.svelte.ts`, `spaceOs`). « Installer » appelle `harness_install` (servie à un poste seulement : la portée `computer`, vérifiée encore dans la commande), qui lance la commande du manifeste du plugin, jamais un texte du client, sur la machine du cœur, dans son HOME, par PowerShell sous Windows et `sh -c` ailleurs, jamais en root ; sa sortie va dans un fichier des données que `harness_install_status` relit pendant qu'elle tourne. À la fin, le PATH du jour est relu et les versions oubliées : le harness est trouvé dans `~/.local/bin` ou `~/.npm-global/bin` du HOME du serveur sans réglage. Le journal `harness-installs.jsonl` garde chaque départ, refus et fin (quand, l'appareil, la commande, le plugin, l'état, le code). Repli : la même commande dans le terminal du conteneur (`docker exec -it -u escouade escouade bash`).
+
+### Le serveur sans terminal (ESC-1, 2026-12-03)
+
+Après l'installation et le premier appairage, plus aucun geste ne demande un shell sur le serveur. La spec le décrit (« Le mode serveur › Sans terminal après l'installation »).
+
+- **L'état et le journal** : Réglages › Général de l'espace d'un serveur (`ServerState.svelte`) appelle `server_overview` (le fichier `server-status.json` du serveur, la plateforme, le nombre d'appareils) toutes les 5 s, et `server_logs` (la fin de `server.log`, puis de `server.1.log` s'il en faut plus ; 512 Kio lus au plus par fichier) à l'ouverture et sur « Rafraîchir ». Le journal du serveur n'a ni code, ni jeton, ni secret, mais nomme appareils et projets : les deux commandes sont de la portée `computer`, vérifiée encore dans la commande (`admin_caller`).
+- **Les appareils** : Réglages › Appareils (ESC-539) crée un code après une confirmation (« Créer un code d'appairage ? ») et retire un appareil après la sienne. `remote_pair_code` et `remote_device_revoke` passent aussi par `admin_caller`.
+- **Le journal des gestes** : `server-admin.jsonl` des données (`src-tauri/src/server/admin.rs`) garde chaque code créé (qui, jusqu'à quand, jamais le code), chaque appareil retiré (qui, lequel) et chaque refus d'un appareil qui n'est pas un poste (lequel, la commande) ; chaque ligne va aussi au journal du serveur (`server admin: …`).
+- **La nouvelle image** : rien ne se remplace dans le conteneur. La commande donnée est `docker compose pull && docker compose up -d` (`autoupdate::image_command`), qui reprend l'étiquette du Compose (`2.3`, `beta`) ; celle d'avant tirait `:X.Y.Z` et laissait l'étiquette du Compose où elle était. Sur Coolify (`ESCOUADE_SERVER_PLATFORM=coolify` du Compose de `deploy/coolify/`, ou une variable `COOLIFY_*`), l'état (`platform`) et le refus des versions (`serverUpdate.how` à `coolify`) le disent, et Escouade donne son bouton, « Advanced › Pull Latest Images & Restart », sans commande. C'est dit au moment où la version arrive (Réglages › Général) et quand le poste, déjà à jour, ne peut plus parler au serveur (le refus des versions).
+- **Ce qui reste au terminal** : l'installation (l'image ou `install.sh`, le compte du tunnel SSH) et le premier code ; la sauvegarde du volume, serveur arrêté ; les lignes `extra_hosts` du Compose (`gate-hosts`) ; `health` et `via`, qui ne sont pas des gestes. L'entrée d'une machine dans l'équipe (`team pair`) et l'Overseer d'équipe (`team overseer`) passent dans Escouade par ESC-L767 ; la sauvegarde, par ESC-L768.
+- **Les essais** : Rust (`server::admin::tests` : Coolify lu, la fin du journal sur deux fichiers, une longue ligne coupée, le journal ; `remoteapi_tests` : la portée refusée à un téléphone, le refus journalisé, l'état, la fin du journal, le code et le retrait journalisés sans le code), Vitest (`ServerState.test.ts`, `spaces.test.ts`, `update-server.test.ts`), les e2e `server-admin.spec.ts` et `server-update.spec.ts`.
 
 ### Envoyer un projet sur un serveur (ESC-8, 2026-12-03) : « Envoyer sur un serveur… »
 

@@ -1312,13 +1312,12 @@ fn a_server_older_than_its_client_says_how_to_put_it_at_the_client_s_version() {
     assert_eq!(by_command.command, "escouade-server update --to 2.3.1");
     let by_image = proto::server_update("2.3.1", true);
     assert_eq!(by_image.how, "image");
-    assert!(
-        by_image
-            .command
-            .contains("ghcr.io/guillaume-gagnaire/escouade/escouade-server:2.3.1"),
-        "{}",
-        by_image.command
+    // The Compose's tag pulled again (2.3, beta), never a version that would leave the tag where it was.
+    assert_eq!(
+        by_image.command,
+        "docker compose pull && docker compose up -d"
     );
+
     // What a client sends is never more than a version in it.
     assert_eq!(
         proto::server_update("2.3.1; rm -rf ~", false).command,
