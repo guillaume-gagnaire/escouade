@@ -57,13 +57,17 @@ function opened(root: string): string[] {
   return fs.existsSync(file) ? fs.readFileSync(file, 'utf8').split(/\r?\n/).filter(Boolean) : [];
 }
 
-/** The notifications this computer was asked to show (`ESCOUADE_ALERT_LOG`). */
+/**
+ * The notifications this computer was asked to show (`ESCOUADE_ALERT_LOG`): its lines ended alone, the last one may be
+ * read while the app writes it (ESC-72).
+ */
 function alerts(root: string): { kind: string; title?: string; body?: string }[] {
   const file = path.join(root, 'alerts.log');
   return fs.existsSync(file)
     ? fs
         .readFileSync(file, 'utf8')
         .split(/\r?\n/)
+        .slice(0, -1)
         .filter(Boolean)
         .map((l) => JSON.parse(l))
     : [];
