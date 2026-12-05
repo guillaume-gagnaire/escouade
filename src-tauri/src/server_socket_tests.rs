@@ -155,7 +155,7 @@ mod unix {
 
     /// A short root of the test's (a socket's path is at most 103 bytes).
     fn root(name: &str) -> PathBuf {
-        crate::paths::test_dir(name)
+        crate::paths::socket_test_dir(name)
     }
 
     #[test]
@@ -304,7 +304,9 @@ mod unix {
             )
             .await
         });
-        let api = ready_rx.await.expect("the server is ready");
+        let Ok(api) = ready_rx.await else {
+            panic!("the server never got ready: {:?}", task.await);
+        };
         assert_eq!(mode(&path), 0o600);
         assert_eq!(mode(&r.join("escouade")), 0o700);
         // server-status.json says the socket, and `status --json` with it.
