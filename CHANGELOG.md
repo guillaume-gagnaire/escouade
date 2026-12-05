@@ -7,7 +7,7 @@ Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. 
 ## [Non publié]
 
 - Mode serveur : plus de terminal après l’installation. Depuis ton poste, Réglages de l’espace du serveur montre son état et son journal, crée le code d’un nouvel appareil et retire un appareil, chaque geste confirmé et journalisé. Quand une nouvelle image sort, Escouade donne le geste qui la prend : le bouton de Coolify, ou `docker compose pull && docker compose up -d`.
-- Les plugins tournent sur wasmtime 51, avec ses correctifs de sécurité ; leurs limites et leur bac à sable ne changent pas, et leurs modules précompilés sont refaits une fois à la mise à jour.
+- Les plugins tournent sur wasmtime 51.0.1, avec ses correctifs de sécurité, dont ceux publiés le 4 décembre ; leurs limites et leur bac à sable ne changent pas, et leurs modules précompilés sont refaits une fois à la mise à jour.
 - L’app passe à Tauri 2.13 et son updater à la 2.14, qui revérifie la signature d’une mise à jour juste avant de l’installer. Sous Linux, elle suit la nouvelle pile GTK de Tauri, et les pages des navigateurs y sont placées par Tauri lui-même.
 - Serveur d’équipe : l’app connaît chaque membre de l’équipe, son nom, son rôle et ses appareils (poste, téléphone ou serveur) avec le jour de leur dernier passage, et un administrateur change un rôle. Le dernier administrateur garde le sien, et l’app dit pourquoi. La page Équipe viendra le montrer.
 - Dépendances à jour : ONNX Runtime pour Rust (ort 2.0.0-rc.15), qui fait parler la voix locale et calcule les vecteurs de la mémoire, et les correctifs de rmcp, hyper, zip et d’autres. Sous Linux et sur les Mac Intel, la voix locale charge toujours l’ONNX Runtime 1.23.2 livré avec l’app.

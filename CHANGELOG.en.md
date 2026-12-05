@@ -7,7 +7,7 @@ To write an entry: one or two short sentences, for a human reader. What they can
 ## [Unreleased]
 
 - Server mode: no more terminal after the setup. From your computer, the server space’s Settings show its state and log, create a code for a new device and remove a device, each gesture confirmed and logged. When a new image is out, Escouade gives the gesture that takes it: Coolify’s button, or `docker compose pull && docker compose up -d`.
-- Plugins run on wasmtime 51, with its security fixes; their limits and sandbox are unchanged, and their precompiled modules are made again once after the update.
+- Plugins run on wasmtime 51.0.1, with its security fixes, those published on December 4 included; their limits and sandbox are unchanged, and their precompiled modules are made again once after the update.
 - The app moves to Tauri 2.13 and its updater to 2.14, which checks an update’s signature again right before installing it. On Linux, it follows Tauri’s new GTK stack, and the browsers’ pages are placed there by Tauri itself.
 - Team server: the app knows each member of the team, their name, their role and their devices (desktop, phone or server) with the day each was last seen, and an administrator changes a role. The last administrator keeps theirs, and the app says why. The Team page will show it.
 - Dependencies up to date: ONNX Runtime for Rust (ort 2.0.0-rc.15), which gives the local voice its speech and computes the memory’s vectors, and the fixes of rmcp, hyper, zip and others. On Linux and Intel Macs, the local voice still loads the ONNX Runtime 1.23.2 shipped with the app.
