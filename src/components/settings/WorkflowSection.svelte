@@ -724,13 +724,15 @@
   .wf-er .icon-btn {
     display: grid;
     place-items: center;
-    width: 24px;
-    height: 24px;
+    width: var(--control-h);
+    --control-h: var(--control-h-xs);
+    --control-pad: var(--control-pad-xs);
     padding: 0;
     border-radius: 6px;
   }
   .wf-er .btn.small {
-    height: 26px;
+    --control-h: var(--control-h-sm);
+    --control-pad: var(--control-pad-sm);
   }
   .wf-er.guess {
     background-image: repeating-linear-gradient(135deg, rgba(var(--fg-rgb), 0.03) 0 6px, transparent 6px 12px);

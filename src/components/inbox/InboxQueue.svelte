@@ -409,19 +409,24 @@
     display: flex;
     gap: 2px;
     margin-left: auto;
-    padding: 3px;
-    border-radius: 10px;
+    --control-h: var(--control-h-md);
+    --control-pad: var(--control-pad-md);
+    padding: var(--control-seg-pad);
+    border-radius: var(--control-r);
     background: var(--raise);
     box-shadow: inset 0 0 0 1px var(--line);
   }
   .stabs button {
-    height: 24px;
+    height: calc(var(--control-h) - 2 * var(--control-seg-pad));
+    border-radius: calc(var(--control-r) - var(--control-seg-pad));
     padding: 0 8px;
     border: none;
-    border-radius: 7px;
     background: none;
     color: var(--muted);
-    font: 550 12px/1 var(--font);
+    font-family: var(--font);
+    font-size: var(--control-fs);
+    font-weight: var(--control-fw);
+    line-height: 1;
     white-space: nowrap;
     cursor: pointer;
   }

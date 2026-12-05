@@ -496,6 +496,7 @@
     display: flex;
     gap: 3px;
   }
+  /* off-scale: a step of the plan's progress bar, not a segmented control. */
   .seg {
     flex: 1;
     height: 4px;

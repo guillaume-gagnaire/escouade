@@ -354,9 +354,9 @@
     flex: 1 0 100%;
   }
   .btn.sm {
-    height: 26px;
+    --control-h: var(--control-h-sm);
+    --control-pad: var(--control-pad-sm);
     padding: 0 10px;
-    font-size: 12px;
   }
   .lab .kept {
     display: inline-flex;

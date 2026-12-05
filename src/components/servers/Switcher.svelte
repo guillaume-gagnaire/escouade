@@ -425,9 +425,9 @@
     font-style: normal;
   }
   .btn.sm {
-    height: 26px;
+    --control-h: var(--control-h-sm);
+    --control-pad: var(--control-pad-sm);
     padding: 0 9px;
-    font-size: 12.5px;
   }
   .waits {
     grid-column: 2 / -1;

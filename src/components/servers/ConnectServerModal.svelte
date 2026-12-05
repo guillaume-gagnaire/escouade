@@ -692,7 +692,8 @@
     box-shadow: inset 0 0 0 1px var(--line-2);
   }
   .cmd .btn {
-    height: 22px;
+    --control-h: var(--control-h-xs);
+    --control-pad: var(--control-pad-xs);
     padding: 0 6px;
   }
   .link {

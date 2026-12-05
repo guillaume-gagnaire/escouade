@@ -234,7 +234,7 @@
     box-shadow: inset 0 0 0 1px var(--line-2);
     color: var(--soft);
     font: inherit;
-    font-size: 12px;
+    font-size: var(--control-fs);
     cursor: pointer;
   }
   .cats button.on {

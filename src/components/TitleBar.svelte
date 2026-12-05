@@ -265,8 +265,8 @@
   .logo-btn {
     display: grid;
     place-items: center;
-    width: 30px;
-    height: 30px;
+    width: var(--control-h-md);
+    height: var(--control-h-md);
     padding: 0;
     border: none;
     border-radius: 8px;
@@ -371,13 +371,17 @@
     display: inline-flex;
     align-items: center;
     gap: 7px;
-    height: 28px;
+    --control-h: var(--control-h-sm);
+    --control-pad: var(--control-pad-sm);
     padding: 0 9px;
     border: none;
     border-radius: 7px;
     background: transparent;
     color: var(--muted);
-    font: 500 13px/1 var(--font);
+    font-family: var(--font);
+    font-size: var(--control-fs);
+    font-weight: var(--control-fw);
+    line-height: 1;
     white-space: nowrap;
     cursor: pointer;
     transition:

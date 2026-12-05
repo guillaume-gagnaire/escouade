@@ -205,8 +205,8 @@
   }
   .band .btn {
     flex: none;
-    height: 28px;
-    font-size: 12.5px;
+    --control-h: var(--control-h-sm);
+    --control-pad: var(--control-pad-sm);
   }
   .why {
     flex: 1;

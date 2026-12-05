@@ -413,8 +413,9 @@
   .icon-btn {
     display: grid;
     place-items: center;
-    width: 24px;
-    height: 24px;
+    width: var(--control-h);
+    --control-h: var(--control-h-xs);
+    --control-pad: var(--control-pad-xs);
     border: 0;
     border-radius: 6px;
     background: none;
@@ -633,9 +634,9 @@
   }
   /* The app's buttons (`.btn`, `.btn.primary`), smaller in the panel. */
   .row :global(.btn) {
-    height: 26px;
+    --control-h: var(--control-h-sm);
+    --control-pad: var(--control-pad-sm);
     padding: 0 9px;
-    font-size: 12px;
   }
   .link {
     display: inline-flex;

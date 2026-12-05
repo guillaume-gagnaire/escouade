@@ -245,9 +245,9 @@
   }
   .cont {
     flex: none;
-    height: 26px;
+    --control-h: var(--control-h-sm);
+    --control-pad: var(--control-pad-sm);
     padding: 0 10px;
-    font-size: 12px;
   }
   @keyframes drive-pulse {
     50% {

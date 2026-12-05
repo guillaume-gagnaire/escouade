@@ -344,9 +344,9 @@
     margin-left: auto;
   }
   .btn.sm {
-    height: 26px;
+    --control-h: var(--control-h-sm);
+    --control-pad: var(--control-pad-sm);
     padding: 0 10px;
-    font-size: 12px;
   }
   .row {
     display: flex;

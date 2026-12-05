@@ -127,6 +127,7 @@
     padding: 0 18px;
     border-bottom: 1px solid var(--line);
   }
+  /* off-scale: an underlined tab, as tall as its strip, its line on the strip's own. */
   .utabs [role='tab'] {
     display: inline-flex;
     align-items: center;

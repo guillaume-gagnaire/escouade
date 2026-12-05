@@ -324,6 +324,7 @@
       inset 0 0 0 1px var(--line-2),
       0 18px 48px -10px rgba(0, 0, 0, calc(0.8 * var(--shade)));
   }
+  /* off-scale: a menu's row, as tall and as large as a menu's text (ContextMenu), not a control of a bar. */
   .menu button {
     display: flex;
     align-items: center;
@@ -431,10 +432,10 @@
   }
   .c-state .accept {
     display: flex;
-    height: 24px;
+    --control-h: var(--control-h-xs);
+    --control-pad: var(--control-pad-xs);
     margin-top: 6px;
     padding: 0 9px;
-    font-size: 12px;
   }
   .c-changed {
     color: var(--soft);

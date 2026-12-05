@@ -507,6 +507,19 @@ const NO_STORE = 'http://127.0.0.1:9';
  * The app's window is kept out of sight (off every screen, never focused, no taskbar button): the tests run while the user
  * works, without taking their keyboard. `ESCOUADE_E2E_SHOW=1` shows it, in front, to watch a test.
  */
+/**
+ * The band « Nouveau dans la 2.3 » (ESC-506) already closed on this device, as a user who saw it: `test.use({ preStart:
+ * bandSeen })`. The fixture's settings read as a device set up before the release, so a build of a new release shows the
+ * band above the screens; the previews the « look » specs compare with draw none.
+ */
+export const bandSeen = {
+  run: (root: string) => {
+    const version = (JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')) as { version: string }).version;
+    const seenRelease = version.split('.').slice(0, 2).join('.');
+    fs.writeFileSync(path.join(root, 'data', 'state.json'), JSON.stringify({ onboarding: { seenRelease } }));
+  },
+};
+
 export const SHOW = !!process.env.ESCOUADE_E2E_SHOW && process.env.ESCOUADE_E2E_SHOW !== '0';
 
 /**

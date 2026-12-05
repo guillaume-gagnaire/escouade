@@ -251,7 +251,7 @@
   }
   .cmd-row {
     display: grid;
-    grid-template-columns: 120px minmax(0, 1fr) 120px 128px 28px;
+    grid-template-columns: 120px minmax(0, 1fr) 120px 128px var(--control-h);
     align-items: center;
     gap: 8px;
     min-width: 0;
@@ -353,7 +353,7 @@
   /* Narrow: the folder and the shell of a launch under its command. */
   @container settings (max-width: 600px) {
     .cmd-row {
-      grid-template-columns: 110px minmax(0, 1fr) 28px;
+      grid-template-columns: 110px minmax(0, 1fr) var(--control-h);
     }
     .cmd-head {
       display: none;

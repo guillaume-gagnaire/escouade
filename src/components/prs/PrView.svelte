@@ -1827,8 +1827,8 @@
     gap: 7px;
     padding: 0 10px;
     color: var(--muted);
-    font-weight: 550;
-    font-size: 12.5px;
+    font-weight: var(--control-fw);
+    font-size: var(--control-fs);
     box-shadow: inset 0 -2px 0 transparent;
     cursor: pointer;
   }
@@ -1873,9 +1873,9 @@
     text-overflow: ellipsis;
   }
   .btn.small {
-    height: 26px;
+    --control-h: var(--control-h-sm);
+    --control-pad: var(--control-pad-sm);
     padding: 0 9px;
-    font-size: 12px;
   }
   /* Under a line of the tab « Fichiers »: kept in the width of the diff's box while its lines scroll sideways. */
   .under {
@@ -2113,12 +2113,14 @@
   }
   .aside h3 .g {
     margin-left: auto;
-    width: 22px;
-    height: 22px;
+    width: var(--control-h);
+    --control-h: var(--control-h-xs);
+    --control-pad: var(--control-pad-xs);
   }
   .rvr .x {
-    width: 20px;
-    height: 20px;
+    width: var(--control-h);
+    --control-h: var(--control-h-xs);
+    --control-pad: var(--control-pad-xs);
     flex: none;
   }
   .lx {
@@ -2149,8 +2151,8 @@
     flex: none;
   }
   .upd .btn.small {
-    height: 24px;
-    font-size: 12px;
+    --control-h: var(--control-h-xs);
+    --control-pad: var(--control-pad-xs);
     padding: 0 8px;
   }
   .umenu {

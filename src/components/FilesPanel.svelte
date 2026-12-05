@@ -377,12 +377,9 @@
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 0;
-    padding: 3px;
-    border-radius: 9px;
   }
   .scope button {
     padding: 0;
-    border-radius: 7px;
   }
   .caption {
     overflow: hidden;
@@ -568,8 +565,9 @@
     position: absolute;
     right: 4px;
     top: 50%;
-    width: 24px;
-    height: 24px;
+    width: var(--control-h);
+    --control-h: var(--control-h-xs);
+    --control-pad: var(--control-pad-xs);
     transform: translateY(-50%);
     opacity: 0;
     background: var(--raise-2);

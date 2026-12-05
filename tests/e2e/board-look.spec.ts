@@ -10,7 +10,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { chromium, type Locator, type Page } from '@playwright/test';
-import { addProject, expect, FAKE_CODEX, test } from './fixture';
+import { addProject, bandSeen, expect, FAKE_CODEX, test } from './fixture';
+
+// The previews draw no band « Nouveau dans la … » above the screens: the band already closed, as a user who saw it.
+test.use({ preStart: bandSeen });
 
 const ROOT = path.resolve(import.meta.dirname, '..', '..');
 const PREVIEW = path.join(ROOT, 'design', 'app-redesign', 'index.html');

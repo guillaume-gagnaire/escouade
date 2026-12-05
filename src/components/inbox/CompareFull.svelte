@@ -156,19 +156,24 @@
   .seg {
     display: inline-flex;
     gap: 2px;
-    padding: 2px;
-    border-radius: 9px;
+    --control-h: var(--control-h-sm);
+    --control-pad: var(--control-pad-sm);
+    padding: var(--control-seg-pad);
+    border-radius: var(--control-r);
     background: rgba(var(--fg-rgb), 0.035);
     box-shadow: inset 0 0 0 1px var(--line);
   }
   .seg button {
-    height: 24px;
+    height: calc(var(--control-h) - 2 * var(--control-seg-pad));
+    border-radius: calc(var(--control-r) - var(--control-seg-pad));
     padding: 0 9px;
     border: none;
-    border-radius: 7px;
     background: none;
     color: var(--muted);
-    font: 550 12px/1 var(--font);
+    font-family: var(--font);
+    font-size: var(--control-fs);
+    font-weight: var(--control-fw);
+    line-height: 1;
     cursor: pointer;
   }
   .seg button.on {

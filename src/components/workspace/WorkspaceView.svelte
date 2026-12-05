@@ -471,7 +471,7 @@
     transform: translateX(-50%);
   }
   .bar button {
-    height: 24px;
+    height: var(--control-h-xs);
     padding: 0 10px;
     border: none;
     border-radius: 999px;

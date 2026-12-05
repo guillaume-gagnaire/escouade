@@ -125,6 +125,25 @@
   --side: 276px;
   --r: 10px;
   --r-sm: 7px;
+  /*
+   * The controls' scale (ESC-71): a button with words, a button with an icon alone and a segment take one of three heights,
+   * the same font for their words and the same corner. Normal (md) in forms, windows and settings; compact (sm) in the bars
+   * of a header or a panel; mini (xs) for the actions inside a row or a card. A bar asks for its size once
+   * (`--control-h: var(--control-h-sm)`, or the class `controls-sm`), and every `.btn`, `.icon-btn` and `.segmented` in it follows.
+   */
+  --control-h-xs: 22px;
+  --control-h-sm: 26px;
+  --control-h-md: 30px;
+  --control-pad-xs: 7px;
+  --control-pad-sm: 9px;
+  --control-pad-md: 11px;
+  --control-fs: 12.5px;
+  --control-fw: 550;
+  --control-r: 7px;
+  /* A segment's shell: its buttons inside, the shell as high as a button beside it. */
+  --control-seg-pad: 2px;
+  --control-h: var(--control-h-md);
+  --control-pad: var(--control-pad-md);
 
   color-scheme: dark;
   transition: --p 0.7s var(--ease);
@@ -381,20 +400,43 @@ input::placeholder {
 
 /* ---------- The common controls (lot 1): button, icon button, switch, segments, field, kbd ---------- */
 
+/* A size asked by a bar for every control in it, or by a control for itself. */
+.controls-xs,
+.btn.xs {
+  --control-h: var(--control-h-xs);
+  --control-pad: var(--control-pad-xs);
+}
+
+.controls-sm,
+.btn.sm,
+.btn.small,
+.segmented.small {
+  --control-h: var(--control-h-sm);
+  --control-pad: var(--control-pad-sm);
+}
+
+.controls-md,
+.btn.md {
+  --control-h: var(--control-h-md);
+  --control-pad: var(--control-pad-md);
+}
+
 .btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 7px;
-  height: 30px;
-  padding: 0 11px;
+  gap: 6px;
+  height: var(--control-h);
+  padding: 0 var(--control-pad);
   border: none;
-  border-radius: 8px;
+  border-radius: var(--control-r);
   background: rgba(var(--fg-rgb), 0.04);
   box-shadow: inset 0 0 0 1px var(--line-2);
   color: var(--text);
-  font-size: 13px;
-  font-weight: 550;
+  font-family: var(--font);
+  font-size: var(--control-fs);
+  font-weight: var(--control-fw);
+  line-height: 1;
   cursor: pointer;
   white-space: nowrap;
   transition:
@@ -462,18 +504,18 @@ input::placeholder {
 }
 
 .btn.icon-only {
-  width: 30px;
+  width: var(--control-h);
   padding: 0;
 }
 
 .icon-btn {
-  width: 28px;
-  height: 28px;
+  width: var(--control-h);
+  height: var(--control-h);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   border: none;
-  border-radius: 7px;
+  border-radius: var(--control-r);
   background: transparent;
   color: var(--muted);
   cursor: pointer;
@@ -497,8 +539,8 @@ input::placeholder {
 .segmented {
   display: inline-flex;
   gap: 2px;
-  padding: 3px;
-  border-radius: 9px;
+  padding: var(--control-seg-pad);
+  border-radius: var(--control-r);
   background: rgba(var(--fg-rgb), 0.035);
   box-shadow: inset 0 0 0 1px var(--line);
 }
@@ -508,14 +550,16 @@ input::placeholder {
   align-items: center;
   justify-content: center;
   gap: 6px;
-  height: 28px;
-  padding: 0 12px;
+  height: calc(var(--control-h) - 2 * var(--control-seg-pad));
+  padding: 0 calc(var(--control-pad) - 1px);
   border: none;
-  border-radius: 7px;
+  border-radius: calc(var(--control-r) - var(--control-seg-pad));
   background: transparent;
   color: var(--muted);
-  font-size: 12.5px;
-  font-weight: 550;
+  font-family: var(--font);
+  font-size: var(--control-fs);
+  font-weight: var(--control-fw);
+  line-height: 1;
   cursor: pointer;
   white-space: nowrap;
   transition:
@@ -523,17 +567,10 @@ input::placeholder {
     color 0.2s;
 }
 
-/* In a toolbar: 24 pixels high. */
-.segmented.small {
-  padding: 2px;
-  border-radius: 8px;
-}
-
-.segmented.small button {
-  height: 24px;
-  padding: 0 8px;
-  border-radius: 6px;
-  font-size: 12px;
+/* Segments of icons alone: each button square. */
+.segmented.icons button {
+  width: calc(var(--control-h) - 2 * var(--control-seg-pad));
+  padding: 0;
 }
 
 .segmented button:hover:not(:disabled) {
@@ -556,8 +593,9 @@ input::placeholder {
   cursor: default;
 }
 
+/* As high as the buttons beside it: the size of its bar (ESC-71). */
 .field {
-  height: 30px;
+  height: var(--control-h);
   padding: 0 10px;
   border: none;
   border-radius: 7px;

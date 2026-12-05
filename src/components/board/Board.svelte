@@ -297,6 +297,9 @@
   }
   .head {
     flex: none;
+    /* A header’s bar: its controls compact (ESC-71). */
+    --control-h: var(--control-h-sm);
+    --control-pad: var(--control-pad-sm);
     border-bottom: 1px solid var(--line);
     white-space: nowrap;
   }
@@ -355,7 +358,7 @@
     box-shadow: inset 0 -2px 0 transparent;
     color: var(--muted);
     font: inherit;
-    font-size: 12.5px;
+    font-size: var(--control-fs);
     font-weight: 550;
     cursor: pointer;
     transition:
@@ -425,8 +428,9 @@
     flex: none;
     display: grid;
     place-items: center;
-    width: 28px;
-    height: 28px;
+    width: var(--control-h);
+    --control-h: var(--control-h-sm);
+    --control-pad: var(--control-pad-sm);
     border: none;
     border-radius: 7px;
     background: transparent;
@@ -472,19 +476,21 @@
     font-weight: 550;
   }
   /* « Pilote auto », a switch with its label. */
+  /* « Pilote auto », a switch drawn as a button of the bar: its height, its font and its corner (ESC-71). */
   .auto {
     display: inline-flex;
     align-items: center;
     gap: 10px;
-    height: 30px;
-    padding: 0 4px 0 11px;
+    height: var(--control-h);
+    padding: 0 4px 0 var(--control-pad);
     border: none;
-    border-radius: 8px;
+    border-radius: var(--control-r);
     background: transparent;
     box-shadow: inset 0 0 0 1px var(--line-2);
     color: var(--text);
-    font-size: 13px;
-    font-weight: 550;
+    font-family: var(--font);
+    font-size: var(--control-fs);
+    font-weight: var(--control-fw);
     cursor: pointer;
   }
   .knob {
@@ -579,8 +585,8 @@
   }
   .band .btn {
     flex: none;
-    height: 28px;
-    font-size: 12.5px;
+    --control-h: var(--control-h-sm);
+    --control-pad: var(--control-pad-sm);
   }
   /* Cut with an ellipsis in a narrow window, in full in its tooltip. */
   .why {

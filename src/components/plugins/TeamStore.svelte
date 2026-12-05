@@ -165,7 +165,6 @@
     color: var(--muted);
   }
   .warn {
-    font-size: 12px;
     color: var(--warn-ink);
   }
   .ok {

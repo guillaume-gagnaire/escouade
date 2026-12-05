@@ -1471,13 +1471,15 @@
         align-items: center;
         gap: 6px;
       }
+      /* The app's scale of controls (ESC-71): 30, 26 and 22 px; one font, 12.5 px; one corner, 7 px. */
       .btn {
         display: inline-flex;
         align-items: center;
-        gap: 7px;
+        gap: 6px;
         height: 30px;
         padding: 0 11px;
-        border-radius: 8px;
+        border-radius: 7px;
+        font-size: 12.5px;
         background: rgba(var(--fg-rgb), 0.04);
         box-shadow: inset 0 0 0 1px var(--line-2);
         color: var(--text);
@@ -2398,8 +2400,8 @@
       .icon-btn {
         display: grid;
         place-items: center;
-        width: 24px;
-        height: 24px;
+        width: 22px;
+        height: 22px;
         border-radius: 6px;
         color: var(--muted);
       }
@@ -4501,7 +4503,7 @@
         grid-template-columns: 22px minmax(0, 1fr) 150px auto;
       }
       .cmd-row.launch-row {
-        grid-template-columns: 120px minmax(0, 1fr) 120px 128px 28px;
+        grid-template-columns: 120px minmax(0, 1fr) 120px 128px 30px;
       }
       .cmd-row .inp {
         width: 100%;
@@ -7172,6 +7174,11 @@
         .vseg .lbl {
           display: none;
         }
+        .vseg button {
+          width: 22px;
+          padding: 0;
+          justify-content: center;
+        }
         .crumbs .sbx {
           font-size: 0;
           gap: 0;
@@ -9068,6 +9075,102 @@
       }
       .cmp-rec b {
         color: var(--text);
+      }
+
+      /* The app's scale of controls (ESC-71): a header's bar is compact (26 px), its buttons, its segments and its switch
+         alike; a card's and a band's buttons too; the composer's at the normal size (30 px). One font (12.5 px), one corner
+         (7 px, 5 px inside a segment). */
+      .head .actions .btn,
+      .kb-head .actions > .btn,
+      .card .btn,
+      .card .btn.primary,
+      .ov-row .btn,
+      .sec2-h .btn,
+      #yml-banner .btn {
+        height: 26px;
+        padding: 0 9px;
+      }
+      .head .actions .btn.icon {
+        width: 26px;
+        padding: 0;
+      }
+      /* The chart's row keeps its height when « Tableau » shrinks to the scale: the app's .sec-h has min-height: 28px. */
+      .sec2-h:has(.btn) {
+        min-height: 28px;
+      }
+      .vseg,
+      .layout-seg {
+        gap: 2px;
+        padding: 2px;
+        border-radius: 7px;
+        background: rgba(var(--fg-rgb), 0.035);
+        box-shadow: inset 0 0 0 1px var(--line);
+      }
+      .vseg button,
+      .layout-seg button {
+        height: 22px;
+        padding: 0 8px;
+        border-radius: 5px;
+        font-size: 12.5px;
+        font-weight: 550;
+      }
+      .vseg button[aria-pressed='false'],
+      .layout-seg button {
+        width: 22px;
+        padding: 0;
+        justify-content: center;
+      }
+      .vseg button[aria-pressed='true'],
+      .layout-seg button[aria-pressed='true'] {
+        background: var(--raise-2);
+        color: var(--text);
+        box-shadow:
+          0 1px 2px rgba(0, 0, 0, calc(0.4 * var(--shade))),
+          inset 0 0 0 1px var(--line-2);
+      }
+      aside.sidebar .seg {
+        padding: 2px;
+        border-radius: 7px;
+      }
+      aside.sidebar .seg button {
+        gap: 6px;
+        height: 26px;
+        border-radius: 5px;
+        font-size: 12.5px;
+      }
+      #side-files .seg,
+      .full-head .seg,
+      .seg.inline {
+        padding: 2px;
+        border-radius: 7px;
+      }
+      #side-files .seg button {
+        height: 22px;
+        border-radius: 5px;
+        font-size: 12.5px;
+      }
+      .seg.inline button {
+        height: 26px;
+        padding: 0 10px;
+        border-radius: 5px;
+      }
+      .full-head .seg button {
+        height: 26px;
+        border-radius: 5px;
+        font-size: 12.5px;
+      }
+      .kb-head .switch {
+        height: 26px;
+        padding: 0 4px 0 9px;
+        border-radius: 7px;
+        font-size: 12.5px;
+      }
+      .btn.send {
+        height: 30px;
+        border-radius: 7px;
+      }
+      .chip.ic {
+        height: 30px;
       }
     </style>
     <style>
@@ -11024,7 +11127,7 @@ to work in this folder without asking for approval.
               <div class="sec2-h">
                 <h2>Tokens par jour</h2>
                 <div class="legend" aria-hidden="true"><span><i style="background: #4c88d3"></i>Entrée</span><span><i style="background: #008b7a"></i>Cache</span><span><i style="background: #9555b0"></i>Sortie</span></div>
-                <button class="btn" style="height: 28px">Tableau</button>
+                <button class="btn" style="height: 26px">Tableau</button>
               </div>
               <div class="chart" id="chart"><div class="tip" id="tip"></div></div>
             </section>

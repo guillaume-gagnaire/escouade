@@ -199,10 +199,10 @@
     color: var(--del);
   }
   .rerun {
-    height: 26px;
+    --control-h: var(--control-h-sm);
+    --control-pad: var(--control-pad-sm);
     margin-left: auto;
     padding: 0 9px;
-    font-size: 12px;
   }
   .list {
     display: grid;
@@ -283,8 +283,9 @@
   }
   .ext,
   .send {
-    width: 22px;
-    height: 22px;
+    width: var(--control-h);
+    --control-h: var(--control-h-xs);
+    --control-pad: var(--control-pad-xs);
     border-radius: 5px;
   }
   .log {

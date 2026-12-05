@@ -1452,7 +1452,8 @@
     color: var(--soft);
   }
   .away .btn {
-    height: 26px;
+    --control-h: var(--control-h-sm);
+    --control-pad: var(--control-pad-sm);
   }
   .refused {
     color: var(--del);
@@ -1482,8 +1483,9 @@
     font-variant-numeric: tabular-nums;
   }
   .order .icon-btn {
-    width: 22px;
-    height: 22px;
+    width: var(--control-h);
+    --control-h: var(--control-h-xs);
+    --control-pad: var(--control-pad-xs);
   }
   /* A narrow window: the card's lines wrap, the quota under the name. */
   @container settings (max-width: 620px) {

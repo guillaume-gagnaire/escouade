@@ -159,6 +159,9 @@
   /* The header of the 2.0 design, as the conversation's: name, state and since when; the command, where, the shell. */
   .head {
     flex: none;
+    /* A header’s bar: its controls compact (ESC-71). */
+    --control-h: var(--control-h-sm);
+    --control-pad: var(--control-pad-sm);
     display: flex;
     align-items: center;
     gap: 16px;

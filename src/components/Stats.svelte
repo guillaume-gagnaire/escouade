@@ -588,7 +588,6 @@
   }
   .ranges button {
     padding: 0;
-    font-size: 13px;
   }
   .scroll {
     flex: 1;
@@ -693,7 +692,8 @@
     border-radius: 3px;
   }
   .sec-h .btn {
-    height: 28px;
+    --control-h: var(--control-h-sm);
+    --control-pad: var(--control-pad-sm);
   }
   .chart {
     position: relative;

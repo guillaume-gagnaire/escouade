@@ -349,9 +349,9 @@
     user-select: all;
   }
   .cmd .btn {
-    height: 24px;
+    --control-h: var(--control-h-xs);
+    --control-pad: var(--control-pad-xs);
     padding: 0 8px;
-    font-size: 12px;
   }
   .from {
     color: var(--warn-ink);

@@ -162,8 +162,9 @@
   }
   .close {
     margin-left: auto;
-    width: 30px;
-    height: 30px;
+    width: var(--control-h);
+    --control-h: var(--control-h-md);
+    --control-pad: var(--control-pad-md);
     padding: 0;
     border-radius: 6px;
   }

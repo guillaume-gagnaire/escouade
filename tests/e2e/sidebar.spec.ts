@@ -9,8 +9,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { chromium, type Locator, type Page } from '@playwright/test';
-import { addProject, expect, send, test, openSettingsPage, closeSettings } from './fixture';
+import { addProject, bandSeen, expect, send, test, openSettingsPage, closeSettings } from './fixture';
 import { startFakeTrackers } from '../fixtures/fake-trackers.mjs';
+
+// The previews draw no band « Nouveau dans la … » above the screens: the band already closed, as a user who saw it.
+test.use({ preStart: bandSeen });
 
 const ROOT = path.resolve(import.meta.dirname, '..', '..');
 const PREVIEW = path.join(ROOT, 'design', 'app-redesign', 'index.html');
@@ -118,7 +121,7 @@ test('the sidebar looks as the preview draws it, in both themes, at both sizes',
             gapRight: Math.round(box.right - tabs.at(-1)!.getBoundingClientRect().right),
           };
         });
-        expect.soft(fit, `the tabs fill their row, ${where}`).toEqual({ cut: [], gapLeft: 3, gapRight: 3 });
+        expect.soft(fit, `the tabs fill their row, ${where}`).toEqual({ cut: [], gapLeft: 2, gapRight: 2 });
 
         // « Nouvel agent Ctrl N » and the arrow of its menu « Harness ».
         expect
@@ -252,6 +255,8 @@ test('Ctrl+J and the keys 1, 2… answer a permission and two questions from the
   const asker = (await side.locator('.agent.waiting', { hasText: 'Question 1 sur 2' }).getAttribute('data-agent'))!;
   await page.keyboard.press('Control+N');
   await expect(side.locator('.agent')).toHaveCount(3);
+  // The new agent's conversation opens a moment after its card shows: the one open is it, not the one asking before it.
+  await expect(side.locator('.agent[aria-current="true"]')).not.toHaveAttribute('data-agent', asker);
   const open = (await side.locator('.agent[aria-current="true"]').getAttribute('data-agent'))!;
   const card = (id: string) => side.locator(`.agent[data-agent="${id}"]`);
 

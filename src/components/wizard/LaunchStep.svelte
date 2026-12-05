@@ -96,7 +96,7 @@
   }
   .cmd {
     display: grid;
-    grid-template-columns: 120px minmax(0, 1fr) 120px 128px 28px;
+    grid-template-columns: 120px minmax(0, 1fr) 120px 128px var(--control-h);
     align-items: center;
     gap: 8px;
     min-width: 0;

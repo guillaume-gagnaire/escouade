@@ -1274,6 +1274,7 @@
     padding: 0;
     list-style: none;
   }
+  /* off-scale: as tall as the attached images' and files' chips beside it, on their row. */
   .attach {
     height: 40px;
   }

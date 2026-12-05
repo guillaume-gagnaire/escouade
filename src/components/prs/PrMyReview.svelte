@@ -288,7 +288,7 @@
     cursor: pointer;
     padding: 2px 8px;
     border-radius: 6px;
-    font-size: 11.5px;
+    font-size: var(--control-fs);
     color: var(--muted);
   }
   .modes button[aria-selected='true'] {
@@ -466,9 +466,9 @@
     text-decoration: underline;
   }
   .btn.small {
-    height: 26px;
+    --control-h: var(--control-h-sm);
+    --control-pad: var(--control-pad-sm);
     padding: 0 9px;
-    font-size: 12px;
   }
   .muted {
     color: var(--muted);

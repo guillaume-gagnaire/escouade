@@ -361,6 +361,7 @@
   .edge.down {
     bottom: 4px;
   }
+  /* off-scale: a menu's row, as tall and as large as a menu's text, not a control of a bar. */
   button {
     display: flex;
     align-items: center;

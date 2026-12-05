@@ -259,9 +259,9 @@
     padding: 4px 12px 10px 43px;
   }
   .btn.small {
-    height: 26px;
+    --control-h: var(--control-h-sm);
+    --control-pad: var(--control-pad-sm);
     padding: 0 9px;
-    font-size: 12px;
   }
   .cannot {
     color: var(--muted);

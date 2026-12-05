@@ -697,7 +697,8 @@
     line-height: 1.4;
   }
   .send {
-    height: 32px;
+    --control-h: var(--control-h-md);
+    --control-pad: var(--control-pad-md);
     border-radius: 9px;
   }
   @media (prefers-reduced-motion: reduce) {

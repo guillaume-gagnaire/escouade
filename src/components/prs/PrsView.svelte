@@ -644,9 +644,9 @@
     display: flex;
   }
   .btn.small {
-    height: 26px;
+    --control-h: var(--control-h-sm);
+    --control-pad: var(--control-pad-sm);
     padding: 0 9px;
-    font-size: 12px;
   }
   /* Narrow: the author and the CI's words give their room to the title. */
   @media (max-width: 1150px) {

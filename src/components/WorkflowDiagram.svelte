@@ -755,6 +755,7 @@
     font-size: 11px;
     font-weight: 550;
   }
+  /* off-scale: a pill drawn in the diagram, at the size of its labels. */
   .dg-pick button {
     max-width: 100%;
     height: 22px;
