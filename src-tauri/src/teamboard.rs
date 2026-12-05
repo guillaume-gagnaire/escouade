@@ -827,19 +827,24 @@ impl Core {
         self.request_save();
         // ESC-190's files are frozen from now on (C5-A): Escouade writes them no more, and says so at their head.
         crate::sharing::freeze(&crate::sharing::dir_of(&project));
-        // What the project had before stays here until the gesture (TS-7): said once.
-        self.hub.emit(UiEvent::Toast {
-            text: tr!(
-                "{name} : son Kanban est celui de l’équipe. Ses tickets et ses docs d’avant restent sur ce poste : « Verser à l’équipe » les envoie, après un aperçu.",
-                "{name}: its Kanban is the team’s. Its tickets and docs of before stay on this machine: “Pour into the team” sends them, after a preview.",
-                name = project.name
-            ),
-        });
+        // What the project had before stays here until the gesture (TS-7): said once. Within « Partager » (TU-4) its
+        // fourth step pours it and the bubble says each step: no toast.
+        let quiet = crate::teamshare::sharing(project_id);
+        if !quiet {
+            self.hub.emit(UiEvent::Toast {
+                text: tr!(
+                    "{name} : son Kanban est celui de l’équipe. Ses tickets et ses docs d’avant restent sur ce poste : « Verser à l’équipe » les envoie, après un aperçu.",
+                    "{name}: its Kanban is the team’s. Its tickets and docs of before stay on this machine: “Pour into the team” sends them, after a preview.",
+                    name = project.name
+                ),
+            });
+        }
         if team_project.is_none() {
             // A new journal: the team's list learns it (TS-7), written by an administrator, proposed to one otherwise.
             if let Some(said) = self
                 .team_list_board(&project, &team_id, &hex::encode(pid.0))
                 .await
+                .filter(|_| !quiet)
             {
                 self.hub.emit(UiEvent::Toast { text: said });
             }

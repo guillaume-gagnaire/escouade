@@ -1,6 +1,8 @@
 <script lang="ts">
   import { t } from '../lib/i18n';
   import { logoUrl } from '../lib/project-logo.svelte';
+  import { plateOf } from '../lib/plate';
+  import { teams } from '../lib/teams.svelte';
   import { labelText, tileText, type TileState } from '../lib/project-rail';
   import { tip, type TipRow } from '../lib/tip';
   import type { Project } from '../lib/types';
@@ -40,6 +42,9 @@
     ondragend: (e: DragEvent) => void;
   } = $props();
 
+  /** The team it is shared with (TU-4): its key `team` and its Kanban the team's, a team this device is in. */
+  const team = $derived(project.team && project.teamProject ? (teams.byId(project.team) ?? null) : null);
+
   const rows = $derived.by(() => {
     const out: TipRow[] = [];
     const s = state;
@@ -49,6 +54,7 @@
     if (s.running) out.push({ dot: 'var(--run)', text: t('nav.rail.running', { count: s.running }) });
     if (s.changes) out.push({ dot: 'var(--git-m)', text: t('nav.rail.delta', { count: s.changes }) });
     if (project.private) out.push({ icon: 'lock', text: t('nav.rail.private') });
+    if (team) out.push({ icon: 'team', text: t('teamShare.tile.tip', { team: team.name }) });
     if (!out.length) out.push({ text: t('nav.rail.idle') });
     return out;
   });
@@ -61,6 +67,7 @@
       state.running && t('nav.rail.runningShort', { count: state.running }),
       state.changes && `Δ ${state.changes}`,
       project.private && t('nav.rail.privateShort'),
+      team && t('teamShare.tile.plate', { team: team.name }),
     ]
       .filter(Boolean)
       .join(', '),
@@ -89,6 +96,7 @@
     ><span class="tx">{labelText(project)}</span>{#if state.waiting}<span class="n">{state.waiting}</span>{/if}</span
   >
   {#if project.private}<span class="lock" aria-hidden="true"><Icon name="lock" size={12} /></span>{/if}
+  {#if team && !project.private}<span class="tm" aria-hidden="true" data-testid="tile-team">{plateOf(team.name)}</span>{/if}
   {#if state.waiting}<span class="ask" aria-hidden="true">{state.waiting}</span>{/if}
   {#if state.running}<span class="busy" aria-hidden="true"></span>{/if}
 </button>
@@ -219,6 +227,26 @@
     border-radius: 50%;
     background: var(--frame);
     color: var(--soft);
+  }
+  /* Shared with a team (TU-4): the team's plate in the corner where a private project has its lock (a private project
+     is never shared, the two never meet; the other corners are what waits and what runs). */
+  .tm {
+    position: absolute;
+    left: -5px;
+    bottom: -4px;
+    display: grid;
+    place-items: center;
+    width: 15px;
+    height: 15px;
+    border-radius: 4.5px;
+    background: var(--raise-2);
+    color: var(--text);
+    box-shadow:
+      0 0 0 2px var(--frame),
+      inset 0 0 0 1px var(--line-3);
+    font-size: 8.5px;
+    font-weight: 760;
+    letter-spacing: 0;
   }
   /* The rail widened to a list (ESC-168): the tile on the left, its label on its right (ProjectRail), its agents waiting
      at the end of its row rather than on its corner. */

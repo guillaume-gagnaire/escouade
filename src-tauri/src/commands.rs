@@ -7289,6 +7289,17 @@ pub async fn team_share_resume(
         .map_err(|e| format!("{e:#}"))
 }
 
+/// What is left to the user after « Partager » (TU-4): `.escouade.yml` to commit (its diff), `.escouade/tickets/` to take
+/// out of the repository. Read again when the bubble of the title bar opens on a shared project; nothing is done.
+#[tauri::command]
+pub async fn team_share_follow_ups(
+    core: CoreState<'_>,
+    project: String,
+) -> Res<crate::teamshare::FollowUps> {
+    let project = core.project(&project).map_err(|e| format!("{e:#}"))?;
+    Ok(crate::teamshare::follow_ups(&project).await)
+}
+
 /// « Proposer à l'équipe » (TU-3): a member proposes the project to the administrators; nothing else goes before
 /// their answer.
 #[tauri::command]

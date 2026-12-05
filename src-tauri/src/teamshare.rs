@@ -272,6 +272,11 @@ impl Drop for Running {
     }
 }
 
+/// A gesture of this project runs now: the gestures it chains keep their toasts, its bubble says each step (TU-4).
+pub fn sharing(project: &str) -> bool {
+    RUNNING.lock().as_ref().is_some_and(|r| r.contains(project))
+}
+
 /// Called before each step in the tests: what makes the server unreachable, or refuses, between two steps.
 #[cfg(test)]
 pub(crate) type BeforeStep = Box<dyn Fn(&str, ShareStep) -> Result<()> + Send + Sync>;

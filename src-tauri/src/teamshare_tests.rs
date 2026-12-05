@@ -327,7 +327,16 @@ async fn one_gesture_shares_the_project_and_once_more_writes_nothing_twice() {
         .ticket_create(&w.pa.id, draft("Brouillon d’Alice", false))
         .await
         .unwrap();
-    let seen = record(ha);
+    // The steps, and the toasts of the gestures it chains (rattacher, the Kanban, « Verser à l'équipe »), which stay
+    // quiet: the bubble of « Partager » says each step (TU-4). The hub keeps one sink for the window: one for both.
+    let seen: Arc<parking_lot::Mutex<Vec<(ShareStep, StepStatus)>>> = Arc::default();
+    let toasts: Arc<parking_lot::Mutex<Vec<String>>> = Arc::default();
+    let (s, t) = (seen.clone(), toasts.clone());
+    ha.core.hub.subscribe(Box::new(move |e| match e {
+        UiEvent::TeamShare { step, status, .. } => s.lock().push((step, status)),
+        UiEvent::Toast { text } => t.lock().push(text),
+        _ => {}
+    }));
 
     let done = ha
         .core
@@ -341,6 +350,8 @@ async fn one_gesture_shares_the_project_and_once_more_writes_nothing_twice() {
         )
         .await
         .unwrap();
+    assert_eq!(*toasts.lock(), Vec::<String>::new());
+    assert!(!crate::teamshare::sharing(&w.pa.id));
     assert_eq!(
         done.steps,
         STEPS

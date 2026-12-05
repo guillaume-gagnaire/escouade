@@ -666,6 +666,7 @@ Elles agissent sur le cœur, quelle que soit la machine du client :
 - `team_settings_seen`
 - `team_settings_withdraw`
 - `team_share` : « Partager avec l'équipe » (TU-1, ESC-60) : la liste de l'équipe, le rattachement, le Kanban et le versement enchaînés, chaque étape rejouable, l'avancement émis (`teamShare`) ; les suites (commit de `.escouade.yml`, `git rm` de `.escouade/tickets/`) rendues, jamais faites ; refusé à un membre
+- `team_share_follow_ups` : les suites d'un partage (TU-4, ESC-63) : `.escouade.yml` à commiter (son diff), `.escouade/tickets/` à retirer du dépôt ; relues quand la bulle de « Partager » s'ouvre, rien n'est fait
 - `team_share_preview` : l'aperçu du partage (TU-1) : l'adresse lue des remotes, ce que verserait « Verser », le nombre de membres, ce qui bloque et pourquoi
 - `team_share_propose` : « Proposer à l'équipe » (TU-3, ESC-62) : un membre propose le projet entier (son nom, l'adresse de ses dépôts, ce que l'aperçu coche, en nombres) ; rien d'autre ne part avant la réponse ; acceptée, le poste du membre fait `team_share` seul (événement `teamProposal`)
 - `team_share_resume` : « Reprendre le partage » (TU-1) : un partage arrêté (hors ligne, refus du serveur) repris là où il s'est arrêté
