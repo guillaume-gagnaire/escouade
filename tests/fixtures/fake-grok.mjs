@@ -1,0 +1,352 @@
+#!/usr/bin/env node
+// A fake `grok` (Grok Build CLI 2.0.6, SpaceXAI) for the tests of the plugin dev.escouade.grok (GB-3, docs/GROK-BUILD.md
+// §3.10). What the study read of the real one, played without a network nor an account:
+//   grok --version                         — `2.0.6` ($FAKE_GROK_VERSION for another);
+//   grok agent stdio | grok acp            — ACP v1, one message a line: `initialize` gives `authMethods` (`xai.api_key`,
+//                                            `cached_token`) and no session opens before `authenticate` with one of
+//                                            them (`xai.api_key` needs $XAI_API_KEY, `cached_token` the sign-in kept in
+//                                            $GROK_HOME/auth.json); `session/new` keeps its `mcpServers`, offers its modes
+//                                            (ask, plan, acceptEdits, always-approve, auto, dontAsk) and its options
+//                                            (`model`, `reasoning_effort` of the category `thought_level`);
+//                                            `session/load` replays a session kept in $GROK_HOME/sessions/;
+//   grok -p [<prompt>] --output-format json — one object, `text`, `sessionId` and `stopReason`; the prompt read on its
+//                                            input when `-p` has none;
+//   grok models                            — the models of the account, one a line;
+//   grok login --device-auth               — a code to type, then the sign-in kept in $GROK_HOME/auth.json.
+// The words of a prompt pick what it plays: bonjour (or anything else) — a reply; commande — `cargo test`, asking its
+// permission; plan — its plan (`sessionUpdate: plan`) then a reply; mode — the mode it is in; effort — its model and
+// its effort; serveurs — the MCP servers its session was given (no token).
+// What it was given goes to $FAKE_GROK_LOG when set: {launch: {argv, cwd, grokHome, env, keyGiven}} (the names of the
+// variables Escouade sets, the presence of the key, never its value), then each message, as {dir, msg}.
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import crypto from 'node:crypto';
+
+const argv = process.argv.slice(2);
+const logFile = process.env.FAKE_GROK_LOG;
+const log = (entry) => logFile && fs.appendFileSync(logFile, JSON.stringify(entry) + '\n');
+const home = process.env.GROK_HOME || path.join(os.homedir(), '.grok');
+const WATCHED = [
+  'GROK_DISABLE_AUTOUPDATER',
+  'GROK_CLAUDE_MCPS_ENABLED',
+  'GROK_CURSOR_MCPS_ENABLED',
+  'GROK_CLAUDE_HOOKS_ENABLED',
+  'GROK_CURSOR_HOOKS_ENABLED',
+  'GROK_SANDBOX',
+];
+const env = Object.fromEntries(WATCHED.filter((k) => process.env[k] !== undefined).map((k) => [k, process.env[k]]));
+log({
+  launch: {
+    argv,
+    cwd: process.cwd(),
+    grokHome: process.env.GROK_HOME ?? null,
+    env,
+    keyGiven: Boolean(process.env.XAI_API_KEY),
+  },
+});
+
+if (argv.includes('--version') || argv[0] === 'version') {
+  console.log(process.env.FAKE_GROK_VERSION || '2.0.6');
+  process.exit(0);
+}
+
+const MODELS = ['grok-build', 'grok-4.3-fast', 'grok-code-2'];
+const authFile = path.join(home, 'auth.json');
+
+if (argv[0] === 'models') {
+  for (const m of MODELS) console.log(m);
+  process.exit(0);
+}
+
+if (argv[0] === 'login') {
+  if (argv.includes('--device-auth')) {
+    console.log('Open https://accounts.x.ai/device and type the code: FAKE-1234');
+    fs.mkdirSync(home, { recursive: true });
+    fs.writeFileSync(authFile, JSON.stringify({ kind: 'device', user: 'faux@example.com' }));
+    console.log('Signed in as faux@example.com');
+    process.exit(0);
+  }
+  console.error('the fake signs in with --device-auth alone');
+  process.exit(2);
+}
+
+const single = argv.indexOf('-p') >= 0 ? argv.indexOf('-p') : argv.indexOf('--single');
+if (single >= 0) {
+  const format = argv[argv.indexOf('--output-format') + 1];
+  const given = argv[single + 1];
+  const fromArgs = given !== undefined && !given.startsWith('-') ? given : null;
+  const answer = (prompt) => {
+    log({ single: { prompt } });
+    const signed = Boolean(process.env.XAI_API_KEY) || fs.existsSync(authFile);
+    if (!signed) {
+      console.error('Error: not signed in (run `grok login` or set XAI_API_KEY)');
+      process.exit(1);
+    }
+    const last = prompt.trim().split('\n').pop();
+    const text = `Grok a rédigé : ${last}`;
+    if (format === 'json') {
+      console.log(JSON.stringify({ text, sessionId: crypto.randomUUID(), stopReason: 'end_turn' }));
+    } else {
+      console.log(text);
+    }
+    process.exit(0);
+  };
+  if (fromArgs !== null) answer(fromArgs);
+  let input = '';
+  process.stdin.setEncoding('utf8');
+  process.stdin.on('data', (c) => (input += c));
+  process.stdin.on('end', () => answer(input));
+} else if (argv[0] === 'acp' || (argv[0] === 'agent' && argv[1] === 'stdio')) {
+  acp();
+} else {
+  console.error(`fake grok: unknown command ${argv.join(' ')}`);
+  process.exit(2);
+}
+
+function acp() {
+  const sessionsDir = path.join(home, 'sessions');
+  fs.mkdirSync(sessionsDir, { recursive: true });
+  const AUTH_METHODS = [
+    { id: 'xai.api_key', name: 'xAI API key', description: 'Uses XAI_API_KEY' },
+    { id: 'cached_token', name: 'Cached sign-in', description: 'The sign-in kept by grok login' },
+  ];
+  const MODES = ['ask', 'plan', 'acceptEdits', 'always-approve', 'auto', 'dontAsk'];
+  const EFFORTS = ['low', 'medium', 'high'];
+  let signedIn = false;
+  const sessions = new Map(); // id → { id, cwd, mode, model, effort, history, mcpServers }
+  let nextId = 1000;
+  const waiting = new Map();
+
+  const send = (msg) => {
+    log({ dir: 's2c', msg });
+    process.stdout.write(JSON.stringify(msg) + '\n');
+  };
+  const ask = (method, params) =>
+    new Promise((resolve) => {
+      const id = nextId++;
+      waiting.set(id, resolve);
+      send({ jsonrpc: '2.0', id, method, params });
+    });
+  const save = (s) =>
+    fs.writeFileSync(
+      path.join(sessionsDir, `${s.id}.json`),
+      JSON.stringify({ cwd: s.cwd, mode: s.mode, model: s.model, effort: s.effort, history: s.history }),
+    );
+  const update = (s, u) => {
+    s.history.push(u);
+    save(s);
+    send({ jsonrpc: '2.0', method: 'session/update', params: { sessionId: s.id, update: u } });
+  };
+  const say = (s, text) => {
+    const half = Math.ceil(text.length / 2);
+    update(s, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: text.slice(0, half) } });
+    update(s, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: text.slice(half) } });
+  };
+  const modes = (s) => ({ currentModeId: s.mode, availableModes: MODES.map((id) => ({ id, name: id })) });
+  const options = (s) => [
+    {
+      id: 'model',
+      name: 'Model',
+      category: 'model',
+      type: 'select',
+      currentValue: s.model,
+      options: MODELS.map((value) => ({ value, name: value })),
+    },
+    {
+      id: 'reasoning_effort',
+      name: 'Reasoning effort',
+      category: 'thought_level',
+      type: 'select',
+      currentValue: s.effort,
+      options: EFFORTS.map((value) => ({ value, name: value })),
+    },
+  ];
+
+  async function permission(s, toolCall) {
+    const r = await ask('session/request_permission', {
+      sessionId: s.id,
+      toolCall,
+      options: [
+        { optionId: 'allow', name: 'Allow', kind: 'allow_once' },
+        { optionId: 'allow-always', name: 'Always allow', kind: 'allow_always' },
+        { optionId: 'reject', name: 'Reject', kind: 'reject_once' },
+      ],
+    });
+    return r.result?.outcome?.outcome === 'selected' && r.result.outcome.optionId !== 'reject';
+  }
+
+  async function turn(s, text) {
+    const words = text.toLowerCase();
+    if (words.includes('commande')) {
+      const call = {
+        toolCallId: 'call-cmd',
+        title: '`cargo test`',
+        kind: 'execute',
+        status: 'pending',
+        rawInput: { command: 'cargo test' },
+      };
+      update(s, { sessionUpdate: 'tool_call', ...call });
+      // Always-approve asks nothing.
+      const allowed = s.mode === 'always-approve' || (await permission(s, call));
+      if (allowed) {
+        update(s, {
+          sessionUpdate: 'tool_call_update',
+          toolCallId: 'call-cmd',
+          status: 'completed',
+          rawOutput: { stdout: 'test result: ok', exitCode: 0 },
+        });
+        say(s, 'Les tests passent.');
+      } else {
+        update(s, { sessionUpdate: 'tool_call_update', toolCallId: 'call-cmd', status: 'failed' });
+        say(s, 'Commande refusée.');
+      }
+    } else if (words.includes('plan')) {
+      update(s, {
+        sessionUpdate: 'plan',
+        entries: [
+          { content: 'Lire le code', priority: 'high', status: 'completed' },
+          { content: 'Écrire le test', priority: 'medium', status: 'in_progress' },
+          { content: 'Corriger', priority: 'low', status: 'pending' },
+        ],
+      });
+      say(s, 'Voici mon plan.');
+    } else if (words.includes('mode')) {
+      say(s, `Mode : ${s.mode}`);
+    } else if (words.includes('effort')) {
+      say(s, `Modèle : ${s.model}, effort : ${s.effort}`);
+    } else if (words.includes('serveurs')) {
+      say(
+        s,
+        `Serveurs : ${JSON.stringify(s.mcpServers.map((m) => ({ name: m.name, url: m.url, headers: (m.headers ?? []).map((h) => h.name) })))}`,
+      );
+    } else {
+      const last = text.trim().split('\n').pop();
+      say(s, `Grok a reçu : ${last}`);
+    }
+  }
+
+  async function handle(msg) {
+    log({ dir: 'c2s', msg });
+    if (msg.method === undefined) {
+      const resolve = waiting.get(msg.id);
+      if (resolve) {
+        waiting.delete(msg.id);
+        resolve(msg);
+      }
+      return;
+    }
+    const { id, method, params } = msg;
+    const result = (r) => send({ jsonrpc: '2.0', id, result: r });
+    const error = (code, message) => send({ jsonrpc: '2.0', id, error: { code, message } });
+    if (method.startsWith('session/') && method !== 'session/cancel' && !signedIn) {
+      return error(-32000, 'Authentication required');
+    }
+    switch (method) {
+      case 'initialize':
+        return result({
+          protocolVersion: 1,
+          agentCapabilities: {
+            loadSession: true,
+            promptCapabilities: { image: true, embeddedContext: true },
+            mcpCapabilities: { http: true, sse: false },
+          },
+          authMethods: AUTH_METHODS,
+          agentInfo: { name: 'grok', version: process.env.FAKE_GROK_VERSION || '2.0.6' },
+        });
+      case 'authenticate': {
+        const m = params?.methodId;
+        if (m === 'xai.api_key') {
+          if (!process.env.XAI_API_KEY) return error(-32000, 'XAI_API_KEY is not set');
+        } else if (m === 'cached_token') {
+          if (!fs.existsSync(authFile)) return error(-32000, 'Not signed in: run `grok login`');
+        } else {
+          return error(-32602, `unknown method ${m}`);
+        }
+        signedIn = true;
+        return result({});
+      }
+      case 'session/new': {
+        const s = {
+          id: crypto.randomUUID(),
+          cwd: params.cwd,
+          mode: 'ask',
+          model: 'grok-build',
+          effort: 'medium',
+          history: [],
+          mcpServers: params.mcpServers ?? [],
+        };
+        sessions.set(s.id, s);
+        save(s);
+        return result({ sessionId: s.id, modes: modes(s), configOptions: options(s) });
+      }
+      case 'session/load': {
+        const file = path.join(sessionsDir, `${params.sessionId}.json`);
+        if (!fs.existsSync(file)) return error(-32002, `session ${params.sessionId} not found`);
+        const kept = JSON.parse(fs.readFileSync(file, 'utf8'));
+        const s = { ...kept, id: params.sessionId, cwd: params.cwd, mcpServers: params.mcpServers ?? [] };
+        sessions.set(s.id, s);
+        for (const u of kept.history) send({ jsonrpc: '2.0', method: 'session/update', params: { sessionId: s.id, update: u } });
+        return result({ modes: modes(s), configOptions: options(s) });
+      }
+      case 'session/set_mode': {
+        const s = sessions.get(params.sessionId);
+        if (!s) return error(-32602, 'no such session');
+        if (!MODES.includes(params.modeId)) return error(-32602, `unknown mode ${params.modeId}`);
+        s.mode = params.modeId;
+        save(s);
+        result({});
+        return send({
+          jsonrpc: '2.0',
+          method: 'session/update',
+          params: { sessionId: s.id, update: { sessionUpdate: 'current_mode_update', currentModeId: s.mode } },
+        });
+      }
+      case 'session/set_config_option': {
+        const s = sessions.get(params.sessionId);
+        if (!s) return error(-32602, 'no such session');
+        if (params.configId === 'model' && MODELS.includes(params.value)) s.model = params.value;
+        else if (params.configId === 'reasoning_effort' && EFFORTS.includes(params.value)) s.effort = params.value;
+        else return error(-32602, `no value ${params.value} for ${params.configId}`);
+        save(s);
+        return result({ configOptions: options(s) });
+      }
+      case 'session/prompt': {
+        const s = sessions.get(params.sessionId);
+        if (!s) return error(-32602, 'no such session');
+        const text =
+          params.prompt
+            .filter((b) => b.type === 'text')
+            .map((b) => b.text)
+            .pop() ?? '';
+        update(s, { sessionUpdate: 'user_message_chunk', content: { type: 'text', text } });
+        await turn(s, text);
+        return result({ stopReason: 'end_turn' });
+      }
+      case 'session/cancel':
+        return;
+      default:
+        if (id !== undefined) error(-32601, `unknown method ${method}`);
+    }
+  }
+
+  let buffer = '';
+  process.stdin.setEncoding('utf8');
+  process.stdin.on('data', (chunk) => {
+    buffer += chunk;
+    let at;
+    while ((at = buffer.indexOf('\n')) >= 0) {
+      const line = buffer.slice(0, at).trim();
+      buffer = buffer.slice(at + 1);
+      if (!line) continue;
+      let msg;
+      try {
+        msg = JSON.parse(line);
+      } catch {
+        continue;
+      }
+      handle(msg).catch((e) => process.stderr.write(`fake grok: ${e.stack}\n`));
+    }
+  });
+  process.stdin.on('end', () => process.exit(0));
+}

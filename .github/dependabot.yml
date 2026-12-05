@@ -18,8 +18,12 @@ updates:
         update-types: [major]
         patterns: ['*']
     # No windows-core 0.63 yet: wry and webview2-com, which Tauri builds on, stay on 0.62, and two versions would clash.
+    # No parking_lot 0.13 for the kit and escouade-voice either (the app's own crates have it): its parking_lot_core takes libc
+    # on WASI, whose build script `escouade-plugin build` refuses (rust_native.json, ESC-45).
     ignore:
       - dependency-name: windows-core
+        update-types: [version-update:semver-major]
+      - dependency-name: parking_lot
         update-types: [version-update:semver-major]
     open-pull-requests-limit: 2
 
@@ -34,6 +38,11 @@ updates:
       cargo-plugins-major:
         update-types: [major]
         patterns: ['*']
+    # No parking_lot 0.13 in a module: its parking_lot_core takes libc on WASI, whose build script `escouade-plugin build`
+    # and the store refuse (rust_native.json, ESC-45).
+    ignore:
+      - dependency-name: parking_lot
+        update-types: [version-update:semver-major]
     open-pull-requests-limit: 2
 
   - package-ecosystem: npm

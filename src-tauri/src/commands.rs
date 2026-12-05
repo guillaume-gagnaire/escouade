@@ -9270,3 +9270,63 @@ pub async fn browser_drive_revisit(
     let pages = pages.inner().clone();
     crate::mcp::browsers_drive::revisit(&core, &pages, &key, n).await
 }
+
+/// The review of an agent's turn (LR-1, ESC-53): the files its turn wrote, with +N −M, their blocks, their state and
+/// their hash.
+#[tauri::command(async)]
+pub fn review_turn(core: CoreState, agent: String) -> Res<crate::review::TurnView> {
+    core.agent(&agent).map_err(err)?;
+    core.reviews.view(&agent).map_err(err)
+}
+
+/// Keeps a block of a file of the turn (`block`: its id, or `"all"`): reviewed, nothing changes on the disk.
+#[tauri::command(async)]
+pub fn review_keep(
+    core: CoreState,
+    agent: String,
+    file: String,
+    block: String,
+) -> Res<crate::review::TurnView> {
+    core.agent(&agent).map_err(err)?;
+    let view = core.reviews.keep(&agent, &file, &block);
+    core.emit_review(&agent);
+    view.map_err(err)
+}
+
+/// Refuses a block of a file of the turn (`block`: its id, or `"file"` for the whole file): undone on the disk if the
+/// file is still the one of `expectedHash`, else refused (« Le bloc a changé depuis : relis-le ») and the block is to
+/// review again.
+#[tauri::command(async)]
+pub fn review_refuse(
+    core: CoreState,
+    agent: String,
+    file: String,
+    block: String,
+    expected_hash: String,
+) -> Res<crate::review::Refusal> {
+    core.agent(&agent).map_err(err)?;
+    let refusal = core.reviews.refuse(
+        &agent,
+        &file,
+        &block,
+        &expected_hash,
+        crate::model::now_ms(),
+    );
+    core.emit_review(&agent);
+    refusal.map_err(err)
+}
+
+/// Puts back what a refusal undid (`undo`: what it gave; the last one when absent), within 10 s of it.
+#[tauri::command(async)]
+pub fn review_undo(
+    core: CoreState,
+    agent: String,
+    undo: Option<String>,
+) -> Res<crate::review::TurnView> {
+    core.agent(&agent).map_err(err)?;
+    let view = core
+        .reviews
+        .undo(&agent, undo.as_deref(), crate::model::now_ms());
+    core.emit_review(&agent);
+    view.map_err(err)
+}

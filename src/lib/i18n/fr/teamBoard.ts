@@ -9,6 +9,10 @@ export default {
     someone: 'un collègue',
     unreachable: 'Injoignable depuis {count} min',
     interrupted: 'Interrompu chez {name} : son bail a expiré. Le pilote auto ne le reprend pas.',
+    // Tenu par une machine de l'équipe (OE-6) : l'Overseer d'équipe le fait tourner là-bas.
+    heldByMachine: 'Pris par l’Overseer d’équipe (machine {name}) · depuis {since}',
+    interruptedMachine:
+      'Interrompu sur la machine {name} : son bail a expiré. Ni le pilote auto ni l’Overseer d’équipe ne le reprennent seuls.',
     resume: 'Reprendre',
     reviewElsewhere: 'Sur le poste qui l’a pris : il se valide là-bas.',
     assigned: 'Assigné à {name}',

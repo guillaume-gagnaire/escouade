@@ -1,6 +1,6 @@
 [package]
 name = "escouade-plugin-kit"
-version = "0.1.5"
+version = "0.1.6"
 description = "What Escouade's plugins in Rust share, in process or as a WASM module: the loop, the service of code hosts and Kanban sources, their typed errors and their rate limits"
 authors = ["Guillaume Gagnaire"]
 license = "MIT"
@@ -22,9 +22,10 @@ escouade-plugin-protocol = { path = "../escouade-plugin-protocol", version = "0.
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 anyhow = "1"
+# Not 0.13: its parking_lot_core 0.10 takes libc on WASI too, whose build.rs is not on the list escouade-plugin build admits (rust_native.json, docs/PLUGINS-DESIGN.md §8.5.4). ESC-45.
 parking_lot = "0.12"
 chrono = "0.4"
-base64 = "0.22"
+base64 = "0.23"
 
 # In a module (wasm32-wasip1), neither of them: `serve` is a reactor and `http::reqwest` goes through `net/fetch`.
 [target.'cfg(not(target_family = "wasm"))'.dependencies]

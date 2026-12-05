@@ -157,27 +157,25 @@ pub fn register(
 static DESCRIBED: Mutex<Vec<(EngineId, String, proto::HarnessDecl)>> = Mutex::new(Vec::new());
 
 /// The harnesses described by the plugins `plugins` (each its id and its manifest's `contributes`), served by the
-/// generic ACP plugin when it is on (`acp_on`): those not yet in the registry are put there, those whose plugin is
-/// gone, off or changed are taken out (their agents « harness absent », their data kept) or made again. Answers the
+/// generic ACP plugin when it is on (`acp_on`), or by their own plugin's module whatever `acp_on` says when it serves
+/// them (`builtin::serves_its_harnesses`, Grok Build): those not yet in the registry are put there, those whose plugin
+/// is gone, off or changed are taken out (their agents « harness absent », their data kept) or made again. Answers the
 /// ids in the registry.
 pub fn sync_described(
     rt: &Arc<Runtime>,
     acp_on: bool,
     plugins: &[(String, serde_json::Map<String, Value>)],
 ) -> Vec<EngineId> {
-    let wanted: Vec<(EngineId, String, proto::HarnessDecl)> = if acp_on {
-        plugins
-            .iter()
-            .flat_map(|(id, contributes)| {
-                harnesses_of(contributes)
-                    .into_iter()
-                    .filter(|d| d.acp.is_some())
-                    .map(move |d| (described_id(id, &d.id), id.clone(), d))
-            })
-            .collect()
-    } else {
-        Vec::new()
-    };
+    let wanted: Vec<(EngineId, String, proto::HarnessDecl)> = plugins
+        .iter()
+        .filter(|(id, _)| acp_on || super::builtin::serves_its_harnesses(id))
+        .flat_map(|(id, contributes)| {
+            harnesses_of(contributes)
+                .into_iter()
+                .filter(|d| d.acp.is_some())
+                .map(move |d| (described_id(id, &d.id), id.clone(), d))
+        })
+        .collect();
     let mut have = DESCRIBED.lock();
     have.retain(|(id, owner, decl)| {
         let keep = wanted
@@ -682,7 +680,8 @@ impl ProcessEngine {
         }
     }
 
-    /// The harness `decl` the plugin `owner` describes (`acp`, PLG-6), served by the generic ACP plugin: its id is
+    /// The harness `decl` the plugin `owner` describes (`acp`, PLG-6), served by the generic ACP plugin, or by its own
+    /// plugin when that one's module serves it (`builtin::serves_its_harnesses`: Grok Build, whose texts it writes): its id is
     /// `plugin:<owner>:<harness>` (the bare one for a plugin of Escouade's own, whose harness keeps the id it had in
     /// the core), and its program is looked for by its names alone unless its plugin is Escouade's (a declarative
     /// plugin names no path to run). The core judges the generic ACP plugin, which is the app's: what a manifest says it
@@ -707,7 +706,12 @@ impl ProcessEngine {
             }
         }
         let id = described_id(owner, &decl.id);
-        let mut e = Self::new(rt, super::builtin::ACP, decl);
+        let serving = if super::builtin::serves_its_harnesses(owner) {
+            owner
+        } else {
+            super::builtin::ACP
+        };
+        let mut e = Self::new(rt, serving, decl);
         e.owner = owner.to_string();
         e.first_hand = first;
         e.described = true;

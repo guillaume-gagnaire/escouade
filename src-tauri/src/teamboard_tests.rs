@@ -200,9 +200,9 @@ pub(crate) async fn server() -> (
     server_with(|_| {}).await
 }
 
-/// [`server`], its configuration changed by `tune` first.
+/// The team's server, its configuration changed by `change` first (a lease of seconds, OE-6).
 pub(crate) async fn server_with(
-    tune: impl FnOnce(&mut escouade_team_server::config::Config),
+    change: impl FnOnce(&mut escouade_team_server::config::Config),
 ) -> (
     Arc<escouade_team_server::Server>,
     String,
@@ -220,7 +220,7 @@ pub(crate) async fn server_with(
         per_second: 1000.0,
         burst: 4000.0,
     };
-    tune(&mut config);
+    change(&mut config);
     let server = Arc::new(escouade_team_server::Server::open(config).await.unwrap());
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
@@ -232,14 +232,14 @@ pub(crate) async fn server_with(
 }
 
 /// A TCP relay before the server: cut, the server cannot be reached (its connections too).
-struct Relay {
+pub(crate) struct Relay {
     addr: std::net::SocketAddr,
     on: Arc<std::sync::atomic::AtomicBool>,
     conns: Arc<parking_lot::Mutex<Vec<tokio::task::JoinHandle<()>>>>,
 }
 
 impl Relay {
-    async fn to(target: &str) -> Relay {
+    pub(crate) async fn to(target: &str) -> Relay {
         let target: std::net::SocketAddr = target.parse().unwrap();
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
@@ -261,11 +261,11 @@ impl Relay {
         Relay { addr, on, conns }
     }
 
-    fn host(&self) -> String {
+    pub(crate) fn host(&self) -> String {
         format!("127.0.0.1:{}", self.addr.port())
     }
 
-    fn cut(&self) {
+    pub(crate) fn cut(&self) {
         self.on.store(false, std::sync::atomic::Ordering::Release);
         for c in self.conns.lock().drain(..) {
             c.abort();

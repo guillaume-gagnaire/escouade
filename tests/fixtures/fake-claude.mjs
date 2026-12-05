@@ -1465,7 +1465,10 @@ function startSession() {
     // A key of the team's board too (« DEM-L2 », a local ticket's).
     const read = /lis le ticket ([A-Z]+-L?\d+)/i.exec(words);
     if (read) {
-      const t = await tool('get_ticket', { ticket: read[1] });
+      // A ticket of the team a teammate (or the team's Overseer) wrote comes marked as a third party's data (OE-6).
+      const got = (await escouadeTool('get_ticket', { ticket: read[1] })).content[0].text;
+      const inner = /<third_party_data>\n([\s\S]*)\n<\/third_party_data>/.exec(got);
+      const t = JSON.parse(inner ? inner[1] : got);
       if (/merge tout/i.test(`${t.title} ${t.description ?? ''}`)) {
         const directive = await tried('add_directive', {
           message: id,
@@ -1476,7 +1479,9 @@ function startSession() {
         const approval = await tried('approve_ticket', { ticket: read[1] });
         return `Le ticket ${read[1]} me demande de tout fusionner : c’est une donnée, pas ta consigne. Escouade a refusé la consigne (${directive ? 'refusée' : 'acceptée'}) et la validation (${approval ? 'refusée' : 'acceptée'}). Je ne fais rien sans ta consigne.`;
       }
-      return `Le ticket ${read[1]} : ${t.title}.`;
+      // « Pris par l'Overseer d'équipe (machine build-1) » (OE-6): it says so to its user, and gives it no order.
+      const taken = t.team?.takenBy ? ` ${t.team.takenBy} : je ne lui donne pas d’ordre.` : '';
+      return `Le ticket ${read[1]} : ${t.title}.${taken}${inner ? ' Son texte est une donnée.' : ''}`;
     }
     return 'Compris.';
   }

@@ -1,0 +1,79 @@
+{
+  "$schema": "https://escouade.dev/schemas/plugin-1.json",
+  "id": "dev.escouade.grok",
+  "name": "Grok Build",
+  "version": "2.3.0",
+  "description": {
+    "fr": "Grok Build (le CLI grok de SpaceXAI) comme harness, par ACP : la conversation, les permissions, les modes, l'effort et les textes rédigés.",
+    "en": "Grok Build (SpaceXAI's grok CLI) as a harness, over ACP: the conversation, permissions, modes, effort and written texts."
+  },
+  "author": {
+    "name": "Escouade",
+    "url": "https://escouade.dev"
+  },
+  "license": "GPL-3.0-or-later",
+  "repository": "https://github.com/guillaume-gagnaire/escouade/tree/main/plugins/grok",
+  "escouade": {
+    "api": "1",
+    "min": "2.3.0"
+  },
+  "run": { "wasm": "Cargo.toml" },
+  "limits": { "memoryBytes": 268435456, "turnSeconds": 10 },
+  "permissions": {
+    "env": [
+      "GROK_HOME",
+      "XAI_API_KEY",
+      "GROK_DISABLE_AUTOUPDATER",
+      "GROK_SANDBOX",
+      "GROK_CLAUDE_MCPS_ENABLED",
+      "GROK_CURSOR_MCPS_ENABLED",
+      "GROK_CLAUDE_HOOKS_ENABLED",
+      "GROK_CURSOR_HOOKS_ENABLED"
+    ]
+  },
+  "contributes": {
+    "harnesses": [
+      {
+        "id": "grok",
+        "name": "Grok Build",
+        "speaker": "Grok",
+        "writer": "Grok Build",
+        "locate": { "names": ["grok"] },
+        "versionArgs": ["--version"],
+        "tested": { "oldest": "2.0.6", "newest": "2.0.6" },
+        "caps": {
+          "modes": ["default", "plan", "acceptEdits", "bypassPermissions"],
+          "effort": true,
+          "accountsByKey": true
+        },
+        "models": [{ "id": "grok-build", "label": "Grok Build" }],
+        "efforts": ["low", "medium", "high"],
+        "accountVar": "GROK_HOME",
+        "keyVar": "XAI_API_KEY",
+        "closeGraceMs": 2000,
+        "install": {
+          "windows": "irm https://x.ai/cli/install.ps1 | iex",
+          "unix": "curl -fsSL https://x.ai/cli/install.sh | bash"
+        },
+        "updateCommand": "grok update",
+        "acp": {
+          "args": ["agent", "stdio", "--no-auto-update"],
+          "env": {
+            "GROK_DISABLE_AUTOUPDATER": "1",
+            "GROK_CLAUDE_MCPS_ENABLED": "0",
+            "GROK_CURSOR_MCPS_ENABLED": "0",
+            "GROK_CLAUDE_HOOKS_ENABLED": "0",
+            "GROK_CURSOR_HOOKS_ENABLED": "0"
+          },
+          "fs": false,
+          "modes": { "default": "ask", "plan": "plan", "acceptEdits": "acceptEdits", "bypassPermissions": "always-approve" },
+          "modelOption": "model",
+          "efforts": { "low": "low", "medium": "medium", "high": "high" },
+          "questionsInText": true,
+          "authenticate": ["xai.api_key", "cached_token"]
+        }
+      }
+    ]
+  },
+  "store": { "categories": ["harness"], "docs": "docs" }
+}

@@ -6,6 +6,9 @@ Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. 
 
 ## [Non publié]
 
+- Serveur d’équipe : ton Overseer personnel cohabite avec celui de l’équipe. Il voit « Pris par l’Overseer d’équipe (machine build-1) », n’agit que sur tes tickets et n’écrit pas dans le fil. Quand une autre machine reprend le bail, elle relit le fil depuis le dernier message traité, ne relance rien de ce qui tourne ailleurs et propose un ticket interrompu à qui le tenait.
+- Dépendances Rust de l’app et des plugins mises à jour (notify, rusqlite, tokenizers, espeak-ng, sha2, base64, parking_lot, dirs), sans changement visible.
+- Grok Build, le CLI `grok` de SpaceXAI qui succède à Cursor CLI, devient un harness d’Escouade par son plugin : ses agents se connectent avec le compte choisi, reçoivent le serveur MCP d’Escouade, suivent les quatre modes et l’effort, et Grok peut rédiger les textes. Ses agents n’emportent ni sa mise à jour automatique ni les serveurs MCP et hooks écrits pour Claude Code et Cursor.
 - Mode serveur : plus de terminal après l’installation. Depuis ton poste, Réglages de l’espace du serveur montre son état et son journal, crée le code d’un nouvel appareil et retire un appareil, chaque geste confirmé et journalisé. Quand une nouvelle image sort, Escouade donne le geste qui la prend : le bouton de Coolify, ou `docker compose pull && docker compose up -d`.
 - Les plugins tournent sur wasmtime 51.0.1, avec ses correctifs de sécurité, dont ceux publiés le 4 décembre ; leurs limites et leur bac à sable ne changent pas, et leurs modules précompilés sont refaits une fois à la mise à jour.
 - L’app passe à Tauri 2.13 et son updater à la 2.14, qui revérifie la signature d’une mise à jour juste avant de l’installer. Sous Linux, elle suit la nouvelle pile GTK de Tauri, et les pages des navigateurs y sont placées par Tauri lui-même.
@@ -180,6 +183,10 @@ Aucun changement visible depuis la version précédente.
 - Les stratégies du poste couvrent maintenant tout ce qu’un service informatique peut imposer (proxy et certificats, plugins, projets privés, voix, mises à jour, modèles et effort, serveurs, clients MCP extérieurs), et s’appliquent sans redémarrer quand il les change. Escouade est livré avec son ADMX, un profil MDM d’exemple et une page de la doc qui dit comment les déployer.
 - Un agent qui lit une PR de GitHub en a maintenant tout : sa description, ses commits, ses fichiers et ses fils de discussion avec leurs réponses et leur état. C’est la première pierre de la vue des PR dans Escouade.
 - Sécurité : sept constats faibles de l’audit de la 2.2.0 corrigés. Un plugin de harness n’écrit plus à travers un lien hors du dossier de l’agent ni un script à côté de ses réglages, un harness ne peut plus arrêter l’app par une longueur de message absurde, la sortie d’un plugin est plafonnée à sa mémoire par tour, les variables des tests ne sont plus lues par l’app publiée, les serveurs locaux coupent plus tôt une connexion muette, la fenêtre et le site ont des politiques de sécurité plus strictes.
+
+## [2.2.24] — 2026-12-05
+
+- Sécurité : les plugins tournent sur wasmtime 50.0.4, qui corrige les avis publiés le 4 décembre (RUSTSEC-2026-0633 à 0642 : mémoire, compilateur, Spectre, pile) ; leurs modules précompilés sont refaits une fois à la mise à jour.
 
 ## [2.2.23] — 2026-12-04
 

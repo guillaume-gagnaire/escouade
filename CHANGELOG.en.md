@@ -6,6 +6,9 @@ To write an entry: one or two short sentences, for a human reader. What they can
 
 ## [Unreleased]
 
+- Team server: your own Overseer lives alongside the team’s. It sees « Taken by the team’s Overseer (machine build-1) », acts on your tickets alone and writes nothing in the thread. When another machine takes over the lease, it reads the thread from the last message handled, launches nothing that runs elsewhere and offers an interrupted ticket to whoever held it.
+- The app’s and the plugins’ Rust dependencies are updated (notify, rusqlite, tokenizers, espeak-ng, sha2, base64, parking_lot, dirs), with nothing to see.
+- Grok Build, SpaceXAI’s `grok` CLI that follows Cursor CLI, becomes a harness of Escouade through its plugin: its agents sign in with the chosen account, get Escouade’s MCP server, follow the four modes and the effort, and Grok can write the texts. Its agents carry neither its automatic update nor the MCP servers and hooks written for Claude Code and Cursor.
 - Server mode: no more terminal after the setup. From your computer, the server space’s Settings show its state and log, create a code for a new device and remove a device, each gesture confirmed and logged. When a new image is out, Escouade gives the gesture that takes it: Coolify’s button, or `docker compose pull && docker compose up -d`.
 - Plugins run on wasmtime 51.0.1, with its security fixes, those published on December 4 included; their limits and sandbox are unchanged, and their precompiled modules are made again once after the update.
 - The app moves to Tauri 2.13 and its updater to 2.14, which checks an update’s signature again right before installing it. On Linux, it follows Tauri’s new GTK stack, and the browsers’ pages are placed there by Tauri itself.
@@ -180,6 +183,10 @@ No visible change since the previous version.
 - Device policies now cover everything an IT department can impose (proxy and certificates, plugins, private projects, voice, updates, models and effort, servers, outside MCP clients), and apply without a restart when it changes them. Escouade comes with its ADMX, an example MDM profile and a documentation page on how to deploy them.
 - An agent that reads a GitHub pull request now gets all of it: its description, its commits, its files and its discussion threads with their answers and their state. It is the first stone of the pull request view in Escouade.
 - Security: seven low findings of the 2.2.0 audit fixed. A harness’s plugin no longer writes through a link out of the agent’s folder nor a script beside its settings, a harness can no longer stop the app with an absurd message length, a plugin’s output is capped at its memory per turn, the tests’ variables are no longer read by the published app, the local servers cut a silent connection sooner, and the window and the website have stricter security policies.
+
+## [2.2.24] — 2026-12-05
+
+- Security: plugins run on wasmtime 50.0.4, which fixes the advisories published on December 4 (RUSTSEC-2026-0633 to 0642: memory, compiler, Spectre, stack); their precompiled modules are made again once after the update.
 
 ## [2.2.23] — 2026-12-04
 

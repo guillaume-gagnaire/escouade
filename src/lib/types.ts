@@ -1865,6 +1865,8 @@ export interface TeamHolder {
   interrupted: boolean;
   /** Its machine renewed nothing for so many minutes. */
   unreachableMin: number | null;
+  /** A machine of the team (OE-6): « Pris par l'Overseer d'équipe (machine build-1) ». */
+  machine?: boolean;
 }
 
 /** A write of this machine that lost to a teammate's (TS-6, §4.3). */
@@ -3375,6 +3377,8 @@ export type UiEvent =
   | { type: 'overseer'; view: OverseerView }
   | { type: 'workflowTrack'; track: WorkflowTrack }
   | { type: 'agent'; agent: Agent }
+  /** The review of an agent's turn changed (LR-1): `review_turn` reads it again. */
+  | { type: 'review'; agentId: string; total: number; reviewed: number }
   | { type: 'agentRemoved'; id: string; projectId: string }
   | { type: 'conv'; agentId: string; ops: ConvOp[] }
   | { type: 'memory'; projectId: string }

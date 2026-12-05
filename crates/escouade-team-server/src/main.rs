@@ -406,6 +406,18 @@ impl Args {
                 .map_err(|_| "ESCOUADE_TEAM_TEST_CLAIM_LEASE_S: <seconds>")?;
             config.limits.claim_lease = std::time::Duration::from_secs(secs.max(1));
         }
+        // The end-to-end test of the Overseers side by side (OE-6): the lease of the team runs out in seconds, so that a
+        // waiting machine takes it from a machine cut within the test. In a build of development alone.
+        if let Some(secs) = std::env::var("ESCOUADE_TEAM_TEST_TEAM_LEASE_S")
+            .ok()
+            .filter(|_| cfg!(debug_assertions))
+        {
+            let secs: u64 = secs
+                .trim()
+                .parse()
+                .map_err(|_| "ESCOUADE_TEAM_TEST_TEAM_LEASE_S: <seconds>")?;
+            config.limits.team_lease = std::time::Duration::from_secs(secs.max(1));
+        }
         if let Some(n) = self.number("--max-file", "ESCOUADE_TEAM_MAX_FILE")? {
             config.limits.max_file = n as usize;
         }

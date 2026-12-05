@@ -57,7 +57,7 @@ pub const FORGES: &[(&str, &str)] = &[
 ];
 
 /// The plugins of the harness `engine` (an `EngineId`'s text): its own, and `dev.escouade.acp` for a harness a manifest
-/// describes (Goose, a third party's). None for an empty id.
+/// describes (Goose, a third party's) but Grok Build, which its own module serves. None for an empty id.
 pub fn of_engine(engine: &str) -> Vec<&'static str> {
     let own = match engine {
         "" => return Vec::new(),
@@ -69,6 +69,8 @@ pub fn of_engine(engine: &str) -> Vec<&'static str> {
         "vibe" => builtin::MISTRAL,
         "agy" => builtin::ANTIGRAVITY,
         "gemini" => builtin::GEMINI,
+        // Its own module serves it (`builtin::serves_its_harnesses`): the generic ACP plugin is not needed.
+        "grok" => builtin::GROK,
         "goose" => return vec![GOOSE, builtin::ACP],
         _ => return vec![builtin::ACP],
     };
@@ -112,6 +114,7 @@ pub fn known(id: &str) -> bool {
         builtin::ANTIGRAVITY,
         builtin::GEMINI,
         builtin::ACP,
+        builtin::GROK,
         GOOSE,
     ];
     harness.contains(&id)

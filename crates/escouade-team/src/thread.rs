@@ -125,8 +125,14 @@ pub enum Body {
         #[serde(default)]
         machine: Option<String>,
     },
-    /// What a machine says of the Overseer: `held` (it runs here), `off` (it gave the lease back).
-    State { state: String, text: String },
+    /// What a machine says of the Overseer: `held` (it runs here), `off` (it gave the lease back); and the last message
+    /// of the thread it handled (its seq, OE-6): the machine that takes the lease after it reads the thread from there.
+    State {
+        state: String,
+        text: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        seen: Option<u64>,
+    },
 }
 
 /// Who may write a kind of entry.
@@ -271,6 +277,7 @@ struct State {
     cursor: u64,
     last: Option<(u64, [u8; 32])>,
     alarm: Option<Alarm>,
+    handled: u64,
 }
 
 /// The thread as this device read it.
@@ -288,6 +295,10 @@ pub struct View {
     pub alarm: Option<Alarm>,
     /// The highest seq read.
     pub cursor: u64,
+    /// The last message a machine of the team said it handled (OE-6, §7.1): its answer's, its action's, its
+    /// instruction's, or the mark of its state. The machine that takes the lease reads the thread from there.
+    #[serde(default)]
+    pub handled: u64,
 }
 
 fn view_of(state: &State, current: Option<&BTreeSet<[u8; 16]>>) -> View {
@@ -318,6 +329,7 @@ fn view_of(state: &State, current: Option<&BTreeSet<[u8; 16]>>) -> View {
         refusals: state.refusals.clone(),
         alarm: state.alarm,
         cursor: state.cursor,
+        handled: state.handled,
     }
 }
 
@@ -417,7 +429,7 @@ pub fn check(body: &Body) -> Result<(), String> {
             (_, Some(m)) => hex16(m, "the machine"),
             (false, None) => Ok(()),
         },
-        Body::State { state, text: t } => {
+        Body::State { state, text: t, .. } => {
             ident(state, "the state")?;
             text(t, LINE_MAX, "the state")
         }
@@ -515,11 +527,29 @@ fn refuse(state: &mut State, seq: u64, reason: Refused) {
     state.refusals.drain(..over);
 }
 
+/// The message of the thread (its seq) an entry of a machine says it handled: the one its answer or its action is to,
+/// an instruction's message, or the mark of its state.
+fn handled_mark(body: &Body) -> Option<u64> {
+    match body {
+        Body::State { seen, .. } => *seen,
+        Body::Answer { to, .. } => *to,
+        Body::Action { request, .. } => *request,
+        Body::Directive { message, .. } => Some(*message),
+        _ => None,
+    }
+}
+
 /// One entry that opened, applied (or refused: an instruction whose message is no administrator's, a withdrawal by
 /// whom may not).
 fn apply(state: &mut State, seq: u64, who: &Identity, role: Role, entry: Entry) {
     let member = who.member.to_string();
     let device = hex::encode(who.device.0);
+    // The last message a machine handled (OE-6): never one after its own entry.
+    if role == Role::Service {
+        if let Some(m) = handled_mark(&entry.body).filter(|m| *m < seq) {
+            state.handled = state.handled.max(m);
+        }
+    }
     match &entry.body {
         Body::Directive {
             directive,
@@ -608,7 +638,9 @@ fn apply(state: &mut State, seq: u64, who: &Identity, role: Role, entry: Entry) 
                 seq,
             });
         }
-        Body::State { state: s, text: t } => {
+        Body::State {
+            state: s, text: t, ..
+        } => {
             state.machines.insert(
                 member.clone(),
                 MachineState {

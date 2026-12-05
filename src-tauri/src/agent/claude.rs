@@ -558,6 +558,8 @@ impl AgentRt {
             default_no,
             task,
         } = a;
+        // A write that waits for its answer: the review reads the file before it (LR-1).
+        self.review_before(&tool, &input, true, fx);
         // The reading of a file the user joined by its own path (the file itself, nothing else, never a change): allowed on
         // the spot, no card and nobody waited for. The user chose that file; `--add-dir` cannot give a folder that was not
         // known at the start. Any other request, or one the process no longer takes, goes on below.

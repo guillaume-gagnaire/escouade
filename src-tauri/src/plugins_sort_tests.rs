@@ -347,6 +347,26 @@ fn the_harnesses_read_in_the_accounts_the_agents_and_the_projects() {
     assert!(!s.wants(builtin::CLAUDE) && !s.wants(builtin::CODEX));
 }
 
+/// Grok Build (GB-3): an account of `grok`, or Grok writing the texts, installs its plugin alone; its own module serves its
+/// harness, the generic ACP plugin is not needed.
+#[test]
+fn a_grok_account_or_grok_writing_the_texts_installs_its_plugin_alone() {
+    let mut settings = Settings {
+        accounts: vec![account(EngineId::new("grok"), "grok")],
+        ..Default::default()
+    };
+    let s = sorted(&settings, &[]);
+    assert_eq!(s.used, set(&[builtin::GROK]));
+    assert!(!s.wants(builtin::ACP) && !s.wants(builtin::CURSOR));
+    settings.accounts.clear();
+    settings.writer_engine = Some(EngineId::new("grok"));
+    assert_eq!(sorted(&settings, &[]).used, set(&[builtin::GROK]));
+    assert!(
+        !sorted(&Settings::default(), &[]).wants(builtin::GROK),
+        "the rule knows it"
+    );
+}
+
 #[test]
 fn the_sources_and_the_code_hosts_read_in_the_projects_and_the_accounts() {
     let mut accounts = Accounts {

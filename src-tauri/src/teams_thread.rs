@@ -265,7 +265,7 @@ pub fn screen_of(
                 },
             ),
             // A state is said again every 10 minutes: shown when it changes.
-            Body::State { state, text } => {
+            Body::State { state, text, .. } => {
                 if last_state.get(&i.member) == Some(state) {
                     continue;
                 }

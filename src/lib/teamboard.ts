@@ -132,8 +132,9 @@ export function localOnly(ticket: Ticket, project: Project | null | undefined): 
 
 export interface HolderLine {
   text: string;
-  /** `here` (this machine), `held` (a teammate), `interrupted` (their lease ran out). */
-  tone: 'here' | 'held' | 'interrupted';
+  /** `here` (this machine), `held` (a teammate), `machine` (the team's machine, its Overseer: OE-6), `interrupted`
+   * (their lease ran out). */
+  tone: 'here' | 'held' | 'machine' | 'interrupted';
   /** « Injoignable depuis 12 min », when their machine renews nothing. */
   unreachable: string | null;
   /** « Reprendre » is offered. */
@@ -146,6 +147,19 @@ export function holderLine(ticket: Ticket): HolderLine | null {
   if (!h) return null;
   const name = h.name || t('teamBoard.card.someone');
   const unreachable = h.unreachableMin ? t('teamBoard.card.unreachable', { count: h.unreachableMin }) : null;
+  // Held by the team's machine (OE-6): « Pris par l'Overseer d'équipe (machine build-1) ».
+  if (h.machine && !h.mine) {
+    const machine = h.name || t('teamBoard.card.theMachine');
+    if (h.interrupted) {
+      return { text: t('teamBoard.card.interruptedMachine', { name: machine }), tone: 'interrupted', unreachable, resumable: true };
+    }
+    return {
+      text: t('teamBoard.card.heldByMachine', { name: machine, since: fTime(h.since) }),
+      tone: 'machine',
+      unreachable,
+      resumable: false,
+    };
+  }
   if (h.interrupted && !h.mine) {
     return { text: t('teamBoard.card.interrupted', { name }), tone: 'interrupted', unreachable, resumable: true };
   }

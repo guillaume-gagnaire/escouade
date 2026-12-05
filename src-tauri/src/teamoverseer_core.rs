@@ -433,6 +433,11 @@ impl Core {
 
     /// Its agent stopped between two turns (no lease, off): its session kept.
     fn team_overseer_rest(&self, team: &str) {
+        // Not holding the lease: taking it again, it reads the thread from the last message handled and says so (OE-6).
+        if let Some(live) = self.team_overseer.threads.lock().get_mut(team) {
+            live.resumed = false;
+            live.said_held = None;
+        }
         let id = self
             .team_overseer
             .state
@@ -605,7 +610,14 @@ impl Core {
             .unwrap_or_default();
         // The thread (OE-4): it says it runs here, takes in the new messages and the « Annuler », writes what waits.
         let name = self.team_overseer_signer(&shared).await;
-        self.team_overseer_announce(team_id, &name);
+        let me = shared.lock().await.identity().member.to_string();
+        let tickets = self.tickets.read().clone();
+        let elsewhere: Vec<String> = scope
+            .iter()
+            .flat_map(|p| teamoverseer::elsewhere(&tickets, &p.id))
+            .map(|t| t.key.clone())
+            .collect();
+        self.team_overseer_announce(team_id, &name, &me, &elsewhere);
         self.team_overseer_thread_work(team_id, &shared, &registry)
             .await;
         self.team_overseer_flush(team_id).await;
@@ -930,6 +942,7 @@ impl Core {
             return;
         };
         let lang = i18n::ui();
+        let mut known: Option<Vec<(ProposalKind, String, i64)>> = None;
         for t in interrupted(&tickets, &p.id) {
             let Some(tt) = t.team.as_ref() else { continue };
             let Some(h) = tt.holder.as_ref() else {
@@ -944,6 +957,33 @@ impl Core {
                 .get(team_id)
                 .is_some_and(|s| s.proposed.contains(&key))
             {
+                continue;
+            }
+            // Proposed already by the machine that held the lease before (OE-6): not twice in the member's box.
+            if known.is_none() {
+                known = Some(
+                    shared
+                        .lock()
+                        .await
+                        .proposals(pid)
+                        .map(|list| {
+                            list.into_iter()
+                                .map(|x| (x.proposal.kind, x.proposal.ticket, x.proposal.at))
+                                .collect()
+                        })
+                        .unwrap_or_default(),
+                );
+            }
+            if teamoverseer::proposed_before(known.as_deref().unwrap_or(&[]), &tt.object, h.since) {
+                self.team_overseer
+                    .state
+                    .lock()
+                    .teams
+                    .entry(team_id.to_string())
+                    .or_default()
+                    .proposed
+                    .insert(key);
+                self.team_overseer.save();
                 continue;
             }
             let Some(fence) = self.team_overseer_fence(team_id) else {
@@ -1606,3 +1646,7 @@ mod limits;
 
 #[path = "teamoverseer_thread.rs"]
 pub(crate) mod thread;
+
+#[cfg(test)]
+#[path = "teamcohabit_core_tests.rs"]
+mod cohabit_tests;

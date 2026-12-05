@@ -151,6 +151,15 @@ pub enum UiEvent {
     Agent {
         agent: AgentView,
     },
+    /// The review of an agent's turn changed (LR-1, `review`): a file written, a block kept or refused, a refusal
+    /// undone, the review erased. The window reads it again (`review_turn`) when it shows it.
+    #[serde(rename_all = "camelCase")]
+    Review {
+        agent_id: String,
+        /// Its files, and how many of them are reviewed.
+        total: usize,
+        reviewed: usize,
+    },
     #[serde(rename_all = "camelCase")]
     AgentRemoved {
         id: String,

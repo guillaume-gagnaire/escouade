@@ -107,6 +107,8 @@ impl AgentRt {
                     "status": "running", "parent": parent, "ts": now_ms(),
                 });
                 self.append(item, fx);
+                // Told before its result: maybe before the write too (LR-1).
+                self.review_before(&name, &input, false, fx);
                 if !unplanned {
                     self.plan_tool_use(
                         parent.as_deref(),
@@ -303,6 +305,15 @@ impl AgentRt {
                 let tool =
                     tool.unwrap_or_else(|| asked["name"].as_str().unwrap_or_default().to_string());
                 let input = input.unwrap_or_else(|| asked["input"].clone());
+                // The write waits for its answer: the file is read before it (LR-1).
+                match &diff {
+                    Some(d) => fx.review.push(crate::review::Signal::Before {
+                        root: self.meta.cwd.clone(),
+                        path: d.path.clone(),
+                        sure: true,
+                    }),
+                    None => self.review_before(&tool, &input, true, fx),
+                }
                 let mut item = json!({
                     "kind": "permission", "id": request, "toolUseId": call, "toolName": tool,
                     "description": description, "input": trim_strings(&input), "reason": reason,
@@ -389,6 +400,7 @@ impl AgentRt {
                 if let Some(scope) = always_scope {
                     item["alwaysScope"] = json!(scope);
                 }
+                self.review_before(&tool, &input, true, fx);
                 if !hunks.is_null() {
                     let shown =
                         tool_result(String::new(), false, &json!({ "structuredPatch": hunks }));
@@ -756,6 +768,18 @@ impl AgentRt {
         }
     }
 
+    /// A call of `tool` with `input` that writes a file: the review of the turn reads it before (LR-1; `sure`: the
+    /// write waits for its permission).
+    pub(super) fn review_before(&self, tool: &str, input: &Value, sure: bool, fx: &mut Effects) {
+        if let Some(path) = crate::review::written_by(tool, input) {
+            fx.review.push(crate::review::Signal::Before {
+                root: self.meta.cwd.clone(),
+                path,
+                sure,
+            });
+        }
+    }
+
     /// A tool's result: what it means for the plan, its row told.
     fn tool_done(&mut self, id: String, output: String, error: bool, tur: Value, fx: &mut Effects) {
         if self.plan_calls.remove(&id) {
@@ -769,6 +793,13 @@ impl AgentRt {
         });
         self.canvas_apply(fx, |c| c.on_tool_result(&id, error, &output, now_ms()));
         let version = crate::mcp::browsers_open::artifact_version(&output);
+        // A file its call wrote: the review of its turn is told (LR-1).
+        if !error && tur["filePath"].is_string() {
+            fx.review.push(crate::review::Signal::Wrote {
+                root: self.meta.cwd.clone(),
+                result: tur.clone(),
+            });
+        }
         let result = tool_result(output, error, &tur);
         self.patch(
             &id,

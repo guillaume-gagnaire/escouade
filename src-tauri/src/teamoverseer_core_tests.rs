@@ -31,10 +31,27 @@ fn on_board(h: &Harness, project: &str, title: &str) -> Ticket {
 
 /// A machine of the team enrolled by Alice's short code (OE-1), as `escouade-server team pair` does.
 pub(super) async fn enroll(alice: &Arc<Teams>, machine: &Arc<Teams>, host: &str, id: &str) {
+    enroll_via(alice, machine, host, None, id).await;
+}
+
+/// As `enroll`, the machine then reaching the server by `via` alone when given (a relay the test cuts).
+pub(super) async fn enroll_via(
+    alice: &Arc<Teams>,
+    machine: &Arc<Teams>,
+    host: &str,
+    via: Option<&str>,
+    id: &str,
+) {
     let shown = alice.pair_start(id, true).await.unwrap();
     let joining = {
         let (m, host, code) = (machine.clone(), host.to_string(), shown.code.clone());
-        tokio::spawn(async move { m.pair_join(&host, &code, "ACME").await })
+        let via = via.map(str::to_string);
+        tokio::spawn(async move {
+            match via {
+                Some(via) => m.pair_join_via(&host, &code, "ACME", &via).await,
+                None => m.pair_join(&host, &code, "ACME").await,
+            }
+        })
     };
     for _ in 0..200 {
         if alice.pair_step(id).await.unwrap().state == "sent" {

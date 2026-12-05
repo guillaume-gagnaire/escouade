@@ -120,6 +120,11 @@ pub const REGISTRY: &[Entry] = &[
         id: CLAUDE,
         manifest: include_str!("../../../plugins/claude/escouade-plugin.json"),
     },
+    // Grok Build (GB-3): a harness its manifest describes over ACP, served by its own module (`serves_its_harnesses`).
+    Entry {
+        id: GROK,
+        manifest: include_str!("../../../plugins/grok/escouade-plugin.json"),
+    },
 ];
 
 /// The demonstration plugin, of the builds of development and the tests alone.
@@ -180,6 +185,17 @@ pub const GEMINI: &str = "dev.escouade.gemini-cli";
 
 /// The plugin « OpenCode »: OpenCode as a harness, on its `opencode serve` (INT-10.2).
 pub const OPENCODE: &str = "dev.escouade.opencode";
+
+/// The plugin « Grok Build »: SpaceXAI's `grok` CLI as a harness, over ACP (GB-3, docs/GROK-BUILD.md): a harness its manifest
+/// describes, served by its own module (the client of `escouade-acp`, and the texts it writes), not by `ACP`.
+pub const GROK: &str = "dev.escouade.grok";
+
+/// Whether the harnesses `owner` describes over ACP are served by its own module rather than by the generic ACP plugin:
+/// a plugin of the registry, of the first hand, that is a module and declares them (Grok Build). The others (Goose,
+/// a third party's) are descriptions alone, served by `ACP`.
+pub fn serves_its_harnesses(owner: &str) -> bool {
+    owner != ACP && first_hand(owner) && module_name(owner).is_some()
+}
 
 /// The plugins of the harnesses that left the core, in the order of the app's `harness::BUILTIN_HARNESSES` (a test of the app
 /// keeps them the same): a plugin that describes harnesses over ACP is none of these.
