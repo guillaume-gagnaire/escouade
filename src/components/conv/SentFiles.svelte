@@ -8,6 +8,7 @@
   import { t } from '../../lib/i18n';
   import { api } from '../../lib/ipc';
   import { app } from '../../lib/state.svelte';
+  import { opensOutside } from '../../lib/runnable';
   import { tip } from '../../lib/tip';
   import type { EngineId, SentView, ToolItem } from '../../lib/types';
   import Icon from '../Icon.svelte';
@@ -90,6 +91,10 @@
     const img = document.querySelector<HTMLImageElement>(`[data-sent="${CSS.escape(item.id)}"] img[data-index="${index}"]`);
     if (img) shown = galleryOf(img);
   }
+  /** In the browser, what is never opened from the page: a program or a script as the core says it, and a page a
+   * browser would run (HTML, SVG: ESC-717), known by its name before its bytes are read. */
+  const runsInBrowser = (index: number, name: string, runnable?: boolean) =>
+    !!runnable || !!received[keyOf(index)]?.runnable || opensOutside(name);
   /** How a file of the server opens here: never a program nor a script; else what its copy said, or its name. */
   const openingAt = (index: number, name: string, runnable?: boolean) =>
     runnable ? 'folder' : (received[keyOf(index)]?.opens ?? openingOf(name));
@@ -170,7 +175,7 @@
                 {#if v.size != null}<span class="size">{fSize(v.size)}</span>{/if}
                 {#if v.big}<span>· {t('conv.sent.big')}</span>{/if}
                 {#if server && browser}
-                  {#if v.runnable || received[keyOf(f.index)]?.runnable}
+                  {#if runsInBrowser(f.index, f.name, v.runnable)}
                     <span class="where warn" data-testid="sent-runnable"
                       >· {t('moves.files.onServer', { name: server.name })} · {t('browser.files.runnable')}</span
                     >
@@ -200,7 +205,7 @@
           {#if there && server && browser}
             {@const copy = received[keyOf(f.index)]}
             {@const busy = downloading[keyOf(f.index)]}
-            {@const runnable = !!v.runnable || !!copy?.runnable}
+            {@const runnable = runsInBrowser(f.index, f.name, v.runnable)}
             <span class="acts" data-testid="sent-acts" data-browser>
               {#if copy}<span class="got"><Icon name="check" size={11} />{t('moves.files.downloaded')}</span>{/if}
               {#if !runnable && v.kind === 'image' && v.url}

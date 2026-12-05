@@ -748,8 +748,13 @@ export function disposeTerminal(id: string): Promise<void> {
 }
 
 // The e2e on the remote API (ESC-495) read what each terminal shows, its buffer line by line, as its user sees it: on a
-// window given the link to the API alone (a build of development), never on the IPC.
-if (typeof window !== 'undefined' && window.__ESCOUADE_REMOTE__) {
+// window given the link to the API alone (a build of development), never on the IPC. The browser's e2e (ESC-717) ask it
+// of the page escouade-server serves by a mark their script puts before the page's own (`__escouadeReadTerminals`): it
+// gives a script of the page nothing it could not already read or type in a terminal.
+if (
+  typeof window !== 'undefined' &&
+  (window.__ESCOUADE_REMOTE__ || (window as unknown as { __escouadeReadTerminals?: boolean }).__escouadeReadTerminals)
+) {
   (window as unknown as { __escouadeTerminals?: () => { id: string; text: string }[] }).__escouadeTerminals = () =>
     [...xterms.entries()].map(([id, x]) => {
       const b = x.term.buffer.active;

@@ -16,6 +16,19 @@ import { endTree } from './proctree';
 async function endServer(child: ChildProcess, at: number, exitedAt: () => number | null) {
   const pid = child.pid;
   if (!pid) return;
+  // Linux and macOS (the browser's e2e, ESC-717): SIGTERM, its clean stop that ends its agents and terminals, then
+  // SIGKILL if it is still there after 30 s. Waited for, so that its port and its folder are free for the next test.
+  if (process.platform !== 'win32') {
+    if (exitedAt() !== null) return;
+    child.kill('SIGTERM');
+    for (const deadline = Date.now() + 30_000; exitedAt() === null && Date.now() < deadline;) await wait(100);
+    if (exitedAt() === null) {
+      console.warn(`escouade-server ${pid} still there 30 s after SIGTERM: SIGKILL`);
+      child.kill('SIGKILL');
+      for (const deadline = Date.now() + 10_000; exitedAt() === null && Date.now() < deadline;) await wait(100);
+    }
+    return;
+  }
   const { left, said } = await endTree(
     () => ({ pid, at, exitedAt: exitedAt() }),
     () => false,

@@ -28,6 +28,7 @@
     "vitest.config.ts",
     "tests/**/*.ts",
     "playwright.config.ts",
+    "playwright.browser.config.ts",
     "apps/mobile-plugin/test/**/*.ts",
     "apps/mobile/src/**/*.ts",
     "apps/mobile/src/**/*.svelte",

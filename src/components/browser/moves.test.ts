@@ -87,8 +87,9 @@ describe('the files an agent sent, in the browser', () => {
     { name: 'capture.png', kind: 'image', state: 'ok', size: 12_000, url: PNG },
     { name: 'rapport.pdf', kind: 'file', state: 'ok', size: 248_000 },
     { name: 'rejouer.sh', kind: 'file', state: 'ok', size: 3000, runnable: true },
-    { name: 'page.html', kind: 'file', state: 'ok', size: 900, runnable: true },
-    { name: 'schema.svg', kind: 'file', state: 'ok', size: 900, runnable: true },
+    // A page and an SVG, as the core says them (ESC-717): not among its programs (`sentfiles::RUNNABLE`), runnable in a browser.
+    { name: 'page.html', kind: 'file', state: 'ok', size: 900, runnable: false },
+    { name: 'schema.svg', kind: 'file', state: 'ok', size: 900, runnable: false },
   ];
   const BYTES = [
     enc.encode('PNG'),
