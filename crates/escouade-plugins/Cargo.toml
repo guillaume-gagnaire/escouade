@@ -35,7 +35,7 @@ anyhow = "1"
 parking_lot = "0.13"
 uuid = { version = "1", features = ["v4"] }
 chrono = { version = "0.4", features = ["serde"] }
-notify = "8"
+notify = "9"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "rustls-tls-native-roots", "json"] }
 base64 = "0.23"
 log = "0.4"
@@ -55,8 +55,8 @@ webpki-roots = "1"
 # The JS/TS plugins (`run.js`, ESC-320, docs/PLUGINS-DESIGN.md §5): their module compiled by Javy, run by wasmtime in the
 # app's process (Cranelift, WASI preview 1 alone: no folder, no socket, only the three standard streams). Its compiler is
 # optimized in a build of development (`[profile.dev.package.cranelift-codegen]`… of `src-tauri/Cargo.toml`).
-wasmtime = { version = "=50.0.4", default-features = false, features = ["cranelift", "runtime", "std", "parallel-compilation", "call-hook"] }
-wasmtime-wasi = { version = "=50.0.4", default-features = false, features = ["p1"] }
+wasmtime = { version = "=51.0.0", default-features = false, features = ["cranelift", "runtime", "std", "parallel-compilation", "call-hook"] }
+wasmtime-wasi = { version = "=51.0.0", default-features = false, features = ["p1"] }
 bytes = "1"
 
 [dev-dependencies]
@@ -67,4 +67,4 @@ ctor = "1"
 
 [target.'cfg(windows)'.dev-dependencies]
 # The handles of the reaper of the tests' temporary folders (`test_tmp`).
-windows-sys = { version = "0.61", features = ["Win32_Foundation"] }
+windows-sys = { version = "0.101", features = ["Win32_Foundation"] }
