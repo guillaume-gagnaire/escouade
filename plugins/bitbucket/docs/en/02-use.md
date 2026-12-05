@@ -14,7 +14,9 @@ The plugin is Escouade's Bitbucket Cloud code host: the pull requests of your ag
 
 **No auto-merge.** Bitbucket's API merges at once; it cannot merge later. "Merge when green" therefore has Escouade itself wait: it merges as soon as the pull request is approved and green, while the app runs.
 
-**Reviews.** The plugin reads line comments with their threads, replies under a comment, resolves a thread, and publishes the review you approved: its line comments, then the approval or the request for changes.
+**The whole pull request.** A pull request's view in Escouade shows its description, its commits (page after page), its files (added, modified, removed, renamed) and its threads, each on its line and side, with its replies and its state (open, resolved, outdated). Deleted comments are not there.
+
+**Reviews.** The plugin replies under a comment, resolves or reopens a thread, comments on a line of the pull request as you read it, and publishes the review you approved: its text, each remark on its line, then the approval or the request for changes. Bitbucket doesn't comment on a range: a remark on several lines goes on the last one, and its text says the range. A line read before the last push is posted nowhere: the message says to read the pull request again. If a call fails on the way, the message says what already went out.
 
 **Deployments.** Those of a commit, by environment, and those of the repository's environments: a done ticket's card says where it runs, and the "Environments" view shows one lane per environment.
 

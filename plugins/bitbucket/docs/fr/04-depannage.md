@@ -45,7 +45,10 @@ Bitbucket merge encore en arrière-plan après une trentaine de secondes. Le mer
 La PR n'existe pas dans ce dépôt, ou ton jeton ne la voit pas.
 
 **« Bitbucket : commentaire inconnu (…) »**
-La réponse ou la résolution vise un commentaire que Bitbucket ne connaît plus (supprimé).
+La réponse, la résolution ou la réouverture vise un commentaire que Bitbucket ne connaît plus (supprimé).
+
+**« Bitbucket : la ligne ne se place pas : la PR a changé depuis ta lecture (…). Relis-la »**
+La PR a reçu un push depuis que tu as lu son diff : ta remarque viserait d'autres lignes. Rien n'est posé ; relis la PR, puis commente à nouveau.
 
 **« Cet hébergeur ne sait pas faire : … »**
 Ce qui est demandé n'existe pas chez Bitbucket dans ce plugin (l'auto-merge, la relance des jobs). Escouade le sait d'avance et ne le propose pas en général ; ce message le dit s'il arrive.

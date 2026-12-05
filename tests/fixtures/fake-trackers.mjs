@@ -8,6 +8,8 @@
 // (any key or token but "bad"); GitLab: connect a code host of kind GitLab at http://127.0.0.1:4101 (its API at
 // the root, /api/v4), its projects then GitLab Issues' sources; Azure DevOps: the app started with
 // ESCOUADE_AZURE_DEVOPS_API=http://127.0.0.1:4101/azure, then a code host of kind Azure DevOps at dev.azure.com/acme.
+// Bitbucket Cloud: the app started with ESCOUADE_BITBUCKET_API=http://127.0.0.1:4101/bitbucket/2.0, then a code host of kind
+// Bitbucket at bitbucket.org (any e-mail, any token but "bad").
 // What the app changed is kept in memory: GET /__writes lists the writes received.
 
 import http from 'node:http';
@@ -156,6 +158,8 @@ function seed() {
         { id: 103, type: 'Task', title: 'Ancienne tâche', state: 'Closed', tags: '', assigned: 'Ada Lovelace' },
       ],
     },
+    // Bitbucket Cloud (ESC-50): the pull requests of acme/demo a test sets by POST /__bitbucket/pulls/<n>.
+    bitbucket: { pulls: [] },
     // ClickUp: the workspace Atlas, its space Produit, the list « Sprint 12 » in the folder Sprints
     // (its own statuses) and the list « Backlog » outside any folder.
     clickup: {
@@ -889,6 +893,137 @@ export function startFakeTrackers(port = 0, adjust = (db) => db) {
       return send(404, { message: `Not Found: ${method} ${p}` });
     }
 
+    // ---------- Bitbucket Cloud (ESC-50): the workspace acme, its repository demo, under /bitbucket/2.0 ----------
+    // POST /__bitbucket/pulls/<n> sets a pull request (with its title, it is made): { title, description, head, sha,
+    // commits: [{ sha, message, author, date }], files: [{ path, status, old, added, removed }], comments: [the API's] }.
+    const bb = db.bitbucket;
+    m = p.match(/^\/__bitbucket\/pulls\/(\d+)$/);
+    if (m) {
+      let pull = bb.pulls.find((x) => x.id === Number(m[1]));
+      const set = json() ?? {};
+      if (!pull && set.title) {
+        pull = { id: Number(m[1]), state: 'OPEN', draft: false, base: 'main', commits: [], files: [], comments: [], verdicts: [] };
+        bb.pulls.push(pull);
+      }
+      if (!pull) return send(404, { type: 'error', error: { message: 'Pull request not found' } });
+      Object.assign(pull, set);
+      return send(200, pull);
+    }
+    if (p.startsWith('/bitbucket/2.0/')) {
+      const b = p.slice('/bitbucket/2.0'.length);
+      const self = `http://${headers.host}/bitbucket/2.0`;
+      const repo = '/repositories/acme/demo';
+      const repository = { type: 'repository', full_name: 'acme/demo', name: 'demo' };
+      const bbPull = (x) => ({
+        type: 'pullrequest',
+        id: x.id,
+        title: x.title,
+        description: x.description ?? '',
+        state: x.state,
+        draft: x.draft,
+        created_on: '2026-12-01T09:00:00.000000+00:00',
+        updated_on: x.updated ?? '2026-12-01T09:30:00.000000+00:00',
+        author: { type: 'user', nickname: x.author ?? 'bob', display_name: 'Bob Martin' },
+        source: { branch: { name: x.head }, commit: { type: 'commit', hash: (x.sha ?? '').slice(0, 12) }, repository },
+        destination: { branch: { name: x.base }, commit: { type: 'commit', hash: (x.baseSha ?? '0f9e8d7c6b5a').slice(0, 12) }, repository },
+        participants: x.verdicts.map((v) => ({
+          type: 'participant',
+          role: 'REVIEWER',
+          approved: v === 'approve',
+          state: v === 'approve' ? 'approved' : 'changes_requested',
+          user: { type: 'user', nickname: 'ada', display_name: 'Ada Lovelace' },
+        })),
+        links: { html: { href: `https://bitbucket.org/acme/demo/pull-requests/${x.id}` } },
+      });
+      if (b === '/user') return send(200, { type: 'user', account_id: '557058:ada', nickname: 'ada', display_name: 'Ada Lovelace' });
+      if (b === repo) return send(200, { ...repository, parent: null });
+      if (b === `${repo}/pullrequests`) {
+        const q = url.searchParams.get('q') ?? '';
+        const branch = q.match(/source\.branch\.name="([^"]*)"/)?.[1];
+        const states = url.searchParams.getAll('state');
+        const found = bb.pulls.filter((x) => (!branch || x.head === branch) && (!states.length || states.includes(x.state)));
+        return send(200, { pagelen: 50, values: found.map(bbPull) });
+      }
+      if (b === `${repo}/environments` || b === `${repo}/deployments`) return send(200, { pagelen: 100, values: [] });
+      m = b.match(/^\/repositories\/acme\/demo\/pullrequests\/(\d+)(\/[a-z-]+)?(?:\/(\d+))?(\/resolve)?$/);
+      if (m) {
+        const pull = bb.pulls.find((x) => x.id === Number(m[1]));
+        if (!pull) return send(404, { type: 'error', error: { message: 'Pull request not found' } });
+        const [, , part, id, resolve] = m;
+        if (!part) return send(200, bbPull(pull));
+        if (part === '/statuses') return send(200, { pagelen: 100, values: [] });
+        // Its commits the newest first, one a page: the client follows `next`.
+        if (part === '/commits') {
+          const all = [...pull.commits].reverse();
+          const page = Number(url.searchParams.get('page') ?? '1');
+          const c = all[page - 1];
+          return send(200, {
+            pagelen: 1,
+            page,
+            values: c
+              ? [
+                  {
+                    type: 'commit',
+                    hash: c.sha,
+                    message: c.message,
+                    date: c.date,
+                    author: { type: 'author', raw: `${c.author} <${c.author.toLowerCase().replace(/ /g, '.')}@acme.dev>` },
+                    links: { html: { href: `https://bitbucket.org/acme/demo/commits/${c.sha}` } },
+                  },
+                ]
+              : [],
+            ...(page < all.length ? { next: `${self}${repo}/pullrequests/${pull.id}/commits?pagelen=100&page=${page + 1}` } : {}),
+          });
+        }
+        if (part === '/diffstat')
+          return send(200, {
+            pagelen: 500,
+            values: pull.files.map((f) => ({
+              type: 'diffstat',
+              status: f.status ?? 'modified',
+              lines_added: f.added ?? 0,
+              lines_removed: f.removed ?? 0,
+              old: f.status === 'added' ? null : { path: f.old ?? f.path, type: 'commit_file' },
+              new: f.status === 'removed' ? null : { path: f.path, type: 'commit_file' },
+            })),
+          });
+        if (part === '/approve' || part === '/request-changes') {
+          pull.verdicts.push(part.slice(1));
+          return send(200, { approved: part === '/approve', state: part === '/approve' ? 'approved' : 'changes_requested' });
+        }
+        if (part === '/comments' && id && resolve) {
+          const c = pull.comments.find((x) => x.id === Number(id));
+          if (!c) return send(404, { type: 'error', error: { message: 'Comment not found' } });
+          if (method === 'DELETE') {
+            c.resolution = null;
+            return send(204);
+          }
+          c.resolution = { type: 'comment_resolution', user: { nickname: 'ada' }, created_on: '2026-12-01T12:00:00+00:00' };
+          return send(200, c.resolution);
+        }
+        if (part === '/comments' && !id && method === 'POST') {
+          const body = json() ?? {};
+          const c = {
+            type: 'pullrequest_comment',
+            id: 500 + pull.comments.length,
+            content: { raw: body.content?.raw ?? '' },
+            user: { type: 'user', nickname: 'ada', display_name: 'Ada Lovelace' },
+            created_on: '2026-12-02T10:00:00+00:00',
+            updated_on: '2026-12-02T10:00:00+00:00',
+            deleted: false,
+            inline: body.inline ?? null,
+            parent: body.parent ?? null,
+            resolution: null,
+          };
+          pull.comments.push(c);
+          pull.updated = '2026-12-02T10:00:00.000000+00:00';
+          return send(201, c);
+        }
+        if (part === '/comments' && !id) return send(200, { pagelen: 100, values: pull.comments });
+      }
+      return send(404, { type: 'error', error: { message: `Not Found: ${method} ${p}` } });
+    }
+
     // ---------- GitHub ----------
     const g = db.github;
     const ghIssue = (i) => ({
@@ -1576,7 +1711,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   startFakeTrackers(port).then(({ url }) => {
     console.log(`fake Jira, Trello, GitHub, ClickUp, GitLab and Azure DevOps on ${url}`);
     console.log(
-      `  Jira : site ${url} · Trello : ESCOUADE_TRELLO_API=${url}/1 · GitHub : ESCOUADE_GITHUB_API=${url}/github · ClickUp : ESCOUADE_CLICKUP_API=${url}/clickup/api/v2 · GitLab : hébergeur GitLab à ${url} · Azure DevOps : ESCOUADE_AZURE_DEVOPS_API=${url}/azure`,
+      `  Jira : site ${url} · Trello : ESCOUADE_TRELLO_API=${url}/1 · GitHub : ESCOUADE_GITHUB_API=${url}/github · ClickUp : ESCOUADE_CLICKUP_API=${url}/clickup/api/v2 · GitLab : hébergeur GitLab à ${url} · Azure DevOps : ESCOUADE_AZURE_DEVOPS_API=${url}/azure · Bitbucket : ESCOUADE_BITBUCKET_API=${url}/bitbucket/2.0`,
     );
   });
 }

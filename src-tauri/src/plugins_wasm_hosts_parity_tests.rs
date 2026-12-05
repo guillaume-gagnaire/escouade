@@ -386,6 +386,13 @@ fn bitbucket_routes(s: &FakeServer) {
         200,
         json!({}),
     );
+    // A thread opened again (ESC-50, `SINCE_THE_PORT`): its resolution taken back.
+    s.on(
+        "DELETE",
+        &format!("{pr}/42/comments/7/resolve"),
+        204,
+        Value::Null,
+    );
 }
 
 fn gitea_routes(s: &FakeServer) {
@@ -843,7 +850,7 @@ fn forge_steps(h: &'static Host, api: &str) -> Vec<Step> {
             "forge/lineComment" => Call(
                 method,
                 call(json!({ "number": h.number, "comment": {
-                    "path": "src/main.rs", "line": 4, "startLine": 2, "side": "left", "commit": "abc", "body": "Pourquoi ?",
+                    "path": "src/main.rs", "line": 4, "startLine": 2, "side": "left", "commit": tip_read(h.name), "body": "Pourquoi ?",
                 } })),
             ),
             "forge/control" | "forge/cancelAutoMerge" => Call(method, call(json!({ "number": h.number }))),
@@ -1284,8 +1291,10 @@ async fn parity(
 /// iteration, with the file's `changeTrackingId`) and posts its review's text first, then its comments on their lines
 /// placed so, then its vote, since ESC-39. GitLab opens a discussion again, comments lines (on the last version, with
 /// its three commits) and posts its review's text first, then its remarks in discussions on their lines, then its
-/// approval, since ESC-49; the other hosts' plugins did not change.
-const SINCE_THE_PORT: [(&str, &str, &str); 21] = [
+/// approval, since ESC-49. Bitbucket Cloud opens a thread again, comments a line (of the tip read, a range on its last
+/// line) and posts its review's text first, then its comments on their lines, then its verdict, since ESC-50; the other
+/// hosts' plugins did not change.
+const SINCE_THE_PORT: [(&str, &str, &str); 24] = [
     ("github", "forge/resolve", "ESC-474"),
     ("github", "forge/unresolve", "ESC-474"),
     ("github", "forge/lineComment", "ESC-474"),
@@ -1307,7 +1316,19 @@ const SINCE_THE_PORT: [(&str, &str, &str); 21] = [
     ("gitlab", "forge/unresolve", "ESC-49"),
     ("gitlab", "forge/lineComment", "ESC-49"),
     ("gitlab", "forge/review", "ESC-49"),
+    ("bitbucket", "forge/unresolve", "ESC-50"),
+    ("bitbucket", "forge/lineComment", "ESC-50"),
+    ("bitbucket", "forge/review", "ESC-50"),
 ];
+
+/// The commit a comment on lines says it was read on: the tip of the host's pull request in its fake, so that it goes
+/// (Bitbucket gives twelve characters of it, `pullrequest.json`; the others `abc`).
+fn tip_read(name: &str) -> &'static str {
+    match name {
+        "bitbucket" => "a1b2c3d4e5f6",
+        _ => "abc",
+    }
+}
 
 async fn host(i: usize) {
     let h: &'static Host = &HOSTS[i];

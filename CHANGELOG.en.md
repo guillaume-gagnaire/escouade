@@ -6,6 +6,7 @@ To write an entry: one or two short sentences, for a human reader. What they can
 
 ## [Unreleased]
 
+- Bitbucket: a PR’s view shows its description, commits, files and threads; you comment on a line, reopen a thread and publish your review or an agent’s, remarks on their lines.
 - Security: `install.sh --system` no longer does anything as root in the service account’s folder: it copies the program there as that account, asks a local archive its version as `nobody`, and `/usr/local/bin/escouade-server` refuses root and says `sudo -u escouade -H escouade-server …`.
 - Kanban: cards are folded by default. A thin bar tells the criteria met (“3/5”) in place of their list, the agent’s line stays, and a chevron unfolds a card; the “Cards” menu unfolds or folds them all, and turns this default off.
 

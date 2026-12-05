@@ -45,7 +45,10 @@ Bitbucket is still merging in the background after about thirty seconds. The mer
 The pull request does not exist in this repository, or your token does not see it.
 
 **"Bitbucket: unknown comment (…)"**
-The reply or the resolution aims at a comment Bitbucket no longer knows (deleted).
+The reply, the resolution or the reopening aims at a comment Bitbucket no longer knows (deleted).
+
+**"Bitbucket: the line can’t be placed: the pull request changed since you read it (…). Read it again"**
+The pull request got a push since you read its diff: your remark would point at other lines. Nothing is posted; read the pull request again, then comment again.
 
 **"This code host can’t do it: …"**
 What is asked does not exist on Bitbucket in this plugin (auto-merge, rerunning jobs). Escouade usually knows it beforehand and does not offer it; this message says so if it happens.

@@ -14,13 +14,13 @@ This plugin is a WASM module: it runs inside Escouade, isolated, with no program
 It reads, with your account:
 
 - your name and your account id (for the account's row);
-- the pull requests of your projects' repositories: their state, participants and approvals, comments and threads, the statuses of their last commit, their pipelines' steps and logs, their deployments and those of the repository's environments.
+- the pull requests of your projects' repositories: their state, description, commits and changed files, participants and approvals, comments and threads, the statuses of their last commit, their pipelines' steps and logs, their deployments and those of the repository's environments.
 
 It writes, when Escouade asks it to:
 
 - a pull request (its title, text, branch, draft or not) and its reviewers;
 - its merge;
-- a review you approved (its comments, then the approval or the request for changes), a reply under a comment, a thread's resolution, a comment.
+- a review you approved (its text, its remarks on their lines, then the approval or the request for changes), a comment on a line, a reply under a comment, a thread's resolution or reopening, a comment.
 
 It pushes no code: `git`, run by Escouade, pushes the branches. It deletes no branch nor repository.
 

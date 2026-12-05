@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.3.0
+
+- A pull request read whole and written on, for Escouade 2.3 (ESC-50): its description, its commits and its diffstat page after page, and its threads made from its comments (lines and sides, replies, resolution, outdated; deleted ones left out); a comment on a line of the tip read (a range on its last line, its text saying the range; a line read on an older tip is refused in 422, nothing posted), a thread reopened, and a review posted in order: its text, each remark on its line, then the verdict, saying what already went out if a call fails. It stands on escouade-plugin-kit 0.1.5.
+
 ## 2.2.5
 
 - A name put in a route of the API (a branch’s, a repository’s) that is `.` or `..`, or their forms in `%2e`, is refused before anything is sent: the parser of addresses would have resolved it into another route (ESC-648).

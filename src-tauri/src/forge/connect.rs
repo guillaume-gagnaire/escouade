@@ -328,6 +328,10 @@ impl Core {
             // Where dev.azure.com's API is when a fake one stands in (`ESCOUADE_AZURE_DEVOPS_API`).
             creds.api = creds.api.or_else(|| azure::api_override(&creds.url));
         }
+        if a.kind == "bitbucket" {
+            // Where bitbucket.org's API is when a fake one stands in (`ESCOUADE_BITBUCKET_API`).
+            creds.api = creds.api.or_else(|| bitbucket::api_override(&creds.url));
+        }
         Ok(creds)
     }
 
@@ -652,8 +656,9 @@ impl Core {
             url: url.clone(),
             email: email.clone(),
             token: used,
-            // Where dev.azure.com's API is when a fake one stands in (`ESCOUADE_AZURE_DEVOPS_API`).
-            api: azure::api_override(&url),
+            // Where dev.azure.com's or bitbucket.org's API is when a fake one stands in (`ESCOUADE_AZURE_DEVOPS_API`,
+            // `ESCOUADE_BITBUCKET_API`).
+            api: azure::api_override(&url).or_else(|| bitbucket::api_override(&url)),
         };
         let mut account = ForgeAccount {
             kind: provider.kind(),

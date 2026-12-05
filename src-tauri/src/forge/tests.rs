@@ -183,22 +183,19 @@ fn each_host_says_its_word_and_what_it_can_do() {
     assert_eq!(r.get("github").unwrap().request_word(), "PR");
     assert!(!r.get("bitbucket").unwrap().capabilities().auto_merge);
     assert!(r.get("github").unwrap().capabilities().auto_merge);
-    // A pull request read whole: GitHub's (ESC-452), Azure DevOps' (ESC-39) and GitLab's (ESC-49), the others say they
-    // cannot.
-    for whole in ["github", "azure", "gitlab"] {
+    // A pull request read whole: GitHub's (ESC-452), Azure DevOps' (ESC-39), GitLab's (ESC-49) and Bitbucket's (ESC-50),
+    // Gitea says it cannot.
+    for whole in ["github", "azure", "gitlab", "bitbucket"] {
         assert_eq!(
             r.get(whole).unwrap().capabilities().reading,
             crate::forge::Reading::ALL,
             "{whole}"
         );
     }
-    for other in ["bitbucket", "gitea"] {
-        assert_eq!(
-            r.get(other).unwrap().capabilities().reading,
-            crate::forge::Reading::default(),
-            "{other}"
-        );
-    }
+    assert_eq!(
+        r.get("gitea").unwrap().capabilities().reading,
+        crate::forge::Reading::default()
+    );
     assert!(r.get("bitbucket").unwrap().needs_email());
     assert_eq!(
         r.get("github").unwrap().token_page("https://github.com"),

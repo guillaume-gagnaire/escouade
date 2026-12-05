@@ -17,7 +17,7 @@ Pour toi si tes projets ont leur dépôt sur bitbucket.org. Bitbucket Data Cente
 
 - Joindre `api.bitbucket.org`, et aucun autre hôte.
 - Recevoir de toi le jeton de ton compte, qu'Escouade garde dans le trousseau du système.
-- Lire les PR de tes dépôts, leurs statuts, leurs pipelines et leurs journaux, leurs commentaires et leurs déploiements ; ouvrir une PR, la merger ; publier une relecture, répondre sous un commentaire, résoudre un fil.
+- Lire les PR de tes dépôts, leur description, leurs commits, leurs fichiers, leurs statuts, leurs pipelines et leurs journaux, leurs commentaires et leurs déploiements ; ouvrir une PR, la merger ; publier une relecture et ses remarques sur leurs lignes, commenter une ligne, répondre sous un commentaire, résoudre un fil et le rouvrir.
 - Rien d'autre : il ne lance aucun programme (c'est Escouade qui pousse les branches), ne lit aucun fichier et ne reçoit rien de tes agents en dehors de ce qu'Escouade lui demande de publier.
 
 ## En savoir plus

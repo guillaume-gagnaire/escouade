@@ -189,7 +189,7 @@ dependencies = [
 
 [[package]]
 name = "escouade-plugin-bitbucket"
-version = "2.2.5"
+version = "2.3.0"
 dependencies = [
  "anyhow",
  "escouade-plugin-kit",

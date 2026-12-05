@@ -17,7 +17,7 @@ For you if your projects have their repository on bitbucket.org. Bitbucket Data 
 
 - Reach `api.bitbucket.org`, and no other host.
 - Receive from you your account's token, which Escouade keeps in the system keychain.
-- Read your repositories' pull requests, their statuses, pipelines and logs, comments and deployments; open a pull request, merge it; publish a review, reply under a comment, resolve a thread.
+- Read your repositories' pull requests, their description, commits, files, statuses, pipelines and logs, comments and deployments; open a pull request, merge it; publish a review and its remarks on their lines, comment on a line, reply under a comment, resolve a thread and reopen it.
 - Nothing else: it runs no program (Escouade pushes the branches), reads no file and receives nothing from your agents beyond what Escouade asks it to publish.
 
 ## Learn more

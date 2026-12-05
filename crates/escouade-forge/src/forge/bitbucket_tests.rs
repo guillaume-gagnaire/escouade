@@ -95,6 +95,10 @@ fn the_absence_of_auto_merge_is_declared() {
     assert!(c.pull_requests && c.draft && c.checks && c.job_logs);
     assert!(c.reviews && c.review_threads && c.deployments);
     assert!(c.merge_strategies.contains(&MergeStrategy::Squash));
+    // Its plugin 2.3.0 reads a pull request whole, comments a line and opens a thread again (ESC-50).
+    assert_eq!(c.reading, Reading::ALL);
+    assert!(c.writing.line_comment && c.writing.reopen);
+    assert!(c.writing.review && c.writing.approve && c.writing.request_changes);
     assert_eq!(
         bitbucket::BitbucketProvider.plugin(),
         Some(crate::plugins::builtin::BITBUCKET)
@@ -649,7 +653,7 @@ async fn a_comment_and_an_answer_under_a_thread_are_published_and_a_thread_resol
 }
 
 #[tokio::test]
-async fn a_validated_review_is_published_with_its_line_comments_then_its_verdict() {
+async fn a_validated_review_is_published_with_its_text_its_line_comments_then_its_verdict() {
     let server = FakeServer::start().await;
     for p in ["comments", "approve", "request-changes"] {
         server.on("POST", &format!("{PR}/42/{p}"), 200, json!({}));
@@ -678,11 +682,12 @@ async fn a_validated_review_is_published_with_its_line_comments_then_its_verdict
             format!("{PR}/42/request-changes")
         ]
     );
+    // Its text first, then its remark on its line (ESC-50).
+    assert_eq!(w[0].json(), json!({"content": {"raw": "Almost."}}));
     assert_eq!(
-        w[0].json(),
+        w[1].json(),
         json!({"content": {"raw": "Constant?"}, "inline": {"path": "src/login.ts", "to": 12}})
     );
-    assert_eq!(w[1].json(), json!({"content": {"raw": "Almost."}}));
 
     c.review(&repo(), 42, &draft(ReviewState::Approved))
         .await

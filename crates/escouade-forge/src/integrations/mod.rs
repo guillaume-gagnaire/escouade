@@ -503,12 +503,15 @@ impl Bases {
     #[cfg(any(debug_assertions, test))]
     pub fn faked(&self) -> std::collections::HashMap<String, String> {
         let azure = crate::forge::azure::api_override("https://dev.azure.com").unwrap_or_default();
+        let bitbucket =
+            crate::forge::bitbucket::api_override("https://bitbucket.org").unwrap_or_default();
         [
             ("api.trello.com", &self.trello),
             ("api.linear.app", &self.linear),
             ("api.clickup.com", &self.clickup),
             ("api.github.com", &self.github),
             ("dev.azure.com", &azure),
+            ("api.bitbucket.org", &bitbucket),
         ]
         .into_iter()
         .filter(|(host, base)| !base.is_empty() && !base.contains(host))

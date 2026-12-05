@@ -14,7 +14,9 @@ Le plugin est l'hébergeur de code Bitbucket Cloud d'Escouade : les pull request
 
 **Pas d'auto-merge.** L'API de Bitbucket merge tout de suite, elle ne sait pas merger plus tard. « Merger quand c'est vert » fait donc attendre Escouade elle-même : elle merge dès que la PR est approuvée et verte, tant que l'app tourne.
 
-**Les relectures.** Le plugin lit les commentaires sur les lignes avec leurs fils, répond sous un commentaire, résout un fil, et publie la relecture que tu as validée : ses commentaires de lignes, puis l'approbation ou la demande de changements.
+**La PR entière.** La vue d'une PR dans Escouade montre sa description, ses commits (page après page), ses fichiers (ajoutés, modifiés, supprimés, renommés) et ses fils, chacun sur sa ligne et son côté, avec ses réponses et son état (ouvert, résolu, dépassé). Les commentaires supprimés n'y sont pas.
+
+**Les relectures.** Le plugin répond sous un commentaire, résout un fil ou le rouvre, commente une ligne de la PR telle que tu l'as lue, et publie la relecture que tu as validée : son texte, chaque remarque sur sa ligne, puis l'approbation ou la demande de changements. Bitbucket ne commente pas une plage : une remarque sur plusieurs lignes se pose sur la dernière, et son texte dit la plage. Une ligne lue avant le dernier push n'est posée nulle part : le message dit de relire la PR. Si un appel échoue en route, le message dit ce qui est déjà parti.
 
 **Les déploiements.** Ceux d'un commit, par environnement, et ceux des environnements du dépôt : la carte d'un ticket terminé dit où il tourne, et la vue « Environnements » montre un couloir par environnement.
 

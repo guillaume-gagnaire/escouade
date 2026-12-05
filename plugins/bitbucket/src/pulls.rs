@@ -2,6 +2,11 @@
 //! comments on lines and their threads, reviews, deployments. Written from Bitbucket's API 2.0 documentation and
 //! tried on a fake server fed with its answers (nobody tried it on bitbucket.org yet: docs/TODO-2.2.md).
 //!
+//! **A pull request read whole** (ESC-50): its description, its commits and its diffstat page after page, its threads
+//! made from its comments (`inline`, `parent`, `resolution`; the deleted ones left out). A comment on lines goes on one
+//! line (`to`, or `from` for a line removed): Bitbucket has no range, so a range goes on its last line and its text says
+//! it. Its review has no object of its own: its text, each remark on its line, then the verdict, in that order.
+//!
 //! **No auto-merge.** Bitbucket's API merges at once (BCLOUD-22055, BCLOUD-22062 ask for more): the capability is
 //! declared absent, and `auto_merge` here says `Unsupported`.
 //!
@@ -11,7 +16,7 @@
 //! out (its `Retry-After`, at most `Pace::max_wait`) and the call sent once more.
 
 use anyhow::{anyhow, Result};
-use escouade_plugin_kit::errors::HttpError;
+use escouade_plugin_kit::errors::{HttpError, Refused};
 use escouade_plugin_kit::forge::*;
 use escouade_plugin_kit::http::redirect::{self, Reply};
 use escouade_plugin_kit::http::reqwest;
@@ -403,6 +408,24 @@ impl Bitbucket {
         None
     }
 
+    /// Comments on lines go on the diff of the pull request's tip now: read on another commit (`commit`, the tip the
+    /// user read; empty, the tip now), it says so and nothing goes, as GitHub says a line it cannot resolve.
+    async fn on_tip(&self, repo: &RepoRef, number: u64, commit: &str) -> Result<()> {
+        if commit.is_empty() {
+            return Ok(());
+        }
+        let p = self.get(&Self::pr_path(repo, number)).await?;
+        let tip = text_of(&p["source"]["commit"]["hash"]);
+        if tip.is_empty() || same_commit(&tip, commit) {
+            return Ok(());
+        }
+        let read: String = commit.chars().take(12).collect();
+        Err(not_placed(tr!(
+            "la PR a changé depuis ta lecture (sa tête est {tip}, tu as lu {read}). Relis-la",
+            "the pull request changed since you read it (its tip is {tip}, you read {read}). Read it again"
+        )))
+    }
+
     /// Waits for a merge Bitbucket does in the background (a 202 with the address of its task).
     async fn wait_merge(&self, task: &str) -> Result<()> {
         for _ in 0..30 {
@@ -645,6 +668,262 @@ fn tail(s: &str, max: usize) -> &str {
         from += 1;
     }
     &s[from..]
+}
+
+/// Two ids of one commit, one of them abridged (Bitbucket gives twelve characters of a pull request's tip).
+fn same_commit(a: &str, b: &str) -> bool {
+    let n = a.len().min(b.len());
+    n > 0 && a[..n].eq_ignore_ascii_case(&b[..n])
+}
+
+/// A comment on lines that has no place in the pull request as it is now: a 422, as GitHub says a line it cannot
+/// resolve, so that the window says it and reads the diff again.
+fn not_placed(why: String) -> anyhow::Error {
+    HttpError {
+        status: 422,
+        message: tr!(
+            "{NAME} : la ligne ne se place pas : {why}.",
+            "{NAME}: the line can’t be placed: {why}."
+        ),
+    }
+    .into()
+}
+
+/// A review's call that failed, with what went before it: Bitbucket's error kept (its status says what it is), its
+/// words told what is already on the pull request.
+fn after(went: &[String], e: anyhow::Error) -> anyhow::Error {
+    let before = match went.is_empty() {
+        true => tr!("Rien n'est parti.", "Nothing went."),
+        false => {
+            let list = went.join(", ");
+            tr!(
+                "Déjà parti sur la PR : {list}.",
+                "Already on the pull request: {list}."
+            )
+        }
+    };
+    match e.downcast_ref::<HttpError>() {
+        Some(h) => HttpError {
+            status: h.status,
+            message: format!("{} {before}", h.message),
+        }
+        .into(),
+        None => match e.downcast_ref::<Refused>() {
+            Some(r) => Refused(format!("{} {before}", r.0)).into(),
+            None => anyhow!("{e:#} {before}"),
+        },
+    }
+}
+
+/// A comment's id as Bitbucket numbers it: digits only, nothing else goes in its route.
+fn comment_id(id: &str) -> Result<&str> {
+    if id.is_empty() || !id.bytes().all(|b| b.is_ascii_digit()) {
+        return Err(anyhow!(tr!(
+            "{NAME} : commentaire inconnu ({id})",
+            "{NAME}: unknown comment ({id})"
+        )));
+    }
+    Ok(id)
+}
+
+/// A comment on lines as Bitbucket posts it: on one line of the tip (`to`) or of the base (`from`, a line removed).
+/// Bitbucket has no range: one goes on its last line, and its text says the range first.
+pub fn inline_comment(
+    path: &str,
+    line: u32,
+    start_line: Option<u32>,
+    side: DiffSide,
+    body: &str,
+) -> Value {
+    let raw = match start_line.filter(|s| *s < line) {
+        Some(s) => tr!(
+            "(lignes {s} à {line}) {body}",
+            "(lines {s} to {line}) {body}"
+        ),
+        None => body.to_string(),
+    };
+    let at = match side {
+        DiffSide::Left => "from",
+        DiffSide::Right => "to",
+    };
+    let mut inline = json!({ "path": path });
+    inline[at] = json!(line);
+    json!({ "content": { "raw": raw }, "inline": inline })
+}
+
+/// The description of a pull request (`GET pullrequests/<n>`): its text, its tip's and base's commits (abridged, as
+/// Bitbucket gives them), and when it last changed, its comments' last change counted.
+pub fn description_of(p: &Value, comments: &[Value]) -> PrDescription {
+    let updated = comments
+        .iter()
+        .flat_map(|c| [&c["updated_on"], &c["created_on"]])
+        .chain([&p["updated_on"], &p["created_on"]])
+        .filter_map(instant)
+        .max()
+        .unwrap_or(0);
+    PrDescription {
+        body: p["description"]
+            .as_str()
+            .or_else(|| p["summary"]["raw"].as_str())
+            .unwrap_or("")
+            .to_string(),
+        head_sha: text_of(&p["source"]["commit"]["hash"]),
+        base_sha: text_of(&p["destination"]["commit"]["hash"]),
+        updated,
+        ..Default::default()
+    }
+}
+
+/// A commit of `GET pullrequests/<n>/commits`: its author's Bitbucket name, else the name git keeps (`raw`'s, before
+/// its address).
+pub fn commit_entry(c: &Value) -> PrCommit {
+    let user = &c["author"]["user"];
+    let author = user["nickname"]
+        .as_str()
+        .or(user["display_name"].as_str())
+        .map(str::to_string)
+        .unwrap_or_else(|| {
+            let raw = c["author"]["raw"].as_str().unwrap_or("?");
+            raw.split('<').next().unwrap_or(raw).trim().to_string()
+        });
+    PrCommit {
+        sha: text_of(&c["hash"]),
+        message: text_of(&c["message"]),
+        author: if author.is_empty() {
+            "?".into()
+        } else {
+            author
+        },
+        created: instant(&c["date"]).unwrap_or(0),
+        url: c["links"]["html"]["href"]
+            .as_str()
+            .filter(|u| !u.is_empty())
+            .map(str::to_string),
+    }
+}
+
+/// A file of `GET pullrequests/<n>/diffstat`: added, modified, removed or renamed, with its counts. Its lines are git's,
+/// read by the core.
+pub fn diffstat_file(d: &Value) -> Option<PrFile> {
+    let new = d["new"]["path"].as_str().filter(|p| !p.is_empty());
+    let old = d["old"]["path"].as_str().filter(|p| !p.is_empty());
+    let status = match d["status"].as_str() {
+        Some("added") => FileStatus::Added,
+        Some("removed") => FileStatus::Removed,
+        Some("renamed") => FileStatus::Renamed,
+        _ if new.is_some() && old.is_some() && new != old => FileStatus::Renamed,
+        _ => FileStatus::Modified,
+    };
+    let path = new.or(old)?.to_string();
+    Some(PrFile {
+        previous_path: (status == FileStatus::Renamed)
+            .then(|| old.map(str::to_string))
+            .flatten()
+            .filter(|o| *o != path),
+        path,
+        status,
+        additions: d["lines_added"].as_u64().unwrap_or(0),
+        deletions: d["lines_removed"].as_u64().unwrap_or(0),
+    })
+}
+
+/// A line of a comment's `inline` (`to`, `from`…), when it has one.
+fn line_at(v: &Value) -> Option<u32> {
+    v.as_u64()
+        .filter(|l| *l > 0)
+        .and_then(|l| u32::try_from(l).ok())
+}
+
+/// The threads of a pull request from its comments (`GET pullrequests/<n>/comments`, all of them): each first comment
+/// with its replies (`parent`, followed up to it), the oldest first. On lines (`inline`: its file, the tip's line `to`,
+/// else the base's `from` for a line removed) or of the conversation; resolved when its first comment is
+/// (`resolution`), outdated when Bitbucket says its lines changed (`inline.outdated`). The deleted comments and those
+/// still pending (a draft of their author's) are left out, and a thread left without any.
+pub fn threads_of(all: &[Value]) -> Vec<ReviewThread> {
+    let by_id = |id: u64| all.iter().find(|c| c["id"].as_u64() == Some(id));
+    // The first comment of a comment's thread: its parents followed up, at most as many steps as there are comments.
+    let root_of = |c: &Value| -> u64 {
+        let mut at = c;
+        for _ in 0..all.len() {
+            match at["parent"]["id"].as_u64().and_then(by_id) {
+                Some(p) => at = p,
+                None => break,
+            }
+        }
+        at["id"].as_u64().unwrap_or(0)
+    };
+    let mut roots: Vec<&Value> = all
+        .iter()
+        .filter(|c| c["parent"]["id"].as_u64().and_then(by_id).is_none())
+        .collect();
+    roots.sort_by_key(|c| c["id"].as_u64().unwrap_or(0));
+    let mut out: Vec<ReviewThread> = roots
+        .into_iter()
+        .filter_map(|root| {
+            let id = root["id"].as_u64()?;
+            let mut written: Vec<&Value> = all
+                .iter()
+                .filter(|c| c["deleted"] != true && c["pending"] != true)
+                .filter(|c| root_of(c) == id)
+                .collect();
+            if written.is_empty() {
+                return None;
+            }
+            written.sort_by_key(|c| c["id"].as_u64().unwrap_or(0));
+            let comments = written
+                .iter()
+                .map(|c| {
+                    let created = instant(&c["created_on"]).unwrap_or(0);
+                    ThreadComment {
+                        id: c["id"].as_u64().unwrap_or(0).to_string(),
+                        author: person(&c["user"]),
+                        body: text_of(&c["content"]["raw"]),
+                        created,
+                        updated: instant(&c["updated_on"])
+                            .filter(|u| *u != created)
+                            .unwrap_or(0),
+                    }
+                })
+                .collect();
+            let inline = &root["inline"];
+            let path = inline["path"]
+                .as_str()
+                .filter(|p| !p.is_empty())
+                .map(str::to_string);
+            let (side, line, start) = match line_at(&inline["to"]) {
+                Some(to) => (DiffSide::Right, Some(to), line_at(&inline["start_to"])),
+                None => (
+                    DiffSide::Left,
+                    line_at(&inline["from"]),
+                    line_at(&inline["start_from"]),
+                ),
+            };
+            let resolved = !root["resolution"].is_null();
+            let outdated = inline["outdated"] == true;
+            let on_lines = path.is_some();
+            Some(ReviewThread {
+                id: id.to_string(),
+                // An outdated thread's lines are those of the version it was written on.
+                line: line.filter(|_| on_lines && !outdated),
+                start_line: start.filter(|s| on_lines && !outdated && line.is_some_and(|l| *s < l)),
+                original_line: line.filter(|_| on_lines && outdated),
+                side: if on_lines { side } else { DiffSide::Right },
+                path,
+                state: if resolved && on_lines {
+                    ThreadState::Resolved
+                } else if outdated && on_lines {
+                    ThreadState::Outdated
+                } else {
+                    ThreadState::Open
+                },
+                comments,
+                excerpt: None,
+            })
+        })
+        .collect();
+    // On lines first, as GitHub gives them.
+    out.sort_by_key(|t| t.path.is_none());
+    out
 }
 
 /// A reviewer as the creation of a pull request wants it: `{uuid}` or an account id.
@@ -1034,6 +1313,10 @@ impl Forge for Bitbucket {
         })
     }
 
+    /// « Ta relecture » and an agent's, as Bitbucket has no review of its own: its text in a comment of the pull
+    /// request, then each remark in a comment on its line (on the tip the user read: read on another, nothing goes),
+    /// then the verdict (`approve`, `request-changes`; none for a comment). In this order; a call that fails says what
+    /// went before it (ESC-50).
     fn review<'a>(
         &'a self,
         repo: &'a RepoRef,
@@ -1041,31 +1324,148 @@ impl Forge for Bitbucket {
         review: &'a ReviewDraft,
     ) -> BoxFuture<'a, Result<()>> {
         Box::pin(async move {
-            let comments = format!("{}/comments", Self::pr_path(repo, number));
-            for l in &review.lines {
-                self.write(
-                    &comments,
-                    json!({ "content": { "raw": l.body }, "inline": { "path": l.path, "to": l.line } }),
-                )
-                .await?;
+            if !review.lines.is_empty() {
+                self.on_tip(repo, number, &review.commit).await?;
             }
+            let comments = format!("{}/comments", Self::pr_path(repo, number));
+            let mut went: Vec<String> = Vec::new();
             if !review.body.trim().is_empty() {
                 self.write(&comments, json!({ "content": { "raw": review.body } }))
-                    .await?;
+                    .await
+                    .map_err(|e| after(&went, e))?;
+                went.push(tr!("le texte", "the text"));
+            }
+            for l in &review.lines {
+                let place = match l.start_line.filter(|s| *s < l.line) {
+                    Some(s) => format!("{}:{s}-{}", l.path, l.line),
+                    None => format!("{}:{}", l.path, l.line),
+                };
+                self.write(
+                    &comments,
+                    inline_comment(&l.path, l.line, l.start_line, l.side, &l.body),
+                )
+                .await
+                .map_err(|e| after(&went, e))?;
+                went.push(format!("`{place}`"));
             }
             let verdict = match review.state {
-                ReviewState::Approved => Some("approve"),
-                ReviewState::ChangesRequested => Some("request-changes"),
-                ReviewState::Commented => None,
+                ReviewState::Approved => "approve",
+                ReviewState::ChangesRequested => "request-changes",
+                ReviewState::Commented => return Ok(()),
             };
-            if let Some(verdict) = verdict {
-                self.write(
-                    &format!("{}/{verdict}", Self::pr_path(repo, number)),
-                    json!({}),
-                )
-                .await?;
-            }
+            self.write(
+                &format!("{}/{verdict}", Self::pr_path(repo, number)),
+                json!({}),
+            )
+            .await
+            .map_err(|e| after(&went, e))?;
             Ok(())
+        })
+    }
+
+    /// Opened again: the resolution of its first comment taken back (`DELETE comments/<id>/resolve`, ESC-50).
+    fn unresolve<'a>(
+        &'a self,
+        repo: &'a RepoRef,
+        number: u64,
+        thread: &'a str,
+    ) -> BoxFuture<'a, Result<()>> {
+        Box::pin(async move {
+            let id = comment_id(thread)?;
+            self.send(
+                reqwest::Method::DELETE,
+                &format!("{}/comments/{id}/resolve", Self::pr_path(repo, number)),
+                None,
+            )
+            .await?;
+            Ok(())
+        })
+    }
+
+    /// A comment on a line of the diff the user read (ESC-50): the tip's (`to`) or the base's (`from`); a range on its
+    /// last line, its text saying the range. Read on a tip that is no longer the pull request's, it says so and posts
+    /// nothing.
+    fn line_comment<'a>(
+        &'a self,
+        repo: &'a RepoRef,
+        number: u64,
+        comment: &'a LineComment,
+    ) -> BoxFuture<'a, Result<()>> {
+        Box::pin(async move {
+            self.on_tip(repo, number, &comment.commit).await?;
+            self.write(
+                &format!("{}/comments", Self::pr_path(repo, number)),
+                inline_comment(
+                    &comment.path,
+                    comment.line,
+                    comment.start_line,
+                    comment.side,
+                    &comment.body,
+                ),
+            )
+            .await?;
+            Ok(())
+        })
+    }
+
+    /// Its description, its tip's commit, and when it last changed (its comments counted).
+    fn description<'a>(
+        &'a self,
+        repo: &'a RepoRef,
+        number: u64,
+    ) -> BoxFuture<'a, Result<PrDescription>> {
+        Box::pin(async move {
+            let p = self.get(&Self::pr_path(repo, number)).await?;
+            let comments = self.comment_list(repo, number).await?;
+            Ok(description_of(&p, &comments))
+        })
+    }
+
+    /// Its commits page after page (`next`), the oldest first.
+    fn commits<'a>(
+        &'a self,
+        repo: &'a RepoRef,
+        number: u64,
+    ) -> BoxFuture<'a, Result<Vec<PrCommit>>> {
+        Box::pin(async move {
+            let all = self
+                .values(&format!(
+                    "{}/commits?pagelen=100",
+                    Self::pr_path(repo, number)
+                ))
+                .await?;
+            // Bitbucket lists them the newest first.
+            Ok(all.iter().rev().map(commit_entry).collect())
+        })
+    }
+
+    /// What it changes against its base, page after page: added, modified, removed, renamed.
+    fn files<'a>(&'a self, repo: &'a RepoRef, number: u64) -> BoxFuture<'a, Result<Vec<PrFile>>> {
+        Box::pin(async move {
+            let all = self
+                .values(&format!(
+                    "{}/diffstat?pagelen=100",
+                    Self::pr_path(repo, number)
+                ))
+                .await?;
+            Ok(all.iter().filter_map(diffstat_file).collect())
+        })
+    }
+
+    /// Its threads, from its comments: on lines, then of the conversation.
+    fn threads<'a>(
+        &'a self,
+        repo: &'a RepoRef,
+        number: u64,
+    ) -> BoxFuture<'a, Result<Vec<ReviewThread>>> {
+        Box::pin(async move {
+            let all = self
+                .values(&format!(
+                    "{}/comments?pagelen=100",
+                    Self::pr_path(repo, number)
+                ))
+                .await?;
+            Ok(threads_of(&all))
         })
     }
 

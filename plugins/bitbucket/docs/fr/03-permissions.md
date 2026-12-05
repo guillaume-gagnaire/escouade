@@ -14,13 +14,13 @@ Ce plugin est un module WASM : il tourne dans Escouade, isolé, sans programme �
 Il lit, avec ton compte :
 
 - ton nom et ton identifiant (pour la ligne du compte) ;
-- les PR des dépôts de tes projets : leur état, leurs participants et leurs approbations, leurs commentaires et leurs fils, les statuts de leur dernier commit, les étapes et les journaux de leurs pipelines, leurs déploiements et ceux des environnements du dépôt.
+- les PR des dépôts de tes projets : leur état, leur description, leurs commits et leurs fichiers changés, leurs participants et leurs approbations, leurs commentaires et leurs fils, les statuts de leur dernier commit, les étapes et les journaux de leurs pipelines, leurs déploiements et ceux des environnements du dépôt.
 
 Il écrit, quand Escouade le lui demande :
 
 - une PR (son titre, son texte, sa branche, brouillon ou non) et ses relecteurs ;
 - son merge ;
-- une relecture que tu as validée (ses commentaires, puis l'approbation ou la demande de changements), une réponse sous un commentaire, la résolution d'un fil, un commentaire.
+- une relecture que tu as validée (son texte, ses remarques sur leurs lignes, puis l'approbation ou la demande de changements), un commentaire sur une ligne, une réponse sous un commentaire, la résolution d'un fil ou sa réouverture, un commentaire.
 
 Il ne pousse aucun code : c'est `git`, lancé par Escouade, qui pousse les branches. Il ne supprime ni branche, ni dépôt.
 
