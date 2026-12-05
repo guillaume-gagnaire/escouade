@@ -1590,7 +1590,7 @@ async fn a_server_known_on_its_socket_is_never_looked_for_on_its_port_while_it_d
     let root = crate::paths::test_dir("servers-socket-kept");
     let data = DataDir::new(root.join("server-data"));
     data.ensure().unwrap();
-    let (socket, played_by, stop) = started_on_a_socket(data.clone(), &root).await;
+    let (socket, played_by, stop) = started_on_a_socket(data.clone(), "servers-socket-kept").await;
     let program = status_program("servers-socket-kept-prog", &socket);
     let dir = root.join("ssh");
     std::fs::create_dir_all(&dir).unwrap();
