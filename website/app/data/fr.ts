@@ -429,6 +429,7 @@ export const fr: Catalog = {
       introduction: 'Présentation',
       installation: 'Installation',
       server: 'Mode serveur',
+      'browser-client': 'Le client navigateur',
       harness: 'Les harness',
       'first-steps': 'Premiers pas',
       'quick-start': 'Prise en main',

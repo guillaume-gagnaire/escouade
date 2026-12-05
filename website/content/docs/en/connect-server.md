@@ -6,6 +6,7 @@ Escouade can run on your server, day and night, and this computer drive it throu
 
 - On the server, `escouade-server` is installed and running. It listens only on a Unix socket that is its user’s alone (the service of `install.sh`) or on its `127.0.0.1` (port `46480`): nothing is opened to the Internet.
 - This computer already connects to the server with `ssh`, with a key loaded in your SSH agent. Escouade runs this computer’s `ssh` (on Windows, the system’s OpenSSH), with your config, your agent and your known hosts. It reads, copies and keeps no key, and never types a password.
+- Without Escouade on this computer (a locked-down computer, a tablet), the server can serve the interface to a browser: see [the browser client](browser-client).
 - The simplest: a host in `~/.ssh/config`, for example:
 
 ```

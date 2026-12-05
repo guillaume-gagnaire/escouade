@@ -6,6 +6,7 @@ Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. 
 
 ## [Non publié]
 
+- Documentation : la page « Le client navigateur » du site dit tout d’Escouade dans un navigateur : l’allumer, l’ouvrir par le tunnel SSH ou derrière un proxy HTTPS (avec un exemple de Caddy et ses risques), l’appairer, l’oublier, ce qui s’y fait autrement que dans l’app, et le dépannage.
 - Serveur d’équipe : l’équipe a sa fenêtre, ouverte par sa tuile du rail, dont la pastille compte les demandes d’entrée. Ses onglets montrent les membres et leurs appareils (un administrateur y change un rôle), les projets, les réglages en mots avec leur raison et leur auteur, et, aux seuls administrateurs, les coûts, le journal et le coupe-circuit. « Avancé » ne parle plus de l’équipe.
 - Serveur d’équipe : l’app connaît chaque membre de l’équipe, son nom, son rôle et ses appareils (poste, téléphone ou serveur) avec le jour de leur dernier passage, et un administrateur change un rôle. Le dernier administrateur garde le sien, et l’app dit pourquoi.
 

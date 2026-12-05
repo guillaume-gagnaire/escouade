@@ -6,6 +6,7 @@ To write an entry: one or two short sentences, for a human reader. What they can
 
 ## [Unreleased]
 
+- Documentation: the site’s “The browser client” page tells everything about Escouade in a browser: turning it on, opening it through the SSH tunnel or behind an HTTPS proxy (with a Caddy example and its risks), pairing it, forgetting it, what works differently than in the app, and troubleshooting.
 - Team server: the team has its own window, opened from its tile in the rail, whose badge counts the requests to join. Its tabs show the members and their devices (an administrator changes a role there), the projects, the settings in words with their reason and author, and, to administrators alone, the costs, the log and the circuit breaker. “Advanced” no longer speaks of the team.
 - Team server: the app knows each member of the team, their name, their role and their devices (desktop, phone or server) with the day each was last seen, and an administrator changes a role. The last administrator keeps theirs, and the app says why.
 

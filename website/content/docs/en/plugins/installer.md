@@ -51,7 +51,7 @@ A plugin installed from a folder or a git repository whose id is on the store sa
 
 ## In the browser, on a server
 
-Escouade open in a browser (the page of a [server](server) started with `--browser`) has the same view Plugins, on the rail: the server’s plugins, their settings, their pages, the store and the updates. Plugins are installed on the server, and the server checks the catalog, the archives and the signatures.
+Escouade open in a browser (the [browser client](browser-client) of a server started with `--browser`) has the same view Plugins, on the rail: the server’s plugins, their settings, their pages, the store and the updates. Plugins are installed on the server, and the server checks the catalog, the archives and the signatures.
 
 - **From the store** and **from a git repository**: as on the desktop.
 - **From a folder…** shows the server’s folders (not your computer’s): choose the plugin’s, or type its path, then “Read the plugin”. To install a plugin that is on your computer, copy it to the server first, or publish it in a git repository.

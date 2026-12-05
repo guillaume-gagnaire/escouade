@@ -144,7 +144,7 @@ Ceci complète *Les mises à jour et le passage au store* : « proposé, jamais 
 
 ## Dans le navigateur (BC-4, ESC-715)
 
-La page que sert `escouade-server --browser` (voir *Le mode serveur*, « Le client navigateur ») a la vue Plugins comme la fenêtre : sa tuile sur le rail, les plugins installés, leurs réglages et leurs pages, le store, les mises à jour.
+La page que sert `escouade-server --browser` (voir *Le client navigateur*) a la vue Plugins comme la fenêtre : sa tuile sur le rail, les plugins installés, leurs réglages et leurs pages, le store, les mises à jour.
 
 - **Le store et les dépôts git** passent par les commandes servies, telles quelles (`store_view`, `plugin_inspect_store`, `plugin_inspect_git`, `plugin_install`…). Le catalogue, les archives, les empreintes, le sceau et la liste de révocation sont vérifiés par le cœur du serveur, comme sur le bureau : la page n'en vérifie rien elle-même et ne joint jamais le store.
 - **« Depuis un dossier… »** ouvre la fenêtre d'installation sur **un dossier du serveur** (« Installer depuis un dossier du serveur ») : les dossiers du serveur (`fs_browse`, comme « Nouveau projet › Un dossier du serveur »), ou un chemin tapé, puis « Lire le plugin » appelle `plugin_inspect_folder` sur ce chemin, qui est celui du cœur. Le dialogue du système n'existe pas dans le navigateur, et n'est jamais demandé. La fenêtre de bureau sur un serveur (ESC-538) fait de même : son dialogue montrerait les dossiers du poste, pas ceux du serveur.

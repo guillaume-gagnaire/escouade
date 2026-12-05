@@ -2,9 +2,9 @@
 title: "Ce qui change de machine"
 subject: "a-distance"
 sources: ["docs/REMOTE.md, « Ce qui change de machine », « Ce qui change de machine, MS-4 (ESC-538) », « Le client navigateur, BC-3 (ESC-714) »","docs/BROWSER-CLIENT-STUDY.md, § 6 et § 8","src/lib/poste/ (browser.ts, received.ts, alerts.ts, tunnel.svelte.ts), src/components/browser/","docs/SERVER-UX.md, § 4, § 7 (S12, S13), § 9, § 10","design/server-2-3/ (captures x-fichier, x-compte, x-notifs, *-projet)","src-tauri/src/serverfolders.rs, src-tauri/src/servers/received.rs, src-tauri/src/servers/mod.rs (relay)","src/lib/server-moves.svelte.ts, src/lib/server-browse.ts, src/components/servers/","Revue de sécurité de la 2.3 (ESC-624), constat SR1-06 (rapport privé, hors du dépôt)"]
-tickets: ["ESC-538","ESC-629","ESC-651","ESC-714"]
-decisions: [217,284,299,309]
-compared: null
+tickets: ["ESC-538","ESC-629","ESC-651","ESC-714","ESC-719"]
+decisions: [217,284,299,309,"dans-le-navigateur-un-fichier-d-un-agent","le-client-navigateur-a-sa-page-de-spec-e"]
+compared: "2026-12-05T03:48:11+01:00"
 ---
 
 # Ce qui change de machine
@@ -13,7 +13,7 @@ Quand la fenêtre est sur un serveur (voir *Se connecter à un serveur*), le cœ
 
 La règle commune : **rien de ce que le serveur envoie ne s'ouvre ni ne s'exécute sur le poste sans un geste de l'utilisateur** ; le poste n'écoute que sur son 127.0.0.1 ; ce qui part du poste vers le serveur est dit là où il part.
 
-Le **client navigateur** (la page que sert `escouade-server --browser`, voir *Le mode serveur*) est un poste de plus, sans Escouade installé : il suit la même règle, avec ce qu'un navigateur sait faire. Ce qu'il ne fait pas est **dit** dans la page (Réglages › Serveurs, « Ce qui ne se fait pas dans le navigateur ») et refusé avec sa raison quand un geste le demande, jamais fait à moitié.
+Le **client navigateur** (la page que sert `escouade-server --browser`, voir *Le client navigateur*) est un poste de plus, sans Escouade installé : il suit la même règle, avec ce qu'un navigateur sait faire. Ce qu'il ne fait pas est **dit** dans la page (Réglages › Serveurs, « Ce qui ne se fait pas dans le navigateur ») et refusé avec sa raison quand un geste le demande, jamais fait à moitié.
 
 ## Le poste et le navigateur, ligne par ligne
 

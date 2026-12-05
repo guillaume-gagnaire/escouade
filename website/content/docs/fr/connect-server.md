@@ -6,6 +6,7 @@ Escouade peut tourner sur ton serveur, jour et nuit, et ce poste le piloter par 
 
 - Sur le serveur, `escouade-server` est installé et lancé. Il n’écoute que sur une socket Unix qui n’est qu’à son utilisateur (le service d’`install.sh`) ou sur son `127.0.0.1` (port `46480`) : rien n’est ouvert sur Internet.
 - Ce poste se connecte déjà au serveur par `ssh`, avec une clé chargée dans ton agent SSH. Escouade lance le `ssh` de ce poste (sous Windows, OpenSSH du système), avec ta config, ton agent et tes hôtes connus. Il ne lit, ne copie ni ne garde aucune clé, et ne tape jamais de mot de passe.
+- Sans Escouade sur ce poste (un poste verrouillé, une tablette), le serveur peut servir l’interface à un navigateur : voir [le client navigateur](browser-client).
 - Le plus simple : un hôte dans `~/.ssh/config`, par exemple :
 
 ```

@@ -51,7 +51,7 @@ Un plugin installé depuis un dossier ou un dépôt git dont l’id est au store
 
 ## Dans le navigateur, sur un serveur
 
-Escouade ouverte dans un navigateur (la page d’un [serveur](server) lancé avec `--browser`) a la même vue Plugins, sur le rail : les plugins du serveur, leurs réglages, leurs pages, le store et les mises à jour. Les plugins sont installés sur le serveur, et c’est lui qui vérifie le catalogue, les archives et les signatures.
+Escouade ouverte dans un navigateur (le [client navigateur](browser-client) d’un serveur lancé avec `--browser`) a la même vue Plugins, sur le rail : les plugins du serveur, leurs réglages, leurs pages, le store et les mises à jour. Les plugins sont installés sur le serveur, et c’est lui qui vérifie le catalogue, les archives et les signatures.
 
 - **Depuis le store** et **depuis un dépôt git** : comme sur le bureau.
 - **Depuis un dossier…** montre les dossiers du serveur (pas ceux de ton poste) : choisis celui du plugin, ou tape son chemin, puis « Lire le plugin ». Pour installer un plugin qui est sur ton poste, copie-le d’abord sur le serveur, ou publie-le dans un dépôt git.

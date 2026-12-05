@@ -425,6 +425,7 @@ export const en: Catalog = {
       introduction: 'Introduction',
       installation: 'Installation',
       server: 'Server mode',
+      'browser-client': 'The browser client',
       harness: 'The harnesses',
       'first-steps': 'First steps',
       'quick-start': 'Quick start',
