@@ -28,6 +28,29 @@ export default defineZone('editor', {
   },
 
   /** The VS Code view, the project's editor (ESC-447). */
+  follow: {
+    eye: 'Live review',
+    eyeOn: 'Live review: the editor follows {name}',
+    eyeTip: 'Live review: the editor opens on the right and shows each file {name} writes, as the diff of its turn',
+    eyeOffTip: 'Stop the live review: the editor no longer follows {name}',
+    menuOn: 'Live review',
+    menuOff: 'Stop the live review',
+    cardMark: 'Followed in the editor',
+    follows: 'Follows',
+    pause: 'Pause the follow',
+    paused: 'Paused',
+    since: { one: '{n} change since', other: '{n} changes since' },
+    resume: 'Resume',
+    resumeTip: 'Resume the follow at the last change ({key})',
+    done: 'Turn over',
+    turnStart: 'start of the turn',
+    fromStart: 'Since the start of the turn',
+    inline: 'Inline',
+    sideBySide: 'Side by side',
+    sides: 'How the diff of the turn shows',
+    unseen: 'Not seen yet',
+  },
+
   vscode: {
     what: 'VS Code',
     loading: 'Loading the VS Code view…',

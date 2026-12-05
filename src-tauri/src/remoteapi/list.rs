@@ -101,6 +101,8 @@ escouade_command::commands! {
         commands::harness_install_status,
         // La relecture en direct (LR-1, ESC-53): the turn of an agent, its blocks kept or refused on the core's disk.
         commands::review_turn,
+        // LR-2 (ESC-54): the start of the turn of a file, the left side of the editor's diff of the turn.
+        commands::review_start,
         commands::review_keep,
         commands::review_refuse,
         commands::review_undo,

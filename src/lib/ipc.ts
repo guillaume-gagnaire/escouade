@@ -98,6 +98,7 @@ import type {
   DownloadedUpdate,
   ExternalIssue,
   FileBase,
+  TurnView,
   FileStamp,
   FileStat,
   FileChange,
@@ -909,6 +910,10 @@ export const api = {
   /** Creates an empty folder, its parents with it; refused when something is already there. */
   fsMkdir: (projectId: string, agentId: string | null, path: string) => invoke<void>('fs_mkdir', { projectId, agentId, path }),
   fsBase: (projectId: string, agentId: string | null, path: string) => invoke<FileBase | null>('fs_base', { projectId, agentId, path }),
+  /** The review of an agent's turn (LR-1): its files, their blocks and their state. */
+  reviewTurn: (agent: string) => invoke<TurnView>('review_turn', { agent }),
+  /** The start of the turn of a file of the agent's turn (LR-2): null for a file the turn created. */
+  reviewStart: (agent: string, file: string) => invoke<string | null>('review_start', { agent, file }),
   /** What is at `path` of the source (`''`: its root); refused with `NOT_FOUND:<path>` when nothing is (ESC-447). */
   fsStat: (projectId: string, agentId: string | null, path: string) => invoke<FileStat>('fs_stat', { projectId, agentId, path }),
   /** The bytes of a file of the source as they are, text or not (64 MB at most: `TOO_LARGE:<size>`). */

@@ -14,6 +14,7 @@ describe('appTakes', () => {
       'ctrl+,',
       'ctrl+shift+a',
       'ctrl+shift+b',
+      'ctrl+alt+r',
       'ctrl+\\',
     ])
       expect(appTakes(label, 'any.command', false), label).toBe(true);

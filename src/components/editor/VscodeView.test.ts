@@ -21,6 +21,9 @@ const wb = vi.hoisted(() => ({
   openTabs: vi.fn(() => [{ projectId: 'p1', source: 'project', path: 'src/app.ts' }]),
   viewProjects: vi.fn(() => ['p1']),
   useExtensions: vi.fn(async () => {}),
+  // The live review (LR-2): the gestures that take the hand, the turn shown.
+  onGesture: vi.fn(() => () => {}),
+  showTurn: vi.fn(async () => {}),
 }));
 vi.mock('../../lib/vscode/workbench', () => wb);
 // The French texts of VS Code (lib/vscode/load.ts): not looked at here.

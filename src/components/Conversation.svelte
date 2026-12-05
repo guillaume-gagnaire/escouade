@@ -35,6 +35,7 @@
   import { workflows } from '../lib/workflows.svelte';
   import { contextUse, estimateHint, fSpentUsd, spent } from '../lib/spend';
   import HeatFigure from './HeatFigure.svelte';
+  import { follow } from '../lib/follow.svelte';
   import { capsOf, engineName, harnessHeld, harnessThirdParty, showsCost, speakerOf } from '../lib/engines';
   import { injectedSource, parseAgentMessage, subagentLabels } from '../lib/events';
   import { localCommandViews } from '../lib/localcmd';
@@ -915,6 +916,19 @@
           }}><Icon name="page" size={14} /><span class="lbl">{t('devpage.view')}</span></button
         >
       {/if}
+      <!-- « Relire en direct » (LR-2): the editor on the right follows what it writes; remembered per agent. -->
+      {#if app.feature('editor') && !agent.archived}
+        {@const followed = follow.isOn(agent.id)}
+        <button
+          class="btn icon eye"
+          class:on={followed}
+          data-testid="live-review"
+          aria-pressed={followed}
+          aria-label={followed ? t('editor.follow.eyeOn', { name: agent.name }) : t('editor.follow.eye')}
+          use:tip={t(followed ? 'editor.follow.eyeOffTip' : 'editor.follow.eyeTip', { name: agent.name })}
+          onclick={() => app.liveReview(agent.id)}><Icon name="read" size={14} /></button
+        >
+      {/if}
       <!-- The agent's menu, the one of its card's right click (the sidebar draws it). -->
       <button
         class="btn icon more"
@@ -1412,6 +1426,12 @@
     width: var(--control-h);
     padding: 0;
     justify-content: center;
+  }
+  /* The eye on (LR-2): pressed, in the project's colour. */
+  .btn.eye.on {
+    color: var(--p-ink);
+    background: oklch(from var(--p) l c h / 0.12);
+    box-shadow: inset 0 0 0 1px oklch(from var(--p) l c h / 0.4);
   }
   /* The view shown is named, the other one an icon. */
   .vseg button[aria-pressed='false'] {

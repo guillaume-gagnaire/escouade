@@ -859,6 +859,19 @@ impl Reviews {
         Ok(self.turn_view(agent, &turn))
     }
 
+    /// The start of the turn of `file` as text (LR-2: the left side of the editor's diff of the turn, `escouade-turn:`);
+    /// None when it was not there at the start of the turn (a new file).
+    pub fn start_text(&self, agent: &str, file: &str) -> Result<Option<String>> {
+        valid_agent(agent)?;
+        let mut inner = self.inner.lock();
+        let turn = self.load(&mut inner, agent);
+        let f = turn.files[find(turn, file)?].clone();
+        drop(inner);
+        Ok(self
+            .start_of(agent, &f)
+            .map(|b| String::from_utf8_lossy(&b).into_owned()))
+    }
+
     fn turn_view(&self, agent: &str, turn: &AgentTurn) -> TurnView {
         let files: Vec<FileView> = turn
             .files

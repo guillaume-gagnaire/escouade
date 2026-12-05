@@ -92,9 +92,12 @@ import { closePreviews, registerPreviews } from './previews/panes';
 import { previewOf } from './previews/kinds';
 import { addSource, compareWithBase, contributions, followChanges, removeProject } from './scm';
 import { THEME_IDS, readTokens, themeSettings, vscodeTheme } from './theme';
+import { followTurns } from './turn';
+import type { Gesture } from '../follow';
 import { type Unsaved, viewUnsaved } from './unsaved.svelte';
 
 export type { Source } from './fs-provider';
+export { followTabs, relaySides, showTurn } from './turn';
 
 /**
  * VS Code's view of the source control (its commit, push and sync buttons) is never shown (ESC-476): the service
@@ -114,7 +117,10 @@ async function withoutSourceControlView() {
 }
 const EXPLORER_VIEWLET_ID = 'workbench.view.explorer';
 /** The sheet that hides the source control's entry of the activity bar. */
-const SCM_HIDDEN = '.vscode-host .activitybar .action-item:has(.codicon-source-control-view-icon) { display: none !important; }';
+const SCM_HIDDEN =
+  '.vscode-host .activitybar .action-item:has(.codicon-source-control-view-icon) { display: none !important; }' +
+  // The lines an agent just wrote, lit a moment by the follow (LR-2, `turn.ts`).
+  '.vscode-host .escouade-follow-lit { background: color-mix(in oklch, var(--add, #3fb950) 28%, transparent); }';
 
 /** The element the workbench lives in, lent to the view that shows it. */
 let host: HTMLElement | null = null;
@@ -170,7 +176,43 @@ export interface Through {
   hover?: (on: boolean) => void;
 }
 let through: Through = {};
+/**
+ * Who is told of the gestures in the workbench (LR-2): a press, the wheel over its editors, a key typed in it. The
+ * follow of an agent pauses on them (`follow.ts`, `takesOver`). Returns what stops it.
+ */
+export function onGesture(f: (g: Gesture) => void): () => void {
+  gestureListeners.add(f);
+  return () => gestureListeners.delete(f);
+}
+const gestureListeners = new Set<(g: Gesture) => void>();
+function tellGesture(g: Gesture) {
+  for (const f of gestureListeners) f(g);
+}
+
 function listenThrough(el: HTMLElement) {
+  el.addEventListener('pointerdown', () => tellGesture({ type: 'pointerdown' }), true);
+  // The wheel over the editors (their text, their scrollbars), not over the explorer.
+  el.addEventListener(
+    'wheel',
+    (e) => {
+      if (e.target instanceof Element && e.target.closest('.part.editor')) tellGesture({ type: 'wheel' });
+    },
+    { capture: true, passive: true },
+  );
+  el.addEventListener(
+    'keydown',
+    (e) =>
+      tellGesture({
+        type: 'keydown',
+        key: e.key,
+        code: e.code,
+        ctrlKey: e.ctrlKey,
+        altKey: e.altKey,
+        metaKey: e.metaKey,
+        shiftKey: e.shiftKey,
+      }),
+    true,
+  );
   el.addEventListener('pointerdown', () => through.down?.(), true);
   // Come in from the keyboard too (VS Code's F6, a dialog closed): its pane is the active one.
   el.addEventListener('focusin', () => through.down?.());
@@ -535,6 +577,8 @@ async function start(first: Source, name: string, size: number): Promise<void> {
     ExtensionHostKind.LocalProcess,
   ).setAsDefaultApi();
   followChanges(files, fold);
+  // The diff of the agents' turns the editor follows (LR-2).
+  followTurns(files);
   await withoutSourceControlView();
   addSource(first, uri, name);
   await themeReady;

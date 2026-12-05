@@ -49,7 +49,9 @@ import { takeView as takeOnboarding } from './onboarding.svelte';
 import { hear as discoverHears, seen as discoverSeen } from './discover.svelte';
 import { hear as offersHear } from './offers.svelte';
 import { inboxViews } from './inbox/views.svelte';
+import { follow } from './follow.svelte';
 import {
+  MAX_PANES,
   activeItem,
   close as closePane,
   flip as flipPane,
@@ -1170,8 +1172,13 @@ class AppState {
         if (prev && !prev.deleteAsk && e.agent.deleteAsk) this.tellDeleteAsk(e.agent);
         break;
       }
+      case 'review':
+        // The review of its turn changed (LR-1): the editor that follows it shows what it wrote (LR-2).
+        follow.told(e.agentId);
+        break;
       case 'agentRemoved':
         this.runHooks(this.removalHooks, e.id);
+        follow.forget(e.id);
         workflows.drop(e.projectId, e.id);
         delete this.agents[e.id];
         delete this.attention[e.id];
@@ -1919,6 +1926,52 @@ class AppState {
     this.activatePane(itemKey(item));
     if (item.kind === 'agent') this.focusComposer++;
     else this.paneFocus++;
+  }
+
+  /**
+   * « Relire en direct » (LR-2, ESC-54): the eye of an agent turned on or off (`on`: the other way by default). On, its
+   * conversation shows and the editor opens in a pane on its right (40 / 60), or the one open is used, on the agent's
+   * source (its worktree, else the project's folder): nothing opens without this gesture. Off, the editor stays where it
+   * is. Remembered per agent (`follow.svelte.ts`).
+   */
+  liveReview(agentId: string, on = !follow.isOn(agentId)) {
+    const a = this.agents[agentId];
+    if (!a || a.archived) return;
+    follow.set(agentId, on);
+    if (!on || !this.feature('editor')) return;
+    const pid = a.projectId;
+    const p = this.projects.find((x) => x.id === pid);
+    if (!p) return;
+    const conv: PaneItem = { kind: 'agent', id: agentId };
+    const editor: PaneItem = { kind: 'editor' };
+    const raw = this.ui.panes?.[pid];
+    const shown = raw ? prunePanes(raw, (x) => this.paneExists(p, x)) : null;
+    if (shown && paneHas(shown, editor)) {
+      // The editor in a pane already: the conversation beside it if it is not there.
+      this.ui.activeProject = pid;
+      this.ui.view = 'project';
+      this.board[pid] = this.docs[pid] = this.prs[pid] = this.workspace[pid] = false;
+      this.setPanes(pid, paneHas(shown, conv) ? shown : (placePane(shown, editor, 'left', conv, 0.6) ?? shown));
+    } else {
+      // Its conversation on screen (alone or in the active pane), the editor shown alone over it closed, then beside it.
+      this.selectAgent(agentId);
+      this.closeEditor(pid);
+      const l = this.ui.panes?.[pid] ?? null;
+      const all = l ? leaves(l.root) : [];
+      const next =
+        all.length >= MAX_PANES
+          ? placePane(l, [...all].reverse().find((x) => itemKey(x) !== itemKey(conv)) ?? conv, 'center', editor)
+          : placePane(l, conv, 'right', editor, 0.4);
+      if (next) this.setPanes(pid, next);
+    }
+    this.editorReady(pid);
+    const st = this.editor[pid];
+    st.source = a.worktree ? a.id : 'project';
+    st.places[st.source] ??= { open: [], active: null, expanded: {} };
+    // The conversation stays the active pane: the keyboard where the eye was pressed.
+    this.activatePane(itemKey(conv));
+    follow.follow(agentId);
+    this.persistUi();
   }
 
   /** « Ouvrir à côté » (`right`) or « Ouvrir en dessous » (`bottom`) of the active pane, or of the content shown alone. */

@@ -1993,6 +1993,8 @@ describe('Sidebar in English', () => {
       'Open in editor',
       'Open a terminal',
       'Claude Code view',
+      // Live review (LR-2).
+      'Live review',
       // The split screen (ESC-392).
       'Open beside',
       'Open below',

@@ -74,9 +74,10 @@ function normal(root: PaneNode | null, active: string): PaneLayout | null {
 /**
  * Opens `item` beside the pane `target` (on `zone`), or in its place (`center`). Without a layout, `target` is the
  * content shown alone. A content already shown elsewhere moves there (in its place, the two swap). `item` becomes the
- * active pane. Returns the layout, null when one pane is left (the content to show alone is then `item`).
+ * active pane. Returns the layout, null when one pane is left (the content to show alone is then `item`). `share`: the
+ * part of `target` beside it (half by default; « Relire en direct » gives the conversation 40 %, LR-2).
  */
-export function place(layout: PaneLayout | null, target: PaneItem, zone: PaneZone, item: PaneItem): PaneLayout | null {
+export function place(layout: PaneLayout | null, target: PaneItem, zone: PaneZone, item: PaneItem, share = 0.5): PaneLayout | null {
   const tk = itemKey(target);
   const ik = itemKey(item);
   const root: PaneNode = layout?.root ?? { leaf: target };
@@ -96,7 +97,9 @@ export function place(layout: PaneLayout | null, target: PaneItem, zone: PaneZon
   const dir: PaneDir = zone === 'left' || zone === 'right' ? 'row' : 'col';
   const first = zone === 'left' || zone === 'top';
   const next = mapLeaves(rest, (x) =>
-    itemKey(x) === tk ? { dir, ratio: 0.5, a: first ? { leaf: item } : { leaf: x }, b: first ? { leaf: x } : { leaf: item } } : { leaf: x },
+    itemKey(x) === tk
+      ? { dir, ratio: first ? 1 - share : share, a: first ? { leaf: item } : { leaf: x }, b: first ? { leaf: x } : { leaf: item } }
+      : { leaf: x },
   );
   return normal(next, ik);
 }

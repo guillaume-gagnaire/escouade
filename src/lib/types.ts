@@ -2900,6 +2900,44 @@ export interface FileBase {
   text: string | null;
 }
 
+/** A block of a file of an agent's turn (LR-1, `review_turn`): a run of changed lines, its state. */
+export interface ReviewBlock {
+  id: string;
+  state: 'toReview' | 'kept' | 'refused';
+  oldStart: number;
+  oldLines: number;
+  /** Its first line in the file now (from 1; with `newLines` 0, the line it comes before). */
+  newStart: number;
+  newLines: number;
+  lines: string[];
+}
+
+/** A file of an agent's turn to review (LR-1). */
+export interface ReviewFile {
+  /** From its source's root, with `/`. */
+  path: string;
+  root: string;
+  created: boolean;
+  deleted: boolean;
+  add: number;
+  del: number;
+  state: 'toReview' | 'reviewed' | 'partlyRefused' | 'refused' | 'generated' | 'outside';
+  hash: string | null;
+  origin: 'kept' | 'reconstructed' | 'base';
+  mark: 'tooLarge' | 'generated' | 'binary' | 'deleted' | null;
+  blocks: ReviewBlock[];
+}
+
+/** The review of an agent's turn (LR-1, `review_turn`). */
+export interface TurnView {
+  agent: string;
+  /** Its turn is going on. */
+  open: boolean;
+  files: ReviewFile[];
+  reviewed: number;
+  total: number;
+}
+
 /** « Projection des quotas » (`Settings.quotaProjection`). */
 export type QuotaProjection = 'alert' | 'always' | 'off';
 

@@ -529,6 +529,7 @@ Elles agissent sur le cœur, quelle que soit la machine du client :
 - `resume_on_account`
 - `review_keep` : la relecture en direct (LR-1, ESC-53) : un bloc du tour d’un agent gardé (ou tous ceux d’un fichier), rien ne change sur le disque
 - `review_refuse` : la relecture en direct (LR-1, ESC-53) : un bloc (ou le fichier) défait sur le disque par le cœur de la machine des fichiers, seulement si l’empreinte vue par le client tient
+- `review_start` : la relecture en direct (LR-2, ESC-54) : le contenu du début du tour d’un fichier, le côté gauche du diff du tour dans l’éditeur (null pour un nouveau fichier)
 - `review_turn` : la relecture en direct (LR-1, ESC-53) : les fichiers du tour d’un agent, +N −M, leurs blocs, leur état et leur empreinte
 - `review_undo` : la relecture en direct (LR-1, ESC-53) : « Annuler » d’un refus, 10 s (un nouveau fichier supprimé : la session)
 - `run_start`

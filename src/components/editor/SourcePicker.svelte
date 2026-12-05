@@ -92,6 +92,8 @@
   .src {
     height: 30px;
     max-width: 100%;
+    /* Squeezed by what follows it (the follow's chip), cut rather than under it. */
+    overflow: hidden;
     display: inline-flex;
     align-items: center;
     gap: 8px;

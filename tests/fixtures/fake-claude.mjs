@@ -2974,8 +2974,8 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   // the turn goes on, denied, the refusal is its result and the turn goes on; ESC-505), { tool: 'Read', file, lines },
   // { tool: 'TodoWrite', todos }, { send: [files], caption } (SendUserFile, files of
   // the agent's folder), { question: [questions] } (waits for the answer, then goes on), { hold: true } (the turn stays at
-  // work: its last tool call on the card), { usage } (the session's totals so far). The turn ends with a result unless it
-  // holds.
+  // work: its last tool call on the card), { usage } (the session's totals so far), { gate: name } (the turn waits, at
+  // work, for the file $FAKE_CLAUDE_DEMO.<name>). The turn ends with a result unless it holds.
   let demoTurns = null;
   function demoTurn(text) {
     const file = process.env.FAKE_CLAUDE_DEMO;
@@ -3009,18 +3009,37 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
       const after = before.slice(0, at) + step.new + before.slice(at + step.old.length);
       fs.writeFileSync(abs(step.file), after);
       const line = before.slice(0, at).split('\n').length;
-      const lines = [...step.old.split('\n').map((l) => `-${l}`), ...step.new.split('\n').map((l) => `+${l}`)];
-      const oldLines = step.old.split('\n').length;
-      const newLines = step.new.split('\n').length;
+      // Whole lines, as Claude Code's patch: from the start of the first line touched to the end of the last one.
+      const from = before.lastIndexOf('\n', at - 1) + 1;
+      const end = before.indexOf('\n', at + step.old.length);
+      const to = end < 0 ? before.length : end;
+      const gone = before.slice(from, to).split('\n');
+      const put = after.slice(from, to + step.new.length - step.old.length).split('\n');
+      const lines = [...gone.map((l) => `-${l}`), ...put.map((l) => `+${l}`)];
+      const oldLines = gone.length;
+      const newLines = put.length;
       const id = call('Edit', { file_path: abs(step.file), old_string: step.old, new_string: step.new });
       toolResult(id, `The file ${abs(step.file)} has been updated.`, {
         tool_use_result: { filePath: abs(step.file), structuredPatch: [{ oldStart: line, oldLines, newStart: line, newLines, lines }] },
       });
+    } else if (step.gate) {
+      // { gate: name } holds the turn at work until the file `$FAKE_CLAUDE_DEMO.<name>` is there (the e2e opens it):
+      // what the user does meanwhile happens during the turn (LR-2's pause).
+      const door = `${process.env.FAKE_CLAUDE_DEMO}.${step.gate}`;
+      const wait = () => (fs.existsSync(door) ? next() : setTimeout(wait, 100));
+      return wait();
     } else if (step.tool === 'Write') {
       fs.mkdirSync(path.dirname(abs(step.file)), { recursive: true });
+      const before = fs.existsSync(abs(step.file)) ? fs.readFileSync(abs(step.file), 'utf8') : null;
       fs.writeFileSync(abs(step.file), step.content);
       const id = call('Write', { file_path: abs(step.file), content: step.content });
-      toolResult(id, `File created successfully at: ${abs(step.file)}`);
+      // As Claude Code tells it: `create` for a new file, `update` with the file before for one written over.
+      toolResult(id, `File created successfully at: ${abs(step.file)}`, {
+        tool_use_result:
+          before === null
+            ? { type: 'create', filePath: abs(step.file), content: step.content, structuredPatch: [] }
+            : { type: 'update', filePath: abs(step.file), content: step.content, structuredPatch: [], originalFile: before },
+      });
     } else if (step.tool === 'Bash' && step.ask) {
       const input = { command: step.command, description: step.description ?? '' };
       const tuid = call('Bash', input);

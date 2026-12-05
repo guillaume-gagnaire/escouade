@@ -8,6 +8,7 @@
   import { paneDrag } from '../lib/pane-drag.svelte';
   import { devpages, inPane as pageInPane, openPageBeside } from '../lib/devpage.svelte';
   import { itemKey, leaves, type PaneItem } from '../lib/panes';
+  import { follow } from '../lib/follow.svelte';
   import { keyLabel } from '../lib/platform';
   import { SIDE_MIN, sideWidth } from '../lib/side-width.svelte';
   import Splitter from './Splitter.svelte';
@@ -656,6 +657,17 @@
             },
           ]
         : []),
+      // « Relire en direct » (LR-2), as the eye of its conversation's header: after the editor, its terminal and its view.
+      ...(!a.archived && app.feature('editor')
+        ? [
+            {
+              label: t(follow.isOn(a.id) ? 'editor.follow.menuOff' : 'editor.follow.menuOn'),
+              disabled: !!a.worktreePending,
+              title: a.worktreePending ? t('nav.sidebar.worktreeLaterTitle') : undefined,
+              onClick: () => app.liveReview(a.id),
+            },
+          ]
+        : []),
       ...(a.archived ? [] : besideItems({ kind: 'agent', id: a.id })),
       // Its launch's page, in the window and not yet in a pane (ESC-419): beside, as a terminal.
       ...(a.archived || !devpages.pages[a.id] || pageInPane(a.id)
@@ -1170,6 +1182,16 @@
               />
             {:else}
               <span class="name" ondblclick={() => startRename(a)} role="presentation">{a.name}</span>
+            {/if}
+            {#if follow.isOn(a.id) && app.feature('editor')}
+              <!-- « Relire en direct » on (LR-2): the editor follows it. -->
+              <span
+                class="eye"
+                role="img"
+                data-testid="card-live-review"
+                aria-label={t('editor.follow.cardMark')}
+                use:tip={{ text: t('editor.follow.cardMark'), aria: false }}><Icon name="read" size={13} /></span
+              >
             {/if}
             {#if subsRunning + inBg > 0}
               <!-- Its subagents and its background tasks at work (choice 10): their lists unfold under the card of the agent open. -->
@@ -2794,6 +2816,12 @@
   }
   .star {
     display: inline-flex;
+    color: var(--p-ink);
+  }
+  /* « Relire en direct » on: after its name, in the project's colour. */
+  .eye {
+    display: inline-flex;
+    flex: none;
     color: var(--p-ink);
   }
   .star :global(svg) {

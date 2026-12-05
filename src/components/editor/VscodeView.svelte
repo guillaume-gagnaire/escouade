@@ -23,6 +23,9 @@
   import Icon from '../Icon.svelte';
   import ExtensionsPanel from './ExtensionsPanel.svelte';
   import SourcePicker from './SourcePicker.svelte';
+  import FollowChip from './FollowChip.svelte';
+  import { follow } from '../../lib/follow.svelte';
+  import { takesOver } from '../../lib/follow';
 
   let { project }: { project: Project } = $props();
   /** Its pane of the split screen, if it is in one: only the active pane takes the keyboard. */
@@ -77,6 +80,7 @@
         );
         wb = mod;
         phase = 'ready';
+        lendFollow(mod);
         // The extensions installed, laid once the workbench is there (no request to Open VSX: the core's list).
         void relayExtensions(mod);
         await reopen(mod);
@@ -87,6 +91,55 @@
       }
     })();
   });
+
+  /**
+   * « Relire en direct » (LR-2): the workbench lent to the follow, to show each file the agent writes in the diff of its
+   * turn; a gesture in it that takes the hand pauses the follow.
+   */
+  let stopGestures: (() => void) | null = null;
+  const driver = {
+    show: async (agentId: string, w: import('../../lib/follow').Shown, background: boolean) => {
+      const a = app.agents[agentId];
+      const mod = wb;
+      if (!a || !mod || a.projectId !== project.id) return;
+      const at = { projectId: a.projectId, agentId: a.worktree ? a.id : null };
+      await mod.workbench(at, folderName(a.worktree ? a.id : 'project'), app.settings.editorFontSize);
+      await mod.showTurn(at, agentId, w, background);
+    },
+  };
+  function lendFollow(mod: NonNullable<typeof wb>) {
+    follow.driver = driver;
+    follow.reshow();
+    stopGestures = mod.onGesture((g) => {
+      if (takesOver(g)) follow.takeOver();
+    });
+  }
+
+  // The agent the editor follows (LR5): the one whose eye is on and whose conversation is the active pane (or shown
+  // alone), else the one chosen last, while its eye stays on.
+  $effect(() => {
+    if (phase !== 'ready') return;
+    const act = app.panesOn ? (app.panes?.active ?? '') : '';
+    const here = act.startsWith('agent:') ? act.slice(6) : app.panesOn ? null : (app.agent?.id ?? null);
+    const on = (id: string | null) => !!id && follow.isOn(id) && app.agents[id]?.projectId === project.id && !app.agents[id]?.archived;
+    untrack(() => {
+      if (here && on(here)) {
+        if (follow.agent !== here) {
+          follow.follow(here);
+          // Its source in the view: its worktree, or the project's folder.
+          const st = app.editor[project.id];
+          const a = app.agents[here];
+          if (st && a) {
+            st.source = a.worktree ? a.id : 'project';
+            st.places[st.source] ??= { open: [], active: null, expanded: {} };
+          }
+        }
+      } else if (follow.agent && !on(follow.agent)) follow.follow(null);
+    });
+  });
+
+  /** The project's choice of the sides of the diff of the turn: laid at once. */
+  const relaySides = () => wb?.relaySides();
 
   /** The panel of the extensions of Open VSX (ESC-481), beside the workbench. */
   let extOpen = $state(false);
@@ -137,6 +190,8 @@
         // A project come into the workspace brings its `.escouade.yml` and its privacy: the extensions laid again.
         if (!mod.viewProjects().every((p) => laidFor.includes(p))) void relayExtensions(mod);
         if (asked) {
+          // A file opened (a link of a conversation, Ctrl+P, a file of the side panel): the user takes the hand (LR4).
+          follow.takeOver();
           untrack(() => {
             const cur = app.editor[pid];
             if (cur?.reveal?.seq === asked.seq) cur.reveal = null;
@@ -184,14 +239,16 @@
 
   onDestroy(() => {
     alive = false;
+    stopGestures?.();
+    if (follow.driver === driver) follow.driver = null;
     if (place) wb?.detach(place);
   });
 </script>
 
 <div class="vscode-view" data-testid="vscode-view">
   <header class="vscode-bar">
-    <button class="btn" data-testid="vscode-back" onclick={() => app.leaveEditor(project.id)}
-      ><span class="back"><Icon name="right" size={14} /></span>{t('editor.head.back')}</button
+    <button class="btn" data-testid="vscode-back" aria-label={t('editor.head.back')} onclick={() => app.leaveEditor(project.id)}
+      ><span class="back"><Icon name="right" size={14} /></span><span class="back-label">{t('editor.head.back')}</span></button
     >
     <SourcePicker
       {project}
@@ -200,7 +257,10 @@
       git={app.git[project.id]}
       onpick={(s) => app.openEditor({ projectId: project.id, source: s })}
     />
-    {#if shown}
+    {#if follow.agent && app.agents[follow.agent]?.projectId === project.id}
+      <FollowChip name={app.agents[follow.agent].name} projectId={project.id} onsides={relaySides} />
+    {/if}
+    {#if shown && follow.shown?.projectId !== project.id}
       <span class="vs" data-testid="vscode-changes">
         {#if shown.isNew}
           {t('editor.diff.newFile', { reference })}
@@ -326,6 +386,12 @@
      its name and its tooltip; the source, the count of the changes and « Comparer » (A7) keep their room. */
   .vscode-view {
     container: vscode-view / inline-size;
+  }
+  /* The follow's chip in a narrow editor (LR-2): « Conversation » by its arrow alone. */
+  @container vscode-view (max-width: 760px) {
+    .vscode-bar:has(:global(.follow)) .back-label {
+      display: none;
+    }
   }
   @container vscode-view (max-width: 900px) {
     .vscode-bar .what {

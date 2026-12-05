@@ -478,3 +478,22 @@ fn a_file_out_of_the_source_is_not_followed() {
     assert!(!r.wrote(AGENT, &root, &told).0);
     assert_eq!(r.view(AGENT).unwrap().total, 0);
 }
+
+#[test]
+fn the_start_of_a_file_is_served_as_text_and_a_new_file_has_none() {
+    // LR-2 (ESC-54): the left side of the editor's diff of the turn.
+    let (_dir, root, r) = setup("start-text");
+    put(&root, "src/a.txt", START);
+    agent_writes(&r, &root, "src/a.txt", START, THREE);
+    assert_eq!(
+        r.start_text(AGENT, "src/a.txt").unwrap().as_deref(),
+        Some(START)
+    );
+    put(&root, "neuf.ts", "export const x = 1;\n");
+    let told = json!({ "type": "create", "filePath": format!("{root}/neuf.ts"), "content": "export const x = 1;\n", "structuredPatch": [] });
+    r.wrote(AGENT, &root, &told);
+    assert_eq!(r.start_text(AGENT, "neuf.ts").unwrap(), None);
+    // A file out of the turn, an agent unknown: refused.
+    assert!(r.start_text(AGENT, "ailleurs.ts").is_err());
+    assert!(r.start_text("../x", "src/a.txt").is_err());
+}

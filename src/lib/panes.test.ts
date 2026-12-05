@@ -31,6 +31,11 @@ describe('place', () => {
     expect(l?.active).toBe('term:t');
   });
 
+  it('gives the content aimed at the share asked for, on either side (« Relire en direct »: 40 / 60)', () => {
+    expect(place(null, ag('a'), 'right', { kind: 'editor' }, 0.4)?.root).toMatchObject({ ratio: 0.4, a: { leaf: ag('a') } });
+    expect(place(null, { kind: 'editor' }, 'left', ag('a'), 0.6)?.root).toMatchObject({ ratio: 0.4, a: { leaf: ag('a') } });
+  });
+
   it('puts it first on the left and on top', () => {
     expect(keys(place(null, ag('a'), 'left', ag('b')))).toEqual(['agent:b', 'agent:a']);
     const top = place(null, ag('a'), 'top', ag('b'));

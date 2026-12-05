@@ -24,6 +24,8 @@ export function appTakes(label: string | null | undefined, command: string, mac:
   if (key === '`' && mods === 'ctrl') return true;
   const primary = mac ? 'cmd' : 'ctrl';
   if (!parts.includes(primary)) return false;
+  // « Reprendre » of the live review (LR-2): Ctrl+Alt+R.
+  if (key === 'r' && parts.length === 2 && parts.includes('alt')) return true;
   const others = parts.filter((p) => p !== primary);
   if (others.some((p) => p !== 'shift')) return false;
   return APP_KEYS.has([...others, key].join('+'));

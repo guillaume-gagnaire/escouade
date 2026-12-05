@@ -29,6 +29,34 @@ export default {
     saved: 'Enregistré',
   },
 
+  /** « Relire en direct » (LR-2, ESC-54): the editor that follows an agent, its chip in the view's bar. */
+  follow: {
+    /** The eye of the conversation's header and of the card's menu. */
+    eye: 'Relire en direct',
+    eyeOn: 'Relire en direct : l’éditeur suit {name}',
+    eyeTip: 'Relire en direct : l’éditeur s’ouvre à droite et montre chaque fichier que {name} écrit, en diff du tour',
+    eyeOffTip: 'Arrêter de relire en direct : l’éditeur ne suit plus {name}',
+    menuOn: 'Relire en direct',
+    menuOff: 'Arrêter de relire en direct',
+    /** The small eye of the card, while it is followed. */
+    cardMark: 'Suivi dans l’éditeur',
+    follows: 'Suit',
+    pause: 'Mettre le suivi en pause',
+    paused: 'En pause',
+    since: { one: '{n} changement depuis', other: '{n} changements depuis' },
+    resume: 'Reprendre',
+    resumeTip: 'Reprendre le suivi au dernier changement ({key})',
+    done: 'Tour fini',
+    /** The diff of a turn, the tab's description and the bar's words. */
+    turnStart: 'début du tour',
+    fromStart: 'Depuis le début du tour',
+    inline: 'En ligne',
+    sideBySide: 'Côte à côte',
+    sides: 'Affichage du diff du tour',
+    /** A tab the follow opened while paused, not shown yet. */
+    unseen: 'Pas encore vu',
+  },
+
   /** The VS Code view, the project's editor (ESC-447). */
   vscode: {
     what: 'VS Code',

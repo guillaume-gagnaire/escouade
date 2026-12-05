@@ -19,6 +19,9 @@ const workbench = vi.hoisted(() => ({
   openTabs: vi.fn(() => []),
   viewProjects: vi.fn(() => ['p1']),
   useExtensions: vi.fn(async () => {}),
+  // The live review (LR-2).
+  onGesture: vi.fn(() => () => {}),
+  showTurn: vi.fn(async () => {}),
 }));
 vi.mock('./lib/vscode/workbench', () => workbench);
 // Its French texts (lib/vscode/load.ts), loaded before it at its first opening: not looked at here, as in VscodeView.test.ts.

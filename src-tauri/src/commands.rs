@@ -9340,6 +9340,14 @@ pub fn review_turn(core: CoreState, agent: String) -> Res<crate::review::TurnVie
     core.reviews.view(&agent).map_err(err)
 }
 
+/// The start of the turn of a file (LR-2, ESC-54): what the editor's diff of the turn shows on its left; null for a file
+/// the turn created.
+#[tauri::command(async)]
+pub fn review_start(core: CoreState, agent: String, file: String) -> Res<Option<String>> {
+    core.agent(&agent).map_err(err)?;
+    core.reviews.start_text(&agent, &file).map_err(err)
+}
+
 /// Keeps a block of a file of the turn (`block`: its id, or `"all"`): reviewed, nothing changes on the disk.
 #[tauri::command(async)]
 pub fn review_keep(

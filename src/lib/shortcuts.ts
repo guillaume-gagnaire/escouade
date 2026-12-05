@@ -7,6 +7,8 @@ import { dictation } from './dictation.svelte';
 import { IS_MAC, primaryKey } from './platform';
 import { workFolds } from './workfolds.svelte';
 import { app } from './state.svelte';
+import { follow } from './follow.svelte';
+import { resumeKey } from './follow';
 
 /**
  * The digit of Ctrl+1…9 (Cmd+1…9 on macOS) from the physical key: on AZERTY keyboards the digit row types & é " '…
@@ -137,6 +139,8 @@ export const inVscode = (target: EventTarget | null): boolean => target instance
  */
 export function appWinsInVscode(e: KeyboardEvent, mac = IS_MAC): boolean {
   if (paneKey(e, mac)) return true;
+  // « Reprendre » of the live review (LR-2), while its follow is paused.
+  if (resumeKey(e, mac) && follow.paused) return true;
   if (e.altKey) return false;
   if (zoomKey(e, mac) !== null) return true;
   if (!primaryKey(e, mac)) return false;
@@ -175,6 +179,11 @@ export function handleShortcut(e: KeyboardEvent, mac = IS_MAC): boolean {
   if (inVscode(e.target) && !appWinsInVscode(e, mac)) return false;
   // Ctrl+Alt+arrows go from pane to pane (ESC-392): an arrow types nothing, even with AltGr.
   if (e.altKey && !app.modal && handlePaneKey(e, mac)) return true;
+  // « Reprendre » of the live review (LR-2): Ctrl+Alt+R, the editor or the followed agent's conversation the active pane.
+  if (resumeKey(e, mac) && !app.modal && follow.paused && follow.agent && (app.editorActive || app.agent?.id === follow.agent)) {
+    follow.resume();
+    return true;
+  }
   // Ctrl+Alt is AltGr on French keyboards (e.g. AltGr+2 = ~): never a shortcut.
   if (e.altKey) return false;
   // Taken whatever the window shows (a dialog open, no project): a Ctrl+P left to the WebView prints the page.
