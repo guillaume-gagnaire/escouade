@@ -13,9 +13,10 @@ export const MANIFEST = 'escouade-plugin.json';
  * escouade-plugin-kit 0.1.3 and escouade-plugin-protocol 0.1.4 (0.1.3, published from main with the 2.2.3, lacks the types of the
  * pull requests); since ESC-494 (« Ta relecture »: a review's range, side and commit read), kit 0.1.5 and protocol 0.1.6.
  * Azure DevOps 2.3.0 (ESC-39: a pull request read whole, a line commented, a thread reopened) stands on the same kit. Both
- * left the list on 2026-12-03, kit 0.1.5 and protocol 0.1.7 published.
+ * left the list on 2026-12-03, kit 0.1.5 and protocol 0.1.7 published. Grok Build 2.3.0 (ESC-22) stands on the sign-in of
+ * its harness by `authenticate` (ESC-20): escouade-acp 0.1.8 and escouade-plugin-protocol 0.1.8.
  */
-export const AWAITING_PUBLICATION = {};
+export const AWAITING_PUBLICATION = { grok: 'escouade-acp 0.1.8 and escouade-plugin-protocol 0.1.8' };
 
 /**
  * What judges or builds every plugin: a change there runs them all. `crates/` is the kit and the bench's library, the

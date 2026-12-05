@@ -1,0 +1,46 @@
+# Develop
+
+For whoever wants to read or change the plugin. It lives in `plugins/grok/` of Escouade’s repository, id `dev.escouade.grok`, license GPL-3.0-or-later.
+
+## What it is
+
+A WASM module (`"run": { "wasm": "Cargo.toml" }`), compiled from this folder alone. It serves the harness its manifest describes (`contributes.harnesses[0]`, id `grok`, its `acp` object) by the ACP client of the crate `escouade-acp` (`escouade_acp::plugin::handler`), as the ACP plugin serves the harnesses other plugins describe; but its own module serves it, not the ACP plugin: it adds the written texts.
+
+- The core finds `grok`, asks the plugin how to launch it (`engine/launch`: `grok agent stdio --no-auto-update`, the variables of its `acp.env`), checks the description and launches it in the account’s folder (`GROK_HOME`, and `XAI_API_KEY` for an account by key).
+- The client answers `initialize` with `authenticate` (`acp.authenticate`: `xai.api_key` for an account by key, `cached_token` otherwise), opens the session (`session/new` with Escouade’s MCP server, or `session/load` to take it back), sets the mode (`acp.modes`), the model (the option `model`) and the effort (`acp.efforts`, the option of the category `thought_level`).
+- What Grok writes comes by `agent/frames` and goes back as items of the conversation: texts, reasoning, tool calls, permissions, plan (`sessionUpdate: plan`), questions by an `<escouade_question>` block (`questionsInText`), the end of each turn.
+- `engine/oneShot` and `engine/oneShotRead` (`src/oneshot.rs`): `grok --no-auto-update --output-format json --permission-mode dontAsk [-m <model>] -p`, the question on its input, the answer read in the `text` field of the JSON object.
+
+## The folder
+
+| File | What it is |
+|---|---|
+| `escouade-plugin.json` | The manifest: the harness, its modes, models, efforts, variables, its `acp` object |
+| `Cargo.toml` | The crate `escouade-plugin-grok` |
+| `src/lib.rs` | Its `run`: the ACP client, and the written texts beside it |
+| `src/oneshot.rs` | The launch of `grok -p` and the reading of its answer |
+| `src/tests.rs` | The tests of the manifest and of the written texts |
+| `README.fr.md`, `README.en.md`, `docs/` | Its page and its documentation |
+
+It waits for escouade-acp 0.1.8 and escouade-plugin-protocol 0.1.8 on crates.io (`authenticate`): until then it has no `Cargo.lock`, and `plugins/ci.mjs` plays the module of `scripts/plugins-wasm.sh` (`AWAITING_PUBLICATION`). Once they are published, `sh scripts/plugin-lock.sh grok` writes its `Cargo.lock`.
+
+## The fake `grok`
+
+`tests/fixtures/fake-grok.mjs` (launched by `fake-grok.cmd` under Windows, `fake-grok` elsewhere) plays what the study read of the real one, with no network nor account: `--version` (`2.0.6`), `agent stdio` and `acp` (ACP, `authenticate` required, `session/new` that keeps its `mcpServers`, its modes and options, `session/load`, a permission on “commande”, a plan on “plan”), `-p … --output-format json`, `models` and `login --device-auth`. It writes what it receives (arguments, `GROK_HOME`, variables, whether a key is given, messages) to `$FAKE_GROK_LOG`.
+
+## Its tests
+
+- `cargo test -p escouade-plugin-grok` in `plugins/`: the manifest, the launch and the reading of `grok -p`;
+- `cargo nextest run --lib -E 'test(/plugins_grok_tests/)'` in `src-tauri/`: an agent from end to end on the fake `grok` (launch, sign-in, MCP server, modes, effort, permission, plan, resume, account by key, written text), after `sh scripts/plugins-wasm.sh grok`;
+- `crates/escouade-acp/src/auth_tests.rs` for `authenticate`.
+
+## Run it alone
+
+From `plugins/`, with the app’s `escouade-plugin` (`cargo build --bin escouade-plugin` in `src-tauri/`), once the crates are published:
+
+```sh
+escouade-plugin build grok --first-party --out ../packs
+escouade-plugin test grok --first-party --wasm ../packs/dev.escouade.grok-<version>.wasm
+```
+
+Until then: `sh scripts/plugins-wasm.sh grok`, then `escouade-plugin test grok --first-party --wasm ../src-tauri/target/plugins-wasm/grok/plugin.wasm`.

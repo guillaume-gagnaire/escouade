@@ -2245,10 +2245,12 @@ impl Plugins {
     }
 
     /// Whether a plugin installed, other than a harness of the core's, describes a harness over ACP
-    /// (`contributes.harnesses[].acp`), which `dev.escouade.acp` serves.
+    /// (`contributes.harnesses[].acp`), which `dev.escouade.acp` serves: not one its own module serves (Grok Build,
+    /// `builtin::serves_its_harnesses`).
     fn describes_harnesses(&self) -> bool {
         self.loaded.read().iter().any(|l| {
             !builtin::HARNESSES.contains(&l.installed.id.as_str())
+                && !builtin::serves_its_harnesses(&l.installed.id)
                 && l.read
                     .as_ref()
                     .ok()

@@ -281,6 +281,8 @@ mod plugins_claude_acp_parity_tests;
 #[cfg(test)]
 mod plugins_contract_tests;
 #[cfg(test)]
+mod plugins_grok_tests;
+#[cfg(test)]
 use escouade_forge::plugins_clickup_tests;
 #[cfg(test)]
 mod plugins_decide_tests;

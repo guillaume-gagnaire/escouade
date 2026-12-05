@@ -1,0 +1,28 @@
+# Grok Build
+
+Ce plugin fait de Grok Build, le CLI `grok` de SpaceXAI (qui succède à Cursor CLI), un harness d’Escouade, par ACP. Tes agents tournent sur le `grok` de ta machine, avec ton compte, et leur conversation s’affiche dans Escouade : réponses et raisonnement en direct, outils, cartes de permission et de question, plan.
+
+Il s’adresse à qui a un compte Grok Build ou une clé d’API xAI.
+
+## Ce qu’il demande
+
+- Grok Build installé sur la machine (essayé avec un faux `grok` qui parle comme la 2.0.6 ; l’essai sur un vrai compte reste à faire), trouvé sous le nom `grok`.
+- Un compte Grok Build ajouté dans Réglages › Comptes et harness : un dossier connecté par `grok login`, ou une clé d’API xAI.
+
+## Ce qu’il peut faire
+
+- Il tourne dans Escouade, isolé : c’est un module WASM, sans réseau, sans fichier et sans commande.
+- Il décrit à Escouade comment lancer `grok agent stdio --no-auto-update`, puis traduit ce que Grok écrit. C’est Escouade qui lance le programme, jamais le plugin.
+- Il coupe ce que `grok` reprend d’autres outils : les serveurs MCP et les hooks de Claude Code et de Cursor, et sa propre mise à jour.
+- Il reçoit le jeton du serveur MCP d’Escouade de chaque agent, pour le donner à la session de Grok, jamais dans les arguments.
+- Il fait rédiger des textes (nom d’un agent, message de commit…) par `grok -p`, sans outil qui écrive.
+
+Grok lit et écrit les fichiers lui-même, sans les faire passer par Escouade : ce qu’il ne demande pas, Escouade ne peut pas l’empêcher. Les projets privés ne lui sont pas ouverts.
+
+## Les onglets
+
+- **Installer** : Grok Build, le plugin, un compte.
+- **Utiliser** : les modes, l’effort, les textes rédigés.
+- **Permissions** : ce que le plugin lit, reçoit et décide.
+- **Dépannage** : les messages et quoi faire.
+- **Développer** : le dossier, le faux `grok`, les tests.

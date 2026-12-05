@@ -27,7 +27,7 @@ use tokio::sync::mpsc;
 const OWNER: &str = "dev.example.fake-acp";
 const VERSION: &str = "2.2.0";
 
-fn fixtures() -> PathBuf {
+pub(crate) fn fixtures() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("..")
         .join("tests")
@@ -83,7 +83,7 @@ pub(crate) fn runtime(name: &str) -> (Arc<Runtime>, Arc<Plugins>, DataDir) {
 /// The harness the plugin `owner` describes by `decl`, served by the generic ACP plugin. A third party's has its command
 /// on the fake programs agreed to (SEC-01, ESC-589): its agreement is `third_party` tests'. In the registry, as the app
 /// has it: its launch is read again against the harness the registry has now (ESC-697).
-fn described(rt: &Arc<Runtime>, owner: &str, decl: Value) -> &'static ProcessEngine {
+pub(crate) fn described(rt: &Arc<Runtime>, owner: &str, decl: Value) -> &'static ProcessEngine {
     let decl: proto::HarnessDecl = serde_json::from_value(decl).unwrap();
     let engine: &'static ProcessEngine =
         Box::leak(Box::new(ProcessEngine::described(rt.clone(), owner, decl)));
@@ -534,23 +534,23 @@ fn the_recorded_streams_of_gemini_make_through_its_plugin_s_client_the_items_of_
 }
 
 /// What a process says, as the engine's callbacks pass it on.
-enum Heard {
+pub(crate) enum Heard {
     Frame(Value),
     Exit(String),
 }
 
 /// An agent of the fake ACP agent, driven as the core drives it.
-struct Driven {
-    engine: &'static ProcessEngine,
-    rt: AgentRt,
-    heard: mpsc::UnboundedReceiver<Heard>,
-    ends: Vec<TurnEnd>,
-    exit: Option<String>,
-    log: PathBuf,
+pub(crate) struct Driven {
+    pub(crate) engine: &'static ProcessEngine,
+    pub(crate) rt: AgentRt,
+    pub(crate) heard: mpsc::UnboundedReceiver<Heard>,
+    pub(crate) ends: Vec<TurnEnd>,
+    pub(crate) exit: Option<String>,
+    pub(crate) log: PathBuf,
 }
 
 impl Driven {
-    fn spawn_with(
+    pub(crate) fn spawn_with(
         engine: &'static ProcessEngine,
         dir: &Path,
         f: impl FnOnce(&mut Spawn),
@@ -574,7 +574,7 @@ impl Driven {
     }
 
     /// An agent of `meta` on `program`, its log `log`: another fake than Faux ACP's (Unharnessed's, ESC-484).
-    fn spawn_on(
+    pub(crate) fn spawn_on(
         engine: &'static ProcessEngine,
         dir: &Path,
         meta: AgentMeta,
@@ -610,11 +610,11 @@ impl Driven {
         }
     }
 
-    fn proc(&self) -> Process {
+    pub(crate) fn proc(&self) -> Process {
         self.rt.proc.clone().unwrap()
     }
 
-    fn send(&mut self, text: &str) {
+    pub(crate) fn send(&mut self, text: &str) {
         let message = self.engine.message(text, &[]).unwrap();
         let uid = uuid::Uuid::new_v4().to_string();
         self.proc().send_message(&uid, &message).unwrap();
@@ -622,7 +622,7 @@ impl Driven {
         self.rt.push_user(&uid, text, 0, &[], &mut fx);
     }
 
-    async fn until(&mut self, what: &str, pred: impl Fn(&mut Driven) -> bool) {
+    pub(crate) async fn until(&mut self, what: &str, pred: impl Fn(&mut Driven) -> bool) {
         let deadline = Instant::now() + Duration::from_secs(60);
         while !pred(self) {
             let left = deadline.saturating_duration_since(Instant::now());
@@ -648,7 +648,7 @@ impl Driven {
         }
     }
 
-    async fn turn(&mut self, text: &str) -> TurnEnd {
+    pub(crate) async fn turn(&mut self, text: &str) -> TurnEnd {
         let n = self.ends.len();
         self.send(text);
         self.until("the end of the turn", |a| a.ends.len() > n)
@@ -657,7 +657,7 @@ impl Driven {
     }
 
     /// What the fake was told and said.
-    fn logged(&self) -> Vec<Value> {
+    pub(crate) fn logged(&self) -> Vec<Value> {
         std::fs::read_to_string(&self.log)
             .unwrap_or_default()
             .lines()
@@ -665,7 +665,7 @@ impl Driven {
             .collect()
     }
 
-    async fn stop(&mut self) {
+    pub(crate) async fn stop(&mut self) {
         if let Some(p) = self.rt.detach() {
             p.close_input();
             if !p.wait_exit(Duration::from_secs(10)).await {

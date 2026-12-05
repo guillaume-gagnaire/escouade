@@ -149,7 +149,7 @@ checksum = "92773504d58c093f6de2459af4af33faa518c13451eb8f2b5698ed3d36e7c813"
 
 [[package]]
 name = "escouade-acp"
-version = "0.1.7"
+version = "0.1.8"
 dependencies = [
  "base64 0.22.1",
  "dunce",
@@ -304,6 +304,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "escouade-plugin-grok"
+version = "2.3.0"
+dependencies = [
+ "escouade-acp",
+ "escouade-plugin-protocol",
+ "serde_json",
+]
+
+[[package]]
 name = "escouade-plugin-groq"
 version = "2.2.3"
 dependencies = [
@@ -391,7 +400,7 @@ dependencies = [
 
 [[package]]
 name = "escouade-plugin-protocol"
-version = "0.1.7"
+version = "0.1.8"
 dependencies = [
  "serde",
  "serde_json",
