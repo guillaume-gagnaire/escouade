@@ -4,7 +4,12 @@
 // read before tungstenite, BC-1), a WebSocket's request of `/` a 404, and the API is still there for its clients.
 
 import net from 'node:net';
-import { asidePage, expect, test } from './harness';
+import { asidePage, browserDevice, expect, pair, test } from './harness';
+
+// Firefox delays a WebSocket after a refused one to the same host and port (up to a minute): without it, the 21 of the
+// test below reach the server in a few seconds, as in Chromium. Set for the whole file (Playwright forces a new worker
+// for it); no test here needs the links' host of the configuration's launch options.
+test.use({ launchOptions: { firefoxUserPrefs: { 'network.websocket.delay-failed-reconnects': false } } });
 
 /** The status line the server answers to `request`, sent raw to its port (empty when it answers nothing). */
 function rawAnswer(port: number, request: string): Promise<string> {
@@ -55,6 +60,41 @@ test('a page of another port opening the server’s WebSocket is refused', async
   } finally {
     await aside.close();
   }
+});
+
+// BC9-04 (ESC-74): through the forward (a tunnel's one source), a page of another port that opens 21 WebSockets of the
+// server, each refused for its Origin, and as many requests of the page, once shut the pairing of the true page for the
+// minute (« Trop d'essais faux depuis cette adresse »). A refusal of Origin guesses no secret: the pairing passes.
+test.describe('the refusals of a page of another port', () => {
+  test('21 WebSockets of a page of another port never shut the pairing of the page', async ({ page, space }) => {
+    const port = new URL(space.url).port;
+    const aside = await asidePage(`<!doctype html><title>Autre port</title><script>
+      window.result = (async () => {
+        const said = [];
+        for (let i = 0; i < 21; i++) {
+          said.push(await new Promise((done) => {
+            const ws = new WebSocket(${JSON.stringify(`ws://127.0.0.1:${port}/remote`)});
+            ws.onopen = () => { ws.close(); done('open'); };
+            ws.onclose = () => done('refused');
+          }));
+          // A request of the page from this origin too: refused for its Origin.
+          said.push(await fetch(${JSON.stringify(`http://127.0.0.1:${port}/`)}).then(() => 'answered', () => 'refused'));
+        }
+        return said;
+      })();
+    </script>`);
+    try {
+      await page.goto(aside.url);
+      const said: string[] = await page.evaluate(() => (window as unknown as { result: Promise<string[]> }).result);
+      expect(said).toHaveLength(42);
+      expect(said.every((s) => s === 'refused')).toBe(true);
+      // The true page pairs, in the same minute and from the same source (the forward).
+      await pair(page, space);
+      expect(browserDevice(space).name).toBe('Navigateur de test');
+    } finally {
+      await aside.close();
+    }
+  });
 });
 
 test.describe('the browser turned off', () => {

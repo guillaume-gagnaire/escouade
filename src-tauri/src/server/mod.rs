@@ -1691,8 +1691,8 @@ fn health(args: &Args) -> Result<()> {
         ));
     };
     status::healthy(&s, crate::model::now_ms(), status::alive).map_err(|e| anyhow!(e))?;
-    // On a socket (ESC-706): it is still there, a socket. Nothing connects to it: the server would count an empty
-    // connection as a failed handshake of this machine.
+    // On a socket (ESC-706): it is still there, a socket. Nothing connects to it: the server would log an empty
+    // connection as a refused one.
     if let Some(path) = &s.socket {
         status::socket_there(std::path::Path::new(path)).map_err(|e| anyhow!(e))?;
     }

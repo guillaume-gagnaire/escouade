@@ -82,7 +82,9 @@ pub struct Limits {
     /// The connections whose handshake is under way at once: past them, the oldest is let go.
     pub pending: usize,
     /// The failed handshakes of one source (its address, the tunnel's peer) in a minute, past which its pairing codes
-    /// are refused unread for the rest of it.
+    /// are refused unread for the rest of it. Only a failure that guesses a secret counts (a wrong code, proof or token,
+    /// a key that is none): a refusal of `Origin`, of `Host`, of form or of method is said in the log and counts for
+    /// nothing (BC9-04).
     pub failures_per_minute: usize,
     /// The calls of one connection waiting for their answer at once.
     pub in_flight: usize,
@@ -311,7 +313,7 @@ pub struct RemoteApi {
     live: Mutex<HashMap<u64, Arc<Conn>>>,
     /// The handshakes under way, oldest first: each its number and what lets it go.
     pending: Mutex<VecDeque<(u64, Arc<Notify>)>>,
-    /// The failed handshakes of the last minute, by source.
+    /// The failed handshakes of the last minute that guessed a secret, by source.
     failures: Mutex<HashMap<String, VecDeque<Instant>>>,
     /// The wrong pairing codes of the last minute, from all sources elsewhere than this machine.
     wrong_codes: Mutex<VecDeque<Instant>>,
@@ -922,7 +924,10 @@ impl RemoteApi {
         times.len() >= self.limits.failures_per_minute
     }
 
-    /// A failed handshake of `source`.
+    /// A failed handshake of `source` that guessed a secret: a wrong pairing code, a wrong proof, a wrong token, a key
+    /// that is none (a phone's or a browser's). Never a refusal of `Origin`, of `Host`, of form or of method, which
+    /// guesses nothing: through `ssh -L` every connection has one source, and a page of another origin in the same
+    /// browser would shut the pairing of the true one by its refused WebSockets (BC9-04). Those are said in the log.
     fn failed(&self, source: &Source) {
         let now = Instant::now();
         let mut failures = self.failures.lock();
@@ -1044,9 +1049,9 @@ impl RemoteApi {
         self.pending.lock().retain(|(n, _)| *n != id);
     }
 
-    /// A request of the browser's page (BC-1), no WebSocket: `GET` or `HEAD`, the names of [`names`] (a refusal counts
-    /// as a failed handshake of its source), a `Host` of a strict form; then the page's answer, and the connection
-    /// closed.
+    /// A request of the browser's page (BC-1), no WebSocket: `GET` or `HEAD`, the names of [`names`], a `Host` of a
+    /// strict form; then the page's answer, and the connection closed. A refusal is said in the log and guesses no
+    /// secret: it never counts as a failed handshake of its source (BC9-04).
     async fn page_request(
         &self,
         stream: Box<dyn Io>,
@@ -1058,8 +1063,7 @@ impl RemoteApi {
     ) {
         let (answer, head_only) = match request_of(head) {
             Err(why) => {
-                self.failed(&source);
-                log::warn!("remote API: refused a request of the page: {why}");
+                log::warn!("remote API: refused a request of the page from {source}: {why}");
                 (Page::refusal(400, "bad request", ""), false)
             }
             Ok(req) => {
@@ -1084,13 +1088,11 @@ impl RemoteApi {
                     a.headers.push(("Allow", "GET, HEAD".into()));
                     a
                 } else if let Err((status, why)) = names(&req, hosts, Way::Loopback, true) {
-                    self.failed(&source);
-                    log::warn!("remote API: refused a request of the page: {why}");
+                    log::warn!("remote API: refused a request of the page from {source}: {why}");
                     Page::refusal(status.as_u16(), status.canonical_reason().unwrap_or(""), "")
                 } else if !page_host(host) {
-                    self.failed(&source);
                     log::warn!(
-                        "remote API: refused a request of the page: a Host of another form ({})",
+                        "remote API: refused a request of the page from {source}: a Host of another form ({})",
                         shown(host)
                     );
                     Page::refusal(400, "bad request", "")
@@ -1227,13 +1229,14 @@ impl RemoteApi {
                         return;
                     }
                     Ok(Ok(None)) => {
-                        self.failed(&source);
+                        log::warn!(
+                            "remote API: refused a request from {source}: its head too large"
+                        );
                         let answer = Page::refusal(431, "request head too large", "");
                         write_answer(stream, answer.bytes(false)).await;
                         return;
                     }
                     Ok(Err(_)) | Err(_) => {
-                        self.failed(&source);
                         log::debug!("remote API: no request in time, or cut before it");
                         return;
                     }
@@ -1277,8 +1280,9 @@ impl RemoteApi {
         };
         let ws = match opened {
             Ok(Ok(ws)) => ws,
+            // Refused before the WebSocket (`Origin`, `Host`, form: said by `guard` in the log), or no WebSocket at all:
+            // no secret guessed, nothing counted (BC9-04).
             Ok(Err(e)) => {
-                self.failed(&source);
                 if through {
                     // Said in the log of a server: what the trial in 4G looks for (a page opened in the tunnel).
                     log::info!("remote API: a connection through the phone's tunnel or Tailscale that is no WebSocket ({e})");
@@ -1288,7 +1292,6 @@ impl RemoteApi {
                 return;
             }
             Err(_) => {
-                self.failed(&source);
                 log::debug!("remote API: the WebSocket did not open in time");
                 return;
             }
@@ -1583,7 +1586,10 @@ impl RemoteApi {
                     return;
                 }
                 _ => {
-                    self.failed(&source);
+                    // A first message of another form: no secret guessed, nothing counted (BC9-04).
+                    log::warn!(
+                        "remote API: refused a handshake from {source}: a first message of another form"
+                    );
                     send_all(
                         &mut sink,
                         refuse(codes::HANDSHAKE, handshake_text(), None, None),
@@ -1593,7 +1599,9 @@ impl RemoteApi {
                 }
             },
             _ => {
-                self.failed(&source);
+                log::warn!(
+                    "remote API: refused a handshake from {source}: no first message of text"
+                );
                 send_all(
                     &mut sink,
                     refuse(codes::HANDSHAKE, handshake_text(), None, None),

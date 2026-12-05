@@ -554,7 +554,7 @@ impl Tunnel {
 
     /// Waits until the forward listens, as `ssh` says (or, an `ssh` that does not say it, authenticated a while ago and
     /// still there: with `ExitOnForwardFailure`, it would have ended if the forward did not listen). Nothing is
-    /// connected to it: the server would count an empty connection as a failed handshake.
+    /// connected to it: the server would log an empty connection as a refused one.
     pub async fn ready(&self, wait: Duration) -> Result<(), Failure> {
         let deadline = tokio::time::Instant::now() + wait;
         let mut authenticated_at: Option<tokio::time::Instant> = None;

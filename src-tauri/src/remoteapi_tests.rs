@@ -4202,6 +4202,68 @@ async fn a_browser_s_proof_is_bound_to_the_origin_it_was_paired_from() {
     assert!(matches!(a, ToClient::Welcome { .. }), "{a:?}");
 }
 
+// ---------- BC9-04, revue de sécurité (ESC-720, ESC-74) ----------
+
+/// BC9-04: through `ssh -L` every connection has one source (the loopback of sshd). A page of another origin in the
+/// same browser once opened 21 WebSockets to the page's port, refused for their `Origin`, and each counted as a
+/// failed handshake: the pairing from the true page said « wait » for the rest of the minute. A refusal of `Origin`,
+/// of `Host`, of form or of method guesses no secret: it is said in the log and counts for nothing; the pairing from
+/// the page passes. Wrong codes are still bounded: past them, the right code is refused unread.
+#[tokio::test(flavor = "multi_thread")]
+async fn refusals_that_guess_no_secret_never_shut_the_pairing() {
+    let (_dir, h, api, _token) = browser_api("remote-bc9-04", Default::default()).await;
+    let past = crate::remoteapi::server::Limits::default().failures_per_minute + 1;
+    for _ in 0..past {
+        // Another port of the loopback: the page next door.
+        let refused = handed(
+            &api,
+            Via::Loopback,
+            ip("127.0.0.1"),
+            PAGE_HOST,
+            &[("origin", "http://127.0.0.1:5173")],
+        )
+        .await
+        .err();
+        assert_eq!(refused.as_deref(), Some("HTTP 403"));
+        // A request of the page with a `Host` of elsewhere (DNS rebinding), of another form, not a request at all,
+        // another method.
+        for (request, status) in [
+            ("GET / HTTP/1.1\r\nHost: evil.example:8765\r\n\r\n", 403),
+            ("GET / HTTP/1.1\r\nHost: 127.0.0.1:8765:1\r\n\r\n", 400),
+            ("NOT A REQUEST\r\n\r\n", 400),
+            ("POST / HTTP/1.1\r\nHost: 127.0.0.1:8765\r\n\r\n", 405),
+        ] {
+            let a = raw_answer(&api, Via::Loopback, request).await;
+            assert_eq!(a.map(|a| a.status), Some(status), "{request}");
+        }
+        // The WebSocket of the page, opened, then a first message that is no handshake.
+        let mut ws = page_ws(&api, PAGE_ORIGIN, &[]).await;
+        ws.send(Message::text("{\"type\":\"nothing\"}"))
+            .await
+            .unwrap();
+        let _ = tokio::time::timeout(Duration::from_secs(30), ws.next()).await;
+    }
+    // The pairing from the page passes.
+    let key = TestKey::new();
+    paired_browser(&api, &h, &key).await;
+
+    // Wrong codes, as before: past them, the right code is refused unread, and still waits.
+    let code = remoteapi::pairing::create(&h.core.data, crate::model::now_ms()).unwrap();
+    for _ in 0..past {
+        let mut ws = page_ws(&api, PAGE_ORIGIN, &[]).await;
+        let a = answer(
+            &mut ws,
+            &browser_pair(wrong_for(&code.text), &TestKey::new()),
+        )
+        .await;
+        assert_eq!(code_of(&a), Some(codes::PAIRING), "{a:?}");
+    }
+    let mut ws = page_ws(&api, PAGE_ORIGIN, &[]).await;
+    let a = answer(&mut ws, &browser_pair(&code.text, &TestKey::new())).await;
+    assert_eq!(reason_of(&a), Some("wait"), "{a:?}");
+    assert!(remoteapi::pairing::waiting_until(&h.core.data, crate::model::now_ms()).is_some());
+}
+
 /// A revoked browser's trace is hashed in a domain no token reaches: a `hello` with `browser-device:<id>` as its token
 /// reads nothing of it; the device's own `prove` still says it was revoked.
 #[tokio::test(flavor = "multi_thread")]
