@@ -1,6 +1,6 @@
 [package]
 name = "escouade-voice"
-version = "0.1.0"
+version = "0.1.1"
 description = "Escouade's voice services on line (OpenAI, Groq, Mistral, ElevenLabs, Deepgram): the dictation, the live transcription and the reading, as a plugin in WASM serves them"
 authors = ["Guillaume Gagnaire"]
 license = "MIT"
@@ -10,7 +10,7 @@ documentation = "https://docs.rs/escouade-voice"
 readme = "README.md"
 keywords = ["escouade","voice","transcription","wasm","websocket"]
 categories = ["multimedia::audio","api-bindings","wasm"]
-include = ["src/**/*.rs", "Cargo.toml", "README.md", "LICENSE"]
+include = ["src/**/*.rs", "Cargo.toml", "README.md", "CHANGELOG.md", "LICENSE"]
 edition = "2021"
 rust-version = "1.88"
 workspace = "../../src-tauri"
@@ -23,7 +23,8 @@ workspace = "../../src-tauri"
 escouade-plugin-kit = { path = "../escouade-plugin-kit", version = "0.1.1" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-base64 = "0.22"
+base64 = "0.23"
+# Not 0.13: its parking_lot_core 0.10 takes libc on WASI too, whose build.rs is not on the list escouade-plugin build admits (rust_native.json, docs/PLUGINS-DESIGN.md §8.5.4). ESC-45.
 parking_lot = "0.12"
 
 # docs.rs builds the two targets a plugin compiles for.

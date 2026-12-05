@@ -384,9 +384,19 @@ fn files_under(dir: &Path, rest: &str, out: &mut Vec<String>) -> std::io::Result
 /// The SHA-256 of a file, read in pieces.
 fn sum_of(path: &Path) -> std::io::Result<String> {
     use sha2::Digest;
+    use std::io::Read;
     let mut file = std::fs::File::open(path)?;
     let mut hash = sha2::Sha256::new();
-    std::io::copy(&mut file, &mut hash)?;
+    // sha2 0.11 is no longer an `io::Write`: the file goes in by blocks.
+    let mut block = vec![0u8; 64 * 1024];
+    loop {
+        match file.read(&mut block) {
+            Ok(0) => break,
+            Ok(n) => hash.update(&block[..n]),
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
+            Err(e) => return Err(e),
+        }
+    }
     Ok(hash.finalize().iter().map(|b| format!("{b:02x}")).collect())
 }
 

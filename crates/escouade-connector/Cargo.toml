@@ -29,7 +29,7 @@ zeroize = "1"
 thiserror = "2"
 # Its update (RP-6, § 4.7): the releases' files signed by the key of the app's updater (minisign), as escouade-server's.
 minisign-verify = "0.3"
-base64 = "0.22"
+base64 = "0.23"
 semver = "1"
 flate2 = "1"
 tar = { version = "0.4", default-features = false }

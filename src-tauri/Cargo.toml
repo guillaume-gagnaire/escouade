@@ -89,8 +89,8 @@ chrono = { version = "0.4", features = ["serde"] }
 croner = { version = "4", default-features = false, features = ["chrono"] }
 dirs = "7"
 portable-pty = "0.9"
-notify = "8"
-rusqlite = { version = "0.41", features = ["bundled"] }
+notify = "9"
+rusqlite = { version = "0.43", features = ["bundled"] }
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "rustls-tls-native-roots", "json"] }
 base64 = "0.23"
 # escouade-server update (ESC-515): the archive of a release, its signature checked with the updater's key (its gzip by

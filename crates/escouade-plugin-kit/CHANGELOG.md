@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.6
+
+- Takes base64 0.23 (ESC-45). It stays on parking_lot 0.12: the 0.13 takes libc on WASI, whose build script `escouade-plugin build` refuses. Its API and its `rust-version` (1.88) do not change.
+
 ## 0.1.5
 
 The kit of Escouade 2.3, on escouade-plugin-protocol 0.1.6: what came after the 0.1.4 published from Escouade 2.2.5, which it keeps whole. Its changes were written for a 0.1.3 and a 0.1.4 of the 2.3 that were never published.

@@ -10,7 +10,7 @@ documentation = "https://docs.rs/escouade-acp"
 readme = "README.md"
 keywords = ["escouade","acp","agent","wasm","json-rpc"]
 categories = ["development-tools","api-bindings","wasm"]
-include = ["src/**/*.rs", "Cargo.toml", "README.md", "LICENSE"]
+include = ["src/**/*.rs", "Cargo.toml", "README.md", "CHANGELOG.md", "LICENSE"]
 edition = "2021"
 rust-version = "1.88"
 workspace = "../../src-tauri"
@@ -28,7 +28,7 @@ dunce = "1"
 
 # What the host gives of a file that is not UTF-8 (`fs/read`).
 [target.'cfg(target_family = "wasm")'.dependencies]
-base64 = "0.22"
+base64 = "0.23"
 
 # docs.rs builds the two targets a plugin compiles for.
 [package.metadata.docs.rs]

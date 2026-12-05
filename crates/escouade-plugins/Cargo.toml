@@ -39,7 +39,7 @@ anyhow = "1"
 parking_lot = "0.13"
 uuid = { version = "1", features = ["v4"] }
 chrono = { version = "0.4", features = ["serde"] }
-notify = "8"
+notify = "9"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "rustls-tls-native-roots", "json"] }
 base64 = "0.23"
 log = "0.4"

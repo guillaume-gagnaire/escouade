@@ -6,6 +6,7 @@ To write an entry: one or two short sentences, for a human reader. What they can
 
 ## [Unreleased]
 
+- The app’s and the plugins’ Rust dependencies are updated (notify, rusqlite, tokenizers, espeak-ng, sha2, base64, parking_lot, dirs), with nothing to see.
 - Grok Build, SpaceXAI’s `grok` CLI that follows Cursor CLI, becomes a harness of Escouade through its plugin: its agents sign in with the chosen account, get Escouade’s MCP server, follow the four modes and the effort, and Grok can write the texts. Its agents carry neither its automatic update nor the MCP servers and hooks written for Claude Code and Cursor.
 - Server mode: no more terminal after the setup. From your computer, the server space’s Settings show its state and log, create a code for a new device and remove a device, each gesture confirmed and logged. When a new image is out, Escouade gives the gesture that takes it: Coolify’s button, or `docker compose pull && docker compose up -d`.
 - Plugins run on wasmtime 51.0.1, with its security fixes, those published on December 4 included; their limits and sandbox are unchanged, and their precompiled modules are made again once after the update.
