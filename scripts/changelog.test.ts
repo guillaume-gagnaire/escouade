@@ -112,7 +112,9 @@ describe('the two changelogs', () => {
     const since = fr.slice(0, fr.indexOf('1.8.2') + 1);
     expect(since.length).toBeGreaterThan(0);
     expect(since.filter((v) => !en.includes(v))).toEqual([]);
-    for (const v of since) expect(releaseNotes(changelogText(ROOT, 'en'), v, '')).not.toBe('');
+    // What is not out yet is empty right after a version (scripts/version.mjs): its parity is checked below, entry
+    // by entry.
+    for (const v of since.filter((v) => v !== 'Unreleased')) expect(releaseNotes(changelogText(ROOT, 'en'), v, '')).not.toBe('');
   });
 
   // ESC-69: a beta has its own section (scripts/version.mjs), in both languages, until its version gathers them.
