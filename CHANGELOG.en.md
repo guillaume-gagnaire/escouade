@@ -4,7 +4,7 @@ Escouade's visible changes, version by version, in English. The notes of each Gi
 
 To write an entry: one or two short sentences, for a human reader. What they can now see or do, and why it helps; the details (edge cases, settings, file names, tools, ticket numbers) go in the documentation, not here. Each entry of CHANGELOG.md has its English one here, under the same version and the same heading (`## [Unreleased]` for `## [Non publié]`).
 
-## [Unreleased]
+## [2.2.24] — 2026-12-05
 
 - Security: plugins run on wasmtime 50.0.4, which fixes the advisories published on December 4 (RUSTSEC-2026-0633 to 0642: memory, compiler, Spectre, stack); their precompiled modules are made again once after the update.
 
