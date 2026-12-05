@@ -4,9 +4,11 @@
 //! window is made and brought forward as usual.
 //!
 //! Every window goes through here: the main window, the spaces' and servers' windows, the windows a page or a browser
-//! opens, the probes'. `window_guard` (the tests below) fails on a `WebviewWindowBuilder::new`, a `.focused(true)`, a
+//! opens, the probes', and the webviews put in a window (the pages of the browsers and of the agents). `window_guard`
+//! (the tests below) fails on a `WebviewWindowBuilder::new`, a `WebviewBuilder::new`, a `.focused(true)`, a
 //! `set_focus()` or a `SetForegroundWindow` anywhere else.
 
+use tauri::webview::WebviewBuilder;
 use tauri::{Manager, Runtime, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
 /// Whether the app's windows are kept out of sight (`paths::hidden_window`).
@@ -21,6 +23,13 @@ pub fn builder<'a, R: Runtime, M: Manager<R>>(
     url: WebviewUrl,
 ) -> WebviewWindowBuilder<'a, R, M> {
     WebviewWindowBuilder::new(manager, label, url)
+}
+
+/// A webview to put in a window (a browser's page, an agent's page): `label`, its page at `url`. Out of sight
+/// ([`hidden`]), never focused: wry moves the focus into a webview as it is made (Tauri's default), and Windows then
+/// activates its window and brings it to the front (ESC-72).
+pub fn webview<R: Runtime>(label: impl Into<String>, url: WebviewUrl) -> WebviewBuilder<R> {
+    WebviewBuilder::new(label, url).focused(!hidden())
 }
 
 /// Makes the window of `builder`. Out of sight ([`hidden`]), it is born hidden and unfocused (its WebView too: wry
@@ -99,8 +108,9 @@ mod tests {
     }
 
     /// What makes a window or takes the focus, anywhere but here: each must go through this module.
-    const FORBIDDEN: [&str; 5] = [
+    const FORBIDDEN: [&str; 6] = [
         "WebviewWindowBuilder::new",
+        "WebviewBuilder::new",
         "WindowBuilder::new",
         ".focused(true)",
         "set_focus()",
@@ -165,6 +175,7 @@ mod tests {
                    b = b.focused(true); // focused\n\
                    b = b.focused(false);\n\
                    unsafe { SetForegroundWindow(h) };\n\
+                   let v = tauri::webview::WebviewBuilder::new(\"p\", url);\n\
                    #[cfg(test)]\n\
                    mod tests {\n\
                    let _ = w.set_focus();\n\
@@ -174,7 +185,8 @@ mod tests {
             [
                 (1, "WebviewWindowBuilder::new"),
                 (3, ".focused(true)"),
-                (5, "SetForegroundWindow")
+                (5, "SetForegroundWindow"),
+                (6, "WebviewBuilder::new")
             ]
         );
         assert_eq!(
@@ -208,7 +220,7 @@ mod tests {
             wrong.is_empty(),
             "A window is made or brought forward outside src-tauri/src/appwindow.rs (ESC-41): the end-to-end tests \
              would show it on the user's screen and take their keyboard. Make it with `appwindow::builder` and \
-             `appwindow::build`, bring it forward with `appwindow::front` (which keep it out of sight under \
+             `appwindow::build` (a webview put in a window with `appwindow::webview`), bring it forward with `appwindow::front` (which keep it out of sight under \
              ESCOUADE_HIDDEN_WINDOW); never `.focused(true)` nor `SetForegroundWindow`.\n{}",
             wrong.join("\n")
         );

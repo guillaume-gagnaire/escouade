@@ -1424,13 +1424,15 @@ fn say_status(p: &Path, said: &serde_json::Value) {
     }
 }
 
-/// `escouade-server` on `data`, on a Unix socket of `dir` (Unix), else on a free port that plays it (Windows): its
-/// socket's path, the port that plays it (0 on Unix), and what stops it.
+/// `escouade-server` on `data`, on a Unix socket of a short folder `name` (Unix: `paths::socket_test_dir`), else on a
+/// free port that plays it (Windows): its socket's path, the port that plays it (0 on Unix), and what stops it.
 async fn started_on_a_socket(
     data: DataDir,
-    dir: &Path,
+    name: &str,
 ) -> (String, u16, tokio::sync::oneshot::Sender<()>) {
-    let path = dir.join("run").join("server.sock");
+    let path = crate::paths::socket_test_dir(name)
+        .join("run")
+        .join("server.sock");
     let endpoint = if cfg!(unix) {
         server::Endpoint {
             socket: Some(path.clone()),
@@ -1474,7 +1476,7 @@ async fn the_client_reads_the_socket_by_ssh_tunnels_to_it_keeps_it_and_a_refused
     let root = crate::paths::test_dir("servers-socket");
     let data = DataDir::new(root.join("server-data"));
     data.ensure().unwrap();
-    let (socket, played_by, _stop) = started_on_a_socket(data.clone(), &root).await;
+    let (socket, played_by, _stop) = started_on_a_socket(data.clone(), "servers-sock").await;
     let program = status_program("servers-socket-prog", &socket);
     let dir = root.join("ssh");
     std::fs::create_dir_all(&dir).unwrap();

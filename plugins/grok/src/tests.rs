@@ -28,12 +28,19 @@ fn its_manifest_declares_grok_on_the_client_signed_in_by_authenticate() {
     assert_eq!(grok.update_command.as_deref(), Some("grok update"));
     let acp = grok.acp.as_ref().expect("its acp object");
     assert_eq!(acp.args, ["agent", "stdio", "--no-auto-update"]);
-    assert!(acp.extensions.is_empty(), "the generic client: no extension of Grok's is known yet (GB-7)");
+    assert!(
+        acp.extensions.is_empty(),
+        "the generic client: no extension of Grok's is known yet (GB-7)"
+    );
     let auth = acp.authenticate.as_ref().expect("it asks to be signed in");
     assert!(auth.wanted());
     assert_eq!(auth.order(), ["xai.api_key", "cached_token"]);
     // Escouade's four modes, each on one of Grok's.
-    let modes: Vec<(&str, &str)> = acp.modes.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect();
+    let modes: Vec<(&str, &str)> = acp
+        .modes
+        .iter()
+        .map(|(k, v)| (k.as_str(), v.as_str()))
+        .collect();
     assert_eq!(
         modes,
         [
@@ -48,7 +55,8 @@ fn its_manifest_declares_grok_on_the_client_signed_in_by_authenticate() {
 }
 
 #[test]
-fn its_launch_turns_off_its_own_update_and_what_it_reads_of_claude_code_and_cursor_and_declares_it() {
+fn its_launch_turns_off_its_own_update_and_what_it_reads_of_claude_code_and_cursor_and_declares_it()
+{
     let m: serde_json::Value = serde_json::from_str(MANIFEST).unwrap();
     let declared: Vec<&str> = m["permissions"]["env"]
         .as_array()
@@ -77,23 +85,57 @@ fn a_text_goes_by_p_on_its_input_with_no_tool_but_reading() {
     let l = oneshot::launch(&params("light", "grok-build"), "fr").unwrap();
     assert_eq!(
         l.args,
-        ["--no-auto-update", "--output-format", "json", "--permission-mode", "dontAsk", "-m", "grok-build", "-p"]
+        [
+            "--no-auto-update",
+            "--output-format",
+            "json",
+            "--permission-mode",
+            "dontAsk",
+            "-m",
+            "grok-build",
+            "-p"
+        ]
     );
     let input = l.input.as_deref().unwrap();
-    assert!(input.starts_with("<instructions>\nRéponds en une ligne.\n</instructions>"), "{input}");
+    assert!(
+        input.starts_with("<instructions>\nRéponds en une ligne.\n</instructions>"),
+        "{input}"
+    );
     assert!(input.ends_with("Un nom pour cet agent ?"));
-    assert!(l.env.iter().any(|v| v.name == "GROK_DISABLE_AUTOUPDATER" && v.value == "1"));
-    assert!(l.env.iter().any(|v| v.name == "GROK_CLAUDE_MCPS_ENABLED" && v.value == "0"));
+    assert!(l
+        .env
+        .iter()
+        .any(|v| v.name == "GROK_DISABLE_AUTOUPDATER" && v.value == "1"));
+    assert!(l
+        .env
+        .iter()
+        .any(|v| v.name == "GROK_CLAUDE_MCPS_ENABLED" && v.value == "0"));
     // The account's variables are the core's: never a value of the plugin's.
-    assert!(!l.env.iter().any(|v| v.name == "GROK_HOME" || v.name == "XAI_API_KEY"));
+    assert!(!l
+        .env
+        .iter()
+        .any(|v| v.name == "GROK_HOME" || v.name == "XAI_API_KEY"));
     let r = oneshot::launch(&params("reading", ""), "fr").unwrap();
     assert_eq!(
         r.args,
-        ["--no-auto-update", "--output-format", "json", "--permission-mode", "dontAsk", "--allow", "Read", "-p"]
+        [
+            "--no-auto-update",
+            "--output-format",
+            "json",
+            "--permission-mode",
+            "dontAsk",
+            "--allow",
+            "Read",
+            "-p"
+        ]
     );
     // A model that would be an option is left out.
     let odd = oneshot::launch(&params("light", "--always-approve"), "fr").unwrap();
-    assert!(!odd.args.iter().any(|a| a == "--always-approve"), "{:?}", odd.args);
+    assert!(
+        !odd.args.iter().any(|a| a == "--always-approve"),
+        "{:?}",
+        odd.args
+    );
     assert!(oneshot::launch(&params("given", ""), "fr").is_err());
 }
 
@@ -104,18 +146,33 @@ fn its_answer_is_the_text_of_its_json_object() {
         stderr: stderr.into(),
         code: Some(0),
     };
-    let said = json!({ "text": "  grok-agent \n", "sessionId": "s-1", "stopReason": "end_turn" }).to_string();
-    assert_eq!(oneshot::read(&out(&said, ""), "fr").unwrap().text, "grok-agent");
+    let said = json!({ "text": "  grok-agent \n", "sessionId": "s-1", "stopReason": "end_turn" })
+        .to_string();
+    assert_eq!(
+        oneshot::read(&out(&said, ""), "fr").unwrap().text,
+        "grok-agent"
+    );
     // Lines before it (a notice) do not hide it.
     let noisy = format!("Checking for updates… skipped\n{said}\n");
-    assert_eq!(oneshot::read(&out(&noisy, ""), "fr").unwrap().text, "grok-agent");
+    assert_eq!(
+        oneshot::read(&out(&noisy, ""), "fr").unwrap().text,
+        "grok-agent"
+    );
     let e = oneshot::read(&out("", "Error: not signed in\n"), "fr").unwrap_err();
     assert_eq!(e, "Error: not signed in");
-    assert_eq!(oneshot::read(&out("", ""), "en").unwrap_err(), "Grok Build gave no answer");
+    assert_eq!(
+        oneshot::read(&out("", ""), "en").unwrap_err(),
+        "Grok Build gave no answer"
+    );
     let failed = json!({ "error": { "message": "quota exceeded" } }).to_string();
-    assert_eq!(oneshot::read(&out(&failed, ""), "fr").unwrap_err(), "quota exceeded");
+    assert_eq!(
+        oneshot::read(&out(&failed, ""), "fr").unwrap_err(),
+        "quota exceeded"
+    );
     let empty = json!({ "text": "", "stopReason": "refusal" }).to_string();
-    assert!(oneshot::read(&out(&empty, ""), "fr").unwrap_err().contains("refusal"));
+    assert!(oneshot::read(&out(&empty, ""), "fr")
+        .unwrap_err()
+        .contains("refusal"));
 }
 
 #[test]

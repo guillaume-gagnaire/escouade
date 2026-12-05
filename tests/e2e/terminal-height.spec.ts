@@ -70,6 +70,14 @@ test('a new agent in the Claude Code view starts at the size of its box, with no
     await new Promise((r) => setTimeout(r, 4000));
     await route.continue().catch(() => {});
   });
+  // The band « Nouveau dans la 2.3 » seen already: it would come over the box a moment after the agent starts (its
+  // project the first one), and its box shrink, as any window's would (ESC-72). The size at the start is this test's.
+  await page.evaluate(() =>
+    (window as unknown as { __TAURI_INTERNALS__: { invoke: (c: string, a: unknown) => Promise<unknown> } }).__TAURI_INTERNALS__.invoke(
+      'discover_act',
+      { act: { kind: 'bandSeen' }, microphones: null },
+    ),
+  );
   await addProject(page, app.repo);
   await expect(page.locator('main [data-pastes="images"] .xterm')).toBeVisible({ timeout: 20_000 });
 

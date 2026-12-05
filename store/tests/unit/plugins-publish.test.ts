@@ -40,14 +40,14 @@ const manifest = (id: string, version: string, store: unknown = { categories: ['
   });
 
 describe('the folders of this repository', () => {
-  it('goes through the 23 modules, and the run.js and declarative plugins beside them, none left at 0.0.0', () => {
+  it('goes through the 24 modules, and the run.js and declarative plugins beside them, none left at 0.0.0', () => {
     const repo = resolve(here, '../../..');
     const all = firstHand(repo);
     const kind = (short: string) =>
       Object.keys(
         (JSON.parse(readFileSync(join(repo, 'plugins', short, 'escouade-plugin.json'), 'utf8')) as { run?: object }).run ?? {},
       )[0];
-    expect(all.filter((p) => kind(p.short) === 'wasm')).toHaveLength(23);
+    expect(all.filter((p) => kind(p.short) === 'wasm')).toHaveLength(24);
     expect(all.filter((p) => kind(p.short) !== 'wasm').map((p) => p.short)).toEqual([
       'discord',
       'goose',

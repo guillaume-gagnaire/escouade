@@ -1183,6 +1183,32 @@ export async function addProject(
 }
 
 /**
+ * The work of the agent's turn, unfolded once the turn is done: its tools, reflections and the rows of its driving fold
+ * into the block « Travail » at the end of the turn (ESC-12), even while a test waits for them. Waits for that end (no
+ * block under way) and unfolds every folded block, until `rows` counts `count` when given (ESC-72).
+ */
+export async function unfoldWork(page: Page, until?: { rows: Locator; count: number }) {
+  const blocks = page.locator('main.conv:not(.subview) [data-testid="work-block"]');
+  const folded = blocks.locator('button.hd[aria-expanded="false"]');
+  await expect
+    .poll(
+      async () => {
+        const live = await blocks.and(page.locator('.live')).count();
+        for (let n = await folded.count(); n > 0; n--)
+          await folded
+            .first()
+            .click()
+            .catch(() => {});
+        const rows = until ? await until.rows.count() : 0;
+        const done = live === 0 && (await folded.count()) === 0 && (!until || rows === until.count);
+        return done ? 'unfolded' : `${live} block(s) under way, ${rows} row(s)`;
+      },
+      { timeout: 30_000 },
+    )
+    .toBe('unfolded');
+}
+
+/**
  * Lancement and Terminaux, folded to their header in a short window (choice 9 of the 2.0 design; the runner's screen is
  * 768 px tall): unfolded by their title, for a test that uses their rows. Nothing to do in a taller window.
  */

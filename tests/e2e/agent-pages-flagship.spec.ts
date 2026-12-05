@@ -10,7 +10,7 @@
 // At 1440 × 900 and 1024 × 728 (and at the CI's 1028 × 779 by ESCOUADE_E2E_VIEWPORT).
 import fs from 'node:fs';
 import type { Page } from '@playwright/test';
-import { addProject, expect, send, test, unfoldSections, type App } from './fixture';
+import { addProject, expect, send, test, unfoldSections, unfoldWork, type App } from './fixture';
 import { nativeWheel } from './native-wheel';
 
 const SIZES = [
@@ -142,7 +142,8 @@ test.describe('the flagship case of an agent’s page, mode 1', () => {
       // drive_browser: it scrolls to the criteria, highlights the third, scrolls to the changes, under the user's eyes.
       await send(page, 'Montre-moi le critère qui coince [pilote p-1]');
       const rows = page.getByTestId('drive-row');
-      await expect(rows).toHaveCount(3, { timeout: 30_000 });
+      // Its rows in the turn's work, which folds once the turn is done (ESC-12).
+      await unfoldWork(page, { rows, count: 3 });
       await expect(rows.nth(2)).toHaveAttribute('data-step', '3', { timeout: 30_000 });
       await expect(rows.nth(1)).toContainText('Met en évidence');
       const driveBand = view.getByTestId('drive-band');

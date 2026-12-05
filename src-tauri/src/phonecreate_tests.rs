@@ -119,8 +119,16 @@ async fn a_clone_is_followed_its_steps_pushed_and_kept_then_its_project_made() {
     let pushed = pushed.lock().clone();
     assert_eq!(pushed.last().map(|j| j.state), Some(CloneState::Ready));
     assert!(pushed.windows(2).all(|w| w[0].percent <= w[1].percent));
-    // git said what it received.
-    assert!(end.received.is_some_and(|b| b > 0), "{end:?}");
+    // git's progress heard and read, pushed as it came. The bytes received only when git says them: git 2.56 (the
+    // runners of GitHub) says a quick local clone's « Receiving objects: 100% (22/22), done. » without them (ESC-72);
+    // their reading is tested in `clones::tests`.
+    assert!(
+        pushed
+            .iter()
+            .any(|j| crate::clones::parse(&j.line).is_some()),
+        "{pushed:?}"
+    );
+    assert!(end.received.is_none_or(|b| b > 0), "{end:?}");
     assert!(pushed.len() > 1, "{pushed:?}");
 
     // The same folder again: refused before git, nothing kept.

@@ -325,33 +325,44 @@ impl Core {
     }
 
     /// Tells the window to read the box again whenever a connector a project needs passes its 10 minutes cut, or comes
-    /// back: checked every 15 s while the server serves a private network.
+    /// back: checked every 15 s while the server serves a private network. One the box served cut is told when it comes
+    /// back, even if the watch never saw it cut (the window read it between two looks, ESC-72).
     pub(crate) fn watch_down_connectors(self: &Arc<Self>) {
         let weak = Arc::downgrade(self);
         tokio::spawn(async move {
-            let mut was: Vec<(String, u64, Vec<String>)> = Vec::new();
+            let mut was: Vec<Down> = Vec::new();
             loop {
                 tokio::time::sleep(std::time::Duration::from_secs(15)).await;
                 let Some(core) = weak.upgrade() else {
                     return;
                 };
-                let now: Vec<(String, u64, Vec<String>)> = core
+                let now: Vec<Down> = core
                     .down_connectors_now()
                     .into_iter()
                     .map(|d| (d.id, d.since, d.projects))
                     .collect();
-                if now != was {
-                    let projects: BTreeSet<String> = was
-                        .iter()
-                        .chain(now.iter())
-                        .flat_map(|(_, _, p)| p.iter().cloned())
-                        .collect();
-                    for p in projects {
-                        core.inbox_view_told(&p);
-                    }
-                    was = now;
+                let served = core.private_network.take_served();
+                for p in projects_to_tell(&was, &served, &now) {
+                    core.inbox_view_told(&p);
                 }
+                was = now;
             }
         });
     }
+}
+
+/// A connector cut as the watch compares it: its id, since when (ms), the projects that need it.
+pub(crate) type Down = (String, u64, Vec<String>);
+
+/// The projects whose box the watch tells to read again, from what it saw at its last look (`was`), what the box
+/// served meanwhile (`served`) and what is cut `now`: those of every connector cut or back since its last look, and
+/// those of a connector the box served that is no longer cut (a window shows it, the watch may never have seen it).
+pub(crate) fn projects_to_tell(was: &[Down], served: &[Down], now: &[Down]) -> BTreeSet<String> {
+    let changed = was != now;
+    was.iter()
+        .chain(now)
+        .filter(|_| changed)
+        .chain(served.iter().filter(|d| !now.contains(d)))
+        .flat_map(|(_, _, p)| p.iter().cloned())
+        .collect()
 }

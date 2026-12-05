@@ -12,7 +12,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
-import { addProject, expect, send, test, unfoldSections, windowScale } from './fixture';
+import { addProject, expect, send, test, unfoldSections, unfoldWork, windowScale } from './fixture';
 
 const SHOTS = process.env.ESCOUADE_E2E_SHOTS;
 const EXE = process.env.ESCOUADE_E2E_EXE ?? path.join(process.cwd(), 'src-tauri', 'target', 'debug', 'escouade.exe');
@@ -145,7 +145,7 @@ async function scenario(page: Page, repo: string, size: { width: number; height:
   // It drives its page: three gestures, three numbered rows, three pins, the band and the row say who drives.
   await send(page, 'Montre-moi le critère qui coince [pilote p-1]');
   const rows = page.getByTestId('drive-row');
-  await expect(rows).toHaveCount(3, { timeout: 30_000 });
+  await unfoldWork(page, { rows, count: 3 });
   await expect(rows.nth(2)).toHaveAttribute('data-step', '3', { timeout: 30_000 });
   expect(await rows.evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.step))).toEqual(['1', '2', '3']);
   await expect(rows.nth(1)).toContainText(w.highlight);
@@ -179,6 +179,7 @@ async function scenario(page: Page, repo: string, size: { width: number; height:
   await send(page, 'Continue [pilote p-1 encore]');
   // Its call refused: a row of a tool in error, not a numbered one; the agent says it waits.
   await expect(page.locator('main.conv').getByText('j’attends que tu me la rendes').first()).toBeVisible({ timeout: 30_000 });
+  await unfoldWork(page);
   await expect(page.locator('main.conv .tool.err')).toHaveCount(1);
   await page.locator('main.conv .tool.err .row').first().click();
   await expect(page.locator('main.conv .tool.err')).toContainText(w.refused);
@@ -192,7 +193,7 @@ async function scenario(page: Page, repo: string, size: { width: number; height:
   await expect(band.getByTestId('drive-hand')).toContainText(w.drives);
   await expect(page.locator('main.conv').getByText(w.given).first()).toBeVisible({ timeout: 30_000 });
   await send(page, 'Vas-y [pilote p-1 encore]');
-  await expect(rows).toHaveCount(4, { timeout: 30_000 });
+  await unfoldWork(page, { rows, count: 4 });
   await expect(rows.nth(3)).toHaveAttribute('data-step', '4', { timeout: 30_000 });
   await expect(rail.locator('[data-pin]')).toHaveCount(4);
 
@@ -202,7 +203,7 @@ async function scenario(page: Page, repo: string, size: { width: number; height:
   await shot(page, 'continuer', lang, theme, size);
   await band.getByRole('button', { name: w.cont }).click();
   await expect(band.getByRole('button', { name: w.cont })).toHaveCount(0, { timeout: 15_000 });
-  await expect(rows).toHaveCount(5, { timeout: 30_000 });
+  await unfoldWork(page, { rows, count: 5 });
 
   // A pin of the rail: the page goes back where the agent had put it.
   const second = (await state(page)).pins.find((p) => p.n === 2)!;

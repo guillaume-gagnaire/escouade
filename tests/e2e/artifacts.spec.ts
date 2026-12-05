@@ -2,7 +2,7 @@
 // artifacts are off unless CLAUDE_CODE_ARTIFACT says on: without it, « Unknown skill: artifact-design » and no Artifact
 // tool (tests/fixtures/claude-artifacts, a real turn of Claude Code 2.1.319). The fake `claude` plays both.
 import type { Page } from '@playwright/test';
-import { addProject, expect, send, test } from './fixture';
+import { addProject, expect, send, test, unfoldWork } from './fixture';
 
 const URL = 'https://claude.ai/artifact/AbCdEfGhIjKlMnOpQrStUv';
 
@@ -33,6 +33,8 @@ test('an agent publishes an artifact as in a terminal, its link opened in the br
   const conv = page;
   // Its skill is known, its tool named in words.
   const call = conv.locator('.tool', { has: page.locator('.badge', { hasText: /^Artefact$/ }) });
+  // In the turn's work, folded once the turn is done (ESC-12).
+  await unfoldWork(page, { rows: call, count: 1 });
   await expect(call).toBeVisible();
   await expect(call.locator('.arg')).toHaveText('esc400-trial.html');
   await expect(conv.getByText('Unknown skill')).toHaveCount(0);

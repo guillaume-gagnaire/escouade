@@ -115,12 +115,15 @@ test('an OSC 8 hyperlink of a terminal opens in the browser, without a confirmat
   await mark(page);
   // The link is the first row's text once node has written it: hovered, then clicked. xterm.js keeps the links it found
   // on a row while the pointer stays on it: the pointer leaves the row before each try.
+  // Its place read at each try: a band that comes over the window meanwhile (« Nouveau dans la 2.3 », once the first
+  // project is there) moves the terminal down (ESC-72).
   const screenEl = page.locator('.xterm:visible .xterm-screen');
-  const screen = (await screenEl.boundingBox())!;
-  const at = { x: screen.x + 60, y: screen.y + 8 };
+  let at = { x: 0, y: 0 };
   await expect
     .poll(
       async () => {
+        const screen = (await screenEl.boundingBox())!;
+        at = { x: screen.x + 60, y: screen.y + 8 };
         await page.mouse.move(at.x, at.y + 100);
         await page.mouse.move(at.x, at.y);
         await page.waitForTimeout(300);

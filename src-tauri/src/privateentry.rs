@@ -153,6 +153,8 @@ pub struct EntrySlot {
     registry: Mutex<Option<Arc<Registry>>>,
     entry: Mutex<Option<Entry>>,
     asked: Mutex<Asked>,
+    /// The connectors cut that the box served since the watch last looked.
+    served: Mutex<Vec<crate::privatelist::Down>>,
 }
 
 impl EntrySlot {
@@ -174,6 +176,22 @@ impl EntrySlot {
     /// What was asked.
     pub fn asked(&self) -> Asked {
         self.asked.lock().clone()
+    }
+
+    /// The connectors cut that the box just served to a window: the watch tells it when one comes back, even one it
+    /// never saw cut itself (ESC-72).
+    pub(crate) fn note_served(&self, down: &[crate::privatelist::Down]) {
+        let mut served = self.served.lock();
+        for d in down {
+            if !served.contains(d) {
+                served.push(d.clone());
+            }
+        }
+    }
+
+    /// What the box served since the last call, taken.
+    pub(crate) fn take_served(&self) -> Vec<crate::privatelist::Down> {
+        std::mem::take(&mut *self.served.lock())
     }
 
     /// The entry closed, its channels cut.

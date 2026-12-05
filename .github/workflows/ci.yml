@@ -765,23 +765,24 @@ jobs:
           node ../scripts/nextest-annotations.mjs nextest.log target/nextest/ci/junit.xml $status
           exit $status
 
-  # Five parts of all the end-to-end tests, and a part of its own (ESC-495) where a set of them runs again with the window
+  # Six parts of all the end-to-end tests, and a part of its own (ESC-495) where a set of them runs again with the window
   # on the remote API of the core (its WebSocket on the loopback, not Tauri's IPC), with the e2e of a cut: beside the
   # others, it adds no time to the CI's.
-  # The part « team server » (ESC-519): the specs of the team server (tests/e2e/team*.spec.ts, two clients against a real
-  # escouade-team-server, built once by windows-build) at the runner's size, then again at 1024 × 728; the five parts
+  # The parts « team server » (ESC-519): the specs of the team server (tests/e2e/team*.spec.ts, two clients against a real
+  # escouade-team-server, built once by windows-build), one part at the runner's size, one at 1024 × 728; the six parts
   # leave them out (ESCOUADE_E2E_PART, playwright.config.ts). Its 8 specs took 6 min 08 at the window's size and 4 min 30 at
   # 1024 × 728 on a desktop (2026-11-17): about 13 min with its setup, beside the others (11 to 18 min), and 3 to 4 min
-  # fewer in the part that held them before (the build of the server among them).
+  # fewer in the part that held them before (the build of the server among them). On 2026-12-05, 19 min at the runner's
+  # size and more than 11 at 1024 × 728: the two passes went past the job's 30, a part each since (ESC-72).
   windows-e2e:
-    name: Windows (end-to-end ${{ matrix.shard == 'remote' && 'remote API' || matrix.shard == 'team' && 'team server' || format('{0}/5', matrix.shard) }})
+    name: Windows (end-to-end ${{ matrix.shard == 'remote' && 'remote API' || matrix.shard == 'team' && 'team server' || matrix.shard == 'team-1024' && 'team server, 1024 × 728' || format('{0}/6', matrix.shard) }})
     needs: windows-build
     runs-on: windows-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, remote, team]
+        shard: [1, 2, 3, 4, 5, 6, remote, team, team-1024]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -827,20 +828,20 @@ jobs:
           New-ItemProperty -Path $key -Name 'escouade-second.exe' -Value "--remote-debugging-port=9223 $unseen" -PropertyType String -Force | Out-Null
 
       # A test that fails runs again twice (playwright.config.ts): the one that passes then is reported
-      # as flaky, and its trace is kept. Each runner takes a fifth of the tests (Playwright's shards): in 3, a part took
-      # up to 19 min after the 16 of the build.
+      # as flaky, and its trace is kept. Each runner takes a sixth of the tests (Playwright's shards): in 3, a part took
+      # up to 19 min after the 16 of the build; in 5, the 2.3's took up to 29 min, and one passed its 30 (ESC-72).
       - name: End-to-end tests (Playwright over WebView2)
-        if: matrix.shard != 'remote' && matrix.shard != 'team'
+        if: matrix.shard != 'remote' && matrix.shard != 'team' && matrix.shard != 'team-1024'
         env:
           ESCOUADE_E2E_CDP_PORT: 9222
           # The specs of the team server are the part « team server »'s.
           ESCOUADE_E2E_PART: rest
           # As in the environment of an agent of Escouade: the tests must not depend on it.
           CLAUDE_CODE_ENABLE_TODO_TOOLS: '1'
-        run: npx playwright test --shard=${{ matrix.shard }}/5
+        run: npx playwright test --shard=${{ matrix.shard }}/6
 
       # The team server (ESC-519): each spec of tests/e2e/team*.spec.ts, the journey of two clients among them
-      # (team-journey.spec.ts), at the runner's size, then at 1024 × 728. The server is the build's (src-tauri/target/debug).
+      # (team-journey.spec.ts), at the runner's size; the part « team-1024 », at 1024 × 728. The server is the build's.
       - name: End-to-end tests of the team server
         if: matrix.shard == 'team'
         env:
@@ -850,7 +851,7 @@ jobs:
         run: npx playwright test
 
       - name: End-to-end tests of the team server at 1024 × 728
-        if: matrix.shard == 'team' && !cancelled()
+        if: matrix.shard == 'team-1024'
         env:
           ESCOUADE_E2E_CDP_PORT: 9222
           ESCOUADE_E2E_PART: team
@@ -1299,7 +1300,10 @@ jobs:
     name: Linux (Clippy, webview, packages and plugins)
     needs: escouade-js
     runs-on: ubuntu-22.04
-    timeout-minutes: 45
+    # 60 and not 45 (ESC-72): 34 to 40 min on 2026-12-05, then cut at 45 in Escouade's own plugins once the crates of
+    # ccc6d460f emptied the cache (a job cut short saves none) and the plugin Grok came; the plugins' crates build in
+    # plugins/target, which this cache does not hold. The lasting way: the plugins in a job of their own.
+    timeout-minutes: 60
     steps:
       # Two commits: on a pull request, the merge and its base, which `plugins/ci.mjs --changed` compares.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -1423,7 +1427,9 @@ jobs:
     if: github.actor != 'dependabot[bot]'
     needs: escouade-js
     runs-on: macos-latest
-    timeout-minutes: 45
+    # 75 and not 45 (ESC-72): on release/2.3 the cache of main no longer fits (wasmtime 51, Tauri 2.13), the build ran into
+    # 45 min twice and a job cut short saves no cache, so it never got one. Once a run saves it, the build is back near 30 min.
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -1549,7 +1555,8 @@ jobs:
     if: github.actor != 'dependabot[bot]'
     needs: escouade-js
     runs-on: macos-latest
-    timeout-minutes: 45
+    # 75 for the same reason as macOS (build).
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 

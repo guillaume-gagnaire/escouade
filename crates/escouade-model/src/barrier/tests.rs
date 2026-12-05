@@ -449,6 +449,35 @@ mod windows {
     use super::super::win::*;
     use super::*;
 
+    /// Le contrôle total à l'utilisateur sur `dir`, par une ACE à lui, l'héritage d'au-dessus gardé : un dossier à lui,
+    /// comme ceux de son profil, même quand `TMP` est sur un autre disque (`D:\escouade-tmp`, où il ne tient que
+    /// « Modifier » des « Utilisateurs authentifiés », sans `WRITE_OWNER`, donc sans étiquette « bas » à poser). Pour
+    /// les tests qui posent l'étiquette seulement : les autres gardent l'héritage du disque tel quel, sous lequel
+    /// `TreeSetNamedSecurityInfoW` laissait l'agent lire les fichiers d'un dossier refusé (ESC-72, voir `tree_set`).
+    fn to_the_user(dir: &Path) {
+        let me = current_user().unwrap();
+        let d = Descriptor::read(dir, DACL_SECURITY_INFORMATION).unwrap();
+        let new = with_entries(
+            d.dacl(),
+            &[entry(
+                &me,
+                FULL_CONTROL,
+                GRANT_ACCESS,
+                OBJECT_INHERIT_ACE | CONTAINER_INHERIT_ACE,
+            )],
+        )
+        .unwrap();
+        tree_set(
+            dir,
+            DACL_SECURITY_INFORMATION,
+            new.0 as *const ACL,
+            std::ptr::null(),
+            1,
+            &mut |_| {},
+        )
+        .unwrap();
+    }
+
     fn agent(sid: &str) -> Token {
         agent_token(&Sid::parse(sid).unwrap()).unwrap()
     }
@@ -514,6 +543,7 @@ mod windows {
     #[test]
     fn a_pose_refuses_the_set_keeps_the_user_and_is_written_down_once() {
         let s = Scratch::new("pose");
+        to_the_user(&s.0);
         let sid = set_sid("projet-709", true);
         let b = barrier(&s, &sid);
         let register = s.0.join("data/barrier/posed.json");
@@ -526,12 +556,14 @@ mod windows {
         let data = s.0.join("data");
         assert!(report.changed.contains(refused), "{report:#?}");
         assert_eq!(report.absent, vec![s.0.join("pas-encore")]);
-        // L'avancée sur le gros dossier : chaque objet, jusqu'au total compté avant.
+        // L'avancée sur le gros dossier : fait, avec les objets comptés avant (le dossier, ses 7 sous-dossiers, ses 40
+        // fichiers).
         let on_refused: Vec<_> = seen.iter().filter(|(p, ..)| p == refused).collect();
-        assert!(on_refused.len() >= 40, "{}", on_refused.len());
-        let last = on_refused.last().unwrap();
-        assert!(last.1 >= 48 && last.1 <= last.2, "{last:?}");
-        assert!(on_refused.windows(2).all(|w| w[0].1 < w[1].1));
+        assert_eq!(
+            on_refused.last().map(|s| (s.1, s.2)),
+            Some((48, 48)),
+            "{seen:?}"
+        );
 
         let a = agent(&sid);
         let u = user();
@@ -622,6 +654,7 @@ mod windows {
     #[test]
     fn without_owner_rights_a_low_folder_s_owner_would_lift_its_rule() {
         let s = Scratch::new("owner");
+        to_the_user(&s.0);
         let sid = set_sid("projet-709-owner", true);
         let set = Sid::parse(&sid).unwrap();
         let a = agent(&sid);
@@ -880,6 +913,8 @@ mod windows {
         assert!(applied.changed);
         assert_eq!(applied.protected, vec![(cut.clone(), true)]);
         assert_eq!(granted(&cut.join("x.txt"), &a).unwrap(), 0);
+        // Ce qui est dessous, pas seulement le dossier sondé par la pose.
+        assert_eq!(granted(&dir.join("d0/f0.txt"), &a).unwrap(), 0);
         assert_eq!(
             std::fs::read_to_string(cut.join("x.txt")).unwrap(),
             "secret"
