@@ -23,6 +23,7 @@
   import ExtensionsAllowed from './ExtensionsAllowed.svelte';
   import LanguageServers from './LanguageServers.svelte';
   import Row from './Row.svelte';
+  import ServerBackup from './ServerBackup.svelte';
   import ServerState from './ServerState.svelte';
   import ServerUpdates from './ServerUpdates.svelte';
   import Switch from './Switch.svelte';
@@ -227,6 +228,8 @@
 {#if connection.server}
   <!-- Its state and the end of its log (ESC-1): no terminal on the server after the setup. -->
   <ServerState name={connection.server.name} />
+  <!-- Its backup, encrypted on this computer (ESC-35): no terminal on the server for it either. -->
+  <ServerBackup name={connection.server.name} />
   <ServerUpdates name={connection.server.name} />
 {:else if inBrowserPage()}
   <!-- In the page a server serves (BC-3): the page is the server's, in its program; it updates with it, then reloads. -->

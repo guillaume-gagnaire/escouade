@@ -17,6 +17,8 @@
   import Icon from '../Icon.svelte';
   import SpacePlate from '../servers/SpacePlate.svelte';
   import Group from './Group.svelte';
+  import OpenBackup from './OpenBackup.svelte';
+  import { served } from '../../lib/transport';
 
   $effect(() => {
     void loadServers();
@@ -221,6 +223,13 @@
     </div>
   {/if}
 </Group>
+
+<!-- A server's backup opened on this computer (ESC-35): here too, for a server that is gone. -->
+{#if !served}
+  <Group title={t('spaces.backup.openGroup')} data-testid="servers-backups">
+    <OpenBackup />
+  </Group>
+{/if}
 
 {#if policies.length}
   <Group title={t('spaces.policies.title')}>

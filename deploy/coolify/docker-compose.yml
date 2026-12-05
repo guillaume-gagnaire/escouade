@@ -26,7 +26,8 @@
 #
 # What survives a restart, a redeploy and a new image: the volume escouade-data (/data: the state, the projects and
 # worktrees, the harnesses and their accounts). /tmp is in memory. Deleting the resource with its volumes, or
-# `docker volume rm`, erases everything: back the volume up, the resource stopped (the page's « Back up »).
+# `docker volume rm`, erases everything: back it up from Escouade, the resource running (Settings › General of the server's
+# space, « Back up… »: an archive encrypted on your computer).
 #
 # With a domain, behind Coolify's proxy (Traefik, TLS by Let's Encrypt), instead of the tunnel: uncomment the two
 # lines marked « domain » and remove the `ports`. Then the API is on the Internet behind TLS: whoever reaches the domain

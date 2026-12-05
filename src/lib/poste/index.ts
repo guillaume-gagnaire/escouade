@@ -26,6 +26,13 @@ export interface PickOptions {
   filters?: { name: string; extensions: string[] }[];
 }
 
+/** A new file asked of the user on this machine (« Enregistrer sous »), as the desktop's dialog takes it. */
+export interface SaveOptions {
+  title?: string;
+  defaultPath?: string;
+  filters?: { name: string; extensions: string[] }[];
+}
+
 /** The window the interface is in: its title bar's buttons, its theme, its size, its webview's zoom. */
 export interface PosteWindow {
   isMaximized(): Promise<boolean>;
@@ -50,6 +57,9 @@ export interface Poste {
   readonly hasWindow: boolean;
   /** A file or a folder of this machine picked by the user, its path; null when they picked none. */
   pick(options: PickOptions): Promise<string | null>;
+  /** Where to write a new file of this machine, picked by the user in a dialog « Enregistrer sous » (its path); null when
+   * they picked none. */
+  pickSave(options: SaveOptions): Promise<string | null>;
   /** `url` opened outside the interface (the system's browser, a tab). */
   openUrl(url: string): Promise<void>;
   /** The window (refuses where there is none: `hasWindow`). */

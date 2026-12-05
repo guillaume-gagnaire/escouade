@@ -4,9 +4,9 @@
 import { emit as tauriEmit, listen as tauriListen } from '@tauri-apps/api/event';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import { open } from '@tauri-apps/plugin-dialog';
+import { open, save } from '@tauri-apps/plugin-dialog';
 import { openUrl } from '@tauri-apps/plugin-opener';
-import type { PickOptions, Poste, PosteWindow } from './index';
+import type { PickOptions, Poste, PosteWindow, SaveOptions } from './index';
 
 const theWindow: PosteWindow = {
   isMaximized: () => getCurrentWindow().isMaximized(),
@@ -29,6 +29,10 @@ export const windowPoste: Poste = {
   hasWindow: true,
   async pick(options: PickOptions) {
     const got = await open({ ...options, multiple: false });
+    return typeof got === 'string' ? got : null;
+  },
+  async pickSave(options: SaveOptions) {
+    const got = await save(options);
     return typeof got === 'string' ? got : null;
   },
   openUrl: (url) => openUrl(url),

@@ -148,14 +148,7 @@ Le repli, si le bouton échoue : Coolify › la ressource › Terminal, conteneu
 - **Ce qui survit : tout le volume `escouade-data`**, monté sur `/data`. L’état d’Escouade, les appareils appairés, les projets et leurs worktrees, les harness et leurs comptes connectés. Il tient à un redémarrage (« Restart »), à un « Redeploy » et à une nouvelle image.
 - **Ce qui se perd : `/tmp`**, en mémoire. Les agents en plein tour sont coupés ; leurs conversations sont gardées, et chacun reprend sa session au démarrage suivant.
 - **Ce qui efface tout** : supprimer la ressource dans Coolify en cochant la suppression de ses volumes, ou `docker volume rm` du volume. Rien d’autre ne le vide.
-- **Le sauvegarder** : Coolify ne sauvegarde pas ce volume de lui-même. Arrête la ressource (« Stop ») pour un état cohérent, puis, dans le terminal du serveur, cherche le nom du volume (Coolify le préfixe de l’identifiant de la ressource) et archive-le, comme dans [Sauvegarder](#sauvegarder). Relance la ressource (« Deploy ») ensuite.
-
-  ```sh
-  docker volume ls --format '{{.Name}}' | grep escouade-data
-  docker run --rm -v <nom du volume>:/data -v /root:/backup debian:trixie-slim tar -czf /backup/escouade-data.tar.gz -C /data .
-  ```
-
-  L’archive contient les connexions des comptes et les secrets : sors-la de la machine, chiffrée.
+- **Le sauvegarder** : Coolify ne sauvegarde pas ce volume de lui-même. Depuis ton poste, sans arrêter la ressource : Réglages › Général de l’espace du serveur › « Sauvegarder… » (voir [Sauvegarder](#sauvegarder)). L’archive arrive chiffrée sur ton poste ; rien n’en reste sur le serveur.
 
 ### Mettre à jour sur Coolify
 
@@ -219,8 +212,9 @@ Une fois le premier poste appairé, tout se fait dans Escouade, sur l’espace d
 | `escouade-server phone` | Réglages › Téléphone |
 | `escouade-server connector pair`, `connectors` | Réglages › Réseau privé |
 | `escouade-server team audit` | Réglages du projet › Équipe |
+| `docker stop`, puis `tar -czf` du volume | Réglages › Général › « Sauvegarder… » |
 
-Restent au terminal : l’installation et le premier code ; la nouvelle image, qui se tire sur l’hôte (Escouade te le dit quand elle sort, avec le bouton de Coolify ou la commande) ; la [sauvegarde](#sauvegarder) ; les lignes `extra_hosts` de `gate-hosts` ; `team pair` et `team overseer`, pour l’instant.
+Restent au terminal : l’installation et le premier code ; la nouvelle image, qui se tire sur l’hôte (Escouade te le dit quand elle sort, avec le bouton de Coolify ou la commande) ; la [restauration](#restaurer) d’une sauvegarde dans un volume neuf ; les lignes `extra_hosts` de `gate-hosts` ; `team pair` et `team overseer`, pour l’instant.
 
 Ni le code ni le jeton ne sont jamais écrits dans le journal.
 
@@ -312,7 +306,16 @@ Tout ce qu’Escouade garde sur un poste, il le garde sur le serveur : les proje
 
 ## Sauvegarder
 
-Tout est dans le volume (`/data`), ou dans le dossier de l’utilisateur du service (`~/.escouade` et les dossiers des harness). Sauvegarde-le, serveur arrêté, pour un état cohérent :
+Depuis ton poste, sans arrêter le serveur ni ouvrir de terminal : sur l’espace du serveur, **Réglages › Général › « Sauvegarder… »**. Tape deux fois une phrase de passe (12 caractères au moins), choisis si les projets en font partie, puis « Choisir le fichier et sauvegarder » et l’endroit où l’enregistrer sur ton poste.
+
+- **Ce qu’elle garde** : les données d’Escouade (l’état et ses copies, les conversations, les appareils appairés, `secrets.json`, les plugins), les dossiers des harness et leurs comptes connectés (`.claude`, `.codex`, `.copilot`…), `.ssh` et les réglages de git du serveur. Si la case est cochée, elle garde aussi les projets et leurs worktrees, avec le travail pas encore poussé.
+- **Ce qu’elle laisse** : ce qui se refait. `node_modules`, les dossiers marqués d’un `CACHEDIR.TAG` (le `target` de cargo…), les caches et dossiers temporaires d’Escouade, les harness installés (« Installer » les remet).
+- **Cohérente, serveur en marche** : le serveur enregistre d’abord son état. Il lit ensuite chaque fichier en entier, le relit s’il change pendant la lecture, et fait copier ses bases SQLite par SQLite. Ce qu’un agent en plein tour écrit pendant ce temps peut être pris à moitié, comme après une coupure de courant. L’écran prévient avant de commencer, et dit à la fin quels fichiers changeaient encore.
+- **Où elle va** : l’archive passe par la connexion de l’espace, dans le tunnel SSH, jusqu’à ton poste. C’est lui qui la chiffre et l’écrit dans le fichier choisi (`.escouade-backup`) ; rien n’en est écrit sur le serveur.
+- **Son chiffrement** : PBKDF2-HMAC-SHA256 (600 000 tours) pour tirer la clé de ta phrase de passe, puis ChaCha20-Poly1305 par blocs. Un fichier coupé, changé ou dont les blocs sont déplacés ne s’ouvre pas. La phrase ne quitte pas ton poste et Escouade ne la garde nulle part : sans elle, la sauvegarde ne s’ouvre pas.
+- **Qui peut la lancer** : un poste appairé, jamais un téléphone. Le journal du serveur (`server-admin.jsonl` des données) dit qui l’a lancée, quand et combien d’octets sont partis.
+
+Sans Escouade sous la main, la même sauvegarde se fait à l’arrêt, sur l’hôte. Cette archive-là n’est pas chiffrée : chiffre-la avant de la sortir de la machine.
 
 ```sh
 docker stop escouade
@@ -320,7 +323,20 @@ docker run --rm -v escouade-data:/data -v "$PWD":/backup debian:trixie-slim tar 
 docker start escouade
 ```
 
-Une sauvegarde contient les connexions des comptes et les secrets : garde-la chiffrée, comme le serveur.
+### Restaurer
+
+1. **Ouvre la sauvegarde sur ton poste.** Dans Escouade, Réglages › Serveurs › « Ouvrir une sauvegarde… », ou la même ligne dans Réglages › Général d’un espace de serveur. Il faut la phrase de passe, la sauvegarde, puis l’endroit où écrire l’archive `.tar.gz`. Une phrase fausse ou un fichier abîmé n’écrivent rien.
+2. **Verse l’archive dans un volume neuf, conteneur arrêté.** Sur l’hôte (pour Coolify : crée la ressource, « Stop », puis le nom du volume avec `docker volume ls`) :
+
+   ```sh
+   docker run --rm -v escouade-data:/data -v "$PWD":/backup debian:trixie-slim \
+     tar -xzf /backup/escouade-travail-2026-12-05.tar.gz -C /data --strip-components=1 --numeric-owner home
+   ```
+
+   Avec systemd, service arrêté, sous l’utilisateur du service : `tar -xzf <archive> -C ~ --strip-components=1 home`.
+3. **Relance le serveur.** Il retrouve son état, ses appareils (ton poste se reconnecte avec son jeton), ses secrets, ses comptes et ses projets. Les harness installés se remettent par « Installer », dans Réglages › Comptes et harness.
+
+L’archive range sous `home/` ce qui était dans le dossier de l’utilisateur du serveur (`/data` dans l’image). Un projet posé ailleurs est rangé sous `outside/`, avec son chemin complet.
 
 ## Mettre à jour
 

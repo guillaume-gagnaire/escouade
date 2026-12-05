@@ -2,7 +2,7 @@
 // not done there yet) is said in a toast, never thrown away nor taken for a success.
 
 import { app } from '../state.svelte';
-import { poste, PosteRefusal, type PickOptions } from './index';
+import { poste, PosteRefusal, type PickOptions, type SaveOptions } from './index';
 
 /** A refusal of the poste said; any other error thrown on. */
 function said(e: unknown): void {
@@ -26,5 +26,15 @@ export async function openOutside(url: string): Promise<void> {
     await poste().openUrl(url);
   } catch (e) {
     said(e);
+  }
+}
+
+/** Where to write a new file of this machine (`pickSave`); null when none was picked, or the poste refused it (said). */
+export async function pickSaveHere(options: SaveOptions): Promise<string | null> {
+  try {
+    return await poste().pickSave(options);
+  } catch (e) {
+    said(e);
+    return null;
   }
 }

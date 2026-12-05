@@ -7,7 +7,7 @@ import { browserPoste, openableLink, openLink, refuseDesk } from './browser';
 import { poste, PosteRefusal, servedPage, setPoste } from './index';
 import { testPoste } from './testing';
 
-const dialog = vi.hoisted(() => ({ open: vi.fn() }));
+const dialog = vi.hoisted(() => ({ open: vi.fn(), save: vi.fn() }));
 const opener = vi.hoisted(() => ({ openUrl: vi.fn() }));
 vi.mock('@tauri-apps/plugin-dialog', () => dialog);
 vi.mock('@tauri-apps/plugin-opener', () => opener);
@@ -26,6 +26,7 @@ function docWith(meta: string | null): Document {
 describe('the façade poste', () => {
   afterEach(() => {
     dialog.open.mockReset();
+    dialog.save.mockReset();
     opener.openUrl.mockReset();
   });
 
@@ -43,6 +44,8 @@ describe('the façade poste', () => {
     const picked = browserPoste.pick({ directory: true });
     await expect(picked).rejects.toBeInstanceOf(PosteRefusal);
     await expect(browserPoste.pick({})).rejects.toMatchObject({ what: 'dialog', message: expect.stringContaining('navigateur') });
+    // « Enregistrer sous » (ESC-35): a path of this machine, refused as `pick`.
+    await expect(browserPoste.pickSave({})).rejects.toMatchObject({ what: 'dialog' });
     // A link opens in a tab since BC-3 (`browser-moves.test.ts`); an address of another kind is refused and said.
     await expect(browserPoste.openUrl('javascript:alert(1)')).rejects.toMatchObject({ what: 'opener' });
     await expect(browserPoste.openUrl('escouade://plugin/dev.exemple.slack')).rejects.toMatchObject({ what: 'opener' });
@@ -50,6 +53,7 @@ describe('the façade poste', () => {
     expect(() => browserPoste.window()).toThrow(PosteRefusal);
     await expect(refuseDesk('servers_list')).rejects.toMatchObject({ what: 'desk', message: expect.stringContaining('servers_list') });
     expect(dialog.open).not.toHaveBeenCalled();
+    expect(dialog.save).not.toHaveBeenCalled();
     expect(opener.openUrl).not.toHaveBeenCalled();
   });
 
@@ -91,16 +95,21 @@ describe('the façade poste', () => {
     await expect(windowPoste.pick({})).resolves.toBeNull();
     // Never more than one path taken for a success.
     await expect(windowPoste.pick({})).resolves.toBeNull();
+    dialog.save.mockResolvedValueOnce('/home/me/s.escouade-backup').mockResolvedValueOnce(null);
+    await expect(windowPoste.pickSave({ defaultPath: 's.escouade-backup' })).resolves.toBe('/home/me/s.escouade-backup');
+    expect(dialog.save).toHaveBeenCalledWith({ defaultPath: 's.escouade-backup' });
+    await expect(windowPoste.pickSave({})).resolves.toBeNull();
     await windowPoste.openUrl('https://escouade.dev');
     expect(opener.openUrl).toHaveBeenCalledWith('https://escouade.dev');
   });
 
   it('gives the tests a poste of their own, which notes what was asked', async () => {
-    const mine = testPoste({ picks: ['/tmp/x'] });
+    const mine = testPoste({ picks: ['/tmp/x'], saves: ['/tmp/s'] });
     const before = setPoste(mine);
     try {
       await expect(poste().pick({ directory: true })).resolves.toBe('/tmp/x');
       await expect(poste().pick({})).resolves.toBeNull();
+      await expect(poste().pickSave({})).resolves.toBe('/tmp/s');
       await poste().openUrl('https://a.example');
       await poste().window().setTheme('dark');
       const got: unknown[] = [];
@@ -109,7 +118,7 @@ describe('the façade poste', () => {
       stop();
       mine.emit('space-focus', { space: 'gone' });
       expect(got).toEqual(['here']);
-      expect(mine.asked.map((a) => a.what)).toEqual(['pick', 'pick', 'openUrl', 'window.setTheme', 'listen']);
+      expect(mine.asked.map((a) => a.what)).toEqual(['pick', 'pick', 'pickSave', 'openUrl', 'window.setTheme', 'listen']);
     } finally {
       setPoste(before);
     }

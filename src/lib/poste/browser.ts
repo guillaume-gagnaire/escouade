@@ -121,6 +121,7 @@ export const browserPoste: Poste = {
   kind: 'browser',
   hasWindow: false,
   pick: () => Promise.reject(refuse('dialog')),
+  pickSave: () => Promise.reject(refuse('dialog')),
   openUrl: openInTab,
   window: () => {
     throw refuse('window');

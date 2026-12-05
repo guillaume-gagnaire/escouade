@@ -16,6 +16,7 @@
     "core:webview:allow-set-webview-zoom",
     "core:window:allow-start-dragging",
     "dialog:allow-open",
+    "dialog:allow-save",
     "opener:allow-open-url",
     "opener:allow-default-urls",
     "process:allow-restart"

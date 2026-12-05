@@ -204,7 +204,7 @@ Chaque ligne va sur la **sortie standard**, pour le journal de systemd et les lo
 - chaque socket morte remplacée ;
 - chaque appareil appairé, chaque connexion ;
 - chaque étape de sa mise à jour automatique (voir plus haut) et chaque demande d'un administrateur ;
-- chaque code créé et chaque appareil retiré depuis Escouade, et chaque refus d'un appareil qui n'est pas un poste (`server admin: …`, aussi dans `server-admin.jsonl` des données, ESC-1) ;
+- chaque code créé et chaque appareil retiré depuis Escouade, chaque sauvegarde (qui, avec les projets ou non, les octets envoyés, ESC-35), et chaque refus d'un appareil qui n'est pas un poste (`server admin: …`, aussi dans `server-admin.jsonl` des données, ESC-1) ;
 - chaque refus et sa raison ;
 - l'arrêt et ce qui l'a demandé.
 
@@ -235,10 +235,24 @@ Le terminal du serveur ne sert qu'à l'installation : l'image ou `install.sh`, l
 | `phone on`, `off`, `add`, `remove` | Réglages › Téléphone (ESC-567) | poste |
 | `connector pair`, `connectors`, `connectors remove` | Réglages › Réseau privé (RP-5) | poste |
 | `team audit` | Réglages du projet › Équipe › l'audit (AU-5) | poste |
+| `docker stop`, puis `tar -czf` du volume | Réglages › Général › « Sauvegarder… », confirmé (ESC-35) | poste |
 | `team pair SERVEUR CODE` | ESC-L767, à la suite | |
 | `team overseer` | ESC-L767, à la suite | |
 
-**Ce qui reste au terminal** : l'installation et le premier code (il faut un premier poste) ; la nouvelle image, qui se tire sur l'hôte (Escouade le dit quand elle sort, avec le geste le plus court : le bouton de Coolify, ou `docker compose pull && docker compose up -d`) ; la sauvegarde du volume, serveur arrêté (ESC-L768, à la suite) ; les lignes `extra_hosts` du Compose (`gate-hosts`), écrites dans le Compose de l'hôte ; `health` (le `HEALTHCHECK` de l'image) et `via` (le `ProxyCommand` des agents), qui ne sont pas des gestes de l'utilisateur.
+**Ce qui reste au terminal** : l'installation et le premier code (il faut un premier poste) ; la nouvelle image, qui se tire sur l'hôte (Escouade le dit quand elle sort, avec le geste le plus court : le bouton de Coolify, ou `docker compose pull && docker compose up -d`) ; la restauration d'une sauvegarde dans un volume neuf, conteneur arrêté (voir *Sauvegarder le serveur*) ; les lignes `extra_hosts` du Compose (`gate-hosts`), écrites dans le Compose de l'hôte ; `health` (le `HEALTHCHECK` de l'image) et `via` (le `ProxyCommand` des agents), qui ne sont pas des gestes de l'utilisateur.
+
+
+## Sauvegarder le serveur (ESC-35)
+
+La sauvegarde se fait depuis un poste appairé, serveur en marche, sans terminal : Réglages › Général de l'espace du serveur › « Sauvegarder… ».
+
+- **Le geste** : une phrase de passe tapée deux fois sur le poste (12 caractères au moins), la case « Avec les projets et leurs worktrees » (cochée par défaut ; décochée, l'écran dit que le travail pas encore poussé serait perdu), l'avertissement des agents en plein tour s'il y en a, puis « Choisir le fichier et sauvegarder » et le dialogue « Enregistrer sous » du poste. Pendant la sauvegarde, l'écran dit les octets reçus et propose « Arrêter » : arrêtée ou échouée, elle ne laisse aucun fichier. À la fin, il dit le fichier, sa taille, les fichiers archivés et ceux qui changeaient encore pendant leur lecture.
+- **Réservée à un poste, journalisée** : la portée `computer`, vérifiée encore dans la commande ; un téléphone est refusé, et son refus journalisé. `server-admin.jsonl` garde chaque départ (qui, avec les projets ou non, les parties) et chaque fin (les octets envoyés, les fichiers, gardée ou arrêtée). La page du client navigateur ne la propose pas : elle n'a pas de fichier du poste où écrire.
+- **Ce qu'elle garde** : le dossier des données d'Escouade (l'état et ses copies, les conversations, les appareils, `secrets.json`, les plugins installés), les dossiers des harness et leurs comptes connectés dans le HOME du serveur, son `.ssh` et les réglages de git, et, case cochée, chaque projet et chaque worktree d'agent. **Ce qu'elle laisse** : ce qui se refait (`node_modules`, un dossier marqué d'un `CACHEDIR.TAG`, les caches et dossiers temporaires d'Escouade, les harness installés).
+- **Cohérente en marche** : l'état est enregistré d'abord ; chaque fichier est lu en entier et relu s'il a changé pendant sa lecture ; une base SQLite est copiée par SQLite (une transaction de lecture) ; les verrous de git sont laissés. Ce qu'un agent en plein tour écrit pendant ce temps peut être pris à moitié, comme après une coupure de courant.
+- **Où elle va** : l'archive (`tar.gz`) passe par morceaux dans la connexion de l'espace, jusqu'au poste ; **rien n'en est écrit sur le serveur** (une base SQLite copiée le temps de l'archiver est retirée aussitôt).
+- **Son chiffrement** : sur le poste, avec la phrase de passe (PBKDF2-HMAC-SHA256, 600 000 tours ; ChaCha20-Poly1305 par blocs, le numéro du bloc et « dernier » dans le nonce). La phrase ne quitte jamais le poste et n'est gardée nulle part. Un fichier coupé, changé, aux blocs déplacés, ou une phrase fausse, n'ouvrent rien.
+- **La restauration** : « Ouvrir une sauvegarde… », dans Réglages › Général de l'espace d'un serveur et dans Réglages › Serveurs (pour un serveur perdu), déchiffre la sauvegarde en `tar.gz` sur le poste ; elle se verse ensuite dans un volume neuf, conteneur arrêté, sur l'hôte (la doc du site, « Restaurer ») ; la restaurer depuis Escouade, d'un poste appairé sur un serveur neuf, est choisi et vient ensuite (ESC-L811). Le serveur y retrouve son état, ses appareils (le poste se reconnecte avec son jeton), ses secrets, ses comptes et ses projets ; les harness se réinstallent par « Installer ».
 
 ## Les harness sur le serveur (ESC-733)
 

@@ -62,6 +62,7 @@
 
 pub mod admin;
 pub mod autoupdate;
+pub mod backup;
 pub mod logs;
 pub mod secrets;
 pub mod socket;

@@ -8800,6 +8800,142 @@ pub fn server_logs(core: CoreState, lines: Option<usize>) -> Res<crate::server::
     ))
 }
 
+/// « Sauvegarder le serveur » (ESC-35, docs/REMOTE.md « Sauvegarder le serveur »): the server archives itself while it
+/// runs (`server::backup`), its state saved first; the computer reads the archive by chunks (`server_backup_read`) and
+/// seals it on its side (`backup_seal_*`). Nothing of it is written on the server. `projects`: the projects and their
+/// worktrees go too (the default). A computer's alone, journaled; refused on a core that is not a server's.
+#[tauri::command(async)]
+pub fn server_backup_start(
+    core: CoreState,
+    projects: Option<bool>,
+) -> Res<crate::server::backup::Started> {
+    let who = admin_caller(&core, "server_backup_start")?;
+    if crate::server::status::read(&core.data).is_none() {
+        return Err(tr!(
+            "Ce cœur n’est pas un serveur : il ne se sauvegarde pas ainsi.",
+            "This core is not a server: it is not backed up this way."
+        ));
+    }
+    let with = projects.unwrap_or(true);
+    core.save_now();
+    let data = core.data.root().to_path_buf();
+    let home = crate::server::backup::home(&data);
+    let mut folders: Vec<std::path::PathBuf> = core
+        .projects
+        .read()
+        .iter()
+        .map(|p| std::path::PathBuf::from(&p.path))
+        .collect();
+    folders.extend(core.agents.read().values().filter_map(|h| {
+        h.lock()
+            .meta
+            .worktree
+            .as_ref()
+            .map(|w| std::path::PathBuf::from(&w.path))
+    }));
+    let parts = crate::server::backup::parts(&home, &data, &folders, with);
+    let left = if with { Vec::new() } else { folders };
+    let started = crate::server::backup::start(&data, parts, left)?;
+    crate::server::admin::journal(
+        &data,
+        "backup-start",
+        &who,
+        serde_json::json!({ "projects": with, "parts": started.parts }),
+    );
+    Ok(started)
+}
+
+/// The next chunk of the backup `id` (`tar.gz`, about a megabyte), raw; empty once the archive is whole. A computer's
+/// alone.
+#[tauri::command(async)]
+pub fn server_backup_read(core: CoreState, id: String) -> Res<tauri::ipc::Response> {
+    admin_caller(&core, "server_backup_read")?;
+    let chunk = crate::server::backup::read(core.data.root(), &id)?;
+    Ok(tauri::ipc::Response::new(chunk))
+}
+
+/// The backup `id` let go, `saved` when the computer kept its file: what it held (none when it stopped before its
+/// end), journaled with who asked and the bytes sent.
+#[tauri::command(async)]
+pub fn server_backup_end(
+    core: CoreState,
+    id: String,
+    saved: bool,
+) -> Res<Option<crate::server::backup::Summary>> {
+    let who = admin_caller(&core, "server_backup_end")?;
+    let (summary, sent) = crate::server::backup::end(core.data.root(), &id)?;
+    let (event, what) = match (&summary, saved) {
+        (Some(s), true) => (
+            "backup",
+            serde_json::json!({
+                "sent": sent,
+                "files": s.files,
+                "bytes": s.bytes,
+                "bases": s.bases,
+                "changed": s.changed_count,
+                "unreadable": s.unreadable,
+            }),
+        ),
+        _ => (
+            "backup-stopped",
+            serde_json::json!({ "sent": sent, "whole": summary.is_some() }),
+        ),
+    };
+    crate::server::admin::journal(core.data.root(), event, &who, what);
+    Ok(summary)
+}
+
+/// « Sauvegarder le serveur », on the computer (ESC-35): the file `path` (chosen in the system's dialog) begun as a
+/// sealed backup under `passphrase` (12 characters at least), written beside it until it is whole. Its handle. The
+/// window's alone: never served at a distance.
+#[tauri::command(async)]
+pub fn backup_seal_open(
+    path: String,
+    passphrase: String,
+    server: String,
+    version: String,
+) -> Res<String> {
+    crate::backupseal::open_file(std::path::Path::new(&path), &passphrase, &server, &version)
+        .map_err(err)
+}
+
+/// Bytes of the server's archive (raw, `x-handle`), sealed into the file of that handle. The archive's bytes so far.
+#[tauri::command(async)]
+pub fn backup_seal_write(request: crate::remoteapi::Body) -> Res<u64> {
+    let Some(bytes) = request.raw() else {
+        return Err(tr!(
+            "Les octets de la sauvegarde viennent bruts, pas en JSON.",
+            "The bytes of the backup come raw, not as JSON."
+        ));
+    };
+    let Some(handle) = header(&request, "x-handle") else {
+        return Err(tr!("Sauvegarde non dite.", "No backup said."));
+    };
+    crate::backupseal::write_file(&handle, bytes).map_err(err)
+}
+
+/// The sealed file of `handle` ended: kept in its place (`keep`), else removed. Its path and size when kept.
+#[tauri::command(async)]
+pub fn backup_seal_finish(handle: String, keep: bool) -> Res<Option<crate::backupseal::Saved>> {
+    crate::backupseal::finish_file(&handle, keep).map_err(err)
+}
+
+/// « Ouvrir une sauvegarde… » (ESC-35): the sealed backup `from` opened with `passphrase` into the `tar.gz` `to`, for
+/// its restoration. A wrong passphrase or a damaged file writes nothing. The window's alone.
+#[tauri::command(async)]
+pub fn backup_unseal(
+    from: String,
+    to: String,
+    passphrase: String,
+) -> Res<crate::backupseal::Saved> {
+    crate::backupseal::unseal_file(
+        std::path::Path::new(&from),
+        std::path::Path::new(&to),
+        &passphrase,
+    )
+    .map_err(err)
+}
+
 /// Where the server's own update stands (ESC-702, Réglages › Général of a server's space): its version, the version
 /// found, its switch and its channel, the image's command. None from a core that is not a server's (the window's own).
 /// The window, or a device of the scope `computer`.

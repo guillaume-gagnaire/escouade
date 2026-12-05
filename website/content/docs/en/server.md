@@ -148,14 +148,7 @@ The fallback, if the button fails: Coolify › the resource › Terminal, `escou
 - **What survives: the whole `escouade-data` volume**, mounted on `/data`. Escouade’s state, the paired devices, the projects and their worktrees, the harnesses and their signed-in accounts. It holds through a restart (“Restart”), a “Redeploy” and a new image.
 - **What is lost: `/tmp`**, in memory. The agents in the middle of a turn are cut; their conversations are kept, and each resumes its session at the next start.
 - **What erases everything**: deleting the resource in Coolify with the deletion of its volumes checked, or `docker volume rm` of the volume. Nothing else empties it.
-- **Back it up**: Coolify does not back this volume up by itself. Stop the resource (“Stop”) for a consistent state, then, in the server’s terminal, find the volume’s name (Coolify prefixes it with the resource’s identifier) and archive it, as in [Back up](#back-up). Start the resource again (“Deploy”) afterwards.
-
-  ```sh
-  docker volume ls --format '{{.Name}}' | grep escouade-data
-  docker run --rm -v <volume name>:/data -v /root:/backup debian:trixie-slim tar -czf /backup/escouade-data.tar.gz -C /data .
-  ```
-
-  The archive holds the accounts’ sign-ins and the secrets: take it off the machine, encrypted.
+- **Back it up**: Coolify does not back this volume up by itself. From your computer, without stopping the resource: Settings › General of the server’s space › “Back up…” (see [Back up](#back-up)). The archive reaches your computer encrypted; nothing of it stays on the server.
 
 ### Update on Coolify
 
@@ -219,8 +212,9 @@ Once the first computer is paired, everything is done in Escouade, on the server
 | `escouade-server phone` | Settings › Phone |
 | `escouade-server connector pair`, `connectors` | Settings › Private network |
 | `escouade-server team audit` | Project settings › Team |
+| `docker stop`, then `tar -czf` of the volume | Settings › General › “Back up…” |
 
-Left to the terminal: the setup and the first code; the new image, pulled on the host (Escouade tells you when it is out, with Coolify’s button or the command); the [backup](#back-up); the `extra_hosts` lines of `gate-hosts`; `team pair` and `team overseer`, for now.
+Left to the terminal: the setup and the first code; the new image, pulled on the host (Escouade tells you when it is out, with Coolify’s button or the command); the [restoration](#restore) of a backup into a new volume; the `extra_hosts` lines of `gate-hosts`; `team pair` and `team overseer`, for now.
 
 Neither the code nor the token is ever written to the log.
 
@@ -312,7 +306,16 @@ Everything Escouade keeps on a computer, it keeps on the server: the projects, t
 
 ## Back up
 
-Everything is in the volume (`/data`), or in the home of the service’s user (`~/.escouade` and the harnesses’ folders). Back it up with the server stopped, for a consistent state:
+From your computer, without stopping the server or opening a terminal: on the server’s space, **Settings › General › “Back up…”**. Type a passphrase twice (12 characters at least), choose whether the projects go with it, then “Choose the file and back up” and where to save it on your computer.
+
+- **What it keeps**: Escouade’s data (the state and its copies, the conversations, the paired devices, `secrets.json`, the plugins), the harnesses’ folders and their signed-in accounts (`.claude`, `.codex`, `.copilot`…), the server’s `.ssh` and git settings. With the box ticked, it also keeps the projects and their worktrees, with the work not pushed yet.
+- **What it leaves out**: what is made again. `node_modules`, the folders marked with a `CACHEDIR.TAG` (cargo’s `target`…), Escouade’s caches and temporary folders, the installed harnesses (“Install” puts them back).
+- **Consistent, with the server running**: the server saves its state first. It then reads each file whole, reads it again if it changes during the read, and has SQLite copy its SQLite databases. What an agent in a turn writes meanwhile may be caught halfway, as after a power cut. The screen warns before it starts, and says at the end which files were still changing.
+- **Where it goes**: the archive goes through the space’s connection, in the SSH tunnel, to your computer. Your computer encrypts it and writes it into the file you chose (`.escouade-backup`); nothing of it is written on the server.
+- **Its encryption**: PBKDF2-HMAC-SHA256 (600,000 rounds) to derive the key from your passphrase, then ChaCha20-Poly1305 by blocks. A file cut short, changed or with its blocks moved does not open. The passphrase does not leave your computer and Escouade keeps it nowhere: without it, the backup does not open.
+- **Who can start it**: a paired computer, never a phone. The server’s journal (`server-admin.jsonl` in its data) says who started it, when, and how many bytes went.
+
+Without Escouade at hand, the same backup is made with the server stopped, on the host. That archive is not encrypted: encrypt it before it leaves the machine.
 
 ```sh
 docker stop escouade
@@ -320,7 +323,20 @@ docker run --rm -v escouade-data:/data -v "$PWD":/backup debian:trixie-slim tar 
 docker start escouade
 ```
 
-A backup holds the accounts’ sign-ins and the secrets: keep it encrypted, as the server is.
+### Restore
+
+1. **Open the backup on your computer.** In Escouade, Settings › Servers › “Open a backup…”, or the same row in Settings › General of a server’s space. It takes the passphrase, the backup, then where to write the `.tar.gz` archive. A wrong passphrase or a damaged file writes nothing.
+2. **Pour the archive into a new volume, with the container stopped.** On the host (for Coolify: create the resource, “Stop”, then find the volume’s name with `docker volume ls`):
+
+   ```sh
+   docker run --rm -v escouade-data:/data -v "$PWD":/backup debian:trixie-slim \
+     tar -xzf /backup/escouade-work-2026-12-05.tar.gz -C /data --strip-components=1 --numeric-owner home
+   ```
+
+   With systemd, the service stopped, as the service’s user: `tar -xzf <archive> -C ~ --strip-components=1 home`.
+3. **Start the server again.** It finds its state, its devices (your computer reconnects with its token), its secrets, its accounts and its projects. The installed harnesses come back with “Install”, in Settings › Accounts and harnesses.
+
+The archive keeps under `home/` what was in the server user’s home (`/data` in the image). A project kept elsewhere is under `outside/`, with its full path.
 
 ## Update
 

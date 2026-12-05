@@ -40,6 +40,7 @@ mod attach;
 mod attachfiles;
 #[cfg(test)]
 mod attachfiles_tests;
+mod backupseal;
 mod board;
 mod branchci;
 // The read bridge of the browsers (ESC-668): its MCP tools come with AB-2 to AB-4; until then the

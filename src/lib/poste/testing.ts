@@ -1,17 +1,19 @@
 // The poste of the tests (BC-2, ESC-711): what the interface asked of it is noted, what it answers is given by the test.
 
-import type { PickOptions, Poste, PosteWindow } from './index';
+import type { PickOptions, Poste, PosteWindow, SaveOptions } from './index';
 
 export interface TestPoste extends Poste {
-  /** What was asked, in order: `pick`, `openUrl`, `window.<name>`, `listen`. */
+  /** What was asked, in order: `pick`, `pickSave`, `openUrl`, `window.<name>`, `listen`. */
   readonly asked: { what: string; arg?: unknown }[];
   /** The paths `pick` answers, one per call (null: none picked). */
   picks: (string | null)[];
+  /** The paths `pickSave` answers, one per call (null: none picked). */
+  saves: (string | null)[];
   /** Sends `payload` to the listeners of `name`. */
   emit(name: string, payload: unknown): void;
 }
 
-export function testPoste(options: { hasWindow?: boolean; picks?: (string | null)[] } = {}): TestPoste {
+export function testPoste(options: { hasWindow?: boolean; picks?: (string | null)[]; saves?: (string | null)[] } = {}): TestPoste {
   const asked: { what: string; arg?: unknown }[] = [];
   const listeners = new Map<string, ((payload: unknown) => void)[]>();
   const note =
@@ -35,9 +37,14 @@ export function testPoste(options: { hasWindow?: boolean; picks?: (string | null
     hasWindow: options.hasWindow ?? true,
     asked,
     picks: options.picks ?? [],
+    saves: options.saves ?? [],
     async pick(o: PickOptions) {
       asked.push({ what: 'pick', arg: o });
       return self.picks.length ? (self.picks.shift() ?? null) : null;
+    },
+    async pickSave(o: SaveOptions) {
+      asked.push({ what: 'pickSave', arg: o });
+      return self.saves.length ? (self.saves.shift() ?? null) : null;
     },
     async openUrl(url: string) {
       asked.push({ what: 'openUrl', arg: url });

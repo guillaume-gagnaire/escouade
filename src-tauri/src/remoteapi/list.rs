@@ -483,6 +483,10 @@ escouade_command::commands! {
         // The server without a terminal (ESC-1): its state and the end of its log, a computer's alone.
         commands::server_overview,
         commands::server_logs,
+        // « Sauvegarder le serveur » (ESC-35): the archive streamed to a computer, journaled.
+        commands::server_backup_start,
+        commands::server_backup_read,
+        commands::server_backup_end,
         commands::phone_pair_qr,
         // Réglages › Téléphone (ESC-567): the phone's tunnel of this core, a server's from its space's settings.
         commands::phone_status,
@@ -611,6 +615,11 @@ escouade_command::commands! {
         commands::team_machine_remove,
         // A role changed (TU-2), an administrator's gesture as an admission.
         commands::team_set_role,
+        // A server's backup sealed into a file of this computer, and opened again (ESC-35): paths of this machine.
+        commands::backup_seal_open,
+        commands::backup_seal_write,
+        commands::backup_seal_finish,
+        commands::backup_unseal,
         commands::set_held,
         commands::open_url,
         commands::devpage_open,

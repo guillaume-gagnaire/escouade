@@ -2229,6 +2229,10 @@ fn each_command_has_its_scope_and_a_phone_reaches_none_of_a_computer_s() {
         // The server's state and the end of its log (ESC-1).
         "server_overview",
         "server_logs",
+        // The server's backup (ESC-35).
+        "server_backup_start",
+        "server_backup_read",
+        "server_backup_end",
         "phone_status",
         "phone_set",
         "phone_remove",
@@ -4775,6 +4779,147 @@ async fn the_server_s_state_and_log_are_a_computer_s_and_its_gestures_are_journa
             && l["what"]["name"] == "Pixel"),
         "{lines}"
     );
+    h.stop();
+}
+
+// ---------- ESC-35: the server backed up from a computer ----------
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_server_s_backup_is_a_computer_s_streamed_whole_and_journaled() {
+    let (_dir, h, api, token) = served("remote-server-backup").await;
+    let root = h.core.data.root().to_path_buf();
+    let journal = crate::server::admin::journal_file(&root);
+    let (pixel, phone_token) = api
+        .devices()
+        .add_as("Pixel", None, remoteapi::Scope::Phone, None)
+        .unwrap();
+    // A phone: refused by its scope; should it be checked nowhere else, by the command, its refusal journaled.
+    let mut phone = Client::connect(&api, &phone_token).await;
+    for cmd in [
+        "server_backup_start",
+        "server_backup_read",
+        "server_backup_end",
+    ] {
+        let refused = phone.call(cmd, json!({ "id": "x", "saved": false })).await;
+        assert_eq!(code_of(&refused), Some(codes::SCOPE), "{cmd}: {refused:?}");
+    }
+    let refused = remoteapi::as_caller(remoteapi::Client::Remote(9), pixel.id.clone(), || {
+        crate::commands::server_backup_start(remoteapi::State::of_test(&h.core), None)
+    });
+    assert!(refused.is_err());
+    // The computer's side (a file of this machine): never served at a distance.
+    let mut laptop = Client::connect(&api, &token).await;
+    for cmd in ["backup_seal_open", "backup_unseal"] {
+        let refused = laptop
+            .call(cmd, json!({ "path": "/tmp/x", "passphrase": "une phrase longue", "server": "s", "version": "v", "from": "a", "to": "b" }))
+            .await;
+        assert_eq!(
+            code_of(&refused),
+            Some(codes::DESK_ONLY),
+            "{cmd}: {refused:?}"
+        );
+    }
+
+    // A core that is not a server's: refused.
+    let not = laptop.call("server_backup_start", json!({})).await;
+    assert!(
+        format!("{not:?}").contains("serveur") || format!("{not:?}").contains("server"),
+        "{not:?}"
+    );
+    crate::server::status::write(
+        &h.core.data,
+        &crate::server::status::Status {
+            pid: std::process::id(),
+            version: "2.3.0".into(),
+            api: "127.0.0.1:46480".into(),
+            socket: None,
+            started_at: 1_000,
+            at: crate::model::now_ms(),
+            busy: None,
+            turns: 0,
+            supervisor: Some(crate::server::status::Supervisor::Docker),
+            update: None,
+        },
+    )
+    .unwrap();
+    std::fs::write(root.join("secrets.json"), "{\"k\":\"v\"}").unwrap();
+    // The server's home, the test's own (never the user's): a harness's account in it.
+    let home = _dir.join("home");
+    std::fs::create_dir_all(home.join(".claude")).unwrap();
+    std::fs::write(home.join(".claude").join(".credentials.json"), "{}").unwrap();
+    crate::server::backup::set_test_home(&root, &home);
+
+    // A computer: the archive whole, by chunks, then its end journaled with who asked.
+    let started = laptop
+        .ok("server_backup_start", json!({ "projects": false }))
+        .await;
+    let id = started["id"].as_str().unwrap().to_string();
+    assert!(started["parts"][0]
+        .as_str()
+        .unwrap()
+        .ends_with(root.file_name().unwrap().to_str().unwrap()));
+    let mut archive = Vec::new();
+    loop {
+        let (bytes, _) = laptop
+            .call_bytes("server_backup_read", json!({ "id": id }))
+            .await;
+        if bytes.is_empty() {
+            break;
+        }
+        archive.extend(bytes);
+    }
+    let mut names = Vec::new();
+    let mut tar = tar::Archive::new(flate2::read::GzDecoder::new(archive.as_slice()));
+    for e in tar.entries().unwrap() {
+        names.push(
+            e.unwrap()
+                .path()
+                .unwrap()
+                .to_string_lossy()
+                .replace('\\', "/"),
+        );
+    }
+    assert!(
+        names.iter().any(|n| n.ends_with("/state.json")),
+        "{names:?}"
+    );
+    assert!(
+        names.iter().any(|n| n.ends_with("/secrets.json")),
+        "{names:?}"
+    );
+    assert!(
+        names.iter().any(|n| n == "home/.claude/.credentials.json"),
+        "{names:?}"
+    );
+    let summary = laptop
+        .ok("server_backup_end", json!({ "id": id, "saved": true }))
+        .await;
+    assert!(summary["files"].as_u64().unwrap() >= 2, "{summary}");
+    let lines = std::fs::read_to_string(&journal).unwrap();
+    let all: Vec<Value> = lines
+        .lines()
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect();
+    assert!(
+        all.iter().any(|l| l["event"] == "refused"
+            && l["who"] == "Pixel"
+            && l["what"]["command"] == "server_backup_start"),
+        "{lines}"
+    );
+    assert!(
+        all.iter().any(|l| l["event"] == "backup-start"
+            && l["who"] == "Téléphone"
+            && l["what"]["projects"] == false),
+        "{lines}"
+    );
+    assert!(
+        all.iter().any(|l| l["event"] == "backup"
+            && l["who"] == "Téléphone"
+            && l["what"]["sent"].as_u64() == Some(archive.len() as u64)),
+        "{lines}"
+    );
+    // Nothing of the archive left on the server.
+    assert!(!root.join(crate::server::backup::TEMP).exists());
     h.stop();
 }
 

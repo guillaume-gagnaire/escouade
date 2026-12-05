@@ -6,6 +6,7 @@ To write an entry: one or two short sentences, for a human reader. What they can
 
 ## [Unreleased]
 
+- Server mode: the server is backed up from your computer, without stopping it or opening a terminal. Settings › General of the server’s space › “Back up…”: the archive reaches your computer, encrypted with a passphrase that never leaves it, and nothing of it stays on the server. “Open a backup…” opens it again to restore it.
 - Security, browser client: the pairing screen, `install.sh` and the docs say what the page's local port risks: another program served on that port, before or after, acts as this browser as long as one of its pages stays open or cached. `install.sh` proposes an uncommon port, to keep to Escouade alone; after lending it, “Forget this server”, then pair again.
 - Bitbucket: a PR’s view shows its description, commits, files and threads; you comment on a line, reopen a thread and publish your review or an agent’s, remarks on their lines.
 - Security: `install.sh --system` no longer does anything as root in the service account’s folder: it copies the program there as that account, asks a local archive its version as `nobody`, and `/usr/local/bin/escouade-server` refuses root and says `sudo -u escouade -H escouade-server …`.
