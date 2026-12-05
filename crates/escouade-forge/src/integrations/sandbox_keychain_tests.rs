@@ -171,9 +171,11 @@ mod real {
         let _clean = Clean(vec![live.clone(), dead.clone()]);
         store(&live).set("jira", "live-trial-value").unwrap();
         store(&dead).set("jira", "dead-trial-value").unwrap();
-        std::fs::remove_dir_all(&dead).unwrap();
+        // Counted while its folder is there: once it is gone, any other sweep (an end-to-end run that starts, another
+        // chain of tests) may take it back before this one, which then finds nothing (the chains of 2026-12-05).
         assert_eq!(entries_of(std::slice::from_ref(&dead)).unwrap().len(), 1);
-        assert!(sweep(SystemTime::now()).unwrap() >= 1);
+        std::fs::remove_dir_all(&dead).unwrap();
+        sweep(SystemTime::now()).unwrap();
         assert!(entries_of(std::slice::from_ref(&dead)).unwrap().is_empty());
         assert_eq!(
             store(&live).get("jira").unwrap().as_deref(),
