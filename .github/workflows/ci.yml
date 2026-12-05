@@ -1300,7 +1300,10 @@ jobs:
     name: Linux (Clippy, webview, packages and plugins)
     needs: escouade-js
     runs-on: ubuntu-22.04
-    timeout-minutes: 45
+    # 60 and not 45 (ESC-72): 34 to 40 min on 2026-12-05, then cut at 45 in Escouade's own plugins once the crates of
+    # ccc6d460f emptied the cache (a job cut short saves none) and the plugin Grok came; the plugins' crates build in
+    # plugins/target, which this cache does not hold. The lasting way: the plugins in a job of their own.
+    timeout-minutes: 60
     steps:
       # Two commits: on a pull request, the merge and its base, which `plugins/ci.mjs --changed` compares.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
