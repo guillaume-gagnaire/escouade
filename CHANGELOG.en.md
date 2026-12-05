@@ -6,13 +6,12 @@ To write an entry: one or two short sentences, for a human reader. What they can
 
 ## [Unreleased]
 
+## [2.3.0-beta.10] — 2026-12-05
+
 - Security: a page of another site open in the same browser can no longer hold up the browser client’s pairing by opening refused connections to your server. Only wrong codes, proofs and tokens still count as tries, which stay bounded.
 - Documentation: the site’s “The browser client” page tells everything about Escouade in a browser: turning it on, opening it through the SSH tunnel or behind an HTTPS proxy (with a Caddy example and its risks), pairing it, forgetting it, what works differently than in the app, and troubleshooting.
 - Team server: the team has its own window, opened from its tile in the rail, whose badge counts the requests to join. Its tabs show the members and their devices (an administrator changes a role there), the projects, the settings in words with their reason and author, and, to administrators alone, the costs, the log and the circuit breaker. “Advanced” no longer speaks of the team.
 - Team server: the app knows each member of the team, their name, their role and their devices (desktop, phone or server) with the day each was last seen, and an administrator changes a role. The last administrator keeps theirs, and the app says why.
-
-## [2.3.0-beta.10] — 2026-12-05
-
 - Security: running `install.sh --system` again never runs the installed program as root: it belongs to the service’s account, and its version is now asked as that account, like its other commands.
 - Security: a computer that reaches its server through its socket keeps it while the server restarts or updates, instead of moving to its port, which another account of the machine could hold; it moves to the port only when the server says it runs there.
 - Team server: a “Share” button in the title bar, for the open project. Its bubble says what goes and what stays, shows the detail (the four steps, the repository’s address, what is poured, who has access), ticks them off one by one and resumes a share that stopped. Then the button shows the team and its members’ faces, the project’s tile its plate, and the bubble what is left to you: commit `.escouade.yml`, take `.escouade/tickets/` out of the repository, invite someone.
@@ -23,7 +22,6 @@ To write an entry: one or two short sentences, for a human reader. What they can
 - Server mode: no more terminal after the setup. From your computer, the server space’s Settings show its state and log, create a code for a new device and remove a device, each gesture confirmed and logged. When a new image is out, Escouade gives the gesture that takes it: Coolify’s button, or `docker compose pull && docker compose up -d`.
 - Plugins run on wasmtime 51.0.1, with its security fixes, those published on December 4 included; their limits and sandbox are unchanged, and their precompiled modules are made again once after the update.
 - The app moves to Tauri 2.13 and its updater to 2.14, which checks an update’s signature again right before installing it. On Linux, it follows Tauri’s new GTK stack, and the browsers’ pages are placed there by Tauri itself.
-- Team server: the app knows each member of the team, their name, their role and their devices (desktop, phone or server) with the day each was last seen, and an administrator changes a role. The last administrator keeps theirs, and the app says why. The Team page will show it.
 - GitLab: an MR’s view shows its description, commits, files and threads; you comment on a line, reopen a thread and publish your review or an agent’s, remarks on their lines, then your approval.
 - Dependencies up to date: ONNX Runtime for Rust (ort 2.0.0-rc.15), which gives the local voice its speech and computes the memory’s vectors, and the fixes of rmcp, hyper, zip and others. On Linux and Intel Macs, the local voice still loads the ONNX Runtime 1.23.2 shipped with the app.
 - Team server: sharing a project with the team takes one gesture in the core. A preview gives the address read from the remotes, what goes, how many members there are and what stops it; then the four steps run one after the other and resume where they stopped. The window’s “Share” button follows.

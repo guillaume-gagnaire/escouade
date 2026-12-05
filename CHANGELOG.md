@@ -6,13 +6,12 @@ Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. 
 
 ## [Non publié]
 
+## [2.3.0-beta.10] — 2026-12-05
+
 - Sécurité : une page d’un autre site ouverte dans le même navigateur ne peut plus bloquer l’appairage du client navigateur en ouvrant des connexions refusées vers ton serveur. Seuls les codes, preuves et jetons faux comptent encore comme des essais, toujours bornés.
 - Documentation : la page « Le client navigateur » du site dit tout d’Escouade dans un navigateur : l’allumer, l’ouvrir par le tunnel SSH ou derrière un proxy HTTPS (avec un exemple de Caddy et ses risques), l’appairer, l’oublier, ce qui s’y fait autrement que dans l’app, et le dépannage.
 - Serveur d’équipe : l’équipe a sa fenêtre, ouverte par sa tuile du rail, dont la pastille compte les demandes d’entrée. Ses onglets montrent les membres et leurs appareils (un administrateur y change un rôle), les projets, les réglages en mots avec leur raison et leur auteur, et, aux seuls administrateurs, les coûts, le journal et le coupe-circuit. « Avancé » ne parle plus de l’équipe.
 - Serveur d’équipe : l’app connaît chaque membre de l’équipe, son nom, son rôle et ses appareils (poste, téléphone ou serveur) avec le jour de leur dernier passage, et un administrateur change un rôle. Le dernier administrateur garde le sien, et l’app dit pourquoi.
-
-## [2.3.0-beta.10] — 2026-12-05
-
 - Sécurité : relancer `install.sh --system` n’exécute plus jamais en root le programme installé, qui appartient au compte du service : sa version lui est demandée sous ce compte, comme ses autres commandes.
 - Sécurité : un poste qui joint son serveur par sa socket la garde pendant que le serveur redémarre ou se met à jour, au lieu de passer à son port, qu’un autre compte de la machine pourrait tenir ; il ne passe au port que si le serveur dit y tourner.
 - Serveur d’équipe : un bouton « Partager » dans la barre de titre, pour le projet ouvert. Sa bulle dit ce qui part et ce qui reste, montre le détail (les quatre étapes, l’adresse du dépôt, ce qui est versé, qui y a accès), les coche une à une et reprend un partage arrêté. Ensuite le bouton affiche l’équipe et les visages de ses membres, la tuile du projet sa plaque, et la bulle ce qu’il te reste : commiter `.escouade.yml`, retirer `.escouade/tickets/` du dépôt, inviter quelqu’un.
@@ -23,7 +22,6 @@ Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. 
 - Mode serveur : plus de terminal après l’installation. Depuis ton poste, Réglages de l’espace du serveur montre son état et son journal, crée le code d’un nouvel appareil et retire un appareil, chaque geste confirmé et journalisé. Quand une nouvelle image sort, Escouade donne le geste qui la prend : le bouton de Coolify, ou `docker compose pull && docker compose up -d`.
 - Les plugins tournent sur wasmtime 51.0.1, avec ses correctifs de sécurité, dont ceux publiés le 4 décembre ; leurs limites et leur bac à sable ne changent pas, et leurs modules précompilés sont refaits une fois à la mise à jour.
 - L’app passe à Tauri 2.13 et son updater à la 2.14, qui revérifie la signature d’une mise à jour juste avant de l’installer. Sous Linux, elle suit la nouvelle pile GTK de Tauri, et les pages des navigateurs y sont placées par Tauri lui-même.
-- Serveur d’équipe : l’app connaît chaque membre de l’équipe, son nom, son rôle et ses appareils (poste, téléphone ou serveur) avec le jour de leur dernier passage, et un administrateur change un rôle. Le dernier administrateur garde le sien, et l’app dit pourquoi. La page Équipe viendra le montrer.
 - GitLab : la vue d’une MR montre sa description, ses commits, ses fichiers et ses fils ; tu y commentes une ligne, rouvres un fil et publies ta relecture ou celle d’un agent, remarques sur leurs lignes, puis ton approbation.
 - Dépendances à jour : ONNX Runtime pour Rust (ort 2.0.0-rc.15), qui fait parler la voix locale et calcule les vecteurs de la mémoire, et les correctifs de rmcp, hyper, zip et d’autres. Sous Linux et sur les Mac Intel, la voix locale charge toujours l’ONNX Runtime 1.23.2 livré avec l’app.
 - Serveur d’équipe : partager un projet avec l’équipe tient en un geste dans le cœur. Un aperçu donne l’adresse lue des remotes, ce qui part, le nombre de membres et ce qui bloque ; puis les quatre étapes s’enchaînent et reprennent là où elles se sont arrêtées. Le bouton « Partager » de la fenêtre suit.
