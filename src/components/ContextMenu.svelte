@@ -216,7 +216,7 @@
         </div>
       {:else}
         <button
-          role={item.checked === undefined ? 'menuitem' : 'menuitemradio'}
+          role={item.checked === undefined ? 'menuitem' : item.checkbox ? 'menuitemcheckbox' : 'menuitemradio'}
           aria-checked={item.checked}
           aria-label={item.engine ? item.label : undefined}
           aria-haspopup={parent ? 'menu' : undefined}

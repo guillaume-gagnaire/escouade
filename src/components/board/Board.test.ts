@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
+import { tick } from 'svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 // The cards' test launches have logs (xterm.js): none in jsdom.
@@ -213,12 +214,44 @@ describe('Board', () => {
     expect(app.tickets.t9).toBeUndefined();
   });
 
+  it('unfolds and folds every card at once from « Cartes », and sets whether they start folded (ESC-73)', async () => {
+    fakeBackend();
+    app.tickets.other = ticket({ id: 'other', projectId: 'p2', key: 'ZZ-1' });
+    render(Board, { project: app.projects[0] });
+    const lists = () => screen.queryAllByRole('list', { name: 'Critères' });
+    expect(lists()).toHaveLength(0);
+    await userEvent.click(screen.getByRole('button', { name: 'Déplier ou replier les cartes' }));
+    expect(menu.open!.items.map((i) => i.label)).toEqual(['Tout déplier', 'Tout replier', '', 'Cartes repliées par défaut']);
+    expect(menu.open!.items[3]).toMatchObject({ checked: true, checkbox: true });
+    menu.open!.items.find((i) => i.label === 'Tout déplier')!.onClick!();
+    await tick();
+    expect(lists()).toHaveLength(3);
+    // The cards of this project only.
+    expect(app.ui.cardsOpen).toEqual({ t1: true, t2: true, t3: true });
+    await userEvent.click(screen.getByRole('button', { name: 'Déplier ou replier les cartes' }));
+    menu.open!.items.find((i) => i.label === 'Tout replier')!.onClick!();
+    await tick();
+    expect(lists()).toHaveLength(0);
+    // Unchecked: every card shows everything, what was chosen card by card is forgotten.
+    await userEvent.click(screen.getByRole('button', { name: 'Déplier ou replier les cartes' }));
+    menu.open!.items.find((i) => i.label === 'Cartes repliées par défaut')!.onClick!();
+    await tick();
+    expect(app.ui.cardsFolded).toBe(false);
+    expect(app.ui.cardsOpen).toEqual({});
+    expect(lists()).toHaveLength(3);
+    await userEvent.click(screen.getByRole('button', { name: 'Déplier ou replier les cartes' }));
+    expect(menu.open!.items[3]).toMatchObject({ checked: false });
+  });
+
   it('tells each ticket to do when it will start', () => {
     fakeBackend();
     render(Board, { project: app.projects[0] });
     const todo = col('À faire');
-    // Each with its criteria, none met yet.
-    expect(within(todo).getAllByRole('list', { name: 'Critères' })).toHaveLength(2);
+    // Each with its criteria, none met yet: folded, a bar of them (ESC-73).
+    const bars = within(todo).getAllByRole('progressbar');
+    expect(bars).toHaveLength(2);
+    for (const b of bars) expect(b).toHaveAttribute('aria-valuenow', '0');
+    expect(within(todo).queryByRole('list', { name: 'Critères' })).not.toBeInTheDocument();
     expect(within(todo).getByText("Pris dès qu'une place se libère")).toBeInTheDocument();
     expect(within(todo).getByText("En attente d'une place (1/2)")).toBeInTheDocument();
     expect(within(todo).queryByRole('button', { name: 'Lancer' })).not.toBeInTheDocument();

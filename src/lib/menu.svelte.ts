@@ -28,6 +28,8 @@ export interface MenuItem {
   key?: string;
   /** The one chosen among its siblings: a dot after its label (`menuitemradio`). */
   checked?: boolean;
+  /** With `checked`: a setting on or off (`menuitemcheckbox`), not one choice among its siblings. */
+  checkbox?: boolean;
   /** A row of colors to pick from, named by the label. */
   colors?: { values: string[]; selected: string; onPick: (color: string) => void };
   /** The entries it opens beside the menu, on hovering it (never on a click), or on → / Enter / Space. One level only. */

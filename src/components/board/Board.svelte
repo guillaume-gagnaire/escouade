@@ -22,6 +22,8 @@
   import { isTeamBoard } from '../../lib/teamboard';
   import { teamCostsApi, type CostNotice } from '../../lib/team-costs';
   import { lockedBy, lockLine, locksFor } from '../../lib/locks.svelte';
+  import { menu } from '../../lib/menu.svelte';
+  import { foldedByDefault, setAllCards, setFoldedByDefault } from '../../lib/card-fold';
 
   let { project: given }: { project: Project } = $props();
 
@@ -99,6 +101,17 @@
   const autopilotLock = $derived(lockedBy('autoAssign', locksFor(project)));
   /** Locked, it is off whatever the board says: nothing starts by itself. */
   const autopilotOn = $derived(s.autopilot && !autopilotLock);
+
+  /** « Cartes » (ESC-73): every card unfolded or folded at once, and whether they start folded. */
+  function cardsMenu(e: MouseEvent) {
+    const folded = foldedByDefault(app.ui);
+    menu.showAt(e.currentTarget as HTMLElement, [
+      { label: t('board.header.openAll'), icon: 'down', onClick: () => setAllCards(project.id, true) },
+      { label: t('board.header.foldAll'), icon: 'up', onClick: () => setAllCards(project.id, false) },
+      { label: '', separator: true },
+      { label: t('board.header.foldedByDefault'), checked: folded, checkbox: true, onClick: () => setFoldedByDefault(!folded) },
+    ]);
+  }
 
   async function toggleAutopilot() {
     // The project comes back through the backend's event, in order with any newer one: its answer is not written over it.
@@ -201,6 +214,14 @@
           <span class="places" use:tip={{ text: places, cut: true }}>{places}</span>
         {/if}
         <i class="sep" aria-hidden="true"></i>
+        <button
+          class="icon-btn"
+          data-cards-menu
+          aria-label={t('board.header.cardsTitle')}
+          aria-haspopup="menu"
+          use:tip={t('board.header.cardsTitle')}
+          onclick={cardsMenu}><Icon name="cards" size={14} /></button
+        >
         <!-- Its tooltip holds the summary in full: the summary is cut in a narrow window. Its name stays « Après
              validation : <résumé> » at every width, when « Après validation : » is no longer shown (ESC-393). -->
         <button

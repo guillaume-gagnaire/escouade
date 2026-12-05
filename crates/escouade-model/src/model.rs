@@ -3236,6 +3236,12 @@ pub struct UiState {
     /// `<project>#<repository>#<number>`, as the interface wrote it (`lib/prfiles.ts`), kept
     /// whole: for the pull request, each file's mark of its lines; for each commit, its paths.
     pub pr_viewed: HashMap<String, Value>,
+    /// The cards of the Kanban the user unfolded or folded by hand (ESC-73), by ticket id: true
+    /// open (its criteria and its steps shown), false folded. Absent: « Cartes repliées par défaut ».
+    pub cards_open: HashMap<String, bool>,
+    /// « Cartes repliées par défaut » (ESC-73): None (never set) folds them, as true does.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cards_folded: Option<bool>,
 }
 
 /// A choice of Claude Code's model picker (`initialize`): an alias or a full id, and the model
@@ -4860,6 +4866,26 @@ mod tests {
         assert_eq!(serde_json::to_value(&ui).unwrap()["layout"], "split");
         let old: UiState = serde_json::from_value(json!({ "view": "project" })).unwrap();
         assert_eq!(serde_json::to_value(&old).unwrap()["layout"], "");
+    }
+
+    #[test]
+    fn the_folded_cards_of_the_kanban_are_kept_and_an_older_state_folds_them() {
+        let ui: UiState = serde_json::from_value(json!({
+            "view": "project",
+            "cardsOpen": { "t1": true, "t2": false },
+            "cardsFolded": false,
+        }))
+        .unwrap();
+        let back = serde_json::to_value(&ui).unwrap();
+        assert_eq!(back["cardsOpen"], json!({ "t1": true, "t2": false }));
+        assert_eq!(back["cardsFolded"], false);
+        let old: UiState = serde_json::from_value(json!({ "view": "project" })).unwrap();
+        assert!(old.cards_open.is_empty());
+        assert_eq!(old.cards_folded, None);
+        assert!(serde_json::to_value(&old)
+            .unwrap()
+            .get("cardsFolded")
+            .is_none());
     }
 
     #[test]

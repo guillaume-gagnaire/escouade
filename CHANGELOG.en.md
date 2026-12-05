@@ -6,6 +6,8 @@ To write an entry: one or two short sentences, for a human reader. What they can
 
 ## [Unreleased]
 
+- Kanban: cards are folded by default. A thin bar tells the criteria met (“3/5”) in place of their list, the agent’s line stays, and a chevron unfolds a card; the “Cards” menu unfolds or folds them all, and turns this default off.
+
 ## [2.3.0-beta.10] — 2026-12-05
 
 - Security: a page of another site open in the same browser can no longer hold up the browser client’s pairing by opening refused connections to your server. Only wrong codes, proofs and tokens still count as tries, which stay bounded.

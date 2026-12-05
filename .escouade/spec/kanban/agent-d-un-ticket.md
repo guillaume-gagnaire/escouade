@@ -2,7 +2,7 @@
 title: "Agent d'un ticket"
 subject: "Kanban"
 sources: ["docs/SPEC.md"]
-tickets: ["ESC-123","ESC-416","ESC-552"]
+tickets: ["ESC-123","ESC-416","ESC-552","ESC-73"]
 decisions: [227]
 compared: null
 ---
@@ -47,6 +47,8 @@ Chaque ticket lancé a son agent, dans un worktree à lui. L'agent boucle : à c
 - La liste nourrit aussi le corps de la PR et le message de commit écrit à la validation.
 
 ### Les cartes
+
+Repliées par défaut, les cartes cachent leurs critères et leurs étapes derrière une barre des critères atteints ; leur chevron les déplie (voir *Kanban*, « Les cartes repliées »). Ce qui suit est la carte dépliée.
 
 - « En cours » : « Boucle n/max », critères ✓ / ○, barre de progression, les 3 derniers éléments de l'avancement (« +n » pour les autres), et l'activité en direct de l'agent (« Lit src/db.ts », « Lance npm test », « Réfléchit »…) ou « Question en attente de ta réponse ». Au-dessus, la ligne d'état que l'agent a donnée par le serveur MCP, s'il en a donné une (voir *Serveur MCP*).
 - « À tester » : toute la liste, sous « Ce qui a été fait ».

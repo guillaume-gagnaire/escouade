@@ -2704,6 +2704,10 @@ export interface UiState {
   prSeen?: Record<string, PrSeen>;
   /** The files marked « Vu » in each pull request's tab « Fichiers » (ESC-467), by `<project>#<repository>#<number>` (`lib/prfiles.ts`). */
   prViewed?: Record<string, PrViewed>;
+  /** The Kanban's cards unfolded (true) or folded (false) by hand (ESC-73), by ticket id (`lib/card-fold.ts`). */
+  cardsOpen?: Record<string, boolean>;
+  /** « Cartes repliées par défaut » (ESC-73): absent folds them, as true does. */
+  cardsFolded?: boolean;
 }
 
 /** What was marked « Vu » of a pull request (ESC-467): of the whole, each file's mark of its lines; of each commit, its paths. */

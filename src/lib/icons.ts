@@ -133,6 +133,9 @@ export const ICONS = {
   key: '<circle cx="5.25" cy="10.75" r="2.5" /><path d="M7.1 9 13 3.1M11 5l1.6 1.6" />',
   unlink: '<path d="M4.6 7.4 3.4 8.6a2.5 2.5 0 0 0 3.5 3.5l1.2-1.2M11.4 8.6l1.2-1.2a2.5 2.5 0 0 0-3.5-3.5L7.9 5.1M2.75 2.75l10.5 10.5" />',
   tunnel: '<path d="M2.5 8h11M10.5 5l3 3-3 3M5.5 5l-3 3 3 3" />',
+  // The Kanban's cards folded or not (ESC-73): two cards, the first with its line of criteria.
+  cards:
+    '<rect x="2.75" y="2.25" width="10.5" height="5.5" rx="1.25" /><path d="M5.25 5h5.5" /><rect x="2.75" y="9.75" width="10.5" height="4" rx="1.25" />',
   // The box « À toi » (ESC-510): its tile, a choice, a question, a sheet, an archive, the zoom of its PDF.
   inbox:
     '<path d="M2.75 9.25h3l1 1.75h2.5l1-1.75h3" /><path d="M2.75 9.25 4.5 3.75h7l1.75 5.5v3c0 .55-.45 1-1 1h-9.5c-.55 0-1-.45-1-1z" />',

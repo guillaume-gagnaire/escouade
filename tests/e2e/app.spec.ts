@@ -1041,7 +1041,9 @@ test('a ticket is taken by an agent that loops until its criteria are met, then 
   const review = page.getByRole('region', { name: 'À tester' });
   // Exact: the progress list (« Fichier dem-1.txt écrit ») and the agent's name also hold the key.
   await expect(review.getByText('DEM-1', { exact: true })).toBeVisible({ timeout: 60_000 });
-  // Both criteria met, each checked.
+  // Folded (ESC-73): its bar says both criteria met; unfolded, each checked.
+  await expect(review.getByRole('progressbar', { name: '2 critères sur 2 atteints' })).toBeVisible();
+  await review.getByRole('button', { name: 'Critères et étapes' }).click();
   await expect(review.locator('.crit li.met')).toHaveCount(2);
   // A met criterion is a plain line, not a green button.
   await expect(review.getByRole('list', { name: 'Critères' }).getByRole('listitem').first()).toHaveCSS(

@@ -39,9 +39,11 @@ const steps = (n: number) => Array.from({ length: n }, (_, i) => `Étape ${i + 1
 describe('TicketCard', () => {
   beforeEach(() => resetApp({ agents: [agent({ status: 'running', activity: 'Lit src/db.ts' })] }));
 
-  it('shows a ticket under way with its loop in squares, its criteria checked and what its agent does', () => {
+  it('shows a ticket under way with its loop in squares, its criteria checked and what its agent does', async () => {
     fakeBackend();
     const { container } = show(doing());
+    // Unfolded (ESC-73), its criteria in a list.
+    await fireEvent.click(screen.getByRole('button', { name: 'Critères et étapes' }));
     expect(screen.getByText('Boucle 2/5')).toBeInTheDocument();
     // A square a loop, those gone through filled.
     const squares = [...container.querySelectorAll('.loops i')];
@@ -474,6 +476,8 @@ describe('TicketCard', () => {
   });
 
   describe('progress', () => {
+    // The steps are those of an unfolded card (ESC-73).
+    beforeEach(() => (app.ui.cardsFolded = false));
     const list = () => screen.queryByRole('list', { name: 'Avancement' });
     const shown = () =>
       within(list()!)
@@ -999,6 +1003,7 @@ describe('TicketCard in English', () => {
   });
 
   it('writes a ticket under way in English', () => {
+    app.ui.cardsFolded = false;
     show(doing());
     expect(screen.getByText('Loop 2/5')).toBeInTheDocument();
     expect(screen.getByText('Le fichier existe')).toHaveTextContent('Le fichier existe met');
@@ -1141,6 +1146,7 @@ describe('TicketCard in English', () => {
   });
 
   it('says how many items of the progress are hidden, with the plural of English', () => {
+    app.ui.cardsFolded = false;
     show(doing({ progress: ['One', 'Two', 'Three', 'Four'] }));
     expect(screen.getByText('+1')).toHaveAttribute('data-tip', '1 more item');
   });
@@ -1453,5 +1459,152 @@ describe('TicketCard of a scheduled task (ESC-448)', () => {
     fakeBackend();
     render(TicketCard, { ticket: ticket(), project: project(), queueIndex: 0, busyCount: 1, quota: null, onedit: () => {} });
     expect(screen.queryByText('⏱ programmée')).toBeNull();
+  });
+});
+
+describe('TicketCard folded (ESC-73)', () => {
+  const card3of5 = (over: Partial<Ticket> = {}) =>
+    doing({
+      criteria: [
+        { text: 'Un', ok: true, note: '' },
+        { text: 'Deux', ok: true, note: '' },
+        { text: 'Trois', ok: true, note: '' },
+        { text: 'Quatre', ok: false, note: '' },
+        { text: 'Cinq', ok: false, note: '' },
+      ],
+      progress: ['Lit le code', 'Écrit les tests'],
+      ...over,
+    });
+  const chevron = () => screen.getByRole('button', { name: 'Critères et étapes' });
+  const criteria = () => screen.queryByRole('list', { name: 'Critères' });
+  const steps = () => screen.queryByRole('list', { name: 'Avancement' });
+
+  beforeEach(() => {
+    resetApp({
+      agents: [agent({ status: 'running', activity: 'Lit src/db.ts', progressLine: 'Écrit les tests du parseur' })],
+      tickets: [card3of5(), ticket({ id: 't2', key: 'DEM-2' })],
+    });
+  });
+
+  it('is folded by default: a bar of its criteria met in place of their list, its steps hidden, its agent’s line kept', () => {
+    fakeBackend();
+    const { container } = show(card3of5());
+    expect(criteria()).not.toBeInTheDocument();
+    expect(steps()).not.toBeInTheDocument();
+    const bar = screen.getByRole('progressbar', { name: '3 critères sur 5 atteints' });
+    expect(bar).toHaveAttribute('aria-valuenow', '3');
+    expect(bar).toHaveAttribute('aria-valuemin', '0');
+    expect(bar).toHaveAttribute('aria-valuemax', '5');
+    expect(bar.style.getPropertyValue('--done')).toBe('60%');
+    expect(container.querySelector('.cratio')).toHaveTextContent('3/5');
+    expect(chevron()).toHaveAttribute('aria-expanded', 'false');
+    // What the agent says now stays, on one line.
+    expect(screen.getByText('Écrit les tests du parseur')).toHaveClass('one');
+    // What names it stays: its key, its loop, its title.
+    expect(screen.getByText('DEM-1')).toBeInTheDocument();
+    expect(screen.getByText('Boucle 2/5')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Ajouter le fichier' })).toBeInTheDocument();
+  });
+
+  it('says one criterion met in the singular, and draws its bar in the tone of the card', () => {
+    fakeBackend();
+    const one = show(
+      ticket({
+        criteria: [
+          { text: 'Un', ok: true, note: '' },
+          { text: 'Deux', ok: false, note: '' },
+        ],
+      }),
+    );
+    expect(screen.getByRole('progressbar', { name: '1 critère sur 2 atteint' })).toBeInTheDocument();
+    expect(one.container.querySelector('[data-card-fold]')).toHaveAttribute('data-tone', 'idle');
+    one.unmount();
+    const review = show(card3of5({ column: 'review' }));
+    expect(review.container.querySelector('[data-card-fold]')).toHaveAttribute('data-tone', 'review');
+    review.unmount();
+    const blocked = show(card3of5({ blocked: 'Le worktree a disparu' }));
+    expect(blocked.container.querySelector('[data-card-fold]')).toHaveAttribute('data-tone', 'blocked');
+    blocked.unmount();
+    show(card3of5());
+    expect(document.querySelector('[data-card-fold]')).toHaveAttribute('data-tone', 'doing');
+  });
+
+  it('has no bar without criteria, and no chevron with nothing to fold', () => {
+    fakeBackend();
+    const { unmount } = show(ticket({ criteria: [] }));
+    expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Critères et étapes' })).not.toBeInTheDocument();
+    unmount();
+    // Steps alone: their count, and the chevron that shows them.
+    show(doing({ criteria: [], progress: ['Lit le code'] }));
+    expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
+    expect(screen.getByText('1 étape')).toBeInTheDocument();
+    expect(chevron()).toBeInTheDocument();
+  });
+
+  it('unfolds and folds on its chevron, without opening the ticket, and keeps the choice of this ticket', async () => {
+    const backend = fakeBackend();
+    const select = vi.spyOn(app, 'selectAgent');
+    show(card3of5());
+    await fireEvent.click(chevron());
+    expect(chevron()).toHaveAttribute('aria-expanded', 'true');
+    expect(chevron()).toHaveAttribute('aria-controls', criteria()!.parentElement!.id);
+    expect(within(criteria()!).getAllByRole('listitem')).toHaveLength(5);
+    expect(
+      within(steps()!)
+        .getAllByRole('listitem')
+        .map((i) => i.textContent),
+    ).toEqual(['Lit le code', 'Écrit les tests']);
+    expect(screen.getByText('Écrit les tests du parseur')).not.toHaveClass('one');
+    // The bar stays, the chevron in its place.
+    expect(screen.getByRole('progressbar')).toBeInTheDocument();
+    expect(select).not.toHaveBeenCalled();
+    // Kept by ticket, in the interface's state, saved.
+    expect(app.ui.cardsOpen).toEqual({ t1: true });
+    await waitFor(() => expect(backend.called('set_ui').at(-1)?.args.ui.cardsOpen).toEqual({ t1: true }));
+    await fireEvent.click(chevron());
+    expect(chevron()).toHaveAttribute('aria-expanded', 'false');
+    expect(criteria()).not.toBeInTheDocument();
+    expect(app.ui.cardsOpen).toEqual({ t1: false });
+    expect(select).not.toHaveBeenCalled();
+  });
+
+  it('unfolds from the keyboard, Enter and Space on its chevron, without opening the ticket', async () => {
+    fakeBackend();
+    const select = vi.spyOn(app, 'selectAgent');
+    const user = userEvent.setup();
+    show(card3of5());
+    chevron().focus();
+    await user.keyboard('{Enter}');
+    expect(chevron()).toHaveAttribute('aria-expanded', 'true');
+    expect(criteria()).toBeInTheDocument();
+    await user.keyboard(' ');
+    expect(chevron()).toHaveAttribute('aria-expanded', 'false');
+    expect(criteria()).not.toBeInTheDocument();
+    expect(select).not.toHaveBeenCalled();
+  });
+
+  it('opens as it was left, ticket by ticket', () => {
+    fakeBackend();
+    app.ui.cardsOpen = { t1: true };
+    const { unmount } = show(card3of5());
+    expect(criteria()).toBeInTheDocument();
+    unmount();
+    // Another ticket keeps the default.
+    show(ticket({ id: 't2', key: 'DEM-2' }));
+    expect(criteria()).not.toBeInTheDocument();
+  });
+
+  it('shows everything with « Cartes repliées par défaut » unchecked, but a card folded by hand', () => {
+    fakeBackend();
+    app.ui.cardsFolded = false;
+    const { unmount } = show(card3of5());
+    expect(criteria()).toBeInTheDocument();
+    expect(steps()).toBeInTheDocument();
+    expect(chevron()).toHaveAttribute('aria-expanded', 'true');
+    unmount();
+    app.ui.cardsOpen = { t1: false };
+    show(card3of5());
+    expect(criteria()).not.toBeInTheDocument();
   });
 });

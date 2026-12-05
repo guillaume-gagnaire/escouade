@@ -134,6 +134,13 @@ test('the Kanban looks as the preview draws it, in both themes, at both sizes', 
   await addProject(page, app.repo, { firstAgent: false });
   const cols = await fullBoard(page);
   const board = page.locator('main.board');
+  // « Nouveau dans la 2.3 » (ESC-506) shows over the window once a project is there: closed, as the preview has none.
+  const band = page.getByTestId('discover-band');
+  if (await band.isVisible()) await band.getByRole('button', { name: 'Fermer pour cette version' }).click();
+  await expect(band).toHaveCount(0);
+  // The preview draws its cards whole: unfolded (ESC-73).
+  await board.getByRole('button', { name: 'Déplier ou replier les cartes' }).click();
+  await page.getByRole('menuitem', { name: 'Tout déplier' }).click();
   const browser = await chromium.launch();
   const preview = await browser.newPage();
   try {
@@ -466,10 +473,13 @@ test.describe('in English', () => {
     await add('Rate limiting [lent]');
     await expect(page.getByRole('region', { name: 'In progress' }).locator('.card')).toHaveCount(1, { timeout: 60_000 });
     const board = page.locator('main.board');
+    // Unfolded (ESC-73): their criteria fit too.
+    await board.getByRole('button', { name: 'Unfold or fold the cards' }).click();
+    await page.getByRole('menuitem', { name: 'Unfold all' }).click();
     for (const size of SIZES) {
       await page.setViewportSize(size);
       // The board's own texts: its titles, its criteria, what an agent does, cut by design (whole in their tooltips).
-      expect(await cut(board, '.title, .crit, .grow, .sub, .v, .why, .over'), `board, ${size.width}×${size.height}`).toEqual([]);
+      expect(await cut(board, '.title, .crit, .cratio, .grow, .sub, .v, .why, .over'), `board, ${size.width}×${size.height}`).toEqual([]);
       // Its buttons hold on one line.
       for (const b of await board.locator('.card .btn').all())
         expect((await b.boundingBox())!.height, `${await b.textContent()}, ${size.width}×${size.height}`).toBeLessThanOrEqual(29);

@@ -136,6 +136,12 @@ export default {
     autopilot: 'Pilote auto',
     autopilotOff: 'Pilote auto · off',
     resumeNow: 'Reprendre maintenant',
+    // The menu of the cards (ESC-73).
+    cards: 'Cartes',
+    cardsTitle: 'Déplier ou replier les cartes',
+    openAll: 'Tout déplier',
+    foldAll: 'Tout replier',
+    foldedByDefault: 'Cartes repliées par défaut',
   },
 
   // A ticket's card.
@@ -158,6 +164,14 @@ export default {
     progressLabel: 'Avancement',
     moreSteps: { one: '{count} autre élément', other: '{count} autres éléments' },
     criteriaLabel: 'Critères',
+    // A folded card (ESC-73): a bar of its criteria met in place of their list, a chevron that unfolds it.
+    fold: {
+      bar: { one: '{count} critère sur {total} atteint', other: '{count} critères sur {total} atteints' },
+      steps: { one: '{count} étape', other: '{count} étapes' },
+      toggle: 'Critères et étapes',
+      open: 'Déplier la carte',
+      close: 'Replier la carte',
+    },
     met: 'atteint',
     images: { one: '{count} image jointe', other: '{count} images jointes' },
     files: { one: '{count} fichier joint', other: '{count} fichiers joints' },

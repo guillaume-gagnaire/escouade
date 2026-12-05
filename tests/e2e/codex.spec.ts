@@ -331,6 +331,8 @@ test.describe('a ticket on Codex', () => {
     await page.getByRole('button', { name: 'Ajouter', exact: true }).click();
     const review = page.getByRole('region', { name: 'À tester' });
     await expect(review.getByText('DEM-1', { exact: true })).toBeVisible({ timeout: 60_000 });
+    // Its card folded (ESC-73): unfolded to read its criteria.
+    await review.getByRole('button', { name: 'Critères et étapes' }).click();
     await expect(review.locator('.crit li.met')).toHaveCount(2);
     // Its protocol went to Codex as the instructions of its thread.
     const start = requests(app, 'thread/start')[0]!.params;

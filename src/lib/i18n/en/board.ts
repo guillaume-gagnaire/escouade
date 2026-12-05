@@ -117,6 +117,11 @@ export default defineZone('board', {
     autopilot: 'Autopilot',
     autopilotOff: 'Autopilot · off',
     resumeNow: 'Resume now',
+    cards: 'Cards',
+    cardsTitle: 'Unfold or fold the cards',
+    openAll: 'Unfold all',
+    foldAll: 'Fold all',
+    foldedByDefault: 'Cards folded by default',
   },
 
   card: {
@@ -135,6 +140,13 @@ export default defineZone('board', {
     progressLabel: 'Progress',
     moreSteps: { one: '{count} more item', other: '{count} more items' },
     criteriaLabel: 'Criteria',
+    fold: {
+      bar: { one: '{count} of {total} criteria met', other: '{count} of {total} criteria met' },
+      steps: { one: '{count} step', other: '{count} steps' },
+      toggle: 'Criteria and steps',
+      open: 'Unfold the card',
+      close: 'Fold the card',
+    },
     met: 'met',
     images: { one: '{count} image attached', other: '{count} images attached' },
     files: { one: '{count} file attached', other: '{count} files attached' },

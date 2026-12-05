@@ -6,6 +6,8 @@ Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. 
 
 ## [Non publié]
 
+- Kanban : les cartes sont repliées par défaut. Une barre fine dit les critères atteints (« 3/5 ») à la place de leur liste, la ligne de l’agent reste, et un chevron déplie une carte ; le menu « Cartes » déplie ou replie tout, et décoche ce repli par défaut.
+
 ## [2.3.0-beta.10] — 2026-12-05
 
 - Sécurité : une page d’un autre site ouverte dans le même navigateur ne peut plus bloquer l’appairage du client navigateur en ouvrant des connexions refusées vers ton serveur. Seuls les codes, preuves et jetons faux comptent encore comme des essais, toujours bornés.

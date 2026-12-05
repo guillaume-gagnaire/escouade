@@ -61,6 +61,7 @@
     prStateWord,
   } from '../../lib/ticket-prs';
   import { cardEnvironments } from '../../lib/environments';
+  import { barTone, criteriaBar, isOpen, setCardOpen } from '../../lib/card-fold';
 
   const uid = $props.id();
 
@@ -142,6 +143,14 @@
   // Under way, the last items; to test, all of them.
   const steps = $derived(ticket.column === 'doing' ? ticket.progress.slice(-SHOWN) : ticket.progress);
   const hidden = $derived(ticket.progress.length - steps.length);
+  /** Its criteria, in every column but « Terminé » and « En revue ». */
+  const critShown = $derived(ticket.column !== 'done' && ticket.column !== 'pr' && ticket.criteria.length > 0);
+  /** Its agent's steps, under way and to test. */
+  const stepsShown = $derived((ticket.column === 'doing' || ticket.column === 'review') && steps.length > 0);
+  /** Folded (ESC-73, the default), a card keeps what names it: a bar of its criteria met replaces their list, its steps hide. */
+  const foldable = $derived(critShown || stepsShown);
+  const opened = $derived(isOpen(app.ui, ticket.id));
+  const bar = $derived(criteriaBar(ticket));
   /** The keys of the tickets it comes after that are not done yet: the autopilot leaves it until they are. */
   const awaited = $derived(ticket.column === 'todo' ? waitingFor(ticket, app.tickets) : []);
   /** Shared with the team (ESC-190): another one's ticket, the line it says, someone else on it too. */
@@ -761,16 +770,33 @@
     </div>
   {/if}
 
-  {#if ticket.column !== 'done' && ticket.column !== 'pr' && ticket.criteria.length}
-    <ul class="crit" aria-label={t('board.card.criteriaLabel')}>
-      {#each ticket.criteria as c, i (i)}
-        <li class:met={c.ok} use:tip={c.note || undefined}>
-          <Icon name={c.ok ? 'check-c' : 'circle'} size={14} /><span
-            >{c.text}{#if c.ok}<span class="sr">{' '}{t('board.card.met')}</span>{/if}</span
-          >
-        </li>
-      {/each}
-    </ul>
+  {#if foldable}
+    <!-- Folded (ESC-73): the criteria met in a bar, « 3/5 »; its chevron shows their list and the agent's steps. -->
+    <div class="cfold" data-tone={barTone(ticket)} data-card-fold>
+      {#if critShown}
+        <span
+          class="cbar"
+          role="progressbar"
+          aria-label={bar.label}
+          aria-valuemin={0}
+          aria-valuemax={bar.total}
+          aria-valuenow={bar.met}
+          style:--done="{(bar.met / bar.total) * 100}%"
+          style:--n={bar.total}><i></i></span
+        ><span class="cratio num" aria-hidden="true">{bar.met}/{bar.total}</span>
+      {:else}
+        <span class="cratio">{t('board.card.fold.steps', { count: ticket.progress.length })}</span>
+      {/if}
+      <button
+        class="cchev"
+        data-card-chevron
+        aria-label={t('board.card.fold.toggle')}
+        aria-expanded={opened}
+        aria-controls="{uid}-more"
+        use:tip={t(opened ? 'board.card.fold.close' : 'board.card.fold.open')}
+        onclick={(e) => act(e, () => setCardOpen(ticket.id, !opened))}><Icon name="down" size={14} /></button
+      >
+    </div>
   {/if}
 
   {#snippet stepList()}
@@ -779,23 +805,38 @@
     </ul>
   {/snippet}
 
-  {#if ticket.column === 'review' && steps.length}
-    <div class="prog">
-      <span class="h">{t('board.card.doneHeading')}</span>
-      {@render stepList()}
+  {#if foldable && opened}
+    <div class="unfolded" id="{uid}-more">
+      {#if critShown}
+        <ul class="crit" aria-label={t('board.card.criteriaLabel')}>
+          {#each ticket.criteria as c, i (i)}
+            <li class:met={c.ok} use:tip={c.note || undefined}>
+              <Icon name={c.ok ? 'check-c' : 'circle'} size={14} /><span
+                >{c.text}{#if c.ok}<span class="sr">{' '}{t('board.card.met')}</span>{/if}</span
+              >
+            </li>
+          {/each}
+        </ul>
+      {/if}
+      {#if ticket.column === 'review' && steps.length}
+        <div class="prog">
+          <span class="h">{t('board.card.doneHeading')}</span>
+          {@render stepList()}
+        </div>
+      {/if}
+      {#if ticket.column === 'doing' && steps.length}
+        <div class="prog">
+          {@render stepList()}
+          {#if hidden > 0}<span class="more" use:tip={t('board.card.moreSteps', { count: hidden })}>+{hidden}</span>{/if}
+        </div>
+      {/if}
     </div>
   {/if}
 
   {#if ticket.column === 'doing'}
-    {#if steps.length}
-      <div class="prog">
-        {@render stepList()}
-        {#if hidden > 0}<span class="more" use:tip={t('board.card.moreSteps', { count: hidden })}>+{hidden}</span>{/if}
-      </div>
-    {/if}
     {#if agent?.progressLine}
       <!-- What the agent reported through Escouade's MCP server, until its next report. -->
-      <div class="said" use:tip={{ text: agent.progressLine, cut: true }}>
+      <div class="said" class:one={!opened} use:tip={{ text: agent.progressLine, cut: true }}>
         <span class="sr">{t('mcp.progress.label')}{' '}</span>{agent.progressLine}
       </div>
     {/if}
@@ -1353,6 +1394,104 @@
     color: var(--soft);
     font-size: 12px;
     overflow-wrap: anywhere;
+  }
+  /* Folded, the agent's line holds on one line: what happens now, whole in its tooltip. */
+  .said.one {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  /* A folded card (ESC-73): a fine bar of its criteria met, « 3/5 », and the chevron that unfolds it. */
+  .cfold {
+    --tone: var(--muted);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    height: 20px;
+  }
+  .cfold[data-tone='doing'] {
+    --tone: var(--p-ink);
+  }
+  .cfold[data-tone='review'] {
+    --tone: var(--wait);
+  }
+  .cfold[data-tone='blocked'] {
+    --tone: var(--del);
+  }
+  .cbar {
+    flex: 1;
+    min-width: 0;
+    height: 4px;
+    border-radius: 2px;
+    background: rgba(var(--fg-rgb), 0.09);
+    overflow: hidden;
+  }
+  .cbar i {
+    display: block;
+    width: var(--done);
+    height: 100%;
+    border-radius: inherit;
+    background: var(--tone);
+    transition: width 0.25s ease-out;
+  }
+  .cratio {
+    flex: none;
+    color: var(--muted);
+    font-size: 11.5px;
+    font-weight: 550;
+    font-variant-numeric: tabular-nums;
+  }
+  .cratio:not(.num) {
+    flex: 1;
+  }
+  .cchev {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 22px;
+    height: 20px;
+    margin-right: -4px;
+    padding: 0;
+    border: none;
+    border-radius: 5px;
+    background: none;
+    color: var(--muted);
+    cursor: pointer;
+  }
+  .cchev:hover {
+    background: rgba(var(--fg-rgb), 0.06);
+    color: var(--text);
+  }
+  .cchev:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 2px color-mix(in oklch, var(--p) 45%, transparent);
+  }
+  .cchev :global(.icon) {
+    transition: transform 0.15s ease-out;
+  }
+  .cchev[aria-expanded='true'] :global(.icon) {
+    transform: rotate(180deg);
+  }
+  .unfolded {
+    display: grid;
+    gap: 9px;
+    animation: unfold 0.16s ease-out;
+  }
+  @keyframes unfold {
+    from {
+      opacity: 0;
+      transform: translateY(-3px);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .unfolded {
+      animation: none;
+    }
+    .cchev :global(.icon),
+    .cbar i {
+      transition: none;
+    }
   }
   .lost {
     color: var(--wait);

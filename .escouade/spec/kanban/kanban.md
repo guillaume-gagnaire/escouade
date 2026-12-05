@@ -1,8 +1,8 @@
 ---
 title: "Kanban"
 subject: "Kanban"
-sources: ["docs/SPEC.md","design/kanban-envs-2-2/README.md","Demande de l'utilisateur du 2026-11-21 (ESC-620) : « Ajoute la possibilité de monter plus haut que 6 tickets en parallèle (typiquement sur serveur, on pourrait monter plus haut). »","crates/escouade-model/src/parallel.rs, src-tauri/src/parallel.rs (ESC-620)"]
-tickets: ["ESC-95","ESC-123","ESC-141","ESC-143","ESC-153","ESC-190","ESC-243","ESC-59","ESC-63","ESC-390","ESC-393","ESC-479","ESC-620"]
+sources: ["docs/SPEC.md","design/kanban-envs-2-2/README.md","Demande de l'utilisateur du 2026-11-21 (ESC-620) : « Ajoute la possibilité de monter plus haut que 6 tickets en parallèle (typiquement sur serveur, on pourrait monter plus haut). »","crates/escouade-model/src/parallel.rs, src-tauri/src/parallel.rs (ESC-620)","Demande de l'utilisateur du 2026-12-04 (ESC-73) : les cartes repliées par défaut, une barre de progression des critères à la place de leur liste"]
+tickets: ["ESC-95","ESC-123","ESC-141","ESC-143","ESC-153","ESC-190","ESC-243","ESC-59","ESC-63","ESC-390","ESC-393","ESC-479","ESC-620","ESC-73"]
 decisions: [129,281]
 compared: null
 order: 30
@@ -28,6 +28,7 @@ Deux rangées (direction A, choisie sur aperçu le 2026-11-08, ESC-390), où rie
 - **Seconde rangée**, sous un filet : à gauche les vues du Kanban, soulignées comme des onglets, « Tickets N » et « Environnements N » (voir *Environnements et déploiements*) ; « Environnements » n'existe que pour un projet dont l'hébergeur de code lit des déploiements. À droite, dans la vue des tickets :
   - la CI de la branche cible, en pastille : « main ✗ depuis 2 h », « main ✓ », « main · CI en cours » ; un clic ouvre ses jobs, leurs journaux et « Relancer les jobs en échec » (voir *CI de la cible et des branches poussées*). Pas de pastille sans hébergeur lu, sans compte, ou sans CI sur la cible ;
   - les places, sur une ligne : « n places libres », « Toutes les places sont prises », ou « Quota atteint — reprise à HH:MM » ;
+  - « Cartes » (une icône), un menu : « Tout déplier », « Tout replier » et la case « Cartes repliées par défaut » (voir *Les cartes repliées*) ;
   - « Après validation : <résumé> ▾ », qui ouvre les réglages du Kanban, sur la page « Kanban » du projet.
 - Quand aucun ticket ne peut démarrer, une phrase en rouge prend la place des places libres :
   - « Aucun harness trouvé — aucun ticket ne démarre » ;
@@ -49,6 +50,18 @@ Le premier ticket fixe la branche cible : celle du projet, même sans commit. Su
 4. Validé, il passe « Terminé » ; renvoyé, il repart chez son agent (voir *Validation*). Validé par une pull request ouverte, il passe « En revue », puis « Terminé » une fois mergée sur l'hébergeur (voir *En revue*). Validé par « Valider et pousser », sa carte « Terminé » montre la CI de sa branche (voir *CI de la cible et des branches poussées*).
 
 Un ticket peut se partager avec l'équipe par un fichier du dépôt (voir *Tickets partagés*) : « En revue » s'y écrit `in-review`. Les enchaînements que suivent les agents du projet sont décrits dans *Workflows*.
+
+### Les cartes repliées (ESC-73)
+
+Une carte est repliée par défaut : elle garde ce qui l'identifie et ce qui se passe maintenant, et cache ce qui l'allonge.
+
+- **Repliée**, elle montre sa clé, sa boucle, son titre, ses étiquettes, ses environnements, l'activité de son agent, son coût et sa PR. À la place de la liste des critères, une barre fine des critères atteints, avec « 3/5 » à côté ; un lecteur d'écran lit « 3 critères sur 5 atteints ». La barre prend la couleur de l'état de la carte : celle du projet en cours, ambre à tester, rouge bloquée, neutre à faire. Sans critère, pas de barre ; un ticket qui n'a que des étapes dit « 2 étapes ».
+- Les étapes de l'agent sont repliées aussi. La ligne que l'agent a donnée par le serveur MCP reste, sur une ligne, entière dans son infobulle.
+- **Le chevron**, au bout de la barre, déplie ou replie la carte : à la souris, ou au clavier (Entrée, Espace). Il n'ouvre pas le ticket. Dépliée, la carte montre ses critères ✓ / ○ et ses étapes, sous la barre.
+- **Retenu par ticket** : ce que l'utilisateur a déplié ou replié est gardé dans l'état de l'interface, d'une session à l'autre. Un ticket supprimé est oublié.
+- **Pour tout le Kanban**, le menu « Cartes » de l'en-tête : « Tout déplier » et « Tout replier » agissent sur les cartes du projet ; « Cartes repliées par défaut », cochée d'origine, décochée montre tout. Changer ce réglage remet chaque carte à lui.
+- Le détail du ticket montre toujours tout : son formulaire, sa conversation et son bilan des critères.
+- L'ouverture glisse à peine ; rien ne bouge avec *Réduire les animations* du système.
 
 ## Les tickets en parallèle (ESC-620)
 

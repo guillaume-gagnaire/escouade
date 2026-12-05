@@ -31,6 +31,22 @@ describe('ContextMenu', () => {
     expect(menu.open).toBeNull();
   });
 
+  it('draws a setting on or off as a checkbox, a choice among its siblings as a radio (ESC-73)', async () => {
+    render(ContextMenu);
+    menu.open = {
+      x: 10,
+      y: 10,
+      items: [
+        { label: 'Tout déplier', onClick: () => {} },
+        { label: 'Cartes repliées par défaut', checked: true, checkbox: true, onClick: () => {} },
+        { label: 'Opus', checked: false, onClick: () => {} },
+      ],
+    };
+    expect(await screen.findByRole('menuitemcheckbox', { name: 'Cartes repliées par défaut' })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByRole('menuitemradio', { name: 'Opus' })).toHaveAttribute('aria-checked', 'false');
+    expect(screen.getByRole('menuitem', { name: 'Tout déplier' })).toBeInTheDocument();
+  });
+
   it('says on an entry it offers no more why, in its title', async () => {
     render(ContextMenu);
     menu.open = {
