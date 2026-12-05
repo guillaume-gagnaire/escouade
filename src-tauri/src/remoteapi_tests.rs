@@ -789,6 +789,106 @@ async fn the_events_of_an_agent_led_to_the_end_of_a_turn_are_pushed_with_what_th
     h.stop();
 }
 
+// La relecture en direct (LR-1, ESC-53): the turn of an agent of the fake `claude` read from a distance, a block refused
+// on the core's disk (its hash checked), a stale one refused, the refusal undone, the other block kept.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_client_at_a_distance_reads_an_agent_s_turn_and_refuses_a_block_on_the_core_s_disk() {
+    let (dir, h, api, token) = served("remote-review").await;
+    let turns = dir.join("turns.json");
+    std::fs::write(
+        &turns,
+        json!({ "Relis": [
+            { "tool": "Edit", "file": "src/app.ts", "old": "deux", "new": "DEUX" },
+            { "tool": "Edit", "file": "src/app.ts", "old": "quatre", "new": "QUATRE" },
+            { "text": "Fait." }
+        ] })
+        .to_string(),
+    )
+    .unwrap();
+    std::env::set_var("FAKE_CLAUDE_DEMO", &turns);
+    let mut c = Client::connect(&api, &token).await;
+    c.ok("subscribe", json!({"channel": "__CHANNEL__:1"})).await;
+    let p = project(&mut c, &dir).await;
+    let app = Path::new(p["path"].as_str().unwrap())
+        .join("src")
+        .join("app.ts");
+    std::fs::write(&app, "un\ndeux\ntrois\nquatre\ncinq\n").unwrap();
+    let agent = c.ok("create_agent", json!({"projectId": p["id"]})).await;
+    let id = agent["id"].as_str().unwrap().to_string();
+    c.ok(
+        "send_message",
+        json!({"id": id, "text": "Relis", "attachments": []}),
+    )
+    .await;
+    c.until("the agent done", |m| {
+        channel_data(m, 1).is_some_and(|d| {
+            d["type"] == "agent"
+                && d["agent"]["id"] == id.as_str()
+                && d["agent"]["status"] == "done"
+        })
+    })
+    .await;
+    c.until("the review told", |m| {
+        channel_data(m, 1).is_some_and(|d| d["type"] == "review" && d["agentId"] == id.as_str())
+    })
+    .await;
+    let turn = c.ok("review_turn", json!({"agent": id})).await;
+    let f = &turn["files"][0];
+    assert_eq!(f["path"], "src/app.ts", "{turn}");
+    assert_eq!(
+        (f["add"].as_u64(), f["del"].as_u64()),
+        (Some(2), Some(2)),
+        "{turn}"
+    );
+    assert_eq!(f["blocks"].as_array().unwrap().len(), 2, "{turn}");
+    let (first, second) = (f["blocks"][0]["id"].clone(), f["blocks"][1]["id"].clone());
+    let hash = f["hash"].clone();
+    // A hash the client did not see: nothing is touched.
+    let stale = c
+        .call(
+            "review_refuse",
+            json!({"agent": id, "file": "src/app.ts", "block": first, "expectedHash": "0-0"}),
+        )
+        .await;
+    match stale {
+        ToClient::Reply { error: Some(e), .. } => {
+            assert!(e.to_string().contains("Le bloc a changé depuis"), "{e}")
+        }
+        other => panic!("{other:?}"),
+    }
+    let refusal = c
+        .ok(
+            "review_refuse",
+            json!({"agent": id, "file": "src/app.ts", "block": first, "expectedHash": hash}),
+        )
+        .await;
+    assert_eq!(
+        std::fs::read_to_string(&app).unwrap(),
+        "un\ndeux\ntrois\nQUATRE\ncinq\n"
+    );
+    assert_eq!(refusal["turn"]["files"][0]["blocks"][0]["state"], "refused");
+    c.ok("review_undo", json!({"agent": id, "undo": refusal["undo"]}))
+        .await;
+    assert_eq!(
+        std::fs::read_to_string(&app).unwrap(),
+        "un\nDEUX\ntrois\nQUATRE\ncinq\n"
+    );
+    let kept = c
+        .ok(
+            "review_keep",
+            json!({"agent": id, "file": "src/app.ts", "block": second}),
+        )
+        .await;
+    let states: Vec<&str> = kept["files"][0]["blocks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|b| b["state"].as_str().unwrap())
+        .collect();
+    assert_eq!(states, vec!["toReview", "kept"]);
+    h.stop();
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_terminal_s_output_comes_in_binary_on_its_channel() {
     let (dir, h, api, token) = served("remote-terminal").await;

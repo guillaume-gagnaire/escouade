@@ -249,6 +249,9 @@ mod remote_tests;
 pub mod remoteapi;
 #[cfg(test)]
 mod remoteapi_tests;
+mod review;
+#[cfg(test)]
+mod review_tests;
 #[cfg(test)]
 mod save_tests;
 /// Réglages de l'espace › Clés SSH (ESC-4): the keys, the known hosts and Escouade's block of `~/.ssh/config`.

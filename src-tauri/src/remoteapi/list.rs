@@ -99,6 +99,11 @@ escouade_command::commands! {
         // « Installer » of a harness not found (ESC-733): run on the core's machine, a computer's alone.
         commands::harness_install,
         commands::harness_install_status,
+        // La relecture en direct (LR-1, ESC-53): the turn of an agent, its blocks kept or refused on the core's disk.
+        commands::review_turn,
+        commands::review_keep,
+        commands::review_refuse,
+        commands::review_undo,
         // Réglages de l'espace › Clés SSH (ESC-4): the keys, the known hosts and the config of the core's machine; a
         // computer's alone (checked again in the commands), journaled, never a private key returned, never an MCP tool's.
         commands::ssh_state,

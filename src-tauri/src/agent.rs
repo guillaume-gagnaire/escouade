@@ -84,6 +84,8 @@ pub struct TurnRow {
 #[derive(Default)]
 pub struct Effects {
     pub ops: Vec<ConvOp>,
+    /// What the review of its turn is told (LR-1): a write coming, a file written (`review`).
+    pub review: Vec<crate::review::Signal>,
     pub agent_changed: bool,
     pub save: bool,
     pub notify: Option<AgentAlert>,

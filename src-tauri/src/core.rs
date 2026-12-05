@@ -1193,6 +1193,8 @@ pub struct Core {
     pub(crate) drives: crate::car::Drives,
     /// The agents' asynchronous requests (« À toi », ESC-509): `asks`.
     pub(crate) asks: Mutex<crate::asks::AskBox>,
+    /// The review of each agent's turn (LR-1, `review`): the starts of its files in `review/` of the data folder.
+    pub(crate) reviews: crate::review::Reviews,
     /// The agents' pages (ESC-673): their registry, and their rows of « Navigateurs » for this run (`pages`).
     pub(crate) pages: Mutex<crate::pages::PageBox>,
     /// « Plus tard » on the views of the box (ESC-513, `inboxviews`).
@@ -2633,6 +2635,7 @@ impl Core {
         let phone = crate::phone::Phone::load(&data, secrets.clone());
         let facts = crate::facts::Bus::new();
         facts.subscribe(plugin_events.clone());
+        let data_review = data.root().join("review");
         let core = Arc::new_cyclic(|me| Self {
             me: me.clone(),
             telemetry,
@@ -2708,6 +2711,7 @@ impl Core {
             team_proposals: Mutex::default(),
             drives: crate::car::Drives::default(),
             asks: Mutex::new(asks),
+            reviews: crate::review::Reviews::new(data_review),
             pages: Mutex::new(pages),
             inbox_snoozes: Mutex::new(inbox_snoozes),
             inbox_summary: Mutex::default(),
@@ -4022,6 +4026,10 @@ impl Core {
         }
         if fx.files_changed {
             self.git.refresh(project_id);
+        }
+        // The review of its turn (LR-1): the writes seen, the end of the turn.
+        if !fx.review.is_empty() || fx.turn_end.is_some() {
+            self.review_signals(id, fx.review, fx.turn_end.is_some());
         }
         if fx.save {
             self.request_save();
@@ -9730,6 +9738,8 @@ impl Core {
         self.forget_attachments(id);
         // Its captures of the browsers (`capture_browser`, ESC-670).
         let _ = std::fs::remove_dir_all(self.data.captures(id));
+        // The review of its turn (LR-1): the starts kept in the data folder.
+        self.reviews.forget(id);
         self.forget_sidechains(id);
         self.with_every_ui(|ui| {
             if ui.selected_agent.get(&pid).map(String::as_str) == Some(id) {
