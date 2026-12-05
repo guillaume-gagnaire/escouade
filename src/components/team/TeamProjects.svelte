@@ -22,7 +22,7 @@
   import TileFace from '../TileFace.svelte';
   import { tileText } from '../../lib/project-rail';
 
-  let { teamId, onback }: { teamId: string; onback: () => void } = $props();
+  let { teamId, onback }: { teamId: string; onback?: () => void } = $props();
 
   let view = $state<TeamProjectsView | null>(null);
   let busy = $state(false);
@@ -334,9 +334,11 @@
     {#if failure}<p class="error" role="alert">{failure}</p>{/if}
   {/if}
 
-  <div class="acts end">
-    <button class="btn ghost" onclick={onback}>{t('team.common.back')}</button>
-  </div>
+  {#if onback}
+    <div class="acts end">
+      <button class="btn ghost" onclick={onback}>{t('team.common.back')}</button>
+    </div>
+  {/if}
 </div>
 
 <style>

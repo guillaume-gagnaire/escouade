@@ -23,7 +23,7 @@
   import { errorText } from '../../lib/teams.svelte';
   import { tip } from '../../lib/tip';
 
-  let { teamId, onback, today = new Date() }: { teamId: string; onback: () => void; today?: Date } = $props();
+  let { teamId, onback, today = new Date() }: { teamId: string; onback?: () => void; today?: Date } = $props();
 
   let v = $state<TeamCostsView | null>(null);
   let failure = $state('');
@@ -183,7 +183,7 @@
   {/if}
 
   {#if failure}<p class="error" role="alert">{failure}</p>{/if}
-  <div class="acts"><button class="btn ghost" onclick={onback}>{t('team.common.back')}</button></div>
+  {#if onback}<div class="acts"><button class="btn ghost" onclick={onback}>{t('team.common.back')}</button></div>{/if}
 </div>
 
 <style>

@@ -19,7 +19,7 @@
     type TeamPluginsView,
   } from '../../lib/team-plugins';
 
-  let { teamId, onback }: { teamId: string; onback: () => void } = $props();
+  let { teamId, onback }: { teamId: string; onback?: () => void } = $props();
 
   let view = $state<TeamPluginsView | null>(null);
   let busy = $state(false);
@@ -453,9 +453,11 @@
   {#if notice}<p class="ok small" role="status">{notice}</p>{/if}
   {#if failure && view}<p class="error small" role="alert">{failure}</p>{/if}
 
-  <div class="acts end">
-    <button class="btn ghost" onclick={onback}>{t('team.common.back')}</button>
-  </div>
+  {#if onback}
+    <div class="acts end">
+      <button class="btn ghost" onclick={onback}>{t('team.common.back')}</button>
+    </div>
+  {/if}
 </div>
 
 <style>

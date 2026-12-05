@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/svelte';
+import { cleanup, render, screen, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { app } from '../../lib/state.svelte';
@@ -58,7 +58,6 @@ describe('« Machines de l’équipe » (OE-1)', () => {
     });
     render(TeamModal);
     const card = await screen.findByRole('region', { name: 'ACME' });
-    expect(within(card).getByText('2 membres')).toBeInTheDocument();
     const machines = within(card).getByRole('group', { name: 'Machines de l’équipe' });
     expect(within(machines).getByText('Machine 7f7f7f7f')).toBeInTheDocument();
     expect(within(machines).getByText('1 appareil')).toBeInTheDocument();
@@ -93,7 +92,10 @@ describe('« Machines de l’équipe » (OE-1)', () => {
     const card = await screen.findByRole('region', { name: 'ACME' });
     expect(within(card).getAllByText('Machine de l’équipe')[0]).toBeInTheDocument();
     expect(within(card).getByText('cette machine')).toBeInTheDocument();
-    const other = screen.getByRole('region', { name: 'Autre' });
+    // Each team has its window (TU-5): the other's, opened by its tile.
+    cleanup();
+    render(TeamModal, { teamId: 'ff'.repeat(16) });
+    const other = await screen.findByRole('region', { name: 'Autre' });
     expect(within(other).queryByRole('group', { name: 'Machines de l’équipe' })).toBeNull();
   });
 

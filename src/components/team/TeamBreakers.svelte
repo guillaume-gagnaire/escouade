@@ -11,7 +11,7 @@
   import { scopeText, stopsText, teamBreakersApi, whatText, type BreakersView, type Scope, type What } from '../../lib/team-breakers';
   import { errorText, teams } from '../../lib/teams.svelte';
 
-  let { teamId, onback }: { teamId: string; onback: () => void } = $props();
+  let { teamId, onback }: { teamId: string; onback?: () => void } = $props();
 
   const v = $derived<BreakersView | undefined>(teams.breakers[teamId]);
   let busy = $state(false);
@@ -264,9 +264,11 @@
 
   {#if failure}<p class="error" role="alert">{failure}</p>{/if}
 
-  <div class="acts">
-    <button class="btn ghost" onclick={onback}>{t('team.common.back')}</button>
-  </div>
+  {#if onback}
+    <div class="acts">
+      <button class="btn ghost" onclick={onback}>{t('team.common.back')}</button>
+    </div>
+  {/if}
 </div>
 
 <style>

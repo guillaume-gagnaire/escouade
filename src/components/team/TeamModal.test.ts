@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/svelte';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { app } from '../../lib/state.svelte';
@@ -59,18 +59,19 @@ describe('the screens of the team server (TS-3)', () => {
     app.modal = { kind: 'team' };
   });
 
-  it('lists the teams: role, six words, escrow always shown, a second administrator advised', async () => {
+  it('opens the team’s window: its server and six words, escrow always shown, a second administrator advised', async () => {
     fakeBackend({ team_list: () => [team({ escrow: 'le RSSI d’ACME' })] });
     render(TeamModal);
+    const dialog = await screen.findByRole('dialog', { name: 'ACME' });
+    expect(dialog).toHaveTextContent(`team.acme.fr · empreinte ${SIX.join(' · ')}`);
     const card = await screen.findByRole('region', { name: 'ACME' });
-    expect(within(card).getByText('Administrateur')).toBeInTheDocument();
-    expect(within(card).getByText('team.acme.fr')).toBeInTheDocument();
-    for (const w of SIX) expect(within(card).getByText(w)).toBeInTheDocument();
     expect(within(card).getByRole('note')).toHaveTextContent(
       'Cette équipe a une clé de séquestre : l’organisation peut lire son contenu. Détenteur : le RSSI d’ACME.',
     );
     expect(within(card).getByText(/nomme-en un second/)).toBeInTheDocument();
-    // The ways in, for this device.
+    // The teams of this device and the ways in, from « Toutes les équipes ».
+    await userEvent.click(screen.getByRole('button', { name: 'Toutes les équipes' }));
+    expect(screen.getByRole('button', { name: 'ACME' })).toHaveTextContent('Administrateur');
     for (const name of [/Créer une équipe/, /Rejoindre par un lien/, /Ajouter cet appareil par un code/, /Récupérer une équipe/])
       expect(screen.getByRole('button', { name })).toBeInTheDocument();
   });
@@ -469,6 +470,8 @@ describe('the screens of the team server (TS-3)', () => {
     fakeBackend({ team_list: () => [team({ recoveryOutdated: true })] });
     render(TeamModal);
     expect(await screen.findByText(/date d’avant les six mots de l’équipe/)).toBeInTheDocument();
+    // The new key is made in « Administration » (TU-5).
+    await userEvent.click(screen.getByRole('tab', { name: 'Administration' }));
     expect(screen.getByRole('button', { name: 'Nouvelle clé de secours' })).toBeInTheDocument();
   });
 
@@ -479,8 +482,11 @@ describe('the screens of the team server (TS-3)', () => {
     render(TeamModal);
     const own = await screen.findByRole('region', { name: 'ACME' });
     expect(within(own).getByText(/Un administrateur a quitté son rôle/)).toBeInTheDocument();
-    // A member cannot make one: not told.
-    expect(within(screen.getByRole('region', { name: 'Autre' })).queryByText(/Un administrateur a quitté son rôle/)).toBeNull();
+    // A member cannot make one: not told (each team has its window, TU-5).
+    cleanup();
+    render(TeamModal, { teamId: 'ff' });
+    const other = await screen.findByRole('region', { name: 'Autre' });
+    expect(within(other).queryByText(/Un administrateur a quitté son rôle/)).toBeNull();
   });
 
   it('tells an invitation reused after its invitee', async () => {

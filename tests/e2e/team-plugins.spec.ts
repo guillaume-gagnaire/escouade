@@ -17,7 +17,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Page } from '@playwright/test';
-import { addProject, expect, openSettingsPage, test } from './fixture';
+import { addProject, expect, test } from './fixture';
+import { openTeam } from './team-window';
 import { letIn } from './team-admit';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -135,15 +136,10 @@ function plugin(folder: string, id: string, version: string) {
   );
 }
 
-/** « Plugins de l'équipe » of the team ACME, from Réglages › Avancé › « Ouvrir les équipes… ». */
+/** « Plugins de l'équipe » of the team ACME, from the team's window. */
 async function openTeamPlugins(page: Page) {
-  await page.getByRole('button', { name: 'Réglages (Ctrl+,)' }).click();
-  const settings = page.getByRole('dialog', { name: 'Réglages' });
-  await openSettingsPage(settings, 'Avancé');
-  await settings.getByRole('button', { name: 'Ouvrir les équipes…' }).click();
-  const teams = page.getByRole('dialog', { name: 'Équipes' });
-  await teams.getByRole('region', { name: 'ACME' }).getByRole('button', { name: 'Plugins', exact: true }).click();
-  const dialog = page.getByRole('dialog', { name: 'Plugins de l’équipe' });
+  // Équipe › Réglages › « Plugins de l’équipe » (TU-5).
+  const dialog = await openTeam(page, { tab: 'Réglages', button: /^Plugins de l’équipe/ });
   await expect(dialog.getByText(/Les plugins internes de l’équipe, signés par sa clé/)).toBeVisible();
   return dialog;
 }

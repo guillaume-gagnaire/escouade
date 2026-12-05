@@ -1,7 +1,8 @@
 <script lang="ts" module>
-  /** Where the window of the teams is (TS-3). */
+  /** Where the window of the teams is (TS-3): a team's window at one of its tabs (TU-5), or a screen of its own. */
   export type TeamStep =
     | 'home'
+    | 'teams'
     | 'create'
     | 'words'
     | 'created'
@@ -25,6 +26,8 @@
   import { onMount, untrack } from 'svelte';
   import { t } from '../../lib/i18n';
   import { app } from '../../lib/state.svelte';
+  import { initials } from '../../lib/team-window';
+  import { tip } from '../../lib/tip';
   import { teams, type Created, type TeamView } from '../../lib/teams.svelte';
   import Modal from '../modals/Modal.svelte';
   import RecoveryWords from './RecoveryWords.svelte';
@@ -37,14 +40,8 @@
   import TeamJoin from './TeamJoin.svelte';
   import TeamPairJoin from './TeamPairJoin.svelte';
   import TeamRecover from './TeamRecover.svelte';
-  import TeamProjects from './TeamProjects.svelte';
-  import TeamSettings from './TeamSettings.svelte';
-  import TeamBreakers from './TeamBreakers.svelte';
-  import TeamAudit from './TeamAudit.svelte';
-  import TeamOverseer from './TeamOverseer.svelte';
-  import TeamCosts from './TeamCosts.svelte';
   import TeamCostsTold from './TeamCostsTold.svelte';
-  import TeamPlugins from './TeamPlugins.svelte';
+  import TeamWindow from './TeamWindow.svelte';
 
   let {
     step: first = 'home',
@@ -84,85 +81,107 @@
 
   const team = $derived(teams.byId(teamId));
 
+  /** The steps the team's window shows, at one of its tabs (TU-5). */
+  const WINDOW: TeamStep[] = ['home', 'projects', 'settings', 'costs', 'plugins', 'breakers', 'audit', 'overseer'];
+  /** The team the window shows: the one asked, else the first of this device; none, the list and the ways in. */
+  const shown = $derived(WINDOW.includes(step) ? (teamId ? teams.byId(teamId) : teams.list[0]) : undefined);
+
+  type Titled = 'create' | 'words' | 'created' | 'invite' | 'join' | 'device' | 'pairJoin' | 'recover' | 'machine';
   function titleOf(s: TeamStep): string {
-    if (s === 'projects') return t('teamProjects.title');
-    if (s === 'costs') return t('teamCosts.title');
-    if (s === 'plugins') return t('teamPlugins.title');
     if (s === 'told') return t('teamCosts.told.title');
-    if (s === 'audit') return t('teamAudit.machine.title');
-    if (s === 'overseer') return t('teamOverseer.title');
-    return t(`team.title.${s}`);
+    if (s === 'teams') return t('teamWindow.teams.title');
+    if (WINDOW.includes(s)) return t('team.title.home');
+    return t(`team.title.${s as Titled}`);
   }
-  const wide = $derived(
-    step === 'home' ||
-      step === 'words' ||
-      step === 'device' ||
-      step === 'invite' ||
-      step === 'settings' ||
-      step === 'projects' ||
-      step === 'plugins' ||
-      step === 'costs' ||
-      step === 'breakers' ||
-      step === 'audit' ||
-      step === 'overseer' ||
-      step === 'machine',
-  );
+  const wide = $derived(step === 'words' || step === 'device' || step === 'invite' || step === 'machine');
 </script>
 
-<Modal title={titleOf(step)} width={step === 'costs' ? 760 : wide ? 640 : 520} onclose={close}>
-  {#if step === 'home'}
-    <TeamHome
-      onstep={(s, id) => go(s, id ?? null)}
-      onwords={(id, w) => {
-        words = w;
-        fromCreate = false;
-        go('words', id);
-      }}
-    />
-  {:else if step === 'create'}
-    <TeamCreate onmade={(c) => took(c, true)} onback={() => go('home')} />
-  {:else if step === 'recover'}
-    <TeamRecover onmade={(c) => took(c, false)} onback={() => go('home')} />
-  {:else if step === 'words' && teamId}
-    <RecoveryWords
-      {teamId}
-      {words}
-      fingerprint={(team ?? made)?.fingerprint ?? []}
-      ondone={() => {
-        words = [];
-        go(fromCreate ? 'created' : 'home');
-        fromCreate = false;
-      }}
-    />
-  {:else if step === 'created' && (team ?? made)}
-    <TeamCreated team={(team ?? made)!} oninvite={() => go('invite')} ondone={close} />
-  {:else if step === 'invite' && teamId}
-    <TeamInvite {teamId} onback={() => go('home')} />
-  {:else if step === 'projects' && teamId}
-    <TeamProjects {teamId} onback={() => go('home')} />
-  {:else if step === 'plugins' && teamId}
-    <TeamPlugins {teamId} onback={() => go('home')} />
-  {:else if step === 'costs' && teamId}
-    <TeamCosts {teamId} onback={() => go('home')} />
-  {:else if step === 'told' && teamId}
-    <TeamCostsTold {teamId} name={team?.name ?? ''} ondone={close} onsee={() => go('costs')} />
-  {:else if step === 'settings' && teamId}
-    <TeamSettings {teamId} onback={() => go('home')} />
-  {:else if step === 'audit' && teamId}
-    <TeamAudit {teamId} onback={() => go('home')} />
-  {:else if step === 'overseer' && teamId}
-    <TeamOverseer {teamId} onback={() => go('home')} />
-  {:else if step === 'breakers' && teamId}
-    <TeamBreakers {teamId} onback={() => go('home')} />
-  {:else if step === 'machine' && teamId}
-    <TeamMachine {teamId} />
-  {:else if step === 'device' && teamId}
-    <TeamDevice {teamId} onback={() => go('home')} />
-  {:else if step === 'join'}
-    <TeamJoin {link} {expected} onback={() => go('home')} ondone={close} />
-  {:else if step === 'pairJoin'}
-    <TeamPairJoin onback={() => go('home')} ondone={close} />
-  {:else}
-    <TeamHome onstep={(s, id) => go(s, id ?? null)} onwords={(id, w) => ((words = w), go('words', id))} />
-  {/if}
-</Modal>
+{#if shown}
+  <Modal title={shown.name} width={1080} tall flush onclose={close}>
+    {#snippet lead()}<span class="plaque" aria-hidden="true">{initials(shown.name, 1)}</span>{/snippet}
+    {#snippet badge()}
+      <span class="meta"
+        ><span class="mono">{shown.server}</span>{shown.fingerprint.length
+          ? ` · ${t('teamWindow.head.fingerprint', { words: shown.fingerprint.join(' · ') })}`
+          : ''}</span
+      >
+      <button class="btn ghost all" use:tip={{ title: t('teamWindow.head.allHint') }} onclick={() => go('teams', shown.id)}
+        >{t('teamWindow.head.all')}</button
+      >
+    {/snippet}
+    {#key shown.id + step}
+      <TeamWindow
+        team={shown}
+        {step}
+        onstep={(s, id) => go(s, id ?? shown.id)}
+        onwords={(w) => {
+          words = w;
+          fromCreate = false;
+          go('words', shown.id);
+        }}
+      />
+    {/key}
+  </Modal>
+{:else}
+  <Modal title={titleOf(step)} width={wide ? 640 : 520} onclose={close}>
+    {#if step === 'create'}
+      <TeamCreate onmade={(c) => took(c, true)} onback={() => go('teams')} />
+    {:else if step === 'recover'}
+      <TeamRecover onmade={(c) => took(c, false)} onback={() => go('teams')} />
+    {:else if step === 'words' && teamId}
+      <RecoveryWords
+        {teamId}
+        {words}
+        fingerprint={(team ?? made)?.fingerprint ?? []}
+        ondone={() => {
+          words = [];
+          go(fromCreate ? 'created' : 'home');
+          fromCreate = false;
+        }}
+      />
+    {:else if step === 'created' && (team ?? made)}
+      <TeamCreated team={(team ?? made)!} oninvite={() => go('invite')} ondone={close} />
+    {:else if step === 'invite' && teamId}
+      <TeamInvite {teamId} onback={() => go('home')} />
+    {:else if step === 'told' && teamId}
+      <TeamCostsTold {teamId} name={team?.name ?? ''} ondone={close} onsee={() => go('costs')} />
+    {:else if step === 'machine' && teamId}
+      <TeamMachine {teamId} />
+    {:else if step === 'device' && teamId}
+      <TeamDevice {teamId} onback={() => go('home')} />
+    {:else if step === 'join'}
+      <TeamJoin {link} {expected} onback={() => go('teams')} ondone={close} />
+    {:else if step === 'pairJoin'}
+      <TeamPairJoin onback={() => go('teams')} ondone={close} />
+    {:else}
+      <TeamHome onstep={(s, id) => go(s, id ?? null)} />
+    {/if}
+  </Modal>
+{/if}
+
+<style>
+  .plaque {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    border-radius: 8px;
+    box-shadow: inset 0 0 0 1px var(--line-3);
+    color: var(--text);
+    font-size: 14px;
+    font-weight: 700;
+  }
+  .meta {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    color: var(--muted);
+    font-size: 12.5px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .all {
+    flex: none;
+  }
+</style>

@@ -8,11 +8,6 @@ export default {
   entry: {
     menu: 'Équipes…',
     menuDetail: 'Créer une équipe, rejoindre par un lien, ajouter un appareil',
-    group: 'Serveur d’équipe (aperçu)',
-    groupNote:
-      'Créer une équipe sur le serveur que ton équipe héberge, la rejoindre par un lien, y ajouter tes appareils. L’équipe aura bientôt sa place dans la fenêtre et ses réglages.',
-    row: 'Équipes',
-    open: 'Ouvrir les équipes…',
   },
   title: {
     home: 'Équipes',

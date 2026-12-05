@@ -5,11 +5,6 @@ export default defineZone('team', {
   entry: {
     menu: 'Teams…',
     menuDetail: 'Create a team, join by a link, add a device',
-    group: 'Team server (preview)',
-    groupNote:
-      'Create a team on the server your team hosts, join it by a link, add your devices to it. The team will soon have its place in the window and its settings.',
-    row: 'Teams',
-    open: 'Open the teams…',
   },
   title: {
     home: 'Teams',

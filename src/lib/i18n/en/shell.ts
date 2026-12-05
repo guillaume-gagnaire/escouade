@@ -29,6 +29,7 @@ export default defineZone('shell', {
     searchedWsl: 'Searched in the PATH and in WSL ({distro})',
     title: 'A first project',
     addProject: 'Add a project…',
+    team: 'Join or create a team…',
   },
   /** The window that adds a project. */
   newProject: {

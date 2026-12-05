@@ -25,7 +25,7 @@
   import { teamBoardApi } from '../../lib/teamboard';
   import { listedHere, teamProjectsApi } from '../../lib/team-projects';
 
-  let { teamId, onback }: { teamId: string; onback: () => void } = $props();
+  let { teamId, onback }: { teamId: string; onback?: () => void } = $props();
 
   /** The projects of this device whose repository is in the team's list (TS-8): attached in « Projets de l'équipe », not by a box here. */
   let listed = $state<Set<string>>(new Set());
@@ -334,7 +334,7 @@
   {/if}
 
   {#if failure && s}<p class="error" role="alert">{failure}</p>{/if}
-  <div class="acts"><button class="btn ghost" onclick={onback}>{t('team.common.back')}</button></div>
+  {#if onback}<div class="acts"><button class="btn ghost" onclick={onback}>{t('team.common.back')}</button></div>{/if}
 </div>
 
 <style>

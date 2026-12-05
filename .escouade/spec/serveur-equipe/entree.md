@@ -9,7 +9,7 @@ compared: null
 
 # Entrer dans une équipe
 
-Créer une équipe sur un serveur d'équipe, y inviter, y ajouter ses autres appareils, la récupérer. Tout est chiffré de bout en bout (seul mode) : le serveur ne voit jamais un secret d'invitation ni une clé. Les espaces et les réglages de l'équipe viendront avec TS-4 : en attendant, ces écrans s'ouvrent par Réglages › Avancé › « Serveur d'équipe (aperçu) » › « Ouvrir les équipes… », par « Équipes… » du menu « + » de la barre des projets quand il montre un menu (des projets fermés), et par un lien `escouade://team/join`.
+Créer une équipe sur un serveur d'équipe, y inviter, y ajouter ses autres appareils, la récupérer. Tout est chiffré de bout en bout (seul mode) : le serveur ne voit jamais un secret d'invitation ni une clé. Chaque équipe a sa tuile dans la barre des projets, qui ouvre sa fenêtre à onglets (Membres, Projets, Réglages, Administration pour les administrateurs ; TU-5) ; « Toutes les équipes » de cette fenêtre mène à ces écrans, comme « Équipes… » du menu « + » de la barre des projets quand il montre un menu (des projets fermés ou un serveur), « Rejoindre ou créer une équipe… » de l'accueil sans projet, Aide › « À découvrir » et un lien `escouade://team/join`.
 
 ## Où vivent les équipes sur l'appareil
 

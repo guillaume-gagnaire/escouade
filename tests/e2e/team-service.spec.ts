@@ -14,7 +14,8 @@ import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Page } from '@playwright/test';
-import { addProject, expect, openSettingsPage, test } from './fixture';
+import { addProject, expect, test } from './fixture';
+import { openTeam } from './team-window';
 import { letIn } from './team-admit';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -99,20 +100,14 @@ function ipc<T>(page: Page, cmd: string, args: Record<string, unknown> = {}): Pr
   ) as Promise<T>;
 }
 
-/** The window of the teams, from Réglages › Avancé › « Ouvrir les équipes… ». */
+/** The window of the team, by its tile (TU-5). */
 async function openTeams(page: Page) {
-  await page.getByRole('button', { name: 'Réglages (Ctrl+,)' }).click();
-  const settings = page.getByRole('dialog', { name: 'Réglages' });
-  await openSettingsPage(settings, 'Avancé');
-  await settings.getByRole('button', { name: 'Ouvrir les équipes…' }).click();
-  return page.getByRole('dialog', { name: 'Équipes' });
+  return openTeam(page);
 }
 
-/** « Réglages de l’équipe » of the team ACME. */
+/** The full screen of the team's settings: Équipe › Réglages › « Modifier… » (« Historique » for a member). */
 async function teamSettings(page: Page) {
-  await openTeams(page);
-  await page.getByRole('region', { name: 'ACME' }).getByRole('button', { name: 'Réglages de l’équipe' }).click();
-  return page.getByRole('dialog', { name: 'Réglages de l’équipe' });
+  return openTeam(page, { tab: 'Réglages', button: /^(Modifier…|Historique)$/ });
 }
 
 /** The project « demo » made the team's (TS-13), then its Kanban the team's: a new one (`join` null) or a teammate's. */

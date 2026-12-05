@@ -294,8 +294,6 @@ export const SETTINGS_ROWS: RowInfo[] = [
   row('attachKeep', 'advanced', 'settings.claude.attachKeep', s('attachKeepDays')),
   row('vectors', 'advanced', 'vectors.label'),
   row('localData', 'advanced', 'settings.about.localData'),
-  // The team server's screens (TS-3), until the team has its own place (TS-4).
-  row('teamServer', 'advanced', 'team.entry.row'),
   row('inboxWeight', 'advanced', 'inbox.settings.weight'),
 
   // À propos.

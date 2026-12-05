@@ -6,6 +6,9 @@ Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. 
 
 ## [Non publié]
 
+- Serveur d’équipe : l’équipe a sa fenêtre, ouverte par sa tuile du rail, dont la pastille compte les demandes d’entrée. Ses onglets montrent les membres et leurs appareils (un administrateur y change un rôle), les projets, les réglages en mots avec leur raison et leur auteur, et, aux seuls administrateurs, les coûts, le journal et le coupe-circuit. « Avancé » ne parle plus de l’équipe.
+- Serveur d’équipe : l’app connaît chaque membre de l’équipe, son nom, son rôle et ses appareils (poste, téléphone ou serveur) avec le jour de leur dernier passage, et un administrateur change un rôle. Le dernier administrateur garde le sien, et l’app dit pourquoi.
+
 ## [2.3.0-beta.10] — 2026-12-05
 
 - Sécurité : relancer `install.sh --system` n’exécute plus jamais en root le programme installé, qui appartient au compte du service : sa version lui est demandée sous ce compte, comme ses autres commandes.

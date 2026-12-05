@@ -132,6 +132,8 @@
         <button class="btn primary" onclick={() => (app.modal = { kind: 'newProject' })}
           ><Icon name="plus" size={14} />{t('shell.welcome.addProject')}</button
         >
+        <!-- The teams of this device, to join or create one (TU-5): « Avancé » no longer has them. -->
+        <button class="btn" onclick={() => (app.modal = { kind: 'team' })}><Icon name="team" size={14} />{t('shell.welcome.team')}</button>
       {/if}
     </div>
   </div>

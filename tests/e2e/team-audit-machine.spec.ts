@@ -18,9 +18,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Page } from '@playwright/test';
-import { addProject, expect, openSettingsPage, test } from './fixture';
+import { addProject, expect, test } from './fixture';
 import { startBareServer, serverProgram, type BareServer } from './server';
 import { letIn } from './team-admit';
+import { openTeam } from './team-window';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const DEBUG = path.join(ROOT, 'src-tauri', 'target', 'debug');
@@ -198,14 +199,6 @@ function jsonl(folder: string): string[] {
     .sort()
     .flatMap((f) => fs.readFileSync(path.join(folder, f), 'utf8').split('\n'))
     .filter((l) => l.trim());
-}
-
-async function openTeams(page: Page) {
-  await page.getByRole('button', { name: 'Réglages (Ctrl+,)' }).click();
-  const settings = page.getByRole('dialog', { name: 'Réglages' });
-  await openSettingsPage(settings, 'Avancé');
-  await settings.getByRole('button', { name: 'Ouvrir les équipes…' }).click();
-  return page.getByRole('dialog', { name: 'Équipes' });
 }
 
 interface Saved {
@@ -435,9 +428,8 @@ test('the audit machine switched on names the team’s facts to a syslog collect
     expect(station.source).toBe('device');
     expect(station.anchor?.stream).toBe('escouade.audit.f');
 
-    // Réglages › Équipe › Audit on Alice's window: on, held by the machine, what goes out, the server's key inscribed.
-    const teamsDialog = await openTeams(alice);
-    await teamsDialog.getByRole('region', { name: 'ACME' }).getByRole('button', { name: 'Audit', exact: true }).click();
+    // Équipe › Administration › Journal on Alice's window (TU-5): on, held by the machine, what goes out, the server's key.
+    await openTeam(alice, { tab: 'Administration', button: 'Journal' });
     const screen = alice.getByTestId('team-audit-machine');
     await expect(screen.getByTestId('audit-state')).toContainText(
       'Cette équipe envoie un journal d’audit à son outil de sécurité. Allumé par la machine de l’équipe.',

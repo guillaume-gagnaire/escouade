@@ -61,6 +61,7 @@ import teamCosts from './teamCosts';
 import teamAudit from './teamAudit';
 import teamOverseer from './teamOverseer';
 import teamPlugins from './teamPlugins';
+import teamWindow from './teamWindow';
 import teamShare from './teamShare';
 import wizard from './wizard';
 import voice from './voice';
@@ -135,6 +136,7 @@ export const fr = {
   teamAudit,
   teamOverseer,
   teamPlugins,
+  teamWindow,
   teamShare,
 } as const;
 

@@ -145,7 +145,7 @@ Les clés de S3 vont dans un fichier que seul root lit, nommé par `EnvironmentF
 ## Créer l’équipe
 
 1. Lance `init` : il affiche un jeton, une seule fois. Garde-le secret jusqu’à son usage.
-2. Le premier administrateur ouvre Escouade, Réglages › Avancé › « Serveur d’équipe (aperçu) » › « Ouvrir les équipes… », puis « Créer une équipe ».
+2. Le premier administrateur ouvre Escouade, « Rejoindre ou créer une équipe… » de l’accueil (avec des projets : « Équipes… » du bouton « + » de la barre des projets, ou Aide › « À découvrir »), puis « Créer une équipe ».
 3. Il y met l’adresse du serveur, le jeton (« Jeton de création ») et un nom. Escouade crée l’équipe, puis lui montre sa clé de secours de 24 mots et l’empreinte de l’équipe en six mots (voir [Rejoindre une équipe](team/join)).
 
 Le jeton ne sert qu’une fois. Pour une autre équipe sur le même serveur, relance `init`.

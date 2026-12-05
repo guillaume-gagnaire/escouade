@@ -1,7 +1,8 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { tick } from 'svelte';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { teams, type TeamView } from '../lib/teams.svelte';
 import { viewUnsaved } from '../lib/vscode/unsaved.svelte';
 import { setLang } from '../lib/i18n';
 import { menu } from '../lib/menu.svelte';
@@ -527,5 +528,53 @@ describe('ProjectRail in English', () => {
     expect(labels).toContain('Turn on a worktree per agent');
     menu.open!.items.find((i) => i.label === 'Rename…')!.onClick!();
     expect(app.modal).toMatchObject({ kind: 'rename', title: 'Rename the project' });
+  });
+});
+
+// TU-5: the team's tile, borrowed from direction A of docs/TEAM-UX.md, opens the team's window without a project in hand;
+// its pill counts the requests to enter.
+describe('the team’s tile', () => {
+  const acme = (admissions: number): TeamView =>
+    ({
+      id: 'acme',
+      name: 'Acme',
+      server: 'team.acme.fr',
+      joined: true,
+      role: 'admin',
+      alarm: null,
+      admissions: Array.from({ length: admissions }, (_, i) => ({ invitation: `${i}`, kind: 'member', role: 'member', words: [] })),
+    }) as unknown as TeamView;
+
+  beforeEach(() => {
+    resetApp({ projects: [] });
+    fakeBackend();
+  });
+  afterEach(() => {
+    teams.list = [];
+    app.modal = null;
+  });
+
+  it('opens the team’s window, even with no project, and counts what waits in its pill', async () => {
+    teams.list = [acme(2)];
+    render(ProjectRail);
+    const tile = screen.getByTestId('team-tile');
+    expect(tile).toHaveAccessibleName('Acme, 2 en attente');
+    expect(tile).toHaveTextContent('A');
+    expect(screen.getByTestId('team-tile-count')).toHaveTextContent('2');
+    expect(tile).toHaveAttribute('aria-pressed', 'false');
+    await userEvent.click(tile);
+    expect(app.modal).toEqual({ kind: 'team', teamId: 'acme' });
+    expect(tile).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('has no pill when nothing waits, and no tile without a team', async () => {
+    teams.list = [acme(0)];
+    const { unmount } = render(ProjectRail);
+    expect(screen.getByTestId('team-tile')).toHaveAccessibleName('Acme');
+    expect(screen.queryByTestId('team-tile-count')).toBeNull();
+    unmount();
+    teams.list = [];
+    render(ProjectRail);
+    expect(screen.queryByTestId('team-tile')).toBeNull();
   });
 });

@@ -21,6 +21,13 @@ describe('Welcome', () => {
     expect(app.modal).toEqual({ kind: 'newProject' });
   });
 
+  it('opens the teams of this device beside it, to join or create one: « Avancé » no longer has them (TU-5)', async () => {
+    fakeBackend();
+    render(Welcome);
+    await userEvent.click(screen.getByRole('button', { name: 'Rejoindre ou créer une équipe…' }));
+    expect(app.modal).toEqual({ kind: 'team' });
+  });
+
   it('says « Aucun harness trouvé » when none is found, with the command that installs each one, to copy', async () => {
     fakeBackend();
     app.engines = [CLAUDE_ENGINE, BARE_ENGINE];

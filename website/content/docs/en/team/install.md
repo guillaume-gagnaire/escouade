@@ -145,7 +145,7 @@ The S3 keys go in a file only root reads, named by `EnvironmentFile=` (the line 
 ## Create the team
 
 1. Run `init`: it prints a token, once. Keep it secret until it is used.
-2. The first administrator opens Escouade, Settings › Advanced › “Team server (preview)” › “Open the teams…”, then “Create a team”.
+2. The first administrator opens Escouade, “Join or create a team…” of the welcome screen (with projects: “Teams…” of the projects rail’s “+” button, or Help › “Discover”), then “Create a team”.
 3. They enter the server’s address, the token (“Creation token”) and a name. Escouade creates the team, then shows them its 24-word recovery key and the team’s six-word fingerprint (see [Join a team](team/join)).
 
 The token serves once. For another team on the same server, run `init` again.

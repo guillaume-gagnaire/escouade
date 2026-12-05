@@ -17,6 +17,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Page } from '@playwright/test';
 import { addProject, expect, openSettingsPage, test } from './fixture';
+import { openTeam } from './team-window';
 import { letIn } from './team-admit';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -87,15 +88,6 @@ function ipc<T>(page: Page, cmd: string, args: Record<string, unknown> = {}): Pr
       ),
     [cmd, args] as const,
   ) as Promise<T>;
-}
-
-/** « Ouvrir les équipes… » of Réglages › Avancé. */
-async function openTeams(page: Page) {
-  await page.getByRole('button', { name: 'Réglages (Ctrl+,)' }).click();
-  const settings = page.getByRole('dialog', { name: 'Réglages' });
-  await openSettingsPage(settings, 'Avancé');
-  await settings.getByRole('button', { name: 'Ouvrir les équipes…' }).click();
-  await expect(page.getByRole('dialog', { name: 'Équipes' })).toBeVisible();
 }
 
 const PLUGIN = 'dev.test.tunnel';
@@ -181,9 +173,8 @@ test('an administrator imposes a setting, the other client sees it greyed with w
   // Alice compares the six words of the request with Bob's screen, and lets him in (SR2-08).
   await letIn(page, asked.joinWords);
   await expect.poll(async () => (await ipc<{ members: number }[]>(page, 'team_list'))[0]?.members, { timeout: 60_000 }).toBe(2);
-  await openTeams(page);
-  await page.getByRole('region', { name: 'ACME' }).getByRole('button', { name: 'Réglages de l’équipe' }).click();
-  const alice = page.getByRole('dialog', { name: 'Réglages de l’équipe' });
+  // Équipe › Réglages › « Modifier… » (TU-5): the full screen of the team's settings, where a version is proposed.
+  const alice = await openTeam(page, { tab: 'Réglages', button: 'Modifier…' });
   await expect(alice.getByText('L’équipe n’a encore aucun réglage.').first()).toBeVisible();
   const propose = alice.getByRole('region', { name: 'Proposer une version' });
   await propose.getByRole('textbox', { name: 'Proposer une version' }).fill(YAML);
@@ -213,7 +204,8 @@ test('an administrator imposes a setting, the other client sees it greyed with w
   await expect(band).toContainText('L’équipe ACME a changé 5 réglages · Claire Martin', { timeout: 60_000 });
   await expect(band).toContainText('ACME demande ton accord pour 1 réglage');
   await band.getByRole('button', { name: 'Voir' }).click();
-  const bob = page.getByRole('dialog', { name: 'Réglages de l’équipe' });
+  // « Voir » opens the team's window at « Réglages », its full screen in place.
+  const bob = page.getByRole('dialog', { name: 'ACME' });
   await expect(bob.getByTestId('team-settings-force')).toContainText('Version 1 · signée par Claire Martin');
   await expect(bob.getByText('Les modes du contrat.').first()).toBeVisible();
   // The sensitive key: waiting, with what it allows; nothing of it applies yet.

@@ -3,13 +3,12 @@
   import { t } from '../../lib/i18n';
   import type catalog from '../../lib/i18n/fr/teamAudit';
   import { partsOf, teamAuditApi, type TeamAuditView } from '../../lib/team-audit';
-  import type { Project } from '../../lib/types';
   import Group from './Group.svelte';
 
   // « Ce que l'audit de l'équipe reçoit de ce poste » (AU-4, docs/TEAM-AUDIT.md §3.3 and §6.2), beside what the costs
-  // show: on a project of a team, the sorts of facts this device says to the team's audit and the last that went, exactly
+  // show: in the team's window (TU-5, Réglages), the sorts of facts this device says to the team's audit and the last that went, exactly
   // as they went (nothing more). Nothing of it while the audit is off. Read again every few seconds while shown.
-  let { project }: { project: Project } = $props();
+  let { team: teamId }: { team: string } = $props();
 
   const EVERY_MS = 3000;
   let view = $state<TeamAuditView | null>(null);
@@ -18,18 +17,17 @@
   async function load(team: string) {
     try {
       const got = await teamAuditApi.get(team);
-      if (team !== project.team) return;
+      if (team !== teamId) return;
       view = got;
       error = null;
     } catch (e) {
-      if (team !== project.team) return;
+      if (team !== teamId) return;
       error = String(e);
     }
   }
 
   $effect(() => {
-    const team = project.team;
-    if (!team) return;
+    const team = teamId;
     view = null;
     void load(team);
     const timer = setInterval(() => void load(team), EVERY_MS);

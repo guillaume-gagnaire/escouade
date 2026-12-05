@@ -19,7 +19,8 @@ import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Locator, Page } from '@playwright/test';
-import { addProject, expect, openSettingsPage, test, type App } from './fixture';
+import { addProject, expect, test, type App } from './fixture';
+import { openTeam } from './team-window';
 import { letIn } from './team-admit';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -112,12 +113,8 @@ function ipc<T>(page: Page, cmd: string, args: Record<string, unknown> = {}): Pr
 
 /** The project « demo » made the team's, then its Kanban the team's: a new one (`join` null) or a teammate's. */
 async function teamBoard(page: Page, join: string | null): Promise<string> {
-  await page.getByRole('button', { name: 'Réglages (Ctrl+,)' }).click();
-  const settings = page.getByRole('dialog', { name: 'Réglages' });
-  await openSettingsPage(settings, 'Avancé');
-  await settings.getByRole('button', { name: 'Ouvrir les équipes…' }).click();
-  await page.getByRole('region', { name: 'ACME' }).getByRole('button', { name: 'Réglages de l’équipe' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Réglages de l’équipe' });
+  // Équipe › Réglages › « Modifier… » (« Historique » for a member, TU-5): the full screen of the team's settings.
+  const dialog = await openTeam(page, { tab: 'Réglages', button: /^(Modifier…|Historique)$/ });
   await dialog.getByRole('checkbox', { name: 'demo' }).check();
   const link = dialog.locator('[data-team-board-link]');
   await expect(link).toBeVisible();

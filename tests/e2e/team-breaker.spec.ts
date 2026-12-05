@@ -16,6 +16,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Page } from '@playwright/test';
 import { addProject, expect, openSettingsPage, send, test } from './fixture';
+import { openTeam } from './team-window';
 import { letIn } from './team-admit';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -140,15 +141,9 @@ async function projectId(data: string, repo: string): Promise<string> {
   return id;
 }
 
-/** Réglages › Avancé › « Ouvrir les équipes… ». */
+/** Équipe › Administration (TU-5), where the circuit breaker is. */
 async function openTeams(page: Page) {
-  await page.getByRole('button', { name: 'Réglages (Ctrl+,)' }).click();
-  const settings = page.getByRole('dialog', { name: 'Réglages' });
-  await openSettingsPage(settings, 'Avancé');
-  await settings.getByRole('button', { name: 'Ouvrir les équipes…' }).click();
-  const teams = page.getByRole('dialog', { name: 'Équipes' });
-  await expect(teams).toBeVisible();
-  return teams;
+  return openTeam(page, { tab: 'Administration' });
 }
 
 test('an administrator cuts a harness: the other client’s agent stops between two turns and does not start again, its band says it, the lifting gives it back', async ({

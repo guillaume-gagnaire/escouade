@@ -14,6 +14,8 @@
   import { discover, openMap } from '../lib/discover.svelte';
   import { inbox } from '../lib/inbox/inbox.svelte';
   import { tip } from '../lib/tip';
+  import { initials, waitingOf } from '../lib/team-window';
+  import { teams } from '../lib/teams.svelte';
   import type { Project } from '../lib/types';
   import Icon from './Icon.svelte';
   import ProjectTile from './ProjectTile.svelte';
@@ -275,6 +277,33 @@
         ></button
       >
     {/if}
+  {/if}
+  <!-- The team's tile (TU-5, borrowed from direction A of docs/TEAM-UX.md): it opens the team's window, with or without a
+       project in hand; its pill counts what waits (the requests to enter). One per team of this device. -->
+  {#each teams.list as team (team.id)}
+    {@const n = waitingOf(team)}
+    <button
+      class="tile global team"
+      aria-pressed={app.modal?.kind === 'team' && (app.modal.teamId ?? teams.list[0]?.id) === team.id}
+      aria-label={n ? t('teamWindow.tile.aria', { team: team.name, count: n }) : team.name}
+      data-testid="team-tile"
+      use:tip={{
+        title: team.name,
+        rows: [t('teamWindow.tile.tip'), ...(n ? [t('teamWindow.tile.waiting', { count: n })] : [])],
+        side: 'right',
+        aria: false,
+      }}
+      onclick={() => (app.modal = { kind: 'team', teamId: team.id })}
+      ><span class="plaque" aria-hidden="true">{initials(team.name, 1)}</span>{#if n}<span
+          class="badge wt"
+          data-testid="team-tile-count"
+          aria-hidden="true">{n}</span
+        >{/if}<span class="lbl" aria-hidden="true"
+        ><span class="tx">{team.name}</span>{#if n}<span class="n">{n}</span>{/if}</span
+      ></button
+    >
+  {/each}
+  {#if !first || knowsServers()}
     <div class="sep"></div>
     {#if above}
       <button
@@ -534,6 +563,17 @@
   .badge.wt {
     background: var(--wait);
     color: var(--on-wait);
+  }
+  /* The team's plaque (TU-5): its first letter, framed, as the window's head shows it. */
+  .tile.team .plaque {
+    display: grid;
+    place-items: center;
+    width: 100%;
+    height: 100%;
+    border-radius: inherit;
+    box-shadow: inset 0 0 0 1px var(--line-3);
+    color: var(--text);
+    font: 700 14px/1 var(--font);
   }
   .tile.add {
     background: transparent;

@@ -18,8 +18,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Page } from '@playwright/test';
-import { addProject, expect, openSettingsPage, test } from './fixture';
+import { addProject, expect, test } from './fixture';
 import { letIn } from './team-admit';
+import { openTeam } from './team-window';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const SERVER = path.join(ROOT, 'src-tauri', 'target', 'debug', `escouade-team-server${process.platform === 'win32' ? '.exe' : ''}`);
@@ -160,14 +161,9 @@ function ipc<T>(page: Page, cmd: string, args: Record<string, unknown> = {}): Pr
   ) as Promise<T>;
 }
 
+/** « Projets » of the team's window (TU-5), from its tile in the rail. */
 async function openTeamProjects(page: Page) {
-  await page.getByRole('button', { name: 'Réglages (Ctrl+,)' }).click();
-  const settings = page.getByRole('dialog', { name: 'Réglages' });
-  await openSettingsPage(settings, 'Avancé');
-  await settings.getByRole('button', { name: 'Ouvrir les équipes…' }).click();
-  const teams = page.getByRole('dialog', { name: 'Équipes' });
-  await teams.getByRole('region', { name: 'ACME' }).getByRole('button', { name: 'Projets de l’équipe' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Projets de l’équipe' });
+  const dialog = await openTeam(page, { tab: 'Projets' });
   await expect(dialog.getByText(/La liste des projets de l’équipe, chiffrée/)).toBeVisible();
   return dialog;
 }

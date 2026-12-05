@@ -14,7 +14,8 @@ import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Page } from '@playwright/test';
-import { expect, openSettingsPage, test } from './fixture';
+import { expect, test } from './fixture';
+import { openTeam, openTeamsMenu } from './team-window';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const SERVER = path.join(ROOT, 'src-tauri', 'target', 'debug', `escouade-team-server${process.platform === 'win32' ? '.exe' : ''}`);
@@ -77,13 +78,24 @@ test.afterAll(async () => {
 
 test.use({ appEnv: { ESCOUADE_TEAMS_EVERY_MS: '800' } });
 
-/** « Ouvrir les équipes… » of Réglages › Avancé (the rail's « Ajouter » menu has it too, when it shows a menu). */
+/** The window of the team by its tile in the rail (TU-5); with no team yet, « + » › « Équipes… ». « Avancé » no longer
+ *  speaks of the team. */
 async function openTeams(page: Page) {
-  await page.getByRole('button', { name: 'Réglages (Ctrl+,)' }).click();
-  const settings = page.getByRole('dialog', { name: 'Réglages' });
-  await openSettingsPage(settings, 'Avancé');
-  await settings.getByRole('button', { name: 'Ouvrir les équipes…' }).click();
-  await expect(page.getByRole('dialog', { name: 'Équipes' })).toBeVisible();
+  const tile = page.getByTestId('team-tile');
+  await expect(tile.or(page.locator('nav.rail').getByRole('button', { name: 'Ajouter un projet' })).first()).toBeVisible({
+    timeout: 30_000,
+  });
+  // The team is read a moment after the start: its tile comes then.
+  if (
+    await page.evaluate(async () => {
+      const ipc = (window as unknown as { __TAURI_INTERNALS__: { invoke(c: string, a?: unknown): Promise<unknown> } }).__TAURI_INTERNALS__;
+      return ((await ipc.invoke('team_list')) as unknown[]).length > 0;
+    })
+  ) {
+    await openTeam(page);
+  } else {
+    await openTeamsMenu(page);
+  }
 }
 
 /** The window in a theme, as « Thème » sets it. */
@@ -179,14 +191,14 @@ test('a team created, an invitation, a second client that joins and is let in by
   // The link of before: refused, with the word to ask for a new one; nothing sent.
   await page.getByLabel('Lien d’invitation').fill(old);
   await expect(page.getByText(/a l’ancienne forme/)).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Rejoindre' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Rejoindre', exact: true })).toBeDisabled();
   await page.getByLabel('Lien d’invitation').fill(link);
   // The six words of the link: the same as Alice's.
   await expect(page.getByText(/Vérifie ces six mots/)).toBeVisible();
   expect(await sixWords(page)).toEqual(six);
   await page.getByLabel('Nom de l’équipe sur cet appareil').fill('ACME');
   await shoot(page, '07-rejoindre');
-  await page.getByRole('button', { name: 'Rejoindre' }).click();
+  await page.getByRole('button', { name: 'Rejoindre', exact: true }).click();
   await expect(page.getByRole('dialog').getByRole('status')).toContainText('La personne qui t’invite compare tes six mots', {
     timeout: 30_000,
   });
@@ -205,13 +217,13 @@ test('a team created, an invitation, a second client that joins and is let in by
   await expect(request).toBeVisible({ timeout: 30_000 });
   await expect(request).toContainText('Nouveau membre · Membre');
   expect(await request.getByRole('group', { name: 'Code de la demande' }).getByRole('listitem').allTextContents()).toEqual(bobWords);
-  await expect(card.getByText('1 membre', { exact: true })).toBeVisible();
+  await expect(card).toContainText('1 membre, ');
   await shoot(page, '08b-demande');
   // « Les mots sont les mêmes »: Bob is let in; her invitation says it was used.
   await request.getByRole('button', { name: 'Les mots sont les mêmes' }).click();
   await expect(request).toBeHidden({ timeout: 30_000 });
   await expect(card.getByText('Utilisée')).toBeVisible({ timeout: 30_000 });
-  await expect(card.getByText('2 membres')).toBeVisible({ timeout: 30_000 });
+  await expect(card).toContainText('2 membres, ', { timeout: 30_000 });
   // A second invitation, for the request whose words will differ.
   const second = await page.evaluate(
     async (team) => {
@@ -237,10 +249,12 @@ test('a team created, an invitation, a second client that joins and is let in by
   page = await app.restartAs(bobData);
   await openTeams(page);
   const bobCard = page.getByRole('region', { name: 'ACME' });
-  await expect(bobCard.getByText('Membre', { exact: true })).toBeVisible({ timeout: 30_000 });
-  expect(await sixWords(page)).toEqual(six);
+  await expect(bobCard.getByText('Membre', { exact: true }).first()).toBeVisible({ timeout: 30_000 });
+  // The same six words, in the head of the team's window.
+  await expect(page.getByRole('dialog', { name: 'ACME' })).toContainText(`empreinte ${six.join(' · ')}`);
   await shoot(page, '11-membre');
-  // The screens of a new device by a code, and of a recovery.
+  // The screens of a new device by a code, and of a recovery, from « Toutes les équipes ».
+  await page.getByRole('button', { name: 'Toutes les équipes' }).click();
   await page.getByRole('button', { name: /Ajouter cet appareil par un code/ }).click();
   await page.getByLabel('Code de 10 caractères').fill('k7q4m2xz8p');
   await expect(page.getByLabel('Code de 10 caractères')).toHaveValue('K7Q4M-2XZ8P');
@@ -253,7 +267,7 @@ test('a team created, an invitation, a second client that joins and is let in by
   // The link a second time (a third data folder would be told; here, Bob himself): refused, said.
   await page.getByRole('button', { name: /Rejoindre par un lien/ }).click();
   await page.getByLabel('Lien d’invitation').fill(link);
-  await page.getByRole('button', { name: 'Rejoindre' }).click();
+  await page.getByRole('button', { name: 'Rejoindre', exact: true }).click();
   await expect(page.getByRole('dialog').getByRole('alert')).toContainText('déjà dans l’équipe');
 
   // The keychain keeps nothing of the test: each client forgets the team.
@@ -288,7 +302,7 @@ test('a team created, an invitation, a second client that joins and is let in by
   const told = aliceCard.getByRole('alert', { name: 'Invitations annulées' });
   await expect(told).toContainText('Personne n’est entré avec');
   await expect(told).toContainText('Par cet appareil');
-  await expect(aliceCard.getByText('2 membres')).toBeVisible();
+  await expect(aliceCard).toContainText('2 membres, ');
   await shoot(page, '10b-annulee');
   // Carol's client: not in, and the server no longer takes her device.
   page = await app.restartAs(carolData);

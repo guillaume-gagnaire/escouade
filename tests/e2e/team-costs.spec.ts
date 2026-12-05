@@ -18,7 +18,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Page } from '@playwright/test';
-import { addProject, expect, openSettingsPage, send, test } from './fixture';
+import { addProject, expect, send, test } from './fixture';
+import { openTeam } from './team-window';
 import { letIn } from './team-admit';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -111,13 +112,17 @@ async function shots(page: Page, name: string) {
   });
 }
 
-/** « Ouvrir les équipes… » of Réglages › Avancé, then « Coûts » of the team. */
+/** The team's costs (TU-5): Équipe › Administration › Coûts for an administrator, Équipe › Réglages › « Tes coûts » for
+ *  a member. */
 async function openCosts(page: Page) {
-  await page.getByRole('button', { name: 'Réglages (Ctrl+,)' }).click();
-  const settings = page.getByRole('dialog', { name: 'Réglages' });
-  await openSettingsPage(settings, 'Avancé');
-  await settings.getByRole('button', { name: 'Ouvrir les équipes…' }).click();
-  await page.getByRole('dialog', { name: 'Équipes' }).getByRole('button', { name: 'Coûts', exact: true }).click();
+  const dialog = await openTeam(page);
+  const admin = dialog.getByRole('tab', { name: 'Administration' });
+  if (await admin.count()) {
+    await admin.click();
+  } else {
+    await dialog.getByRole('tab', { name: 'Réglages' }).click();
+    await dialog.getByRole('button', { name: /^Tes coûts/ }).click();
+  }
   await expect(page.getByTestId('team-costs')).toBeVisible({ timeout: 15_000 });
 }
 

@@ -35,6 +35,8 @@ export default {
     /** The panel with no project, once a harness and an account are there. */
     title: 'Un premier projet',
     addProject: 'Ajouter un projet…',
+    /** The way to the teams with no project yet (TU-5): « Avancé » no longer has it. */
+    team: 'Rejoindre ou créer une équipe…',
   },
   /** The window that adds a project. */
   newProject: {

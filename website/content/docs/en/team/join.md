@@ -11,15 +11,21 @@ A team shares, on a server it hosts, what Escouade keeps on your machine today. 
 
 Each member has a role: **Administrator** (they invite, keep the project list and sign the team’s settings) or **Member**.
 
-## Open the teams
+## Open the team
 
-The teams window opens:
+Each team of this device has its tile in the projects rail, at its initial. It opens the team’s window without leaving your project, and its badge counts the requests to join that wait. The window has four tabs:
 
-- from Settings › Advanced › “Team server (preview)” › “Open the teams…”;
-- from “Teams…” of the projects rail’s “+” button, when it shows a menu (it does when you have closed projects);
+- **Members**: each person, their role and their devices, with the day each was last seen. An administrator lets people in, invites and changes a role there; the last administrator keeps theirs.
+- **Projects**: the team’s projects, to open or to clone, and the team’s Overseer.
+- **Settings**: the team’s settings in words, imposed or recommended, with their reason and their author, and what waits for your consent on this device.
+- **Administration**, for administrators alone: the month’s costs, the log and the circuit breaker. A member finds their costs and the circuit breaker in “Settings”.
+
+“All teams”, at the top of the window, lists the teams of this device and offers “Create a team”, “Join by a link”, “Add this device by a code” and “Recover a team”. Without a team, this list opens:
+
+- from “Join or create a team…” of the welcome screen, while you have no project;
+- from “Teams…” of the projects rail’s “+” button, when it shows a menu (it does when you have closed projects or a server);
+- from Help › “Discover”;
 - from an invitation link opened in your browser.
-
-It lists the teams of this device, and offers “Create a team”, “Join by a link”, “Add this device by a code” and “Recover a team”.
 
 ## Join by a link
 

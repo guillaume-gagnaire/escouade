@@ -11,15 +11,21 @@ Une équipe partage, sur un serveur qu’elle héberge, ce qu’Escouade garde a
 
 Chaque membre a un rôle : **Administrateur** (il invite, tient la liste des projets et signe les réglages de l’équipe) ou **Membre**.
 
-## Ouvrir les équipes
+## Ouvrir l’équipe
 
-La fenêtre des équipes s’ouvre :
+Chaque équipe de cet appareil a sa tuile dans la barre des projets, à son initiale. Elle ouvre la fenêtre de l’équipe sans quitter ton projet, et sa pastille compte les demandes d’entrée qui attendent. La fenêtre a quatre onglets :
 
-- par Réglages › Avancé › « Serveur d’équipe (aperçu) » › « Ouvrir les équipes… » ;
-- par « Équipes… » du bouton « + » de la barre des projets, quand il montre un menu (c’est le cas quand tu as des projets fermés) ;
+- **Membres** : chaque personne, son rôle et ses appareils, avec le jour de leur dernier passage. Un administrateur y fait entrer, invite et change un rôle ; le dernier administrateur garde le sien.
+- **Projets** : les projets de l’équipe, à ouvrir ou à cloner, et l’Overseer de l’équipe.
+- **Réglages** : les réglages de l’équipe en mots, imposés ou recommandés, avec leur raison et leur auteur, et ce qui attend ton accord sur ce poste.
+- **Administration**, pour les administrateurs seuls : les coûts du mois, le journal et le coupe-circuit. Un membre trouve ses coûts et le coupe-circuit dans « Réglages ».
+
+« Toutes les équipes », en haut de la fenêtre, liste les équipes de cet appareil et propose « Créer une équipe », « Rejoindre par un lien », « Ajouter cet appareil par un code » et « Récupérer une équipe ». Sans équipe, cette liste s’ouvre :
+
+- par « Rejoindre ou créer une équipe… » de l’accueil, tant que tu n’as aucun projet ;
+- par « Équipes… » du bouton « + » de la barre des projets, quand il montre un menu (c’est le cas quand tu as des projets fermés ou un serveur) ;
+- par Aide › « À découvrir » ;
 - par un lien d’invitation ouvert dans ton navigateur.
-
-Elle liste les équipes de cet appareil, et propose « Créer une équipe », « Rejoindre par un lien », « Ajouter cet appareil par un code » et « Récupérer une équipe ».
 
 ## Rejoindre par un lien
 

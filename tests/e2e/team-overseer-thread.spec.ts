@@ -16,7 +16,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Locator, Page } from '@playwright/test';
-import { expect, openSettingsPage, test } from './fixture';
+import { expect, test } from './fixture';
+import { openTeam } from './team-window';
 import { startBareServer, serverProgram, type BareServer } from './server';
 import { letIn } from './team-admit';
 
@@ -156,14 +157,10 @@ function run(program: string, args: string[], env: NodeJS.ProcessEnv): Promise<{
   });
 }
 
-/** The screen « Overseer d'équipe » of the team ACME, from Réglages › Avancé › Équipes. */
+/** The screen « Overseer d'équipe » of the team ACME, from the team's window. */
 async function openOverseer(page: Page): Promise<Locator> {
-  await page.getByRole('button', { name: 'Réglages (Ctrl+,)' }).click();
-  const settings = page.getByRole('dialog', { name: 'Réglages' });
-  await openSettingsPage(settings, 'Avancé');
-  await settings.getByRole('button', { name: 'Ouvrir les équipes…' }).click();
-  const teams = page.getByRole('dialog', { name: 'Équipes' });
-  await teams.getByRole('region', { name: 'ACME' }).getByRole('button', { name: 'Overseer d’équipe', exact: true }).click();
+  // Équipe › Projets › « Overseer de l’équipe » (TU-5).
+  await openTeam(page, { tab: 'Projets', button: /^Overseer de l’équipe/ });
   const screen = page.getByTestId('team-overseer');
   await expect(screen).toBeVisible();
   return screen;

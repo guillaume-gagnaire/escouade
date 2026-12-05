@@ -2,7 +2,7 @@
 // `escouade-team-server` started by the test. Alice (an administrator: the team has no machine, so her device emits the
 // audit) switches the team's audit on; Bob (a member), on his project of the team, is refused a mode the policy of the
 // device does not allow, then allows a command his agent asks for. Both facts go sealed: Alice's device takes them
-// with Bob's signature (the command by its program and fingerprint, never its text), and Bob's Réglages › Équipe lists
+// with Bob's signature (the command by its program and fingerprint, never its text), and Bob's Équipe › Réglages lists
 // « Ce que l'audit de l'équipe reçoit de ce poste ». The server's disk holds neither the command nor the events' names.
 //
 // The policy of the device comes from ESCOUADE_TEST_POLICIES (a build of development alone, as `policies.spec.ts`).
@@ -17,7 +17,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Page } from '@playwright/test';
-import { addProject, expect, openSettingsPage, send, test } from './fixture';
+import { addProject, expect, send, test } from './fixture';
+import { openTeam } from './team-window';
 import { letIn } from './team-admit';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -201,7 +202,8 @@ test('a refusal of the core and a permission on a member’s device go sealed to
   await ipc(bob, 'team_docs_choose', { id: b, server: true, journal: view.journal });
 
   // Off: Bob's section says so, and nothing goes.
-  await openSettingsPage(bob, 'Équipe', { project: 'paiements' });
+  // Équipe › Réglages › « Sur ce poste » (TU-5): no longer in Réglages › Équipe of the project.
+  await openTeam(bob, { tab: 'Réglages' });
   await expect(bob.getByTestId('team-audit-off')).toBeVisible({ timeout: 15_000 });
   await bob.keyboard.press('Escape');
 
@@ -242,7 +244,8 @@ test('a refusal of the core and a permission on a member’s device go sealed to
   expect(JSON.stringify(went.sent)).not.toContain('build');
 
   // Bob's Réglages › Équipe lists them, with the kinds of events.
-  await openSettingsPage(bob, 'Équipe', { project: 'paiements' });
+  // Équipe › Réglages › « Sur ce poste » (TU-5): no longer in Réglages › Équipe of the project.
+  await openTeam(bob, { tab: 'Réglages' });
   const section = bob.getByTestId('team-audit');
   await expect(section).toContainText('Ce que l’audit de l’équipe reçoit de ce poste');
   await expect(section.getByRole('list', { name: 'Les sortes d’événements' })).toContainText('Réglage verrouillé refusé');
