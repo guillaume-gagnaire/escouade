@@ -19,9 +19,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Locator, Page } from '@playwright/test';
-import { addProject, expect, openSettingsPage, test } from './fixture';
+import { addProject, expect, test } from './fixture';
 import { serverProgram, startServer, type Server } from './server';
 import { letIn } from './team-admit';
+import { openTeam } from './team-window';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const DEBUG = path.join(ROOT, 'src-tauri', 'target', 'debug');
@@ -259,19 +260,10 @@ async function machineOf(alice: Page, root: string, repo: string, team: string, 
   return { name, data, server: machine, status };
 }
 
-async function openTeams(page: Page) {
-  await page.getByRole('button', { name: 'Réglages (Ctrl+,)' }).click();
-  const settings = page.getByRole('dialog', { name: 'Réglages' });
-  await openSettingsPage(settings, 'Avancé');
-  await settings.getByRole('button', { name: 'Ouvrir les équipes…' }).click();
-  return page.getByRole('dialog', { name: 'Équipes' });
-}
-
-/** The project « demo » made the team's, then its Kanban the team's: a new one (`join` null) or a teammate's. */
+/** The project « demo » made the team's, then its Kanban the team's: a new one (`join` null) or a teammate's. From
+ *  Équipe › Réglages › « Modifier… » (« Historique » for a member), since « Avancé » no longer speaks of the team (TU-5). */
 async function teamBoard(page: Page, join: string | null): Promise<string> {
-  await openTeams(page);
-  await page.getByRole('region', { name: 'ACME' }).getByRole('button', { name: 'Réglages de l’équipe' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Réglages de l’équipe' });
+  const dialog = await openTeam(page, { tab: 'Réglages', button: /^(Modifier…|Historique)$/ });
   await dialog.getByRole('checkbox', { name: 'demo' }).check();
   const link = dialog.locator('[data-team-board-link]');
   await expect(link).toBeVisible();
@@ -289,10 +281,9 @@ async function teamBoard(page: Page, join: string | null): Promise<string> {
   return journal;
 }
 
-/** The screen « Overseer d'équipe » of the team ACME. */
+/** The screen « Overseer d'équipe » of the team ACME: Équipe › Projets › « Overseer de l’équipe » (TU-5). */
 async function openThread(page: Page): Promise<Locator> {
-  await openTeams(page);
-  await page.getByRole('region', { name: 'ACME' }).getByRole('button', { name: 'Overseer d’équipe', exact: true }).click();
+  await openTeam(page, { tab: 'Projets', button: /^Overseer de l’équipe/ });
   const screen = page.getByTestId('team-overseer');
   await expect(screen).toBeVisible();
   return screen;
