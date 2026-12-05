@@ -16,7 +16,7 @@ This plugin is a WASM module: it runs inside Escouade, isolated, with no program
 It reads, with your account:
 
 - your login (for the account's row and the "Assigned to me" chip);
-- the merge requests of your repositories' projects: their state, approvals, reviewers, discussions, pipeline and its jobs, a job's log, their deployments; the project's merge settings; the path of the fork an MR comes from;
+- the merge requests of your repositories' projects: their state, description, commits, files and versions, approvals, reviewers, discussions, pipeline and its jobs, a job's log, their deployments; the project's merge settings; the path of the fork an MR comes from;
 - for GitLab Issues: the projects you are a member of, their labels, the labels of their boards' lists, and their open issues.
 
 It writes, when Escouade asks it to:
@@ -24,7 +24,7 @@ It writes, when Escouade asks it to:
 - a merge request (its title, description, branch, draft or not), its reviewers and its labels;
 - its merge, or the request for auto-merge;
 - rerunning a pipeline's failed jobs;
-- a review you approved, its approval, a reply in a discussion, its resolution, a comment;
+- a review you approved, its remarks on their lines, its approval, a comment on a line, a reply in a discussion, its resolution or its reopening, a comment;
 - for an issue: a note, closing or reopening it, its labels from the status mapping.
 
 It pushes no code: `git`, run by Escouade, pushes the branches. It deletes no branch, project or issue.

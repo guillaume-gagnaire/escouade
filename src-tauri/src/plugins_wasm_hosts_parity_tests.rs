@@ -288,6 +288,32 @@ fn gitlab_routes(s: &FakeServer) {
         json!({ "id": 2 }),
     );
     s.on("PUT", &format!("{mr}/discussions/6a9c17"), 200, json!({}));
+    // Its versions and the last one's diffs, where a comment on lines goes (ESC-49): the commit read is `abc`; in
+    // `src/main.rs`, lines 2 to 4 of the base removed, line 3 of the tip kept.
+    let version = json!({
+        "id": 2, "head_commit_sha": "abc0000", "base_commit_sha": "base000", "start_commit_sha": "start00",
+        "created_at": "2026-12-01T10:00:00.000Z", "merge_request_id": 1, "state": "collected", "real_size": "1"
+    });
+    s.on(
+        "GET",
+        &format!("{mr}/versions"),
+        200,
+        json!([version.clone()]),
+    );
+    let mut last = version;
+    last["diffs"] = json!([{
+        "old_path": "src/main.rs", "new_path": "src/main.rs", "a_mode": "100644", "b_mode": "100644",
+        "new_file": false, "renamed_file": false, "deleted_file": false,
+        "diff": "@@ -1,5 +1,3 @@
+ a
+-b
+-c
+-d
++B
+ e
+"
+    }]);
+    s.on("GET", &format!("{mr}/versions/2"), 200, last);
     s.on_text(
         "GET",
         &format!("{p}/jobs/42/trace"),
@@ -1256,8 +1282,10 @@ async fn parity(
 /// run again, its auto-merge turned off, its branch deleted), and its review takes a range, the side of a line removed
 /// and the commit read since ESC-494 (« Ta relecture »). Azure DevOps opens a thread again, comments lines (on the last
 /// iteration, with the file's `changeTrackingId`) and posts its review's text first, then its comments on their lines
-/// placed so, then its vote, since ESC-39; the other hosts' plugins did not change.
-const SINCE_THE_PORT: [(&str, &str, &str); 18] = [
+/// placed so, then its vote, since ESC-39. GitLab opens a discussion again, comments lines (on the last version, with
+/// its three commits) and posts its review's text first, then its remarks in discussions on their lines, then its
+/// approval, since ESC-49; the other hosts' plugins did not change.
+const SINCE_THE_PORT: [(&str, &str, &str); 21] = [
     ("github", "forge/resolve", "ESC-474"),
     ("github", "forge/unresolve", "ESC-474"),
     ("github", "forge/lineComment", "ESC-474"),
@@ -1276,6 +1304,9 @@ const SINCE_THE_PORT: [(&str, &str, &str); 18] = [
     ("azure-devops", "forge/unresolve", "ESC-39"),
     ("azure-devops", "forge/lineComment", "ESC-39"),
     ("azure-devops", "forge/review", "ESC-39"),
+    ("gitlab", "forge/unresolve", "ESC-49"),
+    ("gitlab", "forge/lineComment", "ESC-49"),
+    ("gitlab", "forge/review", "ESC-49"),
 ];
 
 async fn host(i: usize) {

@@ -16,7 +16,7 @@ Ce plugin est un module WASM : il tourne dans Escouade, isolé, sans programme �
 Il lit, avec ton compte :
 
 - ton login (pour la ligne du compte et la puce « Assignées à moi ») ;
-- les MR des projets de tes dépôts : leur état, leurs approbations, leurs relecteurs, leurs discussions, leur pipeline et ses jobs, le journal d'un job, leurs déploiements ; les réglages de merge du projet ; le chemin du fork d'où vient une MR ;
+- les MR des projets de tes dépôts : leur état, leur description, leurs commits, leurs fichiers et leurs versions, leurs approbations, leurs relecteurs, leurs discussions, leur pipeline et ses jobs, le journal d'un job, leurs déploiements ; les réglages de merge du projet ; le chemin du fork d'où vient une MR ;
 - pour GitLab Issues : les projets dont tu es membre, leurs étiquettes, les étiquettes des listes de leurs tableaux, et leurs issues ouvertes.
 
 Il écrit, quand Escouade le lui demande :
@@ -24,7 +24,7 @@ Il écrit, quand Escouade le lui demande :
 - une MR (son titre, sa description, sa branche, brouillon ou non), ses relecteurs et ses étiquettes ;
 - son merge, ou la demande d'auto-merge ;
 - la relance des jobs en échec d'un pipeline ;
-- une relecture que tu as validée, son approbation, une réponse dans une discussion, sa résolution, un commentaire ;
+- une relecture que tu as validée, ses remarques sur leurs lignes, son approbation, un commentaire d'une ligne, une réponse dans une discussion, sa résolution ou sa réouverture, un commentaire ;
 - pour une issue : une note, sa fermeture ou sa réouverture, ses étiquettes de la correspondance des statuts.
 
 Il ne pousse aucun code : c'est `git`, lancé par Escouade, qui pousse les branches. Il ne supprime ni branche, ni projet, ni issue.

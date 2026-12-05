@@ -1,12 +1,14 @@
 //! The plugin « GitLab » (`dev.escouade.gitlab`, docs/PLUGINS-DESIGN.md §4.4): gitlab.com and the self-managed instances, on
 //! one account per instance. It serves the code host `gitlab` (merge requests, merge and auto-merge, pipelines and their
-//! jobs, a job's log, reruns, approvals, discussions, deployments: `merges`) and the Kanban's source `gitlab` (GitLab
+//! jobs, a job's log, reruns, approvals, discussions, deployments: `merges`; a merge request read whole, its lines
+//! commented, its review published: `whole`, ESC-49) and the Kanban's source `gitlab` (GitLab
 //! Issues, on the same accounts: `issues`; one account per instance, the core asks the one whose host a container
 //! names). It is a module (`run.wasm`); the kit (`escouade-plugin-kit::hosts`)
 //! answers the protocol, gets each account's token from Escouade and keeps one client per account.
 
 pub mod issues;
 pub mod merges;
+pub mod whole;
 
 mod reach;
 

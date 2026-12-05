@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.3.0
+
+- A merge request read whole and written on, for Escouade 2.3 (ESC-49): its description, its commits page after page, its files (`diffs`, or the former `changes` of an older instance) and its discussions as threads (lines, sides, ranges, replies, state; GitLab's system notes left out); a comment on a line on the last version with its `base_sha`, `start_sha` and `head_sha` (a line read on an older version is refused in 422, nothing posted), a discussion reopened, and a review posted in order: its text as a note, each remark in a discussion on its lines, then the approval, saying what already went out if a call fails. It stands on escouade-plugin-kit 0.1.5.
+
 ## 2.2.5
 
 - A name put in a route of the API (a branch’s, a repository’s) that is `.` or `..`, or their forms in `%2e`, is refused before anything is sent: the parser of addresses would have resolved it into another route (ESC-648).

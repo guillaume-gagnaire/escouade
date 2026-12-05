@@ -12,7 +12,9 @@ The plugin serves two things of Escouade on the same account: the GitLab code ho
 
 **Merge.** Merge commit or squash, as the project's squash setting allows; the project's setting says whether GitLab rebases first. Rebase and semi-linear merge are not asked from Escouade. "Merge when green" asks for GitLab's auto-merge, which merges once the pipeline passes.
 
-**Reviews.** The plugin reads the approvals, the reviewers' say and the discussions (on a line of the diff or not, system notes aside). It replies in a discussion, resolves it, comments, and publishes the review you approved: its lines as discussions on the diff, its text, and your approval.
+**The whole MR.** An MR's view in Escouade shows its description, its labels, its commits (page after page), its files (added, modified, removed, renamed) and its discussions, each on its line and side (a removed line is on the base's side), a range on its lines, with its replies and its state (resolved or not). GitLab's own notes (a push, a label, an approval) are left out.
+
+**Reviews.** The plugin reads the approvals, the reviewers' say and the discussions. It replies in a discussion, resolves or reopens it, comments on the MR or on a line (on the MR's last version, with its three commits), and publishes the review you approved: its text as a note, each remark in a discussion on its line, then your approval. GitLab's API has no "Request changes": such a review publishes its text and its remarks. A line read on an older version is posted nowhere: the message says to read the MR again. If a call fails on the way, the message says what already went out.
 
 **Deployments.** For a branch, the last deployment of each environment: a done ticket's card says where it runs, and the "Environments" view shows one lane per environment.
 

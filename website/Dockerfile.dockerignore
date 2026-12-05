@@ -23,5 +23,8 @@ website/.output
 website/.data
 website/dist
 website/.impeccable
+# The script that writes the contributors, whose functions its tests check, and the README it writes (ESC-52).
+!scripts/contributors.mjs
+!README.md
 # The mobile app’s pages give the addresses its store listings link to, checked by their tests (MO-8).
 !apps/mobile/store/listing

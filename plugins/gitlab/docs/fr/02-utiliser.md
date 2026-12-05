@@ -12,7 +12,9 @@ Le plugin sert deux choses d'Escouade sur le même compte : l'hébergeur de code
 
 **Merger.** Merge commit ou squash, selon ce que le réglage de squash du projet permet ; c'est le réglage du projet qui dit si GitLab rebase d'abord. Le rebase et le merge semi-linéaire ne se demandent pas depuis Escouade. « Merger quand c'est vert » demande l'auto-merge de GitLab, qui merge quand le pipeline passe.
 
-**Les relectures.** Le plugin lit les approbations, l'avis des relecteurs et les discussions (sur une ligne du diff ou non, sans les notes système). Il répond dans une discussion, la résout, commente, et publie la relecture que tu as validée : ses lignes comme discussions sur le diff, son texte, et ton approbation.
+**La MR entière.** La vue d'une MR dans Escouade montre sa description, ses étiquettes, ses commits (page après page), ses fichiers (ajoutés, modifiés, supprimés, renommés) et ses discussions, chacune sur sa ligne et son côté (une ligne supprimée est du côté de la base), une plage sur ses lignes, avec ses réponses et son état (résolue ou non). Les notes de GitLab (une poussée, une étiquette, une approbation) sont écartées.
+
+**Les relectures.** Le plugin lit les approbations, l'avis des relecteurs et les discussions. Il répond dans une discussion, la résout ou la rouvre, commente la MR ou une ligne (sur la dernière version de la MR, avec ses trois commits), et publie la relecture que tu as validée : son texte en note, chaque remarque dans une discussion sur sa ligne, puis ton approbation. GitLab ne donne pas « Demander des changements » par son API : une telle relecture publie son texte et ses remarques. Une ligne lue sur une version plus ancienne n'est posée nulle part : le message dit de relire la MR. Si un appel échoue en route, le message dit ce qui est déjà parti.
 
 **Les déploiements.** Pour une branche, le dernier déploiement de chaque environnement : la carte d'un ticket terminé dit où il tourne, et la vue « Environnements » montre un couloir par environnement.
 

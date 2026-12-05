@@ -17,7 +17,7 @@ For you if your projects have their repository on gitlab.com or on a GitLab inst
 
 - Reach `gitlab.com` and the GitLab instances you add.
 - Receive from you the token of each of your GitLab accounts, which Escouade keeps in the system keychain.
-- Read your projects, their merge requests, pipelines, jobs, approvals, discussions, deployments and issues; open a merge request, merge it or ask for its auto-merge; run failed jobs again; publish a review, reply in a discussion, resolve it; comment on, close, reopen or label an issue.
+- Read your projects, their merge requests, pipelines, jobs, approvals, discussions, deployments and issues; open a merge request, merge it or ask for its auto-merge; run failed jobs again; read an MR's description, commits, files and discussions; publish a review, its remarks on their lines and its approval, comment on a line, reply in a discussion, resolve it and reopen it; comment on, close, reopen or label an issue.
 - Nothing else: it runs no program (neither `git` nor `glab`: Escouade pushes the branches and asks `glab` for its token), reads no file and receives nothing from your agents beyond what Escouade asks it to publish.
 
 ## Learn more

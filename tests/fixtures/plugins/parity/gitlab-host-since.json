@@ -1,0 +1,184 @@
+[
+  {
+    "asked": [
+      {
+        "body": "",
+        "headers": [
+          [
+            "accept",
+            "*/*"
+          ],
+          [
+            "private-token",
+            "tok_1"
+          ]
+        ],
+        "method": "GET",
+        "target": "/projects/gitlab-org%2Fapi%2Fclient-go/merge_requests/3101/versions/2"
+      },
+      {
+        "body": "",
+        "headers": [
+          [
+            "accept",
+            "*/*"
+          ],
+          [
+            "private-token",
+            "tok_1"
+          ]
+        ],
+        "method": "GET",
+        "target": "/projects/gitlab-org%2Fapi%2Fclient-go/merge_requests/3101/versions?per_page=100"
+      },
+      {
+        "body": "{\"body\":\"Bien vu\"}",
+        "headers": [
+          [
+            "accept",
+            "*/*"
+          ],
+          [
+            "content-type",
+            "application/json"
+          ],
+          [
+            "private-token",
+            "tok_1"
+          ]
+        ],
+        "method": "POST",
+        "target": "/projects/gitlab-org%2Fapi%2Fclient-go/merge_requests/3101/notes"
+      },
+      {
+        "body": "{\"body\":\"Ici\",\"position\":{\"base_sha\":\"base000\",\"head_sha\":\"abc0000\",\"new_line\":3,\"new_path\":\"src/main.rs\",\"old_line\":5,\"old_path\":\"src/main.rs\",\"position_type\":\"text\",\"start_sha\":\"start00\"}}",
+        "headers": [
+          [
+            "accept",
+            "*/*"
+          ],
+          [
+            "content-type",
+            "application/json"
+          ],
+          [
+            "private-token",
+            "tok_1"
+          ]
+        ],
+        "method": "POST",
+        "target": "/projects/gitlab-org%2Fapi%2Fclient-go/merge_requests/3101/discussions"
+      },
+      {
+        "body": "{}",
+        "headers": [
+          [
+            "accept",
+            "*/*"
+          ],
+          [
+            "content-type",
+            "application/json"
+          ],
+          [
+            "private-token",
+            "tok_1"
+          ]
+        ],
+        "method": "POST",
+        "target": "/projects/gitlab-org%2Fapi%2Fclient-go/merge_requests/3101/approve"
+      }
+    ],
+    "error": null,
+    "method": "forge/review",
+    "result": {
+      "value": null
+    }
+  },
+  {
+    "asked": [
+      {
+        "body": "{\"resolved\":false}",
+        "headers": [
+          [
+            "accept",
+            "*/*"
+          ],
+          [
+            "content-type",
+            "application/json"
+          ],
+          [
+            "private-token",
+            "tok_1"
+          ]
+        ],
+        "method": "PUT",
+        "target": "/projects/gitlab-org%2Fapi%2Fclient-go/merge_requests/3101/discussions/6a9c17"
+      }
+    ],
+    "error": null,
+    "method": "forge/unresolve",
+    "result": {
+      "value": null
+    }
+  },
+  {
+    "asked": [
+      {
+        "body": "",
+        "headers": [
+          [
+            "accept",
+            "*/*"
+          ],
+          [
+            "private-token",
+            "tok_1"
+          ]
+        ],
+        "method": "GET",
+        "target": "/projects/gitlab-org%2Fapi%2Fclient-go/merge_requests/3101/versions/2"
+      },
+      {
+        "body": "",
+        "headers": [
+          [
+            "accept",
+            "*/*"
+          ],
+          [
+            "private-token",
+            "tok_1"
+          ]
+        ],
+        "method": "GET",
+        "target": "/projects/gitlab-org%2Fapi%2Fclient-go/merge_requests/3101/versions?per_page=100"
+      },
+      {
+        "body": "{\"body\":\"Pourquoi ?\",\"position\":{\"base_sha\":\"base000\",\"head_sha\":\"abc0000\",\"line_range\":{\"end\":{\"line_code\":\"4b569f42a6967dec04275af54f4ca9ab6a4eee64_4_2\",\"old_line\":4,\"type\":\"old\"},\"start\":{\"line_code\":\"4b569f42a6967dec04275af54f4ca9ab6a4eee64_2_2\",\"old_line\":2,\"type\":\"old\"}},\"new_path\":\"src/main.rs\",\"old_line\":4,\"old_path\":\"src/main.rs\",\"position_type\":\"text\",\"start_sha\":\"start00\"}}",
+        "headers": [
+          [
+            "accept",
+            "*/*"
+          ],
+          [
+            "content-type",
+            "application/json"
+          ],
+          [
+            "private-token",
+            "tok_1"
+          ]
+        ],
+        "method": "POST",
+        "target": "/projects/gitlab-org%2Fapi%2Fclient-go/merge_requests/3101/discussions"
+      }
+    ],
+    "error": null,
+    "method": "forge/lineComment",
+    "result": {
+      "value": null
+    }
+  }
+]

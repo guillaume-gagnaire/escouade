@@ -17,7 +17,7 @@ Pour toi si tes projets ont leur dépôt sur gitlab.com ou sur une instance GitL
 
 - Joindre `gitlab.com` et les instances GitLab que tu ajoutes.
 - Recevoir de toi le jeton de chacun de tes comptes GitLab, qu'Escouade garde dans le trousseau du système.
-- Lire tes projets, leurs MR, pipelines, jobs, approbations, discussions, déploiements et issues ; ouvrir une MR, la merger ou demander son auto-merge ; relancer les jobs en échec ; publier une relecture, répondre dans une discussion, la résoudre ; commenter, fermer, rouvrir ou étiqueter une issue.
+- Lire tes projets, leurs MR, pipelines, jobs, approbations, discussions, déploiements et issues ; ouvrir une MR, la merger ou demander son auto-merge ; relancer les jobs en échec ; lire la description, les commits, les fichiers et les discussions d'une MR ; publier une relecture, ses remarques sur leurs lignes et son approbation, commenter une ligne, répondre dans une discussion, la résoudre et la rouvrir ; commenter, fermer, rouvrir ou étiqueter une issue.
 - Rien d'autre : il ne lance aucun programme (ni `git`, ni `glab` : c'est Escouade qui pousse les branches et demande son jeton à `glab`), ne lit aucun fichier et ne reçoit rien de tes agents en dehors de ce qu'Escouade lui demande de publier.
 
 ## En savoir plus

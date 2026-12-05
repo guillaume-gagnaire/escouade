@@ -244,14 +244,14 @@ describe('« Ta relecture » (ESC-494)', () => {
   });
 
   it('on a host that comments no line, « + » adds to the review alone and says the remark goes in its text (ESC-39)', async () => {
-    app.codeHosts = { p1: { kind: 'gitlab', name: 'GitLab', word: 'PR', pullRequests: true, deployments: true } };
+    app.codeHosts = { p1: { kind: 'gitea', name: 'Gitea', word: 'PR', pullRequests: true, deployments: true } };
     const b = backend({ writing: { ...GITHUB, lineComment: false, reopen: false } });
     render(PrView, { project: project(), number: 214 });
     const main = await view();
     const link = await files(main);
     await userEvent.click(within(link).getByRole('button', { name: 'Commenter la ligne 3' }));
     expect(link).toHaveTextContent(
-      'GitLab ne commente pas une ligne depuis Escouade : ta remarque ira dans le texte de ta relecture, avec son fichier et sa ligne.',
+      'Gitea ne commente pas une ligne depuis Escouade : ta remarque ira dans le texte de ta relecture, avec son fichier et sa ligne.',
     );
     expect(within(link).queryByRole('button', { name: 'Commenter maintenant' })).toBeNull();
     await userEvent.type(within(link).getByRole('textbox', { name: /ligne 3/ }), 'Un test ici ?');
@@ -263,7 +263,7 @@ describe('« Ta relecture » (ESC-494)', () => {
     );
     const dialog = await panel(main);
     expect(dialog).toHaveTextContent(
-      'GitLab ne commente pas une ligne depuis Escouade : tes remarques partent dans le texte de ta relecture, avec leur fichier et leur ligne.',
+      'Gitea ne commente pas une ligne depuis Escouade : tes remarques partent dans le texte de ta relecture, avec leur fichier et leur ligne.',
     );
     expect(sent(b)).toEqual([]);
   });

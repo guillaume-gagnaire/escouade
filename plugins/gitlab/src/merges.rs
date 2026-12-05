@@ -1,6 +1,9 @@
 //! GitLab's client: merge requests (a draft by `Draft:`, « Closes #n », reviewers and labels; state, approvals,
 //! discussions, conflict), merge and auto-merge, pipelines and jobs (a job's log by `/jobs/:id/trace`, a pipeline's
-//! failed jobs run again), discussions and their answers, and the deployments of a branch, on gitlab.com and the
+//! failed jobs run again), discussions and their answers, a merge request read whole (its description, its commits, its
+//! files and its discussions with their lines; ESC-49: `whole`), comments on lines (on its last version, with its three
+//! commits), a discussion resolved and opened again, a validated review (its text, its remarks on their lines, then its
+//! approval), and the deployments of a branch, on gitlab.com and the
 //! self-managed instances (the base of its API comes from the account: `<instance>/api/v4`). A project is named by its
 //! path, groups and subgroups included (`gitlab-org/api/client-go`), encoded as one segment.
 //!
@@ -25,6 +28,8 @@ use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+use crate::whole::{self, after, LineSpot, Spot};
 
 const NAME: &str = "GitLab";
 
@@ -562,6 +567,61 @@ impl Gitlab {
         Ok(1)
     }
 
+    /// Where comments on lines go (ESC-49): the merge request's last version (`versions`, the newest first), its three
+    /// commits and its files' diffs (`versions/:id`). `commit` is the tip the user read (empty: now); read on a version
+    /// that is no longer the last one, or on a file the merge request does not change, the line cannot be placed: said,
+    /// and nothing is posted.
+    async fn spot(&self, repo: &RepoRef, number: u64, commit: &str) -> Result<Spot> {
+        let path = Self::mr_path(repo, number);
+        let versions = self.list(&format!("{path}/versions?per_page=100")).await?;
+        let (last, count) = Spot::last_of(&versions, commit)?;
+        let v = self.get(&format!("{path}/versions/{last}")).await?;
+        let sha = |k: &str| v[k].as_str().unwrap_or("").to_string();
+        Ok(Spot {
+            number: count,
+            base_sha: sha("base_commit_sha"),
+            start_sha: sha("start_commit_sha"),
+            head_sha: sha("head_commit_sha"),
+            diffs: v["diffs"].as_array().cloned().unwrap_or_default(),
+        })
+    }
+
+    /// Its files' diffs: `diffs` page after page (GitLab 15.7 on), else the former `changes` of an older instance.
+    async fn diffs(&self, repo: &RepoRef, number: u64) -> Result<Vec<Value>> {
+        let path = Self::mr_path(repo, number);
+        match self.list(&format!("{path}/diffs?per_page=100")).await {
+            Err(e)
+                if e.downcast_ref::<HttpError>()
+                    .is_some_and(|h| h.status == 404) =>
+            {
+                let c = self.get(&format!("{path}/changes")).await?;
+                Ok(c["changes"].as_array().cloned().unwrap_or_default())
+            }
+            other => other,
+        }
+    }
+
+    /// A discussion resolved or opened again: by its id, or by a note of it (`<discussion>:<note>`).
+    async fn set_resolved(
+        &self,
+        repo: &RepoRef,
+        number: u64,
+        comment: &str,
+        resolved: bool,
+    ) -> Result<()> {
+        self.write(
+            Method::PUT,
+            &format!(
+                "{}/discussions/{}",
+                Self::mr_path(repo, number),
+                encode(discussion_of(comment))
+            ),
+            json!({ "resolved": resolved }),
+        )
+        .await?;
+        Ok(())
+    }
+
     /// The id of a user by their login, read once.
     async fn user_id(&self, login: &str) -> Result<Option<u64>> {
         if let Some(id) = self.users.lock().get(login) {
@@ -982,8 +1042,12 @@ impl Forge for Gitlab {
         })
     }
 
-    /// Its comments on lines as discussions on the diff, its text as a note, then its approval. GitLab's API has no
-    /// « request changes »: such a review is its comments and its text.
+    /// « Ta relecture » and an agent's: its text as a note of the merge request, then each remark in a discussion on its
+    /// lines (on the version the user read, `spot`), then its approval. In this order; the lines are placed before
+    /// anything goes (a line out of place sends nothing), and a call that fails says what went before it. GitLab's REST
+    /// API has no « request changes » (its reviewers' state is set in its window alone): such a review is its text and
+    /// its remarks. One discussion per remark rather than draft notes published together: those take a position on
+    /// recent versions only, and a self-managed instance may be older.
     fn review<'a>(
         &'a self,
         repo: &'a RepoRef,
@@ -992,40 +1056,50 @@ impl Forge for Gitlab {
     ) -> BoxFuture<'a, Result<()>> {
         Box::pin(async move {
             let path = Self::mr_path(repo, number);
-            if !review.lines.is_empty() {
-                let m = self.get(&path).await?;
-                let refs = &m["diff_refs"];
-                for l in &review.lines {
-                    self.write(
-                        Method::POST,
-                        &format!("{path}/discussions"),
-                        json!({
-                            "body": l.body,
-                            "position": {
-                                "position_type": "text",
-                                "base_sha": refs["base_sha"],
-                                "start_sha": refs["start_sha"],
-                                "head_sha": refs["head_sha"],
-                                "old_path": l.path,
-                                "new_path": l.path,
-                                "new_line": l.line,
-                            },
-                        }),
-                    )
-                    .await?;
+            let placed = match review.lines.is_empty() {
+                true => Vec::new(),
+                false => {
+                    let spot = self.spot(repo, number, &review.commit).await?;
+                    review
+                        .lines
+                        .iter()
+                        .map(|l| {
+                            let place = match l.start_line.filter(|s| *s < l.line) {
+                                Some(s) => format!("{}:{s}-{}", l.path, l.line),
+                                None => format!("{}:{}", l.path, l.line),
+                            };
+                            let position = spot.position(&LineSpot {
+                                path: &l.path,
+                                line: l.line,
+                                start_line: l.start_line,
+                                side: l.side,
+                            })?;
+                            Ok((place, json!({ "body": l.body, "position": position })))
+                        })
+                        .collect::<Result<Vec<_>>>()?
                 }
-            }
+            };
+            let mut went: Vec<String> = Vec::new();
             if !review.body.trim().is_empty() {
                 self.write(
                     Method::POST,
                     &format!("{path}/notes"),
                     json!({ "body": review.body }),
                 )
-                .await?;
+                .await
+                .map_err(|e| after(&went, e))?;
+                went.push(tr!("le texte", "the text"));
+            }
+            for (place, discussion) in placed {
+                self.write(Method::POST, &format!("{path}/discussions"), discussion)
+                    .await
+                    .map_err(|e| after(&went, e))?;
+                went.push(format!("`{place}`"));
             }
             if review.state == ReviewState::Approved {
                 self.write(Method::POST, &format!("{path}/approve"), json!({}))
-                    .await?;
+                    .await
+                    .map_err(|e| after(&went, e))?;
             }
             Ok(())
         })
@@ -1059,18 +1133,106 @@ impl Forge for Gitlab {
         number: u64,
         comment: &'a str,
     ) -> BoxFuture<'a, Result<()>> {
+        Box::pin(async move { self.set_resolved(repo, number, comment, true).await })
+    }
+
+    /// Opened again: `resolved` false (ESC-49).
+    fn unresolve<'a>(
+        &'a self,
+        repo: &'a RepoRef,
+        number: u64,
+        thread: &'a str,
+    ) -> BoxFuture<'a, Result<()>> {
+        Box::pin(async move { self.set_resolved(repo, number, thread, false).await })
+    }
+
+    /// A discussion on lines of the diff the user read (ESC-49): on the last version, with its three commits, its side
+    /// and its range. Read on a version that is no longer the last, it says so and posts nothing.
+    fn line_comment<'a>(
+        &'a self,
+        repo: &'a RepoRef,
+        number: u64,
+        comment: &'a LineComment,
+    ) -> BoxFuture<'a, Result<()>> {
         Box::pin(async move {
+            let spot = self.spot(repo, number, &comment.commit).await?;
+            let position = spot.position(&LineSpot {
+                path: &comment.path,
+                line: comment.line,
+                start_line: comment.start_line,
+                side: comment.side,
+            })?;
             self.write(
-                Method::PUT,
-                &format!(
-                    "{}/discussions/{}",
-                    Self::mr_path(repo, number),
-                    encode(discussion_of(comment))
-                ),
-                json!({ "resolved": true }),
+                Method::POST,
+                &format!("{}/discussions", Self::mr_path(repo, number)),
+                json!({ "body": comment.body, "position": position }),
             )
             .await?;
             Ok(())
+        })
+    }
+
+    /// Its description in Markdown, the commits of its tip and its base, when it last changed, its labels.
+    fn description<'a>(
+        &'a self,
+        repo: &'a RepoRef,
+        number: u64,
+    ) -> BoxFuture<'a, Result<PrDescription>> {
+        Box::pin(async move {
+            let m = self.get(&Self::mr_path(repo, number)).await?;
+            Ok(whole::description_of(&m))
+        })
+    }
+
+    /// Its commits page after page, the oldest first.
+    fn commits<'a>(
+        &'a self,
+        repo: &'a RepoRef,
+        number: u64,
+    ) -> BoxFuture<'a, Result<Vec<PrCommit>>> {
+        Box::pin(async move {
+            let list = self
+                .list(&format!(
+                    "{}/commits?per_page=100",
+                    Self::mr_path(repo, number)
+                ))
+                .await?;
+            // GitLab lists them the newest first.
+            let mut out: Vec<PrCommit> = list.iter().rev().map(whole::commit_of).collect();
+            out.sort_by_key(|c| c.created);
+            Ok(out)
+        })
+    }
+
+    /// What it changes against its base: added, modified, removed, renamed.
+    fn files<'a>(&'a self, repo: &'a RepoRef, number: u64) -> BoxFuture<'a, Result<Vec<PrFile>>> {
+        Box::pin(async move {
+            Ok(self
+                .diffs(repo, number)
+                .await?
+                .iter()
+                .filter_map(whole::file_of)
+                .collect())
+        })
+    }
+
+    /// Its discussions people wrote, GitLab's own notes aside: on lines, then of the conversation.
+    fn threads<'a>(
+        &'a self,
+        repo: &'a RepoRef,
+        number: u64,
+    ) -> BoxFuture<'a, Result<Vec<ReviewThread>>> {
+        Box::pin(async move {
+            let list = self
+                .list(&format!(
+                    "{}/discussions?per_page=100",
+                    Self::mr_path(repo, number)
+                ))
+                .await?;
+            let mut out = whole::threads_of(&list);
+            // On lines first, as GitHub gives them.
+            out.sort_by_key(|t| t.path.is_none());
+            Ok(out)
         })
     }
 
@@ -1182,3 +1344,7 @@ mod tests {
 #[cfg(test)]
 #[path = "merges_tests.rs"]
 mod client_tests;
+
+#[cfg(test)]
+#[path = "whole_tests.rs"]
+mod whole_tests;

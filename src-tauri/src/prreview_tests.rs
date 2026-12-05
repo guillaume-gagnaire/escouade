@@ -943,19 +943,20 @@ async fn an_answer_that_is_no_review_says_so_and_keeps_the_remarks_before() {
     assert!(h.core.pr_reviews_of(&p.id).is_empty());
 }
 
-/// A project on a GitLab of its own (the fake server), its account connected: GitLab comments no line from Escouade.
-async fn gitlab_project(h: &Harness, server: &FakeServer) -> Project {
+/// A project on a Gitea of its own (the fake server), its account connected: Gitea comments no line from Escouade
+/// (GitLab does since ESC-49).
+async fn gitea_project(h: &Harness, server: &FakeServer) -> Project {
     server.on(
         "GET",
-        "/api/v4/user",
+        "/api/v1/user",
         200,
-        json!({ "id": 1, "username": "ada", "name": "Ada" }),
+        json!({ "id": 1, "login": "ada", "full_name": "Ada" }),
     );
     h.core
         .forge_connect(crate::forge::connect::ForgeForm {
-            kind: "gitlab".into(),
+            kind: "gitea".into(),
             url: server.url.clone(),
-            token: "glpat-secret".into(),
+            token: "gitea-secret".into(),
             ..Default::default()
         })
         .await
@@ -978,12 +979,12 @@ async fn on_a_host_that_comments_no_line_the_kept_remarks_go_in_one_comment_with
 ) {
     let h = harness("prreview-no-lines");
     let server = FakeServer::start().await;
-    let p = gitlab_project(&h, &server).await;
-    let notes = "/api/v4/projects/acme%2Fdemo/merge_requests/7/notes";
+    let p = gitea_project(&h, &server).await;
+    let notes = "/api/v1/repos/acme/demo/issues/7/comments";
     server.on("POST", notes, 201, json!({ "id": 30 }));
     assert!(
         !h.core.pr_comments_lines(&p.id).await,
-        "GitLab comments no line"
+        "Gitea comments no line"
     );
 
     let mut on_pr = note(1, 0, NoteChoice::Kept);
@@ -999,15 +1000,15 @@ async fn on_a_host_that_comments_no_line_the_kept_remarks_go_in_one_comment_with
     h.core.pr_reviews.write().push(PrReview {
         project_id: p.id.clone(),
         number: 7,
-        word: "MR".into(),
-        host: "GitLab".into(),
-        kind: "gitlab".into(),
+        word: "PR".into(),
+        host: "Gitea / Forgejo".into(),
+        kind: "gitea".into(),
         phase: ReviewPhase::Ready,
         notes: vec![on_pr, ranged, last, open],
         ..Default::default()
     });
 
-    // The window asks them on their line: GitLab has none, they go together, in the order asked.
+    // The window asks them on their line: Gitea has none, they go together, in the order asked.
     let items = [2, 1, 3]
         .into_iter()
         .map(|id| NoteSend {
@@ -1020,7 +1021,7 @@ async fn on_a_host_that_comments_no_line_the_kept_remarks_go_in_one_comment_with
     assert!(out.failure.is_none(), "{:?}", out.failure);
     assert_eq!(out.sent, [2, 1, 3]);
     let w: Vec<_> = server.writes();
-    assert_eq!(w.len(), 1, "one comment of the merge request");
+    assert_eq!(w.len(), 1, "one comment of the pull request");
     assert_eq!(w[0].path(), notes);
     assert_eq!(
         w[0].json()["body"],

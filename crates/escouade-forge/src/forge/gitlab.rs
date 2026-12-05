@@ -33,11 +33,15 @@ impl Provider for GitlabProvider {
             pull_requests: true,
             // A pipeline's failed jobs, in one call.
             rerun: true,
-            // Not read yet (PR-9): its client says `unsupported`.
-            reading: Reading::default(),
-            // Its client comments, answers and resolves (PR-9 tries it for real). Its review approves, it asks for no
-            // changes (ESC-494): GitLab has no such verdict in its review.
+            // Read whole by its plugin 2.3.0 (ESC-49): the description, the commits, the files of its diffs and the
+            // discussions with their lines.
+            reading: Reading::ALL,
+            // Its client comments, on lines too (on the last version, with its three commits), answers, resolves and
+            // opens again (ESC-49). Its review is a note for its text, a discussion per remark on its lines, then its
+            // approval; it asks for no changes (ESC-494): GitLab's REST API has no such verdict.
             writing: Writing {
+                line_comment: true,
+                reopen: true,
                 request_changes: false,
                 ..Writing::ANSWERS
             },

@@ -644,10 +644,44 @@ async fn a_comment_an_answer_and_a_resolution_go_to_their_place() {
     );
 }
 
+/// The recorded merge request's last version (`versions`, ESC-49): its three commits and the diff of
+/// `merge_requests.go`, whose line 1412 it adds.
+fn route_versions(server: &FakeServer) {
+    let version = |id: u64, head: &str| {
+        json!({
+            "id": id, "head_commit_sha": head,
+            "base_commit_sha": "ea8d5daf0c65b923f6efd885e0adb9e41187353b",
+            "start_commit_sha": "ea8d5daf0c65b923f6efd885e0adb9e41187353b",
+            "created_at": "2025-03-10T12:00:00.000Z", "merge_request_id": 1, "state": "collected", "real_size": "1"
+        })
+    };
+    server.on(
+        "GET",
+        &format!("{MR}/versions"),
+        200,
+        json!([
+            version(9, "24c5c32eb4f7dae8f76fb33a02204ab46509d63c"),
+            version(8, "0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e")
+        ]),
+    );
+    let mut last = version(9, "24c5c32eb4f7dae8f76fb33a02204ab46509d63c");
+    last["diffs"] = json!([{
+        "old_path": "merge_requests.go", "new_path": "merge_requests.go",
+        "new_file": false, "renamed_file": false, "deleted_file": false,
+        "diff": "@@ -1400,3 +1410,4 @@
+ a
+ b
++c
+ d
+"
+    }]);
+    server.on("GET", &format!("{MR}/versions/9"), 200, last);
+}
+
 #[tokio::test]
-async fn a_validated_review_publishes_its_lines_on_the_diff_its_text_then_its_approval() {
+async fn a_validated_review_publishes_its_text_its_lines_on_the_diff_then_its_approval() {
     let server = FakeServer::start().await;
-    server.on("GET", MR, 200, fixture("merge-request"));
+    route_versions(&server);
     server.on(
         "POST",
         &format!("{MR}/discussions"),
@@ -669,7 +703,7 @@ async fn a_validated_review_publishes_its_lines_on_the_diff_its_text_then_its_ap
                     body: "Nit: a doc comment.".into(),
                     ..Default::default()
                 }],
-                commit: String::new(),
+                commit: "24c5c32eb4f7".into(),
             },
         )
         .await
@@ -680,13 +714,14 @@ async fn a_validated_review_publishes_its_lines_on_the_diff_its_text_then_its_ap
             .map(|r| r.path().to_string())
             .collect::<Vec<_>>(),
         [
-            format!("{MR}/discussions"),
             format!("{MR}/notes"),
+            format!("{MR}/discussions"),
             format!("{MR}/approve")
         ]
     );
+    assert_eq!(sent[0].json(), json!({"body": "Looks good."}));
     assert_eq!(
-        sent[0].json()["position"],
+        sent[1].json()["position"],
         json!({
             "position_type": "text",
             "base_sha": "ea8d5daf0c65b923f6efd885e0adb9e41187353b",
@@ -697,7 +732,64 @@ async fn a_validated_review_publishes_its_lines_on_the_diff_its_text_then_its_ap
             "new_line": 1412,
         })
     );
-    assert_eq!(sent[1].json(), json!({"body": "Looks good."}));
+}
+
+#[tokio::test]
+async fn a_line_is_commented_a_thread_opened_again_and_the_merge_request_read_whole() {
+    let server = FakeServer::start().await;
+    route_versions(&server);
+    let thread = "87805b7c09016a7058e91bdbe7b29d1f284a39e6";
+    server.on(
+        "POST",
+        &format!("{MR}/discussions"),
+        201,
+        json!({"id": "d"}),
+    );
+    server.on(
+        "PUT",
+        &format!("{MR}/discussions/{thread}"),
+        200,
+        json!({"id": thread}),
+    );
+    server.on(
+        "GET",
+        &format!("{MR}/discussions"),
+        200,
+        fixture("discussions"),
+    );
+    let c = client(&server);
+    // Read on the former version: said, nothing posted.
+    let stale = LineComment {
+        path: "merge_requests.go".into(),
+        line: 1412,
+        commit: "0d1e2f3a4b5c".into(),
+        body: "Here.".into(),
+        ..Default::default()
+    };
+    let e = c.line_comment(&repo(), 3101, &stale).await.unwrap_err();
+    assert!(format!("{e:#}").contains("version 2"), "{e:#}");
+    assert!(server.writes().is_empty());
+    let read = LineComment {
+        commit: "24c5c32eb4f7dae8f76fb33a02204ab46509d63c".into(),
+        ..stale
+    };
+    c.line_comment(&repo(), 3101, &read).await.unwrap();
+    c.unresolve(&repo(), 3101, thread).await.unwrap();
+    let sent = server.writes();
+    assert_eq!(
+        sent[0].json()["position"]["head_sha"],
+        "24c5c32eb4f7dae8f76fb33a02204ab46509d63c"
+    );
+    assert_eq!(sent[0].json()["body"], "Here.");
+    assert_eq!(sent[1].json(), json!({"resolved": false}));
+    // Its threads, GitLab's own notes aside, on lines first.
+    let threads = c.threads(&repo(), 3101).await.unwrap();
+    assert!(threads
+        .iter()
+        .all(|t| t.comments.iter().all(|n| !n.body.is_empty())));
+    assert_eq!(threads[0].path.as_deref(), Some("merge_requests.go"));
+    assert_eq!(threads[0].line, Some(1412));
+    assert!(threads.last().unwrap().path.is_none());
 }
 
 #[tokio::test]

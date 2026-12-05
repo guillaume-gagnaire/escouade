@@ -226,6 +226,8 @@ function seed() {
         { iid: 3, title: 'Ancienne issue fermée', description: '', state: 'closed', labels: [], author: 'ada', assignee: null },
       ],
       notes: [],
+      // Its merge requests, set by POST /__gitlab/mrs/<iid> (ESC-49): what a test wants of one, read whole.
+      mrs: {},
     },
     writes: [],
   };
@@ -305,6 +307,15 @@ export function startFakeTrackers(port = 0, adjust = (db) => db) {
             : { message: 'Bad credentials', errorMessages: [] },
       );
 
+    // A merge request of acme/api, whole (ESC-49): { title, description, head, sha, base, labels, commits: [{ sha,
+    // message, author, date }], diffs: [GitLab's diff], discussions: [GitLab's discussion] }.
+    let mrSet = p.match(/^\/__gitlab\/mrs\/(\d+)$/);
+    if (mrSet && method === 'POST') {
+      const b = json() ?? {};
+      db.gitlab.mrs[mrSet[1]] = { iid: Number(mrSet[1]), labels: [], commits: [], diffs: [], discussions: [], approvedBy: [], ...b };
+      return send(200, {});
+    }
+
     // ---------- GitLab (a self-hosted instance: its API at the root) ----------
     if (p === '/api/v4/version') return send(headers['private-token'] ? 200 : 401, { message: '401 Unauthorized' });
     if (p === '/api/v4/user') return send(200, { username: 'ada' });
@@ -365,6 +376,138 @@ export function startFakeTrackers(port = 0, adjust = (db) => db) {
           items.map((i) => glIssue(i, path)),
           { 'X-Total': String(all.length), 'X-Next-Page': next, 'X-Page': String(page) },
         );
+      }
+      if (r === '') return send(200, { id: 1, path_with_namespace: path, squash_option: 'default_off', forked_from_project: null });
+      if (r === '/deployments' || r === '/pipelines') return send(200, []);
+      const at = '2026-12-01T10:00:00.000Z';
+      const glMr = (m) => ({
+        id: 1000 + m.iid,
+        iid: m.iid,
+        project_id: 1,
+        title: m.title,
+        description: m.description ?? '',
+        state: 'opened',
+        created_at: at,
+        updated_at: at,
+        target_branch: 'main',
+        source_branch: m.head,
+        source_project_id: 1,
+        target_project_id: 1,
+        author: { username: 'bob' },
+        reviewers: [],
+        labels: m.labels,
+        draft: false,
+        detailed_merge_status: 'mergeable',
+        has_conflicts: false,
+        merge_when_pipeline_succeeds: false,
+        blocking_discussions_resolved: !m.discussions.some((d) => d.notes.some((n) => n.resolvable && !n.resolved)),
+        sha: m.sha,
+        head_pipeline: null,
+        changes_count: String(m.diffs.length),
+        diff_refs: { base_sha: m.base, head_sha: m.sha, start_sha: m.base },
+        web_url: `https://gitlab.acme.dev/${path}/-/merge_requests/${m.iid}`,
+      });
+      if (r === '/merge_requests' && method === 'GET') {
+        const branch = url.searchParams.get('source_branch');
+        return send(
+          200,
+          Object.values(gl.mrs)
+            .filter((m) => !branch || m.head === branch)
+            .map(glMr),
+        );
+      }
+      const mrOf = r.match(/^\/merge_requests\/(\d+)(\/.*)?$/);
+      if (mrOf) {
+        const m = gl.mrs[mrOf[1]];
+        if (!m) return send(404, { message: '404 Not found' });
+        const sub = mrOf[2] ?? '';
+        const version = {
+          id: 1,
+          head_commit_sha: m.sha,
+          base_commit_sha: m.base,
+          start_commit_sha: m.base,
+          created_at: at,
+          merge_request_id: 1000 + m.iid,
+          state: 'collected',
+          real_size: String(m.diffs.length),
+        };
+        const discussion = (id) => m.discussions.find((d) => d.id === id);
+        const note = (id, body, extra = {}) => ({
+          id,
+          type: null,
+          body,
+          author: { username: 'ada' },
+          created_at: at,
+          updated_at: at,
+          system: false,
+          resolvable: false,
+          ...extra,
+        });
+        if (sub === '') return send(200, glMr(m));
+        if (sub === '/approvals') return send(200, { approved_by: m.approvedBy.map((u) => ({ user: { username: u } })) });
+        if (sub === '/reviewers') return send(200, []);
+        if (sub === '/commits')
+          return send(
+            200,
+            [...m.commits].reverse().map((c) => ({
+              id: c.sha,
+              short_id: c.sha.slice(0, 8),
+              title: c.message.split('\n')[0],
+              message: c.message,
+              author_name: c.author,
+              authored_date: c.date,
+              committed_date: c.date,
+              created_at: c.date,
+              web_url: `https://gitlab.acme.dev/${path}/-/commit/${c.sha}`,
+            })),
+          );
+        if (sub === '/diffs') return send(200, m.diffs);
+        if (sub === '/versions') return send(200, [version]);
+        if (sub === '/versions/1') return send(200, { ...version, commits: [], diffs: m.diffs });
+        if (sub === '/discussions' && method === 'GET') return send(200, m.discussions);
+        if (sub === '/discussions' && method === 'POST') {
+          const b = json() ?? {};
+          const d = {
+            id: `d${m.discussions.length + 1}`.padEnd(40, '0'),
+            individual_note: false,
+            notes: [
+              note(9000 + m.discussions.length, b.body, { type: 'DiffNote', resolvable: true, resolved: false, position: b.position }),
+            ],
+          };
+          m.discussions.push(d);
+          return send(201, d);
+        }
+        if (sub === '/notes' && method === 'POST') {
+          const b = json() ?? {};
+          const d = {
+            id: `n${m.discussions.length + 1}`.padEnd(40, '0'),
+            individual_note: true,
+            notes: [note(8000 + m.discussions.length, b.body)],
+          };
+          m.discussions.push(d);
+          return send(201, d.notes[0]);
+        }
+        if (sub === '/approve' && method === 'POST') {
+          m.approvedBy.push('ada');
+          return send(201, { approved: true });
+        }
+        let one = sub.match(/^\/discussions\/([^/]+)(\/notes)?$/);
+        if (one) {
+          const d = discussion(decodeURIComponent(one[1]));
+          if (!d) return send(404, { message: '404 Discussion Not Found' });
+          if (one[2] && method === 'POST') {
+            const n = note(7000 + d.notes.length, json()?.body);
+            d.notes.push(n);
+            return send(201, n);
+          }
+          if (method === 'PUT') {
+            const resolved = json()?.resolved === true;
+            for (const n of d.notes) if (n.resolvable) n.resolved = resolved;
+            return send(200, d);
+          }
+          return send(200, d);
+        }
+        return send(404, { message: `404 Not Found: ${method} ${p}` });
       }
       g4 = r.match(/^\/issues\/(\d+)(\/notes)?$/);
       if (g4) {
