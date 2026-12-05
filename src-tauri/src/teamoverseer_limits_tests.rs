@@ -9,7 +9,7 @@ use super::*;
 use crate::core_tests::harness;
 use crate::integrations::secrets::MemoryStore;
 use crate::locks::TeamPolicies;
-use crate::teamboard::tests::{read, server, teams};
+use crate::teamboard::tests::{read, server_with, teams};
 use crate::teamoverseer_bounds::{OVERSEER_ENGINES, OVERSEER_MAX_AGENTS, OVERSEER_MAY_APPROVE};
 use crate::teams::BreakerAsk;
 use crate::teams::Teams;
@@ -100,7 +100,16 @@ fn the_teams_overseer_keeps_within_its_bounds_and_the_circuit_breaker_stops_it()
 }
 
 async fn bounds_and_breaker() {
-    let (_server, host, task, dir) = server().await;
+    // Alice's device asks much in a few seconds: its own calls, its core's readings of the board and the breakers. On
+    // the CI's fast Linux, the device's bucket emptied and the server answered 429 to the lifting of the breaker
+    // (ESC-72): widened here alone, the bounds of the rate having their own tests (escouade-team-server).
+    let (_server, host, task, dir) = server_with(|c| {
+        c.rates.per_device = escouade_team_server::config::Rate {
+            per_second: 1000.0,
+            burst: 4000.0,
+        };
+    })
+    .await;
     let store = Arc::new(MemoryStore::default());
     let alice_t = teams(&dir.path().join("a"), store.clone());
     let m1_t = teams(&dir.path().join("m1"), store.clone());
