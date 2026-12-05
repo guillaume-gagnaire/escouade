@@ -17,7 +17,7 @@ It is for whoever has a Grok Build account or an xAI API key.
 - It receives the token of Escouade’s MCP server for each agent, to give it to Grok’s session, never in the arguments.
 - It has texts written (an agent’s name, a commit message…) by `grok -p`, with no tool that writes.
 
-Grok reads and writes files itself, without going through Escouade: what it does not ask, Escouade cannot prevent. Private projects are not open to it.
+Grok reads and writes files itself, without going through Escouade: what it does not ask, Escouade cannot prevent. In a private project, on macOS and Linux, its own sandbox holds the fence (a profile of Escouade’s, `--sandbox`); on Windows, where it has none, a Grok agent does not start there.
 
 ## The tabs
 

@@ -32,7 +32,7 @@ Choisis Grok Build dans Réglages › Agents › Textes rédigés pour qu’il �
 ## Ce qui n’est pas encore là
 
 - La vue terminal (l’interface de `grok` dans un terminal de la fenêtre) et la connexion d’un compte depuis Escouade.
-- Les projets privés : la clôture n’est pas tenue pour Grok, un agent de Grok n’y démarre pas.
+- Les projets privés sous Windows : Grok n’y a pas de bac à sable, un agent de Grok n’y démarre pas (sous macOS et Linux, voir Permissions › Les projets privés).
 - La jauge d’usage : Grok n’en donne aucune à lire.
 
 Escouade n’allume jamais le Remote Control de Grok Build (le suivi depuis l’app iOS de Grok) : ce serait une autre porte que la sienne vers tes agents.

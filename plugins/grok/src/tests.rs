@@ -187,3 +187,204 @@ fn what_is_not_its_own_goes_to_the_acp_client_and_what_neither_knows_is_refused(
     let e = handle("nothing/here", json!({})).unwrap_err();
     assert_eq!(e.code, escouade_plugin_protocol::code::METHOD_NOT_FOUND);
 }
+
+/// The params of an agent's launch, fenced by `fence`, its account in `home`.
+fn launch_params(cwd: &str, fence: &[&str], home: Option<&str>, lang: &str) -> Value {
+    json!({
+        "agent": "a-1",
+        "cwd": cwd,
+        "model": "grok-build",
+        "mode": "default",
+        "fence": fence,
+        "home": home,
+        "lang": lang,
+        "described": serde_json::to_value(escouade_acp::plugin::harnesses_of(MANIFEST).remove(0)).unwrap(),
+    })
+}
+
+/// A folder of the tests, made empty.
+fn scratch(name: &str) -> std::path::PathBuf {
+    let dir = std::env::temp_dir().join(format!("escouade-grok-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+#[test]
+fn a_fenced_agent_on_macos_or_linux_runs_in_a_profile_of_its_own_that_denies_the_fence() {
+    let mut handle = handler();
+    let home = "/home/u/.escouade/comptes/grok-1";
+    let fence = ["/home/u/prive", "/home/u/.escouade/agents/b/"];
+    let v = handle(
+        method::LAUNCH,
+        launch_params("/home/u/projet", &fence, Some(home), "fr"),
+    )
+    .unwrap();
+    let l: escouade_plugin_protocol::engine::Launch = serde_json::from_value(v).unwrap();
+    let name = sandbox::profile_name(&fence.map(String::from), None);
+    assert!(name.starts_with("escouade-"), "{name}");
+    assert_eq!(
+        l.args,
+        [
+            "agent",
+            "stdio",
+            "--no-auto-update",
+            "--sandbox",
+            name.as_str()
+        ]
+    );
+    assert!(l.fence_applied, "the fence in its launch");
+    assert!(!l.fence_by_client, "held by its sandbox, not by the client");
+    assert_eq!(l.files.len(), 1);
+    let file = &l.files[0];
+    assert_eq!(file.path, format!("{home}/sandbox.toml"));
+    let text = &file.text;
+    assert!(text.contains(&format!("[profiles.{name}]")), "{text}");
+    assert!(text.contains("extends = \"workspace\""), "{text}");
+    assert!(
+        text.contains(r#"deny = ["/home/u/prive", "/home/u/prive/**", "/home/u/.escouade/agents/b", "/home/u/.escouade/agents/b/**"]"#),
+        "{text}"
+    );
+    assert!(!text.contains("strict"), "{text}");
+    // The same fence, the same profile; another fence, another.
+    assert_eq!(
+        name,
+        sandbox::profile_name(&[fence[1].into(), fence[0].into()], None)
+    );
+    assert_ne!(name, sandbox::profile_name(&[fence[0].into()], None));
+    // No fence: the launch of the client as it was, no sandbox.
+    let v = handle(
+        method::LAUNCH,
+        launch_params("/home/u/projet", &[], Some(home), "fr"),
+    )
+    .unwrap();
+    let l: escouade_plugin_protocol::engine::Launch = serde_json::from_value(v).unwrap();
+    assert_eq!(l.args, ["agent", "stdio", "--no-auto-update"]);
+    assert!(l.files.is_empty() && !l.fence_applied);
+}
+
+#[test]
+fn a_fenced_agent_on_windows_is_refused_with_its_reason_in_french_and_english() {
+    for (lang, said) in [
+        ("fr", "Grok Build n’a pas de bac à sable sous Windows : la clôture des projets privés ne tiendrait pas, l’agent ne démarre pas dans ce projet privé."),
+        ("en", "Grok Build has no sandbox on Windows: the fence of private projects wouldn’t hold, the agent doesn’t start in this private project."),
+    ] {
+        let mut handle = handler();
+        let e = handle(
+            method::LAUNCH,
+            launch_params(r"C:\Users\u\projet", &["C:/Users/u/prive"], Some(r"C:\Users\u\.escouade\grok-1"), lang),
+        )
+        .unwrap_err();
+        assert_eq!(e.message, said);
+        // Not fenced, it starts there as anywhere.
+        let mut handle = handler();
+        assert!(handle(method::LAUNCH, launch_params(r"C:\Users\u\projet", &[], None, lang)).is_ok());
+    }
+    // Under WSL its paths are Linux's: its sandbox holds.
+    let mut handle = handler();
+    let v = handle(
+        method::LAUNCH,
+        launch_params(
+            "/mnt/c/Users/u/projet",
+            &["/mnt/c/Users/u/prive"],
+            Some("/mnt/c/Users/u/.escouade/grok-1"),
+            "fr",
+        ),
+    )
+    .unwrap();
+    assert!(v["args"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|a| a == "--sandbox"));
+}
+
+#[test]
+fn an_account_with_no_folder_of_its_own_is_refused_in_a_private_project() {
+    let mut handle = handler();
+    let e = handle(
+        method::LAUNCH,
+        launch_params("/home/u/projet", &["/home/u/prive"], None, "en"),
+    )
+    .unwrap_err();
+    assert!(e.message.contains("this account has none"), "{}", e.message);
+}
+
+#[test]
+fn the_profile_file_keeps_what_it_held_and_writes_its_own_profile_again() {
+    let existing = "[sandbox]\nauto_allow_bash = false\n\n[profiles.mine]\nextends = \"strict\"\ndeny = [\"/x\"]\n\n# Escouade: the fence of private projects for its agents of Grok Build, written at each launch.\n[profiles.escouade-1]\nextends = \"workspace\"\ndeny = [\"/old\"]\n\n[profiles.escouade-2]\nextends = \"workspace\"\ndeny = [\"/other\"]\n";
+    let new = sandbox::section("escouade-1", &["/new".into()], None);
+    let out = sandbox::merged(existing, "escouade-1", &new);
+    assert!(
+        out.contains("[profiles.mine]\nextends = \"strict\"\ndeny = [\"/x\"]"),
+        "{out}"
+    );
+    assert!(
+        out.contains("[profiles.escouade-2]\nextends = \"workspace\"\ndeny = [\"/other\"]"),
+        "{out}"
+    );
+    assert!(!out.contains("/old"), "{out}");
+    assert_eq!(out.matches("[profiles.escouade-1]").count(), 1, "{out}");
+    assert_eq!(out.matches("# Escouade:").count(), 1, "{out}");
+    assert!(out.ends_with(&new));
+    // Written again, the same.
+    assert_eq!(sandbox::merged(&out, "escouade-1", &new), out);
+    assert_eq!(sandbox::merged("", "escouade-1", &new), new);
+}
+
+#[test]
+fn the_git_of_a_worktree_s_repository_is_writable_in_its_profile() {
+    let dir = scratch("worktree");
+    let repo = dir.join("depot");
+    let wt = repo.join(".claude").join("worktrees").join("t-1");
+    std::fs::create_dir_all(repo.join(".git").join("worktrees").join("t-1")).unwrap();
+    std::fs::create_dir_all(&wt).unwrap();
+    let slash = |p: &std::path::Path| p.to_string_lossy().replace('\\', "/");
+    let gitdir = slash(&repo.join(".git").join("worktrees").join("t-1"));
+    std::fs::write(wt.join(".git"), format!("gitdir: {gitdir}\n")).unwrap();
+    assert_eq!(
+        sandbox::repository_git(&slash(&wt)).as_deref(),
+        Some(slash(&repo.join(".git")).as_str())
+    );
+    // A folder that holds its `.git` itself, or none: nothing to add.
+    assert_eq!(sandbox::repository_git(&slash(&repo)), None);
+    assert_eq!(sandbox::repository_git(&slash(&dir)), None);
+    let s = sandbox::section("escouade-1", &["/p".into()], Some("/r/.git"));
+    assert!(s.contains("read_write = [\"/r/.git\"]"), "{s}");
+    // A path with a quote or a backslash stays one string of TOML.
+    let odd = sandbox::section("escouade-1", &["/a \"b\"\\c".into()], None);
+    assert!(odd.contains(r#""/a \"b\"\\c""#), "{odd}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn an_agent_given_again_to_the_plugin_started_again_has_its_fence_in_its_sandbox() {
+    let mut handle = handler();
+    let attach = |fence: &[&str]| {
+        json!({
+            "agent": "a-2",
+            "cwd": "/home/u/projet",
+            "model": "grok-build",
+            "mode": "default",
+            "fence": fence,
+            "described": serde_json::to_value(escouade_acp::plugin::harnesses_of(MANIFEST).remove(0)).unwrap(),
+        })
+    };
+    assert!(handle(method::ATTACH, attach(&["/home/u/prive"])).is_ok());
+    assert!(handle(method::ATTACH, attach(&["C:/Users/u/prive"])).is_ok());
+}
+
+#[test]
+fn a_fenced_path_that_reads_as_a_glob_is_denied_whatever_grok_makes_of_it() {
+    assert_eq!(
+        sandbox::denied(&["/p/projet[1]".into(), "/q/".into(), "/q".into()]),
+        [
+            "/p/projet[1]",
+            "/p/projet[1]/**",
+            "/p/projet?1?",
+            "/p/projet?1?/**",
+            "/q",
+            "/q/**"
+        ]
+    );
+}

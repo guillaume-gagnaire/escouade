@@ -116,6 +116,7 @@ Le manifeste ne sait pas dire « une ligne de version refusée » : GB-1 ajoute 
 
 - Profils `off` (défaut), `workspace`, `devbox`, `read-only`, `strict`, et les siens (`sandbox.toml`, `deny`) ; `--sandbox`, `GROK_SANDBOX`. **Landlock sous Linux, Seatbelt sous macOS** ; le réseau des enfants n'est coupé que sous Linux ; **rien sous Windows**. `~/.grok/` reste inscriptible.
 - Pour la clôture d'un projet privé : sous macOS et Linux, `--sandbox strict` plus un profil à soi qui refuse ce que refuse la clôture d'Escouade ; sous Windows, la barrière d'Escouade (ESC-705 et suivants) quand elle existera, sinon le même refus que pour un harness sans clôture.
+- **Fait par GB-5 (ESC-25)** : le profil `escouade-<empreinte de la clôture>` dans `<GROK_HOME>/sandbox.toml` (le reste du fichier gardé), `extends = "workspace"`, `deny` = chaque chemin de la clôture et `<chemin>/**` (les mêmes chemins que pour Claude Code et Codex), `read_write` = le `.git` du dépôt d'un worktree ; `--sandbox <profil>` après `agent stdio`. **`strict` écarté** : il coupe le réseau des commandes sous Linux (`npm install`, `git push`) et ne lit rien hors du dossier de l'agent, où n'est pas le `.git` d'un worktree ; la clôture des autres harness ne fait ni l'un ni l'autre. Sous Windows, le refus dit (« Grok Build n'a pas de bac à sable sous Windows… »). **[à vérifier, GB-7]** : `grok agent stdio` prend `--sandbox` ; `sandbox.toml` lu sous `GROK_HOME` ; un refus de lecture sans `bubblewrap` sous Linux ; un profil relu en cours de route.
 
 ### 3.8 Les systèmes
 

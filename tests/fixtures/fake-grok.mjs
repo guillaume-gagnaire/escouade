@@ -46,6 +46,72 @@ log({
   },
 });
 
+// `--sandbox <profile>`: its profile read in $GROK_HOME/sandbox.toml as the real one reads it (a built-in name, or a
+// table `[profiles.<name>]` with `extends`, `deny`, `read_write`), logged as {sandbox: {profile, extends, deny,
+// readWrite}}; a profile it does not find, and it does not start. Its `deny` is held on the files the prompts
+// `lis <path>` read: a path and what it holds, or a glob (`*`, `**`, `?`, `[`).
+const BUILT_IN = ['off', 'workspace', 'devbox', 'read-only', 'strict'];
+const sandboxAt = argv.indexOf('--sandbox');
+let sandbox = null;
+if (sandboxAt >= 0) {
+  const profile = argv[sandboxAt + 1];
+  if (BUILT_IN.includes(profile)) {
+    sandbox = { profile, extends: profile, deny: [], readWrite: [] };
+  } else {
+    let text = '';
+    try {
+      text = fs.readFileSync(path.join(home, 'sandbox.toml'), 'utf8');
+    } catch {}
+    const header = `[profiles.${profile}]`;
+    const table = [];
+    let inside = false;
+    for (const line of text.split('\n')) {
+      const t = line.trim();
+      if (t.startsWith('[')) inside = t === header;
+      else if (inside) table.push(t);
+    }
+    if (!text.split('\n').some((l) => l.trim() === header)) {
+      log({ sandbox: { profile, missing: true } });
+      console.error(`Error: unknown sandbox profile ${profile}`);
+      process.exit(2);
+    }
+    const value = (key, otherwise) => {
+      const l = table.find((t) => t.startsWith(`${key} =`));
+      return l === undefined ? otherwise : JSON.parse(l.slice(l.indexOf('=') + 1).trim());
+    };
+    sandbox = {
+      profile,
+      extends: value('extends', 'workspace'),
+      deny: value('deny', []),
+      readWrite: value('read_write', []),
+    };
+  }
+  log({ sandbox });
+}
+const special = new Set(['.', '+', '^', '$', '(', ')', '{', '}', '|', '\\', ']']);
+const globRe = (g) => {
+  let re = '^';
+  for (let i = 0; i < g.length; i++) {
+    const c = g[i];
+    if (c === '*' && g[i + 1] === '*') {
+      re += '.*';
+      i++;
+    } else if (c === '*') re += '[^/]*';
+    else if (c === '?') re += '.';
+    else if (c === '[') re += '\\[';
+    else re += special.has(c) ? `\\${c}` : c;
+  }
+  return new RegExp(`${re}$`);
+};
+const denied = (file) => {
+  const f = file.split('\\').join('/');
+  return (sandbox?.deny ?? []).some((d) => {
+    if (/[*?[]/.test(d)) return globRe(d).test(f);
+    const dir = d.replace(/\/+$/, '');
+    return f === dir || f.startsWith(`${dir}/`);
+  });
+};
+
 if (argv.includes('--version') || argv[0] === 'version') {
   console.log(process.env.FAKE_GROK_VERSION || '2.0.6');
   process.exit(0);
@@ -178,7 +244,20 @@ function acp() {
 
   async function turn(s, text) {
     const words = text.toLowerCase();
-    if (words.includes('commande')) {
+    const reading = text.trim().split('\n').pop().match(/^lis (.+)$/);
+    if (reading) {
+      const file = reading[1].trim();
+      if (denied(file)) say(s, `Lecture refusée par le bac à sable : ${file}`);
+      else {
+        let content;
+        try {
+          content = fs.readFileSync(file, 'utf8');
+        } catch (e) {
+          content = `(illisible : ${e.code})`;
+        }
+        say(s, `Lu : ${content}`);
+      }
+    } else if (words.includes('commande')) {
       const call = {
         toolCallId: 'call-cmd',
         title: '`cargo test`',

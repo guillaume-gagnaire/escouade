@@ -17,7 +17,7 @@ Il s’adresse à qui a un compte Grok Build ou une clé d’API xAI.
 - Il reçoit le jeton du serveur MCP d’Escouade de chaque agent, pour le donner à la session de Grok, jamais dans les arguments.
 - Il fait rédiger des textes (nom d’un agent, message de commit…) par `grok -p`, sans outil qui écrive.
 
-Grok lit et écrit les fichiers lui-même, sans les faire passer par Escouade : ce qu’il ne demande pas, Escouade ne peut pas l’empêcher. Les projets privés ne lui sont pas ouverts.
+Grok lit et écrit les fichiers lui-même, sans les faire passer par Escouade : ce qu’il ne demande pas, Escouade ne peut pas l’empêcher. Dans un projet privé, sous macOS et Linux, son propre bac à sable tient la clôture (un profil d’Escouade, `--sandbox`) ; sous Windows, où il n’en a pas, un agent de Grok n’y démarre pas.
 
 ## Les onglets
 

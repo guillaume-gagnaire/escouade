@@ -4,7 +4,7 @@ This page says what the plugin does on your machine, and what it cannot do.
 
 ## What it launches
 
-Nothing. The plugin is a WASM module Escouade runs in its host: it has no process, no command, no network, no access to the disk. Its manifest declares no permission of file or network.
+Nothing. The plugin is a WASM module Escouade runs in its host: it has no process, no command, no network. Its manifest declares no permission of network, and only asks to read three folders (see “What it reads”).
 
 Escouade’s core finds `grok` and launches `grok agent stdio --no-auto-update`, with your rights: that is what the installation window shows. The plugin describes the launch, and the core checks that description before launching anything: Escouade’s token never in the arguments, each variable set declared by the manifest. A description that does not hold is refused and the agent does not start.
 
@@ -19,11 +19,21 @@ Its manifest names the variables its launches set (`permissions.env`), and no ot
 | `GROK_DISABLE_AUTOUPDATER` | `1` | no update in the middle of a turn; `grok update` stays your gesture |
 | `GROK_CLAUDE_MCPS_ENABLED`, `GROK_CURSOR_MCPS_ENABLED` | `0` | the MCP servers written for Claude Code and Cursor do not go with Grok |
 | `GROK_CLAUDE_HOOKS_ENABLED`, `GROK_CURSOR_HOOKS_ENABLED` | `0` | an Escouade hook written for Claude Code does not run twice |
-| `GROK_SANDBOX` | (not set) | kept for the sandbox of private projects |
+| `GROK_SANDBOX` | (not set) | the sandbox of private projects goes by `--sandbox` |
 
 ## What it reads
 
-Only what Escouade passes it: the ACP messages Grok writes, and the output of `grok -p` for a written text. It reads no file: Grok reads and writes its own itself (`"fs": false`).
+What Escouade passes it: the ACP messages Grok writes, and the output of `grok -p` for a written text. Grok reads and writes its files itself (`"fs": false`).
+
+For the fence of a private project only, it reads three files, read-only (`permissions.files`):
+
+| Folder | File | Why |
+|---|---|---|
+| `agentHome` (the account’s `GROK_HOME`) | `sandbox.toml` | keep the profiles already there, write again only Escouade’s |
+| `agent` (the agent’s folder) | `.git` | find the `.git` of a worktree’s repository |
+| `agentRepo` (the repository) | `commondir` | the same, when the `.git` is not laid out as usual |
+
+It writes nothing itself: it describes the file `sandbox.toml`, and the core writes it, after checking that it is under the account’s folder.
 
 ## The secrets it receives
 
@@ -36,12 +46,27 @@ What Grok asks (`session/request_permission`) is a card, with “Allow”, “Al
 
 ## Private projects
 
-The manifest does not say that Grok holds a private project’s fence: a Grok agent does not start in a private project, nor beside a fenced folder.
+Grok reads and writes its files itself: its own sandbox holds a private project’s fence (Landlock on Linux, Seatbelt on macOS).
+
+- **On macOS and Linux** (WSL included), for a fenced agent, the plugin describes a profile of its own in `<GROK_HOME>/sandbox.toml`, `escouade-<fingerprint>` (a fingerprint of the fence: two agents of the same account do not overwrite each other’s profile), and launches `grok agent stdio --no-auto-update --sandbox escouade-<fingerprint>`. The profile:
+
+  ```toml
+  [profiles.escouade-0123456789abcdef]
+  extends = "workspace"
+  deny = ["/fenced/path", "/fenced/path/**"]
+  read_write = ["/path/of/the/repository/.git"]
+  ```
+
+  `deny` refuses, in reading as in writing, each path of the fence and what it holds: the same paths refused to Claude Code and Codex. A path holding `*`, `?` or `[` (which Grok would read as a pattern) is added a second time, those characters replaced by `?`: it is refused, it and perhaps a neighbour, never less. The rest of the file (your profiles, the other agents’) is kept.
+
+  The profile extends `workspace`: Grok reads everywhere but the fence and writes in the agent’s folder, `GROK_HOME` and the temporary folder; the `.git` of a worktree’s repository is added in writing, for its commits. The profile `strict` was set aside: it cuts the network of commands on Linux (`npm install`, `git push` would fail) and reads nothing out of the agent’s folder, where a worktree’s `.git` is not. Grok’s fence thus has the same reach as the other harnesses’.
+- **Limits said.** On macOS, the network of commands is not cut by Grok’s sandbox (“no-op on macOS”), which the fence does not ask. On Linux, a read refusal needs `bubblewrap` installed, per Grok’s docs; what Grok does without it is to be seen in the real trials (GB-7). An account with no folder of its own (`GROK_HOME`) has nowhere to keep the profile: the agent does not start in a private project, and says so.
+- **On Windows**, Grok has no sandbox, and Escouade’s barrier (WB-4) is not wired to the launches yet: a Grok agent does not start in a private project, nor beside a fenced folder, and the conversation says why (“Grok Build has no sandbox on Windows: the fence of private projects wouldn’t hold…”), as for a harness that does not hold the fence.
 
 ## What it cannot do
 
 - launch `grok` or any other program;
-- read or write a file, open a network connection;
+- write a file itself (the core writes the profile, under the account’s folder), open a network connection;
 - see an account’s API key or sign-in;
 - put Escouade’s token in the arguments: the core refuses the launch;
 - turn on Grok’s Remote Control, or give its trust to a folder (`--trust`);

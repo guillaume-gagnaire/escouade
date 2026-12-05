@@ -29,6 +29,11 @@
       "GROK_CURSOR_MCPS_ENABLED",
       "GROK_CLAUDE_HOOKS_ENABLED",
       "GROK_CURSOR_HOOKS_ENABLED"
+    ],
+    "files": [
+      { "root": "agentHome", "access": "read" },
+      { "root": "agent", "access": "read" },
+      { "root": "agentRepo", "access": "read" }
     ]
   },
   "contributes": {

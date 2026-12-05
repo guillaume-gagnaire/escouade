@@ -17,7 +17,7 @@ Grok parle une autre version d’ACP. `grok update`.
 Rallume-le ou installe-le de nouveau depuis la vue Plugins ; les conversations des agents sont gardées.
 
 **Un agent de Grok dans un projet privé ne démarre pas**
-Grok ne tient pas la clôture des projets privés pour l’instant : choisis un autre harness pour ce projet.
+Sous Windows, Grok n’a pas de bac à sable pour tenir la clôture : choisis un autre harness pour ce projet. Sous macOS et Linux, la conversation dit pourquoi : un compte sans dossier à lui (connecte-le dans Réglages › Comptes et harness), ou le bac à sable que Grok refuse (sous Linux, `bubblewrap` doit être installé pour refuser une lecture).
 
 ## Pendant un tour
 

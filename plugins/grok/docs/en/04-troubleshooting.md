@@ -17,7 +17,7 @@ Grok speaks another version of ACP. `grok update`.
 Turn it back on or install it again from the Plugins view; the agents’ conversations are kept.
 
 **A Grok agent in a private project does not start**
-Grok does not hold the fence of private projects for now: choose another harness for that project.
+On Windows, Grok has no sandbox to hold the fence: choose another harness for that project. On macOS and Linux, the conversation says why: an account with no folder of its own (connect it in Settings › Accounts and harnesses), or the sandbox Grok refuses (on Linux, `bubblewrap` must be installed to refuse a read).
 
 ## During a turn
 

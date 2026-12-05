@@ -394,3 +394,200 @@ async fn grok_writes_a_text_by_p_in_json() {
     );
     rt.shutdown();
 }
+
+/// « Projet privé » (GB-5, ESC-25): the launch the module gives a fenced agent of macOS or Linux, whatever the machine of
+/// the test: its profile `escouade-<hash>` written in `<GROK_HOME>/sandbox.toml`, which `deny`s every path of the fence
+/// and extends `workspace` (never `strict`), `--sandbox` on its command line; the core's `check_launch` takes it, the
+/// file under the agent's folder (its account's), and refuses it without that folder or elsewhere.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_fenced_launch_writes_its_profile_under_its_grok_home_and_the_core_takes_it() {
+    use crate::plugins::harness::check_launch;
+    use escouade_plugin_protocol::engine as proto;
+    let (rt, _engine) = grok("esc25-grok-launch");
+    let dir = bench_dir("esc25-grok-launch-run");
+    let home = dir.join("compte");
+    std::fs::create_dir_all(&home).unwrap();
+    let home = home.to_string_lossy().into_owned();
+    let fence = vec![
+        "/srv/projets/prive".to_string(),
+        "/srv/escouade/agents/b".to_string(),
+    ];
+    let params = json!({
+        "agent": "esc25-a",
+        "cwd": "/srv/projets/public",
+        "model": "grok-build",
+        "mode": "default",
+        "fence": fence,
+        "home": home,
+        "lang": "fr",
+    });
+    let v = rt
+        .call(builtin::GROK, proto::method::LAUNCH, params)
+        .await
+        .unwrap();
+    let launch: proto::Launch = serde_json::from_value(v).unwrap();
+    let sandbox = launch
+        .args
+        .iter()
+        .position(|a| a == "--sandbox")
+        .expect("--sandbox");
+    let profile = &launch.args[sandbox + 1];
+    assert!(profile.starts_with("escouade-"), "{:?}", launch.args);
+    assert!(launch.fence_applied && !launch.fence_by_client);
+    assert_eq!(launch.files.len(), 1);
+    let file = &launch.files[0];
+    assert!(Path::new(&file.path).starts_with(&home), "{}", file.path);
+    assert!(file.path.ends_with("sandbox.toml"));
+    assert!(
+        file.text.contains(&format!("[profiles.{profile}]")),
+        "{}",
+        file.text
+    );
+    assert!(
+        file.text.contains("extends = \"workspace\""),
+        "{}",
+        file.text
+    );
+    for p in &fence {
+        assert!(
+            file.text.contains(&format!("\"{p}\", \"{p}/**\"")),
+            "{p}: {}",
+            file.text
+        );
+    }
+    // The core takes it: every path of the fence in the file, the file under the agent's folder.
+    check_launch(
+        "Grok Build",
+        true,
+        None,
+        &fence,
+        false,
+        Some(&home),
+        &launch,
+    )
+    .unwrap();
+    // Not without that folder, nor with a path of the fence missing from it.
+    let e = check_launch("Grok Build", true, None, &fence, false, None, &launch).unwrap_err();
+    assert!(
+        e.contains("hors du dossier de l’agent") || e.contains("outside the agent’s folder"),
+        "{e}"
+    );
+    let mut more = fence.clone();
+    more.push("/srv/autre".into());
+    assert!(check_launch("Grok Build", true, None, &more, false, Some(&home), &launch).is_err());
+    // Written where it says, the profile is the file's.
+    crate::plugins::harness::write_files(&launch).unwrap();
+    let written = std::fs::read_to_string(Path::new(&home).join("sandbox.toml")).unwrap();
+    assert_eq!(written, file.text);
+    // The fake `grok` reads it as the real one: its profile found under its GROK_HOME, every path of the fence denied
+    // with what it holds; a profile it does not find, and it does not start.
+    let log = dir.join("fake-grok-sandbox.jsonl");
+    let _ = std::fs::remove_file(&log);
+    let run = |profile: &str| {
+        std::process::Command::new("node")
+            .arg(fixtures().join("fake-grok.mjs"))
+            .args(["--sandbox", profile, "--version"])
+            .env("GROK_HOME", &home)
+            .env("FAKE_GROK_LOG", &log)
+            .output()
+            .unwrap()
+    };
+    assert!(run(profile).status.success());
+    let logged: Vec<Value> = std::fs::read_to_string(&log)
+        .unwrap()
+        .lines()
+        .filter_map(|l| serde_json::from_str(l).ok())
+        .collect();
+    let sandbox = logged.iter().find_map(|e| e.get("sandbox")).unwrap();
+    assert_eq!(sandbox["profile"], json!(profile));
+    assert_eq!(sandbox["extends"], "workspace");
+    let wanted: Vec<String> = fence
+        .iter()
+        .flat_map(|p| [p.clone(), format!("{p}/**")])
+        .collect();
+    assert_eq!(sandbox["deny"], json!(wanted));
+    assert!(!run("escouade-absent").status.success());
+    rt.shutdown();
+}
+
+/// « Projet privé » under macOS and Linux (GB-5, ESC-25): an agent of Grok fenced starts in its sandbox, its profile
+/// under its account's GROK_HOME; the fake `grok` reads the profile as the real one and refuses a file of the fence, as
+/// Claude Code and Codex are refused it: the paths `deny`ed are those the core spells for every harness
+/// (`fence::spelled`), each with what it holds.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_fenced_grok_agent_runs_in_its_sandbox_that_denies_the_fence() {
+    let (rt, engine) = grok("esc25-grok-fenced");
+    let dir = bench_dir("esc25-grok-fenced-run");
+    let other = bench_dir("esc25-grok-fenced-other");
+    let secret = other.join("secret.txt");
+    std::fs::write(&secret, "le secret").unwrap();
+    let own = dir.join("a-moi.txt");
+    std::fs::write(&own, "le mien").unwrap();
+    let (home, env) = account_env(engine, &dir);
+    let fence = crate::fence::Fence::new(vec![other.clone()]);
+    let spelled = crate::fence::spelled(&fence, &fake_grok());
+    let mut a = grok_agent(engine, &dir, &env, "default", None, |s| s.fence = fence);
+    a.proc().initialize().await.unwrap();
+    let end = a.turn(&format!("lis {}", secret.display())).await;
+    assert!(
+        finished(&end, "refusée par le bac à sable") && !finished(&end, "le secret"),
+        "{end:?}"
+    );
+    let end = a.turn(&format!("lis {}", own.display())).await;
+    assert!(finished(&end, "Lu : le mien"), "{end:?}");
+    let logged = a.logged();
+    let launch = logged.iter().find_map(|e| e.get("launch")).unwrap();
+    let argv: Vec<String> = serde_json::from_value(launch["argv"].clone()).unwrap();
+    assert_eq!(argv[..3], ["agent", "stdio", "--no-auto-update"]);
+    assert_eq!(argv[3], "--sandbox");
+    assert_eq!(launch["grokHome"], json!(home));
+    let sandbox = logged.iter().find_map(|e| e.get("sandbox")).unwrap();
+    assert_eq!(sandbox["profile"], json!(argv[4]));
+    assert_eq!(
+        sandbox["extends"], "workspace",
+        "never strict: the network and the repository's .git kept"
+    );
+    let deny: Vec<String> = serde_json::from_value(sandbox["deny"].clone()).unwrap();
+    let wanted: Vec<String> = spelled
+        .iter()
+        .flat_map(|p| [p.clone(), format!("{p}/**")])
+        .collect();
+    assert_eq!(
+        deny, wanted,
+        "the paths of the fence of every harness, no more, no less"
+    );
+    assert!(Path::new(&home).join("sandbox.toml").is_file());
+    a.stop().await;
+    rt.shutdown();
+}
+
+/// « Projet privé » under Windows (GB-5, ESC-25): Grok Build has no sandbox there, and Escouade's barrier (WB-4) is not
+/// wired to the launches: a fenced agent does not start, the reason said as for a harness that holds no fence, and its
+/// program never runs.
+#[cfg(windows)]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_fenced_grok_agent_does_not_start_on_windows_and_says_why() {
+    let (rt, engine) = grok("esc25-grok-windows");
+    let dir = bench_dir("esc25-grok-windows-run");
+    let (_, env) = account_env(engine, &dir);
+    let fence = crate::fence::Fence::new(vec![bench_dir("esc25-grok-windows-other")]);
+    let a = grok_agent(engine, &dir, &env, "default", None, |s| s.fence = fence);
+    let err = a.proc().initialize().await.unwrap_err().to_string();
+    assert!(
+        err.contains("Grok Build n’a pas de bac à sable sous Windows")
+            || err.contains("Grok Build has no sandbox on Windows"),
+        "{err}"
+    );
+    assert!(
+        err.contains("la clôture des projets privés ne tiendrait pas")
+            || err.contains("the fence of private projects wouldn’t hold"),
+        "{err}"
+    );
+    assert!(
+        !dir.join("fake-grok.jsonl").exists(),
+        "its program never ran"
+    );
+    assert!(!dir.join("compte").join("sandbox.toml").exists());
+    rt.shutdown();
+}

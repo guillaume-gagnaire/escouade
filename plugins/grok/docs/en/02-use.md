@@ -32,7 +32,7 @@ Choose Grok Build in Settings › Agents › Written texts for it to write the a
 ## What is not there yet
 
 - The terminal view (`grok`’s interface in a terminal of the window) and an account’s sign-in from Escouade.
-- Private projects: the fence is not held for Grok, a Grok agent does not start there.
+- Private projects on Windows: Grok has no sandbox there, a Grok agent does not start there (on macOS and Linux, see Permissions › Private projects).
 - The usage gauge: Grok gives none to read.
 
 Escouade never turns on Grok Build’s Remote Control (following from Grok’s iOS app): it would be another door than its own to your agents.

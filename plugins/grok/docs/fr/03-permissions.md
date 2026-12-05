@@ -4,7 +4,7 @@ Cette page dit ce que le plugin fait sur ta machine, et ce qu’il ne peut pas f
 
 ## Ce qu’il lance
 
-Rien. Le plugin est un module WASM qu’Escouade fait tourner dans son hôte : il n’a ni process, ni commande, ni réseau, ni accès au disque. Son manifeste ne déclare aucune permission de fichier ni de réseau.
+Rien. Le plugin est un module WASM qu’Escouade fait tourner dans son hôte : il n’a ni process, ni commande, ni réseau. Son manifeste ne déclare aucune permission de réseau, et ne demande qu’à lire trois dossiers (voir « Ce qu’il lit »).
 
 C’est le cœur d’Escouade qui trouve `grok` et lance `grok agent stdio --no-auto-update`, avec tes droits : c’est ce que la fenêtre d’installation montre. Le plugin décrit le lancement, et le cœur vérifie cette description avant de lancer quoi que ce soit : le jeton d’Escouade jamais dans les arguments, chaque variable posée déclarée par le manifeste. Une description qui ne tient pas est refusée et l’agent ne démarre pas.
 
@@ -19,11 +19,21 @@ Son manifeste nomme les variables que ses lancements posent (`permissions.env`),
 | `GROK_DISABLE_AUTOUPDATER` | `1` | pas de mise à jour au milieu d’un tour ; `grok update` reste ton geste |
 | `GROK_CLAUDE_MCPS_ENABLED`, `GROK_CURSOR_MCPS_ENABLED` | `0` | les serveurs MCP écrits pour Claude Code et Cursor ne partent pas avec Grok |
 | `GROK_CLAUDE_HOOKS_ENABLED`, `GROK_CURSOR_HOOKS_ENABLED` | `0` | un hook d’Escouade écrit pour Claude Code ne part pas deux fois |
-| `GROK_SANDBOX` | (non posée) | réservée au bac à sable des projets privés |
+| `GROK_SANDBOX` | (non posée) | le bac à sable des projets privés passe par `--sandbox` |
 
 ## Ce qu’il lit
 
-Seulement ce qu’Escouade lui passe : les messages ACP que Grok écrit, et la sortie de `grok -p` d’un texte rédigé. Il ne lit aucun fichier : Grok lit et écrit les siens lui-même (`"fs": false`).
+Ce qu’Escouade lui passe : les messages ACP que Grok écrit, et la sortie de `grok -p` d’un texte rédigé. Grok lit et écrit ses fichiers lui-même (`"fs": false`).
+
+Pour la clôture d’un projet privé seulement, il lit trois fichiers, en lecture seule (`permissions.files`) :
+
+| Dossier | Fichier | Pourquoi |
+|---|---|---|
+| `agentHome` (le `GROK_HOME` du compte) | `sandbox.toml` | garder les profils qui y sont déjà, n’écrire de nouveau que celui d’Escouade |
+| `agent` (le dossier de l’agent) | `.git` | trouver le `.git` du dépôt d’un worktree |
+| `agentRepo` (le dépôt) | `commondir` | le même, quand le `.git` n’est pas rangé comme d’habitude |
+
+Il n’écrit rien lui-même : il décrit le fichier `sandbox.toml`, et c’est le cœur qui l’écrit, après avoir vérifié qu’il est sous le dossier du compte.
 
 ## Les secrets qu’il reçoit
 
@@ -36,12 +46,27 @@ Ce que Grok demande (`session/request_permission`) est une carte, avec « Autori
 
 ## Les projets privés
 
-Le manifeste ne dit pas que Grok tient la clôture d’un projet privé : un agent de Grok ne démarre pas dans un projet privé, ni à côté d’un dossier clôturé.
+Grok lit et écrit ses fichiers lui-même : c’est son propre bac à sable qui tient la clôture d’un projet privé (Landlock sous Linux, Seatbelt sous macOS).
+
+- **Sous macOS et Linux** (WSL compris), pour un agent clôturé, le plugin décrit un profil à lui dans `<GROK_HOME>/sandbox.toml`, `escouade-<empreinte>` (une empreinte de la clôture : deux agents du même compte n’écrasent pas le profil l’un de l’autre), et lance `grok agent stdio --no-auto-update --sandbox escouade-<empreinte>`. Le profil :
+
+  ```toml
+  [profiles.escouade-0123456789abcdef]
+  extends = "workspace"
+  deny = ["/chemin/clos", "/chemin/clos/**"]
+  read_write = ["/chemin/du/depot/.git"]
+  ```
+
+  `deny` refuse, en lecture comme en écriture, chaque chemin de la clôture et ce qu’il contient : les mêmes chemins que ceux refusés à Claude Code et à Codex. Un chemin qui contient `*`, `?` ou `[` (que Grok lirait comme un motif) est ajouté une seconde fois, ces caractères remplacés par `?` : il est refusé, lui et peut-être un voisin, jamais moins. Le reste du fichier (tes profils, ceux des autres agents) est gardé.
+
+  Le profil hérite de `workspace` : Grok lit partout sauf la clôture et écrit dans le dossier de l’agent, `GROK_HOME` et le dossier temporaire ; le `.git` du dépôt d’un worktree est ajouté en écriture, pour ses commits. Le profil `strict` a été écarté : il coupe le réseau des commandes sous Linux (`npm install`, `git push` échoueraient) et ne lit rien hors du dossier de l’agent, où n’est pas le `.git` d’un worktree. La clôture de Grok a ainsi la même portée que celle des autres harness.
+- **Limites dites.** Sous macOS, le réseau des commandes n’est pas coupé par le bac à sable de Grok (« no-op on macOS »), ce que la clôture ne demande pas. Sous Linux, un refus de lecture demande `bubblewrap` installé, d’après la doc de Grok ; ce que fait Grok sans lui reste à voir aux essais réels (GB-7). Un compte sans dossier à lui (`GROK_HOME`) n’a pas où garder le profil : l’agent ne démarre pas dans un projet privé, et le dit.
+- **Sous Windows**, Grok n’a pas de bac à sable, et la barrière d’Escouade (WB-4) n’est pas encore branchée aux lancements : un agent de Grok ne démarre pas dans un projet privé, ni à côté d’un dossier clôturé, et la conversation dit pourquoi (« Grok Build n’a pas de bac à sable sous Windows : la clôture des projets privés ne tiendrait pas… »), comme pour un harness qui ne tient pas la clôture.
 
 ## Ce qu’il ne peut pas faire
 
 - lancer `grok` ou tout autre programme ;
-- lire ou écrire un fichier, ouvrir une connexion réseau ;
+- écrire un fichier lui-même (le cœur écrit le profil, sous le dossier du compte), ouvrir une connexion réseau ;
 - voir la clé d’API ou la connexion d’un compte ;
 - mettre le jeton d’Escouade dans les arguments : le cœur refuse le lancement ;
 - allumer le Remote Control de Grok, ou donner sa confiance à un dossier (`--trust`) ;

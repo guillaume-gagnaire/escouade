@@ -7,11 +7,13 @@
 //! what it writes (`agent/frames`) into the items of the conversation and the lines to write to it.
 //!
 //! What the client does not serve is here: the texts it writes (`engine/oneShot`, `engine/oneShotRead`), by
-//! `grok -p --output-format json` (`oneshot`).
+//! `grok -p --output-format json` (`oneshot`); and the fence of a private project (`sandbox`), which Grok's own sandbox
+//! holds under macOS and Linux, and for which the agent is refused under Windows.
 
 pub mod oneshot;
+pub mod sandbox;
 
-use escouade_plugin_protocol::engine::{method, OneShotOutput, OneShotParams};
+use escouade_plugin_protocol::engine::{method, LaunchParams, OneShotOutput, OneShotParams};
 use escouade_plugin_protocol::{turn, Refusal};
 use serde_json::{json, Value};
 
@@ -55,6 +57,43 @@ pub fn handler() -> impl FnMut(&str, Value) -> Result<Value, Refusal> {
             let o: OneShotOutput = serde_json::from_value(params).map_err(invalid)?;
             let text = oneshot::read(&o, &lang()).map_err(refused)?;
             serde_json::to_value(text).map_err(invalid)
+        }
+        // The fence of a private project: held by Grok's sandbox, not by the client (which refuses it, Grok reading and
+        // writing its files by itself). What the plugin does not read of the params goes to the client as it came.
+        method::LAUNCH => {
+            let p: LaunchParams = serde_json::from_value(params.clone()).map_err(invalid)?;
+            if p.fence.is_empty() {
+                return acp(m, params);
+            }
+            let lang = if p.lang.is_empty() {
+                lang()
+            } else {
+                p.lang.clone()
+            };
+            if sandbox::on_windows(&p) {
+                return Err(refused(sandbox::refused_on_windows(&lang)));
+            }
+            let Some(home) = p.home.clone().filter(|h| !h.is_empty()) else {
+                return Err(refused(sandbox::refused_without_home(&lang)));
+            };
+            let mut open = params;
+            open["fence"] = json!([]);
+            let v = acp(m, open)?;
+            let launch = serde_json::from_value(v).map_err(invalid)?;
+            serde_json::to_value(sandbox::fenced(launch, &p, &home)).map_err(invalid)
+        }
+        // An agent given again to a plugin started again: its fence is its sandbox's, as at its launch (the client would
+        // say each file Grok reads by itself is out of the fence). A fence of Windows never launched.
+        method::ATTACH => {
+            let mut params = params;
+            let unix = params["fence"].as_array().is_some_and(|f| {
+                !f.iter()
+                    .any(|p| p.as_str().is_some_and(sandbox::windows_path))
+            });
+            if unix {
+                params["fence"] = json!([]);
+            }
+            acp(m, params)
         }
         _ => acp(m, params),
     }
