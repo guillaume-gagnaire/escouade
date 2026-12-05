@@ -104,9 +104,9 @@ describe('the band of a circuit breaker (TS-15)', () => {
     expect(bandOf([late], 4, now)).toBeNull();
     const band = bandOf([late], 2, now)!;
     expect(band.kind).toBe('contact');
-    expect(band.text).toBe('Pas de nouvel agent de l’équipe Acme : son serveur n’a pas répondu depuis plus de 2 h (stratégie de ce poste)');
+    expect(band.text).toBe('Agents de l’équipe Acme bloqués : son serveur ne répond plus depuis 2 h');
     expect(band.detail).toMatch(/^Dernier contact : /);
-    expect(bandOf([view({ lastContact: null }, [])], 2, now)?.detail).toBe('Aucun contact encore');
+    expect(bandOf([view({ lastContact: null }, [])], 2, now)?.detail).toBe('Jamais contacté');
   });
 
   it('is shown by the band under the policy of this device', async () => {
@@ -118,7 +118,7 @@ describe('the band of a circuit breaker (TS-15)', () => {
     });
     expect(locks.current.locks['team.maxOfflineHours'].value).toBe(24);
     render(BreakerBand);
-    expect(await screen.findByTestId('breaker-band')).toHaveTextContent('Pas de nouvel agent de l’équipe Acme');
+    expect(await screen.findByTestId('breaker-band')).toHaveTextContent('Agents de l’équipe Acme');
   });
 });
 
@@ -159,9 +159,9 @@ describe('the team’s circuit breakers in its window (TS-15)', () => {
     expect(next).toBeEnabled();
     await userEvent.click(next);
     const confirm = await screen.findByTestId('breaker-confirm');
-    expect(confirm).toHaveTextContent('Plus aucun agent des projets de l’équipe ne démarre sur Claude Code');
+    expect(confirm).toHaveTextContent('Les agents de l’équipe sur Claude Code');
     expect(confirm).toHaveTextContent('toute l’équipe Acme');
-    await waitFor(() => expect(confirm).toHaveTextContent('Sur 3 postes en ligne, dans la seconde ; les autres à leur retour.'));
+    await waitFor(() => expect(confirm).toHaveTextContent('Sur 3 postes en ligne tout de suite, les autres à leur retour.'));
     await userEvent.click(within(confirm).getByRole('button', { name: 'Couper' }));
     await waitFor(() =>
       expect(backend.called('team_breaker_set')[0]?.args).toEqual({
@@ -191,9 +191,9 @@ describe('the team’s circuit breakers in its window (TS-15)', () => {
     await userEvent.type(within(form).getByRole('textbox', { name: 'Raison' }), 'audit');
     await userEvent.click(within(form).getByRole('button', { name: 'Continuer' }));
     const confirm = await screen.findByTestId('breaker-confirm');
-    expect(confirm).toHaveTextContent('comme à la sortie de l’app');
+    expect(confirm).toHaveTextContent('Le tour en cours est perdu');
     expect(confirm).toHaveTextContent('le projet API de l’équipe Acme');
-    await waitFor(() => expect(confirm).toHaveTextContent('Aucun autre poste n’est en ligne'));
+    await waitFor(() => expect(confirm).toHaveTextContent('Aucun autre poste en ligne'));
     await userEvent.click(within(confirm).getByRole('button', { name: 'Couper' }));
     await waitFor(() =>
       expect(backend.called('team_breaker_set')[0]?.args.ask).toMatchObject({
@@ -225,8 +225,8 @@ describe('the scope « Overseer d’équipe » (OE-5)', () => {
     await userEvent.type(within(form).getByRole('textbox', { name: 'Raison' }), 'consigne mal donnée');
     await userEvent.click(within(form).getByRole('button', { name: 'Continuer' }));
     const confirm = await screen.findByTestId('breaker-confirm');
-    expect(confirm).toHaveTextContent('L’Overseer d’équipe s’arrête seul');
-    expect(confirm).toHaveTextContent('Les agents des membres ne sont pas touchés');
+    expect(confirm).toHaveTextContent('L’Overseer d’équipe s’arrête tout de suite');
+    expect(confirm).toHaveTextContent('Ceux des membres continuent');
     await userEvent.click(within(confirm).getByRole('button', { name: 'Couper' }));
     await waitFor(() =>
       expect(backend.called('team_breaker_set')[0]?.args.ask).toMatchObject({
@@ -240,7 +240,7 @@ describe('the scope « Overseer d’équipe » (OE-5)', () => {
   it('says it in English too', () => {
     setLang('en');
     expect(whatText({ kind: 'overseer' })).toBe('the team’s Overseer');
-    expect(stopsText({ kind: 'overseer' })).toContain('The members’ agents are not touched');
+    expect(stopsText({ kind: 'overseer' })).toContain('Members’ agents keep going');
   });
 });
 

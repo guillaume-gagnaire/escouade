@@ -148,10 +148,10 @@ test('the private network of a server: a connector paired, connected and removed
   // Réglages de l'espace › Réseau privé: nothing paired yet, the limit said.
   let dialog = await openSettingsPage(page, 'Réseau privé');
   const panel = dialog.locator('#settings-panel');
-  await expect(panel.getByTestId('network-limit')).toContainText('Une consigne, pas une cloison');
-  await expect(panel.getByTestId('network-limit')).toContainText('pas la sortie de ce serveur vers Internet');
+  await expect(panel.getByTestId('network-limit')).toContainText('Ce que la liste ne garantit pas');
+  await expect(panel.getByTestId('network-limit')).toContainText('Le connecteur ne bloque pas Internet');
   await expect(panel.getByTestId('network-entry')).toContainText(ENTRY);
-  await expect(panel.getByText('Aucun connecteur appairé', { exact: false })).toBeVisible();
+  await expect(panel.getByText('Aucun connecteur. Ajoute-en un', { exact: false })).toBeVisible();
 
   // « Ajouter un connecteur »: a name, then the code, the command and its countdown, on screen only.
   await panel.getByLabel('Nom du connecteur').fill('Acme');
@@ -220,8 +220,8 @@ test('the private network of a server: a connector paired, connected and removed
     await expect(proposal).toContainText('Proposée par .escouade.yml');
     await expect(proposal).toContainText('gitlab.acme.internal:22');
     await expect(proposal).toContainText('par Acme');
-    await expect(proposal).toContainText('dans aucun plafond');
-    await expect(panel.getByTestId('network-limit')).toContainText('Une consigne, pas une cloison');
+    await expect(proposal).toContainText('hors plafond');
+    await expect(panel.getByTestId('network-limit')).toContainText('Ce que la liste ne garantit pas');
     const lists = path.join(server.data, 'private-network.json');
     expect(fs.existsSync(lists) ? fs.readFileSync(lists, 'utf8') : '').not.toContain('gitlab.acme.internal');
     await proposal.getByRole('button', { name: 'Accepter cette liste' }).click();

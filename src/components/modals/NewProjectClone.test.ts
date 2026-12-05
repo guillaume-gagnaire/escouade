@@ -50,7 +50,7 @@ describe('« Cloner » in the wizard (TS-8)', () => {
     const block = screen.getByRole('region', { name: 'Cloner « Acme API » de l’équipe ACME' });
     // The address, whole, before anything runs; the accounts said.
     expect(within(block).getByText('https://github.com/acme/api.git')).toBeInTheDocument();
-    expect(within(block).getByText(/le serveur d’équipe ne donne aucun accès/)).toBeInTheDocument();
+    expect(within(block).getByText(/Le clone utilise tes identifiants git/)).toBeInTheDocument();
     expect(be.called('team_project_clone')).toHaveLength(0);
     // The list's name proposed, the folder offered next to the other projects.
     expect(screen.getByDisplayValue('Acme API')).toBeInTheDocument();
@@ -66,7 +66,7 @@ describe('« Cloner » in the wizard (TS-8)', () => {
       }),
     );
     // The wizard goes on with the folder cloned.
-    expect(await screen.findByText(/Cloné dans .*acme-api\. Le projet sera un projet de l’équipe ACME\./)).toBeInTheDocument();
+    expect(await screen.findByText(/Cloné dans .*acme-api, dans l’équipe ACME\./)).toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole('button', { name: /^Créer sans l.assistant$/ })).toBeEnabled());
     await userEvent.click(screen.getByRole('button', { name: /^Créer sans l.assistant$/ }));
     await waitFor(() => expect(app.modal).toBeNull());
@@ -116,7 +116,7 @@ describe('« Cloner » in the wizard (TS-8)', () => {
     expect(within(block).getByText('https://github.com/acme/infra.git')).toBeInTheDocument();
     await userEvent.click(within(block).getByRole('button', { name: 'Cloner' }));
     expect(await within(block).findByText('Demande l’accès à acme/infra sur GitHub')).toBeInTheDocument();
-    expect(within(block).getByText('1 dépôt manque : le projet attend qu’il soit cloné.')).toBeInTheDocument();
+    expect(within(block).getByText('1 dépôt manque. Clone-le pour ouvrir le projet.')).toBeInTheDocument();
     expect(within(block).getByText('Cloné')).toBeInTheDocument();
     await userEvent.click(within(block).getByRole('button', { name: 'Réessayer' }));
     await waitFor(() => expect(be.called('team_project_clone')).toHaveLength(2));

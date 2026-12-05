@@ -74,12 +74,12 @@ describe('« Verser à l’équipe » (TS-7)', () => {
     expect(screen.getByText('Déjà sur le Kanban de l’équipe')).toBeInTheDocument();
     expect(screen.getByText('garde sa clé')).toBeInTheDocument();
     expect(screen.getByText('son fichier est en conflit après un pull')).toBeInTheDocument();
-    expect(screen.getByText(/Ce qui part : la clé, le titre/)).toBeInTheDocument();
-    expect(screen.getByText(/Ce qui reste sur ce poste : les images/)).toBeInTheDocument();
+    expect(screen.getByText(/Partent : le titre, la description/)).toBeInTheDocument();
+    expect(screen.getByText(/Restent ici : les images/)).toBeInTheDocument();
     // The docs of `.escouade/` that would go, named, and the shared memory with them (TS-10).
     expect(screen.getByTestId('team-pour-docs')).toHaveTextContent('1 page, 0 décision, 1 document');
     expect(screen.getByTestId('team-pour-docs')).toHaveTextContent('spec/general/accueil.md');
-    expect(screen.getByTestId('team-pour-memory')).toHaveTextContent('1 souvenir · La mémoire partagée (.escouade/memory) part aussi');
+    expect(screen.getByTestId('team-pour-memory')).toHaveTextContent('1 souvenir · La mémoire partagée part aussi');
     expect(screen.getByTestId('team-pour-docs')).toHaveTextContent('memory/build-avant-tests.md');
     // The two files that can go, and the docs, by default; none of this machine's tickets.
     expect(screen.getByTestId('team-pour-submit')).toHaveTextContent('Verser 2 tickets et 3 fichiers de docs');
@@ -109,7 +109,7 @@ describe('« Verser à l’équipe » (TS-7)', () => {
   it('says why the docs do not go, and pours the docs alone', async () => {
     for (const [state, said] of [
       ['server', 'déjà sur le serveur d’équipe'],
-      ['repo', 'L’équipe garde les docs de ce projet dans le dépôt'],
+      ['repo', 'L’équipe garde les docs dans le dépôt'],
       ['private', 'Projet privé'],
       ['none', 'Aucune spec, décision ni document dans le dépôt.'],
     ] as const) {

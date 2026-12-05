@@ -45,16 +45,16 @@ describe('Réglages › Serveurs', () => {
     view([]);
     render(ServersPage);
     const empty = await screen.findByTestId('servers-empty');
-    expect(empty).toHaveTextContent('Aucun serveur pour l’instant');
-    expect(empty).toHaveTextContent('toujours allumée');
-    expect(empty).toHaveTextContent('tunnel SSH');
+    expect(empty).toHaveTextContent('Aucun serveur');
+    expect(empty).toHaveTextContent('quand ce poste est éteint');
+    expect(empty).toHaveTextContent('escouade-server');
     // One « Se connecter à un serveur », in the empty state: none on the right of the title.
     const connect = screen.getAllByTestId('servers-connect');
     expect(connect).toHaveLength(1);
     expect(empty).toContainElement(connect[0]);
     const group = screen.getByTestId('servers-group');
     expect(within(group).getByRole('heading', { name: 'Serveurs de ce poste' })).toBeVisible();
-    expect(within(group).getByText(/gardé dans le trousseau de ce poste, jamais dans les réglages/)).toBeVisible();
+    expect(within(group).getByText(/dans le trousseau de ce poste/)).toBeVisible();
     expect(screen.queryAllByTestId('server-row')).toHaveLength(0);
   });
 
@@ -74,7 +74,7 @@ describe('Réglages › Serveurs', () => {
     expect(rows[0]).toHaveTextContent('Travail');
     expect(rows[0]).toHaveTextContent('Pas connecté');
     expect(rows[0]).toHaveTextContent('acme-escouade → escouade.acme.internal');
-    expect(rows[0]).toHaveTextContent('Ce poste y est « DESKTOP-7QK2 · Windows »');
+    expect(rows[0]).toHaveTextContent('Nom de ce poste : « DESKTOP-7QK2 · Windows »');
     // The action of the page, in the title's row of its group (as « Connecter… » of the code hosts).
     const heading = screen.getByRole('heading', { name: 'Serveurs de ce poste' });
     const connect = screen.getByTestId('servers-connect');
@@ -93,7 +93,7 @@ describe('Réglages › Serveurs', () => {
     view([TRAVAIL], true);
     render(ServersPage);
     await screen.findAllByTestId('server-row');
-    expect(screen.getByText(/n’a pas de trousseau/)).toBeVisible();
+    expect(screen.getByText(/Pas de trousseau sur ce poste/)).toBeVisible();
   });
 
   it('in English', async () => {
@@ -101,7 +101,7 @@ describe('Réglages › Serveurs', () => {
     view([]);
     render(ServersPage);
     const empty = await screen.findByTestId('servers-empty');
-    expect(empty).toHaveTextContent('No server yet');
+    expect(empty).toHaveTextContent('No servers');
     expect(within(empty).getByRole('button', { name: 'Connect to a server' })).toBeVisible();
     expect(screen.getByRole('heading', { name: 'This computer’s servers' })).toBeVisible();
   });

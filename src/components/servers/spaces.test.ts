@@ -477,11 +477,11 @@ describe('Réglages', () => {
     // After a confirmation (ESC-1): nothing asked before it, nothing on « Annuler ».
     await userEvent.click(screen.getByRole('button', { name: /Créer un code/ }));
     const ask = screen.getByRole('alertdialog', { name: 'Créer un code d’appairage ?' });
-    expect(ask).toHaveTextContent('Il remplace le code qui attend.');
+    expect(ask).toHaveTextContent('Il remplace le code en attente.');
     await userEvent.click(within(ask).getByRole('button', { name: 'Annuler' }));
     expect(backend.called('remote_pair_code')).toHaveLength(0);
     await userEvent.click(screen.getByRole('button', { name: /Créer un code/ }));
-    await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Créer' }));
+    await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Créer le code' }));
     expect(await screen.findByTestId('device-code')).toHaveTextContent('ABCD-EFGH');
     expect(backend.called('remote_pair_code')).toHaveLength(1);
     expect(screen.getByRole('button', { name: /Appairer un téléphone/ })).toBeVisible();

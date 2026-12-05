@@ -5,20 +5,18 @@ import { defineZone } from '../types';
 export default defineZone('teamDocs', {
   place: {
     label: 'Team project docs',
-    desc: 'Where this project’s spec, decisions and documents live: the team’s choice, the same for all its members.',
+    desc: 'Where the team keeps this project’s spec, decisions and documents.',
     server: 'On the team server',
     repo: 'In the repository',
-    serverNote:
-      'Encrypted: the server reads neither their titles, nor their paths, nor their texts. This machine keeps a copy, read and written offline too. What a ticket’s agent writes stays its draft until the ticket is validated.',
-    repoNote: 'In the repository’s .escouade/, shared through git as before; the server carries only the board and the memory.',
-    toServer:
-      'Moving to the server imports the repository’s spec, decisions and documents (numbers kept); nothing is removed from the repository.',
-    toRepo: 'Going back to the repository writes the server’s docs there (git shows what changes, you commit); the server keeps them too.',
-    noTeam: 'This project belongs to no team: its docs are in its repository.',
+    serverNote: 'Encrypted on the server, with a copy on this machine for offline work.',
+    repoNote: 'In the repository’s .escouade/, shared through git.',
+    toServer: 'The repository’s docs will be copied to the server, without being removed from the repository.',
+    toRepo: 'The server’s docs will be written to the repository, ready to commit.',
+    noTeam: 'Not a team project: its docs are in its repository.',
     private: 'Private project: its docs never go to the team server.',
     journal: 'Team journal',
     follow: 'Follow a teammate’s journal',
-    followHint: 'The id (32 characters) a teammate’s machine shows, for a project the team already has.',
+    followHint: 'The 32-character id shown on a teammate’s machine.',
     followGo: 'Follow',
     busy: 'One moment…',
   },
@@ -28,10 +26,10 @@ export default defineZone('teamDocs', {
       one: 'Docs on the team server · {count} change waiting',
       other: 'Docs on the team server · {count} changes waiting',
     },
-    offline: 'Offline: the docs are read and written on this machine, they will leave once back online',
+    offline: 'Offline: your changes will be sent once reconnected',
     offlinePending: {
-      one: 'Offline · {count} change waiting: the docs are read and written on this machine, it will leave once back online',
-      other: 'Offline · {count} changes waiting: the docs are read and written on this machine, they will leave once back online',
+      one: 'Offline · {count} change will be sent once reconnected',
+      other: 'Offline · {count} changes will be sent once reconnected',
     },
   },
   conflict: {
@@ -45,9 +43,8 @@ export default defineZone('teamDocs', {
     theirsTitle: 'Theirs',
   },
   refused: {
-    page: 'A page from the team was set aside: its path “{key}” leaves the spec’s folder. Nothing of it was written on this machine; the other pages are read.',
-    decision:
-      'A decision from the team was set aside: its id “{key}” is no decision’s. Nothing of it was written on this machine; the other decisions are read.',
+    page: 'Team page ignored: its path “{key}” leaves the spec’s folder.',
+    decision: 'Team decision ignored: “{key}” is not a decision id.',
     by: 'Written by the device {device}.',
     mine: 'Written by this machine.',
   },
@@ -57,23 +54,22 @@ export default defineZone('teamDocs', {
   },
   repoFiles: {
     text: {
-      one: 'Imported to the team server, {count} file is left in the repository’s .escouade/: {files}{more}. Escouade does not remove it without you; you commit afterwards.',
-      other:
-        'Imported to the team server, {count} files are left in the repository’s .escouade/: {files}{more}. Escouade does not remove them without you; you commit afterwards.',
+      one: 'Imported to the server, {count} file stays in .escouade/: {files}{more}. Remove it and commit if you want.',
+      other: 'Imported to the server, {count} files stay in .escouade/: {files}{more}. Remove them and commit if you want.',
     },
     more: ' and {count} more',
     remove: 'Remove from the repository',
   },
   tooLarge: {
     text: {
-      one: '{count} document is over {max} MB: it stays on this machine, the team does not see it ({files}).',
-      other: '{count} documents are over {max} MB: they stay on this machine, the team does not see them ({files}).',
+      one: '{count} document is over {max} MB and stays on this machine ({files}).',
+      other: '{count} documents are over {max} MB and stay on this machine ({files}).',
     },
   },
   waiting: {
     text: {
-      one: '{count} accepted decision waits for its number: the server gives it once back online, never twice.',
-      other: '{count} accepted decisions wait for their numbers: the server gives them once back online, never twice.',
+      one: '{count} accepted decision will get its number once reconnected.',
+      other: '{count} accepted decisions will get their numbers once reconnected.',
     },
   },
 });

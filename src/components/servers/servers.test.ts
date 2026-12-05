@@ -89,7 +89,7 @@ describe('the dialog « Se connecter à un serveur »', () => {
       'labo-gpu ~/.ssh/config gpu@10.4.0.12 · par bastion-acme (ProxyJump)',
     ]);
     expect(radios[0]).toHaveAttribute('aria-checked', 'true');
-    expect(dialog).toHaveTextContent('Il ne garde aucune clé');
+    expect(dialog).toHaveTextContent('aucune clé n’est copiée');
     await userEvent.click(radios[1]);
     await userEvent.click(within(dialog).getByRole('button', { name: /Se connecter/ }));
     expect(backend.called('server_attempt')[0].args).toMatchObject({ host: 'labo-gpu', remotePort: null });
@@ -120,7 +120,7 @@ describe('the dialog « Se connecter à un serveur »', () => {
       },
       [
         /acme-escouade ne répond pas/,
-        /Rien n’a été changé sur ce poste ni sur le serveur/,
+        /Rien n’a changé sur ce poste ni sur le serveur/,
         /Connection timed out/,
         /VPN de l’entreprise est coupé : l’adresse se termine en \.internal/,
         /HostName escouade\.acme\.internal/,
@@ -129,17 +129,17 @@ describe('the dialog « Se connecter à un serveur »', () => {
     [
       'unknown host key',
       { kind: 'hostKey', changed: false, output: 'Host key verification failed.', command: 'ssh -N …' },
-      [/Clé d’hôte inconnue/, /Escouade n’accepte pas de clé à ta place : connecte-toi une fois par ssh acme-escouade/],
+      [/Clé d’hôte inconnue/, /Connecte-toi une fois avec ssh acme-escouade/],
     ],
     [
       'no Escouade',
       { kind: 'noEscouade', output: 'channel 2: open failed', command: 'ssh' },
-      [/Pas d’Escouade sur le serveur/, /est-il installé et lancé/],
+      [/Pas d’Escouade sur le serveur/, /Vérifie qu’il est installé et lancé/],
     ],
     [
       'another version',
       { kind: 'version', server: '2.3.0', client: '2.3.2', update: 'server' },
-      [/autre version d’Escouade/, /Ce poste a Escouade 2\.3\.2, le serveur 2\.3\.0/, /mettre à jour vers 2\.3\.2/],
+      [/autre version d’Escouade/, /Ce poste a Escouade 2\.3\.2, le serveur 2\.3\.0/, /Mets le serveur à jour en 2\.3\.2/],
     ],
     [
       'the policy',
@@ -210,7 +210,7 @@ describe('the dialog « Se connecter à un serveur »', () => {
     expect(submit).toBeEnabled();
     await userEvent.click(submit);
     expect(backend.called('server_pair')[0].args).toMatchObject({ attempt: 'a1', code: 'K7Q4-MXR9', name: 'acme-escouade' });
-    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Ce code n’est pas le bon.');
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Code incorrect. Vérifie-le et réessaie.');
     expect(cells.every((c) => c.value === '')).toBe(true);
     expect(document.activeElement).toBe(cells[0]);
     // A code pasted whole, with its dash.
@@ -218,13 +218,11 @@ describe('the dialog « Se connecter à un serveur »', () => {
     expect(cells.map((c) => c.value).join('')).toBe('ABCDEFGH');
     // Backspace goes back a cell.
     await userEvent.keyboard('{Enter}');
-    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Ce code a expiré : relance escouade-server pair.');
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Code expiré. Relance escouade-server pair.');
     // Too many wrong tries in the minute (ESC-654): the code still holds, the user is told to wait, not to start over.
     await userEvent.paste('ABCD-EFGH');
     await userEvent.keyboard('{Enter}');
-    expect(await within(dialog).findByRole('alert')).toHaveTextContent(
-      'Trop d’essais faux en une minute : le code vaut toujours, réessaie dans une minute.',
-    );
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Trop d’essais. Réessaie dans une minute avec le même code.');
   });
 
   it('fills the code « le lancer d’ici par SSH », then pairs and opens the space', async () => {
@@ -282,12 +280,10 @@ describe('the states of a server, said', () => {
       },
     });
     expect(screen.getByRole('alertdialog')).toHaveTextContent('acme-escouade isn’t answering');
-    expect(screen.getByRole('alertdialog')).toHaveTextContent('Nothing was changed on this computer or on the server.');
+    expect(screen.getByRole('alertdialog')).toHaveTextContent('Nothing changed on this computer or on the server.');
     cleanup();
     render(ServerProblem, { props: { problem: { kind: 'hostKey', changed: false, output: '', command: '' }, host: 'bastion-test' } });
-    expect(screen.getByRole('alertdialog')).toHaveTextContent(
-      'Escouade won’t accept a host key for you: connect once with ssh bastion-test.',
-    );
+    expect(screen.getByRole('alertdialog')).toHaveTextContent('Connect once with ssh bastion-test to accept the key');
     cleanup();
     render(ServerProblem, {
       props: { problem: { kind: 'unreachable', why: 'socketForwarding', output: '', command: '' }, host: 'acme-escouade' },
@@ -315,7 +311,7 @@ describe('the states of a server, said', () => {
     connection.refusal = { code: 'version', error: '', serverVersion: '2.3.0', update: 'server', clientVersion: '2.3.2' };
     render(ServerScreen);
     expect(screen.getByRole('alertdialog')).toHaveTextContent('Travail a une autre version d’Escouade');
-    expect(screen.getByRole('alertdialog')).toHaveTextContent('mettre à jour vers 2.3.2');
+    expect(screen.getByRole('alertdialog')).toHaveTextContent('Mets le serveur à jour en 2.3.2');
   });
 });
 
@@ -356,7 +352,7 @@ describe('the machine said, and a cut', () => {
     const band = screen.getByRole('alert');
     expect(band).toHaveTextContent('Connexion à Travail perdue à 14:32');
     expect(band).toHaveTextContent(/Nouvel essai dans [34] s \(6ᵉ\)/);
-    expect(band).toHaveTextContent('Les agents continuent sur le serveur ; ce que tu vois date de 14:32.');
+    expect(band).toHaveTextContent('Les agents continuent sur le serveur. Affichage figé à 14:32.');
     expect(within(band).getByRole('button', { name: 'Aller sur Ce poste' })).toBeVisible();
     connection.state = 'open';
     flushSync();
@@ -415,11 +411,11 @@ describe('Réglages › Serveurs', () => {
     expect(within(rows[0]).getByRole('button', { name: 'Ouvrir' })).toBeVisible();
     expect(rows[1]).toHaveTextContent('Clé d’hôte inconnue');
     expect(within(rows[1]).getByRole('button', { name: 'Copier la commande' })).toBeVisible();
-    expect(rows[2]).toHaveTextContent('Jeton révoqué');
+    expect(rows[2]).toHaveTextContent('Accès révoqué');
     expect(rows[2]).toHaveTextContent('depuis MacBook-Air');
     await userEvent.click(within(rows[2]).getByRole('button', { name: 'Appairer de nouveau' }));
     expect(app.modal).toEqual({ kind: 'connectServer', existing: 's3' });
-    expect(screen.getByText(/gardé dans le trousseau de ce poste, jamais dans les réglages/)).toBeVisible();
+    expect(screen.getByText(/dans le trousseau de ce poste/)).toBeVisible();
     // Remove: asked, then the server revokes this computer.
     await userEvent.click(within(rows[0]).getByRole('button', { name: 'Retirer' }));
     const ask = screen.getByRole('alertdialog', { name: 'Retirer Travail de ce poste ?' });

@@ -22,7 +22,7 @@ export default {
     on: 'Activer l’Overseer d’équipe',
     off: 'Éteindre',
     adminOnly: 'Seul un administrateur l’active ou l’éteint.',
-    noMachine: 'Aucune machine dans l’équipe : appaire-en une pour y faire tourner l’Overseer.',
+    noMachine: 'Aucune machine dans l’équipe. Inscris-en une pour y lancer l’Overseer.',
   },
   role: {
     admin: 'administrateur',
@@ -32,11 +32,11 @@ export default {
   },
   thread: {
     title: 'Le fil',
-    empty: 'Personne n’a encore écrit à l’Overseer d’équipe.',
+    empty: 'Aucun message. Écris à l’Overseer d’équipe ci-dessous.',
     revoked: 'appareil retiré de l’équipe : ignoré',
     refused: {
-      one: '{count} entrée refusée : signature fausse ou auteur sans droit.',
-      other: '{count} entrées refusées : signature fausse ou auteur sans droit.',
+      one: '{count} entrée refusée (signature ou droits invalides).',
+      other: '{count} entrées refusées (signature ou droits invalides).',
     },
   },
   event: {
@@ -58,21 +58,21 @@ export default {
   },
   directives: {
     title: 'Consignes en vigueur',
-    none: 'Aucune consigne : ce qui sort attend une consigne d’un administrateur.',
+    none: 'Aucune consigne. Les actions qui sortent du projet attendent l’accord d’un administrateur.',
     by: '{author}, le {at}',
-    void: 'n’est plus administrateur : ne vaut plus',
+    void: 'son auteur n’est plus administrateur',
     withdraw: 'Retirer',
     gone: { one: '{count} consigne retirée', other: '{count} consignes retirées' },
     withdrawnBy: 'De {author}, retirée par {by}',
-    rule: 'Seul un administrateur donne une consigne durable, et elle ne vaut que tant qu’il l’est.',
+    rule: 'Seul un administrateur donne une consigne durable.',
   },
   composer: {
     label: 'Message à l’Overseer d’équipe',
     placeholder: 'Demande quelque chose à l’Overseer d’équipe…',
     by: 'Signé',
     send: 'Envoyer',
-    hintAdmin: 'Tu es administrateur : « tu peux merger sur api » devient une consigne durable.',
-    hintMember: 'Il fait ce que tes droits permettent, une fois. Une consigne durable vient d’un administrateur.',
-    reader: 'Tu lis le fil : seuls les membres et les administrateurs y écrivent.',
+    hintAdmin: 'Une permission comme « tu peux merger sur api » devient une consigne durable.',
+    hintMember: 'Ta demande vaut une fois, dans la limite de tes droits.',
+    reader: 'Lecture seule : seuls les membres écrivent ici.',
   },
 } as const satisfies Tree;

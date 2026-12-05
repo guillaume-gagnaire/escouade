@@ -294,7 +294,7 @@ Written by Escouade when the project is attached to a [team](team/join), and tak
 | `team.project` | text | The project’s id in the team’s list, when it is in it. |
 | `team.name` | text | The team’s name, which the band shows. |
 
-A machine that opens the repository without being in that team sees a band, “This project belongs to the team Acme on team.acme.fr, according to the repository”, with “Ask for an invitation”; a machine of the team sees “Attach to the team” there. Escouade never connects to that address by itself; an address that is not a team server’s, or an id that is not one, shows no band and the file says so.
+A machine that opens the repository without being in that team sees a band, “This project belongs to the team Acme on team.acme.fr”, with “Ask for an invitation”; a machine of the team sees “Attach to the team” there. Escouade never connects to that address by itself; an address that is not a team server’s, or an id that is not one, shows no band and the file says so.
 
 ## Worktree steps
 

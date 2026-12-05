@@ -156,7 +156,7 @@ describe('the screen « Overseer d’équipe » (OE-4)', () => {
     });
     render(TeamOverseer, { teamId: 'acme' });
     const d = await screen.findByTestId('team-overseer-directive');
-    expect(d).toHaveTextContent('n’est plus administrateur : ne vaut plus');
+    expect(d).toHaveTextContent('son auteur n’est plus administrateur');
     expect(within(d).queryByRole('button', { name: 'Retirer' })).toBeNull();
   });
 
@@ -171,7 +171,7 @@ describe('the screen « Overseer d’équipe » (OE-4)', () => {
     });
     render(TeamOverseer, { teamId: 'acme' });
     const input = await screen.findByTestId('team-overseer-input');
-    expect(screen.getByText(/Une consigne durable vient d’un administrateur/)).toBeInTheDocument();
+    expect(screen.getByText(/Ta demande vaut une fois/)).toBeInTheDocument();
     await userEvent.type(input, 'relis API-4');
     await userEvent.click(screen.getByRole('button', { name: 'Envoyer' }));
     expect(said).toBe('relis API-4');
@@ -182,7 +182,7 @@ describe('the screen « Overseer d’équipe » (OE-4)', () => {
   it('a reader reads: no field to write in', async () => {
     fakeBackend({ team_overseer_thread: () => screenOf({ speaks: false }) });
     render(TeamOverseer, { teamId: 'acme' });
-    expect(await screen.findByTestId('team-overseer-reader')).toHaveTextContent('Tu lis le fil');
+    expect(await screen.findByTestId('team-overseer-reader')).toHaveTextContent('Lecture seule');
     expect(screen.queryByTestId('team-overseer-input')).toBeNull();
   });
 

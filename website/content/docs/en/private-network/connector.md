@@ -195,6 +195,6 @@ To bring it back, it takes a new code and a new pairing.
 - **The source address** the company’s hosts see is the connector machine’s: a rule that allows only some addresses must allow it.
 - **The company’s proxy**, for the connector’s way out: `http://` and Basic only, neither NTLM nor Kerberos. A server machine often has a rule of its own in the proxy.
 - **Java**: Maven and Gradle do not follow `HTTPS_PROXY`; their proxy config, or the image’s loopback names, and the internal authority in their certificate store.
-- **A rule, not a wall**: a project’s list is an instruction given to its agents. All the agents of a server share one account, and a hijacked agent can ignore its variables or pass for another project. What really holds is the connector’s ceiling.
+- **What the list doesn’t guarantee**: a project’s list is an instruction given to its agents. All the agents of a server share one account, and a hijacked agent can ignore its variables or pass for another project. What really holds is the connector’s ceiling.
 - **The way out to the Internet is not bounded**: the connector bounds the way into the company’s network, not your server’s way out to the Internet, which the agents need for their models. An agent that reads an internal host can send what it reads elsewhere.
 - **What the list does not say**: neither paths nor methods. A `push` to another branch of the GitLab goes through; fine-grained rights remain the accounts’ (a read-only deploy key, a read-only registry token).

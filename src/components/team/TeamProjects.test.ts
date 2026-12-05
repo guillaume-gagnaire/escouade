@@ -55,7 +55,7 @@ describe('« Projets de l’équipe » (TS-8)', () => {
     expect(within(site).getByText('site')).toBeInTheDocument();
     expect(within(site).getByText('https://github.com/acme/site.git')).toBeInTheDocument();
     // Its own name stays, said.
-    expect(within(site).getByText('Ici « site », dans la liste « Site ACME » : ton nom et ton logo restent.')).toBeInTheDocument();
+    expect(within(site).getByText('Nommé « site » ici et « Site ACME » dans l’équipe.')).toBeInTheDocument();
     expect(within(site).queryByRole('button', { name: 'Cloner' })).toBeNull();
     const elsewhere = screen.getByRole('region', { name: 'À cloner' });
     const plat = within(elsewhere).getByRole('article', { name: 'Plateforme' });
@@ -91,7 +91,7 @@ describe('« Projets de l’équipe » (TS-8)', () => {
       team_projects: () => teamProjects([listedProject({ openToMe: false, access: { kind: 'members', members: [ALICE] } })]),
     });
     render(TeamProjects, { teamId: 'acme', onback: () => {} });
-    expect(await screen.findByText('Réservé à d’autres membres de l’équipe.')).toBeInTheDocument();
+    expect(await screen.findByText('Réservé à certains membres.')).toBeInTheDocument();
     expect(screen.getByText(/1 membre/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Cloner' })).toBeNull();
   });
@@ -107,7 +107,7 @@ describe('« Projets de l’équipe » (TS-8)', () => {
       team_project_remove: () => (view = teamProjects([], { admin: true })),
     });
     render(TeamProjects, { teamId: 'acme', onback: () => {} });
-    expect(await screen.findByText('La liste de l’équipe ne compte encore aucun projet : ajoute le premier.')).toBeInTheDocument();
+    expect(await screen.findByText('Aucun projet dans l’équipe. Ajoute le premier.')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Ajouter un projet' }));
     const form = screen.getByRole('region', { name: 'Ajouter un projet à la liste' });
     await fill(within(form).getByRole('textbox', { name: 'Nom' }), 'Plateforme');
@@ -168,8 +168,8 @@ describe('« Projets de l’équipe » (TS-8)', () => {
       team_projects_retry: () => teamProjects([]),
     });
     render(TeamProjects, { teamId: 'acme', onback: () => {} });
-    expect(await screen.findByText(/ne peut pas être/)).toBeInTheDocument();
-    expect(screen.getByText(/2 entrées de la liste refusées/)).toBeInTheDocument();
+    expect(await screen.findByText(/liste de projets incohérente/)).toBeInTheDocument();
+    expect(screen.getByText(/2 entrées refusées/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Réessayer' }));
     await waitFor(() => expect(be.called('team_projects_retry')).toHaveLength(1));
   });

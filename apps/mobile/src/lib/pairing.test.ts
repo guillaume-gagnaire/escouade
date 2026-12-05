@@ -123,10 +123,10 @@ describe('the pairing of a space', () => {
 
   it('says each refusal in its words, and refuses a core that would send the token', async () => {
     for (const [reason, words] of [
-      ['expired', 'Ce QR code a expiré'],
-      ['none', 'a déjà servi'],
-      ['wrong', 'n’est pas le bon'],
-      ['wait', 'Trop d’essais faux'],
+      ['expired', 'QR code expiré'],
+      ['none', 'Code déjà utilisé'],
+      ['wrong', 'Code incorrect'],
+      ['wait', 'Trop d’essais'],
     ]) {
       expect(refusalText({ code: 'pairing', reason })).toContain(words);
     }
@@ -136,7 +136,7 @@ describe('the pairing of a space', () => {
     await answer({ t: 'refused', code: 'pairing', reason: 'expired', error: 'x' });
     await done;
     expect(pairing.step).toBe('failed');
-    expect(pairing.error).toContain('Ce QR code a expiré');
+    expect(pairing.error).toContain('QR code expiré');
     expect(pairing.again).toBe('scan');
     // A core of before: the token in its answer, no key of its own.
     await scanQr();

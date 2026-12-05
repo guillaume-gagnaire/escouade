@@ -77,12 +77,10 @@ describe('the bands above the docs of a team’s project', () => {
     render(TeamDocsBands, { project: ofTeam() });
     const page = await found('[data-refused="page"]');
     expect(page).toHaveAttribute('role', 'alert');
-    expect(page).toHaveTextContent(
-      'Une page venue de l’équipe a été écartée : son chemin « ../../../x/SKILL » sort du dossier de la spec.',
-    );
+    expect(page).toHaveTextContent('Page de l’équipe ignorée : son chemin « ../../../x/SKILL » sort du dossier de la spec.');
     expect(page).toHaveTextContent('Écrite par l’appareil 01234567.');
     const decision = await found('[data-refused="decision"]');
-    expect(decision).toHaveTextContent('son id « C:\\x\\evil » n’est pas celui d’une décision');
+    expect(decision).toHaveTextContent('« C:\\x\\evil » n’est pas un id de décision');
     expect(decision).toHaveTextContent('Écrite par ce poste.');
   });
 
@@ -127,11 +125,11 @@ describe('the bands above the docs of a team’s project', () => {
     render(TeamDocsBands, { project: ofTeam() });
     const band = await found('[data-repo-files="4"]');
     expect(band).toHaveTextContent(
-      '4 fichiers restent dans .escouade/ du dépôt : .escouade/spec/a/b.md, .escouade/spec/a/c.md, .escouade/decisions/0004-x.md et 1 de plus',
+      '4 fichiers restent dans .escouade/ : .escouade/spec/a/b.md, .escouade/spec/a/c.md, .escouade/decisions/0004-x.md et 1 de plus',
     );
-    expect(band).toHaveTextContent('Escouade ne les retire pas sans toi');
-    expect(document.querySelector('[data-sync="offline"]')).toHaveTextContent('Hors ligne · 2 changements en attente');
-    expect(document.querySelector('[data-waiting="1"]')).toHaveTextContent('1 décision acceptée attend son numéro');
+    expect(band).toHaveTextContent('Retire-les et commite si tu veux');
+    expect(document.querySelector('[data-sync="offline"]')).toHaveTextContent('Hors ligne · 2 changements partiront à la reconnexion');
+    expect(document.querySelector('[data-waiting="1"]')).toHaveTextContent('1 décision acceptée recevra son numéro');
     expect(document.querySelector('[data-too-large="1"]')).toHaveTextContent('dépasse 20 Mo');
     await userEvent.click(within(band).getByRole('button', { name: 'Retirer du dépôt' }));
     expect(b.called('team_docs_remove_repo_files')).toHaveLength(1);
@@ -157,12 +155,12 @@ describe('the choice of a team project’s docs', () => {
     render(TeamDocsPlace, { project: ofTeam() });
     const server = await screen.findByRole('button', { name: 'Sur le serveur d’équipe' });
     expect(server).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByText(/Revenir au dépôt y écrit les docs du serveur/)).toBeInTheDocument();
+    expect(screen.getByText(/Les docs du serveur seront écrites dans le dépôt/)).toBeInTheDocument();
     expect(document.querySelector('[data-journal]')).toHaveTextContent('00112233445566778899aabbccddeeff');
     await userEvent.click(screen.getByRole('button', { name: 'Dans le dépôt' }));
     expect(b.called('team_docs_choose')[0].args).toEqual({ id: 'p1', server: false, journal: null });
     await waitFor(() => expect(screen.getByRole('button', { name: 'Dans le dépôt' })).toHaveAttribute('aria-pressed', 'true'));
-    expect(screen.getByText(/Passer sur le serveur importe la spec/)).toBeInTheDocument();
+    expect(screen.getByText(/Les docs du dépôt seront copiées sur le serveur/)).toBeInTheDocument();
   });
 
   it('follows a teammate’s journal for a project that has none yet', async () => {
@@ -182,7 +180,7 @@ describe('the choice of a team project’s docs', () => {
   it('says a project of no team, or a private one, keeps its docs', () => {
     fakeBackend();
     const { unmount } = render(TeamDocsPlace, { project: app.projects[0] });
-    expect(screen.getByText('Ce projet n’est d’aucune équipe : ses docs sont dans son dépôt.')).toBeInTheDocument();
+    expect(screen.getByText('Projet hors équipe : ses docs sont dans son dépôt.')).toBeInTheDocument();
     unmount();
     render(TeamDocsPlace, { project: ofTeam({ private: true }) });
     expect(screen.getByText('Projet privé : ses docs ne partent jamais sur le serveur d’équipe.')).toBeInTheDocument();

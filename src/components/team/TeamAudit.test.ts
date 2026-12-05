@@ -69,13 +69,13 @@ describe('Réglages › Équipe › Audit (AU-5)', () => {
     fakeBackend({ team_audit_machine: () => view({ on: true, switchedBy: 'Claire Martin', machine: true }) });
     render(TeamAudit, { teamId: 'acme' });
     const state = await screen.findByTestId('audit-state');
-    expect(state).toHaveTextContent('Cette équipe envoie un journal d’audit à son outil de sécurité. Allumé par Claire Martin.');
-    expect(screen.getByText(/tenu par la machine de l’équipe/)).toBeInTheDocument();
+    expect(state).toHaveTextContent('Le journal d’audit part vers l’outil de sécurité de l’équipe. Allumé par Claire Martin.');
+    expect(screen.getByText(/La machine de l’équipe émet l’audit/)).toBeInTheDocument();
     const kinds = screen.getByTestId('audit-kinds');
     expect(kinds).toHaveTextContent('Membres, appareils et rôles');
     expect(kinds).toHaveTextContent('settings.changed');
     expect(kinds).toHaveTextContent('killswitch.raised');
-    expect(screen.getByText(/Jamais un titre, une description, un critère/)).toBeInTheDocument();
+    expect(screen.getByText(/Jamais de contenu ni de secret/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Allumer l’audit' })).toBeNull();
     expect(screen.queryByLabelText('Adresse syslog')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Inscrire la clé du serveur' })).toBeNull();
@@ -97,7 +97,7 @@ describe('Réglages › Équipe › Audit (AU-5)', () => {
     const on = await screen.findByRole('button', { name: 'Allumer l’audit' });
     expect(on).toBeDisabled();
     await userEvent.type(screen.getByLabelText('Adresse syslog'), 'udp://siem:514');
-    expect(await screen.findByTestId('audit-problem')).toHaveTextContent('jamais UDP');
+    expect(await screen.findByTestId('audit-problem')).toHaveTextContent('tls://hôte:port ou tcp://hôte:port');
     expect(on).toBeDisabled();
     await userEvent.clear(screen.getByLabelText('Adresse syslog'));
     await userEvent.type(screen.getByLabelText('Adresse syslog'), 'tls://siem.acme.fr:6514');
@@ -122,7 +122,7 @@ describe('Réglages › Équipe › Audit (AU-5)', () => {
     });
     render(TeamAudit, { teamId: 'acme' });
     expect(await screen.findByTestId('audit-unfollowed')).toHaveTextContent(
-      '3 projets sur 12 ne sont pas suivis : la machine d’audit n’y a pas accès.',
+      '3 projets sur 12 non suivis : ouvre-les à la machine d’audit.',
     );
     expect(screen.getByText(/paie, rh, juridique/)).toBeInTheDocument();
   });
@@ -140,7 +140,7 @@ describe('Réglages › Équipe › Audit (AU-5)', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Copier les clés d’émetteur' }));
     await waitFor(() => expect(writeText).toHaveBeenCalledWith('{"keys":{}}'));
     const keyBox = screen.getByRole('region', { name: 'La clé d’audit du serveur' });
-    expect(within(keyBox).getByTestId('audit-server-keys')).toHaveTextContent('Aucune clé du serveur n’est inscrite.');
+    expect(within(keyBox).getByTestId('audit-server-keys')).toHaveTextContent('Aucune clé du serveur inscrite.');
     const add = within(keyBox).getByRole('button', { name: 'Inscrire la clé du serveur' });
     expect(add).toBeDisabled();
     await userEvent.type(
@@ -167,7 +167,7 @@ describe('Réglages › Équipe › Audit (AU-5)', () => {
     setLang('en');
     fakeBackend({ team_audit_machine: () => view({ on: false }) });
     render(TeamAudit, { teamId: 'acme' });
-    expect(await screen.findByTestId('audit-state')).toHaveTextContent('The team’s audit is off: nothing goes out of it.');
+    expect(await screen.findByTestId('audit-state')).toHaveTextContent('Team audit off.');
   });
 });
 

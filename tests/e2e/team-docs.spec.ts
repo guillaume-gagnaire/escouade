@@ -195,12 +195,12 @@ test('a page and a decision written on one client are read on the other, then a 
   // Alice: « Sur le serveur d'équipe », in the project's settings. Its journal is shown.
   let { dialog, place } = await openPlace(page);
   await expect(place).toHaveAttribute('data-team-docs-place', 'repo');
-  await expect(place.getByText(/Passer sur le serveur importe la spec/)).toBeVisible();
+  await expect(place.getByText(/Les docs du dépôt seront copiées sur le serveur/)).toBeVisible();
   await place.getByRole('button', { name: 'Sur le serveur d’équipe' }).click();
   await expect(place).toHaveAttribute('data-team-docs-place', 'server', { timeout: 30_000 });
   const journal = (await place.locator('[data-journal]').textContent())!.trim();
   expect(journal).toMatch(/^[0-9a-f]{32}$/);
-  await expect(place.getByText(/Revenir au dépôt y écrit les docs du serveur/)).toBeVisible();
+  await expect(place.getByText(/Les docs du serveur seront écrites dans le dépôt/)).toBeVisible();
   await shots(page, 'team-docs-place');
   await closeSettings(dialog);
 

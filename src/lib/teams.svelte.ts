@@ -187,9 +187,9 @@ export const teamsApi = {
   newRecovery: (team: string) => invoke<string[]>('team_new_recovery', { team }),
   invite: (team: string, role: 'admin' | 'member', hours: number) => invoke<InviteView>('team_invite', { team, role, hours }),
   ownDevice: (team: string) => invoke<InviteView>('team_own_device', { team }),
-  /** « Les mots sont les mêmes »: the six words shown, given back (SR2-08). The desktop's only. */
+  /** « Mots identiques »: the six words shown, given back (SR2-08). The desktop's only. */
   admit: (team: string, invitation: string, words: string[]) => invoke<TeamView>('team_admit', { team, invitation, words }),
-  /** « Les mots diffèrent »: the request refused, the invitation cancelled. */
+  /** « Mots différents »: the request refused, the invitation cancelled. */
   refuse: (team: string, invitation: string) => invoke<TeamView>('team_refuse', { team, invitation }),
   joinPreview: (link: string) => invoke<JoinPreview>('team_join_preview', { link }),
   join: (link: string, name: string) => invoke<TeamView>('team_join', { link, name }),

@@ -114,7 +114,7 @@ describe('« Plugins de l’équipe » (TS-14)', () => {
   it('tells a member the team has no key, and never shows him the form', async () => {
     fakeBackend({ team_plugins: () => view({ admin: false, key: null }) });
     render(TeamPlugins, { teamId: 'acme', onback: () => {} });
-    expect(await screen.findByText('L’équipe n’a pas encore de clé : un administrateur la crée sur son poste.')).toBeInTheDocument();
+    expect(await screen.findByText('Pas encore de clé d’équipe. Un administrateur la crée sur son poste.')).toBeInTheDocument();
     expect(screen.queryByTestId('team-plugin-key-form')).toBeNull();
   });
 

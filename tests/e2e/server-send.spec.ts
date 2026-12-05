@@ -107,7 +107,7 @@ test('sends a project of this computer and its Kanban to a server: cloned there,
   await unpushed.getByRole('button', { name: 'Pousser d’abord' }).click();
   await expect(dialog.getByTestId('send-unpushed')).toHaveCount(0, { timeout: 30_000 });
   expect(git(bare, 'log', '--oneline', 'main')).toContain('feat: factures');
-  await expect(dialog.getByTestId('send-not-following')).toContainText('les comptes, les secrets');
+  await expect(dialog.getByTestId('send-not-following')).toContainText('les comptes et les secrets');
   await expect(dialog.getByRole('radio', { name: 'Déplacer' })).toBeChecked();
   await dialog.getByTestId('send-go').click();
   await expect(dialog).toContainText('Envoyé sur Travail', { timeout: 90_000 });

@@ -72,7 +72,7 @@ Each failure says what happened, that nothing changed on this computer or on the
 | “The key of … changed” | The host’s key is no longer the one this computer knew | Check it with the administrator before replacing it |
 | “… refuses the SSH connection” | No key of your agent is accepted | Load your key (`ssh-add`), then try again |
 | “No Escouade on the server” | `escouade-server` isn’t answering on its port | Install it, or start its service |
-| “That code is wrong.” / “That code has expired” | The code typed is wrong, or expired | Type it again, or ask for a new one: Settings › Devices › “Create a code” from a paired computer, or `escouade-server pair` |
+| “Wrong code.” / “Code expired.” | The code typed is wrong, or expired | Type it again, or create a new one: Settings › Devices › “Create a code” from a paired computer, or `escouade-server pair` |
 | “… runs another version of Escouade” | This computer and the server don’t have the same version | Update the side that is behind |
 | “This computer is no longer paired with Work” | This computer was revoked, with the date and the device that did it | “Pair again” with a new code, or remove the server |
 | “Refused by this computer’s policy” | A managed computer only allows some servers (`servers.allowed`) | See the [managed policies](managed-policies) |

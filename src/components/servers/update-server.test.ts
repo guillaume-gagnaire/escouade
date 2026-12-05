@@ -70,17 +70,17 @@ describe('« Mettre à jour le serveur » on the refusal of the versions', () =>
     refusedFor({ how: 'command', command: 'escouade-server update --to 2.3.2' });
     render(ServerScreen);
     expect(screen.getByRole('alertdialog')).toHaveTextContent('Ce poste a Escouade 2.3.2, le serveur 2.3.0');
-    expect(screen.getByRole('alertdialog')).toHaveTextContent('Le serveur est à mettre à jour vers 2.3.2.');
+    expect(screen.getByRole('alertdialog')).toHaveTextContent('Mets le serveur à jour en 2.3.2.');
     // The command by hand, to copy, beside the button.
     expect(screen.getByText('escouade-server update --to 2.3.2')).toBeVisible();
     await userEvent.click(screen.getByRole('button', { name: 'Mettre à jour le serveur' }));
     // Nothing asked before the confirmation, which says what follows.
     expect(backend.called('server_update_ask')).toHaveLength(0);
     const confirm = screen.getByRole('group', { name: 'Mettre à jour Travail en 2.3.2 ?' });
-    expect(confirm).toHaveTextContent('vérifie sa signature');
-    expect(confirm).toHaveTextContent('dès qu’il est au repos');
+    expect(confirm).toHaveTextContent('passe en 2.3.2');
+    expect(confirm).toHaveTextContent('dès qu’aucun agent ne travaille');
     await userEvent.click(within(confirm).getByRole('button', { name: 'Mettre à jour' }));
-    await vi.waitFor(() => expect(screen.getByTestId('update-asked')).toHaveTextContent('Travail se met en 2.3.2'));
+    await vi.waitFor(() => expect(screen.getByTestId('update-asked')).toHaveTextContent('Travail passe en 2.3.2'));
     expect(backend.called('server_update_ask').map((c) => c.args)).toEqual([{ id: 's1', version: '2.3.2' }]);
     expect(screen.getByRole('button', { name: 'Se reconnecter' })).toBeVisible();
     expect(screen.getByRole('button', { name: 'Aller sur Ce poste' })).toBeVisible();
@@ -110,7 +110,7 @@ describe('« Mettre à jour le serveur » on the refusal of the versions', () =>
     const command = 'docker compose pull && docker compose up -d';
     refusedFor({ how: 'image', command });
     render(ServerScreen);
-    expect(screen.getByTestId('update-server')).toHaveTextContent('La mise à jour est une nouvelle image. Sur l’hôte');
+    expect(screen.getByTestId('update-server')).toHaveTextContent('Avec l’image Docker, tire la nouvelle image. Sur l’hôte');
     expect(screen.getByText(command)).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Mettre à jour le serveur' })).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'Copier la commande' }));
@@ -123,7 +123,7 @@ describe('« Mettre à jour le serveur » on the refusal of the versions', () =>
     refusedFor({ how: 'coolify', command: 'docker compose pull && docker compose up -d' });
     render(ServerScreen);
     expect(screen.getByTestId('update-server-image')).toHaveTextContent(
-      'La mise à jour est une nouvelle image. Dans Coolify : la ressource › Advanced › Pull Latest Images & Restart.',
+      'Avec Coolify, tire la nouvelle image : la ressource › Advanced › Pull Latest Images & Restart.',
     );
     expect(screen.queryByRole('button', { name: 'Copier la commande' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Mettre à jour le serveur' })).toBeNull();
@@ -135,7 +135,7 @@ describe('« Mettre à jour le serveur » on the refusal of the versions', () =>
     refusedFor({ how: 'command', command: 'escouade-server update --to 2.3.2' });
     render(ServerScreen);
     expect(screen.getByRole('button', { name: 'Update the server' })).toBeVisible();
-    expect(screen.getByRole('alertdialog')).toHaveTextContent('The server needs updating to 2.3.2.');
+    expect(screen.getByRole('alertdialog')).toHaveTextContent('Update the server to 2.3.2.');
   });
 });
 
@@ -171,7 +171,7 @@ describe('Réglages › Général on a server: the server’s own updates', () =
     await vi.waitFor(() => expect(group).toHaveTextContent('escouade-server 2.3.0'));
     expect(group).toHaveTextContent('Mises à jour de Travail');
     expect(group).toHaveTextContent('2.3.1 est disponible');
-    expect(group).toHaveTextContent('La mise à jour automatique est éteinte');
+    expect(group).toHaveTextContent('Mise à jour automatique éteinte');
     // Not this computer's update: no « Rechercher une mise à jour ».
     expect(screen.queryByRole('button', { name: 'Rechercher une mise à jour' })).toBeNull();
     // The server's two switches.
@@ -192,8 +192,8 @@ describe('Réglages › Général on a server: the server’s own updates', () =
     fakeBackend({ server_update_state: () => now });
     render(SettingsModal, { page: 'general' });
     const group = await screen.findByTestId('server-updates');
-    await vi.waitFor(() => expect(group).toHaveTextContent('2.3.1 est posée'));
-    expect(group).toHaveTextContent('il attend : un agent est en plein tour');
+    await vi.waitFor(() => expect(group).toHaveTextContent('2.3.1 est prête'));
+    expect(group).toHaveTextContent('Redémarrage en attente : un agent est en plein tour');
     expect(within(group).queryByRole('button', { name: 'Mettre à jour le serveur' })).toBeNull();
     cleanup();
     now = state({
@@ -204,7 +204,7 @@ describe('Réglages › Général on a server: the server’s own updates', () =
     });
     render(SettingsModal, { page: 'general' });
     const again = await screen.findByTestId('server-updates');
-    await vi.waitFor(() => expect(again).toHaveTextContent('Une nouvelle image existe : 2.3.1'));
+    await vi.waitFor(() => expect(again).toHaveTextContent('Nouvelle image disponible : 2.3.1'));
     expect(again).toHaveTextContent('docker compose pull && docker compose up -d');
     expect(within(again).queryByRole('button', { name: 'Mettre à jour le serveur' })).toBeNull();
     // On Coolify (ESC-1): its button, no command that would not run there.
@@ -220,6 +220,6 @@ describe('Réglages › Général on a server: the server’s own updates', () =
     const coolify = await screen.findByTestId('server-updates');
     await vi.waitFor(() => expect(coolify).toHaveTextContent('Dans Coolify : la ressource › Advanced › Pull Latest Images & Restart.'));
     expect(coolify).not.toHaveTextContent('docker compose pull');
-    expect(within(coolify).getByTestId('server-update-coolify')).toHaveTextContent('Le volume reste');
+    expect(within(coolify).getByTestId('server-update-coolify')).toHaveTextContent('Le volume est gardé');
   });
 });

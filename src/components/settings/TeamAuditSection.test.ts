@@ -64,15 +64,15 @@ describe('TeamAuditSection (AU-4)', () => {
   it('says nothing but that it is off while the team’s audit is off', async () => {
     fakeBackend({ git_user_name: () => null, team_audit: () => ({ on: false, kinds: KINDS, pending: 0, sent: [] }) });
     render(TeamAuditSection, { team: 'acme' });
-    expect(await screen.findByTestId('team-audit-off')).toHaveTextContent('L’audit de l’équipe est éteint');
+    expect(await screen.findByTestId('team-audit-off')).toHaveTextContent('Audit de l’équipe éteint');
     expect(screen.queryByRole('list', { name: 'Les sortes d’événements' })).toBeNull();
   });
 
   it('says what waits', async () => {
     fakeBackend({ git_user_name: () => null, team_audit: () => ({ ...on(), pending: 2 }) });
     render(TeamAuditSection, { team: 'acme' });
-    expect(await screen.findByTestId('team-audit-pending')).toHaveTextContent('2 en attente de partir');
-    expect(screen.getByText('Rien n’est encore parti de ce poste.')).toBeInTheDocument();
+    expect(await screen.findByTestId('team-audit-pending')).toHaveTextContent('2 en attente d’envoi');
+    expect(screen.getByText('Aucun événement envoyé.')).toBeInTheDocument();
   });
 
   it('is no longer in Réglages › Équipe of a project of the team (TU-5)', async () => {

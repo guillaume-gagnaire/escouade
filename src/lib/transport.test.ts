@@ -135,10 +135,10 @@ describe('the transport on the remote API', () => {
     socket().json({ t: 'reply', id: d.id, error: 'not served', code: 'not-served-yet' });
     await expect(ok).resolves.toBeNull();
     await expect(failed).rejects.toBe('Projet introuvable');
-    await expect(desk).rejects.toBe('« voice_start » se fait sur ce poste, pas à distance.');
-    await expect(notYet).rejects.toBe('« lsp_start » n’est pas encore servie à distance.');
+    await expect(desk).rejects.toBe('« voice_start » ne se fait que sur le poste lui-même.');
+    await expect(notYet).rejects.toBe('« lsp_start » n’est pas encore disponible à distance.');
     setLang('en');
-    expect(namedError('token', 'x', '')).toBe('The token of this device is missing, unknown or revoked.');
+    expect(namedError('token', 'x', '')).toBe('This device is no longer recognized. Pair it again.');
   });
 
   it('does the desktop’s own commands on this window’s IPC', async () => {
@@ -212,7 +212,7 @@ describe('the transport on the remote API', () => {
       const first = socket();
       const callsBefore = first.calls().length;
       first.close(1006, '');
-      await expect(merge).rejects.toBe('Connexion au cœur perdue avant la réponse : « merge_agent » n’a peut-être pas été faite.');
+      await expect(merge).rejects.toBe('Connexion perdue : « merge_agent » n’a peut-être pas abouti. Vérifie avant de recommencer.');
       expect(connection.state).toBe('lost');
       // A call meanwhile fails at once, said as not sent.
       await expect(transport.invoke('closed_projects')).rejects.toContain('n’a pas été envoyée');
@@ -267,7 +267,7 @@ describe('the transport on the remote API', () => {
       socket().json({ t: 'refused', code: 'token', error: 'Device token missing, unknown or revoked.' });
       socket().close(1008, 'token');
       expect(connection.state).toBe('refused');
-      expect(connection.reason).toBe('Le jeton de cet appareil est absent, inconnu ou révoqué.');
+      expect(connection.reason).toBe('Cet appareil n’est plus reconnu. Appaire-le de nouveau.');
       await vi.advanceTimersByTimeAsync(1000);
       expect(sockets).toHaveLength(2);
       await expect(transport.invoke('closed_projects')).rejects.toBe(connection.reason);

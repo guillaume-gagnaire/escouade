@@ -163,9 +163,7 @@ describe('passing an agent (TS-17)', () => {
     cleanup();
     app.tickets = { t41: ofTeam({ handoff: handoff() }) };
     render(TeamHandoffTakeModal, { ticketId: 't41', engines: ['codex', 'opencode'], onPick: picked });
-    expect(
-      screen.getByText('Claude Code n’est pas sur ce poste pour ce projet : l’agent repart sur le tien, avec la passation.'),
-    ).toBeTruthy();
+    expect(screen.getByText('Claude Code n’est pas sur ce poste : l’agent reprend sur le tien.')).toBeTruthy();
     await userEvent.click(screen.getByRole('button', { name: /Codex/ }));
     expect(picked).toHaveBeenCalledWith('codex');
   });
@@ -176,9 +174,9 @@ describe('passing an agent (TS-17)', () => {
     await screen.findByText('Passer DEM-41');
     expect(screen.getByTestId('team-handoff-push')).toHaveTextContent('La branche ticket/dem-41 sera poussée sur origin.');
     expect(screen.getByTestId('team-handoff-push')).toHaveTextContent('Rien n’est poussé avant « Passer ».');
-    expect(screen.getByTestId('team-handoff-turn')).toHaveTextContent('son tour sera interrompu avant de passer');
+    expect(screen.getByTestId('team-handoff-turn')).toHaveTextContent('son tour sera interrompu');
     expect(screen.getByText('2 fichiers non commités')).toBeTruthy();
-    expect(screen.getByText(/effacée une fois reprise/)).toBeTruthy();
+    expect(screen.getByText(/s’efface du serveur une fois reprise/)).toBeTruthy();
     const targets = screen.getAllByTestId('team-handoff-target');
     expect(targets.map((x) => x.getAttribute('data-machine'))).toEqual(['false', 'true']);
     expect(screen.getByText('Machines de l’équipe')).toBeTruthy();
@@ -195,9 +193,7 @@ describe('passing an agent (TS-17)', () => {
   it('says that the session of Claude Code goes with it, encrypted, only when it does (TS-17b)', async () => {
     fakeBackend({ ticket_team_handoff_plan: () => plan({ session: true }) });
     render(TeamHandoffModal, { ticketId: 't41' });
-    expect(await screen.findByTestId('team-handoff-session')).toHaveTextContent(
-      'Sa session de Claude Code part avec lui, chiffrée ; s’il ne peut pas la reprendre, il repart avec la passation.',
-    );
+    expect(await screen.findByTestId('team-handoff-session')).toHaveTextContent('Sa session Claude Code part avec lui, chiffrée.');
     cleanup();
     setLang('en');
     fakeBackend({ ticket_team_handoff_plan: () => plan({ session: true }) });

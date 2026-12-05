@@ -75,6 +75,6 @@ test.describe('an invitation to a team, opened from elsewhere (SR2-08)', () => {
     );
     expect(teams).toEqual([]);
     await dialog.getByRole('button', { name: 'Retour' }).click();
-    await expect(page.getByText('Cet appareil n’est dans aucune équipe.')).toBeVisible();
+    await expect(page.getByText('Aucune équipe sur cet appareil. Crées-en une ou rejoins-en une.')).toBeVisible();
   });
 });

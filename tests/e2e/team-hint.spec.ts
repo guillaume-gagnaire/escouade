@@ -84,8 +84,8 @@ test('a repository of a team shows the band of the invitation and reaches nothin
   const band = page.getByTestId('team-hint-band');
   await expect(band).toBeVisible({ timeout: 15_000 });
   await expect(band).toHaveAttribute('data-kind', 'invite');
-  await expect(band).toContainText(`Ce projet appartient à l’équipe Acme Corp sur 127.0.0.1:${port}, d’après le dépôt.`);
-  await expect(band).toContainText('Escouade ne joint ce serveur qu’à ton geste');
+  await expect(band).toContainText(`Ce projet appartient à l’équipe Acme Corp sur 127.0.0.1:${port}.`);
+  await expect(band).toContainText('Rien n’est envoyé sans ton accord');
   expect(await band.innerText()).not.toMatch(/[‮\u0007]/);
   await shots(page, 'team-hint-band');
   expect(hits, 'no request before the gesture').toEqual([]);
@@ -93,7 +93,7 @@ test('a repository of a team shows the band of the invitation and reaches nothin
   // « Demander une invitation »: the screen of the entry, the address filled in, nothing asked of it.
   await band.getByRole('button', { name: 'Demander une invitation' }).click();
   const join = page.getByRole('dialog', { name: 'Rejoindre une équipe' });
-  await expect(join.getByTestId('team-join-expected')).toContainText(`D’après le dépôt, l’équipe est sur 127.0.0.1:${port}`);
+  await expect(join.getByTestId('team-join-expected')).toContainText(`Ce dépôt appartient à une équipe sur 127.0.0.1:${port}`);
   await shots(page, 'team-hint-join');
   await page.waitForTimeout(1500);
   expect(hits, 'no request after it either').toEqual([]);

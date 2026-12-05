@@ -156,7 +156,7 @@ describe('what the card says of a ticket of the team (TS-6)', () => {
     const backend = fakeBackend();
     const { container } = show(ofTeam({ column: 'doing' }, { holder: holder({ interrupted: true }) }));
     expect(container.querySelector('[data-team-holder="interrupted"]')).toHaveTextContent(
-      'Interrompu chez Alice Martin : son bail a expiré. Le pilote auto ne le reprend pas.',
+      'Interrompu chez Alice Martin. Relance-le à la main.',
     );
     await userEvent.click(screen.getByRole('button', { name: 'Reprendre' }));
     expect(backend.called('ticket_team_resume')).toEqual([{ cmd: 'ticket_team_resume', args: { id: 't7' } }]);
@@ -171,7 +171,7 @@ describe('what the card says of a ticket of the team (TS-6)', () => {
     const { container } = show(ofTeam({}, { conflicts }));
     expect(container.querySelector('[data-team-conflict="title"]')).toHaveTextContent('Bob Durand a changé le titre en même temps');
     expect(container.querySelector('[data-team-conflict="description"]')).toHaveTextContent(
-      'Bob Durand a changé la description en même temps, sur les mêmes lignes : elles ne se fusionnent pas.',
+      'Bob Durand a changé les mêmes lignes de la description en même temps. Choisis la version à garder.',
     );
     await userEvent.click(screen.getByRole('button', { name: 'Reprendre le mien' }));
     await userEvent.click(screen.getByRole('button', { name: 'Prendre le sien' }));

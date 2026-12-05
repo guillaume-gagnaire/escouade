@@ -294,7 +294,7 @@ Les [extensions de l’éditeur](editor#les-extensions) permises quand le projet
 | `team.project` | texte | L’id du projet dans la liste de l’équipe, s’il y est. |
 | `team.name` | texte | Le nom de l’équipe, que montre la bande. |
 
-Un poste qui ouvre le dépôt sans être dans cette équipe voit une bande, « Ce projet appartient à l’équipe Acme sur team.acme.fr, d’après le dépôt », avec « Demander une invitation » ; un poste de l’équipe y voit « Rattacher à l’équipe ». Escouade ne se connecte jamais seul à cette adresse ; une adresse qui n’est pas celle d’un serveur d’équipe, ou un id qui n’en est pas un, ne montre aucune bande et le fichier le signale.
+Un poste qui ouvre le dépôt sans être dans cette équipe voit une bande, « Ce projet appartient à l’équipe Acme sur team.acme.fr », avec « Demander une invitation » ; un poste de l’équipe y voit « Rattacher à l’équipe ». Escouade ne se connecte jamais seul à cette adresse ; une adresse qui n’est pas celle d’un serveur d’équipe, ou un id qui n’en est pas un, ne montre aucune bande et le fichier le signale.
 
 ## Les étapes de worktree
 

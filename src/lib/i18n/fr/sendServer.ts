@@ -14,9 +14,9 @@ export default {
     title: 'Le dépôt',
     clone: '{name} clone {origin} sur {branch}, avec ses propres clés.',
     bundle: 'Ce dépôt n’a pas d’origin : il part en bundle git par le tunnel ({max} Mo au plus).',
-    multi: 'Un projet de plusieurs dépôts ne s’envoie pas encore : envoie chaque dépôt à part.',
-    ahead: '{count} commit pas poussé : le serveur ne l’aura pas.',
-    aheadMany: '{count} commits pas poussés : le serveur ne les aura pas.',
+    multi: 'Les projets à plusieurs dépôts ne s’envoient pas encore. Envoie chaque dépôt à part.',
+    ahead: '{count} commit pas poussé : pousse-le pour que le serveur l’ait.',
+    aheadMany: '{count} commits pas poussés : pousse-les pour que le serveur les ait.',
     unpublished: 'La branche {branch} n’est pas sur origin : le serveur prendra la branche par défaut.',
     dirty: '{count} fichier modifié non commité reste sur ce poste.',
     dirtyMany: '{count} fichiers modifiés non commités restent sur ce poste.',
@@ -26,7 +26,7 @@ export default {
   },
   board: {
     title: 'Le Kanban',
-    lead: 'Il part par l’API du serveur, jamais par des fichiers du dépôt. Les tickets y sont à toi : le pilote auto du serveur les lance.',
+    lead: 'Les tickets partent sur le serveur, où son pilote auto les lance.',
     todo: 'À faire',
     doing: 'En cours (arrivent arrêtés)',
     review: 'À tester',
@@ -47,9 +47,8 @@ export default {
     copyHint: 'Les tickets restent aussi sur ce poste, comme avant.',
     none: 'Aucun ticket',
   },
-  follows:
-    'Suivent aussi : .escouade.yml, la spec et les décisions (dans git) ; le nom, la couleur, le harness et le modèle, les parties, « Projet privé ».',
-  notFollowing: 'Ne suivent pas : les conversations et les agents de ce poste, les comptes, les secrets.',
+  follows: 'Partent aussi : .escouade.yml, la spec, les décisions, le nom, la couleur, le harness, le modèle et les parties.',
+  notFollowing: 'Restent ici : les conversations, les agents, les comptes et les secrets.',
   already: {
     title: 'Déjà sur {server}',
     lead: '{server} a déjà ce projet, dans {path}.',
@@ -98,6 +97,6 @@ export default {
   },
   noServer: 'Aucun serveur connecté. Connecte-en un d’abord.',
   card: 'Sur {server}',
-  cardHint: 'Envoyé sur {server} : il se lance là-bas.',
+  cardHint: 'Envoyé sur {server}, où il se lance.',
   takeBack: 'Reprendre ici',
 } as const satisfies Tree;

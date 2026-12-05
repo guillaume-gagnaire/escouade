@@ -100,7 +100,7 @@ describe('a shared ticket on the board (ESC-190)', () => {
     expect(app.modal).toMatchObject({
       kind: 'confirm',
       title: 'Supprimer DEM-12 pour l’équipe ?',
-      body: 'Son fichier est supprimé, à commiter. Il disparaîtra chez Alice Martin et le reste de l’équipe à leur pull.',
+      body: 'Son fichier est supprimé. Commite pour le retirer à Alice Martin et au reste de l’équipe.',
     });
   });
 
@@ -113,9 +113,7 @@ describe('a shared ticket on the board (ESC-190)', () => {
     await fireEvent.contextMenu(screen.getByRole('button', { name: /DEM-1/ }));
     menu.open!.items.find((i) => i.label === 'Partager avec l’équipe')!.onClick!();
     await waitFor(() => expect(backend.called('ticket_share')).toEqual([{ cmd: 'ticket_share', args: { id: 't1', on: true } }]));
-    await waitFor(() =>
-      expect(app.toasts.at(-1)?.text).toBe('DEM-1 partagé : .escouade/tickets/q4w7c2na.yml est à commiter avec ton travail'),
-    );
+    await waitFor(() => expect(app.toasts.at(-1)?.text).toBe('DEM-1 partagé. Commite .escouade/tickets/q4w7c2na.yml avec ton travail.'));
     expect(app.tickets.t1.shared?.id).toBe('q4w7c2na');
   });
 
@@ -170,7 +168,7 @@ describe('a shared ticket on the board (ESC-190)', () => {
   it('says someone else took it too while its agent here holds it', () => {
     fakeBackend();
     show(ticket({ column: 'doing', agentId: 'a1', shared: shared({ mine: true, author: bob, takenBy: alice }) }));
-    expect(screen.getByText(/Alice Martin y travaille aussi d’après son fichier/)).toBeInTheDocument();
+    expect(screen.getByText(/Alice Martin y travaille aussi/)).toBeInTheDocument();
   });
 });
 
@@ -218,7 +216,7 @@ describe('the form’s « Partager avec l’équipe » (ESC-190)', () => {
     fakeBackend();
     render(TicketForm, { projectId: 'p1', ticket: hers(), onsubmit: () => true });
     expect(screen.queryByRole('switch', { name: 'Partager avec l’équipe' })).toBeNull();
-    expect(screen.getByText('Ajouté par Alice Martin : ce que tu changes va dans son fichier, pour toute l’équipe.')).toBeInTheDocument();
+    expect(screen.getByText('Ajouté par Alice Martin : tes changements seront vus par toute l’équipe.')).toBeInTheDocument();
   });
 });
 

@@ -158,6 +158,6 @@ describe('the PWA as a client', () => {
     sockets[0].json({ t: 'unpaired' });
     await expect(forgetting).resolves.toBe(true);
     expect(await d.store.get()).toBeNull();
-    expect(pwaClient).toMatchObject({ screen: 'pairing', notice: 'Ce serveur est oublié.' });
+    expect(pwaClient).toMatchObject({ screen: 'pairing', notice: 'Serveur oublié.' });
   });
 });

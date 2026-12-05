@@ -72,7 +72,7 @@ Chaque échec dit ce qui s’est passé, que rien n’a changé sur ce poste ni 
 | « La clé de … a changé » | La clé de l’hôte n’est plus celle que ce poste connaissait | Vérifie-la avec l’administrateur avant de la remplacer |
 | « … refuse la connexion SSH » | Aucune clé de ton agent n’est acceptée | Charge ta clé (`ssh-add`), puis réessaie |
 | « Pas d’Escouade sur le serveur » | `escouade-server` ne répond pas sur son port | Installe-le, ou démarre son service |
-| « Ce code n’est pas le bon » / « Ce code a expiré » | Le code tapé est faux, ou a expiré | Retape-le, ou demande un nouveau code : Réglages › Appareils › « Créer un code » depuis un poste appairé, ou `escouade-server pair` |
+| « Code incorrect » / « Code expiré » | Le code tapé est faux, ou a expiré | Retape-le, ou crée un nouveau code : Réglages › Appareils › « Créer un code » depuis un poste appairé, ou `escouade-server pair` |
 | « … a une autre version d’Escouade » | Ce poste et le serveur n’ont pas la même version | Mets à jour le côté en retard |
 | « Ce poste n’est plus appairé à Travail » | Ce poste a été révoqué, avec la date et l’appareil qui l’a fait | « Appairer de nouveau » avec un nouveau code, ou retire le serveur |
 | « Refusé par la stratégie de ce poste » | Un poste géré n’autorise que certains serveurs (`servers.allowed`) | Voir les [stratégies du poste](managed-policies) |

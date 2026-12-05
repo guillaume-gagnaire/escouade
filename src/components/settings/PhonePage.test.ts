@@ -110,12 +110,12 @@ describe('Réglages › Téléphone', () => {
     status = on({ net: net({ cgnat: true, wan: '100.72.3.9' }) });
     render(PhonePage);
     expect(await screen.findByTestId('phone-box-todo')).toHaveTextContent(
-      'Dans la box, redirige le port UDP 51820 vers 192.168.1.20 (cette machine)',
+      'La box n’a pas ouvert le port. Redirige le port UDP 51820 vers 192.168.1.20 (cette machine)',
     );
     expect(screen.getByText('La box a répondu : no box answered')).toBeVisible();
     const cgnat = screen.getByTestId('phone-cgnat');
     expect(cgnat).toHaveTextContent('CGNAT');
-    expect(cgnat).toHaveTextContent('demander une IPv4 dédiée');
+    expect(cgnat).toHaveTextContent('Demande une IPv4 dédiée');
     expect(screen.getByTestId('phone-public')).toHaveTextContent('203.0.113.7');
     expect(screen.getByText('100.72.3.9')).toBeVisible();
   });
@@ -147,7 +147,7 @@ describe('Réglages › Téléphone', () => {
     await userEvent.clear(field);
     await userEvent.type(field, '0');
     await userEvent.click(screen.getByRole('button', { name: 'Appliquer' }));
-    expect(screen.getByText('Un port de 1 à 65535.')).toBeVisible();
+    expect(screen.getByText('Choisis un port de 1 à 65535.')).toBeVisible();
     expect(callsOf('phone_set')).toHaveLength(0);
     await userEvent.clear(field);
     await userEvent.type(field, '51900');
@@ -186,10 +186,9 @@ describe('Réglages › Téléphone', () => {
     // Said before the access is even on.
     expect(
       screen.getByText(
-        /toutes les 5 minutes, ce poste demande son adresse publique à stun\.cloudflare\.com et stun\.l\.google\.com\s: ils voient ton adresse IP/,
+        /Toutes les 5 minutes, ce poste demande son adresse publique à stun\.cloudflare\.com et stun\.l\.google\.com, qui voient ton adresse IP/,
       ),
     ).toBeVisible();
-    expect(screen.getByText(/la box \(UPnP, NAT-PMP\) et l’adresse donnée à la main servent encore/)).toBeVisible();
     expect(sw).toHaveAttribute('aria-checked', 'true');
     await userEvent.click(sw);
     expect(callsOf('phone_set').at(-1)?.args).toMatchObject({ stun: false });
@@ -201,7 +200,7 @@ describe('Réglages › Téléphone', () => {
     render(PhonePage);
     const sw = await screen.findByRole('switch', { name: 'Servir aussi sur l’adresse Tailscale' });
     expect(sw).toHaveAttribute('aria-checked', 'false');
-    expect(screen.getByText(/Éteint tant que tu ne l’allumes pas/)).toBeVisible();
+    expect(screen.getByText(/Seuls les téléphones appairés de ton tailnet/)).toBeVisible();
     expect(screen.queryByText(/Servie sur/)).toBeNull();
     await userEvent.click(sw);
     expect(callsOf('phone_set').at(-1)?.args).toMatchObject({ tailscale: true });
@@ -214,7 +213,7 @@ describe('Réglages › Téléphone', () => {
       tailscaleServed: '100.101.102.103:51820',
     });
     render(PhonePage);
-    expect(await screen.findByText(/Tailscale est sur cette machine \(100\.101\.102\.103 · poste\.tail1234\.ts\.net\)/)).toBeVisible();
+    expect(await screen.findByText(/Tailscale est installé \(100\.101\.102\.103 · poste\.tail1234\.ts\.net\)/)).toBeVisible();
     expect(screen.getByText('Servie sur 100.101.102.103:51820')).toBeVisible();
     await userEvent.click(screen.getByRole('switch', { name: 'Servir aussi sur l’adresse Tailscale' }));
     expect(callsOf('phone_set').at(-1)?.args).toMatchObject({ tailscale: false });
@@ -234,20 +233,18 @@ describe('Réglages › Téléphone', () => {
     // A phone paired as a device: its token revoked with its peer, said so (SR1-03).
     await userEvent.click(within(rows[0]).getByRole('button', { name: 'Retirer' }));
     expect(callsOf('phone_remove').at(-1)?.args).toEqual({ id: 'p1' });
-    await waitFor(() => expect(app.toasts.map((t) => t.text)).toEqual(['Pixel 8 retiré et son accès révoqué']));
+    await waitFor(() => expect(app.toasts.map((t) => t.text)).toEqual(['Pixel 8 retiré']));
     // A peer never paired as a device: no token to revoke, said too.
     app.toasts = [];
     await userEvent.click(within(rows[1]).getByRole('button', { name: 'Retirer' }));
     expect(callsOf('phone_remove').at(-1)?.args).toEqual({ id: 'p2' });
-    await waitFor(() =>
-      expect(app.toasts.map((t) => t.text)).toEqual(['iPhone retiré du tunnel. Il n’était lié à aucun appareil : aucun jeton à révoquer.']),
-    );
+    await waitFor(() => expect(app.toasts.map((t) => t.text)).toEqual(['iPhone retiré du tunnel.']));
   });
 
   it('says there is no phone yet, the pairing coming with the app', async () => {
     status = on();
     render(PhonePage);
-    expect(await screen.findByText(/Aucun téléphone appairé/)).toBeVisible();
+    expect(await screen.findByText(/Aucun téléphone\. Appaire-en un/)).toBeVisible();
   });
 
   it('turns the tunnel’s key after a confirmation', async () => {
@@ -256,7 +253,7 @@ describe('Réglages › Téléphone', () => {
     await userEvent.click(await screen.findByRole('button', { name: /Avancé/ }));
     await userEvent.click(screen.getByRole('button', { name: 'Changer la clé' }));
     const dialog = screen.getByRole('alertdialog', { name: 'Changer la clé du tunnel ?' });
-    expect(dialog).toHaveTextContent('ne joignent plus ce poste');
+    expect(dialog).toHaveTextContent('perdront l’accès à ce poste');
     expect(callsOf('phone_rotate_key')).toHaveLength(0);
     await userEvent.click(within(dialog).getByRole('button', { name: 'Changer la clé' }));
     expect(callsOf('phone_rotate_key')).toHaveLength(1);
@@ -285,7 +282,7 @@ describe('Réglages › Téléphone', () => {
       error: 'Le port UDP 51820 est déjà pris sur cette machine (un autre WireGuard ?) : choisis-en un autre.',
     });
     render(PhonePage);
-    expect(await screen.findByText('Ne démarre pas')).toBeVisible();
+    expect(await screen.findByText('Échec du démarrage')).toBeVisible();
     expect(screen.getByText(/déjà pris sur cette machine/)).toBeVisible();
   });
 
@@ -293,8 +290,10 @@ describe('Réglages › Téléphone', () => {
     setLang('en');
     status = on({ net: net({ cgnat: true }) });
     render(PhonePage);
-    expect(await screen.findByTestId('phone-box-todo')).toHaveTextContent('In the box, forward UDP port 51820 to 192.168.1.20');
-    expect(screen.getByTestId('phone-cgnat')).toHaveTextContent('ask the provider for a dedicated IPv4');
+    expect(await screen.findByTestId('phone-box-todo')).toHaveTextContent(
+      'The router did not open the port. Forward UDP port 51820 to 192.168.1.20',
+    );
+    expect(screen.getByTestId('phone-cgnat')).toHaveTextContent('Ask your provider for a dedicated IPv4');
     expect(screen.getByText(/reaches this computer through a WireGuard tunnel/)).toBeVisible();
   });
 
@@ -320,11 +319,11 @@ describe('Réglages › Téléphone', () => {
     await userEvent.click(await screen.findByRole('button', { name: /Appairer un téléphone/ }));
     const shown = await screen.findByRole('region', { name: 'QR code d’appairage' });
     expect(within(shown).getByTestId('pair-qr-code')).toHaveTextContent('K7Q2-9MXA');
-    expect(within(shown).getByTestId('pair-qr-left')).toHaveTextContent(/Valable encore (9 min|10 min)/);
+    expect(within(shown).getByTestId('pair-qr-left')).toHaveTextContent(/Valable (9 min|10 min)/);
     expect(shown).toHaveTextContent('Le téléphone joindra 203.0.113.7:51820.');
-    expect(shown).toHaveTextContent('ne le photographie pas');
+    expect(shown).toHaveTextContent('ne le partage pas');
     // Its peer waits, said so in the list.
-    await waitFor(() => expect(screen.getByTestId('phone-row')).toHaveTextContent('En attente de son QR code'));
+    await waitFor(() => expect(screen.getByTestId('phone-row')).toHaveTextContent('QR code pas encore scanné'));
     // The phone paired through it: the QR leaves the screen.
     status = on({
       peers: [{ id: 'p9', name: 'Pixel 8', address: '10.77.0.2', device: 'd9', addedAt: 1, sinceHandshake: 1000, pending: false }],

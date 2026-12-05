@@ -233,9 +233,7 @@ describe('the screen « Envoyer sur un serveur »', () => {
     const unpushed = await screen.findByTestId('send-unpushed');
     expect(unpushed).toHaveTextContent('2 commits pas poussés');
     expect(screen.getByText('1 fichier modifié non commité reste sur ce poste.')).toBeInTheDocument();
-    expect(screen.getByTestId('send-not-following')).toHaveTextContent(
-      'les conversations et les agents de ce poste, les comptes, les secrets',
-    );
+    expect(screen.getByTestId('send-not-following')).toHaveTextContent('les conversations, les agents, les comptes et les secrets');
     // « Fait » unticked by default; « Déplacer » chosen.
     expect(screen.getByRole('checkbox', { name: /Fait/ })).not.toBeChecked();
     expect(screen.getByRole('checkbox', { name: /À faire/ })).toBeChecked();
@@ -341,6 +339,6 @@ describe('the project and its tickets', () => {
     const sent = ticket({ sentTo: { server: 's1', name: 'Travail', at: 1 } });
     const s = { autopilot: true, maxParallel: 4 } as never;
     expect(canStart(sent, s, 0, null)).toBe(false);
-    expect(waitLabel(sent, 0, s, 0)).toBe('Envoyé sur Travail : il se lance là-bas.');
+    expect(waitLabel(sent, 0, s, 0)).toBe('Envoyé sur Travail, où il se lance.');
   });
 });

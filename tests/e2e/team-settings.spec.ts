@@ -175,7 +175,7 @@ test('an administrator imposes a setting, the other client sees it greyed with w
   await expect.poll(async () => (await ipc<{ members: number }[]>(page, 'team_list'))[0]?.members, { timeout: 60_000 }).toBe(2);
   // Équipe › Réglages › « Modifier… » (TU-5): the full screen of the team's settings, where a version is proposed.
   const alice = await openTeam(page, { tab: 'Réglages', button: 'Modifier…' });
-  await expect(alice.getByText('L’équipe n’a encore aucun réglage.').first()).toBeVisible();
+  await expect(alice.getByText('Aucun réglage d’équipe.').first()).toBeVisible();
   const propose = alice.getByRole('region', { name: 'Proposer une version' });
   await propose.getByRole('textbox', { name: 'Proposer une version' }).fill(YAML);
   await propose.getByLabel('Tu signes sous le nom').fill('Claire Martin');
@@ -191,7 +191,7 @@ test('an administrator imposes a setting, the other client sees it greyed with w
       `enforced.plugins.${PLUGIN}.port refusé : son auteur le garde hors des fichiers partagés (repo: false). Il ne s’appliquera pas.`,
     ),
   ).toBeVisible();
-  await expect(propose.getByText(/Une signature suffit/)).toBeVisible();
+  await expect(propose.getByText(/Il s’appliquera dès sa publication/)).toBeVisible();
   await propose.getByRole('button', { name: 'Signer et publier' }).click();
   await expect(alice.getByTestId('team-settings-force')).toContainText('Version 1 · signée par Claire Martin', { timeout: 30_000 });
   await expect(alice.getByTestId('team-settings-history')).toContainText('En vigueur');

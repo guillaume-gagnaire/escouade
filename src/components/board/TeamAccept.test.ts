@@ -79,7 +79,7 @@ describe('a teammate’s ticket assigned to me waits for my « Accepter » (ESC-
     const backend = fakeBackend();
     const { container } = show(bobs());
     const band = container.querySelector('[data-team-accept]')!;
-    expect(band).toHaveTextContent('Texte écrit par Bob Durand, et il t’est assigné');
+    expect(band).toHaveTextContent('Écrit par Bob Durand et assigné à toi');
     expect(container.querySelector('[data-team-assignee]')).toHaveTextContent('Assigné à moi par Bob Durand');
     expect(screen.queryByRole('button', { name: 'Lancer' })).toBeNull();
     expect(container).toHaveTextContent('À accepter : rien ne le lance avant');

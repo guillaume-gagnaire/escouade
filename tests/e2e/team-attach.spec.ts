@@ -164,7 +164,7 @@ function ipc<T>(page: Page, cmd: string, args: Record<string, unknown> = {}): Pr
 /** « Projets » of the team's window (TU-5), from its tile in the rail. */
 async function openTeamProjects(page: Page) {
   const dialog = await openTeam(page, { tab: 'Projets' });
-  await expect(dialog.getByText(/La liste des projets de l’équipe, chiffrée/)).toBeVisible();
+  await expect(dialog.getByText(/Les projets partagés par l’équipe/)).toBeVisible();
   return dialog;
 }
 
@@ -268,7 +268,7 @@ test('a project attached pours its tickets of files, and a teammate who clones i
   await page.getByTestId('team-pour-open').click();
   const pour = page.getByRole('dialog', { name: 'Verser à l’équipe' });
   await expect(pour.getByTestId('team-pour-file')).toHaveCount(2);
-  await expect(pour).toContainText('Ce qui reste sur ce poste : les images');
+  await expect(pour).toContainText('Restent ici : les images');
   // The spec page goes with the same gesture, named; nothing of it left before.
   const teamDocs = (data: string, pid: string) =>
     path.join(data, 'projects', pid, 'team-docs', '.escouade', 'spec', 'general', 'accueil.md');
@@ -308,7 +308,7 @@ test('a project attached pours its tickets of files, and a teammate who clones i
   fs.mkdirSync(parent);
   await block.getByRole('textbox', { name: 'Dans le dossier' }).fill(parent);
   await block.getByRole('button', { name: 'Cloner' }).click();
-  await expect(wizard.getByText(/Le projet sera un projet de l’équipe ACME\./)).toBeVisible({ timeout: 60_000 });
+  await expect(wizard.getByText(/, dans l’équipe ACME\./)).toBeVisible({ timeout: 60_000 });
   await wizard.getByRole('button', { name: /^Créer sans l.assistant$/ }).click();
   await expect(wizard).toBeHidden();
   await board(page);

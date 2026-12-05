@@ -142,7 +142,7 @@ function ipc<T>(page: Page, cmd: string, args: Record<string, unknown> = {}): Pr
 async function openTeamProjects(page: Page) {
   // Équipe › Projets (TU-5).
   const dialog = await openTeam(page, { tab: 'Projets' });
-  await expect(dialog.getByText(/La liste des projets de l’équipe, chiffrée/)).toBeVisible();
+  await expect(dialog.getByText(/Les projets partagés par l’équipe/)).toBeVisible();
   return dialog;
 }
 
@@ -178,7 +178,7 @@ test('an administrator lists a project, the other client clones it from the wiza
   await letIn(page, asked.joinWords);
   await expect.poll(async () => (await ipc<{ members: number }[]>(page, 'team_list'))[0]?.members, { timeout: 60_000 }).toBe(2);
   let dialog = await openTeamProjects(page);
-  await expect(dialog.getByText('La liste de l’équipe ne compte encore aucun projet : ajoute le premier.')).toBeVisible();
+  await expect(dialog.getByText('Aucun projet dans l’équipe. Ajoute le premier.')).toBeVisible();
   for (const [name, url, branch] of [
     ['Acme API', API_URL, 'main'],
     ['Site ACME', SITE_URL, ''],
@@ -214,7 +214,7 @@ test('an administrator lists a project, the other client clones it from the wiza
   const here = dialog.getByRole('region', { name: 'Sur ce poste' });
   const site = here.getByRole('article', { name: 'Site ACME' });
   await expect(site).toBeVisible({ timeout: 30_000 });
-  await expect(site).toContainText('Ici « site-local », dans la liste « Site ACME » : ton nom et ton logo restent.');
+  await expect(site).toContainText('Nommé « site-local » ici et « Site ACME » dans l’équipe.');
   await shots(page, 'team-projects-member');
   await site.getByRole('button', { name: 'Rattacher à l’équipe' }).click();
   // The attachment reads the team's list, then matches each project's remotes (a `git` per remote, twice: the match,
@@ -227,14 +227,14 @@ test('an administrator lists a project, the other client clones it from the wiza
   const wizard = page.getByRole('dialog', { name: 'Nouveau projet' });
   const block = wizard.getByRole('region', { name: 'Cloner « Acme API » de l’équipe ACME' });
   await expect(block.getByTestId('clone-repos')).toContainText(API_URL);
-  await expect(block).toContainText('le serveur d’équipe ne donne aucun accès');
+  await expect(block).toContainText('Le clone utilise tes identifiants git');
   const parent = path.join(app.root, 'bob-src');
   fs.mkdirSync(parent);
   await block.getByRole('textbox', { name: 'Dans le dossier' }).fill(parent);
   await expect(block.getByRole('textbox', { name: 'Nom du dossier' })).toHaveValue('acme-api');
   await shots(page, 'team-projects-clone');
   await block.getByRole('button', { name: 'Cloner' }).click();
-  await expect(wizard.getByText(/Cloné dans .*acme-api\. Le projet sera un projet de l’équipe ACME\./)).toBeVisible({ timeout: 60_000 });
+  await expect(wizard.getByText(/Cloné dans .*acme-api, dans l’équipe ACME\./)).toBeVisible({ timeout: 60_000 });
   await expect(wizard.getByText(/Dépôt git détecté · branche main/)).toBeVisible();
   await wizard.getByRole('button', { name: /^Créer sans l.assistant$/ }).click();
   await expect(wizard).toBeHidden();

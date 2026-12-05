@@ -75,15 +75,15 @@ describe('Réglages › Général on a server: its state and its log', () => {
     expect(logs).toHaveTextContent('Les 200 dernières lignes.');
     expect(await within(logs).findByTestId('server-log')).toHaveTextContent('one two');
     expect(backend.called('server_logs')[0]?.args).toEqual({ lines: 200 });
-    await userEvent.click(within(logs).getByRole('button', { name: 'Plus de lignes' }));
+    await userEvent.click(within(logs).getByRole('button', { name: 'Afficher plus' }));
     await vi.waitFor(() => expect(within(logs).getByTestId('server-log')).toHaveTextContent('older one two'));
     expect(backend.called('server_logs').at(-1)?.args).toEqual({ lines: 1000 });
-    expect(within(logs).queryByRole('button', { name: 'Plus de lignes' })).toBeNull();
-    await userEvent.click(within(logs).getByRole('button', { name: 'Copier' }));
+    expect(within(logs).queryByRole('button', { name: 'Afficher plus' })).toBeNull();
+    await userEvent.click(within(logs).getByRole('button', { name: 'Copier le journal' }));
     expect(write).toHaveBeenCalledWith('older\none\ntwo');
 
     // « Voir » goes to Appareils.
-    await userEvent.click(within(state).getByRole('button', { name: 'Voir' }));
+    await userEvent.click(within(state).getByRole('button', { name: 'Voir les appareils' }));
     expect(app.modal).toEqual({ kind: 'settings', page: 'devices' });
   });
 
@@ -103,7 +103,9 @@ describe('Réglages › Général on a server: its state and its log', () => {
     expect(state).toHaveTextContent('1 appareil appairé');
     const logs = screen.getByTestId('server-logs');
     await vi.waitFor(() =>
-      expect(within(logs).getByRole('alert')).toHaveTextContent('Journal illisible : Error: Seul un poste appairé administre le serveur'),
+      expect(within(logs).getByRole('alert')).toHaveTextContent(
+        'Impossible de lire le journal : Error: Seul un poste appairé administre le serveur',
+      ),
     );
     cleanup();
     fakeBackend({ server_overview: () => OVERVIEW, server_logs: () => ({ lines: [], more: false }), server_update_state: () => null });

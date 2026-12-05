@@ -75,7 +75,7 @@ describe('the team’s settings on a member’s device (TS-13)', () => {
     const imposed = screen.getByRole('region', { name: 'Ce que l’équipe impose' });
     expect(within(imposed).getByText('permissions.modes')).toBeInTheDocument();
     expect(within(imposed).getByText('Pas de mode auto.')).toBeInTheDocument();
-    expect(screen.getByText(/Quorum : deux administrateurs/)).toBeInTheDocument();
+    expect(screen.getByText(/Deux administrateurs doivent signer/)).toBeInTheDocument();
     await waitFor(() => expect(backend.called('team_settings_seen')[0]?.args).toEqual({ team: 'acme', number: 2 }));
     // The history: each version, its status, its change.
     const history = screen.getByTestId('team-settings-history');

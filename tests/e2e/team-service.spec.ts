@@ -187,7 +187,7 @@ test('an administrator enrolls a machine of the team, it takes a ticket, and its
   // The machine types it (as `escouade-server team pair` does); the PAKE runs while Alice's window steps it.
   const asked = await ipc<{ joinWords: string[]; joined: boolean }>(machine, 'team_pair_join', { server: host, code, name: 'ACME' });
   expect(asked.joined).toBe(false);
-  await expect(alice.getByText(/La machine a reçu son invitation/)).toBeVisible({ timeout: 30_000 });
+  await expect(alice.getByText(/Compare les six mots affichés par la machine/)).toBeVisible({ timeout: 30_000 });
   await letIn(alice, asked.joinWords);
   await expect
     .poll(async () => (await ipc<{ joined: boolean; role: string }[]>(machine, 'team_list'))[0], { timeout: 60_000 })
@@ -202,7 +202,7 @@ test('an administrator enrolls a machine of the team, it takes a ticket, and its
   const ranked = alice.getByRole('region', { name: 'ACME' }).getByRole('group', { name: 'Machines de l’équipe' });
   await expect(ranked.getByTestId('team-machine')).toHaveCount(1);
   await expect(alice.getByRole('region', { name: 'ACME' })).toContainText('1 membre');
-  await expect(ranked).toContainText('Elle ne signe jamais');
+  await expect(ranked).toContainText('ni signer de plugin');
   await shoot(alice, 'equipe-machines', alice.getByRole('region', { name: 'ACME' }));
   await alice.keyboard.press('Escape');
   await alice.keyboard.press('Escape');

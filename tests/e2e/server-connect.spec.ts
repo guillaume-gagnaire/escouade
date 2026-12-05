@@ -59,8 +59,8 @@ test('connects to a server through an SSH tunnel: pairing, an agent, a cut and b
   await dialog.getByRole('button', { name: /^Se connecter/ }).click();
   const problem = dialog.getByRole('alertdialog');
   await expect(problem).toContainText('Clé d’hôte inconnue', { timeout: 30_000 });
-  await expect(problem).toContainText('connecte-toi une fois par ssh labo-inconnu');
-  await expect(problem).toContainText('Rien n’a été changé sur ce poste ni sur le serveur.');
+  await expect(problem).toContainText('Connecte-toi une fois avec ssh labo-inconnu');
+  await expect(problem).toContainText('Rien n’a changé sur ce poste ni sur le serveur.');
   await shot(page, 'cle-inconnue');
   const runs = fs.readFileSync(path.join(ssh.dir, 'runs.log'), 'utf8');
   expect(runs).toContain('StrictHostKeyChecking=yes');
@@ -77,7 +77,7 @@ test('connects to a server through an SSH tunnel: pairing, an agent, a cut and b
   await code.getByRole('textbox').first().click();
   await page.keyboard.type('ZZZZZZZZ');
   await dialog.getByRole('button', { name: /^Appairer/ }).click();
-  await expect(dialog.getByRole('alert')).toHaveText('Ce code n’est pas le bon.');
+  await expect(dialog.getByRole('alert')).toHaveText('Code incorrect. Vérifie-le et réessaie.');
   // « Le lancer d'ici par SSH »: `escouade-server pair` run through the same host, its code filled in.
   await dialog.getByTestId('pair-over-ssh').click();
   await expect(code.getByRole('textbox').last()).not.toHaveValue('', { timeout: 30_000 });
@@ -127,7 +127,7 @@ test('connects to a server through an SSH tunnel: pairing, an agent, a cut and b
   await expect(band).toContainText('Les agents continuent sur le serveur');
   await expect(page.getByTestId('title-machine')).toContainText('reconnexion');
   await expect(page.getByTestId('status-tunnel')).toContainText('reconnexion');
-  const composer = page.getByPlaceholder('Envoi suspendu jusqu’à la reprise ; ton brouillon est gardé.');
+  const composer = page.getByPlaceholder('Envoi en pause jusqu’à la reconnexion. Ton brouillon est gardé.');
   await expect(composer).toBeVisible();
   await composer.fill('Encore');
   await expect(page.getByRole('button', { name: /^Envoyer/ })).toBeDisabled();
@@ -166,7 +166,7 @@ test('connects to a server through an SSH tunnel: pairing, an agent, a cut and b
   const again = await openSettingsPage(page, 'Serveurs');
   const row = again.getByTestId('server-row');
   await expect(row).toContainText('Travail');
-  await expect(row).toContainText('Jeton révoqué', { timeout: 15_000 });
+  await expect(row).toContainText('Accès révoqué', { timeout: 15_000 });
   await shot(page, 'etats');
 });
 

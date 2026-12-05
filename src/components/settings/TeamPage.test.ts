@@ -22,11 +22,7 @@ describe('TeamPage', () => {
     const field = screen.getByRole('textbox', { name: 'Ton nom dans ce projet' });
     await vi.waitFor(() => expect(field).toHaveAttribute('placeholder', 'Bob (dépôt)'));
     expect(field).toHaveValue('');
-    expect(
-      screen.getByText(
-        'Vide : Bob (dépôt), repris de git (git config user.name de ce dépôt). Gardé sur ce poste, jamais dans .escouade.yml.',
-      ),
-    ).toBeInTheDocument();
+    expect(screen.getByText('Vide : Bob (dépôt), repris de git config user.name.')).toBeInTheDocument();
   });
 
   it('chooses the project’s « Chef d’escouade » among its agents, none by default (ESC-423)', async () => {
@@ -62,8 +58,6 @@ describe('TeamPage', () => {
     const field = screen.getByRole('textbox', { name: 'Ton nom dans ce projet' });
     await new Promise((r) => setTimeout(r, 20));
     expect(field).toHaveAttribute('placeholder', 'Robert');
-    expect(
-      screen.getByText('Vide : celui de Réglages › Général (Robert). Gardé sur ce poste, jamais dans .escouade.yml.'),
-    ).toBeInTheDocument();
+    expect(screen.getByText('Vide : celui de Réglages › Général (Robert).')).toBeInTheDocument();
   });
 });

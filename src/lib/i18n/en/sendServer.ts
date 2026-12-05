@@ -13,9 +13,9 @@ export default defineZone('sendServer', {
     title: 'The repository',
     clone: '{name} clones {origin} on {branch}, with its own keys.',
     bundle: 'This repository has no origin: it goes as a git bundle through the tunnel ({max} MB at most).',
-    multi: 'A project of several repositories can’t be sent yet: send each repository on its own.',
-    ahead: '{count} commit not pushed: the server won’t have it.',
-    aheadMany: '{count} commits not pushed: the server won’t have them.',
+    multi: 'Projects with several repositories can’t be sent yet. Send each repository on its own.',
+    ahead: '{count} commit not pushed: push it so the server has it.',
+    aheadMany: '{count} commits not pushed: push them so the server has them.',
     unpublished: 'The branch {branch} isn’t on origin: the server takes the default branch.',
     dirty: '{count} changed file not committed stays on this computer.',
     dirtyMany: '{count} changed files not committed stay on this computer.',
@@ -25,7 +25,7 @@ export default defineZone('sendServer', {
   },
   board: {
     title: 'The Kanban',
-    lead: 'It goes through the server’s API, never through files of the repository. The tickets are yours there: the server’s autopilot runs them.',
+    lead: 'The tickets go to the server, where its autopilot runs them.',
     todo: 'To do',
     doing: 'In progress (arrive stopped)',
     review: 'To test',
@@ -46,9 +46,8 @@ export default defineZone('sendServer', {
     copyHint: 'The tickets stay on this computer too, as before.',
     none: 'No ticket',
   },
-  follows:
-    'Also follow: .escouade.yml, the spec and the decisions (in git); the name, the colour, the harness and the model, the parts, “Private project”.',
-  notFollowing: 'Don’t follow: this computer’s conversations and agents, the accounts, the secrets.',
+  follows: 'Also sent: .escouade.yml, the spec, the decisions, the name, the colour, the harness, the model and the parts.',
+  notFollowing: 'Stay here: conversations, agents, accounts and secrets.',
   already: {
     title: 'Already on {server}',
     lead: '{server} has this project already, in {path}.',

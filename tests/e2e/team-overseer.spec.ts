@@ -217,7 +217,7 @@ test('the team’s Overseer launches on the machine what is entrusted to it, and
   await machines.getByRole('button', { name: 'Inscrire une machine de l’équipe' }).click();
   const code = (await alice.getByTestId('machine-code').textContent())!.trim();
   const asked = await ipc<{ joinWords: string[] }>(machine, 'team_pair_join', { server: host, code, name: 'ACME' });
-  await expect(alice.getByText(/La machine a reçu son invitation/)).toBeVisible({ timeout: 30_000 });
+  await expect(alice.getByText(/Compare les six mots affichés par la machine/)).toBeVisible({ timeout: 30_000 });
   await letIn(alice, asked.joinWords);
   await expect
     .poll(async () => (await ipc<{ joined: boolean; role: string }[]>(machine, 'team_list'))[0], { timeout: 60_000 })

@@ -213,7 +213,7 @@ test('the three cases through a connector, its refusals, its cut and its return,
     // ---------- the connector cut: « Coupé depuis », the agent refused at once, the box ----------
     await connector.stop();
     await expect(row).toHaveAttribute('data-state', 'down', { timeout: 60_000 });
-    await expect(row.getByTestId('connector-state')).toContainText('Coupé depuis');
+    await expect(row.getByTestId('connector-state')).toContainText('Déconnecté depuis');
     await page.keyboard.press('Escape');
     const t0 = Date.now();
     expect(await run(`node probe.mjs ${acme.rules.git.replace(':', ' ')}`, 1)).toMatch(/injoignable depuis/);

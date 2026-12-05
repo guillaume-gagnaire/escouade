@@ -21,7 +21,7 @@ export default defineZone('teamOverseer', {
     on: 'Switch on the team’s Overseer',
     off: 'Switch off',
     adminOnly: 'Only an administrator switches it on or off.',
-    noMachine: 'No machine in the team: pair one to run the Overseer on it.',
+    noMachine: 'No machine in the team. Enroll one to run the Overseer on it.',
   },
   role: {
     admin: 'administrator',
@@ -31,11 +31,11 @@ export default defineZone('teamOverseer', {
   },
   thread: {
     title: 'The thread',
-    empty: 'Nobody has written to the team’s Overseer yet.',
+    empty: 'No messages. Write to the team’s Overseer below.',
     revoked: 'device removed from the team: ignored',
     refused: {
-      one: '{count} entry refused: a bad signature or a writer without the right.',
-      other: '{count} entries refused: a bad signature or a writer without the right.',
+      one: '{count} entry refused (invalid signature or rights).',
+      other: '{count} entries refused (invalid signature or rights).',
     },
   },
   event: {
@@ -57,21 +57,21 @@ export default defineZone('teamOverseer', {
   },
   directives: {
     title: 'Instructions in force',
-    none: 'No instruction: what goes out waits for an administrator’s instruction.',
+    none: 'No instructions. Actions outside the project wait for an administrator’s approval.',
     by: '{author}, on {at}',
-    void: 'no longer an administrator: no longer holds',
+    void: 'its author is no longer an administrator',
     withdraw: 'Withdraw',
     gone: { one: '{count} instruction withdrawn', other: '{count} instructions withdrawn' },
     withdrawnBy: 'From {author}, withdrawn by {by}',
-    rule: 'Only an administrator gives a durable instruction, and it holds only while they are one.',
+    rule: 'Only an administrator gives a durable instruction.',
   },
   composer: {
     label: 'Message to the team’s Overseer',
     placeholder: 'Ask the team’s Overseer something…',
     by: 'Signed',
     send: 'Send',
-    hintAdmin: 'You are an administrator: “you may merge on api” becomes a durable instruction.',
-    hintMember: 'It does what your rights allow, once. A durable instruction comes from an administrator.',
-    reader: 'You read the thread: only members and administrators write in it.',
+    hintAdmin: 'A permission like “you may merge on api” becomes a durable instruction.',
+    hintMember: 'Your request applies once, within your rights.',
+    reader: 'Read only: only members write here.',
   },
 });

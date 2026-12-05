@@ -147,13 +147,13 @@ test('Réglages › Téléphone turns the tunnel on, says the box to open and th
   await expect(dialog.getByText('API dans le tunnel : ws://10.77.0.1/remote')).toBeVisible();
 
   // The box could not open it: the gesture said, with the machine's address; the CGNAT and its ways out.
-  await expect(dialog.getByTestId('phone-box-todo')).toContainText(`redirige le port UDP ${UDP} vers 192.168.1.20`, {
+  await expect(dialog.getByTestId('phone-box-todo')).toContainText(`Redirige le port UDP ${UDP} vers 192.168.1.20`, {
     timeout: 20_000,
   });
   await expect(dialog.getByText(/NAT-PMP est coupé dans la box/)).toBeVisible();
   await expect(dialog.getByTestId('phone-cgnat')).toContainText('CGNAT');
   await expect(dialog.getByTestId('phone-public')).toHaveText('203.0.113.7');
-  await expect(dialog.getByText(/Aucun téléphone appairé/)).toBeVisible();
+  await expect(dialog.getByText(/Aucun téléphone\. Appaire-en un/)).toBeVisible();
 
   // Out of the tunnel, nothing: no answer to a datagram that is not WireGuard, no TCP port.
   expect(await answers(UDP)).toBe(false);
@@ -175,7 +175,7 @@ test('Réglages › Téléphone says who STUN asks and when, and STUN turned off
   const dialog = await openSettingsPage(page, 'Téléphone');
   const sw = dialog.getByRole('switch', { name: 'Demander l’adresse publique à STUN' });
   await expect(sw).toHaveAttribute('aria-checked', 'true');
-  await expect(dialog.getByText(/toutes les 5 minutes, ce poste demande son adresse publique à stun\.cloudflare\.com/)).toBeVisible();
+  await expect(dialog.getByText(/Toutes les 5 minutes, ce poste demande son adresse publique à stun\.cloudflare\.com/)).toBeVisible();
   await sw.click();
   await expect(sw).toHaveAttribute('aria-checked', 'false');
   // The switch turns at once; its change is over when it can be turned again.
@@ -195,7 +195,7 @@ test('Réglages › Téléphone says who STUN asks and when, and STUN turned off
   await expect(dialog.getByTestId('phone-state')).toContainText(`Prêt sur le port UDP ${UDP}`);
   // The box is still asked (it says the machine's address to redirect), STUN never.
   await expect(dialog.getByTestId('phone-box-todo')).toContainText(`vers 192.168.1.20`, { timeout: 20_000 });
-  await dialog.getByRole('button', { name: 'Revoir le réseau' }).click();
+  await dialog.getByRole('button', { name: 'Vérifier le réseau' }).click();
   await expect(dialog.getByTestId('phone-public')).not.toHaveText('203.0.113.7');
   expect(stunAsked).toBe(0);
   // Kept in phone.json.
@@ -237,8 +237,8 @@ test('« Retirer » a phone revokes the device it was paired as, and says so', a
   const dialog = await openSettingsPage(page, 'Téléphone');
   const row = dialog.getByTestId('phone-row').filter({ hasText: 'Pixel 8' });
   await row.getByRole('button', { name: 'Retirer' }).click();
-  await expect(page.getByText('Pixel 8 retiré et son accès révoqué')).toBeVisible();
-  await expect(dialog.getByText(/Aucun téléphone appairé/)).toBeVisible();
+  await expect(page.getByText('Pixel 8 retiré')).toBeVisible();
+  await expect(dialog.getByText(/Aucun téléphone. Appaire-en un/)).toBeVisible();
   // Its device revoked, signed by the window; the other one kept.
   const devices = JSON.parse(fs.readFileSync(path.join(app.data, 'remote-devices.json'), 'utf8')) as { id: string }[];
   expect(devices.map((d) => d.id)).toEqual(['dev-pc']);
@@ -292,10 +292,10 @@ test('« Appairer un téléphone » shows its QR code ten minutes with its code,
   await expect(shown).toBeVisible();
   await expect(shown.locator('.code-img svg')).toBeVisible();
   await expect(shown.getByTestId('pair-qr-code')).toHaveText(/^[A-Z2-9]{4}-[A-Z2-9]{4}$/);
-  await expect(shown.getByTestId('pair-qr-left')).toContainText(/Valable encore (9|10) min/);
+  await expect(shown.getByTestId('pair-qr-left')).toContainText(/Valable (9|10) min/);
   await expect(shown).toContainText(`Le téléphone joindra 203.0.113.7:${UDP}.`);
   // Its peer waits for it, said so; the code waits ten minutes.
-  await expect(dialog.getByTestId('phone-row')).toContainText('En attente de son QR code');
+  await expect(dialog.getByTestId('phone-row')).toContainText('QR code pas encore scanné');
   const waiting = JSON.parse(fs.readFileSync(path.join(app.data, 'remote-pairing.json'), 'utf8')) as {
     expiresAt: number;
     scope: string;

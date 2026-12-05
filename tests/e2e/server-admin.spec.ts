@@ -64,9 +64,9 @@ test('the server without a terminal: its state, its log, a code, a device paired
   const devices = await openSettingsPage(page, 'Appareils');
   await devices.getByRole('button', { name: 'Créer un code' }).click();
   const ask = devices.getByRole('alertdialog', { name: 'Créer un code d’appairage ?' });
-  await expect(ask).toContainText('Il remplace le code qui attend.');
+  await expect(ask).toContainText('Il remplace le code en attente.');
   await shot(page, 'serveur-code-confirmer');
-  await ask.getByRole('button', { name: 'Créer' }).click();
+  await ask.getByRole('button', { name: 'Créer le code' }).click();
   const shown = devices.getByTestId('device-code');
   await expect(shown).toContainText(/Code : [A-Z2-9]{4}-?[A-Z2-9]{4} · valable jusqu’à/, { timeout: 30_000 });
   const typed = /([A-Z2-9]{4}-?[A-Z2-9]{4})/.exec((await shown.textContent()) ?? '')?.[1];
@@ -98,7 +98,7 @@ test('the server without a terminal: its state, its log, a code, a device paired
   expect(lines).toContain('"name":"Tablette"');
   expect(lines).not.toContain(typed!);
   const later = await openSettingsPage(page, 'Général');
-  await later.getByTestId('server-logs').getByRole('button', { name: 'Rafraîchir' }).click();
+  await later.getByTestId('server-logs').getByRole('button', { name: 'Actualiser' }).click();
   await expect(later.getByTestId('server-log')).toContainText('server admin: revoke', { timeout: 30_000 });
   await later.getByTestId('server-logs').scrollIntoViewIfNeeded();
   await shot(page, 'serveur-journal');

@@ -1,8 +1,8 @@
 <script lang="ts">
   // The requests of this device's invitations (SR2-08): no one comes in on a link alone. Each request shows six words
   // drawn from the invitee's signed KeyPackage; the person who invites compares them with the invitee's screen, by
-  // voice or face to face, then says « Les mots sont les mêmes » (the request is admitted, with the words shown) or
-  // « Les mots diffèrent » (refused, the invitation cancelled, the administrators told).
+  // voice or face to face, then says « Mots identiques » (the request is admitted, with the words shown) or
+  // « Mots différents » (refused, the invitation cancelled, the administrators told).
   import { t } from '../../lib/i18n';
   import { errorText, teams, teamsApi, type AdmissionView, type TeamView } from '../../lib/teams.svelte';
   import SixWords from './SixWords.svelte';

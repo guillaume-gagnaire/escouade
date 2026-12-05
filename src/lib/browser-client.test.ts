@@ -304,7 +304,7 @@ describe('the browser’s page as a client', () => {
     ws.onopen?.();
     ws.json({ t: 'refused', code: 'challenge', error: 'late' });
     ws.close(1008, 'challenge');
-    expect(m.connection.reason).toContain('défi');
+    expect(m.connection.reason).toContain('trop lente');
     expect(m.client.browserClient.screen).toBe('none');
     expect(await m.store.get()).not.toBeNull();
     // A new connection, a new challenge.

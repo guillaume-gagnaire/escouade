@@ -57,7 +57,7 @@ Chaque équipe a sa carte dans la fenêtre des équipes :
 
 - **Empreinte de l’équipe** : six mots, les mêmes chez chaque membre. Compare-les de vive voix si tu veux en être sûr.
 - **Tête de l’équipe** : les six mots de son état actuel, les mêmes chez un membre à jour.
-- **La clé de séquestre**, si l’équipe en a une : « Cette équipe a une clé de séquestre : l’organisation peut lire son contenu. », avec son détenteur.
+- **La clé de séquestre**, si l’équipe en a une : « L’organisation peut lire le contenu de cette équipe », avec son détenteur.
 - **Les clés de cet appareil dans un fichier**, quand le trousseau du système les a refusées (toujours sous Linux).
 - Pour un administrateur : « Inviter… », les invitations ouvertes, utilisées ou expirées, et le rappel de nommer un second administrateur.
 - « Projets de l’équipe », « Réglages de l’équipe », « Relire » et « Retirer de cet appareil ».
@@ -78,7 +78,7 @@ Un simple membre n’a pas de clé de secours à garder.
 
 - **Sur ce poste** : les projets de la liste dont un dépôt est déjà cloné ici, reconnus à l’adresse de leur dépôt. « Rattacher à l’équipe » en fait un projet de l’équipe, sans nouveau clone : ce que l’équipe impose et recommande vaut alors pour lui. Ton nom et ton logo restent.
 - **À cloner** : les autres, chacun avec ses adresses entières, sa branche et qui y a accès. « Cloner » ouvre l’assistant « Nouveau projet » sur le clone. **Vérifie les adresses avant de cloner.** Le clone passe par tes comptes sur l’hébergeur de code (tes identifiants git, tes clés ssh) ; sans accès, l’assistant le dit (« Demande l’accès à acme/api sur GitHub »).
-- Un projet réservé à d’autres membres est marqué « Réservé à d’autres membres de l’équipe ».
+- Un projet réservé à d’autres membres est marqué « Réservé à certains membres ».
 - Un administrateur ajoute, modifie et retire les projets de la liste. Seules les adresses `https://` et ssh y entrent.
 
 ## Le Kanban de l’équipe et les tickets d’avant
@@ -96,7 +96,7 @@ Un simple membre n’a pas de clé de secours à garder.
 
 Quand tu ouvres un dépôt dont le `.escouade.yml` porte la clé `team`, une bande le dit en haut de la fenêtre :
 
-- **Tu n’es pas dans cette équipe** : « Ce projet appartient à l’équipe Acme sur team.acme.fr, d’après le dépôt. » « Demander une invitation » ouvre l’écran « Rejoindre une équipe », avec l’adresse du serveur : demande un lien à un administrateur de l’équipe, puis colle-le.
+- **Tu n’es pas dans cette équipe** : « Ce projet appartient à l’équipe Acme sur team.acme.fr. » « Demander une invitation » ouvre l’écran « Rejoindre une équipe », avec l’adresse du serveur : demande un lien à un administrateur de l’équipe, puis colle-le.
 - **Tu en es** : « Rattacher à l’équipe » rattache le projet, comme dans « Projets de l’équipe ».
 - « Ne plus proposer pour ce projet » cache la bande, jusqu’à ce que le fichier nomme une autre équipe.
 
@@ -126,7 +126,7 @@ Une bande, en haut de la fenêtre, dit chaque nouvelle version (« L’équipe 
 
 Si le serveur montre deux versions de l’équipe, revient en arrière ou change ce que ton appareil avait déjà lu, la carte de l’équipe dit « Le serveur montre deux versions de l’équipe : contacte un administrateur. », et pourquoi. Ton appareil cesse alors de lire l’équipe et de lui envoyer quoi que ce soit.
 
-- Compare avec un administrateur les six mots de la tête : s’ils diffèrent, le serveur ment à l’un de vous.
+- Compare les six mots de la tête avec un administrateur. S’ils diffèrent, le serveur ment à l’un de vous.
 - « Réessayer » relit : une lecture qui passe lève l’alerte.
 - « Retirer l’équipe de cet appareil » efface son état et ses clés de ce poste.
 

@@ -630,7 +630,7 @@ describe('TicketCard of a ticket that comes after others', () => {
     expect(backend.called('team_cost_notice')).toEqual([{ cmd: 'team_cost_notice', args: { project: 'p1' } }]);
     expect(app.modal).toMatchObject({
       kind: 'confirm',
-      body: 'Le projet api a dépensé 92 % de son budget du mois. Le lancer quand même ?',
+      body: 'Le projet api a dépensé 92 % de son budget du mois. Le lancer quand même ?',
       confirm: 'Lancer quand même',
     });
     expect(backend.called('ticket_start')).toEqual([]);

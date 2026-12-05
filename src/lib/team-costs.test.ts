@@ -102,7 +102,7 @@ describe('the costs of a team (TS-16)', () => {
     const v = costsView();
     expect(grainLine(v)).toBe('L’équipe ACME voit les totaux par projet : les tiens partent sans ton nom.');
     const member = { ...v, rules: { ...v.rules, byMember: true } };
-    expect(grainLine(member)).toContain('tes totaux partent sans ton nom tant que tu n’as pas lu l’écran');
+    expect(grainLine(member)).toContain('Tes totaux restent anonymes jusqu’à ce que tu l’aies lu');
     expect(grainLine({ ...member, told: true })).toBe(
       'L’équipe ACME voit les totaux par membre : ses administrateurs voient tes totaux par jour, à ton nom.',
     );
@@ -111,9 +111,9 @@ describe('the costs of a team (TS-16)', () => {
   it('asks before a start in a project near or beyond its budget', () => {
     expect(noticeLine(null)).toBeNull();
     const text = 'Le projet api a dépensé 92 % de son budget du mois';
-    expect(noticeLine({ text, pct: 92, over: false, stops: false, team: 'ACME' })).toBe(`${text}. Le lancer quand même ?`);
+    expect(noticeLine({ text, pct: 92, over: false, stops: false, team: 'ACME' })).toBe(`${text}. Le lancer quand même ?`);
     expect(noticeLine({ text, pct: 104, over: true, stops: true, team: 'ACME' })).toBe(
-      `${text} : le pilote auto de ce projet est arrêté par l’équipe ACME. Le lancer quand même ?`,
+      `${text} : l’équipe ACME a arrêté le pilote auto de ce projet. Lancer quand même ?`,
     );
   });
 

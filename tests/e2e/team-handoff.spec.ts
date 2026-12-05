@@ -265,9 +265,7 @@ async function passToBob(app: App, title: string) {
   await expect(dialog.getByTestId('team-handoff-target').filter({ hasText: 'Bob Durand' })).toBeVisible();
   await expect(dialog.getByTestId('team-handoff-patch')).toBeChecked();
   // TS-17b: its session of Claude Code goes with it.
-  await expect(dialog.getByTestId('team-handoff-session')).toContainText(
-    'Sa session de Claude Code part avec lui, chiffrée ; s’il ne peut pas la reprendre, il repart avec la passation.',
-  );
+  await expect(dialog.getByTestId('team-handoff-session')).toContainText('Sa session Claude Code part avec lui, chiffrée.');
   await shoot(alice, 'equipe-passer-agent', dialog);
   // Nothing pushed before the gesture.
   expect(git(origin, 'branch', '--list', 'ticket/dem-1')).toBe('');

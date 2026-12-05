@@ -1,7 +1,7 @@
 // The team server (TS-3) on the real app, against a real `escouade-team-server` started by the test: Alice creates a
 // team (its 24 words noted, three typed back), invites; Bob, a second client on a data folder of his own, joins by the
 // link (he checks the team's six words) and waits, the six words of his request on his screen; Alice's app shows the
-// request with the same six words, and lets him in only on « Les mots sont les mêmes » (SR2-08); Bob sees it. A third
+// request with the same six words, and lets him in only on « Mots identiques » (SR2-08); Bob sees it. A third
 // client's request whose words differ is refused, its invitation cancelled and said so. Then the alarm of a fork as
 // the window shows it. With `ESCOUADE_TEAM_SHOTS=<folder>`, the screens are kept there, dark and light.
 //
@@ -156,7 +156,7 @@ test('a team created, an invitation, a second client that joins and is let in by
   await expect(page.getByRole('dialog', { name: 'L’équipe est prête' })).toBeVisible();
   const six = await sixWords(page);
   expect(six).toHaveLength(6);
-  await expect(page.getByText(/invite un second administrateur/)).toBeVisible();
+  await expect(page.getByText(/Invite un second administrateur/)).toBeVisible();
   await shoot(page, '05-equipe-prete');
 
   // The invitation: 72 h, one use; its link and its QR code.
@@ -167,10 +167,10 @@ test('a team created, an invitation, a second client that joins and is let in by
   await expect(linkField).toHaveValue(new RegExp(`^escouade://team/join/${host.replace(/\./g, '\\.')}/[0-9a-f]{32}#s=`));
   const link = await linkField.inputValue();
   await expect(page.getByRole('img', { name: 'Ou fais scanner ce QR code' }).locator('svg')).toBeVisible();
-  await expect(page.getByText(/Prêt : l’invité peut venir/)).toBeVisible();
+  await expect(page.getByText(/Envoie le lien\. La demande de l’invité apparaîtra ici/)).toBeVisible();
   await shoot(page, '06-invitation');
   expect(link).not.toMatch(/https?:/);
-  await expect(page.getByText(/colle dans Escouade, « Rejoindre par un lien »/)).toBeVisible();
+  await expect(page.getByText(/l’invité le colle dans « Rejoindre par un lien »/)).toBeVisible();
   // The page of a link of before: a fixed text, no script to read what follows the `#`.
   const id = /\/([0-9a-f]{32})#/.exec(link)![1];
   const old = `https://${host}/join/${id}#${link.split('#')[1]}`;
@@ -186,7 +186,7 @@ test('a team created, an invitation, a second client that joins and is let in by
   fs.writeFileSync(path.join(bobData, 'settings.json'), fs.readFileSync(path.join(app.data, 'settings.json')));
   page = await app.restartAs(bobData);
   await openTeams(page);
-  await expect(page.getByText('Cet appareil n’est dans aucune équipe.')).toBeVisible();
+  await expect(page.getByText('Aucune équipe sur cet appareil. Crées-en une ou rejoins-en une.')).toBeVisible();
   await page.getByRole('button', { name: /Rejoindre par un lien/ }).click();
   // The link of before: refused, with the word to ask for a new one; nothing sent.
   await page.getByLabel('Lien d’invitation').fill(old);
@@ -199,7 +199,7 @@ test('a team created, an invitation, a second client that joins and is let in by
   await page.getByLabel('Nom de l’équipe sur cet appareil').fill('ACME');
   await shoot(page, '07-rejoindre');
   await page.getByRole('button', { name: 'Rejoindre', exact: true }).click();
-  await expect(page.getByRole('dialog').getByRole('status')).toContainText('La personne qui t’invite compare tes six mots', {
+  await expect(page.getByRole('dialog').getByRole('status')).toContainText('Lis tes six mots à la personne qui t’invite', {
     timeout: 30_000,
   });
   // The six words of his request (SR2-08), to tell Alice.
@@ -219,8 +219,8 @@ test('a team created, an invitation, a second client that joins and is let in by
   expect(await request.getByRole('group', { name: 'Code de la demande' }).getByRole('listitem').allTextContents()).toEqual(bobWords);
   await expect(card).toContainText('1 membre, ');
   await shoot(page, '08b-demande');
-  // « Les mots sont les mêmes »: Bob is let in; her invitation says it was used.
-  await request.getByRole('button', { name: 'Les mots sont les mêmes' }).click();
+  // « Mots identiques »: Bob is let in; her invitation says it was used.
+  await request.getByRole('button', { name: 'Mots identiques' }).click();
   await expect(request).toBeHidden({ timeout: 30_000 });
   await expect(card.getByText('Utilisée')).toBeVisible({ timeout: 30_000 });
   await expect(card).toContainText('2 membres, ', { timeout: 30_000 });
@@ -294,13 +294,13 @@ test('a team created, an invitation, a second client that joins and is let in by
   const aliceCard = page.getByRole('region', { name: 'ACME' });
   const carolAsks = aliceCard.getByRole('group', { name: 'Demandes d’entrée' });
   await expect(carolAsks).toBeVisible({ timeout: 30_000 });
-  await expect(carolAsks).toContainText('quelqu’un d’autre a le lien');
-  await carolAsks.getByRole('button', { name: 'Les mots diffèrent' }).click();
+  await expect(carolAsks).toContainText('Quelqu’un d’autre a le lien');
+  await carolAsks.getByRole('button', { name: 'Mots différents' }).click();
   await expect(carolAsks).toBeHidden({ timeout: 30_000 });
   // Refused: the invitation cancelled, the administrators told; no one more in the team.
-  await expect(aliceCard.getByText('Annulée : les mots différaient')).toBeVisible();
+  await expect(aliceCard.getByText('Annulée : mots différents')).toBeVisible();
   const told = aliceCard.getByRole('alert', { name: 'Invitations annulées' });
-  await expect(told).toContainText('Personne n’est entré avec');
+  await expect(told).toContainText('Personne n’est entré');
   await expect(told).toContainText('Par cet appareil');
   await expect(aliceCard).toContainText('2 membres, ');
   await shoot(page, '10b-annulee');
@@ -325,7 +325,7 @@ test('a team created, an invitation, a second client that joins and is let in by
   await openTeams(page);
   const alarm = page.getByRole('region', { name: 'ACME' }).getByRole('alert');
   await expect(alarm).toContainText('Le serveur montre deux versions de l’équipe : contacte un administrateur.');
-  await expect(alarm).toContainText('ni invitation');
+  await expect(alarm).toContainText('ne lit et n’envoie plus rien à l’équipe');
   await expect(page.getByRole('button', { name: 'Inviter…' })).toHaveCount(0);
   await shoot(page, '14-alerte-fourche');
   await forget(page);

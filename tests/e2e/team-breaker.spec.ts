@@ -202,8 +202,8 @@ test('an administrator cuts a harness: the other client’s agent stops between 
   await shots(alice, 'team-breaker-form');
   await form.getByRole('button', { name: 'Continuer' }).click();
   const confirm = screen.getByTestId('breaker-confirm');
-  await expect(confirm).toContainText('Plus aucun agent des projets de l’équipe ne démarre sur Claude Code');
-  await expect(confirm).toContainText('Sur 1 poste en ligne, dans la seconde');
+  await expect(confirm).toContainText('Les agents de l’équipe sur Claude Code');
+  await expect(confirm).toContainText('Sur 1 poste en ligne tout de suite');
   await shots(alice, 'team-breaker-confirm');
   await confirm.getByRole('button', { name: 'Couper' }).click();
   const active = screen.getByTestId('breaker-active');
@@ -250,8 +250,8 @@ test('an administrator cuts a harness: the other client’s agent stops between 
   await form2.getByRole('textbox', { name: 'Signé par' }).fill('Claire Martin');
   await form2.getByRole('button', { name: 'Continuer' }).click();
   const confirm2 = screen.getByTestId('breaker-confirm');
-  await expect(confirm2).toContainText('L’Overseer d’équipe s’arrête seul');
-  await expect(confirm2).toContainText('Les agents des membres ne sont pas touchés');
+  await expect(confirm2).toContainText('L’Overseer d’équipe s’arrête tout de suite');
+  await expect(confirm2).toContainText('Ceux des membres continuent');
   await shots(alice, 'team-breaker-overseer-confirm');
   await confirm2.getByRole('button', { name: 'Couper' }).click();
   await expect(screen.getByTestId('breaker-active')).toContainText('consigne mal donnée');

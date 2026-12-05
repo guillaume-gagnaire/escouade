@@ -4,10 +4,8 @@ import { defineZone } from '../types';
 export default defineZone('teamCosts', {
   open: 'Costs',
   title: 'Costs and quotas',
-  leadAdmin:
-    'The totals of each device of the team, by day: encrypted by the administrators’ key, the team server reads none of them. Never a prompt, a reply, a file or a turn.',
-  leadMember:
-    'Your own totals, by day, and the total of each project: the other members’ totals are encrypted for the administrators alone.',
+  leadAdmin: 'Daily totals for each device in the team, readable by administrators only.',
+  leadMember: 'Your daily totals and each project’s.',
   loading: 'Reading the costs…',
   empty: 'No turn on a project of the team over this period.',
   period: {
@@ -42,11 +40,11 @@ export default defineZone('teamCosts', {
   plan: {
     only: 'API equivalent',
     some: 'partly an API equivalent',
-    hint: 'A Claude Max or ChatGPT Pro account has no cost per turn: this is the quota it used, counted at the API’s price.',
+    hint: 'For a subscription (Claude Max, ChatGPT Pro), the quota used is counted at the API’s price.',
   },
   budgets: {
     title: 'Budgets for the month',
-    none: 'The team set no budget: an administrator writes them in the team’s file (costs.budgets).',
+    none: 'No budgets. An administrator can set them in the team’s settings (costs.budgets).',
     stop: 'Beyond a budget, the autopilot stops (imposed by the team).',
     spent: '{spent} of {budget}',
   },
@@ -55,13 +53,13 @@ export default defineZone('teamCosts', {
     team: 'The whole team',
   },
   key: {
-    none: 'No administrator drew the key of the costs yet: your totals wait on this device.',
-    stale: 'The key of the costs waits to be changed (an administrator left): your totals wait on this device.',
+    none: 'Waiting for an administrator’s costs key. Your totals stay on this device.',
+    stale: 'An administrator left: the costs key must be changed. Your totals stay on this device.',
     epoch: 'Administrators’ key no. {epoch}',
   },
   mine: {
     title: 'What goes up of you',
-    lead: 'Your totals by day, never your work: the tokens, the estimated cost, the highest quota and the total of each ticket, once an hour.',
+    lead: 'Once an hour, your daily totals: tokens, estimated cost, quota and total per ticket.',
     pending: {
       one: '{count} day waits to be sent.',
       other: '{count} days wait to be sent.',
@@ -74,19 +72,19 @@ export default defineZone('teamCosts', {
   grain: {
     project: 'The team {team} sees the totals by project: yours go without your name.',
     member: 'The team {team} sees the totals by member: its administrators see your totals by day, under your name.',
-    memberUntold: 'The team {team} chose to see the totals by member: yours go without your name until you read the screen that says so.',
+    memberUntold: 'The team {team} sees totals by member. Yours stay anonymous until you’ve read this.',
   },
   told: {
     title: 'Your team sees your totals by day',
-    body: 'The team {team} switched to “by member”: its administrators now see, under your name, your totals by day (tokens, estimated cost, highest quota, total of each ticket).',
-    never: 'Never your work: no prompt, no reply, no file name, no turn goes.',
-    where: 'You can see what goes up of you at any time in Team › Costs.',
+    body: 'The team {team}’s administrators now see your daily totals under your name: tokens, estimated cost, quota, total per ticket.',
+    never: 'Never a prompt, a reply or a file name.',
+    where: 'What is sent shows in Team › Costs.',
     ok: 'Got it',
     see: 'See what goes up',
   },
   notice: {
     launchBody: '{text}. Launch it anyway?',
-    launchStops: '{text}: the autopilot of this project is stopped by the team {team}. Launch it anyway?',
+    launchStops: '{text}: the team {team} stopped this project’s autopilot. Launch anyway?',
     stopped: 'Autopilot stopped: {text}.',
   },
 });

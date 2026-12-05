@@ -6,12 +6,10 @@ import type { Tree } from '../types';
 export default {
   open: 'Coûts',
   title: 'Coûts et quotas',
-  leadAdmin:
-    'Les totaux de chaque poste de l’équipe, par jour : chiffrés par la clé des administrateurs, le serveur d’équipe n’en lit rien. Jamais un prompt, une réponse, un fichier ni un tour.',
-  leadMember:
-    'Tes propres totaux, par jour, et le total de chaque projet : les totaux des autres membres sont chiffrés pour les seuls administrateurs.',
+  leadAdmin: 'Les totaux par jour de chaque poste de l’équipe, lisibles par les seuls administrateurs.',
+  leadMember: 'Tes totaux par jour et ceux de chaque projet.',
   loading: 'Lecture des coûts…',
-  empty: 'Aucun tour sur un projet de l’équipe pour cette période.',
+  empty: 'Aucune activité sur les projets de l’équipe pour cette période.',
   period: {
     label: 'Période',
     week: 'Semaine',
@@ -44,11 +42,11 @@ export default {
   plan: {
     only: 'équivalent API',
     some: 'en partie un équivalent API',
-    hint: 'Un compte Claude Max ou ChatGPT Pro n’a pas de coût par tour : c’est son quota consommé, compté au prix de l’API.',
+    hint: 'Pour un abonnement (Claude Max, ChatGPT Pro), le quota consommé est compté au prix de l’API.',
   },
   budgets: {
     title: 'Budgets du mois',
-    none: 'L’équipe n’a pas fixé de budget : un administrateur les écrit dans le fichier de l’équipe (costs.budgets).',
+    none: 'Aucun budget. Un administrateur peut en fixer dans les réglages de l’équipe (costs.budgets).',
     stop: 'Au-delà d’un budget, le pilote auto s’arrête (imposé par l’équipe).',
     spent: '{spent} sur {budget}',
   },
@@ -57,13 +55,13 @@ export default {
     team: 'Toute l’équipe',
   },
   key: {
-    none: 'Aucun administrateur n’a encore tiré la clé des coûts : tes totaux attendent sur ce poste.',
-    stale: 'La clé des coûts attend d’être changée (un administrateur est parti) : tes totaux attendent sur ce poste.',
+    none: 'En attente de la clé des coûts d’un administrateur. Tes totaux restent sur ce poste.',
+    stale: 'Un administrateur est parti : la clé des coûts doit être changée. Tes totaux restent sur ce poste.',
     epoch: 'Clé des administrateurs n° {epoch}',
   },
   mine: {
     title: 'Ce qui remonte de toi',
-    lead: 'Tes totaux par jour, jamais ton travail : les tokens, le coût estimé, le plus haut quota et le total de chaque ticket, une fois par heure.',
+    lead: 'Une fois par heure, tes totaux du jour : tokens, coût estimé, quota et total par ticket.',
     pending: {
       one: '{count} jour attend d’être envoyé.',
       other: '{count} jours attendent d’être envoyés.',
@@ -76,20 +74,19 @@ export default {
   grain: {
     project: 'L’équipe {team} voit les totaux par projet : les tiens partent sans ton nom.',
     member: 'L’équipe {team} voit les totaux par membre : ses administrateurs voient tes totaux par jour, à ton nom.',
-    memberUntold:
-      'L’équipe {team} a choisi de voir les totaux par membre : tes totaux partent sans ton nom tant que tu n’as pas lu l’écran qui le dit.',
+    memberUntold: 'L’équipe {team} voit les totaux par membre. Tes totaux restent anonymes jusqu’à ce que tu l’aies lu.',
   },
   told: {
     title: 'Ton équipe voit tes totaux par jour',
-    body: 'L’équipe {team} est passée au grain « par membre » : ses administrateurs voient désormais, à ton nom, tes totaux par jour (tokens, coût estimé, plus haut quota, total de chaque ticket).',
-    never: 'Jamais ton travail : aucun prompt, aucune réponse, aucun nom de fichier, aucun tour ne part.',
-    where: 'Tu vois à tout moment ce qui remonte de toi dans Équipe › Coûts.',
+    body: 'Les administrateurs de l’équipe {team} voient désormais tes totaux par jour à ton nom : tokens, coût estimé, quota, total par ticket.',
+    never: 'Jamais de prompt, de réponse ni de nom de fichier.',
+    where: 'Ce qui est envoyé se voit dans Équipe › Coûts.',
     ok: 'J’ai compris',
     see: 'Voir ce qui remonte',
   },
   notice: {
-    launchBody: '{text}. Le lancer quand même ?',
-    launchStops: '{text} : le pilote auto de ce projet est arrêté par l’équipe {team}. Le lancer quand même ?',
+    launchBody: '{text}. Le lancer quand même ?',
+    launchStops: '{text} : l’équipe {team} a arrêté le pilote auto de ce projet. Lancer quand même ?',
     stopped: 'Pilote auto arrêté : {text}.',
   },
 } as const satisfies Tree;

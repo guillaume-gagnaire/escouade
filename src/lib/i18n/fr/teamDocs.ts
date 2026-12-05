@@ -5,20 +5,18 @@ import type { Tree } from '../types';
 export default {
   place: {
     label: 'Docs du projet d’équipe',
-    desc: 'Où vivent la spec, les décisions et les documents de ce projet : un choix de l’équipe, le même pour tous ses membres.',
+    desc: 'Où l’équipe garde la spec, les décisions et les documents de ce projet.',
     server: 'Sur le serveur d’équipe',
     repo: 'Dans le dépôt',
-    serverNote:
-      'Chiffrées : le serveur n’en lit ni les titres, ni les chemins, ni les textes. Ce poste en garde une copie, qui se lit et s’écrit hors ligne. Ce qu’écrit l’agent d’un ticket reste son brouillon jusqu’à la validation.',
-    repoNote: 'Dans .escouade/ du dépôt, partagées par git comme avant ; le serveur ne porte que le Kanban et la mémoire.',
-    toServer:
-      'Passer sur le serveur importe la spec, les décisions et les documents du dépôt (numéros gardés) ; rien n’est retiré du dépôt.',
-    toRepo: 'Revenir au dépôt y écrit les docs du serveur (git montre ce qui change, tu commites) ; le serveur les garde aussi.',
-    noTeam: 'Ce projet n’est d’aucune équipe : ses docs sont dans son dépôt.',
+    serverNote: 'Chiffrées sur le serveur, avec une copie sur ce poste pour travailler hors ligne.',
+    repoNote: 'Dans .escouade/ du dépôt, partagées par git.',
+    toServer: 'Les docs du dépôt seront copiées sur le serveur, sans être retirées du dépôt.',
+    toRepo: 'Les docs du serveur seront écrites dans le dépôt, à commiter.',
+    noTeam: 'Projet hors équipe : ses docs sont dans son dépôt.',
     private: 'Projet privé : ses docs ne partent jamais sur le serveur d’équipe.',
     journal: 'Journal de l’équipe',
     follow: 'Suivre le journal d’un collègue',
-    followHint: 'L’identifiant (32 caractères) que montre le poste d’un collègue, pour un projet que l’équipe a déjà.',
+    followHint: 'L’identifiant de 32 caractères affiché chez un collègue.',
     followGo: 'Suivre',
     busy: 'Un instant…',
   },
@@ -28,10 +26,10 @@ export default {
       one: 'Docs sur le serveur d’équipe · {count} changement en attente',
       other: 'Docs sur le serveur d’équipe · {count} changements en attente',
     },
-    offline: 'Hors ligne : les docs se lisent et s’écrivent sur ce poste, elles partiront au retour',
+    offline: 'Hors ligne : tes changements partiront à la reconnexion',
     offlinePending: {
-      one: 'Hors ligne · {count} changement en attente : les docs se lisent et s’écrivent sur ce poste, il partira au retour',
-      other: 'Hors ligne · {count} changements en attente : les docs se lisent et s’écrivent sur ce poste, ils partiront au retour',
+      one: 'Hors ligne · {count} changement partira à la reconnexion',
+      other: 'Hors ligne · {count} changements partiront à la reconnexion',
     },
   },
   conflict: {
@@ -45,9 +43,8 @@ export default {
     theirsTitle: 'La sienne',
   },
   refused: {
-    page: 'Une page venue de l’équipe a été écartée : son chemin « {key} » sort du dossier de la spec. Rien n’en a été écrit sur ce poste ; les autres pages se lisent.',
-    decision:
-      'Une décision venue de l’équipe a été écartée : son id « {key} » n’est pas celui d’une décision. Rien n’en a été écrit sur ce poste ; les autres décisions se lisent.',
+    page: 'Page de l’équipe ignorée : son chemin « {key} » sort du dossier de la spec.',
+    decision: 'Décision de l’équipe ignorée : « {key} » n’est pas un id de décision.',
     by: 'Écrite par l’appareil {device}.',
     mine: 'Écrite par ce poste.',
   },
@@ -57,23 +54,22 @@ export default {
   },
   repoFiles: {
     text: {
-      one: 'Importé sur le serveur d’équipe, {count} fichier reste dans .escouade/ du dépôt : {files}{more}. Escouade ne le retire pas sans toi ; tu commites ensuite.',
-      other:
-        'Importés sur le serveur d’équipe, {count} fichiers restent dans .escouade/ du dépôt : {files}{more}. Escouade ne les retire pas sans toi ; tu commites ensuite.',
+      one: 'Importé sur le serveur, {count} fichier reste dans .escouade/ : {files}{more}. Retire-le et commite si tu veux.',
+      other: 'Importés sur le serveur, {count} fichiers restent dans .escouade/ : {files}{more}. Retire-les et commite si tu veux.',
     },
     more: ' et {count} de plus',
     remove: 'Retirer du dépôt',
   },
   tooLarge: {
     text: {
-      one: '{count} document dépasse {max} Mo : il reste sur ce poste, l’équipe ne le voit pas ({files}).',
-      other: '{count} documents dépassent {max} Mo : ils restent sur ce poste, l’équipe ne les voit pas ({files}).',
+      one: '{count} document dépasse {max} Mo et reste sur ce poste ({files}).',
+      other: '{count} documents dépassent {max} Mo et restent sur ce poste ({files}).',
     },
   },
   waiting: {
     text: {
-      one: '{count} décision acceptée attend son numéro : le serveur le donne au retour en ligne, sans doublon possible.',
-      other: '{count} décisions acceptées attendent leur numéro : le serveur les donne au retour en ligne, sans doublon possible.',
+      one: '{count} décision acceptée recevra son numéro à la reconnexion.',
+      other: '{count} décisions acceptées recevront leur numéro à la reconnexion.',
     },
   },
 } as const satisfies Tree;

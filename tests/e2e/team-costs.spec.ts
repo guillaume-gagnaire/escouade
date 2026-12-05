@@ -260,7 +260,7 @@ test('two clients’ totals reach the administrator by project, and a budget gon
   const table = alice.getByTestId('team-costs');
   const row = table.getByRole('row', { name: /^paiements/ });
   await expect(row).toContainText('0,10', { timeout: 15_000 });
-  await expect(table).toContainText('Les totaux de chaque poste de l’équipe');
+  await expect(table).toContainText('Les totaux par jour de chaque poste de l’équipe');
   await expect(table).toContainText('Le projet paiements a dépensé 125 % de son budget du mois', { timeout: 30_000 });
   await shots(alice, 'team-costs-admin');
   await alice.keyboard.press('Escape');
@@ -268,7 +268,7 @@ test('two clients’ totals reach the administrator by project, and a budget gon
   // Bob's: himself, the month of the team, and what goes up of him.
   await openCosts(bob);
   const own = bob.getByTestId('team-costs');
-  await expect(own).toContainText('Tes propres totaux');
+  await expect(own).toContainText('Tes totaux par jour et ceux de chaque projet');
   await expect(own).toContainText('L’équipe ACME voit les totaux par projet : les tiens partent sans ton nom.');
   await own.getByRole('button', { name: 'Voir ce qui est parti' }).click();
   await expect(bob.getByTestId('team-costs-sent')).toContainText('"hour"');
@@ -293,7 +293,7 @@ test('two clients’ totals reach the administrator by project, and a budget gon
   await card.getByRole('button', { name: 'Lancer' }).click();
   const ask = bob.getByRole('dialog', { name: /Lancer .* \?/ });
   await expect(ask).toContainText(
-    'Le projet paiements a dépensé 125 % de son budget du mois : le pilote auto de ce projet est arrêté par l’équipe ACME. Le lancer quand même ?',
+    'Le projet paiements a dépensé 125 % de son budget du mois : l’équipe ACME a arrêté le pilote auto de ce projet. Lancer quand même ?',
   );
   // The tip of « À découvrir » on the autopilot is not in the picture.
   await bob

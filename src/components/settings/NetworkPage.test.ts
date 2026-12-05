@@ -129,8 +129,8 @@ describe('Réglages de l’espace › Réseau privé', () => {
     expect(ceiling).toHaveTextContent('*.npm.acme.internal:443');
     expect(ceiling).toHaveTextContent('10.20.0.0/16');
     const limit = screen.getByTestId('network-limit');
-    expect(limit).toHaveTextContent('Une consigne, pas une cloison');
-    expect(limit).toHaveTextContent('pas la sortie de ce serveur vers Internet');
+    expect(limit).toHaveTextContent('Ce que la liste ne garantit pas');
+    expect(limit).toHaveTextContent('Le connecteur ne bloque pas Internet');
     expect(screen.getByTestId('network-entry')).toHaveTextContent('wss://escouade.exemple.fr:8443/connector');
   });
 
@@ -139,7 +139,7 @@ describe('Réglages de l’espace › Réseau privé', () => {
     render(NetworkPage);
     const row = await screen.findByTestId('connector-row');
     expect(row).toHaveAttribute('data-state', 'down');
-    expect(within(row).getByTestId('connector-state')).toHaveTextContent('Coupé depuis');
+    expect(within(row).getByTestId('connector-state')).toHaveTextContent('Déconnecté depuis');
     expect(within(row).getByTestId('connector-version-note')).toHaveTextContent('trop ancien');
   });
 
@@ -209,7 +209,7 @@ describe('Réglages du projet › Réseau privé', () => {
     const user = userEvent.setup();
     render(ProjectNetworkPage, { project: p() });
     const hosts = await screen.findByTestId('network-hosts');
-    expect(screen.getByTestId('network-count')).toHaveTextContent('n’atteint aucun hôte');
+    expect(screen.getByTestId('network-count')).toHaveTextContent('Aucun hôte');
     await user.click(within(hosts).getByRole('checkbox'));
     await waitFor(() =>
       expect(backend.called('private_network_set_project')[0].args).toEqual({
@@ -232,7 +232,7 @@ describe('Réglages du projet › Réseau privé', () => {
       port: 443,
       connector: 'c1',
     });
-    expect(screen.getByTestId('network-limit')).toHaveTextContent('Une consigne, pas une cloison');
+    expect(screen.getByTestId('network-limit')).toHaveTextContent('Ce que la liste ne garantit pas');
   });
 
   it('accepts the list the .escouade.yml proposes by its fingerprint', async () => {
@@ -253,7 +253,7 @@ describe('Réglages du projet › Réseau privé', () => {
     const box = await screen.findByTestId('network-proposal');
     expect(box).toHaveTextContent('Proposée par .escouade.yml');
     expect(box).toHaveTextContent('par Acme');
-    expect(box).toHaveTextContent('dans aucun plafond');
+    expect(box).toHaveTextContent('hors plafond');
     await user.click(within(box).getByRole('button', { name: 'Accepter cette liste' }));
     await waitFor(() => expect(backend.called('private_network_accept')[0].args).toEqual({ project: 'p1', hash: 'f1ngerprint00' }));
     expect(await screen.findByTestId('network-proposal-accepted')).toHaveTextContent('f1ngerpr');
@@ -276,7 +276,7 @@ describe('Réglages du projet › Réseau privé', () => {
   it('says nothing of a private network off a server', async () => {
     connection.server = null;
     render(ProjectNetworkPage, { project: p() });
-    expect(screen.getByText(/se règle dans l’espace d’un serveur/)).toBeInTheDocument();
+    expect(screen.getByText(/se règle sur un serveur/)).toBeInTheDocument();
     expect(backend.called('private_network_project')).toHaveLength(0);
   });
 });

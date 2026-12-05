@@ -93,10 +93,10 @@ describe('« Équipe › Coûts » (TS-16)', () => {
         pending: ['2026-11-20'],
       }),
     );
-    expect(await screen.findByText(/Tes propres totaux/)).toBeInTheDocument();
+    expect(await screen.findByText(/Tes totaux par jour et ceux de chaque projet/)).toBeInTheDocument();
     expect(screen.getByText('Toute l’équipe')).toBeInTheDocument();
     const mine = screen.getByRole('region', { name: 'Ce qui remonte de toi' });
-    expect(within(mine).getByText(/Tes totaux par jour, jamais ton travail/)).toBeInTheDocument();
+    expect(within(mine).getByText(/Une fois par heure, tes totaux du jour/)).toBeInTheDocument();
     expect(within(mine).getByText('L’équipe ACME voit les totaux par projet : les tiens partent sans ton nom.')).toBeInTheDocument();
     expect(within(mine).getByText('1 jour attend d’être envoyé.')).toBeInTheDocument();
     await userEvent.click(within(mine).getByRole('button', { name: 'Voir ce qui est parti' }));
@@ -138,6 +138,6 @@ describe('« Équipe › Coûts » (TS-16)', () => {
 
   it('says when no administrator drew the key yet', async () => {
     show(costsView({ admin: false, epoch: null }));
-    expect(await screen.findByText(/Aucun administrateur n’a encore tiré la clé des coûts/)).toBeInTheDocument();
+    expect(await screen.findByText(/En attente de la clé des coûts d’un administrateur/)).toBeInTheDocument();
   });
 });

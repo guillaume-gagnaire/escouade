@@ -57,8 +57,8 @@ describe('the band of the team a repository names (TS-7)', () => {
     resetApp({ projects: [named(hint({ name: 'Acme Corp' }))] });
     render(TeamHintBand);
     const band = await screen.findByTestId('team-hint-band');
-    expect(band).toHaveTextContent('Ce projet appartient à l’équipe Acme Corp sur team.acme.fr, d’après le dépôt.');
-    expect(band).toHaveTextContent('Escouade ne joint ce serveur qu’à ton geste');
+    expect(band).toHaveTextContent('Ce projet appartient à l’équipe Acme Corp sur team.acme.fr.');
+    expect(band).toHaveTextContent('Rien n’est envoyé sans ton accord');
     await userEvent.click(screen.getByRole('button', { name: 'Demander une invitation' }));
     expect(app.modal).toEqual({ kind: 'team', step: 'join', expected: 'team.acme.fr' });
     // Nothing but the list of this device's teams was asked.
@@ -74,7 +74,7 @@ describe('the band of the team a repository names (TS-7)', () => {
     resetApp({ projects: [named(hint())] });
     render(TeamHintBand);
     await waitFor(() => expect(screen.getByTestId('team-hint-band')).toHaveAttribute('data-kind', 'attach'));
-    expect(screen.getByTestId('team-hint-band')).toHaveTextContent('Ce projet est de ton équipe Acme, d’après le dépôt.');
+    expect(screen.getByTestId('team-hint-band')).toHaveTextContent('Ce projet appartient à ton équipe Acme.');
     await userEvent.click(screen.getByRole('button', { name: 'Rattacher à l’équipe' }));
     expect(b.calls.find((c) => c.cmd === 'project_set_team')?.args).toEqual({ project: 'p1', team: TEAM });
     await userEvent.click(screen.getByRole('button', { name: 'Ne plus proposer pour ce projet' }));

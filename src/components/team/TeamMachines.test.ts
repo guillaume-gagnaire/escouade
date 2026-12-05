@@ -61,9 +61,9 @@ describe('« Machines de l’équipe » (OE-1)', () => {
     const machines = within(card).getByRole('group', { name: 'Machines de l’équipe' });
     expect(within(machines).getByText('Machine 7f7f7f7f')).toBeInTheDocument();
     expect(within(machines).getByText('1 appareil')).toBeInTheDocument();
-    expect(within(machines).getByText(/Rattachées à l’équipe, pas à une personne/)).toBeInTheDocument();
+    expect(within(machines).getByText(/rattachés à l’équipe, qui prennent des tickets/)).toBeInTheDocument();
     expect(within(machines).getByText(/prendre des tickets/)).toBeInTheDocument();
-    expect(within(machines).getByText(/un membre, un rôle, un réglage de l’équipe, un coupe-circuit, un plugin privé/)).toBeInTheDocument();
+    expect(within(machines).getByText(/ni gérer les membres, ni changer les réglages, ni signer de plugin/)).toBeInTheDocument();
     await userEvent.click(within(machines).getByRole('button', { name: 'Retirer' }));
     const confirm = within(machines).getByRole('alertdialog');
     expect(confirm).toHaveTextContent('Retirer la machine 7f7f7f7f de l’équipe ?');
@@ -112,6 +112,6 @@ describe('« Machines de l’équipe » (OE-1)', () => {
     expect(await screen.findByTestId('machine-code')).toHaveTextContent('K7Q4M-2XZ8P');
     expect(backend.called('team_pair_start')[0].args).toEqual({ team: team().id, service: true });
     expect(screen.getByTestId('machine-command')).toHaveTextContent('escouade-server team pair team.acme.fr K7Q4M-2XZ8P');
-    expect(screen.getByText(/sous le rôle de service/)).toBeInTheDocument();
+    expect(screen.getByText(/le rôle de service/)).toBeInTheDocument();
   });
 });

@@ -66,9 +66,9 @@ describe('the screens of the team server (TS-3)', () => {
     expect(dialog).toHaveTextContent(`team.acme.fr · empreinte ${SIX.join(' · ')}`);
     const card = await screen.findByRole('region', { name: 'ACME' });
     expect(within(card).getByRole('note')).toHaveTextContent(
-      'Cette équipe a une clé de séquestre : l’organisation peut lire son contenu. Détenteur : le RSSI d’ACME.',
+      'L’organisation peut lire le contenu de cette équipe (clé de séquestre détenue par le RSSI d’ACME).',
     );
-    expect(within(card).getByText(/nomme-en un second/)).toBeInTheDocument();
+    expect(within(card).getByText(/Nommes-en un second/)).toBeInTheDocument();
     // The teams of this device and the ways in, from « Toutes les équipes ».
     await userEvent.click(screen.getByRole('button', { name: 'Toutes les équipes' }));
     expect(screen.getByRole('button', { name: 'ACME' })).toHaveTextContent('Administrateur');
@@ -86,7 +86,7 @@ describe('the screens of the team server (TS-3)', () => {
     const alarm = await screen.findByRole('alert');
     expect(alarm).toHaveTextContent('Le serveur montre deux versions de l’équipe : contacte un administrateur.');
     expect(alarm).toHaveTextContent('époque 4');
-    expect(alarm).toHaveTextContent(/n’y envoie plus rien : ni invitation/);
+    expect(alarm).toHaveTextContent(/ne lit et n’envoie plus rien à l’équipe/);
     for (const w of ['un', 'deux', 'six']) expect(within(alarm).getByText(w)).toBeInTheDocument();
     // Nothing that sends to the team is offered.
     expect(screen.queryByRole('button', { name: 'Inviter…' })).toBeNull();
@@ -207,7 +207,7 @@ describe('the screens of the team server (TS-3)', () => {
     const band = await screen.findByRole('alert', { name: 'Instantanés écartés' });
     expect(band).toHaveTextContent('bbbbbbbb · jusqu’à l’entrée 7');
     expect(band).toHaveTextContent(/Écarté par cet appareil/);
-    expect(band).toHaveTextContent(/administrateurs de l’équipe sont prévenus/);
+    expect(band).toHaveTextContent(/Les administrateurs sont prévenus/);
     expect(within(band).queryByRole('button', { name: 'Retirer l’instantané' })).toBeNull();
     await userEvent.click(within(band).getByRole('button', { name: 'Masquer' }));
     expect(backend.called('team_dismiss_snapshot')[0].args).toEqual({ team: team().id, project: alert.project, upto: 7 });
@@ -253,7 +253,7 @@ describe('the screens of the team server (TS-3)', () => {
     await fill(inputs[1], WORDS[asked[1]]);
     await fill(inputs[2], WORDS[asked[2]]);
     await userEvent.click(screen.getByRole('button', { name: 'Confirmer' }));
-    expect(await screen.findByText('Ce ne sont pas les bons mots : regarde ta copie.')).toBeInTheDocument();
+    expect(await screen.findByText('Mots incorrects. Vérifie ta copie.')).toBeInTheDocument();
     // Put in place of the wrong one.
     await fill(inputs[0], WORDS[asked[0]]);
     backend.calls.length = 0;
@@ -265,7 +265,7 @@ describe('the screens of the team server (TS-3)', () => {
     // The summary: the six words, the second administrator, the id for a recovery token.
     expect(await screen.findByRole('dialog', { name: 'L’équipe est prête' })).toBeInTheDocument();
     for (const w of SIX) expect(screen.getByText(w)).toBeInTheDocument();
-    expect(screen.getByText(/invite un second administrateur/)).toBeInTheDocument();
+    expect(screen.getByText(/Invite un second administrateur/)).toBeInTheDocument();
     expect(screen.getByText(/recovery-token --team 00112233445566778899aabbccddeeff/)).toBeInTheDocument();
   });
 
@@ -283,7 +283,7 @@ describe('the screens of the team server (TS-3)', () => {
     await userEvent.type(screen.getByLabelText(/Adresse du serveur/), 'team.acme.fr');
     await userEvent.type(screen.getByLabelText(/Jeton de création/), 'le-jeton');
     await userEvent.click(screen.getByLabelText('Ajouter une clé de séquestre de l’organisation'));
-    expect(screen.getByText(/l’organisation peut toujours le lire. Chaque membre le voit/)).toBeInTheDocument();
+    expect(screen.getByText(/L’organisation pourra lire tout le contenu. Chaque membre en est informé/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Créer l’équipe' })).toBeDisabled();
     await userEvent.type(screen.getByLabelText('Qui la détient'), 'le RSSI');
     await userEvent.click(screen.getByRole('button', { name: 'Créer la paire ici' }));
@@ -299,7 +299,7 @@ describe('the screens of the team server (TS-3)', () => {
   it('invites: a role, a life, one use; the link to send and its QR code', async () => {
     const backend = fakeBackend({ team_list: () => [team()], team_invite: () => INVITE });
     render(TeamModal, { props: { step: 'invite', teamId: team().id } });
-    expect(screen.getByText(/Un lien sert une seule fois/)).toBeInTheDocument();
+    expect(screen.getByText(/Le lien sert une fois/)).toBeInTheDocument();
     expect(screen.getByRole('radio', { name: '72 h' })).toHaveAttribute('aria-checked', 'true');
     await userEvent.click(screen.getByRole('radio', { name: 'Administrateur' }));
     await userEvent.click(screen.getByRole('radio', { name: '7 jours' }));
@@ -307,7 +307,7 @@ describe('the screens of the team server (TS-3)', () => {
     expect(backend.called('team_invite')[0].args).toEqual({ team: team().id, role: 'admin', hours: 168 });
     expect(await screen.findByLabelText('Le lien à envoyer')).toHaveValue(INVITE.url);
     expect(screen.getByRole('img', { name: 'Ou fais scanner ce QR code' }).querySelector('svg')).not.toBeNull();
-    expect(screen.getByText(/Prêt : l’invité peut venir/)).toBeInTheDocument();
+    expect(screen.getByText(/Envoie le lien/)).toBeInTheDocument();
   });
 
   it('joins by a link: its server and six words to check, then shows the six words of its request and waits', async () => {
@@ -323,15 +323,15 @@ describe('the screens of the team server (TS-3)', () => {
     for (const w of SIX) expect(screen.getByText(w)).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Rejoindre' }));
     expect(backend.called('team_join')[0].args).toEqual({ link: INVITE.url, name: '' });
-    expect(await screen.findByRole('status')).toHaveTextContent('La personne qui t’invite compare tes six mots aux siens');
+    expect(await screen.findByRole('status')).toHaveTextContent('Lis tes six mots à la personne qui t’invite');
     // The six words of its request (SR2-08), for the person who invites to compare with theirs.
     const code = screen.getByRole('group', { name: 'Code de cet appareil' });
     for (const w of CODE) expect(within(code).getByText(w)).toBeInTheDocument();
-    expect(code).toHaveTextContent('Dis ces six mots à la personne qui t’invite');
+    expect(code).toHaveTextContent('Lis ces six mots à la personne qui t’invite');
     // The administrator let it in: the backend says the team changed.
     teams.put(team({ role: 'member', escrow: 'le RSSI' }));
     expect(await screen.findByText('Tu es dans l’équipe « ACME ».')).toBeInTheDocument();
-    expect(screen.getByRole('note')).toHaveTextContent('l’organisation peut lire son contenu');
+    expect(screen.getByRole('note')).toHaveTextContent('L’organisation peut lire le contenu de cette équipe');
   });
 
   it('refuses a link of the old form (https://…/join/…) with the word to ask for a new one, nothing sent', async () => {
@@ -395,12 +395,12 @@ describe('the screens of the team server (TS-3)', () => {
     await user.click(screen.getByRole('button', { name: 'Afficher un code' }));
     expect(await screen.findByTestId('pair-code')).toHaveTextContent('K7Q4M-2XZ8P');
     expect(screen.getByText('Serveur : team.acme.fr')).toBeInTheDocument();
-    expect(screen.getByText('Un code n’a qu’un essai, et 10 minutes.')).toBeInTheDocument();
+    expect(screen.getByText('Un seul essai, valable 10 minutes.')).toBeInTheDocument();
     await vi.advanceTimersByTimeAsync(1100);
     expect(screen.getByRole('status')).toHaveTextContent('En attente de l’autre appareil');
     state = 'wrongCode';
     await vi.advanceTimersByTimeAsync(1100);
-    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Un mauvais code a été tapé : ce code ne sert plus.'));
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Mauvais code tapé : celui-ci est annulé.'));
     const steps = backend.called('team_pair_step').length;
     await vi.advanceTimersByTimeAsync(3000);
     expect(backend.called('team_pair_step')).toHaveLength(steps);
@@ -460,7 +460,7 @@ describe('the screens of the team server (TS-3)', () => {
     await fill(screen.getByLabelText(/Jeton de récupération/), 'jeton');
     await fill(screen.getByLabelText(/Les 24 mots/), WORDS.join(' '));
     await userEvent.click(screen.getByLabelText('Ma feuille n’a pas ces six mots'));
-    expect(screen.getByRole('note')).toHaveTextContent(/fais-y une nouvelle clé de secours/);
+    expect(screen.getByRole('note')).toHaveTextContent(/crée une nouvelle clé de secours/);
     expect(screen.getByLabelText(/Les six mots de l’équipe/)).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Récupérer l’équipe' })).toBeDisabled();
     expect(backend.called('team_recover')).toHaveLength(0);
@@ -469,7 +469,7 @@ describe('the screens of the team server (TS-3)', () => {
   it('asks an administrator for a new rescue sheet when the recovery key predates the six words', async () => {
     fakeBackend({ team_list: () => [team({ recoveryOutdated: true })] });
     render(TeamModal);
-    expect(await screen.findByText(/date d’avant les six mots de l’équipe/)).toBeInTheDocument();
+    expect(await screen.findByText(/trop ancienne pour récupérer l’équipe/)).toBeInTheDocument();
     // The new key is made in « Administration » (TU-5).
     await userEvent.click(screen.getByRole('tab', { name: 'Administration' }));
     expect(screen.getByRole('button', { name: 'Nouvelle clé de secours' })).toBeInTheDocument();
@@ -481,12 +481,12 @@ describe('the screens of the team server (TS-3)', () => {
     });
     render(TeamModal);
     const own = await screen.findByRole('region', { name: 'ACME' });
-    expect(within(own).getByText(/Un administrateur a quitté son rôle/)).toBeInTheDocument();
+    expect(within(own).getByText(/Un administrateur est parti/)).toBeInTheDocument();
     // A member cannot make one: not told (each team has its window, TU-5).
     cleanup();
     render(TeamModal, { teamId: 'ff' });
     const other = await screen.findByRole('region', { name: 'Autre' });
-    expect(within(other).queryByText(/Un administrateur a quitté son rôle/)).toBeNull();
+    expect(within(other).queryByText(/Un administrateur est parti/)).toBeNull();
   });
 
   it('tells an invitation reused after its invitee', async () => {
@@ -511,10 +511,10 @@ describe('the screens of the team server (TS-3)', () => {
     render(TeamModal);
     expect(await screen.findByText('Nouveau membre · Membre')).toBeInTheDocument();
     expect(screen.getByText('Utilisée')).toBeInTheDocument();
-    expect(screen.getByText(/Quelqu’un a réutilisé ce lien après son invité/)).toBeInTheDocument();
+    expect(screen.getByText(/Lien réutilisé le/)).toBeInTheDocument();
   });
 
-  it('admits a request only on « Les mots sont les mêmes », with the six words it shows (SR2-08)', async () => {
+  it('admits a request only on « Mots identiques », with the six words it shows (SR2-08)', async () => {
     const backend = fakeBackend({
       team_list: () => [team({ admissions: [ADMISSION] })],
       team_admit: () => team({ members: 2 }),
@@ -522,13 +522,13 @@ describe('the screens of the team server (TS-3)', () => {
     render(TeamModal);
     const card = await screen.findByRole('region', { name: 'ACME' });
     const box = within(card).getByRole('group', { name: 'Demandes d’entrée' });
-    expect(box).toHaveTextContent('compare ces six mots avec ceux qu’affiche l’écran de l’invité');
+    expect(box).toHaveTextContent('compare ces six mots avec son écran');
     expect(box).toHaveTextContent('Nouveau membre · Membre');
     const code = within(box).getByRole('group', { name: 'Code de la demande' });
     for (const w of CODE) expect(within(code).getByText(w)).toBeInTheDocument();
     // Nothing is admitted by the screen itself.
     expect(backend.called('team_admit')).toHaveLength(0);
-    await userEvent.click(within(box).getByRole('button', { name: 'Les mots sont les mêmes' }));
+    await userEvent.click(within(box).getByRole('button', { name: 'Mots identiques' }));
     expect(backend.called('team_admit')[0].args).toEqual({ team: team().id, invitation: ADMISSION.invitation, words: CODE });
     expect(backend.called('team_refuse')).toHaveLength(0);
     await waitFor(() => expect(within(card).queryByRole('group', { name: 'Demandes d’entrée' })).toBeNull());
@@ -556,14 +556,14 @@ describe('the screens of the team server (TS-3)', () => {
     });
     render(TeamModal);
     const card = await screen.findByRole('region', { name: 'ACME' });
-    expect(within(card).getByText(/quelqu’un d’autre a le lien/)).toBeInTheDocument();
-    await userEvent.click(within(card).getByRole('button', { name: 'Les mots diffèrent' }));
+    expect(within(card).getByText(/Quelqu’un d’autre a le lien/)).toBeInTheDocument();
+    await userEvent.click(within(card).getByRole('button', { name: 'Mots différents' }));
     expect(backend.called('team_refuse')[0].args).toEqual({ team: team().id, invitation: ADMISSION.invitation });
     expect(backend.called('team_admit')).toHaveLength(0);
     const told = await within(card).findByRole('alert', { name: 'Invitations annulées' });
-    expect(told).toHaveTextContent('Personne n’est entré avec');
+    expect(told).toHaveTextContent('Personne n’est entré');
     expect(told).toHaveTextContent('Par cet appareil');
-    expect(within(card).getByText('Annulée : les mots différaient')).toBeInTheDocument();
+    expect(within(card).getByText('Annulée : mots différents')).toBeInTheDocument();
   });
 
   it('tells an administrator a refusal made on another device (SR2-08)', async () => {
@@ -583,12 +583,12 @@ describe('the screens of the team server (TS-3)', () => {
     teams.list = [team()];
     render(TeamModal, { props: { step: 'invite', teamId: team().id } });
     await userEvent.click(screen.getByRole('button', { name: 'Créer le lien' }));
-    expect(await screen.findByText(/Sa demande apparaîtra ici avec six mots/)).toBeInTheDocument();
+    expect(await screen.findByText(/La demande de l’invité apparaîtra ici/)).toBeInTheDocument();
     expect(screen.queryByRole('group', { name: 'Demandes d’entrée' })).toBeNull();
     // The invitee asked: the backend says the team changed.
     teams.put(team({ admissions: [ADMISSION] }));
     const box = await screen.findByRole('group', { name: 'Demandes d’entrée' });
-    await userEvent.click(within(box).getByRole('button', { name: 'Les mots sont les mêmes' }));
+    await userEvent.click(within(box).getByRole('button', { name: 'Mots identiques' }));
     expect(backend.called('team_admit')[0].args).toEqual({ team: team().id, invitation: ADMISSION.invitation, words: CODE });
   });
 
@@ -606,7 +606,7 @@ describe('the screens of the team server (TS-3)', () => {
     fakeBackend({ team_list: () => [team({ joined: false, role: 'none', joinWords: CODE })] });
     render(TeamModal);
     const card = await screen.findByRole('region', { name: 'ACME' });
-    expect(card).toHaveTextContent('Montre ces six mots à la personne qui t’invite');
+    expect(card).toHaveTextContent('Lis ces six mots à la personne qui t’invite');
     const code = within(card).getByRole('group', { name: 'Code de cet appareil' });
     for (const w of CODE) expect(within(code).getByText(w)).toBeInTheDocument();
   });

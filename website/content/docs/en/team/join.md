@@ -79,7 +79,7 @@ A plain member has no recovery key to keep.
 
 - **On this device**: the projects of the list one of whose repositories is already cloned here, recognized by their repository’s address. “Attach to the team” makes it a team project, with no new clone: what the team imposes and recommends then holds for it. Your name and logo stay.
 - **To clone**: the others, each with its full addresses, its branch and who has access. “Clone” opens the “New project” assistant on the clone. **Check the addresses before cloning.** The clone goes through your accounts on the code host (your git credentials, your ssh keys); without access, the assistant says so and tells you whom to ask on which host.
-- A project kept to other members is marked “Kept to other members of the team.”
+- A project kept to other members is marked “Restricted to some members.”
 - An administrator adds, edits and removes the list’s projects. Only `https://` and ssh addresses get in.
 
 ## The team’s Kanban and the tickets of before
@@ -97,7 +97,7 @@ A plain member has no recovery key to keep.
 
 When you open a repository whose `.escouade.yml` carries the `team` key, a band at the top of the window says so:
 
-- **You are not in that team**: “This project belongs to the team Acme on team.acme.fr, according to the repository.” “Ask for an invitation” opens the “Join a team” screen, with the server’s address: ask an administrator of the team for a link, then paste it.
+- **You are not in that team**: “This project belongs to the team Acme on team.acme.fr.” “Ask for an invitation” opens the “Join a team” screen, with the server’s address: ask an administrator of the team for a link, then paste it.
 - **You are**: “Attach to the team” attaches the project, as in “Team projects”.
 - “Don’t offer again for this project” hides the band, until the file names another team.
 
@@ -127,7 +127,7 @@ A band, at the top of the window, announces each new version (“The team Acme c
 
 If the server shows two versions of the team, goes back, or changes what your device had already read, the team’s card says “The server shows two versions of the team: contact an administrator.”, and why. Your device then stops reading the team and sending it anything.
 
-- Compare the head’s six words with an administrator: if they differ, the server lies to one of you.
+- Compare the head’s six words with an administrator. If they differ, the server is lying to one of you.
 - “Try again” reads again: a reading that passes lifts the alarm.
 - “Remove the team from this device” erases its state and keys from this machine.
 

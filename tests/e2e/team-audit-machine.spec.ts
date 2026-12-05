@@ -432,9 +432,9 @@ test('the audit machine switched on names the team’s facts to a syslog collect
     await openTeam(alice, { tab: 'Administration', button: 'Journal' });
     const screen = alice.getByTestId('team-audit-machine');
     await expect(screen.getByTestId('audit-state')).toContainText(
-      'Cette équipe envoie un journal d’audit à son outil de sécurité. Allumé par la machine de l’équipe.',
+      'Le journal d’audit part vers l’outil de sécurité de l’équipe. Allumé par la machine de l’équipe.',
     );
-    await expect(screen).toContainText('Il est tenu par la machine de l’équipe');
+    await expect(screen).toContainText('La machine de l’équipe émet l’audit');
     await expect(screen.getByTestId('audit-kinds')).toContainText('settings.changed');
     await expect(screen.getByTestId('audit-server-keys')).toContainText(emitter);
     await shots(alice, 'team-audit-machine');

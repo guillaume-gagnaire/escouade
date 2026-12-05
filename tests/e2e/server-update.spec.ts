@@ -80,7 +80,7 @@ test('the server’s update: its state on its space, then « Mettre à jour le s
   await expect(group).toContainText('Mises à jour de Travail');
   await expect(group).toContainText(/escouade-server \d+\.\d+\.\d+/);
   await expect(group).toContainText('9.9.9 est disponible', { timeout: 30_000 });
-  await expect(group).toContainText('Ce serveur ne tourne pas sous systemd');
+  await expect(group).toContainText('Ce serveur n’utilise pas systemd');
   await expect(group).toContainText('escouade-server update --to 9.9.9');
   await expect(group.getByRole('switch', { name: 'Mettre le serveur à jour automatiquement' })).toBeVisible();
   await expect(group.getByRole('switch', { name: 'Canal bêta' })).toBeVisible();
@@ -103,7 +103,7 @@ test('the server’s update: its state on its space, then « Mettre à jour le s
   await shot(page, 'maj-serveur-refus');
   await update.getByRole('button', { name: 'Mettre à jour le serveur' }).click();
   const confirm = update.getByRole('group', { name: /^Mettre à jour Travail en / });
-  await expect(confirm).toContainText('vérifie sa signature');
+  await expect(confirm).toContainText('redémarre dès qu’aucun agent ne travaille');
   await shot(page, 'maj-serveur-confirmer');
   await confirm.getByRole('button', { name: 'Mettre à jour' }).click();
   // Without systemd, the server refuses, said once: never asked again by itself.
@@ -127,7 +127,7 @@ test('the server’s update: its state on its space, then « Mettre à jour le s
   // by its own « Réessayer », until the server's refusal of the versions comes back.
   await expect(async () => {
     await screen.getByRole('button', { name: 'Réessayer' }).first().click();
-    await expect(page.getByTestId('update-server')).toContainText('La mise à jour est une nouvelle image', { timeout: 10_000 });
+    await expect(page.getByTestId('update-server')).toContainText('Avec l’image Docker, tire la nouvelle image', { timeout: 10_000 });
   }).toPass({ timeout: 90_000 });
   expect(image.log()).toContain('refused a connection (version)');
   // The Compose's tag pulled again (ESC-1), never an exact version the tag would not follow.
@@ -146,7 +146,7 @@ test('the server’s update: its state on its space, then « Mettre à jour le s
   await expect(async () => {
     await screen.getByRole('button', { name: 'Réessayer' }).first().click();
     await expect(page.getByTestId('update-server-image')).toContainText(
-      'Dans Coolify : la ressource › Advanced › Pull Latest Images & Restart.',
+      'Avec Coolify, tire la nouvelle image : la ressource › Advanced › Pull Latest Images & Restart.',
       {
         timeout: 10_000,
       },
