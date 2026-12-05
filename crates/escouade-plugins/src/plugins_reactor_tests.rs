@@ -355,6 +355,73 @@ fn a_pointer_out_of_its_memory_is_a_fault_of_the_module() {
     }
 }
 
+/// A module that imports `module`.`name` (a function of the type `ty`, encoded) and exports an empty `escouade-turn`.
+fn importing(module: &str, name: &str, ty: &[u8]) -> Vec<u8> {
+    let section = |id: u8, content: Vec<u8>| {
+        let mut s = vec![id, content.len() as u8];
+        s.extend(content);
+        s
+    };
+    let text = |t: &str| {
+        let mut s = vec![t.len() as u8];
+        s.extend(t.as_bytes());
+        s
+    };
+    let mut types = vec![2];
+    types.extend(ty);
+    types.extend([0x60, 0, 0]);
+    let mut import = vec![1];
+    import.extend(text(module));
+    import.extend(text(name));
+    import.extend([0x00, 0]);
+    let mut export = vec![1];
+    export.extend(text("escouade-turn"));
+    export.extend([0x00, 1]);
+    let mut bytes = vec![0, 0x61, 0x73, 0x6d, 1, 0, 0, 0];
+    bytes.extend(section(1, types));
+    bytes.extend(section(2, import));
+    bytes.extend(section(3, vec![1, 1]));
+    bytes.extend(section(7, export));
+    bytes.extend(section(10, vec![1, 2, 0, 0x0b]));
+    bytes
+}
+
+/// What a module is served (docs/PLUGINS-DESIGN.md §5, audit B-09): WASI preview 1 and `escouade.call`, nothing else. An
+/// import of anything other is refused when it starts; never served by a default value (which wasmtime 51 can do, ESC-46).
+#[test]
+fn a_module_is_served_wasi_preview_1_and_escouade_call_and_nothing_else() {
+    let start = |bytes: Vec<u8>| {
+        let module = wasmtime::Module::new(wasm::engine(), &bytes).unwrap();
+        Instance::start_with(&module, &BTreeMap::new(), wasm::Limits::default(), None).map(|_| ())
+    };
+    // (i32, i32, i32, i32) -> i32, then -> i64.
+    let fd_write = [0x60, 4, 0x7f, 0x7f, 0x7f, 0x7f, 1, 0x7f];
+    let call = [0x60, 4, 0x7f, 0x7f, 0x7f, 0x7f, 1, 0x7e];
+    assert_eq!(
+        start(importing("wasi_snapshot_preview1", "fd_write", &fd_write)),
+        Ok(())
+    );
+    assert_eq!(start(importing("escouade", "call", &call)), Ok(()));
+    for (module, name, ty) in [
+        ("env", "f", &[0x60, 0, 0][..]),
+        ("escouade", "spawn", &call[..]),
+        ("wasi_unstable", "fd_write", &fd_write[..]),
+        (
+            "wasi:cli/environment@0.2.0",
+            "get-environment",
+            &[0x60, 0, 0][..],
+        ),
+    ] {
+        match start(importing(module, name, ty)) {
+            Err(Fault::Crashed(why)) => assert!(
+                why.contains("unknown import") && why.contains(&format!("{module}::{name}")),
+                "{module}.{name}: {why}"
+            ),
+            r => panic!("{module}.{name} served: {r:?}"),
+        }
+    }
+}
+
 /// ESC-650: the turn counts in processor time of the plugin's thread, the host's calls included; the real time of a call
 /// that waits (a program slow to start on a loaded machine) does not eat it, and the ceiling in real time stops one that
 /// waits too long.
@@ -667,13 +734,13 @@ async fn a_precompiled_module_changed_on_the_disk_or_without_its_sha256_is_never
 }
 
 /// A module precompiled by another wasmtime, under the same version of the app (ESC-542: 50.0.1 before 50.0.2, a build
-/// of development that kept its number): wasmtime's own check is on its major version alone, so the engine's key holds
+/// of development that kept its number; ESC-46: 50.0.3 before 51.0.0): wasmtime's own check is on its major version alone, so the engine's key holds
 /// its exact version. Never loaded; precompiled again, without an error, then loaded from the cache.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_module_precompiled_by_another_version_of_wasmtime_is_never_loaded_and_made_again() {
     let bytes = std::fs::read(fixture().join(wasm::MODULE_FILE)).unwrap();
-    // The engine of the app before: the same configuration, wasmtime's default key (its major version, « 50 »); and one
-    // that says it is the previous correction.
+    // The engine of the app before: the same configuration, wasmtime's default key (its major version alone); and one
+    // that says it is the wasmtime the app was built with before (ESC-46).
     let old = |version: Option<&str>| {
         let mut c = wasmtime::Config::new();
         c.epoch_interruption(true);
@@ -687,11 +754,15 @@ async fn a_module_precompiled_by_another_version_of_wasmtime_is_never_loaded_and
             .serialize()
             .unwrap()
     };
-    assert!(wasm::module_version().starts_with("wasmtime 50.0."));
-    assert_ne!(wasm::module_version(), "wasmtime 50.0.1");
+    assert_eq!(
+        wasm::module_version(),
+        format!("wasmtime {}", wasm::WASMTIME_VERSION)
+    );
+    assert!(wasm::module_version().starts_with("wasmtime 51.0."));
+    assert_ne!(wasm::module_version(), "wasmtime 50.0.3");
     for (name, pre) in [
         ("default", old(None)),
-        ("previous", old(Some("wasmtime 50.0.1"))),
+        ("previous", old(Some("wasmtime 50.0.3"))),
     ] {
         // SAFETY: the bytes of a serialization made just above.
         let refused = unsafe { wasmtime::Module::deserialize(wasm::engine(), &pre) }

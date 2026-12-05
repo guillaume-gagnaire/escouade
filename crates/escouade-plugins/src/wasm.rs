@@ -177,7 +177,7 @@ pub fn engine() -> &'static Engine {
     })
 }
 
-/// wasmtime 50's own error, in words.
+/// wasmtime's own error, in words.
 fn w<T>(r: wasmtime::Result<T>) -> Result<T, String> {
     r.map_err(|e| format!("{e:#}"))
 }
