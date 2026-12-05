@@ -287,8 +287,10 @@ if [ -z "$version" ] && [ -z "$archive" ]; then
   [ -n "$version" ] || die "no version in latest.json"
 fi
 installed=
+# Asked as its user: with --system, the program in place is the service's user's (escouade-server update replaces it),
+# and what that user may change never runs as root (BC-9).
 if [ -x "$dir/escouade-server" ]; then
-  installed=$("$dir/escouade-server" --version 2>/dev/null | sed -n 's/^escouade-server //p' || true)
+  installed=$(as_user "$dir/escouade-server" --version 2>/dev/null | sed -n 's/^escouade-server //p' || true)
 fi
 
 check_sha256() { # <archive> <its .sha256>

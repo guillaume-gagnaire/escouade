@@ -128,6 +128,28 @@ grep -q "already installed" "$work/out" || { cat "$work/out"; fail "run again, i
 grep -q "Listening kept as the service there does: the Unix socket $sock" "$work/out" || { cat "$work/out"; fail "run again, the listening kept is not said"; }
 echo "run again: nothing changed (the same process $first), the socket kept and said"
 
+# BC-9: the program in place is the service's user's, who may change it; install.sh run again as root never runs it as
+# root. That user puts in its place a program that notes who runs it, then install.sh is run again.
+prog=/var/lib/escouade/.local/share/escouade-server/escouade-server
+spy=$(mktemp /tmp/escouade-spy.XXXXXX)
+cat >"$spy" <<'SPY'
+#!/bin/sh
+id -u >>/tmp/escouade-install-runs
+exec "$0.real" "$@"
+SPY
+chmod 644 "$spy"
+rm -f /tmp/escouade-install-runs
+runuser -u escouade -- sh -c 'mv "$1" "$1.real" && cp "$2" "$1" && chmod 755 "$1"' - "$prog" "$spy"
+sh "$install" --system >"$work/out" 2>&1 || { cat "$work/out"; fail "install.sh run again after its program changed failed"; }
+rm -f "$spy"
+[ -s /tmp/escouade-install-runs ] || fail "the program changed was not asked its version: the trial proves nothing"
+grep -qx 0 /tmp/escouade-install-runs && fail "install.sh ran as root the program its service's user may change"
+runs=$(sort -u /tmp/escouade-install-runs | tr '\n' ' ')
+rm -f /tmp/escouade-install-runs
+# It said its version: install.sh took it as installed. The program back, as escouade-server update would put it.
+runuser -u escouade -- sh -c 'mv "$1.real" "$1"' - "$prog"
+echo "run again after its user changed its program: run as uid ${runs}never as root"
+
 # --port: the service on a port of 127.0.0.1 (a proxy, or the fallback of an SSH that refuses forwards to a socket).
 sh "$install" --system --port 46490 >"$work/out" 2>&1 || { cat "$work/out"; fail "install.sh --port failed"; }
 grep -q 'ExecStart=.* run --port 46490$' "$unit" || { cat "$unit"; fail "the unit is not on the port"; }

@@ -1356,23 +1356,31 @@ fn a_tunnel_to_a_socket_forwards_to_its_path_and_a_refusal_there_is_its_own_stat
 
 #[test]
 fn the_socket_is_read_from_what_status_json_says_and_never_guessed() {
+    use crate::servers::{listening_in_status, Listening};
     let sock = "/run/user/1000/escouade/server.sock";
     let said =
         serde_json::json!({ "running": true, "version": "2.3.0", "api": sock, "socket": sock });
     assert_eq!(
-        crate::servers::socket_in_status(&format!("{said}\n")).as_deref(),
-        Some(sock)
+        listening_in_status(&format!("{said}\n")),
+        Listening::Socket(sock.into())
     );
-    // On a port, not running, an older server (its `status` unknown), something else: none, the port.
+    // On a port: the port, said by the server itself.
+    assert_eq!(
+        listening_in_status(
+            &serde_json::json!({ "running": true, "version": "2.3.0", "api": "127.0.0.1:46480" })
+                .to_string()
+        ),
+        Listening::Port
+    );
+    // Not running, an older server (its `status` unknown), something else: nothing sure (BC-9), never the port for a
+    // server known on its socket.
     for out in [
-        serde_json::json!({ "running": true, "version": "2.3.0", "api": "127.0.0.1:46480" })
-            .to_string(),
         serde_json::json!({ "running": false }).to_string(),
         serde_json::json!({ "running": false, "socket": "/run/x/s.sock" }).to_string(),
         "escouade-server: commande inconnue : status".to_string(),
         String::new(),
     ] {
-        assert_eq!(crate::servers::socket_in_status(&out), None, "{out}");
+        assert_eq!(listening_in_status(&out), Listening::Unknown, "{out}");
     }
     // A path ssh -L could not reach (a colon, a space, relative, a control character): never taken.
     for bad in [
@@ -1382,7 +1390,7 @@ fn the_socket_is_read_from_what_status_json_says_and_never_guessed() {
         "/run/x/\u{7}.sock",
     ] {
         let out = serde_json::json!({ "running": true, "socket": bad }).to_string();
-        assert_eq!(crate::servers::socket_in_status(&out), None, "{bad}");
+        assert_eq!(listening_in_status(&out), Listening::Unknown, "{bad}");
     }
 }
 
@@ -1390,22 +1398,29 @@ fn the_socket_is_read_from_what_status_json_says_and_never_guessed() {
 /// asked of it).
 fn status_program(name: &str, socket: &str) -> PathBuf {
     let dir = crate::paths::test_dir(name);
-    let said =
-        serde_json::json!({ "running": true, "version": VERSION, "api": socket, "socket": socket })
-            .to_string();
-    if cfg!(windows) {
-        let p = dir.join("status.cmd");
-        std::fs::write(&p, format!("@echo {said}\r\n")).unwrap();
-        p
+    let p = dir.join(if cfg!(windows) {
+        "status.cmd"
     } else {
-        let p = dir.join("status.sh");
-        std::fs::write(&p, format!("#!/bin/sh\nprintf '%s\\n' '{said}'\n")).unwrap();
+        "status.sh"
+    });
+    say_status(
+        &p,
+        &serde_json::json!({ "running": true, "version": VERSION, "api": socket, "socket": socket }),
+    );
+    p
+}
+
+/// What the stand-in of `escouade-server` at `p` says from now on.
+fn say_status(p: &Path, said: &serde_json::Value) {
+    if cfg!(windows) {
+        std::fs::write(p, format!("@echo {said}\r\n")).unwrap();
+    } else {
+        std::fs::write(p, format!("#!/bin/sh\nprintf '%s\\n' '{said}'\n")).unwrap();
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
-            std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
+            std::fs::set_permissions(p, std::fs::Permissions::from_mode(0o755)).unwrap();
         }
-        p
     }
 }
 
@@ -1563,4 +1578,84 @@ async fn the_client_reads_the_socket_by_ssh_tunnels_to_it_keeps_it_and_a_refused
         }
         p => panic!("{p:?}"),
     }
+}
+
+/// A server known on its socket is never looked for on its port while it does not run (BC-9): a restart, an update,
+/// and its port may be another account's of its machine, which would get this computer's token. It goes to its port
+/// when it says it runs there (install.sh --port).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_server_known_on_its_socket_is_never_looked_for_on_its_port_while_it_does_not_run() {
+    let root = crate::paths::test_dir("servers-socket-kept");
+    let data = DataDir::new(root.join("server-data"));
+    data.ensure().unwrap();
+    let (socket, played_by, stop) = started_on_a_socket(data.clone(), &root).await;
+    let program = status_program("servers-socket-kept-prog", &socket);
+    let dir = root.join("ssh");
+    std::fs::create_dir_all(&dir).unwrap();
+    // Nothing listens on the server's 46480: a tunnel to it fails as no Escouade.
+    let mut ssh = fake_ssh(&dir, "", Some((&program, data.root())));
+    if played_by != 0 {
+        ssh.env
+            .push(("FAKE_SSH_SOCKET_PORT".into(), played_by.to_string().into()));
+    }
+    let client = root.join("client");
+    std::fs::create_dir_all(&client).unwrap();
+    let servers = Servers::load(
+        &client,
+        Arc::new(MemoryStore::default()),
+        ssh,
+        VERSION.into(),
+        Arc::new(|_: &str| Ok(())),
+        None,
+    );
+    let reached = ok(servers
+        .attempt("escouade@vps.example.net", None, None)
+        .await);
+    let code = pairing::create(&data, crate::model::now_ms()).unwrap();
+    let id = ok(servers
+        .pair(&reached.attempt, &code.text, "Perso", "Poste")
+        .await);
+    ok(servers.open(&id).await);
+    servers.leave();
+    let known = || servers.view().servers[0].known.clone();
+    assert_eq!(known().socket.as_deref(), Some(socket.as_str()));
+
+    // It stops (a restart, an update): its socket answers no more, its status says it does not run.
+    let _ = stop.send(());
+    for _ in 0..100 {
+        let gone = if played_by != 0 {
+            std::net::TcpStream::connect(("127.0.0.1", played_by)).is_err()
+        } else {
+            !Path::new(&socket).exists()
+        };
+        if gone {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    say_status(&program, &serde_json::json!({ "running": false }));
+    let runs_log = dir.join("runs.log");
+    std::fs::remove_file(&runs_log).unwrap();
+    assert!(matches!(
+        problem_of(servers.open(&id).await),
+        Problem::NoEscouade { .. }
+    ));
+    let runs = std::fs::read_to_string(&runs_log).unwrap();
+    assert!(runs.contains("status --json"), "read again: {runs}");
+    let port = format!("127.0.0.1:{}", tunnel::SERVER_PORT);
+    assert!(!runs.contains(&port), "never its port: {runs}");
+    assert_eq!(known().socket.as_deref(), Some(socket.as_str()));
+
+    // It says it runs on its port (install.sh --port): it is looked for there, and known there.
+    say_status(
+        &program,
+        &serde_json::json!({ "running": true, "version": VERSION, "api": port }),
+    );
+    std::fs::remove_file(&runs_log).unwrap();
+    let _ = servers.open(&id).await;
+    let runs = std::fs::read_to_string(&runs_log).unwrap();
+    assert!(runs.contains(&port), "its port, said by it: {runs}");
+    assert_eq!(known().socket, None);
+    servers.leave();
+    servers.shutdown();
 }

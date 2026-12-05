@@ -6,6 +6,8 @@ To write an entry: one or two short sentences, for a human reader. What they can
 
 ## [Unreleased]
 
+- Security: running `install.sh --system` again never runs the installed program as root: it belongs to the service’s account, and its version is now asked as that account, like its other commands.
+- Security: a computer that reaches its server through its socket keeps it while the server restarts or updates, instead of moving to its port, which another account of the machine could hold; it moves to the port only when the server says it runs there.
 - Team server: a “Share” button in the title bar, for the open project. Its bubble says what goes and what stays, shows the detail (the four steps, the repository’s address, what is poured, who has access), ticks them off one by one and resumes a share that stopped. Then the button shows the team and its members’ faces, the project’s tile its plate, and the bubble what is left to you: commit `.escouade.yml`, take `.escouade/tickets/` out of the repository, invite someone.
 - Buttons now follow one scale across the app: the same height, font and corners for a button, an icon button and a segmented choice side by side. In a conversation’s header, “Open a PR” is no longer bigger than “Escouade | terminal”.
 - Team server: your own Overseer lives alongside the team’s. It sees « Taken by the team’s Overseer (machine build-1) », acts on your tickets alone and writes nothing in the thread. When another machine takes over the lease, it reads the thread from the last message handled, launches nothing that runs elsewhere and offers an interrupted ticket to whoever held it.

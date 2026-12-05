@@ -302,6 +302,15 @@ describe('the units of install.sh', () => {
     expect(install).toContain('local_port=$port');
   });
 
+  it('runs the program in place as its user alone: with --system, the service’s user may change it (BC-9)', () => {
+    // Each run of it goes through as_user (runuser with --system); its other mentions (whether it is there, cmp, the
+    // link, the units) run nothing. scripts/server-install-test.sh tries it for real.
+    const runs = install.split('\n').filter((l) => /"\$dir\/escouade-server" [a-z-]/.test(l) && !/^\s*#/.test(l));
+    expect(runs.length).toBeGreaterThanOrEqual(4);
+    for (const l of runs) expect(l).toMatch(/as_user "\$dir\/escouade-server" /);
+    expect(install).toContain('as_user() { runuser -u "$user" -- env HOME="$home" "$@"; }');
+  });
+
   it('checks a local archive (--archive) as a download, refuses it unsigned, and says --insecure-unsigned loudly', () => {
     expect(install).toContain('[ -f "$archive.sig" ] || die');
     expect(install).toContain('[ -f "$archive.sha256" ] || die');

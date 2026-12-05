@@ -6,6 +6,8 @@ Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. 
 
 ## [Non publié]
 
+- Sécurité : relancer `install.sh --system` n’exécute plus jamais en root le programme installé, qui appartient au compte du service : sa version lui est demandée sous ce compte, comme ses autres commandes.
+- Sécurité : un poste qui joint son serveur par sa socket la garde pendant que le serveur redémarre ou se met à jour, au lieu de passer à son port, qu’un autre compte de la machine pourrait tenir ; il ne passe au port que si le serveur dit y tourner.
 - Serveur d’équipe : un bouton « Partager » dans la barre de titre, pour le projet ouvert. Sa bulle dit ce qui part et ce qui reste, montre le détail (les quatre étapes, l’adresse du dépôt, ce qui est versé, qui y a accès), les coche une à une et reprend un partage arrêté. Ensuite le bouton affiche l’équipe et les visages de ses membres, la tuile du projet sa plaque, et la bulle ce qu’il te reste : commiter `.escouade.yml`, retirer `.escouade/tickets/` du dépôt, inviter quelqu’un.
 - Les boutons ont une seule échelle dans toute l’app : même hauteur, même police et mêmes coins pour un bouton, un bouton d’icône et un choix segmenté côte à côte. Dans l’en-tête d’une conversation, « Ouvrir une PR » n’est plus plus gros que « Escouade | terminal ».
 - Serveur d’équipe : ton Overseer personnel cohabite avec celui de l’équipe. Il voit « Pris par l’Overseer d’équipe (machine build-1) », n’agit que sur tes tickets et n’écrit pas dans le fil. Quand une autre machine reprend le bail, elle relit le fil depuis le dernier message traité, ne relance rien de ce qui tourne ailleurs et propose un ticket interrompu à qui le tenait.

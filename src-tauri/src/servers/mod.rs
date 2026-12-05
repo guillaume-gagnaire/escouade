@@ -661,10 +661,12 @@ impl Servers {
                 message: e.to_string(),
             });
         }
-        // Where its API listens, read from it (ESC-706): a port typed is the user's choice and is taken as it is.
+        // Where its API listens, read from it (ESC-706): a port typed is the user's choice and is taken as it is; a
+        // server reached the first time and not said on a socket is tried on its port (its pairing asks a code).
         let socket = if remote_port.is_none() {
-            match self.read_socket(&dest).await {
-                Ok(s) => s,
+            match self.read_listening(&dest).await {
+                Ok(Listening::Socket(s)) => Some(s),
+                Ok(Listening::Port | Listening::Unknown) => None,
                 Err(f) => return problem(Problem::of_failure(f)),
             }
         } else {
@@ -740,13 +742,12 @@ impl Servers {
         }
     }
 
-    /// Where the API of the server `dest` listens, as it says it by SSH (`escouade-server status --json`, ESC-706): its
-    /// socket, or none (its port: a server on a port, one not running, one older than `status`). A failure of SSH
-    /// itself (a host key, an account refused, a host unreachable) is said as the tunnel would say it.
-    async fn read_socket(&self, dest: &Dest) -> Result<Option<String>, Failure> {
+    /// Where the API of the server `dest` listens, as it says it by SSH (`escouade-server status --json`, ESC-706). A
+    /// failure of SSH itself (a host key, an account refused, a host unreachable) is said as the tunnel would say it.
+    async fn read_listening(&self, dest: &Dest) -> Result<Listening, Failure> {
         match tunnel::run(&self.ssh, dest, STATUS_COMMAND, STATUS_WAIT).await {
-            Ok(out) => Ok(socket_in_status(&out)),
-            Err(f) if matches!(f.why, Why::NoEscouade | Why::Ended) => Ok(None),
+            Ok(out) => Ok(listening_in_status(&out)),
+            Err(f) if matches!(f.why, Why::NoEscouade | Why::Ended) => Ok(Listening::Unknown),
             Err(mut f) => {
                 f.command = format!("ssh {} escouade-server status --json", dest.shown());
                 Err(f)
@@ -754,13 +755,17 @@ impl Servers {
         }
     }
 
-    /// Where the API of the server `id` listens, read again (ESC-706): true when it changed, kept.
+    /// Where the API of the server `id` listens, read again (ESC-706): true when it changed, kept. A server known on its
+    /// socket goes to its port only when it says it runs there: while it does not run (a restart, an update), its port
+    /// may be another account's of its machine, which would get this computer's token (BC-9).
     async fn read_remote_again(&self, id: &str) -> bool {
         let Some(known) = self.known(id) else {
             return false;
         };
-        let Ok(socket) = self.read_socket(&known.dest).await else {
-            return false;
+        let socket = match self.read_listening(&known.dest).await {
+            Ok(Listening::Socket(s)) => Some(s),
+            Ok(Listening::Port) => None,
+            Ok(Listening::Unknown) | Err(_) => return false,
         };
         if socket == known.socket {
             return false;
@@ -1524,22 +1529,36 @@ fn gone() -> Problem {
     }
 }
 
-/// The socket in what `escouade-server status --json` printed (ESC-706), when the server runs on one whose path
-/// `ssh -L` can reach ([`tunnel::socket_path_ok`]); else none. What the server says is data: read, never run.
-pub fn socket_in_status(out: &str) -> Option<String> {
-    let said = out
+/// Where a server's API listens, as `escouade-server status --json` says it (ESC-706).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Listening {
+    /// It runs on this Unix socket, whose path `ssh -L` can reach ([`tunnel::socket_path_ok`]).
+    Socket(String),
+    /// It runs on its port.
+    Port,
+    /// Nothing sure: it does not run (a restart, an update), it is older than `status`, it said a socket `ssh -L`
+    /// cannot reach, or something else.
+    Unknown,
+}
+
+/// Where the API listens in what `escouade-server status --json` printed. What the server says is data: read, never
+/// run.
+pub fn listening_in_status(out: &str) -> Listening {
+    let Some(said) = out
         .lines()
         .rev()
-        .find_map(|l| serde_json::from_str::<crate::server::status::Said>(l.trim()).ok())?;
-    if !said.running {
-        return None;
-    }
-    let socket = said.socket?;
-    if tunnel::socket_path_ok(&socket) {
-        Some(socket)
-    } else {
-        log::warn!("servers: the server said a socket ssh -L cannot reach: its port is tried");
-        None
+        .find_map(|l| serde_json::from_str::<crate::server::status::Said>(l.trim()).ok())
+    else {
+        return Listening::Unknown;
+    };
+    match said.socket {
+        _ if !said.running => Listening::Unknown,
+        None => Listening::Port,
+        Some(socket) if tunnel::socket_path_ok(&socket) => Listening::Socket(socket),
+        Some(_) => {
+            log::warn!("servers: the server said a socket ssh -L cannot reach");
+            Listening::Unknown
+        }
     }
 }
 
