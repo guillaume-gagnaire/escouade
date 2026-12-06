@@ -5,6 +5,7 @@
 - Cursor became Grok Build: the plugin is now “Cursor CLI (legacy)” (« Cursor CLI (ancien) »), and its description sends to the Grok Build plugin.
 - Its manifest refuses an `agent` passed to Grok Build (a version before 2026, `unsupported`): said “Not supported”, with the Grok Build plugin and `cursor-agent update --channel cursor` as ways out, never “too old” nor started (Escouade 2.3; an older one ignores it).
 - The usage link goes to `grok.com/dashboard/usage` (Escouade 2.3).
+- Its README and its page Use say how to move to Grok Build: “Switch to Grok Build” in its card, “Connect in Grok Build” for each account, “Continue on Grok Build” for each agent, nothing removed on Cursor’s side (ESC-26).
 
 ## 2.2.5
 

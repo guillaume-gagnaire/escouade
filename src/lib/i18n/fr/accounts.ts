@@ -41,6 +41,16 @@ export default {
     usageHintCost:
       '{harness} donne à Escouade le coût de chaque tour, pas de quota : {site} montre l’usage et la facture du compte. Une limite de débit arrête le tour sur une carte qui le dit, et l’agent reprend seul une minute plus tard.',
     remove: 'Supprimer',
+    /** Cursor CLI became Grok Build (GB-6, docs/GROK-BUILD.md §4): the band of Cursor's card, its gesture, each account's. */
+    toGrok: {
+      became: 'Cursor CLI est devenu Grok Build.',
+      stay: 'Tes agents restent sur Cursor : tu passes chacun quand tu veux.',
+      switch: 'Passer à Grok Build',
+      installed:
+        'Grok Build est installé. Connecte chaque compte ci-dessous, puis passe tes agents un à un par « Continuer sur Grok Build », dans le menu de l’agent.',
+      connect: 'Connecter dans Grok Build',
+      connectLabel: 'Connecter {name} dans Grok Build',
+    },
     add: 'Ajouter un compte…',
     /** A harness installed without an account (ESC-128): nothing starts on it. */
     none: 'Aucun compte',
@@ -221,6 +231,9 @@ export default {
       signInWayHint: 'grok login s’y connecte dans un terminal, juste après',
       apiKey: 'Clé d’API',
       apiKeyHint: 'Une clé d’API xAI (xai-…), de console.x.ai',
+      /** « Connecter dans Grok Build » of a Cursor account (GB-6): a new account, nothing of Cursor's taken nor removed. */
+      fromCursor:
+        'Un compte Grok Build neuf, à côté de « {name} » sur Cursor. Sa clé Cursor n’est pas reprise (Grok prend une connexion xAI ou une clé xai-), et rien n’est effacé côté Cursor.',
     },
     /** Mistral Vibe (ESC-267): the machine's account is the key of vibe --setup, a new one its API key. */
     vibe: {

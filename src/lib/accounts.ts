@@ -133,6 +133,27 @@ export function statusEngine(): EngineId {
 }
 
 /**
+ * The name offered to the Grok Build account made from the Cursor account `a` (« Connecter dans Grok Build », GB-6):
+ * « <its name> (Grok) », numbered when taken, as names are unique across every harness, case aside (`accounts::create`).
+ */
+export function grokNameOf(a: Pick<Account, 'id' | 'name' | 'engine'>, accounts: Pick<Account, 'id' | 'name' | 'engine'>[]): string {
+  const taken = new Set(
+    accounts
+      .flatMap((o) => [
+        o.name,
+        accountName(o),
+        ...(isPrincipal(o) ? [tIn('fr', 'accounts.principal'), tIn('en', 'accounts.principal')] : []),
+      ])
+      .map((n) => n.trim().toLowerCase()),
+  );
+  const base = accountName(a);
+  for (let n = 1; ; n++) {
+    const name = n === 1 ? `${base} (Grok)` : `${base} (Grok ${n})`;
+    if (!taken.has(name.toLowerCase())) return name;
+  }
+}
+
+/**
  * The files a new account may share of its Principal's folder, Claude Code's, Codex's then Copilot CLI's (`accounts::SHARED_FILES`,
  * `CODEX_SHARED_FILES`, `COPILOT_SHARED_FILES`): the other items are folders.
  */

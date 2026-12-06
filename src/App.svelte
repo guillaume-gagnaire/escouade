@@ -583,6 +583,7 @@
     engine={app.modal.engine}
     reserveFor={app.modal.reserveFor}
     forAgent={app.modal.forAgent}
+    fromCursor={app.modal.fromCursor}
     onclose={app.modal.onboarding ? () => (app.modal = null) : undefined}
   />
 {:else if app.modal?.kind === 'testLaunch'}

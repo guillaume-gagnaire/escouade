@@ -10,6 +10,14 @@ Un message envoyé pendant un tour attend sa fin : Cursor arrêterait le tour en
 
 Les skills, commandes, agents et hooks de Claude Code de ton compte et du projet tournent aussi sous Cursor. Un hook qui refuse une écriture la bloque, sans que Cursor en donne la raison.
 
+## Passer à Grok Build
+
+Rien ne bouge tout seul : tes agents, tes comptes et tes projets restent sur Cursor tant que tu ne les passes pas.
+
+1. Dans Réglages › Comptes et harness, la carte Cursor CLI dit « Cursor CLI est devenu Grok Build. ». « Passer à Grok Build » ouvre la fenêtre d’installation du plugin Grok Build : rien n’est installé avant « Installer ».
+2. Chaque compte Cursor offre alors « Connecter dans Grok Build » : un compte Grok Build neuf, du même nom, avec son propre `GROK_HOME`, connecté par `grok login` ou une clé `xai-`. La clé d’un compte Cursor n’est pas reprise, et rien n’est effacé côté Cursor.
+3. Un agent passe sur Grok Build par « Continuer sur Grok Build », dans son menu : une passation, ses consignes redonnées, son dossier de passation en premier message. Un à un ; les autres restent sur Cursor, et un projet qui a Cursor par défaut le garde.
+
 ## Les modes
 
 Cursor n’a pas de bac à sable sous Windows. **Il lit et écrit les fichiers lui-même**, même hors du dossier de l’agent, sans les faire passer par Escouade, qui ne peut donc pas l’en empêcher. Ce qu’il demande arrive à Escouade, qui en fait une carte, sauf ce que ses règles acceptent :

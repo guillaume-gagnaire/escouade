@@ -40,7 +40,7 @@
   import { EFFORTS, MODES } from '../../lib/models';
   import { fList, fPct, fUsd, tildify } from '../../lib/format';
   import { t, type Key } from '../../lib/i18n';
-  import { harnessInstalled, installedEngines } from '../../lib/installed';
+  import { harnessInstalled, installedEngines, successorOf } from '../../lib/installed';
   import { api } from '../../lib/ipc';
   import { elsewhere, install, installCommand, installs, machineName } from '../../lib/harness-install.svelte';
   import { settingsForm } from '../../lib/settings.svelte';
@@ -64,6 +64,7 @@
   import Row from './Row.svelte';
   import ReserveConfirm from './ReserveConfirm.svelte';
   import HarnessInstallConfirm from './HarnessInstallConfirm.svelte';
+  import CursorToGrok from './CursorToGrok.svelte';
   import { lockLine, reservationLock } from '../../lib/locks.svelte';
   import { coreMachine } from '../../lib/connection.svelte';
   import Switch from './Switch.svelte';
@@ -698,6 +699,9 @@
       {/if}
     {/snippet}
     {#if versionSaid}<p class="hnote {tone}" id="engine-version-{g.engine}">{versionSaid}</p>{/if}
+    <!-- A harness another took over from (Cursor CLI, Grok Build since GB-6): its band, and « Passer à Grok Build » while
+         its plugin is not installed. -->
+    {#if successorOf(g.engine)}<CursorToGrok />{/if}
     {#if absent && decl}
       <!-- Claude Code's says whether its installation was cut half-way, with its repair (ESC-133). -->
       <p class="hnote">
@@ -737,6 +741,7 @@
       <ul class="list" aria-label={t('accounts.tab.group', { harness })}>
         {#each list as a, i (a.id)}
           {@const name = accountName(a)}
+          {@const successor = successorOf(engineOfAccount(a))}
           {@const status = statuses[a.id]}
           {@const late = expired(a.id)}
           {@const last = a.active && activeOf(g.engine) === 1}
@@ -832,6 +837,15 @@
                         ? t('accounts.tab.signInAgain')
                         : t('accounts.tab.signIn')}
                   </button>
+                {/if}
+                {#if successor && harnessInstalled(successor)}
+                  <!-- GB-6: a new account of Grok Build, of its name; nothing of this one taken nor removed. -->
+                  <button
+                    class="btn"
+                    aria-label={t('accounts.tab.toGrok.connectLabel', { name })}
+                    onclick={() => (app.modal = { kind: 'account', engine: successor, fromCursor: a.id, back: 'accounts' })}
+                    >{t('accounts.tab.toGrok.connect')}</button
+                  >
                 {/if}
                 <button class="btn danger" onclick={() => remove(a)}>{t('accounts.tab.remove')}</button>
               </span>

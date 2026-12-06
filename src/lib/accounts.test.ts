@@ -20,6 +20,7 @@ import {
   pickThreshold,
   quotaRows,
   sharedBy,
+  grokNameOf,
 } from './accounts';
 import { setLang } from './i18n';
 import { app } from './state.svelte';
@@ -144,6 +145,19 @@ describe('the accounts of a project', () => {
     app.settings.accounts = [PRINCIPAL];
     app.agents = { a1: agent({ id: 'a1', resumeAt: 6_000 }), a2: agent({ id: 'a2', resumeAt: 4_000, archived: true }) };
     expect(quotaOf(project())).toBe(6_000);
+  });
+});
+
+describe('the name of a Cursor account connected in Grok Build (GB-6)', () => {
+  it('is its name with « (Grok) », numbered when taken, case aside, Principal under both its names', () => {
+    const cursor = (id: string, name: string): Account => ({ id, name, engine: 'cursor', configDir: '', claudePath: '', active: true });
+    const grok = (id: string, name: string): Account => ({ id, name, engine: 'grok', configDir: '', claudePath: '', active: true });
+    const team = cursor('equipe', 'Équipe');
+    expect(grokNameOf(team, [team])).toBe('Équipe (Grok)');
+    expect(grokNameOf(team, [team, grok('g1', 'équipe (grok)')])).toBe('Équipe (Grok 2)');
+    expect(grokNameOf(team, [team, grok('g1', 'Équipe (Grok)'), grok('g2', 'Équipe (Grok 2)')])).toBe('Équipe (Grok 3)');
+    const main = cursor('principal-cursor', 'Principal');
+    expect(grokNameOf(main, [main])).toBe('Principal (Grok)');
   });
 });
 

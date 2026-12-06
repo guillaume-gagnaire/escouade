@@ -260,6 +260,8 @@ export type Modal =
       forAgent?: string;
       /** Opened from the first launch's journey (ESC-504): closed, back to it. */
       onboarding?: boolean;
+      /** « Connecter dans Grok Build » of this Cursor account (GB-6): a new Grok account of its name, nothing of it taken. */
+      fromCursor?: string;
     }
   | { kind: 'testLaunch'; agentId: string }
   | { kind: 'import'; projectId: string }

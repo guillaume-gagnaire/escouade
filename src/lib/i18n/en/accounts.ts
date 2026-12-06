@@ -31,6 +31,15 @@ export default defineZone('accounts', {
     usageHintCost:
       '{harness} gives Escouade what each turn costs, no quota: {site} shows the account’s usage and bill. A rate limit stops the turn on a card that says so, and the agent goes on by itself a minute later.',
     remove: 'Remove',
+    toGrok: {
+      became: 'Cursor CLI is now Grok Build.',
+      stay: 'Your agents stay on Cursor: you move each one when you want.',
+      switch: 'Switch to Grok Build',
+      installed:
+        'Grok Build is installed. Connect each account below, then move your agents one at a time with “Continue on Grok Build” in the agent’s menu.',
+      connect: 'Connect in Grok Build',
+      connectLabel: 'Connect {name} in Grok Build',
+    },
     add: 'Add an account…',
     none: 'No account',
     noneHint: 'No agent or ticket starts on {harness} until an account is added.',
@@ -191,6 +200,8 @@ export default defineZone('accounts', {
       signInWayHint: 'grok login signs in to it in a terminal, just after',
       apiKey: 'API key',
       apiKeyHint: 'An xAI API key (xai-…), from console.x.ai',
+      fromCursor:
+        'A new Grok Build account, beside “{name}” on Cursor. Its Cursor key isn’t carried over (Grok takes an xAI sign-in or an xai- key), and nothing is removed on Cursor’s side.',
     },
     vibe: {
       nothingToShare: 'Nothing to share: each Vibe agent has a VIBE_HOME of its own, where “For this agent” keeps its rules and sessions.',

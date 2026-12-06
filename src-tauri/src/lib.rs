@@ -157,6 +157,8 @@ mod fencerun;
 // Ce que la fenêtre dit de la barrière de « Projet privé » sous Windows (WB-6) : si elle tient, sa pose, ses refus.
 mod barrierview;
 #[cfg(test)]
+mod cursor_to_grok_tests;
+#[cfg(test)]
 mod fetch_tests;
 mod fileorigin;
 #[cfg(test)]

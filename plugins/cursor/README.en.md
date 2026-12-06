@@ -6,6 +6,14 @@ This plugin makes the legacy Cursor CLI a harness of Escouade, over ACP. Your ag
 
 It is for anyone with a Cursor account, Free included.
 
+## Moving to Grok Build
+
+Nothing moves by itself: your agents, accounts and projects stay on Cursor until you move them.
+
+1. In Settings › Accounts and harnesses, the Cursor CLI card says “Cursor CLI is now Grok Build.”. “Switch to Grok Build” opens the install window of the Grok Build plugin: nothing is installed before “Install”.
+2. Each Cursor account then offers “Connect in Grok Build”: a new Grok Build account, of the same name, with its own `GROK_HOME`, signed in by `grok login` or an `xai-` key. A Cursor account’s key isn’t carried over, and nothing is removed on Cursor’s side.
+3. An agent moves to Grok Build with “Continue on Grok Build” in its menu: a handover, its instructions given again, its handover file as its first message. One at a time; the others stay on Cursor, and a project with Cursor as its default keeps it.
+
 ## What it needs
 
 - Cursor CLI installed on the machine (tried with 2026.10.22), signed in by `agent login`.

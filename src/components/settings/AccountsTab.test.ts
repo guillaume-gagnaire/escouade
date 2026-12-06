@@ -29,6 +29,10 @@ import {
   usageOf,
 } from '../../test/ipc';
 import SettingsModal from '../modals/SettingsModal.svelte';
+import InstallModal from '../plugins/InstallModal.svelte';
+import type { PluginPreview } from '../../lib/plugins';
+import { plugins } from '../../lib/plugins-view.svelte';
+import { FIRST_HAND, firstHandPlugins, installedPlugin } from '../../test/plugins';
 import { afterGesture } from '../../test/settings';
 
 const PRINCIPAL: Account = { id: 'principal', name: 'Principal', configDir: '', claudePath: '', active: true };
@@ -267,6 +271,116 @@ describe('AccountsTab', () => {
     // Its key, given again; the machine's signs in by agent login.
     await userEvent.click(within(team).getByRole('button', { name: 'Changer la clé…' }));
     expect(app.modal).toEqual({ kind: 'account', accountId: 'equipe' });
+  });
+
+  describe('Cursor CLI became Grok Build (GB-6)', () => {
+    const CURSOR_MAIN: Account = {
+      id: 'principal-cursor',
+      name: 'Principal',
+      engine: 'cursor',
+      configDir: '',
+      claudePath: '',
+      active: true,
+    };
+    const TEAM: Account = {
+      id: 'equipe',
+      name: 'Équipe',
+      engine: 'cursor',
+      configDir: 'C:\\equipe',
+      claudePath: '',
+      active: true,
+      apiKey: true,
+    };
+    const GROK_PREVIEW = (): PluginPreview => {
+      const view = installedPlugin(FIRST_HAND.grok);
+      return {
+        token: 'tok-grok',
+        icon: null,
+        id: view.id,
+        name: view.name,
+        version: view.version,
+        description: '',
+        origin: { kind: 'store', version: view.version } as PluginPreview['origin'],
+        fingerprint: `store:${'b'.repeat(64)}`,
+        declarative: false,
+        refusal: null,
+        asks: [],
+        previous: null,
+        grown: [],
+        manifest: view.manifest!,
+        verified: true,
+        unverified: null,
+      };
+    };
+    const cursorStatus = (a: { id: string }) =>
+      a.id === 'equipe'
+        ? { connected: true, email: 'clé …abcd', dir: 'C:\\equipe', stamp: null }
+        : a.id === 'principal-cursor'
+          ? { connected: true, email: null, dir: 'C:\\Users\\ada\\.cursor', stamp: null }
+          : status()(a);
+
+    beforeEach(() => {
+      app.engines = [CLAUDE_ENGINE, CURSOR_ENGINE, GROK_ENGINE];
+      app.settings = { ...SETTINGS, accounts: [PRINCIPAL, CURSOR_MAIN, TEAM] };
+      plugins.install = null;
+    });
+
+    it('says it in Cursor’s card, and « Passer à Grok Build » installs its plugin by the window of consent, nothing before « Installer »', async () => {
+      const b = backend({
+        account_status: cursorStatus,
+        plugins_list: () => firstHandPlugins('grok'),
+        plugin_inspect_store: () => GROK_PREVIEW(),
+        plugin_install: () => installedPlugin(FIRST_HAND.grok),
+      });
+      await plugins.load();
+      render(SettingsModal, { page: 'accounts' });
+      const card = screen.getByRole('region', { name: 'Cursor CLI (ancien)' });
+      const band = within(card).getByTestId('cursor-to-grok');
+      expect(band).toHaveTextContent('Cursor CLI est devenu Grok Build. Tes agents restent sur Cursor : tu passes chacun quand tu veux.');
+      // Only in Cursor's card.
+      expect(screen.getAllByTestId('cursor-to-grok')).toHaveLength(1);
+      // Grok not installed: no account is offered to connect there yet.
+      expect(screen.queryByRole('button', { name: /dans Grok Build$/ })).not.toBeInTheDocument();
+      await fireEvent.click(within(band).getByRole('button', { name: 'Passer à Grok Build' }));
+      // The settings closed, the view Plugins, the plugin read from the store and shown before anything is installed.
+      await waitFor(() => expect(plugins.install?.kind).toBe('preview'));
+      expect(b.called('plugin_inspect_store')[0].args).toEqual({ id: 'dev.escouade.grok', version: null });
+      expect(app.modal).toBeNull();
+      expect(app.ui.view).toBe('plugins');
+      expect(b.called('plugin_install')).toHaveLength(0);
+      render(InstallModal, { step: plugins.install! });
+      const dialog = await screen.findByRole('dialog', { name: 'Installer Grok Build ?' });
+      expect(dialog.textContent).toContain('Grok Build');
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Installer' }));
+      expect(b.called('plugin_install')[0].args).toEqual({ token: 'tok-grok' });
+      expect(plugins.list.some((p) => p.id === 'dev.escouade.grok')).toBe(true);
+      // Nothing of Cursor's touched.
+      for (const cmd of ['account_update', 'account_remove', 'account_key', 'save_settings']) expect(b.called(cmd)).toHaveLength(0);
+      expect(app.settings.accounts).toEqual([PRINCIPAL, CURSOR_MAIN, TEAM]);
+    });
+
+    it('once Grok Build is installed, offers each Cursor account « Connecter dans Grok Build », a new Grok account of its name', async () => {
+      const b = backend({ account_status: cursorStatus });
+      await plugins.load();
+      render(SettingsModal, { page: 'accounts' });
+      const card = screen.getByRole('region', { name: 'Cursor CLI (ancien)' });
+      expect(within(card).getByTestId('cursor-to-grok')).toHaveTextContent(
+        'Grok Build est installé. Connecte chaque compte ci-dessous, puis passe tes agents un à un par « Continuer sur Grok Build », dans le menu de l’agent.',
+      );
+      expect(within(card).queryByRole('button', { name: 'Passer à Grok Build' })).not.toBeInTheDocument();
+      const team = within(card).getByRole('listitem', { name: 'Équipe' });
+      const main = within(card).getByRole('listitem', { name: 'Principal' });
+      expect(within(main).getByRole('button', { name: 'Connecter Principal dans Grok Build' })).toHaveTextContent(
+        'Connecter dans Grok Build',
+      );
+      // Only Cursor's accounts: none in Claude Code's card nor in Grok Build's.
+      expect(screen.getAllByRole('button', { name: /^Connecter .* dans Grok Build$/ })).toHaveLength(2);
+      await fireEvent.click(within(team).getByRole('button', { name: 'Connecter Équipe dans Grok Build' }));
+      expect(app.modal).toEqual({ kind: 'account', engine: 'grok', fromCursor: 'equipe', back: 'accounts' });
+      for (const cmd of ['account_create', 'account_update', 'account_remove', 'account_key', 'save_settings'])
+        expect(b.called(cmd)).toHaveLength(0);
+      expect(app.settings.accounts).toEqual([PRINCIPAL, CURSOR_MAIN, TEAM]);
+    });
   });
 
   it('shows what a Vibe account spent today with its budget, links Mistral’s console and gives its key again (ESC-267)', async () => {

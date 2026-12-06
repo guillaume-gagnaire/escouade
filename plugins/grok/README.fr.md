@@ -21,6 +21,10 @@ Il s’adresse à qui a un compte Grok Build ou une clé d’API xAI.
 
 Grok lit et écrit les fichiers lui-même, sans les faire passer par Escouade : ce qu’il ne demande pas, Escouade ne peut pas l’empêcher. Dans un projet privé, sous macOS et Linux, son propre bac à sable tient la clôture (un profil d’Escouade, `--sandbox`) ; sous Windows, où il n’en a pas, un agent de Grok n’y démarre pas.
 
+## Venir de Cursor
+
+Un compte Cursor ne se recopie pas : dans la carte Cursor CLI, « Connecter dans Grok Build » crée pour chacun un compte Grok Build neuf, du même nom, avec son `GROK_HOME` (sa clé Cursor n’est pas reprise ; Grok prend une connexion xAI ou une clé `xai-`). Un agent de Cursor passe ici par « Continuer sur Grok Build », un à un, ses consignes redonnées ; rien n’est effacé côté Cursor.
+
 ## Les onglets
 
 - **Installer** : Grok Build, le plugin, un compte.

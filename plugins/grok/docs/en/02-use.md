@@ -12,6 +12,10 @@ A stopped agent takes its session back (`session/load`) with its context. If Gro
 
 Grok has no tool to ask a question: when it needs your choice, it ends its turn on a question card, and your answer goes with the next message.
 
+## Coming from Cursor
+
+A Cursor account isn’t copied: in the Cursor CLI card, “Connect in Grok Build” makes a new Grok Build account for each one, of the same name, with its own `GROK_HOME` (its Cursor key isn’t carried over; Grok takes an xAI sign-in or an `xai-` key). A Cursor agent moves here with “Continue on Grok Build”, one at a time, its instructions given again; nothing is removed on Cursor’s side.
+
 ## The modes
 
 Escouade gives its four modes to Grok, each on one of its own:

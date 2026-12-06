@@ -40,7 +40,7 @@ export function voiceServices(): OnlineService[] {
 }
 
 /** The plugin of the first hand behind each harness of the core (`plugins::sort::of_engine`). */
-const HARNESS_PLUGINS: Record<string, string> = {
+export const HARNESS_PLUGINS: Record<string, string> = {
   claude: 'dev.escouade.claude-code',
   codex: 'dev.escouade.codex',
   copilot: 'dev.escouade.copilot-cli',
@@ -52,6 +52,15 @@ const HARNESS_PLUGINS: Record<string, string> = {
   grok: 'dev.escouade.grok',
   goose: 'dev.escouade.goose',
 };
+
+/**
+ * A harness of the first hand another one took over from (GB-6, docs/GROK-BUILD.md §4): Cursor CLI became Grok Build. Its
+ * card says it and offers to move there; its accounts are connected anew in the other, one by one.
+ */
+const SUCCEEDED_BY: Partial<Record<string, EngineId>> = { cursor: 'grok' };
+
+/** The harness that took over from `id`, if one did. */
+export const successorOf = (id: EngineId): EngineId | null => SUCCEEDED_BY[id] ?? null;
 
 /**
  * Whether the harness `id` is brought by an installed plugin. The core keeps its own harnesses declared whether their

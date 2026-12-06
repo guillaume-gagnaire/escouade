@@ -12,6 +12,10 @@ Un agent arrêté reprend sa session (`session/load`) avec son contexte. Si Grok
 
 Grok n’a pas d’outil pour poser une question : quand il lui faut ton choix, il finit son tour sur une carte de question, et ta réponse part avec le message suivant.
 
+## Venir de Cursor
+
+Un compte Cursor ne se recopie pas : dans la carte Cursor CLI, « Connecter dans Grok Build » crée pour chacun un compte Grok Build neuf, du même nom, avec son `GROK_HOME` (sa clé Cursor n’est pas reprise ; Grok prend une connexion xAI ou une clé `xai-`). Un agent de Cursor passe ici par « Continuer sur Grok Build », un à un, ses consignes redonnées ; rien n’est effacé côté Cursor.
+
 ## Les modes
 
 Escouade donne ses quatre modes à Grok, chacun sur un des siens :

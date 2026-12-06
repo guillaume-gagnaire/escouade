@@ -452,6 +452,46 @@ describe('AccountModal', () => {
       expect(term.opened).toEqual([]);
     });
 
+    it('connects a Cursor account anew in Grok Build: a new account of its name, signed in, nothing of Cursor’s taken nor removed (GB-6)', async () => {
+      const CURSOR_TEAM: Account = {
+        id: 'equipe',
+        name: 'Équipe',
+        engine: 'cursor',
+        configDir: 'C:\\Users\\ada\\.escouade\\cursor\\equipe',
+        claudePath: '',
+        active: true,
+        apiKey: true,
+      };
+      const MADE: Account = { ...XAI, id: 'grok-equipe', name: 'Équipe (Grok)', configDir: 'C:\\Users\\ada\\.escouade\\grok\\equipe' };
+      app.engines = [CLAUDE_ENGINE, CURSOR_ENGINE, GROK_ENGINE];
+      app.enginesFound = ['claude', 'cursor', 'grok'];
+      app.settings.accounts = [CURSOR_TEAM];
+      const b = backend([OUT, OUT, SIGNED], {
+        // The machine's ~/.grok signed in and not added: offered first elsewhere, never here.
+        account_machine: () => ({ ...added, added: false }),
+        account_shareable: () => ['config.toml'],
+        account_create: () => MADE,
+      });
+      render(AccountModal, { engine: 'grok', fromCursor: 'equipe' });
+      const note = await screen.findByTestId('from-cursor');
+      expect(note).toHaveTextContent(
+        'Un compte Grok Build neuf, à côté de « Équipe » sur Cursor. Sa clé Cursor n’est pas reprise (Grok prend une connexion xAI ou une clé xai-), et rien n’est effacé côté Cursor.',
+      );
+      await waitFor(() => expect(b.called('account_machine')).toHaveLength(1));
+      expect(screen.getByRole('radio', { name: /Un nouveau compte/ })).toBeChecked();
+      expect(screen.getByRole('radio', { name: /Compte xAI/ })).toBeChecked();
+      expect(screen.getByRole('textbox', { name: 'Nom' })).toHaveValue('Équipe (Grok)');
+      await userEvent.click(screen.getByRole('button', { name: 'Créer et se connecter' }));
+      // The common sign-in page: grok login in the terminal, in the new account's own GROK_HOME.
+      await waitFor(() => expect(term.opened).toEqual(['grok-equipe']));
+      expect(b.called('account_create')[0].args).toEqual({ name: 'Équipe (Grok)', share: [], mode: 'link', engine: 'grok' });
+      // No key given, nothing of Cursor's changed nor removed.
+      for (const cmd of ['account_key', 'account_update', 'account_remove', 'account_delete', 'save_settings'])
+        expect(b.called(cmd)).toHaveLength(0);
+      expect(app.settings.accounts.find((a) => a.id === 'equipe')).toEqual(CURSOR_TEAM);
+      expect(app.settings.accounts.map((a) => a.id)).toEqual(['equipe', 'grok-equipe']);
+    });
+
     it('says why a key that is no xAI key is refused, in the words of the backend', async () => {
       backend([OUT], {
         account_machine: () => added,

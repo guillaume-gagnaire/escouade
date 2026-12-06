@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onDestroy, untrack } from 'svelte';
-  import { accountName, backToAccounts, engineOfAccount, isPrincipal, principalId, SHARED_FILES } from '../../lib/accounts';
+  import { accountName, backToAccounts, grokNameOf, engineOfAccount, isPrincipal, principalId, SHARED_FILES } from '../../lib/accounts';
   import { tildify } from '../../lib/format';
   import { byKey as goesByKey, engineName, found } from '../../lib/engines';
   import { t, type Key } from '../../lib/i18n';
@@ -40,6 +40,7 @@
     engine: asked,
     reserveFor,
     forAgent,
+    fromCursor,
     onclose,
   }: {
     accountId?: string;
@@ -48,6 +49,8 @@
     reserveFor?: string;
     /** `/login` typed to this agent (ESC-401): it goes on, on the account, once signed in; closed, back to it. */
     forAgent?: string;
+    /** « Connecter dans Grok Build » of this Cursor account (GB-6): a new Grok account of its name; its key not taken. */
+    fromCursor?: string;
     onclose?: () => void;
   } = $props();
   /** The server the account is signed in on (ESC-538), or the page's (BC-3): its terminal is there, not here. */
@@ -142,7 +145,9 @@
   const engines = $derived(found());
   const says = $derived(SAYS[engine] ?? CLAUDE_SAYS);
   const keySays = $derived(KEY_SAYS[engine] ?? CURSOR_KEY_SAYS);
-  let name = $state('');
+  /** The Cursor account connected anew in Grok Build (GB-6): its name given to the new one, nothing else. */
+  const cursorAccount = untrack(() => (fromCursor ? app.settings.accounts.find((a) => a.id === fromCursor) : undefined));
+  let name = $state(cursorAccount ? untrack(() => grokNameOf(cursorAccount, app.settings.accounts)) : '');
   /** The Mistral account's key, by its end: a new Mistral Vibe account may leave its own empty and go by it (ESC-327). */
   let mistralKey = $state<string | null>(null);
   const sharedKey = $derived(!account && engine === 'vibe' ? mistralKey : null);
@@ -266,7 +271,7 @@
       .then((m) => {
         if (of !== engine) return;
         machine = m;
-        kind = (m.connected || m.signsInLater) && !m.added && !reserveFor ? 'machine' : 'new';
+        kind = (m.connected || m.signsInLater) && !m.added && !reserveFor && !cursorAccount ? 'machine' : 'new';
       })
       .catch(() => (machine = null));
   }
@@ -341,7 +346,8 @@
     error = null;
     try {
       const keyed = byKey;
-      const share = keyed ? [] : (shareable ?? []).filter((n) => checked[n]);
+      // Connected anew from a Cursor account (GB-6): nothing copied into its new GROK_HOME.
+      const share = keyed || cursorAccount ? [] : (shareable ?? []).filter((n) => checked[n]);
       const made = await reserved(await api.accountCreate(name.trim(), share, mode, engine));
       // The backend tells them all (`accounts`): this one at once.
       if (!app.settings.accounts.some((a) => a.id === made.id)) app.settings.accounts = [...app.settings.accounts, made];
@@ -522,6 +528,9 @@
 {/snippet}
 
 <Modal {title} width={760} onclose={close} footer={!account || signedIn || byKey ? actions : undefined}>
+  {#if cursorAccount && !account}<p class="w-notice" role="note" data-testid="from-cursor">
+      <Icon name="info" /><span>{t('accounts.modal.grok.fromCursor', { name: accountName(cursorAccount) })}</span>
+    </p>{/if}
   {#if reservedTo}<p class="w-notice" role="note">
       <Icon name="lock" /><span>{t('accounts.modal.reservedTo', { name: reservedTo.name })}</span>
     </p>{/if}
