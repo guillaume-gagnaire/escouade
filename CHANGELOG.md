@@ -6,6 +6,7 @@ Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. 
 
 ## [Non publié]
 
+- Supprimer un compte Claude Code peut aussi envoyer son dossier à la Corbeille et retirer sa connexion du Trousseau (case cochée par défaut) : plus de dossiers oubliés sur le disque. Le compte de la machine n’est jamais touché. Merci à @OshOEz (#69).
 - Projet privé, sous Windows : Réglages › Confidentialité dit « Barrière » pour chaque harness d’Escouade dès que la barrière tient pour le projet, avec ce qui reste un garde-fou, et montre l’avancée de sa pose quand tu allumes « Projet privé ». Une conversation dit, avec le geste, pourquoi un agent n’est pas lancé ou qu’un outil a écrit hors de ses dossiers.
 
 ## [2.3.0-beta.10] — 2026-12-06

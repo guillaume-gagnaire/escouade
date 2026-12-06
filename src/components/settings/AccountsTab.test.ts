@@ -474,28 +474,79 @@ describe('AccountsTab', () => {
     expect(b.called('account_remove')).toHaveLength(0);
   });
 
-  it('removes an account once confirmed, saying its folder stays, then comes back to the tab', async () => {
-    const b = backend({ account_remove: () => [PRINCIPAL] });
+  it('removes an account once confirmed, its folder and sign-in with it when the box stays ticked, then comes back to the tab', async () => {
+    const b = backend({ account_remove: () => ({ accounts: [PRINCIPAL], problems: [] }) });
     render(SettingsModal, { page: 'accounts' });
     await userEvent.click(within(row('Pro')).getByRole('button', { name: 'Supprimer' }));
     const modal = app.modal;
     if (modal?.kind !== 'confirm') throw new Error(`${modal?.kind}`);
     expect(modal.title).toBe('Supprimer le compte « Pro » ?');
     expect(modal.body).toBe(
-      'Les nouveaux agents ne partiront plus dessus. Son dossier reste sur le disque, avec sa connexion et ses conversations : ~/.escouade/claude/pro',
+      'Les nouveaux agents ne partiront plus dessus. Case décochée, son dossier reste sur le disque, avec sa connexion et ses conversations.',
     );
+    expect(modal.option).toEqual({
+      label: 'Supprimer aussi son dossier (~/.escouade/claude/pro) et sa connexion Claude Code',
+      value: true,
+    });
     expect(modal.danger).toBe(true);
-    await modal.onConfirm(false);
-    expect(b.called('account_remove')[0].args.id).toBe('pro');
+    await modal.onConfirm(true);
+    expect(b.called('account_remove')[0].args).toEqual({ id: 'pro', purge: true });
     expect(app.settings.accounts).toEqual([PRINCIPAL]);
+    expect(app.toasts).toEqual([]);
     expect(app.modal).toEqual({ kind: 'settings', page: 'accounts', resume: true });
     // Cancelled: back to the tab, nothing removed.
     modal.onCancel?.();
     expect(app.modal).toEqual({ kind: 'settings', page: 'accounts', resume: true });
   });
 
+  it('removes only the account when its box is unticked', async () => {
+    const b = backend({ account_remove: () => ({ accounts: [PRINCIPAL], problems: [] }) });
+    render(SettingsModal, { page: 'accounts' });
+    await userEvent.click(within(row('Pro')).getByRole('button', { name: 'Supprimer' }));
+    const modal = app.modal;
+    if (modal?.kind !== 'confirm') throw new Error(`${modal?.kind}`);
+    await modal.onConfirm(false);
+    expect(b.called('account_remove')[0].args).toEqual({ id: 'pro', purge: false });
+    expect(app.settings.accounts).toEqual([PRINCIPAL]);
+  });
+
+  it('names the served machine in the box in the page a server serves, its folder and sign-in being the server’s (ESC-79)', async () => {
+    const { setInBrowserPage, connection } = await import('../../lib/connection.svelte');
+    const before = setInBrowserPage(true);
+    connection.machine = { host: 'vps', user: 'escouade' } as typeof connection.machine;
+    try {
+      const b = backend({ account_remove: () => ({ accounts: [PRINCIPAL], problems: ['Le dossier n’a pas pu aller à la Corbeille'] }) });
+      render(SettingsModal, { page: 'accounts' });
+      await userEvent.click(within(row('Pro')).getByRole('button', { name: 'Supprimer' }));
+      const modal = app.modal;
+      if (modal?.kind !== 'confirm') throw new Error(`${modal?.kind}`);
+      expect(modal.option?.label).toBe('Supprimer aussi, sur vps, son dossier (~/.escouade/claude/pro) et sa connexion Claude Code');
+      await modal.onConfirm(true);
+      expect(b.called('account_remove')[0].args).toEqual({ id: 'pro', purge: true });
+      // A server without a desktop: what failed comes back in `problems`, told, the account removed all the same.
+      expect(app.settings.accounts).toEqual([PRINCIPAL]);
+      expect(app.toasts.map((t) => t.kind)).toEqual(['error']);
+    } finally {
+      setInBrowserPage(before);
+      connection.machine = null;
+    }
+  });
+
+  it('says what of its folder or its sign-in could not be deleted, the account removed all the same', async () => {
+    backend({
+      account_remove: () => ({ accounts: [PRINCIPAL], problems: ['Le dossier n’a pas pu aller à la Corbeille'] }),
+    });
+    render(SettingsModal, { page: 'accounts' });
+    await userEvent.click(within(row('Pro')).getByRole('button', { name: 'Supprimer' }));
+    const modal = app.modal;
+    if (modal?.kind !== 'confirm') throw new Error(`${modal?.kind}`);
+    await modal.onConfirm(true);
+    expect(app.settings.accounts).toEqual([PRINCIPAL]);
+    expect(app.toasts.map((t) => [t.text, t.kind])).toEqual([['Le dossier n’a pas pu aller à la Corbeille', 'error']]);
+  });
+
   it('removes the machine’s account once confirmed, saying the machine stays signed in (ESC-128)', async () => {
-    const b = backend({ account_remove: () => [PRO] });
+    const b = backend({ account_remove: () => ({ accounts: [PRO], problems: [] }) });
     render(SettingsModal, { page: 'accounts' });
     await within(row('Principal')).findByText('Connecté · ada@atlas.dev');
     await userEvent.click(within(row('Principal')).getByRole('button', { name: 'Supprimer' }));
@@ -506,8 +557,10 @@ describe('AccountsTab', () => {
       'Les nouveaux agents ne partiront plus dessus. Claude Code reste connecté sur cette machine : le retirer ne déconnecte rien (~/.claude).',
     );
     expect(modal.confirm).toBe('Retirer');
+    // ~/.claude is the machine's: no box to delete it.
+    expect(modal.option).toBeUndefined();
     await modal.onConfirm(false);
-    expect(b.called('account_remove')[0].args.id).toBe('principal');
+    expect(b.called('account_remove')[0].args).toEqual({ id: 'principal', purge: false });
     expect(app.settings.accounts).toEqual([PRO]);
   });
 

@@ -1623,10 +1623,40 @@ pub fn favorite_model_set(
         .map_err(err)
 }
 
-/// The account removed (its folder stays on the disk); the accounts as they then are.
+/// An account removed: the accounts as they then are, and what of its folder and its sign-in
+/// could not be deleted.
+#[derive(Serialize)]
+pub struct AccountRemoved {
+    accounts: Vec<ClaudeAccount>,
+    problems: Vec<String>,
+}
+
+/// The account removed; with `purge`, a Claude Code account's own folder to the Trash and its
+/// keychain entry deleted too (`accounts::purge_folder`), else they stay on the disk. Served at a
+/// distance too (the browser client, the phone, `escouade-server`): a client that does not send
+/// `purge` (one of before ESC-79) deletes nothing; on a server without a desktop, what of the
+/// purge could not be done comes back in `problems`.
 #[tauri::command(async)]
-pub fn account_remove(core: CoreState, id: String) -> Res<Vec<ClaudeAccount>> {
-    core.remove_claude_account(&id).map_err(err)
+pub fn account_remove(core: CoreState, id: String, purge: Option<bool>) -> Res<AccountRemoved> {
+    let purge = purge.unwrap_or(false);
+    let gone = core
+        .settings
+        .read()
+        .accounts
+        .iter()
+        .find(|a| a.id == id)
+        .cloned();
+    let accounts = core.remove_claude_account(&id).map_err(err)?;
+    let problems = match gone.filter(|_| purge) {
+        Some(a) => crate::accounts::purge_folder(
+            &a,
+            &core.data.accounts_of(EngineId::CLAUDE),
+            crate::fsedit::to_trash,
+            crate::accounts::forget_keychain_entry,
+        ),
+        None => Vec::new(),
+    };
+    Ok(AccountRemoved { accounts, problems })
 }
 
 /// The menu of the models of the account `id` opened (ESC-186): read again when none were, or a

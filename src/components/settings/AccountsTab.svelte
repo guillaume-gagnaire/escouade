@@ -65,6 +65,7 @@
   import ReserveConfirm from './ReserveConfirm.svelte';
   import HarnessInstallConfirm from './HarnessInstallConfirm.svelte';
   import { lockLine, reservationLock } from '../../lib/locks.svelte';
+  import { coreMachine } from '../../lib/connection.svelte';
   import Switch from './Switch.svelte';
   import Icon from '../Icon.svelte';
   import QuotaMeter from '../QuotaMeter.svelte';
@@ -481,7 +482,21 @@
     if (list) app.settings.accounts = list;
   }
 
-  /** Asks before removing it, unless agents still run on it; back to this tab either way. The machine's stays signed in. */
+  /**
+   * The box that deletes an account's folder and sign-in: they are the core's, so on a server (the window on its space,
+   * or the page it serves to a browser) the box names that machine, never the one the interface is shown on.
+   */
+  function purgeLabel(path: string): string {
+    const served = coreMachine();
+    return served
+      ? t('accounts.tab.removeConfirm.purgeServed', { machine: served.name, path })
+      : t('accounts.tab.removeConfirm.purge', { path });
+  }
+
+  /**
+   * Asks before removing it, unless agents still run on it; back to this tab either way. The machine's stays signed in;
+   * a Claude Code account with a folder of its own offers to delete it with its sign-in (ticked), what failed of it told.
+   */
   function remove(a: Account) {
     const n = agentsOn(a.id);
     if (n) {
@@ -493,15 +508,22 @@
     const path = tildify(a.configDir || statuses[a.id]?.dir || '');
     const machine = isPrincipal(a);
     const says = machine ? 'removeMachineConfirm' : 'removeConfirm';
+    const purgeable = !machine && !!a.configDir && engineOfAccount(a) === 'claude';
     app.modal = {
       kind: 'confirm',
       title: t(`accounts.tab.${says}.title`, { name: accountName(a) }),
-      body: t(`accounts.tab.${says}.body`, { path, harness: engineName(engineOfAccount(a)) }),
+      body: purgeable
+        ? t('accounts.tab.removeConfirm.bodyPurge')
+        : t(`accounts.tab.${says}.body`, { path, harness: engineName(engineOfAccount(a)) }),
+      option: purgeable ? { label: purgeLabel(path), value: true } : undefined,
       confirm: t(`accounts.tab.${says}.confirm`),
       danger: true,
-      onConfirm: async () => {
-        const list = await app.run(api.accountRemove(id));
-        if (list) app.settings.accounts = list;
+      onConfirm: async (purge) => {
+        const done = await app.run(api.accountRemove(id, purgeable && purge));
+        if (done) {
+          app.settings.accounts = done.accounts;
+          for (const p of done.problems) app.toast(p, 'error');
+        }
         backToAccounts();
       },
       onCancel: backToAccounts,

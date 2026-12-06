@@ -6,6 +6,7 @@ To write an entry: one or two short sentences, for a human reader. What they can
 
 ## [Unreleased]
 
+- Removing a Claude Code account can also send its folder to the Trash and remove its sign-in from the keychain (ticked by default): no more forgotten folders on the disk. The machine’s account is never touched. Thanks to @OshOEz (#69).
 - Private project, on Windows: Settings › Privacy says “Barrier” for each Escouade harness once the barrier holds for the project, with what stays a guard, and shows its progress when you turn “Private project” on. A conversation says, with the gesture, why an agent isn’t started or that a tool wrote outside its folders.
 
 ## [2.3.0-beta.10] — 2026-12-06

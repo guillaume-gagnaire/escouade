@@ -4957,3 +4957,73 @@ async fn a_client_at_a_distance_is_refused_a_ticket_on_a_harness_the_policies_ta
     assert_eq!(made["engine"], "claude", "{made}");
     h.stop();
 }
+
+// ---------- an account removed at a distance (ESC-79, PR #69) ----------
+
+// `account_remove` at a distance: `purge` present deletes (here refused, the folder out of the accounts' folder, and said
+// in `problems`), absent (a client of before ESC-79) or false deletes nothing; `AccountRemoved` comes back whole.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_account_removed_at_a_distance_is_purged_only_when_the_client_asks_and_says_what_failed()
+{
+    let (dir, h, api, token) = served("remote-account-remove").await;
+    let root = h.core.data.accounts_of(crate::model::EngineId::CLAUDE);
+    let inside = |id: &str| root.join(id);
+    let outside = dir.join("ailleurs-pro");
+    for d in [inside("absent"), inside("non"), outside.clone()] {
+        std::fs::create_dir_all(&d).unwrap();
+    }
+    {
+        let mut s = h.core.settings.read().clone();
+        for (id, folder) in [
+            ("absent", inside("absent")),
+            ("non", inside("non")),
+            ("dehors", outside.clone()),
+        ] {
+            s.accounts.push(crate::model::Account {
+                id: id.into(),
+                name: id.into(),
+                engine: crate::model::EngineId::CLAUDE,
+                config_dir: folder.to_string_lossy().into(),
+                ..Default::default()
+            });
+        }
+        h.core.save_settings(s).unwrap();
+    }
+    let mut c = Client::connect(&api, &token).await;
+    let ids = |v: &Value| -> Vec<String> {
+        v["accounts"]
+            .as_array()
+            .unwrap_or_else(|| panic!("{v:#}"))
+            .iter()
+            .map(|a| a["id"].as_str().unwrap().to_string())
+            .collect()
+    };
+    // Absent: an older client; removed, its folder left on the disk.
+    let done = c.ok("account_remove", json!({ "id": "absent" })).await;
+    assert!(!ids(&done).contains(&"absent".to_string()), "{done:#}");
+    assert_eq!(done["problems"], json!([]));
+    assert!(inside("absent").is_dir());
+    // False: the same.
+    let done = c
+        .ok("account_remove", json!({ "id": "non", "purge": false }))
+        .await;
+    assert!(!ids(&done).contains(&"non".to_string()), "{done:#}");
+    assert_eq!(done["problems"], json!([]));
+    assert!(inside("non").is_dir());
+    // Present: the purge is asked; a folder out of the accounts' folder is never touched, and the client is told why.
+    let done = c
+        .ok("account_remove", json!({ "id": "dehors", "purge": true }))
+        .await;
+    assert!(!ids(&done).contains(&"dehors".to_string()), "{done:#}");
+    let problems = done["problems"].as_array().unwrap();
+    assert_eq!(problems.len(), 1, "{done:#}");
+    assert!(outside.is_dir());
+    assert!(h
+        .core
+        .settings
+        .read()
+        .accounts
+        .iter()
+        .all(|a| !["absent", "non", "dehors"].contains(&a.id.as_str())));
+    h.stop();
+}
