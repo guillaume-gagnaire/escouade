@@ -2183,6 +2183,8 @@ const PHONE_COMMANDS: &[&str] = &[
     "car_agents",
     // The call from the car (CAR-3): its voice session on the core, the phone's own device alone; hung up by it.
     "car_voice_close",
+    // « Arrêter » under CarPlay (CAR-4): the reading of the phone's own call stops.
+    "car_voice_interrupt",
     "car_voice_open",
     "clone_jobs",
     "clone_start",

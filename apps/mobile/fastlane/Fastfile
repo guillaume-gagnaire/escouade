@@ -170,6 +170,9 @@ platform :ios do
     xcargs = ["DEVELOPMENT_TEAM=#{ENV.fetch('APPLE_TEAM_ID')}", "CODE_SIGN_STYLE=Manual"]
     xcargs << "MARKETING_VERSION=#{marketing}" unless marketing.empty?
     xcargs << "CURRENT_PROJECT_VERSION=#{code}" unless code.empty?
+    # CAR-4: the CarPlay category of the voice-based conversation (App/App.CarPlay.entitlements), once Apple granted it
+    # and the profile carries it (the user's request a-78); without the grant, a build signed with it is refused.
+    xcargs << "CODE_SIGN_ENTITLEMENTS=App/App.CarPlay.entitlements" if ENV["ESCOUADE_CARPLAY"] == "1"
     build_app(
       project: project,
       scheme: "App",

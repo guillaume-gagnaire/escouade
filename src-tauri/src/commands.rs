@@ -2745,6 +2745,29 @@ pub fn car_voice_close(
     Ok(())
 }
 
+/// « Arrêter » under CarPlay (CAR-4): the phone stops the reading of its call, which listens again (or waits for the
+/// turn under way). Nothing when it does not speak.
+#[tauri::command(async)]
+pub fn car_voice_interrupt(
+    core: CoreState,
+    channel: Option<String>,
+    origin: Option<crate::car::Origin>,
+) -> Res<()> {
+    let _ = origin;
+    let Some(device) = crate::remoteapi::current_device() else {
+        return Err(tr!(
+            "Seul un téléphone interrompt un appel de la voiture.",
+            "Only a phone interrupts a call from the car."
+        ));
+    };
+    let number = channel
+        .as_deref()
+        .and_then(|c| c.strip_prefix("__CHANNEL__:"))
+        .and_then(|n| n.parse::<u32>().ok());
+    core.car_voice_interrupt(&device, number);
+    Ok(())
+}
+
 /// « La voix en voiture, sur Travail » (CAR-3, Réglages › Voix of a server space): who hears and who speaks in the calls
 /// from the car on this core, the services whose key is kept on it (never a key).
 #[tauri::command(async)]

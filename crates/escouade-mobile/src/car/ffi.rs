@@ -7,7 +7,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use super::{Car, CarAgent, CarError, CarTarget, CarVoice, VoiceEvent};
+use super::{Car, CarAgent, CarError, CarTarget, CarVoice, OpusDown, OpusUp, VoiceEvent};
 use crate::ffi::{MobileDirect, MobileTunnel};
 
 #[uniffi::export]
@@ -55,6 +55,11 @@ impl MobileCar {
         }))
     }
 
+    /// The fallback V3: what the phone heard by itself, sent to the agent `id` as a message `origin: car`.
+    pub fn send_text(&self, id: String, text: String) -> Result<(), CarError> {
+        self.inner.send_text(&id, &text)
+    }
+
     /// Whether the core refused this device: every call is refused from now on.
     pub fn is_revoked(&self) -> bool {
         self.inner.is_revoked()
@@ -81,6 +86,11 @@ impl MobileCarVoice {
             .next_event(Duration::from_millis(u64::from(timeout_ms)))
     }
 
+    /// « Arrêter »: the core stops its reading and listens again. Returns at once.
+    pub fn interrupt(&self) -> Result<(), CarError> {
+        self.inner.interrupt()
+    }
+
     /// Hangs up; the end comes as an event. Returns at once.
     pub fn hang_up(&self) {
         self.inner.hang_up();
@@ -88,5 +98,46 @@ impl MobileCarVoice {
 
     pub fn is_closed(&self) -> bool {
         self.inner.is_closed()
+    }
+}
+
+/// The microphone's sound made into Opus packets (CAR-4, CAR-5): 960 samples (20 ms at 48 kHz, mono) a packet.
+#[derive(uniffi::Object)]
+pub struct MobileOpusUp {
+    inner: OpusUp,
+}
+
+#[uniffi::export]
+impl MobileOpusUp {
+    #[uniffi::constructor]
+    pub fn new() -> Result<Arc<Self>, CarError> {
+        Ok(Arc::new(MobileOpusUp {
+            inner: OpusUp::new()?,
+        }))
+    }
+
+    /// The packet of 20 ms of sound (960 samples in [-1, 1]).
+    pub fn encode(&self, pcm: Vec<f32>) -> Result<Vec<u8>, CarError> {
+        self.inner.encode(&pcm)
+    }
+}
+
+/// Escouade's voice read from its Opus packets: mono, 48 kHz.
+#[derive(uniffi::Object)]
+pub struct MobileOpusDown {
+    inner: OpusDown,
+}
+
+#[uniffi::export]
+impl MobileOpusDown {
+    #[uniffi::constructor]
+    pub fn new() -> Result<Arc<Self>, CarError> {
+        Ok(Arc::new(MobileOpusDown {
+            inner: OpusDown::new()?,
+        }))
+    }
+
+    pub fn decode(&self, opus: Vec<u8>) -> Result<Vec<f32>, CarError> {
+        self.inner.decode(&opus)
     }
 }

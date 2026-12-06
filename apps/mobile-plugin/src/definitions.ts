@@ -108,6 +108,30 @@ export interface EscouadeMobilePlugin {
    * `NoApp` when no app of the phone reads it, `Io` when it cannot be written.
    */
   openFile(options: OpenFileOptions): Promise<void>;
+
+  /**
+   * Escouade in the car (CAR-4, docs/CAR.md § 7.4): turns the car mode of a paired space on or off (off by default).
+   * On, the CarPlay scene lists the agents of that space that run and calls them, its way held by the car while the
+   * app is in the background; `name` is what the car shows of the space, `version` the app's (the core asks for its
+   * own). Rejects with `NoSpace` when the space is not paired. A browser has no car.
+   */
+  setCarMode(options: CarModeOptions): Promise<void>;
+
+  /** Whether the car mode of `space` is on. */
+  carMode(options: SpaceOptions): Promise<CarMode>;
+}
+
+export interface CarModeOptions {
+  space: string;
+  on: boolean;
+  /** The space's name, as the car's list shows it (« Travail »). */
+  name: string;
+  /** The app's version (`__ESCOUADE_VERSION__`). */
+  version: string;
+}
+
+export interface CarMode {
+  on: boolean;
 }
 
 export interface DictateOptions {

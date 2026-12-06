@@ -34,39 +34,24 @@ public class EscouadeMobilePlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "dictate", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "stopDictation", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "openFile", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "setCarMode", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "carMode", returnType: CAPPluginReturnPromise),
     ]
 
-    /// A space's way: its tunnel, or a proxy to its address.
-    private enum Way {
-        case tunnel(MobileTunnel)
-        case direct(MobileDirect)
-
-        func status() -> MobileTunnelStatus {
-            switch self {
-            case let .tunnel(t): return t.status()
-            case let .direct(d): return d.status()
-            }
-        }
-
-        func stop() {
-            switch self {
-            case let .tunnel(t): t.stop()
-            case let .direct(d): d.stop()
-            }
-        }
-    }
-
-    /// One way per space.
-    private var ways: [String: Way] = [:]
     /// The pairings under way, in memory alone: what was read, and the phone's private half.
     private var pending: [String: [String: String]] = [:]
     private var halves: [String: String] = [:]
     private let lock = NSLock()
+    /// The ways to the spaces, shared with the CarPlay scene (CAR-4), and the Keychain.
+    private let spaces = SpaceWays.shared
 
     deinit {
-        lock.lock()
-        ways.values.forEach { $0.stop() }
-        lock.unlock()
+        spaces.releaseAll(by: .app)
+    }
+
+    override public func load() {
+        // The CarPlay scene, named by the app's Info.plist alone: kept in the app.
+        _ = EscouadeCarSceneDelegate.self
     }
 
     private func reject(_ call: CAPPluginCall, _ error: Error) {
@@ -100,36 +85,14 @@ public class EscouadeMobilePlugin: CAPPlugin, CAPBridgedPlugin {
         return o
     }
 
-    private func take(_ space: String) -> Way? {
-        lock.lock()
-        defer { lock.unlock() }
-        return ways.removeValue(forKey: space)
-    }
-
-    // ---------- the Keychain ----------
-
-    private let service = "dev.escouade.mobile.spaces"
-
-    private func query(_ space: String) -> [String: Any] {
-        [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: space]
-    }
+    // ---------- the Keychain (SpaceWays) ----------
 
     private func keep(_ space: String, _ kept: [String: String]) -> Bool {
-        guard let data = try? JSONSerialization.data(withJSONObject: kept) else { return false }
-        SecItemDelete(query(space) as CFDictionary)
-        var add = query(space)
-        add[kSecValueData as String] = data
-        add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-        return SecItemAdd(add as CFDictionary, nil) == errSecSuccess
+        spaces.keep(space, kept)
     }
 
     private func kept(_ space: String) -> [String: String]? {
-        var q = query(space)
-        q[kSecReturnData as String] = true
-        q[kSecMatchLimit as String] = kSecMatchLimitOne
-        var out: AnyObject?
-        guard SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess, let data = out as? Data else { return nil }
-        return (try? JSONSerialization.jsonObject(with: data)) as? [String: String]
+        spaces.kept(space)
     }
 
     // ---------- the lock ----------
@@ -194,7 +157,7 @@ public class EscouadeMobilePlugin: CAPPlugin, CAPBridgedPlugin {
         } else {
             return call.reject("a QR code or an address", "BadConfig")
         }
-        take(space)?.stop()
+        spaces.drop(space)
         lock.lock()
         halves.removeValue(forKey: space)
         pending[space] = kept
@@ -231,7 +194,7 @@ public class EscouadeMobilePlugin: CAPPlugin, CAPBridgedPlugin {
             pending.removeValue(forKey: space)
             halves.removeValue(forKey: space)
             lock.unlock()
-            take(space)?.stop()
+            spaces.drop(space)
             call.resolve()
         } catch {
             reject(call, error)
@@ -240,12 +203,13 @@ public class EscouadeMobilePlugin: CAPPlugin, CAPBridgedPlugin {
 
     @objc func forgetSpace(_ call: CAPPluginCall) {
         guard let space = call.getString("space") else { return call.reject("space is required", "BadConfig") }
-        take(space)?.stop()
+        spaces.drop(space)
+        CarSpaces.shared.set(space, name: "", on: false, version: nil)
         lock.lock()
         pending.removeValue(forKey: space)
         halves.removeValue(forKey: space)
         lock.unlock()
-        SecItemDelete(query(space) as CFDictionary)
+        spaces.forget(space)
         call.resolve()
     }
 
@@ -257,28 +221,8 @@ public class EscouadeMobilePlugin: CAPPlugin, CAPBridgedPlugin {
         let under = pending[space]
         lock.unlock()
         guard let kept = kept(space) ?? under else { return call.reject("nothing kept of this space", "NoSpace") }
-        let token = kept["token"].flatMap { $0.isEmpty ? nil : $0 }
-        take(space)?.stop()
         do {
-            let way: Way
-            if kept["kind"] == "direct" {
-                way = .direct(try MobileDirect.start(api: kept["api"] ?? "", deviceToken: token))
-            } else {
-                let config = MobileTunnelConfig(
-                    privateKey: kept["privateKey"] ?? "",
-                    peerPublicKey: kept["peerPublicKey"] ?? "",
-                    presharedKey: nil,
-                    endpoint: kept["endpoint"] ?? "",
-                    address: kept["address"] ?? "",
-                    api: kept["api"] ?? "",
-                    keepaliveSecs: nil,
-                    deviceToken: token
-                )
-                way = .tunnel(try MobileTunnel.start(config: config))
-            }
-            lock.lock()
-            ways[space] = way
-            lock.unlock()
+            let way = try spaces.hold(space, kept, by: .app)
             call.resolve(status(space, way.status()))
         } catch {
             reject(call, error)
@@ -287,17 +231,32 @@ public class EscouadeMobilePlugin: CAPPlugin, CAPBridgedPlugin {
 
     @objc func tunnelStatus(_ call: CAPPluginCall) {
         guard let space = call.getString("space") else { return call.reject("space is required", "BadConfig") }
-        lock.lock()
-        let way = ways[space]
-        lock.unlock()
-        guard let way else { return call.reject("no tunnel for this space", "NoTunnel") }
+        guard let way = spaces.way(space) else { return call.reject("no tunnel for this space", "NoTunnel") }
         call.resolve(status(space, way.status()))
     }
 
     @objc func stopTunnel(_ call: CAPPluginCall) {
         guard let space = call.getString("space") else { return call.reject("space is required", "BadConfig") }
-        take(space)?.stop()
+        // The app lets it go; a call from the car keeps it (CAR-4).
+        spaces.release(space, by: .app)
         call.resolve()
+    }
+
+    // ---------- Escouade in the car (CAR-4) ----------
+
+    /// The car mode of a space (docs/CAR.md § 7.4), off by default: on, the CarPlay scene lists its agents that run and
+    /// calls them. `name`: the space's name the car shows; `version`: the app's, which the core asks for.
+    @objc func setCarMode(_ call: CAPPluginCall) {
+        guard let space = call.getString("space") else { return call.reject("space is required", "BadConfig") }
+        let on = call.getBool("on") ?? false
+        if on && kept(space) == nil { return call.reject("nothing kept of this space", "NoSpace") }
+        CarSpaces.shared.set(space, name: call.getString("name") ?? "", on: on, version: call.getString("version"))
+        call.resolve()
+    }
+
+    @objc func carMode(_ call: CAPPluginCall) {
+        guard let space = call.getString("space") else { return call.reject("space is required", "BadConfig") }
+        call.resolve(["on": CarSpaces.shared.isOn(space)])
     }
 
     @objc func openNotification(_ call: CAPPluginCall) {

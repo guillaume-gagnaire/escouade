@@ -604,6 +604,52 @@ async fn one_call_at_a_time_per_device_and_one_hung_up_or_silent_for_a_minute_is
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn arreter_stops_the_reading_and_the_call_listens_again_at_once() {
+    let h = harness("car-voice-interrupt");
+    let (p, _) = h.project(false).await;
+    let id = h.core.create_agent(&p.id, None).await.unwrap().meta.id;
+    ready(&h, "x");
+    let phone = Phone::default();
+    open(&h.core, PHONE, Target::Agent(id), &phone, 3).unwrap();
+    phone.wait("listening", 1);
+    // Nothing to stop while it listens: no state comes.
+    let before = phone.states();
+    h.core.car_voice_interrupt(PHONE, Some(3));
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(phone.states(), before);
+    // A reading of 4 s (the fake voice: 50 ms a character), stopped after its start by « Arrêter ».
+    let call = h.core.car_calls.of(PHONE).unwrap();
+    let voice = call.voice.get().unwrap().clone();
+    h.core.car_say(
+        &call,
+        &voice,
+        &"Une très longue réponse qui ne finit pas. ".repeat(3),
+    );
+    phone.wait("speaking", 1);
+    while phone.packets.lock().is_empty() {
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let at = Instant::now();
+    // Another channel's interruption is not this call's.
+    h.core.car_voice_interrupt(PHONE, Some(8));
+    h.core.car_voice_interrupt(PHONE, Some(3));
+    phone.wait("listening", 2);
+    assert!(at.elapsed() < Duration::from_secs(2), "{:?}", at.elapsed());
+    // The reading is over: a few packets ahead of the clock at most, then nothing.
+    std::thread::sleep(Duration::from_millis(300));
+    let n = phone.packets.lock().len();
+    std::thread::sleep(Duration::from_millis(600));
+    assert_eq!(phone.packets.lock().len(), n);
+    assert!(n < 100, "{n} packets: the reading went on");
+    // It hears again: a packet sent now is heard.
+    let packets = wav_packets();
+    h.core.car_voice_feed(PHONE, 3, &packets[10]);
+    assert_eq!(call.heard.load(Ordering::Relaxed), 1);
+    h.core.car_voice_close(PHONE, None);
+    phone.wait("closed", 1);
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_long_turn_is_said_to_be_under_way_then_its_answer_and_the_overseer_is_called_too() {
     let h = harness("car-voice-long");
     let (p, _) = h.project(false).await;

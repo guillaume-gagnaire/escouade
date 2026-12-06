@@ -6,6 +6,8 @@ To write an entry: one or two short sentences, for a human reader. What they can
 
 ## [Unreleased]
 
+- Escouade in the car, on iPhone: under CarPlay, the car's screen lists your running agents, the Overseer first, with no message text. Tap one to call it and talk to it; "Stop" cuts its answer short, "Hang up" goes back to the list. It waits for Apple's approval and the app's "Car mode" switch.
+
 ## [2.3.0-beta.10] — 2026-12-06
 
 - Team server: a member proposes their project to the team from the “Share” bubble (“Propose to” and the team’s name); the bubble then says whether the proposal waits, was accepted or refused, with the reason.

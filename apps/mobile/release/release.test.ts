@@ -59,7 +59,12 @@ describe('the secrets, by their names', () => {
     for (const name of NAMES) expect(WORKFLOW, name).toContain(`secrets.${name}`);
     const read = [...WORKFLOW.matchAll(/secrets\.([A-Z0-9_]+)/g)].map((m) => m[1]);
     for (const name of read) expect(NAMES, `the workflow reads ${name}`).toContain(name);
-    expect(WORKFLOW).not.toMatch(/GITHUB_TOKEN|vars\./);
+    expect(WORKFLOW).not.toMatch(/GITHUB_TOKEN/);
+    // One variable alone, no secret: CAR-4's switch that signs the CarPlay entitlement once Apple granted it.
+    const vars = [...WORKFLOW.matchAll(/vars\.([A-Za-z0-9_]+)/g)].map((m) => m[1]);
+    expect(vars).toEqual(['ESCOUADE_CARPLAY']);
+    expect(WORKFLOW).toContain('ESCOUADE_CARPLAY: ${{ vars.ESCOUADE_CARPLAY }}');
+    expect(NAMES).not.toContain('ESCOUADE_CARPLAY');
   });
 
   it('are the Fastfile’s, its build and its upload apart', () => {

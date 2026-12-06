@@ -10,6 +10,8 @@ The Rust of Escouade's mobile app (MO-3, [`docs/MOBILE.md`](../../docs/MOBILE.md
 - `car` (CAR-2, [`docs/CAR.md`](../../docs/CAR.md) § 8.6): Escouade in the car, for the native side without the
   WebView: `device_car_state` and `car_agents` through the tunnel, and a voice flow (`car_voice_open`: Opus up, states
   and Opus down, hung up from either side, held in memory through a cut two minutes at most, closed by a revocation).
+  CAR-4 added « Arrêter » (`car_voice_interrupt`), the fallback V3's text (`send_message` with `origin: car`) and
+  the call's Opus codec for the native side (`car::opus`, `opus-pure`, the core's: 48 kHz, mono, 20 ms a packet).
 - `ffi` (feature `uniffi`): what the Capacitor plugin ([`apps/mobile-plugin`](../../apps/mobile-plugin)) sees through
   UniFFI's Kotlin and Swift bindings.
 

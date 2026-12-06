@@ -310,6 +310,32 @@ class EscouadeMobilePlugin : Plugin() {
         call.resolve()
     }
 
+    // ---------- Escouade in the car (CAR-4; Android Auto: CAR-5) ----------
+
+    /** The car mode of each space (docs/CAR.md § 7.4), off by default: the app's preferences, not a secret. */
+    private fun carPrefs() = context.getSharedPreferences("dev.escouade.car", Context.MODE_PRIVATE)
+
+    @PluginMethod
+    fun setCarMode(call: PluginCall) {
+        val space = call.getString("space") ?: return call.reject("space is required", "BadConfig")
+        val on = call.getBoolean("on") ?: false
+        if (on && kept(space) == null) return call.reject("nothing kept of this space", "NoSpace")
+        carPrefs().edit()
+            .putBoolean("on:$space", on)
+            .putString("name:$space", call.getString("name") ?: "")
+            .putString("version", call.getString("version") ?: "")
+            .apply()
+        call.resolve()
+    }
+
+    @PluginMethod
+    fun carMode(call: PluginCall) {
+        val space = call.getString("space") ?: return call.reject("space is required", "BadConfig")
+        val out = JSObject()
+        out.put("on", carPrefs().getBoolean("on:$space", false))
+        call.resolve(out)
+    }
+
     @PluginMethod
     fun openNotification(call: PluginCall) {
         val space = call.getString("space") ?: return call.reject("space is required", "BadConfig")

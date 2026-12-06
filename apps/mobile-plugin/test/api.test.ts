@@ -10,7 +10,9 @@ import { derive } from '../src/derive';
 const read = (path: string) => readFileSync(fileURLToPath(new URL(path, import.meta.url)), 'utf8');
 const ts = read('../src/definitions.ts');
 const kotlin = read('../android/src/main/java/dev/escouade/mobile/plugin/EscouadeMobilePlugin.kt');
-const swift = read('../ios/Sources/EscouadeMobilePlugin/EscouadeMobilePlugin.swift');
+// The plugin, and the ways and the Keychain it shares with the CarPlay scene (CAR-4).
+const swift =
+  read('../ios/Sources/EscouadeMobilePlugin/EscouadeMobilePlugin.swift') + read('../ios/Sources/EscouadeMobilePlugin/SpaceWays.swift');
 const rust = read('../../../crates/escouade-mobile/src/ffi.rs');
 
 const all = (text: string, re: RegExp) => [...text.matchAll(re)].map((m) => m[1]);
@@ -41,6 +43,7 @@ describe('the Capacitor plugin', () => {
 
   it('has the same methods in TypeScript, Kotlin and Swift', () => {
     expect(methods).toEqual([
+      'carMode',
       'dictate',
       'finishPairing',
       'forgetSpace',
@@ -50,6 +53,7 @@ describe('the Capacitor plugin', () => {
       'openNotification',
       'pairingKey',
       'readPairing',
+      'setCarMode',
       'startTunnel',
       'stopDictation',
       'stopListening',
@@ -92,10 +96,11 @@ describe('the Capacitor plugin', () => {
         'DictateOptions',
         'OpenFileOptions',
         'ListenOptions',
+        'CarModeOptions',
       ].flatMap(fields),
     );
-    const kotlinReads = all(kotlin, /call\.get(?:String|Int)\("(\w+)"\)/g);
-    const swiftReads = all(swift, /call\.get(?:String|Int)\("(\w+)"\)/g);
+    const kotlinReads = all(kotlin, /call\.get(?:String|Int|Boolean|Bool)\("(\w+)"\)/g);
+    const swiftReads = all(swift, /call\.get(?:String|Int|Boolean|Bool)\("(\w+)"\)/g);
     expect(kotlinReads.length).toBeGreaterThan(0);
     for (const key of [...kotlinReads, ...swiftReads]) expect(options).toContain(key);
     // Every option is read on both sides.
@@ -109,9 +114,17 @@ describe('the Capacitor plugin', () => {
     // `token` is the browser's alone (no proxy writes it there): never a native side's answer.
     const answers = new Set(
       [
-        ...['TunnelStatus', 'OpenedNotification', 'LockState', 'PairingFound', 'PairingKey', 'Dictated', 'Heard', 'ListenEnded'].flatMap(
-          fields,
-        ),
+        ...[
+          'TunnelStatus',
+          'OpenedNotification',
+          'LockState',
+          'PairingFound',
+          'PairingKey',
+          'Dictated',
+          'Heard',
+          'ListenEnded',
+          'CarMode',
+        ].flatMap(fields),
         'version',
       ].filter((f) => f !== 'token'),
     );

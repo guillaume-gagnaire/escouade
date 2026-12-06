@@ -19,7 +19,7 @@ default = ["tunnel"]
 # The WireGuard peer and the local proxy. Without it, the sealed notifications alone: what the core needs to seal
 # them (MO-6), with neither boringtun nor smoltcp.
 # With it, the car's calls (CAR-2): the remote API's WebSocket through the proxy, for the native side.
-tunnel = ["dep:boringtun", "dep:smoltcp", "dep:mio", "dep:tungstenite"]
+tunnel = ["dep:boringtun", "dep:smoltcp", "dep:mio", "dep:tungstenite", "dep:opus-pure"]
 # The UniFFI scaffolding, for the Kotlin and Swift bindings of the Capacitor plugin.
 uniffi = ["dep:uniffi", "tunnel"]
 # The bindings' generator (`cargo run --features uniffi-cli --bin uniffi-bindgen -- generate …`).
@@ -45,6 +45,9 @@ mio = { version = "1", features = ["net", "os-poll"], optional = true }
 uniffi = { version = "0.32", optional = true }
 # The car's client (CAR-2): the remote API's WebSocket, plain (the tunnel ciphers it), through the local proxy.
 tungstenite = { version = "0.30", default-features = false, features = ["handshake"], optional = true }
+# The sound of a call from the car (CAR-4, CAR-5), both ways: Opus, 48 kHz, mono, 20 ms a packet, by a codec in Rust
+# alone (BSD-3-Clause), the core's (`escouade-voice-local`): nothing to build, the same under iOS and Android.
+opus-pure = { version = "0.2", optional = true }
 
 [dev-dependencies]
 # The test's WebSocket, through the proxy and the tunnel.

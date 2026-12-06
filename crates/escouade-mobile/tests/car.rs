@@ -217,6 +217,49 @@ fn the_voice_flow_goes_both_ways_and_the_phone_hangs_up() {
 }
 
 #[test]
+fn arreter_tells_the_core_to_stop_its_reading_and_it_listens_again() {
+    let s = space();
+    let car = Car::with_options(s.tunnel.route(), VERSION, quick());
+    let voice = car
+        .open_voice(CarTarget::Agent { id: "a1".into() })
+        .unwrap();
+    voice.interrupt().unwrap();
+    let events = until(&voice, Duration::from_secs(10), |e| {
+        matches!(
+            e,
+            VoiceEvent::State {
+                state: VoiceState::Listening,
+                ..
+            }
+        )
+    });
+    assert_eq!(
+        events.last(),
+        Some(&VoiceEvent::State {
+            state: VoiceState::Listening,
+            text: None
+        })
+    );
+    assert_eq!(
+        s.core.args_of("car_voice_interrupt"),
+        vec![json!({ "channel": "__CHANNEL__:1", "origin": "car" })]
+    );
+    voice.hang_up();
+    assert_eq!(voice.interrupt().unwrap_err(), CarError::Closed);
+}
+
+#[test]
+fn the_fallback_sends_what_the_phone_heard_as_a_message_from_the_car() {
+    let s = space();
+    let car = Car::with_options(s.tunnel.route(), VERSION, quick());
+    car.send_text("a1", "lance les tests").unwrap();
+    assert_eq!(
+        s.core.args_of("send_message"),
+        vec![json!({ "id": "a1", "text": "lance les tests", "attachments": [], "origin": "car" })]
+    );
+}
+
+#[test]
 fn the_core_hangs_up() {
     let s = space();
     let car = Car::with_options(s.tunnel.route(), VERSION, quick());

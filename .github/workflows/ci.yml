@@ -336,6 +336,23 @@ jobs:
         working-directory: .
         run: bash scripts/mobile-ios.sh --build
 
+      # CAR-4: the CarPlay scene's logic (EscouadeCar: the list of the agents, the call, the audio session, the fallback
+      # V3, « Pas de réseau ») on an iPhone simulator of the runner, unsigned. The CarPlay simulator itself wants Apple's
+      # entitlement on a profile: the user's (docs/CAR.md § 9.1).
+      - name: XCTest of the CarPlay scene (the simulator, unsigned)
+        working-directory: apps/mobile-plugin
+        run: |
+          UDID=$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          devices = json.load(sys.stdin)["devices"]
+          ios = [d for runtime, ds in sorted(devices.items(), reverse=True) if "iOS" in runtime for d in ds]
+          print(next(d["udid"] for d in ios if d["name"].startswith("iPhone")))')
+          echo "simulator: $UDID"
+          SCHEME=EscouadeCapacitorMobile-Package
+          xcodebuild -list | grep -q "$SCHEME" || SCHEME=EscouadeCar
+          xcodebuild test -scheme "$SCHEME" -only-testing:EscouadeCarTests -destination "id=$UDID" \
+            -derivedDataPath "$GITHUB_WORKSPACE/crates/escouade-mobile/target/xcode-test" CODE_SIGNING_ALLOWED=NO
+
       - name: Upload the XCFramework and its Swift bindings
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

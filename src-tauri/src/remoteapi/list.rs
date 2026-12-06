@@ -76,6 +76,7 @@ escouade_command::commands! {
         commands::car_agents,
         commands::car_voice_open,
         commands::car_voice_close,
+        commands::car_voice_interrupt,
     }
     // Served as they are, to a computer alone.
     served(computer) {

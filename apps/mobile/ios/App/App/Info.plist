@@ -41,6 +41,16 @@
             <string>Main</string>
         </dict>
       </array>
+      <!-- CAR-4: the CarPlay scene (the voice-based conversation, docs/CAR.md § 3), in the plugin. -->
+      <key>CPTemplateApplicationSceneSessionRoleApplication</key>
+      <array>
+        <dict>
+            <key>UISceneConfigurationName</key>
+            <string>CarPlay</string>
+            <key>UISceneDelegateClassName</key>
+            <string>EscouadeCarSceneDelegate</string>
+        </dict>
+      </array>
     </dict>
 	</dict>
 	<key>NSCameraUsageDescription</key>
@@ -48,9 +58,9 @@
 	<key>NSFaceIDUsageDescription</key>
 	<string>Escouade demande Face ID avant une réponse qui fait agir un agent.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
-	<string>Escouade transcrit ta dictée sur le téléphone : le son ne part pas à Escouade.</string>
+	<string>Escouade transcrit ta dictée sur le téléphone : le son ne part pas à Escouade. En voiture, quand la voix d’Escouade ne t’entend plus, il transcrit ta phrase sur le téléphone.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Escouade écoute ta dictée pour écrire un ticket, un message ou une réponse à un agent.</string>
+	<string>Escouade écoute ta dictée pour écrire un ticket, un message ou une réponse à un agent, et ta voix pendant l’appel d’un agent en voiture.</string>
 	<key>UILaunchStoryboardName</key>
 	<string>LaunchScreen</string>
 	<key>UIMainStoryboardFile</key>

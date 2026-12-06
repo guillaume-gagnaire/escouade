@@ -469,6 +469,7 @@ dependencies = [
  "getrandom 0.2.17",
  "hkdf",
  "mio",
+ "opus-pure",
  "serde",
  "serde_json",
  "sha2",
@@ -776,6 +777,12 @@ name = "opaque-debug"
 version = "0.3.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c08d65885ee38876c4f86fa503fb49d7b507c2b62552df7c70b2fce627e06381"
+
+[[package]]
+name = "opus-pure"
+version = "0.2.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5698f600b1e6ade6b0122e8de6f94c30cb2d15cd74df2e0e34ebaeca3c6ba7f7"
 
 [[package]]
 name = "parking_lot"

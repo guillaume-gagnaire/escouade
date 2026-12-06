@@ -6,6 +6,8 @@ Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. 
 
 ## [Non publié]
 
+- Escouade en voiture, sur iPhone : sous CarPlay, l'écran de la voiture liste tes agents qui tournent, l'Overseer en tête, sans aucun texte de message. Touche-en un pour l'appeler et lui parler ; « Arrêter » coupe sa réponse, « Raccrocher » revient à la liste. Il attend l'autorisation d'Apple et l'interrupteur « Mode voiture » de l'app.
+
 ## [2.3.0-beta.10] — 2026-12-06
 
 - Serveur d’équipe : un membre propose son projet à l’équipe depuis la bulle « Partager » (« Proposer à » et le nom de l’équipe) ; la bulle dit ensuite si la proposition attend, est acceptée ou refusée, avec la raison.

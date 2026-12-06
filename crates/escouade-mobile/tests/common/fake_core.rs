@@ -244,7 +244,9 @@ fn serve_ws(mut ws: WebSocket<TcpStream>, header: Option<String>, shared: &Mutex
                         let agents = s.agents.clone();
                         drop(s);
                         let answer = match cmd.as_str() {
-                            "device_car_state" => json!({ "t": "reply", "id": id, "ok": null }),
+                            "device_car_state" | "send_message" => {
+                                json!({ "t": "reply", "id": id, "ok": null })
+                            }
                             "car_agents" => json!({ "t": "reply", "id": id, "ok": agents }),
                             "car_voice_open" if args["agent"] == "inconnu" => {
                                 json!({ "t": "reply", "id": id, "error": "no such agent", "code": "unknown-agent" })
@@ -255,6 +257,16 @@ fn serve_ws(mut ws: WebSocket<TcpStream>, header: Option<String>, shared: &Mutex
                             }
                             "car_voice_close" => {
                                 voice = None;
+                                json!({ "t": "reply", "id": id, "ok": null })
+                            }
+                            // « Arrêter »: the reading stops, it listens again.
+                            "car_voice_interrupt" => {
+                                if let Some(channel) = voice {
+                                    send(
+                                        &mut ws,
+                                        json!({ "t": "channel", "channel": channel, "data": { "state": "listening" } }),
+                                    );
+                                }
                                 json!({ "t": "reply", "id": id, "ok": null })
                             }
                             _ => {

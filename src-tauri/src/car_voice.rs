@@ -14,6 +14,9 @@
 //!   voice set for the conversation's language, sent in Opus sentence by sentence, the first at once. A long turn: « C'est
 //!   parti, je te le dis quand c'est fini », then the answer at its end if the call is still open. An agent that asks: « Il
 //!   te demande quelque chose, tu répondras à l'arrêt. »
+//! - **Interrupt** (`car_voice_interrupt`, « Arrêter » under CarPlay, CAR-4): the reading under way stops, the call
+//!   listens again (or waits for the turn still under way). The sound is never heard while the core speaks: the phone's
+//!   button stands for the barge-in of the desktop, which a car's echo would fool.
 //! - **Hang up** (`car_voice_close`) closes the call; so does a minute without speech nor a turn under way (`idle`).
 //! - **The exception to M9** (C10, `docs/MOBILE.md`): the sound reaches the core only during a call, while it listens; it is
 //!   never kept (neither disk nor log): a packet is decoded, heard and forgotten. **The log** says the opening, the closing
@@ -99,6 +102,8 @@ struct Link {
 enum Told {
     Voice(VoiceEvent),
     Close,
+    /// « Arrêter » on the phone (CAR-4): the reading under way stops.
+    Interrupt,
 }
 
 /// The turn the call waits the end of.
@@ -441,6 +446,16 @@ impl Core {
         }
     }
 
+    /// `car_voice_interrupt`: the device stops the reading of its call (« Arrêter », CAR-4); nothing when it does not
+    /// speak.
+    pub fn car_voice_interrupt(&self, device: &str, number: Option<u32>) {
+        if let Some(call) = self.car_calls.of(device) {
+            if number.is_none_or(|n| call.link.lock().number == n) {
+                call.tell(Told::Interrupt);
+            }
+        }
+    }
+
     /// A packet of the call of `device`, on its channel `number`: heard while it listens, dropped otherwise (the sound
     /// reaches the core only while the user speaks). Never kept.
     pub fn car_voice_feed(&self, device: &str, number: u32, packet: &[u8]) {
@@ -529,6 +544,19 @@ impl Core {
             }
             match event {
                 Ok(Told::Close) | Err(mpsc::RecvTimeoutError::Disconnected) => return,
+                // The reading stops (no `ConvSpoken` follows a reading hushed): it listens, or waits for the turn.
+                Ok(Told::Interrupt) => {
+                    if call.phase() == Phase::Speaking {
+                        last = Instant::now();
+                        if turn.is_some() {
+                            voice.conversation_end(started, false);
+                            call.set_phase(Phase::Thinking, None);
+                        } else {
+                            voice.conversation_listen(started);
+                            call.set_phase(Phase::Listening, None);
+                        }
+                    }
+                }
                 Ok(Told::Voice(e)) => match e {
                     VoiceEvent::ConvSpeech { .. } => {
                         hearing = true;

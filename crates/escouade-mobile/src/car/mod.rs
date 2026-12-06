@@ -19,6 +19,7 @@
 //! (the app forgot the space) refuses them too ([`CarError::Stopped`]).
 
 mod conn;
+pub mod opus;
 pub mod voice;
 
 #[cfg(feature = "uniffi")]
@@ -32,6 +33,7 @@ use std::time::Duration;
 use serde_json::{Map, Value};
 use zeroize::Zeroizing;
 
+pub use opus::{OpusDown, OpusUp};
 pub use voice::{CarTarget, CarVoice, CloseReason, VoiceEvent, VoiceState};
 
 /// The origin every call of this layer carries (`docs/CAR.md` § 7.2).
@@ -285,6 +287,19 @@ impl Car {
     pub fn agents(&self) -> Result<Vec<CarAgent>, CarError> {
         let value = self.once("car_agents", car_args([]))?;
         Ok(parse_agents(&value))
+    }
+
+    /// The fallback V3 (`docs/CAR.md` § 4.1): what the phone heard by itself, sent as text to the agent `id` when the
+    /// core no longer hears (its voice failed): a message `origin: car` (`send_message`), held by the core as any
+    /// message from the car (CAR-1: no green light, none to an agent that acts alone). Not to the Overseer: a phone does
+    /// not write to it (`overseer_send` is a computer's).
+    pub fn send_text(&self, id: &str, text: &str) -> Result<(), CarError> {
+        let args = car_args([
+            ("id", Value::String(id.to_string())),
+            ("text", Value::String(text.to_string())),
+            ("attachments", Value::Array(Vec::new())),
+        ]);
+        self.once("send_message", args).map(|_| ())
     }
 
     /// Calls `target`: a voice flow, until one side hangs up. One at a time ([`CarError::Busy`]).

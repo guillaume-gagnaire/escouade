@@ -10,6 +10,8 @@
 //!   [`VoiceEvent::Reconnecting`], tries again, and reopens the flow on the core (`resume`), where the held sound goes
 //!   on ([`VoiceEvent::Resumed`]). A phrase held longer than the hold (two minutes, [`super::HOLD`]) is given up:
 //!   [`VoiceEvent::NotSent`] (« pas envoyé, redis-le »).
+//! - **« Arrêter »** ([`CarVoice::interrupt`], `car_voice_interrupt`, CAR-4): the core stops its reading and listens
+//!   again; the native side stops playing what came of it.
 //! - **The end**: [`CarVoice::hang_up`] (`car_voice_close`), the core's `closed`, a revocation, the tunnel stopped:
 //!   [`VoiceEvent::Closed`], then nothing more.
 //!
@@ -146,6 +148,8 @@ struct Shared {
     held: Mutex<Held>,
     wake: Condvar,
     hang: AtomicBool,
+    /// « Arrêter » asked, not yet told to the core.
+    interrupt: AtomicBool,
     closed: AtomicBool,
 }
 
@@ -257,6 +261,17 @@ impl CarVoice {
             .unwrap_or_else(|e| e.into_inner())
             .recv_timeout(wait)
             .ok()
+    }
+
+    /// « Arrêter »: the core is told to stop its reading (`car_voice_interrupt`), and listens again. Returns at once;
+    /// nothing through a cut (the reading is over by the time the flow is back). Refused once the flow is closed.
+    pub fn interrupt(&self) -> Result<(), CarError> {
+        if self.is_closed() {
+            return Err(CarError::Closed);
+        }
+        self.shared.interrupt.store(true, Ordering::SeqCst);
+        self.shared.wake.notify_all();
+        Ok(())
     }
 
     /// Hangs up: the core is told (`car_voice_close`), then [`VoiceEvent::Closed`] with [`CloseReason::HungUp`].
@@ -404,6 +419,19 @@ impl Worker {
         if wrote && c.flush().is_err() {
             return Turn::Cut;
         }
+        // « Arrêter »: told without waiting for its answer, which `read` passes by.
+        if self.shared.interrupt.swap(false, Ordering::SeqCst) {
+            let id = self.next_id;
+            self.next_id += 1;
+            let args = car_args([(
+                "channel",
+                Value::String(format!("__CHANNEL__:{}", self.channel)),
+            )]);
+            let call = json!({ "t": "call", "id": id, "cmd": "car_voice_interrupt", "args": args });
+            if c.send_json(&call).is_err() {
+                return Turn::Cut;
+            }
+        }
         if ping_due {
             let id = self.next_id;
             self.next_id += 1;
@@ -485,6 +513,7 @@ impl Worker {
             c.close();
         }
         self.pings.clear();
+        self.shared.interrupt.store(false, Ordering::SeqCst);
         let mut held = self.shared.held();
         for (_, p) in self.unconfirmed.drain(..).rev() {
             held.bytes += p.bytes.len();

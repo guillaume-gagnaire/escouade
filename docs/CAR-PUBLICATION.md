@@ -2,7 +2,7 @@
 
 Écrit par **ESC-729** (CAR-7) d'après l'étude [`CAR.md`](CAR.md) (§ 2.4, 2.5, 3.1, 9.2, 9.3) et la décision « Escouade en voiture (2.4) : un « WhatsApp » des agents qui tournent, qu'on appelle à la voix ; tout en vocal ou rien ». **Ce sont des textes, rien d'autre** : aucun agent n'ouvre de compte, ne dépose de demande ni ne lit de clé chez Apple ou chez Google. Chaque dépôt est un geste de l'utilisateur, posé dans « À toi » (§ 7).
 
-**Ce qui suit ce document** : CAR-4 (ESC-726) et CAR-5 (ESC-727) mettent à jour la fiche de leur système d'après ce qu'ils construisent ; la mise en ligne passe par MO-8 (ESC-576, [`MOBILE-PUBLISH.md`](MOBILE-PUBLISH.md)). Les fiches et la page de confidentialité publiées (`apps/mobile/store/listing/`, `website/content/mobile-privacy/`) **ne changent pas encore** : le mode voiture n'existe pas, et une fiche ne promet que ce que l'app fait. Les passages des § 3 et 4 y entrent avec la version qui porte le mode voiture.
+**Ce qui suit ce document** : CAR-4 (ESC-726) et CAR-5 (ESC-727) mettent à jour la fiche de leur système d'après ce qu'ils construisent ; la mise en ligne passe par MO-8 (ESC-576, [`MOBILE-PUBLISH.md`](MOBILE-PUBLISH.md)). Les fiches et la page de confidentialité publiées (`apps/mobile/store/listing/`, `website/content/mobile-privacy/`) **ne changent pas encore** : le mode voiture n'existe pas, et une fiche ne promet que ce que l'app fait. Les passages des § 3 et 4 y entrent avec la version qui porte le mode voiture. CAR-4 a ajusté au § 3, au § 4.2 et au § 5.1 ce que fait la scène CarPlay (« Arrêter », le repli sur l'appareil, « Pas de réseau », les mots-clés vérifiés) ; l'interrupteur « Mode voiture » des réglages de l'app que citent le § 4.1 et la note du § 5.1 est le ticket ESC-L813 : ces textes n'entrent pas avant lui.
 
 Les textes destinés à Apple et à Google sont en anglais (la langue de leurs formulaires et de leurs revues), avec leur sens en français juste avant.
 
@@ -106,7 +106,8 @@ Des passages à **ajouter** aux fiches de MO-8 (`apps/mobile/store/listing/`) av
 ```text
 EN VOITURE, À LA VOIX (CARPLAY)
 • Sur l'écran de la voiture, la liste de tes agents qui tournent : l'Overseer en tête, puis ceux qui t'attendent, puis ceux qui travaillent.
-• Touche un agent : tu l'appelles. Tu lui parles, il te répond à voix haute, avec la voix que tu as choisie dans Escouade. Un appel à la fois ; « Raccrocher » revient à la liste.
+• Touche un agent : tu l'appelles. Tu lui parles, il te répond à voix haute, avec la voix que tu as choisie dans Escouade. « Arrêter » coupe sa réponse ; « Raccrocher » revient à la liste. Un appel à la fois.
+• Si la voix d'Escouade ne répond plus, le téléphone transcrit ta phrase sur l'appareil et l'envoie à l'agent ; sans réseau, l'écran le dit.
 • Tout en vocal : ni texte ni image sur l'écran de la voiture.
 • Rien qui fasse agir sans toi : autoriser une commande, approuver un plan, valider un ticket ou lancer un agent ne se fait jamais depuis la voiture. Ces demandes t'attendent sur le téléphone, à l'arrêt.
 • Le mode voiture est éteint par défaut, à allumer par espace.
@@ -132,7 +133,8 @@ EN VOITURE, À LA VOIX (ANDROID AUTO)
 ```text
 IN THE CAR, BY VOICE (CARPLAY)
 • On the car's screen, the list of your running agents: the Overseer first, then the ones waiting for you, then the ones at work.
-• Tap an agent to call it. You talk, it answers aloud, with the voice you chose in Escouade. One call at a time; "Hang up" goes back to the list.
+• Tap an agent to call it. You talk, it answers aloud, with the voice you chose in Escouade. "Stop" cuts its answer short; "Hang up" goes back to the list. One call at a time.
+• If Escouade's voice stops answering, the phone transcribes your sentence on the device and sends it to the agent; without a network, the screen says so.
 • Voice only: no text and no image on the car's screen.
 • Nothing that acts without you: allowing a command, approving a plan, merging a ticket or starting an agent is never done from the car. Those requests wait for your phone, once you have stopped.
 • Car mode is off by default, turned on per workspace.
@@ -151,7 +153,7 @@ IN THE CAR, BY VOICE (ANDROID AUTO)
 
 **Release notes**: "New: Escouade in the car. Call your agents by voice from CarPlay (and Android Auto in closed testing). Off by default."
 
-**Les mots-clés d'iOS** (`keywords.txt`) : ajouter `carplay` ; la limite est de 100 caractères, à vérifier par CAR-4.
+**Les mots-clés d'iOS** (`keywords.txt`) : ajouter `carplay`. Vérifié par CAR-4 (ESC-726) sur les fichiers du 2026-12-06 : `en-US` passe de 86 à 94 caractères, il suffit d'ajouter `,carplay` ; `fr-FR` en a 95 (96 octets) et dépasserait 100 : y **remplacer `terminal` par `carplay`** (94 caractères, 95 octets).
 
 ## 4. La confidentialité
 
@@ -187,7 +189,7 @@ Car mode is **off by default**; you turn it on per workspace, in the app's setti
 
 - **Sécurité des données (Google Play, `MOBILE-PUBLISH.md` § 7.1)** : la ligne « Messages, photos, fichiers, audio » devient « l'audio de la voiture, pendant un appel, va du téléphone à ton propre poste ou serveur, par le tunnel ; l'éditeur ne le reçoit jamais ». Par la même prudence que § 7.1 : déclarer aussi **Audio › Enregistrements vocaux ou sonores**, pour le fonctionnement de l'app, non partagé par l'éditeur, non conservé.
 - **Étiquette de confidentialité (App Store, § 7.2)** : rien de collecté par l'éditeur ; si l'utilisateur préfère la prudence, **Audio** pour le fonctionnement de l'app, non lié à l'identité, sans suivi.
-- **Les chaînes d'autorisation d'iOS** : `NSMicrophoneUsageDescription` dit aussi la voiture (« … et parler à tes agents en voiture, pendant un appel ») ; à poser par CAR-4.
+- **Les chaînes d'autorisation d'iOS** : posées par CAR-4 (ESC-726) dans `apps/mobile/ios/App/App/Info.plist`. `NSMicrophoneUsageDescription` : « Escouade écoute ta dictée pour écrire un ticket, un message ou une réponse à un agent, et ta voix pendant l'appel d'un agent en voiture. » `NSSpeechRecognitionUsageDescription` dit le repli : « … En voiture, quand la voix d'Escouade ne t'entend plus, il transcrit ta phrase sur le téléphone. » (la reconnaissance sur l'appareil seulement).
 
 ## 5. Les notes pour les revues
 
@@ -201,8 +203,8 @@ CarPlay (voice-based conversation entitlement):
 How to try it without driving: pair the app with the demo server (above), then in the app's
 settings turn on "Car mode" for that workspace. Connect the device to a CarPlay unit, or use the
 CarPlay window of the iOS Simulator (I/O > External Displays > CarPlay). The car screen lists the
-demo agents; tap one to start a voice conversation, say "what did you do?", and it answers aloud.
-"Hang up" returns to the list.
+running demo agents; tap one to start a voice conversation, say "what did you do?", and it answers
+aloud. "Stop" cuts its answer short, "Hang up" returns to the list. One conversation at a time.
 
 Demo account: there is no Escouade account. The demo server, its pairing code and its demo agents
 are listed above; the agents are simulated and answer within a few seconds.

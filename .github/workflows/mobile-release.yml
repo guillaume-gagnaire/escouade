@@ -214,6 +214,8 @@ jobs:
           APP_STORE_CONNECT_API_ISSUER_ID: ${{ !inputs.build_only && secrets.APP_STORE_CONNECT_API_ISSUER_ID || '' }}
           APP_STORE_CONNECT_API_KEY_P8: ${{ !inputs.build_only && secrets.APP_STORE_CONNECT_API_KEY_P8 || '' }}
           BUILD_ONLY: ${{ inputs.build_only }}
+          # CAR-4: the CarPlay entitlement signed in, once Apple granted it (the repository's variable, set by the user).
+          ESCOUADE_CARPLAY: ${{ vars.ESCOUADE_CARPLAY }}
         run: |
           if [ "$BUILD_ONLY" = "true" ]; then
             bundle exec fastlane ios build
