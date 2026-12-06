@@ -6,11 +6,10 @@ Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. 
 
 ## [Non publié]
 
-- Après un plantage, une coupure de courant ou un arrêt forcé d’Escouade, chaque agent qui travaillait reprend seul au lancement, un à la fois, sur sa session, l’Overseer compris : il apprend ce qui tournait en fond et la question perdue. Une annonce dit l’arrêt et qui a repris, avec « Reprendre » quand rien n’est reparti seul (réglage éteint, plantages en boucle) ; un serveur fait de même.
-- Mode serveur : une sauvegarde se restaure depuis ton poste, sans terminal, sur un serveur neuf. Réglages › Général de l’espace › « Restaurer une sauvegarde… » : le serveur vérifie l’archive, l’écrit à part, puis redémarre dessus en gardant son état d’avant tant qu’il n’a pas bien démarré.
-
 ## [2.3.0-beta.10] — 2026-12-06
 
+- Après un plantage, une coupure de courant ou un arrêt forcé d’Escouade, chaque agent qui travaillait reprend seul au lancement, un à la fois, sur sa session, l’Overseer compris : il apprend ce qui tournait en fond et la question perdue. Une annonce dit l’arrêt et qui a repris, avec « Reprendre » quand rien n’est reparti seul (réglage éteint, plantages en boucle) ; un serveur fait de même.
+- Mode serveur : une sauvegarde se restaure depuis ton poste, sans terminal, sur un serveur neuf. Réglages › Général de l’espace › « Restaurer une sauvegarde… » : le serveur vérifie l’archive, l’écrit à part, puis redémarre dessus en gardant son état d’avant tant qu’il n’a pas bien démarré.
 - Projet privé, sous Windows : la barrière tient aussi pour un fichier lié en dur entre deux projets (un magasin de pnpm, par exemple) ; avant, la règle d’un projet pouvait effacer celle de l’autre sur ce fichier. Un banc d’attaque la vérifie à chaque CI Windows. Un fichier déplacé dans un projet privé depuis un dossier aux droits « à l’ancienne » (la racine d’un disque) reprend lui aussi la règle.
 - Développer Escouade sous Windows : les tests et les builds de dev n’écoutent plus que sur la boucle locale, et le Pare-feu Windows ne demande plus « Autoriser l’accès » à chaque binaire de test. L’app installée ne le demande que pour ce que tu allumes : le réseau privé du téléphone, ou le mode serveur ouvert sur le réseau.
 - Gitea et Forgejo (Codeberg compris) : la vue d’une PR montre sa description, ses commits, ses fichiers et ses fils ; tu y commentes une ligne, rouvres un fil et publies ta relecture en une relecture de Gitea, remarques sur leurs lignes et verdict compris. Ce qu’une instance ne sait pas faire, Escouade le dit avec la version qu’il faudrait.

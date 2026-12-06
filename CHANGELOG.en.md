@@ -6,11 +6,10 @@ To write an entry: one or two short sentences, for a human reader. What they can
 
 ## [Unreleased]
 
-- After a crash, a power cut or a forced stop of Escouade, each agent that was working goes on by itself at launch, one at a time, on its session, the Overseer included: it’s told what ran in the background and the lost question. A notice tells of the stop and who went on, with “Resume” when nothing went on by itself (setting off, crash loop); a server does the same.
-- Server mode: a backup is restored from your computer, without a terminal, on a new server. Settings › General of the space › “Restore a backup…”: the server checks the archive, writes it apart, then restarts on it, keeping its state of before until it has started well.
-
 ## [2.3.0-beta.10] — 2026-12-06
 
+- After a crash, a power cut or a forced stop of Escouade, each agent that was working goes on by itself at launch, one at a time, on its session, the Overseer included: it’s told what ran in the background and the lost question. A notice tells of the stop and who went on, with “Resume” when nothing went on by itself (setting off, crash loop); a server does the same.
+- Server mode: a backup is restored from your computer, without a terminal, on a new server. Settings › General of the space › “Restore a backup…”: the server checks the archive, writes it apart, then restarts on it, keeping its state of before until it has started well.
 - Private project, on Windows: the barrier now also holds for a file hard-linked between two projects (a pnpm store, for example); before, one project’s rule could erase the other’s on that file. An attack bench checks it on every Windows CI run. A file moved into a private project from a folder with “old-style” permissions (the root of a drive) takes the rule again too.
 - Developing Escouade on Windows: the tests and dev builds listen on the loopback alone, and Windows Firewall no longer asks to “Allow access” for every test binary. The installed app asks only for what you turn on: the phone’s private network, or server mode open to the network.
 - Gitea and Forgejo (Codeberg included): a PR’s view shows its description, commits, files and threads; you comment on a line, reopen a thread and publish your review as one review of Gitea, remarks on their lines and verdict included. What an instance can’t do, Escouade says, with the version it would take.
