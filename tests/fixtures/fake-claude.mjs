@@ -2954,8 +2954,12 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     if (said.toLowerCase().includes('projet'))
       return askQuestion((answers) => answer(Object.values(answers ?? {}).join(' ; ')), PROJECT_QUESTIONS);
     if (said.toLowerCase().includes('base')) return askQuestion((answers) => answer(Object.values(answers ?? {}).join(', ')));
-    // « longtemps » (CAR-3): a long turn, its answer after 4 s (the car's voice says « C'est parti… » meanwhile).
-    if (said.toLowerCase().includes('longtemps')) return setTimeout(() => answer(), 4000);
+    // « longtemps » (CAR-3): a long turn, its answer after 4 s or the seconds it says (« … longtemps, 9 s »); the
+    // car's voice says « C'est parti… » meanwhile.
+    if (said.toLowerCase().includes('longtemps')) {
+      const secs = said.match(/(d+) s/);
+      return setTimeout(() => answer(), secs ? Number(secs[1]) * 1000 : 4000);
+    }
     answer();
   }
 

@@ -347,6 +347,12 @@ opt-level = 3
 [profile.dev.package.wasmtime-internal-cranelift]
 opt-level = 3
 
+# The Opus of the car's calls (CAR-3, ESC-725), in pure Rust, optimized in the tests too: unoptimized, it encodes and
+# decodes far slower than the sound comes, and on the CI's Mac a call heard its first word after the silence that hangs
+# up (its voice tests took four times as long as on Linux; the bêta 10's CI, 2026-12-06).
+[profile.dev.package.opus-pure]
+opt-level = 3
+
 [profile.release]
 codegen-units = 1
 lto = true

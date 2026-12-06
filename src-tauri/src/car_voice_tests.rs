@@ -60,9 +60,10 @@ impl Phone {
             .collect()
     }
 
-    /// The `n`th message whose state is `state` (from 1), waited 30 s at most.
+    /// The `n`th message whose state is `state` (from 1), waited 60 s at most (a debug build's voice is slow on the
+    /// CI's Mac).
     fn wait(&self, state: &str, n: usize) -> Value {
-        let end = Instant::now() + Duration::from_secs(30);
+        let end = Instant::now() + Duration::from_secs(60);
         loop {
             if let Some(m) = self
                 .messages
@@ -85,7 +86,7 @@ impl Phone {
     /// The first sentence heard: its `thinking` with its text (the one before the listening, while the voice gets
     /// ready, has none).
     fn heard(&self) -> Value {
-        let end = Instant::now() + Duration::from_secs(30);
+        let end = Instant::now() + Duration::from_secs(60);
         loop {
             if let Some(m) = self
                 .messages
@@ -607,12 +608,12 @@ async fn a_long_turn_is_said_to_be_under_way_then_its_answer_and_the_overseer_is
     let h = harness("car-voice-long");
     let (p, _) = h.project(false).await;
     let id = h.core.create_agent(&p.id, None).await.unwrap().meta.id;
-    let (_, e) = ready(&h, "Prends ton temps, ça peut durer longtemps");
-    // A long turn from 1 s on (its answer comes after 4 s); the silence of a minute (2.5 s here) does not count while
-    // the turn goes on.
+    let (_, e) = ready(&h, "Prends ton temps, ça peut durer longtemps, 9 s");
+    // A long turn from 1 s on (its answer comes after 9 s); the silence of a minute (5 s here) does not count while the
+    // turn goes on. Not shorter: on the CI's Mac the first word is heard a while after it is sent.
     h.core
         .car_calls
-        .set_times(Duration::from_millis(2500), Duration::from_secs(1));
+        .set_times(Duration::from_secs(5), Duration::from_secs(1));
     let phone = Phone::default();
     // Encoded before the call: in a debug build, it takes longer than the silence before the speech.
     let packets = wav_packets();
