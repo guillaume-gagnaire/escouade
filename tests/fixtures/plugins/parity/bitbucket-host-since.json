@@ -4,18 +4,9 @@
       {
         "body": "{\"content\":{\"raw\":\"Bien vu\"}}",
         "headers": [
-          [
-            "accept",
-            "application/json"
-          ],
-          [
-            "authorization",
-            "Basic YWRhQGF0bGFzLmRldjp0b2tfMQ=="
-          ],
-          [
-            "content-type",
-            "application/json"
-          ]
+          ["accept", "application/json"],
+          ["authorization", "Basic YWRhQGF0bGFzLmRldjp0b2tfMQ=="],
+          ["content-type", "application/json"]
         ],
         "method": "POST",
         "target": "/repositories/acme/demo/pullrequests/42/comments"
@@ -23,18 +14,9 @@
       {
         "body": "{\"content\":{\"raw\":\"Ici\"},\"inline\":{\"path\":\"src/main.rs\",\"to\":3}}",
         "headers": [
-          [
-            "accept",
-            "application/json"
-          ],
-          [
-            "authorization",
-            "Basic YWRhQGF0bGFzLmRldjp0b2tfMQ=="
-          ],
-          [
-            "content-type",
-            "application/json"
-          ]
+          ["accept", "application/json"],
+          ["authorization", "Basic YWRhQGF0bGFzLmRldjp0b2tfMQ=="],
+          ["content-type", "application/json"]
         ],
         "method": "POST",
         "target": "/repositories/acme/demo/pullrequests/42/comments"
@@ -42,18 +24,9 @@
       {
         "body": "{}",
         "headers": [
-          [
-            "accept",
-            "application/json"
-          ],
-          [
-            "authorization",
-            "Basic YWRhQGF0bGFzLmRldjp0b2tfMQ=="
-          ],
-          [
-            "content-type",
-            "application/json"
-          ]
+          ["accept", "application/json"],
+          ["authorization", "Basic YWRhQGF0bGFzLmRldjp0b2tfMQ=="],
+          ["content-type", "application/json"]
         ],
         "method": "POST",
         "target": "/repositories/acme/demo/pullrequests/42/approve"
@@ -75,14 +48,8 @@
       {
         "body": "",
         "headers": [
-          [
-            "accept",
-            "application/json"
-          ],
-          [
-            "authorization",
-            "Basic YWRhQGF0bGFzLmRldjp0b2tfMQ=="
-          ]
+          ["accept", "application/json"],
+          ["authorization", "Basic YWRhQGF0bGFzLmRldjp0b2tfMQ=="]
         ],
         "method": "DELETE",
         "target": "/repositories/acme/demo/pullrequests/42/comments/7/resolve"
@@ -104,14 +71,8 @@
       {
         "body": "",
         "headers": [
-          [
-            "accept",
-            "application/json"
-          ],
-          [
-            "authorization",
-            "Basic YWRhQGF0bGFzLmRldjp0b2tfMQ=="
-          ]
+          ["accept", "application/json"],
+          ["authorization", "Basic YWRhQGF0bGFzLmRldjp0b2tfMQ=="]
         ],
         "method": "GET",
         "target": "/repositories/acme/demo/pullrequests/42"
@@ -119,18 +80,9 @@
       {
         "body": "{\"content\":{\"raw\":\"(lignes 2 à 4) Pourquoi ?\"},\"inline\":{\"from\":4,\"path\":\"src/main.rs\"}}",
         "headers": [
-          [
-            "accept",
-            "application/json"
-          ],
-          [
-            "authorization",
-            "Basic YWRhQGF0bGFzLmRldjp0b2tfMQ=="
-          ],
-          [
-            "content-type",
-            "application/json"
-          ]
+          ["accept", "application/json"],
+          ["authorization", "Basic YWRhQGF0bGFzLmRldjp0b2tfMQ=="],
+          ["content-type", "application/json"]
         ],
         "method": "POST",
         "target": "/repositories/acme/demo/pullrequests/42/comments"

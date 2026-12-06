@@ -244,7 +244,11 @@ function acp() {
 
   async function turn(s, text) {
     const words = text.toLowerCase();
-    const reading = text.trim().split('\n').pop().match(/^lis (.+)$/);
+    const reading = text
+      .trim()
+      .split('\n')
+      .pop()
+      .match(/^lis (.+)$/);
     if (reading) {
       const file = reading[1].trim();
       if (denied(file)) say(s, `Lecture refusée par le bac à sable : ${file}`);
