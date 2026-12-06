@@ -7770,6 +7770,55 @@ impl Core {
         Ok(())
     }
 
+    /// The request to edit of the agent `id` that waits, as the editor shows it before it writes (LR-3, ESC-55): its
+    /// files now and proposed, their blocks; None when none waits.
+    pub fn review_proposal(self: &Arc<Self>, id: &str) -> Result<Option<crate::proposal::View>> {
+        Ok(self.agent(id)?.lock().proposal())
+    }
+
+    /// The request to edit `request_id` of the agent `id` accepted from the editor, the blocks `dropped` (by file of
+    /// `review_proposal`, then their ids) left out, `reason` why (LR-3): Claude Code writes the rest (its input made
+    /// again) and gets a note, queued during its turn; the others are refused, told to make it again without them. The
+    /// card says it: one request, answered on either side.
+    pub async fn answer_edit(
+        self: &Arc<Self>,
+        id: &str,
+        request_id: &str,
+        dropped: std::collections::HashMap<String, std::collections::BTreeSet<String>>,
+        reason: Option<String>,
+    ) -> Result<()> {
+        use crate::agent::EditTold;
+        // From the car, never a « oui » to a permission (CAR-1).
+        self.car_gate()?;
+        let asked = self
+            .agent(id)
+            .ok()
+            .and_then(|h| h.lock().pending_tool(request_id));
+        let told = self.with_agent(id, |rt, fx| {
+            let auto = self.takes_auto(rt.meta.engine, &rt.meta.account, &rt.meta.model);
+            rt.answer_edit(request_id, dropped, reason, auto, fx)
+        })?;
+        let decision = match told {
+            EditTold::Nothing | EditTold::Note(_) => "allow",
+            EditTold::Refused | EditTold::RefusedThenSay(_) => "deny",
+        };
+        if let Some((tool, command)) = asked {
+            self.audit_permission(
+                id,
+                &tool,
+                command.as_deref(),
+                decision,
+                crate::teamaudit::Decider::Member,
+            );
+        }
+        match told {
+            EditTold::Note(text) | EditTold::RefusedThenSay(text) => {
+                self.send_message(id, text, Vec::new()).await
+            }
+            _ => Ok(()),
+        }
+    }
+
     pub async fn set_agent_options(
         self: &Arc<Self>,
         id: &str,

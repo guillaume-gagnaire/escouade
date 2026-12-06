@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.2.8
+
+- Its card for a patch gives every file of it (`changes`), so that Escouade’s editor reads the whole patch before it is written, its files opened together (ESC-55).
+
 ## 2.2.7
 
 - The 2.2 and 2.3 lines of Escouade ship the same plugin again: each turn’s spend by model, its subagents’ on the model their start names (`turnModels`, 2.2.6 and ESC-662), still written in JSON on the published protocol crate (ESC-701).

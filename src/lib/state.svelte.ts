@@ -1356,6 +1356,8 @@ class AppState {
         break;
       case 'conv':
         applyConvOps(e.agentId, e.ops);
+        // A request to edit asked or answered: the editor that follows the agent opens or closes it (LR-3).
+        follow.conv(e.agentId, e.ops);
         break;
       case 'fsChanged':
         diskChanged({ projectId: e.projectId, paths: e.paths });

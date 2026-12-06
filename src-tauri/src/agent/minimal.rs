@@ -147,6 +147,7 @@ impl AgentRt {
                         suggestions: Value::Null,
                         view,
                         since: now_ms(),
+                        asked: Default::default(),
                     },
                     fx,
                 );

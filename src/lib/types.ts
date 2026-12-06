@@ -2944,6 +2944,41 @@ export interface TurnView {
   total: number;
 }
 
+/** A block of a file a request to edit proposes (LR-3, `review_proposal`). */
+export interface ProposedBlock {
+  id: string;
+  /** Its first line in the file now (from 1; with `oldLines` 0, the line it comes before). */
+  oldStart: number;
+  oldLines: number;
+  /** Its first line in the content proposed (from 1; with `newLines` 0, the line it comes before). */
+  newStart: number;
+  newLines: number;
+  lines: string[];
+}
+
+/** A file a request to edit would write: now and proposed. */
+export interface ProposedFile {
+  /** From the agent's folder, with `/` (absolute when outside it). */
+  path: string;
+  /** In the agent's folder: the editor opens it. */
+  inside: boolean;
+  created: boolean;
+  deleted: boolean;
+  current: string;
+  proposed: string;
+  blocks: ProposedBlock[];
+}
+
+/** The agent's request to edit that waits, read in the editor before it writes (LR-3, ESC-55). */
+export interface EditProposal {
+  /** The request: the same as the conversation's card. */
+  request: string;
+  tool: string;
+  /** Blocks left out are left out of what is written (Claude Code); else the request is refused, the agent told what to keep. */
+  partial: boolean;
+  files: ProposedFile[];
+}
+
 /** What « Tout garder » did (LR-5, `review_keep_all`): the files it kept, those left to review (written since, or modified out of the turn), the turn after it. */
 export interface KeptAll {
   kept: number;
@@ -3193,6 +3228,11 @@ export interface PermissionItem extends Base {
   message?: string | null;
   /** Who answered, when it was a client of the MCP server and not the user in the window (an agent's name, « Claude (hors Escouade) »). */
   by?: string;
+  /** Answered from the editor with blocks left out (LR-3): how many; `redo`: refused, the agent told to make it again without them. */
+  dropped?: number;
+  redo?: boolean;
+  /** The note Claude Code got with its change accepted in part. */
+  note?: string;
   cancelled?: boolean;
   ts: number;
 }

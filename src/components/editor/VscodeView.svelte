@@ -108,6 +108,19 @@
       await mod.workbench(at, folderName(a.worktree ? a.id : 'project'), app.settings.editorFontSize);
       await mod.showTurn(at, agentId, w, background);
     },
+    // LR-3: the followed agent's request to edit, its files opened together on the content proposed.
+    propose: async (agentId: string, p: import('../../lib/types').EditProposal, background: boolean) => {
+      const a = app.agents[agentId];
+      const mod = wb;
+      if (!a || !mod || a.projectId !== project.id) return;
+      const at = { projectId: a.projectId, agentId: a.worktree ? a.id : null };
+      await mod.workbench(at, folderName(a.worktree ? a.id : 'project'), app.settings.editorFontSize);
+      await mod.showProposal(at, agentId, p, background);
+    },
+    unpropose: async () => {
+      await wb?.closeProposal();
+    },
+    redraw: () => wb?.redrawProposal(),
   };
   function lendFollow(mod: NonNullable<typeof wb>) {
     follow.driver = driver;

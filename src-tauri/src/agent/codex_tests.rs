@@ -724,3 +724,67 @@ fn a_subagent_on_another_model_is_priced_and_counted_on_its_own() {
     assert!((a.meta.cost - (own.cost + sub.cost)).abs() < 1e-9);
     assert_eq!(a.meta.tokens, 3_300_000);
 }
+
+#[test]
+fn a_patch_on_three_files_is_proposed_whole_before_it_is_written() {
+    // LR-3 (ESC-55): Codex's request on a patch of three files, read whole by the editor, its files together.
+    let dir = crate::paths::test_dir("esc55-codex-proposal");
+    std::fs::create_dir_all(dir.join("src")).unwrap();
+    std::fs::write(dir.join("src/a.ts"), "const a = 1;\nconst b = 2;\n").unwrap();
+    std::fs::write(dir.join("src/gone.ts"), "bye\n").unwrap();
+    let root = dir.to_string_lossy().replace('\\', "/");
+    let mut a = AgentRt::new(
+        AgentMeta {
+            id: new_id(),
+            engine: EngineId::CODEX,
+            cwd: root.clone(),
+            mode: "default".into(),
+            session_id: Some("thr".into()),
+            ..Default::default()
+        },
+        &dir,
+    );
+    started(&mut a, "t1");
+    let changes = json!([
+        { "path": format!("{root}/src/a.ts"), "kind": { "type": "update", "move_path": null },
+          "diff": "@@ -1,2 +1,2 @@\n-const a = 1;\n+const a = 2;\n const b = 2;\n" },
+        { "path": format!("{root}/src/new.ts"), "kind": { "type": "add" }, "diff": "export const n = 1;\n" },
+        { "path": format!("{root}/src/gone.ts"), "kind": { "type": "delete" }, "diff": "bye\n" },
+    ]);
+    item(
+        &mut a,
+        false,
+        json!({ "type": "fileChange", "id": "f1", "changes": changes, "status": "inProgress" }),
+    );
+    let mut fx = Effects::default();
+    a.handle_frame(
+        &json!({ "method": "item/fileChange/requestApproval", "id": 4, "params": {
+            "threadId": "thr", "itemId": "f1", "reason": null,
+        } }),
+        &mut fx,
+    );
+    let card = a.conv.get("4").cloned().unwrap();
+    assert_eq!(card["description"], "et 2 autre(s) fichier(s)");
+    // Each file is read before it is written (LR-1).
+    let before: Vec<String> = fx
+        .review
+        .iter()
+        .filter_map(|s| match s {
+            crate::review::Signal::Before { path, .. } => Some(path.clone()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(before.len(), 3);
+    let p = a.proposal().expect("the request to edit is proposed");
+    assert_eq!(p.request, "4");
+    assert!(
+        !p.partial,
+        "Codex answers the whole patch: blocks left out are a refusal"
+    );
+    let names: Vec<&str> = p.files.iter().map(|f| f.path.as_str()).collect();
+    assert_eq!(names, ["src/a.ts", "src/new.ts", "src/gone.ts"]);
+    assert_eq!(p.files[0].proposed, "const a = 2;\nconst b = 2;\n");
+    assert_eq!(p.files[0].blocks.len(), 1);
+    assert!(p.files[1].created);
+    assert!(p.files[2].deleted);
+}

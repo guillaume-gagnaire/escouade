@@ -53,7 +53,10 @@
     </span>
   {/if}
 {/if}
-{#if turnShown}
+{#if follow.proposedShown}
+  <!-- LR-3: a request to edit on screen, nothing written yet. -->
+  <span class="base proposed" data-testid="follow-proposed">{t('editor.follow.proposed')}</span>
+{:else if turnShown}
   <span class="base wide-only" data-testid="follow-base">{t('editor.follow.fromStart')}</span>
   <span class="seg" role="group" aria-label={t('editor.follow.sides')}>
     <button aria-pressed={!side} data-testid="follow-inline" onclick={() => sides(false)}>{t('editor.follow.inline')}</button>
@@ -155,6 +158,10 @@
     box-shadow: inset 0 0 0 1px var(--line);
     color: var(--muted);
     font: 500 10.5px/16px var(--sans, inherit);
+  }
+  .base.proposed {
+    color: var(--wait);
+    white-space: nowrap;
   }
   .base {
     flex: none;

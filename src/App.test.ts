@@ -22,6 +22,9 @@ const workbench = vi.hoisted(() => ({
   // The live review (LR-2).
   onGesture: vi.fn(() => () => {}),
   showTurn: vi.fn(async () => {}),
+  showProposal: vi.fn(async () => {}),
+  closeProposal: vi.fn(async () => {}),
+  redrawProposal: vi.fn(),
   showTurnList: vi.fn(),
 }));
 vi.mock('./lib/vscode/workbench', () => workbench);

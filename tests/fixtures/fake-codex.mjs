@@ -20,6 +20,9 @@
 // - "relis en route": src/app.ts's `const b = 1;` made `const b = 2;`, then the turn waits for a message steered into it
 //   (turn/steer), said back as "lent" does (the live review's note, LR-4);
 // - "fichier": a change of src/app.ts (written for real when it is there: `const a = 2;`), with its diff;
+// - "patch à relire" (LR-3, ESC-55): a patch on three files (src/app.ts with two hunks, src/util.ts, src/new.ts added)
+//   that asks its approval (item/fileChange/requestApproval): written once accepted; declined, the turn waits for what
+//   the app steers (turn/steer: its message said back), then ends;
 // - "question": a question (item/tool/requestUserInput), its answer said back;
 // - "propose un plan", or the turn in the mode Plan: a plan (item `plan`), the turn over on it;
 //   "Mets le plan en œuvre" / "Implement the plan": its work, a plain reply;
@@ -269,12 +272,22 @@ function ask(method, params) {
   return new Promise((resolve) => waiting.set(rid, { resolve, method }));
 }
 
-/** Resolves when the turn is interrupted (or steered, with its input), else after `ms`. */
+/** Resolves when the turn is interrupted (or steered, with its input), else after `ms`. A steer come before the pause
+ *  (the app answers a request, then steers at once) is not lost: it ends the pause at once. */
 function pause(ms) {
   return new Promise((resolve) => {
-    const timer = setTimeout(() => resolve({ timeout: true }), ms);
+    if (turn.steered) {
+      const why = turn.steered;
+      turn.steered = null;
+      return resolve(why);
+    }
+    const timer = setTimeout(() => {
+      turn.wake = null;
+      resolve({ timeout: true });
+    }, ms);
     turn.wake = (why) => {
       clearTimeout(timer);
+      turn.wake = null;
       resolve(why);
     };
   });
@@ -431,6 +444,44 @@ async function play(text) {
   if (/\bgit\b/.test(lower)) {
     const ok = await approved('git add -A', "Autorisez-vous l'écriture dans l'index Git partagé ?");
     await say(ok ? 'Fichiers ajoutés à git.' : 'git non lancé.');
+    return 'completed';
+  }
+  if (lower.includes('patch à relire')) {
+    const src = (f) => path.join(cwd, 'src', f);
+    const changes = [
+      {
+        path: src('app.ts'),
+        kind: { type: 'update', move_path: null },
+        diff: '@@ -1,3 +1,3 @@\n const v1 = 1;\n-const v2 = 2;\n+const v2 = 20;\n const v3 = 3;\n@@ -9,3 +9,4 @@\n const v9 = 9;\n-const v10 = 10;\n+const v10 = 100;\n+const v10b = 101;\n const v11 = 11;\n',
+      },
+      {
+        path: src('util.ts'),
+        kind: { type: 'update', move_path: null },
+        diff: '@@ -1,2 +1,2 @@\n-export const u = 1;\n+export const u = 2;\n export const w = 3;\n',
+      },
+      { path: src('new.ts'), kind: { type: 'add' }, diff: 'export const n = 1;\n' },
+    ];
+    const pid = id('patch');
+    await say('Je modifie trois fichiers.', 'commentary');
+    item(true, { type: 'fileChange', id: pid, changes, status: 'inProgress' });
+    notify('thread/status/changed', { threadId: thread, status: { type: 'active', activeFlags: ['waitingOnApproval'] } });
+    const answer = await ask('item/fileChange/requestApproval', at({ itemId: pid, reason: null }));
+    notify('thread/status/changed', { threadId: thread, status: { type: 'active', activeFlags: [] } });
+    const accepted = answer?.decision === 'accept' || answer?.decision === 'acceptForSession';
+    if (accepted) {
+      const write = (f, from, to) => fs.existsSync(src(f)) && fs.writeFileSync(src(f), fs.readFileSync(src(f), 'utf8').replace(from, to));
+      write('app.ts', 'const v2 = 2;', 'const v2 = 20;');
+      write('app.ts', 'const v10 = 10;', 'const v10 = 100;\nconst v10b = 101;');
+      write('util.ts', 'export const u = 1;', 'export const u = 2;');
+      fs.writeFileSync(src('new.ts'), 'export const n = 1;\n');
+    }
+    item(false, { type: 'fileChange', id: pid, changes, status: accepted ? 'completed' : 'declined' });
+    if (accepted) {
+      await say('Patch appliqué.');
+      return 'completed';
+    }
+    const why = await pause(30_000);
+    await say(why?.steer ? `J'ai bien reçu en cours de route : ${why.steer}` : 'Patch refusé.');
     return 'completed';
   }
   if (lower.includes('relis en route')) {
@@ -742,7 +793,11 @@ function handle(msg) {
     case 'turn/steer':
       if (!turn || p.expectedTurnId !== turn.id) return refuse('no such turn running');
       reply({ turnId: turn.id });
-      turn.wake?.({ steer: (p.input ?? []).map((i) => i.text ?? '').join('\n') });
+      {
+        const why = { steer: (p.input ?? []).map((i) => i.text ?? '').join('\n') };
+        if (turn.wake) turn.wake(why);
+        else turn.steered = why;
+      }
       return;
     case 'turn/interrupt':
       reply({});

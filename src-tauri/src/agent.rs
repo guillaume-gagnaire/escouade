@@ -35,7 +35,9 @@ mod gemini;
 mod gemini_tui;
 mod grok_tui;
 // The items of a harness's plugin in process (INT-9).
+mod edits;
 mod items;
+pub use edits::EditTold;
 #[cfg(test)]
 mod minimal;
 mod opencode;
@@ -128,6 +130,8 @@ struct PendingReq {
     view: PendingView,
     /// When it came (ms): the first time, when Claude Code asks it again.
     since: i64,
+    /// What its card carries of a write besides its input (its hunks, an ACP diff): the content it proposes (LR-3).
+    asked: crate::proposal::Asked,
 }
 
 /// A request waiting for an answer, as the MCP server's tools read it (`AgentRt::waiting`): the

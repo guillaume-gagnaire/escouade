@@ -621,6 +621,7 @@ impl AgentRt {
                 suggestions,
                 view,
                 since: now_ms(),
+                asked: Default::default(),
             },
             fx,
         );

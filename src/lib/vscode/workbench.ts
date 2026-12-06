@@ -93,6 +93,7 @@ import { previewOf } from './previews/kinds';
 import { addSource, compareWithBase, contributions, followChanges, removeProject } from './scm';
 import { THEME_IDS, readTokens, themeSettings, vscodeTheme } from './theme';
 import { followTurns } from './turn';
+import { followProposals } from './proposal';
 import { DECISIONS_STYLE, followDecisions } from './decisions';
 import { followTurnList, mergeContributions, turnListContributions } from './turnlist';
 import type { Gesture } from '../follow';
@@ -100,6 +101,7 @@ import { type Unsaved, viewUnsaved } from './unsaved.svelte';
 
 export type { Source } from './fs-provider';
 export { followTabs, relaySides, showTurn } from './turn';
+export { closeProposal, redrawProposal, showProposal } from './proposal';
 export { showTurnList, turnListFiles } from './turnlist';
 
 /**
@@ -585,6 +587,8 @@ async function start(first: Source, name: string, size: number): Promise<void> {
   followChanges(files, fold);
   // The diff of the agents' turns the editor follows (LR-2).
   followTurns(files);
+  // The followed agent's requests to edit, read before they write (LR-3).
+  followProposals(files);
   // Garder, Refuser… on each block written, « Refuser le fichier… » (LR-4).
   await followDecisions();
   // The view « Relecture du tour » (LR-5).

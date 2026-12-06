@@ -934,7 +934,10 @@
           data-testid="live-review"
           aria-pressed={followed}
           aria-label={followed ? t('editor.follow.eyeOn', { name: agent.name }) : t('editor.follow.eye')}
-          use:tip={t(followed ? 'editor.follow.eyeOffTip' : 'editor.follow.eyeTip', { name: agent.name })}
+          use:tip={t(followed ? 'editor.follow.eyeOffTip' : agent.terminal ? 'editor.follow.eyeTipTerminal' : 'editor.follow.eyeTip', {
+            name: agent.name,
+          })}
+          data-before={agent.terminal ? 'terminal' : 'editor'}
           onclick={() => app.liveReview(agent.id)}><Icon name="read" size={14} /></button
         >
       {/if}

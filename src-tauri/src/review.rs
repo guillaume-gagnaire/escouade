@@ -272,7 +272,7 @@ pub struct BlockView {
 }
 
 /// The blocks of `start → now`, with their ids, in order.
-fn blocks(start: &[&str], now: &[&str]) -> Vec<(Change, String, Vec<String>)> {
+pub(crate) fn blocks(start: &[&str], now: &[&str]) -> Vec<(Change, String, Vec<String>)> {
     let mut seen: HashMap<String, usize> = HashMap::new();
     diff(start, now)
         .into_iter()

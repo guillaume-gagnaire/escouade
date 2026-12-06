@@ -8,6 +8,7 @@ import type { PermissionItem } from '../../lib/types';
 import { answerClock, conversationHost, settle } from '../../test/conversation';
 import { agent, BARE_ENGINE, CLAUDE_ENGINE, fakeBackend, resetApp } from '../../test/ipc';
 import PermissionCard from './PermissionCard.svelte';
+import { follow } from '../../lib/follow.svelte';
 
 const item = (over: Partial<PermissionItem> = {}): PermissionItem => ({
   kind: 'permission',
@@ -25,6 +26,36 @@ const item = (over: Partial<PermissionItem> = {}): PermissionItem => ({
 
 describe('PermissionCard', () => {
   beforeEach(() => resetApp());
+
+  it('says when its request is open in the editor, and what was answered there with blocks left out (LR-3)', async () => {
+    fakeBackend();
+    const edit = item({ toolName: 'Edit', input: { file_path: 'C:/code/a.ts', old_string: 'a', new_string: 'b' } });
+    follow.proposal = { agent: 'a1', request: 'req-2', tool: 'Edit', partial: true, files: [] };
+    const { unmount } = render(PermissionCard, { item: edit, agentId: 'a1', pending: true, cwd: 'C:\code' });
+    expect(screen.getByTestId('permission-in-editor')).toHaveTextContent('Ouverte dans l’éditeur, à côté');
+    unmount();
+    // Another agent’s request is not the one open.
+    const { unmount: u2 } = render(PermissionCard, { item: edit, agentId: 'a2', pending: true, cwd: 'C:\code' });
+    expect(screen.queryByTestId('permission-in-editor')).not.toBeInTheDocument();
+    u2();
+    follow.proposal = null;
+    const { unmount: u3 } = render(PermissionCard, {
+      item: { ...edit, decision: 'allow', dropped: 1, note: 'Relecture : j’ai accepté…' },
+      agentId: 'a1',
+      pending: false,
+      cwd: 'C:\code',
+    });
+    expect(screen.getByText('Autorisé sans 1 bloc')).toBeInTheDocument();
+    expect(screen.getByText(/Relecture : j’ai accepté/)).toBeInTheDocument();
+    u3();
+    render(PermissionCard, {
+      item: { ...edit, decision: 'deny', dropped: 2, redo: true, message: 'Relecture : refais…' },
+      agentId: 'a1',
+      pending: false,
+      cwd: 'C:\code',
+    });
+    expect(screen.getByText('Refusé : à refaire sans 2 blocs')).toBeInTheDocument();
+  });
 
   it('shows the command and the reason, and allows it', async () => {
     const backend = fakeBackend();

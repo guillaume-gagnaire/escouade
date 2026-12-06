@@ -255,6 +255,9 @@ mod paths;
 pub mod phone;
 #[cfg(test)]
 mod phone_tests;
+mod proposal;
+#[cfg(test)]
+mod proposal_tests;
 #[cfg(test)]
 mod recovery_tests;
 #[cfg(test)]

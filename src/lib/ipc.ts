@@ -100,6 +100,7 @@ import type {
   ExternalIssue,
   FileBase,
   TurnView,
+  EditProposal,
   Refusal,
   KeptAll,
   NotePart,
@@ -948,6 +949,11 @@ export const api = {
   reviewTurn: (agent: string) => invoke<TurnView>('review_turn', { agent }),
   /** The start of the turn of a file of the agent's turn (LR-2): null for a file the turn created. */
   reviewStart: (agent: string, file: string) => invoke<string | null>('review_start', { agent, file }),
+  /** LR-3 (ESC-55): the agent's request to edit that waits, as the editor shows it before it writes; null when none. */
+  reviewProposal: (agent: string) => invoke<EditProposal | null>('review_proposal', { agent }),
+  /** The request to edit accepted from the editor, the blocks `dropped` (by file, their ids) left out, `message` why. */
+  answerEdit: (agent: string, requestId: string, dropped: Record<string, string[]>, message: string | null) =>
+    invoke<void>('answer_edit', { agent, requestId, dropped, message }),
   /** Keeps a block of a file of the turn (`'all'`: all of them): reviewed, nothing changes on the disk. */
   reviewKeep: (agent: string, file: string, block: string) => invoke<TurnView>('review_keep', { agent, file, block }),
   /** « Tout garder » (LR-5): every file of `expected` (path → the hash shown) kept, unless it changed since. */

@@ -9,6 +9,7 @@
   import { speakerOf } from '../../lib/engines';
   import { tip } from '../../lib/tip';
   import { app } from '../../lib/state.svelte';
+  import { follow } from '../../lib/follow.svelte';
   import { escouadeArgs, isEscouadeTool, toolArg, toolLabel } from '../../lib/tools';
   import type { PermissionItem, ToolItem } from '../../lib/types';
   import { patchLines } from '../../lib/diff';
@@ -47,7 +48,12 @@
   const escouade = $derived(isEscouadeTool(item.toolName));
   const args = $derived(escouade ? escouadeArgs(item.input) : []);
   // What was decided; answered through the MCP server and not by the user in the window, the line says by whom too.
+  // Open in the editor that follows its agent (LR-3): the same request, answered on either side.
+  const inEditor = $derived(follow.proposal?.agent === agentId && follow.proposal.request === item.id);
   const verdict = $derived.by(() => {
+    // Answered from the editor with blocks left out (LR-3).
+    if (item.dropped && item.redo) return t('editor.follow.redoAsked', { count: item.dropped, n: fInt(item.dropped) });
+    if (item.dropped && item.decision === 'allow') return t('editor.follow.allowedWithout', { count: item.dropped, n: fInt(item.dropped) });
     if (item.decision === 'deny') return t('composer.permission.denied');
     if (item.decision === 'always')
       return item.alwaysScope === 'session'
@@ -115,6 +121,9 @@
       {#if item.patch?.length}<div class="frame"><PatchView lines={patchLines(item.patch)} /></div>{/if}
     {/if}
     {#if item.reason}<div class="desc">{item.reason}</div>{/if}
+    {#if inEditor}
+      <div class="in-editor" data-testid="permission-in-editor"><Icon name="read" size={13} />{t('editor.follow.inEditor')}</div>
+    {/if}
     <div class="row-btns">
       <button
         class="btn"
@@ -157,7 +166,7 @@
           · {toolLabel(item.toolName)}{/if}</span
       >
       {#if item.by}<Via author={item.by} />{/if}
-      {#if item.message}<span class="msg">— {item.message}</span>{/if}
+      {#if item.message}<span class="msg">— {item.message}</span>{:else if item.note}<span class="msg">— {item.note}</span>{/if}
     </div>
   </div>
 {/if}
@@ -176,6 +185,13 @@
     background: var(--wait-bg);
     box-shadow: inset 0 0 0 1px var(--wait-line);
     animation: ccFadeIn 0.2s ease-out;
+  }
+  .in-editor {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--wait);
+    font-size: 12px;
   }
   .rt {
     display: flex;

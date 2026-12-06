@@ -119,6 +119,9 @@ escouade_command::commands! {
         commands::review_keep_all,
         commands::review_refuse,
         commands::review_undo,
+        // LR-3 (ESC-55): the request to edit read in the editor before it writes, accepted with blocks left out.
+        commands::review_proposal,
+        commands::answer_edit,
         // LR-4 (ESC-56): the note of the refusals, held by the window's outbox, then sent as a message.
         commands::review_note,
         commands::review_send,

@@ -9822,6 +9822,30 @@ pub fn review_start(core: CoreState, agent: String, file: String) -> Res<Option<
     core.reviews.start_text(&agent, &file).map_err(err)
 }
 
+/// The request to edit of the agent that waits (LR-3, ESC-55): what the editor shows before it writes, the files now and
+/// proposed with their blocks; null when none waits.
+#[tauri::command(async)]
+pub fn review_proposal(core: CoreState, agent: String) -> Res<Option<crate::proposal::View>> {
+    core.review_proposal(&agent).map_err(err)
+}
+
+/// The request to edit accepted from the editor, the blocks `dropped` left out (by file, then their ids), `message` why
+/// (LR-3): Claude Code writes the rest and gets a note; the others are refused, told what to keep.
+#[tauri::command]
+pub async fn answer_edit(
+    core: CoreState<'_>,
+    agent: String,
+    request_id: String,
+    dropped: std::collections::HashMap<String, std::collections::BTreeSet<String>>,
+    message: Option<String>,
+) -> Res<()> {
+    core.inner()
+        .clone()
+        .answer_edit(&agent, &request_id, dropped, message)
+        .await
+        .map_err(err)
+}
+
 /// Keeps a block of a file of the turn (`block`: its id, or `"all"`): reviewed, nothing changes on the disk.
 #[tauri::command(async)]
 pub fn review_keep(

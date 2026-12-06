@@ -322,6 +322,12 @@ impl AgentRt {
                 if can_always && !always_by_harness {
                     item["alwaysScope"] = json!("agent");
                 }
+                let kept = crate::proposal::Asked {
+                    hunks: hunks.clone(),
+                    diff: diff
+                        .as_ref()
+                        .map(|d| (d.path.clone(), d.old_text.clone(), d.new_text.clone())),
+                };
                 if let Some(d) = &diff {
                     let hunks = escouade_acp::line_hunks(
                         d.old_text.as_deref().unwrap_or_default(),
@@ -353,6 +359,7 @@ impl AgentRt {
                     notify::permission_body(&tool, &input, &self.meta.cwd),
                 ));
                 self.ask_with(&request, &call, tool, input, &req, item, fx);
+                self.keep_asked(&request, kept);
             }
             Item::Question {
                 request,
@@ -401,6 +408,20 @@ impl AgentRt {
                     item["alwaysScope"] = json!(scope);
                 }
                 self.review_before(&tool, &input, true, fx);
+                // Codex's patch on several files: each of them is read before it is written.
+                for c in input["changes"].as_array().into_iter().flatten().skip(1) {
+                    if let Some(path) = c["path"].as_str() {
+                        fx.review.push(crate::review::Signal::Before {
+                            root: self.meta.cwd.clone(),
+                            path: path.to_string(),
+                            sure: true,
+                        });
+                    }
+                }
+                let kept = crate::proposal::Asked {
+                    hunks: (!hunks.is_null()).then(|| hunks.clone()),
+                    diff: None,
+                };
                 if !hunks.is_null() {
                     let shown =
                         tool_result(String::new(), false, &json!({ "structuredPatch": hunks }));
@@ -417,6 +438,7 @@ impl AgentRt {
                     notify::permission_body(&tool, &input, &self.meta.cwd),
                 ));
                 self.ask_with(&request, &call, tool, input, &req, item, fx);
+                self.keep_asked(&request, kept);
             }
             Item::QuestionCard {
                 request,
@@ -462,6 +484,7 @@ impl AgentRt {
                         suggestions: Value::Null,
                         view,
                         since: now_ms(),
+                        asked: Default::default(),
                     },
                     fx,
                 );
@@ -859,6 +882,13 @@ impl AgentRt {
         self.ask_with(request, call, tool, input, &Value::Null, item, fx);
     }
 
+    /// What the request `request` carries of a write besides its input (LR-3).
+    fn keep_asked(&mut self, request: &str, asked: crate::proposal::Asked) {
+        if let Some(p) = self.pending.iter_mut().find(|p| p.item_id == request) {
+            p.asked = asked;
+        }
+    }
+
     /// `ask`, with what the card says of it (`req`: its `description` and `decision_reason`).
     #[allow(clippy::too_many_arguments)]
     fn ask_with(
@@ -881,6 +911,7 @@ impl AgentRt {
                 suggestions: Value::Null,
                 view,
                 since: now_ms(),
+                asked: Default::default(),
             },
             fx,
         );

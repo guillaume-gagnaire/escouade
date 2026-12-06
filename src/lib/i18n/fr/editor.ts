@@ -55,6 +55,30 @@ export default {
     sides: 'Affichage du diff du tour',
     /** A tab the follow opened while paused, not shown yet. */
     unseen: 'Pas encore vu',
+    /** LR-3 (ESC-55): a request to edit, read in the editor before it writes. */
+    eyeTipTerminal:
+      'Relire en direct : l’éditeur s’ouvre à droite et montre chaque fichier que {name} écrit. Dans sa vue terminal (Vue Claude Code…), ses demandes d’éditer se répondent dans le terminal : rien ne s’y relit avant écriture.',
+    proposed: 'Proposé · rien n’est écrit',
+    wants: '{name} veut modifier ce fichier',
+    wantsMany: '1 demande, {n} fichiers',
+    refuse: 'Refuser…',
+    refuseSend: 'Refuser',
+    refuseCancel: 'Annuler',
+    refuseReason: 'Pourquoi ? (facultatif, il le lira)',
+    accept: 'Accepter',
+    acceptBlocks: { one: 'Accepter {n} bloc', other: 'Accepter {n} blocs' },
+    redo: { one: 'Lui demander de refaire sans ce bloc', other: 'Lui demander de refaire sans ces blocs' },
+    toldPartial: { one: 'le bloc écarté lui sera dit', other: 'les blocs écartés lui seront dits' },
+    toldRedo: 'sa demande est refusée : il refera la modification sans ce que tu écartes',
+    allOut: 'Tous les blocs sont écartés : refuse la demande',
+    block: 'Bloc {i} sur {n}',
+    included: 'Inclus',
+    leaveOut: 'Écarter',
+    leftOut: 'Écarté',
+    /** The conversation's card of the same request. */
+    inEditor: 'Ouverte dans l’éditeur, à côté',
+    allowedWithout: { one: 'Autorisé sans {n} bloc', other: 'Autorisé sans {n} blocs' },
+    redoAsked: { one: 'Refusé : à refaire sans {n} bloc', other: 'Refusé : à refaire sans {n} blocs' },
   },
 
   /** Garder ou refuser un bloc écrit (LR-4, ESC-56): the line laid above each block of the diff of the turn. */

@@ -24,6 +24,9 @@ const wb = vi.hoisted(() => ({
   // The live review (LR-2): the gestures that take the hand, the turn shown.
   onGesture: vi.fn(() => () => {}),
   showTurn: vi.fn(async () => {}),
+  showProposal: vi.fn(async () => {}),
+  closeProposal: vi.fn(async () => {}),
+  redrawProposal: vi.fn(),
   // The view « Relecture du tour » (LR-5).
   showTurnList: vi.fn(),
 }));

@@ -3002,6 +3002,10 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   // the agent's folder), { question: [questions] } (waits for the answer, then goes on), { hold: true } (the turn stays at
   // work: its last tool call on the card), { usage } (the session's totals so far), { gate: name } (the turn waits, at
   // work, for the file $FAKE_CLAUDE_DEMO.<name>). The turn ends with a result unless it holds.
+  // LR-3 (ESC-55): { tool: 'Edit' | 'Write' | 'MultiEdit', ask: true, file, old, new | content | edits, all } asks the
+  // permission to edit (`can_use_tool`, as Claude Code in « Demander ») and waits: its answer is appended to
+  // $FAKE_CLAUDE_DEMO.answers.jsonl ({ tool, input, response }); allowed, the input of the answer (`updatedInput`, the
+  // host may have changed it) is what is written, as Claude Code does; denied, its message is the tool's result.
   let demoTurns = null;
   // A demo turn under way, and the messages come during it: read at its next step, as Claude Code reads a message queued
   // behind its turn (no turn of their own, no result); « Note reçue en cours de tour : <its start> » said then (LR-4).
@@ -3017,6 +3021,8 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   function playDemo(steps) {
     const step = steps[0];
     if (!step) {
+      // What came after its last step is read before its end.
+      while (demoQueue.length) streamText(`Note reçue en cours de tour : ${demoQueue.shift().slice(0, 120)}`);
       demoBusy = false;
       return result();
     }
@@ -3041,7 +3047,62 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     }
     if (step.thinking) assistant({ type: 'thinking', thinking: step.thinking, signature: 'sig-demo' });
     else if (step.text) streamText(step.text);
-    else if (step.tool === 'Edit') {
+    else if (step.ask && ['Edit', 'Write', 'MultiEdit'].includes(step.tool)) {
+      const file = abs(step.file);
+      const input =
+        step.tool === 'Write'
+          ? { file_path: file, content: step.content }
+          : step.tool === 'Edit'
+            ? { file_path: file, old_string: step.old, new_string: step.new, ...(step.all ? { replace_all: true } : {}) }
+            : { file_path: file, edits: step.edits };
+      const tuid = call(step.tool, input);
+      const rid = `req_demo_edit${msg}`;
+      pendingAnswer = {
+        id: rid,
+        tuid,
+        kind: 'demoAsk',
+        then: (r) => {
+          fs.appendFileSync(
+            `${process.env.FAKE_CLAUDE_DEMO}.answers.jsonl`,
+            JSON.stringify({ tool: step.tool, input, response: r }) + '\n',
+          );
+          if (r.behavior !== 'allow') {
+            out({
+              type: 'user',
+              message: {
+                role: 'user',
+                content: [{ type: 'tool_result', tool_use_id: tuid, content: `Refusé : ${r.message}`, is_error: true }],
+              },
+              parent_tool_use_id: null,
+            });
+            return next();
+          }
+          // What Claude Code writes: the input of the answer.
+          const used = r.updatedInput ?? input;
+          const before = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : null;
+          const swap = (text, o, n, all) => (all ? text.split(o).join(n) : text.replace(o, () => n));
+          let after;
+          if (step.tool === 'Write') after = used.content;
+          else if (step.tool === 'Edit') after = swap(before ?? '', used.old_string, used.new_string, used.replace_all);
+          else after = used.edits.reduce((t, e) => swap(t, e.old_string, e.new_string, e.replace_all), before ?? '');
+          fs.mkdirSync(path.dirname(file), { recursive: true });
+          fs.writeFileSync(file, after);
+          toolResult(tuid, `The file ${file} has been updated.`, {
+            tool_use_result:
+              before === null
+                ? { type: 'create', filePath: file, content: after, structuredPatch: [] }
+                : { type: 'update', filePath: file, content: after, structuredPatch: [], originalFile: before },
+          });
+          next();
+        },
+      };
+      out({
+        type: 'control_request',
+        request_id: rid,
+        request: { subtype: 'can_use_tool', tool_name: step.tool, input, tool_use_id: tuid },
+      });
+      return;
+    } else if (step.tool === 'Edit') {
       const before = fs.readFileSync(abs(step.file), 'utf8');
       const at = before.indexOf(step.old);
       const after = before.slice(0, at) + step.new + before.slice(at + step.old.length);

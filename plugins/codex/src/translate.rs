@@ -589,7 +589,12 @@ impl Translator {
             "item/fileChange/requestApproval" => {
                 let changes = self.changes.get(&at).cloned().unwrap_or_default();
                 let first = changes.get(0).cloned().unwrap_or_default();
-                let (name, input, tur) = file_change(&first);
+                let (name, mut input, tur) = file_change(&first);
+                // Every file of the patch, as Codex gives them: the editor reads the whole of it before it is written
+                // (LR-3, ESC-55), its files opened together.
+                if changes.as_array().is_some_and(|a| !a.is_empty()) {
+                    input["changes"] = changes.clone();
+                }
                 // A file added has no hunks of its own: shown whole.
                 hunks = match tur["content"].as_str().filter(|_| tur["type"] == "create") {
                     Some(content) => {

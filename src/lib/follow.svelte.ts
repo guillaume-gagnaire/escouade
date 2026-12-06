@@ -8,16 +8,28 @@
 //   chosen last.
 // - Paused when the user takes the hand (LR4), with the count of the changes since; « Reprendre » (the chip,
 //   Ctrl+Alt+R) shows the last one; never again by itself during the turn: the end of the turn lifts the pause.
+// - LR-3 (ESC-55): the followed agent's request to edit opens in the editor on the content proposed (`proposal`), the
+//   same request as the conversation's card; its blocks are included or left out (`dropped`), and it is answered here
+//   (`accept`, `refuse`) or on the card, whichever comes first.
 
 import { api } from './ipc';
 import { lastOfTurn, lastWrite, shownAt, startCame, type Shown } from './follow';
-import type { TurnView } from './types';
+import type { ConvOp, EditProposal, TurnView } from './types';
 
 /** What shows a file of the turn in the workbench (`vscode/turn.ts`, through the VS Code view). */
 export interface FollowDriver {
   /** Opens `w` of the agent's turn in its tab; `background`: without showing it (paused). */
   show(agentId: string, w: Shown, background: boolean): Promise<void>;
+  /** Opens the files of the request to edit `p` (LR-3), together; `background`: without showing them (paused). */
+  propose?(agentId: string, p: EditProposal, background: boolean): Promise<void>;
+  /** The request answered or gone: its tabs closed. */
+  unpropose?(): Promise<void>;
+  /** Its blocks' decisions changed: drawn again. */
+  redraw?(): void;
 }
+
+/** The request to edit the editor shows, and whose. */
+export type Proposal = EditProposal & { agent: string };
 
 /** The storage of the agents followed and of the projects whose diff is side by side. */
 export const FOLLOW_KEY = 'escouade.follow';
@@ -54,7 +66,21 @@ class Follow {
   /** The diff of a turn on screen in the view (its tab active): what the bar says of it. */
   shown = $state<{ agent: string; projectId: string; path: string } | null>(null);
 
+  /** The followed agent's request to edit, open in the editor (LR-3); null: none. */
+  proposal = $state<Proposal | null>(null);
+  /** Its blocks left out, by file (its path), their ids. */
+  dropped = $state<Record<string, string[]>>({});
+  /** Why, told to the agent with them, or with a refusal. */
+  reason = $state('');
+  /** « Refuser… »: its reason open. */
+  refusing = $state(false);
+  /** Its answer on its way. */
+  answering = $state(false);
+  /** A tab of the request on screen (`vscode/proposal.ts`): the bar says nothing is written. */
+  proposedShown = $state(false);
+
   driver: FollowDriver | null = null;
+  private proposals: Promise<void> = Promise.resolve();
   /** The review of each agent's turn as last read, and where its last write was. */
   private views = new Map<string, TurnView>();
   private last = new Map<string, Shown>();
@@ -118,19 +144,127 @@ class Follow {
     this.paused = false;
     this.since = 0;
     this.done = false;
+    if (this.proposal) this.dropProposal();
     if (!agentId) return;
-    void this.read(agentId, true);
+    void this.read(agentId, true).then(() => this.readEdit(agentId));
   }
 
   /** The workbench lent again (the view drawn): the file asked for meanwhile, else the followed agent's last change, unless paused. */
   reshow() {
+    // The request to edit that waits opened again (LR-3): behind the file asked for, if one was.
+    const p = this.proposal;
     const asked = this.asked;
     if (asked && this.driver) {
       this.asked = null;
+      if (p) void this.driver.propose?.(p.agent, p, true);
       void this.driver.show(asked.agent, asked.w, false);
       return;
     }
     if (this.agent && !this.paused) void this.read(this.agent, true);
+    if (p) void this.driver?.propose?.(p.agent, p, this.paused);
+  }
+
+  /** What the agent's conversation changed (`conv` ops): a request asked or answered, its request read again. */
+  conv(agentId: string, ops: ConvOp[]) {
+    if (agentId !== this.agent) return;
+    const touches = ops.some(
+      (o) =>
+        (o.op === 'append' && o.item.kind === 'permission') ||
+        (o.op === 'patch' && (o.id === this.proposal?.request || 'decision' in (o.patch ?? {}))),
+    );
+    if (touches) this.readEdit(agentId);
+  }
+
+  /** The followed agent's request to edit read again: opened when new, closed when answered or gone (LR-3). */
+  readEdit(agentId: string): Promise<void> {
+    this.proposals = this.proposals.then(() => this.readProposal(agentId)).catch((e) => console.warn('[follow]', e));
+    return this.proposals;
+  }
+
+  private async readProposal(agentId: string) {
+    if (this.agent !== agentId) return;
+    const p = await api.reviewProposal(agentId).catch(() => null);
+    if (this.agent !== agentId) return;
+    if (!p) {
+      if (this.proposal) await this.dropProposal();
+      return;
+    }
+    if (this.proposal?.agent === agentId && this.proposal.request === p.request) return;
+    this.proposal = { ...p, agent: agentId };
+    this.dropped = {};
+    this.reason = '';
+    this.refusing = false;
+    await this.driver?.propose?.(agentId, this.proposal, this.paused);
+  }
+
+  private async dropProposal() {
+    this.proposal = null;
+    this.dropped = {};
+    this.reason = '';
+    this.refusing = false;
+    await this.driver?.unpropose?.();
+  }
+
+  /** Whether the block `id` of the file `path` of the request is left out. */
+  isDropped(path: string, id: string): boolean {
+    return !!this.dropped[path]?.includes(id);
+  }
+
+  /** A block included or left out. */
+  setDropped(path: string, id: string, out: boolean) {
+    const now = this.dropped[path] ?? [];
+    const next = out ? [...new Set([...now, id])] : now.filter((x) => x !== id);
+    this.dropped = { ...this.dropped, [path]: next };
+    this.driver?.redraw?.();
+  }
+
+  /** The blocks of the request, and how many are left out. */
+  get counts(): { total: number; out: number } {
+    const p = this.proposal;
+    if (!p) return { total: 0, out: 0 };
+    const total = p.files.reduce((n, f) => n + f.blocks.length, 0);
+    const out = Object.values(this.dropped).reduce((n, ids) => n + ids.length, 0);
+    return { total, out };
+  }
+
+  /** « Refuser… » opened or closed. */
+  setRefusing(on: boolean) {
+    this.refusing = on;
+    this.driver?.redraw?.();
+  }
+
+  /**
+   * « Accepter » (Ctrl+Entrée): the request accepted, the blocks left out told (Claude Code writes the rest; the others
+   * are refused, asked to make it again without them). Every block left out: a refusal.
+   */
+  async accept(): Promise<void> {
+    const p = this.proposal;
+    if (!p || this.answering) return;
+    const { total, out } = this.counts;
+    if (total > 0 && out >= total) return this.refuse();
+    this.answering = true;
+    this.driver?.redraw?.();
+    try {
+      const reason = this.reason.trim() || null;
+      await api.answerEdit(p.agent, p.request, out ? this.dropped : {}, out ? reason : null);
+    } finally {
+      this.answering = false;
+      this.driver?.redraw?.();
+    }
+  }
+
+  /** « Refuser » with its reason (optional): the same as the card's refusal. */
+  async refuse(): Promise<void> {
+    const p = this.proposal;
+    if (!p || this.answering) return;
+    this.answering = true;
+    this.driver?.redraw?.();
+    try {
+      await api.answerPermission(p.agent, p.request, 'deny', this.reason.trim() || null);
+    } finally {
+      this.answering = false;
+      this.driver?.redraw?.();
+    }
   }
 
   /** A file asked for before the workbench was there (`open`), shown once it is. */
