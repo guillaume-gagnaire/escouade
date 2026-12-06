@@ -3202,9 +3202,24 @@ export interface NoticeItem extends Base {
   kind: 'notice';
   ts: number;
   /** 'output': what a local command printed (`/cost`, `! ls`), its lines kept (ESC-154). 'switch': the agent went on on
-   * another account past the threshold (ESC-148), a separator. */
-  level: 'info' | 'warn' | 'error' | 'output' | 'switch';
+   * another account past the threshold (ESC-148), a separator. 'barrier': the Windows barrier of « Projet privé » refused
+   * its launch (W3) or a tool (W4), said with its gesture (WB-6). */
+  level: 'info' | 'warn' | 'error' | 'output' | 'switch' | 'barrier';
   text: string;
+  /** The project of a 'barrier' notice: its « Projet privé » is the gesture. */
+  project?: string;
+}
+
+/** What « Ses fichiers » shows of the Windows barrier for a project (WB-6), as the core says it (`barrier_status`). */
+export interface BarrierStatus {
+  /** Native Windows, as the app shipped poses it. */
+  applies: boolean;
+  /** It holds for the project's agents. */
+  holds: boolean;
+  /** Why it can't hold (W3), with the gesture. */
+  refusal: string | null;
+  /** Escouade's harnesses: 'barrier' behind it, 'refused' not started (Copilot CLI). */
+  harnesses: { id: EngineId; kind: 'barrier' | 'refused' }[];
 }
 
 /** Passed on to Claude by Claude Code itself: a background task that ended, a subagent's message. */
@@ -3431,6 +3446,8 @@ export type UiEvent =
   /** A click on the summary of the box (ESC-513): the box opens, on this project when it was of one alone. */
   | { type: 'inboxOpen'; projectId: string | null }
   | { type: 'vectorsDownload'; done: number; total: number }
+  /** The pose of the Windows barrier at the switching on of « Projet privé » (W8, WB-6): where it is, then its end. */
+  | { type: 'barrier'; projectId: string; path: string | null; done: number; total: number; finished: boolean; refusal: string | null }
   | { type: 'git'; projectId: string; git: GitInfo }
   /** Files and folders of a project changed on disk, by their absolute path as the watcher saw them; null: too many to tell (ESC-447). */
   | { type: 'fsChanged'; projectId: string; paths: string[] | null }

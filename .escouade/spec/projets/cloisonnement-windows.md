@@ -1,13 +1,13 @@
 ---
-title: "Cloisonnement sous Windows natif (choisi, en construction)"
+title: "Cloisonnement sous Windows natif (construit ; restent les essais)"
 subject: "projets"
-sources: ["docs/WINDOWS-ISOLATION.md","docs/windows-isolation/maquette.ps1 (lancée le 2026-11-26)","tools/fence-run-trial (lanceur d'essai de WB-1, essais du 2026-11-28)","crates/escouade-winfence et src-tauri/src/bin/escouade-fence-run.rs (WB-2, ESC-708)","crates/escouade-model/src/barrier.rs et barrier/win.rs (WB-3, ESC-709)","src-tauri/src/fencerun.rs (WB-4, ESC-712)","barrier/win.rs (retire, reinherit, repair) et src-tauri/windows/installer-hooks.nsh (WB-5, ESC-713)","Essai ESC-708 (2026-12-03) : SChannel sous un jeton restreint","docs/security/audit-2026-11/rapport.md (SEC-02)","src-tauri/src/fence.rs","Choix de l'utilisateur, demande a-4 (2026-11-21)","Choix de l'utilisateur, demande a-44 (2026-11-27), option a","OpenAI, Building the Codex Windows sandbox","Microsoft Learn : Windows Sandbox, wsb, AppContainer, CreateRestrictedToken","Essai ESC-710 (2026-11-28) : sandbox-runtime 0.0.83 et claude sandbox status 2.1.332 dans une distribution WSL temporaire"]
-tickets: ["ESC-591","ESC-705","ESC-708","ESC-709","ESC-710","ESC-712","ESC-713"]
+sources: ["docs/WINDOWS-ISOLATION.md","docs/windows-isolation/maquette.ps1 (lancée le 2026-11-26)","tools/fence-run-trial (lanceur d'essai de WB-1, essais du 2026-11-28)","crates/escouade-winfence et src-tauri/src/bin/escouade-fence-run.rs (WB-2, ESC-708)","crates/escouade-model/src/barrier.rs et barrier/win.rs (WB-3, ESC-709)","src-tauri/src/fencerun.rs (WB-4, ESC-712)","src-tauri/src/barrierview.rs (WB-6, ESC-716)","barrier/win.rs (retire, reinherit, repair) et src-tauri/windows/installer-hooks.nsh (WB-5, ESC-713)","Essai ESC-708 (2026-12-03) : SChannel sous un jeton restreint","docs/security/audit-2026-11/rapport.md (SEC-02)","src-tauri/src/fence.rs","Choix de l'utilisateur, demande a-4 (2026-11-21)","Choix de l'utilisateur, demande a-44 (2026-11-27), option a","OpenAI, Building the Codex Windows sandbox","Microsoft Learn : Windows Sandbox, wsb, AppContainer, CreateRestrictedToken","Essai ESC-710 (2026-11-28) : sandbox-runtime 0.0.83 et claude sandbox status 2.1.332 dans une distribution WSL temporaire"]
+tickets: ["ESC-591","ESC-705","ESC-708","ESC-709","ESC-710","ESC-712","ESC-713","ESC-716"]
 decisions: [349,350,351,352,353,354,386,405]
 compared: null
 ---
 
-> **Choisi le 2026-11-27, pas encore construit, sauf W6.** L'utilisateur a pris les recommandations de l'étude `docs/WINDOWS-ISOLATION.md` (ESC-591), demande a-44, option a : la voie B, et W2 à W8 comme recommandés. Les tickets WB-1 à WB-8 la font, et WB-1 est une porte (§ « La porte »). **W6 (WB-8, ESC-710) est construit** : voir *Claude Code dans WSL*, « Projet privé : le bac à sable ». **Le lanceur (WB-2, ESC-708), la pose (WB-3, ESC-709) et le branchement (WB-4, ESC-712) sont construits** : chaque lancement d'un agent clôturé passe par la barrière, voir « Le branchement ». **Le retrait (WB-5, ESC-713) est construit**, voir « Le retrait ». Restent l'interface (WB-6) et les essais (WB-7). Pour le reste, le comportement d'aujourd'hui reste celui de *Projets privés*.
+> **Construit.** L'utilisateur a pris les recommandations de l'étude `docs/WINDOWS-ISOLATION.md` (ESC-591) le 2026-11-27 (demande a-44, option a : la voie B, et W2 à W8 comme recommandés), et la porte WB-1 a rendu un go le 2026-11-29. Sont construits : le lanceur (WB-2, ESC-708), la pose (WB-3, ESC-709), le branchement (WB-4, ESC-712), le retrait (WB-5, ESC-713, « Le retrait »), l'interface (WB-6, ESC-716, « Ce que voit l'utilisateur ») et WSL (W6, WB-8, ESC-710 : voir *Claude Code dans WSL*, « Projet privé : le bac à sable »). Restent les essais de bout en bout (WB-7). Hors de Windows natif, le comportement reste celui de *Projets privés*.
 
 ## Ce que c'est
 
@@ -72,6 +72,16 @@ Escouade retire ce que sa barrière a posé, **d'après son registre et seulemen
 - **La désinstallation** retire tout ce que le registre tient (`escouade --remove-barrier`, lancé par le désinstalleur sous l'utilisateur, l'app fermée), que les données restent ou non ; jamais une mise à jour.
 - **L'héritage reposé** : au démarrage d'un agent clôturé, ce qui est directement dans un dossier refusé et n'a pas la règle (déplacé là depuis le même volume) la reprend. « Réparer la barrière », sous « Ses fichiers » d'un projet privé (Windows), le fait sur tous les dossiers refusés en entier, avec son avancée.
 - **Limite** : un fichier qu'un agent a créé dans un dossier « bas » garde l'étiquette basse que Windows lui a donnée.
+
+## Ce que voit l'utilisateur (construit, WB-6)
+
+La fenêtre ne déduit rien : le cœur dit si la barrière tient. Détail : `docs/WINDOWS-ISOLATION.md` § 5.9.
+
+- **« Ses fichiers »** (Réglages › Projets › Confidentialité) : **Barrière** pour chaque harness d'Escouade sous Windows natif quand le cœur dit qu'elle tient pour le projet (`barrier_status` : le lanceur est là, le dossier du projet passe W3, aucune pose refusée pour ses agents), avec ce qui reste un garde-fou ou ouvert ; Copilot CLI **Pas lancé** ; inchangé pour macOS, Linux et WSL. Le refus, avec son geste, quand elle ne peut pas tenir. Sous la liste, ce qu'elle ne ferme pas (presse-papiers, réseau, fenêtres) et l'entrée « Compte inconnu (S-1-9-…) » de l'onglet Sécurité.
+- **W8** : à l'allumage de « Projet privé », la ligne dite une fois, sans accord à part, et la pose faite aussitôt pour chaque ensemble qui a des agents (ses refus seuls ; le reste au lancement de chaque agent), son avancée dite.
+- **SEC-08** revu : « une commande peut la contourner » ne vaut plus que pour ce qui reste un garde-fou ; un compte Windows par client reste une séparation de plus.
+- **Les refus** : un lancement refusé (W3) se dit dans la conversation comme la barrière, avec « Ouvrir « Projet privé » » ; un outil que Windows refuse (W4) est dit une fois par tour, avec les dossiers où l'agent écrit.
+- **La doc du site** (Réglages › Projets, « Sous Windows : la barrière », fr et en) : ce qu'elle ferme et laisse, l'entrée S-1-9, le retrait (voir « Le retrait »), et une note de suivi : le point 1 de SEC-02 est fermé pour les harness d'Escouade sous Windows natif (l'audit n'est pas réécrit).
 
 ## La porte
 

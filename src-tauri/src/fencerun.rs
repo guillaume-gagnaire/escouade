@@ -135,7 +135,7 @@ pub(crate) fn copilot_refusal_in(lang: crate::i18n::Lang) -> String {
 }
 
 /// The launcher missing (in the language `lang`): never a launch without the barrier.
-fn no_launcher_in(lang: crate::i18n::Lang) -> String {
+pub(crate) fn no_launcher_in(lang: crate::i18n::Lang) -> String {
     tr_in!(
         lang,
         "La barrière de « Projet privé » ne peut pas tenir : son lanceur ({}) manque à côté d’Escouade. L’agent n’est pas lancé. Réinstalle Escouade, ou retire « Projet privé ».",
@@ -251,6 +251,18 @@ impl Core {
         harness: EngineId,
         extra: Extra,
     ) -> Result<Program> {
+        let r = self.under_barrier_in(id, program, harness, extra).await;
+        self.barrier_noted(id, &r);
+        r
+    }
+
+    async fn under_barrier_in(
+        &self,
+        id: &str,
+        program: Program,
+        harness: EngineId,
+        extra: Extra,
+    ) -> Result<Program> {
         let plan = match self.barrier_plan(id, program, harness, &extra)? {
             Plan::Keep(p) => return Ok(p),
             Plan::Fence(plan) => plan,
@@ -277,13 +289,13 @@ impl Core {
         program: Program,
         harness: EngineId,
     ) -> Result<Program> {
-        match self.barrier_plan(id, program, harness, &Extra::default())? {
-            Plan::Keep(p) => Ok(p),
-            Plan::Fence(plan) => {
-                let prepared = plan.prepare()?;
-                Ok(plan.program(prepared))
-            }
-        }
+        let r = match self.barrier_plan(id, program, harness, &Extra::default()) {
+            Ok(Plan::Keep(p)) => Ok(p),
+            Ok(Plan::Fence(plan)) => plan.prepare().map(|prepared| plan.program(prepared)),
+            Err(e) => Err(e),
+        };
+        self.barrier_noted(id, &r);
+        r
     }
 
     /// The barrier of an agent's launch command (`run_start`, `test_run_start`): its shell `shell` under the barrier
@@ -393,10 +405,11 @@ fn prepare(
     set: &str,
 ) -> Result<(Option<PathBuf>, Option<PathBuf>)> {
     use escouade_model::barrier::win;
-    win::pose(b, register, &mut |_| {}).map_err(|r| anyhow::anyhow!(r.message()))?;
+    // Its type kept (said the same): « Ses fichiers » reads why it cannot hold (`Core::barrier_noted`).
+    win::pose(b, register, &mut |_| {}).map_err(anyhow::Error::new)?;
     // Its inheritance posed again where it was lost (WB-5): what was moved into a refused folder from the same volume
     // keeps its ACL, without the rule. The top of each refused path; « Réparer la barrière » goes through it whole.
-    let fixed = win::reinherit(b).map_err(|r| anyhow::anyhow!(r.message()))?;
+    let fixed = win::reinherit(b).map_err(anyhow::Error::new)?;
     if !fixed.is_empty() {
         log::info!(
             "barrier: its inheritance posed again on {} moved object(s)",

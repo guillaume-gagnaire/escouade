@@ -80,20 +80,46 @@ Pour un projet privé, les agents des autres projets ne lisent ni n’écrivent 
 
 | Harness | Protection | Ce qui n’est pas garanti |
 |---|---|---|
-| Claude Code | Garde-fou : ses règles refusent ces chemins à ses outils de fichiers et aux commandes qu’il reconnaît (`cat`, `sed`, `Get-Content`…), même en mode Bypass. | Un script qui ouvre un fichier lui-même. Avec son bac à sable activé (macOS, Linux), toutes ses commandes sont tenues aussi. |
+| Claude Code | Garde-fou : ses règles refusent ces chemins à ses outils de fichiers et aux commandes qu’il reconnaît (`cat`, `sed`, `Get-Content`…), même en mode Bypass. | Un script qui ouvre un fichier lui-même. Avec son bac à sable activé (macOS, Linux), toutes ses commandes sont tenues aussi ; sous Windows, [la barrière](#sous-windows-la-barriere) les tient. |
 | Claude Code (WSL) | Barrière : pour un agent clôturé, Escouade active son bac à sable, sans repli hors de lui : toutes ses commandes se voient refuser ces chemins, et l’interop vers `cmd.exe` et `powershell.exe` est fermée. | Une commande que tes réglages de Claude Code sortent du bac à sable (`excludedCommands`). Pour ses commandes, il coupe aussi le réseau hors des domaines permis, les sockets Unix (Docker, `ssh-agent`), un serveur qu’il lance (joignable du bac à sable seul) et l’écriture hors du dossier de l’agent et du `.git` de son dépôt. Le serveur MCP d’Escouade reste joignable, en réseau miroir. Il faut `bubblewrap` et `socat` dans la distribution : sans eux, Claude Code ne démarre pas. |
 | Codex | Barrière : son bac à sable refuse ces chemins à toutes ses commandes. | Le mode Bypass, qui n’a pas de bac à sable. |
 | OpenCode | Garde-fou : ses règles refusent ces chemins à ses outils et aux commandes qui les nomment. | Une commande qui les atteint sans les nommer : il n’a pas de bac à sable. |
 | Copilot CLI | Garde-fou : Escouade refuse d’office ce qu’il demande sur ces chemins, sans te le proposer. | Le mode Bypass, où il ne demande rien, et la vue Copilot CLI, où ses demandes ne passent pas par Escouade. |
 
-Un garde-fou est une règle du harness, qu’une commande peut contourner ; une barrière tient pour toutes ses commandes. Une vraie barrière pour tous les harness demanderait un compte système par projet : Escouade ne le propose pas, les harness et leurs comptes n’y suivraient pas. Quand tu changes « Projet privé », un agent déjà lancé prend ses nouvelles règles avant son prochain tour : son process repart, sa conversation reste. Un agent ouvert en vue terminal les prend à son prochain lancement.
-
-> [!WARNING]
-> Sous Windows, la clôture d’un agent est une consigne donnée à son harness, pas un cloisonnement du système : un Claude Code de Windows n’y a pas de bac à sable, et une commande qui construit son chemin autrement lit le dossier. Un Claude Code de WSL, lui, travaille dans le sien. La page le dit sous « Projet privé ». Pour séparer deux clients, prends un compte Windows (ou un poste) par client.
+Un garde-fou est une règle du harness, qu’une commande peut contourner ; une barrière tient pour toutes ses commandes. Sous macOS et Linux, une vraie barrière pour tous les harness demanderait un compte système par projet : Escouade ne le propose pas, les harness et leurs comptes n’y suivraient pas ; sous Windows, [la barrière](#sous-windows-la-barriere) tient pour les harness d’Escouade. Quand tu changes « Projet privé », un agent déjà lancé prend ses nouvelles règles avant son prochain tour : son process repart, sa conversation reste. Un agent ouvert en vue terminal les prend à son prochain lancement.
 
 Sous Windows, la barrière d’un projet privé se retire d’elle-même : quand le projet n’est plus privé, quand tu le retires d’Escouade, quand plus aucun projet n’est privé, et au démarrage suivant pour ce qui a changé pendant qu’Escouade était fermée. Escouade ne retire que ce que son registre dit qu’elle a posé : une règle ou une étiquette mise par toi ou un autre programme reste. Un dossier disparu ou déplacé est passé. Un fichier déplacé dans un dossier refusé depuis le même disque garde ses droits d’avant : Escouade repose la règle sur le haut de chaque dossier refusé au démarrage d’un agent, et « Réparer la barrière », sous « Ses fichiers », la repose sur tous les dossiers refusés, en entier, avec son avancée.
 
 Un harness d’un plugin tiers (dont l’id ne commence pas par `dev.escouade.`, qu’il le serve ou le décrive) ne peut pas garantir la clôture d’un projet privé : tant qu’un projet privé existe sur ton poste, il n’est lancé dans aucun projet, même activé. Le menu « Harness » le dit, un agent qui en a un ne démarre pas, et rendre un projet privé arrête les agents tiers de tous tes projets, au repos aussitôt, au travail à la fin de leur tour. Il revient quand plus aucun projet n’est privé. Les harness d’Escouade demandent d’abord ton accord dans un projet privé (« Activer »), puis gardent leur clôture.
+
+### Sous Windows : la barrière
+
+Sous Windows (hors WSL), chaque agent clôturé d’un harness d’Escouade tourne derrière une barrière du système, avec tout ce qu’il lance (ses commandes, ses outils, ses tâches de fond) : un jeton restreint de ton compte, en intégrité basse, qui porte la marque de son projet. Escouade ne lance pas l’agent sans elle. La page « Confidentialité » ne dit « Barrière » pour un harness que quand Escouade a vérifié qu’elle tient pour ce projet :
+
+| Harness | Sous la barrière | Ce qui reste un garde-fou ou ouvert |
+|---|---|---|
+| Claude Code (Windows) | Barrière : Windows refuse ces chemins à toutes ses commandes, et il n’écrit que dans le dossier de l’agent, son dossier temporaire et le dossier de son compte. | Ce qu’il tient lui-même pour tous les projets dans le dossier de son compte (`.claude.json`, `history.jsonl`, `file-history`, `todos`…), refusé à ses outils seulement. |
+| Codex | Barrière, comme Claude Code. Il tourne sans son propre bac à sable, que Windows ne lui laisse pas créer sous la barrière. | Sur un compte partagé avec d’autres projets, ses sessions et son historique. Un [compte réservé](accounts#un-compte-pour-un-projet-prive) les sépare. |
+| OpenCode | Barrière, comme Claude Code. | Ce qu’il tient lui-même pour tous les projets (`storage`, `log`, `snapshot`, ses bases), refusé à ses outils seulement. |
+| Cursor CLI, Mistral Vibe, Antigravity CLI, Gemini CLI | Barrière, comme Claude Code. | Rien de commun aux projets : son dossier de configuration est à l’agent. |
+| Copilot CLI | Pas lancé : derrière la barrière, Windows refuse son réseau. Tant qu’un projet privé existe, un agent Copilot CLI ne démarre dans aucun projet, et le dit. | — |
+
+**Ce qu’elle ferme.** Les dossiers des autres projets (le projet, ses worktrees, les dossiers de ses agents), leurs données dans le dossier d’Escouade, ses fichiers à lui (`state.json`, les conversations, les journaux) : refusés en lecture et en écriture à toutes les commandes de l’agent, même un script qui ouvre un fichier lui-même. Les processus des autres projets et les tiens ne s’ouvrent pas. Ses écritures ne vont que là où Escouade a posé une étiquette d’intégrité basse : le dossier de l’agent, son dossier temporaire (avec son cache npm) et le dossier de son compte. Ailleurs, Windows répond « Accès refusé » et la conversation dit que c’est la barrière, et où l’agent peut écrire.
+
+**Ce qu’elle laisse.** Le presse-papiers, le réseau et les fenêtres de ton compte Windows restent communs ; ce qui est dit garde-fou dans le tableau aussi. Les terminaux que tu ouvres toi-même dans le projet restent hors de la barrière. Un lien dur vers un fichier refusé (le magasin de pnpm) garde ses propres droits, et une jonction pointe hors de la règle. Pour séparer deux clients, un compte Windows (ou un poste) par client reste une séparation de plus.
+
+**À l’allumage de « Projet privé ».** La page le dit une fois, sans accord à part : « Sous Windows, Escouade pose sur les dossiers des projets une règle de refus pour les agents des autres projets, et une étiquette d’intégrité basse là où ses agents écrivent. » Sur un gros dossier (un dépôt et ses `node_modules`), la pose prend un moment : la page en montre l’avancée. Le reste se pose au lancement de chaque agent.
+
+**Quand elle ne peut pas tenir**, l’agent n’est pas lancé : sur un volume qui ne garde pas de droits d’accès (FAT32, exFAT), un partage réseau, un dossier d’un autre compte, sans le lanceur `escouade-fence-run.exe` à côté d’Escouade, ou pour un agent sur le compte Principal de son harness (le dossier de ton propre harness ne reçoit jamais l’étiquette basse). La conversation et la page disent pourquoi, avec le geste : déplacer le projet sur un volume NTFS, en prendre la propriété, donner à l’agent un compte d’Escouade, ou retirer « Projet privé ». « Ouvrir « Projet privé » », sous le message, y mène.
+
+**Dans l’onglet Sécurité d’un dossier.** Les propriétés d’un dossier de projet (Sécurité, Avancé) montrent une entrée « Compte inconnu (S-1-9-…) » refusée : c’est la règle d’Escouade. `S-1-9-…` n’est le SID d’aucun compte : il n’existe que dans les jetons des agents d’un projet, dérivé de son identifiant (`S-1-9-1163084612-0` pour les projets qui ne sont pas privés). Une entrée « OWNER RIGHTS » l’accompagne, qui te garde le contrôle total du dossier : la règle ne te ferme jamais ton propre dossier, et Escouade vérifie avant de la poser que tu gardes la lecture, l’écriture et le droit de changer ses permissions.
+
+**Le retrait.** Escouade note chaque règle et chaque étiquette qu’il pose dans son dossier de données (`barrier/posed.json`), pour les retirer quand le projet n’est plus privé ou est retiré, et à la désinstallation d’Escouade. Pour en retirer une à la main : Propriétés du dossier, Sécurité, Avancé, l’entrée « Compte inconnu (S-1-9-…) », Supprimer.
+
+> [!NOTE]
+> Suivi de l’audit de la 2.2.0 : le point 1 de SEC-02 (« sous Windows, la clôture d’un projet privé est une consigne au harness, qu’une commande contourne ») est fermé pour les harness d’Escouade sous Windows natif, par cette barrière. Il reste vrai pour ce qui est dit garde-fou ci-dessus.
+
+Dans WSL, un Claude Code clôturé a son propre bac à sable, qu’Escouade active (la ligne « Claude Code (WSL) » plus haut).
 
 ## Workflow
 

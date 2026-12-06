@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import Icon from '../Icon.svelte';
   import { t } from '../../lib/i18n';
   import { engineName } from '../../lib/engines';
@@ -16,7 +16,7 @@
   import { app } from '../../lib/state.svelte';
   import { tip } from '../../lib/tip';
   import type { Key } from '../../lib/i18n/types';
-  import type { Account, Project } from '../../lib/types';
+  import type { Account, BarrierStatus, Project } from '../../lib/types';
   import Group from './Group.svelte';
   import Row from './Row.svelte';
   import ReserveConfirm from './ReserveConfirm.svelte';
@@ -117,21 +117,71 @@
     };
   });
 
-  type FenceRow = { id: string; name: string; kind: 'guard' | 'barrier'; how: `settings.project.fenceHow.${string}` & Key };
-  /** The harnesses of FENCE an installed plugin declares (ESC-407); Claude Code of WSL on a row of its own. */
+  /**
+   * Under Windows, the barrier of « Projet privé » for this project as the core says it (WB-6): whether it applies (native
+   * Windows), whether it holds, harness by harness. Never inferred here: « Barrière » only when it says so. Asked again
+   * once a pose ends.
+   */
+  let barrier = $state<BarrierStatus | null>(null);
+  const pose = $derived(app.barrierPose[project.id]);
+  $effect(() => {
+    void pose?.finished;
+    if (!IS_WINDOWS) return;
+    let stale = false;
+    void api
+      .barrierStatus(project.id)
+      .then((s) => {
+        if (!stale && s) barrier = s;
+      })
+      .catch(() => {});
+    return () => {
+      stale = true;
+    };
+  });
+  const holds = $derived(!!barrier?.applies && barrier.holds);
+
+  /** W8: « Projet privé » switched on here, under Windows: its line said once, with the pose's progress. */
+  let switchedOn = $state(false);
+  let wasOn = untrack(() => draft.private);
+  $effect(() => {
+    const on = draft.private;
+    if (on && !wasOn) switchedOn = true;
+    if (!on) switchedOn = false;
+    wasOn = on;
+  });
+
+  /** What stays a guard behind the barrier, harness by harness (`fenceLeft`). */
+  const LEFT: Record<string, 'claude' | 'codex' | 'opencode' | 'perAgent'> = { claude: 'claude', codex: 'codex', opencode: 'opencode' };
+
+  type Kind = 'guard' | 'barrier' | 'refused';
+  type FenceRow = { id: string; name: string; kind: Kind; text: string };
+  /**
+   * The harnesses of FENCE an installed plugin declares (ESC-407); Claude Code of WSL on a row of its own. Under native
+   * Windows, the barrier holding, an Escouade harness behind it says so, with what stays a guard; Copilot CLI is not started.
+   */
   const fence = $derived(
     FENCE.filter((f) => installedEngines().some((e) => e.id === f.id)).flatMap((f): FenceRow[] => {
-      const row: FenceRow = { id: f.id, name: f.name, kind: f.kind, how: `settings.project.fenceHow.${f.id}` };
+      const under = holds ? barrier!.harnesses.find((h) => h.id === f.id)?.kind : undefined;
+      let row: FenceRow = { id: f.id, name: f.name, kind: f.kind, text: t(`settings.project.fenceHow.${f.id}` as Key) };
+      if (under === 'barrier')
+        row = {
+          ...row,
+          kind: 'barrier',
+          text: `${t('settings.project.fenceBarrier')} ${t(`settings.project.fenceLeft.${LEFT[f.id] ?? 'perAgent'}`)}`,
+        };
+      else if (under === 'refused') row = { ...row, kind: 'refused', text: t('settings.project.fenceCopilotWindows') };
       if (f.id !== 'claude' || !claudeSides.wsl) return [row];
       const wsl: FenceRow = {
         id: 'claude-wsl',
         name: t('settings.project.fenceClaudeWsl'),
         kind: 'barrier',
-        how: 'settings.project.fenceHow.claudeWsl',
+        text: t('settings.project.fenceHow.claudeWsl'),
       };
-      return claudeSides.native ? [{ ...row, how: 'settings.project.fenceHow.claudeWindows' }, wsl] : [wsl];
+      if (!claudeSides.native) return [wsl];
+      return [under ? row : { ...row, text: t('settings.project.fenceHow.claudeWindows') }, wsl];
     }),
   );
+  const KIND_ICON: Record<Kind, 'lock' | 'shield' | 'stop'> = { barrier: 'lock', guard: 'shield', refused: 'stop' };
 
   /**
    * « Réparer la barrière » (WB-5): the Windows barrier's inheritance posed again on every refused folder, whole, its
@@ -161,7 +211,9 @@
 <Group anchor="private">
   <Row
     label={t('settings.project.private')}
-    desc={IS_WINDOWS ? `${t('settings.project.privateDesc')} ${t('settings.project.privateWindows')}` : t('settings.project.privateDesc')}
+    desc={IS_WINDOWS
+      ? `${t('settings.project.privateDesc')} ${t(barrier?.applies ? 'settings.project.privateWindows' : 'settings.project.privateWindowsGuard')}`
+      : t('settings.project.privateDesc')}
     shared="private"
     row="private"
   >
@@ -169,21 +221,42 @@
   </Row>
   {#if draft.private}
     {@const harness = engineName(privateEngine)}
+    {#if switchedOn && barrier?.applies}
+      <!-- W8 (WB-6): said once, at the switching on, without a consent of its own; the pose's progress under it. -->
+      <div class="pose" data-testid="barrier-on" role="status">
+        <p><Icon name="lock" size={13} /><span>{t('settings.project.barrierOn')}</span></p>
+        {#if pose && !pose.finished}
+          {#if pose.total > 0}
+            <progress max={pose.total} value={pose.done}></progress>
+            <span class="pose-at">{t('settings.project.barrierPosing', { done: pose.done, total: pose.total })}</span>
+          {:else}
+            <span class="pose-at">{t('settings.project.barrierPosingStart')}</span>
+          {/if}
+        {:else if pose?.finished && !pose.refusal}
+          <span class="pose-at">{t('settings.project.barrierPosed')}</span>
+        {/if}
+      </div>
+    {/if}
     <p class="note" data-testid="private-third-party">{t('settings.project.privateThirdParty')}</p>
     <div class="sub-h"><b>{t('settings.project.fenceTitle')}</b><span>{t('settings.project.fenceDesc')}</span></div>
     <ul class="fence" aria-label={t('settings.project.fenceTitle')}>
       {#each fence as f (f.id)}
         <li>
           <span class="engine">{f.name}</span>
-          <span class="kind smark" class:barrier={f.kind === 'barrier'}
-            ><Icon name={f.kind === 'barrier' ? 'lock' : 'shield'} size={12} /><span>{t(`settings.project.fenceKind.${f.kind}`)}</span
-            ></span
+          <span class="kind smark" class:barrier={f.kind === 'barrier'} class:refused={f.kind === 'refused'}
+            ><Icon name={KIND_ICON[f.kind]} size={12} /><span>{t(`settings.project.fenceKind.${f.kind}`)}</span></span
           >
-          <span class="how">{t(f.how)}</span>
+          <span class="how">{f.text}</span>
         </li>
       {/each}
     </ul>
-    <p class="note">{t('settings.project.fenceNote')}</p>
+    {#if barrier?.applies && barrier.refusal}
+      <!-- W3: the core's words, with the gesture; its agents are not started. -->
+      <p class="refusal" role="alert" data-testid="barrier-refused">
+        <Icon name="warn" size={13} /><span>{t('settings.project.barrierRefused', { why: barrier.refusal })}</span>
+      </p>
+    {/if}
+    <p class="note">{t(holds ? 'settings.project.fenceBarrierNote' : 'settings.project.fenceNote')}</p>
     {#if IS_WINDOWS && live.private}
       <Row label={t('settings.project.repairBarrier')} desc={t('settings.project.repairBarrierDesc')}>
         <button class="btn" data-testid="repair-barrier" disabled={repairing} onclick={repairBarrier}
@@ -423,6 +496,62 @@
   }
   .smark.barrier > :global(.icon) {
     color: currentColor;
+  }
+  /* Not started under the barrier (Copilot CLI): said, in the warning's ink. */
+  .smark.refused {
+    background: oklch(from var(--warn-ink) l c h / 0.1);
+    color: var(--warn-ink);
+  }
+  .smark.refused > :global(.icon) {
+    color: currentColor;
+  }
+  /* W8: the line said at the switching on, and the pose's progress under it. */
+  .pose {
+    display: grid;
+    gap: 6px;
+    max-width: 64ch;
+    margin: 10px 0 0;
+    padding: 9px 11px;
+    border-radius: 9px;
+    background: rgba(var(--fg-rgb), 0.03);
+    color: var(--soft);
+    font-size: 12.5px;
+    line-height: 1.45;
+  }
+  .pose p {
+    display: flex;
+    gap: 8px;
+    margin: 0;
+  }
+  .pose p > :global(.icon) {
+    flex: none;
+    margin-top: 2px;
+    color: var(--run);
+  }
+  .pose progress {
+    width: 100%;
+    height: 4px;
+    accent-color: var(--run);
+  }
+  .pose-at {
+    color: var(--muted);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+  }
+  /* W3: why the barrier can't hold, the core's words. */
+  .refusal {
+    display: flex;
+    gap: 8px;
+    max-width: 64ch;
+    margin: 0 0 8px;
+    color: var(--warn-ink);
+    font-size: 12px;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+  }
+  .refusal > :global(.icon) {
+    flex: none;
+    margin-top: 2px;
   }
   .how {
     color: var(--muted);

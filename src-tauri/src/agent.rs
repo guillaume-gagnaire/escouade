@@ -294,6 +294,11 @@ pub struct AgentRt {
     pub(crate) fence: crate::fence::Fence,
     /// The projects' privacy its fence was made from: changed, its process starts again.
     pub(crate) privacy: crate::fence::Privacy,
+    /// Its live process runs under the Windows barrier of « Projet privé » (WB-4): the folders it writes in (its own,
+    /// its temporary one, its account's). A tool Windows refuses is told once a turn (W4, WB-6).
+    pub(crate) barrier: Option<Vec<String>>,
+    /// The refusal of a tool by the barrier told in this turn already (`barrier`).
+    pub(crate) barrier_told: bool,
     /// « Outils d'Escouade au prochain démarrage »: that process has none of Escouade's tools,
     /// which a start now would give (`Core::mark_escouade_next`, ESC-91).
     pub(crate) escouade_next: bool,
@@ -575,6 +580,8 @@ impl AgentRt {
             without_escouade: false,
             fence: crate::fence::Fence::default(),
             privacy: crate::fence::Privacy::default(),
+            barrier: None,
+            barrier_told: false,
             escouade_next: false,
             turn_took: None,
             todo_writes: 0,
@@ -987,8 +994,17 @@ impl AgentRt {
         self.append(item, fx);
     }
 
+    /// A notice of the Windows barrier of « Projet privé » (WB-6): a launch refused (W3) or a tool Windows refused
+    /// (W4), with its project, whose « Projet privé » the window opens (the gesture).
+    pub fn barrier_notice(&mut self, text: impl Into<String>, fx: &mut Effects) {
+        let item = json!({ "kind": "notice", "id": new_id(), "ts": now_ms(), "level": "barrier",
+            "text": text.into(), "project": self.meta.project_id });
+        self.append(item, fx);
+    }
+
     /// Drops what the running turn showed (its activity, its text): the turn is over, or lost.
     fn forget_turn(&mut self) {
+        self.barrier_told = false;
         self.activity = None;
         self.turn_text.clear();
         self.final_text.clear();
@@ -4197,6 +4213,92 @@ npm test")
             &mut fx,
         );
         fx
+    }
+
+    /// The failed result of the call `id`, its words `text`.
+    fn fails(a: &mut AgentRt, id: &str, text: &str) {
+        a.handle_frame(
+            &json!({"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":id,"content":text,"is_error":true}]},"parent_tool_use_id":null}),
+            &mut Effects::default(),
+        );
+    }
+
+    /// W4 (WB-6): under the Windows barrier, a tool Windows refused is told once a turn as the barrier's, with where
+    /// the agent writes and its project (the window's gesture); never without the barrier, never for another failure.
+    #[test]
+    fn a_tool_refused_by_windows_under_the_barrier_is_told_once_a_turn_with_where_the_agent_writes()
+    {
+        let barrier_notices = |a: &mut AgentRt| -> Vec<Value> {
+            a.conv
+                .items()
+                .into_iter()
+                .filter(|i| i["kind"] == "notice" && i["level"] == "barrier")
+                .collect()
+        };
+        let write = json!({"command":"echo x > C:/Users/me/.npmrc"});
+        // Without the barrier: an « Accès refusé » is the tool's alone.
+        let mut a = rt();
+        call(&mut a, None, "t1", "Bash", write.clone());
+        fails(&mut a, "t1", "bash: C:/Users/me/.npmrc: Permission denied");
+        assert!(barrier_notices(&mut a).is_empty());
+
+        let mut a = rt();
+        a.meta.project_id = "p-open".into();
+        a.barrier = Some(vec![
+            "C:/p".into(),
+            r"C:\d\agent-temp\a1".into(),
+            r"C:\d\claude\travail".into(),
+        ]);
+        // Another failure: nothing.
+        call(&mut a, None, "t0", "Bash", json!({"command":"false"}));
+        fails(&mut a, "t0", "Exit code 1");
+        assert!(barrier_notices(&mut a).is_empty());
+        call(&mut a, None, "t1", "Bash", write.clone());
+        fails(&mut a, "t1", "bash: C:/Users/me/.npmrc: Permission denied");
+        call(
+            &mut a,
+            None,
+            "t2",
+            "Write",
+            json!({"file_path":"C:/x/y.txt"}),
+        );
+        fails(
+            &mut a,
+            "t2",
+            "EPERM: operation not permitted, open 'C:\\x\\y.txt'",
+        );
+        let told = barrier_notices(&mut a);
+        assert_eq!(told.len(), 1, "once a turn: {told:?}");
+        let text = told[0]["text"].as_str().unwrap();
+        assert!(
+            text.starts_with("Windows a refusé cet accès : c’est la barrière de « Projet privé »."),
+            "{text}"
+        );
+        assert!(
+            text.contains("son dossier (C:/p)")
+                && text.contains(r"agent-temp\a1")
+                && text.contains(r"claude\travail"),
+            "{text}"
+        );
+        assert_eq!(told[0]["project"], "p-open");
+        // The turn over, the next refusal is told again.
+        a.handle_frame(
+            &json!({"type":"result","subtype":"success","is_error":false,"duration_ms":1,"result":"ok"}),
+            &mut Effects::default(),
+        );
+        call(
+            &mut a,
+            None,
+            "t3",
+            "PowerShell",
+            json!({"command":"Set-Content C:/x 1"}),
+        );
+        fails(
+            &mut a,
+            "t3",
+            "Set-Content : Access to the path 'C:\\x' is denied.",
+        );
+        assert_eq!(barrier_notices(&mut a).len(), 2);
     }
 
     #[test]

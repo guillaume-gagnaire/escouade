@@ -6,6 +6,8 @@ Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. 
 
 ## [Non publié]
 
+- Projet privé, sous Windows : Réglages › Confidentialité dit « Barrière » pour chaque harness d’Escouade dès que la barrière tient pour le projet, avec ce qui reste un garde-fou, et montre l’avancée de sa pose quand tu allumes « Projet privé ». Une conversation dit, avec le geste, pourquoi un agent n’est pas lancé ou qu’un outil a écrit hors de ses dossiers.
+
 ## [2.3.0-beta.10] — 2026-12-06
 
 - Escouade en voiture : le poste ou ton serveur mène lui-même la voix d'un appel, sans fenêtre ouverte. Il entend ce que tu dis par Whisper ou ton service en ligne, le transmet à l'agent et te dit sa réponse par Piper ou ta voix en ligne. Sur un serveur, Réglages › Voix y pose la clé d'un service, qui ne va jamais sur le téléphone ; le son n'est gardé nulle part.

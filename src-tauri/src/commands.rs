@@ -1489,6 +1489,16 @@ pub struct ClaudeSides {
     native: bool,
 }
 
+/// Whether the Windows barrier of « Projet privé » holds for the project `id`, harness by harness (WB-6): « Ses
+/// fichiers » says « Barrière » only when the core says so.
+#[tauri::command(async)]
+pub fn barrier_status(
+    core: CoreState,
+    id: String,
+) -> Result<crate::barrierview::BarrierStatus, String> {
+    core.barrier_status(&id).map_err(|e| e.to_string())
+}
+
 #[tauri::command(async)]
 pub fn claude_sides(core: CoreState) -> ClaudeSides {
     let settings = core.settings.read().clone();

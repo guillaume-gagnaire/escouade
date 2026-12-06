@@ -10,6 +10,7 @@ import type {
   Update as VsxUpdate,
 } from './vscode/extensions';
 import type {
+  BarrierStatus,
   Cloned,
   ParallelCapacity,
   FolderCheck,
@@ -351,6 +352,8 @@ export const api = {
   claudeSides: () => invoke<{ wsl: boolean; native: boolean }>('claude_sides'),
   /** « Réparer la barrière » (WB-5): the Windows barrier's inheritance posed again on each refused folder, whole. */
   barrierRepair: () => invoke<{ paths: number; objects: number; failed: string[] }>('barrier_repair'),
+  /** Whether the Windows barrier of « Projet privé » holds for the project `id`, harness by harness (WB-6): the core's word. */
+  barrierStatus: (id: string) => invoke<BarrierStatus>('barrier_status', { id }),
   /** Where Escouade's update of Claude Code stands (ESC-133). */
   claudeUpdateStatus: () => invoke<ClaudeUpdateStatus>('claude_update_status'),
   /** « Installer » of a harness not found (ESC-733): its plugin's command, run on the machine of the core. */

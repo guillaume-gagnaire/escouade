@@ -242,7 +242,9 @@ async fn a_refusal_of_the_barrier_stops_the_launch_and_says_why() {
     let said: Vec<_> = h
         .items(&a)
         .into_iter()
-        .filter(|i| i["kind"] == "notice" && i["level"] == "error")
+        .filter(|i| {
+            i["kind"] == "notice" && i["level"] == "barrier" && i["project"] == open.id.as_str()
+        })
         .collect();
     assert!(
         said.iter().any(|i| i["text"]

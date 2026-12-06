@@ -1252,6 +1252,9 @@ pub struct Core {
     /// Why a ticket launched by hand was not started by the pass that took it up (`StartRefusal`),
     /// until it is launched again: the tool that launched it says it.
     pub(crate) start_refusals: Mutex<HashMap<String, crate::tickets::StartRefusal>>,
+    /// Why the Windows barrier of « Projet privé » could not hold for a project's agents, by project, the last time
+    /// it was posed (W3, `barrierview`): « Ses fichiers » says « Barrière » only without one.
+    pub(crate) barrier_refusals: Mutex<HashMap<String, String>>,
     /// The teams of this data folder (TS-6): the Kanban of their projects reads and writes their journals.
     pub(crate) team_link: RwLock<Option<Arc<crate::teams::Teams>>>,
     /// The tickets of a team's Kanban deleted here, by project and object: they leave the journal at its next reading.
@@ -2745,6 +2748,7 @@ impl Core {
             works: AtomicUsize::new(0),
             board_lock: tokio::sync::Mutex::new(()),
             start_refusals: Mutex::new(HashMap::new()),
+            barrier_refusals: Mutex::new(HashMap::new()),
             team_link: RwLock::new(None),
             team_deleted: Mutex::default(),
             // A window may play the machine in a build of development (the end-to-end tests of OE-3).
@@ -4793,14 +4797,25 @@ impl Core {
                 if let Some(t) = spawn.escouade.token() {
                     self.mcp.release_agent(id, t);
                 }
+                // Said as the barrier's, with its gesture (WB-6): the window opens « Projet privé ».
                 let said = e.to_string();
                 let _ = self.with_agent(id, |rt, fx| {
-                    rt.notice("error", said, fx);
+                    rt.barrier_notice(said, fx);
                     Ok(())
                 });
                 return Err(e);
             }
         };
+        // Under the barrier: where it writes, told with a tool Windows refuses (W4, WB-6).
+        let barrier = spawn.program.fenced().then(|| {
+            vec![
+                spawn.cwd.clone(),
+                self.data.agent_temp(id).to_string_lossy().into_owned(),
+                crate::accounts::config_dir(&account, &settings)
+                    .to_string_lossy()
+                    .into_owned(),
+            ]
+        });
         // In the sandbox Escouade turns on (a fenced Claude Code of WSL, ESC-710): told once it starts.
         let sandboxed =
             crate::fence::sandboxed(&spawn.fence, &spawn.program) && spawn.settings.is_some();
@@ -4844,6 +4859,7 @@ impl Core {
             rt.launch_stamp = stamp;
             rt.fence = fence;
             rt.privacy = privacy;
+            rt.barrier = barrier;
             // Read under its lock: a `mark_escouade_next` (or a switch turned off) that comes after
             // sees the process, and one that came before is read here: a token forgotten meanwhile
             // gives nothing (no lock of the settings or the server is held while an agent's is
@@ -10574,6 +10590,8 @@ impl Core {
         // Made private: what runs of the agents of every project on a third party's harness stops, said (SEC-02b).
         if updated.private && !before.private {
             self.settle_third_party();
+            // Under Windows, its barrier posed now, its progress told (W8, WB-6).
+            self.pose_on_private(&updated.id);
         }
         Ok(())
     }

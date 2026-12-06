@@ -237,6 +237,7 @@ export default defineZone('conv', {
     },
   },
   patch: { more: { one: '… {n} more line', other: '… {n} more lines' } },
+  barrier: { label: '“Private project” barrier', open: 'Open “Private project”' },
 
   turn: {
     failed: 'The turn ended with an error',

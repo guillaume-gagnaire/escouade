@@ -498,13 +498,36 @@ export default defineZone('settings', {
     privateDesc:
       'The agents of the other projects do not see it through Escouade’s MCP server: not in the lists, nor by its name, its tickets or its agents. Its own agents see it alone. You, Claude outside Escouade and the app’s views see everything.',
     privateWindows:
+      'On Windows, the agents of Escouade’s harnesses run behind a barrier of the system: Windows refuses the other projects’ folders to all their commands. Only what stays a guard (the files a harness keeps itself for every project) is an instruction a command can get around. To keep two clients apart, one Windows account per client is still one more separation: the clipboard, the network and the windows stay shared within one account.',
+    privateWindowsGuard:
       'On Windows, an agent’s fence is an instruction given to its harness, not a partition of the system: a command can get around it. To keep two clients apart, one Windows account per client.',
+    barrierOn:
+      'On Windows, Escouade sets on the projects’ folders a deny rule for the other projects’ agents, and a low integrity label where its agents write.',
+    barrierPosing: 'Setting the rule: {done} of {total} items',
+    barrierPosingStart: 'Setting the rule…',
+    barrierPosed: 'Rule set.',
+    barrierRefused: 'The barrier doesn’t hold for this project. {why}',
     privateThirdParty:
       'A harness from a third-party plugin can’t guarantee the fence of a private project: while one exists on this machine, it isn’t launched in any project, and an agent on one stops.',
     fenceTitle: 'Its files',
     fenceDesc:
       'The agents of the other projects neither read nor write its folder, its worktrees, its data in Escouade’s folder or its harness sessions. Its own read none of these for the other projects, nor the rest of Escouade’s folder. A guard is a rule of the harness, which a command can get around; a barrier holds for all its commands.',
-    fenceKind: { guard: 'Guard', barrier: 'Barrier' },
+    fenceKind: { guard: 'Guard', barrier: 'Barrier', refused: 'Not started' },
+    fenceBarrier:
+      'On Windows, it runs behind the system’s barrier, with all it starts: Windows refuses these paths to all its commands, and it writes only in the agent’s folder, its temporary folder and its account’s folder.',
+    fenceLeft: {
+      claude:
+        'Still a guard: what Claude Code keeps itself for every project in its account’s folder (.claude.json, history.jsonl, file-history, todos…), refused to its tools only.',
+      codex:
+        'Left open on an account shared with other projects: its sessions and its history (sessions, history.jsonl, its databases), as under the barrier Codex runs without its own sandbox. An account reserved to this project keeps them apart.',
+      opencode:
+        'Still a guard: what OpenCode keeps itself for every project (storage, log, snapshot, its databases), refused to its tools only.',
+      perAgent: 'Its configuration folder is the agent’s own: nothing shared by the projects stays there, but its sign-in and its quota.',
+    },
+    fenceCopilotWindows:
+      'On Windows, while a private project exists, Copilot CLI isn’t started in any project: behind the barrier, Windows refuses its network (its TLS). Choose another Escouade harness.',
+    fenceBarrierNote:
+      'The barrier closes neither the clipboard, nor the network, nor the windows of the same Windows account. In the Security tab of a project folder, the denied “Unknown account (S-1-9-…)” entry is its own. An agent already running takes this setting before its next turn (its process starts again behind the barrier, its conversation stays); a terminal view, at its next launch.',
     fenceClaudeWsl: 'Claude Code (WSL)',
     fenceHow: {
       claude:

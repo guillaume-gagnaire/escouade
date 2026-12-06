@@ -287,6 +287,9 @@ export default {
   },
   patch: { more: { one: '… {n} ligne de plus', other: '… {n} lignes de plus' } },
 
+  /** A notice of the Windows barrier of « Projet privé » (WB-6): a launch refused (W3), a tool Windows refused (W4). */
+  barrier: { label: 'Barrière de « Projet privé »', open: 'Ouvrir « Projet privé »' },
+
   /** The end of a turn: its card, or the line that separates two turns. */
   turn: {
     failed: "Le tour s'est terminé en erreur",

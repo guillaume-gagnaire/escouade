@@ -6,6 +6,8 @@ To write an entry: one or two short sentences, for a human reader. What they can
 
 ## [Unreleased]
 
+- Private project, on Windows: Settings › Privacy says “Barrier” for each Escouade harness once the barrier holds for the project, with what stays a guard, and shows its progress when you turn “Private project” on. A conversation says, with the gesture, why an agent isn’t started or that a tool wrote outside its folders.
+
 ## [2.3.0-beta.10] — 2026-12-06
 
 - Escouade in the car: your computer or your server now runs a call's voice itself, with no window open. It hears you through Whisper or your online service, passes it to the agent, and speaks its answer through Piper or your online voice. On a server, Settings › Voice sets a service's key there, never on the phone; the sound is kept nowhere.

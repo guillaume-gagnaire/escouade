@@ -532,6 +532,8 @@ class AppState {
   inboxScopeAsked = $state<'all' | 'project' | null>(null);
   /** The download of the vectors' model under way (ESC-254): bytes so far, of `total`; null when none is. */
   vectorsProgress = $state<{ done: number; total: number } | null>(null);
+  /** The pose of the Windows barrier at the switching on of « Projet privé » (W8, WB-6), by project: where it is, its end. */
+  barrierPose = $state<Record<string, { path: string | null; done: number; total: number; finished: boolean; refusal: string | null }>>({});
   update = $state<UpdateInfo | null>(null);
   /** « Mode hors ligne » (ESC-596), as the core holds it: on, and imposed by a policy of this device. */
   offline = $state<{ on: boolean; imposed: boolean }>({ on: false, imposed: false });
@@ -1345,6 +1347,9 @@ class AppState {
         break;
       case 'inbox':
         this.inboxTick++;
+        break;
+      case 'barrier':
+        this.barrierPose[e.projectId] = { path: e.path, done: e.done, total: e.total, finished: e.finished, refusal: e.refusal };
         break;
       case 'vectorsDownload':
         this.vectorsProgress = { done: e.done, total: e.total };

@@ -415,6 +415,17 @@ pub enum UiEvent {
     /// Something noticed or answered of the proposals at the right moment (F-3, ESC-558): the window asks again
     /// (`feature_offer`).
     FeatureOffer {},
+    /// The pose of the Windows barrier at the switching on of « Projet privé » (W8, WB-6): the path being posed, its
+    /// objects done of `total`; at its end, `finished`, and why it could not hold (W3) if so.
+    #[serde(rename_all = "camelCase")]
+    Barrier {
+        project_id: String,
+        path: Option<String>,
+        done: u64,
+        total: u64,
+        finished: bool,
+        refusal: Option<String>,
+    },
     /// The download of the vectors' model (ESC-254): bytes so far, of `total`.
     VectorsDownload {
         done: u64,

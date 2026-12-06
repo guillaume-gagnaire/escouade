@@ -800,12 +800,21 @@ impl AgentRt {
                 result: tur.clone(),
             });
         }
+        // Under the Windows barrier, a tool Windows refused: told once a turn, with where the agent writes (W4).
+        let barrier =
+            (error && !self.barrier_told && crate::barrierview::refused_by_windows(&output))
+                .then(|| self.barrier.clone())
+                .flatten();
         let result = tool_result(output, error, &tur);
         self.patch(
             &id,
             json!({ "status": if error { "error" } else { "ok" }, "result": result }),
             fx,
         );
+        if let Some(writes) = barrier {
+            self.barrier_told = true;
+            self.barrier_notice(crate::barrierview::refused_notice(&writes), fx);
+        }
         // A publication of its own Artifact tool, read in its journal (AB-10): never an address it wrote elsewhere.
         if let Some(call) = self.conv.get(&id).filter(|c| c["name"] == "Artifact") {
             for address in crate::mcp::browsers_open::artifacts_of(std::slice::from_ref(call)) {

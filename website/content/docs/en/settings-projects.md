@@ -80,20 +80,46 @@ For a private project, the agents of the other projects neither read nor write i
 
 | Harness | Protection | What is not guaranteed |
 |---|---|---|
-| Claude Code | Guard: its rules refuse these paths to its file tools and to the commands it recognizes (`cat`, `sed`, `Get-Content`…), even in Bypass mode. | A script that opens a file itself. With its sandbox turned on (macOS, Linux), all its commands are held too. |
+| Claude Code | Guard: its rules refuse these paths to its file tools and to the commands it recognizes (`cat`, `sed`, `Get-Content`…), even in Bypass mode. | A script that opens a file itself. With its sandbox turned on (macOS, Linux), all its commands are held too; on Windows, [the barrier](#on-windows-the-barrier) holds them. |
 | Claude Code (WSL) | Barrier: for a fenced agent, Escouade turns its sandbox on, with no fallback outside it: all its commands are refused these paths, and the interop to `cmd.exe` and `powershell.exe` is closed. | A command your Claude Code settings take out of the sandbox (`excludedCommands`). For its commands, it also cuts the network outside the allowed domains, Unix sockets (Docker, `ssh-agent`), a server it starts (reachable from the sandbox alone) and writing outside the agent’s folder and its repository’s `.git`. Escouade’s MCP server stays reachable, in mirrored networking. It needs `bubblewrap` and `socat` in the distribution: without them, Claude Code doesn’t start. |
 | Codex | Barrier: its sandbox refuses these paths to all its commands. | Bypass mode, which has no sandbox. |
 | OpenCode | Guard: its rules refuse these paths to its tools and to the commands that name them. | A command that reaches them without naming them: it has no sandbox. |
 | Copilot CLI | Guard: Escouade refuses what it asks about these paths right away, without offering it to you. | Bypass mode, where it asks nothing, and the Copilot CLI view, where its requests don’t go through Escouade. |
 
-A guard is a rule of the harness, which a command can get around; a barrier holds for all its commands. A barrier for every harness would take a system account per project: Escouade doesn’t offer it, as the harnesses and their accounts wouldn’t follow. When you change “Private project”, an agent already running takes its new rules before its next turn: its process starts again, its conversation stays. An agent open in a terminal view takes them at its next launch.
-
-> [!WARNING]
-> On Windows, an agent’s fence is an instruction given to its harness, not a partition of the system: a Claude Code of Windows has no sandbox there, and a command that builds its path another way reads the folder. A Claude Code of WSL works in its own. The page says so under “Private project”. To keep two clients apart, use one Windows account (or one computer) per client.
+A guard is a rule of the harness, which a command can get around; a barrier holds for all its commands. On macOS and Linux, a barrier for every harness would take a system account per project: Escouade doesn’t offer it, as the harnesses and their accounts wouldn’t follow; on Windows, [the barrier](#on-windows-the-barrier) holds for Escouade’s harnesses. When you change “Private project”, an agent already running takes its new rules before its next turn: its process starts again, its conversation stays. An agent open in a terminal view takes them at its next launch.
 
 On Windows, a private project’s barrier removes itself: when the project is no longer private, when you remove it from Escouade, when no project is private any more, and at the next start for what changed while Escouade was closed. Escouade removes only what its register says it set: a rule or a label set by you or another program stays. A folder gone or moved is skipped. A file moved into a refused folder from the same drive keeps its former rights: Escouade sets the rule again on the top of each refused folder when an agent starts, and “Repair the barrier”, under “Its files”, sets it again on every refused folder, whole, with its progress.
 
 A harness from a third-party plugin (one whose id doesn’t start with `dev.escouade.`, whether it serves or describes it) can’t guarantee the fence of a private project: while a private project exists on your machine, it isn’t launched in any project, even turned on. The “Harness” menu says so, an agent on one doesn’t start, and making a project private stops the third-party agents of all your projects, at once at rest, at the end of their turn at work. It comes back once no project is private. Escouade’s own harnesses ask you first in a private project (“Turn on”), then keep their fence.
+
+### On Windows: the barrier
+
+On Windows (outside WSL), each fenced agent of an Escouade harness runs behind a barrier of the system, with all it starts (its commands, its tools, its background tasks): a restricted token of your account, at low integrity, that carries the mark of its project. Escouade doesn’t start the agent without it. The “Privacy” page says “Barrier” for a harness only once Escouade has checked that it holds for this project:
+
+| Harness | Under the barrier | What stays a guard or open |
+|---|---|---|
+| Claude Code (Windows) | Barrier: Windows refuses these paths to all its commands, and it writes only in the agent’s folder, its temporary folder and its account’s folder. | What it keeps itself for every project in its account’s folder (`.claude.json`, `history.jsonl`, `file-history`, `todos`…), refused to its tools only. |
+| Codex | Barrier, as Claude Code. It runs without its own sandbox, which Windows doesn’t let it create under the barrier. | On an account shared with other projects, its sessions and its history. A [reserved account](accounts#an-account-for-a-private-project) keeps them apart. |
+| OpenCode | Barrier, as Claude Code. | What it keeps itself for every project (`storage`, `log`, `snapshot`, its databases), refused to its tools only. |
+| Cursor CLI, Mistral Vibe, Antigravity CLI, Gemini CLI | Barrier, as Claude Code. | Nothing shared by the projects: its configuration folder is the agent’s own. |
+| Copilot CLI | Not started: behind the barrier, Windows refuses its network. While a private project exists, a Copilot CLI agent doesn’t start in any project, and says so. | — |
+
+**What it closes.** The other projects’ folders (the project, its worktrees, its agents’ folders), their data in Escouade’s folder, Escouade’s own files (`state.json`, the conversations, the logs): refused to read and to write to all the agent’s commands, even a script that opens a file itself. The processes of the other projects and yours don’t open. Its writes go only where Escouade set a low integrity label: the agent’s folder, its temporary folder (with its npm cache) and its account’s folder. Elsewhere, Windows answers “Access is denied” and the conversation says it is the barrier, and where the agent can write.
+
+**What it leaves.** The clipboard, the network and the windows of your Windows account stay shared; so does what the table calls a guard. The terminals you open yourself in the project stay outside the barrier. A hard link to a refused file (pnpm’s store) keeps its own rights, and a junction points outside the rule. To keep two clients apart, one Windows account (or one computer) per client is still one more separation.
+
+**When “Private project” is turned on.** The page says it once, without a consent of its own: “On Windows, Escouade sets on the projects’ folders a deny rule for the other projects’ agents, and a low integrity label where its agents write.” On a big folder (a repository and its `node_modules`), setting it takes a moment: the page shows its progress. The rest is set when each agent starts.
+
+**When it can’t hold**, the agent isn’t started: on a volume that keeps no access rights (FAT32, exFAT), a network share, a folder of another account, without the launcher `escouade-fence-run.exe` beside Escouade, or for an agent on its harness’s Principal account (your own harness’s folder never gets the low label). The conversation and the page say why, with the gesture: move the project to an NTFS volume, take ownership of it, give the agent an Escouade account, or turn “Private project” off. “Open “Private project””, under the message, leads there.
+
+**In a folder’s Security tab.** The properties of a project folder (Security, Advanced) show a denied “Unknown account (S-1-9-…)” entry: it is Escouade’s rule. `S-1-9-…` is the SID of no account: it only exists in the tokens of a project’s agents, derived from its id (`S-1-9-1163084612-0` for the projects that aren’t private). An “OWNER RIGHTS” entry comes with it, which keeps you full control of the folder: the rule never closes your own folder to you, and Escouade checks before setting it that you keep reading, writing and the right to change its permissions.
+
+**Removing it.** Escouade notes each rule and each label it sets in its data folder (`barrier/posed.json`), to remove them when the project is no longer private or is removed, and when Escouade is uninstalled. To remove one by hand: the folder’s Properties, Security, Advanced, the “Unknown account (S-1-9-…)” entry, Remove.
+
+> [!NOTE]
+> Follow-up of the 2.2.0 audit: point 1 of SEC-02 (“on Windows, a private project’s fence is an instruction to the harness, which a command gets around”) is closed for Escouade’s harnesses on native Windows, by this barrier. It stays true for what is called a guard above.
+
+In WSL, a fenced Claude Code has its own sandbox, which Escouade turns on (the “Claude Code (WSL)” row above).
 
 ## Workflow
 

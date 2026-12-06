@@ -283,6 +283,7 @@ escouade_command::commands! {
         commands::claude_found,
         commands::claude_sides,
         commands::barrier_repair,
+        commands::barrier_status,
         commands::engines,
         commands::account_shareable,
         commands::account_create,

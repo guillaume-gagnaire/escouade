@@ -1,8 +1,10 @@
-import { render, screen, waitFor, within } from '@testing-library/svelte';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { setLang } from '../../lib/i18n';
 import { app } from '../../lib/state.svelte';
-import { fakeBackend, project, resetApp } from '../../test/ipc';
+import type { BarrierStatus } from '../../lib/types';
+import { BARE_ENGINE, CLAUDE_ENGINE, CURSOR_ENGINE, fakeBackend, project, resetApp } from '../../test/ipc';
 import SettingsModal from '../modals/SettingsModal.svelte';
 
 vi.mock('../../lib/terminals', () => ({ launchLog: () => ({}), disposeLog() {} }));
@@ -78,6 +80,141 @@ describe('PrivacyPage under Windows', () => {
   it('says nothing of it for a project that is not private', () => {
     render(SettingsModal, { page: 'privacy', projectId: 'p1' });
     expect(screen.queryByTestId('private-third-party')).toBeNull();
+  });
+
+  // WB-6 (ESC-716): « Barrière » for Escouade's harnesses under native Windows only when the core says it holds for the
+  // project, with what stays a guard; Copilot CLI not started; the barrier's refusal said with its gesture.
+  describe('« Ses fichiers » behind the Windows barrier', () => {
+    const rows = () => within(screen.getByRole('list', { name: 'Ses fichiers' })).getAllByRole('listitem');
+    const row = (name: string) => rows().find((r) => r.querySelector('.engine')?.textContent === name);
+    const kind = (name: string) => row(name)?.querySelector('.kind')?.textContent;
+    const ALL: BarrierStatus['harnesses'] = (['claude', 'codex', 'opencode', 'copilot', 'cursor', 'vibe', 'agy', 'gemini'] as const).map(
+      (id) => ({ id, kind: id === 'copilot' ? 'refused' : 'barrier' }),
+    );
+    const HOLDS: BarrierStatus = { applies: true, holds: true, refusal: null, harnesses: ALL };
+    const REFUSAL =
+      'La barrière de « Projet privé » ne peut pas tenir sur E:\\app : son volume (exFAT) ne garde pas de droits d’accès. L’agent n’est pas lancé. Déplace le projet sur un volume NTFS, ou retire « Projet privé ».';
+    const privateOne = (status: BarrierStatus | null, sides = { wsl: false, native: true }) => {
+      resetApp({ projects: [project({ private: true })] });
+      app.engines = [
+        CLAUDE_ENGINE,
+        { ...BARE_ENGINE, id: 'codex', name: 'Codex' },
+        { ...BARE_ENGINE, id: 'copilot', name: 'Copilot CLI' },
+        CURSOR_ENGINE,
+      ];
+      app.modal = { kind: 'settings' };
+      return fakeBackend({ claude_sides: () => sides, barrier_status: () => status });
+    };
+
+    it('says « Barrière » for each harness of Escouade when the core says it holds, with what stays a guard', async () => {
+      const backend = privateOne(HOLDS);
+      render(SettingsModal, { page: 'privacy', projectId: 'p1' });
+      await waitFor(() => expect(kind('Claude Code')).toBe('Barrière'));
+      expect(backend.called('barrier_status')[0].args).toEqual({ id: 'p1' });
+      const behind =
+        'Sous Windows, il tourne derrière la barrière du système, avec tout ce qu’il lance : Windows refuse ces chemins à toutes ses commandes, et il n’écrit que dans le dossier de l’agent, son dossier temporaire et le dossier de son compte.';
+      expect(row('Claude Code')).toHaveTextContent(
+        `${behind} Reste un garde-fou : ce que Claude Code tient lui-même pour tous les projets dans le dossier de son compte (.claude.json, history.jsonl, file-history, todos…), refusé à ses outils seulement.`,
+      );
+      expect(kind('Codex')).toBe('Barrière');
+      expect(row('Codex')).toHaveTextContent('car sous la barrière Codex tourne sans son propre bac à sable');
+      expect(kind('Cursor CLI')).toBe('Barrière');
+      expect(row('Cursor CLI')).toHaveTextContent('Son dossier de configuration est à l’agent');
+      // Copilot CLI, not started under it.
+      expect(kind('Copilot CLI')).toBe('Pas lancé');
+      expect(row('Copilot CLI')).toHaveTextContent('Copilot CLI n’est lancé dans aucun projet');
+      // SEC-08 revised: a command gets around only what stays a guard; one Windows account per client, one more separation.
+      const desc = screen.getByText(/^Les agents des autres projets ne le voient pas/);
+      expect(desc).toHaveTextContent(
+        'Sous Windows, les agents des harness d’Escouade tournent derrière une barrière du système : Windows refuse à toutes leurs commandes les dossiers des autres projets. Seul ce qui reste un garde-fou (les fichiers qu’un harness tient lui-même pour tous les projets) est une consigne qu’une commande peut contourner. Pour séparer deux clients, un compte Windows par client reste une séparation de plus',
+      );
+      expect(desc).not.toHaveTextContent('pas un cloisonnement du système');
+      // What it does not close, and the entry of the Security tab.
+      expect(screen.getByText(/^La barrière ne ferme ni le presse-papiers/)).toHaveTextContent('« Compte inconnu (S-1-9-…) »');
+      expect(screen.queryByText(/^Une barrière pour tous les harness demanderait un compte système/)).toBeNull();
+      expect(screen.queryByTestId('barrier-refused')).toBeNull();
+      // Never the W8 line for a project already private.
+      expect(screen.queryByTestId('barrier-on')).toBeNull();
+    });
+
+    it('keeps the guards, and says why with the gesture, when the barrier can’t hold', async () => {
+      privateOne({ ...HOLDS, holds: false, refusal: REFUSAL });
+      render(SettingsModal, { page: 'privacy', projectId: 'p1' });
+      await waitFor(() =>
+        expect(screen.getByTestId('barrier-refused')).toHaveTextContent(`La barrière ne tient pas pour ce projet. ${REFUSAL}`),
+      );
+      expect(kind('Claude Code')).toBe('Garde-fou');
+      expect(row('Codex')).toHaveTextContent('Son bac à sable les refuse à toutes ses commandes');
+      expect(screen.getByText(/^Une barrière pour tous les harness demanderait un compte système/)).toBeInTheDocument();
+    });
+
+    it('is never « Barrière » where the core says it does not apply', async () => {
+      const backend = privateOne({ applies: false, holds: false, refusal: null, harnesses: [] });
+      render(SettingsModal, { page: 'privacy', projectId: 'p1' });
+      await waitFor(() => expect(backend.called('barrier_status')).toHaveLength(1));
+      expect(kind('Claude Code')).toBe('Garde-fou');
+      expect(kind('Copilot CLI')).toBe('Garde-fou');
+      expect(screen.getByText(/^Les agents des autres projets ne le voient pas/)).toHaveTextContent('pas un cloisonnement du système');
+    });
+
+    it('keeps the barrier of a Claude Code of Windows beside one of WSL', async () => {
+      privateOne(HOLDS, { wsl: true, native: true });
+      render(SettingsModal, { page: 'privacy', projectId: 'p1' });
+      await waitFor(() => expect(kind('Claude Code (WSL)')).toBe('Barrière'));
+      await waitFor(() => expect(kind('Claude Code')).toBe('Barrière'));
+      expect(row('Claude Code')).not.toHaveTextContent('Escouade n’y active pas son bac à sable');
+    });
+
+    it('is said in English', async () => {
+      setLang('en');
+      privateOne(HOLDS);
+      render(SettingsModal, { page: 'privacy', projectId: 'p1' });
+      const list = () => within(screen.getByRole('list', { name: 'Its files' })).getAllByRole('listitem');
+      const en = (name: string) => list().find((r) => r.querySelector('.engine')?.textContent === name);
+      await waitFor(() => expect(en('Claude Code')?.querySelector('.kind')).toHaveTextContent('Barrier'));
+      expect(en('Claude Code')).toHaveTextContent('On Windows, it runs behind the system’s barrier, with all it starts');
+      expect(en('Copilot CLI')?.querySelector('.kind')).toHaveTextContent('Not started');
+      expect(screen.getByText(/^The barrier closes neither the clipboard/)).toHaveTextContent('“Unknown account (S-1-9-…)”');
+    });
+  });
+
+  // W8 (WB-6): switched on here, the line said once, with the pose's progress; nothing to agree to apart.
+  describe('« Projet privé » switched on under Windows', () => {
+    const LINE =
+      'Sous Windows, Escouade pose sur les dossiers des projets une règle de refus pour les agents des autres projets, et une étiquette d’intégrité basse là où ses agents écrivent.';
+    const open = (status: BarrierStatus) => {
+      resetApp({ projects: [project()] });
+      app.modal = { kind: 'settings' };
+      app.barrierPose = {};
+      fakeBackend({ barrier_status: () => status });
+      render(SettingsModal, { page: 'privacy', projectId: 'p1' });
+    };
+    const HOLDS: BarrierStatus = { applies: true, holds: true, refusal: null, harnesses: [{ id: 'claude', kind: 'barrier' }] };
+
+    it('says its line once, then the pose as it goes, then its end', async () => {
+      open(HOLDS);
+      await fireEvent.click(screen.getByRole('switch', { name: 'Projet privé' }));
+      const said = await screen.findByTestId('barrier-on');
+      expect(said).toHaveTextContent(LINE);
+      expect(within(said).queryByRole('button')).toBeNull();
+      app.barrierPose = { p1: { path: null, done: 0, total: 0, finished: false, refusal: null } };
+      await waitFor(() => expect(said).toHaveTextContent('Pose de la règle…'));
+      app.barrierPose = { p1: { path: 'C:\\app', done: 1200, total: 48000, finished: false, refusal: null } };
+      await waitFor(() => expect(said).toHaveTextContent('Pose de la règle : 1200 sur 48000 éléments'));
+      expect(said.querySelector('progress')).toHaveAttribute('max', '48000');
+      app.barrierPose = { p1: { path: null, done: 0, total: 0, finished: true, refusal: null } };
+      await waitFor(() => expect(said).toHaveTextContent('Règle posée.'));
+      // Switched off: gone; on again, said again.
+      await fireEvent.click(screen.getByRole('switch', { name: 'Projet privé' }));
+      expect(screen.queryByTestId('barrier-on')).toBeNull();
+    });
+
+    it('says nothing of it where the barrier does not apply', async () => {
+      open({ applies: false, holds: false, refusal: null, harnesses: [] });
+      await fireEvent.click(screen.getByRole('switch', { name: 'Projet privé' }));
+      await screen.findByTestId('private-third-party');
+      expect(screen.queryByTestId('barrier-on')).toBeNull();
+    });
   });
 
   // WB-5 (ESC-713): « Réparer la barrière », for a private project, its progress while it runs, then what it did.

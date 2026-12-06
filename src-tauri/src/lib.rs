@@ -150,6 +150,8 @@ mod fence;
 mod fence_tests;
 // « Projet privé » sous Windows natif, le branchement (WB-4) : chaque lancement d'un agent clôturé passe par le lanceur.
 mod fencerun;
+// Ce que la fenêtre dit de la barrière de « Projet privé » sous Windows (WB-6) : si elle tient, sa pose, ses refus.
+mod barrierview;
 #[cfg(test)]
 mod fetch_tests;
 mod fileorigin;

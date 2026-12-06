@@ -561,9 +561,23 @@ export default {
     private: 'Projet privé',
     privateDesc:
       'Les agents des autres projets ne le voient pas par le serveur MCP d’Escouade : ni dans les listes, ni par son nom, ses tickets ou ses agents. Les siens ne voient que lui. Toi, Claude hors Escouade et les vues de l’app voyez tout.',
-    /** Under « Projet privé » on Windows (SEC-08): what the fence is there, and is not. */
+    /**
+     * Under « Projet privé » on Windows (SEC-08, revised by WB-6): where the barrier applies (the core says it), what it
+     * closes and what stays a guard; else, as before it, a fence that is an instruction.
+     */
     privateWindows:
+      'Sous Windows, les agents des harness d’Escouade tournent derrière une barrière du système : Windows refuse à toutes leurs commandes les dossiers des autres projets. Seul ce qui reste un garde-fou (les fichiers qu’un harness tient lui-même pour tous les projets) est une consigne qu’une commande peut contourner. Pour séparer deux clients, un compte Windows par client reste une séparation de plus : le presse-papiers, le réseau et les fenêtres restent communs à un même compte.',
+    privateWindowsGuard:
       'Sous Windows, la clôture d’un agent est une consigne donnée à son harness, pas un cloisonnement du système : une commande peut la contourner. Pour séparer deux clients, un compte Windows par client.',
+    /** W8 (WB-6): said once, when « Projet privé » is switched on under Windows, without a consent of its own. */
+    barrierOn:
+      'Sous Windows, Escouade pose sur les dossiers des projets une règle de refus pour les agents des autres projets, et une étiquette d’intégrité basse là où ses agents écrivent.',
+    /** The pose of that rule, as it goes (a big folder: a repository and its node_modules). */
+    barrierPosing: 'Pose de la règle : {done} sur {total} éléments',
+    barrierPosingStart: 'Pose de la règle…',
+    barrierPosed: 'Règle posée.',
+    /** Why the barrier can’t hold (W3): the core’s words, with the gesture. */
+    barrierRefused: 'La barrière ne tient pas pour ce projet. {why}',
     /** Under « Projet privé » (SEC-02, ESC-590): a third party’s harness is not launched there. */
     privateThirdParty:
       'Un harness d’un plugin tiers ne peut pas garantir la clôture d’un projet privé : tant qu’il en existe un sur ce poste, il n’est lancé dans aucun projet, et un agent qui en a un s’arrête.',
@@ -571,7 +585,28 @@ export default {
     fenceTitle: 'Ses fichiers',
     fenceDesc:
       'Les agents des autres projets ne lisent ni n’écrivent son dossier, ses worktrees, ses données dans le dossier d’Escouade ni ses sessions de harness. Les siens ne lisent rien de tout cela pour les autres projets, ni le reste du dossier d’Escouade. Un garde-fou est une règle du harness, qu’une commande peut contourner ; une barrière tient pour toutes ses commandes.',
-    fenceKind: { guard: 'Garde-fou', barrier: 'Barrière' },
+    fenceKind: { guard: 'Garde-fou', barrier: 'Barrière', refused: 'Pas lancé' },
+    /**
+     * Under native Windows, the barrier holding for the project (the core says it, WB-6): what it closes for an
+     * Escouade harness, then what stays a guard for that harness.
+     */
+    fenceBarrier:
+      'Sous Windows, il tourne derrière la barrière du système, avec tout ce qu’il lance : Windows refuse ces chemins à toutes ses commandes, et il n’écrit que dans le dossier de l’agent, son dossier temporaire et le dossier de son compte.',
+    fenceLeft: {
+      claude:
+        'Reste un garde-fou : ce que Claude Code tient lui-même pour tous les projets dans le dossier de son compte (.claude.json, history.jsonl, file-history, todos…), refusé à ses outils seulement.',
+      codex:
+        'Reste ouvert sur un compte partagé avec d’autres projets : ses sessions et son historique (sessions, history.jsonl, ses bases), car sous la barrière Codex tourne sans son propre bac à sable. Un compte réservé à ce projet les sépare.',
+      opencode:
+        'Reste un garde-fou : ce qu’OpenCode tient lui-même pour tous les projets (storage, log, snapshot, ses bases), refusé à ses outils seulement.',
+      perAgent: 'Son dossier de configuration est à l’agent : rien de commun aux projets n’y reste, hors sa connexion et son quota.',
+    },
+    /** Copilot CLI, not started while a private project exists under Windows (no network under the barrier). */
+    fenceCopilotWindows:
+      'Sous Windows, tant qu’un projet privé existe, Copilot CLI n’est lancé dans aucun projet : derrière la barrière, Windows refuse son réseau (son TLS). Prends un autre harness d’Escouade.',
+    /** Under the list, the barrier holding: what it does not close. */
+    fenceBarrierNote:
+      'La barrière ne ferme ni le presse-papiers, ni le réseau, ni les fenêtres du même compte Windows. Dans l’onglet Sécurité d’un dossier de projet, l’entrée « Compte inconnu (S-1-9-…) » refusée est la sienne. Un agent déjà lancé prend ce réglage avant son prochain tour (son process repart derrière la barrière, sa conversation reste) ; une vue terminal, à son prochain lancement.',
     /** The row of a Claude Code of WSL (ESC-710), whose sandbox Escouade turns on. */
     fenceClaudeWsl: 'Claude Code (WSL)',
     fenceHow: {
