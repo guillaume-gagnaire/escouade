@@ -677,6 +677,12 @@ jobs:
           cargo build --locked --bin escouade-server --bin escouade-connector
           cargo build --locked -p escouade-connector --example e2e-connector
 
+      # The launcher of the Windows barrier (WB-2), looked for beside the app (`fencerun::launcher`): without it, the core
+      # says the barrier does not hold, and windows-barrier.spec.ts sees « Garde-fou » where « Barrière » is said.
+      - name: Build the launcher of the barrier for end-to-end tests
+        working-directory: src-tauri
+        run: cargo build --locked --bin escouade-fence-run
+
       # The team server the end-to-end tests of the part « team server » start (tests/e2e/team*.spec.ts, ESC-519): built
       # once here, with the profile of the archive above (its test of the binary built it already), never in each part.
       - name: The team server, for the end-to-end tests
@@ -696,7 +702,7 @@ jobs:
           retention-days: 1
           compression-level: 0
 
-      # The app, its hook (looked for beside it) and the workspace's modules: what the end-to-end tests drive. Without
+      # The app, its hook and the barrier's launcher (looked for beside it) and the workspace's modules: what the end-to-end tests drive. Without
       # plugins-wasm/, a build of development has no plugin of the first hand (GitHub, isola, the voice…) to run.
       - name: Upload the app
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -705,6 +711,7 @@ jobs:
           path: |
             src-tauri/target/debug/escouade.exe
             src-tauri/target/debug/escouade-hook.exe
+            src-tauri/target/debug/escouade-fence-run.exe
             src-tauri/target/debug/escouade-server.exe
             src-tauri/target/debug/escouade-connector.exe
             src-tauri/target/debug/examples/e2e-connector.exe

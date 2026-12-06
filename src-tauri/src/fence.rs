@@ -246,6 +246,21 @@ impl crate::core::Core {
     }
 }
 
+impl crate::core::Core {
+    /// Why the barrier can never label the project folder `path` « bas », where its agents write (`barrier::low_refusal`:
+    /// the user's folder or above, one of its caches such as `AppData` and so its `TEMP`, a folder of the system, a
+    /// harness's of the user's own): « Ses fichiers » says it as the launch does (WB-6, WB-7).
+    pub(crate) fn project_low_refusal(&self, path: &std::path::Path) -> Option<barrier::Refusal> {
+        let settings = self.settings.read().clone();
+        let guard = barrier::Guard {
+            home: crate::accounts::app_env().1,
+            system: system_dirs(),
+            user_harness: principal_dirs(&settings),
+        };
+        barrier::low_refusal(path, self.data.root(), &guard).map(|r| barrier::Refusal::new(path, r))
+    }
+}
+
 /// The folders a program the user runs comes from (`barrier::Guard::system`): Windows's, the
 /// programs', and those of the `PATH`. Never the machine's in the tests.
 #[cfg_attr(not(test), allow(dead_code))]

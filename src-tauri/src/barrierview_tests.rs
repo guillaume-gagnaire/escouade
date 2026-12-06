@@ -235,3 +235,37 @@ async fn under_windows_the_pose_at_the_switching_on_refuses_the_folder_and_tells
     );
     h.core.stop_for_good();
 }
+
+/// Each launch that the barrier refuses says why (two warm-ups, then the user's message): the same refusal right after
+/// itself is said once, and said again after anything else (WB-7, ESC-718).
+#[tokio::test]
+async fn the_same_refusal_right_after_itself_is_said_once() {
+    let h = harness("wb7-said-once");
+    let (vault, _) = project_in(&h, "vault", true).await;
+    let a = h.core.create_agent(&vault.id, None).await.unwrap().meta.id;
+    let barrier_notes = |h: &crate::core_tests::Harness| {
+        h.items(&a)
+            .into_iter()
+            .filter(|i| i["kind"] == "notice" && i["level"] == "barrier")
+            .count()
+    };
+    for _ in 0..2 {
+        h.core
+            .with_agent(&a, |rt, fx| {
+                rt.barrier_notice("La barrière ne peut pas tenir.", fx);
+                Ok(())
+            })
+            .unwrap();
+    }
+    assert_eq!(barrier_notes(&h), 1);
+    h.core
+        .with_agent(&a, |rt, fx| {
+            rt.notice("info", "autre chose", fx);
+            rt.barrier_notice("La barrière ne peut pas tenir.", fx);
+            rt.barrier_notice("Une autre raison.", fx);
+            Ok(())
+        })
+        .unwrap();
+    assert_eq!(barrier_notes(&h), 3);
+    h.core.stop_for_good();
+}

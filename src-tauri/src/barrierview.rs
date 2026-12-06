@@ -92,6 +92,7 @@ impl Core {
         let refusal = match crate::fencerun::launcher() {
             None => Some(crate::fencerun::no_launcher_in(lang)),
             Some(_) => folder_refusal(std::path::Path::new(&project.path))
+                .or_else(|| self.project_low_refusal(std::path::Path::new(&project.path)))
                 .map(|r| r.message_in(lang))
                 .or_else(|| self.barrier_refusals.lock().get(id).cloned()),
         };

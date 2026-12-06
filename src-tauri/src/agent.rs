@@ -1001,8 +1001,17 @@ impl AgentRt {
     /// A notice of the Windows barrier of « Projet privé » (WB-6): a launch refused (W3) or a tool Windows refused
     /// (W4), with its project, whose « Projet privé » the window opens (the gesture).
     pub fn barrier_notice(&mut self, text: impl Into<String>, fx: &mut Effects) {
+        let text = text.into();
+        // The same refusal again right after itself (a warm-up, then another, then the user's message: each launch
+        // tries): said once.
+        let again = self.conv.last_where(|_| true).is_some_and(|last| {
+            last["kind"] == "notice" && last["level"] == "barrier" && last["text"] == text.as_str()
+        });
+        if again {
+            return;
+        }
         let item = json!({ "kind": "notice", "id": new_id(), "ts": now_ms(), "level": "barrier",
-            "text": text.into(), "project": self.meta.project_id });
+            "text": text, "project": self.meta.project_id });
         self.append(item, fx);
     }
 
