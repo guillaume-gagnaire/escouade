@@ -100,6 +100,9 @@ import type {
   ExternalIssue,
   FileBase,
   TurnView,
+  Refusal,
+  NotePart,
+  ReviewMeta,
   FileStamp,
   FileStat,
   FileChange,
@@ -940,6 +943,17 @@ export const api = {
   reviewTurn: (agent: string) => invoke<TurnView>('review_turn', { agent }),
   /** The start of the turn of a file of the agent's turn (LR-2): null for a file the turn created. */
   reviewStart: (agent: string, file: string) => invoke<string | null>('review_start', { agent, file }),
+  /** Keeps a block of a file of the turn (`'all'`: all of them): reviewed, nothing changes on the disk. */
+  reviewKeep: (agent: string, file: string, block: string) => invoke<TurnView>('review_keep', { agent, file, block }),
+  /** Refuses a block (`'file'`: the whole file): undone on the disk if the file is still `expectedHash`. */
+  reviewRefuse: (agent: string, file: string, block: string, expectedHash: string) =>
+    invoke<Refusal>('review_refuse', { agent, file, block, expectedHash }),
+  /** Puts back what a refusal undid, within 10 s of it. */
+  reviewUndo: (agent: string, undo: string | null) => invoke<TurnView>('review_undo', { agent, undo }),
+  /** The note the refusals of a file send the agent, in the language of the texts for the agent (LR-4). */
+  reviewNote: (agent: string, file: string, parts: NotePart[]) => invoke<string>('review_note', { agent, file, parts }),
+  /** The note of a review sent as a message: read as a message during a turn, a line of the turn's work. */
+  reviewSend: (agent: string, text: string, review: ReviewMeta) => invoke<void>('review_send', { agent, text, review }),
   /** What is at `path` of the source (`''`: its root); refused with `NOT_FOUND:<path>` when nothing is (ESC-447). */
   fsStat: (projectId: string, agentId: string | null, path: string) => invoke<FileStat>('fs_stat', { projectId, agentId, path }),
   /** The bytes of a file of the source as they are, text or not (64 MB at most: `TOO_LARGE:<size>`). */

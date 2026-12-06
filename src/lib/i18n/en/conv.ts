@@ -138,6 +138,24 @@ export default defineZone('conv', {
     sendNow: 'Send now',
     edit: 'Edit',
     cancel: 'Cancel',
+    reviewSave: 'Save',
+    reviewEditing: 'Sending waits until you are done',
+    reviewCancelTip: 'Cancel: the refused blocks are put back, nothing is said to the agent',
+    reviewKept: 'The note stays: {error}',
+  },
+
+  review: {
+    blocks: { one: 'You refused a block of {file}', other: 'You refused {count} blocks of {file}' },
+    file: 'You put {file} back to its start of the turn',
+    created: 'You deleted {file}, created during the turn',
+    putBack: 'You put back what you refused in {file}',
+    reason: '“{reason}”',
+    queued: 'queued for {name}',
+    received: 'received by {name} at {time}',
+    held: 'goes to {name} after the delay',
+    turnEnd: 'goes to {name} at the end of its turn',
+    show: 'Show the note',
+    hide: 'Hide the note',
   },
 
   sent: {

@@ -9857,3 +9857,28 @@ pub fn review_undo(
     core.emit_review(&agent);
     view.map_err(err)
 }
+
+/// The note the refusals `parts` of `file` send the agent (LR-4, ESC-56), in the language of the texts for the agent:
+/// what the outbox holds, modifiable, until it goes (`review_send`).
+#[tauri::command(async)]
+pub fn review_note(
+    core: CoreState,
+    agent: String,
+    file: String,
+    parts: Vec<crate::reviewnote::NotePart>,
+) -> Res<String> {
+    core.agent(&agent).map_err(err)?;
+    Ok(crate::reviewnote::note(core.lang().claude, &file, &parts))
+}
+
+/// The note of a review sent to the agent as a message (LR-4): read as its harness reads a message during a turn, never
+/// an interruption; its item in the conversation is a line of the turn's work (`review`: what it says).
+#[tauri::command]
+pub async fn review_send(
+    core: CoreState<'_>,
+    agent: String,
+    text: String,
+    review: crate::reviewnote::ReviewMeta,
+) -> Res<()> {
+    core.send_review(&agent, text, review).await.map_err(err)
+}

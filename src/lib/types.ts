@@ -2940,6 +2940,35 @@ export interface TurnView {
   total: number;
 }
 
+/** What a refusal did (LR-1, `review_refuse`): what « Annuler » takes, until when, the turn after it. */
+export interface Refusal {
+  undo: string;
+  until: number;
+  turn: TurnView;
+}
+
+/** A refusal the note to the agent tells (LR-4, `review_note`). */
+export interface NotePart {
+  kind: 'block' | 'file' | 'putBack';
+  /** The lines of the block in the file the agent left (from 1); `to < from`: none written there. */
+  from: number;
+  to: number;
+  old: string;
+  new: string;
+  reason: string;
+  /** For 'file': a new file, deleted. */
+  created: boolean;
+}
+
+/** What the line of a review's note says in the conversation (LR-4, the item's `review`). */
+export interface ReviewMeta {
+  file: string;
+  kind: 'blocks' | 'file' | 'putBack';
+  count: number;
+  reasons: string[];
+  created: boolean;
+}
+
 /** « Projection des quotas » (`Settings.quotaProjection`). */
 export type QuotaProjection = 'alert' | 'always' | 'off';
 
@@ -3075,7 +3104,10 @@ export interface UserItem extends Base {
   queued: boolean;
   /** "remote": sent from claude.ai / the Claude app (Remote Control); "ask": the answer to a request of the box « À toi » (ESC-509). */
   /** "dictated": the app's dictation; "car": said in the car, from its native app (CAR-1). */
-  origin?: 'remote' | 'handover' | 'resume' | 'ask' | 'dictated' | 'car';
+  /** "review": the note of a refusal of the live review (LR-4), drawn as a line of the turn's work, never a bubble. */
+  origin?: 'remote' | 'handover' | 'resume' | 'ask' | 'dictated' | 'car' | 'review';
+  /** The note of a review: what its line says (LR-4). */
+  review?: ReviewMeta;
 }
 export interface TextItem extends Base {
   kind: 'text';

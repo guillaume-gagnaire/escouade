@@ -26,16 +26,20 @@ export function contributions() {
       { command: 'escouade.compareWithBase', title: t('editor.vscode.compareBase'), category, icon: '$(git-compare)' },
       { command: 'escouade.compareWithSaved', title: t('editor.vscode.compareSaved'), category },
       { command: 'escouade.openChange', title: t('editor.vscode.compareBase'), category },
+      // « Refuser le fichier… » of a file of an agent's turn (LR-4, `decisions.ts`).
+      { command: 'escouade.refuseFile', title: t('editor.review.refuseFile'), category },
     ],
     menus: {
       commandPalette: [
         { command: 'escouade.compareWithBase', when: 'editorIsOpen' },
         { command: 'escouade.compareWithSaved', when: 'activeEditorIsDirty' },
         { command: 'escouade.openChange', when: 'false' },
+        { command: 'escouade.refuseFile', when: 'resource in escouade.turnFiles' },
       ],
       'editor/title/context': [
         { command: 'escouade.compareWithBase', when: file, group: '1_compare@1' },
         { command: 'escouade.compareWithSaved', when: `${file} && activeEditorIsDirty`, group: '1_compare@2' },
+        { command: 'escouade.refuseFile', when: 'resource in escouade.turnFiles', group: '0_review@1' },
       ],
       'explorer/context': [{ command: 'escouade.compareWithBase', when: `${file} && !explorerResourceIsFolder`, group: '3_compare@1' }],
     },

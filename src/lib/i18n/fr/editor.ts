@@ -57,6 +57,27 @@ export default {
     unseen: 'Pas encore vu',
   },
 
+  /** Garder ou refuser un bloc écrit (LR-4, ESC-56): the line laid above each block of the diff of the turn. */
+  review: {
+    block: 'Bloc {n} sur {total}',
+    toReview: 'À relire',
+    kept: 'Gardé',
+    refused: 'Refusé, défait sur le disque',
+    keep: 'Garder',
+    refuse: 'Refuser…',
+    undo: 'Annuler',
+    reasonPrompt: 'Pourquoi tu le refuses (l’agent le lira)',
+    reasonPlaceholder: 'Pourquoi ? Facultatif, l’agent le lira.',
+    sendHint: 'Le bloc est défait sur le disque, l’agent le lit sans arrêter son tour.',
+    send: 'Refuser et le lui dire ({key})',
+    leave: 'Laisser',
+    blockRefused: 'Bloc de {file} défait, la note part à l’agent.',
+    fileRefused: '{file} remis à son début du tour, la note part à l’agent.',
+    refuseFile: 'Refuser le fichier…',
+    refuseFileTitle: 'Refuser {file} : il revient à son contenu du début du tour',
+    refuseNewTitle: 'Refuser {file} : ce nouveau fichier est supprimé',
+  },
+
   /** The VS Code view, the project's editor (ESC-447). */
   vscode: {
     what: 'VS Code',

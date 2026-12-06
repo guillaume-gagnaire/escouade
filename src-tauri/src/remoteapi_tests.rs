@@ -884,6 +884,41 @@ async fn a_client_at_a_distance_reads_an_agent_s_turn_and_refuses_a_block_on_the
         .map(|b| b["state"].as_str().unwrap())
         .collect();
     assert_eq!(states, vec!["toReview", "kept"]);
+    // LR-4: the note of a refusal, in the language of the texts for the agent, then sent as a message whose item says
+    // it is the review's (a line of the turn's work in the conversation, never a bubble).
+    let text = c
+        .ok(
+            "review_note",
+            json!({"agent": id, "file": "src/app.ts", "parts": [
+                {"kind": "block", "from": 2, "to": 2, "old": "deux", "new": "DEUX", "reason": "garde deux"}
+            ]}),
+        )
+        .await;
+    let text = text.as_str().unwrap().to_string();
+    assert!(
+        text.contains("`src/app.ts`, l. 2 (`deux` → `DEUX`). Raison : « garde deux »"),
+        "{text}"
+    );
+    c.ok(
+        "review_send",
+        json!({"agent": id, "text": text, "review": {
+            "file": "src/app.ts", "kind": "blocks", "count": 1, "reasons": ["garde deux"]
+        }}),
+    )
+    .await;
+    let conv = c.ok("get_conversation", json!({"id": id})).await;
+    let item = conv
+        .as_array()
+        .unwrap()
+        .iter()
+        .rev()
+        .find(|i| i["kind"] == "user")
+        .unwrap()
+        .clone();
+    assert_eq!(item["origin"], "review", "{item}");
+    assert_eq!(item["text"], text.as_str());
+    assert_eq!(item["review"]["file"], "src/app.ts");
+    assert_eq!(item["review"]["reasons"][0], "garde deux");
     h.stop();
 }
 

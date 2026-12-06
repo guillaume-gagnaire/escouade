@@ -63,6 +63,7 @@
   import SetupProgress from './conv/SetupProgress.svelte';
   import Thinking from './conv/Thinking.svelte';
   import WorkBlock from './conv/WorkBlock.svelte';
+  import ReviewLine from './conv/ReviewLine.svelte';
   import { groupWork } from '../lib/workgroups';
   import { workFolds } from '../lib/workfolds.svelte';
   import ToolRow from './conv/ToolRow.svelte';
@@ -1041,7 +1042,16 @@
           {#if shows(item)}
             <!-- The block of an item, found by it (reveal). -->
             <div class="item" class:found={found === item.id} class:tool-item={isCall(item)} data-item={item.id}>
-              {#if item.kind === 'user'}
+              {#if item.kind === 'user' && item.origin === 'review' && item.review}
+                <!-- The note of a refusal of the live review (LR-4): a line of the turn's work, not a bubble. -->
+                <ReviewLine
+                  review={item.review}
+                  text={item.text}
+                  name={agent.name}
+                  ts={item.ts}
+                  status={item.queued ? 'queued' : 'received'}
+                />
+              {:else if item.kind === 'user'}
                 {@const injected = injectedSource(item)}
                 {@const command = commands.get(item.id)}
                 {#if command?.kind === 'user'}

@@ -2983,6 +2983,10 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   // work: its last tool call on the card), { usage } (the session's totals so far), { gate: name } (the turn waits, at
   // work, for the file $FAKE_CLAUDE_DEMO.<name>). The turn ends with a result unless it holds.
   let demoTurns = null;
+  // A demo turn under way, and the messages come during it: read at its next step, as Claude Code reads a message queued
+  // behind its turn (no turn of their own, no result); « Note reçue en cours de tour : <its start> » said then (LR-4).
+  let demoBusy = false;
+  const demoQueue = [];
   function demoTurn(text) {
     const file = process.env.FAKE_CLAUDE_DEMO;
     if (!file) return null;
@@ -2992,7 +2996,15 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
   function playDemo(steps) {
     const step = steps[0];
-    if (!step) return result();
+    if (!step) {
+      demoBusy = false;
+      return result();
+    }
+    if (demoQueue.length && !step.gate) {
+      const queued = demoQueue.shift();
+      streamText(`Note reçue en cours de tour : ${queued.slice(0, 120)}`);
+      return setTimeout(() => playDemo(steps), 60);
+    }
     const next = () => setTimeout(() => playDemo(steps.slice(1)), 60);
     const call = (name, input) => {
       const id = `toolu_demo${++msg}`;
@@ -3539,9 +3551,13 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   }
 
   function onUser(text) {
+    if (demoBusy) return void demoQueue.push(text);
     out({ type: 'system', subtype: 'init', session_id: sessionId, model, cwd: process.cwd(), permissionMode: 'default' });
     const demo = demoTurn(text);
-    if (demo) return playDemo(demo);
+    if (demo) {
+      demoBusy = true;
+      return playDemo(demo);
+    }
     // The box « À toi » (ESC-509): [demande] leaves a choice of three options, each with its renders (dark and light) by
     // their path in its folder, and a PDF of its own, through Escouade's tools (its --mcp-config server), then ends its turn
     // as an agent that goes on working; the answer that comes back to it is said.

@@ -114,6 +114,9 @@ escouade_command::commands! {
         commands::review_keep,
         commands::review_refuse,
         commands::review_undo,
+        // LR-4 (ESC-56): the note of the refusals, held by the window's outbox, then sent as a message.
+        commands::review_note,
+        commands::review_send,
         // Réglages de l'espace › Clés SSH (ESC-4): the keys, the known hosts and the config of the core's machine; a
         // computer's alone (checked again in the commands), journaled, never a private key returned, never an MCP tool's.
         commands::ssh_state,

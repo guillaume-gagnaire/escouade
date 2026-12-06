@@ -56,9 +56,14 @@ export interface GroupOptions {
   stays?: (item: ConvItem) => boolean;
 }
 
+/** The note of a refusal of the live review (LR-4, `origin: "review"`). */
+export const isReviewNote = (item: ConvItem): boolean => item.kind === 'user' && item.origin === 'review';
+
 /** Whether an item is work that folds: a thought, a text, a call that is not addressed to the user. */
 export function folds(item: ConvItem, stays?: (item: ConvItem) => boolean): boolean {
   if (item.kind === 'thinking' || item.kind === 'text') return true;
+  // The note of a refusal of the live review (LR-4): a line in the thread of the work, at its place, no step.
+  if (isReviewNote(item)) return true;
   if (item.kind !== 'tool') return false;
   // The files it sends the user, the question it asks, the plan it proposes: theirs, never folded.
   if (item.name === 'SendUserFile' || item.name === 'AskUserQuestion' || item.name === 'ExitPlanMode') return false;

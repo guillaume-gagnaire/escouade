@@ -51,6 +51,26 @@ export default defineZone('editor', {
     unseen: 'Not seen yet',
   },
 
+  review: {
+    block: 'Block {n} of {total}',
+    toReview: 'To review',
+    kept: 'Kept',
+    refused: 'Refused, undone on the disk',
+    keep: 'Keep',
+    refuse: 'Refuse…',
+    undo: 'Undo',
+    reasonPrompt: 'Why you refuse it (the agent will read it)',
+    reasonPlaceholder: 'Why? Optional, the agent will read it.',
+    sendHint: 'The block is undone on the disk, the agent reads it without stopping its turn.',
+    send: 'Refuse and tell it ({key})',
+    leave: 'Leave it',
+    blockRefused: 'Block of {file} undone, the note goes to the agent.',
+    fileRefused: '{file} back to its start of the turn, the note goes to the agent.',
+    refuseFile: 'Refuse the file…',
+    refuseFileTitle: 'Refuse {file}: it goes back to its content at the start of the turn',
+    refuseNewTitle: 'Refuse {file}: this new file is deleted',
+  },
+
   vscode: {
     what: 'VS Code',
     loading: 'Loading the VS Code view…',

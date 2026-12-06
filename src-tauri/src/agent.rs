@@ -288,6 +288,8 @@ pub struct AgentRt {
     /// « continue »), until its entry is read from the transcript: no task of the user's, it
     /// never names the agent (not saved).
     pub(crate) unprompted: Option<String>,
+    /// What the conversation's line says of the review's note being sent (LR-4, `reviewnote`): taken by its item.
+    pub(crate) review_meta: Option<crate::reviewnote::ReviewMeta>,
     /// Its live process (or interface) was started with Escouade's server kept out of it
     /// (`Escouade::Denied`).
     pub(crate) without_escouade: bool,
@@ -578,6 +580,7 @@ impl AgentRt {
             naming_asked: false,
             view_after_handover: false,
             unprompted: None,
+            review_meta: None,
             without_escouade: false,
             fence: crate::fence::Fence::default(),
             privacy: crate::fence::Privacy::default(),
@@ -1117,6 +1120,12 @@ impl AgentRt {
         }
         if let Some(o) = origin {
             item["origin"] = json!(o);
+        }
+        // The note of a review (LR-4): what its line in the conversation says.
+        if origin == Some("review") {
+            if let Some(meta) = self.review_meta.take() {
+                item["review"] = json!(meta);
+            }
         }
         // Someone took over: no resume by itself after the usage limit, nor after a sign-in.
         self.meta.resume_at = None;

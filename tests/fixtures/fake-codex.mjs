@@ -17,6 +17,8 @@
 // - "commande": a command (`rm -rf build`) that asks its approval (item/commandExecution/requestApproval):
 //   run once accepted, declined otherwise;
 // - "git": `git add -A` asked the same way (the sandbox keeps `.git` out), in the agent's folder;
+// - "relis en route": src/app.ts's `const b = 1;` made `const b = 2;`, then the turn waits for a message steered into it
+//   (turn/steer), said back as "lent" does (the live review's note, LR-4);
 // - "fichier": a change of src/app.ts (written for real when it is there: `const a = 2;`), with its diff;
 // - "question": a question (item/tool/requestUserInput), its answer said back;
 // - "propose un plan", or the turn in the mode Plan: a plan (item `plan`), the turn over on it;
@@ -430,6 +432,29 @@ async function play(text) {
     const ok = await approved('git add -A', "Autorisez-vous l'écriture dans l'index Git partagé ?");
     await say(ok ? 'Fichiers ajoutés à git.' : 'git non lancé.');
     return 'completed';
+  }
+  if (lower.includes('relis en route')) {
+    // LR-4 (ESC-56): src/app.ts written (its line 2), then the turn waits, at work, for a message steered into it (the
+    // note of a refusal of the live review), said back, or for 120 s.
+    const file = path.join(cwd, 'src', 'app.ts');
+    const before = fs.readFileSync(file, 'utf8');
+    const after = before.replace('const b = 1;', 'const b = 2;');
+    fs.writeFileSync(file, after);
+    const change = {
+      path: file,
+      kind: { type: 'update', move_path: null },
+      diff: '@@ -1,3 +1,3 @@\n const a = 1;\n-const b = 1;\n+const b = 2;\n const c = 1;\n',
+    };
+    const pid = id('patch');
+    item(true, { type: 'fileChange', id: pid, changes: [change], status: 'inProgress' });
+    item(false, { type: 'fileChange', id: pid, changes: [change], status: 'completed' });
+    await say('Je continue…', 'commentary');
+    const why = await pause(120_000);
+    if (why?.steer) {
+      await say(`J'ai bien reçu en cours de route : ${why.steer}`);
+      return 'completed';
+    }
+    return why?.interrupt ? 'interrupted' : 'completed';
   }
   if (lower.includes('fichier')) {
     const file = path.join(cwd, 'src', 'app.ts');

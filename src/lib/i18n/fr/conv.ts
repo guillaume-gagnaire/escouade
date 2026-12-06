@@ -172,6 +172,26 @@ export default {
     sendNow: 'Envoyer maintenant',
     edit: 'Modifier',
     cancel: 'Annuler',
+    /** A note of the live review (LR-4) held: modified in place, its blocks put back when cancelled. */
+    reviewSave: 'Enregistrer',
+    reviewEditing: 'L’envoi attend que tu aies fini',
+    reviewCancelTip: 'Annuler : les blocs refusés sont remis, rien n’est dit à l’agent',
+    reviewKept: 'La note reste : {error}',
+  },
+
+  /** The line of a review's note in the work of the turn (LR-4), never a bubble. */
+  review: {
+    blocks: { one: 'Tu as refusé un bloc de {file}', other: 'Tu as refusé {count} blocs de {file}' },
+    file: 'Tu as remis {file} à son début du tour',
+    created: 'Tu as supprimé {file}, créé pendant le tour',
+    putBack: 'Tu as remis ce que tu avais refusé dans {file}',
+    reason: '« {reason} »',
+    queued: 'en file pour {name}',
+    received: 'reçu par {name} à {time}',
+    held: 'part à {name} après le délai',
+    turnEnd: 'part à {name} à la fin de son tour',
+    show: 'Voir la note',
+    hide: 'Masquer la note',
   },
 
   /** The files an agent sent (Claude Code's SendUserFile, ESC-171): its caption, its images, its other files. */

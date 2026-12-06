@@ -127,8 +127,16 @@ class Follow {
     if (this.agent && !this.paused) void this.read(this.agent, true);
   }
 
+  /** What else hears of each `review` event (LR-4: the decisions on the blocks). */
+  private toldHooks = new Set<(agentId: string) => void>();
+  onTold(f: (agentId: string) => void): () => void {
+    this.toldHooks.add(f);
+    return () => this.toldHooks.delete(f);
+  }
+
   /** A `review` event of the agent (LR-1): its review read again, its last write shown if the editor follows it. */
   told(agentId: string) {
+    for (const f of this.toldHooks) f(agentId);
     if (!this.on[agentId] && this.agent !== agentId) {
       // Not followed: what it wrote is read when the follow comes to it.
       this.views.delete(agentId);

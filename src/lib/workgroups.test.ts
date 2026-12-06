@@ -38,6 +38,27 @@ const shape = (rows: ReturnType<typeof group>) =>
   rows.map((r) => (r.kind === 'work' ? `work(${r.items.map((i) => i.id).join(',')})` : r.item.id));
 
 describe('groupWork', () => {
+  it('keeps the note of a refusal of the review in the thread of the work, at its place, no step (LR-4)', () => {
+    const note: ConvItem = {
+      ...(user('n', 1500) as Extract<ConvItem, { kind: 'user' }>),
+      origin: 'review',
+      review: { file: 'src/a.ts', kind: 'blocks', count: 1, reasons: ['non'], created: false },
+    };
+    expect(folds(note)).toBe(true);
+    const rows = group([
+      user('u'),
+      edit('e1', 'C:/dev/app/src/a.ts', 5, 2, 'Edit', 1000),
+      note,
+      edit('e2', 'C:/dev/app/src/b.ts', 1, 0, 'Edit', 2000),
+      text('answer'),
+      turn('t', 9000),
+    ]);
+    expect(shape(rows)).toEqual(['u', 'work(e1,n,e2)', 'answer', 't']);
+    expect(blocks(rows)[0].steps).toBe(2);
+    // A typed message still cuts the work.
+    expect(folds(user('u2'))).toBe(false);
+  });
+
   it('gathers the work of a turn above the answer it ends on', () => {
     const rows = group([
       user('u'),

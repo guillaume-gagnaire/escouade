@@ -93,6 +93,7 @@ import { previewOf } from './previews/kinds';
 import { addSource, compareWithBase, contributions, followChanges, removeProject } from './scm';
 import { THEME_IDS, readTokens, themeSettings, vscodeTheme } from './theme';
 import { followTurns } from './turn';
+import { DECISIONS_STYLE, followDecisions } from './decisions';
 import type { Gesture } from '../follow';
 import { type Unsaved, viewUnsaved } from './unsaved.svelte';
 
@@ -120,7 +121,9 @@ const EXPLORER_VIEWLET_ID = 'workbench.view.explorer';
 const SCM_HIDDEN =
   '.vscode-host .activitybar .action-item:has(.codicon-source-control-view-icon) { display: none !important; }' +
   // The lines an agent just wrote, lit a moment by the follow (LR-2, `turn.ts`).
-  '.vscode-host .escouade-follow-lit { background: color-mix(in oklch, var(--add, #3fb950) 28%, transparent); }';
+  '.vscode-host .escouade-follow-lit { background: color-mix(in oklch, var(--add, #3fb950) 28%, transparent); }' +
+  // The decisions on the blocks written (LR-4, `decisions.ts`).
+  DECISIONS_STYLE;
 
 /** The element the workbench lives in, lent to the view that shows it. */
 let host: HTMLElement | null = null;
@@ -579,6 +582,8 @@ async function start(first: Source, name: string, size: number): Promise<void> {
   followChanges(files, fold);
   // The diff of the agents' turns the editor follows (LR-2).
   followTurns(files);
+  // Garder, Refuser… on each block written, « Refuser le fichier… » (LR-4).
+  await followDecisions();
   await withoutSourceControlView();
   addSource(first, uri, name);
   await themeReady;
