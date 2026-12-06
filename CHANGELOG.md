@@ -6,6 +6,8 @@ Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. 
 
 ## [Non publié]
 
+## [2.3.0-beta.10] — 2026-12-06
+
 - Escouade en voiture : le poste ou ton serveur mène lui-même la voix d'un appel, sans fenêtre ouverte. Il entend ce que tu dis par Whisper ou ton service en ligne, le transmet à l'agent et te dit sa réponse par Piper ou ta voix en ligne. Sur un serveur, Réglages › Voix y pose la clé d'un service, qui ne va jamais sur le téléphone ; le son n'est gardé nulle part.
 - Projet privé, sous Windows : la barrière se retire d’elle-même quand un projet n’est plus privé ou est retiré, et à la désinstallation, sans toucher à ce qu’Escouade n’a pas posé. Un fichier déplacé dans un dossier refusé reprend sa règle au démarrage d’un agent, et « Réparer la barrière » la repose sur tous les dossiers.
 - Mode serveur : le serveur se sauvegarde depuis ton poste, sans l’arrêter ni ouvrir de terminal. Réglages › Général de l’espace du serveur › « Sauvegarder… » : l’archive arrive sur ton poste, chiffrée avec une phrase de passe qui n’en sort pas, et rien n’en reste sur le serveur. « Ouvrir une sauvegarde… » la rouvre pour la restaurer.
@@ -13,9 +15,6 @@ Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. 
 - Bitbucket : la vue d’une PR montre sa description, ses commits, ses fichiers et ses fils ; tu y commentes une ligne, rouvres un fil et publies ta relecture ou celle d’un agent, remarques sur leurs lignes.
 - Sécurité : `install.sh --system` ne fait plus rien en root dans le dossier du compte du service : il y copie le programme sous ce compte, demande sa version à une archive locale sous `nobody`, et `/usr/local/bin/escouade-server` refuse root et dit `sudo -u escouade -H escouade-server …`.
 - Kanban : les cartes sont repliées par défaut. Une barre fine dit les critères atteints (« 3/5 ») à la place de leur liste, la ligne de l’agent reste, et un chevron déplie une carte ; le menu « Cartes » déplie ou replie tout, et décoche ce repli par défaut.
-
-## [2.3.0-beta.10] — 2026-12-05
-
 - Sécurité : une page d’un autre site ouverte dans le même navigateur ne peut plus bloquer l’appairage du client navigateur en ouvrant des connexions refusées vers ton serveur. Seuls les codes, preuves et jetons faux comptent encore comme des essais, toujours bornés.
 - Documentation : la page « Le client navigateur » du site dit tout d’Escouade dans un navigateur : l’allumer, l’ouvrir par le tunnel SSH ou derrière un proxy HTTPS (avec un exemple de Caddy et ses risques), l’appairer, l’oublier, ce qui s’y fait autrement que dans l’app, et le dépannage.
 - Serveur d’équipe : l’équipe a sa fenêtre, ouverte par sa tuile du rail, dont la pastille compte les demandes d’entrée. Ses onglets montrent les membres et leurs appareils (un administrateur y change un rôle), les projets, les réglages en mots avec leur raison et leur auteur, et, aux seuls administrateurs, les coûts, le journal et le coupe-circuit. « Avancé » ne parle plus de l’équipe.

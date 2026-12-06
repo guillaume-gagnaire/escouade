@@ -6,6 +6,8 @@ To write an entry: one or two short sentences, for a human reader. What they can
 
 ## [Unreleased]
 
+## [2.3.0-beta.10] — 2026-12-06
+
 - Escouade in the car: your computer or your server now runs a call's voice itself, with no window open. It hears you through Whisper or your online service, passes it to the agent, and speaks its answer through Piper or your online voice. On a server, Settings › Voice sets a service's key there, never on the phone; the sound is kept nowhere.
 - Private project, on Windows: the barrier removes itself when a project is no longer private or is removed, and at uninstall, without touching what Escouade didn’t set. A file moved into a refused folder takes its rule again when an agent starts, and “Repair the barrier” sets it again on every folder.
 - Server mode: the server is backed up from your computer, without stopping it or opening a terminal. Settings › General of the server’s space › “Back up…”: the archive reaches your computer, encrypted with a passphrase that never leaves it, and nothing of it stays on the server. “Open a backup…” opens it again to restore it.
@@ -13,9 +15,6 @@ To write an entry: one or two short sentences, for a human reader. What they can
 - Bitbucket: a PR’s view shows its description, commits, files and threads; you comment on a line, reopen a thread and publish your review or an agent’s, remarks on their lines.
 - Security: `install.sh --system` no longer does anything as root in the service account’s folder: it copies the program there as that account, asks a local archive its version as `nobody`, and `/usr/local/bin/escouade-server` refuses root and says `sudo -u escouade -H escouade-server …`.
 - Kanban: cards are folded by default. A thin bar tells the criteria met (“3/5”) in place of their list, the agent’s line stays, and a chevron unfolds a card; the “Cards” menu unfolds or folds them all, and turns this default off.
-
-## [2.3.0-beta.10] — 2026-12-05
-
 - Security: a page of another site open in the same browser can no longer hold up the browser client’s pairing by opening refused connections to your server. Only wrong codes, proofs and tokens still count as tries, which stay bounded.
 - Documentation: the site’s “The browser client” page tells everything about Escouade in a browser: turning it on, opening it through the SSH tunnel or behind an HTTPS proxy (with a Caddy example and its risks), pairing it, forgetting it, what works differently than in the app, and troubleshooting.
 - Team server: the team has its own window, opened from its tile in the rail, whose badge counts the requests to join. Its tabs show the members and their devices (an administrator changes a role there), the projects, the settings in words with their reason and author, and, to administrators alone, the costs, the log and the circuit breaker. “Advanced” no longer speaks of the team.
