@@ -326,7 +326,7 @@ fn what_is_moved_into_a_refused_folder_takes_its_rule_again() {
     }
 
     // Au démarrage d'un agent : le haut de chaque chemin refusé.
-    let fixed = reinherit(&b).unwrap();
+    let fixed = reinherit(&b, &register).unwrap();
     assert_eq!(fixed.len(), 2, "{fixed:?}");
     assert_eq!(granted(&refused.join("fichier.txt"), &a).unwrap(), 0);
     assert_eq!(granted(&refused.join("dossier/dedans.txt"), &a).unwrap(), 0);
@@ -350,5 +350,189 @@ fn what_is_moved_into_a_refused_folder_takes_its_rule_again() {
     for p in ["fichier.txt", "dossier/dedans.txt", "d1/profond.txt"] {
         user_keeps_all(&refused.join(p));
     }
-    assert!(reinherit(&b).unwrap().is_empty());
+    assert!(reinherit(&b, &register).unwrap().is_empty());
+}
+
+/// Un fichier lié en dur entre deux dossiers refusés à deux ensembles n'a qu'un descripteur : la propagation de la règle
+/// de l'un recalculait ses ACE héritées et ôtait celle de l'autre (WB-7, ESC-718). Lié avant la pose, ou après (le
+/// démarrage d'un agent, « Réparer la barrière ») : chaque refus y reste, en explicite, et part au retrait.
+#[test]
+fn a_hard_link_between_two_refused_folders_keeps_both_rules() {
+    let s = Scratch::new("lien-dur");
+    let public = PUBLIC_SID.to_string();
+    let private = set_sid("projet-718", true);
+    let vault = s.0.join("projet-prive");
+    let open = s.0.join("projet-public");
+    tree(&vault, 3);
+    tree(&open, 3);
+    std::fs::write(vault.join("secret.txt"), "secret").unwrap();
+    // Lié avant toute pose, comme un magasin de pnpm.
+    std::fs::hard_link(vault.join("secret.txt"), open.join("lien.txt")).unwrap();
+    let register = s.0.join("data/barrier/posed.json");
+    // Les agents publics refusés au projet privé, puis l'agent privé au public.
+    pose(&barrier(&public, &vault, &[]), &register, &mut |_| {}).unwrap();
+    pose(&barrier(&private, &open, &[]), &register, &mut |_| {}).unwrap();
+    let secret = vault.join("secret.txt");
+    assert_eq!(
+        granted(&secret, &agent(&public)).unwrap(),
+        0,
+        "the public agent reads the private secret"
+    );
+    assert_eq!(granted(&open.join("lien.txt"), &agent(&public)).unwrap(), 0);
+    assert_eq!(granted(&secret, &agent(&private)).unwrap(), 0);
+    // Lié après la pose : le démarrage de l'agent privé (le haut de ses chemins refusés) puis « Réparer la barrière ».
+    std::fs::write(vault.join("apres.txt"), "secret").unwrap();
+    std::fs::hard_link(vault.join("apres.txt"), open.join("lien-apres.txt")).unwrap();
+    reinherit(&barrier(&private, &open, &[]), &register).unwrap();
+    assert_eq!(
+        granted(&vault.join("apres.txt"), &agent(&public)).unwrap(),
+        0
+    );
+    assert_eq!(
+        granted(&vault.join("apres.txt"), &agent(&private)).unwrap(),
+        0
+    );
+    let r = repair(&register, &mut |_| {}).unwrap();
+    assert!(r.failed.is_empty(), "{r:#?}");
+    for f in [secret.clone(), vault.join("apres.txt")] {
+        assert_eq!(granted(&f, &agent(&public)).unwrap(), 0, "{}", f.display());
+        assert_eq!(granted(&f, &agent(&private)).unwrap(), 0, "{}", f.display());
+        user_keeps_all(&f);
+    }
+    // Le retrait : plus aucun refus d'Escouade sur eux, l'utilisateur garde tout.
+    retire(&register, Wanted::nothing, &mut |_| {}).unwrap();
+    for f in [secret, vault.join("apres.txt")] {
+        assert!(
+            !denies(&f, &public) && !denies(&f, &private),
+            "{:?}",
+            aces(&f).unwrap()
+        );
+        user_keeps_all(&f);
+    }
+    assert!(Register::load(&register).unwrap().posed.is_empty());
+}
+
+/// Pose `text` (en SDDL, `{me}` pour l'utilisateur) comme DACL de `path`, par `SetFileSecurityW` : tel quel, sans les
+/// drapeaux d'auto-héritage que `SetNamedSecurityInfoW` ajoute.
+fn raw_dacl(path: &Path, text: &str) {
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::Foundation::LocalFree;
+    use windows_sys::Win32::Security::Authorization::ConvertStringSecurityDescriptorToSecurityDescriptorW;
+    use windows_sys::Win32::Security::{SetFileSecurityW, PSECURITY_DESCRIPTOR};
+    let me = current_user().unwrap().to_string();
+    let text: Vec<u16> = std::ffi::OsStr::new(&text.replace("{me}", &me))
+        .encode_wide()
+        .chain([0])
+        .collect();
+    let mut sd: PSECURITY_DESCRIPTOR = std::ptr::null_mut();
+    // SAFETY: `text` est terminé par un zéro ; `sd` est libéré plus bas.
+    let ok = unsafe {
+        ConvertStringSecurityDescriptorToSecurityDescriptorW(
+            text.as_ptr(),
+            1,
+            &mut sd,
+            std::ptr::null_mut(),
+        )
+    };
+    assert_ne!(ok, 0);
+    let w: Vec<u16> = path.as_os_str().encode_wide().chain([0]).collect();
+    // SAFETY: `w` est terminé par un zéro, `sd` est un descripteur valide.
+    let ok = unsafe { SetFileSecurityW(w.as_ptr(), DACL_SECURITY_INFORMATION, sd) };
+    // SAFETY: alloué par ConvertStringSecurityDescriptorToSecurityDescriptorW.
+    unsafe { LocalFree(sd as _) };
+    assert_ne!(ok, 0, "{}", std::io::Error::last_os_error());
+}
+
+/// Le `TEMP` des runners Windows de GitHub a un DACL sans `SE_DACL_AUTO_INHERITED` : ce qui y naît a des ACE « à
+/// l'ancienne », que Windows (`GetNamedSecurityInfoW`) dit protégées une fois déplacées dans un dossier refusé, si bien
+/// que le démarrage d'un agent et « Réparer la barrière » les sautaient (la CI de la bêta 10, WB-7, ESC-718). Lu tel
+/// qu'il est stocké, leur héritage n'est pas coupé : elles reprennent la règle. Un objet qui coupe vraiment l'héritage
+/// reçoit la sienne, notée au registre, et le retrait l'ôte.
+#[test]
+fn what_is_moved_from_a_folder_without_auto_inheritance_takes_its_rule_again() {
+    let s = Scratch::new("sans-auto-heritage");
+    let root = s.0.join("temp");
+    std::fs::create_dir_all(&root).unwrap();
+    raw_dacl(
+        &root,
+        "D:(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;{me})",
+    );
+    let sid = set_sid("projet-718-runner", true);
+    let refused = root.join("prive");
+    tree(&refused, 3);
+    let outside = root.join("dehors");
+    for d in ["dossier", "haut", "garde"] {
+        std::fs::create_dir_all(outside.join(d)).unwrap();
+        std::fs::write(outside.join(d).join("dedans.txt"), "secret").unwrap();
+    }
+    std::fs::write(outside.join("fichier.txt"), "secret").unwrap();
+    std::fs::write(outside.join("profond.txt"), "secret").unwrap();
+    // Un dossier qui coupe vraiment l'héritage.
+    raw_dacl(
+        &outside.join("garde"),
+        "D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;{me})",
+    );
+    let register = s.0.join("data/barrier/posed.json");
+    let b = barrier(&sid, &refused, &[]);
+    pose(&b, &register, &mut |_| {}).unwrap();
+    let a = agent(&sid);
+    // Un fichier donné en lecture à l'ensemble (comme sa configuration MCP, WB-4) : voulu, il le reste.
+    let given = refused.join("d0/donne.txt");
+    std::fs::write(&given, "config").unwrap();
+    assert!(allow_read_noted(&given, &sid, &register).unwrap());
+
+    for p in ["fichier.txt", "dossier", "garde"] {
+        std::fs::rename(outside.join(p), refused.join(p)).unwrap();
+    }
+    std::fs::rename(outside.join("profond.txt"), refused.join("d1/profond.txt")).unwrap();
+    std::fs::rename(outside.join("haut"), refused.join("d2/haut")).unwrap();
+    let moved = [
+        "fichier.txt",
+        "dossier/dedans.txt",
+        "garde/dedans.txt",
+        "d1/profond.txt",
+        "d2/haut/dedans.txt",
+    ];
+    for p in moved {
+        assert_ne!(
+            granted(&refused.join(p), &a).unwrap() & FILE_READ_DATA,
+            0,
+            "{p}"
+        );
+    }
+
+    // Au démarrage d'un agent : le haut.
+    let fixed = reinherit(&b, &register).unwrap();
+    assert_eq!(fixed.len(), 3, "{fixed:?}");
+    for p in ["fichier.txt", "dossier/dedans.txt", "garde/dedans.txt"] {
+        assert_eq!(granted(&refused.join(p), &a).unwrap(), 0, "{p}");
+        user_keeps_all(&refused.join(p));
+    }
+    // Le dossier qui coupe l'héritage a sa propre règle, au registre.
+    assert!(Register::load(&register)
+        .unwrap()
+        .posed
+        .iter()
+        .any(|e| matches!(e, Posed::Deny { path, .. } if path == &refused.join("garde"))));
+
+    // Plus bas : « Réparer la barrière ».
+    let r = repair(&register, &mut |_| {}).unwrap();
+    assert!(r.failed.is_empty(), "{r:#?}");
+    for p in moved {
+        assert_eq!(granted(&refused.join(p), &a).unwrap(), 0, "{p}");
+        user_keeps_all(&refused.join(p));
+    }
+    assert!(reinherit(&b, &register).unwrap().is_empty());
+    assert_ne!(granted(&given, &a).unwrap() & FILE_READ_DATA, 0);
+
+    // Le retrait ôte aussi la règle propre au dossier qui coupe l'héritage.
+    retire(&register, Wanted::nothing, &mut |_| {}).unwrap();
+    for p in moved {
+        assert!(
+            !denies(&refused.join(p), &sid),
+            "{p}: {:?}",
+            aces(&refused.join(p)).unwrap()
+        );
+    }
+    assert!(Register::load(&register).unwrap().posed.is_empty());
 }

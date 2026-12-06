@@ -500,10 +500,40 @@ pub fn check_volume(path: &Path) -> Result<(), Reason> {
     }
     // SAFETY: `fs` est terminé par un zéro.
     let fs = unsafe { from_wide_ptr(fs.as_ptr()) };
+    #[cfg(feature = "testing")]
+    let (flags, fs) = if pretended_without_acl(&target) {
+        (0, "FAT32".to_string())
+    } else {
+        (flags, fs)
+    };
     match super::volume_reason(remote, flags & FILE_PERSISTENT_ACLS != 0, &fs) {
         Some(r) => Err(r),
         None => Ok(()),
     }
+}
+
+/// Les dossiers que les tests font passer pour un volume sans ACL persistantes (un FAT32) : un tel volume ne se monte pas
+/// sans droit d'administrateur, et le refus de W3 se joue alors de bout en bout sur un dossier temporaire (WB-7).
+#[cfg(feature = "testing")]
+static WITHOUT_ACL: std::sync::Mutex<Vec<PathBuf>> = std::sync::Mutex::new(Vec::new());
+
+/// Pour les tests : `dir` et ce qui est dessous passent pour un volume FAT32 aux yeux de `check_volume`.
+#[cfg(feature = "testing")]
+pub fn pretend_without_acl(dir: &Path) {
+    let d = std::fs::canonicalize(dir).unwrap_or_else(|_| dir.to_path_buf());
+    WITHOUT_ACL
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .push(d);
+}
+
+#[cfg(feature = "testing")]
+fn pretended_without_acl(target: &Path) -> bool {
+    WITHOUT_ACL
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .iter()
+        .any(|d| target.starts_with(d))
 }
 
 /// W3 : `path` est-il à l'utilisateur ? Sinon, sa règle n'est pas à lui de poser ni de retirer.
@@ -861,6 +891,152 @@ fn now_ms() -> i64 {
         .unwrap_or(0)
 }
 
+/// Le nombre de liens durs du fichier `p` ; 1 quand on ne peut pas le lire.
+fn links(p: &Path) -> u32 {
+    use std::os::windows::fs::OpenOptionsExt;
+    use std::os::windows::io::AsRawHandle;
+    use windows_sys::Win32::Storage::FileSystem::{
+        GetFileInformationByHandle, BY_HANDLE_FILE_INFORMATION,
+    };
+    // FILE_READ_ATTRIBUTES seulement : ni le contenu ni un partage refusé.
+    let Ok(f) = std::fs::OpenOptions::new().access_mode(0x80).open(p) else {
+        return 1;
+    };
+    // SAFETY: une structure de données simples, remplie par l'appel.
+    let mut info: BY_HANDLE_FILE_INFORMATION = unsafe { std::mem::zeroed() };
+    // SAFETY: la poignée vit avec `f` ; `info` a sa taille.
+    if unsafe { GetFileInformationByHandle(f.as_raw_handle() as _, &mut info) } == 0 {
+        return 1;
+    }
+    info.nNumberOfLinks
+}
+
+/// Les chemins de chaque lien dur du fichier `p`, lui compris (son volume devant).
+fn link_paths(p: &Path) -> Vec<PathBuf> {
+    use windows_sys::Win32::Foundation::INVALID_HANDLE_VALUE;
+    use windows_sys::Win32::Storage::FileSystem::{
+        FindClose, FindFirstFileNameW, FindNextFileNameW,
+    };
+    let w = wide(p);
+    let mut root = vec![0u16; 1024];
+    // SAFETY: `w` est terminé par un zéro ; `root` a sa taille.
+    if unsafe { GetVolumePathNameW(w.as_ptr(), root.as_mut_ptr(), root.len() as u32) } == 0 {
+        return vec![p.to_path_buf()];
+    }
+    // SAFETY: `root` est terminé par un zéro.
+    let root = unsafe { from_wide_ptr(root.as_ptr()) };
+    let volume = root.trim_end_matches('\\').to_string();
+    let mut out = Vec::new();
+    let mut buf = vec![0u16; 32768];
+    let mut len = buf.len() as u32;
+    // SAFETY: `w` est terminé par un zéro ; `buf` a la taille dite dans `len`.
+    let h = unsafe { FindFirstFileNameW(w.as_ptr(), 0, &mut len, buf.as_mut_ptr()) };
+    if h == INVALID_HANDLE_VALUE {
+        return vec![p.to_path_buf()];
+    }
+    loop {
+        // SAFETY: `buf` est terminé par un zéro par l'appel.
+        let name = unsafe { from_wide_ptr(buf.as_ptr()) };
+        out.push(PathBuf::from(format!("{volume}{name}")));
+        len = buf.len() as u32;
+        // SAFETY: `h` est la recherche ouverte ; `buf` a la taille dite dans `len`.
+        if unsafe { FindNextFileNameW(h, &mut len, buf.as_mut_ptr()) } == 0 {
+            break;
+        }
+    }
+    // SAFETY: `h` est la recherche ouverte, fermée une fois.
+    unsafe { FindClose(h) };
+    out
+}
+
+/// Un fichier à plusieurs liens durs n'a qu'un descripteur pour tous ses dossiers : ses ACE héritées sont recalculées
+/// d'après le dossier où l'on propage en dernier, et le refus d'un ensemble, hérité de son autre dossier, partirait
+/// (WB-7, ESC-718 : l'agent public lisait le secret d'un projet privé lié en dur dans un projet public dès que la
+/// barrière d'un agent privé se posait sur le public). Chaque refus d'un ensemble qu'il porte, hérité ou non, plus celui
+/// de `also`, y devient une ACE explicite, qu'aucune propagation ne recalcule ; chacune est notée dans `reg` au lien qui
+/// est sous une règle de son ensemble (sinon `p`), pour que le retrait la garde et l'ôte avec elle. Avant toute
+/// propagation qui recalcule son héritage : la pose d'une règle, le démarrage d'un agent, « Réparer la barrière ».
+fn hold_links(
+    p: &Path,
+    also: Option<&str>,
+    user: &Token,
+    reg: &mut Register,
+    register: &Path,
+) -> Result<(), Reason> {
+    let refused = |e: String| Reason::AceRefused { error: e };
+    let present = aces(p).map_err(|e| refused(e.to_string()))?;
+    let mut sids: Vec<String> = present
+        .iter()
+        .filter(|a| a.kind == ACCESS_DENIED_ACE_TYPE && super::is_set_sid(&a.sid))
+        .map(|a| a.sid.clone())
+        .chain(also.map(str::to_string))
+        .collect();
+    sids.sort();
+    sids.dedup();
+    if sids.is_empty() {
+        return Ok(());
+    }
+    let paths = link_paths(p);
+    let trees: Vec<(String, String)> = reg
+        .posed
+        .iter()
+        .filter_map(|x| match x {
+            Posed::Deny {
+                path,
+                sid,
+                scope: Scope::Tree,
+                ..
+            } if path.is_dir() => Some((super::key_of(path), sid.clone())),
+            _ => None,
+        })
+        .collect();
+    for sid in sids {
+        let (held, owner_before) = deny_state(&present, &sid, 0);
+        if held {
+            continue;
+        }
+        let set = parse_sid(&sid).map_err(|e| refused(e.to_string()))?;
+        let at = paths
+            .iter()
+            .find(|l| {
+                let k = super::key_of(l);
+                trees.iter().any(|(t, s)| *s == sid && super::under(&k, t))
+            })
+            .cloned()
+            .unwrap_or_else(|| p.to_path_buf());
+        reg.record(Posed::Deny {
+            path: at,
+            sid: sid.clone(),
+            scope: Scope::Tree,
+            owner_rights: !owner_before,
+            at: now_ms(),
+        });
+        reg.save(register).map_err(|e| refused(e.to_string()))?;
+        deny(p, &set, Scope::Tree, user, None, &mut |_| {})?;
+    }
+    Ok(())
+}
+
+/// Les fichiers à plusieurs liens durs sous `root` (sans suivre les liens ni les jonctions).
+fn linked_files(root: &Path) -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    let mut stack = vec![root.to_path_buf()];
+    while let Some(dir) = stack.pop() {
+        let Ok(it) = std::fs::read_dir(&dir) else {
+            continue;
+        };
+        for e in it.flatten() {
+            let Ok(t) = e.file_type() else { continue };
+            if t.is_dir() && !t.is_symlink() {
+                stack.push(e.path());
+            } else if t.is_file() && links(&e.path()) > 1 {
+                out.push(e.path());
+            }
+        }
+    }
+    out
+}
+
 /// Une pose à la fois, dans ce processus : le registre est lu, complété et écrit sous ce verrou.
 static POSING: parking_lot::Mutex<()> = parking_lot::Mutex::new(());
 
@@ -936,6 +1112,18 @@ pub fn pose(
             at: now_ms(),
         });
         reg.save(register).map_err(|e| fail(register, e))?;
+        // Avant que la règle se propage : les fichiers liés en dur gardent en explicite les refus qu'ils portent.
+        if d.scope == Scope::Tree && d.path.is_dir() {
+            let posed_already = aces(&d.path)
+                .map(|a| deny_state(&a, &b.sid, inheritance(d.scope, true)).0)
+                .unwrap_or(false);
+            if !posed_already {
+                for f in linked_files(&d.path) {
+                    hold_links(&f, Some(&b.sid), &user, &mut reg, register)
+                        .map_err(|r| Refusal::new(f.clone(), r))?;
+                }
+            }
+        }
         let applied = deny(&d.path, &set, d.scope, &user, Some(&agent), progress)
             .map_err(|r| Refusal::new(d.path.clone(), r))?;
         for (p, owner_rights) in &applied.protected {
@@ -1296,21 +1484,198 @@ fn inherit_again(path: &Path, d: &Descriptor) -> Result<(), String> {
     )
 }
 
-/// Si `d` porte, héritée, la règle de refus de `sid`.
-fn inherits_rule(d: &Descriptor, sid: &str) -> bool {
-    aces_of(d.dacl()).iter().any(|a| {
-        a.kind == ACCESS_DENIED_ACE_TYPE
-            && a.inherited()
-            && a.sid == sid
-            && a.mask & DENY_MASK == DENY_MASK
-    })
+/// Si le DACL de `path` est **vraiment** protégé (l'héritage coupé, `SE_DACL_PROTECTED` dans ce qui est stocké).
+///
+/// Pas par `GetNamedSecurityInfoW` : pour un objet dont le DACL n'est pas « auto-hérité » (né dans un dossier comme le
+/// `TEMP` des runners de GitHub, dont le DACL n'a pas `SE_DACL_AUTO_INHERITED`), le fournisseur de Windows (MARTA)
+/// compare ses ACE à celles de son dossier et, dès qu'elles diffèrent (l'objet a été déplacé), le dit protégé sans
+/// qu'il le soit. `GetFileSecurityW` rend le descripteur tel qu'il est (WB-7, ESC-718).
+fn stored_protected(path: &Path) -> io::Result<bool> {
+    use windows_sys::Win32::Security::GetFileSecurityW;
+    let w = wide(path);
+    let mut needed = 0u32;
+    // SAFETY: `w` est terminé par un zéro ; un tampon nul demande sa taille.
+    unsafe {
+        GetFileSecurityW(
+            w.as_ptr(),
+            DACL_SECURITY_INFORMATION,
+            std::ptr::null_mut(),
+            0,
+            &mut needed,
+        )
+    };
+    if needed == 0 {
+        return Err(io::Error::last_os_error());
+    }
+    let mut buf = vec![0u8; needed as usize];
+    // SAFETY: `buf` a la taille demandée.
+    if unsafe {
+        GetFileSecurityW(
+            w.as_ptr(),
+            DACL_SECURITY_INFORMATION,
+            buf.as_mut_ptr() as PSECURITY_DESCRIPTOR,
+            needed,
+            &mut needed,
+        )
+    } == 0
+    {
+        return Err(io::Error::last_os_error());
+    }
+    let mut control = 0u16;
+    let mut revision = 0u32;
+    // SAFETY: un descripteur valide, dans `buf`.
+    unsafe {
+        GetSecurityDescriptorControl(
+            buf.as_mut_ptr() as PSECURITY_DESCRIPTOR,
+            &mut control,
+            &mut revision,
+        )
+    };
+    Ok(control & SE_DACL_PROTECTED != 0)
+}
+
+/// Si `d` tient la règle de refus de `sid` : à lui, ou héritée sans accord à lui, qui passerait avant elle (l'ordre
+/// canonique met les ACE propres à l'objet devant celles qu'il hérite). Un accord à lui pour `sid` même (un fichier
+/// donné en lecture à son ensemble, `Posed::Read`) est voulu : l'objet est laissé.
+fn holds_rule(d: &Descriptor, sid: &str) -> bool {
+    let aces = aces_of(d.dacl());
+    let own_read = aces
+        .iter()
+        .any(|a| a.kind == ACCESS_ALLOWED_ACE_TYPE && !a.inherited() && a.sid == sid);
+    let deny = |own: bool| {
+        aces.iter().any(|a| {
+            a.kind == ACCESS_DENIED_ACE_TYPE
+                && a.inherited() != own
+                && a.sid == sid
+                && a.mask & DENY_MASK == DENY_MASK
+        })
+    };
+    own_read || deny(true) || (deny(false) && !own_grants(&aces))
+}
+
+/// Si `aces` porte un accord propre à l'objet (pas hérité) qui ouvrirait à l'agent d'un ensemble : pas celui d'un
+/// SID d'ensemble (une lecture donnée par Escouade à un ensemble n'ouvre rien aux autres).
+fn own_grants(aces: &[Ace]) -> bool {
+    aces.iter()
+        .any(|a| a.kind == ACCESS_ALLOWED_ACE_TYPE && !a.inherited() && !super::is_set_sid(&a.sid))
+}
+
+/// Ce qui est dans un dossier refusé à `sid` et ne tient pas sa règle (déplacé là depuis le même volume) la reprend :
+/// l'héritage de son dossier, sauf s'il le coupe vraiment (`stored_protected`) ou s'il porte des accords à lui :
+/// alors sa propre règle, notée dans `reg`, comme un sous-dossier à l'héritage coupé à la pose. Un accord à lui
+/// passerait avant le refus hérité : c'est ce que deviennent, une fois déplacées, les ACE d'un objet né sous un DACL
+/// qui n'est pas « auto-hérité » (le `TEMP` des runners de GitHub, la racine d'un disque) : rien ne les dit héritées.
+/// Un fichier lié en dur garde d'abord ses refus (`hold_links`). Avec `deep`, ce qui est sous un dossier repris est vu
+/// aussi. Rend s'il a été repris.
+fn take_rule_again(
+    p: &Path,
+    sid: &str,
+    user: &Token,
+    reg: &mut Register,
+    register: &Path,
+    deep: bool,
+) -> Result<bool, Reason> {
+    let refused = |e: String| Reason::AceRefused { error: e };
+    let dir = p.is_dir();
+    let desc =
+        Descriptor::read(p, DACL_SECURITY_INFORMATION).map_err(|e| refused(e.to_string()))?;
+    let taken = if holds_rule(&desc, sid) {
+        false
+    } else {
+        take_rule(p, &desc, dir, sid, user, reg, register)?;
+        true
+    };
+    // Ce qui est sous un dossier repris a pu venir avec lui, sous le même DACL.
+    if deep && dir && taken {
+        for e in std::fs::read_dir(p)
+            .map_err(|e| refused(e.to_string()))?
+            .flatten()
+        {
+            let Ok(t) = e.file_type() else { continue };
+            if !t.is_symlink() {
+                take_rule_again(&e.path(), sid, user, reg, register, true)?;
+            }
+        }
+    }
+    Ok(taken)
+}
+
+/// La règle reprise par `p` (`take_rule_again`).
+fn take_rule(
+    p: &Path,
+    desc: &Descriptor,
+    dir: bool,
+    sid: &str,
+    user: &Token,
+    reg: &mut Register,
+    register: &Path,
+) -> Result<(), Reason> {
+    let refused = |e: String| Reason::AceRefused { error: e };
+    if stored_protected(p).map_err(|e| refused(e.to_string()))? || own_grants(&aces_of(desc.dacl()))
+    {
+        let set = parse_sid(sid).map_err(|e| refused(e.to_string()))?;
+        let owner_before = deny_state(&aces_of(desc.dacl()), sid, inheritance(Scope::Tree, dir)).1;
+        reg.record(Posed::Deny {
+            path: p.to_path_buf(),
+            sid: sid.to_string(),
+            scope: Scope::Tree,
+            owner_rights: !owner_before,
+            at: now_ms(),
+        });
+        reg.save(register).map_err(|e| refused(e.to_string()))?;
+        let a = deny(p, &set, Scope::Tree, user, None, &mut |_| {})?;
+        for (q, owner_rights) in a.protected {
+            reg.record(Posed::Deny {
+                path: q,
+                sid: sid.to_string(),
+                scope: Scope::Tree,
+                owner_rights,
+                at: now_ms(),
+            });
+        }
+        reg.save(register).map_err(|e| refused(e.to_string()))?;
+        return Ok(());
+    }
+    let linked = if dir {
+        linked_files(p)
+    } else if links(p) > 1 {
+        vec![p.to_path_buf()]
+    } else {
+        Vec::new()
+    };
+    for f in linked {
+        hold_links(&f, Some(sid), user, reg, register)?;
+    }
+    // Relu : ce que `hold_links` y a ajouté reste (seules les ACE héritées sont recalculées).
+    let desc =
+        Descriptor::read(p, DACL_SECURITY_INFORMATION).map_err(|e| refused(e.to_string()))?;
+    inherit_again(p, &desc).map_err(refused)
 }
 
 /// Au démarrage d'un agent clôturé (WB-5) : le haut de chaque chemin refusé de sa barrière `b` (ce qui est directement
 /// dedans) porte-t-il la règle héritée ? Ce qui ne la porte pas (déplacé là depuis le même volume) la reçoit, avec ce
-/// qui est dessous. Un sous-dossier à l'héritage coupé a sa propre règle (`deny`) : laissé. Rend ce qui a été repris.
-pub fn reinherit(b: &Barrier) -> Result<Vec<PathBuf>, Refusal> {
+/// qui est dessous ; s'il coupe vraiment l'héritage (lu tel qu'il est stocké, `stored_protected`), sa propre règle. Un
+/// sous-dossier qui a déjà sa règle (`deny` à la pose) est laissé. Rend ce qui a été repris.
+///
+/// Un fichier lié en dur, ou un dossier qui en tient, garde d'abord en explicite les refus qu'il porte (`hold_links`),
+/// notés dans le registre `register`.
+pub fn reinherit(b: &Barrier, register: &Path) -> Result<Vec<PathBuf>, Refusal> {
+    let _one = POSING.lock();
+    let mut reg = Register::load(register).map_err(|e| {
+        Refusal::new(
+            register,
+            Reason::AceRefused {
+                error: e.to_string(),
+            },
+        )
+    })?;
+    reinherit_in(b, &mut reg, register)
+}
+
+/// `reinherit`, le verrou des poses tenu et le registre lu.
+fn reinherit_in(b: &Barrier, reg: &mut Register, register: &Path) -> Result<Vec<PathBuf>, Refusal> {
     let mut fixed = Vec::new();
+    let mut user: Option<Token> = None;
     for d in &b.deny {
         if !d.path.is_dir() {
             continue;
@@ -1324,15 +1689,22 @@ pub fn reinherit(b: &Barrier) -> Result<Vec<PathBuf>, Refusal> {
                 continue;
             }
             let p = e.path();
-            let Ok(desc) = Descriptor::read(&p, DACL_SECURITY_INFORMATION) else {
-                continue;
-            };
-            if desc.protected() || inherits_rule(&desc, &b.sid) {
-                continue;
+            if user.is_none() {
+                user = Some(user_token().map_err(|e| {
+                    Refusal::new(
+                        p.clone(),
+                        Reason::AceRefused {
+                            error: e.to_string(),
+                        },
+                    )
+                })?);
             }
-            inherit_again(&p, &desc)
-                .map_err(|e| Refusal::new(p.clone(), Reason::AceRefused { error: e }))?;
-            fixed.push(p);
+            let u = user.as_ref().expect("the user's token");
+            if take_rule_again(&p, &b.sid, u, reg, register, true)
+                .map_err(|r| Refusal::new(p.clone(), r))?
+            {
+                fixed.push(p);
+            }
         }
     }
     Ok(fixed)
@@ -1354,8 +1726,9 @@ pub struct Repaired {
 /// déjà notées se propagent.
 pub fn repair(register: &Path, progress: &mut dyn FnMut(&Progress<'_>)) -> io::Result<Repaired> {
     let _one = POSING.lock();
-    let reg = Register::load(register)?;
+    let mut reg = Register::load(register)?;
     let mut out = Repaired::default();
+    let user = user_token()?;
     let denies: Vec<(PathBuf, Scope, String)> = reg
         .posed
         .iter()
@@ -1393,7 +1766,7 @@ pub fn repair(register: &Path, progress: &mut dyn FnMut(&Progress<'_>)) -> io::R
                 }],
                 ..Barrier::default()
             };
-            if let Err(r) = reinherit(&one) {
+            if let Err(r) = reinherit_in(&one, &mut reg, register) {
                 out.failed.push((r.path, format!("{:?}", r.reason)));
             }
             continue;
@@ -1405,6 +1778,17 @@ pub fn repair(register: &Path, progress: &mut dyn FnMut(&Progress<'_>)) -> io::R
         done.push(key);
         let w = walk(&path);
         out.objects += w.total;
+        // Ses fichiers liés en dur gardent d'abord en explicite les refus qu'ils portent (`hold_links`).
+        let mut held = true;
+        for f in linked_files(&path) {
+            if let Err(r) = hold_links(&f, Some(&sid), &user, &mut reg, register) {
+                out.failed.push((f, format!("{r:?}")));
+                held = false;
+            }
+        }
+        if !held {
+            continue;
+        }
         match tree_set(
             &path,
             DACL_SECURITY_INFORMATION,
@@ -1413,7 +1797,32 @@ pub fn repair(register: &Path, progress: &mut dyn FnMut(&Progress<'_>)) -> io::R
             w.total,
             progress,
         ) {
-            Ok(()) => out.paths.push(path),
+            Ok(()) => {
+                // Ce que la propagation saute ou ne suffit pas à refuser : un objet vraiment protégé, et un objet né
+                // sous un DACL qui n'est pas « auto-hérité », que Windows dit protégé une fois déplacé et dont les ACE
+                // passent pour des accords à lui. Chacun reprend la règle (`take_rule_again`).
+                let mut stack = vec![path.clone()];
+                while let Some(dir) = stack.pop() {
+                    let Ok(it) = std::fs::read_dir(&dir) else {
+                        continue;
+                    };
+                    for e in it.flatten() {
+                        let Ok(t) = e.file_type() else { continue };
+                        if t.is_symlink() {
+                            continue;
+                        }
+                        let q = e.path();
+                        if let Err(r) = take_rule_again(&q, &sid, &user, &mut reg, register, false)
+                        {
+                            out.failed.push((q.clone(), format!("{r:?}")));
+                        }
+                        if t.is_dir() {
+                            stack.push(q);
+                        }
+                    }
+                }
+                out.paths.push(path)
+            }
             Err(e) => out.failed.push((path, e)),
         }
     }

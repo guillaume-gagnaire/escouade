@@ -409,7 +409,7 @@ fn prepare(
     win::pose(b, register, &mut |_| {}).map_err(anyhow::Error::new)?;
     // Its inheritance posed again where it was lost (WB-5): what was moved into a refused folder from the same volume
     // keeps its ACL, without the rule. The top of each refused path; « Réparer la barrière » goes through it whole.
-    let fixed = win::reinherit(b).map_err(anyhow::Error::new)?;
+    let fixed = win::reinherit(b, register).map_err(anyhow::Error::new)?;
     if !fixed.is_empty() {
         log::info!(
             "barrier: its inheritance posed again on {} moved object(s)",
@@ -624,6 +624,10 @@ pub fn remove_all_cli(data: &Path) -> i32 {
         0
     }
 }
+
+#[cfg(all(test, windows))]
+#[path = "fencerun_bench_tests.rs"]
+mod bench_tests;
 
 #[cfg(all(test, windows))]
 #[path = "fencerun_retire_tests.rs"]

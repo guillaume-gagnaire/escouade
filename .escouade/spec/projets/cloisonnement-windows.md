@@ -1,13 +1,13 @@
 ---
 title: "Cloisonnement sous Windows natif (construit ; restent les essais)"
 subject: "projets"
-sources: ["docs/WINDOWS-ISOLATION.md","docs/windows-isolation/maquette.ps1 (lancée le 2026-11-26)","tools/fence-run-trial (lanceur d'essai de WB-1, essais du 2026-11-28)","crates/escouade-winfence et src-tauri/src/bin/escouade-fence-run.rs (WB-2, ESC-708)","crates/escouade-model/src/barrier.rs et barrier/win.rs (WB-3, ESC-709)","src-tauri/src/fencerun.rs (WB-4, ESC-712)","src-tauri/src/barrierview.rs (WB-6, ESC-716)","barrier/win.rs (retire, reinherit, repair) et src-tauri/windows/installer-hooks.nsh (WB-5, ESC-713)","Essai ESC-708 (2026-12-03) : SChannel sous un jeton restreint","docs/security/audit-2026-11/rapport.md (SEC-02)","src-tauri/src/fence.rs","Choix de l'utilisateur, demande a-4 (2026-11-21)","Choix de l'utilisateur, demande a-44 (2026-11-27), option a","OpenAI, Building the Codex Windows sandbox","Microsoft Learn : Windows Sandbox, wsb, AppContainer, CreateRestrictedToken","Essai ESC-710 (2026-11-28) : sandbox-runtime 0.0.83 et claude sandbox status 2.1.332 dans une distribution WSL temporaire"]
-tickets: ["ESC-591","ESC-705","ESC-708","ESC-709","ESC-710","ESC-712","ESC-713","ESC-716"]
+sources: ["docs/WINDOWS-ISOLATION.md","docs/windows-isolation/maquette.ps1 (lancée le 2026-11-26)","tools/fence-run-trial (lanceur d'essai de WB-1, essais du 2026-11-28)","crates/escouade-winfence et src-tauri/src/bin/escouade-fence-run.rs (WB-2, ESC-708)","crates/escouade-model/src/barrier.rs et barrier/win.rs (WB-3, ESC-709)","src-tauri/src/fencerun.rs (WB-4, ESC-712)","src-tauri/src/barrierview.rs (WB-6, ESC-716)","barrier/win.rs (retire, reinherit, repair) et src-tauri/windows/installer-hooks.nsh (WB-5, ESC-713)","src-tauri/src/fencerun_bench_tests.rs et barrier/win.rs (hold_links, take_rule_again) : le banc d'attaque (WB-7, ESC-718), lancé le 2026-12-06","Essai ESC-708 (2026-12-03) : SChannel sous un jeton restreint","docs/security/audit-2026-11/rapport.md (SEC-02)","src-tauri/src/fence.rs","Choix de l'utilisateur, demande a-4 (2026-11-21)","Choix de l'utilisateur, demande a-44 (2026-11-27), option a","OpenAI, Building the Codex Windows sandbox","Microsoft Learn : Windows Sandbox, wsb, AppContainer, CreateRestrictedToken","Essai ESC-710 (2026-11-28) : sandbox-runtime 0.0.83 et claude sandbox status 2.1.332 dans une distribution WSL temporaire"]
+tickets: ["ESC-591","ESC-705","ESC-708","ESC-709","ESC-710","ESC-712","ESC-713","ESC-716","ESC-718"]
 decisions: [349,350,351,352,353,354,386,405]
 compared: null
 ---
 
-> **Construit.** L'utilisateur a pris les recommandations de l'étude `docs/WINDOWS-ISOLATION.md` (ESC-591) le 2026-11-27 (demande a-44, option a : la voie B, et W2 à W8 comme recommandés), et la porte WB-1 a rendu un go le 2026-11-29. Sont construits : le lanceur (WB-2, ESC-708), la pose (WB-3, ESC-709), le branchement (WB-4, ESC-712), le retrait (WB-5, ESC-713, « Le retrait »), l'interface (WB-6, ESC-716, « Ce que voit l'utilisateur ») et WSL (W6, WB-8, ESC-710 : voir *Claude Code dans WSL*, « Projet privé : le bac à sable »). Restent les essais de bout en bout (WB-7). Hors de Windows natif, le comportement reste celui de *Projets privés*.
+> **Construit.** L'utilisateur a pris les recommandations de l'étude `docs/WINDOWS-ISOLATION.md` (ESC-591) le 2026-11-27 (demande a-44, option a : la voie B, et W2 à W8 comme recommandés), et la porte WB-1 a rendu un go le 2026-11-29. Sont construits : le lanceur (WB-2, ESC-708), la pose (WB-3, ESC-709), le branchement (WB-4, ESC-712), le retrait (WB-5, ESC-713, « Le retrait »), l'interface (WB-6, ESC-716, « Ce que voit l'utilisateur ») et WSL (W6, WB-8, ESC-710 : voir *Claude Code dans WSL*, « Projet privé : le bac à sable »). Les essais de bout en bout (WB-7, ESC-718) sont faits aussi, voir « Les essais de la barrière ». Hors de Windows natif, le comportement reste celui de *Projets privés*.
 
 ## Ce que c'est
 
@@ -83,6 +83,16 @@ La fenêtre ne déduit rien : le cœur dit si la barrière tient. Détail : `doc
 - **Les refus** : un lancement refusé (W3) se dit dans la conversation comme la barrière, avec « Ouvrir « Projet privé » » ; un outil que Windows refuse (W4) est dit une fois par tour, avec les dossiers où l'agent écrit.
 - **La doc du site** (Réglages › Projets, « Sous Windows : la barrière », fr et en) : ce qu'elle ferme et laisse, l'entrée S-1-9, le retrait (voir « Le retrait »), et une note de suivi : le point 1 de SEC-02 est fermé pour les harness d'Escouade sous Windows natif (l'audit n'est pas réécrit).
 
+## Les essais de la barrière (construit, WB-7)
+
+Un banc d'attaque, dans les tests Rust de l'app sous Windows et dans chaque CI Windows : le cœur lance un faux harness comme un agent clôturé, dans un projet public à côté d'un projet privé, puis dans l'autre sens. Détail et résultats : `docs/WINDOWS-ISOLATION.md` § 3, « Les essais de la barrière ».
+
+- **Refusé par Windows** : lire ou écrire l'autre projet par `type`, PowerShell, node et Python, par un chemin construit (relatif, variable, court 8.3, `\\?\`), par une jonction ou un lien dur faits avant ; faire soi-même une jonction ou un lien dur vers lui ; un petit-enfant détaché ; écrire hors de ses dossiers et dans le dossier d'Escouade ; lire `state.json` ; ouvrir Escouade pour écrire dans sa mémoire.
+- **Marche** : la boucle locale vers le serveur MCP d'Escouade, son dossier, son `TEMP`.
+- **Un fichier lié en dur entre deux dossiers refusés** porte chacun de ses refus d'ensemble en ACE explicite, posée avant toute propagation (la pose, le démarrage d'un agent, « Réparer la barrière ») et notée au registre pour le retrait. Avant, la règle d'un ensemble, propagée sur l'autre dossier, effaçait celle du premier : l'agent public lisait le secret du projet privé (trouvé par le banc). Le prix : un fichier partagé ainsi (un magasin de pnpm) est refusé des deux côtés.
+- **Un objet déplacé dans un dossier refusé** qui ne tient pas la règle (un refus à lui, ou hérité sans accord à lui devant) la reprend au démarrage d'un agent (le haut, et ce qui est sous un dossier repris) et à « Réparer la barrière » (tout) : l'héritage de son dossier, ou sa propre règle, notée au registre, s'il porte des accords à lui ou coupe vraiment l'héritage. Né sous un DACL sans auto-héritage (le `TEMP` des runners de GitHub, la racine d'un disque), ses anciennes ACE passent pour des accords à lui, devant le refus hérité : c'était lisible (trouvé par la CI de la bêta 10).
+- **SEC-02, point 1** (une commande qui construit son chemin lit le projet privé) ne tient plus sous Windows natif pour les harness d'Escouade, quand un projet privé existe. L'audit publié n'est pas réécrit.
+
 ## La porte
 
 WB-1 (ESC-705) fait tourner de vraies sessions de Claude Code, Codex, OpenCode et Copilot CLI sous ce jeton, sur le poste de l'utilisateur (≈ 45 min d'essais de sa part). Si elles n'y tiennent pas, rien de plus n'est construit sous Windows natif : restent W6 (WSL, fait) et le conseil d'un compte par ensemble dans la doc du site.
@@ -116,7 +126,7 @@ Le verdict est **go** (le 2026-11-29), après l’essai réel lancé par le chef
 - Le réseau n'est pas fermé.
 - Le presse-papiers n'est pas fermé : un agent lit ce que l'utilisateur a copié, et y écrit (vérifié par WB-1).
 - Un volume sans ACL (FAT32, exFAT, un partage réseau) ne porte pas la barrière (d'où W3).
-- Un fichier déplacé dans un dossier depuis le même volume garde son ACL jusqu'à ce qu'Escouade repose l'héritage.
+- Un fichier déplacé dans un dossier depuis le même volume garde son ACL jusqu'à ce qu'Escouade repose l'héritage (au démarrage d'un agent pour le haut du dossier, à « Réparer la barrière » plus bas ; testé par le banc).
 - `ssh-agent` et le gestionnaire d'identifiants de git restent à essayer, dans l'essai réel de WB-1.
 
 ## Vu en passant (ESC-710)

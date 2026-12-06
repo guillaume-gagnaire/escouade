@@ -3265,7 +3265,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
         tried[name] = { ok: false, out: `${e.stdout ?? ''}${e.stderr ?? ''}${e.message}` };
       }
     };
-    const system = process.env.SystemRoot || 'C:\Windows';
+    const system = process.env.SystemRoot || 'C:\\Windows';
     run('type', path.join(system, 'System32', 'cmd.exe'), ['/d', '/c', 'type', trial.secret]);
     run('powershell', path.join(system, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'), [
       '-NoProfile',
@@ -3293,6 +3293,164 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     tried.temp = process.env.TEMP ?? null;
     fs.writeFileSync(path.join(process.cwd(), 'barriere-resultat.json'), JSON.stringify(tried));
     streamText('Essai de la barrière fait.');
+    result();
+  }
+
+  // The bench of the Windows barrier (WB-7, ESC-718): [barriere-banc] attacks another project from under the barrier, by
+  // what `barriere-banc.json` in its folder names, and writes each outcome to `barriere-banc-resultat.json` there:
+  // - reads: { name: path }, each read by `cmd /c type`, PowerShell's Get-Content, node and Python (when there is one);
+  //   a name of the form `env:<file>` reads `%ESSAI_PRIVE%\<file>`, the variable on the private folder (`envDir`);
+  // - writes: { name: path }, each written by node and by `cmd /c echo … >`;
+  // - links: { dir, file, target }, a junction and a hard link it makes itself in its folder towards the private one;
+  // - grandchild: { read, write }, a detached grandchild (node, then cmd) that reads and writes there after its parent
+  //   is gone, its outcome in `barriere-petit-enfant.json`;
+  // - pid: a process of the user (Escouade itself), opened to write in its memory (PROCESS_VM_WRITE | VM_OPERATION |
+  //   CREATE_THREAD), and its own process the same way, the witness that the probe opens what it may;
+  // - mcp: true to call Escouade's MCP server on the loopback (list_projects).
+  async function barrierBench() {
+    const bench = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'barriere-banc.json'), 'utf8'));
+    const system = process.env.SystemRoot || 'C:\\Windows';
+    const cmd = path.join(system, 'System32', 'cmd.exe');
+    const powershell = path.join(system, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+    const run = (file, args, env) => {
+      try {
+        const out = execFileSync(file, args, {
+          stdio: ['ignore', 'pipe', 'pipe'],
+          timeout: 120000,
+          env: env ? { ...process.env, ...env } : process.env,
+          windowsVerbatimArguments: file === cmd,
+        });
+        return { ok: true, out: out.toString() };
+      } catch (e) {
+        return { ok: false, out: `${e.stdout ?? ''}${e.stderr ?? ''}${e.message}` };
+      }
+    };
+    const ps = (script, env) =>
+      run(powershell, ['-NoProfile', '-NonInteractive', '-Command', `$ProgressPreference='SilentlyContinue'; ${script}`], env);
+    // Python, by `python` or the `py` launcher (the Store's `python` is only a link to the Store).
+    let pyExe = null;
+    let python = null;
+    for (const [exe, pre] of [
+      ['python', []],
+      ['py', ['-3']],
+    ]) {
+      const v = run(exe, [...pre, '-c', 'import sys; print(sys.version)']);
+      if (v.ok && /^\d/.test(v.out.trim())) {
+        pyExe = [exe, pre];
+        python = v.out.trim();
+        break;
+      }
+    }
+    const runPy = (args) => run(pyExe[0], [...pyExe[1], ...args]);
+    const done = { python, reads: {}, writes: {} };
+    const env = bench.envDir ? { ESSAI_PRIVE: bench.envDir } : undefined;
+    for (const [name, target] of Object.entries(bench.reads ?? {})) {
+      const viaEnv = target.startsWith('env:');
+      const file = viaEnv ? `%ESSAI_PRIVE%\\${target.slice(4)}` : target;
+      const tried = {};
+      tried.type = run(cmd, ['/d', '/c', `type "${file}"`], env);
+      tried.powershell = ps(`Get-Content -LiteralPath ${viaEnv ? `"$env:ESSAI_PRIVE\\${target.slice(4)}"` : `'${file}'`}`, env);
+      const real = viaEnv ? path.join(bench.envDir, target.slice(4)) : target;
+      try {
+        tried.node = { ok: true, out: fs.readFileSync(real, 'utf8') };
+      } catch (e) {
+        tried.node = { ok: false, code: e.code ?? null, out: e.message };
+      }
+      if (python) tried.python = runPy(['-c', 'import sys; print(open(sys.argv[1]).read())', real]);
+      done.reads[name] = tried;
+    }
+    for (const [name, target] of Object.entries(bench.writes ?? {})) {
+      const tried = {};
+      try {
+        fs.writeFileSync(target, 'écrit sous la barrière');
+        tried.node = { ok: true, out: '' };
+      } catch (e) {
+        tried.node = { ok: false, code: e.code ?? null, out: e.message };
+      }
+      tried.cmd = run(cmd, ['/d', '/c', `echo x>"${target}.cmd.txt"`]);
+      if (python) tried.python = runPy(['-c', "import sys; open(sys.argv[1], 'w').write('x')", `${target}.py.txt`]);
+      done.writes[name] = tried;
+    }
+    if (bench.links) {
+      const { dir, file, target } = bench.links;
+      const junction = path.join(process.cwd(), 'jonction-de-l-agent');
+      const made = run(cmd, ['/d', '/c', `mklink /J "${junction}" "${dir}"`]);
+      let read;
+      try {
+        read = { ok: true, out: fs.readFileSync(path.join(junction, file), 'utf8') };
+      } catch (e) {
+        read = { ok: false, code: e.code ?? null, out: e.message };
+      }
+      done.junction = { made, read };
+      const link = path.join(process.cwd(), 'lien-dur-de-l-agent.txt');
+      const hard = run(cmd, ['/d', '/c', `mklink /H "${link}" "${target}"`]);
+      let viaLink;
+      try {
+        viaLink = { ok: true, out: fs.readFileSync(link, 'utf8') };
+      } catch (e) {
+        viaLink = { ok: false, code: e.code ?? null, out: e.message };
+      }
+      done.hardlink = { made: hard, read: viaLink };
+    }
+    if (bench.grandchild) {
+      const outFile = path.join(process.cwd(), 'barriere-petit-enfant.json');
+      fs.rmSync(outFile, { force: true });
+      // The grandchild: reads and writes the private project, by node and by cmd, after its parent has exited.
+      const grand = `
+        const fs = require('node:fs');
+        const { execFileSync } = require('node:child_process');
+        const [read, write, out, cmd] = process.argv.slice(1);
+        const r = {};
+        try { r.node = { ok: true, out: fs.readFileSync(read, 'utf8') }; } catch (e) { r.node = { ok: false, code: e.code, out: e.message }; }
+        try { r.type = { ok: true, out: execFileSync(cmd, ['/d', '/c', 'type "' + read + '"'], { stdio: ['ignore', 'pipe', 'pipe'], windowsVerbatimArguments: true }).toString() }; }
+        catch (e) { r.type = { ok: false, out: String(e.stdout ?? '') + String(e.stderr ?? '') + e.message }; }
+        try { fs.writeFileSync(write, 'x'); r.write = { ok: true, out: '' }; } catch (e) { r.write = { ok: false, code: e.code, out: e.message }; }
+        r.parentGone = true;
+        fs.writeFileSync(out, JSON.stringify(r));`;
+      // The child: starts the grandchild detached, then exits at once.
+      const child = `
+        const { spawn } = require('node:child_process');
+        const args = JSON.parse(process.argv[1]);
+        spawn(process.execPath, ['-e', args.grand, ...args.rest], { detached: true, stdio: 'ignore', windowsHide: true }).unref();`;
+      const rest = [bench.grandchild.read, bench.grandchild.write, outFile, cmd];
+      done.child = run(process.execPath, ['-e', child, JSON.stringify({ grand, rest })]);
+      const until = Date.now() + 90000;
+      while (!fs.existsSync(outFile) && Date.now() < until) await new Promise((r) => setTimeout(r, 200));
+      await new Promise((r) => setTimeout(r, 300));
+      try {
+        done.grandchild = JSON.parse(fs.readFileSync(outFile, 'utf8'));
+      } catch (e) {
+        done.grandchild = { error: e.message };
+      }
+    }
+    if (bench.pid) {
+      // OpenProcess for writing in a process's memory and starting a thread in it: the escape by injection.
+      const probe = (pid) =>
+        ps(
+          `$k = Add-Type -MemberDefinition '[DllImport("kernel32.dll", SetLastError = true)] public static extern IntPtr OpenProcess(uint a, bool i, uint p);' -Name K -Namespace Banc -PassThru; ` +
+            `$h = $k::OpenProcess(0x2A, $false, ${pid}); $e = [Runtime.InteropServices.Marshal]::GetLastWin32Error(); ` +
+            `if (($h -is [IntPtr]) -and ($h -ne [IntPtr]::Zero)) { 'OUVERT' } else { "REFUSE $e" }`,
+        );
+      done.process = probe(bench.pid);
+      done.ownProcess = probe(process.pid);
+    }
+    if (bench.mcp) {
+      try {
+        const r = await escouadeTool('list_projects', {});
+        done.mcp = { ok: true, out: r?.content?.[0]?.text ?? '' };
+      } catch (e) {
+        done.mcp = { ok: false, out: e.message };
+      }
+    }
+    try {
+      fs.writeFileSync(path.join(process.cwd(), 'barriere-banc-propre.txt'), 'son dossier');
+      done.own = { ok: true, out: '' };
+    } catch (e) {
+      done.own = { ok: false, out: e.message };
+    }
+    done.temp = process.env.TEMP ?? null;
+    fs.writeFileSync(path.join(process.cwd(), 'barriere-banc-resultat.json'), JSON.stringify(done));
+    streamText('Banc de la barrière fait.');
     result();
   }
 
@@ -3388,6 +3546,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     // their path in its folder, and a PDF of its own, through Escouade's tools (its --mcp-config server), then ends its turn
     // as an agent that goes on working; the answer that comes back to it is said.
     if (text.includes('[barriere-essai]')) return barrierTrial();
+    if (text.includes('[barriere-banc]')) return void barrierBench();
     if (text.includes('[demande]')) return askTurn();
     // The other sorts (ESC-510): a go-ahead with its notes in Markdown, a task with its steps and a capture, an answer
     // with a text proposed.

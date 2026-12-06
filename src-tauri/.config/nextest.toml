@@ -37,5 +37,11 @@ archive.include = [
 filter = "test(/^plugins_rust_build_tests::/)"
 slow-timeout = { period = "60s", terminate-after = 8 }
 
+# The bench of the Windows barrier (WB-7): a fake harness that attacks a private project by dozens of commands, in both
+# directions, three passes; ≈ 80 s on a quiet machine, more on a runner.
+[[profile.ci.overrides]]
+filter = "test(/^fencerun::bench_tests::/)"
+slow-timeout = { period = "60s", terminate-after = 8 }
+
 [profile.ci.junit]
 path = "junit.xml"

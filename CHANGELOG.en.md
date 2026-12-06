@@ -6,6 +6,7 @@ To write an entry: one or two short sentences, for a human reader. What they can
 
 ## [Unreleased]
 
+- Private project, on Windows: the barrier now also holds for a file hard-linked between two projects (a pnpm store, for example); before, one project’s rule could erase the other’s on that file. An attack bench checks it on every Windows CI run. A file moved into a private project from a folder with “old-style” permissions (the root of a drive) takes the rule again too.
 - Developing Escouade on Windows: the tests and dev builds listen on the loopback alone, and Windows Firewall no longer asks to “Allow access” for every test binary. The installed app asks only for what you turn on: the phone’s private network, or server mode open to the network.
 - Gitea and Forgejo (Codeberg included): a PR’s view shows its description, commits, files and threads; you comment on a line, reopen a thread and publish your review as one review of Gitea, remarks on their lines and verdict included. What an instance can’t do, Escouade says, with the version it would take.
 - Removing a Claude Code account can also send its folder to the Trash and remove its sign-in from the keychain (ticked by default): no more forgotten folders on the disk. The machine’s account is never touched. Thanks to @OshOEz (#69).
