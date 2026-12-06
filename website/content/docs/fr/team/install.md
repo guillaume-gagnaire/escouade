@@ -146,7 +146,8 @@ Les clés de S3 vont dans un fichier que seul root lit, nommé par `EnvironmentF
 
 1. Lance `init` : il affiche un jeton, une seule fois. Garde-le secret jusqu’à son usage.
 2. Le premier administrateur ouvre Escouade, « Rejoindre ou créer une équipe… » de l’accueil (avec des projets : « Équipes… » du bouton « + » de la barre des projets, ou Aide › « À découvrir »), puis « Créer une équipe ».
-3. Il y met l’adresse du serveur, le jeton (« Jeton de création ») et un nom. Escouade crée l’équipe, puis lui montre sa clé de secours de 24 mots et l’empreinte de l’équipe en six mots (voir [Rejoindre une équipe](team/join)).
+3. Il y met l’adresse du serveur, le jeton (« Jeton de création ») et un nom. Escouade crée l’équipe, puis lui montre sa clé de secours de 24 mots et l’empreinte de l’équipe en six mots (voir [Rejoindre une équipe](team/join)). La tuile de l’équipe arrive dans la barre des projets.
+4. Il partage ses projets, chacun par le bouton « Partager » de sa barre de titre, puis invite les membres : « Inviter dans Acme » de la bulle d’un projet partagé avec Acme, ou « Inviter… » dans Membres (voir [Partager un projet](team/join#partager-un-projet) et [Inviter](team/join#inviter)).
 
 Le jeton ne sert qu’une fois. Pour une autre équipe sur le même serveur, relance `init`.
 
@@ -210,7 +211,7 @@ Si tous les administrateurs d’une équipe perdent leurs appareils, son propri�
 escouade-team-server recovery-token --team <identifiant> --data /var/lib/escouade-team-server
 ```
 
-L’identifiant de l’équipe (32 chiffres hexadécimaux) est montré dans Escouade, à la création de l’équipe et sur sa carte (« Identifiant de l’équipe »). Le jeton inscrit un appareil comme administrateur du serveur ; il ne donne aucune clé : les 24 mots les donnent. Le détenteur les tape dans « Récupérer une équipe », avec les six mots de l’équipe de la même feuille, l’adresse du serveur et le jeton.
+L’identifiant de l’équipe (32 chiffres hexadécimaux) est montré dans Escouade à la création de l’équipe (« Identifiant de l’équipe »). C’est aussi l’`id` de la clé `team` du `.escouade.yml` d’un projet partagé. Le jeton inscrit un appareil comme administrateur du serveur ; il ne donne aucune clé : les 24 mots les donnent. Le détenteur les tape dans « Récupérer une équipe », avec les six mots de l’équipe de la même feuille, l’adresse du serveur et le jeton.
 
 Avec Docker : `docker compose run --rm team-server recovery-token --team <identifiant>`.
 
@@ -226,7 +227,7 @@ Pour le flux d’un projet : `--project <identifiant du projet>` au lieu de `--s
 
 - **Un commit doit être le dernier de son flux** : son époque redevient libre, et l’administrateur peut retirer le membre ou changer les clés. Si plusieurs commits illisibles se suivent, retire-les du plus récent au plus ancien.
 - **L’audit** reste dans la base (table `dropped_entries`) : qui, quand, quel flux, quel numéro, l’empreinte de l’entrée retirée, jamais son contenu. `drop-entry --team <identifiant> --list` le relit. Le journal du serveur n’en garde qu’une ligne, sans identifiant.
-- **Les appareils voient le trou** et lisent la suite ; les administrateurs le voient sur la carte de l’équipe (« Entrées retirées par l’opérateur du serveur »).
+- **Les appareils voient le trou** et lisent la suite ; les administrateurs le voient en tête de Membres, dans la fenêtre de l’équipe (« Entrées retirées par l’opérateur du serveur »).
 
 > [!WARNING]
 > Ne retire que l’entrée qui bloque. Retirer un commit que des appareils ont lu leur montre une fourche ; retirer une opération valide d’un projet fait refuser les suivantes de son appareil ; retirer une entrée d’un administrateur (liste des projets, réglages imposés, store privé) l’efface pour tous. La commande ne lit ni ne rend une entrée : le serveur n’a que des octets chiffrés.

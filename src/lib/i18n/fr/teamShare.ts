@@ -86,6 +86,14 @@ export default {
     copied: 'Commande copiée : {command}',
     invite: 'Inviter dans {team}',
   },
+  propose: {
+    button: 'Proposer à {team}',
+    what: 'Rien ne part avant la réponse d’un administrateur.',
+    pending: 'Proposé à {team} · en attente',
+    accepted: 'Accepté par {team} · le partage suit',
+    refused: 'Refusé par {team}',
+    refusedWhy: 'Refusé par {team} : {reason}',
+  },
   tile: {
     plate: 'partagé avec {team}',
     tip: 'Partagé avec {team}',

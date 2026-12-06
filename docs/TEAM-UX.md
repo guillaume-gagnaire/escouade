@@ -134,3 +134,24 @@ Ce qui reste à l'utilisateur :
 - choisir la direction ;
 - dire si le rôle Lecteur entre maintenant ;
 - essayer le geste sur son vrai serveur d’équipe avant la bêta qui le porte.
+
+## 7. Ce qui est fait (direction C)
+
+L'utilisateur a choisi C, avec la tuile de A. Le lot TU-1 à TU-8 est versé sur `release/2.3`.
+
+| Voulu (§ 1)                                       | Livré                                                                                                                                                                                                                                                                                                  |
+| ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Partager en un geste, administrateur              | Le bouton « Partager » de la barre de titre et sa bulle : ce qui part et ce qui reste, « Voir le détail » (les quatre étapes, l'adresse lue de l'`origin` ou un autre remote, ce qui est versé, l'accès), l'avancement, « Reprendre le partage », les deux suites rendues et jamais faites (TU-1, TU-4). |
+| L'état du projet visible                          | Le bouton dit « Acme » et les visages ; la plaque de l'équipe au coin de la tuile du projet (TU-4).                                                                                                                                                                                                    |
+| Proposer, membre                                  | « Proposer à Acme » dans la bulle d'un membre, puis « Proposé · en attente », « Accepté · le partage suit » ou « Refusé : raison » ; chez les administrateurs, « À toi » avec « Accepter », « Restreindre l'accès… », « Refuser » ; le poste du membre partage seul une fois accepté (TU-3, TU-8).          |
+| L'équipe hors d'« Avancé »                        | La tuile de l'équipe dans la barre des projets, avec sa pastille, ouvre la fenêtre de l'équipe à onglets : Membres, Projets, Réglages en mots, Administration. « Avancé » ne parle plus de l'équipe (TU-5).                                                                                             |
+| Les membres, leurs appareils, leurs rôles         | Membres : chaque personne, ses appareils et leur dernier passage, son rôle changeable par un administrateur ; le dernier administrateur garde le sien (TU-2, TU-5).                                                                                                                                    |
+| Inviter                                           | « Inviter dans Acme » (bulle d'un projet partagé) et « Inviter… » (Membres) : rôle, projets, durée, « Copier le lien », les six mots en grand ; la demande d'entrée dans Membres et dans « À toi », « Faire entrer » (TU-6).                                                                            |
+| Des textes courts                                 | Les textes de l'équipe relus en français et en anglais (TU-7).                                                                                                                                                                                                                                         |
+| La doc                                            | `team/join` et `team/install` du site (fr, en) suivent ce parcours ; quatre captures faites par l'e2e (`tests/site-shots/team.spec.ts`) contre un serveur d'équipe de test, à 1440 et 1024, claires et sombres (TU-8).                                                                                   |
+
+**Ce qui reste :**
+
+- **Le rôle Lecteur** : non demandé. L'invitation propose Membre et Administrateur ; le poste n'a pas ce rôle (`admin`, `member`, `recovery`, `service`), ni le serveur.
+- **L'éditeur des réglages clé par clé** : l'onglet Réglages les lit en mots, mais « Modifier… » les fait encore écrire en YAML.
+- **L'essai sur un vrai serveur d'équipe**, par l'utilisateur, avant la bêta qui porte le lot.

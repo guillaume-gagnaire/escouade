@@ -52,5 +52,6 @@ export const sharePreview = (over: Partial<SharePreview> = {}): SharePreview => 
   shared: false,
   blocks: [],
   resume: null,
+  proposal: null,
   ...over,
 });

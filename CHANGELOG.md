@@ -6,6 +6,9 @@ Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. 
 
 ## [Non publié]
 
+- Serveur d’équipe : un membre propose son projet à l’équipe depuis la bulle « Partager » (« Proposer à » et le nom de l’équipe) ; la bulle dit ensuite si la proposition attend, est acceptée ou refusée, avec la raison.
+- La documentation de l’équipe suit le parcours de la 2.3 : partager, proposer, la fenêtre de l’équipe et sa tuile, inviter, avec des captures de l’app en clair et en sombre.
+
 ## [2.3.0-beta.10] — 2026-12-06
 
 - Après un plantage, une coupure de courant ou un arrêt forcé d’Escouade, chaque agent qui travaillait reprend seul au lancement, un à la fois, sur sa session, l’Overseer compris : il apprend ce qui tournait en fond et la question perdue. Une annonce dit l’arrêt et qui a repris, avec « Reprendre » quand rien n’est reparti seul (réglage éteint, plantages en boucle) ; un serveur fait de même.

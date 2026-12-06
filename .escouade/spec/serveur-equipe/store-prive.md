@@ -32,7 +32,7 @@ Joués deux fois : par le client de l'équipe à la lecture de son flux, puis pa
 
 ## La publication, contrôlée par un client
 
-- **Qui propose** : n'importe quel membre, depuis la fenêtre des équipes, « Plugins » › « Publier un plugin » (un dossier, une étiquette). Son poste joue les contrôles du store public :
+- **Qui propose** : n'importe quel membre, depuis la fenêtre de l'équipe, Réglages › « Plugins de l'équipe » › « Publier un plugin » (un dossier, une étiquette). Son poste joue les contrôles du store public :
   - l'archive saine : pas de lien, pas de `..`, pas de chemin absolu, 50 Mo au plus (200 Mo décompressée), ni sous-module ni pointeur Git LFS ;
   - le manifeste et ce que dit `escouade-plugin validate`, pour la main de n'importe qui ;
   - la version égale à l'étiquette (`v1.2.0` ou `1.2.0`) et plus grande que la dernière publiée par l'équipe ;

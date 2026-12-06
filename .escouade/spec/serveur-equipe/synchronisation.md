@@ -68,8 +68,8 @@ Dans tous ces cas, l'appareil s'arrête et le dit, comme pour la fourche : « Le
 - **Un instantané qui ne s'ouvre pas est écarté**, sans alarme qui arrête l'équipe. C'est un instantané fait d'octets de personne, scellé à une époque que l'équipe n'a jamais atteinte (une fois l'équipe relue), ou dont l'état oublie ce que l'appareil a lu. L'appareil :
   - le signale au serveur, qui garde alors le journal et prévient les administrateurs ;
   - ne le reprend plus, et lit l'instantané d'avant, ou le journal tant qu'il est là ;
-  - note une alerte, montrée dans la carte de l'équipe : le projet, le numéro, l'appareil qui l'a posé (et le rôle de son membre), et quand.
-- **Les administrateurs** voient dans la carte de l'équipe chaque instantané qu'un appareil a signalé, avec l'appareil qui l'a posé. Ils le retirent du serveur par « Retirer l'instantané » : l'instantané d'avant et le journal reprennent sa place sur tous les appareils. Le serveur refuse de retirer celui sur lequel le flux a déjà été élagué, puisque ses opérations sont parties. Un membre masque l'alerte (« Masquer »).
+  - note une alerte, montrée en tête de Membres, dans la fenêtre de l'équipe : le projet, le numéro, l'appareil qui l'a posé (et le rôle de son membre), et quand.
+- **Les administrateurs** voient en tête de Membres chaque instantané qu'un appareil a signalé, avec l'appareil qui l'a posé. Ils le retirent du serveur par « Retirer l'instantané » : l'instantané d'avant et le journal reprennent sa place sur tous les appareils. Le serveur refuse de retirer celui sur lequel le flux a déjà été élagué, puisque ses opérations sont parties. Un membre masque l'alerte (« Masquer »).
 
 ## La rotation
 

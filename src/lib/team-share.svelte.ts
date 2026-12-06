@@ -70,6 +70,20 @@ export interface SharePreview {
   shared: boolean;
   blocks: Block[];
   resume: ShareState | null;
+  /** This member's proposal of the project to the team (TU-3): waiting, accepted, or refused with its reason. */
+  proposal: MyProposal | null;
+}
+
+/** A member's proposal of a project (TU-3, `src-tauri/src/teampropose.rs`), kept on their device. */
+export interface MyProposal {
+  team: string;
+  id: string;
+  name: string;
+  choice: ShareChoice;
+  state: 'pending' | 'accepted' | 'refused';
+  /** Why it was refused (may be empty). */
+  reason: string;
+  at: number;
 }
 
 /** `.escouade.yml` to commit, with its diff. */
@@ -107,6 +121,9 @@ export const teamShareApi = {
   share: (project: string, team: string, choice: ShareChoice | null) => invoke<ShareDone>('team_share', { project, team, choice }),
   resume: (project: string) => invoke<ShareDone>('team_share_resume', { project }),
   followUps: (project: string) => invoke<FollowUps>('team_share_follow_ups', { project }),
+  /** « Proposer à … » (TU-3): a member's proposal; nothing else goes before an administrator answers. */
+  propose: (project: string, team: string, choice: ShareChoice | null) =>
+    invoke<MyProposal>('team_share_propose', { project, team, choice }),
 };
 
 /** The teams this device is in, that it can share with or propose to. */
@@ -236,6 +253,19 @@ export function choiceOf(p: SharePreview, take: { tickets: boolean; docs: boolea
 /** The usable addresses of the main repository, for the choice between its remotes. */
 export function addresses(p: SharePreview): RemoteView[] {
   return (p.repos[0]?.remotes ?? []).filter((r) => r.usable);
+}
+
+/** A member can propose the project (TU-3): only the rule « an administrator shares » stops them, the project is not in the
+ *  list yet, and no proposal of theirs waits or was accepted. */
+export function canPropose(p: SharePreview): boolean {
+  const stopping = p.blocks.filter((b) => b.stops);
+  return (
+    !p.admin &&
+    !p.listed &&
+    stopping.length > 0 &&
+    stopping.every((b) => b.kind === 'member') &&
+    (!p.proposal || p.proposal.state === 'refused')
+  );
 }
 
 /** The first block that stops the gesture, if any. */

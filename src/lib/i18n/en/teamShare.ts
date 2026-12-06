@@ -85,6 +85,14 @@ export default defineZone('teamShare', {
     copied: 'Command copied: {command}',
     invite: 'Invite to {team}',
   },
+  propose: {
+    button: 'Propose to {team}',
+    what: 'Nothing goes before an administrator answers.',
+    pending: 'Proposed to {team} · waiting',
+    accepted: 'Accepted by {team} · sharing follows',
+    refused: 'Refused by {team}',
+    refusedWhy: 'Refused by {team}: {reason}',
+  },
   tile: {
     plate: 'shared with {team}',
     tip: 'Shared with {team}',

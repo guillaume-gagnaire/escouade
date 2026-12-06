@@ -41,7 +41,7 @@ Ton poste calcule ce que dépensent tes agents sur les projets de l’équipe, e
 
 - **Chiffrés pour les seuls administrateurs**, par une clé à eux, à part : le serveur d’équipe ne voit pas les coûts, et les autres membres ne lisent pas les tiens. Un administrateur qui part ne lit rien de ce qui part après.
 - **Par projet**, d’office : tes totaux partent sans ton nom, et les administrateurs voient chaque projet, jamais une personne. L’équipe peut passer **par membre** : Escouade te le dit à ta prochaine ouverture (« Ton équipe voit tes totaux par jour »), et tes totaux ne portent ton nom qu’une fois l’écran lu. Le serveur, lui, sait toujours quel appareil écrit, comme pour tout le reste.
-- **Tu vois ce qui remonte de toi** dans la fenêtre des équipes, « Coûts » : tes totaux par jour, le grain de l’équipe en une phrase, le dernier envoi tel quel, et ce qui attend d’être envoyé (hors ligne, les totaux attendent sur ton poste).
+- **Tu vois ce qui remonte de toi** dans la fenêtre de l’équipe, Réglages › « Tes coûts » : tes totaux par jour, le grain de l’équipe en une phrase, le dernier envoi tel quel, et ce qui attend d’être envoyé (hors ligne, les totaux attendent sur ton poste).
 - Un compte Claude Max ou ChatGPT Pro n’a pas de coût par tour : ce qui part est un **équivalent en API**, marqué comme tel.
 - Les budgets de l’équipe sont dans son fichier de réglages : ton poste les pèse avant un lancement (« Le projet api a dépensé 92 % de son budget du mois »).
 
@@ -62,15 +62,15 @@ Dans `~/.escouade/teams/` :
 - dans ce dossier, la copie de chaque projet de l’équipe que suit ce poste (`projects/<projet>.sqlite3`), lisible hors ligne. Elle n’est pas chiffrée, comme le Kanban local d’aujourd’hui : le chiffrement de ton disque la protège ;
 - `logos/` : les logos des projets de l’équipe.
 
-Les clés de tes appareils sont dans le trousseau du système (le gestionnaire d’identifiants de Windows, le trousseau de macOS). Sous Linux, où Escouade n’a pas de trousseau, elles vont dans un fichier lisible de toi seul, et la carte de l’équipe le dit.
+Les clés de tes appareils sont dans le trousseau du système (le gestionnaire d’identifiants de Windows, le trousseau de macOS). Sous Linux, où Escouade n’a pas de trousseau, elles vont dans un fichier lisible de toi seul, et Membres, dans la fenêtre de l’équipe, le dit.
 
 ## Qui peut lire quoi
 
 - **Les membres de l’équipe** lisent ce qui est à l’équipe, et les projets auxquels ils ont accès.
 - **Le serveur et son hébergeur** ne lisent rien du contenu ; ils voient l’activité.
-- **L’organisation**, si l’équipe a une clé de séquestre, peut tout lire. Chaque membre le voit sur la carte de l’équipe : « Cette équipe a une clé de séquestre : l’organisation peut lire son contenu. »
+- **L’organisation**, si l’équipe a une clé de séquestre, peut tout lire. Chaque membre le voit en tête de Membres, dans la fenêtre de l’équipe : « Cette équipe a une clé de séquestre : l’organisation peut lire son contenu. »
 - **Un membre parti** ne lit plus rien de ce qui s’écrit après son départ, mais garde ce qu’il a déjà lu.
 
 ## Partir d’une équipe
 
-Sur la carte de l’équipe, « Retirer de cet appareil » efface de ce poste son état et ses clés, après confirmation. Ce que tu as écrit dans l’équipe y reste : c’est à l’équipe. Un administrateur retire ensuite ton appareil du groupe.
+Dans Membres, « Retirer de cet appareil » efface de ce poste son état et ses clés, après confirmation. Ce que tu as écrit dans l’équipe y reste : c’est à l’équipe. Un administrateur retire ensuite ton appareil du groupe.

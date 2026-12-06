@@ -163,13 +163,14 @@ describe('« Partager » in the title bar (TU-4)', () => {
     });
   });
 
-  it('says what stops it, with its reason, and a member gets no button (the proposal is TU-3’s)', async () => {
+  it('says what stops it, with its reason, and no button when a member cannot propose either', async () => {
     fakeBackend({
       team_share_preview: () =>
         sharePreview({
           admin: false,
           blocks: [
             { kind: 'member', reason: 'Seul un administrateur de Acme partage un projet.', stops: true },
+            { kind: 'private', reason: 'Projet privé : il ne quitte pas ce poste.', stops: true },
             { kind: 'docsInRepo', reason: 'Acme garde ses docs dans le dépôt : elles ne partent pas, le reste oui.', stops: false },
           ],
         }),
@@ -179,9 +180,114 @@ describe('« Partager » in the title bar (TU-4)', () => {
     await open();
     const blocks = await screen.findByRole('list', { name: 'Ce qui bloque' });
     expect(blocks).toHaveTextContent('Seul un administrateur de Acme partage un projet.');
+    expect(blocks).toHaveTextContent('Projet privé : il ne quitte pas ce poste.');
     expect(blocks).toHaveTextContent('Acme garde ses docs dans le dépôt');
     expect(screen.queryByRole('button', { name: 'Partager avec Acme' })).toBeNull();
     expect(screen.queryByRole('button', { name: /Proposer/ })).toBeNull();
+  });
+
+  const MEMBER = [{ kind: 'member' as const, reason: 'Seul un administrateur de Globex partage un projet.', stops: true }];
+  const mine = (state: 'pending' | 'accepted' | 'refused', reason = '') => ({
+    team: ACME,
+    id: 'pp'.repeat(16),
+    name: 'facturation',
+    choice: { address: null, files: true, tickets: ['l1'], docs: true },
+    state,
+    reason,
+    at: 1,
+  });
+
+  it('a member proposes the project to the team, by its name: nothing else goes, and the bubble says it waits', async () => {
+    const b = fakeBackend({
+      team_share_preview: () => sharePreview({ teamName: 'Globex', admin: false, blocks: MEMBER }),
+      team_share_propose: () => mine('pending'),
+    });
+    setUp(FACT, [team({ role: 'member', name: 'Globex' })]);
+    render(ShareButton, { project: FACT });
+    await open();
+    const bubble = await screen.findByRole('dialog', { name: 'Partager facturation' });
+    const go = await within(bubble).findByRole('button', { name: 'Proposer à Globex' });
+    // The rule is said by the button: no « Ce qui bloque » for it.
+    expect(within(bubble).queryByRole('list', { name: 'Ce qui bloque' })).toBeNull();
+    expect(within(bubble).queryByRole('button', { name: 'Partager avec Globex' })).toBeNull();
+    await userEvent.click(go);
+    await waitFor(() => expect(b.called('team_share_propose')).toHaveLength(1));
+    expect(b.called('team_share_propose')[0].args).toEqual({
+      project: 'p1',
+      team: ACME,
+      choice: { address: 'git@github.com:acme/facturation.git', files: true, tickets: ['l1'], docs: true },
+    });
+    expect(b.called('team_share')).toHaveLength(0);
+    expect(await within(bubble).findByTestId('share-proposal')).toHaveTextContent('Proposé à Globex · en attente');
+    expect(within(bubble).queryByRole('button', { name: 'Proposer à Globex' })).toBeNull();
+  });
+
+  it('a member proposes from the detail too, what they unticked left out; « Rien ne part avant la réponse d’un administrateur. »', async () => {
+    const b = fakeBackend({
+      team_share_preview: () => sharePreview({ admin: false, blocks: MEMBER }),
+      team_share_propose: () => mine('pending'),
+    });
+    setUp(FACT, [team({ role: 'member' })]);
+    render(ShareButton, { project: FACT });
+    await open();
+    await userEvent.click(await screen.findByTestId('share-detail'));
+    const detail = screen.getByRole('dialog', { name: 'Partager facturation : le détail' });
+    expect(detail).toHaveTextContent('Rien ne part avant la réponse d’un administrateur.');
+    expect(within(detail).queryByTestId('share-submit')).toBeNull();
+    await userEvent.click(within(detail).getByRole('checkbox', { name: /^Les docs/ }));
+    await userEvent.click(within(detail).getByRole('button', { name: 'Proposer à Acme' }));
+    await waitFor(() => expect(b.called('team_share_propose')).toHaveLength(1));
+    expect(b.called('team_share_propose')[0].args.choice).toMatchObject({ docs: false, files: true });
+    expect(await screen.findByTestId('share-proposal')).toHaveTextContent('Proposé à Acme · en attente');
+  });
+
+  it('says where the proposal is: accepted, or refused with its reason and proposed again', async () => {
+    let state = mine('accepted');
+    fakeBackend({
+      team_share_preview: () => sharePreview({ admin: false, blocks: MEMBER, proposal: state }),
+      team_share_propose: () => mine('pending'),
+    });
+    setUp(FACT, [team({ role: 'member' })]);
+    const { unmount } = render(ShareButton, { project: FACT });
+    await open();
+    expect(await screen.findByTestId('share-proposal')).toHaveTextContent('Accepté par Acme · le partage suit');
+    expect(screen.queryByRole('button', { name: 'Proposer à Acme' })).toBeNull();
+    unmount();
+
+    state = mine('refused', 'Pas avant la fin du trimestre.');
+    render(ShareButton, { project: FACT });
+    await open();
+    const said = await screen.findByTestId('share-proposal');
+    expect(said).toHaveTextContent('Refusé par Acme : Pas avant la fin du trimestre.');
+    await userEvent.click(screen.getByRole('button', { name: 'Proposer à Acme' }));
+    await waitFor(() => expect(screen.getByTestId('share-proposal')).toHaveTextContent('Proposé à Acme · en attente'));
+  });
+
+  it('says a proposal refused by the server, and keeps the button', async () => {
+    fakeBackend({
+      team_share_preview: () => sharePreview({ admin: false, blocks: MEMBER }),
+      team_share_propose: () => {
+        throw new Error('Serveur injoignable');
+      },
+    });
+    setUp(FACT, [team({ role: 'member' })]);
+    render(ShareButton, { project: FACT });
+    await open();
+    await userEvent.click(await screen.findByRole('button', { name: 'Proposer à Acme' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Serveur injoignable');
+    expect(screen.getByRole('button', { name: 'Proposer à Acme' })).toBeEnabled();
+  });
+
+  it('speaks English to a member', async () => {
+    setLang('en');
+    fakeBackend({
+      team_share_preview: () => sharePreview({ admin: false, blocks: MEMBER, proposal: mine('refused') }),
+    });
+    setUp(FACT, [team({ role: 'member' })]);
+    render(ShareButton, { project: FACT });
+    await open();
+    expect(await screen.findByTestId('share-proposal')).toHaveTextContent('Refused by Acme');
+    expect(screen.getByRole('button', { name: 'Propose to Acme' })).toBeEnabled();
   });
 
   it('ticks the four steps one by one, then says who has access and what is left to do', async () => {

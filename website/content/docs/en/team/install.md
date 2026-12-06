@@ -146,7 +146,8 @@ The S3 keys go in a file only root reads, named by `EnvironmentFile=` (the line 
 
 1. Run `init`: it prints a token, once. Keep it secret until it is used.
 2. The first administrator opens Escouade, “Join or create a team…” of the welcome screen (with projects: “Teams…” of the projects rail’s “+” button, or Help › “Discover”), then “Create a team”.
-3. They enter the server’s address, the token (“Creation token”) and a name. Escouade creates the team, then shows them its 24-word recovery key and the team’s six-word fingerprint (see [Join a team](team/join)).
+3. They enter the server’s address, the token (“Creation token”) and a name. Escouade creates the team, then shows them its 24-word recovery key and the team’s six-word fingerprint (see [Join a team](team/join)). The team’s tile comes into the projects rail.
+4. They share their projects, each with the “Share” button of its title bar, then invite the members: “Invite to Acme” in the bubble of a project shared with Acme, or “Invite…” in Members (see [Share a project](team/join#share-a-project) and [Invite](team/join#invite)).
 
 The token serves once. For another team on the same server, run `init` again.
 
@@ -210,7 +211,7 @@ If every administrator of a team loses their devices, its owner keeps the 24-wor
 escouade-team-server recovery-token --team <id> --data /var/lib/escouade-team-server
 ```
 
-The team’s id (32 hexadecimal digits) is shown in Escouade, when the team is created and on its card (“Team id”). The token enrolls one device as an administrator of the server; it gives no key: the 24 words give them. The holder types them in “Recover a team”, with the team’s six words from the same sheet, the server’s address and the token.
+The team’s id (32 hexadecimal digits) is shown in Escouade when the team is created (“Team id”). It is also the `id` of the `team` key in the `.escouade.yml` of a shared project. The token enrolls one device as an administrator of the server; it gives no key: the 24 words give them. The holder types them in “Recover a team”, with the team’s six words from the same sheet, the server’s address and the token.
 
 With Docker: `docker compose run --rm team-server recovery-token --team <id>`.
 
@@ -226,7 +227,7 @@ For a project’s stream: `--project <project id>` instead of `--stream team`; f
 
 - **A commit must be the last of its stream**: its epoch is free again, and the administrator can remove the member or change the keys. If several unreadable commits follow each other, remove them from the newest to the oldest.
 - **The audit** stays in the database (table `dropped_entries`): who, when, which stream, which number, the digest of the entry removed, never its content. `drop-entry --team <id> --list` reads it again. The server’s log keeps a single line of it, without any id.
-- **The devices see the hole** and read on; the administrators see it on the team’s card (“Entries the server’s operator removed”).
+- **The devices see the hole** and read on; the administrators see it at the top of Members, in the team’s window (“Entries the server’s operator removed”).
 
 > [!WARNING]
 > Only remove the entry that blocks. Removing a commit that devices read shows them a fork; removing a valid operation of a project makes the next ones of its device refused; removing an administrator’s entry (the list of projects, the enforced settings, the private store) erases it for everyone. The command neither reads an entry nor brings one back: the server only holds encrypted bytes.

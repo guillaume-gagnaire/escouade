@@ -6,6 +6,9 @@ To write an entry: one or two short sentences, for a human reader. What they can
 
 ## [Unreleased]
 
+- Team server: a member proposes their project to the team from the “Share” bubble (“Propose to” and the team’s name); the bubble then says whether the proposal waits, was accepted or refused, with the reason.
+- The team’s documentation follows the 2.3 journey: share, propose, the team’s window and its tile, invite, with screenshots of the app in light and dark.
+
 ## [2.3.0-beta.10] — 2026-12-06
 
 - After a crash, a power cut or a forced stop of Escouade, each agent that was working goes on by itself at launch, one at a time, on its session, the Overseer included: it’s told what ran in the background and the lost question. A notice tells of the stop and who went on, with “Resume” when nothing went on by itself (setting off, crash loop); a server does the same.

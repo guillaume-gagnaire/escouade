@@ -3,7 +3,8 @@
   // button of the title bar. Before the share: « Rien que toi », the team (a choice when there are several), « Partager
   // avec <équipe> » and the line of what goes and what stays; « Voir le détail » gives the whole preview of TU-1 (the four
   // steps, the address read from the remotes and the choice between them, what is poured, checked, and who has access).
-  // What stops the gesture is said with its reason: a member sees why, and no button (the proposal is TU-3's). While it
+  // What stops the gesture is said with its reason. A member gets « Proposer à <équipe> » instead (TU-3): nothing goes
+  // before an administrator answers in « À toi », and the bubble says where the proposal is. While it
   // runs, the four steps tick one by one; a stop shows « Reprendre le partage ». Shared: who has access, what is left to
   // the user (commit `.escouade.yml` with its diff before the eyes, take `.escouade/tickets/` out of the repository),
   // « Inviter dans <équipe> » (today's invitation) and « Ouvrir <équipe> ». `Échap` closes it, the focus back on the button.
@@ -13,6 +14,7 @@
   import { app } from '../../lib/state.svelte';
   import {
     addresses,
+    canPropose,
     choiceOf,
     defaultTeam,
     docsToPour,
@@ -117,7 +119,13 @@
   }
 
   const stops = $derived(preview ? stopper(preview) : null);
-  const blocks = $derived(preview?.blocks ?? []);
+  /** A member proposes (TU-3): the button, or where their proposal is. */
+  const proposable = $derived(!!preview && canPropose(preview));
+  const proposal = $derived(preview?.proposal && preview.proposal.team === preview.team ? preview.proposal : null);
+  const proposing = $derived(proposable || (!!proposal && proposal.state !== 'refused'));
+  let sending = $state(false);
+  /** What stops the gesture; the rule « an administrator shares » is said by the proposal instead. */
+  const blocks = $derived((preview?.blocks ?? []).filter((b) => !(proposing && b.kind === 'member')));
   const tickets = $derived(preview ? ticketsToPour(preview.pour) : { files: 0, locals: 0, total: 0 });
   const docs = $derived(preview ? docsToPour(preview.pour) : { pages: 0, decisions: 0, documents: 0, memories: 0 });
   const docsAny = $derived(docs.pages + docs.decisions + docs.documents + docs.memories > 0);
@@ -153,6 +161,25 @@
     if (!preview || !canShare) return;
     const choice = choiceOf(preview, { tickets: takeTickets, docs: takeDocs, address });
     await go(() => teamShareApi.share(project.id, preview!.team, choice), []);
+  }
+
+  async function propose() {
+    if (!preview || !proposable || sending) return;
+    sending = true;
+    failure = '';
+    try {
+      const mine = await teamShareApi.propose(
+        project.id,
+        preview.team,
+        choiceOf(preview, { tickets: takeTickets, docs: takeDocs, address }),
+      );
+      preview = { ...preview, proposal: mine };
+      view = 'entry';
+    } catch (e) {
+      failure = errorText(e);
+    } finally {
+      sending = false;
+    }
   }
 
   async function resume() {
@@ -253,6 +280,29 @@
   {/if}
 {/snippet}
 
+{#snippet proposalLine()}
+  {#if proposal}
+    <p class="said" class:ko={proposal.state === 'refused'} role="status" data-testid="share-proposal" data-state={proposal.state}>
+      <Icon name={proposal.state === 'refused' ? 'warn' : proposal.state === 'accepted' ? 'check' : 'clock'} size={13} />
+      <span
+        >{proposal.state === 'pending'
+          ? t('teamShare.propose.pending', { team: teamName })
+          : proposal.state === 'accepted'
+            ? t('teamShare.propose.accepted', { team: teamName })
+            : proposal.reason
+              ? t('teamShare.propose.refusedWhy', { team: teamName, reason: proposal.reason })
+              : t('teamShare.propose.refused', { team: teamName })}</span
+      >
+    </p>
+  {/if}
+{/snippet}
+
+{#snippet proposeButton(testid: string)}
+  <button class="btn primary" onclick={propose} disabled={sending} data-testid={testid}
+    >{t('teamShare.propose.button', { team: teamName })}</button
+  >
+{/snippet}
+
 {#snippet resumeBand()}
   {#if preview?.resume?.stopped}
     <p class="band" role="status" data-testid="share-resume-band">
@@ -307,9 +357,12 @@
         <button class="btn primary" onclick={resume} data-testid="share-resume">{t('teamShare.progress.resume')}</button>
       {:else if canShare}
         <button class="btn primary" onclick={share} data-testid="share-go">{t('teamShare.bubble.shareWith', { team: teamName })}</button>
+      {:else if proposable}
+        {@render proposeButton('share-propose')}
       {/if}
     </div>
     {@render resumeBand()}
+    {@render proposalLine()}
     <div class="oneline">
       <b><Icon name="up" size={12} />{t('teamShare.bubble.goes', { team: teamName })}</b><span>{t('teamShare.bubble.goesWhat')}</span>
       <b><Icon name="lock" size={12} />{t('teamShare.bubble.stays')}</b><span>{t('teamShare.bubble.staysWhat')}</span>
@@ -394,14 +447,18 @@
       <Faces faces={faces.slice(0, 5)} more={Math.max(0, members - Math.min(5, faces.length))} size={20} ring="var(--panel)" />
     </div>
     {@render resumeBand()}
+    {@render proposalLine()}
     {@render blockList()}
     <div class="acts">
-      <span class="hint"><Icon name="info" size={12} />{t('teamShare.detail.nothingLeaves')}</span>
+      <span class="hint"><Icon name="info" size={12} />{proposing ? t('teamShare.propose.what') : t('teamShare.detail.nothingLeaves')}</span
+      >
       <span class="sp"></span>
       {#if resumable}
         <button class="btn primary" onclick={resume} data-testid="share-resume">{t('teamShare.progress.resume')}</button>
       {:else if canShare}
         <button class="btn primary" onclick={share} data-testid="share-submit">{t('teamShare.detail.share')}</button>
+      {:else if proposable}
+        {@render proposeButton('share-propose-submit')}
       {/if}
     </div>
   {:else if view === 'progress'}
@@ -661,6 +718,7 @@
     transform: translateY(2px);
   }
   .band,
+  .said,
   .err {
     display: flex;
     align-items: baseline;
@@ -674,6 +732,11 @@
     color: var(--warn-ink);
     font-size: 12px;
   }
+  .said {
+    background: oklch(from var(--brand) l c h / 0.1);
+    color: var(--teal-ink);
+  }
+  .said.ko,
   .err {
     background: oklch(from var(--del) l c h / 0.1);
     color: var(--del);

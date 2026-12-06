@@ -55,7 +55,7 @@ Un envoi refusé ne compte pas : le résumé du mois ne bouge pas, et l'appareil
 
 ## Le tableau (Équipe › Coûts)
 
-- Dans la fenêtre des équipes, bouton « Coûts » de chaque équipe (Réglages › Équipe est TS-4).
+- Dans la fenêtre de l'équipe : Administration › « Coûts » pour les administrateurs, Réglages › « Tes coûts » pour chaque membre (TU-5).
 - **Un administrateur** voit les totaux de tous les postes ; **un membre** voit les siens et « Le mois de l'équipe » : le total de chaque projet et de l'équipe, que l'appareil d'un administrateur publie (scellé sous la clé de l'équipe, jamais un membre dedans).
 - **Regrouper** : par membre (seulement quand l'équipe l'a choisi, pour un administrateur), par projet, par ticket, par harness et modèle. Colonnes : tokens, coût, plus haut quota. Les lignes de ce poste sont marquées.
 - **La période** : la semaine (depuis lundi), le mois (depuis le 1er), ou une période choisie (du, au).

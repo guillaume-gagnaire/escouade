@@ -62,15 +62,15 @@ In `~/.escouade/teams/`:
 - in that folder, the copy of each team project this machine follows (`projects/<project>.sqlite3`), readable offline. It is not encrypted, like today’s local Kanban: your disk encryption protects it;
 - `logos/`: the logos of the team’s projects.
 
-Your devices’ keys are in the system keychain (the Windows Credential Manager, the macOS keychain). On Linux, where Escouade has no keychain, they go in a file only you can read, and the team’s card says so.
+Your devices’ keys are in the system keychain (the Windows Credential Manager, the macOS keychain). On Linux, where Escouade has no keychain, they go in a file only you can read, and Members, in the team’s window, says so.
 
 ## Who can read what
 
 - **The team’s members** read what belongs to the team, and the projects they have access to.
 - **The server and its host** read none of the content; they see the activity.
-- **The organization**, if the team has an escrow key, can read everything. Every member sees it on the team’s card.
+- **The organization**, if the team has an escrow key, can read everything. Every member sees it at the top of Members, in the team’s window.
 - **A departed member** no longer reads anything written after they left, but keeps what they already read.
 
 ## Leaving a team
 
-On the team’s card, “Remove from this device” erases its state and keys from this machine, after confirmation. What you wrote in the team stays there: it belongs to the team. An administrator then removes your device from the group.
+In Members, “Remove from this device” erases its state and keys from this machine, after confirmation. What you wrote in the team stays there: it belongs to the team. An administrator then removes your device from the group.

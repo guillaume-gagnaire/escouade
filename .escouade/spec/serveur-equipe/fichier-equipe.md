@@ -89,7 +89,7 @@ Une liste écrite dans l'app (`escouade-team::settings::never`), que l'équipe n
 
 ## Ce que voit le membre
 
-L'écran est dans la fenêtre des équipes, bouton « Réglages de l'équipe » de chaque équipe (Réglages › Équipe est TS-4).
+L'onglet Réglages de la fenêtre de l'équipe les dit en mots, une ligne par réglage (TU-5) ; « Historique » et, pour un administrateur, « Modifier… » ouvrent cet écran à sa place.
 
 - **La bande**, sur toute la largeur de la fenêtre : « L'équipe Acme a changé 2 réglages · Claire Martin, il y a 5 min · Voir », tant que le membre n'a pas vu la version en vigueur ; et « Acme demande ton accord pour 1 réglage » tant qu'une clé sensible ou une commande proposée attend. « Voir » ouvre l'écran et marque la version vue.
 - **La version en vigueur** : son numéro, qui l'a signée et quand, ses signatures, ce que l'auteur dit du changement, la règle du quorum.

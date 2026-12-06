@@ -1,8 +1,8 @@
 ---
 title: "Les projets de l'équipe"
 subject: "serveur-equipe"
-sources: ["docs/TEAM-SERVER.md §5, §2.2, §2.6, §2.7, §3.8, §14, §16 (TS-8, TS-7, TS-18)","docs/TEAM-UX.md §1, §5 (TU-1, TU-3)","crates/escouade-team/src/catalog.rs, crates/escouade-team/src/proposals.rs, crates/escouade-team/src/fuzzing/catalog.rs","src-tauri/src/team_projects.rs, src-tauri/src/teams_catalog.rs, src-tauri/src/teamjoin.rs, src-tauri/src/teamshare.rs, src-tauri/src/teampropose.rs","src/components/inbox/TeamProjectAsk.svelte","src/components/team/TeamProjects.svelte, src/components/team/TeamClone.svelte, src/lib/team-projects.ts"]
-tickets: ["ESC-480","ESC-493","ESC-519","ESC-60","ESC-62"]
+sources: ["docs/TEAM-SERVER.md §5, §2.2, §2.6, §2.7, §3.8, §14, §16 (TS-8, TS-7, TS-18)","docs/TEAM-UX.md §1, §5, §7 (TU-1, TU-3, TU-4, TU-5, TU-8)","crates/escouade-team/src/catalog.rs, crates/escouade-team/src/proposals.rs, crates/escouade-team/src/fuzzing/catalog.rs","src-tauri/src/team_projects.rs, src-tauri/src/teams_catalog.rs, src-tauri/src/teamjoin.rs, src-tauri/src/teamshare.rs, src-tauri/src/teampropose.rs","src/components/inbox/TeamProjectAsk.svelte","src/components/team/ShareButton.svelte, src/components/team/ShareBubble.svelte, src/lib/team-share.svelte.ts","src/components/team/TeamProjects.svelte, src/components/team/TeamClone.svelte, src/lib/team-projects.ts"]
+tickets: ["ESC-480","ESC-493","ESC-519","ESC-60","ESC-62","ESC-63","ESC-64","ESC-67"]
 decisions: [186,194,199]
 compared: null
 ---
@@ -37,7 +37,7 @@ La liste des projets d'une équipe, **chiffrée par la clé d'équipe** : le ser
 
 ## « Projets de l'équipe »
 
-Un bouton de chaque équipe dans la fenêtre des équipes (la barre des projets par espace viendra avec les espaces d'Escouade à distance).
+L'onglet Projets de la fenêtre de l'équipe, qu'ouvre la tuile de l'équipe dans la barre des projets (TU-5). Il finit par « Pour partager un de tes projets : le bouton « Partager » de sa barre de titre. » et donne l'Overseer de l'équipe.
 
 - **Sur ce poste** : les projets de la liste dont un dépôt est déjà cloné ici, avec « Rattacher à l'équipe » tant qu'il n'est pas un projet de l'équipe, puis « Projet de l'équipe » ; « Ouvrir ». Un projet d'une autre équipe le dit.
 - **À cloner** : les autres, chacun avec ses adresses entières, sa branche, qui y a accès, et « Cloner ».
@@ -64,7 +64,14 @@ Un bouton de chaque équipe dans la fenêtre des équipes (la barre des projets 
 
 ## Partager un projet en un geste
 
-Le cœur fait d'un projet du poste un projet de l'équipe en un geste, après un seul aperçu (TU-1, `docs/TEAM-UX.md`). Le bouton « Partager » de la fenêtre viendra avec TU-4.
+Le cœur fait d'un projet du poste un projet de l'équipe en un geste, après un seul aperçu (TU-1, `docs/TEAM-UX.md`). Dans la fenêtre, c'est le bouton « Partager » de la barre de titre, pour le projet ouvert (TU-4).
+
+- **Le bouton** se lit du seul état du poste, sans appel au serveur : absent sur un poste d'aucune équipe ; « Partager » pour un projet du poste ; une fois partagé, le nom de l'équipe et les visages des membres (ceux que nomment ses tickets, toi d'abord, les autres comptés). La tuile du projet porte alors la plaque de l'équipe. À 1024, les boutons qui le suivent ne gardent que leur icône.
+- **Sa bulle**, avant le partage : « Rien que toi · pour l'instant », l'équipe (un choix si le poste est dans plusieurs), « Partager avec Acme » pour un administrateur, et la ligne « Part chez Acme : les tickets, la spec, les décisions, les documents et la mémoire, chiffrés sur ce poste. Reste ici : le code (il reste dans Git), les conversations, les comptes, les pièces jointes. » Ce qui bloque est listé avec sa raison.
+- **« Voir le détail »** : les quatre étapes, l'adresse lue (un choix entre les remotes s'il y en a plusieurs), ce qui est versé, coché (les tickets, les docs), qui y a accès, et « Rien ne part avant « Partager ». »
+- **Pendant le geste**, les quatre étapes se cochent une à une ; un arrêt dit « Arrêté à « <étape> » : <erreur> » et offre « Reprendre le partage ». Un arrêt d'une autre session est dit par une bande dans la bulle, avec le même bouton.
+- **Une fois partagé** : qui y a accès, ce qu'il reste (`.escouade.yml` avec « Voir le diff » et « Commiter… », qui ouvre le commit de l'app ; `.escouade/tickets/` figé, avec « Copier git rm -r -- .escouade/tickets »), « Inviter dans Acme » pour un administrateur et « Ouvrir Acme ». `Échap` ferme la bulle (le détail revient d'abord à la bulle), le focus revient au bouton.
+
 
 - **L'aperçu** (`team_share_preview`) :
   - l'adresse du dépôt, **lue de l'`origin`** ; sans `origin` en https ou ssh, le premier remote qui l'est. Chaque remote est montré, avec ce qui le rend utilisable ou non (un chemin local, un `file://` ne l'est pas). On en choisit un autre dans l'aperçu ; jamais une adresse tapée : celle choisie doit être celle d'un remote du dépôt ;
@@ -81,7 +88,11 @@ Le cœur fait d'un projet du poste un projet de l'équipe en un geste, après un
 
 ## Un membre propose un projet entier
 
-Un membre propose un projet du poste à l'équipe ; un administrateur l'accepte ou le refuse dans « À toi » ; acceptée, le poste du membre le partage seul (TU-3, `docs/TEAM-UX.md` §1). Le bouton « Proposer à Acme » de la fenêtre viendra avec TU-4.
+Un membre propose un projet du poste à l'équipe ; un administrateur l'accepte ou le refuse dans « À toi » ; acceptée, le poste du membre le partage seul (TU-3, `docs/TEAM-UX.md` §1).
+
+- **Dans la fenêtre** (TU-8), la bulle « Partager » d'un membre dit « Proposer à Acme » à la place de « Partager avec Acme », dans la bulle comme dans le détail, quand seule la règle « un administrateur partage » arrête le geste et que la liste ne tient pas le projet. Cette règle n'est alors pas listée dans ce qui bloque ; le détail dit « Rien ne part avant la réponse d'un administrateur. » La proposition prend ce que le détail coche.
+- La bulle dit ensuite où elle en est : « Proposé à Acme · en attente », « Accepté par Acme · le partage suit », « Refusé par Acme : <raison> » (ou « Refusé par Acme »). Refusée, « Proposer à Acme » revient. Une erreur du serveur est dite, et le bouton reste.
+
 
 - **La proposition** (`team_share_propose`) est une entrée du flux des propositions de l'équipe, scellée sous la clé d'équipe et signée par l'appareil du membre, comme la proposition d'un Kanban. Elle porte :
   - le nom du projet et l'adresse de ses dépôts, lue de leurs remotes comme pour le partage (l'`origin`, ou un autre remote choisi ; jamais une adresse tapée) ;
