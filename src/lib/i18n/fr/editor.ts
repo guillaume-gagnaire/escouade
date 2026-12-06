@@ -98,10 +98,32 @@ export default {
     blockRefused: 'Bloc de {file} défait, la note part à l’agent.',
     fileRefused: '{file} remis à son début du tour, la note part à l’agent.',
     refuseFile: 'Refuser le fichier…',
+    folded: { one: '{n} ligne ajoutée', other: '{n} lignes ajoutées' },
+    unfold: 'Déplier',
     refuseFileTitle: 'Refuser {file} : il revient à son contenu du début du tour',
     refuseNewTitle: 'Refuser {file} : ce nouveau fichier est supprimé',
   },
 
+  /** Les limites de la relecture en direct (LR-6, ESC-58, § 5): the files of the turn the follow lists without opening them. */
+  aside: {
+    title: { one: '{n} fichier non suivi', other: '{n} fichiers non suivis' },
+    tooLarge: 'Trop gros pour le suivre en direct',
+    compare: 'Comparer',
+    generated: 'Généré · relu d’office',
+    image: 'Image',
+    beforeAfter: 'Avant / après',
+    binary: 'Binaire · {size}',
+    refused: 'Refusé, remis à son début du tour',
+    refuse: 'Refuser le fichier…',
+    reasonPlaceholder: 'Pourquoi ? Facultatif, l’agent le lira.',
+    send: 'Refuser et le lui dire',
+    cancel: 'Laisser',
+    before: 'Avant',
+    after: 'Après',
+    none: 'Pas là',
+    close: 'Fermer',
+    imagesOf: '{file}, avant et après le tour',
+  },
   /** La relecture du tour (LR-5, ESC-57): the view « Relecture du tour » of VS Code's side bar, the floating bar. */
   turnList: {
     title: 'Relecture du tour',

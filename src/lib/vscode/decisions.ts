@@ -15,6 +15,7 @@ import * as vscode from 'vscode';
 import { t } from '../i18n';
 import { IS_MAC, keyLabel } from '../platform';
 import { reviewing } from '../reviewing.svelte';
+import { fInt } from '../format';
 import type { ReviewBlock, ReviewFile } from '../types';
 import { TURN_SCHEME, turnOf } from './turn';
 
@@ -63,6 +64,15 @@ const laid = new Map<DiffEditor, Laid>();
 const forms = new Map<string, { block: string; text: string; hash: string | null; reveal?: boolean }>();
 
 const keyOf = (agent: string, path: string) => `${agent}\n${path}`;
+
+/** LR-6 (§ 5): a block of more lines than this is folded, « 612 lignes ajoutées · Déplier ». */
+export const FOLD_LINES = 400;
+/** The blocks unfolded, by `<agent>\n<path>\n<block>`. */
+const unfolded = new Set<string>();
+const folded = (agent: string, path: string, b: ReviewBlock) =>
+  b.state !== 'refused' && b.newLines > FOLD_LINES && !unfolded.has(`${keyOf(agent, path)}\n${b.id}`);
+/** What hides the lines of the folded blocks (a source of its own: the diff editor's hidden regions stay its own). */
+const FOLD_SOURCE = {};
 
 /** The decisions laid in every diff of a turn, from the workbench's start on. */
 export async function followDecisions() {
@@ -166,7 +176,18 @@ function draw(d: DiffEditor) {
   }
   clear(d, l);
   const f = reviewing.fileOf(at.agent, at.path);
-  if (!f || f.mark || f.state === 'outside' || !f.blocks.length) return;
+  const fold = d.getModifiedEditor() as CodeEditor & { setHiddenAreas?(r: unknown[], source?: unknown): void };
+  if (!f || f.mark || f.state === 'outside' || !f.blocks.length) {
+    fold.setHiddenAreas?.([], FOLD_SOURCE);
+    return;
+  }
+  // The blocks past 400 lines folded: their lines hidden under their bar.
+  fold.setHiddenAreas?.(
+    f.blocks
+      .filter((b) => folded(at.agent, at.path, b))
+      .map((b) => ({ startLineNumber: b.newStart, startColumn: 1, endLineNumber: b.newStart + b.newLines - 1, endColumn: 1 })),
+    FOLD_SOURCE,
+  );
   // Side by side, the start's side has a width; inline, none.
   const orig = d.getOriginalEditor() as CodeEditor & { getLayoutInfo?(): { width: number } };
   const sides = (orig.getLayoutInfo?.().width ?? 0) > 0;
@@ -250,8 +271,23 @@ function bar(agent: string, f: ReviewFile, b: ReviewBlock, n: number, total: num
   state.textContent =
     b.state === 'kept' ? t('editor.review.kept') : b.state === 'refused' ? t('editor.review.refused') : t('editor.review.toReview');
   el.append(state);
+  const fold = folded(agent, f.path, b);
+  if (fold) {
+    const lines = document.createElement('span');
+    lines.className = 'escouade-review-state';
+    lines.dataset.testid = 'review-folded';
+    lines.textContent = t('editor.review.folded', { count: b.newLines, n: fInt(b.newLines) });
+    el.append(lines);
+  }
   const actions = document.createElement('span');
   actions.className = 'escouade-review-actions';
+  if (fold)
+    actions.append(
+      button(t('editor.review.unfold'), 'review-unfold', () => {
+        unfolded.add(`${keyOf(agent, f.path)}\n${b.id}`);
+        redrawFile(agent, f.path);
+      }),
+    );
   if (b.state === 'refused') {
     const undo = reviewing.undoOf(agent, f.path, b.id);
     if (undo) actions.append(button(t('editor.review.undo'), 'review-undo', () => void reviewing.undo(agent, undo)));

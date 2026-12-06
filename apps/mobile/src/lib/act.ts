@@ -14,7 +14,7 @@
 
 import { t } from '$shared/lib/i18n';
 import type { InboxItem, ViewAct } from '$shared/lib/inbox/views';
-import type { AskAnswerIn, AskFile, Attachment, ConvItem, WindowAsk } from '$shared/lib/types';
+import type { AskAnswerIn, AskFile, Attachment, ConvItem, TurnView, WindowAsk } from '$shared/lib/types';
 import { confirmByLock } from './lock';
 import { callIn, refreshSpace } from './phone-spaces.svelte';
 import type { SpaceRef, StoppedLine } from './thread';
@@ -205,3 +205,6 @@ export function forgetFiles(): void {
   bytes.clear();
   urls.clear();
 }
+
+/** The review of an agent's turn (LR-6, ESC-58): its files and their blocks, read only on the phone. */
+export const turnOf = (space: string, agent: string): Promise<TurnView> => callIn<TurnView>(space, 'review_turn', { agent });

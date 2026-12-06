@@ -271,7 +271,7 @@ Garder ou refuser un bloc écrit. Les décisions dans l'éditeur sont dans `src/
 - **La conversation** : l'élément de la note porte `origin: "review"` et `review` (`{ file, kind, count, reasons, created }`) ; `workgroups.folds` le range dans le fil du bloc « Travail » (ESC-12), à sa place, sans compter d'étape ; il se dessine en une ligne « Tu as refusé un bloc de pain008.ts « … » · reçu par export-sepa à 14:06 » (« en file pour … » tant que Claude Code ne l'a pas lu), la note dépliable. Une note qui attend dans l'outbox a la même ligne, avec son délai, « Envoyer maintenant », « Modifier », « Annuler ».
 - **Le faux Codex** : « relis en route » écrit la ligne 2 de `src/app.ts`, puis attend un message dirigé dans son tour (`turn/steer`) et le redit.
 
-### 8.4 Ce que LR-5 a construit (ESC-57, 2026-12-06)
+### 8.5 Ce que LR-5 a construit (ESC-57, 2026-12-06)
 
 La relecture du tour. La vue est dans `src/lib/vscode/turnlist.ts`, la barre flottante dans `components/editor/TurnBar.svelte`, leur logique sans monaco dans `src/lib/turnreview.ts` (tests : `turnreview.test.ts`), « Tout garder » dans le cœur (`src-tauri/src/review_all.rs`, tests : `review_all_tests.rs`), la validation dans `src/lib/review-approve.ts` (tests : `review-approve.test.ts`) et `components/board/ReviewCount.svelte`, et l'e2e dans `tests/e2e/live-review-turn.spec.ts`.
 
@@ -282,6 +282,17 @@ La relecture du tour. La vue est dans `src/lib/vscode/turnlist.ts`, la barre flo
 - **Le bloc « Travail »** (ESC-12) : `turnreview.withReview` pose l'état sur le dernier bloc qui touche chaque fichier ; l'en-tête dit « · 2 à relire », chaque puce son état (une icône et un mot, sauf « relu » : l'icône seule) ; une puce d'un fichier en relecture l'ouvre dans la relecture et allume le suivi.
 - **La validation « À tester »** : la carte (et la vue de la boîte « À toi ») dit « 4 fichiers sur 6 relus », jusqu'à quatre fichiers non relus cliquables. Le réglage du Kanban **« Relire avant de valider »** (`board.reviewBeforeApprove`, éteint par défaut) fait demander « Valider DEM-1 sans tout relire ? · 2 fichiers ne sont pas relus. Valider quand même ? » ; annuler ne fait rien. Le pilote auto et `approve_ticket` n'y passent pas ; `get_ticket` dit `agent.review: { reviewed, total }`.
 - **Le faux Claude Code** : un ticket dont le titre porte `[relecture]` écrit `<clé>-a.ts` et `<clé>-b.ts` par l'outil Write ; une étape de démo `{ tool: 'Write', ask: true }` demande la permission d'écrire avant de le faire.
+
+### 8.6 Ce que LR-6 a construit (ESC-58, 2026-12-06)
+
+Les limites du § 5. Le cœur est dans `src-tauri/src/review.rs` (tests : `review_tests.rs`), l'éditeur dans `src/components/editor/FollowAsides.svelte`, `TurnImages.svelte`, `src/lib/vscode/anchor.ts` (tests : `anchor.test.ts`) et `decisions.ts`, le téléphone dans `apps/mobile/src/components/TurnFold.svelte` et `apps/mobile/src/lib/turn.ts` (tests : `turn.test.ts`). Les e2e : `tests/e2e/live-review-limits.spec.ts` (le poste, puis le mode serveur) et `apps/mobile/e2e/review.spec.ts` (le téléphone).
+
+- **Les fichiers que le suivi n'ouvre pas** (`follow.ts`, `asides`) : une bande sous la barre de la vue VS Code les liste pour l'agent suivi, dans l'ordre où il les a écrits. Trop gros (au-delà de 1 Mo ou 20 000 lignes) : « Trop gros pour le suivre en direct · Comparer », qui ouvre son diff du tour à la demande (`follow.compare`, le suivi mis en pause). Généré : « Généré · relu d'office ». Image : « Avant / après » ouvre les deux côte à côte (`review_bytes`, des `<img>` de `blob:`). Autre binaire : « Binaire · 1,2 Mo » (`FileView.size`). Chacun « Refuser le fichier… », sa raison dans la bande, la note à l'agent comme pour un bloc.
+- **Un bloc de plus de 400 lignes** est replié sous sa ligne (« 612 lignes ajoutées · Déplier ») : ses lignes cachées dans le côté du fichier (`setHiddenAreas`, une source à elle).
+- **L'agent écrit le fichier relu** : la première ligne à l'écran est retenue à chaque défilement de l'utilisateur (son texte, son décalage, la version du modèle) ; à chaque changement du modèle qui n'est pas tapé, elle suit les lignes écrites au-dessus d'elle, ou se retrouve par son texte, la plus proche (`anchor.ts`). Les blocs gardés le restent tant que leur contenu ne change pas (leur id est ce qu'ils changent) ; un refus suit ses lignes (`shift_refused`, d'après le fichier d'avant l'écriture, lu avant elle ou refait en défaisant son patch), et tombe si l'agent récrit ses lignes : ce qui y est est à relire.
+- **Le mode serveur** : rien de propre, les commandes de LR-1 passent par l'API distante ; l'e2e le vérifie (le refus fait par le cœur du serveur, sur son disque).
+- **Le téléphone** : `review_turn` et `review_start` lui sont servis, pas `review_keep` ni `review_refuse`. La conversation d'un agent porte un pli « Relecture du tour · 2 fichiers · 1 à relire », « À relire sur le poste », chaque fichier avec son état ; un toucher déplie son diff (`PatchLines`, les lignes de `PatchView` sans l'état de l'app). Les demandes avant écriture se répondent en entier, comme toute autorisation.
+- **Le faux Claude Code** : `Write` prend `repeat` (le contenu tant de fois : 2 Mo sans 2 Mo dans le fichier des tours) et `base64` (un binaire, sans `originalFile` : le début est la version de la base).
 
 ## 9. Ce qui reste à vérifier par un essai réel
 

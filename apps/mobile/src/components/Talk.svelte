@@ -10,8 +10,8 @@
   import { t } from '$shared/lib/i18n';
   import { renderMarkdown } from '$shared/lib/markdown';
   import { toolArg, toolIcon, toolLabel } from '$shared/lib/tools';
-  import type { Attachment, ConvItem, ToolItem } from '$shared/lib/types';
-  import { conversationOf, failText, sendMessage } from '../lib/act';
+  import type { Attachment, ConvItem, ToolItem, TurnView } from '$shared/lib/types';
+  import { conversationOf, failText, sendMessage, turnOf } from '../lib/act';
   import { currentThread } from '../lib/feed.svelte';
   import { draftOf, keepDraft } from '../lib/kept';
   import { closeTalk, type Talk } from '../lib/nav.svelte';
@@ -21,6 +21,7 @@
   import Mic from './Mic.svelte';
   import Screen from './Screen.svelte';
   import StopFold from './StopFold.svelte';
+  import TurnFold from './TurnFold.svelte';
 
   /** The most items shown: the rest is read at the computer. */
   const SHOWN = 120;
@@ -45,6 +46,8 @@
   });
 
   let items = $state<ConvItem[] | null>(null);
+  /** The review of its turn (LR-6), read only; null: nothing written, or a core without it. */
+  let turn = $state<TurnView | null>(null);
   let readAt = $state(0);
   let error = $state<string | null>(null);
   let text = $state(untrack(() => draftOf(`${talk.space}:talk:${talk.agent}`)));
@@ -62,6 +65,10 @@
   async function read(scroll = false) {
     try {
       const got = await conversationOf(talk.space, talk.agent);
+      void turnOf(talk.space, talk.agent).then(
+        (v) => (turn = v.files.length ? v : null),
+        () => {},
+      );
       const grew = !items || got.length !== items.length;
       items = got;
       readAt = Date.now();
@@ -163,6 +170,7 @@
         {/if}
       {/each}
     {/if}
+    {#if turn}<TurnFold {turn} />{/if}
     {#if stopped}
       <div class="card">
         <p class="cardh">

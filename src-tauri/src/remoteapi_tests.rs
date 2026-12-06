@@ -2214,6 +2214,9 @@ const PHONE_COMMANDS: &[&str] = &[
     "push_web_subscribe",
     "push_web_unsubscribe",
     "remote_image",
+    // La relecture en direct (LR-6): the turn's list and a file's start, read only.
+    "review_start",
+    "review_turn",
     "search_conversations",
     "send_message",
     "sent_file_bytes",

@@ -23,6 +23,7 @@ const file = (path: string, hash: string, blocks: ReviewBlock[], more: Partial<R
   hash,
   origin: 'kept',
   mark: null,
+  size: null,
   blocks,
   ...more,
 });

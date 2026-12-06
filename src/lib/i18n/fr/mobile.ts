@@ -366,6 +366,24 @@ export default {
     tool: '{tool} {arg}',
     you: 'Toi',
   },
+  /** La relecture du tour, en lecture (LR-6, ESC-58, § 5): the files the agent wrote and their diff, kept or refused at the computer. */
+  turn: {
+    title: 'Relecture du tour',
+    count: { one: '{n} fichier · {left} à relire', other: '{n} fichiers · {left} à relire' },
+    atComputer: 'À relire sur le poste',
+    state: {
+      toReview: 'à relire',
+      reviewed: 'relu',
+      partlyRefused: 'refusé en partie',
+      refused: 'refusé',
+      generated: 'généré, relu d’office',
+      outside: 'modifié hors de son tour',
+    },
+    tooLarge: 'Trop gros pour le lire ici',
+    binary: 'Binaire, sans diff',
+    none: 'Rien à montrer : ses blocs sont relus au poste.',
+    open: 'Voir le diff de {file}',
+  },
   pwa: {
     pairTitle: 'Appairer ce téléphone',
     pairLead: 'Sur le serveur, lance « escouade-server pair » et tape le code affiché.',

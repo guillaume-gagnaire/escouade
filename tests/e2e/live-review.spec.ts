@@ -75,11 +75,16 @@ const badges = (t: Locator) =>
 /** The diff editor on screen: its file's side (inline: the only one), its scroll. */
 const diff = (page: Page) => workbench(page).locator('.editor-instance .monaco-diff-editor').first();
 const fileSide = (page: Page) => diff(page).locator('.editor.modified .view-lines:not([monaco-view-zone])').first();
-const scrollTop = (page: Page) =>
-  diff(page)
-    .locator('.editor.modified .monaco-scrollable-element')
-    .first()
-    .evaluate((el) => (el.querySelector('.lines-content') as HTMLElement | null)?.style.top ?? '');
+/** The text of the first line on screen of the file's side: the place read, which a write above it does not move (LR-6). */
+const topLine = (page: Page) =>
+  fileSide(page).evaluate((el) => {
+    const top = el.closest('.monaco-scrollable-element')!.getBoundingClientRect().top;
+    const lines = [...el.querySelectorAll('.view-line')]
+      .map((l) => ({ y: l.getBoundingClientRect().top, t: l.textContent ?? '' }))
+      .filter((x) => x.y >= top - 2)
+      .sort((a, b) => a.y - b.y);
+    return lines[0]?.t.replace(/ /g, ' ') ?? '';
+  });
 
 /** The active tab's label. */
 const activeTab = (page: Page) => workbench(page).locator('.tabs-container .tab.active .label-name').first().textContent();
@@ -156,14 +161,15 @@ test('the editor follows the agent: the eye, the diff of the turn, a tab per fil
   await expect(chip(page)).toHaveAttribute('data-state', 'paused');
   await expect(chip(page)).toContainText('En pause');
   await page.waitForTimeout(500);
-  const still = await scrollTop(page);
+  const still = await topLine(page);
 
   // Two more changes while paused: counted, opened behind, the editor unmoved; the new file marked « A » and unseen.
   fs.writeFileSync(`${TURNS}.pause`, '');
   await expect(page.getByTestId('follow-since')).toHaveText('2', { timeout: 60_000 });
   await expect.poll(() => vscodeTabs(page)).toContain('pain008.test.ts');
   expect(await activeTab(page)).toBe('pain008.ts');
-  expect(await scrollTop(page)).toBe(still);
+  // The block written above it (line 5) pushes the text down: the place read stays on screen (LR-6, ESC-58).
+  await expect.poll(() => topLine(page), { timeout: 5_000 }).toBe(still);
   await expect.poll(() => badges(tab(page, 'pain008.test.ts'))).toMatch(/A/);
   expect(await badges(tab(page, 'pain008.test.ts'))).toContain('●');
   // Never again by itself during the turn.

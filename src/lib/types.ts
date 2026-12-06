@@ -2931,6 +2931,8 @@ export interface ReviewFile {
   hash: string | null;
   origin: 'kept' | 'reconstructed' | 'base';
   mark: 'tooLarge' | 'generated' | 'binary' | 'deleted' | null;
+  /** Its size now, in bytes (LR-6: a binary listed with it); null: not there. */
+  size: number | null;
   blocks: ReviewBlock[];
 }
 

@@ -355,6 +355,23 @@ export default defineZone('mobile', {
     tool: '{tool} {arg}',
     you: 'You',
   },
+  turn: {
+    title: 'Review of the turn',
+    count: { one: '{n} file · {left} to review', other: '{n} files · {left} to review' },
+    atComputer: 'To review at the computer',
+    state: {
+      toReview: 'to review',
+      reviewed: 'reviewed',
+      partlyRefused: 'partly refused',
+      refused: 'refused',
+      generated: 'generated, reviewed by itself',
+      outside: 'changed outside its turn',
+    },
+    tooLarge: 'Too large to read here',
+    binary: 'Binary, no diff',
+    none: 'Nothing to show: its blocks are reviewed at the computer.',
+    open: 'See the diff of {file}',
+  },
   pwa: {
     pairTitle: 'Pair this phone',
     pairLead: 'On the server, run “escouade-server pair” and type the code it shows.',

@@ -519,6 +519,8 @@ pub struct FileView {
     pub origin: Origin,
     /// Refused whole only, and why.
     pub mark: Option<Mark>,
+    /// Its size now, in bytes (LR-6: a binary listed with it); None: not there.
+    pub size: Option<u64>,
     /// Its blocks, in order (none for a marked file, nor for one modified out of the turn), the refused ones with them.
     pub blocks: Vec<BlockView>,
 }
@@ -715,6 +717,17 @@ impl Reviews {
             .iter_mut()
             .find(|f| f.root == root && f.path == rel)
         {
+            // What the file was before this write: the refusals undone in it follow their lines (LR-6, § 5).
+            if !f.refused.is_empty() {
+                match previous(before, now.as_deref(), result) {
+                    Some(prev) => {
+                        let nt = String::from_utf8_lossy(now.as_deref().unwrap_or_default());
+                        shift_refused(&mut f.refused, &prev, &nt);
+                    }
+                    // Nothing says where its lines went: no refusal shown at a wrong place.
+                    None => f.refused.clear(),
+                }
+            }
             f.known = hash_of(now.as_deref());
             f.refused_whole = false;
             f.turn = turn.turn;
@@ -872,6 +885,21 @@ impl Reviews {
             .map(|b| String::from_utf8_lossy(&b).into_owned()))
     }
 
+    /// The bytes of `file` of the turn (LR-6: an image shown before / after): at the start of the turn (`now` false) or
+    /// on the disk now. None: not there. Only a file of the turn is served.
+    pub fn bytes(&self, agent: &str, file: &str, now: bool) -> Result<Option<Vec<u8>>> {
+        valid_agent(agent)?;
+        let mut inner = self.inner.lock();
+        let turn = self.load(&mut inner, agent);
+        let f = turn.files[find(turn, file)?].clone();
+        drop(inner);
+        if now {
+            read_now(Path::new(&f.root), &f.path)
+        } else {
+            Ok(self.start_of(agent, &f))
+        }
+    }
+
     fn turn_view(&self, agent: &str, turn: &AgentTurn) -> TurnView {
         let files: Vec<FileView> = turn
             .files
@@ -906,6 +934,7 @@ impl Reviews {
             hash: hash.clone(),
             origin: f.origin,
             mark,
+            size: now.as_ref().map(|b| b.len() as u64),
             blocks: Vec::new(),
         };
         let text = |b: &Option<Vec<u8>>| {
@@ -1262,6 +1291,49 @@ fn start_of_turn(
     (None, Origin::Base)
 }
 
+/// The file before a write to a file already of the turn: read before it, or made again by undoing its patch.
+fn previous(before: Option<Before>, now: Option<&[u8]>, result: &Value) -> Option<String> {
+    if let Some(b) = before {
+        if b.sure || b.bytes.as_deref() != now {
+            return Some(
+                String::from_utf8_lossy(b.bytes.as_deref().unwrap_or_default()).into_owned(),
+            );
+        }
+    }
+    let text = String::from_utf8_lossy(now?).into_owned();
+    let hunks = result["structuredPatch"]
+        .as_array()
+        .filter(|h| !h.is_empty())?;
+    unapply(&text, hunks)
+}
+
+/// The refusals of a file moved with their lines from `prev` to `now` (a write of the agent during the review); one
+/// whose lines the write changed is dropped: what is there now is to review.
+fn shift_refused(refused: &mut Vec<Refused>, prev: &str, now: &str) {
+    let changes = diff(&lines(prev), &lines(now));
+    refused.retain_mut(|r| {
+        let start = r.at.saturating_sub(1);
+        let end = start + r.old_lines;
+        let mut delta: isize = 0;
+        for c in &changes {
+            let (cs, ce) = (c.old, c.old + c.old_len);
+            let before = if c.old_len == 0 {
+                cs <= start
+            } else {
+                ce <= start
+            };
+            if before {
+                delta += c.new_len as isize - c.old_len as isize;
+            } else if cs < end && (ce > start || c.old_len == 0) {
+                // Its lines changed by the write.
+                return false;
+            }
+        }
+        r.at = (r.at as isize + delta).max(1) as usize;
+        true
+    });
+}
+
 fn mark_of(rel: &str, attributes: &str, start: Option<&[u8]>, now: Option<&[u8]>) -> Option<Mark> {
     let versions = [start, now];
     if versions.iter().flatten().any(|b| binary(b)) {
@@ -1397,6 +1469,11 @@ impl crate::core::Core {
                 .flatten()
                 .and_then(|b| b.text)
                 .map(String::into_bytes);
+            // Not text (an image): its bytes as they are (LR-6).
+            let base = match base {
+                Some(b) => Some(b),
+                None => crate::fsedit::base_bytes(&root, &rel).await,
+            };
             if core.reviews.set_base(&agent, &root, &rel, base) {
                 core.emit_review(&agent);
             }

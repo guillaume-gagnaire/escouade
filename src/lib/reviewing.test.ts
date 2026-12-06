@@ -26,6 +26,7 @@ const file: ReviewFile = {
   hash: 'h1',
   origin: 'kept',
   mark: null,
+  size: null,
   blocks: [block],
 };
 const view = (over: Partial<ReviewFile> = {}): TurnView => ({

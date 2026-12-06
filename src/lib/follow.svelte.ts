@@ -14,7 +14,7 @@
 
 import { api } from './ipc';
 import { lastOfTurn, lastWrite, shownAt, startCame, type Shown } from './follow';
-import type { ConvOp, EditProposal, TurnView } from './types';
+import type { ConvOp, EditProposal, ReviewFile, TurnView } from './types';
 
 /** What shows a file of the turn in the workbench (`vscode/turn.ts`, through the VS Code view). */
 export interface FollowDriver {
@@ -65,6 +65,8 @@ class Follow {
   done = $state(false);
   /** The diff of a turn on screen in the view (its tab active): what the bar says of it. */
   shown = $state<{ agent: string; projectId: string; path: string } | null>(null);
+  /** The followed agent's turn as last read (LR-6: the files it does not open, listed in the view). */
+  turn = $state<TurnView | null>(null);
 
   /** The followed agent's request to edit, open in the editor (LR-3); null: none. */
   proposal = $state<Proposal | null>(null);
@@ -141,6 +143,7 @@ class Follow {
   follow(agentId: string | null) {
     if (agentId === this.agent) return;
     this.agent = agentId;
+    this.turn = agentId ? (this.views.get(agentId) ?? null) : null;
     this.paused = false;
     this.since = 0;
     this.done = false;
@@ -281,6 +284,7 @@ class Follow {
       .then(async () => {
         const view = await api.reviewTurn(agentId);
         this.views.set(agentId, view);
+        if (this.agent === agentId) this.turn = view;
         const f = view.files.find((x) => x.path === path);
         if (!f) return;
         const w = shownAt(f);
@@ -328,6 +332,7 @@ class Follow {
     const view = await api.reviewTurn(agentId);
     const prev = this.views.get(agentId) ?? null;
     this.views.set(agentId, view);
+    if (this.agent === agentId) this.turn = view;
     if (arriving) {
       const w = this.last.get(agentId) ?? lastOfTurn(view);
       if (w) this.last.set(agentId, w);
@@ -380,6 +385,12 @@ class Follow {
     this.since = 0;
     const w = this.last.get(this.agent);
     if (w) void this.driver?.show(this.agent, w, false);
+  }
+
+  /** « Comparer » of a file too large to follow (LR-6): its diff of the turn opened on demand, the follow paused. */
+  compare(agentId: string, f: ReviewFile) {
+    this.takeOver();
+    void this.driver?.show(agentId, { path: f.path, line: 1, lines: 0, created: f.created }, false);
   }
 
   /** The reviewed state of a file of the agent's turn, as last read: the tabs the follow closes first. */

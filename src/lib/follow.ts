@@ -140,3 +140,24 @@ export function tabsToClose(tabs: readonly FollowTab[], max = MAX_FOLLOW_TABS): 
     .slice(0, over)
     .map((t) => t.key);
 }
+
+/** What a file the follow does not open is (LR-6, § 5): too large (« Comparer »), generated, an image, another binary. */
+export type Aside = 'tooLarge' | 'generated' | 'image' | 'binary';
+
+const IMAGE = /\.(png|jpe?g|jfif|gif|webp|avif|bmp|ico|svg)$/i;
+
+/**
+ * The files of the turn the follow lists without opening them (LR-6, § 5), in the order the agent wrote them: past
+ * 1 Mo or 20 000 lines, generated (reviewed by themselves), binary (an image shown before / after). A file deleted or
+ * changed out of the turn is not one of them.
+ */
+export function asides(view: TurnView | null): { file: ReviewFile; kind: Aside }[] {
+  if (!view) return [];
+  const out: { file: ReviewFile; kind: Aside }[] = [];
+  for (const f of view.files) {
+    if (f.deleted || f.state === 'outside' || !f.mark || f.mark === 'deleted') continue;
+    const kind: Aside = f.mark === 'binary' ? (IMAGE.test(f.path) ? 'image' : 'binary') : f.mark;
+    out.push({ file: f, kind });
+  }
+  return out;
+}

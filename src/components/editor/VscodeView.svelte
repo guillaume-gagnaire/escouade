@@ -24,6 +24,7 @@
   import ExtensionsPanel from './ExtensionsPanel.svelte';
   import SourcePicker from './SourcePicker.svelte';
   import FollowChip from './FollowChip.svelte';
+  import FollowAsides from './FollowAsides.svelte';
   import TurnBar from './TurnBar.svelte';
   import { reviewing } from '../../lib/reviewing.svelte';
   import { follow } from '../../lib/follow.svelte';
@@ -332,6 +333,9 @@
       >
     {/if}
   </header>
+  {#if follow.agent && app.agents[follow.agent]?.projectId === project.id}
+    <FollowAsides />
+  {/if}
   <div class="vscode-body">
     <div class="vscode-place" bind:this={place}></div>
     {#if phase === 'ready' && listAgent && (turnView?.total || reviewing.asks(listAgent))}

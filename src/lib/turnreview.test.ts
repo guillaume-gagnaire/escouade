@@ -29,6 +29,7 @@ const file = (path: string, state: ReviewFile['state'], o: Partial<ReviewFile> =
   root: '/w',
   created: false,
   deleted: false,
+  size: null,
   add: 2,
   del: 1,
   state,

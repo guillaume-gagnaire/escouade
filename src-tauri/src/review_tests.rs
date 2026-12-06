@@ -497,3 +497,190 @@ fn the_start_of_a_file_is_served_as_text_and_a_new_file_has_none() {
     assert!(r.start_text(AGENT, "ailleurs.ts").is_err());
     assert!(r.start_text("../x", "src/a.txt").is_err());
 }
+
+// LR-6 (ESC-58, § 5): an agent that writes the file being reviewed.
+
+#[test]
+fn a_write_during_the_review_keeps_the_decisions_of_the_blocks_it_left_and_moves_a_refusal_with_its_text(
+) {
+    let (_dir, root, r) = setup("concurrent");
+    put(&root, "a.txt", START);
+    agent_writes(&r, &root, "a.txt", START, THREE);
+    let f = file(&r.view(AGENT).unwrap(), "a.txt").clone();
+    let (first, middle, last) = (
+        f.blocks[0].id.clone(),
+        f.blocks[1].id.clone(),
+        f.blocks[2].id.clone(),
+    );
+    r.keep(AGENT, "a.txt", &last).unwrap();
+    let refusal = r
+        .refuse(AGENT, "a.txt", &middle, f.hash.as_deref().unwrap(), 1_000)
+        .unwrap();
+    let now = read(&root, "a.txt");
+    assert_eq!(
+        now,
+        "un\nDEUX\ntrois\nquatre\ncinq\nsix\nsept\nHUIT\nneuf\n"
+    );
+    let at = file(&refusal.turn, "a.txt")
+        .blocks
+        .iter()
+        .find(|b| b.id == middle)
+        .unwrap()
+        .new_start;
+    assert_eq!(at, 5);
+    // The agent writes two lines at the top while the user reviews, and rewrites its first block.
+    let again = "zéro\nmoins un\nun\nDEUX bis\ntrois\nquatre\ncinq\nsix\nsept\nHUIT\nneuf\n";
+    agent_writes(&r, &root, "a.txt", &now, again);
+    let v = r.view(AGENT).unwrap();
+    let f = file(&v, "a.txt");
+    let states: Vec<(&str, &str, usize)> = f
+        .blocks
+        .iter()
+        .map(|b| (b.id.as_str(), b.state, b.new_start))
+        .collect();
+    // The block it left is still kept; the refusal is still there, two lines lower; the block changed is to review.
+    assert!(states.contains(&(last.as_str(), "kept", 10)), "{states:?}");
+    assert!(
+        states.contains(&(middle.as_str(), "refused", 7)),
+        "{states:?}"
+    );
+    assert!(!states.iter().any(|s| s.0 == first), "{states:?}");
+    assert!(
+        states.iter().any(|s| s.1 == "toReview" && s.2 == 1),
+        "{states:?}"
+    );
+    assert_eq!(f.state, "toReview");
+}
+
+#[test]
+fn a_refusal_the_agent_writes_over_again_is_dropped_and_its_lines_are_to_review() {
+    let (_dir, root, r) = setup("concurrent-over");
+    put(&root, "a.txt", START);
+    agent_writes(&r, &root, "a.txt", START, THREE);
+    let f = file(&r.view(AGENT).unwrap(), "a.txt").clone();
+    let middle = f.blocks[1].id.clone();
+    r.refuse(AGENT, "a.txt", &middle, f.hash.as_deref().unwrap(), 1_000)
+        .unwrap();
+    let now = read(&root, "a.txt");
+    // The agent writes its line again, otherwise.
+    let again = now.replace("cinq\n", "CINQ encore\n");
+    agent_writes(&r, &root, "a.txt", &now, &again);
+    let f = file(&r.view(AGENT).unwrap(), "a.txt").clone();
+    assert!(
+        !f.blocks.iter().any(|b| b.state == "refused"),
+        "{:?}",
+        f.blocks
+    );
+    assert!(f
+        .blocks
+        .iter()
+        .any(|b| b.state == "toReview" && b.lines.contains(&"+CINQ encore".to_string())));
+}
+
+#[test]
+fn the_bytes_of_an_image_are_served_at_the_start_and_now() {
+    let (_dir, root, r) = setup("image-bytes");
+    let png_a: &[u8] = &[0x89, b'P', b'N', b'G', 0, 1, 2, 3];
+    let png_b: &[u8] = &[0x89, b'P', b'N', b'G', 0, 9, 9, 9, 9];
+    std::fs::write(Path::new(&root).join("logo.png"), png_a).unwrap();
+    r.before(
+        AGENT,
+        &root,
+        &Path::new(&root).join("logo.png").to_string_lossy(),
+        true,
+    );
+    std::fs::write(Path::new(&root).join("logo.png"), png_b).unwrap();
+    assert!(
+        r.wrote(
+            AGENT,
+            &root,
+            &json!({"filePath": Path::new(&root).join("logo.png").to_string_lossy()})
+        )
+        .0
+    );
+    let v = r.view(AGENT).unwrap();
+    assert_eq!(file(&v, "logo.png").mark, Some(Mark::Binary));
+    assert_eq!(
+        r.bytes(AGENT, "logo.png", false).unwrap().as_deref(),
+        Some(png_a)
+    );
+    assert_eq!(
+        r.bytes(AGENT, "logo.png", true).unwrap().as_deref(),
+        Some(png_b)
+    );
+    // A file out of the turn is not served.
+    assert!(r.bytes(AGENT, "other.png", true).is_err());
+}
+
+#[test]
+fn a_two_megabyte_file_is_too_large_and_a_package_lock_is_generated_reviewed_and_refused_whole() {
+    let (_dir, root, r) = setup("limits");
+    let big_start = "x\n".repeat(10);
+    let big = "y".repeat(2 * 1024 * 1024);
+    put(&root, "big.txt", &big_start);
+    agent_writes(&r, &root, "big.txt", &big_start, &big);
+    let lock_start = "{\n  \"v\": 1\n}\n";
+    let lock = "{\n  \"v\": 2\n}\n";
+    put(&root, "package-lock.json", lock_start);
+    agent_writes(&r, &root, "package-lock.json", lock_start, lock);
+    let v = r.view(AGENT).unwrap();
+    let b = file(&v, "big.txt");
+    assert_eq!(
+        (b.mark, b.state, b.blocks.len()),
+        (Some(Mark::TooLarge), "toReview", 0)
+    );
+    let l = file(&v, "package-lock.json").clone();
+    assert_eq!((l.mark, l.state), (Some(Mark::Generated), "generated"));
+    assert_eq!(v.reviewed, 1, "the lock file is reviewed by itself");
+    assert!(r
+        .refuse(
+            AGENT,
+            "package-lock.json",
+            "x",
+            l.hash.as_deref().unwrap(),
+            1_000
+        )
+        .is_err());
+    let refusal = r
+        .refuse(
+            AGENT,
+            "package-lock.json",
+            "file",
+            l.hash.as_deref().unwrap(),
+            1_000,
+        )
+        .unwrap();
+    assert_eq!(read(&root, "package-lock.json"), lock_start);
+    assert_eq!(file(&refusal.turn, "package-lock.json").state, "refused");
+}
+
+#[tokio::test]
+async fn the_start_of_an_image_the_turn_could_not_keep_is_its_bytes_in_head() {
+    let (_dir, root, _r) = setup("image-base");
+    let git = |args: &[&str]| {
+        let out = std::process::Command::new("git")
+            .args(["-c", "user.email=e2e@test", "-c", "user.name=e2e"])
+            .args(args)
+            .current_dir(&root)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{out:?}");
+    };
+    let png: &[u8] = &[0x89, b'P', b'N', b'G', 0, 0xff, 1, 2];
+    git(&["init", "-q"]);
+    std::fs::create_dir_all(Path::new(&root).join("public")).unwrap();
+    std::fs::write(Path::new(&root).join("public/logo.png"), png).unwrap();
+    git(&["add", "-A"]);
+    git(&["commit", "-qm", "logo"]);
+    std::fs::write(Path::new(&root).join("public/logo.png"), b"\x89PNG\0new").unwrap();
+    assert_eq!(
+        crate::fsedit::base_bytes(&root, "public/logo.png")
+            .await
+            .as_deref(),
+        Some(png)
+    );
+    assert_eq!(
+        crate::fsedit::base_bytes(&root, "public/absent.png").await,
+        None
+    );
+}

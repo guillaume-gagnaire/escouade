@@ -9856,6 +9856,24 @@ pub fn review_start(core: CoreState, agent: String, file: String) -> Res<Option<
     core.reviews.start_text(&agent, &file).map_err(err)
 }
 
+/// The bytes of a file of the turn (LR-6, ESC-58: an image shown before / after), at the start of the turn (`now`
+/// false) or now; raw frames on the remote API, never base64. Empty when it is not there.
+#[tauri::command]
+pub async fn review_bytes(
+    core: CoreState<'_>,
+    agent: String,
+    file: String,
+    now: bool,
+) -> Res<tauri::ipc::Response> {
+    core.agent(&agent).map_err(err)?;
+    let core = core.inner().clone();
+    let bytes = tokio::task::spawn_blocking(move || core.reviews.bytes(&agent, &file, now))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(err)?;
+    Ok(tauri::ipc::Response::new(bytes.unwrap_or_default()))
+}
+
 /// The request to edit of the agent that waits (LR-3, ESC-55): what the editor shows before it writes, the files now and
 /// proposed with their blocks; null when none waits.
 #[tauri::command(async)]

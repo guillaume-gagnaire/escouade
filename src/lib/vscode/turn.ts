@@ -14,6 +14,7 @@ import { follow } from '../follow.svelte';
 import { tabsToClose, type FollowTab, type Shown } from '../follow';
 import { t } from '../i18n';
 import { api } from '../ipc';
+import { keepPlace } from './anchor';
 import type { EscouadeFileSystem, Source } from './fs-provider';
 
 /** The scheme of the starts of the turns: read-only, served by the core. */
@@ -118,6 +119,8 @@ async function applySides() {
     const src = turn ? fs?.sourceOf(m.modified.uri as unknown as vscode.Uri) : null;
     const want = turn ? !!(src && follow.sideBySide[src.source.projectId]) : usual;
     d.updateOptions({ renderSideBySide: want });
+    // LR-6: a write of the agent during the review keeps the place read, anchored on its text.
+    if (turn) keepPlace(d.getModifiedEditor() as unknown as Parameters<typeof keepPlace>[0]);
   }
 }
 
@@ -146,6 +149,8 @@ export async function showTurn(src: Source, agent: string, w: Shown, background:
   decorated.fire([file]);
   const editors = await getService(IEditorService);
   const name = w.path.split('/').pop() ?? w.path;
+  // Paused, a tab already open is not moved (LR-6: the place read stays, anchored on its text).
+  const stay = background && was !== undefined;
   const pane = await editors.openEditor({
     original: { resource: start as never },
     modified: { resource: file as never },
@@ -156,9 +161,13 @@ export async function showTurn(src: Source, agent: string, w: Shown, background:
       preserveFocus: true,
       inactive: background,
       revealIfOpened: true,
-      selection: { startLineNumber: w.line, startColumn: 1 },
-      // TextEditorSelectionRevealType.NearTop: the block near the top of the editor, not in its middle.
-      selectionRevealType: 2,
+      ...(stay
+        ? {}
+        : {
+            selection: { startLineNumber: w.line, startColumn: 1 },
+            // TextEditorSelectionRevealType.NearTop: the block near the top of the editor, not in its middle.
+            selectionRevealType: 2,
+          }),
     },
   });
   await applySides();

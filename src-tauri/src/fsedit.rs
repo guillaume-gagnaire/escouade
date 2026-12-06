@@ -1202,6 +1202,19 @@ pub async fn base(root: &str, base_branch: Option<&str>, rel: &str) -> Result<Op
     Ok(Some(Base { reference, text }))
 }
 
+/// HEAD's version of `rel` as it is, bytes and all (LR-6: the start of the turn of a binary, an image before / after),
+/// capped as `base` is. None outside a repository, when it is not in HEAD or past the cap.
+pub async fn base_bytes(root: &str, rel: &str) -> Option<Vec<u8>> {
+    validate_rel(rel).ok()?;
+    contained(Path::new(root), rel).ok()?;
+    git::toplevel(root).await?;
+    let spec = format!("HEAD:./{}", rel.replace('\\', "/"));
+    match git::run_capped(root, &["cat-file", "blob", &spec], MAX_EDIT_BYTES as usize).await {
+        Ok((bytes, false)) => Some(bytes),
+        _ => None,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

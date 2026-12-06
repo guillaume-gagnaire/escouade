@@ -2995,7 +2995,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
   // A user message that is a key of the JSON file $FAKE_CLAUDE_DEMO (tests/site-shots) plays its steps, a few tens of
   // milliseconds apart: { thinking }, { text } (streamed markdown), { tool: 'Edit', file, old, new } (made in the file of the
-  // agent's folder, its patch computed from it), { tool: 'Write', file, content }, { tool: 'Bash', command, description,
+  // agent's folder, its patch computed from it), { tool: 'Write', file, content } (`repeat`: so many times; `base64` instead: a binary), { tool: 'Bash', command, description,
   // output } (with `ask`: its permission asked first, as Claude Code asks for a command outside Bypass; allowed, it runs and
   // the turn goes on, denied, the refusal is its result and the turn goes on; ESC-505), { tool: 'Read', file, lines },
   // { tool: 'TodoWrite', todos }, { send: [files], caption } (SendUserFile, files of
@@ -3127,6 +3127,15 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
       const door = `${process.env.FAKE_CLAUDE_DEMO}.${step.gate}`;
       const wait = () => (fs.existsSync(door) ? next() : setTimeout(wait, 100));
       return wait();
+    } else if (step.tool === 'Write' && step.base64) {
+      // A binary written (LR-6): Claude Code tells it without its content before; the start is the branch's base.
+      fs.mkdirSync(path.dirname(abs(step.file)), { recursive: true });
+      const was = fs.existsSync(abs(step.file));
+      fs.writeFileSync(abs(step.file), Buffer.from(step.base64, 'base64'));
+      const id = call('Write', { file_path: abs(step.file), content: '(binaire)' });
+      toolResult(id, `File created successfully at: ${abs(step.file)}`, {
+        tool_use_result: { type: was ? 'update' : 'create', filePath: abs(step.file), content: '', structuredPatch: [] },
+      });
     } else if (step.tool === 'Write' && step.ask) {
       // { tool: 'Write', file, content, ask: true } (LR-5): the write asked first, as Claude Code asks outside Édits auto;
       // allowed, it is written and the turn goes on, denied, the refusal is its result.
@@ -3164,8 +3173,10 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     } else if (step.tool === 'Write') {
       fs.mkdirSync(path.dirname(abs(step.file)), { recursive: true });
       const before = fs.existsSync(abs(step.file)) ? fs.readFileSync(abs(step.file), 'utf8') : null;
+      // `repeat`: the content so many times (a file of 2 Mo, LR-6, without 2 Mo in the turns' file).
+      if (step.repeat) step.content = step.content.repeat(step.repeat);
       fs.writeFileSync(abs(step.file), step.content);
-      const id = call('Write', { file_path: abs(step.file), content: step.content });
+      const id = call('Write', { file_path: abs(step.file), content: step.repeat ? '(…)' : step.content });
       // As Claude Code tells it: `create` for a new file, `update` with the file before for one written over.
       toolResult(id, `File created successfully at: ${abs(step.file)}`, {
         tool_use_result:

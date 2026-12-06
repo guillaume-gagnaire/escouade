@@ -10,6 +10,7 @@ const file = (path: string, state: ReviewFile['state']): ReviewFile => ({
   root: '/w',
   created: false,
   deleted: false,
+  size: null,
   add: 1,
   del: 0,
   state,

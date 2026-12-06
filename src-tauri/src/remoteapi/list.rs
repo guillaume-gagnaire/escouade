@@ -57,6 +57,10 @@ escouade_command::commands! {
         commands::ticket_reject,
         commands::ticket_resolve_conflict,
         commands::sent_file_bytes,
+        // La relecture en direct on the phone (LR-6, ESC-58, § 5): the turn's list and a file's diff, read only; keeping
+        // and refusing a block stay a computer's.
+        commands::review_turn,
+        commands::review_start,
         // « + » (MO-10, ESC-574): a project on a server (its folders, a clone followed), an agent and its first message.
         commands::fs_browse,
         commands::clone_start,
@@ -111,10 +115,10 @@ escouade_command::commands! {
         // « Installer » of a harness not found (ESC-733): run on the core's machine, a computer's alone.
         commands::harness_install,
         commands::harness_install_status,
-        // La relecture en direct (LR-1, ESC-53): the turn of an agent, its blocks kept or refused on the core's disk.
-        commands::review_turn,
-        // LR-2 (ESC-54): the start of the turn of a file, the left side of the editor's diff of the turn.
-        commands::review_start,
+        // La relecture en direct (LR-1, ESC-53): the turn of an agent, its blocks kept or refused on the core's disk (its
+        // list and the start of a file, LR-2, are served to a phone too, above).
+        // LR-6 (ESC-58): a file's bytes at the start of the turn and now (an image before / after).
+        commands::review_bytes,
         commands::review_keep,
         // LR-5 (ESC-57): « Tout garder », every file at the hash the window showed.
         commands::review_keep_all,
