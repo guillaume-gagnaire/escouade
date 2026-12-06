@@ -6,6 +6,8 @@ To write an entry: one or two short sentences, for a human reader. What they can
 
 ## [Unreleased]
 
+- Server mode: a backup is restored from your computer, without a terminal, on a new server. Settings › General of the space › “Restore a backup…”: the server checks the archive, writes it apart, then restarts on it, keeping its state of before until it has started well.
+
 ## [2.3.0-beta.10] — 2026-12-06
 
 - Private project, on Windows: the barrier now also holds for a file hard-linked between two projects (a pnpm store, for example); before, one project’s rule could erase the other’s on that file. An attack bench checks it on every Windows CI run. A file moved into a private project from a folder with “old-style” permissions (the root of a drive) takes the rule again too.

@@ -220,6 +220,8 @@ pub fn read_head<R: Read>(input: &mut R) -> Result<(Head, Vec<u8>)> {
 
 /// Opens a sealed file with its passphrase, block by block.
 pub struct Unsealer<R: Read> {
+    /// What the file's head says (the server, its version, when).
+    pub head: Head,
     input: R,
     key: LessSafeKey,
     aad: Vec<u8>,
@@ -240,6 +242,7 @@ impl<R: Read> Unsealer<R> {
         let salt = B64.decode(&head.salt).map_err(|_| wrong())?;
         let key = derive(passphrase, &salt, head.rounds)?;
         Ok(Self {
+            head,
             input,
             key,
             aad,
@@ -468,6 +471,87 @@ pub fn unseal_file(
     }
 }
 
+// ---------- a sealed backup read by blocks, for a restoration (ESC-78) ----------
+
+/// A sealed backup opened for a restoration: what its head says, its size, its handle.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct Reading {
+    pub handle: String,
+    pub server: String,
+    pub version: String,
+    pub at: i64,
+    /// The sealed file's bytes: the archive's, at most.
+    pub size: u64,
+}
+
+struct Read1 {
+    unsealer: Unsealer<std::io::BufReader<std::fs::File>>,
+    /// The first block, opened to check the passphrase.
+    first: Option<Vec<u8>>,
+}
+
+static READING: std::sync::Mutex<Option<std::collections::HashMap<String, Read1>>> =
+    std::sync::Mutex::new(None);
+
+fn readings() -> std::sync::MutexGuard<'static, Option<std::collections::HashMap<String, Read1>>> {
+    READING.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// The sealed backup `from` opened with `passphrase`, its first block opened already: a wrong passphrase is said
+/// now, before anything is sent. Its head and handle.
+pub fn read_open(from: &std::path::Path, passphrase: &str) -> Result<Reading> {
+    let file = std::fs::File::open(from).with_context(|| from.display().to_string())?;
+    let size = file.metadata()?.len();
+    let mut unsealer = Unsealer::new(std::io::BufReader::with_capacity(BLOCK, file), passphrase)?;
+    let first = unsealer.next_block()?.ok_or_else(wrong)?;
+    let handle = uuid::Uuid::new_v4().simple().to_string();
+    let reading = Reading {
+        handle: handle.clone(),
+        server: unsealer.head.server.clone(),
+        version: unsealer.head.version.clone(),
+        at: unsealer.head.at,
+        size,
+    };
+    readings().get_or_insert_with(Default::default).insert(
+        handle,
+        Read1 {
+            unsealer,
+            first: Some(first),
+        },
+    );
+    Ok(reading)
+}
+
+/// The next bytes of the archive of `handle`, never empty but at its end, which its last block proves: a file cut short
+/// or changed is an error, never an end.
+pub fn read_next(handle: &str) -> Result<Vec<u8>> {
+    let mut all = readings();
+    let r = all
+        .as_mut()
+        .and_then(|m| m.get_mut(handle))
+        .ok_or_else(gone)?;
+    if let Some(first) = r.first.take() {
+        if !first.is_empty() {
+            return Ok(first);
+        }
+    }
+    loop {
+        match r.unsealer.next_block()? {
+            Some(b) if b.is_empty() => continue,
+            Some(b) => return Ok(b),
+            None => return Ok(Vec::new()),
+        }
+    }
+}
+
+/// The reading of `handle` let go.
+pub fn read_close(handle: &str) {
+    if let Some(m) = readings().as_mut() {
+        m.remove(handle);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -587,5 +671,47 @@ mod tests {
         let mut longer = file.clone();
         longer.push(0);
         assert!(opened(&longer, PASS).is_err());
+    }
+
+    #[test]
+    fn a_backup_read_by_blocks_for_a_restoration_ends_only_at_its_last_block() {
+        let dir = tempfile::tempdir().unwrap();
+        let bytes: Vec<u8> = (0..(2 * BLOCK + 5)).map(|i| (i % 11) as u8).collect();
+        let file = sealed(&bytes);
+        let path = dir.path().join("s.escouade-backup");
+        std::fs::write(&path, &file).unwrap();
+        assert!(read_open(&path, "pas la bonne phrase").is_err());
+        let r = read_open(&path, PASS).unwrap();
+        assert_eq!(
+            (r.server.as_str(), r.version.as_str()),
+            ("Coolify", "2.3.0")
+        );
+        assert_eq!(r.size, file.len() as u64);
+        let mut got = Vec::new();
+        loop {
+            let b = read_next(&r.handle).unwrap();
+            if b.is_empty() {
+                break;
+            }
+            got.extend(b);
+        }
+        assert_eq!(got, bytes);
+        read_close(&r.handle);
+        assert!(read_next(&r.handle).is_err());
+
+        // Cut after its first block: an error, never an end.
+        let head_len = file
+            .iter()
+            .enumerate()
+            .filter(|(_, b)| **b == b'\n')
+            .nth(1)
+            .unwrap()
+            .0
+            + 1;
+        std::fs::write(&path, &file[..head_len + 4 + BLOCK + TAG]).unwrap();
+        let r = read_open(&path, PASS).unwrap();
+        assert_eq!(read_next(&r.handle).unwrap().len(), BLOCK);
+        assert!(read_next(&r.handle).is_err());
+        read_close(&r.handle);
     }
 }

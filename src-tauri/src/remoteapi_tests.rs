@@ -2234,6 +2234,13 @@ fn each_command_has_its_scope_and_a_phone_reaches_none_of_a_computer_s() {
         "server_backup_start",
         "server_backup_read",
         "server_backup_end",
+        // The server's restoration (ESC-78).
+        "server_restore_check",
+        "server_restore_start",
+        "server_restore_write",
+        "server_restore_finish",
+        "server_restore_cancel",
+        "server_restore_status",
         "phone_status",
         "phone_set",
         "phone_remove",
@@ -4921,6 +4928,180 @@ async fn the_server_s_backup_is_a_computer_s_streamed_whole_and_journaled() {
     );
     // Nothing of the archive left on the server.
     assert!(!root.join(crate::server::backup::TEMP).exists());
+    h.stop();
+}
+
+// ---------- ESC-78: the server restored from a computer ----------
+
+fn as_a_server(h: &Headless) {
+    crate::server::status::write(
+        &h.core.data,
+        &crate::server::status::Status {
+            pid: std::process::id(),
+            version: "2.3.0".into(),
+            api: "127.0.0.1:46480".into(),
+            socket: None,
+            started_at: 1_000,
+            at: crate::model::now_ms(),
+            busy: None,
+            turns: 0,
+            supervisor: Some(crate::server::status::Supervisor::Docker),
+            update: None,
+        },
+    )
+    .unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_backup_is_restored_on_a_new_server_by_a_computer_alone_checked_and_journaled() {
+    let (dir, h, api, token) = served("remote-server-restore").await;
+    let root = h.core.data.root().to_path_buf();
+    let journal = crate::server::admin::journal_file(&root);
+    let (pixel, phone_token) = api
+        .devices()
+        .add_as("Pixel", None, remoteapi::Scope::Phone, None)
+        .unwrap();
+    // Should the scope be checked nowhere else, the command refuses a phone and journals it.
+    let refused = remoteapi::as_caller(remoteapi::Client::Remote(9), pixel.id.clone(), || {
+        crate::commands::server_restore_start(remoteapi::State::of_test(&h.core), 10)
+    });
+    assert!(refused.is_err());
+    let mut phone = Client::connect(&api, &phone_token).await;
+    for cmd in [
+        "server_restore_check",
+        "server_restore_start",
+        "server_restore_write",
+        "server_restore_finish",
+        "server_restore_cancel",
+        "server_restore_status",
+    ] {
+        let refused = phone.call(cmd, json!({ "id": "x", "size": 1 })).await;
+        assert_eq!(code_of(&refused), Some(codes::SCOPE), "{cmd}: {refused:?}");
+    }
+    let mut laptop = Client::connect(&api, &token).await;
+    for cmd in [
+        "backup_restore_open",
+        "backup_restore_read",
+        "backup_restore_close",
+    ] {
+        let refused = laptop
+            .call(
+                cmd,
+                json!({ "from": "/tmp/x", "passphrase": "une phrase longue", "handle": "h" }),
+            )
+            .await;
+        assert_eq!(
+            code_of(&refused),
+            Some(codes::DESK_ONLY),
+            "{cmd}: {refused:?}"
+        );
+    }
+    // A core that is not a server's: refused.
+    let not = laptop
+        .call("server_restore_start", json!({ "size": 10 }))
+        .await;
+    assert!(
+        format!("{not:?}").contains("serveur") || format!("{not:?}").contains("server"),
+        "{not:?}"
+    );
+    as_a_server(&h);
+    let home = dir.join("home");
+    std::fs::create_dir_all(home.join(".claude")).unwrap();
+    std::fs::write(home.join(".claude").join("fresh.txt"), "new").unwrap();
+    crate::server::backup::set_test_home(&root, &home);
+
+    // A backup of another server, its account in it.
+    let before = dir.join("before");
+    let bdata = before.join(".escouade");
+    std::fs::create_dir_all(&bdata).unwrap();
+    std::fs::write(bdata.join("state.json"), "{\"projects\":[]}").unwrap();
+    std::fs::create_dir_all(before.join(".claude")).unwrap();
+    std::fs::write(
+        before.join(".claude").join(".credentials.json"),
+        "{\"old\":1}",
+    )
+    .unwrap();
+    let ps = crate::server::backup::parts(&before, &bdata, &[], false);
+    let (_, gz) = crate::server::backup::archive(Vec::new(), &bdata, &ps, &[]).unwrap();
+
+    let check = laptop.ok("server_restore_check", json!({})).await;
+    assert_eq!(check["fresh"], true, "{check}");
+    let id = laptop
+        .ok("server_restore_start", json!({ "size": gz.len() + 10 }))
+        .await;
+    let id = id.as_str().unwrap().to_string();
+    for part in gz.chunks(4096) {
+        let r = laptop
+            .call_body(
+                "server_restore_write",
+                json!({}),
+                &[("x-restore", &id)],
+                part,
+            )
+            .await;
+        assert!(matches!(r, ToClient::Reply { error: None, .. }), "{r:?}");
+    }
+    let report = laptop
+        .ok("server_restore_finish", json!({ "id": id }))
+        .await;
+    assert!(report["files"].as_u64().unwrap() >= 2, "{report}");
+    assert_eq!(report["harnesses"][0], ".claude");
+    // Written apart, nothing live touched, the switch ready for the restart.
+    assert!(crate::server::restore::staging(&root).join("tree").exists());
+    assert_eq!(
+        std::fs::read_to_string(home.join(".claude").join("fresh.txt")).unwrap(),
+        "new"
+    );
+    let again = laptop.ok("server_restore_check", json!({})).await;
+    assert_eq!(again["pending"], true, "{again}");
+    assert!(laptop
+        .ok("server_restore_status", json!({}))
+        .await
+        .is_null());
+
+    let lines = std::fs::read_to_string(&journal).unwrap();
+    let all: Vec<Value> = lines
+        .lines()
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect();
+    assert!(
+        all.iter()
+            .any(|l| l["event"] == "refused" && l["who"] == "Pixel"),
+        "{lines}"
+    );
+    assert!(
+        all.iter()
+            .any(|l| l["event"] == "restore-start" && l["who"] == "Téléphone"),
+        "{lines}"
+    );
+    assert!(
+        all.iter().any(|l| l["event"] == "restore-ready"
+            && l["who"] == "Téléphone"
+            && l["what"]["harnesses"][0] == ".claude"),
+        "{lines}"
+    );
+    let _ = std::fs::remove_dir_all(crate::server::restore::staging(&root));
+    h.stop();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_server_in_use_is_refused_a_restoration_and_the_refusal_journaled() {
+    let (dir, h, api, token) = served("remote-server-restore-used").await;
+    let root = h.core.data.root().to_path_buf();
+    as_a_server(&h);
+    let mut laptop = Client::connect(&api, &token).await;
+    project(&mut laptop, &dir).await;
+    let check = laptop.ok("server_restore_check", json!({})).await;
+    assert_eq!(check["fresh"], false, "{check}");
+    assert_eq!(check["projects"], 1, "{check}");
+    let refused = laptop
+        .call("server_restore_start", json!({ "size": 10 }))
+        .await;
+    let said = format!("{refused:?}");
+    assert!(said.contains("neuf") || said.contains("new"), "{said}");
+    assert!(!crate::server::restore::staging(&root).exists());
+    let lines = std::fs::read_to_string(crate::server::admin::journal_file(&root)).unwrap();
+    assert!(lines.contains("\"event\":\"restore-refused\""), "{lines}");
     h.stop();
 }
 

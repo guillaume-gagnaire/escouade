@@ -193,6 +193,35 @@ export default {
     restoreDoc: 'docs/server/#restore',
     desktopOnly: 'The backup is saved from the desktop app.',
   },
+  // Settings › General of a server (ESC-78): a backup put back on a new server, without a terminal.
+  restore: {
+    start: 'Restore a backup…',
+    desc: 'On a new server alone, with no project and no agent: its state is replaced by the backup’s.',
+    confirmTitle: 'Restore a backup on {name}',
+    checking: 'The server checks that it is new…',
+    inUse:
+      'This server is in use already ({what}): a backup goes back on a new server alone, so that its state never mixes with the backup’s. Install a new server, pair it, then restore it.',
+    pending: 'A restoration is ready already: the server switches at its restart.',
+    what: 'The backup opens on this computer with its passphrase, which never leaves it. The server checks the whole archive, then writes it apart, without touching what it has.',
+    switch: 'It then restarts to switch. Its state of before is kept until it restarts well, and put back if it does not start.',
+    noSupervisor: 'Nothing restarts this server by itself: after the check, start escouade-server again by hand.',
+    confirm: 'Choose the backup and restore',
+    pickTitle: 'Restore a backup on {name}',
+    sent: '{size} sent of {total}',
+    checkingArchive: 'The server checks the archive and writes it apart…',
+    ready: 'Archive checked and written apart: {files} The server restarts to switch, then Escouade reconnects to it.',
+    files: { one: '{count} file.', other: '{count} files.' },
+    projects: { one: '{count} project', other: '{count} projects' },
+    agents: { one: '{count} agent', other: '{count} agents' },
+    restored: 'Server restored on {when}: {files} {projects}.',
+    undone: 'Restoration undone on {when}: {error}',
+    accounts: 'Folders and accounts put back: {names}.',
+    install: 'The harnesses’ programs are not in the backup: “Install”, in Accounts and harnesses, puts them back.',
+    stopped: 'Restoration stopped: nothing changed on the server.',
+    failed: 'Restoration refused: {error}',
+    noNews: 'The server did not say how the restoration went. Check that it restarted: read this page again once reconnected.',
+  },
+
   // Settings › General of a server (ESC-702): the server's own update, not this computer's.
   update: {
     title: 'Updates of {name}',

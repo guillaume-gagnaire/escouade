@@ -213,8 +213,9 @@ Once the first computer is paired, everything is done in Escouade, on the server
 | `escouade-server connector pair`, `connectors` | Settings › Private network |
 | `escouade-server team audit` | Project settings › Team |
 | `docker stop`, then `tar -czf` of the volume | Settings › General › “Back up…” |
+| `tar -xzf` into a new volume | Settings › General › “Restore a backup…”, on a new server |
 
-Left to the terminal: the setup and the first code; the new image, pulled on the host (Escouade tells you when it is out, with Coolify’s button or the command); the [restoration](#restore) of a backup into a new volume; the `extra_hosts` lines of `gate-hosts`; `team pair` and `team overseer`, for now.
+Left to the terminal: the setup and the first code; the new image, pulled on the host (Escouade tells you when it is out, with Coolify’s button or the command); the `extra_hosts` lines of `gate-hosts`; `team pair` and `team overseer`, for now.
 
 Neither the code nor the token is ever written to the log.
 
@@ -324,6 +325,17 @@ docker start escouade
 ```
 
 ### Restore
+
+From your computer, without a terminal, on a **new server**: install it (Docker, Coolify or systemd), pair your computer, then, on its space, **Settings › General › “Restore a backup…”**. Type the passphrase, then “Choose the backup and restore” and pick the `.escouade-backup` file.
+
+- **A new server only**: no project, no agent. A server in use is refused, and the screen says why: its state never mixes with the backup.
+- **Your passphrase stays on your computer**: the backup is decrypted there, then goes up block by block through the space’s connection. A wrong passphrase is said before anything is sent.
+- **The server checks everything before writing**: the names (nothing going up with `..`, no absolute path), the links (none leaves the server’s folder), the kinds of files, and the free space. A refused archive leaves nothing, and the screen says why.
+- **It writes apart, then switches by restarting**: Docker, Coolify or systemd start it again by themselves. Its state of before is kept until it restarts well; if it doesn’t start, the next start puts it back as it was.
+- **After**: your computer reconnects by itself, with its token. The screen says what was put back: the files, the projects, the harnesses’ folders and accounts. The harnesses’ programs come back with “Install”, in Settings › Accounts and harnesses.
+- **Who can do it**: a paired computer, never a phone. The server’s journal keeps who did it, when, and each refusal.
+
+**On the host, as a fallback.** Without Escouade at hand, or on a volume you want to fill yourself:
 
 1. **Open the backup on your computer.** In Escouade, Settings › Servers › “Open a backup…”, or the same row in Settings › General of a server’s space. It takes the passphrase, the backup, then where to write the `.tar.gz` archive. A wrong passphrase or a damaged file writes nothing.
 2. **Pour the archive into a new volume, with the container stopped.** On the host (for Coolify: create the resource, “Stop”, then find the volume’s name with `docker volume ls`):

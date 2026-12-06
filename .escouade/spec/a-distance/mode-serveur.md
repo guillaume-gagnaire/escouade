@@ -236,10 +236,11 @@ Le terminal du serveur ne sert qu'à l'installation : l'image ou `install.sh`, l
 | `connector pair`, `connectors`, `connectors remove` | Réglages › Réseau privé (RP-5) | poste |
 | `team audit` | Réglages du projet › Équipe › l'audit (AU-5) | poste |
 | `docker stop`, puis `tar -czf` du volume | Réglages › Général › « Sauvegarder… », confirmé (ESC-35) | poste |
+| `tar -xzf` dans un volume neuf, conteneur arrêté | Réglages › Général › « Restaurer une sauvegarde… », sur un serveur neuf, confirmé (ESC-78) | poste |
 | `team pair SERVEUR CODE` | ESC-L767, à la suite | |
 | `team overseer` | ESC-L767, à la suite | |
 
-**Ce qui reste au terminal** : l'installation et le premier code (il faut un premier poste) ; la nouvelle image, qui se tire sur l'hôte (Escouade le dit quand elle sort, avec le geste le plus court : le bouton de Coolify, ou `docker compose pull && docker compose up -d`) ; la restauration d'une sauvegarde dans un volume neuf, conteneur arrêté (voir *Sauvegarder le serveur*) ; les lignes `extra_hosts` du Compose (`gate-hosts`), écrites dans le Compose de l'hôte ; `health` (le `HEALTHCHECK` de l'image) et `via` (le `ProxyCommand` des agents), qui ne sont pas des gestes de l'utilisateur.
+**Ce qui reste au terminal** : l'installation et le premier code (il faut un premier poste) ; la nouvelle image, qui se tire sur l'hôte (Escouade le dit quand elle sort, avec le geste le plus court : le bouton de Coolify, ou `docker compose pull && docker compose up -d`) ; les lignes `extra_hosts` du Compose (`gate-hosts`), écrites dans le Compose de l'hôte ; `health` (le `HEALTHCHECK` de l'image) et `via` (le `ProxyCommand` des agents), qui ne sont pas des gestes de l'utilisateur.
 
 
 ## Sauvegarder le serveur (ESC-35)
@@ -252,7 +253,21 @@ La sauvegarde se fait depuis un poste appairé, serveur en marche, sans terminal
 - **Cohérente en marche** : l'état est enregistré d'abord ; chaque fichier est lu en entier et relu s'il a changé pendant sa lecture ; une base SQLite est copiée par SQLite (une transaction de lecture) ; les verrous de git sont laissés. Ce qu'un agent en plein tour écrit pendant ce temps peut être pris à moitié, comme après une coupure de courant.
 - **Où elle va** : l'archive (`tar.gz`) passe par morceaux dans la connexion de l'espace, jusqu'au poste ; **rien n'en est écrit sur le serveur** (une base SQLite copiée le temps de l'archiver est retirée aussitôt).
 - **Son chiffrement** : sur le poste, avec la phrase de passe (PBKDF2-HMAC-SHA256, 600 000 tours ; ChaCha20-Poly1305 par blocs, le numéro du bloc et « dernier » dans le nonce). La phrase ne quitte jamais le poste et n'est gardée nulle part. Un fichier coupé, changé, aux blocs déplacés, ou une phrase fausse, n'ouvrent rien.
-- **La restauration** : « Ouvrir une sauvegarde… », dans Réglages › Général de l'espace d'un serveur et dans Réglages › Serveurs (pour un serveur perdu), déchiffre la sauvegarde en `tar.gz` sur le poste ; elle se verse ensuite dans un volume neuf, conteneur arrêté, sur l'hôte (la doc du site, « Restaurer ») ; la restaurer depuis Escouade, d'un poste appairé sur un serveur neuf, est choisi et vient ensuite (ESC-L811). Le serveur y retrouve son état, ses appareils (le poste se reconnecte avec son jeton), ses secrets, ses comptes et ses projets ; les harness se réinstallent par « Installer ».
+- **La restauration** : « Ouvrir une sauvegarde… », dans Réglages › Général de l'espace d'un serveur et dans Réglages › Serveurs (pour un serveur perdu), déchiffre la sauvegarde en `tar.gz` sur le poste, pour la verser à la main sur l'hôte, le geste de secours (la doc du site, « Restaurer »). Le geste ordinaire est *Restaurer le serveur*, ci-dessous.
+
+## Restaurer le serveur (ESC-78)
+
+Une sauvegarde se remet depuis un poste appairé, sur un serveur neuf, sans terminal : Réglages › Général de l'espace du serveur › « Restaurer une sauvegarde… ».
+
+- **Sur un serveur neuf seulement** : installé et appairé, sans projet ni agent. Un serveur en usage est refusé avant toute phrase de passe, et l'écran dit pourquoi (ses projets, ses agents) : son état ne se mêle jamais à celui de la sauvegarde. Le serveur le vérifie encore au début et à la fin de l'envoi.
+- **Le geste** : la phrase de passe, puis « Choisir la sauvegarde et restaurer » et le dialogue « Ouvrir » du poste. L'écran dit avant ce qui se passe (le serveur vérifie, écrit à part, puis redémarre pour basculer ; son état d'avant est gardé jusqu'à ce qu'il redémarre bien), et, si rien ne relance le serveur (ni Docker ni systemd), qu'il faudra le relancer à la main. Pendant l'envoi, les octets envoyés et « Arrêter » : arrêtée, la restauration ne change rien sur le serveur.
+- **Réservée à un poste, journalisée** : la portée `computer`, vérifiée encore dans la commande ; un téléphone est refusé, et son refus journalisé. `server-admin.jsonl` garde le départ (qui, la taille), l'archive prête (les fichiers, les octets, les projets, les comptes), l'arrêt, chaque refus et pourquoi, puis la restauration faite ou défaite.
+- **Déchiffrée sur le poste** : la phrase de passe ne le quitte pas ; une phrase fausse est dite avant tout envoi. L'archive monte par blocs dans la connexion de l'espace ; un fichier coupé ou changé n'arrive jamais au bout.
+- **Vérifiée avant toute écriture** : des noms relatifs, sous `home/` ou `outside/`, sans `..` ; des fichiers, des dossiers et des liens seulement ; des liens qui restent dans le dossier personnel du serveur, ses données ou le dossier de leur projet, et rien sous un lien ; hors du dossier personnel, seulement le dossier d'un projet ou d'un worktree que nomme la sauvegarde, absent du serveur, hors des dossiers du système ; une sauvegarde d'Escouade (le dossier des données d'abord, son état dedans) ; la place, avant de recevoir et une fois l'archive dépliée. Une archive refusée ne laisse rien, et l'écran dit la raison.
+- **Écrite à part, puis basculée** : le serveur écrit l'archive puis son arbre à côté de ses données, jamais par-dessus. Il redémarre ensuite seul (Docker, Coolify, systemd le relancent). Au démarrage, chaque partie restaurée prend la place de la vivante, gardée à part ; les appareils appairés au serveur neuf et son journal restent dans le serveur restauré. Une fois le serveur en service, l'ancien état est retiré. S'il ne démarre pas, le démarrage suivant remet l'ancien état tel qu'il était et dit la restauration défaite.
+- **Après** : le poste se reconnecte seul, avec son jeton (gardé), et l'écran dit ce qui a été remis (les fichiers, les projets, les dossiers et comptes des harness), ou pourquoi c'est défait. Les programmes des harness se réinstallent par « Installer » dans Réglages › Comptes et harness.
+- **Le chiffrement** : les algorithmes d'ESC-35, rien de nouveau.
+- **Reste à l'hôte**, en secours : « Ouvrir une sauvegarde… » puis le `tar.gz` versé dans un volume neuf, conteneur arrêté.
 
 ## Les harness sur le serveur (ESC-733)
 

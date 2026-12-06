@@ -213,8 +213,9 @@ Une fois le premier poste appairé, tout se fait dans Escouade, sur l’espace d
 | `escouade-server connector pair`, `connectors` | Réglages › Réseau privé |
 | `escouade-server team audit` | Réglages du projet › Équipe |
 | `docker stop`, puis `tar -czf` du volume | Réglages › Général › « Sauvegarder… » |
+| `tar -xzf` dans un volume neuf | Réglages › Général › « Restaurer une sauvegarde… », sur un serveur neuf |
 
-Restent au terminal : l’installation et le premier code ; la nouvelle image, qui se tire sur l’hôte (Escouade te le dit quand elle sort, avec le bouton de Coolify ou la commande) ; la [restauration](#restaurer) d’une sauvegarde dans un volume neuf ; les lignes `extra_hosts` de `gate-hosts` ; `team pair` et `team overseer`, pour l’instant.
+Restent au terminal : l’installation et le premier code ; la nouvelle image, qui se tire sur l’hôte (Escouade te le dit quand elle sort, avec le bouton de Coolify ou la commande) ; les lignes `extra_hosts` de `gate-hosts` ; `team pair` et `team overseer`, pour l’instant.
 
 Ni le code ni le jeton ne sont jamais écrits dans le journal.
 
@@ -324,6 +325,17 @@ docker start escouade
 ```
 
 ### Restaurer
+
+Depuis ton poste, sans terminal, sur un **serveur neuf** : installe-le (Docker, Coolify ou systemd), appaire ton poste, puis, sur son espace, **Réglages › Général › « Restaurer une sauvegarde… »**. Tape la phrase de passe, puis « Choisir la sauvegarde et restaurer » et choisis le fichier `.escouade-backup`.
+
+- **Un serveur neuf seulement** : sans projet ni agent. Un serveur en usage est refusé, et l’écran dit pourquoi : son état ne se mélange jamais à la sauvegarde.
+- **Ta phrase reste sur ton poste** : la sauvegarde s’y déchiffre, puis monte par blocs dans la connexion de l’espace. Une phrase fausse est dite avant tout envoi.
+- **Le serveur vérifie tout avant d’écrire** : les noms (rien qui remonte avec `..`, aucun chemin absolu), les liens (aucun ne sort du dossier du serveur), les types de fichiers, et la place libre. Une archive refusée ne laisse rien, et l’écran dit la raison.
+- **Il écrit à part, puis bascule en redémarrant** : Docker, Coolify ou systemd le relancent seuls. Son état d’avant est gardé jusqu’à ce qu’il redémarre bien ; s’il ne démarre pas, le démarrage suivant le remet tel qu’il était.
+- **Après** : ton poste se reconnecte seul, avec son jeton. L’écran dit ce qui a été remis : les fichiers, les projets, les dossiers et comptes des harness. Les programmes des harness se remettent par « Installer », dans Réglages › Comptes et harness.
+- **Qui peut le faire** : un poste appairé, jamais un téléphone. Le journal du serveur garde qui l’a fait, quand, et chaque refus.
+
+**Sur l’hôte, en secours.** Sans Escouade sous la main, ou sur un volume que tu veux remplir toi-même :
 
 1. **Ouvre la sauvegarde sur ton poste.** Dans Escouade, Réglages › Serveurs › « Ouvrir une sauvegarde… », ou la même ligne dans Réglages › Général d’un espace de serveur. Il faut la phrase de passe, la sauvegarde, puis l’endroit où écrire l’archive `.tar.gz`. Une phrase fausse ou un fichier abîmé n’écrivent rien.
 2. **Verse l’archive dans un volume neuf, conteneur arrêté.** Sur l’hôte (pour Coolify : crée la ressource, « Stop », puis le nom du volume avec `docker volume ls`) :

@@ -497,6 +497,13 @@ escouade_command::commands! {
         commands::server_backup_start,
         commands::server_backup_read,
         commands::server_backup_end,
+        // « Restaurer une sauvegarde » (ESC-78): on a new server, checked, written apart, switched at the restart.
+        commands::server_restore_check,
+        commands::server_restore_start,
+        commands::server_restore_write,
+        commands::server_restore_finish,
+        commands::server_restore_cancel,
+        commands::server_restore_status,
         commands::phone_pair_qr,
         // Réglages › Téléphone (ESC-567): the phone's tunnel of this core, a server's from its space's settings.
         commands::phone_status,
@@ -630,6 +637,10 @@ escouade_command::commands! {
         commands::backup_seal_write,
         commands::backup_seal_finish,
         commands::backup_unseal,
+        // A sealed backup read by blocks for a restoration (ESC-78): its passphrase never leaves this computer.
+        commands::backup_restore_open,
+        commands::backup_restore_read,
+        commands::backup_restore_close,
         commands::set_held,
         commands::open_url,
         commands::devpage_open,

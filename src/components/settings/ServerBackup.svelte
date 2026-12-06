@@ -14,6 +14,7 @@
   import Group from './Group.svelte';
   import OpenBackup from './OpenBackup.svelte';
   import Row from './Row.svelte';
+  import ServerRestore from './ServerRestore.svelte';
 
   let { name }: { name: string } = $props();
 
@@ -166,6 +167,8 @@
     {#if failed}<p class="err" role="alert" data-testid="backup-failed">{failed}</p>{/if}
 
     <OpenBackup disabled={phase !== 'idle'} />
+    <!-- Put back on this server when it is new (ESC-78): no terminal for it either. -->
+    <ServerRestore {name} disabled={phase !== 'idle'} />
   {/if}
 </Group>
 

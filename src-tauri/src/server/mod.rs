@@ -64,6 +64,7 @@ pub mod admin;
 pub mod autoupdate;
 pub mod backup;
 pub mod logs;
+pub mod restore;
 pub mod secrets;
 pub mod socket;
 pub mod status;
@@ -1783,7 +1784,12 @@ async fn stop_asked() -> &'static str {
 fn run(args: &Args, web: Web) -> Result<()> {
     let page = browser_page(args.browser, web)?;
     let data = data_of(args)?;
+    // A restoration ready switches in before anything holds the data folder (ESC-78): its log once the log is open.
+    let restored = restore::on_start(data.root());
     logs::install(data.root(), args.debug);
+    for line in restored {
+        log::info!("{line}");
+    }
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .thread_name("escouade-server")
@@ -2033,12 +2039,19 @@ pub async fn serve(
         socket_path.clone(),
     ));
     ready(&api);
+    // A restoration switched in at this start (ESC-78): it serves, so the folders of before go.
+    restore::confirm(&root);
+    let restoring = restore::restarting(&root);
     let why = match &own_update {
         Some(u) => tokio::select! {
             why = stop => why,
             _ = u.restarting() => "update",
+            _ = restoring => "restore",
         },
-        None => stop.await,
+        None => tokio::select! {
+            why = stop => why,
+            _ = restoring => "restore",
+        },
     };
     log::info!("escouade-server: {why}: stopping (the agents' turns are cut, the state written)");
     writer.abort();

@@ -9095,6 +9095,169 @@ pub fn backup_unseal(
     .map_err(err)
 }
 
+/// « Restaurer une sauvegarde » (ESC-78, docs/REMOTE.md « Restaurer le serveur »): whether this server may be
+/// restored (a new one: no project, no agent), what starts it again, the room left. A computer's alone.
+#[tauri::command(async)]
+pub fn server_restore_check(core: CoreState) -> Res<crate::server::restore::Check> {
+    admin_caller(&core, "server_restore_check")?;
+    not_a_server_restored(&core)?;
+    Ok(restore_check(&core))
+}
+
+fn restore_check(core: &crate::core::Core) -> crate::server::restore::Check {
+    crate::server::restore::check(
+        core.data.root(),
+        core.projects.read().len(),
+        core.agents.read().len(),
+    )
+}
+
+fn not_a_server_restored(core: &crate::core::Core) -> Res<()> {
+    if crate::server::status::read(&core.data).is_none() {
+        return Err(tr!(
+            "Ce cœur n’est pas un serveur : il ne se restaure pas ainsi.",
+            "This core is not a server: it is not restored this way."
+        ));
+    }
+    Ok(())
+}
+
+/// Refused on a server in use, journaled with why.
+fn fresh_or_refused(core: &crate::core::Core, who: &str, step: &str) -> Res<()> {
+    let c = restore_check(core);
+    if let Some(why) = crate::server::restore::refusal(&c) {
+        crate::server::admin::journal(
+            core.data.root(),
+            "restore-refused",
+            who,
+            serde_json::json!({ "step": step, "projects": c.projects, "agents": c.agents, "pending": c.pending }),
+        );
+        return Err(why);
+    }
+    Ok(())
+}
+
+/// A restoration begun on this new server for an archive of `size` bytes at most (the sealed file's): its id. The
+/// archive comes by `server_restore_write`, apart from the live folders. A computer's alone, journaled; refused on a
+/// server in use.
+#[tauri::command(async)]
+pub fn server_restore_start(core: CoreState, size: u64) -> Res<String> {
+    let who = admin_caller(&core, "server_restore_start")?;
+    not_a_server_restored(&core)?;
+    fresh_or_refused(&core, &who, "start")?;
+    let id = crate::server::restore::start(core.data.root(), size, &who)?;
+    crate::server::admin::journal(
+        core.data.root(),
+        "restore-start",
+        &who,
+        serde_json::json!({ "size": size }),
+    );
+    Ok(id)
+}
+
+/// Bytes of the archive (raw, `x-restore`: its id), written apart. The bytes so far. A computer's alone.
+#[tauri::command(async)]
+pub fn server_restore_write(core: CoreState, request: crate::remoteapi::Body) -> Res<u64> {
+    admin_caller(&core, "server_restore_write")?;
+    let Some(bytes) = request.raw() else {
+        return Err(tr!(
+            "Les octets de la sauvegarde viennent bruts, pas en JSON.",
+            "The bytes of the backup come raw, not as JSON."
+        ));
+    };
+    let Some(id) = header(&request, "x-restore") else {
+        return Err(tr!("Restauration non dite.", "No restoration said."));
+    };
+    crate::server::restore::write(core.data.root(), &id, bytes)
+}
+
+/// The archive `id` whole: checked (its names, its links, its size against the room left) before anything is written,
+/// written apart, then the server stops in a moment for its supervisor to start it on the restored folders (the
+/// folders of before kept until it serves). What it holds. Refused: nothing kept, journaled with why.
+#[tauri::command(async)]
+pub fn server_restore_finish(core: CoreState, id: String) -> Res<crate::server::restore::Report> {
+    let who = admin_caller(&core, "server_restore_finish")?;
+    let root = core.data.root().to_path_buf();
+    if let Err(e) = fresh_or_refused(&core, &who, "finish") {
+        let _ = crate::server::restore::cancel(&root, &id);
+        return Err(e);
+    }
+    let home = crate::server::backup::home(&root);
+    match crate::server::restore::finish(&root, &home, &id) {
+        Ok(report) => {
+            crate::server::admin::journal(
+                &root,
+                "restore-ready",
+                &who,
+                serde_json::json!({
+                    "files": report.files,
+                    "bytes": report.bytes,
+                    "projects": report.projects,
+                    "harnesses": report.harnesses,
+                    "outside": report.outside,
+                }),
+            );
+            core.save_now();
+            crate::server::restore::restart_soon(&root);
+            Ok(report)
+        }
+        Err(e) => {
+            crate::server::admin::journal(
+                &root,
+                "restore-refused",
+                &who,
+                serde_json::json!({ "step": "check", "error": e }),
+            );
+            Err(e)
+        }
+    }
+}
+
+/// The restoration `id` let go before its end: nothing kept apart. A computer's alone, journaled.
+#[tauri::command(async)]
+pub fn server_restore_cancel(core: CoreState, id: String) -> Res<()> {
+    let who = admin_caller(&core, "server_restore_cancel")?;
+    crate::server::restore::cancel(core.data.root(), &id)?;
+    crate::server::admin::journal(
+        core.data.root(),
+        "restore-stopped",
+        &who,
+        serde_json::json!({}),
+    );
+    Ok(())
+}
+
+/// The last restoration of this server, as it ended (restored, or undone), none when it never was: what the computer
+/// shows once reconnected. A computer's alone.
+#[tauri::command(async)]
+pub fn server_restore_status(core: CoreState) -> Res<Option<crate::server::restore::Outcome>> {
+    admin_caller(&core, "server_restore_status")?;
+    Ok(crate::server::restore::outcome(core.data.root()))
+}
+
+/// « Restaurer une sauvegarde », on the computer (ESC-78): the sealed backup `from` opened with `passphrase` for its
+/// restoration, its first block checked (a wrong passphrase said before anything is sent). Its head and handle. The
+/// window's alone: the passphrase never leaves this computer.
+#[tauri::command(async)]
+pub fn backup_restore_open(from: String, passphrase: String) -> Res<crate::backupseal::Reading> {
+    crate::backupseal::read_open(std::path::Path::new(&from), &passphrase).map_err(err)
+}
+
+/// The next bytes of the archive of `handle` (raw), empty at its end, which its last block proves.
+#[tauri::command(async)]
+pub fn backup_restore_read(handle: String) -> Res<tauri::ipc::Response> {
+    crate::backupseal::read_next(&handle)
+        .map(tauri::ipc::Response::new)
+        .map_err(err)
+}
+
+/// The reading of `handle` let go.
+#[tauri::command(async)]
+pub fn backup_restore_close(handle: String) -> Res<()> {
+    crate::backupseal::read_close(&handle);
+    Ok(())
+}
+
 /// Where the server's own update stands (ESC-702, Réglages › Général of a server's space): its version, the version
 /// found, its switch and its channel, the image's command. None from a core that is not a server's (the window's own).
 /// The window, or a device of the scope `computer`.
