@@ -130,6 +130,11 @@ function seed() {
       // sets it ({ checks: 'FAILURE' | 'SUCCESS' | 'PENDING', thirdParty }); its job `test` (91) keeps a coloured log.
       branches: {},
     },
+    // Gitea (ESC-51): an instance at the server's root (`/api/v1`, Gitea 1.27), silent until a test sets its pull
+    // request on acme/demo by POST /__gitea/pulls/<n> ({ title, body, head, sha, baseSha, labels, commits, files,
+    // reviews: [{ id, user, state, body, comments: [{ id, path, position, original_position, body, user, resolved }] }],
+    // talk: [{ id, user, body }] }); the reviews the app posts, its threads resolved and opened again, are kept there.
+    gitea: { pulls: [] },
     // Azure DevOps (ESC-241): the pull requests opened by the app on acme/demo/demo, from #101, until POST
     // /__azure/pulls/<n> sets what a test wants of them ({ checks: 'FAILURE', changesRequested: true, … }).
     // Azure Boards (ESC-242): the work items of the project demo (process Agile), their states changed by PATCH.
@@ -671,6 +676,172 @@ export function startFakeTrackers(port = 0, adjust = (db) => db) {
         return send(200, cuTask(task));
       }
       return send(404, { err: `Route not found: ${method} ${r}`, ECODE: 'APP_001' });
+    }
+
+    // ---------- Gitea (ESC-51): acme/demo on an instance at the root, once a test set its pull request ----------
+    const gt = db.gitea;
+    m = p.match(/^\/__gitea\/pulls\/(\d+)$/);
+    if (m) {
+      const set = json() ?? {};
+      let pull = gt.pulls.find((x) => x.number === Number(m[1]));
+      if (!pull) {
+        pull = { number: Number(m[1]), state: 'open', base: 'main', labels: [], commits: [], files: [], reviews: [], talk: [] };
+        gt.pulls.push(pull);
+      }
+      Object.assign(pull, set);
+      return send(200, pull);
+    }
+    if (gt.pulls.length && p.startsWith('/api/v1/')) {
+      const g = p.slice('/api/v1'.length);
+      const web = `http://${headers.host}`;
+      const user = (login) => ({ id: login.length, login, full_name: login, email: `${login}@example.org` });
+      const at = '2026-12-01T10:00:00Z';
+      const giteaPull = (x) => ({
+        id: 1000 + x.number,
+        number: x.number,
+        url: `${web}/acme/demo/pulls/${x.number}`,
+        html_url: `${web}/acme/demo/pulls/${x.number}`,
+        user: user(x.author ?? 'bob'),
+        title: x.title,
+        body: x.body ?? '',
+        labels: x.labels.map((name, i) => ({ id: i + 1, name, color: '00aabb' })),
+        state: x.state,
+        draft: false,
+        mergeable: true,
+        merged: false,
+        merged_at: null,
+        requested_reviewers: [],
+        head: { label: x.head, ref: x.head, sha: x.sha, repo_id: 5, repo: { id: 5, full_name: 'acme/demo' } },
+        base: { label: x.base, ref: x.base, sha: x.baseSha ?? 'b'.repeat(40), repo_id: 5, repo: { id: 5, full_name: 'acme/demo' } },
+        merge_base: x.baseSha ?? 'b'.repeat(40),
+        additions: x.files.reduce((n, f) => n + (f.additions ?? 0), 0),
+        deletions: x.files.reduce((n, f) => n + (f.deletions ?? 0), 0),
+        changed_files: x.files.length,
+        created_at: at,
+        updated_at: at,
+      });
+      const review = (r) => ({
+        id: r.id,
+        user: user(r.user),
+        state: r.state,
+        body: r.body ?? '',
+        commit_id: r.commit ?? '',
+        stale: false,
+        official: true,
+        dismissed: false,
+        comments_count: r.comments.length,
+        submitted_at: r.at ?? at,
+        updated_at: r.at ?? at,
+      });
+      const comment = (r, c) => ({
+        id: c.id,
+        body: c.body,
+        user: user(c.user ?? r.user),
+        resolver: c.resolved ? user('ada') : null,
+        pull_request_review_id: r.id,
+        path: c.path,
+        commit_id: r.commit ?? '',
+        original_commit_id: r.commit ?? '',
+        diff_hunk: '@@ -1,3 +1,3 @@',
+        position: c.position ?? 0,
+        original_position: c.original_position ?? 0,
+        created_at: c.at ?? r.at ?? at,
+        updated_at: c.at ?? r.at ?? at,
+      });
+      // Gitea's pages: `X-HasMore` says whether one follows.
+      const page = (all) => {
+        const limit = Number(url.searchParams.get('limit') ?? 50);
+        const n = Number(url.searchParams.get('page') ?? 1);
+        return send.with(200, all.slice((n - 1) * limit, n * limit), {
+          'X-HasMore': String(n * limit < all.length),
+          'X-Total-Count': String(all.length),
+        });
+      };
+      if (g === '/version') return send(200, { version: '1.27.0' });
+      if (g === '/user') return send(200, user('ada'));
+      const repo = '/repos/acme/demo';
+      if (g === repo)
+        return send(200, { id: 5, full_name: 'acme/demo', allow_merge_commits: true, allow_squash_merge: true, allow_rebase: true });
+      if (g === `${repo}/pulls`)
+        return send(200, gt.pulls.filter((x) => url.searchParams.get('state') === 'all' || x.state === 'open').map(giteaPull));
+      if (g.startsWith(`${repo}/branches/`))
+        return send(200, { name: g.split('/').pop(), protected: false, commit: { id: 'b'.repeat(40) } });
+      if (g.startsWith(`${repo}/commits/`) && g.endsWith('/status')) return send(200, { state: '', total_count: 0, statuses: [] });
+      if (g.startsWith(`${repo}/commits/`) && g.endsWith('/statuses')) return send(200, []);
+      if (g === `${repo}/actions/runs`) return send(200, { workflow_runs: [], total_count: 0 });
+      m = g.match(/^\/repos\/acme\/demo\/pulls\/comments\/(\d+)\/(resolve|unresolve)$/);
+      if (m) {
+        const c = gt.pulls.flatMap((x) => x.reviews.flatMap((r) => r.comments)).find((c) => c.id === Number(m[1]));
+        if (!c) return send(404, { message: 'comment not found' });
+        c.resolved = m[2] === 'resolve';
+        return send(204);
+      }
+      m = g.match(/^\/repos\/acme\/demo\/(pulls|issues)\/(\d+)(\/commits|\/files|\/reviews|\/reviews\/\d+\/comments|\/comments)?$/);
+      if (m) {
+        const pull = gt.pulls.find((x) => x.number === Number(m[2]));
+        if (!pull) return send(404, { message: "The target couldn't be found." });
+        const rest = m[3];
+        if (m[1] === 'issues' && rest === '/comments')
+          return send(
+            200,
+            pull.talk.map((c) => ({ id: c.id, user: user(c.user), body: c.body, created_at: at, updated_at: at })),
+          );
+        if (rest === '/commits')
+          return page(
+            [...pull.commits].reverse().map((c) => ({
+              sha: c.sha,
+              html_url: `${web}/acme/demo/commit/${c.sha}`,
+              commit: { message: c.message, author: { name: c.author, email: 'x@example.org', date: c.date } },
+              author: c.login ? user(c.login) : null,
+            })),
+          );
+        if (rest === '/files')
+          return page(
+            pull.files.map((f) => ({
+              filename: f.path,
+              previous_filename: f.before ?? '',
+              status: f.status ?? 'changed',
+              additions: f.additions ?? 0,
+              deletions: f.deletions ?? 0,
+            })),
+          );
+        if (rest === '/reviews' && method === 'POST') {
+          // One review of the app's: its comments on their lines, on the commit it says.
+          const b = json();
+          const id = 100 + pull.reviews.length;
+          const state = { APPROVED: 'APPROVED', REQUEST_CHANGES: 'REQUEST_CHANGES' }[b.event] ?? 'COMMENT';
+          const made = {
+            id,
+            user: 'ada',
+            state,
+            body: b.body,
+            commit: b.commit_id,
+            at: new Date().toISOString().replace(/\.\d+Z$/, 'Z'),
+            comments: (b.comments ?? []).map((c, i) => ({
+              id: id * 10 + i,
+              path: c.path,
+              body: c.body,
+              user: 'ada',
+              position: c.new_position ?? 0,
+              original_position: c.old_position ?? 0,
+            })),
+          };
+          pull.reviews.push(made);
+          return send(200, review(made));
+        }
+        if (rest === '/reviews') return send(200, pull.reviews.map(review));
+        if (rest?.startsWith('/reviews/')) {
+          const r = pull.reviews.find((x) => x.id === Number(rest.split('/')[2]));
+          return r
+            ? send(
+                200,
+                r.comments.map((c) => comment(r, c)),
+              )
+            : send(404, { message: 'review not found' });
+        }
+        if (m[1] === 'pulls' && !rest) return send(200, giteaPull(pull));
+      }
+      return send(404, { message: `fake Gitea: no route ${method} ${g}` });
     }
 
     // ---------- Azure DevOps (ESC-241): the organization acme, its project and repository demo ----------

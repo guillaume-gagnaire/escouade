@@ -1,15 +1,21 @@
 //! The plugin « Gitea / Forgejo » (`dev.escouade.gitea`, docs/PLUGINS-DESIGN.md §4.4): Gitea, Forgejo and Codeberg (a Forgejo)
 //! and every instance of them, on one account per instance. It serves the code host `gitea`: pull requests, merge and
-//! auto-merge (on a protected branch), combined statuses and Actions (logs, reruns), reviews and their threads. It
+//! auto-merge (on a protected branch), combined statuses and Actions (logs, reruns), reviews and their threads, and a
+//! pull request read whole with its comments on lines (ESC-51). It
 //! is a module (`run.wasm`); the kit (`escouade-plugin-kit::hosts`) answers the protocol, gets each
 //! account's token from Escouade and keeps one client per account.
 //!
 //! It has no source of the Kanban, and no deployments: neither Gitea nor Forgejo has an API for them (the code host's
 //! `Capabilities` say so). What only some versions do (Actions' logs and reruns, the threads' answers and resolutions)
-//! is told by the client itself, which asks the instance's version once: `Unsupported`, never a wrong answer.
+//! is told by the client itself, which asks the instance's version once: `Unsupported` for a read, a refusal that names
+//! the version for a write, never a wrong answer.
 
 pub mod pulls;
 mod reach;
+
+#[cfg(test)]
+#[path = "../../fake_service.rs"]
+mod fake;
 
 use escouade_plugin_kit::forge::Forge;
 use escouade_plugin_kit::hosts::{Credentials, ForgeKind, Hosts};

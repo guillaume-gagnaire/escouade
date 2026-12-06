@@ -943,9 +943,70 @@ async fn an_answer_that_is_no_review_says_so_and_keeps_the_remarks_before() {
     assert!(h.core.pr_reviews_of(&p.id).is_empty());
 }
 
-/// A project on a Gitea of its own (the fake server), its account connected: Gitea comments no line from Escouade
-/// (GitLab does since ESC-49).
+/// A host as Gitea, but that comments no line: every host Escouade knows does since ESC-51 (GitLab since ESC-49,
+/// Bitbucket Cloud since ESC-50, Gitea since ESC-51), and the core keeps its fallback for those to come.
+struct NoLines(std::sync::Arc<dyn crate::forge::Provider>);
+
+impl crate::forge::Provider for NoLines {
+    fn kind(&self) -> String {
+        self.0.kind()
+    }
+    fn name(&self) -> &'static str {
+        self.0.name()
+    }
+    fn request_word(&self) -> &'static str {
+        self.0.request_word()
+    }
+    fn capabilities(&self) -> crate::forge::Capabilities {
+        let mut c = self.0.capabilities();
+        c.writing.line_comment = false;
+        c
+    }
+    fn default_host(&self) -> Option<&'static str> {
+        self.0.default_host()
+    }
+    fn own_host(&self, host: &str) -> Option<String> {
+        self.0.own_host(host)
+    }
+    fn repo_of(&self, segments: &[String]) -> Option<crate::forge::RepoRef> {
+        self.0.repo_of(segments)
+    }
+    fn probe(&self) -> Option<crate::forge::Probe> {
+        self.0.probe()
+    }
+    fn scopes(&self) -> Vec<String> {
+        self.0.scopes()
+    }
+    fn token_page(&self, url: &str) -> String {
+        self.0.token_page(url)
+    }
+    fn plugin(&self) -> Option<&'static str> {
+        self.0.plugin()
+    }
+    fn client(
+        &self,
+        http: reqwest::Client,
+        account: &crate::forge::Credentials,
+    ) -> Box<dyn crate::forge::Forge> {
+        self.0.client(http, account)
+    }
+}
+
+/// A project on a Gitea of its own (the fake server), its account connected, Gitea made a host that comments no line
+/// from Escouade ([`NoLines`]).
 async fn gitea_project(h: &Harness, server: &FakeServer) -> Project {
+    let hosts = crate::forge::Registry::standard()
+        .all()
+        .iter()
+        .map(|p| -> std::sync::Arc<dyn crate::forge::Provider> {
+            if p.kind() == "gitea" {
+                std::sync::Arc::new(NoLines(p.clone()))
+            } else {
+                p.clone()
+            }
+        })
+        .collect();
+    *h.core.forges.write() = crate::forge::Registry::from_providers(hosts);
     server.on(
         "GET",
         "/api/v1/user",
@@ -984,7 +1045,7 @@ async fn on_a_host_that_comments_no_line_the_kept_remarks_go_in_one_comment_with
     server.on("POST", notes, 201, json!({ "id": 30 }));
     assert!(
         !h.core.pr_comments_lines(&p.id).await,
-        "Gitea comments no line"
+        "this Gitea comments no line"
     );
 
     let mut on_pr = note(1, 0, NoteChoice::Kept);
@@ -1008,7 +1069,7 @@ async fn on_a_host_that_comments_no_line_the_kept_remarks_go_in_one_comment_with
         ..Default::default()
     });
 
-    // The window asks them on their line: Gitea has none, they go together, in the order asked.
+    // The window asks them on their line: this host has none, they go together, in the order asked.
     let items = [2, 1, 3]
         .into_iter()
         .map(|id| NoteSend {

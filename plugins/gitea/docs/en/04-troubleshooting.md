@@ -45,7 +45,16 @@ On an agent's card: the plugin is switched off or stopped. The card keeps the pu
 The instance only schedules auto-merge on a protected branch. Protect the target branch in the repository's settings, or merge when it is green from Escouade.
 
 **"This code host can’t do it: job_log"**, **"…: rerun_failed"**, **"…: rerun_failed_of_branch"**, **"…: reply"**, **"…: resolve"**
-The instance's version lacks the call: a job's log (Gitea before 1.25, Forgejo before 12), rerunning jobs (Gitea before 1.26, any Forgejo), replying in a thread or resolving it (Gitea before 1.26, any Forgejo). See the table in **Use**.
+The instance's version lacks the call: a job's log (Gitea before 1.25, Forgejo before 12), rerunning jobs (Gitea before 1.26, any Forgejo), a pull request's commits and files (Gitea before 1.17 and 1.18). See the table in **Use**.
+
+**"Forgejo 16.0 can’t reopen a thread through its API: it takes Gitea 1.26 or newer (Forgejo has none). Do it on the pull request’s page."**
+The same for replying in a thread (Gitea 1.27) and resolving it (Gitea 1.26): the instance lacks the call. Do it on the pull request's page, in your browser.
+
+**"Gitea: the line can’t be placed: the pull request moved since you read it (…). Read it again"**
+The pull request got a commit since you read its diff: the comment is posted nowhere. Read the pull request again, then comment again.
+
+**"… Nothing is published, but Gitea kept 2 remark(s) in your pending review …"**
+Gitea refused to publish the review (a pull request closed in between) after it made its remarks: they wait in your pending review, which only you see. Publish or discard it on the pull request's page.
 
 **"Gitea: pull request without commit"**, **"Gitea: branch main without commit"**
 The instance gave no last commit for the pull request or the branch, whose CI therefore cannot be read. Try again after a push.

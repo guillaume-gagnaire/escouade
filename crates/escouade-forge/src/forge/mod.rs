@@ -128,12 +128,12 @@ impl Writing {
         approve: true,
         request_changes: true,
     };
-    /// What the clients of Gitea do: comment, answer and resolve, not on a line nor open again (PR-9 tries them for real;
-    /// Azure DevOps does since ESC-39, GitLab since ESC-49 and Bitbucket Cloud since ESC-50, and build on this). Of the
+    /// What every host's client did before PR-9: comment, answer and resolve, not on a line nor open again. Azure DevOps
+    /// (ESC-39), GitLab (ESC-49), Bitbucket Cloud (ESC-50) and Gitea (ESC-51) build on this, with what they added. Of the
     /// control of a pull request (ESC-488) they keep what they did before, the merge (`Capabilities::merge_strategies`)
     /// and the auto-merge (`Capabilities::auto_merge`). Their review (ESC-494) is the one they published for an agent's
     /// (ESC-66): a text and a verdict, approving or asking for changes. The core puts the remarks on lines in its text,
-    /// each with its place (ESC-39), as it puts an agent's kept remarks in one comment.
+    /// each with its place (ESC-39), as it puts an agent's kept remarks in one comment, for a host that comments no line.
     pub const ANSWERS: Self = Self {
         comment: true,
         line_comment: false,

@@ -91,7 +91,6 @@ Sur un dépôt public, n’importe qui peut ouvrir une PR, et son titre, son dif
 - Le diff part chez le service de ce harness, comme tout ce que tu donnes à un agent.
 - 40 commentaires au plus, sur des lignes de la nouvelle version.
 
-### Gitea et Forgejo
 
 Ces hébergeurs ne commentent pas encore une ligne depuis Escouade. Les remarques gardées partent quand même : « Publier les remarques gardées » les publie en un seul commentaire de la PR, chacune après son fichier et sa ligne (`src/app.ts:12`), dans l’ordre de la liste, et la fenêtre le dit avant ton clic. Si l’hébergeur refuse, rien ne part et elles restent à publier.
 
@@ -102,10 +101,20 @@ Dans la vue d’une PR, « Ta relecture » rassemble ce que tu en dis avant de
 - **Tes remarques** : « + » sur une ligne de l’onglet Fichiers, puis « Ajouter à ma relecture » au lieu de « Commenter maintenant ». La remarque reste sous sa ligne, marquée « en attente · pas publiée » ; tu la modifies ou la retires. Elle attend sur ton poste, même si tu fermes la vue ou l’app.
 - **Après un commit**, une remarque suit son code s’il a bougé ; si sa ligne a disparu, elle est marquée « dépassée » : elle partira dans le texte de ta relecture, avec sa place, ou tu la retires.
 - **Le bouton « Ta relecture »** de l’en-tête dit combien de remarques attendent. Son panneau a ton texte (en Markdown, facultatif sauf pour demander des changements), la liste de tes remarques (un clic mène à la ligne) et le verdict : « Commenter », « Approuver » ou « Demander des changements ». Sur ta propre PR, seul « Commenter » est offert : les hébergeurs refusent le reste.
-- **« Publier sur GitHub »** (ou sur ton hébergeur) envoie tout en une seule relecture, sous ton compte, à ce clic seulement. Sur Azure DevOps, qui n’a pas d’objet relecture, ton texte part dans un fil de la PR, puis chaque remarque dans un fil sur sa ligne, puis ton vote. Sur GitLab, ton texte part en note de la MR, puis chaque remarque dans une discussion sur sa ligne, puis ton approbation ; GitLab ne donne pas « Demander des changements » depuis Escouade. Sur Bitbucket, ton texte part en commentaire de la PR, puis chaque remarque sur sa ligne (une plage sur sa dernière ligne, son texte la cite), puis ton approbation ou ta demande de changements. Sur chacun, si un appel échoue en route, le message dit ce qui est déjà parti. Sur Gitea et Forgejo, « + » n’offre que « Ajouter à ma relecture », et tes remarques partent dans le texte de ta relecture, chacune avec son fichier et sa ligne. Un refus (jeton, droits, réseau, ligne sortie du diff) garde tout en attente et dit pourquoi. « Abandonner ma relecture » efface tout, après confirmation.
+- **« Publier sur GitHub »** (ou sur ton hébergeur) envoie tout en une seule relecture, sous ton compte, à ce clic seulement. Sur Azure DevOps, qui n’a pas d’objet relecture, ton texte part dans un fil de la PR, puis chaque remarque dans un fil sur sa ligne, puis ton vote. Sur GitLab, ton texte part en note de la MR, puis chaque remarque dans une discussion sur sa ligne, puis ton approbation ; GitLab ne donne pas « Demander des changements » depuis Escouade. Sur Bitbucket, ton texte part en commentaire de la PR, puis chaque remarque sur sa ligne (une plage sur sa dernière ligne, son texte la cite), puis ton approbation ou ta demande de changements. Sur chacun, si un appel échoue en route, le message dit ce qui est déjà parti. Sur Gitea et Forgejo, tout part en une relecture de Gitea ; si elle est refusée, le message dit ce qui est resté sur la PR. Un refus (jeton, droits, réseau, ligne sortie du diff) garde tout en attente et dit pourquoi. « Abandonner ma relecture » efface tout, après confirmation.
 - **Sur la PR d’un ticket**, « Renvoyer aussi à l’agent du ticket » (coché pour « Demander des changements ») lui donne ton texte et tes remarques comme les tiens, puis il corrige, vérifie et pousse, comme avec « L’agent corrige les retours ».
 
 Ensuite, la Conversation montre ta relecture, et la vue « Pull requests » et la carte du ticket se relisent aussitôt. Aucun outil du serveur MCP ne publie de relecture à ta place.
+
+### Gitea et Forgejo
+
+La vue d’une PR lit sa description, ses commits, ses fichiers et ses fils, sur Gitea, Forgejo et Codeberg. Tu commentes une ligne, tu réponds dans un fil, tu le résous et tu le rouvres. Certains gestes dépendent de la version de l’instance :
+
+- **les commits et les fichiers** : Gitea 1.17 et 1.18 ou plus, tout Forgejo ;
+- **résoudre et rouvrir un fil** : Gitea 1.26 ou plus ;
+- **répondre dans un fil** : Gitea 1.27 ou plus.
+
+Forgejo, Codeberg compris, ne sait ni répondre, ni résoudre, ni rouvrir un fil par son API. Escouade le dit au clic, avec la version qu’il faudrait : fais-le alors sur la page de la PR. Si la PR a avancé depuis ta lecture, un commentaire de ligne n’est pas posé : relis-la, puis recommence.
 
 ## Les environnements et les déploiements
 

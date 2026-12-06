@@ -358,7 +358,8 @@ fn checked(body: &str) -> Result<String> {
 }
 
 /// A host's refusal of a comment on a line it no longer has in its diff (GitHub's 422 « Line could not be resolved »,
-/// « … must be part of the diff »).
+/// « … must be part of the diff »), or on a commit no longer its tip (Gitea's and Azure DevOps' plugins: « la ligne ne se
+/// place pas », « the line can’t be placed », ESC-39, ESC-51).
 pub fn lines_refused(e: &anyhow::Error) -> bool {
     let status = e.downcast_ref::<HttpError>().map(|h| h.status);
     let m = format!("{e:#}").to_lowercase();
@@ -369,6 +370,8 @@ pub fn lines_refused(e: &anyhow::Error) -> bool {
             "same hunk",
             "line must",
             "position",
+            "ne se place pas",
+            "be placed",
         ]
         .iter()
         .any(|w| m.contains(w))

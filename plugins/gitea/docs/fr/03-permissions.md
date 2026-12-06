@@ -16,14 +16,14 @@ Ce plugin est un module WASM : il tourne dans Escouade, isolé, sans programme �
 Il lit, avec ton compte :
 
 - ton login (pour la ligne du compte), et la version de l'instance ;
-- les PR des dépôts de tes projets : leur état, leurs relectures et leurs lignes, leurs commentaires, les statuts combinés de leur dernier commit, les runs et jobs d'Actions et leurs journaux ; les réglages de merge du dépôt, ses étiquettes, et si une branche est protégée.
+- les PR des dépôts de tes projets : leur état, leur description, leurs commits, leurs fichiers changés, leurs relectures et leurs lignes, leurs commentaires, les statuts combinés de leur dernier commit, les runs et jobs d'Actions et leurs journaux ; les réglages de merge du dépôt, ses étiquettes, et si une branche est protégée.
 
 Il écrit, quand Escouade le lui demande :
 
 - une PR (son titre, son texte, sa branche), ses relecteurs et ses étiquettes ;
 - son merge, ou son auto-merge sur une branche protégée ;
 - la relance des jobs en échec d'un run d'Actions (Gitea 1.26 et après) ;
-- une relecture que tu as validée, un commentaire, une réponse dans un fil et sa résolution (Gitea 1.26 et après).
+- une relecture que tu as validée (son texte, ses remarques sur leurs lignes, ton verdict), un commentaire sur une ligne, un commentaire, la résolution d'un fil et sa réouverture (Gitea 1.26 et après), une réponse dans un fil (Gitea 1.27 et après).
 
 Il ne pousse aucun code : c'est `git`, lancé par Escouade, qui pousse les branches. Il ne supprime ni branche, ni dépôt.
 

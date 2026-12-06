@@ -1,0 +1,68 @@
+[
+  {
+    "asked": [
+      {
+        "body": "",
+        "headers": [
+          ["accept", "application/json"],
+          ["authorization", "token tok_1"]
+        ],
+        "method": "GET",
+        "target": "/repos/ada/notes/pulls/7"
+      },
+      {
+        "body": "{\"body\":\"Bien vu\",\"comments\":[{\"body\":\"Ici\",\"new_position\":3,\"path\":\"src/main.rs\"}],\"commit_id\":\"3f2a9c1d5e7b84a6f0c2d9e8b7a6543210fedcba\",\"event\":\"APPROVED\"}",
+        "headers": [
+          ["accept", "application/json"],
+          ["authorization", "token tok_1"],
+          ["content-type", "application/json"]
+        ],
+        "method": "POST",
+        "target": "/repos/ada/notes/pulls/7/reviews"
+      }
+    ],
+    "error": null,
+    "method": "forge/review",
+    "result": {
+      "value": null
+    }
+  },
+  {
+    "asked": [
+      {
+        "body": "{}",
+        "headers": [
+          ["accept", "application/json"],
+          ["authorization", "token tok_1"],
+          ["content-type", "application/json"]
+        ],
+        "method": "POST",
+        "target": "/repos/ada/notes/pulls/comments/301/unresolve"
+      }
+    ],
+    "error": null,
+    "method": "forge/unresolve",
+    "result": {
+      "value": null
+    }
+  },
+  {
+    "asked": [
+      {
+        "body": "",
+        "headers": [
+          ["accept", "application/json"],
+          ["authorization", "token tok_1"]
+        ],
+        "method": "GET",
+        "target": "/repos/ada/notes/pulls/7"
+      }
+    ],
+    "error": {
+      "code": -32422,
+      "message": "Gitea : la ligne ne se place pas : la PR a avancé depuis ta lecture (sa tête est 3f2a9c1, tu as lu abc). Relis-la."
+    },
+    "method": "forge/lineComment",
+    "result": null
+  }
+]

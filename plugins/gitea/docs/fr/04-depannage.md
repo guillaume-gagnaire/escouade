@@ -44,8 +44,17 @@ Sur la carte d'un agent : le plugin est coupé ou arrêté. La carte garde la PR
 **« Gitea : l'auto-merge n'existe que sur une branche protégée, et main ne l'est pas »**
 L'instance ne programme l'auto-merge que sur une branche protégée. Protège la branche cible dans les réglages du dépôt, ou merge quand c'est vert depuis Escouade.
 
-**« Cet hébergeur ne sait pas faire : job_log »**, **« … : rerun_failed »**, **« … : rerun_failed_of_branch »**, **« … : reply »**, **« … : resolve »**
-La version de l'instance n'a pas l'appel : le journal d'un job (Gitea avant 1.25, Forgejo avant 12), la relance des jobs (Gitea avant 1.26, tout Forgejo), la réponse dans un fil ou sa résolution (Gitea avant 1.26, tout Forgejo). Voir le tableau de **Utiliser**.
+**« Cet hébergeur ne sait pas faire : job_log »**, **« … : rerun_failed »**, **« … : rerun_failed_of_branch »**, **« … : commits »**, **« … : files »**
+La version de l'instance n'a pas l'appel : le journal d'un job (Gitea avant 1.25, Forgejo avant 12), la relance des jobs (Gitea avant 1.26, tout Forgejo), les commits et les fichiers d'une PR (Gitea avant 1.17 et 1.18). Voir le tableau de **Utiliser**.
+
+**« Forgejo 16.0 ne sait pas rouvrir un fil par son API : il faut Gitea 1.26 ou plus récent (Forgejo n'en a pas). Fais-le sur la page de la PR. »**
+Même chose pour répondre dans un fil (Gitea 1.27) et le résoudre (Gitea 1.26) : l'instance n'a pas l'appel. Fais-le sur la page de la PR, dans ton navigateur.
+
+**« Gitea : la ligne ne se place pas : la PR a avancé depuis ta lecture (…). Relis-la »**
+La PR a reçu un commit depuis que tu as lu son diff : le commentaire n'est posé nulle part. Relis la PR, puis commente de nouveau.
+
+**« … Rien n'est publié, mais Gitea a gardé 2 remarque(s) dans ta relecture en attente … »**
+Gitea a refusé de publier la relecture (une PR fermée entre-temps) après avoir créé ses remarques : elles attendent dans ta relecture en cours, que toi seul vois. Publie-la ou abandonne-la sur la page de la PR.
 
 **« Gitea : PR sans commit »**, **« Gitea : branche main sans commit »**
 L'instance n'a pas donné de dernier commit pour la PR ou la branche, dont la CI ne peut donc pas se lire. Réessaie après un push.

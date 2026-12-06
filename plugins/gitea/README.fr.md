@@ -17,7 +17,7 @@ Pour toi si tes projets ont leur dépôt sur Codeberg, gitea.com, ou ta propre i
 
 - Joindre `codeberg.org`, `gitea.com` et les instances que tu ajoutes.
 - Recevoir de toi le jeton de chacun de tes comptes, qu'Escouade garde dans le trousseau du système.
-- Lire les PR de tes dépôts, leurs statuts, leurs runs et jobs d'Actions et leurs journaux, leurs relectures et leurs commentaires ; ouvrir une PR, la merger ou programmer son auto-merge ; relancer les jobs en échec ; publier une relecture, répondre dans un fil et le résoudre, là où l'instance le permet.
+- Lire les PR de tes dépôts, leurs statuts, leurs runs et jobs d'Actions et leurs journaux, leur description, leurs commits, leurs fichiers, leurs relectures et leurs commentaires ; ouvrir une PR, la merger ou programmer son auto-merge ; relancer les jobs en échec ; publier une relecture avec ses remarques sur leurs lignes et son verdict, commenter une ligne, répondre dans un fil, le résoudre et le rouvrir, là où l'instance le permet.
 - Rien d'autre : il ne lance aucun programme (c'est Escouade qui pousse les branches), ne lit aucun fichier et ne reçoit rien de tes agents en dehors de ce qu'Escouade lui demande de publier.
 
 ## En savoir plus

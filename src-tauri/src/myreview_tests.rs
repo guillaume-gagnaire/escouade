@@ -292,6 +292,15 @@ fn a_refusal_of_a_line_gone_is_told_apart() {
         "Can not approve your own pull request"
     )));
     assert!(!lines_refused(&e(403, "Line could not be resolved")));
+    // A commit read that is no longer the tip, as the plugins of Gitea and Azure DevOps say it, in both languages.
+    assert!(lines_refused(&e(
+        422,
+        "Gitea : la ligne ne se place pas : la PR a avancé depuis ta lecture (sa tête est 3f2a9c1, tu as lu b60280b). Relis-la. Rien n'est parti."
+    )));
+    assert!(lines_refused(&e(
+        422,
+        "Azure DevOps: the line can’t be placed: the pull request changed since you read it."
+    )));
 }
 
 /// The project's pull request #12 on a fake GitHub, its branch where GitHub keeps its head: `lien.ts` of `lines`.

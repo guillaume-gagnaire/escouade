@@ -398,7 +398,8 @@ fn bitbucket_routes(s: &FakeServer) {
 fn gitea_routes(s: &FakeServer) {
     let fx = |f| fixture("gitea", f);
     let repo = "/repos/ada/notes";
-    s.on("GET", "/version", 200, json!({ "version": "1.26.0" }));
+    // Gitea 1.27 answers in a thread (ESC-51: 1.26 resolves and reopens, but does not answer).
+    s.on("GET", "/version", 200, json!({ "version": "1.27.0" }));
     s.on("GET", "/user", 200, fx("user.json"));
     s.on("GET", repo, 200, fx("repo.json"));
     s.on("GET", &format!("{repo}/pulls"), 200, fx("pulls-all.json"));
@@ -463,6 +464,12 @@ fn gitea_routes(s: &FakeServer) {
         "POST",
         &format!("{repo}/pulls/comments/301/resolve"),
         200,
+        Value::Null,
+    );
+    s.on(
+        "POST",
+        &format!("{repo}/pulls/comments/301/unresolve"),
+        204,
         Value::Null,
     );
     s.on(
@@ -1292,9 +1299,10 @@ async fn parity(
 /// placed so, then its vote, since ESC-39. GitLab opens a discussion again, comments lines (on the last version, with
 /// its three commits) and posts its review's text first, then its remarks in discussions on their lines, then its
 /// approval, since ESC-49. Bitbucket Cloud opens a thread again, comments a line (of the tip read, a range on its last
-/// line) and posts its review's text first, then its comments on their lines, then its verdict, since ESC-50; the other
-/// hosts' plugins did not change.
-const SINCE_THE_PORT: [(&str, &str, &str); 24] = [
+/// line) and posts its review's text first, then its comments on their lines, then its verdict, since ESC-50. Gitea opens
+/// a thread again, comments a line in a review `COMMENT` on the commit read (refused in 422 when it is not the tip,
+/// nothing posted), and its review carries the tip's commit since ESC-51; the other hosts' plugins did not change.
+const SINCE_THE_PORT: [(&str, &str, &str); 27] = [
     ("github", "forge/resolve", "ESC-474"),
     ("github", "forge/unresolve", "ESC-474"),
     ("github", "forge/lineComment", "ESC-474"),
@@ -1319,6 +1327,9 @@ const SINCE_THE_PORT: [(&str, &str, &str); 24] = [
     ("bitbucket", "forge/unresolve", "ESC-50"),
     ("bitbucket", "forge/lineComment", "ESC-50"),
     ("bitbucket", "forge/review", "ESC-50"),
+    ("gitea", "forge/unresolve", "ESC-51"),
+    ("gitea", "forge/lineComment", "ESC-51"),
+    ("gitea", "forge/review", "ESC-51"),
 ];
 
 /// The commit a comment on lines says it was read on: the tip of the host's pull request in its fake, so that it goes

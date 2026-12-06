@@ -272,7 +272,7 @@ dependencies = [
 
 [[package]]
 name = "escouade-plugin-gitea"
-version = "2.2.4"
+version = "2.3.0"
 dependencies = [
  "anyhow",
  "escouade-plugin-kit",

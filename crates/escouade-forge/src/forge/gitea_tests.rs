@@ -1,6 +1,6 @@
 //! The client of Gitea and Forgejo against a fake server fed with the answers of `tests/fixtures/forges/gitea/`
 //! (written from the swagger documents of both, not recorded from an instance: see its README), once as a Gitea
-//! 1.26 and once as a Forgejo 16, the two differing where the fixtures differ.
+//! 1.27 and once as a Forgejo 16, the two differing where the fixtures differ.
 //!
 //! The client is the plugin « Gitea / Forgejo »'s (`plugins/gitea`): an account's calls go to its
 //! module by `ProcessForge`, as the core makes them, and the plugin calls the fake server.
@@ -22,7 +22,7 @@ macro_rules! fx {
 
 const JOB_LOG: &str = include_str!("../../../../tests/fixtures/forges/gitea/job-log.txt");
 
-const GITEA: &str = "1.26.0";
+const GITEA: &str = "1.27.0";
 const FORGEJO: &str = "16.0.0-dev-798-568c49e1+gitea-1.22.0";
 
 fn repo() -> RepoRef {
@@ -632,9 +632,11 @@ async fn a_review_is_published_with_its_lines_and_a_comment_under_the_descriptio
     )
     .await
     .unwrap();
+    // One review of Gitea, on the pull request's tip (ESC-51).
     assert_eq!(
         writes_to(&server, "/repos/ada/notes/pulls/7/reviews")[0].json(),
         json!({"event": "REQUEST_CHANGES", "body": "Two things",
+               "commit_id": "3f2a9c1d5e7b84a6f0c2d9e8b7a6543210fedcba",
                "comments": [{"path": "src/search.rs", "new_position": 14, "body": "off by one"}]})
     );
     c.comment(&repo(), 7, "Thanks").await.unwrap();
@@ -664,19 +666,48 @@ async fn threads_are_answered_and_resolved_on_gitea_only() {
     c.resolve(&repo(), 7, "201").await.unwrap();
     assert_eq!(server.writes().len(), 2);
 
-    for version in [FORGEJO, "1.25.0"] {
+    // An instance whose API cannot is refused, the versions said (ESC-51): Forgejo none, Gitea 1.26 to resolve and
+    // open again, 1.27 to answer.
+    for (version, answers, resolves) in [
+        (FORGEJO, false, false),
+        ("1.25.0", false, false),
+        ("1.26.0", false, true),
+    ] {
         let server = instance(version).await;
+        server.on(
+            "POST",
+            "/repos/ada/notes/pulls/comments/201/resolve",
+            204,
+            Value::Null,
+        );
+        server.on(
+            "POST",
+            "/repos/ada/notes/pulls/comments/201/unresolve",
+            204,
+            Value::Null,
+        );
         let c = client(&server);
-        for e in [
-            c.reply(&repo(), 7, "201", "Fixed").await.unwrap_err(),
-            c.resolve(&repo(), 7, "201").await.unwrap_err(),
-        ] {
-            assert!(
-                e.downcast_ref::<Unsupported>().is_some(),
-                "{version}: {e:#}"
-            );
+        let mut refused = vec![(
+            answers,
+            c.reply(&repo(), 7, "201", "Fixed").await,
+            "Gitea 1.27",
+        )];
+        refused.push((resolves, c.resolve(&repo(), 7, "201").await, "Gitea 1.26"));
+        refused.push((resolves, c.unresolve(&repo(), 7, "201").await, "Gitea 1.26"));
+        for (can, done, since) in refused {
+            match can {
+                true => done.unwrap(),
+                false => {
+                    let e = done.unwrap_err();
+                    assert!(
+                        e.downcast_ref::<crate::integrations::Refused>().is_some(),
+                        "{version}: {e:#}"
+                    );
+                    assert!(format!("{e:#}").contains(since), "{version}: {e:#}");
+                }
+            }
         }
-        assert!(server.writes().is_empty());
+        assert_eq!(server.writes().len(), if resolves { 2 } else { 0 });
     }
 }
 
@@ -803,4 +834,103 @@ async fn the_repositorys_styles_and_a_protected_branch_say_how_a_pull_request_ma
         json!({ "name": "main", "protected": true }),
     );
     assert!(forge.merge_options(&repo(), 7).await.unwrap().auto_merge);
+}
+
+/// The pull request read whole and a line commented through the plugin's module (ESC-51): what the core asks of it
+/// arrives, and comes back as the core reads it. The plugin's own fake Gitea (`plugins/gitea/src/pulls_tests.rs`) tells
+/// the rest: the pages, the sides, the answers, a line read on a former commit, the review.
+#[tokio::test]
+async fn a_pull_request_is_read_whole_and_a_line_commented_through_the_plugin() {
+    let server = instance(FORGEJO).await;
+    let sha = "3f2a9c1d5e7b84a6f0c2d9e8b7a6543210fedcba";
+    server.on_with(
+        "GET",
+        "/repos/ada/notes/pulls/7/commits?verification=false&files=false&page=1&limit=50",
+        200,
+        json!([{
+            "sha": sha, "html_url": format!("https://codeberg.org/ada/notes/commit/{sha}"),
+            "commit": { "message": "Add search", "author": { "name": "Ada", "date": "2026-10-31T09:00:00Z" } },
+            "author": { "login": "ada" },
+        }]),
+        &[("X-HasMore", "false")],
+    );
+    server.on_with(
+        "GET",
+        "/repos/ada/notes/pulls/7/files?page=1&limit=50",
+        200,
+        json!([{ "filename": "src/search.rs", "status": "added", "additions": 80, "deletions": 0 }]),
+        &[("X-HasMore", "false")],
+    );
+    server.on(
+        "POST",
+        "/repos/ada/notes/pulls/7/reviews",
+        200,
+        json!({"id": 21}),
+    );
+    let c = client(&server);
+    let d = c.description(&repo(), 7).await.unwrap();
+    assert_eq!(
+        (d.head_sha.as_str(), d.labels.clone()),
+        (sha, vec!["agent".to_string()])
+    );
+    let commits = c.commits(&repo(), 7).await.unwrap();
+    assert_eq!((commits.len(), commits[0].author.as_str()), (1, "ada"));
+    let files = c.files(&repo(), 7).await.unwrap();
+    assert_eq!(
+        (files[0].path.as_str(), files[0].status),
+        ("src/search.rs", FileStatus::Added)
+    );
+    let threads = c.threads(&repo(), 7).await.unwrap();
+    // The review 12's two conversations (one resolved), then the conversation's comment.
+    assert_eq!(
+        threads
+            .iter()
+            .map(|t| (t.id.as_str(), t.line, t.state))
+            .collect::<Vec<_>>(),
+        [
+            ("201", Some(14), ThreadState::Open),
+            ("202", Some(20), ThreadState::Resolved),
+            ("", None, ThreadState::Open),
+        ]
+    );
+    c.line_comment(
+        &repo(),
+        7,
+        &LineComment {
+            path: "src/search.rs".into(),
+            line: 14,
+            side: DiffSide::Right,
+            commit: sha.into(),
+            body: "Why?".into(),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        writes_to(&server, "/repos/ada/notes/pulls/7/reviews")[0].json()["comments"],
+        json!([{ "path": "src/search.rs", "body": "Why?", "new_position": 14 }])
+    );
+    // Read on a former commit: a 422 that says it, nothing posted.
+    let e = c
+        .line_comment(
+            &repo(),
+            7,
+            &LineComment {
+                path: "src/search.rs".into(),
+                line: 14,
+                commit: "b60280bc6e62e2f880f1b63c1e24987664d3bda3".into(),
+                body: "Why?".into(),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(
+        e.downcast_ref::<crate::integrations::HttpError>()
+            .map(|h| h.status),
+        Some(422),
+        "{e:#}"
+    );
+    assert_eq!(server.writes().len(), 1);
 }

@@ -16,14 +16,14 @@ This plugin is a WASM module: it runs inside Escouade, isolated, with no program
 It reads, with your account:
 
 - your login (for the account's row), and the instance's version;
-- the pull requests of your projects' repositories: their state, reviews and their lines, comments, the combined statuses of their last commit, Actions runs and jobs and their logs; the repository's merge settings, its labels, and whether a branch is protected.
+- the pull requests of your projects' repositories: their state, description, commits, changed files, reviews and their lines, comments, the combined statuses of their last commit, Actions runs and jobs and their logs; the repository's merge settings, its labels, and whether a branch is protected.
 
 It writes, when Escouade asks it to:
 
 - a pull request (its title, text, branch), its reviewers and its labels;
 - its merge, or its auto-merge on a protected branch;
 - rerunning the failed jobs of an Actions run (Gitea 1.26 and later);
-- a review you approved, a comment, a reply in a thread and its resolution (Gitea 1.26 and later).
+- a review you approved (its text, its remarks on their lines, your verdict), a comment on a line, a comment, a thread's resolution and reopening (Gitea 1.26 and later), a reply in a thread (Gitea 1.27 and later).
 
 It pushes no code: `git`, run by Escouade, pushes the branches. It deletes no branch nor repository.
 

@@ -17,7 +17,7 @@ For you if your projects have their repository on Codeberg, gitea.com, or your o
 
 - Reach `codeberg.org`, `gitea.com` and the instances you add.
 - Receive from you the token of each of your accounts, which Escouade keeps in the system keychain.
-- Read your repositories' pull requests, their statuses, Actions runs and jobs and their logs, reviews and comments; open a pull request, merge it or schedule its auto-merge; run failed jobs again; publish a review, reply in a thread and resolve it, where the instance allows it.
+- Read your repositories' pull requests, their statuses, Actions runs and jobs and their logs, their description, commits, files, reviews and comments; open a pull request, merge it or schedule its auto-merge; run failed jobs again; publish a review with its remarks on their lines and its verdict, comment on a line, reply in a thread, resolve it and reopen it, where the instance allows it.
 - Nothing else: it runs no program (Escouade pushes the branches), reads no file and receives nothing from your agents beyond what Escouade asks it to publish.
 
 ## Learn more

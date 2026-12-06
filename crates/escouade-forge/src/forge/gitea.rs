@@ -27,10 +27,19 @@ impl Provider for GiteaProvider {
             // Gitea's Actions only, from its 1.26; the plugin says `Unsupported` to an instance
             // that cannot (and to every Forgejo).
             rerun: true,
-            // Not read yet (PR-9): its client says `unsupported`.
-            reading: Reading::default(),
-            // Its client comments, answers and resolves (PR-9 tries it for real).
-            writing: Writing::ANSWERS,
+            // Read whole by its plugin 2.3.0 (ESC-51): the description, the commits and the files (Gitea 1.17 and
+            // 1.18, every Forgejo; older, the plugin says `Unsupported`), its reviews' conversations on lines and
+            // the conversation under the description.
+            reading: Reading::ALL,
+            // Its client comments, on a line too (a review `COMMENT` on the commit read), answers (Gitea 1.27),
+            // resolves and opens again (Gitea 1.26); Forgejo answers, resolves and reopens none by its API, and the
+            // plugin's refusal says the versions. Its review carries its text, its remarks on their lines and its
+            // verdict in one review of Gitea (ESC-51).
+            writing: Writing {
+                line_comment: true,
+                reopen: true,
+                ..Writing::ANSWERS
+            },
             // A title that starts with `WIP:`.
             draft: true,
             // `merge_when_checks_succeed`, on a protected branch only.

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.3.0
+
+- A pull request read whole and written on, for Escouade 2.3 (ESC-51): its description, its commits and files page after page, and its reviews’ conversations on lines (sides, replies, state) with the conversation; a comment on a line in a review `COMMENT` on the commit read (a commit no longer the tip is refused in 422, nothing posted), a thread reopened (Gitea 1.26), and a review with its text, its remarks on their lines and its verdict in one review of Gitea, saying what stayed on the pull request if it is refused. Answering in a thread asks Gitea 1.27 (it said 1.26), and a write to a thread an instance cannot do is refused with the versions named. It stands on escouade-plugin-kit 0.1.5.
+
 ## 2.2.4
 
 - A name put in a route of the API (a branch’s, a repository’s) that is `.` or `..`, or their forms in `%2e`, is refused before anything is sent: the parser of addresses would have resolved it into another route (ESC-648).
