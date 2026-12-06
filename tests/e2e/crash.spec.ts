@@ -21,6 +21,11 @@ function stdinTexts(data: string): string[] {
 
 const SAID = /^Escouade s’est arrêtée brutalement à \d\d:\d\d pendant ton travail\./;
 
+/** The launches of the agents' sessions, not the one-shot questions on the side (`-p`: the title of an agent). */
+function sessions(app: { launches: () => { argv: string[]; pid: number }[] }) {
+  return app.launches().filter((l) => l.argv.includes('--input-format') && !l.argv.includes('--no-session-persistence'));
+}
+
 async function band(page: Page) {
   const b = page.getByTestId('crash-band');
   await expect(b).toBeVisible({ timeout: 60_000 });
@@ -36,8 +41,11 @@ test('a free agent killed in its turn by taskkill /F goes on by itself on its se
   await addProject(page, app.repo);
   await send(page, 'slow 600s');
   await expect(page.locator('main.conv .working')).toBeVisible();
-  const before = app.launches().length;
-  const session = app.launches().at(-1)!;
+  // Read by the CLI, so its session is kept: killed before (the CI's Windows, the bêta 10's, 2026-12-06), it has none to
+  // resume, as Claude Code has none before its first message, and the agent starts again on a new one.
+  await expect.poll(() => stdinTexts(app.data).some((t) => t.includes('slow 600s')), { timeout: 60_000 }).toBe(true);
+  const before = sessions(app).length;
+  const session = sessions(app).at(-1)!;
   // The marker of the run is there, with the turn under way.
   await expect
     .poll(() => {
@@ -54,8 +62,8 @@ test('a free agent killed in its turn by taskkill /F goes on by itself on its se
   await expect(row).toHaveAttribute('data-state', 'resumed', { timeout: 60_000 });
   await expect(row).toContainText('repris');
   // Started again on its session, with the message of the resume.
-  await expect.poll(() => app.launches().length, { timeout: 60_000 }).toBeGreaterThan(before);
-  const again = app.launches().at(-1)!;
+  await expect.poll(() => sessions(app).length, { timeout: 60_000 }).toBeGreaterThan(before);
+  const again = sessions(app).at(-1)!;
   expect(again.argv).toContain(`--resume=sess-${session.pid}`);
   await expect.poll(() => stdinTexts(app.data).filter((t) => SAID.test(t)), { timeout: 60_000 }).toHaveLength(1);
   const said = stdinTexts(app.data).find((t) => SAID.test(t))!;
@@ -111,8 +119,8 @@ test.describe('the Overseer', () => {
     await field.fill('Regarde le Kanban [lent:600]');
     await field.press('Enter');
     await expect.poll(() => stdinTexts(app.data).some((t) => t.includes('[lent:600]')), { timeout: 60_000 }).toBe(true);
-    const before = app.launches().length;
-    const session = app.launches().at(-1)!;
+    const before = sessions(app).length;
+    const session = sessions(app).at(-1)!;
 
     page = await app.crash();
 
@@ -121,8 +129,8 @@ test.describe('the Overseer', () => {
     await expect(row).toHaveCount(1);
     await expect(row).toContainText('Overseer');
     await expect(row).toHaveAttribute('data-state', 'resumed', { timeout: 60_000 });
-    await expect.poll(() => app.launches().length, { timeout: 60_000 }).toBeGreaterThan(before);
-    const again = app.launches().at(-1)!;
+    await expect.poll(() => sessions(app).length, { timeout: 60_000 }).toBeGreaterThan(before);
+    const again = sessions(app).at(-1)!;
     expect(again.argv).toContain(`--resume=sess-${session.pid}`);
     await expect.poll(() => stdinTexts(app.data).filter((t) => SAID.test(t)), { timeout: 60_000 }).toHaveLength(1);
     // Its name opens its screen.

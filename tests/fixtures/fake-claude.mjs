@@ -2963,7 +2963,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     // « longtemps » (CAR-3): a long turn, its answer after 4 s or the seconds it says (« … longtemps, 9 s »); the
     // car's voice says « C'est parti… » meanwhile.
     if (said.toLowerCase().includes('longtemps')) {
-      const secs = said.match(/(d+) s/);
+      const secs = said.match(/(\d+) s\b/);
       return setTimeout(() => answer(), secs ? Number(secs[1]) * 1000 : 4000);
     }
     answer();

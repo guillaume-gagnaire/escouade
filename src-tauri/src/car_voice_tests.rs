@@ -608,12 +608,13 @@ async fn a_long_turn_is_said_to_be_under_way_then_its_answer_and_the_overseer_is
     let h = harness("car-voice-long");
     let (p, _) = h.project(false).await;
     let id = h.core.create_agent(&p.id, None).await.unwrap().meta.id;
-    let (_, e) = ready(&h, "Prends ton temps, ça peut durer longtemps, 9 s");
-    // A long turn from 1 s on (its answer comes after 9 s); the silence of a minute (5 s here) does not count while the
-    // turn goes on. Not shorter: on the CI's Mac the first word is heard a while after it is sent.
+    let (_, e) = ready(&h, "Prends ton temps, ça peut durer longtemps, 20 s");
+    // A long turn from 1 s on (its answer comes after 20 s); the silence of a minute (15 s here) does not count while the
+    // turn goes on. Not shorter: on the CI's Mac the first word is heard more than 5 s after the call listens (the
+    // bêta 10's CI, 2026-12-06), and a silence shorter than that hangs up before it.
     h.core
         .car_calls
-        .set_times(Duration::from_secs(5), Duration::from_secs(1));
+        .set_times(Duration::from_secs(15), Duration::from_secs(1));
     let phone = Phone::default();
     // Encoded before the call: in a debug build, it takes longer than the silence before the speech.
     let packets = wav_packets();
