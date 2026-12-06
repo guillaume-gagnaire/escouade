@@ -6,15 +6,14 @@ Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. 
 
 ## [Non publié]
 
+## [2.3.0-beta.10] — 2026-12-06
+
 - Projet privé, sous Windows : la barrière tient aussi pour un fichier lié en dur entre deux projets (un magasin de pnpm, par exemple) ; avant, la règle d’un projet pouvait effacer celle de l’autre sur ce fichier. Un banc d’attaque la vérifie à chaque CI Windows. Un fichier déplacé dans un projet privé depuis un dossier aux droits « à l’ancienne » (la racine d’un disque) reprend lui aussi la règle.
 - Développer Escouade sous Windows : les tests et les builds de dev n’écoutent plus que sur la boucle locale, et le Pare-feu Windows ne demande plus « Autoriser l’accès » à chaque binaire de test. L’app installée ne le demande que pour ce que tu allumes : le réseau privé du téléphone, ou le mode serveur ouvert sur le réseau.
 - Gitea et Forgejo (Codeberg compris) : la vue d’une PR montre sa description, ses commits, ses fichiers et ses fils ; tu y commentes une ligne, rouvres un fil et publies ta relecture en une relecture de Gitea, remarques sur leurs lignes et verdict compris. Ce qu’une instance ne sait pas faire, Escouade le dit avec la version qu’il faudrait.
 - Supprimer un compte Claude Code peut aussi envoyer son dossier à la Corbeille et retirer sa connexion du Trousseau (case cochée par défaut) : plus de dossiers oubliés sur le disque. Le compte de la machine n’est jamais touché. Merci à @OshOEz (#69).
 - Projet privé, sous Windows : Réglages › Confidentialité dit « Barrière » pour chaque harness d’Escouade dès que la barrière tient pour le projet, avec ce qui reste un garde-fou, et montre l’avancée de sa pose quand tu allumes « Projet privé ». Une conversation dit, avec le geste, pourquoi un agent n’est pas lancé ou qu’un outil a écrit hors de ses dossiers.
 - Serveur d’équipe : les textes de l’équipe sont plus courts, dans la bulle « Partager », la fenêtre de l’équipe et ses lignes de « À toi ». Chacun dit le geste et sa suite.
-
-## [2.3.0-beta.10] — 2026-12-06
-
 - Escouade en voiture : le poste ou ton serveur mène lui-même la voix d'un appel, sans fenêtre ouverte. Il entend ce que tu dis par Whisper ou ton service en ligne, le transmet à l'agent et te dit sa réponse par Piper ou ta voix en ligne. Sur un serveur, Réglages › Voix y pose la clé d'un service, qui ne va jamais sur le téléphone ; le son n'est gardé nulle part.
 - Projet privé, sous Windows : la barrière se retire d’elle-même quand un projet n’est plus privé ou est retiré, et à la désinstallation, sans toucher à ce qu’Escouade n’a pas posé. Un fichier déplacé dans un dossier refusé reprend sa règle au démarrage d’un agent, et « Réparer la barrière » la repose sur tous les dossiers.
 - Mode serveur : le serveur se sauvegarde depuis ton poste, sans l’arrêter ni ouvrir de terminal. Réglages › Général de l’espace du serveur › « Sauvegarder… » : l’archive arrive sur ton poste, chiffrée avec une phrase de passe qui n’en sort pas, et rien n’en reste sur le serveur. « Ouvrir une sauvegarde… » la rouvre pour la restaurer.

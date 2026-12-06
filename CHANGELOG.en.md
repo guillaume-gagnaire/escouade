@@ -6,15 +6,14 @@ To write an entry: one or two short sentences, for a human reader. What they can
 
 ## [Unreleased]
 
+## [2.3.0-beta.10] — 2026-12-06
+
 - Private project, on Windows: the barrier now also holds for a file hard-linked between two projects (a pnpm store, for example); before, one project’s rule could erase the other’s on that file. An attack bench checks it on every Windows CI run. A file moved into a private project from a folder with “old-style” permissions (the root of a drive) takes the rule again too.
 - Developing Escouade on Windows: the tests and dev builds listen on the loopback alone, and Windows Firewall no longer asks to “Allow access” for every test binary. The installed app asks only for what you turn on: the phone’s private network, or server mode open to the network.
 - Gitea and Forgejo (Codeberg included): a PR’s view shows its description, commits, files and threads; you comment on a line, reopen a thread and publish your review as one review of Gitea, remarks on their lines and verdict included. What an instance can’t do, Escouade says, with the version it would take.
 - Removing a Claude Code account can also send its folder to the Trash and remove its sign-in from the keychain (ticked by default): no more forgotten folders on the disk. The machine’s account is never touched. Thanks to @OshOEz (#69).
 - Private project, on Windows: Settings › Privacy says “Barrier” for each Escouade harness once the barrier holds for the project, with what stays a guard, and shows its progress when you turn “Private project” on. A conversation says, with the gesture, why an agent isn’t started or that a tool wrote outside its folders.
 - Team server: the team’s texts are shorter, in the “Share” bubble, the team’s window and its lines in “Your turn”. Each says the gesture and what follows.
-
-## [2.3.0-beta.10] — 2026-12-06
-
 - Escouade in the car: your computer or your server now runs a call's voice itself, with no window open. It hears you through Whisper or your online service, passes it to the agent, and speaks its answer through Piper or your online voice. On a server, Settings › Voice sets a service's key there, never on the phone; the sound is kept nowhere.
 - Private project, on Windows: the barrier removes itself when a project is no longer private or is removed, and at uninstall, without touching what Escouade didn’t set. A file moved into a refused folder takes its rule again when an agent starts, and “Repair the barrier” sets it again on every folder.
 - Server mode: the server is backed up from your computer, without stopping it or opening a terminal. Settings › General of the server’s space › “Back up…”: the archive reaches your computer, encrypted with a passphrase that never leaves it, and nothing of it stays on the server. “Open a backup…” opens it again to restore it.
