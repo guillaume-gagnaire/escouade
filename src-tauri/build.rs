@@ -1,4 +1,12 @@
 fn main() {
+    // The checks of `@available` in the C and Objective-C linked in (ONNX Runtime's CoreML, whisper.cpp's Metal) call
+    // `__isPlatformVersionAtLeast`. Rust's std has it, but a release built with LTO drops it as unused by Rust, and rustc
+    // links with `-nodefaultlibs`, so clang's own runtime (`libclang_rt.osx.a`) is not there either: the bêta 10's Release
+    // did not link on the Mac (2026-12-06, ort 2.0.0-rc.15). `-fapple-link-rtlib` brings clang's runtime back; std's
+    // symbols being weak, the two live together.
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
+        println!("cargo:rustc-link-arg-bins=-fapple-link-rtlib");
+    }
     // The core alone (`escouade-server`, no feature `desktop`): no window, no context of Tauri to make (docs/CRATES.md, § 14).
     #[cfg(feature = "desktop")]
     desktop();
