@@ -6,11 +6,10 @@ Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. 
 
 ## [Non publié]
 
-- Serveur d’équipe : un membre propose son projet à l’équipe depuis la bulle « Partager » (« Proposer à » et le nom de l’équipe) ; la bulle dit ensuite si la proposition attend, est acceptée ou refusée, avec la raison.
-- La documentation de l’équipe suit le parcours de la 2.3 : partager, proposer, la fenêtre de l’équipe et sa tuile, inviter, avec des captures de l’app en clair et en sombre.
-
 ## [2.3.0-beta.10] — 2026-12-06
 
+- Serveur d’équipe : un membre propose son projet à l’équipe depuis la bulle « Partager » (« Proposer à » et le nom de l’équipe) ; la bulle dit ensuite si la proposition attend, est acceptée ou refusée, avec la raison.
+- La documentation de l’équipe suit le parcours de la 2.3 : partager, proposer, la fenêtre de l’équipe et sa tuile, inviter, avec des captures de l’app en clair et en sombre.
 - Après un plantage, une coupure de courant ou un arrêt forcé d’Escouade, chaque agent qui travaillait reprend seul au lancement, un à la fois, sur sa session, l’Overseer compris : il apprend ce qui tournait en fond et la question perdue. Une annonce dit l’arrêt et qui a repris, avec « Reprendre » quand rien n’est reparti seul (réglage éteint, plantages en boucle) ; un serveur fait de même.
 - Mode serveur : une sauvegarde se restaure depuis ton poste, sans terminal, sur un serveur neuf. Réglages › Général de l’espace › « Restaurer une sauvegarde… » : le serveur vérifie l’archive, l’écrit à part, puis redémarre dessus en gardant son état d’avant tant qu’il n’a pas bien démarré.
 - Projet privé, sous Windows : la barrière tient aussi pour un fichier lié en dur entre deux projets (un magasin de pnpm, par exemple) ; avant, la règle d’un projet pouvait effacer celle de l’autre sur ce fichier. Un banc d’attaque la vérifie à chaque CI Windows. Un fichier déplacé dans un projet privé depuis un dossier aux droits « à l’ancienne » (la racine d’un disque) reprend lui aussi la règle.
