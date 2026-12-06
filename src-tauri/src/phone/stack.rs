@@ -1022,22 +1022,34 @@ pub fn key_of(text: &str) -> Option<[u8; 32]> {
     bytes.try_into().ok()
 }
 
-/// A UDP socket on `port` of every address of the machine, IPv6 and IPv4 together where the system allows it.
-pub fn bind_udp(port: u16) -> std::io::Result<UdpSocket> {
+/// Every address of the machine (`[::]`, IPv4 with it): where the phone's tunnel listens for a phone in 4G. The tests
+/// and the e2e give the loopback instead (ESC-77: nothing of theirs asks the firewall).
+// unspecified-bind: the phone's private network, turned on by the user, reached from 4G on [::]:51820
+pub const EVERYWHERE: IpAddr = IpAddr::V6(std::net::Ipv6Addr::UNSPECIFIED);
+
+/// A UDP socket on `at`:`port`. `EVERYWHERE`: every address of the machine, IPv6 and IPv4 together where the system
+/// allows it; any other address (the loopback of the tests): that one alone.
+pub fn bind_udp(at: IpAddr, port: u16) -> std::io::Result<UdpSocket> {
     use socket2::{Domain, Protocol, Socket, Type};
-    // The port of IPv4 taken by another program: said, rather than a socket of IPv6 that would never see IPv4 (Windows
-    // lets both be bound).
-    drop(std::net::UdpSocket::bind((Ipv4Addr::UNSPECIFIED, port))?);
-    let dual = (|| -> std::io::Result<std::net::UdpSocket> {
-        let socket = Socket::new(Domain::IPV6, Type::DGRAM, Some(Protocol::UDP))?;
-        socket.set_only_v6(false)?;
-        socket.bind(&SocketAddr::from((std::net::Ipv6Addr::UNSPECIFIED, port)).into())?;
-        Ok(socket.into())
-    })();
-    let std_socket = match dual {
-        Ok(s) => s,
-        Err(e) if e.kind() == std::io::ErrorKind::AddrInUse => return Err(e),
-        Err(_) => std::net::UdpSocket::bind((Ipv4Addr::UNSPECIFIED, port))?,
+    let std_socket = if at == EVERYWHERE {
+        // The port of IPv4 taken by another program: said, rather than a socket of IPv6 that would never see IPv4
+        // (Windows lets both be bound).
+        // unspecified-bind: the same port's IPv4, tried and let go, for the phone's private network on EVERYWHERE
+        drop(std::net::UdpSocket::bind((Ipv4Addr::UNSPECIFIED, port))?);
+        let dual = (|| -> std::io::Result<std::net::UdpSocket> {
+            let socket = Socket::new(Domain::IPV6, Type::DGRAM, Some(Protocol::UDP))?;
+            socket.set_only_v6(false)?;
+            socket.bind(&SocketAddr::new(at, port).into())?;
+            Ok(socket.into())
+        })();
+        match dual {
+            Ok(s) => s,
+            Err(e) if e.kind() == std::io::ErrorKind::AddrInUse => return Err(e),
+            // unspecified-bind: a system without IPv6, the phone's private network on IPv4's every address
+            Err(_) => std::net::UdpSocket::bind((Ipv4Addr::UNSPECIFIED, port))?,
+        }
+    } else {
+        std::net::UdpSocket::bind(SocketAddr::new(at, port))?
     };
     std_socket.set_nonblocking(true)?;
     tune_udp(&std_socket);

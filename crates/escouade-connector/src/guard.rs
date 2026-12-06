@@ -259,6 +259,12 @@ pub async fn join(
     ))
 }
 
+/// This machine's address toward another, asked of the system's routing (no socket bound, ESC-77): the file of
+/// escouade-base, included for the tests alone (the connector depends on nothing of the core).
+#[cfg(test)]
+#[path = "../../escouade-base/src/route.rs"]
+pub(crate) mod route;
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -317,14 +323,11 @@ mod tests {
         assert!(is_this_machine(ip("127.0.0.1")));
         // TEST-NET-3: no machine holds it.
         assert!(!is_this_machine(ip("203.0.113.77")));
-        // This machine's address towards the outside, without a packet sent (a UDP socket only connected).
-        if let Ok(s) = std::net::UdpSocket::bind("0.0.0.0:0") {
-            if s.connect("192.0.2.1:9").is_ok() {
-                if let Ok(local) = s.local_addr() {
-                    if !local.ip().is_unspecified() {
-                        assert!(is_this_machine(local.ip()), "{}", local.ip());
-                    }
-                }
+        // This machine's address towards the outside, asked of the system's routing: no packet sent, no socket bound
+        // (ESC-77).
+        if let Some(local) = super::route::source_toward(ip("192.0.2.1")) {
+            if !local.is_unspecified() {
+                assert!(is_this_machine(local), "{local}");
             }
         }
     }

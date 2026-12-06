@@ -123,9 +123,8 @@ pub async fn detect(probe: &Probe) -> Option<Found> {
                 return None;
             }
             // Without its command: the route to Tailscale's own address, from Tailscale's interface alone.
-            let socket = std::net::UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).ok()?;
-            socket.connect(SocketAddr::from((QUAD100, 53))).ok()?;
-            let IpAddr::V4(route) = socket.local_addr().ok()?.ip() else {
+            // Asked of the system's routing, no socket bound (ESC-77: no firewall asked).
+            let IpAddr::V4(route) = escouade_base::route::source_toward(QUAD100.into())? else {
                 return None;
             };
             if !shared(route) {
@@ -199,7 +198,13 @@ pub fn by_interface(
 
 /// Whether a DNS server answers at `at` (a query for `ts.net`'s address, its answer read, whatever it says).
 pub async fn answers_dns(at: SocketAddr) -> bool {
-    let Ok(socket) = tokio::net::UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).await else {
+    let local: SocketAddr = if at.ip().is_loopback() {
+        (Ipv4Addr::LOCALHOST, 0).into()
+    } else {
+        // unspecified-bind: MagicDNS (100.100.100.100), asked once a utun of Tailscale is found, the phone's network on
+        (Ipv4Addr::UNSPECIFIED, 0).into()
+    };
+    let Ok(socket) = tokio::net::UdpSocket::bind(local).await else {
         return false;
     };
     if socket.connect(at).await.is_err() {

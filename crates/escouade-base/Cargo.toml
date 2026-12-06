@@ -18,3 +18,8 @@ testing = []
 # The two languages (`Lang`) and `tr_in!`.
 escouade-plugin-cli = { path = "../escouade-plugin-cli" }
 anyhow = "1"
+# The address this machine sends from toward another (`route`, ESC-77): the system's routing, no socket bound.
+socket2 = "0.6"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_NetworkManagement_IpHelper", "Win32_NetworkManagement_Ndis", "Win32_Networking_WinSock"] }

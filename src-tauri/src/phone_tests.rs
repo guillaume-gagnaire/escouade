@@ -23,7 +23,7 @@ const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// Free in TCP too: Tailscale's API takes the same number (another test of the suite may hold it).
 fn free_udp() -> u16 {
     loop {
-        let port = std::net::UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0))
+        let port = std::net::UdpSocket::bind((Ipv4Addr::LOCALHOST, 0))
             .unwrap()
             .local_addr()
             .unwrap()
@@ -750,7 +750,8 @@ async fn tailscale_found_the_api_is_served_on_its_address_to_the_tailnet_alone()
 #[tokio::test(flavor = "multi_thread")]
 async fn a_port_already_taken_is_said_and_the_access_stays_off() {
     let (h, _api, _token) = core("phone-port-taken", Listen::Nothing).await;
-    let taken = std::net::UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).unwrap();
+    // The loopback, where the tests' tunnel listens (ESC-77).
+    let taken = std::net::UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
     let port = taken.local_addr().unwrap().port();
     let err = h
         .core
@@ -764,6 +765,36 @@ async fn a_port_already_taken_is_said_and_the_access_stays_off() {
     assert_eq!(status.state, crate::phone::State::Error);
     assert!(!h.core.phone.running());
     drop(taken);
+    h.stop();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_tunnel_listens_where_it_is_told_the_loopback_in_the_tests() {
+    // ESC-77: every address (`[::]`) for a real phone, the loopback in the tests, never asked of the firewall.
+    assert_eq!(stack::EVERYWHERE.to_string(), "::");
+    let (h, _api, _token) = core("phone-udp-at", Listen::Nothing).await;
+    let udp = turn_on(&h).await;
+    let status = h.core.phone.status(&h.core).await;
+    assert_eq!(status.bound, Some(format!("127.0.0.1:{}", udp.port())));
+    h.core
+        .phone
+        .set(&h.core, Some(false), None, None)
+        .await
+        .unwrap();
+    // Told IPv6's loopback (where the machine has it): there alone.
+    if std::net::UdpSocket::bind((std::net::Ipv6Addr::LOCALHOST, 0)).is_ok() {
+        h.core
+            .phone
+            .set_udp_at(std::net::Ipv6Addr::LOCALHOST.into());
+        let port = free_udp();
+        h.core
+            .phone
+            .set(&h.core, Some(true), Some(port), None)
+            .await
+            .unwrap();
+        let status = h.core.phone.status(&h.core).await;
+        assert_eq!(status.bound, Some(format!("[::1]:{port}")));
+    }
     h.stop();
 }
 

@@ -101,7 +101,8 @@ function answers(port: number): Promise<boolean> {
       s.close();
       resolve(false);
     });
-    s.send(Buffer.from('GET / HTTP/1.1\r\n\r\n'), port, '127.0.0.1');
+    // Bound on the loopback first: a send alone binds it on 0.0.0.0, which asks the firewall of node (ESC-77).
+    s.bind(0, '127.0.0.1', () => s.send(Buffer.from('GET / HTTP/1.1\r\n\r\n'), port, '127.0.0.1'));
   });
 }
 
@@ -117,12 +118,12 @@ function tcpOpens(port: number): Promise<boolean> {
   });
 }
 
-/** Whether the UDP port is free (nothing bound on it). */
+/** Whether the UDP port is free on the loopback, where the app binds it in the e2e (ESC-77). */
 function udpFree(port: number): Promise<boolean> {
   return new Promise((resolve) => {
     const s = dgram.createSocket('udp4');
     s.once('error', () => resolve(false));
-    s.bind(port, '0.0.0.0', () => {
+    s.bind(port, '127.0.0.1', () => {
       s.close();
       resolve(true);
     });

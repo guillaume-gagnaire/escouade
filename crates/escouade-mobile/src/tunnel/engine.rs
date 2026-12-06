@@ -8,7 +8,7 @@
 
 use std::collections::HashMap;
 use std::io::{self, ErrorKind, Read, Write};
-use std::net::{Shutdown, SocketAddr, SocketAddrV4};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, Shutdown, SocketAddr, SocketAddrV4};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -126,6 +126,19 @@ fn is_transient(e: &io::Error) -> bool {
     )
 }
 
+/// Where the tunnel's UDP socket is bound, from the computer's endpoint: the loopback toward a core of the same machine
+/// (the tests: nothing opened outside it, no firewall asked, ESC-77), every address of its family otherwise.
+pub(super) fn udp_local(endpoint: SocketAddr) -> SocketAddr {
+    match endpoint.ip() {
+        IpAddr::V4(ip) if ip.is_loopback() => (Ipv4Addr::LOCALHOST, 0).into(),
+        IpAddr::V6(ip) if ip.is_loopback() => (Ipv6Addr::LOCALHOST, 0).into(),
+        // unspecified-bind: the phone's side of the tunnel, toward the computer over the Internet (4G, the box)
+        IpAddr::V4(_) => (Ipv4Addr::UNSPECIFIED, 0).into(),
+        // unspecified-bind: the same, toward a computer reached in IPv6
+        IpAddr::V6(_) => (Ipv6Addr::UNSPECIFIED, 0).into(),
+    }
+}
+
 impl Engine {
     pub(super) fn new(
         plan: Plan,
@@ -134,14 +147,7 @@ impl Engine {
         stop: Arc<AtomicBool>,
     ) -> Result<(Engine, Arc<Waker>, SocketAddr), TunnelError> {
         let poll = Poll::new().map_err(io_error)?;
-        let any: SocketAddr = if plan.endpoint.is_ipv4() {
-            "0.0.0.0:0"
-        } else {
-            "[::]:0"
-        }
-        .parse()
-        .expect("an address");
-        let mut udp = UdpSocket::bind(any).map_err(io_error)?;
+        let mut udp = UdpSocket::bind(udp_local(plan.endpoint)).map_err(io_error)?;
         poll.registry()
             .register(&mut udp, UDP, Interest::READABLE)
             .map_err(io_error)?;
@@ -649,5 +655,16 @@ mod tests {
         // An address the socket's family cannot reach is an error of the configuration, said in the status.
         let udp = UdpSocket::bind("127.0.0.1:0".parse().unwrap()).unwrap();
         assert!(send_udp(&udp, "[::1]:9".parse().unwrap(), b"x").is_err());
+    }
+
+    #[test]
+    fn the_udp_socket_stays_on_the_loopback_toward_a_core_of_this_machine() {
+        // ESC-77: the tests' core is on the loopback, and nothing is bound outside it.
+        let at = |e: &str| udp_local(e.parse().unwrap());
+        assert_eq!(at("127.0.0.1:51820"), "127.0.0.1:0".parse().unwrap());
+        assert_eq!(at("[::1]:51820"), "[::1]:0".parse().unwrap());
+        // A computer over the Internet: every address of the endpoint's family.
+        assert_eq!(at("203.0.113.7:51820"), "0.0.0.0:0".parse().unwrap());
+        assert_eq!(at("[2001:db8::1]:51820"), "[::]:0".parse().unwrap());
     }
 }

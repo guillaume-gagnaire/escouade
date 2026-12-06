@@ -3,6 +3,10 @@
 //! rebinding, the bounds; each allowed or refused one in the journal.
 
 mod common;
+// This machine's address toward another, asked of the system's routing (ESC-77): escouade-base's file, the connector
+// depending on nothing of the core.
+#[path = "../../escouade-base/src/route.rs"]
+mod route;
 
 use common::*;
 use escouade_connector::guard::Guards;
@@ -250,14 +254,9 @@ async fn out_of_the_ranges_is_refused() {
 
 #[tokio::test]
 async fn this_machine_is_refused() {
-    // This machine's address towards the outside (a UDP socket connected sends nothing).
-    let Some(local) = std::net::UdpSocket::bind("0.0.0.0:0").ok().and_then(|s| {
-        s.connect("192.0.2.1:9").ok()?;
-        s.local_addr()
-            .ok()
-            .map(|a| a.ip())
-            .filter(|ip| !ip.is_unspecified())
-    }) else {
+    // This machine's address towards the outside, asked of the system's routing: nothing sent, no socket bound (ESC-77).
+    let Some(local) = route::source_toward([192, 0, 2, 1].into()).filter(|ip| !ip.is_unspecified())
+    else {
         eprintln!("no address towards the outside on this machine: skipped");
         return;
     };

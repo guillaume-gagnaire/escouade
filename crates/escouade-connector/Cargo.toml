@@ -47,3 +47,11 @@ tempfile = "3"
 # Signatures made in the tests as minisign makes them (BLAKE2b-512 prehashed, Ed25519), by a key of the test's own.
 ed25519-dalek = "2"
 blake2 = "0.10"
+
+# The address this machine sends from toward the outside, asked of its routing (ESC-77): escouade-base's route.rs,
+# included by its path in the tests alone (nothing of the core is a dependency).
+[target.'cfg(windows)'.dev-dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_NetworkManagement_IpHelper", "Win32_NetworkManagement_Ndis", "Win32_Networking_WinSock"] }
+
+[target.'cfg(not(windows))'.dev-dependencies]
+socket2 = "0.6"

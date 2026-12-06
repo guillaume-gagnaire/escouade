@@ -297,6 +297,9 @@ pub struct Phone {
     live: Mutex<Live>,
     probes: RwLock<nat::Probes>,
     tailscale_probe: RwLock<tailscale::Probe>,
+    /// Where the tunnel's UDP socket listens: every address (`[::]`, `stack::EVERYWHERE`) for a real phone; the loopback in
+    /// the tests and the e2e (ESC-77), so that none of them asks the firewall.
+    udp_at: RwLock<IpAddr>,
     /// The API of the process (a server's, a test's), when it has one already.
     api: Mutex<Option<Weak<RemoteApi>>>,
     factory: Mutex<Option<Factory>>,
@@ -383,6 +386,11 @@ impl Phone {
             } else {
                 tailscale::Probe::Real
             }),
+            udp_at: RwLock::new(if cfg!(test) || net_off {
+                IpAddr::V4(Ipv4Addr::LOCALHOST)
+            } else {
+                stack::EVERYWHERE
+            }),
             api: Mutex::new(None),
             factory: Mutex::new(None),
             server: std::sync::atomic::AtomicBool::new(false),
@@ -394,6 +402,11 @@ impl Phone {
     /// Where the network's probes look (the tests: fakes on the loopback).
     pub fn set_probes(&self, probes: nat::Probes) {
         *self.probes.write() = probes;
+    }
+
+    /// Where the tunnel's UDP socket listens from its next start (the tests: the loopback, already their default).
+    pub fn set_udp_at(&self, at: IpAddr) {
+        *self.udp_at.write() = at;
     }
 
     /// How Tailscale is looked for (the tests: as given).
@@ -931,7 +944,8 @@ impl Phone {
 
     async fn start(&self, core: &Arc<Core>, port: u16) -> Result<()> {
         let private = self.private_key()?;
-        let socket = stack::bind_udp(port).map_err(|e| {
+        let at = *self.udp_at.read();
+        let socket = stack::bind_udp(at, port).map_err(|e| {
             if e.kind() == std::io::ErrorKind::AddrInUse {
                 anyhow!(tr!(
                     "Le port UDP {port} est déjà pris sur cette machine (un autre WireGuard ?) : choisis-en un autre.",

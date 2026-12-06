@@ -147,15 +147,10 @@ fn global_v6(ip: Ipv6Addr) -> bool {
     (ip.segments()[0] & 0xe000) == 0x2000
 }
 
-/// The address the system would send from toward `to` (nothing is sent: a UDP socket only connects).
+/// The address the system would send from toward `to`, asked of its routing: nothing is sent, and no socket is bound
+/// (under Windows, one bound on `0.0.0.0` asked the firewall of every test binary, ESC-77).
 fn route_from(to: SocketAddr) -> Option<IpAddr> {
-    let bind: SocketAddr = match to {
-        SocketAddr::V4(_) => (Ipv4Addr::UNSPECIFIED, 0).into(),
-        SocketAddr::V6(_) => (Ipv6Addr::UNSPECIFIED, 0).into(),
-    };
-    let socket = std::net::UdpSocket::bind(bind).ok()?;
-    socket.connect(to).ok()?;
-    Some(socket.local_addr().ok()?.ip())
+    escouade_base::route::source_toward(to.ip())
 }
 
 /// The machine's IPv4 address on its network (the route to the Internet's).
@@ -359,18 +354,26 @@ async fn upnp_remove(ssdp: SocketAddr, wait: Duration, port: u16) -> Result<(), 
 
 // ---------- NAT-PMP (RFC 6886) ----------
 
+/// Where a socket that asks `to` (the box, a STUN server, both IPv4) is bound: the loopback toward a fake of the tests,
+/// so that nothing of a test binds outside it (ESC-77).
+fn client_local(to: SocketAddr) -> SocketAddr {
+    if to.ip().is_loopback() {
+        (Ipv4Addr::LOCALHOST, 0).into()
+    } else {
+        // unspecified-bind: the box and the STUN servers, asked once the user turns the phone's network on
+        (Ipv4Addr::UNSPECIFIED, 0).into()
+    }
+}
+
 async fn natpmp_ask(
     at: SocketAddr,
     wait: Duration,
     request: &[u8],
     opcode: u8,
 ) -> Result<Vec<u8>, String> {
-    let bind: SocketAddr = if at.ip().is_loopback() {
-        (Ipv4Addr::LOCALHOST, 0).into()
-    } else {
-        (Ipv4Addr::UNSPECIFIED, 0).into()
-    };
-    let socket = UdpSocket::bind(bind).await.map_err(|e| e.to_string())?;
+    let socket = UdpSocket::bind(client_local(at))
+        .await
+        .map_err(|e| e.to_string())?;
     socket.connect(at).await.map_err(|e| e.to_string())?;
     // RFC 6886 § 3.1: 250 ms, doubled at each try; bounded by `wait` here.
     let mut delay = Duration::from_millis(250);
@@ -449,12 +452,7 @@ pub async fn stun(server: &str, wait: Duration) -> Option<SocketAddr> {
         .ok()?
         .ok()?
         .find(|a| a.is_ipv4())?;
-    let bind: SocketAddr = if to.ip().is_loopback() {
-        (Ipv4Addr::LOCALHOST, 0).into()
-    } else {
-        (Ipv4Addr::UNSPECIFIED, 0).into()
-    };
-    let socket = UdpSocket::bind(bind).await.ok()?;
+    let socket = UdpSocket::bind(client_local(to)).await.ok()?;
     let mut id = [0u8; 12];
     getrandom::fill(&mut id).ok()?;
     let mut request = Vec::with_capacity(20);

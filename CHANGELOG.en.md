@@ -6,6 +6,7 @@ To write an entry: one or two short sentences, for a human reader. What they can
 
 ## [Unreleased]
 
+- Developing Escouade on Windows: the tests and dev builds listen on the loopback alone, and Windows Firewall no longer asks to “Allow access” for every test binary. The installed app asks only for what you turn on: the phone’s private network, or server mode open to the network.
 - Gitea and Forgejo (Codeberg included): a PR’s view shows its description, commits, files and threads; you comment on a line, reopen a thread and publish your review as one review of Gitea, remarks on their lines and verdict included. What an instance can’t do, Escouade says, with the version it would take.
 - Removing a Claude Code account can also send its folder to the Trash and remove its sign-in from the keychain (ticked by default): no more forgotten folders on the disk. The machine’s account is never touched. Thanks to @OshOEz (#69).
 - Private project, on Windows: Settings › Privacy says “Barrier” for each Escouade harness once the barrier holds for the project, with what stays a guard, and shows its progress when you turn “Private project” on. A conversation says, with the gesture, why an agent isn’t started or that a tool wrote outside its folders.

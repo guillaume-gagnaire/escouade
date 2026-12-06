@@ -676,12 +676,10 @@ async fn it_listens_on_127_0_0_1_alone() {
     let port = addr.port();
     // Not on IPv6's loopback, nor on the address of the machine on its network.
     assert!(tokio::net::TcpStream::connect(("::1", port)).await.is_err());
-    let outward = std::net::UdpSocket::bind("0.0.0.0:0")
-        .and_then(|s| s.connect("192.0.2.1:9").map(|()| s))
-        .and_then(|s| s.local_addr())
-        .map(|a| a.ip());
+    // The system's route toward TEST-NET-1, no socket bound (ESC-77).
+    let outward = escouade_base::route::source_toward([192, 0, 2, 1].into());
     match outward {
-        Ok(ip) if !ip.is_loopback() && !ip.is_unspecified() => {
+        Some(ip) if !ip.is_loopback() && !ip.is_unspecified() => {
             let r = tokio::time::timeout(
                 Duration::from_secs(5),
                 tokio::net::TcpStream::connect((ip, port)),
