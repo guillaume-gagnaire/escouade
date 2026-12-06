@@ -203,7 +203,7 @@ describe('the request to enter, in « Membres » (TU-6)', () => {
     render(TeamModal);
     const dialog = await screen.findByRole('dialog', { name: 'Acme' });
     const box = await within(dialog).findByRole('group', { name: 'Demandes d’entrée' });
-    expect(box).toHaveTextContent('Compare ces six mots avec ceux de l’écran de l’invité');
+    expect(box).toHaveTextContent('Compare ces six mots avec l’écran de l’invité');
     await userEvent.click(within(box).getByRole('button', { name: 'Faire entrer' }));
     expect(backend.called('team_admit')[0].args).toEqual({ team: TEAM, invitation: ID, words: CODE });
     await waitFor(() => expect(backend.called('team_project_put')).toHaveLength(1));
@@ -292,7 +292,7 @@ describe('the request to enter, in « À toi » (TU-6)', () => {
     const pane = screen.getByTestId('ivw-pane');
     const code = within(pane).getByRole('group', { name: 'Code de la demande' });
     for (const w of CODE) expect(within(code).getByText(w)).toBeInTheDocument();
-    expect(pane).toHaveTextContent('Compare ces six mots avec ceux de l’écran de l’invité');
+    expect(pane).toHaveTextContent('Compare ces six mots avec l’écran de l’invité');
     await userEvent.click(within(pane).getByRole('button', { name: 'Faire entrer' }));
     await waitFor(() => expect(acts()).toEqual([[view().key, { act: 'accept' }]]));
     await waitFor(() => expect(backend.called('team_project_put')).toHaveLength(1));

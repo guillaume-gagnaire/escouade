@@ -78,24 +78,21 @@ export default defineZone('inboxViews', {
     decision: 'Accepted, it takes its number in the register of decisions, as from Docs.',
     docs: 'Sharing publishes the changes of the docs, as the “Share” button of the Docs tab.',
     review: 'The review is done on the host: Escouade read it in the last list of pull requests.',
-    teamAccept:
-      'Its text comes from {name}: accepted, the autopilot may start it with your rights and accounts. Read it first on the Kanban; changed by a teammate afterwards, it comes back here.',
+    teamAccept: 'Text by {name}. Accepted, the autopilot can start it with your accounts. Changed by a teammate, it comes back here.',
     scheduled:
       'The agent {name} scheduled it: it launches no ticket before your go-ahead. Accepted, it launches an agent at each due time, with your accounts; changed afterwards by an agent, it comes back here.',
     handoff:
-      'Escouade fetches the branch {branch}, makes a worktree, applies the work in progress, then the agent goes on here on your harness and account, with a handover file.',
+      'The branch {branch} lands in a worktree, with the work in progress. The agent goes on here, on your harness and account, with a handover file.',
     /** A proposal of the team's Overseer (OE-3), by what it proposes: what “Accept” does. */
     proposal: {
-      entrust:
-        'A proposal, never an order: accepted, the ticket is assigned to you, and your autopilot takes it if it runs. Declined, it stays where it is.',
-      review: 'Accepted, the review runs on the team’s machine, from your pushed branch, on its own accounts.',
-      resume: 'Your lease of this ticket ran out: accepted, the team’s machine takes it back, on its own accounts.',
-      setting:
-        'For an administrator: the team’s Overseer signs no setting. Accepting tells it you saw it; the setting is changed by your own hand, in the team’s settings.',
+      entrust: 'Accepted, the ticket is assigned to you; your autopilot takes it if it runs. Declined, nothing moves.',
+      review: 'Accepted, the team’s machine reviews your pushed branch, on its own accounts.',
+      resume: 'Your lease ran out. Accepted, the team’s machine takes the ticket back, on its own accounts.',
+      setting: 'The Overseer signs no setting. Accepting tells it you saw it; you change the setting yourself, in the team’s settings.',
     },
-    teamAdmission: 'Compare these six words with those on the invitee’s screen, by voice or face to face. The same: let them in.',
+    teamAdmission: 'Compare these six words with the invitee’s screen, out loud, never through the link’s message. The same: let them in.',
     teamProject:
-      'Accepted, the project goes into {team}’s list with its Kanban, and the member’s device shares it on its own. Refused, the member reads it, with your reason.',
+      'Accepted, the project joins {team} with its Kanban; the member’s device does the sharing. Declined, the member reads your reason.',
     connector: {
       one: 'A project needs it: its agents reach nothing of this network until the connector comes back, at the company (its machine, its service, its way out through the proxy). This line goes when it does.',
       other:

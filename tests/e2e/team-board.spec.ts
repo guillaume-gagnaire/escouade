@@ -259,7 +259,7 @@ test('a ticket of the team taken on one client is seen taken on the other within
   await bobs.click({ button: 'right' });
   await alice.getByRole('menuitem', { name: 'Me l’assigner' }).click();
   const accept = bobs.locator('[data-team-accept]');
-  await expect(accept).toContainText('Écrit par Bob Durand et assigné à toi', { timeout: 15_000 });
+  await expect(accept).toContainText('Écrit par Bob Durand, assigné à toi', { timeout: 15_000 });
   await expect(bobs.locator('[data-team-assignee]')).toContainText('Assigné à moi');
   await expect(bobs.getByRole('button', { name: 'Lancer' })).toHaveCount(0);
   await expect(bobs).toContainText('À accepter : rien ne le lance avant');

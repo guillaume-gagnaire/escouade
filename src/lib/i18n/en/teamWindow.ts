@@ -64,7 +64,7 @@ export default defineZone('teamWindow', {
   },
   settings: {
     title: 'Team settings',
-    lead: 'What {team} enforces and recommends for its projects, signed by its administrators.',
+    lead: 'Signed by {team}’s administrators.',
     version: 'Version {number}, written by {by} on {date} · {signatures}',
     noVersion: 'The team has no settings yet: its projects keep their own.',
     history: 'History',
@@ -73,7 +73,7 @@ export default defineZone('teamWindow', {
     defaults: 'Recommended',
     defaultsHint: 'You can change it in your projects.',
     asked: 'To accept on this device',
-    askedHint: 'A proxy or a command applies here only once you accept it.',
+    askedHint: 'Nothing applies here until you accept it.',
     pending: 'Needs your consent',
     accepted: 'Accepted here',
     review: 'Review',

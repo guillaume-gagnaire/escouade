@@ -6,7 +6,7 @@ import type { Tree } from '../types';
 export default {
   open: 'Coûts',
   title: 'Coûts et quotas',
-  leadAdmin: 'Les totaux par jour de chaque poste de l’équipe, lisibles par les seuls administrateurs.',
+  leadAdmin: 'Les totaux par jour de chaque poste. Seuls les administrateurs les voient.',
   leadMember: 'Tes totaux par jour et ceux de chaque projet.',
   loading: 'Lecture des coûts…',
   empty: 'Aucune activité sur les projets de l’équipe pour cette période.',

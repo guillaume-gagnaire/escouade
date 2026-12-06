@@ -267,7 +267,7 @@ describe('passing an agent (TS-17)', () => {
       inbox_views: () => ({ enabled: true, views: [], blocking: 0, total: 0 }),
     });
     render(InboxViewPane, { view: v });
-    expect(screen.getByText(/Escouade récupère la branche ticket\/dem-41/)).toBeTruthy();
+    expect(screen.getByText(/La branche ticket\/dem-41 arrive dans un worktree/)).toBeTruthy();
     await userEvent.click(screen.getByRole('button', { name: 'Prendre' }));
     await waitFor(() =>
       expect(backend.called('inbox_view_act')).toEqual([

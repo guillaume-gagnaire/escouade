@@ -105,7 +105,7 @@ describe('a project a member proposes, in « À toi » (TU-3)', () => {
     const preview = within(pane).getByTestId('ivw-team-project');
     expect(preview).toHaveTextContent('https://github.com/acme/api.git');
     expect(within(pane).getByTestId('ivw-team-project-goes')).toHaveTextContent('23 tickets, la spec (4 pages), 12 décisions, 3 documents');
-    expect(pane).toHaveTextContent('le poste du membre le partage seul');
+    expect(pane).toHaveTextContent('le poste du membre fait le partage');
     cleanup();
     const bare = ask({ offer: { files: false, tickets: 0, docs: false, pages: 0, decisions: 0, documents: 0, memories: 0 } });
     render(InboxViewPane, { view: view({ teamProject: bare }) });

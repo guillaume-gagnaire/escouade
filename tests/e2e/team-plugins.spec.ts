@@ -140,7 +140,7 @@ function plugin(folder: string, id: string, version: string) {
 async function openTeamPlugins(page: Page) {
   // Équipe › Réglages › « Plugins de l’équipe » (TU-5).
   const dialog = await openTeam(page, { tab: 'Réglages', button: /^Plugins de l’équipe/ });
-  await expect(dialog.getByText(/Les plugins internes de l’équipe, signés par sa clé/)).toBeVisible();
+  await expect(dialog.getByText(/Signés par la clé de l’équipe, pour ses seuls membres/)).toBeVisible();
   return dialog;
 }
 
@@ -213,7 +213,7 @@ test('an administrator publishes a plugin of the team, a member sees it and inst
   // The checks compile the member's plugin on this machine (ESC-648): nothing is signed before it is agreed to.
   const signDo = proposed.getByRole('button', { name: 'Contrôler à nouveau et signer' });
   await expect(signDo).toBeDisabled();
-  await proposed.getByRole('checkbox', { name: /Je sais que les contrôles compilent ici le plugin/ }).check();
+  await proposed.getByRole('checkbox', { name: /Les contrôles compilent ici le plugin proposé/ }).check();
   await shots(page, 'equipe-plugins-signer');
   await signDo.click();
   await expect(dialog.getByText(/Signé\s: les deux empreintes sont les mêmes/)).toBeVisible({ timeout: 60_000 });

@@ -311,7 +311,7 @@ test('« Inviter dans Acme » from the bubble and from « Membres »; the reques
     if (words.join(' ') === bob.joinWords.join(' ')) break;
   }
   await expect(pane.getByRole('group', { name: 'Code de la demande' }).getByRole('listitem')).toHaveText(bob.joinWords);
-  await expect(pane).toContainText('Compare ces six mots avec ceux de l’écran de l’invité');
+  await expect(pane).toContainText('Compare ces six mots avec l’écran de l’invité');
   await shots(page, 'inviter-a-toi');
   await pane.getByRole('button', { name: 'Faire entrer' }).click();
   await expect(rows).toHaveCount(1, { timeout: 60_000 });

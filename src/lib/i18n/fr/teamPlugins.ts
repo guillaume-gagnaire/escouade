@@ -6,7 +6,7 @@ import type { Tree } from '../types';
 export default {
   open: 'Plugins',
   title: 'Plugins de l’équipe',
-  lead: 'Les plugins internes de l’équipe, signés par sa clé et réservés à ses membres.',
+  lead: 'Signés par la clé de l’équipe, pour ses seuls membres.',
   loading: 'Lecture du store de l’équipe…',
   alarm: 'Le store de l’équipe est incohérent. Lecture suspendue.',
   retry: 'Réessayer',
@@ -72,7 +72,7 @@ export default {
     sign: 'Contrôler à nouveau et signer',
     signHint: 'Les contrôles tournent de nouveau ici. La signature exige deux empreintes identiques.',
     compileHere:
-      'Je sais que les contrôles compilent ici le plugin de qui l’a proposé : rustc, ses build.rs et macros de la liste fermée, et ce que son code lit du disque à la compilation (include_bytes!, env!). Ce poste peut le compiler.',
+      'Les contrôles compilent ici le plugin proposé : rustc, ses build.rs et macros (liste fermée), et ce que son code lit du disque à la compilation (include_bytes!, env!). Ce poste peut le compiler.',
     signed: 'Signé : les deux empreintes sont les mêmes ({digest}).',
     dismiss: 'Écarter',
     waiting: 'Attend la signature d’un administrateur.',

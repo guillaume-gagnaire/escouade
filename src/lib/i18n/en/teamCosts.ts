@@ -4,7 +4,7 @@ import { defineZone } from '../types';
 export default defineZone('teamCosts', {
   open: 'Costs',
   title: 'Costs and quotas',
-  leadAdmin: 'Daily totals for each device in the team, readable by administrators only.',
+  leadAdmin: 'Daily totals for each device. Only administrators see them.',
   leadMember: 'Your daily totals and each project’s.',
   loading: 'Reading the costs…',
   empty: 'No turn on a project of the team over this period.',

@@ -71,7 +71,7 @@ export default defineZone('teamShare', {
     left: 'Left to you',
     commitTitle: '{file} changed',
     commitNew: '{file} to add',
-    commitWhat: 'The key {key} tells whoever opens the repository that the project is {team}’s. Nothing secret.',
+    commitWhat: 'The key {key} ties the repository to {team}. Nothing secret.',
     diff: 'See the diff',
     hideDiff: 'Hide the diff',
     commit: 'Commit…',

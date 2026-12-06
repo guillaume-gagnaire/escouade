@@ -282,7 +282,7 @@ test('the team’s Overseer launches on the machine what is entrusted to it, and
   await expect(line).toContainText('Proposition de l’Overseer d’équipe');
   await line.click();
   const pane = alice.getByTestId('ivw-pane');
-  await expect(pane).toContainText('la machine de l’équipe le reprend');
+  await expect(pane).toContainText('la machine de l’équipe reprend le ticket');
   await expect(pane.getByRole('button', { name: 'Refuser' })).toBeVisible();
   await shoot(alice, 'overseer-equipe-proposition', pane);
   await pane.getByRole('button', { name: 'Accepter' }).click();

@@ -4,7 +4,7 @@ import { defineZone } from '../types';
 export default defineZone('teamPlugins', {
   open: 'Plugins',
   title: 'The team’s plugins',
-  lead: 'The team’s internal plugins, signed by its key and for its members only.',
+  lead: 'Signed by the team’s key, for its members only.',
   loading: 'Reading the team’s store…',
   alarm: 'The team’s store is inconsistent. Reading paused.',
   retry: 'Try again',
@@ -70,7 +70,7 @@ export default defineZone('teamPlugins', {
     sign: 'Check again and sign',
     signHint: 'The checks run again here. Signing requires two identical digests.',
     compileHere:
-      'I know the checks compile here the plugin of who proposed it: rustc, its build.rs and macros of the closed list, and what its code reads of the disk while compiled (include_bytes!, env!). This device may compile it.',
+      'The checks compile the proposed plugin here: rustc, its build.rs and macros (closed list), and what its code reads from disk while compiled (include_bytes!, env!). This device may compile it.',
     signed: 'Signed: both digests are the same ({digest}).',
     dismiss: 'Set aside',
     waiting: 'Waits for an administrator’s signature.',

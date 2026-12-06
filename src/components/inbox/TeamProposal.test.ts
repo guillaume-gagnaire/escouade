@@ -80,7 +80,7 @@ describe('a proposal of the team’s Overseer in the box « À toi » (OE-3)', (
   it('accepted in the panel: the answer goes on the view read, and what it does is said first', async () => {
     render(InboxViewPane, { view: proposal() });
     const pane = screen.getByTestId('ivw-pane');
-    expect(pane).toHaveTextContent('Une proposition, jamais un ordre');
+    expect(pane).toHaveTextContent('Refusée, rien ne bouge');
     await userEvent.click(within(pane).getByRole('button', { name: 'Accepter' }));
     await waitFor(() => expect(acts()).toEqual([[proposal().key, { act: 'accept' }]]));
   });
@@ -88,7 +88,7 @@ describe('a proposal of the team’s Overseer in the box « À toi » (OE-3)', (
   it('declined in the panel', async () => {
     render(InboxViewPane, { view: proposal({ proposal: 'resume' }) });
     const pane = screen.getByTestId('ivw-pane');
-    expect(pane).toHaveTextContent('la machine de l’équipe le reprend');
+    expect(pane).toHaveTextContent('la machine de l’équipe reprend le ticket');
     await userEvent.click(within(pane).getByRole('button', { name: 'Refuser' }));
     await waitFor(() => expect(acts()).toEqual([[proposal().key, { act: 'decline' }]]));
   });

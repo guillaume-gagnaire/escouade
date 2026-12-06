@@ -65,7 +65,7 @@ export default {
   },
   settings: {
     title: 'Réglages de l’équipe',
-    lead: 'Ce que {team} impose et recommande à ses projets, signé par ses administrateurs.',
+    lead: 'Signés par les administrateurs de {team}.',
     version: 'Version {number}, écrite par {by} le {date} · {signatures}',
     noVersion: 'L’équipe n’a pas encore de réglages : ses projets gardent les leurs.',
     history: 'Historique',
@@ -74,7 +74,7 @@ export default {
     defaults: 'Recommandé',
     defaultsHint: 'Tu peux le changer dans tes projets.',
     asked: 'À accepter sur ce poste',
-    askedHint: 'Un proxy ou une commande ne s’applique ici qu’avec ton accord.',
+    askedHint: 'Rien ne s’applique ici sans ton accord.',
     pending: 'Attend ton accord',
     accepted: 'Accepté ici',
     review: 'Relire',

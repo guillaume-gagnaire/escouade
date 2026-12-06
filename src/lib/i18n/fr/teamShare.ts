@@ -72,7 +72,7 @@ export default {
     left: 'Il te reste',
     commitTitle: '{file} modifié',
     commitNew: '{file} à ajouter',
-    commitWhat: 'La clé {key} dit à qui ouvre le dépôt que le projet est à {team}. Rien de secret.',
+    commitWhat: 'La clé {key} relie le dépôt à {team}. Rien de secret.',
     diff: 'Voir le diff',
     hideDiff: 'Masquer le diff',
     commit: 'Commiter…',

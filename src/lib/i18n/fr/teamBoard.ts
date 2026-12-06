@@ -47,7 +47,7 @@ export default {
   },
   // Un ticket assigné à soi dont le texte vient d'un collègue (ESC-645) : rien ne le lance avant « Accepter ».
   accept: {
-    band: 'Écrit par {names} et assigné à toi. Lis-le, puis accepte-le pour qu’il puisse se lancer.',
+    band: 'Écrit par {names}, assigné à toi. Il ne se lance qu’après ton accord.',
     button: 'Accepter',
     accepting: 'Acceptation…',
   },

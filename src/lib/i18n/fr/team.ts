@@ -26,7 +26,7 @@ export default {
     machine: 'Inscrire une machine de l’équipe',
   },
   home: {
-    lead: 'Une équipe partage ses projets, son Kanban et sa mémoire sur un serveur, chiffrés de bout en bout.',
+    lead: 'Projets, Kanban et mémoire partagés sur un serveur, chiffrés de bout en bout.',
     none: 'Aucune équipe sur cet appareil. Crées-en une ou rejoins-en une.',
     create: 'Créer une équipe',
     createDetail: 'Avec l’adresse du serveur et son jeton de création',
@@ -43,7 +43,7 @@ export default {
     recovery: 'Clé de secours',
     service: 'Machine de l’équipe',
     waiting: 'En attente',
-    waitingLead: 'Demande envoyée. Lis ces six mots à la personne qui t’invite pour qu’elle te fasse entrer.',
+    waitingLead: 'Demande envoyée. Lis ces six mots à la personne qui t’invite : elle te fait entrer.',
     members: { one: '{count} membre', other: '{count} membres' },
     fingerprint: 'Empreinte de l’équipe',
     fingerprintHint: 'Chaque membre voit les mêmes six mots.',
@@ -77,13 +77,13 @@ export default {
   },
   admit: {
     title: 'Demandes d’entrée',
-    lead: 'Compare ces six mots avec ceux de l’écran de l’invité, de vive voix ou en personne. Les mêmes : fais-le entrer.',
+    lead: 'Compare ces six mots avec l’écran de l’invité, de vive voix, jamais par le message du lien. Les mêmes : fais-le entrer.',
     member: 'Nouveau membre · {role}',
     device: 'Un de tes appareils',
     words: 'Code de la demande',
     same: 'Faire entrer',
     differ: 'Refuser',
-    differHint: 'Des mots différents : quelqu’un d’autre a le lien. Refuse, l’invitation est annulée et les administrateurs prévenus.',
+    differHint: 'Mots différents : quelqu’un d’autre a le lien. Refuse : l’invitation est annulée, les administrateurs prévenus.',
     opened: 'Ouvert à la personne entrée : {projects}.',
     joinWords: 'Code de cet appareil',
     joinWordsHint: 'Lis ces six mots à la personne qui t’invite, de vive voix.',
@@ -110,7 +110,7 @@ export default {
   },
   nulls: {
     title: 'Commits nuls',
-    lead: 'Un appareil a envoyé un commit refusé par les règles de l’équipe. S’il ne s’agit pas d’une erreur, retire l’appareil ou le membre.',
+    lead: 'Un appareil a envoyé un commit hors des règles de l’équipe. Si ce n’est pas une erreur, retire l’appareil ou le membre.',
     team: 'Équipe · époque {epoch}',
     item: '{project} · époque {epoch}',
     found: 'Trouvé le {date}',
@@ -235,7 +235,7 @@ export default {
   // Les machines de l’équipe (OE-1) : rattachées à l’équipe, ni membre ni administrateur, rangées à part.
   machines: {
     title: 'Machines de l’équipe',
-    lead: 'Des serveurs Escouade rattachés à l’équipe, qui prennent des tickets en continu.',
+    lead: 'Des serveurs Escouade qui prennent les tickets de l’équipe en continu.',
     none: 'Aucune machine dans cette équipe.',
     name: 'Machine {id}',
     devices: { one: '{count} appareil', other: '{count} appareils' },
@@ -276,7 +276,7 @@ export default {
     working: 'En attente de l’autre appareil…',
   },
   recover: {
-    lead: 'Cet appareil devient administrateur de l’équipe, qui reçoit ensuite une nouvelle clé de secours.',
+    lead: 'Cet appareil devient administrateur. L’équipe reçoit ensuite une nouvelle clé de secours.',
     server: 'Adresse du serveur',
     token: 'Jeton de récupération',
     tokenHint: 'Demande-le à l’hébergeur : « escouade-team-server recovery-token --team <identifiant> ».',
@@ -294,7 +294,7 @@ export default {
   },
   settings: {
     open: 'Réglages de l’équipe',
-    lead: 'Les réglages imposés ou recommandés aux projets de l’équipe, signés par un administrateur.',
+    lead: 'Imposés ou recommandés aux projets de l’équipe. Un administrateur les signe.',
     none: 'Aucun réglage d’équipe.',
     inForce: 'Version {number} · signée par {by}, {ago}',
     signatures: { one: '{count} signature', other: '{count} signatures' },

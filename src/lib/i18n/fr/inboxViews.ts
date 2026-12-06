@@ -83,24 +83,23 @@ export default {
     decision: 'Acceptée, elle prend son numéro dans le registre des décisions, comme depuis Docs.',
     docs: 'Partager publie les changements des docs, comme le bouton « Partager » de l’onglet Docs.',
     review: 'La relecture se fait chez l’hébergeur : Escouade l’a lue dans la dernière liste des PR.',
-    teamAccept:
-      'Son texte vient de {name} : accepté, le pilote auto peut le lancer avec tes droits et tes comptes. Lis-le d’abord dans le Kanban ; changé ensuite par un collègue, il revient ici.',
+    teamAccept: 'Texte de {name}. Accepté, le pilote auto peut le lancer avec tes comptes. Changé par un collègue, il revient ici.',
     scheduled:
       'L’agent {name} l’a programmée : elle ne lance aucun ticket avant ton accord. Acceptée, elle lance un agent à chaque échéance, avec tes comptes ; changée ensuite par un agent, elle revient ici.',
     handoff:
-      'Escouade récupère la branche {branch}, fait un worktree, applique le travail en cours, puis l’agent repart ici sur ton harness et ton compte, avec un dossier de passation.',
+      'La branche {branch} arrive dans un worktree, avec le travail en cours. L’agent reprend ici, sur ton harness et ton compte, avec un dossier de passation.',
     /** A proposal of the team's Overseer (OE-3), by what it proposes: what « Accepter » does. */
     proposal: {
-      entrust:
-        'Une proposition, jamais un ordre : acceptée, le ticket t’est assigné, et ton pilote auto le prend s’il tourne. Refusée, il reste où il est.',
-      review: 'Acceptée, la relecture tourne sur la machine de l’équipe, depuis ta branche poussée, sur ses comptes à elle.',
-      resume: 'Ton bail de ce ticket a expiré : acceptée, la machine de l’équipe le reprend, sur ses comptes à elle.',
+      entrust: 'Acceptée, le ticket t’est assigné ; ton pilote auto le prend s’il tourne. Refusée, rien ne bouge.',
+      review: 'Acceptée, la machine de l’équipe relit ta branche poussée, sur ses propres comptes.',
+      resume: 'Ton bail a expiré. Acceptée, la machine de l’équipe reprend le ticket, sur ses propres comptes.',
       setting:
-        'Pour un administrateur : l’Overseer d’équipe ne signe aucun réglage. Accepter lui dit que tu l’as vue ; le réglage se change de ta main, dans Réglages de l’équipe.',
+        'L’Overseer ne signe aucun réglage. Accepter lui dit que tu l’as vue ; le réglage, tu le changes toi-même dans Réglages de l’équipe.',
     },
-    teamAdmission: 'Compare ces six mots avec ceux de l’écran de l’invité, de vive voix ou en personne. Les mêmes : fais-le entrer.',
+    teamAdmission:
+      'Compare ces six mots avec l’écran de l’invité, de vive voix, jamais par le message du lien. Les mêmes : fais-le entrer.',
     teamProject:
-      'Acceptée, le projet entre dans la liste de {team} avec son Kanban, et le poste du membre le partage seul. Refusée, le membre le lit, avec ta raison.',
+      'Acceptée, le projet entre dans {team} avec son Kanban ; le poste du membre fait le partage. Refusée, le membre lit ta raison.',
     connector: {
       one: 'Un projet en a besoin : ses agents n’atteignent rien de ce réseau tant que le connecteur ne revient pas, chez l’entreprise (sa machine, son service, sa sortie par le proxy). Cette ligne part quand il revient.',
       other:

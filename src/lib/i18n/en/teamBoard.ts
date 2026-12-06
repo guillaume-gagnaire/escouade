@@ -45,7 +45,7 @@ export default defineZone('teamBoard', {
     },
   },
   accept: {
-    band: 'Written by {names} and assigned to you. Read it, then accept it so it can start.',
+    band: 'Written by {names}, assigned to you. It starts only once you accept it.',
     button: 'Accept',
     accepting: 'Accepting…',
   },

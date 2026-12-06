@@ -260,7 +260,7 @@ test('two clients’ totals reach the administrator by project, and a budget gon
   const table = alice.getByTestId('team-costs');
   const row = table.getByRole('row', { name: /^paiements/ });
   await expect(row).toContainText('0,10', { timeout: 15_000 });
-  await expect(table).toContainText('Les totaux par jour de chaque poste de l’équipe');
+  await expect(table).toContainText('Les totaux par jour de chaque poste. Seuls les administrateurs');
   await expect(table).toContainText('Le projet paiements a dépensé 125 % de son budget du mois', { timeout: 30_000 });
   await shots(alice, 'team-costs-admin');
   await alice.keyboard.press('Escape');

@@ -271,7 +271,7 @@ Demandé le 2026-11-21 : « Dans le "À toi", ajoute le fait de pouvoir filtrer 
 ## Un ticket à accepter (ESC-645)
 
 - Une vue « Ticket à accepter » : un ticket « À faire » d'un Kanban d'équipe, assigné à l'utilisateur, dont le texte vient d'un autre membre et qu'il n'a pas accepté (voir *Le Kanban d'équipe*). Sa ligne : « DEM-4 · Nettoyer le cache · texte de Bob Durand », dans « Aujourd'hui », l'icône de l'équipe ; son type pour le filtre : « Tickets ».
-- Ses gestes : « Accepter » (comme la carte) et « Voir dans le Kanban ». Sous eux : « Son texte vient de Bob Durand : accepté, le pilote auto peut le lancer avec tes droits et tes comptes. Lis-le d'abord dans le Kanban ; changé ensuite par un collègue, il revient ici. »
+- Ses gestes : « Accepter » (comme la carte) et « Voir dans le Kanban ». Sous eux : « Texte de Bob Durand. Accepté, le pilote auto peut le lancer avec tes comptes. Changé par un collègue, il revient ici. »
 - **Sur la vue que l'utilisateur a lue** : sa clé porte l'empreinte des écritures du collègue ; un texte changé entre-temps fait une autre vue, et « Accepter » sur l'ancienne est refusé.
 - Le chef d'escouade ne la prend pas en charge et ne la coche pas : « Accepter le texte qu'un collègue a écrit reste le geste de l'utilisateur ».
 

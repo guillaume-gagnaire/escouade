@@ -522,7 +522,7 @@ describe('the screens of the team server (TS-3)', () => {
     render(TeamModal);
     const card = await screen.findByRole('region', { name: 'ACME' });
     const box = within(card).getByRole('group', { name: 'Demandes d’entrée' });
-    expect(box).toHaveTextContent('Compare ces six mots avec ceux de l’écran de l’invité');
+    expect(box).toHaveTextContent('Compare ces six mots avec l’écran de l’invité');
     expect(box).toHaveTextContent('Nouveau membre · Membre');
     const code = within(box).getByRole('group', { name: 'Code de la demande' });
     for (const w of CODE) expect(within(code).getByText(w)).toBeInTheDocument();

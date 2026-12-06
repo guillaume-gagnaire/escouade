@@ -61,7 +61,7 @@ describe('« Machines de l’équipe » (OE-1)', () => {
     const machines = within(card).getByRole('group', { name: 'Machines de l’équipe' });
     expect(within(machines).getByText('Machine 7f7f7f7f')).toBeInTheDocument();
     expect(within(machines).getByText('1 appareil')).toBeInTheDocument();
-    expect(within(machines).getByText(/rattachés à l’équipe, qui prennent des tickets/)).toBeInTheDocument();
+    expect(within(machines).getByText(/qui prennent les tickets de l’équipe en continu/)).toBeInTheDocument();
     expect(within(machines).getByText(/prendre des tickets/)).toBeInTheDocument();
     expect(within(machines).getByText(/ni gérer les membres, ni changer les réglages, ni signer de plugin/)).toBeInTheDocument();
     await userEvent.click(within(machines).getByRole('button', { name: 'Retirer' }));

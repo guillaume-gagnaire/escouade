@@ -184,7 +184,7 @@ describe('« Plugins de l’équipe » (TS-14)', () => {
     // Signing compiles the member's plugin here: said, and agreed first (ESC-648).
     const sign = within(item).getByRole('button', { name: 'Contrôler à nouveau et signer' });
     expect(sign).toBeDisabled();
-    await userEvent.click(within(item).getByRole('checkbox', { name: /compilent ici le plugin de qui l’a proposé/ }));
+    await userEvent.click(within(item).getByRole('checkbox', { name: /compilent ici le plugin proposé/ }));
     await userEvent.click(sign);
     await waitFor(() =>
       expect(be.called('team_plugin_sign')[0]?.args).toEqual({
