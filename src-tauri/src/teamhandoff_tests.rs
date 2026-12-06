@@ -709,12 +709,13 @@ async fn an_agent_of_claude_code_passed_resumes_its_own_session_else_the_handove
             .any(|i| i["kind"] == "user" && i["origin"] == "handover"),
         "no handover file"
     );
-    // The first turn went well: it stays on its session.
+    // The first turn went well: it stays on its session. Its end is taken by a task of its own (`on_turn_end`), after
+    // the status the agent shows: waited for too (the CI's Windows read it before, the bêta 10's, 2026-12-06).
     hb.wait("the first turn's end", |h| {
         !h.agent(&bob_agent).status.is_active()
+            && h.core.native_resumes.lock().get(&bob_agent).is_none()
     })
     .await;
-    assert!(hb.core.native_resumes.lock().get(&bob_agent).is_none());
     assert!(copy.is_file());
     // Erased from the server once taken, by Alice's machine, its author (SR2-03), when it reads the offer gone.
     read(&ha, &pa.id).await;
