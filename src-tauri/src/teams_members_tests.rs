@@ -200,3 +200,53 @@ async fn a_role_is_changed_by_an_administrator_and_the_last_one_stays() {
     drop(t);
     task.abort();
 }
+
+/// ESC-72: opening « Membres » while the server makes the device wait (its bucket emptied by what it just did, as on
+/// the CI's Mac) still shows each device's last passage: the reading waits the 429 out. Impatient, it was refused at
+/// once and the window showed no passage at all, the last ones read being none the first time. Alice's device gets
+/// one request a second once her bucket is empty.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_members_read_while_the_server_makes_the_device_wait_have_their_last_passage() {
+    let (server, host, _task, dir) = crate::teamboard::tests::server_with(|c| {
+        c.rates.per_device = escouade_team_server::config::Rate {
+            per_second: 1.0,
+            burst: 400.0,
+        }
+    })
+    .await;
+    let store = Arc::new(MemoryStore::default());
+    let alice = teams(&dir.path().join("a"), store.clone());
+    let bob = teams(&dir.path().join("b"), store.clone());
+    let token = server.new_team_token().await.unwrap();
+    let id = alice
+        .create(&host, &token, "ACME", None)
+        .await
+        .unwrap()
+        .team
+        .id;
+    let invite = alice.invite(&id, "member", None).await.unwrap();
+    bob.join(&invite.url, "").await.unwrap();
+    let_in(&alice, &bob, &id).await;
+    // Alice's readings in a row, until the server refuses her device one and her client waits.
+    let shared = alice.team(&id).unwrap();
+    let waits = || async { shared.lock().await.client().rate_wait().is_some() };
+    for _ in 0..400 {
+        if waits().await {
+            break;
+        }
+        let _ = alice.sync(&id).await;
+    }
+    assert!(
+        waits().await,
+        "the server never asked Alice's device to wait"
+    );
+
+    let list = alice.members(&id).await.unwrap();
+    assert_eq!(list.len(), 2);
+    assert!(
+        list.iter()
+            .flat_map(|m| &m.devices)
+            .all(|d| d.last_seen == Some(today())),
+        "{list:?}"
+    );
+}

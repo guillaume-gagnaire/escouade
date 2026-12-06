@@ -1293,13 +1293,21 @@ impl Teams {
         let team = self.team(id)?;
         let mut t = team.lock().await;
         let people = t.people().map_err(|e| say(&e))?;
-        let seen = match t.last_seen().await {
+        // Opening « Membres » is a gesture: a passing 429 of the server is waited out. Impatient, a busy device (the
+        // CI's Mac) was refused at once and showed no passage at all, the cache being empty the first time (ESC-72).
+        let seen = match escouade_team::client::patiently(t.last_seen()).await {
             Ok(s) => {
                 let s: BTreeMap<[u8; 16], i64> = s.into_iter().map(|(d, at)| (d.0, at)).collect();
                 self.seen.lock().insert(id.to_string(), s.clone());
                 s
             }
-            Err(_) => self.seen.lock().get(id).cloned().unwrap_or_default(),
+            Err(e) => {
+                log::info!(
+                    "teams: the last passages not read, the last ones shown: {}",
+                    say(&e)
+                );
+                self.seen.lock().get(id).cloned().unwrap_or_default()
+            }
         };
         let me = t.identity();
         Ok(people

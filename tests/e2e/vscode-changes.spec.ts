@@ -74,8 +74,13 @@ async function palette(page: Page, title: string) {
   await page.keyboard.press('F1');
   const box = workbench(page).locator('.quick-input-widget');
   await expect(box).toBeVisible();
+  // Typed once the palette's input holds its « > » (as vscode-keys does): typed before it on a slow runner, the text
+  // went without it, VS Code looked for files instead of commands and the row never came (ESC-72, the click then
+  // waited the test's 10 minutes).
+  await expect(box.locator('input')).toHaveValue('>');
   await page.keyboard.type(title);
-  await box.locator('.monaco-list-row', { hasText: title }).first().click();
+  await expect(box.locator('input')).toHaveValue(`>${title}`);
+  await box.locator('.monaco-list-row', { hasText: title }).first().click({ timeout: 15_000 });
 }
 
 test('the changes from the base in the VS Code view: marks, comparisons, letters, sources', async ({ app }) => {

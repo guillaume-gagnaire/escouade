@@ -7225,7 +7225,8 @@ pub async fn team_plugins(
     core: CoreState<'_>,
     team: String,
 ) -> Res<crate::teamplugins::TeamPluginsView> {
-    core.team_plugins(&team).await
+    // Opening the tab is a gesture: a passing 429 of the team's server is waited out (ESC-72).
+    escouade_team::client::patiently(core.team_plugins(&team)).await
 }
 
 /// The stores of every team of this device, as last read: what the page Plugins shows of them.
@@ -7335,7 +7336,7 @@ pub async fn team_plugins_retry(
     team: String,
 ) -> Res<crate::teamplugins::TeamPluginsView> {
     teams.plugins_retry(&team).await?;
-    core.team_plugins(&team).await
+    escouade_team::client::patiently(core.team_plugins(&team)).await
 }
 
 /// A proposal set aside.
@@ -7368,7 +7369,7 @@ pub async fn team_projects(
     teams: TeamsState<'_>,
     team: String,
 ) -> Res<crate::team_projects::TeamProjectsView> {
-    let of = teams.catalog(&team).await?;
+    let of = escouade_team::client::patiently(teams.catalog(&team)).await?;
     Ok(team_projects_of(&core, &team, of).await)
 }
 
@@ -7479,7 +7480,7 @@ pub async fn team_project_accept_board(
     core.team_accept_board(&team, &project)
         .await
         .map_err(|e| format!("{e:#}"))?;
-    let of = teams.catalog(&team).await?;
+    let of = escouade_team::client::patiently(teams.catalog(&team)).await?;
     Ok(team_projects_of(&core, &team, of).await)
 }
 
@@ -7516,7 +7517,7 @@ pub async fn team_project_clone(
     parent: String,
     folder: String,
 ) -> Res<crate::team_projects::CloneView> {
-    let of = teams.catalog(&team).await?;
+    let of = escouade_team::client::patiently(teams.catalog(&team)).await?;
     let item = of.catalog.get(&project).ok_or_else(|| {
         tr!(
             "Ce projet n’est plus dans la liste de l’équipe.",
@@ -7540,7 +7541,7 @@ pub async fn team_project_logo(
     team: String,
     project: String,
 ) -> Res<Option<String>> {
-    let of = teams.catalog(&team).await?;
+    let of = escouade_team::client::patiently(teams.catalog(&team)).await?;
     let Some(logo) = of
         .catalog
         .get(&project)
