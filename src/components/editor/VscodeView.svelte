@@ -24,6 +24,8 @@
   import ExtensionsPanel from './ExtensionsPanel.svelte';
   import SourcePicker from './SourcePicker.svelte';
   import FollowChip from './FollowChip.svelte';
+  import TurnBar from './TurnBar.svelte';
+  import { reviewing } from '../../lib/reviewing.svelte';
   import { follow } from '../../lib/follow.svelte';
   import { takesOver } from '../../lib/follow';
 
@@ -136,6 +138,23 @@
         }
       } else if (follow.agent && !on(follow.agent)) follow.follow(null);
     });
+  });
+
+  // « Relecture du tour » (LR-5): the followed agent's turn, read again at each of its `review` events, in the view of the
+  // side bar and in the floating bar.
+  const listAgent = $derived(follow.agent && app.agents[follow.agent]?.projectId === project.id ? follow.agent : null);
+  $effect(() => {
+    const a = listAgent;
+    if (!a) return;
+    return reviewing.watch(a);
+  });
+  const turnView = $derived(listAgent ? (reviewing.views[listAgent] ?? null) : null);
+  $effect(() => {
+    const a = listAgent;
+    const v = turnView ? $state.snapshot(turnView) : null;
+    const ag = a ? app.agents[a] : null;
+    if (phase !== 'ready' || !wb) return;
+    wb.showTurnList(a, ag ? { projectId: ag.projectId, agentId: ag.worktree ? ag.id : null } : null, v as typeof turnView);
   });
 
   /** The project's choice of the sides of the diff of the turn: laid at once. */
@@ -302,6 +321,9 @@
   </header>
   <div class="vscode-body">
     <div class="vscode-place" bind:this={place}></div>
+    {#if phase === 'ready' && listAgent && (turnView?.total || reviewing.asks(listAgent))}
+      <TurnBar agentId={listAgent} name={app.agents[listAgent]?.name ?? ''} view={turnView} />
+    {/if}
     {#if extOpen && phase === 'ready'}
       <ExtensionsPanel projects={extProjects} onclose={() => (extOpen = false)} onlaid={layExtensions} />
     {/if}
@@ -324,6 +346,7 @@
     background: var(--panel);
   }
   .vscode-body {
+    position: relative;
     flex: 1;
     display: flex;
     min-width: 0;

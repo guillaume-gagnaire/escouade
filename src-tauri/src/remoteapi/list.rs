@@ -115,6 +115,8 @@ escouade_command::commands! {
         // LR-2 (ESC-54): the start of the turn of a file, the left side of the editor's diff of the turn.
         commands::review_start,
         commands::review_keep,
+        // LR-5 (ESC-57): « Tout garder », every file at the hash the window showed.
+        commands::review_keep_all,
         commands::review_refuse,
         commands::review_undo,
         // LR-4 (ESC-56): the note of the refusals, held by the window's outbox, then sent as a message.

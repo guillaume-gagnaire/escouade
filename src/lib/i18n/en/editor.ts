@@ -71,6 +71,38 @@ export default defineZone('editor', {
     refuseNewTitle: 'Refuse {file}: this new file is deleted',
   },
 
+  turnList: {
+    title: 'Turn review',
+    summary: { one: '{count} of {total} reviewed', other: '{count} of {total} reviewed' },
+    refusedBlocks: { one: '{count} block refused', other: '{count} blocks refused' },
+    empty:
+      'Nothing to review here: turn on “Live review” (the eye of the conversation); the files the agent writes in its turn come into this list.',
+    state: {
+      toReview: 'to review',
+      reviewed: 'reviewed',
+      partlyRefused: 'partly refused',
+      refused: 'refused',
+      generated: 'generated',
+      outside: 'changed outside its turn',
+    },
+    badge: { one: '{count} file to review', other: '{count} files to review' },
+    toReview: { one: '{count} to review', other: '{count} to review' },
+    allReviewed: 'All reviewed',
+    at: '{n} of {total}',
+    keepAll: 'Keep all',
+    acceptAll: { one: 'Accept all ({count} request)', other: 'Accept all ({count} requests)' },
+    keepAllTip: 'Mark every file of the turn reviewed. Nothing changes on the disk.',
+    acceptAllTip: 'Accept the write requests waiting and mark every file of the turn reviewed.',
+    next: 'Next file to review',
+    prev: 'Previous file to review',
+    open: 'Review {path}',
+    bar: 'Review of the turn of {name}',
+    keptFiles: { one: '{count} file kept', other: '{count} files kept' },
+    keptNone: 'Everything was reviewed already',
+    acceptedAsks: { one: '{count} request accepted', other: '{count} requests accepted' },
+    left: { one: '{count} file written since stays to review', other: '{count} files written since stay to review' },
+  },
+
   vscode: {
     what: 'VS Code',
     loading: 'Loading the VS Code view…',

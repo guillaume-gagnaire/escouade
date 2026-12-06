@@ -97,6 +97,58 @@ describe('WorkBlock', () => {
     expect(app.editor.p1.reveal).toMatchObject({ path: 'src/auth.ts', diff: true });
   });
 
+  it('says the live review: « · 1 à relire » in its header, each file’s state on its chip (LR-5)', () => {
+    const files: Block['files'] = [
+      { path: 'src/a.ts', abs: 'C:/w/src/a.ts', add: 2, del: 1, created: false, review: 'toReview' },
+      { path: 'src/b.ts', abs: 'C:/w/src/b.ts', add: 2, del: 1, created: false, review: 'reviewed' },
+      { path: 'src/c.ts', abs: 'C:/w/src/c.ts', add: 2, del: 1, created: false, review: 'partlyRefused' },
+    ];
+    render(WorkBlock, { block: block({ files }), agent: agent({ status: 'done' }), open: false, onToggle: () => {}, body });
+    const head = screen.getByRole('button', { expanded: false });
+    expect(head.textContent).toContain('·1 à relire');
+    expect(head.getAttribute('aria-label')).toContain('1 à relire');
+    const chips = screen.getAllByTestId('work-file');
+    expect(chips.map((c) => c.dataset.review)).toEqual(['toReview', 'reviewed', 'partlyRefused']);
+    expect(chips.map((c) => c.textContent)).toEqual(['a.ts+2−1à relire', 'b.ts+2−1', 'c.ts+2−1refusé en partie']);
+    expect(chips[0]).toHaveAccessibleName('Relire src/a.ts dans l’éditeur (à relire)');
+  });
+
+  it('opens a file of the turn under review in the review, the follow turned on (LR-5)', async () => {
+    const backend = fakeBackend({
+      review_turn: () => ({
+        agent: 'a1',
+        open: false,
+        files: [
+          {
+            path: 'src/a.ts',
+            root: 'C:/w',
+            created: false,
+            deleted: false,
+            add: 2,
+            del: 1,
+            state: 'toReview',
+            hash: 'h',
+            origin: 'kept',
+            mark: null,
+            blocks: [{ id: 'b1', state: 'toReview', oldStart: 3, oldLines: 1, newStart: 3, newLines: 2, lines: ['-a', '+b', '+c'] }],
+          },
+        ],
+        reviewed: 0,
+        total: 1,
+      }),
+    });
+    const files: Block['files'] = [{ path: 'src/a.ts', abs: 'C:/w/src/a.ts', add: 2, del: 1, created: false, review: 'toReview' }];
+    const a = agent({ status: 'done' });
+    app.agents[a.id] = a;
+    render(WorkBlock, { block: block({ files }), agent: a, open: false, onToggle: () => {}, body });
+    await userEvent.click(screen.getByTestId('work-file'));
+    const { follow } = await import('../../lib/follow.svelte');
+    expect(follow.isOn(a.id)).toBe(true);
+    await waitFor(() => expect(backend.called('review_turn').length).toBeGreaterThan(0));
+    // Not against its base: the review opens it.
+    expect(app.editor.p1?.reveal ?? null).toBeNull();
+  });
+
   it('speaks English', () => {
     setLang('en');
     try {

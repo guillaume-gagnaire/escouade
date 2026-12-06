@@ -136,6 +136,9 @@ export default {
     redTargetPause: 'Pause quand la CI de la cible est rouge',
     redTargetPauseDesc:
       'Le pilote auto ne démarre aucun ticket tant que la CI de la branche cible est en échec. Un ticket lancé à la main part quand même.',
+    reviewBeforeApprove: 'Relire avant de valider',
+    reviewBeforeApproveDesc:
+      '« Valider » demande une confirmation quand des fichiers du tour de l’agent ne sont pas relus dans l’éditeur. Ne bloque jamais ; le pilote auto et le serveur MCP n’en tiennent pas compte.',
     parallel: 'En parallèle',
     parallelDesc: 'Au-delà, les tickets « À faire » attendent une place libre',
     // ESC-620: up to 16 on a desktop, 64 on a server; the ceiling imposed, and beyond 6 what the machine holds.

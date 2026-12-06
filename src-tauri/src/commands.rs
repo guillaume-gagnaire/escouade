@@ -9836,6 +9836,20 @@ pub fn review_keep(
     view.map_err(err)
 }
 
+/// « Tout garder » (LR-5, ESC-57): every file of `expected` (its path → the hash the window showed) kept whole, unless
+/// it changed since or was modified out of the turn (left to review, listed). Nothing changes on the disk.
+#[tauri::command(async)]
+pub fn review_keep_all(
+    core: CoreState,
+    agent: String,
+    expected: std::collections::HashMap<String, String>,
+) -> Res<crate::review::KeptAll> {
+    core.agent(&agent).map_err(err)?;
+    let done = core.reviews.keep_all(&agent, &expected);
+    core.emit_review(&agent);
+    done.map_err(err)
+}
+
 /// Refuses a block of a file of the turn (`block`: its id, or `"file"` for the whole file): undone on the disk if the
 /// file is still the one of `expectedHash`, else refused (« Le bloc a changé depuis : relis-le ») and the block is to
 /// review again.

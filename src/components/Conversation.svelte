@@ -36,6 +36,8 @@
   import { contextUse, estimateHint, fSpentUsd, spent } from '../lib/spend';
   import HeatFigure from './HeatFigure.svelte';
   import { follow } from '../lib/follow.svelte';
+  import { reviewing } from '../lib/reviewing.svelte';
+  import { withReview } from '../lib/turnreview';
   import { capsOf, engineName, harnessHeld, harnessThirdParty, showsCost, speakerOf } from '../lib/engines';
   import { injectedSource, parseAgentMessage, subagentLabels } from '../lib/events';
   import { localCommandViews } from '../lib/localcmd';
@@ -160,8 +162,14 @@
   // The work of the agent between two messages, gathered in blocks that fold (ESC-12): of the items drawn, by runs; the
   // last one under way while a turn is.
   const turnUnderWay = $derived(agent.status === 'running' || agent.status === 'waiting');
+  // The review of its turn (LR-5): each chip of a block « Travail » says « à relire », « relu », « refusé en partie », its
+  // header how many are to review; read again at each `review` event of the agent.
+  $effect(() => reviewing.watch(agent.id));
   const rows = $derived(
-    groupWork(drawn, { cwd: agent.cwd, working: turnUnderWay, shows, stays: (i) => i.kind === 'tool' && !!pageCall(i) }),
+    withReview(
+      groupWork(drawn, { cwd: agent.cwd, working: turnUnderWay, shows, stays: (i) => i.kind === 'tool' && !!pageCall(i) }),
+      reviewing.views[agent.id],
+    ),
   );
   // The block each item of a block is in: a search result in a folded one opens it.
   const blockOfItem = $derived.by(() => {

@@ -123,6 +123,9 @@ export default defineZone('boardSettings', {
 
     redTargetPauseDesc: 'The autopilot starts no ticket while the CI of the target branch fails. A ticket started by hand starts anyway.',
 
+    reviewBeforeApprove: 'Review before approving',
+    reviewBeforeApproveDesc:
+      '“Approve” asks for a confirmation when files of the agent’s turn are not reviewed in the editor. It never blocks; the autopilot and the MCP server ignore it.',
     parallel: 'In parallel',
     parallelDesc: 'Beyond that, “To do” tickets wait for a free slot',
     parallelRange: 'From 1 to {max}',

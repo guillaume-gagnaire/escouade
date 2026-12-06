@@ -78,6 +78,39 @@ export default {
     refuseNewTitle: 'Refuser {file} : ce nouveau fichier est supprimé',
   },
 
+  /** La relecture du tour (LR-5, ESC-57): the view « Relecture du tour » of VS Code's side bar, the floating bar. */
+  turnList: {
+    title: 'Relecture du tour',
+    summary: { one: '{count} sur {total} relu', other: '{count} sur {total} relus' },
+    refusedBlocks: { one: '{count} bloc refusé', other: '{count} blocs refusés' },
+    empty:
+      'Rien à relire ici : allume « Relire en direct » (l’œil de la conversation) ; les fichiers que l’agent écrit dans son tour viennent dans cette liste.',
+    state: {
+      toReview: 'à relire',
+      reviewed: 'relu',
+      partlyRefused: 'refusé en partie',
+      refused: 'refusé',
+      generated: 'généré',
+      outside: 'modifié hors de son tour',
+    },
+    badge: { one: '{count} fichier à relire', other: '{count} fichiers à relire' },
+    toReview: { one: '{count} à relire', other: '{count} à relire' },
+    allReviewed: 'Tout est relu',
+    at: '{n} sur {total}',
+    keepAll: 'Tout garder',
+    acceptAll: { one: 'Tout accepter ({count} demande)', other: 'Tout accepter ({count} demandes)' },
+    keepAllTip: 'Marquer relus tous les fichiers du tour. Rien ne change sur le disque.',
+    acceptAllTip: 'Accepter les demandes d’écriture qui attendent et marquer relus tous les fichiers du tour.',
+    next: 'Fichier à relire suivant',
+    prev: 'Fichier à relire précédent',
+    open: 'Relire {path}',
+    bar: 'Relecture du tour de {name}',
+    keptFiles: { one: '{count} fichier gardé', other: '{count} fichiers gardés' },
+    keptNone: 'Tout était déjà relu',
+    acceptedAsks: { one: '{count} demande acceptée', other: '{count} demandes acceptées' },
+    left: { one: '{count} fichier écrit depuis reste à relire', other: '{count} fichiers écrits depuis restent à relire' },
+  },
+
   /** The VS Code view, the project's editor (ESC-447). */
   vscode: {
     what: 'VS Code',

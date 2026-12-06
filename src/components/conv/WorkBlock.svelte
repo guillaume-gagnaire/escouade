@@ -7,6 +7,8 @@
   import { tip } from '../../lib/tip';
   import type { Agent } from '../../lib/types';
   import type { WorkBlock } from '../../lib/workgroups';
+  import { reviewing } from '../../lib/reviewing.svelte';
+  import { toReviewIn } from '../../lib/turnreview';
   import Icon from '../Icon.svelte';
 
   // The work of the agent between two messages (ESC-12, direction A): a line that sums it up and the files it changed,
@@ -33,19 +35,31 @@
     }
     return p;
   });
+  /** Its files the live review says are to review (LR-5): « · 2 à relire » in its header. */
+  const toReview = $derived(toReviewIn(block.files));
+  /** The words of a chip's state (LR-5). */
+  const REVIEW_WORD = {
+    toReview: 'conv.work.review.toReview',
+    reviewed: 'conv.work.review.reviewed',
+    partlyRefused: 'conv.work.review.partlyRefused',
+    refused: 'conv.work.review.refused',
+  } as const;
   // Said whole to a screen reader, the lines in words.
   const spoken = $derived(
     [
       block.live ? t('conv.work.live') : t('conv.work.title'),
       ...parts.map((p) => (p.lines ? `${p.text} (${t('conv.work.lines', { add: block.add, del: block.del })})` : p.text)),
       ...(block.failed ? [t('conv.work.failed', { count: block.failed })] : []),
+      ...(toReview ? [t('conv.work.toReview', { count: toReview })] : []),
       ...(ms !== null ? [fDur(ms)] : []),
     ].join(', '),
   );
   const editor = $derived(app.feature('editor'));
 
-  function openDiff(abs: string) {
-    app.openEditor({ projectId: agent.projectId, source: agent.worktree ? agent.id : 'project', abs, diff: true });
+  /** A file of the turn under review opens in the review, the follow turned on (LR-5); any other against its base. */
+  function openDiff(f: WorkBlock['files'][number]) {
+    if (f.review) reviewing.open(agent.id, f.path.replaceAll('\\', '/'));
+    else app.openEditor({ projectId: agent.projectId, source: agent.worktree ? agent.id : 'project', abs: f.abs, diff: true });
   }
 </script>
 
@@ -67,6 +81,7 @@
         >
       {/each}
       {#if block.failed}<i>·</i><span class="del" data-testid="work-failed">{t('conv.work.failed', { count: block.failed })}</span>{/if}
+      {#if toReview}<i>·</i><span class="due" data-testid="work-to-review">{t('conv.work.toReview', { count: toReview })}</span>{/if}
     </span>
     {#if ms !== null}<span class="dur" aria-hidden="true">{fDur(ms)}</span>{/if}
   </button>
@@ -75,15 +90,19 @@
       {#each block.files as f (f.path)}
         <li>
           {#if editor}
+            {@const label = f.review
+              ? t('conv.work.openReview', { path: f.path, state: t(REVIEW_WORD[f.review]) })
+              : t('conv.work.openDiff', { path: f.path })}
             <button
               class="file"
               data-testid="work-file"
-              aria-label={t('conv.work.openDiff', { path: f.path })}
-              use:tip={t('conv.work.openDiff', { path: f.path })}
-              onclick={() => openDiff(f.abs)}>{@render chip(f)}</button
+              data-review={f.review ?? null}
+              aria-label={label}
+              use:tip={label}
+              onclick={() => openDiff(f)}>{@render chip(f)}</button
             >
           {:else}
-            <span class="file" data-testid="work-file">{@render chip(f)}</span>
+            <span class="file" data-testid="work-file" data-review={f.review ?? null}>{@render chip(f)}</span>
           {/if}
         </li>
       {/each}
@@ -95,9 +114,11 @@
 </section>
 
 {#snippet chip(f: WorkBlock['files'][number])}
-  <Icon name="edit" size={12} /><span class="mono name">{f.path.split('/').pop()}</span><span class="add">+{f.add}</span>{#if f.del}<span
-      class="del">−{f.del}</span
-    >{/if}{#if f.created}<span class="new">{t('conv.work.created')}</span>{/if}
+  {#if f.review}<span class="rv {f.review}" aria-hidden="true"
+      ><Icon name={f.review === 'toReview' ? 'circle' : f.review === 'reviewed' ? 'check' : 'undo'} size={12} /></span
+    >{:else}<Icon name="edit" size={12} />{/if}<span class="mono name">{f.path.split('/').pop()}</span><span class="add">+{f.add}</span
+  >{#if f.del}<span class="del">−{f.del}</span>{/if}{#if f.created}<span class="new">{t('conv.work.created')}</span
+    >{/if}{#if f.review && f.review !== 'reviewed'}<span class="rv-word {f.review}">{t(REVIEW_WORD[f.review])}</span>{/if}
 {/snippet}
 
 <style>
@@ -112,8 +133,9 @@
   }
   .hd {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 10px;
+    gap: 2px 10px;
     width: 100%;
     min-width: 0;
     min-height: 38px;
@@ -155,16 +177,24 @@
   .live .hd b {
     color: var(--run);
   }
+  /* Too long for its line (a narrow conversation, « · 2 à relire » of LR-5), it goes on to the next between its parts,
+     never cut in one: as the mock-up draws it at 1024. */
   .sum {
     display: inline-flex;
+    flex: 1 1 0;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 6px;
-    min-width: 0;
-    overflow: hidden;
+    gap: 2px 6px;
+    /* Narrower than this, the duration goes under it, on the right. */
+    min-width: 8em;
     color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .sum > * {
+    max-width: 100%;
+    overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
-    font-variant-numeric: tabular-nums;
   }
   .sum i {
     font-style: normal;
@@ -234,6 +264,30 @@
   }
   .new {
     color: var(--muted);
+    font-size: 11px;
+  }
+  /* The live review's state on a chip (LR-5): a ring to review, a tick reviewed, the arrow back of a refusal. */
+  .due {
+    color: var(--warn-ink);
+  }
+  .rv {
+    display: inline-flex;
+    flex: none;
+  }
+  .rv.toReview,
+  .rv-word.toReview {
+    color: var(--warn-ink);
+  }
+  .rv.reviewed {
+    color: var(--add);
+  }
+  .rv.partlyRefused,
+  .rv.refused,
+  .rv-word.partlyRefused,
+  .rv-word.refused {
+    color: var(--del);
+  }
+  .rv-word {
     font-size: 11px;
   }
   /* The thread as it came, under a line. */

@@ -217,6 +217,16 @@ export default {
       "Son agent est archivé et son worktree supprimé, sauf s'il garde des changements non commités ou des commits ni mergés ni poussés.",
     approveTitle: 'Valider {key} ?',
     approveBody: 'Le worktree de son agent est supprimé après le merge.',
+    /** La relecture du tour (LR-5, ESC-57): what « Valider » says of the files of the agent's turn reviewed. */
+    reviewed: { one: '{count} fichier sur {total} relu', other: '{count} fichiers sur {total} relus' },
+    reviewedTip: 'Fichiers du tour de l’agent relus dans l’éditeur (« Relire en direct »)',
+    notReviewed: 'Pas encore relus',
+    reviewFirstTitle: 'Valider {key} sans tout relire ?',
+    reviewFirstBody: {
+      one: '{count} fichier n’est pas relu. Valider quand même ?',
+      other: '{count} fichiers ne sont pas relus. Valider quand même ?',
+    },
+    reviewFirstConfirm: 'Valider quand même',
   },
 
   // The form of a ticket, new or edited, in its window.

@@ -9,6 +9,7 @@ import type { IconName } from '../icons';
 import { openUrl } from '../opener';
 import { app } from '../state.svelte';
 import { stopTests } from '../test-launch.svelte';
+import { reviewFirst } from '../review-approve';
 import { actOnView, reopenView, snoozeView, type Gesture, type InboxItem, type ViewAct } from './views';
 import { inboxViews } from './views.svelte';
 import { takeHandoff } from '../handoff';
@@ -112,8 +113,19 @@ async function admission(v: InboxItem, letIn: boolean): Promise<boolean> {
   return done;
 }
 
-/** « Valider »: as the board's card does it. */
+/** « Valider »: as the board's card does it, « Relire avant de valider » first (LR-5). */
 function approve(v: InboxItem): Promise<boolean> {
+  const ticket = v.ticketId ? app.tickets[v.ticketId] : undefined;
+  const project = app.projects.find((p) => p.id === v.projectId);
+  if (!ticket) return approveNow(v);
+  return new Promise((resolve) => {
+    void reviewFirst(ticket, project, async () => resolve(await approveNow(v))).then((went) => {
+      if (!went) resolve(false);
+    });
+  });
+}
+
+function approveNow(v: InboxItem): Promise<boolean> {
   const ticket = v.ticketId ? app.tickets[v.ticketId] : undefined;
   const project = app.projects.find((p) => p.id === v.projectId);
   const send = () => {

@@ -1414,3 +1414,8 @@ impl crate::core::Core {
         }
     }
 }
+
+// « Tout garder » (LR-5, ESC-57): every file listed kept whole, at the hash the window showed.
+#[path = "review_all.rs"]
+mod all;
+pub use all::KeptAll;

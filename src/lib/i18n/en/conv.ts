@@ -221,6 +221,9 @@ export default defineZone('conv', {
     lines: 'lines: {add} added, {del} removed',
     created: 'new',
     openDiff: 'See the changes to {path} in the editor',
+    toReview: { one: '{count} to review', other: '{count} to review' },
+    review: { toReview: 'to review', reviewed: 'reviewed', partlyRefused: 'partly refused', refused: 'refused' },
+    openReview: 'Review {path} in the editor ({state})',
     hint: 'Fold or unfold all: {key}',
   },
 

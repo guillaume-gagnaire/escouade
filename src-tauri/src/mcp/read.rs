@@ -924,6 +924,17 @@ struct TicketAgent {
     status: Option<AgentStatus>,
     /// How many requests wait for an answer, as `list_agents` counts them.
     requests: usize,
+    /// The live review of its turn (LR-5, ESC-57): how many files of its turn are reviewed, of how many (0 of 0 once
+    /// all of a turn over is reviewed). What the window's « Valider » says; nothing blocks on it. Left out for an agent
+    /// that no longer exists.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    review: Option<TicketReview>,
+}
+
+#[derive(Serialize, Default)]
+struct TicketReview {
+    reviewed: usize,
+    total: usize,
 }
 
 /// What a ticket's approval did: what the card says, the pull request it opened, the commit it
@@ -972,6 +983,7 @@ pub(crate) fn ticket_view(core: &Core, t: &Ticket) -> TicketView {
                 name: None,
                 status: None,
                 requests: 0,
+                review: None,
             };
         };
         let rt = h.lock();
@@ -987,6 +999,15 @@ pub(crate) fn ticket_view(core: &Core, t: &Ticket) -> TicketView {
             name: Some(rt.meta.name.clone()),
             status: Some(rt.meta.status),
             requests: answerable_views(&rt).count(),
+            review: Some(
+                core.reviews
+                    .view(id)
+                    .map(|v| TicketReview {
+                        reviewed: v.reviewed,
+                        total: v.total,
+                    })
+                    .unwrap_or_default(),
+            ),
         }
     });
     TicketView {

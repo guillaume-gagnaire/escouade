@@ -14,8 +14,9 @@ export interface WorkFile {
   add: number;
   del: number;
   created: boolean;
-  /** Free for the review of the editor (ESC-14): « à relire », « relu »… Left out here. */
-  review?: string;
+  /** The live review's state of the file (LR-5, `turnreview.withReview`): « à relire », « relu », « refusé en partie »,
+   *  « refusé ». Left out here, and on a file the review says nothing of. */
+  review?: 'toReview' | 'reviewed' | 'partlyRefused' | 'refused';
 }
 
 export interface WorkBlock {

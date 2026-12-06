@@ -94,11 +94,13 @@ import { addSource, compareWithBase, contributions, followChanges, removeProject
 import { THEME_IDS, readTokens, themeSettings, vscodeTheme } from './theme';
 import { followTurns } from './turn';
 import { DECISIONS_STYLE, followDecisions } from './decisions';
+import { followTurnList, mergeContributions, turnListContributions } from './turnlist';
 import type { Gesture } from '../follow';
 import { type Unsaved, viewUnsaved } from './unsaved.svelte';
 
 export type { Source } from './fs-provider';
 export { followTabs, relaySides, showTurn } from './turn';
+export { showTurnList, turnListFiles } from './turnlist';
 
 /**
  * VS Code's view of the source control (its commit, push and sync buttons) is never shown (ESC-476): the service
@@ -575,7 +577,8 @@ async function start(first: Source, name: string, size: number): Promise<void> {
       engines: { vscode: '*' },
       // The diff information of an editor: the lines its quick diff found changed, counted in the view's bar (ESC-476).
       enabledApiProposals: ['textEditorDiffInformation'],
-      contributes: contributions(),
+      // « Relecture du tour » (LR-5): its view in the side bar, its commands and keys.
+      contributes: mergeContributions(contributions(), turnListContributions()),
     },
     ExtensionHostKind.LocalProcess,
   ).setAsDefaultApi();
@@ -584,6 +587,8 @@ async function start(first: Source, name: string, size: number): Promise<void> {
   followTurns(files);
   // Garder, Refuser… on each block written, « Refuser le fichier… » (LR-4).
   await followDecisions();
+  // The view « Relecture du tour » (LR-5).
+  followTurnList(files);
   await withoutSourceControlView();
   addSource(first, uri, name);
   await themeReady;

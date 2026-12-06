@@ -269,6 +269,10 @@ export default {
     lines: 'lignes : {add} en plus, {del} en moins',
     created: 'nouveau',
     openDiff: 'Voir les changements de {path} dans l’éditeur',
+    /** La relecture du tour (LR-5): the header's count, each chip's state, a chip that opens its file in the review. */
+    toReview: { one: '{count} à relire', other: '{count} à relire' },
+    review: { toReview: 'à relire', reviewed: 'relu', partlyRefused: 'refusé en partie', refused: 'refusé' },
+    openReview: 'Relire {path} dans l’éditeur ({state})',
     hint: 'Tout replier ou tout déplier : {key}',
   },
 

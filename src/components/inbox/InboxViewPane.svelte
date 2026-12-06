@@ -9,6 +9,7 @@
   import { app } from '../../lib/state.svelte';
   import { toolLabel } from '../../lib/tools';
   import RejectForm from '../board/RejectForm.svelte';
+  import ReviewCount from '../board/ReviewCount.svelte';
   import Icon from '../Icon.svelte';
   import PrivateMark from '../PrivateMark.svelte';
   import TeamProjectAsk from './TeamProjectAsk.svelte';
@@ -219,6 +220,11 @@
         </dd>
       {/if}
     </dl>
+  {/if}
+
+  {#if view.source === 'ticketReview' && view.ticketId && app.tickets[view.ticketId]?.agentId}
+    <!-- What the live review says of its agent's turn (LR-5): « 4 fichiers sur 6 relus », each file not reviewed opens. -->
+    <ReviewCount agentId={app.tickets[view.ticketId].agentId!} />
   {/if}
 
   {#if view.teamAdmission}

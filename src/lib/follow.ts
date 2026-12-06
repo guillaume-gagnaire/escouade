@@ -53,6 +53,15 @@ export interface Shown {
 /** A file the follow never opens by itself (§ 5): too large, generated, binary, or gone. */
 const unshown = (f: ReviewFile) => f.mark !== null || f.deleted || f.state === 'outside';
 
+/**
+ * A file of the turn opened from the review (LR-5: the view « Relecture du tour », ‹ ›, a chip of the block « Travail »,
+ * a file not reviewed of « Valider »): at its first block to review, else its first block not refused.
+ */
+export function shownAt(f: ReviewFile): Shown {
+  const b = f.blocks.find((x) => x.state === 'toReview');
+  return b ? at(f, (id) => id === b.id) : at(f, () => false);
+}
+
 /** A file shown at its first block not refused (`fresh`: the ids its last call wrote, preferred). */
 function at(f: ReviewFile, fresh: (id: string) => boolean): Shown {
   const live = f.blocks.filter((b) => b.state !== 'refused');

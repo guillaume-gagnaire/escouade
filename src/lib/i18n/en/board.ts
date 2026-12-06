@@ -190,6 +190,15 @@ export default defineZone('board', {
       'Its agent is archived and its worktree deleted, unless it holds uncommitted changes or commits neither merged nor pushed.',
     approveTitle: 'Approve {key}?',
     approveBody: 'The worktree of its agent is deleted after the merge.',
+    reviewed: { one: '{count} file of {total} reviewed', other: '{count} files of {total} reviewed' },
+    reviewedTip: 'Files of the agent’s turn reviewed in the editor (“Live review”)',
+    notReviewed: 'Not reviewed yet',
+    reviewFirstTitle: 'Approve {key} without reviewing it all?',
+    reviewFirstBody: {
+      one: '{count} file is not reviewed. Approve anyway?',
+      other: '{count} files are not reviewed. Approve anyway?',
+    },
+    reviewFirstConfirm: 'Approve anyway',
   },
 
   form: {

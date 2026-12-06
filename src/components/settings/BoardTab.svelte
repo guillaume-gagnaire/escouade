@@ -175,6 +175,13 @@
   <Row label={t('boardSettings.tab.onConflict')} shared="board.on_conflict">
     <Chips label={t('boardSettings.tab.onConflict')} options={conflicts} bind:value={b.conflict} />
   </Row>
+  <!-- LR-5 (ESC-57): off by default; « Valider » asks first, never blocks; the autopilot and the MCP server ignore it. -->
+  <Row label={t('boardSettings.tab.reviewBeforeApprove')} desc={t('boardSettings.tab.reviewBeforeApproveDesc')}>
+    <Switch
+      label={t('boardSettings.tab.reviewBeforeApprove')}
+      bind:on={() => !!b.reviewBeforeApprove, (v) => (b.reviewBeforeApprove = v)}
+    />
+  </Row>
 </Group>
 
 <Group title={t('boardSettings.tab.autopilot')}>

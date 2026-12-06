@@ -2485,6 +2485,9 @@ pub struct BoardSettings {
     /// « Pause quand la CI de la cible est rouge » (ESC-63): the autopilot starts no ticket while
     /// the target's CI is red as last read (one launched by hand starts). Off by default.
     pub pause_on_red_target: bool,
+    /// « Relire avant de valider » (LR-5, ESC-57): « Valider » in the window asks first when files of the ticket's
+    /// agent's turn are not reviewed; never a block. The autopilot and the MCP server ignore it. Off by default.
+    pub review_before_approve: bool,
     /// A project of the team (TS-6, C11-A): the autopilot takes, besides the team's tickets assigned to this machine's
     /// member, those of « À faire » (the column « À prendre »). Off by default: of this machine and its member alone,
     /// never in `.escouade.yml`.
@@ -2518,6 +2521,7 @@ impl Default for BoardSettings {
             mode: String::new(),
             autopilot: true,
             pause_on_red_target: false,
+            review_before_approve: false,
             team_take_todo: false,
             prefix: String::new(),
             next_number: 1,

@@ -538,6 +538,7 @@ Elles agissent sur le cœur, quelle que soit la machine du client :
 - `restore_backup`
 - `resume_on_account`
 - `review_keep` : la relecture en direct (LR-1, ESC-53) : un bloc du tour d’un agent gardé (ou tous ceux d’un fichier), rien ne change sur le disque
+- `review_keep_all` : la relecture en direct (LR-5, ESC-57) : « Tout garder », chaque fichier du tour gardé entier à l’empreinte que la fenêtre a montrée ; un fichier écrit depuis, ou modifié hors du tour, reste à relire
 - `review_note` : la relecture en direct (LR-4, ESC-56) : le texte de la note des refus d’un fichier, dans la langue des textes pour l’agent, que la fenêtre garde dans l’outbox de l’agent
 - `review_refuse` : la relecture en direct (LR-1, ESC-53) : un bloc (ou le fichier) défait sur le disque par le cœur de la machine des fichiers, seulement si l’empreinte vue par le client tient
 - `review_send` : la relecture en direct (LR-4, ESC-56) : la note des refus envoyée à l’agent comme un message pendant son tour (jamais une interruption), son élément marqué `origin: "review"`

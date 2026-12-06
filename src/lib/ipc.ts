@@ -101,6 +101,7 @@ import type {
   FileBase,
   TurnView,
   Refusal,
+  KeptAll,
   NotePart,
   ReviewMeta,
   FileStamp,
@@ -949,6 +950,8 @@ export const api = {
   reviewStart: (agent: string, file: string) => invoke<string | null>('review_start', { agent, file }),
   /** Keeps a block of a file of the turn (`'all'`: all of them): reviewed, nothing changes on the disk. */
   reviewKeep: (agent: string, file: string, block: string) => invoke<TurnView>('review_keep', { agent, file, block }),
+  /** « Tout garder » (LR-5): every file of `expected` (path → the hash shown) kept, unless it changed since. */
+  reviewKeepAll: (agent: string, expected: Record<string, string>) => invoke<KeptAll>('review_keep_all', { agent, expected }),
   /** Refuses a block (`'file'`: the whole file): undone on the disk if the file is still `expectedHash`. */
   reviewRefuse: (agent: string, file: string, block: string, expectedHash: string) =>
     invoke<Refusal>('review_refuse', { agent, file, block, expectedHash }),

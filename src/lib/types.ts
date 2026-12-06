@@ -2040,6 +2040,8 @@ export interface BoardSettings {
   autopilot: boolean;
   /** « Pause quand la CI de la cible est rouge » (ESC-63): off by default. */
   pauseOnRedTarget?: boolean;
+  /** « Relire avant de valider » (LR-5, ESC-57): « Valider » asks first when files of the agent's turn are not reviewed; never blocks. Off by default. */
+  reviewBeforeApprove?: boolean;
   /** A team's Kanban (TS-6, C11-A): the autopilot takes the team's « À faire » too, not only what is assigned to me. */
   teamTakeTodo?: boolean;
   prefix: string;
@@ -2940,6 +2942,13 @@ export interface TurnView {
   files: ReviewFile[];
   reviewed: number;
   total: number;
+}
+
+/** What « Tout garder » did (LR-5, `review_keep_all`): the files it kept, those left to review (written since, or modified out of the turn), the turn after it. */
+export interface KeptAll {
+  kept: number;
+  left: string[];
+  turn: TurnView;
 }
 
 /** What a refusal did (LR-1, `review_refuse`): what « Annuler » takes, until when, the turn after it. */

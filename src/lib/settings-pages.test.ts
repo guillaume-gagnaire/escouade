@@ -166,6 +166,7 @@ const BOARD_KEYS: Record<keyof BoardSettings, true> = {
   mode: true,
   autopilot: true,
   pauseOnRedTarget: true,
+  reviewBeforeApprove: true,
   teamTakeTodo: true,
   prefix: true,
   nextNumber: true,

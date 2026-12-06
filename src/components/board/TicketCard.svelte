@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { reviewFirst } from '../../lib/review-approve';
+  import ReviewCount from './ReviewCount.svelte';
   import { openUrl } from '../../lib/opener';
   import { accountName, newAgentDefaults, pauseOf } from '../../lib/accounts';
   import {
@@ -385,7 +387,12 @@
     if (how) app.toast(mergeHowText(how, p), how === 'merged' ? 'ok' : 'info');
   }
 
+  /** « Valider », after « Relire avant de valider » asked when files of its agent's turn are not reviewed (LR-5). */
   function approve() {
+    void reviewFirst(ticket, project, approveNow);
+  }
+
+  function approveNow() {
     const send = () => {
       // The test launches stop first (the backend does it too): their ends are no crashes.
       if (ticket.agentId) stopTests(ticket.agentId);
@@ -962,6 +969,8 @@
     {#if rejecting}
       <RejectForm onsubmit={reject} oncancel={() => (rejecting = false)} />
     {:else}
+      <!-- What the live review says of its agent's turn (LR-5): « 4 fichiers sur 6 relus », each file not reviewed opens. -->
+      {#if ticket.agentId}<ReviewCount agentId={ticket.agentId} />{/if}
       <!-- « Valider » draws what validating does, said whole in its name; « Tester » once its launch is ready. -->
       <div class="row">
         {#if ticket.blocked}

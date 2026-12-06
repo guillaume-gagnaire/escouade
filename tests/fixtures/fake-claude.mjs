@@ -46,7 +46,7 @@
 // every agent is told of the shared memory, « Le projet a une mémoire partagée… »), it plays the ticket's agent: it writes
 // <key>.txt ("Boucle n") in its folder and ends each turn with an ```escouade report (criteria and
 // "avancement"). The ticket's title, in the protocol, steers it: [ok] every criterion met at once,
-// [jamais] none ever, [sans-bilan] no report, [lent] a turn that lasts 30 s ([lent:600] so many seconds), [recette] a launch
+// [jamais] none ever, [sans-bilan] no report, [relecture] two files more written by its Write tool (LR-5), [lent] a turn that lasts 30 s ([lent:600] so many seconds), [recette] a launch
 // recipe (its process on the second port of its block), [question] a question first (the turn goes
 // on once it is answered), [fin-d-abord] an interrupted turn's end sent before the answer to the
 // interrupt, [commite] its work committed by itself (every file of its folder, a copied .env forced
@@ -1575,6 +1575,20 @@ function startSession() {
     const into = [...all.matchAll(/\[dans:([^\]]+)\]/g)].map((m) => m[1]);
     if (!all.includes('[rien]'))
       for (const dir of into.length ? into : ['.']) fs.writeFileSync(path.join(process.cwd(), dir, file), `Boucle ${loop}\n`);
+    if (all.includes('[relecture]')) {
+      // LR-5 (ESC-57): two files written by its Write tool, as Claude Code tells them: the live review of its turn has them.
+      for (const n of ['a', 'b']) {
+        const f = path.join(process.cwd(), `${key.toLowerCase()}-${n}.ts`);
+        const content = `export const ${n} = ${loop};
+`;
+        fs.writeFileSync(f, content);
+        const id = `toolu_rl${++msg}`;
+        assistant({ type: 'tool_use', id, name: 'Write', input: { file_path: f, content } });
+        toolResult(id, `File created successfully at: ${f}`, {
+          tool_use_result: { type: 'create', filePath: f, content, structuredPatch: [] },
+        });
+      }
+    }
     if (all.includes('[commite]')) {
       execFileSync('git', ['add', '-A']);
       // The copied .env, which git ignores, forced in.
@@ -3052,6 +3066,40 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
       const door = `${process.env.FAKE_CLAUDE_DEMO}.${step.gate}`;
       const wait = () => (fs.existsSync(door) ? next() : setTimeout(wait, 100));
       return wait();
+    } else if (step.tool === 'Write' && step.ask) {
+      // { tool: 'Write', file, content, ask: true } (LR-5): the write asked first, as Claude Code asks outside Édits auto;
+      // allowed, it is written and the turn goes on, denied, the refusal is its result.
+      const input = { file_path: abs(step.file), content: step.content };
+      const tuid = call('Write', input);
+      pendingAnswer = {
+        id: 'req_demo_write',
+        tuid,
+        kind: 'demoAsk',
+        then: (r) => {
+          if (r.behavior === 'allow') {
+            fs.mkdirSync(path.dirname(abs(step.file)), { recursive: true });
+            fs.writeFileSync(abs(step.file), step.content);
+            toolResult(tuid, `File created successfully at: ${abs(step.file)}`, {
+              tool_use_result: { type: 'create', filePath: abs(step.file), content: step.content, structuredPatch: [] },
+            });
+          } else
+            out({
+              type: 'user',
+              message: {
+                role: 'user',
+                content: [{ type: 'tool_result', tool_use_id: tuid, content: `Refusé : ${r.message}`, is_error: true }],
+              },
+              parent_tool_use_id: null,
+            });
+          next();
+        },
+      };
+      out({
+        type: 'control_request',
+        request_id: 'req_demo_write',
+        request: { subtype: 'can_use_tool', tool_name: 'Write', input, tool_use_id: tuid },
+      });
+      return;
     } else if (step.tool === 'Write') {
       fs.mkdirSync(path.dirname(abs(step.file)), { recursive: true });
       const before = fs.existsSync(abs(step.file)) ? fs.readFileSync(abs(step.file), 'utf8') : null;

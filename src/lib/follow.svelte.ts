@@ -10,7 +10,7 @@
 //   Ctrl+Alt+R) shows the last one; never again by itself during the turn: the end of the turn lifts the pause.
 
 import { api } from './ipc';
-import { lastOfTurn, lastWrite, startCame, type Shown } from './follow';
+import { lastOfTurn, lastWrite, shownAt, startCame, type Shown } from './follow';
 import type { TurnView } from './types';
 
 /** What shows a file of the turn in the workbench (`vscode/turn.ts`, through the VS Code view). */
@@ -122,9 +122,47 @@ class Follow {
     void this.read(agentId, true);
   }
 
-  /** The workbench lent again (the view drawn): the followed agent's last change shown, unless paused. */
+  /** The workbench lent again (the view drawn): the file asked for meanwhile, else the followed agent's last change, unless paused. */
   reshow() {
+    const asked = this.asked;
+    if (asked && this.driver) {
+      this.asked = null;
+      void this.driver.show(asked.agent, asked.w, false);
+      return;
+    }
     if (this.agent && !this.paused) void this.read(this.agent, true);
+  }
+
+  /** A file asked for before the workbench was there (`open`), shown once it is. */
+  private asked: { agent: string; w: Shown } | null = null;
+
+  /**
+   * A file of the agent's turn opened in the review (LR-5: the list, ‹ ›, a chip of the block « Travail », a file not
+   * reviewed of « Valider »), at its first block to review. During the turn, opening a file is taking the hand (LR4):
+   * the follow pauses. After what the follow had to show, never before it.
+   */
+  open(agentId: string, path: string): Promise<void> {
+    const before = this.reads.get(agentId) ?? Promise.resolve();
+    const next = before
+      .then(async () => {
+        const view = await api.reviewTurn(agentId);
+        this.views.set(agentId, view);
+        const f = view.files.find((x) => x.path === path);
+        if (!f) return;
+        const w = shownAt(f);
+        if (this.agent === agentId && view.open && !this.done) {
+          this.paused = true;
+          this.since = 0;
+        }
+        if (!this.driver) {
+          this.asked = { agent: agentId, w };
+          return;
+        }
+        await this.driver.show(agentId, w, false);
+      })
+      .catch((e) => console.warn('[follow]', e));
+    this.reads.set(agentId, next);
+    return next;
   }
 
   /** What else hears of each `review` event (LR-4: the decisions on the blocks). */

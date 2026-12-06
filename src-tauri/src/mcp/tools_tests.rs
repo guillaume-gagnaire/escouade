@@ -809,6 +809,16 @@ async fn a_ticket_tells_its_agent_branch_block_step_and_outcome_to_follow_the_fl
     link(&h, &asking.id, &working.id);
     asks(&h, &asking.id, "r1", bash("ls"));
     asks(&h, &asking.id, "r2", bash("pwd"));
+    // The live review of its turn (LR-5, ESC-57): two files written, one of them kept in the editor.
+    let root = crate::paths::test_dir("mcp-ticket-review");
+    for f in ["a.txt", "b.txt"] {
+        std::fs::write(root.join(f), "neuf\n").unwrap();
+        let wrote = json!({ "type": "create", "filePath": root.join(f).to_string_lossy(), "content": "neuf\n" });
+        h.core
+            .reviews
+            .wrote(&asking.id, &root.to_string_lossy(), &wrote);
+    }
+    h.core.reviews.keep(&asking.id, "a.txt", "all").unwrap();
     // Its approval running, on an existing branch it takes up, without an agent.
     put(
         &h,
@@ -841,7 +851,7 @@ async fn a_ticket_tells_its_agent_branch_block_step_and_outcome_to_follow_the_fl
     let v = get(&c, "DEM-1").await;
     assert_eq!(
         v["agent"],
-        json!({ "id": rest.id, "name": "dem-1-le-conflit", "status": "idle", "requests": 0 })
+        json!({ "id": rest.id, "name": "dem-1-le-conflit", "status": "idle", "requests": 0, "review": { "reviewed": 0, "total": 0 } })
     );
     assert_eq!(
         (&v["branch"], &v["worktree"]),
@@ -859,6 +869,7 @@ async fn a_ticket_tells_its_agent_branch_block_step_and_outcome_to_follow_the_fl
     let v = get(&c, "DEM-2").await;
     assert_eq!(v["agent"]["id"], json!(asking.id));
     assert_eq!(v["agent"]["requests"], json!(2));
+    assert_eq!(v["agent"]["review"], json!({ "reviewed": 1, "total": 2 }));
     assert_eq!(
         (&v["blocked"], &v["conflict"]),
         (&json!(null), &json!(false))

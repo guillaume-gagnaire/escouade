@@ -24,6 +24,8 @@ const wb = vi.hoisted(() => ({
   // The live review (LR-2): the gestures that take the hand, the turn shown.
   onGesture: vi.fn(() => () => {}),
   showTurn: vi.fn(async () => {}),
+  // The view « Relecture du tour » (LR-5).
+  showTurnList: vi.fn(),
 }));
 vi.mock('../../lib/vscode/workbench', () => wb);
 // The French texts of VS Code (lib/vscode/load.ts): not looked at here.

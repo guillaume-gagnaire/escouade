@@ -264,6 +264,8 @@ pub mod remoteapi;
 mod remoteapi_tests;
 mod review;
 #[cfg(test)]
+mod review_all_tests;
+#[cfg(test)]
 mod review_tests;
 mod reviewnote;
 #[cfg(test)]

@@ -383,6 +383,7 @@ export const SETTINGS_ROWS: RowInfo[] = [
   row('cleanup', 'board', 'boardSettings.tab.cleanup', { board: ['cleanup'] }),
   row('commitMessage', 'board', 'boardSettings.tab.commitMessage', { board: ['conventional'] }),
   row('onConflict', 'board', 'boardSettings.tab.onConflict', { board: ['conflict'] }),
+  row('reviewBeforeApprove', 'board', 'boardSettings.tab.reviewBeforeApprove', { board: ['reviewBeforeApprove'] }),
   row('autoAssign', 'board', 'boardSettings.tab.autoAssign', { board: ['autopilot'] }),
   row('redTargetPause', 'board', 'boardSettings.tab.redTargetPause', { board: ['pauseOnRedTarget'] }),
   row('teamTakeTodo', 'board', 'teamBoard.settings.takeTodo', { board: ['teamTakeTodo'] }),

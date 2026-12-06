@@ -366,7 +366,9 @@ export const DECISIONS_STYLE = `
 .vscode-host .escouade-review-bar.kept .escouade-review-state { color: var(--vscode-testing-iconPassed, #3fb950); }
 .vscode-host .escouade-review-bar.refused .escouade-review-state { color: var(--vscode-errorForeground, #f85149); }
 .vscode-host .escouade-review-n { font-weight: 600; color: var(--vscode-foreground); }
-.vscode-host .escouade-review-actions { margin-left: auto; display: flex; gap: 6px; }
+.vscode-host .escouade-review-n { flex: none; white-space: nowrap; }
+.vscode-host .escouade-review-state { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.vscode-host .escouade-review-actions { flex: none; margin-left: auto; display: flex; gap: 6px; }
 .vscode-host .escouade-review-btn { font: inherit; padding: 1px 8px; border-radius: 4px; cursor: pointer;
   border: 1px solid var(--vscode-button-border, var(--vscode-editorWidget-border, rgba(127,127,127,.4)));
   background: var(--vscode-button-secondaryBackground, transparent); color: var(--vscode-button-secondaryForeground, inherit); }

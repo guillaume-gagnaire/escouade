@@ -8,6 +8,8 @@
 // - « Annuler » (the notification of 10 s, Ctrl+Z in the editor while the note is held) puts the block back and takes
 //   the refusal out of its note; once the note went, the agent is told the block is back.
 // - The reviews of the agents whose turn the editor shows, read again at each `review` event.
+// - LR-5 (ESC-57; § 4): a file opened in the review (the list, ‹ ›, a chip of the block « Travail », « Valider »), the
+//   follow turned on; « Tout garder » keeps every file at the hash shown and accepts the writes the agent waits on.
 
 import { follow } from './follow.svelte';
 import { errorText } from './refusal';
@@ -16,6 +18,7 @@ import { api } from './ipc';
 import { heldRefusal, holdReview, withdrawRefusal, type HeldRefusal } from './outbox.svelte';
 import { app } from './state.svelte';
 import type { NotePart, ReviewBlock, ReviewFile, TurnView } from './types';
+import { expectedOf, step, writeRequests } from './turnreview';
 
 /** How long « Annuler » shows (the core puts back for 10 s). */
 export const UNDO_SHOWN_MS = 10_000;
@@ -79,7 +82,9 @@ class Reviewing {
 
   async read(agentId: string) {
     try {
-      this.set(await api.reviewTurn(agentId));
+      // Nothing to read (a backend that answers no turn): nothing shown.
+      const view = await api.reviewTurn(agentId);
+      if (view) this.set(view);
     } catch (e) {
       console.warn('[review]', e);
     }
@@ -175,6 +180,62 @@ class Reviewing {
       await holdReview(agent, done.file, { part, undo: '', until: 0 }).catch((e) => app.toast(errorText(e), 'error'));
     }
     return true;
+  }
+
+  /**
+   * A file of the agent's turn opened in the review: the follow turned on (the editor beside its conversation), the
+   * file at its first block to review (LR-5).
+   */
+  open(agentId: string, path: string) {
+    if (!app.agents[agentId]) return;
+    app.liveReview(agentId, true);
+    void follow.open(agentId, path);
+  }
+
+  /** ‹ (`-1`) or › (`1`): the next file to review of the agent's turn, from the one shown. */
+  async step(agentId: string, dir: 1 | -1) {
+    const view = this.views[agentId] ?? (await this.read(agentId), this.views[agentId]);
+    const current = follow.shown?.agent === agentId ? follow.shown.path : null;
+    const path = step(view, current, dir);
+    if (path) void follow.open(agentId, path);
+  }
+
+  /** The requests to write a file the agent waits on: « Tout accepter (2 demandes) ». */
+  asks(agentId: string): number {
+    return writeRequests(app.agents[agentId]?.requests).length;
+  }
+
+  /**
+   * « Tout garder »: the writes the agent waits on accepted (the button said how many), then every file of its turn
+   * kept at the hash the window showed (nothing changes on the disk); a file written since stays to review, and the
+   * toast says so.
+   */
+  async keepAll(agentId: string) {
+    const key = `${agentId}
+*
+all`;
+    if (this.busy[key]) return;
+    this.busy[key] = true;
+    try {
+      // What the window shows, taken before the writes accepted land: a file they write is never kept unseen.
+      const expected = expectedOf(this.views[agentId] ?? (await api.reviewTurn(agentId)));
+      let accepted = 0;
+      for (const r of writeRequests(app.agents[agentId]?.requests)) {
+        await api.answerPermission(agentId, r.id, 'allow');
+        accepted++;
+      }
+      const done = await api.reviewKeepAll(agentId, expected);
+      this.set(done.turn);
+      const parts = [done.kept ? t('editor.turnList.keptFiles', { count: done.kept }) : t('editor.turnList.keptNone')];
+      if (accepted) parts.push(t('editor.turnList.acceptedAsks', { count: accepted }));
+      if (done.left.length) parts.push(t('editor.turnList.left', { count: done.left.length }));
+      app.toast(parts.join(' · '), done.left.length ? 'info' : 'ok');
+    } catch (e) {
+      app.toast(errorText(e), 'error');
+      void this.read(agentId);
+    } finally {
+      delete this.busy[key];
+    }
   }
 
   /** What « Annuler » takes for the refused block `block` of `path`, while the core can put it back. */
