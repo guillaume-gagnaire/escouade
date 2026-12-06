@@ -27,6 +27,9 @@ struct Harness {
     /// What this client asks that its recordings do not answer (its recordings are of a client that did not ask): a
     /// method, and the result its harness gives.
     answers: &'static [(&'static str, &'static str)],
+    /// Whether a native plugin answered before the module: Grok Build's never had one, its recording is of its module
+    /// (GB-7), and holds it to what it answered on the real flows of `grok`.
+    native: bool,
 }
 
 const CODEX: Harness = Harness {
@@ -45,6 +48,7 @@ const CODEX: Harness = Harness {
     interrupt: "turn/interrupt",
     model: "gpt-6-luna",
     answers: &[],
+    native: true,
 };
 
 const COPILOT: Harness = Harness {
@@ -74,6 +78,7 @@ const COPILOT: Harness = Harness {
         ("models.list", r#"{ "models": [] }"#),
         ("session.model.list", "{}"),
     ],
+    native: true,
 };
 
 const CURSOR: Harness = Harness {
@@ -92,6 +97,7 @@ const CURSOR: Harness = Harness {
     interrupt: "session/cancel",
     model: "default",
     answers: &[],
+    native: true,
 };
 
 const GEMINI: Harness = Harness {
@@ -119,6 +125,7 @@ const GEMINI: Harness = Harness {
     interrupt: "session/cancel",
     model: "auto",
     answers: &[],
+    native: true,
 };
 
 const VIBE: Harness = Harness {
@@ -142,6 +149,29 @@ const VIBE: Harness = Harness {
     interrupt: "session/cancel",
     model: "mistral-medium-3.5",
     answers: &[],
+    native: true,
+};
+
+const GROK: Harness = Harness {
+    short: "grok",
+    id: "dev.escouade.grok",
+    fixtures: "grok",
+    files: &[
+        "init-session",
+        "full-turn",
+        "load-session",
+        "modes-options",
+        "plan-mode",
+        "permission-reject",
+        "cancel",
+        "question",
+        "mcp-server",
+    ],
+    message: "session/prompt",
+    interrupt: "session/cancel",
+    model: "grok-build",
+    answers: &[],
+    native: false,
 };
 
 /// The lines of a recording, as a client saw them: (`c2s` or `s2c`, the message).
@@ -463,6 +493,22 @@ pub(crate) fn items_without_turn_models(items: &mut Vec<Value>, text: &str) {
 }
 
 fn parity_of(h: &Harness) {
+    // Grok's real flows wait for an account the user signs in themselves (GB-7, a-96): until they are in tests/fixtures,
+    // nothing to play.
+    if !h.native && !root().join("tests/fixtures").join(h.fixtures).is_dir() {
+        eprintln!("skipped: no recordings of {} yet", h.short);
+        return;
+    }
+    if std::env::var_os("ESCOUADE_PARITY_RECORD").is_some() && !h.native {
+        let wasm = module(h.short).expect("its module, by sh scripts/plugins-wasm.sh");
+        let net = Net::default();
+        let mut hosted = Hosted::start(wasm, Fetcher::new(h.id, &[], &net));
+        let mut steps = transcript(&mut hosted, h);
+        steps.iter_mut().for_each(without_turn_models);
+        let text: Vec<String> = steps.iter().map(Value::to_string).collect();
+        std::fs::write(recording(h.short), text.join("\n") + "\n").unwrap();
+        return;
+    }
     if std::env::var_os("ESCOUADE_PARITY_RECORD").is_some() {
         let mut native = Native::start(h.short);
         let text: Vec<String> = transcript(&mut native, h)
@@ -519,4 +565,10 @@ fn cursor_answers_as_its_native_plugin() {
 #[test]
 fn gemini_answers_as_its_native_plugin() {
     parity_of(&GEMINI);
+}
+
+/// Grok Build (GB-7, ESC-27): its module on the real flows of `grok`, as it answered when they were recorded.
+#[test]
+fn grok_answers_as_on_its_real_flows() {
+    parity_of(&GROK);
 }

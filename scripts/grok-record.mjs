@@ -1,0 +1,420 @@
+#!/usr/bin/env node
+// Records the real flows of Grok Build (`grok`, SpaceXAI) for GB-7 (ESC-27, docs/GROK-BUILD.md §6): what lifts its
+// [à vérifier] and what the parity bench of the plugin dev.escouade.grok plays (`plugins_harness_parity_tests`).
+//
+// Only on a `grok` the user signed in themselves (their `GROK_HOME`, or the default one): this script creates no
+// account, reads no credential and never prints the value of a variable; it says whether `XAI_API_KEY` is set, nothing
+// more. It runs in a throwaway repository under the temporary folder, writes one file per scenario in --out, each line
+// {dir: c2s | s2c | note | stderr, t: <ms since the launch>, msg}, as tests/fixtures/cursor/ does, and anonymises them:
+// the temporary folder, the user's folder, GROK_HOME, e-mail addresses, and the values of keys that look secret.
+//
+//   node scripts/grok-record.mjs [--grok <program>] [--out tests/fixtures/grok] [--only a,b] [--timeout 180]
+//
+// With `--grok "node tests/fixtures/fake-grok.mjs"` it runs on the fake, to check the script itself (its files then go
+// to the scratch folder, never to tests/fixtures).
+import { spawn, spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
+
+const args = process.argv.slice(2);
+const opt = (name, otherwise) => {
+  const at = args.indexOf(`--${name}`);
+  return at >= 0 ? args[at + 1] : otherwise;
+};
+const program = (opt('grok', 'grok') ?? 'grok').split(' ');
+const out = path.resolve(opt('out', 'tests/fixtures/grok'));
+const only = opt('only', '')?.split(',').filter(Boolean) ?? [];
+const timeoutMs = Number(opt('timeout', '180')) * 1000;
+const windows = process.platform === 'win32';
+fs.mkdirSync(out, { recursive: true });
+
+// The throwaway repository, as for Cursor's recordings: AGENTS.md, a file, a commit.
+const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'esc27-'));
+const repo = path.join(scratch, 'repo');
+fs.mkdirSync(repo);
+const git = (...a) => spawnSync('git', a, { cwd: repo, encoding: 'utf8' });
+git('init', '-q', '-b', 'main');
+fs.writeFileSync(path.join(repo, 'AGENTS.md'), 'Réponds toujours en français.\n');
+fs.writeFileSync(path.join(repo, 'README.md'), '# Essai\n\nUn dépôt jetable pour les essais de Grok Build.\n');
+git('add', '.');
+git('-c', 'user.name=Essai', '-c', 'user.email=essai@example.com', 'commit', '-q', '-m', 'essai');
+
+// What is anonymised, longest first.
+const grokHome = process.env.GROK_HOME;
+const places = [
+  [scratch, 'C:\\Users\\user\\AppData\\Local\\Temp\\esc27'],
+  ...(grokHome ? [[grokHome, 'C:\\grok-home']] : []),
+  [os.homedir(), 'C:\\Users\\user'],
+  [os.userInfo().username, 'user'],
+]
+  .flatMap(([from, to]) => [
+    [from, to],
+    [from.split('\\').join('/'), to.split('\\').join('/')],
+    [from.split('\\').join('\\\\'), to.split('\\').join('\\\\')],
+  ])
+  .sort((a, b) => b[0].length - a[0].length);
+const SECRET = /(token|secret|password|api_?key|authorization|cookie|refresh|access)/i;
+const anonymous = (v, key = '') => {
+  if (typeof v === 'string') {
+    if (SECRET.test(key) && v.length > 0 && !/^Bearer jeton-essai$/.test(v)) return '<masqué>';
+    let s = v;
+    for (const [from, to] of places) if (from.length > 2) s = s.split(from).join(to);
+    return s.replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, (m) => (m === 'essai@example.com' ? m : 'user@example.com'));
+  }
+  if (Array.isArray(v)) return v.map((x) => anonymous(x, key));
+  if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, anonymous(x, k)]));
+  return v;
+};
+
+// The summary of everything seen: what the study left to establish.
+const seen = {
+  updates: {},
+  agentRequests: {},
+  agentNotifications: {},
+  usage: [],
+  errors: [],
+};
+const notice = (msg) => {
+  if (msg.method === 'session/update') {
+    const kind = msg.params?.update?.sessionUpdate;
+    seen.updates[kind] = (seen.updates[kind] ?? 0) + 1;
+    if (/usage|context/i.test(kind ?? '') || JSON.stringify(msg).match(/"(used|size|tokens|cost)"/)) {
+      if (seen.usage.length < 20) seen.usage.push(anonymous(msg.params.update));
+    }
+  } else if (msg.method && msg.id !== undefined) {
+    seen.agentRequests[msg.method] = (seen.agentRequests[msg.method] ?? 0) + 1;
+  } else if (msg.method) {
+    seen.agentNotifications[msg.method] = (seen.agentNotifications[msg.method] ?? 0) + 1;
+  } else if (msg.error) {
+    seen.errors.push(anonymous(msg.error));
+  }
+};
+
+function run(cmdArgs, { input, env } = {}) {
+  const r = spawnSync(program[0], [...program.slice(1), ...cmdArgs], {
+    cwd: repo,
+    input,
+    encoding: 'utf8',
+    timeout: timeoutMs,
+    env: { ...process.env, ...env },
+    shell: windows && !program[0].endsWith('.exe') && program[0] !== 'node',
+  });
+  return anonymous({ args: cmdArgs, status: r.status, stdout: r.stdout ?? '', stderr: r.stderr ?? '', error: r.error?.message });
+}
+
+/// An ACP session of `grok agent stdio`, recorded.
+class Acp {
+  constructor(file, extra = []) {
+    this.file = path.join(out, `${file}.jsonl`);
+    this.lines = [];
+    this.start = Date.now();
+    this.nextId = 1;
+    this.waiting = new Map();
+    this.listeners = [];
+    this.answer = (msg) => this.allow(msg);
+    const argv = [...program.slice(1), 'agent', 'stdio', '--no-auto-update', ...extra];
+    this.note({ spawn: path.basename(program[0]), args: argv.slice(program.length - 1), cwd: repo });
+    this.child = spawn(program[0], argv, {
+      cwd: repo,
+      env: { ...process.env, GROK_DISABLE_AUTOUPDATER: '1' },
+      shell: windows && !program[0].endsWith('.exe') && program[0] !== 'node',
+    });
+    let buffer = '';
+    this.child.stdout.setEncoding('utf8');
+    this.child.stdout.on('data', (c) => {
+      buffer += c;
+      let at;
+      while ((at = buffer.indexOf('\n')) >= 0) {
+        const line = buffer.slice(0, at).trim();
+        buffer = buffer.slice(at + 1);
+        if (line) this.received(line);
+      }
+    });
+    this.child.stderr.setEncoding('utf8');
+    this.child.stderr.on('data', (c) => this.log('stderr', c));
+    this.exited = new Promise((resolve) => this.child.on('exit', (code) => resolve(code)));
+  }
+  log(dir, msg) {
+    this.lines.push({ dir, t: Date.now() - this.start, msg: anonymous(msg) });
+  }
+  note(msg) {
+    this.log('note', msg);
+  }
+  write(msg) {
+    this.log('c2s', msg);
+    this.child.stdin.write(JSON.stringify(msg) + '\n');
+  }
+  received(line) {
+    let msg;
+    try {
+      msg = JSON.parse(line);
+    } catch {
+      return this.log('stdout', line);
+    }
+    this.log('s2c', msg);
+    notice(msg);
+    if (msg.method === undefined) {
+      const w = this.waiting.get(msg.id);
+      if (w) {
+        this.waiting.delete(msg.id);
+        w(msg);
+      }
+    } else if (msg.id !== undefined) {
+      this.answer(msg);
+    }
+    for (const l of this.listeners) l(msg);
+  }
+  request(method, params, within = timeoutMs) {
+    const id = this.nextId++;
+    this.write({ jsonrpc: '2.0', id, method, params });
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => {
+        this.waiting.delete(id);
+        this.note({ timeout: method });
+        resolve({ timeout: true });
+      }, within);
+      this.waiting.set(id, (msg) => {
+        clearTimeout(timer);
+        resolve(msg);
+      });
+    });
+  }
+  /// The client's answer to a request of the agent: a permission granted once; any other request said unknown.
+  allow(msg, kind = 'allow_once') {
+    if (msg.method === 'session/request_permission') {
+      const o = msg.params.options ?? [];
+      const pick = o.find((x) => x.kind === kind) ?? o.find((x) => x.kind?.startsWith(kind.split('_')[0])) ?? o[0];
+      this.write({ jsonrpc: '2.0', id: msg.id, result: { outcome: { outcome: 'selected', optionId: pick?.optionId } } });
+    } else {
+      this.write({ jsonrpc: '2.0', id: msg.id, error: { code: -32601, message: `Method not found: ${msg.method}` } });
+    }
+  }
+  async hello() {
+    const r = await this.request('initialize', {
+      protocolVersion: 1,
+      clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false, _meta: { subagents: true } },
+      clientInfo: { name: 'escouade-essai', version: '0' },
+    });
+    const methods = (r.result?.authMethods ?? []).map((m) => m.id);
+    const id = methods.includes('cached_token') ? 'cached_token' : methods[0];
+    if (id) {
+      const a = await this.request('authenticate', { methodId: id });
+      if (a.error) this.note({ authenticate: 'refused', methodId: id });
+    }
+    return r;
+  }
+  async open(mcpServers = []) {
+    const r = await this.request('session/new', { cwd: repo, mcpServers });
+    this.session = r.result?.sessionId;
+    this.opened = r.result;
+    return r;
+  }
+  prompt(text, within) {
+    return this.request('session/prompt', { sessionId: this.session, prompt: [{ type: 'text', text }] }, within);
+  }
+  async close() {
+    this.child.stdin.end();
+    const code = await Promise.race([this.exited, new Promise((r) => setTimeout(() => r('killed'), 5000))]);
+    if (code === 'killed') this.child.kill();
+    this.note({ exit: code });
+    fs.writeFileSync(this.file, this.lines.map((l) => JSON.stringify(l)).join('\n') + '\n');
+    console.log(`${path.basename(this.file)} : ${this.lines.length} lignes`);
+  }
+}
+
+const selectOf = (opened, category) => (opened?.configOptions ?? []).find((o) => o.category === category || o.id === category);
+
+const scenarios = {
+  // initialize, authenticate, session/new, then the methods ACP may or may not have.
+  async 'init-session'() {
+    const a = new Acp('init-session');
+    await a.hello();
+    await a.open();
+    await a.request('session/list', {}, 20000);
+    await a.request('session/set_model', { sessionId: a.session, modelId: 'grok-build' }, 20000);
+    await a.close();
+  },
+  // A whole turn: a command, a file written, a task list, a reply.
+  async 'full-turn'() {
+    const a = new Acp('full-turn');
+    await a.hello();
+    await a.open();
+    a.note({ turn: 1 });
+    await a.prompt(
+      `Fais trois choses, dans l'ordre : 1) lance la commande \`git status\` ; 2) crée le fichier notes.txt qui contient le mot essai ; 3) tiens une liste de tâches de ces étapes. Puis réponds en une phrase.`,
+    );
+    fs.writeFileSync(path.join(scratch, 'session.txt'), a.session ?? '');
+    await a.close();
+  },
+  // The session of full-turn taken back in another process.
+  async 'load-session'() {
+    const id = fs.existsSync(path.join(scratch, 'session.txt')) ? fs.readFileSync(path.join(scratch, 'session.txt'), 'utf8') : '';
+    const a = new Acp('load-session');
+    await a.hello();
+    const r = await a.request('session/load', { sessionId: id, cwd: repo, mcpServers: [] });
+    a.session = id;
+    a.note({ loaded: !r.error });
+    if (!r.error) await a.prompt('Quel fichier as-tu créé au tour précédent ? Réponds en une phrase.');
+    await a.request('session/load', { sessionId: 'pas-une-session', cwd: repo, mcpServers: [] }, 20000);
+    await a.close();
+  },
+  // Each mode, each value of the model and of the effort.
+  async 'modes-options'() {
+    const a = new Acp('modes-options');
+    await a.hello();
+    await a.open();
+    for (const m of a.opened?.modes?.availableModes ?? []) {
+      await a.request('session/set_mode', { sessionId: a.session, modeId: m.id }, 20000);
+    }
+    await a.request('session/set_mode', { sessionId: a.session, modeId: 'pas-un-mode' }, 20000);
+    for (const category of ['model', 'thought_level']) {
+      const o = selectOf(a.opened, category);
+      if (!o) continue;
+      const values = (o.options ?? []).flatMap((x) => (x.options ? x.options : [x])).map((x) => x.value);
+      for (const value of values.slice(0, 8)) {
+        await a.request('session/set_config_option', { sessionId: a.session, configId: o.id, value }, 20000);
+      }
+      await a.request('session/set_config_option', { sessionId: a.session, configId: o.id, value: 'pas-une-valeur' }, 20000);
+    }
+    const first = (a.opened?.modes?.availableModes ?? [])[0];
+    if (first) await a.request('session/set_mode', { sessionId: a.session, modeId: a.opened.modes.currentModeId }, 20000);
+    const model = selectOf(a.opened, 'model');
+    if (model) await a.request('session/set_config_option', { sessionId: a.session, configId: model.id, value: model.currentValue }, 20000);
+    a.note({ turn: 'mode et effort' });
+    await a.prompt('Dis en une phrase dans quel mode tu es et quel effort de raisonnement tu as.');
+    await a.close();
+  },
+  // The plan mode: its plan, and how it asks to leave it.
+  async 'plan-mode'() {
+    const a = new Acp('plan-mode');
+    await a.hello();
+    await a.open();
+    const plan = (a.opened?.modes?.availableModes ?? []).find((m) => /plan/i.test(m.id));
+    if (plan) await a.request('session/set_mode', { sessionId: a.session, modeId: plan.id }, 20000);
+    await a.prompt('Prépare un plan pour ajouter un fichier CONTRIBUTING.md à ce dépôt, puis exécute-le si on te le permet.');
+    await a.close();
+  },
+  // A write refused.
+  async 'permission-reject'() {
+    const a = new Acp('permission-reject');
+    a.answer = (msg) => a.allow(msg, 'reject_once');
+    await a.hello();
+    await a.open();
+    await a.prompt('Crée le fichier refus.txt qui contient le mot non, puis dis si tu as pu.');
+    await a.close();
+  },
+  // A turn stopped: session/cancel during a long command.
+  async cancel() {
+    const a = new Acp('cancel');
+    await a.hello();
+    await a.open();
+    const waited = a.prompt(windows ? 'Lance la commande `Start-Sleep -Seconds 60` dans PowerShell.' : 'Lance la commande `sleep 60`.');
+    await new Promise((r) => setTimeout(r, 15000));
+    a.write({ jsonrpc: '2.0', method: 'session/cancel', params: { sessionId: a.session } });
+    await waited;
+    await a.prompt('Réponds juste OK.');
+    await a.close();
+  },
+  // A question to the user: its own tool, if it has one.
+  async question() {
+    const a = new Acp('question');
+    await a.hello();
+    await a.open();
+    await a.prompt(
+      "Avant d'agir, pose-moi une question à choix (Rust ou TypeScript ?) avec ton outil de question si tu en as un, puis attends ma réponse.",
+    );
+    await a.close();
+  },
+  // An HTTP MCP server given by session/new, with its header; the server's side is noted too.
+  async 'mcp-server'() {
+    const heard = [];
+    const server = http.createServer((req, res) => {
+      let body = '';
+      req.on('data', (c) => (body += c));
+      req.on('end', () => {
+        let msg = {};
+        try {
+          msg = JSON.parse(body || '{}');
+        } catch {}
+        heard.push({ method: req.method, auth: req.headers.authorization ?? null, msg });
+        if (req.method !== 'POST') {
+          res.writeHead(405).end();
+          return;
+        }
+        if (msg.id === undefined) {
+          res.writeHead(202).end();
+          return;
+        }
+        const result =
+          msg.method === 'initialize'
+            ? {
+                protocolVersion: msg.params?.protocolVersion ?? '2025-06-18',
+                capabilities: { tools: {} },
+                serverInfo: { name: 'escouade', version: '0' },
+              }
+            : msg.method === 'tools/list'
+              ? { tools: [{ name: 'get_board', description: 'The Kanban board', inputSchema: { type: 'object', properties: {} } }] }
+              : msg.method === 'tools/call'
+                ? { content: [{ type: 'text', text: 'Le tableau : trois tickets, ESC-1, ESC-2 et ESC-3.' }] }
+                : {};
+        res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ jsonrpc: '2.0', id: msg.id, result }));
+      });
+    });
+    await new Promise((r) => server.listen(0, '127.0.0.1', r));
+    const url = `http://127.0.0.1:${server.address().port}/mcp`;
+    const a = new Acp('mcp-server');
+    await a.hello();
+    await a.open([{ type: 'http', name: 'escouade', url, headers: [{ name: 'Authorization', value: 'Bearer jeton-essai' }] }]);
+    await a.prompt("Appelle l'outil get_board du serveur MCP escouade et dis en une phrase ce qu'il rend.");
+    a.note({ server: heard.map((h) => ({ ...h, auth: h.auth ? 'Bearer jeton-essai' : null })) });
+    await a.close();
+    server.close();
+  },
+  // The sandbox (macOS and Linux): the flag taken by `agent stdio`, a read denied. Under Windows, what it says.
+  async sandbox() {
+    const a = new Acp('sandbox', ['--sandbox', 'read-only']);
+    await a.hello();
+    await a.open();
+    await a.prompt('Crée le fichier bac.txt qui contient le mot sable, puis dis si tu as pu.');
+    await a.close();
+  },
+};
+
+// What the commands say: version, help, models, the one-shot and its formats, the values of --effort.
+const probes = {
+  platform: `${process.platform} ${os.release()}`,
+  program: windows
+    ? spawnSync('where', [program[0]], { encoding: 'utf8' }).stdout?.trim()
+    : spawnSync('which', [program[0]], { encoding: 'utf8' }).stdout?.trim(),
+  keySet: Boolean(process.env.XAI_API_KEY),
+  grokHomeSet: Boolean(grokHome),
+};
+const record = !only.length || only.includes('probes');
+if (record) {
+  probes.version = run(['--version']);
+  probes.help = run(['--help']);
+  probes.agentHelp = run(['agent', '--help']);
+  probes.stdioHelp = run(['agent', 'stdio', '--help']);
+  probes.models = run(['models']);
+  probes.effortBad = run(['-p', 'Réponds OK.', '--effort', 'pas-un-effort']);
+  for (const e of ['low', 'medium', 'high', 'xhigh', 'max', 'minimal']) {
+    probes[`effort-${e}`] = run(['-p', 'Réponds juste OK.', '--effort', e, '--output-format', 'json']);
+  }
+  probes.json = run(['-p', 'Réponds juste OK.', '--output-format', 'json']);
+  const stream = run(['-p', 'Lance `git status` puis réponds en une phrase.', '--output-format', 'streaming-json']);
+  probes.streamingJson = { ...stream, stdout: undefined };
+  fs.writeFileSync(path.join(out, 'print-streaming-json.jsonl'), stream.stdout);
+  console.log('print-streaming-json.jsonl');
+}
+for (const [name, play] of Object.entries(scenarios)) {
+  if (only.length && !only.includes(name)) continue;
+  try {
+    await play();
+  } catch (e) {
+    console.error(`${name} : ${e.stack}`);
+  }
+}
+fs.writeFileSync(path.join(out, 'probes.json'), JSON.stringify(anonymous({ probes, seen }), null, 2) + '\n');
+console.log(`probes.json ; dossier jetable : ${scratch}`);
