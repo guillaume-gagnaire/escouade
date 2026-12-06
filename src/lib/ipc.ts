@@ -363,6 +363,7 @@ export const api = {
   barrierRepair: () => invoke<{ paths: number; objects: number; failed: string[] }>('barrier_repair'),
   /** Whether the Windows barrier of « Projet privé » holds for the project `id`, harness by harness (WB-6): the core's word. */
   barrierStatus: (id: string) => invoke<BarrierStatus>('barrier_status', { id }),
+  barrierTakeOwnership: (id: string, path: string) => invoke<void>('barrier_take_ownership', { id, path }),
   /** Where Escouade's update of Claude Code stands (ESC-133). */
   claudeUpdateStatus: () => invoke<ClaudeUpdateStatus>('claude_update_status'),
   /** « Installer » of a harness not found (ESC-733): its plugin's command, run on the machine of the core. */

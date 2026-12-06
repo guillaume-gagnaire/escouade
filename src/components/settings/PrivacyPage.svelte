@@ -20,6 +20,7 @@
   import Group from './Group.svelte';
   import Row from './Row.svelte';
   import ReserveConfirm from './ReserveConfirm.svelte';
+  import TakeOwnershipConfirm from './TakeOwnershipConfirm.svelte';
   import Switch from './Switch.svelte';
 
   // Projets › <projet> › Confidentialité: what the project keeps to itself. Private or not (what the other projects'
@@ -124,8 +125,11 @@
    */
   let barrier = $state<BarrierStatus | null>(null);
   const pose = $derived(app.barrierPose[project.id]);
+  /** Asked again after « Prendre la propriété ». */
+  let barrierAsked = $state(0);
   $effect(() => {
     void pose?.finished;
+    void barrierAsked;
     if (!IS_WINDOWS) return;
     let stale = false;
     void api
@@ -202,6 +206,20 @@
     }
   }
 
+  /**
+   * « Prendre la propriété » (ESC-82): a refused folder whose owner is the Administrators group becomes the user's, its top
+   * only, after their consent; the barrier is asked again.
+   */
+  let took = $state<string | null>(null);
+  /** The folder whose ownership is being asked for (`TakeOwnershipConfirm`). */
+  let owning = $state<string | null>(null);
+  async function takeOwnership(path: string) {
+    const done = await app.run(api.barrierTakeOwnership(project.id, path).then(() => true));
+    if (!done) return;
+    took = path;
+    barrierAsked++;
+  }
+
   /** The plugins that reach a project one by one (a theme reaches the whole app: it has no switch here). */
   const perProject = $derived(plugins.list.filter((p) => !wholeApp(p)));
 </script>
@@ -255,6 +273,19 @@
       <p class="refusal" role="alert" data-testid="barrier-refused">
         <Icon name="warn" size={13} /><span>{t('settings.project.barrierRefused', { why: barrier.refusal })}</span>
       </p>
+      {#if barrier.takeOwnership}
+        {@const path = barrier.takeOwnership}
+        <!-- ESC-82: the folder of the Administrators group, given back to the user after their consent. -->
+        <div class="owner-fix">
+          <button class="btn" data-testid="take-ownership" onclick={() => (owning = path)}>{t('settings.project.takeOwnership')}</button>
+        </div>
+      {/if}
+    {:else if took}
+      <p class="note" role="status" data-testid="ownership-taken">{t('settings.project.takeOwnershipDone', { path: took })}</p>
+    {/if}
+    {#if owning}
+      {@const path = owning}
+      <TakeOwnershipConfirm {path} onConfirm={() => takeOwnership(path)} onclose={() => (owning = null)} />
     {/if}
     <p class="note">{t(holds ? 'settings.project.fenceBarrierNote' : 'settings.project.fenceNote')}</p>
     {#if IS_WINDOWS && live.private}
@@ -539,6 +570,9 @@
     font-variant-numeric: tabular-nums;
   }
   /* W3: why the barrier can't hold, the core's words. */
+  .owner-fix {
+    margin: -2px 0 10px 21px;
+  }
   .refusal {
     display: flex;
     gap: 8px;

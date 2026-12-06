@@ -26,6 +26,9 @@ pub struct BarrierStatus {
     pub holds: bool,
     /// Why it cannot hold (W3), with the gesture, as an agent's launch would say it.
     pub refusal: Option<String>,
+    /// The folder of that refusal when its owner is the Administrators group (ESC-82): « Prendre la propriété » gives
+    /// it back to the user (`Core::barrier_take_ownership`), after their consent.
+    pub take_ownership: Option<String>,
     /// Escouade's harnesses, each with how it runs in a private project here: « barrier » behind it, « refused »
     /// not started (Copilot CLI, without a network under the token). Empty when it does not apply.
     pub harnesses: Vec<HarnessBarrier>,
@@ -85,16 +88,23 @@ impl Core {
                 applies: false,
                 holds: false,
                 refusal: None,
+                take_ownership: None,
                 harnesses: Vec::new(),
             });
         }
         let lang = crate::i18n::ui();
-        let refusal = match crate::fencerun::launcher() {
-            None => Some(crate::fencerun::no_launcher_in(lang)),
-            Some(_) => folder_refusal(std::path::Path::new(&project.path))
-                .or_else(|| self.project_low_refusal(std::path::Path::new(&project.path)))
-                .map(|r| r.message_in(lang))
-                .or_else(|| self.barrier_refusals.lock().get(id).cloned()),
+        let (refusal, take_ownership) = match crate::fencerun::launcher() {
+            None => (Some(crate::fencerun::no_launcher_in(lang)), None),
+            Some(_) => {
+                let r = folder_refusal(std::path::Path::new(&project.path))
+                    .or_else(|| self.project_low_refusal(std::path::Path::new(&project.path)))
+                    .or_else(|| self.barrier_refusals.lock().get(id).cloned());
+                let take = r
+                    .as_ref()
+                    .filter(|r| matches!(r.reason, Reason::AdminsOwner { .. }))
+                    .map(|r| r.path.to_string_lossy().into_owned());
+                (r.map(|r| r.message_in(lang)), take)
+            }
         };
         let harnesses = crate::engine::registry::BUILT_IN
             .iter()
@@ -111,8 +121,28 @@ impl Core {
             applies: true,
             holds: refusal.is_none(),
             refusal,
+            take_ownership,
             harnesses,
         })
+    }
+
+    /// « Prendre la propriété » (ESC-82), the user's gesture after their consent: the folder `path` that « Ses
+    /// fichiers » of the project `id` says is the Administrators group's (`BarrierStatus::take_ownership`) becomes the
+    /// user's, its top only, nothing else changed. Any other path is refused. The refusals of that folder are
+    /// forgotten: the next pose checks it again.
+    pub(crate) fn barrier_take_ownership(&self, id: &str, path: &str) -> anyhow::Result<()> {
+        let shown = self.barrier_status(id)?.take_ownership;
+        anyhow::ensure!(
+            shown.as_deref() == Some(path),
+            tr!(
+                "« Prendre la propriété » ne vaut que pour le dossier que « Ses fichiers » dit au groupe Administrateurs.",
+                "“Take ownership” only applies to the folder “Its files” says belongs to the Administrators group."
+            )
+        );
+        take_ownership(std::path::Path::new(path))?;
+        let key = std::path::PathBuf::from(path);
+        self.barrier_refusals.lock().retain(|_, r| r.path != key);
+        Ok(())
     }
 
     /// Notes what a launch under the barrier of the agent `id` gave (`under_barrier`): posed, its project's refusal
@@ -138,7 +168,7 @@ impl Core {
                 {
                     self.barrier_refusals
                         .lock()
-                        .insert(project, refusal.message());
+                        .insert(project, refusal.clone());
                 }
             }
         }
@@ -166,9 +196,7 @@ impl Core {
                 Ok(Err(r)) => {
                     let said = r.message();
                     if r.reason != Reason::UserHarness {
-                        core.barrier_refusals
-                            .lock()
-                            .insert(id.clone(), said.clone());
+                        core.barrier_refusals.lock().insert(id.clone(), r.clone());
                     }
                     Some(said)
                 }
@@ -248,6 +276,25 @@ fn folder_refusal(path: &std::path::Path) -> Option<Refusal> {
 #[cfg(not(windows))]
 fn folder_refusal(_: &std::path::Path) -> Option<Refusal> {
     None
+}
+
+/// « Prendre la propriété » under Windows (`barrier::win::take_ownership`); refused elsewhere, where the barrier does
+/// not apply.
+#[cfg(windows)]
+fn take_ownership(path: &std::path::Path) -> anyhow::Result<()> {
+    escouade_model::barrier::win::take_ownership(path).map_err(|e| {
+        anyhow::anyhow!(tr!(
+            "Windows n’a pas laissé Escouade prendre la propriété de {path} ({error}). Fais-le dans Propriétés › Sécurité › Avancé, en administrateur.",
+            "Windows didn’t let Escouade take ownership of {path} ({error}). Do it in Properties › Security › Advanced, as administrator.",
+            path = path.display(),
+            error = e
+        ))
+    })
+}
+
+#[cfg(not(windows))]
+fn take_ownership(_: &std::path::Path) -> anyhow::Result<()> {
+    anyhow::bail!("the barrier applies under Windows only")
 }
 
 /// Poses `barriers` (`set_barriers`), their progress told to the window, at most every 150 ms and at each path's end.

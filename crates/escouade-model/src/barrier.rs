@@ -147,6 +147,11 @@ pub enum Reason {
     Remote,
     /// Un dossier dont le propriétaire est un autre compte que l'utilisateur.
     OtherOwner { owner: String },
+    /// Un dossier dont le propriétaire est le groupe Administrateurs (`ADMINS`, créé depuis une fenêtre élevée),
+    /// qu'Escouade ne peut pas accepter (ESC-82) : `active` false, le groupe n'est pas actif dans son jeton (elle ne
+    /// tourne pas en administrateur) ; true, il l'est, mais Escouade relancée sans élévation ne pourrait pas retirer
+    /// sa règle.
+    AdminsOwner { active: bool },
     /// Windows refuse la règle, ou elle ne tient pas une fois posée (vérifié).
     AceRefused { error: String },
     /// Le dossier de l'utilisateur, un de ses caches, la racine d'un volume ou un dossier du système : jamais
@@ -191,6 +196,16 @@ impl Refusal {
                 "it belongs to another account ({})",
                 owner
             ),
+            Reason::AdminsOwner { active: false } => tr_in!(
+                lang,
+                "son propriétaire est le groupe Administrateurs (il a été créé depuis une fenêtre en administrateur), pas ton compte, et Escouade ne tourne pas en administrateur",
+                "its owner is the Administrators group (it was created from a window run as administrator), not your account, and Escouade isn’t running as administrator"
+            ),
+            Reason::AdminsOwner { active: true } => tr_in!(
+                lang,
+                "son propriétaire est le groupe Administrateurs (il a été créé depuis une fenêtre en administrateur), pas ton compte, et Escouade, relancée sans être administrateur, ne pourrait pas en retirer la règle",
+                "its owner is the Administrators group (it was created from a window run as administrator), not your account, and Escouade, started again without being administrator, couldn’t take the rule off"
+            ),
             Reason::AceRefused { error } => tr_in!(
                 lang,
                 "Windows refuse d’y poser la règle ({})",
@@ -219,6 +234,11 @@ impl Refusal {
                 lang,
                 "Prends-en la propriété (Propriétés › Sécurité › Avancé), ou retire « Projet privé ».",
                 "Take ownership of it (Properties › Security › Advanced), or turn “Private project” off."
+            ),
+            Reason::AdminsOwner { .. } => tr_in!(
+                lang,
+                "« Prendre la propriété » (sous « Ses fichiers » du projet) te le rend, ou retire « Projet privé ».",
+                "“Take ownership” (under the project’s “Its files”) gives it back to you, or turn “Private project” off."
             ),
             Reason::TooWide => tr_in!(
                 lang,
@@ -259,6 +279,34 @@ impl std::fmt::Display for Refusal {
 }
 
 impl std::error::Error for Refusal {}
+
+/// `BUILTIN\Administrators` : le propriétaire de ce qu'une fenêtre élevée crée (ESC-82).
+pub const ADMINS: &str = "S-1-5-32-544";
+
+/// W3, le propriétaire (ESC-82, `docs/WINDOWS-ISOLATION.md` § 5.10) : None si la règle d'un chemin dont `owner` est le
+/// propriétaire est à l'utilisateur `user` de poser et de retirer. Son propriétaire est l'utilisateur ; ou le groupe
+/// Administrateurs, quand ce groupe est actif dans le jeton d'Escouade (`admins_active`) et que le jeton filtré du même
+/// utilisateur, celui d'une Escouade lancée sans élévation et du désinstalleur, pourra retirer la règle (`undoable`).
+/// Pour un agent, ce propriétaire ne change rien : la liste restrictive de son jeton ne porte jamais ce groupe.
+/// `owner` vide : illisible.
+pub fn owner_reason(
+    owner: &str,
+    user: &str,
+    admins_active: bool,
+    undoable: bool,
+) -> Option<Reason> {
+    if !owner.is_empty() && owner == user {
+        return None;
+    }
+    if owner == ADMINS {
+        return (!(admins_active && undoable)).then_some(Reason::AdminsOwner {
+            active: admins_active,
+        });
+    }
+    Some(Reason::OtherOwner {
+        owner: owner.to_string(),
+    })
+}
 
 /// Ce que dit un volume de la barrière (W3) : `remote`, un partage réseau ; `persistent_acls`, son système de fichiers
 /// garde des ACL (`FILE_PERSISTENT_ACLS`) ; `fs`, son nom (NTFS, FAT32, exFAT…). None : elle y tient.

@@ -239,7 +239,7 @@ impl Descriptor {
         }
     }
 
-    fn owner(&self) -> Option<Sid> {
+    pub(crate) fn owner(&self) -> Option<Sid> {
         let mut owner: PSID = std::ptr::null_mut();
         let mut defaulted = 0;
         // SAFETY: un descripteur valide ; le SID rendu vit avec lui, copié aussitôt.
@@ -536,20 +536,98 @@ fn pretended_without_acl(target: &Path) -> bool {
         .any(|d| target.starts_with(d))
 }
 
-/// W3 : `path` est-il à l'utilisateur ? Sinon, sa règle n'est pas à lui de poser ni de retirer.
+/// `WRITE_OWNER` : ce que demande une étiquette d'intégrité, à poser comme à retirer.
+pub const WRITE_OWNER: u32 = 0x0008_0000;
+
+/// W3 : la règle de `path` est-elle à l'utilisateur de poser et de retirer (`super::owner_reason`) ? Son propriétaire
+/// est l'utilisateur ; ou le groupe Administrateurs, actif dans le jeton d'Escouade, et le jeton filtré du même
+/// utilisateur (une Escouade lancée sans élévation, le désinstalleur) garde `WRITE_DAC` et `WRITE_OWNER` sur `path`
+/// (ESC-82) : sans eux, le retrait de WB-5 ne pourrait pas défaire ce qu'une Escouade élevée aurait posé.
 pub fn check_owner(path: &Path, user: &Sid) -> Result<(), Reason> {
     let d = Descriptor::read(path, OWNER_SECURITY_INFORMATION).map_err(|e| Reason::AceRefused {
         error: e.to_string(),
     })?;
-    match d.owner() {
-        Some(o) if o == *user => Ok(()),
-        Some(o) => Err(Reason::OtherOwner {
-            owner: o.to_string(),
-        }),
-        None => Err(Reason::OtherOwner {
-            owner: String::new(),
-        }),
+    let owner = d.owner().map(|o| o.to_string()).unwrap_or_default();
+    let user = user.to_string();
+    let (active, undoable) = if owner == super::ADMINS {
+        admins_hold(path)
+    } else {
+        (false, false)
+    };
+    match super::owner_reason(&owner, &user, active, undoable) {
+        None => Ok(()),
+        Some(r) => Err(r),
     }
+}
+
+/// Pour un chemin dont le groupe Administrateurs est le propriétaire : si ce groupe est actif dans le jeton
+/// d'Escouade, et si le jeton filtré (le sien quand UAC ne le scinde pas) a `WRITE_DAC` et `WRITE_OWNER` dessus.
+fn admins_hold(path: &Path) -> (bool, bool) {
+    if !admins_active() {
+        return (false, false);
+    }
+    let Ok(own) = Token::own(TOKEN_QUERY | TOKEN_DUPLICATE) else {
+        return (true, false);
+    };
+    let filtered = match own.filtered() {
+        Ok(Some(t)) => Some(t),
+        Ok(None) => own.impersonation().ok(),
+        Err(_) => None,
+    };
+    let undoable = filtered
+        .and_then(|t| granted(path, &t).ok())
+        .is_some_and(|g| g & (WRITE_DAC | WRITE_OWNER) == WRITE_DAC | WRITE_OWNER);
+    (true, undoable)
+}
+
+/// « Prendre la propriété » (ESC-82) : l'utilisateur devient le propriétaire de `path`, le haut seulement (W3 ne
+/// regarde que lui), si son propriétaire est le groupe Administrateurs ; rien d'autre ne change (le DACL reste). Un
+/// autre propriétaire est refusé. Windows le permet à qui a `WRITE_OWNER` sur le dossier ; sinon, son refus est rendu.
+pub fn take_ownership(path: &Path) -> io::Result<()> {
+    let d = Descriptor::read(path, OWNER_SECURITY_INFORMATION)?;
+    let owner = d.owner().map(|o| o.to_string()).unwrap_or_default();
+    let user = current_user()?;
+    if owner == user.to_string() {
+        return Ok(());
+    }
+    if owner != super::ADMINS {
+        return Err(io::Error::other(format!(
+            "{} : son propriétaire est {owner}, pas le groupe Administrateurs",
+            path.display()
+        )));
+    }
+    set_owner(path, &user)
+}
+
+/// Le propriétaire de `path` devient `owner`, le haut seulement, le reste du descripteur gardé.
+pub(crate) fn set_owner(path: &Path, owner: &Sid) -> io::Result<()> {
+    let w = wide(path);
+    // SAFETY: `w` est terminé par un zéro ; le SID vit jusqu'à la fin de l'appel.
+    let r = unsafe {
+        SetNamedSecurityInfoW(
+            w.as_ptr(),
+            SE_FILE_OBJECT,
+            OWNER_SECURITY_INFORMATION,
+            owner.as_psid(),
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+        )
+    };
+    if r != ERROR_SUCCESS {
+        return Err(io::Error::from_raw_os_error(r as i32));
+    }
+    Ok(())
+}
+
+/// Si le groupe Administrateurs est actif dans le jeton d'Escouade (elle tourne élevée, ou UAC ne le filtre pas).
+pub fn admins_active() -> bool {
+    let Ok(a) = parse_sid(super::ADMINS) else {
+        return false;
+    };
+    escouade_winfence::sid::own_token()
+        .and_then(|t| t.enabled(&a))
+        .unwrap_or(false)
 }
 
 /// L'avancée d'une pose : `done` objets sur `total` (compté avant) sous `path`.

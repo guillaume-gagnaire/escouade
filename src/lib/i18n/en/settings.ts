@@ -558,6 +558,11 @@ export default defineZone('settings', {
     repairBarrierRunning: '{done} of {total} · {path}',
     repairBarrierDone: '{paths} refused folders gone through, {objects} files and folders.',
     repairBarrierFailed: 'Not repaired: {list}',
+    takeOwnership: 'Take ownership',
+    takeOwnershipTitle: 'Take ownership of this folder?',
+    takeOwnershipBody:
+      'Escouade will make your account the owner of {path}, instead of the Administrators group. Only the owner changes: the folder’s access rights and what it holds stay as they are.',
+    takeOwnershipDone: '{path} is your account’s: the barrier will hold there at an agent’s next launch.',
     worktreePerAgent: 'One worktree per agent',
     worktreePerAgentDesc: 'Keeps each new agent’s changes in its own branch.',
     worktreeAtFirstMessage: 'Create the worktree at the first message, under the agent’s name',

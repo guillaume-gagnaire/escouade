@@ -361,13 +361,68 @@ fn a_refusal_says_the_folder_the_reason_and_the_gesture() {
     let owner = Refusal::new(
         r"D:\x",
         Reason::OtherOwner {
-            owner: "S-1-5-32-544".into(),
+            owner: "S-1-5-21-1-2-3-1001".into(),
         },
     )
     .message_in(Lang::Fr);
     assert!(
         owner.contains("autre compte") && owner.contains("propriété"),
         "{owner}"
+    );
+    // ESC-82 : le groupe Administrateurs n'est pas « un autre compte », et le geste est le bouton de « Ses fichiers ».
+    for active in [false, true] {
+        let fr = Refusal::new(r"C:\p", Reason::AdminsOwner { active }).message_in(Lang::Fr);
+        assert!(
+            fr.contains("son propriétaire est le groupe Administrateurs")
+                && fr.contains("fenêtre en administrateur")
+                && !fr.contains("autre compte")
+                && fr.contains("« Prendre la propriété » (sous « Ses fichiers » du projet)"),
+            "{fr}"
+        );
+        let en = Refusal::new(r"C:\p", Reason::AdminsOwner { active }).message_in(Lang::En);
+        assert!(
+            en.contains("Administrators group") && en.contains("“Take ownership”"),
+            "{en}"
+        );
+    }
+    let off = Refusal::new(r"C:\p", Reason::AdminsOwner { active: false }).message_in(Lang::Fr);
+    assert!(off.contains("ne tourne pas en administrateur"), "{off}");
+    let on = Refusal::new(r"C:\p", Reason::AdminsOwner { active: true }).message_in(Lang::Fr);
+    assert!(on.contains("ne pourrait pas en retirer la règle"), "{on}");
+}
+
+#[test]
+fn the_administrators_group_owns_a_folder_only_while_active_and_undoable() {
+    const ME: &str = "S-1-5-21-1-2-3-1001";
+    assert_eq!(owner_reason(ME, ME, false, false), None);
+    // Le groupe actif dans le jeton d'Escouade, et le jeton filtré capable de retirer la règle : accepté.
+    assert_eq!(owner_reason(ADMINS, ME, true, true), None);
+    // Filtré (« refus seulement ») : Escouade ne tourne pas en administrateur.
+    assert_eq!(
+        owner_reason(ADMINS, ME, false, true),
+        Some(Reason::AdminsOwner { active: false })
+    );
+    assert_eq!(
+        owner_reason(ADMINS, ME, false, false),
+        Some(Reason::AdminsOwner { active: false })
+    );
+    // Actif, mais une Escouade relancée sans élévation ne pourrait pas retirer la règle (WB-5).
+    assert_eq!(
+        owner_reason(ADMINS, ME, true, false),
+        Some(Reason::AdminsOwner { active: true })
+    );
+    // Un autre compte, même avec le groupe actif : refusé comme avant.
+    assert_eq!(
+        owner_reason("S-1-5-21-9-9-9-500", ME, true, true),
+        Some(Reason::OtherOwner {
+            owner: "S-1-5-21-9-9-9-500".into()
+        })
+    );
+    assert_eq!(
+        owner_reason("", ME, true, true),
+        Some(Reason::OtherOwner {
+            owner: String::new()
+        })
     );
 }
 
@@ -950,6 +1005,70 @@ mod windows {
             check_owner(&windir, &me),
             Err(Reason::OtherOwner { .. })
         ));
+    }
+
+    /// ESC-82 : un dossier au groupe Administrateurs. Élevé (le groupe actif, comme sur le runner de la CI), il tient la
+    /// barrière quand le jeton filtré peut la retirer, et l'agent reste refusé ; non élevé, le refus le dit. « Prendre
+    /// la propriété » le rend à l'utilisateur.
+    #[test]
+    fn a_folder_of_the_administrators_group_holds_the_barrier_only_when_the_group_is_active() {
+        let s = Scratch::new("admins-owner");
+        to_the_user(&s.0);
+        let me = current_user().unwrap();
+        let admins = Sid::parse(crate::barrier::ADMINS).unwrap();
+        let sid = set_sid("projet-82-admins", true);
+        let b = barrier(&s, &sid);
+        let refused = b.deny[0].path.clone();
+        if !admins_active() {
+            // Le poste n'est pas élevé : le groupe ne peut pas être fait propriétaire ici (« refus seulement »).
+            assert!(set_owner(&refused, &admins).is_err());
+            assert_eq!(check_owner(&refused, &me), Ok(()));
+            // Un vrai dossier du groupe, s'il y en a un sur le poste, est refusé avec le texte juste.
+            if let Some(theirs) = [r"C:\MSI", r"C:\SQL2022"]
+                .iter()
+                .map(Path::new)
+                .find(|p| owner_of(p).as_deref() == Some(crate::barrier::ADMINS))
+            {
+                assert_eq!(
+                    check_owner(theirs, &me),
+                    Err(Reason::AdminsOwner { active: false })
+                );
+            }
+            return;
+        }
+        set_owner(&refused, &admins).unwrap();
+        assert_eq!(owner_of(&refused).as_deref(), Some(crate::barrier::ADMINS));
+        // L'utilisateur a le contrôle total par son ACE : le jeton filtré pourra retirer la règle.
+        assert_eq!(check_owner(&refused, &me), Ok(()));
+        pose(&b, &s.0.join("posed.json"), &mut |_| {}).unwrap();
+        let g = granted(&refused, &agent(&sid)).unwrap();
+        assert_eq!(g & (FILE_READ_DATA | WRITE_DAC), 0, "{g:#x}");
+        assert_eq!(
+            granted(&refused.join("d0/f0.txt"), &agent(&sid)).unwrap() & FILE_READ_DATA,
+            0
+        );
+        // « Prendre la propriété » : le haut revient à l'utilisateur, le DACL reste.
+        let dacl = sddl(&refused).unwrap();
+        take_ownership(&refused).unwrap();
+        assert_eq!(owner_of(&refused), Some(me.to_string()));
+        assert_eq!(sddl(&refused).unwrap(), dacl);
+    }
+
+    /// Le propriétaire de `path`, en texte.
+    fn owner_of(path: &Path) -> Option<String> {
+        Descriptor::read(path, OWNER_SECURITY_INFORMATION)
+            .ok()?
+            .owner()
+            .map(|o| o.to_string())
+    }
+
+    #[test]
+    fn take_ownership_refuses_a_folder_of_another_account() {
+        let windir =
+            PathBuf::from(std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into()));
+        assert!(take_ownership(&windir).is_err());
+        let s = Scratch::new("own-already");
+        take_ownership(&s.0).unwrap();
     }
 
     #[test]

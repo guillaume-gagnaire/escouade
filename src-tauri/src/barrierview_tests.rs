@@ -59,6 +59,7 @@ async fn the_barrier_is_said_only_when_the_core_says_it_holds_for_the_project() 
             applies: false,
             holds: false,
             refusal: None,
+            take_ownership: None,
             harnesses: Vec::new(),
         }
     );
@@ -93,7 +94,7 @@ async fn the_barrier_is_said_only_when_the_core_says_it_holds_for_the_project() 
         .barrier_noted(&a, &Err(anyhow::Error::new(refused.clone())));
     assert_eq!(
         h.core.barrier_refusals.lock().get(&vault.id),
-        Some(&refused.message())
+        Some(&refused)
     );
     let s = h.core.barrier_status(&vault.id).unwrap();
     assert!(!s.holds);
@@ -111,7 +112,7 @@ async fn the_barrier_is_said_only_when_the_core_says_it_holds_for_the_project() 
     h.core
         .barrier_refusals
         .lock()
-        .insert(vault.id.clone(), refused.message());
+        .insert(vault.id.clone(), refused.clone());
     let fenced = Program::Fenced(Box::new(Fenced {
         program: PathBuf::from("claude"),
         launcher: PathBuf::from("escouade-fence-run"),
@@ -267,5 +268,54 @@ async fn the_same_refusal_right_after_itself_is_said_once() {
         })
         .unwrap();
     assert_eq!(barrier_notes(&h), 3);
+    h.core.stop_for_good();
+}
+
+/// ESC-82: a pose refused because the Administrators group owns a folder offers « Prendre la propriété » for that
+/// folder alone; the gesture gives it back to the user and forgets the refusal, any other path is refused.
+#[cfg(windows)]
+#[tokio::test]
+async fn a_folder_of_the_administrators_group_offers_to_take_its_ownership_and_nothing_else() {
+    crate::fencerun::launcher().expect(
+        "escouade-fence-run.exe beside the tests: cargo build --bin escouade-fence-run (or --bins) first",
+    );
+    let h = harness("esc82-take-ownership");
+    h.core.barrier_forced.store(true, Ordering::Relaxed);
+    let (vault, vault_dir) = project_in(&h, "vault", true).await;
+    let (_, other_dir) = project_in(&h, "other", false).await;
+    let a = h.core.create_agent(&vault.id, None).await.unwrap().meta.id;
+    // Nothing to take while no folder of the group is refused.
+    assert_eq!(
+        h.core.barrier_status(&vault.id).unwrap().take_ownership,
+        None
+    );
+    let path = other_dir.to_string_lossy().into_owned();
+    assert!(h.core.barrier_take_ownership(&vault.id, &path).is_err());
+
+    let refused = Refusal::new(&other_dir, Reason::AdminsOwner { active: false });
+    h.core
+        .barrier_noted(&a, &Err(anyhow::Error::new(refused.clone())));
+    let s = h.core.barrier_status(&vault.id).unwrap();
+    assert!(!s.holds);
+    assert_eq!(s.take_ownership.as_deref(), Some(path.as_str()));
+    let said = s.refusal.unwrap();
+    assert!(
+        said.contains("groupe Administrateurs") && said.contains("« Prendre la propriété »"),
+        "{said}"
+    );
+    // Only the folder shown: the project's own folder, or any other, is refused, and the refusal stays.
+    let own = vault_dir.to_string_lossy().into_owned();
+    assert!(h.core.barrier_take_ownership(&vault.id, &own).is_err());
+    assert!(h
+        .core
+        .barrier_take_ownership(&vault.id, r"C:\Windows")
+        .is_err());
+    assert!(h.core.barrier_refusals.lock().contains_key(&vault.id));
+    // The folder shown (here already the user's: Windows has nothing to change) is taken, the refusal forgotten.
+    h.core.barrier_take_ownership(&vault.id, &path).unwrap();
+    assert!(h.core.barrier_refusals.lock().is_empty());
+    let s = h.core.barrier_status(&vault.id).unwrap();
+    assert_eq!(s.take_ownership, None);
+    assert!(s.holds, "{:?}", s.refusal);
     h.core.stop_for_good();
 }

@@ -1254,7 +1254,7 @@ pub struct Core {
     pub(crate) start_refusals: Mutex<HashMap<String, crate::tickets::StartRefusal>>,
     /// Why the Windows barrier of « Projet privé » could not hold for a project's agents, by project, the last time
     /// it was posed (W3, `barrierview`): « Ses fichiers » says « Barrière » only without one.
-    pub(crate) barrier_refusals: Mutex<HashMap<String, String>>,
+    pub(crate) barrier_refusals: Mutex<HashMap<String, escouade_model::barrier::Refusal>>,
     /// The teams of this data folder (TS-6): the Kanban of their projects reads and writes their journals.
     pub(crate) team_link: RwLock<Option<Arc<crate::teams::Teams>>>,
     /// The tickets of a team's Kanban deleted here, by project and object: they leave the journal at its next reading.

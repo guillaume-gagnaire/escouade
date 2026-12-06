@@ -1515,6 +1515,17 @@ pub fn barrier_status(
     core.barrier_status(&id).map_err(|e| e.to_string())
 }
 
+/// « Prendre la propriété » (ESC-82): the folder `path` that « Ses fichiers » of the project `id` says is the
+/// Administrators group's becomes the user's, its top only. The window asks the user's consent first.
+#[tauri::command(async)]
+pub async fn barrier_take_ownership(core: CoreState<'_>, id: String, path: String) -> Res<()> {
+    let core = core.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || core.barrier_take_ownership(&id, &path))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(err)
+}
+
 #[tauri::command(async)]
 pub fn claude_sides(core: CoreState) -> ClaudeSides {
     let settings = core.settings.read().clone();

@@ -91,10 +91,14 @@ describe('PrivacyPage under Windows', () => {
     const ALL: BarrierStatus['harnesses'] = (['claude', 'codex', 'opencode', 'copilot', 'cursor', 'vibe', 'agy', 'gemini'] as const).map(
       (id) => ({ id, kind: id === 'copilot' ? 'refused' : 'barrier' }),
     );
-    const HOLDS: BarrierStatus = { applies: true, holds: true, refusal: null, harnesses: ALL };
+    const HOLDS: BarrierStatus = { applies: true, holds: true, refusal: null, takeOwnership: null, harnesses: ALL };
     const REFUSAL =
       'La barrière de « Projet privé » ne peut pas tenir sur E:\\app : son volume (exFAT) ne garde pas de droits d’accès. L’agent n’est pas lancé. Déplace le projet sur un volume NTFS, ou retire « Projet privé ».';
-    const privateOne = (status: BarrierStatus | null, sides = { wsl: false, native: true }) => {
+    const privateOne = (
+      status: BarrierStatus | null | (() => BarrierStatus | null),
+      sides = { wsl: false, native: true },
+      more: Record<string, (args: unknown) => unknown> = {},
+    ) => {
       resetApp({ projects: [project({ private: true })] });
       app.engines = [
         CLAUDE_ENGINE,
@@ -103,7 +107,11 @@ describe('PrivacyPage under Windows', () => {
         CURSOR_ENGINE,
       ];
       app.modal = { kind: 'settings' };
-      return fakeBackend({ claude_sides: () => sides, barrier_status: () => status });
+      return fakeBackend({
+        claude_sides: () => sides,
+        barrier_status: () => (typeof status === 'function' ? status() : status),
+        ...more,
+      });
     };
 
     it('says « Barrière » for each harness of Escouade when the core says it holds, with what stays a guard', async () => {
@@ -148,8 +156,54 @@ describe('PrivacyPage under Windows', () => {
       expect(screen.getByText(/^Une barrière pour tous les harness demanderait un compte système/)).toBeInTheDocument();
     });
 
+    // ESC-82: a folder of the Administrators group: the right words, and « Prendre la propriété » after the user's consent.
+    it('offers « Prendre la propriété » for a folder of the Administrators group, and does it only once agreed', async () => {
+      const OWNED =
+        'La barrière de « Projet privé » ne peut pas tenir sur C:\\app : son propriétaire est le groupe Administrateurs (il a été créé depuis une fenêtre en administrateur), pas ton compte, et Escouade ne tourne pas en administrateur. L’agent n’est pas lancé. « Prendre la propriété » (sous « Ses fichiers » du projet) te le rend, ou retire « Projet privé ».';
+      let status: BarrierStatus = { ...HOLDS, holds: false, refusal: OWNED, takeOwnership: 'C:\\app' };
+      const backend = privateOne(() => status, undefined, {
+        barrier_take_ownership: () => {
+          status = HOLDS;
+          return null;
+        },
+      });
+      render(SettingsModal, { page: 'privacy', projectId: 'p1' });
+      await waitFor(() => expect(screen.getByTestId('barrier-refused')).toHaveTextContent(OWNED));
+      const button = screen.getByTestId('take-ownership');
+      expect(button).toHaveTextContent('Prendre la propriété');
+      await userEvent.click(button);
+      // Asked first: nothing done until agreed; cancelled, nothing done.
+      expect(screen.getByTestId('take-ownership-confirm')).toHaveTextContent(
+        'Escouade fera de ton compte le propriétaire de C:\\app, à la place du groupe Administrateurs. Seul le propriétaire change : les droits d’accès du dossier et ce qu’il contient restent tels quels.',
+      );
+      expect(backend.called('barrier_take_ownership')).toHaveLength(0);
+      await userEvent.click(screen.getByRole('button', { name: 'Annuler' }));
+      expect(screen.queryByTestId('take-ownership-confirm')).toBeNull();
+      expect(backend.called('barrier_take_ownership')).toHaveLength(0);
+      // Agreed: done for that folder, the barrier asked again.
+      await userEvent.click(screen.getByTestId('take-ownership'));
+      const dialog = screen.getByTestId('take-ownership-confirm').closest('[role="dialog"]') as HTMLElement;
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Prendre la propriété' }));
+      expect(backend.called('barrier_take_ownership')[0].args).toEqual({ id: 'p1', path: 'C:\\app' });
+      await waitFor(() =>
+        expect(screen.getByTestId('ownership-taken')).toHaveTextContent(
+          'C:\\app est à ton compte : la barrière y tiendra au prochain lancement d’un agent.',
+        ),
+      );
+      expect(screen.queryByTestId('barrier-refused')).toBeNull();
+      expect(screen.queryByTestId('take-ownership')).toBeNull();
+      await waitFor(() => expect(kind('Claude Code')).toBe('Barrière'));
+    });
+
+    it('offers nothing to take for a refusal of another kind', async () => {
+      privateOne({ ...HOLDS, holds: false, refusal: REFUSAL });
+      render(SettingsModal, { page: 'privacy', projectId: 'p1' });
+      await screen.findByTestId('barrier-refused');
+      expect(screen.queryByTestId('take-ownership')).toBeNull();
+    });
+
     it('is never « Barrière » where the core says it does not apply', async () => {
-      const backend = privateOne({ applies: false, holds: false, refusal: null, harnesses: [] });
+      const backend = privateOne({ applies: false, holds: false, refusal: null, takeOwnership: null, harnesses: [] });
       render(SettingsModal, { page: 'privacy', projectId: 'p1' });
       await waitFor(() => expect(backend.called('barrier_status')).toHaveLength(1));
       expect(kind('Claude Code')).toBe('Garde-fou');
@@ -189,7 +243,13 @@ describe('PrivacyPage under Windows', () => {
       fakeBackend({ barrier_status: () => status });
       render(SettingsModal, { page: 'privacy', projectId: 'p1' });
     };
-    const HOLDS: BarrierStatus = { applies: true, holds: true, refusal: null, harnesses: [{ id: 'claude', kind: 'barrier' }] };
+    const HOLDS: BarrierStatus = {
+      applies: true,
+      holds: true,
+      refusal: null,
+      takeOwnership: null,
+      harnesses: [{ id: 'claude', kind: 'barrier' }],
+    };
 
     it('says its line once, then the pose as it goes, then its end', async () => {
       open(HOLDS);
@@ -210,7 +270,7 @@ describe('PrivacyPage under Windows', () => {
     });
 
     it('says nothing of it where the barrier does not apply', async () => {
-      open({ applies: false, holds: false, refusal: null, harnesses: [] });
+      open({ applies: false, holds: false, refusal: null, takeOwnership: null, harnesses: [] });
       await fireEvent.click(screen.getByRole('switch', { name: 'Projet privé' }));
       await screen.findByTestId('private-third-party');
       expect(screen.queryByTestId('barrier-on')).toBeNull();

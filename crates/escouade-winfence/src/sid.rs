@@ -4,8 +4,9 @@ use windows_sys::Win32::Foundation::{CloseHandle, LocalFree, HANDLE};
 use windows_sys::Win32::Security::Authorization::{ConvertSidToStringSidW, ConvertStringSidToSidW};
 use windows_sys::Win32::Security::{
     CopySid, DuplicateToken, EqualSid, GetLengthSid, GetTokenInformation, IsTokenRestricted,
-    SecurityImpersonation, TokenGroups, TokenIntegrityLevel, TokenUser, PSID, TOKEN_GROUPS,
-    TOKEN_INFORMATION_CLASS, TOKEN_MANDATORY_LABEL, TOKEN_QUERY, TOKEN_USER,
+    SecurityImpersonation, TokenElevationType, TokenElevationTypeFull, TokenGroups,
+    TokenIntegrityLevel, TokenLinkedToken, TokenUser, PSID, TOKEN_ELEVATION_TYPE, TOKEN_GROUPS,
+    TOKEN_INFORMATION_CLASS, TOKEN_LINKED_TOKEN, TOKEN_MANDATORY_LABEL, TOKEN_QUERY, TOKEN_USER,
 };
 use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
 
@@ -13,6 +14,10 @@ use crate::wide::{from_wide_ptr, last_error, wide};
 
 /// A group's attribute that marks the logon session's SID (`S-1-5-5-…`).
 const SE_GROUP_LOGON_ID: u32 = 0xC000_0000;
+/// A group enabled in the token (`SE_GROUP_ENABLED`).
+const SE_GROUP_ENABLED: u32 = 0x4;
+/// A group that only matches deny ACEs (`SE_GROUP_USE_FOR_DENY_ONLY`): the Administrators of a filtered token.
+const SE_GROUP_USE_FOR_DENY_ONLY: u32 = 0x10;
 
 /// A SID, copied into memory of our own (aligned on 4 bytes, as Windows wants it).
 #[derive(Clone)]
@@ -182,6 +187,39 @@ impl Token {
             .ok_or_else(|| format!("niveau d'intégrité illisible : {text}"))
     }
 
+    /// Whether the token bears `sid` as an **enabled** group: not deny-only, as `BUILTIN\Administrators` is in the
+    /// filtered token of an administrator who did not elevate (ESC-82).
+    pub fn enabled(&self, sid: &Sid) -> Result<bool, String> {
+        let buf = self.info(TokenGroups)?;
+        // SAFETY: `buf` holds a TOKEN_GROUPS given by Windows, of `GroupCount` groups.
+        unsafe {
+            let groups = &*(buf.as_ptr() as *const TOKEN_GROUPS);
+            let list =
+                std::slice::from_raw_parts(groups.Groups.as_ptr(), groups.GroupCount as usize);
+            Ok(list.iter().any(|g| {
+                EqualSid(g.Sid, sid.as_psid()) != 0
+                    && g.Attributes & SE_GROUP_ENABLED != 0
+                    && g.Attributes & SE_GROUP_USE_FOR_DENY_ONLY == 0
+            }))
+        }
+    }
+
+    /// The filtered token of an elevated one (`TokenLinkedToken` when the elevation is « full »): what the same user
+    /// runs with when they do not elevate. None when the token is not elevated by UAC (it is the filtered one, or UAC
+    /// does not split it: then every launch of the user has it). An identification token: for `AccessCheck` only.
+    pub fn filtered(&self) -> Result<Option<Token>, String> {
+        let buf = self.info(TokenElevationType)?;
+        // SAFETY: `buf` holds a TOKEN_ELEVATION_TYPE given by Windows.
+        if unsafe { *(buf.as_ptr() as *const TOKEN_ELEVATION_TYPE) } != TokenElevationTypeFull {
+            return Ok(None);
+        }
+        let buf = self.info(TokenLinkedToken)?;
+        // SAFETY: `buf` holds a TOKEN_LINKED_TOKEN given by Windows; its handle is ours to close (Drop).
+        Ok(Some(Token(unsafe {
+            (*(buf.as_ptr() as *const TOKEN_LINKED_TOKEN)).LinkedToken
+        })))
+    }
+
     /// Whether the token has restricting SIDs.
     pub fn is_restricted(&self) -> bool {
         // SAFETY: a token handle with TOKEN_QUERY.
@@ -201,4 +239,31 @@ impl Drop for Token {
 /// The current process's token, for reading.
 pub fn own_token() -> Result<Token, String> {
     Token::own(TOKEN_QUERY)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// ESC-82 : `BUILTIN\Administrators` est actif dans le jeton, ou « refus seulement » (non élevé), jamais les deux ;
+    /// un jeton élevé par UAC a un jeton filtré, où le groupe ne l'est plus.
+    #[test]
+    fn the_administrators_group_is_enabled_only_when_elevated_and_the_filtered_token_lacks_it() {
+        let admins = Sid::parse("S-1-5-32-544").unwrap();
+        let own = own_token().unwrap();
+        let held = own.holds(&admins).unwrap();
+        let enabled = own.enabled(&admins).unwrap();
+        assert!(held || !enabled);
+        // Tout le monde (S-1-1-0) est toujours actif.
+        assert!(own.enabled(&Sid::parse("S-1-1-0").unwrap()).unwrap());
+        // Un SID qu'aucun compte ne porte ne l'est jamais.
+        assert!(!own
+            .enabled(&Sid::parse("S-1-9-1163084612-0").unwrap())
+            .unwrap());
+        if let Some(f) = own.filtered().unwrap() {
+            assert!(enabled, "un jeton filtré n'existe que pour un jeton élevé");
+            assert_eq!(f.user().unwrap(), own.user().unwrap());
+            assert!(!f.enabled(&admins).unwrap());
+        }
+    }
 }

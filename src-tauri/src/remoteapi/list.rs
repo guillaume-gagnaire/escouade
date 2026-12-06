@@ -296,6 +296,7 @@ escouade_command::commands! {
         commands::claude_sides,
         commands::barrier_repair,
         commands::barrier_status,
+        commands::barrier_take_ownership,
         commands::engines,
         commands::account_shareable,
         commands::account_create,

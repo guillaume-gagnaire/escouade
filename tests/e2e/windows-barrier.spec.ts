@@ -7,8 +7,9 @@
 //
 // Its project is in a folder of its own under the user's folder, never under `AppData` where the tests' folders are (the
 // user's `TEMP`): the barrier never labels « bas » a cache of the user's (`low_refusal`), and « Ses fichiers » would then
-// say, rightly, that it cannot hold (WB-7, ESC-718). Its owner is the current account, as the barrier wants it. Removed
-// at the end.
+// say, rightly, that it cannot hold (WB-7, ESC-718). Made by an elevated account (a CI runner), its owner is the
+// Administrators group: the barrier takes it while that group is active in Escouade's token and the filtered token could
+// take the rule off (ESC-82), without icacls. Removed at the end.
 
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -16,7 +17,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { addProject, closeSettings, expect, openSettingsPage, send, test } from './fixture';
 
-/** A git repository in a new folder under the user's folder, outside `AppData`, owned by the current account. */
+/** A git repository in a new folder under the user's folder, outside `AppData`, made by the account that runs the tests. */
 function repoOutsideAppData(): string {
   const root = fs.mkdtempSync(path.join(os.homedir(), '.escouade-e2e-barrier-'));
   const repo = path.join(root, 'demo-api');
@@ -28,9 +29,6 @@ function repoOutsideAppData(): string {
   fs.writeFileSync(path.join(repo, 'src', 'app.ts'), 'const a = 1;\n');
   git('add', '-A');
   git('commit', '-qm', 'init');
-  // Its owner: the current account. Made by an elevated account (a CI runner), it would be the Administrators group's, and
-  // the barrier, rightly, cannot hold on a folder of another account (W3, « Prends-en la propriété »).
-  execFileSync('icacls', [root, '/setowner', `${process.env.USERDOMAIN}\\${process.env.USERNAME}`, '/T', '/C', '/Q'], { stdio: 'pipe' });
   return repo;
 }
 

@@ -3301,6 +3301,8 @@ export interface BarrierStatus {
   holds: boolean;
   /** Why it can't hold (W3), with the gesture. */
   refusal: string | null;
+  /** The folder of that refusal when the Administrators group owns it (ESC-82): « Prendre la propriété » offered. */
+  takeOwnership: string | null;
   /** Escouade's harnesses: 'barrier' behind it, 'refused' not started (Copilot CLI). */
   harnesses: { id: EngineId; kind: 'barrier' | 'refused' }[];
 }

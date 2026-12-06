@@ -641,6 +641,12 @@ export default {
     repairBarrierRunning: '{done} sur {total} · {path}',
     repairBarrierDone: '{paths} dossiers refusés repris, {objects} fichiers et dossiers parcourus.',
     repairBarrierFailed: 'Pas repris : {list}',
+    /** « Prendre la propriété » (ESC-82): a refused folder whose owner is the Administrators group, given back to the user. */
+    takeOwnership: 'Prendre la propriété',
+    takeOwnershipTitle: 'Prendre la propriété de ce dossier ?',
+    takeOwnershipBody:
+      'Escouade fera de ton compte le propriétaire de {path}, à la place du groupe Administrateurs. Seul le propriétaire change : les droits d’accès du dossier et ce qu’il contient restent tels quels.',
+    takeOwnershipDone: '{path} est à ton compte : la barrière y tiendra au prochain lancement d’un agent.',
     worktreePerAgent: 'Un worktree par agent',
     worktreePerAgentDesc: 'Isole les modifications de chaque nouvel agent dans sa propre branche.',
     worktreeAtFirstMessage: 'Créer le worktree au premier message, au nom de l’agent',
