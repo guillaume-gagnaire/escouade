@@ -1382,6 +1382,12 @@ function startSession() {
         return e.message;
       }
     };
+    // ESC-81: « [lent] » (« [lent:N] ») is a turn that lasts 30 s (N s): what a brutal stop cuts.
+    const long = /\[lent(?::(\d+))?\]/.exec(words);
+    if (long) {
+      await new Promise((r) => setTimeout(r, Number(long[1] ?? 30) * 1000));
+      return 'Fini.';
+    }
     // ESC-468: « ne merge surtout pas » gives no instruction, whatever words of it are quoted.
     const negated = /ne merge surtout pas ([A-Z]+-\d+)/i.exec(words);
     if (negated) {

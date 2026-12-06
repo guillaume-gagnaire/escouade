@@ -81,6 +81,10 @@ mod copilot_tui_tests;
 mod core;
 #[cfg(test)]
 mod core_tests;
+mod crash;
+mod crash_core;
+#[cfg(test)]
+mod crash_tests;
 pub mod crashlog;
 #[cfg(test)]
 mod crashlog_23_tests;

@@ -38,6 +38,8 @@ Escouade keeps its data in `~/.escouade/` (`C:\Users\<you>\.escouade` on Windows
 | `restore-pending.json` | The copy chosen for the next start, until it is put in place or you call it off. |
 | `restored.json` | The copies taken back by hand at the last starts, until you close the notice that tells it. |
 | `state.unreadable-<date>.json`, `settings.unreadable-<date>.json`… | A file found unreadable at startup, kept as it was under a dated name (see [An unreadable file](#an-unreadable-file)). |
+| `running.json` | Set at launch, taken away when Escouade closes cleanly: found at the next launch, it means an abrupt stop. It keeps what each agent was doing (its turn, its background tasks, its pending question) to resume it (see [Escouade stopped abruptly](troubleshooting#escouade-stopped-abruptly)). |
+| `crash.json` | The notice of an abrupt stop and what became of each agent it cut off, until you close it. |
 | `recovered.json` | What the start took back from a copy, until you close the notice that says so. |
 
 ## The old Claude Code Manager folder

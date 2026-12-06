@@ -80,6 +80,37 @@ export default {
     other: 'L’interface s’est arrêtée : elle a été rechargée.',
     reopen: 'Rouvrir',
   },
+  /** A brutal stop of Escouade (ESC-81): the agents it cut, resumed or not; the band stays until closed. */
+  crash: {
+    title: 'Escouade s’est arrêtée brutalement le {date} à {time}',
+    cause: {
+      memory: 'Le système manquait de mémoire.',
+      panic: 'Erreur interne : {message}',
+    },
+    looped: 'Elle s’était déjà arrêtée peu après la reprise précédente : rien n’est reparti seul.',
+    off: 'La reprise automatique est éteinte dans les réglages des agents : rien n’est reparti seul.',
+    none: 'Aucun agent n’était au travail.',
+    state: {
+      resumed: 'repris',
+      queued: 'reprise en attente',
+      waiting: 'reprend à la fin de son quota, à {time}',
+      manual: 'à reprendre',
+      failed: 'reprise échouée',
+      skipped: 'pas repris',
+    },
+    why: {
+      gone: 'supprimé depuis',
+      projectClosed: 'projet fermé',
+      archived: 'archivé',
+      ticketBlocked: 'ticket bloqué',
+      overseerOff: 'Overseer éteint',
+      signIn: 'son compte attend une nouvelle connexion',
+    },
+    terminal: 'vue terminal',
+    resume: 'Reprendre',
+    resumeAll: 'Tout reprendre',
+    close: 'Fermer',
+  },
   /** A file of the data folder unreadable at a start (ESC-469): its copy taken back, or none; the band stays until closed. */
   recovery: {
     title: 'Des données d’Escouade étaient illisibles au démarrage',

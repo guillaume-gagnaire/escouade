@@ -34,6 +34,13 @@ export default {
     cutNow: '{name} injoignable · nouvel essai…',
     refused: '{name} refuse ce téléphone : {reason}',
     retry: 'Réessayer',
+    crash: {
+      one: 'Arrêt brutal de {name} à {time} · {count} agent repris',
+      other: 'Arrêt brutal de {name} à {time} · {count} agents repris',
+    },
+    crashToResume: { one: '{count} à reprendre', other: '{count} à reprendre' },
+    crashResume: 'Reprendre',
+    crashClose: 'Fermer',
   },
   inbox: {
     stopped: 'Tes agents se sont arrêtés',

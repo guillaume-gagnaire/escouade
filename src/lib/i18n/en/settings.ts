@@ -307,6 +307,9 @@ export default defineZone('settings', {
       off: 'Off: Claude Code is no longer updated, neither by Escouade nor by itself. Run claude update from time to time.',
       userOff: 'Turned off in Claude Code itself ({line}): Escouade doesn’t update it either.',
     },
+    resumeAfterCrash: 'Resume agents cut off by an abrupt stop',
+    resumeAfterCrashDesc:
+      'After a crash, a power cut or a forced stop of Escouade, each agent that was working goes on by itself at launch, one at a time, and is told what was lost. Off, the notice offers “Resume”.',
     todoTools: 'Agents keep a task list',
     todoToolsDesc:
       'Gives agents Claude Code’s task list tool: if they keep a list, Escouade shows their progress in the “Plan” banner (the model does not have to use it). Applies to agents started afterwards.',

@@ -103,6 +103,7 @@
   import TitleBar from './components/TitleBar.svelte';
   import TlsBanner from './components/TlsBanner.svelte';
   import RecoveryBanner from './components/RecoveryBanner.svelte';
+  import CrashBand from './components/CrashBand.svelte';
   import TeamSettingsBand from './components/team/TeamSettingsBand.svelte';
   import BreakerBand from './components/team/BreakerBand.svelte';
   import TeamHintBand from './components/team/TeamHintBand.svelte';
@@ -387,6 +388,7 @@
          (ESC-495). -->
     <div class="bands">
       <ConnectionBand />
+      <CrashBand />
       <RecoveryBanner />
       <TlsBanner />
       <BreakerBand />

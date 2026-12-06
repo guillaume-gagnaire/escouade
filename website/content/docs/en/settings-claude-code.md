@@ -119,6 +119,7 @@ New agents’ model, effort and mode are set account by account, on the [“Acco
 |---|---|---|
 | “Auto-resume after the usage limit” | “continue” is sent to the agent once the quota has reset. | On |
 | “New agents’ view” | “Escouade”: a new agent runs in Escouade’s conversation. “Harness terminal”: it runs in its harness’s own interface, in a terminal (the Claude Code view). Shown while a harness has a terminal view; the agents of a harness with none stay in Escouade’s view. | Escouade |
+| “Resume agents cut off by an abrupt stop” | After a crash, a power cut or a forced stop of Escouade, each agent that was working goes on by itself at launch, one at a time. Off, the notice offers “Resume”. | On |
 | “Agents keep a task list” | Agents get Claude Code’s task list tool. | On |
 | “Stop idle agent processes after” (minutes, 0 = never) | The Claude process of an idle agent is stopped after this delay, remote control from a setting included (not one turned on by hand). | 30 |
 | “Agents’ MCP servers” | “Escouade only”: Claude Code loads Escouade’s server alone (`--strict-mcp-config`), not those of your configuration, nor the project’s `.mcp.json`. | All of mine |
@@ -130,6 +131,10 @@ When an agent stops on the usage limit, Escouade plans to write “continue” t
 ### Resume on another account
 
 The “Resume a ticket’s agent stopped by the usage limit on another account” setting is on the [“Accounts and harnesses”](settings-accounts) page, “When a quota runs out” group, with “Continue on the next harness…”, the harness order and the handover models. With several accounts, a ticket’s agent stopped by the limit goes on by itself, with its session, on the account Escouade would pick, when another one is usable, instead of waiting for its own account to reset. See [accounts](accounts) and the [“Accounts and harnesses”](settings-accounts) page.
+
+### Abrupt stop
+
+See [Escouade stopped abruptly](troubleshooting#escouade-stopped-abruptly): what goes on, in what order, and what the notice says.
 
 ### Claude Code view
 

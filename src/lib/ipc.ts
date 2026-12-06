@@ -238,6 +238,10 @@ export const api = {
   setUi: (ui: UiState) => invoke<void>('set_ui', { ui }),
   /** The notice of the files recovered at a start, closed (ESC-469). */
   dismissRecovery: () => invoke<void>('dismiss_recovery'),
+  /** « Reprendre » on the notice of a brutal stop (ESC-81): one agent, or all those not resumed (null). */
+  crashResume: (agent: string | null) => invoke<void>('crash_resume', { agent }),
+  /** The notice of a brutal stop closed (ESC-81). */
+  dismissCrash: () => invoke<void>('dismiss_crash'),
   /** The screen of the copies (ESC-487). */
   backupsView: () => invoke<BackupsView>('backups_view'),
   /** What a copy gains and loses against today's file; nothing written. */

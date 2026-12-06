@@ -289,6 +289,7 @@ Elles agissent sur le cœur, quelle que soit la machine du client :
 - `commit_propose`
 - `compare_backup`
 - `continue_on_engine`
+- `crash_resume` · téléphone : « Reprendre » un agent coupé par un arrêt brutal, ou tous (ESC-81), un à la fois
 - `create_agent`
 - `create_agent_on_branch`
 - `create_agent_on_pr`
@@ -301,6 +302,7 @@ Elles agissent sur le cœur, quelle que soit la machine du client :
 - `discussion_drop`
 - `discussion_pour`
 - `discussion_start`
+- `dismiss_crash` · téléphone : « Fermer » l’annonce d’un arrêt brutal (ESC-81)
 - `dismiss_recovery`
 - `docs_compare`
 - `docs_decision_accept`

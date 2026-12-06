@@ -54,6 +54,7 @@ const SETTINGS_KEYS: Record<keyof Settings, true> = {
   allowBypass: true,
   agentMode: true,
   autoResume: true,
+  resumeAfterCrash: true,
   switchOnLimit: true,
   handoverOnLimit: true,
   handoverModels: true,

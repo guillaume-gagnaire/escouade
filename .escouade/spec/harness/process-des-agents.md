@@ -2,7 +2,7 @@
 title: "Process des agents"
 subject: "harness"
 sources: ["https://github.com/guillaume-gagnaire/escouade/issues/26","src-tauri/src/agentgroups.rs","src-tauri/src/core.rs","src-tauri/src/engine/claude/mod.rs","crates/escouade-model/src/job.rs"]
-tickets: ["ESC-417","ESC-431","ESC-544","ESC-656"]
+tickets: ["ESC-417","ESC-431","ESC-544","ESC-656","ESC-81"]
 decisions: [147,254,312]
 compared: null
 ---
@@ -44,6 +44,16 @@ Ce qui borne ce que pèsent les process des agents sur la machine : leur arrêt 
 - Au lancement suivant, avant qu'aucun agent démarre, un groupe noté dont le meneur vit encore avec la même heure de début et le même programme est arrêté : SIGTERM, puis SIGKILL à ce qui reste 3 secondes après. Une ligne du journal le dit par groupe. Un pid repris depuis par un autre programme, ou par le même programme lancé à une autre heure, n'est jamais touché.
 - L'interface d'un agent dans un pseudo-terminal (vue Claude Code) n'est pas notée : le système raccroche sa session quand la fin de l'app ferme le terminal.
 - Sous Windows, rien n'est noté : le Job de chaque agent est créé avec KILL_ON_JOB_CLOSE, et le système arrête tout l'arbre avec l'app, de quelque façon qu'elle finisse.
+
+### La relance après un arrêt brutal (ESC-81)
+
+Ces process arrêtés, ce qu'ils faisaient reprend au lancement suivant (voir *Données et coupures*, « L'arrêt brutal ») :
+
+- **Une relance à la fois** : chaque agent coupé est relancé sur sa session et reçoit son message, puis 10 secondes passent avant le suivant ; jamais tous ensemble, ce qui referait le manque de mémoire.
+- **Un harness qui reprend une session** (Claude Code, Codex, OpenCode, les harness ACP et en plugin qui la reprennent) la reprend : le process repart sur la session gardée et le message de reprise y arrive.
+- **Un harness sans reprise** repart sur une session neuve avec le dossier de passation, comme à chaque relance d'un tel harness (ESC-491) : sa section « Dernier tour coupé » dit le tour qui courait, suivie du message de reprise.
+- **Un agent dans sa vue terminal** (l'interface de Claude Code dans un pseudo-terminal) : son interface est relancée en fond sur sa session, même sans le remote control, puis le message y est tapé une fois l'interface prête (30 secondes au plus) ; si elle ne l'est pas, l'annonce le dit pour cet agent.
+- Ce qui tournait en fond (une commande, une surveillance, un sous-agent) n'est pas relancé : le message le nomme, l'agent le relance s'il en a besoin.
 
 ### Les serveurs MCP des agents
 

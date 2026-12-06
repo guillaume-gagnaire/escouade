@@ -2,7 +2,7 @@
 title: "L'Overseer"
 subject: "Overseer"
 sources: ["docs/OVERSEER.md","design/overseer/ecran-discussion.png","design/overseer/voix-tu-parles.png","design/overseer/voix-il-repond.png","design/overseer/maquettes-discussion.html","design/overseer/maquettes-voix.html","src-tauri/src/overseer.rs","src-tauri/src/overseer_core.rs","src-tauri/src/overseer_reads.rs","src-tauri/src/mcp/overseer.rs","src-tauri/src/hotkey.rs","src-tauri/src/voice/conversation.rs","src/lib/orbit.ts","src/lib/overseer-voice.svelte.ts","src/components/overseer/OverseerScreen.svelte","src/components/overseer/Orbit.svelte","src/components/settings/OverseerPage.svelte","src/components/inbox/InboxViewPane.svelte","Revue de sécurité de la 2.3 (ESC-627), constats SR4-02 et SR4-03 (rapport privé, hors du dépôt)"]
-tickets: ["ESC-462","ESC-468","ESC-646","ESC-618"]
+tickets: ["ESC-462","ESC-468","ESC-646","ESC-618","ESC-81"]
 decisions: [174,181,372]
 compared: null
 ---
@@ -26,6 +26,7 @@ L'Overseer est l'agent qui pilote tous les projets de l'utilisateur, sauf les pr
 - Escouade le réveille à chaque événement utile d'un projet qui n'est pas privé : un tour d'agent fini (et comment : fini, interrompu, limite d'usage, connexion, erreur), une question ou une demande d'autorisation qui attend, un ticket passé en « À tester » ou « Terminé », un blocage (conflit de fusion, tests en échec), les nouvelles d'une pull request d'un ticket (CI en échec, changements demandés, approuvée, conflit), une échéance d'une tâche programmée qui a lancé son ticket.
 - **Les événements proches sont regroupés** : le premier ouvre une fenêtre de 3 s, tout ce qui vient pendant part dans le même message « [Escouade · événements · n] ». Pendant qu'il travaille, ce qui vient attend la fin de son tour, puis part en un message. Deux événements du même agent (deux fins de tour) ou du même ticket (deux colonnes) n'en font qu'un, le dernier. Un message en garde 40 au plus, le reste dit combien sont laissés de côté. Éteint, rien n'est gardé pour plus tard.
 - **Les nouvelles d'un ticket** (passé en « À tester » ou « Terminé », bloqué, nouvelles de sa PR) sont aussi gardées pour son écran, la dernière de chaque ticket, les 30 dernières : ce sont les cartes de la discussion (voir *Son écran*).
+- **Après un arrêt brutal** de l'app (ESC-81, voir *Données et coupures*, « L'arrêt brutal »), l'Overseer coupé dans son tour, ou dont une tâche de fond tournait, reprend le dernier, après les agents des tickets et les agents libres : sa session relancée, il reçoit le message de reprise (« Escouade s’est arrêtée brutalement à 03:04 pendant ton travail. … »). Éteint, il ne reprend pas et l'annonce le dit ; son nom, dans l'annonce, ouvre son écran.
 - **La session se renouvelle sans perdre le fil** : Claude Code compacte la sienne de lui-même ; après 120 messages dans une session, ou son contexte rempli à 70 %, le message suivant part dans une session neuve, précédé du fil : les consignes actives avec leur source, ses dix derniers échanges et actions, et la consigne de relire sa mémoire. Ce qui doit durer va dans sa mémoire.
 
 ## Son autorité : il n'obéit qu'à l'utilisateur

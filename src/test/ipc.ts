@@ -124,6 +124,7 @@ export const SETTINGS: Settings = {
   allowBypass: false,
   agentMode: 'auto',
   autoResume: true,
+  resumeAfterCrash: true,
   switchOnLimit: false,
   handoverOnLimit: false,
   handoverModels: {},

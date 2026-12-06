@@ -58,6 +58,8 @@ export interface Settings {
   agentMode: string;
   /** Send "continue" by itself to an agent stopped by the usage limit, once the quota resets. */
   autoResume: boolean;
+  /** « Reprendre les agents coupés par un arrêt brutal » (ESC-81). */
+  resumeAfterCrash: boolean;
   /** « Reprendre sur un autre compte un agent de ticket arrêté par la limite »: such an agent goes on by itself on another usable account, rather than wait for its own to reset. */
   switchOnLimit: boolean;
   /** « Continuer sur le harness suivant quand tous les comptes d’un harness sont épuisés »: an agent whose harness is spent for its project goes on by itself on the next fallback harness (a handover). Off by default. */
@@ -3465,6 +3467,8 @@ export interface WorkflowTrack {
 }
 
 export type UiEvent =
+  /** The notice of the last brutal stop changed (ESC-81): an agent resumed, « Reprendre », closed (null). */
+  | { type: 'crash'; notice: CrashNotice | null }
   | { type: 'overseer'; view: OverseerView }
   | { type: 'workflowTrack'; track: WorkflowTrack }
   | { type: 'agent'; agent: Agent }
@@ -3678,6 +3682,8 @@ export interface InitialState {
   teamLocks?: Record<string, Locks>;
   /** The files found unreadable at a start and recovered from their copies (ESC-469), until the notice is closed. */
   recovered?: Recovery[];
+  /** The notice of the last brutal stop (ESC-81), until the user closes it. */
+  crash?: CrashNotice | null;
   /** The copies taken back by hand from the screen of the copies at the last starts (ESC-487), told by the same band. */
   restored?: Restored[];
   /** The first launch's journey (ESC-504); absent from the tests made before it. */
@@ -3734,6 +3740,50 @@ export interface ParallelCapacity {
   fits: number;
   /** The room an agent takes, measured (MB). */
   agentMb: number;
+}
+
+/** Where an agent of the notice of a brutal stop is (`crash::State`, ESC-81). */
+export type CrashState = 'queued' | 'resumed' | 'failed' | 'manual' | 'waiting' | 'skipped';
+
+/** Why an agent the brutal stop cut is not resumed (`crash::Why`). */
+export type CrashWhy =
+  | { kind: 'gone' }
+  | { kind: 'projectClosed' }
+  | { kind: 'archived' }
+  | { kind: 'ticketBlocked' }
+  | { kind: 'harnessOff'; reason: string }
+  | { kind: 'overseerOff' }
+  | { kind: 'signIn' };
+
+/** An agent of the notice of a brutal stop (`crash::NoticeAgent`). */
+export interface CrashAgent {
+  id: string;
+  name: string;
+  projectId: string;
+  projectName: string;
+  ticket?: string | null;
+  overseer: boolean;
+  terminal: boolean;
+  state: CrashState;
+  why?: CrashWhy | null;
+  /** Its quota's reset, while it waits for it (ms). */
+  at?: number | null;
+  /** What went wrong, or what could not be said to it in its terminal. */
+  note?: string | null;
+  /** What was lost, in a sentence or two. */
+  lost?: string;
+}
+
+/** The notice of a brutal stop (`crash::Notice`, ESC-81): the window shows it until the user closes it. */
+export interface CrashNotice {
+  /** The stop's hour: the run's last sign of life (ms). */
+  at: number;
+  cause?: { kind: 'memory' } | { kind: 'panic'; message: string } | null;
+  /** A second brutal stop soon after an automatic resume: nothing went on by itself. */
+  looped: boolean;
+  /** « Reprendre les agents coupés par un arrêt brutal » was on. */
+  auto: boolean;
+  agents: CrashAgent[];
 }
 
 /** A file of the data folder found unreadable at a start, and what was done (`backups::Recovery`, ESC-469). */

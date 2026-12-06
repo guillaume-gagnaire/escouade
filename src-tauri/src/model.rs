@@ -136,6 +136,10 @@ pub enum SignInProblem {
 #[derive(Debug, Clone, Serialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum UiEvent {
+    /// The notice of the last brutal stop changed (ESC-81): an agent resumed, « Reprendre », closed (None).
+    Crash {
+        notice: Option<Box<crate::crash::Notice>>,
+    },
     /// The Overseer's instructions, journal and messages, once they changed (ESC-462).
     Overseer {
         view: Box<crate::overseer_core::OverseerView>,

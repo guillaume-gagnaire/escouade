@@ -56,6 +56,12 @@ export interface App {
    */
   restart: () => Promise<Page>;
   /**
+   * Kills the app for good (`taskkill /F` of its tree, as `restart()`) and starts it again on the same data folder, its
+   * marker `running.json` left there: a brutal stop (ESC-81), whose start resumes the agents it cut. `restart()` takes the
+   * marker away before it starts the app again, as a clean stop does: the tests before ESC-81 keep their restart.
+   */
+  crash: () => Promise<Page>;
+  /**
    * `restart()` on another data folder (ESC-190: a second user of the same repository, with settings of their own): from then
    * on, every start is on it. Its `settings.json` is the test's to write first.
    */
@@ -952,6 +958,34 @@ export const test = base.extend<{
                 .filter(Boolean)
                 .map((l) => JSON.parse(l))
             : [];
+        /**
+         * Kills the app and starts it again on the same data folder (`restart()`, `crash()`). `clean`: its marker of a run
+         * (`running.json`, ESC-81) taken away first, as the app does when it quits, so that the start is that of a clean stop.
+         */
+        const relaunch = async (clean: boolean, ranOn = env.ESCOUADE_DATA_DIR ?? data): Promise<Page> => {
+          // The app saves what it shows a moment after a change: not killed in the middle of it.
+          await new Promise((r) => setTimeout(r, SAVE_MS));
+          await killApp(current(), webviewFolder);
+          if (clean) fs.rmSync(path.join(ranOn, 'running.json'), { force: true });
+          if (!(await waitForPortToClose(port))) {
+            throw new Error(
+              `something still listens on port ${port} 30 s after the app was killed: it cannot be started again (${await listenersOn(port)})`,
+            );
+          }
+          // Nor its WebView2 browser, which holds the folder a while after the port is closed: the next start would stop
+          // there (0x800700AA, « resource in use »).
+          const left = await waitForWebviewGone(webviewFolder);
+          if (left) console.warn(`${testInfo.title}: ${left} WebView2 process(es) still on ${webviewFolder} after the restart's wait`);
+          app.page = await appReady(
+            await startAttached(
+              () => startApp(env, stderr),
+              (launch) => (instance = launch),
+              mainOn(),
+              webviewFolder,
+            ),
+          );
+          return app.page;
+        };
         const app: App = {
           page,
           repo,
@@ -966,29 +1000,8 @@ export const test = base.extend<{
           launches,
           launchedAt: () => current().at,
           stopped: () => current().stopped,
-          restart: async () => {
-            // The app saves what it shows a moment after a change: not killed in the middle of it.
-            await new Promise((r) => setTimeout(r, SAVE_MS));
-            await killApp(current(), webviewFolder);
-            if (!(await waitForPortToClose(port))) {
-              throw new Error(
-                `something still listens on port ${port} 30 s after the app was killed: it cannot be started again (${await listenersOn(port)})`,
-              );
-            }
-            // Nor its WebView2 browser, which holds the folder a while after the port is closed: the next start would stop
-            // there (0x800700AA, « resource in use »).
-            const left = await waitForWebviewGone(webviewFolder);
-            if (left) console.warn(`${testInfo.title}: ${left} WebView2 process(es) still on ${webviewFolder} after the restart's wait`);
-            app.page = await appReady(
-              await startAttached(
-                () => startApp(env, stderr),
-                (launch) => (instance = launch),
-                mainOn(),
-                webviewFolder,
-              ),
-            );
-            return app.page;
-          },
+          restart: () => relaunch(true),
+          crash: () => relaunch(false),
           reconnect: async () => {
             await current()
               .browser?.close()
@@ -997,9 +1010,10 @@ export const test = base.extend<{
             return app.page;
           },
           restartAs: (dataDir: string) => {
+            const ranOn = env.ESCOUADE_DATA_DIR ?? data;
             env.ESCOUADE_DATA_DIR = dataDir;
             datas.add(dataDir);
-            return app.restart();
+            return relaunch(true, ranOn);
           },
           second: async (dataDir: string) => {
             // The next port (checked free with the first one's, outside CI), or the one given; with POLICY_LIKE, always the

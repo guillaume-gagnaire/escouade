@@ -1888,3 +1888,107 @@ async fn a_browser_pairs_by_its_key_and_proves_itself_and_the_log_says_neither_c
         }
     }
 }
+
+/// ESC-81: `escouade-server` gone without its stop (SIGKILL, the memory out, the machine down) and started again by
+/// systemd: the agent it cut goes on by itself, the log says the stop and the resume, and the notice reaches its clients
+/// through the remote API (a glance, the core's push), until a client closes it.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_server_started_again_after_a_brutal_stop_resumes_its_agent_logs_it_and_tells_its_clients(
+) {
+    let capturing = capture_log();
+    let (dir, data) = data("server-crash");
+    let root = data.root().to_path_buf();
+    // The run before: an agent in a long turn, then the process gone, no stop of its own.
+    let first = Headless::start(data).unwrap();
+    let r = repo(&dir);
+    let p = first
+        .core
+        .create_project(
+            &r.to_string_lossy(),
+            "coupé",
+            "oklch(0.72 0.12 48)",
+            false,
+            None,
+            true,
+        )
+        .await
+        .unwrap();
+    let a = first.core.create_agent(&p.id, None).await.unwrap().meta.id;
+    first
+        .core
+        .send_message(&a, "slow 60s".into(), vec![])
+        .await
+        .unwrap();
+    let core = first.core.clone();
+    let id = a.clone();
+    crate::headless_tests::wait("the turn under way", || {
+        core.agent(&id).unwrap().lock().meta.status == crate::model::AgentStatus::Running
+    })
+    .await;
+    first.core.save_now();
+    first.core.stop_for_good();
+    drop(core);
+    drop(first);
+    assert!(root.join(crate::crash::MARKER).is_file(), "the marker left");
+
+    // systemd starts it again.
+    let (api, stop, task) = started(DataDir::new(root.clone())).await;
+    let code = pairing::create(&DataDir::new(root.clone()), crate::model::now_ms()).unwrap();
+    let ToClient::Paired { token, .. } = pair(api.addr(), &code.text, "Poste").await else {
+        panic!()
+    };
+    let (mut ws, _) = hello(api.addr(), &token).await;
+    let glance = |reply: ToClient| match reply {
+        ToClient::Reply { ok: Some(v), .. } => v,
+        other => panic!("{other:?}"),
+    };
+    // The glance of the space says the stop and the agent that went on.
+    let mut n = 1;
+    let mut crash = Value::Null;
+    for _ in 0..300 {
+        n += 1;
+        crash = glance(call(&mut ws, n, "space_glance", json!({})).await)["crash"].clone();
+        if crash["resumed"] == 1 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    assert_eq!(crash["resumed"], 1, "{crash}");
+    assert_eq!(crash["toResume"], 0, "{crash}");
+    assert!(crash["at"].as_i64().unwrap() > 0);
+    // The agent took the message of the resume, on its session.
+    let mut said = String::new();
+    for _ in 0..300 {
+        n += 1;
+        said = glance(call(&mut ws, n, "get_conversation", json!({ "id": a })).await).to_string();
+        if said.contains("brutalement") || said.contains("abruptly") {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    assert!(
+        said.contains("Escouade s’est arrêtée brutalement")
+            || said.contains("Escouade stopped abruptly"),
+        "{said}"
+    );
+    // The log says it (under nextest, this test's process's alone).
+    if capturing && std::env::var_os("NEXTEST_RUN_ID").is_some() {
+        let lines = captured().lock().unwrap().join("\n");
+        assert!(lines.contains("the run before stopped brutally"), "{lines}");
+        assert!(lines.contains("brutal stop: agent"), "{lines}");
+    }
+    // A client closes the notice: gone from the glance, and from the disk.
+    n += 1;
+    let closed = call(&mut ws, n, "dismiss_crash", json!({})).await;
+    assert!(
+        matches!(closed, ToClient::Reply { error: None, .. }),
+        "{closed:?}"
+    );
+    n += 1;
+    assert!(glance(call(&mut ws, n, "space_glance", json!({})).await)["crash"].is_null());
+    assert!(!root.join(crate::crash::NOTICE).exists());
+    stop.send(()).unwrap();
+    task.await.unwrap().unwrap();
+    // A clean stop takes the marker away.
+    assert!(!root.join(crate::crash::MARKER).exists());
+}

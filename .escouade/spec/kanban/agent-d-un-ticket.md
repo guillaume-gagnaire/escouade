@@ -2,7 +2,7 @@
 title: "Agent d'un ticket"
 subject: "Kanban"
 sources: ["docs/SPEC.md"]
-tickets: ["ESC-123","ESC-416","ESC-552","ESC-73"]
+tickets: ["ESC-123","ESC-416","ESC-552","ESC-73","ESC-81"]
 decisions: [227]
 compared: null
 ---
@@ -36,6 +36,7 @@ Chaque ticket lancé a son agent, dans un worktree à lui. L'agent boucle : à c
 - Tour refusé par un safeguard d'Anthropic : « Refus d'un safeguard d'Anthropic ». Rien ne le relance de lui-même, pas même le pilote auto : il serait refusé de nouveau tel quel. « Reprendre » (ou un message) repart sans le tour refusé (voir *Conversation*, « Un tour refusé par un safeguard »).
 - Un ticket bloqué libère sa place ; « Reprendre » relance son agent.
 - Au démarrage de l'app, un tour coupé par l'arrêt est repris. Une validation coupée laisse « Validation interrompue ».
+- Après un arrêt brutal (plantage, `taskkill /F`, coupure de courant ; voir *Données et coupures*, « L'arrêt brutal », ESC-81), l'agent d'un ticket coupé en plein travail reprend quelle que soit sa colonne : « En cours », ou « À tester » et « Fait » quand il travaillait sur un message ; il est relancé sur sa session et reçoit un seul message, celui de l'arrêt brutal, qui nomme ce qui tournait en fond et la question perdue, et finit par « …puis termine par le bilan. » : son bilan est lu comme d'habitude. La reprise d'un ticket « En cours » ci-dessus ne lui envoie rien de plus. Un ticket bloqué, un agent archivé ou un harness coupé ne sont pas repris, l'annonce dit pourquoi. Après « Quitter », rien ne change : seuls les tickets « En cours » reprennent.
 
 ### Le bilan et l'avancement
 

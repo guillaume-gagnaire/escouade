@@ -142,6 +142,22 @@ describe('the phone’s shell', () => {
     expect(screen.getByRole('radio', { name: 'Ce poste, 0 en attente' })).toBeInTheDocument();
   });
 
+  it('says a space that stopped brutally (ESC-81): the agents that went on, « Reprendre » and « Fermer »', async () => {
+    const at = new Date(2026, 11, 6, 3, 4).getTime();
+    await withSpaces([{}, { crash: { at, resumed: 2, toResume: 1 } }]);
+    render(App);
+    const band = await screen.findByTestId('crash-band');
+    expect(band).toHaveAttribute('data-space', 'travail');
+    expect(band).toHaveTextContent('Arrêt brutal de Travail à 03:04 · 2 agents repris · 1 à reprendre');
+    fireEvent.click(within(band).getByRole('button', { name: 'Reprendre' }));
+    await tick();
+    expect(sockets[1].calls().filter((c) => c.cmd === 'crash_resume')).toEqual([expect.objectContaining({ args: { agent: null } })]);
+    fireEvent.click(within(band).getByRole('button', { name: 'Fermer' }));
+    await tick();
+    expect(sockets[1].calls().filter((c) => c.cmd === 'dismiss_crash')).toHaveLength(1);
+    expect(sockets[0].calls().filter((c) => c.cmd === 'dismiss_crash')).toHaveLength(0);
+  });
+
   it('shows the Kanban of a project: its space, its columns in segments, its tickets and their gestures as buttons', async () => {
     Object.assign(kanban, { choice: null, lists: {}, board: null, column: null, open: null, rejecting: null, busy: [], error: null });
     localStorage.clear();

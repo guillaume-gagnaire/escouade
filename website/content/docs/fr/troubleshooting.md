@@ -158,6 +158,16 @@ Un agent de ticket reprend de la même façon : son ticket n’est pas bloqué. 
 
 **Solution.** Envoie un message : Escouade relance Claude sur la même session. Un processus arrêté exprès n’est pas une erreur : Escouade arrête les processus inactifs après un délai (Réglages › Comptes et harness, « Arrêter les processus des agents inactifs après », 30 minutes par défaut, 0 pour jamais) et les relance à la prochaine action.
 
+### Escouade s’est arrêtée brutalement
+
+**Symptôme.** Au lancement, une annonce en haut de la fenêtre dit « Escouade s’est arrêtée brutalement le … à … », avec la liste des agents qui travaillaient.
+
+**Cause.** Escouade n’a pas pu finir sa sortie : un plantage, la mémoire du poste épuisée (l’annonce le dit quand le journal le sait), `taskkill /F` ou `kill -9`, une coupure de courant, un système qui tombe. « Quitter », une mise à jour ou « Redémarrer maintenant » ne comptent pas : ce sont des arrêts propres.
+
+**Ce que fait Escouade.** Chaque agent coupé en plein travail repart seul, sur sa session : un agent de ticket quelle que soit sa colonne, un agent libre, l’Overseer en dernier. Un agent dont le tour était fini mais qui attendait une commande ou une surveillance de fond repart aussi ; un agent au repos n’est pas réveillé. Les reprises passent une à une, à 10 secondes d’écart. Chaque agent reçoit un message qui dit l’arrêt, ce qui tournait en fond (arrêté, à relancer s’il en a besoin) et la question ou la permission perdue (à reposer). Un agent dont le compte est à sa limite d’usage reprend à la remise à zéro. Un agent archivé, d’un projet fermé, d’un ticket bloqué, d’un harness coupé, ou l’Overseer éteint, ne repart pas : l’annonce dit pourquoi.
+
+**Solution.** Rien à faire, sauf pour les agents marqués « à reprendre » : « Reprendre » sur chacun, ou « Tout reprendre ». C’est le cas quand le réglage « Reprendre les agents coupés par un arrêt brutal » est éteint (Réglages › Agents), ou quand Escouade s’était déjà arrêtée brutalement moins de 10 minutes après une reprise automatique : pour ne pas tourner en boucle, rien ne repart seul. Cherche alors la cause dans `app.log` (voir [Journal et signalement](#journal-et-signalement)). « Fermer » retire l’annonce ; sinon elle reste, même après un redémarrage. Sur un serveur, la même annonce arrive dans l’espace du serveur et dans l’app du téléphone.
+
 ### Session Claude introuvable
 
 **Symptôme.** Une notice dit « Session Claude introuvable : une nouvelle session sera démarrée au prochain message. »

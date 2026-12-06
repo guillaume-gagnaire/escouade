@@ -115,6 +115,7 @@ import type {
   Usage,
   OfferedMemory,
   Recovery,
+  CrashNotice,
   Restored,
 } from './types';
 
@@ -548,6 +549,8 @@ class AppState {
   failedUpdate = $state<string | null>(null);
   /** The files found unreadable at a start and recovered from their copies (ESC-469): told by a band until closed. */
   recovered = $state<Recovery[]>([]);
+  /** The notice of the last brutal stop (ESC-81): told by a band until closed. */
+  crash = $state<CrashNotice | null>(null);
   /** The copies taken back by hand from the screen of the copies (ESC-487): told by the same band until closed. */
   restored = $state<Restored[]>([]);
   /** The last download of an update that failed, until one goes through: Réglages › À propos says it (choice 13). */
@@ -993,6 +996,17 @@ class AppState {
     api.dismissRecovery().catch((e) => this.toast(errorText(e), 'error'));
   }
 
+  /** The band of a brutal stop closed (ESC-81). */
+  dismissCrash() {
+    this.crash = null;
+    api.dismissCrash().catch((e) => this.toast(errorText(e), 'error'));
+  }
+
+  /** « Reprendre » on the band of a brutal stop: one agent, or all those not resumed. */
+  crashResume(agent: string | null) {
+    api.crashResume(agent).catch((e) => this.toast(errorText(e), 'error'));
+  }
+
   async init() {
     this.early = [];
     // On a server, the voice's settings are this computer's (ESC-538): read before the state is taken.
@@ -1026,6 +1040,7 @@ class AppState {
     this.failedUpdate = s.failedUpdate ?? null;
     this.recovered = s.recovered ?? [];
     this.restored = s.restored ?? [];
+    this.crash = s.crash ?? null;
     if (s.pageCrash) this.tellPageCrash(s.pageCrash);
     // The first launch's journey (ESC-504): open on a new installation, or left half-way; never imposed on a device set
     // up. It asks the mode of the new agents and the statistics itself; the user's name for the team waits for the first
@@ -1208,6 +1223,9 @@ class AppState {
         break;
       case 'overseer':
         overseer.take(e.view);
+        break;
+      case 'crash':
+        this.crash = e.notice;
         break;
       case 'project':
         this.replaceProject(e.project);

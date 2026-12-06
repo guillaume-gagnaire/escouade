@@ -1,8 +1,8 @@
 ---
 title: "Données locales et coupures"
 subject: "introduction"
-sources: ["Ticket ESC-469 (perte de state.json le 2026-11-15)","Ticket ESC-487 (l'écran des copies, après la reconstruction à la main du Kanban le 2026-11-15)","crates/escouade-plugin-cli/src/paths.rs","crates/escouade-model/src/backups.rs","crates/escouade-model/src/backup_view.rs","src-tauri/src/copies.rs","src-tauri/src/mcp/read.rs","src-tauri/src/conv.rs","src-tauri/src/core.rs","src/components/RecoveryBanner.svelte","src/components/settings/BackupsSection.svelte","website/content/docs/fr/data.md","website/content/docs/fr/troubleshooting.md","Ticket ESC-535 (app.log du poste de l'utilisateur, « cannot save state … os error 2 » à la sortie pour une mise à jour, 2026-11-17 et 2026-11-18)","src-tauri/src/save_tests.rs","docs/security/audit-2026-11/rapport.md, fiche SEC-10 (ESC-595)","crates/escouade-forge/src/integrations/secrets.rs"]
-tickets: ["ESC-469","ESC-487","ESC-499","ESC-535","ESC-595","ESC-650","ESC-690"]
+sources: ["Ticket ESC-469 (perte de state.json le 2026-11-15)","Ticket ESC-487 (l'écran des copies, après la reconstruction à la main du Kanban le 2026-11-15)","crates/escouade-plugin-cli/src/paths.rs","crates/escouade-model/src/backups.rs","crates/escouade-model/src/backup_view.rs","src-tauri/src/copies.rs","src-tauri/src/mcp/read.rs","src-tauri/src/conv.rs","src-tauri/src/core.rs","src/components/RecoveryBanner.svelte","src/components/settings/BackupsSection.svelte","website/content/docs/fr/data.md","website/content/docs/fr/troubleshooting.md","Ticket ESC-535 (app.log du poste de l'utilisateur, « cannot save state … os error 2 » à la sortie pour une mise à jour, 2026-11-17 et 2026-11-18)","src-tauri/src/save_tests.rs","docs/security/audit-2026-11/rapport.md, fiche SEC-10 (ESC-595)","crates/escouade-forge/src/integrations/secrets.rs","Ticket ESC-81 (escouade.exe tombée le 2026-12-06 à 3 h 04, mémoire virtuelle épuisée par les compilations : rien n'a repris avant 10 h 17)","src-tauri/src/crash.rs","src-tauri/src/crash_core.rs","src/components/CrashBand.svelte"]
+tickets: ["ESC-469","ESC-487","ESC-499","ESC-535","ESC-595","ESC-650","ESC-690","ESC-81"]
 decisions: [180,191,243,302]
 compared: null
 ---
@@ -32,6 +32,30 @@ Origine : le 2026-11-15, une coupure a laissé `state.json` (8,7 Mo) à sa taill
 
 - À la sortie (« Quitter », la fermeture du système, l'arrêt pour installer une mise à jour), l'arrêt (`Core::shutdown`) arrête les agents, les terminaux et les plugins, puis sauve l'état une dernière fois. Pendant ce temps, la sauvegarde périodique peut écrire aussi (ce que les agents qui s'arrêtent et les plugins ont changé) : les deux passent l'une après l'autre (voir l'écriture).
 - **Une dernière sauvegarde ratée est réessayée une fois** avant que l'app se ferme. Le journal (`app.log`) le dit : l'échec et la nouvelle tentative (« the last save as the app stops failed, tried again »), puis la réussite (« state saved as the app stops, at the second try ») ou la perte (« the state is not saved as the app stops, its last changes are lost »).
+
+### L'arrêt brutal (ESC-81)
+
+Origine : le 2026-12-06 à 3 h 04, `escouade.exe` est tombée, la mémoire virtuelle du poste épuisée par des compilations. Les agents de deux tickets « À tester » travaillaient sur un message du chef, l'un attendait un build lancé en tâche de fond, l'Overseer avait son tour : rien n'a repris avant que l'utilisateur relance l'app à 10 h 17, et il a fallu tout relancer à la main.
+
+- **Le marqueur** : au lancement, Escouade pose `running.json` dans son dossier de données (son process, son heure, écrit par le chemin atomique de l'écriture) ; l'arrêt propre le retire, en dernier, après la dernière sauvegarde : « Quitter », la fermeture pour une mise à jour, « Redémarrer maintenant », le service d'`escouade-server` arrêté (`SIGTERM`, `systemctl stop`). Trouvé au lancement suivant, il dit que l'app s'est arrêtée autrement : un plantage, `taskkill /F` ou `kill -9`, une coupure de courant, un système qui tombe. Un marqueur illisible (des zéros) compte aussi pour un arrêt brutal.
+- **Le journal du travail**, dans le marqueur : pour chaque agent qui a du travail en cours, son tour (qui court, ou attend une réponse), la question ou la permission qui attend, ce qui tourne dans son plan (commandes et surveillances de fond, agents distants, coéquipiers, sous-agents, workflows, chacun avec son titre et sa commande). Il est réécrit **dès que ce travail change** (un tour qui commence ou finit, une tâche de fond lancée ou finie, une demande posée ou répondue), sans attendre la sauvegarde de l'état, et jamais pour une ligne de sortie : un tour long qui écrit des centaines de lignes l'écrit deux fois. Son signe de vie (`aliveAt`) est réécrit toutes les 30 secondes : c'est l'heure de l'arrêt que l'annonce dit. Ce que le journal n'a pas (un marqueur illisible), l'état sauvé le dit : un tour « en cours », une question qui attend, ce qui tournait dans son plan.
+- **Au lancement après un arrêt brutal**, chaque agent coupé est jugé, dans cet ordre :
+  - supprimé depuis, ou de projet fermé depuis : pas repris (« supprimé depuis », « projet fermé ») ;
+  - archivé : pas repris (« archivé ») ;
+  - jamais lancé (son premier message pas encore reçu) : rien à dire, son ticket repart de « À faire » comme après « Quitter » ;
+  - ticket bloqué : pas repris (« ticket bloqué ») ;
+  - l'Overseer éteint : pas repris (« Overseer éteint ») ;
+  - son harness coupé, absent ou pas permis dans son projet : pas repris, avec la raison du harness ;
+  - son compte attend une nouvelle connexion : pas repris ;
+  - son compte à sa limite d'usage (sa reprise prévue, ou une fenêtre de son compte à 100 %) : la reprise automatique après la limite le reprend à la remise à zéro, avec le message de reprise à la place de « continue » ; l'annonce dit l'heure. Avec « Reprise automatique après la limite d'usage » éteinte, il est à reprendre à la main ;
+  - en vue terminal : son interface est relancée en fond sur sa session, puis le message y est tapé une fois l'interface prête ; ce qui n'a pu lui être dit l'est dans l'annonce ;
+  - sinon, son process est relancé sur sa session et il reçoit le message de reprise.
+- **Qui est repris** : un agent de ticket quelle que soit sa colonne (« En cours », « À tester » renvoyé par message, « Fait »), un agent libre, l'Overseer ; un agent dont le tour était fini mais dont des tâches de fond ou des sous-agents tournaient encore. Un agent au repos sans rien en cours n'est pas réveillé. Un ticket « En cours » dont le tour avait fini sans être lu y entre aussi : après un arrêt brutal, il n'y a qu'un message par agent, celui-ci, et la reprise des tickets « En cours » du démarrage (voir *L'agent d'un ticket*) laisse ceux qu'elle prend.
+- **Le message de reprise**, dans la langue des textes de l'agent : « Escouade s’est arrêtée brutalement à 03:04 pendant ton travail sur ESC-66. Ce qui tournait en fond est arrêté : la commande « Build » (`cargo build`), la surveillance « CI ». Ta question en attente est perdue : repose-la. Relis où en est ton travail (git status, ce que tu attendais), reprends là où tu en étais, puis termine par le bilan. » Sans ticket, il finit par « …puis reprends là où tu en étais. » ; une permission perdue : « Ta demande de permission en attente est perdue : refais l’action pour la redemander. » Le jour est dit quand ce n'est pas celui d'aujourd'hui (« le 05/12 à 23:40 »).
+- **Une reprise à la fois** : les tickets d'abord, puis les agents libres, l'Overseer en dernier (il trouve ses agents repartis). Chacun est relancé et reçoit son message, puis **10 secondes** passent avant le suivant : pas tous ensemble, ce qui referait le manque de mémoire qui a fait tomber l'app.
+- **La boucle de plantages** : un arrêt brutal survenu **moins de 10 minutes** après le début d'une reprise automatique (le marqueur garde son heure, `resumedAt`) ne relance rien tout seul : chaque agent est « à reprendre », et l'annonce le dit (« Elle s’était déjà arrêtée peu après la reprise précédente : rien n’est reparti seul. »). Une reprise faite à la main ne compte pas.
+- **« Reprendre les agents coupés par un arrêt brutal »** (réglages des agents, allumé par défaut) : éteint, rien ne repart seul, l'annonce le dit et offre « Reprendre ».
+- **L'annonce**, en haut de la fenêtre comme celle des fichiers repris, jusqu'à ce que l'utilisateur la ferme, redémarrages compris (`crash.json`) : « Escouade s'est arrêtée brutalement le 6 décembre 2026 à 03:04 », la cause quand le journal la connaît (« Le système manquait de mémoire. » pour une allocation refusée, « Erreur interne : … » pour une panique écrite dans `app.log` ou `server.log` après le marqueur posé de ce lancement-là), puis chaque agent coupé, son nom un lien vers lui (l'Overseer ouvre son écran), son projet, son ticket, et où il en est : « repris », « reprise en attente », « reprend à la fin de son quota, à 15:07 », « à reprendre », « reprise échouée » (avec l'erreur), « pas repris : archivé »… « Reprendre » sur chacun à reprendre ou en échec, « Tout reprendre » quand ils sont plusieurs, une reprise à la fois là aussi, et « Fermer ». Rien n'est annoncé après un arrêt brutal sans agent coupé ni cause connue. Le journal (`app.log`, `server.log`) dit l'arrêt trouvé, le verdict de chaque agent et chaque reprise.
 
 ### Les copies
 
@@ -96,7 +120,7 @@ Dans Réglages › Avancé, sous « Données locales », le groupe « Copies des
 
 ## Réglages
 
-Aucun : l'écriture forcée, les copies et la reprise ne se coupent pas.
+L'écriture forcée, les copies et la reprise d'une copie ne se coupent pas. « Reprendre les agents coupés par un arrêt brutal » (réglages des agents, allumé par défaut) : éteint, l'annonce d'un arrêt brutal offre « Reprendre » au lieu de relancer seule.
 
 ## Limites
 
@@ -106,6 +130,10 @@ Aucun : l'écriture forcée, les copies et la reprise ne se coupent pas.
 - Le coût n'est mesuré que sur un disque NVMe ; un disque dur lent coûterait davantage par sauvegarde de l'état.
 - Le remplacement write-through refusé par Windows (fichier tenu ouvert par un autre programme sans le droit de le remplacer) retombe sur le renommage ordinaire : les données sont sur le disque, le renommage attend la prochaine écriture du système.
 - Ce qui change après la dernière sauvegarde de la sortie (une ligne tardive d'un agent arrêté) n'est sauvé que si la sauvegarde périodique passe avant la fin du process : un agent tué à la sortie ne change plus son état (son tour coupé est gardé « en cours », pour être repris au démarrage suivant).
+- Après « Quitter » (un arrêt propre), seuls les tickets « En cours » reprennent, comme avant ESC-81 ; un agent libre, l'Overseer ou un ticket d'une autre colonne coupé par « Quitter » attend un message.
+- Ce qui tournait en fond (une commande, une surveillance, un sous-agent) ne se relance pas : l'agent apprend qu'il est arrêté et le relance s'il en a besoin. Une question ou une permission perdue doit être reposée par l'agent.
+- Un arrêt de Windows qui ne laisse pas l'app finir sa sortie compte pour un arrêt brutal : ses agents reprennent au lancement suivant.
+- L'heure dite est le dernier signe de vie (30 secondes au plus avant l'arrêt).
 - Un `<nom>.tmp` laissé par une version d'avant la 2.2.4 (nom unique pour toutes les écritures) n'est pas effacé : seuls les temporaires au nom propre à une écriture le sont.
 
 - **`plugin-secrets.json`** (ESC-499) : les secrets des plugins que l'utilisateur a choisi de garder dans un fichier, sur un poste sans trousseau. Il est écrit par le même chemin atomique, lisible de son seul propriétaire dès sa création, et n'est jamais dans les copies (`backups::FILES` ne le liste pas). S'il est illisible au démarrage, il est mis de côté (`plugin-secrets.unreadable.json`, droits gardés), et le choix est à refaire.

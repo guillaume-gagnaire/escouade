@@ -349,6 +349,9 @@ export default {
       off: 'Coupée : Claude Code n’est plus mis à jour, ni par Escouade ni par lui-même. Lance claude update de temps en temps.',
       userOff: 'Coupée dans Claude Code lui-même ({line}) : Escouade ne le met pas à jour non plus.',
     },
+    resumeAfterCrash: 'Reprendre les agents coupés par un arrêt brutal',
+    resumeAfterCrashDesc:
+      'Après un plantage, une coupure de courant ou un arrêt forcé d’Escouade, chaque agent qui travaillait repart seul au lancement, un à la fois, et apprend ce qui a été perdu. Éteint, l’annonce propose « Reprendre ».',
     todoTools: 'Les agents tiennent une liste de tâches',
     todoToolsDesc:
       'Donne aux agents l’outil de liste de tâches de Claude Code : s’ils la tiennent, Escouade montre leur avancée dans le bandeau « Plan » (le modèle n’est pas obligé de s’en servir). S’applique aux agents lancés ensuite.',

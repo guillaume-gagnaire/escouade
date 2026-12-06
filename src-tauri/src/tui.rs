@@ -1435,6 +1435,12 @@ impl Core {
     /// is left as it is, as is an agent that does not hold it, has no such view, is a ticket's or
     /// is archived.
     pub(crate) async fn start_interface(self: &Arc<Self>, id: &str) -> Result<()> {
+        self.start_interface_with(id, false).await
+    }
+
+    /// `start_interface`; `any`: for an agent that holds no Remote Control too (the resume after a brutal stop,
+    /// ESC-81: its interface goes on on its session).
+    pub(crate) async fn start_interface_with(self: &Arc<Self>, id: &str, any: bool) -> Result<()> {
         let h = self.agent(id)?;
         let lock = self.spawn_lock(id);
         let _guard = lock.lock().await;
@@ -1444,7 +1450,7 @@ impl Core {
         {
             let rt = h.lock();
             let m = &rt.meta;
-            if !(m.remote_control && m.terminal) || m.archived || m.ticket_id.is_some() {
+            if !((m.remote_control || any) && m.terminal) || m.archived || m.ticket_id.is_some() {
                 return Ok(());
             }
             // It stopped as soon as it started too often in a row: not started again by itself,

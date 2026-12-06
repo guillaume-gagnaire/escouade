@@ -34,6 +34,9 @@ escouade_command::commands! {
         commands::ticket_create,
         commands::space_glance,
         commands::board_glance,
+        // The notice of a brutal stop (ESC-81): « Reprendre » an agent or all, « Fermer ».
+        commands::crash_resume,
+        commands::dismiss_crash,
         commands::inbox_list,
         commands::inbox_get,
         commands::inbox_file,

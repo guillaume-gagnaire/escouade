@@ -6,6 +6,7 @@ Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. 
 
 ## [Non publié]
 
+- Après un plantage, une coupure de courant ou un arrêt forcé d’Escouade, chaque agent qui travaillait reprend seul au lancement, un à la fois, sur sa session, l’Overseer compris : il apprend ce qui tournait en fond et la question perdue. Une annonce dit l’arrêt et qui a repris, avec « Reprendre » quand rien n’est reparti seul (réglage éteint, plantages en boucle) ; un serveur fait de même.
 - Mode serveur : une sauvegarde se restaure depuis ton poste, sans terminal, sur un serveur neuf. Réglages › Général de l’espace › « Restaurer une sauvegarde… » : le serveur vérifie l’archive, l’écrit à part, puis redémarre dessus en gardant son état d’avant tant qu’il n’a pas bien démarré.
 
 ## [2.3.0-beta.10] — 2026-12-06

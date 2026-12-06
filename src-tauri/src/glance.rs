@@ -52,6 +52,32 @@ pub struct Glance {
     /// so that one just created never vanishes. Neither waiting nor running: not counted.
     pub resting: Vec<GlanceAgent>,
     pub asks: Vec<GlanceAsk>,
+    /// The notice of a brutal stop of this space, until closed (ESC-81): numbers alone, its detail in the window.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub crash: Option<GlanceCrash>,
+}
+
+/// A brutal stop of the space, as the phone tells it (ESC-81): when, how many agents went on, how many wait for
+/// « Reprendre ».
+#[derive(Debug, Clone, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GlanceCrash {
+    pub at: i64,
+    pub resumed: usize,
+    /// Those to resume by hand (a crash loop, the setting off, a resume that failed): « Reprendre » resumes them.
+    pub to_resume: usize,
+}
+
+impl GlanceCrash {
+    pub fn of(n: &crate::crash::Notice) -> Self {
+        use crate::crash::State;
+        let count = |f: &dyn Fn(State) -> bool| n.agents.iter().filter(|a| f(a.state)).count();
+        GlanceCrash {
+            at: n.at,
+            resumed: count(&|s| matches!(s, State::Resumed | State::Queued | State::Waiting)),
+            to_resume: count(&|s| matches!(s, State::Manual | State::Failed)),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -158,6 +184,7 @@ impl Core {
                 .take(3)
                 .map(|p| p.color.clone())
                 .collect(),
+            crash: self.crash_notice().as_ref().map(GlanceCrash::of),
             ..Glance::default()
         };
         if counts_only {

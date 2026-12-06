@@ -3,8 +3,20 @@
   // space that refuses this phone says why (its token revoked, another version). The other spaces go on.
   import Icon from '$shared/components/Icon.svelte';
   import { t } from '$shared/lib/i18n';
-  import { phone, retrySpace, shownSpaces, stateOf } from '../lib/phone-spaces.svelte';
+  import { fTime } from '$shared/lib/format';
+  import { callIn, phone, refreshSpace, retrySpace, shownSpaces, stateOf } from '../lib/phone-spaces.svelte';
 
+  // A space that stopped brutally (ESC-81): when, the agents that went on, « Reprendre » those left to the user.
+  const crashed = $derived(shownSpaces(phone.spaces, phone.filter).filter((s) => s.glance?.crash));
+  function crashText(s: (typeof phone.spaces)[number]): string {
+    const c = s.glance!.crash!;
+    const said = t('mobile.band.crash', { name: s.name, time: fTime(c.at), count: c.resumed });
+    return c.toResume ? `${said} · ${t('mobile.band.crashToResume', { count: c.toResume })}` : said;
+  }
+  async function crashAct(id: string, cmd: 'crash_resume' | 'dismiss_crash') {
+    await callIn(id, cmd, cmd === 'crash_resume' ? { agent: null } : {}).catch(() => {});
+    await refreshSpace(id);
+  }
   const cut = $derived(shownSpaces(phone.spaces, phone.filter).filter((s) => ['cut', 'refused'].includes(stateOf(s))));
   let now = $state(Date.now());
 
@@ -21,6 +33,17 @@
     return seconds > 0 ? t('mobile.band.cut', { name: s.name, seconds }) : t('mobile.band.cutNow', { name: s.name });
   }
 </script>
+
+{#each crashed as s (s.id)}
+  <div class="band" role="status" data-space={s.id} data-testid="crash-band">
+    <Icon name="warn" size={16} />
+    <span class="tx">{crashText(s)}</span>
+    {#if s.glance?.crash?.toResume}
+      <button type="button" onclick={() => crashAct(s.id, 'crash_resume')}>{t('mobile.band.crashResume')}</button>
+    {/if}
+    <button type="button" onclick={() => crashAct(s.id, 'dismiss_crash')}>{t('mobile.band.crashClose')}</button>
+  </div>
+{/each}
 
 {#each cut as s (s.id)}
   <div class="band" role="status" data-space={s.id}>

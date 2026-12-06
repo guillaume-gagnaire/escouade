@@ -143,6 +143,8 @@ pub struct InitialState {
     restored: Vec<escouade_model::backups::Restored>,
     /// The first launch's journey (ESC-504): open at a new installation's first start, or left half-way.
     onboarding: crate::onboarding::OnboardingView,
+    /// The notice of the last brutal stop (ESC-81), until the user closes it.
+    crash: Option<crate::crash::Notice>,
 }
 
 // Off the main thread: finding a `claude` of WSL may start its distribution (seconds).
@@ -234,7 +236,21 @@ pub fn subscribe(
         recovered: escouade_model::backups::notices(core.data.root()),
         restored: core.restored_backups(),
         onboarding: core.onboarding_view(),
+        crash: core.crash_notice(),
     }
+}
+
+/// « Reprendre » on the notice of a brutal stop (ESC-81): the agent `agent`, or all those not resumed (None), one at
+/// a time.
+#[tauri::command(async)]
+pub fn crash_resume(core: CoreState, agent: Option<String>) -> Res<()> {
+    core.crash_resume(agent.as_deref()).map_err(err)
+}
+
+/// « Fermer » on the notice of a brutal stop (ESC-81): forgotten.
+#[tauri::command(async)]
+pub fn dismiss_crash(core: CoreState) -> Res<()> {
+    core.dismiss_crash().map_err(err)
 }
 
 /// The notice of the files recovered at a start, closed by the user (ESC-469): forgotten, the files set aside and the

@@ -214,6 +214,7 @@ export const SETTINGS_ROWS: RowInfo[] = [
   row('terminalView', 'agents', 'settings.claude.terminalView', s('terminalView')),
   row('todoTools', 'agents', 'settings.claude.todoTools', s('todoTools')),
   row('midTurnDelay', 'agents', 'settings.claude.midTurnDelay', s('midTurnDelaySecs')),
+  row('resumeAfterCrash', 'agents', 'settings.claude.resumeAfterCrash', s('resumeAfterCrash')),
   row('agentMode', 'agents', 'settings.permissions.agentMode', s('agentMode')),
   row('allowBypass', 'agents', 'settings.permissions.allowBypass', s('allowBypass')),
   row('writer', 'agents', 'settings.app.writer', s('writerEngine')),

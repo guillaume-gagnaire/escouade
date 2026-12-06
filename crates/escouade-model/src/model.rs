@@ -84,6 +84,9 @@ pub struct Settings {
     pub agent_mode: String,
     /// Send "continue" by itself to an agent stopped by the usage limit, once the quota resets.
     pub auto_resume: bool,
+    /// « Reprendre les agents coupés par un arrêt brutal » (ESC-81): after a crash, a power cut or a process killed,
+    /// the agents it cut go on by themselves at the start, one at a time. Off, the notice offers « Reprendre ».
+    pub resume_after_crash: bool,
     /// "Pause au-delà du quota", in percent (80, 90, 95 or 100): no ticket of any board starts
     /// while the 5-hour or the weekly window is used this much or more (`board::autopilot_pause`).
     pub quota_pause: u32,
@@ -1140,6 +1143,7 @@ impl Default for Settings {
             allow_bypass: None,
             agent_mode: String::new(),
             auto_resume: true,
+            resume_after_crash: true,
             quota_pause: 100,
             switch_at: 100,
             auto_update: true,

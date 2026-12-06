@@ -33,6 +33,13 @@ export default defineZone('mobile', {
     cutNow: 'Can’t reach {name} · retrying…',
     refused: '{name} refuses this phone: {reason}',
     retry: 'Try again',
+    crash: {
+      one: '{name} stopped abruptly at {time} · {count} agent resumed',
+      other: '{name} stopped abruptly at {time} · {count} agents resumed',
+    },
+    crashToResume: { one: '{count} to resume', other: '{count} to resume' },
+    crashResume: 'Resume',
+    crashClose: 'Close',
   },
   inbox: {
     stopped: 'Your agents have stopped',

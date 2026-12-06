@@ -1273,6 +1273,20 @@ pub struct Core {
     pub(crate) team_claims_at: Mutex<HashMap<String, std::time::Instant>>,
     /// Agents whose turn the app's previous stop cut (active when saved): their tickets go on.
     pub(crate) cut_turns: Mutex<Vec<String>>,
+    /// The marker of this run and the journal of the agents' work (ESC-81, `crash`).
+    pub(crate) crash_mark: Mutex<crate::crash_core::Mark>,
+    /// What this start found of a run that stopped brutally, until `recover_after_crash` takes it.
+    pub(crate) crash_found: Mutex<Option<crate::crash_core::Found>>,
+    /// The notice of the last brutal stop, until the user closes it.
+    pub(crate) crash_notice: Mutex<Option<crate::crash::Notice>>,
+    /// The message an agent that waits for its quota after a brutal stop gets in place of « continue ».
+    pub(crate) crash_texts: Mutex<HashMap<String, String>>,
+    /// The agents the resume after a brutal stop takes: `recover_tickets` leaves them.
+    pub(crate) crash_taken: Mutex<std::collections::HashSet<String>>,
+    /// The pause between two resumes after a brutal stop, in milliseconds.
+    pub(crate) crash_gap_ms: std::sync::atomic::AtomicU64,
+    /// One run of resumes at a time.
+    pub(crate) crash_runs: tokio::sync::Mutex<()>,
     /// The GitHub CLI, when installed (pull requests).
     pub gh: RwLock<Option<PathBuf>>,
     /// The terminals of each agent's test launches.
@@ -2488,6 +2502,19 @@ impl Core {
             crate::folders::prune(p, &members);
             crate::folders::settle(p, &members);
         }
+        // A brutal stop of the run before (ESC-81): its marker still there. Read before the agents are made, which close
+        // what ran; then this run's marker is posed.
+        let (crash_found, crash_marker) =
+            crate::crash_core::found_at_load(data.root(), &state.agents, &state.projects);
+        // The notice of a stop the user did not close yet; a resume it queued did not run.
+        let crash_notice = crate::crash::read_notice(data.root()).map(|mut n| {
+            for a in &mut n.agents {
+                if a.state == crate::crash::State::Queued {
+                    a.state = crate::crash::State::Manual;
+                }
+            }
+            n
+        });
         // Read before the agents are made: a turn does not survive a restart (they come back done).
         let cut_turns: Vec<String> = state
             .agents
@@ -2762,6 +2789,16 @@ impl Core {
             team_handoff_takes: Mutex::default(),
             team_claims_at: Mutex::default(),
             cut_turns: Mutex::new(cut_turns),
+            crash_mark: Mutex::new(crate::crash_core::Mark {
+                marker: crash_marker,
+                ..Default::default()
+            }),
+            crash_found: Mutex::new(crash_found),
+            crash_notice: Mutex::new(crash_notice),
+            crash_texts: Mutex::default(),
+            crash_taken: Mutex::default(),
+            crash_gap_ms: std::sync::atomic::AtomicU64::new(crate::crash::GAP_MS),
+            crash_runs: tokio::sync::Mutex::new(()),
             gh: RwLock::new(locate_gh()),
             test_runs: Mutex::default(),
             setups: Mutex::default(),
@@ -3334,7 +3371,20 @@ impl Core {
         // The syncs the app's last run left waiting go again now, before those of the tickets
         // that go on.
         self.retry_all_syncs();
+        // After a brutal stop, the agents it cut (ESC-81), before the tickets that go on: these leave them.
+        self.recover_after_crash();
         self.recover_tickets();
+        // The marker's sign of life, the hour of a brutal stop.
+        let c = self.clone();
+        tauri::async_runtime::spawn(async move {
+            loop {
+                tokio::time::sleep(crate::crash::ALIVE_EVERY).await;
+                if c.quitting.load(Ordering::Acquire) {
+                    return;
+                }
+                c.crash_alive();
+            }
+        });
         self.update_tray();
     }
 
@@ -4046,6 +4096,8 @@ impl Core {
         }
         if fx.save {
             self.request_save();
+            // What it has under way, in the marker at once (ESC-81): a brutal stop finds it.
+            self.crash_track(id);
         }
         if fx.plan_files {
             self.ask_plan_scan(id);
@@ -6311,19 +6363,9 @@ impl Core {
         }
         // Only a reset still to come: past one, retrying would only meet the limit again.
         let now = now_ms();
-        let when = resets_at.filter(|t| *t > now).or_else(|| {
-            let account = self.account_of(id);
-            let family = self.agent_family(id);
-            let u = self.usage.lock();
-            let a = u.account(&account)?;
-            a.meters
-                .iter()
-                .filter(|w| w.counts_for(family.as_deref()))
-                .filter(|w| w.pct >= 100.0)
-                .filter_map(|w| w.resets_at)
-                .filter(|t| *t > now)
-                .max()
-        });
+        let when = resets_at
+            .filter(|t| *t > now)
+            .or_else(|| self.quota_reset_of(id));
         if let Some(when) = when {
             self.set_resume(id, Some(when + RESUME_MARGIN_MS));
         }
@@ -6355,11 +6397,18 @@ impl Core {
     /// "continue", as the agent stopped by the usage limit is sent it when it goes on. A ticket's
     /// agent that cannot go on blocks its ticket, which would wait forever.
     pub(crate) async fn send_continue(self: &Arc<Self>, id: &str) -> Result<()> {
-        let text = auto_resume(self.lang().claude);
-        match self.doing_ticket_of(id) {
+        // After a brutal stop, the message that says it in place of « continue » (ESC-81).
+        let crashed = self.crash_text_for(id);
+        let after_crash = crashed.is_some();
+        let text = crashed.unwrap_or_else(|| auto_resume(self.lang().claude));
+        let sent = match self.doing_ticket_of(id) {
             Some(ticket_id) => self.send_or_block(&ticket_id, id, text).await,
             None => self.send_by_app(id, text).await,
+        };
+        if after_crash && sent.is_ok() {
+            self.crash_waited_resumed(id);
         }
+        sent
     }
 
     /// Sends "continue" to the agents whose planned resume is due.
@@ -6519,6 +6568,8 @@ impl Core {
         // The plugins are asked to `shutdown`, then their jobs end (a second at most).
         self.plugin_runtime.shutdown();
         self.save_at_exit();
+        // A clean stop (ESC-81): the next start resumes the tickets « En cours » alone, as it always did.
+        self.crash_clean_stop();
         // The usage statistics of the last minute, if they can leave in time.
         self.telemetry.flush_at_exit();
     }

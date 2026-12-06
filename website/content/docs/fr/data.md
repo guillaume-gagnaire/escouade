@@ -38,6 +38,8 @@ Escouade range ses données dans `~/.escouade/` (`C:\Users\<toi>\.escouade` sous
 | `restore-pending.json` | La copie choisie pour le prochain démarrage, tant qu’elle n’est pas posée ou que tu n’as pas annulé. |
 | `restored.json` | Les copies reprises à la main aux derniers démarrages, tant que tu n’as pas fermé l’annonce qui le dit. |
 | `state.unreadable-<date>.json`, `settings.unreadable-<date>.json`… | Un fichier trouvé illisible au démarrage, gardé tel quel sous un nom daté (voir [Un fichier illisible](#un-fichier-illisible)). |
+| `running.json` | Posé au lancement, retiré quand Escouade se ferme proprement : trouvé au lancement suivant, il dit un arrêt brutal. Il garde ce que faisait chaque agent (son tour, ses tâches de fond, sa question en attente) pour le reprendre (voir [Escouade s’est arrêtée brutalement](troubleshooting#escouade-s-est-arretee-brutalement)). |
+| `crash.json` | L’annonce d’un arrêt brutal et ce qu’est devenu chaque agent coupé, tant que tu ne l’as pas fermée. |
 | `recovered.json` | Ce que le démarrage a repris d’une copie, tant que tu n’as pas fermé l’annonce qui le dit. |
 
 ## L’ancien dossier de Claude Code Manager

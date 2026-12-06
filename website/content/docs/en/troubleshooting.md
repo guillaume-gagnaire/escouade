@@ -158,6 +158,16 @@ A ticket’s agent goes on the same way: its ticket isn’t blocked. To make the
 
 **Fix.** Send a message: Escouade restarts Claude on the same session. A process stopped on purpose isn’t an error: Escouade stops idle processes after a delay (Settings › Agents › Advanced, “Stop idle agent processes after”, 30 minutes by default, 0 for never) and restarts them at the next action.
 
+### Escouade stopped abruptly
+
+**Symptom.** At launch, a notice at the top of the window says “Escouade stopped abruptly on … at …”, with the list of agents that were working.
+
+**Cause.** Escouade couldn’t finish its exit: a crash, the machine out of memory (the notice says so when the log knows), `taskkill /F` or `kill -9`, a power cut, a system going down. “Quit”, an update or “Restart now” don’t count: they’re clean stops.
+
+**What Escouade does.** Each agent cut off mid-work goes on by itself, on its session: a ticket’s agent whatever its column, a free agent, the Overseer last. An agent whose turn was over but that was waiting on a background command or monitor goes on too; an idle agent isn’t woken. Resumes go one by one, 10 seconds apart. Each agent gets a message telling it of the stop, what ran in the background (stopped, to start again if it needs it) and the lost question or permission (to ask again). An agent whose account is at its usage limit goes on at the reset. An archived agent, one of a closed project, of a blocked ticket or of a harness turned off, or the Overseer turned off, doesn’t go on: the notice says why.
+
+**Fix.** Nothing to do, except for agents marked “to resume”: “Resume” on each, or “Resume all”. That happens when the “Resume agents cut off by an abrupt stop” setting is off (Settings › Agents), or when Escouade had already stopped abruptly less than 10 minutes after an automatic resume: so as not to loop, nothing goes on by itself. Look for the cause in `app.log` then (see [Log and reporting](#log-and-reports)). “Close” takes the notice away; otherwise it stays, even after a restart. On a server, the same notice reaches the server’s space and the phone app.
+
 ### Claude session not found
 
 **Symptom.** A notice says “Claude session not found: a new session will start with your next message.”

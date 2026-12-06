@@ -75,6 +75,10 @@
   <Row label={t('settings.claude.midTurnDelay')} desc={t('settings.claude.midTurnDelayDesc')}>
     <Chips label={t('settings.claude.midTurnDelay')} options={midTurnDelayOptions} bind:value={s.midTurnDelaySecs} />
   </Row>
+  <!-- ESC-81: after a brutal stop, the agents it cut go on by themselves at the start. -->
+  <Row label={t('settings.claude.resumeAfterCrash')} desc={t('settings.claude.resumeAfterCrashDesc')} row="resumeAfterCrash">
+    <Switch label={t('settings.claude.resumeAfterCrash')} bind:on={s.resumeAfterCrash} />
+  </Row>
 </Group>
 
 <!-- SEC-09: the mode of new agents chosen at the first start, and the mode of no question allowed or not. -->

@@ -69,6 +69,8 @@ export interface Glance {
   /** The agents stopped within the hour (ESC-7), for the phone’s tab « Agents »: not counted. */
   resting?: GlanceAgent[];
   asks: GlanceAsk[];
+  /** A brutal stop of the space, until closed (ESC-81): when, the agents that went on, those to resume by hand. */
+  crash?: { at: number; resumed: number; toResume: number } | null;
 }
 
 export interface Space {

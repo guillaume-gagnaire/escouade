@@ -71,6 +71,37 @@ export default defineZone('shell', {
     other: 'The interface stopped: it was reloaded.',
     reopen: 'Reopen',
   },
+  /** A brutal stop of Escouade (ESC-81): the agents it cut, resumed or not; the band stays until closed. */
+  crash: {
+    title: 'Escouade stopped abruptly on {date} at {time}',
+    cause: {
+      memory: 'The system ran out of memory.',
+      panic: 'Internal error: {message}',
+    },
+    looped: 'It had already stopped shortly after the previous resume: nothing went on by itself.',
+    off: 'Automatic resume is off in the agents’ settings: nothing went on by itself.',
+    none: 'No agent was at work.',
+    state: {
+      resumed: 'resumed',
+      queued: 'resume pending',
+      waiting: 'resumes when its quota resets, at {time}',
+      manual: 'to resume',
+      failed: 'resume failed',
+      skipped: 'not resumed',
+    },
+    why: {
+      gone: 'deleted since',
+      projectClosed: 'project closed',
+      archived: 'archived',
+      ticketBlocked: 'ticket blocked',
+      overseerOff: 'Overseer off',
+      signIn: 'its account waits for a new sign-in',
+    },
+    terminal: 'terminal view',
+    resume: 'Resume',
+    resumeAll: 'Resume all',
+    close: 'Close',
+  },
   /** A file of the data folder unreadable at a start (ESC-469): its copy taken back, or none; the band stays until closed. */
   recovery: {
     title: 'Some of Escouade’s data could not be read at startup',

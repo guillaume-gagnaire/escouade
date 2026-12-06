@@ -119,6 +119,7 @@ Le modèle, l’effort et le mode des nouveaux agents se règlent compte par com
 |---|---|---|
 | « Reprise automatique après la limite d’usage » | « continue » est envoyé à l’agent une fois le quota réinitialisé. | Activé |
 | « Vue des nouveaux agents » | « Escouade » : un nouvel agent tourne dans la conversation d’Escouade. « Terminal du harness » : il tourne dans l’interface de son harness elle-même, dans un terminal (la vue Claude Code). Affiché tant qu’un harness a une vue terminal ; les agents d’un harness qui n’en a pas restent dans la vue d’Escouade. | Escouade |
+| « Reprendre les agents coupés par un arrêt brutal » | Après un plantage, une coupure de courant ou un arrêt forcé d’Escouade, chaque agent qui travaillait repart seul au lancement, un à la fois. Éteint, l’annonce propose « Reprendre ». | Activé |
 | « Les agents tiennent une liste de tâches » | Les agents reçoivent l’outil de liste de tâches de Claude Code. | Activé |
 | « Arrêter les processus des agents inactifs après » (minutes, 0 = jamais) | Le processus Claude d’un agent inactif est arrêté après ce délai, remote control d’un réglage compris (pas celui allumé à la main). | 30 |
 | « Serveurs MCP des agents » | « Seulement Escouade » : Claude Code ne charge que le serveur d’Escouade (`--strict-mcp-config`), ni ceux de ta configuration, ni le `.mcp.json` du projet. | Tous les miens |
@@ -130,6 +131,10 @@ Quand un agent s’arrête sur la limite d’usage, Escouade prévoit de lui éc
 ### Reprise sur un autre compte
 
 Le réglage « Reprendre sur un autre compte un agent de ticket arrêté par la limite » est dans la page [« Comptes et harness »](settings-accounts), groupe « Quand un quota est épuisé », avec « Continuer sur le harness suivant… », l’ordre des harness et les modèles de passation. Avec plusieurs comptes, un agent de ticket arrêté par la limite repart tout seul, avec sa session, sur le compte que choisirait Escouade, quand un autre est utilisable, au lieu d’attendre la remise à zéro de son compte. Voir [les comptes](accounts) et la page [« Comptes et harness »](settings-accounts).
+
+### Arrêt brutal
+
+Voir [Escouade s’est arrêtée brutalement](troubleshooting#escouade-s-est-arretee-brutalement) : ce qui reprend, dans quel ordre, et ce que dit l’annonce.
 
 ### Vue Claude Code
 

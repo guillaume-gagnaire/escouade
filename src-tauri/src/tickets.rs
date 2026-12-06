@@ -3043,6 +3043,10 @@ impl Core {
             .map(|t| (t.id.clone(), t.key.clone(), t.agent_id.clone()))
             .collect();
         for (ticket_id, key, agent_id) in doing {
+            // Taken by the resume after a brutal stop (ESC-81): one message, its own.
+            if agent_id.as_deref().is_some_and(|a| self.crash_takes(a)) {
+                continue;
+            }
             let agent = agent_id.as_deref().and_then(|a| self.live_agent(a));
             let cut_off = agent_id.as_ref().is_some_and(|a| cut.contains(a));
             match (board::recovery(agent.as_ref(), cut_off), agent) {
