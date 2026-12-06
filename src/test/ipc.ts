@@ -605,6 +605,18 @@ export const GEMINI_ENGINE: EngineDecl = {
   },
 };
 
+export const GROK_ENGINE: EngineDecl = {
+  ...BARE_ENGINE,
+  id: 'grok',
+  name: 'Grok Build',
+  caps: {
+    ...BARE_ENGINE.caps,
+    terminalView: true,
+    usagePage: 'https://grok.com/dashboard/usage',
+    accountsByKey: false,
+  },
+};
+
 /** Claude Code's two windows of a reading, the shorthand of the tests: `fiveHour` and `sevenDay`, as before 1.8. */
 export interface ClaudeWindows {
   fiveHour?: RateWindow | null;

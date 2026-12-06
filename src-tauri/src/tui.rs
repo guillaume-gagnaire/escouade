@@ -1714,7 +1714,11 @@ impl Core {
         // « Projet privé »: the paths its tools are refused.
         let fence = self.agent_fence(id);
         let (url, command) = (hook_url(port), crate::engine::terminal::hook_command());
-        let home = harness.agent_home_var().map(|_| self.data.agent_home(id));
+        // Its interface's home: its account's folder for Grok Build (GB-4), else the agent's own when its harness gives it one.
+        let home = match view.home_is_account() {
+            true => Some(config_dir.clone()),
+            false => harness.agent_home_var().map(|_| self.data.agent_home(id)),
+        };
         // Its plugin describes the launch (`terminal/launch`), which the core checks; switched off or uninstalled, the
         // interface does not start, and the window says why.
         let plugin = crate::plugins::harness::plugged_for(harness.id(), harness_name, true)?;
@@ -2033,6 +2037,7 @@ impl Core {
             }
         };
         let holding_kept = holding.clone();
+        let account_dir = config_dir.clone();
         let spawned = self.pty.spawn_program(
             info.clone(),
             &view.program(&program),
@@ -2044,6 +2049,8 @@ impl Core {
             false,
             on_data,
             move |code| {
+                // What its interface left in its account's folder for it alone (Grok Build's hooks).
+                view.ended(&account_dir);
                 if let Some(c) = me.upgrade() {
                     if let Some(t) = &granted {
                         c.mcp.release_agent(&agent, t);
@@ -2054,6 +2061,7 @@ impl Core {
             },
         );
         if let Err(e) = spawned {
+            view.ended(&config_dir);
             self.hooks.revoke(id);
             if let Some(t) = access.token() {
                 self.mcp.release_agent(id, t);

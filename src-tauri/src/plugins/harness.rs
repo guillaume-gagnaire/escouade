@@ -156,6 +156,28 @@ pub fn register(
 /// description, so that one changed is made again and one gone is taken out.
 static DESCRIBED: Mutex<Vec<(EngineId, String, proto::HarnessDecl)>> = Mutex::new(Vec::new());
 
+/// The engines of `DESCRIBED`, as the registry has them: what a terminal view of one goes through (GB-4).
+static DESCRIBED_ENGINES: Mutex<Vec<(EngineId, &'static ProcessEngine)>> = Mutex::new(Vec::new());
+
+/// The engine of the harness `engine` a plugin describes, while it is in the registry.
+pub fn described_engine(engine: EngineId) -> Option<&'static ProcessEngine> {
+    DESCRIBED_ENGINES
+        .lock()
+        .iter()
+        .find(|(id, _)| *id == engine)
+        .map(|(_, e)| *e)
+}
+
+/// The engine of a harness `plugin`'s own module serves (Grok Build, GB-4), while it is in the registry.
+pub fn served_by(plugin: &str) -> Option<&'static ProcessEngine> {
+    DESCRIBED_ENGINES
+        .lock()
+        .iter()
+        .rev()
+        .find(|(_, e)| e.plugin() == plugin)
+        .map(|(_, e)| *e)
+}
+
 /// The harnesses described by the plugins `plugins` (each its id and its manifest's `contributes`), served by the
 /// generic ACP plugin when it is on (`acp_on`), or by their own plugin's module whatever `acp_on` says when it serves
 /// them (`builtin::serves_its_harnesses`, Grok Build): those not yet in the registry are put there, those whose plugin
@@ -183,6 +205,7 @@ pub fn sync_described(
             .any(|(i, o, d)| i == id && o == owner && d == decl);
         if !keep {
             crate::engine::registry::unregister(*id);
+            DESCRIBED_ENGINES.lock().retain(|(i, _)| i != id);
         }
         keep
     });
@@ -206,6 +229,7 @@ pub fn sync_described(
             decl.clone(),
         )));
         crate::engine::registry::register(engine);
+        DESCRIBED_ENGINES.lock().push((id, engine));
         have.push((id, owner, decl));
     }
     have.iter().map(|(id, _, _)| *id).collect()
@@ -546,6 +570,10 @@ fn plugged_or_said(plugin: &str, name: &str, view: bool) -> Result<&'static Proc
 /// The harness that serves the engine `engine` (called `name`), for an agent (`view` false) or its interface in a
 /// terminal: its plugin's, or why it is not there.
 pub fn plugged_for(engine: EngineId, name: &str, view: bool) -> Result<&'static ProcessEngine> {
+    // A harness a plugin describes, served by its own module (Grok Build's view, GB-4): itself, while it is there.
+    if let Some(e) = described_engine(engine) {
+        return Ok(e);
+    }
     let Some(plugin) = plugin_of_engine(engine) else {
         bail!(tr!(
             "{name} n’est servi par aucun plugin de l’app.",
@@ -750,6 +778,14 @@ impl ProcessEngine {
     pub fn with_prepare(mut self, prepare: Prepare) -> Self {
         self.prepare = Some(prepare);
         self
+    }
+
+    /// It is Grok Build, of its own plugin of Escouade's hand (GB-4): its accounts and its terminal view are the core's
+    /// (`engine::grok`).
+    pub fn is_grok(&self) -> bool {
+        self.first_hand
+            && self.owner == super::builtin::GROK
+            && self.id.as_str() == crate::engine::grok::ID
     }
 
     /// The harness as its manifest declares it.
@@ -1808,6 +1844,11 @@ impl Engine for ProcessEngine {
     }
     fn caps(&self) -> EngineCaps {
         let mut caps = self.caps.clone();
+        // Grok Build: its interface in a terminal, and its usage on grok.com, no gauge read (GB-4).
+        if self.is_grok() {
+            caps.terminal_view = true;
+            caps.usage_page = Some(crate::engine::grok::USAGE_PAGE);
+        }
         // The meanings in the app's language of now.
         let lang = crate::i18n::ui();
         let declares = self.declares_modes();
@@ -1832,7 +1873,117 @@ impl Engine for ProcessEngine {
         }
     }
     fn terminal(&self) -> Option<&'static dyn terminal::TerminalView> {
-        None
+        match self.is_grok() {
+            true => Some(&crate::engine::grok::terminal::GROK_TERMINAL),
+            false => None,
+        }
+    }
+    /// Grok Build's accounts (GB-4): a `GROK_HOME` each, signed in by `grok login` there.
+    fn store(&self) -> crate::accounts::Store {
+        match self.is_grok() {
+            true => crate::engine::grok::STORE,
+            false => crate::accounts::Store::NONE,
+        }
+    }
+    /// Grok Build's: the one it was added with, its folder's sign-in or its key (`XAI_API_KEY`).
+    fn keys(&self) -> crate::accounts::KeyUse {
+        match self.is_grok() {
+            true => crate::accounts::KeyUse::Chosen,
+            false => crate::accounts::KeyUse::None,
+        }
+    }
+    fn account_env(
+        &self,
+        account: &crate::model::Account,
+        inherited: &dyn Fn(&str) -> bool,
+    ) -> Vec<(String, String)> {
+        match self.is_grok() {
+            true => crate::engine::grok::account_env(account, inherited),
+            false => Vec::new(),
+        }
+    }
+    fn sign_in_ready(&self, account: &crate::model::Account) -> Option<Result<()>> {
+        self.is_grok()
+            .then(|| crate::engine::grok::sign_in_ready(account))
+            .flatten()
+    }
+    fn key_missing(&self, name: &str) -> String {
+        match self.is_grok() {
+            true => crate::engine::grok::key_missing(name),
+            false => {
+                let harness = self.name;
+                tr!(
+                    "Le compte {harness} « {name} » n’a pas de clé d’API : donne-la dans Réglages › Comptes et harness, « Changer la clé… ».",
+                    "The {harness} account “{name}” has no API key: give it in Settings › Accounts and harnesses, “Change the key…”."
+                )
+            }
+        }
+    }
+    fn key_malformed(&self) -> String {
+        match self.is_grok() {
+            true => crate::engine::grok::key_malformed(),
+            false => {
+                let harness = self.name;
+                tr!(
+                    "Ce n’est pas une clé d’API de {harness} : copie-la entière.",
+                    "That isn’t a {harness} API key: copy it whole."
+                )
+            }
+        }
+    }
+    fn key_fits(&self, key: &str) -> bool {
+        !self.is_grok() || crate::engine::grok::key_fits(key)
+    }
+    fn account_status<'a>(
+        &'a self,
+        account: &'a crate::model::Account,
+        settings: &'a crate::model::Settings,
+    ) -> BoxFuture<'a, crate::accounts::AccountStatus> {
+        let status = match self.is_grok() {
+            true => crate::engine::grok::account_status(account, settings),
+            false => crate::accounts::AccountStatus {
+                connected: false,
+                email: None,
+                dir: crate::accounts::config_dir(account, settings)
+                    .to_string_lossy()
+                    .into_owned(),
+                stamp: None,
+            },
+        };
+        Box::pin(async move { status })
+    }
+    fn login_shell(&self) -> String {
+        match self.is_grok() {
+            true => crate::engine::grok::ID.to_string(),
+            false => self.name.to_lowercase(),
+        }
+    }
+    fn device_login_args(&self) -> &'static [&'static str] {
+        match self.is_grok() {
+            true => crate::engine::grok::DEVICE_LOGIN,
+            false => &[],
+        }
+    }
+    fn logout_args(&self) -> &'static [&'static str] {
+        match self.is_grok() {
+            true => crate::engine::grok::LOGOUT,
+            false => &[],
+        }
+    }
+    /// Grok Build's models by `grok models` (its plugin's `account/read`), for an account none of whose agents told
+    /// them by ACP.
+    fn list_models<'a>(
+        &'a self,
+        program: Program,
+        env: Vec<(String, String)>,
+        dir: &'a Path,
+    ) -> BoxFuture<'a, Result<Option<Vec<ToldModel>>>> {
+        Box::pin(async move {
+            if !self.is_grok() {
+                return Ok(None);
+            }
+            self.account_models(&program, &env, dir).await
+        })
     }
     fn install(&self) -> Install {
         self.install

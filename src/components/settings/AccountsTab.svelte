@@ -85,6 +85,7 @@
   const USAGE_HINTS: Partial<Record<EngineId, Key>> = {
     agy: 'accounts.tab.usageHintInterface',
     gemini: 'accounts.tab.usageHintGemini',
+    grok: 'accounts.tab.usageHintGrok',
   };
   function usageHint(engine: EngineId): Key {
     return USAGE_HINTS[engine] ?? (showsCost({ engine }) ? 'accounts.tab.usageHintCost' : 'accounts.tab.usageHint');

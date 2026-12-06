@@ -6,7 +6,7 @@ Choose “Grok Build” in the “Harness” menu of “New agent”, or make it
 
 Its instructions (Escouade’s, the ticket’s, the project’s) go with its first message. Escouade’s MCP server is given to its session: the agent has Escouade’s tools there (Kanban, memory, requests to the user…). The MCP servers and hooks written for Claude Code (`~/.claude.json`, `.mcp.json`, `.claude/settings.json`) and for Cursor (`.cursor/mcp.json`, `.cursor/hooks.json`), which `grok` usually reads, are turned off for its agents.
 
-The “Model” menu offers Grok Build (`grok-build`), Grok’s default model; the list of your plan’s models will come with the management of accounts. The effort (Low, Medium, High) sets its level of reasoning, when the model has one. The model, the effort and the mode change at once.
+The “Model” menu offers your account’s models: those Grok tells when a session opens (ACP), and, before the first agent, those `grok models` lists in the account’s folder, read as soon as it is signed in. Grok Build (`grok-build`) is the default one. The effort (Low, Medium, High) sets its level of reasoning, when the model has one. The model, the effort and the mode change at once.
 
 A stopped agent takes its session back (`session/load`) with its context. If Grok no longer finds it, a new session opens, Escouade says so and gives its instructions again with a summary of what was done.
 
@@ -25,13 +25,24 @@ Escouade gives its four modes to Grok, each on one of its own:
 
 Grok has no mode that changes nothing: it holds no discussion of the Docs tab.
 
+## Grok Build’s view
+
+An agent’s view button (or “Terminal view” by default in Settings › Agents) opens `grok`’s interface in a terminal of the window, on the same session:
+
+- `grok --resume <session> --no-auto-update` in the `GROK_HOME` of the agent’s account; a new agent starts its session there under the id Escouade gives it (`--session-id`). The model, the effort and the mode go with it (`-m`, `--effort`, `--plan`, `--permission-mode acceptEdits`, and `--always-approve` in Bypass only when it is allowed).
+- Escouade follows the agent by **HTTP hooks**: the file `hooks/escouade.json` of the account’s `GROK_HOME` (personal hooks, which `grok` runs without asking for trust), never in the project, never with `--trust`. They post `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `Notification`, `Stop` and `SessionEnd` to Escouade’s local address, with a token read from the variable `ESCOUADE_HOOK_TOKEN` of that process alone: the token is never written. The card says when it works, waits for a permission or is done, and the conversation fills in.
+- When the view closes, the file is taken away, and `grok agent stdio` resumes the same session in Escouade.
+- In a private project, the interface runs in the same sandbox as its process (`--sandbox escouade-<fingerprint>`, see Permissions › Private projects); on Windows it doesn’t open, as the agent doesn’t start there.
+
+In the view, the agent doesn’t have Escouade’s MCP tools: the window says so at the launch.
+
 ## Written texts
 
 Choose Grok Build in Settings › Agents › Written texts for it to write the agents’ names, the commit messages, a pull request’s description. Each text is a question to `grok -p --output-format json`, in the account’s folder, the question on its input (never on the command line), with no tool (`--permission-mode dontAsk`); a question that reads the folder has `Read`, nothing else.
 
 ## What is not there yet
 
-- The terminal view (`grok`’s interface in a terminal of the window) and an account’s sign-in from Escouade.
+- Escouade’s MCP tools in Grok Build’s view.
 - Private projects on Windows: Grok has no sandbox there, a Grok agent does not start there (on macOS and Linux, see Permissions › Private projects).
 - The usage gauge: Grok gives none to read.
 

@@ -12,7 +12,10 @@
 //   grok -p [<prompt>] --output-format json — one object, `text`, `sessionId` and `stopReason`; the prompt read on its
 //                                            input when `-p` has none;
 //   grok models                            — the models of the account, one a line;
-//   grok login --device-auth               — a code to type, then the sign-in kept in $GROK_HOME/auth.json.
+//   grok login --device-auth               — a code to type, then the sign-in kept in $GROK_HOME/auth.json;
+//   grok login                             — the browser's sign-in, as if made at once, kept there too (GB-4);
+//   grok logout                            — that sign-in taken away;
+//   grok [--resume <id> | --session-id <uuid>] … — its interface, in a terminal (`fake-grok-tui.mjs`, GB-4).
 // The words of a prompt pick what it plays: bonjour (or anything else) — a reply; commande — `cargo test`, asking its
 // permission; plan — its plan (`sessionUpdate: plan`) then a reply; mode — the mode it is in; effort — its model and
 // its effort; serveurs — the MCP servers its session was given (no token).
@@ -126,15 +129,19 @@ if (argv[0] === 'models') {
 }
 
 if (argv[0] === 'login') {
-  if (argv.includes('--device-auth')) {
-    console.log('Open https://accounts.x.ai/device and type the code: FAKE-1234');
-    fs.mkdirSync(home, { recursive: true });
-    fs.writeFileSync(authFile, JSON.stringify({ kind: 'device', user: 'faux@example.com' }));
-    console.log('Signed in as faux@example.com');
-    process.exit(0);
-  }
-  console.error('the fake signs in with --device-auth alone');
-  process.exit(2);
+  const device = argv.includes('--device-auth');
+  console.log(device ? 'Open https://accounts.x.ai/device and type the code: FAKE-1234' : 'Opening https://accounts.x.ai in your browser…');
+  fs.mkdirSync(home, { recursive: true });
+  fs.writeFileSync(authFile, JSON.stringify({ kind: device ? 'device' : 'browser', user: 'faux@example.com' }));
+  fs.appendFileSync(path.join(home, 'fake-logins.jsonl'), JSON.stringify({ argv, grokHome: process.env.GROK_HOME ?? null }) + '\n');
+  console.log('Signed in as faux@example.com');
+  process.exit(0);
+}
+
+if (argv[0] === 'logout') {
+  fs.rmSync(authFile, { force: true });
+  console.log('Signed out');
+  process.exit(0);
 }
 
 const single = argv.indexOf('-p') >= 0 ? argv.indexOf('-p') : argv.indexOf('--single');
@@ -165,6 +172,9 @@ if (single >= 0) {
   process.stdin.on('end', () => answer(input));
 } else if (argv[0] === 'acp' || (argv[0] === 'agent' && argv[1] === 'stdio')) {
   acp();
+} else if (argv.length === 0 || argv[0].startsWith('-')) {
+  const { tui } = await import('./fake-grok-tui.mjs');
+  await tui(argv, home);
 } else {
   console.error(`fake grok: unknown command ${argv.join(' ')}`);
   process.exit(2);

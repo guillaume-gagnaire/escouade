@@ -1,5 +1,7 @@
 use super::*;
-use escouade_plugin_protocol::engine::{OneShotOutput, OneShotParams};
+use escouade_plugin_protocol::engine::{
+    AccountLines, AccountRead, OneShotOutput, OneShotParams, TerminalLaunch, TerminalParams,
+};
 use serde_json::json;
 
 fn params(weight: &str, model: &str) -> OneShotParams {
@@ -186,6 +188,217 @@ fn what_is_not_its_own_goes_to_the_acp_client_and_what_neither_knows_is_refused(
     assert_eq!(launch["args"].as_array().unwrap().last().unwrap(), "-p");
     let e = handle("nothing/here", json!({})).unwrap_err();
     assert_eq!(e.code, escouade_plugin_protocol::code::METHOD_NOT_FOUND);
+}
+
+fn view(over: impl FnOnce(&mut TerminalParams)) -> TerminalParams {
+    let mut p = TerminalParams {
+        agent: "tui-a1".into(),
+        cwd: "/x/repo".into(),
+        hook_url: "http://127.0.0.1:4120/hook".into(),
+        hook_token_var: "ESCOUADE_HOOK_TOKEN".into(),
+        hook_url_var: "ESCOUADE_HOOK_URL".into(),
+        home: Some("/h/comptes/grok-pro".into()),
+        private_file: "/data/tui/a1.json".into(),
+        model: "grok-build".into(),
+        effort: "high".into(),
+        mode: "default".into(),
+        session: Some("0b6f0c0e-1111-4222-8333-444455556666".into()),
+        ..TerminalParams::default()
+    };
+    over(&mut p);
+    p
+}
+
+fn pair(a: &[String], k: &str) -> Option<String> {
+    a.windows(2).find(|w| w[0] == k).map(|w| w[1].clone())
+}
+
+#[test]
+fn its_interface_resumes_the_agents_session_in_its_grok_home_never_trusting_the_folder() {
+    let t = terminal::launch(&view(|_| {}));
+    let l = &t.launch;
+    assert_eq!(
+        pair(&l.args, "--resume").as_deref(),
+        Some("0b6f0c0e-1111-4222-8333-444455556666")
+    );
+    assert!(l.args.iter().any(|a| a == "--no-auto-update"));
+    assert_eq!(pair(&l.args, "-m").as_deref(), Some("grok-build"));
+    assert_eq!(pair(&l.args, "--effort").as_deref(), Some("high"));
+    assert!(
+        !l.args
+            .iter()
+            .any(|a| a == "--trust" || a.starts_with("--trust=")),
+        "{:?}",
+        l.args
+    );
+    let env = |k: &str| l.env.iter().rfind(|v| v.name == k).map(|v| v.value.clone());
+    assert_eq!(env("GROK_HOME").as_deref(), Some("/h/comptes/grok-pro"));
+    assert_eq!(
+        env("ESCOUADE_HOOK_URL").as_deref(),
+        Some("http://127.0.0.1:4120/hook")
+    );
+    assert_eq!(env("GROK_DISABLE_AUTOUPDATER").as_deref(), Some("1"));
+    assert_eq!(env("GROK_CLAUDE_HOOKS_ENABLED").as_deref(), Some("0"));
+    // Nothing of a read-only discussion is held by its interface: never said held.
+    assert!(
+        !terminal::launch(&view(|p| p.read_only = true))
+            .launch
+            .read_only
+    );
+    // A new agent: a session under the id Escouade gives it.
+    let new = terminal::launch(&view(|p| {
+        p.session = None;
+        p.new_session = Some("n-1".into());
+    }));
+    assert_eq!(
+        pair(&new.launch.args, "--session-id").as_deref(),
+        Some("n-1")
+    );
+    assert!(!new.launch.args.iter().any(|a| a == "--resume"));
+}
+
+#[test]
+fn its_hooks_are_http_hooks_to_escouade_written_in_its_grok_home_alone_with_the_tokens_variable() {
+    let t = terminal::launch(&view(|_| {}));
+    assert_eq!(t.launch.files.len(), 1);
+    let file = &t.launch.files[0];
+    assert_eq!(file.path, "/h/comptes/grok-pro/hooks/escouade.json");
+    assert!(!file.path.starts_with("/x/repo"), "never in the project");
+    let doc: serde_json::Value = serde_json::from_str(&file.text).unwrap();
+    for event in terminal::EVENTS {
+        let hook = &doc["hooks"][event][0]["hooks"][0];
+        assert_eq!(hook["type"], "http", "{event}");
+        assert_eq!(
+            hook["url"],
+            format!("http://127.0.0.1:4120/hook?event={event}")
+        );
+        assert_eq!(
+            hook["headers"]["Authorization"],
+            "Bearer ${ESCOUADE_HOOK_TOKEN}"
+        );
+        assert_eq!(hook["allowedEnvVars"], json!(["ESCOUADE_HOOK_TOKEN"]));
+    }
+    // Under Windows, with its separators.
+    let win = terminal::launch(&view(|p| p.home = Some(r"C:\Users\ada\.grok".into())));
+    assert_eq!(
+        win.launch.files[0].path,
+        r"C:\Users\ada\.grok\hooks\escouade.json"
+    );
+    // Without its GROK_HOME, no file is written anywhere.
+    assert!(terminal::launch(&view(|p| p.home = None))
+        .launch
+        .files
+        .is_empty());
+}
+
+#[test]
+fn its_modes_and_its_instructions_go_by_its_options_and_a_model_that_is_an_option_is_left_out() {
+    let mode = |m: &str| terminal::launch(&view(|p| p.mode = m.into())).launch.args;
+    assert!(mode("plan").iter().any(|a| a == "--plan"));
+    assert_eq!(
+        pair(&mode("acceptEdits"), "--permission-mode").as_deref(),
+        Some("acceptEdits")
+    );
+    assert!(mode("bypassPermissions")
+        .iter()
+        .any(|a| a == "--always-approve"));
+    assert!(!mode("default")
+        .iter()
+        .any(|a| a == "--always-approve" || a == "--plan"));
+    let odd = terminal::launch(&view(|p| p.model = "--always-approve".into()))
+        .launch
+        .args;
+    assert!(!odd.iter().any(|a| a == "--always-approve"), "{odd:?}");
+    let rules = terminal::launch(&view(|p| {
+        p.append_prompt = Some("Ticket ESC-1\nfais ça".into())
+    }))
+    .launch
+    .args;
+    assert_eq!(
+        pair(&rules, "--rules").as_deref(),
+        Some("Ticket ESC-1 fais ça")
+    );
+    // Escouade's server goes to its agents by ACP: its interface says it goes without.
+    let granted = terminal::launch(&view(|p| {
+        p.escouade = Some(escouade_plugin_protocol::engine::Grant {
+            url: "http://127.0.0.1:4121/mcp".into(),
+            token: "tok".into(),
+        });
+        p.lang = "fr".into();
+    }));
+    assert!(granted.warn.as_deref().unwrap().contains("serveur MCP"));
+    assert!(!granted
+        .launch
+        .args
+        .iter()
+        .chain(granted.launch.files.iter().map(|f| &f.text))
+        .any(|a| a.contains("tok")));
+}
+
+#[test]
+fn the_models_of_an_account_are_what_grok_models_lists() {
+    let step = account::read(&AccountRead {
+        read: "models".into(),
+        ..AccountRead::default()
+    });
+    assert_eq!(
+        step.launch.as_ref().unwrap().args,
+        ["models", "--no-auto-update"]
+    );
+    assert!(account::read(&AccountRead {
+        read: "quota".into(),
+        ..AccountRead::default()
+    })
+    .error
+    .is_some());
+    let lines =
+        |lines: &[&str], ended: bool, code: Option<i32>, state: serde_json::Value| AccountLines {
+            read: "models".into(),
+            state,
+            lines: lines.iter().map(|l| l.to_string()).collect(),
+            ended,
+            code,
+        };
+    let more = account::lines(&lines(
+        &["Available models:", "grok-4.3-fast"],
+        false,
+        None,
+        json!({ "listed": "" }),
+    ));
+    assert!(more.done.is_none());
+    let done = account::lines(&lines(
+        &["  grok-build (default)", "grok-4.3-fast"],
+        true,
+        Some(0),
+        more.state,
+    ));
+    let models = done.done.unwrap();
+    let ids: Vec<&str> = models
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|m| m["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(ids, ["grok-4.3-fast", "grok-build"]);
+    assert_eq!(models[1]["default"], true);
+    assert_eq!(models[0]["efforts"], json!(["low", "medium", "high"]));
+    // Failed, or none listed: none.
+    assert!(
+        account::lines(&lines(&["Error: not signed in"], true, Some(1), json!({})))
+            .done
+            .unwrap()
+            .is_null()
+    );
+    // By the handler.
+    let mut handle = handler();
+    let read = handle(method::ACCOUNT_READ, json!({ "read": "models" })).unwrap();
+    assert_eq!(read["launch"]["args"][0], "models");
+    let launch = handle(
+        method::TERMINAL_LAUNCH,
+        serde_json::to_value(view(|_| {})).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(launch["args"][0], "--resume");
 }
 
 /// The params of an agent's launch, fenced by `fence`, its account in `home`.
@@ -387,4 +600,55 @@ fn a_fenced_path_that_reads_as_a_glob_is_denied_whatever_grok_makes_of_it() {
             "/q/**"
         ]
     );
+}
+
+#[test]
+fn its_interface_in_a_private_project_runs_in_the_same_sandbox_and_is_refused_under_windows() {
+    let home = "/home/u/.escouade/comptes/grok-1";
+    let fence = ["/home/u/prive"];
+    let p = view(|p| {
+        p.cwd = "/home/u/projet".into();
+        p.home = Some(home.into());
+        p.fence = fence.iter().map(|f| f.to_string()).collect();
+        p.lang = "fr".into();
+    });
+    let v = handler()(method::TERMINAL_LAUNCH, serde_json::to_value(&p).unwrap()).unwrap();
+    let t: TerminalLaunch = serde_json::from_value(v).unwrap();
+    let name = sandbox::profile_name(&fence.map(String::from), None);
+    assert_eq!(
+        pair(&t.launch.args, "--sandbox").as_deref(),
+        Some(name.as_str())
+    );
+    assert!(t.launch.fence_applied && !t.launch.fence_by_client);
+    let paths: Vec<&str> = t.launch.files.iter().map(|f| f.path.as_str()).collect();
+    assert_eq!(
+        paths,
+        [
+            format!("{home}/hooks/escouade.json"),
+            format!("{home}/sandbox.toml")
+        ]
+    );
+    assert!(t.launch.files[1]
+        .text
+        .contains(&format!("[profiles.{name}]")));
+    // Under Windows: refused, as its process is.
+    let p = view(|p| {
+        p.cwd = r"C:\Users\u\projet".into();
+        p.home = Some(r"C:\Users\u\.escouade\grok-1".into());
+        p.fence = vec!["C:/Users/u/prive".into()];
+        p.lang = "en".into();
+    });
+    let e = handler()(method::TERMINAL_LAUNCH, serde_json::to_value(&p).unwrap()).unwrap_err();
+    assert_eq!(e.message, sandbox::refused_on_windows("en"));
+    // Not fenced: no sandbox.
+    let v = handler()(
+        method::TERMINAL_LAUNCH,
+        serde_json::to_value(view(|_| {})).unwrap(),
+    )
+    .unwrap();
+    assert!(!v["args"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|a| a == "--sandbox"));
 }

@@ -50,6 +50,15 @@ pub trait TerminalView: Send + Sync {
     /// beside the files of its own its plugin wrote next to its private file `private_file` (which the core takes away
     /// itself). Nothing, unless its harness keeps something there.
     fn forget(&self, _private_file: &Path, _config_dir: &Path) {}
+    /// Its interface's home is its account's folder (`TerminalParams::home`), where its plugin writes its files (Grok
+    /// Build's `GROK_HOME`, its sessions and its sign-in there, GB-4). False: the agent's own home, when its harness
+    /// gives each agent one (`Engine::agent_home_var`).
+    fn home_is_account(&self) -> bool {
+        false
+    }
+    /// Its interface is over, its account's folder `config_dir`: what it left there for it alone taken away (Grok
+    /// Build's hooks). Nothing, by default.
+    fn ended(&self, _config_dir: &Path) {}
     /// Its interface cannot copy a session itself: the copy is made before it starts, by its plugin (`account/read`
     /// of `fork`, its answer `{ "session": <the copy's id> }`), and resumed then. False: it copies one itself.
     fn copies_first(&self) -> bool {

@@ -26,6 +26,8 @@ export default defineZone('accounts', {
       '{harness} only gives Escouade the tokens of its turns: its quota (by group of models, weekly) is read by /usage in its interface, and {site} says what each plan includes. A limit reached stops the turn on a card that says so; the agent tries again by itself an hour later, or moves to another account as your settings say.',
     usageHintGemini:
       '{harness} only gives Escouade the tokens of its turns: its usage is read by /stats in its interface, and {site} shows it for an API key. A limit reached stops the turn on a card that says so; the agent tries again by itself when Gemini says (an hour later for its daily quota), or moves to another account as your settings say.',
+    usageHintGrok:
+      '{harness} gives Escouade no usage: {site} shows it, a subscription’s as an API key’s. A limit reached stops the turn on a card that says so.',
     usageHintCost:
       '{harness} gives Escouade what each turn costs, no quota: {site} shows the account’s usage and bill. A rate limit stops the turn on a card that says so, and the agent goes on by itself a minute later.',
     remove: 'Remove',
@@ -172,6 +174,23 @@ export default defineZone('accounts', {
       googleHint: 'gemini signs in to it in a terminal, just after',
       apiKey: 'API key',
       apiKeyHint: 'A Gemini API key, from aistudio.google.com',
+    },
+    grok: {
+      nothingToShare:
+        'Nothing to share: each Grok Build account has a GROK_HOME of its own, where grok keeps its sign-in and its sessions.',
+      neverShared:
+        'This account’s sign-in stays in its folder (its GROK_HOME), where grok login writes it: Escouade never reads it. ~/.grok isn’t touched.',
+      signInHint:
+        'Sign in in the terminal below: grok login opens your browser on your xAI account (on a server, a code to type elsewhere). Escouade never sees your credentials.',
+      newHintKey: 'A sign-in made by grok login in a terminal, or an xAI API key kept in the system keychain.',
+      keyPlaceholder: 'An xai-… key, from console.x.ai, API Keys',
+      keyHint:
+        'Kept in the system keychain, given to this account’s agents by XAI_API_KEY, never written in a file nor on a command line. Their turns go to that key’s xAI API.',
+      way: 'Sign-in',
+      signIn: 'xAI account',
+      signInWayHint: 'grok login signs in to it in a terminal, just after',
+      apiKey: 'API key',
+      apiKeyHint: 'An xAI API key (xai-…), from console.x.ai',
     },
     vibe: {
       nothingToShare: 'Nothing to share: each Vibe agent has a VIBE_HOME of its own, where “For this agent” keeps its rules and sessions.',

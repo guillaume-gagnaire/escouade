@@ -825,7 +825,7 @@ export interface IssuePage {
 }
 
 /** The harnesses written into the app: Claude Code, Codex, Copilot CLI, Cursor CLI, OpenCode, Mistral Vibe, Antigravity CLI, Gemini CLI. */
-export type KnownEngineId = 'claude' | 'codex' | 'copilot' | 'cursor' | 'opencode' | 'vibe' | 'agy' | 'gemini';
+export type KnownEngineId = 'claude' | 'codex' | 'copilot' | 'cursor' | 'opencode' | 'vibe' | 'agy' | 'gemini' | 'grok';
 
 /**
  * A harness that runs agents (« Harness » in the interface): an open id (INT-3), one of the app's or another the data names

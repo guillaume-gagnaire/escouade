@@ -2044,7 +2044,9 @@ impl Core {
             ));
         }
         let key = key.trim();
-        let malformed = key.len() < 16 || key.chars().any(char::is_whitespace);
+        let malformed = key.len() < 16
+            || key.chars().any(char::is_whitespace)
+            || !engine::by_id(account.engine).key_fits(key);
         if malformed {
             bail!(engine::by_id(account.engine).key_malformed());
         }
@@ -2744,12 +2746,14 @@ impl Core {
         })?;
         // A harness of a third party: its command agreed to first, as before its first agent (SEC-01, ESC-589).
         self.check_harness_consent(engine::by_id(account.engine), &program)?;
-        // Its own command of sign-in (`codex login`), else the program itself (Claude Code asks).
-        let args: Vec<String> = store(account.engine)
-            .login
-            .iter()
-            .map(|a| a.to_string())
-            .collect();
+        // Its own command of sign-in (`codex login`), else the program itself (Claude Code asks); on a server, the one
+        // that signs in with no browser here when it has one (Grok Build's `login --device-auth`, GB-4).
+        let device = engine::by_id(account.engine).device_login_args();
+        let login = match self.is_server() && !device.is_empty() {
+            true => device,
+            false => store(account.engine).login,
+        };
+        let args: Vec<String> = login.iter().map(|a| a.to_string()).collect();
         let info = TermInfo {
             id: crate::model::new_id(),
             // No project's: the window lists it nowhere.

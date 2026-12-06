@@ -12,8 +12,9 @@ pub const BYPASS: &str = "bypassPermissions";
 
 /// The arguments that open the mode of no question to a harness's process: removed from a launch when the setting is
 /// off, whoever wrote them (also as `--x=y`). Claude Code's two, Codex's, Copilot's `--allow-all` family, Cursor's
-/// `--force` (« Run Everything ») and the `--yolo` of Gemini and of the harnesses that follow it (Antigravity).
-pub const BYPASS_ARGS: [&str; 9] = [
+/// `--force` (« Run Everything »), Grok Build's `--always-approve` and the `--yolo` of Gemini and of the harnesses that
+/// follow it (Antigravity).
+pub const BYPASS_ARGS: [&str; 10] = [
     "--allow-dangerously-skip-permissions",
     "--dangerously-skip-permissions",
     "--dangerously-bypass-approvals-and-sandbox",
@@ -23,6 +24,7 @@ pub const BYPASS_ARGS: [&str; 9] = [
     "--allow-all-urls",
     "--yolo",
     "--force",
+    "--always-approve",
 ];
 
 /// The options that open it by their value (`--option value`, `--option=value`): Gemini's `yolo`, Vibe's

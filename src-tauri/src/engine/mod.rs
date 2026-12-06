@@ -15,6 +15,7 @@ pub(crate) mod codex;
 pub(crate) mod copilot;
 pub(crate) mod cursor;
 pub(crate) mod gemini;
+pub(crate) mod grok;
 pub use escouade_engines::mcp;
 pub mod oneshot;
 pub(crate) mod opencode;
@@ -735,6 +736,11 @@ pub trait Engine: Send + Sync {
             "That isn’t a {harness} API key: copy it whole."
         )
     }
+    /// Whether `key` (trimmed) has the form of one of its keys, beyond the length every key has (Grok Build's `xai-`,
+    /// GB-4). Any, by default.
+    fn key_fits(&self, _key: &str) -> bool {
+        true
+    }
     /// Whether `account` is signed in, as whom, and its folder. Not signed in by default.
     fn account_status<'a>(
         &'a self,
@@ -768,6 +774,12 @@ pub trait Engine: Send + Sync {
     /// The name of the terminal of « Se connecter… ».
     fn login_shell(&self) -> String {
         self.name().to_lowercase()
+    }
+    /// The arguments of « Se connecter… » on a server (`escouade-server`: no browser on its machine), when they are not
+    /// those of a computer (`Store::login`): Grok Build's `login --device-auth`, a code to type elsewhere (GB-4). None:
+    /// the same.
+    fn device_login_args(&self) -> &'static [&'static str] {
+        &[]
     }
     /// What « Se connecter… » sets before its terminal starts, in the folder of `account` and in
     /// `env` (Gemini CLI: its interface straight to the Google sign-in, the home folder trusted).

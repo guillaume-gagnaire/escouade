@@ -6,7 +6,7 @@ This page says what the plugin does on your machine, and what it cannot do.
 
 Nothing. The plugin is a WASM module Escouade runs in its host: it has no process, no command, no network. Its manifest declares no permission of network, and only asks to read three folders (see “What it reads”).
 
-Escouade’s core finds `grok` and launches `grok agent stdio --no-auto-update`, with your rights: that is what the installation window shows. The plugin describes the launch, and the core checks that description before launching anything: Escouade’s token never in the arguments, each variable set declared by the manifest. A description that does not hold is refused and the agent does not start.
+Escouade’s core finds `grok` and launches `grok agent stdio --no-auto-update`, with your rights: that is what the installation window shows. When you ask for them, it also launches `grok`’s interface (Grok Build’s view), an account’s `grok login` and `grok models`. The plugin describes the launch, and the core checks that description before launching anything: Escouade’s token never in the arguments, each variable set declared by the manifest. A description that does not hold is refused and the agent does not start.
 
 ## The variables it declares
 
@@ -21,9 +21,13 @@ Its manifest names the variables its launches set (`permissions.env`), and no ot
 | `GROK_CLAUDE_HOOKS_ENABLED`, `GROK_CURSOR_HOOKS_ENABLED` | `0` | an Escouade hook written for Claude Code does not run twice |
 | `GROK_SANDBOX` | (not set) | the sandbox of private projects goes by `--sandbox` |
 
+## The file it has written
+
+For Grok Build’s view, the plugin describes one file: `hooks/escouade.json`, in the `GROK_HOME` of the agent’s account (and, in a private project, the profile of `sandbox.toml`, as for its process: see Private projects). The core refuses any file out of that folder, writes it when the view starts and takes it away when it ends. It holds only Escouade’s local address and the name of the token’s variable, never the token.
+
 ## What it reads
 
-What Escouade passes it: the ACP messages Grok writes, and the output of `grok -p` for a written text. Grok reads and writes its files itself (`"fs": false`).
+What Escouade passes it: the ACP messages Grok writes, what the hooks of Grok Build’s view post, the list of `grok models`, and the output of `grok -p` for a written text. Grok reads and writes its files itself (`"fs": false`).
 
 For the fence of a private project only, it reads three files, read-only (`permissions.files`):
 

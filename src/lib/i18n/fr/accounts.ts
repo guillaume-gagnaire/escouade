@@ -34,6 +34,9 @@ export default {
     /** Gemini CLI (ESC-275): its tokens told, its usage in its interface alone (/stats), its page for a key. */
     usageHintGemini:
       '{harness} ne donne à Escouade que les jetons de ses tours : son usage se lit par /stats dans son interface, et {site} le montre pour une clé d’API. Une limite atteinte arrête le tour sur une carte qui le dit ; l’agent réessaie seul quand Gemini le dit (une heure plus tard pour son quota du jour), ou passe sur un autre compte selon tes réglages.',
+    /** Grok Build (GB-4): no gauge, its page on grok.com, a subscription's as a key's. */
+    usageHintGrok:
+      '{harness} ne donne pas son usage à Escouade : {site} le montre, celui d’un abonnement comme celui d’une clé d’API. Une limite atteinte arrête le tour sur une carte qui le dit.',
     /** Mistral Vibe (ESC-267): its cost told, its quota not. */
     usageHintCost:
       '{harness} donne à Escouade le coût de chaque tour, pas de quota : {site} montre l’usage et la facture du compte. Une limite de débit arrête le tour sur une carte qui le dit, et l’agent reprend seul une minute plus tard.',
@@ -201,6 +204,23 @@ export default {
       googleHint: 'gemini s’y connecte dans un terminal, juste après',
       apiKey: 'Clé d’API',
       apiKeyHint: 'Une clé d’API Gemini, d’aistudio.google.com',
+    },
+    /** Grok Build (GB-4): a GROK_HOME per account, signed in by grok login there, or its xAI API key. */
+    grok: {
+      nothingToShare: 'Rien à partager : chaque compte Grok Build a son propre GROK_HOME, où grok garde sa connexion et ses sessions.',
+      neverShared:
+        'La connexion de ce compte reste dans son dossier (son GROK_HOME), où grok login l’écrit : Escouade ne la lit jamais. ~/.grok n’est pas touché.',
+      signInHint:
+        'Connecte-toi dans le terminal ci-dessous : grok login ouvre ton navigateur sur ton compte xAI (sur un serveur, un code à taper ailleurs). Escouade ne voit jamais tes identifiants.',
+      newHintKey: 'Une connexion faite par grok login dans un terminal, ou une clé d’API xAI gardée dans le trousseau du système.',
+      keyPlaceholder: 'Une clé xai-…, sur console.x.ai, API Keys',
+      keyHint:
+        'Gardée dans le trousseau du système, donnée aux agents de ce compte par XAI_API_KEY, jamais écrite dans un fichier ni sur une ligne de commande. Leurs tours vont à l’API xAI de cette clé.',
+      way: 'Connexion',
+      signIn: 'Compte xAI',
+      signInWayHint: 'grok login s’y connecte dans un terminal, juste après',
+      apiKey: 'Clé d’API',
+      apiKeyHint: 'Une clé d’API xAI (xai-…), de console.x.ai',
     },
     /** Mistral Vibe (ESC-267): the machine's account is the key of vibe --setup, a new one its API key. */
     vibe: {

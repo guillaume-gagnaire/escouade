@@ -25,9 +25,11 @@ Aucun compte n’existe au départ : un agent ne démarre que sur un compte que 
 
 1. Ouvre Réglages › Comptes et harness, puis clique sur **Ajouter un compte…** et choisis le harness « Grok Build ».
 2. Choisis :
-   - **Un dossier connecté** : chaque compte a son dossier (`GROK_HOME`), où `grok` garde sa connexion, ses sessions et sa configuration. Connecte-le une fois dans un terminal : `GROK_HOME=<dossier> grok login` (ou `grok login --device-auth` sur une machine sans navigateur).
-   - **Une clé d’API xAI** (`xai-…`), collée dans le formulaire.
-3. Dans la fiche du compte, règle le modèle, l’effort et le mode des nouveaux agents.
+   - **Le compte de la machine** : `~/.grok` (ou le `GROK_HOME` de ton environnement), tel que `grok` l’a déjà.
+   - **Un nouveau compte**, avec son propre dossier (`GROK_HOME`), où `grok` garde sa connexion, ses sessions et sa configuration. Sa **Connexion** est au choix :
+     - **Compte xAI** : « Créer et se connecter » ouvre un terminal dans la fenêtre, où `grok login` tourne dans le dossier du compte et ouvre ton navigateur. Sur un serveur Escouade, c’est `grok login --device-auth` : un code à taper sur un autre appareil. Escouade ne voit jamais tes identifiants.
+     - **Clé d’API** : une clé xAI (`xai-…`, sur console.x.ai, API Keys), collée dans le formulaire.
+3. Dans la fiche du compte, règle le modèle, l’effort et le mode des nouveaux agents. **Se reconnecter…** relance `grok login` dans son dossier ; **Changer la clé…** redonne la clé d’un compte par clé.
 
 Au lancement, Escouade dit à `grok` comment se connecter (`authenticate`) : par la clé pour un compte par clé, par la connexion gardée dans son dossier sinon. Si aucune ne va, l’agent dit « Connecte ce compte ».
 
@@ -37,4 +39,4 @@ Au lancement, Escouade dit à `grok` comment se connecter (`authenticate`) : par
 - **La clé d’API** d’un compte est gardée dans le trousseau du système, et donnée à ses agents par `XAI_API_KEY` : jamais dans un fichier ni sur une ligne de commande. Le plugin ne la voit jamais ; il sait seulement que le compte passe par une clé.
 - **La connexion d’un dossier** reste celle de `grok` (`auth.json` de son `GROK_HOME`). Escouade ne la lit pas.
 
-Grok ne dit pas son usage à une machine : il se lit sur grok.com (Usage).
+Grok ne dit pas son usage à une machine : la fiche du compte n’a pas de jauge, mais un bouton **Usage sur grok.com** qui ouvre grok.com/dashboard/usage (celui d’un abonnement comme celui d’une clé d’API).

@@ -16,13 +16,15 @@ It is for whoever has a Grok Build account or an xAI API key.
 - It turns off what `grok` takes from other tools: the MCP servers and hooks of Claude Code and Cursor, and its own update.
 - It receives the token of Escouade’s MCP server for each agent, to give it to Grok’s session, never in the arguments.
 - It has texts written (an agent’s name, a commit message…) by `grok -p`, with no tool that writes.
+- It describes Grok Build’s view: `grok`’s interface resuming the agent’s session, followed by HTTP hooks written in the account’s `GROK_HOME`, never in the project.
+- It reads an account’s models by `grok models`.
 
 Grok reads and writes files itself, without going through Escouade: what it does not ask, Escouade cannot prevent. In a private project, on macOS and Linux, its own sandbox holds the fence (a profile of Escouade’s, `--sandbox`); on Windows, where it has none, a Grok agent does not start there.
 
 ## The tabs
 
 - **Install**: Grok Build, the plugin, an account.
-- **Use**: the modes, the effort, the written texts.
+- **Use**: the modes, the effort, Grok Build’s view, the written texts.
 - **Permissions**: what the plugin reads, receives and decides.
 - **Troubleshooting**: the messages and what to do.
 - **Develop**: the folder, the fake `grok`, the tests.

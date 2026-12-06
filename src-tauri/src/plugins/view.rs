@@ -36,6 +36,8 @@ pub fn plugin_of(engine: EngineId) -> Option<&'static str> {
         EngineId::VIBE => super::builtin::MISTRAL,
         EngineId::AGY => super::builtin::ANTIGRAVITY,
         EngineId::GEMINI => super::builtin::GEMINI,
+        // Grok Build, a harness its own plugin describes and serves (GB-4).
+        e if e.as_str() == crate::engine::grok::ID => super::builtin::GROK,
         _ => return None,
     })
 }
@@ -162,7 +164,7 @@ pub(crate) fn has_thread(plugin: &str) -> bool {
 
 /// The instance of the views of `plugin`, when it is there and on.
 fn started(plugin: &str) -> Result<Instance, String> {
-    let Some(engine) = plugged(plugin) else {
+    let Some(engine) = plugged(plugin).or_else(|| super::harness::served_by(plugin)) else {
         #[cfg(test)]
         return module_of_the_tests(plugin);
         #[cfg(not(test))]

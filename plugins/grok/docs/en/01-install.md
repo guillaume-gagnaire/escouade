@@ -25,9 +25,11 @@ No account exists at first: an agent starts only on an account you added.
 
 1. Open Settings › Accounts and harnesses, then click **Add an account…** and choose the harness “Grok Build”.
 2. Choose:
-   - **A signed-in folder**: each account has its folder (`GROK_HOME`), where `grok` keeps its sign-in, its sessions and its configuration. Sign it in once in a terminal: `GROK_HOME=<folder> grok login` (or `grok login --device-auth` on a machine with no browser).
-   - **An xAI API key** (`xai-…`), pasted in the form.
-3. In the account’s card, set the model, the effort and the mode of new agents.
+   - **The machine’s account**: `~/.grok` (or the `GROK_HOME` of your environment), as `grok` already has it.
+   - **A new account**, with a folder of its own (`GROK_HOME`), where `grok` keeps its sign-in, its sessions and its configuration. Its **Sign-in** is your choice:
+     - **xAI account**: “Create and sign in” opens a terminal in the window, where `grok login` runs in the account’s folder and opens your browser. On an Escouade server it is `grok login --device-auth`: a code to type on another device. Escouade never sees your credentials.
+     - **API key**: an xAI key (`xai-…`, from console.x.ai, API Keys), pasted in the form.
+3. In the account’s card, set the model, the effort and the mode of new agents. **Sign in again…** runs `grok login` in its folder again; **Change the key…** gives an account by key its key again.
 
 At launch, Escouade tells `grok` how to sign in (`authenticate`): by the key for an account by key, by the sign-in kept in its folder otherwise. If neither fits, the agent says “Connect this account”.
 
@@ -37,4 +39,4 @@ At launch, Escouade tells `grok` how to sign in (`authenticate`): by the key for
 - **The API key** of an account is kept in the system’s keychain, and given to its agents by `XAI_API_KEY`: never in a file nor on a command line. The plugin never sees it; it only knows that the account goes by a key.
 - **The sign-in of a folder** stays `grok`’s (`auth.json` of its `GROK_HOME`). Escouade does not read it.
 
-Grok tells its usage to no machine: it is read on grok.com (Usage).
+Grok tells its usage to no machine: the account’s card has no gauge, but a button **Usage on grok.com** that opens grok.com/dashboard/usage (a subscription’s as an API key’s).

@@ -178,6 +178,8 @@ mod gitfail_tests;
 mod glance;
 #[cfg(test)]
 mod glance_tests;
+#[cfg(test)]
+mod grok_tui_tests;
 mod handover;
 mod harness_scope;
 #[cfg(test)]

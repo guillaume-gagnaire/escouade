@@ -195,12 +195,18 @@ pub fn repository_git(cwd: &str) -> Option<String> {
 /// The launch `launch` of the client, for the agent of `p` fenced: its profile written under its `GROK_HOME` (`home`),
 /// `--sandbox <profile>` on its command line. The core then finds every path of the fence in the file it writes
 /// (`fence_applied`, `check_launch`).
-pub fn fenced(mut launch: Launch, p: &LaunchParams, home: &str) -> Launch {
-    let git = repository_git(&p.cwd);
-    let name = profile_name(&p.fence, git.as_deref());
+pub fn fenced(launch: Launch, p: &LaunchParams, home: &str) -> Launch {
+    fence_launch(launch, &p.fence, &p.cwd, home)
+}
+
+/// `fenced` for any launch of `grok`, its interface's too (GB-4): the agent in `cwd` fenced from `fence`, its profile
+/// under `home`.
+pub fn fence_launch(mut launch: Launch, fence: &[String], cwd: &str, home: &str) -> Launch {
+    let git = repository_git(cwd);
+    let name = profile_name(fence, git.as_deref());
     let path = format!("{}/{FILE}", home.trim_end_matches(['/', '\\']));
     let existing = escouade_plugin_protocol::turn::read_file(Path::new(&path)).unwrap_or_default();
-    let text = merged(&existing, &name, &section(&name, &p.fence, git.as_deref()));
+    let text = merged(&existing, &name, &section(&name, fence, git.as_deref()));
     launch.args.push("--sandbox".into());
     launch.args.push(name);
     launch.files.push(FileToWrite { path, text });

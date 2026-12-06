@@ -20,6 +20,7 @@ import {
   CURSOR_ENGINE,
   CLAUDE_ENGINE,
   GEMINI_ENGINE,
+  GROK_ENGINE,
   VIBE_ENGINE,
   fakeBackend,
   project,
@@ -364,6 +365,64 @@ describe('AccountsTab', () => {
       .getAllByRole('listitem', { name: 'Principal' })
       .find((l) => within(l).queryByText('Usage sur aistudio.google.com'))!;
     expect(within(main).queryByRole('button', { name: /Se connecter|Se reconnecter|Changer la clé/ })).not.toBeInTheDocument();
+  });
+
+  it('links a Grok Build account to its usage on grok.com, signs one in again in its folder and gives another its key (GB-4)', async () => {
+    const MAIN: Account = { id: 'principal-grok', name: 'Principal', engine: 'grok', configDir: '', claudePath: '', active: true };
+    const PERSO: Account = {
+      id: 'grok-perso',
+      name: 'Perso',
+      engine: 'grok',
+      configDir: '/home/ada/grok/perso',
+      claudePath: '',
+      active: true,
+    };
+    const CLE: Account = { ...PERSO, id: 'grok-cle', name: 'Clé', configDir: '/home/ada/grok/cle', apiKey: true };
+    const NEUF: Account = { ...PERSO, id: 'grok-neuf', name: 'Neuf', configDir: '/home/ada/grok/neuf' };
+    app.engines = [CLAUDE_ENGINE, GROK_ENGINE];
+    app.settings = { ...SETTINGS, accounts: [PRINCIPAL, MAIN, PERSO, CLE, NEUF] };
+    opened.length = 0;
+    backend({
+      account_status: (a: { id: string }) =>
+        a.id === 'grok-cle'
+          ? { connected: true, email: 'clé …wxyz', dir: CLE.configDir, stamp: null }
+          : a.id === 'grok-perso'
+            ? { connected: true, email: null, dir: PERSO.configDir, stamp: 't' }
+            : a.id === 'grok-neuf'
+              ? { connected: false, email: null, dir: NEUF.configDir, stamp: null }
+              : a.id === 'principal-grok'
+                ? { connected: true, email: null, dir: '/home/ada/.grok', stamp: 't' }
+                : status()(a),
+    });
+    render(SettingsModal, { page: 'accounts' });
+    // Every account's status read first.
+    const neuf = screen.getAllByRole('listitem', { name: 'Neuf' })[0];
+    const signIn = await within(neuf).findByRole('button', { name: 'Se connecter…' });
+    // Its key: its end shown, no gauge, its usage on grok.com.
+    const cle = screen.getAllByRole('listitem', { name: 'Clé' })[0];
+    expect(await within(cle).findByText('Connecté · clé …wxyz')).toBeInTheDocument();
+    expect(within(cle).queryByRole('textbox', { name: 'Budget par jour ($)' })).not.toBeInTheDocument();
+    expect(within(cle).queryByRole('meter')).not.toBeInTheDocument();
+    const usage = within(cle).getByRole('button', { name: 'Usage sur grok.com' });
+    expect(usage.dataset.tip).toMatch(
+      /^Grok Build ne donne pas son usage à Escouade : grok\.com le montre, celui d’un abonnement comme celui d’une clé d’API\./,
+    );
+    await userEvent.click(usage);
+    await waitFor(() => expect(opened).toEqual(['https://grok.com/dashboard/usage']));
+    await userEvent.click(within(cle).getByRole('button', { name: 'Changer la clé…' }));
+    expect(app.modal).toEqual({ kind: 'account', accountId: 'grok-cle' });
+    // Signed in by grok login in its folder (its GROK_HOME): signed in again there.
+    const perso = screen.getAllByRole('listitem', { name: 'Perso' })[0];
+    expect(await within(perso).findByText('Connecté')).toBeInTheDocument();
+    expect(within(perso).queryByRole('button', { name: 'Changer la clé…' })).not.toBeInTheDocument();
+    await userEvent.click(within(perso).getByRole('button', { name: 'Se reconnecter…' }));
+    expect(app.modal).toEqual({ kind: 'account', accountId: 'grok-perso' });
+    // One not signed in yet: « Se connecter… ».
+    await userEvent.click(signIn);
+    expect(app.modal).toEqual({ kind: 'account', accountId: 'grok-neuf' });
+    // The machine's (~/.grok), its usage on grok.com too.
+    const main = screen.getAllByRole('listitem', { name: 'Principal' }).find((l) => within(l).queryByText('Usage sur grok.com'));
+    expect(main).toBeDefined();
   });
 
   it('shows what an account of a harness without a quota spent today, in the place of the gauges', async () => {

@@ -27,6 +27,7 @@ import {
   CURSOR_ENGINE,
   CLAUDE_ENGINE,
   GEMINI_ENGINE,
+  GROK_ENGINE,
   VIBE_ENGINE,
   fakeBackend,
   resetApp,
@@ -383,6 +384,89 @@ describe('AccountModal', () => {
       expect(b.called('account_create')[0].args).toEqual({ name: 'Clé', share: [], mode: 'link', engine: 'gemini' });
       expect(b.called('account_key')[0].args).toEqual({ id: 'gemini-cle', key: 'AIzaCleGemini000000wxyz' });
       expect(term.opened).toEqual([]);
+    });
+  });
+
+  describe('a Grok Build account (GB-4)', () => {
+    const XAI: Account = { ...PRO, id: 'grok-perso', name: 'Perso', engine: 'grok', configDir: 'C:\Users\ada\.escouade\grok\perso' };
+    const KEYED: Account = { ...PRO, id: 'grok-cle', name: 'Clé', engine: 'grok', configDir: 'C:\Users\ada\.escouade\grok\cle' };
+    const added = {
+      found: true,
+      added: true,
+      connected: true,
+      signsIn: true,
+      signsInLater: false,
+      email: null,
+      dir: 'C:\Users\ada\.grok',
+    };
+    const SIGNED: AccountStatus = { connected: true, email: null, dir: XAI.configDir, stamp: 't1' };
+
+    beforeEach(() => {
+      app.engines = [CLAUDE_ENGINE, GROK_ENGINE];
+      app.enginesFound = ['claude', 'grok'];
+      app.settings.accounts = [];
+    });
+
+    it('signs a new one in to its xAI account by grok login in a terminal, in its own GROK_HOME', async () => {
+      const b = backend([OUT, OUT, SIGNED], {
+        account_machine: () => added,
+        account_shareable: () => [],
+        account_create: () => XAI,
+      });
+      render(AccountModal, { engine: 'grok' });
+      await waitFor(() => expect(screen.getByRole('radio', { name: /Un nouveau compte/ })).toBeChecked());
+      expect(screen.getByText(/Rien à partager : chaque compte Grok Build a son propre GROK_HOME/)).toBeInTheDocument();
+      expect(screen.getByRole('radio', { name: /Compte xAI/ })).toBeChecked();
+      expect(screen.queryByLabelText('Clé d’API', { selector: 'input' })).not.toBeInTheDocument();
+      await userEvent.type(screen.getByRole('textbox', { name: 'Nom' }), 'Perso');
+      await userEvent.click(screen.getByRole('button', { name: 'Créer et se connecter' }));
+      await waitFor(() => expect(term.opened).toEqual(['grok-perso']));
+      expect(b.called('account_create')[0].args).toEqual({ name: 'Perso', share: [], mode: 'link', engine: 'grok' });
+      expect(b.called('account_key')).toHaveLength(0);
+      const dialog = await screen.findByRole('dialog', { name: 'Se connecter au compte « Perso »' });
+      const said = within(dialog).getByRole('status');
+      expect(said).toHaveTextContent('grok login ouvre ton navigateur sur ton compte xAI (sur un serveur, un code à taper ailleurs).');
+      await vi.advanceTimersByTimeAsync(4000);
+      await vi.advanceTimersByTimeAsync(2000);
+      await waitFor(() => expect(said).toHaveTextContent('Connecté'));
+    });
+
+    it('adds a new one by its xAI API key, kept in the keychain and given by XAI_API_KEY', async () => {
+      const b = backend([OUT], {
+        account_machine: () => added,
+        account_shareable: () => [],
+        account_create: () => KEYED,
+        account_key: () => ({ connected: true, email: 'clé …wxyz', dir: KEYED.configDir, stamp: null }),
+      });
+      render(AccountModal, { engine: 'grok' });
+      await userEvent.click(await screen.findByRole('radio', { name: /Clé d’API/ }));
+      const key = screen.getByLabelText('Clé d’API', { selector: 'input' });
+      expect(key).toHaveAttribute('placeholder', 'Une clé xai-…, sur console.x.ai, API Keys');
+      expect(screen.getByText(/donnée aux agents de ce compte par XAI_API_KEY/)).toBeInTheDocument();
+      await userEvent.type(screen.getByRole('textbox', { name: 'Nom' }), 'Clé');
+      await userEvent.type(key, 'xai-0123456789abcdefwxyz');
+      await userEvent.click(screen.getByRole('button', { name: 'Ajouter le compte' }));
+      await waitFor(() => expect(b.called('account_key')).toHaveLength(1));
+      expect(b.called('account_create')[0].args).toEqual({ name: 'Clé', share: [], mode: 'link', engine: 'grok' });
+      expect(b.called('account_key')[0].args).toEqual({ id: 'grok-cle', key: 'xai-0123456789abcdefwxyz' });
+      expect(term.opened).toEqual([]);
+    });
+
+    it('says why a key that is no xAI key is refused, in the words of the backend', async () => {
+      backend([OUT], {
+        account_machine: () => added,
+        account_shareable: () => [],
+        account_create: () => KEYED,
+        account_key: () => {
+          throw 'Ce n’est pas une clé d’API xAI : elle commence par « xai- ». Copie-la entière depuis console.x.ai, API Keys.';
+        },
+      });
+      render(AccountModal, { engine: 'grok' });
+      await userEvent.click(await screen.findByRole('radio', { name: /Clé d’API/ }));
+      await userEvent.type(screen.getByRole('textbox', { name: 'Nom' }), 'Clé');
+      await userEvent.type(screen.getByLabelText('Clé d’API', { selector: 'input' }), 'sk-ant-0123456789abcdef');
+      await userEvent.click(screen.getByRole('button', { name: 'Ajouter le compte' }));
+      expect(await screen.findByText(/Ce n’est pas une clé d’API xAI : elle commence par « xai- »/)).toBeInTheDocument();
     });
   });
 

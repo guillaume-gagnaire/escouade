@@ -19,6 +19,8 @@ Un module WASM (`"run": { "wasm": "Cargo.toml" }`), compilé depuis ce dossier s
 | `Cargo.toml` | Le crate `escouade-plugin-grok` |
 | `src/lib.rs` | Son `run` : le client ACP, et les textes rédigés à côté |
 | `src/oneshot.rs` | Le lancement de `grok -p` et la lecture de sa réponse |
+| `src/terminal.rs` | `terminal/launch` : l’interface de `grok` et ses hooks HTTP |
+| `src/account.rs` | `account/read` : les modèles par `grok models` |
 | `src/tests.rs` | Les tests du manifeste et des textes rédigés |
 | `README.fr.md`, `README.en.md`, `docs/` | Sa page et sa documentation |
 
@@ -26,12 +28,13 @@ Il attend la publication d’escouade-acp 0.1.8 et d’escouade-plugin-protocol 
 
 ## Le faux `grok`
 
-`tests/fixtures/fake-grok.mjs` (lancé par `fake-grok.cmd` sous Windows, `fake-grok` ailleurs) joue ce que l’étude a lu du vrai, sans réseau ni compte : `--version` (`2.0.6`), `agent stdio` et `acp` (ACP, `authenticate` exigé, `session/new` qui garde ses `mcpServers`, ses modes et ses options, `session/load`, une permission sur « commande », un plan sur « plan »), `-p … --output-format json`, `models` et `login --device-auth`. Il écrit ce qu’il reçoit (arguments, `GROK_HOME`, variables, présence de la clé, messages) dans `$FAKE_GROK_LOG`.
+`tests/fixtures/fake-grok.mjs` (lancé par `fake-grok.cmd` sous Windows, `fake-grok` ailleurs) joue ce que l’étude a lu du vrai, sans réseau ni compte : `--version` (`2.0.6`), `agent stdio` et `acp` (ACP, `authenticate` exigé, `session/new` qui garde ses `mcpServers`, ses modes et ses options, `session/load`, une permission sur « commande », un plan sur « plan »), `-p … --output-format json`, `models`, `login` (avec ou sans `--device-auth`) et `logout`. Sans commande, il joue l’interface (`fake-grok-tui.mjs`) : `--resume` ou `--session-id`, ses hooks personnels du `GROK_HOME` (ceux du projet seulement avec `--trust`), postés en HTTP avec les variables de leur `allowedEnvVars`. Il écrit ce qu’il reçoit (arguments, `GROK_HOME`, variables, présence de la clé, messages) dans `$FAKE_GROK_LOG`.
 
 ## Ses tests
 
 - `cargo test -p escouade-plugin-grok` dans `plugins/` : le manifeste, le lancement et la lecture de `grok -p` ;
 - `cargo nextest run --lib -E 'test(/plugins_grok_tests/)'` dans `src-tauri/` : un agent de bout en bout sur le faux `grok` (lancement, connexion, serveur MCP, modes, effort, permission, plan, reprise, compte par clé, texte rédigé), après `sh scripts/plugins-wasm.sh grok` ;
+- `cargo nextest run --lib -E 'test(/grok/)'` dans `src-tauri/` : en plus, la vue Grok Build (`grok_tui_tests` : reprise, hooks HTTP, permission, retour dans Escouade) et les comptes (`grok login`, `--device-auth`, clé `xai-`, `grok models`) ;
 - `crates/escouade-acp/src/auth_tests.rs` pour `authenticate`.
 
 ## Le lancer seul

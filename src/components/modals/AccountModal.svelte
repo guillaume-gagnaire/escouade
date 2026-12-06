@@ -30,6 +30,8 @@
   // when it is not signed in yet (added, then signed in); a new one its Gemini API key, by GEMINI_API_KEY.
   // Gemini CLI (ESC-275): its machine's account is a key of the app's alone (its Google sign-in, in ~/.gemini, is never
   // given); a new one is a Google sign-in made by `gemini` in the terminal here, in the account's folder, or its API key.
+  // Grok Build (GB-4): its machine's account is ~/.grok; a new one is a GROK_HOME of its own, signed in by `grok login` in
+  // the terminal here (`--device-auth` on a server), or its xAI API key (`xai-…`, XAI_API_KEY).
   // `reserveFor` (a private project's settings, ESC-141): the account added is reserved to that project alone, a new one
   // offered first (the machine's is its folder outside Escouade too), and it closes back to that project's settings.
   let {
@@ -75,6 +77,11 @@
       never: 'accounts.modal.gemini.neverShared',
       hint: 'accounts.modal.gemini.signInHint',
     },
+    grok: {
+      nothing: 'accounts.modal.grok.nothingToShare',
+      never: 'accounts.modal.grok.neverShared',
+      hint: 'accounts.modal.grok.signInHint',
+    },
     agy: {
       nothing: 'accounts.modal.agy.nothingToShare',
       never: 'accounts.modal.agy.neverShared',
@@ -92,6 +99,11 @@
       placeholder: 'accounts.modal.gemini.keyPlaceholder',
       hint: 'accounts.modal.gemini.keyHint',
       newHint: 'accounts.modal.gemini.newHintKey',
+    },
+    grok: {
+      placeholder: 'accounts.modal.grok.keyPlaceholder',
+      hint: 'accounts.modal.grok.keyHint',
+      newHint: 'accounts.modal.grok.newHintKey',
     },
     agy: {
       placeholder: 'accounts.modal.agy.keyPlaceholder',
@@ -143,11 +155,14 @@
   });
   /** The API key of a new Cursor or Vibe account, or the one given again (ESC-43, ESC-267). */
   let key = $state('');
-  /** How a new account of Gemini CLI signs in (ESC-275): its Google account, by `gemini` in a terminal, or its API key. */
+  /** How a new account of Gemini CLI signs in (ESC-275): its Google account, by `gemini` in a terminal, or its API key. Of
+   * Grok Build (GB-4) the same: its xAI account by `grok login`, or its key. */
   let way = $state<'google' | 'key'>('google');
+  /** Its harness's new accounts sign in or go by a key, as chosen when they are added (Gemini CLI, Grok Build). */
+  const chooses = $derived(engine === 'gemini' || engine === 'grok');
   /** An account of Cursor or Vibe other than its machine's: signed in by its key, given here. Gemini's: as it was added. */
   const byKey = $derived(
-    engine === 'gemini'
+    chooses
       ? account
         ? !!account.apiKey && !isPrincipal(account)
         : way === 'key'
@@ -331,7 +346,7 @@
       // The backend tells them all (`accounts`): this one at once.
       if (!app.settings.accounts.some((a) => a.id === made.id)) app.settings.accounts = [...app.settings.accounts, made];
       // Gemini's goes by its key once it is given (the backend marks it then).
-      account = engine === 'gemini' && keyed ? { ...made, apiKey: true } : made;
+      account = chooses && keyed ? { ...made, apiKey: true } : made;
       // A key refused leaves the account made, its key to give again here.
       if (keyed && key.trim()) return void (await giveKey());
       // A Mistral Vibe account left without a key goes by the Mistral account's (ESC-327).
@@ -553,8 +568,7 @@
         <button class="w-radio" role="radio" aria-checked={kind === 'new'} onclick={() => (kind = 'new')}>
           <i class="dot"></i>
           <span
-            ><b>{t('accounts.modal.newAccount')}</b><span class="d"
-              >{t(engine === 'gemini' || byKey ? keySays.newHint : 'accounts.modal.newHint')}</span
+            ><b>{t('accounts.modal.newAccount')}</b><span class="d">{t(chooses || byKey ? keySays.newHint : 'accounts.modal.newHint')}</span
             ></span
           >
         </button>
@@ -562,6 +576,22 @@
       {#if kind === 'machine' && machine?.dir}<span class="help">{t('accounts.modal.machineHint', { path: tildify(machine.dir) })}</span
         >{/if}
     </div>
+    {#if kind === 'new' && engine === 'grok'}
+      <!-- Grok Build (GB-4): its xAI account, signed in by grok login just after, or its xAI API key. -->
+      <div class="w-fld">
+        <span class="lab" id="account-way">{t('accounts.modal.grok.way')}</span>
+        <div class="w-radios" role="radiogroup" aria-labelledby="account-way">
+          <button class="w-radio" role="radio" aria-checked={way === 'google'} onclick={() => (way = 'google')}>
+            <i class="dot"></i>
+            <span><b>{t('accounts.modal.grok.signIn')}</b><span class="d">{t('accounts.modal.grok.signInWayHint')}</span></span>
+          </button>
+          <button class="w-radio" role="radio" aria-checked={way === 'key'} onclick={() => (way = 'key')}>
+            <i class="dot"></i>
+            <span><b>{t('accounts.modal.grok.apiKey')}</b><span class="d">{t('accounts.modal.grok.apiKeyHint')}</span></span>
+          </button>
+        </div>
+      </div>
+    {/if}
     {#if kind === 'new' && engine === 'gemini'}
       <!-- Gemini CLI (ESC-275): its Google account, signed in by gemini just after, or its API key. -->
       <div class="w-fld">

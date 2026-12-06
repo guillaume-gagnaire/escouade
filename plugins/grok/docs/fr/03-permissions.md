@@ -6,7 +6,7 @@ Cette page dit ce que le plugin fait sur ta machine, et ce qu’il ne peut pas f
 
 Rien. Le plugin est un module WASM qu’Escouade fait tourner dans son hôte : il n’a ni process, ni commande, ni réseau. Son manifeste ne déclare aucune permission de réseau, et ne demande qu’à lire trois dossiers (voir « Ce qu’il lit »).
 
-C’est le cœur d’Escouade qui trouve `grok` et lance `grok agent stdio --no-auto-update`, avec tes droits : c’est ce que la fenêtre d’installation montre. Le plugin décrit le lancement, et le cœur vérifie cette description avant de lancer quoi que ce soit : le jeton d’Escouade jamais dans les arguments, chaque variable posée déclarée par le manifeste. Une description qui ne tient pas est refusée et l’agent ne démarre pas.
+C’est le cœur d’Escouade qui trouve `grok` et lance `grok agent stdio --no-auto-update`, avec tes droits : c’est ce que la fenêtre d’installation montre. Il lance aussi, quand tu les demandes, l’interface de `grok` (la vue Grok Build), `grok login` d’un compte et `grok models`. Le plugin décrit le lancement, et le cœur vérifie cette description avant de lancer quoi que ce soit : le jeton d’Escouade jamais dans les arguments, chaque variable posée déclarée par le manifeste. Une description qui ne tient pas est refusée et l’agent ne démarre pas.
 
 ## Les variables qu’il déclare
 
@@ -21,9 +21,13 @@ Son manifeste nomme les variables que ses lancements posent (`permissions.env`),
 | `GROK_CLAUDE_HOOKS_ENABLED`, `GROK_CURSOR_HOOKS_ENABLED` | `0` | un hook d’Escouade écrit pour Claude Code ne part pas deux fois |
 | `GROK_SANDBOX` | (non posée) | le bac à sable des projets privés passe par `--sandbox` |
 
+## Le fichier qu’il fait écrire
+
+Pour la vue Grok Build, le plugin décrit un fichier : `hooks/escouade.json`, dans le `GROK_HOME` du compte de l’agent (et, dans un projet privé, le profil de `sandbox.toml`, comme pour son process : voir Les projets privés). Le cœur refuse tout fichier hors de ce dossier, l’écrit au lancement de la vue et le retire à sa fin. Il ne contient que l’adresse locale d’Escouade et le nom de la variable du jeton, jamais le jeton.
+
 ## Ce qu’il lit
 
-Ce qu’Escouade lui passe : les messages ACP que Grok écrit, et la sortie de `grok -p` d’un texte rédigé. Grok lit et écrit ses fichiers lui-même (`"fs": false`).
+Ce qu’Escouade lui passe : les messages ACP que Grok écrit, ce que les hooks de la vue Grok Build postent, la liste de `grok models`, et la sortie de `grok -p` d’un texte rédigé. Grok lit et écrit ses fichiers lui-même (`"fs": false`).
 
 Pour la clôture d’un projet privé seulement, il lit trois fichiers, en lecture seule (`permissions.files`) :
 

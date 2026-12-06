@@ -13,6 +13,10 @@
 //!   `set_envelope`), and its `callback_registered` / `callback_resolved`.
 //! - **Gemini**: its hooks, which the core hands on (a note `hook`): its log, which writes a message anew each time it
 //!   changes, is not read.
+//! - **Grok Build** (GB-4): its HTTP hooks, handed on by the core as Gemini's (a note `hook`), their event in
+//!   `escouade_hook_event` (the query of their address) and their payload as `grok` posts it, its fields in camelCase
+//!   (`hookEventName`, `sessionId`, `toolName`, `toolInput`) or as Claude Code's [à vérifier, GB-7]. Its sessions'
+//!   files are not read.
 
 use crate::tools::absolute;
 use crate::Agent;
@@ -129,6 +133,7 @@ enum Of {
     Cursor,
     Vibe,
     Gemini,
+    Grok,
 }
 
 impl View {
@@ -139,6 +144,7 @@ impl View {
             // What their interfaces say is no ACP: read as Cursor's, none of their process's rules applying.
             "vibe" => (Of::Vibe, "agy"),
             "gemini" => (Of::Gemini, "agy"),
+            "grok" => (Of::Grok, "agy"),
             _ => return None,
         };
         Some(View {
@@ -161,11 +167,12 @@ impl View {
                 self.calls.clear();
                 out.extend(self.acp.end(p.interrupted, end_of(&e)));
             }
+            Some("hook") if self.of == Of::Grok => self.grok(&e["hook"], p, out),
             Some("hook") => self.gemini(&e["hook"], p, out),
             _ => match self.of {
                 Of::Cursor => self.cursor(&e, p, out),
                 Of::Vibe => self.vibe(&e, p, out),
-                Of::Gemini => {}
+                Of::Gemini | Of::Grok => {}
             },
         }
     }
@@ -427,6 +434,186 @@ impl View {
             _ => {}
         }
     }
+}
+
+impl View {
+    /// One of the hooks of its Grok Build interface (GB-4).
+    fn grok(&mut self, h: &Value, p: &ViewParams, out: &mut Vec<Item>) {
+        let field = |camel: &str, snake: &str| -> Value {
+            match &h[camel] {
+                Value::Null => h[snake].clone(),
+                v => v.clone(),
+            }
+        };
+        let event = h["escouade_hook_event"]
+            .as_str()
+            .or(h["hookEventName"].as_str())
+            .or(h["hook_event_name"].as_str())
+            .unwrap_or_default();
+        match event {
+            "UserPromptSubmit" => {
+                self.calls.clear();
+                let text = field("prompt", "prompt")
+                    .as_str()
+                    .unwrap_or_default()
+                    .trim()
+                    .to_string();
+                if !text.is_empty() {
+                    self.typed(None, text, out);
+                }
+            }
+            "PreToolUse" => {
+                out.push(Item::Runs);
+                let name = field("toolName", "tool_name")
+                    .as_str()
+                    .unwrap_or_default()
+                    .to_string();
+                let input = field("toolInput", "tool_input");
+                self.next += 1;
+                let id = format!("grok-tui-{}-{}", p.agent, self.next);
+                let (gemini, given) = grok_tool(&name, &input);
+                let mut call = acp_call(
+                    if gemini.is_empty() { &name } else { gemini },
+                    &given,
+                    &Value::Null,
+                );
+                call["title"] = json!(name);
+                call["toolCallId"] = json!(id);
+                call["sessionUpdate"] = json!("tool_call");
+                call["status"] = json!("pending");
+                out.extend(self.acp.close());
+                out.extend(self.acp.update(call));
+                self.calls.push((id, name, input));
+            }
+            "PostToolUse" | "PostToolUseFailure" => {
+                let name = field("toolName", "tool_name");
+                let name = name.as_str().unwrap_or_default();
+                let input = field("toolInput", "tool_input");
+                let at = self
+                    .calls
+                    .iter()
+                    .position(|(_, n, i)| n == name && *i == input)
+                    .or_else(|| self.calls.iter().position(|(_, n, _)| n == name));
+                if let Some(at) = at {
+                    let (id, name, input) = self.calls.remove(at);
+                    out.push(Item::Goes);
+                    let (said, failed) = grok_response(&field("toolResponse", "tool_response"));
+                    let failed = failed || event == "PostToolUseFailure";
+                    let (gemini, given) = grok_tool(&name, &input);
+                    let mut end = acp_call(
+                        if gemini.is_empty() { &name } else { gemini },
+                        &given,
+                        &Value::Null,
+                    );
+                    end["title"] = json!(name);
+                    end["sessionUpdate"] = json!("tool_call_update");
+                    end["toolCallId"] = json!(id);
+                    end["status"] = json!(if failed { "failed" } else { "completed" });
+                    end["rawOutput"] = output(&end["kind"], &said, failed);
+                    if end["kind"] == "execute" && !failed {
+                        end["rawOutput"] = json!({ "stdout": said, "content": said });
+                    }
+                    out.extend(self.acp.update(end));
+                }
+            }
+            "Notification" => {
+                let kind = field("notificationType", "notification_type");
+                let body = field("message", "message")
+                    .as_str()
+                    .unwrap_or_default()
+                    .to_string();
+                let asks = kind
+                    .as_str()
+                    .is_some_and(|k| k.to_lowercase().contains("permission"))
+                    || body.to_lowercase().contains("permission");
+                if asks {
+                    out.push(Item::Waits { body });
+                }
+            }
+            "Stop" | "StopFailure" => {
+                let text = ["lastAssistantMessage", "last_assistant_message", "response"]
+                    .iter()
+                    .find_map(|k| h[*k].as_str())
+                    .unwrap_or_default();
+                if !text.trim().is_empty() {
+                    out.extend(self.acp.say(text));
+                }
+                self.calls.clear();
+                let error = (event == "StopFailure").then(|| {
+                    field("error", "error")
+                        .as_str()
+                        .unwrap_or("error")
+                        .to_string()
+                });
+                out.push(Item::ViewEnd {
+                    interrupted: false,
+                    duration: None,
+                    error,
+                });
+            }
+            _ => {}
+        }
+    }
+}
+
+/// A tool of Grok Build (`name`, its `input`) as Gemini's that `acp_call` reads: Claude Code's names (which `grok`
+/// maps its own to) and their inputs, in camelCase or not [à vérifier, GB-7: the names its hooks give]. Another stays as
+/// it is.
+pub fn grok_tool(name: &str, input: &Value) -> (&'static str, Value) {
+    let key = |camel: &str, snake: &str| -> Value {
+        match &input[camel] {
+            Value::Null => input[snake].clone(),
+            v => v.clone(),
+        }
+    };
+    let path = key("filePath", "file_path");
+    let path = match path {
+        Value::Null => key("path", "path"),
+        p => p,
+    };
+    match name {
+        "Bash" | "Shell" | "run_terminal_command" | "run_shell_command" => {
+            ("run_shell_command", json!({ "command": input["command"] }))
+        }
+        "Read" | "read_file" => ("read_file", json!({ "file_path": path })),
+        "Write" | "write_file" => (
+            "write_file",
+            json!({ "file_path": path, "content": input["content"] }),
+        ),
+        "Edit" | "MultiEdit" | "edit_file" | "replace" => (
+            "replace",
+            json!({ "file_path": path, "old_string": key("oldString", "old_string"), "new_string": key("newString", "new_string") }),
+        ),
+        "Grep" | "Glob" | "grep" | "glob" | "search" => (
+            "grep_search",
+            json!({ "pattern": input["pattern"], "path": path }),
+        ),
+        "WebFetch" | "WebSearch" | "web_fetch" | "web_search" => (
+            "web_fetch",
+            json!({ "url": input["url"], "query": input["query"] }),
+        ),
+        _ => ("", input.clone()),
+    }
+}
+
+/// What a call of Grok Build answered (its `toolResponse`: a text, or an object with its output), and whether it failed.
+pub fn grok_response(r: &Value) -> (String, bool) {
+    if let Some(s) = r.as_str() {
+        return (s.to_string(), false);
+    }
+    let failed = r["isError"] == true
+        || r["is_error"] == true
+        || r["error"].as_str().is_some_and(|e| !e.is_empty())
+        || r["interrupted"] == true;
+    let text = ["stdout", "output", "content", "text", "error", "stderr"]
+        .iter()
+        .find_map(|k| r[*k].as_str().filter(|t| !t.is_empty()))
+        .map(str::to_string)
+        .unwrap_or_else(|| match r {
+            Value::Null => String::new(),
+            v => v.to_string(),
+        });
+    (text, failed)
 }
 
 /// What a call of `kind` said, in Cursor's form: a command's output and code, its refusal on its error.

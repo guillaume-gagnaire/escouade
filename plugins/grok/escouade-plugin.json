@@ -49,7 +49,7 @@
         "caps": {
           "modes": ["default", "plan", "acceptEdits", "bypassPermissions"],
           "effort": true,
-          "accountsByKey": true
+          "accountsByKey": false
         },
         "models": [{ "id": "grok-build", "label": "Grok Build" }],
         "efforts": ["low", "medium", "high"],

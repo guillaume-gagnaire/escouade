@@ -17,6 +17,7 @@ import gitea from '../../plugins/gitea/escouade-plugin.json';
 import github from '../../plugins/github/escouade-plugin.json';
 import goose from '../../plugins/goose/escouade-plugin.json';
 import gitlab from '../../plugins/gitlab/escouade-plugin.json';
+import grok from '../../plugins/grok/escouade-plugin.json';
 import groq from '../../plugins/groq/escouade-plugin.json';
 import jira from '../../plugins/jira/escouade-plugin.json';
 import linear from '../../plugins/linear/escouade-plugin.json';
@@ -77,6 +78,7 @@ export const FIRST_HAND = {
   github,
   gitlab,
   goose,
+  grok,
   groq,
   jira,
   linear,

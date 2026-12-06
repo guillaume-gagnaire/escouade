@@ -7,13 +7,19 @@
 //! what it writes (`agent/frames`) into the items of the conversation and the lines to write to it.
 //!
 //! What the client does not serve is here: the texts it writes (`engine/oneShot`, `engine/oneShotRead`), by
-//! `grok -p --output-format json` (`oneshot`); and the fence of a private project (`sandbox`), which Grok's own sandbox
-//! holds under macOS and Linux, and for which the agent is refused under Windows.
+//! `grok -p --output-format json` (`oneshot`); its interface in a terminal (`terminal/launch`, `terminal`, GB-4); the models
+//! of an account by `grok models` (`account/read`, `account`); and the fence of a private project (`sandbox`), which
+//! Grok's own sandbox holds under macOS and Linux, and for which the agent is refused under Windows. Its view's hooks are
+//! translated by the client (`view/translate`).
 
+pub mod account;
 pub mod oneshot;
 pub mod sandbox;
+pub mod terminal;
 
-use escouade_plugin_protocol::engine::{method, LaunchParams, OneShotOutput, OneShotParams};
+use escouade_plugin_protocol::engine::{
+    method, AccountLines, AccountRead, LaunchParams, OneShotOutput, OneShotParams, TerminalParams,
+};
 use escouade_plugin_protocol::{turn, Refusal};
 use serde_json::{json, Value};
 
@@ -57,6 +63,37 @@ pub fn handler() -> impl FnMut(&str, Value) -> Result<Value, Refusal> {
             let o: OneShotOutput = serde_json::from_value(params).map_err(invalid)?;
             let text = oneshot::read(&o, &lang()).map_err(refused)?;
             serde_json::to_value(text).map_err(invalid)
+        }
+        // Its interface in a terminal (GB-4): `grok --resume`, its hooks to Escouade in its GROK_HOME; in a private project,
+        // fenced by the same sandbox as its process (refused under Windows, as its process is).
+        method::TERMINAL_LAUNCH => {
+            let p: TerminalParams = serde_json::from_value(params).map_err(invalid)?;
+            let mut told = terminal::launch(&p);
+            if !p.fence.is_empty() {
+                let lang = if p.lang.is_empty() {
+                    lang()
+                } else {
+                    p.lang.clone()
+                };
+                if sandbox::windows_path(&p.cwd) || p.fence.iter().any(|f| sandbox::windows_path(f))
+                {
+                    return Err(refused(sandbox::refused_on_windows(&lang)));
+                }
+                let Some(home) = p.home.clone().filter(|h| !h.is_empty()) else {
+                    return Err(refused(sandbox::refused_without_home(&lang)));
+                };
+                told.launch = sandbox::fence_launch(told.launch, &p.fence, &p.cwd, &home);
+            }
+            serde_json::to_value(told).map_err(invalid)
+        }
+        // Its models by `grok models`, for an account none of whose agents told them by ACP yet.
+        method::ACCOUNT_READ => {
+            let r: AccountRead = serde_json::from_value(params).map_err(invalid)?;
+            serde_json::to_value(account::read(&r)).map_err(invalid)
+        }
+        method::ACCOUNT_LINES => {
+            let l: AccountLines = serde_json::from_value(params).map_err(invalid)?;
+            serde_json::to_value(account::lines(&l)).map_err(invalid)
         }
         // The fence of a private project: held by Grok's sandbox, not by the client (which refuses it, Grok reading and
         // writing its files by itself). What the plugin does not read of the params goes to the client as it came.

@@ -49,6 +49,7 @@ const HARNESS_PLUGINS: Record<string, string> = {
   vibe: 'dev.escouade.mistral',
   agy: 'dev.escouade.antigravity-cli',
   gemini: 'dev.escouade.gemini-cli',
+  grok: 'dev.escouade.grok',
   goose: 'dev.escouade.goose',
 };
 

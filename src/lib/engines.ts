@@ -175,6 +175,7 @@ const NAMES: Record<KnownEngineId, string> = {
   vibe: 'Mistral Vibe',
   agy: 'Antigravity CLI',
   gemini: 'Gemini CLI',
+  grok: 'Grok Build',
 };
 
 /**
@@ -212,9 +213,10 @@ export function showsMark(): boolean {
 
 /**
  * The harnesses whose models are read by account, without an agent (`Core::read_account_models`): Claude Code (ESC-124),
- * Codex, Copilot CLI, Cursor CLI and OpenCode (ESC-186), Mistral Vibe (ESC-266), Antigravity CLI (`agy models`, ESC-270), Gemini CLI (the `models` of its `session/new`, ESC-274).
+ * Codex, Copilot CLI, Cursor CLI and OpenCode (ESC-186), Mistral Vibe (ESC-266), Antigravity CLI (`agy models`, ESC-270), Gemini CLI (the `models` of its `session/new`, ESC-274),
+ * Grok Build (`grok models` by its plugin, else what its ACP told, GB-4).
  */
-const BY_ACCOUNT: EngineId[] = ['claude', 'codex', 'copilot', 'cursor', 'opencode', 'vibe', 'agy', 'gemini'];
+const BY_ACCOUNT: EngineId[] = ['claude', 'codex', 'copilot', 'cursor', 'opencode', 'vibe', 'agy', 'gemini', 'grok'];
 
 /**
  * The models the harness of `who` listed for its account, none until it has. Claude Code and Codex: those its account
