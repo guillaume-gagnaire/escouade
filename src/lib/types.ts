@@ -185,6 +185,8 @@ export interface Settings {
    * allows them all. Crossed by the core with each project’s `.escouade.yml`, the team’s and the managed device’s.
    */
   extensionsAllowed?: Record<string, unknown> | null;
+  /** The projects each invitation of a team chose (TU-6), by invitation id: opened to the newcomer once let in. */
+  teamInviteProjects?: Record<string, { team: string; projects: string[]; at: number }>;
 }
 
 /** A language server’s settings (ESC-446); what is left out is the catalog’s. */

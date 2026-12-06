@@ -47,6 +47,8 @@ class Views {
       case 'agentRemoved':
       case 'docsShare':
       case 'prsRead':
+      // A team read again (TU-6): a request to enter came, or went.
+      case 'teams':
         this.soon();
         break;
       case 'agent': {

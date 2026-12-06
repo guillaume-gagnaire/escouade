@@ -56,6 +56,8 @@ const VIEW_TYPE: Record<ViewSource, InboxType> = {
   connector: 'task',
   // A project a member proposes (TU-3): a go-ahead an administrator alone gives.
   teamProject: 'gate',
+  // A request to enter a team (TU-6): a go-ahead an administrator alone gives.
+  teamAdmission: 'gate',
 };
 
 /** The type of what Escouade puts in the box (a view). */

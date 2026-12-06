@@ -52,6 +52,7 @@
     // A proposal of the team's Overseer (OE-3).
     teamProposal: 'team',
     teamProject: 'team',
+    teamAdmission: 'team',
     connector: 'plug',
   };
 

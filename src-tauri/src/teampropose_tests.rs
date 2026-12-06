@@ -276,3 +276,89 @@ async fn a_refusal_says_why_and_a_restricted_access_keeps_the_project_to_its_mem
     );
     w.task.abort();
 }
+
+/// Alice's box « À toi »: the requests to enter her team (TU-6).
+async fn admissions_in_box(w: &Two) -> Vec<crate::inboxviews::InboxItem> {
+    w.alice.sync(&w.team).await.unwrap();
+    w.ha.core
+        .inbox_view_items()
+        .await
+        .into_iter()
+        .filter(|v| v.source == ViewSource::TeamAdmission)
+        .collect()
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_request_to_enter_waits_in_the_box_let_in_from_there_or_refused() {
+    let w = two("admission").await;
+    w.ha.core.settings.write().mcp_enabled = true;
+    let dir = tempfile::tempdir().unwrap();
+    let store = Arc::new(crate::integrations::secrets::MemoryStore::default());
+    let carol = crate::teamboard::tests::teams(&dir.path().join("c"), store.clone());
+    let dave = crate::teamboard::tests::teams(&dir.path().join("d"), store);
+
+    // Carol asks with an invitation of Alice's: the request is in Alice's box, with the six words of Carol's screen.
+    let invite = w.alice.invite(&w.team, "admin", None).await.unwrap();
+    let asked = carol.join(&invite.url, "ACME").await.unwrap();
+    let views = admissions_in_box(&w).await;
+    assert_eq!(views.len(), 1, "{views:?}");
+    let v = &views[0];
+    assert_eq!(v.project_name, "ACME");
+    let ask = v.team_admission.as_ref().unwrap();
+    assert_eq!(ask.team, w.team);
+    assert_eq!(ask.admission.words, asked.join_words);
+    assert_eq!(ask.admission.role.as_deref(), Some("admin"));
+    assert!(!ask.admission.member.is_empty());
+    // Not an agent's to settle: neither taken in hand nor ticked.
+    assert!(crate::inboxviews::not_markable(ViewSource::TeamAdmission, false, true).is_some());
+
+    // At a distance, « Faire entrer » is refused: six words are compared on the computer.
+    let far = crate::remoteapi::scoped(
+        crate::remoteapi::Client::Remote(7),
+        w.ha.core.inbox_view_act(&v.key, ViewAct::Accept),
+    )
+    .await;
+    let far = far.unwrap_err().to_string();
+    assert!(
+        far.contains("depuis l’ordinateur"),
+        "no admission at a distance: {far}"
+    );
+    assert_eq!(admissions_in_box(&w).await.len(), 1);
+
+    // « Faire entrer » from the box: Carol is in, the line goes.
+    w.ha.core
+        .inbox_view_act(&v.key, ViewAct::Accept)
+        .await
+        .unwrap();
+    assert!(carol.sync(&w.team).await.unwrap().joined);
+    assert!(admissions_in_box(&w).await.is_empty());
+    let team = w
+        .alice
+        .list()
+        .await
+        .into_iter()
+        .find(|t| t.id == w.team)
+        .unwrap();
+    assert_eq!(team.members, 3);
+
+    // Dave asks; « Refuser » from the box: not in, the invitation cancelled.
+    let invite = w.alice.invite(&w.team, "member", None).await.unwrap();
+    dave.join(&invite.url, "ACME").await.unwrap();
+    let views = admissions_in_box(&w).await;
+    assert_eq!(views.len(), 1);
+    w.ha.core
+        .inbox_view_act(&views[0].key, ViewAct::Decline { reason: None })
+        .await
+        .unwrap();
+    assert!(admissions_in_box(&w).await.is_empty());
+    let team = w
+        .alice
+        .list()
+        .await
+        .into_iter()
+        .find(|t| t.id == w.team)
+        .unwrap();
+    assert_eq!(team.members, 3);
+    assert!(team.invitations.iter().any(|i| i.refused));
+    let _ = (carol.forget(&w.team).await, dave.forget(&w.team).await);
+}

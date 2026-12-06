@@ -179,7 +179,7 @@ test('the team’s window: its tile and pill, members and roles, settings in wor
   await shots(page, 'membres-demande');
 
   // She lets him in from the window: two cards, the pill goes.
-  await request.getByRole('button', { name: 'Mots identiques' }).click();
+  await request.getByRole('button', { name: 'Faire entrer' }).click();
   await expect(dialog.getByTestId('team-member')).toHaveCount(2, { timeout: 60_000 });
   await expect(dialog.getByRole('region', { name: 'ACME' })).toContainText('2 membres, ');
   await expect(page.getByTestId('team-tile-count')).toHaveCount(0);

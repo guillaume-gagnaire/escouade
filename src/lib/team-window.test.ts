@@ -56,7 +56,7 @@ describe('the window of the team (TU-5)', () => {
   });
 
   it('counts the requests to enter of a team that reads, none in an alarm or before entering', () => {
-    const admissions = [{ invitation: 'a', kind: 'member' as const, role: 'member' as const, words: [] }];
+    const admissions = [{ invitation: 'a', kind: 'member' as const, role: 'member' as const, words: [], member: '' }];
     expect(waitingOf({ joined: true, alarm: null, admissions })).toBe(1);
     expect(waitingOf({ joined: true, alarm: null, admissions: [] })).toBe(0);
     expect(waitingOf({ joined: false, alarm: null, admissions })).toBe(0);

@@ -129,7 +129,13 @@ describe('the window of the team (TU-5)', () => {
   });
 
   it('opens on « Membres »: a card per person with their devices and role, the pill of what waits', async () => {
-    const admission = { invitation: 'aa'.repeat(16), kind: 'member' as const, role: 'member' as const, words: ['un', 'deux'] };
+    const admission = {
+      invitation: 'aa'.repeat(16),
+      kind: 'member' as const,
+      role: 'member' as const,
+      words: ['un', 'deux'],
+      member: 'b0b0',
+    };
     backend({}, team({ admissions: [admission] }));
     render(TeamModal);
     const dialog = await screen.findByRole('dialog', { name: 'Acme' });

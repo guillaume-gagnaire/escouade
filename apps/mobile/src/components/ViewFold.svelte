@@ -96,8 +96,10 @@
   }
 
   const marked = $derived(view.mark);
-  // « Restreindre l’accès… » (TU-3) chooses members: the desktop's box alone offers it.
-  const shown = $derived(gestures.filter((g) => g.id !== 'restrict' && (g.inBox || g.id === 'openPr' || g.id === 'inConversation')));
+  // « Restreindre l’accès… » (TU-3) chooses members: the desktop's box alone offers it. « Faire entrer » (TU-6) confirms
+  // six words compared with the invitee's screen: the computer's alone, as `team_admit`; « Refuser » stays.
+  const desk = (g: Gesture) => g.id === 'restrict' || (view.source === 'teamAdmission' && g.id === 'accept');
+  const shown = $derived(gestures.filter((g) => !desk(g) && (g.inBox || g.id === 'openPr' || g.id === 'inConversation')));
 </script>
 
 <div class="fold">

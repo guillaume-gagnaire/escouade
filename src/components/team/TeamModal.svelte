@@ -91,6 +91,8 @@
     if (s === 'told') return t('teamCosts.told.title');
     if (s === 'teams') return t('teamWindow.teams.title');
     if (WINDOW.includes(s)) return t('team.title.home');
+    // « Inviter dans Acme » (TU-6), from the bubble « Partager » and from « Membres ».
+    if (s === 'invite' && teamId && teams.byId(teamId)) return t('team.title.inviteIn', { team: teams.byId(teamId)!.name });
     return t(`team.title.${s as Titled}`);
   }
   const wide = $derived(step === 'words' || step === 'device' || step === 'invite' || step === 'machine');
@@ -142,7 +144,7 @@
     {:else if step === 'created' && (team ?? made)}
       <TeamCreated team={(team ?? made)!} oninvite={() => go('invite')} ondone={close} />
     {:else if step === 'invite' && teamId}
-      <TeamInvite {teamId} onback={() => go('home')} />
+      <TeamInvite {teamId} onback={() => go('home')} ondone={close} />
     {:else if step === 'told' && teamId}
       <TeamCostsTold {teamId} name={team?.name ?? ''} ondone={close} onsee={() => go('costs')} />
     {:else if step === 'machine' && teamId}

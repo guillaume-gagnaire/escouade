@@ -436,6 +436,8 @@ export const SETTINGS_ELSEWHERE: (keyof Settings)[] = [
   'languageServersTrusted',
   // What was in use at the update that brought the features (F-1): the backend's alone.
   'featuresUsed',
+  // The projects each invitation of a team chose (TU-6): kept by the invitation's dialog.
+  'teamInviteProjects',
 ];
 
 /** The pages a feature takes with it (F-1): gone from the bar and the search while it is off. */

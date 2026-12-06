@@ -1,7 +1,7 @@
 // The team server (TS-3) on the real app, against a real `escouade-team-server` started by the test: Alice creates a
 // team (its 24 words noted, three typed back), invites; Bob, a second client on a data folder of his own, joins by the
 // link (he checks the team's six words) and waits, the six words of his request on his screen; Alice's app shows the
-// request with the same six words, and lets him in only on « Mots identiques » (SR2-08); Bob sees it. A third
+// request with the same six words, and lets him in only on « Faire entrer » (SR2-08); Bob sees it. A third
 // client's request whose words differ is refused, its invitation cancelled and said so. Then the alarm of a fork as
 // the window shows it. With `ESCOUADE_TEAM_SHOTS=<folder>`, the screens are kept there, dark and light.
 //
@@ -166,8 +166,10 @@ test('a team created, an invitation, a second client that joins and is let in by
   // The app's link (SR2-08): it opens Escouade, never a page of the server.
   await expect(linkField).toHaveValue(new RegExp(`^escouade://team/join/${host.replace(/\./g, '\\.')}/[0-9a-f]{32}#s=`));
   const link = await linkField.inputValue();
+  // The QR code, folded under the link.
+  await page.getByText('QR code', { exact: true }).click();
   await expect(page.getByRole('img', { name: 'Ou fais scanner ce QR code' }).locator('svg')).toBeVisible();
-  await expect(page.getByText(/Envoie le lien\. La demande de l’invité apparaîtra ici/)).toBeVisible();
+  await expect(page.getByText(/Prêt : la demande de l’invité apparaîtra ici/)).toBeVisible();
   await shoot(page, '06-invitation');
   expect(link).not.toMatch(/https?:/);
   await expect(page.getByText(/l’invité le colle dans « Rejoindre par un lien »/)).toBeVisible();
@@ -219,8 +221,8 @@ test('a team created, an invitation, a second client that joins and is let in by
   expect(await request.getByRole('group', { name: 'Code de la demande' }).getByRole('listitem').allTextContents()).toEqual(bobWords);
   await expect(card).toContainText('1 membre, ');
   await shoot(page, '08b-demande');
-  // « Mots identiques »: Bob is let in; her invitation says it was used.
-  await request.getByRole('button', { name: 'Mots identiques' }).click();
+  // « Faire entrer »: Bob is let in; her invitation says it was used.
+  await request.getByRole('button', { name: 'Faire entrer' }).click();
   await expect(request).toBeHidden({ timeout: 30_000 });
   await expect(card.getByText('Utilisée')).toBeVisible({ timeout: 30_000 });
   await expect(card).toContainText('2 membres, ', { timeout: 30_000 });
@@ -294,8 +296,8 @@ test('a team created, an invitation, a second client that joins and is let in by
   const aliceCard = page.getByRole('region', { name: 'ACME' });
   const carolAsks = aliceCard.getByRole('group', { name: 'Demandes d’entrée' });
   await expect(carolAsks).toBeVisible({ timeout: 30_000 });
-  await expect(carolAsks).toContainText('Quelqu’un d’autre a le lien');
-  await carolAsks.getByRole('button', { name: 'Mots différents' }).click();
+  await expect(carolAsks).toContainText('quelqu’un d’autre a le lien');
+  await carolAsks.getByRole('button', { name: 'Refuser' }).click();
   await expect(carolAsks).toBeHidden({ timeout: 30_000 });
   // Refused: the invitation cancelled, the administrators told; no one more in the team.
   await expect(aliceCard.getByText('Annulée : mots différents')).toBeVisible();

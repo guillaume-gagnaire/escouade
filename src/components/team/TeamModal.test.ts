@@ -11,7 +11,7 @@ const SIX = ['alpha', 'bravo', 'charlie', 'delta', 'echo', 'foxtrot'];
 const WORDS = Array.from({ length: 24 }, (_, i) => `mot${i + 1}`);
 /** The six words of a request to join (SR2-08). */
 const CODE = ['sign', 'peasant', 'riot', 'illness', 'cheap', 'athlete'];
-const ADMISSION = { invitation: 'aa'.repeat(16), kind: 'member' as const, role: 'member' as const, words: CODE };
+const ADMISSION = { invitation: 'aa'.repeat(16), kind: 'member' as const, role: 'member' as const, words: CODE, member: 'b0b0' };
 
 function team(over: Partial<TeamView> = {}): TeamView {
   return {
@@ -307,7 +307,7 @@ describe('the screens of the team server (TS-3)', () => {
     expect(backend.called('team_invite')[0].args).toEqual({ team: team().id, role: 'admin', hours: 168 });
     expect(await screen.findByLabelText('Le lien à envoyer')).toHaveValue(INVITE.url);
     expect(screen.getByRole('img', { name: 'Ou fais scanner ce QR code' }).querySelector('svg')).not.toBeNull();
-    expect(screen.getByText(/Envoie le lien/)).toBeInTheDocument();
+    expect(screen.getByText(/la demande de l’invité apparaîtra ici/)).toBeInTheDocument();
   });
 
   it('joins by a link: its server and six words to check, then shows the six words of its request and waits', async () => {
@@ -514,7 +514,7 @@ describe('the screens of the team server (TS-3)', () => {
     expect(screen.getByText(/Lien réutilisé le/)).toBeInTheDocument();
   });
 
-  it('admits a request only on « Mots identiques », with the six words it shows (SR2-08)', async () => {
+  it('admits a request only on « Faire entrer », with the six words it shows (SR2-08)', async () => {
     const backend = fakeBackend({
       team_list: () => [team({ admissions: [ADMISSION] })],
       team_admit: () => team({ members: 2 }),
@@ -522,13 +522,13 @@ describe('the screens of the team server (TS-3)', () => {
     render(TeamModal);
     const card = await screen.findByRole('region', { name: 'ACME' });
     const box = within(card).getByRole('group', { name: 'Demandes d’entrée' });
-    expect(box).toHaveTextContent('compare ces six mots avec son écran');
+    expect(box).toHaveTextContent('Compare ces six mots avec ceux de l’écran de l’invité');
     expect(box).toHaveTextContent('Nouveau membre · Membre');
     const code = within(box).getByRole('group', { name: 'Code de la demande' });
     for (const w of CODE) expect(within(code).getByText(w)).toBeInTheDocument();
     // Nothing is admitted by the screen itself.
     expect(backend.called('team_admit')).toHaveLength(0);
-    await userEvent.click(within(box).getByRole('button', { name: 'Mots identiques' }));
+    await userEvent.click(within(box).getByRole('button', { name: 'Faire entrer' }));
     expect(backend.called('team_admit')[0].args).toEqual({ team: team().id, invitation: ADMISSION.invitation, words: CODE });
     expect(backend.called('team_refuse')).toHaveLength(0);
     await waitFor(() => expect(within(card).queryByRole('group', { name: 'Demandes d’entrée' })).toBeNull());
@@ -556,8 +556,8 @@ describe('the screens of the team server (TS-3)', () => {
     });
     render(TeamModal);
     const card = await screen.findByRole('region', { name: 'ACME' });
-    expect(within(card).getByText(/Quelqu’un d’autre a le lien/)).toBeInTheDocument();
-    await userEvent.click(within(card).getByRole('button', { name: 'Mots différents' }));
+    expect(within(card).getByText(/quelqu’un d’autre a le lien/)).toBeInTheDocument();
+    await userEvent.click(within(card).getByRole('button', { name: 'Refuser' }));
     expect(backend.called('team_refuse')[0].args).toEqual({ team: team().id, invitation: ADMISSION.invitation });
     expect(backend.called('team_admit')).toHaveLength(0);
     const told = await within(card).findByRole('alert', { name: 'Invitations annulées' });
@@ -583,12 +583,12 @@ describe('the screens of the team server (TS-3)', () => {
     teams.list = [team()];
     render(TeamModal, { props: { step: 'invite', teamId: team().id } });
     await userEvent.click(screen.getByRole('button', { name: 'Créer le lien' }));
-    expect(await screen.findByText(/La demande de l’invité apparaîtra ici/)).toBeInTheDocument();
+    expect(await screen.findByText(/la demande de l’invité apparaîtra ici/)).toBeInTheDocument();
     expect(screen.queryByRole('group', { name: 'Demandes d’entrée' })).toBeNull();
     // The invitee asked: the backend says the team changed.
     teams.put(team({ admissions: [ADMISSION] }));
     const box = await screen.findByRole('group', { name: 'Demandes d’entrée' });
-    await userEvent.click(within(box).getByRole('button', { name: 'Mots identiques' }));
+    await userEvent.click(within(box).getByRole('button', { name: 'Faire entrer' }));
     expect(backend.called('team_admit')[0].args).toEqual({ team: team().id, invitation: ADMISSION.invitation, words: CODE });
   });
 

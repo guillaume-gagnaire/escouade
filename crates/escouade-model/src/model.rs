@@ -303,6 +303,21 @@ pub struct Settings {
     /// What the installation already used when the switches were settled at an update (`Core::settle_features`): kept
     /// on, and said by the assistant of F-2. Written once, by the backend alone.
     pub features_used: Vec<crate::features::FeatureUse>,
+    /// The projects each invitation of a team chose (TU-6), by invitation id (hex): `team_invite` takes a role and a
+    /// life alone; the device that invites keeps the rest, and opens them to the newcomer it lets in. Written by the
+    /// window.
+    pub team_invite_projects: BTreeMap<String, TeamInviteProjects>,
+}
+
+/// The projects an invitation of a team chose (TU-6): those kept to some members, opened to the newcomer once let in.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct TeamInviteProjects {
+    pub team: String,
+    /// The team projects ids.
+    pub projects: Vec<String>,
+    /// When it was chosen, in milliseconds since the epoch: forgotten past the longest life of a link.
+    pub at: u64,
 }
 
 impl Settings {
@@ -1186,6 +1201,7 @@ impl Default for Settings {
             overseer: OverseerSettings::default(),
             features: None,
             features_used: Vec::new(),
+            team_invite_projects: BTreeMap::new(),
         }
     }
 }

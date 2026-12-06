@@ -17,6 +17,7 @@ export default defineZone('inboxViews', {
     scheduled: 'Scheduled task to accept',
     connector: 'Private network cut',
     teamProject: 'Project proposed to the team',
+    teamAdmission: 'Request to join',
   },
   stopped: 'the agent has stopped',
   /** The tooltip of the box's tile: the views it counts besides the requests and the agents stopped. */
@@ -58,6 +59,9 @@ export default defineZone('inboxViews', {
     test: '▶ Test',
     take: 'Take',
     decline: 'Decline',
+    letIn: 'Let in',
+    refuse: 'Refuse',
+    team: 'Open the team',
     openNetwork: 'See the private network',
     restrict: 'Restrict access…',
   },
@@ -89,6 +93,7 @@ export default defineZone('inboxViews', {
       setting:
         'For an administrator: the team’s Overseer signs no setting. Accepting tells it you saw it; the setting is changed by your own hand, in the team’s settings.',
     },
+    teamAdmission: 'Compare these six words with those on the invitee’s screen, by voice or face to face. The same: let them in.',
     teamProject:
       'Accepted, the project goes into {team}’s list with its Kanban, and the member’s device shares it on its own. Refused, the member reads it, with your reason.',
     connector: {
@@ -103,6 +108,9 @@ export default defineZone('inboxViews', {
   /** A proposal of the team's Overseer (OE-3). */
   proposalTitle: '{name} proposes you {key} · {title}',
   proposalSettingTitle: '{name} proposes · {title}',
+  /** A request to enter a team (TU-6). */
+  teamAdmissionTitle: 'New member in {team} · {role}',
+  teamAdmissionDevice: 'One of your devices asks to join {team}',
   /** A project a member proposes to the team (TU-3). */
   teamProjectTitle: '{name} proposes “{title}”',
   teamProject: {

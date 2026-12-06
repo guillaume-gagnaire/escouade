@@ -153,11 +153,8 @@
     {/if}
   </header>
 
-  {#if team.admissions?.length}
-    <section class="todo" aria-label={t('teamWindow.members.todo')}>
-      <TeamAdmissions {team} />
-    </section>
-  {/if}
+  <!-- Always there: once a request is let in, it says what opened to the newcomer (TU-6). -->
+  <TeamAdmissions {team} label={t('teamWindow.members.todo')} />
 
   {#if team.invitations.length}
     <section class="invs" aria-label={t('teamWindow.members.links')}>

@@ -7,6 +7,7 @@ import { teamSettingsApi, type TeamSettingsView } from './team-settings';
 import { teamBreakersApi, type BreakersView } from './team-breakers';
 import { teamCostsApi } from './team-costs';
 import { app } from './state.svelte';
+import { inboxViews } from './inbox/views.svelte';
 
 export interface AlarmView {
   kind: 'fork' | 'rollback' | 'rewritten' | 'journal';
@@ -35,6 +36,8 @@ export interface AdmissionView {
   role: 'admin' | 'member' | null;
   /** Drawn from the invitee's signed KeyPackage: to compare with the invitee's screen. */
   words: string[];
+  /** The member the request says it is (hex): the projects its invitation chose open to it once let in (TU-6). */
+  member: string;
 }
 
 /** An invitation cancelled because the six words differed (SR2-08), as the administrators are told. */
@@ -187,9 +190,9 @@ export const teamsApi = {
   newRecovery: (team: string) => invoke<string[]>('team_new_recovery', { team }),
   invite: (team: string, role: 'admin' | 'member', hours: number) => invoke<InviteView>('team_invite', { team, role, hours }),
   ownDevice: (team: string) => invoke<InviteView>('team_own_device', { team }),
-  /** « Mots identiques »: the six words shown, given back (SR2-08). The desktop's only. */
+  /** « Faire entrer »: the six words shown, given back (SR2-08). The desktop's only. */
   admit: (team: string, invitation: string, words: string[]) => invoke<TeamView>('team_admit', { team, invitation, words }),
-  /** « Mots différents »: the request refused, the invitation cancelled. */
+  /** « Refuser »: the request refused, the invitation cancelled. */
   refuse: (team: string, invitation: string) => invoke<TeamView>('team_refuse', { team, invitation }),
   joinPreview: (link: string) => invoke<JoinPreview>('team_join_preview', { link }),
   join: (link: string, name: string) => invoke<TeamView>('team_join', { link, name }),
@@ -228,6 +231,7 @@ class Teams {
       this.list = [];
     }
     this.loaded = true;
+    this.requestsMoved();
     await Promise.all([this.loadSettings(), this.loadBreakers()]);
     await this.tellGrain();
   }
@@ -291,6 +295,19 @@ class Teams {
     const i = this.list.findIndex((t) => t.id === team.id);
     if (i >= 0) this.list[i] = team;
     else this.list = [...this.list, team];
+    this.requestsMoved();
+  }
+
+  /** The requests to enter as last told to « À toi ». */
+  private requests = '';
+
+  /** A request to enter came or went (TU-6): « À toi » reads its lines again. The box may have been read before the
+   *  teams opened, at the start, and the backend tells no change then. */
+  private requestsMoved() {
+    const mark = this.list.flatMap((t) => (t.admissions ?? []).map((a) => `${t.id}:${a.invitation}:${a.words.join('-')}`)).join('|');
+    if (mark === this.requests) return;
+    this.requests = mark;
+    if (app.settings?.mcpEnabled) inboxViews.soon();
   }
 }
 

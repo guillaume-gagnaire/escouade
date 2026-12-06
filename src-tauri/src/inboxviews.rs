@@ -54,6 +54,19 @@ pub enum ViewSource {
     /// A project a member proposes to the team (TU-3), an administrator's: « Bob propose api à Acme · Accepter ·
     /// Restreindre l'accès… · Refuser ». Of no project of this device: its project is the team's name.
     TeamProject,
+    /// A request to enter one of this device's teams by one of its invitations (TU-6), waiting for its six words to be
+    /// compared: « Nouveau membre dans Acme · Faire entrer · Refuser ». Of no project of this device: its project is
+    /// the team's name.
+    TeamAdmission,
+}
+
+/// A request to enter a team by one of this device's invitations (TU-6), as its line in « À toi » shows it.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct TeamAdmissionAsk {
+    pub team: String,
+    pub team_name: String,
+    pub admission: crate::teams::AdmissionView,
 }
 
 /// The group a view goes in (§ 10.2): « Tes agents se sont arrêtés », « Aujourd'hui », « Plus tôt ».
@@ -127,6 +140,8 @@ pub struct InboxItem {
     /// A project a member proposes (TU-3): the preview of the proposal, and the people « Restreindre l'accès… »
     /// offers.
     pub team_project: Option<crate::teampropose::TeamProjectAsk>,
+    /// A request to enter a team (TU-6): its team, and the request with its six words to compare.
+    pub team_admission: Option<TeamAdmissionAsk>,
     /// The state of its source, that a mark holds (`ViewMark::sign`): changed, the mark falls.
     #[serde(skip)]
     pub(crate) sign: String,
@@ -169,6 +184,7 @@ impl InboxItem {
             proposal: None,
             connector: None,
             team_project: None,
+            team_admission: None,
             sign: String::new(),
         }
     }
@@ -292,6 +308,7 @@ impl ViewAct {
             (Self::Accept, S::Decision | S::TeamAccept | S::Scheduled | S::TeamProposal) => true,
             (Self::Decline { .. }, S::TeamProposal | S::TeamProject) => true,
             (Self::Accept | Self::Restrict { .. }, S::TeamProject) => true,
+            (Self::Accept | Self::Decline { .. }, S::TeamAdmission) => true,
             (Self::Share, S::Docs) => true,
             (Self::Take { .. }, S::Handoff) => true,
             _ => false,
@@ -343,6 +360,10 @@ pub(crate) fn not_markable(source: ViewSource, from_ticket: bool, settle: bool) 
         ViewSource::TeamProposal => Some(tr!(
             "Répondre à une proposition de l’Overseer d’équipe reste le geste de l’utilisateur : cette ligne n’est ni prise en charge ni cochée par un agent.",
             "Answering a proposal of the team’s Overseer stays the user’s gesture: this line is neither taken in hand nor ticked by an agent."
+        )),
+        ViewSource::TeamAdmission => Some(tr!(
+            "Faire entrer quelqu’un dans l’équipe, ou le refuser, reste le geste d’un administrateur : cette ligne n’est ni prise en charge ni cochée par un agent.",
+            "Letting someone into the team, or refusing them, stays an administrator’s gesture: this line is neither taken in hand nor ticked by an agent."
         )),
         ViewSource::TeamProject => Some(tr!(
             "Accepter ou refuser le projet qu’un membre propose à l’équipe reste le geste d’un administrateur : cette ligne n’est ni prise en charge ni cochée par un agent.",
@@ -657,6 +678,33 @@ impl Core {
             v.sign = ask.proposal.id.clone();
             v.team_project = Some(ask);
             views.push(v);
+        }
+        // The requests to enter a team by one of this device's invitations (TU-6), as it read them last: of no project
+        // of this device, their place is the team. Their key holds the six words: other words are another request.
+        if let Some(teams) = self.teams_link() {
+            for t in teams.list_known() {
+                for a in teams.admissions_view(&t.id).await {
+                    let mut v = InboxItem::new(
+                        format!(
+                            "teamadmission:{}:{}:{}",
+                            t.id,
+                            a.invitation,
+                            a.words.join("-")
+                        ),
+                        ViewSource::TeamAdmission,
+                        ViewGroup::Today,
+                        ("", &t.name, false),
+                    );
+                    v.title = t.name.clone();
+                    v.sign = a.words.join(" ");
+                    v.team_admission = Some(TeamAdmissionAsk {
+                        team: t.id.clone(),
+                        team_name: t.name.clone(),
+                        admission: a,
+                    });
+                    views.push(v);
+                }
+            }
         }
         for sv in self.scheduled_views() {
             let st = &sv.task;
@@ -1021,6 +1069,36 @@ impl Core {
                 self.team_project_answer(&ask.team, &ask.proposal.id, answer)
                     .await?;
             }
+            // A request to enter a team (TU-6): « Faire entrer » with the six words shown (the desktop's only, as
+            // `team_admit`), or « Refuser ».
+            ViewAct::Accept | ViewAct::Decline { .. } if v.source == ViewSource::TeamAdmission => {
+                let ask = v
+                    .team_admission
+                    .as_ref()
+                    .ok_or_else(|| anyhow!("the request"))?;
+                let teams = self.teams_link().ok_or_else(|| anyhow!("the teams"))?;
+                let a = &ask.admission;
+                if matches!(act, ViewAct::Accept) {
+                    if !matches!(
+                        crate::remoteapi::current(),
+                        crate::remoteapi::Client::Window
+                    ) {
+                        bail!(tr!(
+                            "On fait entrer quelqu’un depuis l’ordinateur, les six mots sous les yeux.",
+                            "Someone is let in from the computer, the six words before your eyes."
+                        ));
+                    }
+                    teams
+                        .admit(&ask.team, &a.invitation, &a.words)
+                        .await
+                        .map_err(|e| anyhow!(e))?;
+                } else {
+                    teams
+                        .refuse(&ask.team, &a.invitation)
+                        .await
+                        .map_err(|e| anyhow!(e))?;
+                }
+            }
             ViewAct::Decline { .. } => self.team_proposal_answer(&v, false).await?,
             // Only a project a member proposes is restricted (`fits` refused it above otherwise).
             ViewAct::Restrict { .. } => bail!("restrict"),
@@ -1202,6 +1280,7 @@ impl InboxItem {
             ViewSource::TeamProposal => "teamProposal",
             ViewSource::Connector => "connector",
             ViewSource::TeamProject => "teamProject",
+            ViewSource::TeamAdmission => "teamAdmission",
         }
     }
 }

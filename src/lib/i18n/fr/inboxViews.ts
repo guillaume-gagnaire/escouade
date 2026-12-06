@@ -17,6 +17,7 @@ export default {
     teamProposal: 'Proposition de l’Overseer d’équipe',
     connector: 'Réseau privé coupé',
     teamProject: 'Projet proposé à l’équipe',
+    teamAdmission: 'Demande d’entrée',
   },
   /** Ce qu’une demande bloquante dit de son agent. */
   stopped: 'l’agent s’est arrêté',
@@ -63,6 +64,9 @@ export default {
     decline: 'Refuser',
     openNetwork: 'Voir le réseau privé',
     restrict: 'Restreindre l’accès…',
+    letIn: 'Faire entrer',
+    refuse: 'Refuser',
+    team: 'Ouvrir l’équipe',
   },
   denyLabel: 'Un mot pour l’agent (facultatif)',
   answerLabel: 'Ta réponse',
@@ -94,6 +98,7 @@ export default {
       setting:
         'Pour un administrateur : l’Overseer d’équipe ne signe aucun réglage. Accepter lui dit que tu l’as vue ; le réglage se change de ta main, dans Réglages de l’équipe.',
     },
+    teamAdmission: 'Compare ces six mots avec ceux de l’écran de l’invité, de vive voix ou en personne. Les mêmes : fais-le entrer.',
     teamProject:
       'Acceptée, le projet entre dans la liste de {team} avec son Kanban, et le poste du membre le partage seul. Refusée, le membre le lit, avec ta raison.',
     connector: {
@@ -111,6 +116,9 @@ export default {
   /** A proposal of the team's Overseer (OE-3). */
   proposalTitle: '{name} te propose {key} · {title}',
   proposalSettingTitle: '{name} propose · {title}',
+  /** A request to enter a team (TU-6). */
+  teamAdmissionTitle: 'Nouveau membre dans {team} · {role}',
+  teamAdmissionDevice: 'Un de tes appareils demande à entrer dans {team}',
   /** A project a member proposes to the team (TU-3). */
   teamProjectTitle: '{name} propose « {title} »',
   teamProject: {

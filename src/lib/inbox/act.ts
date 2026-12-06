@@ -12,6 +12,7 @@ import { stopTests } from '../test-launch.svelte';
 import { actOnView, reopenView, snoozeView, type Gesture, type InboxItem, type ViewAct } from './views';
 import { inboxViews } from './views.svelte';
 import { takeHandoff } from '../handoff';
+import { forget, openProjects } from '../team-invite';
 
 /** Sends `act` on `v`; the box is read again whatever came of it. Whether it went. */
 export async function act(v: InboxItem, a: ViewAct): Promise<boolean> {
@@ -57,6 +58,11 @@ export function goToSource(v: InboxItem) {
     // A project a member proposes (TU-3): of no project here; its pane is its place.
     case 'teamProject':
       return;
+    // A request to enter a team (TU-6): the window of the team, at « Membres ».
+    case 'teamAdmission':
+      app.closeInbox();
+      app.modal = { kind: 'team', step: 'home', teamId: v.teamAdmission?.team };
+      return;
     // A connector cut (RP-5): Réglages de l'espace › Réseau privé.
     case 'connector':
       app.closeInbox();
@@ -83,11 +89,27 @@ export function placeOf(v: InboxItem): { label: string; icon: IconName } | null 
     case 'scheduled':
     case 'teamProject':
       return null;
+    case 'teamAdmission':
+      return { label: t('inboxViews.act.team'), icon: 'team' };
     case 'review':
       return null;
     case 'connector':
       return { label: t('inboxViews.act.openNetwork'), icon: 'plug' };
   }
+}
+
+/** « Faire entrer » or « Refuser » a request to enter a team (TU-6); let in, the newcomer gets the projects its
+ *  invitation chose, as from « Membres ». */
+async function admission(v: InboxItem, letIn: boolean): Promise<boolean> {
+  const ask = v.teamAdmission;
+  const done = await act(v, { act: letIn ? 'accept' : 'decline' });
+  if (!done || !ask) return done;
+  if (!letIn) forget(ask.admission.invitation);
+  else if (ask.admission.kind === 'member') {
+    const opened = await app.run(openProjects(ask.team, ask.admission.invitation, ask.admission.member));
+    if (opened?.length) app.toast(t('team.admit.opened', { projects: opened.join(', ') }));
+  }
+  return done;
 }
 
 /** « Valider »: as the board's card does it. */
@@ -125,6 +147,7 @@ export function run(v: InboxItem, g: Gesture): Promise<boolean> {
     case 'accept':
     case 'share':
     case 'decline':
+      if (v.source === 'teamAdmission') return admission(v, g.id === 'accept');
       return act(v, { act: g.id });
     case 'retarget':
       return act(v, { act: 'retarget', target: v.otherLine ?? '' });

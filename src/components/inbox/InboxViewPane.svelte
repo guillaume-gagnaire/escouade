@@ -12,6 +12,7 @@
   import Icon from '../Icon.svelte';
   import PrivateMark from '../PrivateMark.svelte';
   import TeamProjectAsk from './TeamProjectAsk.svelte';
+  import SixWords from '../team/SixWords.svelte';
   import { gestureLabel, viewTitle } from './view-title';
 
   // A view of the box « À toi » opened in the panel of its screen (ESC-513, in ESC-510's `InboxScreen`): what its source
@@ -107,6 +108,8 @@
         return t('inboxViews.note.connector', { count: view.connector?.projects.length ?? 1 });
       case 'teamProject':
         return t('inboxViews.note.teamProject', { team: view.teamProject?.teamName ?? view.projectName });
+      case 'teamAdmission':
+        return t('inboxViews.note.teamAdmission');
     }
   });
 
@@ -216,6 +219,13 @@
         </dd>
       {/if}
     </dl>
+  {/if}
+
+  {#if view.teamAdmission}
+    <!-- A request to enter a team (TU-6): its six words, to compare with the invitee's screen before « Faire entrer ». -->
+    <div class="admission" data-testid="ivw-admission">
+      <SixWords words={view.teamAdmission.admission.words} label={t('team.admit.words')} hint={t('team.admit.differHint')} />
+    </div>
   {/if}
 
   {#if view.teamProject}

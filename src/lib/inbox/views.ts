@@ -6,6 +6,7 @@
 import { invoke } from '../transport';
 import type { Key } from '../i18n';
 import type { Column, EngineId, PendingRequest, Rhythm } from '../types';
+import type { AdmissionView } from '../teams.svelte';
 
 export type ViewSource =
   | 'permission'
@@ -23,7 +24,9 @@ export type ViewSource =
   // A connector of a private network cut for more than 10 minutes that a project needs (RP-5).
   | 'connector'
   // A project a member proposes to the team (TU-3), an administrator's: of no project of this device.
-  | 'teamProject';
+  | 'teamProject'
+  // A request to enter a team by one of this device's invitations (TU-6): « Faire entrer » or « Refuser ».
+  | 'teamAdmission';
 export type ViewGroup = 'stopped' | 'today' | 'earlier';
 
 /**
@@ -95,6 +98,15 @@ export interface InboxItem {
   connector?: DownConnector | null;
   /** A project a member proposes (TU-3): the preview of the proposal and the people « Restreindre l’accès… » offers. */
   teamProject?: TeamProjectAsk | null;
+  /** A request to enter a team (TU-6): its team, and the request with the six words to compare. */
+  teamAdmission?: TeamAdmissionAsk | null;
+}
+
+/** A request to enter a team by one of this device's invitations (TU-6, inboxviews::TeamAdmissionAsk). */
+export interface TeamAdmissionAsk {
+  team: string;
+  teamName: string;
+  admission: AdmissionView;
 }
 
 /** What the preview of a project proposed ticked (TU-3): counts, never the tickets themselves. */
@@ -271,6 +283,12 @@ export function gesturesOf(v: InboxItem): Gesture[] {
         { id: 'accept', label: 'inboxViews.act.accept', primary: true, inBox: true },
         { id: 'restrict', label: 'inboxViews.act.restrict', inBox: true },
         { id: 'decline', label: 'inboxViews.act.decline', inBox: true },
+      ];
+    // A request to enter a team (TU-6): an administrator compares the six words, then lets in or refuses.
+    case 'teamAdmission':
+      return [
+        { id: 'accept', label: 'inboxViews.act.letIn', primary: true, inBox: true },
+        { id: 'decline', label: 'inboxViews.act.refuse', inBox: true },
       ];
     // A connector cut (RP-5): it comes back at the company, never from here; its page says its state and who needs it.
     case 'connector':

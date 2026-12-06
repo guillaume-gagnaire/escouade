@@ -105,6 +105,7 @@ const SETTINGS_KEYS: Record<keyof Settings, true> = {
   overseer: true,
   features: true,
   featuresUsed: true,
+  teamInviteProjects: true,
 };
 
 const PROJECT_KEYS: Record<Exclude<keyof ProjectDraft, 'board'>, true> = {

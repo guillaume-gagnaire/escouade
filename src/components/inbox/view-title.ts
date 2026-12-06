@@ -26,6 +26,14 @@ export function viewTitle(v: InboxItem): string {
     // A project a member proposes (TU-3): who, and the name proposed.
     case 'teamProject':
       return t('inboxViews.teamProjectTitle', { name: v.by || t('inboxViews.teamProject.someone'), title: v.title });
+    // A request to enter a team (TU-6): who comes, and where.
+    case 'teamAdmission':
+      return v.teamAdmission?.admission.kind === 'device'
+        ? t('inboxViews.teamAdmissionDevice', { team: v.teamAdmission?.teamName ?? v.title })
+        : t('inboxViews.teamAdmissionTitle', {
+            team: v.teamAdmission?.teamName ?? v.title,
+            role: t(v.teamAdmission?.admission.role === 'admin' ? 'team.card.admin' : 'team.card.member'),
+          });
     case 'connector':
       return t('inboxViews.connectorTitle', { name: v.title, since: fTime(v.connector?.since ?? v.since) });
     default:

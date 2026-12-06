@@ -323,6 +323,9 @@ pub struct AdmissionView {
     pub role: Option<String>,
     /// The six words drawn from the invitee's signed KeyPackage.
     pub words: Vec<String>,
+    /// The member the request says it is (hex, as `MemberView::id`): once let in, the projects the invitation chose
+    /// open to it (TU-6).
+    pub member: String,
 }
 
 /// An invitation cancelled because the six words differed (SR2-08), as the administrators are told.
@@ -576,6 +579,17 @@ fn purpose_view(p: &Purpose) -> (String, Option<String>) {
     match p {
         Purpose::NewMember(r) => ("member".into(), Some(role_name(*r))),
         Purpose::OwnDevice(_) => ("device".into(), None),
+    }
+}
+
+fn admission_view(a: &escouade_team::crypto::device::Admission) -> AdmissionView {
+    let (kind, role) = purpose_view(&a.purpose);
+    AdmissionView {
+        invitation: hex::encode(a.invitation),
+        kind,
+        role,
+        words: words(a.code.words()),
+        member: a.joiner.member.to_string(),
     }
 }
 
@@ -967,15 +981,7 @@ impl Teams {
         view.admissions = team
             .admissions(now())
             .into_iter()
-            .map(|a| {
-                let (kind, role) = purpose_view(&a.purpose);
-                AdmissionView {
-                    invitation: hex::encode(a.invitation),
-                    kind,
-                    role,
-                    words: words(a.code.words()),
-                }
-            })
+            .map(|a| admission_view(&a))
             .collect();
         let members = team.members().unwrap_or_default();
         view.machines = members
@@ -1077,6 +1083,29 @@ impl Teams {
             }
             None => self.view_of(&known, None),
         })
+    }
+
+    /// The requests of this device's invitations to one of its teams, as it read them last (no server; none while the
+    /// team is under an alarm; the team busy more than a few seconds, none this time): the box « À toi » shows them
+    /// (TU-6). The team's lock is waited for: a reading of the team holds it a moment, and a line missing then would
+    /// refuse « Faire entrer » as settled elsewhere.
+    pub async fn admissions_view(&self, id: &str) -> Vec<AdmissionView> {
+        if self
+            .known
+            .lock()
+            .iter()
+            .any(|k| k.id == id && k.alarm.is_some())
+        {
+            return Vec::new();
+        }
+        let Ok(team) = self.team(id) else {
+            return Vec::new();
+        };
+        let Ok(t) = tokio::time::timeout(std::time::Duration::from_secs(3), team.lock()).await
+        else {
+            return Vec::new();
+        };
+        t.admissions(now()).iter().map(admission_view).collect()
     }
 
     /// The teams of this device: their id and name (no server, no lock of a team).
