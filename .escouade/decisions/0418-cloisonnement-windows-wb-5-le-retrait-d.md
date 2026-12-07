@@ -1,9 +1,9 @@
 ---
-number: null
+number: 418
 id: "cloisonnement-windows-wb-5-le-retrait-d"
 title: "Cloisonnement Windows, WB-5 : la barrière se retire d'après son registre, par ce que les barrières d'aujourd'hui ne veulent plus"
 date: "2026-12-05"
-state: "proposed"
+state: "accepted"
 origin: "ticket"
 origin_ref: "ESC-713"
 pages: ["projets/cloisonnement-windows","projets/projets-prives"]
@@ -12,8 +12,8 @@ documents: []
 supersedes: []
 superseded_by: null
 changes: []
-accepted_at: ""
-accepted_by: ""
+accepted_at: "2026-12-07T08:29:24+01:00"
+accepted_by: "Guillaume Gagnaire"
 ---
 
 ## Contexte
