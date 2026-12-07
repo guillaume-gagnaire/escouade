@@ -1,9 +1,9 @@
 ---
-number: null
+number: 425
 id: "escouade-en-voiture-la-voix-sans-fenetre"
 title: "Escouade en voiture, la voix sans fenêtre (CAR-3) : le cœur reprend la conversation vocale du poste pour chaque appel, en Opus du Rust seul ; l'exception à M9 tenue par l'écoute seule"
 date: "2026-12-05"
-state: "proposed"
+state: "accepted"
 origin: "ticket"
 origin_ref: "ESC-725"
 pages: ["a-distance/en-voiture","a-distance/ce-qui-change-de-machine"]
@@ -12,8 +12,8 @@ documents: ["docs/CAR.md","docs/MOBILE.md","docs/REMOTE.md"]
 supersedes: []
 superseded_by: null
 changes: [{"page":"a-distance/en-voiture","added":5,"removed":3},{"page":"a-distance/ce-qui-change-de-machine","added":1,"removed":0}]
-accepted_at: ""
-accepted_by: ""
+accepted_at: "2026-12-07T08:31:30+01:00"
+accepted_by: "Guillaume Gagnaire"
 ---
 
 ## Contexte
