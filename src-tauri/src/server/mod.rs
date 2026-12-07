@@ -1202,21 +1202,17 @@ fn outputs_text(o: &escouade_audit::OutputConfig) -> String {
 /// `team overseer [on|off|status]` (OE-3): the machine's setting of its team's Overseer written (a server that runs
 /// reads it again within its pass), then what the server last said of it.
 fn team_overseer(args: &Args, what: OverseerCommand) -> Result<()> {
-    use crate::teamoverseer_core::{read_config, read_status, write_config};
+    use crate::teamoverseer_core::{apply, read_status, Gesture};
     let data = data_of(args)?;
     let teams = data.root().join("teams");
-    let mut config = read_config(&teams);
     match what {
         OverseerCommand::On => {
-            config.enabled = true;
-            config.stopped = false;
-            if let Some(m) = &args.overseer.model {
-                config.model = m.trim().to_string();
-            }
-            if let Some(e) = &args.overseer.engine {
-                config.engine = Some(crate::model::EngineId::new(e.trim()));
-            }
-            write_config(&teams, &config)?;
+            let config = apply(
+                &teams,
+                Gesture::On,
+                args.overseer.engine.as_deref(),
+                args.overseer.model.as_deref(),
+            )?;
             println!(
                 "{}",
                 tr!(
@@ -1228,8 +1224,7 @@ fn team_overseer(args: &Args, what: OverseerCommand) -> Result<()> {
             );
         }
         OverseerCommand::Off => {
-            config.enabled = false;
-            write_config(&teams, &config)?;
+            apply(&teams, Gesture::Off, None, None)?;
             println!(
                 "{}",
                 tr!(
@@ -1239,8 +1234,7 @@ fn team_overseer(args: &Args, what: OverseerCommand) -> Result<()> {
             );
         }
         OverseerCommand::Stop => {
-            config.stopped = true;
-            write_config(&teams, &config)?;
+            apply(&teams, Gesture::Stop, None, None)?;
             println!(
                 "{}",
                 tr!(

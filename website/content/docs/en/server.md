@@ -214,8 +214,10 @@ Once the first computer is paired, everything is done in Escouade, on the server
 | `escouade-server team audit` | Project settings › Team |
 | `docker stop`, then `tar -czf` of the volume | Settings › General › “Back up…” |
 | `tar -xzf` into a new volume | Settings › General › “Restore a backup…”, on a new server |
+| `escouade-server team pair` | Settings › General › “The team of …” › “Enter the team…” (see [Join a team](team/join#have-a-server-enter-as-a-machine-of-the-team)) |
+| `escouade-server team overseer` | Settings › Overseer › “Team’s Overseer of …” |
 
-Left to the terminal: the setup and the first code; the new image, pulled on the host (Escouade tells you when it is out, with Coolify’s button or the command); the `extra_hosts` lines of `gate-hosts`; `team pair` and `team overseer`, for now.
+Left to the terminal: the setup and the first code; the new image, pulled on the host (Escouade tells you when it is out, with Coolify’s button or the command); the `extra_hosts` lines of `gate-hosts`.
 
 Neither the code nor the token is ever written to the log.
 

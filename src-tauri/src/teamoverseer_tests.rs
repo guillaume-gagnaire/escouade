@@ -344,3 +344,27 @@ fn its_setting_takes_haiku_on_claude_code_by_default_and_status_says_where_it_ru
     assert!(said.contains("ne l’a pas dit récemment"), "{said}");
     assert!(status_text(FR, &Status::default(), 0, 5_000).contains("éteint"));
 }
+
+// ESC-34: the window says it with its own gestures, never a command of the terminal.
+#[test]
+fn status_says_the_window_s_gestures_to_the_window() {
+    let off = Status::default();
+    let term = status_text(FR, &off, 0, 5_000);
+    assert!(term.contains("escouade-server team overseer on"), "{term}");
+    let window = status_text_for(FR, &off, 0, 5_000, Reader::Window);
+    assert!(
+        window.starts_with("Overseer d’équipe : éteint."),
+        "{window}"
+    );
+    assert!(window.contains("prochaine passe"), "{window}");
+    assert!(!window.contains("escouade-server"), "{window}");
+    let alone = Status {
+        enabled: true,
+        at: 1_000,
+        teams: Vec::new(),
+    };
+    let window = status_text_for(FR, &alone, 2_000, 5_000, Reader::Window);
+    assert!(window.contains("« Entrer dans l’équipe… »"), "{window}");
+    assert!(!window.contains("escouade-server"), "{window}");
+    assert!(status_text(FR, &alone, 2_000, 5_000).contains("escouade-server team pair"));
+}

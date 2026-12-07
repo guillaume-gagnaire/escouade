@@ -108,6 +108,18 @@ If you are not an administrator, your new device waits for an administrator of t
 
 A lost device costs you nothing: the content belongs to the team, and an administrator invites you again.
 
+## Have a server enter as a machine of the team
+
+An [Escouade server](server) can join the team as a **machine of the team**. It takes the tickets you give it and can run the team’s Overseer. It gets the service role, with no administration rights. Everything happens in Escouade, with no terminal on the server.
+
+1. An administrator opens the team’s window, Members tab › “Machines of the team” › “Enroll a machine of the team”. A code shows (one hour, one try).
+2. On a computer paired with the server, in the server’s space: Settings › General › “The team of …”. Type the team server’s address and the code. The team’s name on this server is optional. Click “Enter the team…”, then confirm.
+3. Escouade shows the six words of the request. The administrator compares them with their screen, then clicks “Words match”.
+
+This server’s team Overseer is set in the same space: Settings › Overseer › “Team’s Overseer of …”. Choose its harness and model, then click “Turn on…”. “Turn off…” leaves it to another machine. “Stop…” stops it on this server until the next “Turn on…”. Below, what it does: the projects it follows, what it launched, or why it does not run. The team’s [policies](managed-policies) apply.
+
+Only paired computers have these gestures, never a phone. Each asks for a confirmation and goes into the server’s log, without the code or the six words. On the command line: `escouade-server team pair` and `escouade-server team overseer`.
+
 ## The recovery key
 
 Whoever creates the team becomes its owner and gets its **recovery key**: 24 words, shown only once, three of which they type back. If every administrator loses their devices, these words and a token from the server’s host bring the team back (“Recover a team”).

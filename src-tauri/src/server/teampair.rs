@@ -80,18 +80,36 @@ pub fn ask(root: &Path, request: &Request) -> Result<()> {
     write_private(&folder(root).join(REQUEST), &serde_json::to_vec(request)?)
 }
 
+/// The asker's side, once: the answer to the request `id` when the server left it, removed as it is taken. The window
+/// (ESC-34) asks again until it comes, as `wait` does.
+pub fn answer(root: &Path, id: &str) -> Option<Answer> {
+    let path = folder(root).join(ANSWER);
+    let answer = serde_json::from_slice::<Answer>(&std::fs::read(&path).ok()?).ok()?;
+    if answer.id != id {
+        return None;
+    }
+    let _ = std::fs::remove_file(&path);
+    Some(answer)
+}
+
+/// The asker's side: drops the request `id` while the server has not taken it (the window gave up waiting).
+pub fn forget(root: &Path, id: &str) {
+    let path = folder(root).join(REQUEST);
+    let mine = std::fs::read(&path)
+        .ok()
+        .and_then(|b| serde_json::from_slice::<Request>(&b).ok())
+        .is_some_and(|r| r.id == id);
+    if mine {
+        let _ = std::fs::remove_file(&path);
+    }
+}
+
 /// The command's side: waits up to `wait` for the answer to the request `id`, and removes it.
 pub fn wait(root: &Path, id: &str, wait: Duration) -> Result<Answer> {
-    let path = folder(root).join(ANSWER);
     let until = Instant::now() + wait;
     loop {
-        if let Ok(bytes) = std::fs::read(&path) {
-            if let Ok(answer) = serde_json::from_slice::<Answer>(&bytes) {
-                if answer.id == id {
-                    let _ = std::fs::remove_file(&path);
-                    return Ok(answer);
-                }
-            }
+        if let Some(answer) = answer(root, id) {
+            return Ok(answer);
         }
         if Instant::now() >= until {
             let _ = std::fs::remove_file(folder(root).join(REQUEST));

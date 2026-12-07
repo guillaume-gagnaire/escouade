@@ -9009,6 +9009,195 @@ pub fn server_logs(core: CoreState, lines: Option<usize>) -> Res<crate::server::
     ))
 }
 
+/// Refused from a core that no `escouade-server` runs: the gestures of the team's machine (ESC-34) are a server's.
+fn a_server(core: &crate::core::Core) -> Res<()> {
+    if crate::server::status::read(&core.data).is_some() {
+        Ok(())
+    } else {
+        Err(tr!(
+            "Ce geste est celui d’un serveur : va sur l’espace d’un serveur.",
+            "This gesture is a server's: go to a server's space."
+        ))
+    }
+}
+
+/// « Entrer dans l'équipe comme machine » (ESC-34, `escouade-server team pair` without a terminal): the code an
+/// administrator shows (« Inscrire une machine de l'équipe ») and the machine's name, left for the server as the command
+/// leaves them (`server::teampair`, the same PAKE and the same join, no other path). The id of the request, whose
+/// answer `server_team_pair_answer` reads. A computer's alone; journaled without the code.
+#[tauri::command(async)]
+pub fn server_team_pair(
+    core: CoreState,
+    server: String,
+    code: String,
+    name: String,
+) -> Res<String> {
+    let who = admin_caller(&core, "server_team_pair")?;
+    a_server(&core)?;
+    let (server, code, name) = (server.trim(), code.trim(), name.trim());
+    if server.is_empty() || code.is_empty() {
+        return Err(tr!(
+            "L’adresse du serveur d’équipe et le code sont demandés.",
+            "The team server's address and the code are needed."
+        ));
+    }
+    if server.len() > 300 || code.len() > 40 || name.chars().count() > 80 {
+        return Err(tr!("Trop long.", "Too long."));
+    }
+    let id = format!(
+        "{}{}",
+        hex::encode(crate::model::now_ms().to_be_bytes()),
+        crate::model::new_id()
+    );
+    crate::server::teampair::ask(
+        core.data.root(),
+        &crate::server::teampair::Request {
+            server: server.to_string(),
+            code: code.to_string(),
+            name: name.to_string(),
+            id: id.clone(),
+        },
+    )
+    .map_err(err)?;
+    // Never the code.
+    crate::server::admin::journal(
+        core.data.root(),
+        "team-pair",
+        &who,
+        serde_json::json!({ "server": server, "name": name }),
+    );
+    Ok(id)
+}
+
+/// The server's answer to « Entrer dans l'équipe comme machine » (ESC-34), once it came: the team and the six words of
+/// the machine's request (for the window alone, never journaled), or why not. None while the server waits for the
+/// administrator's device: the window asks again.
+#[tauri::command(async)]
+pub fn server_team_pair_answer(
+    core: CoreState,
+    id: String,
+) -> Res<Option<crate::server::teampair::Answer>> {
+    let who = admin_caller(&core, "server_team_pair_answer")?;
+    let answer = crate::server::teampair::answer(core.data.root(), &id);
+    if let Some(a) = &answer {
+        crate::server::admin::journal(
+            core.data.root(),
+            "team-pair-answer",
+            &who,
+            serde_json::json!({ "team": a.team, "error": a.error }),
+        );
+    }
+    Ok(answer)
+}
+
+/// The window gave up waiting (ESC-34): its request dropped while the server has not taken it.
+#[tauri::command(async)]
+pub fn server_team_pair_cancel(core: CoreState, id: String) -> Res<()> {
+    let who = admin_caller(&core, "server_team_pair_cancel")?;
+    crate::server::teampair::forget(core.data.root(), &id);
+    crate::server::admin::journal(
+        core.data.root(),
+        "team-pair-cancel",
+        &who,
+        serde_json::json!({}),
+    );
+    Ok(())
+}
+
+/// The team's Overseer of this machine (ESC-34), as Réglages › Overseer of a server's space shows it: its setting
+/// (`teams/overseer.json`) and what the server last said of it (`teamoverseer::status_text`, the window's words).
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TeamOverseerState {
+    pub enabled: bool,
+    pub stopped: bool,
+    pub engine: String,
+    pub model: String,
+    /// What it does, in the server's language.
+    pub text: String,
+    pub status: crate::teamoverseer::Status,
+}
+
+fn team_overseer_state(core: &crate::core::Core) -> TeamOverseerState {
+    let teams = core.data.root().join("teams");
+    let config = crate::teamoverseer_core::read_config(&teams);
+    let status = crate::teamoverseer_core::read_status(&teams);
+    TeamOverseerState {
+        enabled: config.enabled,
+        stopped: config.stopped,
+        engine: config.engine().as_str().to_string(),
+        model: config.model(),
+        text: crate::teamoverseer::status_text_for(
+            crate::i18n::ui(),
+            &status,
+            crate::model::now_ms(),
+            crate::teamoverseer_core::every().as_millis() as u64,
+            crate::teamoverseer::Reader::Window,
+        ),
+        status,
+    }
+}
+
+/// The team's Overseer of this machine (ESC-34, `escouade-server team overseer status`). None from a core that no
+/// server runs. A computer's alone.
+#[tauri::command(async)]
+pub fn server_team_overseer(core: CoreState) -> Res<Option<TeamOverseerState>> {
+    admin_caller(&core, "server_team_overseer")?;
+    if a_server(&core).is_err() {
+        return Ok(None);
+    }
+    Ok(Some(team_overseer_state(&core)))
+}
+
+/// Turns the team's Overseer of this machine on (`on`, with its harness and its model), off (`off`) or stops it
+/// without the server (`stop`), as `escouade-server team overseer` does (ESC-34): the setting written, which the server
+/// reads again within its pass and judges by the policies. A computer's alone; journaled.
+#[tauri::command(async)]
+pub fn server_team_overseer_set(
+    core: CoreState,
+    what: String,
+    engine: Option<String>,
+    model: Option<String>,
+) -> Res<TeamOverseerState> {
+    use crate::teamoverseer_core::Gesture;
+    let who = admin_caller(&core, "server_team_overseer_set")?;
+    a_server(&core)?;
+    let gesture = match what.as_str() {
+        "on" => Gesture::On,
+        "off" => Gesture::Off,
+        "stop" => Gesture::Stop,
+        _ => return Err(format!("{what}?")),
+    };
+    // A harness's id, never any text: the core keeps each id it meets.
+    let engine = engine.map(|e| e.trim().to_string());
+    if engine.as_deref().is_some_and(|e| {
+        e.len() > 40
+            || !e
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == '.')
+    }) {
+        return Err(tr!("Harness inconnu.", "Unknown harness."));
+    }
+    if model.as_deref().is_some_and(|m| m.len() > 200) {
+        return Err(tr!("Modèle trop long.", "Model too long."));
+    }
+    let teams = core.data.root().join("teams");
+    let config =
+        crate::teamoverseer_core::apply(&teams, gesture, engine.as_deref(), model.as_deref())
+            .map_err(err)?;
+    crate::server::admin::journal(
+        core.data.root(),
+        "team-overseer",
+        &who,
+        serde_json::json!({
+            "what": what,
+            "engine": config.engine().as_str(),
+            "model": config.model(),
+        }),
+    );
+    Ok(team_overseer_state(&core))
+}
+
 /// « Sauvegarder le serveur » (ESC-35, docs/REMOTE.md « Sauvegarder le serveur »): the server archives itself while it
 /// runs (`server::backup`), its state saved first; the computer reads the archive by chunks (`server_backup_read`) and
 /// seals it on its side (`backup_seal_*`). Nothing of it is written on the server. `projects`: the projects and their

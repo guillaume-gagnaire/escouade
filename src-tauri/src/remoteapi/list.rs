@@ -510,6 +510,12 @@ escouade_command::commands! {
         // The server without a terminal (ESC-1): its state and the end of its log, a computer's alone.
         commands::server_overview,
         commands::server_logs,
+        // The server enters the team as a machine and its team's Overseer (ESC-34): a computer's alone, journaled.
+        commands::server_team_pair,
+        commands::server_team_pair_answer,
+        commands::server_team_pair_cancel,
+        commands::server_team_overseer,
+        commands::server_team_overseer_set,
         // « Sauvegarder le serveur » (ESC-35): the archive streamed to a computer, journaled.
         commands::server_backup_start,
         commands::server_backup_read,

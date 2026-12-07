@@ -25,6 +25,7 @@
   import Row from './Row.svelte';
   import ServerBackup from './ServerBackup.svelte';
   import ServerState from './ServerState.svelte';
+  import ServerTeam from './ServerTeam.svelte';
   import ServerUpdates from './ServerUpdates.svelte';
   import Switch from './Switch.svelte';
   import { connection, inBrowserPage } from '../../lib/connection.svelte';
@@ -228,6 +229,8 @@
 {#if connection.server}
   <!-- Its state and the end of its log (ESC-1): no terminal on the server after the setup. -->
   <ServerState name={connection.server.name} />
+  <!-- It enters a team as a machine of the team (ESC-34), by the code an administrator shows. -->
+  <ServerTeam name={connection.server.name} />
   <!-- Its backup, encrypted on this computer (ESC-35): no terminal on the server for it either. -->
   <ServerBackup name={connection.server.name} />
   <ServerUpdates name={connection.server.name} />

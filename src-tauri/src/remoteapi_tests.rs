@@ -2318,6 +2318,12 @@ fn each_command_has_its_scope_and_a_phone_reaches_none_of_a_computer_s() {
         // The server's state and the end of its log (ESC-1).
         "server_overview",
         "server_logs",
+        // The team's machine and its Overseer (ESC-34).
+        "server_team_pair",
+        "server_team_pair_answer",
+        "server_team_pair_cancel",
+        "server_team_overseer",
+        "server_team_overseer_set",
         // The server's backup (ESC-35).
         "server_backup_start",
         "server_backup_read",
@@ -4875,6 +4881,227 @@ async fn the_server_s_state_and_log_are_a_computer_s_and_its_gestures_are_journa
             && l["what"]["name"] == "Pixel"),
         "{lines}"
     );
+    h.stop();
+}
+
+// ---------- ESC-34: the server enters the team as a machine, its team's Overseer, without a terminal ----------
+
+fn a_running_server(core: &crate::core::Core) {
+    crate::server::status::write(
+        &core.data,
+        &crate::server::status::Status {
+            pid: std::process::id(),
+            version: "2.3.0".into(),
+            api: "127.0.0.1:46480".into(),
+            socket: None,
+            started_at: 1_000,
+            at: crate::model::now_ms(),
+            busy: None,
+            turns: 0,
+            supervisor: Some(crate::server::status::Supervisor::Docker),
+            update: None,
+        },
+    )
+    .unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_team_machine_s_gestures_are_a_computer_s_passed_to_the_server_and_journaled() {
+    let (_dir, h, api, token) = served("remote-server-team").await;
+    let root = h.core.data.root().to_path_buf();
+    let journal = crate::server::admin::journal_file(&root);
+    let teams = root.join("teams");
+    let (pixel, phone_token) = api
+        .devices()
+        .add_as("Pixel", None, remoteapi::Scope::Phone, None)
+        .unwrap();
+
+    // A phone: refused by its scope, before the command runs.
+    let mut phone = Client::connect(&api, &phone_token).await;
+    for cmd in [
+        "server_team_pair",
+        "server_team_pair_answer",
+        "server_team_pair_cancel",
+        "server_team_overseer",
+        "server_team_overseer_set",
+    ] {
+        let refused = phone
+            .call(
+                cmd,
+                json!({ "id": "x", "server": "s", "code": "c", "name": "n", "what": "on" }),
+            )
+            .await;
+        assert_eq!(code_of(&refused), Some(codes::SCOPE), "{cmd}: {refused:?}");
+    }
+    // Should its scope be checked nowhere else, the command refuses it itself, and journals the refusal: nothing left
+    // for the server, nothing written of the Overseer.
+    a_running_server(&h.core);
+    let refused = remoteapi::as_caller(remoteapi::Client::Remote(9), pixel.id.clone(), || {
+        crate::commands::server_team_pair(
+            remoteapi::State::of_test(&h.core),
+            "team.example".into(),
+            "ABCD2345".into(),
+            "Machine".into(),
+        )
+    });
+    assert!(refused.is_err());
+    let refused = remoteapi::as_caller(remoteapi::Client::Remote(9), pixel.id.clone(), || {
+        crate::commands::server_team_overseer_set(
+            remoteapi::State::of_test(&h.core),
+            "on".into(),
+            None,
+            None,
+        )
+    });
+    assert!(refused.is_err());
+    assert!(!teams.join(crate::server::teampair::REQUEST).exists());
+    assert!(!teams.join(crate::teamoverseer::CONFIG).exists());
+    let lines = std::fs::read_to_string(&journal).unwrap();
+    assert!(
+        lines.contains("\"event\":\"refused\"")
+            && lines.contains("\"who\":\"Pixel\"")
+            && lines.contains("server_team_pair")
+            && lines.contains("server_team_overseer_set"),
+        "{lines}"
+    );
+
+    // A computer: the code and the name left for the server as `team pair` leaves them.
+    let mut laptop = Client::connect(&api, &token).await;
+    let id = laptop
+        .ok(
+            "server_team_pair",
+            json!({ "server": " team.example ", "code": "ABCD2345", "name": "Machine A" }),
+        )
+        .await;
+    let id = id.as_str().unwrap().to_string();
+    let request: crate::server::teampair::Request = serde_json::from_slice(
+        &std::fs::read(teams.join(crate::server::teampair::REQUEST)).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(request.server, "team.example");
+    assert_eq!(request.code, "ABCD2345");
+    assert_eq!(request.name, "Machine A");
+    assert_eq!(request.id, id);
+    // No answer yet: the window asks again.
+    assert_eq!(
+        laptop
+            .ok("server_team_pair_answer", json!({ "id": id }))
+            .await,
+        Value::Null
+    );
+    // The server answers (`teampair::serve_once`): the team and the six words, taken once.
+    let words: Vec<String> = ["un", "deux", "trois", "quatre", "cinq", "six"]
+        .map(String::from)
+        .to_vec();
+    std::fs::write(
+        teams.join(crate::server::teampair::ANSWER),
+        serde_json::to_vec(&crate::server::teampair::Answer {
+            id: id.clone(),
+            team: Some("Acme".into()),
+            words: words.clone(),
+            error: None,
+        })
+        .unwrap(),
+    )
+    .unwrap();
+    let answer = laptop
+        .ok("server_team_pair_answer", json!({ "id": id }))
+        .await;
+    assert_eq!(answer["team"], "Acme");
+    assert_eq!(answer["words"], json!(words));
+    assert!(!teams.join(crate::server::teampair::ANSWER).exists());
+    // A request given up while the server has not taken it: dropped.
+    let other = laptop
+        .ok(
+            "server_team_pair",
+            json!({ "server": "team.example", "code": "WXYZ6789", "name": "" }),
+        )
+        .await;
+    laptop
+        .ok("server_team_pair_cancel", json!({ "id": other }))
+        .await;
+    assert!(!teams.join(crate::server::teampair::REQUEST).exists());
+    // An empty code is refused.
+    let refused = laptop
+        .call(
+            "server_team_pair",
+            json!({ "server": "team.example", "code": " ", "name": "" }),
+        )
+        .await;
+    assert!(
+        matches!(&refused, ToClient::Reply { error: Some(_), .. }),
+        "{refused:?}"
+    );
+
+    // The team's Overseer: on with its harness and its model, stopped, off; what it does, in the window's words.
+    let state = laptop.ok("server_team_overseer", json!({})).await;
+    assert_eq!(state["enabled"], false);
+    assert_eq!(state["model"], crate::teamoverseer::DEFAULT_MODEL);
+    assert!(
+        !state["text"].as_str().unwrap().contains("escouade-server"),
+        "{state}"
+    );
+    let on = laptop
+        .ok(
+            "server_team_overseer_set",
+            json!({ "what": "on", "engine": "codex", "model": "gpt-5.5" }),
+        )
+        .await;
+    assert_eq!(on["enabled"], true);
+    assert_eq!(on["engine"], "codex");
+    assert_eq!(on["model"], "gpt-5.5");
+    let config = crate::teamoverseer_core::read_config(&teams);
+    assert!(config.enabled && !config.stopped);
+    assert_eq!(config.engine().as_str(), "codex");
+    let stopped = laptop
+        .ok("server_team_overseer_set", json!({ "what": "stop" }))
+        .await;
+    assert_eq!(stopped["stopped"], true);
+    assert_eq!(stopped["engine"], "codex");
+    let off = laptop
+        .ok("server_team_overseer_set", json!({ "what": "off" }))
+        .await;
+    assert_eq!(off["enabled"], false);
+    // On again: no longer stopped, its harness kept.
+    let on = laptop
+        .ok("server_team_overseer_set", json!({ "what": "on" }))
+        .await;
+    assert_eq!(on["stopped"], false);
+    assert_eq!(on["engine"], "codex");
+    // Neither any text for a harness nor another gesture.
+    for args in [
+        json!({ "what": "on", "engine": "claude; rm -rf /" }),
+        json!({ "what": "restart" }),
+    ] {
+        let refused = laptop.call("server_team_overseer_set", args).await;
+        assert!(
+            matches!(&refused, ToClient::Reply { error: Some(_), .. }),
+            "{refused:?}"
+        );
+    }
+
+    // Every gesture journaled with who asked; never the code nor the words.
+    let lines = std::fs::read_to_string(&journal).unwrap();
+    assert!(
+        !lines.contains("ABCD2345") && !lines.contains("quatre"),
+        "{lines}"
+    );
+    let made = lines
+        .lines()
+        .map(|l| serde_json::from_str::<Value>(l).unwrap())
+        .collect::<Vec<_>>();
+    let by_laptop = |event: &str| {
+        made.iter()
+            .filter(|l| l["event"] == event && l["who"] == "Téléphone")
+            .count()
+    };
+    assert_eq!(by_laptop("team-pair"), 2, "{lines}");
+    assert_eq!(by_laptop("team-pair-answer"), 1, "{lines}");
+    assert_eq!(by_laptop("team-pair-cancel"), 1, "{lines}");
+    assert_eq!(by_laptop("team-overseer"), 4, "{lines}");
+    assert!(made
+        .iter()
+        .any(|l| l["event"] == "team-pair-answer" && l["what"]["team"] == "Acme"));
     h.stop();
 }
 

@@ -214,8 +214,10 @@ Une fois le premier poste appairé, tout se fait dans Escouade, sur l’espace d
 | `escouade-server team audit` | Réglages du projet › Équipe |
 | `docker stop`, puis `tar -czf` du volume | Réglages › Général › « Sauvegarder… » |
 | `tar -xzf` dans un volume neuf | Réglages › Général › « Restaurer une sauvegarde… », sur un serveur neuf |
+| `escouade-server team pair` | Réglages › Général › « L’équipe de … » › « Entrer dans l’équipe… » (voir [Rejoindre une équipe](team/join#faire-entrer-un-serveur-comme-machine-de-l-equipe)) |
+| `escouade-server team overseer` | Réglages › Overseer › « Overseer d’équipe de … » |
 
-Restent au terminal : l’installation et le premier code ; la nouvelle image, qui se tire sur l’hôte (Escouade te le dit quand elle sort, avec le bouton de Coolify ou la commande) ; les lignes `extra_hosts` de `gate-hosts` ; `team pair` et `team overseer`, pour l’instant.
+Restent au terminal : l’installation et le premier code ; la nouvelle image, qui se tire sur l’hôte (Escouade te le dit quand elle sort, avec le bouton de Coolify ou la commande) ; les lignes `extra_hosts` de `gate-hosts`.
 
 Ni le code ni le jeton ne sont jamais écrits dans le journal.
 

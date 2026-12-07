@@ -223,6 +223,8 @@ Le terminal du serveur ne sert qu'à l'installation : l'image ou `install.sh`, l
 - **Réservé à un poste** : chaque commande est de la portée `computer` (`remoteapi/list.rs`), vérifiée encore dans la commande ; un téléphone, ou la page d'un navigateur sans cette portée, est refusé, et son refus est journalisé.
 - **Confirmé et journalisé** : chaque geste qui change quelque chose demande une confirmation et va dans le journal du serveur ; les gestes sur les appareils aussi dans `server-admin.jsonl` des données (quand, qui, quoi ; jamais un code).
 - **L'état et le journal** : Réglages › Général de l'espace dit depuis quand le serveur tourne, son API, ce qui le lance (Docker, Coolify, systemd, à la main), ses agents en plein tour, ses appareils, son dossier de données, puis les 200 dernières lignes de son journal (1 000 sur demande), à rafraîchir et à copier.
+- **Entrer dans l'équipe comme machine** (ESC-34) : Réglages › Général › « L'équipe de … » prend l'adresse du serveur d'équipe, le code que montre l'administrateur (fenêtre de l'équipe, onglet Membres › « Inscrire une machine de l'équipe ») et, au choix, le nom de l'équipe sur ce serveur (le `--name` de `team pair` ; l'adresse du serveur d'équipe sinon). Après « Entrer dans l'équipe… » et sa confirmation, le serveur joue le code comme `team pair` : la même demande laissée au serveur, le même PAKE, la même entrée sous le rôle de service. La fenêtre attend sa réponse (deux minutes et demie au plus, « Annuler » la retire), puis montre l'équipe et les six mots de la demande, que l'administrateur compare avant « Mots identiques ». Ni le code ni les six mots ne vont au journal.
+- **L'Overseer d'équipe de la machine** (ESC-34) : Réglages › Overseer de l'espace a « Overseer d'équipe de … » : son état (allumé, éteint, arrêté), son harness et son modèle, « Allumer… » (ou « Appliquer… » pour un autre harness ou modèle), « Éteindre… », « Arrêter… » (sans le serveur), chacun confirmé, puis ce qu'il fait, tel que le serveur l'a dit à sa dernière passe, relu toutes les 5 s. Le réglage écrit est celui de `team overseer` ; le serveur le relit à sa passe et le juge par les stratégies (`overseer.enabled`, ses harness et modèles), comme en ligne de commande : une stratégie qui l'interdit le laisse arrêté, et ce qu'il fait le dit.
 
 | Geste au terminal | Dans Escouade | Portée |
 | --- | --- | --- |
@@ -239,8 +241,8 @@ Le terminal du serveur ne sert qu'à l'installation : l'image ou `install.sh`, l
 | `team audit` | Réglages du projet › Équipe › l'audit (AU-5) | poste |
 | `docker stop`, puis `tar -czf` du volume | Réglages › Général › « Sauvegarder… », confirmé (ESC-35) | poste |
 | `tar -xzf` dans un volume neuf, conteneur arrêté | Réglages › Général › « Restaurer une sauvegarde… », sur un serveur neuf, confirmé (ESC-78) | poste |
-| `team pair SERVEUR CODE` | ESC-L767, à la suite | |
-| `team overseer` | ESC-L767, à la suite | |
+| `team pair SERVEUR CODE` (`--name`) | Réglages › Général › « L'équipe de … » › « Entrer dans l'équipe… », confirmé ; les six mots montrés (ESC-34) | poste |
+| `team overseer on`, `off`, `stop`, `status` (`--engine`, `--model`) | Réglages › Overseer › « Overseer d'équipe de … », chaque geste confirmé (ESC-34) | poste |
 
 **Ce qui reste au terminal** : l'installation et le premier code (il faut un premier poste) ; la nouvelle image, qui se tire sur l'hôte (Escouade le dit quand elle sort, avec le geste le plus court : le bouton de Coolify, ou `docker compose pull && docker compose up -d`) ; les lignes `extra_hosts` du Compose (`gate-hosts`), écrites dans le Compose de l'hôte ; `health` (le `HEALTHCHECK` de l'image) et `via` (le `ProxyCommand` des agents), qui ne sont pas des gestes de l'utilisateur.
 

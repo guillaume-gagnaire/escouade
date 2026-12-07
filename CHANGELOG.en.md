@@ -6,6 +6,7 @@ To write an entry: one or two short sentences, for a human reader. What they can
 
 ## [Unreleased]
 
+- Server mode: with no terminal, a server joins a team as a machine, with an administrator’s code and the six words to compare. Its team’s Overseer turns on, off or stops from its space’s Settings.
 - Conversation: "Work" blocks stay folded by default, even while the agent works; folded under way, their line says what it is doing right now. A block you open or fold stays as you left it.
 - For contributors: the code is reformatted by Prettier 3.10.1. A branch opened before this change must be reformatted before it is merged.
 - Live review: the eye of a conversation opens the editor beside it, which follows the agent and shows each file it writes as a diff. You keep or refuse each block there, before or after it is written; a refused block is undone on the disk and the agent reads why, without stopping its turn.

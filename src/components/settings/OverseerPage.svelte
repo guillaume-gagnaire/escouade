@@ -10,9 +10,11 @@
   import { app } from '../../lib/state.svelte';
   import type { OverseerSettings } from '../../lib/types';
   import Directives from '../overseer/Directives.svelte';
+  import { connection } from '../../lib/connection.svelte';
   import Chips from './Chips.svelte';
   import Group from './Group.svelte';
   import Row from './Row.svelte';
+  import ServerTeamOverseer from './ServerTeamOverseer.svelte';
   import Switch from './Switch.svelte';
 
   // Réglages › Overseer (ESC-462, docs/OVERSEER.md § « Comment il est fait »): whether it runs, its harness, its account,
@@ -190,6 +192,11 @@
     <p class="warn" role="alert">{overseer.error}</p>
   {/if}
 </Group>
+
+<!-- On a server's space (ESC-34): the team's Overseer of this server, a machine of the team, without a terminal. -->
+{#if connection.server}
+  <ServerTeamOverseer name={connection.server.name} />
+{/if}
 
 <style>
   .keys {

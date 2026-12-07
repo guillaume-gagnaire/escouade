@@ -144,6 +144,44 @@ pub fn write_config(teams_dir: &Path, config: &Config) -> Result<()> {
         .with_context(|| format!("{}", teams_dir.display()))
 }
 
+/// A gesture on the machine's setting: `escouade-server team overseer on|off|stop`, and the same from Escouade's
+/// window on the server's space (ESC-34).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Gesture {
+    On,
+    Off,
+    /// Stopped here, without the server (OE-5), until `On`.
+    Stop,
+}
+
+/// Applies `gesture` to the machine's setting in `teams_dir` and writes it: a server that runs reads it again within
+/// its pass, and judges it by the policies (`overseer.enabled`, its harnesses and models) as it does any setting.
+/// `engine` and `model` count for `On` alone; an empty model is the default one.
+pub fn apply(
+    teams_dir: &Path,
+    gesture: Gesture,
+    engine: Option<&str>,
+    model: Option<&str>,
+) -> Result<Config> {
+    let mut config = read_config(teams_dir);
+    match gesture {
+        Gesture::On => {
+            config.enabled = true;
+            config.stopped = false;
+            if let Some(m) = model {
+                config.model = m.trim().to_string();
+            }
+            if let Some(e) = engine.map(str::trim).filter(|e| !e.is_empty()) {
+                config.engine = Some(crate::model::EngineId::new(e));
+            }
+        }
+        Gesture::Off => config.enabled = false,
+        Gesture::Stop => config.stopped = true,
+    }
+    write_config(teams_dir, &config)?;
+    Ok(config)
+}
+
 /// What the server last said of its team's Overseer.
 pub fn read_status(teams_dir: &Path) -> Status {
     std::fs::read(teams_dir.join(teamoverseer::STATUS))

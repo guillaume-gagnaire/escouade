@@ -616,10 +616,26 @@ pub struct Status {
     pub teams: Vec<TeamStatus>,
 }
 
+/// Who reads the status: the command beside the server, or Escouade's window on the server's space (ESC-34), whose
+/// gestures are its buttons, not commands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Reader {
+    Terminal,
+    Window,
+}
+
 /// What `status` prints.
 pub fn status_text(lang: Lang, s: &Status, now: i64, every_ms: u64) -> String {
+    status_text_for(lang, s, now, every_ms, Reader::Terminal)
+}
+
+/// What the status says, to the terminal or to the window (ESC-34).
+pub fn status_text_for(lang: Lang, s: &Status, now: i64, every_ms: u64, reader: Reader) -> String {
+    let window = reader == Reader::Window;
     let mut out = if s.enabled {
         tr_in!(lang, "Overseer d’équipe : allumé.", "Team’s Overseer: on.")
+    } else if window {
+        tr_in!(lang, "Overseer d’équipe : éteint.", "Team’s Overseer: off.")
     } else {
         tr_in!(
             lang,
@@ -628,19 +644,35 @@ pub fn status_text(lang: Lang, s: &Status, now: i64, every_ms: u64) -> String {
         )
     };
     if s.at == 0 || now - s.at > (every_ms as i64) * 6 + 30_000 {
-        out.push_str(&tr_in!(
-            lang,
-            "\nLe serveur ne l’a pas dit récemment : tourne-t-il sur ce dossier ?",
-            "\nThe server has not said it lately: does it run on this folder?"
-        ));
+        out.push_str(&if window {
+            tr_in!(
+                lang,
+                "\nLe serveur répond à sa prochaine passe.",
+                "\nThe server answers at its next pass."
+            )
+        } else {
+            tr_in!(
+                lang,
+                "\nLe serveur ne l’a pas dit récemment : tourne-t-il sur ce dossier ?",
+                "\nThe server has not said it lately: does it run on this folder?"
+            )
+        });
         return out;
     }
     if s.teams.is_empty() && s.enabled {
-        out.push_str(&tr_in!(
-            lang,
-            "\nAucune équipe sur cette machine (escouade-server team pair).",
-            "\nNo team on this machine (escouade-server team pair)."
-        ));
+        out.push_str(&if window {
+            tr_in!(
+                lang,
+                "\nAucune équipe sur ce serveur. Réglages › Général › « Entrer dans l’équipe… ».",
+                "\nNo team on this server. Settings › General › “Enter the team…”."
+            )
+        } else {
+            tr_in!(
+                lang,
+                "\nAucune équipe sur cette machine (escouade-server team pair).",
+                "\nNo team on this machine (escouade-server team pair)."
+            )
+        });
     }
     for t in &s.teams {
         out.push_str(&format!("\n\n{} : {}", t.name, t.text));

@@ -108,6 +108,18 @@ Si tu n’es pas administrateur, ton nouvel appareil attend qu’un administrate
 
 Un appareil perdu ne te fait rien perdre : le contenu est à l’équipe, et un administrateur t’invite de nouveau.
 
+## Faire entrer un serveur comme machine de l’équipe
+
+Un [serveur Escouade](server) peut entrer dans l’équipe comme **machine de l’équipe**. Il prend les tickets qu’on lui confie et peut faire tourner l’Overseer d’équipe. Il a le rôle de service, sans droits d’administration. Tout se fait dans Escouade, sans terminal sur le serveur.
+
+1. Un administrateur ouvre la fenêtre de l’équipe, onglet Membres › « Machines de l’équipe » › « Inscrire une machine de l’équipe ». Un code s’affiche (une heure, un essai).
+2. Sur un poste appairé au serveur, dans l’espace du serveur : Réglages › Général › « L’équipe de … ». Saisis l’adresse du serveur d’équipe et le code. Le nom de l’équipe sur ce serveur est facultatif. Clique sur « Entrer dans l’équipe… », puis confirme.
+3. Escouade affiche les six mots de la demande. L’administrateur les compare à ceux de son écran, puis clique sur « Mots identiques ».
+
+L’Overseer d’équipe de ce serveur se règle dans le même espace : Réglages › Overseer › « Overseer d’équipe de … ». Choisis son harness et son modèle, puis clique sur « Allumer… ». « Éteindre… » laisse la main à une autre machine. « Arrêter… » l’arrête sur ce serveur jusqu’au prochain « Allumer… ». En dessous, ce qu’il fait : les projets qu’il suit, ce qu’il a lancé, ou pourquoi il ne tourne pas. Les [stratégies](managed-policies) de l’équipe s’appliquent.
+
+Ces gestes sont réservés aux postes appairés, jamais à un téléphone. Chacun demande une confirmation et s’inscrit dans le journal du serveur, sans le code ni les six mots. En ligne de commande : `escouade-server team pair` et `escouade-server team overseer`.
+
 ## La clé de secours
 
 Celui qui crée l’équipe en devient le propriétaire et reçoit sa **clé de secours** : 24 mots, montrés une seule fois, dont il retape trois. Si tous les administrateurs perdent leurs appareils, ces mots et un jeton que donne l’hébergeur du serveur ramènent l’équipe (« Récupérer une équipe »).
