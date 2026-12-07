@@ -211,21 +211,26 @@ fn sweep(root: &Path) -> (usize, usize) {
 }
 
 /// Whether the process of `dir` still runs: it holds the lock of its `.held`, or is just making
-/// it (its folder is empty, and new). One whose `.held` went with part of the folder is gone.
+/// it (its folder is empty, and new), or just made it and is about to lock it (`hold`: a `.held`
+/// new and not locked yet; removed then, the test's temporary folder would be gone under it,
+/// ESC-83). One whose `.held` went with part of the folder is gone.
 fn is_held(dir: &Path) -> bool {
-    match OpenOptions::new().write(true).open(dir.join(HELD)) {
+    let new = |path: &Path| {
+        std::fs::metadata(path)
+            .and_then(|m| m.modified())
+            .is_ok_and(|t| {
+                SystemTime::now()
+                    .duration_since(t)
+                    .is_ok_and(|age| age < STARTING)
+            })
+    };
+    let held = dir.join(HELD);
+    match OpenOptions::new().write(true).open(&held) {
         // The lock taken here is let go of as `f` is dropped, before `dir` is removed.
-        Ok(f) => f.try_lock().is_err(),
+        Ok(f) => f.try_lock().is_err() || new(&held),
         Err(_) => {
             let empty = std::fs::read_dir(dir).is_ok_and(|mut d| d.next().is_none());
-            let new = std::fs::metadata(dir)
-                .and_then(|m| m.modified())
-                .is_ok_and(|t| {
-                    SystemTime::now()
-                        .duration_since(t)
-                        .is_ok_and(|age| age < STARTING)
-                });
-            empty && new
+            empty && new(dir)
         }
     }
 }
@@ -252,12 +257,25 @@ fn a_test_writes_in_its_own_folder_and_the_reaper_removes_those_let_go_of() {
     std::fs::create_dir_all(half.join("sub")).unwrap();
     let lock = File::create(held.join(HELD)).unwrap();
     lock.try_lock().unwrap();
-    File::create(gone.join(HELD)).unwrap();
-    assert_eq!(sweep(&root), (2, 0));
-    assert!(held.is_dir() && starting.is_dir());
+    let old = SystemTime::now() - STARTING - Duration::from_secs(1);
+    File::create(gone.join(HELD))
+        .unwrap()
+        .set_modified(old)
+        .unwrap();
+    // Its `.held` made, not locked yet (`hold` between the two, ESC-83): starting still.
+    let locking = root.join("5");
+    std::fs::create_dir_all(&locking).unwrap();
+    File::create(locking.join(HELD)).unwrap();
+    assert_eq!(sweep(&root), (3, 0));
+    assert!(held.is_dir() && starting.is_dir() && locking.is_dir());
     assert!(!gone.exists() && !half.exists());
     drop(lock);
-    std::fs::write(starting.join(HELD), "").unwrap();
+    for d in [&held, &starting, &locking] {
+        File::create(d.join(HELD))
+            .unwrap()
+            .set_modified(old)
+            .unwrap();
+    }
     assert_eq!(sweep(&root), (0, 0));
     assert_eq!(std::fs::read_dir(&root).unwrap().count(), 0);
 }

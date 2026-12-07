@@ -322,6 +322,18 @@ fn state_of(core: &Core, id: &str) -> Option<State> {
     entry(core, id).map(|a| a.state)
 }
 
+/// Until the journal on the disk keeps for `id` what `pred` wants: what a brutal stop now would leave. The agent's
+/// state is seen before its journal is written (`apply` writes it after, and writes nothing once the stop began): a
+/// test that stops the app on what it sees of the agent waits for its journal first (ESC-83).
+async fn journaled(h: &Harness, id: &str, what: &str, pred: impl Fn(&Work) -> bool) {
+    until(what, || {
+        crash::read_marker(h.core.data.root())
+            .and_then(|m| m.work.get(id).cloned())
+            .is_some_and(|w| pred(&w))
+    })
+    .await;
+}
+
 /// A plain agent of the project that worked once, its state saved: what a turn under way adds after is the journal's
 /// alone (the state is saved later).
 async fn worked(h: &Harness, project: &str) -> String {
@@ -456,6 +468,10 @@ async fn an_agent_whose_turn_was_over_but_whose_command_ran_in_the_background_go
     })
     .await;
     assert!(!h.agent(&a).status.is_active());
+    journaled(&h, &a, "its command in the journal", |w| {
+        w.running.iter().any(|r| r.title == "Ticker")
+    })
+    .await;
     let (re, _app) = brutal_restart(&h);
     re.recover_after_crash();
     until("the message read", || !read_by(&h, &r, FR_START).is_empty()).await;
@@ -477,6 +493,10 @@ async fn an_agent_that_waited_for_an_answer_is_told_its_question_is_lost() {
         .unwrap();
     h.wait("its question", |h| {
         h.agent(&a).status == AgentStatus::Waiting
+    })
+    .await;
+    journaled(&h, &a, "its question in the journal", |w| {
+        w.asked == Some(Asked::Question)
     })
     .await;
     let (re, _app) = brutal_restart(&h);
@@ -655,6 +675,8 @@ async fn the_resumes_go_one_at_a_time_and_the_guards_say_why_an_agent_is_not_res
             .all(|id| state_of(&re, id) == Some(State::Resumed))
     })
     .await;
+    // « Repris » once the message is on its harness's input; the fake CLI logs it once it read it.
+    until("both told", || read_by(&h, &r, FR_START).len() >= 2).await;
     assert_eq!(read_by(&h, &r, FR_START).len(), 2);
     let at = resumed_at.lock().clone();
     let (a, b) = (at[&first], at[&second]);
@@ -701,6 +723,8 @@ async fn a_second_brutal_stop_soon_after_an_automatic_resume_resumes_nothing_but
     assert_eq!(state_of(&re, &b), Some(State::Manual));
     re.crash_resume(None).unwrap();
     until("b resumed", || state_of(&re, &b) == Some(State::Resumed)).await;
+    // « Repris » once the message is on its harness's input; the fake CLI logs it once it read it.
+    until("both told", || read_by(&h, &r, FR_START).len() >= 2).await;
     assert_eq!(read_by(&h, &r, FR_START).len(), 2);
 }
 
