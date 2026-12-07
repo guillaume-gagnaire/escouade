@@ -4,13 +4,10 @@ Les changements visibles d'Escouade, version par version. Les notes de la mise �
 
 Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. Ce qu'il voit ou peut faire de nouveau, et pourquoi c'est utile ; le détail (cas limites, réglages, noms de fichiers, outils, numéros de ticket) va dans la documentation, pas ici. Chaque entrée a sa traduction anglaise dans CHANGELOG.en.md, sous la même version et le même titre (`## [Unreleased]` pour `## [Non publié]`) : un test de la CI refuse une version sans elle. Une bêta a sa propre section, faite à sa sortie par `scripts/version.mjs`, avec ce qui est venu depuis la précédente ; la version finale les rassemble en une.
 
-## [Non publié]
+## [2.3.0-beta.12] — 2026-12-07
 
 - Grok Build : à la fin d’un tour, le remplissage du contexte de l’agent et la température de son cache sont ceux de ce tour, plus ceux du tour d’avant.
 - Premier lancement : la réponse de ton premier agent se lit de nouveau en direct dans le cadre. Son travail en cours y reste ouvert, alors qu’il est replié par défaut dans les conversations.
-
-## [2.3.0-beta.12] — 2026-12-07
-
 - App mobile : une longue conversation s’ouvre enfin sur le téléphone. Il n’en reçoit que ce qu’il affiche, les derniers messages d’abord, et « Lire les précédents » charge la suite ; avant, le poste lui envoyait des dizaines de mégaoctets d’un coup et la connexion se coupait en boucle.
 - App mobile : le texte du QR d’appairage, qui porte la clé privée du téléphone, n’apparaît plus dans les journaux du système, même dans une version de développement de l’app. Les appels entre l’interface et le natif ne sont plus jamais journalisés.
 - Grok Build : ses questions s’affichent en carte de question et ta réponse lui revient ; en mode Plan, son plan s’affiche en carte « Plan à approuver », que tu acceptes ou lui renvoies avec ton mot.

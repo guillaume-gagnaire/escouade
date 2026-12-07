@@ -4,13 +4,10 @@ Escouade's visible changes, version by version, in English. The notes of each Gi
 
 To write an entry: one or two short sentences, for a human reader. What they can now see or do, and why it helps; the details (edge cases, settings, file names, tools, ticket numbers) go in the documentation, not here. Each entry of CHANGELOG.md has its English one here, under the same version and the same heading (`## [Unreleased]` for `## [Non publié]`). A beta has its own section, made when it goes out by `scripts/version.mjs`, with what came since the one before; the final version gathers them into one.
 
-## [Unreleased]
+## [2.3.0-beta.12] — 2026-12-07
 
 - Grok Build: when a turn ends, the agent’s context fill and its cache’s temperature are those of that turn, no longer those of the turn before.
 - First launch: your first agent’s answer shows live in the frame again. Its work under way stays open there, while it is folded by default in conversations.
-
-## [2.3.0-beta.12] — 2026-12-07
-
 - Mobile app: a long conversation finally opens on the phone. It only receives what it shows, the latest messages first, and “Read earlier ones” loads the rest; before, the computer sent it tens of megabytes at once and the connection dropped over and over.
 - Mobile app: the pairing QR code’s text, which carries the phone’s private key, no longer shows in the system’s logs, even in a development build of the app. Calls between the interface and the native side are never logged any more.
 - Grok Build: its questions show as a question card and your answer goes back to it; in Plan mode, its plan shows as the « Plan à approuver » card, which you accept or send back with your note.
