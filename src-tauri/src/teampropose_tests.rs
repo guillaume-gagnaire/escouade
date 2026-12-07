@@ -39,6 +39,25 @@ async fn bob_follows(w: &Two, hb: &Harness) {
     hb.core.team_proposed_follow().await;
 }
 
+/// Bob's device reads the team, as the app does again and again, until `done` holds (60 s at most). The follow that
+/// does what the answer says may be the one the reading started in the background (`team_proposals_after_read`):
+/// then the test's own finds it under way and leaves it, and returns before it ends (the CI's Linux, ESC-94); or both
+/// found the team's lock taken and left the answer to the next reading.
+async fn bob_follows_until(w: &Two, hb: &Harness, what: &str, done: impl Fn() -> bool) {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
+    loop {
+        bob_follows(w, hb).await;
+        if done() {
+            return;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "{what}: not done in 60 s"
+        );
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_member_proposes_an_administrator_accepts_and_the_members_device_shares_alone() {
     let w = two("propose").await;
@@ -165,7 +184,15 @@ async fn a_member_proposes_an_administrator_accepts_and_the_members_device_share
         .is_err());
 
     // Bob's device shares it alone, and says so.
-    bob_follows(&w, &hb).await;
+    bob_follows_until(&w, &hb, "shared and said", || {
+        hb.core.project(&pb.id).unwrap().team.is_some()
+            && hb.core.team_proposal_mine(&pb.id).is_none()
+            && said
+                .lock()
+                .iter()
+                .any(|t| t.contains("accepté") || t.contains("accepted"))
+    })
+    .await;
     let shown = hb.core.project(&pb.id).unwrap();
     assert_eq!(shown.team.as_deref(), Some(w.team.as_str()));
     assert_eq!(
@@ -219,7 +246,16 @@ async fn a_refusal_says_why_and_a_restricted_access_keeps_the_project_to_its_mem
         .await
         .unwrap();
     assert!(listed(&w).await.is_empty(), "nothing in the list");
-    bob_follows(&w, &hb).await;
+    bob_follows_until(&w, &hb, "refused and said", || {
+        hb.core
+            .team_proposal_mine(&pb.id)
+            .is_some_and(|m| m.state == ProposedState::Refused)
+            && said
+                .lock()
+                .iter()
+                .any(|t| t.contains("On le garde hors de l’équipe"))
+    })
+    .await;
     let kept = hb.core.team_proposal_mine(&pb.id).unwrap();
     assert_eq!(kept.state, ProposedState::Refused);
     assert_eq!(kept.reason, "On le garde hors de l’équipe pour l’instant.");
@@ -266,7 +302,11 @@ async fn a_refusal_says_why_and_a_restricted_access_keeps_the_project_to_its_mem
             }
         }
     );
-    bob_follows(&w, &hb).await;
+    bob_follows_until(&w, &hb, "shared", || {
+        hb.core.project(&pb.id).unwrap().team_project.is_some()
+            && hb.core.team_proposal_mine(&pb.id).is_none()
+    })
+    .await;
     let shown = hb.core.project(&pb.id).unwrap();
     assert_eq!(
         shown.team_project.as_deref(),

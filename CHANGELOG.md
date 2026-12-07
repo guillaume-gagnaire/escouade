@@ -10,6 +10,8 @@ Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. 
 - Docs coupé : plus aucun agent, même créé avant la coupure, ne reçoit la consigne de suivre la spec par des outils qu’il n’a plus. Ses consignes se recalculent à chaque démarrage.
 - Grok Build : « Demander » montre enfin une carte pour chaque écriture et chaque commande de Grok, et « Édits auto » ne laisse passer sans demander que ses écritures dans le dépôt. Grok ne reprend plus le mode Auto des réglages de Claude Code, qui approuvait à ta place.
 - Grok Build : la fiche d’un compte montre la jauge du mois de son forfait (la part utilisée, sa remise à zéro) au lieu d’un lien vers grok.com, et chaque agent dit le remplissage de son contexte.
+- Vue Vibe : le premier message d’un nouvel agent n’est plus perdu quand Mistral Vibe ouvre la suite de son journal avant qu’Escouade ait lu la fin du tour ; la conversation le montre et l’agent passe à « Fini ».
+- Journal d’un plugin : une ligne lue pendant son écriture n’apparaît plus vide, et la ligne d’un webhook ou d’une commande ne se perd plus quand le plugin change pendant l’appel (mise à jour, permission, dossier en développement relu).
 
 ## [2.3.0-beta.11] — 2026-12-07
 

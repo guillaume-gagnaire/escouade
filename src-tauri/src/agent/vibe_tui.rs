@@ -34,7 +34,7 @@ impl AgentRt {
             return out;
         }
         // A session of its own (its interface started with none, or `/new`): its journal is read
-        // from its start.
+        // from its start, the first segment kept, whatever the interface wrote since the hook.
         if self.meta.session_id.is_some() {
             self.reset_plan(fx);
             self.notice(
@@ -55,7 +55,7 @@ impl AgentRt {
         fx.agent_changed = true;
         out.transcript = h["transcript_path"]
             .as_str()
-            .and_then(|dir| crate::engine::vibe::terminal::latest_segment(Path::new(dir)))
+            .and_then(|dir| crate::engine::vibe::terminal::first_segment(Path::new(dir)))
             .map(|p| p.to_string_lossy().into_owned());
         out
     }

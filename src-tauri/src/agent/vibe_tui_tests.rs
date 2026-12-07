@@ -219,9 +219,11 @@ fn a_hook_of_a_new_session_makes_it_the_agents_and_reads_its_journal_from_its_st
     });
     let out = a.vibe_hook(&hook, &mut fx);
     assert_eq!(a.meta.session_id.as_deref(), Some("s-new"));
+    // The first segment, not the latest: a hook read after the interface opened its next turn's
+    // segment (`post_agent`, read off the connection, ESC-94) still finds the turn it ended, before.
     assert_eq!(
         out.transcript.map(std::path::PathBuf::from),
-        Some(dir.join("journal").join("0000000000000014.jsonl"))
+        Some(dir.join("journal").join("0000000000000001.jsonl"))
     );
     // Its own session again, or a subagent's: nothing more.
     assert!(a.vibe_hook(&hook, &mut fx).transcript.is_none());

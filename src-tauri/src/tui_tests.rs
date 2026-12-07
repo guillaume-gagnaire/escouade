@@ -1216,15 +1216,13 @@ async fn a_permission_asked_in_the_interface_is_told_and_answered_there() {
         .send_message(&id, "permission".into(), Vec::new())
         .await
         .unwrap();
-    h.wait("the agent waiting", |h| {
+    // Waiting, then told: the status is set under the agent's lock, and the alert goes after it, as
+    // `Core::apply` runs the effects (the CI's Linux, 2026-12-07: the alerts read empty in between).
+    h.wait("the agent waiting, and the user told", |h| {
         h.agent(&id).status == AgentStatus::Waiting
+            && h.core.alerts.lock().iter().any(|a| a.contains("echo tui"))
     })
     .await;
-    assert!(
-        h.core.alerts.lock().iter().any(|a| a.contains("echo tui")),
-        "{:?}",
-        h.core.alerts.lock()
-    );
     // A message would go to its dialog: refused.
     let refused = h.core.send_message(&id, "et ça ?".into(), Vec::new()).await;
     assert!(refused.is_err());

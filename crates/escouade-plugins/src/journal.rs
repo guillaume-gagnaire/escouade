@@ -126,12 +126,16 @@ impl Journal {
             kind,
             text,
         };
-        self.append(&entry);
-        let mut entries = self.entries.lock();
-        entries.push_back(entry);
-        while entries.len() > KEPT {
-            entries.pop_front();
+        // Kept before its line is written: who reads the journal meanwhile (`Runtime::journal`) finds it here, and
+        // never reads its file instead, its line half written (ESC-94).
+        {
+            let mut entries = self.entries.lock();
+            entries.push_back(entry.clone());
+            while entries.len() > KEPT {
+                entries.pop_front();
+            }
         }
+        self.append(&entry);
     }
 
     /// The entries kept in memory, the oldest first.
@@ -168,7 +172,10 @@ impl Journal {
                 .ok()
                 .and_then(|v| v.as_str().map(str::to_string))
                 .unwrap_or_default();
-            writeln!(f, "{} {kind} {}", e.at, e.text.replace('\n', " "))
+            // The line whole, in one write: `writeln!` on a file writes it in pieces, and a reader saw its kind
+            // without its text (ESC-94).
+            let line = format!("{} {kind} {}\n", e.at, e.text.replace('\n', " "));
+            f.write_all(line.as_bytes())
         };
         if let Err(err) = write() {
             log::warn!("plugin journal {}: {err}", self.file.display());
@@ -186,7 +193,9 @@ pub fn read_file(file: &std::path::Path) -> Vec<Entry> {
         let Ok(text) = std::fs::read_to_string(&f) else {
             continue;
         };
-        for line in text.lines() {
+        // A last line with no line break yet is still being written: left to the next reading.
+        let whole = text.rfind('\n').map_or("", |end| &text[..end]);
+        for line in whole.lines() {
             let mut parts = line.splitn(3, ' ');
             let (Some(at), Some(kind)) = (parts.next(), parts.next()) else {
                 continue;
@@ -211,6 +220,7 @@ pub fn read_file(file: &std::path::Path) -> Vec<Entry> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::Arc;
 
     fn journal() -> Journal {
         let dir = std::env::temp_dir().join(format!(
@@ -274,5 +284,56 @@ mod tests {
                 "client".into()
             ]
         );
+    }
+
+    /// ESC-94: a line of the file still being written (no line break yet) is not read as an entry, which would have
+    /// its kind and an empty text.
+    #[test]
+    fn a_line_being_written_to_the_file_is_not_read() {
+        let j = journal();
+        j.push(Kind::Message, "the first one");
+        let mut f = std::fs::OpenOptions::new()
+            .append(true)
+            .open(&j.file)
+            .unwrap();
+        write!(f, "2026-12-07T10:00:00.000Z webhook").unwrap();
+        let read = read_file(&j.file);
+        assert_eq!(read.len(), 1, "{read:?}");
+        assert_eq!(read[0].text, "the first one");
+        writeln!(f, " webhook to 127.0.0.1: 204 No Content").unwrap();
+        assert_eq!(
+            read_file(&j.file)[1].text,
+            "webhook to 127.0.0.1: 204 No Content"
+        );
+    }
+
+    /// ESC-94: read as `Runtime::journal` reads it (the entries kept, else the file) while its first line is pushed,
+    /// the journal never shows a line cut short: the entry is kept before its line is written, and its line written
+    /// whole at once. Before, the file was read between two writes of one line: a `webhook` entry with no text.
+    #[test]
+    fn a_journal_read_while_its_first_line_is_pushed_shows_it_whole_or_not_at_all() {
+        let text = format!("webhook to 127.0.0.1: 204 No Content ({})", "x".repeat(200));
+        for _ in 0..300 {
+            let j = Arc::new(journal());
+            let pushing = {
+                let (j, text) = (j.clone(), text.clone());
+                std::thread::spawn(move || j.push(Kind::Webhook, text))
+            };
+            loop {
+                let held = j.entries();
+                let seen = if held.is_empty() {
+                    read_file(&j.file)
+                } else {
+                    held
+                };
+                for e in &seen {
+                    assert_eq!(e.text, text, "{e:?}");
+                }
+                if !seen.is_empty() {
+                    break;
+                }
+            }
+            pushing.join().unwrap();
+        }
     }
 }

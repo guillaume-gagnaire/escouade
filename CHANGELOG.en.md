@@ -10,6 +10,8 @@ To write an entry: one or two short sentences, for a human reader. What they can
 - Docs turned off: no agent, even one made before the switch, is told any more to follow the spec through tools it no longer has. Its instructions are worked out again at each start.
 - Grok Build: “Ask” now shows a card for each write and each command of Grok, and “Accept edits” lets only its writes in the repository through without asking. Grok no longer takes the Auto mode of Claude Code’s settings, which approved in your place.
 - Grok Build: an account’s card shows its plan’s gauge for the month (the share used, when it resets) instead of a link to grok.com, and each agent tells how full its context is.
+- Vibe view: a new agent’s first message is no longer lost when Mistral Vibe opens the rest of its journal before Escouade has read the end of the turn; the conversation shows it and the agent goes to “Done”.
+- A plugin's journal: a line read while it is written no longer shows empty, and a webhook's or a command's line is no longer lost when the plugin changes during the call (an update, a permission, its development folder read again).
 
 ## [2.3.0-beta.11] — 2026-12-07
 

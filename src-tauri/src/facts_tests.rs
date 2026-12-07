@@ -733,6 +733,108 @@ async fn fake_server() -> (String, tokio::sync::mpsc::UnboundedReceiver<String>)
     (format!("http://{addr}/hook"), rx)
 }
 
+/// A fake HTTP server that answers (204) only once `go` is told: its address, and the requests it got.
+async fn held_server(
+    go: Arc<tokio::sync::Notify>,
+) -> (String, tokio::sync::mpsc::UnboundedReceiver<String>) {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
+    tokio::spawn(async move {
+        let Ok((mut s, _)) = listener.accept().await else {
+            return;
+        };
+        let mut buf = Vec::new();
+        let mut chunk = [0u8; 4096];
+        loop {
+            let n = s.read(&mut chunk).await.unwrap_or(0);
+            if n == 0 {
+                return;
+            }
+            buf.extend_from_slice(&chunk[..n]);
+            let text = String::from_utf8_lossy(&buf).to_string();
+            let Some(end) = text.find("\r\n\r\n") else {
+                continue;
+            };
+            let len = text[..end]
+                .to_lowercase()
+                .lines()
+                .find_map(|l| l.strip_prefix("content-length:").map(str::to_string))
+                .and_then(|v| v.trim().parse::<usize>().ok())
+                .unwrap_or(0);
+            if buf.len() >= end + 4 + len {
+                let _ = tx.send(text);
+                go.notified().await;
+                let _ = s
+                    .write_all(b"HTTP/1.1 204 No Content\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+                    .await;
+                return;
+            }
+        }
+    });
+    (format!("http://{addr}/hook"), rx)
+}
+
+/// The plugin changed while its webhook waited for its answer (a permission taken back or given again, an update, its
+/// folder in development read again): its host is forgotten, and the journal the call took as it started with it. The
+/// line of the webhook still goes to the plugin's journal, its secret masked (ESC-94: it went to the journal set
+/// aside, and was lost).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_webhooks_line_reaches_the_journal_when_its_plugin_changes_during_the_call() {
+    let h = harness("facts-webhook-changed");
+    let go = Arc::new(tokio::sync::Notify::new());
+    let (url, mut bodies) = held_server(go.clone()).await;
+    let (p, _) = h.project(false).await;
+    h.set_board(&p.id, |s| s.autopilot = false);
+    let dir = plugin_dir(
+        &h.dir,
+        "discord",
+        json!({
+            "id": "dev.test.discord",
+            "permissions": { "events": ["ticket.*"], "network": ["127.0.0.1"], "secrets": ["webhook"] },
+            "contributes": { "webhooks": [{
+                "url": "{{secrets.webhook}}",
+                "events": ["ticket.created"],
+                "body": { "content": "{{ticket.key}}" },
+            }] },
+        }),
+    );
+    let id = h.core.plugins.load_dev(&dir, Lang::En).unwrap().id;
+    h.core
+        .secrets
+        .set(&secret_name("dev.test.discord", "webhook"), &url)
+        .unwrap();
+    h.core
+        .ticket_create(&p.id, draft("Un", &[], 5))
+        .await
+        .unwrap();
+    tokio::time::timeout(Duration::from_secs(20), bodies.recv())
+        .await
+        .expect("the webhook in time")
+        .unwrap();
+    // Its host forgotten while the server holds its answer, as `plugin_changed` does.
+    h.core.plugin_changed(&id);
+    go.notify_one();
+    let started = Instant::now();
+    let journal = loop {
+        let j = h.core.plugin_runtime.journal(&id);
+        if j.iter().any(|e| e.kind == Kind::Webhook) {
+            break j;
+        }
+        assert!(started.elapsed() < Duration::from_secs(10), "{j:#?}");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    };
+    let line = journal.iter().find(|e| e.kind == Kind::Webhook).unwrap();
+    assert!(line.text.contains("204"), "{}", line.text);
+    assert!(journal.iter().all(|e| !e.text.contains("/hook")));
+    // In its file too, where the journal is read from once its host is gone again.
+    let file = std::fs::read_to_string(h.core.plugin_runtime.journal_file(&id)).unwrap();
+    assert!(
+        file.contains("webhook to 127.0.0.1: 204") && !file.contains("/hook"),
+        "{file}"
+    );
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_declared_webhook_posts_its_template_to_a_server_with_a_secret_address() {
     let h = harness("facts-webhook");

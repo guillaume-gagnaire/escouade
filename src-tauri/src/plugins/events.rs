@@ -168,7 +168,30 @@ impl Dispatch {
         }
     }
 
-    fn secret_of(&self, id: &str, m: &Manifest, journal: &Journal, key: &str) -> Option<String> {
+    /// The journal of the plugin `id` as it is now, `secrets` masked there: where what a webhook or a command says
+    /// once it ends goes. Not the one taken as it started: its host forgotten meanwhile (the plugin switched or updated,
+    /// a permission taken back, its folder in development read again, the language changed) closed it and set it
+    /// aside, and its line would reach neither the file nor the journal shown (ESC-94). The plugin gone: the one of the
+    /// start, which writes nothing more to the file of a plugin uninstalled.
+    fn journal_now(&self, id: &str, started: Arc<Journal>, secrets: &[String]) -> Arc<Journal> {
+        if self.plugins.get(id, Lang::En).is_none() {
+            return started;
+        }
+        let journal = self.runtime.journal_of(id);
+        for s in secrets {
+            journal.mask(s);
+        }
+        journal
+    }
+
+    fn secret_of(
+        &self,
+        id: &str,
+        m: &Manifest,
+        journal: &Journal,
+        key: &str,
+        used: &Mutex<Vec<String>>,
+    ) -> Option<String> {
         if !m.permissions.secrets.iter().any(|p| matches(p, key)) {
             journal.push(
                 Kind::Refused,
@@ -182,6 +205,7 @@ impl Dispatch {
             .ok()
             .flatten()?;
         journal.mask(&s);
+        used.lock().push(s.clone());
         Some(s)
     }
 
@@ -196,7 +220,8 @@ impl Dispatch {
             return;
         };
         let v = serde_json::to_value(fact).unwrap_or(Value::Null);
-        let secret = |k: &str| self.secret_of(id, &m, &journal, k);
+        let used = Mutex::new(Vec::new());
+        let secret = |k: &str| self.secret_of(id, &m, &journal, k, &used);
         let url = render(&w.url, &v, &secret, false);
         let Ok(parsed) = reqwest::Url::parse(&url) else {
             journal.push(
@@ -264,7 +289,9 @@ impl Dispatch {
                 }
             ),
         };
-        journal.push(Kind::Webhook, said);
+        let secrets = used.lock().clone();
+        self.journal_now(id, journal, &secrets)
+            .push(Kind::Webhook, said);
     }
 
     async fn run_command(&self, id: &str, c: &Command, fact: &Fact) {
@@ -362,7 +389,7 @@ impl Dispatch {
                 ),
                 Err(e) => format!("command {:?} on {}: {e:#}", c.run, fact.name()),
             };
-        journal.push(Kind::Command, said);
+        self.journal_now(id, journal, &[]).push(Kind::Command, said);
     }
 }
 

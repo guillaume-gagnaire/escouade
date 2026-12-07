@@ -66,6 +66,19 @@ pub(crate) fn latest_segment(dir: &Path) -> Option<PathBuf> {
         .max()
 }
 
+/// The first segment the store still keeps of the journal of a session's folder `dir`: where a
+/// session new to the agent is read from. Not the latest: its hook is read off the connection
+/// (`tui::hook_server`), the interface goes on meanwhile and opens the segment of its next turn at
+/// the end of this one, empty, while the turn the hook ended is in the one before (ESC-94).
+pub(crate) fn first_segment(dir: &Path) -> Option<PathBuf> {
+    std::fs::read_dir(dir.join("journal"))
+        .ok()?
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|x| x == "jsonl") && p.is_file())
+        .min()
+}
+
 /// The interface beside its ACP server (`vibe-acp` → `vibe`, its extension kept); any other program
 /// as it is (a fake, which plays both).
 pub(crate) fn interface_of(program: &Program) -> Program {
