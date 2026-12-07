@@ -414,7 +414,7 @@ fn a_hard_link_between_two_refused_folders_keeps_both_rules() {
 
 /// Pose `text` (en SDDL, `{me}` pour l'utilisateur) comme DACL de `path`, par `SetFileSecurityW` : tel quel, sans les
 /// drapeaux d'auto-héritage que `SetNamedSecurityInfoW` ajoute.
-fn raw_dacl(path: &Path, text: &str) {
+pub(super) fn raw_dacl(path: &Path, text: &str) {
     use std::os::windows::ffi::OsStrExt;
     use windows_sys::Win32::Foundation::LocalFree;
     use windows_sys::Win32::Security::Authorization::ConvertStringSecurityDescriptorToSecurityDescriptorW;

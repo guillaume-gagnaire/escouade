@@ -1071,6 +1071,84 @@ mod windows {
         take_ownership(&s.0).unwrap();
     }
 
+    /// ESC-87 : écrire le propriétaire d'un dossier sous la barrière laisse son DACL tel quel, l'ACE `OWNER RIGHTS`
+    /// en `OICI`. Windows rend « héritage seul » les ACE `OWNER RIGHTS` non héritées d'un objet dont on écrit le
+    /// propriétaire, même quand c'est le même : reposer l'utilisateur, sans élévation, passe par le même chemin que
+    /// « Prendre la propriété » (du groupe Administrateurs à l'utilisateur, qui demande une session élevée : voir
+    /// `a_folder_of_the_administrators_group_holds_the_barrier_only_when_the_group_is_active`).
+    #[test]
+    fn writing_the_owner_of_a_fenced_folder_keeps_its_dacl() {
+        use crate::barrier::retire_tests::raw_dacl;
+        let s = Scratch::new("owner-keeps-dacl");
+        let me = current_user().unwrap();
+        let sid = set_sid("projet-87-proprietaire", true);
+        let b = barrier(&s, &sid);
+        let refused = b.deny[0].path.clone();
+        // Un sous-dossier à l'héritage coupé : la pose lui donne sa propre règle.
+        let cut = refused.join("coupe");
+        std::fs::create_dir_all(&cut).unwrap();
+        std::fs::write(cut.join("x.txt"), "secret").unwrap();
+        raw_dacl(&cut, "D:P(A;OICI;FA;;;{me})(A;OICI;FA;;;SY)");
+        pose(&b, &s.0.join("posed.json"), &mut |_| {}).unwrap();
+        // Les mêmes ACE, écrites telles quelles : un DACL sans auto-héritage (né dans le `TEMP` des runners de
+        // GitHub), et un DACL protégé.
+        let rule =
+            format!("(D;OICI;FA;;;{sid})(A;OICI;FA;;;OW)(A;OICI;FA;;;{{me}})(A;OICI;FA;;;SY)");
+        let (old, cut_raw) = (s.0.join("ancien"), s.0.join("protege"));
+        for (dir, text) in [
+            (&old, format!("D:{rule}")),
+            (&cut_raw, format!("D:P{rule}")),
+        ] {
+            std::fs::create_dir_all(dir).unwrap();
+            std::fs::write(dir.join("x.txt"), "secret").unwrap();
+            raw_dacl(dir, &text);
+        }
+        let paths = [
+            refused.clone(),
+            refused.join("d0"),
+            refused.join("d0/f0.txt"),
+            cut.clone(),
+            cut.join("x.txt"),
+            old.clone(),
+            cut_raw.clone(),
+        ];
+        // Le DACL tel que MARTA le dit (`sddl`, ce que compare le test du groupe Administrateurs) et tel qu'il est
+        // stocké (`stored_sddl`, ses drapeaux vrais : MARTA dit « P » un DACL sans auto-héritage).
+        let read = || -> Vec<(String, String)> {
+            paths
+                .iter()
+                .map(|p| (sddl(p).unwrap(), stored_sddl(p).unwrap()))
+                .collect()
+        };
+        let before = read();
+        let flags: Vec<&str> = [0, 3, 5, 6]
+            .iter()
+            .map(|&i| before[i].1.split('(').next().unwrap())
+            .collect();
+        assert_eq!(flags, ["D:AI", "D:PAI", "D:", "D:P"], "{before:#?}");
+        for dir in [&refused, &cut, &old, &cut_raw] {
+            set_owner(dir, &me).unwrap();
+        }
+        assert_eq!(read(), before);
+        for dir in [&refused, &cut, &old, &cut_raw] {
+            assert_eq!(owner_of(dir), Some(me.to_string()));
+            assert!(
+                aces(dir).unwrap().iter().any(|a| a.sid == OWNER_RIGHTS
+                    && a.flags == OBJECT_INHERIT_ACE | CONTAINER_INHERIT_ACE),
+                "{}",
+                sddl(dir).unwrap()
+            );
+        }
+        // L'agent reste dehors : il ne lit pas, ni ne change les droits.
+        let a = agent(&sid);
+        for p in [&refused, &cut] {
+            assert_eq!(granted(p, &a).unwrap() & (FILE_READ_DATA | WRITE_DAC), 0);
+        }
+        // « Prendre la propriété » d'un dossier déjà à l'utilisateur : rien ne change.
+        take_ownership(&refused).unwrap();
+        assert_eq!(sddl(&refused).unwrap(), before[0].0);
+    }
+
     #[test]
     fn a_subfolder_that_cuts_its_inheritance_gets_its_own_rule() {
         let s = Scratch::new("protected");

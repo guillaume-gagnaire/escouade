@@ -78,6 +78,8 @@ const NO_PROPAGATE_INHERIT_ACE: u8 = 0x4;
 const INHERIT_ONLY_ACE: u8 = 0x8;
 const INHERITED_ACE: u8 = 0x10;
 const SE_DACL_PROTECTED: u16 = 0x1000;
+const SE_DACL_AUTO_INHERITED: u16 = 0x0400;
+const SE_DACL_AUTO_INHERIT_REQ: u16 = 0x0100;
 const MAXIMUM_ALLOWED: u32 = 0x0200_0000;
 const FILE_PERSISTENT_ACLS: u32 = 0x8;
 const DRIVE_REMOTE: u32 = 4;
@@ -250,31 +252,34 @@ impl Descriptor {
     }
 
     fn protected(&self) -> bool {
-        let mut control = 0u16;
-        let mut revision = 0u32;
         // SAFETY: un descripteur valide.
-        unsafe { GetSecurityDescriptorControl(self.sd.0, &mut control, &mut revision) };
-        control & SE_DACL_PROTECTED != 0
+        unsafe { control_of(self.sd.0) & SE_DACL_PROTECTED != 0 }
     }
 
     fn sddl(&self, info: OBJECT_SECURITY_INFORMATION) -> String {
-        let mut s = std::ptr::null_mut();
-        // SAFETY: un descripteur valide ; `s` est libéré par `Local`.
-        unsafe {
-            if ConvertSecurityDescriptorToStringSecurityDescriptorW(
-                self.sd.0,
-                1,
-                info,
-                &mut s,
-                std::ptr::null_mut(),
-            ) == 0
-            {
-                return String::new();
-            }
-            let _s = Local(s as _);
-            from_wide_ptr(s)
-        }
+        // SAFETY: un descripteur valide.
+        unsafe { sddl_of(self.sd.0, info) }
     }
+}
+
+/// Le descripteur `sd` en SDDL (`info`).
+///
+/// # Safety
+/// `sd` montre un descripteur valide.
+unsafe fn sddl_of(sd: PSECURITY_DESCRIPTOR, info: OBJECT_SECURITY_INFORMATION) -> String {
+    let mut s = std::ptr::null_mut();
+    if ConvertSecurityDescriptorToStringSecurityDescriptorW(
+        sd,
+        1,
+        info,
+        &mut s,
+        std::ptr::null_mut(),
+    ) == 0
+    {
+        return String::new();
+    }
+    let _s = Local(s as _);
+    from_wide_ptr(s)
 }
 
 /// Une ACE d'une ACL, lue.
@@ -367,6 +372,19 @@ pub fn is_low(path: &Path) -> io::Result<bool> {
     Ok(aces_of(d.sacl()).iter().any(|a| {
         a.kind == SYSTEM_MANDATORY_LABEL_ACE_TYPE && a.sid == LOW_INTEGRITY && a.mask & 1 != 0
     }))
+}
+
+/// Le DACL de `path` en SDDL, tel qu'il est stocké (`stored`) : ses drapeaux vrais (`D:`, `D:AI`, `D:P`), là où
+/// `sddl` dit ceux que MARTA recompose.
+pub fn stored_sddl(path: &Path) -> io::Result<String> {
+    let mut buf = stored(path, DACL_SECURITY_INFORMATION)?;
+    // SAFETY: un descripteur valide, dans `buf`.
+    Ok(unsafe {
+        sddl_of(
+            buf.as_mut_ptr() as PSECURITY_DESCRIPTOR,
+            DACL_SECURITY_INFORMATION,
+        )
+    })
 }
 
 /// Le descripteur de `path` en SDDL (DACL et étiquette), pour lire ou montrer.
@@ -582,7 +600,8 @@ fn admins_hold(path: &Path) -> (bool, bool) {
 
 /// « Prendre la propriété » (ESC-82) : l'utilisateur devient le propriétaire de `path`, le haut seulement (W3 ne
 /// regarde que lui), si son propriétaire est le groupe Administrateurs ; rien d'autre ne change (le DACL reste). Un
-/// autre propriétaire est refusé. Windows le permet à qui a `WRITE_OWNER` sur le dossier ; sinon, son refus est rendu.
+/// autre propriétaire est refusé. Windows le permet à qui a `WRITE_OWNER` et `WRITE_DAC` sur le dossier (`set_owner`
+/// réécrit le DACL tel quel, ESC-87) ; sinon, son refus est rendu.
 pub fn take_ownership(path: &Path) -> io::Result<()> {
     let d = Descriptor::read(path, OWNER_SECURITY_INFORMATION)?;
     let owner = d.owner().map(|o| o.to_string()).unwrap_or_default();
@@ -599,23 +618,57 @@ pub fn take_ownership(path: &Path) -> io::Result<()> {
     set_owner(path, &user)
 }
 
-/// Le propriétaire de `path` devient `owner`, le haut seulement, le reste du descripteur gardé.
+/// Le propriétaire de `path` devient `owner`, le haut seulement, **son DACL gardé tel quel** (ESC-87).
+///
+/// Quand on écrit le propriétaire d'un objet, même le même, Windows rend « héritage seul » ses ACE `OWNER RIGHTS` qui
+/// ne sont pas héritées : `(A;OICI;FA;;;OW)` devient `(A;IO;FA;;;OW)`, et le propriétaire retrouve d'office
+/// `READ_CONTROL` et `WRITE_DAC` (voir l'en-tête : l'agent, qui garde le SID de l'utilisateur, retirerait sa règle).
+/// Le noyau le fait, par `SetFileSecurityW` comme par `SetNamedSecurityInfoW`, sauf quand le DACL est écrit dans le
+/// même appel. Le propriétaire part donc avec le DACL stocké (`GetFileSecurityW`, pas MARTA : voir `stored_protected`),
+/// d'un seul `SetFileSecurityW` : rien ne passe entre les deux, et rien n'est propagé dessous (les ACE `OWNER RIGHTS`
+/// des enfants sont héritées, le changement ne les touche pas). `SE_DACL_PROTECTED` est gardé tel quel ;
+/// `SE_DACL_AUTO_INHERITED` par `SE_DACL_AUTO_INHERIT_REQ`, sans quoi `SetFileSecurityW` l'efface. Il faut donc
+/// `WRITE_DAC` en plus de `WRITE_OWNER`, comme pour poser la règle.
 pub(crate) fn set_owner(path: &Path, owner: &Sid) -> io::Result<()> {
+    use windows_sys::Win32::Security::{SetFileSecurityW, SetSecurityDescriptorControl};
+    let mut stored = stored(path, DACL_SECURITY_INFORMATION)?;
+    let from = stored.as_mut_ptr() as PSECURITY_DESCRIPTOR;
     let w = wide(path);
-    // SAFETY: `w` est terminé par un zéro ; le SID vit jusqu'à la fin de l'appel.
-    let r = unsafe {
-        SetNamedSecurityInfoW(
+    // SAFETY: `stored` tient un descripteur valide, qui vit (avec son DACL, que `sd` montre) jusqu'à la fin ; `sd` est
+    // un descripteur absolu à nous ; le SID vit jusqu'à la fin de l'appel ; `w` est terminé par un zéro.
+    unsafe {
+        let (mut present, mut defaulted) = (0, 0);
+        let mut dacl: *mut ACL = std::ptr::null_mut();
+        if GetSecurityDescriptorDacl(from, &mut present, &mut dacl, &mut defaulted) == 0 {
+            return Err(last_error("GetSecurityDescriptorDacl"));
+        }
+        let control = control_of(from);
+        let mut sd: SECURITY_DESCRIPTOR = std::mem::zeroed();
+        let psd = &mut sd as *mut SECURITY_DESCRIPTOR as PSECURITY_DESCRIPTOR;
+        if InitializeSecurityDescriptor(psd, 1) == 0
+            || SetSecurityDescriptorOwner(psd, owner.as_psid(), 0) == 0
+            || SetSecurityDescriptorDacl(psd, present, dacl, 0) == 0
+        {
+            return Err(last_error("security descriptor"));
+        }
+        let kept = control & (SE_DACL_AUTO_INHERITED | SE_DACL_PROTECTED);
+        let req = if kept & SE_DACL_AUTO_INHERITED != 0 {
+            SE_DACL_AUTO_INHERIT_REQ
+        } else {
+            0
+        };
+        let bits = SE_DACL_AUTO_INHERITED | SE_DACL_PROTECTED | SE_DACL_AUTO_INHERIT_REQ;
+        if SetSecurityDescriptorControl(psd, bits, kept | req) == 0 {
+            return Err(last_error("SetSecurityDescriptorControl"));
+        }
+        if SetFileSecurityW(
             w.as_ptr(),
-            SE_FILE_OBJECT,
-            OWNER_SECURITY_INFORMATION,
-            owner.as_psid(),
-            std::ptr::null_mut(),
-            std::ptr::null_mut(),
-            std::ptr::null_mut(),
-        )
-    };
-    if r != ERROR_SUCCESS {
-        return Err(io::Error::from_raw_os_error(r as i32));
+            OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION,
+            psd,
+        ) == 0
+        {
+            return Err(io::Error::last_os_error());
+        }
     }
     Ok(())
 }
@@ -1569,19 +1622,20 @@ fn inherit_again(path: &Path, d: &Descriptor) -> Result<(), String> {
 /// compare ses ACE à celles de son dossier et, dès qu'elles diffèrent (l'objet a été déplacé), le dit protégé sans
 /// qu'il le soit. `GetFileSecurityW` rend le descripteur tel qu'il est (WB-7, ESC-718).
 fn stored_protected(path: &Path) -> io::Result<bool> {
+    let mut buf = stored(path, DACL_SECURITY_INFORMATION)?;
+    // SAFETY: un descripteur valide, dans `buf`.
+    let control = unsafe { control_of(buf.as_mut_ptr() as PSECURITY_DESCRIPTOR) };
+    Ok(control & SE_DACL_PROTECTED != 0)
+}
+
+/// Le descripteur de `path` (`info`) tel qu'il est stocké, par `GetFileSecurityW` : pas recomposé par MARTA (voir
+/// `stored_protected`). Un descripteur « auto-relatif », dans le tampon rendu.
+pub(crate) fn stored(path: &Path, info: OBJECT_SECURITY_INFORMATION) -> io::Result<Vec<u8>> {
     use windows_sys::Win32::Security::GetFileSecurityW;
     let w = wide(path);
     let mut needed = 0u32;
     // SAFETY: `w` est terminé par un zéro ; un tampon nul demande sa taille.
-    unsafe {
-        GetFileSecurityW(
-            w.as_ptr(),
-            DACL_SECURITY_INFORMATION,
-            std::ptr::null_mut(),
-            0,
-            &mut needed,
-        )
-    };
+    unsafe { GetFileSecurityW(w.as_ptr(), info, std::ptr::null_mut(), 0, &mut needed) };
     if needed == 0 {
         return Err(io::Error::last_os_error());
     }
@@ -1590,7 +1644,7 @@ fn stored_protected(path: &Path) -> io::Result<bool> {
     if unsafe {
         GetFileSecurityW(
             w.as_ptr(),
-            DACL_SECURITY_INFORMATION,
+            info,
             buf.as_mut_ptr() as PSECURITY_DESCRIPTOR,
             needed,
             &mut needed,
@@ -1599,17 +1653,18 @@ fn stored_protected(path: &Path) -> io::Result<bool> {
     {
         return Err(io::Error::last_os_error());
     }
+    Ok(buf)
+}
+
+/// Les drapeaux de contrôle du descripteur `sd`.
+///
+/// # Safety
+/// `sd` montre un descripteur valide.
+unsafe fn control_of(sd: PSECURITY_DESCRIPTOR) -> u16 {
     let mut control = 0u16;
     let mut revision = 0u32;
-    // SAFETY: un descripteur valide, dans `buf`.
-    unsafe {
-        GetSecurityDescriptorControl(
-            buf.as_mut_ptr() as PSECURITY_DESCRIPTOR,
-            &mut control,
-            &mut revision,
-        )
-    };
-    Ok(control & SE_DACL_PROTECTED != 0)
+    GetSecurityDescriptorControl(sd, &mut control, &mut revision);
+    control
 }
 
 /// Si `d` tient la règle de refus de `sid` : à lui, ou héritée sans accord à lui, qui passerait avant elle (l'ordre
