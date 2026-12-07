@@ -14,7 +14,7 @@ import { follow } from '../follow.svelte';
 import { tabsToClose, type FollowTab, type Shown } from '../follow';
 import { t } from '../i18n';
 import { api } from '../ipc';
-import { keepPlace } from './anchor';
+import { keepPlace, letGo } from './anchor';
 import type { EscouadeFileSystem, Source } from './fs-provider';
 
 /** The scheme of the starts of the turns: read-only, served by the core. */
@@ -196,6 +196,8 @@ function reveal(control: unknown, line: number) {
   const ed = diff?.getModifiedEditor?.();
   if (!ed) return;
   const go = () => {
+    // The place held (LR-6) lets go: the follow shows the block written.
+    letGo(ed);
     ed.setSelection({ startLineNumber: line, startColumn: 1, endLineNumber: line, endColumn: 1 });
     // ScrollType.Immediate.
     ed.revealLineNearTop(line, 1);

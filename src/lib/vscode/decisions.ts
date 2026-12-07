@@ -17,6 +17,7 @@ import { IS_MAC, keyLabel } from '../platform';
 import { reviewing } from '../reviewing.svelte';
 import { fInt } from '../format';
 import type { ReviewBlock, ReviewFile } from '../types';
+import { letGo } from './anchor';
 import { TURN_SCHEME, turnOf } from './turn';
 
 type Zone = {
@@ -224,6 +225,7 @@ function draw(d: DiffEditor) {
   if (shown.lines && form) {
     form.reveal = false;
     const [from, to] = shown.lines;
+    letGo(d.getModifiedEditor());
     d.getModifiedEditor().revealLinesInCenterIfOutsideViewport?.(from, to + 1);
   }
 }

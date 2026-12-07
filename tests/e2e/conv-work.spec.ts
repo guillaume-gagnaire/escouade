@@ -2,14 +2,16 @@
 // by the fake claude from tests/fixtures/conv-work-turns.json: a turn cut by a question (the question never folds), a
 // file written then edited, a command; then a turn that asks a permission (it never folds, the work stays open while
 // the turn goes on, and folds at its end). The block remembers its state for the conversation, a file of the block
-// opens in the editor, Ctrl+Shift+E folds or unfolds them all, and the whole reads at 1440 × 900, 1024 × 728 and the
-// CI's 1028 × 779, in both themes; the captures go to ESCOUADE_E2E_SHOTS when it is set.
+// says its state in the live review (LR-5, « à relire ») and opens in the review, Ctrl+Shift+E folds or unfolds them
+// all, and the whole reads at 1440 × 900, 1024 × 728 and the CI's 1028 × 779, in both themes; the captures go to
+// ESCOUADE_E2E_SHOTS when it is set.
 
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Page } from '@playwright/test';
 import { addProject, expect, send, test } from './fixture';
+import { vscodeTabs, workbench } from './vscode';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const TURNS = path.join(ROOT, 'tests', 'fixtures', 'conv-work-turns.json');
@@ -56,12 +58,19 @@ test('the work between two messages folds into a block above the answer; what is
   await expect(blocks(page)).toHaveCount(2);
   await expect(head(page, 0)).toHaveAttribute('aria-expanded', 'false');
   await expect(head(page, 1)).toHaveAttribute('aria-expanded', 'false');
-  await expect(head(page, 1)).toHaveAccessibleName(/^Travail, 4 étapes, 1 fichier \(lignes : 6 en plus, 1 en moins\), 1 commande, /);
+  // LR-5: the live review says the state of each file of the turn on its chip, its header counts those to review.
+  await expect(head(page, 1)).toHaveAccessibleName(
+    /^Travail, 4 étapes, 1 fichier \(lignes : 6 en plus, 1 en moins\), 1 commande, 1 à relire, /,
+  );
+  await expect(blocks(page).nth(1).getByTestId('work-to-review')).toHaveText('1 à relire');
+  await expect(blocks(page).nth(0).getByTestId('work-to-review')).toHaveCount(0);
   await expect(blocks(page).getByText('L’export suit les filtres actifs')).toHaveCount(0);
   // Folded, its thread is not drawn: the texts between its calls with it.
   await expect(page.getByText('J’ajoute l’en-tête UTF-8')).toHaveCount(0);
   const file = blocks(page).nth(1).getByTestId('work-file');
-  await expect(file).toHaveText(/^csv\.ts\+6−1nouveau$/);
+  await expect(file).toHaveText('csv.ts+6−1nouveauà relire');
+  await expect(file).toHaveAttribute('data-review', 'toReview');
+  await expect(file).toHaveAccessibleName('Relire src/export/csv.ts dans l’éditeur (à relire)');
   // The card of the turn counts the files without listing them again.
   await expect(page.getByTestId('turn-done')).toContainText('1 fichier modifié');
   await expect(page.getByTestId('turn-done').getByRole('list')).toHaveCount(0);
@@ -106,13 +115,16 @@ test('the work between two messages folds into a block above the answer; what is
   await expect(head(page, 1)).toHaveAttribute('aria-expanded', 'true');
   await expect(head(page, 2)).toHaveAttribute('aria-expanded', 'false');
 
-  // A file of the block opens in the editor, against its base: VS Code's diff (the project's tree is read first, slow
-  // on a loaded machine).
-  await blocks(page).nth(1).getByTestId('work-file').click();
-  await expect(page.getByRole('button', { name: 'Éditeur du projet' })).toHaveAttribute('aria-pressed', 'true', { timeout: 90_000 });
-  await expect(page.locator('#vscode-layer').getByRole('tab', { name: /^csv\.ts \(HEAD\) ↔ csv\.ts/, selected: true })).toBeVisible({
-    timeout: 120_000,
-  });
+  // A file of the block still to review opens in the review (LR-5): the live review turned on, the editor beside the
+  // conversation, the file in the diff of its turn, from the turn's start (the project's tree is read first, slow on a
+  // loaded machine).
+  const csv = blocks(page).nth(1).getByTestId('work-file');
+  await expect(csv).toHaveAttribute('data-review', 'toReview');
+  await csv.click();
+  await expect(page.locator('main.conv').first().getByTestId('live-review')).toHaveAttribute('aria-pressed', 'true');
+  await expect(workbench(page)).toBeVisible({ timeout: 90_000 });
+  await expect.poll(() => vscodeTabs(page), { timeout: 120_000 }).toContain('csv.ts');
+  await expect(page.getByTestId('follow-base')).toHaveText('Depuis le début du tour');
 });
 
 test('the blocks read at both sizes and at the CI’s, in both themes', async ({ app }) => {
@@ -122,6 +134,8 @@ test('the blocks read at both sizes and at the CI’s, in both themes', async ({
   await send(page, 'Ajoute l’export CSV des adhérents.');
   await page.getByTestId('question-pending').getByRole('button', { name: 'Point-virgule' }).click();
   await expect(page.getByText('L’export suit les filtres actifs de la liste')).toBeVisible();
+  // The turn over before the next message: sent while it ends, it would be a note of that turn, not a new one.
+  await expect(page.getByTestId('turn-done')).toBeVisible();
   await send(page, 'Propose aussi le XLSX.');
   await expect(page.getByTestId('permission-pending')).toBeVisible();
   if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
