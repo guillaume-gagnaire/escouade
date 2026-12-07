@@ -42,7 +42,7 @@
     "@types/sanitize-html": "^2.16.2",
     "@types/smtp-server": "^3.5.13",
     "drizzle-kit": "^0.31.11",
-    "prettier": "^3.9.10",
+    "prettier": "^3.10.1",
     "smtp-server": "^3.21.7",
     "tsx": "^4.23.15",
     "typescript": "~6.0.3",
