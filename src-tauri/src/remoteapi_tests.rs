@@ -1480,17 +1480,26 @@ fn muted_limits() -> crate::remoteapi::server::Limits {
 /// message waits in the core (`Outbox::stuck`). Until then what was sent lies in the kernel's buffers, not the core's:
 /// Windows sizes them itself (its send backlog and receive window grow), and took on the CI all a burst of 64 MB let
 /// through the re-read (ESC-86): nothing waited, so nothing was ever late, and the client stayed connected.
+///
+/// Pushed at the writer's pace, never in rounds a sleep apart (ESC-102): the queue keeps at most its soft bound of a
+/// round, the rest melting into a re-read, so the sockets filled by that much a round. Behind the 16 MB the client asks,
+/// Windows held 32 MB on a workstation (16 MB of receive, as much of send backlog); a sleep of 10 ms is one of 15.6 ms
+/// there, longer on a loaded runner, and the CI took 18 s, then more than 30 s, to fill them. A burst past the soft
+/// bound (64 events of 4 KB) each time the writer has taken all, so the sockets fill as fast as it writes; once they are
+/// full, the last burst melts and waits, and nothing more is made for nothing until the stall (2 s) closes the client.
 async fn fed_until_closed(h: &Headless, api: &RemoteApi) {
     let text = "x".repeat(4 << 10);
     let deadline = tokio::time::Instant::now() + Duration::from_secs(30);
     while api.clients() > 0 {
         assert!(tokio::time::Instant::now() < deadline, "still connected");
-        for _ in 0..256 {
-            h.core
-                .hub
-                .emit(crate::model::UiEvent::Toast { text: text.clone() });
+        if api.waiting() == 0 {
+            for _ in 0..64 {
+                h.core
+                    .hub
+                    .emit(crate::model::UiEvent::Toast { text: text.clone() });
+            }
         }
-        tokio::time::sleep(Duration::from_millis(10)).await;
+        tokio::task::yield_now().await;
     }
     let counts = api.counts();
     assert_eq!(

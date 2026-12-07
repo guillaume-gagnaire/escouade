@@ -524,6 +524,12 @@ impl RemoteApi {
         self.live.lock().len()
     }
 
+    /// The bytes waiting in the queues of the clients connected (the tests' muted client is fed by its writer's pace).
+    #[cfg(test)]
+    pub fn waiting(&self) -> usize {
+        self.live.lock().values().map(|c| c.outbox.waiting()).sum()
+    }
+
     /// What the server counted.
     pub fn counts(&self) -> &Counts {
         &self.counts

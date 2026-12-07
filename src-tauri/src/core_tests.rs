@@ -2776,18 +2776,18 @@ async fn a_subagent_that_hands_back_its_report_keeps_it_with_its_call() {
     h.core
         .answer_permission(&id, "req_subperm", "allow", None)
         .unwrap();
-    h.wait("its end", |h| {
-        h.agent(&id)
-            .plan
-            .is_some_and(|p| p.agents[0].status == RunStatus::Done)
-    })
-    .await;
-    let row = h.agent(&id).plan.unwrap().agents[0].clone();
-    let call = h
-        .items(&id)
-        .into_iter()
-        .find(|i| i["id"] == row.id.as_str())
-        .unwrap();
+    // Its end (`task_updated`: the row done), then its report (`task_notification`, a frame later): the row done says
+    // nothing yet of the report, which was read before it came on a loaded machine (ESC-102).
+    let reported = |h: &Harness| {
+        let row = h.agent(&id).plan?.agents.first()?.clone();
+        (row.status == RunStatus::Done).then_some(())?;
+        h.items(&id)
+            .into_iter()
+            .find(|i| i["id"] == row.id.as_str() && i["report"].is_string())
+    };
+    h.wait("its end and its report", |h| reported(h).is_some())
+        .await;
+    let call = reported(&h).unwrap();
     assert!(call["report"]
         .as_str()
         .unwrap()

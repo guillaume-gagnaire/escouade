@@ -561,6 +561,19 @@ async fn a_fenced_launch_writes_its_profile_under_its_grok_home_and_the_core_tak
         "home": home,
         "lang": "fr",
     });
+    // Started first: `engine/launch` has 5 s, its module's start (`initialize`) 20 s of its own. Called cold, the launch
+    // waited for the start too, past its 5 s on a loaded machine (ESC-102). This test is about the profile, not the start.
+    rt.start(builtin::GROK).unwrap();
+    let started = tokio::time::Instant::now() + Duration::from_secs(30);
+    loop {
+        let status = rt.status(builtin::GROK);
+        match status.phase {
+            crate::plugins::runtime::PhaseName::Running => break,
+            crate::plugins::runtime::PhaseName::Stopped => panic!("{status:?}"),
+            _ => assert!(tokio::time::Instant::now() < started, "{status:?}"),
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
     let v = rt
         .call(builtin::GROK, proto::method::LAUNCH, params)
         .await
