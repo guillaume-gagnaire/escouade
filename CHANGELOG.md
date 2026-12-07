@@ -6,6 +6,8 @@ Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. 
 
 ## [Non publié]
 
+## [2.3.0-beta.12] — 2026-12-07
+
 - App mobile : une longue conversation s’ouvre enfin sur le téléphone. Il n’en reçoit que ce qu’il affiche, les derniers messages d’abord, et « Lire les précédents » charge la suite ; avant, le poste lui envoyait des dizaines de mégaoctets d’un coup et la connexion se coupait en boucle.
 - App mobile : le texte du QR d’appairage, qui porte la clé privée du téléphone, n’apparaît plus dans les journaux du système, même dans une version de développement de l’app. Les appels entre l’interface et le natif ne sont plus jamais journalisés.
 - Grok Build : ses questions s’affichent en carte de question et ta réponse lui revient ; en mode Plan, son plan s’affiche en carte « Plan à approuver », que tu acceptes ou lui renvoies avec ton mot.
