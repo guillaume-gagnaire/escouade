@@ -6,6 +6,8 @@ Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. 
 
 ## [Non publié]
 
+## [2.3.0-beta.11] — 2026-12-07
+
 - Accès du téléphone : la box est trouvée par UPnP même sur un PC à plusieurs cartes réseau (WSL, Hyper-V), et NAT-PMP s’adresse à la vraie passerelle. Si rien ne répond, l’erreur dit depuis quelle adresse on a cherché, et Réglages › Téléphone montre le dernier contact de chaque téléphone.
 - Mode serveur : sans terminal, un serveur entre dans une équipe comme machine, avec le code d’un administrateur et les six mots à comparer. Son Overseer d’équipe s’allume, s’éteint ou s’arrête depuis les Réglages de son espace.
 - Conversation : les blocs « Travail » restent repliés par défaut, même pendant que l’agent travaille ; replié en cours, leur ligne dit ce qu’il fait en ce moment. Un bloc que tu ouvres ou replies reste comme tu l’as laissé.

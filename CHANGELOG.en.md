@@ -6,6 +6,8 @@ To write an entry: one or two short sentences, for a human reader. What they can
 
 ## [Unreleased]
 
+## [2.3.0-beta.11] — 2026-12-07
+
 - Phone access: the box is found by UPnP even on a PC with several network cards (WSL, Hyper-V), and NAT-PMP talks to the real gateway. When nothing answers, the error says which address the search left from, and Settings › Phone shows each phone’s last contact.
 - Server mode: with no terminal, a server joins a team as a machine, with an administrator’s code and the six words to compare. Its team’s Overseer turns on, off or stops from its space’s Settings.
 - Conversation: "Work" blocks stay folded by default, even while the agent works; folded under way, their line says what it is doing right now. A block you open or fold stays as you left it.
