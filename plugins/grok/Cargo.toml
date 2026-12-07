@@ -10,11 +10,11 @@ rust-version = "1.88"
 # A module, compiled by `escouade-plugin build` (docs/PLUGINS-DESIGN.md §8.5), on the ACP client of `escouade-acp` (PLG-6):
 # the harness its manifest describes (`grok agent stdio`, signed in by `authenticate`, ESC-20) is served as the generic ACP
 # plugin serves those other plugins describe, and the texts it writes go by `grok -p … --output-format json` (`oneshot`).
-# `acp.authenticate` comes with escouade-acp 0.1.8 and escouade-plugin-protocol 0.1.8.
+# `acp.authenticate` comes with escouade-acp 0.1.8 and escouade-plugin-protocol 0.1.8; the extension of Grok (`_x.ai/ask_user_question`, `_x.ai/exit_plan_mode`) with escouade-acp 0.1.9.
 [lib]
 crate-type = ["cdylib"]
 
 [dependencies]
-escouade-acp = "0.1.8"
+escouade-acp = "0.1.9"
 escouade-plugin-protocol = "0.1.8"
 serde_json = "1"

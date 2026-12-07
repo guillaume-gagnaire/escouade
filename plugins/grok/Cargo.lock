@@ -16,9 +16,9 @@ checksum = "92773504d58c093f6de2459af4af33faa518c13451eb8f2b5698ed3d36e7c813"
 
 [[package]]
 name = "escouade-acp"
-version = "0.1.8"
+version = "0.1.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "11577c51755e4d9fdcd080255bc570dd1c64f043d8f8f1f44b74ffa3dd67e90b"
+checksum = "78011955fa08ba84ab0fb1a0e58c080058987dccefc7dce9034dc272779a9cb8"
 dependencies = [
  "base64",
  "dunce",
