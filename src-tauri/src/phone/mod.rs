@@ -221,6 +221,8 @@ pub struct PeerStatus {
     pub added_at: i64,
     /// Milliseconds since its last handshake; none when its session is down.
     pub since_handshake: Option<u64>,
+    /// Milliseconds since a datagram of its session last came (« dernier contact », ESC-91); none since the tunnel started.
+    pub since_contact: Option<u64>,
     /// Made for a QR code not used yet (ESC-570).
     pub pending: bool,
 }
@@ -1305,6 +1307,10 @@ impl Phone {
                         .iter()
                         .find(|s| s.id == p.id)
                         .and_then(|s| s.since_handshake),
+                    since_contact: states
+                        .iter()
+                        .find(|s| s.id == p.id)
+                        .and_then(|s| s.since_contact),
                 })
                 .collect(),
             handshakes: tunnel

@@ -24,7 +24,8 @@ const DESCRIPTION: &str = "Escouade (phone)";
 pub struct Probes {
     /// The SSDP address UPnP's search goes to (`239.255.255.250:1900`); none: no UPnP.
     pub upnp: Option<SocketAddr>,
-    /// The gateway NAT-PMP asks; none: the UPnP gateway's, else the `.1` of the machine's network.
+    /// The gateway NAT-PMP asks; none: the UPnP gateway's, else the default route's, else (the last resort) the `.1` of
+    /// the machine's network.
     pub natpmp: Option<SocketAddr>,
     /// Whether NAT-PMP is tried at all.
     pub natpmp_on: bool,
@@ -34,6 +35,35 @@ pub struct Probes {
     pub wait: Duration,
     /// The machine's address on its network, given (the tests); none: the system's route says it.
     pub local: Option<IpAddr>,
+}
+
+/// The gateway NAT-PMP asks (ESC-91): the one given (the tests), else the box UPnP found, else the system's default
+/// gateway, else, the last resort, the `.1` of the machine's network (a Freebox is at `.254`: guessed, it is missed).
+pub fn natpmp_target(
+    given: Option<SocketAddr>,
+    upnp_gateway: Option<IpAddr>,
+    route_gateway: Option<Ipv4Addr>,
+    local: Option<IpAddr>,
+) -> Option<SocketAddr> {
+    given.or_else(|| match (upnp_gateway, route_gateway, local) {
+        (Some(IpAddr::V4(g)), _, _) | (_, Some(g), _) => Some(SocketAddr::from((g, NATPMP_PORT))),
+        (_, _, Some(IpAddr::V4(l))) => {
+            let o = l.octets();
+            Some(SocketAddr::from(([o[0], o[1], o[2], 1], NATPMP_PORT)))
+        }
+        _ => None,
+    })
+}
+
+/// Where UPnP's search socket is bound (ESC-91): on the machine's address of the default route, so that the multicast
+/// leaves by its card and not by a virtual one (WSL, Hyper-V) Windows picks for a socket on `0.0.0.0`. A fake gateway
+/// of the tests on the loopback is searched from the loopback, whatever the address given.
+pub fn search_bind(ssdp: SocketAddr, local: Ipv4Addr) -> SocketAddr {
+    if ssdp.ip().is_loopback() && !local.is_loopback() {
+        SocketAddr::from((Ipv4Addr::LOCALHOST, 0))
+    } else {
+        SocketAddr::from((local, 0))
+    }
 }
 
 impl Probes {
@@ -75,6 +105,16 @@ impl Probes {
 pub enum Opener {
     Upnp,
     Natpmp,
+}
+
+impl Opener {
+    /// Its name in the journal.
+    pub fn name(self) -> &'static str {
+        match self {
+            Opener::Upnp => "UPnP",
+            Opener::Natpmp => "NAT-PMP",
+        }
+    }
 }
 
 /// The port opened in the box.
@@ -187,12 +227,21 @@ pub async fn probe(probes: &Probes, port: u16, open: bool) -> NetState {
         return state;
     }
     let local = state.local;
+    // The system's default gateway (the box), for NAT-PMP; not read when the tests give the machine's address.
+    let route_gateway = if probes.local.is_some() {
+        None
+    } else {
+        escouade_base::route::default_gateway_v4()
+    };
+    // Where the search left from (ESC-91): a virtual card (WSL, Hyper-V) chosen by mistake shows here.
+    let from = local.map_or_else(|| "?".to_string(), |l| l.to_string());
     let mut errors: Vec<String> = Vec::new();
     // UPnP first: most boxes speak it.
     let mut upnp_gateway: Option<IpAddr> = None;
     if let (Some(ssdp), Some(IpAddr::V4(local))) = (probes.upnp, local) {
         match upnp(ssdp, probes.wait, local, port, open).await {
             Ok((gateway, wan, opened)) => {
+                log::info!("phone: box found by UPnP at {gateway} (search from {from})");
                 upnp_gateway = Some(gateway);
                 state.gateway = Some(gateway);
                 state.wan = wan;
@@ -201,22 +250,19 @@ pub async fn probe(probes: &Probes, port: u16, open: bool) -> NetState {
                     Err(e) => errors.push(format!("UPnP: {e}")),
                 }
             }
-            Err(e) => errors.push(format!("UPnP: {e}")),
+            Err(e) => {
+                log::info!("phone: no box answered UPnP (search from {from}): {e}");
+                errors.push(format!("UPnP: {e}"));
+            }
         }
     }
     // NAT-PMP when UPnP did not open it.
     if probes.natpmp_on && state.opened.is_none() {
-        let at = probes.natpmp.or_else(|| match (upnp_gateway, local) {
-            (Some(IpAddr::V4(g)), _) => Some(SocketAddr::from((g, NATPMP_PORT))),
-            (_, Some(IpAddr::V4(l))) => {
-                let o = l.octets();
-                Some(SocketAddr::from(([o[0], o[1], o[2], 1], NATPMP_PORT)))
-            }
-            _ => None,
-        });
+        let at = natpmp_target(probes.natpmp, upnp_gateway, route_gateway, local);
         if let Some(at) = at {
             match natpmp_address(at, probes.wait).await {
                 Ok(wan) => {
+                    log::info!("phone: box found by NAT-PMP at {}", at.ip());
                     state.gateway.get_or_insert(at.ip());
                     state.wan = state.wan.or(Some(IpAddr::V4(wan)));
                     if open {
@@ -234,16 +280,35 @@ pub async fn probe(probes: &Probes, port: u16, open: bool) -> NetState {
                         }
                     }
                 }
-                Err(e) => errors.push(format!("NAT-PMP: {e}")),
+                Err(e) => {
+                    log::info!("phone: no box answered NAT-PMP at {}: {e}", at.ip());
+                    errors.push(format!("NAT-PMP ({}): {e}", at.ip()));
+                }
             }
         }
     }
-    if open && state.opened.is_none() {
-        state.open_error = Some(if errors.is_empty() {
-            tr!("aucune box n’a répondu", "no box answered")
-        } else {
-            errors.join(" · ")
-        });
+    match &state.opened {
+        Some(opened) => log::info!(
+            "phone: UDP port {port} opened in the box by {} (search from {from})",
+            opened.by.name()
+        ),
+        None if open => {
+            let error = if errors.is_empty() {
+                tr!(
+                    "aucune box n’a répondu (recherche depuis {from})",
+                    "no box answered (search from {from})"
+                )
+            } else {
+                format!(
+                    "{} · {}",
+                    tr!("recherche depuis {from}", "search from {from}"),
+                    errors.join(" · ")
+                )
+            };
+            log::warn!("phone: UDP port {port} not opened in the box: {error}");
+            state.open_error = Some(error);
+        }
+        None => {}
     }
     // The address seen from outside.
     for server in &probes.stun {
@@ -273,8 +338,10 @@ pub async fn close(opened: &Opened, port: u16, probes: &Probes) {
             }
         }
         Opener::Upnp => {
-            if let Some(ssdp) = probes.upnp {
-                let _ = upnp_remove(ssdp, probes.wait, opened.external_port).await;
+            if let (Some(ssdp), Some(IpAddr::V4(local))) =
+                (probes.upnp, probes.local.or_else(local_v4))
+            {
+                let _ = upnp_remove(ssdp, probes.wait, local, opened.external_port).await;
             }
         }
     }
@@ -292,9 +359,7 @@ async fn upnp(
     use igd_next::{PortMappingProtocol, SearchOptions};
     let mut options = SearchOptions::default();
     options.broadcast_address = ssdp;
-    if ssdp.ip().is_loopback() {
-        options.bind_addr = SocketAddr::from((Ipv4Addr::LOCALHOST, 0));
-    }
+    options.bind_addr = search_bind(ssdp, local);
     options.timeout = Some(wait);
     options.single_search_timeout = Some(wait);
     let gateway = igd_next::aio::tokio::search_gateway(options)
@@ -330,19 +395,28 @@ async fn upnp(
                 at: Some(at),
             })
         })
-        .map_err(|e| e.to_string());
+        .map_err(|e| {
+            if upnp_refused(&e) {
+                refused(port, &e.to_string())
+            } else {
+                e.to_string()
+            }
+        });
     Ok((at.ip(), wan, opened))
 }
 
-async fn upnp_remove(ssdp: SocketAddr, wait: Duration, port: u16) -> Result<(), String> {
+async fn upnp_remove(
+    ssdp: SocketAddr,
+    wait: Duration,
+    local: Ipv4Addr,
+    port: u16,
+) -> Result<(), String> {
     // The gateway found again (its description gives the control address).
     let mut options = igd_next::SearchOptions::default();
     options.broadcast_address = ssdp;
     options.timeout = Some(wait);
     options.single_search_timeout = Some(wait);
-    if ssdp.ip().is_loopback() {
-        options.bind_addr = SocketAddr::from((Ipv4Addr::LOCALHOST, 0));
-    }
+    options.bind_addr = search_bind(ssdp, local);
     let gateway = igd_next::aio::tokio::search_gateway(options)
         .await
         .map_err(|e| e.to_string())?;
@@ -370,11 +444,10 @@ async fn natpmp_ask(
     wait: Duration,
     request: &[u8],
     opcode: u8,
-) -> Result<Vec<u8>, String> {
-    let socket = UdpSocket::bind(client_local(at))
-        .await
-        .map_err(|e| e.to_string())?;
-    socket.connect(at).await.map_err(|e| e.to_string())?;
+) -> Result<Vec<u8>, NatPmpFail> {
+    let other = |e: std::io::Error| NatPmpFail::Other(e.to_string());
+    let socket = UdpSocket::bind(client_local(at)).await.map_err(other)?;
+    socket.connect(at).await.map_err(other)?;
     // RFC 6886 § 3.1: 250 ms, doubled at each try; bounded by `wait` here.
     let mut delay = Duration::from_millis(250);
     let started = std::time::Instant::now();
@@ -385,14 +458,51 @@ async fn natpmp_ask(
             if n >= 8 && buf[0] == 0 && buf[1] == 128 + opcode {
                 let result = u16::from_be_bytes([buf[2], buf[3]]);
                 if result != 0 {
-                    return Err(natpmp_error(result));
+                    return Err(NatPmpFail::Code(result));
                 }
                 return Ok(buf[..n].to_vec());
             }
         }
         delay *= 2;
     }
-    Err(tr!("pas de réponse", "no answer"))
+    Err(NatPmpFail::Other(tr!("pas de réponse", "no answer")))
+}
+
+/// What the box answered when it refuses the port (ESC-91): said in clear, with what to do.
+pub fn refused(port: u16, said: &str) -> String {
+    tr!(
+        "la box refuse le port {port} ({said}) : choisissez un autre port, ou regardez dans la box s’il est déjà redirigé vers une autre machine",
+        "the box refuses port {port} ({said}): choose another port, or look in the box whether it is already redirected to another machine"
+    )
+}
+
+/// Whether UPnP's refusal of a mapping is the box saying no to that port (718 ConflictInMappingEntry, 606 not
+/// authorized, 724, or another code of the box), not a request that failed on the way.
+fn upnp_refused(e: &igd_next::AddPortError) -> bool {
+    use igd_next::{AddPortError as E, RequestError};
+    matches!(
+        e,
+        E::PortInUse
+            | E::ActionNotAuthorized
+            | E::SamePortValuesRequired
+            | E::RequestError(RequestError::ErrorCode(..))
+    )
+}
+
+/// What NAT-PMP's answer was: the box's result code (not 0), or no answer at all.
+#[derive(Debug)]
+enum NatPmpFail {
+    Code(u16),
+    Other(String),
+}
+
+impl std::fmt::Display for NatPmpFail {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            NatPmpFail::Code(code) => f.write_str(&natpmp_error(*code)),
+            NatPmpFail::Other(e) => f.write_str(e),
+        }
+    }
 }
 
 fn natpmp_error(code: u16) -> String {
@@ -413,7 +523,9 @@ fn natpmp_error(code: u16) -> String {
 }
 
 async fn natpmp_address(at: SocketAddr, wait: Duration) -> Result<Ipv4Addr, String> {
-    let answer = natpmp_ask(at, wait, &[0, 0], 0).await?;
+    let answer = natpmp_ask(at, wait, &[0, 0], 0)
+        .await
+        .map_err(|e| e.to_string())?;
     if answer.len() < 12 {
         return Err(tr!("réponse trop courte", "short answer"));
     }
@@ -432,7 +544,15 @@ async fn natpmp_map(
     request.extend_from_slice(&internal.to_be_bytes());
     request.extend_from_slice(&external.to_be_bytes());
     request.extend_from_slice(&lifetime.to_be_bytes());
-    let answer = natpmp_ask(at, wait, &request, 1).await?;
+    let answer = natpmp_ask(at, wait, &request, 1)
+        .await
+        .map_err(|e| match e {
+            // The box said no to the mapping (not the protocol: 1, 5).
+            NatPmpFail::Code(code) if !matches!(code, 1 | 5) && lifetime != 0 => {
+                refused(internal, &natpmp_error(code))
+            }
+            e => e.to_string(),
+        })?;
     if answer.len() < 16 {
         return Err(tr!("réponse trop courte", "short answer"));
     }

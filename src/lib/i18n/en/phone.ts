@@ -81,6 +81,8 @@ export default defineZone('phone', {
     pending: 'QR code not scanned yet',
     up: 'Tunnel open · last handshake {ago}',
     idle: 'Tunnel at rest',
+    contact: 'last contact {ago}',
+    noContact: 'no contact since the tunnel started',
     address: 'Address in the tunnel: {address}',
     remove: 'Remove',
     removed: '{name} removed',

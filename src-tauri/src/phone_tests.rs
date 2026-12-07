@@ -245,6 +245,8 @@ async fn a_phone_shakes_hands_with_the_core_and_reaches_the_api_in_the_tunnel_on
     assert_eq!(reply["state"], "on");
     assert_eq!(reply["peers"][0]["name"], "Pixel de test");
     assert!(reply["peers"][0]["sinceHandshake"].is_u64(), "{reply}");
+    // Its last contact too (ESC-91): a datagram of its session came.
+    assert!(reply["peers"][0]["sinceContact"].is_u64(), "{reply}");
     // The peer, linked to nothing yet (paired by code in MO-4), sees its last handshake.
     let status = h.core.phone.status(&h.core).await;
     assert_eq!(status.handshakes, 1);
@@ -1423,4 +1425,156 @@ async fn a_phone_s_key_that_is_none_leaves_the_code_waiting() {
         "the code ended by a key of none"
     );
     h.stop();
+}
+
+/// A fake SSDP listener on the loopback that never answers: it keeps the address each M-SEARCH came from.
+fn fake_ssdp(seen: Arc<parking_lot::Mutex<Vec<SocketAddr>>>) -> SocketAddr {
+    let socket = std::net::UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let addr = socket.local_addr().unwrap();
+    std::thread::spawn(move || {
+        let mut buf = [0u8; 1024];
+        while let Ok((n, from)) = socket.recv_from(&mut buf) {
+            if buf[..n].starts_with(b"M-SEARCH") {
+                seen.lock().push(from);
+            }
+        }
+    });
+    addr
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn upnp_searches_from_the_machines_address_and_the_error_says_it() {
+    // ESC-91: the search leaves from the address of the default route (`Probes::local` here), not from `0.0.0.0`
+    // (Windows then sends the multicast by a virtual card: WSL, Hyper-V). Another address of the loopback stands for
+    // it, where the system has one (Windows, Linux; macOS only 127.0.0.1).
+    let local = if std::net::UdpSocket::bind((Ipv4Addr::new(127, 0, 0, 2), 0)).is_ok() {
+        Ipv4Addr::new(127, 0, 0, 2)
+    } else {
+        Ipv4Addr::LOCALHOST
+    };
+    let seen = Arc::new(parking_lot::Mutex::new(Vec::new()));
+    let ssdp = fake_ssdp(seen.clone());
+    let probes = nat::Probes {
+        upnp: Some(ssdp),
+        natpmp: None,
+        natpmp_on: false,
+        stun: Vec::new(),
+        wait: Duration::from_millis(400),
+        local: Some(local.into()),
+    };
+    let net = nat::probe(&probes, 43288, true).await;
+    let from = seen.lock().clone();
+    assert!(!from.is_empty(), "the M-SEARCH received");
+    assert!(
+        from.iter().all(|f| f.ip() == std::net::IpAddr::V4(local)),
+        "searched from {local}: {from:?}"
+    );
+    // No box answered: the error says from where the search left, and that UPnP failed.
+    assert!(net.opened.is_none());
+    let error = net.open_error.unwrap();
+    assert!(error.contains(&local.to_string()), "{error}");
+    assert!(error.contains("UPnP"), "{error}");
+    // The real search, toward the multicast group, is bound on the machine's address; a fake of the tests on the
+    // loopback, on the loopback.
+    let multicast = SocketAddr::from(([239, 255, 255, 250], 1900));
+    assert_eq!(
+        nat::search_bind(multicast, Ipv4Addr::new(192, 168, 1, 42)),
+        SocketAddr::from(([192, 168, 1, 42], 0))
+    );
+    assert_eq!(
+        nat::search_bind(ssdp, Ipv4Addr::new(192, 168, 1, 42)),
+        SocketAddr::from((Ipv4Addr::LOCALHOST, 0))
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn without_a_box_the_error_says_where_the_search_left_from() {
+    // Nothing to ask (no UPnP, NAT-PMP off): « aucune box », with the address searched from, and nothing else.
+    let probes = nat::Probes {
+        upnp: None,
+        natpmp: None,
+        natpmp_on: true,
+        stun: Vec::new(),
+        wait: Duration::from_millis(200),
+        local: Some(std::net::IpAddr::V6(std::net::Ipv6Addr::LOCALHOST)),
+    };
+    let net = nat::probe(&probes, 43288, true).await;
+    let error = net.open_error.unwrap();
+    assert!(error.contains("::1"), "{error}");
+    assert!(
+        error.contains("aucune box") || error.contains("no box"),
+        "{error}"
+    );
+}
+
+#[test]
+fn natpmp_asks_the_default_gateway_of_the_system_and_guesses_the_dot_one_last() {
+    let local = Some(std::net::IpAddr::from([192, 168, 1, 42]));
+    let freebox = Ipv4Addr::new(192, 168, 1, 254);
+    let at = |ip: [u8; 4]| Some(SocketAddr::from((ip, nat::NATPMP_PORT)));
+    // The default route's gateway (a Freebox at .254), not a .1 guessed.
+    assert_eq!(
+        nat::natpmp_target(None, None, Some(freebox), local),
+        at([192, 168, 1, 254])
+    );
+    // The box UPnP found first; the one given (the tests) before all.
+    assert_eq!(
+        nat::natpmp_target(None, Some([192, 168, 1, 253].into()), Some(freebox), local),
+        at([192, 168, 1, 253])
+    );
+    let given = SocketAddr::from((Ipv4Addr::LOCALHOST, 5999));
+    assert_eq!(
+        nat::natpmp_target(
+            Some(given),
+            Some([192, 168, 1, 253].into()),
+            Some(freebox),
+            local
+        ),
+        Some(given)
+    );
+    // No route known: the .1, the last resort; no IPv4 address at all: nothing.
+    assert_eq!(
+        nat::natpmp_target(None, None, None, local),
+        at([192, 168, 1, 1])
+    );
+    assert_eq!(nat::natpmp_target(None, None, None, None), None);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_box_that_refuses_the_port_is_said_in_clear_with_what_to_do() {
+    // A box that says its address but refuses every mapping (NAT-PMP « out of resources »).
+    let socket = std::net::UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let natpmp = socket.local_addr().unwrap();
+    std::thread::spawn(move || {
+        let mut buf = [0u8; 64];
+        while let Ok((n, from)) = socket.recv_from(&mut buf) {
+            let out: Vec<u8> = match (n, buf[1]) {
+                (2, 0) => vec![0, 128, 0, 0, 0, 0, 0, 1, 100, 72, 3, 9],
+                (12, 1) => vec![0, 129, 0, 4, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0],
+                _ => continue,
+            };
+            let _ = socket.send_to(&out, from);
+        }
+    });
+    let probes = nat::Probes {
+        upnp: None,
+        natpmp: Some(natpmp),
+        natpmp_on: true,
+        stun: Vec::new(),
+        wait: Duration::from_millis(800),
+        local: Some(Ipv4Addr::new(192, 168, 1, 42).into()),
+    };
+    let net = nat::probe(&probes, 51820, true).await;
+    assert!(net.opened.is_none());
+    assert_eq!(net.gateway, Some(Ipv4Addr::LOCALHOST.into()));
+    let error = net.open_error.unwrap();
+    assert!(error.contains("192.168.1.42"), "{error}");
+    assert!(error.contains("NAT-PMP"), "{error}");
+    assert!(error.contains("51820"), "{error}");
+    assert!(
+        error.contains("choisissez un autre port") || error.contains("choose another port"),
+        "{error}"
+    );
+    // The box's own address on the Internet is not said in the error.
+    assert!(!error.contains("100.72.3.9"), "{error}");
 }

@@ -55,6 +55,81 @@ const UDP_BUFFER: usize = 4 * 1024 * 1024;
 const TICK: Duration = Duration::from_millis(250);
 /// The handshakes a second before cookies are asked (boringtun's default for a device).
 const HANDSHAKE_RATE: u64 = 100;
+/// The journal says a repeated event (an unknown key, a datagram refused) once a minute at most (ESC-91).
+const JOURNAL_EVERY: Duration = Duration::from_secs(60);
+
+/// A phone's address in the journal (ESC-91): its first half only, never the whole address nor the port.
+pub fn masked(from: SocketAddr) -> String {
+    match from.ip().to_canonical() {
+        IpAddr::V4(v4) => {
+            let o = v4.octets();
+            format!("{}.{}.x.x", o[0], o[1])
+        }
+        IpAddr::V6(v6) => {
+            let s = v6.segments();
+            format!("{:x}:{:x}:…", s[0], s[1])
+        }
+    }
+}
+
+/// An event said once per `JOURNAL_EVERY` at most: how many came since the last line.
+#[derive(Default)]
+struct Throttle {
+    last: Option<Instant>,
+    held: u64,
+}
+
+impl Throttle {
+    fn note(&mut self, now: Instant) -> Option<u64> {
+        self.held += 1;
+        if self
+            .last
+            .is_some_and(|last| now.duration_since(last) < JOURNAL_EVERY)
+        {
+            return None;
+        }
+        self.last = Some(now);
+        Some(std::mem::take(&mut self.held))
+    }
+}
+
+/// What the tunnel writes in the app's journal of what reaches it (ESC-91): enough to tell whether a phone's packets
+/// arrive, without a key nor a whole address, and a line a minute at most of what repeats.
+#[derive(Default)]
+pub struct Journal {
+    unknown: Throttle,
+    invalid: Throttle,
+}
+
+impl Journal {
+    /// A handshake initiation of a key that is no peer's.
+    pub fn unknown(&mut self, from: SocketAddr, now: Instant) -> Option<String> {
+        self.unknown.note(now).map(|n| {
+            format!(
+                "phone tunnel: {n} handshake initiation(s) of an unknown key, dropped (the last from {}): a phone paired before the key changed, or removed",
+                masked(from)
+            )
+        })
+    }
+
+    /// A datagram too short, not WireGuard, or of no session of ours.
+    pub fn invalid(&mut self, from: SocketAddr, now: Instant) -> Option<String> {
+        self.invalid.note(now).map(|n| {
+            format!(
+                "phone tunnel: {n} datagram(s) too short or invalid, dropped (the last from {})",
+                masked(from)
+            )
+        })
+    }
+
+    /// A peer's first handshake since the tunnel started.
+    pub fn handshake(peer: &str, from: Option<SocketAddr>) -> String {
+        format!(
+            "phone tunnel: first handshake with peer {peer} (from {})",
+            from.map_or_else(|| "?".to_string(), masked)
+        )
+    }
+}
 
 /// A peer of the tunnel.
 #[derive(Clone)]
@@ -104,6 +179,8 @@ pub struct PeerState {
     pub id: String,
     /// Milliseconds since its last handshake; none when it never made one (or it expired).
     pub since_handshake: Option<u64>,
+    /// Milliseconds since a datagram of its session last came; none when none came since the tunnel started.
+    pub since_contact: Option<u64>,
     pub endpoint: Option<String>,
     pub rx: u64,
     pub tx: u64,
@@ -345,6 +422,10 @@ struct Peer {
     endpoint: Option<SocketAddr>,
     /// Whether its session was up at the last look, to count a new handshake once.
     up: bool,
+    /// Whether its first handshake was said in the journal.
+    greeted: bool,
+    /// When a datagram of its session last came (Réglages › Téléphone, « dernier contact »).
+    contact: Option<Instant>,
 }
 
 /// A connection, on the stack's side.
@@ -385,6 +466,7 @@ struct Pump {
     accepted: Option<mpsc::Sender<Accepted>>,
     wake: Arc<Notify>,
     counts: Arc<Counts>,
+    journal: Journal,
     started: Instant,
     next_port: u16,
 }
@@ -436,6 +518,7 @@ impl Pump {
             accepted,
             wake,
             counts,
+            journal: Journal::default(),
             started,
             next_port: 49152 + (random_u32() % 16000) as u16,
         };
@@ -502,6 +585,8 @@ impl Pump {
                     tunn,
                     index,
                     up: false,
+                    greeted: false,
+                    contact: None,
                 });
             }
         }
@@ -609,6 +694,7 @@ impl Pump {
                         PeerState {
                             id: p.config.id.clone(),
                             since_handshake: since.map(|d| d.as_millis() as u64),
+                            since_contact: p.contact.map(|c| c.elapsed().as_millis() as u64),
                             endpoint: p.endpoint.map(|e| e.to_string()),
                             rx: rx as u64,
                             tx: tx as u64,
@@ -686,6 +772,9 @@ impl Pump {
             }
             Err(_) => {
                 self.counts.invalid.fetch_add(1, Ordering::Relaxed);
+                if let Some(line) = self.journal.invalid(from, Instant::now()) {
+                    log::info!("{line}");
+                }
                 return;
             }
         };
@@ -694,9 +783,14 @@ impl Pump {
             Err(unknown) => {
                 if unknown {
                     self.counts.unknown.fetch_add(1, Ordering::Relaxed);
-                    log::debug!("phone tunnel: a handshake of an unknown key from {from}, dropped");
+                    if let Some(line) = self.journal.unknown(from, Instant::now()) {
+                        log::info!("{line}");
+                    }
                 } else {
                     self.counts.invalid.fetch_add(1, Ordering::Relaxed);
+                    if let Some(line) = self.journal.invalid(from, Instant::now()) {
+                        log::info!("{line}");
+                    }
                 }
                 return;
             }
@@ -714,6 +808,7 @@ impl Pump {
             match result {
                 TunnResult::WriteToNetwork(bytes) => {
                     peer.endpoint = Some(from);
+                    peer.contact = Some(Instant::now());
                     let bytes = bytes.to_vec();
                     let _ = self.socket.send_to(&bytes, from).await;
                     // Packets that waited for the session go now.
@@ -721,6 +816,7 @@ impl Pump {
                 }
                 TunnResult::WriteToTunnelV4(packet, source) => {
                     peer.endpoint = Some(from);
+                    peer.contact = Some(Instant::now());
                     if source == peer.config.address {
                         self.queues.rx.push_back(packet.to_vec());
                     } else {
@@ -732,10 +828,14 @@ impl Pump {
                 }
                 TunnResult::Done => {
                     peer.endpoint = Some(from);
+                    peer.contact = Some(Instant::now());
                 }
                 TunnResult::Err(e) => {
-                    log::debug!("phone tunnel: a packet from {from} refused: {e:?}");
+                    log::debug!("phone tunnel: a packet refused: {e:?}");
                     self.counts.invalid.fetch_add(1, Ordering::Relaxed);
+                    if let Some(line) = self.journal.invalid(from, Instant::now()) {
+                        log::info!("{line}");
+                    }
                 }
             }
             break;
@@ -753,7 +853,12 @@ impl Pump {
             let up = peer.tunn.time_since_last_handshake().is_some();
             if up && !peer.up {
                 self.counts.handshakes.fetch_add(1, Ordering::Relaxed);
-                log::info!("phone tunnel: handshake with peer {}", peer.config.id);
+                if peer.greeted {
+                    log::debug!("phone tunnel: handshake with peer {}", peer.config.id);
+                } else {
+                    peer.greeted = true;
+                    log::info!("{}", Journal::handshake(&peer.config.id, peer.endpoint));
+                }
             }
             peer.up = up;
         }
@@ -1062,4 +1167,59 @@ pub fn tune_udp(socket: &std::net::UdpSocket) {
     let s = socket2::SockRef::from(socket);
     let _ = s.set_recv_buffer_size(UDP_BUFFER);
     let _ = s.set_send_buffer_size(UDP_BUFFER);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_journal_says_what_reaches_the_tunnel_once_a_minute_without_the_whole_address() {
+        let phone: SocketAddr = "203.0.113.57:40123".parse().unwrap();
+        let mut journal = Journal::default();
+        let t0 = Instant::now();
+        // An unknown key: said at once, then held for a minute, then said with how many came.
+        let first = journal.unknown(phone, t0).expect("said at once");
+        assert!(
+            first.contains("1 handshake initiation(s) of an unknown key"),
+            "{first}"
+        );
+        assert!(first.contains("203.0.x.x"), "{first}");
+        assert!(
+            !first.contains("113.57") && !first.contains("40123"),
+            "{first}"
+        );
+        for s in 1..30 {
+            assert!(journal
+                .unknown(phone, t0 + Duration::from_secs(s))
+                .is_none());
+        }
+        let later = journal
+            .unknown(phone, t0 + JOURNAL_EVERY)
+            .expect("a minute after");
+        assert!(later.starts_with("phone tunnel: 30 handshake"), "{later}");
+        // Invalid datagrams: their own count, apart from the unknown keys'.
+        let mapped: SocketAddr = "[::ffff:198.51.100.9]:51820".parse().unwrap();
+        let invalid = journal.invalid(mapped, t0).expect("said at once");
+        assert!(
+            invalid.contains("1 datagram(s) too short or invalid"),
+            "{invalid}"
+        );
+        assert!(
+            invalid.contains("198.51.x.x") && !invalid.contains("100.9"),
+            "{invalid}"
+        );
+        assert!(journal
+            .invalid(mapped, t0 + Duration::from_secs(59))
+            .is_none());
+        // IPv6: its first two groups only.
+        let v6: SocketAddr = "[2a01:e0a:1f2:3::7]:51820".parse().unwrap();
+        assert_eq!(masked(v6), "2a01:e0a:…");
+        // A handshake: the peer's id, the address cut.
+        let line = Journal::handshake("p1", Some(phone));
+        assert_eq!(
+            line,
+            "phone tunnel: first handshake with peer p1 (from 203.0.x.x)"
+        );
+    }
 }

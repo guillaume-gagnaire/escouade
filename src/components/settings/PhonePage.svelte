@@ -39,6 +39,8 @@
     device: string | null;
     addedAt: number;
     sinceHandshake: number | null;
+    /** Milliseconds since a datagram of its session last came (ESC-91); null: none since the tunnel started. */
+    sinceContact?: number | null;
     /** Made for a QR code not used yet (ESC-570). */
     pending: boolean;
   }
@@ -174,6 +176,13 @@
   );
   const net = $derived(status?.net ?? null);
   /** How long ago the last handshake was, said as « il y a 3 min ». */
+  /** Its tunnel, then its last contact (ESC-91): what Réglages › Téléphone says of a phone. */
+  const peerState = (p: PeerStatus) => {
+    if (p.pending) return t('phone.phones.pending');
+    const tunnel = p.sinceHandshake != null ? t('phone.phones.up', { ago: ago(p.sinceHandshake) }) : t('phone.phones.idle');
+    const contact = p.sinceContact != null ? t('phone.phones.contact', { ago: ago(p.sinceContact) }) : t('phone.phones.noContact');
+    return `${tunnel} · ${contact}`;
+  };
   const ago = (ms: number) => {
     const s = Math.floor(ms / 1000);
     return s < 60
@@ -328,11 +337,7 @@
           <div class="main">
             <b>{p.name}</b>
             <span class="l2">
-              {p.pending
-                ? t('phone.phones.pending')
-                : p.sinceHandshake != null
-                  ? t('phone.phones.up', { ago: ago(p.sinceHandshake) })
-                  : t('phone.phones.idle')} · {t('phone.phones.address', { address: p.address })}
+              {peerState(p)} · {t('phone.phones.address', { address: p.address })}
             </span>
           </div>
           <button class="btn ghost danger" onclick={() => void remove(p)}>{t('phone.phones.remove')}</button>

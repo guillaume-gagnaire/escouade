@@ -222,14 +222,17 @@ describe('Réglages › Téléphone', () => {
   it('lists the phones with their tunnel, and removes one', async () => {
     status = on({
       peers: [
-        { id: 'p1', name: 'Pixel 8', address: '10.77.0.2', device: 'd1', addedAt: 1, sinceHandshake: 4000 },
-        { id: 'p2', name: 'iPhone', address: '10.77.0.3', device: null, addedAt: 1, sinceHandshake: null },
+        { id: 'p1', name: 'Pixel 8', address: '10.77.0.2', device: 'd1', addedAt: 1, sinceHandshake: 4000, sinceContact: 2000 },
+        { id: 'p2', name: 'iPhone', address: '10.77.0.3', device: null, addedAt: 1, sinceHandshake: null, sinceContact: null },
+        { id: 'p3', name: 'Tablette', address: '10.77.0.4', device: null, addedAt: 1, sinceHandshake: null, sinceContact: 180_000 },
       ],
     });
     render(PhonePage);
     const rows = await screen.findAllByTestId('phone-row');
-    expect(rows[0]).toHaveTextContent('Tunnel ouvert · dernière poignée de main à l’instant');
-    expect(rows[1]).toHaveTextContent('Tunnel au repos · Adresse dans le tunnel : 10.77.0.3');
+    expect(rows[0]).toHaveTextContent('Tunnel ouvert · dernière poignée de main à l’instant · dernier contact à l’instant');
+    // Its last contact said for each phone (ESC-91): none yet, or how long ago.
+    expect(rows[1]).toHaveTextContent('Tunnel au repos · aucun contact depuis le démarrage du tunnel · Adresse dans le tunnel : 10.77.0.3');
+    expect(rows[2]).toHaveTextContent(/Tunnel au repos · dernier contact il y a 3 min/);
     // A phone paired as a device: its token revoked with its peer, said so (SR1-03).
     await userEvent.click(within(rows[0]).getByRole('button', { name: 'Retirer' }));
     expect(callsOf('phone_remove').at(-1)?.args).toEqual({ id: 'p1' });

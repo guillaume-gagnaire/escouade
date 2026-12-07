@@ -83,6 +83,8 @@ export default {
     pending: 'QR code pas encore scanné',
     up: 'Tunnel ouvert · dernière poignée de main {ago}',
     idle: 'Tunnel au repos',
+    contact: 'dernier contact {ago}',
+    noContact: 'aucun contact depuis le démarrage du tunnel',
     address: 'Adresse dans le tunnel : {address}',
     remove: 'Retirer',
     removed: '{name} retiré',
