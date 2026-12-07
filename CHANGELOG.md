@@ -3,9 +3,12 @@
 Les changements visibles d'Escouade, version par version. Les notes de la mise à jour intégrée et du salon Discord en français reprennent la section de sa version ; celles de chaque release GitHub et du salon en anglais, sa section de [CHANGELOG.en.md](CHANGELOG.en.md), en anglais.
 
 Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. Ce qu'il voit ou peut faire de nouveau, et pourquoi c'est utile ; le détail (cas limites, réglages, noms de fichiers, outils, numéros de ticket) va dans la documentation, pas ici. Chaque entrée a sa traduction anglaise dans CHANGELOG.en.md, sous la même version et le même titre (`## [Unreleased]` pour `## [Non publié]`) : un test de la CI refuse une version sans elle. Une bêta a sa propre section, faite à sa sortie par `scripts/version.mjs`, avec ce qui est venu depuis la précédente ; la version finale les rassemble en une.
-- Docs coupé : plus aucun agent, même créé avant la coupure, ne reçoit la consigne de suivre la spec par des outils qu’il n’a plus. Ses consignes se recalculent à chaque démarrage.
 
 ## [Non publié]
+
+- Docs coupé : plus aucun agent, même créé avant la coupure, ne reçoit la consigne de suivre la spec par des outils qu’il n’a plus. Ses consignes se recalculent à chaque démarrage.
+- Grok Build : « Demander » montre enfin une carte pour chaque écriture et chaque commande de Grok, et « Édits auto » ne laisse passer sans demander que ses écritures dans le dépôt. Grok ne reprend plus le mode Auto des réglages de Claude Code, qui approuvait à ta place.
+- Grok Build : la fiche d’un compte montre la jauge du mois de son forfait (la part utilisée, sa remise à zéro) au lieu d’un lien vers grok.com, et chaque agent dit le remplissage de son contexte.
 
 ## [2.3.0-beta.11] — 2026-12-07
 

@@ -2,6 +2,7 @@
 
 ## 2.3.2
 
+- Grok’s Auto turned off (`GROK_AUTO_PERMISSION_MODE=0`; otherwise Grok seeds it from Claude Code’s `permissions.defaultMode` and asks nothing): « Ask » (Demander) is « Agent » asking each write and each command that does more than read; « Accept edits » launches `grok --permission-mode acceptEdits agent stdio` (writes in the repository unasked, the rest asked); Plan on `plan`, Bypass with `--always-approve` as before. Its docs say what each mode does on Grok 2.0.13, and their launch lines are the code’s: `grok --no-auto-update [--sandbox escouade-…] agent stdio` (ESC-95, after ESC-92).
 - An account’s gauge: its plan’s usage limit read by `grok usage --json` (the share used, its reset), a gauge of the month in the place of the link to grok.com; an agent’s context fill and window, and its turn’s tokens, read from what Grok tells beside ACP (ESC-93).
 
 ## 2.3.1

@@ -4,8 +4,8 @@
   "name": "Grok Build",
   "version": "2.3.2",
   "description": {
-    "fr": "Grok Build (le CLI grok de SpaceXAI) comme harness, par ACP : la conversation, les permissions, les modes, l'effort et les textes rédigés.",
-    "en": "Grok Build (SpaceXAI's grok CLI) as a harness, over ACP: the conversation, permissions, modes, effort and written texts."
+    "fr": "Grok Build (le CLI grok de SpaceXAI) comme harness, par ACP : la conversation, les permissions, les modes et les textes rédigés.",
+    "en": "Grok Build (SpaceXAI's grok CLI) as a harness, over ACP: the conversation, permissions, modes and written texts."
   },
   "author": {
     "name": "Escouade",
@@ -25,6 +25,7 @@
       "XAI_API_KEY",
       "GROK_DISABLE_AUTOUPDATER",
       "GROK_SANDBOX",
+      "GROK_AUTO_PERMISSION_MODE",
       "GROK_CLAUDE_MCPS_ENABLED",
       "GROK_CURSOR_MCPS_ENABLED",
       "GROK_CLAUDE_HOOKS_ENABLED",
@@ -64,6 +65,7 @@
           "args": ["--no-auto-update", "agent", "stdio"],
           "env": {
             "GROK_DISABLE_AUTOUPDATER": "1",
+            "GROK_AUTO_PERMISSION_MODE": "0",
             "GROK_CLAUDE_MCPS_ENABLED": "0",
             "GROK_CURSOR_MCPS_ENABLED": "0",
             "GROK_CLAUDE_HOOKS_ENABLED": "0",

@@ -6,8 +6,8 @@ Pour qui veut lire ou changer le plugin. Il vit dans `plugins/grok/` du dépôt 
 
 Un module WASM (`"run": { "wasm": "Cargo.toml" }`), compilé depuis ce dossier seul. Il sert le harness que décrit son manifeste (`contributes.harnesses[0]`, id `grok`, son objet `acp`) par le client ACP du crate `escouade-acp` (`escouade_acp::plugin::handler`), comme le plugin ACP sert les harness que d’autres plugins décrivent ; mais c’est son propre module qui le sert, pas le plugin ACP : il y ajoute les textes rédigés.
 
-- Le cœur trouve `grok`, demande au plugin comment le lancer (`engine/launch` : `grok agent stdio --no-auto-update`, les variables de son `acp.env`), vérifie la description et le lance dans le dossier du compte (`GROK_HOME`, et `XAI_API_KEY` pour un compte par clé).
-- Le client répond à `initialize` par `authenticate` (`acp.authenticate` : `xai.api_key` pour un compte par clé, `cached_token` sinon), ouvre la session (`session/new` avec le serveur MCP d’Escouade, ou `session/load` pour la reprendre), règle le mode (`acp.modes`), le modèle (l’option `model`) et l’effort (`acp.efforts`, l’option de catégorie `thought_level`).
+- Le cœur trouve `grok`, demande au plugin comment le lancer (`engine/launch` : `grok --no-auto-update agent stdio`, avec `--permission-mode acceptEdits` en Édits auto et `--sandbox escouade-<empreinte>` dans un projet privé avant `agent`, `agent --always-approve stdio` en Bypass, et les variables de son `acp.env`, dont `GROK_AUTO_PERMISSION_MODE=0`), vérifie la description et le lance dans le dossier du compte (`GROK_HOME`, et `XAI_API_KEY` pour un compte par clé).
+- Le client répond à `initialize` par `authenticate` (`acp.authenticate` : `xai.api_key` pour un compte par clé, `cached_token` sinon), ouvre la session (`session/new` avec le serveur MCP d’Escouade, ou `session/load` pour la reprendre), règle le mode (`acp.modes` : Demander, Édits auto et Bypass sur `default`, Plan sur `plan` ; `acp.readOnlyMode` : `ask`) et le modèle (l’option `model`). Grok 4.7 n’a pas de niveau de raisonnement à régler : rien d’autre n’est réglé.
 - Ce que Grok écrit arrive par `agent/frames` et repart en éléments de la conversation : textes, raisonnements, appels d’outils, permissions, plan (`sessionUpdate: plan`), questions par bloc `<escouade_question>` (`questionsInText`), fin de chaque tour.
 - `engine/oneShot` et `engine/oneShotRead` (`src/oneshot.rs`) : `grok --no-auto-update --output-format json --permission-mode dontAsk [-m <modèle>] -p`, la question sur son entrée, la réponse lue dans le champ `text` de l’objet JSON.
 
@@ -15,7 +15,7 @@ Un module WASM (`"run": { "wasm": "Cargo.toml" }`), compilé depuis ce dossier s
 
 | Fichier | Ce que c’est |
 |---|---|
-| `escouade-plugin.json` | Le manifeste : le harness, ses modes, modèles, efforts, variables, son objet `acp` |
+| `escouade-plugin.json` | Le manifeste : le harness, ses modes, son modèle, ses variables, son objet `acp` |
 | `Cargo.toml` | Le crate `escouade-plugin-grok` |
 | `src/lib.rs` | Son `run` : le client ACP, et les textes rédigés à côté |
 | `src/oneshot.rs` | Le lancement de `grok -p` et la lecture de sa réponse |
@@ -28,12 +28,12 @@ Il s’appuie sur escouade-acp 0.1.8 et escouade-plugin-protocol 0.1.8 de crates
 
 ## Le faux `grok`
 
-`tests/fixtures/fake-grok.mjs` (lancé par `fake-grok.cmd` sous Windows, `fake-grok` ailleurs) joue ce que l’étude a lu du vrai, sans réseau ni compte : `--version` (`2.0.6`), `agent stdio` et `acp` (ACP, `authenticate` exigé, `session/new` qui garde ses `mcpServers`, ses modes et ses options, `session/load`, une permission sur « commande », un plan sur « plan »), `-p … --output-format json`, `models`, `login` (avec ou sans `--device-auth`) et `logout`. Sans commande, il joue l’interface (`fake-grok-tui.mjs`) : `--resume` ou `--session-id`, ses hooks personnels du `GROK_HOME` (ceux du projet seulement avec `--trust`), postés en HTTP avec les variables de leur `allowedEnvVars`. Il écrit ce qu’il reçoit (arguments, `GROK_HOME`, variables, présence de la clé, messages) dans `$FAKE_GROK_LOG`.
+`tests/fixtures/fake-grok.mjs` (lancé par `fake-grok.cmd` sous Windows, `fake-grok` ailleurs) joue ce que l’étude a lu du vrai, sans réseau ni compte : `--version` (`2.0.13`, ou `$FAKE_GROK_VERSION`), `agent stdio` et `acp` (ACP, `authenticate` exigé, `session/new` qui garde ses `mcpServers`, ses modes et ses options, `session/load`, « commande » et « écris » demandées par `session/request_permission` comme le vrai 2.0.13 les demande (Auto coupé par `GROK_AUTO_PERMISSION_MODE=0`, l’écriture dans le dépôt libre sous `--permission-mode acceptEdits`, rien sous `--always-approve`, rien en Ask), un plan sur « plan »), `-p … --output-format json`, `models`, `login` (avec ou sans `--device-auth`) et `logout`. Sans commande, il joue l’interface (`fake-grok-tui.mjs`) : `--resume` ou `--session-id`, ses hooks personnels du `GROK_HOME` (ceux du projet seulement avec `--trust`), postés en HTTP avec les variables de leur `allowedEnvVars`. Il écrit ce qu’il reçoit (arguments, `GROK_HOME`, variables, présence de la clé, messages) dans `$FAKE_GROK_LOG`.
 
 ## Ses tests
 
 - `cargo test -p escouade-plugin-grok` dans `plugins/` : le manifeste, le lancement et la lecture de `grok -p` ;
-- `cargo nextest run --lib -E 'test(/plugins_grok_tests/)'` dans `src-tauri/` : un agent de bout en bout sur le faux `grok` (lancement, connexion, serveur MCP, modes, effort, permission, plan, reprise, compte par clé, texte rédigé), après `sh scripts/plugins-wasm.sh grok` ;
+- `cargo nextest run --lib -E 'test(/plugins_grok_tests/)'` dans `src-tauri/` : un agent de bout en bout sur le faux `grok` (lancement, connexion, serveur MCP, modes, une carte pour une commande et une écriture en Demander, l’écriture libre en Édits auto, rien de demandé en Bypass, plan, reprise, compte par clé, texte rédigé), après `sh scripts/plugins-wasm.sh grok` ;
 - `cargo nextest run --lib -E 'test(/grok/)'` dans `src-tauri/` : en plus, la vue Grok Build (`grok_tui_tests` : reprise, hooks HTTP, permission, retour dans Escouade) et les comptes (`grok login`, `--device-auth`, clé `xai-`, `grok models`) ;
 - `crates/escouade-acp/src/auth_tests.rs` pour `authenticate`.
 

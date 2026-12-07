@@ -6,7 +6,7 @@ Cette page dit ce que le plugin fait sur ta machine, et ce qu’il ne peut pas f
 
 Rien. Le plugin est un module WASM qu’Escouade fait tourner dans son hôte : il n’a ni process, ni commande, ni réseau. Son manifeste ne déclare aucune permission de réseau, et ne demande qu’à lire trois dossiers (voir « Ce qu’il lit »).
 
-C’est le cœur d’Escouade qui trouve `grok` et lance `grok agent stdio --no-auto-update`, avec tes droits : c’est ce que la fenêtre d’installation montre. Il lance aussi, quand tu les demandes, l’interface de `grok` (la vue Grok Build), `grok login` d’un compte et `grok models`. Le plugin décrit le lancement, et le cœur vérifie cette description avant de lancer quoi que ce soit : le jeton d’Escouade jamais dans les arguments, chaque variable posée déclarée par le manifeste. Une description qui ne tient pas est refusée et l’agent ne démarre pas.
+C’est le cœur d’Escouade qui trouve `grok` et lance `grok --no-auto-update agent stdio`, avec tes droits : c’est ce que la fenêtre d’installation montre. Il lance aussi, quand tu les demandes, l’interface de `grok` (la vue Grok Build), `grok login` d’un compte et `grok models`. Le plugin décrit le lancement, et le cœur vérifie cette description avant de lancer quoi que ce soit : le jeton d’Escouade jamais dans les arguments, chaque variable posée déclarée par le manifeste. Une description qui ne tient pas est refusée et l’agent ne démarre pas.
 
 ## Les variables qu’il déclare
 
@@ -19,6 +19,7 @@ Son manifeste nomme les variables que ses lancements posent (`permissions.env`),
 | `GROK_DISABLE_AUTOUPDATER` | `1` | pas de mise à jour au milieu d’un tour ; `grok update` reste ton geste |
 | `GROK_CLAUDE_MCPS_ENABLED`, `GROK_CURSOR_MCPS_ENABLED` | `0` | les serveurs MCP écrits pour Claude Code et Cursor ne partent pas avec Grok |
 | `GROK_CLAUDE_HOOKS_ENABLED`, `GROK_CURSOR_HOOKS_ENABLED` | `0` | un hook d’Escouade écrit pour Claude Code ne part pas deux fois |
+| `GROK_AUTO_PERMISSION_MODE` | `0` | son Auto coupé : sans quoi il reprend le `defaultMode` de Claude Code et approuve à ta place, sans carte |
 | `GROK_SANDBOX` | (non posée) | le bac à sable des projets privés passe par `--sandbox` |
 
 ## Le fichier qu’il fait écrire
@@ -46,13 +47,13 @@ Il n’écrit rien lui-même : il décrit le fichier `sandbox.toml`, et c’est 
 
 ## Ce qu’il accepte seul, et ce qui va à la carte
 
-Ce que Grok demande (`session/request_permission`) est une carte, avec « Autoriser », « Toujours » et « Refuser », sauf en Bypass, où Grok ne demande rien. Ce que Grok fait sans demander (ses lectures, et ses écritures en Édits auto) échappe à Escouade.
+Ce que Grok demande (`session/request_permission`) est une carte, avec « Autoriser », « Toujours » et « Refuser ». Escouade coupe l’Auto de Grok (`GROK_AUTO_PERMISSION_MODE=0`), qu’il reprendrait sinon des réglages de Claude Code et qui approuverait à ta place. En Demander, chaque écriture et chaque commande qui ne fait pas que lire est une carte ; en Édits auto, ses écritures dans le dépôt passent sans carte ; en Bypass, il ne demande rien. Ce que Grok fait sans demander (ses lectures, une commande qui ne fait que lire comme `git status`, et ce que permet le mode) échappe à Escouade. Voir Utiliser › Les modes.
 
 ## Les projets privés
 
 Grok lit et écrit ses fichiers lui-même : c’est son propre bac à sable qui tient la clôture d’un projet privé (Landlock sous Linux, Seatbelt sous macOS).
 
-- **Sous macOS et Linux** (WSL compris), pour un agent clôturé, le plugin décrit un profil à lui dans `<GROK_HOME>/sandbox.toml`, `escouade-<empreinte>` (une empreinte de la clôture : deux agents du même compte n’écrasent pas le profil l’un de l’autre), et lance `grok agent stdio --no-auto-update --sandbox escouade-<empreinte>`. Le profil :
+- **Sous macOS et Linux** (WSL compris), pour un agent clôturé, le plugin décrit un profil à lui dans `<GROK_HOME>/sandbox.toml`, `escouade-<empreinte>` (une empreinte de la clôture : deux agents du même compte n’écrasent pas le profil l’un de l’autre), et lance `grok --no-auto-update --sandbox escouade-<empreinte> agent stdio` (les options de `grok` avant `agent stdio`, qui les refuse après). Le profil :
 
   ```toml
   [profiles.escouade-0123456789abcdef]
@@ -74,4 +75,4 @@ Grok lit et écrit ses fichiers lui-même : c’est son propre bac à sable qui 
 - voir la clé d’API ou la connexion d’un compte ;
 - mettre le jeton d’Escouade dans les arguments : le cœur refuse le lancement ;
 - allumer le Remote Control de Grok, ou donner sa confiance à un dossier (`--trust`) ;
-- passer en Always-approve sans que tu aies choisi le mode Bypass.
+- passer en Always-approve (`--always-approve`) sans que tu aies choisi le mode Bypass et autorisé dans les réglages.

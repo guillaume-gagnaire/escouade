@@ -6,7 +6,7 @@ Choose “Grok Build” in the “Harness” menu of “New agent”, or make it
 
 Its instructions (Escouade’s, the ticket’s, the project’s) go with its first message. Escouade’s MCP server is given to its session: the agent has Escouade’s tools there (Kanban, memory, requests to the user…). The MCP servers and hooks written for Claude Code (`~/.claude.json`, `.mcp.json`, `.claude/settings.json`) and for Cursor (`.cursor/mcp.json`, `.cursor/hooks.json`), which `grok` usually reads, are turned off for its agents.
 
-The “Model” menu offers your account’s models: those Grok tells when a session opens (ACP), and, before the first agent, those `grok models` lists in the account’s folder, read as soon as it is signed in. Grok Build (`grok-build`) is the default one. The effort (Low, Medium, High) sets its level of reasoning, when the model has one. The model, the effort and the mode change at once.
+The “Model” menu offers your account’s models: those Grok tells when a session opens (ACP), and, before the first agent, those `grok models` lists in the account’s folder, read as soon as it is signed in. In 2.0.13, Grok 4.7 (`grok-4.7`) is the only one, with no effort level: Escouade offers none. The model and the mode change at once.
 
 A stopped agent takes its session back (`session/load`) with its context. If Grok no longer finds it, a new session opens, Escouade says so and gives its instructions again with a summary of what was done.
 
@@ -20,22 +20,24 @@ A Cursor account isn’t copied: in the Cursor CLI card, “Connect in Grok Buil
 
 ## The modes
 
-Escouade gives its four modes to Grok, each on one of its own:
+Grok Build 2.0.13 has three session modes over ACP: “Agent”, “Plan” and “Ask” (read only). Left alone, it would take the `permissions.defaultMode` of Claude Code’s settings (`~/.claude/settings.json`) and go into its Auto mode, which approves in your place; Escouade turns that Auto off for its agents (`GROK_AUTO_PERMISSION_MODE=0`). What each mode does:
 
-| Mode | In Grok Build |
+| Mode | In Grok Build 2.0.13 |
 |---|---|
-| Ask | Its Ask mode: each request of Grok (a command, an MCP tool, a write it submits) is a card. |
-| Auto edits | Its `acceptEdits` mode: it edits files without asking; the rest is a card. |
+| Ask | Its Agent mode. Each write, in the repository or outside it, and each command that does more than read is a card. A command that only reads (`git status`) goes without a card. |
+| Accept edits | Its Agent mode, launched with `--permission-mode acceptEdits`: it writes in the repository without asking; a write outside the repository and each command that does more than read stay cards. |
 | Plan | Its Plan mode: it studies and writes its plan; its tasks show in the “Plan” banner. |
-| Bypass | Its Always-approve mode: it asks nothing. “Allow Bypass mode” must be on in the settings. |
+| Bypass | Its Agent mode, launched with `--always-approve`: it asks nothing. “Allow Bypass mode” must be on in the settings, otherwise the option is taken out. |
 
-Grok has no mode that changes nothing: it holds no discussion of the Docs tab.
+Accept edits and Bypass go by an option set when `grok` is launched. Changing the mode of a running agent changes its session at once, but that option stays the one it started with: an agent launched in Accept edits or Bypass keeps what it allows until its next start. Stop it and start it again for it to ask again.
+
+An agent that must stay read only is put on Ask: it reads and answers, it changes nothing.
 
 ## Grok Build’s view
 
 An agent’s view button (or “Terminal view” by default in Settings › Agents) opens `grok`’s interface in a terminal of the window, on the same session:
 
-- `grok --resume <session> --no-auto-update` in the `GROK_HOME` of the agent’s account; a new agent starts its session there under the id Escouade gives it (`--session-id`). The model, the effort and the mode go with it (`-m`, `--effort`, `--plan`, `--permission-mode acceptEdits`, and `--always-approve` in Bypass only when it is allowed).
+- `grok --resume <session> --no-auto-update` in the `GROK_HOME` of the agent’s account; a new agent starts its session there under the id Escouade gives it (`--session-id`). The model and the mode go with it (`-m`, `--plan`, `--permission-mode acceptEdits`, and `--always-approve` in Bypass only when it is allowed).
 - Escouade follows the agent by **HTTP hooks**: the file `hooks/escouade.json` of the account’s `GROK_HOME` (personal hooks, which `grok` runs without asking for trust), never in the project, never with `--trust`. They post `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `Notification`, `Stop` and `SessionEnd` to Escouade’s local address, with a token read from the variable `ESCOUADE_HOOK_TOKEN` of that process alone: the token is never written. The card says when it works, waits for a permission or is done, and the conversation fills in.
 - When the view closes, the file is taken away, and `grok agent stdio` resumes the same session in Escouade.
 - In a private project, the interface runs in the same sandbox as its process (`--sandbox escouade-<fingerprint>`, see Permissions › Private projects); on Windows it doesn’t open, as the agent doesn’t start there.

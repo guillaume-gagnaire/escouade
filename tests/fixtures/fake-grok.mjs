@@ -21,8 +21,8 @@
 //   grok login                             — the browser's sign-in, as if made at once, kept there too (GB-4);
 //   grok logout                            — that sign-in taken away;
 //   grok [--resume <id> | --session-id <uuid>] … — its interface, in a terminal (`fake-grok-tui.mjs`, GB-4).
-// The words of a prompt pick what it plays: bonjour (or anything else) — a reply; commande — `cargo test`, run with no
-// permission asked (none in « Ask »); question — its question by `_x.ai/ask_user_question` then `cursor/ask_question`;
+// The words of a prompt pick what it plays: bonjour (or anything else) — a reply; commande — `cargo test`, asked as
+// ESC-92 found (none in « Ask »); écris — a write in the repository, asked as well; question — its question by `_x.ai/ask_user_question` then `cursor/ask_question`;
 // quota — the turn refused (`-32003`, « You've hit your usage limit »); plan — its plan (`sessionUpdate: plan`) then a
 // reply; mode — the mode it is in; modèle — its model; serveurs — the MCP servers its session was given (no token).
 // What it was given goes to $FAKE_GROK_LOG when set: {launch: {argv, cwd, grokHome, env, keyGiven}} (the names of the
@@ -47,9 +47,10 @@ for (let i = 0; i < given.length; i++) {
   if (WITH_VALUE.includes(given[i])) i++;
 }
 const tail = given.slice(sub);
+// `agent` takes its own options before `stdio` (`--always-approve`), none after.
 const after =
   tail[0] === 'agent'
-    ? tail.slice(2)
+    ? tail.slice(tail.indexOf('stdio') + 1)
     : tail[0] === 'models'
       ? tail.slice(1)
       : tail[0] === 'usage'
@@ -62,6 +63,14 @@ if (refused) {
 }
 const sandboxGiven = given.slice(0, sub).indexOf('--sandbox');
 const argv = sub < given.length ? [...tail, ...(sandboxGiven >= 0 ? ['--sandbox', given[sandboxGiven + 1]] : [])] : given;
+// What it asks (ESC-92 on the real 2.0.13): with its Auto on (seeded from Claude Code's `permissions.defaultMode`),
+// nothing; with `GROK_AUTO_PERMISSION_MODE=0`, « Agent » asks each write and each command that does more than read, a
+// write in the repository goes without asking under `--permission-mode acceptEdits`, and `agent --always-approve` asks
+// nothing.
+const autoOff = process.env.GROK_AUTO_PERMISSION_MODE === '0';
+const alwaysApprove = tail[0] === 'agent' && tail.includes('--always-approve');
+const permissionMode = given.slice(0, sub).indexOf('--permission-mode');
+const acceptEdits = permissionMode >= 0 && given[permissionMode + 1] === 'acceptEdits';
 const logFile = process.env.FAKE_GROK_LOG;
 const log = (entry) => logFile && fs.appendFileSync(logFile, JSON.stringify(entry) + '\n');
 const home = process.env.GROK_HOME || path.join(os.homedir(), '.grok');
@@ -72,6 +81,7 @@ const WATCHED = [
   'GROK_CLAUDE_HOOKS_ENABLED',
   'GROK_CURSOR_HOOKS_ENABLED',
   'GROK_SANDBOX',
+  'GROK_AUTO_PERMISSION_MODE',
 ];
 const env = Object.fromEntries(WATCHED.filter((k) => process.env[k] !== undefined).map((k) => [k, process.env[k]]));
 log({
@@ -238,7 +248,7 @@ if (single >= 0) {
   process.stdin.setEncoding('utf8');
   process.stdin.on('data', (c) => (input += c));
   process.stdin.on('end', () => answer(input));
-} else if (argv[0] === 'acp' || (argv[0] === 'agent' && argv[1] === 'stdio')) {
+} else if (argv[0] === 'acp' || (argv[0] === 'agent' && argv.filter((a) => a !== '--always-approve')[1] === 'stdio')) {
   acp();
 } else if (argv.length === 0 || argv[0].startsWith('-')) {
   const { tui } = await import('./fake-grok-tui.mjs');
@@ -321,6 +331,24 @@ function acp() {
     return c.error ? null : c.result;
   }
 
+  // Whether it may run `toolCall` (`kind` `edit` in the repository, or `execute`): asked by `session/request_permission`
+  // with 2.0.13's options when its rules say so (above), else let through.
+  async function allowed(s, toolCall) {
+    if (!autoOff || alwaysApprove) return true;
+    if (toolCall.kind === 'edit' && acceptEdits) return true;
+    const r = await ask('session/request_permission', {
+      sessionId: s.id,
+      toolCall,
+      options: [
+        { optionId: 'allow-edits-session', name: 'Yes, allow edits in repo/ and memory for this session', kind: 'allow_always' },
+        { optionId: 'allow-once', name: 'Yes', kind: 'allow_once' },
+        { optionId: 'reject-once', name: 'No, and tell Grok what to do differently', kind: 'reject_once' },
+      ],
+    });
+    const outcome = r.result?.outcome;
+    return outcome?.outcome === 'selected' && String(outcome.optionId).startsWith('allow');
+  }
+
   async function turn(s, text) {
     const words = text.toLowerCase();
     const reading = text
@@ -341,12 +369,19 @@ function acp() {
         say(s, `Lu : ${content}`);
       }
     } else if (words.includes('commande')) {
-      // « Ask » runs nothing; « Agent » runs it with no permission asked (2.0.13 over ACP, GB-7).
+      // « Ask » runs nothing; « Agent » runs it, asked as `allowed` says (ESC-92).
       if (s.mode === 'ask') {
         say(s, 'Je ne lance rien en mode Ask.');
         return;
       }
       update(s, { sessionUpdate: 'tool_call', toolCallId: 'call-cmd', title: 'run_terminal_command', rawInput: { command: 'cargo test' } });
+      if (
+        !(await allowed(s, { toolCallId: 'call-cmd', kind: 'execute', title: 'Execute `cargo test`', rawInput: { command: 'cargo test' } }))
+      ) {
+        update(s, { sessionUpdate: 'tool_call_update', toolCallId: 'call-cmd', status: 'failed' });
+        say(s, 'Commande refusée.');
+        return;
+      }
       update(s, { sessionUpdate: 'tool_call_update', toolCallId: 'call-cmd', kind: 'execute', title: 'Execute `cargo test`' });
       update(s, {
         sessionUpdate: 'tool_call_update',
@@ -357,6 +392,27 @@ function acp() {
         content: [{ type: 'content', content: { type: 'text', text: 'test result: ok' } }],
       });
       say(s, 'Les tests passent.');
+    } else if (words.includes('écris')) {
+      // A write in the repository (`dedans.txt`, said and not made), asked as `allowed` says; none in « Ask ».
+      if (s.mode === 'ask') {
+        say(s, 'Je ne change rien en mode Ask.');
+        return;
+      }
+      const file = path.join(s.cwd, 'dedans.txt');
+      const toolCall = {
+        toolCallId: 'call-write',
+        kind: 'edit',
+        title: `Write \`${file}\``,
+        rawInput: { variant: 'Write', file_path: file, content: 'essai\n' },
+      };
+      update(s, { sessionUpdate: 'tool_call', ...toolCall });
+      if (!(await allowed(s, toolCall))) {
+        update(s, { sessionUpdate: 'tool_call_update', toolCallId: 'call-write', status: 'failed' });
+        say(s, 'Écriture refusée.');
+        return;
+      }
+      update(s, { sessionUpdate: 'tool_call_update', toolCallId: 'call-write', status: 'completed' });
+      say(s, 'Fichier écrit.');
     } else if (words.includes('question')) {
       // Its tool `ask_user_question`: `_x.ai/ask_user_question`, then `cursor/ask_question`; neither known, the tool fails.
       const toolCallId = 'call-ask';

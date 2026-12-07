@@ -6,7 +6,7 @@ This page says what the plugin does on your machine, and what it cannot do.
 
 Nothing. The plugin is a WASM module Escouade runs in its host: it has no process, no command, no network. Its manifest declares no permission of network, and only asks to read three folders (see “What it reads”).
 
-Escouade’s core finds `grok` and launches `grok agent stdio --no-auto-update`, with your rights: that is what the installation window shows. When you ask for them, it also launches `grok`’s interface (Grok Build’s view), an account’s `grok login` and `grok models`. The plugin describes the launch, and the core checks that description before launching anything: Escouade’s token never in the arguments, each variable set declared by the manifest. A description that does not hold is refused and the agent does not start.
+Escouade’s core finds `grok` and launches `grok --no-auto-update agent stdio`, with your rights: that is what the installation window shows. When you ask for them, it also launches `grok`’s interface (Grok Build’s view), an account’s `grok login` and `grok models`. The plugin describes the launch, and the core checks that description before launching anything: Escouade’s token never in the arguments, each variable set declared by the manifest. A description that does not hold is refused and the agent does not start.
 
 ## The variables it declares
 
@@ -19,6 +19,7 @@ Its manifest names the variables its launches set (`permissions.env`), and no ot
 | `GROK_DISABLE_AUTOUPDATER` | `1` | no update in the middle of a turn; `grok update` stays your gesture |
 | `GROK_CLAUDE_MCPS_ENABLED`, `GROK_CURSOR_MCPS_ENABLED` | `0` | the MCP servers written for Claude Code and Cursor do not go with Grok |
 | `GROK_CLAUDE_HOOKS_ENABLED`, `GROK_CURSOR_HOOKS_ENABLED` | `0` | an Escouade hook written for Claude Code does not run twice |
+| `GROK_AUTO_PERMISSION_MODE` | `0` | its Auto off: otherwise it takes Claude Code’s `defaultMode` and approves in your place, with no card |
 | `GROK_SANDBOX` | (not set) | the sandbox of private projects goes by `--sandbox` |
 
 ## The file it has written
@@ -46,13 +47,13 @@ It writes nothing itself: it describes the file `sandbox.toml`, and the core wri
 
 ## What it accepts alone, and what goes to a card
 
-What Grok asks (`session/request_permission`) is a card, with “Allow”, “Always” and “Deny”, except in Bypass, where Grok asks nothing. What Grok does without asking (its reads, and its writes in Auto edits) escapes Escouade.
+What Grok asks (`session/request_permission`) is a card, with “Allow”, “Always” and “Deny”. Escouade turns Grok’s Auto off (`GROK_AUTO_PERMISSION_MODE=0`), which it would otherwise take from Claude Code’s settings and which would approve in your place. In Ask, each write and each command that does more than read is a card; in Accept edits, its writes in the repository go without a card; in Bypass, it asks nothing. What Grok does without asking (its reads, a command that only reads such as `git status`, and what the mode allows) escapes Escouade. See Use › The modes.
 
 ## Private projects
 
 Grok reads and writes its files itself: its own sandbox holds a private project’s fence (Landlock on Linux, Seatbelt on macOS).
 
-- **On macOS and Linux** (WSL included), for a fenced agent, the plugin describes a profile of its own in `<GROK_HOME>/sandbox.toml`, `escouade-<fingerprint>` (a fingerprint of the fence: two agents of the same account do not overwrite each other’s profile), and launches `grok agent stdio --no-auto-update --sandbox escouade-<fingerprint>`. The profile:
+- **On macOS and Linux** (WSL included), for a fenced agent, the plugin describes a profile of its own in `<GROK_HOME>/sandbox.toml`, `escouade-<fingerprint>` (a fingerprint of the fence: two agents of the same account do not overwrite each other’s profile), and launches `grok --no-auto-update --sandbox escouade-<fingerprint> agent stdio` (`grok`’s options before `agent stdio`, which refuses them after). The profile:
 
   ```toml
   [profiles.escouade-0123456789abcdef]
@@ -74,4 +75,4 @@ Grok reads and writes its files itself: its own sandbox holds a private project�
 - see an account’s API key or sign-in;
 - put Escouade’s token in the arguments: the core refuses the launch;
 - turn on Grok’s Remote Control, or give its trust to a folder (`--trust`);
-- go to Always-approve without you choosing the Bypass mode.
+- go to Always-approve (`--always-approve`) without you choosing the Bypass mode and allowing it in the settings.

@@ -131,7 +131,7 @@ pub fn handler() -> impl FnMut(&str, Value) -> Result<Value, Refusal> {
         method::LAUNCH => {
             let p: LaunchParams = serde_json::from_value(params.clone()).map_err(invalid)?;
             if p.fence.is_empty() {
-                return Ok(always_approve(acp(m, params)?, &p));
+                return Ok(by_mode(acp(m, params)?, &p));
             }
             let lang = if p.lang.is_empty() {
                 lang()
@@ -147,7 +147,7 @@ pub fn handler() -> impl FnMut(&str, Value) -> Result<Value, Refusal> {
             let mut open = params;
             open["fence"] = json!([]);
             let v = acp(m, open)?;
-            let launch = serde_json::from_value(always_approve(v, &p)).map_err(invalid)?;
+            let launch = serde_json::from_value(by_mode(v, &p)).map_err(invalid)?;
             serde_json::to_value(sandbox::fenced(launch, &p, &home)).map_err(invalid)
         }
         // An agent given again to a plugin started again: its fence is its sandbox's, as at its launch (the client would
@@ -167,19 +167,36 @@ pub fn handler() -> impl FnMut(&str, Value) -> Result<Value, Refusal> {
     }
 }
 
-/// The launch `v` of the client in the mode of no question: `grok agent --always-approve stdio`. Grok's session has no
-/// such mode (2.0.13: `default`, `plan`, `ask`), only this option of `agent` and its command `/always-approve`; the core
-/// takes it out unless « Autoriser le mode Bypass » (`bypass::hold`).
-fn always_approve(mut v: Value, p: &LaunchParams) -> Value {
-    if p.mode != "bypassPermissions" {
+/// The launch `v` of the client with what Grok's session has no mode for (2.0.13: `default`, `plan`, `ask`), only an
+/// option at its start (ESC-95, as ESC-92 found it on the real 2.0.13):
+/// - « Édits auto »: `grok --permission-mode acceptEdits agent stdio`, an option of `grok` itself (refused after `agent
+///   stdio`, like `--no-auto-update`): its writes in the repository go without asking, its writes beside it and its
+///   commands are asked;
+/// - Bypass: `grok agent --always-approve stdio`, an option of `agent` (and its command `/always-approve`); the core takes
+///   it out unless « Autoriser le mode Bypass » (`bypass::hold`).
+///
+/// « Demander » is « Agent » (`default`) as it is: with `GROK_AUTO_PERMISSION_MODE=0` (its `acp.env`), each write and each
+/// command that does more than read is asked. A read-only agent gets neither: its session is on `ask`.
+fn by_mode(mut v: Value, p: &LaunchParams) -> Value {
+    if p.read_only {
         return v;
     }
-    if let Some(args) = v["args"].as_array_mut() {
-        let at = args
-            .windows(2)
-            .position(|w| w[0] == "agent" && w[1] == "stdio")
-            .map_or(args.len(), |i| i + 1);
-        args.insert(at, json!("--always-approve"));
+    let Some(args) = v["args"].as_array_mut() else {
+        return v;
+    };
+    let agent = args
+        .windows(2)
+        .position(|w| w[0] == "agent" && w[1] == "stdio");
+    match p.mode.as_str() {
+        "bypassPermissions" => {
+            let at = agent.map_or(args.len(), |i| i + 1);
+            args.insert(at, json!("--always-approve"));
+        }
+        "acceptEdits" => {
+            let at = agent.unwrap_or(args.len());
+            args.splice(at..at, [json!("--permission-mode"), json!("acceptEdits")]);
+        }
+        _ => {}
     }
     v
 }

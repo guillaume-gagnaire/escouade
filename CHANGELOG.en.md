@@ -3,9 +3,12 @@
 Escouade's visible changes, version by version, in English. The notes of each GitHub release and the English Discord channel take the section of its version; the French notes, those of the in-app update included, are in [CHANGELOG.md](CHANGELOG.md), which also holds the versions before 1.8.2.
 
 To write an entry: one or two short sentences, for a human reader. What they can now see or do, and why it helps; the details (edge cases, settings, file names, tools, ticket numbers) go in the documentation, not here. Each entry of CHANGELOG.md has its English one here, under the same version and the same heading (`## [Unreleased]` for `## [Non publié]`). A beta has its own section, made when it goes out by `scripts/version.mjs`, with what came since the one before; the final version gathers them into one.
-- Docs turned off: no agent, even one made before the switch, is told any more to follow the spec through tools it no longer has. Its instructions are worked out again at each start.
 
 ## [Unreleased]
+
+- Docs turned off: no agent, even one made before the switch, is told any more to follow the spec through tools it no longer has. Its instructions are worked out again at each start.
+- Grok Build: “Ask” now shows a card for each write and each command of Grok, and “Accept edits” lets only its writes in the repository through without asking. Grok no longer takes the Auto mode of Claude Code’s settings, which approved in your place.
+- Grok Build: an account’s card shows its plan’s gauge for the month (the share used, when it resets) instead of a link to grok.com, and each agent tells how full its context is.
 
 ## [2.3.0-beta.11] — 2026-12-07
 

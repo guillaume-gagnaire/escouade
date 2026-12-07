@@ -15,7 +15,7 @@ Escouade finds it in the `PATH` under the name `grok`. Settings › Accounts and
 
 1. Open the Plugins view: the puzzle-piece icon of the projects bar, or Settings › Plugins.
 2. If it is not already in **Installed**, open **Store** and look for “Grok Build”.
-3. On its page, click **Install**. The installation window says what it will be able to do: “Runs in Escouade, isolated” and “Launches this program of your computer for its agents, with your rights”, with `grok agent stdio --no-auto-update`. Confirm.
+3. On its page, click **Install**. The installation window says what it will be able to do: “Runs in Escouade, isolated” and “Launches this program of your computer for its agents, with your rights”, with `grok --no-auto-update agent stdio`. Confirm.
 
 Once installed, an account, an agent or a project that chooses Grok Build keeps it at each start. Like any plugin, it is turned off by its switch in the Plugins view and uninstalled from its page. Off or uninstalled, no Grok agent starts; their conversations stay.
 
@@ -29,7 +29,7 @@ No account exists at first: an agent starts only on an account you added.
    - **A new account**, with a folder of its own (`GROK_HOME`), where `grok` keeps its sign-in, its sessions and its configuration. Its **Sign-in** is your choice:
      - **xAI account**: “Create and sign in” opens a terminal in the window, where `grok login` runs in the account’s folder and opens your browser. On an Escouade server it is `grok login --device-auth`: a code to type on another device. Escouade never sees your credentials.
      - **API key**: an xAI key (`xai-…`, from console.x.ai, API Keys), pasted in the form.
-3. In the account’s card, set the model, the effort and the mode of new agents. **Sign in again…** runs `grok login` in its folder again; **Change the key…** gives an account by key its key again.
+3. In the account’s card, set the model and the mode of new agents. **Sign in again…** runs `grok login` in its folder again; **Change the key…** gives an account by key its key again.
 
 At launch, Escouade tells `grok` how to sign in (`authenticate`): by the key for an account by key, by the sign-in kept in its folder otherwise. If neither fits, the agent says “Connect this account”.
 

@@ -12,7 +12,7 @@ It is for whoever has a Grok Build account or an xAI API key.
 ## What it can do
 
 - It runs in Escouade, isolated: it is a WASM module, with no network, no file and no command.
-- It tells Escouade how to launch `grok agent stdio --no-auto-update`, then translates what Grok writes. Escouade launches the program, never the plugin.
+- It tells Escouade how to launch `grok --no-auto-update agent stdio`, then translates what Grok writes. Escouade launches the program, never the plugin.
 - It turns off what `grok` takes from other tools: the MCP servers and hooks of Claude Code and Cursor, and its own update.
 - It receives the token of Escouade’s MCP server for each agent, to give it to Grok’s session, never in the arguments.
 - It has texts written (an agent’s name, a commit message…) by `grok -p`, with no tool that writes.
@@ -28,7 +28,7 @@ A Cursor account isn’t copied: in the Cursor CLI card, “Connect in Grok Buil
 ## The tabs
 
 - **Install**: Grok Build, the plugin, an account.
-- **Use**: the modes, the effort, Grok Build’s view, the written texts.
+- **Use**: what each mode does on Grok, Grok Build’s view, the written texts.
 - **Permissions**: what the plugin reads, receives and decides.
 - **Troubleshooting**: the messages and what to do.
 - **Develop**: the folder, the fake `grok`, the tests.

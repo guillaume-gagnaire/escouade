@@ -15,7 +15,7 @@ Escouade le trouve dans le `PATH` sous le nom `grok`. Réglages › Comptes et h
 
 1. Ouvre la vue Plugins : l’icône en forme de pièce de puzzle de la barre des projets, ou Réglages › Plugins.
 2. S’il n’est pas déjà dans **Installés**, ouvre **Store** et cherche « Grok Build ».
-3. Sur sa page, clique sur **Installer**. La fenêtre d’installation dit ce qu’il pourra faire : « Tourne dans Escouade, isolé » et « Lance pour ses agents ce programme de ton ordinateur, avec tes droits », avec `grok agent stdio --no-auto-update`. Confirme.
+3. Sur sa page, clique sur **Installer**. La fenêtre d’installation dit ce qu’il pourra faire : « Tourne dans Escouade, isolé » et « Lance pour ses agents ce programme de ton ordinateur, avec tes droits », avec `grok --no-auto-update agent stdio`. Confirme.
 
 Une fois installé, un compte, un agent ou un projet qui choisit Grok Build le garde à chaque démarrage. Comme tout plugin, il se coupe par son interrupteur dans la vue Plugins et se désinstalle depuis sa page. Coupé ou désinstallé, aucun agent de Grok ne démarre ; leurs conversations restent.
 
@@ -29,7 +29,7 @@ Aucun compte n’existe au départ : un agent ne démarre que sur un compte que 
    - **Un nouveau compte**, avec son propre dossier (`GROK_HOME`), où `grok` garde sa connexion, ses sessions et sa configuration. Sa **Connexion** est au choix :
      - **Compte xAI** : « Créer et se connecter » ouvre un terminal dans la fenêtre, où `grok login` tourne dans le dossier du compte et ouvre ton navigateur. Sur un serveur Escouade, c’est `grok login --device-auth` : un code à taper sur un autre appareil. Escouade ne voit jamais tes identifiants.
      - **Clé d’API** : une clé xAI (`xai-…`, sur console.x.ai, API Keys), collée dans le formulaire.
-3. Dans la fiche du compte, règle le modèle, l’effort et le mode des nouveaux agents. **Se reconnecter…** relance `grok login` dans son dossier ; **Changer la clé…** redonne la clé d’un compte par clé.
+3. Dans la fiche du compte, règle le modèle et le mode des nouveaux agents. **Se reconnecter…** relance `grok login` dans son dossier ; **Changer la clé…** redonne la clé d’un compte par clé.
 
 Au lancement, Escouade dit à `grok` comment se connecter (`authenticate`) : par la clé pour un compte par clé, par la connexion gardée dans son dossier sinon. Si aucune ne va, l’agent dit « Connecte ce compte ».
 

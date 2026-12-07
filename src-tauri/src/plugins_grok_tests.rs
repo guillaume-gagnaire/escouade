@@ -3,7 +3,7 @@
 //! `escouade-acp`, its texts by `grok -p`): its launch in its account's `GROK_HOME` with `--no-auto-update` and the
 //! compatibility with Claude Code and Cursor turned off, accepted by the core's checks with Escouade's token nowhere on
 //! its command line; its sign-in (`authenticate`); Escouade's MCP server in `session/new`; its instructions; its modes
-//! and its model (no effort: Grok 4.7 has none); a command run with no permission asked, as 2.0.13 does over ACP; a
+//! and its model (no effort: Grok 4.7 has none); its Auto off: a command and a write asked in « Demander », a write in the repository unasked in « Édits auto », nothing in Bypass, as 2.0.13 does over ACP (ESC-92, ESC-95); a
 //! question by its own requests, which the client does not know; a turn its quota refuses; a plan; its session taken back
 //! by `session/load`; and a text it writes. The fake follows the flows of 2.0.13 (`tests/fixtures/grok/`, GB-7).
 //! The module is the one `sh scripts/plugins-wasm.sh grok` built.
@@ -108,6 +108,32 @@ fn finished(end: &TurnEnd, what: &str) -> bool {
     matches!(end, TurnEnd::Finished(t) if t.contains(what))
 }
 
+/// The permission card waiting for an answer: its request's id.
+async fn waiting_permission(a: &mut Driven) -> String {
+    let open = |a: &mut Driven| {
+        a.rt.conv
+            .items()
+            .into_iter()
+            .find(|i| i["kind"] == "permission" && i["decision"].is_null())
+    };
+    a.until("a permission card", |a| open(a).is_some()).await;
+    let card = open(a).unwrap();
+    card["id"].as_str().unwrap().to_string()
+}
+
+fn answer(a: &mut Driven, request: &str, decision: &str) {
+    let mut fx = crate::agent::Effects::default();
+    a.rt.answer_permission_by(request, decision, None, None, &mut fx)
+        .unwrap();
+}
+
+/// The end of the turn under way.
+async fn until_end(a: &mut Driven) -> TurnEnd {
+    let n = a.ends.len();
+    a.until("the end of the turn", |a| a.ends.len() > n).await;
+    a.ends[n].clone()
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_grok_agent_signs_in_talks_with_escouade_s_server_in_its_modes_and_effort_and_takes_its_session_back(
 ) {
@@ -163,6 +189,7 @@ async fn a_grok_agent_signs_in_talks_with_escouade_s_server_in_its_modes_and_eff
         launch["env"],
         json!({
             "GROK_DISABLE_AUTOUPDATER": "1",
+            "GROK_AUTO_PERMISSION_MODE": "0",
             "GROK_CLAUDE_MCPS_ENABLED": "0",
             "GROK_CURSOR_MCPS_ENABLED": "0",
             "GROK_CLAUDE_HOOKS_ENABLED": "0",
@@ -198,7 +225,24 @@ async fn a_grok_agent_signs_in_talks_with_escouade_s_server_in_its_modes_and_eff
     let end = a.turn("modèle").await;
     assert!(finished(&end, "Modèle : grok-4.7"), "{end:?}");
 
-    // Escouade's four modes on Grok's two that act: plan, and « Agent » (`default`) for the three others.
+    // « Demander » (its start) on « Agent » (`default`) with its Auto off: a command is a card (ESC-92, ESC-95); allowed,
+    // it runs.
+    let end = a.turn("mode").await;
+    assert!(finished(&end, "Mode : default"), "{end:?}");
+    a.send("commande");
+    let asked = waiting_permission(&mut a).await;
+    answer(&mut a, &asked, "allow");
+    let end = until_end(&mut a).await;
+    assert!(finished(&end, "Les tests passent."), "{end:?}");
+    // A write in the repository too; refused, it is not made.
+    a.send("écris");
+    let asked = waiting_permission(&mut a).await;
+    answer(&mut a, &asked, "deny");
+    let end = until_end(&mut a).await;
+    assert!(finished(&end, "Écriture refusée."), "{end:?}");
+
+    // The ACP mode of the three others: plan, and « Agent » (`default`) for « Édits auto » and Bypass, whose options go
+    // at the launch (below).
     for (mode, its) in [
         ("plan", "plan"),
         ("acceptEdits", "default"),
@@ -209,14 +253,6 @@ async fn a_grok_agent_signs_in_talks_with_escouade_s_server_in_its_modes_and_eff
         let end = a.turn("mode").await;
         assert!(finished(&end, &format!("Mode : {its}")), "{mode}: {end:?}");
     }
-
-    // A command in « Agent »: run with no permission asked (2.0.13 over ACP asks none), its call in the conversation.
-    let end = a.turn("commande").await;
-    assert!(finished(&end, "Les tests passent."), "{end:?}");
-    assert!(
-        !a.rt.conv.items().iter().any(|i| i["kind"] == "permission"),
-        "no permission asked"
-    );
 
     // Its question by its own requests (`_x.ai/ask_user_question`, then `cursor/ask_question`): the generic client knows
     // neither and refuses both, the turn goes on (it says so in its text).
@@ -581,6 +617,71 @@ async fn a_fenced_grok_agent_does_not_start_on_windows_and_says_why() {
         "its program never ran"
     );
     assert!(!dir.join("compte").join("sandbox.toml").exists());
+    rt.shutdown();
+}
+
+/// « Édits auto » and Bypass, which Grok's session has no mode for: their options at its launch (ESC-95). In « Édits
+/// auto » (`--permission-mode acceptEdits` before `agent`) a write in the repository goes without a card and a command
+/// is asked; in Bypass (`agent --always-approve stdio`, « Autoriser le mode Bypass » on) nothing is asked.
+#[tokio::test(flavor = "multi_thread")]
+async fn grok_s_accept_edits_and_bypass_go_by_their_options_at_its_launch() {
+    let (rt, engine) = grok("esc95-grok-modes");
+    let dir = bench_dir("esc95-grok-modes");
+    let (_, env) = account_env(engine, &dir);
+
+    let mut a = grok_agent(engine, &dir, &env, "acceptEdits", None, |_| {});
+    a.proc().initialize().await.unwrap();
+    let end = a.turn("écris").await;
+    assert!(finished(&end, "Fichier écrit."), "{end:?}");
+    assert!(
+        !a.rt.conv.items().iter().any(|i| i["kind"] == "permission"),
+        "a write in the repository, no card"
+    );
+    a.send("commande");
+    let asked = waiting_permission(&mut a).await;
+    answer(&mut a, &asked, "allow");
+    let end = until_end(&mut a).await;
+    assert!(finished(&end, "Les tests passent."), "{end:?}");
+    let launch = a
+        .logged()
+        .into_iter()
+        .find_map(|e| e.get("launch").cloned())
+        .unwrap();
+    assert_eq!(
+        launch["argv"],
+        json!([
+            "--no-auto-update",
+            "--permission-mode",
+            "acceptEdits",
+            "agent",
+            "stdio"
+        ])
+    );
+    assert_eq!(launch["env"]["GROK_AUTO_PERMISSION_MODE"], "0");
+    a.stop().await;
+
+    let mut b = grok_agent(engine, &dir, &env, "bypassPermissions", None, |s| {
+        s.bypass = true;
+    });
+    b.proc().initialize().await.unwrap();
+    let end = b.turn("commande").await;
+    assert!(finished(&end, "Les tests passent."), "{end:?}");
+    let end = b.turn("écris").await;
+    assert!(finished(&end, "Fichier écrit."), "{end:?}");
+    assert!(
+        !b.rt.conv.items().iter().any(|i| i["kind"] == "permission"),
+        "nothing asked in Bypass"
+    );
+    let launch = b
+        .logged()
+        .into_iter()
+        .find_map(|e| e.get("launch").cloned())
+        .unwrap();
+    assert_eq!(
+        launch["argv"],
+        json!(["--no-auto-update", "agent", "--always-approve", "stdio"])
+    );
+    b.stop().await;
     rt.shutdown();
 }
 

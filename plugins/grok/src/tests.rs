@@ -38,8 +38,10 @@ fn its_manifest_declares_grok_on_the_client_signed_in_by_authenticate() {
     let auth = acp.authenticate.as_ref().expect("it asks to be signed in");
     assert!(auth.wanted());
     assert_eq!(auth.order(), ["xai.api_key", "cached_token"]);
-    // Grok's session has three modes (2.0.13): `default` (« Agent », which asked no permission over ACP), `plan` and
-    // `ask`, its read-only one. Escouade's four go on the first two; the mode of no question adds `--always-approve`.
+    // Grok's session has three modes (2.0.13): `default` (« Agent »), `plan` and `ask`, its read-only one. « Agent »
+    // asks each write and each command that does more than read once its Auto is off (`GROK_AUTO_PERMISSION_MODE=0`,
+    // ESC-92): « Demander » goes on it as it is, « Édits auto » on it with `--permission-mode acceptEdits` and Bypass
+    // with `--always-approve` (both at its launch, `by_mode`); Plan on `plan` (ESC-95).
     let modes: Vec<(&str, &str)> = acp
         .modes
         .iter()
@@ -68,21 +70,79 @@ fn its_manifest_declares_grok_on_the_client_signed_in_by_authenticate() {
 }
 
 #[test]
-fn the_mode_of_no_question_launches_agent_with_always_approve_and_no_other_does() {
+fn each_mode_launches_agent_with_its_options_and_auto_off() {
     let mut handle = handler();
-    for (mode, args) in [
+    for (mode, read_only, args) in [
+        ("default", false, vec!["--no-auto-update", "agent", "stdio"]),
+        (
+            "acceptEdits",
+            false,
+            vec![
+                "--no-auto-update",
+                "--permission-mode",
+                "acceptEdits",
+                "agent",
+                "stdio",
+            ],
+        ),
+        ("plan", false, vec!["--no-auto-update", "agent", "stdio"]),
         (
             "bypassPermissions",
+            false,
             vec!["--no-auto-update", "agent", "--always-approve", "stdio"],
         ),
-        ("default", vec!["--no-auto-update", "agent", "stdio"]),
-        ("plan", vec!["--no-auto-update", "agent", "stdio"]),
+        // A read-only agent (its session on `ask`) gets neither, whatever its mode.
+        (
+            "acceptEdits",
+            true,
+            vec!["--no-auto-update", "agent", "stdio"],
+        ),
+        (
+            "bypassPermissions",
+            true,
+            vec!["--no-auto-update", "agent", "stdio"],
+        ),
     ] {
         let mut p = launch_params("/home/u/projet", &[], None, "fr");
         p["mode"] = json!(mode);
+        p["readOnly"] = json!(read_only);
         let v = handle(method::LAUNCH, p).unwrap();
-        assert_eq!(v["args"], json!(args), "{mode}");
+        assert_eq!(v["args"], json!(args), "{mode} {read_only}");
+        // Its Auto, seeded from Claude Code's `permissions.defaultMode`, off in every mode: « Agent » asks (ESC-92).
+        assert!(
+            v["env"]
+                .as_array()
+                .unwrap()
+                .contains(&json!({ "name": "GROK_AUTO_PERMISSION_MODE", "value": "0" })),
+            "{mode}: {v}"
+        );
     }
+}
+
+#[test]
+fn a_fenced_agent_in_accept_edits_has_its_sandbox_and_its_mode_before_agent() {
+    let mut handle = handler();
+    let mut p = launch_params(
+        "/home/u/projet",
+        &["/home/u/clos"],
+        Some("/home/u/.grok"),
+        "fr",
+    );
+    p["mode"] = json!("acceptEdits");
+    let v = handle(method::LAUNCH, p).unwrap();
+    let args: Vec<&str> = v["args"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|a| a.as_str())
+        .collect();
+    let agent = args.iter().position(|a| *a == "agent").unwrap();
+    assert_eq!(&args[agent..], ["agent", "stdio"]);
+    let before = &args[..agent];
+    assert!(before
+        .windows(2)
+        .any(|w| w == ["--permission-mode", "acceptEdits"]));
+    assert!(before.contains(&"--sandbox"), "{args:?}");
 }
 
 #[test]
@@ -98,6 +158,7 @@ fn its_launch_turns_off_its_own_update_and_what_it_reads_of_claude_code_and_curs
     let env = &m["contributes"]["harnesses"][0]["acp"]["env"];
     for (name, value) in [
         ("GROK_DISABLE_AUTOUPDATER", "1"),
+        ("GROK_AUTO_PERMISSION_MODE", "0"),
         ("GROK_CLAUDE_MCPS_ENABLED", "0"),
         ("GROK_CURSOR_MCPS_ENABLED", "0"),
         ("GROK_CLAUDE_HOOKS_ENABLED", "0"),
