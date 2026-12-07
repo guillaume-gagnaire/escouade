@@ -3,11 +3,15 @@
 //! `escouade-acp`, its texts by `grok -p`): its launch in its account's `GROK_HOME` with `--no-auto-update` and the
 //! compatibility with Claude Code and Cursor turned off, accepted by the core's checks with Escouade's token nowhere on
 //! its command line; its sign-in (`authenticate`); Escouade's MCP server in `session/new`; its instructions; its modes
-//! and its model (no effort: Grok 4.7 has none); its Auto off: a command and a write asked in « Demander », a write in the repository unasked in « Édits auto », nothing in Bypass, as 2.0.13 does over ACP (ESC-92, ESC-95); a
-//! question by its own requests, which the client does not know; a turn its quota refuses; a plan; its session taken back
-//! by `session/load`; and a text it writes. The fake follows the flows of 2.0.13 (`tests/fixtures/grok/`, GB-7).
+//! and its model (no effort: Grok 4.7 has none); its Auto off: a command and a write asked in « Demander », a write in
+//! the repository unasked in « Édits auto », nothing in Bypass, as 2.0.13 does over ACP (ESC-92, ESC-95); its question
+//! (`_x.ai/ask_user_question`) in a question's card whose answer goes back to it, and its plan (`_x.ai/exit_plan_mode`)
+//! in the card « Plan à approuver », sent back then approved (GB-8); a turn its quota refuses; its tasks; its session
+//! taken back by `session/load`; and a text it writes. The fake follows the flows of 2.0.13 (`tests/fixtures/grok/`,
+//! GB-7 and GB-8).
 //! The module is the one `sh scripts/plugins-wasm.sh grok` built.
 
+use crate::agent::Effects;
 use crate::board::TurnEnd;
 use crate::engine::bench::bench_dir;
 use crate::engine::{Engine, Escouade, OneShot, Program, Weight};
@@ -254,16 +258,50 @@ async fn a_grok_agent_signs_in_talks_with_escouade_s_server_in_its_modes_and_eff
         assert!(finished(&end, &format!("Mode : {its}")), "{mode}: {end:?}");
     }
 
-    // Its question by its own requests (`_x.ai/ask_user_question`, then `cursor/ask_question`): the generic client knows
-    // neither and refuses both, the turn goes on (it says so in its text).
-    let end = a.turn("question").await;
-    assert!(finished(&end, "pas pu poser ma question"), "{end:?}");
-    let refused: Vec<Value> = a
-        .logged()
-        .into_iter()
-        .filter(|e| e["dir"] == "c2s" && !e["msg"]["error"].is_null())
-        .collect();
-    assert_eq!(refused.len(), 2, "{refused:?}");
+    // Its question (GB-8): the client says it takes `_x.ai/ask_user_question`, which is a question's card; the user's
+    // answer goes back to Grok as 2.0.13 reads it (`outcome: accepted`, the answers by question), and the turn goes on.
+    let hello = sent(&a, "initialize");
+    assert_eq!(
+        hello[0]["clientCapabilities"]["_meta"]["x.ai/ask_user_question"],
+        true
+    );
+    let n = a.ends.len();
+    a.send("question");
+    a.until("its question's card", |a| {
+        a.rt.conv
+            .items()
+            .iter()
+            .any(|i| i["kind"] == "question" && i["answers"].is_null())
+    })
+    .await;
+    let card =
+        a.rt.conv
+            .items()
+            .into_iter()
+            .find(|i| i["kind"] == "question" && i["answers"].is_null())
+            .unwrap();
+    assert_eq!(card["questions"][0]["question"], "Rust ou TypeScript ?");
+    assert_eq!(card["questions"][0]["options"][1]["label"], "TypeScript");
+    let request = card["id"].as_str().unwrap().to_string();
+    a.rt.answer_question_by(
+        &request,
+        json!({ "Rust ou TypeScript ?": "TypeScript" }),
+        None,
+        &mut Effects::default(),
+    )
+    .unwrap();
+    a.until("the end of the turn", |a| a.ends.len() > n).await;
+    assert!(
+        finished(&a.ends[n], "Réponse : TypeScript"),
+        "{:?}",
+        a.ends[n]
+    );
+    assert!(
+        !a.logged()
+            .iter()
+            .any(|e| e["msg"]["method"] == "cursor/ask_question"),
+        "never Cursor's"
+    );
 
     // A turn its quota refuses (`-32003`): an error with its message; the turn « limité » and its gauge are GB-9.
     let end = a.turn("quota").await;
@@ -272,7 +310,82 @@ async fn a_grok_agent_signs_in_talks_with_escouade_s_server_in_its_modes_and_eff
         "{end:?}"
     );
 
-    // A plan: its tasks in the agent's « Plan » banner.
+    // Its plan in its mode plan (GB-8): `_x.ai/exit_plan_mode` is the card « Plan à approuver »; sent back with what
+    // the user says, Grok plans again (« revise »); approved, it leaves its mode plan and the work goes on in « Demander ».
+    a.proc().set_mode("plan").await.unwrap();
+    a.rt.meta.mode = "plan".into();
+    for (decision, message, said) in [
+        (
+            "deny",
+            Some("Ajoute une étape de relecture."),
+            "Je revois le plan : Ajoute une étape de relecture.",
+        ),
+        ("allow", None, "Plan approuvé : j’écris CONTRIBUTING.md."),
+    ] {
+        let n = a.ends.len();
+        a.send("un plan pour CONTRIBUTING");
+        a.until("the card « Plan à approuver »", |a| {
+            a.rt.conv.items().iter().any(|i| {
+                i["kind"] == "permission"
+                    && i["toolName"] == "ExitPlanMode"
+                    && i["decision"].is_null()
+            })
+        })
+        .await;
+        let card =
+            a.rt.conv
+                .items()
+                .into_iter()
+                .find(|i| {
+                    i["kind"] == "permission"
+                        && i["toolName"] == "ExitPlanMode"
+                        && i["decision"].is_null()
+                })
+                .unwrap();
+        assert!(
+            card["input"]["plan"].as_str().is_some_and(|p| p
+                .starts_with("# Ajouter CONTRIBUTING.md")
+                && !p.contains("todos:")),
+            "{card}"
+        );
+        let request = card["id"].as_str().unwrap().to_string();
+        a.rt.answer_permission_by(
+            &request,
+            decision,
+            message.map(str::to_string),
+            None,
+            &mut Effects::default(),
+        )
+        .unwrap();
+        a.until("the end of the turn", |a| a.ends.len() > n).await;
+        assert!(finished(&a.ends[n], said), "{decision}: {:?}", a.ends[n]);
+    }
+    let answers: Vec<Value> = a
+        .logged()
+        .into_iter()
+        .filter(|e| {
+            e["dir"] == "c2s"
+                && e["msg"]["method"].is_null()
+                && e["msg"]["result"]["outcome"].is_string()
+        })
+        .map(|e| e["msg"]["result"].clone())
+        .collect();
+    assert!(
+        answers.contains(
+            &json!({ "outcome": "revise", "feedback": "Ajoute une étape de relecture." })
+        ),
+        "{answers:?}"
+    );
+    assert!(
+        answers.contains(&json!({ "outcome": "approved" })),
+        "{answers:?}"
+    );
+    assert_eq!(
+        a.rt.meta.mode, "default",
+        "the work goes on in « Demander »"
+    );
+
+    // Its tasks, in « Agent »: in the agent's « Plan » banner.
     let end = a.turn("plan").await;
     assert!(finished(&end, "Voici mon plan."), "{end:?}");
     let plan = serde_json::to_string(&a.rt.meta.plan).unwrap();

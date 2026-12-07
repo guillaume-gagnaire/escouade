@@ -156,8 +156,8 @@ const GROK: Harness = Harness {
     short: "grok",
     id: "dev.escouade.grok",
     fixtures: "grok",
-    // The flows of 2.0.13 (`tests/fixtures/grok/README.md`): those of a turn (`turn-*`) when the account's quota let them
-    // be recorded.
+    // The flows of 2.0.13 (`tests/fixtures/grok/README.md`); its turns (`turn-*`, GB-8) on a model the recorder plays
+    // (`--fake-model`): its question, its plan approved and sent back, its permissions.
     files: &[
         "init-session",
         "modes-options",
@@ -166,6 +166,11 @@ const GROK: Harness = Harness {
         "mcp-server",
         "rate-limit",
         "sandbox",
+        "turn-question",
+        "turn-plan",
+        "turn-plan-revise",
+        "turn-permission",
+        "turn-accept-edits",
     ],
     message: "session/prompt",
     interrupt: "session/cancel",

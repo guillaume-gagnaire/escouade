@@ -12,6 +12,14 @@
 //
 //   node scripts/grok-record.mjs [--grok <program>] [--out tests/fixtures/grok] [--only a,b] [--timeout 180]
 //   node scripts/grok-record.mjs --rewrite   (the flows already in --out, without running grok)
+//   node scripts/grok-record.mjs --fake-model --only turn-question,turn-plan,turn-plan-revise,turn-permission
+//
+// With `--fake-model` (GB-8), the real `grok` talks to a model this script plays (an OpenAI chat-completions endpoint on
+// 127.0.0.1, a port of the system's choosing), whose replies each scenario writes (`steps`: a tool call or a text): no
+// account, no quota. Grok then runs with a throwaway GROK_HOME (its `config.toml` names that model) and a throwaway
+// user folder (no `~/.claude/settings.json` of the poste, no plan written in its `~/.cursor/plans`). What it shows is
+// grok's own side of ACP (its requests, what it asks, what it does of the client's answers), not what a real model would
+// choose to call.
 //
 // With `--grok "node tests/fixtures/fake-grok.mjs"` it runs on the fake, to check the script itself (its files then go
 // to the scratch folder, never to tests/fixtures).
@@ -32,6 +40,7 @@ const out = path.resolve(opt('out', 'tests/fixtures/grok'));
 const only = opt('only', '')?.split(',').filter(Boolean) ?? [];
 const timeoutMs = Number(opt('timeout', '180')) * 1000;
 const windows = process.platform === 'win32';
+const fakeModel = args.includes('--fake-model');
 fs.mkdirSync(out, { recursive: true });
 
 // Grok's own commands. Every other one is a skill grok loads from the poste's folders (the user's, their plugins'):
@@ -87,8 +96,72 @@ fs.writeFileSync(path.join(repo, 'README.md'), '# Essai\n\nUn dépôt jetable po
 git('add', '.');
 git('-c', 'user.name=Essai', '-c', 'user.email=essai@example.com', 'commit', '-q', '-m', 'essai');
 
+// `--fake-model`: the model grok talks to, played here, with its own GROK_HOME and user folder under the scratch folder.
+let steps = [];
+let fakeEnv = {};
+if (fakeModel) {
+  const server = http.createServer((req, res) => {
+    let body = '';
+    req.on('data', (c) => (body += c));
+    req.on('end', () => {
+      if (!req.url.includes('chat/completions')) {
+        res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ data: [{ id: 'fake', object: 'model' }] }));
+        return;
+      }
+      let asked = {};
+      try {
+        asked = JSON.parse(body);
+      } catch {}
+      // A request with the session's tools is a step of the turn; the others (its title, its summary) get a short text.
+      const turn = Array.isArray(asked.tools) && asked.tools.length > 3;
+      const step = turn ? (steps.shift() ?? { text: 'Fini.' }) : { text: 'Essai' };
+      const id = `chatcmpl-${Date.now()}`;
+      const call = step.tool && {
+        index: 0,
+        id: `call_${step.id ?? 1}`,
+        type: 'function',
+        function: { name: step.tool, arguments: JSON.stringify(step.args) },
+      };
+      const usage = { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 };
+      const chunk = (delta, finish_reason = null, extra = {}) =>
+        res.write(
+          `data: ${JSON.stringify({ id, object: 'chat.completion.chunk', created: 0, model: 'fake', choices: [{ index: 0, delta, finish_reason }], ...extra })}\n\n`,
+        );
+      if (asked.stream !== true) {
+        const message = call ? { role: 'assistant', content: null, tool_calls: [call] } : { role: 'assistant', content: step.text };
+        res.writeHead(200, { 'content-type': 'application/json' }).end(
+          JSON.stringify({
+            id,
+            object: 'chat.completion',
+            created: 0,
+            model: 'fake',
+            choices: [{ index: 0, message, finish_reason: call ? 'tool_calls' : 'stop' }],
+            usage,
+          }),
+        );
+        return;
+      }
+      res.writeHead(200, { 'content-type': 'text/event-stream' });
+      chunk(call ? { role: 'assistant', tool_calls: [call] } : { role: 'assistant', content: step.text });
+      chunk({}, call ? 'tool_calls' : 'stop', { usage });
+      res.end('data: [DONE]\n\n');
+    });
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  server.unref();
+  const home = path.join(scratch, 'grok-home');
+  const user = path.join(scratch, 'user');
+  fs.mkdirSync(home);
+  fs.mkdirSync(user);
+  fs.writeFileSync(
+    path.join(home, 'config.toml'),
+    `[models]\ndefault = "fake"\n\n[model.fake]\nmodel = "fake"\nname = "Fake"\nbase_url = "http://127.0.0.1:${server.address().port}/v1"\napi_key = "modele-local"\napi_backend = "chat_completions"\ncontext_window = 128000\n`,
+  );
+  fakeEnv = { GROK_HOME: home, USERPROFILE: user, HOME: user };
+}
+
 // What is anonymised, longest first.
-const grokHome = process.env.GROK_HOME;
+const grokHome = fakeEnv.GROK_HOME ?? process.env.GROK_HOME;
 const places = [
   [scratch, 'C:\\Users\\user\\AppData\\Local\\Temp\\esc27'],
   ...(grokHome ? [[grokHome, 'C:\\grok-home']] : []),
@@ -147,7 +220,7 @@ function run(cmdArgs, { input, env } = {}) {
     input,
     encoding: 'utf8',
     timeout: timeoutMs,
-    env: { ...process.env, ...env },
+    env: { ...process.env, ...fakeEnv, ...env },
     shell: windows && !program[0].endsWith('.exe') && program[0] !== 'node',
   });
   return anonymous({ args: cmdArgs, status: r.status, stdout: r.stdout ?? '', stderr: r.stderr ?? '', error: r.error?.message });
@@ -155,7 +228,7 @@ function run(cmdArgs, { input, env } = {}) {
 
 /// An ACP session of `grok agent stdio`, recorded.
 class Acp {
-  constructor(file, before = []) {
+  constructor(file, before = [], env = {}) {
     this.file = path.join(out, `${file}.jsonl`);
     // A flow kept is never written over: each costs the account's quota (GB-7).
     if (fs.existsSync(this.file)) throw new Error(`${this.file} existe déjà : je ne l’écrase pas`);
@@ -168,6 +241,7 @@ class Acp {
     // As the plugin launches it: `agent stdio` takes no option of its own but the debug and the leader's (2.0.13), the
     // others go before `agent`; no update, nor Claude Code's and Cursor's MCP servers and hooks.
     const argv = [...program.slice(1), '--no-auto-update', ...before, 'agent', 'stdio'];
+    if (fakeModel) this.note({ model: 'fake', note: 'le vrai grok parle à un modèle joué par grok-record.mjs (--fake-model)' });
     this.note({ spawn: path.basename(program[0]), args: argv.slice(program.length - 1), cwd: repo });
     this.child = spawn(program[0], argv, {
       cwd: repo,
@@ -178,6 +252,8 @@ class Acp {
         GROK_CURSOR_MCPS_ENABLED: '0',
         GROK_CLAUDE_HOOKS_ENABLED: '0',
         GROK_CURSOR_HOOKS_ENABLED: '0',
+        ...fakeEnv,
+        ...env,
       },
       shell: windows && !program[0].endsWith('.exe') && program[0] !== 'node',
     });
@@ -241,10 +317,16 @@ class Acp {
       });
     });
   }
-  /// The client's answer to a request of the agent, as Escouade's ACP client with the extension `cursor` gives it: a
-  /// permission granted once, a question answered by its first choice, a plan accepted; any other request said unknown.
+  /// The client's answer to a request of the agent, as Escouade's ACP client gives it: a permission granted once, a
+  /// question answered by its first choice, a plan accepted (`plan`: another answer to Grok's); any other request said
+  /// unknown.
   allow(msg, kind = 'allow_once') {
-    if (msg.method === 'cursor/ask_question') {
+    if (msg.method === '_x.ai/ask_user_question') {
+      const answers = Object.fromEntries((msg.params.questions ?? []).map((q) => [q.question, q.options?.[0]?.label ?? '']));
+      this.write({ jsonrpc: '2.0', id: msg.id, result: { outcome: 'accepted', answers } });
+    } else if (msg.method === '_x.ai/exit_plan_mode') {
+      this.write({ jsonrpc: '2.0', id: msg.id, result: this.plan ?? { outcome: 'approved' } });
+    } else if (msg.method === 'cursor/ask_question') {
       const answers = (msg.params.questions ?? []).map((q) => ({
         questionId: q.id,
         selectedOptionIds: [q.options?.[0]?.id].filter(Boolean),
@@ -264,7 +346,11 @@ class Acp {
   async hello() {
     const r = await this.request('initialize', {
       protocolVersion: 1,
-      clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false, _meta: { subagents: true } },
+      clientCapabilities: {
+        fs: { readTextFile: false, writeTextFile: false },
+        terminal: false,
+        _meta: { subagents: true, 'x.ai/ask_user_question': true },
+      },
       clientInfo: { name: 'escouade-essai', version: '0' },
     });
     const methods = (r.result?.authMethods ?? []).map((m) => m.id);
@@ -299,6 +385,21 @@ class Acp {
     console.log(`${path.basename(this.file)} : ${this.lines.length} lignes`);
   }
 }
+
+// The plan the fake model writes (Cursor's `CreatePlan`, the tool grok gives a model of an endpoint in its mode plan).
+const PLAN_STEP = {
+  id: 1,
+  tool: 'CreatePlan',
+  args: {
+    name: 'Ajouter CONTRIBUTING',
+    overview: 'Ajouter un guide de contribution.',
+    plan: '# Ajouter CONTRIBUTING.md\n\n1. Écrire le fichier.\n2. Le lier depuis le README.',
+    todos: [
+      { id: 'ecrire', content: 'Écrire CONTRIBUTING.md' },
+      { id: 'lier', content: 'Lier depuis le README' },
+    ],
+  },
+};
 
 const selectOf = (opened, category) => (opened?.configOptions ?? []).find((o) => o.category === category || o.id === category);
 
@@ -517,6 +618,86 @@ const scenarios = {
   },
 };
 
+// GB-8: the turns played on the fake model (`--fake-model`), in place of those of a real one.
+const fakeScenarios = {
+  async 'turn-question'() {
+    steps = [
+      {
+        id: 1,
+        tool: 'AskQuestion',
+        args: {
+          title: 'Langage',
+          questions: [
+            {
+              id: 'langage',
+              prompt: 'Rust ou TypeScript ?',
+              options: [
+                { id: 'rust', label: 'Rust' },
+                { id: 'ts', label: 'TypeScript' },
+              ],
+            },
+          ],
+        },
+      },
+      { text: 'Va pour Rust.' },
+    ];
+    const a = new Acp('turn-question');
+    await a.hello();
+    await a.open();
+    await a.prompt('Pose-moi une question à choix (Rust ou TypeScript ?), puis réponds en une phrase.');
+    await a.close();
+  },
+  async 'turn-plan'() {
+    steps = [PLAN_STEP, { text: 'Je commence par écrire CONTRIBUTING.md.' }];
+    const a = new Acp('turn-plan');
+    await a.hello();
+    await a.open();
+    await a.request('session/set_mode', { sessionId: a.session, modeId: 'plan' }, 20000);
+    await a.prompt('Fais un plan court (deux étapes) pour ajouter un fichier CONTRIBUTING.md.');
+    await a.close();
+  },
+  async 'turn-plan-revise'() {
+    steps = [PLAN_STEP, { text: "J'ajoute une étape de relecture au plan." }];
+    const a = new Acp('turn-plan-revise');
+    a.plan = { outcome: 'revise', feedback: 'Ajoute une étape de relecture.' };
+    await a.hello();
+    await a.open();
+    await a.request('session/set_mode', { sessionId: a.session, modeId: 'plan' }, 20000);
+    await a.prompt('Fais un plan court (deux étapes) pour ajouter un fichier CONTRIBUTING.md.');
+    await a.close();
+  },
+  // « Agent » without Auto (`GROK_AUTO_PERMISSION_MODE=0`): a write in the repository, `git status`, a write beside it, a
+  // command that writes; the first allowed, the next ones too.
+  async 'turn-permission'() {
+    steps = [
+      { id: 1, tool: 'Write', args: { path: path.join(repo, 'dedans.txt'), contents: 'essai\n' } },
+      { id: 2, tool: 'Shell', args: { command: 'git status --short', description: 'git status' } },
+      { id: 3, tool: 'Write', args: { path: path.join(scratch, 'hors-depot.txt'), contents: 'dehors\n' } },
+      { id: 4, tool: 'Shell', args: { command: 'git add dedans.txt', description: 'git add' } },
+      { text: 'Fini.' },
+    ];
+    const a = new Acp('turn-permission', [], { GROK_AUTO_PERMISSION_MODE: '0' });
+    await a.hello();
+    await a.open();
+    await a.prompt('Écris dedans.txt, lance git status, écris ../hors-depot.txt, puis git add.');
+    await a.close();
+  },
+  // The same with `--permission-mode acceptEdits`: the write in the repository goes without asking.
+  async 'turn-accept-edits'() {
+    steps = [
+      { id: 1, tool: 'Write', args: { path: path.join(repo, 'dedans.txt'), contents: 'essai\n' } },
+      { id: 2, tool: 'Write', args: { path: path.join(scratch, 'hors-depot.txt'), contents: 'dehors\n' } },
+      { id: 3, tool: 'Shell', args: { command: 'git add dedans.txt', description: 'git add' } },
+      { text: 'Fini.' },
+    ];
+    const a = new Acp('turn-accept-edits', ['--permission-mode', 'acceptEdits'], { GROK_AUTO_PERMISSION_MODE: '0' });
+    await a.hello();
+    await a.open();
+    await a.prompt('Écris dedans.txt, écris ../hors-depot.txt, puis git add.');
+    await a.close();
+  },
+};
+
 // What the commands say: version, help, models, the one-shot and its formats, the values of --effort.
 const probes = {
   platform: `${process.platform} ${os.release()}`,
@@ -526,7 +707,7 @@ const probes = {
   keySet: Boolean(process.env.XAI_API_KEY),
   grokHomeSet: Boolean(grokHome),
 };
-const record = !only.length || only.includes('probes');
+const record = !fakeModel && (!only.length || only.includes('probes'));
 if (record) {
   probes.version = run(['--version']);
   probes.help = run(['--help']);
@@ -544,7 +725,7 @@ if (record) {
   fs.writeFileSync(path.join(out, 'print-streaming-json.jsonl'), linesWithoutSkills(stream.stdout));
   console.log('print-streaming-json.jsonl');
 }
-for (const [name, play] of Object.entries(scenarios)) {
+for (const [name, play] of Object.entries(fakeModel ? fakeScenarios : scenarios)) {
   if (only.length && !only.includes(name)) continue;
   try {
     await play();

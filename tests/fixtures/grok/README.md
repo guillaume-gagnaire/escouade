@@ -19,3 +19,15 @@ Une ligne par message, `{"dir": "c2s" | "s2c" | "note" | "stderr", "t": <ms depu
 | `rate-limit.jsonl` | un tour refusé par le quota : `_x.ai/session_notification` `turn_completed` `stop_reason: rate_limit`, puis l'erreur `-32003` « Rate limited » de `session/prompt` |
 | `sandbox.jsonl` | `grok --no-auto-update --sandbox read-only agent stdio` sous Windows : « sandbox could not be applied: this build has no sandbox enforcement for this platform » |
 | `print-streaming-json.jsonl` | `grok -p … --output-format streaming-json` refusé par le quota : `available_commands` puis `error` |
+
+## Les tours sans quota (GB-8, ESC-92)
+
+Enregistrés le 2026-12-07 par `node scripts/grok-record.mjs --grok <grok.exe> --fake-model` : le même `grok 2.0.13`, mais branché sur **un modèle que joue le script** (un point d'entrée OpenAI `chat/completions` local, nommé par le `config.toml` d'un `GROK_HOME` jetable), avec un dossier utilisateur jetable. Aucun compte ni jeton du forfait. Ce qu'ils montrent est le côté ACP de grok (ses requêtes au client, ses demandes de permission, ce qu'il fait des réponses), pas les choix d'un vrai modèle. Le client annonce `clientCapabilities._meta["x.ai/ask_user_question"]: true`.
+
+| Fichier | Contenu |
+|---|---|
+| `turn-question.jsonl` | l'outil `AskQuestion` : `_x.ai/ask_user_question` (`questions` avec `id`, `options` avec `id`/`label`/`description`, `multiSelect`, `mode`), la réponse `{"outcome": "accepted", "answers": {"<question>": "<libellé>"}}`, l'outil terminé |
+| `turn-plan.jsonl` | en mode `plan`, l'outil `CreatePlan` : `_x.ai/exit_plan_mode` (`planContent` : en-tête YAML `name`/`overview`/`todos`/`isProject`, puis le plan), la réponse `{"outcome": "approved"}`, puis `current_mode_update` → `default` par grok lui-même |
+| `turn-plan-revise.jsonl` | le même plan renvoyé : `{"outcome": "revise", "feedback": "…"}`, grok reste en `plan` et le modèle reçoit « The user wants to revise the plan. The user said: … » |
+| `turn-permission.jsonl` | `GROK_AUTO_PERMISSION_MODE=0`, mode `default` : une écriture dans le dépôt, `git status`, une écriture hors du dépôt, `git add` ; chaque écriture et `git add` passent par `session/request_permission` (`allow-edits-session`, `allow-once`, `reject-once`), `git status` non |
+| `turn-accept-edits.jsonl` | `grok --permission-mode acceptEdits agent stdio` : l'écriture dans le dépôt passe sans demande ; hors du dépôt et `git add` sont demandés |

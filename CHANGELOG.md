@@ -6,6 +6,7 @@ Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. 
 
 ## [Non publié]
 
+- Grok Build : ses questions s’affichent en carte de question et ta réponse lui revient ; en mode Plan, son plan s’affiche en carte « Plan à approuver », que tu acceptes ou lui renvoies avec ton mot.
 - Accès du téléphone : l’appairage échouait aussitôt avec la bêta 11, en Wi-Fi comme en 4G. Le poste accepte désormais le téléphone tel qu’il est déjà installé, et la prochaine app mobile s’adresse au poste sous son propre nom.
 - Docs coupé : plus aucun agent, même créé avant la coupure, ne reçoit la consigne de suivre la spec par des outils qu’il n’a plus. Ses consignes se recalculent à chaque démarrage.
 - Grok Build : « Demander » montre enfin une carte pour chaque écriture et chaque commande de Grok, et « Édits auto » ne laisse passer sans demander que ses écritures dans le dépôt. Grok ne reprend plus le mode Auto des réglages de Claude Code, qui approuvait à ta place.

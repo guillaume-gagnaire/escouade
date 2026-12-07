@@ -22,9 +22,13 @@
 //   grok logout                            — that sign-in taken away;
 //   grok [--resume <id> | --session-id <uuid>] … — its interface, in a terminal (`fake-grok-tui.mjs`, GB-4).
 // The words of a prompt pick what it plays: bonjour (or anything else) — a reply; commande — `cargo test`, asked as
-// ESC-92 found (none in « Ask »); écris — a write in the repository, asked as well; question — its question by `_x.ai/ask_user_question` then `cursor/ask_question`;
-// quota — the turn refused (`-32003`, « You've hit your usage limit »); plan — its plan (`sessionUpdate: plan`) then a
-// reply; mode — the mode it is in; modèle — its model; serveurs — the MCP servers its session was given (no token).
+// ESC-92 found (none in « Ask »); écris — a write in the repository, asked as well; question — its question (GB-8):
+// `_x.ai/ask_user_question` to a client that says it takes it (`clientCapabilities._meta["x.ai/ask_user_question"]`),
+// `cursor/ask_question` to another, the answer read as 2.0.13 reads it; quota — the turn refused (`-32003`, « You've hit
+// your usage limit »); plan — in its mode plan, its plan to approve (`_x.ai/exit_plan_mode`, then `cursor/create_plan`
+// when the client does not know it: `approved` leaves the mode plan, anything else is « revise »), in another mode its
+// tasks (`sessionUpdate: plan`); mode — the mode it is in; modèle — its model; serveurs — the MCP servers its session
+// was given (no token).
 // What it was given goes to $FAKE_GROK_LOG when set: {launch: {argv, cwd, grokHome, env, keyGiven}} (the names of the
 // variables Escouade sets, the presence of the key, never its value), then each message, as {dir, msg}.
 import fs from 'node:fs';
@@ -275,6 +279,8 @@ function acp() {
     ['ask', 'Ask'],
   ];
   let signedIn = false;
+  // What the client said it takes (`initialize`), and how grok was told to ask (GB-8, ESC-92).
+  let takesQuestions = false;
   const sessions = new Map(); // id → { id, cwd, mode, model, effort, history, mcpServers }
   let nextId = 1000;
   const waiting = new Map();
@@ -323,14 +329,6 @@ function acp() {
   ];
   // Its notifications beside ACP (`_x.ai/*`), which a client that does not know them leaves aside.
   const notify = (method, params) => send({ jsonrpc: '2.0', method, params });
-  // A request of its own, then Cursor's (`cursor/*`) when the client does not know it: the answer, or null.
-  async function asked(own, cursor, s, params, cursorParams) {
-    const r = await ask(own, { sessionId: s.id, ...params });
-    if (!r.error) return r.result;
-    const c = await ask(cursor, cursorParams);
-    return c.error ? null : c.result;
-  }
-
   // Whether it may run `toolCall` (`kind` `edit` in the repository, or `execute`): asked by `session/request_permission`
   // with 2.0.13's options when its rules say so (above), else let through.
   async function allowed(s, toolCall) {
@@ -414,42 +412,69 @@ function acp() {
       update(s, { sessionUpdate: 'tool_call_update', toolCallId: 'call-write', status: 'completed' });
       say(s, 'Fichier écrit.');
     } else if (words.includes('question')) {
-      // Its tool `ask_user_question`: `_x.ai/ask_user_question`, then `cursor/ask_question`; neither known, the tool fails.
+      // Its tool `ask_user_question` (GB-8): `_x.ai/ask_user_question` to a client that says it takes it, as 2.0.13 sends
+      // it (`tests/fixtures/grok/turn-question.jsonl`); `cursor/ask_question` to another; refused, the tool fails.
       const toolCallId = 'call-ask';
-      update(s, {
-        sessionUpdate: 'tool_call',
-        toolCallId,
-        title: 'ask_user_question',
-        rawInput: { questions: [{ question: 'Rust ou TypeScript ?' }] },
-      });
+      const question = 'Rust ou TypeScript ?';
+      update(s, { sessionUpdate: 'tool_call', toolCallId, title: 'ask_user_question', rawInput: { questions: [{ question }] } });
       const options = [
-        { label: 'Rust', id: 'rust' },
-        { label: 'TypeScript', id: 'typescript' },
+        { label: 'Rust', description: '', id: 'rust' },
+        { label: 'TypeScript', description: '', id: 'typescript' },
       ];
-      const answer = await asked(
-        '_x.ai/ask_user_question',
-        'cursor/ask_question',
-        s,
-        { toolCallId, questions: [{ question: 'Rust ou TypeScript ?', options, multiSelect: false }] },
-        { toolCallId, title: 'Langage', questions: [{ id: 'lang', prompt: 'Rust ou TypeScript ?', options, allowMultiple: false }] },
-      );
+      const r = takesQuestions
+        ? await ask('_x.ai/ask_user_question', {
+            sessionId: s.id,
+            toolCallId,
+            questions: [{ question, options, multiSelect: false, id: 'langage' }],
+            mode: s.mode,
+          })
+        : await ask('cursor/ask_question', {
+            toolCallId,
+            title: 'Langage',
+            questions: [{ id: 'langage', prompt: question, options, allowMultiple: false }],
+          });
       notify('_x.ai/session_notification', {
         sessionId: s.id,
         update: { sessionUpdate: 'interaction_resolved', tool_call_id: toolCallId },
       });
-      if (answer === null) {
+      const failed = (text) => {
         update(s, {
           sessionUpdate: 'tool_call_update',
           toolCallId,
           kind: 'other',
           status: 'failed',
-          content: [{ type: 'content', content: { type: 'text', text: 'Failed to reach the client' } }],
+          content: [{ type: 'content', content: { type: 'text', text } }],
         });
         say(s, 'Je n’ai pas pu poser ma question.');
-      } else {
+      };
+      if (r.error) return failed('Failed to reach the client');
+      if (!takesQuestions) {
         update(s, { sessionUpdate: 'tool_call_update', toolCallId, kind: 'other', status: 'completed' });
-        say(s, `Réponse : ${JSON.stringify(answer)}`);
+        return say(s, `Réponse : ${JSON.stringify(r.result)}`);
       }
+      // As 2.0.13 reads it: `outcome` (`accepted` with `answers` by question, `cancelled`, `skip_interview`…).
+      const answer = r.result ?? {};
+      if (typeof answer.outcome !== 'string')
+        return failed('Client returned an invalid response to user question: missing field `outcome`');
+      if (
+        answer.outcome === 'accepted' &&
+        (answer.answers === null || typeof answer.answers !== 'object' || Array.isArray(answer.answers))
+      ) {
+        return failed('Client returned an invalid response to user question: invalid type: sequence, expected a map');
+      }
+      const given = answer.outcome === 'accepted' ? answer.answers[question] : undefined;
+      const said =
+        given === undefined
+          ? 'User declined to answer the questions. Continue with the task using your best judgment, or ask different questions.'
+          : `User has answered your questions: "${question}"="${given}". You can now continue with the user's answers in mind.`;
+      update(s, {
+        sessionUpdate: 'tool_call_update',
+        toolCallId,
+        kind: 'other',
+        status: 'completed',
+        content: [{ type: 'content', content: { type: 'text', text: said } }],
+      });
+      say(s, given === undefined ? 'Pas de réponse : je choisis Rust.' : `Réponse : ${given}`);
     } else if (words.includes('quota')) {
       // A Free account past its limit (2.0.13): the turn refused, `-32003`.
       throw {
@@ -460,6 +485,40 @@ function acp() {
           failure: 'rate_limited_changeable',
         },
       };
+    } else if (words.includes('plan') && s.mode === 'plan') {
+      // Its plan to approve (GB-8), as 2.0.13 sends it (`tests/fixtures/grok/turn-plan.jsonl`): the file it wrote, its
+      // front matter first; `cursor/create_plan` to a client that does not know `_x.ai/exit_plan_mode`.
+      const toolCallId = 'call-plan';
+      const plan = '# Ajouter CONTRIBUTING.md\n\n1. Écrire le fichier.\n2. Le lier depuis le README.';
+      update(s, { sessionUpdate: 'tool_call', toolCallId, title: 'CreatePlan', rawInput: { name: 'Ajouter CONTRIBUTING' } });
+      let r = await ask('_x.ai/exit_plan_mode', {
+        sessionId: s.id,
+        toolCallId,
+        planContent: `---\nname: Ajouter CONTRIBUTING\noverview: Ajouter un guide de contribution.\ntodos:\n  - id: ecrire\n    content: Écrire CONTRIBUTING.md\n    status: pending\n  - id: lier\n    content: Lier depuis le README\n    status: pending\nisProject: false\n---\n\n${plan}`,
+      });
+      if (r.error) r = await ask('cursor/create_plan', { toolCallId, name: 'Ajouter CONTRIBUTING', plan });
+      notify('_x.ai/session_notification', {
+        sessionId: s.id,
+        update: { sessionUpdate: 'interaction_resolved', tool_call_id: toolCallId },
+      });
+      // `approved` leaves the mode plan (grok sets `default` itself); any other answer is « revise ».
+      if (!r.error && r.result?.outcome === 'approved') {
+        update(s, { sessionUpdate: 'tool_call_update', toolCallId, kind: 'think', status: 'completed', title: 'CreatePlan' });
+        s.mode = 'default';
+        save(s);
+        send({
+          jsonrpc: '2.0',
+          method: 'session/update',
+          params: { sessionId: s.id, update: { sessionUpdate: 'current_mode_update', currentModeId: 'default' } },
+        });
+        return say(s, 'Plan approuvé : j’écris CONTRIBUTING.md.');
+      }
+      const feedback = r.result?.feedback;
+      const why = feedback
+        ? `The user wants to revise the plan. The user said:\n${feedback}`
+        : 'The user wants to revise the plan. Ask the user what changes they would like to make.';
+      update(s, { sessionUpdate: 'tool_call_update', toolCallId, kind: 'think', status: 'failed', title: `CreatePlan (${why})` });
+      say(s, feedback ? `Je revois le plan : ${feedback}` : 'Que veux-tu changer au plan ?');
     } else if (words.includes('plan')) {
       update(s, {
         sessionUpdate: 'plan',
@@ -503,6 +562,7 @@ function acp() {
     }
     switch (method) {
       case 'initialize':
+        takesQuestions = params?.clientCapabilities?._meta?.['x.ai/ask_user_question'] === true;
         return result({
           protocolVersion: 1,
           agentCapabilities: {

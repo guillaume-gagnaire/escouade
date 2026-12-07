@@ -6,7 +6,7 @@ Il s’adresse à qui a un compte Grok Build ou une clé d’API xAI.
 
 ## Ce qu’il demande
 
-- Grok Build installé sur la machine (essayé avec un faux `grok` qui parle comme la 2.0.6 ; l’essai sur un vrai compte reste à faire), trouvé sous le nom `grok`.
+- Grok Build installé sur la machine (essayé sur Grok Build 2.0.13, sur un vrai compte ; les tests passent par un faux `grok` calé sur ses flux réels), trouvé sous le nom `grok`.
 - Un compte Grok Build ajouté dans Réglages › Comptes et harness : un dossier connecté par `grok login`, ou une clé d’API xAI.
 
 ## Ce qu’il peut faire

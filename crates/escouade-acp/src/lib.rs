@@ -22,6 +22,7 @@ pub mod cursor;
 mod files;
 pub mod gemini;
 pub mod git;
+pub mod grok;
 pub mod limits;
 pub mod paths;
 pub mod plugin;

@@ -15,7 +15,7 @@
 //!   private project are refused, which is the fence that holds; a read or a write the agent made by itself on a path
 //!   while a fence is set is said in the conversation, once (the fence does not hold for it).
 
-use crate::{cursor, gemini, texts, tools, vibe};
+use crate::{cursor, gemini, grok, texts, tools, vibe};
 use escouade_plugin_protocol::engine::{
     AcpDecl, Attach, Diff, EnvVar, HarnessDecl, Item, Launch, LaunchParams, StartAt, TurnUsage,
 };
@@ -89,6 +89,9 @@ pub struct Agent {
     /// It is Antigravity CLI (the extension `agy`): its client puts its stream in Cursor's form (`Agent::heard`), its
     /// refusals are errors of their own, not its texts.
     agy: bool,
+    /// It is Grok Build (the extension `grok`): its questions (`_x.ai/ask_user_question`) and the end of its mode plan
+    /// (`_x.ai/exit_plan_mode`).
+    grok: bool,
     /// It is Gemini CLI (the extension `gemini`): its calls, its modes told as texts, its plan's file, its turns held for
     /// their questions, its tokens.
     gemini: bool,
@@ -296,6 +299,7 @@ impl Agent {
             agy: acp.extensions.iter().any(|e| e == "agy"),
             vibe: acp.extensions.iter().any(|e| e == "vibe"),
             gemini: acp.extensions.iter().any(|e| e == "gemini"),
+            grok: acp.extensions.iter().any(|e| e == "grok"),
             gemini_models: Vec::new(),
             gemini_resume: false,
             settling: false,
@@ -504,7 +508,7 @@ impl Agent {
                 instructions = format!("{}\n\n", crate::preamble(&instructions));
             }
             instructions.push_str(crate::questions::QUESTIONS);
-        } else if self.acp.questions_in_text {
+        } else if self.questions_in_text() {
             instructions = format!(
                 "{}
 
@@ -537,6 +541,10 @@ impl Agent {
         let mut meta = json!({});
         if self.cursor {
             meta["subagents"] = json!(true);
+        }
+        // Grok sends its questions as its own request to a client that takes them, as Cursor's else.
+        if self.grok {
+            meta[grok::QUESTION_CAPABILITY] = json!(true);
         }
         let mut caps = json!({
             "fs": { "readTextFile": self.acp.fs, "writeTextFile": self.acp.fs },
@@ -1309,6 +1317,18 @@ impl Agent {
         if asked.method == PLAN {
             return Ok(self.answer_plan(allow, always, message, resume));
         }
+        // Grok's plan: approved, Grok leaves its mode plan by itself, and the work starts in the mode before Plan (or with
+        // its writes accepted); sent back, it plans again with what the user said.
+        if asked.method == grok::PLAN {
+            let (outcome, mode) = grok::plan_answer(allow, always, message);
+            let mut out = vec![reply(&asked.id, outcome)];
+            if let Some(mode) = mode {
+                let mode = if always { mode } else { resume.unwrap_or(mode) };
+                out.extend(self.set_mode(mode));
+                self.told_mode = Some(mode.to_string());
+            }
+            return Ok(out);
+        }
         // Gemini's plan, the permission of its `exit_plan_mode`: « Toujours » carries it out with its writes accepted.
         // Gemini goes back to its `default` once it is approved: the mode the plan goes on in, the one it was in before
         // Plan or `autoEdit`, is set once it has (`gemini_told_mode`).
@@ -1437,6 +1457,10 @@ impl Agent {
             ]);
         }
         // Vibe's form, by its keys (`q0`…), a choice by its value.
+        if asked.method == grok::QUESTION {
+            let outcome = grok::question_outcome(&asked.params, answers);
+            return Ok(vec![reply(&asked.id, outcome)]);
+        }
         if asked.method == "elicitation/create" {
             let content = vibe::elicitation_content(&asked.params, answers);
             return Ok(vec![reply(
@@ -1513,6 +1537,7 @@ impl Agent {
                 out.push(write(l));
             }
             m if self.cursor && m.starts_with("cursor/") => self.cursor_asks(m, id, params, out),
+            grok::QUESTION | grok::PLAN if self.grok => self.grok_asks(method, id, params, out),
             // Vibe's question: a form, shown as a question's card.
             "elicitation/create" if self.vibe => {
                 self.tell(out);
@@ -1982,6 +2007,9 @@ impl Agent {
                 let acp = u["currentModeId"].as_str().unwrap_or_default();
                 let mode = if self.cursor {
                     cursor::mode_of(acp, &self.mode)
+                } else if self.acp_mode(&self.mode.clone()).as_deref() == Some(acp) {
+                    // Several of Escouade's modes go on one of the harness's (Grok's `default`): the one it is in stays.
+                    None
                 } else {
                     self.acp
                         .modes
@@ -2019,7 +2047,7 @@ impl Agent {
                 self.writing.len() - 1
             }
         };
-        let hold = self.acp.questions_in_text && kind == "text";
+        let hold = self.questions_in_text() && kind == "text";
         let w = &mut self.writing[at];
         w.text.push_str(text);
         // What can go out now: all of it, but a question's block (and what could start its tag) held back.
@@ -2067,7 +2095,7 @@ impl Agent {
         } = self.writing.remove(at);
         let id = Some(id);
         let parent = (!who.is_empty()).then(|| who.clone());
-        if kind == "text" && who.is_empty() && self.acp.questions_in_text {
+        if kind == "text" && who.is_empty() && self.questions_in_text() {
             let (before, block) = crate::questions::split(&text);
             if block.is_some() {
                 self.block = block;
@@ -2641,6 +2669,68 @@ impl Agent {
         )]
     }
 
+    /// Whether its questions come as a block of its text (`questionsInText`): not when the client serves them as the
+    /// harness's own requests (`grok`, GB-8). A manifest keeps both, for a client that does not know the extension.
+    fn questions_in_text(&self) -> bool {
+        self.acp.questions_in_text && !self.grok
+    }
+
+    /// A request of Grok's own: its question, its plan to approve.
+    fn grok_asks(&mut self, method: &str, id: Value, params: Value, out: &mut Vec<Item>) {
+        self.tell(out);
+        let rid = self.rid(&id);
+        let call = params["toolCallId"]
+            .as_str()
+            .map(tools::call_id)
+            .unwrap_or_else(|| rid.clone());
+        if method == grok::QUESTION {
+            let questions = grok::questions(&params);
+            self.asked.insert(
+                rid.clone(),
+                Asked {
+                    id,
+                    method: method.into(),
+                    params,
+                },
+            );
+            out.push(Item::Question {
+                request: rid,
+                call,
+                questions,
+                parent: None,
+            });
+            return;
+        }
+        let todos = grok::plan_todos(&params);
+        if todos.as_array().is_some_and(|t| !t.is_empty()) {
+            let todos = self.todos.set(&todos, false);
+            out.push(Item::Todos { todos });
+        }
+        let plan = grok::plan_text(&params);
+        self.asked.insert(
+            rid.clone(),
+            Asked {
+                id,
+                method: method.into(),
+                params,
+            },
+        );
+        out.push(Item::Permission {
+            request: rid.clone(),
+            call: rid,
+            tool: Some("ExitPlanMode".into()),
+            input: Some(json!({ "plan": plan })),
+            description: None,
+            reason: None,
+            diff: None,
+            can_always: true,
+            parent: None,
+            hunks: None,
+            always_by_harness: false,
+            ends_stream: false,
+        });
+    }
+
     /// A request of Cursor's own (`cursor/*`).
     fn cursor_asks(&mut self, method: &str, id: Value, params: Value, out: &mut Vec<Item>) {
         self.tell(out);
@@ -2719,3 +2809,7 @@ mod tests;
 #[cfg(test)]
 #[path = "auth_tests.rs"]
 mod auth_tests;
+
+#[cfg(test)]
+#[path = "grok_tests.rs"]
+mod grok_tests;

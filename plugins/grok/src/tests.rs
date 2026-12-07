@@ -31,10 +31,10 @@ fn its_manifest_declares_grok_on_the_client_signed_in_by_authenticate() {
     let acp = grok.acp.as_ref().expect("its acp object");
     // `--no-auto-update` is an option of `grok` itself, refused after `agent stdio` (2.0.13).
     assert_eq!(acp.args, ["--no-auto-update", "agent", "stdio"]);
-    assert!(
-        acp.extensions.is_empty(),
-        "the generic client: no extension of Grok's is known yet (GB-7)"
-    );
+    // Grok's own requests served (GB-8): its question a question's card, the end of its mode plan « Plan à approuver ».
+    assert_eq!(acp.extensions, ["grok"]);
+    // Kept beside it: a client that does not know `grok` (escouade-acp before 0.1.9) asks them in its text.
+    assert!(acp.questions_in_text);
     let auth = acp.authenticate.as_ref().expect("it asks to be signed in");
     assert!(auth.wanted());
     assert_eq!(auth.order(), ["xai.api_key", "cached_token"]);

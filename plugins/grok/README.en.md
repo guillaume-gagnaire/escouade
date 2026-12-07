@@ -6,7 +6,7 @@ It is for whoever has a Grok Build account or an xAI API key.
 
 ## What it needs
 
-- Grok Build installed on the machine (tried with a fake `grok` that speaks as 2.0.6 does; the trial on a real account is still to be made), found under the name `grok`.
+- Grok Build installed on the machine (tried on Grok Build 2.0.13, on a real account; the tests go through a fake `grok` set on its real flows), found under the name `grok`.
 - A Grok Build account added in Settings › Accounts and harnesses: a folder signed in by `grok login`, or an xAI API key.
 
 ## What it can do

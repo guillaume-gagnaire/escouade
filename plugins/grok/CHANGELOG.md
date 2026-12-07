@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.3.3
+
+- Grok’s questions (`_x.ai/ask_user_question`) are a question card whose answer goes back to it, and its plan in mode Plan (`_x.ai/exit_plan_mode`) the card « Plan à approuver », approved or sent back with what you said (ESC-92).
+
 ## 2.3.2
 
 - Grok’s Auto turned off (`GROK_AUTO_PERMISSION_MODE=0`; otherwise Grok seeds it from Claude Code’s `permissions.defaultMode` and asks nothing): « Ask » (Demander) is « Agent » asking each write and each command that does more than read; « Accept edits » launches `grok --permission-mode acceptEdits agent stdio` (writes in the repository unasked, the rest asked); Plan on `plan`, Bypass with `--always-approve` as before. Its docs say what each mode does on Grok 2.0.13, and their launch lines are the code’s: `grok --no-auto-update [--sandbox escouade-…] agent stdio` (ESC-95, after ESC-92).
