@@ -54,6 +54,13 @@ describe('the request whole', () => {
     expect(detailOf(request({ tool: 'ExitPlanMode', arg: '' }), plan).plan).toBe('# Plan\n\n1. Test');
   });
 
+  it('a card the core cut for the phone (ESC-99) is never read whole, nor its plan', () => {
+    const cut: ConvItem[] = [{ ...(items[1] as PermissionItem), input: { command: 'echo 0…' }, cut: true } as ConvItem];
+    expect(detailOf(request({ arg: 'echo 0…', cut: true }), cut)).toMatchObject({ text: 'echo 0…', whole: false });
+    const plan: ConvItem[] = [{ ...(cut[0] as PermissionItem), toolName: 'ExitPlanMode', input: { plan: '# Pl…' } }];
+    expect(detailOf(request({ tool: 'ExitPlanMode', arg: '' }), plan).plan).toBeNull();
+  });
+
   it('shows what a tool other than a shell acts on', () => {
     expect(inputText({ toolName: 'Write', input: { file_path: 'src/a.ts', content: 'x' } })).toEqual({
       text: 'src/a.ts\n\nx',

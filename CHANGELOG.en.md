@@ -6,6 +6,7 @@ To write an entry: one or two short sentences, for a human reader. What they can
 
 ## [Unreleased]
 
+- Mobile app: a long conversation finally opens on the phone. It only receives what it shows, the latest messages first, and “Read earlier ones” loads the rest; before, the computer sent it tens of megabytes at once and the connection dropped over and over.
 - Mobile app: the pairing QR code’s text, which carries the phone’s private key, no longer shows in the system’s logs, even in a development build of the app. Calls between the interface and the native side are never logged any more.
 - Grok Build: its questions show as a question card and your answer goes back to it; in Plan mode, its plan shows as the « Plan à approuver » card, which you accept or send back with your note.
 - Phone access: pairing failed at once with beta 11, on Wi-Fi as on 4G. The computer now takes the phone as it is already installed, and the next mobile app names the computer by its own address.

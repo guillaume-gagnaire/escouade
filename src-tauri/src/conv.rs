@@ -143,6 +143,12 @@ impl Conv {
         self.items.clone()
     }
 
+    /// `f` of the items, read in place: a whole conversation is never copied for a part of it (ESC-99).
+    pub fn with_items<R>(&mut self, f: impl FnOnce(&[Value]) -> R) -> R {
+        self.ensure_loaded();
+        f(&self.items)
+    }
+
     pub fn contains(&mut self, id: &str) -> bool {
         self.ensure_loaded();
         self.index.contains_key(id)

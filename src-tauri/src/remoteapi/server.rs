@@ -61,6 +61,10 @@ pub const TEST_TOKEN_VAR: &str = "ESCOUADE_REMOTE_API_TOKEN";
 /// How often the devices' file is looked at, for a device another process revoked (`escouade-server devices`).
 const DEVICES_EVERY: Duration = Duration::from_secs(2);
 
+/// The largest answer a phone is sent (ESC-99): a part of a request's file (`inbox_file`, 4 MB in base64) passes, a
+/// conversation read whole does not (`conversation_page` reads it by pages).
+pub const PHONE_ANSWER: usize = 8 << 20;
+
 /// The port `ESCOUADE_REMOTE_API` gives, in a build of development; never in a release (a variable opens nothing
 /// there, as SEC-13 of the audit asks of the policies).
 pub fn port_asked() -> Option<u16> {
@@ -154,6 +158,27 @@ impl Conn {
 
     fn answer(&self, id: u64, out: Outcome) {
         self.in_flight.fetch_sub(1, Ordering::AcqRel);
+        // A phone reads through its tunnel what it shows (ESC-99): an answer past `PHONE_ANSWER` is refused rather than
+        // queued, where it would fill its queue past its hard bound, close it, and be asked again at the next try.
+        let size = match &out {
+            Ok(InvokeResponseBody::Json(json)) => json.len(),
+            Ok(InvokeResponseBody::Raw(bytes)) => bytes.len(),
+            Err(_) => 0,
+        };
+        if self.scope == super::Scope::Phone && size > PHONE_ANSWER {
+            log::warn!(
+                "remote API: an answer of {size} bytes not sent to the phone « {} » (past {PHONE_ANSWER})",
+                self.device
+            );
+            return self.send(&ToClient::Reply {
+                id,
+                ok: None,
+                error: Some(serde_json::Value::String(format!(
+                    "an answer of {size} bytes, past the {PHONE_ANSWER} a phone reads"
+                ))),
+                code: Some(codes::TOO_LARGE.to_string()),
+            });
+        }
         match out {
             Ok(InvokeResponseBody::Json(json)) => {
                 self.push(Message::text(proto::reply_ok(id, &json)), Lane::Control)
@@ -1809,6 +1834,11 @@ impl RemoteApi {
                 None
             },
         });
+        // Its last connection closed with too much left unread (ESC-99): what waited went with it, never sent again;
+        // the client reads the state again, and asks again what it still wants.
+        if resumed && self.sessions.take_overflow(&conn.session) {
+            conn.send(&ToClient::Resync {});
+        }
         // What the host publishes (a process without a window), pushed as it comes.
         let host_events = core.host.events().map(|mut events| {
             let conn = Arc::downgrade(&conn);
@@ -1920,6 +1950,9 @@ impl RemoteApi {
         self.live.lock().retain(|_, c| !Arc::ptr_eq(c, &conn));
         self.sessions
             .note_seen(&conn.session, core.hub.emitted().max(1));
+        if slow == Some(super::outbox::TOO_MUCH) {
+            self.sessions.note_overflow(&conn.session);
+        }
         self.sessions.leave(&conn.session, Instant::now());
         core.forget_client(&client);
         if let Some(why) = slow {

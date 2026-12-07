@@ -11,7 +11,7 @@
   import { renderMarkdown } from '$shared/lib/markdown';
   import { toolArg, toolIcon, toolLabel } from '$shared/lib/tools';
   import type { Attachment, ConvItem, ToolItem, TurnView } from '$shared/lib/types';
-  import { conversationOf, failText, sendMessage, turnOf } from '../lib/act';
+  import { conversationPage, failText, laid, sendMessage, turnOf } from '../lib/act';
   import { currentThread } from '../lib/feed.svelte';
   import { draftOf, keepDraft } from '../lib/kept';
   import { closeTalk, type Talk } from '../lib/nav.svelte';
@@ -23,8 +23,8 @@
   import StopFold from './StopFold.svelte';
   import TurnFold from './TurnFold.svelte';
 
-  /** The most items shown: the rest is read at the computer. */
-  const SHOWN = 120;
+  /** The items of a page (ESC-99): the last ones read every few seconds, the earlier ones on demand. */
+  const PAGE = 60;
   const EVERY = 2500;
 
   let { talk }: { talk: Talk } = $props();
@@ -45,7 +45,13 @@
     return th.stopped.find((l): l is StoppedLine => l.kind === 'stopped' && l.space.id === talk.space && l.agentId === talk.agent) ?? null;
   });
 
+  /** The items read, oldest first: the last page, and the earlier ones asked for. */
   let items = $state<ConvItem[] | null>(null);
+  /** The index of the first of them among the items of the conversation: those before it are not read. */
+  let start = $state(0);
+  /** A reading under way: the next one waits for it, never two at once (ESC-99). */
+  let reading = false;
+  let readingEarlier = $state(false);
   /** The review of its turn (LR-6), read only; null: nothing written, or a core without it. */
   let turn = $state<TurnView | null>(null);
   let readAt = $state(0);
@@ -59,18 +65,22 @@
 
   const shown = $derived.by(() => {
     const all = (items ?? []).filter((i) => !i.parent && ['user', 'text', 'tool'].includes(i.kind));
-    return { earlier: Math.max(0, all.length - SHOWN), items: all.slice(-SHOWN) };
+    return { earlier: start, items: all };
   });
 
   async function read(scroll = false) {
+    if (reading) return;
+    reading = true;
     try {
-      const got = await conversationOf(talk.space, talk.agent);
+      const page = await conversationPage(talk.space, talk.agent, { limit: PAGE });
+      const got = laid(items, start, page);
       void turnOf(talk.space, talk.agent).then(
         (v) => (turn = v.files.length ? v : null),
         () => {},
       );
-      const grew = !items || got.length !== items.length;
-      items = got;
+      const grew = !items || got.items.length !== items.length;
+      items = got.items;
+      start = got.start;
       readAt = Date.now();
       error = null;
       if (scroll || grew) {
@@ -80,6 +90,23 @@
       }
     } catch (e) {
       if (!items) error = failText(e);
+    } finally {
+      reading = false;
+    }
+  }
+
+  /** The page before the first item read. */
+  async function readEarlier() {
+    if (readingEarlier || !items || start <= 0) return;
+    readingEarlier = true;
+    try {
+      const page = await conversationPage(talk.space, talk.agent, { before: start, limit: PAGE });
+      items = [...page.items, ...items];
+      start = page.start;
+    } catch (e) {
+      said = failText(e);
+    } finally {
+      readingEarlier = false;
     }
   }
 
@@ -148,7 +175,14 @@
     {:else if !shown.items.length}
       <p class="note">{t('mobile.talk.empty')}</p>
     {:else}
-      {#if shown.earlier}<p class="note">{t('mobile.talk.earlier', { count: shown.earlier })}</p>{/if}
+      {#if shown.earlier}
+        <p class="note">
+          {t('mobile.talk.earlier', { count: shown.earlier })}
+          <button type="button" class="more" disabled={readingEarlier || cut} onclick={() => void readEarlier()}>
+            {t('mobile.talk.more')}
+          </button>
+        </p>
+      {/if}
       {#each shown.items as i (i.id)}
         {#if i.kind === 'user'}
           <div class="me">
@@ -314,6 +348,18 @@
   }
   .warn {
     color: var(--wait);
+  }
+  .more {
+    margin-left: 6px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--teal-ink);
+    font: inherit;
+    text-decoration: underline;
+  }
+  .more:disabled {
+    opacity: 0.5;
   }
   .photos {
     display: flex;

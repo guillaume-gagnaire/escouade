@@ -48,9 +48,11 @@ export function contextBefore(items: ConvItem[], id: string): string | null {
 /** The detail of `request`, from what the line carries and, when needed or given, the conversation. */
 export function detailOf(request: PendingRequest | null, items: ConvItem[] | null): Detail {
   const card = items?.find((i): i is PermissionItem => i.kind === 'permission' && i.id === request?.id) ?? null;
-  const plan = request?.tool === 'ExitPlanMode' ? (typeof card?.input?.plan === 'string' ? card.input.plan : null) : null;
+  // A card the core cut for the phone (ESC-99: past its bound) is never one whose command or plan is read whole.
+  const cut = !!(card as { cut?: boolean } | null)?.cut;
+  const plan = request?.tool === 'ExitPlanMode' && !cut ? (typeof card?.input?.plan === 'string' ? card.input.plan : null) : null;
   const context = items && request ? contextBefore(items, request.id) : null;
-  if (card && request?.tool !== 'ExitPlanMode') return { ...inputText(card), whole: true, plan, context };
+  if (card && !cut && request?.tool !== 'ExitPlanMode') return { ...inputText(card), whole: true, plan, context };
   const shell = request?.tool === 'Bash';
   return {
     text: request?.arg ?? '',

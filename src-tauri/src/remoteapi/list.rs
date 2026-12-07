@@ -23,6 +23,7 @@ escouade_command::commands! {
         commands::subscribe,
         commands::offline_state,
         commands::get_conversation,
+        commands::conversation_page,
         commands::search_conversations,
         commands::send_message,
         commands::interrupt,

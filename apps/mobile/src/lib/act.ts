@@ -146,9 +146,39 @@ export function seeAsk(space: SpaceRef, a: WindowAsk): void {
 export const sendMessage = (space: SpaceRef, agent: string, text: string, attachments: Attachment[]): Promise<Outcome> =>
   run(space.id, () => callIn(space.id, 'send_message', { id: agent, text, attachments, files: [] }));
 
-/** An agent's conversation, read whole from its core (held in memory alone, never on the phone's disk: M13). */
-export const conversationOf = (space: string, agent: string): Promise<ConvItem[]> =>
-  callIn<ConvItem[]>(space, 'get_conversation', { id: agent });
+/**
+ * A page of an agent's conversation (ESC-99), as its core lightens it for a phone: what the phone shows alone (messages,
+ * answers, tools without their results, requests), the last ones before `before` (an index among them) or those that
+ * end on the item `until`. Never the whole conversation: an agent's of days is tens of megabytes. Held in memory alone
+ * (M13).
+ */
+export interface ConvPage {
+  items: ConvItem[];
+  /** The index of its first item: those before it are read by `before: start`. */
+  start: number;
+  /** The items shown in all. */
+  total: number;
+}
+
+export const conversationPage = (
+  space: string,
+  agent: string,
+  at: { before?: number; until?: string; limit?: number } = {},
+): Promise<ConvPage> => callIn<ConvPage>(space, 'conversation_page', { id: agent, ...at });
+
+/** The page read now laid over the items read before (from `keptStart`): the earlier ones kept, the last ones replaced. */
+export function laid(
+  kept: ConvItem[] | null,
+  keptStart: number,
+  page: Pick<ConvPage, 'items' | 'start'>,
+): { items: ConvItem[]; start: number } {
+  if (!kept || page.start <= keptStart) return { items: page.items, start: page.start };
+  return { items: [...kept.slice(0, page.start - keptStart), ...page.items], start: keptStart };
+}
+
+/** The items of the conversation that lead to the request `until` (its card, what the agent wrote before it). */
+export const conversationOf = async (space: string, agent: string, until?: string): Promise<ConvItem[]> =>
+  (await conversationPage(space, agent, until ? { until, limit: 30 } : { limit: 30 })).items;
 
 // ---------- the files of a request ----------
 

@@ -5,7 +5,19 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { InboxItem } from '$shared/lib/inbox/views';
 import { windowAsk } from '$shared/test/inbox';
 import { FakeSocket, tick } from '../test/fake-socket';
-import { answerAsk, answerQuestion, answerStop, actOnView, failText, snooze, viewActLocked } from './act';
+import type { ConvItem } from '$shared/lib/types';
+import {
+  answerAsk,
+  answerQuestion,
+  answerStop,
+  actOnView,
+  conversationOf,
+  conversationPage,
+  failText,
+  laid,
+  snooze,
+  viewActLocked,
+} from './act';
 import { useLock } from './lock';
 import { ALL, phone, startSpaces, stopSpaces } from './phone-spaces.svelte';
 import type { StoppedLine } from './thread';
@@ -104,6 +116,36 @@ describe('the phone’s gestures', () => {
       { cmd: 'answer_permission', args: { id: 'a1', requestId: 'req_perm', decision: 'allow', message: null } },
     ]);
     expect(sent(other())).toEqual([]);
+  });
+
+  it('a conversation is read by pages (ESC-99), never whole: the last ones, the earlier ones, those up to a request', async () => {
+    const last = conversationPage('travail', 'a1', { limit: 60 });
+    await reply('conversation_page', { items: [], start: 940, total: 1000 });
+    expect(await last).toEqual({ items: [], start: 940, total: 1000 });
+    const earlier = conversationPage('travail', 'a1', { before: 940, limit: 60 });
+    await reply('conversation_page', { items: [], start: 880, total: 1000 });
+    await earlier;
+    const upTo = conversationOf('travail', 'a1', 'req_perm');
+    await reply('conversation_page', { items: [{ id: 'req_perm', kind: 'permission' }], start: 10, total: 1000 });
+    expect(await upTo).toEqual([{ id: 'req_perm', kind: 'permission' }]);
+    expect(sent().map((c) => [c.cmd, c.args])).toEqual([
+      ['conversation_page', { id: 'a1', limit: 60 }],
+      ['conversation_page', { id: 'a1', before: 940, limit: 60 }],
+      ['conversation_page', { id: 'a1', until: 'req_perm', limit: 30 }],
+    ]);
+    expect(sent().some((c) => c.cmd === 'get_conversation')).toBe(false);
+  });
+
+  it('the last page read again lays over what was read: the earlier pages kept, the last ones replaced', () => {
+    const it = (id: string) => ({ id, kind: 'text', text: id, streaming: false }) as ConvItem;
+    // First reading: the page as it is.
+    expect(laid(null, 0, { items: [it('a'), it('b')], start: 8 })).toEqual({ items: [it('a'), it('b')], start: 8 });
+    // The earlier ones read (from 4), then the last page again, grown: those before 9 kept.
+    const kept = [it('w'), it('x'), it('y'), it('z'), it('a'), it('b')];
+    expect(laid(kept, 4, { items: [it('a2'), it('b'), it('c')], start: 9 })).toEqual({
+      items: [it('w'), it('x'), it('y'), it('z'), it('a'), it('a2'), it('b'), it('c')],
+      start: 4,
+    });
   });
 
   it('the lock cancelled: nothing goes', async () => {

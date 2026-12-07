@@ -19,6 +19,9 @@ use std::time::{Duration, Instant};
 use tokio::sync::Notify;
 use tokio_tungstenite::tungstenite::Message;
 
+/// Why a connection past its hard bound closes (`Outbox::stuck`).
+pub const TOO_MUCH: &str = "too much left unread";
+
 /// What a message is, for what the queue does of it past its bounds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Lane {
@@ -238,7 +241,7 @@ impl Outbox {
     pub fn stuck(&self, now: Instant) -> Option<&'static str> {
         let q = self.q.lock();
         if q.overflow {
-            return Some("too much left unread");
+            return Some(TOO_MUCH);
         }
         if (!q.items.is_empty() || q.sending) && now.duration_since(q.progress) >= self.bounds.stall
         {

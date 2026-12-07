@@ -22,7 +22,7 @@
   const cut = $derived(!space || stateOf(space) !== 'open');
 
   $effect(() => {
-    conversationOf(line.space.id, line.agentId)
+    conversationOf(line.space.id, line.agentId, line.request?.id)
       .then((items) => (fetched = detailOf(line.request, items)))
       .catch(() => {});
   });

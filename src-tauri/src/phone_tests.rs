@@ -1681,3 +1681,241 @@ async fn a_box_that_refuses_the_port_is_said_in_clear_with_what_to_do() {
     // The box's own address on the Internet is not said in the error.
     assert!(!error.contains("100.72.3.9"), "{error}");
 }
+
+// ---------- a big state read by pages (ESC-99) ----------
+
+/// A conversation as an agent leaves it after days of work: its tools' results (some of them images read, in base64),
+/// its thinking, its answers, a permission at its end. `tools` calls, about `tools` × 2.6 KB of log.
+fn long_conversation(tools: usize) -> Vec<Value> {
+    use serde_json::json;
+    let image = "iVBORw0KGgo".repeat(100 << 10 >> 4);
+    let mut items = Vec::new();
+    for n in 0..tools {
+        if n % 10 == 0 {
+            items.push(json!({ "id": format!("u{n}"), "kind": "user", "text": format!("message {n}"), "images": 0,
+                               "ts": n, "queued": false }));
+        }
+        items.push(json!({ "id": format!("h{n}"), "kind": "thinking", "text": "réflexion ".repeat(60), "streaming": false }));
+        let result = if n % 50 == 0 {
+            json!({ "content": [{ "type": "image", "source": { "type": "base64", "media_type": "image/png", "data": image } }] })
+        } else {
+            json!({ "content": "sortie de l'outil, ligne après ligne\n".repeat(60) })
+        };
+        items.push(json!({ "id": format!("t{n}"), "kind": "tool", "name": "Bash", "status": "ok", "ts": n,
+                           "input": { "command": format!("cargo nextest run -p escouade {n}"), "description": "tests" },
+                           "result": result }));
+        items.push(json!({ "id": format!("s{n}"), "kind": "text", "parent": format!("t{n}"), "text": "sous-agent" }));
+        if n % 4 == 0 {
+            items.push(json!({ "id": format!("x{n}"), "kind": "text", "text": "Fait. ".repeat(80), "streaming": false }));
+        }
+    }
+    items.push(
+        json!({ "id": "perm", "kind": "permission", "toolUseId": "perm", "toolName": "Bash",
+                       "input": { "command": "git push origin main" }, "canAlways": false }),
+    );
+    items
+}
+
+/// An agent of the core, its conversation `items` on disk, kept as the app keeps one, without a process.
+fn put_agent(h: &Headless, id: &str, items: &[Value]) {
+    let conversations = h.core.data.conversations();
+    crate::conv::write_log(&conversations, id, items).unwrap();
+    let meta = crate::model::AgentMeta {
+        id: id.into(),
+        project_id: "p-big".into(),
+        name: id.into(),
+        account: crate::accounts::PRINCIPAL.into(),
+        ..Default::default()
+    };
+    let rt = crate::agent::AgentRt::new(meta, &conversations);
+    h.core
+        .agents
+        .write()
+        .insert(id.into(), Arc::new(parking_lot::Mutex::new(rt)));
+}
+
+/// A call through `ws`, its answer's text and value read: the length of what came, the value, the error's code.
+async fn call_sized(
+    ws: &mut Ws,
+    id: u64,
+    cmd: &str,
+    args: Value,
+) -> (usize, Option<Value>, Option<String>) {
+    let Value::Object(args) = args else {
+        panic!("an object")
+    };
+    send(
+        ws,
+        &ToServer::Call {
+            id,
+            cmd: cmd.into(),
+            args,
+            body: None,
+            headers: Default::default(),
+        },
+    )
+    .await;
+    loop {
+        match tokio::time::timeout(Duration::from_secs(60), ws.next()).await {
+            Ok(Some(Ok(Message::Text(t)))) => {
+                if let Ok(ToClient::Reply {
+                    id: got, ok, code, ..
+                }) = serde_json::from_str(&t)
+                {
+                    if got == id {
+                        return (t.len(), ok, code);
+                    }
+                }
+            }
+            Ok(Some(Ok(Message::Close(_)))) | Ok(None) | Ok(Some(Err(_))) => {
+                panic!("closed before the answer to {cmd}")
+            }
+            Ok(Some(Ok(_))) => {}
+            Err(_) => panic!("no answer to {cmd} in 60 s"),
+        }
+    }
+}
+
+/// ESC-99: a phone paired on a core of tens of agents, one of them of a conversation of tens of megabytes (its tools'
+/// results, images among them), reads through its tunnel the glance, then that conversation by pages, each bounded,
+/// down to its start; the whole conversation, asked as the app of before asked it again and again, is refused at once
+/// (`too-large`) and never fills its queue; it is never closed.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_phone_reads_a_big_state_by_pages_through_the_tunnel_and_is_never_closed() {
+    let (h, api, _token) = core("phone-big-state", Listen::Nothing).await;
+    let chef = long_conversation(16_000);
+    let log =
+        std::fs::metadata(h.core.data.conversations().join("chef.jsonl")).map_or(0, |m| m.len());
+    assert_eq!(log, 0);
+    put_agent(&h, "chef", &chef);
+    let log = std::fs::metadata(h.core.data.conversations().join("chef.jsonl"))
+        .unwrap()
+        .len();
+    assert!(log > 40 << 20, "a conversation of {log} bytes only");
+    for n in 0..40 {
+        put_agent(&h, &format!("agent-{n}"), &long_conversation(300));
+    }
+    turn_on(&h).await;
+    let (_payload, _device, token, phone) = paired_by_qr(&h).await;
+    let s = phone.reach(20).await.unwrap();
+    let mut ws = open_raw(s, &proxied_head(&token, &TUNNEL_ADDRESS.to_string()))
+        .await
+        .unwrap();
+    assert!(matches!(hello(&mut ws, "").await, ToClient::Welcome { .. }));
+
+    let (size, glance, code) = call_sized(
+        &mut ws,
+        1,
+        "space_glance",
+        serde_json::json!({ "counts": false }),
+    )
+    .await;
+    assert_eq!(code, None);
+    assert!(glance.is_some());
+    assert!(size < 1 << 20, "a glance of {size} bytes");
+
+    // The app of before: the whole conversation, asked again before its answer came. Refused at once, each.
+    for id in 10..14u64 {
+        send(
+            &mut ws,
+            &ToServer::Call {
+                id,
+                cmd: "get_conversation".into(),
+                args: serde_json::json!({ "id": "chef" })
+                    .as_object()
+                    .unwrap()
+                    .clone(),
+                body: None,
+                headers: Default::default(),
+            },
+        )
+        .await;
+    }
+    let mut refused = 0;
+    while refused < 4 {
+        match next(&mut ws).await.expect("an answer, never a close") {
+            ToClient::Reply { id, code, .. } if (10..14).contains(&id) => {
+                assert_eq!(code.as_deref(), Some(crate::remoteapi::codes::TOO_LARGE));
+                refused += 1;
+            }
+            _ => {}
+        }
+    }
+
+    // The last page, then the earlier ones down to the start, each bounded.
+    let shown = chef
+        .iter()
+        .filter(|i| i["parent"].is_null() && i["kind"] != "thinking")
+        .count();
+    let (size, page, code) = call_sized(
+        &mut ws,
+        20,
+        "conversation_page",
+        serde_json::json!({ "id": "chef" }),
+    )
+    .await;
+    assert_eq!(code, None);
+    let page = page.unwrap();
+    assert!(
+        size <= crate::convpage::PAGE_BYTES + (4 << 10),
+        "a page of {size} bytes"
+    );
+    assert_eq!(page["total"], shown);
+    assert_eq!(
+        page["items"].as_array().unwrap().len(),
+        crate::convpage::PAGE
+    );
+    assert_eq!(
+        page["items"].as_array().unwrap().last().unwrap()["id"],
+        "perm"
+    );
+    let mut before = page["start"].as_u64().unwrap();
+    let mut read = page["items"].as_array().unwrap().len() as u64;
+    let mut id = 21;
+    let mut largest = size;
+    while before > 0 {
+        let (size, page, code) = call_sized(
+            &mut ws,
+            id,
+            "conversation_page",
+            serde_json::json!({ "id": "chef", "before": before, "limit": crate::convpage::MAX_PAGE }),
+        )
+        .await;
+        assert_eq!(code, None);
+        let page = page.unwrap();
+        let items = page["items"].as_array().unwrap();
+        assert!(!items.is_empty());
+        assert!(items
+            .iter()
+            .all(|i| i.get("result").is_none() && i["kind"] != "thinking"));
+        largest = largest.max(size);
+        read += items.len() as u64;
+        before = page["start"].as_u64().unwrap();
+        id += 1;
+    }
+    assert_eq!(read as usize, shown);
+    assert!(
+        largest <= crate::convpage::PAGE_BYTES + (4 << 10),
+        "a page of {largest} bytes"
+    );
+    // The page that ends on the request: the permission whole, what the agent wrote before it.
+    let (_, page, _) = call_sized(
+        &mut ws,
+        id,
+        "conversation_page",
+        serde_json::json!({ "id": "chef", "until": "perm", "limit": 20 }),
+    )
+    .await;
+    let page = page.unwrap();
+    let last = page["items"].as_array().unwrap().last().unwrap().clone();
+    assert_eq!(last["input"]["command"], "git push origin main");
+    assert!(last.get("cut").is_none());
+
+    // Never closed, and never much waiting for it.
+    assert_eq!(api.counts().closed_slow.load(Ordering::Relaxed), 0);
+    assert_eq!(api.clients(), 1);
+    let (_, glance, code) =
+        call_sized(&mut ws, id + 1, "space_glance", serde_json::json!({})).await;
+    assert!(code.is_none() && glance.is_some());
+    h.stop();
+}

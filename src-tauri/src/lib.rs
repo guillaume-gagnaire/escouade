@@ -72,6 +72,7 @@ mod commands;
 #[cfg(test)]
 mod compat22_tests;
 mod conv;
+mod convpage;
 mod convsearch;
 mod copies;
 #[cfg(test)]

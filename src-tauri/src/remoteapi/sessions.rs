@@ -35,6 +35,9 @@ struct Session {
     left: Instant,
     /// The events of the hub emitted when it ended (`Hub::emitted`): those since, its client missed (ESC-538).
     seen: u64,
+    /// Its last connection closed with too much left unread (ESC-99): what waited was let go with it, and the next one
+    /// starts with a re-read of the state (`ToClient::Resync`), never with what waited.
+    overflowed: bool,
 }
 
 #[derive(Default)]
@@ -94,6 +97,7 @@ impl Sessions {
                 live: 1,
                 left: now,
                 seen: 0,
+                overflowed: false,
             },
         );
         (id, false)
@@ -112,6 +116,22 @@ impl Sessions {
         if let Some(s) = self.all.lock().get_mut(id) {
             s.seen = emitted;
         }
+    }
+
+    /// The session's connection closed with too much left unread (ESC-99).
+    pub fn note_overflow(&self, id: &str) {
+        if let Some(s) = self.all.lock().get_mut(id) {
+            s.overflowed = true;
+        }
+    }
+
+    /// Whether the session's last connection closed with too much left unread, said once: its next connection starts
+    /// with a re-read of the state.
+    pub fn take_overflow(&self, id: &str) -> bool {
+        self.all
+            .lock()
+            .get_mut(id)
+            .is_some_and(|s| std::mem::take(&mut s.overflowed))
     }
 
     /// The events emitted since the session's last connection ended, for a client that takes it again: none for a

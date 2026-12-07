@@ -2629,6 +2629,25 @@ pub fn get_conversation(core: CoreState, id: String) -> Res<Vec<Value>> {
     Ok(items)
 }
 
+/// A page of an agent's conversation, as a phone reads it (ESC-99, `convpage`): bounded, lightened, the last items
+/// before `before` (an index among the items shown) or those that end on the item `until`.
+#[tauri::command(async)]
+pub fn conversation_page(
+    core: CoreState,
+    id: String,
+    before: Option<usize>,
+    until: Option<String>,
+    limit: Option<usize>,
+) -> Res<crate::convpage::Page> {
+    core.flush_conv();
+    let h = core.agent(&id).map_err(err)?;
+    let page = h
+        .lock()
+        .conv
+        .with_items(|items| crate::convpage::page(items, before, until.as_deref(), limit));
+    Ok(page)
+}
+
 /// Searches the conversations (Ctrl+K) away from the window's threads: it reads every log.
 #[tauri::command]
 pub async fn search_conversations(

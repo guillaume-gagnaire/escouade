@@ -1594,6 +1594,107 @@ async fn a_client_that_lets_answers_pile_up_unread_is_closed_past_the_hard_bound
     h.stop();
 }
 
+/// ESC-99: the phone closed for too much left unread took its session again every 10 s, and was closed again, 44 times.
+/// The session taken again after such a close sends nothing of what waited: it starts with a re-read of the state
+/// (`Resync`), its answers come at once, and a second resume (closed well) has no re-read.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_session_taken_again_after_too_much_left_unread_starts_with_a_resync_and_never_the_queue()
+{
+    let limits = crate::remoteapi::server::Limits {
+        queue: crate::remoteapi::outbox::Bounds {
+            messages: 64,
+            bytes: 256 << 10,
+            hard_bytes: 3 << 20,
+            stall: Duration::from_secs(60),
+        },
+        ..Default::default()
+    };
+    let (dir, h, api, token) = served_within("remote-resume-overflow", limits).await;
+    let mut setup = Client::connect(&api, &token).await;
+    let p = project(&mut setup, &dir).await;
+    drop(setup);
+    let r = PathBuf::from(p["path"].as_str().unwrap());
+    std::fs::write(r.join("big.bin"), vec![7u8; 2 << 20]).unwrap();
+    let (mut c, welcome) = Client::hello_in(&api, &token, None).await;
+    let ToClient::Welcome { session, .. } = welcome else {
+        panic!("{welcome:?}")
+    };
+    // Asked again and again, never read: past 3 MB waiting, it is closed.
+    for id in 0..64u64 {
+        c.send(&ToServer::Call {
+            id: 50_000 + id,
+            cmd: "fs_read_bytes".into(),
+            args: json!({"projectId": p["id"], "path": "big.bin"})
+                .as_object()
+                .unwrap()
+                .clone(),
+            body: None,
+            headers: Default::default(),
+        })
+        .await;
+    }
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(60);
+    while api
+        .counts()
+        .closed_slow
+        .load(std::sync::atomic::Ordering::Relaxed)
+        == 0
+    {
+        assert!(tokio::time::Instant::now() < deadline, "never closed");
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    drop(c);
+    // The session taken again: welcome, resumed, then a re-read; none of the answers that waited, and a call answered.
+    let (mut again, welcome) = Client::hello_in(&api, &token, Some(&session)).await;
+    assert!(
+        matches!(&welcome, ToClient::Welcome { session: s, resumed: true, .. } if *s == session),
+        "{welcome:?}"
+    );
+    let first = again.recv().await.expect("a message after the welcome");
+    assert_eq!(parse(&first), Some(ToClient::Resync {}), "{first:?}");
+    let glance = again.call("space_glance", json!({})).await;
+    assert!(
+        matches!(glance, ToClient::Reply { error: None, .. }),
+        "{glance:?}"
+    );
+    for m in &again.seen {
+        assert!(
+            !matches!(m, Message::Binary(_)),
+            "an answer that waited was sent again"
+        );
+    }
+    let peak_now = api
+        .counts()
+        .closed_slow
+        .load(std::sync::atomic::Ordering::Relaxed);
+    assert_eq!(peak_now, 1, "the session taken again was closed too");
+    drop(again);
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(30);
+    while api.clients() > 0 {
+        assert!(tokio::time::Instant::now() < deadline, "still connected");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    // Closed well this time: the next resume has nothing to re-read.
+    let (mut third, welcome) = Client::hello_in(&api, &token, Some(&session)).await;
+    assert!(
+        matches!(welcome, ToClient::Welcome { resumed: true, .. }),
+        "{welcome:?}"
+    );
+    let pong = third.call("space_glance", json!({})).await;
+    assert!(
+        matches!(pong, ToClient::Reply { error: None, .. }),
+        "{pong:?}"
+    );
+    assert!(
+        !third
+            .seen
+            .iter()
+            .any(|m| parse(m) == Some(ToClient::Resync {})),
+        "a resync after a close that went well"
+    );
+    h.stop();
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn the_connections_of_a_device_and_in_all_are_bounded() {
     let limits = crate::remoteapi::server::Limits {
@@ -2234,6 +2335,7 @@ const PHONE_COMMANDS: &[&str] = &[
     "car_voice_open",
     "clone_jobs",
     "clone_start",
+    "conversation_page",
     "crash_resume",
     "device_car_state",
     "dismiss_crash",

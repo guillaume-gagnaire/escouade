@@ -53,7 +53,7 @@
   $effect(() => {
     let live = true;
     const r = line.request;
-    conversationOf(line.space.id, line.agentId)
+    conversationOf(line.space.id, line.agentId, r?.id)
       .then((items) => live && (fetched = detailOf(r, items)))
       .catch(() => {});
     return () => (live = false);
