@@ -1,9 +1,9 @@
 ---
-number: null
+number: 422
 id: "reseau-prive-rp-8-l-essai-de-bout-en-bou"
 title: "Réseau privé, RP-8 : l'essai de bout en bout contre un faux réseau local, et un mot de passe dans l'adresse de la porte"
 date: "2026-12-03"
-state: "proposed"
+state: "accepted"
 origin: "ticket"
 origin_ref: "ESC-605"
 pages: ["a-distance/atteindre-un-reseau-prive"]
@@ -12,8 +12,8 @@ documents: ["docs/PRIVATE-NETWORK.md"]
 supersedes: []
 superseded_by: null
 changes: [{"page":"a-distance/atteindre-un-reseau-prive","added":64,"removed":5}]
-accepted_at: ""
-accepted_by: ""
+accepted_at: "2026-12-07T08:29:29+01:00"
+accepted_by: "Guillaume Gagnaire"
 ---
 
 ## Contexte
