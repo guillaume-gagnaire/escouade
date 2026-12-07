@@ -227,6 +227,11 @@ No visible change since the previous version.
 - An agent that reads a GitHub pull request now gets all of it: its description, its commits, its files and its discussion threads with their answers and their state. It is the first stone of the pull request view in Escouade.
 - Security: seven low findings of the 2.2.0 audit fixed. A harness’s plugin no longer writes through a link out of the agent’s folder nor a script beside its settings, a harness can no longer stop the app with an absurd message length, a plugin’s output is capped at its memory per turn, the tests’ variables are no longer read by the published app, the local servers cut a silent connection sooner, and the window and the website have stricter security policies.
 
+## [2.2.25] — 2026-12-07
+
+- Removing a Claude Code account can also send its folder to the Trash and remove its sign-in from the keychain (ticked by default): no more forgotten folders on the disk. The machine’s account is never touched. Thanks to @OshOEz (#69).
+- Security: serde_json 1.0.157 fixes two flaws published on December 7 (RUSTSEC-2026-0649, RUSTSEC-2026-0650): a malicious JSON could go through unchecked, or overflow the stack while being read.
+
 ## [2.2.24] — 2026-12-05
 
 - Security: plugins run on wasmtime 50.0.4, which fixes the advisories published on December 4 (RUSTSEC-2026-0633 to 0642: memory, compiler, Spectre, stack); their precompiled modules are made again once after the update.
