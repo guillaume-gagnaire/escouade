@@ -1,0 +1,5 @@
+# Commits que git blame saute : du reformatage seul.
+# En local : git config blame.ignoreRevsFile .git-blame-ignore-revs
+
+# Prettier 3.10.1 et prettier-plugin-svelte 4.2.0 sur tout le dépôt (ESC-48)
+2b5bb79c633cb100f3c313485ce457663ff7ed82
