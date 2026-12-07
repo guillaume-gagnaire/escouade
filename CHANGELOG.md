@@ -4,7 +4,7 @@ Les changements visibles d'Escouade, version par version. Les notes de la mise �
 
 Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. Ce qu'il voit ou peut faire de nouveau, et pourquoi c'est utile ; le détail (cas limites, réglages, noms de fichiers, outils, numéros de ticket) va dans la documentation, pas ici. Chaque entrée a sa traduction anglaise dans CHANGELOG.en.md, sous la même version et le même titre (`## [Unreleased]` pour `## [Non publié]`) : un test de la CI refuse une version sans elle.
 
-## [Non publié]
+## [2.2.25] — 2026-12-07
 
 - Supprimer un compte Claude Code peut aussi envoyer son dossier à la Corbeille et retirer sa connexion du Trousseau (case cochée par défaut) : plus de dossiers oubliés sur le disque. Le compte de la machine n’est jamais touché. Merci à @OshOEz (#69).
 - Sécurité : serde_json 1.0.157 corrige deux failles publiées le 7 décembre (RUSTSEC-2026-0649, RUSTSEC-2026-0650) : un JSON malveillant pouvait passer sans être vérifié, ou faire déborder la pile au moment d’être lu.
