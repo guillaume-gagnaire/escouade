@@ -1,9 +1,9 @@
 ---
-number: null
+number: 426
 id: "le-serveur-s-administre-depuis-un-poste-a"
 title: "Le serveur s'administre depuis un poste appairé : plus de terminal après l'installation, chaque geste confirmé et journalisé"
 date: "2026-12-03"
-state: "proposed"
+state: "accepted"
 origin: "ticket"
 origin_ref: "ESC-1"
 pages: ["a-distance/mode-serveur","a-distance/api-distante"]
@@ -12,8 +12,8 @@ documents: []
 supersedes: []
 superseded_by: null
 changes: [{"page":"a-distance/mode-serveur","added":30,"removed":4}]
-accepted_at: ""
-accepted_by: ""
+accepted_at: "2026-12-07T08:34:07+01:00"
+accepted_by: "Guillaume Gagnaire"
 ---
 
 ## Contexte
