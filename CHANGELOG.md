@@ -7,6 +7,7 @@ Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. 
 ## [Non publié]
 
 - Supprimer un compte Claude Code peut aussi envoyer son dossier à la Corbeille et retirer sa connexion du Trousseau (case cochée par défaut) : plus de dossiers oubliés sur le disque. Le compte de la machine n’est jamais touché. Merci à @OshOEz (#69).
+- Sécurité : serde_json 1.0.157 corrige deux failles publiées le 7 décembre (RUSTSEC-2026-0649, RUSTSEC-2026-0650) : un JSON malveillant pouvait passer sans être vérifié, ou faire déborder la pile au moment d’être lu.
 
 ## [2.2.24] — 2026-12-05
 
