@@ -1,9 +1,9 @@
 ---
-number: null
+number: 423
 id: "cloisonnement-windows-wb-6-l-interface"
 title: "Cloisonnement Windows, WB-6 : « Barrière » dit d'après le cœur, la règle posée dès l'allumage de « Projet privé », les refus dits avec leur geste"
 date: "2026-12-05"
-state: "proposed"
+state: "accepted"
 origin: "ticket"
 origin_ref: "ESC-716"
 pages: ["projets/cloisonnement-windows","projets/projets-prives","fenetre/reglages"]
@@ -12,8 +12,8 @@ documents: []
 supersedes: []
 superseded_by: null
 changes: []
-accepted_at: ""
-accepted_by: ""
+accepted_at: "2026-12-07T08:29:30+01:00"
+accepted_by: "Guillaume Gagnaire"
 ---
 
 ## Contexte
