@@ -1,9 +1,9 @@
 ---
-number: null
+number: 420
 id: "dans-le-navigateur-un-fichier-d-un-agent"
 title: "Dans le navigateur, un fichier d’un agent se télécharge et ne s’ouvre jamais ; ce qui manque se dit"
 date: "2026-12-03"
-state: "proposed"
+state: "accepted"
 origin: "ticket"
 origin_ref: "ESC-714"
 pages: ["a-distance/ce-qui-change-de-machine","a-distance/mode-serveur"]
@@ -12,8 +12,8 @@ documents: ["docs/BROWSER-CLIENT-STUDY.md"]
 supersedes: []
 superseded_by: null
 changes: [{"page":"a-distance/ce-qui-change-de-machine","added":37,"removed":3},{"page":"a-distance/mode-serveur","added":2,"removed":2}]
-accepted_at: ""
-accepted_by: ""
+accepted_at: "2026-12-07T08:29:27+01:00"
+accepted_by: "Guillaume Gagnaire"
 ---
 
 ## Contexte

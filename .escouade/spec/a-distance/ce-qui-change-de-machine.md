@@ -3,7 +3,7 @@ title: "Ce qui change de machine"
 subject: "a-distance"
 sources: ["docs/REMOTE.md, « Ce qui change de machine », « Ce qui change de machine, MS-4 (ESC-538) », « Le client navigateur, BC-3 (ESC-714) »","docs/BROWSER-CLIENT-STUDY.md, § 6 et § 8","src/lib/poste/ (browser.ts, received.ts, alerts.ts, tunnel.svelte.ts), src/components/browser/","docs/SERVER-UX.md, § 4, § 7 (S12, S13), § 9, § 10","design/server-2-3/ (captures x-fichier, x-compte, x-notifs, *-projet)","src-tauri/src/serverfolders.rs, src-tauri/src/servers/received.rs, src-tauri/src/servers/mod.rs (relay)","src/lib/server-moves.svelte.ts, src/lib/server-browse.ts, src/components/servers/","Revue de sécurité de la 2.3 (ESC-624), constat SR1-06 (rapport privé, hors du dépôt)"]
 tickets: ["ESC-538","ESC-629","ESC-651","ESC-714","ESC-719","ESC-725"]
-decisions: [217,284,299,309,"dans-le-navigateur-un-fichier-d-un-agent","le-client-navigateur-a-sa-page-de-spec-e"]
+decisions: [217,284,299,309,420,"le-client-navigateur-a-sa-page-de-spec-e"]
 compared: "2026-12-05T03:48:11+01:00"
 ---
 
