@@ -1,9 +1,9 @@
 ---
-number: null
+number: 429
 id: "cloisonnement-windows-proprietaire-administrateurs"
 title: "Cloisonnement Windows : un projet du groupe Administrateurs est accepté quand ce groupe est actif et que la règle reste retirable ; sinon « Prendre la propriété »"
 date: "2026-12-06"
-state: "proposed"
+state: "accepted"
 origin: "ticket"
 origin_ref: "ESC-82"
 pages: ["projets/cloisonnement-windows"]
@@ -12,8 +12,8 @@ documents: []
 supersedes: []
 superseded_by: null
 changes: []
-accepted_at: ""
-accepted_by: ""
+accepted_at: "2026-12-07T08:46:21+01:00"
+accepted_by: "Guillaume Gagnaire"
 ---
 
 ## Contexte
