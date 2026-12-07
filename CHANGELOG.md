@@ -6,6 +6,7 @@ Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. 
 
 ## [Non publié]
 
+- Grok Build : à la fin d’un tour, le remplissage du contexte de l’agent et la température de son cache sont ceux de ce tour, plus ceux du tour d’avant.
 - Premier lancement : la réponse de ton premier agent se lit de nouveau en direct dans le cadre. Son travail en cours y reste ouvert, alors qu’il est replié par défaut dans les conversations.
 
 ## [2.3.0-beta.12] — 2026-12-07

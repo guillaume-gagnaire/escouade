@@ -927,7 +927,7 @@ fn the_context_of_an_agent_is_what_acp_tells_of_its_model_and_its_turns() {
     assert_eq!(contexts(&items), [(Some(19_193), Some(256_000))]);
     // The cache inside its input (`totalTokens` = input + output): apart, as Escouade counts it.
     assert!(
-        matches!(&items[0], Item::Turn { usage, .. } if *usage == TurnUsage { input: 16_533, output: 100, cache: 2_560, cost: 0.0 }),
+        matches!(&items[1], Item::Turn { usage, .. } if *usage == TurnUsage { input: 16_533, output: 100, cache: 2_560, cost: 0.0 }),
         "{items:?}"
     );
     // A turn of several calls: its last call (`turn_usage`) says the context, not the turn's sum.
@@ -963,6 +963,98 @@ fn the_context_of_an_agent_is_what_acp_tells_of_its_model_and_its_turns() {
     let mut items = Vec::new();
     told.frames(&[], &mut items);
     assert_eq!(contexts(&items), [(Some(21_500), Some(256_000))]);
+}
+
+/// The end of a turn goes alone to the agent, and the core acts on it at once (the temperature of its cache saved with
+/// its context, the agent shown and saved, the overseer's measure): what its context holds is told before it, never in
+/// the frame after (ESC-100: 0 read at the end of the first turn under Linux).
+#[test]
+fn the_context_of_a_turn_is_told_before_its_end() {
+    use escouade_plugin_protocol::engine::{Item, TurnUsage};
+    let mut told = context::Told::default();
+    let mut items = Vec::new();
+    told.frames(&recorded("init-session.jsonl"), &mut items);
+    let session = "b19d2939-94f3-482d-8def-87bcfeb49ca6";
+    let turn = || Item::Turn {
+        interrupted: false,
+        limited: None,
+        usage: TurnUsage::default(),
+        error: None,
+        entry: None,
+    };
+    let text = || Item::Text {
+        text: "Grok a reçu : bonjour".into(),
+        parent: None,
+        id: None,
+    };
+    // Its usage and its answer in one batch, the client's items ending with the turn's end.
+    let mut items = vec![text(), turn()];
+    told.frames(
+        &[
+            json!({ "jsonrpc": "2.0", "method": "_x.ai/session_notification",
+                "params": { "sessionId": session, "update": { "sessionUpdate": "turn_completed", "stop_reason": "end_turn",
+                    "usage": { "totalTokens": 1_380, "inputTokens": 1_300, "outputTokens": 80 } } } })
+            .to_string(),
+            json!({ "jsonrpc": "2.0", "id": 4, "result": { "stopReason": "end_turn", "_meta": { "totalTokens": 1_380 } } })
+                .to_string(),
+        ],
+        &mut items,
+    );
+    assert!(
+        matches!(
+            items.as_slice(),
+            [
+                Item::Text { .. },
+                Item::Context {
+                    tokens: Some(1_380),
+                    window: Some(256_000)
+                },
+                Item::Turn { .. }
+            ]
+        ),
+        "{items:?}"
+    );
+    // The answer alone, its context grown: told before the turn's end too.
+    let mut items = vec![turn()];
+    told.frames(
+        &[json!({ "jsonrpc": "2.0", "id": 5, "result": { "stopReason": "end_turn", "_meta": { "totalTokens": 2_500 } } })
+            .to_string()],
+        &mut items,
+    );
+    assert!(
+        matches!(
+            items.as_slice(),
+            [
+                Item::Context {
+                    tokens: Some(2_500),
+                    ..
+                },
+                Item::Turn { .. }
+            ]
+        ),
+        "{items:?}"
+    );
+    // No turn's end: after the client's items, as before.
+    let mut items = vec![text()];
+    told.frames(
+        &[json!({ "jsonrpc": "2.0", "method": "_x.ai/session_notification",
+            "params": { "sessionId": session, "update": { "sessionUpdate": "turn_usage", "usage": { "totalTokens": 3_000 } } } })
+        .to_string()],
+        &mut items,
+    );
+    assert!(
+        matches!(
+            items.as_slice(),
+            [
+                Item::Text { .. },
+                Item::Context {
+                    tokens: Some(3_000),
+                    ..
+                }
+            ]
+        ),
+        "{items:?}"
+    );
 }
 
 #[test]

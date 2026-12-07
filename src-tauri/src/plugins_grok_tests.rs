@@ -912,13 +912,18 @@ async fn the_context_of_a_grok_agent_is_what_acp_tells() {
         a.rt.context_window, 256_000,
         "totalContextTokens of grok-4.7"
     );
+    // Told before the end of the turn, which the core acts on at once (ESC-100): its context is the turn's when it ends,
+    // and so is the one its cache's temperature keeps.
     assert_eq!(a.rt.context_tokens, first, "{metas:?}");
+    let heat = |a: &Driven| a.rt.meta.heat.as_ref().map(|h| h.context);
+    assert_eq!(heat(&a), Some(first));
     // A second turn: its context grew as Grok said.
     let end = a.turn("encore").await;
     assert!(finished(&end, "Grok a reçu : encore"), "{end:?}");
     let second = told(&a).last().unwrap()["totalTokens"].as_u64().unwrap();
     assert!(second > first);
     assert_eq!(a.rt.context_tokens, second);
+    assert_eq!(heat(&a), Some(second));
     assert_eq!(a.rt.context_window, 256_000);
     // A turn its quota refuses tells no tokens: its context stays what it was.
     let _ = a.turn("quota").await;

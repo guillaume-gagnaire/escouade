@@ -1,6 +1,6 @@
 [package]
 name = "escouade-plugin-grok"
-version = "2.3.3"
+version = "2.3.4"
 description = "Le plugin Grok Build d'Escouade : le CLI grok comme harness, par ACP"
 authors = ["Guillaume Gagnaire"]
 license = "GPL-3.0-or-later"

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.3.4
+
+- An agent’s context is told before the end of its turn, not just after it: the turn that ends no longer shows, saves and keeps in its cache’s temperature the context of the turn before (ESC-100).
+
 ## 2.3.3
 
 - Grok’s questions (`_x.ai/ask_user_question`) are a question card whose answer goes back to it, and its plan in mode Plan (`_x.ai/exit_plan_mode`) the card « Plan à approuver », approved or sent back with what you said (ESC-92).

@@ -175,7 +175,7 @@ impl Told {
     }
 
     /// What a batch of frames tells, read before the client: the items the client made, with the usage of a turn it
-    /// ended with none, then what the context holds when it changed.
+    /// ended with none, and what the context holds when it changed, before the end of the turn when there is one.
     pub fn frames(&mut self, frames: &[String], items: &mut Vec<Item>) {
         let mut tokens = None;
         let mut spent = None;
@@ -199,10 +199,19 @@ impl Told {
         let now = (tokens.or(self.last.0), self.window().or(self.last.1));
         if now != self.last && now != (None, None) {
             self.last = now;
-            items.push(Item::Context {
-                tokens: now.0,
-                window: now.1,
-            });
+            // Before the end of a turn, which goes alone to the agent and which the core acts on at once (its cache's
+            // temperature, the agent saved and shown): its context then is already the turn's (ESC-100).
+            let at = items
+                .iter()
+                .position(|i| matches!(i, Item::Turn { .. } | Item::Result { .. }))
+                .unwrap_or(items.len());
+            items.insert(
+                at,
+                Item::Context {
+                    tokens: now.0,
+                    window: now.1,
+                },
+            );
         }
     }
 }

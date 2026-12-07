@@ -6,6 +6,7 @@ To write an entry: one or two short sentences, for a human reader. What they can
 
 ## [Unreleased]
 
+- Grok Build: when a turn ends, the agent’s context fill and its cache’s temperature are those of that turn, no longer those of the turn before.
 - First launch: your first agent’s answer shows live in the frame again. Its work under way stays open there, while it is folded by default in conversations.
 
 ## [2.3.0-beta.12] — 2026-12-07
