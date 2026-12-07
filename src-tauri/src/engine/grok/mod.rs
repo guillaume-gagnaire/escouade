@@ -12,7 +12,9 @@
 //!   `KeyUse::Chosen`): missing or malformed, said in the app's language.
 //! - **Its models**: what ACP tells at the start of a session (`configOptions`), else `grok models` by its plugin
 //!   (`account/read` of `models`).
-//! - **Its usage**: no gauge is read (nothing a machine reads tells it), a link to `grok.com/dashboard/usage`.
+//! - **Its usage** (GB-9): its plan's usage limit, by `grok usage --json` (its plugin's `account/read` of `quota`): the
+//!   share used and its reset, a gauge of the month (`QuotaKind::Credits`) in the place of the link to grok.com; an
+//!   account signed in nowhere is not asked. What its agents' context holds is what ACP tells (its plugin, `context`).
 
 pub(crate) mod terminal;
 
@@ -35,9 +37,6 @@ pub(crate) const KEY_PREFIX: &str = "xai-";
 
 /// Where an xAI key is made.
 pub(crate) const KEY_PAGE: &str = "console.x.ai";
-
-/// Where the usage of an account is seen: nothing a machine reads tells it (§3.4).
-pub(crate) const USAGE_PAGE: &str = "https://grok.com/dashboard/usage";
 
 /// The arguments of « Se connecter… » on a computer (the browser), and on a server (a code to type elsewhere).
 pub(crate) const LOGIN: &[&str] = &["login"];
@@ -68,6 +67,22 @@ pub(crate) const STORE: Store = Store {
 /// The sign-in its account's folder `dir` keeps (`grok login`), looked for, never read.
 pub(crate) fn sign_in_file(dir: &Path) -> PathBuf {
     dir.join(SIGN_IN_FILE)
+}
+
+/// Whether a reading of the quota of the account of folder `dir`, its processes given `env`, may be asked of `grok usage`:
+/// its key given, or its sign-in kept there (looked for, never read); the app's key for the machine's.
+pub(crate) fn signed_in_for_quota(dir: &Path, env: &[(String, String)]) -> bool {
+    let key = env
+        .iter()
+        .find(|(k, _)| k == KEY_VAR)
+        .map(|(_, v)| v.as_str());
+    let app_key = || !cfg!(test) && std::env::var_os(KEY_VAR).is_some_and(|v| !v.is_empty());
+    match key {
+        Some(k) if !k.is_empty() => true,
+        // The key of the app's emptied for this account: its sign-in alone.
+        Some(_) => sign_in_file(dir).is_file(),
+        None => sign_in_file(dir).is_file() || app_key(),
+    }
 }
 
 /// What the processes of `account` get besides its folder (`launch_env`): its key for one that goes by it; for the

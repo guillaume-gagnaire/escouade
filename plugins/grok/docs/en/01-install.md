@@ -39,4 +39,4 @@ At launch, Escouade tells `grok` how to sign in (`authenticate`): by the key for
 - **The API key** of an account is kept in the system’s keychain, and given to its agents by `XAI_API_KEY`: never in a file nor on a command line. The plugin never sees it; it only knows that the account goes by a key.
 - **The sign-in of a folder** stays `grok`’s (`auth.json` of its `GROK_HOME`). Escouade does not read it.
 
-Grok tells its usage to no machine: the account’s card has no gauge, but a button **Usage on grok.com** that opens grok.com/dashboard/usage (a subscription’s as an API key’s).
+The account’s card has a gauge of the month: the share of its plan’s limit already used and its reset, read by `grok usage --json` in the account’s folder (Grok’s background service gives it; on its first start, it may take a while). An account signed in nowhere is not read.

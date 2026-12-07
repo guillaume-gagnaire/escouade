@@ -481,7 +481,7 @@ describe('AccountsTab', () => {
     expect(within(main).queryByRole('button', { name: /Se connecter|Se reconnecter|Changer la clé/ })).not.toBeInTheDocument();
   });
 
-  it('links a Grok Build account to its usage on grok.com, signs one in again in its folder and gives another its key (GB-4)', async () => {
+  it('gauges a Grok Build account by its plan’s usage limit, signs one in again in its folder and gives another its key (GB-4, GB-9)', async () => {
     const MAIN: Account = { id: 'principal-grok', name: 'Principal', engine: 'grok', configDir: '', claudePath: '', active: true };
     const PERSO: Account = {
       id: 'grok-perso',
@@ -495,6 +495,14 @@ describe('AccountsTab', () => {
     const NEUF: Account = { ...PERSO, id: 'grok-neuf', name: 'Neuf', configDir: '/home/ada/grok/neuf' };
     app.engines = [CLAUDE_ENGINE, GROK_ENGINE];
     app.settings = { ...SETTINGS, accounts: [PRINCIPAL, MAIN, PERSO, CLE, NEUF] };
+    // What `grok usage --json` told of its folder's account (GB-9): half its plan's limit used, reset in four days.
+    app.usage = {
+      ...app.usage,
+      accounts: [
+        usageOf('principal'),
+        usageOf('grok-perso', { engine: 'grok', meters: [{ minutes: null, pct: 51, resetsAt: app.now + 4 * 86_400_000 }] }),
+      ],
+    };
     opened.length = 0;
     backend({
       account_status: (a: { id: string }) =>
@@ -512,30 +520,31 @@ describe('AccountsTab', () => {
     // Every account's status read first.
     const neuf = screen.getAllByRole('listitem', { name: 'Neuf' })[0];
     const signIn = await within(neuf).findByRole('button', { name: 'Se connecter…' });
-    // Its key: its end shown, no gauge, its usage on grok.com.
+    // Its key: its end shown, no budget, its gauge not read yet; no link to grok.com any more.
     const cle = screen.getAllByRole('listitem', { name: 'Clé' })[0];
     expect(await within(cle).findByText('Connecté · clé …wxyz')).toBeInTheDocument();
     expect(within(cle).queryByRole('textbox', { name: 'Budget par jour ($)' })).not.toBeInTheDocument();
-    expect(within(cle).queryByRole('meter')).not.toBeInTheDocument();
-    const usage = within(cle).getByRole('button', { name: 'Usage sur grok.com' });
-    expect(usage.dataset.tip).toMatch(
-      /^Grok Build ne donne pas son usage à Escouade : grok\.com le montre, celui d’un abonnement comme celui d’une clé d’API\./,
-    );
-    await userEvent.click(usage);
-    await waitFor(() => expect(opened).toEqual(['https://grok.com/dashboard/usage']));
+    expect(within(cle).getByRole('meter', { name: 'Crédits du mois' })).toHaveAttribute('aria-valuenow', '0');
+    expect(screen.queryByRole('button', { name: 'Usage sur grok.com' })).not.toBeInTheDocument();
     await userEvent.click(within(cle).getByRole('button', { name: 'Changer la clé…' }));
     expect(app.modal).toEqual({ kind: 'account', accountId: 'grok-cle' });
     // Signed in by grok login in its folder (its GROK_HOME): signed in again there.
     const perso = screen.getAllByRole('listitem', { name: 'Perso' })[0];
     expect(await within(perso).findByText('Connecté')).toBeInTheDocument();
     expect(within(perso).queryByRole('button', { name: 'Changer la clé…' })).not.toBeInTheDocument();
+    // Its gauge: the share of its plan's limit used, and its reset.
+    const gauge = within(perso).getByRole('meter', { name: 'Crédits du mois' });
+    expect(gauge).toHaveAttribute('aria-valuenow', '51');
+    expect(gauge.getAttribute('aria-valuetext')).toMatch(/^51 % · remise à zéro/);
     await userEvent.click(within(perso).getByRole('button', { name: 'Se reconnecter…' }));
     expect(app.modal).toEqual({ kind: 'account', accountId: 'grok-perso' });
     // One not signed in yet: « Se connecter… ».
     await userEvent.click(signIn);
     expect(app.modal).toEqual({ kind: 'account', accountId: 'grok-neuf' });
-    // The machine's (~/.grok), its usage on grok.com too.
-    const main = screen.getAllByRole('listitem', { name: 'Principal' }).find((l) => within(l).queryByText('Usage sur grok.com'));
+    // The machine's (~/.grok), a gauge too.
+    const main = screen
+      .getAllByRole('listitem', { name: 'Principal' })
+      .find((l) => within(l).queryByRole('meter', { name: 'Crédits du mois' }));
     expect(main).toBeDefined();
   });
 

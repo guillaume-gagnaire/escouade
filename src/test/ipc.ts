@@ -606,6 +606,7 @@ export const GEMINI_ENGINE: EngineDecl = {
   },
 };
 
+/** Grok Build as it declares itself: its interface in a terminal, its plan's usage limit read by `grok usage --json` (GB-9), a gauge of the month. */
 export const GROK_ENGINE: EngineDecl = {
   ...BARE_ENGINE,
   id: 'grok',
@@ -613,7 +614,8 @@ export const GROK_ENGINE: EngineDecl = {
   caps: {
     ...BARE_ENGINE.caps,
     terminalView: true,
-    usagePage: 'https://grok.com/dashboard/usage',
+    quota: 'credits',
+    quotaWindows: [],
     accountsByKey: false,
   },
 };

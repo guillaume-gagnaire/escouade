@@ -39,4 +39,4 @@ Au lancement, Escouade dit à `grok` comment se connecter (`authenticate`) : par
 - **La clé d’API** d’un compte est gardée dans le trousseau du système, et donnée à ses agents par `XAI_API_KEY` : jamais dans un fichier ni sur une ligne de commande. Le plugin ne la voit jamais ; il sait seulement que le compte passe par une clé.
 - **La connexion d’un dossier** reste celle de `grok` (`auth.json` de son `GROK_HOME`). Escouade ne la lit pas.
 
-Grok ne dit pas son usage à une machine : la fiche du compte n’a pas de jauge, mais un bouton **Usage sur grok.com** qui ouvre grok.com/dashboard/usage (celui d’un abonnement comme celui d’une clé d’API).
+La fiche du compte a une jauge du mois : la part de la limite de son forfait déjà utilisée et sa remise à zéro, lues par `grok usage --json` dans le dossier du compte (le service d’arrière-plan de Grok la donne ; au premier lancement, elle peut tarder). Un compte qui n’est connecté nulle part n’est pas lu.

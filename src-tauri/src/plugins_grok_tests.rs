@@ -583,3 +583,132 @@ async fn a_fenced_grok_agent_does_not_start_on_windows_and_says_why() {
     assert!(!dir.join("compte").join("sandbox.toml").exists());
     rt.shutdown();
 }
+
+/// The gauge of an account of Grok Build (GB-9): its plan's usage limit, by `grok usage --json` in its `GROK_HOME`
+/// (its plugin's `account/read` of `quota`), the share used and when it resets, as one meter of the month; one signed in
+/// nowhere is not asked; a reading that tells no share fails, the last values standing.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_gauge_of_a_grok_account_is_what_grok_usage_json_tells() {
+    use crate::model::QuotaMeter;
+    use crate::usage::Reading;
+    let (rt, engine) = grok("esc93-grok-quota");
+    assert_eq!(
+        engine.caps().quota,
+        crate::engine::registry::QuotaKind::Credits
+    );
+    assert_eq!(engine.caps().usage_page, None, "no more link to grok.com");
+    let dir = bench_dir("esc93-grok-quota-run");
+    let log = dir.join("fake-grok.jsonl");
+    let _ = std::fs::remove_file(&log);
+    let with_log = |env: &[(String, String)]| {
+        let mut env = env.to_vec();
+        env.push(("FAKE_GROK_LOG".into(), log.to_string_lossy().into_owned()));
+        env
+    };
+
+    // Signed in nowhere: no process asked.
+    let nobody = dir.join("personne");
+    std::fs::create_dir_all(&nobody).unwrap();
+    let env = with_log(&[("GROK_HOME".into(), nobody.to_string_lossy().into_owned())]);
+    let read = engine.read_quota(fake_grok(), env, &nobody).await.unwrap();
+    assert_eq!(read, Some(Reading::NotSignedIn));
+    assert!(!log.exists(), "grok not started");
+
+    // Signed in: what a Free account showed on 2.0.13, half used, reset on 2027-01-02 08:58:16 UTC.
+    let (home, env) = account_env(engine, &dir);
+    let env = with_log(&env);
+    let read = engine
+        .read_quota(fake_grok(), env.clone(), Path::new(&home))
+        .await
+        .unwrap();
+    assert_eq!(
+        read,
+        Some(Reading::Windows(vec![QuotaMeter {
+            minutes: None,
+            pct: 51.0,
+            resets_at: Some(1_798_880_296_000),
+            model: None,
+        }]))
+    );
+    // Asked as the plugin describes it: `--no-auto-update usage --json`, in the account's GROK_HOME, no update of its own.
+    let launches: Vec<Value> = std::fs::read_to_string(&log)
+        .unwrap()
+        .lines()
+        .filter_map(|l| serde_json::from_str::<Value>(l).ok())
+        .filter_map(|e| e.get("launch").cloned())
+        .collect();
+    assert_eq!(launches.len(), 1, "{launches:?}");
+    assert_eq!(
+        launches[0]["argv"],
+        json!(["--no-auto-update", "usage", "--json"])
+    );
+    assert_eq!(launches[0]["grokHome"], json!(home));
+    assert_eq!(launches[0]["env"]["GROK_DISABLE_AUTOUPDATER"], "1");
+
+    // Its limit reached, reset at another hour: told as it is.
+    let usage = Path::new(&home).join("fake-usage.json");
+    std::fs::write(
+        &usage,
+        json!({ "status": "ok", "plan": "SuperGrok", "period": "monthly", "usedPercent": 100.0,
+                "resetsAt": "2027-01-02T09:58:16.500+01:00", "payAsYouGo": { "mode": "disabled" }, "partialFailure": null })
+        .to_string(),
+    )
+    .unwrap();
+    let read = engine
+        .read_quota(fake_grok(), env.clone(), Path::new(&home))
+        .await
+        .unwrap();
+    assert!(
+        matches!(&read, Some(Reading::Windows(m)) if m.len() == 1 && m[0].pct == 100.0 && m[0].resets_at == Some(1_798_880_296_500)),
+        "{read:?}"
+    );
+    // A status that tells no share: an error, the last values stand.
+    std::fs::write(
+        &usage,
+        json!({ "status": "unavailable", "usedPercent": null, "partialFailure": "backend" })
+            .to_string(),
+    )
+    .unwrap();
+    let failed = engine.read_quota(fake_grok(), env, Path::new(&home)).await;
+    assert!(failed.is_err(), "{failed:?}");
+    rt.shutdown();
+}
+
+/// What an agent of Grok holds in its context (GB-9): the window of its model as ACP lists it (`totalContextTokens`), the
+/// tokens of its turn as the answer to `session/prompt` tells them (`_meta`), and the turn's usage with them.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_context_of_a_grok_agent_is_what_acp_tells() {
+    let (rt, engine) = grok("esc93-grok-context");
+    let dir = bench_dir("esc93-grok-context-run");
+    let (_, env) = account_env(engine, &dir);
+    let mut a = grok_agent(engine, &dir, &env, "default", None, |_| {});
+    a.proc().initialize().await.unwrap();
+    let told = |a: &Driven| -> Vec<Value> {
+        a.logged()
+            .into_iter()
+            .filter(|e| e["dir"] == "s2c" && e["msg"]["result"]["stopReason"].is_string())
+            .map(|e| e["msg"]["result"]["_meta"].clone())
+            .collect()
+    };
+    let end = a.turn("bonjour").await;
+    assert!(finished(&end, "Grok a reçu : bonjour"), "{end:?}");
+    let metas = told(&a);
+    let first = metas.last().unwrap()["totalTokens"].as_u64().unwrap();
+    assert_eq!(
+        a.rt.context_window, 256_000,
+        "totalContextTokens of grok-4.7"
+    );
+    assert_eq!(a.rt.context_tokens, first, "{metas:?}");
+    // A second turn: its context grew as Grok said.
+    let end = a.turn("encore").await;
+    assert!(finished(&end, "Grok a reçu : encore"), "{end:?}");
+    let second = told(&a).last().unwrap()["totalTokens"].as_u64().unwrap();
+    assert!(second > first);
+    assert_eq!(a.rt.context_tokens, second);
+    assert_eq!(a.rt.context_window, 256_000);
+    // A turn its quota refuses tells no tokens: its context stays what it was.
+    let _ = a.turn("quota").await;
+    assert_eq!(a.rt.context_tokens, second);
+    a.stop().await;
+    rt.shutdown();
+}

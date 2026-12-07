@@ -14,6 +14,9 @@
 //   grok -p [<prompt>] --output-format json — one object, `text`, `sessionId` and `stopReason`; the prompt read on its
 //                                            input when `-p` has none;
 //   grok models                            — its words: « You are logged in with cursor.com. », the default, the list;
+//   grok usage --json                      — its plan's usage limit as 2.0.13 prints it (GB-9): a Free account half used,
+//                                            reset the next month, or $GROK_HOME/fake-usage.json when there; « Error: Not
+//                                            signed in. » and 1 with neither sign-in nor key; logged as {usage: {argv}};
 //   grok login --device-auth               — a code to type, then the sign-in kept in $GROK_HOME/auth.json;
 //   grok login                             — the browser's sign-in, as if made at once, kept there too (GB-4);
 //   grok logout                            — that sign-in taken away;
@@ -33,7 +36,7 @@ const given = process.argv.slice(2);
 // As 2.0.13 parses them: the options of `grok` itself (`--no-auto-update`, `--sandbox`…) come before its subcommand;
 // `agent stdio` and `models` take none of them after (« error: unexpected argument »). `argv` is what follows those
 // options, its subcommand first, with `--sandbox` and its profile kept for the sandbox below.
-const SUBCOMMANDS = ['agent', 'acp', 'models', 'login', 'version'];
+const SUBCOMMANDS = ['agent', 'acp', 'models', 'login', 'version', 'usage'];
 const WITH_VALUE = ['--sandbox', '-m', '--model', '--effort', '--reasoning-effort', '--permission-mode', '--output-format'];
 let sub = given.length;
 for (let i = 0; i < given.length; i++) {
@@ -44,7 +47,14 @@ for (let i = 0; i < given.length; i++) {
   if (WITH_VALUE.includes(given[i])) i++;
 }
 const tail = given.slice(sub);
-const after = tail[0] === 'agent' ? tail.slice(2) : tail[0] === 'models' ? tail.slice(1) : [];
+const after =
+  tail[0] === 'agent'
+    ? tail.slice(2)
+    : tail[0] === 'models'
+      ? tail.slice(1)
+      : tail[0] === 'usage'
+        ? tail.slice(1).filter((a) => a !== '--json')
+        : [];
 const refused = after.find((a) => a.startsWith('-') && a !== '--debug');
 if (refused) {
   console.error(`error: unexpected argument '${refused}' found\n\nUsage: grok ${tail[0]} [OPTIONS]`);
@@ -156,6 +166,33 @@ if (argv[0] === 'models') {
   // Its words, as 2.0.13 prints them.
   console.log(`You are logged in with cursor.com.\n\nDefault model: ${MODELS[0]}\n\nAvailable models:`);
   MODELS.forEach((m, i) => console.log(i === 0 ? `  * ${m} (default)` : `    ${m}`));
+  process.exit(0);
+}
+
+if (argv[0] === 'usage') {
+  log({ usage: { argv } });
+  if (!process.env.XAI_API_KEY && !fs.existsSync(authFile)) {
+    console.error('Error: Not signed in. To authenticate without a browser, run:\n  grok login --device-code');
+    process.exit(1);
+  }
+  // As 2.0.13 prints it on a Free account (GB-9), unless the test chose another.
+  const own = path.join(home, 'fake-usage.json');
+  const usage = fs.existsSync(own)
+    ? JSON.parse(fs.readFileSync(own, 'utf8'))
+    : {
+        status: 'ok',
+        plan: 'Free',
+        period: null,
+        usedPercent: 51.0,
+        resetsAt: '2027-01-02T08:58:16Z',
+        payAsYouGo: { mode: 'disabled' },
+        partialFailure: null,
+      };
+  if (!argv.includes('--json')) {
+    console.log(`${usage.plan}: ${usage.usedPercent}% used, resets ${usage.resetsAt}`);
+    process.exit(0);
+  }
+  console.log(JSON.stringify(usage, null, 2));
   process.exit(0);
 }
 
@@ -528,13 +565,15 @@ function acp() {
           });
           return send({ jsonrpc: '2.0', id, error: e });
         }
-        // Its usage, in its own notification and in the answer's `_meta`.
-        const usage = { inputTokens: 1200, outputTokens: 80, cachedReadTokens: 900, reasoningTokens: 20 };
+        // Its usage, in its own notification and in the answer's `_meta` (its input holding its cache read, `totalTokens` its
+        // input and its output): a turn of one call, its context growing with its session.
+        const usage = { inputTokens: 1000 + 100 * s.history.length, outputTokens: 80, cachedReadTokens: 900, reasoningTokens: 20 };
+        const totalTokens = usage.inputTokens + usage.outputTokens;
         notify('_x.ai/session_notification', {
           sessionId: s.id,
-          update: { sessionUpdate: 'turn_completed', stop_reason: 'end_turn', usage },
+          update: { sessionUpdate: 'turn_completed', stop_reason: 'end_turn', usage: { totalTokens, ...usage } },
         });
-        return result({ stopReason: 'end_turn', _meta: { sessionId: s.id, modelId: s.model, totalTokens: 1280, ...usage } });
+        return result({ stopReason: 'end_turn', _meta: { sessionId: s.id, modelId: s.model, totalTokens, ...usage } });
       }
       case 'session/cancel':
         return;

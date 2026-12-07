@@ -392,9 +392,11 @@ async fn grok_s_accounts_sign_in_by_grok_login_in_their_folder_or_go_by_their_xa
     let h = harness("grok-accounts");
     plug_grok(&h);
     let engine = crate::engine::by_id(grok());
+    // Its usage: a gauge of the month read by `grok usage --json` (GB-9), no link to grok.com.
+    assert_eq!(engine.caps().usage_page, None);
     assert_eq!(
-        engine.caps().usage_page,
-        Some(crate::engine::grok::USAGE_PAGE)
+        engine.caps().quota,
+        crate::engine::registry::QuotaKind::Credits
     );
 
     // An account by its folder: « Se connecter… » runs `grok login` there (its browser), on a server

@@ -1844,10 +1844,11 @@ impl Engine for ProcessEngine {
     }
     fn caps(&self) -> EngineCaps {
         let mut caps = self.caps.clone();
-        // Grok Build: its interface in a terminal, and its usage on grok.com, no gauge read (GB-4).
+        // Grok Build: its interface in a terminal (GB-4), and its plan's usage limit, read by `grok usage --json` (GB-9):
+        // a gauge of the month, in the place of the link to grok.com.
         if self.is_grok() {
             caps.terminal_view = true;
-            caps.usage_page = Some(crate::engine::grok::USAGE_PAGE);
+            caps.quota = QuotaKind::Credits;
         }
         // The meanings in the app's language of now.
         let lang = crate::i18n::ui();
@@ -1983,6 +1984,24 @@ impl Engine for ProcessEngine {
                 return Ok(None);
             }
             self.account_models(&program, &env, dir).await
+        })
+    }
+    /// Grok Build's quota by `grok usage --json` (its plugin's `account/read`, GB-9). An account signed in nowhere (no
+    /// sign-in in its folder, no key) is not asked: `grok` would say « Not signed in ».
+    fn read_quota<'a>(
+        &'a self,
+        program: Program,
+        env: Vec<(String, String)>,
+        dir: &'a Path,
+    ) -> BoxFuture<'a, Result<Option<crate::usage::Reading>>> {
+        Box::pin(async move {
+            if !self.is_grok() {
+                return Ok(None);
+            }
+            if !crate::engine::grok::signed_in_for_quota(dir, &env) {
+                return Ok(Some(crate::usage::Reading::NotSignedIn));
+            }
+            self.account_quota(&program, &env, dir).await
         })
     }
     fn install(&self) -> Install {

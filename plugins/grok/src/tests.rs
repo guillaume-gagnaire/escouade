@@ -375,7 +375,7 @@ fn the_models_of_an_account_are_what_grok_models_lists() {
         ["--no-auto-update", "models"]
     );
     assert!(account::read(&AccountRead {
-        read: "quota".into(),
+        read: "hooks".into(),
         ..AccountRead::default()
     })
     .error
@@ -707,4 +707,208 @@ fn its_interface_in_a_private_project_runs_in_the_same_sandbox_and_is_refused_un
         .unwrap()
         .iter()
         .any(|a| a == "--sandbox"));
+}
+
+/// What `grok usage --json` wrote on a Free account (2.0.13, GB-9): its plan's limit, half used, reset the next month.
+const USAGE_FREE: &str = r#"{
+  "status": "ok",
+  "plan": "Free",
+  "period": null,
+  "usedPercent": 51.0,
+  "resetsAt": "2027-01-02T08:58:16Z",
+  "payAsYouGo": {
+    "mode": "disabled"
+  },
+  "partialFailure": null
+}"#;
+
+#[test]
+fn the_quota_of_an_account_is_what_grok_usage_json_tells() {
+    let step = account::read(&AccountRead {
+        read: "quota".into(),
+        ..AccountRead::default()
+    });
+    let launch = step.launch.as_ref().unwrap();
+    assert_eq!(launch.args, ["--no-auto-update", "usage", "--json"]);
+    assert!(launch
+        .env
+        .iter()
+        .any(|e| e.name == "GROK_DISABLE_AUTOUPDATER" && e.value == "1"));
+    let lines =
+        |lines: Vec<&str>, ended: bool, code: Option<i32>, state: serde_json::Value| AccountLines {
+            read: "quota".into(),
+            state,
+            lines: lines.into_iter().map(str::to_string).collect(),
+            ended,
+            code,
+        };
+    let all: Vec<&str> = USAGE_FREE.lines().collect();
+    let more = account::lines(&lines(all[..4].to_vec(), false, None, step.state));
+    assert!(more.done.is_none() && more.error.is_none());
+    let done = account::lines(&lines(all[4..].to_vec(), true, Some(0), more.state));
+    assert_eq!(
+        done.done.unwrap(),
+        json!({ "meters": [{ "minutes": null, "pct": 51.0, "resetsAt": 1_798_880_296_000_i64 }] })
+    );
+    // Not signed in (« Error: Not signed in. », its code 1), or a status that tells no share: failed, the last values stand.
+    let out = account::lines(&lines(Vec::new(), true, Some(1), json!({ "listed": "" })));
+    assert!(out.done.is_none() && out.error.is_some());
+    let failed = account::lines(&lines(
+        vec![r#"{"status":"unavailable","usedPercent":null,"partialFailure":"backend"}"#],
+        true,
+        Some(0),
+        json!({ "listed": "" }),
+    ));
+    assert!(failed.error.unwrap().contains("unavailable"));
+    // By the handler.
+    let mut handle = handler();
+    let read = handle(method::ACCOUNT_READ, json!({ "read": "quota" })).unwrap();
+    assert_eq!(read["launch"]["args"][1], "usage");
+}
+
+#[test]
+fn its_reset_date_reads_as_epoch_milliseconds() {
+    assert_eq!(account::rfc3339_ms("1970-01-01T00:00:00Z"), Some(0));
+    assert_eq!(
+        account::rfc3339_ms("2027-01-02T08:58:16Z"),
+        Some(1_798_880_296_000)
+    );
+    assert_eq!(
+        account::rfc3339_ms("2027-01-02T09:58:16.25+01:00"),
+        Some(1_798_880_296_250)
+    );
+    assert_eq!(
+        account::rfc3339_ms("2024-02-29T00:00:00Z"),
+        Some(1_709_164_800_000)
+    );
+    for bad in ["", "demain", "2027-13-02T08:58:16Z", "2027-01-02T08:58:16"] {
+        assert_eq!(account::rfc3339_ms(bad), None, "{bad}");
+    }
+}
+
+/// The models of 2.0.13 on a Free account, as `tests/fixtures/grok/*.jsonl` recorded them (GB-7).
+const MODELS_RECORDED: &str = r#"{"currentModelId":"grok-4.7","availableModels":[{"modelId":"grok-4.7","name":"Grok 4.7","description":"SpaceXAI's most powerful model, built for complex coding and knowledge work.","_meta":{"agentType":"grok-build-plan","totalContextTokens":256000}}],"_meta":{"acceptsUnlistedModelIds":true}}"#;
+
+/// What `grok agent stdio` (2.0.13) wrote of its models and its turns in the flows `tests/fixtures/grok/<name>.jsonl`
+/// recorded (GB-7), copied here for a plugin built alone in its folder: `_x.ai/models/update`, the answer to `session/new`
+/// (its modes and options left out), its `_x.ai/session_notification`, a turn its quota refused.
+fn recorded(name: &str) -> Vec<String> {
+    let models: serde_json::Value = serde_json::from_str(MODELS_RECORDED).unwrap();
+    let session = match name {
+        "init-session.jsonl" => "b19d2939-94f3-482d-8def-87bcfeb49ca6",
+        "rate-limit.jsonl" => "0bb25f82-ca6c-4684-b1bf-679ebfcedd43",
+        other => panic!("not copied: {other}"),
+    };
+    let refused = json!({ "code": -32003, "message": "Rate limited", "data": {
+        "message": "You've hit your usage limit: Get Cursor Pro for more Agent usage, unlimited Tab, and more.",
+        "failure": "rate_limited_changeable" } });
+    let mut frames = vec![
+        json!({ "jsonrpc": "2.0", "method": "_x.ai/models/update", "params": models }),
+        json!({ "jsonrpc": "2.0", "id": 3, "result": { "sessionId": session, "models": models } }),
+    ];
+    if name == "init-session.jsonl" {
+        frames.push(json!({ "jsonrpc": "2.0", "method": "_x.ai/session_notification", "params": {
+            "sessionId": session, "update": { "sessionUpdate": "model_changed", "model_id": "grok-4.7" } } }));
+    } else {
+        frames.push(json!({ "jsonrpc": "2.0", "method": "_x.ai/session_notification", "params": {
+            "sessionId": session, "update": { "sessionUpdate": "turn_completed",
+            "prompt_id": "b9b77a9b-3401-4918-8acb-8956a576f02a", "stop_reason": "rate_limit", "error": refused,
+            "elapsed_ms": 837 } } }));
+        frames.push(json!({ "jsonrpc": "2.0", "id": 4, "error": refused }));
+    }
+    frames.iter().map(|f| f.to_string()).collect()
+}
+
+fn contexts(items: &[escouade_plugin_protocol::engine::Item]) -> Vec<(Option<u64>, Option<u64>)> {
+    items
+        .iter()
+        .filter_map(|i| match i {
+            escouade_plugin_protocol::engine::Item::Context { tokens, window } => {
+                Some((*tokens, *window))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn the_context_of_an_agent_is_what_acp_tells_of_its_model_and_its_turns() {
+    use escouade_plugin_protocol::engine::{Item, TurnUsage};
+    let mut told = context::Told::default();
+    // Its session opened (2.0.13): the window of its model, `totalContextTokens` of `grok-4.7`, and no tokens yet.
+    let mut items = Vec::new();
+    told.frames(&recorded("init-session.jsonl"), &mut items);
+    assert_eq!(contexts(&items), [(None, Some(256_000))]);
+    // Told again, nothing changed: nothing said.
+    let mut items = Vec::new();
+    told.frames(&recorded("init-session.jsonl"), &mut items);
+    assert!(contexts(&items).is_empty());
+    let session = "b19d2939-94f3-482d-8def-87bcfeb49ca6";
+    let frame = |v: serde_json::Value| v.to_string();
+    // A turn: its usage in `turn_completed`, then in the `_meta` of the answer, which the client ended with none.
+    let usage = json!({ "inputTokens": 19_093, "outputTokens": 100, "cachedReadTokens": 2_560, "reasoningTokens": 40 });
+    let mut items = vec![Item::Turn {
+        interrupted: false,
+        limited: None,
+        usage: TurnUsage::default(),
+        error: None,
+        entry: None,
+    }];
+    told.frames(
+        &[
+            frame(json!({ "jsonrpc": "2.0", "method": "_x.ai/session_notification",
+                "params": { "sessionId": session, "update": { "sessionUpdate": "turn_completed", "stop_reason": "end_turn", "usage": usage } } })),
+            frame(json!({ "jsonrpc": "2.0", "id": 4, "result": { "stopReason": "end_turn",
+                "_meta": { "totalTokens": 19_193, "inputTokens": 19_093, "outputTokens": 100, "cachedReadTokens": 2_560, "reasoningTokens": 40 } } })),
+        ],
+        &mut items,
+    );
+    assert_eq!(contexts(&items), [(Some(19_193), Some(256_000))]);
+    // The cache inside its input (`totalTokens` = input + output): apart, as Escouade counts it.
+    assert!(
+        matches!(&items[0], Item::Turn { usage, .. } if *usage == TurnUsage { input: 16_533, output: 100, cache: 2_560, cost: 0.0 }),
+        "{items:?}"
+    );
+    // A turn of several calls: its last call (`turn_usage`) says the context, not the turn's sum.
+    let mut items = Vec::new();
+    told.frames(
+        &[
+            frame(json!({ "jsonrpc": "2.0", "method": "_x.ai/session_notification",
+                "params": { "sessionId": session, "update": { "sessionUpdate": "turn_usage", "usage": { "totalTokens": 20_000 } } } })),
+            frame(json!({ "jsonrpc": "2.0", "method": "_x.ai/session_notification",
+                "params": { "sessionId": session, "update": { "sessionUpdate": "turn_usage", "usage": { "totalTokens": 21_500 } } } })),
+            // A subagent's session: left aside.
+            frame(json!({ "jsonrpc": "2.0", "method": "_x.ai/session_notification",
+                "params": { "sessionId": "un-sous-agent", "update": { "sessionUpdate": "turn_usage", "usage": { "totalTokens": 3 } } } })),
+            frame(json!({ "jsonrpc": "2.0", "id": 5, "result": { "stopReason": "end_turn", "_meta": { "totalTokens": 41_500 } } })),
+        ],
+        &mut items,
+    );
+    assert_eq!(contexts(&items), [(Some(21_500), Some(256_000))]);
+    // Another model (`config_option_update`), of another window (`_x.ai/models/update`); a variant takes its model's.
+    let mut items = Vec::new();
+    told.frames(
+        &[
+            frame(json!({ "jsonrpc": "2.0", "method": "_x.ai/models/update", "params": { "currentModelId": "grok-4.7",
+                "availableModels": [{ "modelId": "grok-4.7", "_meta": { "totalContextTokens": 256_000 } },
+                                    { "modelId": "grok-5", "_meta": { "totalContextTokens": 1_000_000 } }] } })),
+            frame(json!({ "jsonrpc": "2.0", "method": "session/update", "params": { "sessionId": session,
+                "update": { "sessionUpdate": "config_option_update", "configOptions": [{ "id": "model", "currentValue": "grok-5" }] } } })),
+        ],
+        &mut items,
+    );
+    assert_eq!(contexts(&items), [(Some(21_500), Some(1_000_000))]);
+    told.set_model("grok-4.7-medium");
+    let mut items = Vec::new();
+    told.frames(&[], &mut items);
+    assert_eq!(contexts(&items), [(Some(21_500), Some(256_000))]);
+}
+
+#[test]
+fn a_turn_refused_by_its_quota_tells_no_context() {
+    let mut told = context::Told::default();
+    let mut items = Vec::new();
+    told.frames(&recorded("rate-limit.jsonl"), &mut items);
+    // Its window, from its session; no tokens, its turn refused before any call.
+    assert_eq!(contexts(&items), [(None, Some(256_000))]);
 }

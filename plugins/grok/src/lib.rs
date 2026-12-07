@@ -8,20 +8,24 @@
 //!
 //! What the client does not serve is here: the texts it writes (`engine/oneShot`, `engine/oneShotRead`), by
 //! `grok -p --output-format json` (`oneshot`); its interface in a terminal (`terminal/launch`, `terminal`, GB-4); the models
-//! of an account by `grok models` (`account/read`, `account`); and the fence of a private project (`sandbox`), which
+//! of an account by `grok models` and its quota by `grok usage --json` (`account/read`, `account`); what its context holds
+//! and what a turn spent, as Grok tells them beside ACP, read in its frames before the client (`context`, GB-9); and the fence of a private project (`sandbox`), which
 //! Grok's own sandbox holds under macOS and Linux, and for which the agent is refused under Windows. Its view's hooks are
 //! translated by the client (`view/translate`).
 
 pub mod account;
+pub mod context;
 pub mod oneshot;
 pub mod sandbox;
 pub mod terminal;
 
 use escouade_plugin_protocol::engine::{
-    method, AccountLines, AccountRead, LaunchParams, OneShotOutput, OneShotParams, TerminalParams,
+    method, AccountLines, AccountRead, AgentRef, Frames, Items, LaunchParams, OneShotOutput,
+    OneShotParams, SetValue, TerminalParams,
 };
 use escouade_plugin_protocol::{turn, Refusal};
 use serde_json::{json, Value};
+use std::collections::HashMap;
 
 /// The manifest, as the app reads it.
 pub const MANIFEST: &str = include_str!("../escouade-plugin.json");
@@ -53,7 +57,33 @@ pub fn handler() -> impl FnMut(&str, Value) -> Result<Value, Refusal> {
         .into_iter()
         .next();
     let mut acp = escouade_acp::plugin::handler(own);
+    // What each agent's frames told of its context (GB-9).
+    let mut told: HashMap<String, context::Told> = HashMap::new();
     move |m, params| match m {
+        // Its frames to the client, then what Grok told of its context and its turn's usage beside ACP.
+        method::FRAMES => {
+            let f: Frames = serde_json::from_value(params.clone()).map_err(invalid)?;
+            let v = acp(m, params)?;
+            let Ok(mut items) = serde_json::from_value::<Items>(v.clone()) else {
+                return Ok(v);
+            };
+            told.entry(f.agent)
+                .or_default()
+                .frames(&f.frames, &mut items.items);
+            serde_json::to_value(items).map_err(invalid)
+        }
+        method::SET_MODEL => {
+            if let Ok(v) = serde_json::from_value::<SetValue>(params.clone()) {
+                told.entry(v.agent).or_default().set_model(&v.value);
+            }
+            acp(m, params)
+        }
+        method::DETACH => {
+            if let Ok(a) = serde_json::from_value::<AgentRef>(params.clone()) {
+                told.remove(&a.agent);
+            }
+            acp(m, params)
+        }
         method::ONE_SHOT => {
             let p: OneShotParams = serde_json::from_value(params).map_err(invalid)?;
             let launch = oneshot::launch(&p, &lang()).map_err(refused)?;
@@ -86,7 +116,8 @@ pub fn handler() -> impl FnMut(&str, Value) -> Result<Value, Refusal> {
             }
             serde_json::to_value(told).map_err(invalid)
         }
-        // Its models by `grok models`, for an account none of whose agents told them by ACP yet.
+        // Its models by `grok models`, for an account none of whose agents told them by ACP yet; its quota by `grok usage
+        // --json`.
         method::ACCOUNT_READ => {
             let r: AccountRead = serde_json::from_value(params).map_err(invalid)?;
             serde_json::to_value(account::read(&r)).map_err(invalid)

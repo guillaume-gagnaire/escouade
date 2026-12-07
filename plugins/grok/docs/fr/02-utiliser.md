@@ -10,6 +10,8 @@ Le menu « Modèle » propose les modèles de ton compte : ceux que Grok annonce
 
 Un agent arrêté reprend sa session (`session/load`) avec son contexte. Si Grok ne la retrouve plus, une session neuve s’ouvre, Escouade le dit et redonne ses consignes avec un résumé de ce qui a été fait.
 
+Le remplissage du contexte d’un agent est ce que Grok dit à la fin de chaque tour (les jetons du tour), sur la fenêtre de son modèle telle que Grok la donne (256 000 jetons pour Grok 4.7) ; les jetons du tour comptent dans ses statistiques.
+
 Grok n’a pas d’outil pour poser une question : quand il lui faut ton choix, il finit son tour sur une carte de question, et ta réponse part avec le message suivant.
 
 ## Venir de Cursor
@@ -48,6 +50,5 @@ Choisis Grok Build dans Réglages › Agents › Textes rédigés pour qu’il �
 
 - Les outils MCP d’Escouade dans la vue Grok Build.
 - Les projets privés sous Windows : Grok n’y a pas de bac à sable, un agent de Grok n’y démarre pas (sous macOS et Linux, voir Permissions › Les projets privés).
-- La jauge d’usage : Grok n’en donne aucune à lire.
 
 Escouade n’allume jamais le Remote Control de Grok Build (le suivi depuis l’app iOS de Grok) : ce serait une autre porte que la sienne vers tes agents.

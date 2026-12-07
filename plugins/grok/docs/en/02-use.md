@@ -10,6 +10,8 @@ The “Model” menu offers your account’s models: those Grok tells when a ses
 
 A stopped agent takes its session back (`session/load`) with its context. If Grok no longer finds it, a new session opens, Escouade says so and gives its instructions again with a summary of what was done.
 
+An agent’s context fill is what Grok tells at the end of each turn (the turn’s tokens), over its model’s window as Grok gives it (256,000 tokens for Grok 4.7); the turn’s tokens count in its statistics.
+
 Grok has no tool to ask a question: when it needs your choice, it ends its turn on a question card, and your answer goes with the next message.
 
 ## Coming from Cursor
@@ -48,6 +50,5 @@ Choose Grok Build in Settings › Agents › Written texts for it to write the a
 
 - Escouade’s MCP tools in Grok Build’s view.
 - Private projects on Windows: Grok has no sandbox there, a Grok agent does not start there (on macOS and Linux, see Permissions › Private projects).
-- The usage gauge: Grok gives none to read.
 
 Escouade never turns on Grok Build’s Remote Control (following from Grok’s iOS app): it would be another door than its own to your agents.

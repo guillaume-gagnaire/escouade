@@ -111,3 +111,21 @@ fn the_machines_account_keeps_what_the_machine_has() {
     assert!(account_env(&a, &|_| true).is_empty());
     assert!(sign_in_ready(&a).is_none());
 }
+
+#[test]
+fn its_quota_is_asked_of_an_account_signed_in_in_its_folder_or_given_its_key_alone() {
+    let dir = std::env::temp_dir().join(format!("esc93-grok-quota-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let key = |v: &str| vec![(KEY_VAR.to_string(), v.to_string())];
+    // Signed in nowhere: not asked.
+    assert!(!signed_in_for_quota(&dir, &[]));
+    assert!(!signed_in_for_quota(&dir, &key("")));
+    // Its key.
+    assert!(signed_in_for_quota(&dir, &key("xai-0123456789abcdef")));
+    // Its sign-in in its folder (`grok login`).
+    std::fs::write(sign_in_file(&dir), "{}").unwrap();
+    assert!(signed_in_for_quota(&dir, &[]));
+    assert!(signed_in_for_quota(&dir, &key("")));
+    let _ = std::fs::remove_dir_all(&dir);
+}
