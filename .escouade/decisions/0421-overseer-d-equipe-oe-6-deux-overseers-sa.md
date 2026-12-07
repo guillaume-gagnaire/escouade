@@ -1,19 +1,19 @@
 ---
-number: null
+number: 421
 id: "overseer-d-equipe-oe-6-deux-overseers-sa"
 title: "Overseer d'équipe (OE-6) : l'Overseer d'un membre borné à ses tickets, la marque du dernier message traité dans le fil, une reprise qui ne relance ni ne repropose rien"
 date: "2026-12-04"
-state: "proposed"
+state: "accepted"
 origin: "ticket"
 origin_ref: "ESC-618"
-pages: ["serveur-equipe/overseer-equipe", "overseer/overseer"]
+pages: ["serveur-equipe/overseer-equipe","overseer/overseer"]
 tickets: ["ESC-618"]
 documents: []
 supersedes: []
 superseded_by: null
 changes: [{"page":"serveur-equipe/overseer-equipe","added":30,"removed":4},{"page":"overseer/overseer","added":12,"removed":0}]
-accepted_at: ""
-accepted_by: ""
+accepted_at: "2026-12-07T08:29:28+01:00"
+accepted_by: "Guillaume Gagnaire"
 ---
 
 ## Contexte
