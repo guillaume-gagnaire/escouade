@@ -96,18 +96,17 @@ fn wslpath_w(path: &Path) -> Option<String> {
 }
 
 /// Starts `launch` and lets it go: the Explorer answers 1 even when it has done what it was
-/// asked, so its end tells nothing. A thread waits for it, so that it leaves no zombie.
+/// asked, so its end tells nothing. A thread waits for it (`proc::forget`), so that it leaves
+/// no zombie.
 fn spawn(launch: &Launch) -> Result<()> {
-    let mut child = Command::new(&launch.program)
+    let child = Command::new(&launch.program)
         .args(&launch.args)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()
         .map_err(|e| anyhow!("{}: {e}", launch.program.display()))?;
-    std::thread::spawn(move || {
-        let _ = child.wait();
-    });
+    crate::proc::forget(child);
     Ok(())
 }
 

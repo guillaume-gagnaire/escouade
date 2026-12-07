@@ -380,13 +380,25 @@ pub fn play_chime() {
             } else {
                 "paplay"
             };
-            let _ = std::process::Command::new(player)
-                .arg(&file)
-                .stdout(std::process::Stdio::null())
-                .stderr(std::process::Stdio::null())
-                .spawn();
+            play_with(player, &file);
         }
     }
+}
+
+/// Plays `file` with `player` without waiting for the end: its pid, if it started. A thread waits
+/// for it (`proc::forget`), or each sound would leave a zombie until Escouade ends (ESC-828).
+#[cfg(unix)]
+fn play_with(player: &str, file: &std::path::Path) -> Option<u32> {
+    let child = std::process::Command::new(player)
+        .arg(file)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .ok()?;
+    let pid = child.id();
+    crate::proc::forget(child);
+    Some(pid)
 }
 
 pub fn window_attended<R: Runtime>(app: &AppHandle<R>) -> bool {
@@ -904,5 +916,28 @@ mod tests {
         assert_eq!(done_body_in(En, "---"), "Task done");
         assert_eq!(error_body_in(En, "API Error: 500"), "Error: API Error: 500");
         assert_eq!(error_body_in(En, " "), "Error: the agent stopped");
+    }
+
+    /// The sound's player is reaped once it ends: no zombie stays behind each notification
+    /// (ESC-828). `true` stands for `paplay`. Tried on its own pid with `kill(pid, 0)`, never
+    /// `waitpid(-1)`, which would take the children of the other tests.
+    #[cfg(unix)]
+    #[test]
+    fn the_player_of_a_sound_leaves_no_zombie() {
+        let pid = play_with("true", std::path::Path::new("escouade-chime.wav")).unwrap() as i32;
+        let start = std::time::Instant::now();
+        loop {
+            // SAFETY: signal 0 sends nothing, it only asks whether the process exists.
+            if unsafe { libc::kill(pid, 0) } != 0 {
+                let err = std::io::Error::last_os_error().raw_os_error();
+                assert_eq!(err, Some(libc::ESRCH), "kill({pid}, 0)");
+                break;
+            }
+            assert!(
+                start.elapsed() < std::time::Duration::from_secs(10),
+                "the player {pid} is still there (a zombie) 10 s after the sound"
+            );
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
     }
 }

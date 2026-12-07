@@ -196,6 +196,19 @@ pub fn output_in_files(cmd: &mut std::process::Command) -> io::Result<Output> {
     out
 }
 
+/// Lets `child` run without waiting for it, a thread of its own waiting for its end: under Unix a
+/// child never waited for stays a zombie until the app ends (one per notification sound, ESC-828).
+pub fn forget(mut child: std::process::Child) {
+    let spawned = std::thread::Builder::new()
+        .name("forgotten child".into())
+        .spawn(move || {
+            let _ = child.wait();
+        });
+    if let Err(e) = spawned {
+        log::warn!("no thread to wait for a child: {e}");
+    }
+}
+
 /// Appends what `pipe` delivers to `buf`: how many bytes, 0 at its end (or if it fails).
 async fn fill<R: AsyncRead + Unpin>(pipe: &mut Option<R>, buf: &mut Vec<u8>) -> usize {
     match pipe {
@@ -452,6 +465,37 @@ mod tests {
             waited < Duration::from_secs(1),
             "the read waited {waited:?} for the child to let go of the pipe"
         );
+    }
+
+    /// A child let go of by `forget` is reaped once it ends: no zombie stays (ESC-828). Tried on its
+    /// own pid, `kill(pid, 0)` answering until it is reaped, never by `waitpid(-1)`, which would take
+    /// the children of the other tests.
+    #[cfg(unix)]
+    #[test]
+    fn a_forgotten_child_leaves_no_zombie() {
+        let child = std::process::Command::new("true").spawn().unwrap();
+        let pid = child.id() as libc::pid_t;
+        forget(child);
+        assert!(
+            reaped_within(pid, Duration::from_secs(10)),
+            "process {pid} is still there (a zombie) 10 s after it was let go of"
+        );
+    }
+
+    /// Whether `pid` is gone (reaped) within `limit`.
+    #[cfg(unix)]
+    fn reaped_within(pid: libc::pid_t, limit: Duration) -> bool {
+        let start = Instant::now();
+        loop {
+            // SAFETY: signal 0 sends nothing, it only asks whether the process exists.
+            if unsafe { libc::kill(pid, 0) } != 0 {
+                return io::Error::last_os_error().raw_os_error() == Some(libc::ESRCH);
+            }
+            if start.elapsed() > limit {
+                return false;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
     }
 
     /// Descriptors are marked, not closed: std tells the parent that `exec` failed through a pipe
