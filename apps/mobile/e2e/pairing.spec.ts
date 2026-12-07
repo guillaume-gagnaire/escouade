@@ -97,14 +97,21 @@ test('paired by its code, the phone is a phone of the server; revoked from a com
   }
 });
 
-test('« Retirer » a space asks its server to revoke this phone, from the « + » sheet', async ({ page, space }) => {
+test('« Retirer » a space asks its server to revoke this phone, from its screen (the « + » sheet, then the space)', async ({
+  page,
+  space,
+}) => {
   await open(page, 'dark');
   await pairByCode(page, space, 'Pixel retiré');
   await expect(page.getByRole('tablist')).toBeVisible({ timeout: 30_000 });
   await page.getByRole('button', { name: 'Créer' }).click();
-  const sheet = page.getByRole('dialog', { name: 'Créer' });
-  await sheet.getByRole('button', { name: 'Retirer 127.0.0.1 de ce téléphone' }).click();
-  await sheet.getByRole('button', { name: 'Retirer', exact: true }).click();
+  await page
+    .getByRole('dialog', { name: 'Créer' })
+    .getByRole('button', { name: /^127\.0\.0\.1/ })
+    .click();
+  const screen = page.getByRole('dialog', { name: '127.0.0.1' });
+  await screen.getByRole('button', { name: /Retirer cet espace/ }).click();
+  await screen.getByRole('button', { name: 'Retirer', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Escouade sur ce téléphone' })).toBeVisible({ timeout: 30_000 });
   // The server revoked it, signed by the phone itself.
   await expect

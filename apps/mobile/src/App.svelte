@@ -3,7 +3,7 @@
   // title and the « + »), the chips of the spaces (on the Kanban, its project and its columns: MO-7), the band of a
   // space that is cut, the tab's content, and the three tabs at the bottom; the sheet of the « + » (or of the Kanban's
   // projects) above. An agent's conversation and the sheets of MO-5 (a render in the viewer, a PDF, a file, a command
-  // read in full screen) above the tabs; the screens of the « + », a project on a server and an agent (MO-10), « Nouveau ticket » (MO-11). With no space paired, « Escouade sur ce téléphone » and its pairing (MO-4); a
+  // read in full screen) above the tabs; the screens of the « + », a project on a server and an agent (MO-10), « Nouveau ticket » (MO-11); a space's screen, its car mode (ESC-80). With no space paired, « Escouade sur ce téléphone » and its pairing (MO-4); a
   // space that revoked this phone, its own screen above all.
   import Icon from '$shared/components/Icon.svelte';
   import IconSprite from '$shared/components/IconSprite.svelte';
@@ -21,6 +21,7 @@
   import NewProject from './components/NewProject.svelte';
   import ProjectSheet from './components/ProjectSheet.svelte';
   import SpaceBands from './components/SpaceBands.svelte';
+  import SpaceScreen from './components/SpaceScreen.svelte';
   import SpaceChips from './components/SpaceChips.svelte';
   import Pairing from './components/Pairing.svelte';
   import PdfSheet from './components/PdfSheet.svelte';
@@ -30,7 +31,7 @@
   import Talk from './components/Talk.svelte';
   import Viewer from './components/Viewer.svelte';
   import { pairing } from './lib/pairing.svelte';
-  import { nav, openSheet } from './lib/nav.svelte';
+  import { nav, openSheet, spaceScreen } from './lib/nav.svelte';
   import { phone, revokedSpaces } from './lib/phone-spaces.svelte';
   import PwaBands from './components/pwa/PwaBands.svelte';
   import PwaPairing from './components/pwa/PwaPairing.svelte';
@@ -93,7 +94,9 @@
 {#if nav.sheet === 'create'}<CreateSheet />{:else if nav.sheet === 'project'}<ProjectSheet />{:else if nav.sheet === 'viewer'}<Viewer
   />{:else if nav.sheet === 'pdf'}<PdfSheet />{:else if nav.sheet === 'file'}<FileSheet />{:else if nav.sheet === 'command'}<CommandSheet
   />{:else if nav.sheet === 'newProject'}<NewProject />{:else if nav.sheet === 'newAgent'}<NewAgent
-  />{:else if nav.sheet === 'ticket'}<NewTicket />{/if}
+  />{:else if nav.sheet === 'ticket'}<NewTicket />{:else if nav.sheet === 'space' && spaceScreen.id}{#key spaceScreen.id}<SpaceScreen
+      id={spaceScreen.id}
+    />{/key}{/if}
 
 <style>
   .version {

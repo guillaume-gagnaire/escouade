@@ -1,7 +1,7 @@
 //! What waits in a core at a glance (ESC-539): what the piles and « Partout » read of another space.
 
 use crate::core_tests::harness;
-use crate::locks::{Locks, Managed, AGGREGATE_VIEW, CONTENTLESS, KEYS};
+use crate::locks::{Locks, Managed, AGGREGATE_VIEW, CAR_MODE, CONTENTLESS, KEYS};
 use crate::model::*;
 use crate::tickets::TicketDraft;
 use serde_json::{json, Value};
@@ -77,10 +77,30 @@ async fn a_glance_names_what_waits_and_a_policy_against_the_aggregate_view_leave
     *h.core.locks.write() = policy(&[(AGGREGATE_VIEW, json!(false)), (CONTENTLESS, json!(true))]);
     let g = h.core.glance(false);
     assert!(g.counts_only && g.contentless);
+    // Without content, no car either (C5): the phone greys its switch.
+    assert!(g.car_denied);
     assert!(g.agents.is_empty());
     assert_eq!(g.waiting, 1);
     let text = serde_json::to_string(&g).unwrap();
     assert!(!text.contains("budget.txt"), "{text}");
+}
+
+/// ESC-80: the glance says whether the space's policy denies the car (`servers.carMode` to `false`), for the phone's
+/// switch « Mode voiture », greyed with why; a policy that says nothing of it, or allows it, leaves it allowed.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_glance_says_when_the_policy_denies_the_car() {
+    let h = harness("glance-car");
+    let g = h.core.glance(false);
+    assert!(!g.car_denied);
+    assert_eq!(serde_json::to_value(&g).unwrap()["carDenied"], json!(false));
+    *h.core.locks.write() = policy(&[(CAR_MODE, json!(true))]);
+    assert!(!h.core.glance(false).car_denied);
+    *h.core.locks.write() = policy(&[(CAR_MODE, json!(false))]);
+    let g = h.core.glance(false);
+    assert!(g.car_denied);
+    // The numbers alone too: the switch is the phone's, whatever the view.
+    assert!(h.core.glance(true).car_denied);
+    assert_eq!(serde_json::to_value(&g).unwrap()["carDenied"], json!(true));
 }
 
 /// ESC-7: an agent that waits for its account's sign-in waits for the user (counted, named with its account); one

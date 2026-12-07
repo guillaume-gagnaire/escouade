@@ -63,6 +63,8 @@ export interface Glance {
   running: number;
   countsOnly: boolean;
   contentless: boolean;
+  /** Its policy denies Escouade in the car (`servers.carMode` to `false`): the phone greys its « Mode voiture » (ESC-80). */
+  carDenied?: boolean;
   colors: string[];
   projects: GlanceProject[];
   agents: GlanceAgent[];

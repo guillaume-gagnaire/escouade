@@ -5,6 +5,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/sve
 import { setLang } from '$shared/lib/i18n';
 import App from './App.svelte';
 import { kanban } from './lib/board.svelte';
+import { car, useCarDeps } from './lib/car.svelte';
 import { useLock } from './lib/lock';
 import { nav } from './lib/nav.svelte';
 import { pairing } from './lib/pairing.svelte';
@@ -338,5 +339,124 @@ describe('the phone’s shell', () => {
     await fireEvent.click(within(sheet).getByRole('button', { name: 'Appairer un espace' }));
     expect(screen.getByRole('heading', { name: 'Escouade sur ce téléphone' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Scanner le QR code' })).toBeInTheDocument();
+  });
+});
+
+// ESC-80: a space's screen from « Tes espaces » of the « + », its « Mode voiture » (off by default, read from the native
+// side), the question before it turns on, the native side called with the space's name and the app's version, greyed
+// under the space's policy; nothing of it in a browser.
+describe('a space’s screen and its car mode', () => {
+  let sockets: FakeSocket[];
+  let calls: { space: string; on: boolean; name: string; version: string }[];
+  let on: Record<string, boolean>;
+
+  beforeEach(() => {
+    sockets = [];
+    calls = [];
+    on = {};
+    phone.spaces = [];
+    phone.filter = ALL;
+    nav.tab = 'inbox';
+    nav.sheet = null;
+    pairing.open = false;
+    car.on = {};
+    car.asking = null;
+    useCarDeps({
+      native: () => true,
+      version: '2.4.0',
+      plugin: {
+        setCarMode: async (o) => {
+          calls.push(o);
+          on[o.space] = o.on;
+        },
+        carMode: async (o) => ({ on: on[o.space] === true }),
+      },
+    });
+  });
+  afterEach(() => {
+    stopSpaces();
+    useCarDeps(null);
+  });
+
+  async function openTravail(g: Record<string, unknown> = {}) {
+    startSpaces([{ id: 'travail', name: 'Travail', here: false, url: 'ws://127.0.0.1:2/remote', token: 'b' }], {
+      open: (url) => {
+        const s = new FakeSocket(url);
+        sockets.push(s);
+        return s;
+      },
+      delays: [10_000],
+      every: 60_000,
+    });
+    sockets[0].welcome();
+    await tick();
+    sockets[0].answerGlances(glance({ machine: { host: 'escouade.acme.internal', user: 'escouade' }, ...g }));
+    await tick();
+    render(App);
+    await fireEvent.click(screen.getByRole('button', { name: 'Créer' }));
+    const sheet = screen.getByRole('dialog', { name: 'Créer' });
+    await fireEvent.click(within(sheet).getByRole('button', { name: /Travail/ }));
+    return screen.findByRole('dialog', { name: 'Travail' });
+  }
+
+  it('is off by default; turning it on says what it implies first, then calls the native side', async () => {
+    const dialog = await openTravail();
+    const sw = within(dialog).getByRole('switch', { name: 'Mode voiture' });
+    await waitFor(() => expect(sw).toHaveAttribute('aria-checked', 'false'));
+    expect(sw).toBeEnabled();
+    expect(within(dialog).getByText('Dans la voiture, les agents de Travail qui tournent, à appeler à la voix.')).toBeInTheDocument();
+    await fireEvent.click(sw);
+    const ask = await screen.findByRole('dialog', { name: 'Mode voiture' });
+    for (const said of [
+      'Tout se dit à voix haute',
+      'Ta voix part vers ton serveur Travail',
+      'Rien n’est gardé',
+      'Aucun feu vert ne part de la voiture',
+    ])
+      expect(within(ask).getByText(said)).toBeInTheDocument();
+    expect(within(ask).getByText(/Les passagers les entendent/)).toBeInTheDocument();
+    expect(within(ask).getByText(/puis vers le service de voix réglé s’il est en ligne/)).toBeInTheDocument();
+    expect(calls).toEqual([]);
+    // « Pas maintenant »: still off.
+    await fireEvent.click(within(ask).getByRole('button', { name: 'Pas maintenant' }));
+    expect(screen.queryByRole('dialog', { name: 'Mode voiture' })).toBeNull();
+    expect(calls).toEqual([]);
+    // « Allumer »: on, with the space's name and the app's version.
+    await fireEvent.click(sw);
+    await fireEvent.click(within(await screen.findByRole('dialog', { name: 'Mode voiture' })).getByRole('button', { name: 'Allumer' }));
+    await waitFor(() => expect(sw).toHaveAttribute('aria-checked', 'true'));
+    expect(calls).toEqual([{ space: 'travail', on: true, name: 'Travail', version: '2.4.0' }]);
+    // Off at once, without asking.
+    await fireEvent.click(sw);
+    await waitFor(() => expect(sw).toHaveAttribute('aria-checked', 'false'));
+    expect(calls.at(-1)).toEqual({ space: 'travail', on: false, name: 'Travail', version: '2.4.0' });
+  });
+
+  it('reads what the native side holds when it opens, and the « + » says which space has it on', async () => {
+    on.travail = true;
+    const dialog = await openTravail();
+    await waitFor(() => expect(within(dialog).getByRole('switch', { name: 'Mode voiture' })).toHaveAttribute('aria-checked', 'true'));
+    await fireEvent.click(within(dialog).getByRole('button', { name: 'Retour' }));
+    const sheet = screen.getByRole('dialog', { name: 'Créer' });
+    expect(within(sheet).getByText('Mode voiture allumé')).toBeInTheDocument();
+  });
+
+  it('is greyed under the space’s policy, and says why', async () => {
+    const dialog = await openTravail({ carDenied: true });
+    const sw = within(dialog).getByRole('switch', { name: 'Mode voiture' });
+    expect(sw).toBeDisabled();
+    expect(within(dialog).getByText('Interdit par la stratégie de l’espace')).toBeInTheDocument();
+    expect(within(dialog).getByText(/La stratégie de Travail interdit le mode voiture sur cet espace/)).toBeInTheDocument();
+    expect(within(dialog).getByText('servers.carMode')).toBeInTheDocument();
+    await fireEvent.click(sw);
+    expect(screen.queryByRole('dialog', { name: 'Mode voiture' })).toBeNull();
+    expect(calls).toEqual([]);
+  });
+
+  it('shows nothing of the car in a browser', async () => {
+    useCarDeps({ native: () => false });
+    const dialog = await openTravail();
+    expect(within(dialog).queryByRole('switch')).toBeNull();
+    expect(within(dialog).queryByText('En voiture')).toBeNull();
   });
 });

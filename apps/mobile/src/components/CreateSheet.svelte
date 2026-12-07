@@ -1,33 +1,23 @@
 <script lang="ts">
   // The sheet of the header's « + » (MO-1, MO-10, docs/MOBILE.md § 3.12): what the phone creates, a project on a server,
   // an agent and its first message (MO-10), a dictated ticket (MO-11): each opens its screen.
-  // Below, the spaces of this phone (MO-4): « Retirer » one (the core asked to revoke it, then its keys
-  // forgotten), « Appairer un espace ». The system's back, the scrim and « Fermer » close it.
+  // Below, the spaces of this phone (MO-4): each opens its screen (ESC-80: its car mode, « Retirer cet espace »), which
+  // says on its line when its car mode is on; « Appairer un espace ». The system's back, the scrim and « Fermer » close it.
   import { onMount } from 'svelte';
   import Icon from '$shared/components/Icon.svelte';
   import { t } from '$shared/lib/i18n';
   import type { IconName } from '$shared/lib/icons';
-  import { closeSheet, openSheet } from '../lib/nav.svelte';
-  import { keptSpaces } from '../lib/paired';
-  import { openPairing, removeSpace } from '../lib/pairing.svelte';
+  import SpacePlate from '$shared/components/servers/SpacePlate.svelte';
+  import { car, carShown, readCarMode } from '../lib/car.svelte';
+  import { closeSheet, openSheet, openSpace } from '../lib/nav.svelte';
+  import { openPairing } from '../lib/pairing.svelte';
   import { phone } from '../lib/phone-spaces.svelte';
   import PwaManage from './pwa/PwaManage.svelte';
   import { pwa } from '../lib/pwa/mode';
 
   let sheet = $state<HTMLElement>();
-  let confirming = $state<string | null>(null);
-  let removing = $state(false);
-  const kept = new Set(keptSpaces().map((s) => s.id));
-
-  async function remove(id: string) {
-    removing = true;
-    try {
-      await removeSpace(id, true);
-    } finally {
-      removing = false;
-      confirming = null;
-    }
-  }
+  // The car mode of each space (ESC-80), read from the native side to say which is on; a phone's alone.
+  const shown = carShown();
 
   function pairAnother() {
     closeSheet();
@@ -41,6 +31,7 @@
   ];
 
   onMount(() => {
+    if (shown) for (const s of phone.spaces) void readCarMode(s.id);
     const before = document.activeElement as HTMLElement | null;
     sheet?.focus();
     return () => before?.focus?.();
@@ -79,23 +70,16 @@
     <h3 class="sub">{t('mobile.manage.title')}</h3>
     <ul class="spaces">
       {#each phone.spaces as s (s.id)}
-        <li class="space">
-          <span class="k"><Icon name={s.here ? 'monitor' : 'remote'} size={18} /></span>
-          {#if confirming === s.id}
-            <span class="tx"><span class="ht" role="alert">{t('mobile.manage.confirm', { name: s.name })}</span></span>
-            <button type="button" class="rm danger" disabled={removing} onclick={() => remove(s.id)}>{t('mobile.manage.confirmYes')}</button
-            >
-          {:else}
-            <span class="tx"><span class="tt">{s.name}</span></span>
-            {#if kept.has(s.id)}
-              <button
-                type="button"
-                class="rm"
-                aria-label={t('mobile.manage.removeLabel', { name: s.name })}
-                onclick={() => (confirming = s.id)}>{t('mobile.manage.remove')}</button
-              >
-            {/if}
-          {/if}
+        {@const host = s.glance?.machine?.host}
+        <li class="go">
+          <button type="button" class="it" data-space={s.id} onclick={() => openSpace(s.id)}>
+            <SpacePlate name={s.name} here={s.here} size={30} />
+            <span class="tx">
+              <span class="tt">{s.name}</span>
+              {#if shown && car.on[s.id]}<span class="ht">{t('mobile.space.carOn')}</span>{:else if host}<span class="ht">{host}</span>{/if}
+            </span>
+            <Icon name="right" size={16} />
+          </button>
         </li>
       {/each}
     </ul>
@@ -204,27 +188,6 @@
     font-weight: 650;
     color: var(--muted);
     text-transform: none;
-  }
-  .spaces .space {
-    color: var(--soft);
-  }
-  .space .tx {
-    flex: 1;
-  }
-  .rm {
-    flex: none;
-    min-height: var(--target);
-    padding: 0 12px;
-    border: 0;
-    border-radius: var(--r-m);
-    background: transparent;
-    color: var(--p-ink);
-    font-size: var(--body);
-    font-weight: 600;
-    cursor: pointer;
-  }
-  .rm.danger {
-    color: var(--del);
   }
   .add {
     margin-top: 10px;

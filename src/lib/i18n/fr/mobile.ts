@@ -190,6 +190,46 @@ export default {
     remove: 'Retirer {name} de ce téléphone',
     others: 'Tes autres espaces ne bougent pas.',
   },
+  // L’écran d’un espace, ouvert depuis « Tes espaces » du « + » (ESC-80) : ses réglages sur ce téléphone.
+  space: {
+    carOn: 'Mode voiture allumé',
+    back: 'Retour',
+    connected: 'Connecté',
+    cut: 'Injoignable',
+    carGroup: 'En voiture',
+    phoneGroup: 'Ce téléphone',
+    remove: 'Retirer cet espace',
+    removeHint: 'Révoque ce téléphone sur {name} et éteint son mode voiture.',
+  },
+  // Le mode voiture d’un espace (ESC-80, docs/CAR.md § 7.4 et § 4.4) : éteint par défaut, dit ce qu’il implique avant
+  // de s’allumer.
+  car: {
+    title: 'Mode voiture',
+    on: 'Allumé',
+    off: 'Éteint',
+    hint: 'Dans la voiture, les agents de {name} qui tournent, à appeler à la voix.',
+    foot: 'Éteint, rien de cet espace n’arrive dans la voiture. Allumé, la voiture montre la liste de ses agents ; un appel ne part que si tu touches l’un d’eux.',
+    denied: 'Interdit par la stratégie de l’espace',
+    deniedWhy: 'La stratégie de {name} interdit le mode voiture sur cet espace. Seul son administrateur peut le permettre.',
+    deniedOn: 'La stratégie de {name} interdit désormais le mode voiture : la voiture ne montre plus cet espace. Tu peux l’éteindre ici.',
+    failed: 'Le mode voiture n’a pas pu changer. Réessaie.',
+    askLead: 'Avant d’allumer pour {name} :',
+    aloudTitle: 'Tout se dit à voix haute',
+    aloudText: 'Le nom des agents et leurs réponses. Les passagers les entendent.',
+    voiceHere: 'Ta voix part vers ton poste',
+    voiceServer: 'Ta voix part vers ton serveur {name}',
+    voiceText:
+      'Du téléphone, par le tunnel chiffré, pendant que tu parles ; puis vers le service de voix réglé s’il est en ligne, avec sa clé.',
+    keptTitle: 'Rien n’est gardé',
+    keptHere:
+      'Le son n’est enregistré nulle part, ni sur le téléphone ni sur le poste. Ce que tu dis à un agent entre dans sa conversation, comme un message.',
+    keptServer:
+      'Le son n’est enregistré nulle part, ni sur le téléphone ni sur {name}. Ce que tu dis à un agent entre dans sa conversation, comme un message.',
+    greenTitle: 'Aucun feu vert ne part de la voiture',
+    greenText: 'Une autorisation, un plan ou un merge t’attend dans « À toi », pour quand tu seras à l’arrêt.',
+    later: 'Pas maintenant',
+    turnOn: 'Allumer',
+  },
   manage: {
     title: 'Tes espaces',
     add: 'Appairer un espace',

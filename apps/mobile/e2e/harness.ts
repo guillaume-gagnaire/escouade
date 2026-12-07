@@ -70,11 +70,21 @@ async function removeLater(dir: string): Promise<void> {
   }
 }
 
+/** What a test asks of its space: `policies`, those of the server's machine (the debug build's `ESCOUADE_TEST_POLICIES`). */
+export interface SpaceOptions {
+  policies?: Record<string, unknown>;
+}
+
 /** A space of the test: its server started, a phone paired, its forward. */
-export async function startSpace(): Promise<TestSpace> {
+export async function startSpace(o: SpaceOptions = {}): Promise<TestSpace> {
   if (!fs.existsSync(SERVER)) throw new Error(`build the server first: cargo build --bin escouade-server (missing ${SERVER})`);
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'escouade-mobile-e2e-'));
   const { data, env } = prepareServer(root);
+  if (o.policies) {
+    const file = path.join(root, 'policies.json');
+    fs.writeFileSync(file, JSON.stringify(o.policies));
+    (env as Record<string, string>).ESCOUADE_TEST_POLICIES = file;
+  }
   const server = await startBareServer(SERVER, data, env, 0);
   let forward: Awaited<ReturnType<typeof phoneForward>> | null = null;
   let api: Awaited<ReturnType<typeof apiClient>> | null = null;

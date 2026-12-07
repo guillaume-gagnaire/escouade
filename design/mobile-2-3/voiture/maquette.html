@@ -1,0 +1,310 @@
+<!doctype html>
+<!--
+  ESC-80 : l'interrupteur « Mode voiture » d'un espace, dans l'app mobile (direction B « le fil »). Trois directions,
+  maquettes statiques. ?d=a|b|c, &theme=light, puis #1 à #4 :
+    A « Dans la liste »    : la liste des espaces de la feuille du « + », l'interrupteur sur chaque ligne ; à l'allumage,
+                             la ligne se déplie et dit ce que ça implique.
+    B « L'écran de l'espace » : la ligne d'un espace ouvre son écran (ses réglages) ; l'interrupteur y est avec une
+                             phrase ; à l'allumage, une feuille dit ce que ça implique, « Allumer » ou « Pas maintenant ».
+    C « La feuille de la puce » : toucher la puce de l'espace choisi ouvre sa feuille ; l'interrupteur y est ; à
+                             l'allumage, la feuille passe à « Avant d'allumer ».
+  #1 l'entrée, #2 l'interrupteur éteint, #3 l'allumage (ce qu'il implique), #4 interdit par la stratégie de l'espace.
+  Jetons, polices et icônes de l'app ; données fictives (Ce poste, Travail, Perso). Captures : node design/mobile-2-3/voiture/render.mjs
+-->
+<html lang="fr">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>ESC-80 · le mode voiture d'un espace</title>
+<link rel="stylesheet" href="../../../node_modules/@fontsource-variable/inter/opsz.css" />
+<script src="../icons.js"></script>
+<style>
+  :root {
+    --p: oklch(0.72 0.09 190);
+    --frame: color-mix(in oklch, var(--p) 8%, #08090a);
+    --panel: color-mix(in oklch, var(--p) 4.5%, #0e0f11);
+    --raise: color-mix(in oklch, var(--p) 6%, #15161a);
+    --raise-2: color-mix(in oklch, var(--p) 6%, #1b1c20);
+    --well: color-mix(in oklch, var(--p) 2%, #0a0b0d);
+    --line: rgba(255, 255, 255, 0.075);
+    --line-2: rgba(255, 255, 255, 0.12);
+    --line-3: rgba(255, 255, 255, 0.2);
+    --hover: rgba(255, 255, 255, 0.045);
+    --fg-rgb: 255, 255, 255;
+    --text: #f7f8f8;
+    --soft: #d0d3d8;
+    --muted: #989da6;
+    --p-ink: color-mix(in oklch, var(--p) 70%, white);
+    --run: oklch(0.79 0.15 155);
+    --wait: oklch(0.84 0.14 82);
+    --wait-bg: oklch(from var(--wait) l c h / 0.07);
+    --wait-line: oklch(from var(--wait) l c h / 0.32);
+    --del: oklch(0.74 0.14 22);
+    --primary: #f2f3f4;
+    --on-primary: #08090a;
+    --scrim: rgba(3, 4, 5, 0.62);
+    --shade: 1;
+    --sw-on: color-mix(in oklch, var(--p) 75%, black);
+    color-scheme: dark;
+  }
+  :root[data-theme='light'] {
+    --frame: color-mix(in oklch, var(--p) 7%, #f0f1f3);
+    --panel: color-mix(in oklch, var(--p) 2.5%, #fdfdfd);
+    --raise: color-mix(in oklch, var(--p) 4%, #f4f5f7);
+    --raise-2: color-mix(in oklch, var(--p) 5%, #eceef1);
+    --well: color-mix(in oklch, var(--p) 2.5%, #f6f7f9);
+    --line: rgba(15, 17, 22, 0.09);
+    --line-2: rgba(15, 17, 22, 0.14);
+    --line-3: rgba(15, 17, 22, 0.24);
+    --hover: rgba(15, 17, 22, 0.045);
+    --fg-rgb: 15, 17, 22;
+    --text: #15171c;
+    --soft: #363a42;
+    --muted: #555a63;
+    --p-ink: color-mix(in oklch, var(--p) 50%, #15171c);
+    --run: oklch(0.48 0.13 155);
+    --wait: oklch(0.5 0.11 70);
+    --wait-bg: oklch(from var(--wait) l c h / 0.09);
+    --wait-line: oklch(from var(--wait) l c h / 0.4);
+    --del: oklch(0.5 0.18 25);
+    --primary: #1b1d22;
+    --on-primary: #f7f8f8;
+    --scrim: rgba(24, 26, 32, 0.3);
+    --shade: 0.3;
+    --sw-on: color-mix(in oklch, var(--p) 70%, black);
+    color-scheme: light;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--panel); }
+  body { font: 15px/1.4 'Inter Variable', Inter, system-ui, sans-serif; font-feature-settings: 'cv11', 'ss03'; color: var(--text);
+    -webkit-font-smoothing: antialiased; overflow: hidden; }
+  p { margin: 0; }
+  h1, h2, h3 { margin: 0; text-wrap: balance; }
+  svg.i { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+  code { font: 500 0.86em/1 ui-monospace, Consolas, monospace; }
+
+  .phone { width: 100vw; height: 100vh; position: relative; overflow: hidden; display: flex; flex-direction: column; background: var(--panel);
+    --sb: 30px; --hb: 22px; --gut: 16px; --target: 48px; }
+  .phone.ios { --sb: 54px; --hb: 34px; --gut: 18px; --target: 44px; }
+  .sb { height: var(--sb); flex: none; display: flex; align-items: center; padding: 0 18px 0 20px; font: 600 13.5px/1 'Inter Variable', sans-serif;
+    font-variant-numeric: tabular-nums; position: relative; z-index: 30; }
+  .ios .sb { padding: 14px 28px 0 38px; font-size: 16px; }
+  .sb .icons { margin-left: auto; display: flex; gap: 6px; align-items: center; }
+  .sb .icons svg { height: 12px; width: auto; fill: currentColor; }
+  .sb .island { position: absolute; left: 50%; top: 11px; width: 124px; height: 36px; border-radius: 20px; background: #000; transform: translateX(-50%); }
+  .hb { height: var(--hb); flex: none; display: grid; place-items: center; position: relative; z-index: 30; }
+  .hb::after { content: ''; width: 108px; height: 4px; border-radius: 3px; background: var(--text); opacity: 0.85; }
+  .ios .hb::after { width: 136px; height: 5px; margin-top: 6px; }
+  .scr { flex: 1; min-height: 0; display: flex; flex-direction: column; position: relative; }
+
+  /* La coque de l'app : l'en-tête, les puces, le fil, les onglets. */
+  .head { padding: 6px var(--gut) 8px; display: grid; gap: 10px; }
+  .head .r { display: flex; align-items: center; min-height: var(--target); }
+  .head h1 { flex: 1; font-size: 28px; font-weight: 700; letter-spacing: -0.025em; }
+  .ib { width: 44px; height: 44px; display: grid; place-items: center; color: var(--soft); border-radius: 12px; }
+  .chips { display: flex; gap: 6px; overflow: hidden; }
+  .chip { flex: none; min-height: var(--target); border-radius: 12px; padding: 0 12px; display: inline-flex; align-items: center; gap: 8px;
+    box-shadow: inset 0 0 0 1px var(--line-2); color: var(--soft); font-size: 14.5px; font-weight: 600; white-space: nowrap; }
+  .chip.on { background: var(--primary); color: var(--on-primary); box-shadow: none; }
+  .chip .c { color: var(--muted); font-variant-numeric: tabular-nums; }
+  .chip.on .c { color: inherit; opacity: 0.7; }
+  .chip .more { margin-left: -2px; opacity: 0.75; }
+  .chip.on .plate { background: rgba(127, 127, 127, 0.25); color: inherit; box-shadow: none; }
+  .body { flex: 1; min-height: 0; overflow: hidden; padding: 4px var(--gut); display: grid; align-content: start; gap: 8px; }
+  .line { border-radius: 16px; background: rgba(var(--fg-rgb), 0.035); box-shadow: inset 0 0 0 1px var(--line); padding: 12px 14px; display: grid; gap: 4px; }
+  .line .w { display: flex; gap: 7px; align-items: center; font-size: 13px; color: var(--muted); }
+  .line .w i { width: 8px; height: 8px; border-radius: 2px; }
+  .line .t { font-weight: 620; }
+  .line .s { font-size: 13px; color: var(--muted); }
+  .line.wait { box-shadow: inset 0 0 0 1px var(--wait-line); background: var(--wait-bg); }
+  .tabs { flex: none; display: flex; background: var(--frame); box-shadow: inset 0 1px 0 var(--line); padding: 4px 6px 0; }
+  .tabs > span { flex: 1; height: 52px; display: grid; justify-items: center; align-content: center; gap: 3px; font-size: 12px; font-weight: 600; color: var(--muted); }
+  .tabs > span svg.i { width: 22px; height: 22px; }
+  .tabs > span.on { color: var(--text); }
+  .tabs > span.on svg.i { color: var(--p-ink); }
+
+  .plate { display: inline-grid; flex: none; place-items: center; width: var(--s, 22px); height: var(--s, 22px); border-radius: calc(var(--s, 22px) * 0.3);
+    background: var(--raise-2); color: var(--text); font-size: calc(var(--s, 22px) * 0.55); font-weight: 700; box-shadow: inset 0 0 0 1px var(--line-2); }
+  .plate svg.i { width: calc(var(--s, 22px) * 0.6); height: calc(var(--s, 22px) * 0.6); }
+
+  /* La feuille du bas. */
+  .scrim { position: absolute; inset: 0; background: var(--scrim); z-index: 40; }
+  .sheet { position: absolute; left: 0; right: 0; bottom: 0; z-index: 41; background: var(--raise); border-radius: 18px 18px 0 0;
+    box-shadow: inset 0 1px 0 var(--line-2), 0 -20px 50px -12px rgba(0, 0, 0, calc(0.6 * var(--shade)));
+    padding: 0 var(--gut) calc(12px + var(--hb)); max-height: 88%; display: flex; flex-direction: column; }
+  .grab { display: block; width: 38px; height: 5px; border-radius: 3px; background: var(--line-3); margin: 8px auto 4px; flex: none; }
+  .sh { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: var(--target); }
+  .sh h2 { font-size: 19px; font-weight: 680; letter-spacing: -0.015em; display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .close { color: var(--p-ink); font-weight: 600; padding: 0 12px; margin-right: -12px; min-height: var(--target); display: inline-flex; align-items: center; }
+  .sub { margin: 16px 0 8px; font-size: 13px; font-weight: 650; color: var(--muted); }
+  .rows { display: grid; gap: 8px; }
+  .row { display: flex; align-items: center; gap: 12px; min-height: calc(var(--target) + 12px); padding: 8px 12px; border-radius: 16px;
+    background: rgba(var(--fg-rgb), 0.04); box-shadow: inset 0 0 0 1px var(--line); }
+  .row .tx { flex: 1; min-width: 0; display: grid; gap: 2px; }
+  .row .tt { font-weight: 620; color: var(--text); }
+  .row .ht { font-size: 13px; color: var(--muted); }
+  .row .go { color: var(--muted); }
+  .k { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; flex: none; background: var(--raise-2); box-shadow: inset 0 0 0 1px var(--line-2); color: var(--muted); }
+  .rm { color: var(--p-ink); font-weight: 600; padding: 0 4px; }
+  .add { margin-top: 10px; display: flex; align-items: center; justify-content: center; gap: 8px; min-height: calc(var(--target) + 4px); border-radius: 16px;
+    background: rgba(var(--fg-rgb), 0.06); box-shadow: inset 0 0 0 1px var(--line-2); font-weight: 620; }
+
+  /* L'interrupteur, à l'échelle du doigt : la couleur de l'app quand il est allumé. */
+  .sw { position: relative; width: 51px; height: 31px; flex: none; border-radius: 16px; background: rgba(var(--fg-rgb), 0.16); }
+  .sw::after { content: ''; position: absolute; top: 2px; left: 2px; width: 27px; height: 27px; border-radius: 50%; background: #fff;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, calc(0.45 * var(--shade) + 0.1)); }
+  .sw.on { background: var(--sw-on); }
+  .sw.on::after { left: 22px; }
+  .sw.off-locked { opacity: 0.38; }
+
+  /* Ce qu'implique l'allumage : quatre phrases, une icône chacune. */
+  .implies { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+  .implies li { display: grid; grid-template-columns: 22px 1fr; gap: 12px; align-items: start; font-size: 15px; line-height: 1.42; color: var(--soft); }
+  .implies li svg.i { margin-top: 1px; color: var(--p-ink); width: 20px; height: 20px; }
+  .implies b { color: var(--text); font-weight: 620; }
+  .acts { display: flex; gap: 8px; margin-top: 16px; }
+  .btn { flex: 1; min-height: calc(var(--target) + 2px); border-radius: 12px; display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    font-weight: 620; background: rgba(var(--fg-rgb), 0.06); box-shadow: inset 0 0 0 1px var(--line-2); }
+  .btn.pri { background: var(--primary); color: var(--on-primary); box-shadow: none; }
+  .note { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: 12px; font-size: 13.5px; line-height: 1.4;
+    background: rgba(var(--fg-rgb), 0.04); box-shadow: inset 0 0 0 1px var(--line-2); color: var(--soft); }
+  .note svg.i { color: var(--muted); margin-top: 1px; }
+
+  /* A : la ligne d'un espace, l'interrupteur sur sa deuxième rangée ; dépliée, ce que ça implique. */
+  .sp { border-radius: 16px; background: rgba(var(--fg-rgb), 0.04); box-shadow: inset 0 0 0 1px var(--line); padding: 4px 12px; }
+  .sp .top { display: flex; align-items: center; gap: 12px; min-height: calc(var(--target) + 8px); }
+  .sp .top .tx { flex: 1; min-width: 0; display: grid; gap: 1px; }
+  .sp .car { display: flex; align-items: center; gap: 12px; min-height: calc(var(--target) + 8px); border-top: 1px solid var(--line); }
+  .sp .car .lb { flex: 1; display: flex; align-items: center; gap: 10px; color: var(--soft); font-weight: 600; }
+  .sp .car .lb svg.i { color: var(--muted); }
+  .sp.open { background: var(--raise-2); box-shadow: inset 0 0 0 1px var(--line-3); }
+  .sp .unf { padding: 4px 0 12px; border-top: 1px solid var(--line); }
+  .sp .unf h3 { font-size: 16px; font-weight: 660; margin: 10px 0 12px; }
+  .sp .why { font-size: 13px; color: var(--muted); padding: 0 0 12px; margin-top: -4px; line-height: 1.4; }
+
+  /* B : l'écran d'un espace. */
+  .nav { height: 52px; flex: none; display: flex; align-items: center; gap: 4px; padding: 0 8px; }
+  .nav .back { display: inline-flex; align-items: center; gap: 2px; color: var(--p-ink); font-weight: 600; padding: 0 8px 0 2px; min-height: 44px; }
+  .scr-body { flex: 1; min-height: 0; padding: 4px var(--gut) 16px; display: grid; align-content: start; gap: 6px; }
+  .who { display: flex; align-items: center; gap: 14px; padding: 4px 0 14px; }
+  .who h1 { font-size: 26px; font-weight: 700; letter-spacing: -0.022em; line-height: 1.1; }
+  .who .m { font-size: 13.5px; color: var(--muted); margin-top: 3px; display: flex; align-items: center; gap: 6px; }
+  .who .m i { width: 7px; height: 7px; border-radius: 50%; background: var(--run); }
+  .grp { border-radius: 16px; background: rgba(var(--fg-rgb), 0.04); box-shadow: inset 0 0 0 1px var(--line); }
+  .grp .it { display: flex; align-items: center; gap: 12px; min-height: calc(var(--target) + 10px); padding: 8px 14px; }
+  .grp .it + .it { border-top: 1px solid var(--line); }
+  .grp .it .tx { flex: 1; min-width: 0; display: grid; gap: 2px; }
+  .grp .it .tt { font-weight: 620; }
+  .grp .it .ht { font-size: 13px; color: var(--muted); line-height: 1.38; }
+  .grp .it.danger .tt { color: var(--del); }
+  .gl { margin: 14px 4px 6px; font-size: 13px; font-weight: 650; color: var(--muted); }
+  .foot { font-size: 13px; color: var(--muted); padding: 8px 4px 0; line-height: 1.4; }
+
+  /* C : la feuille de l'espace. */
+  .stat { display: flex; gap: 14px; font-size: 13.5px; color: var(--muted); padding: 2px 0 6px; }
+  .stat b { color: var(--text); font-variant-numeric: tabular-nums; }
+  .step-h { font-size: 17px; font-weight: 660; margin: 6px 0 14px; letter-spacing: -0.01em; }
+  .crumb { display: inline-flex; align-items: center; gap: 2px; color: var(--p-ink); font-weight: 600; min-height: var(--target); margin-left: -6px; }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+ICONS.car =
+  '<path d="M2.75 11.75V8.6l1.35-3.35a1.5 1.5 0 0 1 1.39-.94h5.02a1.5 1.5 0 0 1 1.39.94l1.35 3.35v3.15" /><path d="M2.75 8.75h10.5M2.75 11.75h10.5M4.25 11.75v1.25M11.75 11.75v1.25" /><path d="M5 10.25h.5M10.5 10.25h.5" />';
+const qs = new URLSearchParams(location.search);
+const D = qs.get('d') || 'b';
+if (qs.get('theme') === 'light') document.documentElement.dataset.theme = 'light';
+const STEP = Number(location.hash.slice(1) || 1);
+const IOS = innerWidth >= 400;
+const ic = (n, s) => `<svg class="i" viewBox="0 0 16 16"${s ? ` style="width:${s}px;height:${s}px"` : ''} aria-hidden="true">${ICONS[n] || ''}</svg>`;
+const plate = (sp, s = 22) => `<span class="plate" style="--s:${s}px">${sp.here ? ic('monitor') : sp.name[0]}</span>`;
+const STATUS = `<span class="icons"><svg viewBox="0 0 18 12"><rect x="0" y="8" width="3" height="4" rx="1"/><rect x="5" y="5.5" width="3" height="6.5" rx="1"/><rect x="10" y="3" width="3" height="9" rx="1"/><rect x="15" y="0" width="3" height="12" rx="1"/></svg><svg viewBox="0 0 16 12"><path d="M8 11.5L.6 4.2a10.5 10.5 0 0 1 14.8 0z"/></svg><svg viewBox="0 0 26 12"><rect x="0.5" y="0.5" width="22" height="11" rx="3" fill="none" stroke="currentColor" opacity="0.45"/><rect x="2" y="2" width="16" height="8" rx="1.8"/><rect x="23.5" y="4" width="2" height="4" rx="1" opacity="0.45"/></svg></span>`;
+const shell = (inner, over = '') =>
+  `<div class="phone${IOS ? ' ios' : ''}"><div class="sb"><span>14:36</span>${IOS ? '<span class="island"></span>' : ''}${STATUS}</div><div class="scr">${inner}</div><div class="hb"></div>${over}</div>`;
+
+const SP = {
+  here: { name: 'Ce poste', here: true, machine: 'DESKTOP-7QK2', where: 'ton poste' },
+  work: { name: 'Travail', machine: 'escouade.acme.internal', where: 'ton serveur Travail' },
+  perso: { name: 'Perso', machine: 'vps.example.net', where: 'ton serveur Perso' },
+};
+const sw = (on, locked) => `<span class="sw${on ? ' on' : ''}${locked ? ' off-locked' : ''}" role="switch" aria-checked="${on}"></span>`;
+const implies = (sp) => `<ul class="implies">
+  <li>${ic('sound')}<span><b>Tout se dit à voix haute</b> : le nom des agents et leurs réponses. Les passagers entendent.</span></li>
+  <li>${ic('remote')}<span><b>Ta voix part du téléphone vers ${sp.where}</b>, puis vers le service de voix réglé s'il est en ligne, avec sa clé.</span></li>
+  <li>${ic('trash')}<span><b>Rien n'est gardé</b> : le son n'est enregistré ni sur le téléphone ni sur ${sp.here ? 'le poste' : sp.name}. Ce que tu dis à un agent entre dans sa conversation, comme un message.</span></li>
+  <li>${ic('lock')}<span><b>Aucun feu vert ne part de la voiture</b> : une autorisation, un plan ou un merge t'attend dans «&nbsp;À toi&nbsp;».</span></li>
+</ul>`;
+const POLICY = (sp) => `La stratégie de ${sp.name} interdit le mode voiture sur cet espace (<code>servers.carMode</code>). Seul son administrateur peut le permettre.`;
+const ONE_LINE = (sp) => `Dans CarPlay, les agents de ${sp.name} qui tournent, à appeler à la voix.`;
+
+// La coque, sur «&nbsp;À toi&nbsp;».
+const app = (chipMore) => `<div class="head"><div class="r"><h1>À toi</h1><span class="ib">${ic('plus', 22)}</span></div>
+  <div class="chips"><span class="chip">Partout <span class="c">4</span></span>
+  <span class="chip${chipMore ? ' on' : ''}">${plate(SP.work)}Travail <span class="c">3</span>${chipMore ? `<span class="more">${ic('chev-d', 15)}</span>` : ''}</span>
+  <span class="chip">${plate(SP.here)}Ce poste <span class="c">1</span></span></div></div>
+  <div class="body">
+    <div class="line wait"><div class="w"><i style="background:oklch(0.72 0.12 48)"></i>facturation · sepa-export</div><div class="t">Lancer npx vitest run src/sepa ?</div><div class="s">Attend ton autorisation · 4 min</div></div>
+    <div class="line"><div class="w"><i style="background:oklch(0.7 0.12 260)"></i>api-clients · relances</div><div class="t">Quel délai entre deux relances ?</div><div class="s">Une question · 12 min</div></div>
+    <div class="line"><div class="w"><i style="background:oklch(0.7 0.12 330)"></i>infra-k8s · ESC-412</div><div class="t">Prêt à tester : la sonde de vivacité</div><div class="s">Ticket à tester · 1 h</div></div>
+  </div>
+  <div class="tabs"><span class="on">${ic('inbox')}À toi</span><span>${ic('agents')}Agents</span><span>${ic('kanban')}Kanban</span></div>`;
+const plusHead = `<span class="grab"></span><div class="sh"><h2>Créer</h2><span class="close">Fermer</span></div>
+  <div class="rows">
+    <div class="row" style="min-height:52px"><span class="k">${ic('folder-plus')}</span><span class="tx"><span class="tt">Nouveau projet</span></span>${ic('right', 16)}</div>
+    <div class="row" style="min-height:52px"><span class="k">${ic('agents')}</span><span class="tx"><span class="tt">Nouvel agent</span></span>${ic('right', 16)}</div>
+    <div class="row" style="min-height:52px"><span class="k">${ic('mic')}</span><span class="tx"><span class="tt">Nouveau ticket</span></span>${ic('right', 16)}</div>
+  </div><div class="sub">Espaces de ce téléphone</div>`;
+
+function dirA() {
+  const space = (sp, o = {}) => `<div class="sp${o.open ? ' open' : ''}"><div class="top">${plate(sp, 30)}<span class="tx"><span class="tt" style="font-weight:620">${sp.name}</span><span class="ht" style="font-size:13px;color:var(--muted)">${sp.machine}</span></span><span class="rm">Retirer</span></div>
+    <div class="car"><span class="lb">${ic('car')}Mode voiture</span>${sw(o.on, o.locked)}</div>
+    ${o.locked ? `<p class="why">${POLICY(sp)}</p>` : ''}
+    ${o.open ? `<div class="unf"><h3>Allumer le mode voiture pour ${sp.name} ?</h3>${implies(sp)}<div class="acts"><span class="btn">Pas maintenant</span><span class="btn pri">Allumer</span></div></div>` : ''}</div>`;
+  const sheet = (inner) => `<div class="scrim"></div><div class="sheet">${inner}</div>`;
+  if (STEP === 1 || STEP === 2)
+    return shell(app(), sheet(`${plusHead}<div class="rows">${space(SP.here)}${space(SP.work, { on: STEP === 2 })}</div><div class="add">${ic('plus')}Appairer un espace</div>`));
+  if (STEP === 3) return shell(app(), sheet(`<span class="grab"></span><div class="sh"><h2>Créer</h2><span class="close">Fermer</span></div><div class="sub" style="margin-top:4px">Espaces de ce téléphone</div><div class="rows">${space(SP.work, { open: true })}${space(SP.here)}</div>`));
+  return shell(app(), sheet(`${plusHead}<div class="rows">${space(SP.here, { on: true })}${space(SP.work, { locked: true })}</div>`));
+}
+
+function dirB() {
+  const list = `${plusHead}<div class="rows">
+    <div class="row">${plate(SP.here, 30)}<span class="tx"><span class="tt">Ce poste</span><span class="ht">Mode voiture allumé</span></span><span class="go">${ic('right', 16)}</span></div>
+    <div class="row">${plate(SP.work, 30)}<span class="tx"><span class="tt">Travail</span><span class="ht">escouade.acme.internal</span></span><span class="go">${ic('right', 16)}</span></div>
+  </div><div class="add">${ic('plus')}Appairer un espace</div>`;
+  if (STEP === 1) return shell(app(), `<div class="scrim"></div><div class="sheet">${list}</div>`);
+  const screen = (o) => `<div class="nav"><span class="back">${ic('chev-l', 20)}Créer</span></div>
+    <div class="scr-body">
+      <div class="who">${plate(SP.work, 52)}<div><h1>Travail</h1><div class="m"><i></i>escouade.acme.internal</div></div></div>
+      <div class="gl">En voiture</div>
+      <div class="grp"><div class="it"><span class="k">${ic('car')}</span><span class="tx"><span class="tt">Mode voiture</span><span class="ht">${o.locked ? 'Interdit par la stratégie de l’espace' : ONE_LINE(SP.work)}</span></span>${sw(o.on, o.locked)}</div></div>
+      ${o.locked ? `<div class="note" style="margin-top:8px">${ic('lock')}<span>${POLICY(SP.work)}</span></div>` : `<p class="foot">Éteint, rien de cet espace n'arrive dans la voiture. Allumé, CarPlay montre la liste ; un appel ne part que si tu touches un agent.</p>`}
+      <div class="gl">Ce téléphone</div>
+      <div class="grp"><div class="it danger"><span class="k">${ic('unlink')}</span><span class="tx"><span class="tt">Retirer cet espace</span><span class="ht">Révoque ce téléphone sur Travail et éteint son mode voiture.</span></span></div></div>
+    </div>`;
+  if (STEP === 2) return shell(screen({}));
+  if (STEP === 3)
+    return shell(screen({ on: false }), `<div class="scrim"></div><div class="sheet"><span class="grab"></span><div class="sh"><h2>${ic('car', 22)}Mode voiture</h2></div>
+      <p style="color:var(--soft);margin:2px 0 16px;font-size:15px">Avant d'allumer pour <b style="color:var(--text)">Travail</b> :</p>${implies(SP.work)}
+      <div class="acts"><span class="btn">Pas maintenant</span><span class="btn pri">Allumer</span></div></div>`);
+  return shell(screen({ locked: true }));
+}
+
+function dirC() {
+  const sheet = (inner) => shell(app(true), `<div class="scrim"></div><div class="sheet"><span class="grab"></span>${inner}</div>`);
+  const headOf = `<div class="sh"><h2>${plate(SP.work, 30)}Travail</h2><span class="close">Fermer</span></div>
+    <div class="stat"><span>escouade.acme.internal</span></div><div class="stat"><span><b>3</b> t'attendent</span><span><b>5</b> travaillent</span></div>`;
+  if (STEP === 1) return shell(app(true));
+  if (STEP === 2 || STEP === 4)
+    return sheet(`${headOf}<div class="sub">Sur ce téléphone</div><div class="grp"><div class="it"><span class="k">${ic('car')}</span><span class="tx"><span class="tt">Mode voiture</span><span class="ht">${STEP === 4 ? 'Interdit par la stratégie de l’espace' : ONE_LINE(SP.work)}</span></span>${sw(false, STEP === 4)}</div></div>
+      ${STEP === 4 ? `<div class="note" style="margin-top:8px">${ic('lock')}<span>${POLICY(SP.work)}</span></div>` : ''}
+      <div class="grp" style="margin-top:8px"><div class="it danger"><span class="k">${ic('unlink')}</span><span class="tx"><span class="tt">Retirer cet espace</span></span></div></div>`);
+  return sheet(`<div class="sh"><span class="crumb">${ic('chev-l', 20)}Travail</span><span class="close">Fermer</span></div>
+    <h3 class="step-h">Avant d'allumer le mode voiture</h3>${implies(SP.work)}<div class="acts"><span class="btn">Pas maintenant</span><span class="btn pri">Allumer</span></div>`);
+}
+
+document.getElementById('app').innerHTML = { a: dirA, b: dirB, c: dirC }[D]();
+</script>
+</body>
+</html>

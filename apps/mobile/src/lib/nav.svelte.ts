@@ -3,15 +3,18 @@
  * an agent's conversation opened above the tabs, and the sheet open above everything (the « + » of the header; a
  * render in the viewer, a PDF, a command read in full screen, a file). The system's back goes one step back: it closes
  * the sheet, then the conversation, then folds the line, then brings « À toi » back, then leaves the app (Android
- * puts it in the background, as its other apps do at their first screen).
+ * puts it in the background, as its other apps do at their first screen). A space's screen (ESC-80), opened from the
+ * sheet of the « + », goes back to that sheet; the question before its car mode turns on closes first.
  *
  * Android's back button comes from Capacitor (`native.ts`); a browser's (the e2e, `npm run dev`) from its history: the
  * page keeps one entry above its own, and each back that comes there is one step.
  */
 
+import { cancelCar, car } from './car.svelte';
+
 export type Tab = 'inbox' | 'agents' | 'kanban';
 export const TABS: Tab[] = ['inbox', 'agents', 'kanban'];
-export type Sheet = 'create' | 'project' | 'viewer' | 'pdf' | 'command' | 'file' | 'newProject' | 'newAgent' | 'ticket';
+export type Sheet = 'create' | 'project' | 'viewer' | 'pdf' | 'command' | 'file' | 'newProject' | 'newAgent' | 'ticket' | 'space';
 
 /** An agent's conversation, in its space. */
 export interface Talk {
@@ -54,6 +57,22 @@ export function closeSheet(): void {
   nav.sheet = null;
 }
 
+/** The space whose screen is open (ESC-80): its settings on this phone, its car mode. */
+export const spaceScreen = $state<{ id: string | null }>({ id: null });
+
+/** A space's screen, from « Tes espaces » of the « + ». */
+export function openSpace(id: string): void {
+  cancelCar();
+  spaceScreen.id = id;
+  nav.sheet = 'space';
+}
+
+/** Back from a space's screen to the sheet of the « + ». */
+export function closeSpace(): void {
+  cancelCar();
+  nav.sheet = 'create';
+}
+
 /** An agent's conversation opened (from a line, the « Agents » tab). */
 export function openTalk(space: string, agent: string, name?: string): void {
   nav.sheet = null;
@@ -71,6 +90,14 @@ export function unfold(key: string | null): void {
 
 /** One step back: whether the app stays (`false`: it is at its first screen, it leaves). */
 export function back(): boolean {
+  if (car.asking) {
+    cancelCar();
+    return true;
+  }
+  if (nav.sheet === 'space') {
+    closeSpace();
+    return true;
+  }
   if (nav.sheet) {
     nav.sheet = null;
     return true;

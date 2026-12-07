@@ -2,7 +2,7 @@
 
 Écrit par **ESC-729** (CAR-7) d'après l'étude [`CAR.md`](CAR.md) (§ 2.4, 2.5, 3.1, 9.2, 9.3) et la décision « Escouade en voiture (2.4) : un « WhatsApp » des agents qui tournent, qu'on appelle à la voix ; tout en vocal ou rien ». **Ce sont des textes, rien d'autre** : aucun agent n'ouvre de compte, ne dépose de demande ni ne lit de clé chez Apple ou chez Google. Chaque dépôt est un geste de l'utilisateur, posé dans « À toi » (§ 7).
 
-**Ce qui suit ce document** : CAR-4 (ESC-726) et CAR-5 (ESC-727) mettent à jour la fiche de leur système d'après ce qu'ils construisent ; la mise en ligne passe par MO-8 (ESC-576, [`MOBILE-PUBLISH.md`](MOBILE-PUBLISH.md)). Les fiches et la page de confidentialité publiées (`apps/mobile/store/listing/`, `website/content/mobile-privacy/`) **ne changent pas encore** : le mode voiture n'existe pas, et une fiche ne promet que ce que l'app fait. Les passages des § 3 et 4 y entrent avec la version qui porte le mode voiture. CAR-4 a ajusté au § 3, au § 4.2 et au § 5.1 ce que fait la scène CarPlay (« Arrêter », le repli sur l'appareil, « Pas de réseau », les mots-clés vérifiés) ; l'interrupteur « Mode voiture » des réglages de l'app que citent le § 4.1 et la note du § 5.1 est le ticket ESC-L813 : ces textes n'entrent pas avant lui.
+**Ce qui suit ce document** : CAR-4 (ESC-726) et CAR-5 (ESC-727) mettent à jour la fiche de leur système d'après ce qu'ils construisent ; la mise en ligne passe par MO-8 (ESC-576, [`MOBILE-PUBLISH.md`](MOBILE-PUBLISH.md)). Les fiches et la page de confidentialité publiées (`apps/mobile/store/listing/`, `website/content/mobile-privacy/`) **ne changent pas encore** : le mode voiture n'existe pas, et une fiche ne promet que ce que l'app fait. Les passages des § 3 et 4 y entrent avec la version qui porte le mode voiture. CAR-4 a ajusté au § 3, au § 4.2 et au § 5.1 ce que fait la scène CarPlay (« Arrêter », le repli sur l'appareil, « Pas de réseau », les mots-clés vérifiés) ; l'interrupteur « Mode voiture » que citent le § 4.1 et les notes du § 5 est fait par ESC-80 : dans l'écran de l'espace (le « + » en haut à droite, « Tes espaces », l'espace), sur un téléphone seulement ; il dit ce que le mode implique avant de s'allumer, et il est grisé sous `servers.carMode` à `false`.
 
 Les textes destinés à Apple et à Google sont en anglais (la langue de leurs formulaires et de leurs revues), avec leur sens en français juste avant.
 
@@ -164,7 +164,7 @@ Une section à ajouter à `website/content/mobile-privacy/` (fr et en), avant «
 ```markdown
 ## En voiture
 
-Le mode voiture est **éteint par défaut** ; tu l'allumes par espace, dans les réglages de l'app.
+Le mode voiture est **éteint par défaut** ; tu l'allumes par espace, dans l'écran de l'espace (« + », « Tes espaces », l'espace, « Mode voiture »). Avant de s'allumer, l'app te dit ce qui suit.
 
 - **Pendant un appel seulement**, le son de ta voix, et celui des passagers que le micro entend, part du téléphone vers **ton poste ou ton serveur** (ton « cœur »), par le tunnel chiffré. Il n'est pas envoyé hors d'un appel, ni quand personne ne parle.
 - **Si tu as réglé un service de voix en ligne** dans Escouade (Réglages › Voix), ton poste ou ton serveur lui envoie ce son pour le transcrire, et le texte de la réponse pour le dire, **avec ta propre clé** ; c'est ce fournisseur qui le reçoit, selon ses conditions. Sans service en ligne, la voix reste sur ta machine (Whisper, la voix locale).
@@ -176,7 +176,7 @@ Le mode voiture est **éteint par défaut** ; tu l'allumes par espace, dans les 
 ```markdown
 ## In the car
 
-Car mode is **off by default**; you turn it on per workspace, in the app's settings.
+Car mode is **off by default**; you turn it on per workspace, on the workspace's screen ("+", "Your spaces", the workspace, "Car mode"). Before it turns on, the app tells you what follows.
 
 - **During a call only**, the sound of your voice, and of any passenger the microphone hears, goes from the phone to **your own computer or server** (your "core"), through the encrypted tunnel. Nothing is sent outside a call, nor while nobody speaks.
 - **If you set up an online voice service** in Escouade (Settings › Voice), your computer or server sends it that sound to transcribe it, and the text of the answer to speak it, **with your own key**; that provider receives it, under its own terms. Without an online service, the voice stays on your machine (Whisper, the local voice).
@@ -200,8 +200,10 @@ Car mode is **off by default**; you turn it on per workspace, in the app's setti
 ```text
 CarPlay (voice-based conversation entitlement):
 
-How to try it without driving: pair the app with the demo server (above), then in the app's
-settings turn on "Car mode" for that workspace. Connect the device to a CarPlay unit, or use the
+How to try it without driving: pair the app with the demo server (above), then turn on "Car mode"
+for that workspace: tap "+" at the top right, tap the workspace under "Your spaces", then the
+"Car mode" switch, and "Turn on" once you have read what it implies (it is off by default).
+Connect the device to a CarPlay unit, or use the
 CarPlay window of the iOS Simulator (I/O > External Displays > CarPlay). The car screen lists the
 running demo agents; tap one to start a voice conversation, say "what did you do?", and it answers
 aloud. "Stop" cuts its answer short, "Hang up" returns to the list. One conversation at a time.
@@ -223,7 +225,8 @@ session only during a conversation.
 Android Auto (calling app, androidx.car.app.category.CALLING):
 
 How to try it without driving: pair the app with the demo server (address and pairing code below),
-turn on "Car mode" for that workspace in the app's settings, then run the Desktop Head Unit
+turn on "Car mode" for that workspace ("+" at the top right, the workspace under "Your spaces", the
+"Car mode" switch, then "Turn on"), then run the Desktop Head Unit
 (https://developer.android.com/training/cars/testing/dhu) with the phone connected. The running
 demo agents are listed as contacts; tap one to call it. Android Auto shows its call screen; speak,
 and the agent answers aloud. Hang up from the DHU.

@@ -43,6 +43,9 @@ pub struct Glance {
     pub counts_only: bool,
     /// Its notifications say that something waits, never what (`servers.contentlessNotifications`).
     pub contentless: bool,
+    /// Its policy denies Escouade in the car (`servers.carMode` to `false`, or the notifications without content: C5,
+    /// `Core::car_refusal`): the phone greys its switch « Mode voiture » and says why (ESC-80).
+    pub car_denied: bool,
     /// The colours of its first projects, for its pile in the rail.
     pub colors: Vec<String>,
     /// The projects of the agents and requests named.
@@ -132,6 +135,7 @@ impl Core {
         let denied = locks.value(AGGREGATE_VIEW) == Some(&Value::Bool(false));
         let contentless = locks.value(CONTENTLESS) == Some(&Value::Bool(true));
         drop(locks);
+        let car_denied = self.car_refusal(false).is_some();
         let counts_only = counts || denied;
         let now = now_ms();
         let mut agents = Vec::new();
@@ -177,6 +181,7 @@ impl Core {
             running,
             counts_only,
             contentless,
+            car_denied,
             colors: self
                 .projects
                 .read()

@@ -147,6 +147,8 @@ export const ICONS = {
     '<rect x="2.25" y="3" width="4.75" height="10" rx="1.25" /><rect x="9" y="3" width="4.75" height="10" rx="1.25" /><path d="M10.4 8.1l.9.9 1.4-1.6" />',
   undo: '<path d="M5.5 3.75L2.75 6.5 5.5 9.25" /><path d="M2.75 6.5h6.5a3.5 3.5 0 0 1 0 7H7" />',
   question: '<circle cx="8" cy="8" r="5.75" /><path d="M6.4 6.3a1.7 1.7 0 0 1 3.3.5c0 1.15-1.7 1.4-1.7 2.45M8 11v.01" />',
+  // Escouade in the car (ESC-80): the car mode of a space on the phone.
+  car: '<path d="M2.75 11.75V8.6l1.35-3.35a1.5 1.5 0 0 1 1.39-.94h5.02a1.5 1.5 0 0 1 1.39.94l1.35 3.35v3.15" /><path d="M2.75 8.75h10.5M2.75 11.75h10.5M4.25 11.75v1.25M11.75 11.75v1.25" /><path d="M5 10.25h.5M10.5 10.25h.5" />',
 } as const;
 
 export type IconName = keyof typeof ICONS;

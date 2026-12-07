@@ -184,6 +184,45 @@ export default defineZone('mobile', {
     remove: 'Remove {name} from this phone',
     others: 'Your other spaces stay as they are.',
   },
+  // A space's screen, opened from « Your spaces » of the « + » (ESC-80): its settings on this phone.
+  space: {
+    carOn: 'Car mode on',
+    back: 'Back',
+    connected: 'Connected',
+    cut: 'Unreachable',
+    carGroup: 'In the car',
+    phoneGroup: 'This phone',
+    remove: 'Remove this space',
+    removeHint: 'Revokes this phone on {name} and turns its Car mode off.',
+  },
+  // The Car mode of a space (ESC-80, docs/CAR.md § 7.4 and § 4.4): off by default, says what it means before it turns on.
+  car: {
+    title: 'Car mode',
+    on: 'On',
+    off: 'Off',
+    hint: 'In the car, the agents running on {name}, to call by voice.',
+    foot: 'Off, nothing from this space reaches the car. On, the car shows the list of its agents; a call starts only when you touch one of them.',
+    denied: 'Not allowed by the space’s policy',
+    deniedWhy: 'The policy of {name} doesn’t allow Car mode on this space. Only its administrator can allow it.',
+    deniedOn: 'The policy of {name} no longer allows Car mode: the car no longer shows this space. You can turn it off here.',
+    failed: 'Car mode couldn’t change. Try again.',
+    askLead: 'Before you turn it on for {name}:',
+    aloudTitle: 'Everything is said out loud',
+    aloudText: 'The agents’ names and their answers. Passengers hear them.',
+    voiceHere: 'Your voice goes to your computer',
+    voiceServer: 'Your voice goes to your server {name}',
+    voiceText:
+      'From the phone, through the encrypted tunnel, while you speak; then to the voice service you set, if it’s an online one, with its key.',
+    keptTitle: 'Nothing is kept',
+    keptHere:
+      'The sound is recorded nowhere, neither on the phone nor on the computer. What you tell an agent goes into its conversation, as a message.',
+    keptServer:
+      'The sound is recorded nowhere, neither on the phone nor on {name}. What you tell an agent goes into its conversation, as a message.',
+    greenTitle: 'No green light from the car',
+    greenText: 'A permission, a plan or a merge waits for you in « Your turn », for when you’ve stopped.',
+    later: 'Not now',
+    turnOn: 'Turn on',
+  },
   manage: {
     title: 'Your spaces',
     add: 'Pair a space',

@@ -19,6 +19,7 @@
 import { EscouadeMobile, type EscouadeMobilePlugin, type PairingFound } from '@escouade/capacitor-mobile';
 import { t } from '$shared/lib/i18n';
 import type { Socket } from '$shared/lib/transport';
+import { forgetCar } from './car.svelte';
 import { forgetKept } from './kept';
 import { lockState } from './lock';
 import { platformOf } from './native';
@@ -315,5 +316,6 @@ export async function removeSpace(id: string, unpair: boolean): Promise<void> {
   await deps.plugin.forgetSpace({ space: id }).catch(() => {});
   dropSpace(id);
   forgetKept(id);
+  forgetCar(id);
   changed();
 }
