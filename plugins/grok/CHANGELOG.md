@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.3.1
+
+- Starts on the real Grok Build 2.0.13: `--no-auto-update` and `--sandbox` go before `agent stdio`, which refuses them after; its real modes (Agent, Plan, Ask: no question mode, so « Bypass » launches `--always-approve`), its one model `grok-4.7` with no effort, `grok models` read as it prints; parity bench recorded on its real flows (ESC-27).
+
 ## 2.3.0
 
 - Coming from Cursor: its README and its page Use say how each Cursor account is connected anew here and each agent moved by a handover (ESC-26).

@@ -207,8 +207,14 @@ pub fn fence_launch(mut launch: Launch, fence: &[String], cwd: &str, home: &str)
     let path = format!("{}/{FILE}", home.trim_end_matches(['/', '\\']));
     let existing = escouade_plugin_protocol::turn::read_file(Path::new(&path)).unwrap_or_default();
     let text = merged(&existing, &name, &section(&name, fence, git.as_deref()));
-    launch.args.push("--sandbox".into());
-    launch.args.push(name);
+    // An option of `grok` itself: refused after `agent stdio` (2.0.13), so before `agent`, or at the end of the
+    // interface's own (which has no subcommand).
+    let at = launch
+        .args
+        .windows(2)
+        .position(|w| w[0] == "agent" && w[1] == "stdio")
+        .unwrap_or(launch.args.len());
+    launch.args.splice(at..at, ["--sandbox".to_string(), name]);
     launch.files.push(FileToWrite { path, text });
     launch.fence_applied = true;
     launch.fence_by_client = false;

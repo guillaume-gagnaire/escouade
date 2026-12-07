@@ -90,7 +90,7 @@ async fn agent_in(h: &Harness, project: &str, account: &str) -> String {
             AgentOptions {
                 engine: Some(grok()),
                 account: Some(account.into()),
-                model: Some("grok-build".into()),
+                model: Some("grok-4.7".into()),
                 mode: Some("default".into()),
                 ..Default::default()
             },
@@ -213,7 +213,7 @@ async fn grok_s_view_resumes_the_agents_session_in_its_grok_home_follows_it_by_i
     );
     assert!(argv.iter().any(|a| a == "--no-auto-update"), "{argv:?}");
     assert!(!argv.iter().any(|a| a.starts_with("--trust")), "{argv:?}");
-    assert_eq!(flag("-m").as_deref(), Some("grok-build"));
+    assert_eq!(flag("-m").as_deref(), Some("grok-4.7"));
     assert_eq!(launch["grokHome"], home.to_string_lossy().as_ref());
     assert_eq!(launch["env"]["GROK_DISABLE_AUTOUPDATER"], "1");
     assert_eq!(launch["env"]["GROK_CLAUDE_HOOKS_ENABLED"], "0");
@@ -426,7 +426,8 @@ async fn grok_s_accounts_sign_in_by_grok_login_in_their_folder_or_go_by_their_xa
         .unwrap()
         .expect("grok models");
     let ids: Vec<&str> = models.iter().map(|m| m.id.as_str()).collect();
-    assert_eq!(ids, ["grok-build", "grok-4.3-fast", "grok-code-2"]);
+    // As 2.0.13 lists them for a Free account (GB-7): Grok 4.7 alone, marked as the default.
+    assert_eq!(ids, ["grok-4.7"]);
     assert!(models[0].default);
 
     // An account by its key: no key, its agent is refused saying where to give it; a key that is no xAI key is

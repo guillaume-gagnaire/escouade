@@ -29,7 +29,8 @@ fn its_manifest_declares_grok_on_the_client_signed_in_by_authenticate() {
     assert_eq!(grok.key_var.as_deref(), Some("XAI_API_KEY"));
     assert_eq!(grok.update_command.as_deref(), Some("grok update"));
     let acp = grok.acp.as_ref().expect("its acp object");
-    assert_eq!(acp.args, ["agent", "stdio", "--no-auto-update"]);
+    // `--no-auto-update` is an option of `grok` itself, refused after `agent stdio` (2.0.13).
+    assert_eq!(acp.args, ["--no-auto-update", "agent", "stdio"]);
     assert!(
         acp.extensions.is_empty(),
         "the generic client: no extension of Grok's is known yet (GB-7)"
@@ -37,7 +38,8 @@ fn its_manifest_declares_grok_on_the_client_signed_in_by_authenticate() {
     let auth = acp.authenticate.as_ref().expect("it asks to be signed in");
     assert!(auth.wanted());
     assert_eq!(auth.order(), ["xai.api_key", "cached_token"]);
-    // Escouade's four modes, each on one of Grok's.
+    // Grok's session has three modes (2.0.13): `default` (« Agent », which asked no permission over ACP), `plan` and
+    // `ask`, its read-only one. Escouade's four go on the first two; the mode of no question adds `--always-approve`.
     let modes: Vec<(&str, &str)> = acp
         .modes
         .iter()
@@ -46,14 +48,41 @@ fn its_manifest_declares_grok_on_the_client_signed_in_by_authenticate() {
     assert_eq!(
         modes,
         [
-            ("acceptEdits", "acceptEdits"),
-            ("bypassPermissions", "always-approve"),
-            ("default", "ask"),
+            ("acceptEdits", "default"),
+            ("bypassPermissions", "default"),
+            ("default", "default"),
             ("plan", "plan"),
         ]
     );
-    assert_eq!(grok.efforts, ["low", "medium", "high"]);
-    assert_eq!(acp.efforts.len(), 3);
+    assert_eq!(acp.read_only_mode.as_deref(), Some("ask"));
+    // Grok 4.7 « has no effort levels »: none offered, none set.
+    assert!(grok.efforts.is_empty());
+    assert!(acp.efforts.is_empty());
+    assert!(!grok.caps.effort);
+    assert_eq!(grok.models[0].id, "grok-4.7");
+    let tested = &grok.tested;
+    assert_eq!(
+        (tested.oldest.as_str(), tested.newest.as_str()),
+        ("2.0.13", "2.0.13")
+    );
+}
+
+#[test]
+fn the_mode_of_no_question_launches_agent_with_always_approve_and_no_other_does() {
+    let mut handle = handler();
+    for (mode, args) in [
+        (
+            "bypassPermissions",
+            vec!["--no-auto-update", "agent", "--always-approve", "stdio"],
+        ),
+        ("default", vec!["--no-auto-update", "agent", "stdio"]),
+        ("plan", vec!["--no-auto-update", "agent", "stdio"]),
+    ] {
+        let mut p = launch_params("/home/u/projet", &[], None, "fr");
+        p["mode"] = json!(mode);
+        let v = handle(method::LAUNCH, p).unwrap();
+        assert_eq!(v["args"], json!(args), "{mode}");
+    }
 }
 
 #[test]
@@ -343,7 +372,7 @@ fn the_models_of_an_account_are_what_grok_models_lists() {
     });
     assert_eq!(
         step.launch.as_ref().unwrap().args,
-        ["models", "--no-auto-update"]
+        ["--no-auto-update", "models"]
     );
     assert!(account::read(&AccountRead {
         read: "quota".into(),
@@ -381,7 +410,34 @@ fn the_models_of_an_account_are_what_grok_models_lists() {
         .collect();
     assert_eq!(ids, ["grok-4.3-fast", "grok-build"]);
     assert_eq!(models[1]["default"], true);
-    assert_eq!(models[0]["efforts"], json!(["low", "medium", "high"]));
+    // Grok 4.7 « has no effort levels » (2.0.13): none offered.
+    assert_eq!(models[0]["efforts"], json!([]));
+    // What 2.0.13 prints (GB-7, a Free account signed in by Cursor): a mark before the model, `(default)` after.
+    let real = account::lines(&lines(
+        &[
+            "You are logged in with cursor.com.",
+            "",
+            "Default model: grok-4.7",
+            "",
+            "Available models:",
+            "  * grok-4.7 (default)",
+            "    grok-4.3-fast",
+        ],
+        true,
+        Some(0),
+        json!({ "listed": "" }),
+    ))
+    .done
+    .unwrap();
+    let ids: Vec<&str> = real
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|m| m["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(ids, ["grok-4.7", "grok-4.3-fast"]);
+    assert_eq!(real[0]["default"], true);
+    assert_eq!(real[1]["default"], false);
     // Failed, or none listed: none.
     assert!(
         account::lines(&lines(&["Error: not signed in"], true, Some(1), json!({})))
@@ -392,7 +448,7 @@ fn the_models_of_an_account_are_what_grok_models_lists() {
     // By the handler.
     let mut handle = handler();
     let read = handle(method::ACCOUNT_READ, json!({ "read": "models" })).unwrap();
-    assert_eq!(read["launch"]["args"][0], "models");
+    assert_eq!(read["launch"]["args"][1], "models");
     let launch = handle(
         method::TERMINAL_LAUNCH,
         serde_json::to_value(view(|_| {})).unwrap(),
@@ -439,11 +495,11 @@ fn a_fenced_agent_on_macos_or_linux_runs_in_a_profile_of_its_own_that_denies_the
     assert_eq!(
         l.args,
         [
-            "agent",
-            "stdio",
             "--no-auto-update",
             "--sandbox",
-            name.as_str()
+            name.as_str(),
+            "agent",
+            "stdio"
         ]
     );
     assert!(l.fence_applied, "the fence in its launch");
@@ -472,7 +528,7 @@ fn a_fenced_agent_on_macos_or_linux_runs_in_a_profile_of_its_own_that_denies_the
     )
     .unwrap();
     let l: escouade_plugin_protocol::engine::Launch = serde_json::from_value(v).unwrap();
-    assert_eq!(l.args, ["agent", "stdio", "--no-auto-update"]);
+    assert_eq!(l.args, ["--no-auto-update", "agent", "stdio"]);
     assert!(l.files.is_empty() && !l.fence_applied);
 }
 

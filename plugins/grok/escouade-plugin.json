@@ -2,7 +2,7 @@
   "$schema": "https://escouade.dev/schemas/plugin-1.json",
   "id": "dev.escouade.grok",
   "name": "Grok Build",
-  "version": "2.3.0",
+  "version": "2.3.1",
   "description": {
     "fr": "Grok Build (le CLI grok de SpaceXAI) comme harness, par ACP : la conversation, les permissions, les modes, l'effort et les textes rédigés.",
     "en": "Grok Build (SpaceXAI's grok CLI) as a harness, over ACP: the conversation, permissions, modes, effort and written texts."
@@ -45,14 +45,13 @@
         "writer": "Grok Build",
         "locate": { "names": ["grok"] },
         "versionArgs": ["--version"],
-        "tested": { "oldest": "2.0.6", "newest": "2.0.6" },
+        "tested": { "oldest": "2.0.13", "newest": "2.0.13" },
         "caps": {
           "modes": ["default", "plan", "acceptEdits", "bypassPermissions"],
-          "effort": true,
+          "effort": false,
           "accountsByKey": false
         },
-        "models": [{ "id": "grok-build", "label": "Grok Build" }],
-        "efforts": ["low", "medium", "high"],
+        "models": [{ "id": "grok-4.7", "label": "Grok 4.7" }],
         "accountVar": "GROK_HOME",
         "keyVar": "XAI_API_KEY",
         "closeGraceMs": 2000,
@@ -62,7 +61,7 @@
         },
         "updateCommand": "grok update",
         "acp": {
-          "args": ["agent", "stdio", "--no-auto-update"],
+          "args": ["--no-auto-update", "agent", "stdio"],
           "env": {
             "GROK_DISABLE_AUTOUPDATER": "1",
             "GROK_CLAUDE_MCPS_ENABLED": "0",
@@ -71,9 +70,9 @@
             "GROK_CURSOR_HOOKS_ENABLED": "0"
           },
           "fs": false,
-          "modes": { "default": "ask", "plan": "plan", "acceptEdits": "acceptEdits", "bypassPermissions": "always-approve" },
+          "modes": { "default": "default", "plan": "plan", "acceptEdits": "default", "bypassPermissions": "default" },
+          "readOnlyMode": "ask",
           "modelOption": "model",
-          "efforts": { "low": "low", "medium": "medium", "high": "high" },
           "questionsInText": true,
           "authenticate": ["xai.api_key", "cached_token"]
         }

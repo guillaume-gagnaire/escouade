@@ -1,17 +1,18 @@
 //! What an account of Grok Build tells by a process of its own (`account/read`, GB-4, docs/GROK-BUILD.md §3.3): its models,
 //! as `grok models` lists them, for the menu of an account none of whose agents has opened a session yet. Once one has,
-//! the menu is what ACP told (`configOptions` of `session/new`, the client's `Ready`). Its quota is no read: nothing a
-//! machine reads tells it (§3.4), its usage is a link to grok.com (the core's).
+//! the menu is what ACP told (`configOptions` of `session/new`, the client's `Ready`). Its quota is not read here: `grok usage
+//! --json` tells it since 2.0.13 (`usedPercent`, `resetsAt`, GB-7, §3.4), which no read of the core asks yet.
 //!
-//! `grok models` prints one model a line [à vérifier, GB-7: its exact form]: each line's first word is taken when it
-//! looks like a model's id, a title or a blank line left aside. `grok-build`, its default (§3.3), is the default when
+//! `grok models` (2.0.13) prints « You are logged in with cursor.com. », « Default model: grok-4.7 », then « Available
+//! models: » and one a line, the current one marked `  * grok-4.7 (default)`: each line's first word, its mark aside, is taken when it
+//! looks like a model's id, a title or a blank line left aside. The one marked `(default)` is the default, else `grok-4.7` when
 //! listed; else the first.
 
 use escouade_plugin_protocol::engine::{AccountLines, AccountRead, AccountStep, EnvVar, Launch};
 use serde_json::{json, Value};
 
 /// Its default model.
-pub const DEFAULT_MODEL: &str = "grok-build";
+pub const DEFAULT_MODEL: &str = "grok-4.7";
 
 /// The efforts its manifest declares, offered for each model listed.
 fn efforts() -> Vec<String> {
@@ -27,7 +28,8 @@ pub fn read(r: &AccountRead) -> AccountStep {
     match r.read.as_str() {
         "models" => AccountStep::start(
             Launch {
-                args: vec!["models".into(), "--no-auto-update".into()],
+                // An option of `grok` itself, refused after `models` (2.0.13).
+                args: vec!["--no-auto-update".into(), "models".into()],
                 env: vec![EnvVar {
                     name: "GROK_DISABLE_AUTOUPDATER".into(),
                     value: "1".into(),
@@ -53,21 +55,27 @@ fn model_id(word: &str) -> bool {
 /// The models `text` lists, in its order, each once.
 pub fn listed(text: &str) -> Vec<Value> {
     let mut ids: Vec<String> = Vec::new();
+    let mut marked: Option<String> = None;
     for line in text.lines() {
+        // 2.0.13 marks the current one: `  * grok-4.7 (default)`.
+        let line = line.trim_start().trim_start_matches(['*', '-', '•']);
         let Some(word) = line.split_whitespace().next() else {
             continue;
         };
-        let word = word.trim_start_matches(['*', '-', '•']).trim();
         if model_id(word)
             && !ids.iter().any(|i| i == word)
             && word.chars().any(|c| c == '-' || c.is_ascii_digit())
         {
+            if line.contains("(default)") {
+                marked.get_or_insert_with(|| word.to_string());
+            }
             ids.push(word.to_string());
         }
     }
-    let default = match ids.iter().any(|i| i == DEFAULT_MODEL) {
-        true => DEFAULT_MODEL.to_string(),
-        false => ids.first().cloned().unwrap_or_default(),
+    let default = match (marked, ids.iter().any(|i| i == DEFAULT_MODEL)) {
+        (Some(m), _) => m,
+        (None, true) => DEFAULT_MODEL.to_string(),
+        (None, false) => ids.first().cloned().unwrap_or_default(),
     };
     let efforts = efforts();
     ids.into_iter()

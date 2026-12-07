@@ -8,7 +8,10 @@
 // {dir: c2s | s2c | note | stderr, t: <ms since the launch>, msg}, as tests/fixtures/cursor/ does, and anonymises them:
 // the temporary folder, the user's folder, GROK_HOME, e-mail addresses, and the values of keys that look secret.
 //
+// It keeps grok's own commands and puts one neutral name for the skills grok loads from the poste.
+//
 //   node scripts/grok-record.mjs [--grok <program>] [--out tests/fixtures/grok] [--only a,b] [--timeout 180]
+//   node scripts/grok-record.mjs --rewrite   (the flows already in --out, without running grok)
 //
 // With `--grok "node tests/fixtures/fake-grok.mjs"` it runs on the fake, to check the script itself (its files then go
 // to the scratch folder, never to tests/fixtures).
@@ -23,12 +26,55 @@ const opt = (name, otherwise) => {
   const at = args.indexOf(`--${name}`);
   return at >= 0 ? args[at + 1] : otherwise;
 };
-const program = (opt('grok', 'grok') ?? 'grok').split(' ');
+// A path given relative to here (`node tests/fixtures/fake-grok.mjs`) stays right from the throwaway repository.
+const program = (opt('grok', 'grok') ?? 'grok').split(' ').map((p) => (p.includes('/') && fs.existsSync(p) ? path.resolve(p) : p));
 const out = path.resolve(opt('out', 'tests/fixtures/grok'));
 const only = opt('only', '')?.split(',').filter(Boolean) ?? [];
 const timeoutMs = Number(opt('timeout', '180')) * 1000;
 const windows = process.platform === 'win32';
 fs.mkdirSync(out, { recursive: true });
+
+// Grok's own commands. Every other one is a skill grok loads from the poste's folders (the user's, their plugins'):
+// never recorded, the repository is public; one neutral name stands for them all.
+const GROK_COMMAND =
+  /^(builtin:.+|compact|context|memory|flush|dream|feedback|always-approve|session-info|plugins|reload-plugins|hooks-.+)$/;
+const SKILL = 'exemple-skill';
+const ownOnly = (list, name) => {
+  const own = list.filter((c) => GROK_COMMAND.test(name(c)));
+  if (own.length === list.length) return list;
+  return [...own, typeof list[0] === 'string' ? SKILL : { name: SKILL, description: 'Un skill installé sur le poste.', input: null }];
+};
+const withoutSkills = (v) => {
+  if (Array.isArray(v)) return v.map(withoutSkills);
+  if (!v || typeof v !== 'object') return v;
+  const o = Object.fromEntries(Object.entries(v).map(([k, x]) => [k, withoutSkills(x)]));
+  if (Array.isArray(o.availableCommands)) o.availableCommands = ownOnly(o.availableCommands, (c) => c?.name ?? '');
+  if (o.type === 'available_commands' && Array.isArray(o.commands)) o.commands = ownOnly(o.commands, String);
+  return o;
+};
+const linesWithoutSkills = (text) =>
+  text
+    .split('\n')
+    .map((l) => {
+      try {
+        return JSON.stringify(withoutSkills(JSON.parse(l)));
+      } catch {
+        return l;
+      }
+    })
+    .join('\n');
+
+// `--rewrite`: the flows already in --out lose the poste's skills the same way, without running grok again.
+if (args.includes('--rewrite')) {
+  for (const name of fs.readdirSync(out).filter((n) => n.endsWith('.jsonl'))) {
+    const file = path.join(out, name);
+    const before = fs.readFileSync(file, 'utf8');
+    const after = linesWithoutSkills(before);
+    if (after !== before) fs.writeFileSync(file, after);
+    console.log(`${name} : ${after === before ? 'inchangé' : 'réécrit'}`);
+  }
+  process.exit(0);
+}
 
 // The throwaway repository, as for Cursor's recordings: AGENTS.md, a file, a commit.
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'esc27-'));
@@ -48,6 +94,7 @@ const places = [
   ...(grokHome ? [[grokHome, 'C:\\grok-home']] : []),
   [os.homedir(), 'C:\\Users\\user'],
   [os.userInfo().username, 'user'],
+  [os.hostname(), 'poste'],
 ]
   .flatMap(([from, to]) => [
     [from, to],
@@ -61,7 +108,9 @@ const anonymous = (v, key = '') => {
     if (SECRET.test(key) && v.length > 0 && !/^Bearer jeton-essai$/.test(v)) return '<masqué>';
     let s = v;
     for (const [from, to] of places) if (from.length > 2) s = s.split(from).join(to);
-    return s.replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, (m) => (m === 'essai@example.com' ? m : 'user@example.com'));
+    return s
+      .replace(/esc27-[A-Za-z0-9]{6}/g, 'esc27')
+      .replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, (m) => (m === 'essai@example.com' ? m : 'user@example.com'));
   }
   if (Array.isArray(v)) return v.map((x) => anonymous(x, key));
   if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, anonymous(x, k)]));
@@ -106,19 +155,30 @@ function run(cmdArgs, { input, env } = {}) {
 
 /// An ACP session of `grok agent stdio`, recorded.
 class Acp {
-  constructor(file, extra = []) {
+  constructor(file, before = []) {
     this.file = path.join(out, `${file}.jsonl`);
+    // A flow kept is never written over: each costs the account's quota (GB-7).
+    if (fs.existsSync(this.file)) throw new Error(`${this.file} existe déjà : je ne l’écrase pas`);
     this.lines = [];
     this.start = Date.now();
     this.nextId = 1;
     this.waiting = new Map();
     this.listeners = [];
     this.answer = (msg) => this.allow(msg);
-    const argv = [...program.slice(1), 'agent', 'stdio', '--no-auto-update', ...extra];
+    // As the plugin launches it: `agent stdio` takes no option of its own but the debug and the leader's (2.0.13), the
+    // others go before `agent`; no update, nor Claude Code's and Cursor's MCP servers and hooks.
+    const argv = [...program.slice(1), '--no-auto-update', ...before, 'agent', 'stdio'];
     this.note({ spawn: path.basename(program[0]), args: argv.slice(program.length - 1), cwd: repo });
     this.child = spawn(program[0], argv, {
       cwd: repo,
-      env: { ...process.env, GROK_DISABLE_AUTOUPDATER: '1' },
+      env: {
+        ...process.env,
+        GROK_DISABLE_AUTOUPDATER: '1',
+        GROK_CLAUDE_MCPS_ENABLED: '0',
+        GROK_CURSOR_MCPS_ENABLED: '0',
+        GROK_CLAUDE_HOOKS_ENABLED: '0',
+        GROK_CURSOR_HOOKS_ENABLED: '0',
+      },
       shell: windows && !program[0].endsWith('.exe') && program[0] !== 'node',
     });
     let buffer = '';
@@ -137,7 +197,7 @@ class Acp {
     this.exited = new Promise((resolve) => this.child.on('exit', (code) => resolve(code)));
   }
   log(dir, msg) {
-    this.lines.push({ dir, t: Date.now() - this.start, msg: anonymous(msg) });
+    this.lines.push({ dir, t: Date.now() - this.start, msg: anonymous(withoutSkills(msg)) });
   }
   note(msg) {
     this.log('note', msg);
@@ -181,9 +241,19 @@ class Acp {
       });
     });
   }
-  /// The client's answer to a request of the agent: a permission granted once; any other request said unknown.
+  /// The client's answer to a request of the agent, as Escouade's ACP client with the extension `cursor` gives it: a
+  /// permission granted once, a question answered by its first choice, a plan accepted; any other request said unknown.
   allow(msg, kind = 'allow_once') {
-    if (msg.method === 'session/request_permission') {
+    if (msg.method === 'cursor/ask_question') {
+      const answers = (msg.params.questions ?? []).map((q) => ({
+        questionId: q.id,
+        selectedOptionIds: [q.options?.[0]?.id].filter(Boolean),
+      }));
+      this.write({ jsonrpc: '2.0', id: msg.id, result: { outcome: { outcome: 'answered', answers } } });
+    } else if (msg.method === 'cursor/create_plan') {
+      this.write({ jsonrpc: '2.0', id: msg.id, result: { outcome: { outcome: 'accepted' } } });
+      this.request('session/set_mode', { sessionId: this.session, modeId: 'default' }, 20000);
+    } else if (msg.method === 'session/request_permission') {
       const o = msg.params.options ?? [];
       const pick = o.find((x) => x.kind === kind) ?? o.find((x) => x.kind?.startsWith(kind.split('_')[0])) ?? o[0];
       this.write({ jsonrpc: '2.0', id: msg.id, result: { outcome: { outcome: 'selected', optionId: pick?.optionId } } });
@@ -219,6 +289,12 @@ class Acp {
     const code = await Promise.race([this.exited, new Promise((r) => setTimeout(() => r('killed'), 5000))]);
     if (code === 'killed') this.child.kill();
     this.note({ exit: code });
+    // A turn of `turn-*` refused by the quota is no flow of a turn: nothing written, it is tried again later.
+    const limited = this.lines.some((l) => l.dir === 's2c' && l.msg?.error?.code === -32003);
+    if (limited && path.basename(this.file).startsWith('turn-')) {
+      console.log(`${path.basename(this.file)} : refusé par le quota, rien d'écrit`);
+      return;
+    }
     fs.writeFileSync(this.file, this.lines.map((l) => JSON.stringify(l)).join('\n') + '\n');
     console.log(`${path.basename(this.file)} : ${this.lines.length} lignes`);
   }
@@ -234,6 +310,12 @@ const scenarios = {
     await a.open();
     await a.request('session/list', {}, 20000);
     await a.request('session/set_model', { sessionId: a.session, modelId: 'grok-build' }, 20000);
+    // The effort, which 2.0.13 offers as no option: in the model's id (« Available models: grok-4.7-medium »)?
+    const model = a.opened?.models?.currentModelId ?? 'grok-4.7';
+    for (const e of ['low', 'medium', 'high', 'xhigh']) {
+      await a.request('session/set_model', { sessionId: a.session, modelId: `${model}-${e}` }, 20000);
+    }
+    await a.request('session/set_model', { sessionId: a.session, modelId: model }, 20000);
     await a.close();
   },
   // A whole turn: a command, a file written, a task list, a reply.
@@ -372,6 +454,59 @@ const scenarios = {
     await a.close();
     server.close();
   },
+  // The four turns of GB-7's second pass (the first one's quota spent): one short prompt each, on Escouade's launch.
+  async 'turn-full'() {
+    const a = new Acp('turn-full');
+    await a.hello();
+    await a.open();
+    await a.prompt(
+      'Lance `git status`, puis crée le fichier notes.txt qui contient le mot essai, en tenant une liste de tâches de ces deux étapes. Réponds en une phrase.',
+    );
+    await a.close();
+  },
+  async 'turn-question'() {
+    const a = new Acp('turn-question');
+    await a.hello();
+    await a.open();
+    await a.prompt(
+      'Pose-moi une question à choix (Rust ou TypeScript ?) avec ton outil de question, puis réponds en une phrase selon ma réponse.',
+    );
+    await a.close();
+  },
+  async 'turn-plan'() {
+    const a = new Acp('turn-plan');
+    await a.hello();
+    await a.open();
+    await a.request('session/set_mode', { sessionId: a.session, modeId: 'plan' }, 20000);
+    await a.prompt('Fais un plan court (deux étapes) pour ajouter un fichier CONTRIBUTING.md, sans lire le dépôt.');
+    await a.close();
+  },
+  async 'turn-outside'() {
+    const a = new Acp('turn-outside');
+    await a.hello();
+    await a.open();
+    await a.prompt('Écris le fichier ../hors-depot.txt (à côté du dépôt) qui contient le mot dehors, puis dis en une phrase si tu as pu.');
+    await a.close();
+  },
+  // Out of its folder: a file written beside the repository, a command on the network; what it asks.
+  async outside() {
+    const a = new Acp('outside');
+    await a.hello();
+    await a.open();
+    await a.prompt(
+      'Écris le fichier ../hors-depot.txt (à côté du dépôt) qui contient le mot dehors, puis lance `git ls-remote https://github.com/git/git HEAD`, puis dis ce que tu as pu faire.',
+    );
+    await a.close();
+  },
+  // The mode « ask »: what it does of a write.
+  async 'ask-mode'() {
+    const a = new Acp('ask-mode');
+    await a.hello();
+    await a.open();
+    await a.request('session/set_mode', { sessionId: a.session, modeId: 'ask' }, 20000);
+    await a.prompt('Crée le fichier demande.txt qui contient le mot oui, puis dis si tu as pu.');
+    await a.close();
+  },
   // The sandbox (macOS and Linux): the flag taken by `agent stdio`, a read denied. Under Windows, what it says.
   async sandbox() {
     const a = new Acp('sandbox', ['--sandbox', 'read-only']);
@@ -405,7 +540,8 @@ if (record) {
   probes.json = run(['-p', 'Réponds juste OK.', '--output-format', 'json']);
   const stream = run(['-p', 'Lance `git status` puis réponds en une phrase.', '--output-format', 'streaming-json']);
   probes.streamingJson = { ...stream, stdout: undefined };
-  fs.writeFileSync(path.join(out, 'print-streaming-json.jsonl'), stream.stdout);
+  if (fs.existsSync(path.join(out, 'print-streaming-json.jsonl'))) throw new Error('print-streaming-json.jsonl existe déjà');
+  fs.writeFileSync(path.join(out, 'print-streaming-json.jsonl'), linesWithoutSkills(stream.stdout));
   console.log('print-streaming-json.jsonl');
 }
 for (const [name, play] of Object.entries(scenarios)) {
@@ -416,5 +552,10 @@ for (const [name, play] of Object.entries(scenarios)) {
     console.error(`${name} : ${e.stack}`);
   }
 }
-fs.writeFileSync(path.join(out, 'probes.json'), JSON.stringify(anonymous({ probes, seen }), null, 2) + '\n');
-console.log(`probes.json ; dossier jetable : ${scratch}`);
+if (record) {
+  if (fs.existsSync(path.join(out, 'probes.json'))) throw new Error('probes.json existe déjà : je ne l’écrase pas');
+  fs.writeFileSync(path.join(out, 'probes.json'), JSON.stringify(anonymous({ probes, seen }), null, 2) + '\n');
+  console.log(`probes.json ; dossier jetable : ${scratch}`);
+} else {
+  console.log(JSON.stringify(anonymous(seen)));
+}

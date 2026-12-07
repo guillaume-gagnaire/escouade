@@ -1,24 +1,27 @@
 #!/usr/bin/env node
-// A fake `grok` (Grok Build CLI 2.0.6, SpaceXAI) for the tests of the plugin dev.escouade.grok (GB-3, docs/GROK-BUILD.md
-// §3.10). What the study read of the real one, played without a network nor an account:
-//   grok --version                         — `2.0.6` ($FAKE_GROK_VERSION for another);
-//   grok agent stdio | grok acp            — ACP v1, one message a line: `initialize` gives `authMethods` (`xai.api_key`,
-//                                            `cached_token`) and no session opens before `authenticate` with one of
-//                                            them (`xai.api_key` needs $XAI_API_KEY, `cached_token` the sign-in kept in
-//                                            $GROK_HOME/auth.json); `session/new` keeps its `mcpServers`, offers its modes
-//                                            (ask, plan, acceptEdits, always-approve, auto, dontAsk) and its options
-//                                            (`model`, `reasoning_effort` of the category `thought_level`);
-//                                            `session/load` replays a session kept in $GROK_HOME/sessions/;
+// A fake `grok` (Grok Build CLI 2.0.13, SpaceXAI) for the tests of the plugin dev.escouade.grok (GB-3, docs/GROK-BUILD.md
+// §3.10), following the flows recorded on the real one (`tests/fixtures/grok/`, GB-7), without a network nor an account:
+//   grok --version                         — `grok 2.0.13 (…) [unified]` ($FAKE_GROK_VERSION for another);
+//   options of `grok` itself (`--no-auto-update`, `--sandbox`…) — before its subcommand: after `agent stdio` or
+//                                            `models`, « error: unexpected argument », as 2.0.13 says it;
+//   grok agent stdio | grok acp            — ACP v1, one message a line: `initialize` gives `authMethods` (`cached_token`,
+//                                            `grok.com`; `xai.api_key` with $XAI_API_KEY) and no session opens before
+//                                            `authenticate` (`cached_token` needs the sign-in kept in $GROK_HOME/auth.json);
+//                                            `session/new` keeps its `mcpServers`, offers its modes (default « Agent »,
+//                                            plan, ask), its models (grok-4.7) and its one option, `model` (no effort);
+//                                            `session/load` replays a session kept in $GROK_HOME/sessions/; beside ACP,
+//                                            `_x.ai/*` notifications (its models, its turn's end and usage);
 //   grok -p [<prompt>] --output-format json — one object, `text`, `sessionId` and `stopReason`; the prompt read on its
 //                                            input when `-p` has none;
-//   grok models                            — the models of the account, one a line;
+//   grok models                            — its words: « You are logged in with cursor.com. », the default, the list;
 //   grok login --device-auth               — a code to type, then the sign-in kept in $GROK_HOME/auth.json;
 //   grok login                             — the browser's sign-in, as if made at once, kept there too (GB-4);
 //   grok logout                            — that sign-in taken away;
 //   grok [--resume <id> | --session-id <uuid>] … — its interface, in a terminal (`fake-grok-tui.mjs`, GB-4).
-// The words of a prompt pick what it plays: bonjour (or anything else) — a reply; commande — `cargo test`, asking its
-// permission; plan — its plan (`sessionUpdate: plan`) then a reply; mode — the mode it is in; effort — its model and
-// its effort; serveurs — the MCP servers its session was given (no token).
+// The words of a prompt pick what it plays: bonjour (or anything else) — a reply; commande — `cargo test`, run with no
+// permission asked (none in « Ask »); question — its question by `_x.ai/ask_user_question` then `cursor/ask_question`;
+// quota — the turn refused (`-32003`, « You've hit your usage limit »); plan — its plan (`sessionUpdate: plan`) then a
+// reply; mode — the mode it is in; modèle — its model; serveurs — the MCP servers its session was given (no token).
 // What it was given goes to $FAKE_GROK_LOG when set: {launch: {argv, cwd, grokHome, env, keyGiven}} (the names of the
 // variables Escouade sets, the presence of the key, never its value), then each message, as {dir, msg}.
 import fs from 'node:fs';
@@ -26,7 +29,29 @@ import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 
-const argv = process.argv.slice(2);
+const given = process.argv.slice(2);
+// As 2.0.13 parses them: the options of `grok` itself (`--no-auto-update`, `--sandbox`…) come before its subcommand;
+// `agent stdio` and `models` take none of them after (« error: unexpected argument »). `argv` is what follows those
+// options, its subcommand first, with `--sandbox` and its profile kept for the sandbox below.
+const SUBCOMMANDS = ['agent', 'acp', 'models', 'login', 'version'];
+const WITH_VALUE = ['--sandbox', '-m', '--model', '--effort', '--reasoning-effort', '--permission-mode', '--output-format'];
+let sub = given.length;
+for (let i = 0; i < given.length; i++) {
+  if (SUBCOMMANDS.includes(given[i])) {
+    sub = i;
+    break;
+  }
+  if (WITH_VALUE.includes(given[i])) i++;
+}
+const tail = given.slice(sub);
+const after = tail[0] === 'agent' ? tail.slice(2) : tail[0] === 'models' ? tail.slice(1) : [];
+const refused = after.find((a) => a.startsWith('-') && a !== '--debug');
+if (refused) {
+  console.error(`error: unexpected argument '${refused}' found\n\nUsage: grok ${tail[0]} [OPTIONS]`);
+  process.exit(2);
+}
+const sandboxGiven = given.slice(0, sub).indexOf('--sandbox');
+const argv = sub < given.length ? [...tail, ...(sandboxGiven >= 0 ? ['--sandbox', given[sandboxGiven + 1]] : [])] : given;
 const logFile = process.env.FAKE_GROK_LOG;
 const log = (entry) => logFile && fs.appendFileSync(logFile, JSON.stringify(entry) + '\n');
 const home = process.env.GROK_HOME || path.join(os.homedir(), '.grok');
@@ -41,7 +66,7 @@ const WATCHED = [
 const env = Object.fromEntries(WATCHED.filter((k) => process.env[k] !== undefined).map((k) => [k, process.env[k]]));
 log({
   launch: {
-    argv,
+    argv: given,
     cwd: process.cwd(),
     grokHome: process.env.GROK_HOME ?? null,
     env,
@@ -116,15 +141,21 @@ const denied = (file) => {
 };
 
 if (argv.includes('--version') || argv[0] === 'version') {
-  console.log(process.env.FAKE_GROK_VERSION || '2.0.6');
+  // As 2.0.13 says it (GB-7); $FAKE_GROK_VERSION for another.
+  console.log(
+    process.env.FAKE_GROK_VERSION ? `grok ${process.env.FAKE_GROK_VERSION}` : 'grok 2.0.13 (c886b8920efa, public 1.0.104) [unified]',
+  );
   process.exit(0);
 }
 
-const MODELS = ['grok-build', 'grok-4.3-fast', 'grok-code-2'];
+// What a Free account signed in by Cursor is offered (2.0.13, GB-7): Grok 4.7 alone, with no effort level.
+const MODELS = ['grok-4.7'];
 const authFile = path.join(home, 'auth.json');
 
 if (argv[0] === 'models') {
-  for (const m of MODELS) console.log(m);
+  // Its words, as 2.0.13 prints them.
+  console.log(`You are logged in with cursor.com.\n\nDefault model: ${MODELS[0]}\n\nAvailable models:`);
+  MODELS.forEach((m, i) => console.log(i === 0 ? `  * ${m} (default)` : `    ${m}`));
   process.exit(0);
 }
 
@@ -183,12 +214,19 @@ if (single >= 0) {
 function acp() {
   const sessionsDir = path.join(home, 'sessions');
   fs.mkdirSync(sessionsDir, { recursive: true });
+  // 2.0.13 offers `cached_token` and `grok.com` (« Sign in with Cursor »); `xai.api_key` only with a key in
+  // XAI_API_KEY [à vérifier : no key was tried].
   const AUTH_METHODS = [
-    { id: 'xai.api_key', name: 'xAI API key', description: 'Uses XAI_API_KEY' },
-    { id: 'cached_token', name: 'Cached sign-in', description: 'The sign-in kept by grok login' },
+    ...(process.env.XAI_API_KEY ? [{ id: 'xai.api_key', name: 'xai.api_key', description: 'XAI_API_KEY' }] : []),
+    { id: 'cached_token', name: 'cached_token', description: 'Cached token from ~/.grok/auth.json' },
+    { id: 'grok.com', name: 'Cursor', description: 'Sign in with Cursor' },
   ];
-  const MODES = ['ask', 'plan', 'acceptEdits', 'always-approve', 'auto', 'dontAsk'];
-  const EFFORTS = ['low', 'medium', 'high'];
+  // Its three modes: « Agent » (which asks no permission over ACP), « Plan », « Ask » (read only).
+  const MODES = [
+    ['default', 'Agent'],
+    ['plan', 'Plan'],
+    ['ask', 'Ask'],
+  ];
   let signedIn = false;
   const sessions = new Map(); // id → { id, cwd, mode, model, effort, history, mcpServers }
   let nextId = 1000;
@@ -207,7 +245,7 @@ function acp() {
   const save = (s) =>
     fs.writeFileSync(
       path.join(sessionsDir, `${s.id}.json`),
-      JSON.stringify({ cwd: s.cwd, mode: s.mode, model: s.model, effort: s.effort, history: s.history }),
+      JSON.stringify({ cwd: s.cwd, mode: s.mode, model: s.model, history: s.history }),
     );
   const update = (s, u) => {
     s.history.push(u);
@@ -219,7 +257,13 @@ function acp() {
     update(s, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: text.slice(0, half) } });
     update(s, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: text.slice(half) } });
   };
-  const modes = (s) => ({ currentModeId: s.mode, availableModes: MODES.map((id) => ({ id, name: id })) });
+  const modes = (s) => ({ currentModeId: s.mode, availableModes: MODES.map(([id, name]) => ({ id, name })) });
+  const models = (s) => ({
+    currentModelId: s.model,
+    availableModels: MODELS.map((m) => ({ modelId: m, name: m, _meta: { totalContextTokens: 256000 } })),
+    _meta: { acceptsUnlistedModelIds: true },
+  });
+  // The model alone: Grok 4.7 has no effort level.
   const options = (s) => [
     {
       id: 'model',
@@ -229,27 +273,15 @@ function acp() {
       currentValue: s.model,
       options: MODELS.map((value) => ({ value, name: value })),
     },
-    {
-      id: 'reasoning_effort',
-      name: 'Reasoning effort',
-      category: 'thought_level',
-      type: 'select',
-      currentValue: s.effort,
-      options: EFFORTS.map((value) => ({ value, name: value })),
-    },
   ];
-
-  async function permission(s, toolCall) {
-    const r = await ask('session/request_permission', {
-      sessionId: s.id,
-      toolCall,
-      options: [
-        { optionId: 'allow', name: 'Allow', kind: 'allow_once' },
-        { optionId: 'allow-always', name: 'Always allow', kind: 'allow_always' },
-        { optionId: 'reject', name: 'Reject', kind: 'reject_once' },
-      ],
-    });
-    return r.result?.outcome?.outcome === 'selected' && r.result.outcome.optionId !== 'reject';
+  // Its notifications beside ACP (`_x.ai/*`), which a client that does not know them leaves aside.
+  const notify = (method, params) => send({ jsonrpc: '2.0', method, params });
+  // A request of its own, then Cursor's (`cursor/*`) when the client does not know it: the answer, or null.
+  async function asked(own, cursor, s, params, cursorParams) {
+    const r = await ask(own, { sessionId: s.id, ...params });
+    if (!r.error) return r.result;
+    const c = await ask(cursor, cursorParams);
+    return c.error ? null : c.result;
   }
 
   async function turn(s, text) {
@@ -272,28 +304,69 @@ function acp() {
         say(s, `Lu : ${content}`);
       }
     } else if (words.includes('commande')) {
-      const call = {
+      // « Ask » runs nothing; « Agent » runs it with no permission asked (2.0.13 over ACP, GB-7).
+      if (s.mode === 'ask') {
+        say(s, 'Je ne lance rien en mode Ask.');
+        return;
+      }
+      update(s, { sessionUpdate: 'tool_call', toolCallId: 'call-cmd', title: 'run_terminal_command', rawInput: { command: 'cargo test' } });
+      update(s, { sessionUpdate: 'tool_call_update', toolCallId: 'call-cmd', kind: 'execute', title: 'Execute `cargo test`' });
+      update(s, {
+        sessionUpdate: 'tool_call_update',
         toolCallId: 'call-cmd',
-        title: '`cargo test`',
         kind: 'execute',
-        status: 'pending',
-        rawInput: { command: 'cargo test' },
-      };
-      update(s, { sessionUpdate: 'tool_call', ...call });
-      // Always-approve asks nothing.
-      const allowed = s.mode === 'always-approve' || (await permission(s, call));
-      if (allowed) {
+        status: 'completed',
+        title: 'Execute `cargo test`',
+        content: [{ type: 'content', content: { type: 'text', text: 'test result: ok' } }],
+      });
+      say(s, 'Les tests passent.');
+    } else if (words.includes('question')) {
+      // Its tool `ask_user_question`: `_x.ai/ask_user_question`, then `cursor/ask_question`; neither known, the tool fails.
+      const toolCallId = 'call-ask';
+      update(s, {
+        sessionUpdate: 'tool_call',
+        toolCallId,
+        title: 'ask_user_question',
+        rawInput: { questions: [{ question: 'Rust ou TypeScript ?' }] },
+      });
+      const options = [
+        { label: 'Rust', id: 'rust' },
+        { label: 'TypeScript', id: 'typescript' },
+      ];
+      const answer = await asked(
+        '_x.ai/ask_user_question',
+        'cursor/ask_question',
+        s,
+        { toolCallId, questions: [{ question: 'Rust ou TypeScript ?', options, multiSelect: false }] },
+        { toolCallId, title: 'Langage', questions: [{ id: 'lang', prompt: 'Rust ou TypeScript ?', options, allowMultiple: false }] },
+      );
+      notify('_x.ai/session_notification', {
+        sessionId: s.id,
+        update: { sessionUpdate: 'interaction_resolved', tool_call_id: toolCallId },
+      });
+      if (answer === null) {
         update(s, {
           sessionUpdate: 'tool_call_update',
-          toolCallId: 'call-cmd',
-          status: 'completed',
-          rawOutput: { stdout: 'test result: ok', exitCode: 0 },
+          toolCallId,
+          kind: 'other',
+          status: 'failed',
+          content: [{ type: 'content', content: { type: 'text', text: 'Failed to reach the client' } }],
         });
-        say(s, 'Les tests passent.');
+        say(s, 'Je n’ai pas pu poser ma question.');
       } else {
-        update(s, { sessionUpdate: 'tool_call_update', toolCallId: 'call-cmd', status: 'failed' });
-        say(s, 'Commande refusée.');
+        update(s, { sessionUpdate: 'tool_call_update', toolCallId, kind: 'other', status: 'completed' });
+        say(s, `Réponse : ${JSON.stringify(answer)}`);
       }
+    } else if (words.includes('quota')) {
+      // A Free account past its limit (2.0.13): the turn refused, `-32003`.
+      throw {
+        code: -32003,
+        message: 'Rate limited',
+        data: {
+          message: "You've hit your usage limit: Get Cursor Pro for more Agent usage, unlimited Tab, and more.",
+          failure: 'rate_limited_changeable',
+        },
+      };
     } else if (words.includes('plan')) {
       update(s, {
         sessionUpdate: 'plan',
@@ -306,8 +379,8 @@ function acp() {
       say(s, 'Voici mon plan.');
     } else if (words.includes('mode')) {
       say(s, `Mode : ${s.mode}`);
-    } else if (words.includes('effort')) {
-      say(s, `Modèle : ${s.model}, effort : ${s.effort}`);
+    } else if (words.includes('modèle')) {
+      say(s, `Modèle : ${s.model}`);
     } else if (words.includes('serveurs')) {
       say(
         s,
@@ -341,11 +414,13 @@ function acp() {
           protocolVersion: 1,
           agentCapabilities: {
             loadSession: true,
-            promptCapabilities: { image: true, embeddedContext: true },
-            mcpCapabilities: { http: true, sse: false },
+            promptCapabilities: { image: true, audio: false, embeddedContext: true },
+            mcpCapabilities: { http: true, sse: true },
+            sessionCapabilities: { list: {}, resume: {}, close: {} },
+            auth: {},
           },
           authMethods: AUTH_METHODS,
-          agentInfo: { name: 'grok', version: process.env.FAKE_GROK_VERSION || '2.0.6' },
+          _meta: { agentVersion: process.env.FAKE_GROK_VERSION || '2.0.13', defaultAuthMethodId: 'cached_token' },
         });
       case 'authenticate': {
         const m = params?.methodId;
@@ -363,29 +438,29 @@ function acp() {
         const s = {
           id: crypto.randomUUID(),
           cwd: params.cwd,
-          mode: 'ask',
-          model: 'grok-build',
-          effort: 'medium',
+          mode: 'default',
+          model: MODELS[0],
           history: [],
           mcpServers: params.mcpServers ?? [],
         };
         sessions.set(s.id, s);
         save(s);
-        return result({ sessionId: s.id, modes: modes(s), configOptions: options(s) });
+        notify('_x.ai/models/update', models(s));
+        return result({ sessionId: s.id, modes: modes(s), models: models(s), configOptions: options(s) });
       }
       case 'session/load': {
         const file = path.join(sessionsDir, `${params.sessionId}.json`);
-        if (!fs.existsSync(file)) return error(-32002, `session ${params.sessionId} not found`);
+        if (!fs.existsSync(file)) return error(-32603, 'Path not found.');
         const kept = JSON.parse(fs.readFileSync(file, 'utf8'));
         const s = { ...kept, id: params.sessionId, cwd: params.cwd, mcpServers: params.mcpServers ?? [] };
         sessions.set(s.id, s);
         for (const u of kept.history) send({ jsonrpc: '2.0', method: 'session/update', params: { sessionId: s.id, update: u } });
-        return result({ modes: modes(s), configOptions: options(s) });
+        return result({ modes: modes(s), models: models(s), configOptions: options(s) });
       }
       case 'session/set_mode': {
         const s = sessions.get(params.sessionId);
         if (!s) return error(-32602, 'no such session');
-        if (!MODES.includes(params.modeId)) return error(-32602, `unknown mode ${params.modeId}`);
+        if (!MODES.some(([m]) => m === params.modeId)) return error(-32602, `unknown mode id: ${params.modeId}`);
         s.mode = params.modeId;
         save(s);
         result({});
@@ -395,12 +470,42 @@ function acp() {
           params: { sessionId: s.id, update: { sessionUpdate: 'current_mode_update', currentModeId: s.mode } },
         });
       }
+      // Its sessions, as 2.0.13 lists them (`sessionCapabilities.list`).
+      case 'session/list':
+        return result({
+          sessions: fs.existsSync(sessionsDir)
+            ? fs
+                .readdirSync(sessionsDir)
+                .filter((n) => n.endsWith('.json'))
+                .map((n) => ({ sessionId: n.slice(0, -5), cwd: JSON.parse(fs.readFileSync(path.join(sessionsDir, n), 'utf8')).cwd }))
+            : [],
+        });
+      // Its model by ACP's unstable method: the models it lists and their `-medium` (2.0.13 takes `grok-4.7-medium` and
+      // stays on `grok-4.7`), any other refused in `data`.
+      case 'session/set_model': {
+        const s = sessions.get(params.sessionId);
+        if (!s) return error(-32602, 'no such session');
+        const base = MODELS.find((m) => params.modelId === m || params.modelId === `${m}-medium`);
+        if (!base) {
+          return send({
+            jsonrpc: '2.0',
+            id,
+            error: {
+              code: -32602,
+              message: 'Invalid params',
+              data: `Cannot use this model: ${params.modelId}. Available models: ${MODELS[0]}-medium`,
+            },
+          });
+        }
+        s.model = base;
+        save(s);
+        return result({ _meta: { modelState: models(s) } });
+      }
       case 'session/set_config_option': {
         const s = sessions.get(params.sessionId);
         if (!s) return error(-32602, 'no such session');
         if (params.configId === 'model' && MODELS.includes(params.value)) s.model = params.value;
-        else if (params.configId === 'reasoning_effort' && EFFORTS.includes(params.value)) s.effort = params.value;
-        else return error(-32602, `no value ${params.value} for ${params.configId}`);
+        else return error(-32602, `Cannot use this model: ${params.value}. Available models: ${MODELS[0]}-medium`);
         save(s);
         return result({ configOptions: options(s) });
       }
@@ -413,8 +518,23 @@ function acp() {
             .map((b) => b.text)
             .pop() ?? '';
         update(s, { sessionUpdate: 'user_message_chunk', content: { type: 'text', text } });
-        await turn(s, text);
-        return result({ stopReason: 'end_turn' });
+        try {
+          await turn(s, text);
+        } catch (e) {
+          if (e?.code === undefined) throw e;
+          notify('_x.ai/session_notification', {
+            sessionId: s.id,
+            update: { sessionUpdate: 'turn_completed', stop_reason: 'rate_limit', error: e },
+          });
+          return send({ jsonrpc: '2.0', id, error: e });
+        }
+        // Its usage, in its own notification and in the answer's `_meta`.
+        const usage = { inputTokens: 1200, outputTokens: 80, cachedReadTokens: 900, reasoningTokens: 20 };
+        notify('_x.ai/session_notification', {
+          sessionId: s.id,
+          update: { sessionUpdate: 'turn_completed', stop_reason: 'end_turn', usage },
+        });
+        return result({ stopReason: 'end_turn', _meta: { sessionId: s.id, modelId: s.model, totalTokens: 1280, ...usage } });
       }
       case 'session/cancel':
         return;

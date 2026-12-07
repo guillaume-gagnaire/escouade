@@ -2,8 +2,10 @@
 //! `grok` (`tests/fixtures/fake-grok.mjs`), as its manifest describes it and its own module serves it (the client of
 //! `escouade-acp`, its texts by `grok -p`): its launch in its account's `GROK_HOME` with `--no-auto-update` and the
 //! compatibility with Claude Code and Cursor turned off, accepted by the core's checks with Escouade's token nowhere on
-//! its command line; its sign-in (`authenticate`); Escouade's MCP server in `session/new`; its instructions; its four
-//! modes, its model and its effort; a permission; a plan; its session taken back by `session/load`; and a text it writes.
+//! its command line; its sign-in (`authenticate`); Escouade's MCP server in `session/new`; its instructions; its modes
+//! and its model (no effort: Grok 4.7 has none); a command run with no permission asked, as 2.0.13 does over ACP; a
+//! question by its own requests, which the client does not know; a turn its quota refuses; a plan; its session taken back
+//! by `session/load`; and a text it writes. The fake follows the flows of 2.0.13 (`tests/fixtures/grok/`, GB-7).
 //! The module is the one `sh scripts/plugins-wasm.sh grok` built.
 
 use crate::board::TurnEnd;
@@ -82,7 +84,7 @@ fn grok_agent(
         id: crate::model::new_id(),
         engine: engine.id(),
         cwd: dir.to_string_lossy().to_string(),
-        model: "grok-build".into(),
+        model: "grok-4.7".into(),
         mode: mode.into(),
         session_id: session,
         ..Default::default()
@@ -135,6 +137,7 @@ async fn a_grok_agent_signs_in_talks_with_escouade_s_server_in_its_modes_and_eff
             file: None,
         };
         s.append_prompt = Some("Les consignes du ticket ESC-22.".into());
+        // An effort asked: Grok 4.7 has none, nothing is set.
         s.effort = "high".into();
         // « Autoriser le mode Bypass »: its mode always-approve may be chosen.
         s.bypass = true;
@@ -147,13 +150,13 @@ async fn a_grok_agent_signs_in_talks_with_escouade_s_server_in_its_modes_and_eff
         finished(&end, "\"name\":\"escouade\"") && finished(&end, "Authorization"),
         "{end:?}"
     );
-    // Its launch, accepted by the core's checks: `agent stdio --no-auto-update`, in the account's GROK_HOME, the
+    // Its launch, accepted by the core's checks: `--no-auto-update agent stdio`, in the account's GROK_HOME, the
     // compatibility with Claude Code and Cursor off, no update of its own; the token on no command line.
     let logged = a.logged();
     let launch = logged.iter().find_map(|e| e.get("launch")).unwrap().clone();
     assert_eq!(
         launch["argv"],
-        json!(["agent", "stdio", "--no-auto-update"])
+        json!(["--no-auto-update", "agent", "stdio"])
     );
     assert_eq!(launch["grokHome"], json!(home));
     assert_eq!(
@@ -186,64 +189,52 @@ async fn a_grok_agent_signs_in_talks_with_escouade_s_server_in_its_modes_and_eff
         prompts[0]["prompt"].to_string().contains("ESC-22"),
         "{prompts:?}"
     );
-    // Its model and its effort by the options of its session.
+    // Its model by the option of its session; no effort, which its session does not offer.
     let options = sent(&a, "session/set_config_option");
     assert!(
-        options
-            .iter()
-            .any(|o| o["configId"] == "reasoning_effort" && o["value"] == "high"),
+        !options.iter().any(|o| o["configId"] != "model"),
         "{options:?}"
     );
-    let end = a.turn("effort").await;
-    assert!(finished(&end, "effort : high"), "{end:?}");
-    a.proc().set_effort("low").await.unwrap();
-    let end = a.turn("effort").await;
-    assert!(finished(&end, "effort : low"), "{end:?}");
+    let end = a.turn("modèle").await;
+    assert!(finished(&end, "Modèle : grok-4.7"), "{end:?}");
 
-    // Its four modes, each on one of Grok's: default → ask, plan, acceptEdits, bypassPermissions → always-approve.
+    // Escouade's four modes on Grok's two that act: plan, and « Agent » (`default`) for the three others.
     for (mode, its) in [
         ("plan", "plan"),
-        ("acceptEdits", "acceptEdits"),
-        ("bypassPermissions", "always-approve"),
-        ("default", "ask"),
+        ("acceptEdits", "default"),
+        ("bypassPermissions", "default"),
+        ("default", "default"),
     ] {
         a.proc().set_mode(mode).await.unwrap();
         let end = a.turn("mode").await;
         assert!(finished(&end, &format!("Mode : {its}")), "{mode}: {end:?}");
     }
 
-    // A permission, asked in « Demander », answered.
-    a.send("commande");
-    a.until("its permission", |d| {
-        d.rt.conv
-            .items()
-            .iter()
-            .any(|i| i["kind"] == "permission" && i["decision"].is_null())
-    })
-    .await;
-    let rid =
-        a.rt.conv
-            .items()
-            .into_iter()
-            .find(|i| i["kind"] == "permission" && i["decision"].is_null())
-            .and_then(|i| i["id"].as_str().map(str::to_string))
-            .unwrap();
-    let n = a.ends.len();
-    let mut fx = crate::agent::Effects::default();
-    a.rt.answer_permission_by(&rid, "allow", None, None, &mut fx)
-        .unwrap();
-    a.until("the end of its turn", |d| d.ends.len() > n).await;
+    // A command in « Agent »: run with no permission asked (2.0.13 over ACP asks none), its call in the conversation.
+    let end = a.turn("commande").await;
+    assert!(finished(&end, "Les tests passent."), "{end:?}");
     assert!(
-        finished(&a.ends[n], "Les tests passent."),
-        "{:?}",
-        a.ends[n]
+        !a.rt.conv.items().iter().any(|i| i["kind"] == "permission"),
+        "no permission asked"
     );
-    let answered = a.logged().into_iter().find(|e| {
-        e["dir"] == "c2s"
-            && e["msg"]["method"].is_null()
-            && e["msg"]["result"]["outcome"]["optionId"] == "allow"
-    });
-    assert!(answered.is_some(), "its permission allowed once");
+
+    // Its question by its own requests (`_x.ai/ask_user_question`, then `cursor/ask_question`): the generic client knows
+    // neither and refuses both, the turn goes on (it says so in its text).
+    let end = a.turn("question").await;
+    assert!(finished(&end, "pas pu poser ma question"), "{end:?}");
+    let refused: Vec<Value> = a
+        .logged()
+        .into_iter()
+        .filter(|e| e["dir"] == "c2s" && !e["msg"]["error"].is_null())
+        .collect();
+    assert_eq!(refused.len(), 2, "{refused:?}");
+
+    // A turn its quota refuses (`-32003`): an error with its message; the turn « limité » and its gauge are GB-9.
+    let end = a.turn("quota").await;
+    assert!(
+        matches!(&end, TurnEnd::Error(e) if e.contains("Rate limited")),
+        "{end:?}"
+    );
 
     // A plan: its tasks in the agent's « Plan » banner.
     let end = a.turn("plan").await;
@@ -276,7 +267,7 @@ async fn a_grok_agent_signs_in_talks_with_escouade_s_server_in_its_modes_and_eff
         .unwrap();
     assert_eq!(
         launch["argv"],
-        json!(["agent", "stdio", "--no-auto-update"])
+        json!(["--no-auto-update", "agent", "stdio"])
     );
     assert_eq!(sent(&b, "authenticate").len(), 1);
     let loaded = sent(&b, "session/load");
@@ -539,11 +530,12 @@ async fn a_fenced_grok_agent_runs_in_its_sandbox_that_denies_the_fence() {
     let logged = a.logged();
     let launch = logged.iter().find_map(|e| e.get("launch")).unwrap();
     let argv: Vec<String> = serde_json::from_value(launch["argv"].clone()).unwrap();
-    assert_eq!(argv[..3], ["agent", "stdio", "--no-auto-update"]);
-    assert_eq!(argv[3], "--sandbox");
+    assert_eq!(argv[0], "--no-auto-update");
+    assert_eq!(argv[1], "--sandbox");
+    assert_eq!(argv[3..], ["agent", "stdio"]);
     assert_eq!(launch["grokHome"], json!(home));
     let sandbox = logged.iter().find_map(|e| e.get("sandbox")).unwrap();
-    assert_eq!(sandbox["profile"], json!(argv[4]));
+    assert_eq!(sandbox["profile"], json!(argv[2]));
     assert_eq!(
         sandbox["extends"], "workspace",
         "never strict: the network and the repository's .git kept"

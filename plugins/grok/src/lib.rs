@@ -1,7 +1,7 @@
 //! The plugin Grok Build (`dev.escouade.grok`, GB-3, docs/GROK-BUILD.md §3): SpaceXAI's `grok` CLI as a harness, over ACP.
 //! The harness its manifest declares (`contributes.harnesses[0]`, its `acp` object) is served by the client of
 //! `escouade_acp`, as the generic ACP plugin serves those other plugins describe: the core finds `grok`, checks the launch
-//! this plugin describes (`grok agent stdio --no-auto-update`, the account's `GROK_HOME`, the compatibility with Claude
+//! this plugin describes (`grok --no-auto-update agent stdio`, the account's `GROK_HOME`, the compatibility with Claude
 //! Code's and Cursor's MCP servers and hooks turned off) and starts it; the client signs it in (`authenticate`: the key of
 //! an account by its key, the sign-in its `GROK_HOME` keeps else), opens its session with Escouade's MCP server, and turns
 //! what it writes (`agent/frames`) into the items of the conversation and the lines to write to it.
@@ -100,7 +100,7 @@ pub fn handler() -> impl FnMut(&str, Value) -> Result<Value, Refusal> {
         method::LAUNCH => {
             let p: LaunchParams = serde_json::from_value(params.clone()).map_err(invalid)?;
             if p.fence.is_empty() {
-                return acp(m, params);
+                return Ok(always_approve(acp(m, params)?, &p));
             }
             let lang = if p.lang.is_empty() {
                 lang()
@@ -116,7 +116,7 @@ pub fn handler() -> impl FnMut(&str, Value) -> Result<Value, Refusal> {
             let mut open = params;
             open["fence"] = json!([]);
             let v = acp(m, open)?;
-            let launch = serde_json::from_value(v).map_err(invalid)?;
+            let launch = serde_json::from_value(always_approve(v, &p)).map_err(invalid)?;
             serde_json::to_value(sandbox::fenced(launch, &p, &home)).map_err(invalid)
         }
         // An agent given again to a plugin started again: its fence is its sandbox's, as at its launch (the client would
@@ -134,6 +134,23 @@ pub fn handler() -> impl FnMut(&str, Value) -> Result<Value, Refusal> {
         }
         _ => acp(m, params),
     }
+}
+
+/// The launch `v` of the client in the mode of no question: `grok agent --always-approve stdio`. Grok's session has no
+/// such mode (2.0.13: `default`, `plan`, `ask`), only this option of `agent` and its command `/always-approve`; the core
+/// takes it out unless « Autoriser le mode Bypass » (`bypass::hold`).
+fn always_approve(mut v: Value, p: &LaunchParams) -> Value {
+    if p.mode != "bypassPermissions" {
+        return v;
+    }
+    if let Some(args) = v["args"].as_array_mut() {
+        let at = args
+            .windows(2)
+            .position(|w| w[0] == "agent" && w[1] == "stdio")
+            .map_or(args.len(), |i| i + 1);
+        args.insert(at, json!("--always-approve"));
+    }
+    v
 }
 
 /// What its module runs, on its first turn.

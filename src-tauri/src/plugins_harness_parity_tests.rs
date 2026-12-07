@@ -156,20 +156,20 @@ const GROK: Harness = Harness {
     short: "grok",
     id: "dev.escouade.grok",
     fixtures: "grok",
+    // The flows of 2.0.13 (`tests/fixtures/grok/README.md`): those of a turn (`turn-*`) when the account's quota let them
+    // be recorded.
     files: &[
         "init-session",
-        "full-turn",
-        "load-session",
         "modes-options",
-        "plan-mode",
-        "permission-reject",
+        "load-session",
         "cancel",
-        "question",
         "mcp-server",
+        "rate-limit",
+        "sandbox",
     ],
     message: "session/prompt",
     interrupt: "session/cancel",
-    model: "grok-build",
+    model: "grok-4.7",
     answers: &[],
     native: false,
 };

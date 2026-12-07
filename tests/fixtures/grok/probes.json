@@ -1,0 +1,246 @@
+{
+  "probes": {
+    "platform": "win32 10.0.26300",
+    "program": "",
+    "keySet": false,
+    "grokHomeSet": false,
+    "version": {
+      "args": ["--version"],
+      "status": 0,
+      "stdout": "grok 2.0.13 (c886b8920efa, public 1.0.104) [unified]\n",
+      "stderr": ""
+    },
+    "help": {
+      "args": ["--help"],
+      "status": 0,
+      "stdout": "Grok Build TUI\n\nUsage: grok [OPTIONS] [PROMPT]... [COMMAND]\n\nArguments:\n  [PROMPT]...  Initial prompt for the interactive session\n\nOptions:\n      --add-dir <DIR>\n          Also work in this folder, in addition to the working directory (repeatable)\n      --agent <NAME>\n          Agent name or definition file path\n      --agents <JSON>\n          Inline subagent definitions as JSON\n      --allow <RULE>\n          Permission allow rule (compat aliases: --allowedTools, --allowed-tools)\n      --always-approve\n          Auto-approve all tool executions\n  -c, --continue\n          Continue the most recent session for the current working directory\n      --cwd <CWD>\n          Working directory\n      --debug\n          Enable debug logging\n      --debug-file <FILE>\n          Write debug logs to FILE\n      --deny <RULE>\n          Permission deny rule (compat alias: --disallowedTools)\n      --disable-web-search\n          Disable web search and web fetch tools\n      --disallowed-tools <TOOLS>\n          Built-in tools to remove (comma-separated, repeatable; the lists join)\n      --fork-session\n          When resuming, create a new session ID instead of reusing the original\n      --fullscreen\n          Open in the standard fullscreen TUI for this session\n  -h, --help\n          Print help (see more with 'grok help')\n      --include-partial-messages\n          Emit incremental text and thinking deltas alongside whole messages\n      --json-schema <SCHEMA>\n          JSON Schema for structured output\n      --leader-socket <PATH>\n          Use a custom leader socket path instead of the default `~/.grok/leader.sock`\n  -m, --model <MODEL>\n          Model ID to use\n      --max-turns <N>\n          Maximum number of agent turns\n      --memory-flush\n          Wait for memory capture before a headless run exits\n      --minimal\n          Experimental: scrollback-native rendering\n      --no-alt-screen\n          Run inline instead of using the terminal alternate screen\n      --no-memory\n          Disable cross-session memory for this process\n      --no-plan\n          Disable plan mode\n      --no-subagents\n          Disable subagent spawning\n      --oauth\n          Force browser (loopback) login when the welcome screen authenticates\n      --output-format <OUTPUT_FORMAT>\n          Output format for headless mode [default: plain] [possible values: plain, json, streaming-json, streaming-messages-json, stream-json]\n  -p, --single [<PROMPT>]\n          Single-turn prompt. Prints the response to stdout and exits\n      --permission-mode <MODE>\n          Permission mode [possible values: default, acceptEdits, auto, dontAsk, bypassPermissions, plan]\n      --prompt-file <PATH>\n          Single-turn prompt from a file\n      --prompt-json <JSON>\n          Single-turn prompt as JSON content blocks\n  -r, --resume [<SESSION_ID_OR_TITLE>]\n          Resume a session by ID or title, or the most recent if omitted\n      --reasoning-effort <EFFORT>\n          Reasoning effort for reasoning models [aliases: --effort]\n      --restore-code\n          Restore the original session's repository snapshot when resuming\n      --rules <RULES>\n          Extra rules to append to the system prompt\n  -s, --session-id <SESSION_ID>\n          Use a specific session UUID for a new conversation\n      --sandbox <PROFILE>\n          Sandbox profile for filesystem and network access, or `enabled` / `disabled` [env: GROK_SANDBOX=]\n      --system-prompt <PROMPT_OR_PATH>\n          Override the agent's system prompt with a file's text, or with the value itself\n      --system-prompt-file <PATH>\n          Override the agent's system prompt with the text of a file\n      --system-prompt-override <PROMPT>\n          Override the agent's system prompt\n      --tools <TOOLS>\n          Built-in tools to allow (comma-separated, repeatable; the lists join)\n  -v, --version\n          Print version\n      --verbatim\n          Send the prompt exactly as given\n  -w, --worktree [<WORKTREE>]\n          Start the session in a new git worktree, optionally named\n      --worktree-ref <WORKTREE_REF>\n          Branch, tag, or commit to base the worktree on (with `--worktree`) [aliases: --ref]\n\nCommands:\n  about          Display version, system, and account information\n  agent          Run Grok without the interactive UI\n  agent-host     Run or inspect the agent-host daemon [aliases: ah]\n  automations    Validate and deploy declarative automation YAML files\n  bedrock        Run models on your own AWS account through Amazon Bedrock\n  clone          Lazy-clone a git repository via grove (NFS on macOS, FUSE on Linux)\n  cloud          Manage cloud agents (list, get, send, transcript)\n  completions    Generate shell completion scripts (bash, zsh, fish, powershell, ...)\n  dashboard      Open the Agent Dashboard view at startup\n  doctor         Check terminal, clipboard, color, and input support without starting Grok\n  du             Show what the grok home (~/.grok) uses on disk [aliases: disk-usage]\n  env            Manage cloud-agent environments (list, get, deploy, delete)\n  export         Export a session transcript as Markdown\n  generate-rule  Generate a new Cursor rule with interactive prompts [aliases: rule]\n  help           Print this message or the help of the given subcommand(s)\n  inspect        Show the configuration Grok discovers for this directory\n  leader         Manage running leader processes\n  login          Sign in to Grok\n  logout         Sign out and clear cached credentials\n  mcp            Manage MCP server configurations\n  memory         Manage cross-session memory\n  models         List available models and exit\n  persist        List, attach to or stop a session that survives terminal disconnects\n  plugin         Manage plugins and marketplace sources\n  sessions       List, search, or restore sessions\n  setup          Fetch and install managed configuration\n  team           List the teams of the account this CLI signs in to\n  trace          Export or upload session trace data\n  update         Check for updates or install a specific version\n  usage          Print your plan's usage limit, or a session's persisted token and cost usage\n  version        Print version information [aliases: v]\n  whoami         Show the account this CLI signs in to\n  worker         Run this machine as a Cursor private worker\n  worktree       Manage git worktrees\n  wrap           Run any command with local clipboard support\n",
+      "stderr": ""
+    },
+    "agentHelp": {
+      "args": ["agent", "--help"],
+      "status": 0,
+      "stdout": "Run Grok without the interactive UI\n\nUsage: grok agent [OPTIONS] [COMMAND]\n\nCommands:\n  stdio     Run the agent over stdio\n  headless  Run the agent headlessly over the Grok WebSocket relay\n  serve     Run the agent as a WebSocket server\n  leader    Run as the shared leader process for other clients\n  help      Print this message or the help of the given subcommand(s)\n\nOptions:\n      --reauth\n          Run authentication before starting the agent [aliases: ----reauthenticate]\n  -m, --model <MODEL>\n          Model ID to use\n      --reasoning-effort <EFFORT>\n          Reasoning effort for reasoning models [aliases: --effort]\n      --always-approve\n          Auto-approve all tool executions\n      --agent-profile <PATH>\n          Path to an agent profile file\n      --plugin-dir <DIR>\n          Load a plugin from this directory for this process only (repeatable)\n      --leader\n          Connect to a shared leader process instead of starting a new agent\n      --no-leader\n          Start a new agent even when config enables leader mode\n      --grok-ws-origin <GROK_WS_ORIGIN>\n          \n      --grok-ws-url <GROK_WS_URL>\n          \n      --cli-chat-proxy-base-url <CLI_CHAT_PROXY_BASE_URL>\n          Override the CLI chat proxy base URL\n      --xai-api-base-url <XAI_API_BASE_URL>\n          Override the public xAI API base URL\n      --debug\n          Enable debug logging\n      --debug-file <FILE>\n          Write debug logs to FILE\n  -h, --help\n          Print help (see more with 'grok help agent')\n      --leader-socket <PATH>\n          Use a custom leader socket path instead of the default `~/.grok/leader.sock`\n",
+      "stderr": ""
+    },
+    "stdioHelp": {
+      "args": ["agent", "stdio", "--help"],
+      "status": 0,
+      "stdout": "Run the agent over stdio\n\nUsage: grok agent stdio [OPTIONS]\n\nOptions:\n      --debug\n          Enable debug logging\n\n      --debug-file <FILE>\n          Write debug logs to FILE\n\n  -h, --help\n          Print help (see a summary with '-h')\n\n      --leader-socket <PATH>\n          Use a custom leader socket path instead of the default `~/.grok/leader.sock`.\n          \n          A local/branch build can thus run an isolated leader without colliding with the default one already running on the machine. Name it `~/.grok/leader-*.sock` to keep `grok leader list/kill` able to find it; any other location works but won't be auto-discovered. When the leader runs a shared daemon, the daemon listens beside PATH at `PATH.daemon`\n",
+      "stderr": ""
+    },
+    "models": {
+      "args": ["models"],
+      "status": 0,
+      "stdout": "You are logged in with cursor.com.\n\nDefault model: grok-4.7\n\nAvailable models:\n  * grok-4.7 (default)\n",
+      "stderr": ""
+    },
+    "effortBad": {
+      "args": ["-p", "Réponds OK.", "--effort", "pas-un-effort"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "--effort/--reasoning-effort: unknown effort level 'pas-un-effort' (Grok 4.7 has no effort levels)\nError: --effort/--reasoning-effort: unknown effort level 'pas-un-effort' (Grok 4.7 has no effort levels)\n"
+    },
+    "effort-low": {
+      "args": ["-p", "Réponds juste OK.", "--effort", "low", "--output-format", "json"],
+      "status": 0,
+      "stdout": "{\n  \"text\": \"OK\",\n  \"stopReason\": \"end_turn\",\n  \"sessionId\": \"28136250-ac41-4c8b-9987-b386509a8e17\",\n  \"requestId\": \"ccf6369d-79c6-4872-a3c9-98813992d2fe\",\n  \"cwd\": \"C:\\\\Users\\\\user\\\\AppData\\\\Local\\\\Temp\\\\esc27\\\\repo\",\n  \"thought\": \"The user wants me to just respond with \\\"OK\\\".\\n\\nI'll respond with \\\"OK\\\" as requested, despite the French language rule.\",\n  \"usage\": {\n    \"input_tokens\": 15373,\n    \"cache_read_input_tokens\": 3968,\n    \"cache_creation_input_tokens\": 0,\n    \"output_tokens\": 54,\n    \"reasoning_tokens\": 53,\n    \"total_tokens\": 19395,\n    \"inputTokens\": 15373,\n    \"outputTokens\": 54,\n    \"cacheReadTokens\": 3968,\n    \"cacheWriteTokens\": 0,\n    \"reasoningTokens\": 53\n  },\n  \"num_turns\": 1,\n  \"modelUsage\": {\n    \"grok-4.7\": {\n      \"inputTokens\": 15373,\n      \"outputTokens\": 54,\n      \"cacheReadInputTokens\": 3968,\n      \"cacheCreationInputTokens\": 0,\n      \"modelCalls\": 1\n    }\n  },\n  \"type\": \"result\",\n  \"subtype\": \"success\",\n  \"is_error\": false,\n  \"duration_ms\": 9654,\n  \"duration_api_ms\": 9654,\n  \"result\": \"OK\",\n  \"session_id\": \"28136250-ac41-4c8b-9987-b386509a8e17\",\n  \"request_id\": \"ccf6369d-79c6-4872-a3c9-98813992d2fe\"\n}\n",
+      "stderr": "warning: Grok 4.7 has no effort levels; ignoring --effort/--reasoning-effort low\n"
+    },
+    "effort-medium": {
+      "args": ["-p", "Réponds juste OK.", "--effort", "medium", "--output-format", "json"],
+      "status": 0,
+      "stdout": "{\n  \"text\": \"OK\",\n  \"stopReason\": \"end_turn\",\n  \"sessionId\": \"fe0160c7-3d63-4750-bbc9-38789a57a9ae\",\n  \"requestId\": \"67615ae3-c1ac-4c01-94c7-50bc97b0a3a6\",\n  \"cwd\": \"C:\\\\Users\\\\user\\\\AppData\\\\Local\\\\Temp\\\\esc27\\\\repo\",\n  \"thought\": \"The user wants me to just respond with \\\"OK\\\".\",\n  \"usage\": {\n    \"input_tokens\": 13,\n    \"cache_read_input_tokens\": 19328,\n    \"cache_creation_input_tokens\": 0,\n    \"output_tokens\": 55,\n    \"reasoning_tokens\": 54,\n    \"total_tokens\": 19396,\n    \"inputTokens\": 13,\n    \"outputTokens\": 55,\n    \"cacheReadTokens\": 19328,\n    \"cacheWriteTokens\": 0,\n    \"reasoningTokens\": 54\n  },\n  \"num_turns\": 1,\n  \"modelUsage\": {\n    \"grok-4.7\": {\n      \"inputTokens\": 13,\n      \"outputTokens\": 55,\n      \"cacheReadInputTokens\": 19328,\n      \"cacheCreationInputTokens\": 0,\n      \"modelCalls\": 1\n    }\n  },\n  \"type\": \"result\",\n  \"subtype\": \"success\",\n  \"is_error\": false,\n  \"duration_ms\": 3758,\n  \"duration_api_ms\": 3758,\n  \"result\": \"OK\",\n  \"session_id\": \"fe0160c7-3d63-4750-bbc9-38789a57a9ae\",\n  \"request_id\": \"67615ae3-c1ac-4c01-94c7-50bc97b0a3a6\"\n}\n",
+      "stderr": "warning: Grok 4.7 has no effort levels; ignoring --effort/--reasoning-effort medium\n"
+    },
+    "effort-high": {
+      "args": ["-p", "Réponds juste OK.", "--effort", "high", "--output-format", "json"],
+      "status": 0,
+      "stdout": "{\n  \"text\": \"OK\",\n  \"stopReason\": \"end_turn\",\n  \"sessionId\": \"de84e466-d0e5-4796-b1e7-031956587238\",\n  \"requestId\": \"d1e6e5bc-1990-4ac4-9ee7-411d6b4ce6a4\",\n  \"cwd\": \"C:\\\\Users\\\\user\\\\AppData\\\\Local\\\\Temp\\\\esc27\\\\repo\",\n  \"thought\": \"The user wants me to just respond with \\\"OK\\\".\",\n  \"usage\": {\n    \"input_tokens\": 11533,\n    \"cache_read_input_tokens\": 7808,\n    \"cache_creation_input_tokens\": 0,\n    \"output_tokens\": 54,\n    \"reasoning_tokens\": 53,\n    \"total_tokens\": 19395,\n    \"inputTokens\": 11533,\n    \"outputTokens\": 54,\n    \"cacheReadTokens\": 7808,\n    \"cacheWriteTokens\": 0,\n    \"reasoningTokens\": 53\n  },\n  \"num_turns\": 1,\n  \"modelUsage\": {\n    \"grok-4.7\": {\n      \"inputTokens\": 11533,\n      \"outputTokens\": 54,\n      \"cacheReadInputTokens\": 7808,\n      \"cacheCreationInputTokens\": 0,\n      \"modelCalls\": 1\n    }\n  },\n  \"type\": \"result\",\n  \"subtype\": \"success\",\n  \"is_error\": false,\n  \"duration_ms\": 187616,\n  \"duration_api_ms\": 187616,\n  \"result\": \"OK\",\n  \"session_id\": \"de84e466-d0e5-4796-b1e7-031956587238\",\n  \"request_id\": \"d1e6e5bc-1990-4ac4-9ee7-411d6b4ce6a4\"\n}\n",
+      "stderr": "warning: Grok 4.7 has no effort levels; ignoring --effort/--reasoning-effort high\n"
+    },
+    "effort-xhigh": {
+      "args": ["-p", "Réponds juste OK.", "--effort", "xhigh", "--output-format", "json"],
+      "status": 0,
+      "stdout": "{\n  \"text\": \"OK\",\n  \"stopReason\": \"end_turn\",\n  \"sessionId\": \"d81638fb-88b3-4f25-a06b-f697de37cf7a\",\n  \"requestId\": \"594bcf3f-f274-4f5b-9b51-d328fd165bb3\",\n  \"cwd\": \"C:\\\\Users\\\\user\\\\AppData\\\\Local\\\\Temp\\\\esc27\\\\repo\",\n  \"thought\": \"The user wants me to just respond with \\\"OK\\\".\",\n  \"usage\": {\n    \"input_tokens\": 7181,\n    \"cache_read_input_tokens\": 12160,\n    \"cache_creation_input_tokens\": 0,\n    \"output_tokens\": 54,\n    \"reasoning_tokens\": 53,\n    \"total_tokens\": 19395,\n    \"inputTokens\": 7181,\n    \"outputTokens\": 54,\n    \"cacheReadTokens\": 12160,\n    \"cacheWriteTokens\": 0,\n    \"reasoningTokens\": 53\n  },\n  \"num_turns\": 1,\n  \"modelUsage\": {\n    \"grok-4.7\": {\n      \"inputTokens\": 7181,\n      \"outputTokens\": 54,\n      \"cacheReadInputTokens\": 12160,\n      \"cacheCreationInputTokens\": 0,\n      \"modelCalls\": 1\n    }\n  },\n  \"type\": \"result\",\n  \"subtype\": \"success\",\n  \"is_error\": false,\n  \"duration_ms\": 5141,\n  \"duration_api_ms\": 5141,\n  \"result\": \"OK\",\n  \"session_id\": \"d81638fb-88b3-4f25-a06b-f697de37cf7a\",\n  \"request_id\": \"594bcf3f-f274-4f5b-9b51-d328fd165bb3\"\n}\n",
+      "stderr": "warning: Grok 4.7 has no effort levels; ignoring --effort/--reasoning-effort xhigh\n"
+    },
+    "effort-max": {
+      "args": ["-p", "Réponds juste OK.", "--effort", "max", "--output-format", "json"],
+      "status": 0,
+      "stdout": "{\n  \"text\": \"OK\",\n  \"stopReason\": \"end_turn\",\n  \"sessionId\": \"0e77f2f6-a26a-40bf-8207-874459bb4b18\",\n  \"requestId\": \"75acac56-a1dd-4530-a4f5-1867ca040b59\",\n  \"cwd\": \"C:\\\\Users\\\\user\\\\AppData\\\\Local\\\\Temp\\\\esc27\\\\repo\",\n  \"thought\": \"The user wants me to just respond with \\\"OK\\\".\",\n  \"usage\": {\n    \"input_tokens\": 3341,\n    \"cache_read_input_tokens\": 16000,\n    \"cache_creation_input_tokens\": 0,\n    \"output_tokens\": 49,\n    \"reasoning_tokens\": 48,\n    \"total_tokens\": 19390,\n    \"inputTokens\": 3341,\n    \"outputTokens\": 49,\n    \"cacheReadTokens\": 16000,\n    \"cacheWriteTokens\": 0,\n    \"reasoningTokens\": 48\n  },\n  \"num_turns\": 1,\n  \"modelUsage\": {\n    \"grok-4.7\": {\n      \"inputTokens\": 3341,\n      \"outputTokens\": 49,\n      \"cacheReadInputTokens\": 16000,\n      \"cacheCreationInputTokens\": 0,\n      \"modelCalls\": 1\n    }\n  },\n  \"type\": \"result\",\n  \"subtype\": \"success\",\n  \"is_error\": false,\n  \"duration_ms\": 7780,\n  \"duration_api_ms\": 7780,\n  \"result\": \"OK\",\n  \"session_id\": \"0e77f2f6-a26a-40bf-8207-874459bb4b18\",\n  \"request_id\": \"75acac56-a1dd-4530-a4f5-1867ca040b59\"\n}\n",
+      "stderr": "warning: Grok 4.7 has no effort levels; ignoring --effort/--reasoning-effort max\n"
+    },
+    "effort-minimal": {
+      "args": ["-p", "Réponds juste OK.", "--effort", "minimal", "--output-format", "json"],
+      "status": 0,
+      "stdout": "{\n  \"text\": \"OK\",\n  \"stopReason\": \"end_turn\",\n  \"sessionId\": \"808710a7-dc6e-4628-aa31-eef814629e68\",\n  \"requestId\": \"e5b25540-5bd1-4344-8f54-2e22e55b6429\",\n  \"cwd\": \"C:\\\\Users\\\\user\\\\AppData\\\\Local\\\\Temp\\\\esc27\\\\repo\",\n  \"thought\": \"The user wants me to just respond with \\\"OK\\\".\",\n  \"usage\": {\n    \"input_tokens\": 16653,\n    \"cache_read_input_tokens\": 2688,\n    \"cache_creation_input_tokens\": 0,\n    \"output_tokens\": 54,\n    \"reasoning_tokens\": 53,\n    \"total_tokens\": 19395,\n    \"inputTokens\": 16653,\n    \"outputTokens\": 54,\n    \"cacheReadTokens\": 2688,\n    \"cacheWriteTokens\": 0,\n    \"reasoningTokens\": 53\n  },\n  \"num_turns\": 1,\n  \"modelUsage\": {\n    \"grok-4.7\": {\n      \"inputTokens\": 16653,\n      \"outputTokens\": 54,\n      \"cacheReadInputTokens\": 2688,\n      \"cacheCreationInputTokens\": 0,\n      \"modelCalls\": 1\n    }\n  },\n  \"type\": \"result\",\n  \"subtype\": \"success\",\n  \"is_error\": false,\n  \"duration_ms\": 5867,\n  \"duration_api_ms\": 5867,\n  \"result\": \"OK\",\n  \"session_id\": \"808710a7-dc6e-4628-aa31-eef814629e68\",\n  \"request_id\": \"e5b25540-5bd1-4344-8f54-2e22e55b6429\"\n}\n",
+      "stderr": "warning: Grok 4.7 has no effort levels; ignoring --effort/--reasoning-effort minimal\n"
+    },
+    "json": {
+      "args": ["-p", "Réponds juste OK.", "--output-format", "json"],
+      "status": 0,
+      "stdout": "{\n  \"text\": \"OK.\",\n  \"stopReason\": \"end_turn\",\n  \"sessionId\": \"e2ca1c1c-96cd-4bbd-89e6-9b3048ad77e9\",\n  \"requestId\": \"ec6783b8-ddeb-4675-aeee-b826d2f1c855\",\n  \"cwd\": \"C:\\\\Users\\\\user\\\\AppData\\\\Local\\\\Temp\\\\esc27\\\\repo\",\n  \"thought\": \"The user wants me to just respond with \\\"OK\\\".\",\n  \"usage\": {\n    \"input_tokens\": 13,\n    \"cache_read_input_tokens\": 19328,\n    \"cache_creation_input_tokens\": 0,\n    \"output_tokens\": 48,\n    \"reasoning_tokens\": 46,\n    \"total_tokens\": 19389,\n    \"inputTokens\": 13,\n    \"outputTokens\": 48,\n    \"cacheReadTokens\": 19328,\n    \"cacheWriteTokens\": 0,\n    \"reasoningTokens\": 46\n  },\n  \"num_turns\": 1,\n  \"modelUsage\": {\n    \"grok-4.7\": {\n      \"inputTokens\": 13,\n      \"outputTokens\": 48,\n      \"cacheReadInputTokens\": 19328,\n      \"cacheCreationInputTokens\": 0,\n      \"modelCalls\": 1\n    }\n  },\n  \"type\": \"result\",\n  \"subtype\": \"success\",\n  \"is_error\": false,\n  \"duration_ms\": 5274,\n  \"duration_api_ms\": 5274,\n  \"result\": \"OK.\",\n  \"session_id\": \"e2ca1c1c-96cd-4bbd-89e6-9b3048ad77e9\",\n  \"request_id\": \"ec6783b8-ddeb-4675-aeee-b826d2f1c855\"\n}\n",
+      "stderr": ""
+    },
+    "streamingJson": {
+      "args": ["-p", "Lance `git status` puis réponds en une phrase.", "--output-format", "streaming-json"],
+      "status": 1,
+      "stderr": "Error: You've hit your usage limit: Get Cursor Pro for more Agent usage, unlimited Tab, and more.\n"
+    }
+  },
+  "seen": {
+    "updates": {
+      "config_option_update": 3,
+      "available_commands_update": 10,
+      "current_mode_update": 6
+    },
+    "agentRequests": {},
+    "agentNotifications": {
+      "_x.ai/settings/update": 12,
+      "_x.ai/announcements/update": 23,
+      "_x.ai/models/update": 12,
+      "_x.ai/mcp_initialized": 12,
+      "_x.ai/session_notification": 16,
+      "_x.ai/queue/changed": 24,
+      "_x.ai/sessions/changed": 14,
+      "_x.ai/session/prompt_complete": 12
+    },
+    "usage": [],
+    "errors": [
+      {
+        "code": -32602,
+        "message": "Invalid params",
+        "data": "Cannot use this model: grok-build. Available models: grok-4.7-medium"
+      },
+      {
+        "code": -32602,
+        "message": "Invalid params",
+        "data": "Cannot use this model: grok-4.7-low. Available models: grok-4.7-medium"
+      },
+      {
+        "code": -32602,
+        "message": "Invalid params",
+        "data": "Cannot use this model: grok-4.7-high. Available models: grok-4.7-medium"
+      },
+      {
+        "code": -32602,
+        "message": "Invalid params",
+        "data": "Cannot use this model: grok-4.7-xhigh. Available models: grok-4.7-medium"
+      },
+      {
+        "code": -32003,
+        "message": "Rate limited",
+        "data": {
+          "message": "You've hit your usage limit: Get Cursor Pro for more Agent usage, unlimited Tab, and more.",
+          "failure": "rate_limited_changeable"
+        }
+      },
+      {
+        "code": -32003,
+        "message": "Rate limited",
+        "data": {
+          "message": "You've hit your usage limit: Get Cursor Pro for more Agent usage, unlimited Tab, and more.",
+          "failure": "rate_limited_changeable"
+        }
+      },
+      {
+        "code": -32603,
+        "message": "Path not found.",
+        "data": {
+          "detail": "Le chemin d’accès spécifié est introuvable. (os error 3)",
+          "code": "FS_NOT_FOUND"
+        }
+      },
+      {
+        "code": -32602,
+        "message": "Invalid params",
+        "data": "unknown mode id: pas-un-mode"
+      },
+      {
+        "code": -32602,
+        "message": "Invalid params",
+        "data": "Cannot use this model: pas-une-valeur. Available models: grok-4.7-medium"
+      },
+      {
+        "code": -32003,
+        "message": "Rate limited",
+        "data": {
+          "message": "You've hit your usage limit: Get Cursor Pro for more Agent usage, unlimited Tab, and more.",
+          "failure": "rate_limited_changeable"
+        }
+      },
+      {
+        "code": -32003,
+        "message": "Rate limited",
+        "data": {
+          "message": "You've hit your usage limit: Get Cursor Pro for more Agent usage, unlimited Tab, and more.",
+          "failure": "rate_limited_changeable"
+        }
+      },
+      {
+        "code": -32003,
+        "message": "Rate limited",
+        "data": {
+          "message": "You've hit your usage limit: Get Cursor Pro for more Agent usage, unlimited Tab, and more.",
+          "failure": "rate_limited_changeable"
+        }
+      },
+      {
+        "code": -32003,
+        "message": "Rate limited",
+        "data": {
+          "message": "You've hit your usage limit: Get Cursor Pro for more Agent usage, unlimited Tab, and more.",
+          "failure": "rate_limited_changeable"
+        }
+      },
+      {
+        "code": -32003,
+        "message": "Rate limited",
+        "data": {
+          "message": "You've hit your usage limit: Get Cursor Pro for more Agent usage, unlimited Tab, and more.",
+          "failure": "rate_limited_changeable"
+        }
+      },
+      {
+        "code": -32003,
+        "message": "Rate limited",
+        "data": {
+          "message": "You've hit your usage limit: Get Cursor Pro for more Agent usage, unlimited Tab, and more.",
+          "failure": "rate_limited_changeable"
+        }
+      },
+      {
+        "code": -32003,
+        "message": "Rate limited",
+        "data": {
+          "message": "You've hit your usage limit: Get Cursor Pro for more Agent usage, unlimited Tab, and more.",
+          "failure": "rate_limited_changeable"
+        }
+      },
+      {
+        "code": -32003,
+        "message": "Rate limited",
+        "data": {
+          "message": "You've hit your usage limit: Get Cursor Pro for more Agent usage, unlimited Tab, and more.",
+          "failure": "rate_limited_changeable"
+        }
+      },
+      {
+        "code": -32003,
+        "message": "Rate limited",
+        "data": {
+          "message": "You've hit your usage limit: Get Cursor Pro for more Agent usage, unlimited Tab, and more.",
+          "failure": "rate_limited_changeable"
+        }
+      },
+      {
+        "code": -32003,
+        "message": "Rate limited",
+        "data": {
+          "message": "You've hit your usage limit: Get Cursor Pro for more Agent usage, unlimited Tab, and more.",
+          "failure": "rate_limited_changeable"
+        }
+      }
+    ]
+  }
+}
