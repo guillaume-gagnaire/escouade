@@ -1,9 +1,9 @@
 ---
-number: null
+number: 430
 id: "le-travail-entre-deux-messages-au-dessus"
 title: "Le travail entre deux messages : la direction A « au-dessus de la réponse » plutôt que B « le récap sous ton message »"
 date: "2026-12-03"
-state: "proposed"
+state: "accepted"
 origin: "ticket"
 origin_ref: "ESC-12"
 pages: ["conversation/conversation"]
@@ -12,6 +12,8 @@ documents: ["design/conv-work-2-3/README.md"]
 supersedes: []
 superseded_by: null
 changes: []
+accepted_at: "2026-12-07T08:48:07+01:00"
+accepted_by: "Guillaume Gagnaire"
 ---
 
 ## Contexte
