@@ -1,9 +1,9 @@
 ---
-number: null
+number: 419
 id: "cloisonnement-windows-wb-4-codex-sans-so"
 title: "Cloisonnement Windows, WB-4 : sous la barrière, Codex tourne sans son propre bac à sable, et Copilot CLI est refusé"
 date: "2026-12-04"
-state: "proposed"
+state: "accepted"
 origin: "ticket"
 origin_ref: "ESC-712"
 pages: ["projets/cloisonnement-windows","projets/projets-prives","harness/harness"]
@@ -12,8 +12,8 @@ documents: []
 supersedes: []
 superseded_by: null
 changes: []
-accepted_at: ""
-accepted_by: ""
+accepted_at: "2026-12-07T08:29:26+01:00"
+accepted_by: "Guillaume Gagnaire"
 ---
 
 ## Contexte
