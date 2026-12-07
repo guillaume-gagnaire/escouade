@@ -749,8 +749,9 @@ pub(crate) fn checked_answer(lang: Lang, a: &Ask, mut ans: AnswerIn) -> Result<A
     Ok(ans)
 }
 
-/// What an answer says, for its author: the sentence after « [Escouade · ta demande …] ».
-pub(crate) fn answer_text(lang: Lang, a: &Ask, ans: &AskAnswer) -> String {
+/// What an answer says, for its author: the sentence after « [Escouade · ta demande …] ». `docs`: whether the Docs are
+/// served to its project (`Core::docs_served`): a decision to propose is asked only then (ESC-90).
+pub(crate) fn answer_text(lang: Lang, a: &Ask, ans: &AskAnswer, docs: bool) -> String {
     let who = match &ans.by_name {
         Some(name) => tr_in!(
             lang,
@@ -860,7 +861,7 @@ pub(crate) fn answer_text(lang: Lang, a: &Ask, ans: &AskAnswer) -> String {
             id = a.id
         ));
     }
-    if a.decision {
+    if a.decision && docs {
         out.push_str(&tr_in!(
             lang,
             " Cette réponse tranche une décision du produit : propose-la (propose_decision), avec ce qui a été choisi et pourquoi.",
@@ -1777,7 +1778,7 @@ impl Core {
                 continue;
             }
             let Some(ans) = &a.answer else { continue };
-            let text = answer_text(self.lang().claude, &a, ans);
+            let text = answer_text(self.lang().claude, &a, ans, self.docs_served(&a.project_id));
             match self.send_ask_answer(&agent, text).await {
                 Ok(()) => {
                     self.ask_mark_read(&a.id);

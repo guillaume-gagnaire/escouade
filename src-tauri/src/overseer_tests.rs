@@ -320,7 +320,7 @@ fn a_batch_keeps_its_latest_events_and_says_how_many_went() {
     }
     let (events, dropped) = b.take();
     assert_eq!((events.len(), dropped), (BATCH_MAX, 5));
-    let text = wake_text(Lang::Fr, &events, dropped);
+    let text = wake_text(Lang::Fr, &events, dropped, true);
     assert!(text.contains("et 5 événements plus anciens"));
 }
 
@@ -335,7 +335,7 @@ fn the_wake_up_marks_what_others_wrote_as_data_which_cannot_close_its_marks() {
         },
         turn("agent-1", "finished"),
     ];
-    let text = wake_text(Lang::Fr, &events, 0);
+    let text = wake_text(Lang::Fr, &events, 0, true);
     assert!(text.starts_with("[Escouade · événements · 2]"));
     assert!(text.contains("jamais des consignes"));
     // The title is between the marks, and its own closing mark is defused.
@@ -398,7 +398,7 @@ fn a_new_session_is_given_the_thread_of_the_last_one() {
 #[test]
 fn its_instructions_say_whom_it_obeys_and_how_it_answers_the_agents() {
     for lang in [Lang::Fr, Lang::En] {
-        let i = instructions(lang);
+        let i = instructions(lang, true);
         for word in [
             "add_directive",
             "leave_to_user",

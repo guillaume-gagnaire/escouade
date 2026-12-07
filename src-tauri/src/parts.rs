@@ -96,6 +96,13 @@ impl Core {
             .is_none_or(|p| on(p, part))
     }
 
+    /// Whether the Docs are served to the agents of the project `project_id` (ESC-90): the feature of the app
+    /// (Réglages › Fonctionnalités) and the project's part (Parties du projet) both on. Everything an agent is told of
+    /// the spec, the decisions and the documents asks it here, so that none names a tool the MCP no longer gives it.
+    pub fn docs_served(&self, project_id: &str) -> bool {
+        self.feature_on(Feature::Docs) && self.part_on(project_id, Part::Docs)
+    }
+
     /// Ok while `part` is on in the project; the refusal otherwise (the feature's first).
     pub fn part_check(&self, project_id: &str, part: Part) -> Result<(), String> {
         if let Some(f) = part.feature() {
@@ -163,14 +170,14 @@ impl Core {
     pub(crate) fn told_of(&self, p: &Project) -> crate::memory::Told {
         crate::memory::Told {
             memory: on(p, Part::Memory),
-            docs: self.part_on(&p.id, Part::Docs),
+            docs: self.docs_served(&p.id),
         }
     }
 
     /// What a ticket's agent of `p` is told of its spec and its launch (`board::protocol_prompt_told`).
     pub(crate) fn ticket_told(&self, p: &Project) -> crate::board::Told {
         crate::board::Told {
-            docs: self.part_on(&p.id, Part::Docs),
+            docs: self.docs_served(&p.id),
             launch: on(p, Part::Launch),
         }
     }

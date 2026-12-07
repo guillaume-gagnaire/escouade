@@ -293,6 +293,26 @@ fn refused(path: &str) -> anyhow::Error {
     ))
 }
 
+/// The first sentence of `Space::follow_rule`: the spec and the decisions are in Escouade, by its tools.
+pub(crate) fn follow_head(lang: Lang) -> String {
+    tr_in!(
+        lang,
+        "La spec et les décisions de ce projet sont dans Escouade (get_spec_tree, read_spec_page, search_spec, \
+         list_decisions, read_decision) : ce sont les seules à suivre.",
+        "This project's spec and decisions are in Escouade (get_spec_tree, read_spec_page, search_spec, \
+         list_decisions, read_decision): they are the only ones to follow."
+    )
+}
+
+/// Its second, after it: the old spec files (`from`) are not the spec any more.
+pub(crate) fn follow_imports(lang: Lang, from: &str) -> String {
+    tr_in!(
+        lang,
+        " Ancienne spec, importée dans Escouade : {from} ; ne la lis pas comme spec, ne la mets pas à jour.",
+        " Old spec, imported into Escouade: {from}; don’t read it as the spec, don’t update it."
+    )
+}
+
 impl Space {
     /// How the spec at `path` (one of `detect`'s) would be cut: nothing written.
     pub fn import_plan(&self, path: &str) -> Result<Vec<Draft>> {
@@ -418,13 +438,7 @@ impl Space {
         if self.spec_tree().is_empty() {
             return None;
         }
-        let mut rule = tr_in!(
-            lang,
-            "La spec et les décisions de ce projet sont dans Escouade (get_spec_tree, read_spec_page, search_spec, \
-             list_decisions, read_decision) : ce sont les seules à suivre.",
-            "This project's spec and decisions are in Escouade (get_spec_tree, read_spec_page, search_spec, \
-             list_decisions, read_decision): they are the only ones to follow."
-        );
+        let mut rule = follow_head(lang);
         let imports = self.imported();
         if !imports.is_empty() {
             let from = imports
@@ -432,11 +446,7 @@ impl Space {
                 .map(|i| format!("{} ({})", i.path, i.at))
                 .collect::<Vec<_>>()
                 .join(", ");
-            rule.push_str(&tr_in!(
-                lang,
-                " Ancienne spec, importée dans Escouade : {from} ; ne la lis pas comme spec, ne la mets pas à jour.",
-                " Old spec, imported into Escouade: {from}; don’t read it as the spec, don’t update it."
-            ));
+            rule.push_str(&follow_imports(lang, &from));
         }
         Some(rule)
     }

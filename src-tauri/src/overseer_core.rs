@@ -343,7 +343,10 @@ impl Core {
         std::fs::create_dir_all(self.overseer.memory_dir())
             .with_context(|| format!("{} not made", dir.display()))?;
         let lang = i18n::claude();
-        let prompt = Some(overseer::instructions(lang));
+        let prompt = Some(overseer::instructions(
+            lang,
+            self.feature_on(crate::features::Feature::Kanban),
+        ));
         if let Some(h) = self.overseer_agent() {
             let changed = {
                 let mut rt = h.lock();
@@ -822,7 +825,15 @@ impl Core {
             b.take()
         };
         let id = h.lock().meta.id.clone();
-        let text = self.overseer_renewed(&h, overseer::wake_text(i18n::claude(), &events, dropped));
+        let text = self.overseer_renewed(
+            &h,
+            overseer::wake_text(
+                i18n::claude(),
+                &events,
+                dropped,
+                self.feature_on(crate::features::Feature::Kanban),
+            ),
+        );
         self.overseer.wakes.fetch_add(1, Ordering::AcqRel);
         if let Err(e) = self.send_by_app(&id, text).await {
             log::warn!("overseer: not woken: {e:#}");

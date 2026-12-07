@@ -4788,6 +4788,9 @@ impl Core {
             .then(|| self.takes_effort(rt.meta.engine, &account.id, &rt.meta.model));
             (spawn, rt.gen, engine::of(&rt.meta))
         };
+        // The instructions it was made with, held to what the MCP serves it now (ESC-90): its Docs switched off since,
+        // not a word of them.
+        spawn.append_prompt = self.told_now(&spawn.project, spawn.append_prompt.take());
         // On a server with the gate (RP-1): its one proxy, with a token of its own, in place of the space’s (its lock let
         // go: the repository's ssh command is read and written).
         self.gate_agent_env(id, &spawn.project, &spawn.cwd, &mut spawn.env);

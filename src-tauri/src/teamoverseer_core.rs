@@ -746,7 +746,11 @@ impl Core {
         let dir = self.team_overseer.team_dir(team_id);
         std::fs::create_dir_all(&dir).with_context(|| format!("{} not made", dir.display()))?;
         let lang = i18n::claude();
-        let prompt = Some(teamoverseer::instructions(lang, team_name));
+        let prompt = Some(teamoverseer::instructions(
+            lang,
+            team_name,
+            self.feature_on(crate::features::Feature::Overseer),
+        ));
         let existing = self
             .team_overseer
             .state

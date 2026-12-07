@@ -1675,6 +1675,9 @@ impl Core {
                 self.team_docs_changed(project_id).await;
             }
             "agent" => {
+                // Its Docs not served (ESC-90): no writer asked to use tools it would not have.
+                self.part_check(project_id, crate::parts::Part::Docs)
+                    .map_err(|why| anyhow!(why))?;
                 let lang = self.lang().claude;
                 let agent = self
                     .create_agent_with(
