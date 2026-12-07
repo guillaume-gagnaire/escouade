@@ -3,7 +3,7 @@ title: "Le client navigateur"
 subject: "a-distance"
 sources: ["docs/BROWSER-CLIENT-STUDY.md (ESC-655), §§ 1 à 11, et ses choix B1 à B4","docs/REMOTE.md, « Le client navigateur (BC-1 à BC-9) », « Le client navigateur, BC-1 (ESC-704) », « Le service systemd, BC-6 (ESC-707) », « Le client navigateur, BC-2 (ESC-711) », « Le client navigateur, BC-3 (ESC-714) », « Le client navigateur, BC-4 (ESC-715) », « Le client navigateur, BC-7 (ESC-717) », « La socket Unix, BC-5 (ESC-706) »","src-tauri/src/remoteapi (page.rs, proof.rs, server.rs : guard, page_origin, the_page_s), crates/escouade-web, src-tauri/src/server (mod.rs : browser_page, le journal ; socket.rs)","vite.web.config.ts, src/web/tauri-refused.ts","src/lib/browser-client.svelte.ts, src/lib/poste/ (identity.ts, browser.ts, received.ts, alerts.ts, tunnel.svelte.ts), src/components/browser/ (BrowserPairing, BrowserForget, BrowserMissing, BrowserTunnel), src/components/modals/SettingsModal.svelte","src/lib/i18n/fr/browser.ts, src/lib/i18n/en/browser.ts","deploy/install.sh (--browser, --no-browser, la fin), deploy/Dockerfile, deploy/docker-compose.yml, deploy/coolify/docker-compose.yml","playwright.browser.config.ts, tests/browser/","website/content/docs/fr/browser-client.md, website/content/docs/en/browser-client.md"]
 tickets: ["ESC-655","ESC-704","ESC-711","ESC-714","ESC-715","ESC-706","ESC-707","ESC-717","ESC-719","ESC-720","ESC-75"]
-decisions: [355,356,357,358,378,379,393,407,420,"le-client-navigateur-a-sa-page-de-spec-e"]
+decisions: [355,356,357,358,378,379,393,407,420,424]
 compared: "2026-12-05T03:48:11+01:00"
 ---
 

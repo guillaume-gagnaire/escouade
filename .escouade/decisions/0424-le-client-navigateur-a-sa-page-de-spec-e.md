@@ -1,9 +1,9 @@
 ---
-number: null
+number: 424
 id: "le-client-navigateur-a-sa-page-de-spec-e"
 title: "Le client navigateur a sa page de spec et sa page du site, à part du mode serveur"
 date: "2026-12-05"
-state: "proposed"
+state: "accepted"
 origin: "ticket"
 origin_ref: "ESC-719"
 pages: ["a-distance/client-navigateur","a-distance/mode-serveur","a-distance/api-distante","a-distance/ce-qui-change-de-machine","store/store-dans-l-app"]
@@ -12,8 +12,8 @@ documents: ["docs/BROWSER-CLIENT-STUDY.md","docs/REMOTE.md"]
 supersedes: []
 superseded_by: null
 changes: [{"page":"a-distance/client-navigateur","added":89,"removed":0},{"page":"a-distance/api-distante","added":5,"removed":5},{"page":"a-distance/ce-qui-change-de-machine","added":4,"removed":4},{"page":"a-distance/mode-serveur","added":9,"removed":35},{"page":"store/store-dans-l-app","added":1,"removed":1}]
-accepted_at: ""
-accepted_by: ""
+accepted_at: "2026-12-07T08:31:29+01:00"
+accepted_by: "Guillaume Gagnaire"
 ---
 
 ## Contexte
