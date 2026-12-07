@@ -10,8 +10,7 @@ rust-version = "1.88"
 # A module, compiled by `escouade-plugin build` (docs/PLUGINS-DESIGN.md §8.5), on the ACP client of `escouade-acp` (PLG-6):
 # the harness its manifest describes (`grok agent stdio`, signed in by `authenticate`, ESC-20) is served as the generic ACP
 # plugin serves those other plugins describe, and the texts it writes go by `grok -p … --output-format json` (`oneshot`).
-# escouade-acp 0.1.8 and escouade-plugin-protocol 0.1.8 bring `acp.authenticate`: until they are on crates.io, it has no
-# Cargo.lock and plugins/ci.mjs plays the module of `scripts/plugins-wasm.sh` (`AWAITING_PUBLICATION`).
+# `acp.authenticate` comes with escouade-acp 0.1.8 and escouade-plugin-protocol 0.1.8.
 [lib]
 crate-type = ["cdylib"]
 

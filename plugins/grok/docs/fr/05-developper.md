@@ -24,7 +24,7 @@ Un module WASM (`"run": { "wasm": "Cargo.toml" }`), compilé depuis ce dossier s
 | `src/tests.rs` | Les tests du manifeste et des textes rédigés |
 | `README.fr.md`, `README.en.md`, `docs/` | Sa page et sa documentation |
 
-Il attend la publication d’escouade-acp 0.1.8 et d’escouade-plugin-protocol 0.1.8 sur crates.io (`authenticate`) : d’ici là, il n’a pas de `Cargo.lock`, et `plugins/ci.mjs` joue le module de `scripts/plugins-wasm.sh` (`AWAITING_PUBLICATION`). Une fois publiées, `sh scripts/plugin-lock.sh grok` écrit son `Cargo.lock`.
+Il s’appuie sur escouade-acp 0.1.8 et escouade-plugin-protocol 0.1.8 de crates.io (`authenticate`). Quand une dépendance change, `sh scripts/plugin-lock.sh grok` réécrit son `Cargo.lock`.
 
 ## Le faux `grok`
 
@@ -39,11 +39,9 @@ Il attend la publication d’escouade-acp 0.1.8 et d’escouade-plugin-protocol 
 
 ## Le lancer seul
 
-Depuis `plugins/`, avec l’`escouade-plugin` de l’app (`cargo build --bin escouade-plugin` dans `src-tauri/`), une fois les crates publiées :
+Depuis `plugins/`, avec l’`escouade-plugin` de l’app (`cargo build --bin escouade-plugin` dans `src-tauri/`) :
 
 ```sh
 escouade-plugin build grok --first-party --out ../packs
 escouade-plugin test grok --first-party --wasm ../packs/dev.escouade.grok-<version>.wasm
 ```
-
-D’ici là : `sh scripts/plugins-wasm.sh grok`, puis `escouade-plugin test grok --first-party --wasm ../src-tauri/target/plugins-wasm/grok/plugin.wasm`.
