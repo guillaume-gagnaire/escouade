@@ -402,7 +402,7 @@ Rien de ce qui suit n'existe encore ; chaque ligne dit son ticket.
 
 - **Aucun port HTTP exposé** : l'API n'est joignable que dans le tunnel, et derrière le jeton d'appareil (la défense en profondeur de `REMOTE.md`).
 - **Les clés sur l'appareil** : la clé du tunnel et le jeton de chaque espace au Keystore (Android) et au Trousseau (iOS), liés à l'appareil, exclus des sauvegardes ; rien en clair sur le disque.
-- **Le QR code est un secret** (§ 3.1) : 10 minutes, un seul téléphone, effacé de l'écran après usage, jamais journalisé.
+- **Le QR code est un secret** (§ 3.1) : 10 minutes, un seul téléphone, effacé de l'écran après usage, jamais journalisé. Capacitor journalise, dans un build debug, chaque appel de plugin avec ses arguments et son résultat (le texte du QR, le secret du proxy) : `capacitor.config.json` a donc `loggingBehavior: "none"`, en debug comme en release (ESC-98), et le plugin, son natif et sa crate n'écrivent aucun journal ; `apps/mobile/src/lib/bridge-logs.test.ts` fait passer l'appairage par le vrai pont de Capacitor et échoue si un secret atteint la console.
 - **Les notifications** : chiffrées de bout en bout ; leur texte borné par M5.
 - **Le verrou du système** avant chaque réponse qui fait agir (M3) ; pas d'appairage sans verrou d'écran.
 - **Le texte des agents est une donnée** : le Markdown assaini comme sur le bureau, rien de distant sans un toucher, un programme jamais ouvert.
