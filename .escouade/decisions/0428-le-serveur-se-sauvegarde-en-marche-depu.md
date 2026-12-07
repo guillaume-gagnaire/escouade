@@ -1,9 +1,9 @@
 ---
-number: null
+number: 428
 id: "le-serveur-se-sauvegarde-en-marche-depu"
 title: "Le serveur se sauvegarde en marche depuis un poste appairé : l'archive passe par l'espace et se chiffre sur le poste, jamais écrite sur le serveur"
 date: "2026-12-05"
-state: "proposed"
+state: "accepted"
 origin: "ticket"
 origin_ref: "ESC-35"
 pages: ["a-distance/mode-serveur"]
@@ -12,8 +12,8 @@ documents: []
 supersedes: []
 superseded_by: null
 changes: [{"page":"a-distance/mode-serveur","added":16,"removed":2}]
-accepted_at: ""
-accepted_by: ""
+accepted_at: "2026-12-07T08:36:52+01:00"
+accepted_by: "Guillaume Gagnaire"
 ---
 
 ## Contexte
