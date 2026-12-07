@@ -1,9 +1,9 @@
 # The harnesses
 
-A harness is the program that runs an agent: Claude Code, Codex, OpenCode, GitHub Copilot CLI, Cursor CLI, Mistral Vibe, Antigravity CLI or Gemini CLI. This page compares them, then tells for each one how to install it, its account, its models and modes, its cost, its terminal view and what it doesn’t do.
+A harness is the program that runs an agent: Claude Code, Codex, OpenCode, GitHub Copilot CLI, Cursor CLI (legacy), Grok Build, Mistral Vibe, Antigravity CLI or Gemini CLI. This page compares them, then tells for each one its installation, account, models, modes, cost and limits.
 
 > [!NOTE]
-> Codex, OpenCode and Copilot CLI have been there since Escouade 1.8, Cursor CLI since 2.0.1, Mistral Vibe, Antigravity CLI and Gemini CLI since the version after 2.0.5; Claude Code from the start.
+> Codex, OpenCode and Copilot CLI have been there since Escouade 1.8, Cursor CLI since 2.0.1, Mistral Vibe, Antigravity CLI and Gemini CLI since the version after 2.0.5, Grok Build since 2.3; Claude Code from the start. Cursor CLI is now Grok Build: its plugin is now called “Cursor CLI (legacy)” (see [Cursor CLI (legacy)](cursor-cli)).
 
 ## Choosing a harness
 
@@ -24,21 +24,21 @@ Whatever the harness, the agent has the same conversation: the answer and the re
 
 ## Comparison
 
-| | Claude Code | Codex | OpenCode | Copilot CLI | Cursor CLI | Mistral Vibe | Antigravity CLI | Gemini CLI |
-|---|---|---|---|---|---| --- | --- | --- |
-| Installation | Claude Code’s script | `npm install -g @openai/codex` | `npm install -g opencode-ai` | `npm install -g @github/copilot` | Cursor’s script | `uv tool install mistral-vibe` | Antigravity’s script | `npm install -g @google/gemini-cli` |
-| Tested with | 2.1.283 to 2.1.301 | 0.163.0 | 1.19.3 | 1.0.98 | 2026.10.22 | 3.0.3 | 1.4.9 | 0.66.0, without an account (not yet tried for real) |
-| Account | Claude subscription or API key | ChatGPT account | the providers connected to OpenCode, local models included | GitHub account with Copilot, Free included | Cursor account (`agent login`, or an API key), Free included | Mistral API key (`vibe --setup`) | Google account (its interface’s sign-in) | Google account (its interface’s sign-in, in the account’s folder) or Gemini API key |
-| Several accounts | yes | yes | no | yes | yes, by API key | yes, by API key | no | yes |
-| Models | those Claude Code lists for each account | those Codex lists for your account | your providers’, with search and favorites | those Copilot lists, with their multiplier | your account’s, Auto first | its session’s | those `agy models` lists, Gemini’s effort apart | its session’s, Auto first |
-| Modes | all five | all five | four (no Auto) | all five | four (no Auto) | four (no Auto; Plan played by Escouade) | four (no Auto) | four (no Auto) |
-| What protects | its permissions | its sandbox | its permission rules | Escouade’s rules | its permissions, for its commands | its permissions; Escouade’s rules | its rules, written by Escouade; asks once the turn is over | its permissions; its rules for a private project |
-| Message during a turn | waits for the end of the turn | enters the turn | waits for the end of the turn | enters the turn | waits for the end of the turn | waits for the end of the turn | waits for the end of the turn | waits for the end of the turn |
-| Cost | exact | estimated | exact (0 when local) | exact, in AI credits | not told | exact | not given (tokens) | not given (tokens) |
-| Quota | 5-hour and 7-day windows | 5-hour and 7-day windows (30 days on the free plan) | none: daily budget | monthly credits | a link to its dashboard | none: daily budget, a link to Mistral’s console | not read | not read: a link to its usage page |
-| Terminal view | “Claude Code view” | “Codex view” | “OpenCode view” | “Copilot CLI view” | “Cursor CLI view”, limited following | “Mistral Vibe view” | “Antigravity CLI view” | “Gemini CLI view” |
-| Attached PDFs | yes | no | no | no | no | no | no | no |
-| Remote control, background tasks | yes | no | no | no | no | no | no | no |
+| | Claude Code | Codex | OpenCode | Copilot CLI | Cursor CLI (legacy) | Grok Build | Mistral Vibe | Antigravity CLI | Gemini CLI |
+|---|---|---|---|---|---| --- | --- | --- | --- |
+| Installation | Claude Code’s script | `npm install -g @openai/codex` | `npm install -g opencode-ai` | `npm install -g @github/copilot` | Cursor’s script | Grok Build’s script | `uv tool install mistral-vibe` | Antigravity’s script | `npm install -g @google/gemini-cli` |
+| Tested with | 2.1.283 to 2.1.301 | 0.163.0 | 1.19.3 | 1.0.98 | 2026.10.22 | 2.0.13 | 3.0.3 | 1.4.9 | 0.66.0, without an account (not yet tried for real) |
+| Account | Claude subscription or API key | ChatGPT account | the providers connected to OpenCode, local models included | GitHub account with Copilot, Free included | Cursor account (`agent login`, or an API key), Free included | xAI account (`grok login`) or xAI API key | Mistral API key (`vibe --setup`) | Google account (its interface’s sign-in) | Google account (its interface’s sign-in, in the account’s folder) or Gemini API key |
+| Several accounts | yes | yes | no | yes | yes, by API key | yes | yes, by API key | no | yes |
+| Models | those Claude Code lists for each account | those Codex lists for your account | your providers’, with search and favorites | those Copilot lists, with their multiplier | your account’s, Auto first | your account’s (`grok-4.7`, no effort) | its session’s | those `agy models` lists, Gemini’s effort apart | its session’s, Auto first |
+| Modes | all five | all five | four (no Auto) | all five | four (no Auto) | four (no Auto) | four (no Auto; Plan played by Escouade) | four (no Auto) | four (no Auto) |
+| What protects | its permissions | its sandbox | its permission rules | Escouade’s rules | its permissions, for its commands | its permissions, for its writes and commands; its sandbox for a private project, except on Windows | its permissions; Escouade’s rules | its rules, written by Escouade; asks once the turn is over | its permissions; its rules for a private project |
+| Message during a turn | waits for the end of the turn | enters the turn | waits for the end of the turn | enters the turn | waits for the end of the turn | waits for the end of the turn | waits for the end of the turn | waits for the end of the turn | waits for the end of the turn |
+| Cost | exact | estimated | exact (0 when local) | exact, in AI credits | not told | not told | exact | not given (tokens) | not given (tokens) |
+| Quota | 5-hour and 7-day windows | 5-hour and 7-day windows (30 days on the free plan) | none: daily budget | monthly credits | a link to its dashboard | not read: a link to its dashboard | none: daily budget, a link to Mistral’s console | not read | not read: a link to its usage page |
+| Terminal view | “Claude Code view” | “Codex view” | “OpenCode view” | “Copilot CLI view” | “Cursor CLI view”, limited following | “Grok Build view” | “Mistral Vibe view” | “Antigravity CLI view” | “Gemini CLI view” |
+| Attached PDFs | yes | no | no | no | no | no | no | no | no |
+| Remote control, background tasks | yes | no | no | no | no | no (Escouade never turns its Remote Control on) | no | no | no |
 
 ## Claude Code
 
@@ -149,7 +149,9 @@ A turn’s cost comes from the AI credits of its calls (one credit is $0.01). Th
 
 No “Always allow”, no `assisted` mode (experimental), no attached PDFs, no `/` command in Escouade but `/compact` (followed, if you like, by what to keep), no remote control or background tasks. A Copilot agent doesn’t resume on another account.
 
-## Cursor CLI
+## Cursor CLI (legacy)
+
+Cursor is now Grok Build: what changes, the channel switch and the move of your accounts and your agents are on the [Cursor CLI (legacy)](cursor-cli) page.
 
 Cursor CLI is one of Escouade’s plugins (`dev.escouade.cursor-cli`): its agents talk through a module Escouade runs in WASM. It shows in the Plugins view, under “Added”; turned off, a Cursor agent says at its start that it needs turning back on, and keeps its session.
 
@@ -176,7 +178,11 @@ The Claude Code skills, commands, agents and hooks of your account and of the pr
 
 ### Cost, quota and what Cursor doesn’t do
 
-Cursor tells neither the tokens nor the cost of a turn when Escouade drives it: the conversation shows none, and the statistics count its turns and their length. Nor does it tell its usage of the month: no bar in the status bar, but “Usage on cursor.com” in Settings › Accounts and harnesses and in the quota panel, which opens its dashboard. A limit reached (“Upgrade your plan to continue”) stops the turn on an amber card that says so, with, when there is one, the account or harness to go on with. No “Duplicate the conversation” (Cursor doesn’t copy a session), no attached PDFs, no `/` commands in Escouade (to compact its context, type `/summarize` in its terminal view), no remote control or background tasks. It gets Escouade’s MCP server through its session; the switch doesn’t declare it in Cursor’s config yet. The “Cursor CLI view” runs the agent in Cursor’s interface, with a limited following (see [the terminal view](claude-code-view#with-cursor-cli)).
+Cursor tells neither the tokens nor the cost of a turn when Escouade drives it: the conversation shows none, and the statistics count its turns and their length. Nor does it tell its usage of the month: no bar in the status bar, but “Usage on grok.com” in Settings › Accounts and harnesses and in the quota panel, which opens its dashboard, now on grok.com. A limit reached (“Upgrade your plan to continue”) stops the turn on an amber card that says so, with, when there is one, the account or harness to go on with. No “Duplicate the conversation” (Cursor doesn’t copy a session), no attached PDFs, no `/` commands in Escouade (to compact its context, type `/summarize` in its terminal view), no remote control or background tasks. It gets Escouade’s MCP server through its session; the switch doesn’t declare it in Cursor’s config yet. The “Cursor CLI view” runs the agent in Cursor’s interface, with a limited following (see [the terminal view](claude-code-view#with-cursor-cli)).
+
+## Grok Build
+
+Grok Build (`grok`), which follows Cursor CLI, is one of Escouade’s plugins (`dev.escouade.grok`): its agents talk over ACP (`grok --no-auto-update agent stdio`), each in its account’s folder (`GROK_HOME`). Its installation, accounts, modes, sandbox and terminal view are on the [Grok Build](grok-build) page. Its writes and its commands that don’t only read ask (in “Accept edits”, it writes in the repository without asking), and Escouade never turns its Remote Control on.
 
 ## Mistral Vibe
 
@@ -289,4 +295,4 @@ Whatever their harness, Escouade’s agents get its MCP server, each with its ow
 
 ## Written texts
 
-A new agent’s name, the suggested commit messages and pull request descriptions are written by the harness of Settings › Agents › “Model for written texts”: “Claude Haiku”, “Codex (GPT-6-Luna)”, an OpenCode model , “Copilot (GPT-5 mini)”, “Cursor (Auto)”, “Mistral Vibe”, “Gemini 3.8 Flash” (Antigravity CLI) or “Gemini CLI”, among the installed harnesses (see [written texts](settings-application#written-texts)).
+A new agent’s name, the suggested commit messages and pull request descriptions are written by the harness of Settings › Agents › “Model for written texts”: “Claude Haiku”, “Codex (GPT-6-Luna)”, an OpenCode model , “Copilot (GPT-5 mini)”, “Cursor (Auto)”, “Grok Build”, “Mistral Vibe”, “Gemini 3.8 Flash” (Antigravity CLI) or “Gemini CLI”, among the installed harnesses (see [written texts](settings-application#written-texts)).

@@ -66,6 +66,7 @@ describe('catalogs', () => {
         'docs.pages.settings-claude-code',
         'docs.pages.settings-notifications',
         'docs.pages.escouade-yml',
+        'docs.pages.grok-build',
       ].sort(),
     );
   });

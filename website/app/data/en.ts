@@ -427,6 +427,8 @@ export const en: Catalog = {
       server: 'Server mode',
       'browser-client': 'The browser client',
       harness: 'The harnesses',
+      'grok-build': 'Grok Build',
+      'cursor-cli': 'Cursor CLI (legacy)',
       'first-steps': 'First steps',
       'quick-start': 'Quick start',
       interface: 'The interface',

@@ -8,7 +8,18 @@ import type { Lang } from './language';
 export const DOC_GROUPS = [
   {
     id: 'start',
-    pages: ['introduction', 'installation', 'first-steps', 'server', 'browser-client', 'harness', 'quick-start', 'interface'],
+    pages: [
+      'introduction',
+      'installation',
+      'first-steps',
+      'server',
+      'browser-client',
+      'harness',
+      'grok-build',
+      'cursor-cli',
+      'quick-start',
+      'interface',
+    ],
   },
   {
     id: 'agents',
