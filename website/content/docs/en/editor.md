@@ -1,6 +1,6 @@
 # The built-in editor
 
-The built-in editor lets you browse and edit the files of a project or of an agent’s worktree without leaving Escouade, with syntax highlighting, search, code navigation and change tracking.
+The built-in editor lets you browse and edit the files of a project or of an agent’s worktree without leaving Escouade, with syntax highlighting, search, code navigation, change tracking and the live review of what an agent writes.
 
 ![The editor on an agent’s worktree: the file tree with the changed files, tabs, the text with its changed lines marked in the margin, and the search bar](/images/en/editor.jpg)
 
@@ -109,6 +109,40 @@ As long as the editor is open, it reads the open files again at each change in t
 If the file changes again while you compare it, the banner says so (“The file changed on disk again: the comparison shows its new version.”) and “Keep my version” waits for a second: a click aimed at the previous version doesn’t overwrite the new one. A save is refused as long as the file has changed on disk since you read it: you never overwrite the agent’s work without having seen it.
 
 If the file is deleted, the banner says “This file was deleted.”, with “Close” and “Save to recreate it”.
+
+## Live review
+
+“Live review” (the eye in a conversation’s header, or the menu of an agent’s card) opens the editor to the right of the conversation and makes it follow the agent: each file it writes opens there as a diff, at its first changed line, against the file as it was at the start of its turn. A new file opens a new tab. Nothing opens without this gesture, and the editor follows one agent: the one in the active pane.
+
+- Scrolling, clicking or typing in the editor pauses the follow: the chip says “Paused” and counts the changes since. “Resume”, or `Ctrl+Alt+R`, opens the last change again. The follow never resumes by itself during the turn.
+- The follow keeps eight tabs at most and never closes a tab you opened.
+
+### Before the agent writes
+
+When the followed agent asks permission to write, its request opens in the editor on the proposed content, “Proposed · nothing is written”, with “Refuse…” and “Accept” (`Ctrl+Enter`). It is the same request as the card in the conversation: answered on one side, it is answered on the other.
+
+Each block has “Included” and “Leave out”. Leave a block out, say why if you want, then:
+
+| Harness | What the button does |
+|---|---|
+| Claude Code | “Accept 1 block” writes the rest of the edit, without that block, and tells the agent why. |
+| Codex, OpenCode, Copilot CLI | “Ask it to redo it without this block” refuses the request with a message that says what to keep: the agent makes its edit again without the block, in the same turn. |
+
+In “Ask” mode, Claude Code and Copilot CLI ask for each write. Codex and OpenCode write in their folder without asking: you review their changes afterward, as in “Accept edits”. In the Claude Code view (the terminal), requests are answered in the terminal.
+
+### After the agent has written
+
+Above each written block: “Keep” and “Refuse…”. “Keep” marks it reviewed. “Refuse…” opens the reason under the block, and “Refuse and tell it” (`Ctrl+Enter`) undoes the block on the disk at once, then sends the note to the agent, without stopping its turn. If the agent wrote the file again meanwhile, nothing is touched and the editor asks you to review the block again.
+
+- The note waits for the “Delay before sending during a turn”: you can edit it, or cancel it, which puts the block back. “Undo” in the notification (10 seconds) and `Ctrl+Z` do the same.
+- A refused block is always told to the agent. Without the note, it would think its edit was lost and make it again.
+- “Refuse the file…”, in the tab’s menu, puts the whole file back as it was at the start of the turn; a new file is deleted.
+
+### The end of the turn
+
+The “Turn review” view, in the editor’s side bar, lists the files of the turn with their state: to review, reviewed, partly refused, generated, changed outside its turn. At the bottom of the editor, ‹ › (or `Alt+↓` and `Alt+↑`) go to the next file to review, and “Keep all” marks everything reviewed, first accepting the write requests that wait. Approving a ticket in “To review” says how many of its files are reviewed; “Review before approving”, in the [board settings](settings-board), asks you to confirm when some are left.
+
+Files too large (over 1 MB or 20,000 lines), generated (lock files, output folders) or binary do not open by themselves: a band lists them under the editor’s bar, with “Compare”, or “Before / after” for an image. On the phone, the turn review is read in the conversation, and requests are accepted or refused whole there.
 
 ## Going to a definition
 

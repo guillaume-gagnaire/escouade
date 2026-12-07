@@ -6,6 +6,7 @@ To write an entry: one or two short sentences, for a human reader. What they can
 
 ## [Unreleased]
 
+- Live review: the eye of a conversation opens the editor beside it, which follows the agent and shows each file it writes as a diff. You keep or refuse each block there, before or after it is written; a refused block is undone on the disk and the agent reads why, without stopping its turn.
 - Escouade in the car, on iPhone: under CarPlay, the car's screen lists your running agents, the Overseer first, with no message text. Tap one to call it and talk to it; "Stop" cuts its answer short, "Hang up" goes back to the list. It waits for Apple's approval and the app's "Car mode" switch.
 
 ## [2.3.0-beta.10] — 2026-12-06

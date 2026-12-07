@@ -1,6 +1,6 @@
 # L’éditeur intégré
 
-L’éditeur intégré sert à parcourir et à modifier les fichiers d’un projet ou du worktree d’un agent sans quitter Escouade, avec la coloration syntaxique, la recherche, la navigation dans le code et le suivi des changements.
+L’éditeur intégré sert à parcourir et à modifier les fichiers d’un projet ou du worktree d’un agent sans quitter Escouade, avec la coloration syntaxique, la recherche, la navigation dans le code, le suivi des changements et la relecture en direct de ce qu’écrit un agent.
 
 ![L’éditeur sur le worktree d’un agent : l’arborescence avec les fichiers modifiés, des onglets, le texte avec ses lignes modifiées en marge et la barre de recherche](/images/editor.jpg)
 
@@ -109,6 +109,40 @@ Tant que l’éditeur est ouvert, il relit les fichiers ouverts à chaque change
 Si le fichier change encore pendant que tu le compares, le bandeau le dit (« Le fichier a encore changé sur le disque : la comparaison montre sa nouvelle version. ») et « Garder ma version » attend une seconde : un clic visé sur la version précédente n’écrase pas la nouvelle. Un enregistrement est refusé tant que le fichier a changé sur le disque depuis que tu l’as lu : tu n’écrases jamais le travail de l’agent sans l’avoir vu.
 
 Si le fichier est supprimé, le bandeau dit « Ce fichier a été supprimé. », avec « Fermer » et « Le recréer en enregistrant ».
+
+## Relire en direct
+
+« Relire en direct » (l’œil de l’en-tête d’une conversation, ou le menu de la carte d’un agent) ouvre l’éditeur à droite de la conversation et le fait suivre l’agent : chaque fichier qu’il écrit s’y ouvre en diff, à la première ligne changée, contre le fichier tel qu’il était au début de son tour. Un nouveau fichier ouvre un nouvel onglet. Rien ne s’ouvre sans ce geste, et l’éditeur suit un seul agent : celui du volet actif.
+
+- Défiler, cliquer ou taper dans l’éditeur met le suivi en pause : la puce dit « En pause » et compte les changements depuis. « Reprendre », ou `Ctrl+Alt+R`, rouvre le dernier changement. Le suivi ne reprend jamais seul pendant le tour.
+- Le suivi garde huit onglets au plus et ne ferme jamais un onglet que tu as ouvert.
+
+### Avant que l’agent écrive
+
+Quand l’agent suivi demande la permission d’écrire, sa demande s’ouvre dans l’éditeur sur le contenu proposé, « Proposé · rien n’est écrit », avec « Refuser… » et « Accepter » (`Ctrl+Entrée`). C’est la même demande que la carte de la conversation : répondue d’un côté, elle l’est de l’autre.
+
+Chaque bloc a « Inclus » et « Écarter ». Écarte un bloc, dis pourquoi si tu veux, puis :
+
+| Harness | Ce que fait le bouton |
+|---|---|
+| Claude Code | « Accepter 1 bloc » écrit le reste de l’édition, sans ce bloc, et dit à l’agent pourquoi. |
+| Codex, OpenCode, Copilot CLI | « Lui demander de refaire sans ce bloc » refuse la demande avec un message qui dit quoi garder : l’agent refait son édition sans le bloc, dans le même tour. |
+
+En mode « Demander », Claude Code et Copilot CLI demandent chaque écriture. Codex et OpenCode écrivent dans leur dossier sans demander : tu relis leurs changements après coup, comme en « Édits auto ». Dans la vue Claude Code (le terminal), les demandes se répondent dans le terminal.
+
+### Après que l’agent a écrit
+
+Au-dessus de chaque bloc écrit : « Garder » et « Refuser… ». « Garder » le marque relu. « Refuser… » ouvre la raison sous le bloc, et « Refuser et le lui dire » (`Ctrl+Entrée`) défait le bloc sur le disque tout de suite, puis envoie la note à l’agent, sans arrêter son tour. Si l’agent a réécrit le fichier entre-temps, rien n’est touché et l’éditeur te demande de relire le bloc.
+
+- La note attend le temps du « Délai avant l’envoi pendant un tour » : tu peux la modifier, ou l’annuler, ce qui remet le bloc. « Annuler » dans la notification (10 secondes) et `Ctrl+Z` font de même.
+- Un bloc refusé est toujours dit à l’agent. Sans la note, il croirait son édition perdue et la referait.
+- « Refuser le fichier… », dans le menu de l’onglet, rend tout le fichier tel qu’il était au début du tour ; un nouveau fichier est supprimé.
+
+### La fin du tour
+
+La vue « Relecture du tour », dans la barre latérale de l’éditeur, liste les fichiers du tour avec leur état : à relire, relu, refusé en partie, généré, modifié hors du tour. En bas de l’éditeur, ‹ › (ou `Alt+↓` et `Alt+↑`) passent au fichier à relire suivant, et « Tout garder » marque tout relu, en acceptant d’abord les demandes d’écriture qui attendent. La validation d’un ticket « À tester » dit combien de ses fichiers sont relus ; « Relire avant de valider », dans les [réglages du Kanban](settings-board), te demande une confirmation quand il en reste.
+
+Les fichiers trop gros (plus de 1 Mo ou 20 000 lignes), générés (verrous, dossiers de sortie) ou binaires ne s’ouvrent pas seuls : une bande les liste sous la barre de l’éditeur, avec « Comparer » ou « Avant / après » pour une image. Sur le téléphone, la relecture du tour se lit dans la conversation, et les demandes s’y acceptent ou s’y refusent en entier.
 
 ## Aller à la définition
 
