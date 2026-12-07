@@ -74,8 +74,10 @@
                 class="link"
                 aria-label={t('parts.page.resetLabel', { name: t(`parts.${part}.name`) })}
                 disabled={busy}
-                onclick={() => void set(part, null)}>{t('parts.page.reset')}</button
+                onclick={() => void set(part, null)}
               >
+                {t('parts.page.reset')}
+              </button>
             {/if}
           </p>
         {/if}

@@ -91,14 +91,14 @@
 <SpaceHead title={t('docs.spaces.decisions')} projectId={project.id}>
   {#snippet line()}
     {#if counts.all}
-      <span data-counts
-        >{[
+      <span data-counts>
+        {[
           t('docs.decisions.count', { count: counts.all }),
           t('docs.decisions.accepted', { count: counts.accepted }),
           t('docs.decisions.proposed', { count: counts.proposed }),
           t('docs.decisions.superseded', { count: counts.superseded }),
-        ].join(' · ')}</span
-      >
+        ].join(' · ')}
+      </span>
     {/if}
   {/snippet}
   {#snippet actions()}
@@ -108,8 +108,10 @@
         aria-haspopup="menu"
         aria-expanded={filterOpen}
         aria-label={t('docs.decisions.filterLabel')}
-        onclick={() => (filterOpen = !filterOpen)}>{t(`docs.decisions.filters.${filter}`)}<Icon name="down" size={12} /></button
+        onclick={() => (filterOpen = !filterOpen)}
       >
+        {t(`docs.decisions.filters.${filter}`)}<Icon name="down" size={12} />
+      </button>
       {#if filterOpen}
         <div class="menu" role="menu">
           {#each DECISION_FILTERS as f (f)}
@@ -121,9 +123,9 @@
         </div>
       {/if}
     </div>
-    <button class="btn primary" onclick={() => (proposing = { replaces: null })}
-      ><Icon name="plus" size={14} />{t('docs.decisions.propose')}</button
-    >
+    <button class="btn primary" onclick={() => (proposing = { replaces: null })}>
+      <Icon name="plus" size={14} />{t('docs.decisions.propose')}
+    </button>
   {/snippet}
 </SpaceHead>
 
@@ -155,15 +157,17 @@
                 data-state={d.state}
                 onclick={() => (chosen = key)}
               >
-                <td class="c-num" class:unnumbered={d.number == null}
-                  >{#if d.number != null}{decisionNo(d.number)}{:else}<span use:tip={t('docs.decisions.noNumberTip')}>—</span>{/if}</td
-                >
+                <td class="c-num" class:unnumbered={d.number == null}>
+                  {#if d.number != null}{decisionNo(d.number)}{:else}<span use:tip={t('docs.decisions.noNumberTip')}>—</span>{/if}
+                </td>
                 <td class="c-title">
                   <button
                     class="pick"
                     aria-current={shown != null && decisionKey(shown) === key ? 'true' : undefined}
-                    onclick={() => (chosen = key)}>{d.title}</button
+                    onclick={() => (chosen = key)}
                   >
+                    {d.title}
+                  </button>
                   {#if origin}<span class="origin">{origin}</span>{/if}
                 </td>
                 <td class="c-state">
@@ -177,8 +181,10 @@
                       onclick={(e) => {
                         e.stopPropagation();
                         void accept(d);
-                      }}>{t('docs.decisions.accept')}</button
+                      }}
                     >
+                      {t('docs.decisions.accept')}
+                    </button>
                   {/if}
                 </td>
                 <td class="c-changed">{decisionChangedLine(d, tree)}</td>
@@ -202,30 +208,32 @@
         <h2>{d.title}</h2>
         {#if d.state === 'proposed'}
           <div class="acts">
-            <button class="btn primary" disabled={accepting === decisionKey(d)} onclick={() => accept(d)}
-              ><Icon name="check" size={14} />{t('docs.decisions.accept')}</button
-            >
+            <button class="btn primary" disabled={accepting === decisionKey(d)} onclick={() => accept(d)}>
+              <Icon name="check" size={14} />{t('docs.decisions.accept')}
+            </button>
             {#if d.origin === 'ticket' && d.originRef}<span class="hint">{t('docs.decisions.fromTicket', { key: d.originRef })}</span>{/if}
           </div>
         {:else if d.state === 'accepted'}
           <div class="acts">
-            <button class="btn" use:tip={t('docs.decisions.replaceTip')} onclick={() => (proposing = { replaces: d.number ?? null })}
-              >{t('docs.decisions.replace')}</button
-            >
+            <button class="btn" use:tip={t('docs.decisions.replaceTip')} onclick={() => (proposing = { replaces: d.number ?? null })}>
+              {t('docs.decisions.replace')}
+            </button>
           </div>
         {/if}
         {#if d.supersedes.length || d.supersededBy != null || replacing.length}
           <div class="chips" data-lineage>
             {#each d.supersedes as n (n)}
-              <button class="chip" aria-label={t('docs.decisions.openDecision', { n: decisionNo(n) })} onclick={() => show(n)}
-                >{t('docs.decisions.replaces')} {decisionNo(n)}</button
-              >
+              <button class="chip" aria-label={t('docs.decisions.openDecision', { n: decisionNo(n) })} onclick={() => show(n)}>
+                {t('docs.decisions.replaces')}
+                {decisionNo(n)}
+              </button>
             {/each}
             {#if d.supersededBy != null}
               {@const by = d.supersededBy}
-              <button class="chip" aria-label={t('docs.decisions.openDecision', { n: decisionNo(by) })} onclick={() => show(by)}
-                >{t('docs.decisions.replacedBy')} {decisionNo(by)}</button
-              >
+              <button class="chip" aria-label={t('docs.decisions.openDecision', { n: decisionNo(by) })} onclick={() => show(by)}>
+                {t('docs.decisions.replacedBy')}
+                {decisionNo(by)}
+              </button>
             {/if}
             {#each replacing as r (decisionKey(r))}
               <button
@@ -234,8 +242,10 @@
                 onclick={() => {
                   filter = 'all';
                   chosen = decisionKey(r);
-                }}>{t('docs.decisions.replacementProposed')} · {decisionLabel(r)}</button
+                }}
               >
+                {t('docs.decisions.replacementProposed')} · {decisionLabel(r)}
+              </button>
             {/each}
           </div>
         {/if}
@@ -254,8 +264,10 @@
                 <button
                   class="chip"
                   aria-label={t('docs.decisions.openPage', { name: c.title })}
-                  onclick={() => app.openDocs(project.id, 'spec', c.path)}>{label}</button
+                  onclick={() => app.openDocs(project.id, 'spec', c.path)}
                 >
+                  {label}
+                </button>
               {:else}
                 <span class="chip">{label}</span>
               {/if}

@@ -242,8 +242,9 @@
       aria-label={t('nav.rail.overview')}
       use:tip={{ title: t('nav.rail.overview'), kbd: kbd('Ctrl+Shift+A'), rows: [t('nav.rail.overviewTip')], side: 'right', aria: false }}
       onclick={() => app.toggleOverview()}
-      ><Icon name="overview" /><span class="lbl" aria-hidden="true"><span class="tx">{t('nav.rail.overview')}</span></span></button
     >
+      <Icon name="overview" /><span class="lbl" aria-hidden="true"><span class="tx">{t('nav.rail.overview')}</span></span>
+    </button>
     <!-- The box « À toi » (ESC-510, direction B): only while the MCP server is on, its count of every project (the requests
          open and the agents stopped, those of « N en attente »), amber when an agent is stopped. -->
     {#if app.settings.mcpEnabled}
@@ -270,12 +271,13 @@
         }}
         onclick={() => app.toggleInbox('tile', inbox.scope)}
         data-testid="inbox-tile"
-        ><Icon name="inbox" />{#if c.total}<span class="badge" class:wt={c.stopped > 0} data-testid="inbox-count" aria-hidden="true"
-            >{c.total}</span
-          >{/if}<span class="lbl" aria-hidden="true"
-          ><span class="tx">{t('inbox.tile.label')}</span>{#if c.total}<span class="n">{c.total}</span>{/if}</span
-        ></button
       >
+        <Icon name="inbox" />{#if c.total}<span class="badge" class:wt={c.stopped > 0} data-testid="inbox-count" aria-hidden="true">
+            {c.total}
+          </span>{/if}<span class="lbl" aria-hidden="true">
+          <span class="tx">{t('inbox.tile.label')}</span>{#if c.total}<span class="n">{c.total}</span>{/if}
+        </span>
+      </button>
     {/if}
   {/if}
   <!-- The team's tile (TU-5, borrowed from direction A of docs/TEAM-UX.md): it opens the team's window, with or without a
@@ -294,14 +296,17 @@
         aria: false,
       }}
       onclick={() => (app.modal = { kind: 'team', teamId: team.id })}
-      ><span class="plaque" aria-hidden="true">{initials(team.name, 1)}</span>{#if n}<span
+    >
+      <span class="plaque" aria-hidden="true">{initials(team.name, 1)}</span>{#if n}<span
           class="badge wt"
           data-testid="team-tile-count"
-          aria-hidden="true">{n}</span
-        >{/if}<span class="lbl" aria-hidden="true"
-        ><span class="tx">{team.name}</span>{#if n}<span class="n">{n}</span>{/if}</span
-      ></button
-    >
+          aria-hidden="true"
+        >
+          {n}
+        </span>{/if}<span class="lbl" aria-hidden="true">
+        <span class="tx">{team.name}</span>{#if n}<span class="n">{n}</span>{/if}
+      </span>
+    </button>
   {/each}
   {#if !first || knowsServers()}
     <div class="sep"></div>
@@ -309,8 +314,10 @@
       <button
         class="more"
         aria-label={t('nav.rail.moreUp', { names: above.names.join(', '), count: above.count })}
-        onclick={() => reveal(above.ids)}><Icon name="up" size={11} />{above.count}</button
+        onclick={() => reveal(above.ids)}
       >
+        <Icon name="up" size={11} />{above.count}
+      </button>
     {/if}
     <div
       class="list"
@@ -351,8 +358,10 @@
       <button
         class="more"
         aria-label={t('nav.rail.moreDown', { names: below.names.join(', '), count: below.count })}
-        onclick={() => reveal(below.ids)}><Icon name="down" size={11} />{below.count}</button
+        onclick={() => reveal(below.ids)}
       >
+        <Icon name="down" size={11} />{below.count}
+      </button>
     {/if}
   {/if}
   <button
@@ -360,8 +369,10 @@
     aria-haspopup="menu"
     aria-label={t('nav.rail.add')}
     use:tip={{ title: t('nav.rail.add'), rows: [t('nav.rail.addTip')], side: 'right', aria: false }}
-    onclick={add}><Icon name="plus" /><span class="lbl" aria-hidden="true"><span class="tx">{t('nav.rail.add')}</span></span></button
+    onclick={add}
   >
+    <Icon name="plus" /><span class="lbl" aria-hidden="true"><span class="tx">{t('nav.rail.add')}</span></span>
+  </button>
   <div class="spacer"></div>
   <!-- « Aide » (ESC-504), above the stats: the first launch again, the documentation. -->
   <button
@@ -378,11 +389,14 @@
       aria: false,
     }}
     onclick={help}
-    ><Icon name="info" />{#if discover.view?.dot}<i class="help-dot" aria-hidden="true" data-testid="help-dot"></i><span
-        id="help-dot-desc"
-        hidden>{t('discover.help.dot')}</span
-      >{/if}<span class="lbl" aria-hidden="true"><span class="tx">{t('onboarding.help.label')}</span></span></button
   >
+    <Icon name="info" />{#if discover.view?.dot}<i class="help-dot" aria-hidden="true" data-testid="help-dot"></i><span
+        id="help-dot-desc"
+        hidden
+      >
+        {t('discover.help.dot')}
+      </span>{/if}<span class="lbl" aria-hidden="true"><span class="tx">{t('onboarding.help.label')}</span></span>
+  </button>
   {#if !first}
     <!-- The statistics a feature (F-1): off, their tile goes. -->
     {#if app.feature('stats')}
@@ -392,8 +406,9 @@
         aria-label={t('nav.rail.stats')}
         use:tip={{ title: t('nav.rail.stats'), rows: [t('nav.rail.statsTip')], side: 'right', aria: false }}
         onclick={() => (app.ui.view === 'stats' && app.ui.activeProject ? app.selectProject(app.ui.activeProject) : app.openStats())}
-        ><Icon name="stats" /><span class="lbl" aria-hidden="true"><span class="tx">{t('nav.rail.stats')}</span></span></button
       >
+        <Icon name="stats" /><span class="lbl" aria-hidden="true"><span class="tx">{t('nav.rail.stats')}</span></span>
+      </button>
     {/if}
     <button
       class="tile global"
@@ -401,16 +416,18 @@
       aria-label={t('plugins.nav.tile')}
       use:tip={{ title: t('plugins.nav.tile'), rows: [t('plugins.nav.tileTip')], side: 'right', aria: false }}
       onclick={() => (app.ui.view === 'plugins' && app.ui.activeProject ? app.selectProject(app.ui.activeProject) : app.openPlugins())}
-      ><Icon name="puzzle" /><span class="lbl" aria-hidden="true"><span class="tx">{t('plugins.nav.tile')}</span></span></button
     >
+      <Icon name="puzzle" /><span class="lbl" aria-hidden="true"><span class="tx">{t('plugins.nav.tile')}</span></span>
+    </button>
   {/if}
   <button
     class="tile global"
     aria-label={t('nav.rail.settingsLabel', { key: keyLabel('Ctrl+,') })}
     use:tip={{ title: t('nav.rail.settings'), kbd: kbd('Ctrl+,'), side: 'right', aria: false }}
     onclick={() => (app.modal = { kind: 'settings' })}
-    ><Icon name="sliders" /><span class="lbl" aria-hidden="true"><span class="tx">{t('nav.rail.settings')}</span></span></button
   >
+    <Icon name="sliders" /><span class="lbl" aria-hidden="true"><span class="tx">{t('nav.rail.settings')}</span></span>
+  </button>
   <div class="edge">
     <Splitter
       value={railWidth.shown}

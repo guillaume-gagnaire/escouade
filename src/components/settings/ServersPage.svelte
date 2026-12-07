@@ -144,9 +144,9 @@
 </script>
 
 {#snippet connectButton()}
-  <button class="btn primary" onclick={() => openConnect()} data-testid="servers-connect"
-    ><Icon name="plus" size={13} />{t('servers.connect')}</button
-  >
+  <button class="btn primary" onclick={() => openConnect()} data-testid="servers-connect">
+    <Icon name="plus" size={13} />{t('servers.connect')}
+  </button>
 {/snippet}
 
 <Group
@@ -170,9 +170,9 @@
           <div class="main">
             <div class="l1">
               <b>{s.name}</b>
-              <span class="pill {pill.tone}"
-                >{#if pill.tone === 'wait'}<Icon name="refresh" size={11} />{/if}{pill.text}</span
-              >
+              <span class="pill {pill.tone}">
+                {#if pill.tone === 'wait'}<Icon name="refresh" size={11} />{/if}{pill.text}
+              </span>
               <span class="mono host">{s.ssh}{s.host && s.host !== s.ssh ? ` → ${s.host}` : ''}</span>
             </div>
             <!-- A problem's line says how to get out of it (the ssh command of an unknown key): it wraps, never cut. -->
@@ -186,15 +186,15 @@
                 <button class="btn" onclick={() => void retryNow()}>{t('servers.problem.retry')}</button>
               {/if}
             {:else if s.problem?.kind === 'hostKey'}
-              <button class="btn" onclick={() => void copy(`ssh ${s.ssh}`)}
-                ><Icon name="copy" size={12} />{t('servers.problem.hostKey.copy')}</button
-              >
+              <button class="btn" onclick={() => void copy(`ssh ${s.ssh}`)}>
+                <Icon name="copy" size={12} />{t('servers.problem.hostKey.copy')}
+              </button>
             {:else if s.problem?.kind === 'revoked'}
               <button class="btn" onclick={() => openConnect(s.id)}>{t('servers.problem.revoked.again')}</button>
             {:else}
-              <button class="btn" disabled={busy === s.id} onclick={() => void open(s)}
-                >{s.problem ? t('servers.problem.retry') : t('servers.settings.open')}</button
-              >
+              <button class="btn" disabled={busy === s.id} onclick={() => void open(s)}>
+                {s.problem ? t('servers.problem.retry') : t('servers.settings.open')}
+              </button>
             {/if}
             <button class="btn ghost danger" disabled={busy === s.id} onclick={() => (confirm = s)}>{t('servers.settings.remove')}</button>
           </div>

@@ -500,8 +500,10 @@
                   onclick={() => {
                     app.panelTab = 'hosts';
                     app.filesOpen = true;
-                  }}><Icon name="pr" size={14} />{t('shell.app.projectPrs')}</button
+                  }}
                 >
+                  <Icon name="pr" size={14} />{t('shell.app.projectPrs')}
+                </button>
               </div>
               {#if app.split || app.filesOpen}
                 <SidePanel {project} agent={null} />

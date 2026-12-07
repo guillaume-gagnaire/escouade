@@ -148,9 +148,9 @@
       <span class="when">{at(c.at)}</span>
       <span class="detail" class:bad={!c.summary.readable}>{holds(c.summary)} · {fSize(c.size)}</span>
     </div>
-    <button class="btn" aria-pressed={diff?.file === f.file && diff.name === c.name} onclick={() => compare(f, c)}
-      >{t('backups.compare')}</button
-    >
+    <button class="btn" aria-pressed={diff?.file === f.file && diff.name === c.name} onclick={() => compare(f, c)}>
+      {t('backups.compare')}
+    </button>
     <button class="btn" disabled={!c.summary.readable || !restorable(f)} onclick={() => askRestore(f, c)}>{t('backups.restore')}</button>
   </li>
   {#if diff && diff.file === f.file && diff.name === c.name}
@@ -182,16 +182,16 @@
     <div class="txt">
       <span class="name">{whatOf(f)}</span>
       <span class="path mono">{f.file}</span>
-      <span class="detail"
-        >{f.exists ? t('backups.today', { what: holds(f.today) }) : t('backups.missing')} · {t('backups.copies', {
+      <span class="detail">
+        {f.exists ? t('backups.today', { what: holds(f.today) }) : t('backups.missing')} · {t('backups.copies', {
           count: f.copies.length,
-        })}</span
-      >
+        })}
+      </span>
     </div>
     {#if f.copies.length}
-      <button class="btn" aria-expanded={shown.has(f.file)} onclick={() => toggle(f.file)}
-        >{shown.has(f.file) ? t('backups.hideCopies') : t('backups.showCopies')}</button
-      >
+      <button class="btn" aria-expanded={shown.has(f.file)} onclick={() => toggle(f.file)}>
+        {shown.has(f.file) ? t('backups.hideCopies') : t('backups.showCopies')}
+      </button>
     {:else}
       <span class="detail">{t('backups.none')}</span>
     {/if}
@@ -245,12 +245,12 @@
           <li class="file" data-testid="backup-lost">
             <div class="txt">
               <span class="name">{l.name || t('backups.what.closedUnnamed')}</span>
-              <span class="detail"
-                >{t('backups.lost.detail', {
+              <span class="detail">
+                {t('backups.lost.detail', {
                   at: at(l.at),
                   what: holds({ readable: true, agents: l.agents, tickets: l.tickets }),
-                })}</span
-              >
+                })}
+              </span>
             </div>
             <button class="btn" onclick={() => find(l)}>{t('backups.lost.find')}</button>
           </li>
@@ -287,11 +287,11 @@
         {#each view.setAside as s (s.path)}
           <li class="file">
             <div class="txt">
-              <span class="name"
-                >{s.why === 'unreadable'
+              <span class="name">
+                {s.why === 'unreadable'
                   ? t('backups.setAside.unreadable', { file: s.file })
-                  : t('backups.setAside.beforeRestore', { file: s.file })}</span
-              >
+                  : t('backups.setAside.beforeRestore', { file: s.file })}
+              </span>
               <span class="path mono">{s.path}</span>
               <span class="detail">{fSize(s.size)}{s.at ? ` · ${at(s.at)}` : ''}</span>
             </div>

@@ -11,8 +11,10 @@
   <div class="think">
     <button class="head" onclick={() => (open = !open)} aria-expanded={open}>
       <span class="chev" aria-hidden="true"><Icon name="right" size={14} /></span>{t('conv.thinking.title')}{#if item.streaming}<span
-          class="live">…</span
-        >{/if}
+          class="live"
+        >
+          …
+        </span>{/if}
     </button>
     {#if open}
       <div class="body">{item.text}</div>

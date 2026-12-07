@@ -30,13 +30,13 @@
       {@const a = away.account}
       <button class="btn primary" onclick={() => shareAgain($state.snapshot(a), [agent.projectId])}>{t('accounts.away.shareAgain')}</button>
     {/if}
-    <button class="btn" class:primary={!away} onclick={() => (app.modal = { kind: 'account', engine })}
-      >{t('accounts.tab.addTo', { harness })}</button
-    >
+    <button class="btn" class:primary={!away} onclick={() => (app.modal = { kind: 'account', engine })}>
+      {t('accounts.tab.addTo', { harness })}
+    </button>
     {#if other}
-      <button class="btn" onclick={() => app.run(api.continueOnEngine(agent.id, other))}
-        >{t('handover.continueOn', { harness: engineName(other) })}</button
-      >
+      <button class="btn" onclick={() => app.run(api.continueOnEngine(agent.id, other))}>
+        {t('handover.continueOn', { harness: engineName(other) })}
+      </button>
     {/if}
   </div>
 </div>

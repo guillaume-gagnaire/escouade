@@ -68,8 +68,10 @@
           aria-haspopup="dialog"
           aria-label={t('boardSettings.tab.targetBranchChoose', { branch: target })}
           bind:this={targetButton}
-          onclick={() => (choosing = true)}><Icon name="branch" size={14} />{target}<Icon name="down" size={14} /></button
+          onclick={() => (choosing = true)}
         >
+          <Icon name="branch" size={14} />{target}<Icon name="down" size={14} />
+        </button>
       </div>
       <SharedMark keys="board.target_branch" />
       {#if b.action === 'merge'}
@@ -77,9 +79,9 @@
           <span class="k">{t('boardSettings.tab.strategy')}</span>
           <span class="segmented" role="group" aria-label={t('boardSettings.tab.strategy')}>
             {#each strategies as st (st.value)}
-              <button class:on={b.strategy === st.value} aria-pressed={b.strategy === st.value} onclick={() => (b.strategy = st.value)}
-                >{st.label}</button
-              >
+              <button class:on={b.strategy === st.value} aria-pressed={b.strategy === st.value} onclick={() => (b.strategy = st.value)}>
+                {st.label}
+              </button>
             {/each}
           </span>
         </div>
@@ -125,8 +127,10 @@
           <button
             class:on={(b.prUpdate || 'merge') === u.value}
             aria-pressed={(b.prUpdate || 'merge') === u.value}
-            onclick={() => (b.prUpdate = u.value)}>{u.label}</button
+            onclick={() => (b.prUpdate = u.value)}
           >
+            {u.label}
+          </button>
         {/each}
       </span>
     </Row>
@@ -220,9 +224,9 @@
       <!-- « Bypass » once allowed in Réglages › Agents (SEC-09), or kept when the board has it already. -->
       <!-- A mode the policies deny (TS-11) greyed, with the reason. -->
       {#each MODES.filter((m) => m.value !== 'bypassPermissions' || app.settings.allowBypass || b.mode === m.value) as m (m.value)}{@const why =
-          denial(MODES_KEY, m.value, locksFor(project))}<option value={m.value} disabled={!!why}
-          >{why ? `${m.label} · ${why}` : m.label}</option
-        >{/each}
+          denial(MODES_KEY, m.value, locksFor(project))}<option value={m.value} disabled={!!why}>
+          {why ? `${m.label} · ${why}` : m.label}
+        </option>{/each}
     </select>
   </Row>
 </Group>

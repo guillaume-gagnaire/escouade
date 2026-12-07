@@ -251,9 +251,9 @@
               <b class="restart-in">{t('shell.status.restartIn', { seconds: restartSeconds })}</b>
             {/if}
             {#if notes}
-              <button class="link" aria-expanded={notesOpen} aria-controls="update-notes" onclick={() => (notesOpen = !notesOpen)}
-                >{notesOpen ? t('settings.about.hideNotes') : t('settings.about.seeNotes')}</button
-              >
+              <button class="link" aria-expanded={notesOpen} aria-controls="update-notes" onclick={() => (notesOpen = !notesOpen)}>
+                {notesOpen ? t('settings.about.hideNotes') : t('settings.about.seeNotes')}
+              </button>
               {#if notesOpen}<div class="notes" id="update-notes"><Markdown text={notes} /></div>{/if}
             {/if}
           </div>
@@ -262,8 +262,9 @@
           <button class="btn" onclick={postponeRestart}>{t('common.later')}</button>
         {/if}
         <!-- The update's window, as the status bar's: it says what a restart cuts, and « Plus tard » comes back here. -->
-        <button class="btn primary" onclick={() => (app.modal = { kind: 'update', back: 'general' })}>{t('shell.update.restartNow')}</button
-        >
+        <button class="btn primary" onclick={() => (app.modal = { kind: 'update', back: 'general' })}>
+          {t('shell.update.restartNow')}
+        </button>
       </Row>
     {:else if update}
       <Row label={t('settings.about.updateFound', { version: shownVersion(update.version) })}>
@@ -278,9 +279,9 @@
           <span class="warn">{t('settings.about.updateTroubleDesc', { error: trouble.message })}</span>
         {/snippet}
         {#if trouble.page}
-          <button class="btn" onclick={() => openUrl(trouble.page!).catch((e) => app.toast(String(e), 'error'))}
-            ><Icon name="ext" size={14} />{t('shell.update.openInBrowser')}</button
-          >
+          <button class="btn" onclick={() => openUrl(trouble.page!).catch((e) => app.toast(String(e), 'error'))}>
+            <Icon name="ext" size={14} />{t('shell.update.openInBrowser')}
+          </button>
         {/if}
       </Row>
     {/if}
@@ -309,9 +310,9 @@
   </Row>
   <Row label={t('settings.about.telemetry')} desc={t('settings.about.telemetryDesc')} row="telemetry">
     {#snippet extra()}
-      <button class="link" onclick={() => openUrl(privacyUrl()).catch((e) => app.toast(String(e), 'error'))}
-        >{t('settings.about.telemetryMore')}</button
-      >
+      <button class="link" onclick={() => openUrl(privacyUrl()).catch((e) => app.toast(String(e), 'error'))}>
+        {t('settings.about.telemetryMore')}
+      </button>
     {/snippet}
     <Switch label={t('settings.about.telemetry')} bind:on={() => s.telemetry === true, (on) => (s.telemetry = on)} />
   </Row>
@@ -322,8 +323,10 @@
       onclick={() => {
         app.modal = null;
         void redo();
-      }}><Icon name="flow" size={14} />{t('onboarding.redo.button')}</button
+      }}
     >
+      <Icon name="flow" size={14} />{t('onboarding.redo.button')}
+    </button>
   </Row>
   <!-- The map of the discovery (ESC-506), there even when « Tout masquer » hid its bubbles. -->
   <Row label={t('discover.settings.row')} desc={t('discover.settings.rowDesc')}>
@@ -332,8 +335,10 @@
       onclick={() => {
         app.modal = null;
         openMap();
-      }}><Icon name="diagram" size={14} />{t('discover.settings.button')}</button
+      }}
     >
+      <Icon name="diagram" size={14} />{t('discover.settings.button')}
+    </button>
   </Row>
 </Group>
 

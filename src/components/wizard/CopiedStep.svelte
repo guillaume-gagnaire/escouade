@@ -45,14 +45,16 @@
       <label class="w-tick it" class:off={!on(i.id)} data-item={i.id}>
         <input type="checkbox" checked={on(i.id)} onchange={(e) => form.toggle(i.id, e.currentTarget.checked)} aria-label={i.label} /><span
           class="tick-box"
-          aria-hidden="true"><Icon name="check" size={12} /></span
+          aria-hidden="true"
         >
+          <Icon name="check" size={12} />
+        </span>
         <span class="k">{i.label}</span>
-        <span class="v"
-          ><span class="val mono">{i.value}</span>{#if i.note}<span class="note {i.status}"
-              >{#if NOTE_ICON[i.status]}<Icon name={NOTE_ICON[i.status]} size={12} />{/if}{i.note}</span
-            >{/if}</span
-        >
+        <span class="v">
+          <span class="val mono">{i.value}</span>{#if i.note}<span class="note {i.status}">
+              {#if NOTE_ICON[i.status]}<Icon name={NOTE_ICON[i.status]} size={12} />{/if}{i.note}
+            </span>{/if}
+        </span>
       </label>
     {/each}
   </section>

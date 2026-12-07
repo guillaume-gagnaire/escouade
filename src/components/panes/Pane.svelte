@@ -95,8 +95,10 @@
     aria-label={t('shell.panes.close')}
     use:tip={{ text: t('shell.panes.closeTip', { shortcut: closeKey }), aria: false }}
     data-testid="pane-close"
-    onclick={() => app.closePaneOf(key)}><Icon name="close" size={12} /></button
+    onclick={() => app.closePaneOf(key)}
   >
+    <Icon name="close" size={12} />
+  </button>
 </section>
 
 <style>

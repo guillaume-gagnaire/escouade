@@ -52,9 +52,9 @@
     <div class="gh">
       <h4>{title}</h4>
       <span class="cnt">{list.length}</span>
-      <button class="btn sm add" type="button" onclick={() => (editing = { kind, profile: null })}
-        ><Icon name="plus" size={13} />{t('plugins.profiles.add')}</button
-      >
+      <button class="btn sm add" type="button" onclick={() => (editing = { kind, profile: null })}>
+        <Icon name="plus" size={13} />{t('plugins.profiles.add')}
+      </button>
     </div>
     <p class="gsub">{kind.description ? textOf(kind.description, lang) : t('plugins.profiles.intro')}</p>
     {#each list as p (p.id)}
@@ -74,9 +74,9 @@
           {/each}
         </span>
         {#if kind.fields.some((f) => f.secret)}
-          <span class="keptpill" class:ok={kept > 0}
-            >{kept > 0 ? t('plugins.profiles.kept', { count: kept }) : t('plugins.profiles.keptNone')}</span
-          >
+          <span class="keptpill" class:ok={kept > 0}>
+            {kept > 0 ? t('plugins.profiles.kept', { count: kept }) : t('plugins.profiles.keptNone')}
+          </span>
         {/if}
         <button class="btn ghost sm" type="button" onclick={() => (editing = { kind, profile: p })}>{t('plugins.profiles.edit')}</button>
       </div>

@@ -56,8 +56,9 @@
         class="btn ghost small"
         disabled={onlineVoice.loading[service.id] || !onlineVoice.keys.includes(service.id)}
         onclick={() => onlineVoice.load(service.id, true)}
-        >{onlineVoice.loading[service.id] ? t('voice.settings.refreshing') : t('voice.settings.refresh')}</button
       >
+        {onlineVoice.loading[service.id] ? t('voice.settings.refreshing') : t('voice.settings.refresh')}
+      </button>
     </div>
     {#if current.gone}
       <p class="warn" data-model-gone>

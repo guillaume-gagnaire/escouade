@@ -35,9 +35,9 @@
 </script>
 
 <!-- A line drawn up to LINE_SHOWN characters, then how many it leaves out (ESC-290). -->
-{#snippet lineText(text: string)}{@const c = clipLine(text)}<span class="txt"
-    >{c.text}{#if c.cut}<span class="cut">{t('git.diff.lineCut', { count: c.cut })}</span>{/if}</span
-  >{/snippet}
+{#snippet lineText(text: string)}{@const c = clipLine(text)}<span class="txt">
+    {c.text}{#if c.cut}<span class="cut">{t('git.diff.lineCut', { count: c.cut })}</span>{/if}
+  </span>{/snippet}
 
 {#if tooLarge}
   <p class="note">{t('git.diff.tooLarge')}</p>
@@ -74,9 +74,9 @@
 {/if}
 {#if long && drawn > 0 && rest > 0}
   <div class="note more">
-    <button class="btn" bind:this={moreButton} onclick={() => draw(drawn + SLICE)}
-      >{t('git.diff.showMore', { count: Math.min(SLICE, rest) })}</button
-    >
+    <button class="btn" bind:this={moreButton} onclick={() => draw(drawn + SLICE)}>
+      {t('git.diff.showMore', { count: Math.min(SLICE, rest) })}
+    </button>
   </div>
 {/if}
 

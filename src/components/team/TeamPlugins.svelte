@@ -190,25 +190,26 @@
                 }}
               >
                 <p class="muted small">{t('teamPlugins.key.importHint')}</p>
-                <label class="fld"
-                  ><span>{t('teamPlugins.key.file')}</span>
-                  <span class="row"
-                    ><input
-                      class="field input mono"
-                      bind:value={keyFile}
-                      spellcheck="false"
-                      aria-label={t('teamPlugins.key.file')}
-                    /><button type="button" class="btn" onclick={() => pick('key')}>{t('teamPlugins.key.pick')}</button></span
-                  ></label
-                >
-                <label class="fld"
-                  ><span>{t('teamPlugins.key.password')}</span><input
+                <label class="fld">
+                  <span>{t('teamPlugins.key.file')}</span>
+                  <span class="row">
+                    <input class="field input mono" bind:value={keyFile} spellcheck="false" aria-label={t('teamPlugins.key.file')} /><button
+                      type="button"
+                      class="btn"
+                      onclick={() => pick('key')}
+                    >
+                      {t('teamPlugins.key.pick')}
+                    </button>
+                  </span>
+                </label>
+                <label class="fld">
+                  <span>{t('teamPlugins.key.password')}</span><input
                     class="field input"
                     type="password"
                     autocomplete="off"
                     bind:value={importPassword}
-                  /></label
-                >
+                  />
+                </label>
                 <div class="acts">
                   <button class="btn primary" disabled={busy || !keyFile || !importPassword}>{t('teamPlugins.key.importDo')}</button>
                   <button type="button" class="btn ghost" onclick={() => (importing = false)}>{t('teamPlugins.published.cancel')}</button>
@@ -229,48 +230,48 @@
           }}
         >
           <p class="muted small">{t('teamPlugins.key.noneAdmin')}</p>
-          <label class="fld"
-            ><span>{t('teamPlugins.key.namespace')}</span><input
+          <label class="fld">
+            <span>{t('teamPlugins.key.namespace')}</span><input
               class="field input mono"
               bind:value={namespace}
               spellcheck="false"
               aria-invalid={nsState !== 'ok'}
-            /></label
-          >
+            />
+          </label>
           <p class="muted small">{t('teamPlugins.key.namespaceHint')}</p>
           {#if nsState === 'form'}<p class="error small" role="alert">{t('teamPlugins.key.formBad')}</p>{/if}
           {#if nsState === 'firstParty'}<p class="error small" role="alert">{t('teamPlugins.key.firstParty')}</p>{/if}
           <div class="two">
-            <label class="fld"
-              ><span>{t('teamPlugins.key.password')}</span><input
+            <label class="fld">
+              <span>{t('teamPlugins.key.password')}</span><input
                 class="field input"
                 type="password"
                 autocomplete="new-password"
                 bind:value={password}
-              /></label
-            >
-            <label class="fld"
-              ><span>{t('teamPlugins.key.password2')}</span><input
+              />
+            </label>
+            <label class="fld">
+              <span>{t('teamPlugins.key.password2')}</span><input
                 class="field input"
                 type="password"
                 autocomplete="new-password"
                 bind:value={password2}
-              /></label
-            >
+              />
+            </label>
           </div>
           <p class="muted small">{t('teamPlugins.key.passwordHint')}</p>
           {#if password2 && password !== password2}<p class="error small" role="alert">{t('teamPlugins.key.mismatch')}</p>{/if}
-          <label class="fld"
-            ><span>{t('teamPlugins.key.backupDir')}</span>
-            <span class="row"
-              ><input
+          <label class="fld">
+            <span>{t('teamPlugins.key.backupDir')}</span>
+            <span class="row">
+              <input
                 class="field input mono"
                 bind:value={backupDir}
                 spellcheck="false"
                 aria-label={t('teamPlugins.key.backupDir')}
-              /><button type="button" class="btn" onclick={() => pick('backup')}>{t('teamPlugins.key.pick')}</button></span
-            ></label
-          >
+              /><button type="button" class="btn" onclick={() => pick('backup')}>{t('teamPlugins.key.pick')}</button>
+            </span>
+          </label>
           <p class="muted small">{t('teamPlugins.key.backupHint')}</p>
           <div class="acts end"><button class="btn primary" disabled={!canCreate}>{t('teamPlugins.key.create')}</button></div>
         </form>
@@ -291,30 +292,30 @@
         >
           <p class="muted small">{t('teamPlugins.publish.hint')}</p>
           <div class="pub">
-            <label class="fld grow"
-              ><span>{t('teamPlugins.publish.folder')}</span>
-              <span class="row"
-                ><input
+            <label class="fld grow">
+              <span>{t('teamPlugins.publish.folder')}</span>
+              <span class="row">
+                <input
                   class="field input mono"
                   bind:value={folder}
                   spellcheck="false"
                   aria-label={t('teamPlugins.publish.folder')}
-                /><button type="button" class="btn" onclick={() => pick('folder')}>{t('teamPlugins.key.pick')}</button></span
-              ></label
-            >
-            <label class="fld tagf"
-              ><span>{t('teamPlugins.publish.tag')}</span><input
+                /><button type="button" class="btn" onclick={() => pick('folder')}>{t('teamPlugins.key.pick')}</button>
+              </span>
+            </label>
+            <label class="fld tagf">
+              <span>{t('teamPlugins.publish.tag')}</span><input
                 class="field input mono"
                 bind:value={tag}
                 spellcheck="false"
                 placeholder={t('teamPlugins.publish.tag')}
-              /></label
-            >
+              />
+            </label>
           </div>
           <div class="acts end">
-            <button class="btn primary" disabled={busy || !folder.trim() || !tag.trim()} aria-busy={busy}
-              >{busy ? t('teamPlugins.publish.checking') : t('teamPlugins.publish.check')}</button
-            >
+            <button class="btn primary" disabled={busy || !folder.trim() || !tag.trim()} aria-busy={busy}>
+              {busy ? t('teamPlugins.publish.checking') : t('teamPlugins.publish.check')}
+            </button>
           </div>
           {#if report}
             {@render checks(report.checks)}
@@ -350,41 +351,41 @@
                   }}
                 >
                   <p class="muted small">{t('teamPlugins.proposed.signHint')}</p>
-                  <label class="check small"
-                    ><input type="checkbox" bind:checked={compileHere} /><span>{t('teamPlugins.proposed.compileHere')}</span></label
-                  >
-                  <label class="fld"
-                    ><span>{t('teamPlugins.key.password')}</span><input
+                  <label class="check small">
+                    <input type="checkbox" bind:checked={compileHere} /><span>{t('teamPlugins.proposed.compileHere')}</span>
+                  </label>
+                  <label class="fld">
+                    <span>{t('teamPlugins.key.password')}</span><input
                       class="field input"
                       type="password"
                       autocomplete="off"
                       bind:value={signPassword}
-                    /></label
-                  >
+                    />
+                  </label>
                   <div class="acts">
-                    <button class="btn primary" disabled={busy || !signPassword || !compileHere} aria-busy={busy}
-                      >{t('teamPlugins.proposed.sign')}</button
-                    >
+                    <button class="btn primary" disabled={busy || !signPassword || !compileHere} aria-busy={busy}>
+                      {t('teamPlugins.proposed.sign')}
+                    </button>
                     <button type="button" class="btn ghost" onclick={() => (signing = null)}>{t('teamPlugins.published.cancel')}</button>
                   </div>
                 </form>
               {:else}
                 <div class="acts">
-                  <button class="btn primary" disabled={busy || !view.key.here} onclick={() => (signing = p)}
-                    >{t('teamPlugins.proposed.sign')}</button
-                  >
-                  <button class="btn ghost" disabled={busy} onclick={() => act(() => teamPluginsApi.dismiss(teamId, p.id))}
-                    >{t('teamPlugins.proposed.dismiss')}</button
-                  >
+                  <button class="btn primary" disabled={busy || !view.key.here} onclick={() => (signing = p)}>
+                    {t('teamPlugins.proposed.sign')}
+                  </button>
+                  <button class="btn ghost" disabled={busy} onclick={() => act(() => teamPluginsApi.dismiss(teamId, p.id))}>
+                    {t('teamPlugins.proposed.dismiss')}
+                  </button>
                 </div>
               {/if}
             {:else}
               <p class="muted small">{t('teamPlugins.proposed.waiting')}</p>
               {#if p.mine}
                 <div class="acts">
-                  <button class="btn ghost" disabled={busy} onclick={() => act(() => teamPluginsApi.dismiss(teamId, p.id))}
-                    >{t('teamPlugins.proposed.dismiss')}</button
-                  >
+                  <button class="btn ghost" disabled={busy} onclick={() => act(() => teamPluginsApi.dismiss(teamId, p.id))}>
+                    {t('teamPlugins.proposed.dismiss')}
+                  </button>
                 </div>
               {/if}
             {/if}
@@ -414,30 +415,31 @@
                     void withdraw();
                   }}
                 >
-                  <label class="fld"
-                    ><span>{t('teamPlugins.published.reason')}</span><input class="field input" bind:value={reason} /></label
-                  >
-                  <label class="fld"
-                    ><span>{t('teamPlugins.key.password')}</span><input
+                  <label class="fld">
+                    <span>{t('teamPlugins.published.reason')}</span><input class="field input" bind:value={reason} />
+                  </label>
+                  <label class="fld">
+                    <span>{t('teamPlugins.key.password')}</span><input
                       class="field input"
                       type="password"
                       autocomplete="off"
                       bind:value={withdrawPassword}
-                    /></label
-                  >
+                    />
+                  </label>
                   <div class="acts">
-                    <button class="btn danger" disabled={busy || !reason.trim() || !withdrawPassword}
-                      >{t('teamPlugins.published.withdrawDo')}</button
-                    >
-                    <button type="button" class="btn ghost" onclick={() => (withdrawing = null)}>{t('teamPlugins.published.cancel')}</button
-                    >
+                    <button class="btn danger" disabled={busy || !reason.trim() || !withdrawPassword}>
+                      {t('teamPlugins.published.withdrawDo')}
+                    </button>
+                    <button type="button" class="btn ghost" onclick={() => (withdrawing = null)}>
+                      {t('teamPlugins.published.cancel')}
+                    </button>
                   </div>
                 </form>
               {:else}
                 <div class="acts">
-                  <button class="btn ghost" disabled={busy || !view.key.here} onclick={() => (withdrawing = r)}
-                    >{t('teamPlugins.published.withdraw')}</button
-                  >
+                  <button class="btn ghost" disabled={busy || !view.key.here} onclick={() => (withdrawing = r)}>
+                    {t('teamPlugins.published.withdraw')}
+                  </button>
                 </div>
               {/if}
             {/if}

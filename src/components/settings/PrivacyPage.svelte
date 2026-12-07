@@ -261,9 +261,9 @@
       {#each fence as f (f.id)}
         <li>
           <span class="engine">{f.name}</span>
-          <span class="kind smark" class:barrier={f.kind === 'barrier'} class:refused={f.kind === 'refused'}
-            ><Icon name={KIND_ICON[f.kind]} size={12} /><span>{t(`settings.project.fenceKind.${f.kind}`)}</span></span
-          >
+          <span class="kind smark" class:barrier={f.kind === 'barrier'} class:refused={f.kind === 'refused'}>
+            <Icon name={KIND_ICON[f.kind]} size={12} /><span>{t(`settings.project.fenceKind.${f.kind}`)}</span>
+          </span>
           <span class="how">{f.text}</span>
         </li>
       {/each}
@@ -290,9 +290,9 @@
     <p class="note">{t(holds ? 'settings.project.fenceBarrierNote' : 'settings.project.fenceNote')}</p>
     {#if IS_WINDOWS && live.private}
       <Row label={t('settings.project.repairBarrier')} desc={t('settings.project.repairBarrierDesc')}>
-        <button class="btn" data-testid="repair-barrier" disabled={repairing} onclick={repairBarrier}
-          >{t('settings.project.repairBarrier')}</button
-        >
+        <button class="btn" data-testid="repair-barrier" disabled={repairing} onclick={repairBarrier}>
+          {t('settings.project.repairBarrier')}
+        </button>
       </Row>
       {#if repairing && app.barrierRepair}
         {@const p = app.barrierRepair}
@@ -313,17 +313,17 @@
     <div class="private-accounts">
       {#if reservation}
         <p class="lock" data-testid="reservation-lock">
-          <Icon name="lock" size={13} /><span
-            >{lockLine(reservation.by)} · {t(denied ? 'accounts.private.reservationDenied' : 'accounts.private.reservationRequired')}</span
-          >
+          <Icon name="lock" size={13} /><span>
+            {lockLine(reservation.by)} · {t(denied ? 'accounts.private.reservationDenied' : 'accounts.private.reservationRequired')}
+          </span>
         </p>
       {/if}
       {#if ownAccounts.length}
         <div class="acct-note" data-testid="private-own">
-          <Icon name="check-c" size={14} /><span class="grow" role="status"
-            >{t('accounts.private.own', { count: ownAccounts.length, names: quotedNames(ownAccounts), harness })}
-            {#if ownAccounts.some(isPrincipal)}{t('accounts.private.machineToo', { harness })}{/if}</span
-          >
+          <Icon name="check-c" size={14} /><span class="grow" role="status">
+            {t('accounts.private.own', { count: ownAccounts.length, names: quotedNames(ownAccounts), harness })}
+            {#if ownAccounts.some(isPrincipal)}{t('accounts.private.machineToo', { harness })}{/if}
+          </span>
           {#each ownAccounts as a (a.id)}
             <button
               class="btn"
@@ -339,14 +339,14 @@
       {#if sharedAccounts.length || !ownAccounts.length}
         <div class="acct-note" data-testid="private-shared">
           <Icon name="info" size={14} />
-          <span class="grow" role="status"
-            >{#if sharedAccounts.length}{t('accounts.private.shared', {
+          <span class="grow" role="status">
+            {#if sharedAccounts.length}{t('accounts.private.shared', {
                 count: sharedAccounts.length,
                 names: quotedNames(sharedAccounts),
               })}
               {t('accounts.private.kept', { common })}
-              {t('accounts.private.optional')}{/if}</span
-          >
+              {t('accounts.private.optional')}{/if}
+          </span>
           {#each sharedAccounts as a (a.id)}
             <button
               class="btn"
@@ -410,11 +410,11 @@
     {@const on = activeIn(p, live)}
     <div class="plugin" class:off={!p.choices.enabled}>
       <span class="mark" aria-hidden="true">{markOf(p.name)}</span>
-      <span class="nm"
-        ><b>{p.name}</b>{#if !p.choices.enabled}<span class="why">
-            · {t('plugins.projects.appOffShort')}</span
-          >{:else if live.private && !p.choices.projects[project.id]}<span class="why"> · {t('plugins.projects.private')}</span>{/if}</span
-      >
+      <span class="nm">
+        <b>{p.name}</b>{#if !p.choices.enabled}<span class="why">
+            · {t('plugins.projects.appOffShort')}
+          </span>{:else if live.private && !p.choices.projects[project.id]}<span class="why"> · {t('plugins.projects.private')}</span>{/if}
+      </span>
       <button
         class="switch"
         class:on

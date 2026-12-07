@@ -75,16 +75,20 @@
         aria-expanded={open}
         aria-label={open ? t('docs.plan.fold') : t('docs.plan.unfold')}
         use:tip={open ? t('docs.plan.fold') : t('docs.plan.unfold')}
-        onclick={() => (unfolded = !open)}><Icon name={open ? 'down' : 'right'} size={12} /></button
+        onclick={() => (unfolded = !open)}
       >
+        <Icon name={open ? 'down' : 'right'} size={12} />
+      </button>
     {/if}
     <button
       class="x"
       data-plan-close
       aria-label={t('docs.plan.close')}
       use:tip={t('docs.plan.closeTip')}
-      onclick={() => docsStore.closePlan(plan.id)}><Icon name="close" size={12} /></button
+      onclick={() => docsStore.closePlan(plan.id)}
     >
+      <Icon name="close" size={12} />
+    </button>
   </header>
 
   {#if total && open}
@@ -98,10 +102,11 @@
             aria-label={t('docs.plan.open', { key: m.key })}
             use:tip={`${m.key} · ${m.title}`}
             onclick={() => app.openBoard(project.id)}
-            ><span class="key">{m.key}</span><span class="label">{m.title}</span><span class="col {ticket?.column ?? 'gone'}"
-              >{ticket ? t(`board.columns.${ticket.column}`) : t('docs.plan.removed')}</span
-            ></button
           >
+            <span class="key">{m.key}</span><span class="label">{m.title}</span><span class="col {ticket?.column ?? 'gone'}">
+              {ticket ? t(`board.columns.${ticket.column}`) : t('docs.plan.removed')}
+            </span>
+          </button>
         </li>
       {/each}
     </ul>
@@ -114,8 +119,10 @@
           class="tkey {ticket.column}"
           aria-label={t('docs.plan.open', { key: m.key })}
           use:tip={`${m.key} · ${m.title} · ${t(`board.columns.${ticket.column}`)}`}
-          onclick={() => app.openBoard(project.id)}>{m.key}</button
+          onclick={() => app.openBoard(project.id)}
         >
+          {m.key}
+        </button>
       {/each}
     </div>
   {/if}
@@ -125,9 +132,9 @@
       <span class="notes">
         {#if note}<span class="note" data-plan-note>{note}</span>{/if}
         {#if plan.skipped.length}
-          <span class="note" data-skipped
-            >{t('docs.plan.skipped', { count: plan.skipped.length, keys: [...new Set(plan.skipped.map((s) => s.key))].join(', ') })}</span
-          >
+          <span class="note" data-skipped>
+            {t('docs.plan.skipped', { count: plan.skipped.length, keys: [...new Set(plan.skipped.map((s) => s.key))].join(', ') })}
+          </span>
         {/if}
       </span>
       {#if p.toCancel.length}
@@ -136,8 +143,10 @@
           data-plan-cancel
           disabled={cancelling}
           use:tip={t('docs.plan.cancelTip', { count: p.toCancel.length, keys: keys(p.toCancel) })}
-          onclick={cancel}>{t('docs.plan.cancel')}</button
+          onclick={cancel}
         >
+          {t('docs.plan.cancel')}
+        </button>
       {/if}
     </footer>
   {/if}

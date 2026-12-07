@@ -51,9 +51,11 @@
       class:upd={item.kind === 'updates' && plugins.updates.length > 0}
       aria-current={on({ kind: item.kind }) ? 'page' : undefined}
       onclick={() => plugins.show({ kind: item.kind })}
-      ><Icon name={item.icon} size={14} /><span>{t(`plugins.nav.${item.kind}`)}</span>{#if item.n !== null}<span class="n">{item.n}</span
-        >{/if}</button
     >
+      <Icon name={item.icon} size={14} /><span>{t(`plugins.nav.${item.kind}`)}</span>{#if item.n !== null}<span class="n">
+          {item.n}
+        </span>{/if}
+    </button>
   {/each}
   {#if inTeam}
     <button
@@ -61,8 +63,10 @@
       class:on={on({ kind: 'team' })}
       aria-current={on({ kind: 'team' }) ? 'page' : undefined}
       data-testid="plugins-nav-team"
-      onclick={() => plugins.show({ kind: 'team' })}><Icon name="team" size={14} /><span>{t('teamPlugins.store.nav')}</span></button
+      onclick={() => plugins.show({ kind: 'team' })}
     >
+      <Icon name="team" size={14} /><span>{t('teamPlugins.store.nav')}</span>
+    </button>
   {/if}
   <h5>{t('plugins.nav.categories')}</h5>
   {#each CATEGORIES as c (c)}
@@ -71,8 +75,9 @@
       class:on={on({ kind: 'category', category: c })}
       aria-current={on({ kind: 'category', category: c }) ? 'page' : undefined}
       onclick={() => plugins.show({ kind: 'category', category: c })}
-      ><Icon name={CAT_ICON[c]} size={14} /><span>{t(`plugins.cat.${c}`)}</span><span class="n">{counts[c]}</span></button
     >
+      <Icon name={CAT_ICON[c]} size={14} /><span>{t(`plugins.cat.${c}`)}</span><span class="n">{counts[c]}</span>
+    </button>
   {/each}
 </aside>
 

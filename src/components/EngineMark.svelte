@@ -28,8 +28,10 @@
     data-engine={engine ?? 'claude'}
     role="img"
     aria-label={t('nav.sidebar.engineMark', { engine: name })}
-    use:tip={{ text: t('nav.sidebar.engineMark', { engine: name }), aria: false }}>{full ? name : short}</span
+    use:tip={{ text: t('nav.sidebar.engineMark', { engine: name }), aria: false }}
   >
+    {full ? name : short}
+  </span>
 {/if}
 
 <style>

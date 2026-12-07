@@ -52,9 +52,9 @@
           <h3>{privateLabel(s.name, t('teamPlugins.store.private'))}</h3>
           {#if s.key}<span class="ns mono">{s.key.namespace}</span>{/if}
           <span class="grow"></span>
-          <button class="lnk" onclick={() => (app.modal = { kind: 'team', step: 'plugins', teamId: s.team })}
-            >{t('teamPlugins.store.manage')}</button
-          >
+          <button class="lnk" onclick={() => (app.modal = { kind: 'team', step: 'plugins', teamId: s.team })}>
+            {t('teamPlugins.store.manage')}
+          </button>
         </div>
         {#if s.conflict}<p class="warn" role="alert">{t('teamPlugins.conflict', { id: s.conflict })}</p>{/if}
         {#if !s.key}
@@ -75,13 +75,13 @@
               {#if action === 'elsewhere'}<span class="warn">{t('teamPlugins.store.elsewhere')}</span>{/if}
             </div>
             {#if action === 'install'}
-              <button class="btn primary" disabled={!!s.conflict} onclick={() => install(s.team, r)}
-                >{t('teamPlugins.store.install')}</button
-              >
+              <button class="btn primary" disabled={!!s.conflict} onclick={() => install(s.team, r)}>
+                {t('teamPlugins.store.install')}
+              </button>
             {:else if action === 'update'}
-              <button class="btn warn" disabled={!!s.conflict} onclick={() => install(s.team, r)}
-                >{t('teamPlugins.store.update', { version: r.version })}</button
-              >
+              <button class="btn warn" disabled={!!s.conflict} onclick={() => install(s.team, r)}>
+                {t('teamPlugins.store.update', { version: r.version })}
+              </button>
             {:else if action === 'installed'}
               <span class="ok">{t('teamPlugins.store.installed', { version: r.installed ?? '' })}</span>
             {:else}

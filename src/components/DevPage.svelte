@@ -229,15 +229,15 @@
   {#if page}
     <div class="bar" bind:this={bar}>
       <div class="nav">
-        <button class="icon-btn" aria-label={t('devpage.back')} use:tip={t('devpage.back')} onclick={() => go(key, 'back')}
-          ><Icon name="left" size={14} /></button
-        >
-        <button class="icon-btn fwd" aria-label={t('devpage.forward')} use:tip={t('devpage.forward')} onclick={() => go(key, 'forward')}
-          ><Icon name="right" size={14} /></button
-        >
-        <button class="icon-btn" aria-label={t('devpage.reload')} use:tip={t('devpage.reload')} onclick={() => go(key, 'reload')}
-          ><Icon name="restart" size={14} /></button
-        >
+        <button class="icon-btn" aria-label={t('devpage.back')} use:tip={t('devpage.back')} onclick={() => go(key, 'back')}>
+          <Icon name="left" size={14} />
+        </button>
+        <button class="icon-btn fwd" aria-label={t('devpage.forward')} use:tip={t('devpage.forward')} onclick={() => go(key, 'forward')}>
+          <Icon name="right" size={14} />
+        </button>
+        <button class="icon-btn" aria-label={t('devpage.reload')} use:tip={t('devpage.reload')} onclick={() => go(key, 'reload')}>
+          <Icon name="restart" size={14} />
+        </button>
       </div>
       <form class="field addr" onsubmit={submit}>
         <i class="dot" class:wait={page.phase === 'loading' || waiting} class:bad={page.phase === 'stalled' || stopped}></i>
@@ -254,9 +254,9 @@
       </form>
       {#if agent}
         <!-- svelte-ignore a11y_no_static_element_interactions -->
-        <span class="chip owner" class:grab={!ownPane} use:tip={t('devpage.apart')} onpointerdown={pressChip}
-          ><Icon name="branch" size={12} /><span class="t">{page.title}</span></span
-        >
+        <span class="chip owner" class:grab={!ownPane} use:tip={t('devpage.apart')} onpointerdown={pressChip}>
+          <Icon name="branch" size={12} /><span class="t">{page.title}</span>
+        </span>
       {/if}
       <div class="segmented small modes" role="radiogroup" aria-label={t('devpage.modesLabel')}>
         {#each PAGE_MODES as m (m)}
@@ -270,8 +270,10 @@
               width: m === 'full' ? '' : ` · ${DEVICE_WIDTH[m]} px`,
               key: modeShortcut,
             })}
-            onclick={() => setMode(key, m)}><Icon name={MODE_ICON[m]} size={14} /></button
+            onclick={() => setMode(key, m)}
           >
+            <Icon name={MODE_ICON[m]} size={14} />
+          </button>
         {/each}
       </div>
       {#if mode !== 'full'}
@@ -279,8 +281,9 @@
           class="width"
           class:shrunk={fit.shrunk}
           use:tip={fit.shrunk ? t('devpage.shrunk', { width: fit.width, device: DEVICE_WIDTH[mode] }) : undefined}
-          >{fit.shrunk ? t('devpage.shrunkShort', { width: fit.width }) : t('devpage.width', { width: DEVICE_WIDTH[mode] })}</span
         >
+          {fit.shrunk ? t('devpage.shrunkShort', { width: fit.width }) : t('devpage.width', { width: DEVICE_WIDTH[mode] })}
+        </span>
       {/if}
       <div class="acts">
         <button
@@ -289,22 +292,27 @@
           aria-describedby="devtools-where-{key}"
           use:tip={`${t('devpage.devtoolsHint', { key: shortcut })}. ${devtoolsWhere}`}
           onclick={() => devtools(key)}
-          ><Icon name="code" size={14} /><span class="lbl">{t('devpage.devtools')}</span><kbd>{shortcut}</kbd></button
         >
+          <Icon name="code" size={14} /><span class="lbl">{t('devpage.devtools')}</span><kbd>{shortcut}</kbd>
+        </button>
         <span class="sr" id="devtools-where-{key}">{devtoolsWhere}</span>
         <button
           class="btn icon-only system"
           aria-label={t('devpage.system')}
           use:tip={t('devpage.system')}
-          onclick={() => app.run(openUrl(page.url))}><Icon name="ext" size={14} /></button
+          onclick={() => app.run(openUrl(page.url))}
         >
+          <Icon name="ext" size={14} />
+        </button>
         <button
           class="btn icon-only more"
           aria-label={t('devpage.more')}
           aria-haspopup="menu"
           use:tip={t('devpage.more')}
-          onclick={(e) => moreMenu(e.currentTarget)}><Icon name="more" size={14} /></button
+          onclick={(e) => moreMenu(e.currentTarget)}
         >
+          <Icon name="more" size={14} />
+        </button>
       </div>
     </div>
     {#if page.phase === 'loading' && !waiting && !stopped}<div class="load" aria-hidden="true"></div>{/if}
@@ -345,9 +353,9 @@
         <i class="dot bad"></i><b>{t('devpage.stopped')}</b>
         <p>{t('devpage.stoppedText')}</p>
         <div class="acts">
-          <button class="btn primary" disabled={!project || !agent} onclick={() => project && agent && testAgent(agent, project)}
-            >{t('devpage.relaunch')}</button
-          >
+          <button class="btn primary" disabled={!project || !agent} onclick={() => project && agent && testAgent(agent, project)}>
+            {t('devpage.relaunch')}
+          </button>
           <button class="btn" disabled={!logs} onclick={viewLogs}>{t('devpage.viewLogs')}</button>
         </div>
       </div>

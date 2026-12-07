@@ -161,11 +161,11 @@
         <fieldset>
           <legend>{t('teamBreakers.form.scope')}</legend>
           <label class="radio"><input type="radio" bind:group={scopeKind} value="team" />{t('teamBreakers.form.scopeTeam')}</label>
-          <label class="radio"
-            ><input type="radio" bind:group={scopeKind} value="project" disabled={projects.length === 0} />{t(
+          <label class="radio">
+            <input type="radio" bind:group={scopeKind} value="project" disabled={projects.length === 0} />{t(
               'teamBreakers.form.scopeProject',
-            )}</label
-          >
+            )}
+          </label>
           {#if scopeKind === 'project'}
             <select class="field select" aria-label={t('teamBreakers.form.project')} bind:value={project}>
               {#each projects as p (p.id)}

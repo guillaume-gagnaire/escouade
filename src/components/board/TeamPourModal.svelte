@@ -120,8 +120,9 @@
             class="btn ghost small"
             data-testid="team-pour-all"
             onclick={() => (chosen = allChosen ? [] : preview!.locals.map((l) => l.id))}
-            >{allChosen ? t('teamBoard.pour.none') : t('teamBoard.pour.all')}</button
           >
+            {allChosen ? t('teamBoard.pour.none') : t('teamBoard.pour.all')}
+          </button>
           <ul class="items">
             {#each preview.locals as l (l.id)}
               <li>
@@ -165,8 +166,7 @@
             </p>
           {/if}
           <ul class="items mono small">
-            {#each [...(preview.docs.state === 'pending' ? [...preview.docs.pages, ...preview.docs.decisions, ...preview.docs.documents] : []), ...(preview.docs.memory === 'pending' ? (preview.docs.memories ?? []).map((m) => `memory/${m}.md`) : [])] as f (f)}<li
-              >
+            {#each [...(preview.docs.state === 'pending' ? [...preview.docs.pages, ...preview.docs.decisions, ...preview.docs.documents] : []), ...(preview.docs.memory === 'pending' ? (preview.docs.memories ?? []).map((m) => `memory/${m}.md`) : [])] as f (f)}<li>
                 {f}
               </li>{/each}
           </ul>
@@ -192,9 +192,9 @@
       <button class="btn" onclick={close}>{t('teamBoard.pour.close')}</button>
     {:else}
       <button class="btn ghost" onclick={close}>{t('teamBoard.pour.cancel')}</button>
-      <button class="btn primary" disabled={busy || (count === 0 && docs === 0)} onclick={pour} data-testid="team-pour-submit"
-        >{busy ? t('teamBoard.pour.working') : submitLabel}</button
-      >
+      <button class="btn primary" disabled={busy || (count === 0 && docs === 0)} onclick={pour} data-testid="team-pour-submit">
+        {busy ? t('teamBoard.pour.working') : submitLabel}
+      </button>
     {/if}
   {/snippet}
 </Modal>

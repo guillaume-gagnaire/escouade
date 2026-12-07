@@ -47,8 +47,10 @@
               class:on={m.favorite}
               aria-pressed={m.favorite}
               aria-label={t(m.favorite ? 'nav.dropdown.unfavorite' : 'nav.dropdown.favorite') + ' : ' + m.label}
-              onclick={() => setFavorite(engine, m.id, !m.favorite)}><Star on={m.favorite} /></button
+              onclick={() => setFavorite(engine, m.id, !m.favorite)}
             >
+              <Star on={m.favorite} />
+            </button>
             <span class="name">{m.label}</span>
             {#if m.provider && m.favorite}<span class="provider">{m.provider}</span>{/if}
             <span class="id mono">{m.id}</span>

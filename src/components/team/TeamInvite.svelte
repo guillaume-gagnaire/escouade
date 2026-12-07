@@ -105,9 +105,9 @@
         onkeydown={(e) => arrows(e, ['member', 'admin'] as const, role, (v) => (role = v))}
       >
         {#each ['member', 'admin'] as const as r (r)}
-          <button role="radio" aria-checked={role === r} tabindex={role === r ? 0 : -1} class:on={role === r} onclick={() => (role = r)}
-            >{roleText(r)}</button
-          >
+          <button role="radio" aria-checked={role === r} tabindex={role === r ? 0 : -1} class:on={role === r} onclick={() => (role = r)}>
+            {roleText(r)}
+          </button>
         {/each}
       </div>
     </div>
@@ -126,12 +126,12 @@
           tabindex="-1"
           onkeydown={(e) => arrows(e, [true, false] as const, all, (v) => (all = v))}
         >
-          <button role="radio" aria-checked={all} tabindex={all ? 0 : -1} class:on={all} onclick={() => (all = true)}
-            >{t('team.invite.allProjects')}</button
-          >
-          <button role="radio" aria-checked={!all} tabindex={all ? -1 : 0} class:on={!all} onclick={() => (all = false)}
-            >{t('team.invite.pickProjects')}</button
-          >
+          <button role="radio" aria-checked={all} tabindex={all ? 0 : -1} class:on={all} onclick={() => (all = true)}>
+            {t('team.invite.allProjects')}
+          </button>
+          <button role="radio" aria-checked={!all} tabindex={all ? -1 : 0} class:on={!all} onclick={() => (all = false)}>
+            {t('team.invite.pickProjects')}
+          </button>
         </div>
         {#if all}
           <p class="hint">{t('team.invite.projectsAll', { count: projects.length })}</p>
@@ -148,11 +148,11 @@
                     onchange={(e) => toggle(p.id, e.currentTarget.checked)}
                   />
                   <span class="name">{p.name}</span>
-                  <span class="who"
-                    >{open
+                  <span class="who">
+                    {open
                       ? t('team.invite.openToTeam')
-                      : t('team.invite.keptTo', { count: p.access.kind === 'members' ? p.access.members.length : 0 })}</span
-                  >
+                      : t('team.invite.keptTo', { count: p.access.kind === 'members' ? p.access.members.length : 0 })}
+                  </span>
                 </label>
               </li>
             {/each}
@@ -174,9 +174,15 @@
         onkeydown={(e) => arrows(e, LIVES, hours, (v) => (hours = v))}
       >
         {#each LIVES as h (h)}
-          <button role="radio" aria-checked={hours === h} tabindex={hours === h ? 0 : -1} class:on={hours === h} onclick={() => (hours = h)}
-            >{lifeText(h)}</button
+          <button
+            role="radio"
+            aria-checked={hours === h}
+            tabindex={hours === h ? 0 : -1}
+            class:on={hours === h}
+            onclick={() => (hours = h)}
           >
+            {lifeText(h)}
+          </button>
         {/each}
       </div>
     </div>
@@ -185,9 +191,9 @@
     {#if failure}<p class="error" role="alert">{failure}</p>{/if}
     <div class="foot">
       <button class="btn ghost" onclick={onback}>{t('team.common.back')}</button>
-      <button class="btn primary" disabled={busy || !projects} onclick={make}
-        >{busy ? t('team.invite.making') : t('team.invite.make')}</button
-      >
+      <button class="btn primary" disabled={busy || !projects} onclick={make}>
+        {busy ? t('team.invite.making') : t('team.invite.make')}
+      </button>
     </div>
   </div>
 {:else}
@@ -195,9 +201,9 @@
     <p class="summary">{t('team.invite.summary', { role: roleText(role), date: fDateTime(invite.expiresAt * 1000) })}</p>
     <div class="link">
       <input class="field mono" readonly value={invite.url} aria-label={t('team.invite.link')} onfocus={(e) => e.currentTarget.select()} />
-      <button class="btn primary" onclick={copy} data-testid="team-invite-copy"
-        ><Icon name={copied ? 'check' : 'copy'} size={13} />{copied ? t('team.invite.copied') : t('team.invite.copy')}</button
-      >
+      <button class="btn primary" onclick={copy} data-testid="team-invite-copy">
+        <Icon name={copied ? 'check' : 'copy'} size={13} />{copied ? t('team.invite.copied') : t('team.invite.copy')}
+      </button>
     </div>
     <span class="paste">{t('team.invite.paste')}</span>
 

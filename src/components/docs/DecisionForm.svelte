@@ -59,42 +59,42 @@
 >
   <form id="decision-form" class="form" onsubmit={submit}>
     <p class="intro">{t('docs.decisions.form.intro')}</p>
-    <label
-      ><span>{t('docs.decisions.form.name')}</span>
+    <label>
+      <span>{t('docs.decisions.form.name')}</span>
       <!-- svelte-ignore a11y_autofocus -->
-      <input class="field input" bind:value={title} placeholder={t('docs.decisions.form.nameHint')} required autofocus /></label
-    >
-    <label
-      ><span>{t('docs.decisions.form.context')}</span><textarea
+      <input class="field input" bind:value={title} placeholder={t('docs.decisions.form.nameHint')} required autofocus />
+    </label>
+    <label>
+      <span>{t('docs.decisions.form.context')}</span><textarea
         class="field"
         rows="3"
         bind:value={context}
-        placeholder={t('docs.decisions.form.contextHint')}></textarea></label
-    >
-    <label
-      ><span>{t('docs.decisions.form.decision')}</span><textarea
+        placeholder={t('docs.decisions.form.contextHint')}></textarea>
+    </label>
+    <label>
+      <span>{t('docs.decisions.form.decision')}</span><textarea
         class="field"
         rows="3"
         bind:value={decision}
-        placeholder={t('docs.decisions.form.decisionHint')}></textarea></label
-    >
-    <label
-      ><span>{t('docs.decisions.form.consequences')}</span><textarea
+        placeholder={t('docs.decisions.form.decisionHint')}></textarea>
+    </label>
+    <label>
+      <span>{t('docs.decisions.form.consequences')}</span><textarea
         class="field"
         rows="3"
         bind:value={consequences}
-        placeholder={t('docs.decisions.form.consequencesHint')}></textarea></label
-    >
+        placeholder={t('docs.decisions.form.consequencesHint')}></textarea>
+    </label>
     {#if accepted.length}
-      <label
-        ><span>{t('docs.decisions.form.replaces')}</span>
+      <label>
+        <span>{t('docs.decisions.form.replaces')}</span>
         <select class="field input" bind:value={replacing}>
           <option value="">{t('docs.decisions.form.replacesNone')}</option>
           {#each accepted as d (decisionKey(d))}
             <option value={String(d.number)}>{decisionNo(d.number)} · {d.title}</option>
           {/each}
-        </select></label
-      >
+        </select>
+      </label>
     {/if}
   </form>
   {#snippet footer()}

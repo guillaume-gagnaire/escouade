@@ -145,13 +145,13 @@
           onchange={(e) => set(e.currentTarget.value)}
         />
       {/if}
-      <button class="btn small" disabled={playing} onclick={listen}
-        >{#if !playing}<Icon name="play" size={14} />{/if}{playing ? t('voice.speech.listening') : t('voice.speech.listen')}</button
-      >
+      <button class="btn small" disabled={playing} onclick={listen}>
+        {#if !playing}<Icon name="play" size={14} />{/if}{playing ? t('voice.speech.listening') : t('voice.speech.listen')}
+      </button>
     </div>
-    <button class="link" onclick={() => openUrl(catalog.voicesUrl).catch((e) => app.toast(String(e), 'error'))}
-      >{t('voice.speech.voicesPage')}</button
-    >
+    <button class="link" onclick={() => openUrl(catalog.voicesUrl).catch((e) => app.toast(String(e), 'error'))}>
+      {t('voice.speech.voicesPage')}
+    </button>
   </div>
 </Row>
 

@@ -76,9 +76,9 @@
     <b>{block.live ? t('conv.work.live') : t('conv.work.title')}</b>
     <span class="sum" aria-hidden="true">
       {#each parts as p, k (k)}
-        {#if k}<i>·</i>{/if}<span
-          >{p.text}{#if p.lines}{' '}<span class="add">+{block.add}</span>{' '}<span class="del">−{block.del}</span>{/if}</span
-        >
+        {#if k}<i>·</i>{/if}<span>
+          {p.text}{#if p.lines}{' '}<span class="add">+{block.add}</span>{' '}<span class="del">−{block.del}</span>{/if}
+        </span>
       {/each}
       {#if block.failed}<i>·</i><span class="del" data-testid="work-failed">{t('conv.work.failed', { count: block.failed })}</span>{/if}
       {#if toReview}<i>·</i><span class="due" data-testid="work-to-review">{t('conv.work.toReview', { count: toReview })}</span>{/if}
@@ -99,8 +99,10 @@
               data-review={f.review ?? null}
               aria-label={label}
               use:tip={label}
-              onclick={() => openDiff(f)}>{@render chip(f)}</button
+              onclick={() => openDiff(f)}
             >
+              {@render chip(f)}
+            </button>
           {:else}
             <span class="file" data-testid="work-file" data-review={f.review ?? null}>{@render chip(f)}</span>
           {/if}
@@ -114,11 +116,13 @@
 </section>
 
 {#snippet chip(f: WorkBlock['files'][number])}
-  {#if f.review}<span class="rv {f.review}" aria-hidden="true"
-      ><Icon name={f.review === 'toReview' ? 'circle' : f.review === 'reviewed' ? 'check' : 'undo'} size={12} /></span
-    >{:else}<Icon name="edit" size={12} />{/if}<span class="mono name">{f.path.split('/').pop()}</span><span class="add">+{f.add}</span
-  >{#if f.del}<span class="del">−{f.del}</span>{/if}{#if f.created}<span class="new">{t('conv.work.created')}</span
-    >{/if}{#if f.review && f.review !== 'reviewed'}<span class="rv-word {f.review}">{t(REVIEW_WORD[f.review])}</span>{/if}
+  {#if f.review}<span class="rv {f.review}" aria-hidden="true">
+      <Icon name={f.review === 'toReview' ? 'circle' : f.review === 'reviewed' ? 'check' : 'undo'} size={12} />
+    </span>{:else}<Icon name="edit" size={12} />{/if}<span class="mono name">{f.path.split('/').pop()}</span><span class="add">
+    +{f.add}
+  </span>{#if f.del}<span class="del">−{f.del}</span>{/if}{#if f.created}<span class="new">
+      {t('conv.work.created')}
+    </span>{/if}{#if f.review && f.review !== 'reviewed'}<span class="rv-word {f.review}">{t(REVIEW_WORD[f.review])}</span>{/if}
 {/snippet}
 
 <style>

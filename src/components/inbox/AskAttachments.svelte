@@ -117,15 +117,15 @@
         <span class="nm ell" use:tip={f.name}>{f.name}</span>
         <span class="mt">
           {#if f.kind === 'image' && dims[f.file]}<span>{dims[f.file]}</span><span aria-hidden="true">·</span>{/if}
-          {#if f.kind === 'pdf' && inbox.pages[`${ask.id}/${f.file}`]}<span
-              >{t('inbox.files.pages', { count: inbox.pages[`${ask.id}/${f.file}`] })}</span
-            ><span aria-hidden="true">·</span>{/if}
+          {#if f.kind === 'pdf' && inbox.pages[`${ask.id}/${f.file}`]}<span>
+              {t('inbox.files.pages', { count: inbox.pages[`${ask.id}/${f.file}`] })}
+            </span><span aria-hidden="true">·</span>{/if}
           <span>{fSize(f.size)}</span>
           {#if f.kind === 'pdf'}
             <span aria-hidden="true">·</span>
-            <button class="a" aria-pressed={reading === f.file} onclick={() => ((reading = f.file), looked(f))} data-testid="ask-pdf-read"
-              >{t('inbox.files.read')}</button
-            >
+            <button class="a" aria-pressed={reading === f.file} onclick={() => ((reading = f.file), looked(f))} data-testid="ask-pdf-read">
+              {t('inbox.files.read')}
+            </button>
           {:else if f.kind === 'markdown' || f.kind === 'image' || browser}
             <!-- Drawn in place: nothing to open. In the browser, nothing opens: it downloads (below). -->
           {:else if runs(f)}
@@ -136,8 +136,9 @@
             <button class="a" onclick={() => open(f, false)} data-testid="ask-open">{t('inbox.files.open')}</button>
           {/if}
           <span aria-hidden="true">·</span>
-          {#if browser}<button class="a" onclick={() => download(f)} data-testid="ask-download">{t('browser.files.download')}</button
-            >{:else}<button class="a" onclick={() => saveAs(f)} data-testid="ask-save">{t('inbox.files.saveAs')}</button>{/if}
+          {#if browser}<button class="a" onclick={() => download(f)} data-testid="ask-download">
+              {t('browser.files.download')}
+            </button>{:else}<button class="a" onclick={() => saveAs(f)} data-testid="ask-save">{t('inbox.files.saveAs')}</button>{/if}
         </span>
       </li>
     {/each}

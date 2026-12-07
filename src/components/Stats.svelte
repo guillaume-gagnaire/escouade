@@ -248,34 +248,31 @@
           <div class="kpi">
             <span class="lb">{t('stats.kpi.tokens')}</span>
             <span class="vl">{@render figure(fTok(view.tokens))}</span>
-            <span class="kd"
-              >{#if k.delta !== null}<Rich k="stats.kpi.spanDelta" span={k.span}
-                  >{#snippet delta()}<span class="up">{signed(k?.delta ?? 0)}</span>{/snippet}</Rich
-                >{:else}{k.span}{/if}</span
-            >
+            <span class="kd">
+              {#if k.delta !== null}<Rich k="stats.kpi.spanDelta" span={k.span}>
+                  {#snippet delta()}<span class="up">{signed(k?.delta ?? 0)}</span>{/snippet}
+                </Rich>{:else}{k.span}{/if}
+            </span>
           </div>
           <div class="kpi">
             <span class="lb">{t('stats.kpi.totalCost')}</span>
-            <span class="vl" use:tip={costHint(costKind)}
-              >{@render figure(money(view.cost))}{#if costKind === 'estimated'}<span class="est">{t('stats.cost.estimated')}</span
-                >{/if}</span
-            >
-            <span class="kd"
-              >{costKind === 'none'
+            <span class="vl" use:tip={costHint(costKind)}>
+              {@render figure(money(view.cost))}{#if costKind === 'estimated'}<span class="est">{t('stats.cost.estimated')}</span>{/if}
+            </span>
+            <span class="kd">
+              {costKind === 'none'
                 ? '—'
                 : view.firstTs
                   ? t('stats.kpi.costSince', { amount: money(view.costAll), date: fDateShort(view.firstTs, app.now) })
-                  : t('stats.kpi.costAllTime', { amount: money(view.costAll) })}</span
-            >
+                  : t('stats.kpi.costAllTime', { amount: money(view.costAll) })}
+            </span>
           </div>
           <div class="kpi">
             <span class="lb">{t('stats.kpi.costPerPrompt')}</span>
             <span class="vl">{@render figure(k.costPerPrompt !== null ? money(k.costPerPrompt) : '—')}</span>
-            <span class="kd"
-              >{k.tokensPerPrompt !== null
-                ? t('stats.kpi.tokensPerPrompt', { tokens: fTok(k.tokensPerPrompt) })
-                : t('stats.kpi.noPrompt')}</span
-            >
+            <span class="kd">
+              {k.tokensPerPrompt !== null ? t('stats.kpi.tokensPerPrompt', { tokens: fTok(k.tokensPerPrompt) }) : t('stats.kpi.noPrompt')}
+            </span>
           </div>
           <div class="kpi">
             <span class="lb">{t('stats.kpi.prompts')}</span>
@@ -406,9 +403,9 @@
                     <tr class:on={e.engine === engineFilter} aria-current={e.engine === engineFilter ? 'true' : undefined}>
                       <td class="ttl"><EngineMark engine={e.engine as EngineId} always full /></td>
                       <td class="r">{fTok(e.tokens)}</td>
-                      <td class="r" use:tip={costHint(kind)}
-                        >{fCost(e.cost, kind)}{#if kind === 'estimated'}<span class="est">{t('stats.cost.estimated')}</span>{/if}</td
-                      >
+                      <td class="r" use:tip={costHint(kind)}>
+                        {fCost(e.cost, kind)}{#if kind === 'estimated'}<span class="est">{t('stats.cost.estimated')}</span>{/if}
+                      </td>
                       <td class="r">{fInt(e.turns)}</td>
                       <td class="r">{fInt(e.agents)}</td>
                     </tr>
@@ -481,9 +478,9 @@
             </table>
             {#if view.byAgent.length > ROWS}
               <div class="more">
-                <button class="btn ghost" aria-expanded={allAgents} onclick={() => (allAgents = !allAgents)}
-                  >{allAgents ? t('stats.showLess') : t('stats.showAll')}</button
-                >
+                <button class="btn ghost" aria-expanded={allAgents} onclick={() => (allAgents = !allAgents)}>
+                  {allAgents ? t('stats.showLess') : t('stats.showAll')}
+                </button>
                 {#if !allAgents}<span class="none">{t('stats.shownOf', { shown: ROWS, total: fInt(view.byAgent.length) })}</span>{/if}
               </div>
             {/if}
@@ -517,9 +514,9 @@
             </table>
             {#if view.byTicket.length > ROWS}
               <div class="more">
-                <button class="btn ghost" aria-expanded={allTickets} onclick={() => (allTickets = !allTickets)}
-                  >{allTickets ? t('stats.showLess') : t('stats.showAll')}</button
-                >
+                <button class="btn ghost" aria-expanded={allTickets} onclick={() => (allTickets = !allTickets)}>
+                  {allTickets ? t('stats.showLess') : t('stats.showAll')}
+                </button>
                 {#if !allTickets}<span class="none">{t('stats.shownOf', { shown: ROWS, total: fInt(view.byTicket.length) })}</span>{/if}
               </div>
             {/if}

@@ -88,9 +88,9 @@
     <h3 id={titleId}>{title}</h3>
     {#if checks.length}<span class="sum" class:bad={reallyFailed(checks)}>{ciSummary(checks)}</span>{/if}
     {#if canRerun && hasFailed(checks)}
-      <button class="btn rerun" disabled={rerunning} use:tip={rerunHint} onclick={rerun}
-        ><Icon name="restart" size={13} />{rerunning ? rerunningLabel : rerunLabel}</button
-      >
+      <button class="btn rerun" disabled={rerunning} use:tip={rerunHint} onclick={rerun}>
+        <Icon name="restart" size={13} />{rerunning ? rerunningLabel : rerunLabel}
+      </button>
     {/if}
   </div>
   {#if !checks.length}
@@ -108,8 +108,10 @@
               class="cn as-btn"
               aria-expanded={openLog === c.job}
               use:tip={{ text: t('prs.view.ci.logShow'), aria: false }}
-              onclick={() => toggleLog(c)}>{c.name}</button
+              onclick={() => toggleLog(c)}
             >
+              {c.name}
+            </button>
           {:else}
             <span class="cn">{c.name}</span>
           {/if}
@@ -122,8 +124,10 @@
               class="icon-btn send"
               aria-label={`${c.name} · ${t('board.ci.send')}`}
               use:tip={{ text: t('board.ci.sendHint'), aria: false }}
-              onclick={(e) => send(c, e.currentTarget as HTMLElement)}><Icon name="agents" size={12} /></button
+              onclick={(e) => send(c, e.currentTarget as HTMLElement)}
             >
+              <Icon name="agents" size={12} />
+            </button>
           {/if}
           {#if onRerunOne && phase === 'failure' && c.job}
             {@const one = onRerunOne}
@@ -131,8 +135,10 @@
               class="icon-btn rerun-one"
               aria-label={t('prs.view.ci.rerunOne', { name: c.name })}
               use:tip={{ text: t('prs.view.ci.rerunOne', { name: c.name }), aria: false }}
-              onclick={() => one(c)}><Icon name="restart" size={12} /></button
+              onclick={() => one(c)}
             >
+              <Icon name="restart" size={12} />
+            </button>
           {/if}
           {#if c.url}
             {@const url = c.url}
@@ -140,8 +146,10 @@
               class="icon-btn ext"
               aria-label={`${c.name} · ${onHost}`}
               use:tip={{ text: onHost, aria: false }}
-              onclick={() => openOutside(url)}><Icon name="ext" size={12} /></button
+              onclick={() => openOutside(url)}
             >
+              <Icon name="ext" size={12} />
+            </button>
           {/if}
         </li>
         {#if withLog && openLog === c.job}
@@ -158,8 +166,10 @@
                   onclick={() => {
                     openLog = null;
                     return toggleLog(c);
-                  }}>{t('prs.view.retry')}</button
+                  }}
                 >
+                  {t('prs.view.retry')}
+                </button>
               </div>
             {:else if log.data?.trim()}
               <span class="log-h">{t('prs.view.ci.logTail')}</span>

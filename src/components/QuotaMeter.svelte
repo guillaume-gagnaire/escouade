@@ -78,9 +78,9 @@
 
 {#snippet projection()}
   {#if shownProjection && projected !== null}
-    <span class="p {level}"
-      ><span class="sr">{t('accounts.quota.projectedSr')}</span>{t('accounts.quota.projected', { pct: fProjection(projected) })}</span
-    >
+    <span class="p {level}">
+      <span class="sr">{t('accounts.quota.projectedSr')}</span>{t('accounts.quota.projected', { pct: fProjection(projected) })}
+    </span>
   {/if}
 {/snippet}
 

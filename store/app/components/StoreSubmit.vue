@@ -188,8 +188,7 @@ useHead(() => ({
   <div v-else class="wrap submit-layout">
     <ol class="stepper">
       <li v-for="(s, n) in text.steps" :key="s" :class="{ done: n < step, on: n === step }">
-        <span class="d">{{ n + 1 }}</span
-        ><span
+        <span class="d">{{ n + 1 }}</span><span
           >{{ s }}<small>{{ stepNote(n) }}</small></span
         >
       </li>

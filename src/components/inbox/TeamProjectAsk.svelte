@@ -84,9 +84,9 @@
       </label>
     {/each}
     <div class="acts">
-      <button class="btn small primary" disabled={busy} onclick={restrict} data-gesture="restrictSend"
-        >{t('inboxViews.teamProject.restrictSend')}</button
-      >
+      <button class="btn small primary" disabled={busy} onclick={restrict} data-gesture="restrictSend">
+        {t('inboxViews.teamProject.restrictSend')}
+      </button>
       <button class="btn small ghost" onclick={oncancel}>{t('common.cancel')}</button>
     </div>
   </fieldset>
@@ -99,8 +99,10 @@
         class="btn small"
         disabled={busy}
         onclick={() => onsend({ act: 'decline', reason: reason.trim() || null })}
-        data-gesture="declineSend">{t('inboxViews.act.decline')}</button
+        data-gesture="declineSend"
       >
+        {t('inboxViews.act.decline')}
+      </button>
       <button class="btn small ghost" onclick={oncancel}>{t('common.cancel')}</button>
     </div>
   </div>

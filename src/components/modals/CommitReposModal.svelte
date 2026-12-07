@@ -109,9 +109,9 @@
       {#if d}
         <section class="rmsg" aria-label={repoLabel(g.repo)}>
           <div class="rhead">
-            <span class="rn">{repoLabel(g.repo)}</span><span>{t('repos.commit.files', { count: g.files.length })}</span><span class="add"
-              >+{g.add}</span
-            ><span class="del">−{g.del}</span>
+            <span class="rn">{repoLabel(g.repo)}</span><span>{t('repos.commit.files', { count: g.files.length })}</span><span class="add">
+              +{g.add}
+            </span><span class="del">−{g.del}</span>
             {#if d.proposing}<span class="state">{t('repos.commit.proposing')}</span>{/if}
             {#if d.done}<span class="state ok"><Icon name="check" size={12} />{d.done}</span>{/if}
           </div>
@@ -138,11 +138,9 @@
   {/if}
   {#snippet footer()}
     <button class="btn" disabled={committing} onclick={close}>{t('common.cancel')}</button>
-    <button class="btn primary" disabled={!ready || committing} onclick={commit}
-      ><Icon name="check" size={14} />{committing
-        ? t('git.commit.committing')
-        : t('repos.commit.confirm', { count: pending.length })}</button
-    >
+    <button class="btn primary" disabled={!ready || committing} onclick={commit}>
+      <Icon name="check" size={14} />{committing ? t('git.commit.committing') : t('repos.commit.confirm', { count: pending.length })}
+    </button>
   {/snippet}
 </Modal>
 

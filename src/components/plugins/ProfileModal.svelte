@@ -166,9 +166,9 @@
       bind:this={pickers[f.key]}
       onchange={(e) => imported(f, e.currentTarget)}
     />
-    <button class="btn sm" type="button" onclick={() => pickers[f.key]?.click()}
-      ><Icon name="import" size={13} />{replace ? t('plugins.profiles.replaceFile') : t('plugins.settings.import')}</button
-    >
+    <button class="btn sm" type="button" onclick={() => pickers[f.key]?.click()}>
+      <Icon name="import" size={13} />{replace ? t('plugins.profiles.replaceFile') : t('plugins.settings.import')}
+    </button>
   {/if}
 {/snippet}
 
@@ -182,9 +182,9 @@
         <div class="row" class:top={f.multiline}>
           <div class="lab">
             <b>{label}</b>
-            {#if f.description}<span>{textOf(f.description, lang)}</span>{:else if f.key === kind.nameField}<span
-                >{t('plugins.profiles.nameDesc')}</span
-              >{/if}
+            {#if f.description}<span>{textOf(f.description, lang)}</span>{:else if f.key === kind.nameField}<span>
+                {t('plugins.profiles.nameDesc')}
+              </span>{/if}
           </div>
           {#if f.type === 'boolean'}
             <button
@@ -224,15 +224,12 @@
               <b>{label}</b>
               {#if f.description}<span>{textOf(f.description, lang)}</span>{/if}
               {#if shown}
-                <span class="kept ok"
-                  >{k.size
-                    ? keptLabel(k.size, k.inFile)
-                    : k.inFile
-                      ? t('plugins.profiles.secretInFile')
-                      : t('plugins.profiles.secretKept')}</span
-                >
-              {:else if !f.multiline}<span>{typed[f.key] ? t('plugins.profiles.secretTyped') : t('plugins.profiles.secretUnset')}</span
-                >{/if}
+                <span class="kept ok">
+                  {k.size ? keptLabel(k.size, k.inFile) : k.inFile ? t('plugins.profiles.secretInFile') : t('plugins.profiles.secretKept')}
+                </span>
+              {:else if !f.multiline}<span>
+                  {typed[f.key] ? t('plugins.profiles.secretTyped') : t('plugins.profiles.secretUnset')}
+                </span>{/if}
             </div>
             {#if shown}
               <div class="ctl">
@@ -240,8 +237,10 @@
                 {#if imports(f)}{@render picker(f, true)}{:else}<button
                     class="btn sm"
                     type="button"
-                    onclick={() => (replacing[f.key] = true)}>{t('plugins.profiles.replace')}</button
-                  >{/if}
+                    onclick={() => (replacing[f.key] = true)}
+                  >
+                    {t('plugins.profiles.replace')}
+                  </button>{/if}
               </div>
             {:else if f.multiline}
               <div class="ctl">{@render picker(f, false)}</div>
@@ -265,19 +264,17 @@
   </div>
   {#snippet footer()}
     {#if asking && id}
-      <span class="ask" role="alert"
-        >{t('plugins.profiles.deleteAsk', { name: name || id })}{#if projects.length}
-          {' '}{t('plugins.profiles.deleteUsed', { count: projects.length, projects: fList(projects) })}{/if}</span
-      >
+      <span class="ask" role="alert">
+        {t('plugins.profiles.deleteAsk', { name: name || id })}{#if projects.length}
+          {' '}{t('plugins.profiles.deleteUsed', { count: projects.length, projects: fList(projects) })}{/if}
+      </span>
       <button class="btn" type="button" onclick={() => (asking = false)}>{t('plugins.profiles.cancel')}</button>
       <button class="btn danger" type="button" disabled={busy} onclick={remove}>{t('plugins.profiles.deleteYes')}</button>
     {:else}
       {#if id}<button class="btn ghost del" type="button" onclick={() => (asking = true)}>{t('plugins.profiles.delete')}</button>{/if}
-      <span class="used"
-        >{#if id}{projects.length
-            ? t('plugins.profiles.usedBy', { projects: fList(projects) })
-            : t('plugins.profiles.usedByNone')}{/if}</span
-      >
+      <span class="used">
+        {#if id}{projects.length ? t('plugins.profiles.usedBy', { projects: fList(projects) }) : t('plugins.profiles.usedByNone')}{/if}
+      </span>
       <button class="btn" type="button" onclick={onclose}>{t('plugins.profiles.cancel')}</button>
       <button class="btn primary" type="button" disabled={busy || !name} onclick={save}>{t('plugins.profiles.save')}</button>
     {/if}

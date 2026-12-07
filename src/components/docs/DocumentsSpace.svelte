@@ -233,12 +233,12 @@
       </nav>{:else}<span>{t('docs.documents.count', { count: files.length })}</span>{/if}
   {/snippet}
   {#snippet actions()}
-    <button class="btn" class:on={searching} aria-pressed={searching} onclick={() => ((searching = !searching), search(''))}
-      ><Icon name="search" size={14} />{t('docs.documents.search')}</button
-    >
-    <button class="btn" onclick={() => ((creating = !creating), (newError = ''))}
-      ><Icon name="folder" size={14} />{t('docs.documents.newFolder')}</button
-    >
+    <button class="btn" class:on={searching} aria-pressed={searching} onclick={() => ((searching = !searching), search(''))}>
+      <Icon name="search" size={14} />{t('docs.documents.search')}
+    </button>
+    <button class="btn" onclick={() => ((creating = !creating), (newError = ''))}>
+      <Icon name="folder" size={14} />{t('docs.documents.newFolder')}
+    </button>
     <button class="btn primary" onclick={() => input?.click()}><Icon name="plus" size={14} />{t('docs.documents.drop')}</button>
     <input bind:this={input} type="file" multiple hidden onchange={onPick} data-documents-input />
   {/snippet}
@@ -246,14 +246,14 @@
 
 {#if creating}
   <form class="new" onsubmit={createFolder} aria-label={t('docs.documents.newFolder')}>
-    <label
-      ><span>{t('docs.documents.folderName')}</span><input
+    <label>
+      <span>{t('docs.documents.folderName')}</span><input
         class="field input"
         bind:value={newName}
         placeholder={t('docs.documents.folderHint')}
         required
-      /></label
-    >
+      />
+    </label>
     <button class="btn primary" type="submit">{t('docs.documents.create')}</button>
     <button class="btn ghost" type="button" onclick={() => (creating = false)}>{t('docs.page.cancel')}</button>
     {#if newError}<p class="error" role="alert">{newError}</p>{/if}
@@ -303,8 +303,10 @@
               <button
                 class="caret"
                 aria-label={t(open[f.path] ? 'docs.spec.fold' : 'docs.spec.unfold', { name: f.name })}
-                onclick={() => toggle(f.path)}><Icon name={open[f.path] ? 'down' : 'right'} size={11} /></button
+                onclick={() => toggle(f.path)}
               >
+                <Icon name={open[f.path] ? 'down' : 'right'} size={11} />
+              </button>
             {:else}
               <span class="caret" aria-hidden="true"></span>
             {/if}
@@ -360,9 +362,9 @@
             {:else}
               <span class="what">{t('docs.documents.failed', { name: n.name, error: n.error ?? '' })}</span>
             {/if}
-            <button class="x" aria-label={t('docs.documents.dismiss')} onclick={() => (notices = notices.filter((x) => x.id !== n.id))}
-              ><Icon name="close" size={12} /></button
-            >
+            <button class="x" aria-label={t('docs.documents.dismiss')} onclick={() => (notices = notices.filter((x) => x.id !== n.id))}>
+              <Icon name="close" size={12} />
+            </button>
           </li>
         {/each}
       </ul>
@@ -376,11 +378,11 @@
           {#each hits as h (h.path)}
             <li>
               <button class="hit" data-hit={h.path} onclick={() => show(h)}>
-                <span class="h-head"
-                  ><span class="badge">{fileBadge(h)}</span><b>{fileTitle(h.name)}</b><span class="muted"
-                    >{h.folder.replaceAll('/', ' › ')}</span
-                  ></span
-                >
+                <span class="h-head">
+                  <span class="badge">{fileBadge(h)}</span><b>{fileTitle(h.name)}</b><span class="muted">
+                    {h.folder.replaceAll('/', ' › ')}
+                  </span>
+                </span>
                 <span class="excerpt">{h.excerpt}</span>
               </button>
             </li>
@@ -405,13 +407,13 @@
               >
                 <span class="ic" class:img={f.kind === 'image'}>{fileBadge(f)}</span>
                 <span class="nm" use:tip={f.name}>{fileTitle(f.name)}</span>
-                <span class="mt"
-                  >{t('docs.documents.meta', {
+                <span class="mt">
+                  {t('docs.documents.meta', {
                     who: f.author,
                     size: fSize(f.size),
                     when: fAgo(f.modified / 1000, app.now),
-                  })}{#if folder !== f.folder && f.folder}<span class="in">{` · ${f.folder.replaceAll('/', ' › ')}`}</span>{/if}</span
-                >
+                  })}{#if folder !== f.folder && f.folder}<span class="in">{` · ${f.folder.replaceAll('/', ' › ')}`}</span>{/if}
+                </span>
                 <span class="read s-{st}" data-read={st}>{readLine(f)}</span>
               </button>
             </li>
@@ -429,9 +431,9 @@
       {:else if !files.length}
         <p class="muted">{t('docs.documents.empty')}</p>
       {/if}
-      <button class="drop" class:dragging onclick={() => input?.click()} data-dropzone
-        >{folder ? t('docs.documents.dropHere', { folder: here?.name ?? folder }) : t('docs.documents.dropAuto')}</button
-      >
+      <button class="drop" class:dragging onclick={() => input?.click()} data-dropzone>
+        {folder ? t('docs.documents.dropHere', { folder: here?.name ?? folder }) : t('docs.documents.dropAuto')}
+      </button>
     {/if}
   </div>
 </div>

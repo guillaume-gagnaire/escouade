@@ -88,9 +88,9 @@
     </p>
   {:else if problem.kind === 'hostKey'}
     <p>
-      {#if problem.changed}{t('servers.problem.hostKey.changedText')}{:else}<Rich k="servers.problem.hostKey.text"
-          >{#snippet command()}<code class="inline">{sshTo(host)}</code>{/snippet}</Rich
-        >{/if}
+      {#if problem.changed}{t('servers.problem.hostKey.changedText')}{:else}<Rich k="servers.problem.hostKey.text">
+          {#snippet command()}<code class="inline">{sshTo(host)}</code>{/snippet}
+        </Rich>{/if}
       {t('servers.problem.unchanged')}
     </p>
   {:else if problem.kind === 'noEscouade'}

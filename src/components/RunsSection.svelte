@@ -111,22 +111,28 @@
           class="icon-btn"
           use:tip={{ text: t('runs.action.restart'), aria: false }}
           aria-label={t('runs.action.restart')}
-          onclick={(e) => act(e, () => restartLaunch(project, c))}><Icon name="restart" size={14} /></button
+          onclick={(e) => act(e, () => restartLaunch(project, c))}
         >
+          <Icon name="restart" size={14} />
+        </button>
         <button
           class="icon-btn"
           use:tip={{ text: t('common.stop'), aria: false }}
           aria-label={t('common.stop')}
-          onclick={(e) => act(e, () => stopLaunch(c.id))}><Icon name="stop" size={14} /></button
+          onclick={(e) => act(e, () => stopLaunch(c.id))}
         >
+          <Icon name="stop" size={14} />
+        </button>
       {:else}
         <button
           class="icon-btn"
           use:tip={{ text: t('runs.action.run'), aria: false }}
           aria-label={t('runs.action.run')}
           aria-haspopup={project.runCommands.some((x) => x.id === c.id) && worktreeAgents.length ? 'menu' : undefined}
-          onclick={(e) => run(e, c)}><Icon name="play" size={14} /></button
+          onclick={(e) => run(e, c)}
         >
+          <Icon name="play" size={14} />
+        </button>
       {/if}
     </span>
   </div>
@@ -149,8 +155,10 @@
         class="icon-btn"
         use:tip={{ text: t('runs.section.configure'), aria: false }}
         aria-label={t('runs.section.configure')}
-        onclick={configure}><Icon name="sliders" size={14} /></button
+        onclick={configure}
       >
+        <Icon name="sliders" size={14} />
+      </button>
     </span>
   </div>
   <div class="rows">

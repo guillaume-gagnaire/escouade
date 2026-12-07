@@ -64,9 +64,9 @@
       />
       <select class="field" aria-label={t('settings.fields.shell')} bind:value={s.shell}>
         {#each app.shells as sh (sh.id)}<option value={sh.id}>{sh.label}</option>{/each}
-        {#if !app.shells.some((sh) => sh.id === s.shell)}<option value={s.shell}
-            >{t('settings.fields.shellNotFound', { name: s.shell || t('settings.fields.shell') })}</option
-          >{/if}
+        {#if !app.shells.some((sh) => sh.id === s.shell)}<option value={s.shell}>
+            {t('settings.fields.shellNotFound', { name: s.shell || t('settings.fields.shell') })}
+          </option>{/if}
       </select>
       <span class="acts">
         <button
@@ -75,31 +75,37 @@
           aria-label={t('settings.steps.upN', { n: i + 1 })}
           aria-keyshortcuts="Alt+ArrowUp"
           disabled={i === 0}
-          onclick={() => move(i, -1)}><Icon name="up" size={14} /></button
+          onclick={() => move(i, -1)}
         >
+          <Icon name="up" size={14} />
+        </button>
         <button
           class="icon-btn down"
           use:tip={t('settings.steps.down', { keys: t('settings.steps.downKeys', { alt: ALT }) })}
           aria-label={t('settings.steps.downN', { n: i + 1 })}
           aria-keyshortcuts="Alt+ArrowDown"
           disabled={i === steps.length - 1}
-          onclick={() => move(i, 1)}><Icon name="up" size={14} /></button
+          onclick={() => move(i, 1)}
         >
+          <Icon name="up" size={14} />
+        </button>
         <button
           class="icon-btn del"
           use:tip={t('common.delete')}
           aria-label={t('settings.steps.deleteN', { n: i + 1 })}
-          onclick={() => steps.splice(i, 1)}><Icon name="trash" size={14} /></button
+          onclick={() => steps.splice(i, 1)}
         >
+          <Icon name="trash" size={14} />
+        </button>
       </span>
     </div>
   {:else}
     <p class="empty">{t('settings.project.noCommands')}</p>
   {/each}
   <div>
-    <button class="add-line" aria-label={t(`settings.steps.${kind}.add`)} onclick={onadd}
-      ><Icon name="plus" size={14} />{t(`settings.steps.${kind}.add`)}</button
-    >
+    <button class="add-line" aria-label={t(`settings.steps.${kind}.add`)} onclick={onadd}>
+      <Icon name="plus" size={14} />{t(`settings.steps.${kind}.add`)}
+    </button>
   </div>
 </div>
 

@@ -103,9 +103,9 @@
     <span class="hint">{alt ? alt.hint : t('prs.page.threads.publishedAs', { host })}</span>
     {#if onCancel}<button type="button" class="btn" onclick={onCancel}>{t('prs.page.threads.cancel')}</button>{/if}
     {#if alt}
-      <button type="submit" class="btn" class:primary={!alt.first} disabled={empty || busy}
-        >{busy ? t('prs.page.threads.sending') : submit}</button
-      >
+      <button type="submit" class="btn" class:primary={!alt.first} disabled={empty || busy}>
+        {busy ? t('prs.page.threads.sending') : submit}
+      </button>
       <button type="button" class="btn" class:primary={alt.first} disabled={empty || busy} onclick={goAlt}>{alt.label}</button>
     {:else}
       <button type="submit" class="btn primary" disabled={empty || busy}>{busy ? t('prs.page.threads.sending') : submit}</button>

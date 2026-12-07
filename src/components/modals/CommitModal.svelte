@@ -154,13 +154,13 @@
     {#if refused}<p class="error" role="alert">{refused}</p>{/if}
   </div>
   {#snippet footer()}
-    <button class="btn regen" disabled={proposing || committing || !paths.length} onclick={propose}
-      ><Icon name="sparkle" size={14} />{t('git.commit.regenerate')}</button
-    >
+    <button class="btn regen" disabled={proposing || committing || !paths.length} onclick={propose}>
+      <Icon name="sparkle" size={14} />{t('git.commit.regenerate')}
+    </button>
     <button class="btn" disabled={committing} onclick={close}>{t('common.cancel')}</button>
-    <button class="btn primary" disabled={!message.trim() || committing || !paths.length} onclick={commit}
-      ><Icon name="check" size={14} />{committing ? t('git.commit.committing') : t('git.commit.commit')}</button
-    >
+    <button class="btn primary" disabled={!message.trim() || committing || !paths.length} onclick={commit}>
+      <Icon name="check" size={14} />{committing ? t('git.commit.committing') : t('git.commit.commit')}
+    </button>
   {/snippet}
 </Modal>
 

@@ -128,9 +128,9 @@
 >
   <header class="mh">
     <h2>{t('prs.page.mine.title', { word, number })}</h2>
-    <button class="icon-btn" aria-label={t('prs.page.mine.close')} use:tip={t('prs.page.mine.close')} onclick={onClose}
-      ><Icon name="close" size={13} /></button
-    >
+    <button class="icon-btn" aria-label={t('prs.page.mine.close')} use:tip={t('prs.page.mine.close')} onclick={onClose}>
+      <Icon name="close" size={13} />
+    </button>
   </header>
 
   <div class="sec">
@@ -186,10 +186,9 @@
           disabled={!o.offered || busy}
           onchange={() => (verdict = o.verdict)}
         />
-        <span class="v"
-          ><b>{t(`prs.page.mine.verdicts.${o.verdict}`)}</b><small>{o.why ?? t(`prs.page.mine.verdictHints.${o.verdict}`, { word })}</small
-          ></span
-        >
+        <span class="v">
+          <b>{t(`prs.page.mine.verdicts.${o.verdict}`)}</b><small>{o.why ?? t(`prs.page.mine.verdictHints.${o.verdict}`, { word })}</small>
+        </span>
       </label>
     {/each}
     {#if own}<p class="hint" role="note"><Icon name="info" size={12} />{t('prs.page.mine.own', { host, word })}</p>{/if}
@@ -224,9 +223,9 @@
     {/if}
     <span class="sp"></span>
     <button class="btn small" disabled={busy} onclick={onClose}>{t('prs.page.mine.close')}</button>
-    <button class="btn small primary" disabled={busy || !!block} use:tip={t('prs.page.mine.publishedAs', { host })} onclick={publish}
-      ><Icon name="push" size={12} />{busy ? t('prs.page.mine.publishing') : t('prs.page.mine.publish', { host })}</button
-    >
+    <button class="btn small primary" disabled={busy || !!block} use:tip={t('prs.page.mine.publishedAs', { host })} onclick={publish}>
+      <Icon name="push" size={12} />{busy ? t('prs.page.mine.publishing') : t('prs.page.mine.publish', { host })}
+    </button>
   </footer>
 </div>
 

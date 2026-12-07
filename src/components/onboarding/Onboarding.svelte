@@ -222,17 +222,19 @@
         <button class="btn ghost" onclick={back}><Icon name="left" size={13} />{t('onboarding.back')}</button>
       {/if}
       {#if at && primary}
-        <span class="keys" aria-hidden="true"
-          ><kbd>↑</kbd><kbd>↓</kbd> {t('onboarding.choose')} · <kbd>{t('onboarding.enter')}</kbd> {t('onboarding.confirm')}</span
-        >
+        <span class="keys" aria-hidden="true">
+          <kbd>↑</kbd><kbd>↓</kbd>
+          {t('onboarding.choose')} · <kbd>{t('onboarding.enter')}</kbd>
+          {t('onboarding.confirm')}
+        </span>
       {/if}
       <span class="sp"></span>
       {#if at}
         <button class="btn ghost" disabled={busy} onclick={later}>{primary?.later ?? t('onboarding.later')}</button>
         {#if primary}
-          <button class="btn primary lg" disabled={busy || primary.disabled} onclick={go}
-            >{primary.label}<Icon name="right" size={13} /></button
-          >
+          <button class="btn primary lg" disabled={busy || primary.disabled} onclick={go}>
+            {primary.label}<Icon name="right" size={13} />
+          </button>
         {/if}
       {:else}
         <button class="btn ghost" onclick={toMap}>{t('onboarding.end.discover')}</button>

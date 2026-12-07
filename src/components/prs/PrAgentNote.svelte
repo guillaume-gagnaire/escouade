@@ -104,12 +104,12 @@
 </script>
 
 {#snippet sev()}
-  <span class="sev {note.severity}" aria-label={t('prs.review.severityOf', { severity })}
-    ><Icon
+  <span class="sev {note.severity}" aria-label={t('prs.review.severityOf', { severity })}>
+    <Icon
       name={note.severity === 'security' ? 'shield' : note.severity === 'bug' ? 'info' : note.severity === 'spec' ? 'page' : 'circle'}
       size={11}
-    />{severity}</span
-  >
+    />{severity}
+  </span>
 {/snippet}
 
 {#if folded}
@@ -140,16 +140,16 @@
         <span class="tag" use:tip={t('prs.review.tagHint', { host })}>{t('prs.review.tag')}</span>
         {@render sev()}
         {#if showPlace}<span class="mono place">{place}</span>{/if}
-        {#if note.stale}<span class="flag">{t('prs.review.staleTag')}</span>{:else if note.outside}<span class="flag"
-            >{t('prs.review.outsideTag')}</span
-          >{/if}
+        {#if note.stale}<span class="flag">{t('prs.review.staleTag')}</span>{:else if note.outside}<span class="flag">
+            {t('prs.review.outsideTag')}
+          </span>{/if}
         {#if note.choice === 'kept'}<span class="flag kept"><Icon name="check" size={11} />{t('prs.review.kept')}</span>{/if}
         {#if note.choice === 'dropped'}<span class="flag">{t('prs.review.dropped')}</span>{/if}
         {#if edited(note)}<span class="flag">{t('prs.review.edited')}</span>{/if}
         {#if note.choice === 'dropped'}
-          <button class="icon-btn fold" aria-label={t('prs.page.threads.fold')} aria-expanded="true" onclick={() => (unfolded = false)}
-            ><Icon name="up" size={12} /></button
-          >
+          <button class="icon-btn fold" aria-label={t('prs.page.threads.fold')} aria-expanded="true" onclick={() => (unfolded = false)}>
+            <Icon name="up" size={12} />
+          </button>
         {/if}
       </div>
       <div class="bd third"><Markdown text={note.body} /></div>
@@ -180,9 +180,9 @@
           {#if note.suggestion !== undefined}{' '}{t('prs.review.withSuggestion')}{/if}
         </p>
         <div class="acts">
-          <button class="btn small primary" disabled={busy || !text.trim()} onclick={send}
-            ><Icon name="push" size={12} />{busy ? t('prs.review.publishing') : t('prs.review.publishOn', { host })}</button
-          >
+          <button class="btn small primary" disabled={busy || !text.trim()} onclick={send}>
+            <Icon name="push" size={12} />{busy ? t('prs.review.publishing') : t('prs.review.publishOn', { host })}
+          </button>
           {#if text !== note.proposed}
             <button class="btn small" disabled={busy} onclick={() => (text = note.proposed)}>{t('prs.review.backToAgent')}</button>
           {/if}
@@ -191,22 +191,22 @@
       </div>
     {:else}
       <footer class="acts">
-        <button class="btn small" disabled={busy} use:tip={t('prs.review.publishHint', { host })} onclick={openPublish}
-          ><Icon name="push" size={12} />{t('prs.review.publish')}</button
-        >
+        <button class="btn small" disabled={busy} use:tip={t('prs.review.publishHint', { host })} onclick={openPublish}>
+          <Icon name="push" size={12} />{t('prs.review.publish')}
+        </button>
         {#if note.choice === 'kept'}
           <button class="btn small" disabled={busy} onclick={() => choose('open')}>{t('prs.review.unkeep')}</button>
         {:else if note.choice === 'open'}
-          <button class="btn small" disabled={busy} use:tip={t('prs.review.keepHint')} onclick={() => choose('kept')}
-            >{t('prs.review.keep')}</button
-          >
+          <button class="btn small" disabled={busy} use:tip={t('prs.review.keepHint')} onclick={() => choose('kept')}>
+            {t('prs.review.keep')}
+          </button>
         {/if}
         {#if note.choice === 'dropped'}
           <button class="btn small" disabled={busy} onclick={() => choose('open')}>{t('prs.review.takeBack')}</button>
         {:else}
-          <button class="btn small" disabled={busy} use:tip={t('prs.review.dropHint')} onclick={() => choose('dropped')}
-            ><Icon name="check" size={12} />{t('prs.review.drop')}</button
-          >
+          <button class="btn small" disabled={busy} use:tip={t('prs.review.dropHint')} onclick={() => choose('dropped')}>
+            <Icon name="check" size={12} />{t('prs.review.drop')}
+          </button>
         {/if}
       </footer>
     {/if}

@@ -28,21 +28,25 @@
       data-testid="turn-prev"
       aria-label={t('editor.turnList.prev')}
       use:tip={`${t('editor.turnList.prev')} (${keyLabel('Alt+↑')})`}
-      onclick={() => void reviewing.step(agentId, -1)}><span class="flip"><Icon name="right" size={14} /></span></button
+      onclick={() => void reviewing.step(agentId, -1)}
     >
-    <span class="at" data-testid="turn-at"
-      >{#if at}{t('editor.turnList.at', { n: at, total: s.total })}{:else}{t('conv.work.files', { count: s.total })}{/if}</span
-    >
+      <span class="flip"><Icon name="right" size={14} /></span>
+    </button>
+    <span class="at" data-testid="turn-at">
+      {#if at}{t('editor.turnList.at', { n: at, total: s.total })}{:else}{t('conv.work.files', { count: s.total })}{/if}
+    </span>
     <button
       class="nav"
       data-testid="turn-next"
       aria-label={t('editor.turnList.next')}
       use:tip={`${t('editor.turnList.next')} (${keyLabel('Alt+↓')})`}
-      onclick={() => void reviewing.step(agentId, 1)}><Icon name="right" size={14} /></button
+      onclick={() => void reviewing.step(agentId, 1)}
     >
-    <span class="left" data-testid="turn-left" class:done={!s.toReview}
-      >{s.toReview ? t('editor.turnList.toReview', { count: s.toReview }) : t('editor.turnList.allReviewed')}</span
-    >
+      <Icon name="right" size={14} />
+    </button>
+    <span class="left" data-testid="turn-left" class:done={!s.toReview}>
+      {s.toReview ? t('editor.turnList.toReview', { count: s.toReview }) : t('editor.turnList.allReviewed')}
+    </span>
   {/if}
   {#if s.toReview || asks}
     <button
@@ -50,8 +54,10 @@
       data-testid="turn-keep-all"
       disabled={busy}
       use:tip={asks ? t('editor.turnList.acceptAllTip') : t('editor.turnList.keepAllTip')}
-      onclick={() => void reviewing.keepAll(agentId)}>{keepLabel}</button
+      onclick={() => void reviewing.keepAll(agentId)}
     >
+      {keepLabel}
+    </button>
   {/if}
 </div>
 

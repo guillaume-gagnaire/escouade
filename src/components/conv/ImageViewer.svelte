@@ -200,44 +200,54 @@
         aria-label={t('conv.sent.zoomOut')}
         use:tip={t('conv.sent.zoomOut')}
         disabled={!zoomed}
-        onclick={() => zoomTo(z / STEP)}><Icon name="min" size={15} /></button
+        onclick={() => zoomTo(z / STEP)}
       >
+        <Icon name="min" size={15} />
+      </button>
       <button
         class="pct"
         aria-label={zoomed ? t('conv.sent.fit') : t('conv.sent.actual')}
         use:tip={zoomed ? t('conv.sent.fit') : t('conv.sent.actual')}
         disabled={!zoomed && fit >= 1}
-        onclick={() => zoomTo(zoomed ? fit : 1)}>{Math.round(z * 100)} %</button
+        onclick={() => zoomTo(zoomed ? fit : 1)}
       >
+        {Math.round(z * 100)} %
+      </button>
       <button
         class="round"
         aria-label={t('conv.sent.zoomIn')}
         use:tip={t('conv.sent.zoomIn')}
         disabled={z >= MAX}
-        onclick={() => zoomTo(z * STEP)}><Icon name="plus" size={15} /></button
+        onclick={() => zoomTo(z * STEP)}
       >
+        <Icon name="plus" size={15} />
+      </button>
     </div>
-    <button class="round" aria-label={t('conv.sent.copy')} use:tip={t('conv.sent.copy')} onclick={copy}
-      ><Icon name="copy" size={15} /></button
-    >
-    <button class="round" aria-label={t('conv.sent.save')} use:tip={t('conv.sent.save')} onclick={save}
-      ><Icon name="download" size={15} /></button
-    >
+    <button class="round" aria-label={t('conv.sent.copy')} use:tip={t('conv.sent.copy')} onclick={copy}>
+      <Icon name="copy" size={15} />
+    </button>
+    <button class="round" aria-label={t('conv.sent.save')} use:tip={t('conv.sent.save')} onclick={save}>
+      <Icon name="download" size={15} />
+    </button>
     {#if current?.source && (current.source.kind === 'remote' || !browser)}
       {@const web = current.source.kind === 'remote'}
       <button
         class="round"
         aria-label={web ? t('conv.sent.openWeb') : t('conv.sent.openName', { name: current.name })}
         use:tip={web ? t('conv.sent.openWeb') : t('common.open')}
-        onclick={() => open(false)}><Icon name="ext" size={15} /></button
+        onclick={() => open(false)}
       >
+        <Icon name="ext" size={15} />
+      </button>
       {#if !web}
         <button
           class="round"
           aria-label={t('conv.sent.revealName', { name: current.name })}
           use:tip={t('conv.sent.reveal')}
-          onclick={() => open(true)}><Icon name="folder" size={15} /></button
+          onclick={() => open(true)}
         >
+          <Icon name="folder" size={15} />
+        </button>
       {/if}
     {/if}
     <button bind:this={closer} class="round" aria-label={t('conv.sent.close')} onclick={onclose}><Icon name="close" size={16} /></button>
@@ -278,12 +288,12 @@
       {/key}
     </div>
     {#if many}
-      <button class="round side prev" aria-label={t('conv.sent.prev')} onclick={() => show(index - 1)}
-        ><Icon name="right" size={18} /></button
-      >
-      <button class="round side next" aria-label={t('conv.sent.next')} onclick={() => show(index + 1)}
-        ><Icon name="right" size={18} /></button
-      >
+      <button class="round side prev" aria-label={t('conv.sent.prev')} onclick={() => show(index - 1)}>
+        <Icon name="right" size={18} />
+      </button>
+      <button class="round side next" aria-label={t('conv.sent.next')} onclick={() => show(index + 1)}>
+        <Icon name="right" size={18} />
+      </button>
     {/if}
   </div>
   {#if many}
@@ -293,8 +303,10 @@
           class="mini"
           aria-current={i === index}
           aria-label={t('conv.sent.thumb', { n: i + 1, count: images.length, name: im.name })}
-          onclick={() => show(i)}><img src={im.url} alt="" draggable="false" /></button
+          onclick={() => show(i)}
         >
+          <img src={im.url} alt="" draggable="false" />
+        </button>
       {/each}
     </div>
   {/if}

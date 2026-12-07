@@ -352,8 +352,10 @@
       aria-label={t('workspace.hideIdle')}
       aria-pressed={hideIdle}
       use:tip={t('workspace.hideIdle')}
-      onclick={() => (hideIdle = !hideIdle)}><Icon name="collapse" size={14} /></button
+      onclick={() => (hideIdle = !hideIdle)}
     >
+      <Icon name="collapse" size={14} />
+    </button>
     <i></i>
     <span class="info">{t('workspace.count', { count: agents.length })}</span>
     {#if questions}<span class="info q">{t('workspace.questions', { count: questions })}</span>{/if}
@@ -368,8 +370,9 @@
       aria-controls={wfOpen ? 'ws-workflows' : undefined}
       use:tip={t('workspace.wf.entryTip', { project: project.name })}
       onclick={() => (wfOpen ? closeWorkflows() : (wfOpen = true))}
-      ><Icon name="flow" size={14} /><span>{t('workspace.wf.entry')}</span>{#if following}<span class="n">{following}</span>{/if}</button
     >
+      <Icon name="flow" size={14} /><span>{t('workspace.wf.entry')}</span>{#if following}<span class="n">{following}</span>{/if}
+    </button>
   {/if}
   {#if project && wfOpen && app.feature('workflows')}<WorkflowsPanel {project} onclose={closeWorkflows} />{/if}
   {#if diagram}

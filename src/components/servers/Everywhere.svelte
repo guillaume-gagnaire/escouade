@@ -172,16 +172,19 @@
                     class="btn sm"
                     disabled={busy[row.key]}
                     aria-label={t('spaces.allowOnLabel', { name: s.name, agent: row.name })}
-                    onclick={() => void allow(s, row)}>{t('spaces.allowOn', { name: s.name })}</button
+                    onclick={() => void allow(s, row)}
                   >
+                    {t('spaces.allowOn', { name: s.name })}
+                  </button>
                 {/if}
                 {#if !cut}
                   <button
                     class="btn sm quiet"
                     onclick={() =>
                       void goToSpace(s.id, row.agentId ? { agentId: row.agentId, projectId: row.projectId } : { projectId: row.projectId })}
-                    >{t('spaces.open')}</button
                   >
+                    {t('spaces.open')}
+                  </button>
                 {/if}
               </span>
             </li>

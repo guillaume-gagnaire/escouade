@@ -226,13 +226,15 @@
     {#snippet extra(r: Row, on: boolean)}
       {#if on && r.kind === 'absent' && !r.denied}
         <div class="x">
-          <span class="cmd"
-            ><code class="mono">{install(r.decl)}</code><button
+          <span class="cmd">
+            <code class="mono">{install(r.decl)}</code><button
               class="btn"
               aria-label={t('onboarding.harness.copyLabel', { harness: r.decl.name })}
-              onclick={() => copy(r.decl)}><Icon name="copy" size={12} />{t('onboarding.harness.copy')}</button
-            ></span
-          >
+              onclick={() => copy(r.decl)}
+            >
+              <Icon name="copy" size={12} />{t('onboarding.harness.copy')}
+            </button>
+          </span>
           {#if r.decl.installFrom}
             <!-- Worded by a plugin of anyone's, not by Escouade (SEC-30). -->
             <small class="from">{t('plugins.harness.commandFrom', { plugin: r.decl.installFrom })}</small>
@@ -249,8 +251,9 @@
     </div>
   {/if}
   <div class="search">
-    <button class="btn" disabled={searching} onclick={searchAgain}><Icon name="restart" size={14} />{t('shell.welcome.searchAgain')}</button
-    >
+    <button class="btn" disabled={searching} onclick={searchAgain}>
+      <Icon name="restart" size={14} />{t('shell.welcome.searchAgain')}
+    </button>
     <span>{app.settings.wslDistro ? t('shell.welcome.searchedWsl', { distro: app.settings.wslDistro }) : t('shell.welcome.searched')}</span>
   </div>
 </div>

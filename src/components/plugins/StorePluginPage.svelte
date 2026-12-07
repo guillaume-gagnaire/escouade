@@ -45,9 +45,9 @@
 
 <div class="page">
   <div class="phead">
-    <button class="back" onclick={() => plugins.show({ kind: 'store' })}
-      ><Icon name="down" size={12} />{t('plugins.store.title')}{#if category}<span> · {t(`plugins.cat.${category}`)}</span>{/if}</button
-    >
+    <button class="back" onclick={() => plugins.show({ kind: 'store' })}>
+      <Icon name="down" size={12} />{t('plugins.store.title')}{#if category}<span> · {t(`plugins.cat.${category}`)}</span>{/if}
+    </button>
     <div class="top">
       <PluginTile id={p.id} {name} src={null} size={64} />
       <div class="who">
@@ -72,12 +72,12 @@
       </div>
       <div class="act">
         {#if best}
-          <button class="btn primary" onclick={() => plugins.fromStore(p.id)}
-            >{t('plugins.store.installVersion', { version: best.version })}</button
-          >
-          <small class="note" class:upd={!sealed(best)}
-            >{sealed(best) ? t('plugins.store.verifiedNote') : t('plugins.store.unverifiedNote', { version: best.version })}</small
-          >
+          <button class="btn primary" onclick={() => plugins.fromStore(p.id)}>
+            {t('plugins.store.installVersion', { version: best.version })}
+          </button>
+          <small class="note" class:upd={!sealed(best)}>
+            {sealed(best) ? t('plugins.store.verifiedNote') : t('plugins.store.unverifiedNote', { version: best.version })}
+          </small>
         {:else}
           <small class="note upd">{t('plugins.store.noCompatible')}</small>
         {/if}
@@ -92,10 +92,11 @@
         aria-selected={tab === k}
         class:on={tab === k}
         onclick={() => plugins.show({ kind: 'storePlugin', id: p.id, tab: k })}
-        >{t(`plugins.page.tabs.${k}`)}{#if k === 'permissions' && asks.length}<em>{asks.length}</em>{/if}{#if k === 'versions'}<em
-            >{p.versions.length}</em
-          >{/if}</button
       >
+        {t(`plugins.page.tabs.${k}`)}{#if k === 'permissions' && asks.length}<em>{asks.length}</em>{/if}{#if k === 'versions'}<em>
+            {p.versions.length}
+          </em>{/if}
+      </button>
     {/each}
   </div>
   <div class="pgrid">
@@ -104,9 +105,9 @@
         <section class="box">
           <h5>{t('plugins.store.about')}</h5>
           <p class="text">{textOf(p.description, lang) || t('plugins.page.noDescription')}</p>
-          <button class="btn lnkb" onclick={() => void openOutside(storePage)}
-            ><Icon name="ext" size={14} />{t('plugins.store.readme')}</button
-          >
+          <button class="btn lnkb" onclick={() => void openOutside(storePage)}>
+            <Icon name="ext" size={14} />{t('plugins.store.readme')}
+          </button>
         </section>
       {:else if tab === 'permissions'}
         <p class="hint">{t('plugins.store.permsIntro')}</p>
@@ -116,11 +117,11 @@
           {#each p.versions as v (v.version)}
             <div>
               <span class="vn mono">{v.version}</span>
-              <span class="vd"
-                >{fDate(Date.parse(v.published_at))}{#if v.yanked}
+              <span class="vd">
+                {fDate(Date.parse(v.published_at))}{#if v.yanked}
                   · {t('plugins.store.yanked')}{/if}{#if v.version === best?.version}
-                  · {t('plugins.store.forThis')}{/if}</span
-              >
+                  · {t('plugins.store.forThis')}{/if}
+              </span>
               {#if sealed(v)}<Seal version={v.version} bare />{:else}<span class="ptag">{t('plugins.tag.unverified')}</span>{/if}
             </div>
           {/each}
@@ -143,17 +144,17 @@
       <section class="box">
         <h5>{t('plugins.page.from')}</h5>
         <div class="chain">
-          <span class="k">{t('plugins.origin.repo')}</span><span class="v mono" use:tip={{ text: p.repository, aria: false }}
-            >{p.repository.replace(/^https:\/\/github\.com\//, '')}</span
-          >
+          <span class="k">{t('plugins.origin.repo')}</span><span class="v mono" use:tip={{ text: p.repository, aria: false }}>
+            {p.repository.replace(/^https:\/\/github\.com\//, '')}
+          </span>
           {#if best}
-            <span class="k">{t('plugins.origin.fingerprint')}</span><span class="v mono" use:tip={{ text: best.sha256, aria: false }}
-              >{best.sha256.slice(0, 4)}…{best.sha256.slice(-4)}</span
-            >
+            <span class="k">{t('plugins.origin.fingerprint')}</span><span class="v mono" use:tip={{ text: best.sha256, aria: false }}>
+              {best.sha256.slice(0, 4)}…{best.sha256.slice(-4)}
+            </span>
           {/if}
-          <span class="k">{t('plugins.origin.signature')}</span>{#if best && sealed(best)}<span class="v"
-              >{t('plugins.origin.checkedAtInstall')}</span
-            >{:else}<span class="v no">{t('plugins.origin.storeUnsigned')}</span>{/if}
+          <span class="k">{t('plugins.origin.signature')}</span>{#if best && sealed(best)}<span class="v">
+              {t('plugins.origin.checkedAtInstall')}
+            </span>{:else}<span class="v no">{t('plugins.origin.storeUnsigned')}</span>{/if}
         </div>
       </section>
       <div class="btns">

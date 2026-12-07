@@ -14,9 +14,9 @@
   <!-- The switch of account past the threshold (ESC-148): a separator, as a handover's; where it goes on, in bold. -->
   {@const cut = item.text.indexOf(' : ') >= 0 ? item.text.indexOf(' : ') : item.text.indexOf(': ')}
   <div class="sep" role="separator" aria-label={item.text}>
-    <span class="sep-text"
-      >{#if cut > 0}<b>{item.text.slice(0, cut)}</b>{item.text.slice(cut)}{:else}{item.text}{/if}</span
-    >
+    <span class="sep-text">
+      {#if cut > 0}<b>{item.text.slice(0, cut)}</b>{item.text.slice(cut)}{:else}{item.text}{/if}
+    </span>
   </div>
 {:else if item.level === 'barrier'}
   <!-- The Windows barrier of « Projet privé » (WB-6): a launch refused (W3) or a tool Windows refused (W4), the core's

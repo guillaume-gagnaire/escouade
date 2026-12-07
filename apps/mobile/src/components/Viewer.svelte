@@ -66,12 +66,12 @@
   {#if option?.description}<p class="desc">{option.description}</p>{/if}
   {#snippet foot()}
     <div class="nav">
-      <button type="button" aria-label={t('mobile.viewer.prev')} disabled={v.files.length < 2} onclick={() => go(-1)}
-        ><Icon name="left" size={22} /></button
-      >
-      <button type="button" aria-label={t('mobile.viewer.next')} disabled={v.files.length < 2} onclick={() => go(1)}
-        ><Icon name="right" size={22} /></button
-      >
+      <button type="button" aria-label={t('mobile.viewer.prev')} disabled={v.files.length < 2} onclick={() => go(-1)}>
+        <Icon name="left" size={22} />
+      </button>
+      <button type="button" aria-label={t('mobile.viewer.next')} disabled={v.files.length < 2} onclick={() => go(1)}>
+        <Icon name="right" size={22} />
+      </button>
     </div>
   {/snippet}
 </Screen>

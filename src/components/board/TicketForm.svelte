@@ -831,9 +831,9 @@
       use:tip={extra.disabled ?? (extra.more ? `${value} ${extra.more}` : value)}
       {onclick}
     >
-      {#if extra.mark}<EngineMark engine={extra.mark} always />{/if}<b id="{uid}-{id}-value"
-        >{value}{#if extra.more}<span class="sr">{' '}{extra.more}</span>{/if}</b
-      ><Icon name="down" size={14} />
+      {#if extra.mark}<EngineMark engine={extra.mark} always />{/if}<b id="{uid}-{id}-value">
+        {value}{#if extra.more}<span class="sr">{' '}{extra.more}</span>{/if}
+      </b><Icon name="down" size={14} />
     </button>
   </div>
 {/snippet}
@@ -874,9 +874,9 @@
           <span class="lb" id="{uid}-days">{t('scheduled.form.days')}</span>
           <div class="days" role="group" aria-labelledby="{uid}-days">
             {#each [1, 2, 3, 4, 5, 6, 7] as d (d)}
-              <button class="day" aria-pressed={rhythm.days.includes(d)} aria-label={weekday(d)} onclick={() => toggleDay(d)}
-                >{weekday(d, 'narrow')}</button
-              >
+              <button class="day" aria-pressed={rhythm.days.includes(d)} aria-label={weekday(d)} onclick={() => toggleDay(d)}>
+                {weekday(d, 'narrow')}
+              </button>
             {/each}
           </div>
         {:else if rhythm.kind === 'monthly'}
@@ -902,20 +902,21 @@
           <input id="{uid}-time" class="field time" type="time" bind:value={time} />
         {/if}
         <span class="lb" id="{uid}-closed">{t('scheduled.form.closed')}</span>
-        <label class="catch"
-          ><input type="checkbox" aria-describedby="{uid}-closed" bind:checked={catchUp} /><span>{t('scheduled.form.catchUp')}</span></label
-        >
+        <label class="catch">
+          <input type="checkbox" aria-describedby="{uid}-closed" bind:checked={catchUp} /><span>{t('scheduled.form.catchUp')}</span>
+        </label>
         <span></span>
         <div class="help next" role="status">
           <span>{t('scheduled.form.neverTwice')}</span>
           {#if rhythmError}
             <span class="refusal">{rhythmError}</span>
           {:else if upcoming.length}
-            <span data-upcoming
-              >{t('scheduled.form.upcoming')}
-              {#each upcoming as at, i (at)}{#if i > 0}<span class="sep">{' · '}</span>{/if}{#if i === 0}<b>{dateLabel(at)}</b
-                  >{:else}{dateLabel(at)}{/if}{/each}<span class="sep">{' · '}</span><code>{cronOf(rhythmShown)}</code></span
-            >
+            <span data-upcoming>
+              {t('scheduled.form.upcoming')}
+              {#each upcoming as at, i (at)}{#if i > 0}<span class="sep">{' · '}</span>{/if}{#if i === 0}<b>
+                    {dateLabel(at)}
+                  </b>{:else}{dateLabel(at)}{/if}{/each}<span class="sep">{' · '}</span><code>{cronOf(rhythmShown)}</code>
+            </span>
           {/if}
         </div>
       </div>
@@ -975,9 +976,9 @@
               {/each}
             </ul>
           {/if}
-          <button class="btn attach" use:tip={t('board.form.attachTitle')} onclick={() => fileInput?.click()}
-            ><Icon name="clip" size={14} />{t('board.form.attach')}</button
-          >
+          <button class="btn attach" use:tip={t('board.form.attachTitle')} onclick={() => fileInput?.click()}>
+            <Icon name="clip" size={14} />{t('board.form.attach')}
+          </button>
         </div>
         {#if !short}<span class="help">{t('board.form.attachHelp')}</span>{/if}
       {/if}
@@ -1092,11 +1093,13 @@
                   <ul class="deps">
                     {#each shown as x (x.id)}
                       <li>
-                        <label
-                          ><input type="checkbox" checked={after.includes(x.id)} onchange={(e) => toggle(x, e.currentTarget)} /><span
-                            class="key">{x.key}</span
-                          > <span class="name" use:tip={{ text: x.title, cut: true }}>{x.title}</span></label
-                        >
+                        <label>
+                          <input type="checkbox" checked={after.includes(x.id)} onchange={(e) => toggle(x, e.currentTarget)} /><span
+                            class="key"
+                          >
+                            {x.key}
+                          </span> <span class="name" use:tip={{ text: x.title, cut: true }}>{x.title}</span>
+                        </label>
                       </li>
                     {/each}
                   </ul>
@@ -1131,37 +1134,39 @@
     {#if scheduling}
       <!-- A scheduled task is this machine's alone: never shared (docs/OVERSEER.md). -->
     {:else if teamBoard && !ticket}
-      <span class="share-foot" use:tip={t('teamBoard.form.localHelp')} data-team-local-switch
-        ><Switch label={t('teamBoard.form.local')} bind:on={teamLocal} describedby="{uid}-team" /><span aria-hidden="true"
-          >{t('teamBoard.form.local')}</span
-        ><span class="sr" id="{uid}-team">{t('teamBoard.form.localHelp')}</span></span
-      >
+      <span class="share-foot" use:tip={t('teamBoard.form.localHelp')} data-team-local-switch>
+        <Switch label={t('teamBoard.form.local')} bind:on={teamLocal} describedby="{uid}-team" /><span aria-hidden="true">
+          {t('teamBoard.form.local')}
+        </span><span class="sr" id="{uid}-team">{t('teamBoard.form.localHelp')}</span>
+      </span>
     {:else if teamBoard && ticket?.team}
-      <span class="share-foot" use:tip={t('teamBoard.form.teamHelp')}
-        ><Icon name="team" size={14} /><span class="sr">{t('teamBoard.form.teamHelp')}</span><span aria-hidden="true"
-          >{t('teamBoard.form.team')}</span
-        ></span
-      >
+      <span class="share-foot" use:tip={t('teamBoard.form.teamHelp')}>
+        <Icon name="team" size={14} /><span class="sr">{t('teamBoard.form.teamHelp')}</span><span aria-hidden="true">
+          {t('teamBoard.form.team')}
+        </span>
+      </span>
     {:else if teamBoard}
       <!-- Of this machine alone: « Partager avec l'équipe » is in its card's menu. -->
     {:else if theirs && ticket?.shared}
-      <span class="share-foot" use:tip={t('share.form.theirs', { name: authorName(ticket) })}
-        ><Icon name="team" size={14} /><span class="sr">{t('share.form.theirs', { name: authorName(ticket) })}</span><span
-          aria-hidden="true">{t('share.card.by', { name: authorName(ticket) })}</span
-        ></span
-      >
+      <span class="share-foot" use:tip={t('share.form.theirs', { name: authorName(ticket) })}>
+        <Icon name="team" size={14} /><span class="sr">{t('share.form.theirs', { name: authorName(ticket) })}</span><span
+          aria-hidden="true"
+        >
+          {t('share.card.by', { name: authorName(ticket) })}
+        </span>
+      </span>
     {:else}
-      <span class="share-foot" use:tip={shareHelp}
-        ><Switch label={t('share.form.label')} bind:on={shared} describedby="{uid}-share" /><span aria-hidden="true"
-          >{t('share.form.label')}</span
-        ><span class="sr" id="{uid}-share">{shareHelp}</span></span
-      >
+      <span class="share-foot" use:tip={shareHelp}>
+        <Switch label={t('share.form.label')} bind:on={shared} describedby="{uid}-share" /><span aria-hidden="true">
+          {t('share.form.label')}
+        </span><span class="sr" id="{uid}-share">{shareHelp}</span>
+      </span>
     {/if}
     <span class="hint">{hint[0]}<kbd>{keyLabel('Ctrl+Enter')}</kbd>{hint[1]}</span>
     <button class="btn" onclick={leave}>{t('common.cancel')}</button>
-    <button class="btn primary" disabled={!ready} aria-keyshortcuts={ariaEnter()} onclick={submit}
-      >{scheduling ? t(task ? 'scheduled.form.save' : 'scheduled.form.submit') : ticket ? t('common.save') : t('common.add')}</button
-    >
+    <button class="btn primary" disabled={!ready} aria-keyshortcuts={ariaEnter()} onclick={submit}>
+      {scheduling ? t(task ? 'scheduled.form.save' : 'scheduled.form.submit') : ticket ? t('common.save') : t('common.add')}
+    </button>
   {/snippet}
 </Modal>
 

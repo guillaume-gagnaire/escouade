@@ -19,8 +19,10 @@
         <button
           class="btn ghost small"
           aria-label={t('overseer.directive.removeTitle', { summary: d.summary })}
-          onclick={() => overseer.revoke(d.id)}>{t('overseer.directive.remove')}</button
+          onclick={() => overseer.revoke(d.id)}
         >
+          {t('overseer.directive.remove')}
+        </button>
       </li>
     {/each}
   </ul>

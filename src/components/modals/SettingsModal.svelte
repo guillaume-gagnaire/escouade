@@ -180,12 +180,12 @@
     <div class="s-main">
       <div class="s-head">
         {#if ofProject && project && draft}
-          <span class="tile" style:--c={draft.color} aria-hidden="true"
-            ><TileFace
+          <span class="tile" style:--c={draft.color} aria-hidden="true">
+            <TileFace
               text={tileText({ name: draft.name.trim() || project.name, tileLetters: draft.tileLetters })}
               logo={settingsForm.logoOf(project.id)}
-            /></span
-          >
+            />
+          </span>
         {/if}
         <div class="hd">
           <h1 id="settings-title">{ofProject && info.id === 'project' ? draft?.name.trim() || project?.name : info.label}</h1>

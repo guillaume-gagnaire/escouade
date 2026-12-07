@@ -176,9 +176,9 @@
         <Icon name="undo" size={16} />{t('mobile.answer.reopenView')}
       </button>
     {:else}
-      <button type="button" class="m" disabled={cut} onclick={() => (later = !later)}
-        ><Icon name="clock" size={16} />{t('mobile.answer.later')}</button
-      >
+      <button type="button" class="m" disabled={cut} onclick={() => (later = !later)}>
+        <Icon name="clock" size={16} />{t('mobile.answer.later')}
+      </button>
     {/if}
     {#if view.agentId}
       <button type="button" class="m end" onclick={() => openTalk(space.id, view.agentId ?? '')}>

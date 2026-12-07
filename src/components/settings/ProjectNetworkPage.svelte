@@ -144,11 +144,11 @@
   {:else if view.proposal && standing === 'pending'}
     {@const p = view.proposal}
     <div class="box proposal" data-testid="network-proposal">
-      <b
-        ><Icon name="file" size={13} />{p.by === 'team'
+      <b>
+        <Icon name="file" size={13} />{p.by === 'team'
           ? t('privateNetwork.project.proposal.titleTeam', { team: p.team ?? '' })
-          : t('privateNetwork.project.proposal.title')}</b
-      >
+          : t('privateNetwork.project.proposal.title')}
+      </b>
       <p>{p.by === 'team' ? t('privateNetwork.project.proposal.textTeam') : t('privateNetwork.project.proposal.text')}</p>
       <ul>
         {#each p.hosts as h (hostPort(h))}

@@ -173,9 +173,9 @@
   {/if}
   <Row label={t('voice.settings.device')} desc={info && !info.devices.length ? t('voice.settings.noDevice') : undefined}>
     <select class="field input" aria-label={t('voice.settings.device')} bind:value={v.device}>
-      <option value=""
-        >{systemDevice ? t('voice.settings.deviceSystemNamed', { name: systemDevice.name }) : t('voice.settings.deviceSystem')}</option
-      >
+      <option value="">
+        {systemDevice ? t('voice.settings.deviceSystemNamed', { name: systemDevice.name }) : t('voice.settings.deviceSystem')}
+      </option>
       {#each info?.devices ?? [] as d (d.id)}
         <option value={d.id}>{d.name}</option>
       {/each}
@@ -212,9 +212,9 @@
         <div class="model mrow" class:on>
           <label class="pick">
             <input class="rd" type="radio" name="voice-model" value={m.id} checked={on} onchange={() => (v.model = m.id)} />
-            <span class="mn"
-              ><b>{m.id}</b><span>{fBytes(m.size)} · {t('voice.settings.modelSpeed', { speed: m.speed, quality: m.quality })}</span></span
-            >
+            <span class="mn">
+              <b>{m.id}</b><span>{fBytes(m.size)} · {t('voice.settings.modelSpeed', { speed: m.speed, quality: m.quality })}</span>
+            </span>
           </label>
           {#if progress && progress.model === m.id}
             {@const pct = Math.round((progress.done / Math.max(1, progress.total)) * 100)}
@@ -225,13 +225,15 @@
             <button
               class="btn"
               use:tip={t('voice.settings.deleteTitle', { model: m.id, size: fBytes(m.size) })}
-              onclick={() => remove(m.id)}>{t('voice.settings.delete')}</button
+              onclick={() => remove(m.id)}
             >
+              {t('voice.settings.delete')}
+            </button>
           {:else}
             <span></span>
-            <button class="btn" disabled={!!busy || dictation.phase !== 'idle'} onclick={() => download(m.id)}
-              >{t('voice.settings.download')}</button
-            >
+            <button class="btn" disabled={!!busy || dictation.phase !== 'idle'} onclick={() => download(m.id)}>
+              {t('voice.settings.download')}
+            </button>
           {/if}
         </div>
       {/each}

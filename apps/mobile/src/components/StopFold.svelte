@@ -140,8 +140,10 @@
               role={one.multi ? 'checkbox' : 'radio'}
               aria-checked={picks.includes(o)}
               disabled={cut || busy}
-              onclick={() => pick(o)}><span class="tick" aria-hidden="true"></span>{o}</button
+              onclick={() => pick(o)}
             >
+              <span class="tick" aria-hidden="true"></span>{o}
+            </button>
           {/each}
         </div>
       {/if}

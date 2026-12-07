@@ -49,9 +49,9 @@
 
 <Row label={t('spaces.backup.open')} desc={t('spaces.backup.openDesc')}>
   <div class="acts">
-    <button class="btn ghost" onclick={() => void openOutside(siteUrl() + t('spaces.backup.restoreDoc'))}
-      >{t('spaces.backup.howRestore')}</button
-    >
+    <button class="btn ghost" onclick={() => void openOutside(siteUrl() + t('spaces.backup.restoreDoc'))}>
+      {t('spaces.backup.howRestore')}
+    </button>
     <button class="btn" disabled={disabled || asking} onclick={start} data-testid="backup-open">{t('spaces.backup.open')}</button>
   </div>
 </Row>

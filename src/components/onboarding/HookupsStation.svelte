@@ -313,9 +313,9 @@
             onclick={() => toggle(h)}
             onkeydown={(e) => cardKey(e, h)}
           >
-            <span class="box" aria-hidden="true"
-              >{#if on}<Icon name="check" size={12} />{/if}</span
-            >
+            <span class="box" aria-hidden="true">
+              {#if on}<Icon name="check" size={12} />{/if}
+            </span>
             <span class="tt">{t(`onboarding.hookups.${h}.title`)}</span>
           </div>
           <span class="st">
@@ -330,8 +330,10 @@
               <button
                 class="btn ghost small"
                 aria-label={t('onboarding.hookups.laterLabel', { name: t(`onboarding.hookups.${h}.title`) })}
-                onclick={() => later(h)}>{t('onboarding.hookups.later')}</button
+                onclick={() => later(h)}
               >
+                {t('onboarding.hookups.later')}
+              </button>
             {/if}
           </span>
         </div>
@@ -343,9 +345,9 @@
             {#if h === 'sources'}
               <Choices items={sourceRows} bind:value={source} label={t('onboarding.hookups.sources.pick')}>
                 {#snippet head(o)}
-                  <span class="t"
-                    ><b>{o.name}</b>{#if o.denied}<span class="no"><Icon name="lock" size={12} />{o.denied}</span>{/if}</span
-                  >
+                  <span class="t">
+                    <b>{o.name}</b>{#if o.denied}<span class="no"><Icon name="lock" size={12} />{o.denied}</span>{/if}
+                  </span>
                   <span class="dd">{asks(o.id)}</span>
                 {/snippet}
               </Choices>
@@ -375,15 +377,15 @@
                 {#snippet head(r)}
                   {#if r.id === 'local'}
                     <span class="t"><b>{t('onboarding.hookups.voice.local')}</b></span>
-                    <span class="dd"
-                      >{model ? t('onboarding.hookups.voice.localHint', { model: model.id, size: fBytes(model.size) }) : ''}</span
-                    >
+                    <span class="dd">
+                      {model ? t('onboarding.hookups.voice.localHint', { model: model.id, size: fBytes(model.size) }) : ''}
+                    </span>
                   {:else}
-                    <span class="t"
-                      ><b>{t('onboarding.hookups.voice.online')}</b>{#if r.disabled && of('voice')[0]?.denied}<span class="no"
-                          ><Icon name="lock" size={12} />{of('voice')[0].denied}</span
-                        >{/if}</span
-                    >
+                    <span class="t">
+                      <b>{t('onboarding.hookups.voice.online')}</b>{#if r.disabled && of('voice')[0]?.denied}<span class="no">
+                          <Icon name="lock" size={12} />{of('voice')[0].denied}
+                        </span>{/if}
+                    </span>
                     <span class="dd">{t('onboarding.hookups.voice.onlineHint')}</span>
                   {/if}
                 {/snippet}
@@ -400,16 +402,18 @@
                       aria-label={t('onboarding.hookups.voice.local')}
                       aria-valuemin="0"
                       aria-valuemax="100"
-                      aria-valuenow={pct}><span class="fill" style:width="{pct}%"></span></span
+                      aria-valuenow={pct}
                     >
-                    <span class="dd"
-                      >{t('onboarding.hookups.voice.downloading', { done: fBytes(progress.done), total: fBytes(progress.total) })}</span
-                    >
+                      <span class="fill" style:width="{pct}%"></span>
+                    </span>
+                    <span class="dd">
+                      {t('onboarding.hookups.voice.downloading', { done: fBytes(progress.done), total: fBytes(progress.total) })}
+                    </span>
                     <button class="btn" onclick={() => dictation.cancel()}>{t('onboarding.hookups.voice.cancel')}</button>
                   {:else}
-                    <button class="btn" disabled={!online || dictation.phase !== 'idle'} onclick={download}
-                      ><Icon name="download" size={13} />{t('onboarding.hookups.voice.download', { size: fBytes(model.size) })}</button
-                    >
+                    <button class="btn" disabled={!online || dictation.phase !== 'idle'} onclick={download}>
+                      <Icon name="download" size={13} />{t('onboarding.hookups.voice.download', { size: fBytes(model.size) })}
+                    </button>
                     {#if !online}<p class="note warn" role="status">{t('onboarding.hookups.offline')}</p>{/if}
                   {/if}
                 </div>
@@ -444,9 +448,9 @@
             {:else}
               <Choices items={forgeRows} bind:value={forge} label={t('onboarding.hookups.forge.pick')}>
                 {#snippet head(o)}
-                  <span class="t"
-                    ><b>{o.name}</b>{#if o.denied}<span class="no"><Icon name="lock" size={12} />{o.denied}</span>{/if}</span
-                  >
+                  <span class="t">
+                    <b>{o.name}</b>{#if o.denied}<span class="no"><Icon name="lock" size={12} />{o.denied}</span>{/if}
+                  </span>
                 {/snippet}
               </Choices>
               {@const others = alsoStore('forges')}

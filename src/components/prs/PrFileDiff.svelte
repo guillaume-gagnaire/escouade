@@ -121,24 +121,29 @@
       class="icon-btn chev"
       aria-expanded={!closed}
       aria-label={closed ? t('prs.page.files.unfold', { path: file.path }) : t('prs.page.files.fold', { path: file.path })}
-      onclick={() => (closed = !closed)}><Icon name={closed ? 'right' : 'down'} size={13} /></button
+      onclick={() => (closed = !closed)}
     >
+      <Icon name={closed ? 'right' : 'down'} size={13} />
+    </button>
     <span class="st {file.status}" use:tip={t(`prs.page.files.status.${file.status}`)}>{statusLetter(file.status)}</span>
     <span class="p mono" use:tip={{ text: shownPath, cut: true }}>{shownPath}</span>
-    {#if !file.binary}<span class="stat mono"><span class="add">+{file.additions}</span><span class="del">−{file.deletions}</span></span
-      >{/if}
+    {#if !file.binary}<span class="stat mono">
+        <span class="add">+{file.additions}</span><span class="del">−{file.deletions}</span>
+      </span>{/if}
     {#if file.generated}<span class="tag">{t('prs.page.files.generatedTag')}</span>{/if}
-    {#if openThreads}<span class="thc" aria-label={t('prs.page.threads.fileOpen', { count: openThreads, path: file.path })}
-        ><Icon name="edit" size={11} />{openThreads}</span
-      >{/if}
+    {#if openThreads}<span class="thc" aria-label={t('prs.page.threads.fileOpen', { count: openThreads, path: file.path })}>
+        <Icon name="edit" size={11} />{openThreads}
+      </span>{/if}
     <span class="sp"></span>
     {#if canOpen && file.status !== 'removed'}
       <button
         class="icon-btn"
         aria-label={t('prs.page.files.openFile', { path: file.path })}
         use:tip={t('prs.page.files.openFile', { path: file.path })}
-        onclick={() => onOpen(null)}><Icon name="code" size={14} /></button
+        onclick={() => onOpen(null)}
       >
+        <Icon name="code" size={14} />
+      </button>
     {/if}
     <label class="vu" class:on={viewed}>
       <input
@@ -188,32 +193,37 @@
                   >
                     <span class="no" role="cell">{l.old ?? ''}</span>
                     {#if at}
-                      <span class="no" role="cell"
-                        ><button
+                      <span class="no" role="cell">
+                        <button
                           class="ln"
                           tabindex="-1"
                           aria-label={t('prs.page.files.openLine', { path: file.path, line: at })}
-                          onclick={() => onOpen(at)}>{l.new ?? ''}</button
-                        ></span
-                      >
+                          onclick={() => onOpen(at)}
+                        >
+                          {l.new ?? ''}
+                        </button>
+                      </span>
                     {:else}
                       <span class="no" role="cell">{l.new ?? ''}</span>
                     {/if}
-                    <span class="sg" role="cell"
-                      >{#if onComment}<button
+                    <span class="sg" role="cell">
+                      {#if onComment}<button
                           class="plus"
                           tabindex="-1"
                           aria-label={l.kind === '-'
                             ? t('prs.page.threads.commentLineRemoved', { line: l.old ?? '' })
                             : t('prs.page.threads.commentLine', { line: l.new ?? '' })}
                           use:tip={t('prs.page.threads.commentLineHint')}
-                          onclick={(e) => onComment(l, i, e.shiftKey)}><Icon name="plus" size={11} /></button
-                        >{/if}<span class="sgn">{l.kind === '+' ? '+' : l.kind === '-' ? '−' : ''}</span></span
-                    >
-                    <span class="tx" role="cell"
-                      >{#if colored?.[i]}{#each colored[i]! as p, pi2 (pi2)}<span style:color={p.color}>{p.text}</span
-                          >{/each}{:else}{l.text}{/if}</span
-                    >
+                          onclick={(e) => onComment(l, i, e.shiftKey)}
+                        >
+                          <Icon name="plus" size={11} />
+                        </button>{/if}<span class="sgn">{l.kind === '+' ? '+' : l.kind === '-' ? '−' : ''}</span>
+                    </span>
+                    <span class="tx" role="cell">
+                      {#if colored?.[i]}{#each colored[i]! as p, pi2 (pi2)}<span style:color={p.color}>
+                            {p.text}
+                          </span>{/each}{:else}{l.text}{/if}
+                    </span>
                   </div>
                 {/if}
                 {#if under}{@render under(file, l, i)}{/if}

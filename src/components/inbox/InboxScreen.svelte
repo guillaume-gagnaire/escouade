@@ -76,16 +76,20 @@
         aria-label={t('inbox.ask.prev')}
         use:tip={t('inbox.ask.prev')}
         onclick={() => inbox.step(-1)}
-        disabled={pos.total < 2}><Icon name="left" size={13} /></button
+        disabled={pos.total < 2}
       >
+        <Icon name="left" size={13} />
+      </button>
       <span class="nth" data-testid="inbox-nth">{pos.n ? t('inbox.ask.nth', { n: pos.n, total: pos.total }) : ''}</span>
       <button
         class="nb"
         aria-label={t('inbox.ask.next')}
         use:tip={t('inbox.ask.next')}
         onclick={() => inbox.step(1)}
-        disabled={pos.total < 2}><Icon name="right" size={13} /></button
+        disabled={pos.total < 2}
       >
+        <Icon name="right" size={13} />
+      </button>
       <span class="keys" aria-hidden="true">
         <span><kbd>{t('inbox.ask.kJ')}</kbd>{t('inbox.ask.keyNext')}</span>
         <span><kbd>{t('inbox.ask.kK')}</kbd>{t('inbox.ask.keyPrev')}</span>
@@ -94,9 +98,9 @@
       <span class="sp"></span>
       {#if cur.kind === 'ask'}
         {#if cur.ask.author.agent && app.agents[cur.ask.author.agent]}
-          <button class="btn ghost" onclick={() => goAgent(cur.ask.author.agent)} data-testid="inbox-to-agent"
-            ><Icon name="agents" size={13} />{t('inbox.ask.toAgent')}</button
-          >
+          <button class="btn ghost" onclick={() => goAgent(cur.ask.author.agent)} data-testid="inbox-to-agent">
+            <Icon name="agents" size={13} />{t('inbox.ask.toAgent')}
+          </button>
         {/if}
         {#if cur.ask.ticketId}
           <button
@@ -106,15 +110,17 @@
               if (a) app.selectAgent(a.id);
               else app.openBoard(cur.ask.projectId);
             }}
-            data-testid="inbox-to-ticket"><Icon name="kanban" size={13} />{t('inbox.ask.toTicket')}</button
+            data-testid="inbox-to-ticket"
           >
+            <Icon name="kanban" size={13} />{t('inbox.ask.toTicket')}
+          </button>
         {/if}
       {:else if cur.kind === 'view'}
         {@const place = placeOf(cur.view)}
         {#if place}
-          <button class="btn ghost" onclick={() => goToSource(cur.view)} data-testid="ivw-source"
-            ><Icon name={place.icon} size={13} />{place.label}</button
-          >
+          <button class="btn ghost" onclick={() => goToSource(cur.view)} data-testid="ivw-source">
+            <Icon name={place.icon} size={13} />{place.label}
+          </button>
         {/if}
       {:else}
         <button class="btn ghost" onclick={() => goAgent(cur.agent.id)}><Icon name="agents" size={13} />{t('inbox.ask.toAgent')}</button>
@@ -133,16 +139,16 @@
       <!-- An agent stopped with no view of its request: where to answer it. -->
       {@const what = stoppedWhat(cur.agent)}
       <div class="stopped" data-testid="inbox-stopped-pane">
-        <span class="kind wt"
-          ><Icon name={STOP_ICON[what]} size={13} />{t(`inbox.queue.stoppedWhat.${what}`)} · {t('inbox.queue.stoppedLine')}</span
-        >
+        <span class="kind wt">
+          <Icon name={STOP_ICON[what]} size={13} />{t(`inbox.queue.stoppedWhat.${what}`)} · {t('inbox.queue.stoppedLine')}
+        </span>
         <h2>{t('inbox.ask.stoppedTitle', { agent: cur.agent.name })}</h2>
         {#if stoppedTitle(cur.agent)}<pre class="cmd">{stoppedTitle(cur.agent)}</pre>{/if}
         <p class="muted">{t('inbox.ask.stoppedBody', { what: t(`inbox.queue.stoppedWhat.${what}`) })}</p>
         <div>
-          <button class="btn primary" onclick={() => goAgent(cur.agent.id)}
-            ><Icon name="agents" size={13} />{t('inbox.ask.openConversation')}</button
-          >
+          <button class="btn primary" onclick={() => goAgent(cur.agent.id)}>
+            <Icon name="agents" size={13} />{t('inbox.ask.openConversation')}
+          </button>
         </div>
       </div>
     {/if}
@@ -153,9 +159,9 @@
         <h2>{t('inbox.filter.emptyTitle')}</h2>
         <p class="lead">{t('inbox.filter.emptyLead', { count: inbox.hidden })}</p>
         <div>
-          <button class="btn" onclick={() => inbox.setFilter([])} data-testid="inbox-filter-empty-clear"
-            ><Icon name="close" size={13} />{t('inbox.filter.clearAria')}</button
-          >
+          <button class="btn" onclick={() => inbox.setFilter([])} data-testid="inbox-filter-empty-clear">
+            <Icon name="close" size={13} />{t('inbox.filter.clearAria')}
+          </button>
         </div>
       </div>
     </div>

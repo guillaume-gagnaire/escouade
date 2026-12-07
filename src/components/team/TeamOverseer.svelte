@@ -107,12 +107,14 @@
             <button
               class="btn primary"
               disabled={busy || !machine || !signer()}
-              onclick={() => act(() => teamOverseerApi.switch(teamId, machine, signer()))}>{t('teamOverseer.switch.on')}</button
+              onclick={() => act(() => teamOverseerApi.switch(teamId, machine, signer()))}
             >
+              {t('teamOverseer.switch.on')}
+            </button>
           {:else}
-            <button class="btn" disabled={busy} onclick={() => act(() => teamOverseerApi.switch(teamId, null, signer()))}
-              >{t('teamOverseer.switch.off')}</button
-            >
+            <button class="btn" disabled={busy} onclick={() => act(() => teamOverseerApi.switch(teamId, null, signer()))}>
+              {t('teamOverseer.switch.off')}
+            </button>
           {/if}
         </div>
       {/if}
@@ -144,9 +146,9 @@
                 {#if !d.authorAdmin}· <span class="warn">{t('teamOverseer.directives.void')}</span>{/if}
               </span>
               {#if d.canWithdraw}
-                <button class="btn ghost small" disabled={busy} onclick={() => act(() => teamOverseerApi.withdraw(teamId, d.id, signer()))}
-                  >{t('teamOverseer.directives.withdraw')}</button
-                >
+                <button class="btn ghost small" disabled={busy} onclick={() => act(() => teamOverseerApi.withdraw(teamId, d.id, signer()))}>
+                  {t('teamOverseer.directives.withdraw')}
+                </button>
               {/if}
             </div>
           </li>
@@ -202,8 +204,9 @@
                       class="btn ghost small"
                       disabled={busy}
                       onclick={() => act(() => teamOverseerApi.undo(teamId, i.action!.id, signer()))}
-                      >{t('teamOverseer.undo.button')}</button
                     >
+                      {t('teamOverseer.undo.button')}
+                    </button>
                   {/if}
                 </div>
               {/if}

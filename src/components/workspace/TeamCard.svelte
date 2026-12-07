@@ -167,11 +167,11 @@
     {#if sub.doing}<p class="doing mono">{sub.doing}</p>{/if}
     {#if kits.length}
       <div class="kits" role="group" aria-label={t('workspace.tool.tags', { name })}>
-        {#each kits as k (`${k.kind}:${k.name}`)}<span class="kit {k.kind}" class:running={k.running > 0} use:tip={k.name}
-            ><Icon name={k.kind === 'skill' ? 'scroll' : 'box'} size={11} />{toolName(k)}{#if k.running > 0}<span class="sr"
-                >, {t('workspace.tool.running')}</span
-              >{/if}</span
-          >{/each}
+        {#each kits as k (`${k.kind}:${k.name}`)}<span class="kit {k.kind}" class:running={k.running > 0} use:tip={k.name}>
+            <Icon name={k.kind === 'skill' ? 'scroll' : 'box'} size={11} />{toolName(k)}{#if k.running > 0}<span class="sr">
+                , {t('workspace.tool.running')}
+              </span>{/if}
+          </span>{/each}
       </div>
     {/if}
     {#if asks}<AskInset {agent} mine={(s) => s === sub.id} onfocusback={focusBack} maxH={askMaxH(innerHeight, zoom, SUB.h)} />{/if}

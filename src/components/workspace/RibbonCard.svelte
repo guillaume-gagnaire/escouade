@@ -61,8 +61,10 @@
           type="button"
           class="btn"
           aria-label={item.opens.kind === 'url' ? t('workspace.land.openPage', { title }) : t('workspace.ribbon.outputOf', { title })}
-          onclick={open}>{item.opens.kind === 'url' ? t('workspace.land.open') : t('workspace.ribbon.output')}</button
+          onclick={open}
         >
+          {item.opens.kind === 'url' ? t('workspace.land.open') : t('workspace.ribbon.output')}
+        </button>
       {/if}
     </footer>
   {/if}

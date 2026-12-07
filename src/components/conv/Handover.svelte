@@ -22,9 +22,9 @@
 </script>
 
 <div class="sep" role="separator" aria-label={text} data-testid="handover">
-  <span class="text"
-    >{#if cut > 0}<b>{text.slice(0, cut)}</b>{text.slice(cut)}{:else}{text}{/if}</span
-  >
+  <span class="text">
+    {#if cut > 0}<b>{text.slice(0, cut)}</b>{text.slice(cut)}{:else}{text}{/if}
+  </span>
 </div>
 
 <style>

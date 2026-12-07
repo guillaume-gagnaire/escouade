@@ -86,8 +86,10 @@
         onclick={(e) => {
           e.stopPropagation();
           onOpenFile?.(file, firstLine);
-        }}>{arg}</button
+        }}
       >
+        {arg}
+      </button>
       <!-- The link is as wide as its text: the rest of the row expands it. -->
       <span class="fill"></span>
     {:else}
@@ -106,12 +108,14 @@
         onclick={(e) => {
           e.stopPropagation();
           openOutside(artifact);
-        }}><Icon name="ext" size={14} />{t('conv.tool.openArtifact')}</button
+        }}
       >
+        <Icon name="ext" size={14} />{t('conv.tool.openArtifact')}
+      </button>
     {:else if res}
-      <span class="res"
-        >{#if item.status === 'ok'}<span class="ok"><Icon name="check" size={14} /></span>{/if}{res}</span
-      >
+      <span class="res">
+        {#if item.status === 'ok'}<span class="ok"><Icon name="check" size={14} /></span>{/if}{res}
+      </span>
     {/if}
     {#if subTools.length}<span class="res">{t('conv.tool.subTools', { count: subTools.length })}</span>{/if}
     {#if sub}
@@ -124,8 +128,10 @@
         onclick={(e) => {
           e.stopPropagation();
           onOpenSub?.(item.id);
-        }}><Icon name="ext" size={14} /></button
+        }}
       >
+        <Icon name="ext" size={14} />
+      </button>
     {/if}
     {#if expandable}<span class="chev" aria-hidden="true"><Icon name="right" size={14} /></span>{/if}
   </div>

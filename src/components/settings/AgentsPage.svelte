@@ -114,11 +114,9 @@
           value={writerModel}
           onchange={(e) => (s.writerModel = e.currentTarget.value)}
         >
-          <option value=""
-            >{writerDefault
-              ? t('settings.app.writerModelDefault', { model: writerDefault.label })
-              : t('settings.app.writerModelNone')}</option
-          >
+          <option value="">
+            {writerDefault ? t('settings.app.writerModelDefault', { model: writerDefault.label }) : t('settings.app.writerModelNone')}
+          </option>
           {#each writerModels as m (m.id)}
             <option value={m.id}>{m.provider ? `${m.label} · ${m.provider}` : m.label}</option>
           {/each}
@@ -133,9 +131,9 @@
   <Group title={t('settings.groups.remote')}>
     <Row label={t('settings.claude.remoteAll')} desc={t('settings.claude.remoteAllDesc')} row="remoteAll">
       {#snippet extra()}
-        <span class="only"
-          ><Icon name="info" size={14} />{t('settings.claude.remoteOnly', { harness: remote.map((e) => e.name).join(', ') })}</span
-        >
+        <span class="only">
+          <Icon name="info" size={14} />{t('settings.claude.remoteOnly', { harness: remote.map((e) => e.name).join(', ') })}
+        </span>
       {/snippet}
       <Switch label={t('settings.claude.remoteAll')} bind:on={s.remoteControlAll} />
     </Row>

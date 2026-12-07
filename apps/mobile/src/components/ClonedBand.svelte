@@ -34,9 +34,9 @@
     <button type="button" class="act" onclick={open}>
       {told.job.state === 'failed' ? t('mobile.newProject.bandSee') : t('mobile.newProject.bandOpen')}
     </button>
-    <button type="button" class="x" aria-label={t('mobile.newProject.bandDismiss')} onclick={dismissTold}
-      ><Icon name="close" size={16} /></button
-    >
+    <button type="button" class="x" aria-label={t('mobile.newProject.bandDismiss')} onclick={dismissTold}>
+      <Icon name="close" size={16} />
+    </button>
   </div>
 {/if}
 

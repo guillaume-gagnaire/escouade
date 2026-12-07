@@ -27,9 +27,9 @@
   {#if confirming}
     <p class="confirm" role="alert">{t('browser.forget.confirm')}</p>
     <div class="acts">
-      <button class="btn danger" disabled={busy} onclick={() => void forget()} data-testid="browser-forget-confirm"
-        >{t('browser.forget.button')}</button
-      >
+      <button class="btn danger" disabled={busy} onclick={() => void forget()} data-testid="browser-forget-confirm">
+        {t('browser.forget.button')}
+      </button>
       <button class="btn ghost" disabled={busy} onclick={() => (confirming = false)}>{t('common.cancel')}</button>
     </div>
   {:else}

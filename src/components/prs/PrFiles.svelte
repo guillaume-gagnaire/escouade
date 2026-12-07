@@ -179,8 +179,10 @@
       aria-pressed={treeOn}
       aria-label={treeOn ? t('prs.page.files.hideTree') : t('prs.page.files.showTree')}
       use:tip={treeOn ? t('prs.page.files.hideTree') : t('prs.page.files.showTree')}
-      onclick={() => (treeChoice = !treeOn)}><Icon name="pane-l" size={15} /></button
+      onclick={() => (treeChoice = !treeOn)}
     >
+      <Icon name="pane-l" size={15} />
+    </button>
     <label class="pick">
       <span class="sr">{t('prs.page.files.scope')}</span>
       <select
@@ -233,11 +235,11 @@
             {#each rows as r (r.kind + r.path)}
               <li style:--depth={r.depth}>
                 {#if r.kind === 'dir'}
-                  <button class="node dir" aria-expanded={!closedDirs[r.path]} onclick={() => (closedDirs[r.path] = !closedDirs[r.path])}
-                    ><Icon name={closedDirs[r.path] ? 'right' : 'down'} size={11} /><Icon name="folder" size={13} /><span class="nm"
-                      >{r.name}</span
-                    ></button
-                  >
+                  <button class="node dir" aria-expanded={!closedDirs[r.path]} onclick={() => (closedDirs[r.path] = !closedDirs[r.path])}>
+                    <Icon name={closedDirs[r.path] ? 'right' : 'down'} size={11} /><Icon name="folder" size={13} /><span class="nm">
+                      {r.name}
+                    </span>
+                  </button>
                 {:else}
                   {@const v = isViewed(viewed, scope, r.file)}
                   <button
@@ -248,15 +250,15 @@
                     aria-current={current === r.path ? 'true' : undefined}
                     onclick={() => jump(r.path)}
                   >
-                    <span class="st {r.file.status}" aria-label={t(`prs.page.files.status.${r.file.status}`)}
-                      >{statusLetter(r.file.status)}</span
-                    >
+                    <span class="st {r.file.status}" aria-label={t(`prs.page.files.status.${r.file.status}`)}>
+                      {statusLetter(r.file.status)}
+                    </span>
                     <span class="nm">{r.name}</span>
                     {#if v}<span class="ok" aria-label={t('prs.page.files.viewed')}><Icon name="check" size={11} /></span>{/if}
-                    <span class="n mono"
-                      >{#if r.file.binary}{t('prs.page.files.binTag')}{:else}<span class="add">+{r.file.additions}</span>
-                        <span class="del">−{r.file.deletions}</span>{/if}</span
-                    >
+                    <span class="n mono">
+                      {#if r.file.binary}{t('prs.page.files.binTag')}{:else}<span class="add">+{r.file.additions}</span>
+                        <span class="del">−{r.file.deletions}</span>{/if}
+                    </span>
                   </button>
                 {/if}
               </li>

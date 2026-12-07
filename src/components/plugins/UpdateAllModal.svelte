@@ -47,9 +47,9 @@
   </div>
   {#snippet footer()}
     <button class="btn" disabled={step.busy} onclick={() => plugins.cancel()}>{t('common.cancel')}</button>
-    <button class="btn primary" disabled={step.busy} aria-busy={step.busy} onclick={() => plugins.confirmBatch()}
-      >{t('plugins.install.batchConfirm', { count })}</button
-    >
+    <button class="btn primary" disabled={step.busy} aria-busy={step.busy} onclick={() => plugins.confirmBatch()}>
+      {t('plugins.install.batchConfirm', { count })}
+    </button>
   {/snippet}
 </Modal>
 

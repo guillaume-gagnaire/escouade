@@ -113,9 +113,9 @@
           aria-label={t('inbox.ask.zoom', { label: `${letter(o.id)} · ${o.label}` })}
           onclick={() => big(o.id)}
         >
-          <span class="img"
-            >{#if f}<AskImg space={space.id} {ask} file={f} />{/if}</span
-          >
+          <span class="img">
+            {#if f}<AskImg space={space.id} {ask} file={f} />{/if}
+          </span>
           <span class="cap"><b>{letter(o.id)}</b><span>{o.label}</span></span>
           {#if ask.recommend?.option === o.id}<span class="seal" title={t('inbox.ask.seal')}><Icon name="check" size={14} /></span>{/if}
         </button>
@@ -162,8 +162,10 @@
             aria-checked={chosen.includes(o.id)}
             aria-label={`${letter(o.id)} · ${o.label}`}
             disabled={busy || cut}
-            onclick={() => toggle(o.id)}>{letter(o.id)}</button
+            onclick={() => toggle(o.id)}
           >
+            {letter(o.id)}
+          </button>
         {/each}
         <button type="button" class="b go grow" disabled={busy || cut} onclick={choose}>
           {ask.multi
@@ -173,9 +175,9 @@
       </div>
     {:else if ask.kind === 'confirm'}
       <div class="acts">
-        <button type="button" class="b" disabled={busy || cut} onclick={() => send({ yes: false })}
-          >{ask.noLabel || t('inbox.answer.no')}</button
-        >
+        <button type="button" class="b" disabled={busy || cut} onclick={() => send({ yes: false })}>
+          {ask.noLabel || t('inbox.answer.no')}
+        </button>
         <button type="button" class="b go" disabled={busy || cut} onclick={() => send({ yes: true })}>
           {#if ask.gate}<Icon name="lock" size={16} />{/if}{ask.yesLabel || t('inbox.answer.yes')}
         </button>
@@ -199,12 +201,12 @@
         </ul>
       {/if}
       <div class="acts">
-        <button type="button" class="b" disabled={busy || cut} onclick={() => send({ done: false, steps })}
-          >{t('inbox.answer.wontDo')}</button
-        >
-        <button type="button" class="b go" disabled={busy || cut} onclick={() => send({ done: true, steps })}
-          >{t('inbox.answer.done')}</button
-        >
+        <button type="button" class="b" disabled={busy || cut} onclick={() => send({ done: false, steps })}>
+          {t('inbox.answer.wontDo')}
+        </button>
+        <button type="button" class="b go" disabled={busy || cut} onclick={() => send({ done: true, steps })}>
+          {t('inbox.answer.done')}
+        </button>
       </div>
     {/if}
 
@@ -216,9 +218,9 @@
     {/if}
 
     <div class="more">
-      <button type="button" class="m" disabled={cut} onclick={() => (later = !later)}
-        ><Icon name="clock" size={16} />{t('mobile.answer.later')}</button
-      >
+      <button type="button" class="m" disabled={cut} onclick={() => (later = !later)}>
+        <Icon name="clock" size={16} />{t('mobile.answer.later')}
+      </button>
       <button type="button" class="m" onclick={() => (wording = !wording)}><Icon name="mic" size={16} />{t('mobile.answer.word')}</button>
       {#if ask.kind === 'choice' && strip.length}
         <button type="button" class="m end" onclick={() => big()}><Icon name="expand" size={16} />{t('mobile.answer.big')}</button>
@@ -231,9 +233,9 @@
     {/if}
   {:else if ask.state === 'snoozed'}
     <p class="note">{t('inbox.ask.snoozedUntil', { when: fLater(ask.snoozedUntil ?? 0) })}</p>
-    <button type="button" class="b" disabled={busy || cut} onclick={async () => finish(await wakeAsk(space, ask))}
-      >{t('mobile.answer.wake')}</button
-    >
+    <button type="button" class="b" disabled={busy || cut} onclick={async () => finish(await wakeAsk(space, ask))}>
+      {t('mobile.answer.wake')}
+    </button>
   {:else if ask.answer}
     <p class="note">
       {t('mobile.thread.recentAnswer', { when: fLater(ask.answer.at) })} · {ask.readAt

@@ -80,9 +80,9 @@
       <span class="ell muted">{first?.body ?? ''}</span>
     </button>
     {#if writing.reopen && thread.id}
-      <button class="btn small" disabled={!!busy} onclick={() => act({ kind: 'reopen', thread: thread.id }, 'reopen')}
-        >{busy === 'reopen' ? t('prs.page.threads.reopening') : t('prs.page.threads.reopen')}</button
-      >
+      <button class="btn small" disabled={!!busy} onclick={() => act({ kind: 'reopen', thread: thread.id }, 'reopen')}>
+        {busy === 'reopen' ? t('prs.page.threads.reopening') : t('prs.page.threads.reopen')}
+      </button>
     {/if}
     {#if failure}<p class="fail" role="alert"><Icon name="info" size={13} />{failure}</p>{/if}
   </div>
@@ -96,16 +96,16 @@
     aria-label={place ? t('prs.page.threads.label', { place }) : t('prs.page.threads.conversationLabel')}
   >
     <header class="th-head">
-      <span class="ts {thread.state}"
-        ><Icon name={thread.state === 'open' ? 'circle' : thread.state === 'resolved' ? 'check-c' : 'clock'} size={13} />{threadState(
+      <span class="ts {thread.state}">
+        <Icon name={thread.state === 'open' ? 'circle' : thread.state === 'resolved' ? 'check-c' : 'clock'} size={13} />{threadState(
           thread,
-        )}</span
-      >
+        )}
+      </span>
       {#if showPlace && place}<span class="mono place">{place}</span>{/if}
       {#if thread.state === 'resolved'}
-        <button class="icon-btn fold" aria-label={t('prs.page.threads.fold')} aria-expanded="true" onclick={() => (unfolded = false)}
-          ><Icon name="up" size={12} /></button
-        >
+        <button class="icon-btn fold" aria-label={t('prs.page.threads.fold')} aria-expanded="true" onclick={() => (unfolded = false)}>
+          <Icon name="up" size={12} />
+        </button>
       {/if}
     </header>
     {#each thread.comments as m (m.id)}
@@ -135,19 +135,19 @@
     {:else}
       <footer class="acts">
         {#if writing.reply && first?.id}
-          <button class="btn small" onclick={() => (replying = true)}
-            >{hasDraft ? t('prs.page.threads.replyDraft') : t('prs.page.threads.reply')}</button
-          >
+          <button class="btn small" onclick={() => (replying = true)}>
+            {hasDraft ? t('prs.page.threads.replyDraft') : t('prs.page.threads.reply')}
+          </button>
         {/if}
         {#if thread.state !== 'resolved' && writing.resolve && thread.id}
-          <button class="btn small" disabled={!!busy} onclick={() => act({ kind: 'resolve', thread: thread.id }, 'resolve')}
-            ><Icon name="check" size={12} />{busy === 'resolve' ? t('prs.page.threads.resolving') : t('prs.page.threads.resolve')}</button
-          >
+          <button class="btn small" disabled={!!busy} onclick={() => act({ kind: 'resolve', thread: thread.id }, 'resolve')}>
+            <Icon name="check" size={12} />{busy === 'resolve' ? t('prs.page.threads.resolving') : t('prs.page.threads.resolve')}
+          </button>
         {/if}
         {#if thread.state === 'resolved' && writing.reopen && thread.id}
-          <button class="btn small" disabled={!!busy} onclick={() => act({ kind: 'reopen', thread: thread.id }, 'reopen')}
-            >{busy === 'reopen' ? t('prs.page.threads.reopening') : t('prs.page.threads.reopen')}</button
-          >
+          <button class="btn small" disabled={!!busy} onclick={() => act({ kind: 'reopen', thread: thread.id }, 'reopen')}>
+            {busy === 'reopen' ? t('prs.page.threads.reopening') : t('prs.page.threads.reopen')}
+          </button>
         {/if}
         {#if !writing.reply && first?.id}<span class="cannot">{t('prs.page.threads.cannotReply', { host })}</span>{/if}
         {#if cannot}<span class="cannot">{cannot}</span>{/if}

@@ -97,15 +97,19 @@
         class="btn icon-only"
         aria-label={t('runs.log.searchKey', { key: keyLabel('Ctrl+Shift+F') })}
         use:tip={t('runs.log.searchKey', { key: keyLabel('Ctrl+Shift+F') })}
-        onclick={() => (searchOpen = !searchOpen)}><Icon name="search" size={14} /></button
+        onclick={() => (searchOpen = !searchOpen)}
       >
+        <Icon name="search" size={14} />
+      </button>
       <button class="btn" onclick={() => getXTerm(term.id)?.term.clear()}>{t('common.clear')}</button>
       <button
         class="btn icon-only"
         aria-label={t('runs.terminal.close')}
         use:tip={t('runs.terminal.close')}
-        onclick={() => closeTerminal(term.id)}><Icon name="close" size={14} /></button
+        onclick={() => closeTerminal(term.id)}
       >
+        <Icon name="close" size={14} />
+      </button>
     </div>
   </header>
   <!-- svelte-ignore a11y_no_static_element_interactions -->

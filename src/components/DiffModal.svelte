@@ -84,8 +84,10 @@
         class="icon-btn close"
         aria-label={t('common.close')}
         use:tip={t('git.diff.closeTitle', { key: keyLabel('Esc') })}
-        onclick={() => (app.modal = null)}><Icon name="close" size={16} /></button
+        onclick={() => (app.modal = null)}
       >
+        <Icon name="close" size={16} />
+      </button>
     </div>
     <div class="body">
       {#if files.length > 1}

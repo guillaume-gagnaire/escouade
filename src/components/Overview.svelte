@@ -337,8 +337,9 @@
       </span>
       <span class="act"><span class="txt" use:tip={{ text: o.pr.title, cut: true }}>{o.pr.title}</span></span>
       <span class="chips">
-        {#each chipsOf(o.pr, o.me).slice(0, 2) as c (c.key)}<span class="chip t-{c.tone}"><Icon name={c.icon} size={12} />{c.text}</span
-          >{/each}
+        {#each chipsOf(o.pr, o.me).slice(0, 2) as c (c.key)}<span class="chip t-{c.tone}">
+            <Icon name={c.icon} size={12} />{c.text}
+          </span>{/each}
         {#if !chipsOf(o.pr, o.me).length}<span class="chip t-{ci.tone}">{ci.text}</span>{/if}
       </span>
       <span class="num since">{ageOf(o.pr, app.now)}</span>
@@ -376,38 +377,38 @@
       </span>
       <span class="act">
         {#if a.status === 'waiting'}
-          <span class="txt" style:color="var(--wait)"
-            >{asked?.kind === 'permission' && asked.tool !== 'ExitPlanMode'
+          <span class="txt" style:color="var(--wait)">
+            {asked?.kind === 'permission' && asked.tool !== 'ExitPlanMode'
               ? t('stats.overview.asksPermission')
-              : t('stats.overview.status.waiting')}</span
-          >
+              : t('stats.overview.status.waiting')}
+          </span>
         {:else if a.resumeAt}
           <span class="txt" style:color="var(--wait)">{t('stats.overview.resumes', { when: fWhen(a.resumeAt, app.now) })}</span>
         {:else if pending}
           <!-- Its turn is over, not its work (choice 25): what goes on in its tooltip. -->
           <span class="txt" style:color="var(--muted)" use:tip={pendingText(pending, app.now)}>{pendingLabel(pending, app.now)}</span>
         {:else if a.setup}
-          <span class="dots" aria-hidden="true"><span></span><span></span><span></span></span><span class="txt" use:tip={a.setup}
-            >{t('stats.overview.settingUp', { step: a.setup })}</span
-          >
+          <span class="dots" aria-hidden="true"><span></span><span></span><span></span></span><span class="txt" use:tip={a.setup}>
+            {t('stats.overview.settingUp', { step: a.setup })}
+          </span>
         {:else if a.status === 'running'}
-          <span class="dots" aria-hidden="true"><span></span><span></span><span></span></span><span class="txt"
-            >{a.activity ?? t('stats.overview.thinking')}</span
-          >
+          <span class="dots" aria-hidden="true"><span></span><span></span><span></span></span><span class="txt">
+            {a.activity ?? t('stats.overview.thinking')}
+          </span>
         {:else}
           <span class="txt" style:color={SC[a.status]}>{t(`stats.overview.status.${a.status}`)}</span>
         {/if}
       </span>
       <span class="model"><span class="sr">{t('common.model')}{' '}</span>{modelLabel(a.model, app.models)}</span>
-      <span class="num" use:tip={used.estimated ? estimateHint(used) : undefined}
-        ><span class="sr">{t('common.cost')}{' '}</span>{showsCost(a) ? fSpentUsd(used) : ''}</span
-      >
-      <span class="num ctx" class:full={ctx?.full} use:tip={ctx?.title ?? t('stats.overview.contextUnknown')}
-        ><span class="sr">{t('stats.overview.context')}{' '}</span>{ctx ? fPct(ctx.pct) : '—'}</span
-      >
-      <span class="num since" use:tip={t('stats.overview.lastChange', { when: fWhen(a.lastActivity, app.now) })}
-        ><span class="sr">{t('stats.overview.since')}{' '}</span>{fSince(a.lastActivity, app.now)}</span
-      >
+      <span class="num" use:tip={used.estimated ? estimateHint(used) : undefined}>
+        <span class="sr">{t('common.cost')}{' '}</span>{showsCost(a) ? fSpentUsd(used) : ''}
+      </span>
+      <span class="num ctx" class:full={ctx?.full} use:tip={ctx?.title ?? t('stats.overview.contextUnknown')}>
+        <span class="sr">{t('stats.overview.context')}{' '}</span>{ctx ? fPct(ctx.pct) : '—'}
+      </span>
+      <span class="num since" use:tip={t('stats.overview.lastChange', { when: fWhen(a.lastActivity, app.now) })}>
+        <span class="sr">{t('stats.overview.since')}{' '}</span>{fSince(a.lastActivity, app.now)}
+      </span>
     </div>
     {#if a.progressLine}
       <!-- What the agent reported through Escouade's MCP server, until its next report. -->
@@ -435,12 +436,12 @@
             <!-- Allowed on the spot only what is read whole here. -->
             <span class="acts">
               {#if !note}
-                <button class="btn primary" disabled={busy[a.id] || held[a.id]} onclick={(e) => decide(e, a, req, 'allow')}
-                  >{t('stats.overview.allow')}</button
-                >
-                <button class="btn" disabled={busy[a.id] || held[a.id]} onclick={(e) => decide(e, a, req, 'deny')}
-                  >{t('stats.overview.deny')}</button
-                >
+                <button class="btn primary" disabled={busy[a.id] || held[a.id]} onclick={(e) => decide(e, a, req, 'allow')}>
+                  {t('stats.overview.allow')}
+                </button>
+                <button class="btn" disabled={busy[a.id] || held[a.id]} onclick={(e) => decide(e, a, req, 'deny')}>
+                  {t('stats.overview.deny')}
+                </button>
               {:else}
                 <button class="btn primary" onclick={(e) => answer(e, a)}>{t('common.reply')}</button>
               {/if}
@@ -475,24 +476,27 @@
           aria-selected={spacesState.filter === 'all'}
           class:on={spacesState.filter === 'all'}
           onclick={() => (spacesState.filter = 'all')}
-          >{t('spaces.everywhere')}<span class="c">{t('spaces.count', { n: spaceList().length })}</span></button
         >
+          {t('spaces.everywhere')}<span class="c">{t('spaces.count', { n: spaceList().length })}</span>
+        </button>
         {#each spaceList() as s (s.id)}
           <button
             role="tab"
             aria-selected={spacesState.filter === s.id}
             class:on={spacesState.filter === s.id}
-            onclick={() => (spacesState.filter = s.id)}>{s.name}</button
+            onclick={() => (spacesState.filter = s.id)}
           >
+            {s.name}
+          </button>
         {/each}
       </div>
     {/if}
     <span class="sub" use:tip={{ text: sub, cut: true }}>{sub}</span>
     <span class="keys" aria-hidden="true">
       {#if order.length}
-        <Rich k="stats.overview.hintChoose"
-          >{#snippet keys()}<kbd><Icon name="up" size={11} /></kbd><kbd><Icon name="down" size={11} /></kbd>{/snippet}</Rich
-        >
+        <Rich k="stats.overview.hintChoose">
+          {#snippet keys()}<kbd><Icon name="up" size={11} /></kbd><kbd><Icon name="down" size={11} /></kbd>{/snippet}
+        </Rich>
         <span class="sep">·</span>
         <Rich k="stats.overview.hintOpen">{#snippet key()}<kbd>{keyLabel('Enter')}</kbd>{/snippet}</Rich>
         <span class="sep">·</span>
@@ -500,9 +504,9 @@
       <Rich k="stats.overview.hintBack">{#snippet key()}<kbd>{keyLabel('Esc')}</kbd>{/snippet}</Rich>
     </span>
     <!-- The canvas of every project's agents, in place of the list; « Quitter » comes back to it. -->
-    <button class="btn canvas" onclick={() => app.openOverviewCanvas()}
-      ><Icon name="diagram" size={14} /><span>{t('workspace.open')}</span></button
-    >
+    <button class="btn canvas" onclick={() => app.openOverviewCanvas()}>
+      <Icon name="diagram" size={14} /><span>{t('workspace.open')}</span>
+    </button>
   </header>
   <div class="scroll">
     {#if spacesShown() && spacesState.filter !== currentId()}
@@ -512,8 +516,10 @@
         <!-- Each value says what it is to assistive technologies (`.sr`): the headings are for the eyes. -->
         <div class="cols" aria-hidden="true">
           <span>{t('common.agent')}</span><span>{t('stats.overview.activity')}</span><span class="model">{t('common.model')}</span><span
-            class="num">{app.feature('cost') ? t('common.cost') : ''}</span
-          ><span class="num ctx">{t('stats.overview.context')}</span><span class="num since">{t('stats.overview.since')}</span>
+            class="num"
+          >
+            {app.feature('cost') ? t('common.cost') : ''}
+          </span><span class="num ctx">{t('stats.overview.context')}</span><span class="num since">{t('stats.overview.since')}</span>
         </div>
         {#each groups as g (g.key)}
           {#if g.project || g.agents.length}

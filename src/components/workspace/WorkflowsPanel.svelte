@@ -85,12 +85,12 @@
       <Icon name="flow" size={14} /><span>{t('workspace.wf.title')}</span>
     </h2>
     <span class="grow"></span>
-    <button class="icon-btn" aria-label={t('workflow.settings')} use:tip={t('workflow.settings')} onclick={settings}
-      ><Icon name="sliders" size={14} /></button
-    >
-    <button class="icon-btn" aria-label={t('workspace.wf.close')} use:tip={t('workspace.wf.close')} onclick={onclose}
-      ><Icon name="close" size={14} /></button
-    >
+    <button class="icon-btn" aria-label={t('workflow.settings')} use:tip={t('workflow.settings')} onclick={settings}>
+      <Icon name="sliders" size={14} />
+    </button>
+    <button class="icon-btn" aria-label={t('workspace.wf.close')} use:tip={t('workspace.wf.close')} onclick={onclose}>
+      <Icon name="close" size={14} />
+    </button>
   </header>
 
   {#if !scan}
@@ -133,16 +133,16 @@
           <div class="wf-head">
             <div class="wf-name">
               <b>{workflowTitle(w)}</b>
-              <span class="cap"
-                >{caption(w)} · {l.tracks.length ? t('workspace.wf.following', { count: l.tracks.length }) : t('workspace.wf.nobody')}</span
-              >
+              <span class="cap">
+                {caption(w)} · {l.tracks.length ? t('workspace.wf.following', { count: l.tracks.length }) : t('workspace.wf.nobody')}
+              </span>
             </div>
-            <button class="icon-btn" aria-label={t('workflow.dg.copy')} use:tip={t('workflow.dg.copyTip')} onclick={() => copy(w)}
-              ><Icon name="copy" size={14} /></button
-            >
-            <button class="btn sm" use:tip={t('workspace.wf.diagramTip', { name: workflowTitle(w) })} onclick={() => open(w, null)}
-              ><Icon name="diagram" size={14} />{t('workspace.wf.diagram')}</button
-            >
+            <button class="icon-btn" aria-label={t('workflow.dg.copy')} use:tip={t('workflow.dg.copyTip')} onclick={() => copy(w)}>
+              <Icon name="copy" size={14} />
+            </button>
+            <button class="btn sm" use:tip={t('workspace.wf.diagramTip', { name: workflowTitle(w) })} onclick={() => open(w, null)}>
+              <Icon name="diagram" size={14} />{t('workspace.wf.diagram')}
+            </button>
           </div>
           {#if l.tracks.length}
             <ul class="who">

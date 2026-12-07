@@ -240,9 +240,9 @@
   {#if on}
     <Group title={t('phone.box.title')}>
       {#snippet action()}
-        <button class="btn ghost" disabled={busy || status?.checking} onclick={() => void check()}
-          ><Icon name="refresh" size={12} />{t('phone.public.check')}</button
-        >
+        <button class="btn ghost" disabled={busy || status?.checking} onclick={() => void check()}>
+          <Icon name="refresh" size={12} />{t('phone.public.check')}
+        </button>
       {/snippet}
       <div class="box" data-testid="phone-box">
         {#if status.server}
@@ -327,13 +327,13 @@
           <span class="ic" aria-hidden="true"><Icon name="phone" size={15} /></span>
           <div class="main">
             <b>{p.name}</b>
-            <span class="l2"
-              >{p.pending
+            <span class="l2">
+              {p.pending
                 ? t('phone.phones.pending')
                 : p.sinceHandshake != null
                   ? t('phone.phones.up', { ago: ago(p.sinceHandshake) })
-                  : t('phone.phones.idle')} · {t('phone.phones.address', { address: p.address })}</span
-            >
+                  : t('phone.phones.idle')} · {t('phone.phones.address', { address: p.address })}
+            </span>
           </div>
           <button class="btn ghost danger" onclick={() => void remove(p)}>{t('phone.phones.remove')}</button>
         </li>
@@ -345,9 +345,9 @@
 
   <Group advanced="phone">
     <Row label={t('phone.advanced.rotate')} desc={t('phone.advanced.rotateDesc')} row="phoneKey">
-      <button class="btn" disabled={busy} onclick={() => (confirmRotate = true)}
-        ><Icon name="key" size={12} />{t('phone.advanced.rotateButton')}</button
-      >
+      <button class="btn" disabled={busy} onclick={() => (confirmRotate = true)}>
+        <Icon name="key" size={12} />{t('phone.advanced.rotateButton')}
+      </button>
     </Row>
     {#if status.publicKey}
       <p class="soft small mono">{t('phone.advanced.key', { key: status.publicKey })}</p>

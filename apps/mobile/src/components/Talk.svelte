@@ -202,9 +202,9 @@
       </div>
     {/if}
     <div class="compose">
-      <button type="button" class="ic" aria-label={t('mobile.talk.photo')} onclick={() => picker?.click()}
-        ><Icon name="image" size={20} /></button
-      >
+      <button type="button" class="ic" aria-label={t('mobile.talk.photo')} onclick={() => picker?.click()}>
+        <Icon name="image" size={20} />
+      </button>
       <input bind:this={picker} type="file" accept="image/*" hidden onchange={pick} data-testid="photo-input" />
       <textarea
         rows="1"

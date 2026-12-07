@@ -31,8 +31,9 @@
         <Level level={dictation.level} label={t('voice.panel.level')} />
         <b>{t('voice.panel.listening')}</b><span class="muted time">{duration(dictation.ms)}</span>
       {:else}
-        <span class="muted">{online ? t('voice.panel.transcribingOnline', { service: service.label }) : t('voice.panel.transcribing')}</span
-        >
+        <span class="muted">
+          {online ? t('voice.panel.transcribingOnline', { service: service.label }) : t('voice.panel.transcribing')}
+        </span>
       {/if}
       <!-- What the service understood so far (ESC-136), its end paler while it may still change. -->
       {#if dictation.partial}
@@ -62,9 +63,9 @@
         <p>{t('voice.panel.downloading', { model: progress.model, done: fBytes(progress.done), total: fBytes(progress.total) })}</p>
       </div>
       <div class="dl">
-        <span class="gauge" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow={Math.round(pct)}
-          ><i class="fill" style:width="{pct}%"></i></span
-        >
+        <span class="gauge" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow={Math.round(pct)}>
+          <i class="fill" style:width="{pct}%"></i>
+        </span>
         <button class="btn" onclick={() => dictation.cancel()}>{t('voice.panel.cancel')}</button>
       </div>
     {/if}

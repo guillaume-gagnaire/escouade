@@ -121,9 +121,9 @@
       use:tip={o.title}
       onclick={() => onPick(o.value)}
     >
-      <span class="check"
-        >{#if o.value === value}<Icon name="check" size={14} />{/if}</span
-      >
+      <span class="check">
+        {#if o.value === value}<Icon name="check" size={14} />{/if}
+      </span>
       <span class="ml">{o.label}</span>
       {#if o.detail}<span class="md">{o.detail}</span>{/if}
       {#if o.disabled && o.reason}<span class="md reason">{o.reason}</span>{/if}
@@ -135,8 +135,10 @@
         aria-pressed={!!o.favorite}
         aria-label={t(o.favorite ? 'nav.dropdown.unfavorite' : 'nav.dropdown.favorite') + ' : ' + o.label}
         use:tip={t(o.favorite ? 'nav.dropdown.unfavorite' : 'nav.dropdown.favorite')}
-        onclick={() => onFavorite(o.value, !o.favorite)}><Star on={o.favorite} /></button
+        onclick={() => onFavorite(o.value, !o.favorite)}
       >
+        <Star on={o.favorite} />
+      </button>
     {/if}
   </div>
 {/snippet}
@@ -154,9 +156,9 @@
     {disabled}
     onclick={readonly ? undefined : onToggle}
   >
-    {#if showCaption}<span class="cap">{caption}</span>{/if}<span class="val">{shown}</span>{#if !readonly}<span class="chev"
-        ><Icon name="down" size={12} /></span
-      >{/if}
+    {#if showCaption}<span class="cap">{caption}</span>{/if}<span class="val">{shown}</span>{#if !readonly}<span class="chev">
+        <Icon name="down" size={12} />
+      </span>{/if}
   </button>
   {#if open && !readonly}
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->

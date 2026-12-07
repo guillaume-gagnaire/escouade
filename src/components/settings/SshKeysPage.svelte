@@ -234,9 +234,9 @@
           {#each o.unlinked as name (name)}
             <li>
               <b class="mono">{name}</b>
-              <button class="btn" disabled={busy} onclick={() => void linkAndRetest(name, r.host, again)}
-                >{t('sshKeys.keys.useForHost', { host: r.host })}</button
-              >
+              <button class="btn" disabled={busy} onclick={() => void linkAndRetest(name, r.host, again)}>
+                {t('sshKeys.keys.useForHost', { host: r.host })}
+              </button>
             </li>
           {/each}
         </ul>
@@ -257,9 +257,9 @@
   <Group title={t('sshKeys.keys.title')} anchor="keys">
     {#snippet action()}
       <div class="acts">
-        <button class="btn" onclick={() => openAdd('generate')} aria-expanded={adding === 'generate'}
-          ><Icon name="plus" size={12} />{t('sshKeys.keys.generate')}</button
-        >
+        <button class="btn" onclick={() => openAdd('generate')} aria-expanded={adding === 'generate'}>
+          <Icon name="plus" size={12} />{t('sshKeys.keys.generate')}
+        </button>
         <button class="btn ghost" onclick={() => openAdd('import')} aria-expanded={adding === 'import'}>{t('sshKeys.keys.import')}</button>
       </div>
     {/snippet}
@@ -324,13 +324,13 @@
               {#if k.private && !k.offeredByDefault && !k.usedBy.length}<span class="tag warn">{t('sshKeys.keys.notLinked')}</span>{/if}
             </div>
             <span class="l2 mono" data-testid="ssh-key-fingerprint">{k.fingerprint}</span>
-            <span class="l2"
-              >{t('sshKeys.keys.created', {
+            <span class="l2">
+              {t('sshKeys.keys.created', {
                 date: fDate(k.createdAt),
               })}{#if k.comment}{' · '}{k.comment}{/if}{#if k.usedBy.length}{' · '}{t('sshKeys.keys.usedBy', {
                   hosts: k.usedBy.join(', '),
-                })}{/if}</span
-            >
+                })}{/if}
+            </span>
             {#if shown === k.name}
               <div class="pub" data-testid="ssh-key-public">
                 <code class="mono">{k.public}</code>
@@ -348,9 +348,9 @@
                 <p class="hint">{t('sshKeys.keys.useForPick', { name: k.name })}</p>
                 <div class="line">
                   {#each linkHosts(s, k) as h (h.host)}
-                    <button class="btn" disabled={busy} onclick={() => void useFor(k.name, h)}
-                      >{h.port ? `${h.host}:${h.port}` : h.host}</button
-                    >
+                    <button class="btn" disabled={busy} onclick={() => void useFor(k.name, h)}>
+                      {h.port ? `${h.host}:${h.port}` : h.host}
+                    </button>
                   {/each}
                 </div>
                 <form
@@ -367,9 +367,9 @@
                     bind:value={otherHost}
                     aria-label={t('sshKeys.keys.useForOther')}
                   />
-                  <button class="btn" disabled={busy || !otherHost.trim()}
-                    >{t('sshKeys.keys.useForHost', { host: otherHost.trim() || '…' })}</button
-                  >
+                  <button class="btn" disabled={busy || !otherHost.trim()}>
+                    {t('sshKeys.keys.useForHost', { host: otherHost.trim() || '…' })}
+                  </button>
                 </form>
               </div>
             {/if}
@@ -383,12 +383,14 @@
                 onclick={() => {
                   picking = picking === k.name ? null : k.name;
                   otherHost = '';
-                }}>{t('sshKeys.keys.useFor')}</button
+                }}
               >
+                {t('sshKeys.keys.useFor')}
+              </button>
             {/if}
-            <button class="btn ghost" aria-expanded={shown === k.name} onclick={() => (shown = shown === k.name ? null : k.name)}
-              >{t('sshKeys.keys.show')}</button
-            >
+            <button class="btn ghost" aria-expanded={shown === k.name} onclick={() => (shown = shown === k.name ? null : k.name)}>
+              {t('sshKeys.keys.show')}
+            </button>
             <button class="btn ghost danger" disabled={busy} onclick={() => (confirmDelete = k)}>{t('sshKeys.keys.delete')}</button>
           </div>
         </li>
@@ -476,9 +478,9 @@
 
   <Group title={t('sshKeys.config.title')} note={t('sshKeys.config.intro', { file: `${s.dir}/config` })} anchor="config">
     {#snippet action()}
-      <button class="btn" onclick={() => (editing = { entry: blankHost(), previous: null })}
-        ><Icon name="plus" size={12} />{t('sshKeys.config.add')}</button
-      >
+      <button class="btn" onclick={() => (editing = { entry: blankHost(), previous: null })}>
+        <Icon name="plus" size={12} />{t('sshKeys.config.add')}
+      </button>
     {/snippet}
     {#if editing}
       {@const e = editing.entry}
@@ -491,41 +493,41 @@
         }}
       >
         <label><span>{t('sshKeys.config.alias')}</span><input class="field input mono" spellcheck="false" bind:value={e.alias} /></label>
-        <label
-          ><span>{t('sshKeys.config.hostName')}</span><input
+        <label>
+          <span>{t('sshKeys.config.hostName')}</span><input
             class="field input mono"
             spellcheck="false"
             placeholder={t('sshKeys.known.hostPlaceholder')}
             bind:value={e.hostName}
-          /></label
-        >
-        <label
-          ><span>{t('sshKeys.config.port')}</span><input
+          />
+        </label>
+        <label>
+          <span>{t('sshKeys.config.port')}</span><input
             class="field input mono"
             type="number"
             min="1"
             max="65535"
             placeholder="22"
             bind:value={e.port}
-          /></label
-        >
+          />
+        </label>
         <label><span>{t('sshKeys.config.user')}</span><input class="field input mono" spellcheck="false" bind:value={e.user} /></label>
-        <label
-          ><span>{t('sshKeys.config.key')}</span>
+        <label>
+          <span>{t('sshKeys.config.key')}</span>
           <select class="field input" bind:value={e.key}>
             <option value={undefined}>{t('sshKeys.config.noKey')}</option>
             {#each s.keys.filter((k) => k.private) as k (k.name)}<option value={k.name}>{k.name}</option>{/each}
-          </select></label
-        >
-        <label
-          ><span>{t('sshKeys.config.jump')}</span><input
+          </select>
+        </label>
+        <label>
+          <span>{t('sshKeys.config.jump')}</span><input
             class="field input mono"
             spellcheck="false"
             placeholder={t('sshKeys.config.jumpHint')}
             disabled={e.privateNetwork}
             bind:value={e.proxyJump}
-          /></label
-        >
+          />
+        </label>
         {#if privateOf}
           <div class="wide private" data-testid="ssh-private">
             <label class="check">
@@ -558,14 +560,14 @@
               <span class="l2 mono">{h.user ? `${h.user}@` : ''}{h.hostName}{h.port ? `:${h.port}` : ''}</span>
               {#if h.privateNetwork}<span class="tag">{t('sshKeys.config.privateNetwork')}</span>{/if}
             </div>
-            <span class="l2"
-              >{#if h.key}{h.key}{' · '}{/if}{#if h.proxyJump}{t('sshKeys.config.proxyJump', { host: h.proxyJump })}{' · '}{/if}{t(
+            <span class="l2">
+              {#if h.key}{h.key}{' · '}{/if}{#if h.proxyJump}{t('sshKeys.config.proxyJump', { host: h.proxyJump })}{' · '}{/if}{t(
                 'sshKeys.config.use',
                 {
                   url: gitUrl(h),
                 },
-              )}</span
-            >
+              )}
+            </span>
             {@render result(tests[h.alias], () => testHost(h))}
           </div>
           <div class="acts">

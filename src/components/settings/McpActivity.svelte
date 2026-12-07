@@ -25,9 +25,9 @@
       <li class={e.outcome} class:bad={e.outcome !== 'ok'}>
         <span class="tm" use:tip={fDateTime(e.at)}>{fTime(e.at)}</span>
         <span class="who">{e.caller}</span>
-        <span class="wh"
-          ><b class="tool mono">{e.tool || '—'}</b>{#if e.summary}<span class="sum"> · {e.summary}</span>{/if}</span
-        >
+        <span class="wh">
+          <b class="tool mono">{e.tool || '—'}</b>{#if e.summary}<span class="sum"> · {e.summary}</span>{/if}
+        </span>
         <span class="res">{t(`mcp.activity.outcome.${e.outcome}`)}</span>
         {#if e.message}<span class="msg">{e.message}</span>{/if}
       </li>

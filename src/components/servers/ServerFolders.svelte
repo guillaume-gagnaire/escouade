@@ -62,20 +62,22 @@
 <div class="browser" data-testid="server-folders">
   <div class="head">
     <Icon name="server" size={12} />
-    <span class="mono where" use:tip={{ text: listing?.path ?? '', cut: true }}
-      >{#if name}{name} :
-      {/if}{head.dir}<b>{head.last}</b></span
-    >
+    <span class="mono where" use:tip={{ text: listing?.path ?? '', cut: true }}>
+      {#if name}{name} :
+      {/if}{head.dir}<b>{head.last}</b>
+    </span>
     <span class="sp"></span>
     <button
       class="btn small ghost"
       aria-label={t('moves.browse.up')}
       disabled={!listing?.parent || loading}
-      onclick={() => listing?.parent && load(listing.parent)}><Icon name="up" size={12} /></button
+      onclick={() => listing?.parent && load(listing.parent)}
     >
-    <button class="btn small ghost" aria-label={t('moves.browse.home')} disabled={loading} onclick={() => listing && load(listing.home)}
-      ><Icon name="user" size={12} /></button
-    >
+      <Icon name="up" size={12} />
+    </button>
+    <button class="btn small ghost" aria-label={t('moves.browse.home')} disabled={loading} onclick={() => listing && load(listing.home)}>
+      <Icon name="user" size={12} />
+    </button>
     {#if listing && !listing.project}
       <button class="btn small" onclick={() => listing && onpick(listing.path)}>{t('moves.browse.choose')}</button>
     {/if}
@@ -105,9 +107,9 @@
             {#if e.project}<span class="chip-sm">{t('moves.browse.project')}</span>{/if}
             <span class="note">{entryNote(e)}</span>
           </button>
-          <button class="go" aria-label={t('moves.browse.open', { name: e.name })} onclick={() => load(e.path)}
-            ><Icon name="right" size={12} /></button
-          >
+          <button class="go" aria-label={t('moves.browse.open', { name: e.name })} onclick={() => load(e.path)}>
+            <Icon name="right" size={12} />
+          </button>
         </li>
       {:else}
         <li class="note empty">{t('moves.browse.empty')}</li>

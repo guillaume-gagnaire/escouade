@@ -190,9 +190,9 @@
       </div>
       <div class="segmented filters" role="tablist" aria-label={t('prs.list.filterLabel', { word })}>
         {#each FILTERS as f (f)}
-          <button role="tab" aria-selected={filter === f} onclick={() => setFilter(f)}
-            >{t(`prs.list.filter.${f}`)}{#if data}<span class="count num">{counts[f]}</span>{/if}</button
-          >
+          <button role="tab" aria-selected={filter === f} onclick={() => setFilter(f)}>
+            {t(`prs.list.filter.${f}`)}{#if data}<span class="count num">{counts[f]}</span>{/if}
+          </button>
         {/each}
       </div>
       {#if readAt}<span class="read">{t('prs.list.readAt', { time: fTime(readAt) })}</span>{/if}
@@ -201,8 +201,10 @@
         class:spin={reading}
         aria-label={t('prs.list.refresh')}
         use:tip={t('prs.list.refresh')}
-        onclick={() => void load()}><Icon name="restart" size={15} /></button
+        onclick={() => void load()}
       >
+        <Icon name="restart" size={15} />
+      </button>
     </header>
 
     {#if !read}
@@ -221,8 +223,9 @@
           <p class="empty-t">{t(`prs.list.empty.${filter}`, { word })}</p>
           <p>{t('prs.list.emptyHint', { word })}</p>
           {#if filter !== 'all'}
-            <button class="btn ghost" onclick={() => setFilter('all')}><Icon name="pr" size={14} />{t('prs.list.showAll', { word })}</button
-            >
+            <button class="btn ghost" onclick={() => setFilter('all')}>
+              <Icon name="pr" size={14} />{t('prs.list.showAll', { word })}
+            </button>
           {/if}
         </div>
       {:else}
@@ -251,12 +254,12 @@
                   <span class="t">{p.title}</span>
                   {#if fresh.has(p.number)}<span class="tag new" use:tip={t('prs.list.newHint')}>{t('prs.list.new')}</span>{/if}
                   {#if p.draft}<span class="tag">{t('prs.list.draft')}</span>{/if}
-                  {#if fork}<span class="tag fork" use:tip={t('prs.list.forkHint', { repo: p.headRepo ?? '?', branch: p.head })}
-                      ><Icon name="branch" size={11} />{t('prs.list.fork', { owner: fork })}</span
-                    >{/if}
-                  {#if owner}<span class="tag agent" use:tip={t('prs.list.agentHint', { agent: owner.name })}
-                      ><Icon name="agents" size={11} />{owner.name}</span
-                    >{/if}
+                  {#if fork}<span class="tag fork" use:tip={t('prs.list.forkHint', { repo: p.headRepo ?? '?', branch: p.head })}>
+                      <Icon name="branch" size={11} />{t('prs.list.fork', { owner: fork })}
+                    </span>{/if}
+                  {#if owner}<span class="tag agent" use:tip={t('prs.list.agentHint', { agent: owner.name })}>
+                      <Icon name="agents" size={11} />{owner.name}
+                    </span>{/if}
                   {#if review}{@const mark = reviewMark(review)}<span class="tag review {mark.tone}">{mark.text}</span>{/if}
                 </span>
                 <span class="chips">
@@ -271,37 +274,45 @@
                   <button
                     class="btn small"
                     use:tip={t('prs.review.showHint', { word })}
-                    onclick={() => app.showPrReview(project.id, p.number)}><Icon name="read" size={13} />{t('prs.review.show')}</button
+                    onclick={() => app.showPrReview(project.id, p.number)}
                   >
+                    <Icon name="read" size={13} />{t('prs.review.show')}
+                  </button>
                 {:else}
                   <button
                     class="btn small"
                     use:tip={t('prs.review.askHint', { word })}
-                    onclick={() => void app.startPrReview(project.id, p.number)}><Icon name="read" size={13} />{t('prs.review.ask')}</button
+                    onclick={() => void app.startPrReview(project.id, p.number)}
                   >
+                    <Icon name="read" size={13} />{t('prs.review.ask')}
+                  </button>
                 {/if}
                 {#if owner}
                   <button
                     class="btn small"
                     onclick={() => app.selectAgent(owner.id)}
                     use:tip={t('prs.list.openAgentHint', { agent: owner.name, word })}
-                    ><Icon name="agents" size={13} />{t('prs.list.openAgent')}</button
                   >
+                    <Icon name="agents" size={13} />{t('prs.list.openAgent')}
+                  </button>
                 {:else}
                   <button
                     class="btn small"
                     disabled={starting !== null}
                     onclick={() => void act(p)}
                     use:tip={t('prs.list.launchHint', { word, branch })}
-                    ><Icon name="agents" size={13} />{starting === p.number ? t('prs.list.launching') : t('prs.list.launch')}</button
                   >
+                    <Icon name="agents" size={13} />{starting === p.number ? t('prs.list.launching') : t('prs.list.launch')}
+                  </button>
                 {/if}
                 <button
                   class="icon-btn"
                   aria-label={t('prs.view.openInBrowser')}
                   use:tip={t('prs.view.openInBrowser')}
-                  onclick={() => openPr(p, word)}><Icon name="ext" size={14} /></button
+                  onclick={() => openPr(p, word)}
                 >
+                  <Icon name="ext" size={14} />
+                </button>
               </span>
             </li>
           {/each}

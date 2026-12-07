@@ -35,9 +35,9 @@
   {#snippet lead()}<span class="lead"><Icon name="spark" size={16} /></span>{/snippet}
   <p class="p">{t('memory.claude.body')}</p>
   <div class="bar">
-    <button class="btn ghost small" disabled={busy} onclick={() => tickAll(names.length < offered.length)}
-      >{names.length < offered.length ? t('memory.claude.all') : t('memory.claude.none')}</button
-    >
+    <button class="btn ghost small" disabled={busy} onclick={() => tickAll(names.length < offered.length)}>
+      {names.length < offered.length ? t('memory.claude.all') : t('memory.claude.none')}
+    </button>
   </div>
   <ul class="offered" aria-label={t('memory.claude.title')}>
     {#each offered as m, i (m.name)}
@@ -60,9 +60,9 @@
   </ul>
   {#snippet footer()}
     <button class="btn" disabled={busy} style="margin-right: auto" onclick={() => settle([])}>{t('memory.claude.skip')}</button>
-    <button class="btn primary" disabled={busy || !names.length} onclick={() => settle(names)}
-      >{names.length ? t('memory.claude.take', { count: names.length }) : t('memory.claude.takeNone')}</button
-    >
+    <button class="btn primary" disabled={busy || !names.length} onclick={() => settle(names)}>
+      {names.length ? t('memory.claude.take', { count: names.length }) : t('memory.claude.takeNone')}
+    </button>
   {/snippet}
 </Modal>
 

@@ -30,11 +30,11 @@
       <span class="chev" aria-hidden="true"><Icon name="right" size={14} /></span>
       <EngineMark {engine} />
       <b>{item.origin === 'resume' ? t('handover.resume.title') : t('handover.file.title')}</b>
-      <span class="grow d"
-        >{item.origin === 'resume'
+      <span class="grow d">
+        {item.origin === 'resume'
           ? t('handover.resume.hint', { harness: engineName(engine) })
-          : t('handover.file.hint', { harness: engineName(engine) })}</span
-      >
+          : t('handover.file.hint', { harness: engineName(engine) })}
+      </span>
     </button>
     {#if open}<div class="file-text">{item.text}</div>{/if}
   </div>
@@ -45,15 +45,14 @@
       {#if attached}
         <div class="atts">
           {#if item.images > 0}
-            <span class="att"
-              ><span class="th"><Icon name="image" size={14} /></span><span class="nm">{t('conv.user.images', { count: item.images })}</span
-              ></span
-            >
+            <span class="att">
+              <span class="th"><Icon name="image" size={14} /></span><span class="nm">{t('conv.user.images', { count: item.images })}</span>
+            </span>
           {/if}
           {#each files as name, i (i)}
-            <span class="att" use:tip={{ text: name, cut: true }}
-              ><span class="th"><Icon name="file" size={14} /></span><span class="nm">{name}</span></span
-            >
+            <span class="att" use:tip={{ text: name, cut: true }}>
+              <span class="th"><Icon name="file" size={14} /></span><span class="nm">{name}</span>
+            </span>
           {/each}
         </div>
       {/if}
@@ -61,18 +60,19 @@
     {#if shown.spoken || waiting || item.queued || item.origin === 'remote' || item.origin === 'ask' || item.origin === 'dictated' || item.origin === 'car' || extra}
       <div class="meta">
         <!-- Said in the car (CAR-1): its native app says so; the voice's instruction is taken off as for a conversation. -->
-        {#if item.origin === 'car'}<span class="note aloud" data-said-in-car use:tip={t('conv.user.carHint')}
-            ><Icon name="wave" size={14} />{t('conv.user.car')}</span
-          >
+        {#if item.origin === 'car'}<span class="note aloud" data-said-in-car use:tip={t('conv.user.carHint')}>
+            <Icon name="wave" size={14} />{t('conv.user.car')}
+          </span>
         {:else if shown.spoken}<span class="note aloud" data-said-aloud><Icon name="wave" size={14} />{t('conv.user.saidAloud')}</span>
-        {:else if item.origin === 'dictated'}<span class="note aloud" data-dictated
-            ><Icon name="mic" size={14} />{t('conv.user.dictated')}</span
-          >{/if}
+        {:else if item.origin === 'dictated'}<span class="note aloud" data-dictated>
+            <Icon name="mic" size={14} />{t('conv.user.dictated')}
+          </span>{/if}
         <!-- Sent while the worktree is prepared: the backend takes it once that is over. -->
         {#if waiting}<span class="note">{t('conv.user.waiting')}</span>{/if}
         <!-- Sent while Claude worked: the CLI takes it at the turn's next step (after the running tool). -->
-        {#if item.queued}<span class="note" use:tip={t('conv.user.queuedHint', { engine: speakerOf(engine) })}>{t('conv.user.queued')}</span
-          >{/if}
+        {#if item.queued}<span class="note" use:tip={t('conv.user.queuedHint', { engine: speakerOf(engine) })}>
+            {t('conv.user.queued')}
+          </span>{/if}
         {#if item.origin === 'ask'}<span class="note" data-ask-answer use:tip={t('conv.user.askHint')}>{t('conv.user.ask')}</span>{/if}
         {#if item.origin === 'remote'}<span class="note" use:tip={t('conv.user.remoteHint')}>{t('conv.user.remote')}</span>{/if}
         {@render extra?.()}

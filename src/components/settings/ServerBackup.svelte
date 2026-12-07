@@ -94,17 +94,17 @@
     <p class="intro">{t('spaces.backup.desktopOnly')}</p>
   {:else}
     <Row label={t('spaces.backup.intro')}>
-      <button class="btn" disabled={phase !== 'idle'} onclick={() => void ask()} data-testid="backup-start"
-        ><Icon name="download" size={12} />{t('spaces.backup.start')}</button
-      >
+      <button class="btn" disabled={phase !== 'idle'} onclick={() => void ask()} data-testid="backup-start">
+        <Icon name="download" size={12} />{t('spaces.backup.start')}
+      </button>
     </Row>
 
     {#if phase === 'form'}
       <div class="confirm" role="alertdialog" aria-label={t('spaces.backup.confirmTitle', { name })}>
         <b>{t('spaces.backup.confirmTitle', { name })}</b>
-        <label class="check"
-          ><input type="checkbox" bind:checked={projects} data-testid="backup-projects" />{t('spaces.backup.projects')}</label
-        >
+        <label class="check">
+          <input type="checkbox" bind:checked={projects} data-testid="backup-projects" />{t('spaces.backup.projects')}
+        </label>
         {#if !projects}<p>{t('spaces.backup.projectsDesc')}</p>{/if}
         <input
           class="field"
@@ -136,9 +136,9 @@
         <p>{t('spaces.backup.holds')}</p>
         <div class="acts">
           <button class="btn" onclick={() => ((phase = 'idle'), reset())}>{t('common.cancel')}</button>
-          <button class="btn primary" disabled={!!problem} onclick={() => void run()} data-testid="backup-confirm"
-            >{t('spaces.backup.confirm')}</button
-          >
+          <button class="btn primary" disabled={!!problem} onclick={() => void run()} data-testid="backup-confirm">
+            {t('spaces.backup.confirm')}
+          </button>
         </div>
       </div>
     {/if}

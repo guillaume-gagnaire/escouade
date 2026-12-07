@@ -29,20 +29,21 @@
     {@const off = revoked?.includes(a.word) ?? false}
     <li class:strong={a.strong} class:red={a.red} class:orange={a.orange} class:off>
       <Icon name={a.icon} size={14} />
-      <span class="txt"
-        >{a.text}{#if a.pieces}<small class="mono words" data-command
-            >{#each a.pieces as p, j (j)}{#if j}{' '}{/if}{#if p.joker}<span
+      <span class="txt">
+        {a.text}{#if a.pieces}<small class="mono words" data-command>
+            {#each a.pieces as p, j (j)}{#if j}{' '}{/if}{#if p.joker}<span
                   class="joker"
                   use:tip={{ text: p.joker, aria: false }}
-                  data-joker={p.joker}>{p.text}</span
-                >{:else}{p.text}{/if}{/each}</small
-          >{:else if a.detail}<small class="mono">{a.detail}</small>{/if}{#if a.note}<small>{a.note}</small>{/if}{#if i === guardAt}<small
-            class="guard"
-            data-joker-guard
-            ><Rich k="plugins.ask.jokerGuard">{#snippet pill()}<span class="joker">{t('plugins.ask.jokerPill')}</span>{/snippet}</Rich
-            ></small
-          >{/if}{#if onToggle && a.word === 'run'}<small>{t('plugins.perms.runNote')}</small>{/if}</span
-      >
+                  data-joker={p.joker}
+                >
+                  {p.text}
+                </span>{:else}{p.text}{/if}{/each}
+          </small>{:else if a.detail}<small class="mono">{a.detail}</small>{/if}{#if a.note}<small>
+            {a.note}
+          </small>{/if}{#if i === guardAt}<small class="guard" data-joker-guard>
+            <Rich k="plugins.ask.jokerGuard">{#snippet pill()}<span class="joker">{t('plugins.ask.jokerPill')}</span>{/snippet}</Rich>
+          </small>{/if}{#if onToggle && a.word === 'run'}<small>{t('plugins.perms.runNote')}</small>{/if}
+      </span>
       {#if grown.includes(a.word)}<span class="new">{t('plugins.install.grownMark')}</span>{/if}
       {#if onToggle && a.word !== 'run'}
         <button

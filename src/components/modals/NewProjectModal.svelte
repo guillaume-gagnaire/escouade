@@ -314,9 +314,9 @@
 >
   {#snippet badge()}
     <!-- On a server (ESC-537): where the project will be, before anything else. -->
-    {#if server}<span class="chip-sm on-server" data-testid="new-project-machine"
-        ><Icon name="server" size={12} />{t('servers.newProject.on', { name: server.name, host: server.host })}</span
-      >{/if}
+    {#if server}<span class="chip-sm on-server" data-testid="new-project-machine">
+        <Icon name="server" size={12} />{t('servers.newProject.on', { name: server.name, host: server.host })}
+      </span>{/if}
     {#if form.path.trim()}<span class="chip-sm mono path">{tildify(form.path.trim())}</span>{/if}
     <span class="chip-sm" data-step-of>{t('wizard.stepOf', { n: at + 1, count: form.steps.length })}</span>
   {/snippet}
@@ -335,13 +335,13 @@
               disabled={!ready || restoring}
               onclick={() => goTo(s)}
             >
-              <span class="k"
-                >{#if done}<Icon name="check" size={11} />{:else}{i + 1}{/if}</span
-              >
-              <span class="l"
-                >{t(`wizard.steps.${s}`)}{#if skipped}{' '}<span class="tag">{t('wizard.skippedTag')}</span>
-                {:else if s === 'integrations'}{' '}<span class="tag">{t('wizard.optionalTag')}</span>{/if}</span
-              >
+              <span class="k">
+                {#if done}<Icon name="check" size={11} />{:else}{i + 1}{/if}
+              </span>
+              <span class="l">
+                {t(`wizard.steps.${s}`)}{#if skipped}{' '}<span class="tag">{t('wizard.skippedTag')}</span>
+                {:else if s === 'integrations'}{' '}<span class="tag">{t('wizard.optionalTag')}</span>{/if}
+              </span>
             </button>
           </li>
         {/each}
@@ -368,12 +368,12 @@
               <Icon name="server" size={14} />{t('moves.browse.lead', { name: server.name, host: server.host })}
             </p>
             <div class="sources" role="tablist" aria-label={t('moves.browse.sources')}>
-              <button role="tab" class="src" aria-selected={source === 'clone'} onclick={() => (source = 'clone')}
-                ><Icon name="download" size={13} />{t('moves.browse.clone')}</button
-              >
-              <button role="tab" class="src" aria-selected={source === 'folder'} onclick={() => (source = 'folder')}
-                ><Icon name="folder" size={13} />{t('moves.browse.folder')}</button
-              >
+              <button role="tab" class="src" aria-selected={source === 'clone'} onclick={() => (source = 'clone')}>
+                <Icon name="download" size={13} />{t('moves.browse.clone')}
+              </button>
+              <button role="tab" class="src" aria-selected={source === 'folder'} onclick={() => (source = 'folder')}>
+                <Icon name="folder" size={13} />{t('moves.browse.folder')}
+              </button>
             </div>
             {#if source === 'clone'}
               <CloneRepo
@@ -401,16 +401,16 @@
               <!-- The system's folder picker is this computer's: never on a server, whose folders are browsed above. -->
               {#if !server}<button class="btn" onclick={browse}><Icon name="folder" size={14} />{t('shell.newProject.browse')}</button>{/if}
             </div>
-            <span class="git" style:color={gitLine.color} use:tip={info?.repos?.length ? t('repos.wizard.foundHint') : undefined}
-              ><span class="gd" style:background={gitLine.color}></span>{gitLine.text}</span
-            >
+            <span class="git" style:color={gitLine.color} use:tip={info?.repos?.length ? t('repos.wizard.foundHint') : undefined}>
+              <span class="gd" style:background={gitLine.color}></span>{gitLine.text}
+            </span>
             {#if info?.reposWithoutCommit?.length}
-              <span class="git" style:color="var(--wait)" use:tip={t('repos.wizard.noCommitHint')}
-                ><span class="gd" style:background="var(--wait)"></span>{t('repos.wizard.noCommit', {
+              <span class="git" style:color="var(--wait)" use:tip={t('repos.wizard.noCommitHint')}>
+                <span class="gd" style:background="var(--wait)"></span>{t('repos.wizard.noCommit', {
                   count: info.reposWithoutCommit.length,
                   repos: info.reposWithoutCommit.map(repoLabel).join(', '),
-                })}</span
-              >
+                })}
+              </span>
             {/if}
           </div>
         {/if}
@@ -446,9 +446,9 @@
           <div class="w-fld">
             <span class="lab">{t('common.name')}</span>
             <div class="row">
-              <span class="tile" style:--c={color} aria-hidden="true"
-                ><TileFace text={tileText({ name: name || t('shell.newProject.untitled'), tileLetters: letters })} {logo} /></span
-              >
+              <span class="tile" style:--c={color} aria-hidden="true">
+                <TileFace text={tileText({ name: name || t('shell.newProject.untitled'), tileLetters: letters })} {logo} />
+              </span>
               <input class="field name" bind:value={name} oninput={() => (nameTouched = true)} />
             </div>
           </div>
@@ -495,8 +495,10 @@
                   onclick={() => {
                     logoPick = null;
                     logoRemoved = true;
-                  }}>{t('settings.project.logoRemove')}</button
-                >{/if}
+                  }}
+                >
+                  {t('settings.project.logoRemove')}
+                </button>{/if}
             </div>
           </div>
         </div>
@@ -538,30 +540,31 @@
                 <div class="sub">
                   <div class="w-chips" role="group" aria-label={t('wizard.start.copyFrom')}>
                     {#each form.sources as p (p.id)}
-                      <button class="w-chip" aria-pressed={form.sourceId === p.id} onclick={() => form.chooseSource(p.id)}
-                        ><i class="sw" style:background={p.color}></i>{p.name}</button
-                      >
+                      <button class="w-chip" aria-pressed={form.sourceId === p.id} onclick={() => form.chooseSource(p.id)}>
+                        <i class="sw" style:background={p.color}></i>{p.name}
+                      </button>
                     {/each}
                   </div>
                   {#if form.privateLeftOut}
-                    <span class="private"
-                      ><Icon name="lock" size={14} />{t('wizard.start.privateLeftOut', { count: form.privateLeftOut })}</span
-                    >
+                    <span class="private">
+                      <Icon name="lock" size={14} />{t('wizard.start.privateLeftOut', { count: form.privateLeftOut })}
+                    </span>
                   {/if}
                 </div>
               {/if}
             {/each}
             {#if form.privateLeftOut && form.start !== 'copy'}
-              <span class="private alone"
-                ><Icon name="lock" size={14} />{t('wizard.start.privateLeftOut', { count: form.privateLeftOut })}</span
-              >
+              <span class="private alone">
+                <Icon name="lock" size={14} />{t('wizard.start.privateLeftOut', { count: form.privateLeftOut })}
+              </span>
             {/if}
           </div>
         {/if}
       {:else}
         <h3 class="h">
-          {t(`wizard.steps.${form.step}`)}{#if form.step === 'copied' && form.source}<span class="from">{` · ${form.source.name}`}</span
-            >{/if}
+          {t(`wizard.steps.${form.step}`)}{#if form.step === 'copied' && form.source}<span class="from">
+              {` · ${form.source.name}`}
+            </span>{/if}
         </h3>
         {#if form.step === 'copied'}
           <p class="lead">{t('wizard.leads.copied', { name: name.trim() || t('shell.newProject.untitled') })}</p>

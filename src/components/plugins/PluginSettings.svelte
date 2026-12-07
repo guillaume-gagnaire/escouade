@@ -179,9 +179,9 @@
     bind:this={pickers[key]}
     onchange={(e) => imported(key, exts, e.currentTarget, secret)}
   />
-  <button class="btn sm" type="button" onclick={() => pickers[key]?.click()}
-    ><Icon name="import" size={13} />{t('plugins.settings.import')}</button
-  >
+  <button class="btn sm" type="button" onclick={() => pickers[key]?.click()}>
+    <Icon name="import" size={13} />{t('plugins.settings.import')}
+  </button>
 {/snippet}
 
 {#snippet settingRow(f: FieldSetting)}
@@ -297,11 +297,13 @@
                 replacing[s.key] = false;
                 typed[s.key] = '';
                 delete refused[s.key];
-              }}>{t('plugins.settings.cancel')}</button
-            >{/if}
-          <button class="btn sm primary" type="button" disabled={!typed[s.key]} onclick={() => keep(s.key, typed[s.key])}
-            >{t('plugins.settings.keep')}</button
-          >
+              }}
+            >
+              {t('plugins.settings.cancel')}
+            </button>{/if}
+          <button class="btn sm primary" type="button" disabled={!typed[s.key]} onclick={() => keep(s.key, typed[s.key])}>
+            {t('plugins.settings.keep')}
+          </button>
         </div>
         <LinedText label={title} rows={visibleLines(s.lines)} bind:value={typed[s.key]} />
       {/if}
@@ -328,9 +330,9 @@
           bind:value={typed[s.key]}
         />
         <button class="btn" type="submit" disabled={!typed[s.key]}>{t('plugins.settings.keep')}</button>
-        {#if kept[s.key]?.kept}<button class="btn ghost" type="button" onclick={() => keep(s.key, '')}
-            >{t('plugins.settings.forget')}</button
-          >{/if}
+        {#if kept[s.key]?.kept}<button class="btn ghost" type="button" onclick={() => keep(s.key, '')}>
+            {t('plugins.settings.forget')}
+          </button>{/if}
       </form>
       {@render whyOf(s.key)}
     </div>
@@ -346,11 +348,11 @@
   {@const open = isOpen(g)}
   <section class="grp" class:folded={g.folded} aria-label={title}>
     {#if g.folded}
-      <button class="fold" type="button" aria-expanded={open} onclick={() => (unfolded[g.id] = !open)}
-        ><Icon name={open ? 'down' : 'right'} size={14} /><span class="ft">{title}</span>{#if !open}<span class="cnt"
-            >{t('plugins.settings.folded', { count: inside.length })}</span
-          >{/if}</button
-      >
+      <button class="fold" type="button" aria-expanded={open} onclick={() => (unfolded[g.id] = !open)}>
+        <Icon name={open ? 'down' : 'right'} size={14} /><span class="ft">{title}</span>{#if !open}<span class="cnt">
+            {t('plugins.settings.folded', { count: inside.length })}
+          </span>{/if}
+      </button>
     {:else}
       <h4 class="gh">{title}</h4>
     {/if}

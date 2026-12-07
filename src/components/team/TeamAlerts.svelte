@@ -99,11 +99,11 @@
         <li>
           <span class="what">{t('team.snapshots.item', { project: projectName(a), upto: a.upto })}</span>
           <span class="st">{postedBy(a)}</span>
-          <span class="st"
-            >{a.foundHere
+          <span class="st">
+            {a.foundHere
               ? t('team.snapshots.foundHere', { date: fDateTime(a.foundAt * 1000) })
-              : t('team.snapshots.foundElsewhere', { date: fDateTime(a.foundAt * 1000) })}</span
-          >
+              : t('team.snapshots.foundElsewhere', { date: fDateTime(a.foundAt * 1000) })}
+          </span>
           {#if admin}
             <span class="st">{t('team.snapshots.adminHint')}</span>
             <button class="btn danger" disabled={busy} onclick={() => removeSnapshot(a)}>{t('team.snapshots.remove')}</button>
@@ -126,11 +126,11 @@
         <li>
           <span class="what">{nullWhere(a)}</span>
           <span class="st">{writtenBy(a)}</span>
-          <span class="st"
-            >{a.voided
+          <span class="st">
+            {a.voided
               ? t('team.nulls.voided', { date: fDateTime(a.foundAt * 1000) })
-              : t('team.nulls.found', { date: fDateTime(a.foundAt * 1000) })}</span
-          >
+              : t('team.nulls.found', { date: fDateTime(a.foundAt * 1000) })}
+          </span>
         </li>
       {/each}
     </ul>

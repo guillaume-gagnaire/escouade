@@ -72,9 +72,9 @@
     {#snippet extra()}
       {#if sv.enabledBy === 'project'}<span class="note">{t('settings.lsp.byProject')}</span>{/if}
       {#if sv.runsProjectCode}
-        <span class="note"
-          >{t('settings.lsp.runsProjectCode', { what: t(`settings.lsp.runs.${sv.id as 'rust' | 'typescript' | 'go'}`) })}</span
-        >
+        <span class="note">
+          {t('settings.lsp.runsProjectCode', { what: t(`settings.lsp.runs.${sv.id as 'rust' | 'typescript' | 'go'}`) })}
+        </span>
       {/if}
       {#if sv.needsTrust && projectId && !sv.trusted}
         {#if sv.ofProject}<span class="note warn">{t('settings.lsp.needsTrust')}</span>{/if}

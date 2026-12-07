@@ -54,28 +54,24 @@
 {#if trust || driven}
   <div class="band" class:driven role="group" aria-label={t('devpage.drive.label')} data-testid="drive-band">
     {#if trust}
-      <span class="trust" use:tip={{ text: `${trustText}. ${t('devpage.drive.trustTip')}`, aria: false }}
-        ><Icon name="shield" size={12} /><span class="ell">{trustText}</span></span
-      >
+      <span class="trust" use:tip={{ text: `${trustText}. ${t('devpage.drive.trustTip')}`, aria: false }}>
+        <Icon name="shield" size={12} /><span class="ell">{trustText}</span>
+      </span>
     {/if}
     {#if driven}
       <span class="sp"></span>
       {#if hand === 'agent' && last}
-        <span class="last" data-testid="drive-last" use:tip={{ text: last, aria: false }}
-          >{#if step !== null}<span class="pin" aria-hidden="true">{step}</span>{/if}<span class="ell"
-            >{#if step !== null}<span class="sr">{t('devpage.drive.lastSr', { n: step, what: '' })}</span>{/if}{last}</span
-          ></span
-        >
+        <span class="last" data-testid="drive-last" use:tip={{ text: last, aria: false }}>
+          {#if step !== null}<span class="pin" aria-hidden="true">{step}</span>{/if}<span class="ell">
+            {#if step !== null}<span class="sr">{t('devpage.drive.lastSr', { n: step, what: '' })}</span>{/if}{last}
+          </span>
+        </span>
       {/if}
       <span class="drv" class:mine={hand === 'user'} class:off={stopped} data-testid="drive-hand" data-hand={stopped ? 'stopped' : hand}>
         <span class="pulse" aria-hidden="true"></span>
-        <span class="lbl" role="status"
-          >{stopped
-            ? t('devpage.drive.stopped')
-            : hand === 'agent'
-              ? t('devpage.drive.drives', { agent })
-              : t('devpage.drive.youHave')}</span
-        >
+        <span class="lbl" role="status">
+          {stopped ? t('devpage.drive.stopped') : hand === 'agent' ? t('devpage.drive.drives', { agent }) : t('devpage.drive.youHave')}
+        </span>
         {#if stopped}
           <span class="why">{t('devpage.drive.stoppedTip')}</span>
         {:else if hand === 'agent'}
@@ -85,9 +81,9 @@
         {/if}
       </span>
       {#if waiting && !stopped}
-        <button class="btn primary cont" use:tip={t('devpage.drive.continueTip', { agent })} onclick={() => oncontinue?.()}
-          >{t('devpage.drive.continue')}</button
-        >
+        <button class="btn primary cont" use:tip={t('devpage.drive.continueTip', { agent })} onclick={() => oncontinue?.()}>
+          {t('devpage.drive.continue')}
+        </button>
       {/if}
     {/if}
   </div>

@@ -104,9 +104,9 @@
       <p class="say">{t('devpage.choice.gate')}</p>
       <div class="acts">
         <button class="btn" disabled={busy} onclick={() => answer({ yes: false, via: 'click' })} data-testid="choice-no">{view.no}</button>
-        <button class="btn primary" disabled={busy} onclick={() => answer({ yes: true, via: 'click' })} data-testid="choice-yes"
-          >{view.yes}</button
-        >
+        <button class="btn primary" disabled={busy} onclick={() => answer({ yes: true, via: 'click' })} data-testid="choice-yes">
+          {view.yes}
+        </button>
       </div>
     {:else if view.kind === 'proposed'}
       <p class="say" use:tip={{ text: t('devpage.choice.trust'), aria: false }}>
@@ -116,9 +116,9 @@
       </p>
       <div class="acts">
         <button class="btn ghost" onclick={cancel} data-testid="choice-cancel">{t('devpage.choice.cancel')}</button>
-        <button class="btn primary" disabled={busy || !armed} onclick={send} data-testid="choice-send"
-          ><Icon name="enter" size={13} />{t('devpage.choice.send', { agent })}</button
-        >
+        <button class="btn primary" disabled={busy || !armed} onclick={send} data-testid="choice-send">
+          <Icon name="enter" size={13} />{t('devpage.choice.send', { agent })}
+        </button>
       </div>
     {:else if view.kind === 'sending'}
       <p class="say">
@@ -127,9 +127,9 @@
         <span class="note">{t('devpage.choice.sending', { agent })}</span>
       </p>
       <div class="acts">
-        <button class="btn" disabled={busy} onclick={takeBack} data-testid="choice-take-back"
-          ><Icon name="undo" size={13} />{t('devpage.choice.taken')}</button
-        >
+        <button class="btn" disabled={busy} onclick={takeBack} data-testid="choice-take-back">
+          <Icon name="undo" size={13} />{t('devpage.choice.taken')}
+        </button>
       </div>
     {:else}
       <p class="say quiet">

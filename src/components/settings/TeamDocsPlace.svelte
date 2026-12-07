@@ -59,12 +59,12 @@
     <p class="note">{t('teamDocs.place.private')}</p>
   {:else if view}
     <div class="segmented chips" role="group" aria-label={t('teamDocs.place.label')}>
-      <button class="chip" class:on={onServer} aria-pressed={onServer} disabled={busy} onclick={() => !onServer && choose(true)}
-        >{t('teamDocs.place.server')}</button
-      >
-      <button class="chip" class:on={!onServer} aria-pressed={!onServer} disabled={busy} onclick={() => onServer && choose(false)}
-        >{t('teamDocs.place.repo')}</button
-      >
+      <button class="chip" class:on={onServer} aria-pressed={onServer} disabled={busy} onclick={() => !onServer && choose(true)}>
+        {t('teamDocs.place.server')}
+      </button>
+      <button class="chip" class:on={!onServer} aria-pressed={!onServer} disabled={busy} onclick={() => onServer && choose(false)}>
+        {t('teamDocs.place.repo')}
+      </button>
     </div>
     <p class="note">{onServer ? t('teamDocs.place.serverNote') : t('teamDocs.place.repoNote')}</p>
     <p class="note change">{onServer ? t('teamDocs.place.toRepo') : t('teamDocs.place.toServer')}</p>
@@ -74,9 +74,9 @@
       <label class="follow">
         <span>{t('teamDocs.place.follow')}</span>
         <input class="field input mono" spellcheck="false" aria-describedby="team-docs-follow" bind:value={journal} />
-        <button class="btn" disabled={busy || !followable} onclick={() => choose(true, journal.trim())}
-          >{t('teamDocs.place.followGo')}</button
-        >
+        <button class="btn" disabled={busy || !followable} onclick={() => choose(true, journal.trim())}>
+          {t('teamDocs.place.followGo')}
+        </button>
       </label>
       <p class="note" id="team-docs-follow">{t('teamDocs.place.followHint')}</p>
     {/if}

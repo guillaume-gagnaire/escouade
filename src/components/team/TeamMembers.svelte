@@ -184,9 +184,9 @@
             <div class="who">
               <span class="av" aria-hidden="true">{initials(memberName(m))}</span>
               <div class="id">
-                <span class="name"
-                  >{memberName(m)}{#if m.me}<span class="you">{` · ${t('teamWindow.members.you')}`}</span>{/if}</span
-                >
+                <span class="name">
+                  {memberName(m)}{#if m.me}<span class="you">{` · ${t('teamWindow.members.you')}`}</span>{/if}
+                </span>
                 {#if admin}
                   <select
                     class="role"

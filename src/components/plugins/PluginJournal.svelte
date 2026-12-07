@@ -77,26 +77,26 @@
   <p class="hint">{t('plugins.journal.declarative')}</p>
 {:else}
   <div class="bar">
-    <span class="phase {run?.status.phase ?? 'idle'}"
-      ><i aria-hidden="true"></i>{run ? phaseText(run.status, plugin) : '…'}{#if run && run.status.restarts > 0}<span class="pid"
-          >{t('plugins.journal.restarts', { count: run.status.restarts })}</span
-        >{/if}</span
-    >
+    <span class="phase {run?.status.phase ?? 'idle'}">
+      <i aria-hidden="true"></i>{run ? phaseText(run.status, plugin) : '…'}{#if run && run.status.restarts > 0}<span class="pid">
+          {t('plugins.journal.restarts', { count: run.status.restarts })}
+        </span>{/if}
+    </span>
     {#if run && (run.status.phase === 'idle' || run.status.phase === 'stopped')}
-      <button class="btn" disabled={!plugin.choices.enabled || plugin.state.kind !== 'ready'} onclick={start}
-        ><Icon name={run.status.phase === 'idle' ? 'play' : 'restart'} size={14} />{run.status.phase === 'idle'
+      <button class="btn" disabled={!plugin.choices.enabled || plugin.state.kind !== 'ready'} onclick={start}>
+        <Icon name={run.status.phase === 'idle' ? 'play' : 'restart'} size={14} />{run.status.phase === 'idle'
           ? t('plugins.journal.start')
-          : t('plugins.journal.restart')}</button
-      >
+          : t('plugins.journal.restart')}
+      </button>
     {/if}
     <span class="grow"></span>
-    <label class="filter"
-      ><span>{t('plugins.journal.filter')}</span>
+    <label class="filter">
+      <span>{t('plugins.journal.filter')}</span>
       <select class="field" bind:value={kind}>
         <option value="">{t('plugins.journal.all')}</option>
         {#each KINDS as k (k)}<option value={k}>{t(`plugins.journal.kinds.${k}`)}</option>{/each}
-      </select></label
-    >
+      </select>
+    </label>
     <button class="btn" disabled={!shown.length} onclick={copy}><Icon name="copy" size={14} />{t('plugins.journal.copy')}</button>
   </div>
   {#if error}<p class="err" role="alert">{error}</p>{/if}
@@ -105,9 +105,9 @@
     <ol class="log" aria-label={t('plugins.page.tabs.journal')}>
       {#each shown as e, i (i)}
         <li class={e.kind}>
-          <time datetime={e.at}>{clock(e.at)}</time><span class="k">{t(`plugins.journal.kinds.${e.kind}`)}</span><span class="tx"
-            >{e.text}</span
-          >
+          <time datetime={e.at}>{clock(e.at)}</time><span class="k">{t(`plugins.journal.kinds.${e.kind}`)}</span><span class="tx">
+            {e.text}
+          </span>
         </li>
       {/each}
     </ol>

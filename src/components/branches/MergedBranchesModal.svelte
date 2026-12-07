@@ -96,9 +96,9 @@
   {#snippet footer()}
     {#if merged?.length}
       <button class="btn ghost" disabled={busy} onclick={close}>{t('common.cancel')}</button>
-      <button class="btn danger" disabled={busy || !chosen.length} onclick={remove}
-        >{busy ? t('branches.merged.removing') : t('branches.merged.remove', { count: chosen.length })}</button
-      >
+      <button class="btn danger" disabled={busy || !chosen.length} onclick={remove}>
+        {busy ? t('branches.merged.removing') : t('branches.merged.remove', { count: chosen.length })}
+      </button>
     {:else}
       <button class="btn ghost" onclick={close}>{t('common.close')}</button>
     {/if}

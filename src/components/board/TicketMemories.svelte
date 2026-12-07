@@ -56,15 +56,15 @@
   <div class="memories" data-testid="ticket-memories" onclick={stop}>
     <div class="line">
       <span class="what">{t('memory.ticket.left', { count: left.length })}</span>
-      <button class="btn small ghost" aria-expanded={open} onclick={() => (open = !open)}
-        >{open ? t('memory.ticket.hide') : t('memory.ticket.show')}</button
-      >
-      <button class="btn small" disabled={busy} onclick={() => decide(left, true)} data-testid="ticket-memories-keep"
-        >{t('memory.ticket.keep')}</button
-      >
-      <button class="btn small ghost" disabled={busy} onclick={() => decide(left, false)} data-testid="ticket-memories-reject"
-        >{t('memory.ticket.reject')}</button
-      >
+      <button class="btn small ghost" aria-expanded={open} onclick={() => (open = !open)}>
+        {open ? t('memory.ticket.hide') : t('memory.ticket.show')}
+      </button>
+      <button class="btn small" disabled={busy} onclick={() => decide(left, true)} data-testid="ticket-memories-keep">
+        {t('memory.ticket.keep')}
+      </button>
+      <button class="btn small ghost" disabled={busy} onclick={() => decide(left, false)} data-testid="ticket-memories-reject">
+        {t('memory.ticket.reject')}
+      </button>
     </div>
     {#if open}
       <ul>

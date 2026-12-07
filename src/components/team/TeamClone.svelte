@@ -54,9 +54,9 @@
         <span class="mono url">{r.url}</span>
         {#if p.repos.length > 1}<span class="muted small">{t('teamProjects.repo.folder', { folder: r.folder })}</span>{/if}
         {#if st?.done}
-          <span class="ok"
-            ><Icon name="check" size={12} />{st.already ? t('teamProjects.clone.already') : t('teamProjects.clone.done')}</span
-          >
+          <span class="ok">
+            <Icon name="check" size={12} />{st.already ? t('teamProjects.clone.already') : t('teamProjects.clone.done')}
+          </span>
         {:else if st?.noAccess}
           <span class="ask" role="alert">{st.noAccess}</span>
         {:else if st?.error}

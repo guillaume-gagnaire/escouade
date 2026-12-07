@@ -65,9 +65,9 @@
     {#if failure}<p class="error" role="alert">{failure}</p>{/if}
     <div class="foot">
       <button type="button" class="btn ghost" onclick={onback}>{t('team.common.back')}</button>
-      <button type="submit" class="btn primary" disabled={busy || !server.trim() || !codeComplete(code)}
-        >{busy ? t('team.pairJoin.working') : t('team.pairJoin.submit')}</button
-      >
+      <button type="submit" class="btn primary" disabled={busy || !server.trim() || !codeComplete(code)}>
+        {busy ? t('team.pairJoin.working') : t('team.pairJoin.submit')}
+      </button>
     </div>
   </form>
 {:else}

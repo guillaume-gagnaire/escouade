@@ -592,15 +592,15 @@
 {#each awayRows as r (r.account.id)}
   {@const owners = reservedTo(r.account)}
   <div class="away" data-testid="reserved-away">
-    <span
-      >{t('accounts.away.text', {
+    <span>
+      {t('accounts.away.text', {
         count: r.projects.length,
         name: accountName(r.account),
         owners: owners.length ? quotedList(owners) : t('accounts.away.owners'),
         projects: quotedList(r.projects),
         harness: engineName(engineOfAccount(r.account)),
-      })}</span
-    >
+      })}
+    </span>
     <button
       class="btn"
       use:tip={t('accounts.away.shareAgainTitle')}
@@ -608,8 +608,10 @@
         shareAgain(
           plain(r.account),
           r.projects.map((p) => p.id),
-        )}>{t('accounts.away.shareAgain')}</button
+        )}
     >
+      {t('accounts.away.shareAgain')}
+    </button>
   </div>
 {/each}
 {#if confirming}
@@ -658,22 +660,24 @@
   <Group title={harness} note={own && located?.nat ? t('settings.claude.nat') : undefined} data-engine={g.engine} aria-label={harness}>
     {#snippet state()}
       {#if shown && said && said !== 'absent'}
-        <span class="hstate {tone}"
-          ><i aria-hidden="true"></i>{t(`settings.claude.states.${said}`)} ·
+        <span class="hstate {tone}">
+          <i aria-hidden="true"></i>{t(`settings.claude.states.${said}`)} ·
           <span
             class="mono version {tone}"
             data-state={shown.state}
-            aria-describedby={versionSaid ? `engine-version-${g.engine}` : undefined}>{shown.version ?? '—'}</span
-          ></span
-        >
+            aria-describedby={versionSaid ? `engine-version-${g.engine}` : undefined}
+          >
+            {shown.version ?? '—'}
+          </span>
+        </span>
       {:else if absent}
-        <span class="hstate bad"
-          ><i aria-hidden="true"></i><span data-engine-state="absent">{t('settings.claude.states.absent')}</span></span
-        >
+        <span class="hstate bad">
+          <i aria-hidden="true"></i><span data-engine-state="absent">{t('settings.claude.states.absent')}</span>
+        </span>
       {:else if bare}
-        <span class="hstate warn"
-          ><i aria-hidden="true"></i><span data-engine-state="noAccount">{t('settings.claude.states.notConnected')}</span></span
-        >
+        <span class="hstate warn">
+          <i aria-hidden="true"></i><span data-engine-state="noAccount">{t('settings.claude.states.notConnected')}</span>
+        </span>
       {/if}
     {/snippet}
     {#snippet action()}
@@ -688,14 +692,16 @@
               class="btn"
               aria-label={t('settings.claude.installRun.buttonLabel', { harness })}
               disabled={installs.runs[g.engine]?.state === 'running'}
-              onclick={() => (confirming = decl)}><Icon name="download" size={14} />{t('settings.claude.installRun.button')}</button
+              onclick={() => (confirming = decl)}
             >
+              <Icon name="download" size={14} />{t('settings.claude.installRun.button')}
+            </button>
           {/if}
         </span>
       {:else if addable.has(g.engine)}
-        <button class="btn" aria-label={t('accounts.tab.addTo', { harness })} onclick={() => addAccount(g.engine)}
-          ><Icon name="plus" size={14} />{t('accounts.tab.addTo', { harness })}</button
-        >
+        <button class="btn" aria-label={t('accounts.tab.addTo', { harness })} onclick={() => addAccount(g.engine)}>
+          <Icon name="plus" size={14} />{t('accounts.tab.addTo', { harness })}
+        </button>
       {/if}
     {/snippet}
     {#if versionSaid}<p class="hnote {tone}" id="engine-version-{g.engine}">{versionSaid}</p>{/if}
@@ -774,17 +780,18 @@
                       site: usageSite(g.engine),
                     })}
                     onclick={() => app.run(openUrl(usagePage(g.engine)!))}
-                    ><Icon name="ext" size={12} />{t('accounts.tab.usage', { site: usageSite(g.engine) })}</button
                   >
+                    <Icon name="ext" size={12} />{t('accounts.tab.usage', { site: usageSite(g.engine) })}
+                  </button>
                 {/if}
                 {#each meters as m (meterKey(m))}
                   <QuotaMeter minutes={m.minutes} model={m.model} usage={m.usage} now={app.now} />
                 {/each}
                 {#if a.active && noQuota(g.engine)}
                   <!-- No quota to gauge (OpenCode): what it spent today, its budget on its own row below. -->
-                  <span class="spent"
-                    >{t('accounts.tab.today')} <b>{fUsd(app.usage.accounts.find((u) => u.id === a.id)?.todayCost ?? 0)}</b></span
-                  >
+                  <span class="spent">
+                    {t('accounts.tab.today')} <b>{fUsd(app.usage.accounts.find((u) => u.id === a.id)?.todayCost ?? 0)}</b>
+                  </span>
                 {/if}
               </span>
               <button
@@ -799,15 +806,22 @@
                 onclick={() => save({ ...plain(a), active: !a.active })}
               ></button>
               <span class="ord">
-                <button class="icon-btn" aria-label={t('accounts.tab.up', { name })} disabled={i === 0} onclick={() => move(a, list[i - 1])}
-                  ><Icon name="up" size={14} /></button
+                <button
+                  class="icon-btn"
+                  aria-label={t('accounts.tab.up', { name })}
+                  disabled={i === 0}
+                  onclick={() => move(a, list[i - 1])}
                 >
+                  <Icon name="up" size={14} />
+                </button>
                 <button
                   class="icon-btn down"
                   aria-label={t('accounts.tab.down', { name })}
                   disabled={i === list.length - 1}
-                  onclick={() => move(a, list[i + 1])}><Icon name="up" size={14} /></button
+                  onclick={() => move(a, list[i + 1])}
                 >
+                  <Icon name="up" size={14} />
+                </button>
               </span>
             </div>
             <div class="l2">
@@ -844,8 +858,9 @@
                     class="btn"
                     aria-label={t('accounts.tab.toGrok.connectLabel', { name })}
                     onclick={() => (app.modal = { kind: 'account', engine: successor, fromCursor: a.id, back: 'accounts' })}
-                    >{t('accounts.tab.toGrok.connect')}</button
                   >
+                    {t('accounts.tab.toGrok.connect')}
+                  </button>
                 {/if}
                 <button class="btn danger" onclick={() => remove(a)}>{t('accounts.tab.remove')}</button>
               </span>
@@ -1023,14 +1038,18 @@
               class="icon-btn"
               aria-label={t('accounts.engineOrder.up', { name })}
               disabled={i === 0}
-              onclick={() => moveEngine(i, -1)}><Icon name="up" size={14} /></button
+              onclick={() => moveEngine(i, -1)}
             >
+              <Icon name="up" size={14} />
+            </button>
             <button
               class="icon-btn down"
               aria-label={t('accounts.engineOrder.down', { name })}
               disabled={i === order.length - 1}
-              onclick={() => moveEngine(i, 1)}><Icon name="up" size={14} /></button
+              onclick={() => moveEngine(i, 1)}
             >
+              <Icon name="up" size={14} />
+            </button>
           </li>
         {/each}
       </ol>
@@ -1056,9 +1075,9 @@
       {#snippet extra()}
         {@const text = locatedText(located)}
         {#if text}
-          <span class={located?.path ? 'found' : 'more'} id="claude-located"
-            >{#if located?.path}<Icon name="check" size={14} />{/if}<span>{text}</span></span
-          >
+          <span class={located?.path ? 'found' : 'more'} id="claude-located">
+            {#if located?.path}<Icon name="check" size={14} />{/if}<span>{text}</span>
+          </span>
         {/if}
       {/snippet}
       <input
@@ -1086,11 +1105,12 @@
               selfUpdate?.state === 'userOff'}
             data-update-state={draft.claudeSelfUpdate ? selfUpdate?.state : 'off'}
             role="status"
-            >{#if !failed && draft.claudeSelfUpdate && (selfUpdate?.state === 'updated' || selfUpdate?.state === 'upToDate')}<Icon
+          >
+            {#if !failed && draft.claudeSelfUpdate && (selfUpdate?.state === 'updated' || selfUpdate?.state === 'upToDate')}<Icon
                 name="check"
                 size={14}
-              />{/if}<span class:bad={failed}>{said}</span></span
-          >
+              />{/if}<span class:bad={failed}>{said}</span>
+          </span>
         {/if}
       {/snippet}
       <Switch label={t('settings.claude.selfUpdate')} bind:on={draft.claudeSelfUpdate} />

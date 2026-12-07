@@ -77,9 +77,9 @@
 
 <div class="segmented tabs" role="tablist">
   <button role="tab" aria-selected={tab === 'qr'} class:on={tab === 'qr'} onclick={() => (tab = 'qr')}>{t('team.device.qrTab')}</button>
-  <button role="tab" aria-selected={tab === 'code'} class:on={tab === 'code'} onclick={() => (tab = 'code')}
-    >{t('team.device.codeTab')}</button
-  >
+  <button role="tab" aria-selected={tab === 'code'} class:on={tab === 'code'} onclick={() => (tab = 'code')}>
+    {t('team.device.codeTab')}
+  </button>
 </div>
 
 {#if tab === 'qr'}

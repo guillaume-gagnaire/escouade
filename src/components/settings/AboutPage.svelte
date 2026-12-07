@@ -22,9 +22,9 @@
   <img src="/logo.svg" alt="" draggable="false" />
   <div class="who">
     <b data-testid="app-version">Escouade {shownVersion(app.version)}</b>
-    <span
-      >{found.length ? t('settings.about.enginesFound', { list: found.map((e) => e.name).join(', ') }) : t('settings.about.noEngine')}</span
-    >
+    <span>
+      {found.length ? t('settings.about.enginesFound', { list: found.map((e) => e.name).join(', ') }) : t('settings.about.noEngine')}
+    </span>
   </div>
 </div>
 <Group aria-label="Escouade">
@@ -32,14 +32,14 @@
     <button class="btn" onclick={() => open(CREDITS_URL)}>{t('settings.about.creditsOpen')}</button>
   </Row>
   <Row label={t('settings.about.site')} desc={t('settings.about.siteDesc')}>
-    <button class="btn" aria-label={t('settings.about.siteOpenLabel')} onclick={() => open(siteUrl())}
-      ><Icon name="ext" size={14} />{t('settings.about.siteOpen')}</button
-    >
+    <button class="btn" aria-label={t('settings.about.siteOpenLabel')} onclick={() => open(siteUrl())}>
+      <Icon name="ext" size={14} />{t('settings.about.siteOpen')}
+    </button>
   </Row>
   <Row label={t('settings.about.discord')} desc={t('settings.about.discordDesc')}>
-    <button class="btn" aria-label={t('settings.about.discordJoinLabel')} onclick={() => open(DISCORD_URL)}
-      ><Icon name="ext" size={14} />{t('settings.about.discordJoin')}</button
-    >
+    <button class="btn" aria-label={t('settings.about.discordJoinLabel')} onclick={() => open(DISCORD_URL)}>
+      <Icon name="ext" size={14} />{t('settings.about.discordJoin')}
+    </button>
   </Row>
   <!-- Support, said once here and never pushed: no window, no reminder (ESC-185). -->
   <Row label={t('settings.about.support')} desc={t('settings.about.supportDesc')}>

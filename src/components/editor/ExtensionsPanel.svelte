@@ -205,9 +205,9 @@
         </p>
         <p>{t('editor.ext.trust.body')}</p>
         <div class="row">
-          <button class="btn primary" data-testid="vscode-ext-trust-yes" onclick={() => void answerTrust(true)}
-            >{t('editor.ext.trust.yes')}</button
-          >
+          <button class="btn primary" data-testid="vscode-ext-trust-yes" onclick={() => void answerTrust(true)}>
+            {t('editor.ext.trust.yes')}
+          </button>
           <button class="btn" onclick={() => void answerTrust(false)}>{t('editor.ext.trust.no')}</button>
         </div>
       </div>
@@ -227,13 +227,13 @@
         </div>
         <div class="badges">
           {#if d.verified}
-            <span class="badge ok" data-testid="vscode-ext-verified" use:tip={t('editor.ext.verifiedTip')}
-              ><Icon name="shield" size={12} />{t('editor.ext.verified')}</span
-            >
+            <span class="badge ok" data-testid="vscode-ext-verified" use:tip={t('editor.ext.verifiedTip')}>
+              <Icon name="shield" size={12} />{t('editor.ext.verified')}
+            </span>
           {:else}
-            <span class="badge warn" data-testid="vscode-ext-unverified" use:tip={t('editor.ext.unverifiedTip')}
-              >{t('editor.ext.unverified')}</span
-            >
+            <span class="badge warn" data-testid="vscode-ext-unverified" use:tip={t('editor.ext.unverifiedTip')}>
+              {t('editor.ext.unverified')}
+            </span>
           {/if}
           <span class="meta">{t('editor.ext.downloads', { count: downloads(d.downloads, locale.ui) })}</span>
         </div>
@@ -247,15 +247,19 @@
               class="btn primary"
               data-testid="vscode-ext-install"
               disabled={!!card.refused || busy !== null || !d.downloadable}
-              onclick={() => void install(d.id, null)}>{busy === d.id ? t('editor.ext.installing') : t('editor.ext.install')}</button
+              onclick={() => void install(d.id, null)}
             >
+              {busy === d.id ? t('editor.ext.installing') : t('editor.ext.install')}
+            </button>
           {:else if card.installed !== d.version}
             <button
               class="btn primary"
               data-testid="vscode-ext-update"
               disabled={!!card.refused || busy !== null}
-              onclick={() => void install(d.id, d.version)}>{t('editor.ext.update', { version: d.version })}</button
+              onclick={() => void install(d.id, d.version)}
             >
+              {t('editor.ext.update', { version: d.version })}
+            </button>
           {:else}
             <span class="badge ok"><Icon name="check" size={12} />{t('editor.ext.status.active')}</span>
           {/if}
@@ -284,11 +288,11 @@
                 >
                   <ExtIcon url={r.icon} {projects} off={!!privateName} size={16} />
                   <span class="who">
-                    <span class="name"
-                      >{r.displayName}{#if r.verified}<span class="tick" aria-label={t('editor.ext.verified')}
-                          ><Icon name="shield" size={11} /></span
-                        >{/if}</span
-                    >
+                    <span class="name">
+                      {r.displayName}{#if r.verified}<span class="tick" aria-label={t('editor.ext.verified')}>
+                          <Icon name="shield" size={11} />
+                        </span>{/if}
+                    </span>
                     <span class="meta">{r.description}</span>
                   </span>
                 </button>
@@ -306,9 +310,9 @@
           {@const owner = list.find((e) => e.key === installed?.theme?.split('/')[0])}
           <p class="note" data-testid="vscode-ext-theme-on">
             {t('editor.ext.themeOn', { theme })}
-            <button class="link" data-testid="vscode-ext-theme-off" onclick={() => void useTheme(owner ?? null, null)}
-              >{t('editor.ext.escouadeTheme')}</button
-            >
+            <button class="link" data-testid="vscode-ext-theme-off" onclick={() => void useTheme(owner ?? null, null)}>
+              {t('editor.ext.escouadeTheme')}
+            </button>
           </p>
         {/if}
         {#if list.length === 0}
@@ -330,15 +334,15 @@
                 {#if s === 'active'}
                   {#each e.contributes.themes as th (th)}
                     {#if theme !== th}
-                      <button class="btn" data-testid="vscode-ext-use-theme" onclick={() => void useTheme(e, th)}
-                        >{t('editor.ext.useTheme', { theme: th })}</button
-                      >
+                      <button class="btn" data-testid="vscode-ext-use-theme" onclick={() => void useTheme(e, th)}>
+                        {t('editor.ext.useTheme', { theme: th })}
+                      </button>
                     {/if}
                   {/each}
                 {/if}
-                <button class="btn" data-testid="vscode-ext-toggle" onclick={() => void setEnabled(e, !e.enabled)}
-                  >{e.enabled ? t('editor.ext.disable') : t('editor.ext.enable')}</button
-                >
+                <button class="btn" data-testid="vscode-ext-toggle" onclick={() => void setEnabled(e, !e.enabled)}>
+                  {e.enabled ? t('editor.ext.disable') : t('editor.ext.enable')}
+                </button>
                 <button class="btn" data-testid="vscode-ext-remove" onclick={() => void remove(e)}>{t('editor.ext.remove')}</button>
               </div>
             </li>
@@ -346,9 +350,9 @@
         </ul>
         {#if list.length && !privateName}
           <div class="row">
-            <button class="btn" data-testid="vscode-ext-check" disabled={checking} onclick={() => void checkUpdates()}
-              >{checking ? t('editor.ext.checking') : t('editor.ext.checkUpdates')}</button
-            >
+            <button class="btn" data-testid="vscode-ext-check" disabled={checking} onclick={() => void checkUpdates()}>
+              {checking ? t('editor.ext.checking') : t('editor.ext.checkUpdates')}
+            </button>
           </div>
         {/if}
         {#if updates}
@@ -366,8 +370,10 @@
                       class="btn primary"
                       data-testid="vscode-ext-update-one"
                       disabled={!!u.refused || busy !== null}
-                      onclick={() => void install(u.id, u.to)}>{t('editor.ext.update', { version: u.to })}</button
+                      onclick={() => void install(u.id, u.to)}
                     >
+                      {t('editor.ext.update', { version: u.to })}
+                    </button>
                   </div>
                 </li>
               {/each}

@@ -225,8 +225,10 @@
               onclick={(e) => {
                 e.stopPropagation();
                 inWindow(s);
-              }}><Icon name="ext" size={12} />{t('spaces.switcher.window')}</button
+              }}
             >
+              <Icon name="ext" size={12} />{t('spaces.switcher.window')}
+            </button>
           {/if}
           <kbd>{keyOf(s)}</kbd>
         </span>
@@ -255,15 +257,19 @@
       onclick={() => {
         onclose(false);
         openConnect();
-      }}><Icon name="plus" size={12} />{t('servers.connect')}</button
+      }}
     >
+      <Icon name="plus" size={12} />{t('servers.connect')}
+    </button>
     <button
       class="btn sm ghost"
       onclick={() => {
         onclose(false);
         app.modal = { kind: 'settings', page: 'servers' };
-      }}><Icon name="sliders" size={12} />{t('spaces.switcher.manage')}</button
+      }}
     >
+      <Icon name="sliders" size={12} />{t('spaces.switcher.manage')}
+    </button>
     <span class="hint" aria-hidden="true">
       <kbd>↑</kbd><kbd>↓</kbd>
       {t('spaces.switcher.choose')} · <kbd>{kbd('Enter')}</kbd>

@@ -159,9 +159,9 @@
     <span class="s">
       <span class="pdot" style:background={colorOf(v.projectId)}></span>
       {#if v.mark?.kind === 'settled'}
-        <span class="ell" data-testid="ivw-settled-line"
-          >{t('inboxViews.mark.settledLine', { name: v.mark.byName, note: v.mark.note })}</span
-        >
+        <span class="ell" data-testid="ivw-settled-line">
+          {t('inboxViews.mark.settledLine', { name: v.mark.byName, note: v.mark.note })}
+        </span>
       {:else if v.mark}
         <span class="ell nm">{v.mark.byName}</span>
         <span aria-hidden="true">·</span>
@@ -172,9 +172,9 @@
       {:else}
         <span class="ell nm">{whoOf(v)}</span>
         <span aria-hidden="true">·</span>
-        {#if v.group === 'stopped'}<b class="wk">{t(`inboxViews.kind.${v.source}`)}</b>{:else}<span class="ell" data-testid="ivw-kind"
-            >{t(`inboxViews.kind.${v.source}`)}</span
-          >{/if}
+        {#if v.group === 'stopped'}<b class="wk">{t(`inboxViews.kind.${v.source}`)}</b>{:else}<span class="ell" data-testid="ivw-kind">
+            {t(`inboxViews.kind.${v.source}`)}
+          </span>{/if}
         {#if v.target}
           <!-- A ticket of its own target (ESC-552), not the Kanban's: where its validation goes. -->
           <span aria-hidden="true">·</span>
@@ -246,16 +246,18 @@
   <div class="qh">
     <h1>{t('inbox.queue.title')} <span class="c" data-testid="inbox-scoped-count">{inbox.scopedCount.total}</span></h1>
     <div class="stabs" role="radiogroup" aria-label={t('inbox.queue.scope')}>
-      <button role="radio" aria-checked={inbox.scope === 'all'} class:on={inbox.scope === 'all'} onclick={() => (inbox.scope = 'all')}
-        >{t('inbox.queue.all')}</button
-      >
+      <button role="radio" aria-checked={inbox.scope === 'all'} class:on={inbox.scope === 'all'} onclick={() => (inbox.scope = 'all')}>
+        {t('inbox.queue.all')}
+      </button>
       <button
         role="radio"
         aria-checked={inbox.scope === 'project'}
         class:on={inbox.scope === 'project'}
         disabled={!app.ui.activeProject}
-        onclick={() => (inbox.scope = 'project')}>{t('inbox.queue.project')}</button
+        onclick={() => (inbox.scope = 'project')}
       >
+        {t('inbox.queue.project')}
+      </button>
     </div>
   </div>
   <div class="meter" role="img" aria-label={t('inbox.queue.meter', { done, left })}>
@@ -273,17 +275,19 @@
         class:on={!inbox.filter.length}
         aria-pressed={!inbox.filter.length}
         onclick={() => inbox.setFilter([])}
-        data-type="all">{t('inbox.filter.all')}</button
+        data-type="all"
       >
+        {t('inbox.filter.all')}
+      </button>
       {#each inbox.types as c (c.type)}
-        <button class="chip" class:on={c.on} aria-pressed={c.on} onclick={() => inbox.toggleType(c.type)} data-type={c.type}
-          >{t(`inbox.filter.types.${c.type}`)}{' '}<span class="c">{c.count}</span></button
-        >
+        <button class="chip" class:on={c.on} aria-pressed={c.on} onclick={() => inbox.toggleType(c.type)} data-type={c.type}>
+          {t(`inbox.filter.types.${c.type}`)}{' '}<span class="c">{c.count}</span>
+        </button>
       {/each}
       {#if inbox.filter.length}
-        <button class="clr" aria-label={t('inbox.filter.clearAria')} onclick={() => inbox.setFilter([])} data-testid="inbox-filter-clear"
-          ><Icon name="close" size={11} />{t('inbox.filter.clear')}</button
-        >
+        <button class="clr" aria-label={t('inbox.filter.clearAria')} onclick={() => inbox.setFilter([])} data-testid="inbox-filter-clear">
+          <Icon name="close" size={11} />{t('inbox.filter.clear')}
+        </button>
       {/if}
     </div>
   {/if}
@@ -291,8 +295,10 @@
   <p class="hid" role="status" data-testid="inbox-filter-hidden">
     {#if inbox.hidden}<Icon name="sliders" size={11} /><span class="hw">{t('inbox.filter.hidden', { count: inbox.hidden })}</span><button
         class="lnk"
-        onclick={() => inbox.setFilter([])}>{t('inbox.filter.showAll')}</button
-      >{/if}
+        onclick={() => inbox.setFilter([])}
+      >
+        {t('inbox.filter.showAll')}
+      </button>{/if}
   </p>
   <div class="scroll" role="presentation" onkeydown={onKey}>
     {#if g.stopped.length}

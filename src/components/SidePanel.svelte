@@ -79,8 +79,10 @@
         // Side by side, the classic layout again, without the panel « Fichiers » may have left open there.
         if (docked) app.toggleLayout();
         app.filesOpen = false;
-      }}><Icon name="close" size={14} /></button
+      }}
     >
+      <Icon name="close" size={14} />
+    </button>
   </div>
   <div class="pane" role="tabpanel" aria-labelledby="side-tab-{tab}">
     {#if tab === 'files'}

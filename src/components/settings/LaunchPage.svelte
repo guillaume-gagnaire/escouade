@@ -66,9 +66,9 @@
   <div class="cmds">
     {#if draft.runCommands.length}
       <div class="cmd-row cmd-head" aria-hidden="true">
-        <span>{t('common.name')}</span><span>{t('common.command')}</span><span>{t('settings.fields.subfolder')}</span><span
-          >{t('settings.fields.shell')}</span
-        ><span></span>
+        <span>{t('common.name')}</span><span>{t('common.command')}</span><span>{t('settings.fields.subfolder')}</span><span>
+          {t('settings.fields.shell')}
+        </span><span></span>
       </div>
     {/if}
     {#each draft.runCommands as c, i (c.id)}
@@ -100,19 +100,21 @@
         />
         <select class="field" aria-label={t('settings.fields.shell')} bind:value={c.shell}>
           {#each app.shells as s (s.id)}<option value={s.id}>{s.label}</option>{/each}
-          {#if !app.shells.some((s) => s.id === c.shell)}<option value={c.shell}
-              >{t('settings.fields.shellNotFound', { name: c.shell })}</option
-            >{/if}
+          {#if !app.shells.some((s) => s.id === c.shell)}<option value={c.shell}>
+              {t('settings.fields.shellNotFound', { name: c.shell })}
+            </option>{/if}
         </select>
         <button
           class="icon-btn del"
           use:tip={t('common.delete')}
           aria-label={t('common.delete')}
-          onclick={() => draft.runCommands.splice(i, 1)}><Icon name="trash" size={14} /></button
+          onclick={() => draft.runCommands.splice(i, 1)}
         >
+          <Icon name="trash" size={14} />
+        </button>
         <div class="open">
-          <label class="check"
-            ><input
+          <label class="check">
+            <input
               type="checkbox"
               checked={opens(c)}
               onchange={(e) => {
@@ -120,8 +122,8 @@
                 if (e.currentTarget.checked) c.openIn ??= 'page';
                 else c.url = '';
               }}
-            />{t('settings.project.openOnLaunch')}</label
-          >
+            />{t('settings.project.openOnLaunch')}
+          </label>
           {#if opens(c)}
             <input
               class="field mono url"
@@ -145,9 +147,9 @@
     {#if held.commands}<p class="error" id="commands-error">{t('settings.problem.command')}</p>{/if}
   </div>
   <div class="launch-acts">
-    <button class="add-line" onclick={() => settingsForm.addCommand()}
-      ><Icon name="plus" size={14} />{t('settings.fields.addLaunch')}</button
-    >
+    <button class="add-line" onclick={() => settingsForm.addCommand()}>
+      <Icon name="plus" size={14} />{t('settings.fields.addLaunch')}
+    </button>
     <button
       class="btn suggest"
       aria-describedby="launch-suggest-desc"

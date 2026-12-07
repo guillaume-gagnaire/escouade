@@ -104,15 +104,15 @@
     {#if !project}
       <StationHead step="agent" question={t('onboarding.agent.question')} />
       <p class="note" role="status">{t('onboarding.agent.noProject')}</p>
-      <button class="btn" onclick={() => (onboarding.at = 'project')}
-        ><Icon name="left" size={13} />{t('onboarding.agent.toProject')}</button
-      >
+      <button class="btn" onclick={() => (onboarding.at = 'project')}>
+        <Icon name="left" size={13} />{t('onboarding.agent.toProject')}
+      </button>
     {:else if !engine}
       <StationHead step="agent" question={t('onboarding.agent.question')} />
       <p class="note" role="status">{t('onboarding.agent.noAccount')}</p>
-      <button class="btn" onclick={() => (onboarding.at = 'account')}
-        ><Icon name="left" size={13} />{t('onboarding.agent.signedOut.back')}</button
-      >
+      <button class="btn" onclick={() => (onboarding.at = 'account')}>
+        <Icon name="left" size={13} />{t('onboarding.agent.signedOut.back')}
+      </button>
     {:else if !turn || turn.state === 'compose'}
       <StationHead step="agent" question={t('onboarding.agent.question')}>
         {#snippet why()}{t('onboarding.agent.why', { harness })}{/snippet}
@@ -163,9 +163,9 @@
       </StationHead>
       {#if agent.touchedFiles.length}
         <div class="row">
-          <button class="btn" data-testid="onboarding-diff" onclick={diff}
-            ><Icon name="diagram" size={13} />{t('onboarding.agent.done.diff')}</button
-          >
+          <button class="btn" data-testid="onboarding-diff" onclick={diff}>
+            <Icon name="diagram" size={13} />{t('onboarding.agent.done.diff')}
+          </button>
           <span class="note">{t('onboarding.agent.done.files', { count: agent.touchedFiles.length })}</span>
         </div>
       {:else}
@@ -178,9 +178,12 @@
         {turn.until ? t('onboarding.agent.limit.body', { time: fTime(turn.until) }) : t('onboarding.agent.limit.bodyNoTime')}
       </p>
       <div class="row">
-        <button class="btn" onclick={() => (app.modal = { kind: 'account', engine: agent?.engine ?? engine ?? 'claude', onboarding: true })}
-          >{t('onboarding.agent.limit.add')}</button
+        <button
+          class="btn"
+          onclick={() => (app.modal = { kind: 'account', engine: agent?.engine ?? engine ?? 'claude', onboarding: true })}
         >
+          {t('onboarding.agent.limit.add')}
+        </button>
       </div>
     {:else if turn.state === 'offline'}
       <StationHead step="agent" question={t('onboarding.agent.offline.title')} />
@@ -190,9 +193,9 @@
       <StationHead step="agent" question={t('onboarding.agent.signedOut.title', { harness })} />
       <p class="warn" role="alert">{t('onboarding.agent.signedOut.body', { harness })}</p>
       <div class="row">
-        <button class="btn" onclick={() => (onboarding.at = 'account')}
-          ><Icon name="left" size={13} />{t('onboarding.agent.signedOut.back')}</button
-        >
+        <button class="btn" onclick={() => (onboarding.at = 'account')}>
+          <Icon name="left" size={13} />{t('onboarding.agent.signedOut.back')}
+        </button>
       </div>
     {:else}
       <StationHead step="agent" question={t('onboarding.agent.failed.title')} />

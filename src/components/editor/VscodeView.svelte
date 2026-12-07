@@ -280,9 +280,9 @@
 
 <div class="vscode-view" data-testid="vscode-view">
   <header class="vscode-bar">
-    <button class="btn" data-testid="vscode-back" aria-label={t('editor.head.back')} onclick={() => app.leaveEditor(project.id)}
-      ><span class="back"><Icon name="right" size={14} /></span><span class="back-label">{t('editor.head.back')}</span></button
-    >
+    <button class="btn" data-testid="vscode-back" aria-label={t('editor.head.back')} onclick={() => app.leaveEditor(project.id)}>
+      <span class="back"><Icon name="right" size={14} /></span><span class="back-label">{t('editor.head.back')}</span>
+    </button>
     <SourcePicker
       {project}
       {source}
@@ -309,15 +309,17 @@
           class="btn compare"
           data-testid="vscode-compare"
           use:tip={t('editor.vscode.compareTip', { name: shownName, reference })}
-          onclick={() => void viewShown.compare().catch((e) => app.toast(String(e), 'error'))}>{t('editor.vscode.compare')}</button
+          onclick={() => void viewShown.compare().catch((e) => app.toast(String(e), 'error'))}
         >
+          {t('editor.vscode.compare')}
+        </button>
       {/if}
     {/if}
     {#if otherLang}
       <span class="lang-note" data-testid="vscode-lang-note">{t('editor.vscode.langNote')}</span>
-      <button class="btn reload" data-testid="vscode-reload" use:tip={t('editor.vscode.reloadTip')} onclick={reloadForLanguage}
-        >{t('editor.vscode.reload')}</button
-      >
+      <button class="btn reload" data-testid="vscode-reload" use:tip={t('editor.vscode.reloadTip')} onclick={reloadForLanguage}>
+        {t('editor.vscode.reload')}
+      </button>
     {:else}
       <span class="what">{t('editor.vscode.what')}</span>
     {/if}
@@ -329,8 +331,10 @@
         aria-pressed={extOpen}
         aria-label={t('editor.ext.open')}
         use:tip={t('editor.ext.openTip')}
-        onclick={toggleExtensions}><Icon name="blocks" size={14} /><span class="ext-label">{t('editor.ext.open')}</span></button
+        onclick={toggleExtensions}
       >
+        <Icon name="blocks" size={14} /><span class="ext-label">{t('editor.ext.open')}</span>
+      </button>
     {/if}
   </header>
   {#if follow.agent && app.agents[follow.agent]?.projectId === project.id}

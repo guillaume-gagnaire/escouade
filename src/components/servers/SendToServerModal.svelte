@@ -251,21 +251,21 @@
         {#if access.ssh}
           <p>{t('sendServer.access.ssh', { host: access.host })}</p>
           {#if !keys.length}
-            <button class="btn" disabled={generating} onclick={() => void generate()}
-              ><Icon name="key" size={13} />{generating ? t('sendServer.access.generating') : t('sendServer.access.generate')}</button
-            >
+            <button class="btn" disabled={generating} onclick={() => void generate()}>
+              <Icon name="key" size={13} />{generating ? t('sendServer.access.generating') : t('sendServer.access.generate')}
+            </button>
           {:else}
             <div class="key">
               <span class="lab">{t('sendServer.access.publicKey', { server: serverName })}</span>
               <code class="mono" data-testid="send-public-key">{keys[0].public}</code>
               <div class="row">
-                <button class="btn small" onclick={() => void copy(keys[0].public)}
-                  ><Icon name="copy" size={12} />{copied ? t('sendServer.access.copied') : t('sendServer.access.copy')}</button
-                >
+                <button class="btn small" onclick={() => void copy(keys[0].public)}>
+                  <Icon name="copy" size={12} />{copied ? t('sendServer.access.copied') : t('sendServer.access.copy')}
+                </button>
                 {#if keyPage(access.host)}
-                  <button class="btn small ghost" onclick={() => void openUrl(keyPage(access!.host)!)}
-                    ><Icon name="link" size={12} />{t('sendServer.access.openPage')}</button
-                  >
+                  <button class="btn small ghost" onclick={() => void openUrl(keyPage(access!.host)!)}>
+                    <Icon name="link" size={12} />{t('sendServer.access.openPage')}
+                  </button>
                 {/if}
               </div>
               <p class="note">{t('sendServer.access.where', { host: access.host })}</p>
@@ -320,9 +320,9 @@
             <p>{t('sendServer.already.lead', { server: serverName, path: probe.existing.path })}</p>
             <div class="row">
               <button class="btn small" onclick={() => void open(probe?.existing?.id)}>{t('sendServer.already.open')}</button>
-              <button class="btn small" class:on={boardOnly} aria-pressed={boardOnly} onclick={() => (boardOnly = !boardOnly)}
-                >{t('sendServer.already.boardOnly')}</button
-              >
+              <button class="btn small" class:on={boardOnly} aria-pressed={boardOnly} onclick={() => (boardOnly = !boardOnly)}>
+                {t('sendServer.already.boardOnly')}
+              </button>
             </div>
           </section>
         {/if}
@@ -339,14 +339,14 @@
             {/if}
             {#if plan.origin && (plan.ahead || plan.unpublished)}
               <div class="warn row" data-testid="send-unpushed">
-                <span
-                  >{plan.unpublished
+                <span>
+                  {plan.unpublished
                     ? t('sendServer.repo.unpublished', { branch: plan.branch })
-                    : counted('sendServer.repo.ahead', plan.ahead)}</span
-                >
-                <button class="btn small" disabled={pushing} onclick={() => void pushFirst()}
-                  >{pushing ? t('sendServer.repo.pushing') : t('sendServer.repo.push')}</button
-                >
+                    : counted('sendServer.repo.ahead', plan.ahead)}
+                </span>
+                <button class="btn small" disabled={pushing} onclick={() => void pushFirst()}>
+                  {pushing ? t('sendServer.repo.pushing') : t('sendServer.repo.push')}
+                </button>
               </div>
             {:else if pushed}
               <p class="ok">{t('sendServer.repo.pushed')}</p>
@@ -377,12 +377,12 @@
             {#if plan.team}<p class="note">{counted('sendServer.board.team', plan.team)}</p>{/if}
             {#if plan.sent}<p class="note">{counted('sendServer.board.sent', plan.sent)}</p>{/if}
             <div class="mode" role="radiogroup" aria-label={t('sendServer.board.title')}>
-              <label class="chk"
-                ><input type="radio" name="send-mode" checked={move} onchange={() => (move = true)} />{t('sendServer.board.move')}</label
-              >
-              <label class="chk"
-                ><input type="radio" name="send-mode" checked={!move} onchange={() => (move = false)} />{t('sendServer.board.copy')}</label
-              >
+              <label class="chk">
+                <input type="radio" name="send-mode" checked={move} onchange={() => (move = true)} />{t('sendServer.board.move')}
+              </label>
+              <label class="chk">
+                <input type="radio" name="send-mode" checked={!move} onchange={() => (move = false)} />{t('sendServer.board.copy')}
+              </label>
             </div>
             <p class="note">{move ? t('sendServer.board.moveHint', { server: serverName }) : t('sendServer.board.copyHint')}</p>
           </section>
@@ -394,19 +394,19 @@
         {#if error}<p class="err" role="alert">{error}</p>{/if}
         <div class="acts">
           {#if phase === 'sending'}
-            <span class="wait" role="status"
-              ><span class="spin" aria-hidden="true"><Icon name="refresh" size={13} /></span>{t(`sendServer.steps.${step}`, {
+            <span class="wait" role="status">
+              <span class="spin" aria-hidden="true"><Icon name="refresh" size={13} /></span>{t(`sendServer.steps.${step}`, {
                 server: serverName,
-              })}</span
-            >
+              })}
+            </span>
           {:else if !probe && !error}
             <span class="wait">{t('sendServer.checking')}</span>
           {/if}
           <span class="sp"></span>
           <button class="btn" onclick={close}>{t('common.cancel')}</button>
-          <button class="btn primary" disabled={!ready || (probe?.existing && !count)} onclick={() => void go()} data-testid="send-go"
-            >{probe?.existing ? t('sendServer.goBoard', { server: serverName }) : t('sendServer.go', { server: serverName })}</button
-          >
+          <button class="btn primary" disabled={!ready || (probe?.existing && !count)} onclick={() => void go()} data-testid="send-go">
+            {probe?.existing ? t('sendServer.goBoard', { server: serverName }) : t('sendServer.go', { server: serverName })}
+          </button>
         </div>
       </div>
     {/if}

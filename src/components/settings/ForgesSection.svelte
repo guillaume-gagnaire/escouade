@@ -152,14 +152,14 @@
 <Group title={t('integrations.forges.title')} note={t('integrations.forges.note')} anchor="forges">
   {#snippet action()}
     {#if view?.accounts.length}
-      <button class="btn" disabled={checking || !!form} onclick={recheck}
-        >{checking ? t('integrations.forges.checking') : t('integrations.forges.recheck')}</button
-      >
+      <button class="btn" disabled={checking || !!form} onclick={recheck}>
+        {checking ? t('integrations.forges.checking') : t('integrations.forges.recheck')}
+      </button>
     {/if}
     {#if !view || view.providers.length}
-      <button class="btn" disabled={!!form} onclick={() => open()}
-        ><Icon name="plus" size={14} />{t('integrations.forges.connectEllipsis')}</button
-      >
+      <button class="btn" disabled={!!form} onclick={() => open()}>
+        <Icon name="plus" size={14} />{t('integrations.forges.connectEllipsis')}
+      </button>
     {/if}
   {/snippet}
   {#if view && !view.providers.length}
@@ -183,16 +183,16 @@
         {#if served && !served.on}
           <span class="d warn" data-plugin-off={served.plugin}>{t('integrations.forges.pluginOff', { plugin: served.name })}</span>
         {:else if served?.stopped}
-          <span class="d warn" data-plugin-stopped={served.plugin}
-            >{t('integrations.forges.pluginStopped', { plugin: served.name, why: served.stopped })}</span
-          >
+          <span class="d warn" data-plugin-stopped={served.plugin}>
+            {t('integrations.forges.pluginStopped', { plugin: served.name, why: served.stopped })}
+          </span>
         {/if}
         {#if a.issues}
-          <span class="d"
-            >{t('integrations.forges.issues', {
+          <span class="d">
+            {t('integrations.forges.issues', {
               source: a.kind === 'gitlab' ? 'GitLab Issues' : a.kind === 'azure' ? 'Azure Boards' : 'GitHub Issues',
-            })}</span
-          >
+            })}
+          </span>
         {:else}
           <span class="d">{t('integrations.forges.noTickets')}</span>
         {/if}
@@ -200,9 +200,9 @@
           <span class="d">{t('integrations.forges.projects', { count: a.projects.length, list: fList(a.projects) })}</span>
         {/if}
       </div>
-      <button class="btn" aria-label={t('integrations.forges.disconnectHost', { host: a.host })} onclick={() => disconnect(a)}
-        >{t('integrations.forges.disconnect')}</button
-      >
+      <button class="btn" aria-label={t('integrations.forges.disconnectHost', { host: a.host })} onclick={() => disconnect(a)}>
+        {t('integrations.forges.disconnect')}
+      </button>
     </div>
   {/each}
   {#each view?.unknown ?? [] as u (u.host)}
@@ -224,63 +224,63 @@
         connect();
       }}
     >
-      <label
-        ><span>{t('integrations.forges.kind')}</span><select
+      <label>
+        <span>{t('integrations.forges.kind')}</span><select
           class="field"
           bind:value={form.kind}
           disabled={guessing}
           onchange={() => form && delete form.plugin}
         >
           {#each view?.providers ?? [] as p (p.kind)}<option value={p.kind}>{p.name}</option>{/each}
-        </select></label
-      >
+        </select>
+      </label>
       {#if chosen?.servers && chosen.servers.length > 1}
-        <label
-          ><span>{t('integrations.accounts.servedBy')}</span><select class="field" bind:value={form.plugin}>
+        <label>
+          <span>{t('integrations.accounts.servedBy')}</span><select class="field" bind:value={form.plugin}>
             {#each chosen.servers as s (s.plugin)}<option value={s.firstHand ? '' : s.plugin}>{s.name}</option>{/each}
-          </select></label
-        >
+          </select>
+        </label>
       {/if}
-      <label
-        ><span>{t('integrations.forges.address')}</span><input
+      <label>
+        <span>{t('integrations.forges.address')}</span><input
           class="field mono"
           bind:value={form.url}
           placeholder={chosen?.addressHint ?? chosen?.defaultHost ?? 'git.example.com'}
           spellcheck="false"
-        /></label
-      >
+        />
+      </label>
       {#if chosen?.needsEmail}
-        <label
-          ><span>{t('integrations.accounts.email')}</span><input
+        <label>
+          <span>{t('integrations.accounts.email')}</span><input
             class="field"
             bind:value={form.email}
             placeholder="ada@atlas.dev"
             spellcheck="false"
-          /></label
-        >
+          />
+        </label>
       {/if}
-      <label
-        ><span
-          >{#if chosen?.cli}<Rich k="integrations.forges.token"
-              >{#snippet hint()}<em>{t('integrations.forges.tokenHint', { cli: chosen.cli ?? '' })}</em>{/snippet}</Rich
-            >{:else}{t('integrations.accounts.token')}{/if}</span
-        ><input
+      <label>
+        <span>
+          {#if chosen?.cli}<Rich k="integrations.forges.token">
+              {#snippet hint()}<em>{t('integrations.forges.tokenHint', { cli: chosen.cli ?? '' })}</em>{/snippet}
+            </Rich>{:else}{t('integrations.accounts.token')}{/if}
+        </span><input
           class="field mono"
           type="password"
           bind:value={form.token}
           placeholder={chosen?.cli ? (chosen.cliLogin ?? `${chosen.cli} auth login`) : ''}
           autocomplete="off"
-        /></label
-      >
+        />
+      </label>
       {#if chosen}<p class="d">{t('integrations.forges.scopes', { scopes: chosen.scopes.join(', ') })}</p>{/if}
       <button type="button" class="link" onclick={tokenPage}>{t('integrations.forges.createToken')}</button>
       {#if guessing}<p class="d">{t('integrations.forges.guessing')}</p>{/if}
       {#if refused}<p class="error" role="alert">{refused}</p>{/if}
       <div class="actions">
         <button type="button" class="btn small ghost" onclick={() => (form = null)}>{t('common.cancel')}</button>
-        <button type="submit" class="btn small primary" disabled={sending || guessing}
-          >{sending ? t('integrations.accounts.checking') : t('integrations.accounts.connect')}</button
-        >
+        <button type="submit" class="btn small primary" disabled={sending || guessing}>
+          {sending ? t('integrations.accounts.checking') : t('integrations.accounts.connect')}
+        </button>
       </div>
     </form>
   {/if}

@@ -195,13 +195,15 @@
     <span class="lab" id="nd-files">{t('docs.discussion.files')}</span>
     <div class="files field" aria-labelledby="nd-files">
       {#each files as f, i (f.name + f.size)}
-        <span class="file" data-file={f.name}
-          ><Icon name="file" size={13} />{f.name}<span class="size">{fSize(f.size)}</span><button
+        <span class="file" data-file={f.name}>
+          <Icon name="file" size={13} />{f.name}<span class="size">{fSize(f.size)}</span><button
             class="x"
             aria-label={t('docs.discussion.removeFile', { name: f.name })}
-            onclick={() => (files = files.filter((_, j) => j !== i))}><Icon name="close" size={12} /></button
-          ></span
-        >
+            onclick={() => (files = files.filter((_, j) => j !== i))}
+          >
+            <Icon name="close" size={12} />
+          </button>
+        </span>
       {/each}
       <button class="add" onclick={() => picker?.click()}><Icon name="plus" size={13} />{t('docs.discussion.addFiles')}</button>
       <input
@@ -248,24 +250,30 @@
         bind:this={engineButton}
         aria-haspopup="menu"
         aria-label={t('docs.discussion.harness', { name: engineName(engine ?? baseEngine) })}
-        onclick={engineMenu}><EngineMark engine={engine ?? baseEngine} />{engineName(engine ?? baseEngine)}</button
+        onclick={engineMenu}
       >
+        <EngineMark engine={engine ?? baseEngine} />{engineName(engine ?? baseEngine)}
+      </button>
       <span class="sep" aria-hidden="true">·</span>
       <button
         class="pick"
         bind:this={accountButton}
         aria-haspopup="menu"
         aria-label={t('docs.discussion.account', { name: accountUsed ? accountName(accountUsed) : '' })}
-        onclick={accountMenu}>{accountUsed ? accountName(accountUsed) : '—'}</button
+        onclick={accountMenu}
       >
+        {accountUsed ? accountName(accountUsed) : '—'}
+      </button>
       <span class="sep" aria-hidden="true">·</span>
       <button
         class="pick"
         bind:this={modelButton}
         aria-haspopup="menu"
         aria-label={t('docs.discussion.model', { name: modelLabel(modelUsed, app.models) })}
-        onclick={modelMenu}>{modelUsed ? labelOf(models, modelUsed, modelLabel(modelUsed, app.models)) : '—'}</button
+        onclick={modelMenu}
       >
+        {modelUsed ? labelOf(models, modelUsed, modelLabel(modelUsed, app.models)) : '—'}
+      </button>
       <span class="sep" aria-hidden="true">·</span>
       <span class="branch">{branch ? t('docs.discussion.branch', { name: branch }) : t('docs.discussion.currentBranch')}</span>
     </div>

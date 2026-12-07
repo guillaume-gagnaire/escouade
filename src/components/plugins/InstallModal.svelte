@@ -119,13 +119,15 @@
           <h3>
             {p.name}
             {#if p.verified}<Seal version={p.version} long />{:else if team}<span class="ptag">{originOf(p.origin)}</span>{:else}<span
-                class="ptag">{dev ? t('plugins.tag.dev') : t('plugins.tag.unverified')}</span
-              >{/if}
+                class="ptag"
+              >
+                {dev ? t('plugins.tag.dev') : t('plugins.tag.unverified')}
+              </span>{/if}
           </h3>
           <div class="ln">
-            {[m?.author, t('plugins.version', { version: p.version }), m?.license].filter(Boolean).join(' · ')}<span class="mono id"
-              >{p.id}</span
-            >
+            {[m?.author, t('plugins.version', { version: p.version }), m?.license].filter(Boolean).join(' · ')}<span class="mono id">
+              {p.id}
+            </span>
           </div>
         </div>
       </div>
@@ -134,16 +136,17 @@
       {/if}
       {#if store && !p.verified}
         <p class="notice">
-          <Icon name="info" size={14} /><span
-            ><b>{t('plugins.install.storeUnverified')}</b>
-            {p.unverified ? t('plugins.install.sealWithdrawn', { reason: p.unverified }) : t('plugins.install.storeUnverifiedBody')}</span
-          >
+          <Icon name="info" size={14} /><span>
+            <b>{t('plugins.install.storeUnverified')}</b>
+            {p.unverified ? t('plugins.install.sealWithdrawn', { reason: p.unverified }) : t('plugins.install.storeUnverifiedBody')}
+          </span>
         </p>
       {:else if team}
         <p class="notice">
-          <Icon name="info" size={14} /><span
-            ><b>{t('plugins.install.teamSigned', { team: team.name })}</b> {t('plugins.install.teamSignedBody')}</span
-          >
+          <Icon name="info" size={14} /><span>
+            <b>{t('plugins.install.teamSigned', { team: team.name })}</b>
+            {t('plugins.install.teamSignedBody')}
+          </span>
         </p>
       {:else if p.matchesStore}
         <!-- « N'installer que des versions vérifiées » on (SEC-01, ESC-589): this folder or repository is the store's
@@ -162,23 +165,26 @@
         </p>
       {/if}
       <div class="facts">
-        <span class="k">{t('plugins.origin.from')}</span><span class="v" use:tip={{ text: originOf(p.origin), aria: false }}
-          >{originOf(p.origin) === originLabel ? originLabel : `${originLabel} · ${originOf(p.origin)}`}</span
-        >
+        <span class="k">{t('plugins.origin.from')}</span><span class="v" use:tip={{ text: originOf(p.origin), aria: false }}>
+          {originOf(p.origin) === originLabel ? originLabel : `${originLabel} · ${originOf(p.origin)}`}
+        </span>
         <span class="k">{t('plugins.origin.version')}</span><span class="v mono">{versionLine}</span>
-        <span class="k">{t('plugins.origin.fingerprint')}</span><span class="v mono" use:tip={{ text: p.fingerprint, aria: false }}
-          >{print}</span
-        >
+        <span class="k">{t('plugins.origin.fingerprint')}</span><span class="v mono" use:tip={{ text: p.fingerprint, aria: false }}>
+          {print}
+        </span>
         {#if p.module}
           <!-- The module a run.wasm plugin of a folder runs: its packs/ one or its plugin.wasm (issue #43, ESC-652). -->
-          <span class="k">{t('plugins.origin.module')}</span><span class="v mono" data-testid="module"
-            >{dev ? p.module : t('plugins.origin.moduleCovered', { path: p.module })}</span
-          >
+          <span class="k">{t('plugins.origin.module')}</span><span class="v mono" data-testid="module">
+            {dev ? p.module : t('plugins.origin.moduleCovered', { path: p.module })}
+          </span>
         {/if}
-        <span class="k">{t('plugins.origin.signature')}</span>{#if p.verified}<span class="v ok">{t('plugins.origin.signedHere')}</span
-          >{:else if team}<span class="v ok">{t('plugins.origin.teamSigned', { team: team.name })}</span>{:else if store}<span class="v no"
-            >{t('plugins.origin.storeUnsigned')}</span
-          >{:else}<span class="v no">{t('plugins.origin.unsigned')}</span>{/if}
+        <span class="k">{t('plugins.origin.signature')}</span>{#if p.verified}<span class="v ok">
+            {t('plugins.origin.signedHere')}
+          </span>{:else if team}<span class="v ok">{t('plugins.origin.teamSigned', { team: team.name })}</span>{:else if store}<span
+            class="v no"
+          >
+            {t('plugins.origin.storeUnsigned')}
+          </span>{:else}<span class="v no">{t('plugins.origin.unsigned')}</span>{/if}
       </div>
       {#if p.previous}
         {#if more}
@@ -195,9 +201,9 @@
         {#if adds.length}
           <ul class="adds">
             {#each adds as line (line)}<li>
-                <Icon name="sparkle" size={14} /><span>{line}</span>{#if fresh.has(line)}<span class="new"
-                    >{t('plugins.install.grownMark')}</span
-                  >{/if}
+                <Icon name="sparkle" size={14} /><span>{line}</span>{#if fresh.has(line)}<span class="new">
+                    {t('plugins.install.grownMark')}
+                  </span>{/if}
               </li>{/each}
           </ul>
         {:else}
@@ -218,13 +224,13 @@
   {#snippet footer()}
     <button class="btn" onclick={() => plugins.cancel()}>{t('common.cancel')}</button>
     {#if step.kind === 'git'}
-      <button class="btn primary" disabled={step.busy || !step.url.trim() || !step.tag.trim()} onclick={() => plugins.readGit()}
-        >{step.busy ? t('plugins.install.reading') : t('plugins.install.read')}</button
-      >
+      <button class="btn primary" disabled={step.busy || !step.url.trim() || !step.tag.trim()} onclick={() => plugins.readGit()}>
+        {step.busy ? t('plugins.install.reading') : t('plugins.install.read')}
+      </button>
     {:else if step.kind === 'folder'}
-      <button class="btn primary" disabled={step.busy || !step.path.trim()} onclick={() => plugins.readFolder()}
-        >{step.busy ? t('plugins.install.reading') : t('plugins.install.read')}</button
-      >
+      <button class="btn primary" disabled={step.busy || !step.path.trim()} onclick={() => plugins.readFolder()}>
+        {step.busy ? t('plugins.install.reading') : t('plugins.install.read')}
+      </button>
     {:else}
       <button class="btn primary" disabled={step.busy} onclick={() => plugins.confirm()}>{confirmLabel}</button>
     {/if}

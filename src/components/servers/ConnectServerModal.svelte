@@ -245,10 +245,10 @@
       <ol>
         {#each steps as [label, sub, state], i (i)}
           <li class="step {state}" aria-current={state === 'cur' ? 'step' : undefined}>
-            <span class="n"
-              >{#if state === 'done'}<Icon name="check" size={11} />{:else if state === 'bad'}<Icon name="close" size={11} />{:else}{i +
-                  1}{/if}</span
-            >
+            <span class="n">
+              {#if state === 'done'}<Icon name="check" size={11} />{:else if state === 'bad'}<Icon name="close" size={11} />{:else}{i +
+                  1}{/if}
+            </span>
             <b>{label}</b><span class="s">{sub}</span>
           </li>
         {/each}
@@ -333,8 +333,9 @@
             {/if}
             <span class="sp"></span>
             {#if !existing}<button class="btn" onclick={editHost}>{t('servers.problem.editHost')}</button>{/if}
-            <button class="btn primary" onclick={() => void connect()}><Icon name="refresh" size={12} />{t('servers.problem.retry')}</button
-            >
+            <button class="btn primary" onclick={() => void connect()}>
+              <Icon name="refresh" size={12} />{t('servers.problem.retry')}
+            </button>
           {/snippet}
         </ServerProblem>
       {:else if step === 'pair' && reached}
@@ -343,17 +344,17 @@
         <div class="instr">
           <div class="r">
             <span class="k">{t('servers.dialog.pair.run')}</span>
-            <span class="cmd"
-              >{PAIR}<button class="icon-btn" aria-label={t('servers.dialog.pair.copy')} onclick={() => void copy(PAIR)}
-                ><Icon name={copied ? 'check' : 'copy'} size={12} /></button
-              ></span
-            >
-            <span class="hint"
-              >{t('servers.dialog.pair.or')}
-              <button class="link" disabled={overSsh} onclick={() => void getOverSsh()} data-testid="pair-over-ssh"
-                >{overSsh ? t('servers.dialog.pair.overSshRunning') : t('servers.dialog.pair.overSsh')}</button
-              ></span
-            >
+            <span class="cmd">
+              {PAIR}<button class="icon-btn" aria-label={t('servers.dialog.pair.copy')} onclick={() => void copy(PAIR)}>
+                <Icon name={copied ? 'check' : 'copy'} size={12} />
+              </button>
+            </span>
+            <span class="hint">
+              {t('servers.dialog.pair.or')}
+              <button class="link" disabled={overSsh} onclick={() => void getOverSsh()} data-testid="pair-over-ssh">
+                {overSsh ? t('servers.dialog.pair.overSshRunning') : t('servers.dialog.pair.overSsh')}
+              </button>
+            </span>
           </div>
           <div class="r"><span class="k">{t('servers.dialog.pair.type')}</span></div>
           <div class="pin" role="group" aria-label={t('servers.dialog.pair.codeLabel')}>
@@ -393,9 +394,9 @@
           {#if !existing}<button class="btn ghost" onclick={editHost}>{t('servers.dialog.pair.back')}</button>{/if}
           <span class="sp"></span>
           <button class="btn" onclick={close}>{t('common.cancel')}</button>
-          <button class="btn primary" disabled={!complete || busy} onclick={() => void pair()}
-            >{t('servers.dialog.pair.submit')}<kbd>{t('format.keys.enter')}</kbd></button
-          >
+          <button class="btn primary" disabled={!complete || busy} onclick={() => void pair()}>
+            {t('servers.dialog.pair.submit')}<kbd>{t('format.keys.enter')}</kbd>
+          </button>
         </div>
       {:else if step === 'space'}
         <h3>{t('servers.dialog.space.title', { name })}</h3>

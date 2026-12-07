@@ -49,10 +49,10 @@
     <Icon name="warn" size={16} />
     <div class="t">
       <b>{t('servers.band.lost', { name: server.name, time: at })}</b>
-      <span
-        >{connection.retryAt ? t('servers.band.retryIn', { seconds, nth: nth(connection.tries) }) : t('servers.band.retrying')}
-        {t('servers.band.agentsGoOn', { time: at })}</span
-      >
+      <span>
+        {connection.retryAt ? t('servers.band.retryIn', { seconds, nth: nth(connection.tries) }) : t('servers.band.retrying')}
+        {t('servers.band.agentsGoOn', { time: at })}
+      </span>
     </div>
     <span class="sp"></span>
     <button class="btn" onclick={() => void retryNow()}><Icon name="refresh" size={12} />{t('servers.band.retry')}</button>

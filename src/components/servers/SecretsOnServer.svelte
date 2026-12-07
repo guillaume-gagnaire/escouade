@@ -14,10 +14,10 @@
 {#if connection.server && connection.secretsInFile}
   <p class="kept" data-testid="secrets-in-file">
     <Icon name="lock" size={12} />
-    <span
-      ><b>{t(one ? 'moves.secrets.inFileOne' : 'moves.secrets.inFile', { name: connection.server.name })}</b>
-      · {t('moves.secrets.detail')}</span
-    >
+    <span>
+      <b>{t(one ? 'moves.secrets.inFileOne' : 'moves.secrets.inFile', { name: connection.server.name })}</b>
+      · {t('moves.secrets.detail')}
+    </span>
   </p>
 {/if}
 

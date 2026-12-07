@@ -32,9 +32,9 @@
           {t('browser.missing.ports', { port: PORT })}
           <span class="line">
             <code class="mono" data-testid="browser-missing-line">{line}</code>
-            <button class="btn ghost" onclick={copy}
-              ><Icon name="copy" size={12} />{copied ? t('browser.tunnel.copied') : t('browser.tunnel.copy')}</button
-            >
+            <button class="btn ghost" onclick={copy}>
+              <Icon name="copy" size={12} />{copied ? t('browser.tunnel.copied') : t('browser.tunnel.copy')}
+            </button>
           </span>
         </span>
       </li>

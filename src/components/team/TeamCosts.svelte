@@ -168,9 +168,9 @@
       {/if}
       <div class="row">
         {#if v.sent}
-          <button class="btn ghost" aria-expanded={showSent} onclick={() => (showSent = !showSent)}
-            >{showSent ? t('teamCosts.mine.hide') : t('teamCosts.mine.show')}</button
-          >
+          <button class="btn ghost" aria-expanded={showSent} onclick={() => (showSent = !showSent)}>
+            {showSent ? t('teamCosts.mine.hide') : t('teamCosts.mine.show')}
+          </button>
         {:else}
           <span class="muted small">{t('teamCosts.mine.none')}</span>
         {/if}

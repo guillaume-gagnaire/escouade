@@ -145,8 +145,8 @@
         {@const there = v?.state === 'ok'}
         <div class="row" class:off={v && !there} class:on-server={!!server}>
           {#if v?.kind === 'image' && v.url}
-            <button class="th pic" aria-label={t('conv.sent.view', { name: f.name })} onclick={view}
-              ><img
+            <button class="th pic" aria-label={t('conv.sent.view', { name: f.name })} onclick={view}>
+              <img
                 src={v.url}
                 alt=""
                 draggable="false"
@@ -155,12 +155,12 @@
                 data-item={item.id}
                 data-index={f.index}
                 data-name={f.name}
-              /></button
-            >
+              />
+            </button>
           {:else}
-            <span class="th" aria-hidden="true"
-              ><Icon name={v?.kind === 'image' ? 'image' : fileCategory(f.name) === 'code' ? 'code' : 'file'} size={14} /></span
-            >
+            <span class="th" aria-hidden="true">
+              <Icon name={v?.kind === 'image' ? 'image' : fileCategory(f.name) === 'code' ? 'code' : 'file'} size={14} />
+            </span>
           {/if}
           <span class="nm">
             <b class="fname" use:tip={{ text: f.name, cut: true }}>{f.name}</b>
@@ -176,9 +176,9 @@
                 {#if v.big}<span>· {t('conv.sent.big')}</span>{/if}
                 {#if server && browser}
                   {#if runsInBrowser(f.index, f.name, v.runnable)}
-                    <span class="where warn" data-testid="sent-runnable"
-                      >· {t('moves.files.onServer', { name: server.name })} · {t('browser.files.runnable')}</span
-                    >
+                    <span class="where warn" data-testid="sent-runnable">
+                      · {t('moves.files.onServer', { name: server.name })} · {t('browser.files.runnable')}
+                    </span>
                   {:else}
                     <span class="where">· {t('moves.files.onServer', { name: server.name })}</span>
                   {/if}
@@ -186,15 +186,15 @@
                   {@const copy = received[keyOf(f.index)]}
                   {@const opens = openingAt(f.index, f.name, v.runnable)}
                   {#if copy && opens === 'system'}
-                    <span class="where" data-testid="sent-copied"
-                      >· {t('moves.files.sentFrom', { name: server.name })} · {t('moves.files.copiedTo', { folder: copy.folder })}</span
-                    >
+                    <span class="where" data-testid="sent-copied">
+                      · {t('moves.files.sentFrom', { name: server.name })} · {t('moves.files.copiedTo', { folder: copy.folder })}
+                    </span>
                   {:else if v.runnable || copy?.runnable}
                     <span class="where">· {t('moves.files.onServer', { name: server.name })} · {t('moves.files.runnable')}</span>
                   {:else if opens === 'folder'}
-                    <span class="where" data-testid="sent-not-opened"
-                      >· {t('moves.files.onServer', { name: server.name })} · {t('moves.files.notOpened')}</span
-                    >
+                    <span class="where" data-testid="sent-not-opened">
+                      · {t('moves.files.onServer', { name: server.name })} · {t('moves.files.notOpened')}
+                    </span>
                   {:else}
                     <span class="where">· {t('moves.files.onServer', { name: server.name })}</span>
                   {/if}
@@ -209,14 +209,14 @@
             <span class="acts" data-testid="sent-acts" data-browser>
               {#if copy}<span class="got"><Icon name="check" size={11} />{t('moves.files.downloaded')}</span>{/if}
               {#if !runnable && v.kind === 'image' && v.url}
-                <button class="act" aria-label={t('conv.sent.view', { name: f.name })} onclick={() => viewRow(f.index)}
-                  ><Icon name="image" size={13} /><span class="lbl">{t('browser.files.view')}</span></button
-                >
+                <button class="act" aria-label={t('conv.sent.view', { name: f.name })} onclick={() => viewRow(f.index)}>
+                  <Icon name="image" size={13} /><span class="lbl">{t('browser.files.view')}</span>
+                </button>
               {:else if !runnable && openingOf(f.name) !== 'folder'}
                 <!-- A PDF, a text: read in Escouade's editor, on the server (its PDF by pdf.js, no script of the app). -->
-                <button class="act" aria-label={t('conv.sent.openName', { name: f.name })} onclick={() => seeOnServer(f.index)}
-                  ><Icon name="ext" size={13} /><span class="lbl">{t('common.openInEditor')}</span></button
-                >
+                <button class="act" aria-label={t('conv.sent.openName', { name: f.name })} onclick={() => seeOnServer(f.index)}>
+                  <Icon name="ext" size={13} /><span class="lbl">{t('common.openInEditor')}</span>
+                </button>
               {/if}
               <!-- A download, never a navigation: a program, a script or a page has nothing else. -->
               <button
@@ -225,8 +225,9 @@
                 aria-label={t('browser.files.downloadName', { name: f.name })}
                 data-testid="sent-download"
                 onclick={() => download(f.index, f.name, 'reveal')}
-                ><Icon name="download" size={13} /><span class="lbl">{t('browser.files.download')}</span></button
               >
+                <Icon name="download" size={13} /><span class="lbl">{t('browser.files.download')}</span>
+              </button>
             </span>
           {:else if there && server}
             {@const copy = received[keyOf(f.index)]}
@@ -237,47 +238,50 @@
               {#if opens === 'folder'}
                 <!-- Not an image, a PDF nor a text (ESC-629), a program or a script first: downloaded only, shown in its
                      folder; never opened from here. -->
-                <button class="act" disabled={busy} onclick={() => download(f.index, f.name, 'reveal')}
-                  ><Icon name="download" size={13} /><span class="lbl">{t('moves.files.download')}</span></button
-                >
+                <button class="act" disabled={busy} onclick={() => download(f.index, f.name, 'reveal')}>
+                  <Icon name="download" size={13} /><span class="lbl">{t('moves.files.download')}</span>
+                </button>
               {:else if opens === 'editor'}
                 <!-- Plain text, Markdown, CSV, JSON: read in Escouade's editor, on the server; its copy only shown. -->
-                <button class="act" aria-label={t('conv.sent.openName', { name: f.name })} onclick={() => seeOnServer(f.index)}
-                  ><Icon name="ext" size={13} /><span class="lbl">{t('common.openInEditor')}</span></button
-                >
-                <button class="act" disabled={busy} onclick={() => download(f.index, f.name, 'reveal')}
-                  ><Icon name="download" size={13} /><span class="lbl">{t('moves.files.download')}</span></button
-                >
+                <button class="act" aria-label={t('conv.sent.openName', { name: f.name })} onclick={() => seeOnServer(f.index)}>
+                  <Icon name="ext" size={13} /><span class="lbl">{t('common.openInEditor')}</span>
+                </button>
+                <button class="act" disabled={busy} onclick={() => download(f.index, f.name, 'reveal')}>
+                  <Icon name="download" size={13} /><span class="lbl">{t('moves.files.download')}</span>
+                </button>
               {:else}
                 <button
                   class="act"
                   disabled={busy}
                   aria-label={t('conv.sent.openName', { name: f.name })}
                   onclick={() => download(f.index, f.name, 'open')}
-                  ><Icon name="ext" size={13} /><span class="lbl">{copy ? t('moves.files.openCopy') : t('common.open')}</span></button
                 >
-                {#if copy}<button class="act" onclick={() => download(f.index, f.name, 'reveal')}
-                    ><Icon name="folder" size={13} /><span class="lbl">{t('moves.files.revealCopy')}</span></button
-                  >{/if}
+                  <Icon name="ext" size={13} /><span class="lbl">{copy ? t('moves.files.openCopy') : t('common.open')}</span>
+                </button>
+                {#if copy}<button class="act" onclick={() => download(f.index, f.name, 'reveal')}>
+                    <Icon name="folder" size={13} /><span class="lbl">{t('moves.files.revealCopy')}</span>
+                  </button>{/if}
               {/if}
-              <button class="act ghost" onclick={() => seeOnServer(f.index)}
-                ><Icon name="server" size={13} /><span class="lbl">{t('moves.files.seeOnServer')}</span></button
-              >
+              <button class="act ghost" onclick={() => seeOnServer(f.index)}>
+                <Icon name="server" size={13} /><span class="lbl">{t('moves.files.seeOnServer')}</span>
+              </button>
             </span>
           {:else if there}
             <span class="acts">
               <!-- A program or a script the agent sent is never run from here: shown in its folder only. -->
               {#if !v.runnable}
-                <button class="act" aria-label={t('conv.sent.openName', { name: f.name })} onclick={() => act(f.index, false)}
-                  ><Icon name="ext" size={13} /><span class="lbl">{t('common.open')}</span></button
-                >
+                <button class="act" aria-label={t('conv.sent.openName', { name: f.name })} onclick={() => act(f.index, false)}>
+                  <Icon name="ext" size={13} /><span class="lbl">{t('common.open')}</span>
+                </button>
               {/if}
               <button
                 class="act"
                 aria-label={t('conv.sent.revealName', { name: f.name })}
                 use:tip={t('conv.sent.reveal')}
-                onclick={() => act(f.index, true)}><Icon name="folder" size={13} /></button
+                onclick={() => act(f.index, true)}
               >
+                <Icon name="folder" size={13} />
+              </button>
             </span>
           {/if}
         </div>

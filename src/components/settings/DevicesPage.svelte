@@ -121,23 +121,25 @@
                 class:phone={isPhone(d)}
                 data-testid="device-scope"
                 use:tip={isPhone(d) ? t('spaces.devices.scopePhoneDesc') : t('spaces.devices.scopeComputerDesc')}
-                >{isPhone(d) ? t('spaces.devices.scopePhone') : t('spaces.devices.scopeComputer')}</span
               >
+                {isPhone(d) ? t('spaces.devices.scopePhone') : t('spaces.devices.scopeComputer')}
+              </span>
             </div>
-            <span class="l2"
-              >{d.lastSeen ? t('spaces.devices.seen', { date: fDate(d.lastSeen) }) : t('spaces.devices.never')} · {t(
+            <span class="l2">
+              {d.lastSeen ? t('spaces.devices.seen', { date: fDate(d.lastSeen) }) : t('spaces.devices.never')} · {t(
                 'spaces.devices.added',
                 {
                   date: fDate(d.createdAt),
                 },
               )}{#if d.pairedBy && nameOf(d.pairedBy)}{' · '}{t('spaces.devices.pairedFrom', {
                   device: nameOf(d.pairedBy) ?? '',
-                })}{/if}</span
-            >
+                })}{/if}
+            </span>
           </div>
           {#if mine(d)}
-            <button class="btn" onclick={() => (app.modal = { kind: 'settings', page: 'servers' })}>{t('spaces.devices.disconnect')}</button
-            >
+            <button class="btn" onclick={() => (app.modal = { kind: 'settings', page: 'servers' })}>
+              {t('spaces.devices.disconnect')}
+            </button>
           {:else}
             <button class="btn ghost danger" disabled={busy} onclick={() => (confirm = d)}>{t('spaces.devices.revoke')}</button>
           {/if}
@@ -169,9 +171,9 @@
       <b>{t('spaces.devices.pairTitle')}</b>
       <p>{t('spaces.devices.pairText')}</p>
       <div class="acts">
-        <button class="btn" disabled={confirmCode} onclick={() => (confirmCode = true)}
-          ><Icon name="key" size={12} />{t('spaces.devices.makeCode')}</button
-        >
+        <button class="btn" disabled={confirmCode} onclick={() => (confirmCode = true)}>
+          <Icon name="key" size={12} />{t('spaces.devices.makeCode')}
+        </button>
       </div>
       {#if confirmCode}
         <div class="confirm" role="alertdialog" aria-label={t('spaces.devices.makeCodeTitle')}>

@@ -498,9 +498,9 @@
     <button class="btn primary" disabled={busy || !offersMachine} onclick={addMachine}>{t('accounts.modal.addMachine')}</button>
   {:else if !account}
     <button class="btn" onclick={close}>{t('common.cancel')}</button>
-    <button class="btn primary" disabled={busy || !name.trim() || (byKey && !key.trim() && !sharedKey)} onclick={create}
-      >{t(byKey ? 'accounts.modal.cursor.create' : 'accounts.modal.create')}</button
-    >
+    <button class="btn primary" disabled={busy || !name.trim() || (byKey && !key.trim() && !sharedKey)} onclick={create}>
+      {t(byKey ? 'accounts.modal.cursor.create' : 'accounts.modal.create')}
+    </button>
   {:else}
     <button class="btn primary" onclick={close}>{t('accounts.modal.done')}</button>
   {/if}
@@ -542,9 +542,9 @@
             <span class="lab" id="account-harness">{t('accounts.modal.harness')}</span>
             <div class="segmented harness" role="radiogroup" aria-labelledby="account-harness">
               {#each engines as e (e.id)}
-                <button role="radio" aria-checked={engine === e.id} class:on={engine === e.id} onclick={() => pickEngine(e.id)}
-                  >{e.name}</button
-                >
+                <button role="radio" aria-checked={engine === e.id} class:on={engine === e.id} onclick={() => pickEngine(e.id)}>
+                  {e.name}
+                </button>
               {/each}
             </div>
           </div>
@@ -576,14 +576,14 @@
         </button>
         <button class="w-radio" role="radio" aria-checked={kind === 'new'} onclick={() => (kind = 'new')}>
           <i class="dot"></i>
-          <span
-            ><b>{t('accounts.modal.newAccount')}</b><span class="d">{t(chooses || byKey ? keySays.newHint : 'accounts.modal.newHint')}</span
-            ></span
-          >
+          <span>
+            <b>{t('accounts.modal.newAccount')}</b><span class="d">{t(chooses || byKey ? keySays.newHint : 'accounts.modal.newHint')}</span>
+          </span>
         </button>
       </div>
-      {#if kind === 'machine' && machine?.dir}<span class="help">{t('accounts.modal.machineHint', { path: tildify(machine.dir) })}</span
-        >{/if}
+      {#if kind === 'machine' && machine?.dir}<span class="help">
+          {t('accounts.modal.machineHint', { path: tildify(machine.dir) })}
+        </span>{/if}
     </div>
     {#if kind === 'new' && engine === 'grok'}
       <!-- Grok Build (GB-4): its xAI account, signed in by grok login just after, or its xAI API key. -->
@@ -638,12 +638,12 @@
           {/if}
           <div class="line" role="radiogroup" aria-label={t('accounts.modal.mode')}>
             <span class="k">{t('accounts.modal.mode')}</span>
-            <label class="w-chip pick"
-              ><input type="radio" name="share-mode" value="link" bind:group={mode} />{t('accounts.modal.link')}</label
-            >
-            <label class="w-chip pick"
-              ><input type="radio" name="share-mode" value="copy" bind:group={mode} />{t('accounts.modal.copy')}</label
-            >
+            <label class="w-chip pick">
+              <input type="radio" name="share-mode" value="link" bind:group={mode} />{t('accounts.modal.link')}
+            </label>
+            <label class="w-chip pick">
+              <input type="radio" name="share-mode" value="copy" bind:group={mode} />{t('accounts.modal.copy')}
+            </label>
           </div>
           <span class="help">{t(says.never)}</span>
         </fieldset>

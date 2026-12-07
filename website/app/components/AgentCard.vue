@@ -48,8 +48,7 @@ function answer(option: number, e: MouseEvent) {
         <p class="q">{{ agent.question.text }}</p>
         <div class="opts">
           <button v-for="(o, i) in agent.question.options" :key="o" type="button" class="opt" @click="answer(i, $event)">
-            <kbd aria-hidden="true">{{ i + 1 }}</kbd
-            >{{ o }}
+            <kbd aria-hidden="true">{{ i + 1 }}</kbd>{{ o }}
           </button>
         </div>
       </div>

@@ -189,13 +189,13 @@
         <span class="status" role="status">{status}</span>
       {/if}
       <div style="flex:1"></div>
-      <span class="keys" aria-hidden="true"
-        ><kbd><Icon name="up" size={11} /><Icon name="pull" size={11} /></kbd>
+      <span class="keys" aria-hidden="true">
+        <kbd><Icon name="up" size={11} /><Icon name="pull" size={11} /></kbd>
         {t('editor.quickOpen.keyChoose')} <span class="sep">·</span> <kbd>{keyLabel('Enter')}</kbd>
         {t('editor.quickOpen.keyOpen')} <span class="sep">·</span>
         <kbd>{keyLabel('Esc')}</kbd>
-        {t('editor.quickOpen.keyClose')}</span
-      >
+        {t('editor.quickOpen.keyClose')}
+      </span>
     </div>
   </div>
 </div>

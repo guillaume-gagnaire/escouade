@@ -183,9 +183,9 @@
         {#each s.view.effective.pending as p (p.part + p.key)}
           <div class="ask" data-testid="team-consent">
             <div class="row">
-              <span class="tag"
-                >{p.sort === 'executable' ? t('team.settings.pending.executable') : t('team.settings.pending.sensitive')}</span
-              >
+              <span class="tag">
+                {p.sort === 'executable' ? t('team.settings.pending.executable') : t('team.settings.pending.sensitive')}
+              </span>
               <span class="mono key">{p.key}</span>
             </div>
             <pre class="mono value">{shown(p.value)}</pre>
@@ -193,9 +193,9 @@
             {#if s.view.effective.reasons[p.key]}<p class="muted small">{s.view.effective.reasons[p.key]}</p>{/if}
             <div class="row">
               <span class="muted small mono">{t('team.settings.pending.fingerprint', { print: p.fingerprint.slice(0, 12) })}</span>
-              <button class="btn primary" disabled={busy} onclick={() => consent(p)}
-                >{p.sort === 'executable' ? t('team.settings.pending.acceptCommand') : t('team.settings.pending.accept')}</button
-              >
+              <button class="btn primary" disabled={busy} onclick={() => consent(p)}>
+                {p.sort === 'executable' ? t('team.settings.pending.acceptCommand') : t('team.settings.pending.accept')}
+              </button>
             </div>
           </div>
         {/each}
@@ -266,8 +266,10 @@
               <button
                 class="btn small"
                 disabled={!/^[0-9a-f]{32}$/i.test((joining[p.id] ?? '').trim())}
-                onclick={() => linkBoard(p.id, (joining[p.id] ?? '').trim().toLowerCase())}>{t('teamBoard.link.join')}</button
+                onclick={() => linkBoard(p.id, (joining[p.id] ?? '').trim().toLowerCase())}
               >
+                {t('teamBoard.link.join')}
+              </button>
             {/if}
           </div>
         {/if}
@@ -287,9 +289,9 @@
               {#if s.admin && v.status.kind === 'proposed' && !v.signedByMe}
                 <button class="btn" disabled={busy} onclick={() => cosign(v.digest)}>{t('team.settings.history.cosign')}</button>
               {/if}
-              <button class="link" onclick={() => (open = { ...open, [v.digest]: !open[v.digest] })}
-                >{open[v.digest] ? t('team.settings.history.hide') : t('team.settings.history.show')}</button
-              >
+              <button class="link" onclick={() => (open = { ...open, [v.digest]: !open[v.digest] })}>
+                {open[v.digest] ? t('team.settings.history.hide') : t('team.settings.history.show')}
+              </button>
             </div>
             {#if v.note}<p class="note">{v.note}</p>{/if}
             {#if open[v.digest]}{@render changes(changesOf(s.view, v))}{/if}
@@ -312,9 +314,9 @@
         <div class="row">
           <button class="btn" disabled={busy} onclick={check}>{t('team.settings.propose.check')}</button>
           {#if draft && !draft.error}
-            <button class="btn primary" disabled={busy || draftChanges.length === 0 || !by.trim()} onclick={sign}
-              >{busy ? t('team.settings.propose.signing') : t('team.settings.propose.sign')}</button
-            >
+            <button class="btn primary" disabled={busy || draftChanges.length === 0 || !by.trim()} onclick={sign}>
+              {busy ? t('team.settings.propose.signing') : t('team.settings.propose.sign')}
+            </button>
           {/if}
         </div>
         {#if draft}

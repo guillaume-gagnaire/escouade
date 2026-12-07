@@ -95,11 +95,11 @@
     {#if !image}<span class="lbl">{t('servers.problem.version.byHand')}</span>{/if}
     <div class="code">
       <code>{how.command}</code>
-      <button class="btn ghost" onclick={() => void copy(how.command)}
-        ><Icon name={copied ? 'check' : 'copy'} size={12} />{copied
+      <button class="btn ghost" onclick={() => void copy(how.command)}>
+        <Icon name={copied ? 'check' : 'copy'} size={12} />{copied
           ? t('servers.problem.version.copied')
-          : t('servers.problem.version.copy')}</button
-      >
+          : t('servers.problem.version.copy')}
+      </button>
     </div>
   {/if}
 
@@ -108,15 +108,15 @@
       {#if image}
         <button class="btn primary" onclick={() => void reconnect()}><Icon name="refresh" size={12} />{t('servers.problem.retry')}</button>
       {:else if step === 'asked'}
-        <button class="btn primary" onclick={() => void reconnect()}
-          ><Icon name="refresh" size={12} />{t('servers.problem.version.reconnect')}</button
-        >
+        <button class="btn primary" onclick={() => void reconnect()}>
+          <Icon name="refresh" size={12} />{t('servers.problem.version.reconnect')}
+        </button>
       {:else}
-        <button class="btn primary" disabled={step === 'asking'} onclick={() => (step = 'confirm')}
-          ><Icon name="download" size={12} />{step === 'asking'
+        <button class="btn primary" disabled={step === 'asking'} onclick={() => (step = 'confirm')}>
+          <Icon name="download" size={12} />{step === 'asking'
             ? t('servers.problem.version.asking')
-            : t('servers.problem.version.updateServerButton')}</button
-        >
+            : t('servers.problem.version.updateServerButton')}
+        </button>
         <!-- Updated by hand on the server: the window tries it again. -->
         <button class="btn" onclick={() => void reconnect()}><Icon name="refresh" size={12} />{t('servers.problem.retry')}</button>
       {/if}

@@ -554,26 +554,30 @@
               onmousemove={(e) => hover(e, b.name)}
               oncontextmenu={(e) => onContextMenu(e, b)}
             >
-              <span class="chk" aria-hidden="true"
-                >{#if checked}<Icon name="check" size={14} />{/if}</span
-              >
+              <span class="chk" aria-hidden="true">
+                {#if checked}<Icon name="check" size={14} />{/if}
+              </span>
               <span class="name">{b.name}</span>
-              {#if checked}<span class="sr"
-                  >{targeting || basing
+              {#if checked}<span class="sr">
+                  {targeting || basing
                     ? t('branches.picker.chosen')
                     : forAgent
                       ? t('branches.agentSwitch.title', { agent: forAgent.name })
-                      : t('branches.picker.current')}</span
-                >{/if}
+                      : t('branches.picker.current')}
+                </span>{/if}
               {#if r.tag}<span class="tag">{r.tag}</span>{/if}
               {#if b.ahead || b.behind}
                 <span class="ab">
                   {#if b.ahead}<span class="n" data-dir="ahead" aria-hidden="true"><Icon name="up" size={11} />{b.ahead}</span><span
-                      class="sr">{t('branches.picker.ahead', { count: b.ahead })}</span
-                    >{/if}
+                      class="sr"
+                    >
+                      {t('branches.picker.ahead', { count: b.ahead })}
+                    </span>{/if}
                   {#if b.behind}<span class="n" data-dir="behind" aria-hidden="true"><Icon name="pull" size={11} />{b.behind}</span><span
-                      class="sr">{t('branches.picker.behind', { count: b.behind })}</span
-                    >{/if}
+                      class="sr"
+                    >
+                      {t('branches.picker.behind', { count: b.behind })}
+                    </span>{/if}
                 </span>
               {/if}
             </div>
@@ -657,19 +661,19 @@
       {/if}
       {#if sync}
         <div class="acts">
-          <button class="act" disabled={!sync.tracked || sync.behind === 0} onclick={() => runSync('pull')}
-            >{t('branches.sync.pull')} <span class="hint" data-dir="behind"><Icon name="pull" size={11} />{sync.behind}</span></button
-          >
+          <button class="act" disabled={!sync.tracked || sync.behind === 0} onclick={() => runSync('pull')}>
+            {t('branches.sync.pull')} <span class="hint" data-dir="behind"><Icon name="pull" size={11} />{sync.behind}</span>
+          </button>
           {#if sync.tracked}
-            <button class="act" disabled={sync.ahead === 0} onclick={() => runSync('push')}
-              >{t('branches.sync.push')} <span class="hint" data-dir="ahead"><Icon name="up" size={11} />{sync.ahead}</span></button
-            >
+            <button class="act" disabled={sync.ahead === 0} onclick={() => runSync('push')}>
+              {t('branches.sync.push')} <span class="hint" data-dir="ahead"><Icon name="up" size={11} />{sync.ahead}</span>
+            </button>
           {:else}
             <button class="act" onclick={() => runSync('push')}>{t('branches.sync.publish')}</button>
           {/if}
-          <button class="act" onclick={() => runSync('fetch')}
-            >{t('branches.sync.fetch')} <span class="hint">{t('branches.sync.now')}</span></button
-          >
+          <button class="act" onclick={() => runSync('fetch')}>
+            {t('branches.sync.fetch')} <span class="hint">{t('branches.sync.now')}</span>
+          </button>
         </div>
         <FetchLine {projectId} lastFetch={sync.lastFetch} failure={sync.fetchFailure} sshNote={sync.fetchSshNote} onsettings={onclose} />
       {/if}

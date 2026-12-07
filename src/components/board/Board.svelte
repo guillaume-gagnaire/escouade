@@ -133,8 +133,9 @@
           aria-label={t('common.import')}
           use:tip={t('board.header.importTitle')}
           onclick={() => (app.modal = { kind: 'import', projectId: project.id })}
-          ><Icon name="import" size={14} /><span class="l">{t('common.import')}</span></button
         >
+          <Icon name="import" size={14} /><span class="l">{t('common.import')}</span>
+        </button>
         {#if isTeamBoard(project)}
           <button
             class="btn imp"
@@ -142,8 +143,9 @@
             use:tip={t('teamBoard.pour.buttonTitle')}
             data-testid="team-pour-open"
             onclick={() => (app.modal = { kind: 'teamPour', projectId: project.id })}
-            ><Icon name="team" size={14} /><span class="l">{t('teamBoard.pour.button')}</span></button
           >
+            <Icon name="team" size={14} /><span class="l">{t('teamBoard.pour.button')}</span>
+          </button>
         {/if}
         <button
           class="auto"
@@ -164,9 +166,9 @@
     </div>
     <div class="h2">
       <div class="tabs" role="group" aria-label={t('envs.tabs.label')}>
-        <button class:on={!envs} aria-pressed={!envs} aria-label={t('envs.tabs.tickets')} onclick={() => (app.envView[project.id] = false)}
-          ><Icon name="kanban" size={14} />{t('envs.tabs.tickets')}<span class="c">{tickets.length}</span></button
-        >
+        <button class:on={!envs} aria-pressed={!envs} aria-label={t('envs.tabs.tickets')} onclick={() => (app.envView[project.id] = false)}>
+          <Icon name="kanban" size={14} />{t('envs.tabs.tickets')}<span class="c">{tickets.length}</span>
+        </button>
         {#if envsTab}
           <button
             class:on={envs}
@@ -174,10 +176,11 @@
             aria-label={t('envs.tabs.environments')}
             data-env-tab
             onclick={() => (app.envView[project.id] = true)}
-            ><Icon name="globe" size={14} />{t('envs.tabs.environments')}{#if envData?.environments.length}<span class="c"
-                >{shownEnvs.length}</span
-              >{/if}</button
           >
+            <Icon name="globe" size={14} />{t('envs.tabs.environments')}{#if envData?.environments.length}<span class="c">
+                {shownEnvs.length}
+              </span>{/if}
+          </button>
         {/if}
       </div>
       <span class="sp"></span>
@@ -194,8 +197,10 @@
           use:tip={t('envs.view.refreshTitle')}
           aria-busy={!!envsView.reading[project.id]}
           disabled={!!envsView.reading[project.id]}
-          onclick={() => envsView.refresh(project.id)}><Icon name="restart" size={14} /></button
+          onclick={() => envsView.refresh(project.id)}
         >
+          <Icon name="restart" size={14} />
+        </button>
       {:else}
         {#if targetPill}
           <!-- The CI of its target branch (ESC-63): « main ✗ depuis 2 h »; its jobs, their logs and their re-run on a click. -->
@@ -220,8 +225,10 @@
           aria-label={t('board.header.cardsTitle')}
           aria-haspopup="menu"
           use:tip={t('board.header.cardsTitle')}
-          onclick={cardsMenu}><Icon name="cards" size={14} /></button
+          onclick={cardsMenu}
         >
+          <Icon name="cards" size={14} />
+        </button>
         <!-- Its tooltip holds the summary in full: the summary is cut in a narrow window. Its name stays « Après
              validation : <résumé> » at every width, when « Après validation : » is no longer shown (ESC-393). -->
         <button
@@ -265,9 +272,9 @@
     <div class="band pause" role="status" data-red-target>
       <Icon name="pause" size={14} />
       <span class="why" use:tip={{ text: why, cut: true }}>{why}</span>
-      <button class="btn" onclick={() => (app.modal = { kind: 'ci', of: { kind: 'target', id: project.id }, projectId: project.id })}
-        >{t('board.ci.pausedShow')}</button
-      >
+      <button class="btn" onclick={() => (app.modal = { kind: 'ci', of: { kind: 'target', id: project.id }, projectId: project.id })}>
+        {t('board.ci.pausedShow')}
+      </button>
     </div>
   {/if}
   {#if hasPending(project)}
@@ -275,18 +282,18 @@
     <div class="band shared" role="status">
       <Icon name="shield" size={14} />
       <span class="why" use:tip={{ text: t('settings.shared.banner'), cut: true }}>{t('settings.shared.banner')}</span>
-      <button class="btn" onclick={() => (app.modal = { kind: 'settings', page: 'team', projectId: project.id, at: 'shared' })}
-        >{t('settings.shared.bannerButton')}</button
-      >
+      <button class="btn" onclick={() => (app.modal = { kind: 'settings', page: 'team', projectId: project.id, at: 'shared' })}>
+        {t('settings.shared.bannerButton')}
+      </button>
     </div>
   {/if}
   {#if hiddenCount}
     <div class="band hidden-band" role="status">
       <Icon name="team" size={14} />
       <span class="why">{t('share.board.hidden', { count: hiddenCount })}</span>
-      <button class="btn" aria-pressed={showHidden} onclick={() => (showHidden = !showHidden)}
-        >{showHidden ? t('share.board.hide') : t('share.board.show')}</button
-      >
+      <button class="btn" aria-pressed={showHidden} onclick={() => (showHidden = !showHidden)}>
+        {showHidden ? t('share.board.hide') : t('share.board.show')}
+      </button>
     </div>
   {/if}
   {#if envs}

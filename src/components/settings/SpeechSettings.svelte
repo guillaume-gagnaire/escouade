@@ -223,16 +223,16 @@
               <span class="meta mono">{pct(v.id)} %</span>
               <button class="btn ghost small" onclick={() => api.speechDownloadCancel(v.id)}>{t('voice.conversation.cancel')}</button>
             {:else if v.downloaded}
-              <button class="btn small" disabled={!info?.available || playing !== null} onclick={() => listen(v)}
-                >{#if playing !== v.id}<Icon name="play" size={14} />{/if}{playing === v.id
+              <button class="btn small" disabled={!info?.available || playing !== null} onclick={() => listen(v)}>
+                {#if playing !== v.id}<Icon name="play" size={14} />{/if}{playing === v.id
                   ? t('voice.speech.listening')
-                  : t('voice.speech.listen')}</button
-              >
+                  : t('voice.speech.listen')}
+              </button>
               <button class="btn ghost small" onclick={() => remove(v)}>{t('voice.speech.delete')}</button>
             {:else}
-              <button class="btn small" disabled={!info?.available} onclick={() => download(v)}
-                >{t('voice.speech.download')} ({fBytes(v.onnxSize + v.jsonSize)})</button
-              >
+              <button class="btn small" disabled={!info?.available} onclick={() => download(v)}>
+                {t('voice.speech.download')} ({fBytes(v.onnxSize + v.jsonSize)})
+              </button>
             {/if}
           </div>
           <p class="licences" data-speech-licence>

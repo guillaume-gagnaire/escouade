@@ -114,9 +114,9 @@
          listens), and breathes while Whisper transcribes and the agent works. -->
     <div class="orb" bind:this={orb} aria-hidden="true"></div>
     <div class="state" role="status" aria-live="polite">
-      {#if thinking(phase) || phase === 'speaking' || phase === 'question'}<span class="dots3" aria-hidden="true"
-          ><i></i><i></i><i></i></span
-        >{/if}
+      {#if thinking(phase) || phase === 'speaking' || phase === 'question'}<span class="dots3" aria-hidden="true">
+          <i></i><i></i><i></i>
+        </span>{/if}
       {said}
     </div>
   </div>
@@ -180,8 +180,9 @@
     {#if phase === 'paused'}
       <button class="btn" onclick={() => conversation.resume()}><Icon name="play" size={14} />{t('voice.conversation.resume')}</button>
     {/if}
-    <button class="btn danger stop" onclick={() => conversation.stop()}><Icon name="stop" size={14} />{t('voice.conversation.stop')}</button
-    >
+    <button class="btn danger stop" onclick={() => conversation.stop()}>
+      <Icon name="stop" size={14} />{t('voice.conversation.stop')}
+    </button>
     <span class="hint">{t('voice.conversation.hint')}</span>
   </div>
 </div>

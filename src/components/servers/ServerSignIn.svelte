@@ -66,9 +66,9 @@
 
 <div class="signin" data-testid="server-signin">
   <p class="step" class:done={!!opened}>
-    <span class="n"
-      >{#if opened}<Icon name="check" size={11} />{:else}1{/if}</span
-    >
+    <span class="n">
+      {#if opened}<Icon name="check" size={11} />{:else}1{/if}
+    </span>
     <span>
       {#if opened}{t('moves.login.opened')}{:else if link}{t('moves.login.ready')}{:else}{t('moves.login.waiting')}{/if}
     </span>
@@ -87,20 +87,20 @@
       </span>
     </p>
     <div class="acts">
-      <button class="btn primary" onclick={open}
-        ><Icon name="ext" size={13} />{opened ? t('moves.login.again') : t('moves.login.open')}</button
-      >
-      <button class="btn ghost" onclick={copy}
-        ><Icon name="copy" size={13} />{copied ? t('moves.login.copied') : t('moves.login.copy')}</button
-      >
+      <button class="btn primary" onclick={open}>
+        <Icon name="ext" size={13} />{opened ? t('moves.login.again') : t('moves.login.open')}
+      </button>
+      <button class="btn ghost" onclick={copy}>
+        <Icon name="copy" size={13} />{copied ? t('moves.login.copied') : t('moves.login.copy')}
+      </button>
       <span class="url mono" use:tip={{ text: link.url, cut: true }}>{link.url}</span>
     </div>
     {#if tunnel}
       <div class="acts" data-testid="signin-tunnel">
         <code class="url mono">{tunnel}</code>
-        <button class="btn ghost" onclick={copyTunnel}
-          ><Icon name="copy" size={13} />{tunnelCopied ? t('browser.tunnel.copied') : t('browser.tunnel.copy')}</button
-        >
+        <button class="btn ghost" onclick={copyTunnel}>
+          <Icon name="copy" size={13} />{tunnelCopied ? t('browser.tunnel.copied') : t('browser.tunnel.copy')}
+        </button>
       </div>
     {/if}
   {/if}

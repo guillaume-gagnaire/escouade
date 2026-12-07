@@ -155,9 +155,9 @@
       <p class="said">{t('inboxViews.mark.note', { note: view.mark.note })}</p>
       <p class="desc">{t(view.mark.kind === 'settled' ? 'inboxViews.mark.settledNote' : 'inboxViews.mark.claimedNote')}</p>
       <div>
-        <button class="btn small" class:primary={view.mark.kind === 'settled'} onclick={() => void putBack(view)} data-gesture="putBack"
-          >{t('inboxViews.mark.reopen')}</button
-        >
+        <button class="btn small" class:primary={view.mark.kind === 'settled'} onclick={() => void putBack(view)} data-gesture="putBack">
+          {t('inboxViews.mark.reopen')}
+        </button>
       </div>
     </div>
   {/if}
@@ -252,9 +252,9 @@
       <label class="field-label" for="ivw-deny">{t('inboxViews.denyLabel')}</label>
       <textarea id="ivw-deny" class="field" rows="3" bind:value={word}></textarea>
       <div class="acts">
-        <button class="btn small" disabled={busy} onclick={() => go(act(view, { act: 'deny', message: word.trim() || null }))}
-          >{t('inboxViews.act.deny')}</button
-        >
+        <button class="btn small" disabled={busy} onclick={() => go(act(view, { act: 'deny', message: word.trim() || null }))}>
+          {t('inboxViews.act.deny')}
+        </button>
         <button class="btn small ghost" onclick={() => (denying = false)}>{t('common.cancel')}</button>
       </div>
     </div>
@@ -272,16 +272,18 @@
           class:primary={g.primary}
           disabled={busy || (g.id === 'answer' && !complete)}
           data-gesture={g.id}
-          onclick={() => gesture(g)}>{gestureLabel(view, g)}</button
+          onclick={() => gesture(g)}
         >
+          {gestureLabel(view, g)}
+        </button>
       {/each}
       {#if !blocking(view)}
         {#if view.snoozedUntil}
           <button class="btn ghost" onclick={() => later(view, null)}>{t('inboxViews.later.back')}</button>
         {:else}
-          <button class="btn ghost" aria-haspopup="menu" onclick={putOff} data-gesture="later"
-            ><Icon name="clock" size={13} />{t('inboxViews.later.button')}</button
-          >
+          <button class="btn ghost" aria-haspopup="menu" onclick={putOff} data-gesture="later">
+            <Icon name="clock" size={13} />{t('inboxViews.later.button')}
+          </button>
         {/if}
       {/if}
     </div>

@@ -193,9 +193,9 @@
     </div>
     <div class="scope">
       <div class="segmented small" role="group" aria-label={t('conv.search.scope')}>
-        <button class:on={!everywhere} aria-pressed={!everywhere} disabled={!app.project} onclick={() => (everywhere = false)}
-          >{t('conv.search.thisProject')}</button
-        >
+        <button class:on={!everywhere} aria-pressed={!everywhere} disabled={!app.project} onclick={() => (everywhere = false)}>
+          {t('conv.search.thisProject')}
+        </button>
         <button class:on={everywhere} aria-pressed={everywhere} onclick={() => (everywhere = true)}>{t('conv.search.allProjects')}</button>
       </div>
       <label class="check"><input type="checkbox" bind:checked={archived} />{t('conv.search.archivedAgents')}</label>
@@ -224,11 +224,11 @@
               onclick={() => open(hit)}
               onmousemove={(e) => hover(e, rank)}
             >
-              <span class="snip"
-                >{hit.snippet.slice(0, hit.mark[0])}<mark>{hit.snippet.slice(hit.mark[0], hit.mark[1])}</mark>{hit.snippet.slice(
+              <span class="snip">
+                {hit.snippet.slice(0, hit.mark[0])}<mark>{hit.snippet.slice(hit.mark[0], hit.mark[1])}</mark>{hit.snippet.slice(
                   hit.mark[1],
-                )}</span
-              >
+                )}
+              </span>
               <span class="when">{fAgo(hit.at / 1000, app.now)}</span>
             </div>
           {/each}
@@ -242,13 +242,13 @@
         <span class="status" role="status">{status}</span>
       {/if}
       <div style="flex:1"></div>
-      <span class="keys" aria-hidden="true"
-        ><kbd><Icon name="up" size={11} /><Icon name="pull" size={11} /></kbd>
+      <span class="keys" aria-hidden="true">
+        <kbd><Icon name="up" size={11} /><Icon name="pull" size={11} /></kbd>
         {t('conv.search.keyChoose')} <span class="sep">·</span> <kbd>{keyLabel('Enter')}</kbd>
         {t('conv.search.keyOpen')} <span class="sep">·</span>
         <kbd>{keyLabel('Esc')}</kbd>
-        {t('conv.search.keyClose')}</span
-      >
+        {t('conv.search.keyClose')}
+      </span>
     </div>
   </div>
 </div>

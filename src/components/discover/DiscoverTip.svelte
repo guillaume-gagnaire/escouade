@@ -122,8 +122,10 @@
           onclick={() => {
             discover.selected = id;
             openMap();
-          }}><Icon name="flow" size={12} />{t('discover.tip.map')}</button
+          }}
         >
+          <Icon name="flow" size={12} />{t('discover.tip.map')}
+        </button>
       {/if}
     </div>
   </div>

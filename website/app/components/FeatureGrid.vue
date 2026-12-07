@@ -46,15 +46,13 @@ const look = (id: FeatureId) => {
       </h2>
       <ol class="cycle">
         <li v-for="s in stages" :key="s.id">
-          <b>{{ s.number }}</b
-          >{{ s.title }}
+          <b>{{ s.number }}</b>{{ s.title }}
         </li>
       </ol>
       <div v-for="s in stages" :key="s.id" class="stage" :class="s.id">
         <div class="head">
           <h3>
-            <b>{{ s.number }}</b
-            >{{ s.title }}
+            <b>{{ s.number }}</b>{{ s.title }}
           </h3>
           <p>{{ s.text }}</p>
         </div>

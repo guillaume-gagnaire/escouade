@@ -59,10 +59,11 @@
 
 {#if advanced || hides}
   <section class="sg folded" data-anchor={anchor} {...rest}>
-    <button class="fold" aria-expanded={open} onclick={() => (open = !open)}
-      ><Icon name={open ? 'down' : 'right'} size={14} /><span class="ft">{title ?? t('settings.fold.advanced')}</span
-      >{#if !open && names.length}<span class="names">{names.join(' · ')}</span>{/if}</button
-    >
+    <button class="fold" aria-expanded={open} onclick={() => (open = !open)}>
+      <Icon name={open ? 'down' : 'right'} size={14} /><span class="ft">
+        {title ?? t('settings.fold.advanced')}
+      </span>{#if !open && names.length}<span class="names">{names.join(' · ')}</span>{/if}
+    </button>
     {#if open}
       {#if note}<p class="note">{note}</p>{/if}
       {@render children()}

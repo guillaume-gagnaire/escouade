@@ -98,39 +98,42 @@
           aria-label={accountName(r.account)}
           aria-current={r.current ? 'true' : undefined}
         >
-          <span class="name"
-            >{accountName(r.account)}{#if r.current}<span class="tag cur">{t('accounts.panel.current')}</span>{/if}{#if r.over}<span
-                class="tag over">{t('accounts.panel.over')}</span
-              >{:else if r.behind}<span class="tag over">{t(r.nearLimit ? 'accounts.panel.nearLimit' : 'accounts.panel.behind')}</span
-              >{/if}</span
-          >
+          <span class="name">
+            {accountName(r.account)}{#if r.current}<span class="tag cur">{t('accounts.panel.current')}</span>{/if}{#if r.over}<span
+                class="tag over"
+              >
+                {t('accounts.panel.over')}
+              </span>{:else if r.behind}<span class="tag over">
+                {t(r.nearLimit ? 'accounts.panel.nearLimit' : 'accounts.panel.behind')}
+              </span>{/if}
+          </span>
           <!-- A harness that tells no cost (Cursor CLI) has none of the day to show. -->
-          {#if !page || counted}<span class="today" use:tip={r.today.estimated ? estimateHint(r.today) : undefined}
-              >{t('accounts.panel.today', { amount: fSpentUsd(r.today) })}</span
-            >{/if}
+          {#if !page || counted}<span class="today" use:tip={r.today.estimated ? estimateHint(r.today) : undefined}>
+              {t('accounts.panel.today', { amount: fSpentUsd(r.today) })}
+            </span>{/if}
           {#if r.reasons.length}<div class="why">{r.reasons.join(' · ')}</div>{/if}
           {#if page && !counted}
             <!-- Neither quota nor cost told to Escouade (Cursor CLI, ESC-43): where its usage is seen, and no pause for it. -->
             <div class="why">
               {t('accounts.panel.usageElsewhere', { harness: g.name })}
-              <button class="link" onclick={() => app.run(openUrl(page))}
-                >{t('accounts.panel.usageLink', { site: usageSite(g.engine) })}</button
-              >
+              <button class="link" onclick={() => app.run(openUrl(page))}>
+                {t('accounts.panel.usageLink', { site: usageSite(g.engine) })}
+              </button>
             </div>
           {:else if noQuota}
             {#if u?.dailyBudget}
               {@const b = budgetOf(u.todayCost, u.dailyBudget)}
               <div class="windows">
                 <span class="w wide">
-                  <span class="top"
-                    ><span>{t('accounts.panel.budget')}</span><span
-                      ><b>{fUsd(u.todayCost)} / {fUsd(u.dailyBudget)}</b>{#if b.end !== null}<span class="p {b.level}"
-                          ><span class="sr">{t('accounts.quota.projectedSr')}</span>{t('accounts.quota.projectedCost', {
+                  <span class="top">
+                    <span>{t('accounts.panel.budget')}</span><span>
+                      <b>{fUsd(u.todayCost)} / {fUsd(u.dailyBudget)}</b>{#if b.end !== null}<span class="p {b.level}">
+                          <span class="sr">{t('accounts.quota.projectedSr')}</span>{t('accounts.quota.projectedCost', {
                             amount: fUsd(b.end),
-                          })}</span
-                        >{/if}</span
-                    ></span
-                  >
+                          })}
+                        </span>{/if}
+                    </span>
+                  </span>
                   <span class="gauge" class:hot={b.pct > 80}><span class="fill" style:width="{b.pct}%"></span></span>
                   <span>{t('accounts.panel.noQuota')} {t('accounts.panel.budgetReset')}</span>
                 </span>
@@ -141,9 +144,9 @@
             {#if page}
               <!-- Its cost told, its quota not (Mistral Vibe, ESC-267): where its usage is seen. -->
               <div class="why">
-                <button class="link" onclick={() => app.run(openUrl(page))}
-                  >{t('accounts.panel.usageLink', { site: usageSite(g.engine) })}</button
-                >
+                <button class="link" onclick={() => app.run(openUrl(page))}>
+                  {t('accounts.panel.usageLink', { site: usageSite(g.engine) })}
+                </button>
               </div>
             {/if}
           {:else if !u || u.connected || u.meters.length}

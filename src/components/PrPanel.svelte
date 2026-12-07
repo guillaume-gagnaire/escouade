@@ -168,17 +168,21 @@
       <span class="num mono">#{p.number}</span>
       <span class="ttl">{p.title}</span>
       <span class="meta">
-        {stateWord(p)} · {t(`prs.checks.${p.checks ?? 'none'}`)}{#if p.mergeable === false}{' · '}<span class="bad"
-            >{t('prs.view.conflict', { base: p.base })}</span
-          >{/if}{#if p.created}{' · '}{fAgo(p.created, app.now)}{/if}{#if p.author}{' · '}{t('prs.view.by', { author: p.author })}{/if}
+        {stateWord(p)} · {t(`prs.checks.${p.checks ?? 'none'}`)}{#if p.mergeable === false}{' · '}<span class="bad">
+            {t('prs.view.conflict', { base: p.base })}
+          </span>{/if}{#if p.created}{' · '}{fAgo(p.created, app.now)}{/if}{#if p.author}{' · '}{t('prs.view.by', {
+            author: p.author,
+          })}{/if}
       </span>
     </button>
     <button
       class="icon-btn ext"
       aria-label={t('prs.chipLabel', { word: w, number: p.number, state: stateWord(p) })}
       use:tip={{ text: t('prs.view.openInBrowser'), aria: false }}
-      onclick={() => openPr(p, w)}><Icon name="ext" size={13} /></button
+      onclick={() => openPr(p, w)}
     >
+      <Icon name="ext" size={13} />
+    </button>
   </li>
 {/snippet}
 
@@ -198,8 +202,10 @@
             class="icon-btn ext"
             aria-label={t('prs.chipLabel', { word, number: p.number, state: stateWord(p) })}
             use:tip={{ text: t('prs.view.openInBrowser'), aria: false }}
-            onclick={() => openPr(p, word)}><Icon name="ext" size={14} /></button
+            onclick={() => openPr(p, word)}
           >
+            <Icon name="ext" size={14} />
+          </button>
         </div>
         <b class="title">{p.title}</b>
         <span class="caption mono">{p.head} → {p.base}</span>
@@ -207,11 +213,11 @@
           <span class="conflict"><Icon name="close" size={12} />{t('prs.view.conflict', { base: p.base })}</span>
         {/if}
         {#if p.created || p.author}
-          <span class="caption"
-            >{#if p.created}{t('prs.view.opened', {
+          <span class="caption">
+            {#if p.created}{t('prs.view.opened', {
                 ago: fAgo(p.created, app.now),
-              })}{/if}{#if p.created && p.author}{' '}{/if}{#if p.author}{t('prs.view.by', { author: p.author })}{/if}</span
-          >
+              })}{/if}{#if p.created && p.author}{' '}{/if}{#if p.author}{t('prs.view.by', { author: p.author })}{/if}
+          </span>
         {/if}
         {#if p.state === 'open' && !p.hostRepo}
           <!-- ESC-66: a review by an agent, a draft in the project's « Pull requests » view until the user publishes it. -->
@@ -219,8 +225,10 @@
             <button
               class="btn"
               use:tip={t('prs.review.askHint', { word })}
-              onclick={() => agent && void app.askPrReview(agent.projectId, p.number)}>{t('prs.review.askLong')}</button
+              onclick={() => agent && void app.askPrReview(agent.projectId, p.number)}
             >
+              {t('prs.review.askLong')}
+            </button>
           </span>
         {/if}
         {#if !agent.archived && (canFixChecks(p) || canFixReviews(p))}
@@ -230,15 +238,19 @@
               <button
                 class="btn"
                 use:tip={t('prs.fixChecksHint', { agent: agent.name, word, number: p.number })}
-                onclick={() => agent && fixPr(agent, p, 'checks')}>{t('prs.fixChecks')}</button
+                onclick={() => agent && fixPr(agent, p, 'checks')}
               >
+                {t('prs.fixChecks')}
+              </button>
             {/if}
             {#if canFixReviews(p)}
               <button
                 class="btn"
                 use:tip={t('prs.fixReviewsHint', { agent: agent.name, word, number: p.number })}
-                onclick={() => agent && fixPr(agent, p, 'reviews')}>{t('prs.fixReviews')}</button
+                onclick={() => agent && fixPr(agent, p, 'reviews')}
               >
+                {t('prs.fixReviews')}
+              </button>
             {/if}
           </span>
         {/if}
@@ -274,20 +286,20 @@
               <ul class="list">
                 {#each reviews as r, i (i)}
                   <li class="say">
-                    <span class="who"
-                      ><b>{r.author}</b>
-                      <span class="verdict {r.state}">{t(`prs.view.reviews.${r.state}`)}</span></span
-                    >
+                    <span class="who">
+                      <b>{r.author}</b>
+                      <span class="verdict {r.state}">{t(`prs.view.reviews.${r.state}`)}</span>
+                    </span>
                     {#if r.body.trim()}<p class="body">{r.body.trim()}</p>{/if}
                   </li>
                 {/each}
                 {#each comments as c (c.id)}
                   <li class="say" class:resolved={c.resolved}>
-                    <span class="who"
-                      ><b>{c.author}</b>
+                    <span class="who">
+                      <b>{c.author}</b>
                       {#if c.path}<span class="where mono">{c.path}{c.line ? `:${c.line}` : ''}</span>{/if}
-                      {#if c.resolved}<span class="tag">{t('prs.view.reviews.resolved')}</span>{/if}</span
-                    >
+                      {#if c.resolved}<span class="tag">{t('prs.view.reviews.resolved')}</span>{/if}
+                    </span>
                     <p class="body">{c.body.trim()}</p>
                   </li>
                 {/each}
@@ -307,9 +319,9 @@
                   <span class="st {dep.state}">{deployState(dep.state)}</span>
                   {#if dep.url}
                     {@const url = dep.url}
-                    <button class="url mono" aria-label={t('prs.view.deployments.open', { url })} onclick={() => openOutside(url)}
-                      >{url.replace(/^https?:\/\//, '')}<Icon name="ext" size={12} /></button
-                    >
+                    <button class="url mono" aria-label={t('prs.view.deployments.open', { url })} onclick={() => openOutside(url)}>
+                      {url.replace(/^https?:\/\//, '')}<Icon name="ext" size={12} />
+                    </button>
                   {/if}
                 </li>
               {/each}

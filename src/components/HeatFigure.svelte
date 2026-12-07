@@ -85,8 +85,10 @@
     aria-label={label}
     use:tip={{ text: label, aria: false }}
     data-heat={agent.id}
-    data-tone={tone}>{fHeat(deg)}</span
+    data-tone={tone}
   >
+    {fHeat(deg)}
+  </span>
 {/if}
 
 <style>

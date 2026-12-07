@@ -323,8 +323,12 @@ useHead(() => ({ title: t.value.title, meta: [{ name: 'robots', content: 'noinde
       <p v-if="chosen.message" class="said">{{ chosen.message }}</p>
       <template v-if="tab === 'queue'">
         <div class="cmd quiet">
-          <span>{{ t.signCmd(target(chosen)) }}</span
-          ><button type="button" class="copy" :aria-label="t.copy" @click="copy(t.signCmd(target(chosen)))">
+          <span>{{ t.signCmd(target(chosen)) }}</span><button
+            type="button"
+            class="copy"
+            :aria-label="t.copy"
+            @click="copy(t.signCmd(target(chosen)))"
+          >
             <StoreIcon :name="copied === t.signCmd(target(chosen)) ? 'check' : 'copy'" />
           </button>
         </div>

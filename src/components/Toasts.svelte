@@ -19,10 +19,11 @@
       <span class="ic"><Icon name={ICON[t.kind]} size={14} /></span>
       <!-- A click leaves the focus where it was (a dialog's field): the button goes with its toast, which would leave the
            focus to the page behind the dialog. The keyboard still reaches it and presses it. -->
-      <span class="text"
-        >{t.text}{#if t.action}<button class="act" onmousedown={(e) => e.preventDefault()} onclick={() => act(t)}>{t.action.label}</button
-          >{/if}</span
-      >
+      <span class="text">
+        {t.text}{#if t.action}<button class="act" onmousedown={(e) => e.preventDefault()} onclick={() => act(t)}>
+            {t.action.label}
+          </button>{/if}
+      </span>
     </div>
   {/each}
 </div>

@@ -92,9 +92,9 @@
 >
   <TileFace text={tileText(project)} logo={logoUrl(project)} />
   <!-- Its label (ESC-168): under the tile when it has one, beside it on a wide rail; the rail draws it (ProjectRail); the badges after it, drawn over it. -->
-  <span class="lbl" aria-hidden="true"
-    ><span class="tx">{labelText(project)}</span>{#if state.waiting}<span class="n">{state.waiting}</span>{/if}</span
-  >
+  <span class="lbl" aria-hidden="true">
+    <span class="tx">{labelText(project)}</span>{#if state.waiting}<span class="n">{state.waiting}</span>{/if}
+  </span>
   {#if project.private}<span class="lock" aria-hidden="true"><Icon name="lock" size={12} /></span>{/if}
   {#if team && !project.private}<span class="tm" aria-hidden="true" data-testid="tile-team">{plateOf(team.name)}</span>{/if}
   {#if state.waiting}<span class="ask" aria-hidden="true">{state.waiting}</span>{/if}

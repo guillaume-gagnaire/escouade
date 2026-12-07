@@ -79,8 +79,10 @@
         openProjectFolder(project, (id) => {
           app.modal = null;
           void app.openEditor({ projectId: id, source: 'project' });
-        }).catch((err) => app.toast(String(err), 'error'))}><Icon name="folder" size={14} />{t('common.open')}</button
+        }).catch((err) => app.toast(String(err), 'error'))}
     >
+      <Icon name="folder" size={14} />{t('common.open')}
+    </button>
   </Row>
   <Row label={t('common.color')} desc={t('settings.project.colorDesc')}>
     <div class="swatches" role="group" aria-label={t('common.color')}>
@@ -98,12 +100,12 @@
   <!-- The project's tile (ESC-167): as the rail will show it, its letters or its logo. -->
   <Row label={t('settings.project.lettersLabel')} desc={t('settings.project.lettersDesc')}>
     <div class="tile-set">
-      <span class="tile-prev" style:--c={draft.color} role="img" aria-label={t('settings.project.tilePreview')}
-        ><TileFace
+      <span class="tile-prev" style:--c={draft.color} role="img" aria-label={t('settings.project.tilePreview')}>
+        <TileFace
           text={tileText({ name: draft.name.trim() || project.name, tileLetters: draft.tileLetters })}
           logo={settingsForm.logoOf(project.id)}
-        /></span
-      >
+        />
+      </span>
       <input
         class="field letters"
         aria-label={t('settings.project.lettersLabel')}
@@ -121,9 +123,9 @@
   </Row>
   <Row label={t('settings.project.logoLabel')} desc={t('settings.project.logoDesc')}>
     <div class="tile-set">
-      <button class="btn" onclick={() => settingsForm.chooseLogo(project.id)}
-        ><Icon name="image" size={14} />{t('settings.project.logoChoose')}</button
-      >
+      <button class="btn" onclick={() => settingsForm.chooseLogo(project.id)}>
+        <Icon name="image" size={14} />{t('settings.project.logoChoose')}
+      </button>
       {#if draft.logo}<button class="btn" onclick={() => (draft.logo = '')}>{t('settings.project.logoRemove')}</button>{/if}
     </div>
   </Row>

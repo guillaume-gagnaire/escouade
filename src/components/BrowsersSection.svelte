@@ -222,8 +222,10 @@
         aria-label={t('devpage.browsers.new')}
         aria-expanded={adding}
         use:tip={{ text: t('devpage.browsers.new'), aria: false }}
-        onclick={() => (adding ? field?.focus() : ask())}><Icon name="plus" size={14} /></button
+        onclick={() => (adding ? field?.focus() : ask())}
       >
+        <Icon name="plus" size={14} />
+      </button>
     </span>
   </div>
   <div class="rows">
@@ -247,9 +249,9 @@
             }
           }}
         />
-        <button class="icon-btn" type="submit" aria-label={t('devpage.browsers.open')} disabled={opening || !typed.trim()}
-          ><Icon name="enter" size={13} /></button
-        >
+        <button class="icon-btn" type="submit" aria-label={t('devpage.browsers.open')} disabled={opening || !typed.trim()}>
+          <Icon name="enter" size={13} />
+        </button>
       </form>
     {/if}
     {#each rows as [key, p] (key)}
@@ -274,9 +276,9 @@
       >
         {#if drive}
           <!-- Driven (AB-8): the agent's initials before the name, in the project's colour; dimmed once the user has the hand. -->
-          <span class="av" class:held={drive.hand === 'user' || drive.stopped} aria-hidden="true" data-testid="driven-avatar"
-            >{initials(agentName(drive.agent ?? undefined))}</span
-          >
+          <span class="av" class:held={drive.hand === 'user' || drive.stopped} aria-hidden="true" data-testid="driven-avatar">
+            {initials(agentName(drive.agent ?? undefined))}
+          </span>
           <span class="sr">{drivenSay(key)}</span>
         {/if}
         {#if p.by.kind === 'page'}
@@ -289,13 +291,13 @@
         {:else}
           <i class="d {tn}" aria-hidden="true"></i>
           <span class="nm">{rowName(p)}</span>
-          <span class="sr"
-            >{p.waiting ? t('devpage.browsers.waiting', { name: agentName(p.driver) }) : t(`devpage.browsers.state.${p.phase}`)}</span
-          >
+          <span class="sr">
+            {p.waiting ? t('devpage.browsers.waiting', { name: agentName(p.driver) }) : t(`devpage.browsers.state.${p.phase}`)}
+          </span>
           {#if p.by.kind === 'agent'}<span class="by" aria-hidden="true"><Icon name="branch" size={11} /></span>{/if}
-          {#if p.opener}<span class="by" use:tip={t('devpage.browsers.opener', { name: agentName(p.opener) })}
-              ><Icon name="agents" size={11} /></span
-            >{/if}
+          {#if p.opener}<span class="by" use:tip={t('devpage.browsers.opener', { name: agentName(p.opener) })}>
+              <Icon name="agents" size={11} />
+            </span>{/if}
         {/if}
         <span class="ra">
           <button
@@ -305,8 +307,10 @@
             onclick={(e) => {
               e.stopPropagation();
               closePage(key);
-            }}><Icon name="close" size={12} /></button
+            }}
           >
+            <Icon name="close" size={12} />
+          </button>
         </span>
       </div>
     {:else}

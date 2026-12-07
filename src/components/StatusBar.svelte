@@ -328,11 +328,11 @@
       <span class="it"><Icon name="check" size={14} /><span><b>{done}</b> {t('shell.status.doneWord', { count: done })}</span></span>
       {#if procs.instances}
         <span class="vsep"></span>
-        <span class="it procs" use:tip={procsTitle}
-          ><Rich k="shell.status.procs" count={procs.instances}
-            >{#snippet memory()}<b>{fBytes(procs.memory)}</b>{/snippet}{#snippet cpu()}<b>{fPct(procs.cpu)}</b>{/snippet}</Rich
-          ></span
-        >
+        <span class="it procs" use:tip={procsTitle}>
+          <Rich k="shell.status.procs" count={procs.instances}>
+            {#snippet memory()}<b>{fBytes(procs.memory)}</b>{/snippet}{#snippet cpu()}<b>{fPct(procs.cpu)}</b>{/snippet}
+          </Rich>
+        </span>
       {/if}
     </div>
     <div class="end">
@@ -343,18 +343,19 @@
           data-testid="status-offline"
           use:tip={app.offline.imposed ? t('shell.status.offlineImposedTip') : t('shell.status.offlineTip')}
           onclick={() => (app.modal = { kind: 'settings', page: 'advanced', at: 'network' })}
-          ><Icon name="globe" size={14} /><span>{t('shell.status.offline')}</span></button
         >
+          <Icon name="globe" size={14} /><span>{t('shell.status.offline')}</span>
+        </button>
       {/if}
       {#if restartIn !== null}
         <span class="it"><b>{t('shell.status.restartIn', { seconds: restartIn })}</b></span>
         <button class="small" onclick={postponeRestart}>{t('common.later')}</button>
       {:else if app.update?.ready}
-        <button class="it link upd" onclick={() => (app.modal = { kind: 'update' })}
-          ><Icon name="download" size={14} /><Rich k="shell.status.updateReady" version={shownVersion(app.update.version)}
-            >{#snippet restart()}<b>{t('shell.status.restart')}</b>{/snippet}</Rich
-          ></button
-        >
+        <button class="it link upd" onclick={() => (app.modal = { kind: 'update' })}>
+          <Icon name="download" size={14} /><Rich k="shell.status.updateReady" version={shownVersion(app.update.version)}>
+            {#snippet restart()}<b>{t('shell.status.restart')}</b>{/snippet}
+          </Rich>
+        </button>
       {:else if app.update}
         <span class="it">{t('shell.status.updating', { version: shownVersion(app.update.version) })}</span>
       {/if}
@@ -380,14 +381,15 @@
                 <QuotaMeter minutes={m.minutes} model={m.model} usage={m.usage} now={app.now} focusable={false} />
               {/each}
               {#if g.day}
-                <span class="day" class:over={g.day.over}
-                  ><b>{fUsd(g.day.cost)}</b>{#if g.day.budget}<span class="of">{` / ${fUsd(g.day.budget)}`}</span
-                    >{/if}{#if g.day.projection}<span class="p {g.day.projection.level}"
-                      ><span class="sr">{t('accounts.quota.projectedSr')}</span>{t('accounts.quota.projectedCost', {
+                <span class="day" class:over={g.day.over}>
+                  <b>{fUsd(g.day.cost)}</b>{#if g.day.budget}<span class="of">
+                      {` / ${fUsd(g.day.budget)}`}
+                    </span>{/if}{#if g.day.projection}<span class="p {g.day.projection.level}">
+                      <span class="sr">{t('accounts.quota.projectedSr')}</span>{t('accounts.quota.projectedCost', {
                         amount: g.day.projection.text,
-                      })}</span
-                    >{/if}</span
-                >
+                      })}
+                    </span>{/if}
+                </span>
               {/if}
               {#if g.overage}<span class="over-word">{t('shell.status.overage')}</span>{/if}
             </span>
@@ -397,18 +399,18 @@
       {/if}
       <!-- The day's cost and what the cache saved: the feature Coût's (F-1). -->
       {#if app.feature('cost')}
-        <span class="it" use:tip={today.estimated ? estimateHint(today) : undefined}
-          >{t('shell.status.today')} <b>{fSpentUsd(today)}</b></span
-        >
+        <span class="it" use:tip={today.estimated ? estimateHint(today) : undefined}>
+          {t('shell.status.today')} <b>{fSpentUsd(today)}</b>
+        </span>
       {/if}
       {#if app.settings.cacheSavingsInBar && cacheSaved > 0 && app.feature('cost')}
         <!-- What the agents' cache saved today (ESC-398), when « Économies du cache dans la barre d’état » is on (ESC-421,
              off by default); the word alone under 1240 pixels, the sentence in its tooltip. -->
-        <span class="it heat-today" data-heat-today use:tip={t('heat.todayHint')}
-          ><span class="ht-long">{t('heat.today', { amount: fUsd(cacheSaved) })}</span><span class="ht-short"
-            >{t('heat.label')} <b>≈&nbsp;{fUsd(cacheSaved)}</b></span
-          ></span
-        >
+        <span class="it heat-today" data-heat-today use:tip={t('heat.todayHint')}>
+          <span class="ht-long">{t('heat.today', { amount: fUsd(cacheSaved) })}</span><span class="ht-short">
+            {t('heat.label')} <b>≈&nbsp;{fUsd(cacheSaved)}</b>
+          </span>
+        </span>
       {/if}
       <!-- The tunnel to the server the window is on (ESC-537): its space, its SSH host, its latency; the next try while cut. -->
       <TunnelItem />
@@ -425,18 +427,18 @@
         >
           <Icon name="branch" size={14} />
           {#if summary}
-            {#if summary.branch}<b class="name mono">{summary.branch}</b>{/if}<span class="d repos"
-              >{summary.branch ? '· ' : ''}{summary.text}</span
-            >
-            {#if checkout?.ahead || checkout?.behind}<span class="ahead some"
-                ><Icon name="up" size={12} /><span aria-hidden="true">{checkout.ahead}</span><span class="sr"
-                  >{t('shell.status.sync.aheadShort', { count: checkout.ahead })}</span
-                ></span
-              ><span class="ahead some"
-                ><Icon name="pull" size={12} /><span aria-hidden="true">{checkout.behind}</span><span class="sr"
-                  >{t('shell.status.sync.behindShort', { count: checkout.behind })}</span
-                ></span
-              >{/if}
+            {#if summary.branch}<b class="name mono">{summary.branch}</b>{/if}<span class="d repos">
+              {summary.branch ? '· ' : ''}{summary.text}
+            </span>
+            {#if checkout?.ahead || checkout?.behind}<span class="ahead some">
+                <Icon name="up" size={12} /><span aria-hidden="true">{checkout.ahead}</span><span class="sr">
+                  {t('shell.status.sync.aheadShort', { count: checkout.ahead })}
+                </span>
+              </span><span class="ahead some">
+                <Icon name="pull" size={12} /><span aria-hidden="true">{checkout.behind}</span><span class="sr">
+                  {t('shell.status.sync.behindShort', { count: checkout.behind })}
+                </span>
+              </span>{/if}
           {:else}
             <b class="name mono">{detached ? t('branches.picker.detached') : checkout?.branch}</b>
           {/if}
@@ -444,16 +446,16 @@
             <span>{runningLabel(busy)}</span>
           {:else if sync?.tracked}
             <!-- The commits to push, then to pull, as in the picker: an arrow and a number, said in words to a screen reader. -->
-            <span class="ahead" class:some={sync.ahead > 0}
-              ><Icon name="up" size={12} /><span aria-hidden="true">{sync.ahead}</span><span class="sr"
-                >{t('shell.status.sync.aheadShort', { count: sync.ahead })}</span
-              ></span
-            >
-            <span class="ahead" class:some={sync.behind > 0}
-              ><Icon name="pull" size={12} /><span aria-hidden="true">{sync.behind}</span><span class="sr"
-                >{t('shell.status.sync.behindShort', { count: sync.behind })}</span
-              ></span
-            >
+            <span class="ahead" class:some={sync.ahead > 0}>
+              <Icon name="up" size={12} /><span aria-hidden="true">{sync.ahead}</span><span class="sr">
+                {t('shell.status.sync.aheadShort', { count: sync.ahead })}
+              </span>
+            </span>
+            <span class="ahead" class:some={sync.behind > 0}>
+              <Icon name="pull" size={12} /><span aria-hidden="true">{sync.behind}</span><span class="sr">
+                {t('shell.status.sync.behindShort', { count: sync.behind })}
+              </span>
+            </span>
           {:else if sync}
             <span class="d">{sync.upstream ? t('shell.status.sync.goneShort') : t('shell.status.sync.unpublishedShort')}</span>
           {/if}
@@ -469,10 +471,11 @@
               aria: false,
             }}
             onclick={() => openPr(p, shownPr.word)}
-            ><Icon name={prIcon(p)} size={13} /><span class="mono">#{p.number}</span>{#if shownPr.more}<span class="d"
-                >{t('shell.status.morePrs', { count: shownPr.more })}</span
-              >{/if}</button
           >
+            <Icon name={prIcon(p)} size={13} /><span class="mono">#{p.number}</span>{#if shownPr.more}<span class="d">
+                {t('shell.status.morePrs', { count: shownPr.more })}
+              </span>{/if}
+          </button>
         {/if}
       {/if}
       <button
@@ -480,8 +483,10 @@
         aria-pressed={!!app.settings.sound}
         aria-label={t('shell.status.sound')}
         use:tip={t('shell.status.soundTip', { state: app.settings.sound ? t('shell.status.soundOn') : t('shell.status.soundOff') })}
-        onclick={toggleSound}><Icon name={app.settings.sound ? 'sound' : 'mute'} size={14} /></button
+        onclick={toggleSound}
       >
+        <Icon name={app.settings.sound ? 'sound' : 'mute'} size={14} />
+      </button>
     </div>
   {/if}
 </footer>

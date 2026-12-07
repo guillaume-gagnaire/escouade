@@ -24,17 +24,18 @@
     {@const on = activeIn(plugin, project)}
     <div class="prj">
       <ProjectChip {project} {on} size={22} />
-      <span class="nm"
-        ><b>{project.name}</b>{#if project.private}<span class="why">
-            · {plugin.choices.projects[project.id] ? t('plugins.projects.privateOn') : t('plugins.projects.private')}</span
-          >{/if}</span
-      >
+      <span class="nm">
+        <b>{project.name}</b>{#if project.private}<span class="why">
+            · {plugin.choices.projects[project.id] ? t('plugins.projects.privateOn') : t('plugins.projects.private')}
+          </span>{/if}
+      </span>
       {#if ofProjects && on}<button
           class="link"
           type="button"
           onclick={() => (app.modal = { kind: 'settings', page: 'projectPlugins', projectId: project.id })}
-          >{t('plugins.projectPage.projectLink')}</button
-        >{:else if ofProjects}<span></span>{/if}
+        >
+          {t('plugins.projectPage.projectLink')}
+        </button>{:else if ofProjects}<span></span>{/if}
       <button
         class="switch"
         class:on

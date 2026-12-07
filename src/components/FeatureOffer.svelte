@@ -57,9 +57,9 @@
     <div class="acts">
       <button class="btn small primary" onclick={() => void answer('enable')}>{t('features.offer.enable')}</button>
       <button class="btn small ghost" onclick={() => void answer('later')}>{t('features.offer.later')}</button>
-      <button class="btn small ghost" use:tip={t('features.offer.neverHint')} onclick={() => void answer('never')}
-        >{t('features.offer.never')}</button
-      >
+      <button class="btn small ghost" use:tip={t('features.offer.neverHint')} onclick={() => void answer('never')}>
+        {t('features.offer.never')}
+      </button>
     </div>
   </div>
 {/if}

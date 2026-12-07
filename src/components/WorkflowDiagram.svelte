@@ -265,11 +265,11 @@
         {#if n.self}
           {@const s = n.self}
           <g class="dg-self" class:took={s.took}>
-            <title
-              >{s.turns
+            <title>
+              {s.turns
                 ? t('workflow.dg.turnsTip', { cond: s.cond, count: s.turns })
-                : t('workflow.dg.selfTip', { cond: s.cond, count: s.max ?? 0 })}</title
-            >
+                : t('workflow.dg.selfTip', { cond: s.cond, count: s.max ?? 0 })}
+            </title>
             <rect x={s.x} y={s.y} width="44" height="16" rx="8" />
             <use href="#i-restart" x={s.x + 5} y={s.y + 3} width="10" height="10" />
             {#if selfSays(s)}<text x={s.x + 18} y={s.y + 11.6}>{selfSays(s)}</text>{/if}
@@ -325,8 +325,10 @@
           aria-checked={e.door === chosen?.door}
           tabindex={e.door === chosen?.door ? 0 : -1}
           onclick={() => (picked = e.door)}
-          onkeydown={(ev) => pickKey(ev, i)}>{e.door}</button
+          onkeydown={(ev) => pickKey(ev, i)}
         >
+          {e.door}
+        </button>
       {/each}
     </div>
   {/if}
@@ -376,26 +378,26 @@
 {#if big}
   <section class="dg-big" use:portal aria-label={t('workflow.dg.label', { name: model.name })} data-testid="workflow-diagram-big">
     <div class="dg-bar">
-      <span class="dg-title"
-        ><Icon name="flow" size={14} /><b>{model.name}</b>{#if entry}<span class="by"
-            >· {t('workflow.dg.enteredBy')} <span class="mono">{entry.door}</span></span
-          >{/if}</span
-      >
+      <span class="dg-title">
+        <Icon name="flow" size={14} /><b>{model.name}</b>{#if entry}<span class="by">
+            · {t('workflow.dg.enteredBy')} <span class="mono">{entry.door}</span>
+          </span>{/if}
+      </span>
       <span class="grow"></span>
       <div class="dg-zoom" role="group" aria-label={t('workflow.dg.zoom')}>
-        <button class="icon-btn" aria-label={t('workflow.dg.zoomOut')} use:tip={t('workflow.dg.zoomOut')} onclick={() => setZoom(z - 0.1)}
-          ><Icon name="min" size={14} /></button
-        >
+        <button class="icon-btn" aria-label={t('workflow.dg.zoomOut')} use:tip={t('workflow.dg.zoomOut')} onclick={() => setZoom(z - 0.1)}>
+          <Icon name="min" size={14} />
+        </button>
         <span class="v" data-testid="workflow-zoom">{Math.round(z * 100)} %</span>
-        <button class="icon-btn" aria-label={t('workflow.dg.zoomIn')} use:tip={t('workflow.dg.zoomIn')} onclick={() => setZoom(z + 0.1)}
-          ><Icon name="plus" size={14} /></button
-        >
+        <button class="icon-btn" aria-label={t('workflow.dg.zoomIn')} use:tip={t('workflow.dg.zoomIn')} onclick={() => setZoom(z + 0.1)}>
+          <Icon name="plus" size={14} />
+        </button>
       </div>
       <button class="btn" onclick={() => setZoom(Math.min(fitOf(shown), 2))}>{t('workflow.dg.fit')}</button>
       <button class="btn" onclick={() => oncopy?.()}><Icon name="copy" size={14} />{t('workflow.dg.copy')}</button>
-      <button class="icon-btn" aria-label={t('workflow.dg.close')} use:tip={t('workflow.dg.close')} onclick={() => onclose?.()}
-        ><Icon name="close" size={14} /></button
-      >
+      <button class="icon-btn" aria-label={t('workflow.dg.close')} use:tip={t('workflow.dg.close')} onclick={() => onclose?.()}>
+        <Icon name="close" size={14} />
+      </button>
     </div>
     {@render pick()}
     <!-- The canvas scrolls and zooms by the keyboard: a region that takes the focus. -->
@@ -420,9 +422,9 @@
       <div class="dg-side">
         <h4>{t('workflow.dg.agents')}</h4>
         {#each reading as a (a.id)}
-          <button class="r" class:cur={a.cur} class:wait={a.wait} onclick={() => (app.selectAgent(a.id), onclose?.())}
-            ><i></i><span>{a.name}</span></button
-          >
+          <button class="r" class:cur={a.cur} class:wait={a.wait} onclick={() => (app.selectAgent(a.id), onclose?.())}>
+            <i></i><span>{a.name}</span>
+          </button>
         {/each}
       </div>
     {/if}

@@ -226,8 +226,10 @@
           tabindex={tabbable === p.id ? 0 : -1}
           data-autofocus={tabbable === p.id || undefined}
           use:tip={reason(p.id) || null}
-          onclick={() => go({ key: p.id, page: p.id })}><Icon name={p.icon} /><span class="lbl">{p.label}</span>{@render dot(p.id)}</button
+          onclick={() => go({ key: p.id, page: p.id })}
         >
+          <Icon name={p.icon} /><span class="lbl">{p.label}</span>{@render dot(p.id)}
+        </button>
       {/each}
       {#if app.projects.length}<span class="s-h">{t('settings.nav.projects')}</span>{/if}
       {#each app.projects as p (p.id)}
@@ -241,9 +243,11 @@
           data-autofocus={tabbable === key || undefined}
           use:tip={reason(key) || null}
           onclick={() => go({ key, projectId: p.id })}
-          ><i class="sq" style:--c={d?.color ?? p.color}></i><span class="lbl">{d?.name.trim() || p.name}</span
-          >{#if d?.private ?? p.private}<span class="end"><PrivateMark /></span>{/if}{@render dot(key)}</button
         >
+          <i class="sq" style:--c={d?.color ?? p.color}></i><span class="lbl">
+            {d?.name.trim() || p.name}
+          </span>{#if d?.private ?? p.private}<span class="end"><PrivateMark /></span>{/if}{@render dot(key)}
+        </button>
         {#if p.id === open}
           <div class="subs" role="group" aria-label={d?.name.trim() || p.name}>
             {#each pagesOf(p.id) as x (x.id)}
@@ -255,8 +259,10 @@
                 tabindex={tabbable === sub ? 0 : -1}
                 data-autofocus={tabbable === sub || undefined}
                 use:tip={reason(sub) || null}
-                onclick={() => go({ key: sub, page: x.id, projectId: p.id })}><span class="lbl">{x.label}</span>{@render dot(sub)}</button
+                onclick={() => go({ key: sub, page: x.id, projectId: p.id })}
               >
+                <span class="lbl">{x.label}</span>{@render dot(sub)}
+              </button>
             {/each}
           </div>
         {/if}
@@ -267,8 +273,10 @@
         aria-current={current === 'allProjects' ? 'page' : undefined}
         tabindex={tabbable === 'allProjects' ? 0 : -1}
         data-autofocus={tabbable === 'allProjects' || undefined}
-        onclick={() => go({ key: 'allProjects', page: 'allProjects' })}><Icon name={all.icon} /><span class="lbl">{all.label}</span></button
+        onclick={() => go({ key: 'allProjects', page: 'allProjects' })}
       >
+        <Icon name={all.icon} /><span class="lbl">{all.label}</span>
+      </button>
       <div class="bot">
         <button
           class="s-i"
@@ -277,10 +285,11 @@
           tabindex={tabbable === 'about' ? 0 : -1}
           data-autofocus={tabbable === 'about' || undefined}
           onclick={() => go({ key: 'about', page: 'about' })}
-          ><Icon name={about.icon} /><span class="lbl">{about.label}</span><span class="ver" aria-hidden="true"
-            >{shownVersion(app.version)}</span
-          ></button
         >
+          <Icon name={about.icon} /><span class="lbl">{about.label}</span><span class="ver" aria-hidden="true">
+            {shownVersion(app.version)}
+          </span>
+        </button>
       </div>
     </div>
   {/if}

@@ -61,9 +61,9 @@
                 <button class="link name" onclick={() => open(a)}>{a.name}</button>
               {/if}
               {#if where(a)}<span class="where">{where(a)}</span>{/if}
-              <span class="state" class:ok={a.state === 'resumed'}
-                >{stateText(a)}{#if why(a)}&nbsp;: {why(a)}{/if}</span
-              >
+              <span class="state" class:ok={a.state === 'resumed'}>
+                {stateText(a)}{#if why(a)}&nbsp;: {why(a)}{/if}
+              </span>
               {#if a.note}<span class="note">{a.note}</span>{/if}
               {#if a.state === 'manual' || a.state === 'failed'}
                 <button class="small" data-testid="crash-resume" onclick={() => app.crashResume(a.id)}>

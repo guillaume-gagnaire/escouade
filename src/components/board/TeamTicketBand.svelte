@@ -75,15 +75,17 @@
     {#if handoff.tone !== 'between'}
       <div class="row">
         {#if handoff.tone === 'incoming'}
-          <button class="btn small primary" disabled={taking} data-testid="team-handoff-take-card" onclick={(e) => act(e, take)}
-            >{taking ? t('teamBoard.handoff.taking') : t('teamBoard.handoff.take')}</button
-          >
+          <button class="btn small primary" disabled={taking} data-testid="team-handoff-take-card" onclick={(e) => act(e, take)}>
+            {taking ? t('teamBoard.handoff.taking') : t('teamBoard.handoff.take')}
+          </button>
         {:else}
           <button
             class="btn small"
             data-testid="team-handoff-cancel"
-            onclick={(e) => act(e, () => app.run(teamBoardApi.handoffCancel(ticket.id)))}>{t('teamBoard.handoff.cancel')}</button
+            onclick={(e) => act(e, () => app.run(teamBoardApi.handoffCancel(ticket.id)))}
           >
+            {t('teamBoard.handoff.cancel')}
+          </button>
         {/if}
       </div>
     {/if}
@@ -97,9 +99,9 @@
     {:else}
       <Icon name="team" size={14} />
     {/if}
-    <span class="text"
-      >{holder.text}{#if holder.unreachable}<span class="away">{' · '}{holder.unreachable}</span>{/if}</span
-    >
+    <span class="text">
+      {holder.text}{#if holder.unreachable}<span class="away">{' · '}{holder.unreachable}</span>{/if}
+    </span>
     {#if holder.resumable}
       <button class="btn small" onclick={(e) => act(e, () => app.run(teamBoardApi.resume(ticket.id)))}>{t('teamBoard.card.resume')}</button>
     {/if}
@@ -107,17 +109,17 @@
 {/if}
 {#if ticket.formerKeys?.length}
   <!-- The keys it had before it was poured into the team's Kanban (TS-7): it is found by them still. -->
-  <span class="assignee" data-team-former
-    >{t('teamBoard.card.former', { count: ticket.formerKeys.length, keys: ticket.formerKeys.join(', ') })}</span
-  >
+  <span class="assignee" data-team-former>
+    {t('teamBoard.card.former', { count: ticket.formerKeys.length, keys: ticket.formerKeys.join(', ') })}
+  </span>
 {/if}
 {#if accepting}
   <div class="band accept" role="status" data-team-accept>
     <Icon name="shield" size={14} /><span>{acceptLine(ticket)}</span>
     <div class="row">
-      <button class="btn small primary" disabled={sending} data-testid="team-accept" onclick={(e) => act(e, accept)}
-        >{sending ? t('teamBoard.accept.accepting') : t('teamBoard.accept.button')}</button
-      >
+      <button class="btn small primary" disabled={sending} data-testid="team-accept" onclick={(e) => act(e, accept)}>
+        {sending ? t('teamBoard.accept.accepting') : t('teamBoard.accept.button')}
+      </button>
     </div>
   </div>
 {:else if written}
@@ -138,8 +140,9 @@
     <Icon name="team" size={14} /><span>{line.text}</span>
     <div class="row">
       <button class="btn small" onclick={(e) => act(e, () => app.run(teamBoardApi.settle(ticket.id, c.field, true)))}>{line.mine}</button>
-      <button class="btn small" onclick={(e) => act(e, () => app.run(teamBoardApi.settle(ticket.id, c.field, false)))}>{line.theirs}</button
-      >
+      <button class="btn small" onclick={(e) => act(e, () => app.run(teamBoardApi.settle(ticket.id, c.field, false)))}>
+        {line.theirs}
+      </button>
     </div>
   </div>
 {/each}

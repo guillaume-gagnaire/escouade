@@ -101,9 +101,9 @@
 </script>
 
 {#snippet tile(p: TeamProjectView)}
-  <span class="tile" style:--c={p.color || 'var(--muted)'} aria-hidden="true"
-    ><TileFace text={tileText({ name: p.name, tileLetters: '' })} logo={p.logo} /></span
-  >
+  <span class="tile" style:--c={p.color || 'var(--muted)'} aria-hidden="true">
+    <TileFace text={tileText({ name: p.name, tileLetters: '' })} logo={p.logo} />
+  </span>
 {/snippet}
 
 {#snippet repos(p: TeamProjectView)}
@@ -126,18 +126,18 @@
   {#if view?.admin && p.proposed}
     <div class="acts" data-testid="team-project-proposed">
       <span class="small">{t('teamProjects.board.proposed', { id: p.proposed.board })}</span>
-      <button class="btn" disabled={busy} onclick={() => act(() => teamProjectsApi.acceptBoard(teamId, p.id))}
-        >{t('teamProjects.board.accept')}</button
-      >
+      <button class="btn" disabled={busy} onclick={() => act(() => teamProjectsApi.acceptBoard(teamId, p.id))}>
+        {t('teamProjects.board.accept')}
+      </button>
     </div>
   {/if}
 {/snippet}
 
 {#snippet adminActs(p: TeamProjectView)}
   {#if view?.admin}
-    <button class="btn ghost" disabled={busy} onclick={() => (editing = { id: p.id, draft: draftOf(p) })}
-      >{t('teamProjects.admin.edit')}</button
-    >
+    <button class="btn ghost" disabled={busy} onclick={() => (editing = { id: p.id, draft: draftOf(p) })}>
+      {t('teamProjects.admin.edit')}
+    </button>
     <button class="btn ghost" disabled={busy} onclick={() => (removing = p)}>{t('teamProjects.admin.remove')}</button>
   {/if}
 {/snippet}
@@ -261,17 +261,17 @@
             {/each}
             <button class="btn ghost add" onclick={() => d.repos.push({ url: '', folder: '' })}>{t('teamProjects.admin.repoAdd')}</button>
           </div>
-          <label class="fld"
-            ><span>{t('teamProjects.admin.branch')}</span><input
+          <label class="fld">
+            <span>{t('teamProjects.admin.branch')}</span><input
               class="field mono"
               bind:value={d.branch}
               spellcheck="false"
               placeholder={t('teamProjects.admin.branchHint')}
-            /></label
-          >
+            />
+          </label>
           <div class="two">
-            <label class="fld"
-              ><span>{t('teamProjects.admin.color')}</span>
+            <label class="fld">
+              <span>{t('teamProjects.admin.color')}</span>
               <span class="row">
                 <input
                   type="color"
@@ -292,28 +292,28 @@
           </div>
           <fieldset class="fld">
             <legend>{t('teamProjects.admin.access')}</legend>
-            <label class="check"
-              ><input type="radio" checked={d.access.kind === 'team'} onchange={() => (d.access = { kind: 'team' })} />{t(
+            <label class="check">
+              <input type="radio" checked={d.access.kind === 'team'} onchange={() => (d.access = { kind: 'team' })} />{t(
                 'teamProjects.admin.accessTeam',
-              )}</label
-            >
-            <label class="check"
-              ><input
+              )}
+            </label>
+            <label class="check">
+              <input
                 type="radio"
                 checked={d.access.kind === 'members'}
                 onchange={() => (d.access = { kind: 'members', members: view!.members.filter((m) => m.me).map((m) => m.id) })}
-              />{t('teamProjects.admin.accessMembers')}</label
-            >
+              />{t('teamProjects.admin.accessMembers')}
+            </label>
             {#if d.access.kind === 'members'}
               {@const chosen = d.access.members}
               <div class="members">
                 {#each view.members as m (m.id)}
-                  <label class="check"
-                    ><input type="checkbox" checked={chosen.includes(m.id)} onchange={(e) => toggleMember(m.id, e.currentTarget.checked)} />
+                  <label class="check">
+                    <input type="checkbox" checked={chosen.includes(m.id)} onchange={(e) => toggleMember(m.id, e.currentTarget.checked)} />
                     {m.me ? t('teamProjects.admin.memberMe') : t('teamProjects.admin.member', { id: m.id.slice(0, 8) })}{m.admin
                       ? ` · ${t('teamProjects.admin.memberAdmin')}`
-                      : ''}</label
-                  >
+                      : ''}
+                  </label>
                 {/each}
               </div>
             {/if}
@@ -325,9 +325,9 @@
         </section>
       {:else}
         <div class="acts">
-          <button class="btn" disabled={busy || view.alarm} onclick={() => (editing = { id: null, draft: draftOf(null) })}
-            >{t('teamProjects.admin.add')}</button
-          >
+          <button class="btn" disabled={busy || view.alarm} onclick={() => (editing = { id: null, draft: draftOf(null) })}>
+            {t('teamProjects.admin.add')}
+          </button>
         </div>
       {/if}
     {/if}

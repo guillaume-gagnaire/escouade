@@ -55,9 +55,9 @@
     <div>
       <b>{plugins.storeBusy ? t('plugins.store.reading') : t('plugins.store.unread')}</b>
       {#if view?.error}<p>{view.error}</p>{/if}
-      <button class="btn" disabled={plugins.storeBusy} onclick={() => plugins.refreshStore()}
-        >{plugins.storeBusy ? t('plugins.store.reading') : t('plugins.store.refresh')}</button
-      >
+      <button class="btn" disabled={plugins.storeBusy} onclick={() => plugins.refreshStore()}>
+        {plugins.storeBusy ? t('plugins.store.reading') : t('plugins.store.refresh')}
+      </button>
     </div>
   </div>
 {:else}
@@ -90,9 +90,9 @@
     <div class="cats" role="group" aria-label={t('plugins.nav.categories')}>
       <button class:on={!chip} aria-pressed={!chip} onclick={() => (chip = null)}>{t('plugins.store.all')}<em>{all.length}</em></button>
       {#each CATEGORIES as c (c)}
-        <button class:on={chip === c} aria-pressed={chip === c} onclick={() => (chip = chip === c ? null : c)}
-          >{t(`plugins.store.cat.${c}`)}<em>{counts[c]}</em></button
-        >
+        <button class:on={chip === c} aria-pressed={chip === c} onclick={() => (chip = chip === c ? null : c)}>
+          {t(`plugins.store.cat.${c}`)}<em>{counts[c]}</em>
+        </button>
       {/each}
     </div>
   {/if}

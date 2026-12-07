@@ -47,17 +47,17 @@
       <span class="end">{t('voice.speech.sensitivityMore')}</span>
       <span class="meta mono" data-sensitivity-value>{value}</span>
     </div>
-    <button class="btn small" aria-pressed={micMeter.running} onclick={toggle} data-mic-test
-      >{micMeter.running ? t('voice.meter.stop') : t('voice.meter.test')}</button
-    >
+    <button class="btn small" aria-pressed={micMeter.running} onclick={toggle} data-mic-test>
+      {micMeter.running ? t('voice.meter.stop') : t('voice.meter.test')}
+    </button>
   </div>
 </Row>
 {#if micMeter.running}
   <div class="tester" role="group" aria-label={t('voice.meter.label')} data-mic-tester>
     <div class="top">
-      <span class="witness" class:on={micMeter.speech} data-voice-heard={micMeter.speech} role="status"
-        ><span class="dot" aria-hidden="true"></span>{micMeter.speech ? t('voice.meter.heard') : t('voice.meter.notHeard')}</span
-      >
+      <span class="witness" class:on={micMeter.speech} data-voice-heard={micMeter.speech} role="status">
+        <span class="dot" aria-hidden="true"></span>{micMeter.speech ? t('voice.meter.heard') : t('voice.meter.notHeard')}
+      </span>
       <span class="meta">{micMeter.heard ? t('voice.meter.hint') : t('voice.meter.learning')}</span>
     </div>
     <div

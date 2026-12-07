@@ -25,8 +25,10 @@
       class="icon-btn"
       aria-label={t('discover.band.close')}
       use:tip={t('discover.band.close')}
-      onclick={() => void act({ kind: 'bandSeen' })}><Icon name="close" size={13} /></button
+      onclick={() => void act({ kind: 'bandSeen' })}
     >
+      <Icon name="close" size={13} />
+    </button>
   </div>
 {/if}
 

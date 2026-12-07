@@ -45,16 +45,18 @@
   <Row label={t('vectors.model')} desc={t('vectors.desc', { model: info.id, license: info.license, size })}>
     <div class="vm" data-vectors-model>
       {#if downloading}
-        <span class="dl"
-          ><span
+        <span class="dl">
+          <span
             class="gauge"
             role="progressbar"
             aria-label={t('vectors.progress')}
             aria-valuemin="0"
             aria-valuemax="100"
-            aria-valuenow={pct}><span class="fill" style:width="{pct}%"></span></span
-          >{pct} %</span
-        >
+            aria-valuenow={pct}
+          >
+            <span class="fill" style:width="{pct}%"></span>
+          </span>{pct} %
+        </span>
         <button class="btn" onclick={() => api.vectorsModelCancel()}>{t('vectors.cancel')}</button>
       {:else if info.downloaded}
         <span class="ok"><Icon name="check" size={14} />{t('vectors.downloaded')}</span>

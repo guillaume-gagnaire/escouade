@@ -101,8 +101,10 @@
         class="icon-btn"
         use:tip={{ text: t('scheduled.section.add'), aria: false }}
         aria-label={t('scheduled.section.add')}
-        onclick={add}><Icon name="plus" size={14} /></button
+        onclick={add}
       >
+        <Icon name="plus" size={14} />
+      </button>
     </span>
   </div>
   <div class="rows">
@@ -121,26 +123,30 @@
       >
         <span class="txt">
           <span class="nm" use:tip={{ text: task.title, cut: true }}>{task.title}</span>
-          <span class="when"
-            ><span>{rhythmLabel(task.rhythm)}</span><span class="sep">{' · '}</span>{#if task.awaiting}<span class="wait"
-                >{t('scheduled.section.awaiting')}</span
-              >{:else if task.paused}<span>{t('scheduled.section.paused')}</span>{:else if tk}<button
+          <span class="when">
+            <span>{rhythmLabel(task.rhythm)}</span><span class="sep">{' · '}</span>{#if task.awaiting}<span class="wait">
+                {t('scheduled.section.awaiting')}
+              </span>{:else if task.paused}<span>{t('scheduled.section.paused')}</span>{:else if tk}<button
                 class="run"
-                onclick={(e) => openTicket(e, tk)}>{t('scheduled.section.running', { key: tk.key })}</button
-              >{:else if task.next}<span class="next" use:tip={task.lastNote ?? ''}>{nextLabel(task.next, now)}</span>{:else}<span
-                >{t('scheduled.section.never')}</span
-              >{/if}</span
-          >
-          {#if task.author}<span class="by" data-author use:tip={t('scheduled.section.byTip', { name: task.author.agentName })}
-              >{byLabel(task)}</span
-            >{/if}
+                onclick={(e) => openTicket(e, tk)}
+              >
+                {t('scheduled.section.running', { key: tk.key })}
+              </button>{:else if task.next}<span class="next" use:tip={task.lastNote ?? ''}>{nextLabel(task.next, now)}</span>{:else}<span>
+                {t('scheduled.section.never')}
+              </span>{/if}
+          </span>
+          {#if task.author}<span class="by" data-author use:tip={t('scheduled.section.byTip', { name: task.author.agentName })}>
+              {byLabel(task)}
+            </span>{/if}
         </span>
         {#if task.awaiting}
           <button
             class="accept"
             aria-label={t('scheduled.section.acceptLabel', { title: task.title, name: task.author?.agentName ?? '' })}
-            onclick={(e) => accept(e, task)}>{t('scheduled.section.accept')}</button
+            onclick={(e) => accept(e, task)}
           >
+            {t('scheduled.section.accept')}
+          </button>
         {:else}
           <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
           <span class="sw" onclick={(e) => e.stopPropagation()}>

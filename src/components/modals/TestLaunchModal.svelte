@@ -107,12 +107,9 @@
     <ul class="lines" aria-label={t('runs.testLaunch.steps')}>
       {#each flow.lines as l (l.id)}
         <li class={l.state}>
-          <span class="mark"
-            >{#if l.state === 'running' || l.state === 'waiting'}<i class="spin"></i>{:else}<Icon
-                name={MARK[l.state]}
-                size={14}
-              />{/if}</span
-          >
+          <span class="mark">
+            {#if l.state === 'running' || l.state === 'waiting'}<i class="spin"></i>{:else}<Icon name={MARK[l.state]} size={14} />{/if}
+          </span>
           <span class="label">{l.label}</span>
           <span class="detail mono">{l.detail}</span>
           {#if l.state === 'failed' && hasLog(l.launchId)}
@@ -125,9 +122,9 @@
     {#if flow.opened}
       <p class="opened done">
         <Icon name="ext" size={14} />
-        <Rich k={flow.where === 'agent' || flow.where === 'window' ? 'runs.testLaunch.openedHere' : 'runs.testLaunch.opened'}
-          >{#snippet address()}<span class="mono">{flow.opened}</span>{/snippet}</Rich
-        >
+        <Rich k={flow.where === 'agent' || flow.where === 'window' ? 'runs.testLaunch.openedHere' : 'runs.testLaunch.opened'}>
+          {#snippet address()}<span class="mono">{flow.opened}</span>{/snippet}
+        </Rich>
       </p>
     {/if}
   {:else if reading}
@@ -139,10 +136,9 @@
     {#if agent.isola && isolaConfig !== undefined}
       <p class="notice">
         <Icon name="shield" size={16} />
-        <span
-          ><Rich k="runs.testLaunch.isolaNotice" harness={engineName(agent.engine)}>{#snippet name()}<b>{agent.name}</b>{/snippet}</Rich
-          ></span
-        >
+        <span>
+          <Rich k="runs.testLaunch.isolaNotice" harness={engineName(agent.engine)}>{#snippet name()}<b>{agent.name}</b>{/snippet}</Rich>
+        </span>
       </p>
       <section>
         <h3>{t('runs.testLaunch.isolaConfig')}</h3>
@@ -152,10 +148,9 @@
       {@const recipe = agent.recipe}
       <p class="notice">
         <Icon name="shield" size={16} />
-        <span
-          ><Rich k="runs.testLaunch.recipeNotice" harness={engineName(agent.engine)}>{#snippet name()}<b>{agent.name}</b>{/snippet}</Rich
-          ></span
-        >
+        <span>
+          <Rich k="runs.testLaunch.recipeNotice" harness={engineName(agent.engine)}>{#snippet name()}<b>{agent.name}</b>{/snippet}</Rich>
+        </span>
       </p>
       {#if recipe.prepare.length}
         <section>
@@ -213,9 +208,9 @@
     {#if !flow && (toRead || reading)}
       <button class="btn" disabled={approving} onclick={close}>{t('common.cancel')}</button>
       {#if toRead}
-        <button class="btn primary" disabled={approving || settling || !project} onclick={launch}
-          ><Icon name="play" size={14} />{t('runs.action.run')}</button
-        >
+        <button class="btn primary" disabled={approving || settling || !project} onclick={launch}>
+          <Icon name="play" size={14} />{t('runs.action.run')}
+        </button>
       {/if}
     {:else}
       {#if flow?.opened}

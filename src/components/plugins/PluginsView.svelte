@@ -68,25 +68,25 @@
         <div class="row">
           {#if page.kind === 'store'}
             <h2>{t('plugins.store.title')}</h2>
-            <span class="sub"
-              >{readAt
+            <span class="sub">
+              {readAt
                 ? t('plugins.store.read', { time: readAt })
                 : plugins.store?.catalog
                   ? t('plugins.store.kept')
-                  : t('plugins.store.sub')}</span
-            >
+                  : t('plugins.store.sub')}
+            </span>
           {:else if page.kind === 'installed'}
             <h2>{t('plugins.installed.title')}</h2>
-            <span class="sub"
-              >{shipped.length
+            <span class="sub">
+              {shipped.length
                 ? t('plugins.installed.sub', { count: plugins.list.length, added: String(added.length), builtin: String(shipped.length) })
-                : t('plugins.installed.subAdded', { count: added.length })}</span
-            >
+                : t('plugins.installed.subAdded', { count: added.length })}
+            </span>
           {:else if page.kind === 'updates'}
             <h2>{t('plugins.updates.title')}</h2>
-            <span class="sub"
-              >{t((app.settings.pluginsAutoUpdate ?? 'never') === 'never' ? 'plugins.updates.sub' : 'plugins.updates.subAuto')}</span
-            >
+            <span class="sub">
+              {t((app.settings.pluginsAutoUpdate ?? 'never') === 'never' ? 'plugins.updates.sub' : 'plugins.updates.subAuto')}
+            </span>
             {#if plugins.storeRead}<span class="sub read" class:warn={!!plugins.store?.error} role="status">{plugins.storeRead}</span>{/if}
           {:else if page.kind === 'dev'}
             <h2>{t('plugins.dev.title')}</h2>
@@ -99,19 +99,19 @@
           {/if}
           <span class="grow"></span>
           {#if page.kind === 'installed'}
-            <label class="tog"
-              ><button
+            <label class="tog">
+              <button
                 class="switch"
                 class:on={!!app.settings.pluginsVerifiedOnly}
                 role="switch"
                 aria-checked={!!app.settings.pluginsVerifiedOnly}
                 aria-label={t('plugins.installed.verifiedOnly')}
                 onclick={() => plugins.setVerifiedOnly(!app.settings.pluginsVerifiedOnly)}
-              ></button>{t('plugins.installed.verifiedOnly')}</label
-            >
+              ></button>{t('plugins.installed.verifiedOnly')}
+            </label>
             <!-- « Mettre à jour tout seuls » (ESC-700), beside it: off by default. -->
-            <label class="tog auto"
-              >{t('plugins.installed.autoUpdate')}<select
+            <label class="tog auto">
+              {t('plugins.installed.autoUpdate')}<select
                 class="field"
                 aria-label={t('plugins.installed.autoUpdate')}
                 use:tip={{ text: t('plugins.installed.autoUpdateDesc') }}
@@ -121,21 +121,21 @@
                 <option value="never">{t('plugins.installed.autoNever')}</option>
                 <option value="escouade">{t('plugins.installed.autoEscouade')}</option>
                 <option value="verified">{t('plugins.installed.autoVerified')}</option>
-              </select></label
-            >
+              </select>
+            </label>
           {/if}
           {#if (page.kind === 'installed' || page.kind === 'updates') && plugins.updates.length}
             <!-- « Tout mettre à jour » on both pages (ESC-436); not twice while one is under way. -->
-            <button class="btn warn" disabled={plugins.updating} aria-busy={plugins.updating} onclick={() => plugins.updateAll()}
-              >{t('plugins.updates.all', { count: plugins.updates.length })}</button
-            >
+            <button class="btn warn" disabled={plugins.updating} aria-busy={plugins.updating} onclick={() => plugins.updateAll()}>
+              {t('plugins.updates.all', { count: plugins.updates.length })}
+            </button>
           {/if}
           {#if page.kind === 'updates'}
-            <button class="btn" disabled={plugins.checking} aria-busy={plugins.checking} onclick={() => plugins.checkUpdates()}
-              >{#if plugins.checking}<i class="spin" aria-hidden="true"></i>{/if}{plugins.checking
+            <button class="btn" disabled={plugins.checking} aria-busy={plugins.checking} onclick={() => plugins.checkUpdates()}>
+              {#if plugins.checking}<i class="spin" aria-hidden="true"></i>{/if}{plugins.checking
                 ? t('plugins.updates.checking')
-                : t('plugins.updates.check')}</button
-            >
+                : t('plugins.updates.check')}
+            </button>
           {:else if page.kind === 'dev'}
             <button class="btn" onclick={() => plugins.fromFolder(true)}><Icon name="folder" size={14} />{t('plugins.loadDev')}</button>
           {:else if page.kind === 'team'}
@@ -147,26 +147,26 @@
         </div>
         {#if page.kind === 'store'}
           <div class="row">
-            <label class="sbox"
-              ><Icon name="search" size={14} /><input
+            <label class="sbox">
+              <Icon name="search" size={14} /><input
                 bind:this={search}
                 bind:value={plugins.query}
                 type="search"
                 spellcheck="false"
                 placeholder={t('plugins.store.search', { count: plugins.catalog.length })}
                 aria-label={t('plugins.store.searchLabel')}
-              /><span class="kbd">{t('plugins.store.searchKey')}</span></label
-            >
-            <label class="tog"
-              ><button
+              /><span class="kbd">{t('plugins.store.searchKey')}</span>
+            </label>
+            <label class="tog">
+              <button
                 class="switch"
                 class:on={plugins.verifiedFilter}
                 role="switch"
                 aria-checked={plugins.verifiedFilter}
                 aria-label={t('plugins.store.verifiedOnly')}
                 onclick={() => (plugins.verifiedFilter = !plugins.verifiedFilter)}
-              ></button>{t('plugins.store.verifiedOnly')}</label
-            >
+              ></button>{t('plugins.store.verifiedOnly')}
+            </label>
           </div>
         {/if}
         {#if plugins.error}<p class="err" role="alert">{plugins.error}</p>{/if}
@@ -177,11 +177,11 @@
         {:else if page.kind === 'installed'}
           {#each withdrawn as w (w.id)}
             <div class="band" role="alert">
-              <span
-                ><b>{t('plugins.withdrawn.title', { name: w.name, version: w.withdrawn!.version, date: w.withdrawn!.date })}</b>
+              <span>
+                <b>{t('plugins.withdrawn.title', { name: w.name, version: w.withdrawn!.version, date: w.withdrawn!.date })}</b>
                 {w.withdrawn!.reason}
-                {t('plugins.withdrawn.kept')}</span
-              >
+                {t('plugins.withdrawn.kept')}
+              </span>
               <button class="btn" onclick={() => plugins.openPlugin(w.id)}>{t('plugins.page.uninstall')}</button>
             </div>
           {/each}
@@ -210,12 +210,12 @@
                 })
               : t('plugins.installed.revocationsNone')}
             {#if list?.error}<span class="warn">{list.error}</span>{/if}
-            {#if list?.stale && list.holdsSince}<span class="warn" data-testid="revocations-stale"
-                >{t('plugins.installed.revocationsStale', { date: fDate(Date.parse(list.holdsSince)) })}</span
-              >{/if}
-            <button class="lnk" disabled={plugins.storeBusy} onclick={() => plugins.refreshStore()}
-              >{plugins.storeBusy ? t('plugins.store.reading') : t('plugins.installed.readAgain')}</button
-            >
+            {#if list?.stale && list.holdsSince}<span class="warn" data-testid="revocations-stale">
+                {t('plugins.installed.revocationsStale', { date: fDate(Date.parse(list.holdsSince)) })}
+              </span>{/if}
+            <button class="lnk" disabled={plugins.storeBusy} onclick={() => plugins.refreshStore()}>
+              {plugins.storeBusy ? t('plugins.store.reading') : t('plugins.installed.readAgain')}
+            </button>
           </p>
         {:else if page.kind === 'updates'}
           {#if plugins.updatedToday.length || plugins.autoFailed.length}
@@ -226,9 +226,9 @@
                   {t('plugins.updates.autoToday', { count: plugins.updatedToday.length })} ·
                   {#each plugins.updatedToday as p, i (p.id)}{#if i},
                     {/if}<button class="lnk" onclick={() => plugins.openPlugin(p.id, 'versions')}>{p.name}</button>
-                    <span class="mono"
-                      >{t('plugins.updates.row', { from: p.choices.autoUpdated?.from ?? '', to: p.choices.autoUpdated?.to ?? '' })}</span
-                    >{/each}
+                    <span class="mono">
+                      {t('plugins.updates.row', { from: p.choices.autoUpdated?.from ?? '', to: p.choices.autoUpdated?.to ?? '' })}
+                    </span>{/each}
                 </p>
               {/if}
               {#each plugins.autoFailed as f (f.id)}
@@ -267,8 +267,10 @@
                       class="btn primary"
                       disabled={plugins.busy(p.id)}
                       aria-busy={plugins.busy(p.id)}
-                      onclick={() => plugins.update(p)}>{t('plugins.updates.update')}</button
+                      onclick={() => plugins.update(p)}
                     >
+                      {t('plugins.updates.update')}
+                    </button>
                   {:else}
                     <span></span>
                   {/if}

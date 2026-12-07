@@ -46,9 +46,9 @@
   <!-- The name of the file under the title (PROPOSITION.md §2, « Les noms »). -->
   {#snippet state()}<span class="file mono">{t('settings.shared.file')}</span>{/snippet}
   {#snippet action()}
-    <button class="btn" aria-describedby="shared-export-desc" disabled={busy} onclick={exportFile}
-      ><Icon name="file" size={14} />{t('settings.shared.export')}</button
-    >
+    <button class="btn" aria-describedby="shared-export-desc" disabled={busy} onclick={exportFile}>
+      <Icon name="file" size={14} />{t('settings.shared.export')}
+    </button>
   {/snippet}
   <div class="state">
     {#if !file}

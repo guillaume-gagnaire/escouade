@@ -169,9 +169,9 @@
       <div class="chip">
         <Icon name={file.mediaType.startsWith('image/') ? 'image' : 'file'} size={16} />
         <span class="fn">{file.name}</span>
-        <button type="button" class="x" aria-label={t('mobile.newAgent.unjoin', { name: file.name })} onclick={() => (file = null)}
-          ><Icon name="close" size={14} /></button
-        >
+        <button type="button" class="x" aria-label={t('mobile.newAgent.unjoin', { name: file.name })} onclick={() => (file = null)}>
+          <Icon name="close" size={14} />
+        </button>
       </div>
     {/if}
     <div class="tools">
@@ -223,9 +223,9 @@
   {#if error}<p class="mk-err" role="alert">{error}</p>{/if}
 
   {#snippet foot()}
-    <button type="button" class="mk-go" disabled={!canLaunch} onclick={launch}
-      ><Icon name="play" size={18} />{t('mobile.newAgent.launch')}</button
-    >
+    <button type="button" class="mk-go" disabled={!canLaunch} onclick={launch}>
+      <Icon name="play" size={18} />{t('mobile.newAgent.launch')}
+    </button>
   {/snippet}
 </CreateScreen>
 

@@ -29,9 +29,9 @@
   </div>
 {:else if conflict}
   <div class="sync conflict" data-docs-sync data-state="conflict" role="status">
-    <span class="c-title" use:tip={t('docs.share.conflict', { files: conflict.files.join(', ') })}
-      ><span class="mark" aria-hidden="true">!</span>{t('docs.share.conflictTitle')}</span
-    >
+    <span class="c-title" use:tip={t('docs.share.conflict', { files: conflict.files.join(', ') })}>
+      <span class="mark" aria-hidden="true">!</span>{t('docs.share.conflictTitle')}
+    </span>
     {#if conflict.agentId}
       <span class="d">{t('docs.share.resolving')}</span>
     {:else}
@@ -42,12 +42,12 @@
 {:else}
   <div class="sync" data-docs-sync data-state={syncing ? 'syncing' : pending ? 'pending' : 'up'}>
     <span class="where">
-      {#if onBranch}<span class="branch" use:tip={t('docs.share.on', { branch: onBranch })}
-          ><Icon name="branch" size={12} /><span class="mono">{onBranch}</span></span
-        >{/if}
-      <span class="what" class:some={pending > 0} data-pending={pending}
-        >{pending ? t('docs.share.pendingShort', { count: pending }) : t('docs.share.upToDate')}</span
-      >
+      {#if onBranch}<span class="branch" use:tip={t('docs.share.on', { branch: onBranch })}>
+          <Icon name="branch" size={12} /><span class="mono">{onBranch}</span>
+        </span>{/if}
+      <span class="what" class:some={pending > 0} data-pending={pending}>
+        {pending ? t('docs.share.pendingShort', { count: pending }) : t('docs.share.upToDate')}
+      </span>
     </span>
     <button
       class="btn"
@@ -56,10 +56,9 @@
       aria-busy={syncing}
       use:tip={pending ? `${t('docs.share.pending', { count: pending })}. ${t('docs.share.syncTip')}` : t('docs.share.syncTip')}
       onclick={() => syncDocs(projectId)}
-      ><span class="spin" class:on={syncing}><Icon name="sync" size={14} /></span>{syncing
-        ? t('docs.share.syncing')
-        : t('docs.share.sync')}</button
     >
+      <span class="spin" class:on={syncing}><Icon name="sync" size={14} /></span>{syncing ? t('docs.share.syncing') : t('docs.share.sync')}
+    </button>
   </div>
 {/if}
 

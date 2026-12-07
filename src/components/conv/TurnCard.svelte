@@ -87,9 +87,9 @@
     <p class="say">{t('conv.turn.signIn', { account: signInName })}</p>
     {#if item.error}<pre class="err">{item.error}</pre>{/if}
     <div class="row-btns">
-      <button class="btn primary" onclick={() => (app.modal = { kind: 'account', accountId: signIn.account })}
-        >{t('conv.turn.signInAction')}</button
-      >
+      <button class="btn primary" onclick={() => (app.modal = { kind: 'account', accountId: signIn.account })}>
+        {t('conv.turn.signInAction')}
+      </button>
     </div>
   </div>
 {:else if item.isError && !item.signIn}
@@ -110,9 +110,9 @@
         })}</pre>
       {#if before?.active}
         <div class="row-btns">
-          <button class="btn" onclick={() => app.run(api.backToPreviousAccount(agent.id))}
-            >{t('accounts.resume.back', { account: accountName(before) })}</button
-          >
+          <button class="btn" onclick={() => app.run(api.backToPreviousAccount(agent.id))}>
+            {t('accounts.resume.back', { account: accountName(before) })}
+          </button>
         </div>
       {/if}
     {:else if item.error}<pre class="err">{item.error}</pre>{/if}
@@ -124,29 +124,31 @@
         {/if}
         {#if engines.length}
           <span class="pair">
-            <button class="btn primary" onclick={() => continueOn(engines[0])}
-              >{t('handover.continueOn', { harness: engineName(engines[0]) })}</button
-            >
+            <button class="btn primary" onclick={() => continueOn(engines[0])}>
+              {t('handover.continueOn', { harness: engineName(engines[0]) })}
+            </button>
             {#if engines.length > 1}
-              <button class="btn primary icon" aria-haspopup="menu" aria-label={t('handover.another')} onclick={moreEngines}
-                ><Icon name="down" size={14} /></button
-              >
+              <button class="btn primary icon" aria-haspopup="menu" aria-label={t('handover.another')} onclick={moreEngines}>
+                <Icon name="down" size={14} />
+              </button>
             {/if}
           </span>
         {/if}
         {#if targets.length}
           <span class="pair">
-            <button class="btn" class:primary={!engines.length} onclick={() => resumeOn(targets[0].id)}
-              >{t('accounts.resume.on', { account: accountName(targets[0]) })}</button
-            >
+            <button class="btn" class:primary={!engines.length} onclick={() => resumeOn(targets[0].id)}>
+              {t('accounts.resume.on', { account: accountName(targets[0]) })}
+            </button>
             {#if targets.length > 1}
               <button
                 class="btn icon"
                 class:primary={!engines.length}
                 aria-haspopup="menu"
                 aria-label={t('accounts.resume.another')}
-                onclick={more}><Icon name="down" size={14} /></button
+                onclick={more}
               >
+                <Icon name="down" size={14} />
+              </button>
             {/if}
           </span>
         {/if}
@@ -159,8 +161,10 @@
     <div class="lt ok"><Icon name="check-c" size={14} />{t('conv.turn.done')}</div>
     <div class="stats">
       <span>{fDur(item.durationMs ?? 0)}</span>{#if counted}<span>{t('conv.turn.tokens', { tokens: fTok(item.tokens ?? 0) })}</span><span
-          use:tip={estimated ? t('stats.cost.estimatedHint') : undefined}>{cost}</span
-        >{/if}<span>{t('conv.turn.filesEdited', { count: edits.length })}</span>{#if mark}<span>{mark}</span>{/if}
+          use:tip={estimated ? t('stats.cost.estimatedHint') : undefined}
+        >
+          {cost}
+        </span>{/if}<span>{t('conv.turn.filesEdited', { count: edits.length })}</span>{#if mark}<span>{mark}</span>{/if}
     </div>
     {#if edits.length && listed}
       <ul class="recap" aria-label={t('conv.turn.editedFiles')}>
@@ -175,8 +179,10 @@
                     source: agent.worktree ? agent.id : 'project',
                     // A file outside the agent's folder is recapped by its absolute path.
                     abs: isAbsPath(e.path) ? e.path : `${agent.cwd}/${e.path}`,
-                  })}>{e.path}</button
-              >{:else}<span class="path mono">{e.path}</span>{/if}<span class="add">+{e.add}</span><span class="del">−{e.del}</span>
+                  })}
+              >
+                {e.path}
+              </button>{:else}<span class="path mono">{e.path}</span>{/if}<span class="add">+{e.add}</span><span class="del">−{e.del}</span>
           </li>
         {/each}
       </ul>
@@ -185,11 +191,11 @@
   </div>
 {:else}
   <div class="sep">
-    <span class="sep-text"
-      >{item.interrupted ? t('conv.turn.interrupted') : fDur(item.durationMs ?? 0)}{#if counted}{' · '}{t('conv.turn.tokens', {
+    <span class="sep-text">
+      {item.interrupted ? t('conv.turn.interrupted') : fDur(item.durationMs ?? 0)}{#if counted}{' · '}{t('conv.turn.tokens', {
           tokens: fTok(item.tokens ?? 0),
-        })} · {cost}{/if}{mark ? ` · ${mark}` : ''}</span
-    >
+        })} · {cost}{/if}{mark ? ` · ${mark}` : ''}
+    </span>
   </div>
   {#if back}<div class="back-alone">{@render backRow()}</div>{/if}
 {/if}
@@ -197,9 +203,9 @@
 {#snippet backRow()}
   {#if back}
     <div class="row-btns">
-      <button class="btn" use:tip={t('handover.backHint', { harness: engineName(back) })} onclick={() => continueOn(back!)}
-        ><Icon name="swap" size={14} />{t('handover.back', { harness: engineName(back) })}</button
-      >
+      <button class="btn" use:tip={t('handover.backHint', { harness: engineName(back) })} onclick={() => continueOn(back!)}>
+        <Icon name="swap" size={14} />{t('handover.back', { harness: engineName(back) })}
+      </button>
     </div>
   {/if}
 {/snippet}

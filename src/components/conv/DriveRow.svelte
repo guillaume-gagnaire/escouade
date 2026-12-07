@@ -44,10 +44,9 @@
     {#if call.step === null}
       <span class="what">{t('devpage.drive.running')}</span>
     {:else if parts}
-      <span class="what"
-        ><span class="sr">{t('devpage.drive.stepSr', { n: call.step })}</span><b>{parts.verb}</b
-        >{#if parts.rest}{' '}{parts.rest}{/if}</span
-      >
+      <span class="what">
+        <span class="sr">{t('devpage.drive.stepSr', { n: call.step })}</span><b>{parts.verb}</b>{#if parts.rest}{' '}{parts.rest}{/if}
+      </span>
     {/if}
   </button>
 {/if}

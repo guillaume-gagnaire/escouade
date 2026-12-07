@@ -145,11 +145,14 @@
           tabindex={tab === x ? 0 : -1}
           onclick={() => choose(x)}
           onkeydown={(e) => onTabKey(e, i)}
-          >{t(`teamWindow.tabs.${x}`)}{#if x === 'members' && waiting}<span
-              class="pill"
-              aria-label={t('teamWindow.tile.waiting', { count: waiting })}>{waiting}</span
-            >{/if}</button
         >
+          {t(`teamWindow.tabs.${x}`)}{#if x === 'members' && waiting}<span
+              class="pill"
+              aria-label={t('teamWindow.tile.waiting', { count: waiting })}
+            >
+              {waiting}
+            </span>{/if}
+        </button>
       {/each}
     </div>
     <div class="panel" id="team-panel" role="tabpanel" aria-labelledby="team-tab-{tab}" tabindex="-1">
@@ -183,10 +186,9 @@
         <TeamProjects teamId={team.id} />
         <button class="entry" onclick={() => (sub = 'overseer')}>
           <Icon name="team" size={15} />
-          <span class="etx"
-            ><span class="ti">{t('teamWindow.projects.overseer')}</span><span class="de">{t('teamWindow.projects.overseerHint')}</span
-            ></span
-          >
+          <span class="etx">
+            <span class="ti">{t('teamWindow.projects.overseer')}</span><span class="de">{t('teamWindow.projects.overseerHint')}</span>
+          </span>
           <Icon name="right" size={12} />
         </button>
         <p class="hint"><Icon name="info" size={12} />{t('teamWindow.projects.shareHint')}</p>

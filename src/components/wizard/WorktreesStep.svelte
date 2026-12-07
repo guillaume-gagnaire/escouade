@@ -90,9 +90,9 @@
     ></textarea>
   </Row>
   <Row label={t('settings.project.fill')} desc={t('settings.project.fillWorktreesDesc')}>
-    <button class="btn" disabled={!!form.filling} onclick={() => form.fill('worktrees')}
-      ><Icon name="sparkle" size={14} />{form.filling === 'worktrees' ? t('wizard.buttons.filling') : t('wizard.buttons.fill')}</button
-    >
+    <button class="btn" disabled={!!form.filling} onclick={() => form.fill('worktrees')}>
+      <Icon name="sparkle" size={14} />{form.filling === 'worktrees' ? t('wizard.buttons.filling') : t('wizard.buttons.fill')}
+    </button>
   </Row>
   <Row label={t('settings.project.setupTitle')} desc={t('settings.project.setupDesc')} wide>
     <StepList bind:steps={form.config.worktreeSetup} kind="setup" onadd={() => form.config.worktreeSetup.push(step())} />

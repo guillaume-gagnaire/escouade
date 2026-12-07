@@ -84,15 +84,15 @@
       {#if both}
         <div class="seg" role="radiogroup" aria-label={t('inbox.compare.theme')}>
           {#each ['dark', 'light', 'both'] as const as v (v)}
-            <button role="radio" aria-checked={theme === v} class:on={theme === v} onclick={() => (theme = v)}
-              >{t(`inbox.compare.${v}`)}</button
-            >
+            <button role="radio" aria-checked={theme === v} class:on={theme === v} onclick={() => (theme = v)}>
+              {t(`inbox.compare.${v}`)}
+            </button>
           {/each}
         </div>
       {/if}
-      <button class="btn icon-only" aria-label={t('inbox.compare.close')} onclick={onclose} data-testid="compare-close"
-        ><Icon name="close" /></button
-      >
+      <button class="btn icon-only" aria-label={t('inbox.compare.close')} onclick={onclose} data-testid="compare-close">
+        <Icon name="close" />
+      </button>
     </header>
     <div class="cb">
       <ChoicePlates {ask} bind:focus full {theme} onpick={onchoose} />

@@ -59,9 +59,9 @@
      microphone is there, off, and says so. -->
 {#if app.feature('voice') && inBrowserPage()}
   <span class="mic-wrap" use:tip={t('browser.missing.voiceShort')}>
-    <button class="icon-btn mic" disabled aria-label={t('browser.missing.voiceShort')} data-testid="mic-browser"
-      ><Icon name="mic" size={14} /></button
-    >
+    <button class="icon-btn mic" disabled aria-label={t('browser.missing.voiceShort')} data-testid="mic-browser">
+      <Icon name="mic" size={14} />
+    </button>
   </span>
 {:else if app.feature('voice')}
   <div class="mic-wrap">
@@ -81,26 +81,27 @@
           {/if}
           <span class="muted small">{t('voice.panel.hint', { key })}</span>
         {:else if phase === 'transcribing'}
-          <span class="muted"
-            >{app.settings.voice?.transcription === 'online'
+          <span class="muted">
+            {app.settings.voice?.transcription === 'online'
               ? t('voice.panel.transcribingOnline', { service: onlineService(app.settings.voice.onlineService).label })
-              : t('voice.panel.transcribing')}</span
-          >
+              : t('voice.panel.transcribing')}
+          </span>
           {#if dictation.partial}
             <p class="partial" data-voice-partial><span>{dictation.partial}</span></p>
           {/if}
         {:else if phase === 'offer' && dictation.offer}
           <span class="strong">{t('voice.panel.offerTitle')}</span>
-          <span class="muted small">{t('voice.panel.offerBody', { model: dictation.offer.model, size: fBytes(dictation.offer.size) })}</span
-          >
+          <span class="muted small">
+            {t('voice.panel.offerBody', { model: dictation.offer.model, size: fBytes(dictation.offer.size) })}
+          </span>
           <div class="actions">
             <button class="btn ghost" onclick={() => dictation.cancel()}>{t('voice.panel.cancel')}</button>
             <button class="btn primary" onclick={() => dictation.download()}>{t('voice.panel.download')}</button>
           </div>
         {:else if phase === 'downloading' && progress}
-          <span class="muted small"
-            >{t('voice.panel.downloading', { model: progress.model, done: fBytes(progress.done), total: fBytes(progress.total) })}</span
-          >
+          <span class="muted small">
+            {t('voice.panel.downloading', { model: progress.model, done: fBytes(progress.done), total: fBytes(progress.total) })}
+          </span>
           <div class="gauge dl" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow={Math.round(pct)}>
             <div class="fill" style:width="{pct}%"></div>
           </div>

@@ -987,8 +987,10 @@
         onclick={(e) => {
           e.stopPropagation();
           pick(a, r, i, true);
-        }}><kbd>{i + 1}</kbd>{o}</button
+        }}
       >
+        <kbd>{i + 1}</kbd>{o}
+      </button>
     {/each}
   </div>
 {/snippet}
@@ -1034,13 +1036,15 @@
         app.closeDocs(project.id);
         app.closePrs(project.id);
         app.closeWorkspace(project.id);
-      }}>{t('common.agents')}<span class="count" aria-hidden="true">{app.projectAgents.length}</span></button
+      }}
     >
+      {t('common.agents')}<span class="count" aria-hidden="true">{app.projectAgents.length}</span>
+    </button>
     <!-- The Kanban and the Docs space each a feature (F-1): off, their tab goes. -->
     {#if app.partOn(project.id, 'kanban')}
-      <button class:on={app.boardOn} aria-pressed={app.boardOn} onclick={() => app.openBoard(project.id)}
-        >Kanban{#if review}<span class="badge" use:tip={t('nav.sidebar.toReview', { count: review })}>{review}</span>{/if}</button
-      >
+      <button class:on={app.boardOn} aria-pressed={app.boardOn} onclick={() => app.openBoard(project.id)}>
+        Kanban{#if review}<span class="badge" use:tip={t('nav.sidebar.toReview', { count: review })}>{review}</span>{/if}
+      </button>
     {/if}
     {#if prsTab}
       <!-- The project's open pull requests (ESC-65), in the host's word: « PR », « MR » on GitLab; only with a code host. -->
@@ -1050,9 +1054,9 @@
         onclick={() => app.openPrs(project.id)}
         aria-label={prsNew ? t('prs.list.tabNew', { word: prsWord, count: prsNew }) : undefined}
         use:tip={t('prs.list.tabHint', { word: prsWord })}
-        >{t('prs.list.tab', { word: prsWord })}{#if prsNew}<span class="badge" data-testid="prs-new" aria-hidden="true">{prsNew}</span
-          >{/if}</button
       >
+        {t('prs.list.tab', { word: prsWord })}{#if prsNew}<span class="badge" data-testid="prs-new" aria-hidden="true">{prsNew}</span>{/if}
+      </button>
     {/if}
     {#if app.partOn(project.id, 'docs')}
       <!-- Its badge (ESC-534): the changes of the docs to share, a conflict marked apart; none when the docs are up to date. -->
@@ -1065,20 +1069,25 @@
             ? t('docs.share.tabPending', { count: docsPending })
             : undefined}
         onclick={() => app.openDocs(project.id)}
-        >{t('docs.tab')}{#if docsConflict}<span
+      >
+        {t('docs.tab')}{#if docsConflict}<span
             class="badge conflict"
             data-testid="docs-badge"
             data-state="conflict"
             aria-hidden="true"
-            use:tip={{ text: docsBadge, aria: false }}>!</span
-          >{:else if docsPending}<span
+            use:tip={{ text: docsBadge, aria: false }}
+          >
+            !
+          </span>{:else if docsPending}<span
             class="badge"
             data-testid="docs-badge"
             data-state="pending"
             aria-hidden="true"
-            use:tip={{ text: docsBadge, aria: false }}>{docsPending}</span
-          >{/if}</button
-      >
+            use:tip={{ text: docsBadge, aria: false }}
+          >
+            {docsPending}
+          </span>{/if}
+      </button>
     {/if}
   </div>
 
@@ -1095,8 +1104,9 @@
         onclick={() => app.newAgent(project.id)}
         use:tip={t('nav.sidebar.newAgentTitle', { shortcut: keyLabel('Ctrl+N') })}
       >
-        <span class="plus"><Icon name="plus" size={14} /></span><span class="nl">{t('nav.sidebar.newAgent')}</span><kbd>{kbd('Ctrl+N')}</kbd
-        >
+        <span class="plus"><Icon name="plus" size={14} /></span><span class="nl">{t('nav.sidebar.newAgent')}</span><kbd>
+          {kbd('Ctrl+N')}
+        </kbd>
       </button>
       <button
         class="new-more"
@@ -1104,8 +1114,10 @@
         aria-haspopup="menu"
         aria-label={t('branches.agent.moreWays')}
         use:tip={t('branches.agent.moreWays')}
-        onclick={newAgentMenu}><Icon name="down" size={14} /></button
+        onclick={newAgentMenu}
       >
+        <Icon name="down" size={14} />
+      </button>
     </div>
 
     {#snippet card(a: Agent, principal = false)}
@@ -1163,8 +1175,10 @@
                 class="star"
                 role="img"
                 aria-label={t('nav.sidebar.folders.principal')}
-                use:tip={{ text: t('nav.sidebar.folders.principal'), aria: false }}><Icon name="star" size={12} /></span
+                use:tip={{ text: t('nav.sidebar.folders.principal'), aria: false }}
               >
+                <Icon name="star" size={12} />
+              </span>
             {/if}
             {#if renaming === a.id}
               <!-- svelte-ignore a11y_autofocus -->
@@ -1190,8 +1204,10 @@
                 role="img"
                 data-testid="card-live-review"
                 aria-label={t('editor.follow.cardMark')}
-                use:tip={{ text: t('editor.follow.cardMark'), aria: false }}><Icon name="read" size={13} /></span
+                use:tip={{ text: t('editor.follow.cardMark'), aria: false }}
               >
+                <Icon name="read" size={13} />
+              </span>
             {/if}
             {#if subsRunning + inBg > 0}
               <!-- Its subagents and its background tasks at work (choice 10): their lists unfold under the card of the agent open. -->
@@ -1204,14 +1220,16 @@
                     aria-label={label}
                     use:tip={{ text: label, aria: false }}
                     data-sub-chip
-                    data-count={subsRunning}><Icon name="sub" size={12} />{subsRunning}</span
+                    data-count={subsRunning}
                   >
+                    <Icon name="sub" size={12} />{subsRunning}
+                  </span>
                 {/if}
                 {#if inBg}
                   {@const label = t('bgtasks.chipLabel', { count: inBg })}
-                  <span class="part" role="img" aria-label={label} use:tip={{ text: label, aria: false }} data-bg-chip data-count={inBg}
-                    ><Icon name="clock" size={12} />{inBg}</span
-                  >
+                  <span class="part" role="img" aria-label={label} use:tip={{ text: label, aria: false }} data-bg-chip data-count={inBg}>
+                    <Icon name="clock" size={12} />{inBg}
+                  </span>
                 {/if}
               </span>
             {/if}
@@ -1229,18 +1247,18 @@
             {#if a.status === 'waiting'}
               <span class="a-state status">{statusLabel('waiting')}</span>
             {:else if a.resumeAt}
-              <span class="a-state status wk" use:tip={t('nav.sidebar.resumeTitle', { when: fWhen(a.resumeAt, app.now) })}
-                ><Icon name="clock" size={12} />{t('nav.sidebar.resumes', { when: fWhen(a.resumeAt, app.now) })}</span
-              >
+              <span class="a-state status wk" use:tip={t('nav.sidebar.resumeTitle', { when: fWhen(a.resumeAt, app.now) })}>
+                <Icon name="clock" size={12} />{t('nav.sidebar.resumes', { when: fWhen(a.resumeAt, app.now) })}
+              </span>
             {:else if a.setup}
-              <span class="a-state status wk" use:tip={t('nav.sidebar.settingUpTitle', { step: a.setup })}
-                >{t('nav.sidebar.settingUp')}</span
-              >
+              <span class="a-state status wk" use:tip={t('nav.sidebar.settingUpTitle', { step: a.setup })}>
+                {t('nav.sidebar.settingUp')}
+              </span>
             {:else if pending}
               <!-- Its turn is over, but what it left goes on (ESC-138): not « Terminé » yet. -->
-              <span class="a-state status wk" use:tip={pendingText(pending, app.now)} data-pending
-                >{#if pending.wake}<Icon name="clock" size={12} />{/if}{pendingLabel(pending, app.now)}</span
-              >
+              <span class="a-state status wk" use:tip={pendingText(pending, app.now)} data-pending>
+                {#if pending.wake}<Icon name="clock" size={12} />{/if}{pendingLabel(pending, app.now)}
+              </span>
             {:else if a.status === 'error' && a.refused}
               <!-- Its last turn refused by a safeguard (ESC-416), not a mere error. -->
               <span class="a-state status" data-refused use:tip={t('nav.sidebar.refusedTitle')}>{t('nav.sidebar.refused')}</span>
@@ -1269,11 +1287,12 @@
                   use:tip={wfStep
                     ? [t('workflow.cardStep', { step: wfStep }), wfNext].filter(Boolean).join('\n')
                     : t('workflow.next', { what: t('board.columns.review') })}
-                  ><span>{t('nav.sidebar.loop', { iteration: ticket.iteration, max: ticket.maxLoops })}</span>
-                  <span class="loops" aria-hidden="true"
-                    >{#each { length: Math.min(ticket.maxLoops, 10) } as _, i (i)}<i class:on={i < ticket.iteration}></i>{/each}</span
-                  ></span
                 >
+                  <span>{t('nav.sidebar.loop', { iteration: ticket.iteration, max: ticket.maxLoops })}</span>
+                  <span class="loops" aria-hidden="true">
+                    {#each { length: Math.min(ticket.maxLoops, 10) } as _, i (i)}<i class:on={i < ticket.iteration}></i>{/each}
+                  </span>
+                </span>
               {:else}
                 <span>{t('nav.sidebar.toTest')}</span>
               {/if}
@@ -1289,25 +1308,25 @@
                 <span class="sep">·</span><span class="wf-mini" use:tip={wfNext}><Icon name="flow" size={14} /><span>{wfStep}</span></span>
               {:else if plan}
                 <!-- How far the agent is through its plan: the bar says it at a glance, the words are read. -->
-                <span class="sep">·</span><span class="plan-mini"
-                  ><span class="plan-text"
-                    >{plan.subs
+                <span class="sep">·</span><span class="plan-mini">
+                  <span class="plan-text">
+                    {plan.subs
                       ? t('plan.miniSubs', { done: plan.done, total: plan.total, count: plan.subs })
-                      : t('plan.mini', { done: plan.done, total: plan.total })}</span
-                  ><span class="plan-bar" aria-hidden="true"><i style:--pct={plan.percent}></i></span></span
-                >
+                      : t('plan.mini', { done: plan.done, total: plan.total })}
+                  </span><span class="plan-bar" aria-hidden="true"><i style:--pct={plan.percent}></i></span>
+                </span>
               {:else if a.worktree}
                 <!-- Its own branch, when the line has room for it (no plan): whole in the tooltip. -->
-                <span class="sep">·</span><span class="branch" use:tip={a.worktree.branch}
-                  ><Icon name="branch" size={12} /><span class="bn"
-                    >{shortBranch(a.worktree.branch, a.worktree.existing ? '' : project.agentBranchPrefix)}</span
-                  ></span
-                >
+                <span class="sep">·</span><span class="branch" use:tip={a.worktree.branch}>
+                  <Icon name="branch" size={12} /><span class="bn">
+                    {shortBranch(a.worktree.branch, a.worktree.existing ? '' : project.agentBranchPrefix)}
+                  </span>
+                </span>
               {/if}
             {/if}
-            {#if a.worktreePending}<span class="sep">·</span><span class="wt" use:tip={t('nav.sidebar.worktreeLaterTitle')}
-                >{t('nav.sidebar.worktreeLater')}</span
-              >{/if}
+            {#if a.worktreePending}<span class="sep">·</span><span class="wt" use:tip={t('nav.sidebar.worktreeLaterTitle')}>
+                {t('nav.sidebar.worktreeLater')}
+              </span>{/if}
             <!-- The temperature of its cache (ESC-398), at the end of the line of its model. -->
             <HeatFigure agent={a} />
           </div>
@@ -1342,8 +1361,10 @@
                   onclick={(e) => {
                     e.stopPropagation();
                     app.selectAgent(a.id);
-                  }}>{t('nav.sidebar.inConversation')}<Icon name="right" size={12} /></button
+                  }}
                 >
+                  {t('nav.sidebar.inConversation')}<Icon name="right" size={12} />
+                </button>
               {/if}
             </div>
           {:else if act || s.tokens > 0 || s.cost > 0}
@@ -1355,9 +1376,9 @@
               {:else if act?.kind === 'over'}
                 <span class="ok"><Icon name="check" size={14} /></span><span class="tgt">{t('nav.sidebar.over')} · {act.goes}</span>
               {:else if act?.kind === 'result'}
-                <span class="ok"><Icon name="check" size={14} /></span><span class="tgt"
-                  >{t('nav.sidebar.changed', { count: act.files })}</span
-                >
+                <span class="ok"><Icon name="check" size={14} /></span><span class="tgt">
+                  {t('nav.sidebar.changed', { count: act.files })}
+                </span>
               {/if}
               <span class="spend">{cardSpend(a)}</span>
             </div>
@@ -1373,8 +1394,10 @@
                   e.stopPropagation();
                   app.askDelete(a.id);
                 }}
-                onkeydown={(e) => e.stopPropagation()}>{t('nav.sidebar.deleteAsk.see')}</button
+                onkeydown={(e) => e.stopPropagation()}
               >
+                {t('nav.sidebar.deleteAsk.see')}
+              </button>
               <button
                 class="del-btn"
                 aria-label={t('nav.sidebar.deleteAsk.refuseLabel', { name: a.name })}
@@ -1382,8 +1405,10 @@
                   e.stopPropagation();
                   app.refuseDelete(a.id);
                 }}
-                onkeydown={(e) => e.stopPropagation()}>{t('nav.sidebar.deleteAsk.refuse')}</button
+                onkeydown={(e) => e.stopPropagation()}
               >
+                {t('nav.sidebar.deleteAsk.refuse')}
+              </button>
             </div>
           {/if}
         </div>
@@ -1411,29 +1436,34 @@
                   aria-label={t('prs.chipView', { word, number: p.number, state: stateWord(p) })}
                   use:tip={{ text: prTip(word, p), aria: false }}
                   onclick={() => app.openPrView(a.projectId, p)}
-                  ><Icon name={prIcon(p)} size={12} />{p.repo ? `${repoLabel(p.repo)} ` : ''}#{p.number}</button
                 >
+                  <Icon name={prIcon(p)} size={12} />{p.repo ? `${repoLabel(p.repo)} ` : ''}#{p.number}
+                </button>
                 <!-- Where it goes and its CI in words (ESC-305): « #41 → main · CI en échec ». -->
                 <span class="prto">{t('prs.to', { base: p.base })}</span>
                 {#if p.checks && p.state === 'open'}
                   <!-- Its CI opens the side panel's « PR et CI » on it, even where the panel is too narrow for that tab (choice 189). -->
-                  <button class="prci {p.checks}" use:tip={t('prs.seeCi', { word, number: p.number })} onclick={() => showCi(a.id)}
-                    >{t(`prs.checks.${p.checks}`)}</button
-                  >
+                  <button class="prci {p.checks}" use:tip={t('prs.seeCi', { word, number: p.number })} onclick={() => showCi(a.id)}>
+                    {t(`prs.checks.${p.checks}`)}
+                  </button>
                 {/if}
                 {#if !a.archived && canFixChecks(p)}
                   <button
                     class="prfix"
                     use:tip={t('prs.fixChecksHint', { agent: a.name, word, number: p.number })}
-                    onclick={() => fixPr(a, p, 'checks')}>{t('prs.fixChecks')}</button
+                    onclick={() => fixPr(a, p, 'checks')}
                   >
+                    {t('prs.fixChecks')}
+                  </button>
                 {/if}
                 {#if !a.archived && canFixReviews(p)}
                   <button
                     class="prfix"
                     use:tip={t('prs.fixReviewsHint', { agent: a.name, word, number: p.number })}
-                    onclick={() => fixPr(a, p, 'reviews')}>{t('prs.fixReviews')}</button
+                    onclick={() => fixPr(a, p, 'reviews')}
                   >
+                    {t('prs.fixReviews')}
+                  </button>
                 {/if}
               </div>
             {/each}
@@ -1558,10 +1588,9 @@
                   <li>
                     <button class="sub" aria-label={t('bgtasks.later.drivenOpen', { name: d.name })} onclick={() => app.selectAgent(d.id)}>
                       <span class="sdot running" aria-hidden="true"></span>
-                      <span class="stext"
-                        ><span class="sline"><span class="stitle">{d.name}</span><span class="sstate">{statusLabel(d.status)}</span></span
-                        ></span
-                      >
+                      <span class="stext">
+                        <span class="sline"><span class="stitle">{d.name}</span><span class="sstate">{statusLabel(d.status)}</span></span>
+                      </span>
                     </button>
                   </li>
                 {/each}
@@ -1704,8 +1733,10 @@
             data-discover="terminal"
             aria-label={t('nav.sidebar.newTerminal')}
             use:tip={{ text: t('nav.sidebar.newTerminal'), aria: false }}
-            onclick={shellMenu}><Icon name="plus" size={14} /></button
+            onclick={shellMenu}
           >
+            <Icon name="plus" size={14} />
+          </button>
         </span>
       </div>
       <div class="rows">
@@ -1734,8 +1765,10 @@
                 onclick={(e) => {
                   e.stopPropagation();
                   closeTerminal(term.id);
-                }}><Icon name="close" size={12} /></button
+                }}
               >
+                <Icon name="close" size={12} />
+              </button>
             </span>
           </div>
         {:else}
@@ -1762,10 +1795,15 @@
       <!-- On a server (ESC-537): the space's name before the folder, a server in place of a folder. -->
       <Icon name={connection.server ? 'server' : 'folder'} size={14} />{#if connection.server}<b
           class="on-server"
-          data-testid="side-machine">{t('servers.sidebar.on', { name: connection.server.name })}</b
-        >{/if}<span class="grow mono path">{tildify(project.path)}</span>{#if app.feature('editor')}<span class="browse" aria-hidden="true"
-          >{t('common.browse')}</span
-        >{/if}
+          data-testid="side-machine"
+        >
+          {t('servers.sidebar.on', { name: connection.server.name })}
+        </b>{/if}<span class="grow mono path">{tildify(project.path)}</span>{#if app.feature('editor')}<span
+          class="browse"
+          aria-hidden="true"
+        >
+          {t('common.browse')}
+        </span>{/if}
     </button>
     <div class="foot-row">
       <Icon name="branch" size={14} />

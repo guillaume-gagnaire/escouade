@@ -443,18 +443,21 @@
         use:tip={t('board.card.openExternal', { key: ticket.external.key, service: svc.name })}
         aria-label={t('board.card.openExternal', { key: ticket.external.key, service: svc.name })}
         onclick={(e) => act(e, () => app.run(openUrl(ticket.external!.url)))}
-        ><span class="svc" style:background={svc.color} style:color={svc.ink} aria-hidden="true">{svc.letter}</span><span
-          >{ticket.external.key}</span
-        ></button
       >
+        <span class="svc" style:background={svc.color} style:color={svc.ink} aria-hidden="true">{svc.letter}</span><span>
+          {ticket.external.key}
+        </span>
+      </button>
       {#if ticket.external.error}<button
           bind:this={warn}
           class="sync-err"
           aria-label={t('board.card.syncError', { service: svc.name, error: ticket.external.error })}
           aria-expanded={syncOpen}
           use:tip={ticket.external.error}
-          onclick={(e) => act(e, () => (syncOpen = !syncOpen))}><Icon name="info" size={14} /></button
-        >{/if}
+          onclick={(e) => act(e, () => (syncOpen = !syncOpen))}
+        >
+          <Icon name="info" size={14} />
+        </button>{/if}
     {/if}
     <span class="key">{ticket.key.split('@')[0]}</span>
     {#if ticket.scheduled}
@@ -466,8 +469,9 @@
         disabled={!task}
         use:tip={task ? t('scheduled.card.markTitle', { title: task.title }) : t('scheduled.card.markGone')}
         onclick={(e) => act(e, () => task && (app.modal = { kind: 'schedule', projectId: ticket.projectId, task }))}
-        >{t('scheduled.card.mark')}</button
       >
+        {t('scheduled.card.mark')}
+      </button>
     {/if}
     {#if ticket.sentTo}
       <!-- Sent to a server with « Déplacer » (ESC-8): it runs there, never here; « Reprendre ici » in its menu. -->
@@ -481,8 +485,10 @@
           menu.showAt(e.currentTarget as HTMLElement, [
             { label: t('sendServer.takeBack'), icon: 'undo', onClick: () => void app.run(api.ticketTakeBack(ticket.id)) },
           ]);
-        }}><Icon name="server" size={12} />{t('sendServer.card', { server: to.name })}</button
+        }}
       >
+        <Icon name="server" size={12} />{t('sendServer.card', { server: to.name })}
+      </button>
     {/if}
     {#if isMine(ticket) && !ticket.shared?.gone}
       <!-- Shared with the team by this machine's user (ESC-190, choice 116): a discreet mark, its file in the tooltip. -->
@@ -490,22 +496,26 @@
         class="mark"
         role="img"
         aria-label={t('share.card.mark', { file: sharedFile(ticket) ?? '' })}
-        use:tip={t('share.card.mark', { file: sharedFile(ticket) ?? '' })}><Icon name="team" size={14} /></span
+        use:tip={t('share.card.mark', { file: sharedFile(ticket) ?? '' })}
       >
+        <Icon name="team" size={14} />
+      </span>
     {/if}
     {#if engine}<EngineMark {engine} />{/if}
     {#if attached}
       <!-- The images and the files attached in its form, which its agent gets with its first message. -->
-      <span class="clip" id="{uid}-images" use:tip={said}
-        ><Icon name="clip" size={13} /><span class="n" aria-hidden="true">{attached}</span><span class="sr">{said}</span></span
-      >
+      <span class="clip" id="{uid}-images" use:tip={said}>
+        <Icon name="clip" size={13} /><span class="n" aria-hidden="true">{attached}</span><span class="sr">{said}</span>
+      </span>
     {/if}
     {#if ownAccount}<span
         class="own"
         role="img"
         aria-label={t('board.card.ownAccount', { account: ownAccount })}
-        use:tip={t('board.card.ownAccount', { account: ownAccount })}>{ownAccount}</span
-      >{/if}
+        use:tip={t('board.card.ownAccount', { account: ownAccount })}
+      >
+        {ownAccount}
+      </span>{/if}
     {#if own}<span class="own" role="img" aria-label={own.label} use:tip={own.label}>{own.text}</span>{/if}
     {#if ownTarget}
       <!-- Its own target, not the Kanban's (ESC-552): where its worktree starts and its validation goes. -->
@@ -515,27 +525,28 @@
         role="img"
         aria-label={t('branches.ticket.chipTitle', { branch: ownTarget, board: s.target })}
         use:tip={t('branches.ticket.chipTitle', { branch: ownTarget, board: s.target })}
-        >{t('branches.ticket.chip', { branch: ownTarget })}</span
       >
+        {t('branches.ticket.chip', { branch: ownTarget })}
+      </span>
     {/if}
     {#if theirs && ticket.shared?.author.name}
       <!-- Another one's ticket (choice 117): their name, a disc of a hue drawn from their id. -->
-      <span class="who" aria-label={t('share.card.by', { name: authorName(ticket) })}
-        ><i style:--h={hueOf(ticket.shared.author.id || ticket.shared.author.name)} aria-hidden="true"
-          >{initialOf(ticket.shared.author.name)}</i
-        ><span aria-hidden="true">{ticket.shared.author.name}</span></span
-      >
+      <span class="who" aria-label={t('share.card.by', { name: authorName(ticket) })}>
+        <i style:--h={hueOf(ticket.shared.author.id || ticket.shared.author.name)} aria-hidden="true">
+          {initialOf(ticket.shared.author.name)}
+        </i><span aria-hidden="true">{ticket.shared.author.name}</span>
+      </span>
     {/if}
     {#if ticket.column === 'doing'}
-      <span class="loop"
-        >{t('board.card.loop', { iteration: ticket.iteration, max: ticket.maxLoops })}<span class="loops" aria-hidden="true"
-          >{#each { length: Math.min(ticket.maxLoops, 10) } as _, i (i)}<i class:on={i < ticket.iteration}></i>{/each}</span
-        ></span
-      >
+      <span class="loop">
+        {t('board.card.loop', { iteration: ticket.iteration, max: ticket.maxLoops })}<span class="loops" aria-hidden="true">
+          {#each { length: Math.min(ticket.maxLoops, 10) } as _, i (i)}<i class:on={i < ticket.iteration}></i>{/each}
+        </span>
+      </span>
     {:else if ticket.column === 'review'}
-      <span class="sum" use:tip={used?.estimated ? estimateHint(used) : undefined}
-        ><span class="sr">{t('board.card.costLabel')}{' '}</span><span>{reviewMeta(ticket, used)}</span></span
-      >
+      <span class="sum" use:tip={used?.estimated ? estimateHint(used) : undefined}>
+        <span class="sr">{t('board.card.costLabel')}{' '}</span><span>{reviewMeta(ticket, used)}</span>
+      </span>
     {:else if ticket.column === 'pr' && ticket.pr}
       <span class="sum">{t('prs.to', { base: ticket.pr.target })}</span>
     {:else if ticket.column === 'done'}
@@ -558,12 +569,12 @@
       <Icon name="shield" size={14} /><span>{ticket.shared.problem}</span>
       {#if ticket.shared.conflict}
         <div class="row">
-          <button class="btn small" onclick={(e) => act(e, () => app.run(api.sharedResolve(ticket.id, true)))}
-            >{t('share.card.keepMine')}</button
-          >
-          <button class="btn small" onclick={(e) => act(e, () => app.run(api.sharedResolve(ticket.id, false)))}
-            >{t('share.card.takeTheirs')}</button
-          >
+          <button class="btn small" onclick={(e) => act(e, () => app.run(api.sharedResolve(ticket.id, true)))}>
+            {t('share.card.keepMine')}
+          </button>
+          <button class="btn small" onclick={(e) => act(e, () => app.run(api.sharedResolve(ticket.id, false)))}>
+            {t('share.card.takeTheirs')}
+          </button>
         </div>
       {/if}
     </div>
@@ -589,28 +600,31 @@
     <TeamTicketBand {ticket} {project} />
   {/if}
   {#if changedRepos.length}
-    <span class="repos-line"
-      ><Icon name="branch" size={14} /><span>{t('repos.card.changed', { repos: changedRepos.join(', ') })}</span></span
-    >
+    <span class="repos-line">
+      <Icon name="branch" size={14} /><span>{t('repos.card.changed', { repos: changedRepos.join(', ') })}</span>
+    </span>
   {/if}
   {#if ticket.pages?.length}
     <!-- The pages of the spec it implements (« Planifier », ESC-262): each opens in the Docs tab. -->
-    <span class="spec-line" data-ticket-pages
-      ><Icon name="file" size={14} /><span class="pages"
-        >{#each ticket.pages as path, i (path)}{#if i}{', '}{/if}<button
+    <span class="spec-line" data-ticket-pages>
+      <Icon name="file" size={14} /><span class="pages">
+        {#each ticket.pages as path, i (path)}{#if i}{', '}{/if}<button
             class="page"
             aria-label={t('docs.plan.openPage', { name: pageTitle(path, docsStore.tree[ticket.projectId]) })}
             onclick={(e) => {
               e.stopPropagation();
               app.openDocs(ticket.projectId, 'spec', path);
             }}
-            onkeydown={(e) => e.stopPropagation()}>{pageTitle(path, docsStore.tree[ticket.projectId])}</button
-          >{/each}</span
-      ></span
-    >
+            onkeydown={(e) => e.stopPropagation()}
+          >
+            {pageTitle(path, docsStore.tree[ticket.projectId])}
+          </button>{/each}
+      </span>
+    </span>
   {/if}
-  {#if ticket.partial && (ticket.column === 'review' || ticket.column === 'done')}<span class="partial">{t('board.card.partial')}</span
-    >{/if}
+  {#if ticket.partial && (ticket.column === 'review' || ticket.column === 'done')}<span class="partial">
+      {t('board.card.partial')}
+    </span>{/if}
 
   {#if ticket.column === 'pr' && ticket.pr}
     <!-- « En revue » (ESC-59): its pull request as its host last told it; its number opens its view (ESC-457). -->
@@ -624,23 +638,26 @@
         class="prnum {prTone(pull)}"
         aria-label={t('prs.chipView', { word: p.word, number: p.number, state: prStateWord(p) })}
         onclick={(e) => act(e, () => app.openPrView(project.id, { number: p.number }))}
-        ><Icon name={prIcon(pull)} size={12} />{p.word} #{p.number}</button
       >
+        <Icon name={prIcon(pull)} size={12} />{p.word} #{p.number}
+      </button>
       <span class="prstate {prStateKey(p)}">{prStateWord(p)}</span>
       {#if ci}<button
           class="prci {p.checks}"
           data-ticket-ci
           use:tip={t('board.ci.pillTitle', { branch: p.branch, state: ci })}
           onclick={(e) => act(e, () => (app.modal = { kind: 'ci', of: { kind: 'ticketPr', id: ticket.id }, projectId: project.id }))}
-          >{ci}</button
-        >{/if}
+        >
+          {ci}
+        </button>{/if}
     </div>
     {#if facts.length}
       <!-- The conflict with its target is always the last, in red: what to fix first. -->
-      <span class="prfacts"
-        >{#each facts as f, i (f)}{#if i}{' · '}{/if}<span class:conflicting={p.mergeable === false && i === facts.length - 1}>{f}</span
-          >{/each}</span
-      >
+      <span class="prfacts">
+        {#each facts as f, i (f)}{#if i}{' · '}{/if}<span class:conflicting={p.mergeable === false && i === facts.length - 1}>
+            {f}
+          </span>{/each}
+      </span>
     {/if}
     {#if down}<span class="lost" role="status" data-pr-error use:tip={{ text: down, cut: true }}>{down}</span>{/if}
     <!-- Its CI failed (ESC-60): its agent fixes it, by itself with the autopilot (within its loops), else on « L'agent corrige ». -->
@@ -657,11 +674,13 @@
           class="btn small"
           data-pr-fix
           use:tip={t('board.pr.fixCiTitle', { word: p.word })}
-          onclick={(e) => act(e, () => app.run(api.ticketPrFixCi(ticket.id)))}>{t('board.pr.fixCi')}</button
+          onclick={(e) => act(e, () => app.run(api.ticketPrFixCi(ticket.id)))}
         >
-        {#if fixesSpent(ticket, s.autopilot)}<span class="prfacts"
-            >{t('board.pr.loopsSpent', { count: p.fixes, max: ticket.maxLoops })}</span
-          >{/if}
+          {t('board.pr.fixCi')}
+        </button>
+        {#if fixesSpent(ticket, s.autopilot)}<span class="prfacts">
+            {t('board.pr.loopsSpent', { count: p.fixes, max: ticket.maxLoops })}
+          </span>{/if}
       </div>
     {/if}
     <!-- Its review's new comments (ESC-61): counted, and given to its agent on this click only, the autopilot's too. -->
@@ -672,8 +691,10 @@
           class="btn small"
           data-pr-fix-reviews
           use:tip={t('board.pr.fixReviewsTitle')}
-          onclick={(e) => act(e, () => app.run(api.ticketPrFixReviews(ticket.id)))}>{t('board.pr.fixReviews')}</button
+          onclick={(e) => act(e, () => app.run(api.ticketPrFixReviews(ticket.id)))}
         >
+          {t('board.pr.fixReviews')}
+        </button>
       </div>
     {/if}
     <!-- In conflict with its target (ESC-61): merged in (or rebased onto, by the board's settings), its conflicts to its agent. -->
@@ -683,8 +704,10 @@
           class="btn small"
           data-pr-update-branch
           use:tip={t(`board.pr.updateBranchTitle.${s.prUpdate === 'rebase' ? 'rebase' : 'merge'}`, { target: p.target })}
-          onclick={(e) => act(e, () => app.run(api.ticketPrUpdateBranch(ticket.id)))}>{t('board.pr.updateBranch')}</button
+          onclick={(e) => act(e, () => app.run(api.ticketPrUpdateBranch(ticket.id)))}
         >
+          {t('board.pr.updateBranch')}
+        </button>
       </div>
     {/if}
     <!-- Merging from Escouade (ESC-62): never by itself, a button. « Merger » approved and green, with a strategy the
@@ -694,8 +717,9 @@
     {#if waits}
       <span class="prwait" role="status" data-pr-wait>{waits}</span>
     {/if}
-    {#if p.mergeNote}<span class="lost" role="status" data-pr-merge-note use:tip={{ text: p.mergeNote, cut: true }}>{p.mergeNote}</span
-      >{/if}
+    {#if p.mergeNote}<span class="lost" role="status" data-pr-merge-note use:tip={{ text: p.mergeNote, cut: true }}>
+        {p.mergeNote}
+      </span>{/if}
     {#if acts.none}<span class="prfacts" data-pr-no-strategy>{t('board.pr.merge.none')}</span>{/if}
     {#if acts.merge || acts.whenGreen || p.mergeWhenGreen || p.mergeNote}
       <div class="row prmerge">
@@ -705,21 +729,25 @@
             class="btn small primary"
             data-pr-merge
             use:tip={t('board.pr.merge.nowTitle', { word: p.word, number: p.number, target: p.target, strategy })}
-            onclick={(e) => act(e, () => merge(false))}><Icon name="merge" size={12} />{t('board.pr.merge.now', { strategy })}</button
+            onclick={(e) => act(e, () => merge(false))}
           >
+            <Icon name="merge" size={12} />{t('board.pr.merge.now', { strategy })}
+          </button>
         {/if}
         {#if acts.whenGreen}
           <button
             class="btn small"
             data-pr-merge-green
             use:tip={t('board.pr.merge.whenGreenTitle')}
-            onclick={(e) => act(e, () => merge(true))}>{t('board.pr.merge.whenGreen')}</button
+            onclick={(e) => act(e, () => merge(true))}
           >
+            {t('board.pr.merge.whenGreen')}
+          </button>
         {/if}
         {#if p.mergeWhenGreen || p.mergeNote}
-          <button class="btn small" data-pr-stop-waiting onclick={(e) => act(e, () => app.run(api.ticketPrStopWaiting(ticket.id)))}
-            >{p.mergeNote ? t('common.close') : t('board.pr.merge.stopWaiting')}</button
-          >
+          <button class="btn small" data-pr-stop-waiting onclick={(e) => act(e, () => app.run(api.ticketPrStopWaiting(ticket.id)))}>
+            {p.mergeNote ? t('common.close') : t('board.pr.merge.stopWaiting')}
+          </button>
         {/if}
       </div>
     {/if}
@@ -731,21 +759,23 @@
           class="btn small"
           data-ticket-preview
           use:tip={t('envs.card.previewTitle', { word: p.word, url: preview })}
-          onclick={(e) => act(e, () => app.run(openUrl(preview)))}><Icon name="ext" size={14} />{t('envs.card.preview')}</button
+          onclick={(e) => act(e, () => app.run(openUrl(preview)))}
         >
+          <Icon name="ext" size={14} />{t('envs.card.preview')}
+        </button>
       </div>
     {/if}
   {/if}
 
   {#if ticket.column === 'done' && outcome}
     {#if ticket.outcomeUrl}
-      <button class="outcome link" onclick={(e) => act(e, () => app.run(openUrl(ticket.outcomeUrl!)))}
-        >{#if outcome.icon}<Icon name={outcome.icon} size={14} />{/if}{outcome.text}</button
-      >
+      <button class="outcome link" onclick={(e) => act(e, () => app.run(openUrl(ticket.outcomeUrl!)))}>
+        {#if outcome.icon}<Icon name={outcome.icon} size={14} />{/if}{outcome.text}
+      </button>
     {:else}
-      <span class="outcome"
-        >{#if outcome.icon}<Icon name={outcome.icon} size={14} />{/if}{outcome.text}</span
-      >
+      <span class="outcome">
+        {#if outcome.icon}<Icon name={outcome.icon} size={14} />{/if}{outcome.text}
+      </span>
     {/if}
     {#if pushed}
       <!-- Pushed without a pull request (ESC-63): its branch's CI, its jobs on a click. -->
@@ -766,12 +796,14 @@
             class:deployed={e.deployed}
             aria-label={label}
             use:tip={`${label} · ${url}`}
-            onclick={(ev) => act(ev, () => app.run(openUrl(url)))}>{e.name}<Icon name={e.deployed ? 'check' : 'clock'} size={12} /></button
+            onclick={(ev) => act(ev, () => app.run(openUrl(url)))}
           >
+            {e.name}<Icon name={e.deployed ? 'check' : 'clock'} size={12} />
+          </button>
         {:else}
-          <span class="dep-env" class:deployed={e.deployed} aria-label={label} use:tip={label}
-            >{e.name}<Icon name={e.deployed ? 'check' : 'clock'} size={12} /></span
-          >
+          <span class="dep-env" class:deployed={e.deployed} aria-label={label} use:tip={label}>
+            {e.name}<Icon name={e.deployed ? 'check' : 'clock'} size={12} />
+          </span>
         {/if}
       {/each}
     </div>
@@ -789,8 +821,10 @@
           aria-valuemax={bar.total}
           aria-valuenow={bar.met}
           style:--done="{(bar.met / bar.total) * 100}%"
-          style:--n={bar.total}><i></i></span
-        ><span class="cratio num" aria-hidden="true">{bar.met}/{bar.total}</span>
+          style:--n={bar.total}
+        >
+          <i></i>
+        </span><span class="cratio num" aria-hidden="true">{bar.met}/{bar.total}</span>
       {:else}
         <span class="cratio">{t('board.card.fold.steps', { count: ticket.progress.length })}</span>
       {/if}
@@ -801,8 +835,10 @@
         aria-expanded={opened}
         aria-controls="{uid}-more"
         use:tip={t(opened ? 'board.card.fold.close' : 'board.card.fold.open')}
-        onclick={(e) => act(e, () => setCardOpen(ticket.id, !opened))}><Icon name="down" size={14} /></button
+        onclick={(e) => act(e, () => setCardOpen(ticket.id, !opened))}
       >
+        <Icon name="down" size={14} />
+      </button>
     </div>
   {/if}
 
@@ -818,9 +854,9 @@
         <ul class="crit" aria-label={t('board.card.criteriaLabel')}>
           {#each ticket.criteria as c, i (i)}
             <li class:met={c.ok} use:tip={c.note || undefined}>
-              <Icon name={c.ok ? 'check-c' : 'circle'} size={14} /><span
-                >{c.text}{#if c.ok}<span class="sr">{' '}{t('board.card.met')}</span>{/if}</span
-              >
+              <Icon name={c.ok ? 'check-c' : 'circle'} size={14} /><span>
+                {c.text}{#if c.ok}<span class="sr">{' '}{t('board.card.met')}</span>{/if}
+              </span>
             </li>
           {/each}
         </ul>
@@ -864,8 +900,9 @@
             class="btn small primary"
             onclick={(e) =>
               act(e, () => app.enableHarness(project.id, heldEngine, () => app.run(api.ticketResume(ticket.id)).then(() => {})))}
-            >{t('plugins.harness.enable')}</button
           >
+            {t('plugins.harness.enable')}
+          </button>
         </div>
       {:else if ticket.column === 'doing'}
         <div class="row">
@@ -874,25 +911,25 @@
       {:else if ticket.column === 'pr' && ticket.pr?.closed}
         <!-- Its pull request closed without a merge (ESC-59): back to do (its branch taken up), or done all the same. -->
         <div class="row">
-          <button class="btn small" onclick={(e) => act(e, () => app.run(api.ticketPrBackToTodo(ticket.id)))}
-            >{t('board.pr.backToTodo')}</button
-          >
-          <button class="btn small" onclick={(e) => act(e, () => app.run(api.ticketFinishAnyway(ticket.id)))}
-            >{t('board.pr.finishAnyway')}</button
-          >
+          <button class="btn small" onclick={(e) => act(e, () => app.run(api.ticketPrBackToTodo(ticket.id)))}>
+            {t('board.pr.backToTodo')}
+          </button>
+          <button class="btn small" onclick={(e) => act(e, () => app.run(api.ticketFinishAnyway(ticket.id)))}>
+            {t('board.pr.finishAnyway')}
+          </button>
         </div>
       {:else if ticket.column === 'review' && ticket.otherLine}
         <!-- Its branch does not start from its target (ESC-552): nothing merged, nothing told its agent; its target to choose. -->
         <div class="row">
-          <button class="btn small" data-choose-target aria-haspopup="menu" bind:this={targetButton} onclick={(e) => act(e, chooseTarget)}
-            ><Icon name="branch" size={14} />{t('branches.ticket.choose')}</button
-          >
+          <button class="btn small" data-choose-target aria-haspopup="menu" bind:this={targetButton} onclick={(e) => act(e, chooseTarget)}>
+            <Icon name="branch" size={14} />{t('branches.ticket.choose')}
+          </button>
         </div>
       {:else if ticket.conflict}
         <div class="row">
-          <button class="btn small" onclick={(e) => act(e, () => app.run(api.ticketResolveConflict(ticket.id)))}
-            >{t('board.card.agentResolves')}</button
-          >
+          <button class="btn small" onclick={(e) => act(e, () => app.run(api.ticketResolveConflict(ticket.id)))}>
+            {t('board.card.agentResolves')}
+          </button>
           <button class="btn small" onclick={(e) => act(e, () => app.run(api.ticketDismiss(ticket.id)))}>{t('common.cancel')}</button>
         </div>
       {/if}
@@ -905,8 +942,10 @@
     <div class="act" class:theirs={theirs && !ticket.forced}>
       <Icon name={theirs && !ticket.forced ? 'team' : awaited.length && !ticket.forced ? 'link' : 'clock'} size={14} /><span
         class="grow"
-        use:tip={{ text: why, cut: true }}>{why}</span
+        use:tip={{ text: why, cut: true }}
       >
+        {why}
+      </span>
       {#if canStart(ticket, s, busyCount, quota, issue, pause, redTarget) && !heldElsewhere(ticket)}
         <button class="btn small" onclick={(e) => act(e, launch)}><Icon name="play" size={14} />{t('board.card.launch')}</button>
       {/if}
@@ -931,9 +970,9 @@
       {:else if agent?.setup}
         <i class="dot"></i><span class="grow" use:tip={agent.setup}>{t('board.card.settingUp', { step: agent.setup })}</span>
       {:else if activity?.kind === 'doing'}
-        <i class="dot"></i><span class="grow"
-          ><b>{activity.verb}</b>{#if activity.what}{' '}<span class="mono">{activity.what}</span>{/if}</span
-        >
+        <i class="dot"></i><span class="grow">
+          <b>{activity.verb}</b>{#if activity.what}{' '}<span class="mono">{activity.what}</span>{/if}
+        </span>
       {:else if activity?.kind === 'thinking'}
         <i class="dot"></i><span class="grow">{t('board.card.thinking')}</span>
       {:else}
@@ -941,9 +980,9 @@
         <span class="grow"></span>
       {/if}
       {#if used}
-        <span class="num cost" use:tip={used.estimated ? estimateHint(used) : undefined}
-          ><span class="sr">{t('board.card.costLabel')}{' '}</span>{fSpentUsd(used)}</span
-        >
+        <span class="num cost" use:tip={used.estimated ? estimateHint(used) : undefined}>
+          <span class="sr">{t('board.card.costLabel')}{' '}</span>{fSpentUsd(used)}
+        </span>
       {/if}
     </div>
   {/if}
@@ -956,12 +995,12 @@
     {@const a = agent}
     {@const address = flows.all[a.id]?.opened ?? openAddress(a)}
     <div class="row">
-      <button class="btn small" onclick={(e) => act(e, () => stopTests(a.id))}
-        ><Icon name="stop" size={14} />{t('board.card.stopTests')}</button
-      >
-      {#if address}<button class="btn small" onclick={(e) => act(e, () => app.run(openUrl(address)))}
-          ><Icon name="ext" size={14} />{t('common.open')}</button
-        >{/if}
+      <button class="btn small" onclick={(e) => act(e, () => stopTests(a.id))}>
+        <Icon name="stop" size={14} />{t('board.card.stopTests')}
+      </button>
+      {#if address}<button class="btn small" onclick={(e) => act(e, () => app.run(openUrl(address)))}>
+          <Icon name="ext" size={14} />{t('common.open')}
+        </button>{/if}
     </div>
   {/if}
 
@@ -981,14 +1020,15 @@
             aria-label={APPROVE_LABEL[s.action]}
             use:tip={APPROVE_LABEL[s.action]}
             onclick={(e) => act(e, approve)}
-            ><Icon name={APPROVE_ICON[s.action] ?? 'check'} size={14} />{t('boardSettings.approve.keep')}</button
           >
+            <Icon name={APPROVE_ICON[s.action] ?? 'check'} size={14} />{t('boardSettings.approve.keep')}
+          </button>
         {/if}
         {#if (agent?.recipe || agent?.isola) && !anyRunning(agent.id)}
           {@const a = agent}
-          <button class="btn small" onclick={(e) => act(e, () => testAgent(a, project))}
-            ><Icon name="play" size={14} />{t('board.card.test')}</button
-          >
+          <button class="btn small" onclick={(e) => act(e, () => testAgent(a, project))}>
+            <Icon name="play" size={14} />{t('board.card.test')}
+          </button>
         {/if}
         <button class="btn ghost small" onclick={(e) => act(e, () => (rejecting = true))}>{t('board.card.sendBack')}</button>
       </div>

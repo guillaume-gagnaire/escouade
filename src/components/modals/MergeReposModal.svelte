@@ -109,16 +109,16 @@
   {#snippet footer()}
     <button class="btn" style="margin-right: auto" onclick={close}>{t('common.cancel')}</button>
     {#if refused.length && ready.length === 1}
-      <button class="btn" disabled={busy} onclick={() => merge([ready[0].repo])}
-        >{t('repos.merge.alone', { repo: repoLabel(ready[0].repo) })}</button
-      >
+      <button class="btn" disabled={busy} onclick={() => merge([ready[0].repo])}>
+        {t('repos.merge.alone', { repo: repoLabel(ready[0].repo) })}
+      </button>
     {/if}
     {#if conflicted}
       <button class="btn primary" disabled={busy} onclick={resolve}>{t('repos.merge.resolve')}</button>
     {:else}
-      <button class="btn primary" disabled={busy || !changed.length || refused.length > 0} onclick={() => merge(null)}
-        >{t('repos.merge.confirm')}</button
-      >
+      <button class="btn primary" disabled={busy || !changed.length || refused.length > 0} onclick={() => merge(null)}>
+        {t('repos.merge.confirm')}
+      </button>
     {/if}
   {/snippet}
 </Modal>

@@ -274,15 +274,15 @@
         <span class="nt">{t('integrations.modal.noSource')}</span>
         <span class="nd">{t('integrations.modal.noSourceBody', { project: project?.name ?? t('integrations.modal.thisProject') })}</span>
         {#each offers as o (o.service)}
-          <button class="btn primary own" disabled={linkingOwn} onclick={() => linkOwn(o)}
-            >{@render badge(o.service)}{linkingOwn
+          <button class="btn primary own" disabled={linkingOwn} onclick={() => linkOwn(o)}>
+            {@render badge(o.service)}{linkingOwn
               ? t('integrations.modal.linking')
-              : t('integrations.modal.linkOwn', { name: ownName(o), service: SERVICES[o.service].name })}</button
-          >
+              : t('integrations.modal.linkOwn', { name: ownName(o), service: SERVICES[o.service].name })}
+          </button>
         {/each}
-        <button class="btn" class:primary={!offers.length} onclick={manage}
-          >{offers.length ? t('integrations.modal.otherSource') : t('integrations.modal.linkSource')}</button
-        >
+        <button class="btn" class:primary={!offers.length} onclick={manage}>
+          {offers.length ? t('integrations.modal.otherSource') : t('integrations.modal.linkSource')}
+        </button>
       </div>
     {:else}
       <div class="sources" role="tablist" aria-label={t('integrations.modal.sources')}>
@@ -320,8 +320,9 @@
           aria-checked={allOn}
           aria-label={t('integrations.modal.selectAll')}
           onclick={toggleAll}
-          >{#if allOn}<Icon name="check" size={12} />{/if}</button
         >
+          {#if allOn}<Icon name="check" size={12} />{/if}
+        </button>
         <span class="count-l">{counted}</span>
         <div style="flex:1"></div>
         <span class="ctx">{[account?.label.split(' · ')[0], link.name].filter(Boolean).join(' · ')}</span>
@@ -351,18 +352,18 @@
               }
             }}
           >
-            <span class="cb" class:on aria-hidden="true"
-              >{#if on}<Icon name="check" size={12} />{/if}</span
-            >
+            <span class="cb" class:on aria-hidden="true">
+              {#if on}<Icon name="check" size={12} />{/if}
+            </span>
             <div class="main">
               <div class="line"><span class="key">{i.key}</span><span class="title">{i.title}</span></div>
               <div class="meta">
                 <span class="kind" style:color={kindColor(i.kindCode)}>{i.kind}</span>
                 {#if i.meta.length}<span>{i.meta.join('  ·  ')}</span>{/if}
                 {#if extract && i.criteria.length}
-                  <span class="crit" use:tip={i.criteria.join(' · ')}
-                    >{t('integrations.modal.criteriaFound', { count: i.criteria.length })}</span
-                  >
+                  <span class="crit" use:tip={i.criteria.join(' · ')}>
+                    {t('integrations.modal.criteriaFound', { count: i.criteria.length })}
+                  </span>
                 {/if}
               </div>
             </div>
@@ -375,11 +376,11 @@
         {/if}
       </div>
       <div class="foot">
-        <span class="sel"
-          >{picked.length
+        <span class="sel">
+          {picked.length
             ? t('integrations.modal.picked', { count: picked.length, n: fInt(picked.length) })
-            : t('integrations.modal.nonePicked')}</span
-        >
+            : t('integrations.modal.nonePicked')}
+        </span>
         <div style="flex:1"></div>
         <span class="ml">{t('integrations.modal.maxLoops')}</span>
         <div class="segmented small loops" role="group" aria-label={t('integrations.modal.maxLoops')}>
@@ -388,11 +389,9 @@
           {/each}
         </div>
         <button class="btn" onclick={close}>{t('common.cancel')}</button>
-        <button class="btn primary" disabled={!picked.length || importing} onclick={doImport}
-          >{picked.length
-            ? t('integrations.modal.importCount', { count: picked.length, n: fInt(picked.length) })
-            : t('common.import')}</button
-        >
+        <button class="btn primary" disabled={!picked.length || importing} onclick={doImport}>
+          {picked.length ? t('integrations.modal.importCount', { count: picked.length, n: fInt(picked.length) }) : t('common.import')}
+        </button>
       </div>
     {/if}
   </div>

@@ -78,11 +78,9 @@
     <div class="txt">
       <span class="l">{SERVICES[id].name}</span>
       {#if BY_FORGE[id] || !list.length}
-        <span class="d" class:on={account?.connected}
-          >{account?.connected
-            ? t('integrations.accounts.connected', { label: account.label })
-            : t('integrations.accounts.notConnected')}</span
-        >
+        <span class="d" class:on={account?.connected}>
+          {account?.connected ? t('integrations.accounts.connected', { label: account.label }) : t('integrations.accounts.notConnected')}
+        </span>
       {:else if one}
         {@render state(one)}
       {/if}
@@ -111,8 +109,10 @@
         <button
           class="btn small"
           aria-label={t('integrations.accounts.disconnectOne', { label: acc.label })}
-          onclick={() => disconnect(acc.id)}>{t('integrations.accounts.disconnect')}</button
+          onclick={() => disconnect(acc.id)}
         >
+          {t('integrations.accounts.disconnect')}
+        </button>
       </div>
     {/each}
   {/if}
@@ -126,101 +126,101 @@
       }}
     >
       {#if account?.servers && account.servers.length > 1}
-        <label
-          ><span>{t('integrations.accounts.servedBy')}</span><select class="field" bind:value={form.plugin}>
+        <label>
+          <span>{t('integrations.accounts.servedBy')}</span><select class="field" bind:value={form.plugin}>
             {#each account.servers as s (s.plugin)}<option value={s.firstHand ? '' : s.plugin}>{s.name}</option>{/each}
-          </select></label
-        >
+          </select>
+        </label>
       {/if}
       {#if id === 'jira'}
-        <label
-          ><span>{t('integrations.accounts.site')}</span><input
+        <label>
+          <span>{t('integrations.accounts.site')}</span><input
             class="field mono"
             bind:value={form.site}
             placeholder="atlas.atlassian.net"
             spellcheck="false"
-          /></label
-        >
-        <label
-          ><span>{t('integrations.accounts.email')}</span><input
+          />
+        </label>
+        <label>
+          <span>{t('integrations.accounts.email')}</span><input
             class="field"
             bind:value={form.email}
             placeholder="ada@atlas.dev"
             spellcheck="false"
-          /></label
-        >
-        <label
-          ><span>{t('integrations.accounts.apiToken')}</span><input
+          />
+        </label>
+        <label>
+          <span>{t('integrations.accounts.apiToken')}</span><input
             class="field mono"
             type="password"
             bind:value={form.token}
             autocomplete="off"
-          /></label
-        >
-        <button type="button" class="link" onclick={() => open('https://id.atlassian.com/manage-profile/security/api-tokens')}
-          >{t('integrations.accounts.createAtlassianToken')}</button
-        >
+          />
+        </label>
+        <button type="button" class="link" onclick={() => open('https://id.atlassian.com/manage-profile/security/api-tokens')}>
+          {t('integrations.accounts.createAtlassianToken')}
+        </button>
       {:else if id === 'trello'}
         <label><span>{t('integrations.accounts.apiKey')}</span><input class="field mono" bind:value={form.key} spellcheck="false" /></label>
-        <label
-          ><span>{t('integrations.accounts.token')}</span><input
+        <label>
+          <span>{t('integrations.accounts.token')}</span><input
             class="field mono"
             type="password"
             bind:value={form.token}
             autocomplete="off"
-          /></label
-        >
+          />
+        </label>
         <div class="links">
-          <button type="button" class="link" onclick={() => open('https://trello.com/power-ups/admin')}
-            >{t('integrations.accounts.getApiKey')}</button
-          >
-          <button type="button" class="link" disabled={!form.key.trim()} onclick={() => form && open(trelloTokenPage(form.key))}
-            >{t('integrations.accounts.getTokenForKey')}</button
-          >
+          <button type="button" class="link" onclick={() => open('https://trello.com/power-ups/admin')}>
+            {t('integrations.accounts.getApiKey')}
+          </button>
+          <button type="button" class="link" disabled={!form.key.trim()} onclick={() => form && open(trelloTokenPage(form.key))}>
+            {t('integrations.accounts.getTokenForKey')}
+          </button>
         </div>
       {:else if id === 'linear'}
-        <label
-          ><span>{t('integrations.accounts.apiKey')}</span><input
+        <label>
+          <span>{t('integrations.accounts.apiKey')}</span><input
             class="field mono"
             type="password"
             bind:value={form.token}
             autocomplete="off"
-          /></label
-        >
-        <button type="button" class="link" onclick={() => open('https://linear.app/settings/account/security')}
-          >{t('integrations.accounts.createLinearKey')}</button
-        >
+          />
+        </label>
+        <button type="button" class="link" onclick={() => open('https://linear.app/settings/account/security')}>
+          {t('integrations.accounts.createLinearKey')}
+        </button>
       {:else if id === 'clickup'}
-        <label
-          ><span>{t('integrations.accounts.apiKey')}</span><input
+        <label>
+          <span>{t('integrations.accounts.apiKey')}</span><input
             class="field mono"
             type="password"
             bind:value={form.token}
             placeholder={t('integrations.accounts.clickupKeyHint')}
             autocomplete="off"
-          /></label
-        >
-        <button type="button" class="link" onclick={() => open('https://app.clickup.com/settings/apps')}
-          >{t('integrations.accounts.createClickupKey')}</button
-        >
+          />
+        </label>
+        <button type="button" class="link" onclick={() => open('https://app.clickup.com/settings/apps')}>
+          {t('integrations.accounts.createClickupKey')}
+        </button>
       {:else}
-        <label
-          ><span
-            ><Rich k="integrations.accounts.githubToken"
-              >{#snippet hint()}<em>{t('integrations.accounts.githubTokenHint')}</em>{/snippet}</Rich
-            ></span
-          ><input class="field mono" type="password" bind:value={form.token} placeholder="gh auth login" autocomplete="off" /></label
-        >
-        <button type="button" class="link" onclick={() => open('https://github.com/settings/tokens')}
-          >{t('integrations.accounts.createGithubToken')}</button
-        >
+        <label>
+          <span>
+            <Rich k="integrations.accounts.githubToken">
+              {#snippet hint()}<em>{t('integrations.accounts.githubTokenHint')}</em>{/snippet}
+            </Rich>
+          </span><input class="field mono" type="password" bind:value={form.token} placeholder="gh auth login" autocomplete="off" />
+        </label>
+        <button type="button" class="link" onclick={() => open('https://github.com/settings/tokens')}>
+          {t('integrations.accounts.createGithubToken')}
+        </button>
       {/if}
       {#if refused}<p class="error" role="alert">{refused}</p>{/if}
       <div class="actions">
         <button type="button" class="btn small ghost" onclick={() => (form = null)}>{t('common.cancel')}</button>
-        <button type="submit" class="btn small primary" disabled={checking}
-          >{checking ? t('integrations.accounts.checking') : t('integrations.accounts.connect')}</button
-        >
+        <button type="submit" class="btn small primary" disabled={checking}>
+          {checking ? t('integrations.accounts.checking') : t('integrations.accounts.connect')}
+        </button>
       </div>
     </form>
   {/if}

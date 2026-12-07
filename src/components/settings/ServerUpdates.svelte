@@ -105,11 +105,9 @@
 {#snippet command(text: string)}
   <div class="code">
     <code>{text}</code>
-    <button class="btn ghost" onclick={() => void copy(text)}
-      ><Icon name={copied ? 'check' : 'copy'} size={12} />{copied
-        ? t('servers.problem.version.copied')
-        : t('servers.problem.version.copy')}</button
-    >
+    <button class="btn ghost" onclick={() => void copy(text)}>
+      <Icon name={copied ? 'check' : 'copy'} size={12} />{copied ? t('servers.problem.version.copied') : t('servers.problem.version.copy')}
+    </button>
   </div>
 {/snippet}
 
@@ -121,8 +119,9 @@
       label={t('spaces.update.image', { version: info.available })}
       desc={coolify ? t('spaces.update.coolify') : t('spaces.update.imageDesc')}
     >
-      {#snippet extra()}{#if coolify}<span class="ok" data-testid="server-update-coolify">{t('spaces.update.coolifyDesc')}</span
-          >{:else if info?.command}{@render command(info.command)}{/if}{/snippet}
+      {#snippet extra()}{#if coolify}<span class="ok" data-testid="server-update-coolify">
+            {t('spaces.update.coolifyDesc')}
+          </span>{:else if info?.command}{@render command(info.command)}{/if}{/snippet}
     </Row>
   {:else if info?.phase === 'ready' && info.available}
     <Row
@@ -155,11 +154,9 @@
         {#if failed}<span class="err" role="alert" data-testid="server-update-failed">{failed}</span>{/if}
       {/snippet}
       {#if info.installs && !confirming}
-        <button class="btn primary" disabled={asking} onclick={() => (confirming = true)}
-          ><Icon name="download" size={12} />{asking
-            ? t('servers.problem.version.asking')
-            : t('servers.problem.version.updateServerButton')}</button
-        >
+        <button class="btn primary" disabled={asking} onclick={() => (confirming = true)}>
+          <Icon name="download" size={12} />{asking ? t('servers.problem.version.asking') : t('servers.problem.version.updateServerButton')}
+        </button>
       {/if}
     </Row>
   {:else if info?.phase === 'failed' && info.error}

@@ -91,8 +91,9 @@
       type="submit"
       class="btn primary"
       disabled={busy || !server.trim() || !token.trim() || count !== 24 || noTeamWords || teamCount !== SIX}
-      >{busy ? t('team.recover.working') : t('team.recover.submit')}</button
     >
+      {busy ? t('team.recover.working') : t('team.recover.submit')}
+    </button>
   </div>
 </form>
 

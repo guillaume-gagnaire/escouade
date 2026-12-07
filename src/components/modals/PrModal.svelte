@@ -120,9 +120,9 @@
       <ul class="rlist" aria-label={t('repos.pr.scope', { word })}>
         {#each repos as r (r.repo)}
           <li class="rrow">
-            <Icon name="pr" size={14} /><span class="rn">{repoLabel(r.repo)}</span><span class="rb"
-              >{t('repos.pr.into', { remote: r.remote, base: r.base })}</span
-            ><span class="st">{t('repos.pr.commits', { count: r.commits })}</span>
+            <Icon name="pr" size={14} /><span class="rn">{repoLabel(r.repo)}</span><span class="rb">
+              {t('repos.pr.into', { remote: r.remote, base: r.base })}
+            </span><span class="st">{t('repos.pr.commits', { count: r.commits })}</span>
           </li>
         {/each}
       </ul>
@@ -135,11 +135,11 @@
         </div>
       {/if}
       {#if proposal?.canDraft}
-        <label class="w-tick draft"
-          ><input type="checkbox" bind:checked={draft} /><span class="tick-box" aria-hidden="true"><Icon name="check" size={12} /></span>{t(
+        <label class="w-tick draft">
+          <input type="checkbox" bind:checked={draft} /><span class="tick-box" aria-hidden="true"><Icon name="check" size={12} /></span>{t(
             'prs.modal.draft',
-          )}</label
-        >
+          )}
+        </label>
       {/if}
     </div>
     {#if proposing || proposal?.fallback}
@@ -152,19 +152,19 @@
   {/if}
   {#snippet footer()}
     {#if !failure}
-      <button class="btn regen" disabled={proposing || opening} onclick={propose}
-        ><Icon name="sparkle" size={14} />{t('prs.modal.regenerate')}</button
-      >
+      <button class="btn regen" disabled={proposing || opening} onclick={propose}>
+        <Icon name="sparkle" size={14} />{t('prs.modal.regenerate')}
+      </button>
     {/if}
     <button class="btn" disabled={opening} onclick={close}>{t('common.cancel')}</button>
     {#if !failure}
-      <button class="btn primary" disabled={!proposal || !title.trim() || opening || proposing} onclick={open}
-        ><Icon name="push" size={14} />{opening
+      <button class="btn primary" disabled={!proposal || !title.trim() || opening || proposing} onclick={open}>
+        <Icon name="push" size={14} />{opening
           ? t('prs.modal.opening')
           : multi
             ? t('repos.pr.confirm', { count: repos.length, word })
-            : t('prs.modal.submit')}</button
-      >
+            : t('prs.modal.submit')}
+      </button>
     {/if}
   {/snippet}
 </Modal>

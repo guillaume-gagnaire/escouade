@@ -75,8 +75,10 @@
             class:off={!target.fits[c.zone]}
             data-zone={c.zone}
             style:grid-row={c.row}
-            style:grid-column={c.col}><Icon name={c.icon} size={22} /></span
+            style:grid-column={c.col}
           >
+            <Icon name={c.icon} size={22} />
+          </span>
         {/each}
       </div>
       <div class="hint" style:left="{target.rect.left + target.rect.width / 2}px" style:top="{target.rect.top + target.rect.height - 52}px">

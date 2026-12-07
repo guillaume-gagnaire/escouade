@@ -66,15 +66,15 @@
   <div class="team-docs" data-team-docs={sync}>
     <div class="line" role="status" data-sync={sync}>
       <Icon name={sync === 'offline' ? 'pause' : 'team'} size={13} />
-      <span
-        >{sync === 'offline'
+      <span>
+        {sync === 'offline'
           ? view.pending
             ? t('teamDocs.sync.offlinePending', { count: view.pending })
             : t('teamDocs.sync.offline')
           : sync === 'pending'
             ? t('teamDocs.sync.pending', { count: view.pending })
-            : t('teamDocs.sync.synced')}</span
-      >
+            : t('teamDocs.sync.synced')}
+      </span>
     </div>
     {#each shown as b, i (i)}
       {#if b.kind === 'refused'}
@@ -96,13 +96,15 @@
             <button
               class="btn"
               aria-expanded={open === b.conflict.path}
-              onclick={() => (open = open === b.conflict.path ? null : b.conflict.path)}>{t('teamDocs.conflict.compare')}</button
+              onclick={() => (open = open === b.conflict.path ? null : b.conflict.path)}
             >
+              {t('teamDocs.conflict.compare')}
+            </button>
             <button class="btn" disabled={busy} onclick={() => settle(b.conflict.path, 'mine')}>{t('teamDocs.conflict.mine')}</button>
             <button class="btn" disabled={busy} onclick={() => settle(b.conflict.path, 'theirs')}>{t('teamDocs.conflict.theirs')}</button>
-            <button class="btn" disabled={busy} onclick={() => settle(b.conflict.path, 'agent')}
-              ><Icon name="sparkle" size={13} />{t('teamDocs.conflict.agent')}</button
-            >
+            <button class="btn" disabled={busy} onclick={() => settle(b.conflict.path, 'agent')}>
+              <Icon name="sparkle" size={13} />{t('teamDocs.conflict.agent')}
+            </button>
           {/if}
         </div>
         {#if open === b.conflict.path}
@@ -122,9 +124,9 @@
         <div class="band" role="status" data-lost={b.lost.id}>
           <Icon name="info" size={14} />
           <span class="why" use:tip={{ text, cut: true }}>{text}</span>
-          <button class="btn" disabled={busy} onclick={() => act(teamDocsApi.dismiss(project.id, b.lost.stamp))}
-            >{t('teamDocs.lost.ok')}</button
-          >
+          <button class="btn" disabled={busy} onclick={() => act(teamDocsApi.dismiss(project.id, b.lost.stamp))}>
+            {t('teamDocs.lost.ok')}
+          </button>
         </div>
       {:else if b.kind === 'repoFiles'}
         {@const some = someFiles(b.files)}
@@ -136,9 +138,9 @@
         <div class="band quiet" role="status" data-repo-files={b.files.length}>
           <Icon name="folder" size={14} />
           <span class="why" use:tip={{ text: [text, ...b.files].join('\n'), cut: true }}>{text}</span>
-          <button class="btn" disabled={busy} onclick={() => act(teamDocsApi.removeRepoFiles(project.id))}
-            >{t('teamDocs.repoFiles.remove')}</button
-          >
+          <button class="btn" disabled={busy} onclick={() => act(teamDocsApi.removeRepoFiles(project.id))}>
+            {t('teamDocs.repoFiles.remove')}
+          </button>
         </div>
       {:else if b.kind === 'tooLarge'}
         {@const text = t('teamDocs.tooLarge.text', { count: b.files.length, max: megabytes(b.max), files: b.files.join(', ') })}

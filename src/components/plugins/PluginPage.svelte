@@ -70,9 +70,9 @@
 
 <div class="page">
   <div class="phead">
-    <button class="back" onclick={() => plugins.show({ kind: 'installed' })}
-      ><Icon name="down" size={12} />{t('plugins.page.back')}{#if category}<span> · {t(`plugins.cat.${category}`)}</span>{/if}</button
-    >
+    <button class="back" onclick={() => plugins.show({ kind: 'installed' })}>
+      <Icon name="down" size={12} />{t('plugins.page.back')}{#if category}<span> · {t(`plugins.cat.${category}`)}</span>{/if}
+    </button>
     <div class="top">
       <PluginTile id={plugin.id} name={plugin.name} installed size={64} />
       <div class="who">
@@ -102,28 +102,28 @@
       </div>
       <div class="act">
         {#if plugin.update}
-          <button class="btn primary" onclick={() => plugins.update(plugin)}
-            >{t('plugins.page.updateTo', { version: plugin.update.version })}</button
-          >
-          <small class="upd"
-            >{plugin.verified
+          <button class="btn primary" onclick={() => plugins.update(plugin)}>
+            {t('plugins.page.updateTo', { version: plugin.update.version })}
+          </button>
+          <small class="upd">
+            {plugin.verified
               ? t('plugins.page.installedVerified', { version: plugin.version })
               : t('plugins.page.installedNote', { version: plugin.version })}
             {plugin.update.verified === false
               ? t('plugins.page.updateUnverified', { version: plugin.update.version })
               : plugin.update.verified
                 ? t('plugins.page.updateVerified', { version: plugin.update.version })
-                : t('plugins.page.updateNote', { version: plugin.update.version })}</small
-          >
+                : t('plugins.page.updateNote', { version: plugin.update.version })}
+          </small>
         {:else if plugin.inStore}
-          <button class="btn primary" onclick={() => plugins.fromStore(plugin.id)}
-            >{t('plugins.page.toStore', { version: plugin.inStore.version })}</button
-          >
-          <small class="note"
-            >{plugin.inStore.verified
+          <button class="btn primary" onclick={() => plugins.fromStore(plugin.id)}>
+            {t('plugins.page.toStore', { version: plugin.inStore.version })}
+          </button>
+          <small class="note">
+            {plugin.inStore.verified
               ? t('plugins.page.inStoreVerified', { version: plugin.inStore.version })
-              : t('plugins.page.inStore', { version: plugin.inStore.version })}</small
-          >
+              : t('plugins.page.inStore', { version: plugin.inStore.version })}
+          </small>
         {/if}
       </div>
     </div>
@@ -134,11 +134,11 @@
   </div>
   <div class="tabs" role="tablist" aria-label={t('plugins.page.tabs.label')}>
     {#each TABS as k (k)}
-      <button role="tab" aria-selected={tab === k} class:on={tab === k} onclick={() => plugins.openPlugin(plugin.id, k)}
-        >{t(`plugins.page.tabs.${k}`)}{#if counted(k)}<em>{counted(k)}</em>{/if}{#if k === 'projects'}<em
-            >{onCount} / {app.projects.length}</em
-          >{/if}</button
-      >
+      <button role="tab" aria-selected={tab === k} class:on={tab === k} onclick={() => plugins.openPlugin(plugin.id, k)}>
+        {t(`plugins.page.tabs.${k}`)}{#if counted(k)}<em>{counted(k)}</em>{/if}{#if k === 'projects'}<em>
+            {onCount} / {app.projects.length}
+          </em>{/if}
+      </button>
     {/each}
   </div>
   <div class="pgrid">
@@ -189,33 +189,35 @@
             <div>
               <span class="vn mono">{plugin.update.version}</span><span class="vd">{t('plugins.versions.available')}</span><button
                 class="btn"
-                onclick={() => plugins.update(plugin)}>{t('plugins.updates.update')}</button
+                onclick={() => plugins.update(plugin)}
               >
+                {t('plugins.updates.update')}
+              </button>
             </div>
           {/if}
           <div>
-            <span class="vn mono">{plugin.version || '—'}</span><span class="vd"
-              >{plugin.installedAt ? t('plugins.versions.installed', { date: fDate(Date.parse(plugin.installedAt)) }) : ''}</span
-            ><span class="mono print">{plugin.fingerprint ? shortPrint(plugin.fingerprint) : t('plugins.origin.devPrint')}</span>
+            <span class="vn mono">{plugin.version || '—'}</span><span class="vd">
+              {plugin.installedAt ? t('plugins.versions.installed', { date: fDate(Date.parse(plugin.installedAt)) }) : ''}
+            </span><span class="mono print">{plugin.fingerprint ? shortPrint(plugin.fingerprint) : t('plugins.origin.devPrint')}</span>
           </div>
           {#if plugin.choices.autoUpdated}
             <!-- Made by itself (ESC-700, « Mettre à jour tout seuls »). -->
             <div class="auto" role="status">
-              <span class="vd"
-                >{t('plugins.versions.auto', {
+              <span class="vd">
+                {t('plugins.versions.auto', {
                   date: fDate(Date.parse(plugin.choices.autoUpdated.at)),
                   from: plugin.choices.autoUpdated.from,
-                })}</span
-              >
+                })}
+              </span>
             </div>
           {/if}
         </div>
         {#if !dev}
-          <button class="btn check" disabled={plugins.checking} aria-busy={plugins.checking} onclick={() => plugins.checkUpdates()}
-            >{#if plugins.checking}<i class="spin" aria-hidden="true"></i>{/if}{plugins.checking
+          <button class="btn check" disabled={plugins.checking} aria-busy={plugins.checking} onclick={() => plugins.checkUpdates()}>
+            {#if plugins.checking}<i class="spin" aria-hidden="true"></i>{/if}{plugins.checking
               ? t('plugins.updates.checking')
-              : t('plugins.versions.check')}</button
-          >
+              : t('plugins.versions.check')}
+          </button>
           {#if !plugin.update && !plugins.checking}<span class="hint">{t('plugins.versions.upToDate')}</span>{/if}
           {#if plugins.storeRead}<span class="hint" class:warn={!!plugins.store?.error} role="status">{plugins.storeRead}</span>{/if}
         {/if}
@@ -245,53 +247,61 @@
         <h5>{t('plugins.page.from')}</h5>
         {#if store}
           <div class="chain">
-            <span class="k">{t('plugins.origin.repo')}</span><span class="v mono" use:tip={{ text: store.repository, aria: false }}
-              >{store.repository.replace(/^https:\/\/github\.com\//, '')}</span
-            >
+            <span class="k">{t('plugins.origin.repo')}</span><span class="v mono" use:tip={{ text: store.repository, aria: false }}>
+              {store.repository.replace(/^https:\/\/github\.com\//, '')}
+            </span>
             {#if store.path}
-              <span class="k">{t('plugins.origin.folderLabel')}</span><span class="v mono"
-                ><button
+              <span class="k">{t('plugins.origin.folderLabel')}</span><span class="v mono">
+                <button
                   class="lnk"
                   onclick={() => store && void openOutside(sourceUrl(store))}
-                  use:tip={{ text: t('plugins.origin.folderTip'), aria: false }}>{store.path}</button
-                ></span
-              >
+                  use:tip={{ text: t('plugins.origin.folderTip'), aria: false }}
+                >
+                  {store.path}
+                </button>
+              </span>
             {/if}
-            <span class="k">{t('plugins.origin.tagLabel')}</span><span class="v mono"
-              >{store.tag} → {store.commit.slice(0, 7)} · {t('plugins.origin.archiveSame')}</span
-            >
+            <span class="k">{t('plugins.origin.tagLabel')}</span><span class="v mono">
+              {store.tag} → {store.commit.slice(0, 7)} · {t('plugins.origin.archiveSame')}
+            </span>
             {#if store.seed}<span class="k">{t('plugins.origin.seedLabel')}</span><span class="v">{t('plugins.origin.seed')}</span>{/if}
-            <span class="k">{t('plugins.origin.fingerprint')}</span><span class="v mono" use:tip={{ text: plugin.fingerprint, aria: false }}
-              >{shortPrint(plugin.fingerprint)}</span
+            <span class="k">{t('plugins.origin.fingerprint')}</span><span
+              class="v mono"
+              use:tip={{ text: plugin.fingerprint, aria: false }}
             >
-            <span class="k">{t('plugins.origin.signature')}</span>{#if plugin.verified}<span class="v ok"
-                >{t('plugins.origin.signedHere')}</span
-              >{:else}<span class="v no">{t('plugins.origin.storeUnsigned')}</span>{/if}
+              {shortPrint(plugin.fingerprint)}
+            </span>
+            <span class="k">{t('plugins.origin.signature')}</span>{#if plugin.verified}<span class="v ok">
+                {t('plugins.origin.signedHere')}
+              </span>{:else}<span class="v no">{t('plugins.origin.storeUnsigned')}</span>{/if}
           </div>
         {:else}
           <div class="chain">
             <span class="k">{t(`plugins.origin.${plugin.origin.kind}`)}</span><span
               class="v mono"
-              use:tip={{ text: originOf(plugin.origin), aria: false }}>{originOf(plugin.origin)}</span
+              use:tip={{ text: originOf(plugin.origin), aria: false }}
             >
+              {originOf(plugin.origin)}
+            </span>
             <span class="k">{t('plugins.origin.fingerprint')}</span><span
               class="v mono"
               use:tip={{ text: plugin.fingerprint || t('plugins.origin.devPrint'), aria: false }}
-              >{plugin.fingerprint ? shortPrint(plugin.fingerprint) : t('plugins.origin.devPrint')}</span
             >
+              {plugin.fingerprint ? shortPrint(plugin.fingerprint) : t('plugins.origin.devPrint')}
+            </span>
             <span class="k">{t('plugins.origin.signature')}</span><span class="v no">{t('plugins.origin.unsigned')}</span>
           </div>
         {/if}
       </section>
       {#if !plugin.choices.enabled}<p class="hint">{t('plugins.page.offNote')}</p>{/if}
       <div class="btns">
-        <button class="btn" onclick={() => plugins.setEnabled(plugin.id, !plugin.choices.enabled)}
-          >{plugin.choices.enabled ? t('plugins.page.disable') : t('plugins.page.enable')}</button
-        >
+        <button class="btn" onclick={() => plugins.setEnabled(plugin.id, !plugin.choices.enabled)}>
+          {plugin.choices.enabled ? t('plugins.page.disable') : t('plugins.page.enable')}
+        </button>
         {#if plugin.origin.kind !== 'workspace'}<button class="btn" onclick={uninstall}>{t('plugins.page.uninstall')}</button>{/if}
-        {#if store || plugin.inStore}<button class="btn report" onclick={() => void openOutside(storePage)}
-            >{t('plugins.store.report')}</button
-          >{/if}
+        {#if store || plugin.inStore}<button class="btn report" onclick={() => void openOutside(storePage)}>
+            {t('plugins.store.report')}
+          </button>{/if}
       </div>
     </aside>
   </div>

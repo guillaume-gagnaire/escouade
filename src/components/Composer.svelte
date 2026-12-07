@@ -770,8 +770,10 @@
           class="icon-btn attach"
           use:tip={t('composer.attach.title')}
           aria-label={t('composer.attach.label')}
-          onclick={() => fileInput?.click()}><Icon name="clip" size={14} /></button
+          onclick={() => fileInput?.click()}
         >
+          <Icon name="clip" size={14} />
+        </button>
         <MicButton target={dictated} panel={false} />
         <ConversationButton {agent} />
         <span class="c-sep" aria-hidden="true"></span>
@@ -782,9 +784,11 @@
             onclick={stop}
             use:tip={t('composer.bar.interrupt', { key: keyLabel('Esc') })}
             aria-label={t('composer.bar.stop')}
-            ><Icon name="stop" size={14} />{#if !narrow}{t('composer.bar.stop')}{#if !tight}<kbd aria-hidden="true">{keyLabel('Esc')}</kbd
-                >{/if}{/if}</button
           >
+            <Icon name="stop" size={14} />{#if !narrow}{t('composer.bar.stop')}{#if !tight}<kbd aria-hidden="true">
+                  {keyLabel('Esc')}
+                </kbd>{/if}{/if}
+          </button>
         {/if}
         <button
           class="btn primary send"

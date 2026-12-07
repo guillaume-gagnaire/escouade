@@ -272,10 +272,10 @@
   {#if asksTrust}
     <div class="band trust" role="status">
       <Icon name="shield" size={14} />
-      <span class="grow"
-        ><b>{t('conv.terminal.trust.title', { engine })}</b>
-        {trustText}</span
-      >
+      <span class="grow">
+        <b>{t('conv.terminal.trust.title', { engine })}</b>
+        {trustText}
+      </span>
     </div>
   {:else if engineId === 'cursor'}
     <!-- What its transcript tells, and what it does not: the band says it until the view goes. -->

@@ -96,9 +96,9 @@
       <button class="btn primary" onclick={close}>{t('common.close')}</button>
     {:else}
       <button class="btn" onclick={close}>{t('common.later')}</button>
-      <button class="btn primary" disabled={!!unsaved || restarting} onclick={restart}
-        >{restarting ? t('shell.update.restarting') : t('shell.update.restartNow')}</button
-      >
+      <button class="btn primary" disabled={!!unsaved || restarting} onclick={restart}>
+        {restarting ? t('shell.update.restarting') : t('shell.update.restartNow')}
+      </button>
     {/if}
   {/snippet}
 </Modal>

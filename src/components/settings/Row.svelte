@@ -43,9 +43,9 @@
 
 <div class="sr" class:wide class:locked={!!lock}>
   <div class="lab">
-    <b class="l"
-      >{label}{#if hint}&nbsp;<span class="h">{hint}</span>{/if}</b
-    >
+    <b class="l">
+      {label}{#if hint}&nbsp;<span class="h">{hint}</span>{/if}
+    </b>
     {#if desc}<span class="d" id={descId}>{desc}</span>{/if}
     {#if extra}{@render extra()}{/if}
     {#if error}<p class="bad" id={errorId}>{error}</p>{/if}

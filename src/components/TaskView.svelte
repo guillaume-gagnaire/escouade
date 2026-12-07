@@ -206,9 +206,9 @@
         <span class="st {row.status}" data-task-state><i aria-hidden="true"></i>{statusLabel(row.status)}</span>
       {/if}
       {#if stoppable}
-        <button class="btn stop" data-task-stop disabled={stopping} use:tip={t('bgtasks.stopHint')} onclick={stop}
-          ><Icon name="stop" size={14} />{t('bgtasks.stop')}</button
-        >
+        <button class="btn stop" data-task-stop disabled={stopping} use:tip={t('bgtasks.stopHint')} onclick={stop}>
+          <Icon name="stop" size={14} />{t('bgtasks.stop')}
+        </button>
       {:else if running && inTerminal}
         <span class="where">{t('bgtasks.stopInTerminal')}</span>
       {/if}
@@ -265,9 +265,9 @@
             <div class="k">{t('bgtasks.command')}</div>
             <div class="cmd mono" class:folded={longCommand && !commandOpen} data-task-command>{command}</div>
             {#if longCommand}
-              <button class="more" aria-expanded={commandOpen} onclick={() => (commandOpen = !commandOpen)}
-                >{commandOpen ? t('bgtasks.commandLess') : t('bgtasks.commandMore')}</button
-              >
+              <button class="more" aria-expanded={commandOpen} onclick={() => (commandOpen = !commandOpen)}>
+                {commandOpen ? t('bgtasks.commandLess') : t('bgtasks.commandMore')}
+              </button>
             {/if}
           </div>
         {:else if description}
@@ -293,9 +293,9 @@
             {#if got.source === 'file'}<span class="meta" data-task-source="file">{t('bgtasks.fromFile')}</span>{/if}
           {/if}
           {#if readError}
-            <span class="meta err" data-task-read-error
-              >{t('bgtasks.readError', { error: readError })}{running ? ` ${t('bgtasks.readRetry')}` : ''}</span
-            >
+            <span class="meta err" data-task-read-error>
+              {t('bgtasks.readError', { error: readError })}{running ? ` ${t('bgtasks.readRetry')}` : ''}
+            </span>
           {/if}
         </div>
         {#if followed}

@@ -25,8 +25,10 @@
       lang={o.lang}
       disabled={o.disabled}
       use:tip={o.title}
-      onclick={() => (value = o.value)}>{o.label}</button
+      onclick={() => (value = o.value)}
     >
+      {o.label}
+    </button>
   {/each}
 </div>
 

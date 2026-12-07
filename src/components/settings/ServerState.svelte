@@ -115,12 +115,12 @@
 <Group title={t('spaces.logs.title', { name })} note={t('spaces.logs.note', { count })} data-testid="server-logs">
   {#snippet action()}
     <div class="acts">
-      <button class="btn ghost" disabled={reading} onclick={() => void loadLogs()}
-        ><Icon name="refresh" size={12} />{t('spaces.logs.refresh')}</button
-      >
-      <button class="btn ghost" disabled={!logs?.lines.length} onclick={() => void copy()}
-        ><Icon name={copied ? 'check' : 'copy'} size={12} />{copied ? t('spaces.logs.copied') : t('spaces.logs.copy')}</button
-      >
+      <button class="btn ghost" disabled={reading} onclick={() => void loadLogs()}>
+        <Icon name="refresh" size={12} />{t('spaces.logs.refresh')}
+      </button>
+      <button class="btn ghost" disabled={!logs?.lines.length} onclick={() => void copy()}>
+        <Icon name={copied ? 'check' : 'copy'} size={12} />{copied ? t('spaces.logs.copied') : t('spaces.logs.copy')}
+      </button>
     </div>
   {/snippet}
   {#if logsFailed}

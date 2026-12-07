@@ -223,9 +223,9 @@
           <span class="what">{a.text}</span>
           {#if outcomeWord(a)}<span class="state">{outcomeWord(a)}</span>{/if}
           {#if a.undoable}
-            <button class="link" onclick={() => overseer.undo(a.id)}
-              >{a.tool === 'add_directive' ? t('overseer.screen.remove') : t('overseer.panel.undo')}</button
-            >
+            <button class="link" onclick={() => overseer.undo(a.id)}>
+              {a.tool === 'add_directive' ? t('overseer.screen.remove') : t('overseer.panel.undo')}
+            </button>
           {/if}
           {#if a.why}<p class="why">{a.why}</p>{/if}
         </li>
@@ -254,9 +254,9 @@
 
   <section class="glass" class:dim={talking}>
     <header class="top right">
-      <button class="chip" aria-expanded={showDirectives} onclick={() => (showDirectives = !showDirectives)} data-directives-chip
-        >{t('overseer.panel.directives', { n: view.directives.length })}</button
-      >
+      <button class="chip" aria-expanded={showDirectives} onclick={() => (showDirectives = !showDirectives)} data-directives-chip>
+        {t('overseer.panel.directives', { n: view.directives.length })}
+      </button>
       <span class="quit"><kbd>{keyLabel('Esc')}</kbd> {t('overseer.screen.quit')}</span>
       <button class="icon-btn" aria-label={t('overseer.panel.close')} onclick={() => (overseer.open = false)}>
         <Icon name="close" size={14} />
@@ -273,8 +273,10 @@
           onclick={() => {
             overseer.open = false;
             app.modal = { kind: 'settings', page: 'overseer' };
-          }}>{t('overseer.panel.settings')}</button
+          }}
         >
+          {t('overseer.panel.settings')}
+        </button>
       </div>
     {:else}
       <div class="thread" bind:this={list} data-overseer-thread>
@@ -286,13 +288,13 @@
           {#if l.kind === 'user'}
             <div class="msg user" data-user-message>
               <p>{l.text}</p>
-              <span class="meta"
-                ><Icon name={l.said ? 'mic' : 'edit'} size={11} />{l.car
+              <span class="meta">
+                <Icon name={l.said ? 'mic' : 'edit'} size={11} />{l.car
                   ? t('overseer.panel.car')
                   : l.said
                     ? t('overseer.panel.said')
-                    : t('overseer.panel.typed')}{l.ts ? ` · ${fTime(l.ts)}` : ''}</span
-              >
+                    : t('overseer.panel.typed')}{l.ts ? ` · ${fTime(l.ts)}` : ''}
+              </span>
             </div>
           {:else if l.kind === 'news' && l.news}
             {@const n = l.news}
@@ -324,9 +326,10 @@
           </div>
         {/if}
         {#if voice.phase === 'speaking'}
-          <span class="who speaking" data-he-speaks
-            >{t('overseer.screen.he')} · <Icon name="wave" size={11} /> {t('overseer.screen.heSpeaking')}</span
-          >
+          <span class="who speaking" data-he-speaks>
+            {t('overseer.screen.he')} · <Icon name="wave" size={11} />
+            {t('overseer.screen.heSpeaking')}
+          </span>
         {:else if working}
           <p class="working">{t('overseer.panel.working')}</p>
         {/if}
@@ -400,8 +403,10 @@
               onclick={() => {
                 overseer.open = false;
                 app.openPlugins();
-              }}>{t('overseer.screen.noVoiceOpen')}</button
+              }}
             >
+              {t('overseer.screen.noVoiceOpen')}
+            </button>
           </p>
         {:else if voice.phase === 'offer' && voice.offer}
           <p class="note" data-voice-offer>

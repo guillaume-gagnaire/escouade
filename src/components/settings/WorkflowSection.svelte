@@ -235,8 +235,10 @@
           role="radio"
           aria-checked={draft.workflowsEnabled === on}
           class:on={draft.workflowsEnabled === on}
-          onclick={() => (draft.workflowsEnabled = on)}>{t(on ? 'workflowSettings.on' : 'workflowSettings.off')}</button
+          onclick={() => (draft.workflowsEnabled = on)}
         >
+          {t(on ? 'workflowSettings.on' : 'workflowSettings.off')}
+        </button>
       {/each}
     </div>
   </Row>
@@ -249,11 +251,11 @@
   {:else}
     <Row label={readLabel}>
       {#snippet extra()}
-        <span class="more"
-          ><Rich k="workflowSettings.readDesc"
-            >{#snippet prompt()}<span class="mono">PROMPT.md</span>{/snippet}{#snippet at()}<span class="mono">@</span>{/snippet}</Rich
-          ></span
-        >
+        <span class="more">
+          <Rich k="workflowSettings.readDesc">
+            {#snippet prompt()}<span class="mono">PROMPT.md</span>{/snippet}{#snippet at()}<span class="mono">@</span>{/snippet}
+          </Rich>
+        </span>
         {#each shownScan?.unreadable ?? [] as u (u.path)}
           <span class="bad">{t('workflowSettings.unreadable', { path: u.path, why: u.why })}</span>
         {/each}
@@ -264,35 +266,35 @@
         {:else if sources.length}
           <span class="wf-src">
             {#each sources as s (s.path + s.included)}
-              <span class="gate"
-                >{s.path}{#if s.count > 1 || s.included}&nbsp;<span class="n"
-                    >{s.included ? t('workflowSettings.included', { count: s.count }) : s.count}</span
-                  >{/if}</span
-              >
+              <span class="gate">
+                {s.path}{#if s.count > 1 || s.included}&nbsp;<span class="n">
+                    {s.included ? t('workflowSettings.included', { count: s.count }) : s.count}
+                  </span>{/if}
+              </span>
             {/each}
           </span>
         {/if}
       {/snippet}
-      <button class="btn" disabled={reading} onclick={() => load(project.id, true)}
-        ><Icon name="restart" size={14} />{t('workflowSettings.reread')}</button
-      >
+      <button class="btn" disabled={reading} onclick={() => load(project.id, true)}>
+        <Icon name="restart" size={14} />{t('workflowSettings.reread')}
+      </button>
     </Row>
     <Row label={t('workflowSettings.refine')} desc={t('workflowSettings.refineDesc')}>
       {#snippet extra()}
         {#if plan}
           <span class="more wf-plan" data-testid="refine-plan">
             <span>{t('workflowSettings.refineWho', { model: plan.model, account: plan.account })}</span>
-            <span
-              >{plan.cost === null
+            <span>
+              {plan.cost === null
                 ? t('workflowSettings.refineCostUnknown', { tokens: fTok(plan.inputTokens) })
-                : t('workflowSettings.refineCost', { tokens: fTok(plan.inputTokens), cost: fUsd(plan.cost) })}</span
-            >
-            <span
-              >{t('workflowSettings.refineWeighs', {
+                : t('workflowSettings.refineCost', { tokens: fTok(plan.inputTokens), cost: fUsd(plan.cost) })}
+            </span>
+            <span>
+              {t('workflowSettings.refineWeighs', {
                 workflows: t('workflowSettings.refineWf', { count: plan.workflows }),
                 files: t('workflowSettings.refineFiles', { count: plan.files }),
-              })}</span
-            >
+              })}
+            </span>
             {#if plan.private}<span>{t('workflowSettings.refinePrivate')}</span>{/if}
             <span class="wf-plan-acts">
               <button class="btn primary small" disabled={asking} onclick={refine}>{t('workflowSettings.refineRun')}</button>
@@ -304,14 +306,14 @@
         {#if planFailed}<span class="bad">{t('workflowSettings.refineFailed', { error: planFailed })}</span>{/if}
         {#if refineMsg}<span class={refineBad ? 'bad' : 'more'}>{refineMsg}</span>{/if}
         {#if rejected.length}
-          <span class="more wf-plan"
-            ><span>{t('workflowSettings.refineRejected')}</span>{#each rejected as r (r)}<span class="bad">{r}</span>{/each}</span
-          >
+          <span class="more wf-plan">
+            <span>{t('workflowSettings.refineRejected')}</span>{#each rejected as r (r)}<span class="bad">{r}</span>{/each}
+          </span>
         {/if}
       {/snippet}
-      <button class="btn" disabled={reading || asking} onclick={offerRefine}
-        ><Icon name="sparkle" size={14} />{t('workflowSettings.refineButton')}</button
-      >
+      <button class="btn" disabled={reading || asking} onclick={offerRefine}>
+        <Icon name="sparkle" size={14} />{t('workflowSettings.refineButton')}
+      </button>
     </Row>
     <Row label={t('workflowSettings.auto')} desc={t('workflowSettings.autoDesc')}>
       <Switch label={t('workflowSettings.auto')} bind:on={draft.workflowsAutoRead} />
@@ -323,12 +325,12 @@
         {@const off = dismissed(w)}
         {#if off}
           <div class="rrow idle">
-            <Icon name="flow" size={14} /><span class="rn plain">{workflowName(w)}</span><span class="rb plain"
-              >{t('workflowSettings.steps', { count: w.steps.length })}</span
-            ><span class="st"
-              >{t('workflowSettings.stateDismissed')} ·
-              <button class="link" onclick={() => setDismissed(w, false)}>{t('workflowSettings.restore')}</button></span
-            >
+            <Icon name="flow" size={14} /><span class="rn plain">{workflowName(w)}</span><span class="rb plain">
+              {t('workflowSettings.steps', { count: w.steps.length })}
+            </span><span class="st">
+              {t('workflowSettings.stateDismissed')} ·
+              <button class="link" onclick={() => setDismissed(w, false)}>{t('workflowSettings.restore')}</button>
+            </span>
           </div>
         {:else}
           <button
@@ -337,22 +339,22 @@
             aria-label={t('workflowSettings.choose', { name: workflowName(w) })}
             onclick={() => (chosen = w.id)}
           >
-            <Icon name="flow" size={14} /><span class="rn plain">{workflowName(w)}</span><span class="rb plain"
-              >{[
+            <Icon name="flow" size={14} /><span class="rn plain">{workflowName(w)}</span><span class="rb plain">
+              {[
                 t('workflowSettings.steps', { count: stepRows(w, fixOf(draft.workflowFixes, w)).length }),
                 t('workflowSettings.doors', { count: w.doors.length }),
                 t('workflowSettings.agents', { count: agentsOf(w) }),
                 ...(fileOf(w) ? [fileOf(w)!.inRepo ? t('workflowSettings.placeRepo') : t('workflowSettings.placeLocal')] : []),
-              ].join(' · ')}</span
-            ><span class="st" use:tip={fileOf(w)?.updated ?? ''}
-              >{fileOf(w)?.updated
+              ].join(' · ')}
+            </span><span class="st" use:tip={fileOf(w)?.updated ?? ''}>
+              {fileOf(w)?.updated
                 ? t('workflowSettings.stateUpdated')
                 : fileOf(w) && !fileOf(w)!.local
                   ? t('workflowSettings.stateTeam')
                   : fixOf(draft.workflowFixes, w)
                     ? t('workflowSettings.stateFixed')
-                    : t('workflowSettings.stateRead')}</span
-            >
+                    : t('workflowSettings.stateRead')}
+            </span>
           </button>
           {#if fileOf(w) && !fileOf(w)!.local}
             <p class="team">
@@ -364,16 +366,16 @@
       {/each}
       {#if hasTickets}
         <div class="rrow">
-          <Icon name="kanban" size={14} /><span class="rn plain">{t('workflowSettings.tickets')}</span><span class="rb plain"
-            >{t('workflowSettings.ticketsSteps')}</span
-          ><span class="st">{t('workflowSettings.stateEscouade')}</span>
+          <Icon name="kanban" size={14} /><span class="rn plain">{t('workflowSettings.tickets')}</span><span class="rb plain">
+            {t('workflowSettings.ticketsSteps')}
+          </span><span class="st">{t('workflowSettings.stateEscouade')}</span>
         </div>
       {/if}
       {#each shownScan?.alone ?? [] as a (a.repo + a.harness + a.command)}
         <div class="rrow idle">
-          <Icon name="circle" size={14} /><span class="rn">{a.repo ? `${a.repo} · ${a.command}` : a.command}</span><span class="rb plain"
-            >{t('workflowSettings.alone')}</span
-          ><span class="st">{t('workflowSettings.stateDismissed')}</span>
+          <Icon name="circle" size={14} /><span class="rn">{a.repo ? `${a.repo} · ${a.command}` : a.command}</span><span class="rb plain">
+            {t('workflowSettings.alone')}
+          </span><span class="st">{t('workflowSettings.stateDismissed')}</span>
         </div>
       {/each}
     </div>
@@ -384,17 +386,17 @@
       <div class="rlist">
         {#each shownScan.removed as r (r.id)}
           <div class="rrow idle" data-testid="wf-removed">
-            <Icon name="trash" size={14} /><span class="rn plain">{r.name || r.id}</span><span class="rb plain"
-              >{t(r.changed ? 'workflowSettings.removedChanged' : 'workflowSettings.removedKept')}</span
-            ><span class="st"
-              >{#if r.changed}<button class="link" disabled={reading} onclick={() => setRemoved(r.id, r.name || r.id, true)}
-                  >{t('workflowSettings.keepRemoved')}</button
-                >
+            <Icon name="trash" size={14} /><span class="rn plain">{r.name || r.id}</span><span class="rb plain">
+              {t(r.changed ? 'workflowSettings.removedChanged' : 'workflowSettings.removedKept')}
+            </span><span class="st">
+              {#if r.changed}<button class="link" disabled={reading} onclick={() => setRemoved(r.id, r.name || r.id, true)}>
+                  {t('workflowSettings.keepRemoved')}
+                </button>
                 ·
-              {/if}<button class="link" disabled={reading} onclick={() => setRemoved(r.id, r.name || r.id, false)}
-                >{t(r.changed ? 'workflowSettings.takeBack' : 'workflowSettings.restore')}</button
-              ></span
-            >
+              {/if}<button class="link" disabled={reading} onclick={() => setRemoved(r.id, r.name || r.id, false)}>
+                {t(r.changed ? 'workflowSettings.takeBack' : 'workflowSettings.restore')}
+              </button>
+            </span>
           </div>
         {/each}
       </div>
@@ -427,8 +429,10 @@
                 dragged = i;
                 e.dataTransfer?.setData('text/plain', String(i));
               }}
-              ondragend={() => (dragged = null)}>{n}</span
+              ondragend={() => (dragged = null)}
             >
+              {n}
+            </span>
             <input
               class="inp field step-name"
               value={r.name}
@@ -478,14 +482,18 @@
                   aria-label={t('workflowSettings.merge', { n })}
                   use:tip={t('workflowSettings.merge', { n })}
                   disabled={i === rows.length - 1}
-                  onclick={() => setRows(merge(rows, i))}><Icon name="merge" size={14} /></button
+                  onclick={() => setRows(merge(rows, i))}
                 >
+                  <Icon name="merge" size={14} />
+                </button>
                 <button
                   class="icon-btn"
                   aria-label={t('workflowSettings.remove', { n })}
                   use:tip={t('workflowSettings.remove', { n })}
-                  onclick={() => removeAt(i)}><Icon name="trash" size={14} /></button
+                  onclick={() => removeAt(i)}
                 >
+                  <Icon name="trash" size={14} />
+                </button>
               {/if}
             </span>
           </div>
@@ -502,17 +510,19 @@
             class="link dismiss"
             disabled={reading}
             use:tip={t('workflowSettings.deleteTip')}
-            onclick={() => current && setRemoved(current.id, workflowName(current), true)}>{t('workflowSettings.delete')}</button
+            onclick={() => current && setRemoved(current.id, workflowName(current), true)}
           >
+            {t('workflowSettings.delete')}
+          </button>
         </span>
       </div>
     {/if}
 
     <Row label={t('workflowSettings.where')}>
       {#snippet extra()}
-        <span class="more"
-          ><Rich k="workflowSettings.whereDesc">{#snippet dir()}<span class="mono">.escouade/workflows/</span>{/snippet}</Rich></span
-        >
+        <span class="more">
+          <Rich k="workflowSettings.whereDesc">{#snippet dir()}<span class="mono">.escouade/workflows/</span>{/snippet}</Rich>
+        </span>
       {/snippet}
       <div class="segmented" role="radiogroup" aria-label={t('workflowSettings.where')}>
         {#each [true, false] as inRepo (inRepo)}
@@ -520,8 +530,10 @@
             role="radio"
             aria-checked={draft.workflowsInRepo === inRepo}
             class:on={draft.workflowsInRepo === inRepo}
-            onclick={() => (draft.workflowsInRepo = inRepo)}>{t(inRepo ? 'workflowSettings.repo' : 'workflowSettings.machine')}</button
+            onclick={() => (draft.workflowsInRepo = inRepo)}
           >
+            {t(inRepo ? 'workflowSettings.repo' : 'workflowSettings.machine')}
+          </button>
         {/each}
       </div>
     </Row>

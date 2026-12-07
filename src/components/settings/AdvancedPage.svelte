@@ -154,9 +154,9 @@
     errorId="extraCa-error"
     row="extraCaFile"
   >
-    {#snippet extra()}{#if caCount !== null}<span class="more" data-testid="extra-ca-count"
-          >{t('settings.network.extraCaCount', { count: caCount })}</span
-        >{/if}{/snippet}
+    {#snippet extra()}{#if caCount !== null}<span class="more" data-testid="extra-ca-count">
+          {t('settings.network.extraCaCount', { count: caCount })}
+        </span>{/if}{/snippet}
     <div class="ca">
       <input
         class="field mono input"
@@ -214,9 +214,9 @@
     {#snippet extra()}<span class="more mono data">{dataDir ? tildify(dataDir) : '~/.escouade'}</span>{/snippet}
     <!-- On a server, the data folder is the server's: nothing to open on this computer (ESC-538). -->
     {#if dataDir && !connection.server}
-      <button class="btn" onclick={() => openPath(dataDir!).catch((e) => app.toast(String(e), 'error'))}
-        ><Icon name="folder" size={14} />{t('nav.titleBar.menu.openFolder')}</button
-      >
+      <button class="btn" onclick={() => openPath(dataDir!).catch((e) => app.toast(String(e), 'error'))}>
+        <Icon name="folder" size={14} />{t('nav.titleBar.menu.openFolder')}
+      </button>
     {/if}
   </Row>
   {#if inboxWeight !== null}

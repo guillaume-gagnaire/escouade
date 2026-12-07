@@ -22,19 +22,21 @@
     <p>{t('browser.tunnel.lead', { port: n.port })}</p>
     <code class="mono" data-testid="browser-tunnel-line">{n.line}</code>
     <div class="acts">
-      <button class="btn" onclick={() => copy(n.line)}
-        ><Icon name="copy" size={13} />{copied ? t('browser.tunnel.copied') : t('browser.tunnel.copy')}</button
-      >
+      <button class="btn" onclick={() => copy(n.line)}>
+        <Icon name="copy" size={13} />{copied ? t('browser.tunnel.copied') : t('browser.tunnel.copy')}
+      </button>
       <button
         class="btn primary"
         onclick={() =>
           void poste()
             .openUrl(n.address)
-            .catch(() => {})}><Icon name="ext" size={13} />{t('browser.tunnel.open', { port: n.port })}</button
+            .catch(() => {})}
       >
-      <button class="btn ghost" aria-label={t('common.close')} onclick={() => (tunnel.notice = null)}
-        ><Icon name="close" size={13} /></button
-      >
+        <Icon name="ext" size={13} />{t('browser.tunnel.open', { port: n.port })}
+      </button>
+      <button class="btn ghost" aria-label={t('common.close')} onclick={() => (tunnel.notice = null)}>
+        <Icon name="close" size={13} />
+      </button>
     </div>
   </div>
 {/if}

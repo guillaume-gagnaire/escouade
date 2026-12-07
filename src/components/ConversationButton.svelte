@@ -56,9 +56,9 @@
             <button class="btn primary" onclick={() => conversation.download()}>{t('voice.conversation.download')}</button>
           </div>
         {:else if phase === 'downloading' && progress}
-          <span class="muted small"
-            >{t('voice.conversation.downloading', { name: progress.id, done: fBytes(progress.done), total: fBytes(progress.total) })}</span
-          >
+          <span class="muted small">
+            {t('voice.conversation.downloading', { name: progress.id, done: fBytes(progress.done), total: fBytes(progress.total) })}
+          </span>
           <div class="meter" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow={Math.round(pct)}>
             <div class="fill" style:transform="scaleX({pct / 100})"></div>
           </div>

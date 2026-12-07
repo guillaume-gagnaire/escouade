@@ -21,11 +21,13 @@
     <ul aria-label={t('board.report.title')}>
       {#each report.criteria as c, i (i)}
         <li class:ok={c.ok}>
-          <span class="mark" role="img" aria-label={c.ok ? t('board.report.met') : t('board.report.unmet')}
-            ><Icon name={c.ok ? 'check-c' : 'circle'} size={14} /></span
-          ><span class="text">{criteria[c.n - 1]?.text ?? t('board.report.criterion', { n: c.n })}</span>{#if c.note}<span class="note"
-              >{c.note}</span
-            >{/if}
+          <span class="mark" role="img" aria-label={c.ok ? t('board.report.met') : t('board.report.unmet')}>
+            <Icon name={c.ok ? 'check-c' : 'circle'} size={14} />
+          </span><span class="text">{criteria[c.n - 1]?.text ?? t('board.report.criterion', { n: c.n })}</span>{#if c.note}<span
+              class="note"
+            >
+              {c.note}
+            </span>{/if}
         </li>
       {/each}
     </ul>
@@ -47,8 +49,9 @@
       {/each}
       {#each report.recipe.processes as p, i (i)}
         <li>
-          <span class="mono name">{p.name || t('board.report.process', { n: i + 1 })}</span><span class="mono cmd">{p.command}</span
-          >{#if p.url}<span class="mono url">{p.url}</span>{/if}
+          <span class="mono name">{p.name || t('board.report.process', { n: i + 1 })}</span><span class="mono cmd">
+            {p.command}
+          </span>{#if p.url}<span class="mono url">{p.url}</span>{/if}
         </li>
       {/each}
     </ul>

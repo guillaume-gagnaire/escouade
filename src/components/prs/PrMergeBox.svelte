@@ -105,21 +105,21 @@
     <ul class="rows">
       {#each rows as r (r.key)}
         <li class="mr" data-row={r.key} data-tone={r.tone}>
-          <span class="ic {r.tone}" aria-hidden="true"
-            >{#if r.tone === 'wait'}<span class="spin"></span>{:else}<Icon
+          <span class="ic {r.tone}" aria-hidden="true">
+            {#if r.tone === 'wait'}<span class="spin"></span>{:else}<Icon
                 name={r.tone === 'ok' ? 'check' : r.tone === 'ko' ? 'close' : 'info'}
                 size={12}
-              />{/if}</span
-          >
+              />{/if}
+          </span>
           <span class="tx">
             <b>{r.title}</b>
             {#if r.sub}<small>{r.sub}</small>{/if}
             {#if r.elsewhere}<small class="else">{r.elsewhere}</small>{/if}
           </span>
           {#if r.action && r.label}
-            <button class="btn small" class:ko={r.tone === 'ko'} disabled={busy !== null} onclick={() => onAction(r.action!, r.key)}
-              >{#if busy === r.key}<span class="spinner" aria-hidden="true"></span>{/if}{r.label}</button
-            >
+            <button class="btn small" class:ko={r.tone === 'ko'} disabled={busy !== null} onclick={() => onAction(r.action!, r.key)}>
+              {#if busy === r.key}<span class="spinner" aria-hidden="true"></span>{/if}{r.label}
+            </button>
           {/if}
         </li>
       {/each}
@@ -127,12 +127,12 @@
 
     {#if autoOn}
       <div class="auto" role="status">
-        <Icon name="clock" size={13} /><span
-          >{t('prs.page.control.box.autoMergeOn', {
+        <Icon name="clock" size={13} /><span>
+          {t('prs.page.control.box.autoMergeOn', {
             method: methodName(c?.autoMerge ?? chosen ?? 'squash'),
             host,
-          })}</span
-        >
+          })}
+        </span>
         {#if w?.cancelAutoMerge}
           <button class="btn small" disabled={busy !== null} onclick={onCancelAutoMerge}>{t('prs.page.control.box.autoMergeOff')}</button>
         {/if}
@@ -160,19 +160,21 @@
     {:else if chosen}
       <div class="mf">
         <span class="split">
-          <button class="btn go" class:primary={ready} disabled={!ready || busy !== null} onclick={() => (confirming = true)}
-            >{#if busy === 'merge'}<span class="spinner" aria-hidden="true"></span>{:else}<Icon name="merge" size={13} />{/if}{methodName(
+          <button class="btn go" class:primary={ready} disabled={!ready || busy !== null} onclick={() => (confirming = true)}>
+            {#if busy === 'merge'}<span class="spinner" aria-hidden="true"></span>{:else}<Icon name="merge" size={13} />{/if}{methodName(
               chosen,
-            )}</button
-          ><button
+            )}
+          </button><button
             class="btn icon"
             class:primary={ready}
             aria-label={t('prs.page.control.box.chooseMethod')}
             aria-expanded={menu}
             aria-haspopup="menu"
             disabled={busy !== null}
-            onclick={() => (menu = !menu)}><Icon name="down" size={12} /></button
+            onclick={() => (menu = !menu)}
           >
+            <Icon name="down" size={12} />
+          </button>
         </span>
         {#if menu}
           <div class="menu" role="menu" aria-label={t('prs.page.control.box.method')}>
@@ -187,37 +189,37 @@
                 }}
               >
                 <span class="radio" class:on={m === chosen}></span>
-                <span
-                  ><b>{methodName(m)}</b>{#if i === 0 && read?.preferred === m}<em> · {t('prs.page.control.box.preferred')}</em>{/if}<small
-                    >{methodSub(m)}</small
-                  ></span
-                >
+                <span>
+                  <b>{methodName(m)}</b>{#if i === 0 && read?.preferred === m}<em> · {t('prs.page.control.box.preferred')}</em>{/if}<small>
+                    {methodSub(m)}
+                  </small>
+                </span>
               </button>
             {/each}
           </div>
         {/if}
         {#if canDeleteBranch && !c?.deletesBranch}
-          <label class="opt"
-            ><input type="checkbox" bind:checked={deleteBranch} />{t('prs.page.control.box.deleteBranch', { branch: pr.head })}</label
-          >
+          <label class="opt">
+            <input type="checkbox" bind:checked={deleteBranch} />{t('prs.page.control.box.deleteBranch', { branch: pr.head })}
+          </label>
         {:else if c?.deletesBranch}
           <p class="muted">{t('prs.page.control.box.deleteBranchAuto', { host })}</p>
         {:else if pr.fork}
           <p class="muted">{t('prs.page.control.box.deleteBranchFork')}</p>
         {/if}
         {#if holder}
-          <label class="opt"
-            ><input type="checkbox" bind:checked={deleteWorktree} />{t('prs.page.control.box.deleteWorktree', { agent: holder })}</label
-          >
+          <label class="opt">
+            <input type="checkbox" bind:checked={deleteWorktree} />{t('prs.page.control.box.deleteWorktree', { agent: holder })}
+          </label>
         {/if}
         {#if ticketKey}<p class="muted">{t('prs.page.control.box.ticketDone', { key: ticketKey })}</p>{/if}
         {#if !ready && !autoOn && onlyWaiting(rows)}
           {#if read?.options.autoMerge}
-            <button class="btn small auto-on" disabled={busy !== null} onclick={() => chosen && onAutoMerge(chosen)}
-              >{#if busy === 'autoMerge'}<span class="spinner" aria-hidden="true"></span>{:else}<Icon name="clock" size={12} />{/if}{t(
+            <button class="btn small auto-on" disabled={busy !== null} onclick={() => chosen && onAutoMerge(chosen)}>
+              {#if busy === 'autoMerge'}<span class="spinner" aria-hidden="true"></span>{:else}<Icon name="clock" size={12} />{/if}{t(
                 'prs.page.control.box.autoMerge',
-              )}</button
-            >
+              )}
+            </button>
           {:else}
             <p class="muted">{t('prs.page.control.box.noAutoMerge', { host })}</p>
           {/if}

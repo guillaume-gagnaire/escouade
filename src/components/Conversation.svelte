@@ -703,9 +703,9 @@
         <span>{t('conv.codeMode.text')}</span>
       </div>
       {#if !harnessView && !agent.archived}
-        <button class="btn primary" onclick={() => app.run(api.setAgentView(agent.id, true))}
-          ><Icon name="term" size={14} />{t('conv.codeMode.open')}</button
-        >
+        <button class="btn primary" onclick={() => app.run(api.setAgentView(agent.id, true))}>
+          <Icon name="term" size={14} />{t('conv.codeMode.open')}
+        </button>
       {/if}
     </div>
   {/if}
@@ -729,14 +729,14 @@
     {@const project = app.projects.find((p) => p.id === agent.projectId)}
     {@const off = !!app.harnessScope[agent.projectId]?.off.includes(agent.engine ?? 'claude')}
     <div class="banner held" class:top={harnessView} role="region" aria-label={t('plugins.harness.enable')} data-testid="harness-held">
-      <span
-        >{off || !project?.private
+      <span>
+        {off || !project?.private
           ? t('plugins.harness.cardOff', { name: engineName(agent.engine) })
-          : t('plugins.harness.cardPrivate', { name: engineName(agent.engine) })}</span
-      >
-      <button class="btn primary" onclick={() => app.enableHarness(agent.projectId, agent.engine ?? 'claude')}
-        >{t('plugins.harness.enable')}</button
-      >
+          : t('plugins.harness.cardPrivate', { name: engineName(agent.engine) })}
+      </span>
+      <button class="btn primary" onclick={() => app.enableHarness(agent.projectId, agent.engine ?? 'claude')}>
+        {t('plugins.harness.enable')}
+      </button>
     </div>
   {/if}
   <!-- A harness of a third party whose command is not agreed to, or refused by « Harness des plugins tiers » (SEC-01,
@@ -750,14 +750,14 @@
       aria-label={t('plugins.harness.seeCommand')}
       data-testid="harness-launch-held"
     >
-      <span
-        >{held === 'refused'
+      <span>
+        {held === 'refused'
           ? t('plugins.harness.cardRefused', { name: engineName(agent.engine) })
-          : t('plugins.harness.cardAsks', { name: engineName(agent.engine) })}</span
-      >
-      <button class="btn primary" onclick={() => app.askHarnessLaunch(agent.engine ?? 'claude', agent.id)}
-        >{t('plugins.harness.seeCommand')}</button
-      >
+          : t('plugins.harness.cardAsks', { name: engineName(agent.engine) })}
+      </span>
+      <button class="btn primary" onclick={() => app.askHarnessLaunch(agent.engine ?? 'claude', agent.id)}>
+        {t('plugins.harness.seeCommand')}
+      </button>
     </div>
   {/if}
 {/snippet}
@@ -768,9 +768,9 @@
   {#if sub && from}
     <div class="asks">
       <Icon name="sub" size={14} /><span>{t('subagents.asks', { name: from.title })}</span>
-      <button class="open-sub" data-open-sub={sub} data-open-from="asks:{request}" onclick={() => openSub(sub)}
-        >{t('subagents.open')}</button
-      >
+      <button class="open-sub" data-open-sub={sub} data-open-from="asks:{request}" onclick={() => openSub(sub)}>
+        {t('subagents.open')}
+      </button>
     </div>
   {/if}
 {/snippet}
@@ -786,10 +786,11 @@
       </div>
       <div class="crumbs">
         <EngineMark engine={agent.engine} full />
-        <span class="proj-name">{project.name}</span><span aria-hidden="true">/</span><span class="mono branch">{branch || '—'}</span
-        >{#if changedRepos.length}<span class="repos" use:tip={t('repos.card.changed', { repos: changedRepos.join(', ') })}
-            >· {changedRepos.join(', ')}</span
-          >{/if}
+        <span class="proj-name">{project.name}</span><span aria-hidden="true">/</span><span class="mono branch">
+          {branch || '—'}
+        </span>{#if changedRepos.length}<span class="repos" use:tip={t('repos.card.changed', { repos: changedRepos.join(', ') })}>
+            · {changedRepos.join(', ')}
+          </span>{/if}
         <!-- Its pull requests, each opening in the browser (ESC-64), beside its branch (choice 26). -->
         {#each prs as p (prKey(p))}
           <button
@@ -797,8 +798,10 @@
             aria-label={t('prs.chipLabel', { word, number: p.number, state: stateWord(p) })}
             use:tip={{ text: prTip(word, p), aria: false }}
             data-pr={p.number}
-            onclick={() => openPr(p, word)}><Icon name={prIcon(p)} size={12} />{p.repo ? `${repoLabel(p.repo)} ` : ''}#{p.number}</button
+            onclick={() => openPr(p, word)}
           >
+            <Icon name={prIcon(p)} size={12} />{p.repo ? `${repoLabel(p.repo)} ` : ''}#{p.number}
+          </button>
         {/each}
         <!-- Codex's sandbox, which its modes set (but Bypass, which has none): said where it matters. -->
         {#if sandbox}
@@ -807,8 +810,9 @@
             role="img"
             aria-label={t('conv.header.sandboxLabel', { meaning: sandbox })}
             use:tip={{ text: sandbox, aria: false }}
-            ><Icon name="lock" size={12} /><span class="sbx-l">{t('conv.header.sandbox')}</span></span
           >
+            <Icon name="lock" size={12} /><span class="sbx-l">{t('conv.header.sandbox')}</span>
+          </span>
         {/if}
       </div>
     </div>
@@ -900,15 +904,17 @@
             disabled={harnessView && !!agent.codeMode}
             use:tip={harnessView ? t(agent.codeMode ? 'conv.codeMode.noRich' : 'conv.header.toRichHint') : undefined}
             onclick={() => harnessView && switchView(agent)}
-            ><Icon name="agents" size={14} /><span class="lbl">{t('conv.header.rich')}</span></button
           >
+            <Icon name="agents" size={14} /><span class="lbl">{t('conv.header.rich')}</span>
+          </button>
           <button
             aria-pressed={harnessView}
             aria-label={t('conv.header.toTerminal', { engine: engineName(agent.engine) })}
             use:tip={harnessView ? undefined : t('conv.header.toTerminalHint', { engine: engineName(agent.engine) })}
             onclick={() => !harnessView && switchView(agent)}
-            ><Icon name="term" size={14} /><span class="lbl">{engineName(agent.engine)}</span></button
           >
+            <Icon name="term" size={14} /><span class="lbl">{engineName(agent.engine)}</span>
+          </button>
         </div>
       {/if}
       {#if hasPage}
@@ -922,8 +928,10 @@
           onpointerdown={(e) => {
             const p = devpages.pages[agent.id];
             if (p && !pageInPane(agent.id)) paneDrag.press(e, pageItem(agent.id), t('devpage.owner', { title: p.title }));
-          }}><Icon name="page" size={14} /><span class="lbl">{t('devpage.view')}</span></button
+          }}
         >
+          <Icon name="page" size={14} /><span class="lbl">{t('devpage.view')}</span>
+        </button>
       {/if}
       <!-- « Relire en direct » (LR-2): the editor on the right follows what it writes; remembered per agent. -->
       {#if app.feature('editor') && !agent.archived}
@@ -938,8 +946,10 @@
             name: agent.name,
           })}
           data-before={agent.terminal ? 'terminal' : 'editor'}
-          onclick={() => app.liveReview(agent.id)}><Icon name="read" size={14} /></button
+          onclick={() => app.liveReview(agent.id)}
         >
+          <Icon name="read" size={14} />
+        </button>
       {/if}
       <!-- The agent's menu, the one of its card's right click (the sidebar draws it). -->
       <button
@@ -947,8 +957,10 @@
         aria-haspopup="menu"
         aria-label={t('conv.header.more')}
         use:tip={t('conv.header.more')}
-        onclick={(e) => app.askAgentMenu(agent.id, e.currentTarget, folded(e.currentTarget))}><Icon name="more" size={14} /></button
+        onclick={(e) => app.askAgentMenu(agent.id, e.currentTarget, folded(e.currentTarget))}
       >
+        <Icon name="more" size={14} />
+      </button>
       <!-- In a pane of the split screen (ESC-392) the files open over the conversation: no layout to choose. -->
       {#if !pane}<div
           class="layout-seg segmented icons"
@@ -959,14 +971,18 @@
             aria-pressed={!app.split}
             aria-label={t('conv.header.layoutClassic')}
             use:tip={t('conv.header.layoutClassic')}
-            onclick={() => app.split && app.toggleLayout()}><Icon name="lay-1" size={14} /></button
+            onclick={() => app.split && app.toggleLayout()}
           >
+            <Icon name="lay-1" size={14} />
+          </button>
           <button
             aria-pressed={app.split}
             aria-label={t('conv.header.layoutSplit')}
             use:tip={t('conv.header.layoutSplit')}
-            onclick={() => !app.split && app.toggleLayout()}><Icon name="lay-2" size={14} /></button
+            onclick={() => !app.split && app.toggleLayout()}
           >
+            <Icon name="lay-2" size={14} />
+          </button>
         </div>{/if}
     </div>
   </header>
@@ -1001,11 +1017,11 @@
         {:else if conv.loaded && top.length === 0 && !conv.waiting.length && !heldOf(agent.id).length}
           <div class="empty">
             <span class="t">{t('conv.empty.title')}</span>
-            <span class="s"
-              ><Rich k="conv.empty.hint" engine={speakerOf(agent.engine)}
-                >{#snippet cwd()}<span class="mono">{agent.cwd}</span>{/snippet}</Rich
-              ></span
-            >
+            <span class="s">
+              <Rich k="conv.empty.hint" engine={speakerOf(agent.engine)}>
+                {#snippet cwd()}<span class="mono">{agent.cwd}</span>{/snippet}
+              </Rich>
+            </span>
             {#if !app.enginesFound.includes(agent.engine ?? 'claude')}
               <span class="warn">{t('conv.empty.engineMissing', { engine: engineName(agent.engine) })}</span>
             {/if}
@@ -1043,9 +1059,9 @@
         {#snippet dividersOf(item: ConvItem)}
           {#each dividers.get(item.id) ?? [] as d (d.key)}
             <div class="wf-div" data-testid="step-divider">
-              <button use:tip={t('workflow.divider')} onclick={() => openWorkflow(d.workflow)}
-                ><Icon name="flow" size={14} />{d.title}</button
-              >{#if d.door}<span class="mono">{d.door}</span>{/if}<span>{fTime(d.at)}</span>
+              <button use:tip={t('workflow.divider')} onclick={() => openWorkflow(d.workflow)}>
+                <Icon name="flow" size={14} />{d.title}
+              </button>{#if d.door}<span class="mono">{d.door}</span>{/if}<span>{fTime(d.at)}</span>
             </div>
           {/each}
         {/snippet}
@@ -1159,9 +1175,9 @@
         {/if}
         {#if running}
           <div class="working">
-            <span class="spark"><Icon name="spark" size={14} /></span><span class="shimmer"
-              >{t('conv.working', { engine: speakerOf(agent.engine) })}</span
-            >
+            <span class="spark"><Icon name="spark" size={14} /></span><span class="shimmer">
+              {t('conv.working', { engine: speakerOf(agent.engine) })}
+            </span>
           </div>
         {/if}
         {#if agent.setup}

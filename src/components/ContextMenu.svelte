@@ -247,13 +247,14 @@
               class="ic tile"
               style:background={item.swatch}
             ></span>{:else if item.icon}<span class="ic"><Icon name={item.icon} /></span>{/if}
-          <span class="ml"
-            ><span class="l">{item.label}</span>{#if item.detail}<span class="reason">{item.detail}</span
-              >{/if}{#if item.disabled && item.reason}<span class="reason">{item.reason}</span>{/if}</span
-          >
-          {#if parent && side === 'right'}<span class="chev"><Icon name="right" size={12} /></span>{:else if item.key}<kbd class="kbd"
-              >{item.key}</kbd
-            >{:else if item.hint}<span class="hint">{item.hint}</span>{/if}
+          <span class="ml">
+            <span class="l">{item.label}</span>{#if item.detail}<span class="reason">
+                {item.detail}
+              </span>{/if}{#if item.disabled && item.reason}<span class="reason">{item.reason}</span>{/if}
+          </span>
+          {#if parent && side === 'right'}<span class="chev"><Icon name="right" size={12} /></span>{:else if item.key}<kbd class="kbd">
+              {item.key}
+            </kbd>{:else if item.hint}<span class="hint">{item.hint}</span>{/if}
         </button>
       {/if}
     {/each}

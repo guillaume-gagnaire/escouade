@@ -50,10 +50,11 @@
     aria-keyshortcuts="Control+B"
     use:tip={t('docs.side.newDiscussionTip', { shortcut: keyLabel('Ctrl+B') })}
     onclick={() => app.newDiscussion(project.id)}
-    ><span class="plus"><Icon name="plus" size={14} /></span><span class="nl">{t('docs.side.newDiscussion')}</span><kbd
-      >{keyLabel('Ctrl+B')}</kbd
-    ></button
   >
+    <span class="plus"><Icon name="plus" size={14} /></span><span class="nl">{t('docs.side.newDiscussion')}</span><kbd>
+      {keyLabel('Ctrl+B')}
+    </kbd>
+  </button>
   {#if discussions.length}
     <section class="discs" aria-label={t('docs.side.discussions')}>
       {#each discussions as a (a.id)}
@@ -76,19 +77,19 @@
           <span class="d-line">
             <span class="tag {d.kind}">{t(`docs.discussion.kinds.${d.kind}`)}</span>
             {#if state === 'poured' && d.poured}
-              <span
-                >{fAgo(d.poured.at / 1000, app.now)} · {t('docs.discussion.pages', {
+              <span>
+                {fAgo(d.poured.at / 1000, app.now)} · {t('docs.discussion.pages', {
                   count: d.poured.pages.length,
                 })}{#each d.poured.decisions as n (n)}{' · '}{typeof n === 'number'
                     ? t('docs.discussion.decisionNo', { n: refLabel(n) })
-                    : n}{/each}</span
-              >
+                    : n}{/each}
+              </span>
             {:else}
-              <span
-                >{modelLabel(a.model, app.models)}{#if proposedCount(d)}{' · '}{t('docs.discussion.proposals', {
+              <span>
+                {modelLabel(a.model, app.models)}{#if proposedCount(d)}{' · '}{t('docs.discussion.proposals', {
                     count: proposedCount(d),
-                  })}{/if}</span
-              >
+                  })}{/if}
+              </span>
             {/if}
           </span>
         </button>

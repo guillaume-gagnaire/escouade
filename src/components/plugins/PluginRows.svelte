@@ -24,11 +24,11 @@
 
 <div class="tbl" role="table" aria-label={group ?? t('plugins.installed.title')}>
   <div class="tr h" role="row">
-    <span></span><span role="columnheader">{t('plugins.installed.cols.plugin')}</span><span role="columnheader"
-      >{t('plugins.installed.cols.version')}</span
-    ><span role="columnheader">{t('plugins.installed.cols.origin')}</span><span role="columnheader"
-      >{t('plugins.installed.cols.projects')}</span
-    ><span></span>
+    <span></span><span role="columnheader">{t('plugins.installed.cols.plugin')}</span><span role="columnheader">
+      {t('plugins.installed.cols.version')}
+    </span><span role="columnheader">{t('plugins.installed.cols.origin')}</span><span role="columnheader">
+      {t('plugins.installed.cols.projects')}
+    </span><span></span>
   </div>
   {#if group}<div class="group">
       {group} · {rows.length}{#if note}<span>— {note}</span>{/if}
@@ -46,20 +46,20 @@
           <Seal version={p.version} bare />
         {:else}
           {#if p.version}<span class="tag mono">{t('plugins.version', { version: p.version })}</span>{/if}
-          {#if p.origin.kind === 'dev'}<span class="tag">{t('plugins.tag.dev')}</span>{:else}<span class="tag"
-              >{t('plugins.tag.unverified')}</span
-            >{/if}
+          {#if p.origin.kind === 'dev'}<span class="tag">{t('plugins.tag.dev')}</span>{:else}<span class="tag">
+              {t('plugins.tag.unverified')}
+            </span>{/if}
         {/if}
         {#if p.withdrawn?.action === 'disable'}<span class="tag r">{t('plugins.state.disabled')}</span>{/if}
-        {#if p.update}<span class="tag y"
-            >{p.update.verified === false
+        {#if p.update}<span class="tag y">
+            {p.update.verified === false
               ? t('plugins.tag.updateUnverified', { version: p.update.version })
-              : t('plugins.tag.update', { version: p.update.version })}</span
-          >{/if}
+              : t('plugins.tag.update', { version: p.update.version })}
+          </span>{/if}
       </span>
-      <span class="from mono" role="cell" use:tip={{ text: originOf(p.origin), aria: false }}
-        >{p.origin.kind === 'dev' ? t('plugins.origin.devNote', { path: originOf(p.origin) }) : originOf(p.origin)}</span
-      >
+      <span class="from mono" role="cell" use:tip={{ text: originOf(p.origin), aria: false }}>
+        {p.origin.kind === 'dev' ? t('plugins.origin.devNote', { path: originOf(p.origin) }) : originOf(p.origin)}
+      </span>
       <span class="chips" role="cell">
         {#if themeOnly(p)}
           <span class="all">{t('plugins.installed.wholeApp')}</span>

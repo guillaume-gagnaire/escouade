@@ -53,9 +53,9 @@
 >
   <div class="keys" data-online-key={service.id}>
     {#if borrowed && !replacing}
-      <span class="ok"
-        ><Icon name="check" size={14} />{t('voice.settings.keyBorrowed', { account: borrowed.account, hint: borrowed.hint })}</span
-      >
+      <span class="ok">
+        <Icon name="check" size={14} />{t('voice.settings.keyBorrowed', { account: borrowed.account, hint: borrowed.hint })}
+      </span>
       <button class="btn" onclick={() => (replacing = true)}>{t('voice.settings.keyGiveOther')}</button>
     {:else if has && !replacing}
       <span class="ok"><Icon name="check" size={14} />{t('voice.settings.keySaved')}</span>

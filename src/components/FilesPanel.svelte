@@ -248,10 +248,13 @@
           aria-expanded={open}
           aria-label={t(open ? 'repos.files.fold' : 'repos.files.unfold', { repo: repoLabel(g.repo) })}
           onclick={() => (folded[g.repo] = open)}
-          ><Icon name="down" size={14} /><span class="rn">{repoLabel(g.repo)}</span><span class="rb">{branchOf(g.repo)}</span><span
-            class="cnt"><span class="add">+{g.add}</span><span class="del">−{g.del}</span></span
-          ></button
         >
+          <Icon name="down" size={14} /><span class="rn">{repoLabel(g.repo)}</span><span class="rb">{branchOf(g.repo)}</span><span
+            class="cnt"
+          >
+            <span class="add">+{g.add}</span><span class="del">−{g.del}</span>
+          </span>
+        </button>
         {#if open}
           {#each g.files as f (keyOf(f))}{@render row(f, g.repo)}{/each}
         {/if}
@@ -259,11 +262,13 @@
       {#if quiet.length}<p class="quiet">{t('repos.files.quiet', { repos: quiet.map(repoLabel).join(', ') })}</p>{/if}
     {:else}
       {#if ticketRows.length}
-        <button class="repo-h tickets-h" aria-expanded={!ticketsFolded} onclick={() => (ticketsFolded = !ticketsFolded)}
-          ><Icon name="down" size={14} /><span class="rn sans">{t('share.git.group')}</span><span class="rb">{SHARED_DIR}</span><span
-            class="cnt">{ticketRows.length}</span
-          ></button
-        >
+        <button class="repo-h tickets-h" aria-expanded={!ticketsFolded} onclick={() => (ticketsFolded = !ticketsFolded)}>
+          <Icon name="down" size={14} /><span class="rn sans">{t('share.git.group')}</span><span class="rb">{SHARED_DIR}</span><span
+            class="cnt"
+          >
+            {ticketRows.length}
+          </span>
+        </button>
         {#if !ticketsFolded}
           {#each ticketRows as f (keyOf(f))}{@render row(f, null)}{/each}
           <p class="tnote">{t('share.git.note')}</p>
@@ -286,9 +291,9 @@
           {#if tk}
             <span class="fn" use:tip={f.path}><b><span class="tkey">{tk.key.split('@')[0]}</span>{tk.title}</b></span>
           {:else}
-            <span class="fn"
-              ><b>{basename(shown)}</b>{#if dirname(shown)}<span class="dir">{dirname(shown)}</span>{/if}</span
-            >
+            <span class="fn">
+              <b>{basename(shown)}</b>{#if dirname(shown)}<span class="dir">{dirname(shown)}</span>{/if}
+            </span>
           {/if}
           {#if scope === 'project' && f.agentId}<span class="tag">{agentName(f.agentId)}</span>{/if}
           <span class="cnt"><span class="add">+{f.add}</span><span class="del">−{f.del}</span></span>
@@ -300,8 +305,10 @@
             aria-label={t('git.files.openNamed', { name: basename(f.path) })}
             use:tip={t('common.openInEditor')}
             onclick={() => openInEditor(f)}
-            oncontextmenu={(e) => fileMenu(e, f)}><Icon name="code" size={14} /></button
+            oncontextmenu={(e) => fileMenu(e, f)}
           >
+            <Icon name="code" size={14} />
+          </button>
         {/if}
       </div>
     {/snippet}
@@ -333,20 +340,23 @@
       {@const wt = agent.worktree}
       {@const merge = multi ? mergeInto : t('git.files.merge', { branch: wt.branch, base: wt.baseBranch })}
       <div class="rowb">
-        <button class="btn wide" aria-label={merge} use:tip={{ text: merge, cut: true }} onclick={() => agent && mergeAgent(agent)}
-          ><Icon name="merge" size={14} /><span class="ell"
-            >{#if multi}{merge}{:else}{#each mergeParts(wt.branch, wt.baseBranch) as p, i (i)}{#if p.ref}<b>{p.text}</b
-                  >{:else}{p.text}{/if}{/each}{/if}</span
-          ></button
-        >
+        <button class="btn wide" aria-label={merge} use:tip={{ text: merge, cut: true }} onclick={() => agent && mergeAgent(agent)}>
+          <Icon name="merge" size={14} /><span class="ell">
+            {#if multi}{merge}{:else}{#each mergeParts(wt.branch, wt.baseBranch) as p, i (i)}{#if p.ref}<b>
+                    {p.text}
+                  </b>{:else}{p.text}{/if}{/each}{/if}
+          </span>
+        </button>
         <!-- Not for an archived agent, as in the sidebar's menu: nothing goes into the worktree of one that is not running. -->
         {#if !agent.archived}
           <button
             class="btn icon-only"
             aria-label={t('branches.integrate.menu', { base: wt.baseBranch })}
             use:tip={t('branches.integrate.menu', { base: wt.baseBranch })}
-            onclick={() => agent && integrateBase(agent)}><Icon name="pull" size={14} /></button
+            onclick={() => agent && integrateBase(agent)}
           >
+            <Icon name="pull" size={14} />
+          </button>
         {/if}
       </div>
     {/if}

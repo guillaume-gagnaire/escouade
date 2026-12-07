@@ -30,9 +30,9 @@
       <span class="fsize">{fSize(attachment.size)}</span>
       {#if attachment.copying}<span class="pct">{fPct(percent)}</span>{/if}
       {#if original}
-        <span class="origin" role="img" aria-label={t('composer.attachments.original')} use:tip={t('composer.attachments.original')}
-          ><Icon name="link" size={12} /></span
-        >
+        <span class="origin" role="img" aria-label={t('composer.attachments.original')} use:tip={t('composer.attachments.original')}>
+          <Icon name="link" size={12} />
+        </span>
       {/if}
       {#if warning}
         <span class="badge" role="img" aria-label={warning} use:tip={warning}><Icon name="info" size={12} /></span>
@@ -52,9 +52,9 @@
     </span>
   {/if}
   <!-- `rm`: the form that holds it moves the focus from one to the next (TicketForm). -->
-  <button class="x rm" aria-label={t('composer.attachments.remove', { name: attachment.name })} onclick={onremove}
-    ><Icon name="close" size={14} /></button
-  >
+  <button class="x rm" aria-label={t('composer.attachments.remove', { name: attachment.name })} onclick={onremove}>
+    <Icon name="close" size={14} />
+  </button>
 </div>
 
 <style>

@@ -32,20 +32,22 @@
         data-testid="follow-pause"
         aria-label={t('editor.follow.pause')}
         use:tip={t('editor.follow.pause')}
-        onclick={() => follow.takeOver()}><Icon name="pause" size={12} /></button
+        onclick={() => follow.takeOver()}
       >
+        <Icon name="pause" size={12} />
+      </button>
     </span>
   {:else if chip.kind === 'paused'}
     <span class="follow paused" role="status" data-testid="follow-chip" data-state="paused">
       <Icon name="pause" size={13} /><span class="who ell roomy">{t('editor.follow.paused')}</span>
       {#if chip.since}
-        <span class="cnt" data-testid="follow-since" aria-label={t('editor.follow.since', { count: chip.since, n: fInt(chip.since) })}
-          >{fInt(chip.since)}</span
-        >
+        <span class="cnt" data-testid="follow-since" aria-label={t('editor.follow.since', { count: chip.since, n: fInt(chip.since) })}>
+          {fInt(chip.since)}
+        </span>
       {/if}
-      <button class="resume" data-testid="follow-resume" use:tip={t('editor.follow.resumeTip', { key })} onclick={() => follow.resume()}
-        ><Icon name="play" size={11} />{t('editor.follow.resume')}<kbd class="wide-only">{key}</kbd></button
-      >
+      <button class="resume" data-testid="follow-resume" use:tip={t('editor.follow.resumeTip', { key })} onclick={() => follow.resume()}>
+        <Icon name="play" size={11} />{t('editor.follow.resume')}<kbd class="wide-only">{key}</kbd>
+      </button>
     </span>
   {:else}
     <span class="follow paused" role="status" data-testid="follow-chip" data-state="done">

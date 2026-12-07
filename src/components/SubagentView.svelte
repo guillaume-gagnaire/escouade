@@ -219,9 +219,9 @@
 <main class="conv subview">
   <header class="head sv-head">
     <nav class="crumbs" aria-label={t('subagents.crumbs')}>
-      <button class="crumb" use:tip={t('subagents.back', { name: agent.name })} onclick={() => app.closeSubagent(agent.id)}
-        >{agent.name}</button
-      >
+      <button class="crumb" use:tip={t('subagents.back', { name: agent.name })} onclick={() => app.closeSubagent(agent.id)}>
+        {agent.name}
+      </button>
       {#each chain as c, i (c.call)}
         <span class="sep" aria-hidden="true"><Icon name="right" size={12} /></span>
         {#if i < chain.length - 1}
@@ -242,8 +242,10 @@
           class="btn stop"
           aria-disabled={!canStop || stopping}
           use:tip={canStop ? t('subagents.stopHint') : t('subagents.stopLater')}
-          onclick={stop}><Icon name="stop" size={14} />{t('subagents.stop')}</button
+          onclick={stop}
         >
+          <Icon name="stop" size={14} />{t('subagents.stop')}
+        </button>
       {/if}
     </div>
     {#if info}
@@ -286,9 +288,9 @@
               <div class="k">
                 {t('subagents.prompt')}
                 {#if long}
-                  <button class="more" aria-expanded={promptOpen} onclick={() => (promptOpen = !promptOpen)}
-                    >{promptOpen ? t('subagents.promptLess') : t('subagents.promptMore')}</button
-                  >
+                  <button class="more" aria-expanded={promptOpen} onclick={() => (promptOpen = !promptOpen)}>
+                    {promptOpen ? t('subagents.promptLess') : t('subagents.promptMore')}
+                  </button>
                 {/if}
               </div>
               <div class="ptext" class:folded={long && !promptOpen}>{info.prompt}</div>
@@ -335,9 +337,9 @@
 
         {#if running}
           <div class="working">
-            <span class="spark" aria-hidden="true"><Icon name="spark" size={14} /></span><span class="shimmer"
-              >{t('subagents.working')}</span
-            >
+            <span class="spark" aria-hidden="true"><Icon name="spark" size={14} /></span><span class="shimmer">
+              {t('subagents.working')}
+            </span>
           </div>
         {:else if report}
           <section class="report" aria-label={t('subagents.report')}>
@@ -376,9 +378,9 @@
           }}></textarea>
         <div class="wrow">
           <span class="hint">{canWrite ? t('subagents.writeHint', { name: agent.name }) : t('subagents.writeEnded')}</span>
-          <button class="btn primary send" type="submit" disabled={!canWrite || !message.trim() || sending}
-            >{t('subagents.writeSend', { name: agent.name })}<kbd aria-hidden="true"><Icon name="enter" size={12} /></kbd></button
-          >
+          <button class="btn primary send" type="submit" disabled={!canWrite || !message.trim() || sending}>
+            {t('subagents.writeSend', { name: agent.name })}<kbd aria-hidden="true"><Icon name="enter" size={12} /></kbd>
+          </button>
         </div>
       </div>
     </form>

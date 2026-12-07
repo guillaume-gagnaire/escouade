@@ -195,8 +195,9 @@
         aria-label={only ? t('subagents.openRow', { name: only.name }) : t('subagents.openAny')}
         use:tip={only ? only.name : t('subagents.openAny')}
         onclick={(e) => openFromStack(e.currentTarget)}
-        >{#each dots.slice(0, DOTS) as dot (dot.id)}<span class="dot" aria-hidden="true"></span>{/each}</button
-      >{t('plan.subsRunning', { count: view.subsRunning })}
+      >
+        {#each dots.slice(0, DOTS) as dot (dot.id)}<span class="dot" aria-hidden="true"></span>{/each}
+      </button>{t('plan.subsRunning', { count: view.subsRunning })}
     </span>
   {/if}
 {/snippet}
@@ -234,9 +235,9 @@
           aria-valuetext={t('plan.tasks', { done: view.done, count: view.total })}
         >
           {#each view.rows as row (row.n)}
-            <span class="seg {row.state}" aria-hidden="true"
-              ><span class="fill" class:unmeasured={row.percent === null && row.state !== 'todo'} style:--w={segShare(row)}></span></span
-            >
+            <span class="seg {row.state}" aria-hidden="true">
+              <span class="fill" class:unmeasured={row.percent === null && row.state !== 'todo'} style:--w={segShare(row)}></span>
+            </span>
           {/each}
         </div>
         {#if open}
@@ -280,22 +281,23 @@
                         data-open-from="task"
                         use:tip={t('subagents.openRow', { name: sub.name })}
                         onclick={() => app.openSubagent(agent.id, sub.id)}
-                        ><Icon name="sub" size={12} /><span class="sname">{sub.name}</span>{#if sub.model}<span class="model"
-                            >{modelLabel(sub.model, app.models)}</span
-                          >{/if}</button
                       >
+                        <Icon name="sub" size={12} /><span class="sname">{sub.name}</span>{#if sub.model}<span class="model">
+                            {modelLabel(sub.model, app.models)}
+                          </span>{/if}
+                      </button>
                     {/if}
                     {#if row.step}<span class="step" use:tip={{ text: row.step, cut: true }}>{row.step}</span>{/if}
                     {#if row.state === 'block'}<span class="wait">{t('plan.waiting')}</span>{/if}
                     {#if row.after}<span class="after">{t('plan.after', { list: row.after })}</span>{/if}
                   </span>
                 </span>
-                <span class="rbar" aria-hidden="true"
-                  ><span class="rfill" class:unmeasured={row.percent === null} style:--w={(row.percent ?? 100) / 100}></span></span
-                >
-                <span class="rpct" use:tip={row.steps ? t('plan.stepsOf', { done: row.steps[0], count: row.steps[1] }) : undefined}
-                  >{progress(row)}</span
-                >
+                <span class="rbar" aria-hidden="true">
+                  <span class="rfill" class:unmeasured={row.percent === null} style:--w={(row.percent ?? 100) / 100}></span>
+                </span>
+                <span class="rpct" use:tip={row.steps ? t('plan.stepsOf', { done: row.steps[0], count: row.steps[1] }) : undefined}>
+                  {progress(row)}
+                </span>
               </li>
             {/each}
           </ul>

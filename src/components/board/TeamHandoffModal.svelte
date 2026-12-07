@@ -134,9 +134,9 @@
       <button class="btn" onclick={close}>{t('teamBoard.handoff.close')}</button>
     {:else}
       <button class="btn ghost" onclick={close}>{t('common.cancel')}</button>
-      <button class="btn primary" disabled={busy || !chosen} onclick={pass} data-testid="team-handoff-submit"
-        >{busy ? t('teamBoard.handoff.passing') : t('teamBoard.handoff.pass')}</button
-      >
+      <button class="btn primary" disabled={busy || !chosen} onclick={pass} data-testid="team-handoff-submit">
+        {busy ? t('teamBoard.handoff.passing') : t('teamBoard.handoff.pass')}
+      </button>
     {/if}
   {/snippet}
 </Modal>

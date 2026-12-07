@@ -185,12 +185,12 @@
                 {t('memory.team.unknown', { hosts: e.unknown.join(', ') })}
               </p>{/if}
             <div class="acts">
-              <button class="btn small primary" disabled={busy} onclick={() => decide(e, true)} data-testid="team-memory-keep"
-                >{t('memory.team.keep')}</button
-              >
-              <button class="btn small ghost" disabled={busy} onclick={() => decide(e, false)} data-testid="team-memory-reject"
-                >{t('memory.team.reject')}</button
-              >
+              <button class="btn small primary" disabled={busy} onclick={() => decide(e, true)} data-testid="team-memory-keep">
+                {t('memory.team.keep')}
+              </button>
+              <button class="btn small ghost" disabled={busy} onclick={() => decide(e, false)} data-testid="team-memory-reject">
+                {t('memory.team.reject')}
+              </button>
             </div>
           </li>
         {/each}
@@ -214,15 +214,17 @@
               <pre class="body">{e.body}</pre>
             </details>
             <div class="acts">
-              <button class="btn small" disabled={busy} onclick={() => settleRemoval(e, true)} data-testid="team-memory-remove"
-                >{t('memory.team.remove')}</button
-              >
+              <button class="btn small" disabled={busy} onclick={() => settleRemoval(e, true)} data-testid="team-memory-remove">
+                {t('memory.team.remove')}
+              </button>
               <button
                 class="btn small primary"
                 disabled={busy}
                 onclick={() => settleRemoval(e, false)}
-                data-testid="team-memory-keep-removal">{t('memory.team.keepIt')}</button
+                data-testid="team-memory-keep-removal"
               >
+                {t('memory.team.keepIt')}
+              </button>
             </div>
           </li>
         {/each}
@@ -255,8 +257,9 @@
             disabled={busy}
             onclick={() => forget(e.name)}
             onblur={() => armed === e.name && (armed = null)}
-            >{armed === e.name ? t('memory.settings.confirm') : t('memory.settings.forget')}</button
           >
+            {armed === e.name ? t('memory.settings.confirm') : t('memory.settings.forget')}
+          </button>
         </li>
       {/each}
     </ul>
@@ -269,13 +272,13 @@
         {#each view.withdrawn as e (e.id)}
           <li class="past">
             <span class="name mono">{e.name}</span>
-            <span class="pill"
-              >{e.quarantined
+            <span class="pill">
+              {e.quarantined
                 ? t('memory.team.quarantined')
                 : e.standing === 'rejected'
                   ? t('memory.team.rejectedState')
-                  : t('memory.team.removed')}</span
-            >
+                  : t('memory.team.removed')}
+            </span>
             <span class="who">{how(e)}</span>
           </li>
         {/each}
@@ -308,9 +311,9 @@
           <span>{t('memory.team.since')}</span>
           <input class="field" type="date" bind:value={since} data-testid="team-memory-q-since" />
         </label>
-        <button class="btn small" disabled={busy || !ruleSet} onclick={() => look(false)} data-testid="team-memory-q-preview"
-          >{t('memory.team.preview')}</button
-        >
+        <button class="btn small" disabled={busy || !ruleSet} onclick={() => look(false)} data-testid="team-memory-q-preview">
+          {t('memory.team.preview')}
+        </button>
       </div>
       {#if preview}
         <div class="preview" data-testid="team-memory-q-list">
@@ -322,9 +325,9 @@
                 <span class="name mono">{e.name}</span> <span class="who">{how(e)}</span>
               </li>{/each}
           </ul>
-          <button class="btn small danger" disabled={busy} onclick={() => look(true)} data-testid="team-memory-q-apply"
-            >{t('memory.team.apply')}</button
-          >
+          <button class="btn small danger" disabled={busy} onclick={() => look(true)} data-testid="team-memory-q-apply">
+            {t('memory.team.apply')}
+          </button>
         </div>
       {/if}
     {/if}
@@ -333,14 +336,14 @@
       <ul class="list">
         {#each view.rules as r (r.id)}
           <li class="past" data-testid="team-memory-rule">
-            <span
-              >{t('memory.team.rule', {
+            <span>
+              {t('memory.team.rule', {
                 what: ruleWhat(r),
                 by: r.byName || short(r.by),
                 date: fDate(r.at),
                 count: t('memory.settings.count', { count: r.count }),
-              })}</span
-            >
+              })}
+            </span>
             {#if view.admin}<button class="btn ghost small" disabled={busy} onclick={() => lift(r.id)}>{t('memory.team.lift')}</button>{/if}
           </li>
         {/each}

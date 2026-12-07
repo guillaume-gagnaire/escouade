@@ -1064,8 +1064,11 @@
       <div class="db">
         <p class="sum-counts">
           {t('prs.review.summary.counts', { count: notes.length })}{#each SEVERITIES as s (s)}{#if sevCounts[s]}{' · '}<span
-                class="sevc {s}">{sevCounts[s]} {t(`prs.review.severity.${s}`)}</span
-              >{/if}{/each}
+                class="sevc {s}"
+              >
+                {sevCounts[s]}
+                {t(`prs.review.severity.${s}`)}
+              </span>{/if}{/each}
         </p>
         {#if review.summary.trim()}
           <h4>{t('prs.review.summary.view')}</h4>
@@ -1078,20 +1081,20 @@
           <div class="sum-bar">
             <h4>{t('prs.review.summary.remarks')}</h4>
             {@render severityChips()}
-            <label class="sort"
-              ><select bind:value={noteSort} aria-label={t('prs.review.sort')}>
+            <label class="sort">
+              <select bind:value={noteSort} aria-label={t('prs.review.sort')}>
                 <option value="severity">{t('prs.review.sorts.severity')}</option>
                 <option value="place">{t('prs.review.sorts.place')}</option>
-              </select></label
-            >
+              </select>
+            </label>
           </div>
           <ul class="sum-list">
             {#each sortNotes(shownNotes, noteSort, c ? treeOrder(c.files, '').map((f) => f.path) : []) as n (n.id)}
               <li data-choice={n.choice}>
                 <span class="sev-dot {n.severity}">{t(`prs.review.severity.${n.severity}`)}</span>
-                <button class="link go" onclick={() => showNote(n)} aria-label={t('prs.review.summary.go', { place: notePlace(n, word) })}
-                  ><span class="mono">{notePlace(n, word)}</span></button
-                >
+                <button class="link go" onclick={() => showNote(n)} aria-label={t('prs.review.summary.go', { place: notePlace(n, word) })}>
+                  <span class="mono">{notePlace(n, word)}</span>
+                </button>
                 <span class="ell">{n.body}</span>
                 <span class="st">{t(`prs.review.summary.state.${n.choice}`)}</span>
               </li>
@@ -1114,8 +1117,10 @@
         class="chip {s}"
         aria-pressed={!!sevFilter[s]}
         use:tip={t('prs.review.filterHint', { severity: t(`prs.review.severity.${s}`) })}
-        onclick={() => toggleSeverity(s)}>{t(`prs.review.severity.${s}`)}<span class="num">{sevCounts[s]}</span></button
+        onclick={() => toggleSeverity(s)}
       >
+        {t(`prs.review.severity.${s}`)}<span class="num">{sevCounts[s]}</span>
+      </button>
     {/each}
   </div>
 {/snippet}
@@ -1132,17 +1137,17 @@
   {:else}
     <article class="thread" data-state={th.state} aria-label={place || t('prs.page.commented')}>
       <header class="th-head">
-        <span class="ts {th.state}"
-          ><Icon name={th.state === 'open' ? 'circle' : th.state === 'resolved' ? 'check-c' : 'clock'} size={13} />{threadState(th)}</span
-        >
+        <span class="ts {th.state}">
+          <Icon name={th.state === 'open' ? 'circle' : th.state === 'resolved' ? 'check-c' : 'clock'} size={13} />{threadState(th)}
+        </span>
         {#if place}<span class="mono place">{place}</span>{/if}
         {#if th.path && c?.diff && !c.diffFailure}
           <button class="link to-files" onclick={() => showThread(th)}>{t('prs.page.threads.showInFiles')}</button>
         {/if}
         {#if th.state !== 'open'}
-          <button class="icon-btn fold" aria-label={threadState(th)} aria-expanded="true" onclick={() => (unfolded[key] = false)}
-            ><Icon name="up" size={12} /></button
-          >
+          <button class="icon-btn fold" aria-label={threadState(th)} aria-expanded="true" onclick={() => (unfolded[key] = false)}>
+            <Icon name="up" size={12} />
+          </button>
         {/if}
       </header>
       {#if th.excerpt}<pre class="excerpt mono">{th.excerpt}</pre>{/if}
@@ -1160,14 +1165,16 @@
       class="icon-btn back"
       aria-label={t('prs.page.back', { word })}
       use:tip={t('prs.page.back', { word })}
-      onclick={() => app.closePrView(project.id)}><Icon name="left" size={15} /></button
+      onclick={() => app.closePrView(project.id)}
     >
+      <Icon name="left" size={15} />
+    </button>
     <div class="tt">
       <div class="t1">
         <h1><span class="n num">#{number}</span>{pr?.title ?? ''}</h1>
-        {#if pr}{@const pill = statePill(pr)}<span class="pill-st {pill.tone}"
-            ><Icon name={pill.tone === 'merged' ? 'merge' : 'pr'} size={12} />{pill.text}</span
-          >{/if}
+        {#if pr}{@const pill = statePill(pr)}<span class="pill-st {pill.tone}">
+            <Icon name={pill.tone === 'merged' ? 'merge' : 'pr'} size={12} />{pill.text}
+          </span>{/if}
       </div>
       {#if pr}
         <div class="t2">
@@ -1176,8 +1183,9 @@
             <button class="link" onclick={() => app.openBoard(project.id)}>{t('prs.page.ticket', { key: ticket.key })}</button>{/if}
           {#if agent}<span aria-hidden="true">·</span><span>{t('prs.page.byAgent', { agent: agent.name })}</span>
           {:else if pr.author}<span aria-hidden="true">·</span><span>{t('prs.page.by', { author: pr.author })}</span>{/if}
-          {#if c?.reading.commits}<span aria-hidden="true">·</span><span>{t('prs.page.commitsCount', { count: c.commits.length })}</span
-            >{/if}
+          {#if c?.reading.commits}<span aria-hidden="true">·</span><span>
+              {t('prs.page.commitsCount', { count: c.commits.length })}
+            </span>{/if}
         </div>
       {/if}
     </div>
@@ -1188,8 +1196,10 @@
         class:spin={reading}
         aria-label={t('prs.page.refresh', { word })}
         use:tip={t('prs.page.refresh', { word })}
-        onclick={() => void load()}><Icon name="restart" size={15} /></button
+        onclick={() => void load()}
       >
+        <Icon name="restart" size={15} />
+      </button>
       {#if !hostRepo && pr?.state === 'open'}
         <button
           class="btn agentic"
@@ -1199,8 +1209,9 @@
           disabled={starting || review?.phase === 'reading'}
           use:tip={review ? t('prs.review.againHint', { word }) : t('prs.review.askHint', { word })}
           onclick={askReview}
-          ><Icon name="sparkle" size={14} /><span class="blabel">{review ? t('prs.review.again') : t('prs.review.ask')}</span></button
         >
+          <Icon name="sparkle" size={14} /><span class="blabel">{review ? t('prs.review.again') : t('prs.review.ask')}</span>
+        </button>
       {/if}
       <!-- « Ta relecture » (ESC-494, PR-7): its count of remarks waiting, and its panel. -->
       {#if canReview || mine.length || pending?.review.body.trim()}
@@ -1213,10 +1224,11 @@
           use:tip={t('prs.page.mine.buttonHint', { host })}
           disabled={!c || !pending}
           onclick={() => (mineOpen = !mineOpen)}
-          ><Icon name="edit" size={14} /><span class="blabel">{t('prs.page.mine.button')}</span>{#if mine.length}<span class="cnt num"
-              >{mine.length}</span
-            >{/if}<Icon name="down" size={12} /></button
         >
+          <Icon name="edit" size={14} /><span class="blabel">{t('prs.page.mine.button')}</span>{#if mine.length}<span class="cnt num">
+              {mine.length}
+            </span>{/if}<Icon name="down" size={12} />
+        </button>
       {/if}
       <!-- The control of the pull request and its merge box, over the view when it is narrow or on « Fichiers » (ESC-488). -->
       <button
@@ -1228,15 +1240,18 @@
         use:tip={t('prs.page.control.toggle', { word })}
         disabled={!c}
         onclick={() => (asideOpen = !asideOpen)}
-        ><Icon name="merge" size={14} /><span class="blabel">{t('prs.page.control.toggle', { word })}</span></button
       >
+        <Icon name="merge" size={14} /><span class="blabel">{t('prs.page.control.toggle', { word })}</span>
+      </button>
       <button
         class="btn"
         disabled={!pr}
         aria-label={t('prs.page.openOnHost', { host })}
         use:tip={t('prs.page.openOnHost', { host })}
-        onclick={openOnHost}><Icon name="ext" size={14} /><span class="blabel">{t('prs.page.openOnHost', { host })}</span></button
+        onclick={openOnHost}
       >
+        <Icon name="ext" size={14} /><span class="blabel">{t('prs.page.openOnHost', { host })}</span>
+      </button>
     </div>
     {#if mineOpen && pending && pr}
       <PrMyReview
@@ -1270,29 +1285,32 @@
           aria-label={id === 'files' && tabCount.files ? t('prs.page.tabs.filesViewed', { count: tabCount.files }) : undefined}
           onclick={() => (tab = id)}
           onkeydown={(e) => onTabKey(e, i)}
-          >{t(`prs.page.tabs.${id}`)}{#if tabCount[id]}<span class="c num">{tabCount[id]}</span>{/if}</button
         >
+          {t(`prs.page.tabs.${id}`)}{#if tabCount[id]}<span class="c num">{tabCount[id]}</span>{/if}
+        </button>
       {/each}
     </div>
     {#if (c?.reading.threads && counts.open + counts.resolved > 0) || liveCount}
       <div class="nav-th" role="group" aria-label={t('prs.page.threads.open', { count: counts.open })}>
-        <span class="cnt"
-          >{t('prs.page.threads.open', { count: counts.open })}{#if counts.resolved}{' · '}{t('prs.page.threads.resolvedCount', {
+        <span class="cnt">
+          {t('prs.page.threads.open', { count: counts.open })}{#if counts.resolved}{' · '}{t('prs.page.threads.resolvedCount', {
               count: counts.resolved,
-            })}{/if}{#if liveCount}{' · '}<span class="agent-cnt"
-              ><Icon name="sparkle" size={11} />{t('prs.review.summary.counts', { count: liveCount })}</span
-            >{/if}</span
-        >
+            })}{/if}{#if liveCount}{' · '}<span class="agent-cnt">
+              <Icon name="sparkle" size={11} />{t('prs.review.summary.counts', { count: liveCount })}
+            </span>{/if}
+        </span>
         {#if stops.length}
           <button
             class="icon-btn"
             aria-label={t('prs.page.threads.previous')}
             use:tip={t('prs.page.threads.previous')}
-            onclick={() => next(-1)}><Icon name="up" size={13} /></button
+            onclick={() => next(-1)}
           >
-          <button class="btn small" aria-keyshortcuts="N" use:tip={t('prs.page.threads.nextHint')} onclick={() => next(1)}
-            >{t('prs.page.threads.next')}<Icon name="down" size={12} /></button
-          >
+            <Icon name="up" size={13} />
+          </button>
+          <button class="btn small" aria-keyshortcuts="N" use:tip={t('prs.page.threads.nextHint')} onclick={() => next(1)}>
+            {t('prs.page.threads.next')}<Icon name="down" size={12} />
+          </button>
         {/if}
       </div>
     {:else}
@@ -1322,12 +1340,12 @@
                 <div class="dh">
                   {@render avatar(c.pr.author ?? '?')}
                   <b>{c.pr.author ?? ''}</b>
-                  <span class="tag third-tag" use:tip={t('prs.page.thirdPartyHint', { host, word })}
-                    ><Icon name="shield" size={11} />{t('prs.page.thirdParty')}</span
-                  >
-                  <span class="muted"
-                    >{c.pr.created ? t('prs.page.opened', { word, ago: ago(c.pr.created) }) : t('prs.page.openedNoDate', { word })}</span
-                  >
+                  <span class="tag third-tag" use:tip={t('prs.page.thirdPartyHint', { host, word })}>
+                    <Icon name="shield" size={11} />{t('prs.page.thirdParty')}
+                  </span>
+                  <span class="muted">
+                    {c.pr.created ? t('prs.page.opened', { word, ago: ago(c.pr.created) }) : t('prs.page.openedNoDate', { word })}
+                  </span>
                 </div>
                 <div class="db third">
                   {#if c.description?.body.trim()}
@@ -1353,12 +1371,12 @@
               {:else if it.kind === 'review'}
                 <div class="review" data-state={it.review.state}>
                   <div class="ev">
-                    <span class="gl {it.review.state}"
-                      ><Icon
+                    <span class="gl {it.review.state}">
+                      <Icon
                         name={it.review.state === 'approved' ? 'check' : it.review.state === 'changesRequested' ? 'close' : 'read'}
                         size={12}
-                      /></span
-                    >
+                      />
+                    </span>
                     <span><b>{it.review.author}</b> {t(`prs.page.review.${it.review.state}`)}</span>
                   </div>
                   {#if it.review.body.trim()}
@@ -1416,8 +1434,10 @@
                       class="icon-btn files-of"
                       aria-label={t('prs.page.commits.files', { sha: shortSha(k.sha) })}
                       use:tip={t('prs.page.commits.files', { sha: shortSha(k.sha) })}
-                      onclick={() => filesOf(k.sha)}><Icon name="file" size={14} /></button
+                      onclick={() => filesOf(k.sha)}
                     >
+                      <Icon name="file" size={14} />
+                    </button>
                   {/if}
                   {#if opened[k.sha]}<pre class="whole third">{k.message}</pre>{/if}
                 </li>
@@ -1430,20 +1450,20 @@
               <span class="ab-h"><Icon name="sparkle" size={13} />{t('prs.review.head')}</span>
               {@render severityChips()}
               {#if kept.length}
-                <button class="btn small primary" disabled={batchBusy} onclick={() => ((batchOpen = true), (batchFailure = null))}
-                  ><Icon name="push" size={12} />{t('prs.review.batch.button', { count: kept.length })}</button
-                >
+                <button class="btn small primary" disabled={batchBusy} onclick={() => ((batchOpen = true), (batchFailure = null))}>
+                  <Icon name="push" size={12} />{t('prs.review.batch.button', { count: kept.length })}
+                </button>
               {/if}
-              <label class="scope"
-                ><span class="muted">{t('prs.page.threads.next')}</span>
+              <label class="scope">
+                <span class="muted">{t('prs.page.threads.next')}</span>
                 <select
                   aria-label={t('prs.review.nextScope')}
                   value={nextScope}
                   onchange={(e) => setNextScope((e.currentTarget as HTMLSelectElement).value as NextScope)}
                 >
                   {#each NEXT_SCOPES as s (s)}<option value={s}>{t(`prs.review.nextScopes.${s}`, { host })}</option>{/each}
-                </select></label
-              >
+                </select>
+              </label>
             </div>
             {#if batchOpen && kept.length}
               <div class="batch" role="dialog" aria-modal="false" aria-label={t('prs.review.batch.title', { count: kept.length })}>
@@ -1462,9 +1482,9 @@
                 </ol>
                 {#if batchFailure}<p class="fail" role="alert"><Icon name="info" size={13} />{batchFailure}</p>{/if}
                 <div class="b-acts">
-                  <button class="btn small primary" disabled={batchBusy} onclick={publishKept}
-                    >{batchBusy ? t('prs.review.publishing') : t('prs.review.batch.confirm', { count: kept.length })}</button
-                  >
+                  <button class="btn small primary" disabled={batchBusy} onclick={publishKept}>
+                    {batchBusy ? t('prs.review.publishing') : t('prs.review.batch.confirm', { count: kept.length })}
+                  </button>
                   <button class="btn small" disabled={batchBusy} onclick={() => (batchOpen = false)}>{t('prs.review.cancel')}</button>
                 </div>
               </div>
@@ -1508,9 +1528,9 @@
       {#if tab !== 'files' || asideOpen}
         <aside class="aside" class:over={asideOpen} id="pr-control" aria-label={t('prs.page.control.toggle', { word })}>
           {#if asideOpen}
-            <button class="icon-btn shut" aria-label={t('prs.page.control.close')} onclick={() => (asideOpen = false)}
-              ><Icon name="close" size={13} /></button
-            >
+            <button class="icon-btn shut" aria-label={t('prs.page.control.close')} onclick={() => (asideOpen = false)}>
+              <Icon name="close" size={13} />
+            </button>
           {/if}
           <section class="sec">
             <h3>
@@ -1521,8 +1541,10 @@
                   aria-label={t('prs.page.control.editReviewers')}
                   aria-expanded={picker === 'reviewers'}
                   use:tip={t('prs.page.control.editReviewers')}
-                  onclick={() => openPicker('reviewers')}><Icon name="sliders" size={13} /></button
+                  onclick={() => openPicker('reviewers')}
                 >
+                  <Icon name="sliders" size={13} />
+                </button>
               {/if}
             </h3>
             {#each people as r (r.name)}
@@ -1535,8 +1557,10 @@
                     aria-label={t('prs.page.control.removeReviewer', { name: r.name })}
                     use:tip={t('prs.page.control.removeReviewer', { name: r.name })}
                     disabled={busy !== null}
-                    onclick={() => toggleReviewer(r.name, false)}><Icon name="close" size={11} /></button
+                    onclick={() => toggleReviewer(r.name, false)}
                   >
+                    <Icon name="close" size={11} />
+                  </button>
                 {/if}
               </div>
             {:else}
@@ -1564,22 +1588,26 @@
                     aria-label={t('prs.page.control.editLabels')}
                     aria-expanded={picker === 'labels'}
                     use:tip={t('prs.page.control.editLabels')}
-                    onclick={() => openPicker('labels')}><Icon name="sliders" size={13} /></button
+                    onclick={() => openPicker('labels')}
                   >
+                    <Icon name="sliders" size={13} />
+                  </button>
                 {/if}
               </h3>
               {#if labels.length}
                 <div class="lbls">
                   {#each labels as l (l)}
                     {@const color = labelColor(candidates?.labels.find((x) => x.name === l)?.color)}
-                    <span class="lbl"
-                      ><i style:background={color}></i>{l}{#if can.labels && c.pr.state === 'open'}<button
+                    <span class="lbl">
+                      <i style:background={color}></i>{l}{#if can.labels && c.pr.state === 'open'}<button
                           class="lx"
                           aria-label={t('prs.page.control.removeLabel', { name: l })}
                           disabled={busy !== null}
-                          onclick={() => toggleLabel(l, false)}><Icon name="close" size={10} /></button
-                        >{/if}</span
-                    >
+                          onclick={() => toggleLabel(l, false)}
+                        >
+                          <Icon name="close" size={10} />
+                        </button>{/if}
+                    </span>
                   {/each}
                 </div>
               {:else}
@@ -1614,15 +1642,15 @@
               <div class="kv"><Icon name="pr" size={13} />{c.pr.draft ? t('prs.page.aside.draft') : t('prs.page.aside.ready')}</div>
             {/if}
             <div class="kv" class:ko={c.pr.mergeable === false}>
-              <Icon name="branch" size={13} /><span
-                >{c.pr.mergeable === false
+              <Icon name="branch" size={13} /><span>
+                {c.pr.mergeable === false
                   ? t('prs.page.aside.conflict', { base: c.pr.base })
                   : ctl?.control?.behind
                     ? t('prs.page.control.box.behind', { base: c.pr.base })
                     : c.pr.mergeable
                       ? t('prs.page.aside.upToDate', { base: c.pr.base })
-                      : t('prs.page.aside.mergeUnknown', { base: c.pr.base })}</span
-              >
+                      : t('prs.page.aside.mergeUnknown', { base: c.pr.base })}
+              </span>
               {#if (can.updateMerge || can.updateRebase) && c.pr.state === 'open' && ctl?.control?.behind && c.pr.mergeable !== false}
                 <span class="sp upd">
                   <button
@@ -1630,16 +1658,17 @@
                     disabled={busy !== null}
                     aria-haspopup={can.updateMerge && can.updateRebase ? 'menu' : undefined}
                     onclick={onUpdate}
-                    >{#if busy === 'update'}<span class="spinner" aria-hidden="true"></span>{/if}{t('prs.page.control.update')}</button
                   >
+                    {#if busy === 'update'}<span class="spinner" aria-hidden="true"></span>{/if}{t('prs.page.control.update')}
+                  </button>
                   {#if updateMenu}
                     <span class="umenu" role="menu" aria-label={t('prs.page.control.update')}>
-                      <button role="menuitem" onclick={() => updateBranch('merge')}
-                        >{t('prs.page.control.updateMerge', { base: c.pr.base })}</button
-                      >
-                      <button role="menuitem" onclick={() => updateBranch('rebase')}
-                        >{t('prs.page.control.updateRebase', { base: c.pr.base })}</button
-                      >
+                      <button role="menuitem" onclick={() => updateBranch('merge')}>
+                        {t('prs.page.control.updateMerge', { base: c.pr.base })}
+                      </button>
+                      <button role="menuitem" onclick={() => updateBranch('rebase')}>
+                        {t('prs.page.control.updateRebase', { base: c.pr.base })}
+                      </button>
                     </span>
                   {/if}
                 </span>

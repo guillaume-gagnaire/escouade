@@ -148,9 +148,9 @@
           {#if keys}<kbd aria-hidden="true">{keyLabel('Ctrl+Shift+Enter')}</kbd>{/if}
         </button>
       {/if}
-      <button class="btn" class:primary={item.defaultNo} disabled={busy} onclick={() => decide('deny')}
-        >{isPlan ? t('composer.permission.keepPlanning') : t('composer.permission.deny')}</button
-      >
+      <button class="btn" class:primary={item.defaultNo} disabled={busy} onclick={() => decide('deny')}>
+        {isPlan ? t('composer.permission.keepPlanning') : t('composer.permission.deny')}
+      </button>
     </div>
     <span class="hint">{t('composer.permission.denyHint')}</span>
   </div>
@@ -161,10 +161,10 @@
     {/if}
     <div class="by line" class:denied={item.decision === 'deny'}>
       <Icon name={item.decision === 'deny' ? 'close' : item.decision ? 'check' : 'circle'} size={14} />
-      <span
-        ><b class="verdict">{item.decision ? verdict : t('composer.permission.cancelled')}</b>{#if isPlan}
-          · {toolLabel(item.toolName)}{/if}</span
-      >
+      <span>
+        <b class="verdict">{item.decision ? verdict : t('composer.permission.cancelled')}</b>{#if isPlan}
+          · {toolLabel(item.toolName)}{/if}
+      </span>
       {#if item.by}<Via author={item.by} />{/if}
       {#if item.message}<span class="msg">— {item.message}</span>{:else if item.note}<span class="msg">— {item.note}</span>{/if}
     </div>

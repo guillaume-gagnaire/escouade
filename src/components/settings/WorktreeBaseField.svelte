@@ -43,9 +43,9 @@
 <div class="field-base">
   <div class="segmented chips" role="group" aria-label={t('settings.project.worktreeBase')}>
     {#each ['head', 'target'] as const as kind (kind)}
-      <button class="chip" class:on={value.kind === kind} aria-pressed={value.kind === kind} onclick={() => (value = { kind })}
-        >{t(`settings.project.worktreeBases.${kind}`)}</button
-      >
+      <button class="chip" class:on={value.kind === kind} aria-pressed={value.kind === kind} onclick={() => (value = { kind })}>
+        {t(`settings.project.worktreeBases.${kind}`)}
+      </button>
     {/each}
     <button
       class="chip"
@@ -56,11 +56,12 @@
       aria-label={named ? t('settings.project.worktreeBaseChoose', { branch: named }) : undefined}
       bind:this={branchButton}
       onclick={chooseBranch}
-      >{#if named}<Icon name="branch" size={14} />{t('settings.project.worktreeBaseBranch', { branch: named })}<Icon
+    >
+      {#if named}<Icon name="branch" size={14} />{t('settings.project.worktreeBaseBranch', { branch: named })}<Icon
           name="down"
           size={14}
-        />{:else}{t('settings.project.worktreeBases.branch')}{/if}</button
-    >
+        />{:else}{t('settings.project.worktreeBases.branch')}{/if}
+    </button>
   </div>
   {#if value.kind === 'branch' && !projectId}
     <select

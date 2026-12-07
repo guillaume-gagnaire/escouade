@@ -165,8 +165,9 @@
         </label>
         <div class="checks">
           <label class="radio"><input type="checkbox" bind:checked={outputs.cef} onchange={edit} />{t('teamAudit.machine.cef')}</label>
-          <label class="radio"><input type="checkbox" bind:checked={outputs.stdout} onchange={edit} />{t('teamAudit.machine.stdout')}</label
-          >
+          <label class="radio">
+            <input type="checkbox" bind:checked={outputs.stdout} onchange={edit} />{t('teamAudit.machine.stdout')}
+          </label>
         </div>
         {#if problem && (edited || v.screen.on)}
           <p class="error small" role="alert" data-testid="audit-problem">{t(`teamAudit.machine.problem.${problem}`)}</p>
@@ -174,9 +175,9 @@
         <div class="acts">
           {#if v.screen.on}
             <button class="btn ghost" disabled={busy} onclick={() => setOn(false)}>{t('teamAudit.machine.switchOff')}</button>
-            <button class="btn primary" disabled={busy || !!problem || !edited} onclick={() => setOn(true)}
-              >{t('teamAudit.machine.save')}</button
-            >
+            <button class="btn primary" disabled={busy || !!problem || !edited} onclick={() => setOn(true)}>
+              {t('teamAudit.machine.save')}
+            </button>
           {:else}
             <span class="muted small hint">{t('teamAudit.machine.switchOnHint')}</span>
             <button class="btn primary" disabled={busy || !!problem} onclick={() => setOn(true)}>{t('teamAudit.machine.switchOn')}</button>
@@ -215,9 +216,9 @@
         <code class="cmd">{t('teamAudit.machine.command')}</code>
         <div class="acts left">
           <button class="btn" onclick={() => copy('keys')}>{t('teamAudit.machine.exportKeys')}</button>
-          <button class="btn" disabled={!v.screen.heads} onclick={() => copy('checkpoints')}
-            >{t('teamAudit.machine.exportCheckpoints')}</button
-          >
+          <button class="btn" disabled={!v.screen.heads} onclick={() => copy('checkpoints')}>
+            {t('teamAudit.machine.exportCheckpoints')}
+          </button>
           {#if copied}<span class="muted small" role="status">{t('teamAudit.machine.copied')}</span>{/if}
         </div>
       </section>

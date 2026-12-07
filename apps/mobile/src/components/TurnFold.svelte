@@ -39,8 +39,9 @@
           >
             <span class="dot {f.state}" aria-hidden="true"></span>
             <span class="path">{name(f.path)}</span>
-            {#if f.add || f.del}<span class="nums"><span class="add">+{fInt(f.add)}</span> <span class="del">−{fInt(f.del)}</span></span
-              >{/if}
+            {#if f.add || f.del}<span class="nums">
+                <span class="add">+{fInt(f.add)}</span> <span class="del">−{fInt(f.del)}</span>
+              </span>{/if}
             <span class="state">{t(`mobile.turn.state.${f.state}`)}</span>
           </button>
           {#if shown === f.path}

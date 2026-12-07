@@ -97,8 +97,10 @@
         use:tip={t('board.column.refreshHint')}
         aria-label={t('board.column.refresh')}
         aria-busy={refreshing}
-        onclick={refresh}><Icon name="restart" size={14} /></button
+        onclick={refresh}
       >
+        <Icon name="restart" size={14} />
+      </button>
     {/if}
     {#if column.id === 'todo'}
       <button
@@ -106,8 +108,10 @@
         data-discover="ticket"
         use:tip={t('board.column.newTicket')}
         aria-label={t('board.column.newTicket')}
-        onclick={() => openForm()}><Icon name="plus" size={14} /></button
+        onclick={() => openForm()}
       >
+        <Icon name="plus" size={14} />
+      </button>
     {/if}
   </div>
   <div class="cards">

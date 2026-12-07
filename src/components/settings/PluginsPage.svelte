@@ -105,21 +105,21 @@
     <div class="item" class:off={!p.choices.enabled || p.state.kind !== 'ready'} role="group" aria-label={p.name}>
       <span class="mark" aria-hidden="true">{markOf(p.name)}</span>
       <div class="who">
-        <b
-          >{p.name}{#if p.version}<span class="v num">{t('plugins.version', { version: p.version })}</span>{/if}</b
-        >
+        <b>
+          {p.name}{#if p.version}<span class="v num">{t('plugins.version', { version: p.version })}</span>{/if}
+        </b>
         <span use:tip={{ text: lineOf(p), aria: false }}>{lineOf(p)}</span>
       </div>
       <div class="side">
         {#if p.verified}
-          <span class="seal" use:tip={t('plugins.settingsPage.verifiedTip', { version: p.version })}
-            ><Icon name="shield" size={13} />{t('plugins.settingsPage.verified')}</span
-          >
+          <span class="seal" use:tip={t('plugins.settingsPage.verifiedTip', { version: p.version })}>
+            <Icon name="shield" size={13} />{t('plugins.settingsPage.verified')}
+          </span>
         {/if}
         {#if hasSettings(p)}
-          <button class="btn small" aria-label={t('plugins.settingsPage.settingsOf', { name: p.name })} onclick={() => openInView(p.id)}
-            >{t('plugins.settingsPage.settings')}</button
-          >
+          <button class="btn small" aria-label={t('plugins.settingsPage.settingsOf', { name: p.name })} onclick={() => openInView(p.id)}>
+            {t('plugins.settingsPage.settings')}
+          </button>
         {/if}
         <button
           class="switch"
@@ -148,8 +148,10 @@
             class="btn small"
             aria-label={t('plugins.settingsPage.installOf', { name: o.name })}
             disabled={installing !== null}
-            onclick={() => install(o)}>{t('plugins.settingsPage.install')}</button
+            onclick={() => install(o)}
           >
+            {t('plugins.settingsPage.install')}
+          </button>
         </div>
       </div>
     {/each}

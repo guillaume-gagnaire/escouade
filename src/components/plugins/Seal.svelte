@@ -7,11 +7,13 @@
   let { version, long = false, bare = false }: { version: string; long?: boolean; bare?: boolean } = $props();
 </script>
 
-<span class="seal" aria-label={t('plugins.seal.label', { version })}
-  ><i aria-hidden="true">✦</i>{#if !bare}<span aria-hidden="true">{long ? t('plugins.seal.long') : t('plugins.seal.short')}</span>{/if}<code
-    aria-hidden="true">{t('plugins.version', { version })}</code
-  ></span
->
+<span class="seal" aria-label={t('plugins.seal.label', { version })}>
+  <i aria-hidden="true">✦</i>{#if !bare}<span aria-hidden="true">{long ? t('plugins.seal.long') : t('plugins.seal.short')}</span>{/if}<code
+    aria-hidden="true"
+  >
+    {t('plugins.version', { version })}
+  </code>
+</span>
 
 <style>
   .seal {

@@ -185,11 +185,11 @@
         <span class="nm">{page.title}</span>
       </span>
       {#if info}
-        <span class="meta"
-          >{t('devpage.agentPage.by', { agent: agentName })}{#if ticketKey}<span class="key">{ticketKey}</span>{/if}<span class="tpl"
-            >{templateName(info.template)}</span
-          ></span
-        >
+        <span class="meta">
+          {t('devpage.agentPage.by', { agent: agentName })}{#if ticketKey}<span class="key">{ticketKey}</span>{/if}<span class="tpl">
+            {templateName(info.template)}
+          </span>
+        </span>
       {/if}
       <button
         class="ver"
@@ -199,8 +199,9 @@
         use:tip={{ text: t('devpage.agentPage.versions'), aria: false }}
         data-testid="page-version"
         onclick={(e) => versionsMenu(e.currentTarget)}
-        >{t('devpage.agentPage.version', { n: shownVersion })}<Icon name="down" size={11} /></button
       >
+        {t('devpage.agentPage.version', { n: shownVersion })}<Icon name="down" size={11} />
+      </button>
       <span class="sp"></span>
       <div class="segmented small modes" role="radiogroup" aria-label={t('devpage.modesLabel')}>
         {#each PAGE_MODES as m (m)}
@@ -214,22 +215,26 @@
               width: m === 'full' ? '' : ` · ${DEVICE_WIDTH[m]} px`,
               key: modeShortcut,
             })}
-            onclick={() => setMode(key, m)}><Icon name={MODE_ICON[m]} size={14} /></button
+            onclick={() => setMode(key, m)}
           >
+            <Icon name={MODE_ICON[m]} size={14} />
+          </button>
         {/each}
       </div>
       {#if mode !== 'full'}
-        <span class="width" class:shrunk={fit.shrunk}
-          >{fit.shrunk ? t('devpage.shrunkShort', { width: fit.width }) : t('devpage.width', { width: DEVICE_WIDTH[mode] })}</span
-        >
+        <span class="width" class:shrunk={fit.shrunk}>
+          {fit.shrunk ? t('devpage.shrunkShort', { width: fit.width }) : t('devpage.width', { width: DEVICE_WIDTH[mode] })}
+        </span>
       {/if}
       <button
         class="icon-btn more"
         aria-label={t('devpage.more')}
         aria-haspopup="menu"
         use:tip={{ text: t('devpage.more'), aria: false }}
-        onclick={(e) => moreMenu(e.currentTarget)}><Icon name="more" size={14} /></button
+        onclick={(e) => moreMenu(e.currentTarget)}
       >
+        <Icon name="more" size={14} />
+      </button>
     </div>
     {#if page.phase === 'loading'}<div class="load" aria-hidden="true"></div>{/if}
     <!-- The driving band of every row (AB-8 drives it); on an agent's page, its trust mention. Out of the webview. -->
@@ -251,8 +256,9 @@
         <p class="say">{t('devpage.agentPage.wants')} <span class="mono url">{page.wants}</span></p>
         <div class="acts">
           <button class="btn ghost" onclick={() => answerWants(key, false)}>{t('devpage.agentPage.wantsIgnore')}</button>
-          <button class="btn" onclick={() => answerWants(key, true)}><Icon name="ext" size={13} />{t('devpage.agentPage.wantsOpen')}</button
-          >
+          <button class="btn" onclick={() => answerWants(key, true)}>
+            <Icon name="ext" size={13} />{t('devpage.agentPage.wantsOpen')}
+          </button>
         </div>
       </div>
     {/if}

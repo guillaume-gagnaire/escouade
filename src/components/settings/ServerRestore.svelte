@@ -126,9 +126,9 @@
 </script>
 
 <Row label={t('spaces.restore.start')} desc={t('spaces.restore.desc')}>
-  <button class="btn" disabled={disabled || phase !== 'idle'} onclick={() => void ask()} data-testid="restore-start"
-    >{t('spaces.restore.start')}</button
-  >
+  <button class="btn" disabled={disabled || phase !== 'idle'} onclick={() => void ask()} data-testid="restore-start">
+    {t('spaces.restore.start')}
+  </button>
 </Row>
 
 {#if phase === 'form'}
@@ -158,9 +158,9 @@
       />
       <div class="acts">
         <button class="btn" onclick={() => ((phase = 'idle'), (passphrase = ''))}>{t('common.cancel')}</button>
-        <button class="btn primary" disabled={!passphrase} onclick={() => void run()} data-testid="restore-confirm"
-          >{t('spaces.restore.confirm')}</button
-        >
+        <button class="btn primary" disabled={!passphrase} onclick={() => void run()} data-testid="restore-confirm">
+          {t('spaces.restore.confirm')}
+        </button>
       </div>
     {/if}
   </div>
@@ -168,11 +168,9 @@
 
 {#if phase === 'sending' || phase === 'checking'}
   <div class="run" role="status" data-testid="restore-running">
-    <span
-      >{phase === 'checking'
-        ? t('spaces.restore.checkingArchive')
-        : t('spaces.restore.sent', { size: fSize(sent), total: fSize(total) })}</span
-    >
+    <span>
+      {phase === 'checking' ? t('spaces.restore.checkingArchive') : t('spaces.restore.sent', { size: fSize(sent), total: fSize(total) })}
+    </span>
     {#if phase === 'sending'}
       <button class="btn ghost" disabled={stopping} onclick={() => (stopping = true)}>{t('spaces.backup.stop')}</button>
     {/if}

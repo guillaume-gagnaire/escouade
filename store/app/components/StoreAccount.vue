@@ -231,8 +231,9 @@ useHead(() => ({
           <b>{{ p.name }} v{{ p.version }}</b> {{ a.pending.passed }}
           <div class="sub">
             {{ a.pending.pushed(ago(p.createdAt)) }} ·
-            <span class="mono">{{ p.previousCommit ? `${short(p.previousCommit)} → ${short(p.commit)}` : short(p.commit) }}</span
-            ><template v-if="p.added.length">
+            <span class="mono">{{ p.previousCommit ? `${short(p.previousCommit)} → ${short(p.commit)}` : short(p.commit) }}</span><template
+              v-if="p.added.length"
+            >
               · {{ a.pending.more(p.added.length) }}
               <span v-for="(w, n) in p.added" :key="w" class="mono"
                 >{{ permission(w) }}{{ n < p.added.length - 1 ? ', ' : '' }}</span
@@ -369,8 +370,7 @@ useHead(() => ({
         <div v-if="data.email" class="field">
           <label>{{ text.email.label }}</label>
           <div class="input">
-            <span class="addr">{{ data.email }}</span
-            ><span class="ok">{{ text.email.verified }}</span>
+            <span class="addr">{{ data.email }}</span><span class="ok">{{ text.email.verified }}</span>
           </div>
         </div>
         <form class="field" method="post" action="/api/account/email">
@@ -490,8 +490,7 @@ useHead(() => ({
               />
             </svg>
             <div class="axis">
-              <span>{{ a.stats.first }}</span
-              ><span>{{ a.stats.last }}</span>
+              <span>{{ a.stats.first }}</span><span>{{ a.stats.last }}</span>
             </div>
           </div>
         </div>

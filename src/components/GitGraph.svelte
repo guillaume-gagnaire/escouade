@@ -280,20 +280,20 @@
 
 <div class="side-top" class:multi>
   {#if multi && repo !== null}
-    <button class="select repo" bind:this={pickerButton} aria-haspopup="menu" aria-label={t('repos.history.pick')} onclick={pickRepo}
-      ><b class="mono">{repoLabel(repo)}</b><Icon name="down" size={14} /></button
-    >
+    <button class="select repo" bind:this={pickerButton} aria-haspopup="menu" aria-label={t('repos.history.pick')} onclick={pickRepo}>
+      <b class="mono">{repoLabel(repo)}</b><Icon name="down" size={14} />
+    </button>
   {/if}
   <div class="caption">
     {#if multi && repo !== null}{t('repos.history.caption', { repo: repoLabel(repo) })}{:else}{t(
         'git.graph.all',
       )}{/if}{#if folderBranch}{' '}· <span class="mono">{folderBranch}</span>{/if}
     {#if sync && (sync.behind || sync.ahead)}
-      <span class="ab"
-        ><span class="n"><Icon name="pull" size={11} /><span aria-hidden="true">{sync.behind}</span></span><span class="n"
-          ><Icon name="up" size={11} /><span aria-hidden="true">{sync.ahead}</span></span
-        ><span class="sr">{t('git.graph.sync', { behind: sync.behind, ahead: sync.ahead })}</span></span
-      >
+      <span class="ab">
+        <span class="n"><Icon name="pull" size={11} /><span aria-hidden="true">{sync.behind}</span></span><span class="n">
+          <Icon name="up" size={11} /><span aria-hidden="true">{sync.ahead}</span>
+        </span><span class="sr">{t('git.graph.sync', { behind: sync.behind, ahead: sync.ahead })}</span>
+      </span>
     {/if}
   </div>
 </div>

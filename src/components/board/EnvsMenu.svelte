@@ -76,8 +76,10 @@
     aria-expanded={open}
     use:tip={t('envs.menu.tip')}
     disabled={!envs.length}
-    onclick={() => (open = !open)}><Icon name="sliders" size={14} /><b>{label}</b><Icon name="down" size={12} /></button
+    onclick={() => (open = !open)}
   >
+    <Icon name="sliders" size={14} /><b>{label}</b><Icon name="down" size={12} />
+  </button>
   {#if open}
     <div
       class="pop"

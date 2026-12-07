@@ -259,9 +259,9 @@
           <b>{t(`onboarding.project.${it.id}`)}</b>
           {#if it.id === 'folder' && !team}<span class="rec">{t('settings.permissions.recommended')}</span>{/if}
         </span>
-        <span class="d"
-          >{it.id === 'team' ? t('onboarding.project.teamHint', { team: team?.name ?? '' }) : t(`onboarding.project.${it.id}Hint`)}</span
-        >
+        <span class="d">
+          {it.id === 'team' ? t('onboarding.project.teamHint', { team: team?.name ?? '' }) : t(`onboarding.project.${it.id}Hint`)}
+        </span>
       {/snippet}
       {#snippet extra(it: { id: Way }, on: boolean)}
         {#if on && it.id === 'folder'}

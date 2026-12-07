@@ -64,8 +64,9 @@
               <span class="path mono" id="closed-{c.id}" use:tip={{ text: fileOf(c), cut: true }}>{fileOf(c)}</span>
               <span class="detail">{fSize(c.size)}</span>
             </div>
-            <button class="btn danger" aria-describedby="closed-{c.id}" onclick={() => askErase(c)}>{t('settings.closed.eraseFile')}</button
-            >
+            <button class="btn danger" aria-describedby="closed-{c.id}" onclick={() => askErase(c)}>
+              {t('settings.closed.eraseFile')}
+            </button>
           {:else}
             <span class="sw" style:background={c.color}></span>
             <div class="txt">

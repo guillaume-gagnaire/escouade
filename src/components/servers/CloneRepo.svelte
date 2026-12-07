@@ -60,9 +60,9 @@
   <div class="row">
     <div class="w-fld into">
       <span class="lab">{t('moves.clone.into')}</span>
-      <span class="field mono ro" use:tip={{ text: parent, cut: true }}
-        >{parent ? joinServer(parent, folder || '…') : t('moves.browse.loading')}</span
-      >
+      <span class="field mono ro" use:tip={{ text: parent, cut: true }}>
+        {parent ? joinServer(parent, folder || '…') : t('moves.browse.loading')}
+      </span>
     </div>
     <label class="w-fld name">
       <span class="lab">{t('moves.clone.folder')}</span>
@@ -71,9 +71,9 @@
   </div>
   <div class="act">
     <span class="note"><Icon name="info" size={12} />{t('moves.clone.note')}</span>
-    <button class="btn primary" type="submit" disabled={busy || !url.trim() || !parent}
-      ><Icon name="download" size={14} />{busy ? t('moves.clone.busy', { name }) : t('moves.clone.go', { name })}</button
-    >
+    <button class="btn primary" type="submit" disabled={busy || !url.trim() || !parent}>
+      <Icon name="download" size={14} />{busy ? t('moves.clone.busy', { name }) : t('moves.clone.go', { name })}
+    </button>
   </div>
   {#if error}
     <p class="err" role="alert">{error}</p>

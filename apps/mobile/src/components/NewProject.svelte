@@ -163,12 +163,12 @@
   {#if chosen && reachable(chosen)}
     <p class="mk-label" id="np-from">{t('mobile.newProject.from')}</p>
     <div class="mk-seg" role="radiogroup" aria-labelledby="np-from">
-      <button type="button" role="radio" aria-checked={from === 'clone'} disabled={running} onclick={() => (from = 'clone')}
-        >{t('mobile.newProject.clone')}</button
-      >
-      <button type="button" role="radio" aria-checked={from === 'folder'} disabled={running} onclick={() => (from = 'folder')}
-        >{t('mobile.newProject.folder')}</button
-      >
+      <button type="button" role="radio" aria-checked={from === 'clone'} disabled={running} onclick={() => (from = 'clone')}>
+        {t('mobile.newProject.clone')}
+      </button>
+      <button type="button" role="radio" aria-checked={from === 'folder'} disabled={running} onclick={() => (from = 'folder')}>
+        {t('mobile.newProject.folder')}
+      </button>
     </div>
 
     {#if from === 'clone'}
@@ -217,9 +217,9 @@
               {/if}
             </span>
             {#if job.state === 'running'}
-              <span class="cn"
-                >{job.percent} %{#if job.received}&nbsp;· {sizeOf(job.received)}{/if}</span
-              >
+              <span class="cn">
+                {job.percent} %{#if job.received}&nbsp;· {sizeOf(job.received)}{/if}
+              </span>
             {/if}
           </div>
           {#if job.state !== 'failed'}
@@ -297,8 +297,10 @@
         type="button"
         class="mk-go"
         disabled={job.state !== 'ready' || !job.projectId}
-        onclick={() => space && job.projectId && openProject(space, job.projectId)}>{t('mobile.newProject.open')}</button
+        onclick={() => space && job.projectId && openProject(space, job.projectId)}
       >
+        {t('mobile.newProject.open')}
+      </button>
     {/if}
   {/snippet}
 </CreateScreen>

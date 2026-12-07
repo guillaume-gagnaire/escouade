@@ -70,20 +70,20 @@
       <ServerProblem {problem} host={server.ssh} name={server.name} target={server.host}>
         {#snippet actions()}
           {#if problem?.kind === 'revoked'}
-            <button class="btn primary" onclick={() => void pairAgain()}
-              ><Icon name="key" size={12} />{t('servers.problem.revoked.again')}</button
-            >
+            <button class="btn primary" onclick={() => void pairAgain()}>
+              <Icon name="key" size={12} />{t('servers.problem.revoked.again')}
+            </button>
             <button class="btn" onclick={() => void goHome()}>{t('servers.backHome')}</button>
-            <button class="btn ghost danger" onclick={() => void remove()}
-              >{t('servers.problem.revoked.remove', { name: server.name })}</button
-            >
+            <button class="btn ghost danger" onclick={() => void remove()}>
+              {t('servers.problem.revoked.remove', { name: server.name })}
+            </button>
           {:else if problem?.kind === 'version' && problem.update === 'client'}
             <button class="btn primary" onclick={() => void updateClient()}>{t('servers.problem.version.updateClientButton')}</button>
             <button class="btn" onclick={() => void goHome()}>{t('servers.backHome')}</button>
           {:else}
-            <button class="btn primary" onclick={() => void retryNow()}
-              ><Icon name="refresh" size={12} />{t('servers.problem.retry')}</button
-            >
+            <button class="btn primary" onclick={() => void retryNow()}>
+              <Icon name="refresh" size={12} />{t('servers.problem.retry')}
+            </button>
             <button class="btn" onclick={() => void goHome()}>{t('servers.backHome')}</button>
           {/if}
         {/snippet}

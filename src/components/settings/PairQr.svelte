@@ -97,9 +97,9 @@
     {#if done}<p class="ok" role="status"><Icon name="check" size={14} />{t('phone.qr.paired')}</p>{/if}
     {#if expired}<p class="soft" role="status">{t('phone.qr.expired')}</p>{/if}
     {#if failed}<p class="err" role="alert">{failed}</p>{/if}
-    <button class="btn primary" disabled={busy} onclick={() => void make()}
-      ><Icon name="phone" size={13} />{expired || done ? t('phone.qr.again') : t('phone.qr.make')}</button
-    >
+    <button class="btn primary" disabled={busy} onclick={() => void make()}>
+      <Icon name="phone" size={13} />{expired || done ? t('phone.qr.again') : t('phone.qr.make')}
+    </button>
   {/if}
 </div>
 

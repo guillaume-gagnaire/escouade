@@ -23,8 +23,10 @@
         type="button"
         class="btn"
         aria-label={t('workspace.land.openPage', { title: item.title })}
-        onclick={() => item.url && void openUrl(item.url)}>{t('workspace.land.open')}</button
+        onclick={() => item.url && void openUrl(item.url)}
       >
+        {t('workspace.land.open')}
+      </button>
     </footer>
   {/if}
 </article>

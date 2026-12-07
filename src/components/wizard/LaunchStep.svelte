@@ -39,9 +39,9 @@
 {#if form.config.runCommands.length}
   <div class="cmds">
     <div class="cmd head" aria-hidden="true">
-      <span>{t('common.name')}</span><span>{t('common.command')}</span><span>{t('settings.fields.subfolder')}</span><span
-        >{t('settings.fields.shell')}</span
-      >
+      <span>{t('common.name')}</span><span>{t('common.command')}</span><span>{t('settings.fields.subfolder')}</span><span>
+        {t('settings.fields.shell')}
+      </span>
     </div>
     {#each form.config.runCommands as c, i (c.id)}
       <fieldset class="cmd">
@@ -64,16 +64,18 @@
         />
         <select class="field" aria-label={t('settings.fields.shell')} bind:value={c.shell}>
           {#each app.shells as sh (sh.id)}<option value={sh.id}>{sh.label}</option>{/each}
-          {#if !app.shells.some((sh) => sh.id === c.shell)}<option value={c.shell}
-              >{t('settings.fields.shellNotFound', { name: c.shell })}</option
-            >{/if}
+          {#if !app.shells.some((sh) => sh.id === c.shell)}<option value={c.shell}>
+              {t('settings.fields.shellNotFound', { name: c.shell })}
+            </option>{/if}
         </select>
         <button
           class="icon-btn"
           use:tip={t('common.delete')}
           aria-label={t('common.delete')}
-          onclick={() => form.config.runCommands.splice(i, 1)}><Icon name="close" size={14} /></button
+          onclick={() => form.config.runCommands.splice(i, 1)}
         >
+          <Icon name="close" size={14} />
+        </button>
         {#if missing(c.cwd)}<p class="warn">{t('wizard.copy.dirMissing', { dir: c.cwd.trim() })}</p>{/if}
       </fieldset>
     {/each}
@@ -83,9 +85,9 @@
 {/if}
 <div class="acts">
   <button class="btn" onclick={add}><Icon name="plus" size={14} />{t('wizard.buttons.addCommand')}</button>
-  <button class="btn" disabled={!!form.filling} use:tip={t('settings.project.fillLaunchDesc')} onclick={fill}
-    ><Icon name="sparkle" size={14} />{form.filling === 'launch' ? t('wizard.buttons.filling') : t('wizard.buttons.fill')}</button
-  >
+  <button class="btn" disabled={!!form.filling} use:tip={t('settings.project.fillLaunchDesc')} onclick={fill}>
+    <Icon name="sparkle" size={14} />{form.filling === 'launch' ? t('wizard.buttons.filling') : t('wizard.buttons.fill')}
+  </button>
 </div>
 
 <style>

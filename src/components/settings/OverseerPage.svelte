@@ -155,23 +155,19 @@
 <Group title={t('overseer.settings.groupScreen')}>
   <Row label={t('overseer.settings.shortcut')} desc={t('overseer.settings.shortcutDesc')} row="overseerShortcut">
     <div class="keys">
-      <kbd data-overseer-shortcut
-        >{recording
-          ? t('overseer.settings.shortcutRecording')
-          : shortcut
-            ? shortcutLabel(shortcut)
-            : t('overseer.settings.shortcutNone')}</kbd
-      >
-      <button class="btn ghost small" onclick={() => (recording ? stopRecording() : startRecording())}
-        >{t('overseer.settings.shortcutChange')}</button
-      >
+      <kbd data-overseer-shortcut>
+        {recording ? t('overseer.settings.shortcutRecording') : shortcut ? shortcutLabel(shortcut) : t('overseer.settings.shortcutNone')}
+      </kbd>
+      <button class="btn ghost small" onclick={() => (recording ? stopRecording() : startRecording())}>
+        {t('overseer.settings.shortcutChange')}
+      </button>
       {#if shortcut !== defaultShortcut()}
         <button class="btn ghost small" onclick={() => void choose(defaultShortcut())}>{t('overseer.settings.shortcutDefault')}</button>
       {/if}
       {#if shortcut}
-        <button class="btn ghost small" aria-label={t('overseer.settings.shortcutRemove')} onclick={() => void choose('')}
-          >{t('overseer.screen.remove')}</button
-        >
+        <button class="btn ghost small" aria-label={t('overseer.settings.shortcutRemove')} onclick={() => void choose('')}>
+          {t('overseer.screen.remove')}
+        </button>
       {/if}
     </div>
   </Row>

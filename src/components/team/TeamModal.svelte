@@ -102,14 +102,14 @@
   <Modal title={shown.name} width={1080} tall flush onclose={close}>
     {#snippet lead()}<span class="plaque" aria-hidden="true">{initials(shown.name, 1)}</span>{/snippet}
     {#snippet badge()}
-      <span class="meta"
-        ><span class="mono">{shown.server}</span>{shown.fingerprint.length
+      <span class="meta">
+        <span class="mono">{shown.server}</span>{shown.fingerprint.length
           ? ` · ${t('teamWindow.head.fingerprint', { words: shown.fingerprint.join(' · ') })}`
-          : ''}</span
-      >
-      <button class="btn ghost all" use:tip={{ title: t('teamWindow.head.allHint') }} onclick={() => go('teams', shown.id)}
-        >{t('teamWindow.head.all')}</button
-      >
+          : ''}
+      </span>
+      <button class="btn ghost all" use:tip={{ title: t('teamWindow.head.allHint') }} onclick={() => go('teams', shown.id)}>
+        {t('teamWindow.head.all')}
+      </button>
     {/snippet}
     {#key shown.id + step}
       <TeamWindow

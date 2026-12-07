@@ -166,24 +166,20 @@
           <div class="main">
             <div class="l1">
               <b>{c.name}</b>
-              <span class="state" data-testid="connector-state"
-                >{line.at
-                  ? t(`privateNetwork.connectors.${line.key}`, { when: fDateTime(line.at) })
-                  : t('privateNetwork.connectors.never')}</span
-              >
-              <span class="ver" data-testid="connector-version"
-                >{c.version
-                  ? t('privateNetwork.connectors.version', { version: c.version })
-                  : t('privateNetwork.connectors.noVersion')}</span
-              >
+              <span class="state" data-testid="connector-state">
+                {line.at ? t(`privateNetwork.connectors.${line.key}`, { when: fDateTime(line.at) }) : t('privateNetwork.connectors.never')}
+              </span>
+              <span class="ver" data-testid="connector-version">
+                {c.version ? t('privateNetwork.connectors.version', { version: c.version }) : t('privateNetwork.connectors.noVersion')}
+              </span>
               {#if note}<span class="badge {note}" data-testid="connector-version-note">{t(`privateNetwork.connectors.${note}`)}</span>{/if}
             </div>
-            <span class="l2"
-              >{t('privateNetwork.connectors.paired', { when: fDateTime(c.pairedAt) })}{#if c.lastSeen}{' · '}{t(
+            <span class="l2">
+              {t('privateNetwork.connectors.paired', { when: fDateTime(c.pairedAt) })}{#if c.lastSeen}{' · '}{t(
                   'privateNetwork.connectors.lastSeen',
                   { when: fDateTime(c.lastSeen) },
-                )}{/if}</span
-            >
+                )}{/if}
+            </span>
             {#if note && c.advice}<span class="l2 mono">{c.advice}</span>{/if}
             <div class="ceiling" data-testid="connector-ceiling">
               <span class="cap" use:tip={t('privateNetwork.connectors.ceilingDesc')}>{t('privateNetwork.connectors.ceiling')}</span>
@@ -241,9 +237,9 @@
           <span>{t('privateNetwork.pair.name')}</span>
           <input class="input" bind:value={name} maxlength="64" placeholder={t('privateNetwork.pair.namePlaceholder')} />
         </label>
-        <button class="btn" type="submit" disabled={busy || !name.trim()}
-          ><Icon name="key" size={12} />{t('privateNetwork.pair.make')}</button
-        >
+        <button class="btn" type="submit" disabled={busy || !name.trim()}>
+          <Icon name="key" size={12} />{t('privateNetwork.pair.make')}
+        </button>
       </form>
       {#if code}
         <div class="code" data-testid="network-code">
@@ -283,9 +279,9 @@
     <div class="filters">
       <div class="seg" role="group" aria-label={t('privateNetwork.journal.title')}>
         {#each ['all', 'allowed', 'refused'] as const as s (s)}
-          <button class="btn small" class:on={filter.show === s} aria-pressed={filter.show === s} onclick={() => (filter.show = s)}
-            >{t(`privateNetwork.journal.${s}`)}</button
-          >
+          <button class="btn small" class:on={filter.show === s} aria-pressed={filter.show === s} onclick={() => (filter.show = s)}>
+            {t(`privateNetwork.journal.${s}`)}
+          </button>
         {/each}
       </div>
       <input

@@ -80,13 +80,14 @@
           class:on={featureSwitch(app.settings, x)}
           aria-current={i === at ? 'step' : undefined}
           onclick={() => (at = i)}
-          >{#if featureSwitch(app.settings, x)}<Icon name="check" size={12} />{/if}{t(`features.${x}.name`)}</button
         >
+          {#if featureSwitch(app.settings, x)}<Icon name="check" size={12} />{/if}{t(`features.${x}.name`)}
+        </button>
       {/each}
     </nav>
-    <span class="of" aria-label={t('features.tour.ofLong', { n: at + 1, total: list.length })}
-      >{t('features.tour.of', { n: at + 1, total: list.length })}</span
-    >
+    <span class="of" aria-label={t('features.tour.ofLong', { n: at + 1, total: list.length })}>
+      {t('features.tour.of', { n: at + 1, total: list.length })}
+    </span>
   </div>
   {#key f}
     <section class="screen" aria-labelledby="tour-title">

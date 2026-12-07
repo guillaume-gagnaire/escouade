@@ -78,8 +78,10 @@
                 class="btn icon-only"
                 aria-label={t('shell.welcome.copy', { harness: e.name })}
                 use:tip={t('shell.welcome.copy', { harness: e.name })}
-                onclick={() => copy(install(e))}><Icon name="import" size={14} /></button
+                onclick={() => copy(install(e))}
               >
+                <Icon name="import" size={14} />
+              </button>
               {#if e.installFrom}
                 <!-- Worded by a plugin of anyone's, not by Escouade (SEC-30). -->
                 <small class="from" data-command-from={e.installFrom}>{t('plugins.harness.commandFrom', { plugin: e.installFrom })}</small>
@@ -98,11 +100,11 @@
             <li>
               <b class="name">{e.name}</b>
               {#if m?.connected}
-                <span class="state ok"
-                  ><Icon name="check" size={14} /><span
-                    >{m.email ? t('shell.welcome.machineAs', { email: m.email }) : t('shell.welcome.machine')}</span
-                  ></span
-                >
+                <span class="state ok">
+                  <Icon name="check" size={14} /><span>
+                    {m.email ? t('shell.welcome.machineAs', { email: m.email }) : t('shell.welcome.machine')}
+                  </span>
+                </span>
               {:else}
                 <span class="state">{m === undefined ? '' : t('shell.welcome.notConnected')}</span>
               {/if}
@@ -119,19 +121,19 @@
     {/if}
     <div class="actions">
       {#if none || noAccount}
-        <button class="btn" class:primary={none} disabled={searching} onclick={searchAgain}
-          ><Icon name="restart" size={14} />{t('shell.welcome.searchAgain')}</button
-        >
-        <button class="btn" onclick={() => (app.modal = { kind: 'settings', page: 'accounts' })}
-          >{t('shell.welcome.harnessSettingsButton')}</button
-        >
-        <span class="where"
-          >{app.settings.wslDistro ? t('shell.welcome.searchedWsl', { distro: app.settings.wslDistro }) : t('shell.welcome.searched')}</span
-        >
+        <button class="btn" class:primary={none} disabled={searching} onclick={searchAgain}>
+          <Icon name="restart" size={14} />{t('shell.welcome.searchAgain')}
+        </button>
+        <button class="btn" onclick={() => (app.modal = { kind: 'settings', page: 'accounts' })}>
+          {t('shell.welcome.harnessSettingsButton')}
+        </button>
+        <span class="where">
+          {app.settings.wslDistro ? t('shell.welcome.searchedWsl', { distro: app.settings.wslDistro }) : t('shell.welcome.searched')}
+        </span>
       {:else}
-        <button class="btn primary" onclick={() => (app.modal = { kind: 'newProject' })}
-          ><Icon name="plus" size={14} />{t('shell.welcome.addProject')}</button
-        >
+        <button class="btn primary" onclick={() => (app.modal = { kind: 'newProject' })}>
+          <Icon name="plus" size={14} />{t('shell.welcome.addProject')}
+        </button>
         <!-- The teams of this device, to join or create one (TU-5): « Avancé » no longer has them. -->
         <button class="btn" onclick={() => (app.modal = { kind: 'team' })}><Icon name="team" size={14} />{t('shell.welcome.team')}</button>
       {/if}

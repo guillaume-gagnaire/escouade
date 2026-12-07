@@ -95,8 +95,9 @@
             disabled={busy}
             onclick={() => forget(m.name)}
             onblur={() => armed === m.name && (armed = null)}
-            >{armed === m.name ? t('memory.settings.confirm') : t('memory.settings.forget')}</button
           >
+            {armed === m.name ? t('memory.settings.confirm') : t('memory.settings.forget')}
+          </button>
         </li>
       {/each}
     </ul>

@@ -28,9 +28,9 @@
     <span class="nm">{page.title}</span>
     <span class="meta">{t('inbox.ask.pageMeta', { template: templateName(page.template), n: page.version })}</span>
   </span>
-  <button class="btn" onclick={() => openFromCard(page.page)} data-testid="ask-open-page"
-    ><Icon name="page" size={13} />{t('inbox.ask.openPage')}</button
-  >
+  <button class="btn" onclick={() => openFromCard(page.page)} data-testid="ask-open-page">
+    <Icon name="page" size={13} />{t('inbox.ask.openPage')}
+  </button>
 </div>
 
 <style>

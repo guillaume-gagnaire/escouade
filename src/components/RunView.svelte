@@ -114,16 +114,18 @@
         class="btn icon-only"
         aria-label={t('runs.log.searchKey', { key: keyLabel('Ctrl+Shift+F') })}
         use:tip={t('runs.log.searchKey', { key: keyLabel('Ctrl+Shift+F') })}
-        onclick={() => (searchOpen = !searchOpen)}><Icon name="search" size={14} /></button
+        onclick={() => (searchOpen = !searchOpen)}
       >
+        <Icon name="search" size={14} />
+      </button>
       <button class="btn" onclick={() => getXTerm(logKey(cmd.id))?.term.clear()}>{t('common.clear')}</button>
       {#if running}
         <button class="btn" onclick={() => restartLaunch(project, cmd)}><Icon name="restart" size={14} />{t('runs.action.restart')}</button>
         <button class="btn danger" onclick={() => stopLaunch(cmd.id)}><Icon name="stop" size={14} />{t('common.stop')}</button>
       {:else if run}
-        <button class="btn primary" onclick={() => runHere(project, cmd)}
-          ><Icon name="restart" size={14} />{t('runs.action.restart')}</button
-        >
+        <button class="btn primary" onclick={() => runHere(project, cmd)}>
+          <Icon name="restart" size={14} />{t('runs.action.restart')}
+        </button>
       {:else}
         <button class="btn primary" onclick={() => runHere(project, cmd)}><Icon name="play" size={14} />{t('runs.action.run')}</button>
       {/if}

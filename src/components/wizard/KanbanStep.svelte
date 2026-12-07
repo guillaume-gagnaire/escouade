@@ -47,9 +47,9 @@
     <Row label={t('boardSettings.tab.targetBranch')}>
       <div class="branches" role="group" aria-label={t('boardSettings.tab.targetBranch')}>
         {#each branches.length ? branches : [target || t('wizard.currentBranch')] as br (br)}
-          <button class="w-chip mono" aria-pressed={target === br} onclick={() => (form.config.board.target = br)}
-            ><Icon name="branch" size={12} />{br}</button
-          >
+          <button class="w-chip mono" aria-pressed={target === br} onclick={() => (form.config.board.target = br)}>
+            <Icon name="branch" size={12} />{br}
+          </button>
         {/each}
         {#if b.target && !branches.includes(b.target)}
           <button class="w-chip mono bad" aria-pressed="true"><Icon name="branch" size={12} />{b.target}</button>
@@ -121,8 +121,10 @@
           role="radio"
           aria-checked={form.config.workflowsEnabled === on}
           class:on={form.config.workflowsEnabled === on}
-          onclick={() => (form.config.workflowsEnabled = on)}>{t(on ? 'workflowSettings.on' : 'workflowSettings.off')}</button
+          onclick={() => (form.config.workflowsEnabled = on)}
         >
+          {t(on ? 'workflowSettings.on' : 'workflowSettings.off')}
+        </button>
       {/each}
     </div>
   </Row>

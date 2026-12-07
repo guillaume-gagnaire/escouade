@@ -82,20 +82,17 @@
   <Choices {items} bind:value={chosen} label={t('onboarding.defaults.question')}>
     {#snippet head(it)}
       {#if it.id === BYPASS}
-        <span class="t"
-          ><b>{t('composer.mode.bypassPermissions.label')}</b><span class="state"
-            ><Icon name="lock" size={12} />{app.settings.allowBypass
-              ? t('onboarding.defaults.allowed')
-              : t('onboarding.defaults.off')}</span
-          ></span
-        >
+        <span class="t">
+          <b>{t('composer.mode.bypassPermissions.label')}</b><span class="state">
+            <Icon name="lock" size={12} />{app.settings.allowBypass ? t('onboarding.defaults.allowed') : t('onboarding.defaults.off')}
+          </span>
+        </span>
         <span class="d">{app.settings.allowBypass ? t('onboarding.defaults.bypassAllowed') : t('onboarding.defaults.bypass')}</span>
         {#if bypassBy}<span class="d">{lockLine(bypassBy)}</span>{/if}
       {:else}
-        <span class="t"
-          ><b>{modeLabel(it.id)}</b>{#if it.id === RECOMMENDED_MODE}<span class="rec">{t('settings.permissions.recommended')}</span
-            >{/if}</span
-        >
+        <span class="t">
+          <b>{modeLabel(it.id)}</b>{#if it.id === RECOMMENDED_MODE}<span class="rec">{t('settings.permissions.recommended')}</span>{/if}
+        </span>
         <span class="d">{t(`settings.permissions.first.${it.id as (typeof FIRST_MODES)[number]}`)}</span>
         {#if it.why}<span class="d why">{it.why}</span>{/if}
       {/if}

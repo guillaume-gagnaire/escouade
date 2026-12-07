@@ -61,9 +61,9 @@
     <div class="feat" class:off={!on || needOff} class:locked={!!lock} role="listitem" data-feature={f} data-row={featureRow(f)}>
       <span class="ic" aria-hidden="true"><Icon name={FEATURE_ICONS[f]} /></span>
       <div class="lab">
-        <b class="l"
-          >{t(`features.${f}.name`)}{#if usedLine(f)}<span class="used"><Icon name="check" size={12} />{usedLine(f)}</span>{/if}</b
-        >
+        <b class="l">
+          {t(`features.${f}.name`)}{#if usedLine(f)}<span class="used"><Icon name="check" size={12} />{usedLine(f)}</span>{/if}
+        </b>
         <span class="d">{t(`features.${f}.desc`)}</span>
         <span class="takes" id="feat-{f}-takes">{t(`features.${f}.takes`)}</span>
         {#if needOff && need}
@@ -102,8 +102,10 @@
           <button
             class="btn small ghost"
             aria-label={t('features.declined.restoreLabel', { name: t(`features.${f}.name`) })}
-            onclick={() => void restore(f)}>{t('features.declined.restore')}</button
+            onclick={() => void restore(f)}
           >
+            {t('features.declined.restore')}
+          </button>
         </div>
       {/each}
     </div>

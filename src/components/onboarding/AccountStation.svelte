@@ -95,13 +95,13 @@
     <Choices {items} bind:value={chosen} label={t('onboarding.account.question', { harness })}>
       {#snippet head(it)}
         {#if it.id === 'machine'}
-          <span class="t"
-            ><b
-              >{machine?.connected && machine.email
+          <span class="t">
+            <b>
+              {machine?.connected && machine.email
                 ? t('onboarding.account.machineEmail', { email: machine.email })
-                : t('onboarding.account.machine')}</b
-            >{#if machineOk && machine?.connected}<span class="rec">{t('settings.permissions.recommended')}</span>{/if}</span
-          >
+                : t('onboarding.account.machine')}
+            </b>{#if machineOk && machine?.connected}<span class="rec">{t('settings.permissions.recommended')}</span>{/if}
+          </span>
           <span class="d">{t('onboarding.account.machineHint')}</span>
           {#if machine && !machine.connected && machine.signsIn && machineOk}
             <span class="d warn">{t('onboarding.account.notSignedIn', { harness })}</span>

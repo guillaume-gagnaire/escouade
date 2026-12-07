@@ -52,11 +52,11 @@
     <span class="key">{x.key}</span>
     <span class="title">{x.title}</span>
     {#if merged && x.doneAt}
-      <span class="meta"
-        >{t('envs.view.merged', { since: fAgo(x.doneAt / 1000, app.now) })}{#if x.outcomeCommit}{' · '}<span class="mono"
-            >{shortSha(x.outcomeCommit)}</span
-          >{/if}</span
-      >
+      <span class="meta">
+        {t('envs.view.merged', { since: fAgo(x.doneAt / 1000, app.now) })}{#if x.outcomeCommit}{' · '}<span class="mono">
+            {shortSha(x.outcomeCommit)}
+          </span>{/if}
+      </span>
     {/if}
   {/snippet}
   {#if x.outcomeUrl}
@@ -93,9 +93,9 @@
         <section class="lane" data-env-lane={e.name}>
           <div class="lh" class:bad={e.failed} data-env={e.name}>
             <h2>
-              <i class="dot" class:ok={!!e.running && !e.failed} class:ko={e.failed}></i><span class="name">{e.name}</span><span class="n"
-                >{l.tickets.length}</span
-              >{#if e.production}<span class="tag">{t('envs.view.production')}</span>{/if}
+              <i class="dot" class:ok={!!e.running && !e.failed} class:ko={e.failed}></i><span class="name">{e.name}</span><span class="n">
+                {l.tickets.length}
+              </span>{#if e.production}<span class="tag">{t('envs.view.production')}</span>{/if}
             </h2>
             <span class="m">
               {#if e.running}
@@ -108,22 +108,22 @@
             </span>
             {#if e.url}
               {@const url = e.url}
-              <button class="link" use:tip={url} onclick={() => app.run(openUrl(url))}
-                ><span class="u">{url.replace(/^https?:\/\//, '')}</span><Icon name="ext" size={12} /></button
-              >
+              <button class="link" use:tip={url} onclick={() => app.run(openUrl(url))}>
+                <span class="u">{url.replace(/^https?:\/\//, '')}</span><Icon name="ext" size={12} />
+              </button>
             {/if}
             {#if e.failed}
-              <span class="fail"
-                ><Icon name="close" size={12} /><span class="ft" role="status" data-env-failed
-                  >{e.latest?.sha ? t('envs.view.failed', { sha: shortSha(e.latest.sha) }) : t('envs.view.failedNoSha')}</span
-                >{#if e.latest?.log}{@const log = e.latest.log}<button class="link job" onclick={() => app.run(openUrl(log))}
-                    >{t('envs.view.job')}<Icon name="ext" size={12} /></button
-                  >{/if}</span
-              >
+              <span class="fail">
+                <Icon name="close" size={12} /><span class="ft" role="status" data-env-failed>
+                  {e.latest?.sha ? t('envs.view.failed', { sha: shortSha(e.latest.sha) }) : t('envs.view.failedNoSha')}
+                </span>{#if e.latest?.log}{@const log = e.latest.log}<button class="link job" onclick={() => app.run(openUrl(log))}>
+                    {t('envs.view.job')}<Icon name="ext" size={12} />
+                  </button>{/if}
+              </span>
             {:else if e.latest}
-              <span class="wip" data-env-underway
-                ><i class="spin" aria-hidden="true"></i>{t('envs.view.underWay', { sha: shortSha(e.latest.sha) })}</span
-              >
+              <span class="wip" data-env-underway>
+                <i class="spin" aria-hidden="true"></i>{t('envs.view.underWay', { sha: shortSha(e.latest.sha) })}
+              </span>
             {/if}
           </div>
           {@render list(l.tickets, false)}

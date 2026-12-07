@@ -36,9 +36,9 @@
       <strong>{band.text}</strong>
       <span class="detail">{band.detail}</span>
     </span>
-    <button class="small" onclick={() => (app.modal = { kind: 'team', step: 'breakers', teamId: band.team })}
-      >{t('teamBreakers.band.view')}</button
-    >
+    <button class="small" onclick={() => (app.modal = { kind: 'team', step: 'breakers', teamId: band.team })}>
+      {t('teamBreakers.band.view')}
+    </button>
   </div>
 {/if}
 

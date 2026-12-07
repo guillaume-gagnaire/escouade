@@ -51,31 +51,31 @@
       <span class="title">{t('common.browse')}</span>
       <button class="opt" role="menuitemradio" aria-checked={source === 'project'} onclick={() => pick('project')}>
         <span class="ic"><Icon name="branch" size={14} /></span>
-        <span class="txt"
-          ><span class="nm">{branch}</span><span class="sub mono">{t('editor.source.projectBranch', { path: project.path })}</span></span
-        >
-        <span class="count mono" class:some={projectCount > 0}
-          >{projectCount ? t('editor.source.delta', { count: projectCount }) : t('editor.source.clean')}</span
-        >
-        <span class="check"
-          >{#if source === 'project'}<Icon name="check" size={14} />{/if}</span
-        >
+        <span class="txt">
+          <span class="nm">{branch}</span><span class="sub mono">{t('editor.source.projectBranch', { path: project.path })}</span>
+        </span>
+        <span class="count mono" class:some={projectCount > 0}>
+          {projectCount ? t('editor.source.delta', { count: projectCount }) : t('editor.source.clean')}
+        </span>
+        <span class="check">
+          {#if source === 'project'}<Icon name="check" size={14} />{/if}
+        </span>
       </button>
       {#each agents as a (a.id)}
         {@const n = git?.agents[a.id] ?? 0}
         <button class="opt" role="menuitemradio" aria-checked={source === a.id} onclick={() => pick(a.id)}>
           <span class="ic"><StatusDot status={a.status} size={7} /></span>
-          <span class="txt"
-            ><span class="nm">{a.name}</span><span class="sub mono"
-              >{a.worktree ? worktreeLabel(project.path, a.worktree.path) : a.name} · {a.model}</span
-            ></span
-          >
-          <span class="count mono" class:some={n > 0}
-            >{n ? t('editor.count.changes', { count: n, n: fInt(n) }) : t('editor.source.clean')}</span
-          >
-          <span class="check"
-            >{#if source === a.id}<Icon name="check" size={14} />{/if}</span
-          >
+          <span class="txt">
+            <span class="nm">{a.name}</span><span class="sub mono">
+              {a.worktree ? worktreeLabel(project.path, a.worktree.path) : a.name} · {a.model}
+            </span>
+          </span>
+          <span class="count mono" class:some={n > 0}>
+            {n ? t('editor.count.changes', { count: n, n: fInt(n) }) : t('editor.source.clean')}
+          </span>
+          <span class="check">
+            {#if source === a.id}<Icon name="check" size={14} />{/if}
+          </span>
         </button>
       {/each}
     </div>

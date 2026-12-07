@@ -22,9 +22,9 @@
   <div class="tls-band" role="status" data-testid="tls-band">
     <Icon name="shield" size={14} />
     <span class="msg">{where ? t('settings.network.insecureBanner', { proxy: where }) : t('settings.network.insecureBannerNoProxy')}</span>
-    <button class="small" onclick={() => (app.modal = { kind: 'settings', page: 'advanced', at: 'network' })}
-      >{t('settings.network.insecureBannerAction')}</button
-    >
+    <button class="small" onclick={() => (app.modal = { kind: 'settings', page: 'advanced', at: 'network' })}>
+      {t('settings.network.insecureBannerAction')}
+    </button>
   </div>
 {/if}
 

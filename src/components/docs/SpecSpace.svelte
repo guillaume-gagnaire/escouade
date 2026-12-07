@@ -116,29 +116,27 @@
     {#if summary && summary.pages}
       {@const s = summary}
       <span class="stat" data-stat="ok"><Rich k="docs.spec.upToDate" count={s.ok}>{#snippet n()}<b>{s.ok}</b>{/snippet}</Rich></span>
-      {#if s.gaps}<span class="stat gap" data-stat="gaps"
-          ><Rich k="docs.spec.gaps" count={s.gaps}>{#snippet n()}<b>{s.gaps}</b>{/snippet}</Rich></span
-        >{/if}
-      {#if s.drafts}<span class="stat" data-stat="drafts"
-          ><Rich k="docs.spec.drafts" count={s.drafts}>{#snippet n()}<b>{s.drafts}</b>{/snippet}</Rich></span
-        >{/if}
-      <span class="when"
-        >{summary.compared ? t('docs.spec.compared', { when: fAgo(summary.compared / 1000, app.now) }) : t('docs.spec.neverCompared')}</span
-      >
+      {#if s.gaps}<span class="stat gap" data-stat="gaps">
+          <Rich k="docs.spec.gaps" count={s.gaps}>{#snippet n()}<b>{s.gaps}</b>{/snippet}</Rich>
+        </span>{/if}
+      {#if s.drafts}<span class="stat" data-stat="drafts">
+          <Rich k="docs.spec.drafts" count={s.drafts}>{#snippet n()}<b>{s.drafts}</b>{/snippet}</Rich>
+        </span>{/if}
+      <span class="when">
+        {summary.compared ? t('docs.spec.compared', { when: fAgo(summary.compared / 1000, app.now) }) : t('docs.spec.neverCompared')}
+      </span>
     {/if}
   {/snippet}
   {#snippet actions()}
     {#if tree}
-      <button class="btn" onclick={() => app.newDiscussion(project.id, { kind: 'discussion', subject: '' })}
-        ><Icon name="search" size={14} />{t('docs.discussion.ask')}</button
-      >
+      <button class="btn" onclick={() => app.newDiscussion(project.id, { kind: 'discussion', subject: '' })}>
+        <Icon name="search" size={14} />{t('docs.discussion.ask')}
+      </button>
       <!-- « Comparer au code » here is the whole spec; an open page has its own. -->
       {#if tree.pages && !page}
-        <button class="btn" data-compare="all" disabled={comparing.length > 0} use:tip={t('docs.compare.allTip')} onclick={compareAll}
-          ><Icon name="swap" size={14} />{comparing.length
-            ? t('docs.compare.running', { count: comparing.length })
-            : t('docs.compare.all')}</button
-        >
+        <button class="btn" data-compare="all" disabled={comparing.length > 0} use:tip={t('docs.compare.allTip')} onclick={compareAll}>
+          <Icon name="swap" size={14} />{comparing.length ? t('docs.compare.running', { count: comparing.length }) : t('docs.compare.all')}
+        </button>
       {/if}
       <button class="btn primary" onclick={() => startNew()}><Icon name="plus" size={14} />{t('docs.spec.newPage')}</button>
     {/if}
@@ -155,30 +153,32 @@
         data-plan="all"
         disabled={planRunning}
         use:tip={t('docs.plan.tip')}
-        onclick={() => docsStore.plan(project.id)}>{t('docs.plan.action')}</button
+        onclick={() => docsStore.plan(project.id)}
       >
+        {t('docs.plan.action')}
+      </button>
     {/if}
   </div>
 {/if}
 
 {#if creating}
   <form class="new" onsubmit={createPage} aria-label={t('docs.newPage.title')}>
-    <label
-      ><span>{t('docs.newPage.subject')}</span><input
+    <label>
+      <span>{t('docs.newPage.subject')}</span><input
         class="field input"
         bind:value={newSubject}
         placeholder={t('docs.newPage.subjectHint')}
         required
-      /></label
-    >
-    <label
-      ><span>{t('docs.newPage.name')}</span><input
+      />
+    </label>
+    <label>
+      <span>{t('docs.newPage.name')}</span><input
         class="field input"
         bind:value={newTitle}
         placeholder={t('docs.newPage.nameHint')}
         required
-      /></label
-    >
+      />
+    </label>
     <button class="btn primary" type="submit">{t('docs.newPage.create')}</button>
     <button class="btn ghost" type="button" onclick={() => (creating = false)}>{t('docs.page.cancel')}</button>
     {#if newError}<p class="error" role="alert">{newError}</p>{/if}
@@ -219,8 +219,10 @@
               kind: 'discussion',
               subject: t('docs.discussion.firstSpecSubject'),
               message: t('docs.discussion.firstSpecMessage'),
-            })}><Icon name="sparkle" size={14} />{t('docs.discussion.firstSpec')}</button
+            })}
         >
+          <Icon name="sparkle" size={14} />{t('docs.discussion.firstSpec')}
+        </button>
         <button class="btn" onclick={() => startNew()}><Icon name="edit" size={14} />{t('docs.empty.firstPage')}</button>
       </div>
     </div>
@@ -238,9 +240,9 @@
               onclick={() => toggle(s)}
             >
               <Icon name={open ? 'down' : 'right'} size={12} /><span class="label">{s.title}</span>
-              {#if !open && subjectState(s) !== 'ok'}<span class="mark"
-                  >{t(subjectState(s) === 'gap' ? 'docs.spec.gapMark' : 'docs.spec.draftMark')}</span
-                >{/if}
+              {#if !open && subjectState(s) !== 'ok'}<span class="mark">
+                  {t(subjectState(s) === 'gap' ? 'docs.spec.gapMark' : 'docs.spec.draftMark')}
+                </span>{/if}
             </button>
             {#if open}
               <ul>
@@ -256,9 +258,9 @@
                       <span class="dot {st}" aria-hidden="true"></span><span class="label">{p.title}</span>
                       {#if st === 'gap'}<span class="mark">{t('docs.spec.gapMark')}</span>
                       {:else if st === 'draft'}<span class="mark">{t('docs.spec.draftMark')}</span>
-                      {:else if unshared.has(p.path)}<span class="mark" use:tip={t('docs.spec.unsharedTip')}
-                          >{t('docs.spec.unsharedMark')}</span
-                        >{/if}
+                      {:else if unshared.has(p.path)}<span class="mark" use:tip={t('docs.spec.unsharedTip')}>
+                          {t('docs.spec.unsharedMark')}
+                        </span>{/if}
                     </button>
                   </li>
                 {/each}
@@ -292,9 +294,9 @@
               >
                 <span class="c-head">
                   <span class="c-title">{s.title}</span>
-                  <span class="pill {st}" data-state={st}
-                    >{st === 'gap' ? t('docs.count.gaps', { count: n.gaps }) : t(`docs.states.${st}`)}</span
-                  >
+                  <span class="pill {st}" data-state={st}>
+                    {st === 'gap' ? t('docs.count.gaps', { count: n.gaps }) : t(`docs.states.${st}`)}
+                  </span>
                 </span>
                 {#if subjectAbout(s)}<span class="c-about">{subjectAbout(s)}</span>{/if}
                 <span class="c-counts">
@@ -313,13 +315,13 @@
                     {#if keys.length > 4}<span class="tkey more">+{keys.length - 4}</span>{/if}
                   </span>
                 {/if}
-                <span class="c-when" data-compared={at ?? null}
-                  >{s.pages.some((p) => comparing.includes(p.path))
+                <span class="c-when" data-compared={at ?? null}>
+                  {s.pages.some((p) => comparing.includes(p.path))
                     ? t('docs.compare.runningOne')
                     : at
                       ? t('docs.spec.subjectCompared', { when: fAgo(at / 1000, app.now) })
-                      : t('docs.spec.subjectNeverCompared')}</span
-                >
+                      : t('docs.spec.subjectNeverCompared')}
+                </span>
               </button>
             </li>
           {/each}

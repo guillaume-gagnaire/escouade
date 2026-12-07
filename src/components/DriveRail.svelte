@@ -100,8 +100,10 @@
         aria-label={t('devpage.drive.pinTip', { n: p.n, what: p.what })}
         use:tip={{ text: t('devpage.drive.pinTip', { n: p.n, what: p.what }), aria: false, side: 'right' }}
         data-pin={p.n}
-        onclick={() => revisitPin(pageKey, p.n)}>{p.n}</button
+        onclick={() => revisitPin(pageKey, p.n)}
       >
+        {p.n}
+      </button>
     {/each}
   </div>
 </nav>

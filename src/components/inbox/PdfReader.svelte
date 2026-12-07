@@ -154,9 +154,9 @@
     <b class="ell">{file.name}</b>
     <span class="sp"></span>
     {#if doc}
-      <button class="ib" aria-label={t('inbox.pdf.prev')} use:tip={t('inbox.pdf.prev')} disabled={page <= 1} onclick={() => go(page - 1)}
-        ><Icon name="left" size={13} /></button
-      >
+      <button class="ib" aria-label={t('inbox.pdf.prev')} use:tip={t('inbox.pdf.prev')} disabled={page <= 1} onclick={() => go(page - 1)}>
+        <Icon name="left" size={13} />
+      </button>
       <label class="pg">
         <span class="vh">{t('inbox.pdf.page')}</span>
         <input class="pgn" inputmode="numeric" bind:value={typed} onchange={onTyped} data-testid="pdf-page" />
@@ -168,23 +168,29 @@
         use:tip={t('inbox.pdf.next')}
         disabled={page >= doc.pages}
         onclick={() => go(page + 1)}
-        data-testid="pdf-next"><Icon name="right" size={13} /></button
+        data-testid="pdf-next"
       >
+        <Icon name="right" size={13} />
+      </button>
       <span class="sep"></span>
       <button
         class="ib"
         aria-label={t('inbox.pdf.zoomOut')}
         use:tip={t('inbox.pdf.zoomOut')}
         disabled={zoom <= 0.5}
-        onclick={() => (zoom = Math.max(0.5, zoom / 1.25))}>−</button
+        onclick={() => (zoom = Math.max(0.5, zoom / 1.25))}
       >
+        −
+      </button>
       <button
         class="ib"
         aria-label={t('inbox.pdf.zoomIn')}
         use:tip={t('inbox.pdf.zoomIn')}
         disabled={zoom >= 3}
-        onclick={() => (zoom = Math.min(3, zoom * 1.25))}><Icon name="zoom" size={13} /></button
+        onclick={() => (zoom = Math.min(3, zoom * 1.25))}
       >
+        <Icon name="zoom" size={13} />
+      </button>
       <input
         class="find"
         type="search"
@@ -193,9 +199,9 @@
         bind:value={query}
         onkeydown={(e) => e.key === 'Enter' && search()}
       />
-      {#if hits}<span class="found" aria-live="polite"
-          >{hits.length ? t('inbox.pdf.found', { count: hits.length }) : t('inbox.pdf.notFound')}</span
-        >{/if}
+      {#if hits}<span class="found" aria-live="polite">
+          {hits.length ? t('inbox.pdf.found', { count: hits.length }) : t('inbox.pdf.notFound')}
+        </span>{/if}
     {/if}
     <button
       class="ib"
@@ -203,8 +209,10 @@
       aria-pressed={full}
       use:tip={full ? t('inbox.pdf.close') : t('inbox.pdf.full')}
       onclick={() => (full = !full)}
-      data-testid="pdf-full"><Icon name={full ? 'close' : 'expand'} size={13} /></button
+      data-testid="pdf-full"
     >
+      <Icon name={full ? 'close' : 'expand'} size={13} />
+    </button>
   </div>
   <div class="in" class:nothumbs={!doc || doc.pages < 2}>
     {#if doc && doc.pages > 1}

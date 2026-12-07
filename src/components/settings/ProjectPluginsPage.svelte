@@ -127,9 +127,9 @@
       {#if !b.match}{t('plugins.projectPage.proposedMissing')}{/if}
     </p>
     {#if b.match}
-      <button class="btn sm" type="button" onclick={() => set(b.p, b.f, b.match?.id ?? null)}
-        >{t('plugins.projectPage.take', { name: nameOf(b.kind, b.match) })}</button
-      >
+      <button class="btn sm" type="button" onclick={() => set(b.p, b.f, b.match?.id ?? null)}>
+        {t('plugins.projectPage.take', { name: nameOf(b.kind, b.match) })}
+      </button>
     {/if}
   </div>
 {/each}
@@ -141,9 +141,9 @@
       <PluginTile id={p.id} name={p.name} installed size={22} />
       <h3>{p.name}</h3>
       <span class="id">{p.id}</span>
-      <button class="btn ghost sm open" type="button" onclick={() => plugins.openFromSettings(p.id)}
-        >{t('plugins.projectPage.pluginPage')}</button
-      >
+      <button class="btn ghost sm open" type="button" onclick={() => plugins.openFromSettings(p.id)}>
+        {t('plugins.projectPage.pluginPage')}
+      </button>
     </div>
     {#each deviceRefusals(p) as r (r.key)}
       <p class="refused" role="note">
@@ -185,9 +185,9 @@
                 value={!defKind && profileChoice(p, f) === '@none' ? '@default' : profileChoice(p, f)}
                 onchange={(e) => pickProfile(p, f, e.currentTarget.value)}
               >
-                {#if defKind && kind}<option value="@default"
-                    >{t('plugins.projectPage.profileDefault', { name: nameOf(kind, defKind) })}</option
-                  >{/if}
+                {#if defKind && kind}<option value="@default">
+                    {t('plugins.projectPage.profileDefault', { name: nameOf(kind, defKind) })}
+                  </option>{/if}
                 <option value={defKind ? '@none' : '@default'}>{t('plugins.projectPage.profileNone')}</option>
                 {#each list as x (x.id)}
                   {@const sum = kind ? summaryOf(kind, x) : ''}
@@ -208,29 +208,29 @@
             <b>{title}</b>
             {#if f.description}<span>{textOf(f.description, lang)}</span>{/if}
             {#if locked}
-              <span class="mark" data-shared="team" data-testid="plugin-team-lock"
-                ><Icon name="lock" size={12} />{lockLine(v.by ?? { kind: 'team', team: v.team ?? '' })}</span
-              >
+              <span class="mark" data-shared="team" data-testid="plugin-team-lock">
+                <Icon name="lock" size={12} />{lockLine(v.by ?? { kind: 'team', team: v.team ?? '' })}
+              </span>
             {:else if !repo}
               <span class="mark" data-shared="machine"><Icon name="lock" size={12} />{t('plugins.projectPage.machine')}</span>
             {:else if v.source === 'file'}
               <span class="mark" data-shared="file"><Icon name="file" size={12} />{t('settings.shared.fromFile')}</span>
             {:else if v.source === 'recommended'}
-              <span class="mark" data-shared="recommended" data-testid="plugin-team-recommended"
-                ><Icon name="team" size={12} />{t('plugins.projectPage.teamRecommended', { team: v.team ?? '' })}</span
-              >
+              <span class="mark" data-shared="recommended" data-testid="plugin-team-recommended">
+                <Icon name="team" size={12} />{t('plugins.projectPage.teamRecommended', { team: v.team ?? '' })}
+              </span>
             {:else if v.source === 'local'}
               <span class="shared">
-                {#if v.file !== undefined}<span class="mark" data-shared="local"
-                    ><Icon name="user" size={12} />{t('settings.shared.local')}</span
-                  >{/if}
+                {#if v.file !== undefined}<span class="mark" data-shared="local">
+                    <Icon name="user" size={12} />{t('settings.shared.local')}
+                  </span>{/if}
                 <span class="acts">
                   <button class="link" type="button" onclick={() => write(p, f)}>{t('settings.shared.writeKey')}</button>
-                  {#if v.file !== undefined}<button class="link" type="button" onclick={() => set(p, f, null, true)}
-                      >{t('settings.shared.useFile')}</button
-                    >{:else if v.recommended !== undefined}<button class="link" type="button" onclick={() => set(p, f, null, true)}
-                      >{t('plugins.projectPage.teamUse', { team: v.team ?? '' })}</button
-                    >{/if}
+                  {#if v.file !== undefined}<button class="link" type="button" onclick={() => set(p, f, null, true)}>
+                      {t('settings.shared.useFile')}
+                    </button>{:else if v.recommended !== undefined}<button class="link" type="button" onclick={() => set(p, f, null, true)}>
+                      {t('plugins.projectPage.teamUse', { team: v.team ?? '' })}
+                    </button>{/if}
                 </span>
               </span>
             {/if}

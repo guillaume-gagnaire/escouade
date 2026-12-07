@@ -52,9 +52,9 @@
     {/snippet}
     {#snippet actions()}
       {#if d.poured?.pages.length}
-        <button class="btn ghost" onclick={() => openPage(d.poured!.pages[0])}
-          ><Icon name="file" size={14} />{t('docs.discussion.openPage')}</button
-        >
+        <button class="btn ghost" onclick={() => openPage(d.poured!.pages[0])}>
+          <Icon name="file" size={14} />{t('docs.discussion.openPage')}
+        </button>
       {/if}
       {#if plannable && !count}
         <button
@@ -63,8 +63,9 @@
           disabled={planning}
           use:tip={t('docs.plan.tip')}
           onclick={() => docsStore.plan(project.id, agent.id)}
-          ><Icon name="kanban" size={14} />{planning ? t('docs.plan.running') : t('docs.plan.action')}</button
         >
+          <Icon name="kanban" size={14} />{planning ? t('docs.plan.running') : t('docs.plan.action')}
+        </button>
       {:else}
         {#if plannable}
           <button
@@ -73,12 +74,13 @@
             disabled={planning}
             use:tip={t('docs.plan.tip')}
             onclick={() => docsStore.plan(project.id, agent.id)}
-            ><Icon name="kanban" size={14} />{planning ? t('docs.plan.running') : t('docs.plan.action')}</button
           >
+            <Icon name="kanban" size={14} />{planning ? t('docs.plan.running') : t('docs.plan.action')}
+          </button>
         {/if}
-        <button class="btn primary" disabled={!count || pouring} use:tip={t('docs.discussion.pourTip')} onclick={pour}
-          >{t('docs.discussion.pour')}</button
-        >
+        <button class="btn primary" disabled={!count || pouring} use:tip={t('docs.discussion.pourTip')} onclick={pour}>
+          {t('docs.discussion.pour')}
+        </button>
       {/if}
     {/snippet}
   </SpaceHead>
@@ -102,20 +104,22 @@
         {@const lines = pageLines(c.before, c.page.body)}
         <section class="change" data-page={c.path}>
           <header>
-            <b
-              >{c.page.subject && c.page.subject.toLowerCase() !== c.page.title.toLowerCase() && c.page.subject !== c.path.split('/')[0]
+            <b>
+              {c.page.subject && c.page.subject.toLowerCase() !== c.page.title.toLowerCase() && c.page.subject !== c.path.split('/')[0]
                 ? `${c.page.subject} › `
-                : ''}{c.page.title}</b
-            >
-            <span class="what"
-              >{c.before === null ? t('docs.discussion.newSection') : t('docs.discussion.changed', { count: c.added + c.removed })}</span
-            >
+                : ''}{c.page.title}
+            </b>
+            <span class="what">
+              {c.before === null ? t('docs.discussion.newSection') : t('docs.discussion.changed', { count: c.added + c.removed })}
+            </span>
             <button
               class="drop"
               aria-label={t('docs.discussion.dropPage', { name: c.page.title })}
               use:tip={t('docs.discussion.dropPage', { name: c.page.title })}
-              onclick={() => app.run(api.discussionDrop(agent.id, c.path, null))}><Icon name="close" size={12} /></button
+              onclick={() => app.run(api.discussionDrop(agent.id, c.path, null))}
             >
+              <Icon name="close" size={12} />
+            </button>
           </header>
           <div class="lines">
             {#each lines as l, i (i)}
@@ -130,17 +134,19 @@
           <section class="change dec" data-decision={i + 1}>
             <header>
               <b>{dec.title}</b>
-              <span class="what"
-                >{dec.supersedes?.length
+              <span class="what">
+                {dec.supersedes?.length
                   ? t('docs.discussion.replaces', { n: decisionNo(dec.supersedes[0]) })
-                  : t('docs.discussion.proposed')}</span
-              >
+                  : t('docs.discussion.proposed')}
+              </span>
               <button
                 class="drop"
                 aria-label={t('docs.discussion.dropDecision', { name: dec.title })}
                 use:tip={t('docs.discussion.dropDecision', { name: dec.title })}
-                onclick={() => app.run(api.discussionDrop(agent.id, null, i + 1))}><Icon name="close" size={12} /></button
+                onclick={() => app.run(api.discussionDrop(agent.id, null, i + 1))}
               >
+                <Icon name="close" size={12} />
+              </button>
             </header>
             {#if dec.decision || dec.consequences}
               <p class="text">{dec.decision}{dec.decision && dec.consequences ? ' ' : ''}{dec.consequences}</p>

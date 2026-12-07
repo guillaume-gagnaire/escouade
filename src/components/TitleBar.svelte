@@ -92,8 +92,10 @@
           aria-haspopup="menu"
           aria-label={t('spaces.logo.label')}
           onclick={(e) => openLogoMenu(e.currentTarget)}
-          data-testid="logo-menu"><img class="mark" src="/logo.svg" alt="Escouade" draggable="false" /></button
+          data-testid="logo-menu"
         >
+          <img class="mark" src="/logo.svg" alt="Escouade" draggable="false" />
+        </button>
       {:else if !IS_MAC}<img class="mark" src="/logo.svg" alt="Escouade" draggable="false" />{/if}
     </div>
     {#if everywhere}
@@ -119,8 +121,9 @@
         {#if changes > 0}<span
             class="delta"
             use:tip={app.git[activeProject.id]?.repos?.length ? deltaDetail(app.git[activeProject.id]) : t('nav.titleBar.delta')}
-            >Δ {changes}</span
-          >{/if}
+          >
+            Δ {changes}
+          </span>{/if}
         <span class="chev"><Icon name="down" size={14} /></span>
       </button>
     {/if}

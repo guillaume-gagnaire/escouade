@@ -147,12 +147,13 @@
               class="btn ghost"
               use:tip={t('docs.page.inEditorTip')}
               onclick={() => app.openEditor({ projectId: project.id, source: 'project', path: `.escouade/spec/${path}.md` })}
-              ><Icon name="code" size={14} />{t('docs.page.inEditor')}</button
             >
+              <Icon name="code" size={14} />{t('docs.page.inEditor')}
+            </button>
           {/if}
-          <button class="btn ghost" data-compare="page" disabled={comparing} use:tip={t('docs.compare.pageTip')} onclick={compare}
-            ><Icon name="swap" size={14} />{comparing ? t('docs.compare.runningOne') : t('docs.compare.page')}</button
-          >
+          <button class="btn ghost" data-compare="page" disabled={comparing} use:tip={t('docs.compare.pageTip')} onclick={compare}>
+            <Icon name="swap" size={14} />{comparing ? t('docs.compare.runningOne') : t('docs.compare.page')}
+          </button>
           <button class="btn" onclick={() => (editing = true)}><Icon name="edit" size={14} />{t('docs.page.edit')}</button>
         {/if}
       </div>
@@ -166,16 +167,18 @@
             <p>{g.text}</p>
             {#if g.code.length}<p class="files mono">{g.code.join(' · ')}</p>{/if}
             <div class="g-acts">
-              <button class="btn primary" onclick={() => updateSpec(g, i)}
-                ><Icon name="edit" size={14} />{t('docs.discussion.updateSpec')}</button
-              >
+              <button class="btn primary" onclick={() => updateSpec(g, i)}>
+                <Icon name="edit" size={14} />{t('docs.discussion.updateSpec')}
+              </button>
               <button class="btn" onclick={() => openTicket(g)}><Icon name="kanban" size={14} />{t('docs.page.openTicket')}</button>
               <button
                 class="btn ghost"
                 disabled={!g.code.length}
                 use:tip={g.code.length ? null : t('docs.page.noCode')}
-                onclick={() => seeCode(g)}><Icon name="code" size={14} />{t('docs.page.seeCode')}</button
+                onclick={() => seeCode(g)}
               >
+                <Icon name="code" size={14} />{t('docs.page.seeCode')}
+              </button>
             </div>
           </div>
         {/each}

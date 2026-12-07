@@ -333,9 +333,9 @@
       {#each goneRepos as r (r)}
         <li class="repo-row gone">
           <Icon name="shield" size={14} /><span class="rn">{repoLabel(r)}</span><span class="rb">{t('repos.settings.gone')}</span>
-          <button class="link" onclick={() => app.run(api.forgetRepo(project.id, r))}
-            >{t('repos.settings.forget', { repo: repoLabel(r) })}</button
-          >
+          <button class="link" onclick={() => app.run(api.forgetRepo(project.id, r))}>
+            {t('repos.settings.forget', { repo: repoLabel(r) })}
+          </button>
           <span class="why">{t('repos.settings.goneHint')}</span>
         </li>
       {/each}

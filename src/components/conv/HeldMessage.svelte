@@ -57,9 +57,9 @@
   {#if !held.editing}
     <button class="note act" onclick={() => editHeld(held.id)}>{t('conv.held.edit')}</button>
   {/if}
-  <button class="note act" use:tip={held.review ? t('conv.held.reviewCancelTip') : ''} onclick={() => cancelHeld(held.id)}
-    >{t('conv.held.cancel')}</button
-  >
+  <button class="note act" use:tip={held.review ? t('conv.held.reviewCancelTip') : ''} onclick={() => cancelHeld(held.id)}>
+    {t('conv.held.cancel')}
+  </button>
 {/snippet}
 
 {#if review}

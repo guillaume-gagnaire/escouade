@@ -361,25 +361,24 @@
             <Icon name="check" size={13} />
             <b>{t('inbox.sent.yourAnswer')}</b>
             <span data-testid="ask-answer">{answerWhat}</span>
-            <span class="muted"
-              >· {ask.answer.byName ? t('inbox.sent.delegated', { name: ask.answer.byName }) : t('inbox.sent.you')} · {fLater(
+            <span class="muted">
+              · {ask.answer.byName ? t('inbox.sent.delegated', { name: ask.answer.byName }) : t('inbox.sent.you')} · {fLater(
                 ask.answer.at,
                 now,
-              )} · {t(`inbox.sent.via.${ask.answer.via}`)}</span
-            >
+              )} · {t(`inbox.sent.via.${ask.answer.via}`)}
+            </span>
           </p>
           {#if ask.answer.note}<p class="muted">{t('inbox.sent.noteLine', { note: ask.answer.note })}</p>{/if}
           <p class="status">
             {#if ask.state === 'read'}
               <span class="ok"><Icon name="check-c" size={13} />{t('inbox.sent.readBy', { agent: agentName })}</span>
-              {#if agentHere}<button class="btn" onclick={changeMind} data-testid="ask-change-mind">{t('inbox.sent.changeMind')}</button
-                >{/if}
+              {#if agentHere}<button class="btn" onclick={changeMind} data-testid="ask-change-mind">
+                  {t('inbox.sent.changeMind')}
+                </button>{/if}
             {:else}
-              <span
-                >{ask.answer.sentAt
-                  ? t('inbox.sent.sentTo', { agent: agentName })
-                  : t('inbox.sent.waitingRead', { agent: agentName })}</span
-              >
+              <span>
+                {ask.answer.sentAt ? t('inbox.sent.sentTo', { agent: agentName }) : t('inbox.sent.waitingRead', { agent: agentName })}
+              </span>
               <button class="btn" onclick={reopen} data-testid="ask-reopen"><Icon name="undo" size={13} />{t('inbox.sent.reopen')}</button>
             {/if}
           </p>
@@ -440,9 +439,9 @@
             {/each}
             <span class="sp"></span>
             {#if ask.files.some((f) => f.option !== null && f.kind === 'image')}
-              <button type="button" class="btn ghost" onclick={compare} data-testid="ask-compare"
-                ><Icon name="expand" size={13} />{t('inbox.answer.compare')}</button
-              >
+              <button type="button" class="btn ghost" onclick={compare} data-testid="ask-compare">
+                <Icon name="expand" size={13} />{t('inbox.answer.compare')}
+              </button>
             {/if}
           </div>
         {/if}
@@ -468,9 +467,9 @@
                 onkeydown={onFieldKey}
                 data-testid="ask-note"
               />
-              <button type="button" class="clip" aria-label={t('inbox.answer.attach')} onclick={() => fileInput?.click()}
-                ><Icon name="clip" size={13} /></button
-              >
+              <button type="button" class="clip" aria-label={t('inbox.answer.attach')} onclick={() => fileInput?.click()}>
+                <Icon name="clip" size={13} />
+              </button>
             </span>
           {/if}
           <input
@@ -497,27 +496,29 @@
               aria-haspopup="menu"
               aria-keyshortcuts="L"
               onclick={(e) => laterMenu(e.currentTarget)}
-              data-testid="ask-later"><Icon name="clock" size={13} />{t('inbox.answer.later')}<Icon name="down" size={11} /></button
+              data-testid="ask-later"
             >
+              <Icon name="clock" size={13} />{t('inbox.answer.later')}<Icon name="down" size={11} />
+            </button>
           {/if}
           {#if ask.kind === 'confirm'}
-            <button type="button" class="btn" disabled={busy} onclick={() => send({ yes: false }, 'click')} data-testid="ask-no"
-              >{ask.noLabel || t('inbox.answer.no')}</button
-            >
-            <button type="submit" class="btn primary" disabled={busy} data-testid="ask-yes"
-              ><Icon name="check" size={13} />{ask.yesLabel || t('inbox.answer.yes')}<kbd>{t('inbox.answer.enter')}</kbd></button
-            >
+            <button type="button" class="btn" disabled={busy} onclick={() => send({ yes: false }, 'click')} data-testid="ask-no">
+              {ask.noLabel || t('inbox.answer.no')}
+            </button>
+            <button type="submit" class="btn primary" disabled={busy} data-testid="ask-yes">
+              <Icon name="check" size={13} />{ask.yesLabel || t('inbox.answer.yes')}<kbd>{t('inbox.answer.enter')}</kbd>
+            </button>
           {:else if ask.kind === 'task'}
-            <button type="button" class="btn" disabled={busy} onclick={() => send({ done: false, steps }, 'click')} data-testid="ask-wont"
-              >{t('inbox.answer.wontDo')}</button
-            >
-            <button type="submit" class="btn primary" disabled={busy} data-testid="ask-done"
-              ><Icon name="check" size={13} />{t('inbox.answer.done')}<kbd>{t('inbox.answer.enter')}</kbd></button
-            >
+            <button type="button" class="btn" disabled={busy} onclick={() => send({ done: false, steps }, 'click')} data-testid="ask-wont">
+              {t('inbox.answer.wontDo')}
+            </button>
+            <button type="submit" class="btn primary" disabled={busy} data-testid="ask-done">
+              <Icon name="check" size={13} />{t('inbox.answer.done')}<kbd>{t('inbox.answer.enter')}</kbd>
+            </button>
           {:else if ask.kind === 'answer'}
-            <button type="submit" class="btn primary" disabled={busy || !text.trim()} data-testid="ask-send"
-              >{t('inbox.answer.send')}<kbd>{t('inbox.answer.ctrlEnter')}</kbd></button
-            >
+            <button type="submit" class="btn primary" disabled={busy || !text.trim()} data-testid="ask-send">
+              {t('inbox.answer.send')}<kbd>{t('inbox.answer.ctrlEnter')}</kbd>
+            </button>
           {:else}
             <button
               type="submit"
@@ -539,8 +540,10 @@
                 <button
                   type="button"
                   aria-label={t('inbox.answer.removeFile', { name: f.name })}
-                  onclick={() => (files = files.filter((x) => x !== f))}><Icon name="close" size={11} /></button
+                  onclick={() => (files = files.filter((x) => x !== f))}
                 >
+                  <Icon name="close" size={11} />
+                </button>
               </li>
             {/each}
           </ul>
@@ -555,9 +558,9 @@
             {:else}{t('inbox.answer.goesToClient')}{/if}
           </span>
           {#if chief && !ask.gate && ask.kind !== 'task' && !ask.delegatedTo}
-            <button type="button" class="link" onclick={() => delegate(chief[0])} data-testid="ask-delegate"
-              ><Icon name="user" size={12} />{t('inbox.answer.delegate', { name: chief[1] })}</button
-            >
+            <button type="button" class="link" onclick={() => delegate(chief[0])} data-testid="ask-delegate">
+              <Icon name="user" size={12} />{t('inbox.answer.delegate', { name: chief[1] })}
+            </button>
           {/if}
         </div>
       </div>

@@ -46,11 +46,11 @@
     </span>
   </span>
 {:else if state}
-  <span class="mark" data-shared={state}
-    ><Icon name={state === 'pending' ? 'shield' : 'file'} size={12} /><span
-      >{state === 'pending' ? t('settings.shared.fromFilePending') : t('settings.shared.fromFile')}</span
-    ></span
-  >
+  <span class="mark" data-shared={state}>
+    <Icon name={state === 'pending' ? 'shield' : 'file'} size={12} /><span>
+      {state === 'pending' ? t('settings.shared.fromFilePending') : t('settings.shared.fromFile')}
+    </span>
+  </span>
 {/if}
 
 <style>

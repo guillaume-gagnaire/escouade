@@ -26,9 +26,9 @@
 
 {#if s.total}
   <div class="review-count" class:done={!s.toReview} data-testid="review-count" data-reviewed={s.reviewed} data-total={s.total}>
-    <span class="line" use:tip={t('board.card.reviewedTip')}
-      ><Icon name={s.toReview ? 'circle' : 'check-c'} size={13} />{t('board.card.reviewed', { count: s.reviewed, total: s.total })}</span
-    >
+    <span class="line" use:tip={t('board.card.reviewedTip')}>
+      <Icon name={s.toReview ? 'circle' : 'check-c'} size={13} />{t('board.card.reviewed', { count: s.reviewed, total: s.total })}
+    </span>
     {#if left.length}
       <ul aria-label={t('board.card.notReviewed')}>
         {#each left.slice(0, MAX) as f (f.path)}
@@ -39,8 +39,10 @@
               data-testid="review-count-file"
               aria-label={t('editor.turnList.open', { path: f.path })}
               use:tip={t('editor.turnList.open', { path: f.path })}
-              onclick={(e) => open(e, f.path)}>{name}</button
+              onclick={(e) => open(e, f.path)}
             >
+              {name}
+            </button>
           </li>
         {/each}
         {#if left.length > MAX}<li class="more">+{left.length - MAX}</li>{/if}

@@ -30,9 +30,9 @@
     </div>
     <div class="d">{textOf(p.description, lang)}</div>
     <div class="asks">
-      {#each asked as a, i (i)}<span class:s={a.kind === 'run'} class:r={a.kind === 'decide'}
-          >{#if a.kind === 'host'}<code>{a.text}</code>{:else}{a.text}{/if}</span
-        >{/each}
+      {#each asked as a, i (i)}<span class:s={a.kind === 'run'} class:r={a.kind === 'decide'}>
+          {#if a.kind === 'host'}<code>{a.text}</code>{:else}{a.text}{/if}
+        </span>{/each}
     </div>
   </div>
   {#if mine?.update}

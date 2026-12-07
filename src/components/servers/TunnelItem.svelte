@@ -21,22 +21,22 @@
 {#if server}
   <span class="vsep"></span>
   {#if connection.state === 'open'}
-    <span class="it tunnel" data-testid="status-tunnel" use:tip={t('servers.status.title', { name: server.name, ssh: server.ssh, ms })}
-      ><Icon name="tunnel" size={13} />{t('servers.status.tunnel', {
+    <span class="it tunnel" data-testid="status-tunnel" use:tip={t('servers.status.title', { name: server.name, ssh: server.ssh, ms })}>
+      <Icon name="tunnel" size={13} />{t('servers.status.tunnel', {
         name: server.name,
         ssh: server.ssh,
-      })}{#if connection.latency !== null}{' · '}<b>{t('servers.status.latency', { ms })}</b>{/if}</span
-    >
+      })}{#if connection.latency !== null}{' · '}<b>{t('servers.status.latency', { ms })}</b>{/if}
+    </span>
   {:else}
-    <span class="it tunnel cut" data-testid="status-tunnel" role="status" class:refused={connection.state === 'refused'}
-      ><Icon name={connection.state === 'refused' ? 'warn' : 'refresh'} size={13} />{connection.state === 'refused'
+    <span class="it tunnel cut" data-testid="status-tunnel" role="status" class:refused={connection.state === 'refused'}>
+      <Icon name={connection.state === 'refused' ? 'warn' : 'refresh'} size={13} />{connection.state === 'refused'
         ? t('servers.status.refused', { name: server.name })
         : connection.retryAt
           ? t('servers.status.reconnecting', { name: server.name, seconds })
           : connection.state === 'connecting' && connection.tries === 0
             ? t('servers.status.connecting', { name: server.name })
-            : t('servers.status.reconnectingNow', { name: server.name })}</span
-    >
+            : t('servers.status.reconnectingNow', { name: server.name })}
+    </span>
   {/if}
 {/if}
 

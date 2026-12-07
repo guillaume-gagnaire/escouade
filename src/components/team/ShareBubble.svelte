@@ -284,36 +284,36 @@
   {#if proposal}
     <p class="said" class:ko={proposal.state === 'refused'} role="status" data-testid="share-proposal" data-state={proposal.state}>
       <Icon name={proposal.state === 'refused' ? 'warn' : proposal.state === 'accepted' ? 'check' : 'clock'} size={13} />
-      <span
-        >{proposal.state === 'pending'
+      <span>
+        {proposal.state === 'pending'
           ? t('teamShare.propose.pending', { team: teamName })
           : proposal.state === 'accepted'
             ? t('teamShare.propose.accepted', { team: teamName })
             : proposal.reason
               ? t('teamShare.propose.refusedWhy', { team: teamName, reason: proposal.reason })
-              : t('teamShare.propose.refused', { team: teamName })}</span
-      >
+              : t('teamShare.propose.refused', { team: teamName })}
+      </span>
     </p>
   {/if}
 {/snippet}
 
 {#snippet proposeButton(testid: string)}
-  <button class="btn primary" onclick={propose} disabled={sending} data-testid={testid}
-    >{t('teamShare.propose.button', { team: teamName })}</button
-  >
+  <button class="btn primary" onclick={propose} disabled={sending} data-testid={testid}>
+    {t('teamShare.propose.button', { team: teamName })}
+  </button>
 {/snippet}
 
 {#snippet resumeBand()}
   {#if preview?.resume?.stopped}
     <p class="band" role="status" data-testid="share-resume-band">
       <Icon name="warn" size={13} />
-      <span
-        >{t('teamShare.progress.resumeBand', {
+      <span>
+        {t('teamShare.progress.resumeBand', {
           team: teamName,
           step: stepTitle(preview.resume.stopped.step),
           error: preview.resume.stopped.error,
-        })}</span
-      >
+        })}
+      </span>
     </p>
   {/if}
 {/snippet}
@@ -342,16 +342,17 @@
         <label class="sel">
           <SpacePlate name={team?.name ?? ''} size={20} />
           <select bind:value={teamId} aria-label={t('teamShare.bubble.team')} data-testid="share-team">
-            {#each list as x (x.id)}<option value={x.id}>{t('teamShare.bubble.teamOption', { team: x.name, server: x.server })}</option
-              >{/each}
+            {#each list as x (x.id)}<option value={x.id}>
+                {t('teamShare.bubble.teamOption', { team: x.name, server: x.server })}
+              </option>{/each}
           </select>
         </label>
       {:else if team}
-        <span class="sel still"
-          ><SpacePlate name={team.name} size={20} /><span class="ell"
-            >{t('teamShare.bubble.teamOption', { team: team.name, server: team.server })}</span
-          ></span
-        >
+        <span class="sel still">
+          <SpacePlate name={team.name} size={20} /><span class="ell">
+            {t('teamShare.bubble.teamOption', { team: team.name, server: team.server })}
+          </span>
+        </span>
       {/if}
       {#if resumable}
         <button class="btn primary" onclick={resume} data-testid="share-resume">{t('teamShare.progress.resume')}</button>
@@ -371,13 +372,13 @@
     {#if failure}<p class="err" role="alert">{failure}</p>{/if}
     {@render blockList()}
     <div class="acts">
-      <button class="btn ghost sm" onclick={() => (view = 'detail')} disabled={!preview} data-testid="share-detail"
-        ><Icon name="read" size={12} />{t('teamShare.bubble.detail')}</button
-      >
+      <button class="btn ghost sm" onclick={() => (view = 'detail')} disabled={!preview} data-testid="share-detail">
+        <Icon name="read" size={12} />{t('teamShare.bubble.detail')}
+      </button>
       <span class="sp"></span>
-      {#if team}<button class="btn ghost sm" onclick={openTeam}
-          ><Icon name="team" size={12} />{t('teamShare.bubble.openTeam', { team: team.name })}</button
-        >{/if}
+      {#if team}<button class="btn ghost sm" onclick={openTeam}>
+          <Icon name="team" size={12} />{t('teamShare.bubble.openTeam', { team: team.name })}
+        </button>{/if}
     </div>
   {:else if view === 'detail' && preview}
     <h3>
@@ -396,19 +397,18 @@
             </select>
           </span>
         {:else}
-          <span class="s ell"
-            ><span class="mono" data-testid="share-address">{preview.address ?? ''}</span> · {t('teamShare.detail.listRead')}</span
-          >
+          <span class="s ell">
+            <span class="mono" data-testid="share-address">{preview.address ?? ''}</span> · {t('teamShare.detail.listRead')}
+          </span>
         {/if}
       </li>
       <li class="prow">
         {@render n(1, 'attach')}<b>{stepTitle('attach')}</b>
-        <span class="s"
-          ><Rich k="teamShare.detail.attachWhat"
-            >{#snippet key()}<span class="mono">team</span>{/snippet}{#snippet file()}<span class="mono">.escouade.yml</span
-              >{/snippet}</Rich
-          ></span
-        >
+        <span class="s">
+          <Rich k="teamShare.detail.attachWhat">
+            {#snippet key()}<span class="mono">team</span>{/snippet}{#snippet file()}<span class="mono">.escouade.yml</span>{/snippet}
+          </Rich>
+        </span>
       </li>
       <li class="prow">
         {@render n(2, 'board')}<b>{stepTitle('board')}</b>
@@ -417,23 +417,23 @@
       <li class="prow">
         {@render n(3, 'pour')}<b>{stepTitle('pour')}</b>
         {#if tickets.total || docsAny}
-          <span class="s"
-            ><Rich k="teamShare.detail.pourWhat">{#snippet folder()}<span class="mono">{preview!.pour.folder}</span>{/snippet}</Rich></span
-          >
+          <span class="s">
+            <Rich k="teamShare.detail.pourWhat">{#snippet folder()}<span class="mono">{preview!.pour.folder}</span>{/snippet}</Rich>
+          </span>
           <span class="chips">
             {#if tickets.total}
-              <label class="chip"
-                ><input type="checkbox" bind:checked={takeTickets} data-testid="share-take-tickets" />{t('teamShare.detail.tickets', {
+              <label class="chip">
+                <input type="checkbox" bind:checked={takeTickets} data-testid="share-take-tickets" />{t('teamShare.detail.tickets', {
                   count: tickets.total,
-                })}</label
-              >
+                })}
+              </label>
             {/if}
             {#if docsAny}
-              <label class="chip"
-                ><input type="checkbox" bind:checked={takeDocs} data-testid="share-take-docs" />{t('teamShare.detail.docs', {
+              <label class="chip">
+                <input type="checkbox" bind:checked={takeDocs} data-testid="share-take-docs" />{t('teamShare.detail.docs', {
                   what: docsWhat,
-                })}</label
-              >
+                })}
+              </label>
             {/if}
           </span>
         {:else}
@@ -450,8 +450,9 @@
     {@render proposalLine()}
     {@render blockList()}
     <div class="acts">
-      <span class="hint"><Icon name="info" size={12} />{proposing ? t('teamShare.propose.what') : t('teamShare.detail.nothingLeaves')}</span
-      >
+      <span class="hint">
+        <Icon name="info" size={12} />{proposing ? t('teamShare.propose.what') : t('teamShare.detail.nothingLeaves')}
+      </span>
       <span class="sp"></span>
       {#if resumable}
         <button class="btn primary" onclick={resume} data-testid="share-resume">{t('teamShare.progress.resume')}</button>
@@ -506,18 +507,18 @@
         {#if follow.commit}
           <div class="next" data-testid="share-commit">
             <span class="ic"><Icon name="edit" size={14} /></span>
-            <b
-              ><Rich k={follow.commit.new ? 'teamShare.shared.commitNew' : 'teamShare.shared.commitTitle'}
-                >{#snippet file()}<span class="mono">{follow!.commit!.path}</span>{/snippet}</Rich
-              ></b
-            >
-            <span class="s"
-              ><Rich k="teamShare.shared.commitWhat" team={teamName}>{#snippet key()}<span class="mono">team</span>{/snippet}</Rich></span
-            >
+            <b>
+              <Rich k={follow.commit.new ? 'teamShare.shared.commitNew' : 'teamShare.shared.commitTitle'}>
+                {#snippet file()}<span class="mono">{follow!.commit!.path}</span>{/snippet}
+              </Rich>
+            </b>
+            <span class="s">
+              <Rich k="teamShare.shared.commitWhat" team={teamName}>{#snippet key()}<span class="mono">team</span>{/snippet}</Rich>
+            </span>
             <span class="r">
-              <button class="btn sm" aria-expanded={diffOpen} onclick={() => (diffOpen = !diffOpen)} data-testid="share-diff"
-                >{diffOpen ? t('teamShare.shared.hideDiff') : t('teamShare.shared.diff')}</button
-              >
+              <button class="btn sm" aria-expanded={diffOpen} onclick={() => (diffOpen = !diffOpen)} data-testid="share-diff">
+                {diffOpen ? t('teamShare.shared.hideDiff') : t('teamShare.shared.diff')}
+              </button>
               <button class="btn sm" onclick={commit} data-testid="share-commit-open">{t('teamShare.shared.commit')}</button>
             </span>
           </div>
@@ -534,17 +535,19 @@
           <div class="next" data-testid="share-remove">
             <span class="ic"><Icon name="archive" size={14} /></span>
             <b><Rich k="teamShare.shared.removeTitle">{#snippet folder()}<span class="mono">{rm.folder}/</span>{/snippet}</Rich></b>
-            <span class="s"
-              >{rm.tracked.length ? t('teamShare.shared.removeWhat', { count: rm.tracked.length }) : t('teamShare.shared.removeDisk')}</span
-            >
+            <span class="s">
+              {rm.tracked.length ? t('teamShare.shared.removeWhat', { count: rm.tracked.length }) : t('teamShare.shared.removeDisk')}
+            </span>
             {#if rm.command}
               <span class="r">
                 <button
                   class="btn sm"
                   aria-label={t('teamShare.shared.copy', { command: rm.command })}
                   onclick={() => copy(rm.command)}
-                  data-testid="share-rm"><Icon name="copy" size={12} /><span class="mono">git rm -r</span></button
+                  data-testid="share-rm"
                 >
+                  <Icon name="copy" size={12} /><span class="mono">git rm -r</span>
+                </button>
               </span>
             {/if}
           </div>
@@ -553,14 +556,14 @@
     {/if}
     <div class="acts">
       {#if team?.role === 'admin'}
-        <button class="btn ghost sm" onclick={invite} data-testid="share-invite"
-          ><Icon name="plus" size={12} />{t('teamShare.shared.invite', { team: teamName })}</button
-        >
+        <button class="btn ghost sm" onclick={invite} data-testid="share-invite">
+          <Icon name="plus" size={12} />{t('teamShare.shared.invite', { team: teamName })}
+        </button>
       {/if}
       <span class="sp"></span>
-      {#if team}<button class="btn ghost sm" onclick={openTeam}
-          ><Icon name="team" size={12} />{t('teamShare.bubble.openTeam', { team: team.name })}</button
-        >{/if}
+      {#if team}<button class="btn ghost sm" onclick={openTeam}>
+          <Icon name="team" size={12} />{t('teamShare.bubble.openTeam', { team: team.name })}
+        </button>{/if}
     </div>
   {:else}
     <p class="muted small">{t('teamShare.bubble.loading')}</p>

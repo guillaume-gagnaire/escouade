@@ -77,15 +77,15 @@
         {/if}
       </button>
       {#if onzoom && count}
-        <button class="zoom" aria-label={t('inbox.ask.zoom', { label: `${letter(o.id)} · ${o.label}` })} onclick={() => onzoom?.(o.id)}
-          ><Icon name="expand" size={12} /></button
-        >
+        <button class="zoom" aria-label={t('inbox.ask.zoom', { label: `${letter(o.id)} · ${o.label}` })} onclick={() => onzoom?.(o.id)}>
+          <Icon name="expand" size={12} />
+        </button>
       {/if}
       <div class="cred">
         <span class="l">{letter(o.id)}</span>
-        <span class="ell"
-          ><b>{o.label}</b>{#if o.description}<span class="d"> · {o.description}</span>{/if}</span
-        >
+        <span class="ell">
+          <b>{o.label}</b>{#if o.description}<span class="d"> · {o.description}</span>{/if}
+        </span>
         {#if count}<span class="n">{t('inbox.ask.optionImages', { count })}</span>{/if}
       </div>
     </div>

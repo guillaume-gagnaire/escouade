@@ -61,9 +61,9 @@
             {#if r.asked}<p class="asks">{r.asked}</p>{/if}
             {#if !r.inStore && plugins.store?.catalog}<p class="asks">{t('plugins.proposed.notInStore')}</p>{/if}
           </div>
-          <button class="btn" onclick={() => plugins.showFromSettings(r.id)}
-            ><Icon name="puzzle" size={14} />{t('plugins.proposed.see')}</button
-          >
+          <button class="btn" onclick={() => plugins.showFromSettings(r.id)}>
+            <Icon name="puzzle" size={14} />{t('plugins.proposed.see')}
+          </button>
         </li>
       {/each}
     </ul>

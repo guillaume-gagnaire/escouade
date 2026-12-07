@@ -94,9 +94,9 @@
         {/if}
         <span class="sp"></span>
         {#if view}
-          <button class="btn small ghost" onclick={() => void act({ kind: 'hide', hidden: !view.hidden })}
-            >{view.hidden ? t('discover.showAgain') : t('discover.hideAll')}</button
-          >
+          <button class="btn small ghost" onclick={() => void act({ kind: 'hide', hidden: !view.hidden })}>
+            {view.hidden ? t('discover.showAgain') : t('discover.hideAll')}
+          </button>
         {/if}
         <button class="btn small ghost" onclick={closeMap}><Icon name="left" size={13} />{t('discover.close')}</button>
       </header>
@@ -108,11 +108,11 @@
         {#each lanes as l, k (l.lane)}
           <li class="lane" style:--lc="var({LANE_VAR[l.lane]})">
             <span class="ln"><i aria-hidden="true"></i>{t(`discover.lanes.${l.lane}`)}</span>
-            <span class="elbow" aria-hidden="true"
-              ><svg width="30" height="96"
-                >{#if k < lanes.length - 1}<path class="tr" d="M0 0 V96" />{/if}<path class="br" d="M0 0 C0 15, 6 15, 30 15" /></svg
-              ></span
-            >
+            <span class="elbow" aria-hidden="true">
+              <svg width="30" height="96">
+                {#if k < lanes.length - 1}<path class="tr" d="M0 0 V96" />{/if}<path class="br" d="M0 0 C0 15, 6 15, 30 15" />
+              </svg>
+            </span>
             <ul class="track" aria-label={t(`discover.lanes.${l.lane}`)}>
               {#each l.stops as i (i.id)}
                 <li class="stop-li">
@@ -161,9 +161,9 @@
         {/if}
         <div class="acts">
           {#if sel.status === 'todo' && sel.after}
-            <button class="btn primary" onclick={() => lead(sel.after)}
-              ><Icon name={ICON[sel.after]} size={13} />{t('discover.detail.first', { name: name(sel.after) })}</button
-            >
+            <button class="btn primary" onclick={() => lead(sel.after)}>
+              <Icon name={ICON[sel.after]} size={13} />{t('discover.detail.first', { name: name(sel.after) })}
+            </button>
             <button class="btn ghost" onclick={() => void dismiss(sel.id)}>{t('discover.detail.dismiss')}</button>
           {:else if sel.status === 'todo'}
             <button class="btn primary" onclick={() => go(sel.id)}><Icon name={ICON[sel.id]} size={13} />{t('discover.detail.try')}</button>
