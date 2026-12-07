@@ -3,15 +3,16 @@
 Les changements visibles d'Escouade, version par version. Les notes de la mise à jour intégrée et du salon Discord en français reprennent la section de sa version ; celles de chaque release GitHub et du salon en anglais, sa section de [CHANGELOG.en.md](CHANGELOG.en.md), en anglais.
 
 Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. Ce qu'il voit ou peut faire de nouveau, et pourquoi c'est utile ; le détail (cas limites, réglages, noms de fichiers, outils, numéros de ticket) va dans la documentation, pas ici. Chaque entrée a sa traduction anglaise dans CHANGELOG.en.md, sous la même version et le même titre (`## [Unreleased]` pour `## [Non publié]`) : un test de la CI refuse une version sans elle. Une bêta a sa propre section, faite à sa sortie par `scripts/version.mjs`, avec ce qui est venu depuis la précédente ; la version finale les rassemble en une.
-- Accès du téléphone : la box est trouvée par UPnP même sur un PC à plusieurs cartes réseau (WSL, Hyper-V), et NAT-PMP s’adresse à la vraie passerelle. Si rien ne répond, l’erreur dit depuis quelle adresse on a cherché, et Réglages › Téléphone montre le dernier contact de chaque téléphone.
 
 ## [Non publié]
 
+- Accès du téléphone : la box est trouvée par UPnP même sur un PC à plusieurs cartes réseau (WSL, Hyper-V), et NAT-PMP s’adresse à la vraie passerelle. Si rien ne répond, l’erreur dit depuis quelle adresse on a cherché, et Réglages › Téléphone montre le dernier contact de chaque téléphone.
 - Mode serveur : sans terminal, un serveur entre dans une équipe comme machine, avec le code d’un administrateur et les six mots à comparer. Son Overseer d’équipe s’allume, s’éteint ou s’arrête depuis les Réglages de son espace.
 - Conversation : les blocs « Travail » restent repliés par défaut, même pendant que l’agent travaille ; replié en cours, leur ligne dit ce qu’il fait en ce moment. Un bloc que tu ouvres ou replies reste comme tu l’as laissé.
 - Pour contribuer : le code est reformaté par Prettier 3.10.1. Une branche ouverte avant ce changement doit être reformatée avant d’être fusionnée.
 - Relire en direct : l’œil d’une conversation ouvre l’éditeur à côté, qui suit l’agent et montre chaque fichier qu’il écrit en diff. Tu y gardes ou refuses chaque bloc, avant ou après l’écriture ; un bloc refusé est défait sur le disque et l’agent lit pourquoi, sans arrêter son tour.
 - Escouade en voiture, sur iPhone : sous CarPlay, l'écran de la voiture liste tes agents qui tournent, l'Overseer en tête, sans aucun texte de message. Touche-en un pour l'appeler et lui parler ; « Arrêter » coupe sa réponse, « Raccrocher » revient à la liste. Il attend l'autorisation d'Apple et l'interrupteur « Mode voiture » de l'app.
+- Sécurité : serde_json 1.0.157 corrige deux failles publiées le 7 décembre (RUSTSEC-2026-0649, RUSTSEC-2026-0650) : un JSON malveillant pouvait passer sans être vérifié, ou faire déborder la pile au moment d’être lu.
 
 ## [2.3.0-beta.10] — 2026-12-06
 

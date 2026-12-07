@@ -3,15 +3,16 @@
 Escouade's visible changes, version by version, in English. The notes of each GitHub release and the English Discord channel take the section of its version; the French notes, those of the in-app update included, are in [CHANGELOG.md](CHANGELOG.md), which also holds the versions before 1.8.2.
 
 To write an entry: one or two short sentences, for a human reader. What they can now see or do, and why it helps; the details (edge cases, settings, file names, tools, ticket numbers) go in the documentation, not here. Each entry of CHANGELOG.md has its English one here, under the same version and the same heading (`## [Unreleased]` for `## [Non publié]`). A beta has its own section, made when it goes out by `scripts/version.mjs`, with what came since the one before; the final version gathers them into one.
-- Phone access: the box is found by UPnP even on a PC with several network cards (WSL, Hyper-V), and NAT-PMP talks to the real gateway. When nothing answers, the error says which address the search left from, and Settings › Phone shows each phone’s last contact.
 
 ## [Unreleased]
 
+- Phone access: the box is found by UPnP even on a PC with several network cards (WSL, Hyper-V), and NAT-PMP talks to the real gateway. When nothing answers, the error says which address the search left from, and Settings › Phone shows each phone’s last contact.
 - Server mode: with no terminal, a server joins a team as a machine, with an administrator’s code and the six words to compare. Its team’s Overseer turns on, off or stops from its space’s Settings.
 - Conversation: "Work" blocks stay folded by default, even while the agent works; folded under way, their line says what it is doing right now. A block you open or fold stays as you left it.
 - For contributors: the code is reformatted by Prettier 3.10.1. A branch opened before this change must be reformatted before it is merged.
 - Live review: the eye of a conversation opens the editor beside it, which follows the agent and shows each file it writes as a diff. You keep or refuse each block there, before or after it is written; a refused block is undone on the disk and the agent reads why, without stopping its turn.
 - Escouade in the car, on iPhone: under CarPlay, the car's screen lists your running agents, the Overseer first, with no message text. Tap one to call it and talk to it; "Stop" cuts its answer short, "Hang up" goes back to the list. It waits for Apple's approval and the app's "Car mode" switch.
+- Security: serde_json 1.0.157 fixes two flaws published on December 7 (RUSTSEC-2026-0649, RUSTSEC-2026-0650): a malicious JSON could go through unchecked, or overflow the stack while being read.
 
 ## [2.3.0-beta.10] — 2026-12-06
 
