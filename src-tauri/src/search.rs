@@ -426,7 +426,17 @@ async fn run(
     let mut cmd = git::command(root, &args);
     cmd.kill_on_drop(true);
     crate::job::isolate(&mut cmd);
-    let mut child = cmd.spawn()?;
+    collect(cmd.spawn()?, limit, max).await
+}
+
+/// The matches `child` (a `git grep` started with `-n -z`) writes, `max` at most, git stopped and
+/// the search said cut past `limit`. A git that ends in time gives all it found, even when `limit`
+/// has passed meanwhile: the reading is looked at before the time (`tokio::time::timeout`).
+async fn collect(
+    mut child: tokio::process::Child,
+    limit: Duration,
+    max: usize,
+) -> Result<SearchResult> {
     // Git for Windows' git.exe starts the real one: stopping it must stop both.
     let job = crate::job::Job::for_child(&child);
     let stdout = child
@@ -827,18 +837,39 @@ mod tests {
     #[tokio::test]
     async fn stops_git_at_the_time_limit_and_says_there_may_be_more() {
         let r = repo("search-time");
-        let res = search_within(&r.to_string_lossy(), &query("needle"), Duration::ZERO, &[])
-            .await
-            .unwrap();
+        // A git that writes nothing as long as its input stays open: past the limit, unlike a
+        // `git grep` fast enough to end before the time is looked at (ESC-84).
+        let mut cmd = git::command(&r.to_string_lossy(), &["hash-object", "--stdin"]);
+        cmd.stdin(std::process::Stdio::piped()).kill_on_drop(true);
+        crate::job::isolate(&mut cmd);
+        let mut child = cmd.spawn().unwrap();
+        let input = child.stdin.take();
+        let res = collect(child, Duration::ZERO, MAX_RESULTS).await.unwrap();
         assert!(res.truncated && res.timed_out);
-        // In time, the same search finds it all.
-        let res = search(&r.to_string_lossy(), &query("needle"), &[])
+        drop(input);
+        // In time, the same search finds it all; with no limit, whatever the machine's speed.
+        let res = search_within(&r.to_string_lossy(), &query("needle"), Duration::MAX, &[])
             .await
             .unwrap();
         assert_eq!(
             (res.matches.len(), res.truncated, res.timed_out),
             (1, false, false)
         );
+    }
+
+    #[tokio::test]
+    async fn a_git_ended_by_the_time_limit_gave_it_all_or_the_search_says_it_was_cut() {
+        // Zero: git ends before the time is looked at, or after; either way the search tells the
+        // truth (ESC-84).
+        let r = repo("search-time-race");
+        let res = search_within(&r.to_string_lossy(), &query("needle"), Duration::ZERO, &[])
+            .await
+            .unwrap();
+        if res.timed_out {
+            assert!(res.truncated);
+        } else {
+            assert_eq!((res.matches.len(), res.truncated), (1, false));
+        }
     }
 
     #[tokio::test]
