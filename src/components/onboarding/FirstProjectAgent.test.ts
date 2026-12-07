@@ -306,6 +306,32 @@ describe('the first agent (ESC-505)', () => {
     expect(within(screen.getByTestId('onboarding-frame')).getByRole('button', { name: /^Autoriser/ })).toBeInTheDocument();
   });
 
+  it('shows the answer of the agent live in the frame: its work open while the turn goes on (ESC-101)', async () => {
+    const read = { kind: 'tool', id: 'r1', name: 'Read', input: { file_path: 'package.json' }, status: 'ok', ts: 2 };
+    const said = { kind: 'text', id: 'x1', text: 'Je lance les tests pour voir ce qui casse :', streaming: false, ts: 3 };
+    const bash = { kind: 'tool', id: 'b1', name: 'Bash', input: { command: 'npm test' }, status: 'running', ts: 4 };
+    const perm = {
+      kind: 'permission',
+      id: 'p1',
+      toolUseId: 'b1',
+      toolName: 'Bash',
+      input: { command: 'npm test' },
+      canAlways: true,
+      defaultNo: false,
+      decision: null,
+      ts: 5,
+    };
+    setup({ status: 'waiting', prompts: 1, pending: ['p1'] }, [user, read, said, bash, perm] as unknown as ConvItem[]);
+    await screen.findByRole('heading', { level: 1, name: 'Ton agent te demande la permission' });
+    const frame = within(screen.getByTestId('onboarding-frame'));
+    // Its work in a block « Travail », open here (folded by default elsewhere, ESC-88): what it said is read.
+    await waitFor(() => expect(frame.getByText('Je lance les tests pour voir ce qui casse :')).toBeVisible());
+    expect(screen.getByTestId('onboarding-frame').querySelector('[data-testid="work-block"] button.hd')).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    );
+  });
+
   it('once done, shows the diff and where to find the agent, never how to stop a turn that is over, and lets go on', async () => {
     setup({ prompts: 1, touchedFiles: ['src/todo.ts'] }, [user, end()]);
     expect(await screen.findByRole('heading', { level: 1, name: 'Ton agent a répondu' })).toBeInTheDocument();

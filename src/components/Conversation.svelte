@@ -79,7 +79,17 @@
   import { tip } from '../lib/tip';
   import { paneDrag } from '../lib/pane-drag.svelte';
 
-  let { agent, project }: { agent: Agent; project: Project } = $props();
+  let {
+    agent,
+    project,
+    liveWorkOpen = false,
+  }: {
+    agent: Agent;
+    project: Project;
+    /** A block of work under way the user never touched is open (the frame of the first launch shows the agent's answer
+     *  live, ESC-101); elsewhere it is folded (ESC-88). */
+    liveWorkOpen?: boolean;
+  } = $props();
   /** Its pane of the split screen (ESC-392), if it is in one: the files open over it there, never docked beside. */
   const pane = paneCtx();
   const docked = $derived(app.split && !pane);
@@ -190,7 +200,7 @@
   /** Every block of the conversation folded when one is open, else every one unfolded (Ctrl+Shift+E). */
   function toggleAllWork() {
     const work = rows.filter((r) => r.kind === 'work');
-    const open = work.some((r) => workFolds.isOpen(agent.id, r.id));
+    const open = work.some((r) => workFolds.isOpen(agent.id, r.id, liveWorkOpen && r.live));
     workFolds.setAll(
       agent.id,
       work.map((r) => r.id),
@@ -1040,7 +1050,7 @@
               <WorkBlock
                 block={row}
                 {agent}
-                open={workFolds.isOpen(agent.id, row.id)}
+                open={workFolds.isOpen(agent.id, row.id, liveWorkOpen && row.live)}
                 onToggle={(open) => workFolds.set(agent.id, row.id, open)}
               >
                 {#snippet body()}

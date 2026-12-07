@@ -6,6 +6,8 @@ Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. 
 
 ## [Non publié]
 
+- Premier lancement : la réponse de ton premier agent se lit de nouveau en direct dans le cadre. Son travail en cours y reste ouvert, alors qu’il est replié par défaut dans les conversations.
+
 ## [2.3.0-beta.12] — 2026-12-07
 
 - App mobile : une longue conversation s’ouvre enfin sur le téléphone. Il n’en reçoit que ce qu’il affiche, les derniers messages d’abord, et « Lire les précédents » charge la suite ; avant, le poste lui envoyait des dizaines de mégaoctets d’un coup et la connexion se coupait en boucle.

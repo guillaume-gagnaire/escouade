@@ -206,7 +206,8 @@
   {#if agent && project}
     <!-- The real conversation, framed: its composer sends, its permission card answers, as anywhere in the app. -->
     <section class="frame" aria-label={t('onboarding.agent.frame')} data-onb-frame data-testid="onboarding-frame">
-      {#key agent.id}<Conversation {agent} {project} />{/key}
+      <!-- Its work open while it goes on (ESC-101): its answer read live, as the journey promises. -->
+      {#key agent.id}<Conversation {agent} {project} liveWorkOpen />{/key}
     </section>
   {/if}
 </div>

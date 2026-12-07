@@ -21,6 +21,13 @@ describe('workFolds', () => {
     expect(workFolds.isOpen('a2', 'w2')).toBe(false);
   });
 
+  it('opens an untouched block when asked (the first launch, its work under way, ESC-101); one touched stays as left', async () => {
+    const { workFolds } = await import('./workfolds.svelte');
+    expect(workFolds.isOpen('a1', 'w1', true)).toBe(true);
+    workFolds.set('a1', 'w1', false);
+    expect(workFolds.isOpen('a1', 'w1', true)).toBe(false);
+  });
+
   it('keeps each conversation’s blocks after a restart', async () => {
     (await import('./workfolds.svelte')).workFolds.set('a1', 'w1', true);
     vi.resetModules();

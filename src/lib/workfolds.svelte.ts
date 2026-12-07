@@ -28,9 +28,10 @@ class WorkFolds {
   /** The conversations on screen: how to fold or unfold all of their blocks (the shortcut acts on the focused one). */
   togglers = new Map<string, () => void>();
 
-  /** Whether a block is open: as the user left it, else folded, its work under way or done (ESC-88). */
-  isOpen(agentId: string, blockId: string): boolean {
-    return this.byAgent[agentId]?.blocks[blockId] ?? false;
+  /** Whether a block is open: as the user left it, else folded, its work under way or done (ESC-88); else `untouched`
+   *  (the frame of the first launch keeps the work under way open, ESC-101). */
+  isOpen(agentId: string, blockId: string, untouched = false): boolean {
+    return this.byAgent[agentId]?.blocks[blockId] ?? untouched;
   }
 
   set(agentId: string, blockId: string, open: boolean) {

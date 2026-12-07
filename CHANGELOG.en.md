@@ -6,6 +6,8 @@ To write an entry: one or two short sentences, for a human reader. What they can
 
 ## [Unreleased]
 
+- First launch: your first agent’s answer shows live in the frame again. Its work under way stays open there, while it is folded by default in conversations.
+
 ## [2.3.0-beta.12] — 2026-12-07
 
 - Mobile app: a long conversation finally opens on the phone. It only receives what it shows, the latest messages first, and “Read earlier ones” loads the rest; before, the computer sent it tens of megabytes at once and the connection dropped over and over.
