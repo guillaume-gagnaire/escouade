@@ -3230,6 +3230,49 @@ Host: evil.example
             format!("GET http://100.100.7.1{path} HTTP/1.1\r\nHost: 100.100.7.1\r\n"),
             101,
         ),
+        // ESC-97: the Host of the phone app's local proxy (its WebView's, up to the app's 1.0), through the tunnel and
+        // Tailscale, with the app's Origin or none.
+        (
+            tunnel(),
+            None,
+            format!(
+                "GET {path} HTTP/1.1\r\nHost: 127.0.0.1:43601\r\nOrigin: {}\r\n",
+                proto::ANDROID_ORIGIN
+            ),
+            101,
+        ),
+        (tunnel(), None, format!("GET {path} HTTP/1.1\r\nHost: localhost:40765\r\n"), 101),
+        (
+            tailscale(),
+            ip("100.100.9.9"),
+            format!("GET {path} HTTP/1.1\r\nHost: 127.0.0.1:43517\r\nOrigin: capacitor://localhost\r\n"),
+            101,
+        ),
+        (tailscale(), ip("100.100.9.9"), format!("GET {path} HTTP/1.1\r\nHost: [::1]:43517\r\n"), 101),
+        // Still refused through the tunnel and Tailscale: a Host of elsewhere (DNS rebinding), and with the loopback's
+        // Host, a web page's Origin, or one the way does not take (`http://localhost` is the tunnel's alone).
+        (tunnel(), None, format!("GET {path} HTTP/1.1\r\nHost: evil.example\r\n"), 403),
+        (tunnel(), None, format!("GET {path} HTTP/1.1\r\nHost: 127.0.0.1.evil.example:43601\r\n"), 403),
+        (tailscale(), ip("100.100.9.9"), format!("GET {path} HTTP/1.1\r\nHost: evil.example:80\r\n"), 403),
+        (tailscale(), ip("100.100.9.9"), format!("GET {path} HTTP/1.1\r\nHost: 100.100.7.2\r\n"), 403),
+        (
+            tunnel(),
+            None,
+            format!("GET {path} HTTP/1.1\r\nHost: 127.0.0.1:43601\r\nOrigin: https://evil.example\r\n"),
+            403,
+        ),
+        (
+            tailscale(),
+            ip("100.100.9.9"),
+            format!("GET {path} HTTP/1.1\r\nHost: 127.0.0.1:43601\r\nOrigin: http://127.0.0.1:43601\r\n"),
+            403,
+        ),
+        (
+            tailscale(),
+            ip("100.100.9.9"),
+            format!("GET {path} HTTP/1.1\r\nHost: localhost\r\nOrigin: http://localhost\r\n"),
+            403,
+        ),
         // Refused as before: a Host that is not the loopback, a web page's Origin (403), another path (404).
         (Via::Loopback, lo, format!("GET {path} HTTP/1.1\r\nHost: evil.example\r\n"), 403),
         (

@@ -281,11 +281,26 @@ async fn out_of_the_tunnel_nothing_answers_and_in_it_a_host_or_a_page_of_elsewhe
         tunnel.counts().invalid.load(Ordering::Relaxed) >= 1
     })
     .await;
-    // In the tunnel: a Host of the loopback (DNS rebinding through the tunnel) and a web page are refused.
+    // In the tunnel: a Host of elsewhere (DNS rebinding through the tunnel) and a web page are refused; a web page with
+    // a Host of the loopback too (ESC-97: that Host is the phone app's proxy's, its Origin never a page's).
     let phone = Phone::new(udp, core_key(&h), Ipv4Addr::new(10, 77, 0, 2));
     h.core.phone.add_peer("Téléphone", &phone.key()).unwrap();
+    for host in [
+        "evil.example",
+        "evil.example:80",
+        "10.77.0.2",
+        "100.100.7.1",
+    ] {
+        let s = phone.reach(20).await.unwrap();
+        assert_eq!(open(s, host, None).await.err(), Some(403), "{host}");
+    }
     let s = phone.reach(20).await.unwrap();
-    assert_eq!(open(s, "127.0.0.1", None).await.err(), Some(403));
+    assert_eq!(
+        open(s, "127.0.0.1:43601", Some("https://evil.example"))
+            .await
+            .err(),
+        Some(403)
+    );
     let s = phone.reach(20).await.unwrap();
     assert_eq!(
         open(s, &TUNNEL_ADDRESS.to_string(), Some("https://example.com"))
@@ -1254,6 +1269,94 @@ async fn a_qr_code_holds_ten_minutes_one_phone_and_its_peer_waits_for_it_alone()
         crate::remoteapi::pairing::redeem(&h.core.data, &second.code, second.expires_at),
         Err(crate::remoteapi::pairing::Refusal::Expired)
     );
+    h.stop();
+}
+
+/// The head of the WebSocket as the phone app's local proxy sends it into the tunnel: what Android's WebView wrote
+/// (`ws://127.0.0.1:<port>/<secret>/remote`), the secret taken out of the path and the device's token written after the
+/// first line (`crates/escouade-mobile/src/tunnel/gate.rs`), its `Host` the WebView's (`127.0.0.1:43601`, the app up to
+/// its 1.0) or the API's (`10.77.0.1`, since ESC-97).
+fn proxied_head(token: &str, host: &str) -> String {
+    format!(
+        "GET {path} HTTP/1.1\r\n{device}: {token}\r\nHost: {host}\r\nConnection: Upgrade\r\nPragma: no-cache\r\n\
+         Cache-Control: no-cache\r\nUser-Agent: Mozilla/5.0 (Linux; Android 16; Pixel 9 Pro XL) Chrome/143.0 Mobile\r\n\
+         Upgrade: websocket\r\nOrigin: {origin}\r\nSec-WebSocket-Version: 13\r\nAccept-Encoding: gzip, deflate, br\r\n\
+         Accept-Language: fr-FR,fr;q=0.9\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\
+         Sec-WebSocket-Extensions: permessage-deflate; client_max_window_bits\r\n\r\n",
+        path = proto::PATH,
+        device = proto::DEVICE_HEADER,
+        origin = proto::ANDROID_ORIGIN,
+    )
+}
+
+/// The WebSocket opened by `head` written as it is on `stream`: the socket, or the HTTP status of the refusal.
+async fn open_raw(mut stream: stack::TunnelStream, head: &str) -> Result<Ws, u16> {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    stream.write_all(head.as_bytes()).await.unwrap();
+    // The answer's head byte by byte: nothing of what follows it is taken.
+    let mut answer = Vec::new();
+    let mut byte = [0u8; 1];
+    while !answer.ends_with(b"\r\n\r\n") {
+        let n = tokio::time::timeout(Duration::from_secs(20), stream.read(&mut byte))
+            .await
+            .expect("an answer in 20 s")
+            .unwrap();
+        assert_eq!(n, 1, "closed: {}", String::from_utf8_lossy(&answer));
+        answer.push(byte[0]);
+    }
+    let text = String::from_utf8_lossy(&answer);
+    let status: u16 = text.split(' ').nth(1).unwrap().parse().unwrap();
+    if status != 101 {
+        return Err(status);
+    }
+    Ok(tokio_tungstenite::WebSocketStream::from_raw_socket(
+        stream,
+        tokio_tungstenite::tungstenite::protocol::Role::Client,
+        None,
+    )
+    .await)
+}
+
+/// ESC-97: a phone already installed, whose proxy keeps the WebView's `Host: 127.0.0.1:<port>`, opens the WebSocket
+/// through the tunnel and is welcome; the proxy of now, its `Host` the API's, too; a `Host` of elsewhere is refused.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_proxy_of_an_installed_phone_with_the_host_of_its_webview_opens_the_websocket_in_the_tunnel(
+) {
+    let (h, _api, _token) = core("phone-proxy-host", Listen::Nothing).await;
+    turn_on(&h).await;
+    let (_payload, _device, token, phone) = paired_by_qr(&h).await;
+    for host in [
+        "127.0.0.1:43601",
+        "127.0.0.1:40765",
+        "localhost:43517",
+        "[::1]:43601",
+    ] {
+        let s = phone.reach(20).await.unwrap();
+        let mut ws = open_raw(s, &proxied_head(&token, host))
+            .await
+            .unwrap_or_else(|status| panic!("{host}: HTTP {status}"));
+        assert!(
+            matches!(hello(&mut ws, "").await, ToClient::Welcome { .. }),
+            "{host}"
+        );
+    }
+    let s = phone.reach(20).await.unwrap();
+    let mut ws = open_raw(s, &proxied_head(&token, &TUNNEL_ADDRESS.to_string()))
+        .await
+        .unwrap();
+    assert!(matches!(hello(&mut ws, "").await, ToClient::Welcome { .. }));
+    for host in [
+        "evil.example",
+        "evil.example:43601",
+        "127.0.0.1.evil.example",
+    ] {
+        let s = phone.reach(20).await.unwrap();
+        assert_eq!(
+            open_raw(s, &proxied_head(&token, host)).await.err(),
+            Some(403),
+            "{host}"
+        );
+    }
     h.stop();
 }
 

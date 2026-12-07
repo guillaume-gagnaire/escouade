@@ -2298,7 +2298,6 @@ fn names(
     way: Way,
     browser: bool,
 ) -> std::result::Result<(), (tauri::http::StatusCode, String)> {
-    let through = way != Way::Loopback;
     use tauri::http::StatusCode;
     // One name alone: a `Host` or an `Origin` given twice, a proxy and this server might each read another (ESC-688).
     for name in ["host", "origin"] {
@@ -2327,13 +2326,15 @@ fn names(
             ));
         }
     }
-    // Through the tunnel or Tailscale, the address the phone reached alone; on the loopback, the loopback (or a name
-    // asked for in so many words).
-    let host_ok = if through {
-        allowed_host(host, hosts)
-    } else {
-        loopback_host(host) || allowed_host(host, hosts)
-    };
+    // Every way takes the loopback and the names asked for in so many words (on the loopback, `--allow-host`; through
+    // the tunnel or Tailscale, the address the phone reached). The `Host` is a guard against DNS rebinding: a web page
+    // whose name is made to point at this API sends that name, never an address of the loopback (a browser writes the
+    // name of the URL it opened, and a URL of `127.0.0.1` reaches its own machine, not this API). So a `Host` of the
+    // loopback through the tunnel or Tailscale is no page's rebinding: it is the phone app's local proxy, which kept the
+    // `Host` of its WebView (`127.0.0.1:<its port>`) up to its 1.0 (ESC-97), and which passes nothing on without the
+    // session's secret in the path; only the paired peer reaches the tunnel, and a page of any origin is still refused
+    // below (`Way::origins`: the phone app's alone).
+    let host_ok = loopback_host(host) || allowed_host(host, hosts);
     if !host_ok {
         return Err((
             StatusCode::FORBIDDEN,

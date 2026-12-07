@@ -85,6 +85,8 @@ pub(super) struct Engine {
     secret: String,
     /// The device's token, written in each request (ESC-570).
     token: Option<zeroize::Zeroizing<String>>,
+    /// The API's `Host`, written in each request in place of the WebView's (ESC-97).
+    host: String,
     shared: Arc<Mutex<Shared>>,
     stop: Arc<AtomicBool>,
     inbuf: Vec<u8>,
@@ -198,6 +200,7 @@ impl Engine {
             endpoint: plan.endpoint,
             api: plan.api,
             secret,
+            host: gate::host_of(&plan.api.ip().to_string(), plan.api.port()),
             token: plan.token.clone(),
             shared,
             stop,
@@ -449,7 +452,12 @@ impl Engine {
                     Err(_) => c.dead = true,
                 }
                 if let Some(g) = &c.gate {
-                    match gate::check(g, &self.secret, self.token.as_deref().map(String::as_str)) {
+                    match gate::check(
+                        g,
+                        &self.secret,
+                        self.token.as_deref().map(String::as_str),
+                        Some(&self.host),
+                    ) {
                         Gate::NeedMore if c.local_eof => c.dead = true,
                         Gate::NeedMore => {}
                         Gate::Pass(bytes) => {

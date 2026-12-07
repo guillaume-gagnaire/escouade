@@ -355,10 +355,11 @@ impl HttpBackend {
     }
 }
 
-/// A WebSocket server of test: sends back each message, and notes the paths asked for.
+/// A WebSocket server of test: sends back each message, and notes the paths asked for and the `Host`s given.
 pub struct EchoBackend {
     pub addr: SocketAddr,
     pub paths: Arc<Mutex<Vec<String>>>,
+    pub hosts: Arc<Mutex<Vec<String>>>,
 }
 
 impl EchoBackend {
@@ -366,11 +367,14 @@ impl EchoBackend {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let addr = listener.local_addr().unwrap();
         let paths = Arc::new(Mutex::new(Vec::new()));
+        let hosts = Arc::new(Mutex::new(Vec::new()));
         let seen = paths.clone();
+        let named = hosts.clone();
         std::thread::spawn(move || {
             for stream in listener.incoming() {
                 let Ok(stream) = stream else { continue };
                 let seen = seen.clone();
+                let named = named.clone();
                 std::thread::spawn(move || {
                     stream.set_nonblocking(false).unwrap();
                     // tungstenite's callback type: its error is an HTTP response, large by design.
@@ -379,6 +383,12 @@ impl EchoBackend {
                         |req: &tungstenite::handshake::server::Request,
                          resp: tungstenite::handshake::server::Response| {
                             seen.lock().unwrap().push(req.uri().to_string());
+                            for host in req.headers().get_all("host") {
+                                named
+                                    .lock()
+                                    .unwrap()
+                                    .push(host.to_str().unwrap_or_default().to_string());
+                            }
                             Ok(resp)
                         };
                     let Ok(mut ws) = tungstenite::accept_hdr(stream, callback) else {
@@ -395,7 +405,7 @@ impl EchoBackend {
                 });
             }
         });
-        EchoBackend { addr, paths }
+        EchoBackend { addr, paths, hosts }
     }
 }
 

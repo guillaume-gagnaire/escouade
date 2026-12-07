@@ -8,7 +8,9 @@ use std::net::{TcpStream, UdpSocket};
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
-use common::{eventually, phone_config, EchoBackend, HttpBackend, Keys, TestPeer};
+use common::{
+    eventually, phone_config, EchoBackend, HttpBackend, Keys, TestPeer, API_PORT, CORE_IP,
+};
 use escouade_mobile::tunnel::{Tunnel, TunnelState};
 use tungstenite::Message;
 
@@ -115,6 +117,12 @@ fn the_websocket_of_the_api_goes_through_two_at_once() {
     assert_eq!(
         *backend.paths.lock().unwrap(),
         vec!["/remote".to_string(), "/remote".to_string()]
+    );
+    // The client named the proxy (`127.0.0.1:<port>`, as the WebView does); the API is given its own address, one
+    // `Host` alone (ESC-97: the core refuses a `Host` of elsewhere through the tunnel).
+    assert_eq!(
+        *backend.hosts.lock().unwrap(),
+        vec![format!("{CORE_IP}:{API_PORT}"); 2]
     );
     assert_eq!(core.accepted.load(Ordering::SeqCst), 2);
     b.send(Message::text("encore là")).unwrap();

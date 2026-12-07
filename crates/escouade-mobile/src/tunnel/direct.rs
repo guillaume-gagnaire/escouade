@@ -23,6 +23,9 @@ const MAX_CONNECTIONS: u32 = 16;
 
 struct Inner {
     target: Vec<SocketAddr>,
+    /// The address's `Host`, as typed (a name stays a name), written in each request in place of the WebView's
+    /// (ESC-97).
+    host: String,
     secret: String,
     token: Option<Zeroizing<String>>,
     stop: AtomicBool,
@@ -46,6 +49,11 @@ impl Direct {
         if target.is_empty() {
             return Err(TunnelError::BadApi(api.to_string()));
         }
+        let host = api
+            .trim()
+            .rsplit_once(':')
+            .and_then(|(name, port)| Some(gate::host_of(name, port.parse().ok()?)))
+            .ok_or_else(|| TunnelError::BadApi(api.to_string()))?;
         let listener =
             TcpListener::bind("127.0.0.1:0").map_err(|e| TunnelError::Io(e.to_string()))?;
         let proxy = listener
@@ -53,6 +61,7 @@ impl Direct {
             .map_err(|e| TunnelError::Io(e.to_string()))?;
         let inner = Arc::new(Inner {
             target,
+            host,
             secret: encode_key(&random_key()),
             token: device_token
                 .map(|t| t.trim().to_string())
@@ -147,6 +156,7 @@ fn serve(mut local: TcpStream, inner: &Inner) {
             &seen,
             &inner.secret,
             inner.token.as_deref().map(String::as_str),
+            Some(&inner.host),
         ) {
             Gate::NeedMore => continue,
             Gate::Refuse => {
@@ -240,6 +250,9 @@ mod tests {
         assert!(head.starts_with("GET /remote HTTP/1.1\r\n"), "{head}");
         assert!(head.contains("X-Escouade-Device: tok-1\r\n"), "{head}");
         assert!(!head.contains(&secret), "{head}");
+        // The address's Host, not the proxy's the WebView wrote (ESC-97), one alone.
+        assert!(head.contains(&format!("\r\nHost: {addr}\r\n")), "{head}");
+        assert_eq!(head.matches("Host:").count(), 1, "{head}");
         // Without the secret: refused, nothing reaches the server.
         assert!(get(&status.proxy_url, "/remote").starts_with("HTTP/1.1 403"));
         assert!(heads.recv_timeout(Duration::from_millis(300)).is_err());
