@@ -83,6 +83,56 @@ describe('WorkBlock', () => {
     expect(screen.getByRole('button', { expanded: true })).toHaveAccessibleName(/^Au travail, .*, 1m 00s$/);
   });
 
+  it('says what the agent does now, folded under way: its last step as its row names it, and whether it runs (ESC-88)', async () => {
+    app.now = 61_000;
+    const a = agent({ status: 'running', cwd: 'C:/code/demo-api' });
+    const thought = { kind: 'thinking', id: 't1', ts: 1_000, text: 'Je regarde', streaming: false } as const;
+    const bash = {
+      kind: 'tool',
+      id: 'c1',
+      ts: 2_000,
+      name: 'Bash',
+      input: { command: 'npm test -- --run\nnpm run lint' },
+      status: 'running',
+    } as unknown as Block['items'][number];
+    const { rerender } = render(WorkBlock, {
+      block: block({ live: true, endTs: null, items: [thought, bash], steps: 2, files: [], add: 0, del: 0 }),
+      agent: a,
+      open: false,
+      onToggle: () => {},
+      body,
+    });
+    const head = screen.getByRole('button', { expanded: false });
+    expect(head).toHaveAccessibleName('Au travail, Bash npm test -- --run, 2 étapes, 3 commandes, 2 réflexions, 3 lectures, 1m 00s');
+    const now = screen.getByTestId('work-now');
+    expect(now.querySelector('.badge')?.textContent?.trim()).toBe('Bash');
+    // Its first line only, as its row in the thread starts.
+    expect(now.querySelector('.arg')?.textContent).toBe('npm test -- --run');
+    expect(screen.getByTestId('work-now-running')).toHaveClass('on');
+    expect(head.textContent).toContain('2 étapes');
+    // A thought that comes after: named so, the ring kept while it streams.
+    await rerender({
+      block: block({
+        live: true,
+        endTs: null,
+        items: [thought, { ...bash, status: 'ok' } as Block['items'][number], { ...thought, id: 't2', streaming: true }],
+        steps: 3,
+        files: [],
+      }),
+    });
+    expect(screen.getByTestId('work-now').textContent?.trim()).toBe('Réflexion');
+    expect(screen.getByTestId('work-now-running')).toHaveClass('on');
+    // Its step done, the ring keeps its place, hidden: the line does not move.
+    await rerender({ block: block({ live: true, endTs: null, items: [thought, { ...bash, status: 'ok' } as Block['items'][number]] }) });
+    expect(screen.getByTestId('work-now-running')).not.toHaveClass('on');
+    // Unfolded, the thread says it; done, the summary is back.
+    await rerender({ open: true });
+    expect(screen.queryByTestId('work-now')).toBeNull();
+    await rerender({ open: false, block: block() });
+    expect(screen.queryByTestId('work-now')).toBeNull();
+    expect(screen.getByRole('button', { expanded: false }).textContent).toContain('2 fichiers +80 −4');
+  });
+
   it('opens a file of the work in the editor, against its base, on the agent’s worktree', async () => {
     fakeBackend({ fs_tree: () => ({ root: 'C:/code/demo-api/.claude/worktrees/x', files: [], truncated: false }) });
     const a = agent({

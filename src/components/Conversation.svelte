@@ -190,7 +190,7 @@
   /** Every block of the conversation folded when one is open, else every one unfolded (Ctrl+Shift+E). */
   function toggleAllWork() {
     const work = rows.filter((r) => r.kind === 'work');
-    const open = work.some((r) => workFolds.isOpen(agent.id, r.id, r.live));
+    const open = work.some((r) => workFolds.isOpen(agent.id, r.id));
     workFolds.setAll(
       agent.id,
       work.map((r) => r.id),
@@ -1040,7 +1040,7 @@
               <WorkBlock
                 block={row}
                 {agent}
-                open={workFolds.isOpen(agent.id, row.id, row.live)}
+                open={workFolds.isOpen(agent.id, row.id)}
                 onToggle={(open) => workFolds.set(agent.id, row.id, open)}
               >
                 {#snippet body()}

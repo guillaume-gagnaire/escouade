@@ -2,7 +2,7 @@
 title: "Conversation"
 subject: "Conversation"
 sources: ["docs/SPEC.md"]
-tickets: ["ESC-76","ESC-127","ESC-95","ESC-108","ESC-89","ESC-398","ESC-400","ESC-416","ESC-538","ESC-555","ESC-12"]
+tickets: ["ESC-76","ESC-127","ESC-95","ESC-108","ESC-89","ESC-398","ESC-400","ESC-416","ESC-538","ESC-555","ESC-12","ESC-88"]
 decisions: [136,256]
 compared: "2026-10-30T05:32:58+01:00"
 gaps: [{"text":"La spec dit que l'en-tête se replie sous 1000 px (Tokens et Fichiers s'effacent, la vue cachée perd son mot) et sous 760 px (Durée aussi, boutons réduits à l'icône), puis sous 580 px pour les chiffres. Le code utilise d'autres seuils échelonnés. À 1100 px, Durée et le mot de la vue cachée disparaissent. À 960 px, c'est Fichiers. À 880 px, c'est Tokens. À 800 px, les boutons passent à l'icône. À 680 px, le sélecteur de disposition disparaît. À 440 px, les vues en segments disparaissent. Seul le seuil de 580 px pour les chiffres correspond.","code":["src/components/Conversation.svelte"]}]
@@ -51,9 +51,10 @@ Idée de Metalzoid ; direction A choisie le 2026-12-03 sur maquettes (`design/co
 - Replié, une ligne : « Travail · 9 étapes · 3 fichiers +108 −4 · 3 commandes » (sans fichier : « 4 étapes · 1 réflexion · 3 lectures » ; « 1 échec » quand un appel a échoué), la durée à droite (du premier élément daté à ce qui le suit ; jusqu'à maintenant pendant le travail).
 - Dessous, une puce par fichier modifié : son nom, +ajouts −suppressions, « nouveau » pour un fichier écrit en entier. Un clic l'ouvre dans l'éditeur contre sa base (le diff de VS Code ; un fichier identique à sa base s'ouvre tel quel).
 - Déplié : le fil, dans l'ordre.
-- Pendant un tour, ses blocs sont ouverts et titrés « Au travail » ; ils se replient à la fin du tour, sauf ceux que l'utilisateur a ouverts ou repliés lui-même. Cet état est gardé par conversation sur la machine (200 conversations, 400 blocs chacune), après un rechargement ou un redémarrage.
-- `Ctrl+Maj+E` (hors de l'éditeur) replie tous les blocs de la conversation affichée si l'un est ouvert, sinon les déplie ; un bloc venu après suit de nouveau son travail. Le raccourci est dit en infobulle de l'en-tête du bloc.
-- Lecteurs d'écran : l'en-tête est un bouton qui dit s'il est déplié, nommé par son résumé entier (« Travail, 9 étapes, 3 fichiers (lignes : 108 en plus, 4 en moins), 3 commandes, 3m 34s »).
+- Un bloc que l'utilisateur n'a pas touché est replié, que son travail soit en cours ou fini (ESC-88) ; un bloc qu'il a ouvert ou replié lui-même reste comme il l'a laissé. Cet état est gardé par conversation sur la machine (200 conversations, 400 blocs chacune), après un rechargement ou un redémarrage.
+- Pendant un tour, ses blocs sont titrés « Au travail » (en couleur, le cadre plus marqué). Replié, sa ligne dit ce que l'agent fait en ce moment, comme sa ligne du fil la nomme (l'outil et ce sur quoi il agit, coupé en bout de ligne ; « Réflexion »), un anneau qui tourne tant que cette étape s'exécute (sa place gardée quand il s'arrête), puis le nombre d'étapes (et « 1 échec », « 2 à relire ») et la durée jusqu'à maintenant. Cette ligne garde sa hauteur quoi que fasse l'agent, et à la fin du tour le résumé reprend la même place : rien ne saute dessous, et la vue qui suit le bas de la conversation y reste.
+- `Ctrl+Maj+E` (hors de l'éditeur) replie tous les blocs de la conversation affichée si l'un est ouvert, sinon les déplie ; un bloc venu après est replié. Le raccourci est dit en infobulle de l'en-tête du bloc.
+- Lecteurs d'écran : l'en-tête est un bouton qui dit s'il est déplié, nommé par son résumé entier (« Travail, 9 étapes, 3 fichiers (lignes : 108 en plus, 4 en moins), 3 commandes, 3m 34s » ; replié en cours, l'étape du moment après le titre : « Au travail, Bash npm test, 4 étapes, … »).
 
 ### Longues conversations
 

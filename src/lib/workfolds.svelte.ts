@@ -1,7 +1,7 @@
 // Whether each block of an agent's work is open (ESC-12), kept per conversation in the WebView's storage. A block the
-// user never touched follows its work: open while it goes on, folded once done. One they opened or folded stays so.
-// « Tout replier / tout déplier » (Ctrl+Shift+E) sets every block of the conversation on screen; one that comes later
-// follows its work again.
+// user never touched is folded, under way as done (ESC-88: folded under way, its header says what the agent does). One
+// they opened or folded stays so. « Tout replier / tout déplier » (Ctrl+Shift+E) sets every block of the conversation
+// on screen; one that comes later is folded.
 import { readPref, writePref } from './prefs';
 
 const PREF = 'conv.workFolds';
@@ -28,11 +28,9 @@ class WorkFolds {
   /** The conversations on screen: how to fold or unfold all of their blocks (the shortcut acts on the focused one). */
   togglers = new Map<string, () => void>();
 
-  /** Whether a block is open: as the user left it, else open while its work goes on. */
-  isOpen(agentId: string, blockId: string, live: boolean): boolean {
-    const c = this.byAgent[agentId];
-    const own = c?.blocks[blockId];
-    return own ?? live;
+  /** Whether a block is open: as the user left it, else folded, its work under way or done (ESC-88). */
+  isOpen(agentId: string, blockId: string): boolean {
+    return this.byAgent[agentId]?.blocks[blockId] ?? false;
   }
 
   set(agentId: string, blockId: string, open: boolean) {

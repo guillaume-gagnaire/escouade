@@ -1,7 +1,8 @@
 // ESC-12 (direction A): the work of the agent between two messages, gathered in a block above its answer. Turns played
 // by the fake claude from tests/fixtures/conv-work-turns.json: a turn cut by a question (the question never folds), a
-// file written then edited, a command; then a turn that asks a permission (it never folds, the work stays open while
-// the turn goes on, and folds at its end). The block remembers its state for the conversation, a file of the block
+// file written then edited, a command; then a turn that asks a permission (it never folds). A block the user never
+// touched is folded, under way as done (ESC-88): folded under way, its header says what the agent does now, on a line
+// that keeps its height. The block remembers its state for the conversation, a file of the block
 // says its state in the live review (LR-5, « à relire ») and opens in the review, Ctrl+Shift+E folds or unfolds them
 // all, and the whole reads at 1440 × 900, 1024 × 728 and the CI's 1028 × 779, in both themes; the captures go to
 // ESCOUADE_E2E_SHOTS when it is set.
@@ -24,6 +25,9 @@ const SIZES = [
 
 const blocks = (page: Page) => page.locator('main.conv:not(.subview) [data-testid="work-block"]');
 const head = (page: Page, n: number) => blocks(page).nth(n).locator('button.hd');
+/** How far the conversation is from its bottom (px): the view follows it while the agent works. */
+const fromBottom = (page: Page) =>
+  page.locator('main.conv:not(.subview) .scroll').evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight);
 
 /** The theme of the app, set as « Thème » would (its effect without its dialog). */
 const theme = (page: Page, t: 'dark' | 'light') =>
@@ -41,12 +45,15 @@ test('the work between two messages folds into a block above the answer; what is
   await addProject(page, app.repo);
   await send(page, 'Ajoute l’export CSV des adhérents.');
 
-  // The question cuts the work: the block before it stays open while the turn goes on, the question out of every block.
+  // The question cuts the work: the block before it folded while the turn goes on (ESC-88), its header says what the
+  // agent did last, the question out of every block.
   const question = page.getByTestId('question-pending');
   await expect(question).toContainText('Quel séparateur pour le CSV ?', { timeout: 60_000 });
   await expect(blocks(page)).toHaveCount(1);
-  await expect(head(page, 0)).toHaveAttribute('aria-expanded', 'true');
-  await expect(head(page, 0)).toHaveAccessibleName(/^Au travail, 2 étapes, 1 commande, 1 réflexion/);
+  await expect(head(page, 0)).toHaveAttribute('aria-expanded', 'false');
+  await expect(head(page, 0)).toHaveAccessibleName(/^Au travail, Bash git status --short, 2 étapes, 1 commande, 1 réflexion/);
+  await expect(blocks(page).nth(0).getByTestId('work-now')).toBeVisible();
+  await expect(page.getByText('Je regarde où la liste garde ses filtres')).toHaveCount(0);
   await expect(blocks(page).getByTestId('question-pending')).toHaveCount(0);
   await expect(page.getByText('Une question avant d’écrire :')).toBeVisible();
   await expect(blocks(page).getByText('Une question avant d’écrire :')).toHaveCount(0);
@@ -93,20 +100,27 @@ test('the work between two messages folds into a block above the answer; what is
   await head(page, 1).click();
   await expect(head(page, 1)).toHaveAttribute('aria-expanded', 'true');
 
-  // The next turn asks a permission: it never folds, the work before it stays open while the turn goes on.
+  // The next turn asks a permission: it never folds; the work before it folded while the turn goes on, its header on
+  // the command that waits, its ring turning (ESC-88).
   await send(page, 'Propose aussi le XLSX.');
   const permission = page.getByTestId('permission-pending');
   await expect(permission).toContainText('npm install exceljs');
   await expect(blocks(page)).toHaveCount(3);
-  await expect(head(page, 2)).toHaveAttribute('aria-expanded', 'true');
+  await expect(head(page, 2)).toHaveAttribute('aria-expanded', 'false');
+  await expect(blocks(page).nth(2).getByTestId('work-now')).toContainText('npm install exceljs');
+  await expect(blocks(page).nth(2).getByTestId('work-now-running')).toHaveClass(/(^|\s)on(\s|$)/);
   await expect(blocks(page).getByTestId('permission-pending')).toHaveCount(0);
+  const liveHeight = (await blocks(page).nth(2).boundingBox())!.height;
   await permission
     .getByRole('button', { name: /^Autoriser/ })
     .first()
     .click();
   await expect(page.getByText('C’est installé')).toBeVisible();
-  // Done, it folds by itself; the one opened by hand stays open.
+  // Done, it stays folded, its summary back on the same line: nothing below it moves; the one opened by hand stays open.
   await expect(head(page, 2)).toHaveAttribute('aria-expanded', 'false');
+  await expect(blocks(page).nth(2).getByTestId('work-now')).toHaveCount(0);
+  await expect(head(page, 2)).toHaveAccessibleName(/^Travail, 3 étapes/);
+  expect((await blocks(page).nth(2).boundingBox())!.height).toBe(liveHeight);
   await expect(head(page, 1)).toHaveAttribute('aria-expanded', 'true');
 
   // The state of the blocks is the conversation's: kept across a reload of the window.
@@ -138,6 +152,9 @@ test('the blocks read at both sizes and at the CI’s, in both themes', async ({
   await expect(page.getByTestId('turn-done')).toBeVisible();
   await send(page, 'Propose aussi le XLSX.');
   await expect(page.getByTestId('permission-pending')).toBeVisible();
+  // The block under way folded (ESC-88): the view that follows the bottom of the conversation stays there.
+  await expect(head(page, 2)).toHaveAttribute('aria-expanded', 'false');
+  await expect.poll(() => fromBottom(page)).toBeLessThan(24);
   if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
   for (const size of SIZES)
     for (const t of ['dark', 'light'] as const) {
@@ -161,8 +178,23 @@ test('the blocks read at both sizes and at the CI’s, in both themes', async ({
       const scroll = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
       expect.soft(scroll, `no page scroll across, ${where}`).toBeLessThanOrEqual(0);
       if (SHOTS) {
-        await blocks(page).nth(1).scrollIntoViewIfNeeded();
+        // The last block under way, folded (ESC-88): what the agent does on its line.
+        await blocks(page).last().scrollIntoViewIfNeeded();
         await page.screenshot({ path: path.join(SHOTS, `conv-work-${t}-${size.width}x${size.height}.png`) });
       }
     }
+  // At the CI's size, the view at the bottom (a change of size leaves the place read where it was): the turn ends, the
+  // block keeps its height (the summary on its line), and the view stays at the bottom.
+  await page.locator('main.conv:not(.subview) .scroll').evaluate((el) => el.scrollTo({ top: el.scrollHeight }));
+  await expect.poll(() => fromBottom(page)).toBeLessThan(24);
+  const live = (await blocks(page).nth(2).boundingBox())!.height;
+  await page
+    .getByTestId('permission-pending')
+    .getByRole('button', { name: /^Autoriser/ })
+    .first()
+    .click();
+  await expect(page.getByText('C’est installé')).toBeVisible();
+  await expect(head(page, 2)).toHaveAccessibleName(/^Travail, 3 étapes/);
+  expect((await blocks(page).nth(2).boundingBox())!.height).toBe(live);
+  await expect.poll(() => fromBottom(page)).toBeLessThan(24);
 });

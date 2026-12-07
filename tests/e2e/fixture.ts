@@ -1223,6 +1223,28 @@ export async function unfoldWork(page: Page, until?: { rows: Locator; count: num
 }
 
 /**
+ * What a test looks for in the work of the agent, the turn still under way: the blocks « Travail » are folded even then
+ * (ESC-88), so each folded block is unfolded (by its header, as the user would: it stays open) until `target` is
+ * visible, a block that comes meanwhile too.
+ */
+export async function seeInWork(page: Page, target: Locator, timeout = 30_000) {
+  const folded = page.locator('main.conv:not(.subview) [data-testid="work-block"] button.hd[aria-expanded="false"]');
+  await expect
+    .poll(
+      async () => {
+        for (let n = await folded.count(); n > 0; n--)
+          await folded
+            .first()
+            .click()
+            .catch(() => {});
+        return target.first().isVisible();
+      },
+      { timeout },
+    )
+    .toBe(true);
+}
+
+/**
  * Lancement and Terminaux, folded to their header in a short window (choice 9 of the 2.0 design; the runner's screen is
  * 768 px tall): unfolded by their title, for a test that uses their rows. Nothing to do in a taller window.
  */

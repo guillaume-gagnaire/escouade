@@ -8,6 +8,7 @@
   import type { Agent } from '../../lib/types';
   import type { WorkBlock } from '../../lib/workgroups';
   import { reviewing } from '../../lib/reviewing.svelte';
+  import { toolArg, toolIcon, toolLabel } from '../../lib/tools';
   import { toReviewIn } from '../../lib/turnreview';
   import Icon from '../Icon.svelte';
 
@@ -44,10 +45,29 @@
     partlyRefused: 'conv.work.review.partlyRefused',
     refused: 'conv.work.review.refused',
   } as const;
+  /** Folded while it goes on (ESC-88): what the agent does now, its last step named as its row in the thread names it
+   *  (the tool, what it acts on; a thought), and whether that step runs. */
+  const now = $derived.by(() => {
+    if (!block.live || open) return null;
+    for (let n = block.items.length - 1; n >= 0; n--) {
+      const item = block.items[n];
+      if (item.kind === 'tool')
+        return {
+          icon: toolIcon(item.name),
+          label: toolLabel(item.name),
+          arg: toolArg(item, agent.cwd).split('\n')[0],
+          running: item.status === 'running',
+        };
+      if (item.kind === 'thinking' && (item.text.trim() || item.streaming))
+        return { icon: null, label: t('conv.thinking.title'), arg: '', running: item.streaming };
+    }
+    return null;
+  });
   // Said whole to a screen reader, the lines in words.
   const spoken = $derived(
     [
       block.live ? t('conv.work.live') : t('conv.work.title'),
+      ...(now ? [now.arg ? `${now.label} ${now.arg}` : now.label] : []),
       ...parts.map((p) => (p.lines ? `${p.text} (${t('conv.work.lines', { add: block.add, del: block.del })})` : p.text)),
       ...(block.failed ? [t('conv.work.failed', { count: block.failed })] : []),
       ...(toReview ? [t('conv.work.toReview', { count: toReview })] : []),
@@ -74,15 +94,33 @@
   >
     <span class="chev" aria-hidden="true"><Icon name="right" size={14} /></span>
     <b>{block.live ? t('conv.work.live') : t('conv.work.title')}</b>
-    <span class="sum" aria-hidden="true">
-      {#each parts as p, k (k)}
-        {#if k}<i>·</i>{/if}<span>
-          {p.text}{#if p.lines}{' '}<span class="add">+{block.add}</span>{' '}<span class="del">−{block.del}</span>{/if}
-        </span>
-      {/each}
-      {#if block.failed}<i>·</i><span class="del" data-testid="work-failed">{t('conv.work.failed', { count: block.failed })}</span>{/if}
-      {#if toReview}<i>·</i><span class="due" data-testid="work-to-review">{t('conv.work.toReview', { count: toReview })}</span>{/if}
-    </span>
+    {#if now}
+      <!-- Folded under way (ESC-88): what it does now on one line, cut at its end, the ring of a step that runs in a
+           place of its own (it comes and goes without moving the text), then how far it got. -->
+      <span class="now" data-testid="work-now" aria-hidden="true">
+        {#if now.icon}<span class="ic"><Icon name={now.icon} size={13} /></span>{/if}<span class="badge">
+          {now.label}
+        </span>{#if now.arg}<span class="arg mono">{now.arg}</span>{/if}
+      </span>
+      <span class="spin" class:on={now.running} data-testid="work-now-running" aria-hidden="true"></span>
+      <span class="steps" aria-hidden="true">
+        {t('conv.work.steps', { count: block.steps })}{#if block.failed}<i>·</i><span class="del" data-testid="work-failed">
+            {t('conv.work.failed', { count: block.failed })}
+          </span>{/if}{#if toReview}<i>·</i><span class="due" data-testid="work-to-review">
+            {t('conv.work.toReview', { count: toReview })}
+          </span>{/if}
+      </span>
+    {:else}
+      <span class="sum" aria-hidden="true">
+        {#each parts as p, k (k)}
+          {#if k}<i>·</i>{/if}<span>
+            {p.text}{#if p.lines}{' '}<span class="add">+{block.add}</span>{' '}<span class="del">−{block.del}</span>{/if}
+          </span>
+        {/each}
+        {#if block.failed}<i>·</i><span class="del" data-testid="work-failed">{t('conv.work.failed', { count: block.failed })}</span>{/if}
+        {#if toReview}<i>·</i><span class="due" data-testid="work-to-review">{t('conv.work.toReview', { count: toReview })}</span>{/if}
+      </span>
+    {/if}
     {#if ms !== null}<span class="dur" aria-hidden="true">{fDur(ms)}</span>{/if}
   </button>
   {#if block.files.length}
@@ -200,6 +238,56 @@
     white-space: nowrap;
     text-overflow: ellipsis;
   }
+  /* What the agent does now (ESC-88): one line, whatever it does, so that the block keeps its height. */
+  .now {
+    display: inline-flex;
+    flex: 1 1 0;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    overflow: hidden;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+  .now .ic {
+    display: flex;
+    flex: none;
+  }
+  .now .badge {
+    flex: none;
+    color: var(--soft);
+  }
+  .now .arg {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-size: 12px;
+  }
+  .spin {
+    flex: none;
+    width: 11px;
+    height: 11px;
+    border-radius: 50%;
+    border: 1.5px solid var(--line-2);
+    border-top-color: var(--p-ink);
+    visibility: hidden;
+  }
+  .spin.on {
+    visibility: visible;
+    animation: ccSpin 0.8s linear infinite;
+  }
+  .steps {
+    flex: none;
+    display: inline-flex;
+    gap: 6px;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .steps i {
+    font-style: normal;
+    color: var(--line-3);
+  }
   .sum i {
     font-style: normal;
     color: var(--line-3);
@@ -306,6 +394,9 @@
   @media (prefers-reduced-motion: reduce) {
     .chev {
       transition: none;
+    }
+    .spin.on {
+      animation: none;
     }
   }
 </style>

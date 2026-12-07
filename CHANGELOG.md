@@ -6,6 +6,7 @@ Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. 
 
 ## [Non publié]
 
+- Conversation : les blocs « Travail » restent repliés par défaut, même pendant que l’agent travaille ; replié en cours, leur ligne dit ce qu’il fait en ce moment. Un bloc que tu ouvres ou replies reste comme tu l’as laissé.
 - Pour contribuer : le code est reformaté par Prettier 3.10.1. Une branche ouverte avant ce changement doit être reformatée avant d’être fusionnée.
 - Relire en direct : l’œil d’une conversation ouvre l’éditeur à côté, qui suit l’agent et montre chaque fichier qu’il écrit en diff. Tu y gardes ou refuses chaque bloc, avant ou après l’écriture ; un bloc refusé est défait sur le disque et l’agent lit pourquoi, sans arrêter son tour.
 - Escouade en voiture, sur iPhone : sous CarPlay, l'écran de la voiture liste tes agents qui tournent, l'Overseer en tête, sans aucun texte de message. Touche-en un pour l'appeler et lui parler ; « Arrêter » coupe sa réponse, « Raccrocher » revient à la liste. Il attend l'autorisation d'Apple et l'interrupteur « Mode voiture » de l'app.

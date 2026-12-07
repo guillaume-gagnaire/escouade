@@ -12,7 +12,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
-import { addProject, expect, FAKE_CODEX, test, type App } from './fixture';
+import { addProject, expect, FAKE_CODEX, seeInWork, test, type App } from './fixture';
 import { vscodeTabs, workbench } from './vscode';
 
 const SHOTS = process.env.ESCOUADE_E2E_SHOTS;
@@ -153,8 +153,9 @@ test.describe('refusing a block written, with Claude Code', () => {
     expect(stdinOf(app)).toContain("Relecture de l'utilisateur : j'ai défait ton changement de `src/sepa/pain008.ts`, l. 40-41");
     await expect(held).toHaveCount(0);
     // A line of the turn's work, not a bubble; the turn still at work (never interrupted).
+    // The block of the work folded while the turn goes on (ESC-88): unfolded by its header to read it.
     const line = conv(page).locator('.work-item [data-testid="review-line"]');
-    await expect(line).toBeVisible({ timeout: 30_000 });
+    await seeInWork(page, line);
     await expect(line).toContainText('« Garde la ligne 40 telle quelle »');
     await expect(conv(page).locator('.msg .bubble').filter({ hasText: 'Relecture de l' })).toHaveCount(0);
     await expect(page.getByTestId('follow-chip')).not.toHaveAttribute('data-state', 'done');
@@ -165,7 +166,7 @@ test.describe('refusing a block written, with Claude Code', () => {
     await reason.fill('Pas 5000');
     open('a');
     // The agent reads the note at its next step, in the same turn.
-    await expect(conv(page).getByText(/Note reçue en cours de tour : Relecture de l'utilisateur/)).toBeVisible({ timeout: 30_000 });
+    await seeInWork(page, conv(page).getByText(/Note reçue en cours de tour : Relecture de l'utilisateur/));
     await expect(bar(page, 1)).toHaveAttribute('data-state', 'toReview', { timeout: 30_000 });
     expect(disk()).toContain('ligne5 = 5000;');
     await reason.press('Control+Enter');
