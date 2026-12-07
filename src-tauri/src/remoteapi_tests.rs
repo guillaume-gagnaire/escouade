@@ -1460,9 +1460,9 @@ async fn a_session_is_its_device_s_alone_and_a_channel_it_does_not_hold_is_gone(
     h.stop();
 }
 
-#[tokio::test(flavor = "multi_thread")]
-async fn a_client_that_reads_nothing_is_closed_and_the_core_keeps_little_for_it() {
-    let limits = crate::remoteapi::server::Limits {
+/// The bounds of the muted client's tests: a soft bound of 256 KB, closed past 4 MB or after 2 s with nothing sent.
+fn muted_limits() -> crate::remoteapi::server::Limits {
+    crate::remoteapi::server::Limits {
         queue: crate::remoteapi::outbox::Bounds {
             messages: 64,
             bytes: 256 << 10,
@@ -1470,23 +1470,27 @@ async fn a_client_that_reads_nothing_is_closed_and_the_core_keeps_little_for_it(
             stall: Duration::from_secs(2),
         },
         ..Default::default()
-    };
-    let (_dir, h, api, token) = served_within("remote-muted", limits).await;
-    let mut c = Client::connect(&api, &token).await;
-    c.ok("subscribe", json!({"channel": "__CHANNEL__:1"})).await;
-    assert_eq!(api.clients(), 1);
-    // The client reads nothing from now on, while the core pushes 64 MB of events at it.
-    let text = "x".repeat(4 << 10);
-    for _ in 0..(16 << 10) {
-        h.core
-            .hub
-            .emit(crate::model::UiEvent::Toast { text: text.clone() });
     }
-    // Closed once it read nothing for 2 s.
+}
+
+/// The core pushes events of 4 KB at a client that reads nothing, until it is closed (30 s at most), then says it was
+/// closed as slow and that what waited for it never went past the soft bound by more than a message.
+///
+/// Pushed until closed, never a burst of a set size: a client is found muted only once its socket is full and a
+/// message waits in the core (`Outbox::stuck`). Until then what was sent lies in the kernel's buffers, not the core's:
+/// Windows sizes them itself (its send backlog and receive window grow), and took on the CI all a burst of 64 MB let
+/// through the re-read (ESC-86): nothing waited, so nothing was ever late, and the client stayed connected.
+async fn fed_until_closed(h: &Headless, api: &RemoteApi) {
+    let text = "x".repeat(4 << 10);
     let deadline = tokio::time::Instant::now() + Duration::from_secs(30);
     while api.clients() > 0 {
         assert!(tokio::time::Instant::now() < deadline, "still connected");
-        tokio::time::sleep(Duration::from_millis(100)).await;
+        for _ in 0..256 {
+            h.core
+                .hub
+                .emit(crate::model::UiEvent::Toast { text: text.clone() });
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
     }
     let counts = api.counts();
     assert_eq!(
@@ -1500,6 +1504,48 @@ async fn a_client_that_reads_nothing_is_closed_and_the_core_keeps_little_for_it(
         .peak_queued
         .load(std::sync::atomic::Ordering::Relaxed);
     assert!(peak <= (256 << 10) + (8 << 10), "{peak} bytes waited");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_client_that_reads_nothing_is_closed_and_the_core_keeps_little_for_it() {
+    let (_dir, h, api, token) = served_within("remote-muted", muted_limits()).await;
+    let mut c = Client::connect(&api, &token).await;
+    c.ok("subscribe", json!({"channel": "__CHANNEL__:1"})).await;
+    assert_eq!(api.clients(), 1);
+    // The client reads nothing from now on: closed once nothing could be sent to it for 2 s.
+    fed_until_closed(&h, &api).await;
+    drop(c);
+    h.stop();
+}
+
+/// The case of the CI's Windows (ESC-86), made on any machine: a client whose socket takes 16 MB unread (what it asks
+/// of its kernel), so that tens of MB leave the core before anything waits in it. Still closed, the core keeping little.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_client_that_reads_nothing_behind_big_socket_buffers_is_closed_all_the_same() {
+    let (_dir, h, api, token) = served_within("remote-muted-big", muted_limits()).await;
+    let socket = tokio::net::TcpSocket::new_v4().unwrap();
+    socket.set_recv_buffer_size(16 << 20).unwrap();
+    let tcp = socket.connect(api.addr()).await.unwrap();
+    let req = format!("ws://{}{}", api.addr(), proto::PATH)
+        .into_client_request()
+        .unwrap();
+    let (ws, _) = tokio_tungstenite::client_async(req, tcp).await.unwrap();
+    let mut c = Client {
+        ws,
+        next: 1,
+        seen: Vec::new(),
+    };
+    c.send(&ToServer::Hello {
+        version: VERSION.into(),
+        token: token.clone(),
+        session: None,
+    })
+    .await;
+    let welcome = parse(&c.recv().await.expect("an answer to the handshake")).unwrap();
+    assert!(matches!(welcome, ToClient::Welcome { .. }), "{welcome:?}");
+    c.ok("subscribe", json!({"channel": "__CHANNEL__:1"})).await;
+    assert_eq!(api.clients(), 1);
+    fed_until_closed(&h, &api).await;
     drop(c);
     h.stop();
 }
