@@ -8,6 +8,7 @@ Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. 
 
 - Grok Build : passer un agent qui tourne de Bypass ou d’Édits auto à Demander le relance aussitôt sans les droits de son ancien mode, sur la même conversation ; avant, il continuait sans rien demander jusqu’à son prochain démarrage.
 - Grok Build : son plugin coupé depuis le téléphone ou l’API distante, il n’est plus proposé ni démarré par le pilote automatique, même avant que la fenêtre ne se rafraîchisse.
+- Sous Windows, un secret qu’Escouade garde au trousseau ne se perd plus quand deux de ses processus y écrivent en même temps.
 
 ## [2.3.0-beta.12] — 2026-12-07
 

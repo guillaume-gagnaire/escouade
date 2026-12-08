@@ -8,6 +8,7 @@ To write an entry: one or two short sentences, for a human reader. What they can
 
 - Grok Build: moving a running agent from Bypass or Accept edits to Ask now starts it again at once without the rights of its former mode, on the same conversation; before, it went on asking nothing until its next start.
 - Grok Build: once its plugin is turned off from the phone or the remote API, it is no longer offered nor started by the autopilot, even before the window refreshes.
+- On Windows, a secret Escouade keeps in the Credential Manager is no longer lost when two of its processes write to it at the same time.
 
 ## [2.3.0-beta.12] — 2026-12-07
 
