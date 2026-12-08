@@ -183,4 +183,94 @@ mod real {
         );
         assert_eq!(clean(std::slice::from_ref(&live)).unwrap(), 1);
     }
+
+    /// The probe of `runs_side_by_side_keep_their_entries`: set, it is one of the processes that work at once.
+    const SIDE_BY_SIDE: &str = "ESCOUADE_TEST_KEYCHAIN_SIDE_BY_SIDE";
+
+    /// Rounds of a process of the probe: each writes two entries of its run, reads them, takes them back, sweeps.
+    const ROUNDS: usize = 25;
+
+    /// A process of the probe: `ROUNDS` times, two entries of its own run written, read back, taken back, and a sweep (which
+    /// never takes a live run's). What went wrong, on its standard output, a line each.
+    #[test]
+    #[ignore = "a process of runs_side_by_side_keep_their_entries, started by it"]
+    fn side_by_side_probe() {
+        let Some(name) = std::env::var_os(SIDE_BY_SIDE) else {
+            return;
+        };
+        let dir = crate::paths::test_dir(&format!("sandbox-keychain-{}", name.to_string_lossy()));
+        let _clean = Clean(vec![dir.clone()]);
+        let s = store(&dir);
+        for i in 0..ROUNDS {
+            s.set("plugin:dev.test.esc833:token", &format!("token-{i}"))
+                .unwrap();
+            s.set("plugin:dev.test.esc833:password", &format!("password-{i}"))
+                .unwrap();
+            let read = s.get("plugin:dev.test.esc833:token").unwrap();
+            if read.as_deref() != Some(format!("token-{i}").as_str()) {
+                println!("round {i}: the token read {read:?}");
+            }
+            let n = entries_of(std::slice::from_ref(&dir)).unwrap().len();
+            if n != 2 {
+                println!("round {i}: {n} entries listed, 2 written");
+            }
+            sweep(SystemTime::now()).unwrap();
+            let n = clean(std::slice::from_ref(&dir)).unwrap();
+            if n != 2 {
+                println!("round {i}: {n} entries taken back, 2 written");
+            }
+            let left = entries_of(std::slice::from_ref(&dir)).unwrap();
+            if !left.is_empty() {
+                println!("round {i}: {left:?} still there");
+            }
+        }
+    }
+
+    /// Several runs at once (the end-to-end tests' apps side by side, chains of tests, their sweeps): each finds what it
+    /// wrote, and what it took back stays gone. Windows' Credential Manager loses a write or a removal made while another
+    /// process writes (ESC-833): each access of the app's keychain waits for the others'.
+    #[test]
+    fn runs_side_by_side_keep_their_entries() {
+        let exe = std::env::current_exe().unwrap();
+        // The temporary folder of the suite, whose reaper runs already (`test_tmp`): each process of the probe takes its
+        // own folder there. In this process's, it would start a reaper of its own, which outlives the test.
+        let tmp = std::env::temp_dir();
+        let suite = tmp
+            .parent()
+            .filter(|p| p.file_name().is_some_and(|n| n == "escouade-tests"))
+            .and_then(Path::parent)
+            .unwrap_or(&tmp)
+            .to_path_buf();
+        let children: Vec<_> = (0..4)
+            .map(|k| {
+                std::process::Command::new(&exe)
+                    .args([
+                        "--exact",
+                        "integrations::sandbox_keychain::tests::real::side_by_side_probe",
+                        "--ignored",
+                        "--nocapture",
+                        "--test-threads=1",
+                    ])
+                    .env(SIDE_BY_SIDE, format!("side-{k}"))
+                    .envs(["TMP", "TEMP", "TMPDIR"].map(|v| (v, &suite)))
+                    .stdin(std::process::Stdio::null())
+                    .stderr(std::process::Stdio::null())
+                    .stdout(std::process::Stdio::piped())
+                    .spawn()
+                    .unwrap()
+            })
+            .collect();
+        let mut wrong = Vec::new();
+        for c in children {
+            let out = c.wait_with_output().unwrap();
+            assert!(out.status.success(), "a process of the probe failed");
+            wrong.extend(
+                String::from_utf8_lossy(&out.stdout)
+                    .lines()
+                    .filter(|l| l.starts_with("round "))
+                    .map(str::to_string),
+            );
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
 }

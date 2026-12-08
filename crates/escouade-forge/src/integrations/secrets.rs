@@ -114,11 +114,23 @@ fn secret_service_answers(service: &str) -> bool {
     answered
 }
 
+/// An access of the keychain: under Windows, while no other process of the app's makes one (the Credential Manager loses
+/// a write made while another process writes, ESC-833).
+#[cfg(any(windows, target_os = "macos", target_os = "linux"))]
+#[cfg_attr(feature = "testing", allow(dead_code))]
+fn in_turn<T>(f: impl FnOnce() -> T) -> T {
+    #[cfg(windows)]
+    return super::sandbox_keychain::one_at_a_time(f);
+    #[cfg(not(windows))]
+    f()
+}
+
 // Its errors say what failed (the platform's code, the attribute too long), never the secret.
 #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
 impl SecretStore for Keychain {
     fn get(&self, name: &str) -> Result<Option<String>> {
-        match self.entry(name)?.get_password() {
+        let entry = self.entry(name)?;
+        match in_turn(|| entry.get_password()) {
             Ok(secret) => Ok(Some(secret)),
             Err(keyring::Error::NoEntry) => Ok(None),
             Err(e) => Err(e.into()),
@@ -126,11 +138,13 @@ impl SecretStore for Keychain {
     }
 
     fn set(&self, name: &str, secret: &str) -> Result<()> {
-        Ok(self.entry(name)?.set_password(secret)?)
+        let entry = self.entry(name)?;
+        Ok(in_turn(|| entry.set_password(secret))?)
     }
 
     fn delete(&self, name: &str) -> Result<()> {
-        match self.entry(name)?.delete_credential() {
+        let entry = self.entry(name)?;
+        match in_turn(|| entry.delete_credential()) {
             Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
             Err(e) => Err(e.into()),
         }

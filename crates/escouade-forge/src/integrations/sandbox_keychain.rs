@@ -137,6 +137,55 @@ pub fn of_dead(found: &[Found], now: SystemTime) -> Vec<&Found> {
     found.iter().filter(|f| f.dead(now)).collect()
 }
 
+/// How long an access of the keychain waits for the others' before it goes on all the same (a process stuck while it held
+/// the turn: one that ended without letting it go hands it on at once).
+#[cfg(windows)]
+const TURN_WAIT: Duration = Duration::from_secs(10);
+
+/// Runs `f`, an access of Windows' Credential Manager (a read, a write, a removal, a listing), while no other process of
+/// the app's (an end-to-end test's app, a chain of tests, the user's own app) makes one (ESC-833). The Credential Manager
+/// keeps a user's entries in one file: a write or a removal made while another process writes is lost, a removed entry
+/// comes back, and a read made meanwhile does not find an entry that is there. The turn is a mutex named after the app, in
+/// the session: recursive on a thread, so an access made within `f` passes.
+#[cfg(windows)]
+pub fn one_at_a_time<T>(f: impl FnOnce() -> T) -> T {
+    use windows_sys::Win32::Foundation::{WAIT_ABANDONED, WAIT_OBJECT_0};
+    use windows_sys::Win32::System::Threading::{CreateMutexW, ReleaseMutex, WaitForSingleObject};
+
+    /// The mutex, opened once for the process (0: it could not be).
+    static TURN: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
+    let turn = *TURN.get_or_init(|| {
+        let name: Vec<u16> = format!("Local\\{}.keychain", crate::paths::IDENTIFIER)
+            .encode_utf16()
+            .chain(std::iter::once(0))
+            .collect();
+        // SAFETY: a name ended with a nul; the handle stays open as long as the process.
+        unsafe { CreateMutexW(std::ptr::null(), 0, name.as_ptr()) as usize }
+    });
+    if turn == 0 {
+        return f();
+    }
+    let handle = turn as windows_sys::Win32::Foundation::HANDLE;
+    // SAFETY: the mutex opened above.
+    let got = unsafe { WaitForSingleObject(handle, TURN_WAIT.as_millis() as u32) };
+    let held = got == WAIT_OBJECT_0 || got == WAIT_ABANDONED;
+    if !held {
+        log::warn!("the keychain is accessed without waiting for another process (wait: {got})");
+    }
+    /// Lets the turn go, whatever `f` does (a panic too).
+    struct Release(windows_sys::Win32::Foundation::HANDLE, bool);
+    impl Drop for Release {
+        fn drop(&mut self) {
+            if self.1 {
+                // SAFETY: the mutex this thread holds.
+                unsafe { ReleaseMutex(self.0) };
+            }
+        }
+    }
+    let _release = Release(handle, held);
+    f()
+}
+
 #[cfg(windows)]
 mod win {
     use super::*;
@@ -173,6 +222,10 @@ mod win {
 
     /// The generic entries of the sandbox: those whose name ends with `.escouade.sandbox`.
     pub fn list() -> Result<Vec<Found>> {
+        one_at_a_time(list_now)
+    }
+
+    fn list_now() -> Result<Vec<Found>> {
         let mut count = 0u32;
         let mut creds: *mut *mut CREDENTIALW = std::ptr::null_mut();
         // SAFETY: the system fills both, `creds` freed below.
@@ -206,6 +259,10 @@ mod win {
 
     /// Takes back the entry `target`, a run's only.
     pub fn remove(target: &str) -> Result<()> {
+        one_at_a_time(|| remove_now(target))
+    }
+
+    fn remove_now(target: &str) -> Result<()> {
         if !ours(target) {
             bail!("not an entry of a sandboxed run: {target}");
         }
