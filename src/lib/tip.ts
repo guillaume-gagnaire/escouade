@@ -416,7 +416,11 @@ export function tip(node: HTMLElement, content: TipContent): { update: (content:
 
   return {
     update(content: TipContent) {
-      o = options(content);
+      const next = options(content);
+      // The same tooltip again (a template that reads a clock gives it every second): nothing to touch, as a change of
+      // the page is a paint (ESC-829: under WebKitGTK without a GPU, in a software GL).
+      if (JSON.stringify(next) === JSON.stringify(o)) return;
+      o = next;
       apply();
       if (owner !== self || !box) return;
       if (!self.says()) return close(self);

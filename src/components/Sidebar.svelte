@@ -2046,14 +2046,18 @@
   .agent.awaits {
     --tone: var(--soft);
   }
-  /* Asked, finished or failed out of sight: its colour breathes until seen. */
+  /* Asked, finished or failed out of sight: its colour breathes a few times, then stays lit until seen. Not without end:
+     an animation without end paints again at every frame for as long as the window is open, and under WebKitGTK, which
+     paints in software (WSLg), a list of such cards took several cores at rest (ESC-829). An odd count of runs ends on
+     the colour it keeps. */
   .agent.alert {
     box-shadow: inset 0 0 0 1px var(--alert);
-    animation: card-alert 1.1s var(--ease) infinite alternate;
+    background: color-mix(in oklch, var(--alert) 14%, transparent);
+    animation: card-alert 1.1s var(--ease) 5 alternate;
   }
   @keyframes card-alert {
-    to {
-      background: color-mix(in oklch, var(--alert) 14%, transparent);
+    from {
+      background: transparent;
     }
   }
   .a-top {

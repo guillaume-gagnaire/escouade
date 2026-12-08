@@ -143,6 +143,12 @@ impl Conv {
         self.items.clone()
     }
 
+    /// A page of the items, the end first (ESC-829): `convwindow::page`.
+    pub fn page(&mut self, end: Option<usize>, until: Option<&str>) -> crate::convwindow::ConvPage {
+        self.ensure_loaded();
+        crate::convwindow::page(&self.items, &self.index, end, until)
+    }
+
     pub fn contains(&mut self, id: &str) -> bool {
         self.ensure_loaded();
         self.index.contains_key(id)
@@ -319,6 +325,25 @@ fn patch_item(items: &mut [Value], index: &HashMap<String, usize>, id: &str, pat
 mod tests {
     use super::*;
     use crate::paths::test_dir;
+
+    /// ESC-829: the window reads a long conversation the end first, a page at a time.
+    #[test]
+    fn a_long_log_is_read_by_pages_from_its_end() {
+        let dir = test_dir("conv-pages");
+        let items: Vec<Value> = (0..1000)
+            .map(|i| json!({ "kind": "text", "id": format!("i{i}"), "text": "x" }))
+            .collect();
+        write_log(&dir, "long", &items).unwrap();
+        let mut conv = Conv::new(&dir, "long");
+        let last = conv.page(None, None);
+        assert_eq!(last.total, 1000);
+        assert_eq!(last.start, 1000 - crate::convwindow::PAGE_TOP);
+        assert_eq!(last.items.last().unwrap()["id"], "i999");
+        // Back to the one asked for, and a few before it.
+        let found = conv.page(Some(last.start), Some("i50"));
+        assert_eq!(found.start, 50 - crate::convwindow::LEAD);
+        assert_eq!(found.items.len(), last.start - found.start);
+    }
 
     #[test]
     fn a_new_log_holds_the_items_given_one_append_each() {

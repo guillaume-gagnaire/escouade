@@ -56,6 +56,7 @@ mod codex_tui_tests;
 mod commands;
 mod conv;
 mod convsearch;
+mod convwindow;
 #[cfg(test)]
 mod copilot_tests;
 #[cfg(test)]
@@ -189,6 +190,7 @@ mod recovery_tests;
 mod remote_tests;
 #[cfg(test)]
 mod save_tests;
+mod webkitgl;
 // What an agent is getting through, and the plan files it follows: the crate `escouade-plan`.
 use escouade_plan::{canvas, plan, planfiles};
 // The data and what it names, the processes and WSL: the crate `escouade-model` (`model` and `paths` re-export theirs).
@@ -290,6 +292,7 @@ mod shellenv;
 mod signin;
 #[cfg(test)]
 mod signin_tests;
+mod statesave;
 mod stats;
 mod switching;
 #[cfg(test)]
@@ -552,6 +555,9 @@ pub fn run() {
     // Before GTK starts: the window's app_id and WM_CLASS, which find its icon (ESC-239).
     #[cfg(target_os = "linux")]
     desktop::name_the_program();
+    // Without a GPU it may open, WebKitGTK paints the page without composing it in software (ESC-829).
+    #[cfg(target_os = "linux")]
+    webkitgl::choose();
     #[cfg(unix)]
     shellenv::adopt_login_path();
     // No box of the system for a child that cannot start, before any child (ESC-40).
@@ -974,6 +980,7 @@ pub fn run() {
                 commands::warm_agent,
                 commands::restart_agent_process,
                 commands::get_conversation,
+                commands::get_conversation_page,
                 commands::search_conversations,
                 commands::send_message,
                 commands::attach_open,

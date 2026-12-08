@@ -1113,7 +1113,8 @@ pub struct Core<R: Runtime = Wry> {
     dirty: AtomicBool,
     /// One save of the state at a time, its snapshot taken under it (ESC-535): the file is written in the order the
     /// snapshots were taken, the last one taken wins. At the exit, the stop saves while the saver of the board does.
-    saving: Mutex<()>,
+    /// With what the last save wrote to `state.json` (ESC-829): a save that would write the same bytes writes nothing.
+    saving: Mutex<crate::statesave::Written>,
     /// One write of the settings' file at a time, the settings it holds taken under it (ESC-535): a window's save, the
     /// MCP server's port, the user's id and the backend's own changes write it, the last change wins.
     pub(crate) settings_writing: Mutex<()>,
@@ -2851,9 +2852,14 @@ impl<R: Runtime> Core<R> {
         tauri::async_runtime::spawn(self.clone().conv_flusher());
         let c = self.clone();
         tauri::async_runtime::spawn(async move {
+            // A change is written soon, and a burst of them once a second at most (ESC-829); what is still to write at the
+            // stop is written by it (`save_at_exit`).
+            let mut pace = crate::statesave::Pace::default();
             loop {
-                tokio::time::sleep(Duration::from_millis(400)).await;
-                if c.dirty.swap(false, Ordering::AcqRel) {
+                tokio::time::sleep(crate::statesave::LOOK).await;
+                let now = std::time::Instant::now();
+                if pace.due(now) && c.dirty.swap(false, Ordering::AcqRel) {
+                    pace.went(now);
                     c.save_now();
                     // A ticket shared with the team writes its file at each change (ESC-190).
                     c.sync_all_shared();
@@ -3014,10 +3020,16 @@ impl<R: Runtime> Core<R> {
     /// written under `saving`: saves at once (the stop, the saver of the board, a closing) write one after the other,
     /// in the order of their snapshots (ESC-535).
     pub(crate) fn save_state(&self) -> Result<()> {
-        let _one = self.saving.lock();
+        let mut written = self.saving.lock();
         let state = self.snapshot();
         let bytes = serde_json::to_vec_pretty(&state).context("cannot serialize state")?;
+        // The same as in the file: nothing to write (ESC-829). A change asked for that changed nothing saved, a few
+        // megabytes were written again for nothing.
+        if written.same(&bytes) {
+            return Ok(());
+        }
         paths::write_atomic(&self.data.state_file(), &bytes).context("cannot save state")?;
+        written.wrote(bytes);
         Ok(())
     }
 

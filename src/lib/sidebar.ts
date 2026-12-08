@@ -23,6 +23,22 @@ export type SidebarItem =
       waiting: number;
     };
 
+type Loose = Extract<SidebarItem, { kind: 'agent' }>;
+
+/**
+ * The items of the loose agents, by agent: the same object as long as the agent is the same (ESC-829). The list is worked
+ * out again at each change of any agent; an item made anew would have each card worked out again, all its lines, for the
+ * change of one.
+ */
+const looseItems = new WeakMap<Agent, { lifted?: Loose; kept?: Loose }>();
+
+function loose(agent: Agent, lifted: boolean): Loose {
+  let mine = looseItems.get(agent);
+  if (!mine) looseItems.set(agent, (mine = {}));
+  const key = lifted ? 'lifted' : 'kept';
+  return (mine[key] ??= { kind: 'agent', agent, lifted });
+}
+
 /**
  * The sidebar's list of `project` (`agents`: its agents that are not archived), the shown order of the core's
  * `folders::shown`: unknown ids and doubles dropped, what is placed nowhere at the bottom oldest first, the loose agents
@@ -49,11 +65,11 @@ export function sidebarItems(project: Project, agents: Agent[]): SidebarItem[] {
   order.push(...unlisted.map((a) => a.id));
 
   const waits = (i: string) => !folderIds.has(i) && byId.get(i)?.status === 'waiting';
-  const out: SidebarItem[] = order.filter(waits).map((i) => ({ kind: 'agent', agent: byId.get(i)!, lifted: true }));
+  const out: SidebarItem[] = order.filter(waits).map((i) => loose(byId.get(i)!, true));
   for (const i of order.filter((i) => !waits(i))) {
     const folder = folders.find((f) => f.id === i);
     if (!folder) {
-      out.push({ kind: 'agent', agent: byId.get(i)!, lifted: false });
+      out.push(loose(byId.get(i)!, false));
       continue;
     }
     const principal = principals.get(i) ?? null;

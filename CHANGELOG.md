@@ -6,6 +6,7 @@ Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. 
 
 ## [Non publié]
 
+- Avec beaucoup d’agents et de longues conversations, la fenêtre ne rame plus et ne prend plus de CPU au repos : une carte à voir respire quelques fois puis reste allumée au lieu de clignoter sans fin, une conversation se lit par la fin, le reste en remontant, la liste des agents ne redessine plus que la carte qui change, et l’état n’est réécrit sur le disque que s’il change, une fois par seconde au plus. Sous Linux sans carte graphique utilisable (WSL notamment), la page n’est plus composée par un rendu logiciel coûteux.
 - Sous Linux et macOS, chaque son de notification laissait un processus mort (zombie) jusqu’à la fermeture d’Escouade : il est maintenant récolté dès la fin du son.
 
 ## [2.2.25] — 2026-12-07

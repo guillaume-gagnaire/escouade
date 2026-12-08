@@ -667,12 +667,15 @@ kbd,
   flex: none;
 }
 
+/* What waits pulses a few times, then stays as it is. An animation without end paints again at every frame for as long
+   as the window is open: under WebKitGTK, which paints in software (WSLg), a list of them took several cores at rest
+   (ESC-829). */
 .pulse {
   display: inline-block;
   border-radius: 50%;
   flex: none;
   background: var(--wait);
-  animation: ccPulse 1.6s ease-out infinite;
+  animation: ccPulse 1.6s ease-out 4;
 }
 
 .pill {
@@ -688,7 +691,8 @@ kbd,
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  animation: ccPulse 1.6s ease-out infinite;
+  /* A few times, as .pulse. */
+  animation: ccPulse 1.6s ease-out 4;
   flex: none;
 }
 

@@ -41,6 +41,15 @@ export class Conversation {
    * the conversation loaded, after the request. It wins over `place`.
    */
   jump = $state<string | null>(null);
+  /**
+   * Items before those held, still in the backend (ESC-829): a long conversation is read the end first, a page at a
+   * time as the reader goes up (`loadOlder`).
+   */
+  more = $state(false);
+  /** The rank in the whole conversation of the first item held. */
+  private first = 0;
+  /** A page of older items on its way. */
+  private older: Promise<void> | null = null;
   private index = new Map<string, number>();
   private buffer: ConvOp[] | null = null;
   /** Views showing the conversation now. */
@@ -83,6 +92,8 @@ export class Conversation {
     this.index = new Map();
     this.error = null;
     this.loaded = false;
+    this.more = false;
+    this.first = 0;
     this.released = true;
   }
 
@@ -90,10 +101,14 @@ export class Conversation {
     this.buffer = [];
     this.error = null;
     try {
-      // Cleaned as they come in (ESC-290), whatever the harness: `cleantext.ts`.
-      const items = cleanDeep(await api.getConversation(this.agentId));
+      // Its latest page only (ESC-829): the ones before come as the reader goes up. Cleaned as they come in (ESC-290),
+      // whatever the harness: `cleantext.ts`.
+      const page = await api.getConversationPage(this.agentId);
+      const items = cleanDeep(page?.items ?? []);
       this.items = items;
       this.index = new Map(items.map((it, i) => [it.id, i]));
+      this.first = page?.start ?? 0;
+      this.more = this.first > 0;
     } catch (e) {
       this.error = String(e);
     }
@@ -101,11 +116,47 @@ export class Conversation {
     this.buffer = null;
     // Streaming deltas may already be included in the snapshot; final patches restore the text.
     for (const op of buffered) if (op.op !== 'delta') this.apply(op);
+    // An item asked for before the conversation was read, older than its latest page: asked again once read.
+    const wanted = this.jump && !this.index.has(this.jump) && this.more ? this.jump : null;
+    if (wanted) this.jump = null;
     this.loaded = true;
+    if (wanted) void this.loadOlder(wanted).then(() => (this.jump = wanted));
   }
 
-  /** Asks the view to bring the item `id` into view and highlight it. */
+  /**
+   * Reads the page before the items held (ESC-829), and with `until`, back to the item that shows that one. One read at
+   * a time: a second ask waits for the first. An item held already (an append that came meanwhile) keeps its place.
+   */
+  loadOlder(until: string | null = null): Promise<void> {
+    if (this.older) return this.older.then(() => (until && !this.index.has(until) ? this.loadOlder(until) : undefined));
+    if (!this.more || !this.loaded) return Promise.resolve();
+    this.older = (async () => {
+      try {
+        const page = await api.getConversationPage(this.agentId, this.first, until);
+        if (!page || this.released) return;
+        const older = cleanDeep(page.items).filter((it) => !this.index.has(it.id));
+        this.items = [...older, ...this.items];
+        this.index = new Map(this.items.map((it, i) => [it.id, i]));
+        this.first = page.start;
+        this.more = page.start > 0;
+      } catch (e) {
+        this.error = String(e);
+      } finally {
+        this.older = null;
+      }
+    })();
+    return this.older;
+  }
+
+  /**
+   * Asks the view to bring the item `id` into view and highlight it: read first if it is older than the items held, the
+   * view waiting for it (it shows the request once the conversation is read).
+   */
   reveal(id: string) {
+    if (this.loaded && !this.index.has(id) && this.more) {
+      void this.loadOlder(id).then(() => (this.jump = id));
+      return;
+    }
     this.jump = id;
   }
 

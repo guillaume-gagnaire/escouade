@@ -13,7 +13,7 @@ import {
   questionAnswer,
   spokenQuestion,
   turnOver,
-  turnsIn,
+  lastTurn,
   type AnswerWords,
   type SpokenAnswer,
 } from './conversation';
@@ -98,8 +98,11 @@ class VoiceConversation {
   private session: number | null = null;
   private reading: number | null = null;
   private after: After = 'listen';
-  /** The turns of the agent's conversation when the last sentence was sent: one more is its answer. */
-  private turns: number | null = null;
+  /**
+   * The last turn of the agent's conversation when the last sentence was sent (`lastTurn`): the next one is its answer.
+   * Undefined while no answer is awaited.
+   */
+  private turns: string | null | undefined = undefined;
   /** The permission read aloud, or the request whose questions are asked, waiting for a spoken answer. */
   private asking: QuestionItem | PermissionItem | null = null;
   /** The ones already read: each is read once. */
@@ -295,13 +298,13 @@ class VoiceConversation {
     this.heard = text;
     this.subtitle = { who: 'user', text };
     if (this.asking) return this.answer(text, session);
-    this.turns = turnsIn(conversationOf(agentId).items);
+    this.turns = lastTurn(conversationOf(agentId).items);
     this.phase = 'working';
     try {
       await api.conversationSend(agentId, text);
     } catch (e) {
       app.toast(t('voice.conversation.sendFailed', { error: String(e) }), 'error');
-      this.turns = null;
+      this.turns = undefined;
       if (this.session === session) {
         this.phase = 'listening';
         void api.conversationListen(session);
@@ -548,10 +551,10 @@ class VoiceConversation {
       this.understood = null;
       return;
     }
-    if (phase !== 'working' || this.turns === null) return;
+    if (phase !== 'working' || this.turns === undefined) return;
     const over = turnOver(items, this.turns);
     if (!over) return;
-    this.turns = null;
+    this.turns = undefined;
     const text =
       over.spoken ??
       (over.turn.isError && !over.turn.interrupted ? t('voice.conversation.say.error') : t('voice.conversation.say.noPassage'));
@@ -570,7 +573,7 @@ class VoiceConversation {
     this.session = null;
     this.reading = null;
     this.after = 'listen';
-    this.turns = null;
+    this.turns = undefined;
     this.asking = null;
     this.ask = null;
     this.understood = null;

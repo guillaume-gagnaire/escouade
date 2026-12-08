@@ -48,7 +48,10 @@
     inset: -4px;
     border-radius: 50%;
     border: 1.5px solid var(--wait);
-    animation: ring 2.2s var(--ease) infinite;
+    /* A few rings, then a still one: an agent may wait for hours, and an animation without end paints at every frame
+       (ESC-829: under WebKitGTK, in software). */
+    opacity: 0.45;
+    animation: ring 2.2s var(--ease) 4;
   }
   @keyframes ring {
     0% {

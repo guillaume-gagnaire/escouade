@@ -63,6 +63,15 @@ const DEFAULTS: Record<string, (args: any) => unknown> = {
   devpage_open: (a) => ({ agentId: a.agentId, projectId: a.projectId ?? 'p1', title: a.title, url: a.url }),
 };
 
+/**
+ * A conversation read by pages (ESC-829), for a test that gives its items whole (`get_conversation`): one page, all of
+ * them. A test of the pages gives `get_conversation_page` its own handler.
+ */
+async function wholePage(whole: ((args: any) => unknown) | undefined, args: any) {
+  const items = ((await whole?.(args)) ?? []) as unknown[];
+  return { items, start: 0, total: items.length };
+}
+
 export function fakeBackend(handlers: Record<string, (args: any) => unknown> = {}) {
   const calls: Call[] = [];
   mockWindows('main');
@@ -70,6 +79,7 @@ export function fakeBackend(handlers: Record<string, (args: any) => unknown> = {
     (cmd, args) => {
       calls.push({ cmd, args: (args ?? {}) as Record<string, any> });
       const h = handlers[cmd] ?? DEFAULTS[cmd];
+      if (!h && cmd === 'get_conversation_page') return wholePage(handlers.get_conversation, args);
       return h ? h(args) : (ANSWERS[cmd] ?? null);
     },
     { shouldMockEvents: true },

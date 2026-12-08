@@ -6,6 +6,7 @@ To write an entry: one or two short sentences, for a human reader. What they can
 
 ## [Unreleased]
 
+- With many agents and long conversations, the window no longer lags nor uses CPU at rest: a card to look at breathes a few times and then stays lit instead of blinking forever, a conversation is read from its end, the rest as you scroll up, the agent list redraws only the card that changed, and the state is written to the disk only when it changes, once a second at most. On Linux without a usable graphics card (WSL in particular), the page is no longer composed by a costly software renderer.
 - On Linux and macOS, each notification sound left a dead (zombie) process behind until Escouade closed: it is now reaped as soon as the sound ends.
 
 ## [2.2.25] — 2026-12-07

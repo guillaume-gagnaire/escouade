@@ -49,7 +49,7 @@ describe('Composer: an attached image seen full size', () => {
     expect(within(dialog).queryByRole('button', { name: /dossier/ })).toBeNull();
     expect(within(dialog).getByRole('button', { name: 'Copier l’image' })).toBeInTheDocument();
     // Nothing more read: the viewer shows the field's own `data:` URLs.
-    expect(backend.calls.filter((c) => c.cmd !== 'get_conversation' && c.cmd !== 'attach_discard').map((c) => c.cmd)).toEqual([]);
+    expect(backend.calls.filter((c) => c.cmd !== 'get_conversation_page' && c.cmd !== 'attach_discard').map((c) => c.cmd)).toEqual([]);
   });
 
   it('opens by Entrée and Espace, and gives the focus back to the thumbnail with the text untouched', async () => {

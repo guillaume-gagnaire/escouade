@@ -94,6 +94,86 @@ describe('Conversation', () => {
   });
 });
 
+describe('A long conversation, read by pages (ESC-829)', () => {
+  /** A backend that holds `n` items and serves pages of `size`, as `get_conversation_page` does. */
+  function paged(n: number, size: number) {
+    const all = Array.from({ length: n }, (_, i) => text(`i${i}`, `texte ${i}`, false));
+    return fakeBackend({
+      get_conversation_page: ({ end, until }: { end: number | null; until: string | null }) => {
+        const stop = end ?? n;
+        let start = Math.max(0, stop - size);
+        const at = until ? all.findIndex((x) => x.id === until) : -1;
+        if (at >= 0) start = Math.min(start, at);
+        return { items: all.slice(start, stop), start, total: n };
+      },
+    });
+  }
+
+  it('reads its latest page only, then the ones before as they are asked for', async () => {
+    const backend = paged(10_000, 100);
+    const c = new Conversation('a1');
+    await c.load();
+    expect(c.items).toHaveLength(100);
+    expect(c.items[0].id).toBe('i9900');
+    expect(c.more).toBe(true);
+    await c.loadOlder();
+    expect(c.items).toHaveLength(200);
+    expect(c.items[0].id).toBe('i9800');
+    expect(c.items.at(-1)?.id).toBe('i9999');
+    expect(backend.called('get_conversation_page').map((x) => x.args.end)).toEqual([null, 9900]);
+  });
+
+  it('reads one page at a time, a second ask waiting for the first', async () => {
+    const backend = paged(1000, 100);
+    const c = new Conversation('a1');
+    await c.load();
+    await Promise.all([c.loadOlder(), c.loadOlder()]);
+    expect(backend.called('get_conversation_page')).toHaveLength(2);
+    expect(c.items).toHaveLength(200);
+  });
+
+  it('has nothing more to read once at the first item', async () => {
+    const backend = paged(150, 100);
+    const c = new Conversation('a1');
+    await c.load();
+    await c.loadOlder();
+    expect(c.more).toBe(false);
+    expect(c.items[0].id).toBe('i0');
+    await c.loadOlder();
+    expect(backend.called('get_conversation_page')).toHaveLength(2);
+  });
+
+  it('reads back to a message asked for that is older than the items held, then shows it', async () => {
+    paged(10_000, 100);
+    const c = new Conversation('a1');
+    await c.load();
+    c.reveal('i42');
+    expect(c.jump).toBe(null);
+    await vi.waitFor(() => expect(c.jump).toBe('i42'));
+    expect(c.shownAs('i42')).toBe('i42');
+    expect(c.items[0].id).toBe('i42');
+  });
+
+  it('reads back to a message asked for before the conversation was read', async () => {
+    paged(10_000, 100);
+    const c = new Conversation('a1');
+    c.reveal('i7');
+    await c.load();
+    await vi.waitFor(() => expect(c.jump).toBe('i7'));
+    expect(c.shownAs('i7')).toBe('i7');
+  });
+
+  it('keeps an item that came while an older page was read, once', async () => {
+    paged(300, 100);
+    const c = new Conversation('a1');
+    await c.load();
+    c.apply({ op: 'append', item: text('i150', 'appended again', false) });
+    await c.loadOlder();
+    expect(c.items.filter((i) => i.id === 'i150')).toHaveLength(1);
+    expect(new Set(c.items.map((i) => i.id)).size).toBe(c.items.length);
+  });
+});
+
 describe('Conversations out of sight', () => {
   const MINUTE = 60_000;
   const idle = () => false;
