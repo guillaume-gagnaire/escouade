@@ -4,7 +4,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { addProject, expect, REMOTE, test } from './fixture';
+import { addProject, expect, REMOTE, runInShell, shellReady, test } from './fixture';
 
 test.skip(!REMOTE, 'the window on the remote API alone (ESCOUADE_E2E_REMOTE=1)');
 
@@ -18,10 +18,9 @@ test('a cut while a terminal writes: the band, then the rest of the terminal wit
   await page.getByRole('button', { name: 'Nouveau terminal' }).click();
   await page.getByRole('menuitem', { name: /PowerShell/ }).click();
   await expect(page.locator('.xterm')).toBeVisible();
-  await page.waitForTimeout(2500); // PowerShell start-up
-  await page.locator('.xterm').click();
-  await page.keyboard.type(`1..${N} | % { 'L{0:d4}.' -f $_; Start-Sleep -Milliseconds 12 }`);
-  await page.keyboard.press('Enter');
+  // Its prompt shown: no start-up time guessed (ESC-831).
+  await shellReady(page, app.repo);
+  await runInShell(page, `1..${N} | % { 'L{0:d4}.' -f $_; Start-Sleep -Milliseconds 12 }`);
   /** What the terminal shows, as its user reads it. */
   const shown = () =>
     page.evaluate(() => {

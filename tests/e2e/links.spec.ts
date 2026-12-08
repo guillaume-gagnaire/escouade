@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
-import { addProject, expect, send, test } from './fixture';
+import { addProject, expect, runInShell, send, shellReady, shownText, test } from './fixture';
 
 const PR = 'https://example.com/pr/1';
 
@@ -105,16 +105,16 @@ test('an OSC 8 hyperlink of a terminal opens in the browser, without a confirmat
   fs.writeFileSync(script, `process.stdout.write('\\x1b]8;;${PR}\\x1b\\\\LIEN-OSC8-LIEN-OSC8\\x1b]8;;\\x1b\\\\ fin\\r\\n');\n`);
   await page.getByRole('button', { name: 'Nouveau terminal' }).click();
   await page.getByRole('menuitem', { name: /PowerShell/ }).click();
-  const term = page.locator('.xterm:visible');
-  await expect(term).toBeVisible();
-  await page.waitForTimeout(2500); // PowerShell start-up
-  await term.click();
-  await page.keyboard.type(`Clear-Host; node '${script}'`);
-  await page.keyboard.press('Enter');
+  await expect(page.locator('.xterm:visible')).toBeVisible();
+  // Its prompt shown, then the command typed: no start-up time guessed (ESC-831).
+  await shellReady(page, app.repo);
+  await runInShell(page, `Clear-Host; node '${script}'`);
   const home = page.url();
   await mark(page);
-  // The link is the first row's text once node has written it: hovered, then clicked. xterm.js keeps the links it found
-  // on a row while the pointer stays on it: the pointer leaves the row before each try.
+  // The link is the first row's text once node has written it (node's start-up is a slow runner's too).
+  await expect.poll(() => shownText(page), { timeout: 30_000 }).toContain('LIEN-OSC8-LIEN-OSC8 fin');
+  // Hovered, then clicked. xterm.js finds the links of a row when the pointer comes on it, a moment later: the cursor is
+  // read at each try, and while it is not yet the link's, the pointer leaves the row and comes back.
   // Its place read at each try: a band that comes over the window meanwhile (« Nouveau dans la 2.3 », once the first
   // project is there) moves the terminal down (ESC-72).
   const screenEl = page.locator('.xterm:visible .xterm-screen');
@@ -122,12 +122,13 @@ test('an OSC 8 hyperlink of a terminal opens in the browser, without a confirmat
   await expect
     .poll(
       async () => {
+        const cursor = await screenEl.evaluate((el) => getComputedStyle(el).cursor);
+        if (cursor === 'pointer') return cursor;
         const screen = (await screenEl.boundingBox())!;
         at = { x: screen.x + 60, y: screen.y + 8 };
         await page.mouse.move(at.x, at.y + 100);
         await page.mouse.move(at.x, at.y);
-        await page.waitForTimeout(300);
-        return screenEl.evaluate((el) => getComputedStyle(el).cursor);
+        return cursor;
       },
       { timeout: 15_000 },
     )

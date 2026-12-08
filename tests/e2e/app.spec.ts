@@ -2,7 +2,18 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Locator } from '@playwright/test';
-import { addProject, expect, send, test, unfoldSections, openSettingsPage, settingsEntry, closeSettings } from './fixture';
+import {
+  addProject,
+  expect,
+  send,
+  test,
+  unfoldSections,
+  openSettingsPage,
+  settingsEntry,
+  closeSettings,
+  shellReady,
+  runInShell,
+} from './fixture';
 import { editorLines, explorerRow, openInExplorer, vscodeTabs, workbench } from './vscode';
 
 test('a new project opens an agent that streams Claude’s reply', async ({ app }) => {
@@ -540,10 +551,9 @@ test('a terminal runs commands in the project folder', async ({ app }) => {
   await page.getByRole('button', { name: 'Nouveau terminal' }).click();
   await page.getByRole('menuitem', { name: /PowerShell/ }).click();
   await expect(page.locator('.xterm')).toBeVisible();
-  await page.waitForTimeout(2500); // PowerShell start-up
-  await page.locator('.xterm').click();
-  await page.keyboard.type('Set-Content e2e-terminal.txt ok');
-  await page.keyboard.press('Enter');
+  // Its prompt shown, in the project's folder: no start-up time guessed (ESC-831).
+  await shellReady(page, app.repo);
+  await runInShell(page, 'Set-Content e2e-terminal.txt ok');
   await expect.poll(() => fs.existsSync(path.join(app.repo, 'e2e-terminal.txt')), { timeout: 20_000 }).toBe(true);
 });
 
@@ -553,10 +563,9 @@ test('a keystroke whose echo comes late is noted in the log, with where the time
   await page.getByRole('button', { name: 'Nouveau terminal' }).click();
   await page.getByRole('menuitem', { name: /PowerShell/ }).click();
   await expect(page.locator('.xterm')).toBeVisible();
-  await page.locator('.xterm').click();
-  // PowerShell ready: a first command has run (no time guessed for its start-up, ESC-522).
-  await page.keyboard.type('Set-Content e2e-ready.txt ok');
-  await page.keyboard.press('Enter');
+  // PowerShell ready: its prompt, then a first command has run (no time guessed for its start-up, ESC-522, ESC-831).
+  await shellReady(page, app.repo);
+  await runInShell(page, 'Set-Content e2e-ready.txt ok');
   await expect.poll(() => fs.existsSync(path.join(app.repo, 'e2e-ready.txt')), { timeout: 30_000 }).toBe(true);
   // A program that answers each key 800 ms late: the time is the program's, the log must say so.
   await page.keyboard.type('while ($true) { $k = [Console]::ReadKey($true); Start-Sleep -Milliseconds 800; [Console]::Write($k.KeyChar) }');
@@ -602,12 +611,9 @@ test('a terminal opens in the worktree of an agent from the + of the terminals a
   await expect(page.locator('.card').first().locator('.branch')).toHaveText('agent-1');
   /** Writes a file from the terminal shown, which must be in the worktree. */
   const write = async (file: string) => {
-    const term = page.locator('.xterm:visible');
-    await expect(term).toBeVisible();
-    await page.waitForTimeout(2500); // PowerShell start-up
-    await term.click();
-    await page.keyboard.type(`Set-Content ${file} ok`);
-    await page.keyboard.press('Enter');
+    await expect(page.locator('.xterm:visible')).toBeVisible();
+    await shellReady(page, wt);
+    await runInShell(page, `Set-Content ${file} ok`);
     await expect.poll(() => fs.existsSync(path.join(wt, file)), { timeout: 20_000 }).toBe(true);
     expect(fs.existsSync(path.join(app.repo, file))).toBe(false);
   };
