@@ -218,7 +218,7 @@ La note suppose MO-6 fusionné (le push et son extension) ; sans lui, retire la 
 1. Préparer les comptes et poser les secrets (§ 1 à 3).
 2. Lancer le workflow en « construire seulement », approuver l'environnement, déposer le premier AAB dans le test fermé à la main.
 3. Ensuite, lancer le workflow pour envoyer (décoché), et approuver l'environnement, à chaque version.
-4. Faire essayer l'app aux testeurs du test fermé, puis demander la production chez Google.
+4. Faire essayer l'app aux testeurs du test fermé, puis demander la production chez Google. Depuis CAR-5 (ESC-727), l'AAB porte l'appel sous Android Auto, que Google refuse hors du test interne et du test fermé : la production attend une version sans lui (`CAR.md` § 9.2).
 5. Trancher le chiffrement à l'export (§ 7.3), remplir la sécurité des données et l'étiquette de confidentialité (§ 7), coller les fiches et les captures.
 6. Monter le serveur de démonstration et soumettre à la revue d'Apple, avec la note du § 7.4.
 

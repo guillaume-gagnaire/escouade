@@ -425,7 +425,7 @@ async fn auto_receives_but_is_never_allowed_from_the_car_and_bypass_receives_not
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn the_car_list_puts_the_overseer_first_then_who_waits_then_who_works() {
+async fn the_car_list_puts_the_overseer_first_then_who_waits_then_who_works_then_who_rests() {
     let h = harness("car-list");
     let p = project(&h).await;
     let vault = make_private(&h, &other_project(&h, "coffre").await);
@@ -448,7 +448,8 @@ async fn the_car_list_puts_the_overseer_first_then_who_waits_then_who_works() {
     h.core.agent(&archived).unwrap().lock().meta.archived = true;
     let secret = put_agent(&h, &vault, "secret", 800).id;
     set(&h, &secret, AgentStatus::Running, 800);
-    // Without the Overseer.
+    // Without the Overseer: every agent not archived nor private, whatever its state or its ticket (the user's
+    // rule, 2026-12-08): who waits, who works, then who rests, the latest first in each.
     let l = h.core.car_agents().unwrap();
     let names: Vec<&str> = l.agents.iter().map(|a| a.name.as_str()).collect();
     assert_eq!(
@@ -456,18 +457,25 @@ async fn the_car_list_puts_the_overseer_first_then_who_waits_then_who_works() {
         [
             "attend-neuf",
             "attend-vieux",
+            "a-tester",
             "travaille-neuf",
-            "travaille-vieux"
+            "travaille-vieux",
+            "en-erreur",
+            "arrete",
+            "fini"
         ]
     );
+    // The numbers as before: who waits and who works, but the agent of a ticket to test.
     assert_eq!((l.waiting, l.working), (2, 2));
     assert_eq!(l.agents[0].state, CarState::Waiting);
-    assert_eq!(l.agents[2].state, CarState::Working);
+    assert_eq!(l.agents[3].state, CarState::Working);
+    assert_eq!(l.agents[5].state, CarState::Ready);
+    assert_eq!(l.agents[7].state, CarState::Ready);
     assert_eq!(l.agents[0].project.as_deref(), Some(p.name.as_str()));
     // A line has an id, a name, a project, a state: never a message's text.
     let v = serde_json::to_value(&l).unwrap();
     let keys: Vec<&String> = v["agents"][0].as_object().unwrap().keys().collect();
-    assert_eq!(keys, ["id", "name", "overseer", "project", "state"]);
+    assert_eq!(keys, ["chef", "id", "name", "overseer", "project", "state"]);
     assert_eq!(v["agents"][0]["state"], json!("waiting"));
     // The Overseer on: first.
     let o = overseer(&h);
@@ -475,7 +483,7 @@ async fn the_car_list_puts_the_overseer_first_then_who_waits_then_who_works() {
     assert_eq!(l.agents[0].id, o);
     assert!(l.agents[0].overseer && l.agents[0].project.is_none());
     assert_eq!(l.agents[0].state, CarState::Ready);
-    assert_eq!(l.agents.len(), 5);
+    assert_eq!(l.agents.len(), 9);
     // 12 lines at most.
     for i in 0..15 {
         put_as(&format!("lot-{i}"), AgentStatus::Running, 1_000 + i);
@@ -491,6 +499,90 @@ async fn the_car_list_puts_the_overseer_first_then_who_waits_then_who_works() {
     let l = h.core.car_agents().unwrap();
     assert!(l.counts_only && l.agents.is_empty());
     assert_eq!((l.waiting, l.working), (2, 17));
+}
+
+/// The squad lead of `p` is `id`.
+fn make_chef(h: &Harness, p: &Project, id: &str) {
+    h.core
+        .projects
+        .write()
+        .iter_mut()
+        .find(|x| x.id == p.id)
+        .unwrap()
+        .chef = Some(id.to_string());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_car_list_puts_the_squad_leads_right_after_the_overseer() {
+    let h = harness("car-chefs");
+    let p = project(&h).await;
+    let q = other_project(&h, "atlas").await;
+    let vault = make_private(&h, &other_project(&h, "coffre").await);
+    let put_as = |pr: &Project, name: &str, status: AgentStatus, at: i64| {
+        let id = put_agent(&h, pr, name, at).id;
+        set(&h, &id, status, at);
+        id
+    };
+    // A squad lead at rest, the oldest of all; another one at work; the one of a private project.
+    let chef = put_as(&p, "chef", AgentStatus::Done, 100);
+    make_chef(&h, &p, &chef);
+    let other = put_as(&q, "chef-atlas", AgentStatus::Running, 150);
+    make_chef(&h, &q, &other);
+    let hidden = put_as(&vault, "chef-secret", AgentStatus::Waiting, 900);
+    make_chef(&h, &vault, &hidden);
+    put_as(&p, "fini-il-y-a-longtemps", AgentStatus::Done, 200);
+    put_as(&p, "attend", AgentStatus::Waiting, 300);
+    put_as(&p, "travaille", AgentStatus::Running, 400);
+    let gone = put_as(&p, "archive", AgentStatus::Done, 950);
+    h.core.agent(&gone).unwrap().lock().meta.archived = true;
+    let names = |l: &crate::car::CarAgents| -> Vec<String> {
+        l.agents.iter().map(|a| a.name.clone()).collect()
+    };
+    let l = h.core.car_agents().unwrap();
+    assert_eq!(
+        names(&l),
+        [
+            "chef-atlas",
+            "chef",
+            "attend",
+            "travaille",
+            "fini-il-y-a-longtemps"
+        ]
+    );
+    assert!(l.agents[0].chef && l.agents[1].chef && !l.agents[2].chef);
+    assert_eq!(l.agents[1].state, CarState::Ready);
+    assert_eq!(l.agents[0].state, CarState::Working);
+    assert_eq!(l.agents[4].state, CarState::Ready);
+    // The numbers: who waits and who works, squad leads among them.
+    assert_eq!((l.waiting, l.working), (1, 2));
+    // A squad lead with a ticket to test is not lost for it.
+    let t = put(&h, ticket(&p, "ESC-10", "Chef", Column::Review, 500));
+    link(&h, &chef, &t.id);
+    assert_eq!(names(&h.core.car_agents().unwrap())[1], "chef");
+    // The Overseer on: first, then the squad leads.
+    let o = overseer(&h);
+    let l = h.core.car_agents().unwrap();
+    assert_eq!(l.agents[0].id, o);
+    assert_eq!(l.agents[1].name, "chef-atlas");
+    assert_eq!(l.agents[2].name, "chef");
+    // 12 lines at most: the squad leads and who waits pass first, who rests last.
+    for i in 0..15 {
+        put_as(&p, &format!("repos-{i}"), AgentStatus::Idle, 1_000 + i);
+    }
+    let l = h.core.car_agents().unwrap();
+    assert_eq!(l.agents.len(), crate::car::MAX_LINES);
+    assert_eq!(
+        names(&l)[..6],
+        [
+            crate::overseer::NAME,
+            "chef-atlas",
+            "chef",
+            "attend",
+            "travaille",
+            "repos-14"
+        ]
+    );
+    assert!(!names(&l).contains(&"fini-il-y-a-longtemps".to_string()));
 }
 
 #[tokio::test(flavor = "multi_thread")]

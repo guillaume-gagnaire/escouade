@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="escouade_car_title">Escouade</string>
+    <string name="escouade_car_empty">Aucun agent ne tourne</string>
+    <string name="escouade_car_no_space">Allume le mode voiture d\'un espace dans l\'app de ton téléphone</string>
+    <string name="escouade_car_waiting">t’attend</string>
+    <string name="escouade_car_working">travaille</string>
+    <string name="escouade_car_ready">prêt</string>
+    <string name="escouade_car_detail">%1$s · %2$s</string>
+    <plurals name="escouade_car_agents">
+        <item quantity="one">%d agent</item>
+        <item quantity="many">%d agents</item>
+        <item quantity="other">%d agents</item>
+    </plurals>
+    <string name="escouade_car_channel">Appels en voiture</string>
+    <string name="escouade_car_voice_gone">La voix d’Escouade ne répond plus. Rappelle plus tard.</string>
+    <string name="escouade_car_unreachable">Pas de réseau : Escouade ne répond pas. Rappelle plus tard.</string>
+</resources>

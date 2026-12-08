@@ -9,7 +9,11 @@ import { derive } from '../src/derive';
 
 const read = (path: string) => readFileSync(fileURLToPath(new URL(path, import.meta.url)), 'utf8');
 const ts = read('../src/definitions.ts');
-const kotlin = read('../android/src/main/java/dev/escouade/mobile/plugin/EscouadeMobilePlugin.kt');
+// The plugin, and the ways and the Keystore it shares with Android Auto (CAR-5).
+const kotlin = [
+  read('../android/src/main/java/dev/escouade/mobile/plugin/EscouadeMobilePlugin.kt'),
+  read('../android/src/main/java/dev/escouade/mobile/plugin/SpaceWays.kt'),
+].join('\n');
 // The plugin, and the ways and the Keychain it shares with the CarPlay scene (CAR-4).
 const swift =
   read('../ios/Sources/EscouadeMobilePlugin/EscouadeMobilePlugin.swift') + read('../ios/Sources/EscouadeMobilePlugin/SpaceWays.swift');

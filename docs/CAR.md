@@ -20,7 +20,7 @@ Le § 10 donne chaque choix tranché. Ce que la première version disait de la m
 - **Ce que veut l'utilisateur : un « WhatsApp » des agents.** L'écran de la voiture montre **la liste des agents qui tournent** sur Escouade (lancés : au travail ou qui t'attendent, ceux qui t'attendent en tête), et **l'Overseer en tête quand il existe**. Toucher un agent **l'appelle** : une conversation à la voix, avec la voix d'Escouade ; on lui dit quoi faire, il répond ; on raccroche. **Un appel à la fois.** Les agents finis n'y sont plus.
 - **Tout en vocal ou rien.** La voiture ne se fait sur un système **que si l'appel à la voix s'y fait**. **Aucun repli par une messagerie** lue et dictée par l'assistant du système (ni messagerie à modèles, ni notifications `MessagingStyle` de voiture, ni Siri qui lit des messages). Sans l'appel, ce système n'a pas de mode voiture.
 - **CarPlay le permet.** La catégorie de **la conversation à la voix** (`com.apple.developer.carplay-voice-based-conversation`, iOS 26.4) est faite pour ça. La liste des agents en racine (`CPListTemplate`), puis l'écran de l'appel (`CPVoiceControlTemplate`) : deux écrans sur les trois permis. **L'app fait elle-même la reconnaissance et la synthèse**, donc la voix d'Escouade parle. Apple demande : la voix d'abord, **aucun texte ni image dans les réponses**, la session audio tenue seulement pendant l'échange. Il reste l'autorisation d'Apple à obtenir.
-- **Android Auto : peut-être, par l'appel, à établir d'abord** (§ 2). La catégorie **de l'appel** (`androidx.car.app.category.CALLING`) existe : une liste de contacts à l'écran, un appel ajouté au système par `CallsManager` (Core-Telecom), l'écran d'appel dessiné par Android Auto, **l'audio de l'appel tenu par l'app** et routé par Telecom vers la voiture. C'est le chemin des applis de VoIP comme WhatsApp. **Elle est en bêta** (test interne et test fermé seulement). **Rien ne dit qu'un appel peut aller à un agent d'IA plutôt qu'à une personne** : c'est le premier risque de refus. **CAR-5 commence par l'établir ; s'il ne s'établit pas, il n'y a pas d'Android Auto.**
+- **Android Auto : peut-être, par l'appel, à établir d'abord** (§ 2). La catégorie **de l'appel** (`androidx.car.app.category.CALLING`) existe : une liste de contacts à l'écran, un appel ajouté au système par `CallsManager` (Core-Telecom), l'écran d'appel dessiné par Android Auto, **l'audio de l'appel tenu par l'app** et routé par Telecom vers la voiture. C'est le chemin des applis de VoIP comme WhatsApp. **Elle est en bêta** (test interne et test fermé seulement). **Rien ne dit qu'un appel peut aller à un agent d'IA plutôt qu'à une personne** : c'est le premier risque de refus. **CAR-5 commence par l'établir ; s'il ne s'établit pas, il n'y a pas d'Android Auto.** **Au 2026-12-08** (CAR-5, § 2.6) : **l'appel s'établit au DHU** (l'essai de l'utilisateur) ; l'app le porte, gardé par le mode voiture de chaque espace ; l'essai en voiture et la réponse de Google sur un agent comme correspondant restent à faire.
 - **La voix d'Escouade, retenue : par le cœur** (le poste ou le serveur), avec les fournisseurs de Réglages › Voix (Whisper ou un service en ligne pour entendre, Piper ou une voix en ligne pour parler). Les **clés restent sur le cœur**, jamais sur le téléphone. L'audio passe par le tunnel chiffré du téléphone. **Fait par CAR-3 (ESC-725)** : la voix d'un appel est menée par le cœur sans fenêtre, sur le poste comme dans `escouade-server` (§ 8.7) ; la voix de la fenêtre reste celle du poste. Repli : la reconnaissance et la synthèse du téléphone quand le cœur ne répond pas.
 - **Le conflit avec M9** (« l'audio ne part jamais au cœur ») : retenu, **une exception écrite pour la seule voix de la voiture**, allumée avec le mode voiture, l'audio seulement pendant que l'utilisateur parle, jamais gardé. L'audio part chez lui (son cœur), puis chez le fournisseur en ligne réglé, comme sur le poste. La dictée de l'app reste M9.
 - **Ce qui est dit d'un tour d'agent** : le passage pour l'oreille que l'agent écrit déjà en conversation vocale (`<spoken>`), prévenu en plus que l'utilisateur conduit, puis passé par une garde du cœur. Aucun appel de modèle en plus.
@@ -72,9 +72,9 @@ Sources de Google seulement, lues le 2026-11-28 (§ 12) : _Build calling experie
 ### 2.3 Ce qui reste à vérifier
 
 1. **Un agent comme correspondant** **[à vérifier, le point qui décide]** : les pages parlent de « contacts » et d'« appels » ; aucune ne dit si le correspondant peut être un agent d'IA, ni ne l'interdit. La règle de la messagerie (MF-5, de pair à pair, pas un service de notifications) n'a pas d'équivalent relevé pour l'appel. À poser à Google (le formulaire d'accès anticipé) et à lire dans la page entière de _Car app quality_, section de l'appel.
-2. **Les exigences annoncées** : _Build calling experiences_ dit que « d'autres exigences pour l'intégration à Telecom seront données bientôt » **[à relire au moment de CAR-5]**.
-3. **L'hôte au DHU** : qu'un `CarAppService` de la catégorie `CALLING` se lie au Desktop Head Unit, que l'appel ajouté par `CallsManager` y prenne l'écran d'appel d'Android Auto, et que **l'audio joué par l'app pendant l'appel** (la voix d'Escouade, en `MODE_IN_COMMUNICATION`) sorte par la voiture et que le micro de la voiture y entre **[à vérifier au DHU, puis en voiture]**.
-4. **Un appel sans réseau téléphonique** : l'appel est un appel de VoIP « sortant », sans numéro ; l'adresse de l'appel (`CallAttributes`) est un identifiant de l'agent **[à vérifier : ce que l'écran d'appel en montre]**.
+2. **Les exigences annoncées** : _Build calling experiences_ dit que « d'autres exigences pour l'intégration à Telecom seront données bientôt ». **Relu par CAR-5 le 2026-12-06 : toujours pas données** (§ 2.6).
+3. **L'hôte au DHU** : qu'un `CarAppService` de la catégorie `CALLING` se lie au Desktop Head Unit, que l'appel ajouté par `CallsManager` y prenne l'écran d'appel d'Android Auto, et que **l'audio joué par l'app pendant l'appel** (la voix d'Escouade, en `MODE_IN_COMMUNICATION`) sorte par la voiture et que le micro de la voiture y entre. **Vu au DHU le 2026-12-08** (§ 2.6) ; **[à vérifier en voiture]**.
+4. **Un appel sans réseau téléphonique** : l'appel est un appel de VoIP « sortant », sans numéro ; l'adresse de l'appel (`CallAttributes`) est un identifiant de l'agent (`escouade:<espace>/<agent>`). Telecom l'accepte au DHU (2026-12-08) ; l'écran d'appel montre le nom.
 5. **La vraie voiture** : ESC-698 relevait, pour la messagerie à modèles, un service à modèles jamais lié dans une vraie voiture alors que le DHU marchait **[tiers]** ; le même risque vaut pour l'appel **[à vérifier en voiture, CAR-7]**.
 
 ### 2.4 Les risques de refus à la revue
@@ -90,6 +90,84 @@ Sources de Google seulement, lues le 2026-11-28 (§ 12) : _Build calling experie
 - **Ce qui le prouverait** : l'appel au DHU de bout en bout (la liste, l'appel, la voix d'Escouade, la réponse dite, raccrocher depuis la voiture), puis l'essai de l'utilisateur dans sa voiture sur le test fermé.
 - **Ce qui le permettrait plus tard**, si l'appel est refusé ou bloqué : une réponse de Google admettant un agent comme correspondant ; l'appel sorti de la bêta avec des règles qui l'admettent ; une catégorie d'Android for Cars pour les assistants ou la conversation à la voix (aucune n'existe au 2026-11-28 : navigation, points d'intérêt, IoT, météo, messagerie, appel, et le média). À relire dans _What's new_ d'Android for Cars à chaque version.
 - **CarPlay ne l'attend pas** : il a sa catégorie (§ 3), et l'ordre des tickets ne fait pas dépendre CAR-4 de CAR-5.
+
+### 2.6 L'étape 1 de CAR-5 (ESC-727) : l'appel s'établit au DHU (2026-12-08)
+
+**Le constat** : **l'appel s'établit au Desktop Head Unit.** L'essai a été fait par l'utilisateur le 2026-12-08 (a-95), sur son Pixel, avec Android Auto 18.1 et le DHU 2.1 :
+
+- « Escouade » apparaît dans le lanceur du DHU ;
+- « Appel d'essai » ouvre l'écran d'appel d'Android Auto ;
+- la phrase de l'app s'entend par le DHU : le son de l'app passe par la voiture ;
+- le micro de la voiture entre dans l'appel (son niveau a atteint 6805 au journal, le seuil de la parole est 600) ;
+- après l'appel, Telecom ne montre plus d'appel d'Escouade et la notification est partie.
+
+L'adresse `escouade:` d'un appel est acceptée par Telecom, alors que le compte de l'app ne déclare que le schéma `tel`.
+
+**Pas encore vus** : raccrocher et couper le micro **depuis l'écran d'appel du DHU** lui-même ; l'appel d'un vrai agent, avec la voix du cœur ; la vraie voiture, où le son passe souvent par le Bluetooth (§ 9.1). L'essai qui les montre est déposé dans « À toi », avec l'APK de l'étape 2.
+
+**Le point qui décide pour la production (§ 2.3, 1) reste ouvert** : aucune page n'admet ni n'exclut un agent comme correspondant. Seule une réponse de Google le tranchera : la question est écrite dans [`CAR-PUBLICATION.md`](CAR-PUBLICATION.md), et c'est un geste de l'utilisateur. Au test interne et au test fermé, la revue ne bloque pas : l'utilisateur peut s'en servir dès maintenant.
+
+**« On peut pas faire une vue personnalisée ? »** (l'utilisateur, 2026-12-08). Non, pour une app d'appel :
+
+- Android Auto ne montre que des **modèles** (liste, grille, message…), dessinés par la voiture. Pendant un appel, l'écran est **celui d'Android Auto**, avec peu de personnalisation (_Communication apps_).
+- Dessiner soi-même sur l'écran (la `Surface`, permission `ACCESS_SURFACE`) n'est permis qu'aux apps de **navigation**, et, pour une **carte** seulement, aux apps de **points d'intérêt** et de **météo** (`MapWithContentTemplate`, permission `MAP_TEMPLATES` ; _Draw maps_, relu le 2026-12-08). Ce qu'elles y dessinent est une carte, rien d'autre.
+- Les vidéos et les jeux ne marchent qu'à l'arrêt, et ne sont pas des apps d'appel.
+
+Notre lecture rejoint donc celle du chef : des modèles seulement.
+
+**Les pages relues le 2026-12-06** (sources de Google seulement) :
+
+- _Build calling experiences for Android Auto_ dit **toujours** : « Additional requirements for your app's telecom integration will be provided in this guide soon. » Ces exigences ne sont pas encore publiées. La page demande aussi l'intégration à Telecom « at all times, not just when a user's phone is running Android Auto », les rappels de _Remote surface support_ et la catégorie `androidx.car.app.category.CALLING`. Elle **ne dit rien du correspondant** : ni personne, ni entreprise, ni assistant, ni agent d'IA. L'appel reste en bêta, publiable sur les pistes de test interne et de test fermé seulement. Une version de test ouvert ou de production qui porte l'appel « will be rejected ».
+- _Car app quality_ a maintenant des critères de l'appel, sous « Communication - calling labs » :
+  - **CF-1** : lancer, accepter, refuser et quitter un appel ;
+  - **CF-2** : pendant un appel, un nom et une icône, et pouvoir couper son micro ;
+  - **CF-3** : un appel commencé hors d'Android Auto continue sous Android Auto.
+
+  Les critères communs valent aussi (PC-1, AC-1, DR-1 à 3, IN-1). **Aucun critère ne dit à quoi un appel peut aller.**
+- _Communication apps_ : « lists or grids of contacts that users can tap to initiate calls ». L'écran d'appel est fourni par Android Auto. Aucune restriction sur l'autre partie de l'appel.
+- _Core-Telecom_ (_Build a calling app_) donne les exigences techniques :
+  - `MANAGE_OWN_CALLS` ;
+  - un service de premier plan de type `phoneCall`, promu « once you add the call » ;
+  - une notification `CallStyle` « within 5 seconds » ;
+  - chaque rappel exécuté en moins de 5 s, sinon l'appel peut tomber ;
+  - le son sur la voix d'appel ;
+  - jamais `setCommunicationDevice` ni `startBluetoothSco` : Telecom route.
+- _Desktop Head Unit_ : « For Android 10 (API 29) or higher, you need to sign in to the Google Play Store and update the Android Auto app before running the DHU for the first time. » C'est pourquoi l'essai est un geste de l'utilisateur : un agent n'ouvre ni n'utilise de compte Google, et n'installe aucun APK tiers. Sur l'émulateur du poste, Android Auto n'est qu'un « stub ».
+
+**Ce que CAR-5 construit (l'étape 2, ESC-727, 2026-12-08)**, dans `apps/mobile-plugin/android/src/main/java/dev/escouade/mobile/plugin` :
+
+- **Dans toutes les versions de l'app**, plus seulement celle de debug, **gardé par le mode voiture de chaque espace** (ESC-80 : l'interrupteur de l'écran d'un espace, `setCarMode`, les préférences `dev.escouade.car`). Un espace dont le mode voiture est éteint n'apparaît pas, et la voiture n'ouvre pas son tunnel. Sans aucun espace en mode voiture, la liste dit où l'allumer. Le cœur refuse de son côté (`servers.carMode`).
+- **Le service** : un `CarAppService` de la catégorie `CALLING` **seule**. Pas de `MESSAGING`, ni `ConversationItem`, ni `MessagingStyle`, ni `CarAudioRecord`. En release, il ne se lie qu'aux hôtes connus d'Android Auto (`hosts_allowlist_sample`) ; en debug, à tous (le DHU).
+- **La liste** (`car/CarApp.kt`, `car/CarContacts.kt`) : les agents de `car_agents` de chaque espace en mode voiture, en contacts (§ 5.1) : l'Overseer, les chefs d'escouade, ceux qui t'attendent, ceux qui travaillent, ceux au repos (« prêt »), puis le nombre d'un espace agrégé ; 12 lignes au plus, moins si la voiture en tient moins (`ConstraintManager`). Relue toutes les 10 secondes. Le nom de l'agent, son projet et son état ; jamais un texte de message.
+- **Les tunnels partagés** (`SpaceWays.kt`, comme sous iOS) : un seul tunnel par espace, tenu par l'app, par la voiture, ou par les deux. La voiture appelle donc un espace que l'app n'a pas ouvert ; elle lâche ses tunnels quand Android Auto se ferme, et éteindre le mode voiture d'un espace lâche le sien.
+- **L'appel** (`car/CarCalls.kt`, `car/Telecom.kt`) par Core-Telecom 1.1.0 : `CallsManager.addCall` (sortant, audio, l'adresse `escouade:<espace>/<agent>`). La notification `CallStyle` est posée aussitôt, puis l'appel passe actif, puis le son s'ouvre.
+- **Un appel à la fois** : appeler un autre agent raccroche le premier d'abord.
+- **Raccrocher** depuis la voiture (`onDisconnect`), depuis le téléphone (la notification) ou par le cœur (la fin du flux) termine l'appel des deux côtés : Telecom, la notification, le son et le flux du cœur.
+- **La mise en attente** (`onSetInactive`) coupe le micro, et le micro coupé depuis la voiture (`isMuted`) aussi.
+- **La notification** (`car/CallStyleNotifier.kt`) : `CallStyle` du seul nom de l'agent, `VISIBILITY_SECRET`, le seul bouton « Raccrocher ». Elle porte le service de premier plan `phoneCall`.
+- **Le son d'un agent** (`car/Sound.kt`) : le flux de voix de CAR-2 (`car_voice_open`), en Opus par le Rust du téléphone (`MobileOpusUp` et `MobileOpusDown`, 48 kHz, 20 ms), comme sous CarPlay. Le micro est en `VOICE_COMMUNICATION`, le son en `USAGE_VOICE_COMMUNICATION` ; l'app ne règle ni le mode audio ni le focus. Le journal ne dit que des états, jamais un son ni un texte (§ 11).
+- **Le repli quand le cœur n'entend plus** : le téléphone le dit dans l'appel, de sa propre voix (« La voix d'Escouade ne répond plus. Rappelle plus tard. »), puis raccroche. Sans réseau à l'ouverture : « Pas de réseau ». La reconnaissance d'Android pendant un appel (l'équivalent du repli V3 d'iOS) n'est pas essayée : elle demanderait le micro à deux endroits à la fois, ce que Telecom ne garantit pas **[à vérifier en voiture avant de l'ajouter]**.
+- **Telecom à chaque démarrage du processus** : un `ContentProvider` enregistre l'app, sous Android Auto ou non.
+- **L'état de conduite** : `CarConnection` (projection) dit `device_car_state` à chaque espace en mode voiture, à chaque changement puis toutes les 10 minutes.
+- `automotive_app_desc.xml` (`template`).
+- **« Appel d'essai » reste au debug seul** (`src/debug` ; `src/release` n'en a pas) : l'app dit une phrase dans l'appel, puis rejoue ce que le micro de la voiture a entendu.
+
+**Les tests** : `apps/mobile-plugin/android/src/test`, 30 tests Robolectric au 2026-12-08 :
+
+- la liste construite et ses 12 lignes, l'essai en dernier et au debug seul ;
+- le mode voiture éteint, qui ne montre rien et n'ouvre aucun tunnel ; un espace non appairé laissé de côté ; éteindre le mode voiture lâche le tunnel ;
+- le tunnel partagé : la voiture prend celui de l'app, le garde quand l'app le lâche, l'arrête quand elle-même le lâche ;
+- l'appel ajouté, notifié, actif puis entendu, dans cet ordre ;
+- un appel à la fois ;
+- raccrocher depuis la voiture, l'app et le cœur ;
+- l'attente et le micro coupé ;
+- un appel refusé par Telecom ou jamais actif ;
+- le repli, dit seulement quand le cœur n'entend plus ;
+- la notification `CallStyle` (le nom seul, secrète, en cours) ;
+- le manifeste : `CALLING` seule, sans service de messagerie ni `CarAudioRecord`, `phoneCall`, le provider de Telecom ;
+- l'écran de la liste (`TestCarContext`), et ses deux messages vides.
+
+Telecom y est un faux : `CallsManager` veut le Telecom du système, et c'est le DHU puis la voiture qui l'essaient. La procédure du DHU est au § 9.1.
 
 ## 3. CarPlay
 
@@ -168,9 +246,12 @@ M9 (tranché le 2026-11-20, `MOBILE.md`) : « la dictée du système, sur l'appa
 ### 5.1 Ce que montre la liste
 
 - **L'interface est celle de l'utilisateur** (2026-11-28) : « un whatsapp : liste d'agents qui tournent sur escouade, et je peux les appeler en vocal pour leur dire quoi faire (agents lancés, et overseer quand il sera sorti évidemment) ».
-- **L'Overseer en tête**, **quand il existe** (allumé sur un espace) ; sinon la liste commence aux agents.
-- **Les agents qui tournent**, c'est-à-dire **lancés** : d'abord **ceux qui t'attendent** (une autorisation, une question, un plan), puis **ceux qui travaillent** ; dans chaque groupe, le plus récent d'abord. **Les agents finis n'y sont plus** (ni « fini il y a 4 min », ni les tickets à tester), ni les agents arrêtés.
-- **12 lignes au plus** (la limite d'une liste varie selon la voiture **[à vérifier]**). Une ligne : le nom de l'agent, son projet, son état (« t'attend », « travaille »), rien d'autre.
+- **La règle de l'utilisateur** (2026-12-08, après l'essai de l'étape 2 au DHU : un agent appelé disparaissait de la liste à la fin de son tour) : « en priorité, on affiche : Overseer s'il est activé ; les agents sélectionnés comme chefs d'équipe ; les autres non archivés ». La liste est un carnet de contacts : un contact qu'on vient d'appeler n'en sort pas.
+- **L'Overseer en tête**, **quand il est activé** sur un espace ; sinon la liste commence aux chefs d'escouade.
+- **Puis le chef d'escouade de chaque projet** (`Project.chef`, choisi dans Réglages › Projets › Équipe), toujours, même au repos ou avec un ticket à tester.
+- **Puis tous les autres agents non archivés**, quel que soit leur état ou la colonne de leur ticket (à tester, en PR, fait) : d'abord **ceux qui t'attendent** (une autorisation, une question, un plan), puis **ceux qui travaillent**, puis **ceux au repos** (finis, arrêtés, en erreur) ; dans chaque groupe, le plus récent d'abord. **Un agent archivé n'y est pas.**
+- **12 lignes au plus**, les plus utiles d'abord, dans l'ordre ci-dessus. Sous Android Auto, moins si la voiture en tient moins (`ConstraintManager`, la limite de contenu d'une liste). Une ligne : le nom de l'agent, son projet, son état (« t'attend », « travaille » ou « prêt »), rien d'autre.
+- **Les nombres** d'un espace en vue non agrégée (`servers.aggregateView` à `false`) ne changent pas : ceux qui t'attendent et ceux qui travaillent, sans les agents d'un ticket à tester ou fait.
 - **Les projets privés** : **hors de la voiture** (C11), comme ils sont hors de la vue du chef (ESC-140) : leurs noms se disent devant les passagers.
 - **Les stratégies d'un espace** : `servers.aggregateView` à `false` ne montre de cet espace que des nombres (« 3 agents sur Travail ») ; `servers.contentlessNotifications` y éteint le mode voiture ; `voice.dictation` coupée y éteint l'appel, `voice.onlineAllowed` y ramène tout au local ; la stratégie neuve `servers.carMode` permet à un espace de travail d'interdire la voiture (C5).
 - **La même liste** sous CarPlay (§ 3.2) et sous Android Auto (§ 2.2, une liste de contacts de la catégorie de l'appel) : le cœur la donne (`car_agents`), le natif la dessine.
@@ -249,11 +330,11 @@ Une consigne ne suffit jamais. `ear_text()` (ESC-696 § 3.4) s'applique à ce qu
 
 ### 8.3 Le chemin d'un appel, sous Android Auto
 
-**Si CAR-5 établit l'appel** (§ 2.5) ; sinon, rien.
+**Établi au DHU le 2026-12-08** (§ 2.6), construit par CAR-5 ; seulement pour les espaces dont le mode voiture est allumé.
 
 1. Pendant la projection (`CarConnection`), le `CarAppService` de la catégorie `CALLING` montre la liste du cœur (`car_agents`, par le tunnel) en liste de contacts.
 2. L'utilisateur touche un agent : l'app ajoute un appel sortant par `CallsManager.addCall` (l'adresse : l'identifiant de l'agent), pose sa notification `CallStyle` dans les 5 secondes, passe l'appel actif ; Android Auto prend l'écran d'appel.
-3. L'app ouvre le flux de voix (`car_voice_open`, comme sous CarPlay), capte le micro en `MODE_IN_COMMUNICATION` (Telecom le route depuis la voiture) et joue le son rendu par le cœur, que Telecom route vers la voiture. Le reste est le chemin du § 8.2, étapes 2 et 3.
+3. L'app ouvre le flux de voix (`car_voice_open`, comme sous CarPlay), capte le micro en `VOICE_COMMUNICATION` (Telecom le route depuis la voiture) et joue le son rendu par le cœur sur la voix d'appel, que Telecom route vers la voiture ; l'Opus est celui du Rust du téléphone. Quand le cœur n'entend plus, le téléphone le dit dans l'appel, puis raccroche. Le reste est le chemin du § 8.2, étapes 2 et 3.
 4. Raccrocher depuis la voiture (`onDisconnect`), depuis l'app ou par le cœur (fin du flux) termine l'appel des deux côtés.
 
 Aucune notification `MessagingStyle`, aucun `ConversationItem`, aucun receiver de réponse dictée.
@@ -264,7 +345,7 @@ Aucune notification `MessagingStyle`, aucun `ConversationItem`, aucun receiver d
 - **La voix sans fenêtre** (le plus gros) : une session de voix du cœur pour un appareil distant, qui prend le son d'un flux au lieu du micro et rend le son au lieu des haut-parleurs ; Whisper, les plugins de voix en ligne et Piper appelés par le cœur sans fenêtre, aussi dans `escouade-server` **[à vérifier : ce que les crates `escouade-voice` et `escouade-voice-local` portent déjà hors de Tauri]** ; le décodage et l'encodage Opus ; les stratégies de la voix ; la clé d'un service sur un serveur (§ 4.2) ; un journal sans texte ni son.
 - **Le Rust du téléphone** (`crates/escouade-mobile`) : l'appel de l'API dans le tunnel et le flux de voix, exposés par UniFFI.
 - **iOS** : la scène CarPlay, `CPListTemplate` et `CPVoiceControlTemplate`, la session audio, la capture et la lecture, le repli V3 (`SFSpeechRecognizer` sur l'appareil) ; l'autorisation dans les entitlements.
-- **Android** (si l'appel s'établit) : `CarConnection` ; un `CarAppService` de la catégorie `CALLING` (la liste des agents en contacts) ; l'intégration à Telecom par Core-Telecom (`CallsManager`, `MANAGE_OWN_CALLS`, la notification `CallStyle`), tenue en tout temps comme Google le demande ; l'audio de l'appel sur le flux de voix ; `automotive_app_desc.xml`.
+- **Android** (fait par CAR-5, § 2.6) : `CarConnection` ; un `CarAppService` de la catégorie `CALLING` (la liste des agents en contacts) ; l'intégration à Telecom par Core-Telecom (`CallsManager`, `MANAGE_OWN_CALLS`, la notification `CallStyle`), tenue en tout temps comme Google le demande ; l'audio de l'appel sur le flux de voix ; `automotive_app_desc.xml`.
 
 ### 8.5 Les dépendances
 
@@ -327,17 +408,83 @@ Fait par CAR-4 (ESC-726) dans `apps/mobile-plugin` : la logique dans le module S
 | Le cœur : `origin: car`, chaque feu vert refusé (chef et agents), le message refusé à un agent qui agit seul, `ear_text()`, la liste (privés exclus, stratégies), l'état qui s'éteint seul | nextest                                                                                                                                   | **Oui** : c'est ce qui protège                                                                                   |
 | La voix sans fenêtre : un flux de son enregistré (un fichier WAV de test) transcrit par Whisper et par un faux service, la synthèse rendue en Opus, les refus des stratégies               | nextest (un faux service de voix, comme les tests de la voix en plugins)                                                                  | **Oui**                                                                                                          |
 | Le Rust du téléphone : l'appel et le flux dans le tunnel, contre le pair de test de MO-3                                                                                                   | nextest de `crates/escouade-mobile`                                                                                                       | **Oui**                                                                                                          |
-| Android : la liste des contacts, l'appel ajouté par `CallsManager` (ses rappels, `CallStyle`), raccrocher des deux côtés                                                                                                              | tests Kotlin (Robolectric) **[à vérifier dans le plugin]**                                                                                | **Oui**                                                                                                          |
+| Android : la liste des contacts, l'appel ajouté par `CallsManager` (ses rappels, `CallStyle`), raccrocher des deux côtés                                                                                                              | tests Kotlin (Robolectric, `apps/mobile-plugin/android/src/test`)                                                                                | **Oui**                                                                                                          |
 | Android Auto de bout en bout : la liste, l'appel, la voix d'Escouade entendue, la réponse dite, raccrocher depuis la voiture                                                                                                                     | **Desktop Head Unit** (Windows, macOS, Linux ; l'émulateur ou un téléphone par ADB ; le DHU accepte un micro ou des commandes)            | Non : un écran et l'app Android Auto ; une procédure locale écrite                                               |
 | iOS : la liste, l'écran de l'appel, « Raccrocher », la session audio, le repli V3                                                                                                                          | XCTest ; **le simulateur CarPlay** (Simulator › I/O › External Displays › CarPlay, ou _CarPlay Simulator_ des Additional Tools for Xcode) | XCTest **oui** (job Mac, sans signer) ; le simulateur **non** (il veut l'autorisation sur le profil **[tiers]**) |
 | **En voiture** : la latence sur 4G, une zone sans couverture, l'écho et l'interruption, le bouton du volant                                                                                | **L'utilisateur**, avec sa voiture, l'app du test fermé ou de TestFlight                                                                  | Non : un geste de l'utilisateur, déposé dans « À toi » par chaque ticket                                         |
 
 Apple et Google disent de ne pas se fier au seul simulateur : l'essai en voiture fait partie du ticket.
 
+#### La procédure du DHU (CAR-5, l'appel sous Android Auto)
+
+C'est un **geste de l'utilisateur**, déposé dans « À toi ». Il faut un Android Auto à jour, ce qui veut un compte Google ; un agent n'en ouvre ni n'en utilise, et n'installe aucun APK tiers (§ 2.6). L'étape 1 (l'appel d'essai) a été faite le 2026-12-08 ; les étapes suivantes essaient l'étape 2. Ce qui est **[à vérifier]** l'est parce que la page du DHU n'en parle pas.
+
+**Ce qu'il faut** :
+
+- **Un téléphone Android 10 ou plus**, branché en USB, débogage USB allumé, Android Auto à jour depuis le Play Store. C'est le plus proche de la voiture.
+- **Ou l'émulateur** d'une image « Google Play » (API 29 ou plus), connecté au Play Store, avec Android Auto mis à jour.
+- **Le DHU** : Android Studio › SDK Manager › SDK Tools › « Android Auto Desktop Head Unit Emulator », ou `sdkmanager "extras;google;auto"`. Il s'installe dans `<SDK>/extras/google/auto/`.
+
+**1. L'APK de debug** (la seule qui ait « Appel d'essai » et qui se lie au DHU sans le Play Store) :
+
+- **Le construire** : `ANDROID_NDK_HOME=<NDK> bash scripts/mobile-android.sh`, puis dans `apps/mobile` : `node ../../node_modules/vite/bin/vite.js build`, `npx cap sync android`, et dans `apps/mobile/android` : `./gradlew assembleDebug`.
+- **L'APK** : `apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk`. Signé de la clé de debug du poste : il remplace la version d'essai précédente sans désinstaller, ce qui garde les espaces appairés.
+- **L'installer et lui donner le micro et les notifications** :
+  - `adb install -r app-debug.apk` ;
+  - `adb shell pm grant dev.escouade.mobile android.permission.RECORD_AUDIO` ;
+  - `adb shell pm grant dev.escouade.mobile android.permission.POST_NOTIFICATIONS`.
+
+**2. Le mode développeur d'Android Auto**, sur le téléphone :
+
+- Ouvrir Réglages › Appareils connectés › Préférences de connexion › Android Auto. On le trouve aussi en cherchant « Android Auto » dans les Réglages.
+- Toucher « Version » une dizaine de fois, puis accepter.
+- Dans le menu ⋮ › Paramètres pour les développeurs, cocher **« Sources inconnues »**. Une app qui ne vient pas du Play Store n'apparaît pas sans elle.
+- Dans le menu ⋮, choisir **« Démarrer le serveur de l'unité principale »**.
+
+**3. Lancer le DHU**, depuis le poste :
+
+- **Windows** : `adb forward tcp:5277 tcp:5277`, puis `<SDK>\extras\google\auto\desktop-head-unit.exe`.
+- **macOS** : `adb forward tcp:5277 tcp:5277`, puis `<SDK>/extras/google/auto/desktop-head-unit`. Au premier lancement, l'autoriser dans Réglages › Confidentialité et sécurité.
+- **Linux** : `adb forward tcp:5277 tcp:5277`, puis `<SDK>/extras/google/auto/desktop-head-unit`. Il réclame parfois des bibliothèques du système (SDL, libc++) **[à vérifier selon la distribution]**.
+- **Avec un micro** : le DHU prend celui du poste. La commande `mic play <fichier.wav>` de sa console joue un enregistrement à la place.
+
+**4. Le mode voiture**, dans l'app sur le téléphone :
+
+- Sans aucun espace en mode voiture, la liste du DHU ne montre que « Appel d'essai » et dit « Allume le mode voiture d'un espace dans l'app de ton téléphone ».
+- Ouvrir un espace appairé, allumer **« Mode voiture »**, accepter ce qui est dit. Sur le cœur, le mode voiture doit aussi être permis (`servers.carMode`).
+- Fermer l'app sur le téléphone n'y change rien : la voiture ouvre elle-même le tunnel de l'espace.
+
+**5. L'appel d'essai** (l'étape 1, faite le 2026-12-08, à refaire pour CF-1 et CF-2) :
+
+- **Toucher « Appel d'essai ».** L'écran d'appel d'Android Auto vient, avec le nom ; la phrase de l'app s'entend par le DHU ; puis, après avoir parlé, sa propre voix est rejouée.
+- **Pour le micro, le journal le montre aussi** : `adb logcat -s EscouadeCar` dit « trial: microphone level N » chaque seconde, avec N au-dessus de 600 quand on parle. Il ne garde ni son ni texte.
+- **Couper le micro depuis l'écran d'appel du DHU** : la voix rejouée s'arrête, et le journal dit « trial: muted true » (CF-2).
+- **Raccrocher depuis l'écran d'appel du DHU** (pas depuis le téléphone), ou par `keycode endcall` dans sa console. L'appel finit, la notification disparaît, et `adb shell dumpsys telecom` ne montre plus d'appel d'Escouade.
+
+**6. L'appel d'un agent** (l'étape 2) :
+
+- La liste montre l'Overseer en tête, puis les agents qui t'attendent, puis ceux qui travaillent : un nom, un projet, un état. Aucun texte de message.
+- **Toucher un agent**, lui dire quelque chose (« dis-moi où tu en es »), **entendre sa réponse avec la voix d'Escouade**.
+- **Raccrocher depuis le DHU** : sur le poste, l'appel de voix du cœur se ferme.
+- **Rappeler, puis raccrocher depuis la notification du téléphone** : l'écran d'appel du DHU se ferme aussi.
+- **Pendant un appel, en toucher un autre** (revenir à la liste par le DHU) : le premier se termine, un seul appel reste.
+- **Couper le réseau du poste (ou arrêter Escouade) pendant un appel** : le téléphone dit « La voix d'Escouade ne répond plus. Rappelle plus tard. », puis l'appel se termine.
+- **Éteindre le mode voiture de l'espace** dans l'app : ses agents quittent la liste du DHU dans les 10 secondes.
+
+**7. Le compte rendu**, à rendre dans « À toi » : ce qu'on a vu et entendu à chaque point, et une capture (`screenshot <fichier.png>` dans la console du DHU). Le son en est absent : c'est ce qu'il faut dire.
+
+**Ce qui décide** :
+
+- **L'étape 1 est établie** (2026-12-08) : l'écran d'appel vient, la phrase s'entend par le DHU, le micro entre.
+- **L'étape 2 l'est** si l'agent répond avec la voix d'Escouade, si raccrocher depuis le DHU, le téléphone et le cœur raccroche des deux côtés, et si couper le micro depuis le DHU coupe le micro. Puis vient l'essai dans la voiture, avec le même APK branché en USB ou sans fil.
+- **Si l'hôte refuse l'appel d'un agent, ou que le son du cœur ne passe pas**, CAR-5 s'arrête et le dit (§ 2.5), sans aucun repli.
+
+Une nuance **[à vérifier]** : dans une vraie voiture, le son d'un appel passe souvent par le Bluetooth (HFP), que le DHU n'imite pas. Un son entendu au DHU ne dispense donc pas de l'essai en voiture.
+
 ### 9.2 La publication
 
 - **Apple** : la demande de l'autorisation de **la conversation à la voix**, par le compte de développeur de l'utilisateur, avec son texte (CAR-7, écrit d'abord : c'est le plus long délai, et le seul qu'on ne maîtrise pas) ; puis l'App ID, le profil, TestFlight, l'App Review.
-- **Google Play** (si l'appel s'établit) : le facteur de forme Android Auto dans la Play Console, sur le test fermé (la revue n'y bloque pas) ; la production attend que Google ouvre l'appel (en bêta) ou nous admette en accès anticipé, et qu'il admette un agent comme correspondant (§ 2.4). **D'ici là, la production n'a pas de mode voiture sous Android** : aucun repli par la messagerie.
+- **Google Play** (l'appel établi au DHU le 2026-12-08) : le facteur de forme Android Auto dans la Play Console, sur le test fermé (la revue n'y bloque pas) ; la production attend que Google ouvre l'appel (en bêta) ou nous admette en accès anticipé, et qu'il admette un agent comme correspondant (§ 2.4). **D'ici là, la production n'a pas de mode voiture sous Android** : aucun repli par la messagerie. **Attention** : depuis CAR-5, l'AAB que la CI envoie au test fermé porte la catégorie `CALLING` ; Google refuse en test ouvert ou en production une version qui la porte. Promouvoir cet AAB en production serait donc refusé : il faudra d'abord une version sans le service de la voiture (un ticket à écrire le jour où la production se demande), ou l'accord de Google.
 - **Les agents ne créent aucun compte, ne déposent aucune demande** chez Apple ou Google, ne lisent ni ne copient aucune clé : ils écrivent les textes.
 - **Les textes** (la demande à Apple, la question à Google, les fiches, la confidentialité, les notes pour les revues) : [`CAR-PUBLICATION.md`](CAR-PUBLICATION.md) (CAR-7, ESC-729).
 

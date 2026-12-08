@@ -16,6 +16,10 @@ buildscript {
 apply plugin: 'com.android.library'
 apply plugin: 'org.jetbrains.kotlin.android'
 
+// The app's version (the root package.json), said to the core by the car's client (CAR-2): the core takes a client of
+// its own version alone, as the page says it in its handshake (apps/mobile/vite.config.ts).
+def escouadeVersion = new groovy.json.JsonSlurper().parse(file('../../../package.json')).version
+
 android {
     namespace = 'dev.escouade.mobile.plugin'
     compileSdk = project.hasProperty('compileSdkVersion') ? rootProject.ext.compileSdkVersion : 36
@@ -26,6 +30,18 @@ android {
             abiFilters 'arm64-v8a', 'x86_64'
         }
         consumerProguardFiles 'proguard-rules.pro'
+        buildConfigField 'String', 'ESCOUADE_VERSION', "\"${escouadeVersion}\""
+    }
+    buildFeatures {
+        buildConfig = true
+    }
+    // CAR-5 (ESC-727, docs/CAR.md § 2.6 and 8.3): Android Auto by the call, in every build since the Desktop Head
+    // Unit showed the call (2026-12-08), guarded by each space's car mode; the trial call is the debug build's alone
+    // (src/debug, src/release).
+    testOptions {
+        unitTests {
+            includeAndroidResources = true
+        }
     }
     buildTypes {
         release {
@@ -57,4 +73,16 @@ dependencies {
     implementation 'androidx.biometric:biometric:1.1.0'
     // Capacitor's activity (`Plugin.getActivity()`), an AppCompatActivity: its class on the plugin's classpath.
     implementation "androidx.appcompat:appcompat:${project.hasProperty('androidxAppCompatVersion') ? rootProject.ext.androidxAppCompatVersion : '1.7.1'}"
+
+    // CAR-5: the Car App Library (a CarAppService of the category CALLING) and Core-Telecom
+    // (CallsManager).
+    implementation 'androidx.car.app:app:1.7.0'
+    implementation 'androidx.core:core-telecom:1.1.0'
+    implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2'
+
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.robolectric:robolectric:4.16'
+    testImplementation 'androidx.test:core:1.7.0'
+    testImplementation 'androidx.car.app:app-testing:1.7.0'
+    testImplementation 'org.jetbrains.kotlinx:kotlinx-coroutines-test:1.10.2'
 }

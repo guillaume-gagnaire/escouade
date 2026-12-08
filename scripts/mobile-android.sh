@@ -40,6 +40,7 @@ ls -l "$ANDROID"/src/main/jniLibs/*/libescouade_mobile.so
 
 if [ "${1:-}" = "--aar" ]; then
   (cd "$PLUGIN" && npm ci --no-audit --no-fund)
-  "${GRADLE:-gradle}" -p "$ANDROID" --no-daemon --console=plain assembleRelease
+  # The AAR, and the Robolectric tests of Android Auto (CAR-5, ESC-727).
+  "${GRADLE:-gradle}" -p "$ANDROID" --no-daemon --console=plain assembleRelease testDebugUnitTest
   ls -l "$ANDROID"/build/outputs/aar/
 fi

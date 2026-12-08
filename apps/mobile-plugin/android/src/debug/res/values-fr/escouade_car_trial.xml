@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="escouade_car_trial">Appel d\'essai</string>
+    <string name="escouade_car_trial_detail">L\'app parle, puis te répète</string>
+    <string name="escouade_car_trial_sentence">Ici Escouade. Parle après cette phrase : je te répète ce que la voiture a entendu.</string>
+</resources>

@@ -8,8 +8,6 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
-import android.security.keystore.KeyGenParameterSpec
-import android.security.keystore.KeyProperties
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
@@ -30,17 +28,9 @@ import com.getcapacitor.annotation.CapacitorPlugin
 import com.getcapacitor.annotation.Permission
 import com.getcapacitor.annotation.PermissionCallback
 import java.io.File
-import java.security.KeyStore
 import java.util.concurrent.ConcurrentHashMap
-import javax.crypto.Cipher
-import javax.crypto.KeyGenerator
-import javax.crypto.SecretKey
-import javax.crypto.spec.GCMParameterSpec
 import org.json.JSONObject
-import uniffi.escouade_mobile.MobileDirect
 import uniffi.escouade_mobile.MobileException
-import uniffi.escouade_mobile.MobileTunnel
-import uniffi.escouade_mobile.MobileTunnelConfig
 import uniffi.escouade_mobile.MobileTunnelStatus
 import uniffi.escouade_mobile.finishPairing as rustFinishPairing
 import uniffi.escouade_mobile.mobileVersion
@@ -61,17 +51,7 @@ import uniffi.escouade_mobile.openNotification as rustOpenNotification
     permissions = [Permission(strings = [Manifest.permission.RECORD_AUDIO], alias = "microphone")],
 )
 class EscouadeMobilePlugin : Plugin() {
-    /** A space's way: its tunnel, or a proxy to its address. */
-    private class Way(val tunnel: MobileTunnel?, val direct: MobileDirect?) {
-        fun status(): MobileTunnelStatus = tunnel?.status() ?: direct!!.status()
-        fun stop() {
-            tunnel?.let { it.stop(); it.destroy() }
-            direct?.let { it.stop(); it.destroy() }
-        }
-    }
-
-    /** One way per space. */
-    private val ways = ConcurrentHashMap<String, Way>()
+    // The ways to the spaces and the Keystore: SpaceWays, shared with Android Auto (CAR-5).
 
     /** The pairings under way, in memory alone: what was read, and the phone's private half. */
     private val pending = ConcurrentHashMap<String, JSONObject>()
@@ -93,47 +73,14 @@ class EscouadeMobilePlugin : Plugin() {
         return o
     }
 
-    private fun stop(space: String) {
-        ways.remove(space)?.stop()
-    }
+    /** The way of `space` stopped, whoever holds it (a pairing changes its keys, the space is forgotten). */
+    private fun drop(space: String) = SpaceWays.drop(space)
 
-    // ---------- the Keystore ----------
+    // ---------- the Keystore (SpaceWays) ----------
 
-    private val alias = "escouade-spaces"
-    private val prefs by lazy { context.getSharedPreferences("escouade-spaces", Context.MODE_PRIVATE) }
+    private fun keep(space: String, kept: JSONObject) = SpaceWays.keep(context, space, kept)
 
-    private fun aesKey(): SecretKey {
-        val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-        (store.getKey(alias, null) as? SecretKey)?.let { return it }
-        val gen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
-        gen.init(
-            KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
-                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-                .setKeySize(256)
-                .build(),
-        )
-        return gen.generateKey()
-    }
-
-    private fun keep(space: String, kept: JSONObject) {
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(Cipher.ENCRYPT_MODE, aesKey())
-        val sealed = cipher.iv + cipher.doFinal(kept.toString().toByteArray(Charsets.UTF_8))
-        prefs.edit().putString(space, Base64.encodeToString(sealed, Base64.NO_WRAP)).apply()
-    }
-
-    private fun kept(space: String): JSONObject? {
-        val text = prefs.getString(space, null) ?: return null
-        return try {
-            val sealed = Base64.decode(text, Base64.NO_WRAP)
-            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-            cipher.init(Cipher.DECRYPT_MODE, aesKey(), GCMParameterSpec(128, sealed, 0, 12))
-            JSONObject(String(cipher.doFinal(sealed, 12, sealed.size - 12), Charsets.UTF_8))
-        } catch (e: Exception) {
-            null
-        }
-    }
+    private fun kept(space: String): JSONObject? = SpaceWays.kept(context, space)
 
     // ---------- the lock ----------
 
@@ -214,7 +161,7 @@ class EscouadeMobilePlugin : Plugin() {
         } else {
             return call.reject("a QR code or an address", "BadConfig")
         }
-        stop(space)
+        drop(space)
         halves.remove(space)
         pending[space] = kept
         call.resolve(found)
@@ -243,7 +190,7 @@ class EscouadeMobilePlugin : Plugin() {
             keep(space, kept)
             pending.remove(space)
             halves.remove(space)
-            stop(space)
+            drop(space)
             call.resolve()
         } catch (e: MobileException) {
             reject(call, e)
@@ -253,10 +200,12 @@ class EscouadeMobilePlugin : Plugin() {
     @PluginMethod
     fun forgetSpace(call: PluginCall) {
         val space = call.getString("space") ?: return call.reject("space is required", "BadConfig")
-        stop(space)
+        drop(space)
         pending.remove(space)
         halves.remove(space)
-        prefs.edit().remove(space).apply()
+        // Forgetting a space turns its car mode off (ESC-80).
+        CarSpaces.set(context, space, on = false, name = "", version = null)
+        SpaceWays.forget(context, space)
         call.resolve()
     }
 
@@ -266,30 +215,9 @@ class EscouadeMobilePlugin : Plugin() {
     fun startTunnel(call: PluginCall) {
         val space = call.getString("space") ?: return call.reject("space is required", "BadConfig")
         val kept = kept(space) ?: pending[space] ?: return call.reject("nothing kept of this space", "NoSpace")
-        val token = kept.optString("token").takeIf { it.isNotEmpty() }
         // Capacitor calls a plugin off the main thread: resolving the endpoint (DNS) may wait here.
         try {
-            stop(space)
-            val way = if (kept.optString("kind") == "direct") {
-                Way(null, MobileDirect.start(kept.optString("api"), token))
-            } else {
-                Way(
-                    MobileTunnel.start(
-                        MobileTunnelConfig(
-                            privateKey = kept.optString("privateKey"),
-                            peerPublicKey = kept.optString("peerPublicKey"),
-                            presharedKey = null,
-                            endpoint = kept.optString("endpoint"),
-                            address = kept.optString("address"),
-                            api = kept.optString("api"),
-                            keepaliveSecs = null,
-                            deviceToken = token,
-                        ),
-                    ),
-                    null,
-                )
-            }
-            ways[space] = way
+            val way = SpaceWays.hold(space, kept, SpaceWays.Holder.APP)
             call.resolve(status(space, way.status()))
         } catch (e: MobileException) {
             reject(call, e)
@@ -299,41 +227,33 @@ class EscouadeMobilePlugin : Plugin() {
     @PluginMethod
     fun tunnelStatus(call: PluginCall) {
         val space = call.getString("space") ?: return call.reject("space is required", "BadConfig")
-        val way = ways[space] ?: return call.reject("no tunnel for this space", "NoTunnel")
+        val way = SpaceWays.way(space) ?: return call.reject("no tunnel for this space", "NoTunnel")
         call.resolve(status(space, way.status()))
     }
 
     @PluginMethod
     fun stopTunnel(call: PluginCall) {
         val space = call.getString("space") ?: return call.reject("space is required", "BadConfig")
-        stop(space)
+        SpaceWays.release(space, SpaceWays.Holder.APP)
         call.resolve()
     }
 
     // ---------- Escouade in the car (CAR-4; Android Auto: CAR-5) ----------
 
-    /** The car mode of each space (docs/CAR.md § 7.4), off by default: the app's preferences, not a secret. */
-    private fun carPrefs() = context.getSharedPreferences("dev.escouade.car", Context.MODE_PRIVATE)
-
+    /** The car mode of each space (docs/CAR.md § 7.4), off by default: CarSpaces, read by Android Auto (CAR-5). */
     @PluginMethod
     fun setCarMode(call: PluginCall) {
         val space = call.getString("space") ?: return call.reject("space is required", "BadConfig")
         val on = call.getBoolean("on") ?: false
         if (on && kept(space) == null) return call.reject("nothing kept of this space", "NoSpace")
-        carPrefs().edit()
-            .putBoolean("on:$space", on)
-            .putString("name:$space", call.getString("name") ?: "")
-            .putString("version", call.getString("version") ?: "")
-            .apply()
+        CarSpaces.set(context, space, on, call.getString("name") ?: "", call.getString("version"))
         call.resolve()
     }
 
     @PluginMethod
     fun carMode(call: PluginCall) {
         val space = call.getString("space") ?: return call.reject("space is required", "BadConfig")
-        val out = JSObject()
-        out.put("on", carPrefs().getBoolean("on:$space", false))
-        call.resolve(out)
+        call.resolve(JSObject().put("on", CarSpaces.isOn(context, space)))
     }
 
     @PluginMethod
@@ -519,7 +439,8 @@ class EscouadeMobilePlugin : Plugin() {
 
     override fun handleOnDestroy() {
         activity?.runOnUiThread { endRecognizer() }
-        ways.keys.toList().forEach(::stop)
+        // The app lets its ways go; the car keeps those it holds (CAR-5).
+        SpaceWays.releaseAll(SpaceWays.Holder.APP)
         super.handleOnDestroy()
     }
 }

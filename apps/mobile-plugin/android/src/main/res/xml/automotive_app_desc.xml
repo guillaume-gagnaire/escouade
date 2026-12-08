@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- CAR-5 (ESC-727): an app of the Car App Library (templates), docs/CAR.md § 8.4. -->
+<automotiveApp>
+    <uses name="template" />
+</automotiveApp>

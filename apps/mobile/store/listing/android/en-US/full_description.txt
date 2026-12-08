@@ -15,6 +15,14 @@ TALK TO YOUR AGENTS
 • Read their conversation, look at a project’s Kanban, approve a ticket in “To review” or send it back.
 • Create an agent, a dictated ticket, or a project on a server.
 
+IN THE CAR, BY VOICE (ANDROID AUTO, CLOSED TESTING)
+• On the car's screen, your agents are your contacts: the Overseer first, then your squad leads, then the ones waiting for you, at work or at rest. Tap one to call it.
+• You talk, it answers aloud, with the voice you chose in Escouade. Android Auto shows its call screen; hang up from the wheel, the screen or the phone. One call at a time.
+• If Escouade's voice stops answering, the phone says so in the call, then hangs up.
+• Voice only: no messaging, no text read by the system's assistant.
+• Nothing that acts without you: allowing a command, approving a plan, merging a ticket or starting an agent is never done from the car.
+• Car mode is off by default, turned on per workspace.
+
 DIRECT, WITH NO CLOUD IN BETWEEN
 • The phone pairs with your computer or server through a QR code, then talks to it directly through an encrypted WireGuard tunnel.
 • No Escouade account, no ads, no usage statistics.

@@ -6,6 +6,8 @@ To write an entry: one or two short sentences, for a human reader. What they can
 
 ## [Unreleased]
 
+- Escouade in the car, on Android: under Android Auto, the car's screen lists your agents as contacts, in your spaces with car mode on: the Overseer, the squad leads, then those waiting for you, at work or at rest. Tap one to call it: a real call, hung up from the car or the phone, one at a time. It ships on the Play Store's closed testing track, until Google opens calling to everyone.
+
 ## [2.3.0-beta.13] — 2026-12-08
 
 - Grok Build: moving a running agent from Bypass or Accept edits to Ask now starts it again at once without the rights of its former mode, on the same conversation; before, it went on asking nothing until its next start.

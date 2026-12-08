@@ -4,8 +4,17 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- The live dictation (M9, MO-11): the system's recognizer hears the microphone, asked the first time. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!--
+      Escouade in the car under Android Auto (CAR-5, docs/CAR.md § 2 and 8.3), by the call alone: Core-Telecom (the app's
+      own calls, their foreground service and their CallStyle notification). The category of the call alone: no
+      messaging (androidx.car.app.category.MESSAGING), no MessagingStyle for the car, no CarAudioRecord.
+    -->
+    <uses-permission android:name="android.permission.MANAGE_OWN_CALLS" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_PHONE_CALL" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- The system's dictation (M9: its recognition service for MO-11, its sheet for MO-5) and the apps that open a file
-         of a request (MO-5), visible from Android 11. -->
+         of a request (MO-5), visible from Android 11. The text-to-speech engine says the car's service phrases. -->
     <queries>
         <intent>
             <action android:name="android.speech.RecognitionService" />
@@ -17,5 +26,42 @@
             <action android:name="android.intent.action.VIEW" />
             <data android:mimeType="*/*" />
         </intent>
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
     </queries>
+
+    <application>
+        <meta-data
+            android:name="com.google.android.gms.car.application"
+            android:resource="@xml/automotive_app_desc" />
+        <!-- The Car App Library's level: 1 is enough for a list (ListTemplate, Row). -->
+        <meta-data
+            android:name="androidx.car.app.minCarApiLevel"
+            android:value="1" />
+
+        <service
+            android:name="dev.escouade.mobile.plugin.car.EscouadeCarAppService"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="androidx.car.app.CarAppService" />
+                <category android:name="androidx.car.app.category.CALLING" />
+            </intent-filter>
+        </service>
+
+        <service
+            android:name="dev.escouade.mobile.plugin.car.CarCallService"
+            android:exported="false"
+            android:foregroundServiceType="phoneCall" />
+
+        <receiver
+            android:name="dev.escouade.mobile.plugin.car.HangUpReceiver"
+            android:exported="false" />
+
+        <!-- Telecom at all times: the app registers with it at every start of its process. -->
+        <provider
+            android:name="dev.escouade.mobile.plugin.car.CarStartup"
+            android:authorities="${applicationId}.escouade-car"
+            android:exported="false" />
+    </application>
 </manifest>

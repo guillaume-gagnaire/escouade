@@ -15,6 +15,14 @@ PARLER À TES AGENTS
 • Lis leur conversation, regarde le Kanban d’un projet, valide un ticket « À tester » ou renvoie-le.
 • Crée un agent, un ticket dicté, ou un projet sur un serveur.
 
+EN VOITURE, À LA VOIX (ANDROID AUTO, EN TEST FERMÉ)
+• Sur l'écran de la voiture, tes agents sont tes contacts : l'Overseer en tête, puis tes chefs d'escouade, puis ceux qui t'attendent, qui travaillent ou sont au repos. Touche-en un, tu l'appelles.
+• Tu lui parles, il te répond à voix haute, avec la voix que tu as choisie dans Escouade. Android Auto montre son écran d'appel ; tu raccroches depuis le volant, l'écran ou le téléphone. Un appel à la fois.
+• Si la voix d'Escouade ne répond plus, le téléphone le dit dans l'appel, puis raccroche.
+• Tout en vocal : aucune messagerie, aucun texte lu par l'assistant du système.
+• Rien qui fasse agir sans toi : autoriser une commande, approuver un plan, valider un ticket ou lancer un agent ne se fait jamais depuis la voiture.
+• Le mode voiture est éteint par défaut, à allumer par espace.
+
 DIRECT, SANS CLOUD ENTRE VOUS
 • Le téléphone s’appaire à ton poste ou à ton serveur par un QR code, puis lui parle par un tunnel WireGuard chiffré, directement.
 • Aucun compte Escouade, aucune publicité, aucune statistique d’usage.

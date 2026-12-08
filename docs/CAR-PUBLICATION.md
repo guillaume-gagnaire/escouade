@@ -113,12 +113,13 @@ EN VOITURE, À LA VOIX (CARPLAY)
 • Le mode voiture est éteint par défaut, à allumer par espace.
 ```
 
-**Android, `full_description.txt`** (même place) :
+**Android, `full_description.txt`** (même place ; **placé par CAR-5 le 2026-12-08**, ajusté à ce qu'il a construit) :
 
 ```text
-EN VOITURE, À LA VOIX (ANDROID AUTO)
-• En test fermé, si Google admet l'appel d'un agent : sur l'écran de la voiture, tes agents qui tournent sont tes contacts. Touche-en un, tu l'appelles.
-• Tu lui parles, il te répond à voix haute, avec la voix que tu as choisie dans Escouade. Android Auto montre son écran d'appel ; tu raccroches depuis le volant ou l'écran.
+EN VOITURE, À LA VOIX (ANDROID AUTO, EN TEST FERMÉ)
+• Sur l'écran de la voiture, tes agents sont tes contacts : l'Overseer en tête, puis tes chefs d'escouade, puis ceux qui t'attendent, qui travaillent ou sont au repos. Touche-en un, tu l'appelles.
+• Tu lui parles, il te répond à voix haute, avec la voix que tu as choisie dans Escouade. Android Auto montre son écran d'appel ; tu raccroches depuis le volant, l'écran ou le téléphone. Un appel à la fois.
+• Si la voix d'Escouade ne répond plus, le téléphone le dit dans l'appel, puis raccroche.
 • Tout en vocal : aucune messagerie, aucun texte lu par l'assistant du système.
 • Rien qui fasse agir sans toi : autoriser une commande, approuver un plan, valider un ticket ou lancer un agent ne se fait jamais depuis la voiture.
 • Le mode voiture est éteint par défaut, à allumer par espace.
@@ -140,13 +141,14 @@ IN THE CAR, BY VOICE (CARPLAY)
 • Car mode is off by default, turned on per workspace.
 ```
 
-**Android, `full_description.txt`**:
+**Android, `full_description.txt`** (placed by CAR-5 on 2026-12-08):
 
 ```text
-IN THE CAR, BY VOICE (ANDROID AUTO)
-• In closed testing, if Google allows calling an agent: on the car's screen, your running agents are your contacts. Tap one to call it.
-• You talk, it answers aloud, with the voice you chose in Escouade. Android Auto shows its call screen; hang up from the wheel or the screen.
-• Voice only: no messaging, no text read by the system assistant.
+IN THE CAR, BY VOICE (ANDROID AUTO, CLOSED TESTING)
+• On the car's screen, your agents are your contacts: the Overseer first, then your squad leads, then the ones waiting for you, at work or at rest. Tap one to call it.
+• You talk, it answers aloud, with the voice you chose in Escouade. Android Auto shows its call screen; hang up from the wheel, the screen or the phone. One call at a time.
+• If Escouade's voice stops answering, the phone says so in the call, then hangs up.
+• Voice only: no messaging, no text read by the system's assistant.
 • Nothing that acts without you: allowing a command, approving a plan, merging a ticket or starting an agent is never done from the car.
 • Car mode is off by default, turned on per workspace.
 ```
@@ -219,7 +221,7 @@ session only during a conversation.
 
 ### 5.2 Revue de Google Play
 
-À coller dans _Accès aux apps_ (App access) de la Play Console, avec le serveur de démonstration de MO-8, seulement si CAR-5 a établi l'appel. Le relecteur essaie au **Desktop Head Unit**.
+À coller dans _Accès aux apps_ (App access) de la Play Console, avec le serveur de démonstration de MO-8. L'appel est établi au DHU (CAR-5, 2026-12-08). Le relecteur essaie au **Desktop Head Unit**.
 
 ```text
 Android Auto (calling app, androidx.car.app.category.CALLING):
@@ -229,7 +231,8 @@ turn on "Car mode" for that workspace ("+" at the top right, the workspace under
 "Car mode" switch, then "Turn on"), then run the Desktop Head Unit
 (https://developer.android.com/training/cars/testing/dhu) with the phone connected. The running
 demo agents are listed as contacts; tap one to call it. Android Auto shows its call screen; speak,
-and the agent answers aloud. Hang up from the DHU.
+and the agent answers aloud. Hang up from the DHU or from the phone's call notification. One call
+at a time: calling another agent ends the first call.
 
 Demo access: there is no Escouade account. Demo server: [address, pairing code and validity, filled
 in at submission]. The agents are simulated.
@@ -252,6 +255,6 @@ Jamais faits par un agent ; chacun est déposé **une fois** dans « À toi » p
 | Geste                                                                                                                                  | Débloque                                                                                     | Quand                                                         |
 | -------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
 | 1. **Demander l'autorisation CarPlay** à Apple (§ 1), par son compte de développeur                                                    | L'essai de CAR-4 (ESC-726) au simulateur avec le profil et en voiture ; TestFlight de CarPlay | **Maintenant** : c'est le plus long délai                     |
-| 2. **Le facteur de forme Android Auto** dans la Play Console, sur le test fermé ; s'il le veut, le formulaire d'accès anticipé (§ 2) | Android Auto sur le test fermé ; plus tard la production                                    | Seulement si CAR-5 (ESC-727) a établi l'appel ; le formulaire peut partir avant |
+| 2. **Le facteur de forme Android Auto** dans la Play Console, sur le test fermé ; s'il le veut, le formulaire d'accès anticipé (§ 2) | Android Auto sur le test fermé ; plus tard la production                                    | Prêt : CAR-5 (ESC-727) a établi l'appel au DHU le 2026-12-08 ; le formulaire peut partir |
 | 3. **Sur un serveur, la clé d'une voix en ligne**, s'il en veut une                                                                   | La voix réglée (pas seulement Whisper et la voix locale) en voiture sur un serveur, CAR-3 (ESC-725) | Après CAR-3                                                   |
 | 4. **L'essai en voiture**, sous CarPlay (TestFlight) et sous Android Auto (test fermé) : la latence sur 4G, une zone sans couverture, l'écho et l'interruption, le bouton du volant | La sortie du mode voiture                                                                    | Après CAR-4 et l'autorisation ; après CAR-5                   |

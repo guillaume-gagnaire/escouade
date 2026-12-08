@@ -151,6 +151,8 @@ pub enum CarAgentState {
     Waiting,
     /// It works.
     Working,
+    /// At rest, there to be called: the Overseer, a squad lead, an agent whose turn ended within the hour.
+    Ready,
 }
 
 /// A line of the car's list (`car_agents`), as the native side draws it.
@@ -165,6 +167,8 @@ pub struct CarAgent {
     pub state: CarAgentState,
     /// For a space's line, how many agents it has.
     pub count: Option<u32>,
+    /// The squad lead of its project: listed right after the Overseer, at rest too.
+    pub chef: bool,
 }
 
 /// How long a call and a voice flow wait (the defaults; the tests take shorter ones).
@@ -338,9 +342,12 @@ pub(crate) fn parse_agents(value: &Value) -> Vec<CarAgent> {
         .iter()
         .filter_map(|line| {
             let text = |k: &str| line.get(k).and_then(Value::as_str).map(str::to_string);
+            let flag = |k: &str| line.get(k).and_then(Value::as_bool).unwrap_or(false);
+            // The core says `overseer: true`; `kind` names the line too.
             let kind = match line.get("kind").and_then(Value::as_str) {
                 Some("overseer") => CarAgentKind::Overseer,
                 Some("space") => CarAgentKind::Space,
+                Some("agent") | None if flag("overseer") => CarAgentKind::Overseer,
                 Some("agent") | None => CarAgentKind::Agent,
                 Some(_) => return None,
             };
@@ -356,12 +363,14 @@ pub(crate) fn parse_agents(value: &Value) -> Vec<CarAgent> {
                 project: text("project"),
                 state: match line.get("state").and_then(Value::as_str) {
                     Some("waiting") => CarAgentState::Waiting,
+                    Some("ready") => CarAgentState::Ready,
                     _ => CarAgentState::Working,
                 },
                 count: line
                     .get("count")
                     .and_then(Value::as_u64)
                     .and_then(|n| u32::try_from(n).ok()),
+                chef: kind == CarAgentKind::Agent && flag("chef"),
             })
         })
         .take(MAX_AGENTS)
@@ -419,6 +428,7 @@ mod tests {
                 project: Some("Atlas".into()),
                 state: CarAgentState::Waiting,
                 count: None,
+                chef: false,
             }
         );
         assert_eq!(lines[2].state, CarAgentState::Working);
@@ -432,6 +442,19 @@ mod tests {
             .collect();
         assert_eq!(parse_agents(&Value::Array(many)).len(), MAX_AGENTS);
         assert!(parse_agents(&json!(null)).is_empty());
+        // The core's own lines: `overseer` and `chef` flags, and the state at rest.
+        let core = parse_agents(
+            &json!({ "countsOnly": false, "waiting": 0, "working": 0, "agents": [
+                { "id": "ov", "name": "Overseer", "overseer": true, "chef": false, "state": "ready" },
+                { "id": "c1", "name": "chef", "project": "Escouade", "overseer": false, "chef": true, "state": "ready" },
+                { "id": "a5", "name": "fini", "project": "Escouade", "overseer": false, "chef": false, "state": "ready" },
+            ]}),
+        );
+        assert_eq!(core[0].kind, CarAgentKind::Overseer);
+        assert_eq!(core[0].state, CarAgentState::Ready);
+        assert!(!core[0].chef);
+        assert_eq!((core[1].kind, core[1].chef), (CarAgentKind::Agent, true));
+        assert_eq!((core[2].state, core[2].chef), (CarAgentState::Ready, false));
     }
 
     #[test]

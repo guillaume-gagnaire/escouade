@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- CAR-5 (ESC-727): the trial call of the Desktop Head Unit, in the debug build alone. -->
+<resources>
+    <string name="escouade_car_trial">Trial call</string>
+    <string name="escouade_car_trial_detail">The app speaks, then plays back what you say</string>
+    <string name="escouade_car_trial_sentence">This is Escouade. Speak after this sentence: I will play back what the car heard.</string>
+</resources>

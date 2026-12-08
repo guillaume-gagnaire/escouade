@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- CAR-5 (ESC-727): the words of Escouade in the car under Android Auto (the same as CarPlay's, CarWords.swift). -->
+<resources>
+    <string name="escouade_car_title">Escouade</string>
+    <string name="escouade_car_empty">No agent is running</string>
+    <string name="escouade_car_no_space">Turn on the car mode of a space in the app on your phone</string>
+    <string name="escouade_car_waiting">waits for you</string>
+    <string name="escouade_car_working">working</string>
+    <string name="escouade_car_ready">ready</string>
+    <string name="escouade_car_detail">%1$s · %2$s</string>
+    <plurals name="escouade_car_agents">
+        <item quantity="one">%d agent</item>
+        <item quantity="other">%d agents</item>
+    </plurals>
+    <string name="escouade_car_channel">Calls in the car</string>
+    <string name="escouade_car_voice_gone">Escouade’s voice no longer answers. Call again later.</string>
+    <string name="escouade_car_unreachable">No network: Escouade cannot be reached. Call again later.</string>
+</resources>

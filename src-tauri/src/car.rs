@@ -365,7 +365,7 @@ pub enum CarState {
     Waiting,
     /// It works.
     Working,
-    /// The Overseer at rest: it is there to be called.
+    /// At rest, there to be called (its turn ended, it was stopped or it failed): a contact does not leave the list.
     Ready,
 }
 
@@ -379,6 +379,8 @@ pub struct CarAgent {
     pub project: Option<String>,
     pub state: CarState,
     pub overseer: bool,
+    /// The squad lead of its project (`Project.chef`): always listed, right after the Overseer.
+    pub chef: bool,
 }
 
 /// The car's list (`car_agents`).
@@ -415,9 +417,11 @@ impl Core {
         None
     }
 
-    /// The car's list (§ 5.1): the Overseer first when it is on, then the agents that wait for the user, then those at
-    /// work, the latest first in each; neither the finished nor the stopped, nor an agent of a ticket to test or done,
-    /// nor one of a private project; `MAX_LINES`.
+    /// The car's list (§ 5.1), as a list of contacts (the user's rule, 2026-12-08): the Overseer first when it is on;
+    /// then the squad lead of each project (`Project.chef`); then every other agent that is not archived, whatever its
+    /// state or its ticket's column: those that wait for the user, then those at work, then those at rest, the latest
+    /// first in each. Never an agent of a private project; `MAX_LINES`, the most useful first. The numbers (`waiting`,
+    /// `working`) count, as before, the agents that wait and work, but those of a ticket to test or done.
     pub fn car_agents(&self) -> Result<CarAgents> {
         if let Some(why) = self.car_refusal(false) {
             bail!(why);
@@ -429,6 +433,13 @@ impl Core {
             .iter()
             .map(|p| (p.id.clone(), (p.name.clone(), p.private)))
             .collect();
+        let chefs: std::collections::HashSet<String> = self
+            .projects
+            .read()
+            .iter()
+            .filter(|p| !p.private)
+            .filter_map(|p| p.chef.clone())
+            .collect();
         let to_test: std::collections::HashSet<String> = self
             .tickets
             .read()
@@ -436,8 +447,15 @@ impl Core {
             .filter(|t| matches!(t.column, Column::Review | Column::Pr | Column::Done))
             .filter_map(|t| t.agent_id.clone())
             .collect();
+        let state_of = |status: AgentStatus| match status {
+            AgentStatus::Waiting => CarState::Waiting,
+            AgentStatus::Running => CarState::Working,
+            _ => CarState::Ready,
+        };
         let mut overseer = None;
+        let mut leads = Vec::new();
         let mut agents = Vec::new();
+        let (mut waiting, mut working) = (0, 0);
         for a in self.agent_views() {
             if a.meta.archived {
                 continue;
@@ -446,36 +464,36 @@ impl Core {
                 overseer = Some(a);
                 continue;
             }
-            if !a.meta.status.is_active() || to_test.contains(&a.meta.id) {
-                continue;
-            }
             let Some((project, private)) = projects.get(&a.meta.project_id) else {
                 continue;
             };
             if *private {
                 continue;
             }
+            let status = a.meta.status;
+            // The numbers: the agents that wait and those at work, as before the contacts at rest.
+            if status.is_active() && !to_test.contains(&a.meta.id) {
+                if status == AgentStatus::Waiting {
+                    waiting += 1;
+                } else {
+                    working += 1;
+                }
+            }
+            let chef = chefs.contains(&a.meta.id);
             let line = CarAgent {
                 id: a.meta.id,
                 name: a.meta.name,
                 project: Some(project.clone()),
-                state: if a.meta.status == AgentStatus::Waiting {
-                    CarState::Waiting
-                } else {
-                    CarState::Working
-                },
+                state: state_of(status),
                 overseer: false,
+                chef,
             };
-            agents.push((a.meta.last_activity, line));
+            if chef {
+                leads.push((a.meta.last_activity, line));
+            } else {
+                agents.push((a.meta.last_activity, line));
+            }
         }
-        // Those that wait first, then those at work; the latest first in each.
-        agents.sort_by_key(|(at, a)| (a.state != CarState::Waiting, -*at));
-        let agents: Vec<CarAgent> = agents.into_iter().map(|(_, a)| a).collect();
-        let waiting = agents
-            .iter()
-            .filter(|a| a.state == CarState::Waiting)
-            .count();
-        let working = agents.len() - waiting;
         if counts_only {
             return Ok(CarAgents {
                 counts_only,
@@ -484,21 +502,27 @@ impl Core {
                 agents: Vec::new(),
             });
         }
+        // Those that wait first, then those at work, then those at rest; the latest first in each.
+        let rank = |s: CarState| match s {
+            CarState::Waiting => 0,
+            CarState::Working => 1,
+            CarState::Ready => 2,
+        };
+        leads.sort_by_key(|(at, _)| -*at);
+        agents.sort_by_key(|(at, a)| (rank(a.state), -*at));
         let mut lines = Vec::new();
         if let Some(o) = overseer.filter(|_| self.overseer_wanted()) {
             lines.push(CarAgent {
                 id: o.meta.id,
                 name: crate::overseer::NAME.to_string(),
                 project: None,
-                state: match o.meta.status {
-                    AgentStatus::Waiting => CarState::Waiting,
-                    AgentStatus::Running => CarState::Working,
-                    _ => CarState::Ready,
-                },
+                state: state_of(o.meta.status),
                 overseer: true,
+                chef: false,
             });
         }
-        lines.extend(agents);
+        lines.extend(leads.into_iter().map(|(_, a)| a));
+        lines.extend(agents.into_iter().map(|(_, a)| a));
         lines.truncate(MAX_LINES);
         Ok(CarAgents {
             counts_only,

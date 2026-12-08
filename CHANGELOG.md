@@ -6,6 +6,8 @@ Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. 
 
 ## [Non publié]
 
+- Escouade en voiture, sur Android : sous Android Auto, l'écran de la voiture liste tes agents comme des contacts, dans tes espaces en mode voiture : l'Overseer, les chefs d'escouade, puis ceux qui t'attendent, qui travaillent ou sont au repos. Touche-en un pour l'appeler : un vrai appel, raccroché depuis la voiture ou le téléphone, et un seul à la fois. Il se publie sur le test fermé du Play Store, en attendant que Google ouvre l'appel à tous.
+
 ## [2.3.0-beta.13] — 2026-12-08
 
 - Grok Build : passer un agent qui tourne de Bypass ou d’Édits auto à Demander le relance aussitôt sans les droits de son ancien mode, sur la même conversation ; avant, il continuait sans rien demander jusqu’à son prochain démarrage.

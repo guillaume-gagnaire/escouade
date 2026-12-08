@@ -290,7 +290,7 @@ jobs:
       - name: cargo deny
         run: cargo deny --locked --all-features check
 
-      - name: Android libraries, Kotlin bindings and the plugin's AAR (unsigned)
+      - name: Android libraries, Kotlin bindings, the plugin's AAR (unsigned) and its Robolectric tests
         working-directory: .
         run: bash scripts/mobile-android.sh --aar
 

@@ -1,7 +1,7 @@
 /**
  * The car mode of a space (ESC-80, docs/CAR.md § 7.4 and § 4.4): off by default, turned on space by space from the
  * phone. The native side keeps it (`setCarMode` of the plugin: the iPhone's `UserDefaults`, Android's
- * `SharedPreferences`), and the CarPlay scene shows only the spaces whose car mode is on.
+ * `SharedPreferences`), and the CarPlay scene and Android Auto (CAR-5) show only the spaces whose car mode is on.
  *
  * - **Turning it on** asks first: what it implies is said in plain words (the names and the answers said aloud, heard
  *   by the passengers; the voice from the phone to the core, then to the voice service set if it is online; nothing
