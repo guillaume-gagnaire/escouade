@@ -5,7 +5,7 @@
 // as subtitles; speaking (Space, or the voice over it) or typing interrupts it. Between two, the microphone hears
 // nothing. Cut, with the dictation, by this device's policy (TS-12).
 
-import { turnOver, turnsIn } from './conversation';
+import { lastTurn, turnOver } from './conversation';
 import { conversationOf } from './conversations.svelte';
 import { HOLD_MS } from './dictation';
 import { t } from './i18n';
@@ -66,8 +66,11 @@ class OverseerVoice {
   private agentId: string | null = null;
   /** The reading under way (its number, -1 while not known yet). */
   private reading: number | null = null;
-  /** Its conversation's turns when the sentence was sent: one more is its answer. */
-  private turns: number | null = null;
+  /**
+   * The last turn of its conversation when the sentence was sent (`lastTurn`): the next one is its answer. Undefined while
+   * no answer is awaited.
+   */
+  private turns: string | null | undefined = undefined;
   /** Let go while it was still starting: it sends as soon as it listens. */
   private letGo = false;
   /** When the press that started it began: a short click starts, the next one sends; a press held sends when let go. */
@@ -91,7 +94,7 @@ class OverseerVoice {
       // Speaking over its answer interrupts it; the microphone listens.
       if (this.phase === 'speaking') this.hush();
       this.phase = 'talking';
-      this.turns = null;
+      this.turns = undefined;
       await api.conversationListen(this.session);
       return;
     }
@@ -244,13 +247,13 @@ class OverseerVoice {
       return;
     }
     this.heard = { text, live: false };
-    this.turns = turnsIn(conversationOf(agentId).items);
+    this.turns = lastTurn(conversationOf(agentId).items);
     this.phase = 'waiting';
     try {
       await api.conversationSend(agentId, text);
       this.heard = null;
     } catch (e) {
-      this.turns = null;
+      this.turns = undefined;
       this.heard = null;
       this.phase = 'idle';
       app.toast(String(e), 'error');
@@ -259,10 +262,10 @@ class OverseerVoice {
 
   /** Its conversation as it changes (the screen's effect): the end of its turn has its answer read aloud. */
   observe(items: ConvItem[]) {
-    if (this.phase !== 'waiting' || this.turns === null || this.session === null) return;
+    if (this.phase !== 'waiting' || this.turns === undefined || this.session === null) return;
     const over = turnOver(items, this.turns);
     if (!over) return;
-    this.turns = null;
+    this.turns = undefined;
     const last = [...items].reverse().find((i) => i.kind === 'text' && !i.parent && i.text.trim());
     const text = readable(over.spoken ?? (last?.kind === 'text' ? last.text : ''));
     if (!text) {
@@ -288,7 +291,7 @@ class OverseerVoice {
     this.session = null;
     this.agentId = null;
     this.reading = null;
-    this.turns = null;
+    this.turns = undefined;
     this.letGo = false;
     this.pressedAt = null;
     this.offer = null;

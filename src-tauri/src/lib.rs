@@ -74,8 +74,8 @@ mod compat22_tests;
 mod conv;
 mod convpage;
 mod convsearch;
-mod copies;
 mod convwindow;
+mod copies;
 #[cfg(test)]
 mod copilot_tests;
 #[cfg(test)]
@@ -283,11 +283,11 @@ mod save_tests;
 mod sshkeys;
 #[cfg(test)]
 mod sshkeys_tests;
+#[cfg(feature = "desktop")]
+mod webkitgl;
 pub mod webpush;
 #[cfg(test)]
 mod webpush_tests;
-#[cfg(feature = "desktop")]
-mod webkitgl;
 // What an agent is getting through, and the plan files it follows: the crate `escouade-plan`.
 use escouade_plan::{canvas, plan, planfiles};
 // The data and what it names, the processes and WSL: the crate `escouade-model` (`model` and `paths` re-export theirs).
