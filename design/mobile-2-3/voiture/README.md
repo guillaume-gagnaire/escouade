@@ -11,4 +11,4 @@ Le mode voiture (`docs/CAR.md` § 7.4) est éteint par défaut et s'allume espac
 - **B · L'écran de l'espace** (recommandée) : la ligne d'un espace ouvre son écran, avec « Mode voiture » et « Retirer cet espace ». À l'allumage, une feuille dit ce que ça implique.
 - **C · La feuille de la puce** : toucher la puce de l'espace déjà choisi ouvre sa feuille. À l'allumage, la feuille passe à « Avant d'allumer ».
 
-Le choix a été déposé dans « À toi » (demande a-101) le 2026-12-06.
+Le choix a été déposé dans « À toi » (demande a-101) le 2026-12-06 ; **l'utilisateur a choisi B**, construite par ESC-80 (`docs/MOBILE.md` § 3.16).
