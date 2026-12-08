@@ -1,10 +1,12 @@
 <script lang="ts">
   // The phone's shell, direction B « le fil » (MO-1, docs/MOBILE.md § 6 and design/mobile-2-3/): the header (the tab's
   // title and the « + »), the chips of the spaces (on the Kanban, its project and its columns: MO-7), the band of a
-  // space that is cut, the tab's content, and the three tabs at the bottom; the sheet of the « + » (or of the Kanban's
-  // projects) above. An agent's conversation and the sheets of MO-5 (a render in the viewer, a PDF, a file, a command
-  // read in full screen) above the tabs; the screens of the « + », a project on a server and an agent (MO-10), « Nouveau ticket » (MO-11); a space's screen, its car mode (ESC-80). With no space paired, « Escouade sur ce téléphone » and its pairing (MO-4); a
-  // space that revoked this phone, its own screen above all.
+  // space that is cut, the tab's content, and the four tabs at the bottom; the sheet of the « + » (or of the Kanban's
+  // projects) above. « Réglages » (ESC-835) has neither « + » nor chips: its spaces say their state themselves. An
+  // agent's conversation and the sheets of MO-5 (a render in the viewer, a PDF, a file, a command read in full screen)
+  // above the tabs; the screens of the « + », a project on a server and an agent (MO-10), « Nouveau ticket » (MO-11); a
+  // space's screen from « Réglages », its car mode (ESC-80). With no space paired, « Escouade sur ce téléphone » and its
+  // pairing (MO-4); a space that revoked this phone, its own screen above all.
   import Icon from '$shared/components/Icon.svelte';
   import IconSprite from '$shared/components/IconSprite.svelte';
   import { t } from '$shared/lib/i18n';
@@ -23,6 +25,7 @@
   import SpaceBands from './components/SpaceBands.svelte';
   import SpaceScreen from './components/SpaceScreen.svelte';
   import SpaceChips from './components/SpaceChips.svelte';
+  import SettingsTab from './components/SettingsTab.svelte';
   import Pairing from './components/Pairing.svelte';
   import PdfSheet from './components/PdfSheet.svelte';
   import Revoked from './components/Revoked.svelte';
@@ -42,6 +45,7 @@
   // The PWA (ESC-5): its one server; a revocation brings its own pairing back, never the app's screen of a space.
   const revoked = $derived(pwa ? null : (revokedSpaces(phone.spaces)[0] ?? null));
   const pwaPairing = $derived(pwa && pwaClient.screen !== 'app');
+  const settings = $derived(nav.tab === 'settings');
 
   // The clones this phone started, read again while they run (MO-10).
   $effect(() => watchClones());
@@ -67,20 +71,29 @@
     <header class="head">
       <div class="r">
         <h1>{t(`mobile.tabs.${nav.tab}`)}</h1>
-        <button type="button" class="plus" aria-label={t('mobile.create.label')} aria-haspopup="dialog" onclick={() => openSheet('create')}>
-          <Icon name="plus" size={22} />
-        </button>
+        {#if !settings}
+          <button
+            type="button"
+            class="plus"
+            aria-label={t('mobile.create.label')}
+            aria-haspopup="dialog"
+            onclick={() => openSheet('create')}
+          >
+            <Icon name="plus" size={22} />
+          </button>
+        {/if}
       </div>
-      {#if nav.tab !== 'kanban'}<SpaceChips />{:else}<KanbanHead />{/if}
+      {#if nav.tab === 'kanban'}<KanbanHead />{:else if !settings}<SpaceChips />{/if}
     </header>
     <div class="body" id="panel" role="tabpanel" aria-labelledby="tab-{nav.tab}" bind:this={body}>
       {#if pwa}<PwaBands />{/if}
-      <SpaceBands />
-      <ClonedBand />
+      {#if !settings}<SpaceBands /><ClonedBand />{/if}
       {#if nav.tab === 'inbox'}
         <InboxTab />
       {:else if nav.tab === 'agents'}
         <AgentsTab />
+      {:else if settings}
+        <SettingsTab />
       {:else}
         <KanbanTab />
       {/if}
@@ -144,6 +157,10 @@
     background: transparent;
     color: var(--soft);
     cursor: pointer;
+  }
+  .plus:focus-visible {
+    outline: 2px solid var(--p-ink);
+    outline-offset: -2px;
   }
   .plus:active {
     background: var(--hover);

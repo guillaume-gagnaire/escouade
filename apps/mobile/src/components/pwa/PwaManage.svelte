@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The PWA's server in the sheet of the « + » (ESC-5), in place of the app's spaces: its name, « Oublier ce serveur »
+  // The PWA's server in « Réglages » (ESC-5, ESC-835), in place of the app's spaces: its name, « Oublier ce serveur »
   // after a confirmation; its notifications by Web Push (ESC-6); « Installer l'app » (or iOS's note) and what stays with the app of the stores.
   import Icon from '$shared/components/Icon.svelte';
   import { t } from '$shared/lib/i18n';
@@ -24,7 +24,7 @@
   }
 </script>
 
-<h3 class="sub">{t('mobile.manage.title')}</h3>
+<h2 class="sub">{t('mobile.settings.server')}</h2>
 <ul class="spaces">
   {#each phone.spaces as s (s.id)}
     <li class="space">
@@ -47,7 +47,7 @@
 
 <style>
   .sub {
-    margin: 14px 0 4px;
+    margin: 6px 4px 4px;
     font-size: var(--small);
     font-weight: 650;
     color: var(--muted);

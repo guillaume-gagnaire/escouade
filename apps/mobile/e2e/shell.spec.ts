@@ -1,5 +1,5 @@
 // The phone's shell, direction B (MO-1, docs/MOBILE.md), at 360 × 780 and 430 × 932, against an `escouade-server` of
-// the test's: one connection per space, the three tabs, the chips, the « + » and its sheet, the system's back, the
+// the test's: one connection per space, the four tabs, the chips, the « + » and its sheet, the system's back, the
 // safe areas, the system's theme followed (light and dark), French and English, the sizes of what a finger touches.
 
 import { expect, test as base } from '@playwright/test';
@@ -184,6 +184,7 @@ test('the phone’s sizes: what a finger touches is 44 px under iOS, 48 under An
     tab(page, /^À toi/),
     tab(page, 'Agents'),
     tab(page, 'Kanban'),
+    tab(page, 'Réglages'),
   ]) {
     const box = (await control.boundingBox())!;
     expect(box.height, (await control.getAttribute('aria-label')) ?? '').toBeGreaterThanOrEqual(target);
@@ -213,6 +214,10 @@ test.describe('in English', () => {
     await expect(page.getByRole('heading', { name: 'No agent' })).toBeVisible();
     await page.getByRole('button', { name: 'Create' }).click();
     await expect(page.getByRole('dialog', { name: 'Create' }).getByText('New project')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await tab(page, 'Settings').click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
+    await expect(page.getByRole('list', { name: 'Spaces' }).getByRole('button', { name: /^Pair another computer/ })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.lang)).toBe('en');
   });
 });

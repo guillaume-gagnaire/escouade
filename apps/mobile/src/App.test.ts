@@ -1,6 +1,6 @@
 // The phone's shell, direction B (MO-1): its three tabs, the chips of the spaces, the « + » and its sheet, the band of
 // a space that is cut, its empty states, in French and English; and « Escouade sur ce téléphone » with no space.
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { setLang } from '$shared/lib/i18n';
 import App from './App.svelte';
@@ -27,7 +27,7 @@ describe('the phone’s shell', () => {
   });
   afterEach(() => stopSpaces());
 
-  async function withSpaces(glances: Record<string, unknown>[]) {
+  async function withSpaces(glances: Record<string, unknown>[], served?: string[]) {
     startSpaces(
       [
         { id: 'here', name: 'Ce poste', here: true, url: 'ws://127.0.0.1:1/remote', token: 'a' },
@@ -43,7 +43,7 @@ describe('the phone’s shell', () => {
         every: 60_000,
       },
     );
-    sockets.forEach((s) => s.welcome());
+    sockets.forEach((s) => s.welcome(served));
     await tick();
     sockets.forEach((s, i) => s.answerGlances(glance(glances[i])));
     await tick();
@@ -55,7 +55,7 @@ describe('the phone’s shell', () => {
     expect(screen.queryByRole('tablist')).toBeNull();
   });
 
-  it('shows the three tabs, the chips with what waits, and the agents that stopped', async () => {
+  it('shows the four tabs, the chips with what waits, and the agents that stopped', async () => {
     await withSpaces([
       {},
       {
@@ -67,7 +67,7 @@ describe('the phone’s shell', () => {
     ]);
     render(App);
     const tabs = within(screen.getByRole('tablist', { name: 'Les onglets de l’app' })).getAllByRole('tab');
-    expect(tabs.map((t) => t.textContent?.replace(/\d/g, '').trim())).toEqual(['À toi', 'Agents', 'Kanban']);
+    expect(tabs.map((t) => t.textContent?.replace(/\d/g, '').trim())).toEqual(['À toi', 'Agents', 'Kanban', 'Réglages']);
     expect(screen.getByRole('tab', { name: 'À toi, 2 en attente' })).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByRole('radio', { name: 'Partout, 2 en attente' })).toBeChecked();
     expect(screen.getByRole('radio', { name: 'Travail, 2 en attente' })).toBeInTheDocument();
@@ -329,20 +329,62 @@ describe('the phone’s shell', () => {
     expect(screen.queryByRole('tablist')).toBeNull();
   });
 
-  it('lists the spaces of this phone in the « + » sheet, with « Appairer un espace »', async () => {
+  it('the « + » creates and nothing else: the spaces are in « Réglages » (ESC-835)', async () => {
     await withSpaces([{}, {}]);
     render(App);
     await fireEvent.click(screen.getByRole('button', { name: 'Créer' }));
     const sheet = screen.getByRole('dialog', { name: 'Créer' });
-    expect(within(sheet).getByText('Tes espaces')).toBeInTheDocument();
-    expect(within(sheet).getByText('Travail')).toBeInTheDocument();
-    await fireEvent.click(within(sheet).getByRole('button', { name: 'Appairer un espace' }));
+    expect(
+      within(sheet)
+        .getAllByRole('button')
+        .map((b) => b.textContent?.trim()),
+    ).toEqual([
+      'Fermer',
+      expect.stringMatching(/^Nouveau projet/),
+      expect.stringMatching(/^Nouvel agent/),
+      expect.stringMatching(/^Nouveau ticket/),
+    ]);
+    expect(within(sheet).queryByText('Travail')).toBeNull();
+  });
+
+  it('the « + » hides a creation no space serves (ESC-834), instead of failing at the gesture', async () => {
+    await withSpaces([{}, {}], ['space_glance', 'board_glance', 'agent_launch']);
+    render(App);
+    await fireEvent.click(screen.getByRole('button', { name: 'Créer' }));
+    const sheet = screen.getByRole('dialog', { name: 'Créer' });
+    expect(within(sheet).getByRole('button', { name: /^Nouvel agent/ })).toBeInTheDocument();
+    expect(within(sheet).queryByRole('button', { name: /^Nouveau projet/ })).toBeNull();
+    expect(within(sheet).queryByRole('button', { name: /^Nouveau ticket/ })).toBeNull();
+  });
+
+  it('lists the spaces of this phone in « Réglages », each with its state, then « Appairer un autre poste » and the version (ESC-835)', async () => {
+    // The app's version, Vite's (vite.config.ts) in the app.
+    vi.stubGlobal('__ESCOUADE_VERSION__', '2.3.0');
+    await withSpaces([{}, {}]);
+    render(App);
+    await fireEvent.click(screen.getByRole('tab', { name: 'Réglages' }));
+    expect(screen.getByRole('heading', { level: 1, name: 'Réglages' })).toBeInTheDocument();
+    // Neither « + » nor chips here.
+    expect(screen.queryByRole('button', { name: 'Créer' })).toBeNull();
+    expect(screen.queryByRole('radiogroup')).toBeNull();
+    const list = screen.getByRole('list', { name: 'Espaces' });
+    expect(within(list).getByRole('button', { name: /^Ce poste.*Connecté/ })).toBeInTheDocument();
+    expect(within(list).getByRole('button', { name: /^Travail.*Connecté/ })).toBeInTheDocument();
+    expect(screen.getByText('Version')).toBeInTheDocument();
+    expect(screen.getByText('2.3.0')).toBeInTheDocument();
+    vi.unstubAllGlobals();
+    // A space cut: its line says it, and the tab carries a dot and says why.
+    sockets[1].close(1006, 'gone');
+    await waitFor(() => expect(within(list).getByRole('button', { name: /^Travail.*Injoignable/ })).toBeInTheDocument());
+    expect(screen.getByRole('tab', { name: 'Réglages, un espace injoignable' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByTestId('settings-dot')).toBeInTheDocument();
+    await fireEvent.click(within(list).getByRole('button', { name: /Appairer un autre poste/ }));
     expect(screen.getByRole('heading', { name: 'Escouade sur ce téléphone' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Scanner le QR code' })).toBeInTheDocument();
   });
 });
 
-// ESC-80: a space's screen from « Tes espaces » of the « + », its « Mode voiture » (off by default, read from the native
+// ESC-80: a space's screen from « Réglages » (ESC-835), its « Mode voiture » (off by default, read from the native
 // side), the question before it turns on, the native side called with the space's name and the app's version, greyed
 // under the space's policy; nothing of it in a browser.
 describe('a space’s screen and its car mode', () => {
@@ -378,7 +420,7 @@ describe('a space’s screen and its car mode', () => {
     useCarDeps(null);
   });
 
-  async function openTravail(g: Record<string, unknown> = {}) {
+  async function openTravail(g: Record<string, unknown> = {}, served?: string[]) {
     startSpaces([{ id: 'travail', name: 'Travail', here: false, url: 'ws://127.0.0.1:2/remote', token: 'b' }], {
       open: (url) => {
         const s = new FakeSocket(url);
@@ -388,14 +430,13 @@ describe('a space’s screen and its car mode', () => {
       delays: [10_000],
       every: 60_000,
     });
-    sockets[0].welcome();
+    sockets[0].welcome(served);
     await tick();
     sockets[0].answerGlances(glance({ machine: { host: 'escouade.acme.internal', user: 'escouade' }, ...g }));
     await tick();
     render(App);
-    await fireEvent.click(screen.getByRole('button', { name: 'Créer' }));
-    const sheet = screen.getByRole('dialog', { name: 'Créer' });
-    await fireEvent.click(within(sheet).getByRole('button', { name: /Travail/ }));
+    await fireEvent.click(screen.getByRole('tab', { name: 'Réglages' }));
+    await fireEvent.click(within(screen.getByRole('list', { name: 'Espaces' })).getByRole('button', { name: /^Travail/ }));
     return screen.findByRole('dialog', { name: 'Travail' });
   }
 
@@ -432,13 +473,24 @@ describe('a space’s screen and its car mode', () => {
     expect(calls.at(-1)).toEqual({ space: 'travail', on: false, name: 'Travail', version: '2.4.0' });
   });
 
-  it('reads what the native side holds when it opens, and the « + » says which space has it on', async () => {
+  it('reads what the native side holds when it opens, and « Réglages » says which space has it on', async () => {
     on.travail = true;
     const dialog = await openTravail();
     await waitFor(() => expect(within(dialog).getByRole('switch', { name: 'Mode voiture' })).toHaveAttribute('aria-checked', 'true'));
-    await fireEvent.click(within(dialog).getByRole('button', { name: 'Retour' }));
-    const sheet = screen.getByRole('dialog', { name: 'Créer' });
-    expect(within(sheet).getByText('Mode voiture allumé')).toBeInTheDocument();
+    await fireEvent.click(within(dialog).getByRole('button', { name: 'Retour aux réglages' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByRole('tab', { name: 'Réglages' })).toHaveAttribute('aria-selected', 'true');
+    expect(within(screen.getByRole('list', { name: 'Espaces' })).getByRole('button', { name: /^Travail/ })).toHaveTextContent('Voiture');
+  });
+
+  it('is hidden, in « Réglages » as on the space’s screen, on a core that does not serve it (ESC-834)', async () => {
+    on.travail = true;
+    const dialog = await openTravail({}, ['space_glance', 'board_glance']);
+    expect(within(dialog).queryByRole('switch', { name: 'Mode voiture' })).toBeNull();
+    await fireEvent.click(within(dialog).getByRole('button', { name: 'Retour aux réglages' }));
+    const line = within(screen.getByRole('list', { name: 'Espaces' })).getByRole('button', { name: /^Travail/ });
+    expect(line).not.toHaveTextContent('Voiture');
+    expect(screen.getByText('Touche un espace pour le retirer de ce téléphone.')).toBeInTheDocument();
   });
 
   it('is greyed under the space’s policy, and says why', async () => {

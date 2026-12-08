@@ -97,16 +97,16 @@ test('paired by its code, the phone is a phone of the server; revoked from a com
   }
 });
 
-test('« Retirer » a space asks its server to revoke this phone, from its screen (the « + » sheet, then the space)', async ({
+test('« Retirer » a space asks its server to revoke this phone, from its screen (« Réglages », then the space)', async ({
   page,
   space,
 }) => {
   await open(page, 'dark');
   await pairByCode(page, space, 'Pixel retiré');
   await expect(page.getByRole('tablist')).toBeVisible({ timeout: 30_000 });
-  await page.getByRole('button', { name: 'Créer' }).click();
+  await page.getByRole('tablist').getByRole('tab', { name: 'Réglages' }).click();
   await page
-    .getByRole('dialog', { name: 'Créer' })
+    .getByRole('list', { name: 'Espaces' })
     .getByRole('button', { name: /^127\.0\.0\.1/ })
     .click();
   const screen = page.getByRole('dialog', { name: '127.0.0.1' });

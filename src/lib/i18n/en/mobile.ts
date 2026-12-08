@@ -7,6 +7,8 @@ export default defineZone('mobile', {
     inbox: 'Your turn',
     agents: 'Agents',
     kanban: 'Kanban',
+    settings: 'Settings',
+    settingsCut: { one: 'Settings, a space is unreachable', other: 'Settings, {count} spaces unreachable' },
     inboxWaiting: { one: 'Your turn, {count} waiting', other: 'Your turn, {count} waiting' },
   },
   create: {
@@ -185,9 +187,22 @@ export default defineZone('mobile', {
     others: 'Your other spaces stay as they are.',
   },
   // A space's screen, opened from « Your spaces » of the « + » (ESC-80): its settings on this phone.
+  settings: {
+    spaces: 'Spaces',
+    server: 'Server',
+    carOn: 'Car',
+    connecting: 'Connecting…',
+    refused: 'Refused',
+    add: 'Pair another computer',
+    addHint: 'A computer or a server, by its QR code',
+    foot: 'Touch a space for its Car mode, or to remove it from this phone.',
+    footNoCar: 'Touch a space to remove it from this phone.',
+    about: 'About',
+    version: 'Version',
+  },
   space: {
     carOn: 'Car mode on',
-    back: 'Back',
+    back: 'Back to settings',
     connected: 'Connected',
     cut: 'Unreachable',
     carGroup: 'In the car',
@@ -224,8 +239,6 @@ export default defineZone('mobile', {
     turnOn: 'Turn on',
   },
   manage: {
-    title: 'Your spaces',
-    add: 'Pair a space',
     remove: 'Remove',
     removeLabel: 'Remove {name} from this phone',
     confirm: 'Remove {name}? You’ll need to pair it again.',

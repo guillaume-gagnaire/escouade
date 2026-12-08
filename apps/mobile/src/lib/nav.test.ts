@@ -2,7 +2,22 @@
 // « À toi », then out of the app.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { waitFor } from '@testing-library/svelte';
-import { back, closeSheet, followHistory, goTab, nav, openSheet, openTalk, tabOf, talkOf, unfold } from './nav.svelte';
+import {
+  back,
+  closeSheet,
+  closeSpace,
+  followHistory,
+  goTab,
+  nav,
+  openSheet,
+  openSpace,
+  openTalk,
+  spaceScreen,
+  TABS,
+  tabOf,
+  talkOf,
+  unfold,
+} from './nav.svelte';
 
 describe('the system’s back', () => {
   beforeEach(() => {
@@ -25,6 +40,7 @@ describe('the system’s back', () => {
   it('opens the tab the page’s address names, none else', () => {
     expect(tabOf('#kanban')).toBe('kanban');
     expect(tabOf('#agents')).toBe('agents');
+    expect(tabOf('#settings')).toBe('settings');
     expect(tabOf('')).toBeNull();
     expect(tabOf('#reglages')).toBeNull();
   });
@@ -35,6 +51,29 @@ describe('the system’s back', () => {
     expect(talkOf('#agent/p1/a1/x')).toBeNull();
     expect(talkOf('#agent/p1/..%2F')).toBeNull();
     expect(talkOf('#kanban')).toBeNull();
+  });
+
+  it('has four tabs, « Réglages » last (ESC-835)', () => {
+    expect(TABS).toEqual(['inbox', 'agents', 'kanban', 'settings']);
+  });
+
+  it('goes back from a space’s screen to « Réglages », then to « À toi », then leaves (ESC-835)', () => {
+    goTab('settings');
+    openSpace('travail');
+    expect(nav).toMatchObject({ tab: 'settings', sheet: 'space' });
+    expect(spaceScreen.id).toBe('travail');
+    expect(back()).toBe(true);
+    expect(nav).toEqual({ tab: 'settings', sheet: null, talk: null, open: null });
+    expect(back()).toBe(true);
+    expect(nav.tab).toBe('inbox');
+    expect(back()).toBe(false);
+  });
+
+  it('« Retour aux réglages » shows the tab, whatever was shown before', () => {
+    goTab('agents');
+    openSpace('travail');
+    closeSpace();
+    expect(nav).toEqual({ tab: 'settings', sheet: null, talk: null, open: null });
   });
 
   it('a tab chosen closes the sheet', () => {

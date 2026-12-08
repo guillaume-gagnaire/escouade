@@ -8,6 +8,8 @@ export default {
     inbox: 'À toi',
     agents: 'Agents',
     kanban: 'Kanban',
+    settings: 'Réglages',
+    settingsCut: { one: 'Réglages, un espace injoignable', other: 'Réglages, {count} espaces injoignables' },
     inboxWaiting: { one: 'À toi, {count} en attente', other: 'À toi, {count} en attente' },
   },
   create: {
@@ -191,9 +193,23 @@ export default {
     others: 'Tes autres espaces ne bougent pas.',
   },
   // L’écran d’un espace, ouvert depuis « Tes espaces » du « + » (ESC-80) : ses réglages sur ce téléphone.
+  // L’onglet « Réglages » (ESC-835, direction A de design/mobile-menu-2-3/) : les réglages de ce téléphone.
+  settings: {
+    spaces: 'Espaces',
+    server: 'Serveur',
+    carOn: 'Voiture',
+    connecting: 'Connexion…',
+    refused: 'Refusé',
+    add: 'Appairer un autre poste',
+    addHint: 'Un poste ou un serveur, par son QR code',
+    foot: 'Touche un espace pour son mode voiture, ou pour le retirer de ce téléphone.',
+    footNoCar: 'Touche un espace pour le retirer de ce téléphone.',
+    about: 'À propos',
+    version: 'Version',
+  },
   space: {
     carOn: 'Mode voiture allumé',
-    back: 'Retour',
+    back: 'Retour aux réglages',
     connected: 'Connecté',
     cut: 'Injoignable',
     carGroup: 'En voiture',
@@ -231,8 +247,6 @@ export default {
     turnOn: 'Allumer',
   },
   manage: {
-    title: 'Tes espaces',
-    add: 'Appairer un espace',
     remove: 'Retirer',
     removeLabel: 'Retirer {name} de ce téléphone',
     confirm: 'Retirer {name} ? Il faudra l’appairer de nouveau.',

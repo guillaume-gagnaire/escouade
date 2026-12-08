@@ -1,29 +1,17 @@
 <script lang="ts">
-  // The sheet of the header's « + » (MO-1, MO-10, docs/MOBILE.md § 3.12): what the phone creates, a project on a server,
-  // an agent and its first message (MO-10), a dictated ticket (MO-11): each opens its screen.
-  // Below, the spaces of this phone (MO-4): each opens its screen (ESC-80: its car mode, « Retirer cet espace »), which
-  // says on its line when its car mode is on; « Appairer un espace ». The system's back, the scrim and « Fermer » close it.
+  // The sheet of the header's « + » (MO-1, MO-10, docs/MOBILE.md § 3.12): what the phone creates, and nothing else
+  // (ESC-835: the spaces, their car mode and the pairing live in « Réglages »). A project on a server, an agent and its
+  // first message (MO-10), a dictated ticket (MO-11): each opens its screen. The system's back, the scrim, Échap and
+  // « Fermer » close it; the focus comes back to the « + ».
   import { onMount } from 'svelte';
   import Icon from '$shared/components/Icon.svelte';
   import { t } from '$shared/lib/i18n';
   import type { IconName } from '$shared/lib/icons';
-  import SpacePlate from '$shared/components/servers/SpacePlate.svelte';
-  import { car, carShown, readCarMode } from '../lib/car.svelte';
-  import { closeSheet, openSheet, openSpace } from '../lib/nav.svelte';
-  import { openPairing } from '../lib/pairing.svelte';
-  import { phone } from '../lib/phone-spaces.svelte';
   import { serves } from '$shared/lib/connection.svelte';
-  import PwaManage from './pwa/PwaManage.svelte';
-  import { pwa } from '../lib/pwa/mode';
+  import { closeSheet, openSheet } from '../lib/nav.svelte';
+  import { phone } from '../lib/phone-spaces.svelte';
 
   let sheet = $state<HTMLElement>();
-  // The car mode of each space (ESC-80), read from the native side to say which is on; a phone's alone.
-  const shown = carShown();
-
-  function pairAnother() {
-    closeSheet();
-    openPairing();
-  }
   // « Nouveau projet » and « Nouvel agent » open their screen (MO-10), « Nouveau ticket » its own (MO-11).
   // Each with the command it makes with: shown when a space serves it, or none says (ESC-834: a core of before it hides it).
   const ITEMS: { icon: IconName; title: 'project' | 'agent' | 'ticket'; sheet: 'newProject' | 'newAgent' | 'ticket'; cmd: string }[] = [
@@ -34,7 +22,6 @@
   const items = $derived(ITEMS.filter((i) => !phone.spaces.length || phone.spaces.some((s) => serves(s.conn, i.cmd))));
 
   onMount(() => {
-    if (shown) for (const s of phone.spaces) void readCarMode(s.id);
     const before = document.activeElement as HTMLElement | null;
     sheet?.focus();
     return () => before?.focus?.();
@@ -53,41 +40,20 @@
     <h2 id="create-title">{t('mobile.create.title')}</h2>
     <button type="button" class="close" onclick={closeSheet}>{t('mobile.create.close')}</button>
   </div>
-  <ul>
+  <ul class="grp">
     {#each items as item (item.title)}
-      <li class="go">
+      <li>
         <button type="button" class="it" onclick={() => openSheet(item.sheet)}>
-          <span class="k"><Icon name={item.icon} size={18} /></span>
+          <span class="k" aria-hidden="true"><Icon name={item.icon} size={18} /></span>
           <span class="tx">
             <span class="tt">{t(`mobile.create.${item.title}`)}</span>
             <span class="ht">{t(`mobile.create.${item.title}Hint`)}</span>
           </span>
-          <Icon name="right" size={16} />
+          <span class="go" aria-hidden="true"><Icon name="right" size={16} /></span>
         </button>
       </li>
     {/each}
   </ul>
-  {#if pwa}
-    <PwaManage />
-  {:else}
-    <h3 class="sub">{t('mobile.manage.title')}</h3>
-    <ul class="spaces">
-      {#each phone.spaces as s (s.id)}
-        {@const host = s.glance?.machine?.host}
-        <li class="go">
-          <button type="button" class="it" data-space={s.id} onclick={() => openSpace(s.id)}>
-            <SpacePlate name={s.name} here={s.here} size={30} />
-            <span class="tx">
-              <span class="tt">{s.name}</span>
-              {#if shown && car.on[s.id]}<span class="ht">{t('mobile.space.carOn')}</span>{:else if host}<span class="ht">{host}</span>{/if}
-            </span>
-            <Icon name="right" size={16} />
-          </button>
-        </li>
-      {/each}
-    </ul>
-    <button type="button" class="add" onclick={pairAnother}><Icon name="plus" size={18} />{t('mobile.manage.add')}</button>
-  {/if}
 </div>
 
 <style>
@@ -145,95 +111,78 @@
     font-weight: 600;
     cursor: pointer;
   }
-  ul {
+  .grp {
     list-style: none;
     margin: 6px 0 0;
     padding: 0;
-    display: grid;
-    gap: var(--gap-target);
-  }
-  li {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    min-height: calc(var(--target) + 12px);
-    padding: 8px 12px;
     border-radius: var(--r-l);
     background: rgba(var(--fg-rgb), 0.04);
     box-shadow: inset 0 0 0 1px var(--line);
-    color: var(--muted);
+    overflow: hidden;
+  }
+  li {
+    position: relative;
+  }
+  li + li::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 64px;
+    right: 0;
+    height: 1px;
+    background: var(--line);
+  }
+  .it {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    width: 100%;
+    min-height: max(64px, calc(var(--target) + 12px));
+    padding: 10px 14px;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    color: var(--text);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  .it:active {
+    background: var(--hover);
+  }
+  .it:focus-visible {
+    outline: 2px solid var(--p-ink);
+    outline-offset: -2px;
+    border-radius: var(--r-l);
   }
   .k {
     width: 36px;
     height: 36px;
-    border-radius: 10px;
+    border-radius: 11px;
     display: grid;
     place-items: center;
     flex: none;
     background: var(--raise-2);
     box-shadow: inset 0 0 0 1px var(--line-2);
+    color: var(--muted);
   }
   .tx {
+    flex: 1;
     display: grid;
-    gap: 2px;
+    gap: 3px;
     min-width: 0;
   }
   .tt {
-    color: var(--soft);
     font-weight: 620;
   }
   .ht {
     font-size: var(--small);
-  }
-  .sub {
-    margin: 18px 0 8px;
-    font-size: var(--small);
-    font-weight: 650;
+    line-height: 1.38;
     color: var(--muted);
-    text-transform: none;
   }
-  .add {
-    margin-top: 10px;
-    width: 100%;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
-    min-height: calc(var(--target) + 4px);
-    border: 0;
-    border-radius: var(--r-l);
-    background: rgba(var(--fg-rgb), 0.06);
-    box-shadow: inset 0 0 0 1px var(--line-2);
-    color: var(--text);
-    font-size: var(--body);
-    font-weight: 620;
-    cursor: pointer;
-  }
-  li.go {
-    padding: 0;
-  }
-  .it {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    width: 100%;
-    min-height: calc(var(--target) + 12px);
-    padding: 8px 12px;
-    border: 0;
-    border-radius: var(--r-l);
-    background: transparent;
-    color: var(--soft);
-    font: inherit;
-    text-align: left;
-    cursor: pointer;
-  }
-  .it .tx {
-    flex: 1;
-  }
-  .it .tt {
-    color: var(--text);
-  }
-  .it:active {
-    background: var(--hover);
+  .go {
+    flex: none;
+    display: grid;
+    color: var(--muted);
   }
 </style>

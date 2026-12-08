@@ -1,10 +1,11 @@
 /**
- * Where the app is (MO-1, MO-5, direction B): its three tabs (À toi, Agents, Kanban), the line unfolded in the thread,
+ * Where the app is (MO-1, MO-5, direction B): its four tabs (À toi, Agents, Kanban, Réglages: ESC-835, direction A of
+ * design/mobile-menu-2-3/), the line unfolded in the thread,
  * an agent's conversation opened above the tabs, and the sheet open above everything (the « + » of the header; a
  * render in the viewer, a PDF, a command read in full screen, a file). The system's back goes one step back: it closes
  * the sheet, then the conversation, then folds the line, then brings « À toi » back, then leaves the app (Android
  * puts it in the background, as its other apps do at their first screen). A space's screen (ESC-80), opened from the
- * sheet of the « + », goes back to that sheet; the question before its car mode turns on closes first.
+ * « Réglages » tab, goes back to it; the question before its car mode turns on closes first. The « + » creates, nothing else.
  *
  * Android's back button comes from Capacitor (`native.ts`); a browser's (the e2e, `npm run dev`) from its history: the
  * page keeps one entry above its own, and each back that comes there is one step.
@@ -12,8 +13,8 @@
 
 import { cancelCar, car } from './car.svelte';
 
-export type Tab = 'inbox' | 'agents' | 'kanban';
-export const TABS: Tab[] = ['inbox', 'agents', 'kanban'];
+export type Tab = 'inbox' | 'agents' | 'kanban' | 'settings';
+export const TABS: Tab[] = ['inbox', 'agents', 'kanban', 'settings'];
 export type Sheet = 'create' | 'project' | 'viewer' | 'pdf' | 'command' | 'file' | 'newProject' | 'newAgent' | 'ticket' | 'space';
 
 /** An agent's conversation, in its space. */
@@ -60,17 +61,18 @@ export function closeSheet(): void {
 /** The space whose screen is open (ESC-80): its settings on this phone, its car mode. */
 export const spaceScreen = $state<{ id: string | null }>({ id: null });
 
-/** A space's screen, from « Tes espaces » of the « + ». */
+/** A space's screen, from the « Réglages » tab. */
 export function openSpace(id: string): void {
   cancelCar();
   spaceScreen.id = id;
   nav.sheet = 'space';
 }
 
-/** Back from a space's screen to the sheet of the « + ». */
+/** Back from a space's screen to the « Réglages » tab. */
 export function closeSpace(): void {
   cancelCar();
-  nav.sheet = 'create';
+  nav.sheet = null;
+  nav.tab = 'settings';
 }
 
 /** An agent's conversation opened (from a line, the « Agents » tab). */

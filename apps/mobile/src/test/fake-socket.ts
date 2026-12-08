@@ -27,10 +27,19 @@ export class FakeSocket implements Socket {
   calls(): Record<string, any>[] {
     return this.texts().filter((m) => m.t === 'call');
   }
-  /** The handshake passed. */
-  welcome() {
+  /** The handshake passed; with `served`, the commands the core says it serves (ESC-834), else none said: all. */
+  welcome(served?: string[]) {
     this.onopen?.();
-    this.json({ t: 'welcome', version: '2.3.0', client: 'c1', device: 'phone', session: 's1', resumed: false, desk: ['open_url'] });
+    this.json({
+      t: 'welcome',
+      version: '2.3.0',
+      client: 'c1',
+      device: 'phone',
+      session: 's1',
+      resumed: false,
+      desk: ['open_url'],
+      ...(served ? { served } : {}),
+    });
   }
   private answered = new Set<number>();
   /** Each call of `cmd` not answered yet answered with `ok` (or failed with `err`). */

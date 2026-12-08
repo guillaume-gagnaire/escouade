@@ -1,12 +1,12 @@
 // The car mode of a space (ESC-80, docs/MOBILE.md § 3.16), at 360 × 780 and 430 × 932, against an `escouade-server` of
-// the test's: the space's screen from « Tes espaces » of the « + », « Mode voiture » off by default, what it implies said
+// the test's: the space's screen from « Réglages » (ESC-835), « Mode voiture » off by default, what it implies said
 // before it turns on, the native side called with the space's name and the app's version (the page's stand-in,
-// `window.__ESCOUADE_CAR__`), the « + » that says it is on, the system's back; greyed under the server's policy
+// `window.__ESCOUADE_CAR__`), « Réglages » that says it is on, the system's back; greyed under the server's policy
 // (`servers.carMode` to `false`), with why; nothing of it in a browser. The captures: espace-*, voiture-*.
 
 import { expect, test as base, type Page } from '@playwright/test';
 import { startSpace, type TestSpace } from './harness';
-import { open, shot as pageShot, targetOf, travail } from './page';
+import { open, shot as pageShot, tab, targetOf, travail } from './page';
 
 interface Calls {
   on: Record<string, boolean>;
@@ -42,12 +42,12 @@ async function shot(page: Page, info: Parameters<typeof pageShot>[1], name: stri
   await pageShot(page, info, name);
 }
 
-/** « Travail »'s screen, from the « + ». */
+/** « Travail »'s screen, from « Réglages ». */
 async function openTravail(page: Page) {
   await expect(page.getByRole('radio', { name: 'Travail, 0 en attente' })).toBeVisible({ timeout: 30_000 });
-  await page.getByRole('button', { name: 'Créer' }).click();
+  await tab(page, 'Réglages').click();
   await page
-    .getByRole('dialog', { name: 'Créer' })
+    .getByRole('list', { name: 'Espaces' })
     .getByRole('button', { name: /^Travail/ })
     .click();
   const screen = page.getByRole('dialog', { name: 'Travail' });
@@ -110,15 +110,16 @@ test('« Mode voiture » is off by default, says what it implies before it turns
     expect(after.on.travail).toBe(true);
     await shot(page, info, 'voiture-allume');
 
-    // The system's back: the « + », which says it is on.
+    // The system's back: « Réglages », which says it is on.
     await page.goBack();
     await expect(screen).toBeHidden();
-    const sheet = page.getByRole('dialog', { name: 'Créer' });
-    await expect(sheet.getByRole('button', { name: /^Travail/ })).toContainText('Mode voiture allumé');
-    await shot(page, info, 'espaces-voiture');
+    await expect(tab(page, 'Réglages')).toHaveAttribute('aria-selected', 'true');
+    const list = page.getByRole('list', { name: 'Espaces' });
+    await expect(list.getByRole('button', { name: /^Travail/ })).toContainText('Voiture');
+    await shot(page, info, 'reglages-voiture');
 
     // Off at once, without asking.
-    await sheet.getByRole('button', { name: /^Travail/ }).click();
+    await list.getByRole('button', { name: /^Travail/ }).click();
     await expect(sw).toHaveAttribute('aria-checked', 'true');
     await sw.click();
     await expect(sw).toHaveAttribute('aria-checked', 'false');
@@ -133,9 +134,9 @@ test.describe('in English', () => {
   test('the question says the same', async ({ page, space }) => {
     await asPhone(page);
     await open(page, travail(space));
-    await page.getByRole('button', { name: 'Create' }).click();
+    await tab(page, 'Settings').click();
     await page
-      .getByRole('dialog', { name: 'Create' })
+      .getByRole('list', { name: 'Spaces' })
       .getByRole('button', { name: /^Travail/ })
       .click();
     await page.getByRole('dialog', { name: 'Travail' }).getByRole('switch', { name: 'Car mode' }).click();

@@ -1,0 +1,370 @@
+<!doctype html>
+<!--
+  ESC-835 : le menu et la navigation de l'app mobile, les réglages sortis du « + ». Trois directions, maquettes
+  statiques à la largeur d'un Pixel (412 × 915). ?d=a|b|c, &theme=light, puis #1 à #4 :
+    A « Un onglet Réglages » : une quatrième place dans la barre du bas ; le « + » de l'en-tête ne fait que créer.
+    B « L'en-tête »          : Réglages et Créer côte à côte en haut à droite ; Réglages s'ouvre en plein écran.
+    C « Le rail »            : comme la barre des projets du poste, un tiroir à gauche porte les espaces (le filtre des
+                               puces) et leurs réglages ; « Créer » devient un bouton flottant.
+  #1 l'écran principal, #2 les réglages, #3 l'écran d'un espace (mode voiture), #4 le « + ».
+  Jetons, polices et icônes de l'app ; données fictives (Ce poste, Travail, Perso).
+  Captures : node design/mobile-menu-2-3/render.mjs
+-->
+<html lang="fr">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>ESC-835 · menu et navigation de l'app mobile</title>
+<link rel="stylesheet" href="../../node_modules/@fontsource-variable/inter/opsz.css" />
+<script src="../mobile-2-3/icons.js"></script>
+<style>
+  :root {
+    --p: oklch(0.74 0.115 190);
+    --frame: color-mix(in oklch, var(--p) 8%, #08090a);
+    --panel: color-mix(in oklch, var(--p) 4.5%, #0e0f11);
+    --raise: color-mix(in oklch, var(--p) 6%, #15161a);
+    --raise-2: color-mix(in oklch, var(--p) 6%, #1b1c20);
+    --line: rgba(255, 255, 255, 0.075);
+    --line-2: rgba(255, 255, 255, 0.12);
+    --line-3: rgba(255, 255, 255, 0.2);
+    --fg-rgb: 255, 255, 255;
+    --text: #f7f8f8;
+    --soft: #d0d3d8;
+    --muted: #989da6;
+    --p-ink: color-mix(in oklch, var(--p) 70%, white);
+    --run: oklch(0.79 0.15 155);
+    --wait: oklch(0.84 0.14 82);
+    --on-wait: #1a1405;
+    --wait-bg: oklch(from var(--wait) l c h / 0.07);
+    --wait-line: oklch(from var(--wait) l c h / 0.32);
+    --del: oklch(0.74 0.14 22);
+    --primary: #f2f3f4;
+    --on-primary: #08090a;
+    --scrim: rgba(3, 4, 5, 0.62);
+    --shade: 1;
+    --sw-on: color-mix(in oklch, var(--p) 72%, black);
+    --mono: 'Cascadia Mono', ui-monospace, Consolas, monospace;
+    color-scheme: dark;
+  }
+  :root[data-theme='light'] {
+    --frame: color-mix(in oklch, var(--p) 7%, #f0f1f3);
+    --panel: color-mix(in oklch, var(--p) 2.5%, #fdfdfd);
+    --raise: color-mix(in oklch, var(--p) 4%, #f4f5f7);
+    --raise-2: color-mix(in oklch, var(--p) 5%, #eceef1);
+    --line: rgba(15, 17, 22, 0.09);
+    --line-2: rgba(15, 17, 22, 0.14);
+    --line-3: rgba(15, 17, 22, 0.24);
+    --fg-rgb: 15, 17, 22;
+    --text: #15171c;
+    --soft: #363a42;
+    --muted: #555a63;
+    --p-ink: color-mix(in oklch, var(--p) 50%, #15171c);
+    --run: oklch(0.48 0.13 155);
+    --wait: oklch(0.5 0.11 70);
+    --on-wait: #ffffff;
+    --wait-bg: oklch(from var(--wait) l c h / 0.09);
+    --wait-line: oklch(from var(--wait) l c h / 0.4);
+    --del: oklch(0.5 0.18 25);
+    --primary: #1b1d22;
+    --on-primary: #f7f8f8;
+    --scrim: rgba(24, 26, 32, 0.3);
+    --shade: 0.3;
+    --sw-on: color-mix(in oklch, var(--p) 70%, black);
+    color-scheme: light;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--panel); }
+  body { font: 15px/1.4 'Inter Variable', Inter, system-ui, sans-serif; font-feature-settings: 'cv11', 'ss03'; color: var(--text);
+    -webkit-font-smoothing: antialiased; overflow: hidden; }
+  p { margin: 0; }
+  h1, h2, h3 { margin: 0; text-wrap: balance; }
+  svg.i { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+
+  /* Le Pixel : barre d'état, zone de l'app, barre des gestes. */
+  .phone { width: 100vw; height: 100vh; position: relative; overflow: hidden; display: flex; flex-direction: column; background: var(--panel);
+    --sb: 32px; --hb: 20px; --gut: 16px; --target: 48px; }
+  .sb { height: var(--sb); flex: none; display: flex; align-items: center; padding: 0 20px 0 22px; font: 600 13.5px/1 'Inter Variable', sans-serif;
+    font-variant-numeric: tabular-nums; position: relative; z-index: 60; }
+  .sb .icons { margin-left: auto; display: flex; gap: 6px; align-items: center; }
+  .sb .icons svg { height: 12px; width: auto; fill: currentColor; }
+  .hb { height: var(--hb); flex: none; display: grid; place-items: center; position: relative; z-index: 60; }
+  .hb::after { content: ''; width: 108px; height: 4px; border-radius: 3px; background: var(--text); opacity: 0.85; }
+  .scr { flex: 1; min-height: 0; display: flex; flex-direction: column; position: relative; }
+
+  /* L'en-tête : le titre de l'onglet, ses boutons, les puces. */
+  .head { flex: none; padding: 6px var(--gut) 8px; display: grid; gap: 10px; }
+  .head .r { display: flex; align-items: center; gap: 4px; min-height: var(--target); }
+  .head h1 { flex: 1; min-width: 0; font-size: 28px; font-weight: 700; letter-spacing: -0.025em; line-height: 1.1; }
+  .ib { width: var(--target); height: var(--target); display: grid; place-items: center; color: var(--soft); border-radius: 12px; position: relative; flex: none; }
+  .ib.edge { margin-right: -10px; }
+  .ib .dot { position: absolute; top: 11px; right: 11px; width: 8px; height: 8px; border-radius: 50%; background: var(--wait); box-shadow: 0 0 0 2px var(--panel); }
+  .fab-h { width: 40px; height: 40px; border-radius: 13px; display: grid; place-items: center; background: var(--primary); color: var(--on-primary); }
+  .chips { display: flex; gap: 6px; overflow: hidden; margin: 0 calc(-1 * var(--gut)); padding: 0 var(--gut); }
+  .chip { flex: none; min-height: 40px; border-radius: 12px; padding: 0 12px; display: inline-flex; align-items: center; gap: 8px;
+    box-shadow: inset 0 0 0 1px var(--line-2); color: var(--soft); font-size: 14.5px; font-weight: 600; white-space: nowrap; }
+  .chip.on { background: var(--primary); color: var(--on-primary); box-shadow: none; }
+  .chip .c { color: var(--muted); font-variant-numeric: tabular-nums; }
+  .chip.on .c { color: inherit; opacity: 0.7; }
+  .chip.cut { color: var(--wait); }
+
+  /* Le fil d'« À toi ». */
+  .body { flex: 1; min-height: 0; overflow: hidden; padding: 4px var(--gut); display: grid; align-content: start; }
+  .grp-h { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 650; color: var(--muted); padding: 14px 0 6px; }
+  .grp-h.stop { color: var(--wait); }
+  .grp-h .n { font-variant-numeric: tabular-nums; opacity: 0.85; }
+  .ln { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; gap: 4px 14px; padding: 10px 0; align-items: start; }
+  .ln + .ln { box-shadow: inset 0 1px 0 var(--line); }
+  .ln .ti { grid-row: span 2; width: 36px; height: 36px; border-radius: 11px; display: grid; place-items: center; background: var(--raise-2);
+    box-shadow: inset 0 0 0 1px var(--line-2); color: var(--soft); }
+  .ln .ti.w { background: var(--wait-bg); box-shadow: inset 0 0 0 1px var(--wait-line); color: var(--wait); }
+  .ln .t { font-weight: 620; font-size: 15.5px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ln .when { font-size: 13px; color: var(--muted); display: inline-flex; align-items: center; gap: 6px; font-variant-numeric: tabular-nums; }
+  .ln .when i { width: 7px; height: 7px; border-radius: 50%; background: var(--run); }
+  .ln .m { grid-column: 2 / 4; display: flex; align-items: center; gap: 6px; font-size: 13.5px; color: var(--muted); min-width: 0; white-space: nowrap; }
+  .ln .m .pd { width: 7px; height: 7px; border-radius: 2px; }
+
+  /* La barre d'onglets du bas. */
+  .tabs { flex: none; display: flex; background: var(--frame); box-shadow: inset 0 1px 0 var(--line); padding: 4px 6px 0; gap: 4px; }
+  .tabs > span { flex: 1; height: 56px; display: grid; justify-items: center; align-content: center; gap: 4px; font-size: 12px; font-weight: 600; color: var(--muted); position: relative; }
+  .tabs > span svg.i { width: 22px; height: 22px; }
+  .tabs > span.on { color: var(--text); }
+  .tabs > span.on svg.i { color: var(--p-ink); }
+  .tabs .ico { position: relative; display: grid; }
+  .tabs .badge { position: absolute; top: -6px; left: calc(100% - 4px); min-width: 19px; height: 19px; padding: 0 5px; border-radius: 10px; background: var(--wait);
+    color: var(--on-wait); font-size: 11.5px; font-weight: 700; display: inline-grid; place-items: center; }
+  .tabs .tdot { position: absolute; top: -2px; right: -3px; width: 8px; height: 8px; border-radius: 50%; background: var(--wait); box-shadow: 0 0 0 2px var(--frame); }
+
+  .plate { display: inline-grid; flex: none; place-items: center; width: var(--s, 22px); height: var(--s, 22px); border-radius: calc(var(--s, 22px) * 0.3);
+    background: var(--raise-2); color: var(--text); font-size: calc(var(--s, 22px) * 0.5); font-weight: 700; box-shadow: inset 0 0 0 1px var(--line-2); }
+  .plate svg.i { width: calc(var(--s, 22px) * 0.58); height: calc(var(--s, 22px) * 0.58); }
+  .plate.cut { opacity: 0.55; }
+  .chip.on .plate { background: rgba(127, 127, 127, 0.25); color: inherit; box-shadow: none; }
+
+  /* Les réglages : des groupes de rangées sur filets, comme ceux du poste. */
+  .page { flex: 1; min-height: 0; overflow: hidden; padding: 0 var(--gut) 16px; display: grid; align-content: start; }
+  .gl { margin: 18px 4px 8px; font-size: 13px; font-weight: 650; color: var(--muted); display: flex; justify-content: space-between; }
+  .gl:first-child { margin-top: 6px; }
+  .grp { border-radius: 16px; background: rgba(var(--fg-rgb), 0.035); box-shadow: inset 0 0 0 1px var(--line); overflow: hidden; }
+  .it { display: flex; align-items: center; gap: 14px; min-height: 64px; padding: 10px 14px; position: relative; }
+  .it + .it::before { content: ''; position: absolute; top: 0; left: 64px; right: 0; height: 1px; background: var(--line); }
+  .it .tx { flex: 1; min-width: 0; display: grid; gap: 3px; }
+  .it .tt { font-weight: 620; display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .it .ht { font-size: 13px; color: var(--muted); line-height: 1.38; display: flex; align-items: center; gap: 6px; min-width: 0; }
+  .it .ht .host { font-family: var(--mono); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  .it .ht i { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--run); }
+  .it .ht i.cut { background: var(--wait); }
+  .it .ht .cutw { color: var(--wait); font-weight: 600; flex: none; }
+  .it .go { color: var(--muted); flex: none; }
+  .it.small { min-height: 52px; }
+  .it.small + .it.small::before { left: 14px; }
+  .it .val { color: var(--muted); font-variant-numeric: tabular-nums; font-family: var(--mono); font-size: 13px; }
+  .it.add .tt { color: var(--p-ink); }
+  .k { width: 36px; height: 36px; border-radius: 11px; display: grid; place-items: center; flex: none; background: var(--raise-2); box-shadow: inset 0 0 0 1px var(--line-2); color: var(--muted); }
+  .k.add { background: color-mix(in oklch, var(--p) 16%, transparent); box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--p) 40%, transparent); color: var(--p-ink); }
+  .pill { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px 2px 6px; border-radius: 999px; font-size: 12px; font-weight: 620;
+    background: color-mix(in oklch, var(--p) 14%, transparent); color: var(--p-ink); flex: none; }
+  .pill svg.i { width: 14px; height: 14px; }
+  .foot { font-size: 13px; color: var(--muted); padding: 8px 4px 0; line-height: 1.42; }
+
+  /* L'écran d'un espace (ESC-80), repris. */
+  .nav { height: 52px; flex: none; display: flex; align-items: center; padding: 0 8px; }
+  .back { display: inline-flex; align-items: center; gap: 2px; color: var(--p-ink); font-weight: 600; padding: 0 10px 0 2px; min-height: var(--target); }
+  .who { display: flex; align-items: center; gap: 14px; padding: 4px 0 8px; }
+  .who h2 { font-size: 26px; font-weight: 700; letter-spacing: -0.022em; line-height: 1.1; }
+  .who .m { font-size: 13.5px; color: var(--muted); margin-top: 4px; display: flex; align-items: center; gap: 6px; }
+  .who .m i { width: 7px; height: 7px; border-radius: 50%; background: var(--run); }
+  .who .m .host { font-family: var(--mono); font-size: 12.5px; }
+  .sw { position: relative; width: 51px; height: 31px; flex: none; border-radius: 16px; background: rgba(var(--fg-rgb), 0.16); }
+  .sw::after { content: ''; position: absolute; top: 2px; left: 2px; width: 27px; height: 27px; border-radius: 50%; background: #fff;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, calc(0.45 * var(--shade) + 0.1)); }
+  .sw.on { background: var(--sw-on); }
+  .sw.on::after { left: 22px; }
+  .danger .tt { color: var(--del); }
+
+  /* Les feuilles et le tiroir. */
+  .scrim { position: absolute; inset: 0; background: var(--scrim); z-index: 40; }
+  .sheet { position: absolute; left: 0; right: 0; bottom: 0; z-index: 41; background: var(--raise); border-radius: 20px 20px 0 0;
+    box-shadow: inset 0 1px 0 var(--line-2), 0 -20px 50px -12px rgba(0, 0, 0, calc(0.6 * var(--shade)));
+    padding: 0 var(--gut) calc(14px + var(--hb)); }
+  .grab { display: block; width: 38px; height: 5px; border-radius: 3px; background: var(--line-3); margin: 8px auto 4px; }
+  .sh { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: var(--target); margin-bottom: 6px; }
+  .sh h2 { font-size: 19px; font-weight: 680; letter-spacing: -0.015em; }
+  .close { color: var(--p-ink); font-weight: 600; padding: 0 12px; margin-right: -12px; min-height: var(--target); display: inline-flex; align-items: center; }
+  .sheet .grp { background: rgba(var(--fg-rgb), 0.04); }
+
+  /* B : les trois créations en tuiles. */
+  .tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .tile { min-height: 112px; border-radius: 16px; background: rgba(var(--fg-rgb), 0.045); box-shadow: inset 0 0 0 1px var(--line); padding: 14px 12px 12px;
+    display: grid; align-content: space-between; gap: 12px; }
+  .tile .k { width: 40px; height: 40px; color: var(--p-ink); }
+  .tile .tt { font-weight: 640; font-size: 15px; line-height: 1.25; }
+  .slide-in { position: absolute; inset: 0; z-index: 42; background: var(--panel); display: flex; flex-direction: column;
+    box-shadow: -24px 0 50px -20px rgba(0, 0, 0, calc(0.7 * var(--shade))); }
+
+  /* C : le tiroir, comme la barre des projets du poste ; le bouton flottant « Créer ». */
+  .railbtn { width: var(--target); height: var(--target); margin-left: -6px; display: grid; place-items: center; position: relative; flex: none; }
+  .stack { position: relative; width: 30px; height: 30px; }
+  .stack .plate { position: absolute; }
+  .stack .plate:first-child { left: 0; top: 0; }
+  .stack .plate:last-child { right: 0; bottom: 0; box-shadow: inset 0 0 0 1px var(--line-2), 0 0 0 2px var(--panel); }
+  .railbtn .dot { position: absolute; top: 2px; right: 2px; width: 8px; height: 8px; border-radius: 50%; background: var(--wait); box-shadow: 0 0 0 2px var(--panel); }
+  .subt { font-size: 13.5px; color: var(--muted); font-weight: 560; margin-top: 2px; letter-spacing: 0; }
+  .drawer { position: absolute; top: 0; bottom: 0; left: 0; width: 332px; z-index: 41; background: var(--frame); box-shadow: inset -1px 0 0 var(--line),
+    24px 0 50px -16px rgba(0, 0, 0, calc(0.7 * var(--shade))); display: flex; flex-direction: column; padding: calc(var(--sb) + 10px) 12px calc(var(--hb) + 12px); }
+  .brand { display: flex; align-items: center; gap: 11px; padding: 4px 8px 16px; font-size: 17px; font-weight: 700; letter-spacing: -0.015em; }
+  .brand svg { width: 30px; height: 30px; flex: none; }
+  .rl { display: flex; align-items: center; gap: 12px; min-height: 58px; padding: 6px 4px 6px 10px; border-radius: 14px; position: relative; }
+  .rl.on { background: rgba(var(--fg-rgb), 0.07); box-shadow: inset 0 0 0 1px var(--line-2); }
+  .rl.on::before { content: ''; position: absolute; left: -12px; top: 14px; bottom: 14px; width: 3px; border-radius: 0 3px 3px 0; background: var(--p-ink); }
+  .rl .tx { flex: 1; min-width: 0; display: grid; gap: 2px; }
+  .rl .tt { font-weight: 620; display: flex; align-items: center; gap: 8px; }
+  .rl .ht { font-size: 12.5px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
+  .rl .ht i { width: 7px; height: 7px; border-radius: 50%; background: var(--run); }
+  .rl .ht i.cut { background: var(--wait); }
+  .rl .n { font-variant-numeric: tabular-nums; font-size: 13px; font-weight: 650; color: var(--muted); }
+  .rl .n.w { min-width: 22px; height: 22px; padding: 0 6px; border-radius: 11px; background: var(--wait); color: var(--on-wait); display: inline-grid; place-items: center; }
+  .rl .gear { width: var(--target); height: var(--target); display: grid; place-items: center; color: var(--muted); border-radius: 12px; flex: none; }
+  .rail-sep { height: 1px; background: var(--line); margin: 8px 10px; }
+  .rail-foot { margin-top: auto; padding: 10px 10px 0; font-family: var(--mono); font-size: 12px; color: var(--muted); }
+  .fab { position: absolute; right: var(--gut); bottom: 76px; z-index: 30; display: inline-flex; align-items: center; gap: 8px; height: 52px; padding: 0 20px 0 16px;
+    border-radius: 16px; background: var(--primary); color: var(--on-primary); font-weight: 650; font-size: 15.5px;
+    box-shadow: 0 10px 24px -8px rgba(0, 0, 0, calc(0.55 * var(--shade) + 0.1)), 0 2px 6px rgba(0, 0, 0, calc(0.3 * var(--shade))); }
+  .fab svg.i { width: 20px; height: 20px; }
+  .fab.x { z-index: 45; padding: 0; width: 52px; justify-content: center; }
+  .dial { position: absolute; right: var(--gut); bottom: 140px; z-index: 45; display: grid; gap: 10px; justify-items: end; }
+  .dial .op { display: flex; align-items: center; gap: 12px; }
+  .dial .lb { display: grid; gap: 1px; text-align: right; padding: 8px 12px; border-radius: 12px; background: var(--raise); box-shadow: inset 0 0 0 1px var(--line-2),
+    0 8px 20px -10px rgba(0, 0, 0, calc(0.5 * var(--shade))); }
+  .dial .lb b { font-weight: 640; }
+  .dial .lb span { font-size: 12.5px; color: var(--muted); }
+  .dial .k { width: 48px; height: 48px; border-radius: 15px; background: var(--raise-2); color: var(--p-ink); box-shadow: inset 0 0 0 1px var(--line-2),
+    0 8px 20px -10px rgba(0, 0, 0, calc(0.5 * var(--shade))); }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+ICONS.car =
+  '<path d="M2.75 11.75V8.6l1.35-3.35a1.5 1.5 0 0 1 1.39-.94h5.02a1.5 1.5 0 0 1 1.39.94l1.35 3.35v3.15" /><path d="M2.75 8.75h10.5M2.75 11.75h10.5M4.25 11.75v1.25M11.75 11.75v1.25" /><path d="M5 10.25h.5M10.5 10.25h.5" />';
+const qs = new URLSearchParams(location.search);
+const D = qs.get('d') || 'a';
+if (qs.get('theme') === 'light') document.documentElement.dataset.theme = 'light';
+const STEP = Number(location.hash.slice(1) || 1);
+const ic = (n, s) => `<svg class="i" viewBox="0 0 16 16"${s ? ` style="width:${s}px;height:${s}px"` : ''} aria-hidden="true">${ICONS[n] || ''}</svg>`;
+const plate = (sp, s = 22) => `<span class="plate${sp.cut ? ' cut' : ''}" style="--s:${s}px">${sp.here ? ic('monitor') : sp.name[0]}</span>`;
+const LOGO = `<svg viewBox="0 0 100 100" aria-hidden="true"><rect x="8" y="8" width="84" height="84" rx="24" fill="#35C1BD"/><path d="M25 33L42 50L25 67" fill="none" stroke="#08090A" stroke-width="8.5" stroke-linecap="round" stroke-linejoin="round"/><g transform="translate(65 50)" stroke="#08090A" stroke-linecap="round"><path d="M0 -12V12M-12 0H12" stroke-width="5.4"/><path d="M-7.1 -7.1L7.1 7.1M-7.1 7.1L7.1 -7.1" stroke-width="4.4"/></g></svg>`;
+const STATUS = `<span class="icons"><svg viewBox="0 0 16 12"><path d="M8 11.5L.6 4.2a10.5 10.5 0 0 1 14.8 0z"/></svg><svg viewBox="0 0 18 12"><rect x="0" y="8" width="3" height="4" rx="1"/><rect x="5" y="5.5" width="3" height="6.5" rx="1"/><rect x="10" y="3" width="3" height="9" rx="1"/><rect x="15" y="0" width="3" height="12" rx="1"/></svg><svg viewBox="0 0 26 12"><rect x="0.5" y="0.5" width="22" height="11" rx="3" fill="none" stroke="currentColor" opacity="0.45"/><rect x="2" y="2" width="16" height="8" rx="1.8"/><rect x="23.5" y="4" width="2" height="4" rx="1" opacity="0.45"/></svg></span>`;
+const shell = (inner, over = '') =>
+  `<div class="phone"><div class="sb"><span>14:36</span>${STATUS}</div><div class="scr">${inner}</div><div class="hb"></div>${over}</div>`;
+
+const SP = {
+  here: { name: 'Ce poste', here: true, host: 'DESKTOP-7QK2', car: true, n: 1 },
+  work: { name: 'Travail', host: 'escouade.acme.internal', n: 2 },
+  perso: { name: 'Perso', host: 'vps.example.net', cut: true },
+};
+const LIST = [SP.here, SP.work, SP.perso];
+
+// Le fil d'« À toi ».
+const thread = `<div class="body">
+  <div class="grp-h stop">${ic('shield', 16)}Tes agents se sont arrêtés <span class="n">2</span></div>
+  <div class="ln"><span class="ti w">${ic('shield', 18)}</span><span class="t">Bash : npx vitest run src/sepa</span><span class="when"><i></i>4 min</span>
+    <span class="m">Autorisation · ${plate(SP.work, 20)} Travail · <span class="pd" style="background:oklch(0.72 0.12 48)"></span>facturation</span></div>
+  <div class="ln"><span class="ti w">${ic('question', 18)}</span><span class="t">Quel délai entre deux relances ?</span><span class="when"><i></i>12 min</span>
+    <span class="m">Question · ${plate(SP.here, 20)} Ce poste · <span class="pd" style="background:oklch(0.72 0.12 250)"></span>api-clients</span></div>
+  <div class="grp-h">${ic('clock', 16)}Aujourd'hui <span class="n">1</span></div>
+  <div class="ln"><span class="ti">${ic('check-c', 18)}</span><span class="t">ESC-412 · la sonde de vivacité</span><span class="when">1 h</span>
+    <span class="m">À tester · ${plate(SP.work, 20)} Travail · <span class="pd" style="background:oklch(0.72 0.12 300)"></span>infra-k8s</span></div>
+</div>`;
+const chips = `<div class="chips"><span class="chip on">Partout <span class="c">3</span></span>
+  <span class="chip">${plate(SP.here)}Ce poste <span class="c">1</span></span>
+  <span class="chip">${plate(SP.work)}Travail <span class="c">2</span></span>
+  <span class="chip cut">${plate(SP.perso)}Perso ${ic('unlink', 14)}</span></div>`;
+const tabs = (four, on = 'inbox') => `<div class="tabs">
+  <span${on === 'inbox' ? ' class="on"' : ''}><span class="ico">${ic('inbox')}<span class="badge">3</span></span>À toi</span>
+  <span><span class="ico">${ic('agents')}</span>Agents</span>
+  <span><span class="ico">${ic('kanban')}</span>Kanban</span>
+  ${four ? `<span${on === 'settings' ? ' class="on"' : ''}><span class="ico">${ic('sliders')}<span class="tdot"></span></span>Réglages</span>` : ''}</div>`;
+
+// Les réglages : les espaces, appairer un autre poste, la version.
+const spaceRow = (sp) => `<div class="it">${plate(sp, 36)}<span class="tx">
+  <span class="tt">${sp.name}${sp.car ? `<span class="pill">${ic('car')}Voiture</span>` : ''}</span>
+  <span class="ht">${sp.cut ? '<i class="cut"></i><span class="cutw">Injoignable</span>' : '<i></i>Connecté'} · <span class="host">${sp.host}</span></span>
+  </span><span class="go">${ic('right', 16)}</span></div>`;
+const settings = (title = true) => `<div class="page">
+  <div class="gl">Espaces <span>3</span></div>
+  <div class="grp">${LIST.map(spaceRow).join('')}
+    <div class="it add"><span class="k add">${ic('plus')}</span><span class="tx"><span class="tt">Appairer un autre poste</span><span class="ht">Un poste ou un serveur, par son QR code</span></span></div></div>
+  <p class="foot">Touche un espace pour son mode voiture, ou pour le retirer de ce téléphone.</p>
+  <div class="gl">À propos</div>
+  <div class="grp"><div class="it small"><span class="tx"><span class="tt">Version</span></span><span class="val">2.3.0</span></div></div>
+</div>`;
+
+// L'écran d'un espace : le mode voiture, retirer l'espace.
+const spaceScreen = (backTo) => `<div class="nav"><span class="back">${ic('chev-l', 20)}${backTo}</span></div>
+  <div class="page">
+    <div class="who">${plate(SP.work, 56)}<div><h2>Travail</h2><div class="m"><i></i>Connecté · <span class="host">escouade.acme.internal</span></div></div></div>
+    <div class="gl">En voiture</div>
+    <div class="grp"><div class="it"><span class="k">${ic('car')}</span><span class="tx"><span class="tt">Mode voiture</span><span class="ht">Dans la voiture, les agents de Travail qui tournent, à appeler à la voix.</span></span>${'<span class="sw"></span>'}</div></div>
+    <p class="foot">Éteint, rien de cet espace n'arrive dans la voiture. Allumé, la voiture montre la liste de ses agents ; un appel ne part que si tu touches l'un d'eux.</p>
+    <div class="gl">Ce téléphone</div>
+    <div class="grp"><div class="it danger"><span class="k">${ic('unlink')}</span><span class="tx"><span class="tt">Retirer cet espace</span><span class="ht">Révoque ce téléphone sur Travail et éteint son mode voiture.</span></span></div></div>
+  </div>`;
+
+// Les trois créations, en liste.
+const createList = `<div class="grp">
+  <div class="it"><span class="k">${ic('folder-plus')}</span><span class="tx"><span class="tt">Nouveau projet</span><span class="ht">Sur un serveur : un dépôt cloné ou un de ses dossiers</span></span><span class="go">${ic('right', 16)}</span></div>
+  <div class="it"><span class="k">${ic('agents')}</span><span class="tx"><span class="tt">Nouvel agent</span><span class="ht">Dans un projet, avec son premier message</span></span><span class="go">${ic('right', 16)}</span></div>
+  <div class="it"><span class="k">${ic('mic')}</span><span class="tx"><span class="tt">Nouveau ticket</span><span class="ht">Dicté, relu avant de le créer</span></span><span class="go">${ic('right', 16)}</span></div></div>`;
+
+function dirA() {
+  const head = (title, plus = true) => `<div class="head"><div class="r"><h1>${title}</h1>${plus ? `<span class="ib edge">${ic('plus', 22)}</span>` : ''}</div>${plus ? chips : ''}</div>`;
+  if (STEP === 1) return shell(head('À toi') + thread + tabs(true));
+  if (STEP === 2) return shell(head('Réglages', false) + settings() + tabs(true, 'settings'));
+  if (STEP === 3) return shell(spaceScreen('Réglages') + tabs(true, 'settings'));
+  return shell(head('À toi') + thread + tabs(true), `<div class="scrim"></div><div class="sheet"><span class="grab"></span><div class="sh"><h2>Créer</h2><span class="close">Fermer</span></div>${createList}</div>`);
+}
+
+function dirB() {
+  const head = `<div class="head"><div class="r"><h1>À toi</h1><span class="ib">${ic('sliders', 22)}<span class="dot"></span></span><span class="ib edge"><span class="fab-h">${ic('plus', 20)}</span></span></div>${chips}</div>`;
+  if (STEP === 1) return shell(head + thread + tabs(false));
+  if (STEP === 2)
+    return shell(head + thread + tabs(false), `<div class="slide-in" style="top:var(--sb);bottom:var(--hb)"><div class="nav"><span class="back">${ic('chev-l', 20)}À toi</span></div>
+      <div class="head" style="padding-top:0"><div class="r" style="min-height:auto"><h1>Réglages</h1></div></div>${settings()}</div>`);
+  if (STEP === 3) return shell(spaceScreen('Réglages'));
+  return shell(head + thread + tabs(false), `<div class="scrim"></div><div class="sheet"><span class="grab"></span><div class="sh"><h2>Créer</h2><span class="close">Fermer</span></div>
+    <div class="tiles">
+      <div class="tile"><span class="k">${ic('folder-plus', 20)}</span><span class="tt">Nouveau projet</span></div>
+      <div class="tile"><span class="k">${ic('agents', 20)}</span><span class="tt">Nouvel agent</span></div>
+      <div class="tile"><span class="k">${ic('mic', 20)}</span><span class="tt">Nouveau ticket</span></div>
+    </div><p class="foot" style="padding-top:12px">Un projet se crée sur un serveur ; un ticket se dicte, puis se relit.</p></div>`);
+}
+
+function dirC() {
+  const head = `<div class="head"><div class="r"><span class="railbtn"><span class="k" style="width:40px;height:40px;color:var(--soft)">${ic('overview', 20)}</span><span class="dot"></span></span>
+    <div style="flex:1;min-width:0;padding-left:6px"><h1>À toi</h1><div class="subt">Partout · 3 espaces</div></div></div></div>`;
+  const fab = `<span class="fab">${ic('plus')}Créer</span>`;
+  const main = head + thread + tabs(false);
+  if (STEP === 1) return shell(main, fab);
+  if (STEP === 2) {
+    const rail = (sp, n) => `<div class="rl">${plate(sp, 34)}<span class="tx"><span class="tt">${sp.name}${sp.car ? `<span class="pill">${ic('car')}Voiture</span>` : ''}</span>
+      <span class="ht">${sp.cut ? '<i class="cut"></i>Injoignable' : '<i></i>Connecté'}</span></span>${n ? `<span class="n w">${n}</span>` : ''}<span class="gear">${ic('sliders', 20)}</span></div>`;
+    return shell(main, `<div class="scrim"></div><div class="drawer">
+      <div class="brand">${LOGO}Escouade</div>
+      <div class="rl on"><span class="k" style="width:34px;height:34px">${ic('overview')}</span><span class="tx"><span class="tt">Partout</span><span class="ht">Tous tes espaces</span></span><span class="n w">3</span><span class="gear" style="visibility:hidden"></span></div>
+      ${rail(SP.here, 1)}${rail(SP.work, 2)}${rail(SP.perso)}
+      <div class="rail-sep"></div>
+      <div class="rl"><span class="k add" style="width:34px;height:34px">${ic('plus')}</span><span class="tx"><span class="tt" style="color:var(--p-ink)">Appairer un autre poste</span><span class="ht">Un poste ou un serveur, par son QR code</span></span></div>
+      <div class="rail-foot">Escouade 2.3.0</div></div>`);
+  }
+  if (STEP === 3) return shell(spaceScreen('Espaces'));
+  return shell(main, `<div class="scrim"></div><div class="dial">
+    <div class="op"><span class="lb"><b>Nouveau projet</b><span>Un dépôt cloné sur un serveur</span></span><span class="k">${ic('folder-plus', 20)}</span></div>
+    <div class="op"><span class="lb"><b>Nouvel agent</b><span>Avec son premier message</span></span><span class="k">${ic('agents', 20)}</span></div>
+    <div class="op"><span class="lb"><b>Nouveau ticket</b><span>Dicté, relu avant de le créer</span></span><span class="k">${ic('mic', 20)}</span></div>
+  </div><span class="fab x">${ic('close')}</span>`);
+}
+
+document.getElementById('app').innerHTML = { a: dirA, b: dirB, c: dirC }[D]();
+</script>
+</body>
+</html>

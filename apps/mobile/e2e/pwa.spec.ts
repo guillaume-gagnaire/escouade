@@ -223,7 +223,9 @@ test('its notifications by Web Push: after the gesture and the permission, kept 
   await page.context().grantPermissions(['notifications']);
   await standInPushService(page);
   await pair(page, space);
-  await page.getByRole('button', { name: 'Créer' }).click();
+  // The server, its notifications and its install: in « Réglages » (ESC-835).
+  await page.getByRole('tablist').getByRole('tab', { name: 'Réglages' }).click();
+  await expect(page.getByRole('heading', { name: 'Serveur' })).toBeVisible();
   const card = page.getByTestId('pwa-push');
   await expect(card).toBeVisible();
   await expect(page.getByTestId('pwa-limits')).toContainText('Les notifications sur iPhone tant que l’app n’est pas installée');
@@ -270,7 +272,7 @@ test('its notifications by Web Push: after the gesture and the permission, kept 
   // Read again after a reload: on, the server keeping this browser's endpoint.
   await page.reload();
   await expect(page.getByRole('tablist')).toBeVisible({ timeout: 30_000 });
-  await page.getByRole('button', { name: 'Créer' }).click();
+  await page.getByRole('tablist').getByRole('tab', { name: 'Réglages' }).click();
   await expect(page.getByTestId('pwa-push')).toHaveAttribute('data-status', 'on');
 
   // The service worker, still the only one of the origin, takes a push it is given (Chromium's own delivery, by CDP:

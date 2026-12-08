@@ -1,17 +1,20 @@
 <script lang="ts">
-  // The three tabs of direction B (MO-1), at the bottom, above the system's gesture bar: À toi (what waits, its count
-  // in amber), Agents, Kanban.
+  // The tabs of direction B (MO-1), at the bottom, above the system's gesture bar: À toi (what waits, its count in
+  // amber), Agents, Kanban, and Réglages (ESC-835: an amber dot, and its name for a screen reader, while a space is
+  // unreachable or refuses this phone).
   import Icon from '$shared/components/Icon.svelte';
   import { t } from '$shared/lib/i18n';
   import type { IconName } from '$shared/lib/icons';
   import { goTab, nav, TABS, type Tab } from '../lib/nav.svelte';
-  import { phone, waitingIn } from '../lib/phone-spaces.svelte';
+  import { phone, stateOf, waitingIn } from '../lib/phone-spaces.svelte';
 
-  const ICON: Record<Tab, IconName> = { inbox: 'inbox', agents: 'agents', kanban: 'kanban' };
+  const ICON: Record<Tab, IconName> = { inbox: 'inbox', agents: 'agents', kanban: 'kanban', settings: 'sliders' };
   const waiting = $derived(phone.spaces.reduce((n, s) => n + waitingIn(s), 0));
+  const cut = $derived(phone.spaces.filter((s) => ['cut', 'refused'].includes(stateOf(s))).length);
 
   function label(tab: Tab): string {
     if (tab === 'inbox' && waiting) return t('mobile.tabs.inboxWaiting', { count: waiting });
+    if (tab === 'settings' && cut) return t('mobile.tabs.settingsCut', { count: cut });
     return t(`mobile.tabs.${tab}`);
   }
 
@@ -43,6 +46,7 @@
         <span class="ic">
           <Icon name={ICON[tab]} size={22} />
           {#if tab === 'inbox' && waiting}<span class="badge" aria-hidden="true">{waiting}</span>{/if}
+          {#if tab === 'settings' && cut}<span class="dot" aria-hidden="true" data-testid="settings-dot"></span>{/if}
         </span>
         <span class="lb" aria-hidden="true">{t(`mobile.tabs.${tab}`)}</span>
       </button>
@@ -75,6 +79,10 @@
     color: var(--muted);
     cursor: pointer;
   }
+  button:focus-visible {
+    outline: 2px solid var(--p-ink);
+    outline-offset: -2px;
+  }
   button[aria-selected='true'] {
     color: var(--text);
   }
@@ -87,6 +95,16 @@
   .lb {
     font-size: 12px;
     font-weight: 600;
+  }
+  .dot {
+    position: absolute;
+    top: -2px;
+    right: -3px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--wait);
+    box-shadow: 0 0 0 2px var(--frame);
   }
   .badge {
     position: absolute;

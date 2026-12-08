@@ -1,9 +1,9 @@
 <script lang="ts">
-  // A space's screen (ESC-80, direction B of design/mobile-2-3/voiture/, chosen in a-101): opened from « Tes espaces »
-  // of the « + », over the whole screen. Its plate, name and machine; « Mode voiture » (a phone's alone: never in a
+  // A space's screen (ESC-80, direction B of design/mobile-2-3/voiture/, chosen in a-101): opened from « Réglages »
+  // (ESC-835), over the whole screen. Its plate, name and machine; « Mode voiture » (a phone's alone: never in a
   // browser), off by default, read from the native side when it opens, greyed with why under the space's policy;
   // « Retirer cet espace ». Turning the car mode on asks first, in a sheet: what it implies, then « Allumer » or « Pas
-  // maintenant ». The system's back closes that sheet, then goes back to the « + ».
+  // maintenant ». The system's back closes that sheet, then goes back to « Réglages ».
   import { onMount } from 'svelte';
   import Icon from '$shared/components/Icon.svelte';
   import SpacePlate from '$shared/components/servers/SpacePlate.svelte';
@@ -95,7 +95,7 @@
 >
   <header>
     <button type="button" class="back" aria-label={t('mobile.space.back')} onclick={closeSpace}>
-      <Icon name="left" size={20} />{t('mobile.create.title')}
+      <Icon name="left" size={20} />{t('mobile.tabs.settings')}
     </button>
   </header>
   {#if space}
@@ -107,7 +107,7 @@
           <span class="m">
             <i class="dot" class:cut={reach !== 'open'} aria-hidden="true"></i>
             <span class="st">{reach === 'open' ? t('mobile.space.connected') : t('mobile.space.cut')}</span>
-            {#if machine}<span class="host">· {machine}</span>{/if}
+            {#if machine}<span class="host">· <span class="mono">{machine}</span></span>{/if}
           </span>
         </div>
       </div>
@@ -283,6 +283,14 @@
   }
   .st {
     flex: none;
+  }
+  .mono {
+    font-family: var(--mono);
+    font-size: 12.5px;
+  }
+  .back:focus-visible {
+    outline: 2px solid var(--p-ink);
+    outline-offset: -2px;
   }
   .dot {
     flex: none;
