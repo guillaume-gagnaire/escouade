@@ -4,9 +4,9 @@ Escouade's visible changes, version by version, in English. The notes of each Gi
 
 To write an entry: one or two short sentences, for a human reader. What they can now see or do, and why it helps; the details (edge cases, settings, file names, tools, ticket numbers) go in the documentation, not here. Each entry of CHANGELOG.md has its English one here, under the same version and the same heading (`## [Unreleased]` for `## [Non publié]`).
 
-## [Unreleased]
+## [2.2.26] — 2026-12-08
 
-- With many agents and long conversations, the window no longer lags nor uses CPU at rest: a card to look at breathes a few times and then stays lit instead of blinking forever, a conversation is read from its end, the rest as you scroll up, the agent list redraws only the card that changed, and the state is written to the disk only when it changes, once a second at most. On Linux without a usable graphics card (WSL in particular), the page is no longer composed by a costly software renderer.
+- With many agents and long conversations, the window no longer lags and uses almost no CPU at rest, and the state is no longer rewritten to disk for nothing. On Linux without a usable graphics card (WSL in particular), it uses far less.
 - On Linux and macOS, each notification sound left a dead (zombie) process behind until Escouade closed: it is now reaped as soon as the sound ends.
 
 ## [2.2.25] — 2026-12-07

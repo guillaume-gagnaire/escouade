@@ -4,9 +4,9 @@ Les changements visibles d'Escouade, version par version. Les notes de la mise �
 
 Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. Ce qu'il voit ou peut faire de nouveau, et pourquoi c'est utile ; le détail (cas limites, réglages, noms de fichiers, outils, numéros de ticket) va dans la documentation, pas ici. Chaque entrée a sa traduction anglaise dans CHANGELOG.en.md, sous la même version et le même titre (`## [Unreleased]` pour `## [Non publié]`) : un test de la CI refuse une version sans elle.
 
-## [Non publié]
+## [2.2.26] — 2026-12-08
 
-- Avec beaucoup d’agents et de longues conversations, la fenêtre ne rame plus et ne prend plus de CPU au repos : une carte à voir respire quelques fois puis reste allumée au lieu de clignoter sans fin, une conversation se lit par la fin, le reste en remontant, la liste des agents ne redessine plus que la carte qui change, et l’état n’est réécrit sur le disque que s’il change, une fois par seconde au plus. Sous Linux sans carte graphique utilisable (WSL notamment), la page n’est plus composée par un rendu logiciel coûteux.
+- Avec beaucoup d’agents et de longues conversations, la fenêtre ne rame plus et ne prend presque plus de CPU au repos, et l’état n’est plus réécrit sur le disque sans raison. Sous Linux sans carte graphique utilisable (WSL notamment), elle consomme bien moins.
 - Sous Linux et macOS, chaque son de notification laissait un processus mort (zombie) jusqu’à la fermeture d’Escouade : il est maintenant récolté dès la fin du son.
 
 ## [2.2.25] — 2026-12-07
