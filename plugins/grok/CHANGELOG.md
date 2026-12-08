@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.3.5
+
+- A mode that changes Grok’s launch options (to or from « Édits auto » and Bypass) on a running agent starts `grok` again with the options of the new mode, on its session (`session/load`): at once towards fewer rights (a turn under way stopped), at the end of the turn towards more; a relaunch that fails stops the agent, said. « Demander » to Plan starts nothing again (ESC-96).
+
 ## 2.3.4
 
 - An agent’s context is told before the end of its turn, not just after it: the turn that ends no longer shows, saves and keeps in its cache’s temperature the context of the turn before (ESC-100).

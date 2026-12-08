@@ -29,7 +29,7 @@ Grok Build 2.0.13 a trois modes de session par ACP : « Agent », « Plan » et 
 | Plan | Son mode Plan : il étudie et écrit son plan ; ses tâches s’affichent dans le bandeau « Plan ». |
 | Bypass | Son mode Agent, lancé avec `--always-approve` : il ne demande rien. Il faut « Autoriser le mode Bypass » dans les réglages, sinon l’option est retirée. |
 
-Édits auto et Bypass passent par une option posée au lancement de `grok`. Changer le mode d’un agent qui tourne change sa session tout de suite, mais cette option reste celle de son démarrage : un agent lancé en Édits auto ou en Bypass garde ce qu’elle permet jusqu’à son prochain démarrage. Arrête-le puis relance-le pour qu’il demande de nouveau.
+Édits auto et Bypass passent par une option posée au lancement de `grok`. Changer le mode d’un agent qui tourne vers l’un d’eux, ou depuis l’un d’eux, relance donc `grok` avec les options du nouveau mode, sur sa session (`session/load`) : la conversation continue, une ligne le dit. Vers un mode qui permet moins (de Bypass ou d’Édits auto vers Demander ou Plan, de Bypass vers Édits auto), c’est tout de suite : un tour en cours est arrêté, jamais attendu. Vers un mode qui permet plus, c’est à la fin du tour en cours ; d’ici là Grok demande comme avant. Un message envoyé entre-temps part au nouveau `grok`. Si le relancement échoue, l’agent s’arrête et le dit, sans continuer avec les droits de son ancien mode ; ton message suivant le relance dans le nouveau mode. Entre Demander et Plan, rien n’est relancé : seul le mode de sa session change.
 
 Un agent qui doit rester en lecture seule est mis sur Ask : il lit et répond, il ne change rien.
 

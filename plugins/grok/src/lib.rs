@@ -16,12 +16,13 @@
 pub mod account;
 pub mod context;
 pub mod oneshot;
+pub mod relaunch;
 pub mod sandbox;
 pub mod terminal;
 
 use escouade_plugin_protocol::engine::{
-    method, AccountLines, AccountRead, AgentRef, Frames, Items, LaunchParams, OneShotOutput,
-    OneShotParams, SetValue, TerminalParams,
+    method, AccountLines, AccountRead, AgentRef, Attach, Frames, Items, LaunchParams,
+    OneShotOutput, OneShotParams, SetValue, TerminalParams,
 };
 use escouade_plugin_protocol::{turn, Refusal};
 use serde_json::{json, Value};
@@ -59,6 +60,8 @@ pub fn handler() -> impl FnMut(&str, Value) -> Result<Value, Refusal> {
     let mut acp = escouade_acp::plugin::handler(own);
     // What each agent's frames told of its context (GB-9).
     let mut told: HashMap<String, context::Told> = HashMap::new();
+    // What each agent's program was launched with, and where its turn is (ESC-96).
+    let mut runs: HashMap<String, relaunch::Run> = HashMap::new();
     move |m, params| match m {
         // Its frames to the client, then what Grok told of its context and its turn's usage beside ACP.
         method::FRAMES => {
@@ -67,10 +70,14 @@ pub fn handler() -> impl FnMut(&str, Value) -> Result<Value, Refusal> {
             let Ok(mut items) = serde_json::from_value::<Items>(v.clone()) else {
                 return Ok(v);
             };
-            told.entry(f.agent)
+            told.entry(f.agent.clone())
                 .or_default()
                 .frames(&f.frames, &mut items.items);
-            serde_json::to_value(items).map_err(invalid)
+            let v = serde_json::to_value(items).map_err(invalid)?;
+            match runs.get_mut(&f.agent) {
+                Some(run) => run.after(v, &mut acp),
+                None => Ok(v),
+            }
         }
         method::SET_MODEL => {
             if let Ok(v) = serde_json::from_value::<SetValue>(params.clone()) {
@@ -81,6 +88,7 @@ pub fn handler() -> impl FnMut(&str, Value) -> Result<Value, Refusal> {
         method::DETACH => {
             if let Ok(a) = serde_json::from_value::<AgentRef>(params.clone()) {
                 told.remove(&a.agent);
+                runs.remove(&a.agent);
             }
             acp(m, params)
         }
@@ -130,25 +138,9 @@ pub fn handler() -> impl FnMut(&str, Value) -> Result<Value, Refusal> {
         // writing its files by itself). What the plugin does not read of the params goes to the client as it came.
         method::LAUNCH => {
             let p: LaunchParams = serde_json::from_value(params.clone()).map_err(invalid)?;
-            if p.fence.is_empty() {
-                return Ok(by_mode(acp(m, params)?, &p));
-            }
-            let lang = if p.lang.is_empty() {
-                lang()
-            } else {
-                p.lang.clone()
-            };
-            if sandbox::on_windows(&p) {
-                return Err(refused(sandbox::refused_on_windows(&lang)));
-            }
-            let Some(home) = p.home.clone().filter(|h| !h.is_empty()) else {
-                return Err(refused(sandbox::refused_without_home(&lang)));
-            };
-            let mut open = params;
-            open["fence"] = json!([]);
-            let v = acp(m, open)?;
-            let launch = serde_json::from_value(by_mode(v, &p)).map_err(invalid)?;
-            serde_json::to_value(sandbox::fenced(launch, &p, &home)).map_err(invalid)
+            let v = launch(&mut acp, params, &p)?;
+            runs.insert(p.agent.clone(), relaunch::Run::launched(p));
+            Ok(v)
         }
         // An agent given again to a plugin started again: its fence is its sandbox's, as at its launch (the client would
         // say each file Grok reads by itself is out of the fence). A fence of Windows never launched.
@@ -161,10 +153,60 @@ pub fn handler() -> impl FnMut(&str, Value) -> Result<Value, Refusal> {
             if unix {
                 params["fence"] = json!([]);
             }
+            if let Ok(a) = serde_json::from_value::<Attach>(params.clone()) {
+                runs.entry(a.agent.clone())
+                    .or_insert_with(|| relaunch::Run::attached(&a));
+            }
             acp(m, params)
+        }
+        // A mode whose options at its launch are not those of its program: Grok started again with them (ESC-96).
+        method::SET_MODE => {
+            let v: SetValue = serde_json::from_value(params.clone()).map_err(invalid)?;
+            match runs.get_mut(&v.agent) {
+                Some(run) => run.set_mode(&v.value, &mut acp),
+                None => acp(m, params),
+            }
+        }
+        // What begins and ends its turns: a relaunch put off to the end of a turn goes then.
+        method::SEND_MESSAGE | method::INTERRUPT => {
+            let agent = params["agent"].as_str().unwrap_or_default().to_string();
+            let v = acp(m, params)?;
+            match runs.get_mut(&agent) {
+                Some(run) => run.after(v, &mut acp),
+                None => Ok(v),
+            }
         }
         _ => acp(m, params),
     }
+}
+
+/// How Grok is launched for `p` (`params` as they came): by the client, with the options of its mode (`by_mode`); the fence
+/// of a private project held by Grok's sandbox, not by the client (which refuses it, Grok reading and writing its files by
+/// itself). What the plugin does not read of the params goes to the client as it came.
+pub(crate) fn launch(
+    acp: &mut dyn FnMut(&str, Value) -> Result<Value, Refusal>,
+    params: Value,
+    p: &LaunchParams,
+) -> Result<Value, Refusal> {
+    if p.fence.is_empty() {
+        return Ok(by_mode(acp(method::LAUNCH, params)?, p));
+    }
+    let lang = if p.lang.is_empty() {
+        lang()
+    } else {
+        p.lang.clone()
+    };
+    if sandbox::on_windows(p) {
+        return Err(refused(sandbox::refused_on_windows(&lang)));
+    }
+    let Some(home) = p.home.clone().filter(|h| !h.is_empty()) else {
+        return Err(refused(sandbox::refused_without_home(&lang)));
+    };
+    let mut open = params;
+    open["fence"] = json!([]);
+    let v = acp(method::LAUNCH, open)?;
+    let launch = serde_json::from_value(by_mode(v, p)).map_err(invalid)?;
+    serde_json::to_value(sandbox::fenced(launch, p, &home)).map_err(invalid)
 }
 
 /// The launch `v` of the client with what Grok's session has no mode for (2.0.13: `default`, `plan`, `ask`), only an

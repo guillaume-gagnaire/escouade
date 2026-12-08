@@ -4,6 +4,10 @@ Escouade's visible changes, version by version, in English. The notes of each Gi
 
 To write an entry: one or two short sentences, for a human reader. What they can now see or do, and why it helps; the details (edge cases, settings, file names, tools, ticket numbers) go in the documentation, not here. Each entry of CHANGELOG.md has its English one here, under the same version and the same heading (`## [Unreleased]` for `## [Non publié]`). A beta has its own section, made when it goes out by `scripts/version.mjs`, with what came since the one before; the final version gathers them into one.
 
+## [Unreleased]
+
+- Grok Build: moving a running agent from Bypass or Accept edits to Ask now starts it again at once without the rights of its former mode, on the same conversation; before, it went on asking nothing until its next start.
+
 ## [2.3.0-beta.12] — 2026-12-07
 
 - With many agents and long conversations, the window no longer lags and uses almost no CPU at rest, and the state is no longer rewritten to disk for nothing. On Linux without a usable graphics card (WSL in particular), it uses far less.

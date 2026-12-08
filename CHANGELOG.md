@@ -4,6 +4,10 @@ Les changements visibles d'Escouade, version par version. Les notes de la mise �
 
 Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. Ce qu'il voit ou peut faire de nouveau, et pourquoi c'est utile ; le détail (cas limites, réglages, noms de fichiers, outils, numéros de ticket) va dans la documentation, pas ici. Chaque entrée a sa traduction anglaise dans CHANGELOG.en.md, sous la même version et le même titre (`## [Unreleased]` pour `## [Non publié]`) : un test de la CI refuse une version sans elle. Une bêta a sa propre section, faite à sa sortie par `scripts/version.mjs`, avec ce qui est venu depuis la précédente ; la version finale les rassemble en une.
 
+## [Non publié]
+
+- Grok Build : passer un agent qui tourne de Bypass ou d’Édits auto à Demander le relance aussitôt sans les droits de son ancien mode, sur la même conversation ; avant, il continuait sans rien demander jusqu’à son prochain démarrage.
+
 ## [2.3.0-beta.12] — 2026-12-07
 
 - Avec beaucoup d’agents et de longues conversations, la fenêtre ne rame plus et ne prend presque plus de CPU au repos, et l’état n’est plus réécrit sur le disque sans raison. Sous Linux sans carte graphique utilisable (WSL notamment), elle consomme bien moins.

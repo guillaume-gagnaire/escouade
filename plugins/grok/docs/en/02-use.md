@@ -29,7 +29,7 @@ Grok Build 2.0.13 has three session modes over ACP: “Agent”, “Plan” and 
 | Plan | Its Plan mode: it studies and writes its plan; its tasks show in the “Plan” banner. |
 | Bypass | Its Agent mode, launched with `--always-approve`: it asks nothing. “Allow Bypass mode” must be on in the settings, otherwise the option is taken out. |
 
-Accept edits and Bypass go by an option set when `grok` is launched. Changing the mode of a running agent changes its session at once, but that option stays the one it started with: an agent launched in Accept edits or Bypass keeps what it allows until its next start. Stop it and start it again for it to ask again.
+Accept edits and Bypass go by an option set when `grok` is launched. Changing the mode of a running agent to or from one of them therefore starts `grok` again with the options of the new mode, on its session (`session/load`): the conversation goes on, a line says so. Towards a mode that allows less (from Bypass or Accept edits to Ask or Plan, from Bypass to Accept edits), it happens at once: a turn under way is stopped, never waited for. Towards a mode that allows more, it happens at the end of the turn under way; until then Grok asks as before. A message sent meanwhile goes to the new `grok`. If it cannot start again, the agent stops and says so, never going on with the rights of its former mode; your next message starts it again in the new mode. Between Ask and Plan nothing starts again: only its session’s mode changes.
 
 An agent that must stay read only is put on Ask: it reads and answers, it changes nothing.
 

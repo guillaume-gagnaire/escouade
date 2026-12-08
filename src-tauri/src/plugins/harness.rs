@@ -3315,6 +3315,14 @@ impl ProcessEngineProcess {
                             reader = Some(self.hook_up(&mut c, stdin, lines_tx.clone()));
                             child = Some(c);
                         }
+                        // A harness of one program (its plugin started it again for a mode that changes its launch,
+                        // ESC-96): the agent stops, said, never left without its program nor on its former rights.
+                        Err(e) if !self.relaunches => {
+                            let why = relaunch_failed(self.name, &e);
+                            log::warn!("{}: {why}", self.key);
+                            *self.refused.lock() = Some(why);
+                            break None;
+                        }
                         // A message that was to go to it: its turn ends, said; the next one tries again.
                         Err(e) => self.not_started(&e),
                     }
@@ -3811,6 +3819,16 @@ impl ProcessEngineProcess {
 /// stops with it, and a turn it cuts goes on at the next start.
 fn stop_told(name: &str, e: &CallError) -> Option<String> {
     (!matches!(e, CallError::Stopped(Stop::Shutdown))).then(|| stopped_line(name, e))
+}
+
+/// Why the agent stops: its plugin started its program again (a mode that changes its launch, ESC-96), and it did not
+/// start.
+fn relaunch_failed(name: &str, e: &anyhow::Error) -> String {
+    let e = format!("{e:#}");
+    tr!(
+        "{name} n’a pas pu être relancé ({e}) : l’agent s’arrête plutôt que de garder les droits de son ancien mode, sa session est gardée. Ton prochain message le relance.",
+        "{name} could not start again ({e}): the agent stops rather than keep the rights of its former mode, its session kept. Your next message starts it again."
+    )
 }
 
 /// Why the agent stops with its plugin.

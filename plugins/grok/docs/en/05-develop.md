@@ -9,6 +9,7 @@ A WASM module (`"run": { "wasm": "Cargo.toml" }`), compiled from this folder alo
 - The core finds `grok`, asks the plugin how to launch it (`engine/launch`: `grok --no-auto-update agent stdio`, with `--permission-mode acceptEdits` in Accept edits and `--sandbox escouade-<fingerprint>` in a private project before `agent`, `agent --always-approve stdio` in Bypass, and the variables of its `acp.env`, `GROK_AUTO_PERMISSION_MODE=0` among them), checks the description and launches it in the account’s folder (`GROK_HOME`, and `XAI_API_KEY` for an account by key).
 - The client answers `initialize` with `authenticate` (`acp.authenticate`: `xai.api_key` for an account by key, `cached_token` otherwise), opens the session (`session/new` with Escouade’s MCP server, or `session/load` to take it back), sets the mode (`acp.modes`: Ask, Accept edits and Bypass on `default`, Plan on `plan`; `acp.readOnlyMode`: `ask`) and the model (the option `model`). Grok 4.7 has no reasoning level to set: nothing else is set.
 - What Grok writes comes by `agent/frames` and goes back as items of the conversation: texts, reasoning, tool calls, permissions, plan (`sessionUpdate: plan`), Grok’s own requests served by the client’s extension `grok` (`"extensions": ["grok"]`; `questionsInText` kept beside it, for a client that does not know the extension): its questions (`_x.ai/ask_user_question`, the client saying it takes them by `clientCapabilities._meta["x.ai/ask_user_question"]`) as a question card, and the end of its mode plan (`_x.ai/exit_plan_mode`) as the card « Plan à approuver », the end of each turn.
+- A mode that changes the launch options of a running agent (to or from Accept edits and Bypass, `src/relaunch.rs`): the plugin answers `engine/setMode` with `Item::Relaunch` (the launch of the new mode, `start: resume` on its session), then the client’s `initialize` (`Item::Write`); the core stops the former program and starts the new one, checked as the first. Towards fewer rights at once (a turn under way ended interrupted), towards more at the end of the turn (in the answer to the `agent/frames` that ends it). A relaunch the plugin cannot make (started again since the launch, it no longer has Escouade’s token) is an `Item::Stop`; one the core cannot start stops the agent too. Ask and Plan go by `session/set_mode` alone.
 - `engine/oneShot` and `engine/oneShotRead` (`src/oneshot.rs`): `grok --no-auto-update --output-format json --permission-mode dontAsk [-m <model>] -p`, the question on its input, the answer read in the `text` field of the JSON object.
 
 ## The folder
@@ -18,6 +19,7 @@ A WASM module (`"run": { "wasm": "Cargo.toml" }`), compiled from this folder alo
 | `escouade-plugin.json` | The manifest: the harness, its modes, its model, its variables, its `acp` object |
 | `Cargo.toml` | The crate `escouade-plugin-grok` |
 | `src/lib.rs` | Its `run`: the ACP client, and the written texts beside it |
+| `src/relaunch.rs` | The relaunch of an agent whose new mode changes its launch options |
 | `src/oneshot.rs` | The launch of `grok -p` and the reading of its answer |
 | `src/terminal.rs` | `terminal/launch`: `grok`’s interface and its HTTP hooks |
 | `src/account.rs` | `account/read`: the models by `grok models` |
@@ -33,7 +35,7 @@ It stands on escouade-acp 0.1.8 and escouade-plugin-protocol 0.1.8 of crates.io 
 ## Its tests
 
 - `cargo test -p escouade-plugin-grok` in `plugins/`: the manifest, the launch and the reading of `grok -p`;
-- `cargo nextest run --lib -E 'test(/plugins_grok_tests/)'` in `src-tauri/`: an agent from end to end on the fake `grok` (launch, sign-in, MCP server, modes, a card for a command and a write in Ask, the write free in Accept edits, nothing asked in Bypass, plan, resume, account by key, written text), after `sh scripts/plugins-wasm.sh grok`;
+- `cargo nextest run --lib -E 'test(/plugins_grok_tests/)'` in `src-tauri/`: an agent from end to end on the fake `grok` (launch, sign-in, MCP server, modes, a card for a command and a write in Ask, the write free in Accept edits, nothing asked in Bypass, the relaunch on a change of mode (Bypass or Accept edits to Ask, a long turn stopped, Ask to Bypass at the end of the turn, a failed relaunch, Ask to Plan without a relaunch), plan, resume, account by key, written text), after `sh scripts/plugins-wasm.sh grok`;
 - `cargo nextest run --lib -E 'test(/grok/)'` in `src-tauri/`: also Grok Build’s view (`grok_tui_tests`: resume, HTTP hooks, permission, back to Escouade) and the accounts (`grok login`, `--device-auth`, `xai-` key, `grok models`);
 - `crates/escouade-acp/src/auth_tests.rs` for `authenticate`.
 

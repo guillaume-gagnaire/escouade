@@ -27,7 +27,7 @@
 // `cursor/ask_question` to another, the answer read as 2.0.13 reads it; quota — the turn refused (`-32003`, « You've hit
 // your usage limit »); plan — in its mode plan, its plan to approve (`_x.ai/exit_plan_mode`, then `cursor/create_plan`
 // when the client does not know it: `approved` leaves the mode plan, anything else is « revise »), in another mode its
-// tasks (`sessionUpdate: plan`); mode — the mode it is in; modèle — its model; serveurs — the MCP servers its session
+// tasks (`sessionUpdate: plan`); longtemps — a turn of ten minutes (ESC-96); mode — the mode it is in; modèle — its model; serveurs — the MCP servers its session
 // was given (no token).
 // What it was given goes to $FAKE_GROK_LOG when set: {launch: {argv, cwd, grokHome, env, keyGiven}} (the names of the
 // variables Escouade sets, the presence of the key, never its value), then each message, as {dir, msg}.
@@ -475,6 +475,11 @@ function acp() {
         content: [{ type: 'content', content: { type: 'text', text: said } }],
       });
       say(s, given === undefined ? 'Pas de réponse : je choisis Rust.' : `Réponse : ${given}`);
+    } else if (words.includes('longtemps')) {
+      // A long turn (ESC-96): said begun, then nothing for ten minutes, unless its program is stopped first.
+      say(s, 'Je travaille longtemps…');
+      await new Promise((done) => setTimeout(done, 600_000));
+      say(s, 'Fini.');
     } else if (words.includes('quota')) {
       // A Free account past its limit (2.0.13): the turn refused, `-32003`.
       throw {

@@ -2,7 +2,7 @@
   "$schema": "https://escouade.dev/schemas/plugin-1.json",
   "id": "dev.escouade.grok",
   "name": "Grok Build",
-  "version": "2.3.4",
+  "version": "2.3.5",
   "description": {
     "fr": "Grok Build (le CLI grok de SpaceXAI) comme harness, par ACP : la conversation, les permissions, les modes et les textes rédigés.",
     "en": "Grok Build (SpaceXAI's grok CLI) as a harness, over ACP: the conversation, permissions, modes and written texts."

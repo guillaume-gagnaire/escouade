@@ -944,3 +944,256 @@ async fn the_context_of_a_grok_agent_is_what_acp_tells() {
     a.stop().await;
     rt.shutdown();
 }
+
+/// What each of its programs was launched with, in their order.
+fn launches(a: &Driven) -> Vec<Value> {
+    a.logged()
+        .into_iter()
+        .filter_map(|e| e.get("launch").map(|l| l["argv"].clone()))
+        .collect()
+}
+
+/// The mode `mode` chosen for the agent that runs, as the core does it (`Core::set_agent_settings`).
+async fn set_mode(a: &mut Driven, mode: &str) {
+    a.rt.meta.set_mode(mode);
+    tokio::time::timeout(Duration::from_secs(20), a.proc().set_mode(mode))
+        .await
+        .expect("the mode is set without waiting for the turn")
+        .unwrap();
+}
+
+fn noticed(a: &mut Driven, what: &str) -> bool {
+    a.rt.conv
+        .items()
+        .iter()
+        .any(|i| i["kind"] == "notice" && i["text"].as_str().is_some_and(|t| t.contains(what)))
+}
+
+const PLAIN: [&str; 3] = ["--no-auto-update", "agent", "stdio"];
+
+/// A Grok agent launched in Bypass or « Édits auto », then put on « Demander » (ESC-96): Grok is started again without
+/// the option of its former mode, on its session (`session/load`, Escouade's server given again), and its next command
+/// or write is asked.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_grok_agent_from_bypass_or_accept_edits_to_ask_starts_again_without_their_option_on_its_session(
+) {
+    let (rt, engine) = grok("esc96-grok-less");
+    for (from, option, then) in [
+        ("bypassPermissions", "--always-approve", "commande"),
+        ("acceptEdits", "--permission-mode", "écris"),
+    ] {
+        let dir = bench_dir(&format!("esc96-grok-less-{from}"));
+        let (_, env) = account_env(engine, &dir);
+        let mut a = grok_agent(engine, &dir, &env, from, None, |s| {
+            s.bypass = true;
+            s.escouade = Escouade::Granted {
+                url: "http://127.0.0.1:9/mcp".into(),
+                token: "jeton-esc96".into(),
+                file: None,
+            };
+        });
+        a.proc().initialize().await.unwrap();
+        let end = a.turn(then).await;
+        assert!(
+            !a.rt.conv.items().iter().any(|i| i["kind"] == "permission"),
+            "{from}: nothing asked yet ({end:?})"
+        );
+        set_mode(&mut a, "default").await;
+        a.until("the notice of its relaunch", |a| noticed(a, "relancé"))
+            .await;
+        a.send(then);
+        let asked = waiting_permission(&mut a).await;
+        answer(&mut a, &asked, "allow");
+        until_end(&mut a).await;
+        let argv = launches(&a);
+        assert_eq!(argv.len(), 2, "{from}: {argv:?}");
+        assert!(
+            argv[0].as_array().unwrap().iter().any(|x| x == option),
+            "{from}: {argv:?}"
+        );
+        assert_eq!(argv[1], json!(PLAIN), "{from}");
+        let loaded = sent(&a, "session/load");
+        assert_eq!(loaded.len(), 1, "{from}");
+        assert_eq!(
+            loaded[0]["sessionId"].as_str(),
+            a.rt.meta.session_id.as_deref(),
+            "{from}"
+        );
+        assert!(
+            loaded[0]["mcpServers"].to_string().contains("127.0.0.1:9"),
+            "{from}: Escouade's server given again: {}",
+            loaded[0]
+        );
+        assert!(a.exit.is_none(), "{from}: {:?}", a.exit);
+        a.stop().await;
+    }
+    rt.shutdown();
+}
+
+/// A mode that allows less never waits (ESC-96): a long turn of Grok in Bypass is stopped at once, ended interrupted,
+/// and Grok started again without `--always-approve`; one that allows more waits for the end of the turn under way.
+#[tokio::test(flavor = "multi_thread")]
+async fn less_never_waits_for_a_long_turn_and_more_waits_for_its_end() {
+    let (rt, engine) = grok("esc96-grok-now");
+    let dir = bench_dir("esc96-grok-now");
+    let (_, env) = account_env(engine, &dir);
+    let mut a = grok_agent(engine, &dir, &env, "bypassPermissions", None, |s| {
+        s.bypass = true
+    });
+    a.proc().initialize().await.unwrap();
+    a.send("longtemps");
+    a.until("its long turn begun", |a| {
+        a.rt.conv.items().iter().any(|i| {
+            i["kind"] == "text" && i["text"].as_str().is_some_and(|t| t.contains("longtemps"))
+        })
+    })
+    .await;
+    let n = a.ends.len();
+    set_mode(&mut a, "default").await;
+    a.until("the end of its turn", |a| a.ends.len() > n).await;
+    assert!(matches!(a.ends[n], TurnEnd::Interrupted), "{:?}", a.ends[n]);
+    a.until("the notice of its relaunch", |a| {
+        noticed(a, "tour en cours est arrêté") || noticed(a, "turn under way is stopped")
+    })
+    .await;
+    a.send("commande");
+    let asked = waiting_permission(&mut a).await;
+    answer(&mut a, &asked, "allow");
+    until_end(&mut a).await;
+    assert_eq!(launches(&a)[1], json!(PLAIN));
+
+    // More, while a card waits: put off to the end of the turn, then Bypass asks nothing.
+    a.send("commande");
+    let asked = waiting_permission(&mut a).await;
+    set_mode(&mut a, "bypassPermissions").await;
+    assert_eq!(
+        launches(&a).len(),
+        2,
+        "nothing started again within the turn"
+    );
+    a.until("the notice of a relaunch put off", |a| {
+        noticed(a, "à la fin de son tour") || noticed(a, "at the end of its turn")
+    })
+    .await;
+    answer(&mut a, &asked, "allow");
+    until_end(&mut a).await;
+    let end = a.turn("commande").await;
+    assert!(finished(&end, "Les tests passent."), "{end:?}");
+    let argv = launches(&a);
+    assert_eq!(argv.len(), 3, "{argv:?}");
+    assert_eq!(
+        argv[2],
+        json!(["--no-auto-update", "agent", "--always-approve", "stdio"])
+    );
+    assert_eq!(
+        a.rt.conv
+            .items()
+            .iter()
+            .filter(|i| i["kind"] == "permission")
+            .count(),
+        2,
+        "the last command unasked"
+    );
+    a.stop().await;
+    rt.shutdown();
+}
+
+/// A relaunch that fails stops the agent, said (ESC-96): it never goes on with the rights of its former mode.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_relaunch_that_fails_stops_the_agent_and_says_it() {
+    let (rt, engine) = grok("esc96-grok-fails");
+    let dir = bench_dir("esc96-grok-fails");
+    let (_, env) = account_env(engine, &dir);
+    // Its launcher, of its own, taken away once it runs: the next one cannot start.
+    let mjs = fixtures().join("fake-grok.mjs");
+    let launcher = if cfg!(windows) {
+        let f = dir.join("grok-esc96.cmd");
+        std::fs::write(
+            &f,
+            format!("@echo off\r\nnode \"{}\" %*\r\n", mjs.display()),
+        )
+        .unwrap();
+        f
+    } else {
+        let f = dir.join("grok-esc96");
+        std::fs::write(
+            &f,
+            format!("#!/bin/sh\nexec node \"{}\" \"$@\"\n", mjs.display()),
+        )
+        .unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&f, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        f
+    };
+    let meta = AgentMeta {
+        id: crate::model::new_id(),
+        engine: engine.id(),
+        cwd: dir.to_string_lossy().to_string(),
+        model: "grok-4.7".into(),
+        mode: "bypassPermissions".into(),
+        ..Default::default()
+    };
+    let log = dir.join("fake-grok.jsonl");
+    let _ = std::fs::remove_file(&log);
+    let mut env = env.to_vec();
+    env.push(("FAKE_GROK_LOG".into(), log.to_string_lossy().into_owned()));
+    let mut a = Driven::spawn_on(
+        engine,
+        &dir,
+        meta,
+        Program::Native(launcher.clone()),
+        env,
+        log,
+        |s| {
+            s.bypass = true;
+        },
+    );
+    a.proc().initialize().await.unwrap();
+    let end = a.turn("commande").await;
+    assert!(finished(&end, "Les tests passent."), "{end:?}");
+    std::fs::remove_file(&launcher).unwrap();
+    set_mode(&mut a, "default").await;
+    a.until("the agent's end", |a| a.exit.is_some()).await;
+    let said = a.exit.clone().unwrap();
+    // Under Windows its `.cmd` goes by `cmd /c`, which starts and says the launcher is gone; elsewhere the core cannot
+    // start it, and says so.
+    let told = if cfg!(windows) {
+        said.contains("grok-esc96.cmd")
+    } else {
+        said.contains("n’a pas pu être relancé") || said.contains("could not start again")
+    };
+    assert!(told, "{said}");
+    assert_eq!(launches(&a).len(), 1);
+    rt.shutdown();
+}
+
+/// « Demander » to Plan and back changes no option at its launch (ESC-96): its session's mode alone, nothing started
+/// again.
+#[tokio::test(flavor = "multi_thread")]
+async fn ask_to_plan_starts_nothing_again() {
+    let (rt, engine) = grok("esc96-grok-plan");
+    let dir = bench_dir("esc96-grok-plan");
+    let (_, env) = account_env(engine, &dir);
+    let mut a = grok_agent(engine, &dir, &env, "default", None, |_| {});
+    a.proc().initialize().await.unwrap();
+    a.turn("bonjour").await;
+    set_mode(&mut a, "plan").await;
+    let end = a.turn("mode").await;
+    assert!(finished(&end, "plan"), "{end:?}");
+    set_mode(&mut a, "default").await;
+    let end = a.turn("mode").await;
+    assert!(finished(&end, "default"), "{end:?}");
+    assert_eq!(launches(&a), [json!(PLAIN)]);
+    assert!(sent(&a, "session/load").is_empty());
+    let modes: Vec<Value> = sent(&a, "session/set_mode")
+        .into_iter()
+        .map(|p| p["modeId"].clone())
+        .collect();
+    assert!(modes.contains(&json!("plan")), "{modes:?}");
+    assert!(!noticed(&mut a, "relancé") && !noticed(&mut a, "started again"));
+    a.stop().await;
+    rt.shutdown();
+}
