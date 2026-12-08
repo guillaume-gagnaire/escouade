@@ -223,6 +223,7 @@ impl Problem {
                 reason,
                 revoked,
                 server_update,
+                ..
             } => match code.as_str() {
                 "version" => Problem::Version {
                     server: server_version.unwrap_or_default(),
@@ -241,6 +242,25 @@ impl Problem {
                 },
             },
         }
+    }
+}
+
+/// Whether this computer, at `client`, goes with a server not paired yet at `server` (ESC-834): by their protocols when
+/// the server says them, else (a server of before them, or none said) by the same version. The side to update if not.
+pub fn paired_with(
+    server: &str,
+    protocols: Option<crate::remoteapi::proto::Protocols>,
+    client: &str,
+) -> Option<&'static str> {
+    use crate::remoteapi::proto;
+    match protocols {
+        Some(p) => proto::verdict(
+            p,
+            server,
+            client,
+            Some((proto::PROTOCOL, proto::MIN_SERVER_PROTOCOL)),
+        ),
+        None => (!server.is_empty() && server != client).then(|| proto::to_update(server, client)),
     }
 }
 
@@ -685,25 +705,30 @@ impl Servers {
             Ok(s) => s,
             Err(f) => return problem(Problem::of_failure(f)),
         };
-        let version = match client::hello(stream, tunnel.port, &self.version, "").await {
-            // No token yet: refused as such, by an Escouade that says its version.
+        let (version, update) = match client::hello(stream, tunnel.port, &self.version, "").await {
+            // No token yet: refused as such, by an Escouade that says its version and its protocols.
             Err(client::Refusal::Refused {
                 code,
                 server_version,
+                protocols,
                 ..
-            }) if code == "token" => server_version.unwrap_or_default(),
+            }) if code == "token" => {
+                let version = server_version.unwrap_or_default();
+                let update = paired_with(&version, protocols, &self.version);
+                (version, update)
+            }
             Err(r) => {
                 // What `ssh` wrote of it comes in a moment after the socket closed.
                 tokio::time::sleep(Duration::from_millis(300)).await;
                 return problem(Problem::of_refusal(r, Some(&tunnel), &self.version));
             }
-            Ok(w) => w.version,
+            Ok(w) => (w.version, None),
         };
-        if !version.is_empty() && version != self.version {
+        if let Some(update) = update {
             return problem(Problem::Version {
                 server: version.clone(),
                 client: self.version.clone(),
-                update: crate::remoteapi::proto::to_update(&version, &self.version).into(),
+                update: update.into(),
                 // Read before the pairing, from a refusal of the token: how is not said yet.
                 server_update: None,
             });

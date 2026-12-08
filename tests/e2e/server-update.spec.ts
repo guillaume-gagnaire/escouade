@@ -1,7 +1,8 @@
 // « Mettre à jour le serveur » (ESC-702): the desktop app on an `escouade-server` (its debug build) through the fake
 // `ssh`, a release of test on 127.0.0.1 whose latest.json says 9.9.9. On the server's space, Réglages › Général shows the
 // server's own updates (its version, 9.9.9 found, its command, its two switches), never this computer's. The server then
-// started again at an older version (ESCOUADE_SERVER_TEST_VERSION, debug builds only): the whole space says both versions,
+// started again at an older version of the same protocol: taken as it is (ESC-834). Then at an older version of an older
+// protocol (ESCOUADE_SERVER_TEST_VERSION and ESCOUADE_SERVER_TEST_PROTOCOL, debug builds only): the whole space says both versions,
 // « Mettre à jour le serveur » asks it after a confirmation, through the tunnel, by this computer's token; the server
 // (under Windows, without systemd) refuses and says why, once. In the image (ESCOUADE_SERVER_IMAGE), the `docker compose
 // pull` to copy, no button; on Coolify (ESCOUADE_SERVER_PLATFORM, ESC-1), its button and no command. At both sizes and at 1028 × 779 (ESCOUADE_E2E_VIEWPORT).
@@ -20,6 +21,8 @@ const SIZE = process.env.ESCOUADE_E2E_VIEWPORT ? `-${process.env.ESCOUADE_E2E_VI
 const BASE = Number(process.env.ESCOUADE_PORT_BASE ?? 0);
 /** The release of test: the worktree's base + 6 when given. */
 const RELEASE_PORT = BASE ? BASE + 6 : 47986;
+// A server older than this computer by its protocol too (ESC-834): another version alone no longer refuses it.
+const OLDER = { ESCOUADE_SERVER_TEST_VERSION: '2.2.0', ESCOUADE_SERVER_TEST_PROTOCOL: '0' };
 
 async function shot(page: Page, name: string) {
   if (!SHOTS) return;
@@ -92,10 +95,17 @@ test('the server’s update: its state on its space, then « Mettre à jour le s
   await expect.poll(() => ssh.server.log(), { timeout: 20_000 }).toContain('9.9.9 is published');
   await page.keyboard.press('Escape');
 
-  // The server started again at an older version: the whole space says both, and offers to update it.
+  // The server started again at an older version of the same protocol (ESC-834): this computer connects to it as it is.
   await ssh.server.stop();
-  const older = await startBareServer(ssh.program, ssh.server.data, { ...ssh.env, ESCOUADE_SERVER_TEST_VERSION: '2.2.0' }, ssh.server.port);
+  const same = await startBareServer(ssh.program, ssh.server.data, { ...ssh.env, ESCOUADE_SERVER_TEST_VERSION: '2.2.0' }, ssh.server.port);
+  await expect.poll(() => same.log(), { timeout: 90_000 }).toMatch(/» connected \(c\d+/);
+  expect(same.log()).not.toContain('refused a connection (version)');
   const screen = page.getByTestId('server-screen');
+  await expect(screen).toHaveCount(0);
+  await same.stop();
+
+  // Of an older protocol too: the whole space says both versions, and offers to update the server.
+  const older = await startBareServer(ssh.program, ssh.server.data, { ...ssh.env, ...OLDER }, ssh.server.port);
   await expect(screen).toContainText('Travail a une autre version d’Escouade', { timeout: 90_000 });
   await expect(screen).toContainText('le serveur 2.2.0');
   const update = screen.getByTestId('update-server');
@@ -116,12 +126,7 @@ test('the server’s update: its state on its space, then « Mettre à jour le s
 
   // In the image: the docker pull to copy, no button that would change it.
   await older.stop();
-  const image = await startBareServer(
-    ssh.program,
-    ssh.server.data,
-    { ...ssh.env, ESCOUADE_SERVER_TEST_VERSION: '2.2.0', ESCOUADE_SERVER_IMAGE: '1' },
-    ssh.server.port,
-  );
+  const image = await startBareServer(ssh.program, ssh.server.data, { ...ssh.env, ...OLDER, ESCOUADE_SERVER_IMAGE: '1' }, ssh.server.port);
   // Tried again by hand: refused again, the image's command this time. A try made before this computer's tunnel reaches
   // the server just started again (the CI's runners are slower) ends on « escouade-server ne répond pas »: tried again,
   // by its own « Réessayer », until the server's refusal of the versions comes back.
@@ -140,7 +145,7 @@ test('the server’s update: its state on its space, then « Mettre à jour le s
   const coolify = await startBareServer(
     ssh.program,
     ssh.server.data,
-    { ...ssh.env, ESCOUADE_SERVER_TEST_VERSION: '2.2.0', ESCOUADE_SERVER_IMAGE: '1', ESCOUADE_SERVER_PLATFORM: 'coolify' },
+    { ...ssh.env, ...OLDER, ESCOUADE_SERVER_IMAGE: '1', ESCOUADE_SERVER_PLATFORM: 'coolify' },
     ssh.server.port,
   );
   await expect(async () => {

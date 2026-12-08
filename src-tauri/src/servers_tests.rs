@@ -667,23 +667,37 @@ async fn a_tunnel_account_restricted_to_the_port_of_the_docker_image_pairs_and_o
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn another_version_is_refused_with_the_side_to_update() {
+async fn another_version_of_the_same_protocol_is_taken_and_another_protocol_refused_with_the_side_to_update(
+) {
+    use crate::remoteapi::proto;
+    // Another version of Escouade, the same protocol (ESC-834): this computer goes with the server.
     let b = bench("version", "0.0.1", None).await;
-    match problem_of(b.servers.attempt("travail", None, None).await) {
-        Problem::Version {
-            server,
-            client,
-            update,
-            server_update,
-        } => {
-            assert_eq!(server, VERSION);
-            assert_eq!(client, "0.0.1");
-            assert_eq!(update, "client");
-            // The client is the older: no command for the server (ESC-515).
-            assert_eq!(server_update, None);
+    let reached = ok(b.servers.attempt("travail", None, None).await);
+    assert_eq!(reached.version, VERSION);
+    // A server that no longer serves this computer's protocol (`ESCOUADE_SERVER_TEST_PROTOCOL`, a build of
+    // development's; nextest runs each test in a process of its own), then one too old for it: the side to update.
+    for (protocols, side) in [
+        (format!("{n}-{n}", n = proto::PROTOCOL + 1), "client"),
+        ("0".to_string(), "server"),
+    ] {
+        std::env::set_var("ESCOUADE_SERVER_TEST_PROTOCOL", &protocols);
+        let b = bench(&format!("version-{side}"), VERSION, None).await;
+        match problem_of(b.servers.attempt("travail", None, None).await) {
+            Problem::Version {
+                server,
+                client,
+                update,
+                server_update,
+            } => {
+                assert_eq!((server.as_str(), client.as_str()), (VERSION, VERSION));
+                assert_eq!(update, side, "{protocols}");
+                // Read before the pairing, from a refusal of the token: how is not said yet (ESC-515).
+                assert_eq!(server_update, None);
+            }
+            p => panic!("{protocols}: {p:?}"),
         }
-        p => panic!("{p:?}"),
     }
+    std::env::remove_var("ESCOUADE_SERVER_TEST_PROTOCOL");
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -824,6 +838,8 @@ async fn the_server_answers_a_ping_at_once_and_says_the_machine_it_runs_on() {
         version: VERSION.into(),
         token,
         session: None,
+        protocol: None,
+        min_protocol: None,
     }))
     .await
     .unwrap();
@@ -947,6 +963,7 @@ fn a_refusal_of_the_versions_keeps_how_to_update_the_server() {
         code: "version".into(),
         error: "Le serveur est en 2.3.0, ce client en 2.3.1 : mettre à jour le serveur.".into(),
         server_version: Some("2.3.0".into()),
+        protocols: None,
         update: Some("server".into()),
         reason: None,
         revoked: None,

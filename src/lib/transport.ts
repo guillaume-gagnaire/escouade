@@ -15,6 +15,10 @@
  *   terminal is resumed from the end of the last bytes it received (no hole, no byte twice), and the state is read
  *   again whole (`onStale`). A call left without its answer is failed, never sent again by itself: a command is not
  *   idempotent. A token refused or another version stop the tries, and say why (`connection`).
+ * - **The protocol** (ESC-834): the handshake says the one this build speaks (`protocol.ts`) beside the app's version,
+ *   which is only shown; a server takes it by its protocol. Its `welcome` says its own (one too old for this client
+ *   stops the tries, « mettre à jour le serveur ») and the commands it serves (`connection.served`): what it does not
+ *   serve, the window hides (`serves`), and a call of it is answered here at once, never sent.
  * - **On a server** (ESC-537, « Se connecter à un serveur »): this computer's core says where the window connects (the
  *   local port of the SSH tunnel it keeps up, the token from its keychain: `server_link`), at the start and before each
  *   try (the tunnel may have taken another port, or stopped for good: a host key). A ping every few seconds measures the
@@ -40,6 +44,7 @@ import { t } from './i18n';
 import { servedPage } from './poste';
 import { refuseDesk } from './poste/browser';
 import type { Purpose } from './poste/identity';
+import { MIN_SERVER_PROTOCOL, PROTOCOL, serverTooOld } from './protocol';
 
 type Args = Record<string, unknown> | Uint8Array | ArrayBuffer | number[];
 type Options = Parameters<typeof tauriInvoke>[2];
@@ -164,6 +169,9 @@ export function namedError(code: string, command: string, fallback: unknown): un
       return t('remote.error.tooLarge');
     case 'challenge':
       return t('remote.error.challenge');
+    case 'not-served':
+    case 'unknown-command':
+      return command ? t('remote.error.notServed', { command }) : fallback;
     default:
       return fallback;
   }
@@ -205,6 +213,8 @@ export class RemoteTransport {
   private channels = new Map<number, Open>();
   private session: string | null = null;
   private desk = new Set<string>();
+  /** What the server serves this connection (its `welcome`, ESC-834); null: it does not say (a server of before). */
+  private served: Set<string> | null = null;
   private ready = false;
   private everOpen = false;
   private stopped = false;
@@ -315,8 +325,16 @@ export class RemoteTransport {
     this.socket?.close(4000, 'dropped');
   }
 
+  /** Whether the server serves `cmd` to this connection (ESC-834): unknown before its `welcome`, or from a server of
+   * before, which does not say: served. */
+  serves(cmd: string): boolean {
+    return this.served === null || this.served.has(cmd) || this.desk.has(cmd);
+  }
+
   invoke<T>(cmd: string, args?: Args, options?: Options): Promise<T> {
     if (this.ready && this.desk.has(cmd)) return this.local<T>(cmd, args, options);
+    // A command this server does not serve (an older protocol, a scope): answered here, never sent (ESC-834).
+    if (this.ready && !this.serves(cmd)) return Promise.reject(namedError('not-served', cmd, ''));
     if (!this.ready) {
       // Before the first connection, the call waits for it; after a cut, it fails at once (the band says why).
       if (this.everOpen || this.stopped) {
@@ -368,10 +386,16 @@ export class RemoteTransport {
     const device = this.link.device;
     socket.onopen = () => {
       // A browser's device proves itself (BC-2): never a token.
+      // The protocol this build speaks, and the oldest server it speaks to (ESC-834): the server takes it by them.
+      const spoken = { protocol: PROTOCOL, minProtocol: MIN_SERVER_PROTOCOL };
       if (device)
-        socket.send(JSON.stringify({ t: 'prove', version: this.link.version, device: device.id, session: this.session ?? undefined }));
+        socket.send(
+          JSON.stringify({ t: 'prove', version: this.link.version, device: device.id, session: this.session ?? undefined, ...spoken }),
+        );
       else
-        socket.send(JSON.stringify({ t: 'hello', version: this.link.version, token: this.link.token, session: this.session ?? undefined }));
+        socket.send(
+          JSON.stringify({ t: 'hello', version: this.link.version, token: this.link.token, session: this.session ?? undefined, ...spoken }),
+        );
     };
     socket.onmessage = (e) => {
       if (this.socket !== socket) return;
@@ -384,7 +408,20 @@ export class RemoteTransport {
         return;
       }
       if (!welcomed) {
-        if (m.t === 'welcome') {
+        if (m.t === 'welcome' && serverTooOld(m.protocol)) {
+          // A server too old for this client's protocol (ESC-834): refused here, as a server refuses a client too old.
+          refusal = 'version';
+          const serverVersion = typeof m.version === 'string' ? m.version : undefined;
+          this.conn.reason = t('remote.error.serverTooOld', { server: serverVersion ?? '?', client: this.link.version });
+          this.conn.refusal = {
+            code: 'version',
+            error: this.conn.reason,
+            serverVersion,
+            update: 'server',
+            clientVersion: this.link.version,
+          };
+          socket.close(4004, 'protocol');
+        } else if (m.t === 'welcome') {
           welcomed = true;
           this.welcome(m);
         } else if (m.t === 'challenge' && device && typeof m.challenge === 'string') {
@@ -445,6 +482,10 @@ export class RemoteTransport {
     const again = this.everOpen;
     this.session = typeof m.session === 'string' ? m.session : null;
     this.desk = new Set(Array.isArray(m.desk) ? m.desk : []);
+    // What it serves this connection (ESC-834): what it does not, the window hides.
+    const served = Array.isArray(m.served) ? m.served.filter((c: unknown): c is string => typeof c === 'string') : null;
+    this.served = served ? new Set(served) : null;
+    this.conn.served = served;
     this.ready = true;
     this.everOpen = true;
     this.tries = 0;

@@ -11,6 +11,7 @@ import { nav } from './nav.svelte';
 import {
   addCriterion,
   begin,
+  defaultChoice,
   create,
   current,
   leave,
@@ -249,5 +250,21 @@ describe('creating', () => {
     expect(await half).toBe('FAC-43');
     expect(kanban.column).toBe('todo');
     expect(kanban.error).toBe('FAC-43 est créé dans À faire, mais n’a pas démarré : Le Kanban est éteint');
+  });
+});
+
+describe('what a space does not serve (ESC-834)', () => {
+  it('never chooses for a ticket a space that does not serve its creation', () => {
+    const at = (id: string, served: string[] | null) =>
+      ({ id, name: id, here: false, conn: { state: 'open', served }, glance: null, box: null, at: 0 }) as never;
+    kanban.lists = { travail: [{ id: 'p1', name: 'facturation', color: 'c' }], maison: [{ id: 'p2', name: 'site', color: 'c' }] };
+    // The Kanban's space serves it: its project.
+    phone.spaces = [at('travail', ['ticket_create']), at('maison', ['ticket_create'])];
+    expect(defaultChoice()).toEqual({ space: 'travail', project: 'p1' });
+    // It does not (a core of before): the first space that does.
+    phone.spaces = [at('travail', ['board_glance']), at('maison', null)];
+    expect(defaultChoice()).toEqual({ space: 'maison', project: 'p2' });
+    phone.spaces = [at('travail', []), at('maison', [])];
+    expect(defaultChoice()).toBeNull();
   });
 });

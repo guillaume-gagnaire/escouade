@@ -67,8 +67,19 @@ pub(crate) struct Client {
 }
 
 impl Client {
-    /// Connected to `api` with `token`, saying `version`: the server's first answer.
+    /// Connected to `api` with `token`, saying `version` and no protocol (a client of before them): the server's
+    /// first answer.
     async fn hello(api: &RemoteApi, version: &str, token: &str) -> (Self, ToClient) {
+        Self::hello_speaking(api, version, token, None).await
+    }
+
+    /// The same, saying the protocols `spoken` (its own, the oldest of a server it speaks to; ESC-834).
+    async fn hello_speaking(
+        api: &RemoteApi,
+        version: &str,
+        token: &str,
+        spoken: Option<(u32, u32)>,
+    ) -> (Self, ToClient) {
         let ws = open(api.addr(), proto::PATH, None, None).await.unwrap();
         let mut c = Client {
             ws,
@@ -79,6 +90,8 @@ impl Client {
             version: version.into(),
             token: token.into(),
             session: None,
+            protocol: spoken.map(|(p, _)| p),
+            min_protocol: spoken.map(|(_, min)| min),
         })
         .await;
         let first = c.recv().await.expect("an answer to the handshake");
@@ -529,8 +542,26 @@ async fn the_handshake_passes_with_a_device_token_and_the_server_s_version_and_a
             machine: Some(crate::remoteapi::this_machine()),
             // A new session: nothing missed.
             missed: None,
+            // Its protocols (ESC-834), and what it serves this device: a computer's, every command served.
+            protocol: proto::PROTOCOL,
+            min_protocol: proto::MIN_CLIENT_PROTOCOL,
+            served: Some(crate::remoteapi::server::served_to(
+                remoteapi::Scope::Computer
+            )),
         }
     );
+    let ToClient::Welcome {
+        served: Some(served),
+        ..
+    } = &welcome
+    else {
+        unreachable!()
+    };
+    assert!(
+        served.iter().any(|c| c == "closed_projects") && served.iter().any(|c| c == "term_spawn")
+    );
+    // Neither the desktop's nor those not served yet: they are refused at a distance.
+    assert!(!served.iter().any(|c| desk.contains(c)));
     assert_eq!(api.clients(), 1);
     // A command and its answer, as the IPC gives it.
     let p = project(&mut c, &dir).await;
@@ -543,40 +574,143 @@ async fn the_handshake_passes_with_a_device_token_and_the_server_s_version_and_a
     h.stop();
 }
 
+/// A client of before the protocols (ESC-834: the phone's apps already installed, which say none) keeps the rule of
+/// before them, and nothing more open: its version exactly the server's, else refused, the client to update, whichever
+/// version it says; the server never looks for an update for it.
 #[tokio::test(flavor = "multi_thread")]
-async fn a_client_of_another_version_is_refused_and_told_which_one_to_update() {
+async fn a_client_without_a_protocol_keeps_the_rule_of_the_same_version_exactly() {
     let (_dir, h, api, token) = served("remote-version").await;
-    let (mut c, refused) = Client::hello(&api, "999.0.0", &token).await;
-    match &refused {
-        ToClient::Refused {
+    let newer = format!("{VERSION}.1");
+    for other in ["999.0.0", "0.0.1", "2.3.0-beta.11", newer.as_str()] {
+        let (mut c, refused) = Client::hello(&api, other, &token).await;
+        match &refused {
+            ToClient::Refused {
+                code,
+                error,
+                server_version,
+                update,
+                server_update,
+                protocol,
+                ..
+            } => {
+                assert_eq!(code, codes::VERSION, "{other}");
+                assert_eq!(server_version.as_deref(), Some(VERSION));
+                // « Mettre à jour le client », never the server: it says no protocol to be newer by.
+                assert_eq!(update.as_deref(), Some(proto::UPDATE_CLIENT), "{other}");
+                assert_eq!(server_update, &None, "{other}");
+                assert_eq!(*protocol, Some(proto::PROTOCOL));
+                assert!(error.contains(VERSION) && error.contains(other), "{error}");
+            }
+            other => panic!("{other:?}"),
+        }
+        assert!(c.closed().await);
+    }
+    // At the server's version exactly: taken, as before.
+    let (_c, welcome) = Client::hello(&api, VERSION, &token).await;
+    assert!(matches!(welcome, ToClient::Welcome { .. }), "{welcome:?}");
+    h.stop();
+}
+
+/// The fault of ESC-834: a phone's app built at another version of Escouade, of the same protocol, is taken (the rule
+/// of before refused it: « Le serveur est en 2.3.0-beta.13, ce client en 2.3.0-beta.11 »).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_client_of_the_same_protocol_and_another_version_is_taken_and_told_what_is_served() {
+    let (_dir, h, api, _) = served("remote-protocol").await;
+    let (_, phone) = api
+        .devices()
+        .add_as("Pixel", None, remoteapi::Scope::Phone, None)
+        .unwrap();
+    for other in ["2.3.0-beta.11", "999.0.0", "0.0.1"] {
+        let (mut c, welcome) = Client::hello_speaking(
+            &api,
+            other,
+            &phone,
+            Some((proto::PROTOCOL, proto::MIN_SERVER_PROTOCOL)),
+        )
+        .await;
+        let ToClient::Welcome {
+            version,
+            protocol,
+            min_protocol,
+            served: Some(served),
+            ..
+        } = &welcome
+        else {
+            panic!("{other}: {welcome:?}")
+        };
+        assert_eq!(version, VERSION);
+        assert_eq!(
+            (*protocol, *min_protocol),
+            (proto::PROTOCOL, proto::MIN_CLIENT_PROTOCOL)
+        );
+        // What a phone may call alone: the client hides the rest.
+        assert_eq!(
+            served,
+            &crate::remoteapi::server::served_to(remoteapi::Scope::Phone)
+        );
+        assert!(served.iter().any(|c| c == "inbox_list"));
+        assert!(!served.iter().any(|c| c == "term_spawn"), "{served:?}");
+        // And it is served.
+        let glance = c.ok("space_glance", json!({})).await;
+        assert!(glance.is_object(), "{glance}");
+    }
+    h.stop();
+}
+
+/// A protocol out of the server's range (ESC-834) is refused at the handshake, before any command, with the side to
+/// update: its own too old, the client; the oldest server it speaks to newer than this one, the server, which then looks
+/// for its update (ESC-702) and says how (ESC-515). A token that is none is refused for its token first, whatever it
+/// says of its protocol.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_protocol_out_of_range_is_refused_before_any_command_with_the_side_to_update() {
+    let (_dir, h, api, token) = served("remote-protocol-range").await;
+    let older = proto::MIN_CLIENT_PROTOCOL - 1;
+    let newer = proto::PROTOCOL + 1;
+    for (spoken, side) in [
+        ((older, older), proto::UPDATE_CLIENT),
+        ((newer, newer), proto::UPDATE_SERVER),
+    ] {
+        let (mut c, refused) = Client::hello_speaking(&api, "9.9.9", &token, Some(spoken)).await;
+        let ToClient::Refused {
             code,
-            error,
-            server_version,
             update,
             server_update,
+            server_version,
             ..
-        } => {
-            assert_eq!(code, codes::VERSION);
-            assert_eq!(server_version.as_deref(), Some(VERSION));
-            // The client is newer: « Mettre à jour le serveur », and how (ESC-515).
-            assert_eq!(update.as_deref(), Some("server"));
-            let how = server_update.as_ref().expect("how to update the server");
-            assert_eq!(how.command, "escouade-server update --to 999.0.0");
-            assert!(
-                error.contains(VERSION) && error.contains("999.0.0"),
-                "{error}"
-            );
+        } = &refused
+        else {
+            panic!("{spoken:?}: {refused:?}")
+        };
+        assert_eq!(code, codes::VERSION);
+        assert_eq!(update.as_deref(), Some(side), "{spoken:?}");
+        assert_eq!(server_version.as_deref(), Some(VERSION));
+        assert_eq!(
+            server_update.is_some(),
+            side == proto::UPDATE_SERVER,
+            "{refused:?}"
+        );
+        // A call sent at once is never answered: the connection closes.
+        c.send(&ToServer::Call {
+            id: 1,
+            cmd: "closed_projects".into(),
+            args: Default::default(),
+            body: None,
+            headers: Default::default(),
+        })
+        .await;
+        while let Some(m) = c.recv().await {
+            assert!(!matches!(parse(&m), Some(ToClient::Reply { .. })), "{m:?}");
         }
-        other => panic!("{other:?}"),
     }
+    // A newer client that still speaks to this server's protocol is taken.
+    let (_c, welcome) =
+        Client::hello_speaking(&api, "9.9.9", &token, Some((newer, proto::PROTOCOL))).await;
+    assert!(matches!(welcome, ToClient::Welcome { .. }), "{welcome:?}");
+    // The token before the protocol: none known, refused as such.
+    let (mut c, refused) =
+        Client::hello_speaking(&api, "9.9.9", "pas-un-jeton", Some((newer, newer))).await;
+    assert_eq!(code_of(&refused), Some(codes::TOKEN), "{refused:?}");
     assert!(c.closed().await);
-    let (mut c, refused) = Client::hello(&api, "0.0.1", &token).await;
-    assert!(
-        matches!(&refused, ToClient::Refused { update: Some(u), server_update: None, .. } if u == "client"),
-        "{refused:?}"
-    );
-    assert!(c.closed().await);
-    assert_eq!(api.clients(), 0);
     h.stop();
 }
 
@@ -1078,7 +1212,8 @@ async fn the_policies_of_the_device_forbid_the_remote_api_at_its_start_and_at_ea
 fn the_older_side_is_the_one_to_update_and_a_binary_frame_reads_back() {
     assert_eq!(proto::to_update("2.3.0", "2.2.1"), "client");
     assert_eq!(proto::to_update("2.2.1", "2.3.0"), "server");
-    assert_eq!(proto::to_update("2.3.0-beta.2", "2.3.0-beta.1"), "server");
+    // With their pre-release (ESC-834): the client of the older beta is the one to update.
+    assert_eq!(proto::to_update("2.3.0-beta.2", "2.3.0-beta.1"), "client");
     let frame = proto::frame(Frame::Channel, 7, b"abc");
     assert_eq!(
         proto::read_frame(&frame),
@@ -1126,6 +1261,8 @@ impl Client {
             version: VERSION.into(),
             token: token.into(),
             session: session.map(str::to_string),
+            protocol: None,
+            min_protocol: None,
         })
         .await;
         let first = c.recv().await.expect("an answer to the handshake");
@@ -1563,6 +1700,8 @@ async fn a_client_that_reads_nothing_behind_big_socket_buffers_is_closed_all_the
         version: VERSION.into(),
         token: token.clone(),
         session: None,
+        protocol: None,
+        min_protocol: None,
     })
     .await;
     let welcome = parse(&c.recv().await.expect("an answer to the handshake")).unwrap();
@@ -2949,6 +3088,8 @@ fn hello_message(token: &str) -> ToServer {
         version: VERSION.into(),
         token: token.into(),
         session: None,
+        protocol: None,
+        min_protocol: None,
     }
 }
 
@@ -4142,6 +4283,8 @@ fn prove_message(device: &str, forget: bool) -> ToServer {
         device: device.into(),
         session: None,
         forget,
+        protocol: None,
+        min_protocol: None,
     }
 }
 

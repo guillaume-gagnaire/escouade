@@ -4,6 +4,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Socket } from './transport';
+import { MIN_SERVER_PROTOCOL, PROTOCOL } from './protocol';
 
 /** A socket of the test: what the page sent, and what the server answers. */
 class FakeSocket implements Socket {
@@ -140,7 +141,8 @@ describe('the browser’s page as a client', () => {
     const ws = m.sockets[1];
     expect(ws.url).toBe('ws://127.0.0.1:8765/remote');
     ws.onopen?.();
-    expect(ws.texts()[0]).toEqual({ t: 'prove', version: '2.3.0', device: 'dev-1' });
+    // With the protocol it speaks (ESC-834).
+    expect(ws.texts()[0]).toEqual({ t: 'prove', version: '2.3.0', device: 'dev-1', protocol: PROTOCOL, minProtocol: MIN_SERVER_PROTOCOL });
     ws.json({ t: 'challenge', challenge: 'Q0hBTExFTkdF' });
     await until(() => ws.texts().length === 2);
     const proof = ws.texts()[1];

@@ -14,11 +14,14 @@
   import { keptSpaces } from '../lib/paired';
   import { removeSpace } from '../lib/pairing.svelte';
   import { phone, stateOf } from '../lib/phone-spaces.svelte';
+  import { serves } from '$shared/lib/connection.svelte';
 
   let { id }: { id: string } = $props();
   const space = $derived(phone.spaces.find((s) => s.id === id) ?? null);
   const kept = keptSpaces().some((s) => s.id === id);
-  const shown = carShown();
+  const native = carShown();
+  // The car mode of a core that serves it (ESC-834): hidden on a core of before it, never offered to fail.
+  const shown = $derived(native && (!space || serves(space.conn, 'device_car_state')));
   let screen = $state<HTMLElement>();
   let ask = $state<HTMLElement>();
   let confirming = $state(false);

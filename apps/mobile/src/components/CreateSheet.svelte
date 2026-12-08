@@ -12,6 +12,7 @@
   import { closeSheet, openSheet, openSpace } from '../lib/nav.svelte';
   import { openPairing } from '../lib/pairing.svelte';
   import { phone } from '../lib/phone-spaces.svelte';
+  import { serves } from '$shared/lib/connection.svelte';
   import PwaManage from './pwa/PwaManage.svelte';
   import { pwa } from '../lib/pwa/mode';
 
@@ -24,11 +25,13 @@
     openPairing();
   }
   // « Nouveau projet » and « Nouvel agent » open their screen (MO-10), « Nouveau ticket » its own (MO-11).
-  const ITEMS: { icon: IconName; title: 'project' | 'agent' | 'ticket'; sheet: 'newProject' | 'newAgent' | 'ticket' }[] = [
-    { icon: 'folder-plus', title: 'project', sheet: 'newProject' },
-    { icon: 'agents', title: 'agent', sheet: 'newAgent' },
-    { icon: 'mic', title: 'ticket', sheet: 'ticket' },
+  // Each with the command it makes with: shown when a space serves it, or none says (ESC-834: a core of before it hides it).
+  const ITEMS: { icon: IconName; title: 'project' | 'agent' | 'ticket'; sheet: 'newProject' | 'newAgent' | 'ticket'; cmd: string }[] = [
+    { icon: 'folder-plus', title: 'project', sheet: 'newProject', cmd: 'clone_start' },
+    { icon: 'agents', title: 'agent', sheet: 'newAgent', cmd: 'agent_launch' },
+    { icon: 'mic', title: 'ticket', sheet: 'ticket', cmd: 'ticket_create' },
   ];
+  const items = $derived(ITEMS.filter((i) => !phone.spaces.length || phone.spaces.some((s) => serves(s.conn, i.cmd))));
 
   onMount(() => {
     if (shown) for (const s of phone.spaces) void readCarMode(s.id);
@@ -51,7 +54,7 @@
     <button type="button" class="close" onclick={closeSheet}>{t('mobile.create.close')}</button>
   </div>
   <ul>
-    {#each ITEMS as item (item.title)}
+    {#each items as item (item.title)}
       <li class="go">
         <button type="button" class="it" onclick={() => openSheet(item.sheet)}>
           <span class="k"><Icon name={item.icon} size={18} /></span>

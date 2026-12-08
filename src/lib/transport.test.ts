@@ -4,7 +4,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { connection, connectionOf } from './connection.svelte';
 import { setLang } from './i18n';
+import { MIN_SERVER_PROTOCOL, PROTOCOL } from './protocol';
 import { Channel, RemoteTransport, namedError, onHostEvent, serverUpdateOf, type Socket } from './transport';
+
+/** What the handshake says of the protocol (ESC-834). */
+const SPOKEN = { protocol: PROTOCOL, minProtocol: MIN_SERVER_PROTOCOL };
 
 /** A socket of the test: what the transport sent, and what the server answers. */
 class FakeSocket implements Socket {
@@ -97,7 +101,7 @@ describe('the transport on the remote API', () => {
   it('says its version, its token and its session first, and holds the calls until the handshake passed', async () => {
     const answer = transport.invoke<number>('closed_projects');
     socket().onopen?.();
-    expect(socket().texts()).toEqual([{ t: 'hello', version: '2.3.0', token: 'secret' }]);
+    expect(socket().texts()).toEqual([{ t: 'hello', version: '2.3.0', token: 'secret', ...SPOKEN }]);
     expect(socket().calls()).toEqual([]);
     expect(connection.state).toBe('connecting');
     socket().json({ t: 'welcome', session: 's1', desk: [] });
@@ -221,7 +225,7 @@ describe('the transport on the remote API', () => {
       await vi.advanceTimersByTimeAsync(5);
       expect(sockets).toHaveLength(2);
       socket().onopen?.();
-      expect(socket().texts()[0]).toEqual({ t: 'hello', version: '2.3.0', token: 'secret', session: 's-42' });
+      expect(socket().texts()[0]).toEqual({ t: 'hello', version: '2.3.0', token: 'secret', session: 's-42', ...SPOKEN });
       socket().json({ t: 'welcome', session: 's-42', resumed: true, desk: [] });
       // The terminal from the end of what it had; the state read again; the merge never sent again.
       expect(socket().texts()[1]).toEqual({ t: 'resume', channels: [{ channel: output.id, after: 5 }] });
@@ -303,6 +307,46 @@ describe('the transport on the remote API', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('takes a server of its protocol at another version, hides what it does not serve and answers its call here (ESC-834)', async () => {
+    socket().onopen?.();
+    socket().json({
+      t: 'welcome',
+      version: '2.4.0-beta.2',
+      session: 's1',
+      desk: ['open_url'],
+      protocol: PROTOCOL,
+      minProtocol: 1,
+      served: ['closed_projects', 'space_glance'],
+    });
+    await tick();
+    expect(connection.state).toBe('open');
+    expect(connection.served).toEqual(['closed_projects', 'space_glance']);
+    expect(transport.serves('closed_projects')).toBe(true);
+    expect(transport.serves('open_url')).toBe(true);
+    expect(transport.serves('term_spawn')).toBe(false);
+    // Not served: refused at once, never sent to fail there.
+    await expect(transport.invoke('term_spawn')).rejects.toBe('« term_spawn » n’est pas servi à distance par ce serveur.');
+    expect(socket().calls()).toEqual([]);
+    // Served: sent.
+    const answer = transport.invoke('closed_projects');
+    const [call] = socket().calls();
+    socket().json({ t: 'reply', id: call.id, ok: [] });
+    await expect(answer).resolves.toEqual([]);
+  });
+
+  it('takes a server of before the protocols as before: it says nothing of them, everything is served', async () => {
+    socket().onopen?.();
+    socket().json({ t: 'welcome', version: '2.3.0', session: 's1', desk: [] });
+    await tick();
+    expect(connection.state).toBe('open');
+    expect(connection.served).toBeNull();
+    expect(transport.serves('term_spawn')).toBe(true);
+    const answer = transport.invoke('term_spawn');
+    expect(socket().calls()).toMatchObject([{ cmd: 'term_spawn' }]);
+    socket().json({ t: 'reply', id: socket().calls()[0].id, ok: 1 });
+    await expect(answer).resolves.toBe(1);
   });
 
   it('reads how a server in its image is updated, and nothing when the refusal does not say it', () => {

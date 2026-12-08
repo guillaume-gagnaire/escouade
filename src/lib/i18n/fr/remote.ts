@@ -13,6 +13,8 @@ export default {
     policy: 'La stratégie de ce poste interdit l’accès à distance.',
     token: 'Cet appareil n’est plus reconnu. Appaire-le de nouveau.',
     version: 'Versions différentes entre le cœur et cette fenêtre. Mets les deux à jour.',
+    notServed: '« {command} » n’est pas servi à distance par ce serveur.',
+    serverTooOld: 'Le serveur est en {server}, ce client en {client} : mettre à jour le serveur.',
     tooMany: 'Trop de connexions ouvertes. Ferme une fenêtre, puis réessaie.',
     busy: 'Cœur occupé. Réessaie dans un instant.',
     tooLarge: 'Envoi trop gros pour le cœur.',

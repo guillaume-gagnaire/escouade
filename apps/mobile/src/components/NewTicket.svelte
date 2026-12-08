@@ -26,6 +26,7 @@
     ticket,
   } from '../lib/newticket.svelte';
   import { phone } from '../lib/phone-spaces.svelte';
+  import { serves } from '$shared/lib/connection.svelte';
 
   let screen = $state<HTMLElement>();
   let picking = $state(false);
@@ -47,7 +48,8 @@
   const project = $derived(
     ticket.choice ? (kanban.lists[ticket.choice.space]?.find((p) => p.id === ticket.choice?.project) ?? null) : null,
   );
-  const spaces = $derived(phone.spaces.filter((s) => kanban.lists[s.id]?.length));
+  // The spaces a ticket is made in: those with projects that serve its creation (ESC-834).
+  const spaces = $derived(phone.spaces.filter((s) => kanban.lists[s.id]?.length && serves(s.conn, 'ticket_create')));
   const column = $derived(t('board.columns.todo'));
   const elapsed = $derived(ticket.listening ? Math.max(0, Math.floor((now - ticket.since) / 1000)) : 0);
   const clock = $derived(`${Math.floor(elapsed / 60)}:${String(elapsed % 60).padStart(2, '0')}`);

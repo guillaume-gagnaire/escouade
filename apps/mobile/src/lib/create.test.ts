@@ -63,6 +63,17 @@ describe('what the screens read', () => {
     expect(freeColor(PROJECT_COLORS.map((color) => ({ color })))).toBe(PROJECT_COLORS[0]);
   });
 
+  it('hides what a space does not serve (ESC-834): no project made, no agent launched there', () => {
+    const older = { state: 'open', served: ['space_glance', 'board_glance'] } as never;
+    const all = { state: 'open', served: ['clone_start', 'fs_browse', 'agent_launch'] } as never;
+    const at = (id: string, conn: never) => ({ id, name: id, here: false, conn, glance: null, box: null, at: 0 });
+    expect(reachable(at('vieux', older))).toBe(false);
+    expect(reachable(at('neuf', all))).toBe(true);
+    const project = { id: 'p', name: 'api', color: 'c' };
+    const list = agentProjects([at('vieux', older), at('neuf', all)], { vieux: [project], neuf: [project] });
+    expect(list.map((o) => o.space.id)).toEqual(['neuf']);
+  });
+
   it('says the bytes, and a clone without access as what to do on the space', () => {
     expect(sizeOf(38.2 * 1024 * 1024)).toBe('38 Mo');
     expect(sizeOf(512)).toBe('1 Ko');

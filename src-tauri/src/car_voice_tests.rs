@@ -865,6 +865,8 @@ mod server {
                 version: env!("CARGO_PKG_VERSION").into(),
                 token,
                 session: None,
+                protocol: None,
+                min_protocol: None,
             },
         )
         .await;

@@ -16,7 +16,8 @@
 //!   A `Host` or an `Origin` given twice, or an absolute URI whose authority is not the `Host`, is refused (400): a
 //!   proxy and the server never read two names (ESC-688).
 //! - **The handshake**: the first message gives the device's token (compared in constant time, `devices`), the
-//!   client's version, which must be the server's (« Mettre à jour le serveur »), and the session it had before a cut
+//!   protocols the client speaks, which must meet the server's (`proto::verdict`, ESC-834: a client of before them, its
+//!   version the server's), read once its token and its way passed, and the session it had before a cut
 //!   (`sessions`). Bounded: the connections of a device, and in all.
 //! - **Then** the calls, each on the lane of its command (`windowthread::lane_of`, as the IPC: a terminal's
 //!   keystrokes keep their order), as the client of this connection (`remoteapi::Client`), so many at once at most;
@@ -1350,6 +1351,7 @@ impl RemoteApi {
             }
         };
         let (mut sink, mut stream) = ws.split();
+        let said_protocols = self.services.core().host.protocols();
         // Before the handshake, the few messages of a refusal: a queue of their own, never past its bounds.
         let refuse_with = |code: &'static str,
                            error: String,
@@ -1361,10 +1363,20 @@ impl RemoteApi {
          -> Vec<Message> {
             log::warn!("remote API: refused a connection ({code}): {error}");
             let mut out = Vec::new();
+            // Its protocols with its version, said as its version is (ESC-834).
+            let (protocol, min_protocol) = match server_version {
+                Some(_) => (
+                    Some(said_protocols.protocol),
+                    Some(said_protocols.min_client),
+                ),
+                None => (None, None),
+            };
             if let Ok(text) = serde_json::to_string(&ToClient::Refused {
                 code: code.into(),
                 error,
                 server_version,
+                protocol,
+                min_protocol,
                 update,
                 reason: reason.map(str::to_string),
                 revoked,
@@ -1394,19 +1406,32 @@ impl RemoteApi {
                 return;
             }
         };
-        let (version, presented, asked) = match hello {
+        // The protocols the client says it speaks (ESC-834): its own and the oldest of a server; none from a client of
+        // before them. A minimum alone, without its own, is none.
+        let spoken =
+            |protocol: Option<u32>, min: Option<u32>| protocol.map(|p| (p, min.unwrap_or(p)));
+        let (version, protocols, presented, asked) = match hello {
             Ok(Some(Ok(Message::Text(text)))) => match serde_json::from_str::<ToServer>(&text) {
                 Ok(ToServer::Hello {
                     version,
                     token,
                     session,
-                }) => (version, Presented::Token(token_of(token)), session),
+                    protocol,
+                    min_protocol,
+                }) => (
+                    version,
+                    spoken(protocol, min_protocol),
+                    Presented::Token(token_of(token)),
+                    session,
+                ),
                 // A browser's device (BC-2): its challenge signed, or refused and closed.
                 Ok(ToServer::Prove {
                     version,
                     device,
                     session,
                     forget,
+                    protocol,
+                    min_protocol,
                 }) => {
                     let purpose = if forget {
                         super::proof::Purpose::Forget
@@ -1490,7 +1515,12 @@ impl RemoteApi {
                         send_all(&mut sink, messages).await;
                         return;
                     }
-                    (version, Presented::Key(device), session)
+                    (
+                        version,
+                        spoken(protocol, min_protocol),
+                        Presented::Key(device),
+                        session,
+                    )
                 }
                 // A new device's code, in place of the handshake (ESC-514): its token, or why not; closed either way.
                 Ok(ToServer::Pair {
@@ -1652,6 +1682,7 @@ impl RemoteApi {
         };
         let core = self.services.core().clone();
         let server_version = core.host.version();
+        let server_protocols = core.host.protocols();
         // A device paired or revoked by another process meanwhile (`escouade-server pair`, `devices revoke`).
         self.devices.refresh();
         // The device presented: by its token, or a browser's by its proof (BC-2), never found by a token.
@@ -1662,32 +1693,9 @@ impl RemoteApi {
         let refused = if let Err(e) = core.locks.read().check_remote_api() {
             Err(refuse(codes::POLICY, e.to_string(), None, None))
         } else if let Some(device) = found {
-            if version != server_version {
-                let update = proto::to_update(&server_version, &version);
-                // A newer client knocked: the server looks for its version at once (ESC-702).
-                if update == "server" {
-                    if let Some(u) = core.server_update.get() {
-                        u.poke();
-                    }
-                }
-                // How to put the server at the client's version (ESC-515), for the client to offer it.
-                let server_update = (update == "server").then(|| {
-                    proto::server_update(
-                        &version,
-                        crate::server::status::supervisor()
-                            == Some(crate::server::status::Supervisor::Docker),
-                    )
-                });
-                Err(refuse_with(
-                    codes::VERSION,
-                    version_text(&server_version, &version, update),
-                    Some(server_version.clone()),
-                    Some(update.to_string()),
-                    None,
-                    None,
-                    server_update,
-                ))
-            } else if let Some(bound) = match &via {
+            // The token (or the browser's proof) and the tunnel first, as before the protocols: a client's protocol is
+            // read only from a device known through its own way (ESC-834), and opens nothing more.
+            if let Some(bound) = match &via {
                 Via::Tunnel(peer) => peer.device().filter(|d| *d != device.id),
                 _ => None,
             } {
@@ -1705,6 +1713,43 @@ impl RemoteApi {
                     ),
                     None,
                     None,
+                ))
+            } else if let Some(update) =
+                proto::verdict(server_protocols, &server_version, &version, protocols)
+            {
+                // Before any command (ESC-834): a client and a server go together by their protocols; a client of
+                // before them, by the same version alone.
+                log::info!(
+                    "remote API: « {} » at {version} (protocol {}) refused by this server at {server_version} \
+                     (protocols {} to {}): the {update} to update",
+                    device.name,
+                    protocols.map_or("none".to_string(), |(p, min)| format!("{p}, servers from {min}")),
+                    server_protocols.min_client,
+                    server_protocols.protocol,
+                );
+                let newer = update == proto::UPDATE_SERVER;
+                // A client newer by its protocol knocked: the server looks for its update at once (ESC-702).
+                if newer {
+                    if let Some(u) = core.server_update.get() {
+                        u.poke();
+                    }
+                }
+                // How to put the server at the client's version (ESC-515), for the client to offer it.
+                let server_update = newer.then(|| {
+                    proto::server_update(
+                        &version,
+                        crate::server::status::supervisor()
+                            == Some(crate::server::status::Supervisor::Docker),
+                    )
+                });
+                Err(refuse_with(
+                    codes::VERSION,
+                    version_text(&server_version, &version, update),
+                    Some(server_version.clone()),
+                    Some(update.to_string()),
+                    None,
+                    None,
+                    server_update,
                 ))
             } else {
                 Ok(device)
@@ -1848,6 +1893,9 @@ impl RemoteApi {
             } else {
                 None
             },
+            protocol: core.host.protocols().protocol,
+            min_protocol: core.host.protocols().min_client,
+            served: Some(served_to(conn.scope)),
         });
         // Its last connection closed with too much left unread (ESC-99): what waited went with it, never sent again;
         // the client reads the state again, and asks again what it still wants.
@@ -2292,6 +2340,16 @@ fn refusal(command: &super::Command) -> Failure {
     }
 }
 
+/// The commands a device of `scope` may call at a distance (ESC-834, the `welcome`'s `served`): those of the list served
+/// here, within its scope; what `dispatch` would refuse by its scope or its class is not among them.
+pub fn served_to(scope: super::Scope) -> Vec<String> {
+    super::list::COMMANDS
+        .iter()
+        .filter(|c| c.class.served() && scope.allows(c.scope))
+        .map(|c| c.name.to_string())
+        .collect()
+}
+
 fn handshake_text() -> String {
     tr!(
         "Le premier message doit être la poignée de main (version et jeton), dans les {} s.",
@@ -2301,7 +2359,7 @@ fn handshake_text() -> String {
 }
 
 /// « Le serveur est en 2.3.0, ce client en 2.2.1 : mettre à jour le client. »
-fn version_text(server: &str, client: &str, update: &str) -> String {
+pub fn version_text(server: &str, client: &str, update: &str) -> String {
     let (server, client) = (shown(server), shown(client));
     if update == "client" {
         tr!(

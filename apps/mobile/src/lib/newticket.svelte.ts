@@ -16,6 +16,7 @@ import { joinHeard, splitDictation } from './dictation';
 import { confirmByLock } from './lock';
 import { goTab } from './nav.svelte';
 import { callIn, phone } from './phone-spaces.svelte';
+import { serves } from '$shared/lib/connection.svelte';
 
 type Dictation = Pick<EscouadeMobilePlugin, 'listen' | 'stopListening' | 'addListener'>;
 let plugin: Dictation = EscouadeMobile;
@@ -77,8 +78,10 @@ export const ready = (): boolean => ticket.choice !== null && current().title !=
 
 /** The project to create it in: the Kanban's when it has one, else the first project of the first space. */
 export function defaultChoice(): Choice | null {
-  if (kanban.choice) return kanban.choice;
+  const chosen = kanban.choice && phone.spaces.find((s) => s.id === kanban.choice?.space);
+  if (kanban.choice && (!chosen || serves(chosen.conn, 'ticket_create'))) return kanban.choice;
   for (const s of phone.spaces) {
+    if (!serves(s.conn, 'ticket_create')) continue;
     const first = kanban.lists[s.id]?.[0];
     if (first) return { space: s.id, project: first.id };
   }

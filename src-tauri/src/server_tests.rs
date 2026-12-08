@@ -588,6 +588,8 @@ async fn hello(addr: SocketAddr, token: &str) -> (Ws, ToClient) {
             version: VERSION.into(),
             token: token.into(),
             session: None,
+            protocol: None,
+            min_protocol: None,
         },
     )
     .await;
@@ -1285,6 +1287,8 @@ async fn the_name_a_tls_proxy_serves_the_api_under_is_taken_when_asked_for_and_a
                 version: VERSION.into(),
                 token: String::new(),
                 session: None,
+                protocol: None,
+                min_protocol: None,
             },
         )
         .await;
@@ -1831,6 +1835,8 @@ async fn a_browser_pairs_by_its_key_and_proves_itself_and_the_log_says_neither_c
             device: device.id.clone(),
             session: None,
             forget: false,
+            protocol: None,
+            min_protocol: None,
         },
     )
     .await;

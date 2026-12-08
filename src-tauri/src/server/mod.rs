@@ -1909,6 +1909,10 @@ pub async fn serve(
     if let Some(v) = test_version() {
         host = host.with_version(&v);
     }
+    // And other protocols (ESC-834): a server too old, or too new, for this build's clients.
+    if let Some(p) = test_protocols() {
+        host = host.with_protocols(p);
+    }
     let host = Arc::new(host);
     let root = data.root().to_path_buf();
     let listen = endpoint.listen;
@@ -2111,6 +2115,17 @@ fn test_version() -> Option<String> {
         .ok()
         .map(|v| v.trim().to_string())
         .filter(|v| update::is_version(v))
+}
+
+/// In a build of development, `ESCOUADE_SERVER_TEST_PROTOCOL` (`N` or `MIN-N`): the protocols of the remote API the
+/// server says it speaks (never in a release, ESC-834).
+fn test_protocols() -> Option<crate::remoteapi::proto::Protocols> {
+    if !cfg!(debug_assertions) {
+        return None;
+    }
+    std::env::var("ESCOUADE_SERVER_TEST_PROTOCOL")
+        .ok()
+        .and_then(|v| crate::remoteapi::proto::Protocols::parse(&v))
 }
 
 /// The server's own update (ESC-702), kept in the core for the remote API and its commands, its loop started.

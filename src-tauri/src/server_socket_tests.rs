@@ -401,6 +401,8 @@ mod unix {
                 version: VERSION.into(),
                 token: token.clone(),
                 session: None,
+                protocol: None,
+                min_protocol: None,
             },
         )
         .await;

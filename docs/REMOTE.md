@@ -64,7 +64,7 @@ C'est faisable, et c'est la même fondation que le téléphone. Rien n'est prêt
      - événements poussés ;
      - flux binaires des terminaux multiplexés sur la même connexion.
    - Une seule liste des commandes, par une macro qui enregistre chacune pour Tauri et pour l'API, pour que les deux ne divergent jamais.
-   - Ce n'est pas l'API des plugins (`PLUGINS.md`), qui est publique, stable et réduite. L'API distante suit la version de l'app. À la connexion, le client et le serveur se disent leur version et refusent un écart, avec « Mettre à jour le serveur ».
+   - Ce n'est pas l'API des plugins (`PLUGINS.md`), qui est publique, stable et réduite. L'API distante a son propre numéro de protocole, distinct de la version de l'app (ESC-834, « Le protocole et ses versions » ci-dessous). À la connexion, le client et le serveur se disent leur protocole et ne refusent qu'un protocole hors de leur plage, avec le côté à mettre à jour (« Mettre à jour le serveur »).
 3. **Plusieurs clients à la fois.**
    - `hub.rs` accepte plusieurs abonnés.
    - L'état de l'interface (`UiState` : projet actif, vue, agent choisi, disposition) est gardé par client.
@@ -90,7 +90,7 @@ Relevé sur `release/2.3` : chaque usage de Tauri dans le crate de l'app (`src-t
 
 | Usage | Où, avant | Méthode de `Host` | Classe |
 | --- | --- | --- | --- |
-| La version de l'app (`package_info`) | `Core::load` (télémétrie), `commands::initial_state` | `version` | Reste au cœur : le serveur a la sienne, que le client compare à la sienne |
+| La version de l'app (`package_info`) | `Core::load` (télémétrie), `commands::initial_state` | `version` | Reste au cœur : le serveur a la sienne, que le client affiche ; ils vont ensemble par leur protocole (ESC-834) |
 | Le dossier des ressources (graine des plugins, ESC-338) | `Core::load` | `resource_dir` | Reste au cœur : à côté du binaire du serveur |
 | L'origine des fichiers déposés (`FileOrigins`, Windows) | `Core::load`, par `try_state` | `file_origins` | Change de machine : les fichiers joints sont toujours une copie envoyée |
 | L'utilisateur regarde la fenêtre (visible, au premier plan) | `Core::alert` (`notify::window_attended`) | `attended` | Événement : le client dit s'il est regardé |
@@ -152,7 +152,7 @@ La spec la décrit (« Escouade à distance › L'API distante »). Rien ne chan
 - **La WebSocket** (`remoteapi::server`, `remoteapi::proto`) :
   - `ws://127.0.0.1:<port>/remote`, sur 127.0.0.1 seulement, éteinte par défaut : l'app de bureau l'allume quand `ESCOUADE_REMOTE_API` donne un port, le cœur sans fenêtre par `Headless::serve_remote` ;
   - avant l'ouverture : le chemin, un `Host` du bouclage (tout port, celui d'un tunnel compris) et pas d'`Origin` sauf celle de la fenêtre d'Escouade (`tauri://localhost`, `http://tauri.localhost`) : une page web du poste est refusée en 403 ; un `Host` ou une `Origin` donnés deux fois, ou une URI absolue d’une autre autorité que le `Host`, en 400 (ESC-688) ;
-  - la poignée de main : le premier message, dans les 10 s, donne la version du client et son jeton d'appareil ; le serveur refuse un jeton absent, inconnu ou révoqué (`token`), puis une autre version que la sienne (`version`, avec la sienne et le côté à mettre à jour) ;
+  - la poignée de main : le premier message, dans les 10 s, donne la version du client et son jeton d'appareil ; le serveur refuse un jeton absent, inconnu ou révoqué (`token`), puis un client qui ne va pas avec lui (`version`, avec la sienne et le côté à mettre à jour : par leur protocole depuis ESC-834, par la même version pour un client d'avant) ;
   - puis des appels `{"t":"call","id","cmd","args"}` et leurs réponses `{"t":"reply","id","ok"|"error","code"?}`, les messages des canaux (`__CHANNEL__:<id>`, comme l'IPC) en JSON ou en binaire (un octet de sorte, l'id sur 8 octets, les octets : la sortie d'un terminal), et ce que publie l'hôte sans fenêtre (`{"t":"host","event"}`) ; un message de plus de 16 Mo ferme la connexion ;
   - chaque appel passe sur la voie de sa commande (`windowthread::lane_of`, comme l'IPC : les frappes d'un terminal gardent leur ordre).
 - **Les jetons d'appareil** (`remoteapi::devices`) : la liste dans `remote-devices.json` (nom, dates), chaque jeton au trousseau (`remote-device-<id>`) ou, s'il le refuse (Linux), dans ce fichier lisible du seul propriétaire, comme le jeton MCP ; comparés en temps constant à tous les jetons à chaque connexion ; révoquer un appareil ferme ses connexions. En build de debug seulement, `ESCOUADE_REMOTE_API_TOKEN` donne un appareil « test » gardé en mémoire (les e2e de la fondation 2b).
@@ -961,6 +961,37 @@ Avant MO-4, tout appareil appairé avait toute la fenêtre : le terminal, les fi
 **Vérifiée avant la classe** : `dispatch` (`remoteapi/server.rs`) compare la portée de l'appareil de la connexion à celle de la commande avant toute autre chose ; refusée, la commande ne s'exécute pas et le client reçoit l'erreur nommée `scope`. Les commandes « appareils » (`remote_pair_code`, `phone_pair_qr`, `remote_devices`, `remote_device_revoke`, `phone_*`) sont d'un poste, et `remote_pair_code`, `phone_pair_qr` et `remote_device_revoke` le vérifient encore elles-mêmes (la fenêtre, ou un appareil `computer`).
 
 **Le jeton d'un téléphone n'est jamais envoyé** (SR1-15) : à l'appairage, le natif du téléphone fait une paire de clés X25519 et en donne la moitié publique avec le code (`{ t: 'pair', code, name, key }`) ; le cœur répond la moitié publique d'une paire à lui (`paired.key`, `token` vide), et chacun dérive du secret partagé, par HKDF-SHA256 (sans sel), le jeton de l'appareil (`escouade-mobile/device-token/v1`) et la clé de l'appairage (`escouade-mobile/pairing-key/v1`, qui scellera les notifications, MO-6, gardée au trousseau du cœur sous `remote-device-key-<id>`). Le proxy local du téléphone écrit le jeton dans l'en-tête `X-Escouade-Device` de chaque requête ; le JavaScript de la WebView donne un jeton vide dans sa poignée de main. Un même vecteur de test (le téléphone [1; 32], le cœur [2; 32]) est vérifié par la crate, par le cœur et par le côté navigateur du plugin.
+
+### Le protocole et ses versions (ESC-834, 2026-12-08)
+
+Avant ESC-834, la poignée de main exigeait la même version d'Escouade des deux côtés : chaque mise à jour du poste, même une bêta, refusait le téléphone (« Le serveur est en 2.3.0-beta.13, ce client en 2.3.0-beta.11 ») jusqu'à la sortie d'une nouvelle app. Un client et un serveur vont maintenant ensemble par le **numéro de protocole** de l'API distante, jamais par leur version d'Escouade, qui ne sert plus qu'à l'affichage.
+
+**Les numéros** (`remoteapi/proto.rs`) : `PROTOCOL`, le protocole que parle ce build ; `MIN_CLIENT_PROTOCOL`, le plus ancien client que le serveur sert encore ; `MIN_SERVER_PROTOCOL`, le plus ancien serveur auquel un client de ce build parle encore. Les clients disent les mêmes : `src/lib/protocol.ts` (la fenêtre sur un serveur, la page du navigateur, la PWA `/m/`, l'app du téléphone) et `crates/escouade-mobile/src/car/conn.rs` (le mode voiture, natif) ; `remoteapi_protocol_tests` vérifie qu'ils suivent.
+
+**La règle** (`proto::verdict`) :
+
+- Le client dit `protocol` et `minProtocol` dans `hello` (ou `prove`), à côté de sa `version`. Le serveur le prend quand les deux plages se rencontrent : son protocole au moins `MIN_CLIENT_PROTOCOL`, et son `minProtocol` au plus le protocole du serveur. Sinon `refused` (`version`), avant toute commande, avec le côté à mettre à jour : le client si son protocole est trop ancien, le serveur si le plus ancien qu'il parle est plus récent que celui du serveur.
+- Le serveur ne cherche sa mise à jour (ESC-702) et ne dit comment le mettre à niveau (`serverUpdate`, ESC-515) que dans ce dernier cas : un client vraiment plus récent par son protocole.
+- Un client d'avant les protocoles (les apps mobiles déjà installées, les postes d'avant ESC-834), qui n'en dit aucun, garde la règle d'avant et rien de plus : pris à la même version exacte, refusé sinon, « mettre à jour le client ».
+- Le `welcome` dit le protocole du serveur (`protocol`, `minProtocol`) et les commandes qu'il sert à cette connexion (`served` : celles de la liste servies à distance, dans la portée de l'appareil). Un client refuse lui aussi un serveur trop ancien pour lui (`client_verdict`, `serverTooOld` côté TypeScript : « mettre à jour le serveur »). Un serveur d'avant n'en dit rien : il a pris le client à sa version, tout est servi.
+- Le refus du jeton dit aussi les protocoles du serveur avec sa version, pour l'étape « Connexion » d'un poste pas encore appairé (`servers::paired_with`).
+- Les versions affichées se comparent avec leur pré-version (`proto::compare_versions`, semver : `2.3.0-beta.11 < 2.3.0-beta.13 < 2.3.0`) ; `to_update` ne dit plus « le serveur » quand c'est le client qui a une bêta de retard.
+
+**La sécurité ne change pas** : le jeton (ou la preuve du navigateur) et le tunnel passent d'abord, comme avant ; le protocole n'est lu que d'un appareil reconnu par son propre chemin, n'ouvre aucune commande ni aucun chemin d'authentification, et la portée reste vérifiée à chaque appel. Un protocole hors plage est refusé à la poignée de main, avant toute commande.
+
+**Ce qui ne sert pas, se cache** : la fenêtre lit `served` (`connection.served`, `serves(conn, cmd)`) ; un appel d'une commande non servie est répondu sur place (`not-served`, « « X » n'est pas servi à distance par ce serveur »), jamais envoyé. L'app du téléphone cache « Nouveau projet », « Nouvel agent », « Nouveau ticket » et le mode voiture d'un espace qui ne sert pas `clone_start` et `fs_browse`, `agent_launch`, `ticket_create`, `device_car_state`.
+
+**Quand monter le numéro** :
+
+- **Un changement qui ajoute** ne le change pas : une commande, un argument optionnel (`Option`), un champ de résultat, un champ optionnel d'un message, un message, un événement. Le client cache ce que le serveur ne sert pas.
+- **Un changement qui casse** le monte : une commande, un argument, un champ ou un message retiré, renommé ou d'un autre type ; un argument obligatoire de plus ; une commande qui passe d'un téléphone à un poste seul. Monter aussi `MIN_CLIENT_PROTOCOL` quand le serveur ne sert plus l'ancien (sinon il continue de le servir, et le code garde les deux), et `MIN_SERVER_PROTOCOL` quand le client ne sait plus parler à l'ancien serveur.
+
+**Le garde-fou** : `src-tauri/src/remoteapi/protocol-shape.txt` fige la forme du protocole, lue dans les sources par `remoteapi_protocol_tests` (syn) : une ligne par commande (portée, classe, et pour une servie l'empreinte de ses arguments, de son résultat et des types qu'ils portent, suivis jusqu'à leur définition, attributs `serde` compris), par variante de `ToServer` et de `ToClient`, pour les trames binaires, les codes des refus et les événements (ceux de `subscribe` par son canal, ceux de l'hôte). Le test échoue dès qu'elle change, jusqu'à ce que :
+
+- le changement soit dit additif, avec sa note : `ESCOUADE_PROTOCOL_SHAPE="additive:ESC-123 : la commande foo" cargo nextest run -p escouade --lib -E 'test(the_shape_of_the_protocol)'` (refusé si une commande ou un message disparaît, ou si une commande se restreint) ;
+- ou le numéro monte (`proto.rs`, `protocol.ts`, la voiture), puis `ESCOUADE_PROTOCOL_SHAPE=bump` (refusé tant que le numéro n'a pas monté ; les notes du numéro d'avant partent).
+
+**Pour les e2e** : `ESCOUADE_SERVER_TEST_PROTOCOL` (build de debug seul) donne à `escouade-server` d'autres protocoles, `N` ou `MIN-N` : `0` fait un serveur trop ancien, `2-2` un serveur qui ne sert plus le protocole 1.
 
 ## Le mode serveur
 

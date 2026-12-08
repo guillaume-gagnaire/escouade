@@ -6,7 +6,7 @@
 
 // A refusal carries what the window says of it (the versions, a revocation): built rarely, once per step of the dialog,
 // never on a path where its size matters.
-#![allow(clippy::result_large_err)]
+#![allow(clippy::result_large_err, clippy::large_enum_variant)]
 
 use crate::remoteapi::proto::{self, Machine, Revoked, ToClient, ToServer};
 use futures_util::{SinkExt, StreamExt};
@@ -40,6 +40,9 @@ pub enum Refusal {
         error: String,
         #[serde(skip_serializing_if = "Option::is_none")]
         server_version: Option<String>,
+        /// The server's protocols with its version (ESC-834), read here: whether this computer goes with it.
+        #[serde(skip_serializing)]
+        protocols: Option<proto::Protocols>,
         #[serde(skip_serializing_if = "Option::is_none")]
         update: Option<String>,
         #[serde(skip_serializing_if = "Option::is_none")]
@@ -112,6 +115,8 @@ async fn ask(
             code,
             error,
             server_version,
+            protocol,
+            min_protocol,
             update,
             reason,
             revoked,
@@ -120,6 +125,10 @@ async fn ask(
             code,
             error,
             server_version,
+            protocols: protocol.map(|protocol| proto::Protocols {
+                protocol,
+                min_client: min_protocol.unwrap_or(protocol),
+            }),
             update,
             reason,
             revoked,
@@ -129,7 +138,8 @@ async fn ask(
     }
 }
 
-/// The handshake with `token` (empty: none yet, to learn whether Escouade answers and its version).
+/// The handshake with `token` (empty: none yet, to learn whether Escouade answers and its version), saying this
+/// build's protocols (ESC-834); a server of a protocol too old for it is refused here, as the server refuses a client.
 pub async fn hello(
     stream: tokio::net::TcpStream,
     port: u16,
@@ -143,10 +153,36 @@ pub async fn hello(
             version: version.to_string(),
             token: token.to_string(),
             session: None,
+            protocol: Some(proto::PROTOCOL),
+            min_protocol: Some(proto::MIN_SERVER_PROTOCOL),
         },
     )
     .await?;
     match answer {
+        ToClient::Welcome {
+            version: server_version,
+            protocol,
+            min_protocol,
+            ..
+        } if proto::client_verdict(Some(protocol).filter(|p| *p > 0)).is_some() => {
+            Err(Refusal::Refused {
+                code: crate::remoteapi::codes::VERSION.into(),
+                error: crate::remoteapi::server::version_text(
+                    &server_version,
+                    version,
+                    proto::UPDATE_SERVER,
+                ),
+                server_version: Some(server_version),
+                protocols: Some(proto::Protocols {
+                    protocol,
+                    min_client: min_protocol,
+                }),
+                update: Some(proto::UPDATE_SERVER.into()),
+                reason: None,
+                revoked: None,
+                server_update: None,
+            })
+        }
         ToClient::Welcome {
             version,
             device,

@@ -268,6 +268,8 @@ mod recovery_tests;
 mod remote_tests;
 pub mod remoteapi;
 #[cfg(test)]
+mod remoteapi_protocol_tests;
+#[cfg(test)]
 mod remoteapi_tests;
 mod review;
 #[cfg(test)]

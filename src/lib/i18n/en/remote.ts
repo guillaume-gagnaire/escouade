@@ -12,6 +12,8 @@ export default defineZone('remote', {
     policy: 'This computer’s policy forbids remote access.',
     token: 'This device is no longer recognized. Pair it again.',
     version: 'The core and this window run different versions. Update both.',
+    notServed: '“{command}” is not served remotely by this server.',
+    serverTooOld: 'The server runs {server}, this client {client}: update the server.',
     tooMany: 'Too many connections open. Close a window, then try again.',
     busy: 'The core is busy. Try again in a moment.',
     tooLarge: 'Too large a sending for the core.',

@@ -17,6 +17,8 @@ pub struct Hello {
     pub header: Option<String>,
     /// The token in the message (empty from the car's client).
     pub token: String,
+    /// The protocol it said (ESC-834), none from a client of before.
+    pub protocol: Option<u64>,
     pub session: Option<String>,
 }
 
@@ -24,6 +26,8 @@ pub struct Hello {
 pub struct CoreState {
     pub token: String,
     pub version: String,
+    /// The oldest protocol of a client it serves (ESC-834; 0: any). It speaks the protocol 1.
+    pub min_client: u64,
     pub revoked: bool,
     pub hellos: Vec<Hello>,
     /// The calls, in order: their command and their arguments.
@@ -197,10 +201,12 @@ fn serve_ws(mut ws: WebSocket<TcpStream>, header: Option<String>, shared: &Mutex
                     "hello" => {
                         let token = m["token"].as_str().unwrap_or_default().to_string();
                         let session = m["session"].as_str().map(str::to_string);
+                        let protocol = m["protocol"].as_u64();
                         let mut s = shared.lock().unwrap();
                         s.hellos.push(Hello {
                             header: header.clone(),
                             token: token.clone(),
+                            protocol,
                             session: session.clone(),
                         });
                         let given = if token.is_empty() {
@@ -211,7 +217,11 @@ fn serve_ws(mut ws: WebSocket<TcpStream>, header: Option<String>, shared: &Mutex
                         let answer = if s.revoked || given != s.token {
                             json!({ "t": "refused", "code": "token", "error": "this device was revoked",
                                     "revoked": { "device": "Téléphone", "at": 0 } })
-                        } else if m["version"].as_str() != Some(s.version.as_str()) {
+                        } else if match protocol {
+                            // As the core's `proto::verdict`: by the protocol, else by the same version.
+                            Some(p) => p < s.min_client,
+                            None => m["version"].as_str() != Some(s.version.as_str()),
+                        } {
                             json!({ "t": "refused", "code": "version", "error": "not the same version",
                                     "serverVersion": s.version, "update": "client" })
                         } else {
@@ -220,7 +230,8 @@ fn serve_ws(mut ws: WebSocket<TcpStream>, header: Option<String>, shared: &Mutex
                             let resumed = session.is_some();
                             let session = session.unwrap_or_else(|| format!("s{}", s.sessions));
                             json!({ "t": "welcome", "version": s.version, "client": "c", "device": "Téléphone",
-                                    "session": session, "resumed": resumed })
+                                    "session": session, "resumed": resumed, "protocol": 1,
+                                    "minProtocol": s.min_client.max(1) })
                         };
                         drop(s);
                         let refused = !welcomed;

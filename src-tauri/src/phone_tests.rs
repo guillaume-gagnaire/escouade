@@ -183,6 +183,8 @@ async fn hello(ws: &mut Ws, token: &str) -> ToClient {
             version: VERSION.into(),
             token: token.into(),
             session: None,
+            protocol: None,
+            min_protocol: None,
         },
     )
     .await;
@@ -976,6 +978,8 @@ async fn hello_by_tailscale(api: &Arc<RemoteApi>, token: &str) -> ToClient {
             version: VERSION.into(),
             token: token.into(),
             session: None,
+            protocol: None,
+            min_protocol: None,
         })
         .unwrap(),
     ))

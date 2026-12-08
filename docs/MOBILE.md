@@ -58,7 +58,7 @@ Les écrans de chaque parcours sont dans [`design/mobile-2-3/`](../design/mobile
 
 **Depuis un serveur** : le même QR, créé par le cœur du serveur, s'affiche dans un client de bureau connecté à ce serveur (Réglages de l'espace › Appareils › « Appairer un téléphone », à côté de « Créer un code », S5 de `SERVER-UX.md`), ou dans le terminal du serveur (`escouade-server pair --qr`, le QR en caractères). Sur un VPS, les points durs du PC tombent : l'adresse publique est fixe, le port UDP s'ouvre dans le pare-feu du VPS.
 
-**Les échecs** ont chacun leur écran, comme dans `SERVER-UX.md` § 3 : le QR périmé (« Ce QR code a expiré : demandes-en un autre sur le poste »), déjà utilisé, d'un autre Escouade ; le tunnel qui ne monte pas (« Le poste ne répond pas : est-il allumé, et le port 51820 ouvert dans la box ? ») ; une autre version d'Escouade (« Mets Escouade à jour sur le poste » ou « Mets l'app à jour ») ; refusé par la stratégie du poste (`servers.allowed`, un téléphone en plus).
+**Les échecs** ont chacun leur écran, comme dans `SERVER-UX.md` § 3 : le QR périmé (« Ce QR code a expiré : demandes-en un autre sur le poste »), déjà utilisé, d'un autre Escouade ; le tunnel qui ne monte pas (« Le poste ne répond pas : est-il allumé, et le port 51820 ouvert dans la box ? ») ; un protocole qui ne va pas avec le poste (« Mets Escouade à jour sur le poste » ou « Mets l'app à jour » : depuis ESC-834, une autre version d'Escouade seule n'est plus un échec, § 3.17) ; refusé par la stratégie du poste (`servers.allowed`, un téléphone en plus).
 
 ### 3.2 Plusieurs espaces
 
@@ -213,6 +213,15 @@ La direction B de `design/mobile-2-3/voiture/` (choisie dans la demande a-101 de
 - **La stratégie** : le coup d'œil d'un espace dit `carDenied` (`servers.carMode` à `false`, ou ses notifications sans contenu : `Core::car_refusal`). L'interrupteur est alors grisé, « Interdit par la stratégie de l'espace », avec une note qui nomme `servers.carMode` et son administrateur ; un mode déjà allumé peut encore s'éteindre.
 - **Un téléphone seulement** : dans un navigateur (la PWA, `npm run dev`), rien du mode voiture ne s'affiche (`setCarMode` y est refusé). Les e2e jouent le natif par `window.__ESCOUADE_CAR__` (`{ on, calls }`).
 - **Les tests** : Vitest (`lib/car.test.ts`, `App.test.ts`), e2e `e2e/car.spec.ts` aux deux tailles ; les captures `espace-*` et `voiture-*` dans `design/mobile-2-3/app/`.
+
+### 3.17 L'app et le poste, par leur protocole (ESC-834)
+
+L'app ne dépend plus de la version d'Escouade du poste. Le 2026-12-08, le poste en 2.3.0-beta.13 refusait l'app construite en 2.3.0-beta.11 (« Ce poste refuse ce téléphone : Le serveur est en 2.3.0-beta.13, ce client en 2.3.0-beta.11 ») alors que rien d'incompatible n'avait changé : chaque mise à jour du poste bloquait le téléphone jusqu'à la sortie d'une nouvelle app.
+
+- **La règle** (`REMOTE.md`, « Le protocole et ses versions ») : l'app dit dans sa poignée de main le numéro de protocole qu'elle parle (`src/lib/protocol.ts`, le même transport que la fenêtre ; le mode voiture natif dans `escouade-mobile`, `car/conn.rs`), à côté de sa version, qui ne sert plus qu'à l'affichage. Le poste la prend tant que leurs protocoles vont ensemble, quelle que soit sa version ; l'app refuse de même un poste trop ancien pour elle. Un protocole hors plage est refusé avant toute commande, avec le bon côté à mettre à jour (« Mets Escouade à jour sur le poste » ou « Mets l'app à jour »).
+- **Les apps déjà installées** (d'avant ESC-834) ne disent pas de protocole : elles gardent la règle d'avant, rien de plus permissif : prises à la même version exacte, refusées sinon (« Mets l'app à jour »). La prochaine app publiée sort de ce cas.
+- **Ce que le poste ne sert pas, l'app le cache** : le `welcome` dit les commandes servies à ce téléphone ; « Nouveau projet », « Nouvel agent », « Nouveau ticket » et le mode voiture disparaissent d'un espace qui ne sert pas leur commande (`clone_start` et `fs_browse`, `agent_launch`, `ticket_create`, `device_car_state`), au lieu d'échouer au geste.
+- **Quand une app nouvelle est nécessaire** : seulement quand le protocole monte et que le poste ne sert plus l'ancien (`MIN_CLIENT_PROTOCOL`). Un ajout (une commande, un champ optionnel, un événement) ne le monte pas ; le test d'empreinte de la forme du protocole (`remoteapi_protocol_tests`) échoue si elle change sans que le numéro ou la note « additif » suive.
 
 ## 4. Ce que le téléphone ne fait pas
 

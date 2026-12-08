@@ -33,6 +33,7 @@ use std::time::Duration;
 use serde_json::{Map, Value};
 use zeroize::Zeroizing;
 
+pub use conn::{MIN_SERVER_PROTOCOL, PROTOCOL};
 pub use opus::{OpusDown, OpusUp};
 pub use voice::{CarTarget, CarVoice, CloseReason, VoiceEvent, VoiceState};
 

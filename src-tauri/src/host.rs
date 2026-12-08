@@ -42,6 +42,10 @@ pub enum Opened {
 pub trait Host: Send + Sync + 'static {
     /// The app's version (`1.2.3`).
     fn version(&self) -> String;
+    /// The protocols of the remote API it serves (ESC-834): this build's, but in an e2e of a build of development.
+    fn protocols(&self) -> crate::remoteapi::proto::Protocols {
+        crate::remoteapi::proto::Protocols::OURS
+    }
     /// The folder of the resources the installer brought (the seed of the plugins, ESC-338).
     fn resource_dir(&self) -> Option<PathBuf>;
     /// The table of the dropped files' origins the window's listener fills (Windows).
@@ -266,6 +270,7 @@ pub enum HostEvent {
 /// the desktop would show, and has neither a window nor a tray, a clipboard or devices.
 pub struct HeadlessHost {
     version: String,
+    protocols: crate::remoteapi::proto::Protocols,
     resources: Option<PathBuf>,
     origins: FileOrigins,
     subscribers: Mutex<Vec<tokio::sync::mpsc::UnboundedSender<HostEvent>>>,
@@ -293,6 +298,7 @@ impl HeadlessHost {
     pub fn new(resources: Option<PathBuf>) -> Self {
         Self {
             version: env!("CARGO_PKG_VERSION").to_string(),
+            protocols: crate::remoteapi::proto::Protocols::OURS,
             resources,
             origins: FileOrigins::default(),
             subscribers: Mutex::new(Vec::new()),
@@ -305,6 +311,12 @@ impl HeadlessHost {
     /// Another version than the program's (`escouade-server` in a build of development, its e2e: ESC-702).
     pub fn with_version(mut self, version: &str) -> Self {
         self.version = version.to_string();
+        self
+    }
+
+    /// Other protocols than the program's (`escouade-server` in a build of development, its e2e: ESC-834).
+    pub fn with_protocols(mut self, protocols: crate::remoteapi::proto::Protocols) -> Self {
+        self.protocols = protocols;
         self
     }
 
@@ -334,6 +346,10 @@ impl HeadlessHost {
 impl Host for HeadlessHost {
     fn version(&self) -> String {
         self.version.clone()
+    }
+
+    fn protocols(&self) -> crate::remoteapi::proto::Protocols {
+        self.protocols
     }
 
     fn resource_dir(&self) -> Option<PathBuf> {

@@ -19,6 +19,7 @@ import type { Attachment } from '$shared/lib/types';
 import { confirmByLock } from './lock';
 import { nav } from './nav.svelte';
 import { callIn, phone, stateOf, type PhoneSpace } from './phone-spaces.svelte';
+import { serves } from '$shared/lib/connection.svelte';
 
 /** How often the clones under way are read again, when no channel tells (the app came back). */
 export const CLONES_EVERY = 2000;
@@ -104,8 +105,9 @@ export function cloneable(url: string): boolean {
 /** The spaces a project is made on: the servers that answer. « Ce poste » never (its reason said apart). */
 export const serverSpaces = (spaces: PhoneSpace[]): PhoneSpace[] => spaces.filter((s) => !s.here);
 
-/** Whether a space can be chosen now. */
-export const reachable = (s: PhoneSpace): boolean => !s.here && stateOf(s) === 'open';
+/** Whether a space can be chosen now: it answers, and serves what makes a project (ESC-834: a core of before them not). */
+export const reachable = (s: PhoneSpace): boolean =>
+  !s.here && stateOf(s) === 'open' && serves(s.conn, 'clone_start') && serves(s.conn, 'fs_browse');
 
 /** A colour no project of the space has yet, else the first. */
 export function freeColor(projects: Pick<GlanceProject, 'color'>[]): string {
@@ -133,7 +135,8 @@ export function agentProjects(
 ): { space: PhoneSpace; project: GlanceProject }[] {
   const out: { space: PhoneSpace; project: GlanceProject }[] = [];
   for (const s of spaces) {
-    if (stateOf(s) !== 'open') continue;
+    // A space that does not serve the launch of an agent (ESC-834): its projects not offered.
+    if (stateOf(s) !== 'open' || !serves(s.conn, 'agent_launch')) continue;
     for (const p of lists[s.id] ?? []) out.push({ space: s, project: p });
   }
   return out;

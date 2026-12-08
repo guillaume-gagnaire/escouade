@@ -10,6 +10,12 @@ use tungstenite::{Message, WebSocket};
 
 use super::{CarError, Route};
 
+/// The protocol of the remote API this client speaks, and the oldest of a core it speaks to (ESC-834): the core's
+/// `remoteapi::proto::PROTOCOL` and `MIN_SERVER_PROTOCOL`, which `remoteapi_protocol_tests` checks these follow. A core
+/// takes it by them, whatever its version of Escouade.
+pub const PROTOCOL: u32 = 1;
+pub const MIN_SERVER_PROTOCOL: u32 = 1;
+
 /// What a connection reads at once before it looks at the clock again (a voice flow's turn).
 pub(crate) const TICK: Duration = Duration::from_millis(10);
 
@@ -65,7 +71,8 @@ impl Conn {
             other => unreachable(other),
         })?;
         let mut c = Conn { ws };
-        let mut hello = json!({ "t": "hello", "version": version, "token": "" });
+        let mut hello = json!({ "t": "hello", "version": version, "token": "",
+                                "protocol": PROTOCOL, "minProtocol": MIN_SERVER_PROTOCOL });
         if let Some(s) = session.filter(|s| !s.is_empty()) {
             hello["session"] = Value::String(s.into());
         }
@@ -79,6 +86,26 @@ impl Conn {
                 continue;
             };
             match m.get("t").and_then(Value::as_str) {
+                // A core of a protocol too old for this app (none said: a core of before them, which took it by its
+                // version): refused here, as a core refuses an app too old.
+                Some("welcome")
+                    if m.get("protocol")
+                        .and_then(Value::as_u64)
+                        .is_some_and(|p| p > 0 && p < u64::from(MIN_SERVER_PROTOCOL)) =>
+                {
+                    c.close();
+                    let server = m
+                        .get("version")
+                        .and_then(Value::as_str)
+                        .unwrap_or_default()
+                        .to_string();
+                    return Err(CarError::Version {
+                        text: format!(
+                            "the core runs {server}, too old for this app: update the core"
+                        ),
+                        server,
+                    });
+                }
                 Some("welcome") => {
                     let session = m
                         .get("session")

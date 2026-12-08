@@ -364,6 +364,9 @@ strip = true
 # The team server, started by the core's tests of its client (`teams_tests`).
 escouade-team-server = { path = "../crates/escouade-team-server" }
 tempfile = "3"
+# The shape of the remote API's protocol read from the sources (`remoteapi_protocol_tests`, ESC-834).
+syn = { version = "2", features = ["full"] }
+quote = "1"
 # The WAV files of the tests of the voice.
 hound = "3.5"
 # Each test process's temporary folder of its own, given before `main` (`src/test_tmp.rs`).

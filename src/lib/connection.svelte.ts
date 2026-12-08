@@ -93,6 +93,9 @@ export interface Connection {
   problem: ServerProblem | null;
   /** The events of the state the session missed during the last cut (ESC-538); null without one. */
   missed: number | null;
+  /** The commands the core serves this connection, as its `welcome` said them (ESC-834); null: all of them (the IPC,
+   * or a server of before, which does not say). What is not here, the window hides rather than fail on it. */
+  served: string[] | null;
 }
 
 const fresh = (): Connection => ({
@@ -108,6 +111,7 @@ const fresh = (): Connection => ({
   refusal: null,
   problem: null,
   missed: null,
+  served: null,
 });
 
 export const connection = $state<Connection>(fresh());
@@ -116,6 +120,12 @@ export const connection = $state<Connection>(fresh());
 export function connectionOf(): Connection {
   const c = $state<Connection>({ ...fresh(), state: 'connecting' });
   return c;
+}
+
+/** Whether the core of `conn` serves `cmd` (ESC-834): a gesture whose command it does not serve is hidden or disabled,
+ * never offered to fail. Unknown (the IPC, a server of before): served. */
+export function serves(conn: Pick<Connection, 'served'>, cmd: string): boolean {
+  return !conn.served || conn.served.includes(cmd);
 }
 
 /** The window is on a server (not this computer's core). */

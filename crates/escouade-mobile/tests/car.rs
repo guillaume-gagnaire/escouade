@@ -296,8 +296,16 @@ fn an_unknown_agent_is_refused_and_frees_the_line() {
     );
     car.open_voice(CarTarget::Agent { id: "a2".into() })
         .unwrap();
-    // A core at another version refuses the handshake, and says its own.
+    // An app at another version of the same protocol is taken (ESC-834): the core's update no longer stops the car.
     let other = Car::new(s.tunnel.route(), "2.3.9");
+    assert!(other.agents().is_ok());
+    let said = s.core.state().hellos.last().cloned().unwrap();
+    assert_eq!(
+        said.protocol,
+        Some(u64::from(escouade_mobile::car::PROTOCOL))
+    );
+    // A core that no longer serves this app's protocol refuses the handshake, and says its version.
+    s.core.state().min_client = 2;
     assert!(matches!(
         other.agents().unwrap_err(),
         CarError::Version { server, .. } if server == VERSION

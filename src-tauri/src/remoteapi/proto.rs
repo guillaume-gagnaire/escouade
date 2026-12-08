@@ -1,9 +1,11 @@
 //! The messages of the remote API (`docs/REMOTE.md`, « L'API distante » of the spec): JSON in text frames, the bytes
 //! of the channels (the terminals), of the raw answers and of the raw bodies in binary frames, all on one WebSocket.
 //!
-//! - The client's first message is the handshake ([`ToServer::Hello`]): its version, its device token, and the session
-//!   it had before a cut, if any. The server answers [`ToClient::Welcome`] (the session, kept or new), or
-//!   [`ToClient::Refused`] and closes.
+//! - The client's first message is the handshake ([`ToServer::Hello`]): its version (shown alone), the protocol it
+//!   speaks ([`PROTOCOL`], ESC-834), its device token, and the session it had before a cut, if any. The server answers
+//!   [`ToClient::Welcome`] (the session, kept or new, its own protocol and the commands it serves this device), or
+//!   [`ToClient::Refused`] and closes. A client and a server go together by their protocols ([`verdict`]), never by
+//!   their versions of Escouade; a client of before the protocols, which says none, by the same version alone.
 //! - A call ([`ToServer::Call`]) has the id its answer takes back ([`ToClient::Reply`]); its arguments are the IPC's,
 //!   by the same names; a channel is given as the IPC gives it, `__CHANNEL__:<id>`, an id the client chooses (unique in
 //!   its session). A raw body (`attach_chunk`, `fs_write_bytes`) comes first in binary frames ([`Frame::Body`]), then
@@ -23,6 +25,98 @@ use std::time::Duration;
 
 /// The path of the WebSocket: `ws://127.0.0.1:<port>/remote`.
 pub const PATH: &str = "/remote";
+
+/// The protocol of the remote API this build speaks (ESC-834, `docs/REMOTE.md`, « Le protocole et ses versions »): a
+/// client and a server go together by it, never by their versions of Escouade.
+///
+/// - **A change that adds** (a new command, a new optional argument or field, a new event, a new message) leaves it as
+///   it is: the server says what it serves in its `welcome` (`served`), and a client hides what a server does not
+///   serve. Its note « additive » goes in the shape (`remoteapi/protocol-shape.txt`).
+/// - **A change that breaks** (a command, an argument, a field or a message removed, renamed or of another type, a new
+///   required argument) raises it, and [`MIN_CLIENT_PROTOCOL`] when the server no longer serves the one before.
+///
+/// `remoteapi_protocol_tests` holds the shape of the protocol and fails when it changes without one or the other. The
+/// clients say the same numbers: `src/lib/protocol.ts` (the window, the browser's page, the PWA, the phone's app) and
+/// `crates/escouade-mobile/src/car/conn.rs` (the phone's car); a test checks they follow.
+pub const PROTOCOL: u32 = 1;
+
+/// The oldest protocol of a client this server still serves.
+pub const MIN_CLIENT_PROTOCOL: u32 = 1;
+
+/// The oldest protocol of a server a client of this build still speaks to.
+pub const MIN_SERVER_PROTOCOL: u32 = 1;
+
+/// The protocols a server speaks: its own, and the oldest of a client it serves. [`Protocols::OURS`] but in a build of
+/// development's e2e (`ESCOUADE_SERVER_TEST_PROTOCOL`: an older or a newer server).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Protocols {
+    pub protocol: u32,
+    pub min_client: u32,
+}
+
+impl Protocols {
+    pub const OURS: Protocols = Protocols {
+        protocol: PROTOCOL,
+        min_client: MIN_CLIENT_PROTOCOL,
+    };
+
+    /// `N` (its protocol; the oldest client's, ours or N if older) or `MIN-N`, as `ESCOUADE_SERVER_TEST_PROTOCOL` says.
+    pub fn parse(text: &str) -> Option<Protocols> {
+        let text = text.trim();
+        let (min, protocol) = match text.split_once('-') {
+            Some((min, n)) => (Some(min.trim().parse().ok()?), n.trim().parse().ok()?),
+            None => (None, text.parse().ok()?),
+        };
+        let min_client = min.unwrap_or(MIN_CLIENT_PROTOCOL.min(protocol));
+        (min_client <= protocol).then_some(Protocols {
+            protocol,
+            min_client,
+        })
+    }
+}
+
+/// The side to update (`Refused`'s `update`).
+pub const UPDATE_CLIENT: &str = "client";
+pub const UPDATE_SERVER: &str = "server";
+
+/// Whether a server of `server`'s protocols, at the version `server_version`, takes a client at `client_version` that
+/// says it speaks the protocols `client` (its own, and the oldest of a server it speaks to; none: a client of before
+/// the protocols). `None`: taken; else the side to update, [`UPDATE_CLIENT`] or [`UPDATE_SERVER`].
+///
+/// - A client of before the protocols (the phone's apps already installed) keeps the rule of before them: the same
+///   version, exactly, else the client is the one to update (ESC-834: nothing more open for it).
+/// - Another client: taken when the two ranges meet, whatever their versions. Its protocol older than the server
+///   serves: the client to update; the oldest server it speaks to newer than this one: the server.
+pub fn verdict(
+    server: Protocols,
+    server_version: &str,
+    client_version: &str,
+    client: Option<(u32, u32)>,
+) -> Option<&'static str> {
+    match client {
+        None => (client_version != server_version).then_some(UPDATE_CLIENT),
+        Some((protocol, min_server)) => {
+            // A minimum past its own protocol is none a client can keep: its own is the most it may ask.
+            let min_server = min_server.min(protocol);
+            if protocol < server.min_client {
+                Some(UPDATE_CLIENT)
+            } else if min_server > server.protocol {
+                Some(UPDATE_SERVER)
+            } else {
+                None
+            }
+        }
+    }
+}
+
+/// Whether a client of this build speaks to a server that says `protocol` in its `welcome` (none: a server of before
+/// the protocols, which took it by its version alone): `Some(UPDATE_SERVER)` when that server is too old.
+pub fn client_verdict(protocol: Option<u32>) -> Option<&'static str> {
+    match protocol {
+        Some(p) if p < MIN_SERVER_PROTOCOL => Some(UPDATE_SERVER),
+        _ => None,
+    }
+}
 
 /// The header in which a phone's native proxy writes its device token (ESC-570, SR1-15): the WebView's JavaScript never
 /// holds it and gives an empty token in its handshake. `crates/escouade-mobile/src/tunnel/gate.rs` writes the same.
@@ -93,13 +187,24 @@ pub struct Resume {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "t", rename_all = "camelCase")]
 pub enum ToServer {
-    /// The handshake: the client's version (the app's, `2.3.0`), its device's token, and the session it had before a
-    /// cut (its terminals are resumed in it).
+    /// The handshake: the client's version (the app's, `2.3.0`: shown, compared for a client of before the protocols
+    /// alone), its device's token, and the session it had before a cut (its terminals are resumed in it).
+    ///
+    /// `protocol` and `minProtocol` (ESC-834): the protocol the client speaks ([`PROTOCOL`]) and the oldest of a server
+    /// it speaks to ([`MIN_SERVER_PROTOCOL`]); none from a client of before them, taken at the same version alone.
     Hello {
         version: String,
         token: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         session: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        protocol: Option<u32>,
+        #[serde(
+            default,
+            rename = "minProtocol",
+            skip_serializing_if = "Option::is_none"
+        )]
+        min_protocol: Option<u32>,
     },
     /// A command, `cmd`, with the IPC's arguments. `body`: the length of its raw body, sent before in binary frames
     /// ([`Frame::Body`]), with its `headers`.
@@ -144,6 +249,8 @@ pub enum ToServer {
     /// cut, and what it proves itself for (`forget`: « Oublier ce serveur », the device revoked once proven). From the
     /// browser's page alone. Answered by [`ToClient::Challenge`], which the page signs ([`ToServer::Proof`]), then by
     /// [`ToClient::Welcome`] (or [`ToClient::Unpaired`]) or [`ToClient::Refused`] (`token`).
+    ///
+    /// `protocol` and `minProtocol` (ESC-834): as [`ToServer::Hello`]'s.
     Prove {
         version: String,
         device: String,
@@ -151,6 +258,14 @@ pub enum ToServer {
         session: Option<String>,
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         forget: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        protocol: Option<u32>,
+        #[serde(
+            default,
+            rename = "minProtocol",
+            skip_serializing_if = "Option::is_none"
+        )]
+        min_protocol: Option<u32>,
     },
     /// The answer to [`ToClient::Challenge`]: the challenge answered, and its signature by the device's key (ECDSA
     /// P-256 with SHA-256, `r || s` in base64) of `remoteapi::proof::message`.
@@ -228,6 +343,17 @@ pub enum ToClient {
         /// « Reconnecté à Travail · 12 événements rattrapés »). The state itself is read again whole.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         missed: Option<u64>,
+        /// The server's protocol (ESC-834, [`PROTOCOL`]), and the oldest of a client it serves: a client checks the first
+        /// against its own range ([`client_verdict`]). 0 from a server of before them.
+        #[serde(default)]
+        protocol: u32,
+        #[serde(default, rename = "minProtocol")]
+        min_protocol: u32,
+        /// The commands the server serves this connection (ESC-834): those of the list served at a distance, within its
+        /// device's scope. A client hides or disables what is not here rather than fail on it (a server of an older
+        /// protocol, or of the same one before a command was added). None from a server of before.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        served: Option<Vec<String>>,
     },
     /// The device forgot the server (ESC-537): its token is revoked. The connection then closes.
     Unpaired {},
@@ -249,13 +375,20 @@ pub enum ToClient {
         key: Option<String>,
     },
     /// The connection refused, then closed: `code` says why (`remoteapi::codes`). For `version`, both versions and
-    /// which one to update (`server` or `client`), for the client to offer « Mettre à jour le serveur ».
+    /// which one to update (`server` or `client`, by their protocols: [`verdict`]), for the client to offer « Mettre à
+    /// jour le serveur ».
     #[serde(rename_all = "camelCase")]
     Refused {
         code: String,
         error: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         server_version: Option<String>,
+        /// With `serverVersion` (ESC-834): the server's protocol and the oldest of a client it serves, for a client
+        /// not paired yet to tell whether they go together. None from a server of before them.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        protocol: Option<u32>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        min_protocol: Option<u32>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         update: Option<String>,
         /// With `update` at `server` (ESC-515): how to put the server at the client's version, for the client to offer
@@ -445,17 +578,51 @@ pub fn server_update(client: &str, in_image: bool) -> ServerUpdate {
     }
 }
 
-/// Which side to update when the versions differ: the older one (the server unless the client is older).
-pub fn to_update(server: &str, client: &str) -> &'static str {
-    let parse = |v: &str| -> Vec<u64> {
-        v.split(['.', '-', '+'])
-            .take(3)
-            .map(|p| p.parse().unwrap_or(0))
-            .collect()
+/// Two versions of Escouade compared with their pre-release (ESC-834): `2.3.0-beta.11 < 2.3.0-beta.13 < 2.3.0`, by
+/// semantic versioning; a version semver does not read (`2.3`, a test's) by its numbers, then its pre-release's.
+pub fn compare_versions(a: &str, b: &str) -> std::cmp::Ordering {
+    match (
+        semver::Version::parse(a.trim()),
+        semver::Version::parse(b.trim()),
+    ) {
+        (Ok(a), Ok(b)) => a.cmp_precedence(&b),
+        _ => loose(a).cmp(&loose(b)),
+    }
+}
+
+/// A version semver does not read: its three numbers, then whether it has no pre-release, then the parts of its
+/// pre-release (a number before a word).
+fn loose(v: &str) -> (Vec<u64>, bool, Vec<(u64, String)>) {
+    let v = v.trim().split('+').next().unwrap_or_default();
+    let (core, pre) = match v.split_once('-') {
+        Some((core, pre)) => (core, Some(pre)),
+        None => (v, None),
     };
-    if parse(client) < parse(server) {
-        "client"
+    let mut numbers: Vec<u64> = core
+        .split('.')
+        .take(3)
+        .map(|p| p.parse().unwrap_or(0))
+        .collect();
+    numbers.resize(3, 0);
+    let parts = pre
+        .map(|p| {
+            p.split('.')
+                .map(|x| match x.parse::<u64>() {
+                    Ok(n) => (n, String::new()),
+                    Err(_) => (u64::MAX, x.to_string()),
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    (numbers, pre.is_none(), parts)
+}
+
+/// Which side is behind by its version (with its pre-release, ESC-834): the client when it is older than the server,
+/// else the server. The side a refusal of the handshake asks to update is its protocols' ([`verdict`]).
+pub fn to_update(server: &str, client: &str) -> &'static str {
+    if compare_versions(client, server) == std::cmp::Ordering::Less {
+        UPDATE_CLIENT
     } else {
-        "server"
+        UPDATE_SERVER
     }
 }
