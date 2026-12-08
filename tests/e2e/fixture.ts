@@ -1196,6 +1196,61 @@ export async function addProject(
   await expect(dialog).toBeHidden();
 }
 
+/** What the window's terminals show, as their user reads them, and whether each is on screen (src/lib/terminals.ts). */
+export async function terminalTexts(page: Page): Promise<{ id: string; text: string; shown: boolean }[]> {
+  const terms = await page.evaluate(
+    () =>
+      (window as unknown as { __escouadeTerminals?: () => { id: string; text: string; shown: boolean }[] }).__escouadeTerminals?.() ?? null,
+  );
+  if (!terms) throw new Error('the window does not read its terminals: a debug build, sandboxed, does (ESC-831)');
+  return terms;
+}
+
+/** The text of the one terminal on screen, or what is wrong. */
+export async function shownText(page: Page): Promise<string> {
+  const shown = (await terminalTexts(page)).filter((t) => t.shown);
+  return shown.length === 1 ? shown[0].text : `(${shown.length} terminals on screen)`;
+}
+
+/** A folder as the system names it, to compare two spellings of it (a short name of Windows, the case). */
+function sameFolder(dir: string): string {
+  try {
+    return fs.realpathSync.native(dir).toLowerCase();
+  } catch {
+    return dir.toLowerCase();
+  }
+}
+
+/**
+ * Waits for the PowerShell on screen to be ready, its prompt `PS <folder>>` shown, and checks that folder is `dir`: the
+ * folder the terminal opened in (ESC-831). No start-up time guessed: on a slow runner the keys typed before the prompt
+ * were lost.
+ */
+export async function shellReady(page: Page, dir: string, timeout = 60_000) {
+  const want = sameFolder(dir);
+  await expect
+    .poll(
+      async () => {
+        const text = await shownText(page);
+        const last = [...text.matchAll(/^PS (.+?)> ?$/gm)].at(-1);
+        return last ? sameFolder(last[1]) : `no prompt yet: ${text.trim().slice(-200)}`;
+      },
+      { timeout, message: `the prompt of PowerShell in ${dir}` },
+    )
+    .toBe(want);
+}
+
+/**
+ * Types `command` in the terminal on screen, waits for the terminal to show it (the keys reached the shell, not another
+ * field), then runs it.
+ */
+export async function runInShell(page: Page, command: string) {
+  await page.locator('.xterm:visible').click();
+  await page.keyboard.type(command);
+  await expect.poll(async () => (await shownText(page)).includes(command), { message: `« ${command} » shown in the terminal` }).toBe(true);
+  await page.keyboard.press('Enter');
+}
+
 /**
  * The work of the agent's turn, unfolded once the turn is done: its tools, reflections and the rows of its driving fold
  * into the block « Travail » at the end of the turn (ESC-12), even while a test waits for them. Waits for that end (no

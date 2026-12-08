@@ -3,7 +3,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { addProject, closeSettings, expect, settingsEntry, test, unfoldSections } from './fixture';
+import { addProject, closeSettings, expect, settingsEntry, shownText, test, unfoldSections } from './fixture';
 
 test('a launch command reads the answer typed in its view, and stops on Ctrl+C', async ({ app }) => {
   const { page } = app;
@@ -34,8 +34,8 @@ test('a launch command reads the answer typed in its view, and stops on Ctrl+C',
   const view = page.locator('main.rv');
   await expect(view.locator('.xterm')).toBeVisible();
   await expect.poll(() => fs.existsSync(ready), { timeout: 30_000 }).toBe(true);
-  // Read-Host is up a moment after the file is written.
-  await page.waitForTimeout(1000);
+  // Read-Host is up once its question shows (ESC-831), a moment after the file is written: « Ton prenom : » in French.
+  await expect.poll(() => shownText(page), { timeout: 20_000 }).toMatch(/Ton prenom\s*:/);
   await view.locator('.xterm').click();
   await page.keyboard.type('Escouade');
   await page.keyboard.press('Enter');

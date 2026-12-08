@@ -747,19 +747,33 @@ export function disposeTerminal(id: string): Promise<void> {
   return api.termKill(id).catch(() => {});
 }
 
+/** On screen as Playwright's `:visible` reads it: a box of some size, nothing hiding it. */
+function shownOnScreen(el: HTMLElement): boolean {
+  const r = el.getBoundingClientRect();
+  return el.isConnected && r.width > 0 && r.height > 0 && el.checkVisibility({ visibilityProperty: true });
+}
+
 // The e2e on the remote API (ESC-495) read what each terminal shows, its buffer line by line, as its user sees it: on a
 // window given the link to the API alone (a build of development), never on the IPC. The browser's e2e (ESC-717) ask it
 // of the page escouade-server serves by a mark their script puts before the page's own (`__escouadeReadTerminals`): it
-// gives a script of the page nothing it could not already read or type in a terminal.
+// gives a script of the page nothing it could not already read or type in a terminal. The window's e2e of a debug build,
+// sandboxed, ask it too, by the same mark the backend puts there (ESC-831): they wait for the shell's prompt, in its folder.
+// A row wrapped by the width goes on its line (a long prompt reads whole); `shown` says the terminal is on screen.
 if (
   typeof window !== 'undefined' &&
   (window.__ESCOUADE_REMOTE__ || (window as unknown as { __escouadeReadTerminals?: boolean }).__escouadeReadTerminals)
 ) {
-  (window as unknown as { __escouadeTerminals?: () => { id: string; text: string }[] }).__escouadeTerminals = () =>
+  (window as unknown as { __escouadeTerminals?: () => { id: string; text: string; shown: boolean }[] }).__escouadeTerminals = () =>
     [...xterms.entries()].map(([id, x]) => {
       const b = x.term.buffer.active;
       const lines: string[] = [];
-      for (let i = 0; i < b.length; i++) lines.push(b.getLine(i)?.translateToString(true) ?? '');
-      return { id, text: lines.join('\n') };
+      for (let i = 0; i < b.length; i++) {
+        const line = b.getLine(i);
+        // Untrimmed when the next row goes on it: a space at the wrap is part of the line.
+        const text = line?.translateToString(!b.getLine(i + 1)?.isWrapped) ?? '';
+        if (line?.isWrapped && lines.length) lines[lines.length - 1] += text;
+        else lines.push(text);
+      }
+      return { id, text: lines.join('\n'), shown: shownOnScreen(x.host) };
     });
 }

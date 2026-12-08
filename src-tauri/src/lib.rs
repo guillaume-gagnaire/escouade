@@ -707,6 +707,11 @@ fn build_window(
         let origin = dev.as_ref().map(|u| u.origin().ascii_serialization());
         builder = builder.initialization_script(link.script(&version, origin.as_deref()));
     }
+    // The end-to-end tests of a debug build, sandboxed, read what its terminals show (src/lib/terminals.ts): they wait
+    // for the shell's prompt instead of guessing its start-up (ESC-831). Never a release build's, never the user's.
+    if cfg!(debug_assertions) && paths::sandbox_dir().is_some() {
+        builder = builder.initialization_script("window.__escouadeReadTerminals = true;");
+    }
     // The WebView2 folder an end-to-end test gives it: by the API, which a CI runner (elevated) follows (ESC-496).
     if let Some(dir) = paths::webview_dir() {
         builder = builder.data_directory(dir);
