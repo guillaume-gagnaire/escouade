@@ -1487,6 +1487,9 @@ fn muted_limits() -> crate::remoteapi::server::Limits {
 /// there, longer on a loaded runner, and the CI took 18 s, then more than 30 s, to fill them. A burst past the soft
 /// bound (64 events of 4 KB) each time the writer has taken all, so the sockets fill as fast as it writes; once they are
 /// full, the last burst melts and waits, and nothing more is made for nothing until the stall (2 s) closes the client.
+///
+/// How fast the kernel takes what is written to a client that reads nothing is the kernel's: see
+/// [`a_client_that_reads_nothing_behind_big_socket_buffers_is_closed_all_the_same`] for the CI's Windows (ESC-830).
 async fn fed_until_closed(h: &Headless, api: &RemoteApi) {
     let text = "x".repeat(4 << 10);
     let deadline = tokio::time::Instant::now() + Duration::from_secs(30);
@@ -1529,9 +1532,21 @@ async fn a_client_that_reads_nothing_is_closed_and_the_core_keeps_little_for_it(
 
 /// The case of the CI's Windows (ESC-86), made on any machine: a client whose socket takes 16 MB unread (what it asks
 /// of its kernel), so that tens of MB leave the core before anything waits in it. Still closed, the core keeping little.
+///
+/// The server's socket asks 16 MB of send buffer too (ESC-830). The CI's Windows gives an accepted socket a send buffer
+/// of 128 KB (64 KB on a workstation, whose sends are not held back); toward a peer that reads nothing, once those 128 KB
+/// are taken, the next send is let through about a second later only, though TCP has sent all and has it acknowledged
+/// (`SIO_TCP_INFO`: nothing in flight, a window of 16 MB open, limited by what it is given). The writer went on 128 KB a
+/// second: never 2 s without sending, so never stalled, and 16 MB at that pace take two minutes. A client that reads
+/// is not held back (8 MB in 0.25 s on the runner): the server is right, the test made the machine's pace its own. With
+/// 16 MB of send buffer, the runner takes some 50 MB in under 3 s, then the writer blocks and the stall closes the client.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_client_that_reads_nothing_behind_big_socket_buffers_is_closed_all_the_same() {
-    let (_dir, h, api, token) = served_within("remote-muted-big", muted_limits()).await;
+    let limits = crate::remoteapi::server::Limits {
+        send_buffer: Some(16 << 20),
+        ..muted_limits()
+    };
+    let (_dir, h, api, token) = served_within("remote-muted-big", limits).await;
     let socket = tokio::net::TcpSocket::new_v4().unwrap();
     socket.set_recv_buffer_size(16 << 20).unwrap();
     let tcp = socket.connect(api.addr()).await.unwrap();

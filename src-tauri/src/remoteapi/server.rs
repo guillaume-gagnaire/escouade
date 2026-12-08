@@ -103,6 +103,10 @@ pub struct Limits {
     pub reserve: usize,
     /// How long the challenge of a browser's device waits for its signature (BC-2): past it, refused.
     pub challenge: Duration,
+    /// The send buffer (`SO_SNDBUF`) asked of the kernel for each connection accepted, for the tests alone (ESC-830):
+    /// the muted client's test behind big buffers fills them in a few seconds whatever the machine's default.
+    #[cfg(test)]
+    pub send_buffer: Option<usize>,
 }
 
 /// The sources whose failures are kept at most: past them, those whose last failure is the oldest are forgotten.
@@ -122,6 +126,8 @@ impl Default for Limits {
             bodies: 8,
             body_bytes: proto::MAX_BODY + (8 << 20),
             challenge: super::proof::CHALLENGE_LIFE,
+            #[cfg(test)]
+            send_buffer: None,
         }
     }
 }
@@ -1173,10 +1179,13 @@ impl RemoteApi {
         loop {
             let accepting = async {
                 match &listener {
-                    Some(Listener::Tcp(l)) => l
-                        .accept()
-                        .await
-                        .map(|(s, from)| (Box::new(s) as Box<dyn Io>, Some(from.ip()))),
+                    Some(Listener::Tcp(l)) => l.accept().await.map(|(s, from)| {
+                        #[cfg(test)]
+                        if let Some(size) = self.limits.send_buffer {
+                            let _ = socket2::SockRef::from(&s).set_send_buffer_size(size);
+                        }
+                        (Box::new(s) as Box<dyn Io>, Some(from.ip()))
+                    }),
                     // A connection of the socket comes from this machine (`ssh -L` to it, a command beside the
                     // server): as the loopback's, with no address.
                     #[cfg(unix)]
