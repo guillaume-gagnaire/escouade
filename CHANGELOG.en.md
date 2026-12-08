@@ -6,6 +6,8 @@ To write an entry: one or two short sentences, for a human reader. What they can
 
 ## [2.3.0-beta.12] — 2026-12-07
 
+- With many agents and long conversations, the window no longer lags and uses almost no CPU at rest, and the state is no longer rewritten to disk for nothing. On Linux without a usable graphics card (WSL in particular), it uses far less.
+- On Linux and macOS, each notification sound left a dead (zombie) process behind until Escouade closed: it is now reaped as soon as the sound ends.
 - Grok Build: when a turn ends, the agent’s context fill and its cache’s temperature are those of that turn, no longer those of the turn before.
 - First launch: your first agent’s answer shows live in the frame again. Its work under way stays open there, while it is folded by default in conversations.
 - Mobile app: a long conversation finally opens on the phone. It only receives what it shows, the latest messages first, and “Read earlier ones” loads the rest; before, the computer sent it tens of megabytes at once and the connection dropped over and over.
@@ -237,6 +239,11 @@ No visible change since the previous version.
 - Device policies now cover everything an IT department can impose (proxy and certificates, plugins, private projects, voice, updates, models and effort, servers, outside MCP clients), and apply without a restart when it changes them. Escouade comes with its ADMX, an example MDM profile and a documentation page on how to deploy them.
 - An agent that reads a GitHub pull request now gets all of it: its description, its commits, its files and its discussion threads with their answers and their state. It is the first stone of the pull request view in Escouade.
 - Security: seven low findings of the 2.2.0 audit fixed. A harness’s plugin no longer writes through a link out of the agent’s folder nor a script beside its settings, a harness can no longer stop the app with an absurd message length, a plugin’s output is capped at its memory per turn, the tests’ variables are no longer read by the published app, the local servers cut a silent connection sooner, and the window and the website have stricter security policies.
+
+## [2.2.26] — 2026-12-08
+
+- With many agents and long conversations, the window no longer lags and uses almost no CPU at rest, and the state is no longer rewritten to disk for nothing. On Linux without a usable graphics card (WSL in particular), it uses far less.
+- On Linux and macOS, each notification sound left a dead (zombie) process behind until Escouade closed: it is now reaped as soon as the sound ends.
 
 ## [2.2.25] — 2026-12-07
 

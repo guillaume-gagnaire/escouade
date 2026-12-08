@@ -160,12 +160,13 @@
       0 0 0 4px var(--p-ink);
   }
   /* An agent of this project to look at: a ring in the colour of what happened (an error, a question, an end), which
-     breathes until it is seen. */
+     breathes a few times, then stays until it is seen: not without end, as the cards of the agents (ESC-829). An odd
+     count of runs ends on the ring it keeps. */
   .tile.alert {
     box-shadow:
       0 0 0 2px var(--frame),
       0 0 0 4px var(--alert);
-    animation: tile-alert 1.1s ease-in-out infinite alternate;
+    animation: tile-alert 1.1s ease-in-out 5 alternate;
   }
   @keyframes tile-alert {
     from {

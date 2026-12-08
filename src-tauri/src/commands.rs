@@ -2648,6 +2648,21 @@ pub fn conversation_page(
     Ok(page)
 }
 
+/// A page of an agent's conversation (ESC-829): the window reads a long one the end first, the rest as the reader goes up.
+#[tauri::command(async)]
+pub fn get_conversation_page(
+    core: CoreState,
+    id: String,
+    end: Option<usize>,
+    until: Option<String>,
+) -> Res<crate::convwindow::ConvPage> {
+    // Buffered deltas are already in the snapshot: send them before it, not after.
+    core.flush_conv();
+    let h = core.agent(&id).map_err(err)?;
+    let page = h.lock().conv.page(end, until.as_deref());
+    Ok(page)
+}
+
 /// Searches the conversations (Ctrl+K) away from the window's threads: it reads every log.
 #[tauri::command]
 pub async fn search_conversations(

@@ -185,7 +185,7 @@ describe('Overview', () => {
     // Answering opens nothing: the overview stays.
     expect(app.ui.view).toBe('overview');
     // What a request is comes with its agent: no conversation is read for it.
-    expect(be.called('get_conversation')).toHaveLength(0);
+    expect(be.called('get_conversation_page')).toHaveLength(0);
   });
 
   it('keeps showing the request asked first when another one comes', async () => {

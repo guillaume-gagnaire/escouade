@@ -373,6 +373,7 @@ Elles agissent sur le cœur, quelle que soit la machine du client :
 - `fs_write_bytes`
 - `get_commands`
 - `get_conversation` · téléphone
+- `get_conversation_page`
 - `get_workflow_tracks`
 - `get_workflows`
 - `git_branches`

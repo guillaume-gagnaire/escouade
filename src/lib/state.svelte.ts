@@ -714,6 +714,33 @@ class AppState {
   split = $derived(this.ui.layout === 'split');
   /** Estimated cost of the turns running now (their exact cost joins `usage.todayCost` at their end). */
   liveCost = $derived(Object.values(this.agents).reduce((sum, a) => sum + (a.liveCost ?? 0), 0));
+  /**
+   * The harnesses the agents run on (archived ones aside), worked out once per change of an agent (ESC-829): the mark of
+   * each card reads it, where each worked it out from all the agents, at each change of any of them.
+   */
+  engineSet = $derived(
+    new Set(
+      Object.values(this.agents)
+        .filter((a) => !a.archived)
+        .map((a) => a.engine ?? 'claude'),
+    ),
+  );
+  /** Agents run on two harnesses at least: a yes or no, which the marks follow without running again at each change. */
+  severalEngines = $derived(this.engineSet.size > 1);
+  /**
+   * Each agent's ticket (`ticketOf`), worked out once per change of the tickets (ESC-829): a card reads its own, where
+   * each looked through all the tickets.
+   */
+  private ticketByAgent = $derived.by(() => {
+    const m = new Map<string, Ticket>();
+    for (const t of Object.values(this.tickets)) {
+      if (!t.agentId) continue;
+      const kept = m.get(t.agentId);
+      // The first one « En cours » or « En revue », else the last one.
+      if (!kept || (kept.column !== 'doing' && kept.column !== 'review')) m.set(t.agentId, t);
+    }
+    return m;
+  });
 
   /** What the sidebar lists for the project on screen: its agents that are not archived, folders and order applied. */
   projectItems = $derived.by(() => {
@@ -2330,8 +2357,7 @@ class AppState {
 
   /** The ticket of an agent: the one it works on ("En cours", "À tester"), else its last one. */
   ticketOf(agentId: string): Ticket | undefined {
-    const mine = Object.values(this.tickets).filter((t) => t.agentId === agentId);
-    return mine.find((t) => t.column === 'doing' || t.column === 'review') ?? mine.at(-1);
+    return this.ticketByAgent.get(agentId);
   }
 
   /** The agent's ticket is "En cours": the board tells about its turns. */

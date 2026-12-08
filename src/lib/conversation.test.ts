@@ -4,6 +4,7 @@ import {
   normalize,
   permissionAnswer,
   questionAnswer,
+  lastTurn,
   turnOver,
   withoutInstruction,
   withoutPassage,
@@ -152,17 +153,21 @@ describe('spoken answers', () => {
     expect(withoutPassage('Rien à cacher')).toBe('Rien à cacher');
   });
 
-  it('finds the end of the turn after the ones counted, and its passage', () => {
+  it('finds the end of the turn after the last one ended, and its passage', () => {
     const items: ConvItem[] = [
       { kind: 'turn', id: 't0', ts: 0, durationMs: 1, cost: 0, tokens: 0, isError: false, interrupted: false, error: null },
       { kind: 'user', id: 'u1', text: 'x', images: 0, ts: 1, queued: false },
       { kind: 'text', id: 'a', text: 'Réponse', spoken: 'Premier passage', streaming: false },
       { kind: 'text', id: 'b', text: 'Suite', spoken: 'Le passage', streaming: false },
     ];
-    expect(turnOver(items, 1)).toBeNull();
+    expect(lastTurn(items)).toBe('t0');
+    expect(turnOver(items, 't0')).toBeNull();
     items.push({ kind: 'turn', id: 't1', ts: 2, durationMs: 1, cost: 0, tokens: 0, isError: false, interrupted: false, error: null });
-    expect(turnOver(items, 1)?.spoken).toBe('Le passage');
-    expect(turnOver(items, 0)?.turn.id).toBe('t0');
+    expect(turnOver(items, 't0')?.spoken).toBe('Le passage');
+    expect(turnOver(items, null)?.turn.id).toBe('t0');
+    // Older items read meanwhile, at the top (ESC-829): the same turn is found.
+    items.unshift({ kind: 'turn', id: 'old', ts: -1, durationMs: 1, cost: 0, tokens: 0, isError: false, interrupted: false, error: null });
+    expect(turnOver(items, 't0')?.turn.id).toBe('t1');
   });
 });
 

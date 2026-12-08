@@ -6826,6 +6826,32 @@ async fn launch_commands_are_saved_with_the_project() {
     assert!(saved.contains("npm run dev"), "{saved}");
 }
 
+/// ESC-829: a save that would write the same state writes nothing; one after a change writes it, the stop's too.
+#[tokio::test]
+async fn the_state_is_written_only_when_it_changed() {
+    let h = harness("state-unchanged");
+    let (p, _) = h.project(false).await;
+    let file = h.dir.join("data").join("state.json");
+    h.core.save_now();
+    assert!(std::fs::read_to_string(&file).unwrap().contains(&p.id));
+    // Written by nobody else: a save that rewrote it would put the state back.
+    std::fs::write(&file, b"untouched").unwrap();
+    h.core.save_now();
+    h.core.save_now();
+    assert_eq!(std::fs::read(&file).unwrap(), b"untouched");
+    h.core
+        .update_project(Project {
+            name: "renamed".into(),
+            ..p.clone()
+        })
+        .unwrap();
+    assert!(matches!(
+        h.core.save_at_exit(),
+        crate::core::ExitSave::Saved
+    ));
+    assert!(std::fs::read_to_string(&file).unwrap().contains("renamed"));
+}
+
 #[tokio::test]
 async fn the_editor_reads_and_writes_the_checkout_of_its_source() {
     let h = harness("core-edit-root");

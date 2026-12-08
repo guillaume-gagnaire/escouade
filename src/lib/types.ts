@@ -3323,6 +3323,13 @@ export interface EventItem extends Base {
 export type ConvItem =
   UserItem | TextItem | ThinkingItem | ToolItem | QuestionItem | PermissionItem | TurnItem | NoticeItem | EventItem | HandoverItem;
 
+/** A run of a conversation's items (ESC-829): ranks `start..start + items.length` among its `total`. */
+export interface ConvPage {
+  items: ConvItem[];
+  start: number;
+  total: number;
+}
+
 export type ConvOp =
   | { op: 'append'; item: ConvItem }
   | { op: 'patch'; id: string; patch: Record<string, unknown> }

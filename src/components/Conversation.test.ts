@@ -670,7 +670,7 @@ describe('Conversation', () => {
           const backend = fakeBackend({ get_conversation: () => new Promise((r) => (read = r)) });
           height = ESTIMATE;
           const view = await reopen(a);
-          expect(backend.called('get_conversation')).toHaveLength(1);
+          expect(backend.called('get_conversation_page')).toHaveLength(1);
           // Nothing to put back while it is read: the place stays the reader's, even if the empty view scrolls.
           await frame();
           view.dispatchEvent(new Event('scroll'));
@@ -837,6 +837,58 @@ describe('Conversation', () => {
         expect(drawnIds(container)[0]).toBe('u1920');
         expect(screen.queryByText('Message 1919')).not.toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Afficher les 80 précédents' })).toBeInTheDocument();
+      });
+
+      describe('read by pages (ESC-829)', () => {
+        /** The view of a conversation of `n` messages the backend serves by pages of `size`, as it does. */
+        function pagedSetup(n: number, size: number) {
+          const all = many(n);
+          const a = agent({ id: `v${Math.random()}`, status: 'done' });
+          resetApp({ projects: [project()], agents: [a] });
+          const backend = fakeBackend({
+            get_conversation_page: ({ end, until }: { end: number | null; until: string | null }) => {
+              const stop = end ?? n;
+              let start = Math.max(0, stop - size);
+              // Back to the one asked for and 10 before it, as the backend does.
+              const at = until ? all.findIndex((x) => x.id === until) : -1;
+              if (at >= 0) start = Math.min(start, Math.max(0, at - 10));
+              return { items: all.slice(start, stop), start, total: n };
+            },
+          });
+          const r = render(Conversation, { agent: a, project: project() });
+          return { a, backend, ...r, scroller: r.container.querySelector('.scroll') as HTMLElement };
+        }
+
+        it('reads and draws only the end of a conversation of 30 000 messages', async () => {
+          const { container, backend } = pagedSetup(30_000, 120);
+          await screen.findByText('Message 29999');
+          expect(backend.called('get_conversation_page')).toHaveLength(1);
+          expect(drawnIds(container)).toHaveLength(80);
+          expect(drawnIds(container)[0]).toBe('u29920');
+          expect(screen.getByRole('button', { name: 'Afficher les 80 précédents' })).toBeInTheDocument();
+        });
+
+        it('reads the page before when fewer items than a slice are held above the ones drawn', async () => {
+          const { container, backend } = pagedSetup(1000, 100);
+          // 20 items held above the 80 drawn: the slice reads the page before them first.
+          await userEvent.click(await olderButton('Afficher les 80 précédents'));
+          await waitFor(() => expect(drawnIds(container)[0]).toBe('u840'));
+          expect(backend.called('get_conversation_page').map((c) => c.args.end)).toEqual([null, 900]);
+          await userEvent.click(screen.getByRole('button', { name: 'Afficher les 80 précédents' }));
+          await waitFor(() => expect(drawnIds(container)[0]).toBe('u760'));
+          expect(backend.called('get_conversation_page').map((c) => c.args.end)).toEqual([null, 900, 800]);
+          expect(drawnIds(container).at(-1)).toBe('u999');
+        });
+
+        it('goes to a message older than the pages read', async () => {
+          const highlighted = (c: HTMLElement) => [...c.querySelectorAll<HTMLElement>('.found')].map((e) => e.dataset.item);
+          const { a, container, backend } = pagedSetup(400, 100);
+          await screen.findByText('Message 399');
+          conversationOf(a.id).reveal('u50');
+          await waitFor(() => expect(highlighted(container)).toEqual(['u50']));
+          expect(drawnIds(container)[0]).toBe('u40');
+          expect(backend.called('get_conversation_page').map((c) => c.args.until)).toEqual([null, 'u50']);
+        });
       });
 
       it('draws no button when every item is drawn', async () => {

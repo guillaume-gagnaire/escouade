@@ -198,7 +198,7 @@ describe('the card of an agent on the workspace', () => {
     const plan = planWith([], { agents: [sub('s1')] });
     resetApp({ agents: [agent({ id: 'a1', name: 'un', status: 'waiting', pending: ['p1'], requests: [req('p1', 'permission')], plan })] });
     render(AgentCard, { agent: app.agents.a1, shown: ['s1'] });
-    await vi.waitFor(() => expect(backend.called('get_conversation').length).toBeGreaterThan(0));
+    await vi.waitFor(() => expect(backend.called('get_conversation_page').length).toBeGreaterThan(0));
     await new Promise((r) => setTimeout(r, HOLD_MS + 20));
     const field = screen.getByRole('textbox', { name: 'Écrire à un' });
     await fireEvent.input(field, { target: { value: 'Bonjour' } });

@@ -519,7 +519,7 @@ describe('the workspace', () => {
       await screen.findByText('Question q1 ?');
       await zoomTo(1);
       await screen.findByText('Question q1 ?');
-      expect(new Set(backend.called('get_conversation').map((c) => c.args.id))).toEqual(new Set(['a2']));
+      expect(new Set(backend.called('get_conversation_page').map((c) => c.args.id))).toEqual(new Set(['a2']));
     });
 
     it("counts its subagents' questions too", () => {

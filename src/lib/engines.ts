@@ -199,16 +199,12 @@ export function speakerOf(engine: EngineId | null | undefined): string {
 
 /** The harnesses the agents run on (archived ones aside). */
 export function enginesInUse(): Set<EngineId> {
-  return new Set(
-    Object.values(app.agents)
-      .filter((a) => !a.archived)
-      .map((a) => a.engine ?? 'claude'),
-  );
+  return app.engineSet;
 }
 
 /** Whether the brand of an agent's harness shows (its card, the sidebar, the overview, its header): once agents run on two. */
 export function showsMark(): boolean {
-  return enginesInUse().size > 1;
+  return app.severalEngines;
 }
 
 /**

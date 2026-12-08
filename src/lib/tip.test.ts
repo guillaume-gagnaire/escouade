@@ -47,6 +47,25 @@ describe('use:tip', () => {
     expect(node).toHaveAttribute('data-tip', 'Le chemin entier');
   });
 
+  // A tooltip given again as it was, as a template does at each tick of the clock it reads (the quotas' gauges, every
+  // second): the element is not touched. A change of the page is a paint, and under WebKitGTK without a GPU a paint of
+  // the window goes through a software GL: one a second took a core's tenth at rest (ESC-829).
+  it('touches nothing when it is given again the same tooltip', async () => {
+    const { node, action } = make('<button>✦</button>', { text: 'Quotas\n5 h : 12 %', aria: true });
+    const changes: MutationRecord[] = [];
+    const watch = new MutationObserver((list) => changes.push(...list));
+    watch.observe(node, { attributes: true });
+    action.update({ text: 'Quotas\n5 h : 12 %', aria: true });
+    action.update({ text: 'Quotas\n5 h : 12 %', aria: true });
+    await Promise.resolve();
+    expect(changes).toEqual([]);
+    action.update({ text: 'Quotas\n5 h : 13 %', aria: true });
+    await Promise.resolve();
+    expect(changes.length).toBeGreaterThan(0);
+    expect(node).toHaveAttribute('data-tip', 'Quotas\n5 h : 13 %');
+    watch.disconnect();
+  });
+
   it('shows after a short stay of the pointer, not at once, and goes when the pointer leaves', () => {
     const { node } = make('<button>Lancer</button>', 'Lancer le ticket');
     fireEvent.mouseEnter(node);

@@ -95,6 +95,7 @@ import type {
   CommitScope,
   Container,
   ConvItem,
+  ConvPage,
   ConvSearchResult,
   DownloadedUpdate,
   ExternalIssue,
@@ -561,7 +562,12 @@ export const api = {
   warmAgent: (id: string) => invoke<void>('warm_agent', { id }),
   /** « Relancer »: the agent's process, at rest, started again on the same session (« Outils d'Escouade au prochain démarrage »). */
   restartAgentProcess: (id: string) => invoke<void>('restart_agent_process', { id }),
-  getConversation: (id: string) => invoke<ConvItem[]>('get_conversation', { id }),
+  /**
+   * A page of a conversation (ESC-829): its items before the rank `end` (its latest ones when null), back to the item that
+   * shows `until` when given. A long conversation is read the end first, the rest as the reader goes up.
+   */
+  getConversationPage: (id: string, end: number | null = null, until: string | null = null) =>
+    invoke<ConvPage>('get_conversation_page', { id, end, until }),
   /** Searches the conversations of a project's agents (all projects' with null), archived agents included or not. */
   searchConversations: (query: string, projectId: string | null, archived: boolean) =>
     invoke<ConvSearchResult>('search_conversations', { query, projectId, archived }),

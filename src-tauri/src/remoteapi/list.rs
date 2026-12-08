@@ -409,6 +409,7 @@ escouade_command::commands! {
         commands::refuse_delete,
         commands::merge_agent,
         commands::get_commands,
+        commands::get_conversation_page,
         commands::file_suggestions,
         commands::git_files,
         commands::git_diff,

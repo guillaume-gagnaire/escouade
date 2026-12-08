@@ -177,27 +177,26 @@ export function permissionWhat(item: PermissionItem): string {
   return command ? `${item.toolName} ${command.slice(0, 80)}` : item.toolName;
 }
 
-/** How many turns the conversation has ended: one more is the end of the turn of what was said. */
-export function turnsIn(items: ConvItem[]): number {
-  return items.filter((i) => i.kind === 'turn').length;
+/**
+ * The last turn the conversation has ended, by its id (null before the first): the next one is the end of the turn of what
+ * was said. By its id, not by a count: the items held grow at the top too, as the reader goes up (ESC-829).
+ */
+export function lastTurn(items: ConvItem[]): string | null {
+  for (let i = items.length - 1; i >= 0; i--) if (items[i].kind === 'turn') return items[i].id;
+  return null;
 }
 
 /**
- * The end of the turn after the first `turns`: the turn, and the passage to be read the agent wrote in it (the last
- * one), if any. Null while it goes on.
+ * The end of the turn after the turn `after` (`lastTurn`): the turn, and the passage to be read the agent wrote in it
+ * (the last one), if any. Null while it goes on.
  */
-export function turnOver(items: ConvItem[], turns: number): { turn: TurnItem; spoken: string | null } | null {
-  let seen = 0;
-  let from = 0;
-  for (let i = 0; i < items.length; i++) {
+export function turnOver(items: ConvItem[], after: string | null): { turn: TurnItem; spoken: string | null } | null {
+  const from = after === null ? 0 : items.findIndex((i) => i.id === after) + 1;
+  for (let i = from; i < items.length; i++) {
     const it = items[i];
     if (it.kind !== 'turn') continue;
-    seen++;
-    if (seen === turns) from = i + 1;
-    if (seen === turns + 1) {
-      const texts = items.slice(from, i).filter((x): x is TextItem => x.kind === 'text' && !x.parent && !!x.spoken);
-      return { turn: it, spoken: texts.at(-1)?.spoken ?? null };
-    }
+    const texts = items.slice(from, i).filter((x): x is TextItem => x.kind === 'text' && !x.parent && !!x.spoken);
+    return { turn: it, spoken: texts.at(-1)?.spoken ?? null };
   }
   return null;
 }

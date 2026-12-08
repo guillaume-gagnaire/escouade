@@ -145,8 +145,9 @@
   function openWorkflow(workflow: string) {
     app.openWorkflowDiagram(project.id, workflow, agent.id);
   }
-  // The next slice: what « Afficher les N précédents » adds.
-  const older = $derived(Math.min(SLICE, start));
+  // The next slice: what « Afficher les N précédents » adds; a slice still in the backend when the items held are drawn
+  // (ESC-829: a long conversation is read the end first).
+  const older = $derived(conv.more ? SLICE : Math.min(SLICE, start));
   const children = $derived.by(() => {
     const m = new Map<string, ConvItem[]>();
     for (const i of conv.items) {
@@ -404,10 +405,16 @@
    */
   async function showOlder() {
     if (!scroller) return;
-    const count = older;
     const at: ReadingPlace = { stick: false, top: scroller.scrollTop, anchor: anchorOf(scroller), from: null };
     stick = false;
-    from = top[Math.max(0, start - SLICE)].id;
+    // Fewer items held than a slice: the page before is read first, the items drawn kept as they are.
+    if (start < SLICE && conv.more) {
+      pin();
+      await conv.loadOlder();
+    }
+    const was = start;
+    from = top[Math.max(0, start - SLICE)]?.id ?? null;
+    const count = was - start;
     await tick();
     settling = at;
     settleEnd = performance.now() + SETTLE_MS;
@@ -487,8 +494,14 @@
 
   // The view is re-created for each agent ({#key}): put it back where the reader left it (the bottom,
   // for an agent opened the first time or left following the conversation) once, not on every agent update.
-  function putBack() {
+  function putBack(read = false) {
     const place = conv.place;
+    // A place among items no longer held (they were let go of, then the latest page read again): read back to it first.
+    const back = place && !place.stick ? place.from : null;
+    if (back && !read && conv.more && conv.shownAs(back) === null) {
+      void conv.loadOlder(back).then(() => putBack(true));
+      return;
+    }
     if (place && !place.stick) {
       stick = false;
       from = windowFor(place);
