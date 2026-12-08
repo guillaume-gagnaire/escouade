@@ -6,6 +6,8 @@ To write an entry: one or two short sentences, for a human reader. What they can
 
 ## [Unreleased]
 
+## [2.3.0-beta.14] — 2026-12-08
+
 - Mobile app: the phone's settings have their own tab, “Settings”: your spaces and their state, each one's Car mode, pairing another computer, and the version. The “+” is now only for creating.
 - Escouade in the car, on Android: under Android Auto, the car's screen lists your agents as contacts, in your spaces with car mode on: the Overseer, the squad leads, then those waiting for you, at work or at rest. Tap one to call it: a real call, hung up from the car or the phone, one at a time. It ships on the Play Store's closed testing track, until Google opens calling to everyone.
 - The mobile app and a remote client are no longer refused at each update of the computer: only an incompatible version of their protocol is, and what the computer cannot do yet is hidden instead of failing.
