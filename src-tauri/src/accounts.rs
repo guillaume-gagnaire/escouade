@@ -2672,14 +2672,15 @@ impl Core {
     }
 
     /// Whether the plugin `engine` goes through is installed and on (ESC-391): a harness of the app's own plugins
-    /// (INT-10) whose plugin is off or gone starts no agent. One a plugin describes is in the registry only while its
-    /// plugin is on.
+    /// (INT-10) whose plugin is off or gone starts no agent. One a plugin describes (Grok Build's, a third party's) is
+    /// judged by its plugin too (ESC-832): the registry keeps it until the next `sync_harnesses`, which a plugin turned
+    /// off or uninstalled from elsewhere than the window (the remote API) does not call.
     pub fn engine_plugged(&self, engine: EngineId) -> bool {
-        let Some(plugin) = crate::plugins::harness::plugin_of_engine(engine) else {
+        let Some(plugin) = crate::plugins::harness::plugin_of(engine) else {
             return true;
         };
         self.plugins
-            .get(plugin, crate::i18n::Lang::En)
+            .get(&plugin, crate::i18n::Lang::En)
             .is_some_and(|v| v.state == crate::plugins::State::Ready && v.choices.enabled)
     }
 

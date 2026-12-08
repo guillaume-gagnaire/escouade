@@ -392,6 +392,10 @@ pub fn plugin_of(engine: EngineId) -> Option<String> {
     if let Some((_, owner, _)) = DESCRIBED.lock().iter().find(|(id, _, _)| *id == engine) {
         return Some(owner.clone());
     }
+    // Grok Build out of the registry (its plugin off or gone): still its plugin's (ESC-832).
+    if engine.as_str() == crate::engine::grok::ID {
+        return Some(super::builtin::GROK.to_string());
+    }
     let rest = engine.as_str().strip_prefix("plugin:")?;
     rest.rsplit_once(':').map(|(owner, _)| owner.to_string())
 }
@@ -1240,6 +1244,39 @@ fn bare_name(name: &str) -> bool {
     !name.is_empty() && !name.contains(['/', '\\', ':']) && name != "." && name != ".."
 }
 
+/// The PATH a harness a plugin describes is looked for on, its program not given: none in the unit tests, where the
+/// machine's own `grok` or `agent` would answer for a harness the test gave no program (ESC-832), as the app's own
+/// harnesses are not looked for there either (`escouade_engines::locate`).
+fn search_path() -> Option<std::ffi::OsString> {
+    if cfg!(test) {
+        return None;
+    }
+    std::env::var_os("PATH")
+}
+
+/// The program the end-to-end tests give the harness `engine` of Escouade's own hand (ESC-832): `ESCOUADE_<ID>`
+/// (`ESCOUADE_GROK`), a path, `none` (not found) or `path` (the PATH alone). Read by a build of development only, never by
+/// the unit tests nor by a release: a user's variable changes nothing.
+fn forced_program(engine: EngineId) -> Option<String> {
+    if cfg!(test) || !cfg!(debug_assertions) {
+        return None;
+    }
+    let var: String = engine
+        .as_str()
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() {
+                c.to_ascii_uppercase()
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    std::env::var(format!("ESCOUADE_{var}"))
+        .ok()
+        .filter(|v| !v.trim().is_empty())
+}
+
 /// `path`, or under Windows the same with `.exe` (or `.cmd`, the launcher npm leaves) when that is a file.
 fn with_exe(path: &Path) -> Option<PathBuf> {
     // Under Windows the `.exe` or `.cmd` first: a file without extension beside them is a shell script, which
@@ -1800,9 +1837,28 @@ impl Engine for ProcessEngine {
         if let Some(p) = self.decl.locate.program.as_deref() {
             return self.program_at(p).map(Program::Native);
         }
-        let path = std::env::var_os("PATH")?;
+        // The end-to-end tests: the fake program of a harness of Escouade's own hand, or none (`none`), never the
+        // machine's (`ESCOUADE_GROK`, as `ESCOUADE_CODEX` for Codex).
+        if self.first_hand {
+            match forced_program(self.id).as_deref() {
+                Some("none") => return None,
+                Some("path") | None => {}
+                Some(p) => return with_exe(Path::new(p)).map(Program::Native),
+            }
+        }
+        // A name that is a path (the first hand's alone, `described`) is the program itself, PATH or not.
+        let names = &self.decl.locate.names;
+        if let Some(p) = names
+            .iter()
+            .map(Path::new)
+            .filter(|n| n.is_absolute())
+            .find_map(with_exe)
+        {
+            return Some(Program::Native(p));
+        }
+        let path = search_path()?;
         std::env::split_paths(&path)
-            .flat_map(|dir| self.decl.locate.names.iter().map(move |n| dir.join(n)))
+            .flat_map(|dir| names.iter().map(move |n| dir.join(n)))
             .find_map(|p| with_exe(&p))
             .map(Program::Native)
     }

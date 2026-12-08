@@ -494,3 +494,47 @@ async fn grok_s_accounts_sign_in_by_grok_login_in_their_folder_or_go_by_their_xa
     assert_eq!(launch["grokHome"], home.to_string_lossy().as_ref());
     h.core.stop_for_good();
 }
+
+/// Grok Build is offered only while its plugin is installed and on (ESC-391, ESC-832), its program found by its account.
+/// Turned off from elsewhere than the window (the remote API: no `sync_harnesses` after), its harness still
+/// in the registry is neither plugged nor usable, and the menus say its plugin is off; synced, it is found nowhere.
+#[tokio::test(flavor = "multi_thread")]
+async fn grok_build_is_not_offered_once_its_plugin_is_off() {
+    let h = harness("esc832-grok-off");
+    plug_grok(&h);
+    grok_account(&h, "travail", true);
+    assert!(
+        h.core.engines_usable().contains(&grok()),
+        "{:?}",
+        h.core.engines_usable()
+    );
+    assert!(h.core.engine_plugged(grok()));
+    // Off, as the switch of the remote API turns it: the registry not synced yet.
+    h.core
+        .plugins
+        .choose(builtin::GROK, |c| c.enabled = false)
+        .unwrap();
+    h.core.plugin_changed(builtin::GROK);
+    assert!(crate::engine::written(grok()), "still in the registry");
+    assert!(
+        h.core.engines_found().contains(&grok()),
+        "its program found"
+    );
+    assert!(!h.core.engine_plugged(grok()));
+    assert!(!h.core.engines_usable().contains(&grok()));
+    assert!(h.core.engines_unplugged().contains(&grok()));
+    // Synced: out of the registry, offered nowhere.
+    h.core.sync_harnesses();
+    assert!(!h.core.engines_found().contains(&grok()));
+    assert!(!h.core.engine_plugged(grok()));
+    // On again, offered. (Uninstalled, its plugin is not there and `engine_plugged` says no the same way; the module of the
+    // workspace the tests load cannot be removed, only turned off.)
+    h.core
+        .plugins
+        .choose(builtin::GROK, |c| c.enabled = true)
+        .unwrap();
+    h.core.plugin_changed(builtin::GROK);
+    h.core.sync_harnesses();
+    assert!(h.core.engine_plugged(grok()));
+    assert!(h.core.engines_usable().contains(&grok()));
+}

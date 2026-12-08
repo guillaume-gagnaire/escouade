@@ -18,9 +18,13 @@ pub fn resolve_binary(configured: &str, wsl_distro: &str) -> Option<Program> {
             wsl::find(spec, wsl_distro)
         });
     }
-    // Not from the tests: a developer's WSL would answer for a machine that has no claude.
+    // Not from the tests: a developer's claude, on the PATH or in WSL, would answer for a machine that has none
+    // (ESC-832), as the other harnesses are not looked for there either.
+    if cfg!(any(test, feature = "testing")) {
+        return None;
+    }
     detect_native().map(Program::Native).or_else(|| {
-        if cfg!(all(windows, not(any(test, feature = "testing")))) {
+        if cfg!(windows) {
             wsl::detect(wsl_distro).map(Program::Wsl)
         } else {
             None

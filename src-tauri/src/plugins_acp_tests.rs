@@ -1299,6 +1299,45 @@ fn a_third_party_names_no_path_among_the_names_of_its_program() {
     assert!(first.locate("", "").is_some(), "the first hand may");
 }
 
+/// The unit tests never find a described harness on the machine's PATH (ESC-832): a test that gives it no program does not
+/// get the `grok` or the `agent` of whoever runs it, as the app's own harnesses do not. Its program put on the PATH here,
+/// Grok Build's and a third party's are found neither.
+#[test]
+fn a_described_harness_is_not_found_on_the_machines_path_by_the_tests() {
+    let (rt, _, _) = runtime("esc832-path");
+    let name = "escouade-esc832-harness";
+    let bin = bench_dir("esc832-path-bin");
+    let file = bin.join(if cfg!(windows) {
+        format!("{name}.cmd")
+    } else {
+        name.to_string()
+    });
+    std::fs::write(&file, "@echo off\n").unwrap();
+    // Before the rest: the other folders of the PATH stay, for the processes of the tests that run beside.
+    let rest = std::env::var_os("PATH").unwrap_or_default();
+    let path =
+        std::env::join_paths(std::iter::once(bin.clone()).chain(std::env::split_paths(&rest)))
+            .unwrap();
+    std::env::set_var("PATH", path);
+    assert!(
+        escouade_engines::which::find(name).is_some(),
+        "the program is on the PATH"
+    );
+    let mut decl = fake_manifest()["contributes"]["harnesses"][0].clone();
+    decl["locate"]["names"] = json!([name]);
+    for owner in [builtin::GROK, OWNER] {
+        let engine = described(&rt, owner, decl.clone());
+        assert!(
+            engine.locate("", "").is_none(),
+            "{owner}: found on the machine's PATH"
+        );
+    }
+    // Its program given (an account's, a setting's), it is found.
+    let given = described(&rt, builtin::GROK, decl);
+    assert!(given.locate(&file.to_string_lossy(), "").is_some());
+    rt.shutdown();
+}
+
 /// The manifest of the fake's plugin, read as a third party's, once `change` went by.
 fn third_party_manifest(change: impl FnOnce(&mut Value)) -> crate::plugins::manifest::Manifest {
     let mut v = fake_manifest();

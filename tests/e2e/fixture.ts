@@ -46,6 +46,8 @@ const FAKE_VIBE = path.join(ROOT, 'tests', 'fixtures', 'fake-vibe.cmd');
 const FAKE_AGY = path.join(ROOT, 'tests', 'fixtures', 'fake-agy.cmd');
 /** The fake `gemini` of Gemini CLI (tests/fixtures/fake-gemini.mjs), for a test that runs agents on Gemini CLI. */
 const FAKE_GEMINI = path.join(ROOT, 'tests', 'fixtures', 'fake-gemini.cmd');
+/** The fake `grok` of Grok Build (tests/fixtures/fake-grok.mjs), for a test that runs agents on Grok Build. */
+const FAKE_GROK = path.join(ROOT, 'tests', 'fixtures', 'fake-grok.cmd');
 
 export interface App {
   /** The window of the app: a new one after each `restart()` (read `app.page` again, do not keep the old one). */
@@ -608,6 +610,7 @@ const FAKE_OF: Record<string, string> = {
   vibe: 'ESCOUADE_VIBE',
   agy: 'ESCOUADE_AGY',
   gemini: 'ESCOUADE_GEMINI',
+  grok: 'ESCOUADE_GROK',
 };
 
 /**
@@ -809,6 +812,11 @@ export const test = base.extend<{
         // app's data, never the user's ~/.gemini.
         ESCOUADE_GEMINI: 'none',
         FAKE_GEMINI_LOG: path.join(root, 'fake-gemini.jsonl'),
+        // The same for Grok Build (`appEnv: { ESCOUADE_GROK: FAKE_GROK }`, ESC-832): never the machine's `grok` (~/.grok/bin),
+        // its Principal (`GROK_HOME`) a folder of the test's, never the user's ~/.grok.
+        ESCOUADE_GROK: 'none',
+        GROK_HOME: path.join(root, 'grok'),
+        FAKE_GROK_LOG: path.join(root, 'fake-grok.jsonl'),
         ...(REMOTE ? { ESCOUADE_REMOTE_API: String(REMOTE_PORT), ESCOUADE_REMOTE_API_TOKEN: randomBytes(16).toString('hex') } : {}),
         ...appEnv,
       };
@@ -1405,4 +1413,4 @@ export async function send(page: Page, text: string) {
   await box.press('Enter');
 }
 
-export { expect, FAKE, FAKE_AGY, FAKE_CODEX, FAKE_COPILOT, FAKE_CURSOR, FAKE_GEMINI, FAKE_OPENCODE, FAKE_VIBE };
+export { expect, FAKE, FAKE_AGY, FAKE_CODEX, FAKE_COPILOT, FAKE_CURSOR, FAKE_GEMINI, FAKE_GROK, FAKE_OPENCODE, FAKE_VIBE };
