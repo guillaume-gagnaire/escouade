@@ -2270,7 +2270,7 @@ checksum = "d817e038c30374a4bcb22f94d0a8a0e216958d4c3dcde369b1439fec4bdda6e6"
 
 [[package]]
 name = "escouade"
-version = "2.3.0-beta.12"
+version = "2.3.0-beta.13"
 dependencies = [
  "anyhow",
  "base64 0.23.1",
@@ -2434,7 +2434,7 @@ dependencies = [
 
 [[package]]
 name = "escouade-connector"
-version = "2.3.0-beta.12"
+version = "2.3.0-beta.13"
 dependencies = [
  "base64 0.23.1",
  "blake2 0.10.6",
@@ -2620,7 +2620,7 @@ dependencies = [
 
 [[package]]
 name = "escouade-plugin-cli"
-version = "2.3.0-beta.12"
+version = "2.3.0-beta.13"
 dependencies = [
  "dirs",
  "flate2",
@@ -2795,7 +2795,7 @@ dependencies = [
 
 [[package]]
 name = "escouade-team-server"
-version = "2.3.0-beta.12"
+version = "2.3.0-beta.13"
 dependencies = [
  "async-trait",
  "axum",
