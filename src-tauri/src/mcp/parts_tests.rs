@@ -22,7 +22,16 @@ async fn listed(c: &super::tools_tests::Client, part: Part) -> usize {
 
 #[test]
 fn each_part_has_its_tools_and_memory_has_the_four_of_the_shared_memory() {
-    assert!(tools_of(Part::Docs).contains(&"write_spec_page"));
+    assert!(tools_of(Part::Docs).contains(&"propose_decision"));
+    // The spec is of no part (ESC-844): its tools stay with the Docs off.
+    for tool in [
+        "get_spec_tree",
+        "read_spec_page",
+        "write_spec_page",
+        "search_spec",
+    ] {
+        assert_eq!(crate::parts::of_tool(tool), None, "{tool}");
+    }
     assert!(tools_of(Part::Kanban).contains(&"create_ticket"));
     // The workflows and the scheduled tasks go with the Kanban: their runs are tickets.
     assert!(tools_of(Part::Kanban).contains(&"get_workflow"));

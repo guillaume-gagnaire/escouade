@@ -169,9 +169,18 @@ pub const WORKFLOWS: &str = "workflows.enabled";
 pub const MEMORY_REVIEW: &str = "memory.review";
 
 /// The keys of a setting Escouade no longer has (the index of the code's symbols, retired by
-/// ESC-310): a file that still sets one is read all the same, the key left out with no warning,
-/// said once in the log.
-pub const RETIRED: &[&str] = &["code_index", "codeIndex"];
+/// ESC-310; the spec's rule of a ticket and the docs' own settings, by ESC-844): a file that still
+/// sets one is read all the same, the key left out with no warning, said once in the log. A dotted
+/// one is a key of a group (`board.spec_rule`).
+pub const RETIRED: &[&str] = &[
+    "code_index",
+    "codeIndex",
+    "spec_rule",
+    "specRule",
+    "docs",
+    "board.spec_rule",
+    "board.specRule",
+];
 
 /// Every setting of version 1, in the order the file is written.
 pub const KEYS: &[Key] = &[
@@ -611,7 +620,7 @@ fn read_v1(t: &Node, values: &mut BTreeMap<String, Value>, warnings: &mut Vec<Wa
         if RETIRED.contains(&name.as_str()) {
             static TOLD: std::sync::Once = std::sync::Once::new();
             TOLD.call_once(|| {
-                log::info!("{FILE}: {name} is the key of a setting retired in ESC-310, ignored")
+                log::info!("{FILE}: {name} is the key of a retired setting, ignored")
             });
             continue;
         }
@@ -640,6 +649,9 @@ fn read_v1(t: &Node, values: &mut BTreeMap<String, Value>, warnings: &mut Vec<Wa
             match key_of(&path) {
                 Some(k) => take(k, node, values, warnings),
                 None if path == FROM_TARGET => legacy = Some(node),
+                None if RETIRED.contains(&path.as_str()) => {
+                    log::info!("{FILE}: {path} is the key of a retired setting, ignored")
+                }
                 None if name == PLUGINS && crate::plugins::manifest::is_id(sub) => {
                     take_settings(&path, node, values, warnings)
                 }

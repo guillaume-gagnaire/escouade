@@ -3474,23 +3474,8 @@ impl Core {
         } else {
             crate::docscompare::changed_files(&wt.path, &target).await
         };
-        // The decisions its agent left are accepted by this validation (docs/FACTORY.md), before
-        // the commit, so they are merged with the ticket. One that cannot be written stops nothing.
-        // Already in the target, nothing more is merged with it.
-        let accepted = if already {
-            Ok(Vec::new())
-        } else {
-            self.docs_accept_ticket_decisions(&project.id, &agent_id, &t.key, &target)
-                .await
-        };
-        match accepted {
-            Ok(n) if !n.is_empty() => {
-                log::info!("ticket {}: decisions {n:?} accepted", t.key);
-                self.docs_changed(&project.id).await;
-            }
-            Ok(_) => {}
-            Err(e) => log::warn!("ticket {}: its decisions not accepted: {e:#}", t.key),
-        }
+        // No decision is asked of a ticket nor accepted, nor numbered, by its validation any more (ESC-844,
+        // docs/SPEC-AGENTS.md): the why of a change is read in its ticket. The register stays as it is.
         // The files copied from the project into the worktree (`.env`…), the list the copy took:
         // never committed, merged or pushed. Git ignores them, so only an agent that forced one in
         // could; checked all the same.

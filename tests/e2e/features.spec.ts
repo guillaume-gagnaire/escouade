@@ -106,21 +106,27 @@ test('the Kanban and the Docs space turned off take their tab and their MCP tool
   await expect(dialog.locator('[data-feature="scheduled"]')).toContainText('Part avec « Kanban »');
   await shoot(page, dialog);
   // Saved: the core has them off.
-  await expect.poll(async () => (await tools(server)).filter((t) => t === 'create_ticket' || t === 'get_spec_tree')).toEqual([]);
+  await expect.poll(async () => (await tools(server)).filter((t) => t === 'create_ticket' || t === 'list_decisions')).toEqual([]);
   await closeSettings(dialog);
 
   // Their tabs are gone; their tools too, and a call is refused with the reason.
   const tabs = page.getByRole('group', { name: 'Vue du projet' });
   await expect(tabs.getByRole('button')).toHaveText([/^Agents/]);
   const listed = await tools(server);
-  for (const gone of ['create_ticket', 'list_tickets', 'get_board', 'get_spec_tree', 'write_spec_page', 'list_decisions'])
+  for (const gone of ['create_ticket', 'list_tickets', 'get_board', 'list_decisions', 'propose_decision'])
     expect(listed, gone).not.toContain(gone);
-  for (const kept of ['list_projects', 'list_agents', 'search_memory']) expect(listed, kept).toContain(kept);
+  // The spec's tools stay whatever the Docs (ESC-844): the spec is the repository's, read and kept by the agents.
+  for (const kept of ['list_projects', 'list_agents', 'search_memory', 'get_spec_tree', 'read_spec_page', 'write_spec_page', 'search_spec'])
+    expect(listed, kept).toContain(kept);
   const refused = await call(server, 'list_tickets', { project: 'demo-api' });
   expect(refused.error).toBe(true);
   expect(refused.text).toContain('« Kanban » est coupée (Réglages › Fonctionnalités)');
-  const docsRefused = await call(server, 'read_spec_page', { project: 'demo-api', path: 'general/garde' });
+  const docsRefused = await call(server, 'list_decisions', { project: 'demo-api' });
+  expect(docsRefused.error).toBe(true);
   expect(docsRefused.text).toContain('« Espace Docs » est coupée');
+  const specRead = await call(server, 'read_spec_page', { project: 'demo-api', path: 'general/garde' });
+  expect(specRead.error, specRead.text).toBe(false);
+  expect(specRead.text).toContain('Elle reste.');
 
   // On again: their tabs, their tools, their ticket and their page.
   await page.getByRole('button', { name: 'Réglages (Ctrl+,)' }).click();
@@ -128,8 +134,8 @@ test('the Kanban and the Docs space turned off take their tab and their MCP tool
   for (const name of ['Kanban', 'Espace Docs']) await dialog.getByRole('switch', { name, exact: true }).click();
   await expect(dialog.getByRole('switch', { name: 'Tâches programmées' })).toBeEnabled();
   await expect
-    .poll(async () => (await tools(server)).filter((t) => t === 'create_ticket' || t === 'get_spec_tree'))
-    .toEqual(['create_ticket', 'get_spec_tree']);
+    .poll(async () => (await tools(server)).filter((t) => t === 'create_ticket' || t === 'list_decisions').sort())
+    .toEqual(['create_ticket', 'list_decisions']);
   await closeSettings(dialog);
   await expect(tabs.getByRole('button')).toHaveText([/^Agents/, /^Kanban/, /^Docs/]);
   // The page written while the Docs space was on is still to share: the badge of its tab counts it (ESC-534).

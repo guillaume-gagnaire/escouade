@@ -181,7 +181,8 @@ async fn its_agents_are_told_nothing_of_a_part_off() {
         (protocol, memory)
     };
     let (protocol, all) = told(&h);
-    assert!(protocol.contains("search_spec") && protocol.contains("\"lancement\""));
+    // No spec rule in it, whatever the Docs (ESC-844): the spec's line comes with every agent.
+    assert!(!protocol.contains("search_spec") && protocol.contains("\"lancement\""));
     assert!(all.contains("search_memory") && all.contains("search_documents"));
 
     h.core
@@ -242,7 +243,8 @@ async fn its_agents_are_told_nothing_of_a_part_off() {
         all,
         crate::core::with_memory(Lang::Fr, Some(protocol.clone())).unwrap()
     );
-    assert!(protocol.contains("search_spec") && protocol.contains("\"lancement\""));
+    // No spec rule in it, whatever the Docs (ESC-844): the spec's line comes with every agent.
+    assert!(!protocol.contains("search_spec") && protocol.contains("\"lancement\""));
 }
 
 #[tokio::test]

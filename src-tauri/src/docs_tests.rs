@@ -942,86 +942,13 @@ async fn a_large_file_asks_for_a_confirmation_before_it_goes_in_the_repository()
         .is_err());
 }
 
+/// ESC-844: no decision is asked of a ticket nor accepted by its validation. One its agent still left stays proposed,
+/// without a number, merged with the ticket as it was written; the register already there is untouched, byte for byte.
 #[tokio::test]
-async fn the_decision_a_tickets_agent_left_is_accepted_when_the_ticket_is_validated() {
-    let h = harness("docs-ticket-accept");
+async fn a_validation_accepts_no_decision_and_leaves_the_register_as_it_was() {
+    let h = harness("docs-ticket-no-decision");
     let (p, repo) = h.project(false).await;
-    {
-        let mut projects = h.core.projects.write();
-        projects
-            .iter_mut()
-            .find(|x| x.id == p.id)
-            .unwrap()
-            .user_name = "Léa".into();
-    }
-    let (t, wt) = crate::tickets_tests::reviewed(&h, &p.id, "Fichier [ok]").await;
-    // Where its agent writes the docs: its own worktree (the branch of the docs is the current one).
-    let agent = t.agent_id.clone().unwrap();
-    let s = h.core.docs_space(&p.id, Some(&agent)).await.unwrap();
-    assert!(same(&s.root, &wt), "{:?} {:?}", s.root, wt);
-    let mut own = proposal("Trois échéances");
-    own.origin = "ticket".into();
-    own.origin_ref = t.key.clone();
-    s.decision_propose(None, own).unwrap();
-    // Another ticket's, and one of a brainstorm, wait for a human.
-    let mut other = proposal("Relances par e-mail");
-    other.origin = "ticket".into();
-    other.origin_ref = "DEM-99".into();
-    s.decision_propose(None, other).unwrap();
-    s.decision_propose(None, proposal("Tarif famille")).unwrap();
-    h.core.ticket_approve(&t.id).await.unwrap();
-    assert_eq!(h.ticket(&t.id).column, crate::model::Column::Done);
-    // Merged with the ticket, accepted by the one who validated it.
-    let merged = h.core.docs_space(&p.id, None).await.unwrap();
-    assert!(same(&merged.root, &repo));
-    let states: Vec<(Option<u32>, String, State, String)> = merged
-        .decisions()
-        .into_iter()
-        .map(|d| (d.number, d.id, d.state, d.accepted_by))
-        .collect();
-    assert_eq!(
-        states,
-        vec![
-            (
-                Some(1),
-                "trois-echeances".to_string(),
-                State::Accepted,
-                "Léa".to_string()
-            ),
-            (
-                None,
-                "relances-par-e-mail".to_string(),
-                State::Proposed,
-                String::new()
-            ),
-            (
-                None,
-                "tarif-famille".to_string(),
-                State::Proposed,
-                String::new()
-            ),
-        ]
-    );
-    // In the commit of the ticket, not left to share.
-    assert_eq!(git(&repo, &["status", "--porcelain"]), "");
-}
-
-/// ESC-303: two tickets in two worktrees propose a decision each, at the same time; validated one
-/// after the other, they get two numbers, after main's register, and what cites them follows: the
-/// pages, the decision one of them replaces, the ticket that implements the other.
-#[tokio::test]
-async fn two_tickets_in_parallel_get_two_numbers_for_their_decisions_when_validated() {
-    let h = harness("docs-two-tickets");
-    let (p, repo) = h.project(false).await;
-    {
-        let mut projects = h.core.projects.write();
-        projects
-            .iter_mut()
-            .find(|x| x.id == p.id)
-            .unwrap()
-            .user_name = "Léa".into();
-    }
-    // On main, committed: decision 1 accepted, and the page that follows it.
+    // On main, committed: decision 1 accepted.
     let main = h.core.docs_space(&p.id, None).await.unwrap();
     main.decision_propose(None, proposal("Trois échéances"))
         .unwrap();
@@ -1032,75 +959,26 @@ async fn two_tickets_in_parallel_get_two_numbers_for_their_decisions_when_valida
         None,
     )
     .unwrap();
-    main.spec_write("paiement/echeances", |x| {
-        x.body = "Trois échéances.".into();
-        x.decisions = vec![Ref::Number(1)];
-    })
-    .unwrap();
-    let one =
-        std::fs::read_to_string(repo.join(".escouade/decisions/0001-trois-echeances.md")).unwrap();
     git(&repo, &["add", "-A"]);
     git(&repo, &["commit", "-qm", "docs"]);
-    // Two tickets at work at once, each in its worktree.
-    let (a, wa) = crate::tickets_tests::reviewed(&h, &p.id, "Un [ok]").await;
+    let one = repo.join(".escouade/decisions/0001-trois-echeances.md");
+    let before = std::fs::read_to_string(&one).unwrap();
+    // A ticket validated without any decision: done, the register as it was.
+    let (a, _) = crate::tickets_tests::reviewed(&h, &p.id, "Un [ok]").await;
+    h.core.ticket_approve(&a.id).await.unwrap();
+    assert_eq!(h.ticket(&a.id).column, crate::model::Column::Done);
+    // A ticket whose agent left one all the same: done, the proposal merged as it was, never numbered.
     let (b, wb) = crate::tickets_tests::reviewed(&h, &p.id, "Deux [ok]").await;
-    let sa = h
-        .core
-        .docs_space(&p.id, a.agent_id.as_deref())
-        .await
-        .unwrap();
-    let sb = h
+    let s = h
         .core
         .docs_space(&p.id, b.agent_id.as_deref())
         .await
         .unwrap();
-    assert!(same(&sa.root, &wa) && same(&sb.root, &wb));
-    // A replaces decision 1, B proposes a new one: neither has a number, each cites its id.
-    let mut ra = proposal("Quatre échéances");
-    ra.origin = "ticket".into();
-    ra.origin_ref = a.key.clone();
-    let ra = sa.decision_replace(1, ra).unwrap();
-    sa.spec_write("paiement/echeances", |x| {
-        x.body = "Quatre échéances.".into();
-        x.decisions = vec![Ref::Number(1), ra.reference()];
-    })
-    .unwrap();
-    let mut rb = proposal("Tarif famille");
-    rb.origin = "ticket".into();
-    rb.origin_ref = b.key.clone();
-    let rb = sb.decision_propose(None, rb).unwrap();
-    sb.spec_write("adherent/tarif", |x| {
-        x.body = "-20 % dès le troisième membre.".into();
-        x.decisions = vec![rb.reference()];
-    })
-    .unwrap();
-    assert_eq!((ra.number, rb.number), (None, None));
-    assert!(wa.join(".escouade/decisions/quatre-echeances.md").is_file());
-    assert!(wb.join(".escouade/decisions/tarif-famille.md").is_file());
-    // A ticket to come implements B's proposal, by its id.
-    let mut board = h.core.project(&p.id).unwrap().board;
-    board.autopilot = false;
-    h.core.board_set(&p.id, board).unwrap();
-    let c = h
-        .core
-        .ticket_create(
-            &p.id,
-            crate::tickets::TicketDraft {
-                title: "Appliquer le tarif".into(),
-                decisions: Some(vec![rb.reference()]),
-                ..Default::default()
-            },
-        )
-        .await
-        .unwrap();
-    // Validated one after the other.
-    h.core.ticket_approve(&a.id).await.unwrap();
-    assert_eq!(
-        h.ticket(&a.id).column,
-        crate::model::Column::Done,
-        "{:?}",
-        h.ticket(&a.id).blocked
-    );
+    assert!(same(&s.root, &wb));
+    let mut d = proposal("Tarif famille");
+    d.origin = "ticket".into();
+    d.origin_ref = b.key.clone();
+    s.decision_propose(None, d).unwrap();
     h.core.ticket_approve(&b.id).await.unwrap();
     assert_eq!(
         h.ticket(&b.id).column,
@@ -1108,266 +986,23 @@ async fn two_tickets_in_parallel_get_two_numbers_for_their_decisions_when_valida
         "{:?}",
         h.ticket(&b.id).blocked
     );
-    // On main: 1, 2 and 3, no two alike, no file without a number.
-    let mut files: Vec<String> = git(
-        &repo,
-        &[
-            "ls-tree",
-            "--name-only",
-            "main",
-            "--",
-            ".escouade/decisions/",
-        ],
-    )
-    .lines()
-    .map(|l| l.rsplit('/').next().unwrap().to_string())
-    .collect();
-    files.sort();
-    assert_eq!(
-        files,
-        vec![
-            "0001-trois-echeances.md",
-            "0002-quatre-echeances.md",
-            "0003-tarif-famille.md",
-        ]
-    );
     let merged = h.core.docs_space(&p.id, None).await.unwrap();
-    type Row = (Option<u32>, String, State, Option<u32>, Vec<String>);
-    let all: Vec<Row> = merged
+    let all: Vec<(Option<u32>, String, State)> = merged
         .decisions()
         .into_iter()
-        .map(|d| (d.number, d.id, d.state, d.superseded_by, d.tickets))
+        .map(|d| (d.number, d.id, d.state))
         .collect();
     assert_eq!(
         all,
         vec![
-            (
-                Some(1),
-                "trois-echeances".to_string(),
-                State::Superseded,
-                Some(2),
-                vec![]
-            ),
-            (
-                Some(2),
-                "quatre-echeances".to_string(),
-                State::Accepted,
-                None,
-                vec![a.key.clone()]
-            ),
-            (
-                Some(3),
-                "tarif-famille".to_string(),
-                State::Accepted,
-                None,
-                vec![b.key.clone()]
-            ),
+            (Some(1), "trois-echeances".to_string(), State::Accepted),
+            (None, "tarif-famille".to_string(), State::Proposed),
         ]
     );
-    assert_eq!(
-        merged.decision(&Ref::Number(2)).unwrap().supersedes,
-        vec![1]
-    );
-    // What 1 decided is untouched, but for who replaced it.
-    let now =
-        std::fs::read_to_string(repo.join(".escouade/decisions/0001-trois-echeances.md")).unwrap();
-    assert_eq!(
-        now.replace("state: \"superseded\"", "state: \"accepted\"")
-            .replace("superseded_by: 2", "superseded_by: null"),
-        one
-    );
-    // The pages cite their numbers.
-    assert_eq!(
-        merged.spec_read("paiement/echeances").unwrap().decisions,
-        vec![Ref::Number(1), Ref::Number(2)]
-    );
-    assert_eq!(
-        merged.spec_read("adherent/tarif").unwrap().decisions,
-        vec![Ref::Number(3)]
-    );
-    // The ticket that implements B's.
-    assert_eq!(h.ticket(&c.id).decisions, vec![Ref::Number(3)]);
-    // In the commits of the tickets, not left to share.
-    assert_eq!(
-        git(&repo, &["status", "--porcelain", "--untracked-files=no"]),
-        ""
-    );
+    assert!(repo.join(".escouade/decisions/tarif-famille.md").is_file());
+    assert_eq!(std::fs::read_to_string(&one).unwrap(), before);
 }
 
-/// What happened to ESC-373 and ESC-374 (ESC-377): validated a few seconds apart, each read main's
-/// register before the other was merged, and both took 0113. Two validations run at once now get
-/// two numbers that follow each other.
-#[tokio::test]
-async fn two_validations_at_the_same_time_get_two_numbers_that_follow() {
-    let h = harness("docs-two-at-once");
-    let (p, repo) = h.project(false).await;
-    let (a, _) = crate::tickets_tests::reviewed(&h, &p.id, "Un [ok]").await;
-    let (b, _) = crate::tickets_tests::reviewed(&h, &p.id, "Deux [ok]").await;
-    for (t, title) in [(&a, "Quatre échéances"), (&b, "Tarif famille")] {
-        let s = h
-            .core
-            .docs_space(&p.id, t.agent_id.as_deref())
-            .await
-            .unwrap();
-        let mut d = proposal(title);
-        d.origin = "ticket".into();
-        d.origin_ref = t.key.clone();
-        s.decision_propose(None, d).unwrap();
-    }
-    let (ra, rb) = tokio::join!(h.core.ticket_approve(&a.id), h.core.ticket_approve(&b.id));
-    ra.unwrap();
-    rb.unwrap();
-    for t in [&a, &b] {
-        let t = h.ticket(&t.id);
-        assert_eq!(t.column, crate::model::Column::Done, "{:?}", t.blocked);
-    }
-    let mut files: Vec<String> = git(
-        &repo,
-        &[
-            "ls-tree",
-            "--name-only",
-            "main",
-            "--",
-            ".escouade/decisions/",
-        ],
-    )
-    .lines()
-    .map(|l| l.rsplit('/').next().unwrap().to_string())
-    .collect();
-    files.sort();
-    let numbers: Vec<&str> = files.iter().map(|f| &f[..4]).collect();
-    assert_eq!(numbers, vec!["0001", "0002"], "{files:?}");
-}
-
-/// What happened to ESC-302 (32c0a0f1): two tickets had each proposed a decision 4, as Escouade
-/// numbered them before ESC-303; the second validation accepted the other's 4 and committed its own
-/// as a second `0004-…`, still proposed. A validation now finds its decisions by their own id, and
-/// one whose number main has under another takes the next.
-#[tokio::test]
-async fn a_validation_accepts_its_own_decision_never_another_of_the_same_number() {
-    let h = harness("docs-same-number");
-    let (p, repo) = h.project(false).await;
-    {
-        let mut projects = h.core.projects.write();
-        projects
-            .iter_mut()
-            .find(|x| x.id == p.id)
-            .unwrap()
-            .user_name = "Léa".into();
-    }
-    // On main: 1 to 3, accepted and committed.
-    let main = h.core.docs_space(&p.id, None).await.unwrap();
-    for title in ["Un", "Deux", "Trois"] {
-        let d = main.decision_propose(None, proposal(title)).unwrap();
-        main.decision_accept(&d.reference(), "Léa", &Register::default(), None)
-            .unwrap();
-    }
-    git(&repo, &["add", "-A"]);
-    git(&repo, &["commit", "-qm", "docs"]);
-    let dir = |root: &Path| root.join(".escouade/decisions");
-    let before: Vec<(String, String)> = ["0001-un.md", "0002-deux.md", "0003-trois.md"]
-        .iter()
-        .map(|f| {
-            (
-                f.to_string(),
-                std::fs::read_to_string(dir(&repo).join(f)).unwrap(),
-            )
-        })
-        .collect();
-    let (a, wa) = crate::tickets_tests::reviewed(&h, &p.id, "Un [ok]").await;
-    let (b, wb) = crate::tickets_tests::reviewed(&h, &p.id, "Deux [ok]").await;
-    // Each proposes a 4, as before ESC-303 (a number in its header and its name, no id).
-    let legacy = |root: &Path, key: &str, title: &str, page: &str| {
-        let d = Decision {
-            number: Some(4),
-            title: title.into(),
-            date: "2026-10-30".into(),
-            state: State::Proposed,
-            origin: "ticket".into(),
-            origin_ref: key.into(),
-            pages: vec![page.into()],
-            ..Default::default()
-        };
-        let name = format!("0004-{}.md", decision_id(title));
-        let text = decision_write(&d).replace("id: \"\"\n", "");
-        std::fs::write(dir(root).join(name), text).unwrap();
-    };
-    legacy(&wa, &a.key, "Un nom d'agent", "agents/noms");
-    legacy(&wb, &b.key, "Un badge retiré", "store/badges");
-    let sb = h
-        .core
-        .docs_space(&p.id, b.agent_id.as_deref())
-        .await
-        .unwrap();
-    sb.spec_write("store/badges", |x| {
-        x.body = "Un badge retiré s'annonce.".into();
-        x.decisions = vec![Ref::Number(4)];
-    })
-    .unwrap();
-    // A validated first: its 4 is its own.
-    h.core.ticket_approve(&a.id).await.unwrap();
-    assert_eq!(h.ticket(&a.id).column, crate::model::Column::Done);
-    let a_file = std::fs::read_to_string(dir(&repo).join("0004-un-nom-d-agent.md")).unwrap();
-    assert!(a_file.contains("state: \"accepted\""), "{a_file}");
-    // B takes main in (as the chef did): its worktree has A's 4 and its own.
-    git(&wb, &["add", "-A"]);
-    git(&wb, &["commit", "-qm", "wip"]);
-    git(&wb, &["merge", "-q", "--no-edit", "main"]);
-    assert!(dir(&wb).join("0004-un-nom-d-agent.md").is_file());
-    h.core.ticket_approve(&b.id).await.unwrap();
-    assert_eq!(
-        h.ticket(&b.id).column,
-        crate::model::Column::Done,
-        "{:?}",
-        h.ticket(&b.id).blocked
-    );
-    // Only its own accepted, as 5; A's untouched; 1 to 3 untouched; no two 4s.
-    let mut files: Vec<String> = git(
-        &repo,
-        &[
-            "ls-tree",
-            "--name-only",
-            "main",
-            "--",
-            ".escouade/decisions/",
-        ],
-    )
-    .lines()
-    .map(|l| l.rsplit('/').next().unwrap().to_string())
-    .collect();
-    files.sort();
-    assert_eq!(
-        files,
-        vec![
-            "0001-un.md",
-            "0002-deux.md",
-            "0003-trois.md",
-            "0004-un-nom-d-agent.md",
-            "0005-un-badge-retire.md",
-        ]
-    );
-    for (f, text) in &before {
-        assert_eq!(
-            &std::fs::read_to_string(dir(&repo).join(f)).unwrap(),
-            text,
-            "{f}"
-        );
-    }
-    assert_eq!(
-        std::fs::read_to_string(dir(&repo).join("0004-un-nom-d-agent.md")).unwrap(),
-        a_file
-    );
-    let merged = h.core.docs_space(&p.id, None).await.unwrap();
-    let five = merged.decision(&Ref::Number(5)).unwrap();
-    assert_eq!(
-        (five.id.as_str(), five.state, five.origin_ref.as_str()),
-        ("un-badge-retire", State::Accepted, b.key.as_str())
-    );
-    assert_eq!(
-        merged.spec_read("store/badges").unwrap().decisions,
-        vec![Ref::Number(5)]
-    );
-}
 #[test]
 fn a_decision_from_the_window_needs_only_its_fields() {
     // « Proposer une décision » sends a title and its parts, nothing of its number, state or links.

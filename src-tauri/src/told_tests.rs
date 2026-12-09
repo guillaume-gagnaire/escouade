@@ -172,22 +172,26 @@ fn none_off(h: &Harness, p: &Project, told: &[String], case: &str) {
 }
 
 #[tokio::test]
-async fn the_docs_off_in_the_app_their_part_on_tell_no_agent_a_word_of_the_spec() {
+async fn the_docs_off_in_the_app_take_the_documents_from_what_agents_are_told_never_the_spec() {
     let h = harness("told-docs-app");
     let p = with_spec(&h).await;
     let project = h.core.project(&p.id).unwrap();
-    // Served: the rule to follow the spec, the documents, the ticket's spec rule.
+    // Served: the spec's line (and the old file it replaced), the documents.
     assert!(h.core.docs_served(&p.id));
     let follow = h.core.docs_follow(&project, Lang::Fr).await.unwrap();
-    assert!(follow.contains("get_spec_tree") && follow.contains("SPEC.md"));
+    assert!(
+        follow.starts_with(&crate::docsimport::follow_head(Lang::Fr)) && follow.contains("SPEC.md"),
+        "{follow}"
+    );
     let earlier = made(&h, &p).await.unwrap();
     for said in [
         crate::docsimport::follow_head(Lang::Fr),
         crate::memory::docs_line(Lang::Fr),
-        crate::board::spec_rule(Lang::Fr),
     ] {
         assert!(earlier.contains(&said), "{earlier}");
     }
+    // ESC-844: no decision asked at each ticket.
+    assert!(!earlier.contains("propose_decision"), "{earlier}");
     assert_eq!(
         h.core.told_now(&p.id, Some(earlier.clone())),
         Some(earlier.clone())
@@ -201,29 +205,32 @@ async fn the_docs_off_in_the_app_their_part_on_tell_no_agent_a_word_of_the_spec(
         Part::Docs
     ));
     assert!(!h.core.docs_served(&p.id));
-    assert_eq!(h.core.docs_follow(&project, Lang::Fr).await, None);
-    assert_eq!(h.core.docs_follow(&project, Lang::En).await, None);
-    // The agent made before the switch: started without a word of the Docs, the rest kept word for word.
+    // The spec's line stays, whatever the Docs (ESC-844).
+    assert_eq!(h.core.docs_follow(&project, Lang::Fr).await, Some(follow));
+    assert!(h.core.docs_follow(&project, Lang::En).await.is_some());
+    // The agent made before the switch: started without the documents, the spec's line and the rest kept word for word.
     let now = h.core.told_now(&p.id, Some(earlier.clone())).unwrap();
     assert!(
         crate::told::named_of(&now, Feature::Docs).is_empty(),
         "{now}"
     );
     assert!(
-        !now.contains("SPEC.md") && !now.contains("seules à suivre"),
+        now.contains(&crate::docsimport::follow_head(Lang::Fr)) && now.contains("SPEC.md"),
         "{now}"
     );
+    assert!(!now.contains(&crate::memory::docs_line(Lang::Fr)), "{now}");
     assert!(
         now.contains("DEM-7") && now.contains("search_memory"),
         "{now}"
     );
     assert!(!now.contains("  "), "{now}");
-    // Made now: none either.
+    // Made now: none either, and the spec's line.
     let fresh = made(&h, &p).await.unwrap();
     assert!(
         crate::told::named_of(&fresh, Feature::Docs).is_empty(),
         "{fresh}"
     );
+    assert!(fresh.contains(&crate::docsimport::follow_head(Lang::Fr)));
     // The user's setting only read: Docs still off, nothing else changed, no part turned on or off.
     assert_eq!(
         serde_json::to_value(&*h.core.settings.read()).unwrap(),
@@ -313,12 +320,14 @@ fn what_is_taken_out_of_the_docs_leaves_the_rest_word_for_word_in_both_languages
             crate::docsimport::follow_imports(lang, "SPEC.md (2026-11-01), docs ; a, b")
         );
         let prompt = format!(
-            "Début. {} {} Milieu. {} Fin.",
-            crate::board::spec_rule(lang),
-            follow,
+            "Début. {follow} Milieu. {} Fin.",
             crate::memory::docs_line(lang)
         );
-        assert_eq!(crate::told::without_docs(&prompt), "Début. Milieu. Fin.");
+        // The spec's line is not the Docs' (ESC-844): it stays.
+        assert_eq!(
+            crate::told::without_docs(&prompt),
+            format!("Début. {follow} Milieu. Fin.")
+        );
         assert_eq!(
             crate::told::without_docs(&crate::memory::docs_line(lang)),
             ""
@@ -326,4 +335,54 @@ fn what_is_taken_out_of_the_docs_leaves_the_rest_word_for_word_in_both_languages
     }
     // Nothing of the Docs: untouched.
     assert_eq!(crate::told::without_docs("a  b"), "a  b");
+}
+
+/// ESC-844: an agent made before keeps its instructions (given again at each start); what they said of the spec becomes
+/// the one line, and the decision asked at each ticket goes, whatever the Docs.
+#[test]
+fn what_an_agent_made_before_was_told_of_the_spec_becomes_the_one_line() {
+    for lang in [Lang::Fr, Lang::En] {
+        let imports = crate::docsimport::follow_imports(lang, "SPEC.md (2026-11-01), docs ; a, b");
+        let old = format!(
+            "Début. {} {}{imports} Fin.",
+            crate::told::former_spec_rule(lang),
+            crate::told::former_head(lang)
+        );
+        let now = crate::told::brought_up(&old);
+        assert_eq!(
+            now,
+            format!(
+                "Début. {}{imports} Fin.",
+                crate::docsimport::follow_head(lang)
+            )
+        );
+        for tool in ["propose_decision", "list_decisions", "search_spec"] {
+            assert!(!now.contains(tool), "{now}");
+        }
+        // Made since: untouched.
+        assert_eq!(crate::told::brought_up(&now), now);
+    }
+    assert_eq!(crate::told::brought_up("a  b"), "a  b");
+}
+
+#[tokio::test]
+async fn an_agent_made_before_is_started_with_the_spec_line_and_no_decision_docs_on_or_off() {
+    let h = harness("told-brought-up");
+    let p = with_spec(&h).await;
+    let old = format!(
+        "Ticket DEM-7. {} {}",
+        crate::told::former_spec_rule(Lang::Fr),
+        crate::told::former_head(Lang::Fr)
+    );
+    for off in [false, true] {
+        if off {
+            features_off(&h, &[Feature::Docs]);
+        }
+        let now = h.core.told_now(&p.id, Some(old.clone())).unwrap();
+        assert_eq!(
+            now,
+            format!("Ticket DEM-7. {}", crate::docsimport::follow_head(Lang::Fr)),
+            "Docs off: {off}"
+        );
+    }
 }

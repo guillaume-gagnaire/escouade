@@ -829,7 +829,7 @@ impl Tools {
     }
 
     #[tool(
-        description = "Create a page of the specification or change one, in the project's docs branch (the branch you work on, or the project's fixed docs branch): the fields you leave out stay as they are, body replaces the text (or goes at its end with append). Every write of the spec goes through this tool, so the spec stays where the team reads it. Nothing is committed nor pushed: the user shares the changes. Answers the page's path, title, subject, created, and the lines added and removed (which propose_decision takes as the changes of a decision).",
+        description = "Create a page of the specification or change one, in the project's docs branch (the branch you work on, or the project's fixed docs branch): the fields you leave out stay as they are, body replaces the text (or goes at its end with append). Every write of the spec goes through this tool, so the spec stays where the team reads it. Nothing is committed nor pushed: the user shares the changes. Answers the page's path, title, subject, created, and the lines added and removed.",
         annotations(
             read_only_hint = false,
             destructive_hint = false,
@@ -900,7 +900,7 @@ impl Tools {
     }
 
     #[tool(
-        description = "Propose a decision about the product: a new proposal (state proposed, with an id and no number: cite it by its id in the spec pages and tickets; it gets its number when it is accepted, after the register of the branch it goes to, and what cites it takes that number), or the revision of a proposal still open (id or number): a revision gives only what changes, a field you leave out keeps its value and a field you give replaces it, empty included (the answer says revised, replaced and kept). It is not decided until a human accepts it in the window (the agent of a ticket: when its ticket is validated; its decisions say they come from it), and an accepted decision is never rewritten: replace_decision replaces it. Give it a title, its context, what is decided and what follows, where it comes from and the spec pages it changed (changes, from write_spec_page). Nothing is committed nor pushed.",
+        description = "Propose a decision about the product: a new proposal (state proposed, with an id and no number: cite it by its id in the spec pages and tickets; it gets its number when it is accepted, after the register of the branch it goes to, and what cites it takes that number), or the revision of a proposal still open (id or number): a revision gives only what changes, a field you leave out keeps its value and a field you give replaces it, empty included (the answer says revised, replaced and kept). It is not decided until a human accepts it in the window (a ticket's agent's say they come from its ticket; its validation does not accept them), no ticket has to leave one, and an accepted decision is never rewritten: replace_decision replaces it. Give it a title, its context, what is decided and what follows, where it comes from and the spec pages it changed (changes, from write_spec_page). Nothing is committed nor pushed.",
         annotations(
             read_only_hint = false,
             destructive_hint = false,

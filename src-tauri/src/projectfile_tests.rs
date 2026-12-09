@@ -1922,3 +1922,33 @@ fn the_page_of_ones_own_is_a_key_held_until_trusted_that_never_leaves_the_reposi
     let key = &schema["properties"]["pages"]["properties"]["custom"];
     assert_eq!(key["type"], "string");
 }
+
+/// ESC-844: the ticket's spec rule and the decision it asked are gone. A file that still sets a `spec_rule` (alone or in
+/// `board`) or a group of the docs' own settings is read all the same, those keys ignored without a warning; the
+/// project's part of the Docs (`parts.docs`) is still read, and says nothing of the spec any more.
+#[test]
+fn a_file_with_a_spec_rule_or_the_docs_settings_is_read_without_an_error() {
+    for text in [
+        "version: 1\nspec_rule: true\nworktrees:\n  dir: wt\n",
+        "version: 1\nspecRule: \"Laisse une décision\"\nworktrees:\n  dir: wt\n",
+        "version: 1\nboard:\n  spec_rule: true\nworktrees:\n  dir: wt\n",
+        "version: 1\ndocs:\n  branch: docs\n  spec_rule: true\nworktrees:\n  dir: wt\n",
+    ] {
+        let r = read(text);
+        assert_eq!(r.values["worktrees.dir"], json!("wt"), "{text}");
+        assert_eq!(r.values.len(), 1, "{text}: {:?}", r.values);
+        assert!(r.warnings.is_empty(), "{text}: {:?}", r.warnings);
+    }
+    let r = read("version: 1\nspec_rule: true\nparts:\n  docs: false\n");
+    assert_eq!(r.values["parts.docs"], json!(false));
+    assert!(r.warnings.is_empty(), "{:?}", r.warnings);
+    let out = pf::write(
+        Some("version: 1\nspec_rule: true\nworktrees:\n  dir: wt\n"),
+        &[("worktrees.per_agent", json!(true))],
+    )
+    .unwrap();
+    assert!(
+        !out.contains("spec_rule") && out.contains("dir: wt"),
+        "{out}"
+    );
+}

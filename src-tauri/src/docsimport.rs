@@ -293,14 +293,16 @@ fn refused(path: &str) -> anyhow::Error {
     ))
 }
 
-/// The first sentence of `Space::follow_rule`: the spec and the decisions are in Escouade, by its tools.
+/// The first sentence of `Space::follow_rule`, the whole of what an agent is told of the spec (ESC-844,
+/// docs/SPEC-AGENTS.md): one line, on the folder of the repository, naming no tool and asking no decision, so that it
+/// holds whatever the Docs and the harness.
 pub(crate) fn follow_head(lang: Lang) -> String {
     tr_in!(
         lang,
-        "La spec et les décisions de ce projet sont dans Escouade (get_spec_tree, read_spec_page, search_spec, \
-         list_decisions, read_decision) : ce sont les seules à suivre.",
-        "This project's spec and decisions are in Escouade (get_spec_tree, read_spec_page, search_spec, \
-         list_decisions, read_decision): they are the only ones to follow."
+        "La spec du produit est dans `.escouade/spec/` : lis la page du sujet, et mets-la à jour si ton ticket change \
+         ce que fait le produit.",
+        "The product's spec is in `.escouade/spec/`: read the page of the subject, and update it if your ticket changes \
+         what the product does."
     )
 }
 
@@ -431,9 +433,8 @@ impl Space {
         )
     }
 
-    /// What every agent of a project whose spec is in Escouade (one page at least) is told: the spec and
-    /// the decisions are there and the only ones to follow, and the old spec files (`imported`) are not
-    /// the spec any more. None for a project with no spec in Escouade.
+    /// What every agent of a project with a spec (one page at least) is told: its one line (`follow_head`), and the
+    /// old spec files (`imported`), which are not the spec any more. None for a project with no spec.
     pub fn follow_rule(&self, lang: Lang) -> Option<String> {
         if self.spec_tree().is_empty() {
             return None;

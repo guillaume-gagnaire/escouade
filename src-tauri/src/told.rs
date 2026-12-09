@@ -2,11 +2,12 @@
 //! feature of the app switched off (Réglages › Fonctionnalités) or of a part of its project switched off, which the
 //! server takes from its list then (`features::TOOLS`, `parts::of_tool`).
 //!
-//! Each instruction asks it where it is written: the Docs' (the spec to follow, the documents, the ticket's spec rule,
-//! the answer that settles a decision) ask `Core::docs_served`, the Overseer's the features of the app. An agent keeps
-//! the instructions it was made with (`AgentMeta::append_prompt`, given again at each of its starts): what they say of
-//! the Docs is taken out at its start while they are not served ([`Core::told_now`]), so that an agent made before the
-//! switch is never told to follow a spec it can no longer read, nor forbidden the old one.
+//! Each instruction asks it where it is written: the Docs' (the documents, the answer that settles a decision) ask
+//! `Core::docs_served`, the Overseer's the features of the app. The spec is not the Docs' any more (ESC-844): its one
+//! line (`docsimport::follow_head`) names the folder of the repository, no tool, and is said whatever they are. An agent
+//! keeps the instructions it was made with (`AgentMeta::append_prompt`, given again at each of its starts): at its
+//! start, what an agent made before ESC-844 was told of the spec becomes that line, without the decision it was asked
+//! at each ticket, and what they say of the Docs is taken out while they are not served ([`Core::told_now`]).
 
 use crate::core::Core;
 use crate::features::Feature;
@@ -33,42 +34,60 @@ fn names(text: &str, tool: &str) -> bool {
     })
 }
 
-/// `prompt` without what it says of the Docs, in either language: the spec to follow and its old files
-/// (`Space::follow_rule`), the documents (`memory::docs_line`), the ticket's spec rule (`board::spec_rule`).
+/// `prompt` without what it says of the Docs, in either language: the documents (`memory::docs_line`). The spec's line
+/// (`docsimport::follow_head`) is not the Docs' any more (ESC-844): it stays.
 pub fn without_docs(prompt: &str) -> String {
     let mut out = prompt.to_string();
     for lang in [Lang::Fr, Lang::En] {
-        let head = crate::docsimport::follow_head(lang);
-        let (before, after) = imports_around(lang);
-        while let Some(i) = out.find(&head) {
-            let mut end = i + head.len();
-            if out[end..].starts_with(&before) {
-                if let Some(j) = out[end + before.len()..].find(&after) {
-                    end += before.len() + j + after.len();
-                }
-            }
-            out = cut(&out, i, end);
-        }
-        for said in [
-            crate::memory::docs_line(lang),
-            crate::board::spec_rule(lang),
-        ] {
-            while let Some(i) = out.find(&said) {
-                out = cut(&out, i, i + said.len());
-            }
+        let said = crate::memory::docs_line(lang);
+        while let Some(i) = out.find(&said) {
+            out = cut(&out, i, i + said.len());
         }
     }
     out
 }
 
-/// The words of `docsimport::follow_imports` before and after the files it names.
-fn imports_around(lang: Lang) -> (String, String) {
-    const MARK: &str = "\u{1}";
-    let s = crate::docsimport::follow_imports(lang, MARK);
-    match s.split_once(MARK) {
-        Some((before, after)) => (before.to_string(), after.to_string()),
-        None => (s.clone(), String::new()),
+/// What an agent was told of the spec before ESC-844, kept word for word to be found in the instructions of an agent
+/// made then: the head of `Space::follow_rule`, which named the Docs' tools and the decisions.
+pub(crate) fn former_head(lang: Lang) -> String {
+    tr_in!(
+        lang,
+        "La spec et les décisions de ce projet sont dans Escouade (get_spec_tree, read_spec_page, search_spec, \
+         list_decisions, read_decision) : ce sont les seules à suivre.",
+        "This project's spec and decisions are in Escouade (get_spec_tree, read_spec_page, search_spec, \
+         list_decisions, read_decision): they are the only ones to follow."
+    )
+}
+
+/// And the ticket's spec rule of then (ESC-263), which asked a decision at each ticket.
+pub(crate) fn former_spec_rule(lang: Lang) -> String {
+    tr_in!(
+        lang,
+        "Si ce ticket change le comportement du produit, tiens la spec à jour avant de le rendre : \
+         mets à jour les pages qu'il touche (search_spec, read_spec_page puis write_spec_page d'Escouade) \
+         et laisse une décision qui dit ce qui a changé et pourquoi (propose_decision), acceptée à la validation du ticket.",
+        "If this ticket changes how the product behaves, keep the spec up to date before handing it in: \
+         update the pages it touches (Escouade's search_spec, read_spec_page then write_spec_page) \
+         and leave a decision that says what changed and why (propose_decision), accepted when the ticket is approved."
+    )
+}
+
+/// `prompt`, made before ESC-844, told of the spec as an agent is now: the former head of the rule to follow becomes
+/// the spec's line (the old files it names after it kept), the ticket's spec rule goes, with the decision it asked.
+/// What was made since is untouched.
+pub fn brought_up(prompt: &str) -> String {
+    let mut out = prompt.to_string();
+    for lang in [Lang::Fr, Lang::En] {
+        let (old, new) = (former_head(lang), crate::docsimport::follow_head(lang));
+        if out.contains(&old) {
+            out = out.replace(&old, &new);
+        }
+        let rule = former_spec_rule(lang);
+        while let Some(i) = out.find(&rule) {
+            out = cut(&out, i, i + rule.len());
+        }
     }
+    out
 }
 
 /// `text` without `text[from..to]`, and without one of the spaces around it.
@@ -83,14 +102,14 @@ fn cut(text: &str, from: usize, to: usize) -> String {
 }
 
 impl Core {
-    /// The instructions an agent of `project_id` made with `prompt` is started with: without a word of the Docs while
-    /// they are not served to its project (`docs_served`). None when nothing is left.
+    /// The instructions an agent of `project_id` made with `prompt` is started with: told of the spec as now
+    /// (`brought_up`, ESC-844), and without a word of the Docs while they are not served to its project
+    /// (`docs_served`). None when nothing is left.
     pub(crate) fn told_now(&self, project_id: &str, prompt: Option<String>) -> Option<String> {
-        if self.docs_served(project_id) {
-            return prompt;
-        }
+        let served = self.docs_served(project_id);
         prompt
-            .map(|p| without_docs(&p))
+            .map(|p| brought_up(&p))
+            .map(|p| if served { p } else { without_docs(&p) })
             .filter(|p| !p.trim().is_empty())
     }
 }

@@ -59,7 +59,7 @@
 // met from loop n on. "faits-workflow: [...]" in its ticket (ESC-197) plays those facts first, then holds its turn 10 min
 // as [lent] does: the agent of a ticket under way that follows a workflow too. [spec:<project>] (ESC-263): before its first
 // report it keeps the spec as its protocol asks, by Escouade's docs tools (its --mcp-config server): the page
-// paiement/echeances written (« Quatre échéances au plus (<key>). [écart] ») and a decision proposed. In one-shot mode, a page
+// paiement/echeances written (« Quatre échéances au plus (<key>). [écart] »), no decision (none is asked since ESC-844). In one-shot mode, a page
 // compared to the code (<spec-page>) gets a gap when it says [écart] (none otherwise; [muet]: the model fails).
 // In one-shot mode, « Planifier » (ESC-262, <changed-page>) gets a ticket per page changed, each after the one before (see
 // the planner's branch below).
@@ -1343,13 +1343,6 @@ function startSession() {
       title: 'Échéances',
       body: `# Échéances\n\nQuatre échéances au plus (${key}). [écart]`,
     });
-    await escouadeTool('propose_decision', {
-      project,
-      title: `Quatre échéances (${key})`,
-      context: 'Les clients demandent une échéance de plus.',
-      decision: 'Quatre échéances au plus.',
-      consequences: 'L’échéancier change.',
-    });
   }
 
   // The Overseer (ESC-462): it drives Escouade by its tools, as told in the user's messages (marked « [Message de
@@ -1561,7 +1554,7 @@ function startSession() {
       return;
     }
     // [spec:<project>] (ESC-263): a ticket that changes how the product behaves keeps the spec, as its protocol asks,
-    // once: the page paiement/echeances written and a decision left by Escouade's docs tools.
+    // once: the page paiement/echeances written by Escouade's docs tools (no decision, ESC-844).
     const specProject = all.match(/\[spec:([^\]]+)\]/)?.[1];
     if (specProject && !specKept) {
       specKept = true;

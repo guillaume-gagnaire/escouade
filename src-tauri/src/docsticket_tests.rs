@@ -161,27 +161,33 @@ fn a_proposal_accepted_in_the_copy_leaves_no_file_without_a_number_on_the_branch
 }
 
 #[test]
-fn the_protocol_of_a_ticket_asks_to_keep_the_spec_and_leave_a_decision() {
+fn the_protocol_of_a_ticket_asks_no_decision_and_names_no_tool_of_the_spec() {
     let t = crate::model::Ticket {
         key: "DEM-7".into(),
         title: "Quatre échéances".into(),
         ..Default::default()
     };
-    for lang in [crate::i18n::Lang::Fr, crate::i18n::Lang::En] {
-        let p = crate::board::protocol_prompt_for(lang, &t, None, false, None);
-        let rule = crate::board::spec_rule(lang);
-        assert!(p.contains(&rule), "{p}");
-        for tool in ["write_spec_page", "propose_decision", "search_spec"] {
-            assert!(rule.contains(tool), "{rule}");
-        }
-        // On one line, as the protocol always is.
-        assert!(!p.contains('\n'));
-    }
-    assert!(crate::board::spec_rule(crate::i18n::Lang::Fr).contains("change le comportement"));
-    // Within Claude Code's room still, with the criteria.
     let room = crate::engine::CLAUDE.instructions_room();
-    let p = crate::board::protocol_prompt_for(crate::i18n::Lang::Fr, &t, Some(4100), false, room);
-    assert!(p.contains(&crate::board::spec_rule(crate::i18n::Lang::Fr)));
+    for lang in [crate::i18n::Lang::Fr, crate::i18n::Lang::En] {
+        for p in [
+            crate::board::protocol_prompt_for(lang, &t, None, false, None),
+            crate::board::protocol_prompt_for(lang, &t, Some(4100), false, room),
+        ] {
+            // ESC-844: no decision asked at each ticket, nor accepted at its validation; the spec's line comes with
+            // every agent (`Space::follow_rule`), not twice with the protocol.
+            for word in [
+                "propose_decision",
+                "write_spec_page",
+                "search_spec",
+                "décision qui dit",
+                "decision that says",
+                ".escouade/spec/",
+            ] {
+                assert!(!p.contains(word), "{word}: {p}");
+            }
+            assert!(p.contains("DEM-7") && !p.contains('\n'), "{p}");
+        }
+    }
 }
 
 #[tokio::test]
@@ -226,14 +232,15 @@ async fn on_a_fixed_branch_a_tickets_spec_is_poured_when_the_ticket_is_validated
     assert!(same(&window.root, &branch.root));
     h.core.ticket_approve(&t.id).await.unwrap();
     assert_eq!(h.ticket(&t.id).column, crate::model::Column::Done);
-    // Validated: on the branch, the decision accepted; the copy gone; nothing committed there.
+    // Validated: on the branch, the decision poured as it was left, proposed (ESC-844: no validation accepts one);
+    // the copy gone; nothing committed there.
     assert_eq!(
         branch.spec_read("paiement/echeances").unwrap().body,
         "Quatre échéances."
     );
     let ds = branch.decisions();
     assert_eq!(ds.len(), 1);
-    assert_eq!(ds[0].state, State::Accepted);
+    assert_eq!((ds[0].state, ds[0].number), (State::Proposed, None));
     assert!(!h.core.ticket_docs_dir(&p.id, &t.key).exists());
     let status = crate::core_tests::git(&branch.root, &["status", "--porcelain"]);
     assert!(status.contains(".escouade/"), "{status}");

@@ -174,10 +174,9 @@ impl Core {
         }
     }
 
-    /// What a ticket's agent of `p` is told of its spec and its launch (`board::protocol_prompt_told`).
+    /// What a ticket's agent of `p` is told of its launch (`board::protocol_prompt_told`).
     pub(crate) fn ticket_told(&self, p: &Project) -> crate::board::Told {
         crate::board::Told {
-            docs: self.docs_served(&p.id),
             launch: on(p, Part::Launch),
         }
     }

@@ -80,9 +80,13 @@ test('the Docs and the Kanban turned off for a project take their tab and their 
   await closeSettings(dialog);
   const tabs = page.getByRole('group', { name: 'Vue du projet' });
   await expect(tabs.getByRole('button')).toHaveText([/^Agents/, /^Kanban/]);
-  const refused = await call(server, 'read_spec_page', { project: 'demo-api', path: 'general/garde' });
+  const refused = await call(server, 'list_decisions', { project: 'demo-api' });
   expect(refused.error).toBe(true);
   expect(refused.text).toContain('« Docs » est coupée pour le projet « demo-api »');
+  // The spec stays read and kept by the agents, whatever the Docs (ESC-844).
+  const kept = await call(server, 'read_spec_page', { project: 'demo-api', path: 'general/garde' });
+  expect(kept.error, kept.text).toBe(false);
+  expect(kept.text).toContain('Elle reste.');
 
   // On again: the tab, the tool and the page.
   await openSettingsPage(page, 'Parties du projet', { project: 'demo-api' });

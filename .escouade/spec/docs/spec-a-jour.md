@@ -2,7 +2,7 @@
 title: "Spec tenue à jour"
 subject: "Docs"
 sources: ["website/content/docs/fr/docs-space.md","docs/FACTORY.md","src-tauri/src/board.rs","src-tauri/src/docsticket.rs","src-tauri/src/docscompare.rs","src-tauri/src/codesearch.rs","src-tauri/src/docsimport.rs","src-tauri/src/docs.rs","src-tauri/src/tickets.rs","src/lib/i18n/fr/docs.ts"]
-tickets: ["ESC-263","ESC-278","ESC-301","ESC-310","ESC-482"]
+tickets: ["ESC-263","ESC-278","ESC-301","ESC-310","ESC-482","ESC-844"]
 decisions: []
 compared: "2026-10-31T16:09:26+01:00"
 ---
@@ -15,8 +15,9 @@ La spec suit le code de deux façons : les agents des tickets la mettent à jour
 
 ### Les agents des tickets la tiennent
 
-- La consigne de chaque ticket demande à son agent, si le ticket change le comportement du produit, de mettre à jour les pages qu'il touche (`search_spec`, `read_spec_page` puis `write_spec_page`) et de laisser une décision qui dit ce qui a changé et pourquoi (`propose_decision`), avant de rendre le ticket. Rien ne bloque la validation : c'est à la revue de le voir.
-- Une page qu'écrit l'agent d'un ticket reçoit la clé du ticket dans ses `tickets`. Sa décision a pour origine le ticket et est acceptée à sa validation (voir *Décisions*).
+- Chaque agent d'un projet qui a une spec reçoit une ligne (ESC-844) : « La spec du produit est dans `.escouade/spec/` : lis la page du sujet, et mets-la à jour si ton ticket change ce que fait le produit. » Il la lit et l'écrit directement dans ses fichiers, ou par `search_spec`, `read_spec_page` et `write_spec_page`, servis **quel que soit le réglage Docs** (de l'app ou du projet). Rien ne bloque la validation : c'est à la revue de le voir.
+- **Aucune décision n'est demandée à un ticket**, ni acceptée ni numérotée à sa validation : le pourquoi d'un changement se lit dans le ticket. Le registre `.escouade/decisions/` reste tel quel, en archive lisible ; une décision qu'un agent laisse encore reste proposée, sans numéro, jusqu'à ce qu'on l'accepte dans la fenêtre.
+- Une page qu'écrit l'agent d'un ticket par `write_spec_page` reçoit la clé du ticket dans ses `tickets`.
 - **Branche courante** : ces changements sont dans la branche du ticket et se fusionnent avec son code.
 - **Branche fixe** : l'agent lit et écrit une copie de la spec et des décisions de la branche, tenue pour son ticket dans le dossier de données d'Escouade ; les documents restent ceux de la branche. La copie n'est versée sur la branche des docs **qu'à la validation du ticket**, jamais avant : la spec ne décrit jamais un comportement pas encore fusionné. Seul ce que le ticket a changé est versé : ce que l'équipe a écrit entre-temps sur la branche reste. Un ticket supprimé emporte sa copie.
 
@@ -34,7 +35,7 @@ La spec suit le code de deux façons : les agents des tickets la mettent à jour
 
 ### Les agents suivent la spec d'Escouade
 
-Dès que la spec d'un projet a une page dans Escouade, tout agent qu'Escouade lance sur ce projet, quel que soit son harness (ticket, discussion, planificateur…), est prévenu que la spec et les décisions sont dans Escouade et sont les seules à suivre. Les fichiers d'une spec importée lui sont nommés, avec leur date d'import : ils ne se lisent plus comme la spec et ne se mettent plus à jour. Escouade retient ces chemins dans `.escouade/spec/.imports.json`, partagé avec la spec.
+Dès que la spec d'un projet a une page, tout agent qu'Escouade lance sur ce projet, quel que soit son harness (ticket, discussion, planificateur…) et quel que soit le réglage Docs, reçoit la ligne de la spec (voir plus haut), une seule fois. Un agent créé avant ESC-844 garde ses consignes, mais à chaque démarrage l'ancienne phrase (« La spec et les décisions de ce projet sont dans Escouade… ») devient cette ligne, et l'ancienne règle du ticket, qui demandait une décision, en sort. Les fichiers d'une spec importée lui sont nommés, avec leur date d'import : ils ne se lisent plus comme la spec et ne se mettent plus à jour. Escouade retient ces chemins dans `.escouade/spec/.imports.json`, partagé avec la spec.
 
 ## Limites
 
@@ -45,4 +46,4 @@ Dès que la spec d'un projet a une page dans Escouade, tout agent qu'Escouade la
 
 ### Sur le serveur d'équipe
 
-Pour un projet dont les docs sont sur le serveur d'équipe, il n'y a pas de branche : l'agent d'un ticket écrit dans un **brouillon du ticket**, comme sur une branche fixe (une copie tenue pour son ticket dans le dossier de données de ce poste, que ses seuls agents lisent). Le brouillon est versé dans les docs de l'équipe à la validation du ticket, jamais avant, puis envoyé au serveur ; ses décisions y prennent leur numéro du compteur de l'équipe (voir *Les docs d'un projet d'équipe*).
+Pour un projet dont les docs sont sur le serveur d'équipe, il n'y a pas de branche : l'agent d'un ticket écrit dans un **brouillon du ticket**, comme sur une branche fixe (une copie tenue pour son ticket dans le dossier de données de ce poste, que ses seuls agents lisent). Le brouillon est versé dans les docs de l'équipe à la validation du ticket, jamais avant, puis envoyé au serveur ; une décision qu'il porte encore y arrive proposée, sans numéro (voir *Les docs d'un projet d'équipe*).

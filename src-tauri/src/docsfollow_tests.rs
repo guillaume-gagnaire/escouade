@@ -54,14 +54,21 @@ fn the_rule_names_the_old_files_and_is_short_and_absent_without_a_spec() {
     for lang in [crate::i18n::Lang::Fr, crate::i18n::Lang::En] {
         let rule = s.follow_rule(lang).unwrap();
         assert!(rule.contains("SPEC.md"), "{rule}");
+        // ESC-844: one line on the repository's folder, naming no tool, asking no decision.
+        assert!(
+            rule.starts_with(&crate::docsimport::follow_head(lang)),
+            "{rule}"
+        );
+        assert!(rule.contains("`.escouade/spec/`"), "{rule}");
         for tool in [
             "get_spec_tree",
             "read_spec_page",
             "search_spec",
             "list_decisions",
             "read_decision",
+            "propose_decision",
         ] {
-            assert!(rule.contains(tool), "{rule}");
+            assert!(!rule.contains(tool), "{rule}");
         }
         assert!(!rule.contains('\n') && rule.len() < 600, "{rule}");
     }
@@ -70,10 +77,7 @@ fn the_rule_names_the_old_files_and_is_short_and_absent_without_a_spec() {
     assert!(written.follow_rule(crate::i18n::Lang::En).is_none());
     written.spec_write("a/b", |p| p.body = "x".into()).unwrap();
     let rule = written.follow_rule(crate::i18n::Lang::En).unwrap();
-    assert!(
-        rule.contains("get_spec_tree") && !rule.contains("Old spec"),
-        "{rule}"
-    );
+    assert_eq!(rule, crate::docsimport::follow_head(crate::i18n::Lang::En));
     // A project with no spec in Escouade: nothing, even with a SPEC.md in the folder.
     let root = test_dir("follow-none");
     std::fs::write(root.join("SPEC.md"), OLD).unwrap();
@@ -135,7 +139,7 @@ async fn every_agent_of_a_project_with_its_spec_in_escouade_is_told_to_follow_it
     // No spec in Escouade yet: nothing is added, whatever the agent.
     for (engine, ticket) in [(None, false), (None, true), (Some(EngineId::CODEX), false)] {
         let said = told(&h, &p.id, engine, ticket).await;
-        assert!(!said.contains("get_spec_tree"), "{said}");
+        assert!(!said.contains(".escouade/spec/"), "{said}");
     }
     std::fs::write(repo.join("SPEC.md"), OLD).unwrap();
     h.core
@@ -151,16 +155,47 @@ async fn every_agent_of_a_project_with_its_spec_in_escouade_is_told_to_follow_it
         .unwrap()
         .follow_rule(crate::i18n::Lang::Fr)
         .unwrap();
-    // A ticket's agent (its protocol first, its spec rule in it), and agents with no ticket, on Claude Code and Codex.
+    // A ticket's agent (its protocol first, the spec's line once after it, no decision asked), and agents with no
+    // ticket, on Claude Code and Codex.
     let ticket = told(&h, &p.id, None, true).await;
     assert!(
         ticket.contains(&rule) && ticket.contains("DEM-7"),
         "{ticket}"
     );
-    assert!(ticket.contains(&crate::board::spec_rule(crate::i18n::Lang::Fr)));
+    assert_eq!(ticket.matches(".escouade/spec/").count(), 1, "{ticket}");
+    assert!(!ticket.contains("propose_decision"), "{ticket}");
     for engine in [None, Some(EngineId::CODEX)] {
         let free = told(&h, &p.id, engine, false).await;
         assert!(free.contains(&rule) && free.contains("SPEC.md"), "{free}");
+    }
+    // ESC-844: the Docs off in the app (as the user has them since 2026-11-28), or in the project: the same line, and
+    // the tools of the spec still served.
+    h.set_settings(|s| {
+        s.features
+            .get_or_insert_with(Default::default)
+            .set(crate::features::Feature::Docs, false)
+    });
+    assert!(!h.core.docs_served(&p.id));
+    for ticket in [true, false] {
+        let said = told(&h, &p.id, None, ticket).await;
+        assert!(said.contains(&rule), "{said}");
+    }
+    h.core
+        .set_project_part(&p.id, crate::parts::Part::Docs, Some(false))
+        .unwrap();
+    let said = told(&h, &p.id, None, true).await;
+    assert!(said.contains(&rule), "{said}");
+    for tool in [
+        "get_spec_tree",
+        "read_spec_page",
+        "write_spec_page",
+        "search_spec",
+    ] {
+        assert_eq!(h.core.tool_refusal(tool), None, "{tool}");
+        assert_eq!(h.core.tool_refusal_in(tool, &p.id), None, "{tool}");
+    }
+    for tool in ["propose_decision", "list_decisions"] {
+        assert!(h.core.tool_refusal(tool).is_some(), "{tool}");
     }
     // The old file is as it was.
     assert_eq!(std::fs::read_to_string(repo.join("SPEC.md")).unwrap(), OLD);

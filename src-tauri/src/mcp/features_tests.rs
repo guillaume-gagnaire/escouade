@@ -73,7 +73,7 @@ async fn the_kanban_off_its_tools_go_and_its_tickets_come_back_with_it() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn the_docs_off_their_tools_go_and_their_pages_come_back_with_them() {
+async fn the_docs_off_their_tools_go_and_those_of_the_spec_stay_served() {
     let h = harness("mcp-feature-docs");
     let p = project(&h).await;
     let c = external(&h).await;
@@ -84,13 +84,33 @@ async fn the_docs_off_their_tools_go_and_their_pages_come_back_with_them() {
     )
     .await;
     gone(&h, &c, Feature::Docs).await;
+    // ESC-844: the spec is not the Docs' any more. Off, its tools stay listed and served: an agent reads and keeps it.
+    switch(&h, Feature::Docs, false);
+    let all = names(&c.list_all_tools().await.unwrap());
+    for tool in [
+        "get_spec_tree",
+        "read_spec_page",
+        "write_spec_page",
+        "search_spec",
+    ] {
+        assert!(all.iter().any(|n| n == tool), "{tool}");
+    }
+    read(
+        &c,
+        "write_spec_page",
+        json!({ "project": p.id, "path": "general/garde", "body": "Elle reste, Docs coupé." }),
+    )
+    .await;
     let page = read(
         &c,
         "read_spec_page",
         json!({ "project": p.id, "path": "general/garde" }),
     )
     .await;
-    assert!(page["body"].as_str().unwrap().contains("Elle reste."));
+    assert!(page["body"]
+        .as_str()
+        .unwrap()
+        .contains("Elle reste, Docs coupé."));
     c.cancel().await.unwrap();
     h.core.mcp.stop();
 }
@@ -158,7 +178,7 @@ async fn a_feature_imposed_off_says_who_imposes_it() {
         },
     );
     switch(&h, Feature::Docs, false);
-    let why = refused(&c, "get_spec_tree", json!({ "project": p.id })).await;
+    let why = refused(&c, "list_decisions", json!({ "project": p.id })).await;
     assert!(why.contains("par la stratégie de ce poste"), "{why}");
     c.cancel().await.unwrap();
     h.core.mcp.stop();

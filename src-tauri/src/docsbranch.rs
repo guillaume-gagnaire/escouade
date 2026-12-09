@@ -65,12 +65,9 @@ impl Core {
         self.data.project_files(project_id).join("docs-text")
     }
 
-    /// What an agent launched on `project` is told when its spec is in Escouade (ESC-278): None otherwise.
+    /// What an agent launched on `project` is told when it has a spec (ESC-278): None otherwise. Whatever its Docs,
+    /// in the app or in the project (ESC-844): the spec is the repository's, its line names no tool of theirs.
     pub(crate) async fn docs_follow(&self, project: &Project, lang: Lang) -> Option<String> {
-        // Its Docs off, in the app or in the project (ESC-658, ESC-90): not a word of the spec.
-        if !self.docs_served(&project.id) {
-            return None;
-        }
         self.docs_space(&project.id, None)
             .await
             .ok()?
@@ -203,71 +200,6 @@ impl Core {
         Ok(d)
     }
 
-    /// The ticket `key` validated: the proposals its agent left (origin `ticket`, its key) are
-    /// accepted, in the name of the one who validates, where that agent wrote them (its worktree,
-    /// committed and merged with the ticket, or the fixed branch's). Each takes its number then
-    /// (ESC-303), after the register of where it goes: the branch `target` it is merged into, or
-    /// the fixed branch; so that two tickets that proposed one each at the same time get two.
-    /// The numbers accepted.
-    pub async fn docs_accept_ticket_decisions(
-        &self,
-        project_id: &str,
-        agent_id: &str,
-        key: &str,
-        target: &str,
-    ) -> Result<Vec<u32>> {
-        let project = self.project(project_id)?;
-        let space = self.docs_space(project_id, Some(agent_id)).await?;
-        let mine: Vec<crate::docs::Decision> = space
-            .decisions()
-            .into_iter()
-            .filter(|d| {
-                d.state == crate::docs::State::Proposed
-                    && d.origin == "ticket"
-                    && d.origin_ref.eq_ignore_ascii_case(key)
-            })
-            .collect();
-        if mine.is_empty() {
-            return Ok(Vec::new());
-        }
-        if self.team_docs_on(&project) {
-            // In the ticket's draft, accepted without a number: poured with it in the team's docs, they take theirs
-            // from the team's counter, in the server's order (TS-9).
-            let by = self.me_in(&project).name;
-            for was in mine {
-                space.decision_accept_pending(&Ref::Id(was.id.clone()), &by, Some(key))?;
-            }
-            return Ok(Vec::new());
-        }
-        // One validation of the project at a time from here (ESC-377), and after the numbers the
-        // others under way gave, not merged yet: two at once never read the same register.
-        let numbers = self.decision_numbers(project_id);
-        let mut given = numbers.lock().await;
-        // Where it goes: the docs of the project as they are (the fixed branch, or the project's
-        // folder), and the branch it is merged into as git has it.
-        let mut on = self.docs_space(project_id, None).await?.register();
-        if project.docs_branch.trim().is_empty() && !target.is_empty() {
-            on = on.and(register_on_branch(&space.root, target).await);
-        }
-        on = on.and(reserved(&given));
-        let by = self.me_in(&project).name;
-        let mut done = Vec::new();
-        for was in mine {
-            // By its own id, never by a number another decision may have too.
-            let own = Ref::Id(was.id.clone());
-            let d = space.decision_accept(&own, &by, &on, Some(key))?;
-            if let Some(n) = d.number {
-                on.next = on.next.max(n + 1);
-                given.push((key.to_string(), n));
-            }
-            self.docs_numbered(project_id, &was, &d);
-            if let Some(n) = d.number {
-                done.push(n);
-            }
-        }
-        Ok(done)
-    }
-
     /// The numbers the validations of the project under way gave (`decision_numbers`).
     fn decision_numbers(&self, project_id: &str) -> Given {
         self.decision_numbers
@@ -332,19 +264,6 @@ impl Core {
             swap(&mut p.decisions);
         });
     }
-}
-
-/// The register on `branch`, as git has it in the repository of `dir`, from its files' names:
-/// empty when it has none (or there is no such branch).
-async fn register_on_branch(dir: &Path, branch: &str) -> Register {
-    let dir = dir.to_string_lossy().to_string();
-    let path = format!("{}/{}/", crate::docs::ROOT, crate::docs::DECISIONS);
-    let Ok(out) = crate::git::run(&dir, &["ls-tree", "--name-only", branch, "--", &path]).await
-    else {
-        return Register::default();
-    };
-    let out = String::from_utf8_lossy(&out);
-    Register::of_names(out.lines().filter_map(|l| l.rsplit('/').next()))
 }
 
 /// The decision numbers the validations of a project under way gave, each with its ticket's key.

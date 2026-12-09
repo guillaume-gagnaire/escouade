@@ -579,9 +579,8 @@ async fn a_tickets_draft_is_no_ones_before_its_validation_then_poured() {
         );
         let ds = s.decisions();
         assert_eq!(ds.len(), 1);
-        assert_eq!(ds[0].state, State::Accepted);
-        assert_eq!(ds[0].number, Some(1), "its number from the team's counter");
-        assert!(ds[0].tickets.contains(&t.key));
+        // Proposed still, without a number (ESC-844: no validation accepts one).
+        assert_eq!((ds[0].state, ds[0].number), (State::Proposed, None));
     }
     assert!(!alice.h.core.ticket_docs_dir(&alice.p.id, &t.key).exists());
 }

@@ -551,8 +551,8 @@ fn patch_of(f: DecisionFields) -> docs::DecisionPatch {
     }
 }
 
-/// The decision a ticket's agent leaves comes from its ticket, in this project: its validation
-/// accepts it (`docs_accept_ticket_decisions`).
+/// The decision a ticket's agent leaves comes from its ticket, in this project. Its validation no longer accepts
+/// it (ESC-844): it waits in the register, proposed, for a human to accept it there.
 fn from_ticket(core: &Core, caller: &Caller, project: &Project, d: &mut docs::DecisionPatch) {
     let Caller::Agent(id) = caller else { return };
     let key = core.ticket_key_of_agent(&project.id, id);

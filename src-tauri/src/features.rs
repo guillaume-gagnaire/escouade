@@ -57,12 +57,10 @@ pub const TOOLS: &[(Feature, &[&str])] = &[
         ],
     ),
     (
+        // Not the spec's tools (ESC-844, docs/SPEC-AGENTS.md): the spec is the repository's, read and kept by the agents
+        // whatever the Docs.
         Feature::Docs,
         &[
-            "get_spec_tree",
-            "read_spec_page",
-            "write_spec_page",
-            "search_spec",
             "list_decisions",
             "read_decision",
             "propose_decision",

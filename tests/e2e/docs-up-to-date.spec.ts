@@ -1,6 +1,6 @@
 // The spec always up to date (ESC-263), with the fake claude: a ticket that changes how the product behaves keeps the
-// spec as its protocol asks (a page written and a decision left by Escouade's docs tools); validated, its decision is
-// accepted and the pages it touches are compared to the code by the short agent, which finds a gap: on the map of the
+// spec as the one line on .escouade/spec/ asks (a page written by Escouade's docs tools), and no decision (ESC-844);
+// validated, the register of decisions is left as it was and the pages it touches are compared to the code by the short agent, which finds a gap: on the map of the
 // subjects and on top of the page, with its three buttons. « Mettre la spec à jour » opens a discussion with the spec
 // writer (ESC-261), whose page poured settles it; « Comparer au code »
 // on the whole spec finds nothing more. The captures go to ESCOUADE_E2E_SHOTS, dark and light.
@@ -48,6 +48,15 @@ test('a ticket that changes the product keeps the spec, and once validated its p
     '---\ntitle: "Échéances"\nsubject: "Paiement"\nsources: []\ntickets: []\ndecisions: []\ncompared: null\n---\n\n# Échéances\n\nTrois échéances au plus.\n',
   );
   fs.writeFileSync(path.join(app.repo, 'paiement.ts'), 'export const MAX_INSTALMENTS = 3;\n');
+  // The register of decisions it already has (ESC-844: an archive, never touched by a validation).
+  const register = path.join(app.repo, '.escouade', 'decisions');
+  fs.mkdirSync(register, { recursive: true });
+  const first = path.join(register, '0001-trois-echeances.md');
+  fs.writeFileSync(
+    first,
+    '---\nnumber: 1\nid: "trois-echeances"\ntitle: "Trois échéances"\ndate: "2026-10-30"\nstate: "accepted"\n---\n\n## Décision\n\nTrois échéances au plus.\n',
+  );
+  const before = fs.readFileSync(first, 'utf8');
   git('add', '.');
   git('commit', '-qm', 'spec et code');
   await addProject(page, app.repo, { firstAgent: false, name: 'Portail' });
@@ -60,21 +69,19 @@ test('a ticket that changes the product keeps the spec, and once validated its p
   await page.getByRole('button', { name: 'Ajouter', exact: true }).click();
   const review = page.getByRole('region', { name: 'À tester' });
   await expect(review.getByText('POR-1', { exact: true })).toBeVisible({ timeout: 60_000 });
-  // In its own worktree until it is validated: the project's folder still says three, its decision proposed.
+  // In its own worktree until it is validated: the project's folder still says three.
   const own = path.join(app.repo, '.escouade', 'spec', 'paiement', 'echeances.md');
   expect(fs.readFileSync(own, 'utf8')).toContain('Trois échéances au plus.');
   await review.getByRole('button', { name: 'Valider et merger' }).click();
   const done = page.getByRole('region', { name: 'Terminé' });
   await expect(done.getByText('Mergé dans main · squash')).toBeVisible({ timeout: 60_000 });
-  // Merged with the code: the page and the decision, accepted by the validation, the page naming its ticket.
+  // Merged with the code: the page, naming its ticket. No decision asked nor numbered by the validation (ESC-844): the
+  // register is as it was, byte for byte.
   const merged = fs.readFileSync(own, 'utf8');
   expect(merged).toContain('Quatre échéances au plus (POR-1).');
   expect(merged).toContain('tickets: ["POR-1"]');
-  const decisions = fs.readdirSync(path.join(app.repo, '.escouade', 'decisions'));
-  expect(decisions).toHaveLength(1);
-  expect(fs.readFileSync(path.join(app.repo, '.escouade', 'decisions', decisions[0]), 'utf8')).toContain('state: "accepted"');
-  // Numbered by the validation (ESC-303), after main's register: the first.
-  expect(decisions[0]).toMatch(/^0001-/);
+  expect(fs.readdirSync(register)).toEqual(['0001-trois-echeances.md']);
+  expect(fs.readFileSync(first, 'utf8')).toBe(before);
 
   // Compared to the code after the validation: a gap, on the map of the subjects.
   await tabs.getByRole('button', { name: 'Docs' }).click();
