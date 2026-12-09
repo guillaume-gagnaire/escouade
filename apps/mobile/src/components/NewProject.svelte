@@ -131,7 +131,7 @@
 
 <CreateScreen id="new-project" title={t('mobile.newProject.title')} sub={t('mobile.newProject.sub')}>
   <p class="mk-label" id="np-space">{t('mobile.newProject.where')}</p>
-  <div class="spaces" role="radiogroup" aria-labelledby="np-space">
+  <div class="mk-rows" role="radiogroup" aria-labelledby="np-space">
     {#each phone.spaces as s (s.id)}
       {@const ok = reachable(s)}
       <button
@@ -231,7 +231,7 @@
               aria-valuemax="100"
               aria-valuenow={job.percent}
             >
-              <span style:width="{job.percent}%"></span>
+              <span style:transform="scaleX({job.percent / 100})"></span>
             </div>
           {/if}
           {#if job.state === 'running' && job.line}<p class="line">{job.line}</p>{/if}
@@ -254,7 +254,7 @@
         {#if listing.project}
           <p class="mk-hint">{t('mobile.newProject.isProject', { name: listing.project })}</p>
         {/if}
-        <ul class="dirs">
+        <ul class="mk-rows">
           {#if listing.parent}
             <li>
               <button type="button" class="mk-choice" onclick={() => open(listing!.parent!)}>
@@ -272,7 +272,7 @@
               </button>
             </li>
           {/each}
-          {#if !listing.entries.length}<li class="mk-hint">{t('mobile.newProject.empty')}</li>{/if}
+          {#if !listing.entries.length}<li class="mk-hint empty">{t('mobile.newProject.empty')}</li>{/if}
         </ul>
       {:else if browseError}
         <p class="mk-err" role="alert">{browseError}</p>
@@ -306,13 +306,8 @@
 </CreateScreen>
 
 <style>
-  .spaces,
-  .dirs {
-    display: grid;
-    gap: var(--gap-target);
-    list-style: none;
-    margin: 0;
-    padding: 0;
+  .empty {
+    padding: 12px var(--gut);
   }
   .sn {
     font-weight: 620;
@@ -341,7 +336,7 @@
     align-items: center;
     min-height: calc(var(--target) + 8px);
     padding: 0 0 0 14px;
-    border-radius: var(--r-l);
+    border-radius: var(--r-b);
     background: var(--well);
     box-shadow: inset 0 0 0 1px var(--line-2);
     font-size: 14px;
@@ -375,7 +370,7 @@
   .card {
     margin-top: 8px;
     padding: 12px 14px;
-    border-radius: var(--r-l);
+    border-radius: var(--r-b);
     background: rgba(var(--fg-rgb), 0.04);
     box-shadow: inset 0 0 0 1px var(--line-2);
     display: grid;
@@ -403,12 +398,15 @@
     background: rgba(var(--fg-rgb), 0.08);
     overflow: hidden;
   }
+  /* Grown by a transform, never by its width: no layout at each share received. */
   .bar span {
     display: block;
+    width: 100%;
     height: 100%;
     border-radius: 3px;
     background: var(--add);
-    transition: width 0.3s var(--ease);
+    transform-origin: left;
+    transition: transform 0.3s var(--ease);
   }
   .line {
     margin: 0;

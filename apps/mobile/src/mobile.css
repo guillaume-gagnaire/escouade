@@ -62,24 +62,46 @@ body {
   --on-add: #0b1a10;
   /* The amber of a text that waits (ESC-838): the desktop's --wait in the dark, deeper in the light, for AA on --panel. */
   --wait-ink: var(--wait);
+  /* A switch at a finger's scale (ESC-841): its knob, its track when on (the desktop's, src/app.css); the shadow of a
+     sheet that rises from the bottom. */
+  --knob: var(--on-tick);
+  --switch-on: color-mix(in oklch, var(--p) 72%, black);
+  --rise: 0 -20px 50px -12px rgba(0, 0, 0, calc(0.6 * var(--shade)));
 }
 :root[data-theme='light'] {
   --on-add: #ffffff;
   --wait-ink: oklch(0.47 0.11 70);
 }
 
-/* The fields of a creation from the « + » (MO-10, CreateScreen): their labels, inputs, choices, segments, the main
-   gesture and the second one. Prefixed (`mk-`): `.field` and `.primary` are the desktop's (src/app.css). */
+/* The fields of a creation from the « + » (MO-10, CreateScreen; ESC-841, direction B): on the screen's sheet, a group's
+   label in small capitals, as « Agents »; its choices as rows the whole width, in fixed columns (what it is, its name,
+   why or where, the mark of the one chosen); its fields in wells; one gesture filled, the main one. Prefixed (`mk-`):
+   `.field` and `.primary` are the desktop's (src/app.css). */
 .mk-label {
-  margin: 12px 0 0;
-  font-size: var(--small);
-  font-weight: 550;
+  display: block;
+  margin: 0 calc(-1 * var(--gut));
+  padding: 18px var(--gut) 0;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  line-height: 1.3;
+  text-transform: uppercase;
   color: var(--muted);
 }
 .mk-hint {
   margin: 0;
   font-size: var(--small);
+  line-height: 1.42;
   color: var(--muted);
+}
+/* Rows the whole width of the sheet, out of its margins, between hairlines. */
+.mk-rows {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  margin: 0 calc(-1 * var(--gut));
+  padding: 0;
+  list-style: none;
+  box-shadow: inset 0 1px 0 var(--line);
 }
 .mk-input {
   width: 100%;
@@ -105,57 +127,99 @@ body {
     0 0 0 3px color-mix(in oklch, var(--p) 14%, transparent);
 }
 .mk-choice {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 12px;
   width: 100%;
   min-height: calc(var(--target) + 8px);
-  padding: 8px 14px;
+  padding: 8px var(--gut);
   border: 0;
-  border-radius: var(--r-b);
-  background: rgba(var(--fg-rgb), 0.03);
-  box-shadow: inset 0 0 0 1px var(--line);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: inset 0 -1px 0 var(--line);
   color: var(--text);
   font: inherit;
   font-size: var(--body);
   text-align: left;
   cursor: pointer;
 }
+/* The first column, as wide on every row: a plate, an icon. */
+.mk-choice > :first-child {
+  flex: none;
+}
+.mk-choice:active {
+  background: var(--hover);
+}
+.mk-choice:focus-visible {
+  outline: 2px solid var(--p-ink);
+  outline-offset: -2px;
+}
+/* The last column of a choice: a ring, filled in the teint's ink once chosen. */
+.mk-choice[role='radio'],
+.mk-choice[aria-pressed] {
+  padding-right: calc(var(--gut) + 30px);
+}
+.mk-choice[role='radio']::after,
+.mk-choice[aria-pressed]::after {
+  content: '';
+  position: absolute;
+  right: var(--gut);
+  top: calc(50% - 9px);
+  width: 18px;
+  height: 18px;
+  box-sizing: border-box;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.5px var(--line-3);
+}
 .mk-choice[aria-checked='true'],
 .mk-choice[aria-pressed='true'] {
-  background: color-mix(in oklch, var(--teal-ink) 10%, transparent);
-  box-shadow: inset 0 0 0 1.5px var(--teal-ink);
+  background: color-mix(in oklch, var(--p) 7%, transparent);
+  box-shadow:
+    inset 2px 0 0 var(--p-ink),
+    inset 0 -1px 0 var(--line);
+}
+.mk-choice[aria-checked='true']::after,
+.mk-choice[aria-pressed='true']::after {
+  box-shadow:
+    inset 0 0 0 5px var(--p-ink),
+    inset 0 0 0 9px var(--panel);
 }
 .mk-choice:disabled,
 .mk-choice[aria-disabled='true'] {
   color: var(--muted);
   cursor: default;
 }
+.mk-choice[aria-disabled='true']::after {
+  opacity: 0.4;
+}
+/* Two ways of doing, as the spaces' tabs: underlined, the one chosen in the text's ink. */
 .mk-seg {
   display: grid;
   grid-auto-flow: column;
   grid-auto-columns: 1fr;
-  gap: 4px;
-  padding: 4px;
-  border-radius: var(--r-l);
-  background: rgba(var(--fg-rgb), 0.04);
-  box-shadow: inset 0 0 0 1px var(--line);
+  margin: 0 calc(-1 * var(--gut));
+  padding: 0 var(--gut);
+  box-shadow: inset 0 -1px 0 var(--line);
 }
 .mk-seg button {
   min-height: var(--target);
   border: 0;
-  border-radius: var(--r-m);
+  border-radius: 0;
   background: transparent;
   color: var(--muted);
   font: inherit;
   font-size: var(--body);
-  font-weight: 620;
+  font-weight: 600;
   cursor: pointer;
 }
 .mk-seg button[aria-checked='true'] {
-  background: var(--raise-2);
-  box-shadow: inset 0 0 0 1px var(--line-2);
   color: var(--text);
+  box-shadow: inset 0 -2px 0 var(--p-ink);
+}
+.mk-seg button:focus-visible {
+  outline: 2px solid var(--p-ink);
+  outline-offset: -2px;
 }
 .mk-go,
 .mk-second {

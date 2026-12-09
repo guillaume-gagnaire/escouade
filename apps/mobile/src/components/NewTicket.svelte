@@ -8,6 +8,7 @@
   import SpacePlate from '$shared/components/servers/SpacePlate.svelte';
   import { t } from '$shared/lib/i18n';
   import { kanban, readProjects } from '../lib/board.svelte';
+  import { giveBack } from '../lib/focus';
   import { closeSheet } from '../lib/nav.svelte';
   import {
     addCriterion,
@@ -74,7 +75,7 @@
     return () => {
       clearInterval(projectsTimer);
       clearInterval(clockTimer);
-      before?.focus?.();
+      giveBack(before);
     };
   });
   onDestroy(leave);
@@ -111,7 +112,7 @@
 </script>
 
 <div
-  class="screen"
+  class="screen m-lit"
   role="dialog"
   aria-modal="true"
   aria-labelledby="ticket-title"
@@ -120,42 +121,34 @@
   onkeydown={(e) => e.key === 'Escape' && (picking ? (picking = false) : cancel())}
 >
   <div class="nav">
-    <button type="button" class="link" onclick={cancel}>{t('mobile.ticket.cancel')}</button>
     <div class="ttl">
       <h2 id="ticket-title">{t('mobile.ticket.title')}</h2>
-      {#if ticket.choice && space && project}
-        <button
-          type="button"
-          class="where"
-          aria-expanded={picking}
-          aria-label={t('mobile.ticket.whereLabel', { space: space.name, project: project.name, column })}
-          onclick={() => (picking = !picking)}
-        >
-          {t('mobile.ticket.where', { space: whole(space.name), project: whole(project.name), column: whole(column) })}<Icon
-            name="down"
-            size={14}
-          />
-        </button>
-      {:else}
-        <span class="where">{t('mobile.ticket.noProject')}</span>
-      {/if}
+      <span class="where">
+        {#if ticket.choice && space && project}
+          {t('mobile.ticket.where', { space: whole(space.name), project: whole(project.name), column: whole(column) })}
+        {:else}
+          {t('mobile.ticket.noProject')}
+        {/if}
+      </span>
     </div>
-    <span class="pad" aria-hidden="true"></span>
+    <button type="button" class="link" onclick={cancel}>{t('mobile.ticket.cancel')}</button>
   </div>
 
   {#if picking}
     <div class="body picker">
       <h3 class="lab">{t('mobile.ticket.projects')}</h3>
       {#each spaces as s (s.id)}
-        <h4><SpacePlate name={s.name} here={s.here} size={20} />{s.name}</h4>
-        <ul>
+        <h4><SpacePlate name={s.name} here={s.here} size={18} />{s.name}</h4>
+        <ul class="rows">
           {#each kanban.lists[s.id] as p (p.id)}
             {@const chosen = ticket.choice?.space === s.id && ticket.choice?.project === p.id}
             <li>
               <button type="button" aria-current={chosen ? 'true' : undefined} onclick={() => pick(s.id, p.id)}>
                 <i class="dot" style:background={p.color} aria-hidden="true"></i>
                 <span class="nm">{p.name}</span>
-                {#if chosen}<Icon name="check" size={18} />{/if}
+                <span class="ck" aria-hidden="true">
+                  {#if chosen}<Icon name="check" size={18} />{/if}
+                </span>
               </button>
             </li>
           {/each}
@@ -164,6 +157,26 @@
     </div>
   {:else}
     <div class="body">
+      {#if ticket.choice && space && project}
+        <div class="grp">
+          <p class="lab">{t('mobile.ticket.projectLabel')}</p>
+          <div class="rows">
+            <button
+              type="button"
+              class="pr"
+              aria-expanded={picking}
+              aria-label={t('mobile.ticket.whereLabel', { space: space.name, project: project.name, column })}
+              onclick={() => (picking = !picking)}
+            >
+              <SpacePlate name={space.name} here={space.here} size={24} />
+              <i class="dot" style:background={project.color} aria-hidden="true"></i>
+              <span class="nm">{project.name}</span>
+              <span class="col">{column}</span>
+              <Icon name="down" size={16} />
+            </button>
+          </div>
+        </div>
+      {/if}
       <section class="dict" class:on={ticket.listening} aria-label={t('mobile.ticket.dictation')}>
         <div class="live">
           {#if ticket.listening}
@@ -213,7 +226,7 @@
       <div class="grp">
         <h3 class="lab" id="crit-label">{t('mobile.ticket.criteriaLabel')}</h3>
         {#if criteria.length}
-          <ul class="crit" aria-labelledby="crit-label">
+          <ul class="rows crit" aria-labelledby="crit-label">
             {#each criteria as c, i (i)}
               <li>
                 <Icon name="circle" size={16} />
@@ -257,62 +270,59 @@
 </div>
 
 <style>
+  /* ESC-841, direction B: the header on the frame lit by Escouade's teal, as the tabs' (the title at 18 px, where the
+     ticket goes in a line of meta, « Annuler » where the « + » is); the dictation and the fields on the sheet; the
+     project and the criteria as rows the whole width; the gestures on the frame, one of them filled. */
   .screen {
     position: fixed;
     inset: 0;
     z-index: 11;
     display: flex;
     flex-direction: column;
-    background: var(--panel);
     outline: none;
   }
   .nav {
     flex: none;
-    display: grid;
-    grid-template-columns: minmax(72px, auto) minmax(0, 1fr) minmax(72px, auto);
+    display: flex;
     align-items: center;
-    gap: 6px;
-    padding: calc(6px + var(--safe-top)) calc(var(--gut) + var(--safe-right)) 8px calc(var(--gut) + var(--safe-left));
+    gap: 10px;
+    padding: calc(6px + var(--safe-top)) calc(var(--gut) - 6px + var(--safe-right)) 10px calc(var(--gut) + var(--safe-left));
+  }
+  .ttl {
+    flex: 1;
+    display: grid;
+    gap: 2px;
+    min-width: 0;
+  }
+  h2 {
+    margin: 0;
+    font-size: var(--title);
+    font-weight: 600;
+    letter-spacing: -0.015em;
+    line-height: 1.2;
+  }
+  .where {
+    font-size: var(--meta);
+    color: var(--soft);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .link {
-    justify-self: start;
+    flex: none;
     min-height: var(--target);
-    padding: 0 12px;
-    margin-left: -12px;
+    padding: 0 10px;
     border: 0;
-    border-radius: var(--r-m);
+    border-radius: var(--r-b);
     background: transparent;
     color: var(--soft);
+    font: inherit;
     font-size: var(--body);
     font-weight: 600;
     cursor: pointer;
   }
-  .ttl {
-    display: grid;
-    justify-items: center;
-    min-width: 0;
-    text-align: center;
-  }
-  h2 {
-    margin: 0;
-    font-size: 17px;
-    font-weight: 680;
-    letter-spacing: -0.01em;
-  }
-  .where {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    max-width: 100%;
-    min-height: 28px;
-    padding: 0 6px;
-    border: 0;
-    border-radius: 8px;
-    background: transparent;
-    color: var(--muted);
-    font-size: var(--small);
-    text-align: center;
-    cursor: pointer;
+  .link:active {
+    background: var(--hover);
   }
   .body {
     flex: 1;
@@ -322,13 +332,58 @@
     display: flex;
     flex-direction: column;
     gap: 16px;
-    padding: 4px calc(var(--gut) + var(--safe-right)) 16px calc(var(--gut) + var(--safe-left));
+    background: var(--panel);
+    box-shadow: inset 0 1px 0 var(--line);
+    padding: 4px calc(var(--gut) + var(--safe-right)) 20px calc(var(--gut) + var(--safe-left));
+  }
+  /* The rows of a group: the whole width of the sheet, between hairlines, in fixed columns. */
+  .rows {
+    list-style: none;
+    margin: 0 calc(-1 * var(--gut));
+    padding: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    box-shadow: inset 0 1px 0 var(--line);
+  }
+  .pr,
+  .picker li button {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: calc(var(--target) + 8px);
+    padding: 8px var(--gut);
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: inset 0 -1px 0 var(--line);
+    color: var(--text);
+    font: inherit;
+    font-size: var(--body);
+    text-align: left;
+    cursor: pointer;
+  }
+  .pr :global(svg),
+  .ck {
+    flex: none;
+    color: var(--muted);
+  }
+  .pr:active,
+  .picker li button:active {
+    background: var(--hover);
+  }
+  .col {
+    flex: none;
+    margin-left: auto;
+    font-size: var(--meta);
+    color: var(--muted);
   }
   .dict {
+    margin-top: 12px;
     display: grid;
     gap: 10px;
-    padding: 14px;
-    border-radius: var(--r-l);
+    padding: 12px;
+    border-radius: var(--r-b);
     background: var(--raise);
     box-shadow: inset 0 0 0 1px var(--line-2);
   }
@@ -338,6 +393,7 @@
     gap: 12px;
     min-height: var(--target);
   }
+  /* The microphone: a ring, never a second filled gesture; red while it listens. */
   .mic {
     flex: none;
     width: 48px;
@@ -346,15 +402,17 @@
     border-radius: 50%;
     display: grid;
     place-items: center;
-    background: rgba(var(--fg-rgb), 0.08);
+    background: rgba(var(--fg-rgb), 0.06);
     box-shadow: inset 0 0 0 1px var(--line-2);
     color: var(--text);
     cursor: pointer;
   }
   .mic.on {
-    background: var(--del);
-    box-shadow: 0 0 0 6px color-mix(in oklch, var(--del) 22%, transparent);
-    color: #fff;
+    background: color-mix(in oklch, var(--del) 14%, transparent);
+    box-shadow:
+      inset 0 0 0 1.5px var(--del),
+      0 0 0 5px color-mix(in oklch, var(--del) 16%, transparent);
+    color: var(--del);
   }
   .go {
     color: var(--soft);
@@ -385,7 +443,7 @@
   }
   .time {
     flex: none;
-    font-size: var(--small);
+    font-size: var(--meta);
     color: var(--muted);
     font-variant-numeric: tabular-nums;
   }
@@ -401,12 +459,11 @@
     color: var(--muted);
   }
   textarea,
-  .box,
-  .crit .ct {
+  .box {
     width: 100%;
     box-sizing: border-box;
     border: 0;
-    border-radius: var(--r-m);
+    border-radius: var(--r-b);
     background: var(--well);
     box-shadow: inset 0 0 0 1px var(--line-2);
     color: var(--text);
@@ -420,53 +477,70 @@
     resize: none;
   }
   .box {
-    min-height: var(--target);
+    min-height: calc(var(--target) + 4px);
     padding: 0 12px;
   }
   textarea:focus-visible,
   .box:focus-visible,
-  .crit .ct:focus-visible {
+  .pr:focus-visible,
+  .link:focus-visible,
+  .more:focus-visible,
+  .mic:focus-visible,
+  .rm:focus-visible,
+  .picker li button:focus-visible {
     outline: 2px solid var(--p-ink);
-    outline-offset: 1px;
+    outline-offset: -2px;
   }
   .grp {
     display: grid;
     gap: 8px;
     min-width: 0;
   }
+  /* A group's label in small capitals, as « Agents ». */
   .lab {
-    margin: 0;
-    font-size: var(--small);
-    font-weight: 650;
+    margin: 12px 0 0;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.03em;
+    line-height: 1.3;
+    text-transform: uppercase;
     color: var(--muted);
-  }
-  .crit {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    display: grid;
-    gap: 6px;
   }
   .crit li {
     display: grid;
-    grid-template-columns: 18px minmax(0, 1fr) var(--target);
+    grid-template-columns: 16px minmax(0, 1fr) var(--target);
     align-items: center;
-    gap: 6px;
+    gap: 10px;
+    padding: 0 calc(var(--gut) - 8px) 0 var(--gut);
+    box-shadow: inset 0 -1px 0 var(--line);
     color: var(--muted);
+  }
+  /* A criterion is written in its row, no box around it: the row shows where the caret is. */
+  .crit li:focus-within {
+    background: color-mix(in oklch, var(--p) 6%, transparent);
+    box-shadow:
+      inset 2px 0 0 var(--p-ink),
+      inset 0 -1px 0 var(--line);
   }
   .crit .ct {
     display: block;
-    min-height: var(--target);
-    padding: 11px 10px;
-    font-size: 15px;
+    min-height: calc(var(--target) + 4px);
+    padding: 12px 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    font-size: var(--body);
     line-height: 1.4;
     overflow: hidden;
+  }
+  .crit .ct:focus-visible {
+    outline: none;
   }
   .rm {
     width: var(--target);
     height: var(--target);
     border: 0;
-    border-radius: var(--r-m);
+    border-radius: var(--r-b);
     display: grid;
     place-items: center;
     background: transparent;
@@ -482,7 +556,7 @@
     padding: 0 12px;
     margin-left: -12px;
     border: 0;
-    border-radius: var(--r-m);
+    border-radius: var(--r-b);
     background: transparent;
     color: var(--p-ink);
     font-size: var(--body);
@@ -498,17 +572,17 @@
   .err {
     margin: 0;
     padding: 10px 12px;
-    border-radius: var(--r-m);
+    border-radius: var(--r-b);
     background: color-mix(in oklch, var(--del) 12%, transparent);
     color: var(--text);
     font-size: var(--small);
   }
+  /* The gestures on the frame, as the conversation's composer: « Créer et lancer » the one filled. */
   .foot {
     flex: none;
     display: flex;
-    gap: 8px;
+    gap: 10px;
     padding: 10px calc(var(--gut) + var(--safe-right)) calc(10px + var(--safe-bottom)) calc(var(--gut) + var(--safe-left));
-    background: var(--panel);
     box-shadow: inset 0 1px 0 var(--line);
   }
   .act {
@@ -518,69 +592,66 @@
     align-items: center;
     justify-content: center;
     gap: 8px;
-    min-height: calc(var(--target) + 4px);
+    min-height: calc(var(--target) + 6px);
     padding: 0 10px;
     border: 0;
-    border-radius: var(--r-m);
+    border-radius: var(--r-b);
     background: rgba(var(--fg-rgb), 0.06);
     box-shadow: inset 0 0 0 1px var(--line-2);
     color: var(--text);
+    font: inherit;
     font-size: var(--body);
-    font-weight: 620;
+    font-weight: 600;
     cursor: pointer;
   }
   .act.pri {
     background: var(--primary);
-    box-shadow: inset 0 -1px 0 rgba(0, 0, 0, 0.18);
+    box-shadow: inset 0 -1px 0 var(--on-primary-line);
     color: var(--on-primary);
   }
+  .act:focus-visible {
+    outline: 2px solid var(--p-ink);
+    outline-offset: 2px;
+  }
   .act:disabled {
-    opacity: 0.5;
+    opacity: 0.45;
     cursor: default;
+  }
+  /* The projects: each space in small capitals, its projects as rows. */
+  .picker {
+    gap: 0;
   }
   .picker h4 {
     display: flex;
     align-items: center;
     gap: 8px;
-    margin: 4px 0 0;
-    font-size: var(--small);
-    font-weight: 650;
-    color: var(--soft);
-  }
-  .picker ul {
-    list-style: none;
     margin: 0;
-    padding: 0;
-    display: grid;
-    gap: 2px;
-  }
-  .picker li button {
-    width: 100%;
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    min-height: var(--target);
-    padding: 0 12px;
-    border: 0;
-    border-radius: var(--r-m);
-    background: transparent;
-    color: var(--text);
-    font-size: var(--body);
-    text-align: left;
-    cursor: pointer;
+    padding: 18px 0 8px;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    color: var(--muted);
   }
   .picker li button[aria-current='true'] {
-    background: rgba(var(--fg-rgb), 0.05);
+    background: color-mix(in oklch, var(--p) 7%, transparent);
+    box-shadow:
+      inset 2px 0 0 var(--p-ink),
+      inset 0 -1px 0 var(--line);
+  }
+  .picker li button[aria-current='true'] .ck {
+    color: var(--p-ink);
   }
   .dot {
     width: 10px;
     height: 10px;
-    border-radius: 50%;
+    border-radius: 3px;
     flex: none;
   }
   .nm {
     flex: 1;
     min-width: 0;
+    font-weight: 600;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;

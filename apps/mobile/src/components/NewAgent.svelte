@@ -125,21 +125,23 @@
 >
   <p class="mk-label" id="na-project">{t('mobile.newAgent.project')}</p>
   {#if current}
-    <button
-      type="button"
-      class="mk-choice"
-      aria-expanded={choosing}
-      aria-labelledby="na-project na-current"
-      onclick={() => (choosing = !choosing)}
-    >
-      <SpacePlate name={current.space.name} here={current.space.here} size={24} />
-      <i class="dot" style:background={current.project.color} aria-hidden="true"></i>
-      <span class="sn" id="na-current">{current.project.name}</span>
-      <span class="sp">{current.space.name}</span>
-      <Icon name="down" size={16} />
-    </button>
+    <div class="mk-rows">
+      <button
+        type="button"
+        class="mk-choice"
+        aria-expanded={choosing}
+        aria-labelledby="na-project na-current"
+        onclick={() => (choosing = !choosing)}
+      >
+        <SpacePlate name={current.space.name} here={current.space.here} size={24} />
+        <i class="dot" style:background={current.project.color} aria-hidden="true"></i>
+        <span class="sn" id="na-current">{current.project.name}</span>
+        <span class="sp">{current.space.name}</span>
+        <Icon name={choosing ? 'up' : 'down'} size={16} />
+      </button>
+    </div>
     {#if choosing}
-      <ul class="pick">
+      <ul class="mk-rows pick">
         {#each options as o (`${o.space.id}/${o.project.id}`)}
           {@const key = `${o.space.id}/${o.project.id}`}
           <li>
@@ -248,15 +250,18 @@
     color: var(--muted);
     flex: none;
   }
+  /* The projects, under the one chosen: a step in, as a list under its row. */
   .pick {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    display: grid;
-    gap: 6px;
+    box-shadow: none;
+  }
+  .pick :global(.mk-choice) {
+    padding-left: calc(var(--gut) + 14px);
+  }
+  .pick :global(.mk-choice:not([aria-pressed='true'])) {
+    background: rgba(var(--fg-rgb), 0.02);
   }
   .msg {
-    border-radius: var(--r-l);
+    border-radius: var(--r-b);
     background: var(--well);
     box-shadow: inset 0 0 0 1px var(--line-2);
     padding: 10px 12px 6px;
@@ -266,8 +271,8 @@
   }
   .msg:focus-within {
     box-shadow:
-      inset 0 0 0 1px var(--teal-ink),
-      0 0 0 3px color-mix(in oklch, var(--teal-ink) 25%, transparent);
+      inset 0 0 0 1px color-mix(in oklch, var(--p) 60%, transparent),
+      0 0 0 3px color-mix(in oklch, var(--p) 14%, transparent);
   }
   textarea {
     width: 100%;
@@ -344,23 +349,30 @@
     color: var(--muted);
     cursor: pointer;
   }
+  /* « Comment »: a group label in small capitals, what the project does by habit beside it, folded. */
   .how {
-    margin-top: 8px;
+    margin: 10px calc(-1 * var(--gut)) 0;
+    padding: 0 var(--gut);
     display: flex;
     align-items: center;
     gap: 10px;
     min-height: var(--target);
-    padding: 0;
     border: 0;
     background: transparent;
-    color: var(--text);
+    color: var(--muted);
     font: inherit;
     text-align: left;
     cursor: pointer;
   }
+  .how:focus-visible {
+    outline: 2px solid var(--p-ink);
+    outline-offset: -2px;
+  }
   .ht {
-    font-size: var(--small);
-    font-weight: 650;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
     color: var(--muted);
     flex: none;
   }
@@ -373,20 +385,28 @@
     overflow: hidden;
     text-overflow: ellipsis;
   }
+  /* Its rows the whole width, in fixed columns: the icon, the setting, its value or its switch. */
   .howbox {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    gap: var(--gap-target);
+    margin: 0 calc(-1 * var(--gut));
+    box-shadow: inset 0 1px 0 var(--line);
   }
   .row {
     display: flex;
     align-items: center;
     gap: 12px;
     min-height: calc(var(--target) + 8px);
-    padding: 6px 14px;
-    border-radius: var(--r-l);
-    background: rgba(var(--fg-rgb), 0.03);
-    box-shadow: inset 0 0 0 1px var(--line);
+    padding: 4px var(--gut);
+    box-shadow: inset 0 -1px 0 var(--line);
+    color: var(--text);
+  }
+  .row > :global(svg) {
+    flex: none;
+    color: var(--muted);
+  }
+  .howbox .mk-hint {
+    padding: 10px var(--gut) 0;
   }
   .rl {
     flex: none;
@@ -429,18 +449,18 @@
     width: 24px;
     height: 24px;
     border-radius: 50%;
-    background: var(--text);
+    background: var(--knob);
+    box-shadow: 0 1px 2px var(--scrim);
     transition: transform 0.18s var(--ease);
   }
   .sw:checked {
-    background: var(--teal-ink);
+    background: var(--switch-on);
   }
   .sw:checked::after {
     transform: translateX(20px);
-    background: var(--panel);
   }
   .sw:focus-visible {
-    outline: 2px solid var(--teal-ink);
+    outline: 2px solid var(--p-ink);
     outline-offset: 2px;
   }
   @media (prefers-reduced-motion: reduce) {

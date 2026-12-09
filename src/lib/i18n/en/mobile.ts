@@ -112,6 +112,7 @@ export default defineZone('mobile', {
     whereLabel: '{project}, on {space}, in {column}: change project',
     noProject: 'No project',
     projects: 'Projects',
+    projectLabel: 'Project',
     dictation: 'Dictation',
     dictate: 'Dictate',
     dictateMore: 'Dictate more',

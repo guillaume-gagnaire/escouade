@@ -121,6 +121,7 @@ export default {
     whereLabel: '{project}, sur {space}, dans {column} : changer de projet',
     noProject: 'Aucun projet',
     projects: 'Les projets',
+    projectLabel: 'Projet',
     dictation: 'La dictée',
     dictate: 'Dicter',
     dictateMore: 'Dicter la suite',

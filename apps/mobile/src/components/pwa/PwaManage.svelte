@@ -1,7 +1,6 @@
 <script lang="ts">
   // The PWA's server in « Réglages » (ESC-5, ESC-835), in place of the app's spaces: its name, « Oublier ce serveur »
   // after a confirmation; its notifications by Web Push (ESC-6); « Installer l'app » (or iOS's note) and what stays with the app of the stores.
-  import Icon from '$shared/components/Icon.svelte';
   import { t } from '$shared/lib/i18n';
   import { closeSheet } from '../../lib/nav.svelte';
   import { forgetPwa } from '../../lib/pwa/client.svelte';
@@ -28,7 +27,7 @@
 <ul class="spaces">
   {#each phone.spaces as s (s.id)}
     <li class="space">
-      <span class="k"><Icon name="remote" size={18} /></span>
+      <i class="m-dot run" aria-hidden="true"></i>
       {#if confirming}
         <span class="tx"><span class="ht" role="alert">{t('mobile.manage.confirm', { name: s.name })}</span></span>
         <button type="button" class="rm danger" disabled={busy} onclick={forget}>{t('mobile.manage.confirmYes')}</button>
@@ -46,32 +45,30 @@
 </div>
 
 <style>
+  /* ESC-841, direction B: the group in small capitals over a hairline, the server as a row the whole width (the dot of
+     its state, its name, « Oublier ce serveur »). */
   .sub {
-    margin: 6px 4px 4px;
-    font-size: var(--small);
-    font-weight: 650;
+    margin: 0 calc(-1 * var(--gut));
+    padding: 16px var(--gut) 7px;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
     color: var(--muted);
+    box-shadow: inset 0 -1px 0 var(--line);
   }
   .spaces {
     list-style: none;
-    margin: 0;
+    margin: 0 calc(-1 * var(--gut));
     padding: 0;
   }
   .space {
     display: flex;
     align-items: center;
     gap: 12px;
-    min-height: 52px;
-  }
-  .k {
-    flex: none;
-    width: 34px;
-    height: 34px;
-    border-radius: 10px;
-    display: grid;
-    place-items: center;
-    background: var(--raise-2);
-    color: var(--soft);
+    min-height: 56px;
+    padding: 4px calc(var(--gut) - 12px) 4px var(--gut);
+    box-shadow: inset 0 -1px 0 var(--line);
   }
   .tx {
     flex: 1;
@@ -89,7 +86,7 @@
     min-height: var(--target);
     padding: 0 12px;
     border: 0;
-    border-radius: 10px;
+    border-radius: var(--r-b);
     background: transparent;
     color: var(--p-ink);
     font: inherit;

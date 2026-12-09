@@ -75,7 +75,7 @@
     border-radius: 18px 18px 0 0;
     box-shadow:
       inset 0 1px 0 var(--line-2),
-      0 -20px 50px -12px rgba(0, 0, 0, calc(0.6 * var(--shade)));
+      var(--rise);
     padding: 0 calc(var(--gut) + var(--safe-right)) calc(12px + var(--safe-bottom)) calc(var(--gut) + var(--safe-left));
     outline: none;
   }

@@ -4,11 +4,11 @@
 </script>
 
 <script lang="ts">
-  // « Réglages » (ESC-835, direction A of design/mobile-menu-2-3/, chosen in a-107): the settings of this phone, out of
-  // the « + ». Its spaces, each with its plate, its state (a dot and a word, never the colour alone), its machine and
-  // « Voiture » when its car mode is on; touched, its screen (ESC-80: its car mode, « Retirer cet espace »). Then
-  // « Appairer un autre poste », and the app's version. In the PWA (ESC-5), its one server in place of the spaces, its
-  // notifications, its install.
+  // « Réglages » (ESC-835, direction A of design/mobile-menu-2-3/, chosen in a-107; ESC-841, the style of direction B of
+  // design/mobile-style-2-3/): the settings of this phone, out of the « + ». Its spaces, each with its state (a dot and a
+  // word, never the colour alone), its plate, its machine and « Voiture » when its car mode is on; touched, its screen
+  // (ESC-80: its car mode, « Retirer cet espace »). Then « Appairer un autre poste », and the app's version. In the PWA
+  // (ESC-5), its one server in place of the spaces, its notifications, its install.
   import { onMount } from 'svelte';
   import Icon from '$shared/components/Icon.svelte';
   import SpacePlate from '$shared/components/servers/SpacePlate.svelte';
@@ -32,6 +32,12 @@
     for (const s of phone.spaces) if (hasCar(s)) void readCarMode(s.id);
   });
 
+  /** The dot of a state, as « Agents »: green when it answers, a ring of amber when it does not, grey on its way. */
+  function toneOf(state: ReturnType<typeof stateOf>): 'run' | 'wait' | 'idle' {
+    if (state === 'open') return 'run';
+    return state === 'connecting' ? 'idle' : 'wait';
+  }
+
   function stateWord(s: PhoneSpace): string {
     switch (stateOf(s)) {
       case 'open':
@@ -48,40 +54,37 @@
 
 <div class="page">
   {#if pwa}
-    <PwaManage />
+    <div class="pwa"><PwaManage /></div>
   {:else}
-    <h2 class="gl" id="settings-spaces">
-      {t('mobile.settings.spaces')}<span class="n" aria-hidden="true">{phone.spaces.length}</span>
+    <h2 class="gh" id="settings-spaces">
+      {t('mobile.settings.spaces')}<span class="n" aria-hidden="true"><span class="s">·</span>{phone.spaces.length}</span>
     </h2>
-    <ul class="grp" aria-labelledby="settings-spaces">
+    <ul aria-labelledby="settings-spaces">
       {#each phone.spaces as s (s.id)}
         {@const state = stateOf(s)}
         {@const host = s.glance?.machine?.host}
+        {@const tone = toneOf(state)}
         <li>
           <button type="button" class="it" data-space={s.id} data-state={state} onclick={() => openSpace(s.id)}>
-            <SpacePlate name={s.name} here={s.here} cut={state === 'cut' || state === 'refused'} size={36} />
-            <span class="tx">
-              <span class="tt">
-                <span class="nm">{s.name}</span>
-                {#if hasCar(s) && car.on[s.id]}<span class="pill"><Icon name="car" size={14} />{t('mobile.settings.carOn')}</span>{/if}
-              </span>
-              <span class="ht">
-                <i class="dot" class:cut={state !== 'open'} aria-hidden="true"></i>
-                <span class="st" class:warn={state === 'cut' || state === 'refused'}>{stateWord(s)}</span>
-                {#if host}<span class="host">· {host}</span>{/if}
-              </span>
+            <i class="m-dot {tone === 'idle' ? '' : tone}" aria-hidden="true"></i>
+            <span class="nm">{s.name}</span>
+            <span class="st {tone}">{stateWord(s)}</span>
+            <span class="mt">
+              <SpacePlate name={s.name} here={s.here} cut={state === 'cut' || state === 'refused'} size={16} />
+              {#if host}<span class="host">{host}</span>{/if}
+              {#if hasCar(s) && car.on[s.id]}
+                <span class="s" aria-hidden="true">·</span>
+                <span class="car"><Icon name="car" size={14} />{t('mobile.settings.carOn')}</span>
+              {/if}
             </span>
-            <span class="go" aria-hidden="true"><Icon name="right" size={16} /></span>
           </button>
         </li>
       {/each}
       <li>
         <button type="button" class="it add" onclick={openPairing}>
-          <span class="k" aria-hidden="true"><Icon name="plus" size={18} /></span>
-          <span class="tx">
-            <span class="tt">{t('mobile.settings.add')}</span>
-            <span class="ht">{t('mobile.settings.addHint')}</span>
-          </span>
+          <span class="k" aria-hidden="true"><Icon name="plus" size={16} /></span>
+          <span class="nm">{t('mobile.settings.add')}</span>
+          <span class="mt wrap">{t('mobile.settings.addHint')}</span>
         </button>
       </li>
     </ul>
@@ -89,8 +92,8 @@
   {/if}
 
   {#if version}
-    <h2 class="gl" id="settings-about">{t('mobile.settings.about')}</h2>
-    <dl class="grp about" aria-labelledby="settings-about">
+    <h2 class="gh" id="settings-about">{t('mobile.settings.about')}</h2>
+    <dl class="about" aria-labelledby="settings-about">
       <div class="it small">
         <dt>{t('mobile.settings.version')}</dt>
         <dd>{version}</dd>
@@ -100,55 +103,52 @@
 </div>
 
 <style>
+  /* ESC-841, direction B: as « Agents », the groups in small capitals over a hairline, the rows the whole width of the
+     sheet in fixed columns: the state's dot, the space, its state in a coloured word; under them, its plate, its
+     machine and its car mode. */
   .page {
-    padding: 0 calc(var(--gut) + var(--safe-right)) 16px calc(var(--gut) + var(--safe-left));
+    padding: 0 var(--safe-right) 16px var(--safe-left);
   }
-  .gl {
-    display: flex;
-    justify-content: space-between;
-    margin: 18px 4px 8px;
-    font-size: var(--small);
-    font-weight: 650;
-    color: var(--muted);
+  /* The PWA's server, its notifications and its install keep the sheet's margins. */
+  .pwa {
+    padding: 0 var(--gut);
   }
-  .gl:first-child {
-    margin-top: 6px;
-  }
-  .n {
-    font-variant-numeric: tabular-nums;
-  }
-  .grp {
+  ul,
+  .about {
     list-style: none;
     margin: 0;
     padding: 0;
-    border-radius: var(--r-l);
-    background: rgba(var(--fg-rgb), 0.035);
-    box-shadow: inset 0 0 0 1px var(--line);
-    overflow: hidden;
   }
-  li {
-    position: relative;
-  }
-  /* A hairline between two rows, from the text's edge, as the desktop's lists. */
-  li + li::before {
-    content: '';
-    position: absolute;
-    top: 0;
-    left: 64px;
-    right: 0;
-    height: 1px;
-    background: var(--line);
-  }
-  .it {
+  .gh {
     display: flex;
     align-items: center;
-    gap: 14px;
+    gap: 6px;
+    margin: 0;
+    padding: 16px var(--gut) 7px;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    color: var(--muted);
+    box-shadow: inset 0 -1px 0 var(--line);
+  }
+  .n {
+    display: inline-flex;
+    gap: 6px;
+    font-variant-numeric: tabular-nums;
+  }
+  .it {
+    display: grid;
+    grid-template-columns: 16px minmax(0, 1fr) auto;
+    gap: 3px 12px;
+    align-items: baseline;
     width: 100%;
-    min-height: max(64px, calc(var(--target) + 12px));
-    padding: 10px 14px;
+    min-height: 64px;
+    padding: 11px var(--gut);
     border: 0;
     border-radius: 0;
     background: transparent;
+    box-shadow: inset 0 -1px 0 var(--line);
     color: var(--text);
     font: inherit;
     text-align: left;
@@ -157,113 +157,95 @@
   .it:active {
     background: var(--hover);
   }
-  /* The focus inside the group's rounded edge. */
   .it:focus-visible {
     outline: 2px solid var(--p-ink);
     outline-offset: -2px;
-    border-radius: var(--r-l);
   }
-  .tx {
-    flex: 1;
-    min-width: 0;
-    display: grid;
-    gap: 3px;
-  }
-  .tt {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    min-width: 0;
-    font-weight: 620;
+  .it > .m-dot,
+  .k {
+    align-self: center;
+    justify-self: center;
   }
   .nm {
     min-width: 0;
+    font-weight: 600;
+    font-size: var(--body);
+    line-height: 1.32;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .ht {
+  .st {
+    font-size: var(--meta);
+    font-weight: 550;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+  .st.run {
+    color: var(--run);
+  }
+  .st.wait {
+    color: var(--wait-ink);
+  }
+  .mt {
+    grid-column: 2 / 4;
     display: flex;
     align-items: center;
     gap: 6px;
     min-width: 0;
     font-size: var(--small);
-    line-height: 1.38;
     color: var(--muted);
+    white-space: nowrap;
+    overflow: hidden;
   }
-  .st {
-    flex: none;
-  }
-  .st.warn {
-    color: var(--wait);
-    font-weight: 600;
+  .mt.wrap {
+    display: block;
+    white-space: normal;
+    line-height: 1.4;
   }
   .host {
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
-    white-space: nowrap;
     font-family: var(--mono);
     font-size: 12.5px;
   }
-  .dot {
-    flex: none;
-    width: 7px;
-    height: 7px;
-    border-radius: 50%;
-    background: var(--run);
+  .s {
+    opacity: 0.6;
   }
-  .dot.cut {
-    background: var(--wait);
-  }
-  .go {
-    flex: none;
-    display: grid;
-    color: var(--muted);
-  }
-  .pill {
+  .car {
     flex: none;
     display: inline-flex;
     align-items: center;
     gap: 4px;
-    padding: 2px 8px 2px 6px;
-    border-radius: 999px;
-    font-size: 12px;
-    font-weight: 620;
-    background: color-mix(in oklch, var(--p) 14%, transparent);
     color: var(--p-ink);
+    font-weight: 600;
   }
   .k {
-    flex: none;
-    width: 36px;
-    height: 36px;
-    border-radius: 11px;
     display: grid;
-    place-items: center;
-    background: color-mix(in oklch, var(--p) 16%, transparent);
-    box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--p) 40%, transparent);
     color: var(--p-ink);
   }
-  .add .tt {
+  .add .nm {
     color: var(--p-ink);
   }
   .foot {
     margin: 0;
-    padding: 8px 4px 0;
+    padding: 10px var(--gut) 12px;
     font-size: var(--small);
     line-height: 1.42;
     color: var(--muted);
   }
-  .about {
-    margin: 0;
-  }
   .it.small {
+    display: flex;
+    align-items: center;
     min-height: 52px;
+    padding-top: 0;
+    padding-bottom: 0;
     cursor: default;
   }
   dt {
     flex: 1;
-    font-weight: 620;
+    font-weight: 600;
   }
   dd {
     margin: 0;

@@ -84,7 +84,7 @@
 </script>
 
 <div
-  class="screen"
+  class="screen m-lit"
   role="dialog"
   aria-modal="true"
   aria-labelledby="space-title"
@@ -97,26 +97,30 @@
     <button type="button" class="back" aria-label={t('mobile.space.back')} onclick={closeSpace}>
       <Icon name="left" size={20} />{t('mobile.tabs.settings')}
     </button>
-  </header>
-  {#if space}
-    <div class="body">
+    {#if space}
       <div class="who">
-        <SpacePlate name={space.name} here={space.here} cut={reach === 'cut' || reach === 'refused'} size={52} />
+        <SpacePlate name={space.name} here={space.here} cut={reach === 'cut' || reach === 'refused'} size={36} />
         <div class="id">
           <h2 id="space-title">{space.name}</h2>
           <span class="m">
-            <i class="dot" class:cut={reach !== 'open'} aria-hidden="true"></i>
-            <span class="st">{reach === 'open' ? t('mobile.space.connected') : t('mobile.space.cut')}</span>
+            <span class="st" class:on={reach === 'open'}>
+              <i class="m-dot {reach === 'open' ? 'run' : 'wait'}" aria-hidden="true"></i>{reach === 'open'
+                ? t('mobile.space.connected')
+                : t('mobile.space.cut')}
+            </span>
             {#if machine}<span class="host">· <span class="mono">{machine}</span></span>{/if}
           </span>
         </div>
       </div>
-
+    {/if}
+  </header>
+  {#if space}
+    <div class="body">
       {#if shown}
         <h3 class="gl">{t('mobile.space.carGroup')}</h3>
         <div class="grp">
           <div class="it">
-            <span class="k"><Icon name="car" size={18} /></span>
+            <span class="k" aria-hidden="true"><Icon name="car" size={18} /></span>
             <span class="tx">
               <span class="tt" id="car-title">{t('mobile.car.title')}</span>
               <span class="ht" id="car-hint">{denied ? t('mobile.car.denied') : t('mobile.car.hint', { name: space.name })}</span>
@@ -160,7 +164,7 @@
             </div>
           {:else}
             <button type="button" class="it row danger" onclick={() => (confirming = true)}>
-              <span class="k"><Icon name="unlink" size={18} /></span>
+              <span class="k" aria-hidden="true"><Icon name="unlink" size={18} /></span>
               <span class="tx">
                 <span class="tt">{t('mobile.space.remove')}</span>
                 <span class="ht">{t('mobile.space.removeHint', { name: space.name })}</span>
@@ -205,6 +209,9 @@
 {/if}
 
 <style>
+  /* ESC-841, direction B: the space's plate, name and state on the frame lit by Escouade's teal, as the tabs' header;
+     its groups on the sheet below a hairline, in small capitals; their rows the whole width, in fixed columns (what it
+     is, the setting and why, its switch). */
   .screen {
     position: fixed;
     inset: 0;
@@ -213,16 +220,16 @@
     margin: 0 auto;
     display: flex;
     flex-direction: column;
-    background: var(--panel);
     outline: none;
   }
   header {
     flex: none;
-    display: flex;
-    align-items: center;
-    padding: calc(4px + var(--safe-top)) calc(var(--gut) + var(--safe-right)) 2px calc(var(--gut) + var(--safe-left));
+    display: grid;
+    gap: 6px;
+    padding: calc(4px + var(--safe-top)) calc(var(--gut) + var(--safe-right)) 14px calc(var(--gut) + var(--safe-left));
   }
   .back {
+    justify-self: start;
     display: inline-flex;
     align-items: center;
     gap: 2px;
@@ -230,28 +237,25 @@
     padding: 0 10px 0 4px;
     margin-left: -10px;
     border: 0;
-    border-radius: var(--r-m);
+    border-radius: var(--r-b);
     background: transparent;
     color: var(--p-ink);
+    font: inherit;
     font-size: var(--body);
     font-weight: 600;
     cursor: pointer;
   }
-  .body {
-    flex: 1;
-    min-height: 0;
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    padding: 4px calc(var(--gut) + var(--safe-right)) calc(16px + var(--safe-bottom)) calc(var(--gut) + var(--safe-left));
-    display: grid;
-    align-content: start;
-    grid-template-columns: minmax(0, 1fr);
+  .back:active {
+    background: var(--hover);
+  }
+  .back:focus-visible {
+    outline: 2px solid var(--p-ink);
+    outline-offset: -2px;
   }
   .who {
     display: flex;
     align-items: center;
-    gap: 14px;
-    padding: 4px 0 18px;
+    gap: 12px;
     min-width: 0;
   }
   .id {
@@ -261,10 +265,10 @@
   }
   h2 {
     margin: 0;
-    font-size: 26px;
-    font-weight: 700;
-    letter-spacing: -0.022em;
-    line-height: 1.1;
+    font-size: var(--title);
+    font-weight: 600;
+    letter-spacing: -0.015em;
+    line-height: 1.2;
     overflow-wrap: anywhere;
   }
   .m {
@@ -272,8 +276,19 @@
     align-items: center;
     gap: 6px;
     min-width: 0;
-    font-size: var(--small);
-    color: var(--muted);
+    font-size: var(--meta);
+    color: var(--soft);
+  }
+  .st {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-weight: 550;
+    color: var(--wait-ink);
+  }
+  .st.on {
+    color: var(--run);
   }
   .host {
     min-width: 0;
@@ -281,51 +296,43 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .st {
-    flex: none;
-  }
   .mono {
     font-family: var(--mono);
-    font-size: 12.5px;
+    font-size: 12px;
   }
-  .back:focus-visible {
-    outline: 2px solid var(--p-ink);
-    outline-offset: -2px;
-  }
-  .dot {
-    flex: none;
-    width: 7px;
-    height: 7px;
-    border-radius: 50%;
-    background: var(--run);
-  }
-  .dot.cut {
-    background: var(--wait);
+  .body {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    background: var(--panel);
+    box-shadow: inset 0 1px 0 var(--line);
+    padding: 0 var(--safe-right) calc(16px + var(--safe-bottom)) var(--safe-left);
+    display: grid;
+    align-content: start;
+    grid-template-columns: minmax(0, 1fr);
   }
   .gl {
-    margin: 14px 4px 6px;
-    font-size: var(--small);
-    font-weight: 650;
+    margin: 0;
+    padding: 16px var(--gut) 7px;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
     color: var(--muted);
-  }
-  .gl:first-of-type {
-    margin-top: 4px;
-  }
-  .grp {
-    border-radius: var(--r-l);
-    background: rgba(var(--fg-rgb), 0.04);
-    box-shadow: inset 0 0 0 1px var(--line);
+    box-shadow: inset 0 -1px 0 var(--line);
   }
   .it {
     display: flex;
     align-items: center;
     gap: 12px;
     width: 100%;
-    min-height: calc(var(--target) + 12px);
-    padding: 8px 14px;
+    min-height: 64px;
+    padding: 8px calc(var(--gut) - 4px) 8px var(--gut);
     border: 0;
-    border-radius: var(--r-l);
+    border-radius: 0;
     background: transparent;
+    box-shadow: inset 0 -1px 0 var(--line);
     color: var(--text);
     font: inherit;
     text-align: left;
@@ -336,25 +343,26 @@
   .it.row:active {
     background: var(--hover);
   }
+  .it.row:focus-visible {
+    outline: 2px solid var(--p-ink);
+    outline-offset: -2px;
+  }
+  /* The first column: the icon of what the row sets, as wide on every row. */
   .k {
-    width: 36px;
-    height: 36px;
-    border-radius: 10px;
+    flex: none;
+    width: 20px;
     display: grid;
     place-items: center;
-    flex: none;
-    background: var(--raise-2);
-    box-shadow: inset 0 0 0 1px var(--line-2);
     color: var(--muted);
   }
   .tx {
     flex: 1;
     min-width: 0;
     display: grid;
-    gap: 2px;
+    gap: 3px;
   }
   .tt {
-    font-weight: 620;
+    font-weight: 600;
   }
   .ht {
     font-size: var(--small);
@@ -362,6 +370,7 @@
     line-height: 1.38;
   }
   .danger .tt,
+  .danger .k,
   .act.danger {
     color: var(--del);
   }
@@ -370,23 +379,27 @@
     min-height: var(--target);
     padding: 0 12px;
     border: 0;
-    border-radius: var(--r-m);
+    border-radius: var(--r-b);
     background: transparent;
+    font: inherit;
     font-size: var(--body);
     font-weight: 600;
     cursor: pointer;
   }
-  /* The switch at a finger's scale (a target of 44 or 48 px around a track of 51 × 31): the app's colour when on
-     (src/app.css's, larger). */
+  .act:focus-visible {
+    outline: 2px solid var(--p-ink);
+    outline-offset: -2px;
+  }
+  /* The switch at a finger's scale (a target of 44 or 48 px around a track of 51 × 31): the teint's colour when on, as
+     the desktop's (src/app.css), larger. */
   .switch {
     position: relative;
     flex: none;
     width: 59px;
     height: var(--target);
-    margin-right: -4px;
     padding: 0;
     border: 0;
-    border-radius: var(--r-m);
+    border-radius: var(--r-b);
     background: transparent;
     cursor: pointer;
   }
@@ -409,12 +422,12 @@
     width: 27px;
     height: 27px;
     border-radius: 50%;
-    background: #fff;
-    box-shadow: 0 1px 3px rgba(0, 0, 0, calc(0.45 * var(--shade) + 0.1));
+    background: var(--knob);
+    box-shadow: 0 1px 3px var(--scrim);
     transition: left 0.25s var(--ease);
   }
   .switch[aria-checked='true']::before {
-    background: color-mix(in oklch, var(--p) 72%, black);
+    background: var(--switch-on);
   }
   .switch[aria-checked='true']::after {
     left: 26px;
@@ -429,18 +442,18 @@
   }
   .foot {
     margin: 0;
-    padding: 8px 4px 0;
+    padding: 10px var(--gut) 12px;
     font-size: var(--small);
     color: var(--muted);
-    line-height: 1.4;
+    line-height: 1.42;
   }
   .note {
-    margin: 8px 0 0;
+    margin: 10px var(--gut) 12px;
     display: flex;
     gap: 10px;
     align-items: flex-start;
     padding: 10px 12px;
-    border-radius: var(--r-m);
+    border-radius: var(--r-b);
     font-size: 13.5px;
     line-height: 1.4;
     background: rgba(var(--fg-rgb), 0.04);
@@ -486,7 +499,7 @@
     border-radius: 18px 18px 0 0;
     box-shadow:
       inset 0 1px 0 var(--line-2),
-      0 -20px 50px -12px rgba(0, 0, 0, calc(0.6 * var(--shade)));
+      var(--rise);
     padding: 0 calc(var(--gut) + var(--safe-right)) calc(12px + var(--safe-bottom)) calc(var(--gut) + var(--safe-left));
     outline: none;
   }
@@ -541,9 +554,9 @@
   }
   .btn {
     flex: 1;
-    min-height: calc(var(--target) + 4px);
+    min-height: calc(var(--target) + 6px);
     border: 0;
-    border-radius: var(--r-m);
+    border-radius: var(--r-b);
     background: rgba(var(--fg-rgb), 0.06);
     box-shadow: inset 0 0 0 1px var(--line-2);
     color: var(--text);
@@ -554,7 +567,11 @@
   .btn.pri {
     background: var(--primary);
     color: var(--on-primary);
-    box-shadow: none;
+    box-shadow: inset 0 -1px 0 var(--on-primary-line);
+  }
+  .btn:focus-visible {
+    outline: 2px solid var(--p-ink);
+    outline-offset: 2px;
   }
   @media (prefers-reduced-motion: reduce) {
     .switch::before,

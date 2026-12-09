@@ -7,6 +7,7 @@ To write an entry: one or two short sentences, for a human reader. What they can
 ## [Unreleased]
 
 - Mobile app: the app takes on the style of the desktop app. What waits for you comes first, on amber, with its counts under the title; agents are sorted into three groups; a conversation reads like a log; the Kanban shows its columns as a board. A conversation and the Kanban take their project's colour.
+- Mobile app: the screens of the “+” (new project, agent, ticket), Settings and a space's screen take on that style too, with one filled button per screen.
 - Under Android Auto, the list looks like Escouade: the Overseer and the squad leads in large circles on top, then each agent with its ticket's title, the ticket's number in its project's colour, and an amber dot when it waits for you, a green one when it works. That face is the call's too.
 - In the car: while the agent works, you can keep talking to it. Each sentence is added to its messages, a short sound tells you it was taken, and the voice tells you when it goes on with what you added.
 

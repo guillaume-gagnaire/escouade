@@ -64,22 +64,23 @@ jetons sur les écrans les plus vus, en clair et en sombre, en français et en a
 - **le Kanban** : la tuile du projet, le tableau des colonnes, les rangées clé | titre | boucle.
 
 Les captures de l'app construite, à 412 × 915, sont dans `construit/` : `a-toi`, `a-toi-replie`, `agents`,
-`conversation` et `kanban`, avec leur `-clair`. Elles sont écrites par `apps/mobile/e2e/style.spec.ts` quand
+`conversation` et `kanban`, puis (ESC-841) `reglages`, `espace`, `nouveau-projet`, `nouvel-agent` et `nouveau-ticket`,
+avec leur `-clair`. Elles sont écrites par `apps/mobile/e2e/style.spec.ts` quand
 `ESCOUADE_MOBILE_SHOTS=1`.
 
 ### La suite, en tickets
 
-Ce qui n'a pas encore pris la direction B, par ordre de vue :
+Ce qui n'a pas encore pris la direction B, par ordre de vue (coché : fait) :
 
-1. **Les écrans du « + »** : Nouveau projet, Nouvel agent, Nouveau ticket (`CreateScreen`, `NewProject`, `NewAgent`,
-   `NewTicket`). Leurs champs ont déjà `--r-b` et le geste plein (`.mk-*`), mais pas encore les en-têtes sur le cadre ni
-   les rangées à colonnes fixes.
-2. **« Réglages » et l'écran d'un espace** (`SettingsTab`, `SpaceScreen`) : leurs groupes en petites capitales et
-   leurs rangées à point d'état, comme « Agents ».
-3. **Les feuilles** : celle des projets du Kanban, la visionneuse, le PDF, le fichier et la commande (`ProjectSheet`,
+1. [x] **Les écrans du « + »** (ESC-841) : Nouveau projet, Nouvel agent, Nouveau ticket (`CreateScreen`, `NewProject`, `NewAgent`,
+   `NewTicket`) : l'en-tête sur le cadre, les choix en rangées à colonnes fixes (`.mk-rows`, `.mk-choice`), les libellés en
+   petites capitales, les deux façons en onglets soulignés, un seul bouton plein ; le focus rendu au « + ».
+2. [x] **« Réglages » et l'écran d'un espace** (ESC-841 ; `SettingsTab`, `SpaceScreen`, `PwaManage`) : leurs groupes en
+   petites capitales et leurs rangées à point d'état, comme « Agents » ; l'identité de l'espace sur le cadre.
+3. [ ] **Les feuilles** : celle des projets du Kanban, la visionneuse, le PDF, le fichier et la commande (`ProjectSheet`,
    `Viewer`, `PdfSheet`, `FileSheet`, `CommandSheet`). Elles héritent déjà de l'en-tête de `Screen` (cadre, filet,
    feuille) ; il leur reste les détails.
-4. **L'appairage et la bienvenue** (`Pairing`, `pwa/PwaPairing`, `Revoked`) : le logo, le cadre éclairé et le bouton
+4. [ ] **L'appairage et la bienvenue** (`Pairing`, `pwa/PwaPairing`, `Revoked`) : le logo, le cadre éclairé et le bouton
    plein.
-5. **La relecture du tour** (`TurnFold`) et les bandes d'un espace coupé (`SpaceBands`, `ClonedBand`) : les rangées et
+5. [ ] **La relecture du tour** (`TurnFold`) et les bandes d'un espace coupé (`SpaceBands`, `ClonedBand`) : les rangées et
    `--wait-ink`.
