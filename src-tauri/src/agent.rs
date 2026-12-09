@@ -1046,6 +1046,11 @@ impl AgentRt {
         fx.agent_changed = true;
     }
 
+    /// The messages queued behind the running turn (`push_user_from`): read by the turn after it, which they start.
+    pub(crate) fn queued_count(&self) -> u32 {
+        self.queued
+    }
+
     /// A background task (a command, a monitor) ended after its last turn did, less than `OWN_TURN_WITHIN_MS` ago:
     /// Claude Code tells it with a notification, then starts a turn of its own on it. Until then the agent is idle and
     /// runs nothing, but its process is still needed: whoever stopped it (a move to another account) would lose that

@@ -2961,6 +2961,8 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     },
   ];
 
+  let voiceBusy = false;
+  const voiceQueue = [];
   function voiceTurn(text) {
     const said = text.slice(0, text.indexOf('<escouade-voice>')).trim();
     const answer = (choice = '') => {
@@ -2975,10 +2977,22 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
       return askQuestion((answers) => answer(Object.values(answers ?? {}).join(' ; ')), PROJECT_QUESTIONS);
     if (said.toLowerCase().includes('base')) return askQuestion((answers) => answer(Object.values(answers ?? {}).join(', ')));
     // « longtemps » (CAR-3): a long turn, its answer after 4 s or the seconds it says (« … longtemps, 9 s »); the
-    // car's voice says « C'est parti… » meanwhile.
+    // car's voice says « C'est parti… » meanwhile. The messages that come during it are queued, as Claude Code queues
+    // them, then read together by a turn of their own once it has ended (ESC-837).
     if (said.toLowerCase().includes('longtemps')) {
       const secs = said.match(/(\d+) s\b/);
-      return setTimeout(() => answer(), secs ? Number(secs[1]) * 1000 : 4000);
+      voiceBusy = true;
+      return setTimeout(
+        () => {
+          answer();
+          voiceBusy = false;
+          if (voiceQueue.length) {
+            const next = voiceQueue.splice(0).join('\n');
+            setTimeout(() => onUser(next), 100);
+          }
+        },
+        secs ? Number(secs[1]) * 1000 : 4000,
+      );
     }
     answer();
   }
@@ -3678,6 +3692,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
   function onUser(text) {
     if (demoBusy) return void demoQueue.push(text);
+    if (voiceBusy) return void voiceQueue.push(text);
     out({ type: 'system', subtype: 'init', session_id: sessionId, model, cwd: process.cwd(), permissionMode: 'default' });
     const demo = demoTurn(text);
     if (demo) {
