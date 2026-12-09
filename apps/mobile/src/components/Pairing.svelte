@@ -5,6 +5,7 @@
   // no space, the app's first screen; else above the shell (« Appairer un espace »).
   import Icon from '$shared/components/Icon.svelte';
   import { t } from '$shared/lib/i18n';
+  import Logo from './Logo.svelte';
   import { closePairing, nameOf, openPairing, pairing, pairNow, scanQr, typeCode } from '../lib/pairing.svelte';
   import { phone } from '../lib/phone-spaces.svelte';
 
@@ -38,277 +39,333 @@
 </script>
 
 <section class="pair" aria-labelledby="pair-title">
-  {#if overShell}
-    <button type="button" class="back" onclick={closePairing}><Icon name="left" size={18} />{t('mobile.pair.back')}</button>
-  {/if}
+  <header class="m-lit">
+    {#if overShell}
+      <button type="button" class="back" onclick={closePairing}><Icon name="left" size={20} />{t('mobile.pair.back')}</button>
+    {/if}
+    {#if pairing.step === 'nolock'}
+      <span class="mark bad"><Icon name="lock" size={22} /></span>
+      <h1 id="pair-title">{t('mobile.pair.noLock')}</h1>
+      <span class="st bad" data-testid="pair-state"><i class="m-dot" aria-hidden="true"></i>{t('mobile.pair.noLockMark')}</span>
+    {:else if pairing.step === 'found' || pairing.step === 'pairing'}
+      <Logo size={32} />
+      <h1 id="pair-title">{t('mobile.pair.title')}</h1>
+      <span class="st" class:on={pairing.step === 'pairing'} data-testid="pair-state">
+        <i class="m-dot {pairing.step === 'pairing' ? 'run' : 'wait'}" aria-hidden="true"></i>{pairing.step === 'pairing'
+          ? t('mobile.pair.pairing')
+          : t('mobile.pair.foundMark')}
+      </span>
+    {:else if pairing.step === 'failed'}
+      <span class="mark bad"><Icon name="unlink" size={22} /></span>
+      <h1 id="pair-title">{t('mobile.pair.failed')}</h1>
+      <span class="st bad" data-testid="pair-state"><i class="m-dot" aria-hidden="true"></i>{t('mobile.pair.failedMark')}</span>
+    {:else}
+      <Logo size={32} />
+      <h1 id="pair-title">{t('mobile.welcome.title')}</h1>
+      <p class="lead">{t('mobile.welcome.text')}</p>
+    {/if}
+  </header>
 
-  {#if pairing.step === 'nolock'}
-    <span class="mark warn"><Icon name="lock" size={28} /></span>
-    <h1 id="pair-title">{t('mobile.pair.noLock')}</h1>
-    <p class="lead">{t('mobile.pair.noLockText')}</p>
-    <div class="foot">
-      <button type="button" class="go" onclick={openPairing}>{t('mobile.pair.retry')}</button>
-    </div>
-  {:else if pairing.step === 'found' || pairing.step === 'pairing'}
-    <span class="mark"><Icon name={found?.here ? 'monitor' : 'remote'} size={28} /></span>
-    <h1 id="pair-title">{t('mobile.pair.title')}</h1>
-    <p class="found" data-testid="pair-found">
-      {#if found?.kind === 'tunnel'}
-        {t('mobile.pair.found', { name: nameOf(found), machine: found.name ?? '', version: found.version ?? '' })}
-      {:else}
-        {t('mobile.pair.foundDirect', { address: found?.endpoint ?? '' })}
-      {/if}
-    </p>
-    <label class="fld">
-      <span>{t('mobile.pair.nameLabel')}</span>
-      <input type="text" maxlength="64" autocomplete="off" bind:value={pairing.name} disabled={pairing.step === 'pairing'} />
-    </label>
-    <div class="foot">
-      <button type="button" class="go" disabled={pairing.step === 'pairing'} onclick={() => run(pairNow)}>
-        {pairing.step === 'pairing' ? t('mobile.pair.pairing') : t('mobile.pair.go')}
-      </button>
-      <button type="button" class="alt" disabled={pairing.step === 'pairing'} onclick={openPairing}>{t('mobile.pair.cancel')}</button>
-    </div>
-  {:else if pairing.step === 'failed'}
-    <span class="mark warn"><Icon name="warn" size={28} /></span>
-    <h1 id="pair-title">{t('mobile.pair.failed')}</h1>
-    <p class="lead" role="alert">{pairing.error}</p>
-    <div class="foot">
-      {#if pairing.again === 'scan'}
-        <button type="button" class="go" onclick={() => run(scanQr)}>{t('mobile.pair.scanAgain')}</button>
-      {:else if pairing.again === 'retry' && found}
-        <button type="button" class="go" onclick={() => run(pairNow)}>{t('mobile.pair.retry')}</button>
-      {/if}
-      <button type="button" class="alt" onclick={openPairing}>{t('mobile.pair.back')}</button>
-    </div>
-  {:else}
-    <h1 id="pair-title">{t('mobile.welcome.title')}</h1>
-    <p class="lead">{t('mobile.welcome.text')}</p>
-    <ol class="steps">
-      <li>
-        <span class="n">1</span>
-        <span><b>{t('mobile.welcome.step1')}</b>{t('mobile.welcome.step1Text')}</span>
-      </li>
-      <li>
-        <span class="n on">2</span>
-        <span><b>{t('mobile.welcome.step2')}</b>{t('mobile.welcome.step2Text')}</span>
-      </li>
-    </ol>
-    <button type="button" class="scan" disabled={busy} onclick={() => run(scanQr)}>
-      <svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true">
-        <path
-          d="M3 8V4a1 1 0 0 1 1-1h4M16 3h4a1 1 0 0 1 1 1v4M21 16v4a1 1 0 0 1-1 1h-4M8 21H4a1 1 0 0 1-1-1v-4M7 7h4v4H7zM13 13h4v4h-4zM13 7h4M7 13v4h4"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="1.6"
-          stroke-linejoin="round"
-        />
-      </svg>
-      {t('mobile.welcome.scan')}
-    </button>
-    <form
-      class="manual"
-      onsubmit={(e) => {
-        e.preventDefault();
-        if (ready) run(() => typeCode(code, address));
-      }}
-    >
+  <div class="body">
+    {#if pairing.step === 'nolock'}
+      <p class="say">{t('mobile.pair.noLockText')}</p>
+    {:else if pairing.step === 'found' || pairing.step === 'pairing'}
+      <h2 class="mk-label">{t('mobile.pair.foundGroup')}</h2>
+      <div class="mk-rows">
+        <p class="row">
+          <span class="ic"><Icon name={found?.here ? 'monitor' : 'remote'} size={18} /></span>
+          <span class="found" data-testid="pair-found">
+            {#if found?.kind === 'tunnel'}
+              {t('mobile.pair.found', { name: nameOf(found), machine: found.name ?? '', version: found.version ?? '' })}
+            {:else}
+              {t('mobile.pair.foundDirect', { address: found?.endpoint ?? '' })}
+            {/if}
+          </span>
+        </p>
+      </div>
       <label class="fld">
-        <span>{t('mobile.welcome.orCode')}</span>
+        <span class="mk-label">{t('mobile.pair.nameLabel')}</span>
         <input
-          class="code"
+          class="mk-input"
           type="text"
-          inputmode="text"
-          autocapitalize="characters"
-          autocomplete="one-time-code"
-          spellcheck="false"
-          placeholder="ABCD-EFGH"
-          aria-label={t('mobile.welcome.code')}
-          value={code}
-          oninput={onCode}
+          maxlength="64"
+          autocomplete="off"
+          bind:value={pairing.name}
+          disabled={pairing.step === 'pairing'}
         />
       </label>
-      <label class="fld">
-        <span>{t('mobile.welcome.address')}</span>
-        <input type="text" inputmode="url" autocapitalize="off" spellcheck="false" placeholder="100.64.1.2:7878" bind:value={address} />
-        <small>{t('mobile.welcome.addressHint')}</small>
-      </label>
-      <button type="submit" class="go" disabled={!ready || busy}>{t('mobile.welcome.pair')}</button>
-    </form>
+    {:else if pairing.step === 'failed'}
+      <p class="say" role="alert">{pairing.error}</p>
+    {:else}
+      <ol class="mk-rows steps">
+        <li>
+          <span class="m-key" aria-hidden="true">1</span>
+          <span><b>{t('mobile.welcome.step1')}</b>{t('mobile.welcome.step1Text')}</span>
+        </li>
+        <li>
+          <span class="m-key" aria-hidden="true">2</span>
+          <span><b>{t('mobile.welcome.step2')}</b>{t('mobile.welcome.step2Text')}</span>
+        </li>
+      </ol>
+      <button type="button" class="mk-go scan" disabled={busy} onclick={() => run(scanQr)}>
+        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+          <path
+            d="M3 8V4a1 1 0 0 1 1-1h4M16 3h4a1 1 0 0 1 1 1v4M21 16v4a1 1 0 0 1-1 1h-4M8 21H4a1 1 0 0 1-1-1v-4M7 7h4v4H7zM13 13h4v4h-4zM13 7h4M7 13v4h4"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linejoin="round"
+          />
+        </svg>
+        {t('mobile.welcome.scan')}
+      </button>
+      <form
+        class="manual"
+        onsubmit={(e) => {
+          e.preventDefault();
+          if (ready) run(() => typeCode(code, address));
+        }}
+      >
+        <label class="fld">
+          <span class="mk-label">{t('mobile.welcome.orCode')}</span>
+          <input
+            class="mk-input code"
+            type="text"
+            inputmode="text"
+            autocapitalize="characters"
+            autocomplete="one-time-code"
+            spellcheck="false"
+            placeholder="ABCD-EFGH"
+            aria-label={t('mobile.welcome.code')}
+            value={code}
+            oninput={onCode}
+          />
+        </label>
+        <label class="fld">
+          <span class="mk-label">{t('mobile.welcome.address')}</span>
+          <input
+            class="mk-input mono"
+            type="text"
+            inputmode="url"
+            autocapitalize="off"
+            spellcheck="false"
+            placeholder="100.64.1.2:7878"
+            bind:value={address}
+          />
+          <small class="mk-hint">{t('mobile.welcome.addressHint')}</small>
+        </label>
+        <button type="submit" class="mk-second" disabled={!ready || busy}>{t('mobile.welcome.pair')}</button>
+      </form>
+    {/if}
+  </div>
+
+  {#if pairing.step !== 'start'}
+    {#if pairing.step === 'nolock'}
+      <div class="foot"><button type="button" class="mk-go" onclick={openPairing}>{t('mobile.pair.retry')}</button></div>
+    {:else if pairing.step === 'found' || pairing.step === 'pairing'}
+      <div class="foot">
+        <button type="button" class="mk-second" disabled={pairing.step === 'pairing'} onclick={openPairing}>
+          {t('mobile.pair.cancel')}
+        </button>
+        <button type="button" class="mk-go" disabled={pairing.step === 'pairing'} onclick={() => run(pairNow)}>
+          {pairing.step === 'pairing' ? t('mobile.pair.pairing') : t('mobile.pair.go')}
+        </button>
+      </div>
+    {:else if pairing.step === 'failed'}
+      <div class="foot">
+        <button type="button" class="mk-second" onclick={openPairing}>{t('mobile.pair.back')}</button>
+        {#if pairing.again === 'scan'}
+          <button type="button" class="mk-go" onclick={() => run(scanQr)}>{t('mobile.pair.scanAgain')}</button>
+        {:else if pairing.again === 'retry' && found}
+          <button type="button" class="mk-go" onclick={() => run(pairNow)}>{t('mobile.pair.retry')}</button>
+        {/if}
+      </div>
+    {/if}
   {/if}
 </section>
 
 <style>
+  /* ESC-842, direction B: the frame lit by Escouade's teal, its logo, the title at a tab's size and its state in a
+     coloured word (found, pairing, refused, no lock) that reads at a glance; below the hairline, the sheet: the two
+     steps as numbered rows, « Scanner le QR code » the one filled gesture, the code and the address in wells under
+     their labels in small capitals; the gestures of a step under the thumb. */
   .pair {
     min-height: 100%;
     display: flex;
     flex-direction: column;
-    gap: 14px;
-    padding: calc(20px + var(--safe-top)) calc(var(--gut) + var(--safe-right)) calc(20px + var(--safe-bottom))
-      calc(var(--gut) + var(--safe-left));
     background: var(--panel);
   }
+  header {
+    display: grid;
+    justify-items: start;
+    gap: 8px;
+    padding: calc(14px + var(--safe-top)) calc(var(--gut) + var(--safe-right)) 18px calc(var(--gut) + var(--safe-left));
+    box-shadow: inset 0 -1px 0 var(--line);
+  }
   .back {
-    align-self: flex-start;
     display: inline-flex;
     align-items: center;
-    gap: 4px;
+    gap: 2px;
     min-height: var(--target);
-    margin-left: -8px;
-    padding: 0 8px;
+    margin: -8px 0 0 -10px;
+    padding: 0 10px 0 4px;
     border: 0;
-    border-radius: var(--r-m);
+    border-radius: var(--r-b);
     background: transparent;
     color: var(--p-ink);
+    font: inherit;
     font-size: var(--body);
     font-weight: 600;
     cursor: pointer;
   }
+  .back:active {
+    background: var(--hover);
+  }
   .mark {
-    width: 56px;
-    height: 56px;
-    border-radius: var(--r-l);
-    display: grid;
-    place-items: center;
-    color: var(--teal-ink);
-    background: var(--raise);
-    box-shadow: inset 0 0 0 1px var(--line-2);
-  }
-  .mark.warn {
-    color: var(--warn-ink);
-  }
-  h1 {
-    margin: 4px 0 0;
-    font-size: 28px;
-    font-weight: 700;
-    letter-spacing: -0.025em;
-    line-height: 1.1;
-  }
-  .lead,
-  .found {
-    margin: 0;
-    font-size: var(--body);
-    line-height: 1.5;
-    color: var(--soft);
-  }
-  .found {
-    font-weight: 600;
-    color: var(--text);
-  }
-  .steps {
-    list-style: none;
-    margin: 4px 0 0;
-    padding: 0;
-    display: grid;
-    gap: 14px;
-  }
-  .steps li {
-    display: flex;
-    gap: 14px;
-    align-items: flex-start;
-    color: var(--muted);
-    line-height: 1.45;
-  }
-  .steps b {
-    display: block;
-    color: var(--text);
-    font-weight: 650;
-  }
-  .n {
-    flex: none;
     width: 32px;
     height: 32px;
     border-radius: 9px;
     display: grid;
     place-items: center;
-    font-weight: 650;
-    box-shadow: inset 0 0 0 1px var(--line-3);
-    color: var(--soft);
-  }
-  .n.on {
-    background: var(--primary);
-    color: var(--on-primary);
-    box-shadow: none;
-  }
-  .scan {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 10px;
-    min-height: 88px;
-    border: 0;
-    border-radius: var(--r-l);
+    color: var(--teal-ink);
     background: var(--raise);
     box-shadow: inset 0 0 0 1px var(--line-2);
-    color: var(--teal-ink);
-    font-size: 17px;
-    font-weight: 650;
-    cursor: pointer;
   }
-  .scan:active {
-    background: var(--raise-2);
+  .mark.bad {
+    color: var(--del);
+  }
+  h1 {
+    margin: 6px 0 0;
+    font-size: 22px;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    line-height: 1.2;
+    text-wrap: balance;
+  }
+  .lead {
+    margin: 0;
+    max-width: 34em;
+    font-size: var(--body);
+    line-height: 1.45;
+    color: var(--soft);
+  }
+  .st {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: var(--meta);
+    font-weight: 550;
+    color: var(--wait-ink);
+  }
+  .st.on {
+    color: var(--run);
+  }
+  .st.bad {
+    color: var(--del);
+  }
+  .st.bad .m-dot {
+    background: var(--del);
+  }
+  .body {
+    flex: 1;
+    display: grid;
+    align-content: start;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+    padding: 0 calc(var(--gut) + var(--safe-right)) 20px calc(var(--gut) + var(--safe-left));
+  }
+  .say {
+    margin: 16px 0 0;
+    font-size: var(--body);
+    line-height: 1.5;
+    color: var(--soft);
+    overflow-wrap: anywhere;
+  }
+  /* The header's hairline is the first row's. */
+  .steps {
+    box-shadow: none;
+  }
+  .steps li {
+    display: flex;
+    align-items: flex-start;
+    gap: 14px;
+    padding: 14px var(--gut);
+    box-shadow: inset 0 -1px 0 var(--line);
+    font-size: var(--small);
+    line-height: 1.45;
+    color: var(--muted);
+  }
+  .steps .m-key {
+    margin-top: 1px;
+  }
+  .steps b {
+    display: block;
+    margin-bottom: 2px;
+    font-size: var(--body);
+    font-weight: 600;
+    color: var(--text);
+  }
+  .scan {
+    flex: none;
+    margin-top: 8px;
+    min-height: calc(var(--target) + 12px);
   }
   .manual {
     display: grid;
-    gap: 12px;
+    gap: 4px;
   }
   .fld {
     display: grid;
-    gap: 6px;
-    font-size: var(--small);
-    font-weight: 600;
-    color: var(--muted);
+    gap: 8px;
   }
-  .fld small {
-    font-weight: 400;
-    line-height: 1.4;
+  .fld .mk-label {
+    padding-top: 14px;
   }
-  input {
-    min-height: var(--target);
-    padding: 0 12px;
-    border: 0;
-    border-radius: var(--r-m);
-    background: var(--raise);
-    box-shadow: inset 0 0 0 1px var(--line-2);
-    color: var(--text);
-    font: inherit;
-    font-size: var(--body);
-    font-weight: 500;
-  }
-  input:focus-visible {
-    outline: 2px solid var(--p-ink);
-    outline-offset: 1px;
+  .fld .mk-hint {
+    font-size: var(--meta);
   }
   .code {
     font-family: var(--mono);
-    font-size: 20px;
-    letter-spacing: 0.18em;
+    font-size: 19px;
+    letter-spacing: 0.16em;
     text-transform: uppercase;
   }
-  .foot {
-    margin-top: auto;
+  .manual .mk-second {
+    margin-top: 14px;
+  }
+  .row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: 0;
+    min-height: 56px;
+    padding: 8px var(--gut);
+    box-shadow: inset 0 -1px 0 var(--line);
+  }
+  .ic {
+    flex: none;
     display: grid;
+    color: var(--teal-ink);
+  }
+  .found {
+    min-width: 0;
+    font-weight: 600;
+    color: var(--text);
+    overflow-wrap: anywhere;
+  }
+  .foot {
+    display: flex;
     gap: var(--gap-target);
+    padding: 8px calc(var(--gut) + var(--safe-right)) calc(12px + var(--safe-bottom)) calc(var(--gut) + var(--safe-left));
+    box-shadow: inset 0 1px 0 var(--line);
   }
-  .go,
-  .alt {
-    min-height: calc(var(--target) + 6px);
-    border: 0;
-    border-radius: var(--r-l);
-    font-size: 16px;
-    font-weight: 650;
-    cursor: pointer;
+  .back:focus-visible,
+  .pair :global(.mk-go:focus-visible),
+  .pair :global(.mk-second:focus-visible) {
+    outline: 2px solid var(--p-ink);
+    outline-offset: 2px;
   }
-  .go {
-    background: var(--primary);
-    color: var(--on-primary);
-  }
-  .go:disabled {
-    opacity: 0.45;
-    cursor: default;
-  }
-  .alt {
-    background: transparent;
-    color: var(--p-ink);
+  .back:focus-visible {
+    outline-offset: -2px;
   }
 </style>

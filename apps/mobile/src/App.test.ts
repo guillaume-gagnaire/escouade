@@ -154,7 +154,7 @@ describe('the phone’s shell', () => {
     render(App);
     const band = await screen.findByTestId('crash-band');
     expect(band).toHaveAttribute('data-space', 'travail');
-    expect(band).toHaveTextContent('Arrêt brutal de Travail à 03:04 · 2 agents repris · 1 à reprendre');
+    expect(band).toHaveTextContent('Travail arrêt brutal à 03:04 · 2 agents repris · 1 à reprendre');
     fireEvent.click(within(band).getByRole('button', { name: 'Reprendre' }));
     await tick();
     expect(sockets[1].calls().filter((c) => c.cmd === 'crash_resume')).toEqual([expect.objectContaining({ args: { agent: null } })]);

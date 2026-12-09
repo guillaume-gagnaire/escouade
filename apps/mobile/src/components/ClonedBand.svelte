@@ -24,15 +24,18 @@
 </script>
 
 {#if told}
-  <div class="band" class:bad={told.job.state === 'failed'} role="status">
-    <Icon name={told.job.state === 'failed' ? 'warn' : 'check'} size={18} />
+  {@const failed = told.job.state === 'failed'}
+  <div class="band" class:bad={failed} role="status" data-testid="cloned-band">
+    <i class="m-dot" aria-hidden="true"></i>
     <span class="tx">
-      {told.job.state === 'failed'
-        ? t('mobile.newProject.bandFailed', { name: told.job.name, space: name })
-        : t('mobile.newProject.bandReady', { name: told.job.name, space: name })}
+      <span class="l1">
+        <b>{told.job.name}</b>
+        <span class="st">{failed ? t('mobile.newProject.bandFailedState') : t('mobile.newProject.bandReadyState')}</span>
+      </span>
+      <span class="l2"><span class="sep">{'· '}</span>{t('mobile.newProject.bandOn', { space: name })}</span>
     </span>
     <button type="button" class="act" onclick={open}>
-      {told.job.state === 'failed' ? t('mobile.newProject.bandSee') : t('mobile.newProject.bandOpen')}
+      {failed ? t('mobile.newProject.bandSee') : t('mobile.newProject.bandOpen')}
     </button>
     <button type="button" class="x" aria-label={t('mobile.newProject.bandDismiss')} onclick={dismissTold}>
       <Icon name="close" size={16} />
@@ -41,48 +44,91 @@
 {/if}
 
 <style>
+  /* ESC-842, direction B: a row of the sheet as the spaces' bands, in fixed columns: the dot, the project and its state
+     in a coloured word (ready in green, failed in red), the space in meta, « Ouvrir » and its cross. */
   .band {
-    display: flex;
+    display: grid;
+    grid-template-columns: 8px minmax(0, 1fr) auto auto;
     align-items: center;
-    gap: 10px;
-    margin: 4px calc(var(--gut) + var(--safe-right)) 8px calc(var(--gut) + var(--safe-left));
-    padding: 4px 4px 4px 12px;
-    border-radius: var(--r-m);
-    background: color-mix(in oklch, var(--add) 14%, transparent);
-    box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--add) 35%, transparent);
-    color: var(--text);
-    font-size: var(--small);
+    gap: 12px;
+    min-height: calc(var(--target) + 12px);
+    padding: 6px calc(var(--gut) - 8px + var(--safe-right)) 6px calc(var(--gut) + var(--safe-left));
+    background: color-mix(in oklch, var(--run) 8%, transparent);
+    box-shadow:
+      inset 0 1px 0 color-mix(in oklch, var(--run) 30%, transparent),
+      inset 0 -1px 0 color-mix(in oklch, var(--run) 30%, transparent);
+    color: var(--run);
   }
   .band.bad {
-    background: color-mix(in oklch, var(--del) 12%, transparent);
-    box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--del) 35%, transparent);
+    background: color-mix(in oklch, var(--del) 9%, transparent);
+    box-shadow:
+      inset 0 1px 0 color-mix(in oklch, var(--del) 32%, transparent),
+      inset 0 -1px 0 color-mix(in oklch, var(--del) 32%, transparent);
+    color: var(--del);
+  }
+  .m-dot {
+    background: currentColor;
   }
   .tx {
-    flex: 1;
+    display: grid;
+    gap: 2px;
     min-width: 0;
   }
-  .act {
+  .l1 {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: var(--body);
+  }
+  b {
+    font-weight: 600;
+    color: var(--text);
+  }
+  .st {
+    font-weight: 600;
+  }
+  .l2 {
+    font-size: var(--meta);
+    color: var(--soft);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .sep {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: pre;
+  }
+  button {
     flex: none;
     min-height: var(--target);
-    padding: 0 10px;
     border: 0;
-    border-radius: var(--r-m);
+    border-radius: var(--r-b);
     background: transparent;
-    color: var(--text);
     font: inherit;
-    font-weight: 650;
     cursor: pointer;
   }
+  button:active {
+    background: var(--hover);
+  }
+  button:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: -2px;
+  }
+  .act {
+    padding: 0 10px;
+    color: inherit;
+    font-size: var(--body);
+    font-weight: 600;
+  }
   .x {
-    flex: none;
     width: var(--target);
-    height: var(--target);
-    border: 0;
-    border-radius: var(--r-m);
     display: grid;
     place-items: center;
-    background: transparent;
     color: var(--muted);
-    cursor: pointer;
   }
 </style>

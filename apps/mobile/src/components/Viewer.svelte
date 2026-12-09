@@ -1,7 +1,8 @@
 <script lang="ts">
-  // The viewer of a request's renders (MO-5, `docs/MOBILE.md` § 3.6): one at a time, full width, on a dark ground;
-  // « Sombre · Clair » shows the same option in the other theme, the arrows and a swipe go from one to the next, a
-  // double touch zooms (the system's pinch too). Its option's letter and label under it.
+  // The viewer of a request's renders (MO-5, `docs/MOBILE.md` § 3.6): one at a time, full width, in a well of the
+  // sheet; « Sombre · Clair » shows the same option in the other theme, the arrows and a swipe go from one to the next, a
+  // double touch zooms (the system's pinch too). Its option's letter and label in the header (ESC-842, direction B: the
+  // theme's tabs underlined and the arrows under the thumb, the count in tabular figures between them).
   import Icon from '$shared/components/Icon.svelte';
   import { isLight, letter } from '$shared/lib/inbox/rules';
   import { t } from '$shared/lib/i18n';
@@ -38,16 +39,7 @@
   sub={t('mobile.viewer.nth', { n: index + 1, total: v.files.length })}
   label={t('mobile.viewer.label')}
   onClose={closeSheet}
-  dark
 >
-  {#snippet side()}
-    {#if twin >= 0}
-      <span class="seg" role="group">
-        <button type="button" aria-pressed={!isLight(file)} onclick={() => theme(false)}>{t('mobile.viewer.dark')}</button>
-        <button type="button" aria-pressed={isLight(file)} onclick={() => theme(true)}>{t('mobile.viewer.light')}</button>
-      </span>
-    {/if}
-  {/snippet}
   <div
     class="stage"
     class:zoomed
@@ -66,10 +58,18 @@
   {#if option?.description}<p class="desc">{option.description}</p>{/if}
   {#snippet foot()}
     <div class="nav">
-      <button type="button" aria-label={t('mobile.viewer.prev')} disabled={v.files.length < 2} onclick={() => go(-1)}>
+      <button type="button" class="arrow" aria-label={t('mobile.viewer.prev')} disabled={v.files.length < 2} onclick={() => go(-1)}>
         <Icon name="left" size={22} />
       </button>
-      <button type="button" aria-label={t('mobile.viewer.next')} disabled={v.files.length < 2} onclick={() => go(1)}>
+      {#if twin >= 0}
+        <span class="seg" role="group" aria-label={t('mobile.viewer.theme')}>
+          <button type="button" aria-pressed={!isLight(file)} onclick={() => theme(false)}>{t('mobile.viewer.dark')}</button>
+          <button type="button" aria-pressed={isLight(file)} onclick={() => theme(true)}>{t('mobile.viewer.light')}</button>
+        </span>
+      {:else}
+        <span class="count" aria-hidden="true">{index + 1}<span class="of">/{v.files.length}</span></span>
+      {/if}
+      <button type="button" class="arrow" aria-label={t('mobile.viewer.next')} disabled={v.files.length < 2} onclick={() => go(1)}>
         <Icon name="right" size={22} />
       </button>
     </div>
@@ -77,13 +77,17 @@
 </Screen>
 
 <style>
+  /* The render in a well of the sheet, whatever the theme: a hairline around it, the button's corners. */
   .stage {
-    margin-top: 8px;
-    border-radius: 10px;
+    margin-top: 12px;
+    border-radius: var(--r-b);
+    background: var(--well);
+    box-shadow: inset 0 0 0 1px var(--line-2);
     overflow: auto;
     touch-action: pan-y pinch-zoom;
   }
   .stage :global(img) {
+    display: block;
     object-fit: contain;
     height: auto;
   }
@@ -92,46 +96,72 @@
     max-width: none;
   }
   .desc {
-    margin: 10px 0 0;
-    font-size: 14px;
-    color: #c9cdd3;
-  }
-  .seg {
-    display: inline-flex;
-    padding: 3px;
-    border-radius: 999px;
-    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16);
-  }
-  .seg button {
-    min-height: 36px;
-    padding: 0 12px;
-    border: 0;
-    border-radius: 999px;
-    background: transparent;
-    color: #c9cdd3;
-    font: inherit;
-    font-size: 13px;
-    font-weight: 600;
-  }
-  .seg button[aria-pressed='true'] {
-    background: #f7f8f8;
-    color: #0b0c0e;
+    margin: 12px 0 0;
+    font-size: var(--small);
+    line-height: 1.45;
+    color: var(--soft);
   }
   .nav {
-    display: flex;
-    justify-content: space-between;
+    display: grid;
+    grid-template-columns: var(--target) minmax(0, 1fr) var(--target);
+    align-items: center;
+    gap: var(--gap-target);
   }
-  .nav button {
+  .arrow {
     width: var(--target);
     height: var(--target);
     border: 0;
-    border-radius: 50%;
+    border-radius: var(--r-b);
     display: grid;
     place-items: center;
-    background: rgba(255, 255, 255, 0.08);
-    color: #f7f8f8;
+    background: rgba(var(--fg-rgb), 0.06);
+    box-shadow: inset 0 0 0 1px var(--line-2);
+    color: var(--text);
+    cursor: pointer;
   }
-  .nav button:disabled {
-    opacity: 0.3;
+  .arrow:active {
+    background: var(--hover);
+  }
+  .arrow:disabled {
+    opacity: 0.4;
+    cursor: default;
+  }
+  /* The theme as the spaces' tabs: underlined, the one shown in the text's ink. */
+  .seg {
+    justify-self: center;
+    display: inline-flex;
+    box-shadow: inset 0 -1px 0 var(--line);
+  }
+  .seg button {
+    min-height: var(--target);
+    padding: 0 16px;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    color: var(--muted);
+    font: inherit;
+    font-size: var(--body);
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .seg button[aria-pressed='true'] {
+    color: var(--text);
+    box-shadow: inset 0 -2px 0 var(--p-ink);
+  }
+  .count {
+    justify-self: center;
+    font-size: var(--body);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    color: var(--text);
+  }
+  .of {
+    color: var(--muted);
+    font-weight: 500;
+  }
+  .arrow:focus-visible,
+  .seg button:focus-visible {
+    outline: 2px solid var(--p-ink);
+    outline-offset: -2px;
   }
 </style>

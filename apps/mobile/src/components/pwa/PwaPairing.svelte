@@ -5,6 +5,7 @@
   import Icon from '$shared/components/Icon.svelte';
   import { t } from '$shared/lib/i18n';
   import { pairPwa, pwaClient } from '../../lib/pwa/client.svelte';
+  import Logo from '../Logo.svelte';
   import InstallOffer from './InstallOffer.svelte';
   import StoreLimits from './StoreLimits.svelte';
 
@@ -22,145 +23,162 @@
 </script>
 
 <section class="pair" aria-labelledby="pwa-pair-title">
-  <span class="mark" class:warn={pwaClient.revoked}><Icon name={pwaClient.revoked ? 'unlink' : 'phone'} size={28} /></span>
-  <h1 id="pwa-pair-title">{t('mobile.pwa.pairTitle')}</h1>
-  {#if pwaClient.revoked}
-    <p class="note warn" role="alert">{t('mobile.pwa.revoked')}</p>
-  {:else if pwaClient.notice}
-    <p class="note" role="status">{pwaClient.notice}</p>
-  {/if}
-  <p class="lead">{t('mobile.pwa.pairLead')}</p>
-  <form
-    class="manual"
-    onsubmit={(e) => {
-      e.preventDefault();
-      if (ready && !pwaClient.busy) void pairPwa(code, name);
-    }}
-  >
-    <label class="fld">
-      <span>{t('mobile.pwa.code')}</span>
-      <input
-        class="code"
-        type="text"
-        inputmode="text"
-        autocapitalize="characters"
-        autocomplete="one-time-code"
-        spellcheck="false"
-        placeholder="ABCD-EFGH"
-        value={code}
-        oninput={onCode}
-      />
-    </label>
-    <label class="fld">
-      <span>{t('mobile.pwa.name')}</span>
-      <input type="text" maxlength="64" autocomplete="off" bind:value={name} />
-    </label>
-    {#if pwaClient.error}<p class="err" role="alert">{pwaClient.error}</p>{/if}
-    <button type="submit" class="go" disabled={!ready || pwaClient.busy}>
-      {pwaClient.busy ? t('mobile.pwa.pairing') : t('mobile.pwa.pair')}
-    </button>
-  </form>
-  <div class="more">
-    <InstallOffer />
-    <StoreLimits />
+  <header class="m-lit">
+    <Logo size={32} />
+    <h1 id="pwa-pair-title">{t('mobile.pwa.pairTitle')}</h1>
+    {#if pwaClient.revoked}
+      <span class="st bad" data-testid="pair-state"><i class="m-dot" aria-hidden="true"></i>{t('mobile.revoked.mark')}</span>
+    {/if}
+    <p class="lead">{t('mobile.pwa.pairLead')}</p>
+  </header>
+  <div class="body">
+    {#if pwaClient.revoked}
+      <p class="row bad" role="alert"><span class="ic"><Icon name="unlink" size={18} /></span>{t('mobile.pwa.revoked')}</p>
+    {:else if pwaClient.notice}
+      <p class="row note" role="status"><span class="ic"><Icon name="warn" size={18} /></span>{pwaClient.notice}</p>
+    {/if}
+    <form
+      class="manual"
+      onsubmit={(e) => {
+        e.preventDefault();
+        if (ready && !pwaClient.busy) void pairPwa(code, name);
+      }}
+    >
+      <label class="fld">
+        <span class="mk-label">{t('mobile.pwa.code')}</span>
+        <input
+          class="mk-input code"
+          type="text"
+          inputmode="text"
+          autocapitalize="characters"
+          autocomplete="one-time-code"
+          spellcheck="false"
+          placeholder="ABCD-EFGH"
+          value={code}
+          oninput={onCode}
+        />
+      </label>
+      <label class="fld">
+        <span class="mk-label">{t('mobile.pwa.name')}</span>
+        <input class="mk-input" type="text" maxlength="64" autocomplete="off" bind:value={name} />
+      </label>
+      {#if pwaClient.error}<p class="mk-err" role="alert">{pwaClient.error}</p>{/if}
+      <button type="submit" class="mk-go" disabled={!ready || pwaClient.busy}>
+        {pwaClient.busy ? t('mobile.pwa.pairing') : t('mobile.pwa.pair')}
+      </button>
+    </form>
+    <div class="more">
+      <InstallOffer />
+      <StoreLimits />
+    </div>
   </div>
 </section>
 
 <style>
+  /* ESC-842, direction B: as the app's pairing, the frame lit by Escouade's teal with its logo and its title, a phone
+     revoked said in the red of a refusal at a glance; the code and the name in wells under their labels in small
+     capitals, « Appairer » the one filled gesture. */
   .pair {
     min-height: 100%;
     display: flex;
     flex-direction: column;
-    gap: 14px;
-    padding: calc(20px + var(--safe-top)) calc(var(--gut) + var(--safe-right)) calc(20px + var(--safe-bottom))
-      calc(var(--gut) + var(--safe-left));
     background: var(--panel);
   }
-  .mark {
-    width: 56px;
-    height: 56px;
-    border-radius: var(--r-l);
+  header {
     display: grid;
-    place-items: center;
-    color: var(--teal-ink);
-    background: var(--raise);
-    box-shadow: inset 0 0 0 1px var(--line-2);
-  }
-  .mark.warn {
-    color: var(--warn-ink);
+    justify-items: start;
+    gap: 8px;
+    padding: calc(18px + var(--safe-top)) calc(var(--gut) + var(--safe-right)) 18px calc(var(--gut) + var(--safe-left));
+    box-shadow: inset 0 -1px 0 var(--line);
   }
   h1 {
-    margin: 4px 0 0;
-    font-size: 28px;
-    font-weight: 700;
-    letter-spacing: -0.025em;
-    line-height: 1.1;
+    margin: 6px 0 0;
+    font-size: 22px;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    line-height: 1.2;
   }
-  .lead,
-  .note,
-  .err {
+  .lead {
     margin: 0;
     font-size: var(--body);
-    line-height: 1.5;
+    line-height: 1.45;
     color: var(--soft);
   }
-  .note {
-    color: var(--text);
-    font-weight: 600;
+  .st {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: var(--meta);
+    font-weight: 550;
   }
-  .note.warn,
-  .err {
-    color: var(--warn-ink);
+  .st.bad {
+    color: var(--del);
+  }
+  .st.bad .m-dot {
+    background: var(--del);
+  }
+  .body {
+    flex: 1;
+    display: grid;
+    align-content: start;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+    padding: 0 calc(var(--gut) + var(--safe-right)) calc(20px + var(--safe-bottom)) calc(var(--gut) + var(--safe-left));
+  }
+  .row {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    margin: 0 calc(-1 * var(--gut));
+    padding: 14px var(--gut);
+    box-shadow: inset 0 -1px 0 var(--line);
+    font-size: var(--body);
+    font-weight: 600;
+    line-height: 1.45;
+    color: var(--text);
+  }
+  .ic {
+    flex: none;
+    display: grid;
+    margin-top: 1px;
+    color: var(--run);
+  }
+  .row.note .ic {
+    color: var(--wait-ink);
+  }
+  .row.bad .ic {
+    color: var(--del);
   }
   .manual {
     display: grid;
-    gap: 12px;
+    gap: 4px;
   }
   .fld {
     display: grid;
-    gap: 6px;
-    font-size: var(--small);
-    font-weight: 600;
-    color: var(--muted);
+    gap: 8px;
   }
-  input {
-    min-height: var(--target);
-    padding: 0 12px;
-    border: 0;
-    border-radius: var(--r-m);
-    background: var(--raise);
-    box-shadow: inset 0 0 0 1px var(--line-2);
-    color: var(--text);
-    font: inherit;
-    font-size: var(--body);
-    font-weight: 500;
-  }
-  input:focus-visible {
-    outline: 2px solid var(--p-ink);
-    outline-offset: 1px;
+  .fld .mk-label {
+    padding-top: 14px;
   }
   .code {
     font-family: var(--mono);
-    font-size: 20px;
-    letter-spacing: 0.18em;
+    font-size: 19px;
+    letter-spacing: 0.16em;
     text-transform: uppercase;
   }
-  .go {
-    min-height: calc(var(--target) + 6px);
-    border: 0;
-    border-radius: var(--r-l);
-    font-size: 16px;
-    font-weight: 650;
-    cursor: pointer;
-    background: var(--primary);
-    color: var(--on-primary);
+  .manual .mk-go {
+    margin-top: 16px;
+    min-height: calc(var(--target) + 8px);
   }
-  .go:disabled {
-    opacity: 0.45;
-    cursor: default;
+  .manual .mk-err {
+    margin-top: 10px;
+  }
+  .manual .mk-go:focus-visible {
+    outline: 2px solid var(--p-ink);
+    outline-offset: 2px;
   }
   .more {
-    margin-top: auto;
+    margin-top: 12px;
     display: grid;
     gap: 10px;
     justify-items: start;

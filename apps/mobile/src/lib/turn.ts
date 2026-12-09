@@ -21,3 +21,18 @@ export function bodyOf(f: ReviewFile): TurnBody {
   const hunks = f.blocks.filter((b) => b.state !== 'refused').map((b) => ({ oldStart: b.oldStart, newStart: b.newStart, lines: b.lines }));
   return hunks.length ? { kind: 'diff', lines: patchLines(hunks) } : { kind: 'none' };
 }
+
+/** The tone of a file's state on the phone (ESC-842): the dot and the word of « Agents », amber for what is left. */
+export type TurnTone = 'wait' | 'run' | 'refused' | 'idle';
+export function toneOf(state: ReviewFile['state']): TurnTone {
+  if (state === 'toReview') return 'wait';
+  if (state === 'reviewed' || state === 'generated') return 'run';
+  if (state === 'refused' || state === 'partlyRefused') return 'refused';
+  return 'idle';
+}
+
+/** The folder of a path, without its file (« src/lib/ »), or '' at the root. */
+export function dirOf(path: string): string {
+  const i = path.lastIndexOf('/');
+  return i > 0 ? path.slice(0, i + 1) : '';
+}

@@ -6,6 +6,8 @@ To write an entry: one or two short sentences, for a human reader. What they can
 
 ## [Unreleased]
 
+- Mobile app: pairing, the screen of a revoked space, the sheets (renders, PDF, command, projects), the turn review and the band of a cut space take the desktop app’s style. A space that is unreachable, refused or revoked reads at a glance, its state written in colour.
+
 ## [2.3.0-beta.15] — 2026-12-09
 
 - Mobile app: the app takes on the style of the desktop app. What waits for you comes first, on amber, with its counts under the title; agents are sorted into three groups; a conversation reads like a log; the Kanban shows its columns as a board. A conversation and the Kanban take their project's colour.

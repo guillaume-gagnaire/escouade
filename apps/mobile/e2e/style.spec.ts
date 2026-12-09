@@ -9,9 +9,10 @@
 // their rows, one filled gesture each, Échap and the system's back.
 
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { expect, test as base, type Page } from '@playwright/test';
-import { demo, ROOT, startSpace, stoppedAgent, type TestSpace } from './harness';
+import { agentTold, demo, projectOf, ROOT, startSpace, stoppedAgent, type TestSpace } from './harness';
 import { focused, lowContrast, open, tab, tabTo, travail } from './page';
 import { kanbanProject } from '../scripts/local-space.mjs';
 
@@ -331,5 +332,306 @@ test('direction B with the keyboard alone: « Réglages », a space’s screen, 
     await page.keyboard.press('Escape');
     await expect(made).toBeHidden();
     await expect(plus).toBeFocused();
+  }
+});
+
+// ESC-842: the sheets (the renders, a PDF, a file, a command read whole, the Kanban's projects), the pairing and the
+// welcome, a space revoked, a space cut in its band, the review of the turn. Each sheet reached with the keyboard: the
+// focus on it, ringed on its first gesture, Échap and the system's back close it and give the focus back.
+
+const line = (page: Page, text: string | RegExp) => page.getByTestId('line').filter({ hasText: text });
+async function unfold(page: Page, text: string | RegExp) {
+  const head = line(page, text).getByTestId('line-head');
+  if ((await head.getAttribute('aria-expanded')) !== 'true') await head.click();
+  await expect(head).toHaveAttribute('aria-expanded', 'true');
+  return line(page, text);
+}
+
+test('direction B with the keyboard alone: the sheets, Échap and the system’s back give the focus back', async ({ page, space }, info) => {
+  test.setTimeout(400_000);
+  const target = info.project.name.startsWith('android') ? 48 : 44;
+  await kanbanProject(space.call, space.root, 'compta');
+  const p = await projectOf(space, 'portail-adherents');
+  await agentTold(space, p, '[demande] rends les trois directions du tableau de bord');
+  await agentTold(space, p, '[demande-oui] publie la 1.4.0');
+  await agentTold(space, p, 'Nettoie tout, permission trente');
+
+  /** A sheet open: the focus on it, its first gesture ringed by Tab, its targets, its contrast, its width. */
+  const checked = async (sheet: ReturnType<Page['getByRole']>) => {
+    await expect(sheet).toBeFocused();
+    await page.keyboard.press('Tab');
+    expect(await ringed(page)).toBe(true);
+    await tall(page, '[role="dialog"] button', target);
+    expect(await lowContrast(page, '[role="dialog"]')).toEqual([]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(412);
+  };
+  /** Opened from `from` by Entrée; Échap closes it and gives the focus back, then the system's back. */
+  const closes = async (from: ReturnType<Page['getByRole']>, sheet: ReturnType<Page['getByRole']>) => {
+    await page.keyboard.press('Escape');
+    await expect(sheet).toBeHidden();
+    await expect(from).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(sheet).toBeVisible();
+    await page.goBack();
+    await expect(sheet).toBeHidden();
+    await expect(from).toBeFocused();
+  };
+
+  for (const theme of ['dark', 'light'] as const) {
+    await open(page, travail(space), theme);
+    await expect(line(page, 'Choisis la direction du tableau de bord')).toBeVisible({ timeout: 45_000 });
+    await expect(line(page, 'étape 1 sur 30')).toBeVisible({ timeout: 45_000 });
+    await expect(line(page, 'Publier atlas-web 1.4.0')).toBeVisible({ timeout: 45_000 });
+
+    // The renders: the image in a well, the theme's tabs underlined and the arrows under the thumb.
+    const ask = await unfold(page, 'Choisis la direction du tableau de bord');
+    const compare = ask.getByRole('button', { name: 'Comparer B · Cartes empilées en grand' });
+    await compare.focus();
+    await page.keyboard.press('Enter');
+    const viewer = page.getByRole('dialog', { name: 'Les rendus' });
+    await expect(viewer.getByRole('img', { name: 'B · Cartes empilées' }).locator('img')).toHaveAttribute('src', /^data:image\/png/);
+    await expect(
+      viewer.getByRole('group', { name: 'Le thème' }).getByRole('button', { name: theme === 'dark' ? 'Sombre' : 'Clair' }),
+    ).toHaveAttribute('aria-pressed', 'true');
+    await checked(viewer);
+    await shot(page, 'visionneuse');
+    await closes(compare, viewer);
+
+    // A PDF: its pages and its weight in the header, each page under its number.
+    const pdfOpen = ask.getByRole('button', { name: /etude\.pdf/ });
+    await pdfOpen.focus();
+    await page.keyboard.press('Enter');
+    const pdf = page.getByRole('dialog', { name: 'Lecture de etude.pdf' });
+    await expect(pdf).toContainText('3 pages ·');
+    await expect(pdf).toContainText('Page 1 sur 3');
+    await expect
+      .poll(() =>
+        pdf
+          .locator('canvas')
+          .first()
+          .evaluate((c: HTMLCanvasElement) => c.width),
+      )
+      .toBeGreaterThan(0);
+    await checked(pdf);
+    await shot(page, 'pdf');
+    await closes(pdfOpen, pdf);
+
+    // A Markdown: what it is and its weight, read at the body's size.
+    const md = await unfold(page, 'Publier atlas-web 1.4.0');
+    const fileOpen = md.getByRole('button', { name: /notes-1\.4\.0\.md/ });
+    await fileOpen.focus();
+    await page.keyboard.press('Enter');
+    const file = page.getByRole('dialog', { name: 'notes-1.4.0.md' });
+    await expect(file).toContainText('Connexion par lien magique');
+    await expect(file).toContainText(/Markdown · \d+ Ko/);
+    await checked(file);
+    await shot(page, 'fichier');
+    await closes(fileOpen, file);
+
+    // A command read whole: its lines counted, read or not in a coloured word; « Autoriser » armed at its end.
+    const long = await unfold(page, 'étape 1 sur 30');
+    const full = long.getByRole('button', { name: 'Lire la commande entière · 30 lignes' });
+    await full.focus();
+    await page.keyboard.press('Enter');
+    const command = page.getByRole('dialog', { name: 'La commande' });
+    await expect(command.getByTestId('command-meta')).toContainText('30 lignes');
+    // At this height the thirty lines may show whole: read as soon as seen.
+    await expect(command.getByTestId('command-meta')).toContainText(/à lire jusqu’au bout|lue en entier/);
+    await checked(command);
+    await shot(page, 'commande');
+    await closes(full, command);
+    // Read to its end: « lue en entier » in green, « Autoriser » armed (the line's fold then shows it whole).
+    await page.keyboard.press('Enter');
+    await command.getByTestId('command-end').scrollIntoViewIfNeeded();
+    await expect(command.getByTestId('command-meta')).toContainText('lue en entier');
+    await expect(command.getByRole('button', { name: 'Autoriser' })).toBeEnabled();
+    await page.keyboard.press('Escape');
+    await expect(command).toBeHidden();
+
+    // The Kanban's projects: a group per space, its projects as rows, the one shown marked.
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    await tabTo(page, (f) => f.role === 'tab');
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('ArrowRight');
+    await expect(tab(page, 'Kanban')).toHaveAttribute('aria-selected', 'true');
+    const picker = page.getByRole('button', { name: /, sur Travail : changer de projet$/ });
+    await expect(picker).toBeVisible({ timeout: 30_000 });
+    await picker.focus();
+    await page.keyboard.press('Enter');
+    const projects = page.getByRole('dialog', { name: 'Les projets' });
+    await expect(projects.locator('[aria-current="true"]')).toHaveCount(1);
+    await expect(projects.getByRole('heading', { level: 3 }).first()).toHaveCSS('text-transform', 'uppercase');
+    await checked(projects);
+    await shot(page, 'projets');
+    await closes(picker, projects);
+    await page.evaluate(() => localStorage.clear());
+  }
+});
+
+/** The page opened with no space, in `theme`, the lock the test's. */
+async function welcome(page: Page, theme: 'dark' | 'light') {
+  await page.emulateMedia({ colorScheme: theme });
+  await page.addInitScript(() => ((window as unknown as Record<string, unknown>).__ESCOUADE_LOCK__ = 'ok'));
+  await page.goto('/');
+}
+
+test('direction B: the welcome, a space found, a pairing refused, a space revoked', async ({ page, space }, info) => {
+  test.setTimeout(300_000);
+  const target = info.project.name.startsWith('android') ? 48 : 44;
+  for (const theme of ['dark', 'light'] as const) {
+    // The welcome: the logo on the lit frame, the two steps, « Scanner le QR code » the one filled.
+    await welcome(page, theme);
+    await expect(page.getByRole('heading', { name: 'Escouade sur ce téléphone' })).toBeVisible();
+    await tabTo(page, (f) => f.role === 'button' && f.text === 'Scanner le QR code');
+    expect(await ringed(page)).toBe(true);
+    await tall(page, '.pair button', target);
+    expect(await lowContrast(page, '.pair')).toEqual([]);
+    expect(await filled(page, '.pair')).toEqual(['Scanner le QR code']);
+    await shot(page, 'appairage');
+
+    // A code that is not the space's: found, then refused, said at a glance.
+    await page.getByRole('textbox', { name: 'Code à 8 caractères' }).fill('ZZZZ-ZZZZ');
+    await page.getByRole('textbox', { name: /Adresse de l’espace/ }).fill(space.address);
+    await page.getByRole('button', { name: 'Appairer', exact: true }).click();
+    await expect(page.getByTestId('pair-found')).toHaveText(space.address);
+    await expect(page.getByTestId('pair-state')).toHaveText('Prêt à appairer');
+    expect(await lowContrast(page, '.pair')).toEqual([]);
+    expect(await filled(page, '.pair')).toEqual(['Appairer ce téléphone']);
+    await shot(page, 'appairage-trouve');
+    await page.getByRole('button', { name: 'Appairer ce téléphone' }).click();
+    await expect(page.getByRole('heading', { name: 'L’appairage n’a pas abouti' })).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByTestId('pair-state')).toHaveText('Non appairé');
+    await tall(page, '.pair button', target);
+    expect(await lowContrast(page, '.pair')).toEqual([]);
+    await shot(page, 'appairage-refuse');
+    await page.getByRole('button', { name: 'Retour' }).click();
+
+    // Paired by its code, then revoked from a computer: its screen, « Révoqué » in red, the focus on it.
+    await page.getByRole('textbox', { name: 'Code à 8 caractères' }).fill(space.pairCode());
+    await page.getByRole('textbox', { name: /Adresse de l’espace/ }).fill(space.address);
+    await page.getByRole('button', { name: 'Appairer', exact: true }).click();
+    await page.getByRole('textbox', { name: 'Le nom de ce téléphone sur cet espace' }).fill(`Pixel ${theme}`);
+    await page.getByRole('button', { name: 'Appairer ce téléphone' }).click();
+    await expect(page.getByRole('tablist')).toBeVisible({ timeout: 30_000 });
+    const devices = await space.call<{ id: string; name: string }[]>('remote_devices');
+    await space.call('remote_device_revoke', { id: devices.find((d) => d.name === `Pixel ${theme}`)!.id });
+    const revoked = page.getByRole('alertdialog', { name: 'Ce téléphone n’est plus appairé à 127.0.0.1' });
+    await expect(revoked).toBeVisible({ timeout: 30_000 });
+    await expect(revoked).toBeFocused();
+    await expect(revoked.getByTestId('revoked-state')).toHaveText('Révoqué');
+    await page.keyboard.press('Tab');
+    expect(await ringed(page)).toBe(true);
+    await tall(page, '[role="alertdialog"] button', target);
+    expect(await lowContrast(page, '[role="alertdialog"]')).toEqual([]);
+    expect(await filled(page, '[role="alertdialog"]')).toEqual(['Appairer de nouveau']);
+    await shot(page, 'revoque');
+    await revoked.getByRole('button', { name: 'Retirer 127.0.0.1 de ce téléphone' }).click();
+    await expect(page.getByRole('heading', { name: 'Escouade sur ce téléphone' })).toBeVisible();
+    await page.evaluate(() => localStorage.clear());
+  }
+});
+
+test.describe('a space cut', () => {
+  let second: TestSpace | null = null;
+  test.afterEach(async () => {
+    await second?.stop();
+    second = null;
+  });
+
+  test('direction B: its band, a row on amber, the space and its state read at a glance', async ({ page, space }, info) => {
+    const target = info.project.name.startsWith('android') ? 48 : 44;
+    second = await startSpace();
+    for (const theme of ['dark', 'light'] as const) {
+      await open(
+        page,
+        [
+          { id: 'here', name: 'Ce poste', here: true, url: space.url, token: space.token },
+          { id: 'travail', name: 'Travail', url: second.url, token: second.token },
+        ],
+        theme,
+      );
+      await expect(page.getByRole('radio', { name: 'Ce poste, 0 en attente' })).toBeVisible({ timeout: 45_000 });
+      if (theme === 'dark') {
+        await expect(page.getByRole('radio', { name: 'Travail, 0 en attente' })).toBeVisible({ timeout: 45_000 });
+        second.cut();
+      }
+      const band = page.getByTestId('space-band');
+      await expect(band).toContainText(/Travail injoignable · nouvel essai/, { timeout: 30_000 });
+      await expect(band.locator('.st')).toHaveCSS(
+        'color',
+        await page.evaluate(() => {
+          const i = document.createElement('i');
+          i.style.color = 'var(--wait-ink)';
+          document.body.append(i);
+          const c = getComputedStyle(i).color;
+          i.remove();
+          return c;
+        }),
+      );
+      await tall(page, '[data-testid="space-band"] button', target);
+      expect(await lowContrast(page, '[data-testid="space-band"]')).toEqual([]);
+      await shot(page, 'bande-coupee');
+    }
+  });
+});
+
+test('direction B: the review of the turn, its files as rows, what is left on amber', async ({ page }, info) => {
+  test.setTimeout(300_000);
+  const target = info.project.name.startsWith('android') ? 48 : 44;
+  const turns = path.join(os.tmpdir(), `escouade-mobile-e2e-style-turn-${process.pid}.json`);
+  fs.writeFileSync(
+    turns,
+    JSON.stringify({
+      'Corrige la facture.': [
+        { text: 'Je corrige la facture.' },
+        { tool: 'Edit', file: 'src/app.ts', old: 'const a = 1;', new: 'const a = 2;\nconst b = 3;' },
+        { tool: 'Write', file: 'package-lock.json', content: '{\n  "lockfileVersion": 3\n}\n' },
+        { text: 'La facture est corrigée.' },
+      ],
+    }),
+  );
+  process.env.FAKE_CLAUDE_DEMO = turns;
+  const space = await startSpace().finally(() => delete process.env.FAKE_CLAUDE_DEMO);
+  try {
+    const p = await projectOf(space);
+    const agent = await agentTold(space, p, 'Corrige la facture.');
+    await expect
+      .poll(async () => (await space.call<{ files: unknown[] }>('review_turn', { agent: agent.id })).files.length, { timeout: 45_000 })
+      .toBe(2);
+    for (const theme of ['dark', 'light'] as const) {
+      await open(page, travail(space), theme);
+      await tab(page, 'Agents').click();
+      await page.getByRole('button', { name: /corrige-la/ }).click();
+      const talk = page.getByRole('dialog', { name: /corrige-la/ });
+      await expect(talk.getByTestId('conversation')).toContainText('La facture est corrigée.');
+      const fold = talk.getByTestId('turn-fold');
+      await expect(fold.locator('.cnt.wait')).toHaveText('2 fichiers · 1 à relire');
+      await fold.getByTestId('turn-head').focus();
+      await page.keyboard.press('Enter');
+      await expect(fold.getByTestId('turn-file')).toHaveCount(2);
+      const total = fold.getByTestId('turn-file').filter({ hasText: 'app.ts' });
+      await expect(total).toContainText('src/');
+      await expect(total.locator('.state.wait')).toHaveText('à relire');
+      await expect(fold.getByTestId('turn-file').filter({ hasText: 'package-lock.json' }).locator('.state.run')).toHaveText(
+        'généré, relu d’office',
+      );
+      await page.keyboard.press('Tab');
+      expect(await ringed(page)).toBe(true);
+      await page.keyboard.press('Enter');
+      await expect(total.getByTestId('turn-diff')).toContainText('const b = 3;');
+      await tall(page, '[data-testid="turn-fold"] button', target);
+      expect(await lowContrast(page, '[data-testid="turn-fold"]')).toEqual([]);
+      await fold.scrollIntoViewIfNeeded();
+      // The test's folders shown as the project's own paths.
+      await page.evaluate(() => {
+        for (const e of document.querySelectorAll('[data-testid="conversation"] *'))
+          for (const n of e.childNodes)
+            if (n.nodeType === 3 && /escouade-mobile/.test(n.textContent!))
+              n.textContent = n.textContent!.replace(/^.*?[\\/](?=src[\\/]|package-lock)/, '');
+      });
+      await shot(page, 'relecture');
+    }
+  } finally {
+    await space.stop();
   }
 });

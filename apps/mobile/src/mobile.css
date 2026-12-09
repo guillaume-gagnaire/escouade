@@ -67,6 +67,8 @@ body {
   --knob: var(--on-tick);
   --switch-on: color-mix(in oklch, var(--p) 72%, black);
   --rise: 0 -20px 50px -12px rgba(0, 0, 0, calc(0.6 * var(--shade)));
+  /* The page of a PDF (ESC-842): the paper's white, whatever the theme, as the document is drawn. */
+  --paper: #ffffff;
 }
 :root[data-theme='light'] {
   --on-add: #ffffff;

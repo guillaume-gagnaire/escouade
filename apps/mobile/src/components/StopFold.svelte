@@ -115,7 +115,8 @@
     {/if}
     {#if !detail.whole}
       <p class="note warn">{t('mobile.answer.cut')}</p>
-    {:else if full && !read}
+    {:else if full}
+      <!-- Kept once read (ESC-842): the full screen gives the focus back to it when it closes. -->
       <button type="button" class="wide" onclick={() => showCommand(line)}>
         <Icon name="expand" size={16} />{t('mobile.answer.fullScreen', { count: lines })}
       </button>

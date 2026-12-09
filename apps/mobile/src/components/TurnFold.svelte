@@ -8,7 +8,7 @@
   import { fInt } from '$shared/lib/format';
   import { t } from '$shared/lib/i18n';
   import type { TurnView } from '$shared/lib/types';
-  import { bodyOf, leftToReview } from '../lib/turn';
+  import { bodyOf, dirOf, leftToReview, toneOf } from '../lib/turn';
 
   let { turn }: { turn: TurnView } = $props();
 
@@ -20,9 +20,11 @@
 
 <section class="turn" data-testid="turn-fold">
   <button class="head" aria-expanded={open} onclick={() => (open = !open)} data-testid="turn-head">
-    <Icon name="read" size={15} />
+    <span class="ic"><Icon name="read" size={16} /></span>
     <span class="ttl">{t('mobile.turn.title')}</span>
-    <span class="cnt">{t('mobile.turn.count', { count: turn.files.length, n: fInt(turn.files.length), left: fInt(left) })}</span>
+    <span class="cnt" class:wait={left > 0}>
+      {t('mobile.turn.count', { count: turn.files.length, n: fInt(turn.files.length), left: fInt(left) })}
+    </span>
     <Icon name={open ? 'up' : 'down'} size={14} />
   </button>
   {#if open}
@@ -30,6 +32,7 @@
     <ul>
       {#each turn.files as f (f.root + f.path)}
         {@const body = bodyOf(f)}
+        {@const dir = dirOf(f.path)}
         <li data-testid="turn-file" data-path={f.path} data-state={f.state}>
           <button
             class="file"
@@ -37,12 +40,17 @@
             aria-label={t('mobile.turn.open', { file: f.path })}
             onclick={() => (shown = shown === f.path ? null : f.path)}
           >
-            <span class="dot {f.state}" aria-hidden="true"></span>
-            <span class="path">{name(f.path)}</span>
-            {#if f.add || f.del}<span class="nums">
-                <span class="add">+{fInt(f.add)}</span> <span class="del">−{fInt(f.del)}</span>
-              </span>{/if}
-            <span class="state">{t(`mobile.turn.state.${f.state}`)}</span>
+            <i class="m-dot {toneOf(f.state)}" aria-hidden="true"></i>
+            <span class="who">
+              <span class="path">{name(f.path)}</span>
+              {#if dir}<span class="dir">{dir}</span>{/if}
+            </span>
+            <span class="side">
+              <span class="state {toneOf(f.state)}">{t(`mobile.turn.state.${f.state}`)}</span>
+              {#if f.add || f.del}<span class="nums">
+                  <span class="add">+{fInt(f.add)}</span> <span class="del">−{fInt(f.del)}</span>
+                </span>{/if}
+            </span>
           </button>
           {#if shown === f.path}
             <div class="body" data-testid="turn-diff">
@@ -66,10 +74,13 @@
 </section>
 
 <style>
+  /* ESC-842, direction B: a block of the journal between hairlines; its head a row (what it is, how many files and how
+     many left to read, in amber while some are); each file a row in fixed columns: the dot of its state, its name over
+     its folder, its state in a coloured word over its +N −M in tabular figures. */
   .turn {
-    border-radius: 14px;
+    border-radius: var(--r-b);
     box-shadow: inset 0 0 0 1px var(--line-2);
-    background: rgba(var(--fg-rgb), 0.03);
+    background: rgba(var(--fg-rgb), 0.025);
     overflow: hidden;
   }
   button {
@@ -80,16 +91,28 @@
     text-align: left;
     cursor: pointer;
   }
+  button:active {
+    background: var(--hover);
+  }
+  button:focus-visible {
+    outline: 2px solid var(--p-ink);
+    outline-offset: -2px;
+  }
   .head {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 10px;
     width: 100%;
-    min-height: 44px;
+    min-height: var(--target);
     padding: 0 14px;
-    color: var(--soft);
+    color: var(--muted);
+  }
+  .ic {
+    display: grid;
+    color: var(--p-ink);
   }
   .ttl {
+    flex: none;
     color: var(--text);
     font-weight: 600;
   }
@@ -99,46 +122,51 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-size: 13px;
+    font-size: var(--meta);
+    font-variant-numeric: tabular-nums;
+  }
+  .cnt.wait {
+    color: var(--wait-ink);
+    font-weight: 550;
   }
   .note {
     display: flex;
     align-items: center;
     gap: 6px;
     margin: 0;
-    padding: 0 14px 8px;
+    padding: 0 14px 10px;
     color: var(--muted);
-    font-size: 13px;
+    font-size: var(--small);
   }
   ul {
     list-style: none;
     margin: 0;
-    padding: 0 0 6px;
+    padding: 0;
+    box-shadow: inset 0 1px 0 var(--line);
+  }
+  li + li {
+    box-shadow: inset 0 1px 0 var(--line);
   }
   .file {
-    display: flex;
+    display: grid;
+    grid-template-columns: 8px minmax(0, 1fr) auto;
     align-items: center;
-    gap: 8px;
+    gap: 12px;
     width: 100%;
-    min-height: 44px;
-    padding: 0 14px;
+    min-height: calc(var(--target) + 8px);
+    padding: 7px 14px;
   }
-  .dot {
-    width: 8px;
-    height: 8px;
-    flex: none;
-    border-radius: 50%;
-    box-shadow: inset 0 0 0 1.5px var(--muted);
-  }
-  .dot.reviewed,
-  .dot.generated {
-    background: var(--ok, var(--run));
-    box-shadow: none;
-  }
-  .dot.partlyRefused,
-  .dot.refused {
+  .m-dot.refused {
     background: var(--del);
-    box-shadow: none;
+  }
+  .who,
+  .side {
+    display: grid;
+    gap: 1px;
+    min-width: 0;
+  }
+  .side {
+    justify-items: end;
   }
   .path {
     min-width: 0;
@@ -148,9 +176,32 @@
     color: var(--text);
     font-weight: 550;
   }
+  .dir {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .state {
+    font-size: var(--meta);
+    font-weight: 550;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+  .state.wait {
+    color: var(--wait-ink);
+  }
+  .state.run {
+    color: var(--run);
+  }
+  .state.refused {
+    color: var(--del);
+  }
   .nums {
-    flex: none;
-    font-size: 13px;
+    font-size: var(--meta);
     font-variant-numeric: tabular-nums;
   }
   .add {
@@ -159,14 +210,13 @@
   .del {
     color: var(--del);
   }
-  .state {
-    margin-left: auto;
-    flex: none;
-    color: var(--muted);
-    font-size: 12.5px;
-  }
   .body {
     padding: 0 0 8px;
+  }
+  /* The diff's line numbers in the muted ink, AA on the phone (the desktop's gutter is dimmer). */
+  .body :global(.no),
+  .body :global(.l:not(.add):not(.del) .sign) {
+    color: var(--muted);
   }
   .body .note {
     padding-top: 4px;

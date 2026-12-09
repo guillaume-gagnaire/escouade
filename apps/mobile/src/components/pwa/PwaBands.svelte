@@ -15,16 +15,18 @@
 {/if}
 
 <style>
+  /* ESC-842, direction B: as the spaces' bands, a row of the sheet between hairlines; offline on amber, in the ink of
+     what waits; the note of a phone without a lock on the raised ground. */
   .band {
     display: flex;
     align-items: flex-start;
-    gap: 10px;
-    margin: 4px var(--gut) 6px;
-    padding: 8px 12px;
-    border-radius: var(--r-m);
+    gap: 12px;
+    padding: 10px calc(var(--gut) + var(--safe-right)) 10px calc(var(--gut) + var(--safe-left));
     background: var(--wait-bg);
-    box-shadow: inset 0 0 0 1px var(--wait-line);
-    color: var(--wait);
+    box-shadow:
+      inset 0 1px 0 var(--wait-line),
+      inset 0 -1px 0 var(--wait-line);
+    color: var(--wait-ink);
     font-size: var(--small);
     font-weight: 600;
     line-height: 1.4;
@@ -38,7 +40,7 @@
   }
   .soft {
     background: var(--raise);
-    box-shadow: inset 0 0 0 1px var(--line-2);
+    box-shadow: inset 0 -1px 0 var(--line);
     color: var(--muted);
   }
   .soft span {

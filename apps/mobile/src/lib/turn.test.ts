@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ReviewFile, TurnView } from '$shared/lib/types';
-import { bodyOf, leftToReview } from './turn';
+import { bodyOf, dirOf, leftToReview, toneOf } from './turn';
 
 const file = (over: Partial<ReviewFile> = {}): ReviewFile => ({
   path: 'src/a.ts',
@@ -46,5 +46,21 @@ describe('the review of the turn on the phone (LR-6)', () => {
       total: 3,
     };
     expect(leftToReview(v)).toBe(1);
+  });
+});
+
+describe('a file’s row of the turn (ESC-842)', () => {
+  it('colours its state as « Agents » does: amber for what is left, green once read, red when refused', () => {
+    expect(toneOf('toReview')).toBe('wait');
+    expect(toneOf('reviewed')).toBe('run');
+    expect(toneOf('generated')).toBe('run');
+    expect(toneOf('refused')).toBe('refused');
+    expect(toneOf('partlyRefused')).toBe('refused');
+    expect(toneOf('outside')).toBe('idle');
+  });
+
+  it('puts its folder under its name, nothing at the root', () => {
+    expect(dirOf('src/lib/turn.ts')).toBe('src/lib/');
+    expect(dirOf('README.md')).toBe('');
   });
 });

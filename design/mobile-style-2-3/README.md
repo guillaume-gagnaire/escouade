@@ -65,7 +65,7 @@ jetons sur les écrans les plus vus, en clair et en sombre, en français et en a
 
 Les captures de l'app construite, à 412 × 915, sont dans `construit/` : `a-toi`, `a-toi-replie`, `agents`,
 `conversation` et `kanban`, puis (ESC-841) `reglages`, `espace`, `nouveau-projet`, `nouvel-agent` et `nouveau-ticket`,
-avec leur `-clair`. Elles sont écrites par `apps/mobile/e2e/style.spec.ts` quand
+puis (ESC-842) les feuilles, l'appairage, les bandes et la relecture du tour, avec leur `-clair`. Elles sont écrites par `apps/mobile/e2e/style.spec.ts` quand
 `ESCOUADE_MOBILE_SHOTS=1`.
 
 ### La suite, en tickets
@@ -77,10 +77,16 @@ Ce qui n'a pas encore pris la direction B, par ordre de vue (coché : fait) :
    petites capitales, les deux façons en onglets soulignés, un seul bouton plein ; le focus rendu au « + ».
 2. [x] **« Réglages » et l'écran d'un espace** (ESC-841 ; `SettingsTab`, `SpaceScreen`, `PwaManage`) : leurs groupes en
    petites capitales et leurs rangées à point d'état, comme « Agents » ; l'identité de l'espace sur le cadre.
-3. [ ] **Les feuilles** : celle des projets du Kanban, la visionneuse, le PDF, le fichier et la commande (`ProjectSheet`,
-   `Viewer`, `PdfSheet`, `FileSheet`, `CommandSheet`). Elles héritent déjà de l'en-tête de `Screen` (cadre, filet,
-   feuille) ; il leur reste les détails.
-4. [ ] **L'appairage et la bienvenue** (`Pairing`, `pwa/PwaPairing`, `Revoked`) : le logo, le cadre éclairé et le bouton
-   plein.
-5. [ ] **La relecture du tour** (`TurnFold`) et les bandes d'un espace coupé (`SpaceBands`, `ClonedBand`) : les rangées et
-   `--wait-ink`.
+3. [x] **Les feuilles** (ESC-842) : celle des projets du Kanban, la visionneuse, le PDF, le fichier et la commande
+   (`ProjectSheet`, `Viewer`, `PdfSheet`, `FileSheet`, `CommandSheet`) : leur ligne de méta (pages, poids, lignes, lue ou
+   non en couleur), la visionneuse au thème de l'app avec « Sombre · Clair » en onglets soulignés sous le pouce, les
+   projets en rangées par espace.
+4. [x] **L'appairage et la bienvenue** (ESC-842 ; `Pairing`, `pwa/PwaPairing`, `Revoked`) : le logo et le titre sur le
+   cadre éclairé, les étapes en rangées numérotées, un seul bouton plein ; l'état sous le titre, en couleur (prêt, refusé,
+   sans verrou, révoqué). La poignée de main et le QR ne changent pas.
+5. [x] **La relecture du tour** (`TurnFold`) et les bandes d'un espace (`SpaceBands`, `ClonedBand`, `pwa/PwaBands`)
+   (ESC-842) : des rangées à colonnes fixes, l'état en couleur, `--wait-ink` pour ce qui reste à relire et l'espace coupé.
+
+La suite est close : toute l'app mobile a pris la direction B. Les captures d'ESC-842 sont `visionneuse`, `pdf`,
+`fichier`, `commande`, `projets`, `appairage`, `appairage-trouve`, `appairage-refuse`, `revoque`, `bande-coupee` et
+`relecture`, avec leur `-clair`.

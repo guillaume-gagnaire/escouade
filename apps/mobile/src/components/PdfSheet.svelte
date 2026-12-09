@@ -3,6 +3,7 @@
   // scripts nor anything from the web (`src/lib/previews/pdf.ts`, the desktop's reader), loaded when the first PDF
   // opens. Each page is drawn at the screen's width when it comes near the view; the bytes stay in memory alone.
   import { onDestroy } from 'svelte';
+  import { fInt, fSize } from '$shared/lib/format';
   import { t } from '$shared/lib/i18n';
   import type { PdfDoc } from '$shared/lib/previews/pdf';
   import { failText, fileBytes } from '../lib/act';
@@ -55,34 +56,47 @@
 
 <Screen
   title={p.file.name}
-  sub={doc ? t('mobile.pdf.pages', { count: doc.pages }) : ''}
+  sub={doc ? `${t('mobile.pdf.pages', { count: doc.pages })} · ${fSize(p.file.size)}` : fSize(p.file.size)}
   label={t('inbox.pdf.reader', { name: p.file.name })}
   onClose={closeSheet}
 >
   {#if error}
-    <p class="note" role="alert">{t('inbox.files.failed', { name: p.file.name, error })}</p>
+    <p class="mk-err" role="alert">{t('inbox.files.failed', { name: p.file.name, error })}</p>
   {:else if !doc}
-    <p class="note" role="status">{t('mobile.pdf.loading')}</p>
+    <p class="note" role="status"><i class="m-dot run" aria-hidden="true"></i>{t('mobile.pdf.loading')}</p>
   {:else}
-    <div class="pages" bind:this={pages} data-testid="pdf-pages">
+    <ol class="pages" bind:this={pages} data-testid="pdf-pages">
       {#each Array.from({ length: doc.pages }, (_, i) => i + 1) as n (n)}
-        <div class="pg"><canvas data-page={n} aria-label={`${t('inbox.pdf.page')} ${n}`}></canvas></div>
+        <li>
+          <span class="no" aria-hidden="true">{t('mobile.pdf.page', { n: fInt(n), total: fInt(doc.pages) })}</span>
+          <div class="pg"><canvas data-page={n} aria-label={`${t('inbox.pdf.page')} ${n}`}></canvas></div>
+        </li>
       {/each}
-    </div>
+    </ol>
   {/if}
 </Screen>
 
 <style>
+  /* ESC-842, direction B: each page on the paper's white, whatever the theme, under its number in tabular meta. */
   .pages {
+    list-style: none;
+    margin: 0;
+    padding: 4px 0 0;
     display: grid;
-    gap: 12px;
-    padding-top: 6px;
+    gap: 6px;
+  }
+  .no {
+    display: block;
+    padding: 10px 0 6px;
+    font-size: var(--meta);
+    font-variant-numeric: tabular-nums;
+    color: var(--muted);
   }
   .pg {
     min-height: 120px;
-    border-radius: 6px;
+    border-radius: 4px;
     overflow: hidden;
-    background: #fff;
+    background: var(--paper);
     box-shadow: 0 0 0 1px var(--line-2);
   }
   canvas {
@@ -90,7 +104,14 @@
     width: 100%;
   }
   .note {
-    font-size: 14px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 16px 0 0;
+    font-size: var(--small);
     color: var(--muted);
+  }
+  .mk-err {
+    margin-top: 16px;
   }
 </style>

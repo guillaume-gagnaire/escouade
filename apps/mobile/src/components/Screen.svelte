@@ -14,7 +14,6 @@
     children,
     side,
     foot,
-    dark = false,
   }: {
     title: string;
     sub?: string;
@@ -25,8 +24,6 @@
     children: Snippet;
     side?: Snippet;
     foot?: Snippet;
-    /** A dark ground, whatever the theme (the viewer). */
-    dark?: boolean;
   } = $props();
 
   let root = $state<HTMLElement>();
@@ -39,7 +36,6 @@
 
 <div
   class="screen"
-  class:dark
   role="dialog"
   aria-modal="true"
   aria-label={label}
@@ -76,11 +72,6 @@
     background: var(--frame);
     outline: none;
   }
-  .screen.dark,
-  .screen.dark .bd {
-    background: #0b0c0e;
-    color: #f7f8f8;
-  }
   header {
     flex: none;
     display: flex;
@@ -98,6 +89,14 @@
     place-items: center;
     background: transparent;
     color: inherit;
+    cursor: pointer;
+  }
+  .back:active {
+    background: var(--hover);
+  }
+  .back:focus-visible {
+    outline: 2px solid var(--p-ink);
+    outline-offset: -2px;
   }
   .tx {
     flex: 1;
