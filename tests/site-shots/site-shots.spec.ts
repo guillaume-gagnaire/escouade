@@ -13,6 +13,7 @@ import { en } from '../../src/lib/i18n/en';
 import { fr } from '../../src/lib/i18n/fr';
 import { startFakeTrackers } from '../fixtures/fake-trackers.mjs';
 import { FAKE_CODEX, FAKE_CURSOR, closeSettings, expect, openSettingsPage, test as base } from '../e2e/fixture';
+import { explorerRow, unfold, workbench } from '../e2e/vscode';
 import { PROJECTS, REVIEWED, hostsOf, makeDemo, textOf, trackersOf } from './demo';
 
 const ROOT = path.resolve(import.meta.dirname, '..', '..');
@@ -204,6 +205,10 @@ test('the website’s screenshots', async ({ app, language }) => {
     await box.press('Enter');
   };
 
+  // The band « New in 2.3 », closed for this version: it is no part of what the pictures show.
+  const band = page.getByRole('button', { name: L.discover.band.close }).first();
+  if (await band.isVisible().catch(() => false)) await band.click();
+
   // The agents at work.
   await say(t.agents.pagination, t.pagination.prompt);
   await expect(page.getByText('npm run test:e2e').first()).toBeVisible();
@@ -240,20 +245,11 @@ test('the website’s screenshots', async ({ app, language }) => {
   await card(t.agents.pagination).click();
   const editor = page.getByRole('button', { name: L.nav.titleBar.openEditor });
   await editor.click();
-  const item = (name: string) => page.locator('.tree, aside, nav').getByText(name, { exact: true }).first();
-  // A folder opened once, whether the editor opened it already or not.
-  const open = async (folder: string, child: string) => {
-    await expect(item(folder)).toBeVisible();
-    await expect(async () => {
-      if (!(await item(child).isVisible())) await item(folder).click();
-      await expect(item(child)).toBeVisible({ timeout: 2000 });
-    }).toPass({ timeout: 20_000 });
-  };
-  await open('src', 'db');
-  await open('db', 'paginate.ts');
-  await item('paginate.ts').click();
-  await open('routes', 'users.ts');
-  await item('users.ts').click();
+  // The editor is VS Code since 2.3: its explorer, the folders the agents changed unfolded, their files opened.
+  await expect(workbench(page)).toBeVisible({ timeout: 60_000 });
+  for (const name of ['src', 'db', 'routes']) await unfold(explorerRow(page, name));
+  await explorerRow(page, 'paginate.ts').click();
+  await explorerRow(page, 'users.ts').click();
   await shot('editor');
   // Back to the conversation.
   await page
@@ -324,7 +320,8 @@ test('the website’s screenshots', async ({ app, language }) => {
   await project('mobile');
   await say(t.agents.profile, t.profile.prompt);
   await expect(page.locator('main.conv img').first()).toBeVisible();
-  // Unfolded by its row (its path opens the editor).
+  // The block « Work », folded by default since 2.3, unfolded; then the file unfolded by its row (its path opens the editor).
+  await page.locator('main.conv').getByText(L.conv.work.title, { exact: true }).first().click();
   await page.locator('.tool .row', { hasText: 'ProfileScreen.tsx' }).first().locator('.badge').click();
   await shot('chat');
 
@@ -373,6 +370,8 @@ test.describe('the code hosts', () => {
     const out = (name: string) => path.join(OUT, language === 'fr' ? '' : language, `${name}.jpg`);
     await page.setViewportSize({ width: WINDOW.w, height: WINDOW.h });
     await keepInside(page);
+    const band = page.getByRole('button', { name: L.discover.band.close }).first();
+    if (await band.isVisible().catch(() => false)) await band.click();
 
     // github.com/acme/demo, its pushes in a bare repository; the branch the agent reviews on it, from a clone: nothing moves
     // in the project's folder.

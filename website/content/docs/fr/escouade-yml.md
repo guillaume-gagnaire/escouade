@@ -225,7 +225,6 @@ Les commandes de « Lancement » du projet (serveurs de développement, watche
 
 | Clé | Type | Valeurs | Absente | Exemple |
 |---|---|---|---|---|
-| `parts.docs` | Booléen | `true`, `false` | `true` | `docs: false` |
 | `parts.memory` | Booléen | `true`, `false` | `true` | `memory: false` |
 | `parts.kanban` | Booléen | `true`, `false` | `true` | `kanban: false` |
 | `parts.launch` | Booléen | `true`, `false` | `true` | `launch: false` |

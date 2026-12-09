@@ -95,7 +95,7 @@ Chaque entrée de `contributes.harnesses` avec un objet `acp` est un harness dé
 
 - `args` : ses arguments (`["acp"]`) ; `env` et `removeEnv` : des variables à lui (jamais un secret : un manifeste se lit), et celles de l’app qu’il ne doit pas recevoir. elles comptent comme déclarées (la fenêtre d’installation les montre). Les familles qu’un plugin ne pose jamais ([les variables](plugins/capabilities#les-variables-env) : `PATH`, `HOME`, `GIT_*`, `NODE_*`, `*_PROXY`, `ESCOUADE_*`…) sont refusées, ici comme dans `accountVar` et `keyVar` : le manifeste ne passe pas, et l’agent ne démarre pas en disant pourquoi ;
 - `fs` : il lit et écrit les fichiers **par Escouade** (`fs/read_text_file`, `fs/write_text_file`), vrai par défaut. Mets `false` pour un agent qui les lit et écrit lui-même, comme Goose ou Cursor CLI, même quand Escouade le lui propose ;
-- `modes` : le mode ACP (`session/set_mode`) de chaque mode d’Escouade ; `readOnlyMode` : celui qui ne change rien, pour les discussions de l’onglet Docs ;
+- `modes` : le mode ACP (`session/set_mode`) de chaque mode d’Escouade ; `readOnlyMode` : celui qui ne change rien, quand Escouade lance un agent en lecture seule ;
 - `modelOption` : l’option de configuration du modèle (`session/set_config_option`), sinon `session/set_model` ;
 - `questionsInText` : l’agent n’a pas d’outil pour poser une question ; son premier message lui dit de finir son tour sur un bloc `<escouade_question>`, qu’Escouade montre comme une carte de question ;
 - `tools` : le nom d’Escouade (celui de Claude Code) de ses outils de genre `other` (`{ "shell": "Bash" }`), lus dans `_meta.<agent>.toolCall.toolName` ou dans leur titre avant « · » ; `subagentTools` : ceux qui lancent un sous-agent ;

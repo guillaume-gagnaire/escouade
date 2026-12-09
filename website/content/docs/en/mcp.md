@@ -149,7 +149,7 @@ Anyone can write a PR on a public repository: these two tools mark its titles, r
 
 ### Browsers
 
-Four tools, read-only, read the [browsers](browser) of “Browsers”: an agent sees those of its project, a discussion those it opened. The “Agents and browsers” switch in Settings › Agents, under “Agents can drive Escouade”, turns them all off.
+Four tools, read-only, read the [browsers](browser) of “Browsers”: an agent sees those of its project. The “Agents and browsers” switch in Settings › Agents, under “Agents can drive Escouade”, turns them all off.
 
 | Tool | Arguments | What it returns |
 |---|---|---|

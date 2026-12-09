@@ -73,4 +73,6 @@ Les résultats sont groupés par agent, le plus récemment actif en premier, ave
 
 `↑` et `↓` choisissent un résultat, `Entrée` ou un clic l’ouvre, `Échap` ferme la palette. L’agent s’ouvre sur sa conversation (l’éditeur, s’il était ouvert, laisse la place), défilée jusqu’au message, qui est mis en évidence pendant deux secondes ; si le message est ancien, les éléments qui le précèdent sont affichés d’abord. Un agent archivé s’ouvre en lecture. Si l’agent a été supprimé entre-temps, un message dit « Cet agent n’existe plus. »
 
+Elle cherche aussi dans la spec et les décisions du projet affiché, qui viennent en tête : voir [la spec et les décisions](docs-space#chercher-une-page-ou-une-decision-ctrl-k).
+
 La palette s’arrête à 200 résultats (« Les 200 premiers résultats : précise ta recherche. ») ou à 5 secondes de lecture (« … recherche arrêtée au bout de 5 s : précise ta recherche. ») : ajoute des mots pour la resserrer.

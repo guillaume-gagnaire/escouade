@@ -20,7 +20,7 @@ Mistral Vibe est le deuxième harness sorti du cœur (INT-10.6) : sa conversatio
 - **Un refus coupe le tour** (`session/cancel`) ; le mot de l'utilisateur part ensuite, jamais le texte d'Escouade d'un refus sans mot. « Pour cet agent » est `allow_always_permanent`, gardé dans le `VIBE_HOME` de l'agent.
 - **Un projet privé** : la clôture tient par le `denylist` écrit par le cœur et sur ses permissions (`fenceOnPermissions`), qui nomment un chemin clôturé et sont refusées d'office ; en Bypass, Vibe reste dans son agent `ask`.
 - **Un compte par sa clé** : `keyVar` `MISTRAL_API_KEY`, donnée à Vibe par le cœur, jamais au plugin.
-- Aucune discussion de l'onglet Docs ne part sur lui : son manifeste ne dit pas de mode qui ne change rien.
+- Aucun agent en lecture seule (l'Overseer) ne part sur lui : son manifeste ne dit pas de mode qui ne change rien.
 
 ## Le compte Mistral
 

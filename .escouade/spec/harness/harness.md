@@ -21,7 +21,6 @@ Un **harness** est le CLI qui fait tourner un agent : Claude Code, Codex, OpenCo
   - le « Harness par défaut » du projet, dans ses réglages et dans l'assistant de nouveau projet ;
   - « Nouvel agent ▾ » ;
   - le champ « Harness » d'un ticket ;
-  - le harness d'une nouvelle discussion (parmi ceux qui savent ne pas écrire) ;
   - « Modèle des textes rédigés », qui sert aussi aux relectures de PR.
 - Le harness déjà choisi (celui du projet, d'un ticket) qui n'est plus utilisable reste listé, avec la raison entre parenthèses : « Codex (plugin coupé) », « (aucun compte) », « (programme introuvable) ». Le menu se montre alors même s'il n'y a qu'un autre harness utilisable.
 - Réglages › Comptes et harness montre au contraire chaque harness trouvé, avec « Aucun compte » tant qu'il n'en a pas, même si son plugin est coupé : c'est là qu'on le configure. « Ajouter un compte » propose tous les harness trouvés.

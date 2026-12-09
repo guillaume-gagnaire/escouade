@@ -6,6 +6,8 @@ To write an entry: one or two short sentences, for a human reader. What they can
 
 ## [Unreleased]
 
+- Docs: the Docs tab is gone. The spec and decisions stay files of the repository’s `.escouade/`, kept up to date by the agents: find them with `Ctrl+K`, and read why a ticket changed things in “What changes”, when you approve it. On first launch, the spec of a docs branch or of the team server is copied once into the repository, overwriting and committing nothing.
+
 ## [2.3.0-beta.15] — 2026-12-09
 
 - Mobile app: the app takes on the style of the desktop app. What waits for you comes first, on amber, with its counts under the title; agents are sorted into three groups; a conversation reads like a log; the Kanban shows its columns as a board. A conversation and the Kanban take their project's colour.

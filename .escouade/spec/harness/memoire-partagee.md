@@ -24,7 +24,7 @@ Le carnet de travail des agents d'un projet : les façons de faire qui marchent 
 
 - Dans `.escouade/memory/` du dossier du projet (de son premier dépôt quand il en a plusieurs), jamais dans le worktree d'un agent : la même pour tous, quelle que soit leur branche.
 - Un fichier Markdown par souvenir, `<nom>.md`, avec un en-tête (`name`, `description`, `type`), et un index court, `MEMORY.md`, qu'Escouade réécrit à chaque changement, comme Claude Code tient sa propre mémoire.
-- **Escouade ne la commite jamais**, ni à la validation d'un ticket ni par « Partager » (voir *Docs du projet*) : l'utilisateur la commite quand il veut la partager avec l'équipe, qui la reçoit à son pull. Elle ne bloque ni un merge ni une validation.
+- **Escouade ne la commite jamais**, ni à la validation d'un ticket ni d'aucun autre geste : l'utilisateur la commite quand il veut la partager avec l'équipe, qui la reçoit à son pull. Elle ne bloque ni un merge ni une validation.
 - Jamais lue ni écrite à travers un lien symbolique, ni hors du dossier du projet : un dépôt cloné qui en contiendrait un est refusé.
 - **Un projet d'équipe dont les docs sont sur le serveur d'équipe** y a aussi sa mémoire, chiffrée, chaque souvenir avec sa provenance signée, ceux des agents proposés puis validés par un humain : voir « La mémoire d'équipe ». Le reste de cette page vaut pour elle, sauf ce que cette page-là change.
 

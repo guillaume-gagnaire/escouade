@@ -95,7 +95,7 @@ Each entry of `contributes.harnesses` with an `acp` object is a described harnes
 
 - `args`: its arguments (`["acp"]`); `env` and `removeEnv`: variables of its own (never a secret: a manifest is read by all), and those of the app it must not get. they count as declared (the install window shows them). The families a plugin never sets ([the variables](plugins/capabilities#the-variables-env): `PATH`, `HOME`, `GIT_*`, `NODE_*`, `*_PROXY`, `ESCOUADE_*`…) are refused, here as in `accountVar` and `keyVar`: the manifest does not pass, and the agent doesn’t start, saying why;
 - `fs`: it reads and writes files **through Escouade** (`fs/read_text_file`, `fs/write_text_file`), true by default. Set `false` for an agent that reads and writes them itself, as Goose and Cursor CLI do, even when Escouade offers it;
-- `modes`: the ACP mode (`session/set_mode`) of each mode of Escouade; `readOnlyMode`: the one that changes nothing, for the discussions of the Docs tab;
+- `modes`: the ACP mode (`session/set_mode`) of each mode of Escouade; `readOnlyMode`: the one that changes nothing, when Escouade starts an agent read-only;
 - `modelOption`: the configuration option of the model (`session/set_config_option`), else `session/set_model`;
 - `questionsInText`: the agent has no tool to ask a question; its first message tells it to end its turn on a block `<escouade_question>`, which Escouade shows as a question’s card;
 - `tools`: Escouade’s name (Claude Code’s) of its tools of the kind `other` (`{ "shell": "Bash" }`), read from `_meta.<agent>.toolCall.toolName` or from their title before “·”; `subagentTools`: those that start a subagent;

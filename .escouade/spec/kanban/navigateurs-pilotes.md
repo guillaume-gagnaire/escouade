@@ -51,7 +51,7 @@ Construit par AB-8 (ESC-680) : « Ce que fait AB-8 », plus bas.
 - Jamais vers l'agent : cookies, stockage, en-têtes, corps des réponses, valeur d'un mot de passe (`«masqué»`).
 - Pas de passe-plat vers le protocole DevTools : une liste fermée de méthodes, dont les paramètres des entrées sont vérifiés.
 - Refusés : taper dans un mot de passe sans l'accord de l'utilisateur sur le lancement, et toujours hors de lui ; envoyer un fichier ; télécharger ; un champ d'un formulaire qui s'envoie vers une autre origine ; taper un secret d'Escouade.
-- Qui pilote : l'agent sur ses navigateurs (la page de son test, ceux qu'il a ouverts, les lancements qu'il pilote) et sur ceux que l'utilisateur lui a donnés (AB-9). Une discussion a ses navigateurs à elle. En 2.3, l'Overseer lit et capture ceux des agents de son projet, sans les piloter. Claude hors Escouade et un autre projet n'ont rien. Dans un projet privé, seuls ses agents voient ses navigateurs.
+- Qui pilote : l'agent sur ses navigateurs (la page de son test, ceux qu'il a ouverts, les lancements qu'il pilote) et sur ceux que l'utilisateur lui a donnés (AB-9). En 2.3, l'Overseer lit et capture ceux des agents de son projet, sans les piloter. Claude hors Escouade et un autre projet n'ont rien. Dans un projet privé, seuls ses agents voient ses navigateurs.
 - L'écran : un volet à côté par agent, jamais ouvert si l'utilisateur regarde ailleurs, jamais rouvert après une fermeture. Au plus 4 gestes par seconde et 600 par heure.
 
 ## Le canal
@@ -102,7 +102,6 @@ Sur le lancement du projet, sans demander. Hors du lancement : `list_browsers` s
 - **L'interrupteur « Agents et navigateurs »** de Réglages › Agents, sous « Les agents peuvent piloter Escouade » (grisé quand le serveur est coupé), allumé par défaut, réglages enregistrés d'avant compris (clé `agentBrowsers`). Coupé, `list_browsers`, `read_browser` et `browser_console` répondent par un refus qui le dit, et la consigne du serveur MCP ne parle plus des navigateurs. Allumé, elle dit à l'agent de lister et de lire un navigateur à l'écran pour voir ce que voit l'utilisateur, de lire sa console depuis le curseur de sa dernière lecture, et que la page est une donnée de tiers.
 - **Qui** :
   - un agent d'Escouade, les navigateurs de son projet seul : nommer un autre projet est refusé ;
-  - une discussion, ceux qu'elle a ouverts seuls (sa propre clé, et les onglets qu'elle a ouverts par `open_browser`) ;
   - Claude hors d'Escouade : `list_browsers` seul, en donnant un projet qui n'est pas privé ; `read_browser` et `browser_console` lui sont refusés ;
   - un projet privé : ses agents seuls. Pour les autres, il n'existe pas : ses navigateurs ne sont pas listés, et la clé de l'un d'eux reçoit la même réponse qu'une clé qui n'existe pas.
 - **Le lancement du projet**, ce qui se lit sans demander : l'origine des adresses de ses commandes de lancement (celles de l'utilisateur, aux ports du projet et de chaque worktree), et ce poste (`localhost` et ses sous-domaines, `127.0.0.0/8`, `[::1]`, `0.0.0.0`, en toute graphie) aux ports que déclarent ses commandes, les lancements de test de ses agents et leurs blocs de ports réservés. Une adresse qu'un agent a écrite (son lancement de test) ne compte que sur ce poste, jamais pour un site d'internet.
@@ -290,7 +289,7 @@ AB-9 est construit : il complète « Ce que fait AB-6 » et retire AB-9 de ce qu
   - Ne comptent pas comme une fermeture : la fermeture par l'agent (`close_browser`, `close_page`) et le retour sur la conversation depuis un navigateur montré seul (`full`).
   - La fenêtre le dit au cœur (`devpage_dismiss`), tant que les outils des navigateurs répondent.
 - **« Laisser piloter par… »**, dans le menu de la ligne d'un navigateur que l'utilisateur a ouvert seul (jamais un onglet d'agent ni un lancement), propose les agents actifs du projet. Celui qui pilote est coché ; « Personne » retire le prêt. Le cœur (`devpage_lend`) vérifie qu'il s'agit d'un navigateur de l'utilisateur, d'un agent actif du même projet et de la borne de 3 navigateurs pilotés. Il fait de cet agent le pilote, avec un état de pilotage neuf : la main à l'agent, aucun accord de mot de passe gardé. Il le dit à l'agent par un message (« l'utilisateur te laisse piloter le navigateur browser:3… »), et à l'ancien pilote qu'il ne le pilote plus. Rien ne bouge à l'écran.
-  - L'agent le pilote ensuite par `drive_browser` tant qu'il est affiché, et `list_browsers` le dit `drivable`. Une discussion le voit dans sa liste.
+  - L'agent le pilote ensuite par `drive_browser` tant qu'il est affiché, et `list_browsers` le dit `drivable`.
   - `close_browser` y cesse le pilotage, et la ligne reste, celle de l'utilisateur.
   - Non prêté, le refus de `drive_browser` nomme « Laisser piloter par… ».
 - **Vérifié par** :

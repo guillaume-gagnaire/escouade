@@ -6,6 +6,8 @@ Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. 
 
 ## [Non publié]
 
+- Docs : l’onglet Docs disparaît. La spec et les décisions restent des fichiers de `.escouade/` du dépôt, que les agents tiennent à jour : tu les trouves par `Ctrl+K`, et le pourquoi d’un ticket se lit dans « Ce qui change », au moment de le valider. Au premier lancement, la spec d’une branche des docs ou du serveur d’équipe est recopiée une fois dans le dépôt, sans rien écraser ni commiter.
+
 ## [2.3.0-beta.15] — 2026-12-09
 
 - App mobile : l'app prend le style de l'app de bureau. Ce qui t'attend passe devant, sur fond ambre, avec ses compteurs sous le titre ; les agents se rangent en trois groupes ; la conversation se lit comme un journal ; le Kanban montre ses colonnes en tableau. Une conversation et le Kanban prennent la couleur de leur projet.

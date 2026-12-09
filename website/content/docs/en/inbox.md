@@ -81,13 +81,11 @@ The box also shows what already waits for you elsewhere, without copying it: set
 | Line | Group | What you do in the box |
 |---|---|---|
 | Permission, question, plan of a stopped agent | Your agents have stopped | Allow (or always allow, when its card offers it), deny with a word, pick a question’s answer, approve a plan |
-| Ticket to approve | Today | Approve it, as on its card on the board, or send it back to the agent with what to change |
+| Ticket to approve | Today | Read “What changes” (why, and the pages of the spec it touches, see [the spec and decisions](docs-space#why-something-changed-what-changes)), then approve it, as on its card on the board, or send it back to the agent with what to change |
 | Blocked ticket | Today | A conflict: the agent resolves, or cancel; a ticket under way: resume |
-| Proposed decision | Earlier | Accept it |
-| Docs to share | Earlier | Share them |
 | Review | Today | Open the pull request on its host |
 
-The top bar leads to their place (the agent, the board, Docs). All of them can be put off for later, but those of a stopped agent, which waits for your answer.
+The top bar leads to their place (the agent, the board). All of them can be put off for later, but those of a stopped agent, which waits for your answer.
 
 ## Being told
 

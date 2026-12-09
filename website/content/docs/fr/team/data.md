@@ -19,11 +19,10 @@ Le serveur d’équipe est installé par ton équipe, sur une machine qu’elle 
 | La liste des projets | pour chaque projet : son nom, sa couleur, son logo, ses dépôts (leurs adresses), sa branche par défaut, qui y a accès | le dossier du projet, ses worktrees, ses réglages sur ce poste | là |
 | Les tickets d’un Kanban partagé avec l’équipe | clé, titre, description, critères et leur état, colonne, place, boucles, avancement, assignation, le nom de chaque appareil | images et fichiers joints, compte, modèle, harness, agent, branche, coût ; les tickets « Ne pas partager » | là |
 | La prise d’un ticket | quel appareil le tient, jusqu’à quand, son jeton, le compteur des clés : en clair, sans dire quel ticket c’est | | là |
-| La spec, les décisions, les documents | les pages, les décisions, les fichiers déposés | le texte extrait, l’index, les vecteurs | là, au choix de l’équipe |
-| La mémoire partagée | les souvenirs et leur provenance signée ; ceux d’un agent proposés jusqu’à ce qu’un humain les garde | l’index et les vecteurs | là, avec les docs |
+| La mémoire partagée | les souvenirs et leur provenance signée ; ceux d’un agent proposés jusqu’à ce qu’un humain les garde | l’index et les vecteurs | là, au choix de l’équipe |
 | Les coûts | des totaux par jour, une fois par heure : par projet, harness et modèle, les tokens, le coût estimé, le plus haut quota du jour, et le total de chaque ticket par sa clé ; chiffrés pour les seuls administrateurs ; ton nom seulement si l’équipe a choisi « par membre » | le détail de chaque tour, les prompts, les réponses, les fichiers, le titre des tickets | là |
 
-La spec, les décisions, les documents et la mémoire partent sur le serveur par un geste : « Sur le serveur d’équipe » dans les réglages du projet, ou « Verser à l’équipe » sur le Kanban. L’équipe peut aussi les garder dans le dépôt, comme avant. Les tickets d’un projet ne partent que si son Kanban est partagé avec l’équipe.
+La mémoire partagée part sur le serveur par un geste : « Sur le serveur d’équipe » dans les réglages du projet, ou « Verser à l’équipe » sur le Kanban. L’équipe peut aussi la garder dans le dépôt, comme avant. La spec et les décisions ne vont plus sur le serveur : elles restent dans le dépôt, avec le code (voir [la spec et les décisions](docs-space)). Les tickets d’un projet ne partent que si son Kanban est partagé avec l’équipe.
 
 ## La mémoire de l’équipe
 

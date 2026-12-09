@@ -150,7 +150,7 @@ Refusés à Claude hors Escouade (notés « refusé ») :
 
 #### Docs
 
-Douze outils pour la spec, les décisions et les documents d'un projet (voir *Docs du projet* et *Documents*) : en lecture seule `get_spec_tree`, `read_spec_page`, `search_spec`, `list_decisions`, `read_decision`, `list_documents`, `read_document`, `search_documents` ; en écriture `write_spec_page`, `propose_decision`, `replace_decision`, `add_document`. Ils écrivent dans la branche des docs du projet sans rien commiter. Aucun n'accepte une décision : seul un humain le fait, dans la fenêtre.
+Quatre outils pour la spec d'un projet (voir *Spécification*) : en lecture seule `get_spec_tree`, `read_spec_page`, `search_spec` ; en écriture `write_spec_page`. Ils lisent et écrivent `.escouade/spec/` du dossier où travaille l'appelant, sans rien commiter, quel que soit l'ancien réglage Docs. Les outils des décisions, des documents et du partage des docs sont retirés : un appel reçoit une erreur qui dit quoi faire à la place (voir *Docs du projet*).
 
 #### Sous-agents et tâches de fond d'un agent
 
@@ -315,7 +315,7 @@ Ce qui suit l'emporte sur « Une connexion a 10 s pour envoyer sa requête » pl
 
 ### Les docs d'un projet d'équipe (TS-9)
 
-Sur un projet dont les docs sont sur le serveur d'équipe, les outils des docs (`get_spec_tree`, `read_spec_page`, `search_spec`, `list_decisions`, `read_decision`, `search_documents`, `read_document`) lisent la copie du poste, et marquent ce qu'un collègue a écrit comme une donnée de tiers : une ligne qui le dit, puis la réponse entre `<third_party_data>` et `</third_party_data>`, `<` échappé. Ce que ce poste a écrit vient tel quel. Voir *Les docs d'un projet d'équipe*.
+Les outils de la spec lisent toujours le dépôt, projet d'équipe compris : la spec ne va plus sur le serveur d'équipe (voir *Les docs d'un projet d'équipe*).
 
 ### La mémoire d'un projet d'équipe (TS-10)
 
@@ -348,7 +348,7 @@ Les instructions que le serveur donne à chaque harness disent, en plus de ce qu
 
 ## Les outils d'une fonctionnalité coupée (ESC-550)
 
-Les outils du Kanban, de l'Espace Docs, des Workflows, des Tâches programmées et de l'Overseer appartiennent à leur fonctionnalité (la liste exacte est dans *Fonctionnalités*). Coupée, ils sont **absents** de `tools/list`, qui n'est jamais gardée par le client (TTL 0). Ils sont **refusés avant de tourner** s'ils sont appelés quand même : « La fonctionnalité « Kanban » est coupée (Réglages › Fonctionnalités) : ce qu’elle fait n’est pas disponible. L’utilisateur peut la rallumer, ses données sont gardées. », ou « … coupée par la stratégie de ce poste … » quand elle est imposée. L'appel compte comme refusé dans l'activité. Les outils de l'essentiel (projets, agents, boîte « À toi », mémoire partagée, pull requests, quotas) ne sont d'aucune fonctionnalité.
+Les outils du Kanban, des Workflows, des Tâches programmées et de l'Overseer appartiennent à leur fonctionnalité (la liste exacte est dans *Fonctionnalités*). Coupée, ils sont **absents** de `tools/list`, qui n'est jamais gardée par le client (TTL 0). Ils sont **refusés avant de tourner** s'ils sont appelés quand même : « La fonctionnalité « Kanban » est coupée (Réglages › Fonctionnalités) : ce qu’elle fait n’est pas disponible. L’utilisateur peut la rallumer, ses données sont gardées. », ou « … coupée par la stratégie de ce poste … » quand elle est imposée. L'appel compte comme refusé dans l'activité. Les outils de l'essentiel (projets, agents, boîte « À toi », mémoire partagée, spec, pull requests, quotas) ne sont d'aucune fonctionnalité.
 
 ## « En parallèle » dans `get_board` et `set_board` (ESC-620)
 

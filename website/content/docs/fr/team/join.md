@@ -3,7 +3,7 @@
 Entrer dans une équipe par le lien qu’on t’a envoyé, partager un projet ou le proposer, inviter, retrouver l’équipe dans sa fenêtre, ajouter tes appareils et répondre aux réglages qu’elle te demande d’accepter.
 
 > [!NOTE]
-> Le serveur d’équipe est un aperçu de la 2.3. Aujourd’hui, une équipe partage ses membres, sa liste de projets, ses réglages et le Kanban de ses projets. La spec, les décisions, les documents et la mémoire partagée y vont aussi, par un geste.
+> Le serveur d’équipe est un aperçu de la 2.3. Aujourd’hui, une équipe partage ses membres, sa liste de projets, ses réglages et le Kanban de ses projets. La mémoire partagée y va aussi, par un geste ; la spec reste dans le dépôt, avec le code.
 
 ## Une équipe, en deux mots
 
@@ -31,7 +31,7 @@ Si l’app dit « Cette invitation a déjà servi : demande un nouveau lien à 
 Le bouton **« Partager »**, dans la barre de titre, vaut pour le projet ouvert. Il ouvre une bulle :
 
 - **« Rien que toi · pour l’instant »** et l’équipe (un choix si cet appareil est dans plusieurs) ;
-- **ce qui part** chez l’équipe (les tickets, la spec, les décisions, les documents et la mémoire, chiffrés sur ce poste) et **ce qui reste ici** (le code, qui reste dans Git, les conversations, les comptes, les pièces jointes) ;
+- **ce qui part** chez l’équipe (les tickets et la mémoire partagée, chiffrés sur ce poste) et **ce qui reste ici** (le code et la spec, qui restent dans Git, les conversations, les comptes, les pièces jointes) ;
 - **« Partager avec Acme »**, pour un administrateur. Un membre propose (voir [Proposer un projet](#proposer-un-projet)).
 
 « Voir le détail » montre les quatre étapes :
@@ -39,7 +39,7 @@ Le bouton **« Partager »**, dans la barre de titre, vaut pour le projet ouve
 1. **Ajouter à la liste de l’équipe Acme**, à l’adresse du dépôt lue de son `origin`. Avec plusieurs remotes, tu choisis.
 2. **Rattacher le projet** : la clé `team` s’ajoute à `.escouade.yml`. Tu la commites.
 3. **Inscrire le Kanban** : les autres membres le verront.
-4. **Verser** ce qui est coché : les tickets (ceux de `.escouade/tickets/` et ceux de ce poste) et les docs. Décoche ce qui doit rester.
+4. **Verser** ce qui est coché : les tickets (ceux de `.escouade/tickets/` et ceux de ce poste) et la mémoire partagée. Décoche ce qui doit rester.
 
 Le détail dit aussi qui y a accès (toute l’équipe). Rien ne part avant « Partager ».
 
@@ -50,7 +50,7 @@ Le détail dit aussi qui y a accès (toute l’équipe). Rien ne part avant « 
 - **`.escouade.yml` modifié** : « Voir le diff », puis « Commiter… » ouvre le commit de l’app ;
 - **`.escouade/tickets/` figé** : Escouade n’y écrit plus ; « Copier git rm -r -- .escouade/tickets » donne la commande, à lancer quand tu veux.
 
-Ce qui bloque est dit avec sa raison : un projet privé ne quitte pas ce poste ; un projet sans remote `https://` ou ssh, l’équipe ne saurait pas le cloner ; un projet d’une autre équipe. Si l’équipe garde ses docs dans le dépôt, elles ne partent pas, le reste oui.
+Ce qui bloque est dit avec sa raison : un projet privé ne quitte pas ce poste ; un projet sans remote `https://` ou ssh, l’équipe ne saurait pas le cloner ; un projet d’une autre équipe. Si l’équipe garde sa mémoire dans le dépôt, elle ne part pas, le reste oui.
 
 ## Proposer un projet
 
@@ -144,8 +144,8 @@ L’onglet Projets de la fenêtre de l’équipe montre sa liste de projets, chi
 - **Sans identifiant à copier.** L’entrée d’un projet dans la liste porte son Kanban d’équipe, chiffré comme le reste. Rattacher le projet, ou le cloner depuis la liste, rejoint ce Kanban : tu vois ses tickets aussitôt. Sous chaque projet, l’écran dit « Kanban de l’équipe rejoint », « Kanban de l’équipe inscrit » ou « Pas encore de Kanban de l’équipe ».
 - **Qui l’inscrit.** « Partager » l’inscrit, avec le reste. Pour un projet ajouté à la liste à la main, un administrateur l’inscrit en partageant son Kanban ; un membre le propose, et l’administrateur voit dans Projets « Un membre propose son Kanban pour ce projet » et « Inscrire le Kanban ». Un projet hors de la liste se rejoint toujours par l’identifiant de son Kanban.
 - **Rattacher écrit la clé `team`** du `.escouade.yml` du dépôt (l’adresse du serveur, l’id de l’équipe et du projet, le nom de l’équipe ; rien de secret). Commite-la : qui ouvrira le dépôt verra que le projet est de l’équipe. Escouade ne commite rien.
-- **« Verser à l’équipe »**, sur le Kanban, fait seule la dernière étape de « Partager » : elle met dans le Kanban de l’équipe les tickets d’avant : ceux des fichiers `.escouade/tickets/` ([Partager le Kanban](shared-board)) et ceux de ce poste que tu coches (« Tout cocher » est là). Un aperçu dit d’abord quels tickets partent, ce qui part (clé, titre, description, critères, colonne…) et ce qui reste sur ton poste (images, fichiers joints, compte, modèle, harness) ; la spec, les décisions, les documents et la mémoire partagée partent avec, cochés. Rien ne part avant « Verser ».
-  - Tant que l’équipe n’a pas encore ses docs sur le serveur, l’aperçu nomme aussi la spec, les décisions et les documents de `.escouade/` : « Verser aussi la spec, les décisions et les documents » les envoie avec les tickets. Rattacher le projet ou rejoindre son Kanban ne les envoie jamais à ta place. S’ils ne partent pas (déjà sur le serveur, gardés dans le dépôt par l’équipe, projet privé), l’aperçu dit pourquoi.
+- **« Verser à l’équipe »**, sur le Kanban, fait seule la dernière étape de « Partager » : elle met dans le Kanban de l’équipe les tickets d’avant : ceux des fichiers `.escouade/tickets/` ([Partager le Kanban](shared-board)) et ceux de ce poste que tu coches (« Tout cocher » est là). Un aperçu dit d’abord quels tickets partent, ce qui part (clé, titre, description, critères, colonne…) et ce qui reste sur ton poste (images, fichiers joints, compte, modèle, harness) ; la mémoire partagée part avec, cochée. Rien ne part avant « Verser ».
+  - Tant que l’équipe n’a pas encore la mémoire partagée sur le serveur, l’aperçu nomme aussi les souvenirs de `.escouade/memory/` : « Verser aussi la mémoire partagée » les envoie avec les tickets, sans les retirer du dépôt. Rattacher le projet ou rejoindre son Kanban ne les envoie jamais à ta place. S’ils ne partent pas (déjà sur le serveur, gardés dans le dépôt par l’équipe, projet privé), l’aperçu dit pourquoi. La spec et les décisions restent dans le dépôt.
   - Les tickets des fichiers gardent leur id : versés deux fois, ou par deux collègues en même temps, ils ne sont jamais en double.
   - Un ticket versé prend une clé de l’équipe (`ACM-4`) ; un ticket importé de Jira, GitHub… garde la sienne. Sa carte dit « Ancienne clé : DEM-12 », et il se trouve encore par elle.
   - Les fichiers sont alors figés : Escouade ne les écrit plus, et l’écran te propose de les retirer du dépôt (`git rm -r .escouade/tickets`), sans rien supprimer ni commiter.

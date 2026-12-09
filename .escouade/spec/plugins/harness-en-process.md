@@ -17,7 +17,7 @@ Le harness d'un plugin (`contributes.harnesses`) est servi par le process du plu
 - **Ce que le cœur vérifie avant de lancer**, quel que soit le plugin, sinon l'agent ne démarre pas et la raison est dite :
   - le jeton du serveur d'Escouade n'est jamais dans les arguments (« … met le jeton d'Escouade dans les arguments de son harness… ») ;
   - pour un projet privé, la clôture est appliquée et chaque chemin refusé figure dans le lancement (« … n'applique pas la clôture des projets privés… ») ;
-  - une discussion de l'onglet Docs est tenue en lecture seule (« … ne tient pas son harness en lecture seule : la discussion ne démarre pas. ») ;
+  - un agent en lecture seule (l'Overseer) est tenu en lecture seule (« … ne tient pas son harness en lecture seule : la discussion ne démarre pas. », un message d'avant le retrait des discussions) ;
   - les fichiers ne sont écrits que dans le dossier de l'agent.
 - **L'état de l'agent.** Le plugin traduit ce que dit le harness en éléments (texte, raisonnement, outil, demande, question, fin de tour, note), et le cœur les applique à la conversation. Ce que le plugin écrit au harness passe par le cœur.
 - **Le terminal.** Les octets du PTY et les frappes ne passent jamais par le plugin : il décrit le lancement de la vue et lit ses hooks, et il met la réponse du cœur dans la forme de son harness.

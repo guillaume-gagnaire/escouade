@@ -36,19 +36,18 @@ The “Project parts” page turns on or off, for this project alone, each of th
 
 | Part | Off, for this project |
 |---|---|
-| “Docs” | The Docs tab (specification, decisions, documents, discussions) and “Docs branch” disappear; the Docs tools are refused; its agents are no longer told of the spec nor the documents; the comparison to the code, “Plan tickets” and the discussions no longer start. |
 | “Shared memory” | The “Shared memory” section of the Team page disappears; `search_memory`, `read_memory`, `write_memory` and `forget_memory` are refused for this project; its agents are no longer told of the memory. The memories stay in `.escouade/memory/`. |
-| “Kanban” | The project has agents alone: the Kanban tab, the “Kanban” and “Imported tickets” pages, the scheduled tasks and the tickets’ tools disappear; none of its tickets starts, by the autopilot or by hand; its workflows are no longer followed; a brainstorm no longer proposes tickets. |
+| “Kanban” | The project has agents alone: the Kanban tab, the “Kanban” and “Imported tickets” pages, the scheduled tasks and the tickets’ tools disappear; none of its tickets starts, by the autopilot or by hand; its workflows are no longer followed. |
 | “Launch and browsers” | The “Launch” section, the “Launch” page, “Test” and “Prepare launch”, the launches’ pages and their probes disappear; its agents’ test launches stop; its tickets’ agents are no longer asked for their launch recipe. |
 
 Each row says what the part does, what turning it off changes, and who decides:
 
 - **This device**: your choice, kept on this machine, never in a file (“Chosen on this device”). “Back to the default” forgets it.
-- **The repository**: the project’s `.escouade.yml` may propose a default per part (`parts.docs`, `parts.memory`, `parts.kanban`, `parts.launch`, see [.escouade.yml](escouade-yml#parts)). It holds only while this device chose nothing, and the row says so: “Proposed by the repository (.escouade.yml): your choice here goes first.” Your choice holds even when the file changes later.
+- **The repository**: the project’s `.escouade.yml` may propose a default per part (`parts.memory`, `parts.kanban`, `parts.launch`, see [.escouade.yml](escouade-yml#parts)). It holds only while this device chose nothing, and the row says so: “Proposed by the repository (.escouade.yml): your choice here goes first.” Your choice holds even when the file changes later.
 - **Nobody**: everything is on, as before.
 - **The team**, for a team’s project: what it imposes (`enforced`) goes before your choice and greys the switch (“Imposed by the team Acme”); what it recommends (`defaults`) comes after the repository.
 
-A part turned off in [Settings › Features](settings-application) (the Kanban, the Docs space) is off in every project: its row is greyed and says so.
+A part turned off in [Settings › Features](settings-application) (the Kanban) is off in every project: its row is greyed and says so.
 
 > [!NOTE]
 > Turning a part on starts nothing by itself: its background work follows its own settings (the autopilot, the trust given to the commands of `.escouade.yml`…). A cloned repository therefore cannot, through this default, run anything more than what you already allowed, nor lift a protection: it can only propose to turn something off.
@@ -271,7 +270,7 @@ Closing is refused while an approval of one of the project’s tickets is runnin
 | “Fetch automatically (git fetch)” | In the background, Escouade fetches every repository that has a remote, one at a time, never asking for credentials: the commits to pull show up by themselves. Each project may say its own. | On |
 | “Interval” | Between two fetches of a repository. A free value in minutes, 1 min to 24 h, or an offered one (2, 5, 15, 30 min, 1 h). Out of its bounds, it is brought back to the nearest, and the window says so. | 5 min |
 | “Time limit” | Past it, the background fetch is given up, and tried again at the next interval. In seconds, 30 s to 30 min. A “Fetch” by hand keeps its 3 min. | 5 min |
-| “Search by meaning” | Downloads the vectors’ model, one for every project of this machine: the [shared memory](shared-memory) and the [docs](docs-space) are then searched by meaning besides the words. Its progress shows, **Cancel** keeps what came (**Resume** goes on), **Delete** removes it. Nothing leaves the machine. | Not downloaded |
+| “Search by meaning” | Downloads the vectors’ model, one for every project of this machine: the [shared memory](shared-memory) is then searched by meaning besides the words. Its progress shows, **Cancel** keeps what came (**Resume** goes on), **Delete** removes it. Nothing leaves the machine. | Not downloaded |
 
 ## New projects
 

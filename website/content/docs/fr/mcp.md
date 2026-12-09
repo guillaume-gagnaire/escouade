@@ -149,7 +149,7 @@ Une PR est écrite par n’importe qui sur un dépôt public : ces deux outils m
 
 ### Les navigateurs
 
-Quatre outils, en lecture seule, lisent les [navigateurs](browser) de « Navigateurs » : un agent voit ceux de son projet, une discussion ceux qu’elle a ouverts. L’interrupteur « Agents et navigateurs » de Réglages › Agents, sous « Les agents peuvent piloter Escouade », les coupe tous.
+Quatre outils, en lecture seule, lisent les [navigateurs](browser) de « Navigateurs » : un agent voit ceux de son projet. L’interrupteur « Agents et navigateurs » de Réglages › Agents, sous « Les agents peuvent piloter Escouade », les coupe tous.
 
 | Outil | Arguments | Ce qu’il rend |
 |---|---|---|

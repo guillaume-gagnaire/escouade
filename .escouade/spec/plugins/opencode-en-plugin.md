@@ -19,7 +19,7 @@ OpenCode est le premier harness sorti du cœur qui n'est pas un flux de lignes :
 - Il est le client du serveur : il ouvre, reprend ou copie la session d'un agent, donne au dossier de l'agent le serveur MCP d'Escouade avec le jeton de cet agent, pose les règles de son mode, envoie ses messages, répond à ses permissions et ses questions.
 - Il garde pour lui un message envoyé pendant un tour jusqu'à la fin de ce tour (OpenCode perdrait la demande du premier).
 - Lui seul lit le flux d'événements du serveur : il le traduit en éléments de la conversation et les envoie au cœur à mesure.
-- **La clôture d'un projet privé et la lecture seule d'une discussion** sont des règles de la session de l'agent, posées par le plugin : OpenCode n'a pas de bac à sable, seules ces règles protègent. Seul un plugin livré avec l'app est cru sur ce point.
+- **La clôture d'un projet privé et la lecture seule de l'Overseer** sont des règles de la session de l'agent, posées par le plugin : OpenCode n'a pas de bac à sable, seules ces règles protègent. Seul un plugin livré avec l'app est cru sur ce point.
 
 ## Comment le module joint le serveur (ESC-349)
 

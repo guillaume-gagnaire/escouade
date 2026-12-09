@@ -22,7 +22,7 @@ Escouade pilote Claude Code dans un chat natif : chaque agent est un process `cl
 - Le process reçoit le `claude` et le `CLAUDE_CONFIG_DIR` du compte de l'agent, et reprend sa session dans ce dossier. Le compte Principal ne reçoit jamais `CLAUDE_CONFIG_DIR` (voir *Comptes*).
 - Le serveur MCP d'Escouade lui est donné par `--mcp-config` tant que « Les agents peuvent piloter Escouade » est activé ; sinon l'agent en est tenu à l'écart (voir *Serveur MCP*).
 - Tant que « Les agents tiennent une liste de tâches » est actif (par défaut), il reçoit `CLAUDE_CODE_ENABLE_TODO_TOOLS=1` : les outils de liste de tâches de Claude Code, d'où se lit l'avancée de l'agent (voir *Avancée d'un plan*).
-- Il reçoit toujours `CLAUDE_CODE_ARTIFACT=1`, discussion comprise : ses artefacts, comme dans un terminal. En stream-json, Claude Code se tient pour une session de l'Agent SDK (`CLAUDE_CODE_ENTRYPOINT=sdk-cli`) et coupe ses artefacts sans cette variable : ni outil `Artifact`, ni skill `artifact-design` (« Unknown skill: artifact-design »). Ce qui les coupe pour l'utilisateur les coupe toujours : `CLAUDE_CODE_DISABLE_ARTIFACT`, ses réglages de Claude Code, son organisation. Supprimer un artefact demande son accord, sur une carte de permission. La vue Claude Code, interactive, les a d'elle-même.
+- Il reçoit toujours `CLAUDE_CODE_ARTIFACT=1`, l'Overseer compris : ses artefacts, comme dans un terminal. En stream-json, Claude Code se tient pour une session de l'Agent SDK (`CLAUDE_CODE_ENTRYPOINT=sdk-cli`) et coupe ses artefacts sans cette variable : ni outil `Artifact`, ni skill `artifact-design` (« Unknown skill: artifact-design »). Ce qui les coupe pour l'utilisateur les coupe toujours : `CLAUDE_CODE_DISABLE_ARTIFACT`, ses réglages de Claude Code, son organisation. Supprimer un artefact demande son accord, sur une carte de permission. La vue Claude Code, interactive, les a d'elle-même.
 - Il lit sans demander le dossier de ses fichiers joints : `--add-dir=<données>/attachments/<agent>` à chaque lancement, en chat comme en vue Claude Code. L'agent d'un ticket qui a des fichiers reçoit en plus `--add-dir=<dossier du ticket>/files`. Sans fichier, pas d'argument, et le dossier n'est pas créé (voir *Conversation*, « Fichiers joints »).
 - Ce qu'Escouade dit aux agents et fait écrire à Claude suit « Langue des textes rédigés par Claude » (voir *Langues*).
 - Il ne reçoit jamais les fonctionnalités expérimentales du réglage du plugin (voir *Fonctionnalités expérimentales*).
@@ -70,7 +70,7 @@ Le plugin Claude Code (`dev.escouade.claude-code`, 2.2.8) a un groupe de réglag
 - le compte passe par une passerelle ou un fournisseur cloud : `ANTHROPIC_BASE_URL`, `ANTHROPIC_AUTH_TOKEN`, `CLAUDE_CODE_USE_BEDROCK`, `_VERTEX`, `_FOUNDRY`, `_MANTLE`, `_ANTHROPIC_AWS`, `_ANTHROPIC_GOOGLE_CLOUD`, dans les variables du compte, celles d'Escouade ou le `env` du `settings.json` du compte, ou un `apiKeyHelper` (« le compte passe par <nom> (une passerelle ou un fournisseur cloud), et le Code Mode ne marche qu'avec l'API d'Anthropic ») : son nom seul est dit, jamais sa valeur ;
 - la version lue de Claude Code est trop ancienne (« Claude Code 2.1.301 est trop ancien (il faut la 2.1.323 au moins) : mets-le à jour ») ; une version inconnue laisse Claude Code juger ;
 - le modèle ne le prend pas (« le modèle claude-opus-4-8 ne le prend pas (Opus 5.5, Sonnet 5.5, Haiku 5.5 ou Fable 5.2) ») : un alias (`opus`, `sonnet`…) suit le plus récent de sa famille, un nom inconnu est laissé à Claude Code ;
-- l'agent est une discussion.
+- l'agent est tenu en lecture seule (l'Overseer).
 
 Les Agent Teams ne sont pas passées avec une version plus ancienne que la 2.1.32, et c'est dit de même.
 
@@ -86,7 +86,7 @@ Les Agent Teams ne sont pas passées avec une version plus ancienne que la 2.1.3
 
 - Les hooks de la vue Claude Code reçoivent l'appel `REPL` avec son code (`tool_input.code`, et `description`), puis chaque appel qu'il fait. La notification d'une permission demandée dit « Autoriser Bash : mkdir e-made ? » pour un appel du code, et « Lancer du code : <description> ? » pour le code lui-même, quand une règle `ask` le demande. Le serveur des hooks répond toujours `{}` aussitôt : il ne décide rien et ne fait jamais échouer un appel du code.
 - La clôture d'un projet privé, faite de règles `deny` (`Read(…)`, `Edit(…)`), tient pour le code : `file(…).text()` et un `cat` d'un chemin clôturé sont refusés, mode bypass compris.
-- Ce qu'Escouade refuse à une discussion et l'outil `mcp__escouade` sans « Les agents peuvent piloter Escouade » restent refusés : le Code Mode n'est jamais passé à une discussion, et une règle `deny` vaut pour les appels du code.
+- Ce qu'Escouade refuse à un agent en lecture seule et l'outil `mcp__escouade` sans « Les agents peuvent piloter Escouade » restent refusés : le Code Mode n'est jamais passé à un agent en lecture seule, et une règle `deny` vaut pour les appels du code.
 
 ### Mise à jour de Claude Code
 

@@ -14,14 +14,14 @@ Gemini CLI est le troisième harness sorti du cœur (INT-10.7) : sa conversation
 ## Ce que fait le plugin
 
 - Il sert le harness que son manifeste déclare (`contributes.harnesses[0]`, id `gemini`, objet `acp` avec l'extension `gemini`) par le client ACP de `crates/escouade-acp`, comme Cursor CLI et Mistral Vibe.
-- Le cœur trouve `gemini`, écrit dans le `GEMINI_CLI_HOME` de l'agent ses réglages (ni mise à jour, ni statistiques, sa façon de se connecter) et, pour un projet privé ou une discussion, ses règles ; il retire la connexion que Gemini y a rafraîchie, demande au plugin la description du lancement (`--acp`, dossier de confiance par `GEMINI_CLI_TRUST_WORKSPACE`), y ajoute `--policy` s'il y a des règles, la vérifie et lance Gemini.
+- Le cœur trouve `gemini`, écrit dans le `GEMINI_CLI_HOME` de l'agent ses réglages (ni mise à jour, ni statistiques, sa façon de se connecter) et, pour un projet privé ou un agent en lecture seule, ses règles ; il retire la connexion que Gemini y a rafraîchie, demande au plugin la description du lancement (`--acp`, dossier de confiance par `GEMINI_CLI_TRUST_WORKSPACE`), y ajoute `--policy` s'il y a des règles, la vérifie et lance Gemini.
 - Ce que Gemini écrit va au plugin et revient en éléments de la conversation, comme le faisait le cœur : session (nouvelle, ou reprise par `session/load`, dont le rejeu de l'historique est laissé de côté), mode, modèle (laissé à son défaut si sa session ne l'offre pas), textes, raisonnements, outils sous les noms de Claude Code (l'outil lu dans l'id de l'appel, un sous-agent en `Task`, les outils MCP), permissions, fin de tour avec ses jetons, sans coût.
 - **Son changement de mode** est un texte (« [MODE_UPDATE] plan ») : lu comme tel, jamais dans le fil.
 - **Ses questions** : le premier message lui dit de finir son tour sur un bloc `<escouade_question>`, sorti du texte et montré en carte ; le tour attend les réponses (un message envoyé entre-temps attend lui aussi, l'arrêt finit le tour) et continue avec elles, ses jetons additionnés.
 - **Son plan** : la permission de son `exit_plan_mode` est la carte « Plan à approuver », le plan lu dans le fichier qu'elle nomme ; approuvé, le mode choisi est posé une fois Gemini sorti de son mode plan.
 - **Un refus coupe le tour** (`session/cancel`) ; le mot de l'utilisateur part ensuite. « Pour cet agent » est celui de Gemini, pour la session.
 - **Sa limite d'usage** finit le tour « limité », la reprise prévue quand il la dit, sinon une minute (une heure pour son quota du jour).
-- **Un projet privé** et **une discussion** : ses règles (`--policy`) refusent les chemins clôturés à ses outils de fichiers et à ses commandes dans tous les modes, et les écritures et commandes d'une discussion ; le plugin refuse d'office une permission qui nomme un chemin clôturé (`fenceOnPermissions`).
+- **Un projet privé** et **un agent en lecture seule** (l'Overseer) : ses règles (`--policy`) refusent les chemins clôturés à ses outils de fichiers et à ses commandes dans tous les modes, et les écritures et commandes d'un agent en lecture seule ; le plugin refuse d'office une permission qui nomme un chemin clôturé (`fenceOnPermissions`).
 
 ## Ce qui reste au cœur
 

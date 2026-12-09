@@ -50,7 +50,7 @@ An entry that can’t be saved says so on its row, and the value from before sta
 
 ## The “Features” page
 
-Each feature of Escouade turns on or off with one switch: Kanban, Editor, Docs space, Cost (the cache temperature included), Statistics, Workflows, Scheduled tasks, Overseer and Voice. The essentials, “Agents and conversation” (the agents, their conversation, the Git panel, the terminals and the launches), come first and cannot be turned off.
+Each feature of Escouade turns on or off with one switch: Kanban, Editor, Cost (the cache temperature included), Statistics, Workflows, Scheduled tasks, Overseer and Voice. The essentials, “Agents and conversation” (the agents, their conversation, the Git panel, the terminals and the launches), come first and cannot be turned off.
 
 A feature turned off really disappears: its tab, its buttons, its menus, its shortcut, its MCP tools (an agent that calls them anyway is told why) and its discoveries in Help › Discover. What it did in the background stops: the autopilot, the scheduled tasks, the Overseer, the reading of the workflows, the language servers, the voice listening. Its data are kept (tickets, pages, tasks, journal) and come back when you turn it on again. Each row says what it takes with it. The scheduled tasks go with the Kanban: their runs are tickets.
 

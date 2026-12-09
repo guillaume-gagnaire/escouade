@@ -19,11 +19,10 @@ The team server is installed by your team, on a machine it chooses (see [Install
 | The project list | for each project: its name, color, logo, repositories (their addresses), default branch, who has access | the project’s folder, its worktrees, its settings on this machine | there |
 | The tickets of a Kanban shared with the team | key, title, description, criteria and their state, column, place, loops, progress, assignment, each device’s name | attached images and files, account, model, harness, agent, branch, cost; the “Do not share” tickets | there |
 | Taking a ticket | which device holds it, until when, its token, the counter of the keys: in clear, without saying which ticket it is | | there |
-| The spec, decisions, documents | the pages, the decisions, the uploaded files | the extracted text, the index, the vectors | there, as the team chooses |
-| The shared memory | the memories and their signed provenance; an agent’s proposed until a human keeps them | the index and the vectors | there, with the docs |
+| The shared memory | the memories and their signed provenance; an agent’s proposed until a human keeps them | the index and the vectors | there, as the team chooses |
 | The costs | totals by day, once an hour: by project, harness and model, the tokens, the estimated cost, the highest quota of the day, and the total of each ticket by its key; encrypted for the administrators alone; your name only if the team chose “by member” | the detail of each turn, the prompts, the replies, the files, the tickets’ titles | there |
 
-The spec, decisions, documents and memory go to the server by a gesture: “On the team server” in the project’s settings, or “Pour into the team” on the Kanban. The team can also keep them in the repository, as before. A project’s tickets go only if its Kanban is shared with the team.
+The shared memory goes to the server by a gesture: “On the team server” in the project’s settings, or “Pour into the team” on the Kanban. The team can also keep it in the repository, as before. The spec and decisions no longer go to the server: they stay in the repository, with the code (see [the spec and decisions](docs-space)). A project’s tickets go only if its Kanban is shared with the team.
 
 ## The team’s memory
 

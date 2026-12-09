@@ -225,7 +225,6 @@ The project’s “Launch” commands (dev servers, watchers), each in its own t
 
 | Key | Type | Values | Missing | Example |
 |---|---|---|---|---|
-| `parts.docs` | Boolean | `true`, `false` | `true` | `docs: false` |
 | `parts.memory` | Boolean | `true`, `false` | `true` | `memory: false` |
 | `parts.kanban` | Boolean | `true`, `false` | `true` | `kanban: false` |
 | `parts.launch` | Boolean | `true`, `false` | `true` | `launch: false` |

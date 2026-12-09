@@ -2,7 +2,7 @@
 
 Quand un agent a fini, son ticket attend dans « À tester ». « ▶ Tester » lance sa fonctionnalité sur des ports à part, après t’avoir montré ce qui va tourner. « Valider » livre le travail, « Renvoyer » le rend à l’agent avec tes remarques.
 
-![Le test d’un ticket : la fenêtre « Tester DEM-6 » montre la préparation terminée et les deux processus prêts](/images/test.jpg)
+![Le test d’un ticket : la fenêtre « Tester DEM-4 » montre la préparation terminée et les deux processus prêts](/images/test.jpg)
 
 ## Quand un ticket arrive dans « À tester »
 
@@ -30,7 +30,7 @@ Une recette dit comment lancer le travail de l’agent dans son worktree :
 - des processus : un nom, une commande, un dossier, des variables d’environnement et l’adresse qui répond quand le processus est prêt (un serveur de développement) ;
 - l’adresse à ouvrir dans le navigateur, celle qui montre directement la fonctionnalité (la page, l’écran, l’état à tester).
 
-C’est l’agent qui l’écrit, et elle tourne dans ton shell, hors du mode de permission de Claude Code. Escouade te la montre donc avant de la lancer. À la première fois, et chaque fois que la recette change (une commande, une variable, un dossier ou l’adresse), la fenêtre « Tester DEM-6 » affiche :
+C’est l’agent qui l’écrit, et elle tourne dans ton shell, hors du mode de permission de Claude Code. Escouade te la montre donc avant de la lancer. À la première fois, et chaque fois que la recette change (une commande, une variable, un dossier ou l’adresse), la fenêtre « Tester DEM-4 » affiche :
 
 - « Ces commandes ont été écrites par dem-6-limiter-les-tentatives. Elles tournent dans ton shell, hors du mode de permission de Claude Code. » ;
 - « Préparation » : chaque commande et son « Dossier » (« la racine du worktree » quand il est vide) ;

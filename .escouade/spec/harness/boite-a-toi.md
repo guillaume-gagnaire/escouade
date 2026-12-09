@@ -45,7 +45,7 @@ IN-1 (ESC-509) livre le cœur, les outils et les commandes de la fenêtre ; IN-2
 
 - Un choix (une option, ou plusieurs avec `multi`), un oui ou non, un texte, une tâche faite ou non avec ses étapes ; un mot (2 000 caractères) ; des fichiers joints à la réponse (copies de la fenêtre), lus par `get_ask_file`.
 - 10 s après le geste, la réponse part : **un message dans la conversation de l'agent**, marqué « Réponse de l'utilisateur » : « [Escouade · ta demande a-12 « … »] L'utilisateur a choisi B · Cartes empilées. Son mot : « … » ». Au repos, il le réveille (un nouveau tour) ; au travail, il arrive pendant son tour comme un message tapé. Avec `wake: false`, rien ne part : l'agent la lit par `get_ask`. Claude hors Escouade la lit par `get_ask` ou `wait_ask`.
-- Le message finit par « Rien d'autre n'a été fait : c'est à toi d'agir, avec tes propres garde-fous. » ; avec `decision: true`, il dit de proposer la décision (`propose_decision`).
+- Le message finit par « Rien d'autre n'a été fait : c'est à toi d'agir, avec tes propres garde-fous. » Avec `decision: true`, il ne demande plus rien de plus : la réponse se relit dans « Ce qui change » des tickets qu'elle débloque (voir *Ce qui change*).
 - **Rien d'autre ne part** : répondre oui à « Publier ? » ne publie rien.
 
 ### Un ticket qui attend une demande
@@ -136,7 +136,6 @@ La boîte montre aussi ce qui attend déjà l'utilisateur ailleurs, lu dans l'é
 | « Ticket à valider » | Un ticket « À tester » | « Valider » (comme la carte du Kanban : les lancements de test arrêtés, la question des fichiers non enregistrés de l'éditeur), « Renvoyer à l'agent » avec ce qu'il faut changer | « Aujourd'hui » |
 | « Ticket bloqué » | Un ticket qui ne bouge plus seul (conflit, tests, refus) | Un conflit : « L'agent résout », « Annuler » ; « En cours » : « Reprendre » | « Aujourd'hui » |
 | « Décision proposée » | Une décision proposée du registre | « Accepter » | « Plus tôt » |
-| « Docs à partager » | Les changements des docs non partagés, comme l'onglet Docs les sait | « Partager » | « Plus tôt » |
 | « Relecture » | Une PR dont l'hébergeur demande la relecture au compte lu, pas la sienne ni un brouillon, d'après la dernière liste lue (jamais lue pour la boîte) | « Ouvrir la PR » (un lien : rien ne se fait dans la boîte) | « Aujourd'hui » |
 
 - **Synchronisées dans les deux sens** : réglée ailleurs (la conversation, le Kanban, Docs), une vue quitte la boîte aussitôt ; les faits qui changent une source (`agent.status`, `request.*`, `ticket.*`, `tests.result`, `decision.*`, `docs.*`) font relire la boîte, comme les événements des tickets, des agents, des docs à partager et des PR. Réglée dans la boîte (`inbox_view_act`), c'est le geste de sa source, par les mêmes fonctions, **sur la vue que l'utilisateur a lue** : réglée entre-temps, le geste est refusé (« C'est déjà réglé ailleurs : la boîte se met à jour. ») et rien n'est refait. Un geste qui ne va pas avec la vue est refusé.
@@ -172,7 +171,6 @@ Si l'utilisateur a accepté les statistiques : `ask_created` (sorte, auteur, fic
 
 - L'Overseer (ses nouvelles, la voix, sa délégation), l'API distante et le téléphone, les réglages imposés, l'invitation d'équipe et la station de l'onboarding viennent avec la 2.3 (`docs/INBOX.md` § 18).
 - Une relecture écrite par un agent qui attend d'être publiée n'est pas une vue ; une « Relecture » n'est connue qu'après une lecture de la liste des PR du projet.
-- Les docs à partager sont ce que l'onglet Docs a lu en dernier : un projet dont les docs n'ont pas été lues depuis le démarrage n'en montre pas.
 
 ## À distance (ESC-520)
 

@@ -36,7 +36,7 @@ Les raccourcis s’écrivent comme l’app les écrit en français : `Ctrl+Maj+A
 | `Ctrl+1` … `Ctrl+9` | Aller au projet n, dans l’ordre des onglets. | Partout, terminaux compris |
 | `Ctrl+Tab` / `Ctrl+Maj+Tab` | Agent suivant / précédent du projet affiché. | Partout, terminaux compris |
 | `Ctrl+Maj+A` | Ouvrir ou fermer la [vue d’ensemble](overview), qui réunit les agents de tous les projets. | Partout, terminaux compris |
-| `Ctrl+K` | Rechercher dans les conversations : ce que toi et tes agents avez écrit, les commandes, les fichiers et les sorties d’outils, sans tenir compte de la casse ni des accents. Un résultat ouvre l’agent sur le message. | Partout |
+| `Ctrl+K` | Rechercher dans les conversations : ce que toi et tes agents avez écrit, les commandes, les fichiers et les sorties d’outils, sans tenir compte de la casse ni des accents. Un résultat ouvre l’agent sur le message. Cherche aussi dans [la spec et les décisions](docs-space) du projet. | Partout |
 | `Ctrl+P` | Ouvrir un fichier par son nom. `nom:42` l’ouvre à la ligne 42, `nom:42:7` à la ligne 42, colonne 7. Le fichier se cherche dans la source de l’éditeur s’il est ouvert, sinon dans le worktree de l’agent affiché, sinon dans le dossier du projet. | Partout |
 
 ## Palettes et listes

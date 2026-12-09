@@ -1,6 +1,6 @@
 # Les captures du site
 
-Les 15 images du site (`website/public/images/*.jpg`, et `images/en/` pour l'anglais) sont prises dans la vraie app (2.2), en une commande :
+Les 15 images du site (`website/public/images/*.jpg`, et `images/en/` pour l'anglais) sont prises dans la vraie app (2.3), en une commande :
 
 ```sh
 npx tauri build --debug --no-bundle   # l'app de debug, comme pour les e2e

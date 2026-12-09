@@ -3,7 +3,7 @@
 Join a team through the link you were sent, share a project or propose it, invite, find the team in its window, add your devices and answer the settings it asks you to accept.
 
 > [!NOTE]
-> The team server is a preview of 2.3. Today, a team shares its members, its project list, its settings and the Kanban of its projects. The spec, decisions, documents and shared memory go there too, by a gesture.
+> The team server is a preview of 2.3. Today, a team shares its members, its project list, its settings and the Kanban of its projects. The shared memory goes there too, by a gesture; the spec stays in the repository, with the code.
 
 ## A team, in a few words
 
@@ -31,7 +31,7 @@ If the app says the invitation was already used, someone used it before you: the
 The **“Share”** button, in the title bar, is for the project open. It opens a bubble:
 
 - **“Only you · for now”** and the team (a choice if this device is in several);
-- **what goes** to the team (the tickets, the spec, the decisions, the documents and the memory, encrypted on this device) and **what stays here** (the code, which stays in Git, the conversations, the accounts, the attachments);
+- **what goes** to the team (the tickets and the shared memory, encrypted on this device) and **what stays here** (the code and the spec, which stay in Git, the conversations, the accounts, the attachments);
 - **“Share with Acme”**, for an administrator. A member proposes (see [Propose a project](#propose-a-project)).
 
 “See the detail” shows the four steps:
@@ -39,7 +39,7 @@ The **“Share”** button, in the title bar, is for the project open. It opens 
 1. **Add to Acme’s list**, at the repository’s address read from its `origin`. With several remotes, you choose.
 2. **Attach the project**: the `team` key is added to `.escouade.yml`. You commit it.
 3. **Register the Kanban**: the other members will see it.
-4. **Pour** what is ticked: the tickets (those of `.escouade/tickets/` and those of this device) and the docs. Untick what must stay.
+4. **Pour** what is ticked: the tickets (those of `.escouade/tickets/` and those of this device) and the shared memory. Untick what must stay.
 
 The detail also says who has access (the whole team). Nothing goes before “Share”.
 
@@ -50,7 +50,7 @@ The detail also says who has access (the whole team). Nothing goes before “Sha
 - **`.escouade.yml` changed**: “See the diff”, then “Commit…” opens the app’s commit;
 - **`.escouade/tickets/` frozen**: Escouade no longer writes there; “Copy git rm -r -- .escouade/tickets” gives the command, to run when you like.
 
-What stops it is said with its reason: a private project does not leave this device; a project without an `https://` or ssh remote, the team would not know how to clone it; a project of another team. If the team keeps its docs in the repository, they don’t go, the rest does.
+What stops it is said with its reason: a private project does not leave this device; a project without an `https://` or ssh remote, the team would not know how to clone it; a project of another team. If the team keeps its memory in the repository, it doesn’t go, the rest does.
 
 ## Propose a project
 
@@ -145,8 +145,8 @@ The Projects tab of the team’s window shows its project list, encrypted: the s
 - **No id to copy.** A project’s entry in the list carries its team Kanban, encrypted like the rest. Attaching the project, or cloning it from the list, joins that Kanban: you see its tickets at once. Under each project, the screen says “The team’s Kanban joined”, “The team’s Kanban written” or “No Kanban of the team yet”.
 - **Who writes it.** “Share” writes it, with the rest. For a project added to the list by hand, an administrator writes it by sharing its Kanban; a member proposes it, and the administrator sees in Projects “A member proposes their Kanban for this project” and “Write the Kanban”. A project outside the list is still joined by its Kanban’s id.
 - **Attaching writes the `team` key** of the repository’s `.escouade.yml` (the server’s address, the team’s and the project’s ids, the team’s name; nothing secret). Commit it: whoever opens the repository will see the project is the team’s. Escouade commits nothing.
-- **“Pour into the team”**, on the Kanban, does the last step of “Share” alone: it puts the tickets of before on the team’s Kanban: those of the `.escouade/tickets/` files ([Sharing the Kanban](shared-board)) and those of this machine you check (“Check all” is there). A preview first says which tickets leave, what leaves (key, title, description, criteria, column…) and what stays on your machine (images, joined files, account, model, harness); the spec, decisions, documents and shared memory go with them, checked. Nothing leaves before “Pour”.
-  - While the team does not have its docs on the server yet, the preview also names the spec, decisions and documents of `.escouade/`: “Also pour the spec, the decisions and the documents” sends them with the tickets. Attaching the project or joining its Kanban never sends them for you. When they do not go (on the server already, kept in the repository by the team, a private project), the preview says why.
+- **“Pour into the team”**, on the Kanban, does the last step of “Share” alone: it puts the tickets of before on the team’s Kanban: those of the `.escouade/tickets/` files ([Sharing the Kanban](shared-board)) and those of this machine you check (“Check all” is there). A preview first says which tickets leave, what leaves (key, title, description, criteria, column…) and what stays on your machine (images, joined files, account, model, harness); the shared memory goes with them, checked. Nothing leaves before “Pour”.
+  - While the team does not have the shared memory on the server yet, the preview also names the memories of `.escouade/memory/`: “Also pour the shared memory” sends them with the tickets, without removing them from the repository. Attaching the project or joining its Kanban never sends them for you. When they do not go (on the server already, kept in the repository by the team, a private project), the preview says why. The spec and decisions stay in the repository.
   - The tickets of the files keep their id: poured twice, or by two teammates at once, they are never doubled.
   - A ticket poured takes a key of the team (`ACM-4`); a ticket imported from Jira, GitHub… keeps its own. Its card says “Former key: DEM-12”, and it can still be found by it.
   - The files are then frozen: Escouade no longer writes them, and the screen offers to remove them from the repository (`git rm -r .escouade/tickets`), removing and committing nothing.

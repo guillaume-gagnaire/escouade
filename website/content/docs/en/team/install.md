@@ -162,7 +162,7 @@ On startup, the server creates what its database lacks.
 
 The encrypted documents and images go, by default, on the disk (`<data>/files`, or `--files`). With `--s3-endpoint` and `--s3-bucket`, they go to a path-style S3 bucket: MinIO, Garage, AWS. Each file is stored under `<team>/<file>`, in hexadecimal, with no name or type.
 
-Today, the app stores no file there yet: they will come with the team’s spec, decisions and documents (coming).
+Today, the app stores no file there: the spec, decisions and documents stay in each project’s repository.
 
 ## TLS and the reverse proxy
 

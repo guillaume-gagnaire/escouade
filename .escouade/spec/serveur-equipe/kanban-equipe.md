@@ -112,7 +112,7 @@ Des ids opaques (le projet, la prise de chaque ticket), des ids d'appareil, des 
   - quand l'équipe n'a encore ni choisi ni importé de docs pour ce projet : le nombre de pages, de décisions et de documents, chaque fichier, et la case « Verser aussi la spec, les décisions et les documents », cochée ; le bouton le compte (« Verser 2 tickets et 1 fichier de docs », « Verser 1 fichier de docs » sans ticket) ;
   - sinon, pourquoi rien ne part : déjà sur le serveur d'équipe (ce poste les lit de là, rien de son dépôt ne part), gardées dans le dépôt par l'équipe, projet privé, ou aucune dans le dépôt.
   - Ce qui reste le dit aussi : les images, les fichiers joints, le compte, le modèle et le harness. La mémoire partagée (`.escouade/memory`) part avec les docs (voir « La mémoire d'équipe »).
-- **Verser les docs** les importe comme le réglage « Sur le serveur d'équipe » (ids et numéros gardés, une fois pour l'équipe) ; l'écran nomme ensuite les fichiers restés dans `.escouade/` (« Retirer du dépôt » de l'onglet Docs les retire ; Escouade ne commite rien).
+- **Verser la mémoire** la copie sur le serveur comme le réglage « Sur le serveur d'équipe », sans la retirer du dépôt ; la spec et les décisions ne partent plus (2.3, voir *Les docs d'un projet d'équipe*).
 
 ## Un ticket qu'un collègue écrit et m'assigne (ESC-645, SR3-02)
 

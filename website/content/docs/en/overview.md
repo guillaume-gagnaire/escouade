@@ -73,4 +73,6 @@ Results are grouped by agent, the most recently active first, with the project�
 
 `↑` and `↓` choose a result, `Enter` or a click opens it, `Esc` closes the palette. The agent opens on its conversation (the editor, if it was open, makes room), scrolled to the message, which is highlighted for two seconds; if the message is old, the items before it are drawn first. An archived agent opens read-only. If the agent was deleted in the meantime, a message says “This agent no longer exists.”
 
+It also searches the spec and decisions of the project on screen, which come first: see [the spec and decisions](docs-space#finding-a-page-or-a-decision-ctrl-k).
+
 The palette stops at 200 results (“The first 200 results: narrow your search.”) or after 5 seconds of reading (“… search stopped after 5 s: narrow your search.”): add words to tighten it.

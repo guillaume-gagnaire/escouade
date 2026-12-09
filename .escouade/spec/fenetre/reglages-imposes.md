@@ -172,7 +172,7 @@ La liste unique des stratégies gagne **`team.maxOfflineHours`** (un nombre d'he
 
 | Clé | Sorte | Ce qu'elle verrouille ou refuse |
 | --- | --- | --- |
-| `features.kanban`, `features.editor`, `features.docs`, `features.cost`, `features.stats`, `features.workflows`, `features.scheduled`, `features.overseer`, `features.voice` | valeur, un booléen : `true` impose la fonctionnalité allumée, `false` coupée | Réglages › Fonctionnalités, sa ligne grisée avec le cadenas ; coupée, ce qu'elle emporte part (ses vues, ses outils MCP refusés en nommant qui l'impose, ce qu'elle fait en fond), voir *Fonctionnalités* |
+| `features.kanban`, `features.editor`, `features.cost`, `features.stats`, `features.workflows`, `features.scheduled`, `features.overseer`, `features.voice` | valeur, un booléen : `true` impose la fonctionnalité allumée, `false` coupée | Réglages › Fonctionnalités, sa ligne grisée avec le cadenas ; coupée, ce qu'elle emporte part (ses vues, ses outils MCP refusés en nommant qui l'impose, ce qu'elle fait en fond), voir *Fonctionnalités* |
 
 - Ce sont des clés de l'app : une équipe les impose tant que le poste en est, comme la voix ou les mises à jour.
 - Une seule catégorie de plus dans l'ADMX, les profils, le schéma de `/etc` et la page du site : « Fonctionnalités ».

@@ -26,7 +26,7 @@ Dans le dossier `.escouade/memory/` du dossier du projet (dans son premier dép�
 - **Escouade ne la commite jamais**, pas même en validant un ticket : tu la commites quand tu veux la partager avec l’équipe, qui la reçoit à son pull. Elle ne bloque ni un merge ni la validation d’un ticket.
 - Escouade ne la lit ni ne l’écrit à travers un lien symbolique, ni hors du dossier du projet : un dépôt cloné qui en contiendrait un est refusé.
 
-Dans un projet d’équipe dont les docs sont sur le serveur d’équipe, la mémoire y part aussi, chiffrée, chaque souvenir avec sa provenance signée ; un souvenir écrit par un agent y attend qu’un humain le garde : voir [les données de l’équipe](team/data#la-memoire-de-l-equipe).
+Dans un projet d’équipe qui garde sa mémoire sur le serveur d’équipe, elle y part, chiffrée, chaque souvenir avec sa provenance signée ; un souvenir écrit par un agent y attend qu’un humain le garde : voir [les données de l’équipe](team/data#la-memoire-de-l-equipe).
 
 ## Ce que font les agents
 

@@ -36,7 +36,7 @@ Shortcuts are written the way the app writes them in English: `Ctrl+Shift+A`, `C
 | `Ctrl+1` … `Ctrl+9` | Go to project n, in the order of the tabs. | Everywhere, terminals included |
 | `Ctrl+Tab` / `Ctrl+Shift+Tab` | Next / previous agent of the project on screen. | Everywhere, terminals included |
 | `Ctrl+Shift+A` | Open or close the [overview](overview), which gathers the agents of all projects. | Everywhere, terminals included |
-| `Ctrl+K` | Search the conversations: what you and your agents wrote, commands, files, and tool outputs, ignoring case and accents. A result opens the agent on the message. | Everywhere |
+| `Ctrl+K` | Search the conversations: what you and your agents wrote, commands, files, and tool outputs, ignoring case and accents. A result opens the agent on the message. Also searches the project’s [spec and decisions](docs-space). | Everywhere |
 | `Ctrl+P` | Open a file by its name. `name:42` opens it at line 42, `name:42:7` at line 42, column 7. The file is looked up in the editor’s source if it is open, otherwise in the worktree of the agent on screen, otherwise in the project folder. | Everywhere |
 
 ## Palettes and lists

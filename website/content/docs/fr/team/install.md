@@ -162,7 +162,7 @@ Au démarrage, le serveur crée ce qui manque à sa base.
 
 Les documents et les images chiffrés vont, par défaut, sur le disque (`<data>/files`, ou `--files`). Avec `--s3-endpoint` et `--s3-bucket`, ils vont dans un seau S3 adressé par chemin : MinIO, Garage, AWS. Chaque fichier est rangé sous `<équipe>/<fichier>`, en hexadécimal, sans nom ni type.
 
-Aujourd’hui, l’app n’y dépose encore aucun fichier : ils viendront avec la spec, les décisions et les documents de l’équipe (à venir).
+Aujourd’hui, l’app n’y dépose aucun fichier : la spec, les décisions et les documents restent dans le dépôt de chaque projet.
 
 ## TLS et le proxy inverse
 

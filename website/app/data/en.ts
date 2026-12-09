@@ -258,7 +258,7 @@ export const en: Catalog = {
       },
       {
         title: 'A server for the team',
-        text: 'A project’s Kanban, spec, decisions, documents and shared memory on a server of the team, instead of staying on each machine, with a store for its private plugins.',
+        text: 'A project’s Kanban and shared memory on a server of the team, instead of staying on each machine, with a store for its private plugins.',
       },
     ],
     plan: 'The detailed plan (in French)',
@@ -459,7 +459,7 @@ export const en: Catalog = {
       'agent-browsers': 'Agents and browsers',
       integrations: 'External tickets',
       'shared-board': 'Sharing the Kanban',
-      'docs-space': 'The Docs space',
+      'docs-space': 'The spec and decisions',
       workflows: 'Workflows',
       'shared-memory': 'Shared memory',
       mcp: 'The MCP server',

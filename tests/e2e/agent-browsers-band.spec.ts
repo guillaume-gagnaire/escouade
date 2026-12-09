@@ -119,6 +119,9 @@ $c.Save(${ps(file)})
 async function shot(page: Page, name: string, lang: string, theme: string, size: { width: number; height: number }) {
   if (!SHOTS || process.platform !== 'win32') return;
   fs.mkdirSync(SHOTS, { recursive: true });
+  // The band « New in 2.3 » is no part of what the captures show (the site's agent-pages.jpg): hidden, not closed, which
+  // would be a gesture of the user in the window.
+  await page.addStyleTag({ content: '[data-testid="discover-band"] { display: none !important; }' });
   await page.mouse.move(2, 2);
   await page.waitForTimeout(400);
   capture(path.join(SHOTS, `${name}-${lang}-${theme}-${size.width}.png`), size.width, size.height, await windowScale(page));

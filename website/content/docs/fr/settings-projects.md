@@ -36,19 +36,18 @@ La page « Parties du projet » allume ou coupe, pour ce projet seul, chacune 
 
 | Partie | Coupée, pour ce projet |
 |---|---|
-| « Docs » | L’onglet Docs (spécification, décisions, documents, discussions) et « Branche des docs » disparaissent ; les outils des Docs sont refusés ; ses agents n’entendent plus parler de la spec ni des documents ; la comparaison au code, « Planifier » et les discussions ne partent plus. |
 | « Mémoire partagée » | La section « Mémoire partagée » de la page Équipe disparaît ; `search_memory`, `read_memory`, `write_memory` et `forget_memory` sont refusés pour ce projet ; ses agents n’entendent plus parler de la mémoire. Les souvenirs restent dans `.escouade/memory/`. |
-| « Kanban » | Le projet n’a plus que des agents : l’onglet Kanban, les pages « Kanban » et « Tickets importés », les tâches programmées et les outils des tickets disparaissent ; aucun de ses tickets ne démarre, ni par le pilote auto ni à la main ; ses workflows ne sont plus suivis ; un brainstorm ne propose plus de tickets. |
+| « Kanban » | Le projet n’a plus que des agents : l’onglet Kanban, les pages « Kanban » et « Tickets importés », les tâches programmées et les outils des tickets disparaissent ; aucun de ses tickets ne démarre, ni par le pilote auto ni à la main ; ses workflows ne sont plus suivis. |
 | « Lancement et navigateurs » | La section « Lancement », la page « Lancement », « Tester » et « Préparer le lancement », les pages des lancements et leurs sondes disparaissent ; les lancements de test de ses agents s’arrêtent ; ses agents de ticket ne sont plus priés de donner leur recette de lancement. |
 
 Chaque rangée dit ce que fait la partie, ce que la couper change, et qui en décide :
 
 - **Ce poste** : ton choix, gardé sur cette machine, jamais dans un fichier (« Choisi sur ce poste »). « Reprendre le défaut » l’oublie.
-- **Le dépôt** : le `.escouade.yml` du projet peut proposer un défaut par partie (`parts.docs`, `parts.memory`, `parts.kanban`, `parts.launch`, voir [.escouade.yml](escouade-yml#parts)). Il ne vaut que tant que ce poste n’a rien choisi, et la rangée le dit : « Proposé par le dépôt (.escouade.yml) : ton choix ici passe devant. » Ton choix tient même quand le fichier change ensuite.
+- **Le dépôt** : le `.escouade.yml` du projet peut proposer un défaut par partie (`parts.memory`, `parts.kanban`, `parts.launch`, voir [.escouade.yml](escouade-yml#parts)). Il ne vaut que tant que ce poste n’a rien choisi, et la rangée le dit : « Proposé par le dépôt (.escouade.yml) : ton choix ici passe devant. » Ton choix tient même quand le fichier change ensuite.
 - **Personne** : tout est allumé, comme avant.
 - **L’équipe**, pour un projet d’équipe : ce qu’elle impose (`enforced`) passe devant ton choix et grise l’interrupteur (« Imposé par l’équipe Acme ») ; ce qu’elle recommande (`defaults`) vient après le dépôt.
 
-Une partie coupée dans [Réglages › Fonctionnalités](settings-application) (le Kanban, l’Espace Docs) l’est dans tous les projets : sa rangée est grisée et le dit.
+Une partie coupée dans [Réglages › Fonctionnalités](settings-application) (le Kanban) l’est dans tous les projets : sa rangée est grisée et le dit.
 
 > [!NOTE]
 > Allumer une partie ne lance rien d’elle-même : son travail de fond suit ses propres réglages (le pilote auto, la confiance accordée aux commandes de `.escouade.yml`…). Un dépôt cloné ne peut donc, par ce défaut, rien faire tourner de plus que ce que tu as déjà permis, ni lever une protection : il peut seulement proposer de couper.
@@ -271,7 +270,7 @@ Fermer est refusé tant que la validation d’un ticket du projet tourne : « L
 | « Récupérer automatiquement (git fetch) » | En arrière-plan, Escouade récupère chaque dépôt qui a un dépôt distant, un à la fois, sans jamais demander d’identifiants : les commits à tirer se voient d’eux-mêmes. Chaque projet peut dire le sien. | Activé |
 | « Intervalle » | Entre deux fetch d’un même dépôt. Une valeur libre en minutes, de 1 min à 24 h, ou une valeur proposée (2, 5, 15, 30 min, 1 h). Hors des bornes, elle est ramenée à la borne, et la fenêtre le dit. | 5 min |
 | « Délai d’attente » | Au-delà, le fetch de fond est abandonné, et repris à l’intervalle suivant. En secondes, de 30 s à 30 min. Un « Fetch » à la main garde ses 3 min. | 5 min |
-| « Recherche par le sens » | Télécharge le modèle des vecteurs, un seul pour tous les projets de cette machine : la [mémoire partagée](shared-memory) et les [docs](docs-space) se cherchent alors par le sens en plus des mots. La progression s’affiche, **Annuler** garde ce qui est venu (**Reprendre** continue), **Effacer** le retire. Rien ne sort de la machine. | Pas téléchargé |
+| « Recherche par le sens » | Télécharge le modèle des vecteurs, un seul pour tous les projets de cette machine : la [mémoire partagée](shared-memory) se cherche alors par le sens en plus des mots. La progression s’affiche, **Annuler** garde ce qui est venu (**Reprendre** continue), **Effacer** le retire. Rien ne sort de la machine. | Pas téléchargé |
 
 ## Nouveaux projets
 

@@ -301,7 +301,6 @@ Le mode jugé est celui où le harness de l'agent tourne vraiment, pas seulement
 - **Changer de mode** : le menu et l'outil n'acceptent qu'un mode du harness (« X n’a pas le mode « Demander » : choisis un de ses modes. »), jugé comme au démarrage. Le menu grise les autres ; pour un harness à un seul mode, chacun dit « X ne tourne qu’en Bypass. ».
 - **Une reprise après un redémarrage** : un agent gardé dans un mode que son harness n'a pas prend, à son démarrage suivant, le mode où il tourne, et la conversation le dit ; il est jugé dans ce mode.
 - **La passation et « Continuer sur »** gardent la règle du plus proche qui n'autorise jamais plus (le seul mode d'un harness n'est pas pris s'il autorise plus) ; un mode trouvé Bypass sans « Autoriser le mode Bypass » est refusé avant que rien ne s'arrête.
-- **Une discussion** reste en « Demander » ou « Plan » : sur un harness qui n'a ni l'un ni l'autre, elle ne part pas (« X n’a ni « Demander » ni « Plan » : une discussion, qui ne modifie jamais le code, ne tourne pas dessus. »).
 
 - **Les stratégies imposées jugent ce même mode** (ESC-497) : `permissions.allowBypass`, `permissions.modes` et `permissions.defaultMode`, du poste comme d'une équipe, jugent le mode où le harness tourne, sur chacun de ces chemins. Le détail est dans « Réglages imposés », « Le mode jugé est celui où tourne le harness ».
 

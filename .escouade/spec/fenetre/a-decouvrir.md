@@ -19,13 +19,13 @@ Après le premier lancement, ce qu'Escouade sait faire se découvre **en le fais
 | --- | --- | --- | --- |
 | Planifier | Écrire un ticket | le Kanban, sur « Nouveau ticket » | un ticket existe ou a été créé |
 | | Le pilote auto | le Kanban, sur son interrupteur | il a lancé un ticket de lui-même (il est allumé par défaut : l'interrupteur ne compte pas) |
-| | La spec et les décisions | l'onglet Docs | l'onglet Docs ouvert |
+| | (La spec et les décisions) | — | retirée de la fenêtre en 2.3 (ESC-847) : le cœur la garde, la carte ne la montre plus, ni dans ses comptes ni dans ses bulles |
 | | Importer des tickets | Réglages › Services connectés | un compte d'une source de tickets connecté (le sien, ou celui de l'hébergeur qui sert GitLab Issues, Azure Boards) |
 | Coder | Dicter un message | la conversation d'un agent, sur le micro | une dictée a donné du texte |
 | | Parler à un agent | la conversation d'un agent, sur le bouton de la conversation vocale | une conversation vocale a commencé |
 | | Un terminal | la barre du projet, sur le « + » des terminaux | un terminal ouvert |
 | | L'éditeur | le bouton « Éditeur » de la barre de titre | un fichier ouvert dans l'éditeur |
-| | Un 2ᵉ agent | « Nouvel agent » | deux agents de l'utilisateur dans un projet (ni ceux des tickets, ni les discussions des Docs) |
+| | Un 2ᵉ agent | « Nouvel agent » | deux agents de l'utilisateur dans un projet (ni ceux des tickets) |
 | Relire | Lancer le projet | Réglages du projet › Lancement (jamais « Proposer des commandes » de lui-même) | une commande de lancement démarrée |
 | | Connecter GitHub | Réglages › Services | un hébergeur de code connecté |
 | | Une PR dans Escouade | la vue des PR du projet | une PR ouverte dans l'app |
@@ -84,7 +84,7 @@ Après le premier lancement, ce qu'Escouade sait faire se découvre **en le fais
 ### L'état gardé
 
 - Par installation, dans `state.json` (avec le premier lancement), jamais dans un projet : chaque découverte faite ou écartée, « Tout masquer », les bulles déjà montrées, la dernière version dont la bande a été vue.
-- Le cœur coche une découverte quand il voit le geste (les mêmes moments que les statistiques d'usage comptent, accord ou non), et d'après l'état réel à chaque lecture ; la fenêtre ne lui dit que ce qu'elle seule voit (l'onglet Docs, un fichier dans l'éditeur, une PR ouverte). Un client de l'API distante ne voit ni point, ni bande.
+- Le cœur coche une découverte quand il voit le geste (les mêmes moments que les statistiques d'usage comptent, accord ou non), et d'après l'état réel à chaque lecture ; la fenêtre ne lui dit que ce qu'elle seule voit (un fichier dans l'éditeur, une PR ouverte). Un client de l'API distante ne voit ni point, ni bande.
 
 ## Réglages
 
@@ -103,7 +103,7 @@ Après le premier lancement, ce qu'Escouade sait faire se découvre **en le fais
 
 ## Une fonctionnalité coupée (ESC-550)
 
-Les découvertes d'une fonctionnalité coupée (voir *Fonctionnalités*) quittent la carte, ses bulles et son compte : celles du Kanban (Écrire un ticket, Le pilote auto, Valider un ticket, Les sources de tickets), de l'Espace Docs (La spec et les décisions), de l'Éditeur (L'éditeur) et de la Voix (Dicter un message, Parler à un agent). Elles ne sont ni absentes ni écartées : elles ne sont pas là. Rallumée, la fonctionnalité les ramène ; une découverte faite revient cochée.
+Les découvertes d'une fonctionnalité coupée (voir *Fonctionnalités*) quittent la carte, ses bulles et son compte : celles du Kanban (Écrire un ticket, Le pilote auto, Valider un ticket, Les sources de tickets), de l'Éditeur (L'éditeur) et de la Voix (Dicter un message, Parler à un agent). Elles ne sont ni absentes ni écartées : elles ne sont pas là. Rallumée, la fonctionnalité les ramène ; une découverte faite revient cochée.
 
 ## Avec les propositions des fonctionnalités coupées (ESC-558)
 
@@ -113,6 +113,6 @@ Les propositions d'une fonctionnalité coupée au bon moment (voir *Fonctionnali
 
 Avec l'accord seulement, comme les autres statistiques d'usage, et l'identifiant de la découverte seul (une liste fermée : `ticket`, `terminal`, `dictation`, `secondAgent`…) :
 
-- `discover_done` : une découverte faite par un geste que l'app voit (un fait du cœur, ou ce que la fenêtre seule voit : l'onglet Docs, un fichier dans l'éditeur, une PR ouverte), avec `from` : `tip` quand une bulle au bon moment l'avait proposée, `other` sinon. Ce que la relecture de l'état réel coche d'elle-même n'en dit rien : sur un poste réglé avant la carte, c'est ce qui était fait avant elle.
+- `discover_done` : une découverte faite par un geste que l'app voit (un fait du cœur, ou ce que la fenêtre seule voit : un fichier dans l'éditeur, une PR ouverte), avec `from` : `tip` quand une bulle au bon moment l'avait proposée, `other` sinon. Ce que la relecture de l'état réel coche d'elle-même n'en dit rien : sur un poste réglé avant la carte, c'est ce qui était fait avant elle.
 - `discover_dismissed` : « Écarter ».
 - `discover_hidden` : « Tout masquer » (pas « Réafficher »).

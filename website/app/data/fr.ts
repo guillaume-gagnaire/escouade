@@ -262,7 +262,7 @@ export const fr: Catalog = {
       },
       {
         title: 'Un serveur pour l’équipe',
-        text: 'Le Kanban, la spec, les décisions, les documents et la mémoire partagée d’un projet sur un serveur de l’équipe, au lieu de rester sur chaque poste, avec un store pour ses plugins privés.',
+        text: 'Le Kanban et la mémoire partagée d’un projet sur un serveur de l’équipe, au lieu de rester sur chaque poste, avec un store pour ses plugins privés.',
       },
     ],
     plan: 'Le plan détaillé',
@@ -463,7 +463,7 @@ export const fr: Catalog = {
       'agent-browsers': 'Les agents et les navigateurs',
       integrations: 'Tickets externes',
       'shared-board': 'Partager le Kanban',
-      'docs-space': 'L’espace Docs',
+      'docs-space': 'La spec et les décisions',
       workflows: 'Les workflows',
       'shared-memory': 'Mémoire partagée',
       mcp: 'Le serveur MCP',

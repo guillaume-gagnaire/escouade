@@ -208,7 +208,7 @@ Trois clés de plus dans le groupe `git`, après `git.conventional_commits` (voi
 
 | Clé | Valeur |
 |---|---|
-| `parts.docs` | le défaut que le dépôt propose pour les Docs du projet : `false` coupées, `true` allumées ; allumées si absente |
+| `parts.docs` | retirée en 2.3 (ESC-848) : lue sans erreur ni avertissement, laissée dans le fichier, elle ne fait plus rien ; le schéma publié ne la propose plus |
 | `parts.memory` | le même pour la mémoire partagée |
 | `parts.kanban` | le même pour le Kanban (tickets, pilote auto, workflows, tâches programmées) |
 | `parts.launch` | le même pour le lancement et les navigateurs |

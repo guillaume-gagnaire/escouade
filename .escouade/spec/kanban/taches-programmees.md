@@ -9,7 +9,7 @@ compared: null
 
 ## Ce que c'est
 
-Un ticket d'agent qui revient à heure fixe, projet par projet : une revue des dépendances chaque lundi, un rapport chaque soir. Une fonction d'Escouade à part entière : l'Overseer et le chef d'escouade la pilotent par le serveur MCP, l'utilisateur par sa section de la barre latérale. Elles s'appellent « programmées » pour laisser « Planifier » au bouton de la spec (voir *Planifier*).
+Un ticket d'agent qui revient à heure fixe, projet par projet : une revue des dépendances chaque lundi, un rapport chaque soir. Une fonction d'Escouade à part entière : l'Overseer et le chef d'escouade la pilotent par le serveur MCP, l'utilisateur par sa section de la barre latérale. Elles s'appellent « programmées » (« Planifier » a longtemps été le bouton de la spec, retiré en 2.3).
 
 ## Une tâche
 

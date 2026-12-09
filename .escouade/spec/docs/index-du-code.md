@@ -2,7 +2,7 @@
 title: "Index du code (retiré)"
 subject: "Docs"
 sources: ["docs/archive/codeindex/CODEINDEX-PROBES.md","src-tauri/src/paths.rs","src-tauri/src/projectfile.rs","src-tauri/src/stats.rs","src-tauri/src/tui.rs"]
-tickets: ["ESC-251","ESC-253","ESC-293","ESC-306","ESC-307","ESC-310"]
+tickets: ["ESC-251","ESC-253","ESC-293","ESC-306","ESC-307","ESC-310","ESC-849"]
 decisions: []
 compared: "2026-10-31T16:06:32+01:00"
 ---
@@ -20,5 +20,4 @@ Pourquoi : mesuré avec de vrais agents sur des changements à plusieurs endroit
 - **À la mise à jour, une fois** : les bases de l'index (`projects/<id>/code-index.db`, avec ses `-wal`, `-shm`, `-journal`) sont effacées du dossier de données, et rien d'autre ; un marqueur dans le dossier de données empêche de le refaire. Les réglages enregistrés de l'index (« Index du code sur tous les projets », le choix d'un projet) sont ignorés à la lecture.
 - **`.escouade.yml`** : la clé n'a jamais fait partie du fichier ; un fichier qui porte `code_index` ou `codeIndex` se lit sans erreur ni avertissement (la clé est ignorée, dite une fois au journal), et le fichier réécrit par Escouade ne l'a plus.
 - **Statistiques** : la partie « Index du code » n'existe plus ; la table de ce qu'il disait faire économiser est supprimée de la base des statistiques, le reste gardé.
-- La comparaison de la spec au code et le planificateur nomment à leur agent les fichiers suivis par git qui contiennent les mots de code des pages (voir *Spec tenue à jour* et *Planifier*).
-- La recherche par le sens de la mémoire et des docs reste (voir *Recherche par le sens*).
+- La recherche par le sens de la mémoire reste (voir *Recherche par le sens*).

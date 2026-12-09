@@ -50,7 +50,7 @@ Une saisie qui ne peut pas être enregistrée le dit sur sa ligne, et la valeur 
 
 ## La page « Fonctionnalités »
 
-Chaque fonctionnalité d’Escouade s’allume ou se coupe d’un interrupteur : Kanban, Éditeur, Espace Docs, Coût (la température du cache comprise), Statistiques, Workflows, Tâches programmées, Overseer et Voix. L’essentiel, « Agents et conversation » (les agents, leur conversation, le panneau Git, les terminaux et les lancements), est en tête et ne se coupe pas.
+Chaque fonctionnalité d’Escouade s’allume ou se coupe d’un interrupteur : Kanban, Éditeur, Coût (la température du cache comprise), Statistiques, Workflows, Tâches programmées, Overseer et Voix. L’essentiel, « Agents et conversation » (les agents, leur conversation, le panneau Git, les terminaux et les lancements), est en tête et ne se coupe pas.
 
 Une fonctionnalité coupée disparaît vraiment : son onglet, ses boutons, ses menus, son raccourci, ses outils MCP (un agent qui les appelle quand même reçoit la raison) et ses découvertes dans Aide › À découvrir. Ce qu’elle faisait en fond s’arrête : le pilote auto, les tâches programmées, l’Overseer, la lecture des workflows, les serveurs de langage, l’écoute de la voix. Ses données restent (tickets, pages, tâches, journal) et reviennent quand tu la rallumes. Chaque ligne dit ce qu’elle emporte. Les tâches programmées partent avec le Kanban : leurs passages sont des tickets.
 

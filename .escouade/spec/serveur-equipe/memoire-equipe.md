@@ -21,7 +21,7 @@ La mémoire partagée d'un projet d'équipe (voir *Mémoire partagée*) vit sur 
 ## L'import, au geste « Verser à l'équipe »
 
 - La mémoire de `.escouade/memory/` du dépôt part avec les docs, par le même geste : « Sur le serveur d'équipe » ou « Verser à l'équipe ». L'aperçu de « Verser à l'équipe » la nomme (« N souvenirs », chaque fichier) ; une équipe dont les docs sont déjà sur le serveur y verse sa mémoire seule, par ce geste, tant qu'aucun poste ne l'a versée.
-- Chaque souvenir importé est écrit à la main, au nom du membre qui verse, marqué « importé du dépôt » ; un souvenir qui contient un secret n'est pas importé. L'import se fait une fois pour l'équipe ; rien n'est retiré du dépôt (« Retirer du dépôt » de l'onglet Docs nomme aussi ses fichiers).
+- Chaque souvenir importé est écrit à la main, au nom du membre qui verse, marqué « importé du dépôt » ; un souvenir qui contient un secret n'est pas importé. L'import se fait une fois pour l'équipe ; rien n'est retiré du dépôt.
 - Revenir au dépôt y écrit les souvenirs acceptés par l'équipe.
 
 ## La provenance, signée

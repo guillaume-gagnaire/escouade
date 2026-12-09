@@ -81,13 +81,11 @@ La boîte montre aussi ce qui t’attend déjà ailleurs, sans le copier : régl
 | Ligne | Groupe | Ce que tu fais dans la boîte |
 |---|---|---|
 | Autorisation, question, plan d’un agent arrêté | Tes agents se sont arrêtés | Autoriser (ou toujours autoriser, quand sa carte l’offre), refuser avec un mot, choisir la réponse d’une question, approuver un plan |
-| Ticket à valider | Aujourd’hui | Valider, comme sur sa carte du Kanban, ou le renvoyer à l’agent avec ce qu’il faut changer |
+| Ticket à valider | Aujourd’hui | Lire « Ce qui change » (le pourquoi et les pages de la spec qu’il touche, voir [la spec et les décisions](docs-space#le-pourquoi-d-un-changement-ce-qui-change)), puis valider, comme sur sa carte du Kanban, ou le renvoyer à l’agent avec ce qu’il faut changer |
 | Ticket bloqué | Aujourd’hui | Un conflit : l’agent résout, ou annuler ; un ticket en cours : reprendre |
-| Décision proposée | Plus tôt | L’accepter |
-| Docs à partager | Plus tôt | Les partager |
 | Relecture | Aujourd’hui | Ouvrir la pull request chez l’hébergeur |
 
-La barre du haut mène à leur place (l’agent, le Kanban, Docs). Toutes se remettent à plus tard, sauf celles d’un agent arrêté, qui attend ta réponse.
+La barre du haut mène à leur place (l’agent, le Kanban). Toutes se remettent à plus tard, sauf celles d’un agent arrêté, qui attend ta réponse.
 
 ## Être prévenu
 

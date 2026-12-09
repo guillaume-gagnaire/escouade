@@ -2,7 +2,7 @@
 
 When an agent is done, its ticket waits in “To review”. “▶ Test” launches its feature on ports of its own, after showing you what is going to run. “Approve” delivers the work, “Send back” hands it back to the agent with your remarks.
 
-![Testing a ticket: the “Test DEM-6” window shows the setup done and the two processes ready](/images/en/test.jpg)
+![Testing a ticket: the “Test DEM-4” window shows the setup done and the two processes ready](/images/en/test.jpg)
 
 ## When a ticket reaches “To review”
 
@@ -30,7 +30,7 @@ A recipe says how to launch the agent’s work in its worktree:
 - processes: a name, a command, a folder, environment variables, and the address that answers once the process is ready (a development server);
 - the address to open in the browser, the one that shows the feature directly (the page, the screen, the state to test).
 
-The agent writes it, and it runs in your shell, outside Claude Code’s permission mode. So Escouade shows it to you before running it. The first time, and every time the recipe changes (a command, a variable, a folder, or the address), the “Test DEM-6” window shows:
+The agent writes it, and it runs in your shell, outside Claude Code’s permission mode. So Escouade shows it to you before running it. The first time, and every time the recipe changes (a command, a variable, a folder, or the address), the “Test DEM-4” window shows:
 
 - “These commands were written by dem-6-limiter-les-tentatives. They run in your shell, outside Claude Code’s permission mode.”;
 - “Setup”: each command and its “Folder” (“the worktree root” when it is empty);
