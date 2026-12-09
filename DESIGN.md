@@ -256,6 +256,9 @@ Des coins doux, d'autant plus ronds que la surface est grande : 4–5 px pour un
 - **Barre latérale:** Agents | Kanban en segments, « Nouvel agent » (Ctrl N) et sa flèche, puis les agents, ceux qui attendent en tête.
 - **Onglets soulignés** (Git, réglages par groupe) : texte `--muted`, l'actif en `--text` souligné de 2 px.
 
+### Le téléphone (ESC-838)
+L'app mobile parle la même langue, en version B (« Qui attend passe devant ») de `design/mobile-style-2-3/`. L'en-tête est posé sur le cadre, avec la lumière du projet ; dessous, une ligne de compteurs comme la barre d'état, puis les espaces en onglets soulignés. Le contenu s'affiche sur une feuille `--panel`, en rangées à colonnes fixes (point d'état | quoi | depuis quand), et ce qui attend est posé sur l'ambre (`--wait-bg`), sur toute la largeur. Chaque vue a un seul geste plein (`--primary`, rayon `--r-b` de 10 px) ; un texte qui attend est en `--wait-ink`, l'ambre assombri en clair pour le contraste AA. Une conversation et le Kanban prennent la couleur de leur projet. Le détail est dans `docs/MOBILE.md` § 3.19.
+
 ### L'agent qui attend (signature)
 La carte de l'agent qui attend passe en tête de la liste, sur fond ambre à 5 % et filet `--wait-line`, son point en anneau. Elle porte ce qu'il demande et ses réponses, cliquables ou au clavier (1, 2…, Ctrl+J pour y aller) ; l'agent repart d'un éclair vert et reprend sa place. C'est le seul endroit où l'ambre occupe une surface.
 

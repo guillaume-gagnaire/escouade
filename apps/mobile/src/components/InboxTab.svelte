@@ -42,6 +42,16 @@
     recent: { title: () => t('inbox.queue.recent') },
   };
 
+  /** The dot of a group (ESC-838): what waits for you, what the lead holds, what is put off, what was answered. */
+  const TONE: Record<Group, 'wait' | 'run' | 'idle' | 'done'> = {
+    stopped: 'wait',
+    today: 'wait',
+    earlier: 'wait',
+    claimed: 'run',
+    later: 'idle',
+    recent: 'done',
+  };
+
   function toggle(l: L) {
     gone = false;
     if (nav.open === l.key) return unfold(null);
@@ -107,8 +117,8 @@
   {#if thread[g].length}
     <section class="grp" data-group={g}>
       <h2 class="gh" class:waits={g === 'stopped'}>
-        {#if HEAD[g].icon}<Icon name={HEAD[g].icon} size={15} />{/if}
-        {HEAD[g].title()} <span class="c">{thread[g].length}</span>
+        {#if HEAD[g].icon}<Icon name={HEAD[g].icon} size={13} />{/if}
+        {HEAD[g].title()} <span class="s" aria-hidden="true">·</span> <span class="c">{thread[g].length}</span>
       </h2>
       <ul>
         {#each thread[g] as l (l.key)}
@@ -118,6 +128,7 @@
             dot={hasDot(l)}
             cut={cutIds.has(l.space.id)}
             now={clock.now}
+            tone={TONE[g]}
             onToggle={() => toggle(l)}
             onSettled={() => settled(l.key)}
             onAnswered={(a) => answered(l.space, a)}
@@ -152,19 +163,21 @@
   .gh {
     display: flex;
     align-items: center;
-    gap: 7px;
+    gap: 6px;
     margin: 0;
-    padding: 16px var(--gut) 6px;
-    font-size: var(--small);
-    font-weight: 650;
+    padding: 16px var(--gut) 7px;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
     color: var(--muted);
+    box-shadow: inset 0 -1px 0 var(--line);
   }
   .gh.waits {
-    color: var(--wait);
+    color: var(--wait-ink);
   }
   .c {
     font-variant-numeric: tabular-nums;
-    opacity: 0.8;
   }
   .note {
     margin: 12px var(--gut) 0;
@@ -176,7 +189,7 @@
     color: var(--soft);
   }
   .stale {
-    color: var(--wait);
+    color: var(--wait-ink);
   }
   .toast {
     position: sticky;
@@ -201,9 +214,9 @@
     min-height: var(--target);
     padding: 0 12px;
     border: 0;
-    border-radius: 10px;
+    border-radius: var(--r-b);
     background: transparent;
-    color: var(--teal-ink);
+    color: var(--p-ink);
     font: inherit;
     font-weight: 650;
   }

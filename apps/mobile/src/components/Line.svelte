@@ -1,15 +1,13 @@
 <script lang="ts">
-  // A line of the thread (MO-1, MO-5, direction B): its sort in a square (amber for an agent that stopped), what it is,
-  // since when and its dot until it was seen; where it is (its sort, the space's plate and name, the project's dot and
-  // name); a choice shows its renders. Touched, it unfolds on the spot, with what answers it.
-  import Icon from '$shared/components/Icon.svelte';
+  // A line of the thread (MO-1, MO-5; ESC-838, direction B « Qui attend passe devant »): a dot of its state, what it
+  // is and since when (its own dot until it was seen); under it, its sort, the space's plate and name, the project's
+  // dot and name; a choice shows its renders. An agent that stopped lies on amber, the whole width. Touched, it unfolds
+  // on the spot, with what answers it.
   import SpacePlate from '$shared/components/servers/SpacePlate.svelte';
   import { fSince } from '$shared/lib/format';
   import { imagesOf, isLight } from '$shared/lib/inbox/rules';
-  import type { ViewSource } from '$shared/lib/inbox/views';
   import { t } from '$shared/lib/i18n';
-  import type { IconName } from '$shared/lib/icons';
-  import type { AskKind, WindowAsk } from '$shared/lib/types';
+  import type { WindowAsk } from '$shared/lib/types';
   import type { Line } from '../lib/thread';
   import AskFold from './AskFold.svelte';
   import AskImg from './AskImg.svelte';
@@ -22,6 +20,7 @@
     dot,
     cut,
     now,
+    tone = 'wait',
     onToggle,
     onSettled,
     onAnswered,
@@ -31,45 +30,12 @@
     dot: boolean;
     cut: boolean;
     now: number;
+    /** The dot's state: waits for the user, in the lead's hands, put off, settled. */
+    tone?: 'wait' | 'run' | 'idle' | 'done';
     onToggle: () => void;
     onSettled: () => void;
     onAnswered: (a: WindowAsk) => void;
   } = $props();
-
-  const ASK_ICON: Record<AskKind, IconName> = { choice: 'choice', confirm: 'check-c', answer: 'edit', task: 'check' };
-  const VIEW_ICON: Record<ViewSource, IconName> = {
-    permission: 'shield',
-    question: 'question',
-    plan: 'sheet',
-    ticketReview: 'kanban',
-    ticketBlocked: 'kanban',
-    decision: 'diagram',
-    docs: 'read',
-    review: 'pr',
-    handoff: 'swap',
-    teamAccept: 'team',
-    scheduled: 'clock',
-    // A proposal of the team's Overseer (OE-3).
-    teamProposal: 'team',
-    teamProject: 'team',
-    teamAdmission: 'team',
-    connector: 'plug',
-  };
-
-  const icon = $derived.by((): IconName => {
-    if (line.kind === 'stopped')
-      return line.stop === 'question'
-        ? 'question'
-        : line.stop === 'plan'
-          ? 'sheet'
-          : line.stop === 'delete'
-            ? 'trash'
-            : line.stop === 'signIn'
-              ? 'key'
-              : 'shield';
-    if (line.kind === 'ask') return line.ask ? ASK_ICON[line.ask.kind] : 'inbox';
-    return VIEW_ICON[line.view.source];
-  });
 
   const kind = $derived.by(() => {
     if (line.kind === 'stopped')
@@ -95,18 +61,18 @@
   const id = $derived(`line-${line.key.replace(/[^\w-]/g, '_')}`);
 </script>
 
-<li class="line" class:waits class:open data-key={line.key} data-testid="line">
+<li class="line" class:waits class:open class:quiet={tone === 'done'} data-key={line.key} data-testid="line">
   <button type="button" class="hd" data-testid="line-head" aria-expanded={open} aria-controls={`${id}-fold`} onclick={onToggle}>
-    <span class="k"><Icon name={icon} size={16} /></span>
+    <i class="m-dot {tone === 'idle' ? '' : tone}" aria-hidden="true"></i>
     <span class="tt">{line.title}</span>
     <span class="when">
-      {#if dot}<i class="dot" aria-label={t('mobile.thread.unseen')}></i>{/if}
+      {#if dot}<i class="seen" aria-label={t('mobile.thread.unseen')}></i>{/if}
       {fSince(line.since, now)}
     </span>
     <span class="mt">
       <span class="kind">{kind}</span>
       <span class="s" aria-hidden="true">·</span>
-      <SpacePlate name={line.space.name} here={line.space.here} size={20} />
+      <SpacePlate name={line.space.name} here={line.space.here} size={16} />
       <span>{line.space.name}</span>
       {#if line.project}
         <span class="s" aria-hidden="true">·</span>
@@ -138,58 +104,40 @@
 <style>
   .line {
     position: relative;
+    box-shadow: inset 0 -1px 0 var(--line);
   }
-  .line + :global(.line) {
-    box-shadow: inset 0 1px 0 var(--line);
-  }
-  .line.open {
-    margin: 4px 8px;
-    border-radius: var(--r-l);
-    background: rgba(var(--fg-rgb), 0.035);
-    box-shadow: inset 0 0 0 1px var(--line-2);
-  }
-  .line.open.waits {
+  .line.waits {
     background: var(--wait-bg);
-    box-shadow: inset 0 0 0 1px var(--wait-line);
   }
-  .line.open + :global(.line) {
-    box-shadow: none;
+  .line.open:not(.waits) {
+    background: rgba(var(--fg-rgb), 0.03);
   }
   .hd {
     display: grid;
-    grid-template-columns: 30px minmax(0, 1fr) auto;
-    gap: 4px 12px;
+    grid-template-columns: 14px minmax(0, 1fr) auto;
+    gap: 3px 12px;
     width: 100%;
-    padding: 12px var(--gut);
+    min-height: 64px;
+    padding: 11px var(--gut);
     border: 0;
     background: transparent;
     color: inherit;
     font: inherit;
     text-align: left;
-    align-items: start;
-    min-height: var(--target);
+    align-items: baseline;
   }
-  .open .hd {
-    padding: 12px calc(var(--gut) - 8px) 8px;
+  .hd:active {
+    background: var(--hover);
   }
-  .k {
-    grid-row: span 2;
-    width: 30px;
-    height: 30px;
-    border-radius: 9px;
-    display: grid;
-    place-items: center;
-    color: var(--soft);
-    background: rgba(var(--fg-rgb), 0.06);
-    box-shadow: inset 0 0 0 1px var(--line);
+  /* Inside the row: the sheet scrolls, an outline outside would be cut on its sides. */
+  .hd:focus-visible {
+    outline-offset: -2px;
   }
-  .waits .k {
-    color: var(--wait);
-    background: var(--wait-bg);
-    box-shadow: inset 0 0 0 1px var(--wait-line);
+  .hd > .m-dot {
+    align-self: center;
   }
   .tt {
-    font-weight: 620;
+    font-weight: 600;
     font-size: var(--body);
     line-height: 1.32;
     color: var(--text);
@@ -200,20 +148,23 @@
     -webkit-box-orient: vertical;
     overflow: hidden;
   }
+  .quiet .tt {
+    color: var(--soft);
+  }
   .when {
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    font-size: var(--small);
+    font-size: var(--meta);
     color: var(--muted);
     white-space: nowrap;
     font-variant-numeric: tabular-nums;
   }
-  .dot {
-    width: 8px;
-    height: 8px;
+  .seen {
+    width: 7px;
+    height: 7px;
     border-radius: 50%;
-    background: var(--teal-ink);
+    background: var(--p-ink);
   }
   .mt {
     grid-column: 2 / 4;
@@ -225,6 +176,13 @@
     color: var(--muted);
     white-space: nowrap;
     overflow: hidden;
+  }
+  .kind {
+    color: var(--soft);
+    font-weight: 550;
+  }
+  .waits .kind {
+    color: var(--wait-ink);
   }
   .s {
     opacity: 0.6;
@@ -242,7 +200,7 @@
   .thumbs {
     display: flex;
     gap: 6px;
-    padding: 0 var(--gut) 12px calc(var(--gut) + 42px);
+    padding: 0 var(--gut) 12px calc(var(--gut) + 26px);
     margin-top: -4px;
   }
   .th {
@@ -253,7 +211,7 @@
     box-shadow: inset 0 0 0 1px var(--line-2);
   }
   .body {
-    padding: 0 calc(var(--gut) - 8px) 12px;
+    padding: 0 var(--gut) 14px calc(var(--gut) + 26px);
   }
   .note {
     margin: 0;

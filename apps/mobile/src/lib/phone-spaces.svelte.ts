@@ -302,6 +302,26 @@ export function waitingIn(s: Pick<PhoneSpace, 'glance'> & { box?: SpaceBox | nul
   return stopped + asks + other;
 }
 
+/** What the line under a tab's title says of the spaces shown (ESC-838): what waits, the agents at work, those at rest. */
+export interface Tally {
+  waiting: number;
+  /** The agents that wait (« Agents » counts them, not the requests); a space that gives its numbers alone, its waiting. */
+  agents: number;
+  running: number;
+  resting: number;
+}
+
+export function tallyOf(spaces: (Pick<PhoneSpace, 'glance'> & { box?: SpaceBox | null })[]): Tally {
+  const t: Tally = { waiting: 0, agents: 0, running: 0, resting: 0 };
+  for (const s of spaces) {
+    t.waiting += waitingIn(s);
+    t.agents += s.glance?.countsOnly ? waitingIn(s) : (s.glance?.agents.filter((a) => a.status === 'waiting').length ?? 0);
+    t.running += s.glance?.running ?? 0;
+    t.resting += s.glance?.resting?.length ?? 0;
+  }
+  return t;
+}
+
 /** The spaces a filter shows: all of them for « Partout ». */
 export function shownSpaces<S extends { id: string }>(spaces: S[], filter: string): S[] {
   return filter === ALL ? spaces : spaces.filter((s) => s.id === filter);

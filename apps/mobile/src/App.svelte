@@ -10,6 +10,7 @@
   import Icon from '$shared/components/Icon.svelte';
   import IconSprite from '$shared/components/IconSprite.svelte';
   import { t } from '$shared/lib/i18n';
+  import { applyTheme } from '$shared/lib/theme';
   import AgentsTab from './components/AgentsTab.svelte';
   import ClonedBand from './components/ClonedBand.svelte';
   import CommandSheet from './components/CommandSheet.svelte';
@@ -18,6 +19,7 @@
   import InboxTab from './components/InboxTab.svelte';
   import KanbanHead from './components/KanbanHead.svelte';
   import KanbanTab from './components/KanbanTab.svelte';
+  import Logo from './components/Logo.svelte';
   import NewTicket from './components/NewTicket.svelte';
   import NewAgent from './components/NewAgent.svelte';
   import NewProject from './components/NewProject.svelte';
@@ -30,7 +32,10 @@
   import PdfSheet from './components/PdfSheet.svelte';
   import Revoked from './components/Revoked.svelte';
   import TabBar from './components/TabBar.svelte';
+  import Tally from './components/Tally.svelte';
   import { watchClones } from './lib/create.svelte';
+  import { kanban } from './lib/board.svelte';
+  import { tintOf } from './lib/tint';
   import Talk from './components/Talk.svelte';
   import Viewer from './components/Viewer.svelte';
   import { pairing } from './lib/pairing.svelte';
@@ -50,6 +55,9 @@
   // The clones this phone started, read again while they run (MO-10).
   $effect(() => watchClones());
 
+  // The light of the project in front (ESC-838): a conversation, the Kanban; Escouade's own elsewhere.
+  $effect(() => applyTheme(tintOf(nav.talk, nav.tab, phone.spaces, kanban.choice, kanban.lists)));
+
   // A tab opens at its top.
   $effect(() => {
     void nav.tab;
@@ -67,9 +75,10 @@
 {:else if !pwa && (!phone.spaces.length || pairing.open)}
   <Pairing />
 {:else}
-  <div class="shell" inert={nav.sheet !== null || nav.talk !== null}>
+  <div class="shell m-lit" inert={nav.sheet !== null || nav.talk !== null}>
     <header class="head">
       <div class="r">
+        {#if nav.tab !== 'kanban'}<Logo />{/if}
         <h1>{t(`mobile.tabs.${nav.tab}`)}</h1>
         {#if !settings}
           <button
@@ -83,7 +92,7 @@
           </button>
         {/if}
       </div>
-      {#if nav.tab === 'kanban'}<KanbanHead />{:else if !settings}<SpaceChips />{/if}
+      {#if nav.tab === 'kanban'}<KanbanHead />{:else if !settings}<Tally resting={nav.tab === 'agents'} /><SpaceChips />{/if}
     </header>
     <div class="body" id="panel" role="tabpanel" aria-labelledby="tab-{nav.tab}" bind:this={body}>
       {#if pwa}<PwaBands />{/if}
@@ -122,28 +131,29 @@
     height: 100%;
     display: flex;
     flex-direction: column;
-    background: var(--panel);
   }
+  /* The header on the frame, lit by the project (ESC-838): the mark, the tab's title at the desktop's scale, the line of
+     its numbers, then the spaces as underlined tabs; the content on its panel below, as the desktop's work. */
   .head {
     flex: none;
     display: grid;
-    gap: 10px;
-    padding: calc(6px + var(--safe-top)) calc(var(--gut) + var(--safe-right)) 8px calc(var(--gut) + var(--safe-left));
+    gap: 2px;
+    padding: calc(2px + var(--safe-top)) calc(var(--gut) + var(--safe-right)) 0 calc(var(--gut) + var(--safe-left));
   }
   .r {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 10px;
     min-height: var(--target);
   }
   h1 {
     flex: 1;
     min-width: 0;
     margin: 0;
-    font-size: 28px;
-    font-weight: 700;
-    letter-spacing: -0.025em;
-    line-height: 1.1;
+    font-size: var(--title);
+    font-weight: 600;
+    letter-spacing: -0.015em;
+    line-height: 1.2;
   }
   .plus {
     flex: none;
@@ -168,6 +178,8 @@
   .body {
     flex: 1;
     min-height: 0;
+    background: var(--panel);
+    box-shadow: inset 0 1px 0 var(--line);
     overflow-y: auto;
     overscroll-behavior: contain;
     padding: 0 var(--safe-right) 12px var(--safe-left);

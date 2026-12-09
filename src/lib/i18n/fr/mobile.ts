@@ -12,6 +12,13 @@ export default {
     settingsCut: { one: 'Réglages, un espace injoignable', other: 'Réglages, {count} espaces injoignables' },
     inboxWaiting: { one: 'À toi, {count} en attente', other: 'À toi, {count} en attente' },
   },
+  // ESC-838 : la ligne sous le titre d'un onglet, comme la barre d'état du poste (ce qui attend, au travail, au repos).
+  tally: {
+    label: 'Où en sont tes espaces',
+    waiting: { one: '{count} en attente', other: '{count} en attente' },
+    running: { one: '{count} au travail', other: '{count} au travail' },
+    resting: { one: '{count} au repos', other: '{count} au repos' },
+  },
   create: {
     label: 'Créer',
     title: 'Créer',
@@ -62,6 +69,8 @@ export default {
     signInKind: 'Connexion',
     /** Où reconnecter un compte : jamais sur le téléphone. */
     signInWhere: 'Sur le poste : Réglages de l’espace › Comptes et harness › Se reconnecter',
+    /** ESC-838 : les groupes de l'onglet, qui attend en tête. */
+    group: { waiting: 'Attendent', running: 'Au travail', resting: 'Au repos' },
   },
   kanban: {
     choose: 'Choisis un projet',

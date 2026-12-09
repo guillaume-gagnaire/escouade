@@ -3,7 +3,9 @@
   // rows, the last ones), the request it stopped on unfolded at its end, as in the thread; at the bottom, a message to
   // write or dictate (M9, the system's dictation), a photo of the phone joined to it. Read again every few seconds while
   // it is open; held in memory alone (M13). A space that is cut keeps what was read, dated and dimmed; sending waits for
-  // the connection, the draft kept.
+  // the connection, the draft kept. ESC-838, direction B: a log, a gutter of hours on the left (« Toi » for the user's
+  // messages, the time of a tool when it changes), the tools in rows with how they ended on the right, the field in a
+  // well on the frame with « Envoyer » full.
   import { onMount, tick, untrack } from 'svelte';
   import Icon from '$shared/components/Icon.svelte';
   import { fTime } from '$shared/lib/format';
@@ -66,6 +68,22 @@
   const shown = $derived.by(() => {
     const all = (items ?? []).filter((i) => !i.parent && ['user', 'text', 'tool'].includes(i.kind));
     return { earlier: start, items: all };
+  });
+  /** The gutter of each item: « Toi », the time of a tool when it differs from the one above, or nothing. */
+  const gutter = $derived.by(() => {
+    const out: string[] = [];
+    let last = '';
+    for (const i of shown.items) {
+      if (i.kind === 'user') {
+        out.push(t('mobile.talk.you'));
+        last = '';
+      } else if (i.kind === 'tool' && i.ts) {
+        const h = fTime(i.ts);
+        out.push(h === last ? '' : h);
+        last = h;
+      } else out.push('');
+    }
+    return out;
   });
 
   async function read(scroll = false) {
@@ -157,12 +175,14 @@
   const status = $derived(
     agent?.status === 'waiting' ? t('mobile.talk.waits') : agent?.status === 'running' ? t('mobile.talk.working') : t('mobile.talk.idle'),
   );
+  const tone = $derived(agent?.status === 'waiting' ? 'wait' : agent?.status === 'running' ? 'run' : 'idle');
   const toolLine = (i: ToolItem) => toolArg(i, '');
 </script>
 
 <Screen
   title={known.name || stopped?.agentName || ''}
-  sub={[space?.name, known.project, status].filter(Boolean).join(' · ')}
+  sub={[known.project, space?.name].filter(Boolean).join(' · ')}
+  mark={{ text: status, tone }}
   label={known.name || stopped?.agentName || ''}
   onClose={closeTalk}
 >
@@ -183,25 +203,30 @@
           </button>
         </p>
       {/if}
-      {#each shown.items as i (i.id)}
-        {#if i.kind === 'user'}
-          <div class="me">
-            <p>{i.text}</p>
-            {#if i.images}<span class="att"><Icon name="image" size={13} />{i.images}</span>{/if}
-          </div>
-        {:else if i.kind === 'text'}
-          <div class="md ai">
-            <!-- eslint-disable-next-line svelte/no-at-html-tags -- renderMarkdown sanitizes (DOMPurify) -->
-            {@html renderMarkdown(i.text)}
-          </div>
-        {:else if i.kind === 'tool'}
-          <p class="tool" class:err={i.status === 'error'}>
-            <Icon name={toolIcon(i.name)} size={14} />
-            <b>{toolLabel(i.name)}</b>
-            <code>{toolLine(i)}</code>
-            {#if i.status === 'ok'}<Icon name="check" size={14} />{/if}
-          </p>
-        {/if}
+      {#each shown.items as i, n (i.id)}
+        <div class="le" class:tl={i.kind === 'tool'} class:sep={n > 0 && i.kind !== 'tool'}>
+          <span class="h" class:me={i.kind === 'user'} aria-hidden={i.kind === 'user' ? undefined : 'true'}>{gutter[n]}</span>
+          {#if i.kind === 'user'}
+            <div class="me">
+              <p>{i.text}</p>
+              {#if i.images}<span class="att"><Icon name="image" size={13} />{i.images}</span>{/if}
+            </div>
+          {:else if i.kind === 'text'}
+            <div class="md ai">
+              <!-- eslint-disable-next-line svelte/no-at-html-tags -- renderMarkdown sanitizes (DOMPurify) -->
+              {@html renderMarkdown(i.text)}
+            </div>
+          {:else if i.kind === 'tool'}
+            <p class="tool" class:err={i.status === 'error'}>
+              <Icon name={toolIcon(i.name)} size={14} />
+              <b>{toolLabel(i.name)}</b>
+              <code>{toolLine(i)}</code>
+              {#if i.status === 'ok'}<span class="r ok"><Icon name="check" size={14} /></span>
+              {:else if i.status === 'error'}<span class="r"><Icon name="close" size={14} /></span>
+              {:else if i.status === 'running'}<span class="r spin" aria-hidden="true"></span>{/if}
+            </p>
+          {/if}
+        </div>
       {/each}
     {/if}
     {#if turn}<TurnFold {turn} />{/if}
@@ -254,7 +279,7 @@
         disabled={cut || sending || (!text.trim() && !photos.length)}
         onclick={send}
       >
-        <Icon name="up" size={20} />
+        {t('mobile.talk.send')}
       </button>
     </div>
   {/snippet}
@@ -263,7 +288,7 @@
 <style>
   .conv {
     display: grid;
-    gap: 12px;
+    gap: 0;
     padding: 8px 0 4px;
     align-content: end;
     min-height: 100%;
@@ -271,18 +296,39 @@
   .dim {
     opacity: 0.6;
   }
-  .me {
-    justify-self: end;
-    max-width: 85%;
-    padding: 10px 14px;
-    border-radius: 16px;
-    background: rgba(var(--fg-rgb), 0.07);
-    box-shadow: inset 0 0 0 1px var(--line-2);
+  .le {
+    display: grid;
+    grid-template-columns: 40px minmax(0, 1fr);
+    gap: 10px;
+    padding: 7px 0;
+    margin-left: -6px;
+  }
+  .le.tl {
+    padding: 2px 0;
+  }
+  .le.sep {
+    margin-top: 6px;
+    padding-top: 12px;
+    box-shadow: inset 0 1px 0 var(--line);
+  }
+  .h {
+    font-size: 12px;
+    line-height: 1.7;
+    color: var(--muted);
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .h.me {
+    color: var(--p-ink);
+    font-weight: 600;
   }
   .me p {
     margin: 0;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
+    color: var(--text);
+    font-weight: 500;
   }
   .att {
     display: inline-flex;
@@ -293,11 +339,15 @@
     color: var(--muted);
   }
   .ai {
+    min-width: 0;
     overflow-wrap: anywhere;
     color: var(--text-ai);
   }
   .ai :global(p) {
     margin: 0 0 8px;
+  }
+  .ai :global(p:last-child) {
+    margin-bottom: 0;
   }
   .ai :global(pre) {
     overflow-x: auto;
@@ -306,8 +356,13 @@
     display: flex;
     align-items: center;
     gap: 8px;
+    min-height: 30px;
     margin: 0;
-    font-size: 14px;
+    padding: 0 10px;
+    border-radius: 8px;
+    background: rgba(var(--fg-rgb), 0.035);
+    box-shadow: inset 0 0 0 1px var(--line);
+    font-size: 13.5px;
     color: var(--muted);
     min-width: 0;
   }
@@ -322,12 +377,39 @@
     text-overflow: ellipsis;
     white-space: nowrap;
     font-family: var(--mono);
-    font-size: 13px;
+    font-size: 12.5px;
   }
-  .tool.err b {
+  .r {
+    flex: none;
+    display: inline-flex;
+  }
+  .r.ok {
+    color: var(--run);
+  }
+  .tool.err b,
+  .tool.err .r {
     color: var(--del);
   }
+  .spin {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    border: 1.5px solid var(--line-3);
+    border-top-color: var(--p-ink);
+    animation: spin 0.9s linear infinite;
+  }
+  @keyframes spin {
+    to {
+      transform: rotate(1turn);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .spin {
+      animation: none;
+    }
+  }
   .card {
+    margin-top: 10px;
     padding: 12px;
     border-radius: var(--r-l);
     background: var(--wait-bg);
@@ -338,8 +420,8 @@
     align-items: center;
     gap: 7px;
     margin: 0 0 8px;
-    color: var(--wait);
-    font-weight: 650;
+    color: var(--wait-ink);
+    font-weight: 600;
   }
   .note {
     margin: 0 0 6px;
@@ -347,14 +429,14 @@
     color: var(--muted);
   }
   .warn {
-    color: var(--wait);
+    color: var(--wait-ink);
   }
   .more {
     margin-left: 6px;
     padding: 0;
     border: 0;
     background: none;
-    color: var(--teal-ink);
+    color: var(--p-ink);
     font: inherit;
     text-decoration: underline;
   }
@@ -395,44 +477,60 @@
   .compose {
     display: flex;
     align-items: flex-end;
-    gap: 2px;
-    padding: 4px;
-    border-radius: 22px;
-    background: rgba(var(--fg-rgb), 0.04);
-    box-shadow: inset 0 0 0 1px var(--line-2);
+    gap: 4px;
   }
   textarea {
     flex: 1;
     min-width: 0;
-    min-height: var(--target);
+    min-height: calc(var(--target) + 2px);
     max-height: 140px;
-    padding: 11px 4px;
+    padding: 11px 12px;
     border: 0;
+    border-radius: var(--r-b);
     outline: none;
     resize: none;
     field-sizing: content;
-    background: transparent;
+    background: var(--well);
+    box-shadow: inset 0 0 0 1px var(--line-2);
     color: var(--text);
     font: inherit;
     font-size: var(--body);
   }
-  .ic,
-  .send {
+  /* The prompt on one line, cut: the field grows with what is written, not with it. */
+  textarea::placeholder {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  textarea:focus-visible {
+    box-shadow:
+      inset 0 0 0 1px color-mix(in oklch, var(--p) 60%, transparent),
+      0 0 0 3px color-mix(in oklch, var(--p) 14%, transparent);
+  }
+  .ic {
     flex: none;
     width: var(--target);
-    height: var(--target);
+    height: calc(var(--target) + 2px);
     border: 0;
-    border-radius: 50%;
+    border-radius: var(--r-b);
     display: grid;
     place-items: center;
     background: transparent;
     color: var(--soft);
   }
   .send {
-    background: var(--text);
-    color: var(--panel);
+    flex: none;
+    min-height: calc(var(--target) + 2px);
+    padding: 0 14px;
+    border: 0;
+    border-radius: var(--r-b);
+    background: var(--primary);
+    color: var(--on-primary);
+    font: inherit;
+    font-size: 15px;
+    font-weight: 600;
   }
   .send:disabled {
-    opacity: 0.35;
+    opacity: 0.4;
   }
 </style>

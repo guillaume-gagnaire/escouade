@@ -125,8 +125,10 @@ test('an agent whose account is to sign in again waits for you, and one at rest 
   const signIn = page.getByRole('listitem').filter({ hasText: 'Compte Principal à reconnecter' });
   await expect(signIn).toContainText('Sur le poste : Réglages de l’espace › Comptes et harness › Se reconnecter');
   await expect(signIn).toContainText('facturation');
-  const rest = page.getByRole('listitem').filter({ hasText: resting.name });
-  await expect(rest).toContainText('Au repos');
+  // In the group of those at rest (ESC-838: its name says it, the row no longer does).
+  const rest = page.locator('section[data-group="resting"]').getByRole('listitem').filter({ hasText: resting.name });
+  await expect(rest).toBeVisible();
+  await expect(page.getByRole('heading', { level: 2, name: /^Au repos/ })).toBeVisible();
   // Its conversation opens, and stays open.
   await rest.getByRole('button', { name: resting.name }).click();
   await expect(page.getByRole('dialog', { name: resting.name })).toBeVisible();

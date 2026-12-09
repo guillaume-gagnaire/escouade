@@ -50,7 +50,7 @@
       aria-label={labelOf(s)}
       onclick={() => show(s.id)}
     >
-      <SpacePlate name={s.name} here={s.here} {cut} size={22} />
+      <SpacePlate name={s.name} here={s.here} {cut} size={18} />
       <span class="name">{s.name}</span>
       {#if cut}<Icon name="unlink" size={14} />{:else if state === 'open'}<span class="c">{waitingIn(s)}</span>{/if}
     </button>
@@ -58,12 +58,14 @@
 </div>
 
 <style>
+  /* Underlined tabs (ESC-838), as the desktop's Git and settings tabs: the chosen one in ink, a 2 px line in the
+     project's ink under it; never a filled pill. */
   .chips {
     display: flex;
-    gap: 6px;
+    gap: 2px;
     overflow-x: auto;
-    margin: 0 calc(-1 * var(--gut));
-    padding: 2px var(--gut) 4px;
+    margin: 2px calc(-1 * var(--gut)) 0;
+    padding: 0 calc(var(--gut) - 10px);
     scrollbar-width: none;
     scroll-padding-inline: var(--gut);
   }
@@ -71,37 +73,46 @@
     display: none;
   }
   .chip {
+    position: relative;
     flex: none;
     min-height: var(--target);
     border: 0;
-    border-radius: var(--r-m);
-    padding: 0 12px;
+    border-radius: 8px 8px 0 0;
+    padding: 0 10px;
     display: inline-flex;
     align-items: center;
-    gap: 8px;
+    gap: 7px;
     background: transparent;
-    box-shadow: inset 0 0 0 1px var(--line-2);
-    color: var(--soft);
-    font-size: 14.5px;
-    font-weight: 600;
+    color: var(--muted);
+    font-size: 14px;
+    font-weight: 550;
     white-space: nowrap;
     cursor: pointer;
   }
+  .chip:focus-visible {
+    outline: 2px solid var(--p-ink);
+    outline-offset: -2px;
+  }
   .chip[aria-checked='true'] {
-    background: var(--primary);
-    color: var(--on-primary);
-    box-shadow: none;
+    color: var(--text);
+  }
+  .chip[aria-checked='true']::after {
+    content: '';
+    position: absolute;
+    left: 10px;
+    right: 10px;
+    bottom: 0;
+    height: 2px;
+    border-radius: 2px 2px 0 0;
+    background: var(--p-ink);
   }
   .c {
     font-variant-numeric: tabular-nums;
+    font-weight: 500;
     color: var(--muted);
   }
-  .chip[aria-checked='true'] .c {
-    color: inherit;
-    opacity: 0.7;
-  }
   .chip.cut {
-    color: var(--wait);
+    color: var(--wait-ink);
   }
   .chip.connecting .name {
     opacity: 0.6;

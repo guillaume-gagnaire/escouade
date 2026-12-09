@@ -1,0 +1,617 @@
+<!doctype html>
+<!--
+  ESC-838 : le style de toute l'app mobile, au niveau de l'app de bureau. Trois directions, maquettes statiques à la
+  largeur d'un Pixel (412 × 915). ?d=a|b|c, &theme=light, puis #1 à #4 :
+    A « La couleur du projet » : le travail rangé par projet, chaque projet sur son panneau, sa tuile et son teint ;
+                                 la conversation et le Kanban prennent la couleur de leur projet, comme la fenêtre du poste.
+    B « Qui attend passe devant » : un seul classement, celui qui attend en tête ; des rangées à colonnes fixes, un
+                                 relevé en tête comme la barre d'état du poste ; la conversation en journal.
+    C « Une à la fois »        : une demande par écran, la suivante à un geste ; les agents en mur de tuiles ; le Kanban
+                                 en paquet de cartes ; la voix au premier plan dans la conversation.
+  #1 À toi (une question dépliée), #2 Agents, #3 une conversation au travail, #4 le Kanban (À tester).
+  Les jetons de l'app (src/app.css), Inter, JetBrains Mono, les icônes de src/lib/icons.ts (design/mobile-2-3/icons.js).
+  Données fictives. Captures : node design/mobile-style-2-3/render.mjs
+-->
+<html lang="fr">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>ESC-838 · le style de l'app mobile</title>
+<link rel="stylesheet" href="../../node_modules/@fontsource-variable/inter/opsz.css" />
+<link rel="stylesheet" href="../../node_modules/@fontsource/jetbrains-mono/400.css" />
+<link rel="stylesheet" href="../../node_modules/@fontsource/jetbrains-mono/500.css" />
+<link rel="stylesheet" href="../../src/app.css" />
+<script src="../mobile-2-3/icons.js"></script>
+<style>
+  /* Le téléphone : ses jetons de doigt (apps/mobile/src/mobile.css), par-dessus ceux de l'app. */
+  :root { --body: 15px; --small: 13px; --target: 48px; --gut: 16px; --r-m: 12px; --r-l: 16px;
+    --on-tile: #08090a; --wait-ink: var(--wait); }
+  :root[data-theme='light'] { --wait-ink: oklch(0.47 0.11 70); }
+  html, body { background: var(--frame); font-size: var(--body); line-height: 1.4; }
+  body { color: var(--text); }
+  p { margin: 0; }
+  h1, h2, h3 { margin: 0; font-weight: 600; text-wrap: balance; }
+  svg.i { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+  .mono { font-family: var(--mono); font-size: 0.92em; }
+  .num { font-variant-numeric: tabular-nums; }
+
+  /* Le Pixel : barre d'état, zone de l'app, barre des gestes. La lumière du projet tombe d'en haut à gauche. */
+  .phone { width: 100vw; height: 100vh; position: relative; overflow: hidden; display: flex; flex-direction: column;
+    background: var(--frame); }
+  .phone::before { content: ''; position: absolute; inset: 0 0 auto 0; height: 360px; pointer-events: none;
+    background: radial-gradient(90% 100% at 12% 0%, color-mix(in oklch, var(--p) var(--glow), transparent), transparent 75%); }
+  .sb { height: 32px; flex: none; display: flex; align-items: center; padding: 0 20px 0 22px; font: 600 13.5px/1 var(--font);
+    font-variant-numeric: tabular-nums; position: relative; z-index: 2; }
+  .sb .icons { margin-left: auto; display: flex; gap: 6px; align-items: center; }
+  .sb .icons svg { height: 12px; width: auto; fill: currentColor; }
+  .hb { height: 20px; flex: none; display: grid; place-items: center; position: relative; z-index: 2; }
+  .hb::after { content: ''; width: 108px; height: 4px; border-radius: 2px; background: var(--text); opacity: 0.55; }
+  .scr { flex: 1; min-height: 0; display: flex; flex-direction: column; position: relative; z-index: 1; }
+
+  /* Ce qui est commun : la tuile d'un projet (comme la barre des projets du poste), la plaque d'un espace, les points
+     d'état, les touches numérotées, les boutons, la barre des onglets. */
+  .tile { --s: 26px; width: var(--s); height: var(--s); flex: none; border-radius: calc(var(--s) * 0.3); display: inline-grid;
+    place-items: center; background: var(--c); color: var(--on-tile); font: 700 calc(var(--s) * 0.4)/1 var(--font); letter-spacing: -0.02em; }
+  .plate { --s: 18px; width: var(--s); height: var(--s); flex: none; border-radius: 5px; display: inline-grid; place-items: center;
+    box-shadow: inset 0 0 0 1px var(--line-2); background: rgba(var(--fg-rgb), 0.05); color: var(--soft);
+    font: 650 calc(var(--s) * 0.56)/1 var(--font); }
+  .plate svg.i { width: calc(var(--s) * 0.66); height: calc(var(--s) * 0.66); }
+  .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; display: inline-block; background: var(--idle); }
+  .dot.run { background: var(--run); }
+  .dot.wait { background: transparent; box-shadow: inset 0 0 0 2px var(--wait); }
+  .dot.done { background: var(--done); }
+  .dot.todo { background: transparent; box-shadow: inset 0 0 0 1.5px var(--muted); }
+  .pd { width: 8px; height: 8px; border-radius: 3px; flex: none; display: inline-block; background: var(--c); }
+  .st { font-size: 12.5px; font-weight: 550; white-space: nowrap; }
+  .st.run { color: var(--run); } .st.wait { color: var(--wait-ink); } .st.idle { color: var(--muted); }
+  .key { display: inline-grid; place-items: center; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 6px; flex: none;
+    box-shadow: inset 0 0 0 1px var(--line-2); background: rgba(var(--fg-rgb), 0.04); font: 600 12px/1 var(--font);
+    font-variant-numeric: tabular-nums; color: var(--soft); }
+  .btn-p, .btn-s, .btn-g { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px;
+    padding: 0 16px; border: 0; border-radius: 10px; font: 600 14.5px/1 var(--font); white-space: nowrap; }
+  .btn-p { background: var(--primary); color: var(--on-primary); box-shadow: inset 0 -1px 0 var(--on-primary-line, transparent); }
+  .btn-s { background: rgba(var(--fg-rgb), 0.04); box-shadow: inset 0 0 0 1px var(--line-2); color: var(--text); }
+  .btn-g { background: transparent; color: var(--soft); padding: 0 10px; }
+  .ibtn { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 10px; color: var(--soft); flex: none; }
+  .ibtn svg.i { width: 20px; height: 20px; }
+  .tabs { flex: none; display: grid; grid-template-columns: repeat(4, 1fr); padding: 4px 6px 0; background: var(--frame);
+    box-shadow: inset 0 1px 0 var(--line); position: relative; z-index: 2; }
+  .tabs > span { position: relative; display: grid; justify-items: center; gap: 3px; padding: 7px 0 6px; min-height: 52px;
+    font: 550 11.5px/1.2 var(--font); color: var(--muted); }
+  .tabs > span svg.i { width: 21px; height: 21px; }
+  .tabs > span.on { color: var(--text); }
+  .tabs > span.on::before { content: ''; position: absolute; top: -4px; left: 30%; right: 30%; height: 2px; border-radius: 0 0 2px 2px;
+    background: var(--p-ink); }
+  .tabs .ico { position: relative; display: grid; }
+  .tabs .badge { position: absolute; top: -5px; left: 14px; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 9px;
+    background: var(--wait); color: var(--on-wait); font: 700 10.5px/17px var(--font); text-align: center; font-variant-numeric: tabular-nums; }
+  .tabs .pip { position: absolute; top: -2px; left: 16px; width: 7px; height: 7px; border-radius: 50%; background: var(--wait); }
+  .thumbs { display: flex; gap: 6px; }
+  .th { width: 64px; height: 42px; border-radius: 6px; background: var(--well); box-shadow: inset 0 0 0 1px var(--line);
+    padding: 6px; display: grid; gap: 3px; align-content: start; overflow: hidden; }
+  .th i { display: block; height: 3px; border-radius: 1px; background: rgba(var(--fg-rgb), 0.18); }
+  .th i.c { background: oklch(0.7 0.13 250); }
+  .th i.g { background: var(--run); } .th i.a { background: var(--wait); }
+  .th.bars { display: flex; align-items: flex-end; gap: 3px; padding: 8px 7px 6px; }
+  .th.bars i { width: 4px; background: oklch(0.7 0.13 250); }
+  .sq { display: inline-flex; gap: 3px; }
+  .sq i { width: 9px; height: 9px; border-radius: 2.5px; box-shadow: inset 0 0 0 1.5px var(--line-3); }
+  .sq i.ok { background: var(--run); box-shadow: none; }
+  .ell { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .shimmer { background: linear-gradient(90deg, var(--muted) 0%, var(--muted) 40%, var(--text) 50%, var(--muted) 60%, var(--muted) 100%);
+    background-size: 200% 100%; background-position: 30% 0; -webkit-background-clip: text; background-clip: text; color: transparent; }
+
+  /* =============================== A · La couleur du projet =============================== */
+  .da .hd { display: flex; align-items: center; gap: 10px; padding: 6px 8px 0 var(--gut); min-height: 52px; }
+  .da .hd h1 { font-size: 19px; letter-spacing: -0.015em; }
+  .da .hd .meta { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .da .hd .sp { margin-left: auto; }
+  .da .seg { margin: 6px var(--gut) 12px; display: grid; display: flex; gap: 2px; padding: 3px;
+    border-radius: 12px; background: rgba(var(--fg-rgb), 0.035); box-shadow: inset 0 0 0 1px var(--line); width: max-content; }
+  .da .seg > span { display: inline-flex; align-items: center; gap: 7px; height: 38px; padding: 0 12px; border-radius: 9px; font: 550 14px/1 var(--font); color: var(--muted); }
+  .da .seg > span.on { background: var(--raise-2); box-shadow: inset 0 0 0 1px var(--line-2); color: var(--text); }
+  .da .seg .c { font-variant-numeric: tabular-nums; color: var(--muted); font-weight: 500; }
+  .da .seg > span.on .c { color: var(--wait-ink); }
+  .da .body { flex: 1; min-height: 0; overflow: hidden; padding: 0 8px; display: grid; gap: 8px; align-content: start; }
+  .da .pj { border-radius: 14px; background: var(--panel); box-shadow: 0 0 0 1px var(--line), 0 8px 24px -10px rgba(0, 0, 0, calc(0.5 * var(--shade)));
+    overflow: hidden; position: relative; }
+  .da .pj::before { content: ''; position: absolute; inset: 0 0 auto; height: 90px; pointer-events: none;
+    background: linear-gradient(180deg, color-mix(in oklch, var(--c) 9%, transparent), transparent); }
+  .da .pjh { position: relative; display: flex; align-items: center; gap: 10px; padding: 12px 14px 8px; }
+  .da .pjh b { font-size: 14.5px; font-weight: 600; }
+  .da .pjh .w { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--muted); }
+  .da .pjh .n { margin-left: auto; font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .da .ag { position: relative; display: grid; grid-template-columns: 8px minmax(0, 1fr) auto; gap: 3px 12px; align-items: center;
+    padding: 11px 14px 12px; box-shadow: inset 0 1px 0 var(--line); min-height: 60px; }
+  .da .ag .nm { font-size: 15px; font-weight: 600; letter-spacing: -0.005em; }
+  .da .ag .ac { grid-column: 2 / 4; font-size: 13.5px; color: var(--soft); }
+  .da .ag .ac .mono { color: var(--muted); }
+  .da .ag.waits { background: var(--wait-bg); box-shadow: inset 0 1px 0 var(--wait-line), inset 0 -1px 0 var(--wait-line); }
+  .da .ag .q { grid-column: 2 / 4; font-size: 15.5px; font-weight: 550; color: var(--text); margin-top: 6px; }
+  .da .opts { grid-column: 1 / 4; display: grid; gap: 6px; margin-top: 10px; }
+  .da .opt { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 0 12px; border-radius: 10px;
+    background: rgba(var(--fg-rgb), 0.035); box-shadow: inset 0 0 0 1px var(--line-2); font-size: 15px; }
+  .da .opt.on { background: var(--raise-2); box-shadow: inset 0 0 0 1.5px var(--p-ink); }
+  .da .opt.on .key { background: var(--p-ink); color: var(--on-primary); box-shadow: none; }
+  .da .acts { grid-column: 1 / 4; display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+  .da .acts .btn-p { margin-left: auto; padding: 0 22px; }
+  .da .ask .ti { grid-column: 2 / 4; display: flex; gap: 6px; align-items: center; font-size: 12.5px; color: var(--muted); }
+  .da .lbl { padding: 10px 10px 2px; font: 600 12.5px/1 var(--font); color: var(--muted); display: flex; gap: 6px; align-items: center; }
+
+  /* A · la conversation : l'en-tête sur le cadre, le fil sur le panneau, la saisie en relief. */
+  .da .ch { display: flex; align-items: center; gap: 8px; padding: 4px 8px 10px 4px; min-height: 56px; }
+  .da .ch .tx { flex: 1; min-width: 0; display: grid; gap: 2px; }
+  .da .ch .t1 { display: flex; align-items: center; gap: 8px; }
+  .da .ch .t1 b { font-size: 16px; font-weight: 600; }
+  .da .pill { display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 8px; border-radius: 6px; font: 550 12px/1 var(--font);
+    background: oklch(from var(--run) l c h / 0.1); box-shadow: inset 0 0 0 1px oklch(from var(--run) l c h / 0.3); color: var(--run); }
+  .da .pill .dot { width: 6px; height: 6px; }
+  .da .ch .t2 { font-size: 13px; color: var(--muted); display: flex; gap: 6px; align-items: center; }
+  .da .work { flex: 1; min-height: 0; margin: 0 6px; border-radius: 16px 16px 0 0; background: var(--panel);
+    box-shadow: 0 0 0 1px var(--line), 0 8px 24px -6px rgba(0, 0, 0, calc(0.5 * var(--shade))); display: flex; flex-direction: column; overflow: hidden; }
+  .da .fil { flex: 1; min-height: 0; overflow: hidden; padding: 14px 14px 0; display: flex; flex-direction: column; gap: 12px; justify-content: flex-end; }
+  .msg-me { align-self: stretch; padding: 10px 12px; border-radius: 12px; background: var(--raise-2); box-shadow: inset 0 0 0 1px var(--line);
+    font-size: 15px; }
+  .msg-me .who { display: block; font: 600 12px/1.4 var(--font); color: var(--muted); margin-bottom: 2px; }
+  .msg-ai { font-size: 15px; line-height: 1.5; color: var(--text-ai); }
+  .tool { display: grid; grid-template-columns: 18px auto minmax(0, 1fr) auto; gap: 8px; align-items: center; font-size: 13.5px; min-height: 26px; color: var(--soft); }
+  .tool svg.i { width: 16px; height: 16px; color: var(--muted); }
+  .tool b { font-weight: 600; color: var(--text); }
+  .tool .mono { color: var(--muted); }
+  .tool .r { font-size: 12.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .tool .r.ok { color: var(--run); } .add { color: var(--add); } .del { color: var(--del); }
+  .tools { display: grid; gap: 2px; }
+  .fold { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 12px; border-radius: 10px; background: var(--well);
+    box-shadow: inset 0 0 0 1px var(--line); font-size: 13.5px; color: var(--soft); }
+  .fold .r { margin-left: auto; color: var(--muted); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+  .spin { width: 14px; height: 14px; border-radius: 50%; border: 1.5px solid var(--line-3); border-top-color: var(--p-ink); flex: none; }
+  .da .comp { margin: 10px 10px 10px; border-radius: 14px; background: var(--raise); padding: 12px 8px 8px 14px;
+    box-shadow: inset 0 0 0 1px var(--line-2), 0 12px 32px -12px rgba(0, 0, 0, calc(0.6 * var(--shade))); }
+  .da .comp .ph { font-size: 15px; color: var(--muted); padding-bottom: 6px; }
+  .da .comp .row { display: flex; align-items: center; gap: 2px; margin-left: -8px; }
+  .da .comp .btn-p { margin-left: auto; height: 40px; min-height: 40px; padding: 0 14px; font-size: 14px; }
+
+  /* A · le Kanban : une colonne, des cartes comme au poste. */
+  .da .cols { margin: 4px var(--gut) 12px; display: flex; justify-content: space-between; gap: 2px; padding: 3px; border-radius: 12px;
+    background: rgba(var(--fg-rgb), 0.035); box-shadow: inset 0 0 0 1px var(--line); }
+  .da .cols > span { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 40px; padding: 0 7px; border-radius: 9px;
+    font: 550 12.5px/1 var(--font); color: var(--muted); white-space: nowrap; }
+  .da .cols > span.on { background: var(--raise-2); box-shadow: inset 0 0 0 1px var(--line-2); color: var(--text); }
+  .da .cols .c { font-variant-numeric: tabular-nums; }
+  .da .cards { padding: 0 10px; display: grid; gap: 8px; align-content: start; }
+  .card { border-radius: 12px; background: var(--raise); box-shadow: inset 0 0 0 1px var(--line), 0 1px 2px rgba(0, 0, 0, calc(0.3 * var(--shade)));
+    padding: 12px 14px; display: grid; gap: 8px; }
+  .card .k1 { display: flex; align-items: center; gap: 8px; font: 550 12.5px/1 var(--font); color: var(--muted); font-variant-numeric: tabular-nums; }
+  .card .k1 .lp { margin-left: auto; }
+  .card .k1 .lp.w { color: var(--wait-ink); }
+  .card .tt { font-size: 16px; font-weight: 600; letter-spacing: -0.005em; line-height: 1.3; }
+  .card .cr { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--soft); }
+  .card .ft { display: flex; align-items: center; gap: 8px; padding-top: 10px; box-shadow: inset 0 1px 0 var(--line); font-size: 13px; color: var(--soft); }
+  .card .ft .r { margin-left: auto; color: var(--muted); }
+  .card.review { background: color-mix(in oklch, var(--wait) 5%, var(--raise)); box-shadow: inset 0 0 0 1px var(--wait-line); }
+  .card .gest { display: flex; gap: 8px; }
+  .card .gest .btn-p { flex: 1; }
+  .warnp { display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 8px; border-radius: 6px; font: 550 12px/1 var(--font);
+    color: var(--wait-ink); background: var(--wait-bg); box-shadow: inset 0 0 0 1px var(--wait-line); }
+
+  /* =============================== B · Qui attend passe devant =============================== */
+  .db .hd { display: flex; align-items: center; gap: 10px; padding: 6px 8px 0 var(--gut); min-height: 52px; }
+  .db .logo { width: 24px; height: 24px; flex: none; }
+  .db .hd h1 { font-size: 18px; letter-spacing: -0.015em; }
+  .db .hd .sp { margin-left: auto; }
+  .db .rel { display: flex; align-items: center; gap: 14px; padding: 2px var(--gut) 10px; font: 500 13px/1 var(--font); color: var(--soft);
+    font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .db .rel span { display: inline-flex; align-items: center; gap: 6px; }
+  .db .rel b { font-weight: 650; color: var(--text); }
+  .db .rel .w b { color: var(--wait-ink); }
+  .db .ul { display: flex; gap: 2px; padding: 0 calc(var(--gut) - 10px); box-shadow: inset 0 -1px 0 var(--line); }
+  .db .ul > span { position: relative; display: inline-flex; align-items: center; gap: 7px; height: 44px; padding: 0 10px; font: 550 14px/1 var(--font); color: var(--muted); }
+  .db .ul > span.on { color: var(--text); }
+  .db .ul > span.on::after { content: ''; position: absolute; left: 10px; right: 10px; bottom: 0; height: 2px; border-radius: 2px 2px 0 0; background: var(--p-ink); }
+  .db .ul .c { font-variant-numeric: tabular-nums; color: var(--muted); font-weight: 500; }
+  .db .sheet { flex: 1; min-height: 0; background: var(--panel); overflow: hidden; }
+  .db .gh { display: flex; align-items: center; gap: 8px; padding: 14px var(--gut) 6px; font: 600 12px/1 var(--font); color: var(--muted);
+    letter-spacing: 0.02em; font-variant-numeric: tabular-nums; }
+  .db .gh.w { color: var(--wait-ink); }
+  .db .rw { display: grid; grid-template-columns: 14px minmax(0, 1fr) auto; gap: 3px 12px; align-items: baseline; padding: 11px var(--gut);
+    box-shadow: inset 0 -1px 0 var(--line); min-height: 64px; }
+  .db .rw .dot { align-self: center; transform: translateY(0); }
+  .db .rw .t { font-size: 15px; font-weight: 600; }
+  .db .rw .since { font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .db .rw .m { grid-column: 2 / 4; display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
+  .db .rw .m .kd { color: var(--soft); font-weight: 550; }
+  .db .rw.waits { background: var(--wait-bg); }
+  .db .rw.waits .kd { color: var(--wait-ink); }
+  .db .rw .q { grid-column: 2 / 4; font-size: 15.5px; font-weight: 550; margin-top: 8px; color: var(--text); }
+  .db .ans { grid-column: 2 / 4; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 10px; }
+  .db .an { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 10px; border-radius: 10px; font-size: 14.5px;
+    background: rgba(var(--fg-rgb), 0.035); box-shadow: inset 0 0 0 1px var(--line-2); }
+  .db .an.on { box-shadow: inset 0 0 0 1.5px var(--p-ink); background: var(--raise-2); }
+  .db .an.on .key { background: var(--p-ink); color: var(--on-primary); box-shadow: none; }
+  .db .bar { grid-column: 2 / 4; display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+  .db .bar .btn-p { margin-left: auto; padding: 0 20px; }
+  .db .rw .act { grid-column: 2 / 4; font-size: 13.5px; color: var(--soft); }
+  .db .rw .act .mono { color: var(--muted); }
+  .db .rk { font: 600 12px/1 var(--font); color: var(--muted); font-variant-numeric: tabular-nums; align-self: center; }
+
+  /* B · la conversation en journal : une gouttière d'heures, le relevé de l'agent, la saisie posée sur le cadre. */
+  .db .ch { display: flex; align-items: center; gap: 6px; padding: 4px 8px 0 4px; min-height: 52px; }
+  .db .ch .tx { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 10px; }
+  .db .ch b { font-size: 16.5px; font-weight: 600; }
+  .db .log { flex: 1; min-height: 0; background: var(--panel); overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end;
+    padding: 8px 0 4px; box-shadow: inset 0 1px 0 var(--line); }
+  .db .le { display: grid; grid-template-columns: 50px minmax(0, 1fr); gap: 10px; padding: 7px var(--gut) 7px 8px; }
+  .db .le .h { font: 500 12px/1.6 var(--font); color: var(--dim); text-align: right; font-variant-numeric: tabular-nums; padding-top: 1px; }
+  .db .le .h.me { color: var(--p-ink); font-weight: 600; }
+  .db .le.tl { padding-top: 2px; padding-bottom: 2px; }
+  .db .le.sep { box-shadow: inset 0 1px 0 var(--line); margin-top: 4px; padding-top: 11px; }
+  .db .dock { flex: none; display: flex; align-items: center; gap: 4px; padding: 8px 8px 8px var(--gut); background: var(--frame); box-shadow: inset 0 1px 0 var(--line); }
+  .db .dock .fld { flex: 1; min-width: 0; height: 46px; display: flex; align-items: center; padding: 0 12px; border-radius: 10px; background: var(--well);
+    box-shadow: inset 0 0 0 1px var(--line-2); color: var(--muted); font-size: 15px; }
+  .db .dock .btn-p { height: 46px; padding: 0 14px; }
+
+  /* B · le Kanban en tableau des départs : quatre cases de colonnes, des rangées à colonnes fixes. */
+  .db .board { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0; margin: 0 var(--gut) 12px; border-radius: 12px; overflow: hidden;
+    box-shadow: inset 0 0 0 1px var(--line); }
+  .db .board > span { display: grid; gap: 6px; padding: 10px 10px 9px; min-height: 64px; box-shadow: inset -1px 0 0 var(--line); }
+  .db .board > span:last-child { box-shadow: none; }
+  .db .board .l { display: flex; align-items: center; gap: 6px; font: 550 12px/1 var(--font); color: var(--muted); white-space: nowrap; }
+  .db .board .v { font: 650 22px/1 var(--font); font-variant-numeric: tabular-nums; letter-spacing: -0.02em; color: var(--soft); }
+  .db .board > span.on { background: var(--raise-2); box-shadow: inset 0 0 0 1px var(--line-2), inset 0 -2px 0 var(--wait); }
+  .db .board > span.on .v, .db .board > span.on .l { color: var(--text); }
+  .db .tk { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; gap: 4px 10px; align-items: baseline; padding: 12px var(--gut);
+    box-shadow: inset 0 -1px 0 var(--line); }
+  .db .tk .k { font: 600 13px/1 var(--font); color: var(--muted); font-variant-numeric: tabular-nums; }
+  .db .tk .t { font-size: 15px; font-weight: 600; line-height: 1.3; }
+  .db .tk .lp { font: 550 12.5px/1 var(--font); color: var(--muted); font-variant-numeric: tabular-nums; }
+  .db .tk .m { grid-column: 2 / 4; display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
+  .db .tk .g { grid-column: 2 / 4; display: flex; gap: 8px; margin-top: 8px; }
+  .db .tk .g .btn-p { flex: 1; }
+  .db .tk.on { background: var(--wait-bg); }
+
+  /* =============================== C · Une à la fois =============================== */
+  .dc .hd { display: flex; align-items: center; gap: 8px; padding: 6px 8px 0 var(--gut); min-height: 52px; }
+  .dc .hd h1 { font-size: 18px; letter-spacing: -0.015em; }
+  .dc .hd .meta { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .dc .drop { margin-left: auto; display: inline-flex; align-items: center; gap: 7px; height: 40px; padding: 0 10px 0 8px; border-radius: 10px;
+    background: rgba(var(--fg-rgb), 0.04); box-shadow: inset 0 0 0 1px var(--line-2); font: 550 13.5px/1 var(--font); color: var(--soft); }
+  .dc .drop svg.i { width: 14px; height: 14px; }
+  .dc .prog { display: flex; gap: 4px; padding: 6px var(--gut) 4px; }
+  .dc .prog i { flex: 1; height: 3px; border-radius: 2px; background: rgba(var(--fg-rgb), 0.1); }
+  .dc .prog i.on { background: var(--text); } .dc .prog i.w { background: var(--wait); }
+  .dc .pmeta { display: flex; justify-content: space-between; padding: 4px var(--gut) 10px; font: 500 12.5px/1 var(--font); color: var(--muted); font-variant-numeric: tabular-nums; }
+  .dc .stack { flex: 1; min-height: 0; position: relative; padding: 0 12px; }
+  .dc .stack::before, .dc .stack::after { content: ''; position: absolute; left: 28px; right: 28px; bottom: 6px; height: 20px; border-radius: 0 0 14px 14px;
+    background: var(--raise); box-shadow: inset 0 0 0 1px var(--line); }
+  .dc .stack::after { left: 20px; right: 20px; bottom: 12px; background: var(--raise-2); }
+  .dc .big { position: relative; z-index: 1; height: calc(100% - 18px); border-radius: 18px; background: var(--panel); padding: 18px 16px 14px;
+    box-shadow: inset 0 0 0 1px var(--wait-line), 0 16px 40px -16px rgba(0, 0, 0, calc(0.6 * var(--shade))); display: flex; flex-direction: column; gap: 14px; overflow: hidden; }
+  .dc .big::before { content: ''; position: absolute; inset: 0 0 auto; height: 160px; border-radius: 18px 18px 0 0; pointer-events: none;
+    background: linear-gradient(180deg, color-mix(in oklch, var(--wait) 9%, transparent), transparent); }
+  .dc .kind { position: relative; display: flex; align-items: center; gap: 8px; font: 600 13px/1 var(--font); color: var(--wait-ink); }
+  .dc .kind .r { margin-left: auto; color: var(--muted); font-weight: 500; font-variant-numeric: tabular-nums; }
+  .dc .big h2 { position: relative; font-size: 24px; line-height: 1.2; letter-spacing: -0.02em; }
+  .dc .who { position: relative; display: flex; align-items: center; gap: 8px; font-size: 13.5px; color: var(--soft); flex-wrap: wrap; }
+  .dc .ctx { position: relative; font-size: 14.5px; line-height: 1.5; color: var(--text-ai); padding: 12px 14px; border-radius: 12px; background: var(--well); box-shadow: inset 0 0 0 1px var(--line); }
+  .dc .ctx .mono { color: var(--soft); }
+  .dc .opts { display: grid; gap: 8px; margin-top: auto; }
+  .dc .opt { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 0 14px; border-radius: 12px; font-size: 16px; font-weight: 500;
+    background: rgba(var(--fg-rgb), 0.035); box-shadow: inset 0 0 0 1px var(--line-2); }
+  .dc .opt.on { background: var(--raise-2); box-shadow: inset 0 0 0 1.5px var(--p-ink); }
+  .dc .opt.on .key { background: var(--p-ink); color: var(--on-primary); box-shadow: none; }
+  .dc .opt .key { min-width: 26px; height: 26px; font-size: 13px; }
+  .dc .opt { padding: 10px 14px; align-items: flex-start; }
+  .dc .opt .ol { display: grid; gap: 3px; }
+  .dc .opt small { font-size: 13.5px; font-weight: 400; color: var(--muted); line-height: 1.35; }
+  .dc .bt { display: flex; gap: 8px; }
+  .dc .bt .btn-p { flex: 1; min-height: 50px; font-size: 15.5px; }
+  .dc .bt .btn-s { min-height: 50px; }
+
+  /* C · les agents en mur de tuiles. */
+  .dc .wall { flex: 1; min-height: 0; overflow: hidden; padding: 4px 12px 0; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; align-content: start; }
+  .dc .tl { position: relative; border-radius: 16px; background: var(--panel); padding: 12px 12px 12px; display: grid; gap: 8px; align-content: start; min-height: 132px;
+    box-shadow: 0 0 0 1px var(--line); overflow: hidden; }
+  .dc .tl::before { content: ''; position: absolute; inset: 0 0 auto; height: 3px; background: var(--c); opacity: 0.9; }
+  .dc .tl .top { display: flex; align-items: center; gap: 8px; }
+  .dc .tl .top .st { margin-left: auto; }
+  .dc .tl b { font-size: 15px; font-weight: 600; line-height: 1.25; }
+  .dc .tl .ac { font-size: 13px; color: var(--soft); line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .dc .tl .ac .mono { color: var(--muted); }
+  .dc .tl .pj { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--muted); margin-top: auto; }
+  .dc .tl.w2 { grid-column: 1 / 3; background: color-mix(in oklch, var(--wait) 6%, var(--panel)); box-shadow: inset 0 0 0 1px var(--wait-line); min-height: 0; }
+  .dc .tl.w2 .q { font-size: 15.5px; font-weight: 550; }
+  .dc .tl.w2 .row { display: flex; gap: 8px; }
+  .dc .tl.w2 .row .btn-s { flex: 1; justify-content: flex-start; padding: 0 12px; font-weight: 500; }
+  .dc .tl.idle { opacity: 0.78; }
+
+  /* C · la conversation : plein écran, le tour en une carte, la voix au premier plan. */
+  .dc .ch { display: flex; align-items: center; gap: 8px; padding: 4px 8px 6px 4px; min-height: 56px; }
+  .dc .ch .tx { flex: 1; min-width: 0; display: grid; gap: 2px; }
+  .dc .ch b { font-size: 16px; font-weight: 600; }
+  .dc .ch .t2 { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
+  .dc .fil { flex: 1; min-height: 0; overflow: hidden; padding: 0 var(--gut); display: flex; flex-direction: column; gap: 14px; justify-content: flex-end; }
+  .dc .turn { border-radius: 14px; background: var(--panel); box-shadow: 0 0 0 1px var(--line); padding: 12px 14px; display: grid; gap: 8px; }
+  .dc .turn .h { display: flex; align-items: center; gap: 8px; font: 600 13px/1 var(--font); color: var(--soft); }
+  .dc .turn .h .r { margin-left: auto; font-weight: 500; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .dc .steps { display: flex; gap: 3px; }
+  .dc .steps i { flex: 1; height: 4px; border-radius: 2px; background: var(--run); opacity: 0.75; }
+  .dc .steps i.now { background: var(--p-ink); opacity: 1; }
+  .dc .steps i.e { background: var(--add); }
+  .dc .voice { flex: none; display: grid; grid-template-columns: 44px minmax(0, 1fr) 64px; align-items: center; gap: 8px; padding: 10px 12px 12px; }
+  .dc .voice .fld { min-height: 48px; display: flex; align-items: center; padding: 0 14px; border-radius: 14px; background: var(--raise);
+    box-shadow: inset 0 0 0 1px var(--line-2); font-size: 15px; color: var(--muted); }
+  .dc .mic { width: 64px; height: 64px; border-radius: 22px; display: grid; place-items: center; background: var(--primary); color: var(--on-primary);
+    box-shadow: 0 10px 24px -10px rgba(0, 0, 0, calc(0.6 * var(--shade))); }
+  .dc .mic svg.i { width: 26px; height: 26px; }
+
+  /* C · le Kanban en paquet : une carte à la fois, la suivante qui dépasse. */
+  .dc .colsc { display: flex; gap: 2px; padding: 0 calc(var(--gut) - 10px) 0; box-shadow: inset 0 -1px 0 var(--line); }
+  .dc .colsc > span { position: relative; display: inline-flex; align-items: center; gap: 6px; height: 44px; padding: 0 7px; font: 550 13px/1 var(--font); color: var(--muted); white-space: nowrap; }
+  .dc .colsc > span.on { color: var(--text); }
+  .dc .colsc > span.on::after { content: ''; position: absolute; left: 7px; right: 7px; bottom: 0; height: 2px; border-radius: 2px 2px 0 0; background: var(--p-ink); }
+  .dc .colsc .c { font-variant-numeric: tabular-nums; }
+  .dc .deck { flex: 1; min-height: 0; position: relative; overflow: hidden; padding: 14px 0 0 12px; display: flex; gap: 10px; }
+  .dc .bc { flex: none; width: calc(100% - 44px); border-radius: 18px; background: var(--panel); padding: 18px 16px 14px; display: flex; flex-direction: column; gap: 14px;
+    box-shadow: inset 0 0 0 1px var(--wait-line), 0 16px 40px -16px rgba(0, 0, 0, calc(0.6 * var(--shade))); height: calc(100% - 50px); position: relative; overflow: hidden; }
+  .dc .bc.next { box-shadow: inset 0 0 0 1px var(--line); opacity: 0.7; }
+  .dc .bc .k1 { display: flex; align-items: center; gap: 8px; font: 600 13px/1 var(--font); color: var(--muted); font-variant-numeric: tabular-nums; }
+  .dc .bc .k1 .r { margin-left: auto; color: var(--muted); font-weight: 500; }
+  .dc .bc h2 { font-size: 23px; line-height: 1.2; letter-spacing: -0.02em; }
+  .dc .bc .crit { display: grid; gap: 8px; padding: 12px 14px; border-radius: 12px; background: var(--well); box-shadow: inset 0 0 0 1px var(--line); }
+  .dc .bc .crit .row { display: flex; align-items: center; gap: 10px; font-size: 14px; color: var(--soft); }
+  .dc .bc .crit .sq i { width: 12px; height: 12px; border-radius: 3px; }
+  .dc .bc .ag { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--soft); }
+  .dc .bc .gest { margin-top: auto; display: flex; gap: 8px; }
+  .dc .bc .gest .btn-p { flex: 1; min-height: 50px; font-size: 15.5px; }
+  .dc .bc .gest .btn-s { min-height: 50px; }
+  .dc .pager { position: absolute; left: 0; right: 0; bottom: 14px; display: flex; justify-content: center; gap: 6px; align-items: center; font: 500 12.5px/1 var(--font); color: var(--muted); font-variant-numeric: tabular-nums; }
+  .dc .pager i { width: 18px; height: 3px; border-radius: 2px; background: rgba(var(--fg-rgb), 0.14); }
+  .dc .pager i.on { background: var(--text); }
+</style>
+</head>
+<body>
+<script>
+ICONS.car = ICONS.car || '';
+const qs = new URLSearchParams(location.search);
+const D = qs.get('d') || 'a';
+if (qs.get('theme') === 'light') document.documentElement.dataset.theme = 'light';
+const STEP = Number(location.hash.slice(1) || 1);
+const ic = (n, s) => `<svg class="i" viewBox="0 0 16 16"${s ? ` style="width:${s}px;height:${s}px"` : ''} aria-hidden="true">${ICONS[n] || ''}</svg>`;
+const hue = (h) => `oklch(0.72 0.12 ${h})`;
+const BRAND = 'oklch(0.74 0.115 190)';
+const LOGO = `<svg class="logo" viewBox="0 0 100 100" aria-hidden="true"><rect x="8" y="8" width="84" height="84" rx="24" fill="#35C1BD"/><path d="M25 33L42 50L25 67" fill="none" stroke="#08090A" stroke-width="8.5" stroke-linecap="round" stroke-linejoin="round"/><g transform="translate(65 50)" stroke="#08090A" stroke-linecap="round"><path d="M0 -12V12M-12 0H12" stroke-width="5.4"/><path d="M-7.1 -7.1L7.1 7.1M-7.1 7.1L7.1 -7.1" stroke-width="4.4"/></g></svg>`;
+const STATUS = `<span class="icons"><svg viewBox="0 0 16 12"><path d="M8 11.5L.6 4.2a10.5 10.5 0 0 1 14.8 0z"/></svg><svg viewBox="0 0 18 12"><rect x="0" y="8" width="3" height="4" rx="1"/><rect x="5" y="5.5" width="3" height="6.5" rx="1"/><rect x="10" y="3" width="3" height="9" rx="1"/><rect x="15" y="0" width="3" height="12" rx="1"/></svg><svg viewBox="0 0 26 12"><rect x="0.5" y="0.5" width="22" height="11" rx="3" fill="none" stroke="currentColor" opacity="0.45"/><rect x="2" y="2" width="16" height="8" rx="1.8"/><rect x="23.5" y="4" width="2" height="4" rx="1" opacity="0.45"/></svg></span>`;
+
+const SP = { here: { name: 'Ce poste', here: true }, work: { name: 'Travail' } };
+const PJ = {
+  fac: { name: 'facturation', ab: 'FA', c: hue(48), sp: SP.work },
+  api: { name: 'api-clients', ab: 'AP', c: hue(250), sp: SP.here },
+  infra: { name: 'infra-k8s', ab: 'IN', c: hue(300), sp: SP.work },
+};
+const plate = (sp, s = 18) => `<span class="plate" style="--s:${s}px">${sp.here ? ic('monitor') : sp.name[0]}</span>`;
+const tile = (p, s = 26) => `<span class="tile" style="--c:${p.c};--s:${s}px">${p.ab}</span>`;
+const pd = (p) => `<i class="pd" style="--c:${p.c}"></i>`;
+const where = (p) => `${plate(p.sp)}<span>${p.sp.name}</span><span aria-hidden="true">·</span>${pd(p)}<span class="ell">${p.name}</span>`;
+const thumbs = `<span class="thumbs"><span class="th bars"><i style="height:10px"></i><i style="height:18px"></i><i style="height:13px"></i><i style="height:22px"></i><i style="height:15px"></i><i style="height:8px"></i><i style="height:19px"></i></span><span class="th"><i style="width:40%"></i><i class="c" style="width:70%;height:8px"></i><i class="g" style="width:45%"></i><i class="a" style="width:30%"></i></span><span class="th"><i></i><i></i><i class="g" style="width:60%"></i><i></i><i class="a" style="width:50%"></i><i></i></span></span>`;
+const tabs = (on, badge = 4) => `<div class="tabs">
+  <span${on === 'inbox' ? ' class="on"' : ''}><span class="ico">${ic('inbox')}<span class="badge">${badge}</span></span>À toi</span>
+  <span${on === 'agents' ? ' class="on"' : ''}><span class="ico">${ic('agents')}</span>Agents</span>
+  <span${on === 'kanban' ? ' class="on"' : ''}><span class="ico">${ic('kanban')}</span>Kanban</span>
+  <span${on === 'settings' ? ' class="on"' : ''}><span class="ico">${ic('sliders')}</span>Réglages</span></div>`;
+const shell = (inner) => `<div class="phone d${D}"><div class="sb"><span>14:36</span>${STATUS}</div><div class="scr">${inner}</div><div class="hb"></div></div>`;
+const sq = (arr) => `<span class="sq" aria-hidden="true">${arr.map((x) => `<i${x ? ' class="ok"' : ''}></i>`).join('')}</span>`;
+
+// The conversation, shared by the three directions (they differ in how they lay it out).
+const T = {
+  me: 'Ajoute l’export FEC des écritures de l’exercice, au format de la DGFiP.',
+  ai1: 'Je regarde d’abord comment les écritures sont rangées, puis j’écris l’export et ses tests.',
+  ai2: 'L’export sort les 18 colonnes du FEC, séparées par des tabulations, et passe les 14 tests. Reste les avoirs : leurs montants négatifs vont au crédit.',
+};
+const toolRows = (run = true) => `<div class="tools">
+  <div class="tool">${ic('read')}<b>Read</b><span class="mono ell">src/ledger/entries.ts</span><span class="r">212 lignes</span></div>
+  <div class="tool">${ic('search')}<b>Grep</b><span class="mono ell">journalCode</span><span class="r">12 résultats</span></div>
+  <div class="tool">${ic('file-plus')}<b>Write</b><span class="mono ell">src/export/fec.ts</span><span class="r add">+148</span></div>
+  <div class="tool">${ic('edit')}<b>Edit</b><span class="mono ell">src/export/index.ts</span><span class="r"><span class="add">+2</span> <span class="del">−1</span></span></div>
+  <div class="tool">${ic('bash')}<b>Bash</b><span class="mono ell">npm test -- fec</span><span class="r ok">✓ 14 passés</span></div></div>`;
+
+let html = '';
+if (D === 'a') {
+  // ---------- A · La couleur du projet ----------
+  if (STEP === 1) {
+    document.documentElement.style.setProperty('--p', BRAND);
+    html = shell(`<div class="hd">${''}<h1>À toi</h1><span class="meta">3 en attente</span><span class="ibtn sp">${ic('plus')}</span></div>
+      <div class="seg"><span class="on">Partout <span class="c">3</span></span><span>${plate(SP.here)}Ce poste <span class="c">1</span></span><span>${plate(SP.work)}Travail <span class="c">2</span></span></div>
+      <div class="body">
+        <div class="pj" style="--c:${PJ.fac.c}"><div class="pjh">${tile(PJ.fac)}<b>facturation</b><span class="w">${plate(SP.work)}Travail</span><span class="n">2</span></div>
+          <div class="ag waits"><i class="dot wait"></i><span class="nm ell">relances-sepa</span><span class="st wait">Question</span>
+            <p class="q">Quel délai entre deux relances ?</p>
+            <div class="opts"><span class="opt on"><span class="key">1</span>3 jours, puis 7 jours</span><span class="opt"><span class="key">2</span>7 jours à chaque fois</span></div>
+            <div class="acts"><span class="btn-g">Conversation ${ic('chev-r', 14)}</span><span class="btn-p">Répondre</span></div></div>
+          <div class="ag"><i class="dot wait"></i><span class="nm ell">migration-avoirs</span><span class="st wait">Autorisation</span>
+            <span class="ac ell"><b style="font-weight:600">Bash</b> <span class="mono">npm run db:migrate</span></span></div></div>
+        <div class="pj" style="--c:${PJ.api.c}"><div class="pjh">${tile(PJ.api)}<b>api-clients</b><span class="w">${plate(SP.here)}Ce poste</span><span class="n">1</span></div>
+          <div class="ag ask"><i class="dot wait"></i><span class="nm ell">Choisis la direction du tableau de bord</span><span class="st idle num">4 min</span>
+            <span class="ti">${ic('choice', 14)}Choix · tableau-bord · 3 rendus</span>
+            <span style="grid-column:2/4;margin-top:6px">${thumbs}</span></div></div>
+        <p class="lbl">${ic('clock', 14)}Aujourd’hui</p>
+        <div class="pj" style="--c:${PJ.fac.c}"><div class="ag" style="box-shadow:none"><i class="dot done"></i><span class="nm ell">FAC-4 · Filtrer les avoirs par client</span><span class="st idle">À tester</span>
+          <span class="ac ell" style="color:var(--muted)">${pd(PJ.fac)} facturation · validé à 11:42</span></div></div>
+      </div>${tabs('inbox', 3)}`);
+  } else if (STEP === 2) {
+    document.documentElement.style.setProperty('--p', BRAND);
+    html = shell(`<div class="hd"><h1>Agents</h1><span class="meta">2 attendent · 3 au travail</span><span class="ibtn sp">${ic('plus')}</span></div>
+      <div class="seg"><span class="on">Partout <span class="c">6</span></span><span>${plate(SP.here)}Ce poste <span class="c">2</span></span><span>${plate(SP.work)}Travail <span class="c">4</span></span></div>
+      <div class="body">
+        <div class="pj" style="--c:${PJ.fac.c}"><div class="pjh">${tile(PJ.fac)}<b>facturation</b><span class="w">${plate(SP.work)}Travail</span><span class="n">3</span></div>
+          <div class="ag waits"><i class="dot wait"></i><span class="nm ell">relances-sepa</span><span class="st wait">Question</span><span class="ac ell">Quel délai entre deux relances ?</span></div>
+          <div class="ag"><i class="dot run"></i><span class="nm ell">export-fec</span><span class="st run">En cours</span><span class="ac ell">Modifie <span class="mono">src/export/fec.ts</span></span></div>
+          <div class="ag"><i class="dot"></i><span class="nm ell">migration-avoirs</span><span class="st idle num">Au repos · 38 min</span><span class="ac ell" style="color:var(--muted)">A fini son tour : 3 fichiers modifiés</span></div></div>
+        <div class="pj" style="--c:${PJ.api.c}"><div class="pjh">${tile(PJ.api)}<b>api-clients</b><span class="w">${plate(SP.here)}Ce poste</span><span class="n">2</span></div>
+          <div class="ag waits"><i class="dot wait"></i><span class="nm ell">tests-e2e</span><span class="st wait">Autorisation</span><span class="ac ell"><b style="font-weight:600">Bash</b> <span class="mono">npx playwright test</span></span></div>
+          <div class="ag"><i class="dot run"></i><span class="nm ell">doc-openapi</span><span class="st run">En cours</span><span class="ac ell">Lit <span class="mono">docs/openapi.yaml</span></span></div></div>
+        <div class="pj" style="--c:${PJ.infra.c}"><div class="pjh">${tile(PJ.infra)}<b>infra-k8s</b><span class="w">${plate(SP.work)}Travail</span><span class="n">1</span></div>
+          <div class="ag"><i class="dot run"></i><span class="nm ell">sonde-vivacite</span><span class="st run">En cours</span><span class="ac ell">Lance <span class="mono">npm test -- probe</span></span></div></div>
+      </div>${tabs('agents', 3)}`);
+  } else if (STEP === 3) {
+    document.documentElement.style.setProperty('--p', PJ.fac.c);
+    html = shell(`<div class="ch"><span class="ibtn">${ic('left', 22)}</span>${tile(PJ.fac, 30)}<span class="tx"><span class="t1"><b class="ell">export-fec</b><span class="pill"><i class="dot run"></i>En cours</span></span>
+        <span class="t2">facturation · ${plate(SP.work, 16)} Travail</span></span><span class="ibtn">${ic('more')}</span></div>
+      <div class="work"><div class="fil">
+        <div class="msg-me"><span class="who">Toi · 14:21</span>${T.me}</div>
+        <p class="msg-ai">${T.ai1}</p>
+        ${toolRows()}
+        <p class="msg-ai">${T.ai2}</p>
+        <div class="fold">${ic('read', 16)}Relecture du tour<span class="r">3 fichiers · 2 à relire ${ic('chev-r', 14)}</span></div>
+        <div class="tool"><span class="spin"></span><b>Edit</b><span class="mono ell">src/export/fec.ts</span><span class="r"></span></div>
+        <p class="shimmer" style="font-size:13.5px;font-weight:550">export-fec travaille… 6 min</p>
+      </div>
+      <div class="comp"><p class="ph">Écris à export-fec…</p><div class="row"><span class="ibtn">${ic('image')}</span><span class="ibtn">${ic('mic')}</span><span class="btn-p">Envoyer ${ic('up', 16)}</span></div></div></div>`);
+  } else {
+    document.documentElement.style.setProperty('--p', PJ.fac.c);
+    html = shell(`<div class="hd">${tile(PJ.fac, 30)}<span style="display:grid;gap:1px;min-width:0"><span style="display:flex;align-items:center;gap:4px"><h1>facturation</h1>${ic('chev-d', 14)}</span>
+        <span class="meta">${plate(SP.work, 16)} Travail · 9 tickets · 2 en boucle</span></span><span class="ibtn sp">${ic('plus')}</span></div>
+      <div class="cols"><span>${'<i class="dot todo"></i>'}À faire <span class="c">2</span></span><span><i class="dot run"></i>En cours <span class="c">2</span></span><span class="on"><i class="dot wait" style="background:var(--wait);box-shadow:none"></i>À tester <span class="c">2</span></span><span><i class="dot done"></i>Terminé <span class="c">3</span></span></div>
+      <div class="cards" style="flex:1;min-height:0">
+        <div class="card review"><div class="k1">FAC-4<span class="lp">2 boucles</span></div><p class="tt">Filtrer les avoirs par client</p>
+          <div class="cr">${sq([1, 1, 1])}3 critères remplis sur 3</div>
+          <div class="ft"><i class="dot wait" style="background:var(--wait);box-shadow:none"></i>filtre-avoirs<span class="r">prêt à tester</span></div>
+          <div class="gest"><span class="btn-s">Renvoyer</span><span class="btn-p">${ic('lock', 16)}Valider</span></div></div>
+        <div class="card"><div class="k1">FAC-3<span class="lp w">Boucle 3/5</span></div><p class="tt">Arrondir les remises au centime</p>
+          <div class="cr">${sq([1, 1, 0])}2 critères remplis sur 3<span class="warnp" style="margin-left:auto">Sans tous ses critères</span></div>
+          <div class="ft"><i class="dot wait" style="background:var(--wait);box-shadow:none"></i>remises<span class="r">à tester</span></div></div>
+      </div>${tabs('kanban', 3)}`);
+  }
+} else if (D === 'b') {
+  // ---------- B · Qui attend passe devant ----------
+  document.documentElement.style.setProperty('--p', STEP >= 3 ? PJ.fac.c : BRAND);
+  if (STEP === 1) {
+    html = shell(`<div class="hd">${LOGO}<h1>À toi</h1><span class="ibtn sp">${ic('plus')}</span></div>
+      <div class="rel"><span class="w"><i class="dot wait"></i><b>3</b> en attente</span><span><i class="dot run"></i><b>3</b> au travail</span><span>${ic('check', 14)}<b>4</b> réglées aujourd’hui</span></div>
+      <div class="ul"><span class="on">Partout <span class="c">3</span></span><span>${plate(SP.here)}Ce poste <span class="c">1</span></span><span>${plate(SP.work)}Travail <span class="c">2</span></span></div>
+      <div class="sheet">
+        <div class="rw waits"><i class="dot wait"></i><span class="t ell">Quel délai entre deux relances ?</span><span class="since">4 min</span>
+          <span class="m"><span class="kd">Question</span>·<span>relances-sepa</span>·${pd(PJ.fac)}<span class="ell">facturation</span></span>
+          <div class="ans"><span class="an on"><span class="key">1</span>3 jours, puis 7</span><span class="an"><span class="key">2</span>7 jours</span></div>
+          <div class="bar"><span class="btn-g" style="padding-left:0">Conversation ${ic('chev-r', 14)}</span><span class="btn-p">Répondre</span></div></div>
+        <div class="rw waits"><i class="dot wait"></i><span class="t ell">Bash : npm run db:migrate</span><span class="since">7 min</span>
+          <span class="m"><span class="kd">Autorisation</span>·<span>migration-avoirs</span>·${pd(PJ.fac)}<span class="ell">facturation</span></span></div>
+        <div class="rw"><i class="dot wait"></i><span class="t ell">Choisis la direction du tableau de bord</span><span class="since">12 min</span>
+          <span class="m"><span class="kd">Choix</span>·<span>tableau-bord</span>·${pd(PJ.api)}<span class="ell">api-clients</span></span>
+          <span style="grid-column:2/4;margin-top:8px">${thumbs}</span></div>
+        <p class="gh">${ic('clock', 13)}RÉGLÉES AUJOURD’HUI · 4</p>
+        <div class="rw"><i class="dot done"></i><span class="t ell" style="color:var(--soft)">FAC-4 · Filtrer les avoirs par client</span><span class="since">11:42</span>
+          <span class="m"><span class="kd">À tester</span>·${pd(PJ.fac)}<span class="ell">facturation</span></span></div>
+      </div>${tabs('inbox', 3)}`);
+  } else if (STEP === 2) {
+    document.documentElement.style.setProperty('--p', BRAND);
+    html = shell(`<div class="hd">${LOGO}<h1>Agents</h1><span class="ibtn sp">${ic('plus')}</span></div>
+      <div class="rel"><span class="w"><i class="dot wait"></i><b>2</b> attendent</span><span><i class="dot run"></i><b>3</b> au travail</span><span><i class="dot"></i><b>1</b> au repos</span></div>
+      <div class="ul"><span class="on">Partout <span class="c">6</span></span><span>${plate(SP.here)}Ce poste <span class="c">2</span></span><span>${plate(SP.work)}Travail <span class="c">4</span></span></div>
+      <div class="sheet">
+        <p class="gh w">ATTENDENT · 2</p>
+        <div class="rw waits"><i class="dot wait"></i><span class="t ell">relances-sepa</span><span class="since">4 min</span>
+          <span class="m"><span class="kd">Question</span>·${pd(PJ.fac)}<span>facturation</span>·${plate(SP.work)}<span>Travail</span></span></div>
+        <div class="rw waits"><i class="dot wait"></i><span class="t ell">tests-e2e</span><span class="since">7 min</span>
+          <span class="m"><span class="kd">Autorisation</span>·${pd(PJ.api)}<span>api-clients</span>·${plate(SP.here)}<span>Ce poste</span></span></div>
+        <p class="gh">AU TRAVAIL · 3</p>
+        <div class="rw"><i class="dot run"></i><span class="t ell">export-fec</span><span class="since">6 min</span>
+          <span class="act ell">Modifie <span class="mono">src/export/fec.ts</span></span><span class="m">${pd(PJ.fac)}<span>facturation</span>·${plate(SP.work)}<span>Travail</span></span></div>
+        <div class="rw"><i class="dot run"></i><span class="t ell">doc-openapi</span><span class="since">2 min</span>
+          <span class="act ell">Lit <span class="mono">docs/openapi.yaml</span></span><span class="m">${pd(PJ.api)}<span>api-clients</span>·${plate(SP.here)}<span>Ce poste</span></span></div>
+        <div class="rw"><i class="dot run"></i><span class="t ell">sonde-vivacite</span><span class="since">1 min</span>
+          <span class="act ell">Lance <span class="mono">npm test -- probe</span></span><span class="m">${pd(PJ.infra)}<span>infra-k8s</span>·${plate(SP.work)}<span>Travail</span></span></div>
+        <p class="gh">AU REPOS · 1</p>
+        <div class="rw"><i class="dot"></i><span class="t ell" style="color:var(--soft)">migration-avoirs</span><span class="since">38 min</span>
+          <span class="m">${pd(PJ.fac)}<span>facturation</span>·${plate(SP.work)}<span>Travail</span></span></div>
+      </div>${tabs('agents', 3)}`);
+  } else if (STEP === 3) {
+    html = shell(`<div class="ch"><span class="ibtn">${ic('left', 22)}</span><span class="tx"><b class="ell">export-fec</b><span class="st run">● En cours</span></span><span class="ibtn">${ic('more')}</span></div>
+      <div class="rel" style="padding-top:0"><span>${pd(PJ.fac)}facturation</span><span>${plate(SP.work, 16)}Travail</span><span><b>6</b> min</span><span><b>9</b> outils</span></div>
+      <div class="log">
+        <div class="le"><span class="h me">Toi</span><span class="msg-me" style="background:none;box-shadow:none;padding:0">${T.me}</span></div>
+        <div class="le sep"><span class="h">14:21</span><p class="msg-ai">${T.ai1}</p></div>
+        <div class="le tl"><span class="h">14:22</span><div class="tool">${ic('read')}<b>Read</b><span class="mono ell">src/ledger/entries.ts</span><span class="r">212 lignes</span></div></div>
+        <div class="le tl"><span class="h"></span><div class="tool">${ic('search')}<b>Grep</b><span class="mono ell">journalCode</span><span class="r">12 résultats</span></div></div>
+        <div class="le tl"><span class="h">14:24</span><div class="tool">${ic('file-plus')}<b>Write</b><span class="mono ell">src/export/fec.ts</span><span class="r add">+148</span></div></div>
+        <div class="le tl"><span class="h"></span><div class="tool">${ic('edit')}<b>Edit</b><span class="mono ell">src/export/index.ts</span><span class="r"><span class="add">+2</span> <span class="del">−1</span></span></div></div>
+        <div class="le tl"><span class="h">14:25</span><div class="tool">${ic('bash')}<b>Bash</b><span class="mono ell">npm test -- fec</span><span class="r ok">✓ 14 passés</span></div></div>
+        <div class="le sep"><span class="h">14:26</span><p class="msg-ai">${T.ai2}</p></div>
+        <div class="le tl"><span class="h"></span><div class="fold" style="min-height:40px">${ic('read', 16)}Relecture du tour<span class="r">3 fichiers · 2 à relire</span></div></div>
+        <div class="le tl"><span class="h">14:27</span><div class="tool"><span class="spin"></span><b>Edit</b><span class="mono ell">src/export/fec.ts</span><span class="r shimmer">travaille…</span></div></div>
+      </div>
+      <div class="dock"><span class="ibtn">${ic('image')}</span><span class="fld">Écris à export-fec…</span><span class="ibtn">${ic('mic')}</span><span class="btn-p">Envoyer</span></div>`);
+  } else {
+    html = shell(`<div class="hd">${tile(PJ.fac, 26)}<h1>facturation</h1>${ic('chev-d', 14)}<span class="ibtn sp">${ic('plus')}</span></div>
+      <div class="rel" style="padding-top:0"><span>${plate(SP.work, 16)}Travail</span><span><b>9</b> tickets</span><span class="w"><b>2</b> en boucle</span></div>
+      <div class="board"><span><span class="l"><i class="dot todo"></i>À faire</span><span class="v">2</span></span><span><span class="l"><i class="dot run"></i>En cours</span><span class="v">2</span></span>
+        <span class="on"><span class="l"><i class="dot wait" style="background:var(--wait);box-shadow:none"></i>À tester</span><span class="v">2</span></span><span><span class="l"><i class="dot done"></i>Terminé</span><span class="v">3</span></span></div>
+      <div class="sheet" style="box-shadow:inset 0 1px 0 var(--line)">
+        <div class="tk on"><span class="k">FAC-4</span><span class="t">Filtrer les avoirs par client</span><span class="lp">2 boucles</span>
+          <span class="m">${sq([1, 1, 1])}<span>3/3</span>·<span>filtre-avoirs</span></span>
+          <div class="g"><span class="btn-s">Renvoyer</span><span class="btn-p">${ic('lock', 16)}Valider</span></div></div>
+        <div class="tk"><span class="k">FAC-3</span><span class="t">Arrondir les remises au centime</span><span class="lp" style="color:var(--wait-ink)">3/5</span>
+          <span class="m">${sq([1, 1, 0])}<span>2/3</span>·<span>remises</span>·<span style="color:var(--wait-ink)">Sans tous ses critères</span></span></div>
+        
+      </div>${tabs('kanban', 3)}`);
+  }
+} else {
+  // ---------- C · Une à la fois ----------
+  document.documentElement.style.setProperty('--p', STEP >= 3 ? PJ.fac.c : BRAND);
+  if (STEP === 1) {
+    html = shell(`<div class="hd"><h1>À toi</h1><span class="meta">1 sur 3</span><span class="drop">Partout ${ic('chev-d')}</span><span class="ibtn">${ic('plus')}</span></div>
+      <div class="prog"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="w"></i><i></i><i></i></div>
+      <div class="pmeta"><span>4 réglées aujourd’hui</span><span>il en reste 3</span></div>
+      <div class="stack"><div class="big">
+        <p class="kind">${ic('question', 16)}Question<span class="r">4 min</span></p>
+        <h2>Quel délai entre deux relances ?</h2>
+        <p class="who"><i class="dot wait"></i><b style="font-weight:600">relances-sepa</b><span>·</span>${tile(PJ.fac, 18)}facturation<span>·</span>${plate(SP.work)}Travail</p>
+        <div class="opts"><span class="opt on"><span class="key">1</span><span class="ol">3 jours, puis 7 jours<small>La deuxième relance tôt, les suivantes espacées.</small></span></span><span class="opt"><span class="key">2</span><span class="ol">7 jours à chaque fois<small>Le même écart, plus simple à expliquer.</small></span></span></div>
+        <div class="bt"><span class="btn-s">${ic('clock', 16)}Plus tard</span><span class="btn-p">Répondre</span></div>
+      </div></div>${tabs('inbox', 3)}`);
+  } else if (STEP === 2) {
+    html = shell(`<div class="hd"><h1>Agents</h1><span class="meta">6</span><span class="drop">Partout ${ic('chev-d')}</span><span class="ibtn">${ic('plus')}</span></div>
+      <div class="wall" style="margin-top:8px">
+        <div class="tl w2" style="--c:${PJ.fac.c}"><div class="top"><i class="dot wait"></i><b>relances-sepa</b><span class="st wait">Question · 4 min</span></div>
+          <p class="q">Quel délai entre deux relances ?</p>
+          <div class="row"><span class="btn-s"><span class="key">1</span>3 jours, puis 7</span><span class="btn-s"><span class="key">2</span>7 jours</span></div></div>
+        <div class="tl" style="--c:${PJ.api.c};background:color-mix(in oklch, var(--wait) 6%, var(--panel));box-shadow:inset 0 0 0 1px var(--wait-line)"><div class="top"><i class="dot wait"></i><span class="st wait">Autorisation</span></div><b>tests-e2e</b>
+          <span class="ac"><b style="font-weight:600;font-size:13px">Bash</b> <span class="mono">npx playwright test</span></span><span class="pj">${pd(PJ.api)}api-clients</span></div>
+        <div class="tl" style="--c:${PJ.fac.c}"><div class="top"><i class="dot run"></i><span class="st run">En cours</span></div><b>export-fec</b>
+          <span class="ac">Modifie <span class="mono">src/export/fec.ts</span></span><span class="pj">${pd(PJ.fac)}facturation</span></div>
+        <div class="tl" style="--c:${PJ.api.c}"><div class="top"><i class="dot run"></i><span class="st run">En cours</span></div><b>doc-openapi</b>
+          <span class="ac">Lit <span class="mono">docs/openapi.yaml</span></span><span class="pj">${pd(PJ.api)}api-clients</span></div>
+        <div class="tl" style="--c:${PJ.infra.c}"><div class="top"><i class="dot run"></i><span class="st run">En cours</span></div><b>sonde-vivacite</b>
+          <span class="ac">Lance <span class="mono">npm test -- probe</span></span><span class="pj">${pd(PJ.infra)}infra-k8s</span></div>
+        <div class="tl idle" style="--c:${PJ.fac.c}"><div class="top"><i class="dot"></i><span class="st idle">Au repos · 38 min</span></div><b>migration-avoirs</b>
+          <span class="ac">A fini son tour</span><span class="pj">${pd(PJ.fac)}facturation</span></div>
+      </div>${tabs('agents', 3)}`);
+  } else if (STEP === 3) {
+    html = shell(`<div class="ch"><span class="ibtn">${ic('left', 22)}</span><span class="tx"><b class="ell">export-fec</b><span class="t2"><span class="st run">● En cours</span>·${tile(PJ.fac, 16)}facturation</span></span><span class="ibtn">${ic('more')}</span></div>
+      <div class="fil">
+        <div class="msg-me"><span class="who">Toi · 14:21</span>${T.me}</div>
+        <p class="msg-ai">${T.ai1}</p>
+        <div class="turn"><p class="h">${ic('bash', 15)}9 outils · 3 fichiers<span class="r">6 min ${ic('chev-d', 14)}</span></p>
+          <div class="steps"><i></i><i></i><i class="e"></i><i class="e"></i><i></i><i></i><i class="e"></i><i></i><i class="now"></i></div>
+          <div class="tool">${ic('bash')}<b>Bash</b><span class="mono ell">npm test -- fec</span><span class="r ok">✓ 14 passés</span></div>
+          <div class="tool"><span class="spin"></span><b>Edit</b><span class="mono ell">src/export/fec.ts</span><span class="r shimmer">en cours</span></div></div>
+        <p class="msg-ai">${T.ai2}</p>
+        <div class="fold">${ic('read', 16)}Relecture du tour<span class="r">3 fichiers · 2 à relire ${ic('chev-r', 14)}</span></div>
+      </div>
+      <div class="voice"><span class="ibtn">${ic('image')}</span><span class="fld">Écris à export-fec…</span><span class="mic">${ic('mic')}</span></div>`);
+  } else {
+    html = shell(`<div class="hd">${tile(PJ.fac, 26)}<h1>facturation</h1>${ic('chev-d', 14)}<span class="meta" style="margin-left:4px">Travail</span><span class="ibtn" style="margin-left:auto">${ic('plus')}</span></div>
+      <div class="colsc"><span><i class="dot todo"></i>À faire <span class="c">2</span></span><span><i class="dot run"></i>En cours <span class="c">2</span></span><span class="on"><i class="dot wait" style="background:var(--wait);box-shadow:none"></i>À tester <span class="c">2</span></span><span><i class="dot done"></i>Terminé <span class="c">3</span></span></div>
+      <div class="deck">
+        <div class="bc"><p class="k1">FAC-4<span class="r">2 boucles</span></p><h2>Filtrer les avoirs par client</h2>
+          <div class="crit"><div class="row">${sq([1, 1, 1])}<span>3 critères remplis sur 3</span></div></div>
+          <p class="ag"><i class="dot wait" style="background:var(--wait);box-shadow:none"></i><b style="font-weight:600">filtre-avoirs</b> a fini : prêt à tester</p>
+          <div class="gest"><span class="btn-s">Renvoyer</span><span class="btn-p">${ic('lock', 16)}Valider</span></div></div>
+        <div class="bc next"><p class="k1">FAC-3<span class="r" style="color:var(--wait-ink)">Boucle 3/5</span></p><h2>Arrondir les remises au centime</h2></div>
+        <div class="pager"><i class="on"></i><i></i><span style="margin-left:6px">1 sur 2</span></div>
+      </div>${tabs('kanban', 3)}`);
+  }
+}
+document.body.innerHTML = html;
+</script>
+</body>
+</html>

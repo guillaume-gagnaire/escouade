@@ -9,6 +9,12 @@
 :root {
   --body: 15px;
   --small: 13px;
+  /* ESC-838, direction B « Qui attend passe devant »: the desktop's scale, read at arm's length. A tab's title at 18 px
+     (never the large titles of a system), its numbers in a line of meta at 12.5 px in tabular figures; a button's and a
+     field's corners at 10 px, as the desktop's 8 grown for a finger. */
+  --title: 18px;
+  --meta: 12.5px;
+  --r-b: 10px;
   --target: 44px;
   --gap-target: 8px;
   --gut: 16px;
@@ -54,9 +60,12 @@ body {
    theme, white on the deep green of the light one. */
 :root {
   --on-add: #0b1a10;
+  /* The amber of a text that waits (ESC-838): the desktop's --wait in the dark, deeper in the light, for AA on --panel. */
+  --wait-ink: var(--wait);
 }
 :root[data-theme='light'] {
   --on-add: #ffffff;
+  --wait-ink: oklch(0.47 0.11 70);
 }
 
 /* The fields of a creation from the « + » (MO-10, CreateScreen): their labels, inputs, choices, segments, the main
@@ -64,7 +73,7 @@ body {
 .mk-label {
   margin: 12px 0 0;
   font-size: var(--small);
-  font-weight: 650;
+  font-weight: 550;
   color: var(--muted);
 }
 .mk-hint {
@@ -78,7 +87,7 @@ body {
   min-height: calc(var(--target) + 8px);
   padding: 10px 14px;
   border: 0;
-  border-radius: var(--r-l);
+  border-radius: var(--r-b);
   background: var(--well);
   box-shadow: inset 0 0 0 1px var(--line-2);
   color: var(--text);
@@ -92,8 +101,8 @@ body {
 .mk-input:focus-visible {
   outline: none;
   box-shadow:
-    inset 0 0 0 1px var(--teal-ink),
-    0 0 0 3px color-mix(in oklch, var(--teal-ink) 25%, transparent);
+    inset 0 0 0 1px color-mix(in oklch, var(--p) 60%, transparent),
+    0 0 0 3px color-mix(in oklch, var(--p) 14%, transparent);
 }
 .mk-choice {
   display: flex;
@@ -103,7 +112,7 @@ body {
   min-height: calc(var(--target) + 8px);
   padding: 8px 14px;
   border: 0;
-  border-radius: var(--r-l);
+  border-radius: var(--r-b);
   background: rgba(var(--fg-rgb), 0.03);
   box-shadow: inset 0 0 0 1px var(--line);
   color: var(--text);
@@ -157,15 +166,15 @@ body {
   gap: 8px;
   min-height: calc(var(--target) + 6px);
   border: 0;
-  border-radius: var(--r-l);
+  border-radius: var(--r-b);
   font: inherit;
   font-size: var(--body);
-  font-weight: 650;
+  font-weight: 600;
   cursor: pointer;
 }
 .mk-go {
-  background: var(--text);
-  color: var(--panel);
+  background: var(--primary);
+  color: var(--on-primary);
 }
 .mk-second {
   background: rgba(var(--fg-rgb), 0.06);
@@ -185,4 +194,63 @@ body {
   color: var(--text);
   font-size: var(--small);
   overflow-wrap: anywhere;
+}
+
+/* The light of the project (ESC-838): the frame of a screen lit from the top left by the colour of what it shows, as the
+   desktop's window (src/App.svelte, `--glow`); Escouade's teal on the views of every space, the project's own colour in
+   a conversation and on the Kanban (`applyTheme`). */
+.m-lit {
+  background:
+    radial-gradient(90% 360px at 12% 0%, color-mix(in oklch, var(--p) var(--glow), transparent), transparent 75%) no-repeat,
+    var(--frame);
+}
+
+/* The dot of a state (ESC-838), the desktop's: green at work, a ring of amber for what waits, grey at rest; hollow for
+   « À faire ». Never the colour alone: a word goes with it. */
+.m-dot {
+  flex: none;
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--idle);
+}
+.m-dot.run {
+  background: var(--run);
+}
+.m-dot.wait {
+  background: transparent;
+  box-shadow: inset 0 0 0 2px var(--wait);
+}
+.m-dot.review {
+  background: var(--wait);
+}
+.m-dot.done {
+  background: var(--done);
+}
+.m-dot.todo {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--muted);
+}
+
+/* The number of an answer (ESC-838), as the desktop's keys « 1 », « 2 »: filled with the project's ink once chosen. */
+.m-key {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 6px;
+  border-radius: 6px;
+  background: rgba(var(--fg-rgb), 0.04);
+  box-shadow: inset 0 0 0 1px var(--line-2);
+  color: var(--soft);
+  font-size: 12.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+[aria-checked='true'] > .m-key {
+  background: var(--p-ink);
+  color: var(--on-primary);
+  box-shadow: none;
 }

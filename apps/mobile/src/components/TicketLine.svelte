@@ -4,7 +4,8 @@
   // - **swiped to the left**, the line uncovers them on its right, as the design shows (« Renvoyer », « Valider »);
   // - **touched** (or by the keyboard, or a screen reader: wherever the swipe is impossible), it unfolds them under it
   //   as buttons. Both lead to the same gestures; the lock is asked by the gesture itself (`board.svelte.ts`).
-  // « Renvoyer » asks what to change, a word, typed or dictated by the keyboard's mic, then sends it to the agent.
+  // ESC-838, direction B: a row of fixed columns, its key | its title | its loop, and under them its squares and where
+  // it stands. « Renvoyer » asks what to change, a word, typed or dictated by the keyboard's mic, then sends it to the agent.
   import { tick } from 'svelte';
   import Icon from '$shared/components/Icon.svelte';
   import { t } from '$shared/lib/i18n';
@@ -104,7 +105,7 @@
   }
 </script>
 
-<li class="line" class:dragging data-ticket={ticket.key}>
+<li class="line" class:dragging class:unfolded data-ticket={ticket.key}>
   <!-- The line and what its swipe uncovers: the gestures unfolded below stay out of it. -->
   <div class="swipe">
     {#if gestures.length}
@@ -175,16 +176,19 @@
 </li>
 
 {#snippet body()}
-  <span class="top">
-    <span class="key">{ticket.key}</span>
+  <span class="key">{ticket.key}</span>
+  <span class="tt">{ticket.title}</span>
+  <span class="lp" class:warn={ticket.iteration >= ticket.maxLoops && ticket.maxLoops > 0}>
+    {#if ticket.iteration > 0 && ticket.column !== 'done'}{t('mobile.kanban.loop', { n: ticket.iteration, max: ticket.maxLoops })}{/if}
+  </span>
+  <span class="mt">
     {#if ticket.criteria.length}
       <span class="sq" role="img" aria-label={t('mobile.kanban.criteria', { count: metOf(ticket), total: ticket.criteria.length })}>
         {#each ticket.criteria.slice(0, 8) as ok, i (i)}<i class:ok></i>{/each}
       </span>
+      <span class="met" aria-hidden="true">{metOf(ticket)}/{ticket.criteria.length}</span>
+      <span class="s" aria-hidden="true">·</span>
     {/if}
-  </span>
-  <span class="tt">{ticket.title}</span>
-  <span class="mt">
     {#if busy}
       <span class="st">{t('mobile.kanban.busy')}</span>
     {:else if ticket.conflict}
@@ -199,9 +203,6 @@
       <span class="st">{t(`board.columns.${ticket.column}`)}</span>
     {/if}
     {#if ticket.agent}<span class="s" aria-hidden="true">·</span><span class="ag">{ticket.agent}</span>{/if}
-    {#if ticket.iteration > 0 && ticket.column !== 'done'}
-      <span class="s" aria-hidden="true">·</span><span>{t('mobile.kanban.loop', { n: ticket.iteration, max: ticket.maxLoops })}</span>
-    {/if}
     {#if ticket.partial && ticket.column === 'review'}
       <span class="s" aria-hidden="true">·</span><span class="warn">{t('mobile.kanban.partial')}</span>
     {/if}
@@ -257,7 +258,9 @@
   .main {
     width: 100%;
     display: grid;
-    gap: 3px;
+    grid-template-columns: 56px minmax(0, 1fr) auto;
+    align-items: baseline;
+    gap: 4px 10px;
     padding: 12px var(--gut);
     min-height: var(--target);
     border: 0;
@@ -274,21 +277,32 @@
   button.main:active {
     background: var(--hover);
   }
-  .top {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
+  /* Inside the line: its swipe clips what overflows. */
+  button.main:focus-visible {
+    outline-offset: -2px;
   }
   .key {
-    font-size: 14px;
-    font-weight: 650;
-    color: var(--soft);
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--muted);
+    white-space: nowrap;
     font-variant-numeric: tabular-nums;
   }
   .sq {
+    flex: none;
     display: inline-flex;
     gap: 3px;
+  }
+  .met {
+    flex: none;
+    font-variant-numeric: tabular-nums;
+  }
+  .lp {
+    font-size: var(--meta);
+    font-weight: 550;
+    color: var(--muted);
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
   }
   .sq i {
     width: 9px;
@@ -300,8 +314,8 @@
     background: var(--run);
   }
   .tt {
-    font-weight: 620;
-    font-size: 16px;
+    font-weight: 600;
+    font-size: var(--body);
     line-height: 1.3;
     color: var(--text);
     overflow-wrap: anywhere;
@@ -312,6 +326,7 @@
     overflow: hidden;
   }
   .mt {
+    grid-column: 2 / 4;
     display: flex;
     align-items: center;
     gap: 6px;
@@ -323,10 +338,10 @@
   }
   .mt :global(svg) {
     flex: none;
-    color: var(--wait);
+    color: var(--wait-ink);
   }
   .warn {
-    color: var(--wait);
+    color: var(--wait-ink);
   }
   .st {
     flex: none;
@@ -352,7 +367,13 @@
     background: var(--run);
   }
   .acts {
-    padding: 0 var(--gut) 14px;
+    padding: 0 var(--gut) 14px calc(var(--gut) + 66px);
+  }
+  .unfolded .front {
+    background: color-mix(in oklch, var(--panel), var(--text) 3%);
+  }
+  .unfolded {
+    background: color-mix(in oklch, var(--panel), var(--text) 3%);
   }
   .row {
     display: flex;
@@ -367,12 +388,12 @@
     min-height: var(--target);
     padding: 0 12px;
     border: 0;
-    border-radius: var(--r-m);
+    border-radius: var(--r-b);
     background: rgba(var(--fg-rgb), 0.06);
     box-shadow: inset 0 0 0 1px var(--line-2);
     color: var(--text);
-    font-size: var(--body);
-    font-weight: 620;
+    font-size: 15px;
+    font-weight: 600;
     cursor: pointer;
   }
   .ab.approve,

@@ -1,6 +1,8 @@
 <script lang="ts">
   // The head of « Kanban » (MO-7, direction B): the project shown with its space (its plate, its dot, its name; touched,
-  // the sheet of the projects), and the column chosen in segments, each with its count.
+  // the sheet of the projects), and the column chosen in segments, each with its count. ESC-838, direction B: the
+  // project's tile and name large, and the columns as a board of departures, a cell each, its dot, its name and its
+  // count large; the cell chosen raised, underlined with the project's light.
   import Icon from '$shared/components/Icon.svelte';
   import SpacePlate from '$shared/components/servers/SpacePlate.svelte';
   import { t } from '$shared/lib/i18n';
@@ -13,6 +15,7 @@
   const project = $derived(kanban.lists[kanban.choice?.space ?? '']?.find((p) => p.id === kanban.choice?.project) ?? null);
   const counts = $derived(kanban.board?.counts ?? null);
   const shown = $derived(counts ? shownColumn(counts, kanban.column) : null);
+  const DOT: Record<Column, string> = { todo: 'todo', doing: 'run', review: 'review', pr: 'wait', done: 'done' };
 
   // The arrows move between the segments, as in a radio group.
   function onKey(e: KeyboardEvent, columns: Column[]) {
@@ -34,11 +37,10 @@
     aria-label={t('mobile.kanban.picker', { project: project.name, space: space.name })}
     onclick={() => openSheet('project')}
   >
-    <SpacePlate name={space.name} here={space.here} size={22} />
-    <i class="dot" style:background={project.color} aria-hidden="true"></i>
+    <span class="tile" style:background={project.color} aria-hidden="true">{project.name.slice(0, 1).toUpperCase()}</span>
     <span class="nm">{project.name}</span>
-    <span class="sp">{space.name}</span>
     <Icon name="down" size={16} />
+    <span class="sp"><SpacePlate name={space.name} here={space.here} size={16} />{space.name}</span>
   </button>
 {/if}
 {#if counts}
@@ -55,7 +57,7 @@
         aria-label={t('mobile.kanban.segment', { column: t(`board.columns.${c}`), count: counts[c] })}
         onclick={() => showColumn(c)}
       >
-        <span class="cl">{t(`board.columns.${c}`)}</span>
+        <span class="cl"><i class="m-dot {DOT[c]}" aria-hidden="true"></i>{t(`board.columns.${c}`)}</span>
         <span class="n">{counts[c]}</span>
       </button>
     {/each}
@@ -65,91 +67,120 @@
 <style>
   .pick {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 8px;
+    gap: 2px 10px;
     min-height: var(--target);
     min-width: 0;
-    padding: 0 12px;
+    padding: 4px 8px 4px 0;
     border: 0;
-    border-radius: var(--r-m);
+    border-radius: var(--r-b);
     background: transparent;
-    box-shadow: inset 0 0 0 1px var(--line-2);
     color: var(--text);
-    font-size: var(--body);
-    font-weight: 620;
     cursor: pointer;
     text-align: left;
   }
   .pick:active {
     background: var(--hover);
   }
-  .dot {
+  .tile {
     flex: none;
-    width: 9px;
-    height: 9px;
-    border-radius: 3px;
+    width: 26px;
+    height: 26px;
+    border-radius: 7px;
+    display: grid;
+    place-items: center;
+    color: var(--on-tile, #08090a);
+    font-size: 13px;
+    font-weight: 700;
   }
   .nm {
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+    font-size: var(--title);
+    font-weight: 600;
+    letter-spacing: -0.015em;
   }
   .sp {
-    flex: 1;
+    flex-basis: 100%;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
     min-width: 0;
+    padding-left: 36px;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    color: var(--muted);
+    color: var(--soft);
     font-weight: 500;
-    font-size: var(--small);
+    font-size: var(--meta);
   }
-  .pick :global(svg) {
+  .pick > :global(svg) {
     flex: none;
     color: var(--muted);
   }
   .seg {
     display: flex;
-    gap: 2px;
-    padding: 3px;
+    margin: 4px 0 10px;
     border-radius: var(--r-m);
-    box-shadow: inset 0 0 0 1px var(--line-2);
-    background: rgba(var(--fg-rgb), 0.03);
+    overflow: hidden;
+    box-shadow: inset 0 0 0 1px var(--line);
   }
   .seg button {
     flex: 1 1 0;
     min-width: 0;
-    min-height: calc(var(--target) - 6px);
+    min-height: 64px;
     border: 0;
-    border-radius: calc(var(--r-m) - 3px);
-    padding: 0 2px;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 4px;
+    padding: 10px 10px 9px;
+    display: grid;
+    align-content: space-between;
+    justify-items: start;
+    gap: 6px;
     background: transparent;
-    color: var(--muted);
-    font-size: 13.5px;
-    letter-spacing: -0.01em;
-    font-weight: 600;
+    box-shadow: inset -1px 0 0 var(--line);
+    color: var(--soft);
     cursor: pointer;
+    text-align: left;
+  }
+  .seg button:last-child {
+    box-shadow: none;
   }
   .seg button[aria-checked='true'] {
     background: var(--raise-2);
-    box-shadow: inset 0 0 0 1px var(--line-3);
+    box-shadow:
+      inset 0 0 0 1px var(--line-2),
+      inset 0 -2px 0 var(--p-ink);
     color: var(--text);
   }
+  .seg button:focus-visible {
+    outline: 2px solid var(--p-ink);
+    outline-offset: -2px;
+  }
   .cl {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    max-width: 100%;
     min-width: 0;
     overflow: hidden;
-    text-overflow: ellipsis;
     white-space: nowrap;
+    font-size: 12px;
+    font-weight: 550;
+    color: var(--muted);
+  }
+  [aria-checked='true'] .cl {
+    color: var(--text);
+  }
+  .cl .m-dot {
+    flex: none;
   }
   .n {
-    flex: none;
+    font-size: 22px;
+    line-height: 1;
+    font-weight: 650;
+    letter-spacing: -0.02em;
     font-variant-numeric: tabular-nums;
-    opacity: 0.75;
-    font-weight: 500;
   }
 </style>

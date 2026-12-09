@@ -203,7 +203,7 @@
     margin: 0;
     font-size: 14px;
     font-weight: 600;
-    color: var(--teal-ink);
+    color: var(--p-ink);
   }
   .quote {
     margin: 0;
@@ -257,17 +257,17 @@
     min-height: calc(var(--target) + 2px);
     padding: 0 14px;
     border: 0;
-    border-radius: var(--r-m);
+    border-radius: var(--r-b);
     background: rgba(var(--fg-rgb), 0.06);
     box-shadow: inset 0 0 0 1px var(--line-2);
     color: var(--text);
     font: inherit;
-    font-weight: 650;
-    font-size: 16px;
+    font-weight: 600;
+    font-size: 15px;
   }
   .b.go {
-    background: var(--text);
-    color: var(--panel);
+    background: var(--primary);
+    color: var(--on-primary);
     box-shadow: none;
   }
   .b:disabled,

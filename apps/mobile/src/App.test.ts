@@ -100,7 +100,12 @@ describe('the phone’s shell', () => {
     expect(rows.map((r) => r.querySelector('.tt')?.textContent)).toEqual(['essai', 'export']);
     expect(rows[0]).toHaveTextContent('Compte main à reconnecter');
     expect(rows[0]).toHaveTextContent('Sur le poste : Réglages de l’espace › Comptes et harness › Se reconnecter');
-    expect(rows[1]).toHaveTextContent('Au repos');
+    // In their groups, each with its count (ESC-838, direction B).
+    expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
+      'Attendent · 1',
+      'Au repos · 1',
+    ]);
+    expect(rows[1].closest('section')?.dataset.group).toBe('resting');
     await fireEvent.click(within(rows[1]).getByRole('button', { name: 'export' }));
     expect(nav.talk).toEqual({ space: 'travail', agent: 'g2', name: 'export' });
     nav.talk = null;

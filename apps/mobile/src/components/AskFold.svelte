@@ -290,7 +290,7 @@
     overflow: visible;
   }
   .render.on {
-    box-shadow: inset 0 0 0 2px var(--teal-ink);
+    box-shadow: inset 0 0 0 1.5px var(--p-ink);
   }
   .img {
     display: block;
@@ -324,8 +324,8 @@
     font-size: 12px;
   }
   .render.on .cap b {
-    background: var(--teal-ink);
-    color: var(--panel);
+    background: var(--p-ink);
+    color: var(--on-primary);
     box-shadow: none;
   }
   .seal {
@@ -338,8 +338,8 @@
     height: 26px;
     border-radius: 50%;
     background: var(--panel);
-    color: var(--teal-ink);
-    box-shadow: 0 0 0 2px var(--teal-ink);
+    color: var(--p-ink);
+    box-shadow: 0 0 0 2px var(--p-ink);
   }
   .rec {
     margin: 0;
@@ -378,8 +378,8 @@
     font-size: 17px;
   }
   .letter.on {
-    background: var(--teal-ink);
-    color: var(--panel);
+    background: var(--p-ink);
+    color: var(--on-primary);
     box-shadow: none;
   }
   .grow {
@@ -401,17 +401,17 @@
     min-height: calc(var(--target) + 2px);
     padding: 0 14px;
     border: 0;
-    border-radius: var(--r-m);
+    border-radius: var(--r-b);
     background: rgba(var(--fg-rgb), 0.06);
     box-shadow: inset 0 0 0 1px var(--line-2);
     color: var(--text);
     font: inherit;
-    font-weight: 650;
-    font-size: 16px;
+    font-weight: 600;
+    font-size: 15px;
   }
   .b.go {
-    background: var(--text);
-    color: var(--panel);
+    background: var(--primary);
+    color: var(--on-primary);
     box-shadow: none;
   }
   .b:disabled,
@@ -436,7 +436,7 @@
   .steps input {
     width: 20px;
     height: 20px;
-    accent-color: var(--teal-ink);
+    accent-color: var(--p-ink);
   }
   .more {
     display: flex;

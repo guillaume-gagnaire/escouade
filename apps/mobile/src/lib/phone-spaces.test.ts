@@ -17,6 +17,7 @@ import {
   stateOf,
   stopSpaces,
   stoppedAgents,
+  tallyOf,
   waitingIn,
 } from './phone-spaces.svelte';
 import type { PairedSpace } from './paired';
@@ -183,6 +184,19 @@ describe('what the screens read of the spaces', () => {
       space('b', glance({ countsOnly: true, waiting: 4, asks: [{ id: 'k3', projectId: 'p1', title: 'Hidden', createdAt: 5 }] })),
     ];
     expect(boxAsks(spaces).map((x) => x.item.title)).toEqual(['New', 'Old']);
+  });
+
+  it('tallies the spaces shown for the line under a title: what waits, the agents at work and those at rest (ESC-838)', () => {
+    const spaces = [
+      space(
+        'a',
+        glance({ projects: [project], waiting: 2, running: 2, agents: [agent('w1', 'waiting', 1)], resting: [agent('i1', 'idle', 2)] }),
+      ),
+      space('b', glance({ countsOnly: true, waiting: 3, running: 4 })),
+      space('c', null),
+    ];
+    expect(tallyOf(spaces)).toEqual({ waiting: 5, agents: 4, running: 6, resting: 1 });
+    expect(tallyOf([])).toEqual({ waiting: 0, agents: 0, running: 0, resting: 0 });
   });
 
   it('shows every space for « Partout », one for its chip', () => {

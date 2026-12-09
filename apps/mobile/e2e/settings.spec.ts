@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { expect, test as base, type Page } from '@playwright/test';
 import { ROOT, startSpace, type TestSpace } from './harness';
-import { open, tab } from './page';
+import { lowContrast, open, tab, tabTo } from './page';
 
 const test = base.extend<{ space: TestSpace }>({
   space: async ({}, use) => {
@@ -21,72 +21,6 @@ const test = base.extend<{ space: TestSpace }>({
 
 // A Pixel: its width, whatever the project's.
 test.use({ viewport: { width: 412, height: 915 }, screen: { width: 412, height: 915 } });
-
-/** The element that has the focus: its role, its accessible text and its space, enough to say where the keyboard is. */
-const focused = (page: Page) =>
-  page.evaluate(() => {
-    const e = document.activeElement as HTMLElement | null;
-    return {
-      role: e?.getAttribute('role') ?? e?.tagName.toLowerCase() ?? '',
-      text: (e?.getAttribute('aria-label') ?? e?.textContent ?? '').trim(),
-      space: e?.dataset.space ?? '',
-    };
-  });
-
-/** Tab pressed until the focus is on `match` (30 presses at most). */
-async function tabTo(page: Page, match: (f: { role: string; text: string; space: string }) => boolean, key = 'Tab') {
-  for (let i = 0; i < 30; i++) {
-    if (match(await focused(page))) return;
-    await page.keyboard.press(key);
-  }
-  throw new Error(`the keyboard never reached it; it is on ${JSON.stringify(await focused(page))}`);
-}
-
-/**
- * Each text of `scope` whose contrast with what is under it falls under 4.5:1 (WCAG AA): its colour and its backgrounds
- * resolved by a canvas (the tokens are oklch and color-mix), the translucent ones laid over each other.
- */
-function lowContrast(page: Page, scope: string) {
-  return page.evaluate((sel) => {
-    const ctx = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
-    const rgba = (css: string): [number, number, number, number] => {
-      ctx.clearRect(0, 0, 1, 1);
-      ctx.fillStyle = '#000';
-      ctx.fillStyle = css;
-      ctx.fillRect(0, 0, 1, 1);
-      const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data;
-      return [r, g, b, a / 255];
-    };
-    const over = (top: number[], under: number[]) => top.slice(0, 3).map((c, i) => c * top[3] + under[i] * (1 - top[3]));
-    const lum = (c: number[]) =>
-      c
-        .map((v) => v / 255)
-        .map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
-        .reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0);
-    const backOf = (e: Element) => {
-      const layers: number[][] = [];
-      for (let x: Element | null = e; x; x = x.parentElement) {
-        const c = rgba(getComputedStyle(x).backgroundColor);
-        if (c[3] > 0) layers.push(c);
-        if (c[3] >= 1) break;
-      }
-      let under = rgba(getComputedStyle(document.body).backgroundColor).slice(0, 3);
-      for (const l of layers.reverse()) under = over(l, under);
-      return under;
-    };
-    const bad: string[] = [];
-    for (const e of document.querySelectorAll(`${sel} *`)) {
-      const own = [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent!.trim());
-      if (!own || !(e as HTMLElement).offsetParent) continue;
-      const fg = rgba(getComputedStyle(e).color);
-      const bg = backOf(e);
-      const [a, b] = [lum(over(fg, bg)) + 0.05, lum(bg) + 0.05];
-      const ratio = Math.max(a, b) / Math.min(a, b);
-      if (ratio < 4.5) bad.push(`${e.textContent!.trim().slice(0, 30)}: ${ratio.toFixed(2)}`);
-    }
-    return bad;
-  }, scope);
-}
 
 async function shot(page: Page, name: string) {
   if (!process.env.ESCOUADE_MOBILE_SHOTS) return;

@@ -11,6 +11,12 @@ export default defineZone('mobile', {
     settingsCut: { one: 'Settings, a space is unreachable', other: 'Settings, {count} spaces unreachable' },
     inboxWaiting: { one: 'Your turn, {count} waiting', other: 'Your turn, {count} waiting' },
   },
+  tally: {
+    label: 'Where your spaces stand',
+    waiting: { one: '{count} waiting', other: '{count} waiting' },
+    running: { one: '{count} at work', other: '{count} at work' },
+    resting: { one: '{count} at rest', other: '{count} at rest' },
+  },
   create: {
     label: 'Create',
     title: 'Create',
@@ -58,6 +64,7 @@ export default defineZone('mobile', {
     resting: 'Resting',
     signInKind: 'Sign-in',
     signInWhere: 'On the computer: Space settings › Accounts and harnesses › Sign in again',
+    group: { waiting: 'Waiting', running: 'At work', resting: 'At rest' },
   },
   kanban: {
     choose: 'Choose a project',

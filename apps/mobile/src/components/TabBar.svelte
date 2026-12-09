@@ -66,6 +66,7 @@
     gap: var(--gap-target);
   }
   button {
+    position: relative;
     flex: 1;
     min-width: var(--target);
     min-height: max(var(--target), var(--tabbar) - 4px);
@@ -86,15 +87,23 @@
   button[aria-selected='true'] {
     color: var(--text);
   }
-  button[aria-selected='true'] .ic {
-    color: var(--p-ink);
+  /* The tab shown (ESC-838): its word in ink and a line of the project's ink above it, as the desktop's underlined tabs. */
+  button[aria-selected='true']::before {
+    content: '';
+    position: absolute;
+    top: -4px;
+    left: 28%;
+    right: 28%;
+    height: 2px;
+    border-radius: 0 0 2px 2px;
+    background: var(--p-ink);
   }
   .ic {
     position: relative;
   }
   .lb {
     font-size: 12px;
-    font-weight: 600;
+    font-weight: 550;
   }
   .dot {
     position: absolute;

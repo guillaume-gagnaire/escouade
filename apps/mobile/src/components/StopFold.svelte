@@ -133,7 +133,7 @@
       {#if q.length > 1 || one.question !== line.title}<p class="qq">{one.question}</p>{/if}
       {#if onSpot}
         <div class="opts" role={one.multi ? 'group' : 'radiogroup'} aria-label={one.question}>
-          {#each one.options as o (o)}
+          {#each one.options as o, i (o)}
             <button
               type="button"
               class="opt"
@@ -142,7 +142,7 @@
               disabled={cut || busy}
               onclick={() => pick(o)}
             >
-              <span class="tick" aria-hidden="true"></span>{o}
+              <span class="m-key" aria-hidden="true">{i + 1}</span>{o}
             </button>
           {/each}
         </div>
@@ -258,7 +258,7 @@
     min-height: var(--target);
     padding: 8px 12px;
     border: 0;
-    border-radius: var(--r-m);
+    border-radius: var(--r-b);
     background: rgba(var(--fg-rgb), 0.05);
     box-shadow: inset 0 0 0 1px var(--line-2);
     color: var(--text);
@@ -266,17 +266,8 @@
     text-align: left;
   }
   .opt[aria-checked='true'] {
-    box-shadow: inset 0 0 0 2px var(--teal-ink);
-  }
-  .tick {
-    flex: none;
-    width: 16px;
-    height: 16px;
-    border-radius: 50%;
-    box-shadow: inset 0 0 0 1.5px var(--line-3);
-  }
-  .opt[aria-checked='true'] .tick {
-    box-shadow: inset 0 0 0 5px var(--teal-ink);
+    background: var(--raise-2);
+    box-shadow: inset 0 0 0 1.5px var(--p-ink);
   }
   .acts {
     display: grid;
@@ -295,17 +286,17 @@
     min-height: calc(var(--target) + 2px);
     padding: 0 14px;
     border: 0;
-    border-radius: var(--r-m);
+    border-radius: var(--r-b);
     background: rgba(var(--fg-rgb), 0.06);
     box-shadow: inset 0 0 0 1px var(--line-2);
     color: var(--text);
     font: inherit;
-    font-weight: 650;
-    font-size: 16px;
+    font-weight: 600;
+    font-size: 15px;
   }
   .b.go {
-    background: var(--text);
-    color: var(--panel);
+    background: var(--primary);
+    color: var(--on-primary);
     box-shadow: none;
   }
   .b:disabled {

@@ -1,25 +1,31 @@
 <script lang="ts">
-  // A line of the thread (MO-1, direction B): its kind in a square (amber for an agent that waits), what it is, and
-  // where (the kind, the space's plate and name, the project's dot and name). Touched (MO-5), it opens what it names.
-  import Icon from '$shared/components/Icon.svelte';
+  // A line of an agent (MO-1; ESC-838, direction B): a dot of its state, its name and since when; what it does now;
+  // where (the kind, the space's plate and name, the project's dot and name). An agent that waits lies on amber, the
+  // whole width. Touched (MO-5), it opens what it names.
   import SpacePlate from '$shared/components/servers/SpacePlate.svelte';
-  import type { IconName } from '$shared/lib/icons';
   import type { GlanceProject } from '$shared/lib/spaces.svelte';
   import type { PhoneSpace } from '../lib/phone-spaces.svelte';
 
   let {
-    icon,
+    tone,
     title,
-    kind,
+    kind = null,
+    since = null,
+    act = null,
     space,
     project,
     waits = false,
     note = null,
     onOpen,
   }: {
-    icon: IconName;
+    /** The dot: waits, at work, at rest. */
+    tone: 'wait' | 'run' | 'idle';
     title: string;
-    kind: string;
+    /** The sort of what it waits for, first in the line of where. */
+    kind?: string | null;
+    since?: string | null;
+    /** What it does now, a line of its own. */
+    act?: string | null;
     space: Pick<PhoneSpace, 'name' | 'here'>;
     project: GlanceProject | null;
     waits?: boolean;
@@ -29,20 +35,24 @@
   } = $props();
 </script>
 
-<li class="row" class:waits>
+<li class="row" class:waits class:rest={tone === 'idle'}>
   {#if onOpen}<button type="button" class="hit" aria-label={title} onclick={onOpen}></button>{/if}
-  <span class="k"><Icon name={icon} size={16} /></span>
+  <i class="m-dot {tone === 'idle' ? '' : tone}" aria-hidden="true"></i>
   <span class="tt">{title}</span>
+  <span class="when">{since ?? ''}</span>
+  {#if act}<span class="act">{act}</span>{/if}
   <span class="mt">
-    <span class="kind">{kind}</span>
-    <span class="s" aria-hidden="true">·</span>
-    <SpacePlate name={space.name} here={space.here} size={20} />
-    <span>{space.name}</span>
-    {#if project}
+    {#if kind}
+      <span class="kind">{kind}</span>
       <span class="s" aria-hidden="true">·</span>
+    {/if}
+    {#if project}
       <i class="pdot" style:background={project.color} aria-hidden="true"></i>
       <span class="pj">{project.name}</span>
+      <span class="s" aria-hidden="true">·</span>
     {/if}
+    <SpacePlate name={space.name} here={space.here} size={16} />
+    <span>{space.name}</span>
   </span>
   {#if note}<span class="note">{note}</span>{/if}
 </li>
@@ -51,14 +61,15 @@
   .row {
     position: relative;
     display: grid;
-    grid-template-columns: 30px minmax(0, 1fr);
-    gap: 4px 12px;
-    padding: 12px var(--gut);
-    align-items: start;
-    min-height: var(--target);
+    grid-template-columns: 14px minmax(0, 1fr) auto;
+    gap: 3px 12px;
+    padding: 11px var(--gut);
+    align-items: baseline;
+    min-height: 64px;
+    box-shadow: inset 0 -1px 0 var(--line);
   }
-  .row + :global(.row) {
-    box-shadow: inset 0 1px 0 var(--line);
+  .row.waits {
+    background: var(--wait-bg);
   }
   .hit {
     position: absolute;
@@ -69,35 +80,41 @@
   .hit:active {
     background: var(--hover);
   }
-  .k {
-    width: 30px;
-    height: 30px;
-    border-radius: 9px;
-    display: grid;
-    place-items: center;
-    color: var(--soft);
-    background: rgba(var(--fg-rgb), 0.06);
-    box-shadow: inset 0 0 0 1px var(--line);
+  .hit:focus-visible {
+    outline-offset: -2px;
   }
-  .waits .k {
-    color: var(--wait);
-    background: var(--wait-bg);
-    box-shadow: inset 0 0 0 1px var(--wait-line);
+  .row > .m-dot {
+    align-self: center;
   }
   .tt {
-    font-weight: 620;
+    font-weight: 600;
     font-size: var(--body);
     line-height: 1.32;
     color: var(--text);
-    overflow-wrap: anywhere;
-    display: -webkit-box;
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
-    -webkit-box-orient: vertical;
     overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .rest .tt {
+    color: var(--soft);
+  }
+  .when {
+    font-size: var(--meta);
+    color: var(--muted);
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+  .act {
+    grid-column: 2 / 4;
+    font-size: 13.5px;
+    line-height: 1.35;
+    color: var(--soft);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .mt {
-    grid-column: 2;
+    grid-column: 2 / 4;
     display: flex;
     align-items: center;
     gap: 6px;
@@ -106,6 +123,13 @@
     color: var(--muted);
     white-space: nowrap;
     overflow: hidden;
+  }
+  .kind {
+    color: var(--soft);
+    font-weight: 550;
+  }
+  .waits .kind {
+    color: var(--wait-ink);
   }
   .s {
     opacity: 0.6;
@@ -121,7 +145,7 @@
     text-overflow: ellipsis;
   }
   .note {
-    grid-column: 2;
+    grid-column: 2 / 4;
     font-size: var(--small);
     line-height: 1.4;
     color: var(--soft);
