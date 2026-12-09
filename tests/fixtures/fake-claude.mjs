@@ -2978,21 +2978,31 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     if (said.toLowerCase().includes('base')) return askQuestion((answers) => answer(Object.values(answers ?? {}).join(', ')));
     // « longtemps » (CAR-3): a long turn, its answer after 4 s or the seconds it says (« … longtemps, 9 s »); the
     // car's voice says « C'est parti… » meanwhile. The messages that come during it are queued, as Claude Code queues
-    // them, then read together by a turn of their own once it has ended (ESC-837).
+    // them, then read together by a turn of their own once it has ended (ESC-837). « … longtemps, jusqu'à <fichier> »:
+    // it ends when the test writes that file in its folder, however slow the machine (ESC-843).
     if (said.toLowerCase().includes('longtemps')) {
       const secs = said.match(/(\d+) s\b/);
+      const gate = said.match(/jusqu['’]à ([\w-]+)/);
       voiceBusy = true;
-      return setTimeout(
-        () => {
-          answer();
-          voiceBusy = false;
-          if (voiceQueue.length) {
-            const next = voiceQueue.splice(0).join('\n');
-            setTimeout(() => onUser(next), 100);
+      const end = () => {
+        answer();
+        voiceBusy = false;
+        if (voiceQueue.length) {
+          const next = voiceQueue.splice(0).join('\n');
+          setTimeout(() => onUser(next), 100);
+        }
+      };
+      if (gate) {
+        const file = path.join(process.cwd(), gate[1]);
+        const poll = setInterval(() => {
+          if (fs.existsSync(file)) {
+            clearInterval(poll);
+            end();
           }
-        },
-        secs ? Number(secs[1]) * 1000 : 4000,
-      );
+        }, 50);
+        return;
+      }
+      return setTimeout(end, secs ? Number(secs[1]) * 1000 : 4000);
     }
     answer();
   }

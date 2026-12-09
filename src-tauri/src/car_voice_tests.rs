@@ -19,6 +19,8 @@ use crate::voice::transcribe;
 use std::sync::atomic::AtomicBool;
 
 const PHONE: &str = "tel-de-test";
+/// The packet of the test WAV some 0.25 s before its first word (0.84 s in): its speech, then 3.7 s later its end.
+const SPEECH_AT: usize = 30;
 
 fn wav() -> std::path::PathBuf {
     std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/voice/testdata/question-fr.wav")
@@ -34,11 +36,18 @@ fn wav_packets() -> Vec<Vec<u8>> {
         .collect()
 }
 
-/// What the phone got: the channel's messages, and the packets of the voice.
+/// What the phone got: the channel's messages (and when, from the test's start), and the packets of the voice.
 #[derive(Clone, Default)]
 struct Phone {
     messages: Arc<Mutex<Vec<Value>>>,
+    at: Arc<Mutex<Vec<u128>>>,
     packets: Arc<Mutex<Vec<Vec<u8>>>>,
+}
+
+/// The test's start: when what it sees happened, in the message of a failure.
+fn started() -> Instant {
+    static AT: OnceLock<Instant> = OnceLock::new();
+    *AT.get_or_init(Instant::now)
 }
 
 impl Phone {
@@ -46,7 +55,9 @@ impl Phone {
         let p = self.clone();
         Arc::new(move |b| match b {
             InvokeResponseBody::Json(s) => {
-                p.messages.lock().push(serde_json::from_str(&s).unwrap())
+                let mut messages = p.messages.lock();
+                messages.push(serde_json::from_str(&s).unwrap());
+                p.at.lock().push(started().elapsed().as_millis());
             }
             InvokeResponseBody::Raw(bytes) => p.packets.lock().push(bytes),
         })
@@ -58,6 +69,31 @@ impl Phone {
             .iter()
             .map(|m| m["state"].as_str().unwrap_or("").to_string())
             .collect()
+    }
+
+    /// What the call told, for a failure's message: each state, when, and why it closed; never a text. Then what the
+    /// log said (the test's own capture: never a text nor a sound either).
+    fn story(&self) -> String {
+        let at = self.at.lock().clone();
+        let states = self
+            .messages
+            .lock()
+            .iter()
+            .zip(at)
+            .map(|(m, ms)| match m["reason"].as_str() {
+                Some(r) => format!("{ms} ms {} ({r})", m["state"].as_str().unwrap_or("")),
+                None => format!("{ms} ms {}", m["state"].as_str().unwrap_or("")),
+            })
+            .collect::<Vec<_>>()
+            .join(", ");
+        let log = captured()
+            .lock()
+            .iter()
+            .filter(|l| l.contains("voice"))
+            .cloned()
+            .collect::<Vec<_>>()
+            .join("\n  ");
+        format!("states: {states}\nlog:\n  {log}")
     }
 
     /// The `n`th message whose state is `state` (from 1), waited 60 s at most (a debug build's voice is slow on the
@@ -106,12 +142,22 @@ impl Phone {
     }
 }
 
-/// The packets of `packets` sent on the call of `device`, in real time.
+/// When the packet `i` of a sound sent from `start` is due: 20 ms each, as they were said.
+fn due(start: Instant, i: usize) -> Instant {
+    start + Duration::from_millis(20) * i as u32
+}
+
+/// The packets of `packets` sent on the call of `device`, in real time: each at its time from the first, not 20 ms
+/// after the one before. A thread that a loaded machine wakes late sends what it owes at once, as a phone's network
+/// hands over what it held; on the CI's Mac, 20 ms after each packet made the sound come four times slower than said
+/// (ESC-843).
 fn play(core: &Arc<Core>, device: &str, number: u32, packets: &[Vec<u8>]) {
-    for p in packets {
+    let start = Instant::now();
+    for (i, p) in packets.iter().enumerate() {
+        std::thread::sleep(due(start, i).saturating_duration_since(Instant::now()));
         core.car_voice_feed(device, number, p);
-        std::thread::sleep(Duration::from_millis(20));
     }
+    std::thread::sleep(due(start, packets.len()).saturating_duration_since(Instant::now()));
 }
 
 /// The fake voice and the fake Whisper of a call; Whisper's model and the voice of the settings put on the disk, as
@@ -238,14 +284,18 @@ impl log::Log for Capture {
         true
     }
     fn log(&self, r: &log::Record) {
-        captured()
-            .lock()
-            .push(format!("{} {}", r.target(), r.args()));
+        captured().lock().push(format!(
+            "{} ms {} {}",
+            started().elapsed().as_millis(),
+            r.target(),
+            r.args()
+        ));
     }
     fn flush(&self) {}
 }
 
 fn capture_log() -> bool {
+    started();
     static INSTALLED: OnceLock<bool> = OnceLock::new();
     *INSTALLED.get_or_init(|| {
         let ok = log::set_boxed_logger(Box::new(Capture)).is_ok();
@@ -713,13 +763,21 @@ async fn a_long_turn_is_said_to_be_under_way_then_its_answer_and_the_overseer_is
     assert!(kept.iter().any(|m| m.origin == Origin::Car));
 }
 
-/// `f` true, waited 60 s at most (a debug build's voice is slow on the CI's Mac).
-fn until(what: &str, f: impl Fn() -> bool) {
+/// `f` true, waited 60 s at most (a debug build's voice is slow on the CI's Mac); else what the call of `phone` told.
+fn until(phone: &Phone, what: &str, f: impl Fn() -> bool) {
     let end = Instant::now() + Duration::from_secs(60);
     while !f() {
-        assert!(Instant::now() < end, "never: {what}");
+        assert!(Instant::now() < end, "never: {what}\n{}", phone.story());
         std::thread::sleep(Duration::from_millis(20));
     }
+}
+
+/// The call of `PHONE`, still open; else what it told.
+fn call_of(h: &Harness, phone: &Phone) -> Arc<Call> {
+    h.core
+        .car_calls
+        .of(PHONE)
+        .unwrap_or_else(|| panic!("the call is closed\n{}", phone.story()))
 }
 
 /// The WAV sent on the call of `device` from a thread of its own, in real time.
@@ -740,11 +798,13 @@ async fn sentences_said_while_the_agent_works_reach_it_in_order_acknowledged_and
 ) {
     let logged = capture_log();
     let h = harness("car-voice-add");
-    let (p, _) = h.project(false).await;
+    let (p, folder) = h.project(false).await;
     let id = h.core.create_agent(&p.id, None).await.unwrap().meta.id;
+    // The long turn ends when the test says so (the file `fin-du-tour` in its folder), not after a time a slow machine
+    // outlasts while the sentences are said (ESC-843).
     let (t, e) = ready(
         &h,
-        "Prends ton temps, ça peut durer longtemps, 30 s|Ajoute les tests du parseur|oui",
+        "Prends ton temps, ça peut durer longtemps, jusqu'à fin-du-tour|Ajoute les tests du parseur|oui",
     );
     h.core
         .car_calls
@@ -754,9 +814,9 @@ async fn sentences_said_while_the_agent_works_reach_it_in_order_acknowledged_and
     open(&h.core, PHONE, Target::Agent(id.clone()), &phone, 1).unwrap();
     phone.wait("listening", 1);
     say(&h.core, 1, &packets).await;
-    let call = h.core.car_calls.of(PHONE).unwrap();
+    let call = call_of(&h, &phone);
     // The long turn said once, then the call thinks and listens on.
-    until("« C'est parti » said", || {
+    until(&phone, "« C'est parti » said", || {
         e.said.lock().len() == 1 && call.phase() == Phase::Thinking
     });
     std::thread::sleep(ECHO_TAIL + Duration::from_millis(100));
@@ -764,8 +824,13 @@ async fn sentences_said_while_the_agent_works_reach_it_in_order_acknowledged_and
     let before = phone.states().len();
     // A sentence said while it works: heard (nothing dropped), sent as said in the car, queued behind the turn.
     say(&h.core, 1, &packets).await;
-    until("the second message", || users(&h, &id).len() == 2);
-    assert_eq!(call.dropped.load(Ordering::Relaxed), dropped);
+    until(&phone, "the second message", || users(&h, &id).len() == 2);
+    assert_eq!(
+        call.dropped.load(Ordering::Relaxed),
+        dropped,
+        "{}",
+        phone.story()
+    );
     let u = &users(&h, &id)[1];
     assert_eq!(u["origin"], json!("car"));
     assert_eq!(u["queued"], json!(true));
@@ -774,7 +839,9 @@ async fn sentences_said_while_the_agent_works_reach_it_in_order_acknowledged_and
         .unwrap()
         .starts_with("Ajoute les tests du parseur"));
     // Acknowledged by its sound alone: no word said, the call never stopped listening.
-    until("its sound", || call.acks.load(Ordering::Relaxed) == 1);
+    until(&phone, "its sound", || {
+        call.acks.load(Ordering::Relaxed) == 1
+    });
     assert_eq!(e.said.lock().len(), 1);
     assert!(
         !phone.states()[before..].iter().any(|s| s != "thinking"),
@@ -783,15 +850,23 @@ async fn sentences_said_while_the_agent_works_reach_it_in_order_acknowledged_and
     );
     // Another, in its order: a « oui » is a message like the others, its turn born in the car (no green light).
     say(&h.core, 1, &packets).await;
-    until("the third message", || users(&h, &id).len() == 3);
-    assert_eq!(call.dropped.load(Ordering::Relaxed), dropped);
+    until(&phone, "the third message", || users(&h, &id).len() == 3);
+    assert_eq!(
+        call.dropped.load(Ordering::Relaxed),
+        dropped,
+        "{}",
+        phone.story()
+    );
     let u = &users(&h, &id)[2];
     assert_eq!(u["origin"], json!("car"));
     assert!(u["text"].as_str().unwrap().starts_with("oui"));
     assert!(h.core.car_turn(&id));
     assert!(h.core.asks_all().is_empty());
-    until("its sound", || call.acks.load(Ordering::Relaxed) == 2);
-    assert_eq!(t.calls.lock().len(), 3);
+    until(&phone, "its sound", || {
+        call.acks.load(Ordering::Relaxed) == 2
+    });
+    assert_eq!(t.calls.lock().len(), 3, "{}", phone.story());
+    std::fs::write(folder.join("fin-du-tour"), "").unwrap();
     // The turn's answer, « Il continue… » once (no second « C'est parti »), then the answer of the turn they started.
     phone.wait("listening", 2);
     assert_eq!(
@@ -807,6 +882,106 @@ async fn sentences_said_while_the_agent_works_reach_it_in_order_acknowledged_and
             assert!(!log.contains(text), "{text} in the log");
         }
     }
+}
+
+/// ESC-843: the turn and the one that what was added started both end while the call cannot look (it speaks): each
+/// answer is said in its order, and the call listens again. (On the CI's Mac, the call saw the second end only, took
+/// it for the first, said « Il continue… » and waited for ever for a turn already over.)
+#[tokio::test(flavor = "multi_thread")]
+async fn two_turns_that_end_while_the_call_speaks_are_both_said_and_it_listens_again() {
+    capture_log();
+    let h = harness("car-voice-two-ends");
+    let (p, folder) = h.project(false).await;
+    let id = h.core.create_agent(&p.id, None).await.unwrap().meta.id;
+    let (_, e) = ready(
+        &h,
+        "Prends ton temps, ça peut durer longtemps, jusqu'à fin-du-tour|Ajoute les tests du parseur",
+    );
+    // No « C'est parti » here: what is said is the answers alone.
+    h.core
+        .car_calls
+        .set_times(Duration::from_secs(15), Duration::from_secs(3600));
+    let phone = Phone::default();
+    let packets = wav_packets();
+    open(&h.core, PHONE, Target::Agent(id.clone()), &phone, 1).unwrap();
+    phone.wait("listening", 1);
+    say(&h.core, 1, &packets).await;
+    until(&phone, "the first message", || users(&h, &id).len() == 1);
+    let call = call_of(&h, &phone);
+    until(&phone, "thinking", || call.phase() == Phase::Thinking);
+    std::thread::sleep(ECHO_TAIL + Duration::from_millis(100));
+    // A sentence added: queued behind the turn.
+    say(&h.core, 1, &packets).await;
+    until(&phone, "the second message", || users(&h, &id).len() == 2);
+    until(&phone, "its sound", || {
+        call.acks.load(Ordering::Relaxed) == 1
+    });
+    // The call speaks (a long reading) while the turn ends, then the one of what was added.
+    let voice = call.voice.get().unwrap().clone();
+    h.core.car_say(
+        &call,
+        &voice,
+        &"Une très longue réponse qui ne finit pas. ".repeat(16),
+    );
+    phone.wait("speaking", 1);
+    std::fs::write(folder.join("fin-du-tour"), "").unwrap();
+    let answers = || {
+        h.items(&id)
+            .iter()
+            .filter(|i| i["kind"] == "text" && i["parent"].is_null())
+            .count()
+    };
+    until(&phone, "the two answers", || {
+        answers() == 2 && h.core.agent(&id).unwrap().lock().meta.status != AgentStatus::Running
+    });
+    // Over (« Arrêter »): both ends are said, in order, then it listens.
+    h.core.car_voice_interrupt(PHONE, Some(1));
+    until(&phone, "listening again", || {
+        call.phase() == Phase::Listening
+    });
+    // The reading stopped (its sentences, said one by one), then the two answers.
+    let said = e.said.lock().join(" ");
+    assert!(
+        said.ends_with(
+            "pas. C'est noté, je m'en occupe. Il continue avec ce que tu as ajouté. C'est noté, je m'en occupe."
+        ),
+        "{said}\n{}",
+        phone.story()
+    );
+    h.core.car_voice_close(PHONE, None);
+    phone.wait("closed", 1);
+}
+
+/// ESC-843: a sentence that takes longer to say than the silence that hangs up is heard and sent: neither while it is
+/// said nor once it is being transcribed is the call silent. (On the CI's Mac, where the sound came four times slower
+/// than it was said, a sentence of 5 s outlasted the 15 s of the tests and the call was hung up the moment it ended.)
+#[tokio::test(flavor = "multi_thread")]
+async fn a_sentence_longer_than_the_silence_that_hangs_up_is_heard_and_sent() {
+    capture_log();
+    let h = harness("car-voice-long-sentence");
+    let (p, _) = h.project(false).await;
+    let id = h.core.create_agent(&p.id, None).await.unwrap().meta.id;
+    ready(&h, "Où en es-tu ?");
+    // 3 s of silence hang up; the speech of the WAV, from its first word, lasts longer than that before its end is
+    // heard (3.7 s, then the silence that ends it).
+    h.core
+        .car_calls
+        .set_times(Duration::from_secs(3), LONG_TURN);
+    let phone = Phone::default();
+    let packets = wav_packets();
+    open(&h.core, PHONE, Target::Agent(id.clone()), &phone, 1).unwrap();
+    phone.wait("listening", 1);
+    say(&h.core, 1, &packets[SPEECH_AT..]).await;
+    until(&phone, "the message", || users(&h, &id).len() == 1);
+    // Answered and said: the call was never hung up while its sentence was said or transcribed.
+    phone.wait("speaking", 1);
+    assert!(
+        !phone.states().iter().any(|s| s == "closed"),
+        "{}",
+        phone.story()
+    );
+    h.core.car_voice_close(PHONE, None);
+    phone.wait("closed", 1);
 }
 
 /// ESC-837: the voice is never taken for the user's: what the phone sends while it speaks is dropped, never heard nor
@@ -855,12 +1030,15 @@ async fn the_voice_is_never_heard_as_a_sentence_neither_while_it_speaks_nor_its_
 /// said so; the call goes on listening while the turn ends.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_sentence_added_to_an_agent_in_bypass_goes_to_a_toi() {
+    // What the log said, in the message of a failure.
+    capture_log();
     let h = harness("car-voice-add-bypass");
     let (p, _) = h.project(false).await;
     let id = h.core.create_agent(&p.id, None).await.unwrap().meta.id;
     let (_, e) = ready(
         &h,
-        "Prends ton temps, ça peut durer longtemps, 25 s|Supprime la branche",
+        // A turn that lasts until the test ends (the file `fin-du-tour` never written): the sentence comes during it.
+        "Prends ton temps, ça peut durer longtemps, jusqu'à fin-du-tour|Supprime la branche",
     );
     h.core
         .car_calls
@@ -870,13 +1048,13 @@ async fn a_sentence_added_to_an_agent_in_bypass_goes_to_a_toi() {
     open(&h.core, PHONE, Target::Agent(id.clone()), &phone, 1).unwrap();
     phone.wait("listening", 1);
     say(&h.core, 1, &packets).await;
-    until("the first message", || users(&h, &id).len() == 1);
-    let call = h.core.car_calls.of(PHONE).unwrap();
-    until("thinking", || call.phase() == Phase::Thinking);
+    until(&phone, "the first message", || users(&h, &id).len() == 1);
+    let call = call_of(&h, &phone);
+    until(&phone, "thinking", || call.phase() == Phase::Thinking);
     h.core.agent(&id).unwrap().lock().meta.mode = crate::bypass::BYPASS.into();
     say(&h.core, 1, &packets).await;
     // Said as `kept_text`, its punctuation made ready for the voice (« demander: »).
-    until("kept for the phone", || {
+    until(&phone, "kept for the phone", || {
         let said = e.said.lock().join(" ");
         said.contains("je te le garde pour le téléphone") || said.contains("keep it for your phone")
     });
@@ -1067,12 +1245,20 @@ mod server {
             },
         )
         .await;
-        let reply = until(
-            &mut ws,
-            "the call's answer",
-            |m| matches!(m, Message::Text(t) if t.contains("\"reply\"")),
-        )
-        .await;
+        // Its answer, and its first « listening », which a loaded machine may send before it (ESC-843).
+        let listens = |m: &Message| state(m, 3).is_some_and(|d| d["state"] == "listening");
+        let mut listening = false;
+        let reply = loop {
+            let m = until(&mut ws, "the call's answer", |m| {
+                listens(m) || matches!(m, Message::Text(t) if t.contains("\"reply\""))
+            })
+            .await;
+            if listens(&m) {
+                listening = true;
+            } else {
+                break m;
+            }
+        };
         let Message::Text(reply) = reply else {
             unreachable!()
         };
@@ -1081,17 +1267,17 @@ mod server {
             panic!("{reply:?}")
         };
         assert!(ok["voice"].as_str().unwrap().starts_with('v'));
-        until(&mut ws, "listening", |m| {
-            state(m, 3).is_some_and(|d| d["state"] == "listening")
-        })
-        .await;
-        // The sound goes up in binary frames of its own (`Frame::Voice`), in real time.
-        for packet in wav_packets() {
+        if !listening {
+            until(&mut ws, "listening", listens).await;
+        }
+        // The sound goes up in binary frames of its own (`Frame::Voice`), in real time: each at its time from the first.
+        let start = Instant::now();
+        for (i, packet) in wav_packets().into_iter().enumerate() {
+            tokio::time::sleep(due(start, i).saturating_duration_since(Instant::now())).await;
             let mut frame = vec![Frame::Voice as u8];
             frame.extend_from_slice(&3u64.to_be_bytes());
             frame.extend_from_slice(&packet);
             ws.send(Message::binary(frame)).await.unwrap();
-            tokio::time::sleep(Duration::from_millis(20)).await;
         }
         let heard = until(&mut ws, "thinking", |m| {
             state(m, 3).is_some_and(|d| d["state"] == "thinking" && d["text"].is_string())

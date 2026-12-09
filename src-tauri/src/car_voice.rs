@@ -768,8 +768,10 @@ impl Core {
                 }
                 continue;
             }
-            // A minute without speech nor a turn: hung up.
-            let silent = !hearing || fed_at.elapsed() >= idle;
+            // A minute without speech nor a turn: hung up. A sentence being transcribed is not silence, however long it
+            // took to say: its minute counts from its text (ESC-843: on the CI's Mac, a sentence said for longer than
+            // the silence was hung up the moment it ended, as it went to be transcribed).
+            let silent = !transcribing && (!hearing || fed_at.elapsed() >= idle);
             if call.phase() == Phase::Listening && silent && last.elapsed() >= idle {
                 self.car_voice_end(&call, "idle");
                 return;
@@ -876,20 +878,21 @@ impl Core {
             };
         };
         let mut rt = h.lock();
+        // A turn is over once one ended after the message was sent: the first of them, even when another one (that
+        // what was added started) ended since, or runs now (ESC-843).
+        while rt.car_ends.front().is_some_and(|e| e.at < sent_at) {
+            rt.car_ends.pop_front();
+        }
+        if let Some(end) = rt.car_ends.pop_front() {
+            return TurnState::Ended {
+                error: end.error,
+                spoken: end.spoken,
+                ended_at: end.at,
+            };
+        }
         match rt.meta.status {
-            AgentStatus::Running => TurnState::Runs,
             AgentStatus::Waiting => TurnState::Asks,
-            status => {
-                // A turn is over once one ended after the message was sent.
-                match rt.turn_ended_at.filter(|at| *at >= sent_at) {
-                    Some(ended_at) => TurnState::Ended {
-                        error: status == AgentStatus::Error,
-                        spoken: rt.car_spoken.take(),
-                        ended_at,
-                    },
-                    None => TurnState::Runs,
-                }
-            }
+            _ => TurnState::Runs,
         }
     }
 }

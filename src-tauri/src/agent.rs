@@ -147,6 +147,19 @@ pub struct Waiting {
     pub input: Value,
 }
 
+/// The end of one of an agent's turns, as a call of the car reads it (`AgentRt::car_ends`).
+#[derive(Debug, Clone)]
+pub(crate) struct CarEnd {
+    /// When it ended (epoch milliseconds).
+    pub at: i64,
+    /// The passage for the ear it left, raw (a turn born in the car).
+    pub spoken: Option<String>,
+    pub error: bool,
+}
+
+/// The turns' ends an agent keeps for a call: more than a call can miss between two looks.
+const CAR_ENDS: usize = 8;
+
 pub struct AgentRt {
     pub meta: AgentMeta,
     /// Where its facts go (PLG-5): its status, its requests and their answers, told where they
@@ -227,6 +240,10 @@ pub struct AgentRt {
     /// The passage for the ear of the last text of a turn born in the car (`AgentMeta::car`), raw, as the agent wrote it:
     /// what the car's voice says of it, under the guard of `car::ear_text` (CAR-3). In memory alone, taken by the call.
     pub(crate) car_spoken: Option<String>,
+    /// Its turns' ends, in order, each with the passage it left (`car_spoken`), until a call of the car reads them: one
+    /// that ends while the call cannot look (it speaks, the user speaks) is never missed for the next (ESC-843). The
+    /// last few only.
+    pub(crate) car_ends: std::collections::VecDeque<CarEnd>,
     /// The setup of its new worktree under way: the step running ("npm ci (1/2)").
     pub setup: Option<String>,
     /// What the step of that setup wrote, its last lines: sent to the window as it comes, apart
@@ -559,6 +576,7 @@ impl AgentRt {
             turn_text: String::new(),
             final_text: String::new(),
             car_spoken: None,
+            car_ends: std::collections::VecDeque::new(),
             setup: None,
             setup_output: None,
             setup_failure: None,
@@ -1079,6 +1097,14 @@ impl AgentRt {
                 self.meta.active_ms += (now - since).max(0) as u64;
             }
             self.turn_ended_at = Some(now);
+            if self.car_ends.len() == CAR_ENDS {
+                self.car_ends.pop_front();
+            }
+            self.car_ends.push_back(CarEnd {
+                at: now,
+                spoken: self.car_spoken.take(),
+                error: status == AgentStatus::Error,
+            });
         } else if !was && is {
             self.active_since = Some(now);
             // A turn begins: where it would be cut from, should a safeguard refuse it.
