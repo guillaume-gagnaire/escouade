@@ -428,6 +428,7 @@ escouade_command::commands! {
         commands::branch_delete,
         commands::branches_merged,
         commands::git_diff_refs,
+        commands::ticket_spec,
         commands::create_agent_on_branch,
         commands::integrate_base,
         commands::agent_pr_propose,

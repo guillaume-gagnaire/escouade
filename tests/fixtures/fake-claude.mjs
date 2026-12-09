@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Test double of the `claude` CLI in `--input-format/--output-format stream-json` mode.
 // It replays the frame shapes documented in docs/PROTOCOL.md. The user message text picks the
-// scenario: "[demande]" (a request left in the box « À toi » through ask_user, ESC-509), "[chef-prend KEY]" and "[chef-regle KEY]" (the squad lead takes the ticket KEY of the box in hand, or ticks it as settled, ESC-557), "[page montre]", "[page maj p-N]", "[page ferme p-N]", "[page calme]" (an agent's page shown, updated and closed by Escouade's show_page and close_page, AP-3), "[page demande]" and "[page piege]", "[pilote p-N]", "[pilote p-N encore]" and "[pilote p-N attends]" (its page driven by drive_browser, gesture by gesture, AB-8) (a review that carries a request, and a page of its own that tries to answer it alone, AP-4), "[artefact]" (an artifact published, or its skill unknown without CLAUDE_CODE_ARTIFACT; ESC-400), "[artefact vN]" (version N of an artifact published at ESCOUADE_E2E_ARTIFACT_ORIGIN, AB-10), "question", "permission" ("permission trente": a command of thirty lines), "edit", "slow", "crash", "grandchild", "raisonnement" (a thinking block
+// scenario: "[demande]" (a request left in the box « À toi » through ask_user, ESC-509), "[decision KEY]" (a choice that settles the ticket KEY, decision: true, ESC-846), "[chef-prend KEY]" and "[chef-regle KEY]" (the squad lead takes the ticket KEY of the box in hand, or ticks it as settled, ESC-557), "[page montre]", "[page maj p-N]", "[page ferme p-N]", "[page calme]" (an agent's page shown, updated and closed by Escouade's show_page and close_page, AP-3), "[page demande]" and "[page piege]", "[pilote p-N]", "[pilote p-N encore]" and "[pilote p-N attends]" (its page driven by drive_browser, gesture by gesture, AB-8) (a review that carries a request, and a page of its own that tries to answer it alone, AP-4), "[artefact]" (an artifact published, or its skill unknown without CLAUDE_CODE_ARTIFACT; ESC-400), "[artefact vN]" (version N of an artifact published at ESCOUADE_E2E_ARTIFACT_ORIGIN, AB-10), "question", "permission" ("permission trente": a command of thirty lines), "edit", "slow", "crash", "grandchild", "raisonnement" (a thinking block
 // before the reply), "[refus]" (a safeguard refuses the turn, and every turn after it while the conversation holds that
 // message, the resumed session's read up to `--resume-session-at`; ESC-416); anything else is a
 // plain reply ("grandchild" starts a program that lasts a minute in its folder, and says its pid; with
@@ -46,7 +46,7 @@
 // every agent is told of the shared memory, « Le projet a une mémoire partagée… »), it plays the ticket's agent: it writes
 // <key>.txt ("Boucle n") in its folder and ends each turn with an ```escouade report (criteria and
 // "avancement"). The ticket's title, in the protocol, steers it: [ok] every criterion met at once,
-// [jamais] none ever, [sans-bilan] no report, [relecture] two files more written by its Write tool (LR-5), [lent] a turn that lasts 30 s ([lent:600] so many seconds), [recette] a launch
+// [jamais] none ever, [sans-bilan] no report, [page-spec] the page .escouade/spec/a-distance/en-voiture.md written (ESC-846), [relecture] two files more written by its Write tool (LR-5), [lent] a turn that lasts 30 s ([lent:600] so many seconds), [recette] a launch
 // recipe (its process on the second port of its block), [question] a question first (the turn goes
 // on once it is answered), [fin-d-abord] an interrupted turn's end sent before the answer to the
 // interrupt, [commite] its work committed by itself (every file of its folder, a copied .env forced
@@ -1568,6 +1568,15 @@ function startSession() {
     const into = [...all.matchAll(/\[dans:([^\]]+)\]/g)].map((m) => m[1]);
     if (!all.includes('[rien]'))
       for (const dir of into.length ? into : ['.']) fs.writeFileSync(path.join(process.cwd(), dir, file), `Boucle ${loop}\n`);
+    if (all.includes('[page-spec]')) {
+      // ESC-846: the ticket changes how the product behaves, so it writes the page of the spec it changes, not committed.
+      const page = path.join(process.cwd(), '.escouade', 'spec', 'a-distance', 'en-voiture.md');
+      fs.mkdirSync(path.dirname(page), { recursive: true });
+      fs.writeFileSync(
+        page,
+        '# En voiture\n\nLa liste, comme des contacts qu’on appelle : l’Overseer en tête, puis le chef d’escouade de chaque projet.\nUn agent qu’on vient d’appeler ne quitte pas la liste.\n',
+      );
+    }
     if (all.includes('[relecture]')) {
       // LR-5 (ESC-57): two files written by its Write tool, as Claude Code tells them: the live review of its turn has them.
       for (const n of ['a', 'b']) {
@@ -3713,6 +3722,22 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     if (text.includes('[demande-oui]')) return askOther('confirm');
     if (text.includes('[demande-tache]')) return askOther('task');
     if (text.includes('[demande-texte]')) return askOther('answer');
+    // ESC-846: [decision KEY] leaves a choice that settles the ticket KEY (decision: true), which « Ce qui change » shows.
+    const settles = text.match(/\[decision ([A-Z]+-\d+)\]/);
+    if (settles)
+      return leave({
+        kind: 'choice',
+        title: 'Comment appeler un agent depuis la voiture ?',
+        body: 'La liste des agents, en voiture.',
+        options: [
+          { label: 'Ceux qui t’attendent, puis ceux qui travaillent', description: 'La liste d’aujourd’hui.' },
+          { label: 'Comme des contacts qu’on appelle', description: 'L’Overseer en tête, puis les chefs d’escouade.' },
+        ],
+        recommend: { option: 'b', why: 'On appelle à la voix, sans regarder.' },
+        unblocks: `${settles[1]} se termine sur la liste choisie`,
+        tickets: [settles[1]],
+        decision: true,
+      });
     const claim = text.match(/\[chef-prend ([A-Z]+-\d+)\]/);
     if (claim) return markTurn('claim_inbox_view', claim[1], 'vérification en cours, chaîne de tests', 'Je m’occupe de');
     const settle = text.match(/\[chef-regle ([A-Z]+-\d+)\]/);

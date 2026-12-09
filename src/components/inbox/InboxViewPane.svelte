@@ -13,6 +13,7 @@
   import Icon from '../Icon.svelte';
   import PrivateMark from '../PrivateMark.svelte';
   import TeamProjectAsk from './TeamProjectAsk.svelte';
+  import WhatChanges from './WhatChanges.svelte';
   import SixWords from '../team/SixWords.svelte';
   import { gestureLabel, viewTitle } from './view-title';
 
@@ -220,6 +221,11 @@
         </dd>
       {/if}
     </dl>
+  {/if}
+
+  {#if view.source === 'ticketReview' && view.ticketId && app.tickets[view.ticketId]}
+    <!-- Why it changed (ESC-846): the answer of « À toi » that settled it, its agent's report, the pages of the spec. -->
+    <WhatChanges ticket={app.tickets[view.ticketId]} />
   {/if}
 
   {#if view.source === 'ticketReview' && view.ticketId && app.tickets[view.ticketId]?.agentId}

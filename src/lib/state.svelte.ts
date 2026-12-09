@@ -209,6 +209,10 @@ export type Modal =
       wholeProject?: boolean;
       /** The repository `commit` and `refs` are of, in a project of several (ESC-169). */
       repo?: string;
+      /** A diff already read, shown as it is (ESC-846). */
+      text?: string;
+      /** The file shown first. */
+      focus?: string;
     }
   | {
       kind: 'confirm';

@@ -3345,6 +3345,15 @@ pub async fn branches_merged(
         .map_err(err)
 }
 
+/// « Ce qui change » (ESC-846): the pages of `.escouade/spec/` the ticket's work changes, and the two commits of their diff.
+#[tauri::command]
+pub async fn ticket_spec(
+    core: CoreState<'_>,
+    ticket_id: String,
+) -> Res<crate::spectouch::TicketSpec> {
+    core.ticket_spec(&ticket_id).await.map_err(err)
+}
+
 /// The diff from `a` to `b`, two branches or commits of the project's repository.
 #[tauri::command]
 pub async fn git_diff_refs(

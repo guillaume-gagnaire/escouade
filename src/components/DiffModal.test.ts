@@ -52,6 +52,14 @@ describe('DiffModal', () => {
     expect(app.diffSplit).toBe(true);
   });
 
+  it('shows a diff already read, on the file it is opened for, without asking git (ESC-846)', async () => {
+    const backend = fakeBackend();
+    render(DiffModal, { ...props, agentId: null, text: DIFF, focus: 'new.txt' });
+    expect(await screen.findByText('hello')).toBeInTheDocument();
+    expect(screen.queryByText('const b = 3;')).not.toBeInTheDocument();
+    expect(backend.calls.filter((c) => c.cmd.startsWith('git_'))).toEqual([]);
+  });
+
   it('closes with Escape', async () => {
     fakeBackend({ git_diff: () => DIFF });
     app.modal = { kind: 'diff', ...props };

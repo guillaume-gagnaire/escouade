@@ -14,6 +14,7 @@ import { buffers, lossNotice } from '../../lib/editor/buffers.svelte';
 import { setLang } from '../../lib/i18n';
 import { menu } from '../../lib/menu.svelte';
 import { estimateHint } from '../../lib/spend';
+import { inbox } from '../../lib/inbox/inbox.svelte';
 import { app } from '../../lib/state.svelte';
 import type { LaunchState, Project, TestRecipe, Ticket } from '../../lib/types';
 import { agent, BARE_ENGINE, board, CLAUDE_ENGINE, fakeBackend, project, resetApp, ticket, ticketPr } from '../../test/ipc';
@@ -168,6 +169,21 @@ describe('TicketCard', () => {
     expect(approve.querySelector('[data-icon="pr"]')).not.toBeNull();
     await userEvent.click(approve);
     expect(backend.called('ticket_approve')).toEqual([{ cmd: 'ticket_approve', args: { id: 't1' } }]);
+  });
+
+  it('opens the box on the ticket for « Ce qui change », with the MCP server on (ESC-846)', async () => {
+    fakeBackend();
+    app.settings = { ...app.settings, mcpEnabled: false };
+    const { unmount } = show(doing({ column: 'review' }));
+    expect(screen.queryByRole('button', { name: 'Ce qui change' })).toBeNull();
+    unmount();
+    app.settings = { ...app.settings, mcpEnabled: true };
+    show(doing({ column: 'review' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Ce qui change' }));
+    expect(app.ui.view).toBe('inbox');
+    expect(inbox.selected).toBe('view:ticket:t1');
+    // Not its agent opened under it.
+    expect(app.ui.selectedAgent.p1).toBeUndefined();
   });
 
   it('sends a ticket back with what is wrong', async () => {

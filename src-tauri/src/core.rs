@@ -12182,7 +12182,11 @@ impl Core {
     // ---------- branches ----------
 
     /// The project and the repository its folder is in.
-    async fn branch_repo(&self, project_id: &str, repo: Option<&str>) -> Result<(Project, String)> {
+    pub(crate) async fn branch_repo(
+        &self,
+        project_id: &str,
+        repo: Option<&str>,
+    ) -> Result<(Project, String)> {
         let project = self.project(project_id)?;
         let root = self.repo_root(&project, repo).await?;
         Ok((project, root))

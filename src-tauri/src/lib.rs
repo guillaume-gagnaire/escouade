@@ -446,6 +446,7 @@ mod signin_tests;
 mod specsearch;
 #[cfg(test)]
 mod specsearch_tests;
+mod spectouch;
 mod statesave;
 mod stats;
 mod switching;

@@ -21,6 +21,8 @@
     refs = null,
     wholeProject = false,
     repo = null,
+    text = null,
+    focus = null,
   }: {
     projectId: string;
     agentId: string | null;
@@ -31,6 +33,10 @@
     wholeProject?: boolean;
     /** The repository of `commit` and `refs`, in a project of several (ESC-169). */
     repo?: string | null;
+    /** A diff already read (« Ce qui change », ESC-846: the spec's pages of a ticket): shown as it is. */
+    text?: string | null;
+    /** The file shown first, by its path. */
+    focus?: string | null;
   } = $props();
 
   // `agentId`: the agent a whole-project file is listed under, as in the files panel. `key`: the same
@@ -47,16 +53,19 @@
   const agentName = (id: string) => app.agents[id]?.name ?? '?';
 
   $effect(() => {
-    (refs
-      ? api.gitDiffRefs(projectId, refs.from, refs.to, repo).then((d) => shown(d, null, 0))
-      : commit
-        ? api.gitShow(projectId, commit, repo).then((d) => shown(d, null, 0))
-        : wholeProject
-          ? api.gitProjectDiff(projectId).then((parts) => parts.flatMap((p, i) => shown(p.diff, p.agentId, i)))
-          : api.gitDiff(projectId, agentId, paths).then((d) => shown(d, null, 0))
+    (text !== null
+      ? Promise.resolve(shown(text, null, 0))
+      : refs
+        ? api.gitDiffRefs(projectId, refs.from, refs.to, repo).then((d) => shown(d, null, 0))
+        : commit
+          ? api.gitShow(projectId, commit, repo).then((d) => shown(d, null, 0))
+          : wholeProject
+            ? api.gitProjectDiff(projectId).then((parts) => parts.flatMap((p, i) => shown(p.diff, p.agentId, i)))
+            : api.gitDiff(projectId, agentId, paths).then((d) => shown(d, null, 0))
     )
       .then((list) => {
         files = list;
+        current = Math.max(0, focus ? list.findIndex((f) => f.path === focus) : 0);
         loading = false;
       })
       .catch((e) => {

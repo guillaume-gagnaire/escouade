@@ -156,6 +156,28 @@ export default defineZone('inboxViews', {
     confirmTitle: '{name} is checking it',
     confirmBody: 'Their note: “{note}”. Settle it yourself anyway?',
   },
+  /** “What changes” of a ticket to approve (ESC-846): why, the answer that settled it, the pages of the spec. */
+  changes: {
+    title: 'What changes',
+    why: 'Why',
+    choice: 'Your choice · “Your turn” {id} · {date}',
+    agent: 'Written by the agent',
+    criteria: 'Criteria',
+    met: 'met',
+    unmet: 'not met',
+    noWhy: 'No report from the agent yet.',
+    spec: 'The spec, updated with the code',
+    specNone: 'This ticket changes no page of the spec.',
+    specLoading: 'Reading the diff…',
+    specError: 'Diff of the spec not read: {error}',
+    specNote:
+      'The spec is the Markdown files of .escouade/spec, read and written by the agents: it is reviewed here, in the ticket’s diff.',
+    open: 'Open the diff of {page}',
+    pages: 'Pages of the spec changed',
+    diffTitle: 'The spec in {key}',
+    done: 'Done',
+    notDone: 'Not done',
+  },
   summary: {
     title: 'Box “Your turn”',
     label: 'Summary of the box “Your turn”',

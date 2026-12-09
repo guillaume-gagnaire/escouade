@@ -168,6 +168,28 @@ export default {
     confirmBody: 'Sa note : « {note} ». La régler toi-même quand même ?',
   },
   /** Le réglage du résumé, dans Réglages › Notifications. */
+  /** « Ce qui change » d’un ticket à valider (ESC-846) : le pourquoi, la réponse qui l’a tranché, les pages de la spec. */
+  changes: {
+    title: 'Ce qui change',
+    why: 'Pourquoi',
+    choice: 'Ton choix · « À toi » {id} · {date}',
+    agent: 'Écrit par l’agent',
+    criteria: 'Critères',
+    met: 'atteint',
+    unmet: 'pas atteint',
+    noWhy: 'Pas encore de bilan de l’agent.',
+    spec: 'La spec, mise à jour avec le code',
+    specNone: 'Ce ticket ne change aucune page de la spec.',
+    specLoading: 'Lecture du diff…',
+    specError: 'Diff de la spec non lu : {error}',
+    specNote:
+      'La spec, ce sont les fichiers Markdown de .escouade/spec, lus et écrits par les agents : elle se relit ici, dans le diff du ticket.',
+    open: 'Ouvrir le diff de {page}',
+    pages: 'Pages de la spec changées',
+    diffTitle: 'La spec dans {key}',
+    done: 'Fait',
+    notDone: 'Pas fait',
+  },
   summary: {
     title: 'Boîte « À toi »',
     label: 'Résumé de la boîte « À toi »',

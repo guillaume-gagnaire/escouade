@@ -236,6 +236,8 @@ test('the filter by type: several types chosen, the groups kept, the count uncha
   await send(page, 'permission');
   await expect(page.getByTestId('permission-pending')).toContainText('rm -rf build');
   await page.getByRole('button', { name: 'Nouvel agent', exact: true }).first().click();
+  // The new agent's own view first: until it lands, the message would go to the one stopped on its permission (ESC-650).
+  await expect(page.getByRole('heading', { name: 'agent-2', level: 1 })).toBeVisible();
   await send(page, '[demande-oui]');
   await expect(page.getByText(/Demande a-1 déposée/)).toBeVisible({ timeout: 30_000 });
   await send(page, '[demande-tache]');

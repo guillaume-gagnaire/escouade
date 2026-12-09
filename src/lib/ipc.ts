@@ -124,6 +124,7 @@ import type {
   McpDeclaration,
   McpStatus,
   OwnedDiff,
+  TicketSpec,
   IsolaService,
   IssuePage,
   AgentFolder,
@@ -866,6 +867,8 @@ export const api = {
   /** The diff from `a` to `b` (`git diff a b`), two branches or commits. */
   gitDiffRefs: (projectId: string, a: string, b: string, repo: string | null = null) =>
     invoke<string>('git_diff_refs', { projectId, a, b, ...inRepo(repo) }),
+  /** « Ce qui change » (ESC-846): the pages of `.escouade/spec/` the ticket's work changes, and their diff. */
+  ticketSpec: (ticketId: string) => invoke<TicketSpec>('ticket_spec', { ticketId }),
   /**
    * Turns an agent's remote control on or off by hand (off sets it apart from the settings that cover it). Resolves with
    * whether the change waits for the next launch of the Claude Code interface that is open: Escouade can't change it there.

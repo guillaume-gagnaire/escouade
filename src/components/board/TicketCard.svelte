@@ -24,6 +24,7 @@
   import { openAddress } from '../../lib/recipe';
   import { estimateHint, fSpentUsd } from '../../lib/spend';
   import { app } from '../../lib/state.svelte';
+  import { inbox } from '../../lib/inbox/inbox.svelte';
   import { budgetAsk } from '../../lib/team-costs';
   import { anyRunning, flows, stopTests, testAgent } from '../../lib/test-launch.svelte';
   import type { Project, Ticket } from '../../lib/types';
@@ -385,6 +386,12 @@
     if (!p) return;
     const how = await app.run(api.ticketPrMerge(ticket.id, whenGreen));
     if (how) app.toast(mergeHowText(how, p), how === 'merged' ? 'ok' : 'info');
+  }
+
+  /** « Ce qui change » (ESC-846): the box opened on this ticket's view, where why it changed is read before « Valider ». */
+  function showChanges() {
+    app.openInbox('tile');
+    inbox.select(`view:ticket:${ticket.id}`);
   }
 
   /** « Valider », after « Relire avant de valider » asked when files of its agent's turn are not reviewed (LR-5). */
@@ -1031,6 +1038,12 @@
           </button>
         {/if}
         <button class="btn ghost small" onclick={(e) => act(e, () => (rejecting = true))}>{t('board.card.sendBack')}</button>
+        {#if app.settings.mcpEnabled}
+          <!-- « Ce qui change » (ESC-846): why it changed, read in the box where it is approved too. -->
+          <button class="btn ghost small" data-testid="card-changes" onclick={(e) => act(e, () => showChanges())}>
+            {t('inboxViews.changes.title')}
+          </button>
+        {/if}
       </div>
     {/if}
   {/if}

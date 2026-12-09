@@ -738,6 +738,7 @@ Elles agissent sur le cœur, quelle que soit la machine du client :
 - `ticket_resume` · téléphone
 - `ticket_set_target`
 - `ticket_share`
+- `ticket_spec` : « Ce qui change » (ESC-846) : les pages de la spec que le travail du ticket change, et leur diff
 - `ticket_start` · téléphone
 - `ticket_take_back` : « Reprendre ici » (ESC-8) : un ticket envoyé avec « Déplacer » est de nouveau du poste
 - `ticket_team_accept`

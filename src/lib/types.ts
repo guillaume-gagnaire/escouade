@@ -1496,6 +1496,22 @@ export interface Criterion {
   note: string;
 }
 
+/** A page of the spec a ticket changes (`spectouch::SpecTouch`, ESC-846). */
+export interface SpecTouch {
+  /** From the repository's root: `.escouade/spec/a-distance/en-voiture.md`. */
+  path: string;
+  added: number;
+  removed: number;
+  /** Its first changed lines, `+ ` or `- ` first. */
+  excerpt: string[];
+}
+
+/** What a ticket's work changes of the spec (`spectouch::TicketSpec`): its pages and their unified diff. */
+export interface TicketSpec {
+  pages: SpecTouch[];
+  diff: string;
+}
+
 export interface Ticket {
   id: string;
   projectId: string;

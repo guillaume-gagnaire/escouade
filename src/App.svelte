@@ -552,6 +552,8 @@
     refs={app.modal.refs}
     wholeProject={app.modal.wholeProject}
     repo={app.modal.repo ?? null}
+    text={app.modal.text ?? null}
+    focus={app.modal.focus ?? null}
   />
 {:else if app.modal?.kind === 'confirm'}
   <!-- A choice can ask the next question (save, then delete): a dialog of its own, which takes the focus. -->
