@@ -4,19 +4,17 @@
   // discovery, ticked by what the user did for real; the one chosen says what it is, what it asks before, and leads to the
   // real gesture. Nothing is done from here but showing the way: the gesture stays the user's, on the real control.
   import { onMount } from 'svelte';
-  import { act, closeMap, discover, dismiss, go, LANES, load } from '../../lib/discover.svelte';
+  import { act, closeMap, discover, dismiss, go, LANES, load, type ShownDiscovery, type ShownItem } from '../../lib/discover.svelte';
   import { t } from '../../lib/i18n';
   import type { IconName } from '../../lib/icons';
-  import type { DiscoverItem, Discovery } from '../../lib/types';
   import Icon from '../Icon.svelte';
 
   onMount(() => void load());
 
   /** The icon of each discovery. */
-  const ICON: Record<Discovery, IconName> = {
+  const ICON: Record<ShownDiscovery, IconName> = {
     ticket: 'kanban',
     autopilot: 'flow',
-    docs: 'page',
     sources: 'kanban',
     dictation: 'mic',
     voice: 'wave',
@@ -48,10 +46,10 @@
       shown[0],
   );
 
-  const name = (id: Discovery) => t(`discover.items.${id}.name`);
+  const name = (id: ShownDiscovery) => t(`discover.items.${id}.name`);
 
   /** The line under a station: done, dismissed, why it is not here, what it needs first, or what it asks. */
-  function meta(i: DiscoverItem): string {
+  function meta(i: ShownItem): string {
     if (i.status === 'done') return t('discover.state.done');
     if (i.status === 'dismissed') return t('discover.state.dismissed');
     if (i.status === 'absent') return t(`discover.absent.${i.absent?.kind ?? 'policy'}`);
@@ -60,18 +58,18 @@
   }
 
   /** Why it is not on this device, at length. */
-  function absentLong(i: DiscoverItem): string {
+  function absentLong(i: ShownItem): string {
     if (i.absent?.kind === 'policy') return i.absent.why;
     if (i.absent?.kind === 'noTeamServer') return t('discover.absent.noTeamServerLong');
     return t('discover.absent.noMicrophoneLong');
   }
 
-  function choose(id: Discovery) {
+  function choose(id: ShownDiscovery) {
     discover.selected = id;
   }
 
   /** What `to` needs first, chosen and tried. */
-  function lead(to: Discovery | null) {
+  function lead(to: ShownDiscovery | null) {
     if (!to) return;
     discover.selected = to;
     go(to);

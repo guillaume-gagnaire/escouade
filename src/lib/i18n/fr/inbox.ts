@@ -202,8 +202,7 @@ export default {
     expired: 'Périmée le {date}',
     retired: 'Retirée par Escouade : {reason}',
     filesErased: 'Fichiers effacés le {date}',
-    decision: 'Ta réponse tranche une décision : {agent} la propose dans Docs › Décisions.',
-    openDecisions: 'Voir les décisions',
+    decision: 'Ta réponse tranche une décision : « Ce qui change » la rappelle à la validation du ticket de {agent}.',
     history: 'Son histoire',
     at: '{what} · {when}',
     events: {

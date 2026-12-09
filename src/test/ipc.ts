@@ -451,13 +451,8 @@ export function resetApp(over: { projects?: Project[]; agents?: Agent[]; tickets
   app.board = {};
   app.prReviews = {};
   app.prDrafts = {};
-  app.docs = {};
   app.workspace = {};
   app.overviewCanvas = false;
-  app.docsSpace = {};
-  app.docsPage = {};
-  app.docsEdit = null;
-  app.docsShare = {};
   app.boardIssues = {};
   app.codeHosts = {};
   envsView.forget();

@@ -72,7 +72,11 @@ export const lockOf = (f: Feature): LockedBy | null => lockedBy(featureRow(f));
 /** The switch of `f` saved as Réglages › Fonctionnalités saves it (the core stops or starts what it does). */
 export async function setFeature(f: Feature, on: boolean): Promise<boolean> {
   const settings = $state.snapshot(app.settings);
-  const features = Object.fromEntries(FEATURES.map((x) => [x, featureSwitch(settings, x)])) as Features;
+  // The switches the window no longer shows (`docs`, ESC-847) keep what was saved: never turned on by another's gesture.
+  const features = {
+    ...settings.features,
+    ...Object.fromEntries(FEATURES.map((x) => [x, featureSwitch(settings, x)])),
+  } as Features;
   features[f] = on;
   const next = { ...settings, features };
   const ok = await app.run(api.saveSettings(next).then(() => true));

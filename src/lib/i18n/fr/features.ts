@@ -19,11 +19,6 @@ export default {
     desc: 'Ouvrir, modifier et rechercher dans les fichiers du projet.',
     takes: 'Coupé : la vue de l’éditeur, Ctrl P et ses serveurs de langage s’arrêtent. Ses réglages restent.',
   },
-  docs: {
-    name: 'Espace Docs',
-    desc: 'La spécification, les décisions, les documents et les discussions.',
-    takes: 'Coupé : son onglet et ses outils MCP disparaissent. Les pages, décisions et documents restent.',
-  },
   cost: {
     name: 'Coût',
     desc: 'Le coût des tours, des agents et des tickets ; la température du cache.',
@@ -76,19 +71,6 @@ export default {
       p2: 'La coloration, la recherche et les serveurs de langage de VS Code.',
       p3: 'Les fichiers cités dans une conversation s’y ouvrent d’un clic.',
       activate: 'Activer l’éditeur',
-      kept: 'Tu l’utilises déjà : il reste allumé.',
-      keptOn: {
-        one: 'Tu l’utilises déjà sur {count} projet : il reste allumé.',
-        other: 'Tu l’utilises déjà sur {count} projets : il reste allumé.',
-      },
-    },
-    docs: {
-      title: 'L’espace Docs',
-      lead: 'La spécification de ton projet, ses décisions et ses documents, tenus à jour par les agents des tickets.',
-      p1: 'La spec en pages, que les agents lisent avant d’écrire du code.',
-      p2: 'Les décisions, proposées par les agents, acceptées par toi.',
-      p3: 'Les documents du projet, cherchés par le sens.',
-      activate: 'Activer l’espace Docs',
       kept: 'Tu l’utilises déjà : il reste allumé.',
       keptOn: {
         one: 'Tu l’utilises déjà sur {count} projet : il reste allumé.',
@@ -229,14 +211,6 @@ export default {
         one: 'Tu as lancé {count} agent à la main cette semaine, sur une longue consigne.',
         other: 'Tu as lancé {count} agents à la main cette semaine, chacun sur une longue consigne.',
       },
-      specEdits: {
-        one: 'La spec de « {project} » (SPEC.md, docs/) a changé {count} jour ces deux dernières semaines.',
-        other: 'La spec de « {project} » (SPEC.md, docs/) a changé sur {count} jours ces deux dernières semaines.',
-      },
-      documents: {
-        one: 'Tu as glissé {count} document dans une conversation ces deux dernières semaines.',
-        other: 'Tu as glissé {count} documents dans les conversations ces deux dernières semaines.',
-      },
       usageLimit: {
         one: 'Un agent a atteint sa limite d’usage cette semaine.',
         other: 'Des agents ont atteint leur limite d’usage {count} fois cette semaine.',
@@ -257,7 +231,6 @@ export default {
     does: {
       kanban: 'Le Kanban en ferait des tickets : chacun son agent, son worktree et ses critères, lancés par le pilote auto.',
       editor: 'L’éditeur ouvrirait les fichiers du projet à côté des agents.',
-      docs: 'L’Espace Docs tiendrait la spec, les décisions et les documents du projet, que les agents lisent et citent.',
       cost: 'Le Coût montrerait ce que coûtent les tours, les agents et les tickets, et la température du cache, pour voir venir la limite.',
       stats: 'Les Statistiques montreraient l’activité et les dépenses dans le temps.',
       workflows: 'Les Workflows liraient ces enchaînements et montreraient l’étape où en est chaque agent.',

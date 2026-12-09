@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { FEATURES } from '../lib/features';
 import { setLang } from '../lib/i18n';
 import { setLocks } from '../lib/locks.svelte';
-import { partOn, partState } from '../lib/parts';
+import { PARTS, partOn, partState } from '../lib/parts';
 import { pageOfPartShown, rowOfPartShown, SETTINGS_ROWS } from '../lib/settings-pages';
 import { searchSettings } from '../lib/settings-search';
 import { app } from '../lib/state.svelte';
@@ -81,9 +81,9 @@ describe('who says whether a part is on', () => {
   });
 
   it('the feature of the app off takes the part with it in every project', () => {
-    put({ docs: true });
-    app.settings = { ...SETTINGS, features: { ...ALL_ON, docs: false } };
-    expect(app.partOn('p1', 'docs')).toBe(false);
+    put({ kanban: true });
+    app.settings = { ...SETTINGS, features: { ...ALL_ON, kanban: false } };
+    expect(app.partOn('p1', 'kanban')).toBe(false);
     expect(app.partOn('p1', 'memory')).toBe(true);
   });
 });
@@ -98,12 +98,16 @@ describe('Réglages › Projets › Parties du projet', () => {
     const names = panel()
       .getAllByRole('switch')
       .map((s) => s.getAttribute('aria-label'));
-    expect(names).toEqual(['Docs', 'Mémoire partagée', 'Kanban', 'Lancement et navigateurs']);
+    // Docs gone from the window (ESC-847): no switch, even on.
+    expect(names).toEqual(['Mémoire partagée', 'Kanban', 'Lancement et navigateurs']);
+    expect(rowOf('docs')).toBeNull();
     for (const s of panel().getAllByRole('switch')) expect(s).toHaveAttribute('aria-checked', 'true');
     expect(rowOf('kanban')).toHaveTextContent('le projet n’a plus que des agents');
     expect(rowOf('memory')).toHaveTextContent('Les souvenirs restent dans .escouade/memory/.');
-    const docs = panel().getByRole('switch', { name: 'Docs' });
-    expect(document.getElementById(docs.getAttribute('aria-describedby')!)).toHaveTextContent('Les pages, décisions et documents restent.');
+    const memory = panel().getByRole('switch', { name: 'Mémoire partagée' });
+    expect(document.getElementById(memory.getAttribute('aria-describedby')!)).toHaveTextContent(
+      'Les souvenirs restent dans .escouade/memory/.',
+    );
     expect(screen.getByText(/rien n’est effacé, et la rallumer retrouve tout/)).toBeInTheDocument();
   });
 
@@ -119,18 +123,18 @@ describe('Réglages › Projets › Parties du projet', () => {
         return { ...now, parts };
       },
     });
-    put({}, { docs: false });
+    put({}, { memory: false });
     render(SettingsModal, { page: 'parts', projectId: 'p1' });
     // Proposed by the repository: off, and said so.
-    expect(panel().getByRole('switch', { name: 'Docs' })).toHaveAttribute('aria-checked', 'false');
-    expect(screen.getByTestId('part-docs-by')).toHaveTextContent('Proposé par le dépôt (.escouade.yml) : ton choix ici passe devant.');
-    await userEvent.click(panel().getByRole('switch', { name: 'Docs' }));
-    expect(sent).toEqual([{ projectId: 'p1', part: 'docs', on: true }]);
-    await waitFor(() => expect(screen.getByTestId('part-docs-by')).toHaveTextContent('Choisi sur ce poste : il passe devant le défaut'));
-    expect(panel().getByRole('switch', { name: 'Docs' })).toHaveAttribute('aria-checked', 'true');
-    await userEvent.click(panel().getByRole('button', { name: 'Reprendre le défaut de « Docs »' }));
-    expect(sent.at(-1)).toEqual({ projectId: 'p1', part: 'docs', on: null });
-    await waitFor(() => expect(screen.getByTestId('part-docs-by')).toHaveTextContent('Proposé par le dépôt'));
+    expect(panel().getByRole('switch', { name: 'Mémoire partagée' })).toHaveAttribute('aria-checked', 'false');
+    expect(screen.getByTestId('part-memory-by')).toHaveTextContent('Proposé par le dépôt (.escouade.yml) : ton choix ici passe devant.');
+    await userEvent.click(panel().getByRole('switch', { name: 'Mémoire partagée' }));
+    expect(sent).toEqual([{ projectId: 'p1', part: 'memory', on: true }]);
+    await waitFor(() => expect(screen.getByTestId('part-memory-by')).toHaveTextContent('Choisi sur ce poste : il passe devant le défaut'));
+    expect(panel().getByRole('switch', { name: 'Mémoire partagée' })).toHaveAttribute('aria-checked', 'true');
+    await userEvent.click(panel().getByRole('button', { name: 'Reprendre le défaut de « Mémoire partagée »' }));
+    expect(sent.at(-1)).toEqual({ projectId: 'p1', part: 'memory', on: null });
+    await waitFor(() => expect(screen.getByTestId('part-memory-by')).toHaveTextContent('Proposé par le dépôt'));
   });
 
   it('a part the team imposes is greyed with who; one whose feature is off says where to turn it on', () => {
@@ -152,9 +156,8 @@ describe('Réglages › Projets › Parties du projet', () => {
     expect(pageOfPartShown('launch', off)).toBe(false);
     expect(pageOfPartShown('git', off)).toBe(true);
     const row = (id: string) => SETTINGS_ROWS.find((r) => r.id === id)!;
-    expect(rowOfPartShown(row('docsBranch'), off)).toBe(false);
     expect(rowOfPartShown(row('memory'), off)).toBe(false);
-    expect(rowOfPartShown(row('docsBranch'), project())).toBe(true);
+    expect(rowOfPartShown(row('memory'), project())).toBe(true);
     app.replaceProject(off);
     render(SettingsModal, { page: 'project', projectId: 'p1' });
     const bar = screen.getByRole('navigation');
@@ -185,12 +188,11 @@ describe('a part off in its project', () => {
     expect(app.boardOn).toBe(true);
   });
 
-  it('the Docs: their tab goes and they cannot open', () => {
-    put({}, { docs: false });
+  it('the Docs: no tab, even with their part on (ESC-847, Docs B1), and no row on the page of the parts', () => {
+    put({}, { docs: true });
     render(Sidebar, { project: app.projects[0] });
-    expect(screen.queryByRole('button', { name: 'Docs' })).toBeNull();
-    app.openDocs('p1');
-    expect(app.docsOn).toBe(false);
+    expect(screen.queryByRole('button', { name: /^Docs/ })).toBeNull();
+    expect(PARTS).not.toContain('docs');
   });
 
   it('the launch: its section, its test launches and their preparation go', () => {

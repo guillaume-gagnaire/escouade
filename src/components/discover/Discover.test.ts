@@ -11,6 +11,7 @@ import DiscoverMap from './DiscoverMap.svelte';
 import DiscoverTip from './DiscoverTip.svelte';
 import NewBand from './NewBand.svelte';
 
+// The core still lists Docs (until B5): the window leaves it out (ESC-847).
 const LANES: [DiscoverItem['lane'], Discovery[]][] = [
   ['plan', ['ticket', 'autopilot', 'docs']],
   ['code', ['dictation', 'voice', 'terminal', 'editor', 'secondAgent']],
@@ -88,7 +89,9 @@ describe('the map « À découvrir » (ESC-506)', () => {
       }),
     );
     render(DiscoverMap);
-    expect(await screen.findByText('2 sur 17 · chaque station t’amène au vrai geste')).toBeInTheDocument();
+    // Docs gone from the window (ESC-847): neither a station nor in the count.
+    expect(await screen.findByText('2 sur 16 · chaque station t’amène au vrai geste')).toBeInTheDocument();
+    expect(stop('docs')).toBeNull();
     const map = screen.getByRole('list', { name: 'Les découvertes, rangées dans le cycle' });
     expect(
       within(map)
@@ -100,8 +103,8 @@ describe('the map « À découvrir » (ESC-506)', () => {
     expect(within(stop('team')).getByText('pas de serveur d’équipe')).toBeInTheDocument();
     expect(within(stop('autopilot')).getByText('après « Écrire un ticket »')).toBeInTheDocument();
     // The first to try that needs nothing first is chosen.
-    expect(detail().dataset.detail).toBe('docs');
-    expect(stop('docs')).toHaveAttribute('aria-pressed', 'true');
+    expect(detail().dataset.detail).toBe('dictation');
+    expect(stop('dictation')).toHaveAttribute('aria-pressed', 'true');
     // The dictation: its weight said before.
     await userEvent.click(stop('dictation'));
     expect(stop('dictation')).toHaveAttribute('aria-pressed', 'true');
@@ -158,14 +161,14 @@ describe('the map « À découvrir » (ESC-506)', () => {
     await found('editor');
     expect([...document.querySelectorAll<HTMLElement>('[data-stop]')].map((b) => b.dataset.stop)).toEqual(NEW);
     await userEvent.click(screen.getByRole('button', { name: 'Tout voir' }));
-    expect(document.querySelectorAll('[data-stop]')).toHaveLength(18);
+    expect(document.querySelectorAll('[data-stop]')).toHaveLength(17);
   });
 
   it('says it in English too', async () => {
     setLang('en');
     core(view({ ticket: { status: 'done' } }));
     render(DiscoverMap);
-    expect(await screen.findByText('1 of 18 · each stop takes you to the real thing')).toBeInTheDocument();
+    expect(await screen.findByText('1 of 17 · each stop takes you to the real thing')).toBeInTheDocument();
     expect(screen.getByRole('list', { name: 'Code' })).toBeInTheDocument();
   });
 });
@@ -178,11 +181,9 @@ describe('« Essayer » leads to the real screen, and never does the gesture its
     core(view());
   });
 
-  it('opens the board, the Docs, the PRs, Plugins and the right settings', () => {
+  it('opens the board, the PRs, Plugins and the right settings', () => {
     go('ticket');
     expect(app.boardOn).toBe(true);
-    go('docs');
-    expect(app.docsOn).toBe(true);
     go('plugin');
     expect(app.ui.view).toBe('plugins');
     go('forge');

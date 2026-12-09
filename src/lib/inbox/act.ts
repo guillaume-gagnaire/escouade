@@ -30,7 +30,7 @@ export function goToAgent(v: InboxItem) {
   app.closeEditor(v.projectId);
 }
 
-/** Shows the place of the view: its agent, its ticket on the board, its decision in Docs, its pull request. */
+/** Shows the place of the view: its agent, its ticket on the board, its pull request. */
 export function goToSource(v: InboxItem) {
   switch (v.source) {
     case 'permission':
@@ -44,15 +44,13 @@ export function goToSource(v: InboxItem) {
     case 'teamProposal':
       app.closeInbox();
       return app.openBoard(v.projectId);
-    case 'decision':
-      app.closeInbox();
-      return app.openDocs(v.projectId, 'decisions');
     case 'scheduled':
       app.closeInbox();
       return app.selectProject(v.projectId);
+    // A decision or the docs to share: their gesture is in the box, the Docs tab is gone (ESC-847, Docs B1).
+    case 'decision':
     case 'docs':
-      app.closeInbox();
-      return app.openDocs(v.projectId);
+      return;
     case 'review':
       if (v.url) void app.run(openUrl(v.url));
       return;
@@ -71,7 +69,7 @@ export function goToSource(v: InboxItem) {
   }
 }
 
-/** Where the bar of the box leads for a view: its agent, its board, Docs; none for a review (its gesture is the link). */
+/** Where the bar of the box leads for a view: its agent, its board; none for a review (its gesture is the link). */
 export function placeOf(v: InboxItem): { label: string; icon: IconName } | null {
   switch (v.source) {
     case 'permission':
@@ -86,7 +84,6 @@ export function placeOf(v: InboxItem): { label: string; icon: IconName } | null 
       return { label: t('inboxViews.act.board'), icon: 'kanban' };
     case 'decision':
     case 'docs':
-      return { label: t('inboxViews.act.docs'), icon: 'file' };
     case 'scheduled':
     case 'teamProject':
       return null;

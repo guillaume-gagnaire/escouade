@@ -223,8 +223,8 @@ export interface Gesture {
 
 /**
  * The gestures of a view, those of its source (§ 5): the card of the conversation for a request (a question is answered
- * in the box when it has one question; otherwise in the conversation), the board's for a ticket, Docs' for a decision
- * and the docs, a link for a review.
+ * in the box when it has one question; otherwise in the conversation), the board's for a ticket, the box's own for a
+ * decision and the docs, a link for a review.
  */
 export function gesturesOf(v: InboxItem): Gesture[] {
   switch (v.source) {

@@ -184,7 +184,6 @@ export const SETTINGS_ROWS: RowInfo[] = [
   // Fonctionnalités (F-1): one switch per feature, each its own row, which a policy locks (`features.<id>`).
   row('featureKanban', 'features', 'features.kanban.name', s('features')),
   row('featureEditor', 'features', 'features.editor.name', s('features')),
-  row('featureDocs', 'features', 'features.docs.name', s('features')),
   row('featureCost', 'features', 'features.cost.name', s('features')),
   row('featureStats', 'features', 'features.stats.name', s('features')),
   row('featureWorkflows', 'features', 'features.workflows.name', s('features')),
@@ -341,7 +340,6 @@ export const SETTINGS_ROWS: RowInfo[] = [
   row('closeProject', 'project', 'settings.project.close', { advanced: true }),
 
   // Parties du projet (ESC-658): this device's choices, saved by their own command (`project_set_part`), not the draft.
-  row('partDocs', 'parts', 'parts.docs.name'),
   row('partMemory', 'parts', 'parts.memory.name'),
   row('partKanban', 'parts', 'parts.kanban.name'),
   row('partLaunch', 'parts', 'parts.launch.name'),
@@ -358,7 +356,6 @@ export const SETTINGS_ROWS: RowInfo[] = [
   row('copy', 'git', 'settings.project.copy', { project: ['copy'] }),
   row('commit', 'git', 'settings.project.commit', { project: ['commitMode'] }),
   row('autoFetchProject', 'git', 'fetch.settings.project', { project: ['gitFetch'] }),
-  row('docsBranch', 'git', 'docs.branch.label', { project: ['docsBranch'] }),
   row('worktreeSetup', 'git', 'settings.project.setupTitle', { project: ['worktreeSetup'] }),
   row('worktreeTeardown', 'git', 'settings.project.teardownTitle', { project: ['worktreeTeardown'] }),
   row('leftovers', 'git', 'settings.project.leftovers'),
@@ -456,7 +453,6 @@ export const ROW_FEATURES: Record<string, Feature> = {
   languageServers: 'editor',
   extensionsAllowed: 'editor',
   cacheSavingsInBar: 'cost',
-  docsBranch: 'docs',
   workflowsEnabled: 'workflows',
   workflowsAutoRead: 'workflows',
   workflowsInRepo: 'workflows',
@@ -478,6 +474,12 @@ export function rowOfFeatureShown(r: RowInfo, s: Pick<Settings, 'features'>): bo
 /** The keys of a board set by the app alone: the prefix and the number of its next ticket. */
 export const BOARD_ELSEWHERE: BoardKey[] = ['prefix', 'nextNumber'];
 
+/**
+ * The keys of a project no page of the window sets: « Branche des docs » left with the Docs tab (ESC-847, Docs B1); its
+ * value, kept by the core until B5, goes back as it was read.
+ */
+export const PROJECT_ELSEWHERE: (keyof ProjectDraft)[] = ['docsBranch'];
+
 /** The rows of a page, in their order. */
 export const rowsOf = (id: SettingsPage): RowInfo[] => SETTINGS_ROWS.filter((r) => r.page === id);
 
@@ -490,7 +492,6 @@ export const PAGE_PARTS: Partial<Record<SettingsPage, Part>> = {
 
 /** The rows of a project's other pages a part takes with it (ESC-658). */
 export const ROW_PARTS: Record<string, Part> = {
-  docsBranch: 'docs',
   memory: 'memory',
 };
 

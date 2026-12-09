@@ -5,14 +5,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 // The settings' other tabs have logs (xterm.js): none in jsdom.
 vi.mock('../lib/terminals', () => ({ launchLog: () => ({}), disposeLog() {} }));
 
-import { discover, keyPressed, momentTaken, offer as offerTip, resetDiscover, TYPING_MS } from '../lib/discover.svelte';
+import { discover, keyPressed, momentTaken, offer as offerTip, resetDiscover, TYPING_MS, type ShownView } from '../lib/discover.svelte';
 import { FEATURES } from '../lib/features';
 import { setLang } from '../lib/i18n';
 import { setLocks } from '../lib/locks.svelte';
-import { check, offers, resetOffers } from '../lib/offers.svelte';
+import { check, offers, resetOffers, type ShownOffer } from '../lib/offers.svelte';
 import { onboarding } from '../lib/onboarding.svelte';
 import { app } from '../lib/state.svelte';
-import type { DiscoverView, Feature, Features, Offer, OfferAct, OfferView, Settings } from '../lib/types';
+import type { Feature, Features, Offer, OfferAct, OfferView, Settings } from '../lib/types';
 import { agent, fakeBackend, resetApp, SETTINGS } from '../test/ipc';
 import FeatureOffer from './FeatureOffer.svelte';
 import SettingsModal from './modals/SettingsModal.svelte';
@@ -23,7 +23,7 @@ import SettingsModal from './modals/SettingsModal.svelte';
 // the session's moment was taken.
 
 const KANBAN_OFF = { ...Object.fromEntries(FEATURES.map((f) => [f, true])), kanban: false } as Features;
-const OFFER: Offer = { feature: 'kanban', signal: 'mcpTickets', count: 2 };
+const OFFER: ShownOffer = { feature: 'kanban', signal: 'mcpTickets', count: 2 };
 
 /** A core that keeps the proposals as `offers.rs` does, enough for the window. */
 function core(start: Offer | null = OFFER) {
@@ -68,6 +68,19 @@ describe('a proposal of a feature switched off at the right moment (F-3, ESC-558
     vi.restoreAllMocks();
     resetOffers();
     resetDiscover();
+  });
+
+  it('never shows a proposal of Docs, gone from the window (ESC-847): put off unseen, nor among those set apart', async () => {
+    const { acts } = core({ feature: 'docs', signal: 'specEdits', count: 3, project: 'demo' });
+    render(FeatureOffer);
+    expect(await check()).toBe(false);
+    expect(card()).toBeNull();
+    expect(acts).toEqual([{ kind: 'later', feature: 'docs' }]);
+    expect(momentTaken()).toBe(false);
+    // « Ne plus proposer » said of Docs before: not among « Propositions écartées ».
+    fakeBackend({ feature_offer: () => ({ offer: null, never: ['docs', 'kanban'] }) });
+    await check();
+    expect(offers.never).toEqual(['kanban']);
   });
 
   it('says what Escouade noticed and what the feature would do, in a dialog that takes no focus', async () => {
@@ -184,7 +197,7 @@ describe('a proposal of a feature switched off at the right moment (F-3, ESC-558
     // A bubble on screen: the proposal waits.
     const el = document.createElement('button');
     document.body.append(el);
-    discover.view = { items: [], hidden: false, done: 0, total: 0, dot: false, tips: ['dictation'], band: null } as DiscoverView;
+    discover.view = { items: [], hidden: false, done: 0, total: 0, dot: false, tips: ['dictation'], band: null } as ShownView;
     expect(offerTip('dictation', el)).toBe(true);
     expect(await check()).toBe(false);
     // Closed, the session's moment is gone all the same.
@@ -193,7 +206,7 @@ describe('a proposal of a feature switched off at the right moment (F-3, ESC-558
     expect(card()).toBeNull();
     // The next session: the proposal comes, and no bubble after it.
     resetDiscover();
-    discover.view = { items: [], hidden: false, done: 0, total: 0, dot: false, tips: ['dictation'], band: null } as DiscoverView;
+    discover.view = { items: [], hidden: false, done: 0, total: 0, dot: false, tips: ['dictation'], band: null } as ShownView;
     expect(await check()).toBe(true);
     expect(offerTip('dictation', el)).toBe(false);
     el.remove();

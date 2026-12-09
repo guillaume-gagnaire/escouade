@@ -7,16 +7,19 @@
 // team that recommends it, else on.
 
 import type { IconName } from './icons';
-import type { Feature, Part, Project } from './types';
+import type { ShownFeature } from './features';
+import type { Part, Project } from './types';
 
-/** The parts, in the order of the page (the core's `Part::ALL`). */
-export const PARTS: Part[] = ['docs', 'memory', 'kanban', 'launch'];
+/** A part the window shows: all of the core's but Docs, gone from the window (ESC-847, Docs B1). */
+export type ShownPart = Exclude<Part, 'docs'>;
+
+/** The parts, in the order of the page (the core's `Part::ALL`, Docs aside). */
+export const PARTS: ShownPart[] = ['memory', 'kanban', 'launch'];
 
 /** The feature of the whole app each is of: off there, it is off in every project. */
-export const PART_FEATURE: Partial<Record<Part, Feature>> = { docs: 'docs', kanban: 'kanban' };
+export const PART_FEATURE: Partial<Record<Part, ShownFeature>> = { kanban: 'kanban' };
 
-export const PART_ICONS: Record<Part, IconName> = {
-  docs: 'file',
+export const PART_ICONS: Record<ShownPart, IconName> = {
   memory: 'read',
   kanban: 'kanban',
   launch: 'play',

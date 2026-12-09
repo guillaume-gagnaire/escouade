@@ -1,6 +1,6 @@
 <script lang="ts">
   import { shownTheme } from '../../lib/appearance';
-  import { FEATURE_ICONS, featureSwitch, NEEDS } from '../../lib/features';
+  import { FEATURE_ICONS, featureSwitch, NEEDS, type ShownFeature } from '../../lib/features';
   import { lockOf, setFeature, usedOf, type TourMode } from '../../lib/features-tour.svelte';
   import { locale, t } from '../../lib/i18n';
   import { lockLine } from '../../lib/locks.svelte';
@@ -20,7 +20,7 @@
     used,
   }: {
     /** The features shown, in their order. */
-    list: Feature[];
+    list: ShownFeature[];
     at?: number;
     mode: TourMode;
     used?: FeatureUse[];

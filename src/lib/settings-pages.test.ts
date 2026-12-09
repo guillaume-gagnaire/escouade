@@ -4,6 +4,7 @@ import { board, project, resetApp } from '../test/ipc';
 import { setLang } from './i18n';
 import {
   BOARD_ELSEWHERE,
+  PROJECT_ELSEWHERE,
   pageInfo,
   rowsOf,
   SETTINGS_ELSEWHERE,
@@ -295,6 +296,10 @@ describe('the register of the settings pages', () => {
     const projectPages = new Set<string>(SETTINGS_PAGES.filter((p) => p.scope === 'project').map((p) => p.id));
     for (const key of Object.keys(PROJECT_KEYS)) {
       const pages = pagesSetting('project', key);
+      if (PROJECT_ELSEWHERE.includes(key as keyof ProjectDraft)) {
+        expect(pages, key).toEqual([]);
+        continue;
+      }
       expect({ key, pages }).toEqual({ key, pages: [expect.any(String)] });
       expect(projectPages.has(pages[0]), key).toBe(true);
     }

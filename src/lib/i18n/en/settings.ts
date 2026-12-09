@@ -46,7 +46,7 @@ export default defineZone('settings', {
     project: { label: 'Project', desc: 'This project only: its name, its tile, its harness and its account' },
     parts: {
       label: 'Project parts',
-      desc: 'What this project takes of Escouade: its Docs, its shared memory, its Kanban, its launch and its browsers',
+      desc: 'What this project takes of Escouade: its shared memory, its Kanban, its launch and its browsers',
     },
     git: { label: 'Git and worktrees', desc: 'Its agents’ worktrees, their branches, their commits and its repositories' },
     launch: { label: 'Launch', desc: 'The commands that launch this project, and where its pages open' },

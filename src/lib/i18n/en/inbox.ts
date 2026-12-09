@@ -191,8 +191,7 @@ export default defineZone('inbox', {
     expired: 'Expired on {date}',
     retired: 'Taken out by Escouade: {reason}',
     filesErased: 'Files erased on {date}',
-    decision: 'Your answer settles a decision: {agent} proposes it in Docs › Decisions.',
-    openDecisions: 'See the decisions',
+    decision: 'Your answer settles a decision: “What changes” recalls it when {agent}’s ticket is approved.',
     history: 'Its history',
     at: '{what} · {when}',
     events: {

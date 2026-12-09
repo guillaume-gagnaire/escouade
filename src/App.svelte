@@ -30,7 +30,6 @@
   import Board from './components/board/Board.svelte';
   import PrsView from './components/prs/PrsView.svelte';
   import WorkspaceView from './components/workspace/WorkspaceView.svelte';
-  import DocsView from './components/docs/DocsView.svelte';
   import TicketForm from './components/board/TicketForm.svelte';
   import MergedBranchesModal from './components/branches/MergedBranchesModal.svelte';
   import NewBranchModal from './components/branches/NewBranchModal.svelte';
@@ -60,7 +59,6 @@
   import { isMulti } from './lib/repos';
   import NewProjectModal from './components/modals/NewProjectModal.svelte';
   import RenameModal from './components/modals/RenameModal.svelte';
-  import NewDiscussionModal from './components/docs/NewDiscussionModal.svelte';
   import SettingsModal from './components/modals/SettingsModal.svelte';
   import TestLaunchModal from './components/modals/TestLaunchModal.svelte';
   import ImportModal from './components/modals/ImportModal.svelte';
@@ -333,7 +331,6 @@
     void app.runCommand;
     void app.editorOn;
     void app.boardOn;
-    void app.docsOn;
     void app.workspaceOn;
     void app.ui.view;
     void app.panes;
@@ -447,10 +444,6 @@
             {:else if app.prsOn}
               {#key project.id}
                 <PrsView {project} />
-              {/key}
-            {:else if app.docsOn}
-              {#key project.id}
-                <DocsView {project} />
               {/key}
             {:else if app.editorOn}
               {#key project.id}
@@ -576,8 +569,6 @@
   {#key app.modal}
     <HarnessLaunchModal engine={app.modal.engine} agentId={app.modal.agentId} />
   {/key}
-{:else if app.modal?.kind === 'newDiscussion'}
-  <NewDiscussionModal projectId={app.modal.projectId} preset={app.modal.preset} />
 {:else if app.modal?.kind === 'rename'}
   <RenameModal title={app.modal.title} value={app.modal.value} onSubmit={app.modal.onSubmit} />
 {:else if app.modal?.kind === 'account'}

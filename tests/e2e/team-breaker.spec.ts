@@ -5,7 +5,7 @@
 // band of Bob's window says who cut, what and why. Alice lifts it: the band goes, and Bob's agent answers again.
 //
 // The team is made and joined by the backend's commands (the screens of TS-3 are `team.spec.ts`'s). The server's port:
-// the worktree's range (`ESCOUADE_PORT_BASE` + 6, as `team-docs.spec.ts`: the specs run one at a time) when the run has
+// the worktree's range (`ESCOUADE_PORT_BASE` + 6, as `team-memory.spec.ts`: the specs run one at a time) when the run has
 // one, else one the system gives. ESCOUADE_E2E_SHOTS=<folder> keeps the band and the screen in both themes.
 
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';

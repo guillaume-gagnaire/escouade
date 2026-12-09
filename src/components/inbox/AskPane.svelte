@@ -385,7 +385,6 @@
           {#if ask.decision}
             <p class="status">
               <span>{t('inbox.sent.decision', { agent: agentName })}</span>
-              <button class="btn ghost" onclick={() => app.openDocs(ask.projectId, 'decisions')}>{t('inbox.sent.openDecisions')}</button>
             </p>
           {/if}
         {:else if ask.state === 'withdrawn'}

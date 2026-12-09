@@ -22,7 +22,6 @@
   import BoundedField from './BoundedField.svelte';
   import { DEFAULT_WORKTREES, worktreesRoot, type WorktreesProblem } from '../../lib/worktrees';
   import Chips from './Chips.svelte';
-  import DocsBranchField from './DocsBranchField.svelte';
   import TeamDocsPlace from './TeamDocsPlace.svelte';
   import Facts from './Facts.svelte';
   import Group from './Group.svelte';
@@ -241,12 +240,6 @@
         empty={0}
         placeholder={String(general.timeoutSecs)}
       />
-    </Row>
-  {/if}
-  {#if !(live.team && app.teamDocsOn[live.id]) && app.partOn(live.id, 'docs')}
-    <!-- On the team server (TS-9), the docs follow no branch; the Docs space off, neither (F-1). -->
-    <Row label={t('docs.branch.label')} desc={t('docs.branch.desc')} wide>
-      <DocsBranchField bind:value={draft.docsBranch} />
     </Row>
   {/if}
   {#if live.team}

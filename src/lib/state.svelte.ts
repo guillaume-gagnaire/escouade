@@ -19,7 +19,6 @@ import { ancestors, movedPath } from './editor/tree';
 import { trees } from './editor/trees.svelte';
 import { bgRow } from './bgtasks';
 import { diskChanged, gitChanged } from './disk-changes';
-import type { DocsSpaceId } from './docs';
 import { basename, isAbsPath, relPath } from './format';
 import { setLang, t } from './i18n';
 import { reopening, takeTabs } from './vscode/load';
@@ -82,8 +81,6 @@ import type {
   AutopilotPause,
   BranchCi,
   CiOf,
-  DiscussionPreset,
-  DocsConflict,
   FileTree,
   GitInfo,
   LangInfo,
@@ -247,11 +244,6 @@ export type Modal =
    * launch, for the agent `agentId` (its account's program), or again once its line changed.
    */
   | { kind: 'harnessLaunch'; engine: EngineId; agentId: string | null }
-  /**
-   * « Nouvelle discussion » of the Docs tab (ESC-261), its role and subject given by a gesture of the spec (« Mettre la spec
-   * à jour », « Écrire une première spec ») with the first message it sends.
-   */
-  | { kind: 'newDiscussion'; projectId: string; preset?: DiscussionPreset }
   /** « Ajouter un compte… » (a new Claude account, then its sign-in), or « Se connecter… » for the account `accountId`. */
   /** `back`: the settings' tab it came from and goes back to (Comptes Claude by default). */
   /** `forAgent`: opened by `/login` typed to that agent (ESC-401), which goes on once signed in; closed, back to it. */
@@ -592,8 +584,6 @@ class AppState {
   scheduled = $state<ScheduledTask[]>([]);
   /** Projects whose board fills the main area (not saved). */
   board = $state<Record<string, boolean>>({});
-  /** Projects whose Docs tab (ESC-258) fills the main area, in place of the agents and the board (not saved). */
-  docs = $state<Record<string, boolean>>({});
   /** Projects whose « Pull requests » view (ESC-65) fills the main area, in place of the agents (not saved). */
   prs = $state<Record<string, boolean>>({});
   /** Projects whose « Workspace » (the canvas of the agents) fills the main area, in place of the other views (not saved). */
@@ -622,14 +612,6 @@ class AppState {
    * « Environnements » on the board; absent while it is not read yet.
    */
   codeHosts = $state<Record<string, CodeHost | null>>({});
-  /** The space of the Docs tab each project shows: the spec, the decisions or the documents. */
-  docsSpace = $state<Record<string, DocsSpaceId>>({});
-  /** The page of the spec each project shows; none: the map of the subjects. */
-  docsPage = $state<Record<string, string | null>>({});
-  /** The discussion (its agent's id) each project's Docs tab shows (ESC-261); none: the space chosen. */
-  docsDiscussion = $state<Record<string, string | null>>({});
-  /** A page of the spec just made: it opens to be written. */
-  docsEdit = $state<string | null>(null);
   /** Why no ticket of a project's board starts (its target branch has no commit yet, or is gone), by project. */
   boardIssues = $state<Record<string, string>>({});
   /** The environments of each project's host as last read (ESC-67), by project id. */
@@ -640,11 +622,7 @@ class AppState {
   targetCi = $state<Record<string, BranchCi>>({});
   /** Where « Réparer la barrière » is (WB-5), while it runs: the folder, done of total. */
   barrierRepair = $state<{ path: string; done: number; total: number } | null>(null);
-  /** What each project's docs have to share (ESC-257), by project id: the status bar says « N changements à partager ». */
-  docsShare = $state<Record<string, { pending: number; conflict: DocsConflict | null }>>({});
-  /** The pages of each project being compared to the code (ESC-263). */
-  docsComparing = $state<Record<string, string[]>>({});
-  /** Each time a project's docs on the team server changed on this machine (TS-9): the Docs read them again. */
+  /** Each time a project's docs on the team server changed on this machine (TS-9): its place in the settings reads it again. */
   teamDocsTick = $state<Record<string, number>>({});
   /** The projects whose docs are on the team server, as last read (TS-9): the status bar says so, not a branch. */
   teamDocsOn = $state<Record<string, boolean>>({});
@@ -686,23 +664,9 @@ class AppState {
       !this.workspace[this.project.id] &&
       this.partOn(this.project.id, 'kanban'),
   );
-  /** The Docs tab of the project on screen is shown (ESC-258): never while the Docs space is off (F-1), nor its project's. */
-  docsOn = $derived(
-    this.ui.view === 'project' &&
-      !!this.project &&
-      !!this.docs[this.project.id] &&
-      !this.boardOn &&
-      !this.workspace[this.project.id] &&
-      this.partOn(this.project.id, 'docs'),
-  );
   /** The « Pull requests » view of the project on screen is shown (ESC-65). */
   prsOn = $derived(
-    this.ui.view === 'project' &&
-      !!this.project &&
-      !!this.prs[this.project.id] &&
-      !this.boardOn &&
-      !this.docsOn &&
-      !this.workspace[this.project.id],
+    this.ui.view === 'project' && !!this.project && !!this.prs[this.project.id] && !this.boardOn && !this.workspace[this.project.id],
   );
   /** The « Workspace » of the project on screen is shown: the canvas of its agents. */
   workspaceOn = $derived(this.ui.view === 'project' && !!this.project && !!this.workspace[this.project.id]);
@@ -823,12 +787,12 @@ class AppState {
     const raw = p ? this.ui.panes?.[p.id] : undefined;
     return p && raw ? prunePanes(raw, (x) => this.paneExists(p, x)) : null;
   });
-  /** The panes are on screen: the Kanban, the pull requests and the Docs cover them (they come back when those close). */
-  panesOn = $derived(this.ui.view === 'project' && !!this.panes && !this.boardOn && !this.docsOn && !this.prsOn && !this.workspaceOn);
+  /** The panes are on screen: the Kanban, and the pull requests cover them (they come back when those close). */
+  panesOn = $derived(this.ui.view === 'project' && !!this.panes && !this.boardOn && !this.prsOn && !this.workspaceOn);
   /** The content shown alone in the work area, which a content dropped beside it splits (null: none, or a wide view). */
   singleItem = $derived.by((): PaneItem | null => {
     const p = this.project;
-    if (!p || this.ui.view !== 'project' || this.panesOn || this.boardOn || this.docsOn || this.prsOn || this.workspaceOn) return null;
+    if (!p || this.ui.view !== 'project' || this.panesOn || this.boardOn || this.prsOn || this.workspaceOn) return null;
     if (this.editorOn) return { kind: 'editor' };
     if (this.runCommand) return { kind: 'launch', id: this.selectedLaunch[p.id]! };
     if (this.term) return { kind: 'term', id: this.term.id };
@@ -1340,17 +1304,11 @@ class AppState {
         overseerVoice.take(e.voice);
         micMeter.take(e.voice);
         break;
-      case 'docsShare':
-        this.docsShare[e.projectId] = { pending: e.pending, conflict: e.conflict };
-        break;
       case 'teamShare':
         teamShareRuns.take(e);
         break;
       case 'teamDocs':
         this.teamDocsTick[e.projectId] = (this.teamDocsTick[e.projectId] ?? 0) + 1;
-        break;
-      case 'docsCompared':
-        this.docsComparing[e.projectId] = e.comparing;
         break;
       case 'prReview':
         this.gotPrReview(e.review);
@@ -1787,7 +1745,6 @@ class AppState {
     this.selectedPage[a.projectId] = null;
     this.selectedLaunch[a.projectId] = null;
     this.board[a.projectId] = false;
-    this.docs[a.projectId] = false;
     this.workspace[a.projectId] = false;
     this.prs[a.projectId] = false;
     const ed = this.editor[a.projectId];
@@ -1809,7 +1766,6 @@ class AppState {
       this.selectedPage[p.id] = null;
       this.selectedLaunch[p.id] = null;
       this.board[p.id] = false;
-      this.docs[p.id] = false;
       this.workspace[p.id] = false;
       this.prs[p.id] = false;
       this.closeEditor(p.id);
@@ -1825,7 +1781,6 @@ class AppState {
       this.selectedTerm[p.id] = null;
       this.selectedPage[p.id] = null;
       this.board[p.id] = false;
-      this.docs[p.id] = false;
       this.workspace[p.id] = false;
       this.prs[p.id] = false;
       this.closeEditor(p.id);
@@ -1842,7 +1797,6 @@ class AppState {
       this.selectedTerm[p.id] = null;
       this.selectedLaunch[p.id] = null;
       this.board[p.id] = false;
-      this.docs[p.id] = false;
       this.workspace[p.id] = false;
       this.prs[p.id] = false;
       this.closeEditor(p.id);
@@ -2013,7 +1967,7 @@ class AppState {
       // The editor in a pane already: the conversation beside it if it is not there.
       this.ui.activeProject = pid;
       this.ui.view = 'project';
-      this.board[pid] = this.docs[pid] = this.prs[pid] = this.workspace[pid] = false;
+      this.board[pid] = this.prs[pid] = this.workspace[pid] = false;
       this.setPanes(pid, paneHas(shown, conv) ? shown : (placePane(shown, editor, 'left', conv, 0.6) ?? shown));
     } else {
       // Its conversation on screen (alone or in the active pane), the editor shown alone over it closed, then beside it.
@@ -2126,7 +2080,6 @@ class AppState {
     this.ui.activeProject = projectId;
     this.ui.view = 'project';
     this.board[projectId] = true;
-    this.docs[projectId] = false;
     this.prs[projectId] = false;
     this.workspace[projectId] = false;
     this.selectedTerm[projectId] = null;
@@ -2167,48 +2120,8 @@ class AppState {
   }
 
   /**
-   * Shows the Docs tab of a project (ESC-258), on `space` when given (and on `page` of the spec), in place of the agents,
-   * the board, a terminal, a launch log and the editor.
-   */
-  openDocs(projectId = this.ui.activeProject, space?: DocsSpaceId, page?: string | null) {
-    if (!projectId || !this.partOn(projectId, 'docs')) return;
-    this.ui.activeProject = projectId;
-    this.ui.view = 'project';
-    this.board[projectId] = false;
-    this.docs[projectId] = true;
-    this.prs[projectId] = false;
-    this.workspace[projectId] = false;
-    if (space) this.docsSpace[projectId] = space;
-    if (page !== undefined) this.docsPage[projectId] = page;
-    // A space chosen: the discussion open leaves the main area.
-    if (space) this.docsDiscussion[projectId] = null;
-    this.selectedTerm[projectId] = null;
-    this.selectedPage[projectId] = null;
-    this.selectedLaunch[projectId] = null;
-    this.closeEditor(projectId);
-    this.persistUi();
-    discoverSeen('docs');
-  }
-
-  /** Shows the discussion `agentId` (ESC-261) in its project's Docs tab. */
-  openDiscussion(projectId: string, agentId: string) {
-    this.openDocs(projectId);
-    this.docsDiscussion[projectId] = agentId;
-  }
-
-  /** « Nouvelle discussion » (Ctrl+B in the Docs tab). */
-  newDiscussion(projectId = this.ui.activeProject, preset?: DiscussionPreset) {
-    if (!projectId) return;
-    this.modal = { kind: 'newDiscussion', projectId, preset };
-  }
-
-  closeDocs(projectId = this.ui.activeProject) {
-    if (projectId) this.docs[projectId] = false;
-  }
-
-  /**
-   * Shows the « Pull requests » view of a project (ESC-65): its open pull requests, in place of the agents, the board, the
-   * Docs tab, a terminal, a launch log and the editor.
+   * Shows the « Pull requests » view of a project (ESC-65): its open pull requests, in place of the agents, the board, a
+   * terminal, a launch log and the editor.
    */
   openPrs(projectId = this.ui.activeProject) {
     if (!projectId) return;
@@ -2217,7 +2130,6 @@ class AppState {
     this.ui.activeProject = projectId;
     this.ui.view = 'project';
     this.board[projectId] = false;
-    this.docs[projectId] = false;
     this.prs[projectId] = true;
     this.workspace[projectId] = false;
     this.selectedTerm[projectId] = null;
@@ -2400,7 +2312,6 @@ class AppState {
     this.ui.activeProject = projectId;
     this.ui.view = 'project';
     this.board[projectId] = false;
-    this.docs[projectId] = false;
     this.prs[projectId] = false;
     this.workspace[projectId] = false;
     this.selectedTerm[projectId] = null;
@@ -2588,7 +2499,6 @@ class AppState {
     if (this.ui.activeProject === id) this.ui.activeProject = this.projects[0]?.id ?? null;
     delete this.editor[id];
     delete this.board[id];
-    delete this.docs[id];
     delete this.prs[id];
     delete this.boardIssues[id];
     buffers.closeProject(id);
@@ -2744,7 +2654,6 @@ class AppState {
     const next = list[(idx + 1) % list.length];
     if (this.ui.view !== 'project' || this.ui.activeProject !== next.projectId) this.selectProject(next.projectId);
     this.board[next.projectId] = false;
-    this.docs[next.projectId] = false;
     this.prs[next.projectId] = false;
     this.cardFocus = { id: next.id, n: this.cardFocus.n + 1 };
   }

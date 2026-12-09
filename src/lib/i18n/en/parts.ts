@@ -2,12 +2,6 @@ import { defineZone } from '../types';
 
 // The parts of a project switched on or off (ESC-658): Settings › Projects › Project parts.
 export default defineZone('parts', {
-  docs: {
-    name: 'Docs',
-    desc: 'The specification, decisions, documents and discussions of this project.',
-    takes:
-      'Off: the Docs tab, its MCP tools and what agents are told of it disappear for this project; the spec is no longer compared to the code nor planned there. Pages, decisions and documents are kept.',
-  },
   memory: {
     name: 'Shared memory',
     desc: 'The work notebook the agents of this project share, whatever their harness.',

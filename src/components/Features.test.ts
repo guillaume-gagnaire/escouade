@@ -62,13 +62,13 @@ describe('Kanban off', () => {
   });
 });
 
-describe('Espace Docs off', () => {
-  it('takes its tab away, and the Docs cannot open', () => {
-    only('docs');
+describe('Espace Docs, gone from the window (ESC-847, Docs B1)', () => {
+  it('has no tab even with `features.docs` still on in the settings, and no switch of its own', () => {
+    app.settings = { ...SETTINGS, features: { ...ALL_ON, docs: true } };
     render(Sidebar, { project: project() });
-    expect(screen.queryByRole('button', { name: 'Docs' })).toBeNull();
-    app.openDocs('p1');
-    expect(app.docsOn).toBe(false);
+    expect(screen.queryByRole('button', { name: /^Docs/ })).toBeNull();
+    expect(screen.getByRole('button', { name: /^Kanban/ })).toBeInTheDocument();
+    expect(FEATURES).not.toContain('docs');
   });
 });
 

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import { flushDrafts } from '../../lib/drafts';
+  import type { ShownFeature } from '../../lib/features';
   import { metFeatures, tour } from '../../lib/features-tour.svelte';
   import { buffers } from '../../lib/editor/buffers.svelte';
   import { t } from '../../lib/i18n';
@@ -39,7 +40,8 @@
 
   // The novelties (F-2, ESC-559, choice of the chief): a feature an update brought has its screen here, with the same
   // switch as the assistant's. Shown once: met as soon as they are on screen.
-  const fresh = $state(untrack(() => (installed ? [...(tour.view?.new ?? [])] : [])));
+  // Docs aside (ESC-847): gone from the window, it has no screen to present.
+  const fresh = $state(untrack(() => (installed ? (tour.view?.new ?? []).filter((f): f is ShownFeature => f !== 'docs') : [])));
   let at = $state(0);
   $effect(() => {
     if (fresh.length) untrack(() => void metFeatures(fresh));

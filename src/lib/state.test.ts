@@ -1232,12 +1232,11 @@ describe('editor of a removed agent or project', () => {
 describe('workspace', () => {
   beforeEach(() => resetApp({ projects: [project({ id: 'p1' }), project({ id: 'p2', name: 'Autre' })] }));
 
-  it('opens in place of the board, the docs, the pull requests and the editor', () => {
+  it('opens in place of the board, the pull requests and the editor', () => {
     app.openBoard('p1');
     app.openWorkspace('p1');
     expect(app.workspaceOn).toBe(true);
     expect(app.boardOn).toBe(false);
-    expect(app.docsOn).toBe(false);
     expect(app.prsOn).toBe(false);
     expect(app.editorOn).toBe(false);
     expect(app.panesOn).toBe(false);
@@ -1252,7 +1251,7 @@ describe('workspace', () => {
 
   it('is closed by the other views', () => {
     app.openWorkspace('p1');
-    app.openDocs('p1');
+    app.openPrs('p1');
     expect(app.workspaceOn).toBe(false);
   });
 
@@ -1266,7 +1265,6 @@ describe('workspace', () => {
   it('leaves the view under it as it was: « Quitter » goes back to it', async () => {
     const back = [
       [() => app.openBoard('p1'), () => app.boardOn],
-      [() => app.openDocs('p1'), () => app.docsOn],
       [() => app.openPrs('p1'), () => app.prsOn],
       [() => app.selectTerm('t1'), () => app.selectedTerm.p1 === 't1'],
       [() => app.selectLaunch('c1'), () => app.selectedLaunch.p1 === 'c1'],
@@ -1497,9 +1495,6 @@ describe('board', () => {
     expect(app.prsOn).toBe(false);
     app.openPrs('p1');
     app.openBoard('p1');
-    expect(app.prsOn).toBe(false);
-    app.openPrs('p1');
-    app.openDocs('p1');
     expect(app.prsOn).toBe(false);
     app.openPrs('p1');
     app.selectTerm('t1');

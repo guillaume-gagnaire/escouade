@@ -100,12 +100,6 @@ export default {
       facts:
         'Chaque ticket qu’il lance consomme le quota de ton compte. Jamais sans toi : la validation, le merge, une permission que ton mode demande.',
     },
-    docs: {
-      name: 'La spec et les décisions',
-      line: 'L’onglet Docs : la spec du projet et ses décisions, tenues à jour par les agents des tickets.',
-      meta: 'onglet Docs',
-      facts: 'Une décision proposée par un agent attend ton accord, à la validation de son ticket.',
-    },
     sources: {
       name: 'Importer des tickets',
       line: 'Les tickets de Jira, Trello, GitHub, Linear, ClickUp, GitLab ou Azure Boards dans ton Kanban : un agent les prend et les fait avancer.',

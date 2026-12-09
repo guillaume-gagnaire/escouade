@@ -156,8 +156,8 @@ export default {
     docsPrivate: 'Projet privé : ses docs ne partent jamais sur le serveur d’équipe.',
     docsNone: 'Aucune spec, décision ni document dans le dépôt.',
     docsDone: {
-      one: 'Docs versées : {count} fichier reste dans le dépôt. Retire-le depuis l’onglet Docs.',
-      other: 'Docs versées : {count} fichiers restent dans le dépôt. Retire-les depuis l’onglet Docs.',
+      one: 'Docs versées : {count} fichier reste dans le dépôt, sous .escouade/.',
+      other: 'Docs versées : {count} fichiers restent dans le dépôt, sous .escouade/.',
     },
     submit: { one: 'Verser {count} ticket', other: 'Verser {count} tickets' },
     withDocs: { one: ' et {count} fichier de docs', other: ' et {count} fichiers de docs' },

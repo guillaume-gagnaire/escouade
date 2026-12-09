@@ -41,7 +41,6 @@ describe('Réglages › Fonctionnalités (F-1, ESC-550)', () => {
       'Agents et conversation',
       'Kanban',
       'Éditeur',
-      'Espace Docs',
       'Coût',
       'Statistiques',
       'Workflows',
@@ -50,22 +49,24 @@ describe('Réglages › Fonctionnalités (F-1, ESC-550)', () => {
       'Voix',
     ]);
     expect(rowOf('kanban')).toHaveTextContent('Les tickets et leurs critères, le pilote auto, les sources de tickets.');
-    expect(rowOf('docs')).toHaveTextContent(
-      'Coupé : son onglet et ses outils MCP disparaissent. Les pages, décisions et documents restent.',
-    );
+    expect(rowOf('editor')).toHaveTextContent('Coupé : la vue de l’éditeur, Ctrl P et ses serveurs de langage s’arrêtent.');
     // What it takes is what the switch describes, for a screen reader.
-    const docs = panel().getByRole('switch', { name: 'Espace Docs' });
-    expect(document.getElementById(docs.getAttribute('aria-describedby')!)).toHaveTextContent('ses outils MCP disparaissent');
+    const editor = panel().getByRole('switch', { name: 'Éditeur' });
+    expect(document.getElementById(editor.getAttribute('aria-describedby')!)).toHaveTextContent('serveurs de langage s’arrêtent');
+    // Docs left the window (ESC-847): no row of its own.
+    expect(rowOf('docs')).toBeNull();
+    expect(panel().queryByRole('switch', { name: /Docs/ })).toBeNull();
     // « Revoir la présentation » (F-2, ESC-559): the assistant again.
     expect(panel().getByRole('button', { name: 'Revoir la présentation' })).toBeInTheDocument();
   });
 
-  it('switches a feature off and saves it at once', async () => {
+  it('switches a feature off and saves it at once, a `features.docs` already written kept as it was (ESC-847)', async () => {
     const b = fakeBackend({ save_settings: () => [] });
+    app.settings = { ...SETTINGS, features: { ...ALL_ON, docs: true } };
     render(SettingsModal, { page: 'features' });
-    await userEvent.click(panel().getByRole('switch', { name: 'Espace Docs' }));
+    await userEvent.click(panel().getByRole('switch', { name: 'Éditeur' }));
     await waitFor(() => expect(b.called('save_settings')).toHaveLength(1));
-    expect(b.called('save_settings')[0].args.settings.features).toEqual({ ...ALL_ON, docs: false });
+    expect(b.called('save_settings')[0].args.settings.features).toEqual({ ...ALL_ON, editor: false, docs: true });
   });
 
   it('saves a second switch of the same group after the first one', async () => {
@@ -73,9 +74,9 @@ describe('Réglages › Fonctionnalités (F-1, ESC-550)', () => {
     render(SettingsModal, { page: 'features' });
     await userEvent.click(panel().getByRole('switch', { name: 'Kanban' }));
     await waitFor(() => expect(b.called('save_settings')).toHaveLength(1));
-    await userEvent.click(panel().getByRole('switch', { name: 'Espace Docs' }));
+    await userEvent.click(panel().getByRole('switch', { name: 'Éditeur' }));
     await waitFor(() => expect(b.called('save_settings')).toHaveLength(2));
-    expect(b.called('save_settings')[1].args.settings.features).toEqual({ ...ALL_ON, kanban: false, docs: false });
+    expect(b.called('save_settings')[1].args.settings.features).toEqual({ ...ALL_ON, kanban: false, editor: false });
   });
 
   it('greys « Tâches programmées » while the Kanban is off: it goes with it', () => {
@@ -117,7 +118,7 @@ describe('Réglages › Fonctionnalités (F-1, ESC-550)', () => {
     render(SettingsModal, { page: 'features' });
     expect(rowOf('kanban')).toHaveTextContent('Utilisée sur 2 projets');
     expect(rowOf('voice')).toHaveTextContent('Utilisée');
-    expect(rowOf('docs')).not.toHaveTextContent('Utilisée');
+    expect(rowOf('editor')).not.toHaveTextContent('Utilisée');
   });
 
   it('takes the pages of a feature off out of the bar', () => {

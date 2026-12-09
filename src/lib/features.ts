@@ -7,17 +7,22 @@
 import type { IconName } from './icons';
 import type { Feature, Settings } from './types';
 
-/** The features, in the order of Réglages › Fonctionnalités (the core's `Feature::ALL`). */
-export const FEATURES: Feature[] = ['kanban', 'editor', 'docs', 'cost', 'stats', 'workflows', 'scheduled', 'overseer', 'voice'];
+/**
+ * A feature the window shows: all of the core's but Docs, gone from the window (ESC-847, Docs B1). A `features.docs`
+ * already written is still read, by the core, and shows nothing.
+ */
+export type ShownFeature = Exclude<Feature, 'docs'>;
+
+/** The features, in the order of Réglages › Fonctionnalités (the core's `Feature::ALL`, Docs aside). */
+export const FEATURES: ShownFeature[] = ['kanban', 'editor', 'cost', 'stats', 'workflows', 'scheduled', 'overseer', 'voice'];
 
 /** The feature each needs: a scheduled task's run is a ticket, which the Kanban holds. */
-export const NEEDS: Partial<Record<Feature, Feature>> = { scheduled: 'kanban' };
+export const NEEDS: Partial<Record<Feature, ShownFeature>> = { scheduled: 'kanban' };
 
 /** Each one's icon in Réglages › Fonctionnalités. */
-export const FEATURE_ICONS: Record<Feature, IconName> = {
+export const FEATURE_ICONS: Record<ShownFeature, IconName> = {
   kanban: 'kanban',
   editor: 'edit',
-  docs: 'file',
   cost: 'coin',
   stats: 'stats',
   workflows: 'flow',

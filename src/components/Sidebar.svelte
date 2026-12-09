@@ -13,8 +13,6 @@
   import { SIDE_MIN, sideWidth } from '../lib/side-width.svelte';
   import Splitter from './Splitter.svelte';
   import BrowsersSection from './BrowsersSection.svelte';
-  import DocsSidebar from './docs/DocsSidebar.svelte';
-  import { readDocsPending } from '../lib/docs-share';
   import { t } from '../lib/i18n';
   import { branchSummary, deltaDetail, repoLabel } from '../lib/repos';
   import { api } from '../lib/ipc';
@@ -153,9 +151,7 @@
   const selectedAgentId = $derived(app.agent?.id);
   const termSelected = $derived(app.selectedTerm[project.id] ?? null);
   /** Another view (terminal, launch log, board) fills the main area: no agent is highlighted. */
-  const otherView = $derived(
-    !!termSelected || !!app.pageShown || !!app.runCommand || app.boardOn || app.docsOn || app.prsOn || app.workspaceOn,
-  );
+  const otherView = $derived(!!termSelected || !!app.pageShown || !!app.runCommand || app.boardOn || app.prsOn || app.workspaceOn);
   /** The contents of the split screen's panes (ESC-392), when it is on screen: each is highlighted, the active one more. */
   const paneKeys = $derived(app.panesOn && app.panes ? new Set(leaves(app.panes.root).map(itemKey)) : null);
   const inPane = (key: string) => !!paneKeys?.has(key) && app.panes?.active !== key;
@@ -184,21 +180,6 @@
   const prsTab = $derived(hasTab(app.codeHosts[project.id], 'pullRequests'));
   /** The project's pull requests come since its PR tab was last opened (ESC-403). */
   const prsNew = $derived(app.prsNew(project.id));
-  /**
-   * What the badge of the Docs tab tells (ESC-534, in place of the status bar): the changes of the docs left to share, or
-   * the conflict a synchronisation stopped on (the writer agent resolving it too). Read when the project shows, kept true by
-   * the core's events wherever the window is.
-   */
-  const docsShared = $derived(app.docsShare[project.id]);
-  const docsConflict = $derived(docsShared?.conflict ?? null);
-  const docsPending = $derived(docsShared?.pending ?? 0);
-  const docsBadge = $derived(
-    docsConflict ? t('docs.share.badgeConflict') : docsPending ? t('docs.share.badge', { count: docsPending }) : '',
-  );
-  $effect(() => {
-    const id = project.id;
-    untrack(() => void readDocsPending(id));
-  });
   // Its code host read when the project shows, and again when the window comes back (its remote may have changed).
   $effect(() => {
     const id = project.id;
@@ -249,7 +230,7 @@
   $effect(() => {
     if (app.newAgentMenu === menuAsked) return;
     menuAsked = app.newAgentMenu;
-    if (!app.boardOn && !app.docsOn && !app.prsOn) newAgentMenu();
+    if (!app.boardOn && !app.prsOn) newAgentMenu();
   });
 
   // « … » of an agent's header (Conversation): its menu, the one of its card, where the button is; the keyboard goes in.
@@ -450,7 +431,7 @@
    * Kanban, and not a request just shown (`HOLD_MS`).
    */
   function listKey(e: KeyboardEvent) {
-    if (e.defaultPrevented || app.modal || menu.open || app.boardOn || app.docsOn || app.prsOn || app.ui.view !== 'project') return;
+    if (e.defaultPrevented || app.modal || menu.open || app.boardOn || app.prsOn || app.ui.view !== 'project') return;
     const target = e.target instanceof Element ? e.target : null;
     if (
       target?.closest(
@@ -1026,21 +1007,20 @@
 <svelte:window onkeydown={listKey} onfocus={() => void app.readCodeHost(project.id)} />
 
 <aside class="side">
-  <!-- Agents · Kanban · PR · Docs (direction A of design/kanban-envs-2-2): words alone, each tab its own width. -->
+  <!-- Agents · Kanban · PR (direction A of design/kanban-envs-2-2): words alone, each tab its own width. -->
   <div class="seg" role="group" aria-label={t('nav.sidebar.viewLabel')}>
     <button
-      class:on={!app.boardOn && !app.docsOn && !app.prsOn && !app.workspaceOn}
-      aria-pressed={!app.boardOn && !app.docsOn && !app.prsOn && !app.workspaceOn}
+      class:on={!app.boardOn && !app.prsOn && !app.workspaceOn}
+      aria-pressed={!app.boardOn && !app.prsOn && !app.workspaceOn}
       onclick={() => {
         app.closeBoard(project.id);
-        app.closeDocs(project.id);
         app.closePrs(project.id);
         app.closeWorkspace(project.id);
       }}
     >
       {t('common.agents')}<span class="count" aria-hidden="true">{app.projectAgents.length}</span>
     </button>
-    <!-- The Kanban and the Docs space each a feature (F-1): off, their tab goes. -->
+    <!-- The Kanban a feature (F-1): off, its tab goes. -->
     {#if app.partOn(project.id, 'kanban')}
       <button class:on={app.boardOn} aria-pressed={app.boardOn} onclick={() => app.openBoard(project.id)}>
         Kanban{#if review}<span class="badge" use:tip={t('nav.sidebar.toReview', { count: review })}>{review}</span>{/if}
@@ -1058,730 +1038,695 @@
         {t('prs.list.tab', { word: prsWord })}{#if prsNew}<span class="badge" data-testid="prs-new" aria-hidden="true">{prsNew}</span>{/if}
       </button>
     {/if}
-    {#if app.partOn(project.id, 'docs')}
-      <!-- Its badge (ESC-534): the changes of the docs to share, a conflict marked apart; none when the docs are up to date. -->
-      <button
-        class:on={app.docsOn}
-        aria-pressed={app.docsOn}
-        aria-label={docsConflict
-          ? t('docs.share.tabConflict')
-          : docsPending
-            ? t('docs.share.tabPending', { count: docsPending })
-            : undefined}
-        onclick={() => app.openDocs(project.id)}
-      >
-        {t('docs.tab')}{#if docsConflict}<span
-            class="badge conflict"
-            data-testid="docs-badge"
-            data-state="conflict"
-            aria-hidden="true"
-            use:tip={{ text: docsBadge, aria: false }}
-          >
-            !
-          </span>{:else if docsPending}<span
-            class="badge"
-            data-testid="docs-badge"
-            data-state="pending"
-            aria-hidden="true"
-            use:tip={{ text: docsBadge, aria: false }}
-          >
-            {docsPending}
-          </span>{/if}
-      </button>
-    {/if}
   </div>
 
-  {#if app.docsOn}
-    <DocsSidebar {project} />
-  {:else}
-    <!-- « Nouvel agent »: Ctrl+N on the project's harness; the arrow opens the menu « Harness » (Ctrl+Shift+N). -->
-    <div class="new-split">
-      <button
-        class="new-agent"
-        data-discover="secondAgent"
-        aria-label={t('nav.sidebar.newAgent')}
-        aria-keyshortcuts="Control+N"
-        onclick={() => app.newAgent(project.id)}
-        use:tip={t('nav.sidebar.newAgentTitle', { shortcut: keyLabel('Ctrl+N') })}
-      >
-        <span class="plus"><Icon name="plus" size={14} /></span><span class="nl">{t('nav.sidebar.newAgent')}</span><kbd>
-          {kbd('Ctrl+N')}
-        </kbd>
-      </button>
-      <button
-        class="new-more"
-        bind:this={moreBtn}
-        aria-haspopup="menu"
-        aria-label={t('branches.agent.moreWays')}
-        use:tip={t('branches.agent.moreWays')}
-        onclick={newAgentMenu}
-      >
-        <Icon name="down" size={14} />
-      </button>
-    </div>
+  <!-- « Nouvel agent »: Ctrl+N on the project's harness; the arrow opens the menu « Harness » (Ctrl+Shift+N). -->
+  <div class="new-split">
+    <button
+      class="new-agent"
+      data-discover="secondAgent"
+      aria-label={t('nav.sidebar.newAgent')}
+      aria-keyshortcuts="Control+N"
+      onclick={() => app.newAgent(project.id)}
+      use:tip={t('nav.sidebar.newAgentTitle', { shortcut: keyLabel('Ctrl+N') })}
+    >
+      <span class="plus"><Icon name="plus" size={14} /></span><span class="nl">{t('nav.sidebar.newAgent')}</span><kbd>
+        {kbd('Ctrl+N')}
+      </kbd>
+    </button>
+    <button
+      class="new-more"
+      bind:this={moreBtn}
+      aria-haspopup="menu"
+      aria-label={t('branches.agent.moreWays')}
+      use:tip={t('branches.agent.moreWays')}
+      onclick={newAgentMenu}
+    >
+      <Icon name="down" size={14} />
+    </button>
+  </div>
 
-    {#snippet card(a: Agent, principal = false)}
-      {@const sel = paneKeys ? app.panes?.active === `agent:${a.id}` : a.id === selectedAgentId && !otherView}
-      {@const s = spent(a)}
-      {@const ticket = app.ticketOf(a.id)}
-      {@const plan = planView(a)?.mini}
-      {@const wfStep = cardStep(workflows.scans[project.id]?.workflows ?? [], workflows.tracks[project.id]?.[a.id])}
-      {@const wfNext = cardNext(workflows.scans[project.id]?.workflows ?? [], workflows.tracks[project.id]?.[a.id])}
-      {@const inBg = can(a, 'backgroundTasks') ? bgCount(a.plan) : 0}
-      {@const subsRunning = (a.plan?.agents ?? []).filter((x) => x.status === 'running').length}
-      {@const remote = remoteStateOf(a)}
-      {@const pending = pendingFor(a, app.agents, app.tickets, app.now, can(a, 'backgroundTasks'))}
-      {@const ask = listRequest(a)}
-      {@const delAsk = app.deleteAskOf(a)}
-      {@const act = cardActivity(a, git?.agents[a.id] ?? 0, pending)}
-      {@const prs = cardPrs(a)}
-      {@const subs = a.id === selectedAgentId ? sidebarSubs(a) : null}
-      {@const bg =
-        a.id === selectedAgentId && can(a, 'backgroundTasks')
-          ? sidebarBg(a.plan, { running: bgRunningAll[a.id], finished: bgFinishedAll[a.id] })
-          : null}
-      {@const driven = drivenAgents(a.plan, app.agents, app.tickets, a.id)}
-      <!-- The card and the rows under it (pull requests, sub-agents…) are one row: a drop on any of them is a drop on the card. -->
-      <div class="row" data-row={a.id}>
-        <div
-          class="agent card"
-          class:waiting={a.status === 'waiting'}
-          class:done={a.status === 'done' && !pending}
-          class:idle={a.status === 'idle' && !pending}
-          class:error={a.status === 'error'}
-          class:awaits={!!pending}
-          class:sel
-          class:inpane={inPane(`agent:${a.id}`)}
-          class:alert={app.attention[a.id]}
-          class:flash={flashing[a.id]}
-          class:dragging={dragging === a.id}
-          style:--alert={a.status === 'error' ? 'var(--del)' : a.status === 'waiting' ? 'var(--wait)' : 'var(--run)'}
-          role="button"
-          tabindex="0"
-          aria-current={sel ? 'true' : undefined}
-          data-agent={a.id}
-          onclick={(e) => open(e, { kind: 'agent', id: a.id }, () => app.selectAgent(a.id))}
-          onpointerdown={(e) => {
-            if (renaming !== a.id)
-              paneDrag.press(e, { kind: 'agent', id: a.id }, a.name, engineName(a.engine), { id: a.id, drop: () => dropHere(a.id) });
-          }}
-          onkeydown={(e) => cardKey(e, a)}
-          oncontextmenu={(e) => agentMenu(e, a)}
-        >
-          <div class="a-top">
-            <StatusDot status={a.status} awaits={!!pending} />
-            {#if principal}
-              <span
-                class="star"
-                role="img"
-                aria-label={t('nav.sidebar.folders.principal')}
-                use:tip={{ text: t('nav.sidebar.folders.principal'), aria: false }}
-              >
-                <Icon name="star" size={12} />
-              </span>
-            {/if}
-            {#if renaming === a.id}
-              <!-- svelte-ignore a11y_autofocus -->
-              <input
-                class="rename"
-                bind:value={renameValue}
-                autofocus
-                onclick={(e) => e.stopPropagation()}
-                onkeydown={(e) => {
-                  e.stopPropagation();
-                  if (e.key === 'Enter') commitRename(a);
-                  if (e.key === 'Escape') renaming = null;
-                }}
-                onblur={() => commitRename(a)}
-              />
-            {:else}
-              <span class="name" ondblclick={() => startRename(a)} role="presentation">{a.name}</span>
-            {/if}
-            {#if follow.isOn(a.id) && app.feature('editor')}
-              <!-- « Relire en direct » on (LR-2): the editor follows it. -->
-              <span
-                class="eye"
-                role="img"
-                data-testid="card-live-review"
-                aria-label={t('editor.follow.cardMark')}
-                use:tip={{ text: t('editor.follow.cardMark'), aria: false }}
-              >
-                <Icon name="read" size={13} />
-              </span>
-            {/if}
-            {#if subsRunning + inBg > 0}
-              <!-- Its subagents and its background tasks at work (choice 10): their lists unfold under the card of the agent open. -->
-              <span class="bg-chip">
-                {#if subsRunning}
-                  {@const label = t('subagents.chipLabel', { count: subsRunning })}
-                  <span
-                    class="part"
-                    role="img"
-                    aria-label={label}
-                    use:tip={{ text: label, aria: false }}
-                    data-sub-chip
-                    data-count={subsRunning}
-                  >
-                    <Icon name="sub" size={12} />{subsRunning}
-                  </span>
-                {/if}
-                {#if inBg}
-                  {@const label = t('bgtasks.chipLabel', { count: inBg })}
-                  <span class="part" role="img" aria-label={label} use:tip={{ text: label, aria: false }} data-bg-chip data-count={inBg}>
-                    <Icon name="clock" size={12} />{inBg}
-                  </span>
-                {/if}
-              </span>
-            {/if}
-            {#if remote}
-              <span
-                class="rc"
-                class:on={remote === 'connected'}
-                class:warn={remote === 'stillOn'}
-                class:asleep={remote === 'asleep'}
-                use:tip={remoteTitle(a, remote)}
-              >
-                <Icon name="remote" size={13} />{#if remote === 'stillOn'}<span class="bar" aria-hidden="true"></span>{/if}
-              </span>
-            {/if}
-            {#if a.status === 'waiting'}
-              <span class="a-state status">{statusLabel('waiting')}</span>
-            {:else if a.resumeAt}
-              <span class="a-state status wk" use:tip={t('nav.sidebar.resumeTitle', { when: fWhen(a.resumeAt, app.now) })}>
-                <Icon name="clock" size={12} />{t('nav.sidebar.resumes', { when: fWhen(a.resumeAt, app.now) })}
-              </span>
-            {:else if a.setup}
-              <span class="a-state status wk" use:tip={t('nav.sidebar.settingUpTitle', { step: a.setup })}>
-                {t('nav.sidebar.settingUp')}
-              </span>
-            {:else if pending}
-              <!-- Its turn is over, but what it left goes on (ESC-138): not « Terminé » yet. -->
-              <span class="a-state status wk" use:tip={pendingText(pending, app.now)} data-pending>
-                {#if pending.wake}<Icon name="clock" size={12} />{/if}{pendingLabel(pending, app.now)}
-              </span>
-            {:else if a.status === 'error' && a.refused}
-              <!-- Its last turn refused by a safeguard (ESC-416), not a mere error. -->
-              <span class="a-state status" data-refused use:tip={t('nav.sidebar.refusedTitle')}>{t('nav.sidebar.refused')}</span>
-            {:else}
-              <span class="a-state status">{statusLabel(a.status)}</span>
-            {/if}
-          </div>
-          {#if a.progressLine}
-            <!-- What the agent reported through Escouade's MCP server, until its next report. -->
-            <div class="said" use:tip={{ text: a.progressLine, cut: true }}>
-              <span class="sr">{t('mcp.progress.label')}{' '}</span>{a.progressLine}
-            </div>
+  {#snippet card(a: Agent, principal = false)}
+    {@const sel = paneKeys ? app.panes?.active === `agent:${a.id}` : a.id === selectedAgentId && !otherView}
+    {@const s = spent(a)}
+    {@const ticket = app.ticketOf(a.id)}
+    {@const plan = planView(a)?.mini}
+    {@const wfStep = cardStep(workflows.scans[project.id]?.workflows ?? [], workflows.tracks[project.id]?.[a.id])}
+    {@const wfNext = cardNext(workflows.scans[project.id]?.workflows ?? [], workflows.tracks[project.id]?.[a.id])}
+    {@const inBg = can(a, 'backgroundTasks') ? bgCount(a.plan) : 0}
+    {@const subsRunning = (a.plan?.agents ?? []).filter((x) => x.status === 'running').length}
+    {@const remote = remoteStateOf(a)}
+    {@const pending = pendingFor(a, app.agents, app.tickets, app.now, can(a, 'backgroundTasks'))}
+    {@const ask = listRequest(a)}
+    {@const delAsk = app.deleteAskOf(a)}
+    {@const act = cardActivity(a, git?.agents[a.id] ?? 0, pending)}
+    {@const prs = cardPrs(a)}
+    {@const subs = a.id === selectedAgentId ? sidebarSubs(a) : null}
+    {@const bg =
+      a.id === selectedAgentId && can(a, 'backgroundTasks')
+        ? sidebarBg(a.plan, { running: bgRunningAll[a.id], finished: bgFinishedAll[a.id] })
+        : null}
+    {@const driven = drivenAgents(a.plan, app.agents, app.tickets, a.id)}
+    <!-- The card and the rows under it (pull requests, sub-agents…) are one row: a drop on any of them is a drop on the card. -->
+    <div class="row" data-row={a.id}>
+      <div
+        class="agent card"
+        class:waiting={a.status === 'waiting'}
+        class:done={a.status === 'done' && !pending}
+        class:idle={a.status === 'idle' && !pending}
+        class:error={a.status === 'error'}
+        class:awaits={!!pending}
+        class:sel
+        class:inpane={inPane(`agent:${a.id}`)}
+        class:alert={app.attention[a.id]}
+        class:flash={flashing[a.id]}
+        class:dragging={dragging === a.id}
+        style:--alert={a.status === 'error' ? 'var(--del)' : a.status === 'waiting' ? 'var(--wait)' : 'var(--run)'}
+        role="button"
+        tabindex="0"
+        aria-current={sel ? 'true' : undefined}
+        data-agent={a.id}
+        onclick={(e) => open(e, { kind: 'agent', id: a.id }, () => app.selectAgent(a.id))}
+        onpointerdown={(e) => {
+          if (renaming !== a.id)
+            paneDrag.press(e, { kind: 'agent', id: a.id }, a.name, engineName(a.engine), { id: a.id, drop: () => dropHere(a.id) });
+        }}
+        onkeydown={(e) => cardKey(e, a)}
+        oncontextmenu={(e) => agentMenu(e, a)}
+      >
+        <div class="a-top">
+          <StatusDot status={a.status} awaits={!!pending} />
+          {#if principal}
+            <span
+              class="star"
+              role="img"
+              aria-label={t('nav.sidebar.folders.principal')}
+              use:tip={{ text: t('nav.sidebar.folders.principal'), aria: false }}
+            >
+              <Icon name="star" size={12} />
+            </span>
           {/if}
-          <div class="a-meta">
-            <EngineMark engine={a.engine} />
-            {#if ticket?.scheduled}
-              <!-- Its ticket was made by a scheduled task (ESC-448): « ⏱ programmée », as programmees-barre.png. -->
-              <span class="sched-mark" data-scheduled-mark>{t('scheduled.card.mark')}</span>
-            {/if}
-            {#if ticket?.column === 'doing' || ticket?.column === 'review'}
-              <span class="ticket-chip">{ticket.key}</span>
-              {#if ticket.column === 'doing'}
-                <!-- The ticket's loop keeps its place; the step of its workflow, if it follows one, is in the tooltip (choice 145). -->
+          {#if renaming === a.id}
+            <!-- svelte-ignore a11y_autofocus -->
+            <input
+              class="rename"
+              bind:value={renameValue}
+              autofocus
+              onclick={(e) => e.stopPropagation()}
+              onkeydown={(e) => {
+                e.stopPropagation();
+                if (e.key === 'Enter') commitRename(a);
+                if (e.key === 'Escape') renaming = null;
+              }}
+              onblur={() => commitRename(a)}
+            />
+          {:else}
+            <span class="name" ondblclick={() => startRename(a)} role="presentation">{a.name}</span>
+          {/if}
+          {#if follow.isOn(a.id) && app.feature('editor')}
+            <!-- « Relire en direct » on (LR-2): the editor follows it. -->
+            <span
+              class="eye"
+              role="img"
+              data-testid="card-live-review"
+              aria-label={t('editor.follow.cardMark')}
+              use:tip={{ text: t('editor.follow.cardMark'), aria: false }}
+            >
+              <Icon name="read" size={13} />
+            </span>
+          {/if}
+          {#if subsRunning + inBg > 0}
+            <!-- Its subagents and its background tasks at work (choice 10): their lists unfold under the card of the agent open. -->
+            <span class="bg-chip">
+              {#if subsRunning}
+                {@const label = t('subagents.chipLabel', { count: subsRunning })}
                 <span
-                  class="loop"
-                  use:tip={wfStep
-                    ? [t('workflow.cardStep', { step: wfStep }), wfNext].filter(Boolean).join('\n')
-                    : t('workflow.next', { what: t('board.columns.review') })}
+                  class="part"
+                  role="img"
+                  aria-label={label}
+                  use:tip={{ text: label, aria: false }}
+                  data-sub-chip
+                  data-count={subsRunning}
                 >
-                  <span>{t('nav.sidebar.loop', { iteration: ticket.iteration, max: ticket.maxLoops })}</span>
-                  <span class="loops" aria-hidden="true">
-                    {#each { length: Math.min(ticket.maxLoops, 10) } as _, i (i)}<i class:on={i < ticket.iteration}></i>{/each}
-                  </span>
-                </span>
-              {:else}
-                <span>{t('nav.sidebar.toTest')}</span>
-              {/if}
-            {:else}
-              <span class="model">{modelLabel(a.model, app.models)}</span>
-              {#if a.prompts || a.activeMs || a.activeSince}
-                <span class="sep">·</span><span class="num cut">{duration(a)}</span>
-              {:else}
-                <span class="sep">·</span><span class="cut">{t('nav.sidebar.noMessage')}</span>
-              {/if}
-              {#if wfStep}
-                <!-- Where it is in its workflow takes the place of its plan, which stays in its banner (choice 145). -->
-                <span class="sep">·</span><span class="wf-mini" use:tip={wfNext}><Icon name="flow" size={14} /><span>{wfStep}</span></span>
-              {:else if plan}
-                <!-- How far the agent is through its plan: the bar says it at a glance, the words are read. -->
-                <span class="sep">·</span><span class="plan-mini">
-                  <span class="plan-text">
-                    {plan.subs
-                      ? t('plan.miniSubs', { done: plan.done, total: plan.total, count: plan.subs })
-                      : t('plan.mini', { done: plan.done, total: plan.total })}
-                  </span><span class="plan-bar" aria-hidden="true"><i style:--pct={plan.percent}></i></span>
-                </span>
-              {:else if a.worktree}
-                <!-- Its own branch, when the line has room for it (no plan): whole in the tooltip. -->
-                <span class="sep">·</span><span class="branch" use:tip={a.worktree.branch}>
-                  <Icon name="branch" size={12} /><span class="bn">
-                    {shortBranch(a.worktree.branch, a.worktree.existing ? '' : project.agentBranchPrefix)}
-                  </span>
+                  <Icon name="sub" size={12} />{subsRunning}
                 </span>
               {/if}
-            {/if}
-            {#if a.worktreePending}<span class="sep">·</span><span class="wt" use:tip={t('nav.sidebar.worktreeLaterTitle')}>
-                {t('nav.sidebar.worktreeLater')}
-              </span>{/if}
-            <!-- The temperature of its cache (ESC-398), at the end of the line of its model. -->
-            <HeatFigure agent={a} />
-          </div>
-          {#if a.status === 'waiting'}
-            <!-- What it waits on, answered from here (2.0, new): its choices clicked, or its keys 1, 2… (listKey). Questions one
-               after the other; a permission allowed, for good or for the session, or refused. What does not hold on the card
-               is answered in its conversation. -->
-            {@const req = a.requests?.[0]}
-            <div class="a-ask">
-              {#if ask?.kind === 'question'}
-                {@const step = shownStep(ask)}
-                {#if ask.note}<p class="note">{revealHidden(ask.note)}</p>{/if}
-                {#if ask.questions.length > 1}
-                  <span class="step">{t('nav.sidebar.step', { n: step + 1, count: ask.questions.length })}</span>
-                {/if}
-                <p>{ask.questions[step].question}</p>
-                {@render choices(a, ask)}
-              {:else if ask}
-                <p class="perm"><span class="tool">{toolLabel(ask.tool)}</span> <span class="arg mono">{revealHidden(ask.arg)}</span></p>
-                {#if ask.note}<p class="note">{revealHidden(ask.note)}</p>{/if}
-                {@render choices(a, ask)}
-              {:else if req}
-                <p class="clip">
-                  {req.kind === 'question'
-                    ? req.questions.map((x) => x.question).join(' · ')
-                    : req.tool === 'ExitPlanMode'
-                      ? t('stats.overview.proposesPlanThen', { engine: speakerOf(a.engine), mode: modeLabel(planResume(a)) })
-                      : `${req.tool}${req.arg ? ` ${req.arg.split('\n')[0]}` : ''}`}
-                </p>
-                <button
-                  class="in-conv"
-                  onclick={(e) => {
-                    e.stopPropagation();
-                    app.selectAgent(a.id);
-                  }}
-                >
-                  {t('nav.sidebar.inConversation')}<Icon name="right" size={12} />
-                </button>
-              {/if}
-            </div>
-          {:else if act || s.tokens > 0 || s.cost > 0}
-            <div class="a-act" use:tip={s.estimated ? estimateHint(s) : undefined}>
-              {#if act?.kind === 'doing'}
-                <b>{act.verb}</b>{#if act.what}<span class="tgt mono">{act.what}</span>{/if}
-              {:else if act?.kind === 'thinking'}
-                <span class="tgt">{t('stats.overview.thinking')}</span>
-              {:else if act?.kind === 'over'}
-                <span class="ok"><Icon name="check" size={14} /></span><span class="tgt">{t('nav.sidebar.over')} · {act.goes}</span>
-              {:else if act?.kind === 'result'}
-                <span class="ok"><Icon name="check" size={14} /></span><span class="tgt">
-                  {t('nav.sidebar.changed', { count: act.files })}
+              {#if inBg}
+                {@const label = t('bgtasks.chipLabel', { count: inBg })}
+                <span class="part" role="img" aria-label={label} use:tip={{ text: label, aria: false }} data-bg-chip data-count={inBg}>
+                  <Icon name="clock" size={12} />{inBg}
                 </span>
               {/if}
-              <span class="spend">{cardSpend(a)}</span>
-            </div>
+            </span>
           {/if}
-          {#if delAsk}
-            <!-- Its maker asks for its deletion (`delete_agent`, ESC-511): said here, never by a dialog of its own. -->
-            <div class="del-ask" role="group" aria-label={t('nav.sidebar.deleteAsk.card', { by: delAsk.name })} data-delete-ask={a.id}>
-              <Icon name="trash" size={12} /><span class="del-text">{t('nav.sidebar.deleteAsk.card', { by: delAsk.name })}</span>
-              <button
-                class="del-btn"
-                aria-label={t('nav.sidebar.deleteAsk.seeLabel', { name: a.name })}
-                onclick={(e) => {
-                  e.stopPropagation();
-                  app.askDelete(a.id);
-                }}
-                onkeydown={(e) => e.stopPropagation()}
-              >
-                {t('nav.sidebar.deleteAsk.see')}
-              </button>
-              <button
-                class="del-btn"
-                aria-label={t('nav.sidebar.deleteAsk.refuseLabel', { name: a.name })}
-                onclick={(e) => {
-                  e.stopPropagation();
-                  app.refuseDelete(a.id);
-                }}
-                onkeydown={(e) => e.stopPropagation()}
-              >
-                {t('nav.sidebar.deleteAsk.refuse')}
-              </button>
-            </div>
+          {#if remote}
+            <span
+              class="rc"
+              class:on={remote === 'connected'}
+              class:warn={remote === 'stillOn'}
+              class:asleep={remote === 'asleep'}
+              use:tip={remoteTitle(a, remote)}
+            >
+              <Icon name="remote" size={13} />{#if remote === 'stillOn'}<span class="bar" aria-hidden="true"></span>{/if}
+            </span>
+          {/if}
+          {#if a.status === 'waiting'}
+            <span class="a-state status">{statusLabel('waiting')}</span>
+          {:else if a.resumeAt}
+            <span class="a-state status wk" use:tip={t('nav.sidebar.resumeTitle', { when: fWhen(a.resumeAt, app.now) })}>
+              <Icon name="clock" size={12} />{t('nav.sidebar.resumes', { when: fWhen(a.resumeAt, app.now) })}
+            </span>
+          {:else if a.setup}
+            <span class="a-state status wk" use:tip={t('nav.sidebar.settingUpTitle', { step: a.setup })}>
+              {t('nav.sidebar.settingUp')}
+            </span>
+          {:else if pending}
+            <!-- Its turn is over, but what it left goes on (ESC-138): not « Terminé » yet. -->
+            <span class="a-state status wk" use:tip={pendingText(pending, app.now)} data-pending>
+              {#if pending.wake}<Icon name="clock" size={12} />{/if}{pendingLabel(pending, app.now)}
+            </span>
+          {:else if a.status === 'error' && a.refused}
+            <!-- Its last turn refused by a safeguard (ESC-416), not a mere error. -->
+            <span class="a-state status" data-refused use:tip={t('nav.sidebar.refusedTitle')}>{t('nav.sidebar.refused')}</span>
+          {:else}
+            <span class="a-state status">{statusLabel(a.status)}</span>
           {/if}
         </div>
-        {#if a.prDown && !a.ticketId}
-          <!-- Its code host's plugin does not answer (INT-8.1): said under the card, the pull requests read last kept. -->
-          <div class="prdown" role="status" data-pr-down={a.id} use:tip={t('prs.downHint', { why: a.prDown, word: prWord(a) })}>
-            <Icon name="plug" size={12} />{t('prs.down', { word: prWord(a) })}
+        {#if a.progressLine}
+          <!-- What the agent reported through Escouade's MCP server, until its next report. -->
+          <div class="said" use:tip={{ text: a.progressLine, cut: true }}>
+            <span class="sr">{t('mcp.progress.label')}{' '}</span>{a.progressLine}
           </div>
         {/if}
-        {#if !prs.length && !a.ticketId && ciShown(a.branchCi)}
-          <!-- Its branch pushed without a pull request (ESC-63): its CI, its jobs on a click. -->
-          <div class="prs" role="group" aria-label={t('prs.group', { name: a.name })} data-branch-ci={a.id}>
-            <CiPill ci={a.branchCi} of={{ kind: 'agent', id: a.id }} projectId={a.projectId} />
-          </div>
-        {/if}
-        {#if prs.length}
-          <!-- Under the card, not in it (the card is a button): its pull requests (ESC-64), the ones to merge first; a number
-             opens it, the corrections go to the agent on a click only. -->
-          {@const word = prWord(a)}
-          <div class="prs" role="group" aria-label={t('prs.group', { name: a.name })} data-prs={a.id}>
-            {#each prs as p (prKey(p))}
-              <div class="pr" data-pr={p.number}>
-                <button
-                  class="prnum {prTone(p)}"
-                  aria-label={t('prs.chipView', { word, number: p.number, state: stateWord(p) })}
-                  use:tip={{ text: prTip(word, p), aria: false }}
-                  onclick={() => app.openPrView(a.projectId, p)}
-                >
-                  <Icon name={prIcon(p)} size={12} />{p.repo ? `${repoLabel(p.repo)} ` : ''}#{p.number}
-                </button>
-                <!-- Where it goes and its CI in words (ESC-305): « #41 → main · CI en échec ». -->
-                <span class="prto">{t('prs.to', { base: p.base })}</span>
-                {#if p.checks && p.state === 'open'}
-                  <!-- Its CI opens the side panel's « PR et CI » on it, even where the panel is too narrow for that tab (choice 189). -->
-                  <button class="prci {p.checks}" use:tip={t('prs.seeCi', { word, number: p.number })} onclick={() => showCi(a.id)}>
-                    {t(`prs.checks.${p.checks}`)}
-                  </button>
-                {/if}
-                {#if !a.archived && canFixChecks(p)}
-                  <button
-                    class="prfix"
-                    use:tip={t('prs.fixChecksHint', { agent: a.name, word, number: p.number })}
-                    onclick={() => fixPr(a, p, 'checks')}
-                  >
-                    {t('prs.fixChecks')}
-                  </button>
-                {/if}
-                {#if !a.archived && canFixReviews(p)}
-                  <button
-                    class="prfix"
-                    use:tip={t('prs.fixReviewsHint', { agent: a.name, word, number: p.number })}
-                    onclick={() => fixPr(a, p, 'reviews')}
-                  >
-                    {t('prs.fixReviews')}
-                  </button>
-                {/if}
-              </div>
-            {/each}
-          </div>
-        {/if}
-        {#if subs}
-          <!-- Under the card of the agent open only (choice 10 of the 2.0 design): its subagents, unfolded while one runs. -->
-          {@const open = app.subsOpen[a.id] ?? subs.running.length > 0}
-          {@const doneOpen = finishedOpen[a.id] ?? false}
-          <div class="subl" class:sel role="group" aria-label={t('subagents.toggle', { name: a.name })}>
-            <button class="sh subs-toggle" aria-expanded={open} onclick={() => (app.subsOpen[a.id] = !open)}>
-              {@render chev(open)}
-              <span class="lbl">{t('subagents.title')}</span>
-              {#if subs.running.length}<span class="cnt run">{t('subagents.runningCount', { count: subs.running.length })}</span>{/if}
-              {#if subs.finished.length}<span class="cnt">{t('subagents.finishedCount', { count: subs.finished.length })}</span>{/if}
-            </button>
-            {#if open}
-              <!-- The role is said again: a list with no bullets is a list no more for the web views of macOS. -->
-              <!-- svelte-ignore a11y_no_redundant_roles -->
-              <ul class="sub-list" role="list">
-                {#each runningAll[a.id] ? subs.running : subs.running.slice(0, RUNNING_SHOWN) as s (s.id)}
-                  {@render subRow(a, s)}
-                {/each}
-                {#if subs.running.length > RUNNING_SHOWN}
-                  {@render moreRows(
-                    runningAll[a.id] ?? false,
-                    t('subagents.moreRunning', { count: subs.running.length - RUNNING_SHOWN }),
-                    () => (runningAll[a.id] = !runningAll[a.id]),
-                  )}
-                {/if}
-                {#if subs.finished.length}
-                  <li class="finished">
-                    <button class="done-toggle" aria-expanded={doneOpen} onclick={() => (finishedOpen[a.id] = !doneOpen)}>
-                      {@render chev(doneOpen)}{t('subagents.finishedToggle', { count: subs.finished.length })}
-                    </button>
-                    {#if doneOpen}
-                      <!-- svelte-ignore a11y_no_redundant_roles -->
-                      <ul class="sub-list done" role="list">
-                        {#each finishedAll[a.id] ? subs.finished : subs.finished.slice(0, FINISHED_SHOWN) as s (s.id)}
-                          {@render subRow(a, s)}
-                        {/each}
-                        {#if subs.finished.length > FINISHED_SHOWN}
-                          {@render moreRows(
-                            finishedAll[a.id] ?? false,
-                            t('subagents.moreFinished', { count: subs.finished.length - FINISHED_SHOWN }),
-                            () => (finishedAll[a.id] = !finishedAll[a.id]),
-                          )}
-                        {/if}
-                      </ul>
-                    {/if}
-                  </li>
-                {/if}
-              </ul>
+        <div class="a-meta">
+          <EngineMark engine={a.engine} />
+          {#if ticket?.scheduled}
+            <!-- Its ticket was made by a scheduled task (ESC-448): « ⏱ programmée », as programmees-barre.png. -->
+            <span class="sched-mark" data-scheduled-mark>{t('scheduled.card.mark')}</span>
+          {/if}
+          {#if ticket?.column === 'doing' || ticket?.column === 'review'}
+            <span class="ticket-chip">{ticket.key}</span>
+            {#if ticket.column === 'doing'}
+              <!-- The ticket's loop keeps its place; the step of its workflow, if it follows one, is in the tooltip (choice 145). -->
+              <span
+                class="loop"
+                use:tip={wfStep
+                  ? [t('workflow.cardStep', { step: wfStep }), wfNext].filter(Boolean).join('\n')
+                  : t('workflow.next', { what: t('board.columns.review') })}
+              >
+                <span>{t('nav.sidebar.loop', { iteration: ticket.iteration, max: ticket.maxLoops })}</span>
+                <span class="loops" aria-hidden="true">
+                  {#each { length: Math.min(ticket.maxLoops, 10) } as _, i (i)}<i class:on={i < ticket.iteration}></i>{/each}
+                </span>
+              </span>
+            {:else}
+              <span>{t('nav.sidebar.toTest')}</span>
+            {/if}
+          {:else}
+            <span class="model">{modelLabel(a.model, app.models)}</span>
+            {#if a.prompts || a.activeMs || a.activeSince}
+              <span class="sep">·</span><span class="num cut">{duration(a)}</span>
+            {:else}
+              <span class="sep">·</span><span class="cut">{t('nav.sidebar.noMessage')}</span>
+            {/if}
+            {#if wfStep}
+              <!-- Where it is in its workflow takes the place of its plan, which stays in its banner (choice 145). -->
+              <span class="sep">·</span><span class="wf-mini" use:tip={wfNext}><Icon name="flow" size={14} /><span>{wfStep}</span></span>
+            {:else if plan}
+              <!-- How far the agent is through its plan: the bar says it at a glance, the words are read. -->
+              <span class="sep">·</span><span class="plan-mini">
+                <span class="plan-text">
+                  {plan.subs
+                    ? t('plan.miniSubs', { done: plan.done, total: plan.total, count: plan.subs })
+                    : t('plan.mini', { done: plan.done, total: plan.total })}
+                </span><span class="plan-bar" aria-hidden="true"><i style:--pct={plan.percent}></i></span>
+              </span>
+            {:else if a.worktree}
+              <!-- Its own branch, when the line has room for it (no plan): whole in the tooltip. -->
+              <span class="sep">·</span><span class="branch" use:tip={a.worktree.branch}>
+                <Icon name="branch" size={12} /><span class="bn">
+                  {shortBranch(a.worktree.branch, a.worktree.existing ? '' : project.agentBranchPrefix)}
+                </span>
+              </span>
+            {/if}
+          {/if}
+          {#if a.worktreePending}<span class="sep">·</span><span class="wt" use:tip={t('nav.sidebar.worktreeLaterTitle')}>
+              {t('nav.sidebar.worktreeLater')}
+            </span>{/if}
+          <!-- The temperature of its cache (ESC-398), at the end of the line of its model. -->
+          <HeatFigure agent={a} />
+        </div>
+        {#if a.status === 'waiting'}
+          <!-- What it waits on, answered from here (2.0, new): its choices clicked, or its keys 1, 2… (listKey). Questions one
+               after the other; a permission allowed, for good or for the session, or refused. What does not hold on the card
+               is answered in its conversation. -->
+          {@const req = a.requests?.[0]}
+          <div class="a-ask">
+            {#if ask?.kind === 'question'}
+              {@const step = shownStep(ask)}
+              {#if ask.note}<p class="note">{revealHidden(ask.note)}</p>{/if}
+              {#if ask.questions.length > 1}
+                <span class="step">{t('nav.sidebar.step', { n: step + 1, count: ask.questions.length })}</span>
+              {/if}
+              <p>{ask.questions[step].question}</p>
+              {@render choices(a, ask)}
+            {:else if ask}
+              <p class="perm"><span class="tool">{toolLabel(ask.tool)}</span> <span class="arg mono">{revealHidden(ask.arg)}</span></p>
+              {#if ask.note}<p class="note">{revealHidden(ask.note)}</p>{/if}
+              {@render choices(a, ask)}
+            {:else if req}
+              <p class="clip">
+                {req.kind === 'question'
+                  ? req.questions.map((x) => x.question).join(' · ')
+                  : req.tool === 'ExitPlanMode'
+                    ? t('stats.overview.proposesPlanThen', { engine: speakerOf(a.engine), mode: modeLabel(planResume(a)) })
+                    : `${req.tool}${req.arg ? ` ${req.arg.split('\n')[0]}` : ''}`}
+              </p>
+              <button
+                class="in-conv"
+                onclick={(e) => {
+                  e.stopPropagation();
+                  app.selectAgent(a.id);
+                }}
+              >
+                {t('nav.sidebar.inConversation')}<Icon name="right" size={12} />
+              </button>
             {/if}
           </div>
-        {/if}
-        {#if bg}
-          <!-- Under the card of the agent open too, after the subagents: what its harness runs in the background. -->
-          {@const open = app.bgOpen[a.id] ?? bg.runningTotal > 0}
-          {@const doneOpen = bgFinishedOpen[a.id] ?? false}
-          <div class="subl bgs" class:sel role="group" aria-label={t('bgtasks.toggle', { name: a.name })} data-bg-group={a.id}>
-            <button class="sh subs-toggle" aria-expanded={open} onclick={() => (app.bgOpen[a.id] = !open)}>
-              {@render chev(open)}
-              <span class="lbl">{t('bgtasks.title')}</span>
-              {#if bg.runningTotal}<span class="cnt run">{t('bgtasks.runningCount', { count: bg.runningTotal })}</span>{/if}
-              {#if bg.finishedTotal}<span class="cnt">{t('bgtasks.finishedCount', { count: bg.finishedTotal })}</span>{/if}
-            </button>
-            {#if open}
-              <!-- svelte-ignore a11y_no_redundant_roles -->
-              <ul class="sub-list" role="list">
-                {#each bg.running as r (r.id)}
-                  {@render bgItem(a, r)}
-                {/each}
-                {#if bg.runningTotal > BG_RUNNING_SHOWN}
-                  {@render moreRows(
-                    bgRunningAll[a.id] ?? false,
-                    t('bgtasks.moreRunning', { count: bg.runningTotal - BG_RUNNING_SHOWN }),
-                    () => (bgRunningAll[a.id] = !bgRunningAll[a.id]),
-                    t('bgtasks.lessList'),
-                  )}
-                {/if}
-                {#if bg.finishedTotal}
-                  <li class="finished">
-                    <button class="done-toggle" aria-expanded={doneOpen} onclick={() => (bgFinishedOpen[a.id] = !doneOpen)}>
-                      {@render chev(doneOpen)}{t('bgtasks.finishedToggle', { count: bg.finishedTotal })}
-                    </button>
-                    {#if doneOpen}
-                      <!-- svelte-ignore a11y_no_redundant_roles -->
-                      <ul class="sub-list done" role="list">
-                        {#each bg.finished as r (r.id)}
-                          {@render bgItem(a, r)}
-                        {/each}
-                        {#if bg.finishedTotal > BG_FINISHED_SHOWN}
-                          {@render moreRows(
-                            bgFinishedAll[a.id] ?? false,
-                            t('bgtasks.moreFinished', { count: bg.finishedTotal - BG_FINISHED_SHOWN }),
-                            () => (bgFinishedAll[a.id] = !bgFinishedAll[a.id]),
-                            t('bgtasks.lessList'),
-                          )}
-                        {/if}
-                      </ul>
-                    {/if}
-                  </li>
-                {/if}
-              </ul>
+        {:else if act || s.tokens > 0 || s.cost > 0}
+          <div class="a-act" use:tip={s.estimated ? estimateHint(s) : undefined}>
+            {#if act?.kind === 'doing'}
+              <b>{act.verb}</b>{#if act.what}<span class="tgt mono">{act.what}</span>{/if}
+            {:else if act?.kind === 'thinking'}
+              <span class="tgt">{t('stats.overview.thinking')}</span>
+            {:else if act?.kind === 'over'}
+              <span class="ok"><Icon name="check" size={14} /></span><span class="tgt">{t('nav.sidebar.over')} · {act.goes}</span>
+            {:else if act?.kind === 'result'}
+              <span class="ok"><Icon name="check" size={14} /></span><span class="tgt">
+                {t('nav.sidebar.changed', { count: act.files })}
+              </span>
             {/if}
+            <span class="spend">{cardSpend(a)}</span>
           </div>
         {/if}
-        {#if driven.length}
-          <!-- Under the card too (ESC-138): the agents of Escouade it set to work through the MCP server, while they work. -->
-          {@const open = drivenOpen[a.id] ?? true}
-          <div class="subl" class:sel role="group" aria-label={t('bgtasks.later.drivenToggle', { name: a.name })} data-driven-group={a.id}>
-            <button class="sh subs-toggle" aria-expanded={open} onclick={() => (drivenOpen[a.id] = !open)}>
-              {@render chev(open)}
-              <span class="lbl">{t('bgtasks.later.drivenTitle')}</span>
-              <span class="cnt run">{t('bgtasks.later.drivenCount', { count: driven.length })}</span>
+        {#if delAsk}
+          <!-- Its maker asks for its deletion (`delete_agent`, ESC-511): said here, never by a dialog of its own. -->
+          <div class="del-ask" role="group" aria-label={t('nav.sidebar.deleteAsk.card', { by: delAsk.name })} data-delete-ask={a.id}>
+            <Icon name="trash" size={12} /><span class="del-text">{t('nav.sidebar.deleteAsk.card', { by: delAsk.name })}</span>
+            <button
+              class="del-btn"
+              aria-label={t('nav.sidebar.deleteAsk.seeLabel', { name: a.name })}
+              onclick={(e) => {
+                e.stopPropagation();
+                app.askDelete(a.id);
+              }}
+              onkeydown={(e) => e.stopPropagation()}
+            >
+              {t('nav.sidebar.deleteAsk.see')}
             </button>
-            {#if open}
-              <!-- svelte-ignore a11y_no_redundant_roles -->
-              <ul class="sub-list" role="list">
-                {#each driven as d (d.id)}
-                  <li>
-                    <button class="sub" aria-label={t('bgtasks.later.drivenOpen', { name: d.name })} onclick={() => app.selectAgent(d.id)}>
-                      <span class="sdot running" aria-hidden="true"></span>
-                      <span class="stext">
-                        <span class="sline"><span class="stitle">{d.name}</span><span class="sstate">{statusLabel(d.status)}</span></span>
-                      </span>
-                    </button>
-                  </li>
-                {/each}
-              </ul>
-            {/if}
+            <button
+              class="del-btn"
+              aria-label={t('nav.sidebar.deleteAsk.refuseLabel', { name: a.name })}
+              onclick={(e) => {
+                e.stopPropagation();
+                app.refuseDelete(a.id);
+              }}
+              onkeydown={(e) => e.stopPropagation()}
+            >
+              {t('nav.sidebar.deleteAsk.refuse')}
+            </button>
           </div>
         {/if}
       </div>
-    {/snippet}
-
-    <div class="agents" data-sidebar-drop role="presentation">
-      {#each items as it (it.kind === 'agent' ? it.agent.id : it.folder.id)}
-        {@render line(null, it.kind === 'agent' ? it.agent.id : it.folder.id)}
-        {#if it.kind === 'agent'}
-          {@render card(it.agent)}
-        {:else}
-          {@const f = it.folder}
-          {@const cards = f.folded ? foldedCards(it, selectedAgentId) : [...(it.principal ? [it.principal] : []), ...it.agents]}
-          <section class="folder" class:over={overFolder === f.id} class:dragging={dragging === f.id} data-folder={f.id}>
-            <!-- A click on the header outside its name and its field folds it, as the chevron does (which has the keys). -->
-            <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
-            <div
-              class="folder-h"
-              role="group"
-              aria-label={f.name}
-              onpointerdown={(e) => {
-                if (renaming !== f.id) paneDrag.press(e, null, f.name, '', { id: f.id, drop: () => dropHere(f.id) });
-              }}
-              oncontextmenu={(e) => folderMenu(e, f)}
-              onclick={(e) => {
-                if (!(e.target as HTMLElement).closest('.name, .rename, .chev')) app.run(api.agentFolderFold(project.id, f.id, !f.folded));
-              }}
-            >
-              <button
-                class="chev fold"
-                aria-expanded={!f.folded}
-                aria-label={t(f.folded ? 'nav.sidebar.folders.expand' : 'nav.sidebar.folders.collapse', { name: f.name })}
-                onclick={() => app.run(api.agentFolderFold(project.id, f.id, !f.folded))}
-                onkeydown={(e) => stepKey(e, f.id, `[data-folder="${CSS.escape(f.id)}"] .chev`)}
-              >
-                <Icon name={f.folded ? 'right' : 'down'} size={12} />
-              </button>
-              {#if renaming === f.id}
-                <!-- svelte-ignore a11y_autofocus -->
-                <input
-                  class="rename"
-                  aria-label={t('nav.sidebar.folders.rename')}
-                  bind:value={renameValue}
-                  autofocus
-                  onkeydown={(e) => {
-                    e.stopPropagation();
-                    if (e.key === 'Enter') commitFolderRename(f);
-                    if (e.key === 'Escape') renaming = null;
-                  }}
-                  onblur={() => commitFolderRename(f)}
-                />
-              {:else}
-                <span class="name" ondblclick={() => startFolderRename(f)} role="presentation">{f.name}</span>
-              {/if}
-              <span class="cnt" aria-hidden="true">{(it.principal ? 1 : 0) + it.agents.length}</span>
-              {#if it.running}<span class="pill run" aria-hidden="true">{it.running}</span>{/if}
-              {#if folderAsks(it, app.attention)}<span class="pill wait" aria-hidden="true">{folderAsks(it, app.attention)}</span>{/if}
-              <span class="sr">{folderCounts(it)}</span>
-            </div>
-            <div class="folder-b" role="presentation">
-              {#each cards as a (a.id)}
-                {@render line(f.id, a.id)}
-                {@render card(a, a.id === it.principal?.id)}
-              {/each}
-              {@render line(f.id, null)}
-              {#if !it.principal && !it.agents.length}
-                <p class="folder-empty">{t('nav.sidebar.folders.empty')}</p>
-              {/if}
-            </div>
-          </section>
-        {/if}
-      {/each}
-      {@render line(null, null)}
-      {#if !shownAgents(items).length}
-        <!-- No agent at all (empty folders may remain): the invitation stays. -->
-        <div class="empty">
-          <p>{t('nav.sidebar.empty')}</p>
-          <button class="btn" onclick={() => app.newAgent(project.id)}><Icon name="plus" size={14} />{t('nav.sidebar.createAgent')}</button>
+      {#if a.prDown && !a.ticketId}
+        <!-- Its code host's plugin does not answer (INT-8.1): said under the card, the pull requests read last kept. -->
+        <div class="prdown" role="status" data-pr-down={a.id} use:tip={t('prs.downHint', { why: a.prDown, word: prWord(a) })}>
+          <Icon name="plug" size={12} />{t('prs.down', { word: prWord(a) })}
         </div>
       {/if}
-
-      {#if app.archivedAgents.length}
-        <button class="archived-h" aria-expanded={app.showArchived} onclick={() => (app.showArchived = !app.showArchived)}>
-          {@render chev(app.showArchived)}{t('nav.sidebar.archived', { n: app.archivedAgents.length })}
-        </button>
-        {#if app.showArchived}
-          {#each app.archivedAgents as a (a.id)}
-            <div
-              class="agent card done archived"
-              class:sel={a.id === selectedAgentId && !otherView}
-              role="button"
-              tabindex="0"
-              aria-current={a.id === selectedAgentId && !otherView ? 'true' : undefined}
-              onclick={() => app.selectAgent(a.id)}
-              onkeydown={(e) => e.key === 'Enter' && app.selectAgent(a.id)}
-              oncontextmenu={(e) => agentMenu(e, a)}
-            >
-              <div class="a-top">
-                <StatusDot status="done" />
-                <span class="name">{a.name}</span>
-                {#if app.feature('cost')}<span class="a-state status">{fUsd(a.cost)}</span>{/if}
-              </div>
-              {#if a.worktreeKept}
-                <!-- Its ticket over, its worktree stayed: what it holds would be lost (ESC-143). -->
-                <div class="kept"><Icon name="branch" size={12} />{a.worktreeKept}</div>
+      {#if !prs.length && !a.ticketId && ciShown(a.branchCi)}
+        <!-- Its branch pushed without a pull request (ESC-63): its CI, its jobs on a click. -->
+        <div class="prs" role="group" aria-label={t('prs.group', { name: a.name })} data-branch-ci={a.id}>
+          <CiPill ci={a.branchCi} of={{ kind: 'agent', id: a.id }} projectId={a.projectId} />
+        </div>
+      {/if}
+      {#if prs.length}
+        <!-- Under the card, not in it (the card is a button): its pull requests (ESC-64), the ones to merge first; a number
+             opens it, the corrections go to the agent on a click only. -->
+        {@const word = prWord(a)}
+        <div class="prs" role="group" aria-label={t('prs.group', { name: a.name })} data-prs={a.id}>
+          {#each prs as p (prKey(p))}
+            <div class="pr" data-pr={p.number}>
+              <button
+                class="prnum {prTone(p)}"
+                aria-label={t('prs.chipView', { word, number: p.number, state: stateWord(p) })}
+                use:tip={{ text: prTip(word, p), aria: false }}
+                onclick={() => app.openPrView(a.projectId, p)}
+              >
+                <Icon name={prIcon(p)} size={12} />{p.repo ? `${repoLabel(p.repo)} ` : ''}#{p.number}
+              </button>
+              <!-- Where it goes and its CI in words (ESC-305): « #41 → main · CI en échec ». -->
+              <span class="prto">{t('prs.to', { base: p.base })}</span>
+              {#if p.checks && p.state === 'open'}
+                <!-- Its CI opens the side panel's « PR et CI » on it, even where the panel is too narrow for that tab (choice 189). -->
+                <button class="prci {p.checks}" use:tip={t('prs.seeCi', { word, number: p.number })} onclick={() => showCi(a.id)}>
+                  {t(`prs.checks.${p.checks}`)}
+                </button>
+              {/if}
+              {#if !a.archived && canFixChecks(p)}
+                <button
+                  class="prfix"
+                  use:tip={t('prs.fixChecksHint', { agent: a.name, word, number: p.number })}
+                  onclick={() => fixPr(a, p, 'checks')}
+                >
+                  {t('prs.fixChecks')}
+                </button>
+              {/if}
+              {#if !a.archived && canFixReviews(p)}
+                <button
+                  class="prfix"
+                  use:tip={t('prs.fixReviewsHint', { agent: a.name, word, number: p.number })}
+                  onclick={() => fixPr(a, p, 'reviews')}
+                >
+                  {t('prs.fixReviews')}
+                </button>
               {/if}
             </div>
           {/each}
-        {/if}
+        </div>
+      {/if}
+      {#if subs}
+        <!-- Under the card of the agent open only (choice 10 of the 2.0 design): its subagents, unfolded while one runs. -->
+        {@const open = app.subsOpen[a.id] ?? subs.running.length > 0}
+        {@const doneOpen = finishedOpen[a.id] ?? false}
+        <div class="subl" class:sel role="group" aria-label={t('subagents.toggle', { name: a.name })}>
+          <button class="sh subs-toggle" aria-expanded={open} onclick={() => (app.subsOpen[a.id] = !open)}>
+            {@render chev(open)}
+            <span class="lbl">{t('subagents.title')}</span>
+            {#if subs.running.length}<span class="cnt run">{t('subagents.runningCount', { count: subs.running.length })}</span>{/if}
+            {#if subs.finished.length}<span class="cnt">{t('subagents.finishedCount', { count: subs.finished.length })}</span>{/if}
+          </button>
+          {#if open}
+            <!-- The role is said again: a list with no bullets is a list no more for the web views of macOS. -->
+            <!-- svelte-ignore a11y_no_redundant_roles -->
+            <ul class="sub-list" role="list">
+              {#each runningAll[a.id] ? subs.running : subs.running.slice(0, RUNNING_SHOWN) as s (s.id)}
+                {@render subRow(a, s)}
+              {/each}
+              {#if subs.running.length > RUNNING_SHOWN}
+                {@render moreRows(
+                  runningAll[a.id] ?? false,
+                  t('subagents.moreRunning', { count: subs.running.length - RUNNING_SHOWN }),
+                  () => (runningAll[a.id] = !runningAll[a.id]),
+                )}
+              {/if}
+              {#if subs.finished.length}
+                <li class="finished">
+                  <button class="done-toggle" aria-expanded={doneOpen} onclick={() => (finishedOpen[a.id] = !doneOpen)}>
+                    {@render chev(doneOpen)}{t('subagents.finishedToggle', { count: subs.finished.length })}
+                  </button>
+                  {#if doneOpen}
+                    <!-- svelte-ignore a11y_no_redundant_roles -->
+                    <ul class="sub-list done" role="list">
+                      {#each finishedAll[a.id] ? subs.finished : subs.finished.slice(0, FINISHED_SHOWN) as s (s.id)}
+                        {@render subRow(a, s)}
+                      {/each}
+                      {#if subs.finished.length > FINISHED_SHOWN}
+                        {@render moreRows(
+                          finishedAll[a.id] ?? false,
+                          t('subagents.moreFinished', { count: subs.finished.length - FINISHED_SHOWN }),
+                          () => (finishedAll[a.id] = !finishedAll[a.id]),
+                        )}
+                      {/if}
+                    </ul>
+                  {/if}
+                </li>
+              {/if}
+            </ul>
+          {/if}
+        </div>
+      {/if}
+      {#if bg}
+        <!-- Under the card of the agent open too, after the subagents: what its harness runs in the background. -->
+        {@const open = app.bgOpen[a.id] ?? bg.runningTotal > 0}
+        {@const doneOpen = bgFinishedOpen[a.id] ?? false}
+        <div class="subl bgs" class:sel role="group" aria-label={t('bgtasks.toggle', { name: a.name })} data-bg-group={a.id}>
+          <button class="sh subs-toggle" aria-expanded={open} onclick={() => (app.bgOpen[a.id] = !open)}>
+            {@render chev(open)}
+            <span class="lbl">{t('bgtasks.title')}</span>
+            {#if bg.runningTotal}<span class="cnt run">{t('bgtasks.runningCount', { count: bg.runningTotal })}</span>{/if}
+            {#if bg.finishedTotal}<span class="cnt">{t('bgtasks.finishedCount', { count: bg.finishedTotal })}</span>{/if}
+          </button>
+          {#if open}
+            <!-- svelte-ignore a11y_no_redundant_roles -->
+            <ul class="sub-list" role="list">
+              {#each bg.running as r (r.id)}
+                {@render bgItem(a, r)}
+              {/each}
+              {#if bg.runningTotal > BG_RUNNING_SHOWN}
+                {@render moreRows(
+                  bgRunningAll[a.id] ?? false,
+                  t('bgtasks.moreRunning', { count: bg.runningTotal - BG_RUNNING_SHOWN }),
+                  () => (bgRunningAll[a.id] = !bgRunningAll[a.id]),
+                  t('bgtasks.lessList'),
+                )}
+              {/if}
+              {#if bg.finishedTotal}
+                <li class="finished">
+                  <button class="done-toggle" aria-expanded={doneOpen} onclick={() => (bgFinishedOpen[a.id] = !doneOpen)}>
+                    {@render chev(doneOpen)}{t('bgtasks.finishedToggle', { count: bg.finishedTotal })}
+                  </button>
+                  {#if doneOpen}
+                    <!-- svelte-ignore a11y_no_redundant_roles -->
+                    <ul class="sub-list done" role="list">
+                      {#each bg.finished as r (r.id)}
+                        {@render bgItem(a, r)}
+                      {/each}
+                      {#if bg.finishedTotal > BG_FINISHED_SHOWN}
+                        {@render moreRows(
+                          bgFinishedAll[a.id] ?? false,
+                          t('bgtasks.moreFinished', { count: bg.finishedTotal - BG_FINISHED_SHOWN }),
+                          () => (bgFinishedAll[a.id] = !bgFinishedAll[a.id]),
+                          t('bgtasks.lessList'),
+                        )}
+                      {/if}
+                    </ul>
+                  {/if}
+                </li>
+              {/if}
+            </ul>
+          {/if}
+        </div>
+      {/if}
+      {#if driven.length}
+        <!-- Under the card too (ESC-138): the agents of Escouade it set to work through the MCP server, while they work. -->
+        {@const open = drivenOpen[a.id] ?? true}
+        <div class="subl" class:sel role="group" aria-label={t('bgtasks.later.drivenToggle', { name: a.name })} data-driven-group={a.id}>
+          <button class="sh subs-toggle" aria-expanded={open} onclick={() => (drivenOpen[a.id] = !open)}>
+            {@render chev(open)}
+            <span class="lbl">{t('bgtasks.later.drivenTitle')}</span>
+            <span class="cnt run">{t('bgtasks.later.drivenCount', { count: driven.length })}</span>
+          </button>
+          {#if open}
+            <!-- svelte-ignore a11y_no_redundant_roles -->
+            <ul class="sub-list" role="list">
+              {#each driven as d (d.id)}
+                <li>
+                  <button class="sub" aria-label={t('bgtasks.later.drivenOpen', { name: d.name })} onclick={() => app.selectAgent(d.id)}>
+                    <span class="sdot running" aria-hidden="true"></span>
+                    <span class="stext">
+                      <span class="sline"><span class="stitle">{d.name}</span><span class="sstate">{statusLabel(d.status)}</span></span>
+                    </span>
+                  </button>
+                </li>
+              {/each}
+            </ul>
+          {/if}
+        </div>
       {/if}
     </div>
+  {/snippet}
 
-    <!-- « Programmées » (ESC-448), above the launches (place A of programmees-barre.png); gone with its feature (F-1). -->
-    <!-- The scheduled tasks' runs are tickets: they go with the project's Kanban too (ESC-658); the launches with its launch. -->
-    {#if app.feature('scheduled') && app.partOn(project.id, 'kanban')}
-      <ScheduledSection {project} />
-    {/if}
-    {#if app.partOn(project.id, 'launch')}
-      <RunsSection {project} />
-    {/if}
-
-    <section class="sec terms" class:folded={termsFolded} aria-label={t('nav.sidebar.terminals')}>
-      <div class="sec-h">
-        <FoldTitle
-          title={t('nav.sidebar.terminals')}
-          short={shortWindow.now}
-          folded={termsFolded}
-          ontoggle={() => (termsUnfolded = !termsUnfolded)}
-        />
-        <span class="n">{terms.length}</span>
-        <span class="acts">
-          <button
-            class="icon-btn"
-            bind:this={termMenuBtn}
-            data-discover="terminal"
-            aria-label={t('nav.sidebar.newTerminal')}
-            use:tip={{ text: t('nav.sidebar.newTerminal'), aria: false }}
-            onclick={shellMenu}
-          >
-            <Icon name="plus" size={14} />
-          </button>
-        </span>
-      </div>
-      <div class="rows">
-        {#each terms as term (term.id)}
+  <div class="agents" data-sidebar-drop role="presentation">
+    {#each items as it (it.kind === 'agent' ? it.agent.id : it.folder.id)}
+      {@render line(null, it.kind === 'agent' ? it.agent.id : it.folder.id)}
+      {#if it.kind === 'agent'}
+        {@render card(it.agent)}
+      {:else}
+        {@const f = it.folder}
+        {@const cards = f.folded ? foldedCards(it, selectedAgentId) : [...(it.principal ? [it.principal] : []), ...it.agents]}
+        <section class="folder" class:over={overFolder === f.id} class:dragging={dragging === f.id} data-folder={f.id}>
+          <!-- A click on the header outside its name and its field folds it, as the chevron does (which has the keys). -->
+          <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
           <div
-            class="row-item term"
-            class:sel={paneKeys ? app.panes?.active === `term:${term.id}` : termSelected === term.id}
-            class:inpane={inPane(`term:${term.id}`)}
+            class="folder-h"
+            role="group"
+            aria-label={f.name}
+            onpointerdown={(e) => {
+              if (renaming !== f.id) paneDrag.press(e, null, f.name, '', { id: f.id, drop: () => dropHere(f.id) });
+            }}
+            oncontextmenu={(e) => folderMenu(e, f)}
+            onclick={(e) => {
+              if (!(e.target as HTMLElement).closest('.name, .rename, .chev')) app.run(api.agentFolderFold(project.id, f.id, !f.folded));
+            }}
+          >
+            <button
+              class="chev fold"
+              aria-expanded={!f.folded}
+              aria-label={t(f.folded ? 'nav.sidebar.folders.expand' : 'nav.sidebar.folders.collapse', { name: f.name })}
+              onclick={() => app.run(api.agentFolderFold(project.id, f.id, !f.folded))}
+              onkeydown={(e) => stepKey(e, f.id, `[data-folder="${CSS.escape(f.id)}"] .chev`)}
+            >
+              <Icon name={f.folded ? 'right' : 'down'} size={12} />
+            </button>
+            {#if renaming === f.id}
+              <!-- svelte-ignore a11y_autofocus -->
+              <input
+                class="rename"
+                aria-label={t('nav.sidebar.folders.rename')}
+                bind:value={renameValue}
+                autofocus
+                onkeydown={(e) => {
+                  e.stopPropagation();
+                  if (e.key === 'Enter') commitFolderRename(f);
+                  if (e.key === 'Escape') renaming = null;
+                }}
+                onblur={() => commitFolderRename(f)}
+              />
+            {:else}
+              <span class="name" ondblclick={() => startFolderRename(f)} role="presentation">{f.name}</span>
+            {/if}
+            <span class="cnt" aria-hidden="true">{(it.principal ? 1 : 0) + it.agents.length}</span>
+            {#if it.running}<span class="pill run" aria-hidden="true">{it.running}</span>{/if}
+            {#if folderAsks(it, app.attention)}<span class="pill wait" aria-hidden="true">{folderAsks(it, app.attention)}</span>{/if}
+            <span class="sr">{folderCounts(it)}</span>
+          </div>
+          <div class="folder-b" role="presentation">
+            {#each cards as a (a.id)}
+              {@render line(f.id, a.id)}
+              {@render card(a, a.id === it.principal?.id)}
+            {/each}
+            {@render line(f.id, null)}
+            {#if !it.principal && !it.agents.length}
+              <p class="folder-empty">{t('nav.sidebar.folders.empty')}</p>
+            {/if}
+          </div>
+        </section>
+      {/if}
+    {/each}
+    {@render line(null, null)}
+    {#if !shownAgents(items).length}
+      <!-- No agent at all (empty folders may remain): the invitation stays. -->
+      <div class="empty">
+        <p>{t('nav.sidebar.empty')}</p>
+        <button class="btn" onclick={() => app.newAgent(project.id)}><Icon name="plus" size={14} />{t('nav.sidebar.createAgent')}</button>
+      </div>
+    {/if}
+
+    {#if app.archivedAgents.length}
+      <button class="archived-h" aria-expanded={app.showArchived} onclick={() => (app.showArchived = !app.showArchived)}>
+        {@render chev(app.showArchived)}{t('nav.sidebar.archived', { n: app.archivedAgents.length })}
+      </button>
+      {#if app.showArchived}
+        {#each app.archivedAgents as a (a.id)}
+          <div
+            class="agent card done archived"
+            class:sel={a.id === selectedAgentId && !otherView}
             role="button"
             tabindex="0"
-            aria-current={termSelected === term.id ? 'true' : undefined}
-            data-shell={term.shell}
-            onclick={(e) => open(e, { kind: 'term', id: term.id }, () => app.selectTerm(term.id))}
-            onpointerdown={(e) => paneDrag.press(e, { kind: 'term', id: term.id }, term.name)}
-            oncontextmenu={(e) => menu.show(e, besideItems({ kind: 'term', id: term.id }))}
-            onkeydown={(e) => e.key === 'Enter' && e.target === e.currentTarget && app.selectTerm(term.id)}
+            aria-current={a.id === selectedAgentId && !otherView ? 'true' : undefined}
+            onclick={() => app.selectAgent(a.id)}
+            onkeydown={(e) => e.key === 'Enter' && app.selectAgent(a.id)}
+            oncontextmenu={(e) => agentMenu(e, a)}
           >
-            <span class="ti"><Icon name="term" size={14} /></span>
-            <span class="nm">{term.name}</span>
-            {#if app.exitedTerms[term.id] !== undefined}<span class="st">{t('nav.sidebar.exited')}</span>{/if}
-            <span class="ra">
-              <button
-                class="icon-btn x"
-                aria-label={t('common.close')}
-                use:tip={{ text: t('common.close'), aria: false }}
-                onclick={(e) => {
-                  e.stopPropagation();
-                  closeTerminal(term.id);
-                }}
-              >
-                <Icon name="close" size={12} />
-              </button>
-            </span>
+            <div class="a-top">
+              <StatusDot status="done" />
+              <span class="name">{a.name}</span>
+              {#if app.feature('cost')}<span class="a-state status">{fUsd(a.cost)}</span>{/if}
+            </div>
+            {#if a.worktreeKept}
+              <!-- Its ticket over, its worktree stayed: what it holds would be lost (ESC-143). -->
+              <div class="kept"><Icon name="branch" size={12} />{a.worktreeKept}</div>
+            {/if}
           </div>
-        {:else}
-          <span class="none">{t('nav.sidebar.noTerminals')}</span>
         {/each}
-      </div>
-    </section>
-
-    <!-- « Navigateurs » (ESC-657), under the terminals and on their model: one row per browser; gone with the project's
-         launch (ESC-658). -->
-    {#if app.partOn(project.id, 'launch')}
-      <BrowsersSection {project} />
+      {/if}
     {/if}
+  </div>
+
+  <!-- « Programmées » (ESC-448), above the launches (place A of programmees-barre.png); gone with its feature (F-1). -->
+  <!-- The scheduled tasks' runs are tickets: they go with the project's Kanban too (ESC-658); the launches with its launch. -->
+  {#if app.feature('scheduled') && app.partOn(project.id, 'kanban')}
+    <ScheduledSection {project} />
+  {/if}
+  {#if app.partOn(project.id, 'launch')}
+    <RunsSection {project} />
+  {/if}
+
+  <section class="sec terms" class:folded={termsFolded} aria-label={t('nav.sidebar.terminals')}>
+    <div class="sec-h">
+      <FoldTitle
+        title={t('nav.sidebar.terminals')}
+        short={shortWindow.now}
+        folded={termsFolded}
+        ontoggle={() => (termsUnfolded = !termsUnfolded)}
+      />
+      <span class="n">{terms.length}</span>
+      <span class="acts">
+        <button
+          class="icon-btn"
+          bind:this={termMenuBtn}
+          data-discover="terminal"
+          aria-label={t('nav.sidebar.newTerminal')}
+          use:tip={{ text: t('nav.sidebar.newTerminal'), aria: false }}
+          onclick={shellMenu}
+        >
+          <Icon name="plus" size={14} />
+        </button>
+      </span>
+    </div>
+    <div class="rows">
+      {#each terms as term (term.id)}
+        <div
+          class="row-item term"
+          class:sel={paneKeys ? app.panes?.active === `term:${term.id}` : termSelected === term.id}
+          class:inpane={inPane(`term:${term.id}`)}
+          role="button"
+          tabindex="0"
+          aria-current={termSelected === term.id ? 'true' : undefined}
+          data-shell={term.shell}
+          onclick={(e) => open(e, { kind: 'term', id: term.id }, () => app.selectTerm(term.id))}
+          onpointerdown={(e) => paneDrag.press(e, { kind: 'term', id: term.id }, term.name)}
+          oncontextmenu={(e) => menu.show(e, besideItems({ kind: 'term', id: term.id }))}
+          onkeydown={(e) => e.key === 'Enter' && e.target === e.currentTarget && app.selectTerm(term.id)}
+        >
+          <span class="ti"><Icon name="term" size={14} /></span>
+          <span class="nm">{term.name}</span>
+          {#if app.exitedTerms[term.id] !== undefined}<span class="st">{t('nav.sidebar.exited')}</span>{/if}
+          <span class="ra">
+            <button
+              class="icon-btn x"
+              aria-label={t('common.close')}
+              use:tip={{ text: t('common.close'), aria: false }}
+              onclick={(e) => {
+                e.stopPropagation();
+                closeTerminal(term.id);
+              }}
+            >
+              <Icon name="close" size={12} />
+            </button>
+          </span>
+        </div>
+      {:else}
+        <span class="none">{t('nav.sidebar.noTerminals')}</span>
+      {/each}
+    </div>
+  </section>
+
+  <!-- « Navigateurs » (ESC-657), under the terminals and on their model: one row per browser; gone with the project's
+         launch (ESC-658). -->
+  {#if app.partOn(project.id, 'launch')}
+    <BrowsersSection {project} />
   {/if}
 
   <div class="side-foot">
@@ -1922,7 +1867,7 @@
   }
 
   /*
-   * Agents | Kanban | PR | Docs (direction A, ESC-390): words alone, each tab its own width and the room left shared,
+   * Agents | Kanban | PR (direction A, ESC-390): words alone, each tab its own width and the room left shared,
    * the tab shown raised as a key of the panel; three tabs without a code host fill the bar the same way.
    */
   .seg {
@@ -1982,12 +1927,6 @@
     min-width: 16px;
     height: 16px;
     font-size: 10px;
-  }
-  /* A conflict of the docs (ESC-534): the same badge, red, louder than what is only waiting. */
-  .seg .badge.conflict {
-    background: var(--del);
-    color: var(--on-wait);
-    font-weight: 750;
   }
   .badge {
     min-width: 17px;

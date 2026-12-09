@@ -2,12 +2,6 @@ import type { Tree } from '../types';
 
 // The parts of a project switched on or off (ESC-658): Réglages › Projets › Parties du projet.
 export default {
-  docs: {
-    name: 'Docs',
-    desc: 'La spécification, les décisions, les documents et les discussions de ce projet.',
-    takes:
-      'Coupé : l’onglet Docs, ses outils MCP et ce qu’on en dit aux agents disparaissent pour ce projet ; la spec n’y est plus comparée au code ni planifiée. Les pages, décisions et documents restent.',
-  },
   memory: {
     name: 'Mémoire partagée',
     desc: 'Le carnet de travail que partagent les agents de ce projet, quel que soit leur harness.',

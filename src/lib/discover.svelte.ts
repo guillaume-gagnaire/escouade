@@ -2,7 +2,7 @@
 // (Aide › À découvrir), each discovery leading to the real gesture on the real screen, and three bubbles at the right
 // moment (the microphone hovered, the first ticket made, the first pull request opened). The core keeps what became of
 // each discovery and ticks it by the real state of the app (`discover.rs`): the window shows it, and tells the core only
-// what it alone sees (the tab Docs, a file in the editor, a pull request opened).
+// what it alone sees (a file in the editor, a pull request opened).
 //
 // Never more than one bubble on screen, never two at the right moment in one session, never while typing nor while an
 // agent waits for a permission, never twice the same one. Nothing here installs, connects, downloads nor sends: the
@@ -13,12 +13,19 @@ import { onboarding } from './onboarding.svelte';
 import { app } from './state.svelte';
 import type { DiscoverAct, Discovery, DiscoverItem, DiscoverLane, DiscoverView, UiEvent } from './types';
 
+/** A discovery the window shows: all of the core's but the Docs tab's, gone from the window (ESC-847, Docs B1). */
+export type ShownDiscovery = Exclude<Discovery, 'docs'>;
+/** A discovery of the map, as the window shows it. */
+export type ShownItem = Omit<DiscoverItem, 'id' | 'after'> & { id: ShownDiscovery; after: ShownDiscovery | null };
+/** The core's view as the window shows it. */
+export type ShownView = Omit<DiscoverView, 'items' | 'tips'> & { items: ShownItem[]; tips: ShownDiscovery[] };
+
 /** The lanes of the map, in their order. */
 export const LANES: DiscoverLane[] = ['plan', 'code', 'review', 'ship', 'drive'];
 
 /** A bubble on screen: offered at the right moment, or showing the real control a gesture of the map leads to. */
 export interface Tip {
-  id: Discovery;
+  id: ShownDiscovery;
   /** The real control it points at. */
   el: HTMLElement;
   /** `offer`: at the right moment (« Compris », « Écarter »); `spot`: where « Essayer » leads (« Compris »). */
@@ -26,9 +33,9 @@ export interface Tip {
 }
 
 export const discover = $state<{
-  view: DiscoverView | null;
+  view: ShownView | null;
   /** The discovery whose detail the map shows. */
-  selected: Discovery | null;
+  selected: ShownDiscovery | null;
   /** The map filtered on what is new in `release` (« Voir » of the band « Nouveau dans la 2.3 »). */
   onlyNew: boolean;
   release: string | null;
@@ -71,16 +78,36 @@ async function mics(): Promise<number | null> {
   return microphones;
 }
 
+/**
+ * The core's view without the discovery of the Docs tab, gone from the window (ESC-847, Docs B1): a `features.docs`
+ * still on in the settings shows nothing of it, neither on the map nor in its counts, its dot or its bubbles.
+ */
+export function withoutDocs(v: DiscoverView): ShownView {
+  const shown = (id: Discovery | null): id is ShownDiscovery => !!id && id !== 'docs';
+  const items = v.items.flatMap((i) => (shown(i.id) ? [{ ...i, id: i.id, after: shown(i.after) ? i.after : null }] : []));
+  const here = items.filter((i) => i.status !== 'absent');
+  return {
+    ...v,
+    items,
+    done: here.filter((i) => i.status === 'done').length,
+    total: here.length,
+    dot: v.dot && items.some((i) => i.status === 'todo'),
+    tips: v.tips.filter(shown),
+  };
+}
+
 /** The core's view, read again. */
-export async function load(): Promise<DiscoverView | null> {
-  const v = await api.discoverView(await mics()).catch(() => null);
+export async function load(): Promise<ShownView | null> {
+  const read = await api.discoverView(await mics()).catch(() => null);
+  const v = read && withoutDocs(read);
   if (v) discover.view = v;
   return v;
 }
 
 /** `a` told to the core; its view taken. */
-export async function act(a: DiscoverAct): Promise<DiscoverView | null> {
-  const v = await api.discoverAct(a, await mics()).catch(() => null);
+export async function act(a: DiscoverAct): Promise<ShownView | null> {
+  const read = await api.discoverAct(a, await mics()).catch(() => null);
+  const v = read && withoutDocs(read);
   if (v) discover.view = v;
   return v;
 }
@@ -121,12 +148,12 @@ export function permissionWaiting(): boolean {
 }
 
 /** The discovery `id` as the core tells it. */
-export function itemOf(id: Discovery): DiscoverItem | undefined {
+export function itemOf(id: ShownDiscovery): ShownItem | undefined {
   return discover.view?.items.find((i) => i.id === id);
 }
 
-/** What the window alone sees done (the tab Docs, a file in the editor, a pull request opened). */
-export function seen(id: 'docs' | 'editor' | 'prView') {
+/** What the window alone sees done (a file in the editor, a pull request opened). */
+export function seen(id: 'editor' | 'prView') {
   const it = itemOf(id);
   if (!it || it.status === 'done') return;
   void act({ kind: 'seen', id });
@@ -157,7 +184,7 @@ export function closeMap() {
  * no agent waits for a permission. True when it shows. `allowed`: what the core said before the moment came (the first
  * ticket made, which the autopilot starts at once: done by then, it is still the moment to say what it does).
  */
-export function offer(id: Discovery, el: HTMLElement | null | undefined, allowed = mayOffer(id)): boolean {
+export function offer(id: ShownDiscovery, el: HTMLElement | null | undefined, allowed = mayOffer(id)): boolean {
   if (!el || !discover.view || offeredThisSession || discover.tip) return false;
   if (!allowed) return false;
   if (busy()) return false;
@@ -171,7 +198,7 @@ export function offer(id: Discovery, el: HTMLElement | null | undefined, allowed
  * `offer` once the moment is quiet: while the user types or an agent waits for a permission, it waits (every half
  * second, six seconds at most), then lets the moment go. `find`: the real control, read when it shows.
  */
-export function offerWhenQuiet(id: Discovery, find: () => HTMLElement | null, allowed = mayOffer(id), tries = 12) {
+export function offerWhenQuiet(id: ShownDiscovery, find: () => HTMLElement | null, allowed = mayOffer(id), tries = 12) {
   if (!allowed || offeredThisSession) return;
   if (busy()) {
     if (tries > 0) setTimeout(() => offerWhenQuiet(id, find, allowed, tries - 1), 500);
@@ -181,7 +208,7 @@ export function offerWhenQuiet(id: Discovery, find: () => HTMLElement | null, al
 }
 
 /** Whether the core still allows the bubble of `id` (on this device, to try, never shown, not « Tout masquer »). */
-export function mayOffer(id: Discovery): boolean {
+export function mayOffer(id: ShownDiscovery): boolean {
   return !!discover.view?.tips.includes(id);
 }
 
@@ -191,13 +218,13 @@ export function closeTip() {
 }
 
 /** « Écarter »: never offered again by itself. */
-export async function dismiss(id: Discovery) {
+export async function dismiss(id: ShownDiscovery) {
   if (discover.tip?.id === id) discover.tip = null;
   await act({ kind: 'dismiss', id });
 }
 
 /** The real control of `id` on screen (`data-discover`), once what « Essayer » opened is drawn. */
-async function control(id: Discovery, tries = 20): Promise<HTMLElement | null> {
+async function control(id: ShownDiscovery, tries = 20): Promise<HTMLElement | null> {
   for (let i = 0; i < tries; i++) {
     const el = document.querySelector<HTMLElement>(`[data-discover="${id}"]`);
     if (el && el.getClientRects().length) return el;
@@ -207,7 +234,7 @@ async function control(id: Discovery, tries = 20): Promise<HTMLElement | null> {
 }
 
 /** The bubble that shows the real control of `id`, when there is one on screen. */
-async function spot(id: Discovery) {
+async function spot(id: ShownDiscovery) {
   const el = await control(id);
   if (el) discover.tip = { id, el, mode: 'spot' };
 }
@@ -225,10 +252,9 @@ function agentOf(pid: string): string | null {
 }
 
 /** The project on screen, with its agent when it has one; the control of `id` shown. */
-function inProject(pid: string, id: Discovery, withAgent: boolean) {
+function inProject(pid: string, id: ShownDiscovery, withAgent: boolean) {
   app.selectProject(pid);
   app.closeBoard(pid);
-  app.closeDocs(pid);
   const agent = withAgent ? agentOf(pid) : null;
   if (agent) app.selectAgent(agent);
   // No agent yet: the button « Nouvel agent » is where the gesture begins.
@@ -239,7 +265,7 @@ function inProject(pid: string, id: Discovery, withAgent: boolean) {
  * « Essayer »: the real screen of `id`, its real control shown. Nothing is made, installed, connected nor sent here: the
  * user does the gesture, which says what it costs before.
  */
-export function go(id: Discovery) {
+export function go(id: ShownDiscovery) {
   discover.tip = null;
   const pid = projectId();
   // What needs a project starts with one.
@@ -254,9 +280,6 @@ export function go(id: Discovery) {
     case 'approve':
       app.openBoard(pid);
       void spot(id);
-      return;
-    case 'docs':
-      app.openDocs(pid);
       return;
     case 'dictation':
     case 'voice':

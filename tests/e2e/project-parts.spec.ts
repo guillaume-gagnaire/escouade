@@ -4,8 +4,9 @@ import path from 'node:path';
 import { addProject, closeSettings, expect, openSettingsPage, test, type App } from './fixture';
 
 // The parts of a project switched on or off (ESC-658), in the real app: in Réglages › Projets › Parties du projet, the
-// Docs and the Kanban turned off take their tab and their MCP tools away for the project (a call naming it is refused
-// with the reason); turned on again, they come back with their page and their ticket. A default the repository's
+// Kanban turned off takes its tab and its MCP tools away for the project (a call naming it is refused with the reason);
+// turned on again, it comes back with its ticket. The Docs left the window (ESC-847): no switch nor tab, and the spec
+// stays read and kept by the agents. A default the repository's
 // .escouade.yml proposes holds while the device chose nothing, and the device's choice goes first, even after the file
 // is read again.
 
@@ -52,9 +53,7 @@ async function mcpOn(app: App) {
   return { dialog, server };
 }
 
-test('the Docs and the Kanban turned off for a project take their tab and their tools away, and come back with their data', async ({
-  app,
-}) => {
+test('the Kanban turned off for a project takes its tab and its tools away and comes back with its data; no Docs', async ({ app }) => {
   test.setTimeout(180_000);
   const { page } = app;
   await addProject(page, app.repo, { firstAgent: false });
@@ -69,36 +68,23 @@ test('the Docs and the Kanban turned off for a project take their tab and their 
   });
   expect(written.error, written.text).toBe(false);
 
-  // Réglages › Projets › demo-api › Parties du projet: all on; the Docs off.
+  // Réglages › Projets › demo-api › Parties du projet: all on, and no Docs (ESC-847), its part on all the same.
   await openSettingsPage(dialog, 'Parties du projet');
   await expect(dialog.getByRole('heading', { level: 1, name: 'Parties du projet' })).toBeVisible();
-  const docs = dialog.getByRole('switch', { name: 'Docs', exact: true });
-  await expect(docs).toHaveAttribute('aria-checked', 'true');
-  await docs.click();
-  await expect(docs).toHaveAttribute('aria-checked', 'false');
-  await expect(dialog.getByTestId('part-docs-by')).toHaveText(/Choisi sur ce poste/);
-  await closeSettings(dialog);
+  await expect(dialog.getByRole('switch', { name: 'Docs', exact: true })).toHaveCount(0);
   const tabs = page.getByRole('group', { name: 'Vue du projet' });
-  await expect(tabs.getByRole('button')).toHaveText([/^Agents/, /^Kanban/]);
-  const refused = await call(server, 'list_decisions', { project: 'demo-api' });
-  expect(refused.error).toBe(true);
-  expect(refused.text).toContain('« Docs » est coupée pour le projet « demo-api »');
   // The spec stays read and kept by the agents, whatever the Docs (ESC-844).
   const kept = await call(server, 'read_spec_page', { project: 'demo-api', path: 'general/garde' });
   expect(kept.error, kept.text).toBe(false);
   expect(kept.text).toContain('Elle reste.');
 
-  // On again: the tab, the tool and the page.
-  await openSettingsPage(page, 'Parties du projet', { project: 'demo-api' });
-  await dialog.getByRole('switch', { name: 'Docs', exact: true }).click();
-  await expect(dialog.getByRole('switch', { name: 'Docs', exact: true })).toHaveAttribute('aria-checked', 'true');
   // The Kanban off: the project has agents alone; its settings' pages go from the bar.
   const kanban = dialog.getByRole('switch', { name: 'Kanban', exact: true });
   await kanban.click();
   await expect(kanban).toHaveAttribute('aria-checked', 'false');
   await expect(dialog.getByRole('navigation').getByText('Tickets importés')).toHaveCount(0);
   await closeSettings(dialog);
-  await expect(tabs.getByRole('button')).toHaveText([/^Agents/, /^Docs/]);
+  await expect(tabs.getByRole('button')).toHaveText([/^Agents/]);
   const back = await call(server, 'read_spec_page', { project: 'demo-api', path: 'general/garde' });
   expect(back.error, back.text).toBe(false);
   expect(back.text).toContain('Elle reste.');
@@ -111,7 +97,7 @@ test('the Docs and the Kanban turned off for a project take their tab and their 
   await dialog.getByRole('switch', { name: 'Kanban', exact: true }).click();
   await expect(dialog.getByRole('switch', { name: 'Kanban', exact: true })).toHaveAttribute('aria-checked', 'true');
   await closeSettings(dialog);
-  await expect(tabs.getByRole('button')).toHaveText([/^Agents/, /^Kanban/, /^Docs/]);
+  await expect(tabs.getByRole('button')).toHaveText([/^Agents/, /^Kanban/]);
   await tabs.getByRole('button', { name: /^Kanban/ }).click();
   await expect(page.getByText('Ticket gardé')).toBeVisible();
   expect((await call(server, 'list_tickets', { project: 'demo-api' })).text).toContain('Ticket gardé');
@@ -138,7 +124,7 @@ test('the Docs and the Kanban turned off for a project take their tab and their 
 test('a default the repository proposes holds until the device chooses, and the device’s choice goes first', async ({ app }) => {
   test.setTimeout(120_000);
   const { page } = app;
-  // A repository of its own whose committed .escouade.yml proposes the Docs off.
+  // A repository of its own whose committed .escouade.yml proposes the Kanban off.
   const repo = path.join(path.dirname(app.repo), 'parts-app');
   fs.mkdirSync(repo);
   const git = (...args: string[]) => execFileSync('git', args, { cwd: repo, stdio: 'pipe' });
@@ -148,7 +134,7 @@ test('a default the repository proposes holds until the device chooses, and the 
   git('config', 'core.autocrlf', 'false');
   fs.writeFileSync(path.join(repo, 'README.md'), '# parts-app\n');
   const file = path.join(repo, '.escouade.yml');
-  fs.writeFileSync(file, 'version: 1\nparts:\n  docs: false\n');
+  fs.writeFileSync(file, 'version: 1\nparts:\n  kanban: false\n');
   git('add', '-A');
   git('commit', '-qm', 'init');
   await page
@@ -164,25 +150,28 @@ test('a default the repository proposes holds until the device chooses, and the 
   await wizard.getByRole('button', { name: 'Créer le projet' }).click();
   await expect(wizard).toBeHidden();
   const tabs = page.getByRole('group', { name: 'Vue du projet' });
-  // Proposed off by the repository: no Docs tab.
-  await expect(tabs.getByRole('button')).toHaveText([/^Agents/, /^Kanban/]);
+  // Proposed off by the repository: no Kanban tab (and never a Docs one, ESC-847).
+  await expect(tabs.getByRole('button')).toHaveText([/^Agents/]);
   const dialog = await openSettingsPage(page, 'Parties du projet', { project: 'parts-app' });
-  const docs = dialog.getByRole('switch', { name: 'Docs', exact: true });
-  await expect(docs).toHaveAttribute('aria-checked', 'false');
-  await expect(dialog.getByTestId('part-docs-by')).toHaveText('Proposé par le dépôt (.escouade.yml) : ton choix ici passe devant.');
-  // The device turns them on: its choice goes first.
-  await docs.click();
-  await expect(docs).toHaveAttribute('aria-checked', 'true');
-  await expect(dialog.getByTestId('part-docs-by')).toContainText('Choisi sur ce poste : il passe devant le défaut que propose le dépôt');
+  const kanban = dialog.getByRole('switch', { name: 'Kanban', exact: true });
+  await expect(kanban).toHaveAttribute('aria-checked', 'false');
+  await expect(dialog.getByTestId('part-kanban-by')).toHaveText('Proposé par le dépôt (.escouade.yml) : ton choix ici passe devant.');
+  // The device turns it on: its choice goes first.
+  await kanban.click();
+  await expect(kanban).toHaveAttribute('aria-checked', 'true');
+  await expect(dialog.getByTestId('part-kanban-by')).toContainText('Choisi sur ce poste : il passe devant le défaut que propose le dépôt');
   await closeSettings(dialog);
-  await expect(tabs.getByRole('button')).toHaveText([/^Agents/, /^Kanban/, /^Docs/]);
-  // The file changed and read again (it proposes the Kanban off too): the Docs stay on, the Kanban goes.
-  fs.writeFileSync(file, 'version: 1\nparts:\n  docs: false\n  kanban: false\n');
-  await expect(tabs.getByRole('button')).toHaveText([/^Agents/, /^Docs/], { timeout: 30_000 });
+  await expect(tabs.getByRole('button')).toHaveText([/^Agents/, /^Kanban/]);
+  // The file changed and read again (it proposes the launch off too): the Kanban stays on, the launch goes.
+  const side = page.locator('aside.side');
+  await expect(side.getByRole('region', { name: 'Lancement' })).toBeVisible();
+  fs.writeFileSync(file, 'version: 1\nparts:\n  kanban: false\n  launch: false\n');
+  await expect(side.getByRole('region', { name: 'Lancement' })).toHaveCount(0, { timeout: 30_000 });
+  await expect(tabs.getByRole('button')).toHaveText([/^Agents/, /^Kanban/]);
   // « Reprendre le défaut »: the repository's again.
   await openSettingsPage(page, 'Parties du projet', { project: 'parts-app' });
-  await dialog.getByRole('button', { name: 'Reprendre le défaut de « Docs »' }).click();
-  await expect(dialog.getByRole('switch', { name: 'Docs', exact: true })).toHaveAttribute('aria-checked', 'false');
+  await dialog.getByRole('button', { name: 'Reprendre le défaut de « Kanban »' }).click();
+  await expect(dialog.getByRole('switch', { name: 'Kanban', exact: true })).toHaveAttribute('aria-checked', 'false');
   await closeSettings(dialog);
   await expect(tabs.getByRole('button')).toHaveText([/^Agents/]);
 });

@@ -58,7 +58,6 @@ export default {
     openPr: 'Ouvrir la {word}',
     agent: 'Aller à l’agent',
     board: 'Voir dans le Kanban',
-    docs: 'Ouvrir dans Docs',
     test: '▶ Tester',
     take: 'Prendre',
     decline: 'Refuser',
@@ -80,8 +79,8 @@ export default {
   note: {
     request: 'Ta réponse part à {agent}, comme depuis sa conversation.',
     ticket: 'Les mêmes gestes que sa carte du Kanban : valider le merge selon les réglages du projet.',
-    decision: 'Acceptée, elle prend son numéro dans le registre des décisions, comme depuis Docs.',
-    docs: 'Partager publie les changements des docs, comme le bouton « Partager » de l’onglet Docs.',
+    decision: 'Acceptée, elle prend son numéro dans le registre des décisions.',
+    docs: 'Partager publie les changements des docs.',
     review: 'La relecture se fait chez l’hébergeur : Escouade l’a lue dans la dernière liste des PR.',
     teamAccept: 'Texte de {name}. Accepté, le pilote auto peut le lancer avec tes comptes. Changé par un collègue, il revient ici.',
     scheduled:

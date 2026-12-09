@@ -59,9 +59,11 @@ describe('the assistant of the features (F-2, ESC-559)', () => {
     expect(theSwitch()).toHaveAccessibleDescription(/Ses tickets restent/);
     // The features as chips, the essential first and never a button; the one shown is the current step.
     const chips = within(screen.getByRole('navigation', { name: 'Les fonctionnalités' }));
-    expect(chips.getAllByRole('button')).toHaveLength(9);
+    // Docs gone from the window (ESC-847): eight.
+    expect(chips.getAllByRole('button')).toHaveLength(8);
+    expect(chips.queryByRole('button', { name: /Docs/ })).toBeNull();
     expect(chips.getByRole('button', { name: 'Kanban' })).toHaveAttribute('aria-current', 'step');
-    expect(screen.getByLabelText('Fonctionnalité 1 sur 9')).toHaveTextContent('1 / 9');
+    expect(screen.getByLabelText('Fonctionnalité 1 sur 8')).toHaveTextContent('1 / 8');
     // ← → go from one screen to the next.
     theSwitch().focus();
     await userEvent.keyboard('{ArrowRight}');
@@ -71,13 +73,14 @@ describe('the assistant of the features (F-2, ESC-559)', () => {
     expect(screen.getByRole('heading', { level: 2, name: 'La voix' })).toBeInTheDocument();
   });
 
-  it('switches a feature on as Réglages › Fonctionnalités saves it', async () => {
+  it('switches a feature on as Réglages › Fonctionnalités saves it, a `features.docs` already written kept (ESC-847)', async () => {
     const b = core();
+    app.settings = { ...SETTINGS, features: { ...ALL_OFF, kanban: true, docs: true } };
     render(FeatureTour, { list: FEATURES, at: 2, mode: 'first' });
-    expect(screen.getByRole('heading', { level: 2, name: 'L’espace Docs' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: 'Le coût' })).toBeInTheDocument();
     await userEvent.click(theSwitch());
     await waitFor(() => expect(b.called('save_settings')).toHaveLength(1));
-    expect(b.called('save_settings')[0].args.settings.features).toEqual({ ...ALL_OFF, kanban: true, docs: true });
+    expect(b.called('save_settings')[0].args.settings.features).toEqual({ ...ALL_OFF, kanban: true, cost: true, docs: true });
     await waitFor(() => expect(theSwitch()).toHaveAttribute('aria-checked', 'true'));
   });
 
@@ -105,7 +108,7 @@ describe('the assistant of the features (F-2, ESC-559)', () => {
   it('says the scheduled tasks go with the Kanban, their switch closed while it is off', () => {
     core();
     app.settings = { ...SETTINGS, features: { ...ALL_OFF } };
-    render(FeatureTour, { list: FEATURES, at: 6, mode: 'first' });
+    render(FeatureTour, { list: FEATURES, at: 5, mode: 'first' });
     expect(screen.getByRole('heading', { level: 2, name: 'Les tâches programmées' })).toBeInTheDocument();
     expect(theSwitch()).toBeDisabled();
     expect(screen.getByText('Part avec « Kanban » : rallume-le d’abord.')).toBeInTheDocument();

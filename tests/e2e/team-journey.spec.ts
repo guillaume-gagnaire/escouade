@@ -2,7 +2,7 @@
 // `escouade-team-server` started by the test: Alice makes the team and invites, Bob joins; their project becomes the
 // team's, its Kanban shared; Alice makes a ticket and launches it, Bob sees it taken by her within a second; Alice pours
 // the repository's spec to the team (« Verser à l'équipe »), Bob reads it from his machine's copy. Then the server goes
-// away: Bob's Docs say « Hors ligne », he changes a ticket's title and a page meanwhile; back, both reach Alice. The
+// away: Bob's client says it is offline, he changes a ticket's title and a page meanwhile; back, both reach Alice. The
 // other specs `team*.spec.ts` each take a part of it further (the screens of TS-3, the settings of TS-13, the list of
 // TS-8, the docs of TS-9, the attachment of TS-7, the conflicts of TS-6).
 //
@@ -135,10 +135,6 @@ async function board(page: Page) {
   await expect(page.getByRole('region', { name: 'À faire' })).toBeVisible();
 }
 
-async function openDocs(page: Page) {
-  await page.getByRole('group', { name: 'Vue du projet' }).getByRole('button', { name: 'Docs' }).click();
-}
-
 /** A ticket made from the form of the board: its key comes from the server's counter. */
 async function newTicket(page: Page, title: string) {
   await page.getByRole('button', { name: 'Nouveau ticket' }).click();
@@ -241,13 +237,11 @@ test('a team from end to end: invite, join, share a Kanban, a ticket taken, the 
     .join('');
   for (const clear of ['Le produit', 'prise atomique', 'clés communes', 'accueil']) expect(disk).not.toContain(clear);
 
-  // The server goes away: Bob's Docs say so; meanwhile he changes the second ticket's title and the page.
+  // The server goes away: Bob's client says so; meanwhile he changes the second ticket's title and the page.
   const ticket = (await bob.locator('.card', { hasText: 'Les clés communes' }).getAttribute('data-ticket-id', { timeout: 15_000 }))!;
   await stopServer();
   const status = (p: Page) => ipc<{ online: boolean | null; pending: number }>(p, 'team_sync_status', { team });
   await expect.poll(async () => (await status(bob)).online, { timeout: 30_000 }).toBe(false);
-  await openDocs(bob);
-  await expect(bob.locator('[data-sync="offline"]')).toBeVisible({ timeout: 30_000 });
   await ipc(bob, 'ticket_update', {
     id: ticket,
     draft: { title: 'Les clés communes (hors ligne)', description: '', criteria: [], maxLoops: 3 },
@@ -259,7 +253,6 @@ test('a team from end to end: invite, join, share a Kanban, a ticket taken, the 
   await startServer();
   await expect.poll(async () => (await status(bob)).online, { timeout: 60_000 }).toBe(true);
   await expect.poll(async () => (await status(bob)).pending, { timeout: 60_000 }).toBe(0);
-  await expect(bob.locator('[data-sync="synced"]')).toBeVisible({ timeout: 60_000 });
   await expect(alice.locator('.card', { hasText: 'Les clés communes (hors ligne)' })).toBeVisible({ timeout: 60_000 });
   await expect
     .poll(async () => (await ipc<{ body: string }>(alice, 'docs_spec_page', { id: alicePid, path: PAGE })).body, { timeout: 60_000 })

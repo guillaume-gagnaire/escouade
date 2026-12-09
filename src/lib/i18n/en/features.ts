@@ -17,11 +17,6 @@ export default defineZone('features', {
     desc: 'Open, edit and search the project’s files.',
     takes: 'Off: the editor view, Ctrl P and its language servers stop. Its settings are kept.',
   },
-  docs: {
-    name: 'Docs space',
-    desc: 'The specification, decisions, documents and discussions.',
-    takes: 'Off: its tab and MCP tools disappear. Pages, decisions and documents are kept.',
-  },
   cost: {
     name: 'Cost',
     desc: 'The cost of turns, agents and tickets; the cache temperature.',
@@ -70,16 +65,6 @@ export default defineZone('features', {
       p2: 'VS Code’s highlighting, search and language servers.',
       p3: 'Files named in a conversation open in it with a click.',
       activate: 'Turn on the editor',
-      kept: 'You already use it: it stays on.',
-      keptOn: { one: 'You already use it on {count} project: it stays on.', other: 'You already use it on {count} projects: it stays on.' },
-    },
-    docs: {
-      title: 'The Docs space',
-      lead: 'Your project’s specification, its decisions and its documents, kept up to date by the ticket agents.',
-      p1: 'The spec in pages, which agents read before they write code.',
-      p2: 'Decisions, proposed by agents, accepted by you.',
-      p3: 'The project’s documents, searched by meaning.',
-      activate: 'Turn on the Docs space',
       kept: 'You already use it: it stays on.',
       keptOn: { one: 'You already use it on {count} project: it stays on.', other: 'You already use it on {count} projects: it stays on.' },
     },
@@ -201,14 +186,6 @@ export default defineZone('features', {
         one: 'You started {count} agent by hand this week, on a long instruction.',
         other: 'You started {count} agents by hand this week, each on a long instruction.',
       },
-      specEdits: {
-        one: 'The spec of “{project}” (SPEC.md, docs/) changed on {count} day in the last two weeks.',
-        other: 'The spec of “{project}” (SPEC.md, docs/) changed on {count} days in the last two weeks.',
-      },
-      documents: {
-        one: 'You dropped {count} document into a conversation in the last two weeks.',
-        other: 'You dropped {count} documents into the conversations in the last two weeks.',
-      },
       usageLimit: {
         one: 'An agent hit its usage limit this week.',
         other: 'Agents hit their usage limit {count} times this week.',
@@ -229,7 +206,6 @@ export default defineZone('features', {
     does: {
       kanban: 'The Kanban would make them tickets: each with its agent, worktree and criteria, started by the autopilot.',
       editor: 'The editor would open the project’s files next to the agents.',
-      docs: 'The Docs space would hold the project’s spec, decisions and documents, which the agents read and cite.',
       cost: 'Cost would show what turns, agents and tickets cost, and the cache temperature, so you see the limit coming.',
       stats: 'Statistics would show the activity and spending over time.',
       workflows: 'Workflows would read these chains and show the step each agent is at.',

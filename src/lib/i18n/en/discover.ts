@@ -83,12 +83,6 @@ export default defineZone('discover', {
       meta: 'a ready ticket',
       facts: 'Each ticket it starts uses your account’s quota. Never without you: approving, merging, a permission your mode asks for.',
     },
-    docs: {
-      name: 'The spec and decisions',
-      line: 'The Docs tab: the project’s spec and its decisions, kept up to date by ticket agents.',
-      meta: 'Docs tab',
-      facts: 'A decision an agent proposes waits for your approval, when you approve its ticket.',
-    },
     sources: {
       name: 'Import tickets',
       line: 'Tickets from Jira, Trello, GitHub, Linear, ClickUp, GitLab or Azure Boards on your board: an agent picks them up and moves them along.',

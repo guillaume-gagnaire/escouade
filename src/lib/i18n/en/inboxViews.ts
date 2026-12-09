@@ -55,7 +55,6 @@ export default defineZone('inboxViews', {
     openPr: 'Open the {word}',
     agent: 'Go to the agent',
     board: 'See on the board',
-    docs: 'Open in Docs',
     test: '▶ Test',
     take: 'Take',
     decline: 'Decline',
@@ -75,8 +74,8 @@ export default defineZone('inboxViews', {
   note: {
     request: 'Your answer goes to {agent}, as from its conversation.',
     ticket: 'The same gestures as its card on the board: approving merges as the project’s settings say.',
-    decision: 'Accepted, it takes its number in the register of decisions, as from Docs.',
-    docs: 'Sharing publishes the changes of the docs, as the “Share” button of the Docs tab.',
+    decision: 'Accepted, it takes its number in the register of decisions.',
+    docs: 'Sharing publishes the changes of the docs.',
     review: 'The review is done on the host: Escouade read it in the last list of pull requests.',
     teamAccept: 'Text by {name}. Accepted, the autopilot can start it with your accounts. Changed by a teammate, it comes back here.',
     scheduled:

@@ -5,8 +5,8 @@ import { expect, openSettingsPage, test } from './fixture';
 
 // The assistant of the features (F-2, ESC-559): a station of the first launch's line, after the first agent, on a new
 // installation with Claude Code (the fake `claude`) signed in: every feature off before it (`NEW_INSTALL`), the assistant
-// gone through screen by screen, the Kanban switched on then off again, the Docs space on; after it, the Docs tab is there
-// and the Kanban's is not. Then the same at the update of an installation that has tickets: the assistant opens by itself,
+// gone through screen by screen, the Kanban switched on then off again, the cost on (Docs has no screen any more,
+// ESC-847); after it, neither the Kanban's tab nor a Docs tab is there. Then the same at the update of an installation that has tickets: the assistant opens by itself,
 // the Kanban « il reste allumé », switched off there, gone after. « Revoir la présentation » opens it again. With
 // ESCOUADE_E2E_SHOTS, the station and the window are shot in both themes at the window's size (run once more with
 // ESCOUADE_E2E_VIEWPORT=1024x728 for the small one).
@@ -105,13 +105,13 @@ test.describe('the assistant at the first launch', () => {
     await page.keyboard.press(' ');
     await expect(kanban).toHaveAttribute('aria-checked', 'true');
     await expect.poll(() => settings().features.kanban).toBe(true);
-    // « Suivant » screen by screen: the editor, then the Docs space, switched on.
+    // « Suivant » screen by screen: the editor, then the cost (no Docs screen, ESC-847), switched on.
     await journey.getByRole('button', { name: /^Suivant/ }).click();
     await expect(heading(page, 'L’éditeur', 2)).toBeVisible();
     await journey.getByRole('button', { name: /^Suivant/ }).click();
-    await expect(heading(page, 'L’espace Docs', 2)).toBeVisible();
-    await tour.getByRole('switch', { name: 'Activer l’espace Docs' }).click();
-    await expect.poll(() => settings().features.docs).toBe(true);
+    await expect(heading(page, 'Le coût', 2)).toBeVisible();
+    await tour.getByRole('switch', { name: 'Activer le coût' }).click();
+    await expect.poll(() => settings().features.cost).toBe(true);
     // Back to the Kanban by its chip: switched off again.
     await tour.getByRole('navigation', { name: 'Les fonctionnalités' }).getByRole('button', { name: 'Kanban' }).click();
     await kanban.click();
@@ -127,10 +127,10 @@ test.describe('the assistant at the first launch', () => {
     await expect(journey).toBeHidden();
     await expect.poll(() => state().onboarding?.steps?.features ?? null).toBe('done');
 
-    // The app: the Docs tab is there, the Kanban's is not.
+    // The app: neither the Kanban's tab nor a Docs tab.
     const tabs = page.getByRole('group', { name: 'Vue du projet' });
-    await expect(tabs.getByRole('button')).toHaveText([/^Agents/, /^Docs/]);
-    expect(settings().features).toMatchObject({ kanban: false, docs: true, editor: false, voice: false });
+    await expect(tabs.getByRole('button')).toHaveText([/^Agents/]);
+    expect(settings().features).toMatchObject({ kanban: false, cost: true, editor: false, voice: false });
     // The assistant never opens by itself after the first launch.
     await expect(page.getByTestId('features-tour-window')).toHaveCount(0);
 
@@ -144,10 +144,10 @@ test.describe('the assistant at the first launch', () => {
     await expect(again.getByRole('switch', { name: 'Activer le Kanban' })).toHaveAttribute('aria-checked', 'false');
     await again.getByRole('button', { name: 'Suivant' }).click();
     await again.getByRole('button', { name: 'Suivant' }).click();
-    await expect(again.getByRole('switch', { name: 'Activer l’espace Docs' })).toHaveAttribute('aria-checked', 'true');
+    await expect(again.getByRole('switch', { name: 'Activer le coût' })).toHaveAttribute('aria-checked', 'true');
     await again.getByRole('button', { name: 'Fermer la présentation' }).click();
     await expect(again).toBeHidden();
-    expect(settings().features).toMatchObject({ kanban: false, docs: true });
+    expect(settings().features).toMatchObject({ kanban: false, cost: true });
   });
 });
 
@@ -187,7 +187,7 @@ test.describe('the assistant at the update', () => {
     await tour.getByRole('button', { name: 'Suivant' }).click();
     await tour.getByRole('switch', { name: 'Activer l’éditeur' }).click();
     await expect.poll(() => read(file).features.editor).toBe(true);
-    for (let i = 2; i < 9; i++) await tour.getByRole('button', { name: 'Suivant' }).click();
+    for (let i = 2; i < 8; i++) await tour.getByRole('button', { name: 'Suivant' }).click();
     await tour.getByRole('button', { name: 'Terminer' }).click();
     await expect(tour).toBeHidden();
     // The Kanban's tab is gone, its ticket kept; started again, the assistant does not come back.

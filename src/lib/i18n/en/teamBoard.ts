@@ -153,8 +153,8 @@ export default defineZone('teamBoard', {
     docsPrivate: 'Private project: its docs never go to the team server.',
     docsNone: 'No spec, decision nor document in the repository.',
     docsDone: {
-      one: 'Docs poured: {count} file stays in the repository. Remove it from the Docs tab.',
-      other: 'Docs poured: {count} files stay in the repository. Remove them from the Docs tab.',
+      one: 'Docs poured: {count} file stays in the repository, under .escouade/.',
+      other: 'Docs poured: {count} files stay in the repository, under .escouade/.',
     },
     submit: { one: 'Pour {count} ticket', other: 'Pour {count} tickets' },
     withDocs: { one: ' and {count} file of docs', other: ' and {count} files of docs' },

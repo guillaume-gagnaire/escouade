@@ -3,9 +3,9 @@ import path from 'node:path';
 import type { Locator, Page } from '@playwright/test';
 import { addProject, closeSettings, expect, openSettingsPage, test, type App } from './fixture';
 
-// The features switched on or off (F-1, ESC-550): the Kanban and the Docs space turned off in Réglages › Fonctionnalités
-// take their tab and their MCP tools away (a call is refused with the reason); turned on again, they come back with
-// their ticket and their spec page. With ESCOUADE_E2E_SHOTS, the page is shot in both themes at the window's size (run
+// The features switched on or off (F-1, ESC-550): the Kanban turned off in Réglages › Fonctionnalités takes its tab and
+// its MCP tools away (a call is refused with the reason); turned on again, it comes back with its ticket. The Docs space
+// left the window (ESC-847): no switch nor tab, its `features.docs` still on read as it is, and the spec's tools stay. With ESCOUADE_E2E_SHOTS, the page is shot in both themes at the window's size (run
 // once more with ESCOUADE_E2E_VIEWPORT=1024x728 for the small one).
 
 const SHOTS = process.env.ESCOUADE_E2E_SHOTS;
@@ -66,7 +66,7 @@ async function shoot(page: Page, dialog: Locator) {
   await theme(page, 'dark');
 }
 
-test('the Kanban and the Docs space turned off take their tab and their MCP tools away, and come back with their data', async ({ app }) => {
+test('the Kanban turned off takes its tab and its MCP tools away and comes back with its data; Docs shows nowhere', async ({ app }) => {
   test.setTimeout(180_000);
   const { page } = app;
   await addProject(page, app.repo, { firstAgent: false });
@@ -81,7 +81,7 @@ test('the Kanban and the Docs space turned off take their tab and their MCP tool
   const server = declared(app);
   await rpc(server, 1, 'initialize', { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'e2e', version: '1.0.0' } });
   await rpc(server, null, 'notifications/initialized', {});
-  // A ticket and a spec page, made through the tools while both are on.
+  // A ticket and a spec page, made through the tools.
   expect((await call(server, 'create_ticket', { project: 'demo-api', title: 'Ticket gardé' })).error).toBe(false);
   const page1 = await call(server, 'write_spec_page', {
     project: 'demo-api',
@@ -91,60 +91,49 @@ test('the Kanban and the Docs space turned off take their tab and their MCP tool
   });
   expect(page1.error, page1.text).toBe(false);
 
-  // Réglages › Fonctionnalités: every feature on, the essential first; the Kanban and the Docs space off.
+  // Réglages › Fonctionnalités: every feature on, the essential first, no Docs (ESC-847); the Kanban off.
   await openSettingsPage(dialog, 'Fonctionnalités');
   await expect(dialog.getByRole('heading', { level: 1, name: 'Fonctionnalités' })).toBeVisible();
   await expect(dialog.getByRole('switch', { name: 'Agents et conversation' })).toBeDisabled();
-  for (const name of ['Kanban', 'Espace Docs']) {
-    const sw = dialog.getByRole('switch', { name, exact: true });
-    await expect(sw).toHaveAttribute('aria-checked', 'true');
-    await sw.click();
-    await expect(sw).toHaveAttribute('aria-checked', 'false');
-  }
+  await expect(dialog.getByRole('switch', { name: /Docs/ })).toHaveCount(0);
+  const sw = dialog.getByRole('switch', { name: 'Kanban', exact: true });
+  await expect(sw).toHaveAttribute('aria-checked', 'true');
+  await sw.click();
+  await expect(sw).toHaveAttribute('aria-checked', 'false');
   // « Tâches programmées » goes with the Kanban.
   await expect(dialog.getByRole('switch', { name: 'Tâches programmées' })).toBeDisabled();
   await expect(dialog.locator('[data-feature="scheduled"]')).toContainText('Part avec « Kanban »');
   await shoot(page, dialog);
-  // Saved: the core has them off.
-  await expect.poll(async () => (await tools(server)).filter((t) => t === 'create_ticket' || t === 'list_decisions')).toEqual([]);
+  // Saved: the core has it off.
+  await expect.poll(async () => (await tools(server)).includes('create_ticket')).toBe(false);
   await closeSettings(dialog);
 
-  // Their tabs are gone; their tools too, and a call is refused with the reason.
+  // Its tab is gone; its tools too, and a call is refused with the reason.
   const tabs = page.getByRole('group', { name: 'Vue du projet' });
   await expect(tabs.getByRole('button')).toHaveText([/^Agents/]);
   const listed = await tools(server);
-  for (const gone of ['create_ticket', 'list_tickets', 'get_board', 'list_decisions', 'propose_decision'])
-    expect(listed, gone).not.toContain(gone);
+  for (const gone of ['create_ticket', 'list_tickets', 'get_board']) expect(listed, gone).not.toContain(gone);
   // The spec's tools stay whatever the Docs (ESC-844): the spec is the repository's, read and kept by the agents.
   for (const kept of ['list_projects', 'list_agents', 'search_memory', 'get_spec_tree', 'read_spec_page', 'write_spec_page', 'search_spec'])
     expect(listed, kept).toContain(kept);
   const refused = await call(server, 'list_tickets', { project: 'demo-api' });
   expect(refused.error).toBe(true);
   expect(refused.text).toContain('« Kanban » est coupée (Réglages › Fonctionnalités)');
-  const docsRefused = await call(server, 'list_decisions', { project: 'demo-api' });
-  expect(docsRefused.error).toBe(true);
-  expect(docsRefused.text).toContain('« Espace Docs » est coupée');
   const specRead = await call(server, 'read_spec_page', { project: 'demo-api', path: 'general/garde' });
   expect(specRead.error, specRead.text).toBe(false);
   expect(specRead.text).toContain('Elle reste.');
 
-  // On again: their tabs, their tools, their ticket and their page.
+  // On again: its tab, its tools and its ticket; never a Docs tab.
   await page.getByRole('button', { name: 'Réglages (Ctrl+,)' }).click();
   await openSettingsPage(dialog, 'Fonctionnalités');
-  for (const name of ['Kanban', 'Espace Docs']) await dialog.getByRole('switch', { name, exact: true }).click();
+  await dialog.getByRole('switch', { name: 'Kanban', exact: true }).click();
   await expect(dialog.getByRole('switch', { name: 'Tâches programmées' })).toBeEnabled();
-  await expect
-    .poll(async () => (await tools(server)).filter((t) => t === 'create_ticket' || t === 'list_decisions').sort())
-    .toEqual(['create_ticket', 'list_decisions']);
+  await expect.poll(async () => (await tools(server)).includes('create_ticket')).toBe(true);
   await closeSettings(dialog);
-  await expect(tabs.getByRole('button')).toHaveText([/^Agents/, /^Kanban/, /^Docs/]);
-  // The page written while the Docs space was on is still to share: the badge of its tab counts it (ESC-534).
-  await expect(tabs.getByTestId('docs-badge')).toHaveText('1');
+  await expect(tabs.getByRole('button')).toHaveText([/^Agents/, /^Kanban/]);
   expect(await tools(server)).toContain('write_spec_page');
   await tabs.getByRole('button', { name: /^Kanban/ }).click();
   await expect(page.getByText('Ticket gardé')).toBeVisible();
-  await tabs.getByRole('button', { name: 'Docs' }).click();
-  await expect(page.getByText('Page gardée').first()).toBeVisible();
   const back = await call(server, 'read_spec_page', { project: 'demo-api', path: 'general/garde' });
   expect(back.error).toBe(false);
   expect(back.text).toContain('Elle reste.');
@@ -176,7 +165,7 @@ test('the Kanban off, tickets asked of the MCP server bring its proposal, and «
   await expect.poll(async () => (await tools(server)).includes('create_ticket')).toBe(false);
   await closeSettings(dialog);
   const tabs = page.getByRole('group', { name: 'Vue du projet' });
-  await expect(tabs.getByRole('button')).toHaveText([/^Agents/, 'Docs']);
+  await expect(tabs.getByRole('button')).toHaveText([/^Agents/]);
 
   // One ticket refused: under the threshold, nothing is proposed.
   const offer = page.getByTestId('feature-offer');
@@ -209,7 +198,7 @@ test('the Kanban off, tickets asked of the MCP server bring its proposal, and «
   // « Activer »: the window goes, the Kanban is back, with its tools.
   await offer.getByRole('button', { name: 'Activer' }).click();
   await expect(offer).toHaveCount(0);
-  await expect(tabs.getByRole('button')).toHaveText([/^Agents/, /^Kanban/, 'Docs']);
+  await expect(tabs.getByRole('button')).toHaveText([/^Agents/, /^Kanban/]);
   await expect.poll(async () => (await tools(server)).includes('create_ticket')).toBe(true);
   expect((await call(server, 'create_ticket', { project: 'demo-api', title: 'Enfin' })).error).toBe(false);
   await tabs.getByRole('button', { name: /^Kanban/ }).click();

@@ -6,8 +6,8 @@
 // its preview: the memory leaves both machines. The server keeps neither its name nor its text.
 //
 // The team is made and joined by the backend's commands (the screens of TS-3 are `team.spec.ts`'s), the docs put on the
-// server by `team_docs_choose` (the screen of TS-9 is `team-docs.spec.ts`'s). The server's port: the worktree's range
-// (`ESCOUADE_PORT_BASE` + 6, as `team-docs.spec.ts`: the specs run one at a time) when the run has one, else one the
+// server by `team_docs_choose` (its screen left the window with the Docs tab, ESC-847). The server's port: the worktree's range
+// (`ESCOUADE_PORT_BASE` + 6, as `team-breaker.spec.ts`: the specs run one at a time) when the run has one, else one the
 // system gives.
 
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
