@@ -1,0 +1,300 @@
+[
+  {
+    "parcours": "A",
+    "id": "T1",
+    "tache": "Comprendre à quoi sert Docs",
+    "clics": 4,
+    "frappes": 0,
+    "raccourcis": 0,
+    "defilements": 0,
+    "motsLus": 142,
+    "attenteAppS": 0.1,
+    "tempsEstimeS": 48,
+    "tempsMurS": 3,
+    "abouti": true,
+    "notes": [
+      "Aucune phrase ne dit à quoi sert Docs ni pour qui : l’écran vide parle de « branche des docs » et de .escouade/spec."
+    ]
+  },
+  {
+    "parcours": "A",
+    "id": "T3a",
+    "tache": "Lire et accepter la décision proposée",
+    "clics": 2,
+    "frappes": 0,
+    "raccourcis": 0,
+    "defilements": 0,
+    "motsLus": 49,
+    "attenteAppS": 0.2,
+    "tempsEstimeS": 18,
+    "tempsMurS": 1.2,
+    "abouti": true,
+    "notes": []
+  },
+  {
+    "parcours": "A",
+    "id": "T4a",
+    "tache": "Écrire une première page de spec à la main",
+    "clics": 7,
+    "frappes": 171,
+    "raccourcis": 0,
+    "defilements": 0,
+    "motsLus": 0,
+    "attenteAppS": 0.4,
+    "tempsEstimeS": 67,
+    "tempsMurS": 1.9,
+    "abouti": true,
+    "notes": []
+  },
+  {
+    "parcours": "A",
+    "id": "T4b",
+    "tache": "Importer un cahier des charges après une première page",
+    "clics": 1,
+    "frappes": 0,
+    "raccourcis": 0,
+    "defilements": 0,
+    "motsLus": 0,
+    "attenteAppS": 0,
+    "tempsEstimeS": 3,
+    "tempsMurS": 1.2,
+    "abouti": false,
+    "notes": [
+      "Spec existante proposée à l’import : 0 ; bouton d’import visible : 0. L’import n’est offert que tant que la spec est vide."
+    ]
+  },
+  {
+    "parcours": "A",
+    "id": "T4c",
+    "tache": "Importer la spec qu’un projet a déjà",
+    "clics": 3,
+    "frappes": 0,
+    "raccourcis": 0,
+    "defilements": 0,
+    "motsLus": 119,
+    "attenteAppS": 0.6,
+    "tempsEstimeS": 40,
+    "tempsMurS": 2.3,
+    "abouti": true,
+    "notes": []
+  },
+  {
+    "parcours": "A",
+    "id": "T5a",
+    "tache": "Ouvrir une discussion (réglages par défaut)",
+    "clics": 3,
+    "frappes": 41,
+    "raccourcis": 0,
+    "defilements": 0,
+    "motsLus": 126,
+    "attenteAppS": 30,
+    "tempsEstimeS": 82,
+    "tempsMurS": 31.4,
+    "abouti": false,
+    "notes": [
+      "Après 30 s : 0 proposition dans « Ce qui ira dans la spec ». L'agent est lancé avec --disallowedTools mcp__escouade, et rien ne le dit à l'écran."
+    ]
+  },
+  {
+    "parcours": "A",
+    "id": "T5b",
+    "tache": "Allumer les outils des agents, rouvrir une discussion et verser",
+    "clics": 9,
+    "frappes": 49,
+    "raccourcis": 0,
+    "defilements": 0,
+    "motsLus": 54,
+    "attenteAppS": 0.3,
+    "tempsEstimeS": 52,
+    "tempsMurS": 3.4,
+    "abouti": true,
+    "notes": [
+      "« Verser » écrit sur le disque ; « Synchroniser » partage : deux gestes pour que l’équipe le voie."
+    ]
+  },
+  {
+    "parcours": "A",
+    "id": "T6",
+    "tache": "Planifier les tickets des changements",
+    "clics": 4,
+    "frappes": 0,
+    "raccourcis": 0,
+    "defilements": 0,
+    "motsLus": 40,
+    "attenteAppS": 0.8,
+    "tempsEstimeS": 22,
+    "tempsMurS": 3.4,
+    "abouti": true,
+    "notes": []
+  },
+  {
+    "parcours": "A",
+    "id": "T7",
+    "tache": "Partager les docs avec l’équipe",
+    "clics": 1,
+    "frappes": 0,
+    "raccourcis": 0,
+    "defilements": 0,
+    "motsLus": 5,
+    "attenteAppS": 1.3,
+    "tempsEstimeS": 5,
+    "tempsMurS": 2.4,
+    "abouti": true,
+    "notes": [
+      "Sur le remote : Docs : 2 pages de la spec, 1 décision | init"
+    ]
+  },
+  {
+    "parcours": "A",
+    "id": "T8a",
+    "tache": "Voir ce qui a changé dans la spec",
+    "clics": 1,
+    "frappes": 0,
+    "raccourcis": 0,
+    "defilements": 0,
+    "motsLus": 11,
+    "attenteAppS": 0,
+    "tempsEstimeS": 6,
+    "tempsMurS": 0.4,
+    "abouti": true,
+    "notes": []
+  },
+  {
+    "parcours": "B",
+    "id": "T1",
+    "tache": "Comprendre ce que contient Docs",
+    "clics": 1,
+    "frappes": 0,
+    "raccourcis": 0,
+    "defilements": 2,
+    "motsLus": 771,
+    "attenteAppS": 1.4,
+    "tempsEstimeS": 208,
+    "tempsMurS": 4,
+    "abouti": true,
+    "notes": [
+      "Carte : {\"sujets\":15,\"titres\":[\"Introduction\",\"Harness\",\"Fenêtre\",\"Conversation\",\"Git & fichiers\",\"Éditeur\",\"Kanban\",\"a-distance\",\"Docs\",\"Overseer\",\"plugins\",\"Projets\",\"serveur-equipe\",\"store\",\"Voix\"],\"ecransCarte\":2.3,\"ecransArbre\":3.9,\"pagesArbre\":67}"
+    ]
+  },
+  {
+    "parcours": "B",
+    "id": "T10",
+    "tache": "Lire l’état du partage des docs",
+    "clics": 1,
+    "frappes": 0,
+    "raccourcis": 0,
+    "defilements": 0,
+    "motsLus": 4,
+    "attenteAppS": 0,
+    "tempsEstimeS": 4,
+    "tempsMurS": 0.4,
+    "abouti": true,
+    "notes": []
+  },
+  {
+    "parcours": "B",
+    "id": "T2",
+    "tache": "Trouver une info (durée d’une session de l’API distante)",
+    "clics": 2,
+    "frappes": 0,
+    "raccourcis": 0,
+    "defilements": 9,
+    "motsLus": 29,
+    "attenteAppS": 0,
+    "tempsEstimeS": 26,
+    "tempsMurS": 3.1,
+    "abouti": true,
+    "notes": [
+      "Champs de recherche dans la spécification : 0.",
+      "Écrans défilés jusqu’à la phrase : 9.",
+      "La page fait 7316 mots."
+    ]
+  },
+  {
+    "parcours": "B",
+    "id": "T2b",
+    "tache": "Chercher par « Demander à la spec »",
+    "clics": 1,
+    "frappes": 0,
+    "raccourcis": 0,
+    "defilements": 0,
+    "motsLus": 126,
+    "attenteAppS": 0,
+    "tempsEstimeS": 36,
+    "tempsMurS": 0.4,
+    "abouti": true,
+    "notes": [
+      "Une question à la spec lance un agent (des tokens, un harness, un modèle) : il n’y a pas de champ de recherche."
+    ]
+  },
+  {
+    "parcours": "B",
+    "id": "T3",
+    "tache": "Retrouver la décision qui a retiré les vecteurs de l’index du code (n° 5)",
+    "clics": 2,
+    "frappes": 0,
+    "raccourcis": 0,
+    "defilements": 75,
+    "motsLus": 185,
+    "attenteAppS": 0,
+    "tempsEstimeS": 166,
+    "tempsMurS": 1.6,
+    "abouti": true,
+    "notes": [
+      "Registre affiché en 174 ms.",
+      "Registre : {\"lignes\":474,\"ecrans\":68.3,\"champs\":0}",
+      "Écrans défilés jusqu’à la n° 5 : 75."
+    ]
+  },
+  {
+    "parcours": "B",
+    "id": "T3b",
+    "tache": "Chercher les décisions qui parlent de la voiture",
+    "clics": 1,
+    "frappes": 0,
+    "raccourcis": 0,
+    "defilements": 0,
+    "motsLus": 0,
+    "attenteAppS": 0,
+    "tempsEstimeS": 3,
+    "tempsMurS": 0.4,
+    "abouti": false,
+    "notes": [
+      "Champs de recherche : 0. Le seul filtre est l’état. Décisions dont le titre parle de la voiture : 3, à trouver à l’œil parmi 474."
+    ]
+  },
+  {
+    "parcours": "B",
+    "id": "T8",
+    "tache": "Voir ce que le ticket ESC-733 a changé dans la spec",
+    "clics": 2,
+    "frappes": 0,
+    "raccourcis": 0,
+    "defilements": 2,
+    "motsLus": 337,
+    "attenteAppS": 0,
+    "tempsEstimeS": 96,
+    "tempsMurS": 1.2,
+    "abouti": true,
+    "notes": [
+      "Décision d’ESC-733 dans le registre : 0 écrans de défilement."
+    ]
+  },
+  {
+    "parcours": "B",
+    "id": "T9",
+    "tache": "Chercher dans les documents",
+    "clics": 1,
+    "frappes": 0,
+    "raccourcis": 0,
+    "defilements": 0,
+    "motsLus": 40,
+    "attenteAppS": 0,
+    "tempsEstimeS": 13,
+    "tempsMurS": 1.4,
+    "abouti": true,
+    "notes": [
+      "Pas de champ de recherche tant qu’il n’y a aucun document."
+    ]
+  }
+]
