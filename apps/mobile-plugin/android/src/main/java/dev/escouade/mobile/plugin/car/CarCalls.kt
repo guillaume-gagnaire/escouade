@@ -24,9 +24,12 @@ interface CallAudio {
     fun close()
 }
 
-/** The call's notification: `CallStyle`, the agent's name alone (`docs/CAR.md` C3). */
+/**
+ * The call's notification: `CallStyle`, the agent's name alone (`docs/CAR.md` C3), and its face (ESC-836), the icon
+ * Android Auto shows during the call (CF-2: « A call name and icon »).
+ */
 interface CallNotifier {
-    fun show(name: String)
+    fun show(contact: Contact)
     fun cancel()
 }
 
@@ -87,7 +90,7 @@ class CarCalls(
                     onSetInactive = { live.sound?.hold() },
                 ) {
                     live.control = this
-                    notifier.show(contact.name)
+                    notifier.show(contact)
                     if (!setActive()) {
                         disconnect(local = true)
                         return@addOutgoing

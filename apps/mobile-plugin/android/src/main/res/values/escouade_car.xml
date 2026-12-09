@@ -8,6 +8,13 @@
     <string name="escouade_car_working">working</string>
     <string name="escouade_car_ready">ready</string>
     <string name="escouade_car_detail">%1$s · %2$s</string>
+    <!-- ESC-836, direction B of design/car-2-4: the squad leads, the sections. -->
+    <string name="escouade_car_chef">Lead · %1$s</string>
+    <string name="escouade_car_chef_role">Squad lead</string>
+    <string name="escouade_car_head">First</string>
+    <string name="escouade_car_section_waiting">Waiting for you · %1$d</string>
+    <string name="escouade_car_section_working">Working · %1$d</string>
+    <string name="escouade_car_section_ready">Ready · %1$d</string>
     <plurals name="escouade_car_agents">
         <item quantity="one">%d agent</item>
         <item quantity="other">%d agents</item>

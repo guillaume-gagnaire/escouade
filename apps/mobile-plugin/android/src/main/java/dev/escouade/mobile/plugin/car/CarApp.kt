@@ -17,11 +17,26 @@ import androidx.car.app.Session
 import androidx.car.app.connection.CarConnection
 import androidx.car.app.constraints.ConstraintManager
 import androidx.car.app.versioning.CarAppApiLevels
+import android.text.SpannableString
+import android.text.Spanned
 import androidx.car.app.model.Action
+import androidx.car.app.model.Badge
+import androidx.car.app.model.CarColor
+import androidx.car.app.model.CarIcon
+import androidx.car.app.model.CarText
+import androidx.car.app.model.ForegroundCarColorSpan
+import androidx.car.app.model.GridItem
+import androidx.car.app.model.GridSection
+import androidx.car.app.model.Header
 import androidx.car.app.model.ItemList
 import androidx.car.app.model.ListTemplate
 import androidx.car.app.model.Row
+import androidx.car.app.model.RowSection
+import androidx.car.app.model.SectionedItemList
+import androidx.car.app.model.SectionedItemTemplate
 import androidx.car.app.model.Template
+import androidx.core.graphics.drawable.IconCompat
+import uniffi.escouade_mobile.CarAgentState
 import androidx.car.app.validation.HostValidator
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
@@ -163,14 +178,19 @@ private val background = Executors.newSingleThreadExecutor { Thread(it, "escouad
 
 /** The words of the list, from the app's resources (French and English, as CarPlay's). */
 class ResourceWords(private val context: Context) : ContactWords {
-    private fun with(project: String?, state: Int): String {
-        val s = context.getString(state)
-        return if (project.isNullOrBlank()) s else context.getString(R.string.escouade_car_detail, project, s)
-    }
+    override fun state(state: CarAgentState) = context.getString(
+        when (state) {
+            CarAgentState.WAITING -> R.string.escouade_car_waiting
+            CarAgentState.WORKING -> R.string.escouade_car_working
+            CarAgentState.READY -> R.string.escouade_car_ready
+        },
+    )
 
-    override fun waiting(project: String?) = with(project, R.string.escouade_car_waiting)
-    override fun working(project: String?) = with(project, R.string.escouade_car_working)
-    override fun ready(project: String?) = with(project, R.string.escouade_car_ready)
+    override fun join(parts: List<String>): String =
+        parts.reduceOrNull { a, b -> context.getString(R.string.escouade_car_detail, a, b) } ?: ""
+
+    override fun chef(project: String) = context.getString(R.string.escouade_car_chef, project)
+    override val chefRole: String get() = context.getString(R.string.escouade_car_chef_role)
     override fun agents(count: Int) = context.resources.getQuantityString(R.plurals.escouade_car_agents, count, count)
     override val trialName: String get() = trialWord("escouade_car_trial")
     override val trialDetail: String get() = trialWord("escouade_car_trial_detail")
@@ -181,6 +201,7 @@ class ResourceWords(private val context: Context) : ContactWords {
         return if (id != 0) context.getString(id) else name
     }
 }
+
 
 /** What the car's list shows: its lines, and whether a space has its car mode on at all. */
 class CarList(val contacts: List<Contact>, val spaces: Int)
@@ -203,18 +224,30 @@ fun spacesSource(
     CarList(CarContacts.build(lists, ResourceWords(context), trial), open.size)
 }
 
+
 /**
- * The list of the agents that run, as contacts (§ 5.1): a name, a project, a state; touching a line calls it. Read
- * again when the screen starts, then every 10 seconds while it shows (as under CarPlay).
+ * The list of the agents, as contacts (§ 5.1), in direction B of `design/car-2-4` (ESC-836): the Overseer and the squad
+ * leads in large round faces at the top, then those that wait for you, those that work and those at rest, in sections
+ * of rows with their faces; touching one calls it. A car under level 8 of the Car App Library shows direction A instead:
+ * the same sections in a list, the favourites first. Read again when the screen starts, then every 10 seconds while it
+ * shows (as under CarPlay).
  */
 class AgentsScreen(
     carContext: CarContext,
     private val source: () -> CarList,
+    /** The car's level (`CarContext.carAppApiLevel`); a test sets its own. */
+    private val level: () -> Int = { carContext.carAppApiLevel },
     private val call: (Contact) -> Unit,
 ) : Screen(carContext) {
+    constructor(carContext: CarContext, source: () -> CarList, call: (Contact) -> Unit) :
+        this(carContext, source, { carContext.carAppApiLevel }, call)
+
     private var list: CarList? = null
     private val main = Handler(Looper.getMainLooper())
     private val again = Runnable { refresh() }
+
+    /** The faces drawn, by what they show: the list is read again every 10 seconds, the faces rarely change. */
+    private val faces = HashMap<Pair<Face, Int>, CarIcon>()
 
     init {
         lifecycle.addObserver(object : DefaultLifecycleObserver {
@@ -248,22 +281,96 @@ class AgentsScreen(
 
     override fun onGetTemplate(): Template {
         val read = list ?: return template().setLoading(true).build()
-        val items = ItemList.Builder()
         if (read.contacts.isEmpty()) {
             val empty = if (read.spaces == 0) R.string.escouade_car_no_space else R.string.escouade_car_empty
-            items.setNoItemsMessage(carContext.getString(empty))
+            return template().setSingleList(ItemList.Builder().setNoItemsMessage(carContext.getString(empty)).build()).build()
         }
-        shown(read.contacts, limit()).forEach { contact ->
-            val row = Row.Builder().setTitle(contact.name).addText(contact.detail)
-            if (contact.callable) row.setOnClickListener { call(contact) }
-            items.addItem(row.build())
+        val lines = shown(read.contacts, limit())
+        val groups = groups(lines)
+        return if (level() >= CarAppApiLevels.LEVEL_8) favourites(groups) else sections(groups)
+    }
+
+    /** Direction B: a grid of the favourites, then a section of rows for each state (level 8). */
+    private fun favourites(groups: Groups): Template {
+        val b = SectionedItemTemplate.Builder()
+            .setHeader(
+                Header.Builder()
+                    .setTitle(carContext.getString(R.string.escouade_car_title))
+                    .setStartHeaderAction(Action.APP_ICON)
+                    .build(),
+            )
+        if (groups.head.isNotEmpty()) {
+            b.addSection(
+                GridSection.Builder()
+                    .setItems(groups.head.map(::gridItem))
+                    .setItemSize(GridSection.ITEM_SIZE_LARGE)
+                    .setItemImageShape(GridSection.ITEM_IMAGE_SHAPE_CIRCLE)
+                    .build(),
+            )
         }
-        return template().setSingleList(items.build()).build()
+        groups.titled(carContext).forEach { (title, rows) ->
+            val s = RowSection.Builder().setItems(rows.map(::row))
+            if (title != null) s.setTitle(title)
+            b.addSection(s.build())
+        }
+        return b.build()
+    }
+
+    /** Direction A, for a car under level 8: the same sections in a list, the favourites first as rows. */
+    private fun sections(groups: Groups): Template {
+        val t = template()
+        val all = buildList {
+            if (groups.head.isNotEmpty()) add(carContext.getString(R.string.escouade_car_head) to groups.head)
+            addAll(groups.titled(carContext))
+        }
+        // A list without a title (the spaces' counts, the trial) joins the section before it: a section needs one.
+        val merged = mutableListOf<Pair<String, List<Contact>>>()
+        all.forEach { (title, rows) ->
+            if (title == null && merged.isNotEmpty()) {
+                val (t0, r0) = merged.removeAt(merged.size - 1)
+                merged += t0 to (r0 + rows)
+            } else {
+                merged += (title ?: carContext.getString(R.string.escouade_car_title)) to rows
+            }
+        }
+        merged.forEach { (title, rows) ->
+            val items = ItemList.Builder()
+            rows.forEach { items.addItem(row(it)) }
+            t.addSectionedList(SectionedItemList.create(items.build(), title))
+        }
+        return t.build()
+    }
+
+    private fun icon(face: Face, size: Int, badge: Boolean): CarIcon = faces.getOrPut(face to (if (badge) size else -size)) {
+        CarIcon.Builder(IconCompat.createWithBitmap(CarFaces.draw(face, size, badge))).build()
+    }
+
+    /** A row: its face with the state's dot, its name (and shorter ones), its text with the state's word in colour. */
+    private fun row(contact: Contact): Row {
+        val title = CarText.Builder(contact.name).apply { contact.shorter.forEach { addVariant(it) } }.build()
+        val row = Row.Builder().setTitle(title).addText(text(contact))
+        contact.face?.let { row.setImage(icon(it, ROW_PX, badge = true), Row.IMAGE_TYPE_LARGE) }
+        if (contact.callable) row.setOnClickListener { call(contact) }
+        return row.build()
+    }
+
+    /** A favourite: its large round face, the host's dot for its state (`Badge`), its name and its state. */
+    private fun gridItem(contact: Contact): GridItem {
+        val face = contact.face!!
+        val item = GridItem.Builder().setTitle(contact.gridName).setText(contact.stateWord ?: contact.detail)
+        val dot = badgeColor(contact.state)
+        if (dot != null) {
+            item.setImage(icon(face, GRID_PX, badge = false), Badge.Builder().setHasDot(true).setBackgroundColor(dot).build())
+        } else {
+            item.setImage(icon(face, GRID_PX, badge = false))
+        }
+        if (contact.callable) item.setOnClickListener { call(contact) }
+        return item.build()
     }
 
     /** How many lines this car's list holds: 12 at most, fewer if the car says so (`ConstraintManager`, level 2). */
     private fun limit(): Int = try {
-        if (carContext.carAppApiLevel >= CarAppApiLevels.LEVEL_2) {
+        if (level() >= CarAppApiLevels.LEVEL_2) {
             carContext.getCarService(ConstraintManager::class.java)
                 .getContentLimit(ConstraintManager.CONTENT_LIMIT_TYPE_LIST)
                 .coerceIn(1, CarContacts.MAX)
@@ -274,13 +381,64 @@ class AgentsScreen(
         CarContacts.MAX
     }
 
+    /** The lines of the list by section: the favourites, those that wait, work, rest, and the rest (counts, trial). */
+    class Groups(
+        val head: List<Contact>,
+        val waiting: List<Contact>,
+        val working: List<Contact>,
+        val ready: List<Contact>,
+        val others: List<Contact>,
+    ) {
+        /** The sections of rows, their titles with their counts (« T'attendent · 2 »); the others without a title. */
+        fun titled(context: Context): List<Pair<String?, List<Contact>>> = listOfNotNull(
+            waiting.takeIf { it.isNotEmpty() }?.let { context.getString(R.string.escouade_car_section_waiting, it.size) to it },
+            working.takeIf { it.isNotEmpty() }?.let { context.getString(R.string.escouade_car_section_working, it.size) to it },
+            ready.takeIf { it.isNotEmpty() }?.let { context.getString(R.string.escouade_car_section_ready, it.size) to it },
+            others.takeIf { it.isNotEmpty() }?.let { null to it },
+        )
+    }
+
     companion object {
+        /** The faces' size in pixels: a large row image, a large grid item (the host scales them down to its own). */
+        const val ROW_PX = 144
+        const val GRID_PX = 256
+
         /** The first `limit` lines, the most useful first (the list's order); the trial line kept last. */
         fun shown(contacts: List<Contact>, limit: Int): List<Contact> {
             if (contacts.size <= limit) return contacts
             val trial = contacts.lastOrNull()?.takeIf { it.trial }
             val room = if (trial != null) limit - 1 else limit
             return contacts.filterNot { it.trial }.take(room.coerceAtLeast(0)) + listOfNotNull(trial)
+        }
+
+        fun groups(lines: List<Contact>): Groups {
+            val (head, rest) = lines.partition { it.favourite }
+            val people = rest.filter { it.face != null }
+            return Groups(
+                head = head,
+                waiting = people.filter { it.state == CarAgentState.WAITING },
+                working = people.filter { it.state == CarAgentState.WORKING },
+                ready = people.filter { it.state == CarAgentState.READY },
+                others = rest.filter { it.face == null },
+            )
+        }
+
+        /** The host's standard colours for a state (a colour of the app's own is not allowed in a row's text). */
+        fun badgeColor(state: CarAgentState?): CarColor? = when (state) {
+            CarAgentState.WAITING -> CarColor.YELLOW
+            CarAgentState.WORKING -> CarColor.GREEN
+            else -> null
+        }
+
+        /** A line's text, the word of its state in its standard colour (`ForegroundCarColorSpan`, allowed in a row's text). */
+        fun text(contact: Contact): CharSequence {
+            val word = contact.stateWord ?: return contact.detail
+            val color = badgeColor(contact.state) ?: return contact.detail
+            val at = contact.detail.lastIndexOf(word)
+            if (at < 0) return contact.detail
+            return SpannableString(contact.detail).apply {
+                setSpan(ForegroundCarColorSpan.create(color), at, at + word.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
         }
     }
 }

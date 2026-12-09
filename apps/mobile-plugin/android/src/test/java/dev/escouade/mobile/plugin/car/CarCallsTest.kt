@@ -92,9 +92,9 @@ class CarCallsTest {
 
     private inner class FakeNotifier : CallNotifier {
         val shown = mutableListOf<String>()
-        override fun show(name: String) {
-            log += "notify:$name"
-            shown += name
+        override fun show(contact: Contact) {
+            log += "notify:${contact.name}"
+            shown += contact.name
         }
 
         override fun cancel() {

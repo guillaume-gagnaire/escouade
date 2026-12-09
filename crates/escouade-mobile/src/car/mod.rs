@@ -170,6 +170,13 @@ pub struct CarAgent {
     pub count: Option<u32>,
     /// The squad lead of its project: listed right after the Overseer, at rest too.
     pub chef: bool,
+    /// Its face in the car (ESC-836): its project's colour as the app keeps it (`oklch(…)` or `#rrggbb`) and its
+    /// tile's letters; none for the Overseer and a space.
+    pub color: Option<String>,
+    pub letters: Option<String>,
+    /// The key and the title of its ticket: its name in the car, in place of its worktree's.
+    pub ticket: Option<String>,
+    pub title: Option<String>,
 }
 
 /// How long a call and a voice flow wait (the defaults; the tests take shorter ones).
@@ -372,6 +379,11 @@ pub(crate) fn parse_agents(value: &Value) -> Vec<CarAgent> {
                     .and_then(Value::as_u64)
                     .and_then(|n| u32::try_from(n).ok()),
                 chef: kind == CarAgentKind::Agent && flag("chef"),
+                color: text("color").filter(|_| kind == CarAgentKind::Agent),
+                letters: text("letters").filter(|_| kind == CarAgentKind::Agent),
+                ticket: text("ticket").filter(|t| kind == CarAgentKind::Agent && !t.is_empty()),
+                title: text("title")
+                    .filter(|t| kind == CarAgentKind::Agent && !t.trim().is_empty()),
             })
         })
         .take(MAX_AGENTS)
@@ -430,6 +442,10 @@ mod tests {
                 state: CarAgentState::Waiting,
                 count: None,
                 chef: false,
+                color: None,
+                letters: None,
+                ticket: None,
+                title: None,
             }
         );
         assert_eq!(lines[2].state, CarAgentState::Working);
@@ -456,6 +472,32 @@ mod tests {
         assert!(!core[0].chef);
         assert_eq!((core[1].kind, core[1].chef), (CarAgentKind::Agent, true));
         assert_eq!((core[2].state, core[2].chef), (CarAgentState::Ready, false));
+        // A computer from before ESC-836 says no face: nothing made up, the phone falls back on the name.
+        assert!(core[1..].iter().all(|a| a.color.is_none()
+            && a.letters.is_none()
+            && a.ticket.is_none()
+            && a.title.is_none()));
+        // A line's face (ESC-836): the colour, the letters, the ticket and its title; the Overseer has none.
+        let faces = parse_agents(&json!({ "agents": [
+            { "id": "ov", "name": "Overseer", "overseer": true, "color": "#35c1bd", "ticket": "X-1" },
+            { "id": "a6", "name": "esc-835-app-mobile", "project": "Escouade", "state": "waiting",
+              "color": "oklch(0.72 0.12 200)", "letters": "E", "ticket": "ESC-835", "title": "Menu de l'app mobile" },
+            { "id": "a7", "name": "sans-ticket", "project": "Escouade", "ticket": "", "title": "  " },
+        ]}));
+        assert_eq!(
+            (faces[0].color.as_deref(), faces[0].ticket.as_deref()),
+            (None, None)
+        );
+        assert_eq!(faces[1].color.as_deref(), Some("oklch(0.72 0.12 200)"));
+        assert_eq!(faces[1].letters.as_deref(), Some("E"));
+        assert_eq!(
+            (faces[1].ticket.as_deref(), faces[1].title.as_deref()),
+            (Some("ESC-835"), Some("Menu de l'app mobile"))
+        );
+        assert_eq!(
+            (faces[2].ticket.as_deref(), faces[2].title.as_deref()),
+            (None, None)
+        );
     }
 
     #[test]

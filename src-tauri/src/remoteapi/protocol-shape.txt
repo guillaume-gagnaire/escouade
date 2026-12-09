@@ -4,6 +4,7 @@
 # ESCOUADE_PROTOCOL_SHAPE="additive:<la note>" (un changement qui ajoute seulement).
 protocol 1
 additive ESC-733 : car_agents dit chef (booléen ajouté, absent = false) et liste les agents au repos à l'état ready, valeur déjà servie pour l'Overseer ; un téléphone d'avant lit chef absent et ready comme working
+additive ESC-836 : car_agents dit pour chaque agent color et letters (la tuile de son projet), ticket et title (son ticket le plus récent), chaînes optionnelles absentes quand vides et jamais pour l'Overseer ; un téléphone d'avant les ignore, un téléphone d'après lit leur absence comme un agent sans visage particulier (nom, initiales, couleur par défaut)
 command account_add_machine computer served e79224ec433547ee
 command account_create computer served b7dd6b68b1d1d571
 command account_key computer served beadf2a621e906e8
@@ -97,7 +98,7 @@ command browser_drive_revisit computer not-served-yet
 command browser_drive_state computer desk
 command cancel_restore computer served 241de1029e68b1a9
 command cancel_resume computer served 630b6c048d651ba5
-command car_agents phone served 7d7b7dcffa4f4299
+command car_agents phone served 862e9a989520d4a7
 command car_voice_close phone served a91ba83ef7c6a275
 command car_voice_get computer served e6a9364977f5a451
 command car_voice_interrupt phone served a91ba83ef7c6a275

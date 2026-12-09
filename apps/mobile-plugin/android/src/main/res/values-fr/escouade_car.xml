@@ -7,6 +7,12 @@
     <string name="escouade_car_working">travaille</string>
     <string name="escouade_car_ready">prêt</string>
     <string name="escouade_car_detail">%1$s · %2$s</string>
+    <string name="escouade_car_chef">Chef · %1$s</string>
+    <string name="escouade_car_chef_role">Chef d’escouade</string>
+    <string name="escouade_car_head">En tête</string>
+    <string name="escouade_car_section_waiting">T’attendent · %1$d</string>
+    <string name="escouade_car_section_working">Travaillent · %1$d</string>
+    <string name="escouade_car_section_ready">Prêts · %1$d</string>
     <plurals name="escouade_car_agents">
         <item quantity="one">%d agent</item>
         <item quantity="many">%d agents</item>

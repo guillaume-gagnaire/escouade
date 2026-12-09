@@ -17,20 +17,43 @@ data class Contact(
     val space: String,
     /** What the call opens; null for a line that is not called. */
     val target: CarTarget?,
-    /** The agent's name, the only thing the call's notification says. */
+    /**
+     * Its name in the car (ESC-836): its ticket's title in place of its worktree's name, « Chef · Escouade » for a squad
+     * lead; the only thing the call's notification says.
+     */
     val name: String,
-    /** Its project and state, or the space's count. */
+    /** Its ticket, its project and its state (« ESC-835 · Escouade · t'attend »), or the space's count. */
     val detail: String,
     val trial: Boolean = false,
+    /** Its face (direction B of `design/car-2-4`); none for a space's count and the trial. */
+    val face: Face? = null,
+    /** Its state; none for a space's count and the trial. */
+    val state: CarAgentState? = null,
+    /** The word of its state in [detail], shown in its colour by Android Auto. */
+    val stateWord: String? = null,
+    /** Shorter names, the longest first, for a car whose line is narrow (Android Auto takes the longest that fits). */
+    val shorter: List<String> = emptyList(),
+    /** What a grid item says under the face: the Overseer, or a squad lead's project. */
+    val gridName: String = name,
 ) {
     val callable: Boolean get() = trial || target != null
+
+    /** The Overseer and the squad leads: the favourites, at the top in large round faces. */
+    val favourite: Boolean get() = face?.role == Role.OVERSEER || face?.role == Role.CHEF
 }
 
 /** The words of the list, from the app's resources. */
 interface ContactWords {
-    fun waiting(project: String?): String
-    fun working(project: String?): String
-    fun ready(project: String?): String
+    fun state(state: CarAgentState): String
+
+    /** Parts of a line's text, joined (« ESC-835 · Escouade · t'attend »). */
+    fun join(parts: List<String>): String
+
+    /** A squad lead's name: « Chef · Escouade ». */
+    fun chef(project: String): String
+
+    /** What a squad lead is, when its project is not known. */
+    val chefRole: String
     fun agents(count: Int): String
     val trialName: String
     val trialDetail: String
@@ -39,6 +62,9 @@ interface ContactWords {
 object CarContacts {
     /** A list holds 12 lines at most (§ 5.1; the car may hold fewer). */
     const val MAX = 12
+
+    /** The most characters of a shorter name, cut at a word (« Revoir le menu et la barre… »). */
+    const val SHORT = 24
 
     private fun rank(a: CarAgent): Int = when {
         a.kind == CarAgentKind.OVERSEER -> 0
@@ -49,10 +75,61 @@ object CarContacts {
         else -> 4
     }
 
-    private fun state(a: CarAgent, words: ContactWords): String = when (a.state) {
-        CarAgentState.WAITING -> words.waiting(a.project)
-        CarAgentState.WORKING -> words.working(a.project)
-        CarAgentState.READY -> words.ready(a.project)
+    /** `text` cut at a word to `max` characters at most, an ellipsis after; itself when it fits. */
+    fun shorten(text: String, max: Int = SHORT): String {
+        val t = text.trim()
+        if (t.length <= max) return t
+        val cut = t.take(max - 1)
+        val word = cut.lastIndexOf(' ').takeIf { it >= max / 2 } ?: cut.length
+        return cut.take(word).trimEnd(' ', ',', ';', ':', '·', '-') + "…"
+    }
+
+    private fun line(space: String, a: CarAgent, words: ContactWords): Contact {
+        val state = words.state(a.state)
+        val color = Oklch.parse(a.color)
+        return when {
+            a.kind == CarAgentKind.OVERSEER -> Contact(
+                key = "$space/overseer",
+                space = space,
+                target = CarTarget.Overseer,
+                name = a.name,
+                detail = state,
+                face = Face(Role.OVERSEER, a.state, Oklch.DEFAULT, ""),
+                state = a.state,
+                stateWord = state,
+            )
+            a.chef -> {
+                val project = a.project?.takeIf { it.isNotBlank() }
+                Contact(
+                    key = "$space/${a.id}",
+                    space = space,
+                    target = CarTarget.Agent(a.id),
+                    name = project?.let(words::chef) ?: a.name,
+                    detail = words.join(listOf(words.chefRole, state)),
+                    face = Face(Role.CHEF, a.state, color, a.letters?.takeIf { it.isNotBlank() } ?: CarFaces.initials(project ?: a.name)),
+                    state = a.state,
+                    stateWord = state,
+                    shorter = listOfNotNull(project),
+                    gridName = project ?: a.name,
+                )
+            }
+            else -> {
+                val title = a.title?.trim()?.takeIf { it.isNotEmpty() }
+                val name = title ?: a.name
+                Contact(
+                    key = "$space/${a.id}",
+                    space = space,
+                    target = CarTarget.Agent(a.id),
+                    name = name,
+                    detail = words.join(listOfNotNull(a.ticket, a.project?.takeIf { it.isNotBlank() }, state)),
+                    face = Face(Role.AGENT, a.state, color, CarFaces.agentLabel(a.ticket, a.name)),
+                    state = a.state,
+                    stateWord = state,
+                    shorter = listOfNotNull(shorten(name).takeIf { it != name }, a.ticket).distinct(),
+                    gridName = shorten(name),
+                )
+            }
+        }
     }
 
     /**
@@ -65,28 +142,16 @@ object CarContacts {
             .flatMap { (space, agents) -> agents.map { space to it } }
             .sortedBy { (_, a) -> rank(a) } // stable: the core's order within a group
             .map { (space, a) ->
-                when (a.kind) {
-                    CarAgentKind.SPACE -> Contact(
+                if (a.kind == CarAgentKind.SPACE) {
+                    Contact(
                         key = "$space/space",
                         space = space,
                         target = null,
                         name = a.name,
                         detail = words.agents((a.count ?: 0u).toInt()),
                     )
-                    CarAgentKind.OVERSEER -> Contact(
-                        key = "$space/overseer",
-                        space = space,
-                        target = CarTarget.Overseer,
-                        name = a.name,
-                        detail = state(a, words),
-                    )
-                    CarAgentKind.AGENT -> Contact(
-                        key = "$space/${a.id}",
-                        space = space,
-                        target = CarTarget.Agent(a.id),
-                        name = a.name,
-                        detail = state(a, words),
-                    )
+                } else {
+                    line(space, a, words)
                 }
             }
         val room = if (trial) MAX - 1 else MAX

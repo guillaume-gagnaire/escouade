@@ -475,13 +475,34 @@ async fn the_car_list_puts_the_overseer_first_then_who_waits_then_who_works_then
     // A line has an id, a name, a project, a state: never a message's text.
     let v = serde_json::to_value(&l).unwrap();
     let keys: Vec<&String> = v["agents"][0].as_object().unwrap().keys().collect();
-    assert_eq!(keys, ["chef", "id", "name", "overseer", "project", "state"]);
+    assert_eq!(
+        keys,
+        ["chef", "color", "id", "letters", "name", "overseer", "project", "state"]
+    );
     assert_eq!(v["agents"][0]["state"], json!("waiting"));
+    // Its face (ESC-836): its project's colour and its tile's letters; the key and the title of its ticket.
+    assert_eq!(l.agents[0].color.as_deref(), Some(p.color.as_str()));
+    assert!(l.agents[0].ticket.is_none() && l.agents[0].title.is_none());
+    let a_tester = l.agents.iter().find(|a| a.name == "a-tester").unwrap();
+    assert_eq!(
+        (a_tester.ticket.as_deref(), a_tester.title.as_deref()),
+        (Some("ESC-9"), Some("Fini"))
+    );
+    let v = serde_json::to_value(a_tester).unwrap();
+    assert_eq!(
+        (v["ticket"].clone(), v["title"].clone()),
+        (json!("ESC-9"), json!("Fini"))
+    );
     // The Overseer on: first.
     let o = overseer(&h);
     let l = h.core.car_agents().unwrap();
     assert_eq!(l.agents[0].id, o);
     assert!(l.agents[0].overseer && l.agents[0].project.is_none());
+    assert!(
+        l.agents[0].color.is_none()
+            && l.agents[0].letters.is_none()
+            && l.agents[0].ticket.is_none()
+    );
     assert_eq!(l.agents[0].state, CarState::Ready);
     assert_eq!(l.agents.len(), 9);
     // 12 lines at most.
@@ -550,6 +571,11 @@ async fn the_car_list_puts_the_squad_leads_right_after_the_overseer() {
         ]
     );
     assert!(l.agents[0].chef && l.agents[1].chef && !l.agents[2].chef);
+    // A squad lead's face: its project's tile (« Lettres de la tuile », else the initials of its name).
+    assert_eq!(
+        l.agents[1].letters.as_deref(),
+        Some(crate::browserdrive::initials(&p.name).as_str())
+    );
     assert_eq!(l.agents[1].state, CarState::Ready);
     assert_eq!(l.agents[0].state, CarState::Working);
     assert_eq!(l.agents[4].state, CarState::Ready);

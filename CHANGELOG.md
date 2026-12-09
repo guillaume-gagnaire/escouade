@@ -6,6 +6,8 @@ Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. 
 
 ## [Non publié]
 
+- Sous Android Auto, la liste a l'allure d'Escouade : l'Overseer et les chefs d'escouade en grands ronds en tête, puis chaque agent avec le titre de son ticket, le numéro du ticket à la couleur de son projet et une pastille ambre s'il t'attend, verte s'il travaille. Ce visage est aussi celui de l'appel.
+
 ## [2.3.0-beta.14] — 2026-12-08
 
 - App mobile : les réglages du téléphone ont leur onglet, « Réglages » : tes espaces et leur état, le mode voiture de chacun, l'appairage d'un autre poste et la version. Le « + » ne sert plus qu'à créer.

@@ -6,6 +6,8 @@ To write an entry: one or two short sentences, for a human reader. What they can
 
 ## [Unreleased]
 
+- Under Android Auto, the list looks like Escouade: the Overseer and the squad leads in large circles on top, then each agent with its ticket's title, the ticket's number in its project's colour, and an amber dot when it waits for you, a green one when it works. That face is the call's too.
+
 ## [2.3.0-beta.14] — 2026-12-08
 
 - Mobile app: the phone's settings have their own tab, “Settings”: your spaces and their state, each one's Car mode, pairing another computer, and the version. The “+” is now only for creating.

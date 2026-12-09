@@ -1,0 +1,337 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8" />
+<title>Escouade en voiture : maquettes (ESC-836)</title>
+<!--
+  Maquettes du mode voiture (ESC-836) : Android Auto (catégorie de l'appel) et CarPlay (conversation à la voix).
+  Adresse : ?d=now|a|b|c & s=aa-list|aa-call|cp-list|cp-call & t=night|day (Android Auto) ou dark|light (CarPlay).
+  Ce qui est dessiné en gris neutre est l'hôte (Android Auto, CarPlay) : on ne le choisit pas. Ce qui est en couleur
+  (avatars, image de l'appel, couleurs du texte d'état, sections, libellés, noms) est à nous. Voir README.md.
+  Données fictives.
+-->
+<style>
+  @font-face { font-family: Inter; src: url('../../node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2') format('woff2'); font-weight: 100 900; }
+  @font-face { font-family: Mono; src: url('../../node_modules/@fontsource/jetbrains-mono/files/jetbrains-mono-latin-600-normal.woff2') format('woff2'); font-weight: 600; }
+  @font-face { font-family: Mono; src: url('../../node_modules/@fontsource/jetbrains-mono/files/jetbrains-mono-latin-700-normal.woff2') format('woff2'); font-weight: 700; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 1280px; height: 600px; overflow: hidden; background: #000; }
+  body { font-family: Inter, system-ui, sans-serif; font-feature-settings: 'cv11', 'ss03'; -webkit-font-smoothing: antialiased; }
+  .screen { position: absolute; inset: 0; display: flex; }
+  svg { display: block; }
+
+  /* ── Android Auto (l'hôte) ───────────────────────────────────────────── */
+  .aa { --bg: #000; --rail: #121212; --card: #1e1f21; --card-2: #2a2b2e; --line: #34353a; --tx: rgba(255,255,255,.96); --tx2: rgba(255,255,255,.72); --tx3: rgba(255,255,255,.56); --yellow: #fdd663; --green: #81c995; --red: #ee675c; --accent: #8ab4f8; background: var(--bg); color: var(--tx); }
+  .aa.day { --rail: #1a1a1a; --card: #26272a; --card-2: #323337; --line: #3c3d42; --tx: rgba(255,255,255,.88); --tx2: rgba(255,255,255,.72); --tx3: rgba(255,255,255,.56); }
+  .aa .rail { width: 96px; background: var(--rail); display: flex; flex-direction: column; align-items: center; padding: 22px 0; gap: 30px; }
+  .aa .rail .clock { font-size: 22px; font-weight: 500; color: var(--tx); letter-spacing: -.01em; }
+  .aa .rail .ri { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; }
+  .aa .rail .ri.on { background: var(--card-2); }
+  .aa .rail .sp { flex: 1; }
+  .aa .main { flex: 1; display: flex; flex-direction: column; padding: 18px 28px 0 28px; min-width: 0; }
+  .aa .hdr { display: flex; align-items: center; gap: 16px; height: 64px; flex: none; }
+  .aa .hdr .t { font-size: 28px; font-weight: 500; letter-spacing: -.01em; }
+  .aa .body { flex: 1; overflow: hidden; display: flex; flex-direction: column; gap: 10px; padding-bottom: 18px; }
+  .aa .sh { font-size: 17px; font-weight: 500; color: var(--tx2); padding: 12px 6px 2px; }
+  .aa .list { background: var(--card); border-radius: 22px; overflow: hidden; flex: none; }
+  .aa .row { display: flex; align-items: center; gap: 22px; padding: 0 26px; height: 92px; }
+  .aa .row + .row { border-top: 1px solid var(--line); }
+  .aa .row.small { height: 84px; }
+  .aa .row .tx { min-width: 0; flex: 1; }
+  .aa .row .ti { font-size: 25px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; letter-spacing: -.005em; }
+  .aa .row .de { font-size: 20px; color: var(--tx2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 4px; }
+  .aa .row .chev { color: var(--tx3); }
+  .aa .y { color: var(--yellow); }
+  .aa .g { color: var(--green); }
+  .aa .grid { display: flex; flex-wrap: wrap; gap: 8px 6px; padding: 6px 0 4px; }
+  .aa .gi { width: 182px; display: flex; flex-direction: column; align-items: center; text-align: center; padding: 10px 6px; border-radius: 20px; position: relative; }
+  .aa .gi .gt { font-size: 21px; font-weight: 500; margin-top: 12px; max-width: 170px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .aa .gi .gd { font-size: 18px; color: var(--tx2); margin-top: 2px; max-width: 170px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .aa .badge { position: absolute; top: 12px; right: 30px; width: 26px; height: 26px; border-radius: 50%; border: 4px solid var(--bg); }
+  .aa .tabs { display: flex; gap: 8px; height: 64px; align-items: center; flex: none; }
+  .aa .tab { display: flex; align-items: center; gap: 10px; height: 50px; padding: 0 24px; border-radius: 25px; font-size: 21px; font-weight: 500; color: var(--tx2); }
+  .aa .tab.on { background: var(--card-2); color: var(--tx); }
+  .aa .tabs .apic { margin-right: 14px; }
+  /* l'écran d'appel d'Android Auto */
+  .aa .call { flex: 1; display: grid; grid-template-columns: 1fr 1fr; align-items: center; padding: 0 64px; }
+  .aa .call .who { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
+  .aa .call .nm { font-size: 40px; font-weight: 500; letter-spacing: -.015em; margin-top: 22px; max-width: 520px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .aa .call .st { font-size: 22px; color: var(--tx2); }
+  .aa .call .ctl { display: grid; grid-template-columns: repeat(2, 120px); gap: 22px; justify-content: end; }
+  .aa .call .b { width: 120px; height: 96px; border-radius: 28px; background: var(--card-2); display: grid; place-items: center; }
+  .aa .call .b.end { background: var(--red); grid-column: span 2; width: 262px; }
+
+  /* ── CarPlay (l'hôte) ────────────────────────────────────────────────── */
+  .cp { --bg: #000; --side: #1c1c1e; --cell: #1c1c1e; --sep: #38383a; --tx: #fff; --tx2: rgba(235,235,245,.62); --sh: rgba(235,235,245,.62); --tint: #0a84ff; --red: #ff453a; background: var(--bg); color: var(--tx); font-family: Inter, -apple-system, system-ui, sans-serif; }
+  .cp.light { --bg: #f2f2f7; --side: #e3e3e8; --cell: #fff; --sep: #d1d1d6; --tx: #000; --tx2: rgba(60,60,67,.62); --sh: rgba(60,60,67,.62); --tint: #007aff; --red: #ff3b30; }
+  .cp .side { width: 104px; background: var(--side); display: flex; flex-direction: column; align-items: center; padding: 20px 0; gap: 18px; }
+  .cp .side .clock { font-size: 21px; font-weight: 600; }
+  .cp .side .ap { width: 62px; height: 62px; border-radius: 15px; }
+  .cp .side .sp { flex: 1; }
+  .cp .main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+  .cp .nav { height: 72px; display: flex; align-items: center; justify-content: center; position: relative; flex: none; border-bottom: 1px solid var(--sep); }
+  .cp .nav .t { font-size: 24px; font-weight: 600; }
+  .cp .nav .back { position: absolute; left: 22px; display: flex; align-items: center; gap: 4px; color: var(--tint); font-size: 23px; }
+  .cp .body { flex: 1; overflow: hidden; padding: 6px 30px 0; }
+  .cp .sh { font-size: 19px; font-weight: 700; color: var(--tx); padding: 18px 4px 8px; display: flex; gap: 10px; align-items: baseline; }
+  .cp .sh small { font-weight: 500; font-size: 17px; color: var(--sh); }
+  .cp .cells { background: var(--cell); border-radius: 14px; overflow: hidden; }
+  .cp .cell { display: flex; align-items: center; gap: 18px; height: 78px; padding: 0 22px; }
+  .cp .cell + .cell { border-top: 1px solid var(--sep); }
+  .cp .cell .tx { flex: 1; min-width: 0; }
+  .cp .cell .ti { font-size: 23px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cp .cell .de { font-size: 18px; color: var(--tx2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
+  .cp .imgrow { background: var(--cell); border-radius: 14px; padding: 14px 18px 16px; }
+  .cp .imgrow .rt { font-size: 19px; font-weight: 600; margin: 0 4px 12px; }
+  .cp .imgrow .els { display: flex; gap: 22px; }
+  .cp .imgrow .el { width: 150px; display: flex; flex-direction: column; align-items: center; }
+  .cp .imgrow .el .et { font-size: 18px; font-weight: 500; margin-top: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 150px; display: flex; align-items: center; gap: 6px; }
+  .cp .gridt { display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px 10px; padding: 26px 20px 0; }
+  .cp .gb { display: flex; flex-direction: column; align-items: center; }
+  .cp .gb .gt { font-size: 19px; font-weight: 500; margin-top: 10px; max-width: 210px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cp .tabbar { height: 76px; border-top: 1px solid var(--sep); display: flex; justify-content: center; gap: 70px; align-items: center; flex: none; background: var(--side); }
+  .cp .tabbar .tb { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 15px; font-weight: 500; color: var(--tx2); position: relative; }
+  .cp .tabbar .tb.on { color: var(--tint); }
+  .cp .tabbar .tb .dot { position: absolute; top: -2px; right: -10px; width: 12px; height: 12px; border-radius: 50%; background: var(--red); }
+  /* la conversation : CPVoiceControlTemplate */
+  .cp .voice { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; position: relative; }
+  .cp .voice .vt { font-size: 30px; font-weight: 600; margin-top: 26px; }
+  .cp .voice .acts { display: flex; gap: 18px; margin-top: 34px; }
+  .cp .voice .act { height: 60px; padding: 0 34px; border-radius: 30px; background: var(--side); font-size: 21px; font-weight: 600; display: flex; align-items: center; gap: 10px; }
+  .cp .voice .act.end { background: var(--red); color: #fff; }
+  .cp .voice .bgimg { position: absolute; inset: 0; }
+  .cp .voice > *:not(.bgimg) { position: relative; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+const q = new URLSearchParams(location.search);
+const D = q.get('d') || 'a';          // now | a | b | c
+const S = q.get('s') || 'aa-list';    // aa-list | aa-call | cp-list | cp-call
+const T = q.get('t') || (S.startsWith('aa') ? 'night' : 'dark');
+const LIGHT = T === 'light';          // CarPlay en clair (Android Auto garde un fond noir le jour comme la nuit)
+
+// ── Les données (fictives) : trois projets, l'Overseer, les chefs, les agents ─────────────────────────────────
+const P = {
+  esc: { name: 'Escouade', hue: 190, key: 'E' },
+  dem: { name: 'Portail adhérents', short: 'Portail', hue: 255, key: 'P' },
+  ws:  { name: 'Boutique', hue: 340, key: 'B' },
+};
+// L'état : wait (t'attend), work (travaille), ready (prêt).
+const OVERSEER = { kind: 'overseer', name: 'Overseer', state: 'wait', detail: '3 projets' };
+const CHEFS = [
+  { kind: 'chef', p: 'esc', name: 'Chef · Escouade', short: 'Escouade', state: 'work' },
+  { kind: 'chef', p: 'dem', name: 'Chef · Portail adhérents', short: 'Portail', state: 'work' },
+  { kind: 'chef', p: 'ws', name: 'Chef · Boutique', short: 'Boutique', state: 'ready' },
+];
+const AGENTS = [
+  { kind: 'agent', p: 'esc', key: 'ESC-835', title: "Revoir le menu et la barre de l'app mobile", short: "Menu de l'app mobile", wt: 'esc-835-app-mobile-revoir-le-menu-et-la', state: 'wait' },
+  { kind: 'agent', p: 'ws', key: 'WS-12', title: 'Panier', short: 'Panier', wt: 'ws-12-panier', state: 'wait' },
+  { kind: 'agent', p: 'esc', key: 'ESC-836', title: "Voiture : un design à l'image d'Escouade", short: 'Design en voiture', wt: 'esc-836-voiture-un-design-a-l-image-d', state: 'work' },
+  { kind: 'agent', p: 'dem', key: 'DEM-41', title: 'Relances sur le portail', short: 'Relances', wt: 'dem-41-relances-sur-le-portail', state: 'work' },
+  { kind: 'agent', p: 'esc', key: 'ESC-251', title: 'Export des statistiques', short: 'Export', wt: 'esc-251-export-des-statistiques', state: 'work' },
+  { kind: 'agent', p: 'dem', key: 'DEM-38', title: 'Tarif famille', short: 'Tarif famille', wt: 'dem-38-tarif-famille', state: 'ready' },
+];
+const WAIT = AGENTS.filter(a => a.state === 'wait'), WORK = AGENTS.filter(a => a.state === 'work'), READY = AGENTS.filter(a => a.state === 'ready');
+const CALLEE = AGENTS[0];
+
+const STATE_WORD = { wait: "t'attend", work: 'travaille', ready: 'prêt' };
+
+// ── Les couleurs d'Escouade (DESIGN.md) ───────────────────────────────────────────────────────────────────────
+const TEAL = '#35c1bd', INK = '#08090a';
+const RUN = LIGHT ? 'oklch(0.55 0.15 155)' : 'oklch(0.79 0.15 155)';
+const WAITC = LIGHT ? 'oklch(0.68 0.15 75)' : 'oklch(0.84 0.14 82)';
+const pc = (p, l = LIGHT ? 0.62 : 0.74, c = 0.13) => `oklch(${l} ${c} ${P[p].hue})`;
+const disc = LIGHT ? '#ffffff' : '#17181c';
+const ring = (s) => s === 'wait' ? WAITC : s === 'work' ? RUN : null;
+
+// ── Les avatars : des bitmaps à nous (CarIcon / UIImage), dessinés ici en SVG ──────────────────────────────────
+// style : 'ring' (A : l'anneau d'état), 'badge' (B : la pastille), 'face' (C : le visage plein)
+function avatar(x, size, opts = {}) {
+  const style = opts.style || 'ring';
+  const s = size, c = s / 2, id = 'g' + Math.random().toString(36).slice(2, 8);
+  const st = opts.noState ? null : x.state;
+  let inner = '';
+  const r0 = style === 'ring' ? c - s * 0.085 : c - 1;      // la place de l'anneau d'état
+  if (x.kind === 'overseer') {
+    inner = `<defs><radialGradient id="${id}" cx="38%" cy="32%" r="75%"><stop offset="0" stop-color="#e8fffd"/><stop offset=".18" stop-color="#8fe7e2"/><stop offset=".55" stop-color="${TEAL}"/><stop offset="1" stop-color="#0d5f5c"/></radialGradient></defs>
+      <circle cx="${c}" cy="${c}" r="${r0}" fill="url(#${id})"/>
+      <g transform="translate(${c} ${c}) scale(${s / 120})" stroke="${INK}" stroke-linecap="round" opacity=".88"><path d="M0 -17V17M-17 0H17" stroke-width="7"/><path d="M-10 -10L10 10M-10 10L10 -10" stroke-width="5.6"/></g>`;
+  } else if (x.kind === 'chef') {
+    const fill = style === 'face'
+      ? `<defs><linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${pc(x.p, 0.84, 0.1)}"/><stop offset="1" stop-color="${pc(x.p, 0.62, 0.14)}"/></linearGradient></defs><circle cx="${c}" cy="${c}" r="${r0}" fill="url(#${id})"/>`
+      : `<circle cx="${c}" cy="${c}" r="${r0}" fill="${pc(x.p, 0.76, 0.12)}"/>`;
+    // le chef : la tuile du projet (son initiale) et le chevron d'Escouade
+    inner = `${fill}
+      <path d="M${c - s * 0.25} ${c - s * 0.13}L${c - s * 0.13} ${c}L${c - s * 0.25} ${c + s * 0.13}" fill="none" stroke="${INK}" stroke-width="${s * 0.055}" stroke-linecap="round" stroke-linejoin="round"/>
+      <text x="${c + s * 0.07}" y="${c}" dy=".36em" text-anchor="middle" font-family="Inter" font-weight="700" font-size="${s * 0.4}" fill="${INK}">${P[x.p].key}</text>`;
+  } else {
+    const num = x.key.split('-')[1];
+    const proj = pc(x.p);
+    if (style === 'face') {
+      inner = `<defs><linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${pc(x.p, LIGHT ? 0.93 : 0.36, 0.06)}"/><stop offset="1" stop-color="${pc(x.p, LIGHT ? 0.85 : 0.24, 0.08)}"/></linearGradient></defs>
+        <circle cx="${c}" cy="${c}" r="${r0}" fill="url(#${id})"/>`;
+    } else {
+      inner = `<circle cx="${c}" cy="${c}" r="${r0}" fill="${disc}"/><circle cx="${c}" cy="${c}" r="${r0 - s * 0.03}" fill="none" stroke="${proj}" stroke-width="${s * 0.045}" opacity="${LIGHT ? 1 : .9}"/>`;
+    }
+    const fs = num.length >= 3 ? s * 0.3 : s * 0.36;
+    inner += `<text x="${c}" y="${c}" dy=".36em" text-anchor="middle" font-family="Mono" font-weight="700" font-size="${fs}" fill="${LIGHT ? pc(x.p, 0.48, 0.14) : pc(x.p, 0.82, 0.12)}" letter-spacing="-.02em">${num}</text>`;
+  }
+  let deco = '';
+  if (st && style === 'ring' && ring(st)) {
+    deco = `<circle cx="${c}" cy="${c}" r="${c - s * 0.035}" fill="none" stroke="${ring(st)}" stroke-width="${s * 0.06}"/>`;
+  }
+  if (st && (style === 'badge' || style === 'face' || style === 'ring') && ring(st) && !opts.noDot) {
+    const br = s * 0.15, bx = s - br - s * 0.01, by = s - br - s * 0.01;
+    const glyph = st === 'wait'
+      ? `<rect x="${bx - br * 0.12}" y="${by - br * 0.55}" width="${br * 0.24}" height="${br * 0.68}" rx="${br * 0.12}" fill="${INK}"/><circle cx="${bx}" cy="${by + br * 0.43}" r="${br * 0.14}" fill="${INK}"/>`
+      : '';
+    deco += `<circle cx="${bx}" cy="${by}" r="${br + s * 0.03}" fill="${opts.under || (LIGHT ? '#fff' : '#000')}"/><circle cx="${bx}" cy="${by}" r="${br}" fill="${ring(st)}"/>${glyph}`;
+  }
+  const dim = st === 'ready' && !opts.full ? ' opacity=".62"' : '';
+  return `<svg width="${s}" height="${s}" viewBox="0 0 ${s} ${s}"><g${dim}>${inner}</g>${deco}</svg>`;
+}
+
+// ── Les icônes de l'hôte (neutres) ─────────────────────────────────────────────────────────────────────────────
+const ic = {
+  nav: (c) => `<svg width="26" height="26" viewBox="0 0 24 24"><path d="M12 2 4 21l8-4 8 4z" fill="${c}"/></svg>`,
+  phone: (c) => `<svg width="26" height="26" viewBox="0 0 24 24"><path d="M6.6 10.8a15 15 0 0 0 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1A17 17 0 0 1 3 4c0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.3.2 2.5.6 3.6.1.3 0 .7-.2 1z" fill="${c}"/></svg>`,
+  apps: (c) => `<svg width="26" height="26" viewBox="0 0 24 24" fill="${c}"><circle cx="6" cy="6" r="2.2"/><circle cx="12" cy="6" r="2.2"/><circle cx="18" cy="6" r="2.2"/><circle cx="6" cy="12" r="2.2"/><circle cx="12" cy="12" r="2.2"/><circle cx="18" cy="12" r="2.2"/><circle cx="6" cy="18" r="2.2"/><circle cx="12" cy="18" r="2.2"/><circle cx="18" cy="18" r="2.2"/></svg>`,
+  mic: (c, s = 34) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="${c}" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg>`,
+  speaker: (c) => `<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="${c}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5h3.5L12 5.5v13L7.5 14.5H4z"/><path d="M15.5 9a4.5 4.5 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/></svg>`,
+  keypad: (c) => `<svg width="34" height="34" viewBox="0 0 24 24" fill="${c}"><circle cx="6" cy="5" r="1.8"/><circle cx="12" cy="5" r="1.8"/><circle cx="18" cy="5" r="1.8"/><circle cx="6" cy="11" r="1.8"/><circle cx="12" cy="11" r="1.8"/><circle cx="18" cy="11" r="1.8"/><circle cx="6" cy="17" r="1.8"/><circle cx="12" cy="17" r="1.8"/><circle cx="18" cy="17" r="1.8"/></svg>`,
+  hold: (c) => `<svg width="34" height="34" viewBox="0 0 24 24" fill="${c}"><rect x="6.5" y="5" width="3.6" height="14" rx="1.2"/><rect x="13.9" y="5" width="3.6" height="14" rx="1.2"/></svg>`,
+  hang: (c, s = 40) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24"><path d="M12 9c-2.6 0-5 .5-7.2 1.4-.6.3-.9.9-.8 1.5l.4 2.3c.1.6.7 1 1.3.9l3-.6c.5-.1.9-.6.9-1.1v-1.6c1.6-.4 3.2-.4 4.8 0v1.6c0 .5.4 1 .9 1.1l3 .6c.6.1 1.2-.3 1.3-.9l.4-2.3c.1-.6-.2-1.2-.8-1.5C17 9.5 14.6 9 12 9z" fill="${c}"/></svg>`,
+  chev: (c) => `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="${c}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg>`,
+  back: (c) => `<svg width="22" height="28" viewBox="0 0 16 24" fill="none" stroke="${c}" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 3 12l9 9"/></svg>`,
+  people: (c) => `<svg width="30" height="30" viewBox="0 0 24 24" fill="${c}"><circle cx="9" cy="8" r="3.6"/><path d="M2 19.5c.6-3.6 3.4-5.5 7-5.5s6.4 1.9 7 5.5z"/><circle cx="17" cy="8.5" r="2.8"/><path d="M16.5 13.6c3 .2 5 1.9 5.5 4.9h-4.3c-.2-1.9-.6-3.5-1.2-4.9z"/></svg>`,
+  bell: (c) => `<svg width="30" height="30" viewBox="0 0 24 24" fill="${c}"><path d="M12 3a6 6 0 0 0-6 6v4l-2 3h16l-2-3V9a6 6 0 0 0-6-6zM9.5 18a2.5 2.5 0 0 0 5 0z"/></svg>`,
+};
+const logo = (s, round = false) => `<svg width="${s}" height="${s}" viewBox="0 0 100 100">${round ? `<circle cx="50" cy="50" r="50" fill="${TEAL}"/>` : `<rect x="0" y="0" width="100" height="100" rx="23" fill="${TEAL}"/>`}<path d="M${round ? 27 : 22} 33L${round ? 44 : 40} 50L${round ? 27 : 22} 67" fill="none" stroke="${INK}" stroke-width="8.5" stroke-linecap="round" stroke-linejoin="round"/><g transform="translate(${round ? 64 : 66} 50)" stroke="${INK}" stroke-linecap="round"><path d="M0 -12V12M-12 0H12" stroke-width="5.4"/><path d="M-7.1 -7.1L7.1 7.1M-7.1 7.1L7.1 -7.1" stroke-width="4.4"/></g></svg>`;
+
+// ── Les textes d'une ligne (à nous : titre, texte, la couleur standard de l'état) ─────────────────────────────
+const title = (x) => x.kind === 'overseer' ? 'Overseer' : x.kind === 'chef' ? x.name : (D === 'now' ? x.wt : x.short);
+function detailAA(x, colored = true) {
+  const w = STATE_WORD[x.state];
+  const sw = colored && x.state !== 'ready' ? `<span class="${x.state === 'wait' ? 'y' : 'g'}">${w}</span>` : w;
+  if (x.kind === 'overseer') return `${sw} · ${x.detail}`;
+  if (x.kind === 'chef') return `Chef d'escouade · ${sw}`;
+  return `${x.key} · ${P[x.p].short || P[x.p].name} · ${sw}`;
+}
+function detailCP(x) {
+  const w = STATE_WORD[x.state];
+  if (x.kind === 'overseer') return `${w[0].toUpperCase() + w.slice(1)} · ${x.detail}`;
+  if (x.kind === 'chef') return `Chef d'escouade · ${w}`;
+  return `${x.key} · ${P[x.p].short || P[x.p].name} · ${w}`;
+}
+
+// ── Android Auto ───────────────────────────────────────────────────────────────────────────────────────────────
+function aaFrame(inner, active = 'apps') {
+  const c = 'rgba(255,255,255,.88)';
+  return `<div class="screen aa ${T}">
+    <div class="rail"><div class="clock">10:42</div>
+      <div class="ri">${ic.nav(c)}</div><div class="ri">${ic.phone(c)}</div><div class="ri ${active === 'apps' ? 'on' : ''}">${ic.apps(c)}</div>
+      <div class="sp"></div><div class="ri">${ic.mic(c, 28)}</div></div>
+    <div class="main">${inner}</div></div>`;
+}
+const aaHeader = (t = 'Escouade') => `<div class="hdr">${logo(44, true)}<div class="t">${t}</div></div>`;
+function aaRow(x, opts = {}) {
+  const img = D === 'now' ? '' : avatar(x, opts.size || 64, { style: opts.style || 'ring', under: 'var(--card)' });
+  return `<div class="row ${opts.small ? 'small' : ''}">${img}<div class="tx"><div class="ti">${title(x)}</div><div class="de">${D === 'now' ? (x.kind === 'agent' ? `${P[x.p].name} · ${STATE_WORD[x.state]}` : STATE_WORD[x.state]) : detailAA(x)}</div></div></div>`;
+}
+function aaGridItem(x, size, style, badge) {
+  const b = badge && ring(x.state) ? `<span class="badge" style="background:${ring(x.state)}"></span>` : '';
+  const sub = x.kind === 'overseer' ? STATE_WORD[x.state] : x.kind === 'chef' ? "chef d'escouade" : `${x.key} · ${STATE_WORD[x.state]}`;
+  return `<div class="gi">${avatar(x, size, { style, noDot: badge, full: true })}${b}<div class="gt">${x.kind === 'chef' ? x.short : title(x)}</div><div class="gd">${sub}</div></div>`;
+}
+
+function aaList() {
+  if (D === 'now') {
+    const rows = [...WAIT, ...WORK, READY[0]].filter(Boolean).slice(0, 4).map(x => aaRow(x)).join('') +
+      `<div class="row"><div class="tx"><div class="ti">Appel d'essai</div><div class="de">Le son de la voiture, au debug</div></div></div>`;
+    return aaFrame(`${aaHeader()}<div class="body"><div class="list">${rows}</div></div>`);
+  }
+  if (D === 'a') {
+    // ListTemplate + SectionedItemList (niveau 1) : quatre sections, de grandes images rondes
+    const sec = (h, xs) => `<div class="sh">${h}</div><div class="list">${xs.map(x => aaRow(x)).join('')}</div>`;
+    return aaFrame(`${aaHeader()}<div class="body">${sec('En tête', [OVERSEER, CHEFS[0]])}${sec("T'attendent", WAIT)}${sec('Travaillent', WORK.slice(0, 1))}</div>`);
+  }
+  if (D === 'b') {
+    // SectionedItemTemplate (niveau 8) : une GridSection de favoris ronds, puis des RowSection
+    const fav = [OVERSEER, ...CHEFS].map(x => aaGridItem(x, 112, 'badge', true)).join('');
+    const rows = WAIT.map(x => aaRow(x, { style: 'badge', size: 56, small: true })).join('');
+    return aaFrame(`${aaHeader()}<div class="body"><div class="grid">${fav}</div><div class="sh">T'attendent · 2</div><div class="list">${rows}</div></div>`);
+  }
+  // C : TabTemplate (niveau 6) de GridTemplate (formes et tailles au niveau 8)
+  const items = [OVERSEER, ...CHEFS, ...WAIT].map(x => aaGridItem(x, 104, 'face', true)).join('');
+  const tabs = `<div class="tabs"><span class="apic">${logo(44, true)}</span><div class="tab on">${ic.bell('rgba(255,255,255,.96)')}Pour toi</div><div class="tab">${ic.people('rgba(255,255,255,.72)')}Tous</div></div>`;
+  return aaFrame(`${tabs}<div class="body"><div class="grid" style="gap:0 4px">${items}</div></div>`);
+}
+
+function aaCall() {
+  const x = CALLEE;
+  const name = D === 'now' ? x.wt : x.short;
+  const av = D === 'now'
+    ? `<svg width="190" height="190" viewBox="0 0 190 190"><circle cx="95" cy="95" r="95" fill="#5f6368"/><circle cx="95" cy="76" r="30" fill="#c4c7c5"/><path d="M40 160c8-28 30-42 55-42s47 14 55 42" fill="#c4c7c5"/></svg>`
+    : avatar(x, 190, { style: D === 'a' ? 'ring' : D === 'b' ? 'badge' : 'face', full: true, noState: true });
+  const c = 'rgba(255,255,255,.92)';
+  return aaFrame(`<div class="call"><div class="who">${av}<div class="nm">${name}</div><div class="st">Escouade · 0:42</div></div>
+    <div class="ctl"><div class="b">${ic.mic(c)}</div><div class="b">${ic.speaker(c)}</div><div class="b">${ic.hold(c)}</div><div class="b">${ic.keypad(c)}</div><div class="b end">${ic.hang('#fff', 44)}</div></div></div>`, 'phone');
+}
+
+// ── CarPlay ────────────────────────────────────────────────────────────────────────────────────────────────────
+function cpFrame(inner) {
+  const apps = [`<div class="ap" style="background:linear-gradient(#5ad27a,#2fa94e)"></div>`, `<div class="ap" style="background:linear-gradient(#fb5c74,#e5294b)"></div>`, `<div class="ap">${logo(62)}</div>`].join('');
+  return `<div class="screen cp ${LIGHT ? 'light' : 'dark'}"><div class="side"><div class="clock">10:42</div><div class="sp"></div>${apps}</div><div class="main">${inner}</div></div>`;
+}
+const cpNav = (t, back) => `<div class="nav">${back ? `<div class="back">${ic.back(LIGHT ? '#007aff' : '#0a84ff')}${back}</div>` : ''}<div class="t">${t}</div></div>`;
+function cpCell(x, style = 'ring') {
+  return `<div class="cell">${avatar(x, 54, { style, under: LIGHT ? '#fff' : '#1c1c1e' })}<div class="tx"><div class="ti">${title(x)}</div><div class="de">${detailCP(x)}</div></div></div>`;
+}
+function cpList() {
+  if (D === 'now') {
+    // CarPlay n'est pas encore construit : la liste prévue par docs/CAR.md § 3.2, sans image
+    const cells = [OVERSEER, ...WAIT, ...WORK.slice(0, 2)].map(x => `<div class="cell"><div class="tx"><div class="ti">${x.kind === 'agent' ? x.wt : title(x)}</div><div class="de">${x.kind === 'agent' ? `${P[x.p].name} · ${STATE_WORD[x.state]}` : STATE_WORD[x.state]}</div></div></div>`).join('');
+    return cpFrame(`${cpNav('Escouade')}<div class="body"><div class="cells" style="margin-top:20px">${cells}</div></div>`);
+  }
+  if (D === 'a') {
+    const sec = (h, n, xs) => `<div class="sh">${h}${n ? `<small>${n}</small>` : ''}</div><div class="cells">${xs.map(x => cpCell(x)).join('')}</div>`;
+    return cpFrame(`${cpNav('Escouade')}<div class="body">${sec('En tête', '', [OVERSEER, CHEFS[0]])}${sec("T'attendent", '2', WAIT)}${sec('Travaillent', '3', WORK.slice(0, 1))}</div>`);
+  }
+  if (D === 'b') {
+    const els = [OVERSEER, ...CHEFS].map(x => `<div class="el">${avatar(x, 104, { style: 'badge', under: LIGHT ? '#fff' : '#1c1c1e', full: true })}<div class="et">${x.kind === 'chef' ? x.short : 'Overseer'}</div></div>`).join('');
+    return cpFrame(`${cpNav('Escouade')}<div class="body"><div class="imgrow" style="margin-top:18px"><div class="els">${els}</div></div><div class="sh">T'attendent<small>2</small></div><div class="cells">${WAIT.map(x => cpCell(x, 'badge')).join('')}</div></div>`);
+  }
+  const items = [OVERSEER, ...CHEFS, ...WAIT]
+    .map(x => `<div class="gb">${avatar(x, 112, { style: 'face', under: LIGHT ? '#f2f2f7' : '#000', full: true })}<div class="gt">${x.kind === 'chef' ? x.short : title(x)}</div></div>`).join('');
+  const tc = LIGHT ? '#007aff' : '#0a84ff', tg = LIGHT ? 'rgba(60,60,67,.62)' : 'rgba(235,235,245,.62)';
+  return cpFrame(`${cpNav('Pour toi')}<div class="body" style="padding:0 20px"><div class="gridt">${items}</div></div>
+    <div class="tabbar"><div class="tb on">${ic.bell(tc)}Pour toi<span class="dot"></span></div><div class="tb">${ic.people(tg)}Tous</div></div>`);
+}
+
+function cpCall() {
+  const x = CALLEE;
+  if (D === 'now') {
+    return cpFrame(`${cpNav(x.wt, 'Escouade')}<div class="voice"><svg width="200" height="200" viewBox="0 0 200 200"><circle cx="100" cy="100" r="90" fill="none" stroke="${LIGHT ? '#c7c7cc' : '#48484a'}" stroke-width="6"/>${[0, 1, 2, 3, 4].map(i => `<rect x="${62 + i * 16}" y="${100 - [18, 34, 46, 30, 16][i]}" width="9" height="${[18, 34, 46, 30, 16][i] * 2}" rx="4.5" fill="${LIGHT ? '#8e8e93' : '#8e8e93'}"/>`).join('')}</svg>
+      <div class="vt">Je t'écoute</div><div class="acts"><div class="act">${ic.mic(LIGHT ? '#000' : '#fff', 26)}Parler</div><div class="act end">${ic.hang('#fff', 30)}Raccrocher</div></div></div>`);
+  }
+  const col = ring(x.state) || RUN;
+  const proj = pc(x.p);
+  let img;
+  if (D === 'a') {
+    // l'avatar et ses ondes concentriques, à la couleur de l'écoute
+    img = `<svg width="300" height="300" viewBox="0 0 300 300">${[150, 128, 108].map((r, i) => `<circle cx="150" cy="150" r="${r - 4}" fill="none" stroke="${TEAL}" stroke-width="3" opacity="${[0.18, 0.34, 0.6][i]}"/>`).join('')}<g transform="translate(60 60)">${avatar(x, 180, { style: 'ring', full: true, noState: true })}</g></svg>`;
+  } else if (D === 'b') {
+    img = `<svg width="300" height="300" viewBox="0 0 300 300"><g transform="translate(70 22)">${avatar(x, 160, { style: 'badge', full: true, noState: true })}</g>${[0, 1, 2, 3, 4, 5, 6].map(i => { const h = [16, 30, 48, 62, 44, 28, 14][i]; return `<rect x="${92 + i * 18}" y="${248 - h / 2}" width="10" height="${h}" rx="5" fill="${TEAL}"/>`; }).join('')}</svg>`;
+  } else {
+    img = `<svg width="300" height="300" viewBox="0 0 300 300"><defs><radialGradient id="glow"><stop offset="0" stop-color="${proj}" stop-opacity=".55"/><stop offset="1" stop-color="${proj}" stop-opacity="0"/></radialGradient></defs><circle cx="150" cy="150" r="150" fill="url(#glow)"/><g transform="translate(50 50)">${avatar(x, 200, { style: 'face', full: true, noState: true })}</g></svg>`;
+  }
+  const bg = D === 'c' ? `<svg class="bgimg" width="100%" height="100%" preserveAspectRatio="none" viewBox="0 0 100 100"><defs><radialGradient id="bgg" cx="50%" cy="42%" r="70%"><stop offset="0" stop-color="${proj}" stop-opacity="${LIGHT ? .22 : .3}"/><stop offset="1" stop-color="${proj}" stop-opacity="0"/></radialGradient></defs><rect width="100" height="100" fill="url(#bgg)"/></svg>` : '';
+  return cpFrame(`${cpNav(x.short, 'Escouade')}<div class="voice">${bg}${img}<div class="vt">Je t'écoute</div><div class="acts"><div class="act">${ic.mic(LIGHT ? '#000' : '#fff', 26)}Parler</div><div class="act end">${ic.hang('#fff', 30)}Raccrocher</div></div></div>`);
+}
+
+document.getElementById('root').innerHTML = S === 'aa-list' ? aaList() : S === 'aa-call' ? aaCall() : S === 'cp-list' ? cpList() : cpCall();
+</script>
+</body>
+</html>

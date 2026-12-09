@@ -381,6 +381,18 @@ pub struct CarAgent {
     pub overseer: bool,
     /// The squad lead of its project (`Project.chef`): always listed, right after the Overseer.
     pub chef: bool,
+    /// The face of its line (ESC-836, `design/car-2-4`): its project's colour, as the app keeps it
+    /// (`oklch(0.72 0.12 48)` or `#rrggbb`), and its tile's letters (« Lettres de la tuile », else the initials
+    /// of its name). None for the Overseer.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub letters: Option<String>,
+    /// The key and the title of its ticket, its name in the car in place of its worktree's; none without a ticket.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ticket: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
 }
 
 /// The car's list (`car_agents`).
@@ -427,12 +439,37 @@ impl Core {
             bail!(why);
         }
         let counts_only = self.locks.read().value(AGGREGATE_VIEW) == Some(&Value::Bool(false));
-        let projects: HashMap<String, (String, bool)> = self
+        let projects: HashMap<String, (String, bool, String, String)> = self
             .projects
             .read()
             .iter()
-            .map(|p| (p.id.clone(), (p.name.clone(), p.private)))
+            .map(|p| {
+                let letters = if p.tile_letters.trim().is_empty() {
+                    crate::browserdrive::initials(&p.name)
+                } else {
+                    p.tile_letters.trim().to_string()
+                };
+                (
+                    p.id.clone(),
+                    (p.name.clone(), p.private, p.color.clone(), letters),
+                )
+            })
             .collect();
+        // The ticket of each agent (its key and title), the newest when it had several.
+        let mut tickets: HashMap<String, (i64, String, String)> = HashMap::new();
+        for t in self.tickets.read().iter() {
+            if let Some(agent) = &t.agent_id {
+                let newer = tickets
+                    .get(agent)
+                    .is_none_or(|(at, _, _)| t.created_at >= *at);
+                if newer {
+                    tickets.insert(
+                        agent.clone(),
+                        (t.created_at, t.key.clone(), t.title.clone()),
+                    );
+                }
+            }
+        }
         let chefs: std::collections::HashSet<String> = self
             .projects
             .read()
@@ -464,7 +501,7 @@ impl Core {
                 overseer = Some(a);
                 continue;
             }
-            let Some((project, private)) = projects.get(&a.meta.project_id) else {
+            let Some((project, private, color, letters)) = projects.get(&a.meta.project_id) else {
                 continue;
             };
             if *private {
@@ -480,13 +517,18 @@ impl Core {
                 }
             }
             let chef = chefs.contains(&a.meta.id);
+            let ticket = tickets.get(&a.meta.id);
             let line = CarAgent {
+                ticket: ticket.map(|(_, key, _)| key.clone()),
+                title: ticket.map(|(_, _, title)| title.clone()),
                 id: a.meta.id,
                 name: a.meta.name,
                 project: Some(project.clone()),
                 state: state_of(status),
                 overseer: false,
                 chef,
+                color: Some(color.clone()),
+                letters: Some(letters.clone()),
             };
             if chef {
                 leads.push((a.meta.last_activity, line));
@@ -519,6 +561,10 @@ impl Core {
                 state: state_of(o.meta.status),
                 overseer: true,
                 chef: false,
+                color: None,
+                letters: None,
+                ticket: None,
+                title: None,
             });
         }
         lines.extend(leads.into_iter().map(|(_, a)| a));

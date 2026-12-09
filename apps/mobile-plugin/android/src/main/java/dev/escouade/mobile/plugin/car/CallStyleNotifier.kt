@@ -7,6 +7,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.graphics.Bitmap
 import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationChannelCompat
@@ -15,6 +16,7 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.Person
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
+import androidx.core.graphics.drawable.IconCompat
 import dev.escouade.mobile.plugin.R
 
 /**
@@ -24,8 +26,9 @@ import dev.escouade.mobile.plugin.R
  * call's sound alive while the phone's screen is off. Its only action hangs up.
  */
 class CallStyleNotifier(private val context: Context) : CallNotifier {
-    override fun show(name: String) {
-        val notification = build(context, name)
+    override fun show(contact: Contact) {
+        val face = contact.face?.let { CarFaces.draw(it, ICON_PX, badge = false) }
+        val notification = build(context, contact.name, face)
         latest = notification
         ContextCompat.startForegroundService(context, Intent(context, CarCallService::class.java))
     }
@@ -40,10 +43,13 @@ class CallStyleNotifier(private val context: Context) : CallNotifier {
         const val CHANNEL = "escouade-car-calls"
         const val ID = 7270
 
+        /** The face's size on the call's screen. */
+        const val ICON_PX = 256
+
         /** The notification the service shows; null once the call ended. */
         @Volatile var latest: Notification? = null
 
-        fun build(context: Context, name: String): Notification {
+        fun build(context: Context, name: String, face: Bitmap? = null): Notification {
             NotificationManagerCompat.from(context).createNotificationChannel(
                 NotificationChannelCompat.Builder(CHANNEL, NotificationManagerCompat.IMPORTANCE_DEFAULT)
                     .setName(context.getString(R.string.escouade_car_channel))
@@ -59,7 +65,12 @@ class CallStyleNotifier(private val context: Context) : CallNotifier {
                 Intent(context, HangUpReceiver::class.java).setPackage(context.packageName),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )
-            val agent = Person.Builder().setName(name).setImportant(true).build()
+            // The agent's face is the call's icon on Android Auto's call screen; no face, Android Auto's own.
+            val agent = Person.Builder()
+                .setName(name)
+                .setImportant(true)
+                .apply { face?.let { setIcon(IconCompat.createWithBitmap(it)) } }
+                .build()
             val open = context.packageManager.getLaunchIntentForPackage(context.packageName)?.let {
                 PendingIntent.getActivity(context, 0, it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
             }

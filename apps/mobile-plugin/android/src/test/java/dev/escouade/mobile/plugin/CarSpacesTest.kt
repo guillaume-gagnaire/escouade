@@ -50,7 +50,7 @@ private class FakeWay(val car: MobileCar = FakeCar(emptyList()), var state: Mobi
 }
 
 private fun agent(id: String, name: String) =
-    CarAgent(id, CarAgentKind.AGENT, name, "Atlas", CarAgentState.WORKING, null, false)
+    CarAgent(id, CarAgentKind.AGENT, name, "Atlas", CarAgentState.WORKING, null, false, null, null, null, null)
 
 /** The car mode of each space (ESC-80) as Android Auto reads it, and the ways shared by the app and the car. */
 @RunWith(RobolectricTestRunner::class)
