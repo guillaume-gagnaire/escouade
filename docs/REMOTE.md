@@ -563,6 +563,7 @@ Elles agissent sur le cœur, quelle que soit la machine du client :
 - `scheduled_preview`
 - `scheduled_update`
 - `search_conversations` · téléphone
+- `search_spec_docs` : la spec et les décisions d’un projet dans Ctrl K (ESC-845) : `.escouade/spec` et `.escouade/decisions` lus dans le dossier du projet, sur la machine du cœur
 - `secrets_file` : les secrets des plugins gardés dans un fichier (ESC-499) : le fichier et le trousseau de la machine du cœur
 - `secrets_file_remove` : les secrets des plugins gardés dans un fichier (ESC-499) : le fichier et le trousseau de la machine du cœur
 - `send_bundle` : « Envoyer sur un serveur… » (ESC-8) : le dépôt d’un projet sans origin en bundle git (60 Mo au plus), en octets

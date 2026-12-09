@@ -97,6 +97,7 @@ import type {
   ConvItem,
   ConvPage,
   ConvSearchResult,
+  DocSearchResult,
   DownloadedUpdate,
   ExternalIssue,
   FileBase,
@@ -571,6 +572,8 @@ export const api = {
   /** Searches the conversations of a project's agents (all projects' with null), archived agents included or not. */
   searchConversations: (query: string, projectId: string | null, archived: boolean) =>
     invoke<ConvSearchResult>('search_conversations', { query, projectId, archived }),
+  /** The spec and the decisions of a project (Ctrl+K, ESC-845), read from its folder, Docs on or off. */
+  searchSpecDocs: (projectId: string, query: string) => invoke<DocSearchResult>('search_spec_docs', { projectId, query }),
   /** `files`: those attached by their path (copies the app holds, or the files themselves): their paths go to Claude after the text. */
   sendMessage: (id: string, text: string, attachments: Attachment[] = [], files: AttachedFile[] = []) =>
     invoke<void>('send_message', { id, text, attachments, files }),

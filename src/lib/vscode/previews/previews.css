@@ -288,3 +288,31 @@
 .escouade-preview .pdfViewer .page {
   box-shadow: 0 1px 4px rgb(0 0 0 / 0.25);
 }
+
+/* The block of a line asked for (Ctrl+K, a link, Ctrl+P), lit a moment (ESC-845): the tint of the marks of a search,
+   its ground reaching a little past the text (a negative margin given back as padding: nothing moves), then gone. */
+.escouade-preview .pv-doc .pv-lit {
+  margin-inline: -8px;
+  padding-inline: 8px;
+  border-radius: 5px;
+  background: color-mix(in oklch, var(--p, #5b8def) 22%, transparent);
+  animation: pvLit 2.6s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+.escouade-preview .pv-doc p.pv-lit {
+  margin-block: calc(1em - 4px);
+  padding-block: 4px;
+}
+@keyframes pvLit {
+  0%,
+  50% {
+    background: color-mix(in oklch, var(--p, #5b8def) 22%, transparent);
+  }
+  100% {
+    background: transparent;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .escouade-preview .pv-doc .pv-lit {
+    animation: none;
+  }
+}

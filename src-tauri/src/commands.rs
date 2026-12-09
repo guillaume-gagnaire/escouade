@@ -2679,6 +2679,22 @@ pub async fn search_conversations(
     .map_err(|e| e.to_string())
 }
 
+/// Searches the spec and the decisions of a project (Ctrl+K, ESC-845): its `.escouade/spec/` and
+/// `.escouade/decisions/` read from its folder, with the Docs space on or off.
+#[tauri::command]
+pub async fn search_spec_docs(
+    core: CoreState<'_>,
+    project_id: String,
+    query: String,
+) -> Res<crate::specsearch::SpecFound> {
+    let root = core.project(&project_id).map_err(err)?.path;
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::specsearch::search(std::path::Path::new(&root), &query)
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
 /// A message to the agent. `files`: the files joined by their path (`attachfiles`); a window that
 /// does not send any (an older one) sends none. `origin` (CAR-1): how it came, as the caller says it (`typed` when
 /// none; `car` from the car's native app).

@@ -3361,6 +3361,29 @@ export interface ConvSearchResult {
   timedOut: boolean;
 }
 
+/** A page of the spec or a decision that matches a search (Ctrl+K, ESC-845). */
+export interface DocHit {
+  kind: 'page' | 'decision';
+  /** Its file, from the project's folder: what the editor opens. */
+  path: string;
+  title: string;
+  /** A decision's number. */
+  number: number | null;
+  /** The line found, cleared of its Markdown marks, around the match. */
+  snippet: string;
+  /** Where the match is in `snippet` (string indices); empty when the title alone matched. */
+  mark: [number, number];
+  /** The line of the file the snippet comes from (1-based). */
+  line: number;
+}
+
+export interface DocSearchResult {
+  /** The best first: a decision asked by its number, then the titles, then the texts. */
+  hits: DocHit[];
+  /** More pages or decisions match than the results given (30 of each). */
+  capped: boolean;
+}
+
 /** A door of a workflow (ESC-192): a command, a skill or a prompt one types; `other`: of the family, no step of it (the « +38 »). */
 export interface WorkflowDoor {
   name: string;

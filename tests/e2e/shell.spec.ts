@@ -224,7 +224,7 @@ test.describe('in English', () => {
     const { page } = app;
     await addProject(page, app.repo, { lang: 'en' });
     await page.setViewportSize({ width: 1028, height: 779 });
-    await expect(page.getByRole('button', { name: 'Search the conversations (Ctrl+K)' })).toContainText('Search');
+    await expect(page.getByRole('button', { name: 'Search the conversations, the spec and decisions (Ctrl+K)' })).toContainText('Search');
     await expect(page.locator('header.bar')).toContainText('Editor');
     await page.getByRole('button', { name: /^Quota by account/ }).click();
     const panel = page.getByRole('dialog', { name: 'Accounts quota' });

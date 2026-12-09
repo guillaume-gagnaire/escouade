@@ -122,10 +122,11 @@ export default {
   /** After a turn a safeguard refused (ESC-416): its next start leaves that turn out. */
   stoppedRefused: 'Un safeguard d’Anthropic a refusé le dernier tour. Ton prochain message relance {engine} sans lui.',
 
-  /** « Rechercher dans les conversations » (Ctrl+K). */
+  /** « Rechercher dans les conversations » (Ctrl+K), la spec et les décisions du projet comprises (ESC-845). */
   search: {
-    title: 'Rechercher dans les conversations',
-    hint: 'Cherche dans les messages, les commandes et les fichiers des conversations de tes agents.',
+    title: 'Rechercher dans les conversations, la spec et les décisions',
+    placeholder: 'Une conversation, une page de la spec, une décision (5, #5)…',
+    hint: 'Cherche dans les conversations de tes agents, et dans la spec et les décisions du projet. Une décision se trouve aussi par son numéro.',
     searching: 'Recherche…',
     none: 'Aucun message ne correspond.',
     capped: 'Les {n} premiers résultats : précise ta recherche.',
@@ -144,6 +145,15 @@ export default {
     keyChoose: 'choisir',
     keyOpen: 'ouvrir',
     keyClose: 'fermer',
+    /** The pages of `.escouade/spec/` and the decisions of `.escouade/decisions/` (ESC-845). */
+    spec: 'Spec',
+    decisions: 'Décisions',
+    groupOf: '{what} de {project}',
+    number: 'n° {n}',
+    docs: { one: '{n} page ou décision', other: '{n} pages et décisions' },
+    docsCapped: 'les {n} premières pages et décisions',
+    nothing: 'Aucun message, aucune page ni décision ne correspond.',
+    editorOff: 'Pour lire la spec et les décisions, active l’éditeur dans Réglages › Fonctionnalités.',
   },
 
   user: {

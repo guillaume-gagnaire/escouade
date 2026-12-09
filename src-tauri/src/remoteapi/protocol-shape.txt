@@ -6,6 +6,7 @@ protocol 1
 additive ESC-733 : car_agents dit chef (booléen ajouté, absent = false) et liste les agents au repos à l'état ready, valeur déjà servie pour l'Overseer ; un téléphone d'avant lit chef absent et ready comme working
 additive ESC-836 : car_agents dit pour chaque agent color et letters (la tuile de son projet), ticket et title (son ticket le plus récent), chaînes optionnelles absentes quand vides et jamais pour l'Overseer ; un téléphone d'avant les ignore, un téléphone d'après lit leur absence comme un agent sans visage particulier (nom, initiales, couleur par défaut)
 additive ESC-843 : aucune forme du fil changée ; AgentRt, état interne joint aux empreintes, garde les fins de ses tours pour l'appel de la voiture (car_ends)
+additive ESC-845 : la commande search_spec_docs (la spec et les décisions d'un projet dans Ctrl K), servie à un poste ; un client d'avant ne l'appelle pas
 command account_add_machine computer served e79224ec433547ee
 command account_create computer served b7dd6b68b1d1d571
 command account_key computer served beadf2a621e906e8
@@ -463,6 +464,7 @@ command scheduled_pause computer served 0b2ed12415425fd4
 command scheduled_preview computer served 4c6954a4042d9e00
 command scheduled_update computer served 7ac47cda18f1e748
 command search_conversations phone served 6c1044b6acb5b07a
+command search_spec_docs computer served 766416533d53d66d
 command secrets_file computer served 3b1c7f3dae4664ae
 command secrets_file_remove computer served db1606296176975a
 command send_bundle computer served e65db44085f19974

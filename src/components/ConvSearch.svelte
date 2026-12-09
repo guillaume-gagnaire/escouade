@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tick } from 'svelte';
   import Icon from './Icon.svelte';
   import { conversationOf } from '../lib/conversations.svelte';
   import { trapFocus } from '../lib/focus';
@@ -8,10 +9,12 @@
   import { api } from '../lib/ipc';
   import { keyLabel } from '../lib/platform';
   import { app } from '../lib/state.svelte';
-  import type { ConvHit, ConvSearchResult } from '../lib/types';
+  import type { ConvHit, ConvSearchResult, DocHit, DocSearchResult } from '../lib/types';
 
   // « Rechercher dans les conversations » (Ctrl+K): what the agents' conversations said, found by the backend in their
-  // logs; a result opens its agent at the message.
+  // logs; a result opens its agent at the message. With them, the spec and the decisions of the project on screen
+  // (ESC-845, Docs B3), read from its folder whether the Docs space is on or off: they come first, a page or a decision
+  // opens in the editor's reading of its Markdown, at the line found.
 
   /** Characters typed before a search starts, and the pause after the last key. */
   const MIN_CHARS = 2;
@@ -38,6 +41,27 @@
   const short = $derived([...query].length < MIN_CHARS);
   const hits = $derived(short ? [] : (result?.hits ?? []));
 
+  /** The project whose spec and decisions are searched: the one on screen, whatever the conversations' scope. */
+  const docsProject = app.project?.id ?? null;
+  const docsProjectName = app.project?.name ?? '';
+  /** A decision is asked by its number alone (« 5 »): one character is enough then. */
+  const docsShort = $derived(short && !/^#?\s*\d+$/.test(query));
+  let docs = $state<DocSearchResult | null>(null);
+  let docsAsked = 0;
+  const docHits = $derived(docsShort || !docsProject ? [] : (docs?.hits ?? []));
+  /** Every result in the order of the list, the spec and the decisions first: the rank the cursor and Enter use. */
+  const count = $derived(docHits.length + hits.length);
+  const docGroups = $derived(
+    (['page', 'decision'] as const)
+      .map((kind) => ({
+        kind,
+        hits: docHits.map((hit, rank) => ({ hit, rank })).filter(({ hit }) => hit.kind === kind),
+      }))
+      .filter((g) => g.hits.length),
+  );
+  /** A page's place in the spec: its folders, without `.escouade/spec/` and `.md`. */
+  const placeOf = (path: string) => path.replace(/^\.escouade\/spec\//, '').replace(/\.md$/i, '');
+
   /** The results agent by agent, in the backend's order (agents are not mixed in it), each with its rank. */
   const groups = $derived.by(() => {
     const out: { agentId: string; name: string; project: string; archived: boolean; hits: { hit: ConvHit; rank: number }[] }[] = [];
@@ -59,8 +83,8 @@
     return out;
   });
 
-  const status = $derived.by(() => {
-    if (short) return t('conv.search.hint');
+  /** What the conversations found, said alone. */
+  const convStatus = $derived.by(() => {
     if (loading && !result) return t('conv.search.searching');
     if (!hits.length) return t('conv.search.none');
     const count = hits.length;
@@ -68,6 +92,37 @@
     if (result?.capped) return t('conv.search.capped', { n });
     if (result?.timedOut) return t('conv.search.timedOut', { count, n });
     return t('conv.search.results', { count, n });
+  });
+  const status = $derived.by(() => {
+    if (docsShort) return t('conv.search.hint');
+    const n = docHits.length;
+    const docsSaid = docs?.capped ? t('conv.search.docsCapped', { n: fInt(n) }) : t('conv.search.docs', { count: n, n: fInt(n) });
+    // A number alone searches the decisions only.
+    if (short) return n ? docsSaid : t('conv.search.nothing');
+    if (!n) return !hits.length && !loading ? t('conv.search.nothing') : convStatus;
+    return hits.length || loading ? `${docsSaid} · ${convStatus}` : docsSaid;
+  });
+
+  // The spec and the decisions: read from the project's folder, quick; only the last search's answer counts.
+  $effect(() => {
+    const q = query;
+    const n = ++docsAsked;
+    if (docsShort || !docsProject) return;
+    const timer = setTimeout(() => {
+      api
+        .searchSpecDocs(docsProject, q)
+        .then((r) => {
+          if (n !== docsAsked) return;
+          docs = r;
+          byKeys = true;
+          active = 0;
+        })
+        .catch(() => {
+          // A project without spec, or a server that does not know the command: the conversations alone.
+          if (n === docsAsked) docs = null;
+        });
+    }, PAUSE_MS);
+    return () => clearTimeout(timer);
   });
 
   $effect(() => {
@@ -104,6 +159,7 @@
   // The chosen result stays in view as the arrows move through a long list; never under the mouse (ESC-188).
   $effect(() => {
     void hits;
+    void docHits;
     const at = active;
     if (byKeys) list?.querySelector(`#${optionId(at)}`)?.scrollIntoView({ block: 'nearest' });
   });
@@ -124,7 +180,7 @@
   }
 
   function move(by: number) {
-    const n = hits.length;
+    const n = count;
     if (!n) return;
     byKeys = true;
     active = (active + by + n) % n;
@@ -136,8 +192,8 @@
       move(e.key === 'ArrowDown' ? 1 : -1);
     } else if (e.key === 'Enter' && !e.isComposing) {
       e.preventDefault();
-      const hit = hits[active];
-      if (hit) open(hit);
+      if (active < docHits.length) openDoc(docHits[active]);
+      else if (hits[active - docHits.length]) open(hits[active - docHits.length]);
     }
   }
 
@@ -156,6 +212,22 @@
     conversationOf(a.id).reveal(hit.itemId);
     app.selectAgent(a.id);
     app.closeEditor(a.projectId);
+  }
+
+  /**
+   * Opens a page or a decision in the editor of its project, read as Markdown (its preview), at the line found and lit
+   * there; once the palette is gone, so that the focus it gives back is not the one the file takes.
+   */
+  async function openDoc(hit: DocHit) {
+    const projectId = docsProject;
+    close();
+    if (!projectId) return;
+    if (!app.feature('editor')) {
+      app.toast(t('conv.search.editorOff'));
+      return;
+    }
+    await tick();
+    await app.openEditor({ projectId, source: 'project', path: hit.path, line: hit.line });
   }
 </script>
 
@@ -180,13 +252,13 @@
         bind:value={text}
         autofocus
         spellcheck="false"
-        placeholder={t('conv.search.title')}
+        placeholder={t('conv.search.placeholder')}
         role="combobox"
         aria-label={t('conv.search.title')}
-        aria-expanded={hits.length > 0}
+        aria-expanded={count > 0}
         aria-controls="conv-hits"
         aria-autocomplete="list"
-        aria-activedescendant={hits.length ? optionId(active) : undefined}
+        aria-activedescendant={count ? optionId(Math.min(active, count - 1)) : undefined}
         onkeydown={onKeydown}
       />
       <button class="icon-btn close" onclick={close} aria-label={t('common.close')}><Icon name="close" size={14} /></button>
@@ -201,6 +273,45 @@
       <label class="check"><input type="checkbox" bind:checked={archived} />{t('conv.search.archivedAgents')}</label>
     </div>
     <div class="list" id="conv-hits" role="listbox" aria-label={t('conv.search.resultsLabel')} aria-busy={loading} bind:this={list}>
+      {#each docGroups as g (g.kind)}
+        {@const what = t(g.kind === 'page' ? 'conv.search.spec' : 'conv.search.decisions')}
+        <div class="group" role="group" aria-label={t('conv.search.groupOf', { what, project: docsProjectName })}>
+          <div class="who" aria-hidden="true">
+            <span class="name">{what}</span>
+            {#if docsProjectName}<span class="proj">{docsProjectName}</span>{/if}
+          </div>
+          {#each g.hits as { hit, rank } (hit.path)}
+            <!-- svelte-ignore a11y_click_events_have_key_events -->
+            <div
+              class="hit doc"
+              class:on={rank === active}
+              id={optionId(rank)}
+              role="option"
+              tabindex="-1"
+              aria-selected={rank === active}
+              data-path={hit.path}
+              onclick={() => openDoc(hit)}
+              onmousemove={(e) => hover(e, rank)}
+            >
+              <span class="kind" aria-hidden="true"><Icon name={hit.kind === 'page' ? 'page' : 'choice'} size={14} /></span>
+              <span class="doc-text">
+                <span class="doc-head">
+                  {#if hit.number != null}<span class="num">{t('conv.search.number', { n: hit.number })}</span>{/if}
+                  <span class="doc-title">{hit.title}</span>
+                  {#if hit.kind === 'page'}<span class="doc-place">{placeOf(hit.path)}</span>{/if}
+                </span>
+                {#if hit.snippet}
+                  <span class="snip">
+                    {hit.snippet.slice(0, hit.mark[0])}<mark>{hit.snippet.slice(hit.mark[0], hit.mark[1])}</mark>{hit.snippet.slice(
+                      hit.mark[1],
+                    )}
+                  </span>
+                {/if}
+              </span>
+            </div>
+          {/each}
+        </div>
+      {/each}
       {#each groups as g (g.agentId)}
         <div
           class="group"
@@ -212,7 +323,8 @@
             {#if g.project}<span class="proj">{g.project}</span>{/if}
             {#if g.archived}<span class="tag">{t('conv.search.archived')}</span>{/if}
           </div>
-          {#each g.hits as { hit, rank } (rank)}
+          {#each g.hits as { hit, rank: at } (at)}
+            {@const rank = at + docHits.length}
             <!-- svelte-ignore a11y_click_events_have_key_events -->
             <div
               class="hit"
@@ -436,6 +548,61 @@
   }
   .hit.on .snip {
     color: var(--text);
+  }
+  /* A page or a decision: its kind's mark, its title (a decision's number before it, a page's place after it), the
+     line found below. */
+  .hit.doc {
+    align-items: flex-start;
+    gap: 10px;
+  }
+  .kind {
+    display: grid;
+    padding-top: 2px;
+    color: var(--muted);
+  }
+  .hit.on .kind {
+    color: var(--soft);
+  }
+  .doc-text {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .doc-head {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    min-width: 0;
+    white-space: nowrap;
+  }
+  .num {
+    flex: none;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--soft);
+    font-variant-numeric: tabular-nums;
+  }
+  .doc-title {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text);
+  }
+  .doc-place {
+    flex: 1 0 auto;
+    max-width: 45%;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-size: 11.5px;
+    color: var(--muted);
+  }
+  .hit.doc .snip {
+    font-size: 12.5px;
   }
   .when {
     flex: none;

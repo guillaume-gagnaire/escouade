@@ -85,6 +85,8 @@ escouade_command::commands! {
     }
     // Served as they are, to a computer alone.
     served(computer) {
+        // The spec and the decisions in Ctrl+K (ESC-845).
+        commands::search_spec_docs,
         // The extensions of the VS Code view (ESC-481): the core's store, whatever the client's machine.
         vsx::vsx_installed,
         vsx::vsx_search,

@@ -666,11 +666,13 @@ describe('App layout', () => {
     });
     expect(await screen.findByRole('main')).toBeInTheDocument();
     await userEvent.keyboard('{Control>}k{/Control}');
-    const field = await screen.findByRole('combobox', { name: 'Rechercher dans les conversations' });
+    const field = await screen.findByRole('combobox', { name: 'Rechercher dans les conversations, la spec et les décisions' });
     await userEvent.type(field, 'pagination');
     await screen.findByRole('option', { name: /Ajoute la pagination/ });
     await userEvent.keyboard('{Enter}');
-    await expect.poll(() => screen.queryByRole('dialog', { name: 'Rechercher dans les conversations' })).toBeNull();
+    await expect
+      .poll(() => screen.queryByRole('dialog', { name: 'Rechercher dans les conversations, la spec et les décisions' }))
+      .toBeNull();
     expect(app.agent?.id).toBe('a2');
     await expect.poll(() => [...document.querySelectorAll<HTMLElement>('.found')].map((e) => e.dataset.item)).toEqual(['u1']);
     expect(document.querySelector('.found')).toHaveTextContent('Ajoute la pagination');

@@ -77,7 +77,7 @@ describe('TitleBar', () => {
   it('opens the search of the conversations from its field, Ctrl K', async () => {
     fakeBackend();
     render(TitleBar);
-    const search = screen.getByRole('button', { name: 'Rechercher dans les conversations (Ctrl+K)' });
+    const search = screen.getByRole('button', { name: 'Rechercher dans les conversations, la spec et les décisions (Ctrl+K)' });
     expect(search).toHaveTextContent('Rechercher');
     expect(search).toHaveTextContent('Ctrl K');
     await userEvent.click(search);
@@ -149,7 +149,7 @@ describe('TitleBar in English', () => {
     render(TitleBar);
     expect(screen.getByRole('button', { name: 'Menu of the project demo-api' })).toBeInTheDocument();
     expect(getByTip(document.body, 'Uncommitted git changes')).toHaveTextContent('Δ 3');
-    expect(screen.getByRole('button', { name: 'Search the conversations (Ctrl+K)' })).toHaveTextContent('Search');
+    expect(screen.getByRole('button', { name: 'Search the conversations, the spec and decisions (Ctrl+K)' })).toHaveTextContent('Search');
     expect(screen.getByRole('button', { name: 'Project editor' })).toHaveAttribute('data-tip', 'Open or close the project’s editor');
     expect(screen.getByRole('button', { name: 'Project workspace' })).toHaveAttribute(
       'data-tip',

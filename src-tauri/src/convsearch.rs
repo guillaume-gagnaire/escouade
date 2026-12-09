@@ -331,7 +331,7 @@ fn fold_into(text: &str, out: &mut String, mut from: Option<&mut Vec<usize>>) {
     }
 }
 
-fn fold(text: &str) -> String {
+pub(crate) fn fold(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     fold_into(text, &mut out, None);
     out
@@ -339,7 +339,7 @@ fn fold(text: &str) -> String {
 
 /// Where `needle` (folded) is in `text`, in bytes of `text`: from the first character it covers to
 /// the end of the last one, with the accents that follow it when they are written apart.
-fn locate(text: &str, needle: &str) -> Option<(usize, usize)> {
+pub(crate) fn locate(text: &str, needle: &str) -> Option<(usize, usize)> {
     // Most items do not match: their text is folded once, without keeping where it comes from.
     if !fold(text).contains(needle) {
         return None;
@@ -363,7 +363,7 @@ fn locate(text: &str, needle: &str) -> Option<(usize, usize)> {
 /// The text around the match (`start..end`, in bytes), on one line, after `label` (" · ", cut
 /// at `LABEL_MAX`) when there is one: what `LEAD` leaves of the text before the match, then what
 /// the snippet holds after it, `…` where it is cut. With where the match is in it, in UTF-16 units.
-fn snippet(label: &str, text: &str, start: usize, end: usize) -> (String, [usize; 2]) {
+pub(crate) fn snippet(label: &str, text: &str, start: usize, end: usize) -> (String, [usize; 2]) {
     let mut out = String::new();
     if !label.is_empty() {
         let mut chars = label.chars();

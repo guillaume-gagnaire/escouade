@@ -94,8 +94,9 @@ export default defineZone('conv', {
   stoppedRefused: 'An Anthropic safeguard refused the last turn. Your next message restarts {engine} without it.',
 
   search: {
-    title: 'Search conversations',
-    hint: 'Search the messages, commands and files of your agents’ conversations.',
+    title: 'Search conversations, the spec and decisions',
+    placeholder: 'A conversation, a page of the spec, a decision (5, #5)…',
+    hint: 'Search your agents’ conversations, and the project’s spec and decisions. A decision can also be found by its number.',
     searching: 'Searching…',
     none: 'No message matches.',
     capped: 'The first {n} results: narrow your search.',
@@ -114,6 +115,14 @@ export default defineZone('conv', {
     keyChoose: 'choose',
     keyOpen: 'open',
     keyClose: 'close',
+    spec: 'Spec',
+    decisions: 'Decisions',
+    groupOf: '{what} of {project}',
+    number: '#{n}',
+    docs: { one: '{n} page or decision', other: '{n} pages and decisions' },
+    docsCapped: 'the first {n} pages and decisions',
+    nothing: 'No message, page or decision matches.',
+    editorOff: 'To read the spec and decisions, turn on the editor in Settings › Features.',
   },
 
   user: {

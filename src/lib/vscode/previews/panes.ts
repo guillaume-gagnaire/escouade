@@ -617,15 +617,38 @@ async function markdown(uri: vscode.Uri, root: HTMLElement, stale: () => boolean
   scroller.addEventListener('scroll', onScroll, { passive: true });
   const beside = source();
   if (beside?.visibleRanges[0]) requestAnimationFrame(() => toLine(beside.visibleRanges[0].start.line));
+  // A line asked for (Ctrl+K's spec and decisions, a link, Ctrl+P): its block brought near the top and lit a moment,
+  // so that the eye finds the sentence (ESC-845).
+  let unlight = 0;
+  const light = (line: number) => {
+    let at: HTMLElement | undefined;
+    for (const b of body.querySelectorAll<HTMLElement>('[data-line]')) {
+      if (Number(b.dataset.line) > line) break;
+      at = b;
+    }
+    if (!at) return toLine(line);
+    toLine(Number(at.dataset.line));
+    scroller.scrollTop = Math.max(0, scroller.scrollTop - LIT_MARGIN);
+    for (const b of body.querySelectorAll('.pv-lit')) b.classList.remove('pv-lit');
+    const lit = at;
+    lit.classList.add('pv-lit');
+    window.clearTimeout(unlight);
+    unlight = window.setTimeout(() => lit.classList.remove('pv-lit'), LIT_MS);
+  };
   return {
     dispose() {
       window.clearTimeout(timer);
+      window.clearTimeout(unlight);
       for (const s of subs) s.dispose();
       images.dispose();
     },
-    reveal: (line) => requestAnimationFrame(() => toLine(line - 1)),
+    reveal: (line) => requestAnimationFrame(() => light(line - 1)),
   };
 }
+
+/** How long the block of a line asked for stays lit, and the room left above it. */
+const LIT_MS = 2600;
+const LIT_MARGIN = 24;
 
 // ----- a table -----
 

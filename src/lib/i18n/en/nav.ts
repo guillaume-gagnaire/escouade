@@ -167,7 +167,7 @@ export default defineZone('nav', {
     addProject: 'Add a project',
     projectMenu: 'Menu of the project {name}',
     search: 'Search',
-    searchLabel: 'Search the conversations ({key})',
+    searchLabel: 'Search the conversations, the spec and decisions ({key})',
     openEditor: 'Project editor',
     openEditorTitle: 'Open or close the project’s editor',
     openWorkspace: 'Project workspace',

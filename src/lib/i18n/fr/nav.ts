@@ -201,7 +201,7 @@ export default {
     projectMenu: 'Menu du projet {name}',
     search: 'Rechercher',
     /** `{key}`: the shortcut. */
-    searchLabel: 'Rechercher dans les conversations ({key})',
+    searchLabel: 'Rechercher dans les conversations, la spec et les décisions ({key})',
     openEditor: 'Éditeur du projet',
     openEditorTitle: 'Ouvrir ou fermer l’éditeur du projet',
     openWorkspace: 'Workspace du projet',

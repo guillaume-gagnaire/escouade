@@ -443,6 +443,9 @@ mod shellenv;
 mod signin;
 #[cfg(test)]
 mod signin_tests;
+mod specsearch;
+#[cfg(test)]
+mod specsearch_tests;
 mod statesave;
 mod stats;
 mod switching;
