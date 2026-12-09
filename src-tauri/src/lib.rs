@@ -63,7 +63,6 @@ mod clipboard;
 mod closed;
 #[cfg(test)]
 mod closed_tests;
-mod codesearch;
 #[cfg(test)]
 mod codex_tests;
 #[cfg(test)]
@@ -114,36 +113,16 @@ mod devpage_probe;
 #[cfg(test)]
 mod devpage_tests;
 mod discover;
-mod discussion;
-#[cfg(test)]
-mod discussion_tests;
 mod docs;
 #[cfg(test)]
 mod docs_tests;
 mod docsbranch;
-mod docscompare;
-#[cfg(test)]
-mod docscompare_tests;
-mod docsdrive;
-#[cfg(test)]
-mod docsdrive_tests;
-mod docsextract;
-#[cfg(test)]
-mod docsextract_tests;
 #[cfg(test)]
 mod docsfollow_tests;
 mod docsimport;
+mod docsmigrate;
 #[cfg(test)]
-mod docsimport_tests;
-mod docsplan;
-#[cfg(test)]
-mod docsplan_tests;
-mod docsshare;
-#[cfg(test)]
-mod docsshare_tests;
-mod docsticket;
-#[cfg(test)]
-mod docsticket_tests;
+mod docsmigrate_tests;
 mod engine;
 #[cfg(test)]
 mod engines_tests;

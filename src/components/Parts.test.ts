@@ -28,7 +28,10 @@ vi.mock('../lib/terminals', async (original) => ({
 const ALL_ON = Object.fromEntries(FEATURES.map((f) => [f, true])) as Features;
 
 /** `p` with the repository proposing `repo` and this device choosing `device`. */
-function withParts(p: Project, device: Partial<Record<Part, boolean>> = {}, repo: Partial<Record<Part, boolean>> = {}): Project {
+/** The parts a device or a repository says; `docs`, the part of the Docs of before (ESC-848), read and switching nothing. */
+type Choices = Partial<Record<Part, boolean>> & { docs?: boolean };
+
+function withParts(p: Project, device: Choices = {}, repo: Choices = {}): Project {
   const values = Object.fromEntries(Object.entries(repo).map(([k, v]) => [`parts.${k}`, v]));
   return {
     ...p,
@@ -43,7 +46,7 @@ function withParts(p: Project, device: Partial<Record<Part, boolean>> = {}, repo
 }
 
 /** The project of the tests put back with its parts as given. */
-function put(device: Partial<Record<Part, boolean>> = {}, repo: Partial<Record<Part, boolean>> = {}) {
+function put(device: Choices = {}, repo: Choices = {}) {
   const p = withParts(project(), device, repo);
   app.replaceProject(p);
   return p;
@@ -60,23 +63,29 @@ beforeEach(() => {
 describe('who says whether a part is on', () => {
   it('the device before the repository, the repository before everything on', () => {
     const p = project();
-    for (const part of ['docs', 'memory', 'kanban', 'launch'] as Part[])
-      expect(partState(p, part)).toEqual({ part, on: true, by: 'default' });
-    expect(partState(withParts(p, {}, { docs: false }), 'docs')).toEqual({ part: 'docs', on: false, by: 'repo' });
-    expect(partState(withParts(p, { docs: true }, { docs: false }), 'docs')).toEqual({ part: 'docs', on: true, by: 'device' });
+    for (const part of ['memory', 'kanban', 'launch'] as Part[]) expect(partState(p, part)).toEqual({ part, on: true, by: 'default' });
+    expect(partState(withParts(p, {}, { memory: false }), 'memory')).toEqual({ part: 'memory', on: false, by: 'repo' });
+    expect(partState(withParts(p, { memory: true }, { memory: false }), 'memory')).toEqual({ part: 'memory', on: true, by: 'device' });
     expect(partState(withParts(p, { kanban: false }, { kanban: true }), 'kanban').on).toBe(false);
     // A value that is not a boolean proposes nothing.
     const odd = withParts(p);
-    odd.shared!.file = { keys: ['parts.docs'], values: { 'parts.docs': 'false' }, warnings: [], error: null, version: 1, pending: null };
-    expect(partState(odd, 'docs').by).toBe('default');
-    expect(partOn(null, 'docs')).toBe(true);
+    odd.shared!.file = {
+      keys: ['parts.memory'],
+      values: { 'parts.memory': 'false' },
+      warnings: [],
+      error: null,
+      version: 1,
+      pending: null,
+    };
+    expect(partState(odd, 'memory').by).toBe('default');
+    expect(partOn(null, 'memory')).toBe(true);
   });
 
   it('the team imposes over the device and recommends under the repository', () => {
-    const p = withParts(project(), { kanban: true }, { docs: true });
-    p.shared!.teamParts = { team: 'Acme', defaults: { 'parts.docs': false, 'parts.launch': false }, enforced: { 'parts.kanban': false } };
+    const p = withParts(project(), { kanban: true }, { memory: true });
+    p.shared!.teamParts = { team: 'Acme', defaults: { 'parts.memory': false, 'parts.launch': false }, enforced: { 'parts.kanban': false } };
     expect(partState(p, 'kanban')).toEqual({ part: 'kanban', on: false, by: 'teamEnforced', team: 'Acme' });
-    expect(partState(p, 'docs').by).toBe('repo');
+    expect(partState(p, 'memory').by).toBe('repo');
     expect(partState(p, 'launch')).toEqual({ part: 'launch', on: false, by: 'teamDefault', team: 'Acme' });
   });
 

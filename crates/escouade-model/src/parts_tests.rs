@@ -46,11 +46,14 @@ fn a_project_where_nobody_says_anything_has_every_part() {
 #[test]
 fn the_repository_proposes_and_this_device_goes_first() {
     let mut p = project();
-    p.shared.file = file(&[("parts.docs", json!(false)), ("parts.kanban", json!(true))]);
+    p.shared.file = file(&[
+        ("parts.launch", json!(false)),
+        ("parts.kanban", json!(true)),
+    ]);
     assert_eq!(
-        state(&p, Part::Docs),
+        state(&p, Part::Launch),
         PartState {
-            part: Part::Docs,
+            part: Part::Launch,
             on: false,
             by: PartBy::Repo,
             team: None
@@ -59,12 +62,12 @@ fn the_repository_proposes_and_this_device_goes_first() {
     assert_eq!(state(&p, Part::Kanban).by, PartBy::Repo);
     assert_eq!(state(&p, Part::Memory).by, PartBy::Default);
     // The device chose: its choice wins, whichever way.
-    p.parts.set(Part::Docs, Some(true));
+    p.parts.set(Part::Launch, Some(true));
     p.parts.set(Part::Kanban, Some(false));
     assert_eq!(
-        state(&p, Part::Docs),
+        state(&p, Part::Launch),
         PartState {
-            part: Part::Docs,
+            part: Part::Launch,
             on: true,
             by: PartBy::Device,
             team: None
@@ -80,15 +83,18 @@ fn the_repository_proposes_and_this_device_goes_first() {
         }
     );
     // A file that changes later does not change it.
-    p.shared.file = file(&[("parts.docs", json!(false)), ("parts.kanban", json!(true))]);
-    assert!(on(&p, Part::Docs));
+    p.shared.file = file(&[
+        ("parts.launch", json!(false)),
+        ("parts.kanban", json!(true)),
+    ]);
+    assert!(on(&p, Part::Launch));
     assert!(!on(&p, Part::Kanban));
     // Forgotten (« Reprendre le défaut »): the repository's again.
-    p.parts.set(Part::Docs, None);
-    assert!(!on(&p, Part::Docs));
+    p.parts.set(Part::Launch, None);
+    assert!(!on(&p, Part::Launch));
     // A value that is not a boolean is no default.
-    p.shared.file = file(&[("parts.docs", json!("false"))]);
-    assert_eq!(state(&p, Part::Docs).by, PartBy::Default);
+    p.shared.file = file(&[("parts.launch", json!("false"))]);
+    assert_eq!(state(&p, Part::Launch).by, PartBy::Default);
 }
 
 #[test]
@@ -103,19 +109,19 @@ fn a_choice_made_before_the_file_wins_over_the_file_that_comes_after() {
 fn the_team_imposes_over_the_device_and_recommends_under_the_repository() {
     let mut p = project();
     p.shared.team_parts = team(
-        &[("parts.launch", false), ("parts.docs", false)],
+        &[("parts.launch", false), ("parts.memory", false)],
         &[("parts.kanban", false)],
     );
     p.parts.set(Part::Kanban, Some(true));
-    p.shared.file = file(&[("parts.docs", json!(true))]);
+    p.shared.file = file(&[("parts.memory", json!(true))]);
     let k = state(&p, Part::Kanban);
     assert_eq!(
         (k.on, k.by, k.team.as_deref()),
         (false, PartBy::TeamEnforced, Some("Acme"))
     );
     // The repository before the team's recommendation.
-    assert_eq!(state(&p, Part::Docs).by, PartBy::Repo);
-    assert!(on(&p, Part::Docs));
+    assert_eq!(state(&p, Part::Memory).by, PartBy::Repo);
+    assert!(on(&p, Part::Memory));
     let l = state(&p, Part::Launch);
     assert_eq!(
         (l.on, l.by, l.team.as_deref()),
@@ -134,7 +140,22 @@ fn the_choices_are_saved_and_read_back() {
     assert_eq!(v["parts"], json!({ "launch": false }));
     let back: Project = serde_json::from_value(v).unwrap();
     assert_eq!(back.parts.get(Part::Launch), Some(false));
-    assert_eq!(back.parts.get(Part::Docs), None);
+    assert_eq!(back.parts.get(Part::Kanban), None);
+}
+
+#[test]
+fn the_docs_choice_of_an_escouade_of_before_reads_and_is_saved_back() {
+    // ESC-848: the Docs are no part any more; a project saved with its choice reads, and keeps it for an Escouade of
+    // before.
+    let mut v = serde_json::to_value(project()).unwrap();
+    v["parts"] = json!({ "docs": false, "kanban": true });
+    let back: Project = serde_json::from_value(v).unwrap();
+    assert_eq!(back.parts.get(Part::Kanban), Some(true));
+    assert_eq!(
+        serde_json::to_value(&back).unwrap()["parts"],
+        json!({ "docs": false, "kanban": true })
+    );
+    assert_eq!(Part::of("docs"), None);
 }
 
 #[test]
@@ -143,7 +164,6 @@ fn each_part_has_its_id_key_and_feature() {
         assert_eq!(Part::of(part.id()), Some(part));
         assert_eq!(part.key(), format!("parts.{}", part.id()));
     }
-    assert_eq!(Part::Docs.feature(), Some(Feature::Docs));
     assert_eq!(Part::Kanban.feature(), Some(Feature::Kanban));
     assert_eq!(Part::Memory.feature(), None);
     assert_eq!(Part::of("editor"), None);

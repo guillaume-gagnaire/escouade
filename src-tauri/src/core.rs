@@ -950,8 +950,6 @@ pub struct AgentOptions {
     pub remote_off: bool,
     /// Works in this folder (where the project's docs are) when it has no worktree of its own.
     pub cwd: Option<String>,
-    /// A discussion of the Docs tab (ESC-261).
-    pub discussion: Option<crate::discussion::Discussion>,
     /// Refused before anything is made when the mode its harness would run it in is (`modes::judge`, ESC-489): an
     /// agent the Kanban or a tool of the MCP server makes, which no one watches start. The window's is made, its mode
     /// shown as its harness runs it, and its start says why it does not.
@@ -1313,13 +1311,6 @@ pub struct Core {
     /// Blocks of ports reserved for agents being made, or being given one: taken until the agent
     /// holds its own.
     pub(crate) ports_reserved: Mutex<Vec<u16>>,
-    /// What each project's docs have to share, as last told to the window, and the conflict a
-    /// « Partager » stopped on (`docsshare`).
-    pub(crate) docs_shares: Mutex<HashMap<String, crate::docsshare::Memo>>,
-    /// The decision numbers given by the validations under way, per project, each with the key of
-    /// its ticket (ESC-377): held from the reading of the registers to the end of the validation,
-    /// so that two at once never give the same number before either is merged.
-    pub(crate) decision_numbers: Mutex<HashMap<String, crate::docsbranch::Given>>,
     /// One validation's merge at a time per repository (`merge_lock`).
     pub(crate) merge_locks: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
     /// One change of the Claude accounts' settings at a time (the accounts' tab, the window's
@@ -2810,8 +2801,6 @@ impl Core {
             switching: Mutex::default(),
             switch_told: Mutex::default(),
             ports_reserved: Mutex::default(),
-            docs_shares: Mutex::default(),
-            decision_numbers: Mutex::default(),
             merge_locks: Mutex::default(),
             claude_accounts_lock: Mutex::default(),
             accounts: RwLock::new(accounts),
@@ -3217,6 +3206,12 @@ impl Core {
                 c.ensure_identity().await;
                 c.sync_all_shared();
             });
+        }
+        // The docs that lived on a fixed branch or on the team server, brought once into each project's `.escouade/`
+        // (ESC-848, `docsmigrate`), off the start.
+        if !cfg!(test) {
+            let c = self.clone();
+            tauri::async_runtime::spawn(async move { c.docs_migrate_all().await });
         }
         // The voice services as the plugins that serve them (INT-13).
         if !cfg!(test) {
@@ -7854,7 +7849,6 @@ impl Core {
                 locks.check_effort(e)?;
             }
         }
-        // A discussion of the Docs tab stays in a mode that asks before a write (ESC-261).
         if let Some(m) = mode.as_deref() {
             // One of its harness's modes, never one it would run as another (ESC-489), judged by the policies of the
             // device and of its team (TS-11, ESC-497), then by « Autoriser le mode Bypass » (SEC-09).
@@ -7871,12 +7865,6 @@ impl Core {
                 &self.locks_for(&project_id),
                 i18n::ui(),
             )?;
-            if h.lock().meta.discussion.is_some() && !crate::discussion::MODES.contains(&m) {
-                bail!(tr!(
-                    "Une discussion ne modifie jamais le code : elle reste en mode « Demander » ou « Plan ».",
-                    "A discussion never changes the code: it stays in “Ask” or “Plan” mode."
-                ));
-            }
         }
         let widened;
         let proc = {
@@ -8080,7 +8068,7 @@ impl Core {
         // Nor on one the policies do not allow (TS-11).
         let locks = self.locks_for(project_id);
         locks.check_engine(engine.as_str())?;
-        // Whatever the agent is (ticket, discussion, planner…), a spec in Escouade is the one to follow.
+        // Whatever the agent is, the spec of the repository is the one to follow (ESC-844).
         let follow = self.docs_follow(&project, self.lang().claude).await;
         let mut meta = AgentMeta {
             id: new_id(),
@@ -8099,17 +8087,13 @@ impl Core {
             cwd: project.path.clone(),
             created_at: now_ms(),
             last_activity: now_ms(),
-            // Never a discussion (ESC-289): it stays in its conversation, where Escouade refuses its
-            // writes; its first message is sent at its making.
-            // Nor one made from a phone (MO-10): it reads the conversation, where its permissions come.
+            // Never one made from a phone (MO-10): it reads the conversation, where its permissions come.
             terminal: settings.terminal_view
                 && o.ticket_id.is_none()
-                && o.discussion.is_none()
                 && !o.from_phone
                 && crate::engine::by_id(engine).terminal().is_some(),
             attached: settings.terminal_view
                 && o.ticket_id.is_none()
-                && o.discussion.is_none()
                 && !o.from_phone
                 && crate::engine::by_id(engine).attaches(),
             remote_off: o.remote_off || o.copy_of.as_ref().is_some_and(|c| c.remote_off),
@@ -8121,7 +8105,6 @@ impl Core {
                 self.told_of(&project),
             ),
             port_base: o.port_base,
-            discussion: o.discussion.clone(),
             created_by: o.created_by.clone(),
             ..Default::default()
         };
@@ -8159,21 +8142,19 @@ impl Core {
         meta.mode = new_agent_mode(&locks, &defaults.mode, &offered, o.mode, o.from_phone)?;
         let asked = meta.mode.clone();
         // Its mode as its harness runs it (ESC-489): one it does not have is not taken for true, the one it runs in is
-        // its mode, said. A discussion keeps its own: its harness, without one of its modes, does not start it.
+        // its mode, said.
         let mut mode_notice = None;
         if let Some(m) = crate::modes::runs_in(&meta.mode, &offered).filter(|m| *m != meta.mode) {
-            if o.discussion.is_none() || crate::discussion::MODES.contains(&m.as_str()) {
-                let alone = offered.len() == 1;
-                let lang = i18n::ui();
-                mode_notice = Some(crate::modes::settled(
-                    lang,
-                    harness.name(),
-                    &meta.mode,
-                    &m,
-                    alone,
-                ));
-                meta.mode = m;
-            }
+            let alone = offered.len() == 1;
+            let lang = i18n::ui();
+            mode_notice = Some(crate::modes::settled(
+                lang,
+                harness.name(),
+                &meta.mode,
+                &m,
+                alone,
+            ));
+            meta.mode = m;
         }
         // Made from a phone, never in Bypass (MO-10): a harness that runs in it alone is refused.
         if o.from_phone && meta.mode == crate::bypass::BYPASS {
@@ -9234,28 +9215,6 @@ impl Core {
             agent: None,
             // A project not made yet has no account of its own: one outside the projects reads it.
             project: (!project.id.is_empty()).then_some(project.id.as_str()),
-        })
-        .await
-    }
-
-    /// `read_project` in `cwd` (a folder of `project_id`'s), within `limit` (ESC-263: the
-    /// comparison of the spec to the code).
-    pub(crate) async fn read_folder(
-        &self,
-        project_id: &str,
-        cwd: &Path,
-        system: &str,
-        prompt: &str,
-        limit: Duration,
-    ) -> Result<String> {
-        self.ask_harness(Ask {
-            weight: Weight::Reading,
-            cwd,
-            system,
-            prompt,
-            limit,
-            agent: None,
-            project: Some(project_id),
         })
         .await
     }
@@ -10545,11 +10504,9 @@ impl Core {
         let worktree_dir = p.worktree_dir.trim().to_string();
         let agent_prefix = p.agent_branch_prefix.trim().to_string();
         let ticket_prefix = p.ticket_branch_prefix.trim().to_string();
-        let docs_branch = p.docs_branch.trim().to_string();
         let before = self.project(&p.id)?;
         let path = before.path.clone();
         if let Some(why) = paths::worktrees_root_problem(&path, &worktree_dir)
-            .or_else(|| crate::docsbranch::branch_problem(&docs_branch))
             .or_else(|| git::branch_prefix_problem(&agent_prefix))
             .or_else(|| git::branch_prefix_problem(&ticket_prefix))
         {
@@ -10606,7 +10563,7 @@ impl Core {
             .ok_or_else(project_not_found)?;
         let before = cur.clone();
         let account_changed = cur.account != account;
-        cur.docs_branch = docs_branch;
+        // `docs_branch` is no setting any more (ESC-848): kept as it was, for the migration alone.
         let remote_changed = cur.remote_control != p.remote_control;
         let renamed = cur.name != p.name;
         cur.remote_control = p.remote_control;

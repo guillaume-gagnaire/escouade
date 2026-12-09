@@ -14,7 +14,6 @@ use std::collections::{BTreeMap, BTreeSet};
 #[serde(rename_all = "camelCase")]
 pub enum Feature {
     Kanban,
-    Docs,
     Editor,
     Cost,
     Stats,
@@ -26,10 +25,9 @@ pub enum Feature {
 
 impl Feature {
     /// Every feature, in the order of Réglages › Fonctionnalités.
-    pub const ALL: [Feature; 9] = [
+    pub const ALL: [Feature; 8] = [
         Feature::Kanban,
         Feature::Editor,
-        Feature::Docs,
         Feature::Cost,
         Feature::Stats,
         Feature::Workflows,
@@ -42,7 +40,6 @@ impl Feature {
     pub fn id(self) -> &'static str {
         match self {
             Feature::Kanban => "kanban",
-            Feature::Docs => "docs",
             Feature::Editor => "editor",
             Feature::Cost => "cost",
             Feature::Stats => "stats",
@@ -62,7 +59,6 @@ impl Feature {
     pub fn policy(self) -> &'static str {
         match self {
             Feature::Kanban => "features.kanban",
-            Feature::Docs => "features.docs",
             Feature::Editor => "features.editor",
             Feature::Cost => "features.cost",
             Feature::Stats => "features.stats",
@@ -85,7 +81,6 @@ impl Feature {
     pub fn name(self, fr: bool) -> &'static str {
         let (f, e) = match self {
             Feature::Kanban => ("Kanban", "Kanban"),
-            Feature::Docs => ("Espace Docs", "Docs space"),
             Feature::Editor => ("Éditeur", "Editor"),
             Feature::Cost => ("Coût", "Cost"),
             Feature::Stats => ("Statistiques", "Statistics"),
@@ -110,7 +105,10 @@ impl Feature {
 #[serde(rename_all = "camelCase", default)]
 pub struct Features {
     pub kanban: bool,
-    pub docs: bool,
+    /// The switch of the Docs space, a feature until ESC-848 (Docs B5, `docs/DOCS-B5.md`): read and written back as it
+    /// was, so that an Escouade of before on the same settings finds it, and switches nothing.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub docs: Option<bool>,
     pub editor: bool,
     pub cost: bool,
     pub stats: bool,
@@ -131,7 +129,7 @@ impl Features {
     pub fn all(on: bool) -> Self {
         Features {
             kanban: on,
-            docs: on,
+            docs: None,
             editor: on,
             cost: on,
             stats: on,
@@ -159,7 +157,6 @@ impl Features {
     fn slot(&self, f: Feature) -> &bool {
         match f {
             Feature::Kanban => &self.kanban,
-            Feature::Docs => &self.docs,
             Feature::Editor => &self.editor,
             Feature::Cost => &self.cost,
             Feature::Stats => &self.stats,
@@ -173,7 +170,6 @@ impl Features {
     fn slot_mut(&mut self, f: Feature) -> &mut bool {
         match f {
             Feature::Kanban => &mut self.kanban,
-            Feature::Docs => &mut self.docs,
             Feature::Editor => &mut self.editor,
             Feature::Cost => &mut self.cost,
             Feature::Stats => &mut self.stats,
@@ -194,6 +190,43 @@ pub struct FeatureUse {
     /// On how many projects it is used; 0 when it is not used by project (the Overseer, the voice, the statistics).
     #[serde(default)]
     pub projects: u32,
+}
+
+/// Readers of what the settings and the state keep of the features that leave out a feature this version no longer has
+/// (the Docs space, ESC-848): a file written by an Escouade of before reads, without it.
+pub mod lenient {
+    use super::{Feature, FeatureUse};
+    use serde::{Deserialize, Deserializer};
+    use serde_json::Value;
+    use std::collections::{BTreeMap, BTreeSet};
+
+    fn feature(id: &str) -> Option<Feature> {
+        serde_json::from_value(Value::String(id.to_string())).ok()
+    }
+
+    /// `Settings::features_used`.
+    pub fn uses<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<FeatureUse>, D::Error> {
+        let all = Option::<Vec<Value>>::deserialize(d)?.unwrap_or_default();
+        Ok(all
+            .into_iter()
+            .filter_map(|v| serde_json::from_value(v).ok())
+            .collect())
+    }
+
+    /// `FeatureOffers::later`.
+    pub fn map<'de, D: Deserializer<'de>>(d: D) -> Result<BTreeMap<Feature, i64>, D::Error> {
+        let all = Option::<BTreeMap<String, i64>>::deserialize(d)?.unwrap_or_default();
+        Ok(all
+            .into_iter()
+            .filter_map(|(k, v)| Some((feature(&k)?, v)))
+            .collect())
+    }
+
+    /// `FeatureOffers::never`.
+    pub fn set<'de, D: Deserializer<'de>>(d: D) -> Result<BTreeSet<Feature>, D::Error> {
+        let all = Option::<Vec<String>>::deserialize(d)?.unwrap_or_default();
+        Ok(all.iter().filter_map(|k| feature(k)).collect())
+    }
 }
 
 /// What a new installation has, and what an updated one has of what it does not use: the choice of the assistant (F-2,
@@ -223,7 +256,7 @@ pub struct FeatureOffers {
     pub long_prompts: Vec<i64>,
     /// Kanban off: when a call of `create_ticket` came to the MCP server, refused.
     pub mcp_tickets: Vec<i64>,
-    /// Espace Docs off: when a document was dropped in a conversation.
+    /// Espace Docs off, until ESC-848 (no feature any more): when a document was dropped in a conversation. Read, unused.
     pub documents: Vec<i64>,
     /// Coût off: when an agent met a usage limit.
     pub limits: Vec<i64>,
@@ -232,8 +265,10 @@ pub struct FeatureOffers {
     /// Tâches programmées off: the messages sent by hand, by their fingerprint, and when.
     pub messages: Vec<MessageSeen>,
     /// « Pas maintenant », feature by feature, and when: not the same one again for a week.
+    #[serde(deserialize_with = "lenient::map")]
     pub later: BTreeMap<Feature, i64>,
     /// « Ne plus proposer »: never again, until Réglages › Fonctionnalités › « Propositions écartées » gives it back.
+    #[serde(deserialize_with = "lenient::set")]
     pub never: BTreeSet<Feature>,
     /// When the last proposal was shown (ms): one a day at most.
     pub last_shown: Option<i64>,
@@ -282,9 +317,9 @@ mod tests {
         assert!(s.get(Feature::Scheduled));
         assert!(!s.on(Feature::Scheduled), "its runs are tickets");
         s.set(Feature::Kanban, true);
-        s.set(Feature::Docs, false);
+        s.set(Feature::Voice, false);
         let off: Vec<_> = Feature::ALL.into_iter().filter(|f| !s.on(*f)).collect();
-        assert_eq!(off, vec![Feature::Docs]);
+        assert_eq!(off, vec![Feature::Voice]);
     }
 
     #[test]
@@ -305,6 +340,41 @@ mod tests {
     fn settings_saved_with_some_switches_keep_the_others_on() {
         let s: Features = serde_json::from_str(r#"{"kanban":false}"#).unwrap();
         assert!(!s.kanban);
-        assert!(s.docs && s.voice);
+        assert!(s.editor && s.voice);
+    }
+
+    #[test]
+    fn the_docs_of_an_escouade_of_before_read_and_are_kept_as_they_were() {
+        // ESC-848: no feature Docs any more; its switch reads, and is written back as it was.
+        let s: Features = serde_json::from_str(r#"{"kanban":true,"docs":false}"#).unwrap();
+        assert_eq!(s.docs, Some(false));
+        let back = serde_json::to_value(&s).unwrap();
+        assert_eq!(back["docs"], false);
+        assert!(serde_json::to_value(Features::default())
+            .unwrap()
+            .get("docs")
+            .is_none());
+        assert_eq!(Feature::of("docs"), None);
+        // What was noticed and answered of it: left out, the rest read.
+        let o: FeatureOffers = serde_json::from_str(
+            r#"{"later":{"docs":5,"voice":7},"never":["docs","cost"],"documents":[1]}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            o.later.into_iter().collect::<Vec<_>>(),
+            vec![(Feature::Voice, 7)]
+        );
+        assert_eq!(o.never.into_iter().collect::<Vec<_>>(), vec![Feature::Cost]);
+        #[derive(Deserialize)]
+        struct Used {
+            #[serde(deserialize_with = "lenient::uses")]
+            used: Vec<FeatureUse>,
+        }
+        let u: Used = serde_json::from_str(
+            r#"{"used":[{"feature":"docs","projects":2},{"feature":"kanban","projects":1}]}"#,
+        )
+        .unwrap();
+        assert_eq!(u.used.len(), 1);
+        assert_eq!(u.used[0].feature, Feature::Kanban);
     }
 }

@@ -115,3 +115,31 @@ fn info(store: &Store, spec: &Spec, downloading: bool) -> VectorsModelInfo {
         downloading,
     }
 }
+
+/// The model of the vectors loaded once, when it is downloaded: None otherwise (a search goes by the words).
+static LOADED: parking_lot::Mutex<Option<Arc<dyn super::embed::Embedder>>> =
+    parking_lot::Mutex::new(None);
+
+impl Core {
+    /// The model of the vectors, loaded, when it is downloaded (the search of the shared memory by the meaning).
+    pub(crate) fn vectors_embedder(&self) -> Option<Arc<dyn super::embed::Embedder>> {
+        #[cfg(test)]
+        if let Some(e) = self.test_embedder.lock().clone() {
+            return Some(e);
+        }
+        let store = Store {
+            dir: self.data.vectors_model(MODEL.id),
+        };
+        if !store.has(&MODEL) {
+            return None;
+        }
+        let mut loaded = LOADED.lock();
+        if loaded.is_none() {
+            match store.load(&MODEL) {
+                Ok(m) => *loaded = Some(Arc::new(m)),
+                Err(e) => log::warn!("vectors: the model not loaded: {e:#}"),
+            }
+        }
+        loaded.clone()
+    }
+}

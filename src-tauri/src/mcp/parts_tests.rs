@@ -22,8 +22,7 @@ async fn listed(c: &super::tools_tests::Client, part: Part) -> usize {
 
 #[test]
 fn each_part_has_its_tools_and_memory_has_the_four_of_the_shared_memory() {
-    assert!(tools_of(Part::Docs).contains(&"propose_decision"));
-    // The spec is of no part (ESC-844): its tools stay with the Docs off.
+    // The spec is of no part (ESC-844), and the Docs are no part any more (ESC-848): its tools are always served.
     for tool in [
         "get_spec_tree",
         "read_spec_page",
@@ -79,7 +78,7 @@ async fn a_part_off_its_tools_leave_its_agents_list_are_refused_for_it_and_come_
     )
     .await;
 
-    for part in [Part::Docs, Part::Memory, Part::Kanban] {
+    for part in [Part::Memory, Part::Kanban] {
         h.core.set_project_part(&p.id, part, Some(false)).unwrap();
         // Gone from the list of its agents, not from another project's nor from Claude outside Escouade's.
         assert_eq!(listed(&c, part).await, 0, "{part:?}");

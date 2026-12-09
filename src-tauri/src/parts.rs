@@ -3,10 +3,10 @@
 //!
 //! - **Its MCP tools** ([`of_tool`]): gone from the list an agent of the project is given, and refused with the reason
 //!   when they are called for the project all the same (by its agents or anyone naming it). Its data stay.
-//! - **What its agents are told of it**: the spec's and the documents' sentences (Docs), the shared memory's (Mémoire),
-//!   the launch's (`lancement` of the ticket's protocol).
-//! - **What it does in the background** for the project: the planners and the comparison to the code (Docs), the
-//!   autopilot, the tickets' starts, the imports and the workflows (Kanban), the probes of its launches (Lancement).
+//! - **What its agents are told of it**: the shared memory's sentences (Mémoire), the launch's (`lancement` of the
+//!   ticket's protocol).
+//! - **What it does in the background** for the project: the autopilot, the tickets' starts, the imports and the
+//!   workflows (Kanban), the probes of its launches (Lancement).
 //! - Its views: the window's (`src/lib/parts.ts`).
 //!
 //! A part on only lets the rest go as its own switches say: it starts nothing by itself, whoever turned it on (the
@@ -27,14 +27,13 @@ pub const MEMORY_TOOLS: &[&str] = &[
     "forget_memory",
 ];
 
-/// The part the MCP tool `tool` belongs to in a project: the Docs' and the Kanban's (with the workflows and the
+/// The part the MCP tool `tool` belongs to in a project: the Kanban's (with the workflows and the
 /// scheduled tasks, whose runs are tickets) as their features say, and the shared memory's.
 pub fn of_tool(tool: &str) -> Option<Part> {
     if MEMORY_TOOLS.contains(&tool) {
         return Some(Part::Memory);
     }
     match crate::features::of_tool(tool)? {
-        Feature::Docs => Some(Part::Docs),
         Feature::Kanban | Feature::Workflows | Feature::Scheduled => Some(Part::Kanban),
         _ => None,
     }
@@ -94,13 +93,6 @@ impl Core {
             .iter()
             .find(|p| p.id == project_id)
             .is_none_or(|p| on(p, part))
-    }
-
-    /// Whether the Docs are served to the agents of the project `project_id` (ESC-90): the feature of the app
-    /// (Réglages › Fonctionnalités) and the project's part (Parties du projet) both on. Everything an agent is told of
-    /// the spec, the decisions and the documents asks it here, so that none names a tool the MCP no longer gives it.
-    pub fn docs_served(&self, project_id: &str) -> bool {
-        self.feature_on(Feature::Docs) && self.part_on(project_id, Part::Docs)
     }
 
     /// Ok while `part` is on in the project; the refusal otherwise (the feature's first).
@@ -166,11 +158,10 @@ impl Core {
         Ok(after)
     }
 
-    /// What an agent of `p` is told of its shared memory and its documents (`memory::instruction_of`).
+    /// What an agent of `p` is told of its shared memory (`memory::instruction_of`).
     pub(crate) fn told_of(&self, p: &Project) -> crate::memory::Told {
         crate::memory::Told {
             memory: on(p, Part::Memory),
-            docs: self.docs_served(&p.id),
         }
     }
 

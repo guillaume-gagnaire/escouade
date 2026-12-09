@@ -1,8 +1,8 @@
 //! What Escouade puts in the box « À toi » of its own (ESC-513, docs/INBOX.md § 5): views on what
 //! already waits for the user elsewhere, never copies. The requests an agent stopped for
-//! (permission, question, plan), the tickets « À tester » and the blocked ones, the decisions
-//! proposed, the docs to share and the reviews a code host asks of the user are read from the
-//! state each time the box is read: settled elsewhere (in the conversation, on the board, in Docs),
+//! (permission, question, plan), the tickets « À tester » and the blocked ones and the reviews a
+//! code host asks of the user are read from the state each time the box is read: settled elsewhere
+//! (in the conversation, on the board),
 //! a view is gone at once. Settled in the box (`inbox_view_act`), it is the same gesture as at its
 //! source, through the same functions, on the view the user read: one settled meanwhile is refused,
 //! never acted on again.
@@ -33,9 +33,10 @@ pub enum ViewSource {
     TicketReview,
     /// A ticket that no longer moves on by itself (a conflict, failed tests, a refusal).
     TicketBlocked,
-    /// A decision proposed, waiting to be accepted.
+    /// A decision proposed, waiting to be accepted: never made since the Docs' core went (ESC-848), named for what was
+    /// kept of the box before.
     Decision,
-    /// The changes of a project's docs not shared yet.
+    /// The changes of a project's docs not shared yet: never made since ESC-848, as `Decision`.
     Docs,
     /// A pull request whose review the code host asks of the user (« Ta relecture »).
     Review,
@@ -256,9 +257,9 @@ pub enum ViewAct {
     /// « Viser <branche> »: the ticket's target set to the branch its validation stopped for
     /// (ESC-552), or to another.
     Retarget { target: String },
-    /// « Accepter » a decision proposed.
+    /// « Accepter »: a task an agent scheduled, a proposal, a project, an admission.
     Accept,
-    /// « Partager » the docs.
+    /// « Partager » the docs, until ESC-848: refused.
     Share,
     /// « Prendre » an agent a teammate passes, on `engine` (its own when none).
     Take {
@@ -305,11 +306,10 @@ impl ViewAct {
             (Self::Resume, S::TicketBlocked) => v.column == Some(Column::Doing) && !v.conflict,
             (Self::Resolve | Self::Dismiss, S::TicketBlocked) => v.conflict,
             (Self::Retarget { .. }, S::TicketBlocked) => v.other_line.is_some(),
-            (Self::Accept, S::Decision | S::TeamAccept | S::Scheduled | S::TeamProposal) => true,
+            (Self::Accept, S::TeamAccept | S::Scheduled | S::TeamProposal) => true,
             (Self::Decline { .. }, S::TeamProposal | S::TeamProject) => true,
             (Self::Accept | Self::Restrict { .. }, S::TeamProject) => true,
             (Self::Accept | Self::Decline { .. }, S::TeamAdmission) => true,
-            (Self::Share, S::Docs) => true,
             (Self::Take { .. }, S::Handoff) => true,
             _ => false,
         }
@@ -347,12 +347,8 @@ pub struct Marker {
 
 /// Why the squad lead does not settle a view itself (`settle_inbox_view`), or does not take it in
 /// hand (`claim_inbox_view`): what stays the user's gesture, or what is answered, not ticked.
-pub(crate) fn not_markable(source: ViewSource, from_ticket: bool, settle: bool) -> Option<String> {
+pub(crate) fn not_markable(source: ViewSource, settle: bool) -> Option<String> {
     match source {
-        ViewSource::Docs => Some(tr!(
-            "Partager les docs reste le geste de l’utilisateur (ou share_docs) : cette ligne ne se coche pas à sa place.",
-            "Sharing the docs stays the user’s gesture (or share_docs): this line is not ticked for them."
-        )),
         ViewSource::TeamAccept => Some(tr!(
             "Accepter le texte qu’un collègue a écrit reste le geste de l’utilisateur : cette ligne n’est ni prise en charge ni cochée par un agent.",
             "Accepting a text a teammate wrote stays the user’s gesture: this line is neither taken in hand nor ticked by an agent."
@@ -381,10 +377,6 @@ pub(crate) fn not_markable(source: ViewSource, from_ticket: bool, settle: bool) 
             "Un agent arrêté attend une réponse, pas une coche : réponds-y (answer_permission, answer_question) ou laisse-la à l’utilisateur.",
             "A stopped agent waits for an answer, not a tick: answer it (answer_permission, answer_question) or leave it to the user."
         )),
-        ViewSource::Decision if settle && !from_ticket => Some(tr!(
-            "Seule la décision d’un ticket que tu as fusionné se coche comme réglée : celle-ci ne vient d’aucun ticket, l’utilisateur l’accepte.",
-            "Only the decision of a ticket you merged is ticked as settled: this one comes from no ticket, the user accepts it."
-        )),
         _ => None,
     }
 }
@@ -411,15 +403,6 @@ fn mark_note(note: &str) -> Result<String> {
         ));
     }
     Ok(note)
-}
-
-/// The day of a decision (`YYYY-MM-DD`), as epoch ms at midnight UTC; 0 when it says none.
-fn day_ms(date: &str) -> i64 {
-    chrono::NaiveDate::parse_from_str(date.trim(), "%Y-%m-%d")
-        .ok()
-        .and_then(|d| d.and_hms_opt(0, 0, 0))
-        .map(|d| d.and_utc().timestamp_millis())
-        .unwrap_or(0)
 }
 
 /// The first line that says something, cut to the 140 characters of a request's title.
@@ -788,58 +771,6 @@ impl Core {
             views.push(v);
         }
 
-        // The decisions proposed, of every project whose docs can be read.
-        for (pid, pname, private) in projects.iter().map(|p| (&p.id, &p.name, p.private)) {
-            let Ok(space) = self.docs_space(pid, None).await else {
-                continue;
-            };
-            for d in space.decisions() {
-                if d.state != crate::docs::State::Proposed || d.id.is_empty() {
-                    continue;
-                }
-                let mut v = InboxItem::new(
-                    format!("decision:{pid}:{}", d.id),
-                    ViewSource::Decision,
-                    ViewGroup::Earlier,
-                    (pid, pname, private),
-                );
-                v.title = first_line(&d.title);
-                v.since = day_ms(&d.date);
-                v.decision = Some(d.id.clone());
-                v.sign = format!("decision:{}:{}", d.date, d.title);
-                if d.origin == "ticket" && !d.origin_ref.is_empty() {
-                    v.ticket_key = Some(d.origin_ref.clone());
-                    v.ticket_id = tickets
-                        .iter()
-                        .find(|t| t.project_id == *pid && t.key == d.origin_ref)
-                        .map(|t| t.id.clone());
-                }
-                views.push(v);
-            }
-        }
-
-        // The docs to share, as the Docs tab was last told of them.
-        let shares: Vec<(String, u32)> = self
-            .docs_shares
-            .lock()
-            .iter()
-            .filter(|(_, m)| m.pending > 0 && m.pending != u32::MAX)
-            .map(|(p, m)| (p.clone(), m.pending))
-            .collect();
-        for (p, n) in shares {
-            let Some((pid, pname, private)) = of(&p) else {
-                continue;
-            };
-            let mut v = InboxItem::new(
-                format!("docs:{pid}"),
-                ViewSource::Docs,
-                ViewGroup::Earlier,
-                (&pid, &pname, private),
-            );
-            v.files = n;
-            views.push(v);
-        }
-
         // The reviews the host asks of the user, in the lists as they were last read (never read
         // for the box: it says what the views « Pull requests » and « Vue d’ensemble » last saw).
         let lists: Vec<(String, crate::prview::ProjectPrs)> = self
@@ -1102,15 +1033,8 @@ impl Core {
             ViewAct::Decline { .. } => self.team_proposal_answer(&v, false).await?,
             // Only a project a member proposes is restricted (`fits` refused it above otherwise).
             ViewAct::Restrict { .. } => bail!("restrict"),
-            ViewAct::Accept => {
-                let id = v.decision.clone().unwrap_or_default();
-                self.docs_accept_decision(&v.project_id, &crate::docs::Ref::Id(id))
-                    .await?;
-                self.docs_changed(&v.project_id).await;
-            }
-            ViewAct::Share => {
-                self.docs_share(&v.project_id, None, false).await?;
-            }
+            // A decision to accept, the docs to share: gone with the Docs' core (ESC-848); `fits` refused them above.
+            ViewAct::Accept | ViewAct::Share => bail!("{name}"),
             ViewAct::Take { engine } => {
                 self.team_handoff_take(&ticket(), engine).await?;
             }
@@ -1161,7 +1085,7 @@ impl Core {
         note: &str,
     ) -> Result<InboxItem> {
         let v = self.inbox_view(key).await?;
-        if let Some(why) = not_markable(v.source, v.ticket_key.is_some(), false) {
+        if let Some(why) = not_markable(v.source, false) {
             bail!(why);
         }
         if v.mark.as_ref().is_some_and(|m| m.kind == MarkKind::Settled) {
@@ -1183,7 +1107,7 @@ impl Core {
         note: &str,
     ) -> Result<InboxItem> {
         let v = self.inbox_view(key).await?;
-        if let Some(why) = not_markable(v.source, v.ticket_key.is_some(), true) {
+        if let Some(why) = not_markable(v.source, true) {
             bail!(why);
         }
         self.inbox_mark(v, by, note, MarkKind::Settled)

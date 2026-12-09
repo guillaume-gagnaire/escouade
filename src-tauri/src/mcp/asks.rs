@@ -767,9 +767,8 @@ async fn marked_lines(
             "Name one line of the box, one only: ticket, agent, decision, ask, docs or pullRequest."
         )));
     }
-    let user_gesture = |source: ViewSource| {
-        ToolError::Refused(not_markable(source, false, settle).unwrap_or_default())
-    };
+    let user_gesture =
+        |source: ViewSource| ToolError::Refused(not_markable(source, settle).unwrap_or_default());
     if let Some(asked) = t.ask {
         let a = find(core, caller, asked)?;
         return Err(ToolError::Refused(if a.gate {

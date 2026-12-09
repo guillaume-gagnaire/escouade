@@ -56,23 +56,6 @@ pub const TOOLS: &[(Feature, &[&str])] = &[
             "split_ticket",
         ],
     ),
-    (
-        // Not the spec's tools (ESC-844, docs/SPEC-AGENTS.md): the spec is the repository's, read and kept by the agents
-        // whatever the Docs.
-        Feature::Docs,
-        &[
-            "list_decisions",
-            "read_decision",
-            "propose_decision",
-            "replace_decision",
-            "list_documents",
-            "read_document",
-            "search_documents",
-            "add_document",
-            "get_docs_to_share",
-            "share_docs",
-        ],
-    ),
     (Feature::Workflows, &["get_workflow"]),
     (
         Feature::Scheduled,
@@ -113,7 +96,6 @@ pub fn discoveries(f: Feature) -> &'static [Discovery] {
             Discovery::Approve,
             Discovery::Sources,
         ],
-        Feature::Docs => &[Discovery::Docs],
         Feature::Editor => &[Discovery::Editor],
         Feature::Voice => &[Discovery::Dictation, Discovery::Voice],
         _ => &[],
@@ -217,31 +199,6 @@ impl Core {
                 .count()
         };
         by_projects(Feature::Kanban, with_tickets);
-        // Docs: a spec, decisions or documents in the project, a branch of its own for them, or a discussion of the tab.
-        let discussing: std::collections::HashSet<String> = self
-            .agents
-            .read()
-            .values()
-            .filter_map(|h| {
-                let rt = h.lock();
-                rt.meta
-                    .discussion
-                    .is_some()
-                    .then(|| rt.meta.project_id.clone())
-            })
-            .collect();
-        let with_docs = projects
-            .iter()
-            .filter(|p| {
-                let dir = std::path::Path::new(&p.path).join(".escouade");
-                !p.docs_branch.is_empty()
-                    || discussing.contains(&p.id)
-                    || ["spec", "decisions", "documents"]
-                        .iter()
-                        .any(|d| holds(&dir.join(d)))
-            })
-            .count();
-        by_projects(Feature::Docs, with_docs);
         // Workflows: the projects whose workflows were read.
         let with_workflows = projects
             .iter()

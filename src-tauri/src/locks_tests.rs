@@ -316,6 +316,8 @@ fn the_table_names_its_keys_once_with_their_sort_and_rows() {
                     CONTENTLESS,
                     // Read by the car (CAR-1): car_agents and the car voice refuse, no row to lock.
                     CAR_MODE,
+                    // Retired with the Docs space (ESC-848): read without an error, it locks nothing.
+                    escouade_policy::list::FEATURE_DOCS,
                     REMOTE_API,
                     MCP_EXTERNAL,
                     TEAM_SERVER,

@@ -293,7 +293,6 @@ pub const GREEN_LIGHTS: &[&str] = &[
     "resume_ticket",
     "set_board",
     "settle_inbox_view",
-    "share_docs",
     "start_ticket",
     "update_scheduled_task",
 ];
@@ -887,7 +886,6 @@ mod tests {
             "create_agent",
             "add_directive",
             "delete_ticket",
-            "share_docs",
         ] {
             assert!(green_light(t, None), "{t}");
         }

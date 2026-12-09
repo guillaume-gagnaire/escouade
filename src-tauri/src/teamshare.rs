@@ -101,7 +101,8 @@ pub enum BlockKind {
     NoRemote,
     /// The project is another team's.
     OtherTeam,
-    /// The team keeps its docs in the repository: they do not go (the rest does).
+    /// The team keeps its shared memory in the repository: it does not go (the rest does). Its name kept from before
+    /// ESC-848, when the spec went too.
     DocsInRepo,
 }
 
@@ -525,8 +526,8 @@ impl Core {
             blocks.push(Block {
                 kind: BlockKind::DocsInRepo,
                 reason: tr!(
-                    "{team} garde ses docs dans le dépôt : elles ne partent pas, le reste oui.",
-                    "{team} keeps its docs in the repository: they do not go, the rest does.",
+                    "{team} garde sa mémoire partagée dans le dépôt : elle ne part pas, le reste oui.",
+                    "{team} keeps its shared memory in the repository: it does not go, the rest does.",
                     team = team_name
                 ),
                 stops: false,

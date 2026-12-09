@@ -828,11 +828,11 @@
     </dict>
     <dict>
       <key>pfm_description</key>
-      <string>The specification, decisions, documents and discussions: true turns it on, false turns it off (its tab, its MCP tools). Its pages are kept. On the device: Settings › Features › Docs space, grayed.</string>
+      <string>Retired in 2.3: the Docs space is gone, the spec stays in the repository’s .escouade/spec, read and kept by the agents. The key is read without an error and changes nothing. On the device: Nothing: the feature is gone.</string>
       <key>pfm_name</key>
       <string>features.docs</string>
       <key>pfm_title</key>
-      <string>Docs space feature</string>
+      <string>Docs space feature (retired)</string>
       <key>pfm_type</key>
       <string>boolean</string>
     </dict>

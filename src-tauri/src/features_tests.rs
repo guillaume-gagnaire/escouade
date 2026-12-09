@@ -44,14 +44,13 @@ fn switch(core: &Arc<Core>, f: Feature, on: bool) {
 }
 
 #[test]
-fn the_register_holds_the_nine_features_and_the_essential_is_none_of_them() {
+fn the_register_holds_the_eight_features_and_the_essential_is_none_of_them() {
     let ids: Vec<&str> = Feature::ALL.iter().map(|f| f.id()).collect();
     assert_eq!(
         ids,
         [
             "kanban",
             "editor",
-            "docs",
             "cost",
             "stats",
             "workflows",
@@ -167,7 +166,6 @@ fn an_update_keeps_on_what_it_uses_and_notes_it_the_rest_as_a_new_installation()
         used,
         [
             (Feature::Kanban, 1),
-            (Feature::Docs, 1),
             (Feature::Stats, 0),
             (Feature::Scheduled, 1),
             (Feature::Overseer, 0),
@@ -183,7 +181,6 @@ fn an_update_keeps_on_what_it_uses_and_notes_it_the_rest_as_a_new_installation()
         on,
         [
             Feature::Kanban,
-            Feature::Docs,
             Feature::Stats,
             Feature::Scheduled,
             Feature::Overseer,
@@ -191,7 +188,8 @@ fn an_update_keeps_on_what_it_uses_and_notes_it_the_rest_as_a_new_installation()
         ]
     );
     let file = saved(&data);
-    assert_eq!(file["features"]["docs"], json!(true));
+    // The Docs are no feature any more (ESC-848): a spec in the project turns nothing on, and nothing is written of them.
+    assert!(file["features"].get("docs").is_none(), "{file}");
     assert_eq!(file["features"]["editor"], json!(false));
     // The assistant opens by itself at the next window, and says what is used: « il reste allumé ».
     let v = core.features_tour_view();
@@ -218,10 +216,10 @@ fn an_update_keeps_on_what_it_uses_and_notes_it_the_rest_as_a_new_installation()
         json!({ "feature": "kanban", "projects": 1 })
     );
     // Settled once: the user's choice is never guessed again.
-    switch(&core, Feature::Docs, false);
+    switch(&core, Feature::Stats, false);
     drop(core);
     let again = load(&data);
-    assert!(!again.feature_on(Feature::Docs));
+    assert!(!again.feature_on(Feature::Stats));
     assert!(
         !again.features_tour_view().open,
         "ended, it never opens again by itself"
@@ -236,7 +234,6 @@ fn an_update_keeps_on_what_it_uses_and_notes_it_the_rest_as_a_new_installation()
         on,
         [
             Feature::Kanban,
-            Feature::Docs,
             Feature::Stats,
             Feature::Scheduled,
             Feature::Overseer,
@@ -250,13 +247,16 @@ fn a_feature_imposed_by_the_device_is_brought_within_it_and_its_switch_refused_w
     let h = harness("features-locked");
     h.core.set_managed(managed(&[
         ("features.kanban", json!(false)),
+        ("features.voice", json!(true)),
+        // Retired (ESC-848): read without an error, it changes nothing.
         ("features.docs", json!(true)),
     ]));
     // Brought within, with its row locked for the window.
     assert!(!h.core.feature_on(Feature::Kanban));
     let locks = h.core.locks.read().clone();
     assert_eq!(locks.rows["featureKanban"], ["features.kanban"]);
-    assert_eq!(locks.rows["featureDocs"], ["features.docs"]);
+    assert_eq!(locks.rows["featureVoice"], ["features.voice"]);
+    assert_eq!(h.core.settings.read().features.as_ref().unwrap().docs, None);
     // Turning it on again is refused, said with who imposes it; so is turning off one imposed on.
     let mut s = h.core.settings.read().clone();
     s.features.as_mut().unwrap().set(Feature::Kanban, true);
@@ -266,7 +266,7 @@ fn a_feature_imposed_by_the_device_is_brought_within_it_and_its_switch_refused_w
         "{e}"
     );
     let mut s = h.core.settings.read().clone();
-    s.features.as_mut().unwrap().set(Feature::Docs, false);
+    s.features.as_mut().unwrap().set(Feature::Voice, false);
     assert!(h.core.save_settings(s).is_err());
     // What it does is refused with the same reason, the lock named.
     let why = h.core.feature_check(Feature::Kanban).unwrap_err();
@@ -359,14 +359,14 @@ async fn the_kanban_off_starts_no_ticket_and_its_discoveries_go_its_tickets_kept
 }
 
 #[test]
-fn the_docs_off_their_discovery_goes_and_their_pages_stay() {
+fn the_discovery_of_the_docs_of_before_is_read_and_never_shown() {
     let h = harness("features-docs");
+    // Done before ESC-848: kept in the onboarding as it was, and the map shows it no more.
     h.core
         .onboarding
         .write()
         .discover
         .insert(Discovery::Docs, DiscoverOutcome::Done);
-    switch(&h.core, Feature::Docs, false);
     let ids: Vec<Discovery> = h
         .core
         .discover_view(Some(1))
@@ -375,11 +375,12 @@ fn the_docs_off_their_discovery_goes_and_their_pages_stay() {
         .map(|i| i.id)
         .collect();
     assert!(!ids.contains(&Discovery::Docs));
-    // What was done stays done: back with the feature.
-    switch(&h.core, Feature::Docs, true);
-    let back = h.core.discover_view(Some(1));
-    let docs = back.items.iter().find(|i| i.id == Discovery::Docs).unwrap();
-    assert_eq!(docs.status, crate::discover::DiscoverStatus::Done);
+    assert!(h
+        .core
+        .onboarding
+        .read()
+        .discover
+        .contains_key(&Discovery::Docs));
 }
 
 #[test]
@@ -501,12 +502,12 @@ fn the_cost_and_the_statistics_switch_alone_and_keep_their_data() {
 fn what_is_used_is_what_was_noted_and_what_is_used_now_each_once() {
     let u = |feature, projects| FeatureUse { feature, projects };
     let noted = [u(Feature::Kanban, 1), u(Feature::Voice, 0)];
-    let now = [u(Feature::Kanban, 3), u(Feature::Docs, 2)];
+    let now = [u(Feature::Kanban, 3), u(Feature::Stats, 2)];
     assert_eq!(
         merge_used(&noted, &now),
         [
             u(Feature::Kanban, 3),
-            u(Feature::Docs, 2),
+            u(Feature::Stats, 2),
             u(Feature::Voice, 0)
         ]
     );

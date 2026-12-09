@@ -4,8 +4,8 @@
 // list learns it: she is an administrator) and pours its tickets after the preview: the files are frozen, named to be
 // removed by hand, nothing removed. Bob, a member on a data folder of his own, clones « Acme API » from the list: his
 // project is the team's, its Kanban joined without an id to copy, and the two tickets are on it once each (his clone has
-// the files too: the same ids, never a double), with the keys of the team. The repository's spec page (TS-9) goes to the
-// server with the same gesture, named in the preview, never before it: Bob reads it from the server.
+// the files too: the same ids, never a double), with the keys of the team. The repository's spec page stays in it,
+// shared by git: « Verser » no longer offers it (ESC-848), and Bob has it in his clone.
 //
 // The team is made and joined by the backend's commands (the screens of TS-3 are `team.spec.ts`'s). The server's port:
 // the worktree's range (`ESCOUADE_PORT_BASE` + 4, as `team-projects.spec.ts`: the specs run one at a time) when the run
@@ -269,19 +269,16 @@ test('a project attached pours its tickets of files, and a teammate who clones i
   const pour = page.getByRole('dialog', { name: 'Verser à l’équipe' });
   await expect(pour.getByTestId('team-pour-file')).toHaveCount(2);
   await expect(pour).toContainText('Restent ici : les images');
-  // The spec page goes with the same gesture, named; nothing of it left before.
-  const teamDocs = (data: string, pid: string) =>
-    path.join(data, 'projects', pid, 'team-docs', '.escouade', 'spec', 'general', 'accueil.md');
-  expect(fs.existsSync(teamDocs(app.data, alicePid))).toBe(false);
-  await expect(pour.getByTestId('team-pour-docs')).toHaveAttribute('data-state', 'pending');
-  await expect(pour.getByTestId('team-pour-docs')).toContainText('spec/general/accueil.md');
-  await expect(pour.getByTestId('team-pour-submit')).toHaveText('Verser 2 tickets et 1 fichier de docs');
+  // The spec page stays in the repository, shared by git: never offered (ESC-848); no shared memory to pour.
+  await expect(pour.getByTestId('team-pour-docs')).toHaveAttribute('data-state', 'none');
+  await expect(pour.getByTestId('team-pour-docs')).not.toContainText('spec/');
+  await expect(pour.getByTestId('team-pour-submit')).toHaveText('Verser 2 tickets');
   await shots(page, 'team-pour-preview');
   await pour.getByTestId('team-pour-submit').click();
   await expect(pour.getByTestId('team-pour-done')).toContainText('Versé : 2 depuis les fichiers', { timeout: 30_000 });
   await expect(pour.getByTestId('team-pour-frozen')).toContainText('.escouade/tickets/k7m2pq9x.yml');
   await expect(pour).toContainText('git rm -r .escouade/tickets');
-  await expect(pour.getByTestId('team-pour-docs-done')).toContainText('Docs versées : 1 fichier');
+  await expect(pour.getByTestId('team-pour-docs-done')).toHaveCount(0);
   expect(fs.existsSync(path.join(aliceRepo, '.escouade', 'spec', 'general', 'accueil.md'))).toBe(true);
   await shots(page, 'team-pour-done');
   await pour.getByRole('button', { name: 'Fermer' }).last().click();
@@ -324,8 +321,13 @@ test('a project attached pours its tickets of files, and a teammate who clones i
       { timeout: 30_000 },
     )
     .toBe(linked.teamProject);
-  // Bob reads the team's spec from the server: its page in his machine's copy.
-  await expect.poll(() => fs.existsSync(teamDocs(bobData, bobPid)), { timeout: 30_000 }).toBe(true);
+  // Bob has the spec by git, in his clone: nothing of it went through the server (ESC-848).
+  const pages = fs
+    .readdirSync(parent, { recursive: true })
+    .map(String)
+    .filter((f) => f.replaceAll('\\', '/').endsWith('.escouade/spec/general/accueil.md'));
+  expect(pages).toHaveLength(1);
+  expect(fs.existsSync(path.join(bobData, 'projects', bobPid, 'team-docs', '.escouade', 'spec'))).toBe(false);
   for (const title of ['Le bail de dix minutes', 'Les clés communes']) {
     await expect(cards(page, title)).toHaveCount(1, { timeout: 30_000 });
     await expect(cards(page, title).locator('[data-team-former]')).toBeVisible();

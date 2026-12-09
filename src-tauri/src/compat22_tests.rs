@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{json, Value};
 
-use crate::docs::{Decision, Page, Register, Space};
+use crate::docs::{Page, Space};
 use crate::model::{PersistedState, Settings};
 
 const PROJECT: &str = "p-compat";
@@ -141,9 +141,8 @@ fn write_all(out: &Path) {
     );
     assert_eq!(crate::sharing::freeze(&frozen_dir), vec!["q4w7c2na.yml"]);
 
-    // The spec, and decisions: a proposal, one accepted with its number, one accepted on a team server without its
-    // number yet (TS-9).
-    let space = Space::new(&repo, None);
+    // The spec. No decision: the 2.3 writes none since ESC-848, and the 2.2 reads its folder as it is.
+    let space = Space::new(&repo);
     space
         .spec_write("introduction/livraison", |p: &mut Page| {
             p.title = "Livraison".into();
@@ -151,27 +150,6 @@ fn write_all(out: &Path) {
             p.tickets = vec!["ESC-586".into()];
         })
         .expect("a page of the spec");
-    let proposal = |title: &str| Decision {
-        title: title.into(),
-        context: "Pourquoi".into(),
-        decision: "Quoi".into(),
-        ..Default::default()
-    };
-    let numbered = space
-        .decision_propose(None, proposal("Une décision numérotée"))
-        .unwrap();
-    space
-        .decision_accept(&numbered.reference(), "Moi", &Register::default(), None)
-        .unwrap();
-    space
-        .decision_propose(None, proposal("Une proposition ouverte"))
-        .unwrap();
-    let pending = space
-        .decision_propose(None, proposal("Acceptée sur le serveur d'équipe"))
-        .unwrap();
-    space
-        .decision_accept_pending(&pending.reference(), "Moi", Some("ESC-586"))
-        .unwrap();
 
     // The memory: a note as the 2.3 writes it.
     crate::memory::write(
@@ -195,7 +173,7 @@ fn write_all(out: &Path) {
         "projectFile": { "agents.engine": project_value(project, "agents.engine") },
         "sharedTicket": { "key": "PLN-1", "title": "Un ticket simple" },
         "page": { "path": "introduction/livraison", "title": "Livraison" },
-        "decisions": ["Une décision numérotée", "Une proposition ouverte", "Acceptée sur le serveur d'équipe"],
+        "decisions": [],
         "memory": "pieges-de-la-beta",
     });
     write(
@@ -229,7 +207,9 @@ fn the_2_3_writes_what_the_way_back_to_the_2_2_reads() {
     assert!(yml.contains("team:"), "{yml}");
     let read = crate::projectfile::read(&yml).expect("the 2.3 reads its file");
     assert!(read.warnings.is_empty(), "{:?}", read.warnings);
-    assert_eq!(Space::new(&repo, None).decisions().len(), 3);
+    assert!(Space::new(&repo)
+        .spec_read("introduction/livraison")
+        .is_ok());
     let frozen =
         std::fs::read_to_string(out.join("frozen/.escouade/tickets/q4w7c2na.yml")).unwrap();
     assert!(crate::sharing::is_frozen(&frozen));

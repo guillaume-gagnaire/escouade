@@ -4,7 +4,7 @@
   import { teamDocsApi, type TeamDocsView } from '../../lib/team-docs';
   import type { Project } from '../../lib/types';
 
-  // « Docs du projet d'équipe » (TS-9, C4-B), in the project's Git page under « Branche des docs »: on the team server
+  // « Mémoire partagée du projet d'équipe » (TS-9, TS-10, C4-B; the docs went in ESC-848), in the project's Git page: on the team server
   // (the default for a project of a team) or in the repository. The team's choice, applied at once (not with the
   // draft): it says before what changing does, and loses nothing either way.
   let { project }: { project: Project } = $props();

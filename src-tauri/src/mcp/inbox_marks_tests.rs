@@ -154,14 +154,7 @@ async fn only_the_lead_marks_the_box_never_its_own_ticket_nor_what_stays_the_use
     )
     .await;
     assert!(e.contains("Une tâche est ce que l’utilisateur seul"), "{e}");
-    // The docs to share, a review the host asks of the user.
-    let e = refused(
-        &c,
-        "settle_inbox_view",
-        json!({ "docs": true, "note": "partagé" }),
-    )
-    .await;
-    assert!(e.contains("Partager les docs reste le geste"), "{e}");
+    // A review the host asks of the user.
     let e = refused(
         &c,
         "settle_inbox_view",

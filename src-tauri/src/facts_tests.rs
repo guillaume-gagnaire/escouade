@@ -415,43 +415,21 @@ async fn a_conflict_a_pull_request_and_a_projects_closing_are_facts() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_test_launch_the_docs_the_memory_the_decisions_and_the_start_are_facts() {
+async fn a_test_launch_the_spec_the_memory_and_the_start_are_facts() {
     let h = harness("facts-launch-docs");
     let l = listen(&h);
-    let (p, repo_dir) = h.project(true).await;
+    let (p, _) = h.project(true).await;
     let id = h.core.create_agent(&p.id, None).await.unwrap().meta.id;
     // A test launch of the agent: started, ready, stopped.
     h.core.track_test_run(&id, "facts-run", "web").unwrap();
     h.core.test_run_ready(&id, "http://localhost:4141");
     h.core.test_run_ended("facts-run");
-    // The docs: a page written, a decision proposed then accepted, a page compared.
-    std::fs::write(repo_dir.join("paiement.rs"), "const MAX: u32 = 3;").unwrap();
+    // The spec: a page written.
     let space = h.core.docs_space(&p.id, None).await.unwrap();
     space
         .spec_write("paiement/echeances", |p| {
             p.body = "Quatre échéances. [écart]".into()
         })
-        .unwrap();
-    let d = space
-        .decision_propose(
-            None,
-            crate::docs::Decision {
-                title: "Payer en trois fois".into(),
-                ..Default::default()
-            },
-        )
-        .unwrap();
-    space
-        .decision_accept(
-            &d.reference(),
-            "Guillaume",
-            &crate::docs::Register::default(),
-            None,
-        )
-        .unwrap();
-    h.core
-        .docs_compare(&p.id, Some(vec!["paiement/echeances".into()]))
-        .await
         .unwrap();
     // The memory, through the MCP server's tools.
     let caller = crate::mcp::Caller::External;
@@ -482,9 +460,6 @@ async fn a_test_launch_the_docs_the_memory_the_decisions_and_the_start_are_facts
                 "launch.ready",
                 "launch.stopped",
                 "docs.written",
-                "decision.proposed",
-                "decision.accepted",
-                "docs.gaps",
                 "memory.written",
                 "memory.forgotten",
                 "app.started",
@@ -498,20 +473,11 @@ async fn a_test_launch_the_docs_the_memory_the_decisions_and_the_start_are_facts
         of(&facts, "launch.ready")[0]["data"],
         json!({ "url": "http://localhost:4141" })
     );
-    // A page compared tells its gaps, not a page written.
     let written: Vec<&Value> = of(&facts, "docs.written")
         .iter()
         .map(|f| &f["data"])
         .collect();
     assert_eq!(written, [&json!({ "page": "paiement/echeances" })]);
-    assert_eq!(
-        of(&facts, "docs.gaps")[0]["data"],
-        json!({ "page": "paiement/echeances", "gaps": 1 })
-    );
-    assert_eq!(
-        of(&facts, "decision.accepted")[0]["data"],
-        json!({ "number": 1, "id": d.id, "title": "Payer en trois fois" })
-    );
     assert_eq!(
         of(&facts, "memory.written")[0]["data"],
         json!({ "memory": "build", "new": true })
@@ -1298,27 +1264,6 @@ fn every_fact_name_is_tested_here() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_tickets_docs_poured_on_the_docs_branch_are_a_fact() {
-    let h = harness("facts-docs-filed");
-    let l = listen(&h);
-    let (p, _) = h.project(false).await;
-    let p = crate::docs_tests::set_docs_branch(&h, &p.id, "docs");
-    let (t, _) = reviewed(&h, &p.id, "Fichier [ok]").await;
-    let agent = t.agent_id.clone().unwrap();
-    let copy = h.core.docs_space(&p.id, Some(&agent)).await.unwrap();
-    copy.spec_write("paiement/echeances", |p| {
-        p.body = "Quatre échéances.".into()
-    })
-    .unwrap();
-    h.core.ticket_approve(&t.id).await.unwrap();
-    assert_eq!(h.ticket(&t.id).column, Column::Done);
-    let facts = l.heard(&h, &["docs.filed"]).await;
-    let filed = of(&facts, "docs.filed")[0];
-    assert_eq!(filed["data"], json!({ "pages": 1 }));
-    assert_eq!(filed["ticket"]["key"], t.key.as_str());
-}
-
-#[tokio::test(flavor = "multi_thread")]
 async fn an_agents_way_through_its_workflow_is_told_as_facts() {
     let h = harness("facts-workflow");
     let l = listen(&h);
@@ -1400,4 +1345,18 @@ async fn an_agents_way_through_its_workflow_is_told_as_facts() {
         of(&facts, "workflow.left")[0]["data"]["doing"],
         "fais autre chose"
     );
+}
+
+/// ESC-848: the facts of the Docs of before stay names a plugin may listen to, and are told no more: the branch of the
+/// docs, the comparison to the code and the decisions left the core.
+#[test]
+fn the_facts_of_the_docs_of_before_keep_their_names() {
+    for name in [
+        "docs.filed",
+        "docs.gaps",
+        "decision.proposed",
+        "decision.accepted",
+    ] {
+        assert!(NAMES.contains(&name), "{name}");
+    }
 }

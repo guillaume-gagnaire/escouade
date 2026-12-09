@@ -1,19 +1,19 @@
 import type { Tree } from '../types';
 
-// « Les docs d'un projet d'équipe » (TS-9, docs/TEAM-SERVER.md §2.7, C4-B): la spec, les décisions et les documents sur
-// le serveur d'équipe, chiffrés : le choix par projet (le reste est parti avec l'onglet Docs, ESC-847).
+// « La mémoire partagée d'un projet d'équipe » (TS-9, TS-10, docs/TEAM-SERVER.md §2.7, C4-B) : où l'équipe la garde,
+// choisi par projet. La spec, les décisions et les documents n'y vont plus (ESC-848) : ils restent dans le dépôt.
 export default {
   place: {
-    label: 'Docs du projet d’équipe',
-    desc: 'Où l’équipe garde la spec, les décisions et les documents de ce projet.',
+    label: 'Mémoire partagée du projet d’équipe',
+    desc: 'Où l’équipe garde la mémoire partagée de ce projet. La spec reste dans .escouade/spec du dépôt.',
     server: 'Sur le serveur d’équipe',
     repo: 'Dans le dépôt',
-    serverNote: 'Chiffrées sur le serveur, avec une copie sur ce poste pour travailler hors ligne.',
-    repoNote: 'Dans .escouade/ du dépôt, partagées par git.',
-    toServer: 'Les docs du dépôt seront copiées sur le serveur, sans être retirées du dépôt.',
-    toRepo: 'Les docs du serveur seront écrites dans le dépôt, à commiter.',
-    noTeam: 'Projet hors équipe : ses docs sont dans son dépôt.',
-    private: 'Projet privé : ses docs ne partent jamais sur le serveur d’équipe.',
+    serverNote: 'Chiffrée sur le serveur, avec une copie sur ce poste pour travailler hors ligne.',
+    repoNote: 'Dans .escouade/memory du dépôt, partagée par git.',
+    toServer: 'La mémoire du dépôt sera copiée sur le serveur, sans être retirée du dépôt.',
+    toRepo: 'La mémoire du serveur sera écrite dans le dépôt, à commiter.',
+    noTeam: 'Projet hors équipe : sa mémoire est dans son dépôt.',
+    private: 'Projet privé : sa mémoire ne part jamais sur le serveur d’équipe.',
     journal: 'Journal de l’équipe',
     follow: 'Suivre le journal d’un collègue',
     followHint: 'L’identifiant de 32 caractères affiché chez un collègue.',

@@ -169,9 +169,10 @@ pub const WORKFLOWS: &str = "workflows.enabled";
 pub const MEMORY_REVIEW: &str = "memory.review";
 
 /// The keys of a setting Escouade no longer has (the index of the code's symbols, retired by
-/// ESC-310; the spec's rule of a ticket and the docs' own settings, by ESC-844): a file that still
-/// sets one is read all the same, the key left out with no warning, said once in the log. A dotted
-/// one is a key of a group (`board.spec_rule`).
+/// ESC-310; the spec's rule of a ticket and the docs' own settings, by ESC-844; the project's part of
+/// the Docs, by ESC-848): a file that still sets one is read all the same, the key left out with no
+/// warning, said once in the log, and left in the file as it is. A dotted one is a key of a group
+/// (`board.spec_rule`).
 pub const RETIRED: &[&str] = &[
     "code_index",
     "codeIndex",
@@ -180,6 +181,7 @@ pub const RETIRED: &[&str] = &[
     "docs",
     "board.spec_rule",
     "board.specRule",
+    "parts.docs",
 ];
 
 /// Every setting of version 1, in the order the file is written.
@@ -329,11 +331,6 @@ pub const KEYS: &[Key] = &[
         MEMORY_REVIEW,
         Kind::Bool,
         "In a project of a team: a memory an agent writes is born proposed, read by the agents of its author alone, and becomes the team's once a human accepts it (true when absent). A team may impose it (enforced of its .escouade.yml).",
-    ),
-    file_key(
-        "parts.docs",
-        Kind::Bool,
-        "The project's Docs (spec, decisions, documents, discussions): false proposes them off, true on (on when absent). A default alone: what a device chose in Settings › Project › Project parts goes first. Off, its tab, its MCP tools, what agents are told of it and its background work go for this project; its files stay. On, it starts no background work the user did not turn on.",
     ),
     file_key(
         "parts.memory",

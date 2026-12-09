@@ -1,6 +1,6 @@
 //! What an agent is told, held to what the MCP serves it (ESC-90): with a feature of the app or a part of the project
 //! switched off, no instruction an agent is given names one of its tools, the instructions of an agent made before the
-//! switch included; the user's setting is only read.
+//! switch included; the user's setting is only read. And none names a tool retired with the Docs (ESC-848).
 
 use crate::asks::{Ask, AskAnswer};
 use crate::core::AgentOptions;
@@ -12,16 +12,11 @@ use crate::parts::Part;
 
 const OLD: &str = "# Portail\n\nIntro.\n\n## Paiement\n\nCarte.\n";
 
-/// A project whose spec is in Escouade, imported from a SPEC.md.
+/// A project whose spec is in Escouade, imported from a SPEC.md by the Docs of before.
 async fn with_spec(h: &Harness) -> Project {
     let (p, repo) = h.project(false).await;
     std::fs::write(repo.join("SPEC.md"), OLD).unwrap();
-    h.core
-        .docs_space(&p.id, None)
-        .await
-        .unwrap()
-        .import("SPEC.md", None)
-        .unwrap();
+    crate::docsfollow_tests::imported(&repo, &["SPEC.md"]);
     p
 }
 
@@ -75,9 +70,8 @@ enum Who {
 }
 
 /// Every instruction an agent would be given now, in both languages: those an agent of `p` made earlier (`stale`) is
-/// started with, those of an agent made now, a ticket's, the answer of a request that settles a decision, the
-/// discussions of the Docs while they may start, the MCP server's; the Overseer's while it may run, and the team's
-/// Overseer's.
+/// started with, those of an agent made now, a ticket's, the answer of a request that settles a decision, the MCP
+/// server's; the Overseer's while it may run, and the team's Overseer's.
 async fn everything_told(h: &Harness, p: &Project, stale: &Option<String>) -> Vec<(Who, String)> {
     let project = h.core.project(&p.id).unwrap();
     let kanban = h.core.feature_on(Feature::Kanban);
@@ -128,22 +122,7 @@ async fn everything_told(h: &Harness, p: &Project, stale: &Option<String>) -> Ve
                 text: Some("B".into()),
                 ..Default::default()
             },
-            h.core.docs_served(&p.id),
         ));
-        // A discussion of the Docs starts only while they are served.
-        if h.core.part_check(&p.id, Part::Docs).is_ok() {
-            for kind in [
-                crate::discussion::Kind::Discussion,
-                crate::discussion::Kind::Brainstorm,
-            ] {
-                out.push(crate::discussion::instructions_of(
-                    lang,
-                    kind,
-                    &p.name,
-                    h.core.part_on(&p.id, Part::Kanban),
-                ));
-            }
-        }
     }
     out.into_iter()
         .map(|t| (Who::Agent, t))
@@ -169,74 +148,71 @@ fn none_off(h: &Harness, p: &Project, told: &[String], case: &str) {
             );
         }
     }
+    none_retired(told, case);
+}
+
+/// No instruction of `told` names a tool retired with the Docs (ESC-848): an agent would call it for nothing.
+fn none_retired(told: &[String], case: &str) {
+    for text in told {
+        for r in crate::mcp::retired::RETIRED {
+            let named = text
+                .split(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+                .any(|w| w == r.name);
+            assert!(!named, "{case}: {} told in: {text}", r.name);
+        }
+    }
 }
 
 #[tokio::test]
-async fn the_docs_off_in_the_app_take_the_documents_from_what_agents_are_told_never_the_spec() {
+async fn the_documents_of_before_leave_what_agents_are_told_and_the_spec_line_stays() {
     let h = harness("told-docs-app");
     let p = with_spec(&h).await;
     let project = h.core.project(&p.id).unwrap();
-    // Served: the spec's line (and the old file it replaced), the documents.
-    assert!(h.core.docs_served(&p.id));
+    // The spec's line (and the old file it replaced), whatever the Docs of before.
     let follow = h.core.docs_follow(&project, Lang::Fr).await.unwrap();
     assert!(
         follow.starts_with(&crate::docsimport::follow_head(Lang::Fr)) && follow.contains("SPEC.md"),
         "{follow}"
     );
-    let earlier = made(&h, &p).await.unwrap();
-    for said in [
-        crate::docsimport::follow_head(Lang::Fr),
+    let fresh = made(&h, &p).await.unwrap();
+    assert!(
+        fresh.contains(&crate::docsimport::follow_head(Lang::Fr)),
+        "{fresh}"
+    );
+    // ESC-848: the documents are no tool any more, never told; nor a decision asked at each ticket (ESC-844).
+    assert!(
+        !fresh.contains(&crate::memory::docs_line(Lang::Fr)),
+        "{fresh}"
+    );
+    assert!(!fresh.contains("propose_decision"), "{fresh}");
+    // An agent made before, told of the documents: started without them, the spec's line and the rest word for word.
+    let earlier = format!(
+        "Ticket DEM-7. {follow} {} {}",
         crate::memory::docs_line(Lang::Fr),
-    ] {
-        assert!(earlier.contains(&said), "{earlier}");
-    }
-    // ESC-844: no decision asked at each ticket.
-    assert!(!earlier.contains("propose_decision"), "{earlier}");
-    assert_eq!(
-        h.core.told_now(&p.id, Some(earlier.clone())),
-        Some(earlier.clone())
+        crate::core::with_memory(Lang::Fr, None).unwrap_or_default()
     );
-
-    features_off(&h, &[Feature::Docs]);
-    let settings = serde_json::to_value(&*h.core.settings.read()).unwrap();
-    // The project's own switch stays on: the feature of the app takes them all the same.
-    assert!(crate::parts::on(
-        &h.core.project(&p.id).unwrap(),
-        Part::Docs
-    ));
-    assert!(!h.core.docs_served(&p.id));
-    // The spec's line stays, whatever the Docs (ESC-844).
-    assert_eq!(h.core.docs_follow(&project, Lang::Fr).await, Some(follow));
-    assert!(h.core.docs_follow(&project, Lang::En).await.is_some());
-    // The agent made before the switch: started without the documents, the spec's line and the rest kept word for word.
     let now = h.core.told_now(&p.id, Some(earlier.clone())).unwrap();
-    assert!(
-        crate::told::named_of(&now, Feature::Docs).is_empty(),
-        "{now}"
-    );
-    assert!(
-        now.contains(&crate::docsimport::follow_head(Lang::Fr)) && now.contains("SPEC.md"),
-        "{now}"
-    );
     assert!(!now.contains(&crate::memory::docs_line(Lang::Fr)), "{now}");
     assert!(
-        now.contains("DEM-7") && now.contains("search_memory"),
+        now.contains(&follow) && now.contains("DEM-7") && now.contains("search_memory"),
         "{now}"
     );
     assert!(!now.contains("  "), "{now}");
-    // Made now: none either, and the spec's line.
-    let fresh = made(&h, &p).await.unwrap();
-    assert!(
-        crate::told::named_of(&fresh, Feature::Docs).is_empty(),
-        "{fresh}"
-    );
-    assert!(fresh.contains(&crate::docsimport::follow_head(Lang::Fr)));
-    // The user's setting only read: Docs still off, nothing else changed, no part turned on or off.
+    none_retired(&[now, fresh], "made before");
+    // The Docs of before off in the settings: the same, and the user's setting only read.
+    h.core
+        .settings
+        .write()
+        .features
+        .get_or_insert_with(Default::default)
+        .docs = Some(false);
+    let settings = serde_json::to_value(&*h.core.settings.read()).unwrap();
+    assert_eq!(h.core.docs_follow(&project, Lang::Fr).await, Some(follow));
+    let _ = made(&h, &p).await.unwrap();
     assert_eq!(
         serde_json::to_value(&*h.core.settings.read()).unwrap(),
         settings
     );
-    assert!(!h.core.feature_on(Feature::Docs));
 }
 
 #[tokio::test]
@@ -245,14 +221,13 @@ async fn each_feature_off_its_tools_are_named_in_no_instruction_of_an_agent() {
         let h = harness(&format!("told-off-{}", format!("{f:?}").to_lowercase()));
         let p = with_spec(&h).await;
         let stale = made(&h, &p).await;
-        // Everything on: the instructions name the Docs' tools and the Kanban's (else this test proves nothing).
+        // Everything on: the instructions name the Kanban's tools and the Overseer's (else this test proves nothing).
         let all = everything_told(&h, &p, &stale)
             .await
             .into_iter()
             .map(|(_, t)| t)
             .collect::<Vec<_>>()
             .join(" ");
-        assert!(!crate::told::named_of(&all, Feature::Docs).is_empty());
         assert!(!crate::told::named_of(&all, Feature::Kanban).is_empty());
         assert!(!crate::told::named_of(&all, Feature::Overseer).is_empty());
 
@@ -272,7 +247,7 @@ async fn each_feature_off_its_tools_are_named_in_no_instruction_of_an_agent() {
 
 #[tokio::test]
 async fn each_part_off_in_the_project_its_tools_are_named_in_no_instruction_of_its_agents() {
-    for part in [Part::Docs, Part::Kanban] {
+    for part in [Part::Kanban] {
         let h = harness(&format!("told-part-{}", format!("{part:?}").to_lowercase()));
         let p = with_spec(&h).await;
         let stale = made(&h, &p).await;
@@ -376,7 +351,12 @@ async fn an_agent_made_before_is_started_with_the_spec_line_and_no_decision_docs
     );
     for off in [false, true] {
         if off {
-            features_off(&h, &[Feature::Docs]);
+            h.core
+                .settings
+                .write()
+                .features
+                .get_or_insert_with(Default::default)
+                .docs = Some(false);
         }
         let now = h.core.told_now(&p.id, Some(old.clone())).unwrap();
         assert_eq!(

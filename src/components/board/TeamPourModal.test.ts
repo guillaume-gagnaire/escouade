@@ -31,9 +31,9 @@ const PREVIEW: PourPreview = {
   folder: '.escouade/tickets',
   docs: {
     state: 'pending',
-    pages: ['spec/general/accueil.md'],
+    pages: [],
     decisions: [],
-    documents: ['documents/cahier.md'],
+    documents: [],
     memory: 'pending',
     memories: ['build-avant-tests'],
   },
@@ -66,7 +66,7 @@ describe('« Verser à l’équipe » (TS-7)', () => {
         locals: 2,
         files: ['k7m2pq9x.yml', 'r4tz8wn3.yml'],
         folder: '.escouade/tickets',
-        docs: ['.escouade/spec/general/accueil.md', '.escouade/documents/cahier.md'],
+        docs: ['.escouade/memory/build-avant-tests.md'],
       }),
     });
     render(TeamPourModal, { projectId: 'p1' });
@@ -76,23 +76,22 @@ describe('« Verser à l’équipe » (TS-7)', () => {
     expect(screen.getByText('son fichier est en conflit après un pull')).toBeInTheDocument();
     expect(screen.getByText(/Partent : le titre, la description/)).toBeInTheDocument();
     expect(screen.getByText(/Restent ici : les images/)).toBeInTheDocument();
-    // The docs of `.escouade/` that would go, named, and the shared memory with them (TS-10).
-    expect(screen.getByTestId('team-pour-docs')).toHaveTextContent('1 page, 0 décision, 1 document');
-    expect(screen.getByTestId('team-pour-docs')).toHaveTextContent('spec/general/accueil.md');
-    expect(screen.getByTestId('team-pour-memory')).toHaveTextContent('1 souvenir · La mémoire partagée part aussi');
+    // The shared memory that would go, named (TS-10); the spec, the decisions and the documents go no more (ESC-848).
+    expect(screen.getByTestId('team-pour-memory')).toHaveTextContent('1 souvenir · Elle part à ton nom');
+    expect(screen.getByTestId('team-pour-docs')).not.toHaveTextContent('spec/');
     expect(screen.getByTestId('team-pour-docs')).toHaveTextContent('memory/build-avant-tests.md');
     // The two files that can go, and the docs, by default; none of this machine's tickets.
-    expect(screen.getByTestId('team-pour-submit')).toHaveTextContent('Verser 2 tickets et 3 fichiers de docs');
+    expect(screen.getByTestId('team-pour-submit')).toHaveTextContent('Verser 2 tickets et 1 souvenir');
     await userEvent.click(screen.getByTestId('team-pour-docs-take'));
     expect(screen.getByTestId('team-pour-submit')).toHaveTextContent(/^Verser 2 tickets$/);
     await userEvent.click(screen.getByTestId('team-pour-docs-take'));
     expect(b.calls.some((c) => c.cmd === 'project_team_pour')).toBe(false);
     // All of this machine's at once.
     await userEvent.click(screen.getByRole('button', { name: 'Tout cocher' }));
-    expect(screen.getByTestId('team-pour-submit')).toHaveTextContent('Verser 4 tickets et 3 fichiers de docs');
+    expect(screen.getByTestId('team-pour-submit')).toHaveTextContent('Verser 4 tickets et 1 souvenir');
     await userEvent.click(screen.getByRole('button', { name: 'Tout décocher' }));
     await userEvent.click(screen.getAllByTestId('team-pour-local')[1]);
-    expect(screen.getByTestId('team-pour-submit')).toHaveTextContent('Verser 3 tickets et 3 fichiers de docs');
+    expect(screen.getByTestId('team-pour-submit')).toHaveTextContent('Verser 3 tickets et 1 souvenir');
     await userEvent.click(screen.getByTestId('team-pour-submit'));
     await waitFor(() =>
       expect(b.calls.find((c) => c.cmd === 'project_team_pour')?.args).toEqual({ project: 'p1', files: true, tickets: ['t2'], docs: true }),
@@ -103,15 +102,15 @@ describe('« Verser à l’équipe » (TS-7)', () => {
     // The files frozen, named; removing them is the user's.
     expect(screen.getByTestId('team-pour-frozen')).toHaveTextContent('.escouade/tickets/k7m2pq9x.yml');
     expect(screen.getByText('git rm -r .escouade/tickets')).toBeInTheDocument();
-    expect(screen.getByTestId('team-pour-docs-done')).toHaveTextContent('Docs versées : 2 fichiers');
+    expect(screen.getByTestId('team-pour-docs-done')).toHaveTextContent('Mémoire versée : 1 fichier');
   });
 
-  it('says why the docs do not go, and pours the docs alone', async () => {
+  it('says why the memory does not go, and pours the memory alone', async () => {
     for (const [state, said] of [
       ['server', 'déjà sur le serveur d’équipe'],
-      ['repo', 'L’équipe garde les docs dans le dépôt'],
+      ['repo', 'L’équipe garde la mémoire partagée dans le dépôt'],
       ['private', 'Projet privé'],
-      ['none', 'Aucune spec, décision ni document dans le dépôt.'],
+      ['none', 'Aucune mémoire partagée dans le dépôt.'],
     ] as const) {
       fakeBackend({ project_team_pour_preview: () => ({ ...PREVIEW, files: [], locals: [], docs: { ...NO_DOCS, state } }) });
       const { unmount } = render(TeamPourModal, { projectId: 'p1' });
@@ -125,7 +124,7 @@ describe('« Verser à l’équipe » (TS-7)', () => {
       project_team_pour: () => ({ imported: 0, already: 0, locals: 0, files: [], folder: '.escouade/tickets', docs: [] }),
     });
     render(TeamPourModal, { projectId: 'p1' });
-    await waitFor(() => expect(screen.getByTestId('team-pour-submit')).toHaveTextContent('Verser 3 fichiers de docs'));
+    await waitFor(() => expect(screen.getByTestId('team-pour-submit')).toHaveTextContent('Verser 1 souvenir'));
     await userEvent.click(screen.getByTestId('team-pour-submit'));
     await waitFor(() =>
       expect(b.calls.find((c) => c.cmd === 'project_team_pour')?.args).toEqual({ project: 'p1', files: false, tickets: [], docs: true }),
@@ -144,9 +143,8 @@ describe('« Verser à l’équipe » (TS-7)', () => {
     });
     render(TeamPourModal, { projectId: 'p1' });
     expect(await screen.findByTestId('team-pour-memory')).toHaveTextContent('2 souvenirs');
-    expect(screen.getByTestId('team-pour-docs')).toHaveTextContent('Les docs sont déjà sur le serveur d’équipe');
     expect(screen.getByTestId('team-pour-docs')).toHaveTextContent('memory/ports.md');
-    expect(screen.getByTestId('team-pour-submit')).toHaveTextContent('Verser 2 fichiers de docs');
+    expect(screen.getByTestId('team-pour-submit')).toHaveTextContent('Verser 2 souvenirs');
     await userEvent.click(screen.getByTestId('team-pour-submit'));
     await waitFor(() =>
       expect(b.calls.find((c) => c.cmd === 'project_team_pour')?.args).toEqual({ project: 'p1', files: false, tickets: [], docs: true }),

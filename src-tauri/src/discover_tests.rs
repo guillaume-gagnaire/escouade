@@ -26,15 +26,15 @@ fn every_discovery_has_its_lane_and_the_map_is_in_its_order() {
     let ids: Vec<Discovery> = all().collect();
     // Escouade remote is not in this version: never shown.
     assert!(!ids.contains(&Discovery::Remote));
-    assert_eq!(ids.len(), 19);
+    assert_eq!(ids.len(), 18);
     assert_eq!(ids[0], Discovery::Ticket);
     assert_eq!(lane_of(Discovery::Dictation), Lane::Code);
     assert_eq!(lane_of(Discovery::Approve), Lane::Ship);
     assert_eq!(lane_of(Discovery::Team), Lane::Drive);
     let v = view(&Onboarding::default(), &set_up(), "2.3.0", true);
-    assert_eq!(v.items.len(), 19);
+    assert_eq!(v.items.len(), 18);
     assert_eq!(
-        v.total, 18,
+        v.total, 17,
         "no team server: the team is not on this device"
     );
     assert_eq!(v.done, 0);
@@ -101,13 +101,13 @@ fn a_moment_of_the_core_ticks_its_discovery_but_a_click_on_its_card_never_does()
         of_event(&Event::PluginInstalled { from_store: false }),
         None
     );
-    // What the window sees alone: the tab Docs, the editor, a PR. Nothing else is told by it.
+    // What the window sees alone: the editor, a PR. Nothing else is told by it.
     let mut saved = Onboarding::default();
     let f = set_up();
     assert!(apply(
         &mut saved,
         &Act::Seen {
-            id: Discovery::Docs
+            id: Discovery::Editor
         },
         &f,
         "2.3.0"
@@ -121,7 +121,7 @@ fn a_moment_of_the_core_ticks_its_discovery_but_a_click_on_its_card_never_does()
         "2.3.0"
     ));
     let v = view(&saved, &f, "2.3.0", true);
-    assert_eq!(item(&v, Discovery::Docs).status, DiscoverStatus::Done);
+    assert_eq!(item(&v, Discovery::Editor).status, DiscoverStatus::Done);
     assert_eq!(item(&v, Discovery::Terminal).status, DiscoverStatus::Todo);
 }
 
@@ -141,7 +141,7 @@ fn dismissed_it_is_never_offered_again_until_put_back() {
     assert_eq!(item(&v, Discovery::Voice).status, DiscoverStatus::Dismissed);
     assert!(!v.tips.contains(&Discovery::Voice));
     // Still on the map, counted among what this device has.
-    assert_eq!(v.total, 18);
+    assert_eq!(v.total, 17);
     apply(
         &mut saved,
         &Act::Restore {
@@ -196,7 +196,7 @@ fn a_bubble_is_shown_once_and_hide_all_stops_bubbles_and_the_dot() {
     assert!(!v.dot);
     assert!(v.tips.is_empty());
     // The map is still there, every discovery on it.
-    assert_eq!(v.items.len(), 19);
+    assert_eq!(v.items.len(), 18);
     apply(&mut saved, &Act::Hide { hidden: false }, &f, "2.3.0");
     assert!(view(&saved, &f, "2.3.0", true).dot);
 }
@@ -238,7 +238,7 @@ fn a_discovery_shows_only_where_it_can_be_done() {
         assert!(!v.tips.contains(&id), "never offered");
     }
     // Not counted among what this device has.
-    assert_eq!(v.total, 16);
+    assert_eq!(v.total, 15);
     // Unknown (a client without the voice): not hidden for that.
     let v = view(
         &saved,

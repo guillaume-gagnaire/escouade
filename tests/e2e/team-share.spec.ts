@@ -2,7 +2,8 @@
 // `escouade-team-server` started by the test. Léa, the administrator of Acme (Bob is its other member), opens her clone of
 // « facturation », whose `.escouade/tickets/` holds two tickets shared by files: the title bar says « Partager »; its
 // bubble says what goes and what stays; « Voir le détail » gives the four steps, the address read from the `origin`,
-// what is poured, checked, and who has access. The server is stopped: « Partager » stops at its first step, says why,
+// what is poured, checked (the page of the spec stays in the repository, with the code: never offered, ESC-848), and
+// who has access. The server is stopped: « Partager » stops at its first step, says why,
 // and offers « Reprendre le partage »; the server back, the gesture is taken up and ends. The button then says « Acme »
 // and the faces; the bubble gives what is left (the diff of `.escouade.yml`, `git rm`), nothing committed nor removed;
 // the tile of the project wears the team's plate. Run at 1440 (the window's own size) and at 1024
@@ -224,7 +225,8 @@ test('« Partager » in the title bar shares the project open, after its preview
   await expect(bubble).toContainText('Rien que toi · pour l’instant');
   await expect(bubble).toContainText(`Acme · ${host}`);
   await expect(bubble).toContainText('Part chez Acme');
-  await expect(bubble).toContainText('le code (il reste dans Git), les conversations, les comptes, les pièces jointes.');
+  await expect(bubble).toContainText('les tickets et la mémoire partagée, chiffrés sur ce poste.');
+  await expect(bubble).toContainText('le code et la spec (ils restent dans Git), les conversations, les comptes, les pièces jointes.');
   await expect(bubble.getByRole('button', { name: 'Partager avec Acme' })).toBeEnabled();
   await shots(page, 'partager-bulle');
 
@@ -240,7 +242,8 @@ test('« Partager » in the title bar shares the project open, after its preview
   await expect(detail.getByTestId('share-address')).toHaveText(URL);
   await expect(detail).toContainText('L’autre membre le verra.');
   await expect(detail.getByRole('checkbox', { name: '2 tickets' })).toBeChecked();
-  await expect(detail.getByRole('checkbox', { name: 'Les docs : spec · 1 page' })).toBeChecked();
+  await expect(detail.getByTestId('share-take-docs')).toHaveCount(0);
+  await expect(detail).not.toContainText(/docs|spec ·|décision/i);
   await expect(detail.getByTestId('share-access')).toContainText('Toute l’équipe · 2');
   await expect(detail).toContainText('Rien ne part avant « Partager ».');
   await shots(page, 'partager-detail');

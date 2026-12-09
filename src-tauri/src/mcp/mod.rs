@@ -86,6 +86,9 @@ mod remote_tests;
 #[cfg(test)]
 mod requests_tests;
 pub(crate) mod resolve;
+pub(crate) mod retired;
+#[cfg(test)]
+mod retired_tests;
 mod scheduled;
 #[cfg(test)]
 mod scheduled_tests;
@@ -93,8 +96,6 @@ mod scheduled_tests;
 mod teamaccept_tests;
 #[cfg(test)]
 mod teamcohabit_tests;
-#[cfg(test)]
-mod teamdocs_tests;
 #[cfg(test)]
 mod teammemory_tests;
 #[cfg(test)]

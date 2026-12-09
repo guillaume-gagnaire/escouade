@@ -513,7 +513,6 @@ async fn a_tab_an_agent_opened_is_listed_as_its_own() {
     let h = harness("mcp-browsers-open-list");
     let (p, a) = world(&h).await;
     let d = put_agent(&h, &p, "Atelier", 3);
-    h.core.agent(&d.id).unwrap().lock().meta.discussion = Some(Default::default());
     tab(&h, &p, "browser:atelier", "http://localhost:4100/", &d.id);
     tab(&h, &p, "browser:alice", "http://localhost:4100/", &a.id);
     let c = as_agent(&h, &a.id).await;
@@ -526,17 +525,6 @@ async fn a_tab_an_agent_opened_is_listed_as_its_own() {
         .unwrap()
         .clone();
     assert_eq!(row["by"], "agent");
-    c.cancel().await.unwrap();
-    // A discussion sees the tabs it opened.
-    let c = as_agent(&h, &d.id).await;
-    let v = read(&c, "list_browsers", json!({})).await;
-    let keys: Vec<&str> = v["browsers"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|r| r["browser"].as_str().unwrap())
-        .collect();
-    assert_eq!(keys, ["browser:atelier"]);
     c.cancel().await.unwrap();
 }
 

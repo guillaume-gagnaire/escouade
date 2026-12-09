@@ -444,16 +444,26 @@ async fn the_key_team_is_never_written_through_what_is_not_a_plain_file() {
     }
 }
 
-/// TS-7 with TS-9: attaching and joining the Kanban sends none of the repository's docs; the preview of « Verser à
-/// l'équipe » names them; « Verser » imports them; a teammate then reads them from the server, and his preview says
-/// nothing of his goes; a private project's never go.
+/// TS-7 with TS-10: attaching and joining the Kanban sends none of the repository's shared memory; the preview of
+/// « Verser à l'équipe » names it; « Verser » imports it; a teammate then reads the team's, and his preview says nothing
+/// of his goes; a private project's never go. The pages of the spec stay the repository's, never sent (ESC-848).
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn the_docs_of_the_repository_leave_only_by_the_gesture_named_in_the_preview() {
+async fn the_memory_of_the_repository_leaves_only_by_the_gesture_named_in_the_preview() {
     let w = two("pourdocs").await;
     let (ha, hb) = (&w.ha, &w.hb);
-    crate::docs::Space::new(&w.pa_path, None)
+    crate::docs::Space::new(&w.pa_path)
         .spec_write("general/accueil", |p| p.body = "Bonjour l'équipe.".into())
         .unwrap();
+    crate::memory::write(
+        &w.pa_path.join(crate::memory::DIR),
+        crate::memory::Draft {
+            name: "build".into(),
+            description: "Comment construire".into(),
+            body: "cargo build".into(),
+            ..Default::default()
+        },
+    )
+    .unwrap();
     ha.core
         .set_project_team(&w.pa.id, Some(w.team.clone()))
         .unwrap();
@@ -465,23 +475,18 @@ async fn the_docs_of_the_repository_leave_only_by_the_gesture_named_in_the_previ
         .link_team_board(&w.pb.id, linked.team_project.clone())
         .await
         .unwrap();
-    // The reading of the team passes over it: nothing leaves, the docs stay the repository's.
+    // The reading of the team passes over it: nothing leaves.
     ha.core.team_docs_after_read(&w.team).await;
     let pa = ha.core.project(&w.pa.id).unwrap();
     assert!(!ha.core.team_docs_on(&pa));
-    assert_eq!(ha.core.team_docs_state(&pa).await, Some((None, false)));
-    let space = ha.core.docs_space(&w.pa.id, None).await.unwrap();
-    assert_eq!(
-        space.spec_read("general/accueil").unwrap().body.trim(),
-        "Bonjour l'équipe."
-    );
+    assert_eq!(ha.core.team_docs_state(&pa).await, Some(None));
 
-    // The preview names them.
+    // The preview names the memory, never a page.
     let preview = ha.core.team_pour_preview(&w.pa.id).await.unwrap();
     assert_eq!(preview.docs.state, "pending");
-    assert_eq!(preview.docs.pages, vec!["spec/general/accueil.md"]);
-    assert!(preview.docs.decisions.is_empty() && preview.docs.documents.is_empty());
-    // Pouring without them sends none.
+    assert_eq!(preview.docs.memories, vec!["build"]);
+    assert!(preview.docs.pages.is_empty() && preview.docs.decisions.is_empty());
+    // Pouring without it sends none.
     let done = ha
         .core
         .team_pour(&w.pa.id, true, vec![], false)
@@ -489,13 +494,17 @@ async fn the_docs_of_the_repository_leave_only_by_the_gesture_named_in_the_previ
         .unwrap();
     assert!(done.docs.is_empty());
     assert!(!ha.core.team_docs_on(&ha.core.project(&w.pa.id).unwrap()));
-    // With them: imported, named to be removed from the repository, nothing removed.
+    // With it: imported, named to be removed from the repository, nothing removed; the spec stays.
     let done = ha
         .core
         .team_pour(&w.pa.id, false, vec![], true)
         .await
         .unwrap();
-    assert_eq!(done.docs, vec![".escouade/spec/general/accueil.md"]);
+    assert!(
+        done.docs.iter().all(|f| f.starts_with(".escouade/memory/")) && !done.docs.is_empty(),
+        "{:?}",
+        done.docs
+    );
     assert!(w
         .pa_path
         .join(".escouade/spec/general/accueil.md")
@@ -520,24 +529,19 @@ async fn the_docs_of_the_repository_leave_only_by_the_gesture_named_in_the_previ
         .docs
         .is_empty());
 
-    // Bob reads them from the server; nothing of his repository goes.
+    // Bob follows the team's choice; nothing of his repository goes.
     w.bob.sync(&w.team).await.unwrap();
     hb.core.team_docs_after_read(&w.team).await;
     let pb = hb.core.project(&w.pb.id).unwrap();
     assert!(hb.core.team_docs_on(&pb));
-    let bob = hb.core.docs_space(&w.pb.id, None).await.unwrap();
-    assert_eq!(
-        bob.spec_read("general/accueil").unwrap().body.trim(),
-        "Bonjour l'équipe."
-    );
-    assert_eq!(
+    assert_ne!(
         hb.core
             .team_pour_preview(&w.pb.id)
             .await
             .unwrap()
             .docs
             .state,
-        "server"
+        "pending"
     );
     // A private project's never go.
     {

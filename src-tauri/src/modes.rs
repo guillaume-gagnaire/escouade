@@ -267,16 +267,6 @@ pub fn missing(lang: Lang, name: &str, mode: &str) -> String {
     )
 }
 
-/// Why a discussion of the Docs tab (ESC-261) does not run on a harness that has neither « Demander » nor « Plan ».
-pub fn no_discussion(lang: Lang, name: &str) -> String {
-    tr_in!(
-        lang,
-        "{name} n’a ni « Demander » ni « Plan » : une discussion, qui ne modifie jamais le code, ne tourne pas dessus.",
-        "{name} has neither “Ask” nor “Plan”: a discussion, which never changes the code, does not run on it.",
-        name = name
-    )
-}
-
 /// Why the agent of `meta`, as it runs now (its harness, the mode it runs in), may not run on: its harness or that mode
 /// not allowed by `locks` (its project's, `Core::locks_for`), or that mode Bypass while « Autoriser le mode Bypass »
 /// (`bypass_setting`, the app's) or the policies do not allow it (ESC-497). None when it may run on.
@@ -470,11 +460,6 @@ impl Core {
                 bail!(none_as_careful(lang, engine.name(), &asked));
             };
             if mode != asked {
-                if rt.meta.discussion.is_some()
-                    && !crate::discussion::MODES.contains(&mode.as_str())
-                {
-                    bail!(no_discussion(lang, engine.name()));
-                }
                 log::info!(
                     "agent {id}: {} runs it in {mode}, not in {asked}",
                     engine.name()

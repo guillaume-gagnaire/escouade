@@ -73,58 +73,6 @@ fn kanban_off_three_agents_started_on_long_messages_in_a_week_propose_it_two_do_
 }
 
 #[test]
-fn docs_off_a_spec_changed_on_three_days_proposes_it_two_days_do_not() {
-    let docs = off(&[Feature::Docs]);
-    // Read from the commits: three of one day count once.
-    let commits = [NOW, NOW - H, NOW - 2 * H, NOW - DAY_MS, NOW - 2 * DAY_MS];
-    assert_eq!(days_within(&commits, NOW, SPEC_WITHIN, 0), 3);
-    let live = |days: u32| Live {
-        spec_days: Some((days, "demo".into())),
-        ..Default::default()
-    };
-    let got = offer_of(&FeatureOffers::default(), &docs, &live(3), NOW).unwrap();
-    assert_eq!(
-        (got.feature, got.signal, got.count, got.project.as_deref()),
-        (Feature::Docs, Signal::SpecEdits, 3, Some("demo"))
-    );
-    assert_eq!(
-        offer_of(&FeatureOffers::default(), &docs, &live(2), NOW),
-        None
-    );
-    // Older than two weeks: not counted.
-    assert_eq!(
-        days_within(&[NOW - SPEC_WITHIN - 1], NOW, SPEC_WITHIN, 0),
-        0
-    );
-}
-
-#[test]
-fn docs_off_three_documents_dropped_in_two_weeks_propose_it_two_do_not() {
-    let docs = off(&[Feature::Docs]);
-    let mut o = FeatureOffers {
-        documents: times(DOCUMENTS, 4 * DAY_MS),
-        ..Default::default()
-    };
-    let got = offer_of(&o, &docs, &Live::default(), NOW).unwrap();
-    assert_eq!((got.signal, got.count), (Signal::Documents, 3));
-    o.documents.pop();
-    assert_eq!(offer_of(&o, &docs, &Live::default(), NOW), None);
-    // Documents, not images.
-    for d in [
-        "cahier.PDF",
-        "notes.md",
-        "plan.docx",
-        "budget.xlsx",
-        "liste.csv",
-    ] {
-        assert!(is_document(d), "{d}");
-    }
-    for d in ["capture.png", "photo.jpg", "main.rs", "sans-extension"] {
-        assert!(!is_document(d), "{d}");
-    }
-}
-
-#[test]
 fn cost_off_one_usage_limit_in_a_week_proposes_it_none_does_not() {
     let cost = off(&[Feature::Cost]);
     let mut o = FeatureOffers {
@@ -160,7 +108,6 @@ fn workflows_off_a_project_with_two_skills_commands_or_agents_proposes_it_one_do
     let workflows = off(&[Feature::Workflows]);
     let live = |n: u32| Live {
         agent_files: Some((n, "demo".into())),
-        ..Default::default()
     };
     assert_eq!(
         offer_of(
@@ -305,7 +252,6 @@ fn all_noticed() -> (FeatureOffers, Live) {
         ..Default::default()
     };
     let live = Live {
-        spec_days: Some((3, "demo".into())),
         agent_files: Some((2, "demo".into())),
     };
     (o, live)
@@ -358,7 +304,6 @@ fn one_at_a_time_in_the_order_of_the_register_and_one_a_day() {
         order,
         [
             Feature::Kanban,
-            Feature::Docs,
             Feature::Cost,
             Feature::Workflows,
             Feature::Overseer
@@ -511,84 +456,28 @@ async fn a_long_first_message_by_hand_counts_but_not_a_second_one_nor_a_short_on
     let h = harness("offers-messages");
     let (p, _) = h.project(false).await;
     switch(&h.core, Feature::Kanban, false);
-    switch(&h.core, Feature::Docs, false);
     let a = h.core.create_agent(&p.id, None).await.unwrap().meta.id;
     let long = "x".repeat(LONG_PROMPT_CHARS);
     // Just under: 299 characters.
-    h.core.offer_note_message(&a, &long[1..], &[]);
+    h.core.offer_note_message(&a, &long[1..]);
     assert!(h.core.onboarding.read().offers.long_prompts.is_empty());
-    h.core
-        .offer_note_message(&a, &long, &["cahier.pdf".into(), "capture.png".into()]);
+    h.core.offer_note_message(&a, &long);
     {
         let o = h.core.onboarding.read().offers.clone();
         assert_eq!(o.long_prompts.len(), 1);
-        assert_eq!(o.documents.len(), 1, "the image is not a document");
+        assert!(
+            o.documents.is_empty(),
+            "the documents are no signal any more (ESC-848)"
+        );
     }
     // Its second message is not a start.
     h.core.agent(&a).unwrap().lock().meta.prompts = 1;
-    h.core.offer_note_message(&a, &long, &[]);
+    h.core.offer_note_message(&a, &long);
     assert_eq!(h.core.onboarding.read().offers.long_prompts.len(), 1);
     // Nothing of the text is kept: its fingerprint alone (Tâches programmées is off with the Kanban).
     let kept = serde_json::to_string(&h.core.onboarding.read().offers).unwrap();
     assert!(!kept.contains("xxxx"), "{kept}");
     assert_eq!(h.core.onboarding.read().offers.messages.len(), 3);
-}
-
-#[tokio::test]
-async fn a_spec_changed_in_commits_on_three_days_is_read_from_the_project() {
-    let h = harness("offers-spec");
-    let (_, repo) = h.project(false).await;
-    switch(&h.core, Feature::Docs, false);
-    let commit = |days_ago: i64, name: &str| {
-        let at = (now_ms() / 1000) - days_ago * 86_400;
-        std::fs::create_dir_all(repo.join("docs")).unwrap();
-        std::fs::write(repo.join("docs").join(name), name).unwrap();
-        let date = format!("@{at} +0000");
-        let out = crate::proc::output_in_files(
-            std::process::Command::new("git")
-                .arg("-C")
-                .arg(&repo)
-                .args(["add", "-A"]),
-        )
-        .unwrap();
-        assert!(out.status.success());
-        let out = crate::proc::output_in_files(
-            std::process::Command::new("git")
-                .arg("-C")
-                .arg(&repo)
-                .env("GIT_AUTHOR_DATE", &date)
-                .env("GIT_COMMITTER_DATE", &date)
-                .args([
-                    "-c",
-                    "user.email=t@t",
-                    "-c",
-                    "user.name=t",
-                    "commit",
-                    "-qm",
-                    name,
-                ]),
-        )
-        .unwrap();
-        assert!(
-            out.status.success(),
-            "{}",
-            String::from_utf8_lossy(&out.stderr)
-        );
-    };
-    commit(3, "a.md");
-    commit(2, "b.md");
-    let (now, offset) = (now_ms(), local_offset_min());
-    let live = h.core.offers_live(now, offset).await;
-    assert_eq!(live.spec_days.as_ref().map(|(d, _)| *d), Some(2));
-    assert_eq!(h.core.feature_offer(&[]).await.offer, None);
-    commit(1, "c.md");
-    // Read again after its hour.
-    SPEC_READS.lock().clear();
-    let got = h.core.feature_offer(&[]).await.offer.unwrap();
-    assert_eq!(
-        (got.signal, got.count, got.project.as_deref()),
-        (Signal::SpecEdits, 3, Some("demo"))
-    );
 }
 
 #[tokio::test]
@@ -675,7 +564,7 @@ async fn nothing_noticed_leaves_the_machine() {
     h.core.offer_note(Signal::McpTickets);
     h.core.offer_note(Signal::McpTickets);
     h.core
-        .offer_note_message(&a, "Fais la revue des PR ouvertes du projet", &[]);
+        .offer_note_message(&a, "Fais la revue des PR ouvertes du projet");
     let got = h.core.feature_offer(&[]).await.offer.unwrap();
     for act in [
         OfferAct::Shown {

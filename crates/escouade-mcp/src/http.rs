@@ -78,6 +78,12 @@ pub trait Host: Send + Sync + 'static {
 
     /// What a request admitted from `caller` works with.
     fn ctx(self: Arc<Self>, caller: Caller) -> Self::Ctx;
+
+    /// A tool the server no longer has but answers itself, with why (a tool retired): let through to rmcp, never
+    /// refused as unknown. None by default.
+    fn answers(_tool: &str) -> bool {
+        false
+    }
 }
 
 /// The guards and the MCP service behind them, for the server listening on `port`.
@@ -285,7 +291,7 @@ impl<H: Host, S: ServerHandler> Gate<H, S> {
             }
             Err(_) => return Err((Some(caller), Refusal::Unreadable, serde_json::Value::Null)),
         };
-        if let Err((refusal, id)) = check_body(&self.tools, &bytes) {
+        if let Err((refusal, id)) = check_body(&self.tools, H::answers, &bytes) {
             return Err((Some(caller), refusal, id));
         }
         Ok((caller, Request::from_parts(parts, Full::new(bytes))))
@@ -344,6 +350,7 @@ impl<H: Host, S: ServerHandler> Gate<H, S> {
 /// message refused (`null` for a batch too large, or an id `answer_id` does not repeat).
 fn check_body<S: Send + Sync + 'static>(
     tools: &ToolRouter<S>,
+    answers: fn(&str) -> bool,
     body: &[u8],
 ) -> Result<(), (Refusal, serde_json::Value)> {
     let value: serde_json::Value = serde_json::from_slice(body).unwrap_or(serde_json::Value::Null);
@@ -358,7 +365,7 @@ fn check_body<S: Send + Sync + 'static>(
         }
         // A name that is not a string is no tool's either.
         let name = message["params"]["name"].as_str().unwrap_or_default();
-        if !tools.has_route(name) {
+        if !tools.has_route(name) && !answers(name) {
             return Err((Refusal::UnknownTool, answer_id(message)));
         }
         bulky |= BULKY_TOOLS.contains(&name);

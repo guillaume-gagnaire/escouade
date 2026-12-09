@@ -98,7 +98,7 @@ describe('« Partager » in the title bar (TU-4)', () => {
     expect(bubble).toHaveTextContent('Rien que toi · pour l’instant');
     expect(bubble).toHaveTextContent('Acme · team.acme.fr');
     expect(bubble).toHaveTextContent(
-      'Part chez Acmeles tickets, la spec, les décisions, les documents et la mémoire, chiffrés sur ce poste. Reste icile code (il reste dans Git), les conversations, les comptes, les pièces jointes.',
+      'Part chez Acmeles tickets et la mémoire partagée, chiffrés sur ce poste. Reste icile code et la spec (ils restent dans Git), les conversations, les comptes, les pièces jointes.',
     );
     expect(await within(bubble).findByRole('button', { name: 'Partager avec Acme' })).toBeEnabled();
     expect(within(bubble).getByRole('button', { name: 'Ouvrir Acme' })).toBeInTheDocument();
@@ -143,9 +143,11 @@ describe('« Partager » in the title bar (TU-4)', () => {
     ]);
     expect(steps[1]).toHaveTextContent('La clé team s’ajoute à .escouade.yml. Tu la commites.');
     expect(steps[2]).toHaveTextContent('Les 4 autres membres le verront.');
-    // One file not poured yet and one ticket of this machine that can be read; the spec, two decisions, the memory.
+    // One file not poured yet and one ticket of this machine that can be read; the shared memory. The spec and the
+    // decisions stay in the repository, with the code (ESC-848): never named.
     expect(within(detail).getByRole('checkbox', { name: '2 tickets' })).toBeChecked();
-    const docs = within(detail).getByRole('checkbox', { name: 'Les docs : spec · 1 page · 2 décisions · mémoire · 1 note' });
+    const docs = within(detail).getByRole('checkbox', { name: 'La mémoire partagée : 1 note' });
+    expect(detail.textContent).not.toMatch(/docs|spec|décision/i);
     expect(docs).toBeChecked();
     expect(within(detail).getByTestId('share-access')).toHaveTextContent(/^Accès\s*Toute l’équipe · 5/);
     expect(detail).toHaveTextContent('Rien ne part avant « Partager ».');
@@ -171,7 +173,7 @@ describe('« Partager » in the title bar (TU-4)', () => {
           blocks: [
             { kind: 'member', reason: 'Seul un administrateur de Acme partage un projet.', stops: true },
             { kind: 'private', reason: 'Projet privé : il ne quitte pas ce poste.', stops: true },
-            { kind: 'docsInRepo', reason: 'Acme garde ses docs dans le dépôt : elles ne partent pas, le reste oui.', stops: false },
+            { kind: 'docsInRepo', reason: 'Acme garde sa mémoire partagée dans le dépôt : elle ne part pas, le reste oui.', stops: false },
           ],
         }),
     });
@@ -181,7 +183,7 @@ describe('« Partager » in the title bar (TU-4)', () => {
     const blocks = await screen.findByRole('list', { name: 'Ce qui bloque' });
     expect(blocks).toHaveTextContent('Seul un administrateur de Acme partage un projet.');
     expect(blocks).toHaveTextContent('Projet privé : il ne quitte pas ce poste.');
-    expect(blocks).toHaveTextContent('Acme garde ses docs dans le dépôt');
+    expect(blocks).toHaveTextContent('Acme garde sa mémoire partagée dans le dépôt');
     expect(screen.queryByRole('button', { name: 'Partager avec Acme' })).toBeNull();
     expect(screen.queryByRole('button', { name: /Proposer/ })).toBeNull();
   });
@@ -234,7 +236,7 @@ describe('« Partager » in the title bar (TU-4)', () => {
     const detail = screen.getByRole('dialog', { name: 'Partager facturation : le détail' });
     expect(detail).toHaveTextContent('Rien ne part avant la réponse d’un administrateur.');
     expect(within(detail).queryByTestId('share-submit')).toBeNull();
-    await userEvent.click(within(detail).getByRole('checkbox', { name: /^Les docs/ }));
+    await userEvent.click(within(detail).getByRole('checkbox', { name: /^La mémoire partagée/ }));
     await userEvent.click(within(detail).getByRole('button', { name: 'Proposer à Acme' }));
     await waitFor(() => expect(b.called('team_share_propose')).toHaveLength(1));
     expect(b.called('team_share_propose')[0].args.choice).toMatchObject({ docs: false, files: true });

@@ -336,10 +336,10 @@ Clé : features.kanban (booléen, true, false). Sorte : valeur.</string>
 Sur le poste : Réglages › Fonctionnalités › Éditeur, grisé.
 
 Clé : features.editor (booléen, true, false). Sorte : valeur.</string>
-      <string id="features_docs">Fonctionnalité Espace Docs</string>
-      <string id="features_docs_Explain">La spécification, les décisions, les documents et les discussions : true l’allume, false la coupe (son onglet, ses outils MCP). Ses pages restent.
+      <string id="features_docs">Fonctionnalité Espace Docs (retirée)</string>
+      <string id="features_docs_Explain">Retirée en 2.3 : l’espace Docs n’existe plus, la spec reste dans .escouade/spec du dépôt, lue et tenue par les agents. La clé est lue sans erreur et ne change rien.
 
-Sur le poste : Réglages › Fonctionnalités › Espace Docs, grisé.
+Sur le poste : Rien : la fonctionnalité n’existe plus.
 
 Clé : features.docs (booléen, true, false). Sorte : valeur.</string>
       <string id="features_cost">Fonctionnalité Coût</string>

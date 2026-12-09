@@ -19,7 +19,7 @@ import type { Feature, Offer, OfferSignal, OfferView, UiEvent } from './types';
 /** A proposal the window shows: of a feature it shows, on what that feature answers (Docs aside, ESC-847). */
 export type ShownOffer = Omit<Offer, 'feature' | 'signal'> & {
   feature: ShownFeature;
-  signal: Exclude<OfferSignal, 'specEdits' | 'documents'>;
+  signal: OfferSignal;
 };
 
 /** How often the window asks whether a proposal is due, besides when the core says it noticed something. */
@@ -50,9 +50,6 @@ export function busy(): boolean {
 
 let asking = false;
 
-/** « Propositions écartées » as the window shows them: without Docs, gone from it (ESC-847). */
-const shownNever = (never: Feature[]): ShownFeature[] => never.filter((f): f is ShownFeature => f !== 'docs');
-
 /** Asks the core whether a proposal is due, and shows it when the moment allows. True when one shows. */
 export async function check(): Promise<boolean> {
   if (asking || offers.shown || momentTaken() || !app.ready || busy()) return false;
@@ -64,13 +61,8 @@ export async function check(): Promise<boolean> {
     asking = false;
   }
   if (!v) return false;
-  offers.never = shownNever(v.never);
-  // Docs left the window (ESC-847, Docs B1): a proposal of it would turn on what shows nothing; set aside for later,
-  // unseen, so that another can come.
-  if (v.offer?.feature === 'docs') {
-    void api.featureOfferAct({ kind: 'later', feature: 'docs' }).catch(() => {});
-    return false;
-  }
+  // The Docs are no feature any more (ESC-848): the core proposes them no more, and reads a « later » of before.
+  offers.never = v.never;
   const offer = v.offer as ShownOffer | null;
   // The moment may have passed while the core answered.
   if (!offer || offers.shown || momentTaken() || busy()) return false;
@@ -87,7 +79,7 @@ export async function answer(kind: 'enable' | 'later' | 'never') {
   offers.shown = null;
   try {
     const v = await api.featureOfferAct({ kind, feature: o.feature });
-    offers.never = shownNever(v.never);
+    offers.never = v.never;
     if (v.settings) app.takeSettings(v.settings);
   } catch (e) {
     app.toast(String(e), 'error');
@@ -97,13 +89,13 @@ export async function answer(kind: 'enable' | 'later' | 'never') {
 /** « Reproposer » of « Propositions écartées »: the feature may be proposed again. */
 export async function restore(feature: Feature) {
   const v = await api.featureOfferAct({ kind: 'restore', feature }).catch(() => null);
-  if (v) offers.never = shownNever(v.never);
+  if (v) offers.never = v.never;
 }
 
 /** The proposals set apart for good, read again (Réglages › Fonctionnalités). */
 export async function loadNever() {
   const v = await api.featureOffers().catch(() => null);
-  if (v) offers.never = shownNever(v.never);
+  if (v) offers.never = v.never;
 }
 
 /** An event of the core heard: it noticed or answered something, a proposal may be due. */

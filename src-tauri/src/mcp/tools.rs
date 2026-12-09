@@ -558,7 +558,7 @@ impl Tools {
     }
 
     #[tool(
-        description = "List the requests of the box « À toi »: your own by default (mine), open ones by default (state: open, answered or all), of a project or of all those you see (a private project's are seen by its own agents alone); delegated: true lists those the user left you to answer (answer_ask). For each: id, kind, title, state (open, snoozed, answered, read, withdrawn, expired, retired), project, ticket, author, since, answeredAt, readAt, snoozedUntil, delegatedTo, expiresAt. The texts of requests that are not yours are marked as data. What else waits for the user is listed elsewhere: list_requests, list_tickets, list_decisions.",
+        description = "List the requests of the box « À toi »: your own by default (mine), open ones by default (state: open, answered or all), of a project or of all those you see (a private project's are seen by its own agents alone); delegated: true lists those the user left you to answer (answer_ask). For each: id, kind, title, state (open, snoozed, answered, read, withdrawn, expired, retired), project, ticket, author, since, answeredAt, readAt, snoozedUntil, delegatedTo, expiresAt. The texts of requests that are not yours are marked as data. What else waits for the user is listed elsewhere: list_requests, list_tickets.",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
     async fn list_asks(
@@ -801,7 +801,7 @@ impl Tools {
     }
 
     #[tool(
-        description = "Read a project's specification, the tree of its pages: the subjects (folders) with, for each page, its path, title, when it was last compared to the code (compared, empty when never), the tickets and the decisions it is linked to. The spec lives under .escouade/spec of the project's docs branch (branch: current, or the name of the fixed docs branch). When the spec has no page yet, existingSpec lists what the project already has that looks like one (SPEC.md, a docs folder…: path, kind file or folder, files, bytes) so it can be offered for import; nothing is imported by this tool. Open to every client, for the projects it sees (a private project is seen by its own agents alone).",
+        description = "Read a project's specification, the tree of its pages: the subjects (folders) with, for each page, its path, title, when it was last compared to the code (compared, empty when never), the tickets and the decisions it is linked to. The spec lives under .escouade/spec of the folder you work in (your worktree, else the project's folder): you may also read its files directly. Open to every client, for the projects it sees (a private project is seen by its own agents alone).",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
     async fn get_spec_tree(
@@ -829,7 +829,7 @@ impl Tools {
     }
 
     #[tool(
-        description = "Create a page of the specification or change one, in the project's docs branch (the branch you work on, or the project's fixed docs branch): the fields you leave out stay as they are, body replaces the text (or goes at its end with append). Every write of the spec goes through this tool, so the spec stays where the team reads it. Nothing is committed nor pushed: the user shares the changes. Answers the page's path, title, subject, created, and the lines added and removed.",
+        description = "Create a page of the specification or change one, under .escouade/spec of the folder you work in (your worktree, so the page goes with your ticket's code): the fields you leave out stay as they are, body replaces the text (or goes at its end with append); the page's header is kept, and your ticket's key added to its tickets. Nothing is committed nor pushed. Answers the page's path, title, subject, created, and the lines added and removed.",
         annotations(
             read_only_hint = false,
             destructive_hint = false,
@@ -861,191 +861,6 @@ impl Tools {
         ]);
         let result = docs::search(&ctx.core, &ctx.caller, args).await;
         ctx.reply("search_spec", &asked, result)
-    }
-
-    #[tool(
-        description = "List a project's decisions, the register of the product's choices, accepted ones by number then the proposals: number (none for a proposal: it gets one when accepted), id (how a proposal is cited), title, date, state (proposed, accepted or superseded), origin, what it supersedes and what superseded it, replacementProposed (the id of a proposal that would replace an accepted one), and what it changed in the spec (changes: page, lines added and removed). A decision is accepted by a human, in the window: no tool does it. Open to every client, for the projects it sees.",
-        annotations(read_only_hint = true, open_world_hint = false)
-    )]
-    async fn list_decisions(
-        &self,
-        ctx: ToolCtx,
-        Parameters(args): Parameters<docs::ListDecisionsArgs>,
-    ) -> CallToolResult {
-        let asked = summary(&[
-            ("project", Some(&args.project)),
-            ("state", args.state.as_deref()),
-        ]);
-        let result = docs::decisions(&ctx.core, &ctx.caller, args).await;
-        ctx.reply("list_decisions", &asked, result)
-    }
-
-    #[tool(
-        description = "Read a decision whole, by its number or its id (a proposal has only an id): number, id, title, date, state, origin, links (pages, tickets, documents), what it supersedes, what superseded it, what it changed in the spec, when and by whom it was accepted, and its context, decision and consequences. Open to every client, for the projects it sees.",
-        annotations(read_only_hint = true, open_world_hint = false)
-    )]
-    async fn read_decision(
-        &self,
-        ctx: ToolCtx,
-        Parameters(args): Parameters<docs::ReadDecisionArgs>,
-    ) -> CallToolResult {
-        let number = args.number.map(|n| n.to_string());
-        let asked = summary(&[
-            ("project", Some(&args.project)),
-            ("number", number.as_deref()),
-            ("id", args.id.as_deref()),
-        ]);
-        let result = docs::decision(&ctx.core, &ctx.caller, args).await;
-        ctx.reply("read_decision", &asked, result)
-    }
-
-    #[tool(
-        description = "Propose a decision about the product: a new proposal (state proposed, with an id and no number: cite it by its id in the spec pages and tickets; it gets its number when it is accepted, after the register of the branch it goes to, and what cites it takes that number), or the revision of a proposal still open (id or number): a revision gives only what changes, a field you leave out keeps its value and a field you give replaces it, empty included (the answer says revised, replaced and kept). It is not decided until a human accepts it in the window (a ticket's agent's say they come from its ticket; its validation does not accept them), no ticket has to leave one, and an accepted decision is never rewritten: replace_decision replaces it. Give it a title, its context, what is decided and what follows, where it comes from and the spec pages it changed (changes, from write_spec_page). Nothing is committed nor pushed.",
-        annotations(
-            read_only_hint = false,
-            destructive_hint = false,
-            open_world_hint = false
-        )
-    )]
-    async fn propose_decision(
-        &self,
-        ctx: ToolCtx,
-        Parameters(args): Parameters<docs::ProposeDecisionArgs>,
-    ) -> CallToolResult {
-        let number = args.number.map(|n| n.to_string());
-        let asked = summary(&[
-            ("project", Some(&args.project)),
-            ("id", args.id.as_deref()),
-            ("number", number.as_deref()),
-            ("title", Some(&args.fields.title)),
-        ]);
-        let result = docs::propose(&ctx.core, &ctx.caller, args).await;
-        ctx.reply("propose_decision", &asked, result)
-    }
-
-    #[tool(
-        description = "Propose a decision that replaces an accepted one (number): a new proposal that lists it in supersedes. Once a human accepts the new one, the old one becomes superseded and says by which; until then the old one stands. Only an accepted decision is replaced. Same fields as propose_decision.",
-        annotations(
-            read_only_hint = false,
-            destructive_hint = false,
-            open_world_hint = false
-        )
-    )]
-    async fn replace_decision(
-        &self,
-        ctx: ToolCtx,
-        Parameters(args): Parameters<docs::ReplaceDecisionArgs>,
-    ) -> CallToolResult {
-        let number = args.number.to_string();
-        let asked = summary(&[
-            ("project", Some(&args.project)),
-            ("number", Some(&number)),
-            ("title", Some(&args.fields.title)),
-        ]);
-        let result = docs::replace(&ctx.core, &ctx.caller, args).await;
-        ctx.reply("replace_decision", &asked, result)
-    }
-
-    #[tool(
-        description = "List the documents of a project's drive (the files the team dropped under .escouade/documents of the docs branch): its folders (path, name, files), and each document's path, name, folder, size, kind (text, pdf, word, image or other), readable (whether read_document gives their text), modified (epoch milliseconds), author, reads (times the agents read it) and cited (pages of the spec and decisions that cite it). To find the documents about something, search_documents. Open to every client, for the projects it sees.",
-        annotations(read_only_hint = true, open_world_hint = false)
-    )]
-    async fn list_documents(
-        &self,
-        ctx: ToolCtx,
-        Parameters(args): Parameters<docs::ListDocumentsArgs>,
-    ) -> CallToolResult {
-        let asked = summary(&[
-            ("project", Some(&args.project)),
-            ("folder", args.folder.as_deref()),
-        ]);
-        let result = docs::documents(&ctx.core, &ctx.caller, args).await;
-        ctx.reply("list_documents", &asked, result)
-    }
-
-    #[tool(
-        description = "Read a document's text, extracted on this machine from text, Markdown, PDF, Word (.docx) and OpenDocument (.odt) files and kept in Escouade's folder, not in the repository: text (null for a format whose text Escouade does not read, as an image or a PDF of scans; an image gives its format and size in meta), total (characters of the whole text), from and truncated (more follows: ask again with from). To cite a document, name its path (documents/<path>) in a page's sources (write_spec_page) or a decision's documents: the window counts the citations. Open to every client, for the projects it sees.",
-        annotations(read_only_hint = true, open_world_hint = false)
-    )]
-    async fn read_document(
-        &self,
-        ctx: ToolCtx,
-        Parameters(args): Parameters<docs::ReadDocumentArgs>,
-    ) -> CallToolResult {
-        let asked = summary(&[("project", Some(&args.project)), ("path", Some(&args.path))]);
-        let result = docs::read_document(&ctx.core, &ctx.caller, args).await;
-        ctx.reply("read_document", &asked, result)
-    }
-
-    #[tool(
-        description = "Search a project's documents (the drive of .escouade/documents: text, Markdown, PDF, Word, OpenDocument, and images by their name): by the meaning and the words together when the vectors' model is downloaded, by the words otherwise (by says which). Answers each document's path, name, folder, kind and the passage that answers (excerpt); read_document gives the whole text. Everything runs on this machine. Open to every client, for the projects it sees.",
-        annotations(read_only_hint = true, open_world_hint = false)
-    )]
-    async fn search_documents(
-        &self,
-        ctx: ToolCtx,
-        Parameters(args): Parameters<docs::SearchDocumentsArgs>,
-    ) -> CallToolResult {
-        let asked = summary(&[
-            ("project", Some(&args.project)),
-            ("query", Some(&args.query)),
-        ]);
-        let result = docs::search_documents(&ctx.core, &ctx.caller, args).await;
-        ctx.reply("search_documents", &asked, result)
-    }
-
-    #[tool(
-        description = "The changes of a project's docs (spec, decisions, documents) not shared with the team yet: pending.files, pending.count, and pending.conflict when a sharing stopped on a conflict between two versions of a page, which the writer agent resolves from the window. Open to every client, for the projects it sees.",
-        annotations(read_only_hint = true, open_world_hint = false)
-    )]
-    async fn get_docs_to_share(
-        &self,
-        ctx: ToolCtx,
-        Parameters(args): Parameters<docs::DocsProjectArgs>,
-    ) -> CallToolResult {
-        let result = docs::to_share(&ctx.core, &ctx.caller, &args.project).await;
-        let asked = summary(&[("project", Some(&args.project))]);
-        ctx.reply("get_docs_to_share", &asked, result)
-    }
-
-    #[tool(
-        description = "Share a project's docs, as the window's « Partager » does: the remote branch is fetched first, the changes of the docs (and only them) are committed with a message, others' work is merged in and the branch is pushed. A conflict between two versions of a page is undone and left for the writer agent (the window offers « L'agent résout » / « Annuler »); it is never shown as lines of git. Sharing is the user's gesture: an agent of Escouade is refused unless the user told it to (userAskedForIt). Refused, in a sentence, while the branch has commits of code not pushed yet, unless withCode is true. Answers kind nothing, done (committed, message, pulled) or conflict.",
-        annotations(
-            read_only_hint = false,
-            destructive_hint = false,
-            open_world_hint = true
-        )
-    )]
-    async fn share_docs(
-        &self,
-        ctx: ToolCtx,
-        Parameters(args): Parameters<docs::ShareDocsArgs>,
-    ) -> CallToolResult {
-        let asked = summary(&[("project", Some(&args.project))]);
-        let result = docs::share(&ctx.core, &ctx.caller, args).await;
-        ctx.reply("share_docs", &asked, result)
-    }
-
-    #[tool(
-        description = "Add a text file to a project's drive of documents, in the docs branch: under the folder given (made if needed), or, without one, filed by Escouade in the folder that fits it (by its name, its sort and its words, or a new folder): placement says where and why (by). Nothing already there is overwritten: a taken name gets a number. Nothing is committed nor pushed.",
-        annotations(
-            read_only_hint = false,
-            destructive_hint = false,
-            open_world_hint = false
-        )
-    )]
-    async fn add_document(
-        &self,
-        ctx: ToolCtx,
-        Parameters(args): Parameters<docs::AddDocumentArgs>,
-    ) -> CallToolResult {
-        let asked = summary(&[
-            ("project", Some(&args.project)),
-            ("folder", args.folder.as_deref()),
-            ("name", Some(&args.name)),
-        ]);
-        let result = docs::add_document(&ctx.core, &ctx.caller, args).await;
-        ctx.reply("add_document", &asked, result)
     }
 
     #[tool(
@@ -2250,6 +2065,20 @@ impl ServerHandler for Tools {
     ) -> Result<CallToolResponse, ErrorData> {
         let tool = request.name.to_string();
         let ctx = ToolCtx::of(&context);
+        // A tool Escouade retired (ESC-848, `mcp::retired`): an error that says why and what to do instead, never
+        // « unknown tool ».
+        if let Some(why) = super::retired::why(&tool, crate::i18n::claude()) {
+            if let Some(c) = ctx.as_ref() {
+                activity::record(
+                    &c.core,
+                    Some(&c.caller),
+                    &activity::clip(&tool),
+                    "",
+                    Outcome::Refused(why.clone()),
+                );
+            }
+            return Ok(CallToolResult::error(vec![ContentBlock::text(why)]).into());
+        }
         // A tool of a feature switched off (F-1, ESC-550): refused with the reason, before it runs. A client that read
         // the list before the switch may still call it.
         if let Some(c) = ctx.as_ref() {

@@ -599,17 +599,10 @@ impl Core {
         );
         match self.team_overseer_agent(team_id, team_name, config) {
             Ok(h) => {
-                // It reads the folders of the projects of its scope and of their spec, never another.
+                // It reads the folders of the projects of its scope and their copy of the team server, never another.
                 let roots: Vec<PathBuf> = scope
                     .iter()
-                    .flat_map(|p| {
-                        [
-                            PathBuf::from(p.path.trim()),
-                            self.docs_text_dir(&p.id),
-                            self.docs_worktrees(&p.id),
-                            self.team_docs_root(&p.id),
-                        ]
-                    })
+                    .flat_map(|p| [PathBuf::from(p.path.trim()), self.team_docs_root(&p.id)])
                     .filter(|p| !p.as_os_str().is_empty())
                     .collect();
                 let mut rt = h.lock();

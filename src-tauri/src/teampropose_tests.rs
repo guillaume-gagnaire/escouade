@@ -350,7 +350,7 @@ async fn a_request_to_enter_waits_in_the_box_let_in_from_there_or_refused() {
     assert_eq!(ask.admission.role.as_deref(), Some("admin"));
     assert!(!ask.admission.member.is_empty());
     // Not an agent's to settle: neither taken in hand nor ticked.
-    assert!(crate::inboxviews::not_markable(ViewSource::TeamAdmission, false, true).is_some());
+    assert!(crate::inboxviews::not_markable(ViewSource::TeamAdmission, true).is_some());
 
     // At a distance, « Faire entrer » is refused: six words are compared on the computer.
     let far = crate::remoteapi::scoped(

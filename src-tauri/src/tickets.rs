@@ -1387,8 +1387,6 @@ impl Core {
             }
         }
         remove_images(self.data.ticket_dir(id)).await;
-        // The copy of the docs its agent wrote on a fixed branch, never poured (ESC-263).
-        self.docs_drop_ticket(&t.project_id, &t.key);
         for ticket in freed {
             self.hub.emit(UiEvent::Ticket { ticket });
         }
@@ -2594,7 +2592,6 @@ impl Core {
                     // Set apart from Remote Control by hand for its earlier agent: so is this one.
                     remote_off: t.remote_off,
                     cwd: None,
-                    discussion: None,
                     judge: true,
                     from_phone: false,
                 },
@@ -3377,8 +3374,6 @@ impl Core {
     /// then what may start starts.
     async fn approve_run(self: &Arc<Self>, id: &str, t: Ticket) {
         let validated = self.validate(&t).await;
-        // The decision numbers it gave are on the target now, or free again (ESC-377).
-        self.docs_numbers_release(&t.project_id, &t.key).await;
         if let Err(e) = validated {
             log::warn!("ticket {}: validation failed: {e:#}", t.key);
             let reason = error_line(&e);
@@ -3467,13 +3462,6 @@ impl Core {
                 return Ok(());
             }
         }
-        // What it changed, for the pages of the spec it touches (ESC-263), read before the commit and
-        // the merge, against where its branch left the target.
-        let changed = if wt.is_multi() {
-            Vec::new()
-        } else {
-            crate::docscompare::changed_files(&wt.path, &target).await
-        };
         // No decision is asked of a ticket nor accepted, nor numbered, by its validation any more (ESC-844,
         // docs/SPEC-AGENTS.md): the why of a change is read in its ticket. The register stays as it is.
         // The files copied from the project into the worktree (`.env`…), the list the copy took:
@@ -3627,30 +3615,6 @@ impl Core {
         }
         if let Some(merged) = merged {
             self.facts.emit(merged, crate::facts::About::ticket(&t.id));
-        }
-        // Validated: on a fixed branch of the docs, the spec and decisions its agent wrote are poured
-        // there now, never before; then the pages it touches are compared to the code, once merged.
-        let poured = match self.docs_pour_ticket(&project.id, &t.key).await {
-            Ok(p) => p,
-            Err(e) => {
-                log::warn!(
-                    "ticket {}: its docs not poured on the docs branch: {e:#}",
-                    t.key
-                );
-                None
-            }
-        };
-        if let Some(p) = &poured {
-            self.facts.emit(
-                crate::facts::Body::DocsFiled {
-                    pages: p.pages.len(),
-                },
-                crate::facts::About::ticket(&t.id),
-            );
-            self.docs_changed(&project.id).await;
-        }
-        if s.action == "merge" && !nothing {
-            self.docs_after_ticket(&project.id, &t.key, changed, poured);
         }
         if s.action != "keep" {
             // Done whatever becomes of its agent: its work went where it was sent, and "Réessayer"

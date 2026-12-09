@@ -35,35 +35,35 @@ async fn the_device_goes_before_the_repository_which_goes_before_everything_on()
     for part in Part::ALL {
         assert!(h.core.part_on(&p.id, part), "{part:?}");
     }
-    // The repository proposes the Docs and the launch off: off while the device chose nothing.
+    // The repository proposes the launch off: off while the device chose nothing. The Docs of before (ESC-848): read,
+    // ignored.
     write_file(&p, "version: 1\nparts:\n  docs: false\n  launch: false\n");
     h.core.read_shared(&p.id, true);
-    assert!(!h.core.part_on(&p.id, Part::Docs));
     assert!(!h.core.part_on(&p.id, Part::Launch));
     assert!(h.core.part_on(&p.id, Part::Kanban));
     let now = h.core.project(&p.id).unwrap();
-    assert_eq!(state(&now, Part::Docs).by, PartBy::Repo);
-    // No warning: the keys are known to the file.
+    assert_eq!(state(&now, Part::Launch).by, PartBy::Repo);
+    // No warning: the keys are known to the file, or retired.
     assert!(now.shared.file.as_ref().unwrap().warnings.is_empty());
     // Nor are they applied to the project or kept on this machine: the file's alone.
     assert!(now.parts.is_empty());
     assert!(now.shared.local.is_empty());
 
-    // The device turns the Docs on: it wins, and the file read again does not change it.
+    // The device turns the launch on: it wins, and the file read again does not change it.
     h.core
-        .set_project_part(&p.id, Part::Docs, Some(true))
+        .set_project_part(&p.id, Part::Launch, Some(true))
         .unwrap();
-    assert!(h.core.part_on(&p.id, Part::Docs));
+    assert!(h.core.part_on(&p.id, Part::Launch));
     write_file(
         &p,
         "version: 1\nparts:\n  docs: false\n  launch: false\n  kanban: false\n",
     );
     h.core.read_shared(&p.id, false);
-    assert!(h.core.part_on(&p.id, Part::Docs));
+    assert!(h.core.part_on(&p.id, Part::Launch));
     assert!(!h.core.part_on(&p.id, Part::Kanban));
     // Saved with the project, read back after a restart.
     let saved = serde_json::to_value(h.core.project(&p.id).unwrap()).unwrap();
-    assert_eq!(saved["parts"], serde_json::json!({ "docs": true }));
+    assert_eq!(saved["parts"], serde_json::json!({ "launch": true }));
 
     // A choice made with no file wins over a file that comes after it.
     h.core
@@ -114,9 +114,9 @@ async fn the_feature_of_the_app_off_takes_the_part_with_it_whatever_its_switch()
         .write()
         .features
         .get_or_insert_with(Default::default)
-        .set(crate::features::Feature::Docs, false);
-    assert!(!h.core.part_on(&p.id, Part::Docs));
-    let why = h.core.part_check(&p.id, Part::Docs).unwrap_err();
+        .set(crate::features::Feature::Kanban, false);
+    assert!(!h.core.part_on(&p.id, Part::Kanban));
+    let why = h.core.part_check(&p.id, Part::Kanban).unwrap_err();
     assert!(why.contains("Réglages › Fonctionnalités"), "{why}");
     // The memory and the launch are of no feature.
     assert!(h.core.part_on(&p.id, Part::Memory));
@@ -132,7 +132,7 @@ async fn the_team_imposes_over_the_device_and_its_switch_is_refused() {
         x.parts.set(Part::Kanban, Some(true));
         x.shared.team_parts = Some(escouade_model::projectfile::TeamPlugins {
             team: "Acme".into(),
-            defaults: [("parts.docs".to_string(), serde_json::json!(false))].into(),
+            defaults: [("parts.memory".to_string(), serde_json::json!(false))].into(),
             enforced: [("parts.kanban".to_string(), serde_json::json!(false))].into(),
         });
     }
@@ -145,11 +145,11 @@ async fn the_team_imposes_over_the_device_and_its_switch_is_refused() {
     let why = h.core.part_check(&p.id, Part::Kanban).unwrap_err();
     assert!(why.contains("par l’équipe Acme"), "{why}");
     // What the team recommends, the device changes.
-    assert!(!h.core.part_on(&p.id, Part::Docs));
+    assert!(!h.core.part_on(&p.id, Part::Memory));
     h.core
-        .set_project_part(&p.id, Part::Docs, Some(true))
+        .set_project_part(&p.id, Part::Memory, Some(true))
         .unwrap();
-    assert!(h.core.part_on(&p.id, Part::Docs));
+    assert!(h.core.part_on(&p.id, Part::Memory));
     // Read from the team's layers: the keys `parts.*` alone, booleans alone.
     let layers = crate::team_settings::Layers {
         defaults: [
@@ -183,23 +183,12 @@ async fn its_agents_are_told_nothing_of_a_part_off() {
     let (protocol, all) = told(&h);
     // No spec rule in it, whatever the Docs (ESC-844): the spec's line comes with every agent.
     assert!(!protocol.contains("search_spec") && protocol.contains("\"lancement\""));
-    assert!(all.contains("search_memory") && all.contains("search_documents"));
-
-    h.core
-        .set_project_part(&p.id, Part::Docs, Some(false))
-        .unwrap();
-    let (protocol, all) = told(&h);
+    // ESC-848: nothing of the documents, the decisions or the discussions.
     assert!(
-        !protocol.contains("search_spec") && !protocol.contains("write_spec_page"),
-        "{protocol}"
+        all.contains("search_memory") && !all.contains("search_documents"),
+        "{all}"
     );
-    assert!(!all.contains("search_documents"), "{all}");
-    assert!(all.contains("search_memory"));
-    assert!(h
-        .core
-        .docs_follow(&h.core.project(&p.id).unwrap(), Lang::Fr)
-        .await
-        .is_none());
+    assert!(!all.contains("propose_decision"), "{all}");
 
     h.core
         .set_project_part(&p.id, Part::Memory, Some(false))
@@ -228,11 +217,6 @@ async fn its_agents_are_told_nothing_of_a_part_off() {
         protocol.contains("4130") && !protocol.contains("\"lancement\""),
         "{protocol}"
     );
-
-    // A brainstorm of the Docs proposes no ticket while the Kanban is off.
-    use crate::discussion::{instructions_of, Kind};
-    assert!(instructions_of(Lang::Fr, Kind::Brainstorm, "demo", true).contains("tickets"));
-    assert!(!instructions_of(Lang::Fr, Kind::Brainstorm, "demo", false).contains("ticket"));
 
     // On again: all of it back, word for word.
     for part in Part::ALL {
@@ -279,38 +263,10 @@ async fn the_kanban_off_starts_none_of_its_tickets_reads_no_workflow_and_keeps_i
     assert!(h.core.workflows_of(&p.id).off);
     assert!(h.core.refresh_workflows(&p.id, true).await.unwrap().off);
     assert!(!h.core.project(&p.id).unwrap().workflows_on());
-    // No planner: it would make tickets.
-    let why = h.core.docs_plan(&p.id, None).await.unwrap_err();
-    assert!(why.to_string().contains("Kanban"), "{why}");
     // On again: its ticket is there, its workflows read.
     h.core.set_project_part(&p.id, Part::Kanban, None).unwrap();
     assert!(column(&h).is_some());
     assert!(!h.core.workflows_of(&p.id).off);
-}
-
-#[tokio::test]
-async fn the_docs_off_compare_nothing_start_no_discussion_and_keep_their_pages() {
-    let h = harness("parts-docs");
-    let (p, _) = h.project(false).await;
-    h.core
-        .set_project_part(&p.id, Part::Docs, Some(false))
-        .unwrap();
-    let why = h.core.docs_compare(&p.id, None).await.unwrap_err();
-    assert!(why.to_string().contains("Docs"), "{why}");
-    let why = h
-        .core
-        .discussion_start(
-            &p.id,
-            crate::discussion::Start {
-                subject: "La spec".into(),
-                ..Default::default()
-            },
-        )
-        .await
-        .unwrap_err();
-    assert!(why.to_string().contains("Docs"), "{why}");
-    let why = h.core.docs_plan(&p.id, None).await.unwrap_err();
-    assert!(why.to_string().contains("Docs"), "{why}");
 }
 
 #[tokio::test]

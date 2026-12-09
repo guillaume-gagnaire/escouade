@@ -2,12 +2,11 @@
 //! feature of the app switched off (Réglages › Fonctionnalités) or of a part of its project switched off, which the
 //! server takes from its list then (`features::TOOLS`, `parts::of_tool`).
 //!
-//! Each instruction asks it where it is written: the Docs' (the documents, the answer that settles a decision) ask
-//! `Core::docs_served`, the Overseer's the features of the app. The spec is not the Docs' any more (ESC-844): its one
-//! line (`docsimport::follow_head`) names the folder of the repository, no tool, and is said whatever they are. An agent
+//! Each instruction asks it where it is written: the Overseer's the features of the app, the memory's its part. The
+//! spec is not the Docs' any more (ESC-844): its one line (`docsimport::follow_head`) names the folder of the repository, no tool, and is said whatever they are. An agent
 //! keeps the instructions it was made with (`AgentMeta::append_prompt`, given again at each of its starts): at its
 //! start, what an agent made before ESC-844 was told of the spec becomes that line, without the decision it was asked
-//! at each ticket, and what they say of the Docs is taken out while they are not served ([`Core::told_now`]).
+//! at each ticket, and what they say of the documents, gone with the Docs (ESC-848), is taken out ([`Core::told_now`]).
 
 use crate::core::Core;
 use crate::features::Feature;
@@ -103,13 +102,11 @@ fn cut(text: &str, from: usize, to: usize) -> String {
 
 impl Core {
     /// The instructions an agent of `project_id` made with `prompt` is started with: told of the spec as now
-    /// (`brought_up`, ESC-844), and without a word of the Docs while they are not served to its project
-    /// (`docs_served`). None when nothing is left.
-    pub(crate) fn told_now(&self, project_id: &str, prompt: Option<String>) -> Option<String> {
-        let served = self.docs_served(project_id);
+    /// (`brought_up`, ESC-844), and without a word of the documents, gone with the Docs (ESC-848). None when nothing
+    /// is left.
+    pub(crate) fn told_now(&self, _project_id: &str, prompt: Option<String>) -> Option<String> {
         prompt
-            .map(|p| brought_up(&p))
-            .map(|p| if served { p } else { without_docs(&p) })
+            .map(|p| without_docs(&brought_up(&p)))
             .filter(|p| !p.trim().is_empty())
     }
 }

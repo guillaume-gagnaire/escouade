@@ -70,19 +70,6 @@ describe('a proposal of a feature switched off at the right moment (F-3, ESC-558
     resetDiscover();
   });
 
-  it('never shows a proposal of Docs, gone from the window (ESC-847): put off unseen, nor among those set apart', async () => {
-    const { acts } = core({ feature: 'docs', signal: 'specEdits', count: 3, project: 'demo' });
-    render(FeatureOffer);
-    expect(await check()).toBe(false);
-    expect(card()).toBeNull();
-    expect(acts).toEqual([{ kind: 'later', feature: 'docs' }]);
-    expect(momentTaken()).toBe(false);
-    // « Ne plus proposer » said of Docs before: not among « Propositions écartées ».
-    fakeBackend({ feature_offer: () => ({ offer: null, never: ['docs', 'kanban'] }) });
-    await check();
-    expect(offers.never).toEqual(['kanban']);
-  });
-
   it('says what Escouade noticed and what the feature would do, in a dialog that takes no focus', async () => {
     const { acts } = core();
     render(FeatureOffer);

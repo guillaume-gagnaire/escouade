@@ -227,26 +227,20 @@ export function ticketsToPour(p: PourPreview): { files: number; locals: number; 
   return { files, locals, total: files + locals };
 }
 
-/** What the docs would bring, kind by kind (zero when they do not go). */
-export function docsToPour(p: PourPreview): { pages: number; decisions: number; documents: number; memories: number } {
-  const d = p.docs;
-  const go = d.state === 'pending';
-  return {
-    pages: go ? d.pages.length : 0,
-    decisions: go ? d.decisions.length : 0,
-    documents: go ? d.documents.length : 0,
-    memories: d.memory === 'pending' ? (d.memories ?? []).length : 0,
-  };
+/** The notes of the shared memory that would go (zero when it does not): the spec, the decisions and the documents
+ * stay in the repository, with the code (ESC-848). */
+export function memoryToPour(p: PourPreview): number {
+  return p.docs.memory === 'pending' ? (p.docs.memories ?? []).length : 0;
 }
 
 /** The choice the preview's checks make: all the tickets (files and this machine's) and the docs, or none of them. */
 export function choiceOf(p: SharePreview, take: { tickets: boolean; docs: boolean; address?: string | null }): ShareChoice {
-  const d = docsToPour(p.pour);
+  const memories = memoryToPour(p.pour);
   return {
     address: take.address ?? p.address,
     files: take.tickets && filesToPour(p.pour).length > 0,
     tickets: take.tickets ? localsToPour(p.pour).map((x) => x.id) : [],
-    docs: take.docs && d.pages + d.decisions + d.documents + d.memories > 0,
+    docs: take.docs && memories > 0,
   };
 }
 

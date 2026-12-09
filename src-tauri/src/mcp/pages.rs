@@ -4,8 +4,7 @@
 //! Who shows a page:
 //! - « Pages des agents » (Réglages › Agents, `Settings::agent_pages`) or the MCP server off: the tools
 //!   leave the list (`Tools::list_tools`), and a call is refused;
-//! - an agent of Escouade, on any harness: its page, in its project alone; a discussion too, without a
-//!   `file` (it has no working folder of its own);
+//! - an agent of Escouade, on any harness: its page, in its project alone;
 //! - Claude outside Escouade: not yet (P9 would let it show a page with a request alone);
 //!
 //! The request a page carries (`ask`, AP-4) is left in the box by the same call, as `ask_user` leaves
@@ -36,7 +35,6 @@ struct Who {
     author: Author,
     /// The agent's working folder.
     home: PathBuf,
-    discussion: bool,
 }
 
 /// The caller as the author of a page; refused while the pages are off, and to Claude outside Escouade.
@@ -79,7 +77,6 @@ fn who(core: &Core, caller: &Caller) -> Result<Who, ToolError> {
             ticket_id,
         },
         home: PathBuf::from(&m.cwd),
-        discussion: m.discussion.is_some(),
     })
 }
 
@@ -342,12 +339,6 @@ fn bundle(
                     .map(|b| (b, Vec::new()))
                     .map_err(failed),
                 (None, Some(file)) => {
-                    if who.discussion {
-                        return Err(ToolError::Refused(tr!(
-                            "Une discussion n’a pas de dossier de travail à elle : donne le document (html).",
-                            "A discussion has no working folder of its own: give the document (html)."
-                        )));
-                    }
                     let full = if Path::new(&file).is_absolute() || file.starts_with(['/', '\\']) {
                         PathBuf::from(&file)
                     } else {
@@ -384,9 +375,14 @@ fn bundle(
             let mut b = pages::Bundle::default();
             b.add(lang, "index.html".into(), rendered.html.into_bytes())
                 .map_err(ToolError::Refused)?;
-            let home = (!who.discussion).then_some(who.home.as_path());
-            pages::add_images(lang, &mut b, &rendered.images, home, &pages::open_within)
-                .map_err(ToolError::Refused)?;
+            pages::add_images(
+                lang,
+                &mut b,
+                &rendered.images,
+                Some(who.home.as_path()),
+                &pages::open_within,
+            )
+            .map_err(ToolError::Refused)?;
             Ok((b, rendered.anchors))
         }
     }

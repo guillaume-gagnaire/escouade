@@ -334,6 +334,7 @@ fn no_tool_of_the_mcp_server_writes_on_a_pull_request() {
         ),
         ("mcp/browsers_open.rs", include_str!("mcp/browsers_open.rs")),
         ("mcp/pages.rs", include_str!("mcp/pages.rs")),
+        ("mcp/retired.rs", include_str!("mcp/retired.rs")),
         ("mcp/docs.rs", include_str!("mcp/docs.rs")),
         ("mcp/files.rs", include_str!("mcp/files.rs")),
         ("mcp/http.rs", include_str!("mcp/http.rs")),

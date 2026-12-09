@@ -729,7 +729,7 @@ async fn the_answer_wakes_its_agent_at_rest_marked_as_the_users_and_does_nothing
         .unwrap();
     assert!(msg.contains("L’utilisateur a choisi B · Cartes."), "{msg}");
     assert!(msg.contains("Son mot : « garde la courbe de A »"), "{msg}");
-    assert!(msg.contains("propose_decision"), "{msg}");
+    assert!(!msg.contains("propose_decision"), "{msg}");
     assert!(msg.contains("Rien d’autre n’a été fait"), "{msg}");
     // Its conversation shows it as an answer of the box.
     assert!(h

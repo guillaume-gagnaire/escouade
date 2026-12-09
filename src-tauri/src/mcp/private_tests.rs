@@ -142,48 +142,6 @@ fn naming_calls() -> Vec<(&'static str, Names, Value)> {
             Names::Project,
             json!({ "project": "{}", "query": "texte" }),
         ),
-        ("list_decisions", Names::Project, json!({ "project": "{}" })),
-        (
-            "read_decision",
-            Names::Project,
-            json!({ "project": "{}", "number": 1 }),
-        ),
-        (
-            "propose_decision",
-            Names::Project,
-            json!({ "project": "{}", "title": "Une décision" }),
-        ),
-        (
-            "replace_decision",
-            Names::Project,
-            json!({ "project": "{}", "number": 1, "title": "Une autre" }),
-        ),
-        ("list_documents", Names::Project, json!({ "project": "{}" })),
-        (
-            "get_docs_to_share",
-            Names::Project,
-            json!({ "project": "{}" }),
-        ),
-        (
-            "share_docs",
-            Names::Project,
-            json!({ "project": "{}", "userAskedForIt": true }),
-        ),
-        (
-            "read_document",
-            Names::Project,
-            json!({ "project": "{}", "path": "a.md" }),
-        ),
-        (
-            "search_documents",
-            Names::Project,
-            json!({ "project": "{}", "query": "plan" }),
-        ),
-        (
-            "add_document",
-            Names::Project,
-            json!({ "project": "{}", "name": "a.md", "text": "x" }),
-        ),
         (
             "search_memory",
             Names::Project,

@@ -9,7 +9,6 @@
 //! - « Agents et navigateurs » (Réglages › Agents, `Settings::agent_browsers`) off: both refused;
 //! - an agent of Escouade: the browsers of its own project, never another's (a private project's
 //!   browsers are known to its own agents alone, and a refusal names nothing of another project);
-//!   a discussion: the ones it opened (its own key);
 //! - Claude outside Escouade: `list_browsers` alone, of a project that is not private;
 //! - a browser no view shows is listed, never read: the user would not see what is read; its
 //!   console is the exception, as it shows nothing of the page;
@@ -78,8 +77,6 @@ pub(super) struct Reader {
     pub(super) project: Project,
     /// The calling agent's id; none for Claude outside Escouade.
     pub(super) agent: Option<String>,
-    /// A discussion: the browsers it opened alone.
-    discussion: bool,
 }
 
 /// The project whose browsers `caller` sees, and who it is.
@@ -107,16 +104,12 @@ pub(super) fn reader(
             Ok(Reader {
                 project,
                 agent: None,
-                discussion: false,
             })
         }
         Caller::Agent(id) => {
-            let (own, discussion) = core
+            let own = core
                 .agent(id)
-                .map(|h| {
-                    let a = h.lock();
-                    (a.meta.project_id.clone(), a.meta.discussion.is_some())
-                })
+                .map(|h| h.lock().meta.project_id.clone())
                 .map_err(|_| {
                     ToolError::Refused(tr!(
                         "Escouade ne connaît plus cet agent.",
@@ -143,7 +136,6 @@ pub(super) fn reader(
             Ok(Reader {
                 project,
                 agent: Some(id.clone()),
-                discussion,
             })
         }
     }
@@ -155,12 +147,6 @@ pub(super) fn rows_of(pages: &Pages, who: &Reader) -> Vec<PageView> {
         .all()
         .into_iter()
         .filter(|p| p.project_id == who.project.id)
-        .filter(|p| {
-            !who.discussion
-                || who.agent.as_deref() == Some(p.agent_id.as_str())
-                || (p.opener.is_some() && p.opener == who.agent)
-                || (p.driver.is_some() && p.driver == who.agent)
-        })
         .collect()
 }
 
@@ -411,38 +397,32 @@ pub(super) fn list(
     if core.pages_on() {
         let drives = pages_of(core);
         let room = LIST_MAX.saturating_sub(rows.len());
-        rows.extend(
-            core.page_rows(&who.project.id)
-                .into_iter()
-                .filter(|(p, _, _)| {
-                    !who.discussion || who.agent.as_deref() == Some(p.agent_id.as_str())
-                })
-                .take(room)
-                .map(|(p, placement, loaded)| {
-                    let url = crate::agentpage::url(&p.id).to_string();
-                    let agent = core
-                        .agent(&p.agent_id)
-                        .ok()
-                        .map(|h| h.lock().meta.name.clone())
-                        .unwrap_or_else(|| p.agent_name.clone());
-                    Row {
-                        browser: crate::pages::key(&p.id),
-                        name: devpage::clip_title(&p.title),
-                        origin: url.trim_end_matches('/').to_string(),
-                        url,
-                        project: who.project.name.clone(),
-                        agent: Some(agent),
-                        by: "agent",
-                        placement,
-                        loaded,
-                        launch: false,
-                        drivable: who.agent.as_deref() == Some(p.agent_id.as_str()),
-                        hand: drives
-                            .as_ref()
-                            .and_then(|d| d.drives.hand(&crate::pages::key(&p.id))),
-                    }
-                }),
-        );
+        rows.extend(core.page_rows(&who.project.id).into_iter().take(room).map(
+            |(p, placement, loaded)| {
+                let url = crate::agentpage::url(&p.id).to_string();
+                let agent = core
+                    .agent(&p.agent_id)
+                    .ok()
+                    .map(|h| h.lock().meta.name.clone())
+                    .unwrap_or_else(|| p.agent_name.clone());
+                Row {
+                    browser: crate::pages::key(&p.id),
+                    name: devpage::clip_title(&p.title),
+                    origin: url.trim_end_matches('/').to_string(),
+                    url,
+                    project: who.project.name.clone(),
+                    agent: Some(agent),
+                    by: "agent",
+                    placement,
+                    loaded,
+                    launch: false,
+                    drivable: who.agent.as_deref() == Some(p.agent_id.as_str()),
+                    hand: drives
+                        .as_ref()
+                        .and_then(|d| d.drives.hand(&crate::pages::key(&p.id))),
+                }
+            },
+        ));
     }
     serde_json::to_string(&serde_json::json!({ "browsers": rows }))
         .map_err(|e| ToolError::Failed(e.to_string()))

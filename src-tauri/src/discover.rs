@@ -19,12 +19,7 @@ use serde::{Deserialize, Serialize};
 pub const LANES: [(Lane, &[Discovery]); 5] = [
     (
         Lane::Plan,
-        &[
-            Discovery::Ticket,
-            Discovery::Autopilot,
-            Discovery::Docs,
-            Discovery::Sources,
-        ],
+        &[Discovery::Ticket, Discovery::Autopilot, Discovery::Sources],
     ),
     (
         Lane::Code,
@@ -72,9 +67,10 @@ pub const NEW_IN_RELEASE: [Discovery; 5] = [
 /// mode has its setting): its discovery is not shown.
 pub const REMOTE_IN_VERSION: bool = false;
 
-/// The discoveries the window tells itself, from what it shows (no state of the core says them): the tab Docs opened, a
-/// file opened in the editor, a pull request opened in the app.
-pub const SEEN_BY_WINDOW: [Discovery; 3] = [Discovery::Docs, Discovery::Editor, Discovery::PrView];
+/// The discoveries the window tells itself, from what it shows (no state of the core says them): a file opened in the
+/// editor, a pull request opened in the app. The tab Docs is gone (ESC-848): its discovery, kept as it was read, is on no
+/// lane.
+pub const SEEN_BY_WINDOW: [Discovery; 2] = [Discovery::Editor, Discovery::PrView];
 
 #[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -96,7 +92,7 @@ pub struct Facts {
     pub ticket_done: bool,
     /// A ticket with its pull request.
     pub ticket_pr: bool,
-    /// The most agents of the user's own in one project (not a ticket's, nor a discussion's).
+    /// The most agents of the user's own in one project (not a ticket's).
     pub agents_in_a_project: usize,
     pub accounts: usize,
     /// A code host connected (an account of GitHub, GitLab…).
@@ -506,8 +502,8 @@ impl Core {
             let mut by: std::collections::HashMap<String, usize> = Default::default();
             for h in self.agents.read().values() {
                 let a = h.lock();
-                // The user's own agents: not a ticket's, nor a discussion of the tab Docs.
-                if !a.meta.archived && a.meta.ticket_id.is_none() && a.meta.discussion.is_none() {
+                // The user's own agents: not a ticket's.
+                if !a.meta.archived && a.meta.ticket_id.is_none() {
                     *by.entry(a.meta.project_id.clone()).or_default() += 1;
                 }
             }

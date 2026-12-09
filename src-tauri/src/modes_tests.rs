@@ -169,7 +169,6 @@ fn the_refusals_say_why_and_what_to_do_in_french_and_in_english() {
     );
     assert!(crate::i18n::check::french_in(&only_bypass(Lang::En, "X", false)).is_none());
     assert!(crate::i18n::check::french_in(&missing(Lang::En, "X", "default")).is_none());
-    assert!(crate::i18n::check::french_in(&no_discussion(Lang::En, "X")).is_none());
 }
 
 /// What a plugin's manifest declares: its modes Escouade knows, in their order; none, or none it knows, and the
@@ -691,46 +690,6 @@ async fn the_planned_resume_does_not_start_an_agent_whose_harness_runs_in_bypass
             .any(|n| n.starts_with("Reprise automatique impossible") && n.contains(ONLY_BYPASS)),
         "{said:?}"
     );
-}
-
-/// A discussion of the Docs tab (read-only, ESC-261) keeps a mode that changes nothing: none on a harness whose one
-/// mode is Bypass (refused, said); « Plan » on one that has no « Demander ».
-#[tokio::test]
-async fn a_discussion_runs_only_in_a_mode_that_changes_nothing() {
-    use crate::discussion::{Kind, Start};
-    let h = harness("esc489-discussion");
-    let (p, _) = h.project(false).await;
-    let one = with_account(&h, &ONE_BYPASS);
-    let several = with_account(&h, &NO_ASK);
-    allow_bypass(&h, true);
-    let start = |engine| Start {
-        kind: Kind::Discussion,
-        subject: "Une spec".into(),
-        message: Some("Lis le code.".into()),
-        engine: Some(engine),
-        ..Default::default()
-    };
-    let refused = h
-        .core
-        .discussion_start(&p.id, start(one))
-        .await
-        .unwrap_err()
-        .to_string();
-    assert!(
-        refused.contains("n’a ni « Demander » ni « Plan »"),
-        "{refused}"
-    );
-    assert!(h
-        .core
-        .project_agents(&p.id)
-        .iter()
-        .all(|a| a.lock().meta.engine != one));
-    let d = h
-        .core
-        .discussion_start(&p.id, start(several))
-        .await
-        .unwrap();
-    assert_eq!(h.agent(&d.meta.id).mode, "plan");
 }
 
 /// What the installation of a plugin shows of its harness's modes (`plugins::asks`): one that runs in Bypass alone, one

@@ -122,10 +122,12 @@ pub enum Body {
     /// A page of the docs was written (`page`: its path).
     #[serde(rename = "docs.written")]
     DocsWritten { page: String },
-    /// A ticket's copy of the docs was poured on the docs' branch, at its validation.
+    /// A ticket's copy of the docs was poured on the docs' branch, at its validation. Told no more since the branch of
+    /// the docs left the core (ESC-848); its name stays, which plugins may listen to.
     #[serde(rename = "docs.filed")]
     DocsFiled { pages: usize },
-    /// A page of the docs was compared to the code: how many gaps were found.
+    /// A page of the docs was compared to the code: how many gaps were found. Told no more (ESC-848: the comparison
+    /// went with the Docs); its name stays.
     #[serde(rename = "docs.gaps")]
     DocsGaps { page: String, gaps: usize },
     /// A memory of the project was written (`new`: it was not there).
@@ -133,7 +135,8 @@ pub enum Body {
     MemoryWritten { memory: String, new: bool },
     #[serde(rename = "memory.forgotten")]
     MemoryForgotten { memory: String },
-    /// A decision was proposed (or revised).
+    /// A decision was proposed (or revised). Told no more since the decisions are no tool of the agents (ESC-848);
+    /// its name stays, as the next one's.
     #[serde(rename = "decision.proposed")]
     DecisionProposed { id: String, title: String },
     /// A human accepted it.

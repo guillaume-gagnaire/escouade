@@ -30,8 +30,8 @@
       "type": "boolean"
     },
     "features.docs": {
-      "description": "The specification, decisions, documents and discussions: true turns it on, false turns it off (its tab, its MCP tools). Its pages are kept. Settings › Features › Docs space, grayed.",
-      "title": "Docs space feature",
+      "description": "Retired in 2.3: the Docs space is gone, the spec stays in the repository’s .escouade/spec, read and kept by the agents. The key is read without an error and changes nothing. Nothing: the feature is gone.",
+      "title": "Docs space feature (retired)",
       "type": "boolean"
     },
     "features.editor": {

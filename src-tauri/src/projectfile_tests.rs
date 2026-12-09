@@ -1925,7 +1925,7 @@ fn the_page_of_ones_own_is_a_key_held_until_trusted_that_never_leaves_the_reposi
 
 /// ESC-844: the ticket's spec rule and the decision it asked are gone. A file that still sets a `spec_rule` (alone or in
 /// `board`) or a group of the docs' own settings is read all the same, those keys ignored without a warning; the
-/// project's part of the Docs (`parts.docs`) is still read, and says nothing of the spec any more.
+/// project's part of the Docs (`parts.docs`), retired by ESC-848, is read the same way: ignored without a warning.
 #[test]
 fn a_file_with_a_spec_rule_or_the_docs_settings_is_read_without_an_error() {
     for text in [
@@ -1939,8 +1939,9 @@ fn a_file_with_a_spec_rule_or_the_docs_settings_is_read_without_an_error() {
         assert_eq!(r.values.len(), 1, "{text}: {:?}", r.values);
         assert!(r.warnings.is_empty(), "{text}: {:?}", r.warnings);
     }
-    let r = read("version: 1\nspec_rule: true\nparts:\n  docs: false\n");
-    assert_eq!(r.values["parts.docs"], json!(false));
+    let r = read("version: 1\nspec_rule: true\nparts:\n  docs: false\n  memory: false\n");
+    assert!(!r.values.contains_key("parts.docs"), "{:?}", r.values);
+    assert_eq!(r.values["parts.memory"], json!(false));
     assert!(r.warnings.is_empty(), "{:?}", r.warnings);
     let out = pf::write(
         Some("version: 1\nspec_rule: true\nworktrees:\n  dir: wt\n"),

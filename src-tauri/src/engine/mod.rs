@@ -198,8 +198,8 @@ pub struct Spawn {
     /// Whether its model takes an effort, as the `claude` of its account told it (ESC-124); None:
     /// its harness's rule (`Engine::supports_effort`).
     pub takes_effort: Option<bool>,
-    /// A discussion of the Docs tab (ESC-261): it changes no file and runs no command, in any mode,
-    /// held by its harness itself (`crate::discussion`).
+    /// It changes no file and runs no command, in any mode, held by its harness itself: the Overseer
+    /// (ESC-462). The discussions of the tab Docs that had it too are gone (ESC-848).
     pub read_only: bool,
     /// « Serveurs MCP des agents » (ESC-417): Escouade's alone, or the user's too.
     pub agents_mcp: crate::model::AgentsMcp,
@@ -232,9 +232,8 @@ impl Spawn {
             label: format!("agent {}", meta.id),
             account: meta.account.clone(),
             takes_effort: None,
-            // A discussion of the Docs tab, and the Overseer (ESC-462): they write nothing.
-            read_only: meta.discussion.is_some()
-                || meta.project_id == crate::overseer::PROJECT
+            // The Overseer (ESC-462): it writes nothing.
+            read_only: meta.project_id == crate::overseer::PROJECT
                 || meta.project_id == crate::teamoverseer::PROJECT,
             agents_mcp: crate::model::AgentsMcp::All,
             bypass: false,

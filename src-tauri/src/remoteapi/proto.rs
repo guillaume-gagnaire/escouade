@@ -38,9 +38,12 @@ pub const PATH: &str = "/remote";
 /// `remoteapi_protocol_tests` holds the shape of the protocol and fails when it changes without one or the other. The
 /// clients say the same numbers: `src/lib/protocol.ts` (the window, the browser's page, the PWA, the phone's app) and
 /// `crates/escouade-mobile/src/car/conn.rs` (the phone's car); a test checks they follow.
-pub const PROTOCOL: u32 = 1;
+pub const PROTOCOL: u32 = 2;
 
-/// The oldest protocol of a client this server still serves.
+/// The oldest protocol of a client this server still serves. Still 1 at 2 (ESC-848): protocol 2 took away the commands of
+/// the Docs (the discussions, Planifier, the documents, the decisions, the docs branch, the conflicts of the team's docs),
+/// which no client of protocol 1 but a window of before used; the phone, the PWA and the car call none of them, and a
+/// window of before that does is answered `unknown-command`, as any command a server does not have.
 pub const MIN_CLIENT_PROTOCOL: u32 = 1;
 
 /// The oldest protocol of a server a client of this build still speaks to.

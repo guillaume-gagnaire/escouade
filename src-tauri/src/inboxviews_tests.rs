@@ -34,15 +34,6 @@ fn said(h: &Harness, id: &str, text: &str) -> bool {
     h.items(id).iter().any(|i| i["text"] == text)
 }
 
-fn decision(title: &str) -> crate::docs::DecisionPatch {
-    crate::docs::DecisionPatch {
-        title: Some(title.into()),
-        context: Some("Le contexte.".into()),
-        decision: Some("Ce qui est décidé.".into()),
-        ..Default::default()
-    }
-}
-
 #[tokio::test]
 async fn a_permission_is_a_view_gone_once_answered_in_the_conversation() {
     let h = harness("inbox-views-permission-elsewhere");
@@ -225,69 +216,11 @@ async fn a_blocked_ticket_is_a_view_with_its_cards_gestures() {
 }
 
 #[tokio::test]
-async fn a_decision_proposed_is_accepted_in_the_box_or_in_docs() {
-    let h = harness("inbox-views-decision");
-    on(&h);
-    let (p, _) = h.project(false).await;
-    let space = h.core.docs_space(&p.id, None).await.unwrap();
-    let a = space
-        .decision_revise(None, decision("Trois échéances"))
-        .unwrap();
-    let b = space
-        .decision_revise(None, decision("Relances par e-mail"))
-        .unwrap();
-    let v = views(&h).await;
-    let ours: Vec<&InboxItem> = v
-        .views
-        .iter()
-        .filter(|v| v.source == ViewSource::Decision)
-        .collect();
-    assert_eq!(ours.len(), 2);
-    assert!(ours.iter().all(|v| v.group == ViewGroup::Earlier));
-    let key_a = format!("decision:{}:{}", p.id, a.id);
-    let key_b = format!("decision:{}:{}", p.id, b.id);
-    assert!(ours
-        .iter()
-        .any(|v| v.key == key_a && v.title == "Trois échéances"));
-
-    // Accepted in the box: the register knows it.
-    h.core
-        .inbox_view_act(&key_a, ViewAct::Accept)
-        .await
-        .unwrap();
-    let after = h.core.docs_space(&p.id, None).await.unwrap();
-    let got = after.decision(&crate::docs::Ref::Id(a.id.clone())).unwrap();
-    assert_eq!(got.state, crate::docs::State::Accepted);
-    assert!(got.number.is_some());
-    // Accepted in Docs: gone from the box.
-    h.core
-        .docs_accept_decision(&p.id, &crate::docs::Ref::Id(b.id.clone()))
-        .await
-        .unwrap();
-    let k = keys(&h).await;
-    assert!(!k.contains(&key_a) && !k.contains(&key_b), "{k:?}");
-}
-
-#[tokio::test]
-async fn the_docs_to_share_and_the_reviews_asked_are_views_as_their_places_last_knew_them() {
+async fn the_reviews_asked_are_views_as_their_place_last_knew_them() {
     let h = harness("inbox-views-docs-reviews");
     on(&h);
     let (p, _) = h.project(false).await;
-    // Not known yet (u32::MAX: told again), none: no view.
-    h.core.docs_shares.lock().insert(
-        p.id.clone(),
-        crate::docsshare::Memo {
-            pending: u32::MAX,
-            conflict: None,
-        },
-    );
-    assert!(keys(&h).await.is_empty());
-    h.core.docs_shares.lock().get_mut(&p.id).unwrap().pending = 3;
-    let v = views(&h).await;
-    assert_eq!(v.views.len(), 1);
-    assert_eq!(v.views[0].key, format!("docs:{}", p.id));
-    assert_eq!(v.views[0].files, 3);
-    h.core.docs_shares.lock().get_mut(&p.id).unwrap().pending = 0;
+    // No docs to share any more (ESC-848): nothing, until a review is asked.
     assert!(keys(&h).await.is_empty());
 
     // The reviews the host asks of the user, as the list was last read: not a draft, not one of
@@ -334,11 +267,8 @@ async fn put_off_a_view_leaves_its_source_and_comes_back_never_a_blocking_one() 
     let h = harness("inbox-views-snooze");
     on(&h);
     let (p, _) = h.project(false).await;
-    let space = h.core.docs_space(&p.id, None).await.unwrap();
-    let d = space
-        .decision_revise(None, decision("Tarif famille"))
-        .unwrap();
-    let key = format!("decision:{}:{}", p.id, d.id);
+    let (t, _) = crate::tickets_tests::reviewed(&h, &p.id, "Fichier [ok]").await;
+    let key = format!("ticket:{}", t.id);
     let id = asking(&h, &p, "permission").await;
     assert_eq!(views(&h).await.total, 2);
 
@@ -346,18 +276,11 @@ async fn put_off_a_view_leaves_its_source_and_comes_back_never_a_blocking_one() 
     h.core.inbox_view_snooze(&key, Some(later)).await.unwrap();
     let v = views(&h).await;
     assert_eq!(v.total, 1);
-    // Put off, last, with its time; the decision itself still waits.
+    // Put off, last, with its time; the ticket itself still waits.
     let last = v.views.last().unwrap();
     assert_eq!(last.key, key);
     assert_eq!(last.snoozed_until, Some(later));
-    let still = h.core.docs_space(&p.id, None).await.unwrap();
-    assert_eq!(
-        still
-            .decision(&crate::docs::Ref::Id(d.id.clone()))
-            .unwrap()
-            .state,
-        crate::docs::State::Proposed
-    );
+    assert_eq!(h.ticket(&t.id).column, Column::Review);
     // Kept across a restart.
     h.core.save_state().unwrap();
     let app = tauri::test::mock_app();
@@ -696,24 +619,7 @@ async fn what_stays_the_users_gesture_is_never_marked_and_a_note_says_something(
     let h = harness("inbox-views-marks-refused");
     on(&h);
     let (p, _) = h.project(false).await;
-    // The docs to share, a review the host asks: neither taken in hand nor settled.
-    h.core.docs_shares.lock().insert(
-        p.id.clone(),
-        crate::docsshare::Memo {
-            pending: 2,
-            conflict: None,
-        },
-    );
-    let docs = format!("docs:{}", p.id);
-    for settle in [false, true] {
-        let e = if settle {
-            h.core.inbox_view_settle(&docs, &lead(), "partagé").await
-        } else {
-            h.core.inbox_view_claim(&docs, &lead(), "je partage").await
-        }
-        .unwrap_err();
-        assert!(e.to_string().contains("geste de l’utilisateur"), "{e}");
-    }
+    // A review the host asks: neither taken in hand nor settled.
     let list = crate::prview::ProjectPrs {
         word: "PR".into(),
         prs: vec![crate::forge::PullRequest {
@@ -766,28 +672,9 @@ async fn what_stays_the_users_gesture_is_never_marked_and_a_note_says_something(
     assert_eq!(views(&h).await.total, before - 1);
     assert_eq!(views(&h).await.blocking, 1, "its agent still waits");
 
-    // A decision that comes from no ticket is the user's to accept; one of a ticket is settled.
-    let space = h.core.docs_space(&p.id, None).await.unwrap();
-    let alone = space
-        .decision_revise(None, decision("Sans ticket"))
-        .unwrap();
-    let alone = format!("decision:{}:{}", p.id, alone.id);
-    let e = h
-        .core
-        .inbox_view_settle(&alone, &lead(), "acceptée")
-        .await
-        .unwrap_err();
-    assert!(e.to_string().contains("ne vient d’aucun ticket"), "{e}");
-    let mut of_ticket = decision("D'un ticket");
-    of_ticket.origin = Some("ticket".into());
-    of_ticket.origin_ref = Some("ESC-1".into());
-    let merged = space.decision_revise(None, of_ticket).unwrap();
-    let merged = format!("decision:{}:{}", p.id, merged.id);
-    h.core
-        .inbox_view_settle(&merged, &lead(), "reversée avec ESC-1")
-        .await
-        .unwrap();
-    assert!(view_of(&h, &merged).await.mark.is_some());
+    // A ticket to test, for the notes.
+    let (t, _) = crate::tickets_tests::reviewed(&h, &p.id, "Fichier [ok]").await;
+    let alone = format!("ticket:{}", t.id);
 
     // A note says something, briefly, and never a secret.
     for (note, said) in [

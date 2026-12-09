@@ -336,10 +336,10 @@ Key: features.kanban (Boolean, true, false). Sort: value.</string>
 On the device: Settings › Features › Editor, grayed.
 
 Key: features.editor (Boolean, true, false). Sort: value.</string>
-      <string id="features_docs">Docs space feature</string>
-      <string id="features_docs_Explain">The specification, decisions, documents and discussions: true turns it on, false turns it off (its tab, its MCP tools). Its pages are kept.
+      <string id="features_docs">Docs space feature (retired)</string>
+      <string id="features_docs_Explain">Retired in 2.3: the Docs space is gone, the spec stays in the repository’s .escouade/spec, read and kept by the agents. The key is read without an error and changes nothing.
 
-On the device: Settings › Features › Docs space, grayed.
+On the device: Nothing: the feature is gone.
 
 Key: features.docs (Boolean, true, false). Sort: value.</string>
       <string id="features_cost">Cost feature</string>

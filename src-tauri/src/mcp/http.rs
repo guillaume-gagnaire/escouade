@@ -29,4 +29,9 @@ impl Host for Core {
     fn ctx(self: Arc<Self>, caller: Caller) -> ToolCtx {
         ToolCtx::new(self, caller)
     }
+
+    /// A tool Escouade retired (ESC-848, `mcp::retired`) reaches the router, which says why.
+    fn answers(tool: &str) -> bool {
+        super::retired::RETIRED.iter().any(|r| r.name == tool)
+    }
 }

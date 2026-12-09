@@ -1,5 +1,5 @@
-//! The parts of a project that may be switched off (ESC-658, spec « Les parties d'un projet »): the Docs, the shared
-//! memory, the Kanban, the launch and the browsers. Where a feature (`features`) goes for the whole app, a part goes
+//! The parts of a project that may be switched off (ESC-658, spec « Les parties d'un projet »): the shared memory, the
+//! Kanban, the launch and the browsers (the Docs were one until ESC-848, `docs/DOCS-B5.md`). Where a feature (`features`) goes for the whole app, a part goes
 //! for one project: its views, its MCP tools, what its agents are told of it and what it does in the background, never
 //! its data (its files, its tickets, its memories stay, and come back when it is on again).
 //!
@@ -26,7 +26,6 @@ use crate::model::Project;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Part {
-    Docs,
     Memory,
     Kanban,
     Launch,
@@ -34,12 +33,11 @@ pub enum Part {
 
 impl Part {
     /// Every part, in the order of the page.
-    pub const ALL: [Part; 4] = [Part::Docs, Part::Memory, Part::Kanban, Part::Launch];
+    pub const ALL: [Part; 3] = [Part::Memory, Part::Kanban, Part::Launch];
 
     /// Its id: in the window, the `.escouade.yml` (`parts.<id>`) and the refusals.
     pub fn id(self) -> &'static str {
         match self {
-            Part::Docs => "docs",
             Part::Memory => "memory",
             Part::Kanban => "kanban",
             Part::Launch => "launch",
@@ -51,10 +49,9 @@ impl Part {
         Part::ALL.into_iter().find(|p| p.id() == id)
     }
 
-    /// Its key in a `.escouade.yml`, the repository's and the team's: `parts.docs`.
+    /// Its key in a `.escouade.yml`, the repository's and the team's: `parts.memory`.
     pub fn key(self) -> &'static str {
         match self {
-            Part::Docs => "parts.docs",
             Part::Memory => "parts.memory",
             Part::Kanban => "parts.kanban",
             Part::Launch => "parts.launch",
@@ -64,7 +61,6 @@ impl Part {
     /// The feature of the whole app it is a part of: off there, it is off in every project, whatever its switch.
     pub fn feature(self) -> Option<Feature> {
         match self {
-            Part::Docs => Some(Feature::Docs),
             Part::Kanban => Some(Feature::Kanban),
             Part::Memory | Part::Launch => None,
         }
@@ -73,7 +69,6 @@ impl Part {
     /// Its name, as the page and the refusals say it.
     pub fn name(self, fr: bool) -> &'static str {
         let (f, e) = match self {
-            Part::Docs => ("Docs", "Docs"),
             Part::Memory => ("Mémoire partagée", "Shared memory"),
             Part::Kanban => ("Kanban", "Kanban"),
             Part::Launch => ("Lancement et navigateurs", "Launch and browsers"),
@@ -91,6 +86,7 @@ impl Part {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct PartChoices {
+    /// The Docs' choice, a part until ESC-848: read and saved back as it was, for an Escouade of before.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub docs: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -118,7 +114,6 @@ impl PartChoices {
 
     fn slot(&self, part: Part) -> &Option<bool> {
         match part {
-            Part::Docs => &self.docs,
             Part::Memory => &self.memory,
             Part::Kanban => &self.kanban,
             Part::Launch => &self.launch,
@@ -127,7 +122,6 @@ impl PartChoices {
 
     fn slot_mut(&mut self, part: Part) -> &mut Option<bool> {
         match part {
-            Part::Docs => &mut self.docs,
             Part::Memory => &mut self.memory,
             Part::Kanban => &mut self.kanban,
             Part::Launch => &mut self.launch,

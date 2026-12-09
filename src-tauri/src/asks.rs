@@ -749,9 +749,9 @@ pub(crate) fn checked_answer(lang: Lang, a: &Ask, mut ans: AnswerIn) -> Result<A
     Ok(ans)
 }
 
-/// What an answer says, for its author: the sentence after « [Escouade · ta demande …] ». `docs`: whether the Docs are
-/// served to its project (`Core::docs_served`): a decision to propose is asked only then (ESC-90).
-pub(crate) fn answer_text(lang: Lang, a: &Ask, ans: &AskAnswer, docs: bool) -> String {
+/// What an answer says, for its author: the sentence after « [Escouade · ta demande …] ». No decision is asked to be
+/// proposed any more: the decisions are no tool of the agents (ESC-848).
+pub(crate) fn answer_text(lang: Lang, a: &Ask, ans: &AskAnswer) -> String {
     let who = match &ans.by_name {
         Some(name) => tr_in!(
             lang,
@@ -859,13 +859,6 @@ pub(crate) fn answer_text(lang: Lang, a: &Ask, ans: &AskAnswer, docs: bool) -> S
             " Fichiers joints à la réponse : get_ask_file (ask {id}, index {list}).",
             " Files joined to the answer: get_ask_file (ask {id}, index {list}).",
             id = a.id
-        ));
-    }
-    if a.decision && docs {
-        out.push_str(&tr_in!(
-            lang,
-            " Cette réponse tranche une décision du produit : propose-la (propose_decision), avec ce qui a été choisi et pourquoi.",
-            " This answer settles a decision of the product: propose it (propose_decision), with what was chosen and why."
         ));
     }
     out.push_str(&tr_in!(
@@ -1778,7 +1771,7 @@ impl Core {
                 continue;
             }
             let Some(ans) = &a.answer else { continue };
-            let text = answer_text(self.lang().claude, &a, ans, self.docs_served(&a.project_id));
+            let text = answer_text(self.lang().claude, &a, ans);
             match self.send_ask_answer(&agent, text).await {
                 Ok(()) => {
                     self.ask_mark_read(&a.id);

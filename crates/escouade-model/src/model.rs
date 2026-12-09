@@ -304,7 +304,9 @@ pub struct Settings {
     /// assistant of the first launch (F-2) switches them on.
     pub features: Option<crate::features::Features>,
     /// What the installation already used when the switches were settled at an update (`Core::settle_features`): kept
-    /// on, and said by the assistant of F-2. Written once, by the backend alone.
+    /// on, and said by the assistant of F-2. Written once, by the backend alone. A feature gone since (the Docs, ESC-848)
+    /// is left out.
+    #[serde(deserialize_with = "crate::features::lenient::uses")]
     pub features_used: Vec<crate::features::FeatureUse>,
     /// The projects each invitation of a team chose (TU-6), by invitation id (hex): `team_invite` takes a role and a
     /// life alone; the device that invites keeps the rest, and opens them to the newcomer it lets in. Written by the
@@ -1323,9 +1325,9 @@ pub struct Project {
     /// principal of a folder is not it. Of this machine: never in `.escouade.yml`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub chef: Option<String>,
-    /// « Branche des docs » (ESC-256): where `.escouade/spec`, `decisions` and `documents` live. Empty: the
-    /// branch checked out (a ticket’s agent writes them on its own branch); a name: that branch, in a
-    /// worktree of its own that Escouade holds and never merges anywhere (`docsbranch`).
+    /// « Branche des docs » (ESC-256), until ESC-848: the branch where `.escouade/spec`, `decisions` and `documents`
+    /// lived; empty, the branch checked out. No setting any more: read once by the migration (`docsmigrate`), which
+    /// brings them into the project's folder, and kept as it was.
     #[serde(default)]
     pub docs_branch: String,
     /// « Comptes partagés à la limite » (a private project, ESC-141): its agents may go on on an
@@ -3004,10 +3006,6 @@ pub struct AgentMeta {
     /// them: the only files outside its folders that its `Read` is allowed without asking
     /// (`attachfiles::granted`). The `MAX_GRANTED_FILES` last.
     pub granted_files: Vec<String>,
-    /// A discussion of the Docs tab (ESC-261): its role, its subject and what it proposes for the
-    /// spec. None for any other agent.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub discussion: Option<crate::discussion::Discussion>,
     /// The temperature of its cache (ESC-398): when it last served, how long it lives, what its last turn did with it.
     /// Saved: the cache lives at its vendor, a restart of the app does not cool it.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -3504,7 +3502,8 @@ pub enum Discovery {
     /// Plan: a ticket and its criteria.
     Ticket,
     Autopilot,
-    /// The spec and the decisions (the tab Docs).
+    /// The spec and the decisions (the tab Docs): on no lane since the tab left (ESC-848), kept to read the onboarding of
+    /// before.
     Docs,
     /// A source of tickets connected (Jira, Trello, GitHub Issues…): its tickets on the board (ESC-512, the card of
     /// « Ce que tu veux brancher » passed comes back here).

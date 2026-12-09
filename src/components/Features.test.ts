@@ -42,7 +42,7 @@ beforeEach(() => {
 describe('the register of the window', () => {
   it('reads the core’s switches, on until they are settled, the scheduled tasks gone with the Kanban', () => {
     expect(featureOn(null, 'kanban')).toBe(true);
-    expect(featureOn({ features: null }, 'docs')).toBe(true);
+    expect(featureOn({ features: null }, 'editor')).toBe(true);
     expect(featureOn({ features: { ...ALL_ON, kanban: false } }, 'scheduled')).toBe(false);
     expect(featureOn({ features: { ...ALL_ON, scheduled: false } }, 'kanban')).toBe(true);
   });

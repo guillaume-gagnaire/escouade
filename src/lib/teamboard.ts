@@ -90,15 +90,14 @@ export function ticketByKey(tickets: Iterable<Ticket>, projectId: string, key: s
   return all.find((x) => x.key.toLowerCase() === k) ?? all.find((x) => (x.formerKeys ?? []).some((f) => f.toLowerCase() === k));
 }
 
-/** The number of the docs' files that would go. */
+/** The number of the shared memory's files that would go (the spec, the decisions and the documents go no more, ESC-848). */
 export function docsCount(d: PourDocs): number {
-  const docs = d.state === 'pending' ? d.pages.length + d.decisions.length + d.documents.length : 0;
-  return docs + (d.memory === 'pending' ? (d.memories ?? []).length : 0);
+  return d.memory === 'pending' ? (d.memories ?? []).length : 0;
 }
 
-/** Whether « Verser » has docs or a memory to take (its box shown). */
+/** Whether « Verser » has a shared memory to take (its box shown). */
 export function docsPending(d: PourDocs): boolean {
-  return d.state === 'pending' || d.memory === 'pending';
+  return d.memory === 'pending';
 }
 
 /** The files to pour: those that can be read and are not in the team's Kanban yet. */

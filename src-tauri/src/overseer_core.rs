@@ -319,20 +319,13 @@ impl Core {
     }
 
     /// Where the Overseer reads without a question besides its folder (ESC-646, SR4-03): the folders of the projects
-    /// that are not private, and those where their spec is kept. Never a private project's.
+    /// that are not private, and their copy of the team server. Never a private project's.
     pub(crate) fn overseer_read_roots(&self) -> Vec<PathBuf> {
         let projects = self.projects.read().clone();
         projects
             .iter()
             .filter(|p| !p.private)
-            .flat_map(|p| {
-                [
-                    PathBuf::from(p.path.trim()),
-                    self.docs_text_dir(&p.id),
-                    self.docs_worktrees(&p.id),
-                    self.team_docs_root(&p.id),
-                ]
-            })
+            .flat_map(|p| [PathBuf::from(p.path.trim()), self.team_docs_root(&p.id)])
             .filter(|p| !p.as_os_str().is_empty())
             .collect()
     }

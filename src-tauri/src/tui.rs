@@ -1765,7 +1765,7 @@ impl Core {
                     home: home.as_deref(),
                     cwd: &cwd,
                     fence: &spelled,
-                    read_only: meta.discussion.is_some(),
+                    read_only: false,
                     env: &env,
                     agents_mcp: self.settings.read().agents_mcp,
                 });
@@ -1819,7 +1819,7 @@ impl Core {
                 Escouade::Denied { .. } => None,
             },
             fence: spelled.clone(),
-            read_only: meta.discussion.is_some(),
+            read_only: false,
             private_file: settings_file.to_string_lossy().into_owned(),
             read_dirs: self
                 .agent_read_dir(id)

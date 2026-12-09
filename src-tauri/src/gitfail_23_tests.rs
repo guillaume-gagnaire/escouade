@@ -193,38 +193,6 @@ async fn the_remotes_of_every_project_read_at_once_take_the_turns_of_the_backgro
     );
 }
 
-#[tokio::test]
-async fn the_proposals_read_the_spec_of_the_projects_in_their_turn_with_the_background() {
-    let h = harness("gitfail23-offers");
-    let (_, repo) = h.project(false).await;
-    {
-        let mut s = h.core.settings.read().clone();
-        s.features
-            .get_or_insert_with(Default::default)
-            .set(crate::features::Feature::Docs, false);
-        h.core.save_settings(s).unwrap();
-    }
-    let r = repo.to_string_lossy().to_string();
-    let _back = fake_mode("sleep:600".into());
-    g::most_in_flight();
-    // Four reads in the background hold every turn for 600 ms.
-    let held = futures_util::future::join_all((0..g::BACKGROUND_READS).map(|_| {
-        let r = r.clone();
-        tokio::spawn(async move { g::in_background(g::status(&r)).await })
-    }));
-    let offer = async {
-        tokio::time::sleep(Duration::from_millis(150)).await;
-        let started = Instant::now();
-        h.core.feature_offer(&[]).await;
-        started.elapsed()
-    };
-    let (_, took) = tokio::join!(held, offer);
-    // Its git ran (600 ms), and never beside the four: it waited for a turn. A fifth at once would be one that did not.
-    assert!(took >= Duration::from_millis(600), "{took:?}");
-    let most = g::most_in_flight();
-    assert_eq!(most, g::BACKGROUND_READS, "{most} git at once ({took:?})");
-}
-
 /// Every git of Escouade goes through `escouade_model::git` (`command`, `blocking_output`): a git started by hand
 /// would miss the start again of a git that did not start and the turns of the background (ESC-40, ESC-68). The only
 /// exception is the crate published for the plugins (`escouade-acp`), which knows no `escouade-model`: its git has

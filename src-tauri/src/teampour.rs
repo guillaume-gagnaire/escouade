@@ -12,12 +12,10 @@
 //!   found by it still.
 //! - **The files** are frozen (`sharing::freeze`): their first line says the project joined a team server, Escouade
 //!   writes them no more; the window proposes to remove them, and names them. Nothing is removed nor committed.
-//! - **The docs** of `.escouade/` (spec, decisions, documents: TS-9, `teamdocs`) go by the same gesture when the team
-//!   has none on its server yet (`docs`), named in the preview; they never leave by themselves at the attachment. Those
-//!   of a team that has them already, or chose to keep them in the repository, or of a private project, do not go: the
-//!   preview says why. The shared memory (`.escouade/memory`, TS-10, `teammemory`) goes with them, its memories written
-//!   by hand by the member who pours; once the team's docs are on its server, it goes alone by this gesture when no
-//!   device poured it yet (`memory`: `pending`).
+//! - **The shared memory** (`.escouade/memory`, TS-10, `teammemory`) goes by the same gesture when no device poured it
+//!   yet (`docs`: `memory` is `pending`), its memories written by hand by the member who pours; never by itself at the
+//!   attachment, never when the team keeps it in the repository, never a private project's. The spec, the decisions and
+//!   the documents of `.escouade/` no longer go (ESC-848, `docs/DOCS-B5.md`): they stay in the repository, shared by git.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -72,7 +70,9 @@ pub struct PourPreview {
     pub docs: PourDocs,
 }
 
-/// The docs of the repository's `.escouade/` in the preview (TS-9's docs on the team server).
+/// The shared memory of the repository's `.escouade/` in the preview (TS-10). The spec, the decisions and the documents no
+/// longer go to the team server (ESC-848): `pages`, `decisions` and `documents` are always empty, kept for the windows
+/// of before.
 #[derive(Debug, Clone, Serialize, PartialEq, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct PourDocs {
@@ -102,29 +102,11 @@ pub struct Poured {
     /// The files frozen, that may be removed from the repository (by the user).
     pub files: Vec<String>,
     pub folder: String,
-    /// The docs' files of `.escouade/` imported to the server, left in the repository (the user removes them).
+    /// The memory files of `.escouade/` imported to the server, left in the repository (the user removes them).
     pub docs: Vec<String>,
 }
 
 /// The docs of the repository's `.escouade/`, by kind (relative to `.escouade/`).
-fn doc_files(project: &crate::model::Project) -> (Vec<String>, Vec<String>, Vec<String>) {
-    let repo = crate::docsbranch::base_of(project);
-    let (mut pages, mut decisions, mut documents) = (Vec::new(), Vec::new(), Vec::new());
-    for f in crate::teamdocs::repo_doc_files(&repo) {
-        let rel = f
-            .strip_prefix(&format!("{}/", crate::docs::ROOT))
-            .unwrap_or(&f)
-            .to_string();
-        match rel.split('/').next() {
-            Some(crate::docs::SPEC) => pages.push(rel),
-            Some(crate::docs::DECISIONS) => decisions.push(rel),
-            Some("memory") => {}
-            _ => documents.push(rel),
-        }
-    }
-    (pages, decisions, documents)
-}
-
 pub(crate) fn relative_folder(project: &crate::model::Project) -> String {
     let dir = sharing::dir_of(project);
     dir.strip_prefix(&project.path)
@@ -310,9 +292,8 @@ impl Core {
         })
     }
 
-    /// What becomes of the docs of the repository's `.escouade/` at « Verser » (the module's doc).
+    /// What becomes of the shared memory of the repository's `.escouade/` at « Verser » (the module's doc).
     pub(crate) async fn pour_docs(&self, project: &crate::model::Project) -> PourDocs {
-        let (pages, decisions, documents) = doc_files(project);
         let memories: Vec<String> = crate::memory::list(&crate::memory::dir_of(project))
             .unwrap_or_default()
             .into_iter()
@@ -322,24 +303,16 @@ impl Core {
             "private"
         } else {
             match self.team_docs_state(project).await {
-                Some((Some(p), _)) if p == "repo" => "repo",
-                Some((_, true)) | Some((Some(_), _)) => "server",
-                _ if pages.is_empty()
-                    && decisions.is_empty()
-                    && documents.is_empty()
-                    && memories.is_empty() =>
-                {
-                    "none"
-                }
+                Some(Some(p)) if p == "repo" => "repo",
+                Some(Some(_)) => "server",
+                _ if memories.is_empty() => "none",
                 _ => "pending",
             }
         };
-        // The memory follows the docs; on the server already, it goes once by this gesture when no device poured it.
+        // On the server already, the memory goes once by this gesture when no device poured it.
         let memory = match state {
-            "pending" if !memories.is_empty() => "pending",
             "server" if memories.is_empty() => "none",
             "server" if self.team_memory_pending(project).await => "pending",
-            "pending" => "none",
             s => s,
         };
         let memories = if memory == "pending" {
@@ -347,21 +320,11 @@ impl Core {
         } else {
             Vec::new()
         };
-        if state != "pending" {
-            return PourDocs {
-                state: state.into(),
-                memory: memory.into(),
-                memories,
-                ..Default::default()
-            };
-        }
         PourDocs {
             state: state.into(),
-            pages,
-            decisions,
-            documents,
             memory: memory.into(),
             memories,
+            ..Default::default()
         }
     }
 
@@ -515,16 +478,17 @@ impl Core {
         if !texts.is_empty() {
             done.files = sharing::freeze(&dir);
         }
-        // The docs of `.escouade/`, when the team has none on its server yet: imported as « Sur le serveur d'équipe »
-        // does it (ids and numbers kept, nothing removed from the repository).
+        // The shared memory of `.escouade/`, when no device poured it yet (TS-10).
         let before = self.pour_docs(&project).await;
-        if docs && before.state == "pending" {
-            let view = self.team_docs_choose(project_id, true, None).await?;
-            done.docs = view.repo_files;
-        } else if docs && before.memory == "pending" {
-            // The docs on the server already: the memory alone (TS-10).
-            self.team_memory_pour(project_id).await?;
-            done.docs = crate::teamdocs::repo_memory_files(&crate::docsbranch::base_of(&project));
+        if docs && before.memory == "pending" {
+            done.docs = if before.state == "pending" {
+                self.team_docs_choose(project_id, true, None)
+                    .await?
+                    .repo_files
+            } else {
+                self.team_memory_pour(project_id).await?;
+                crate::teamdocs::repo_memory_files(&crate::docsbranch::base_of(&project))
+            };
         }
         self.request_save();
         self.sync_team_board(project_id).await;

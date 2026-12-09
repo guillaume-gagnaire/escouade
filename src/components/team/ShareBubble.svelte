@@ -17,7 +17,7 @@
     canPropose,
     choiceOf,
     defaultTeam,
-    docsToPour,
+    memoryToPour,
     facesOf,
     runDone,
     SHARE_STEPS,
@@ -59,7 +59,7 @@
   let follow = $state<FollowUps | null>(null);
   let diffOpen = $state(false);
   let takeTickets = $state(true);
-  let takeDocs = $state(true);
+  let takeMemory = $state(true);
   let address = $state<string | null>(null);
 
   let box = $state<HTMLElement>();
@@ -127,18 +127,8 @@
   /** What stops the gesture; the rule « an administrator shares » is said by the proposal instead. */
   const blocks = $derived((preview?.blocks ?? []).filter((b) => !(proposing && b.kind === 'member')));
   const tickets = $derived(preview ? ticketsToPour(preview.pour) : { files: 0, locals: 0, total: 0 });
-  const docs = $derived(preview ? docsToPour(preview.pour) : { pages: 0, decisions: 0, documents: 0, memories: 0 });
-  const docsAny = $derived(docs.pages + docs.decisions + docs.documents + docs.memories > 0);
-  const docsWhat = $derived(
-    [
-      docs.pages && t('teamShare.detail.pages', { count: docs.pages }),
-      docs.decisions && t('teamShare.detail.decisions', { count: docs.decisions }),
-      docs.documents && t('teamShare.detail.documents', { count: docs.documents }),
-      docs.memories && t('teamShare.detail.memories', { count: docs.memories }),
-    ]
-      .filter(Boolean)
-      .join(' · '),
-  );
+  const memories = $derived(preview ? memoryToPour(preview.pour) : 0);
+  const memoryAny = $derived(memories > 0);
   const remotes = $derived(preview ? addresses(preview) : []);
   const members = $derived(preview?.members ?? team?.members ?? 0);
   const faces = $derived(facesOf(project.id, Object.values(app.tickets), app.settings.userName));
@@ -159,7 +149,7 @@
 
   async function share() {
     if (!preview || !canShare) return;
-    const choice = choiceOf(preview, { tickets: takeTickets, docs: takeDocs, address });
+    const choice = choiceOf(preview, { tickets: takeTickets, docs: takeMemory, address });
     await go(() => teamShareApi.share(project.id, preview!.team, choice), []);
   }
 
@@ -171,7 +161,7 @@
       const mine = await teamShareApi.propose(
         project.id,
         preview.team,
-        choiceOf(preview, { tickets: takeTickets, docs: takeDocs, address }),
+        choiceOf(preview, { tickets: takeTickets, docs: takeMemory, address }),
       );
       preview = { ...preview, proposal: mine };
       view = 'entry';
@@ -416,7 +406,7 @@
       </li>
       <li class="prow">
         {@render n(3, 'pour')}<b>{stepTitle('pour')}</b>
-        {#if tickets.total || docsAny}
+        {#if tickets.total || memoryAny}
           <span class="s">
             <Rich k="teamShare.detail.pourWhat">{#snippet folder()}<span class="mono">{preview!.pour.folder}</span>{/snippet}</Rich>
           </span>
@@ -428,10 +418,10 @@
                 })}
               </label>
             {/if}
-            {#if docsAny}
+            {#if memoryAny}
               <label class="chip">
-                <input type="checkbox" bind:checked={takeDocs} data-testid="share-take-docs" />{t('teamShare.detail.docs', {
-                  what: docsWhat,
+                <input type="checkbox" bind:checked={takeMemory} data-testid="share-take-docs" />{t('teamShare.detail.memories', {
+                  count: memories,
                 })}
               </label>
             {/if}

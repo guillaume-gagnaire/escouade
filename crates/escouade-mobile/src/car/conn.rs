@@ -13,7 +13,7 @@ use super::{CarError, Route};
 /// The protocol of the remote API this client speaks, and the oldest of a core it speaks to (ESC-834): the core's
 /// `remoteapi::proto::PROTOCOL` and `MIN_SERVER_PROTOCOL`, which `remoteapi_protocol_tests` checks these follow. A core
 /// takes it by them, whatever its version of Escouade.
-pub const PROTOCOL: u32 = 1;
+pub const PROTOCOL: u32 = 2;
 pub const MIN_SERVER_PROTOCOL: u32 = 1;
 
 /// What a connection reads at once before it looks at the clock again (a voice flow's turn).

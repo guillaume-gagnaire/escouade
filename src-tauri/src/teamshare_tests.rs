@@ -302,7 +302,7 @@ async fn a_member_does_not_share_and_docs_kept_in_the_repository_stay_there() {
     );
     assert!(hb.core.team_share_state(&pb.id).is_none());
 
-    // The team keeps its docs in the repository: they do not go, the rest does.
+    // The team keeps its shared memory in the repository: it does not go, the rest does.
     let done = ha.core.team_share(&w.pa.id, &w.team, None).await.unwrap();
     assert_eq!(done.steps.len(), 4);
     ha.core

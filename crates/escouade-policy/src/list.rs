@@ -1352,16 +1352,16 @@ pub const POLICIES: &[Def] = &[
     ),
     feature(
         FEATURE_DOCS,
-        &["featureDocs"],
+        &[],
         Text {
-            title: "Fonctionnalité Espace Docs",
-            help: "La spécification, les décisions, les documents et les discussions : true l’allume, false la coupe (son onglet, ses outils MCP). Ses pages restent.",
-            locks: "Réglages › Fonctionnalités › Espace Docs, grisé.",
+            title: "Fonctionnalité Espace Docs (retirée)",
+            help: "Retirée en 2.3 : l’espace Docs n’existe plus, la spec reste dans .escouade/spec du dépôt, lue et tenue par les agents. La clé est lue sans erreur et ne change rien.",
+            locks: "Rien : la fonctionnalité n’existe plus.",
         },
         Text {
-            title: "Docs space feature",
-            help: "The specification, decisions, documents and discussions: true turns it on, false turns it off (its tab, its MCP tools). Its pages are kept.",
-            locks: "Settings › Features › Docs space, grayed.",
+            title: "Docs space feature (retired)",
+            help: "Retired in 2.3: the Docs space is gone, the spec stays in the repository’s .escouade/spec, read and kept by the agents. The key is read without an error and changes nothing.",
+            locks: "Nothing: the feature is gone.",
         },
     ),
     feature(

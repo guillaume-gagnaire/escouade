@@ -73,7 +73,7 @@ async fn the_kanban_off_its_tools_go_and_its_tickets_come_back_with_it() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn the_docs_off_their_tools_go_and_those_of_the_spec_stay_served() {
+async fn the_tools_of_the_spec_are_served_whatever_the_docs_of_before() {
     let h = harness("mcp-feature-docs");
     let p = project(&h).await;
     let c = external(&h).await;
@@ -83,9 +83,13 @@ async fn the_docs_off_their_tools_go_and_those_of_the_spec_stay_served() {
         json!({ "project": p.id, "path": "general/garde", "body": "Elle reste." }),
     )
     .await;
-    gone(&h, &c, Feature::Docs).await;
-    // ESC-844: the spec is not the Docs' any more. Off, its tools stay listed and served: an agent reads and keeps it.
-    switch(&h, Feature::Docs, false);
+    // ESC-844, ESC-848: the spec is no feature's. With the Docs of before off in the settings, its tools stay listed and
+    // served: an agent reads and keeps it.
+    {
+        let mut s = h.core.settings.read().clone();
+        s.features.get_or_insert_with(Default::default).docs = Some(false);
+        *h.core.settings.write() = s;
+    }
     let all = names(&c.list_all_tools().await.unwrap());
     for tool in [
         "get_spec_tree",
@@ -170,15 +174,15 @@ async fn a_feature_imposed_off_says_who_imposes_it() {
         None,
         &crate::locks::Managed {
             values: [(
-                "features.docs".to_string(),
+                "features.kanban".to_string(),
                 (json!(false), "the machine's policy".to_string()),
             )]
             .into(),
             warnings: Vec::new(),
         },
     );
-    switch(&h, Feature::Docs, false);
-    let why = refused(&c, "list_decisions", json!({ "project": p.id })).await;
+    switch(&h, Feature::Kanban, false);
+    let why = refused(&c, "get_board", json!({ "project": p.id })).await;
     assert!(why.contains("par la stratégie de ce poste"), "{why}");
     c.cancel().await.unwrap();
     h.core.mcp.stop();

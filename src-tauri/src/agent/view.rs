@@ -113,7 +113,8 @@ impl AgentRt {
                 active: self.meta.status.is_active(),
                 interrupted: self.interrupted,
                 copy: self.meta.fork_of.is_some(),
-                discussion: self.meta.discussion.is_some(),
+                // The plugins' protocol still has it: no agent is a discussion of the Docs since ESC-848.
+                discussion: false,
                 prompt: self.tui_prompt.clone(),
                 lines: lines.clone(),
             };

@@ -4069,41 +4069,6 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
         .finally(() => result());
       return;
     }
-    // [proposer:<project>] (ESC-261): what a discussion proposes for the spec, by Escouade's docs tools.
-    const proposeIn = text.match(/\[proposer:([^\]]+)\]/)?.[1];
-    if (proposeIn) {
-      (async () => {
-        await escouadeTool('write_spec_page', {
-          project: proposeIn,
-          path: 'espace-adherent/relances',
-          title: 'Relances',
-          subject: 'Espace adhérent',
-          body: 'Trois relances par e-mail : 30 et 7 jours avant l’échéance, puis 3 jours après.\nUn adhérent peut couper les relances depuis son espace.',
-        });
-        const tree = await escouadeTool('get_spec_tree', { project: proposeIn });
-        if (tree?.content?.[0]?.text?.includes('notifications/general'))
-          await escouadeTool('write_spec_page', {
-            project: proposeIn,
-            path: 'notifications/general',
-            body: 'Les relances d’adhésion sont planifiées chaque nuit.',
-          });
-        await escouadeTool('propose_decision', {
-          project: proposeIn,
-          title: 'Relances par e-mail seulement',
-          context: 'Les SMS demandent un consentement à part.',
-          decision: 'Pas de SMS.',
-          consequences: 'À revoir si le renouvellement baisse.',
-          pages: ['espace-adherent/relances'],
-        });
-      })()
-        .then(() => streamText('Proposé dans la spec.'))
-        .catch((e) => {
-          process.stderr.write(`proposer: ${e.stack}\n`);
-          streamText(`Échec : ${e.message}`);
-        })
-        .finally(() => result());
-      return;
-    }
     if (text.includes('lire-fichier ') || text.includes('modifier-fichier ')) {
       // A file the agent wants to read (`Read`) or to change (`Edit`): Claude Code asks the permission, unless the
       // host answers it by itself.

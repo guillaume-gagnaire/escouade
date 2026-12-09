@@ -1,7 +1,7 @@
 //! `show_page`, `get_page` and `close_page` (ESC-673, AP-2), called by a real MCP client (rmcp's) on a
 //! test core, without a webview: a template, the agent's own HTML and its file with its relative files,
 //! a version, the row in `list_browsers` (and `read_browser` refused on it), who may (Claude outside
-//! Escouade, another agent, a private project, a discussion), the copy that never leaves the worktree,
+//! Escouade, another agent, a private project), the copy that never leaves the worktree,
 //! « Pages des agents » off (out of the list and of the instructions). Shown in a real webview: the
 //! e2e's (agent-pages-mcp.spec.ts).
 
@@ -368,47 +368,6 @@ async fn a_page_is_known_to_its_agent_alone_and_a_private_project_keeps_its_own(
     for c in [c, cb, co, x] {
         c.cancel().await.unwrap();
     }
-}
-
-#[tokio::test]
-async fn a_discussion_shows_a_page_without_a_file_and_lists_its_own_rows_alone() {
-    let h = harness("mcp-pages-discussion");
-    let (p, a) = world(&h).await;
-    page_files(Path::new(&p.path));
-    let d = put_agent(&h, &p, "discussion", 2);
-    h.core.agent(&d.id).unwrap().lock().meta.discussion = Some(Default::default());
-    let ca = as_agent(&h, &a.id).await;
-    read(
-        &ca,
-        "show_page",
-        json!({ "title": "De l’agent", "template": "html", "html": "<p>a</p>" }),
-    )
-    .await;
-    let cd = as_agent(&h, &d.id).await;
-    let e = refused(
-        &cd,
-        "show_page",
-        json!({ "title": "x", "template": "html", "file": "design/revue.html" }),
-    )
-    .await;
-    assert!(e.contains("Une discussion n’a pas de dossier"), "{e}");
-    let v = read(
-        &cd,
-        "show_page",
-        json!({ "title": "De la discussion", "template": "html", "html": "<p>d</p>" }),
-    )
-    .await;
-    assert_eq!(v["page"], "p-2");
-    let rows = read(&cd, "list_browsers", json!({})).await;
-    let keys: Vec<&str> = rows["browsers"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|r| r["browser"].as_str().unwrap())
-        .collect();
-    assert_eq!(keys, ["page:p-2"]);
-    ca.cancel().await.unwrap();
-    cd.cancel().await.unwrap();
 }
 
 #[tokio::test]

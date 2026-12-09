@@ -305,7 +305,7 @@ fn an_unknown_agent_is_refused_and_frees_the_line() {
         Some(u64::from(escouade_mobile::car::PROTOCOL))
     );
     // A core that no longer serves this app's protocol refuses the handshake, and says its version.
-    s.core.state().min_client = 2;
+    s.core.state().min_client = u64::from(escouade_mobile::car::PROTOCOL) + 1;
     assert!(matches!(
         other.agents().unwrap_err(),
         CarError::Version { server, .. } if server == VERSION

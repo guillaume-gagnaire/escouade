@@ -316,8 +316,8 @@ async fn an_agents_task_awaits_the_users_go_ahead_and_keeps_its_author() {
     assert_eq!(ask.cron, "0 18 * * *");
     assert!(ask.description.starts_with("Relis les tickets du jour."));
     // No agent takes it in hand nor ticks it.
-    assert!(crate::inboxviews::not_markable(ViewSource::Scheduled, false, true).is_some());
-    assert!(crate::inboxviews::not_markable(ViewSource::Scheduled, false, false).is_some());
+    assert!(crate::inboxviews::not_markable(ViewSource::Scheduled, true).is_some());
+    assert!(crate::inboxviews::not_markable(ViewSource::Scheduled, false).is_some());
     // Changed meanwhile, the line the user read is refused, never accepted unread.
     let old = v.key.clone();
     h.core

@@ -1077,7 +1077,8 @@ export interface Project {
   /** Off: « Pas de workflow pour ce projet » (ESC-309), nothing read nor written of its workflows; `workflows.enabled` of its .escouade.yml when shared. Absent: on. */
   workflowsEnabled?: boolean;
   /** « Parties du projet » (ESC-658): what this device chose of each part; a part absent follows its .escouade.yml (`parts.<id>`), else is on (`partState`). */
-  parts?: Partial<Record<Part, boolean>>;
+  /** `docs`: the part of the Docs of before (retired by ESC-848), kept as it was, switching nothing. */
+  parts?: Partial<Record<Part, boolean>> & { docs?: boolean };
   /** Its agent folders; absent when it has none. */
   agentFolders?: AgentFolder[];
   /** The sidebar's order: the agents out of any folder and the folders. */
@@ -1182,7 +1183,7 @@ export interface ProjectShared {
 }
 
 /** A part of a project that may be switched off (ESC-658, `escouade_model::parts::Part`). */
-export type Part = 'docs' | 'memory' | 'kanban' | 'launch';
+export type Part = 'memory' | 'kanban' | 'launch';
 
 /** The keys `plugins.<id>.<key>` a team's file sets on its projects: `defaults` recommends (rank 2), `enforced` imposes
  *  (rank 5). Judged against each plugin's manifest where they are read (`teamRefusal`). */
@@ -2360,107 +2361,6 @@ export interface Agent {
   terminalId: string | null;
   /** How the last run of that interface ended; null until it ended (the backend puts it back to null when it starts one). */
   tuiExit: TuiExit | null;
-  /** A discussion of the Docs tab (ESC-261): its role, its subject and what it proposes for the spec. Absent for any other agent. */
-  discussion?: Discussion;
-}
-
-/** The role of a discussion of the Docs tab (ESC-261): the spec writer, or the product agent of a brainstorm. */
-export type DiscussionKind = 'discussion' | 'brainstorm';
-
-/** What makes an agent a discussion of the Docs tab (ESC-261). */
-export interface Discussion {
-  kind: DiscussionKind;
-  subject: string;
-  /** The pages it proposes, a change each, not poured yet. */
-  pages: DiscussionPage[];
-  /** The decisions it proposes, not poured yet (no number until poured). */
-  decisions: DocsDecision[];
-  /** What « Verser dans la spec » wrote so far; absent until then. */
-  poured?: DiscussionPoured;
-  /** What « Planifier » made of it (ESC-262); absent until then, and once cancelled. */
-  planned?: DocsPlan;
-}
-
-/** A ticket « Planifier » made (ESC-262). */
-export interface DocsPlanMade {
-  id: string;
-  key: string;
-  title: string;
-}
-
-/** What a « Planifier » did (ESC-262): the tickets made in « À faire », those left out because the board has them. */
-export interface DocsPlan {
-  id: string;
-  /** When (ms). */
-  at: number;
-  /** The discussion it was asked from (its agent); absent: from the Specification. */
-  discussion?: string;
-  pages: string[];
-  decisions: DecisionRef[];
-  made: DocsPlanMade[];
-  /** Proposed again by the planner, left out: `key` is the ticket of the board it repeats. */
-  skipped: { title: string; key: string }[];
-  cancelled: boolean;
-}
-
-/** What the Specification shows of the planning (ESC-262): the changes without tickets, the latest plan. */
-export interface DocsPlanning {
-  pages: string[];
-  decisions: DecisionRef[];
-  last?: DocsPlan;
-  running: boolean;
-}
-
-/** What « Annuler » of a planning did: the tickets removed, and those kept because they started. */
-export interface DocsPlanCancelled {
-  removed: string[];
-  kept: string[];
-}
-
-export interface DiscussionPage {
-  path: string;
-  /** The page's text before its first change; null: a new page. */
-  before: string | null;
-  /** The page as it would be written. */
-  page: DocsPage;
-  added: number;
-  removed: number;
-}
-
-export interface DiscussionPoured {
-  /** When it was last poured (ms). */
-  at: number;
-  pages: string[];
-  /** The decisions proposed in the register (their ids, ESC-303). */
-  decisions: DecisionRef[];
-}
-
-/** A gap of a page (its index) that a discussion settles: gone from the page once its change is poured. */
-export interface DiscussionGap {
-  page: string;
-  index: number;
-}
-
-/** What a gesture of the spec gives « Nouvelle discussion »: its role, its subject, its first message, the gap it settles. */
-export interface DiscussionPreset {
-  kind: DiscussionKind;
-  subject: string;
-  message?: string;
-  gap?: DiscussionGap;
-}
-
-/** What « Nouvelle discussion » asks for. */
-export interface DiscussionStart {
-  kind: DiscussionKind;
-  subject: string;
-  /** The documents joined, already filed in the drive. */
-  documents: string[];
-  /** The first message, when it is not the subject (a gesture of the spec). */
-  message?: string | null;
-  gap?: DiscussionGap | null;
-  engine?: EngineId | null;
-  account?: string | null;
-  model?: string | null;
 }
 
 /** The end of Claude Code's interface (« Vue Claude Code »), as the backend saw it. */
@@ -3651,8 +3551,6 @@ export type UiEvent =
   /** A discovery of the features done by a fact of the core (ESC-506): read it again. */
   | { type: 'discoverChanged' }
   | { type: 'featureOffer' }
-  /** What a project's docs have to share (the changes not shared yet), and the conflict a « Partager » stopped on. */
-  | { type: 'docsShare'; projectId: string; pending: number; conflict: DocsConflict | null }
   | { type: 'teamDocs'; projectId: string }
   /** A step of « Partager avec l'équipe » (TU-1): running, done, already done (played again) or failed with its error. */
   | {
@@ -3665,8 +3563,6 @@ export type UiEvent =
     }
   /** A member's proposal of a project answered (TU-3): accepted (and shared by this device) or refused, with its reason. */
   | { type: 'teamProposal'; projectId: string; team: string; state: 'pending' | 'accepted' | 'refused'; reason: string }
-  /** The pages of a project being compared to the code (ESC-263), told when one starts or ends. */
-  | { type: 'docsCompared'; projectId: string; comparing: string[] }
   /** Lines a step of the setup of an agent's worktree wrote since the last event, `total` counting all it wrote; a step starts with none. */
   | ({ type: 'setupOutput'; agentId: string } & SetupOutput);
 
@@ -4521,249 +4417,8 @@ export interface OfferedMemory extends Memory {
   exists: boolean;
 }
 
-/** A page of the spec (`docs::Page`, ESC-256), under `.escouade/spec` of the branch of the docs. */
-export interface DocsPage {
-  /** `subject/page`, without `.md`. */
-  path: string;
-  title: string;
-  subject: string;
-  sources: string[];
-  tickets: string[];
-  decisions: DecisionRef[];
-  /** When it was last compared to the code (ISO 8601); empty: never. */
-  compared: string;
-  /** What the last comparison found the code does otherwise (ESC-258). */
-  gaps: DocsGap[];
-  /** Not settled yet. */
-  draft: boolean;
-  /** Its place in its subject (0: by name). */
-  order: number;
-  body: string;
-}
-
-/** A gap between a page of the spec and the code (ESC-258). */
-export interface DocsGap {
-  text: string;
-  /** The files of the code concerned, relative to the project. */
-  code: string[];
-}
-
-export interface DocsPageInfo {
-  path: string;
-  title: string;
-  compared: string;
-  tickets: string[];
-  decisions: DecisionRef[];
-  /** How many gaps with the code its last comparison found. */
-  gaps: number;
-  draft: boolean;
-}
-
-export interface DocsSubject {
-  /** Its folder under `spec/`. */
-  name: string;
-  /** The name it is shown under. */
-  title: string;
-  pages: DocsPageInfo[];
-}
-
-/** A page as an import of an existing spec would write it (ESC-258). */
-export interface DocsDraft {
-  path: string;
-  subject: string;
-  title: string;
-  source: string;
-  lines: number;
-  /** A page of that path is already there: left alone. */
-  exists: boolean;
-}
-
-export interface DocsImported {
-  written: string[];
-  skipped: string[];
-}
-
-/** A committed change of the spec (« Ce qui a bougé »). */
-export interface DocsMoved {
-  /** Seconds since the epoch. */
-  when: number;
-  author: string;
-  message: string;
-  pages: string[];
-}
-
-/** A spec the project already has (`SPEC.md`, a `docs/` folder…), offered for import. */
-export interface DocsCandidate {
-  path: string;
-  kind: 'file' | 'folder';
-  files: number;
-  bytes: number;
-}
-
-export interface DocsTree {
-  /** The fixed docs branch; empty: the branch checked out. */
-  branch: string;
-  pages: number;
-  subjects: DocsSubject[];
-  /** Only when the spec has no page. */
-  existingSpec: DocsCandidate[];
-  /** The pages being compared to the code now (ESC-263). */
-  comparing?: string[];
-  /** The changes without tickets and the latest plan (ESC-262). */
-  planning?: DocsPlanning | null;
-}
-
-/** What a « Comparer au code » did (ESC-263). */
-export interface DocsCompared {
-  pages: number;
-  gaps: number;
-  failed: number;
-  error?: string;
-}
-
-export interface DocsHit {
-  path: string;
-  title: string;
-  lines: string[];
-}
-
-export type DecisionState = 'proposed' | 'accepted' | 'superseded';
-
-export interface DecisionChange {
-  page: string;
-  added: number;
-  removed: number;
-}
-
 /** How a decision is cited (`docs::Ref`, ESC-303): an accepted one by its number, a proposal by its id (it has no number until accepted). */
 export type DecisionRef = number | string;
-
-/** A decision of the register (`docs::Decision`): an accepted one is never rewritten, a new one replaces it. */
-export interface DocsDecision {
-  /** Given when it is accepted (ESC-303); null for a proposal (but those numbered before). */
-  number: number | null;
-  /** The slug of its title, unique in the register: how a proposal is cited; kept once accepted. */
-  id: string;
-  title: string;
-  date: string;
-  state: DecisionState;
-  origin: string;
-  originRef: string;
-  pages: string[];
-  tickets: string[];
-  documents: string[];
-  supersedes: number[];
-  supersededBy: number | null;
-  changes: DecisionChange[];
-  acceptedAt: string;
-  acceptedBy: string;
-  context: string;
-  decision: string;
-  consequences: string;
-}
-
-export interface DocsFile {
-  /** Under `documents/`. */
-  path: string;
-  name: string;
-  folder: string;
-  size: number;
-  kind: 'text' | 'pdf' | 'word' | 'image' | 'other';
-  /** Escouade reads its text (text, PDF, Word, OpenDocument). */
-  readable: boolean;
-  /** When its file last changed, in milliseconds since the epoch. */
-  modified: number;
-  /** Who added it last, as git says (this machine's user while it is not committed). */
-  author: string;
-  /** Times the agents read it. */
-  reads: number;
-  /** Pages of the spec and decisions that cite it. */
-  cited: number;
-}
-
-/** A folder of the drive (ESC-260). */
-export interface DocsFolder {
-  /** Under `documents/`. */
-  path: string;
-  name: string;
-  /** The files in it and in its folders. */
-  files: number;
-}
-
-export interface DocsDrive {
-  folders: DocsFolder[];
-  files: DocsFile[];
-}
-
-/** Where a file dropped went, and why: chosen (dropped in it), name, sort, meaning, words, or new. */
-export interface DocsPlacement {
-  folder: string;
-  /** The folder was made for it. */
-  new: boolean;
-  by: 'chosen' | 'name' | 'sort' | 'meaning' | 'words' | 'new';
-}
-
-export interface DocsDropped {
-  file: DocsFile;
-  placement: DocsPlacement;
-  /** The repository's LFS rules take it. */
-  lfs: boolean;
-}
-
-/** What the window learns of a file before it drops it. */
-export interface DocsCheck {
-  name: string;
-  size: number;
-  lfs: boolean;
-  /** Over 50 MB and no LFS rule takes it: asked first. */
-  large: boolean;
-}
-
-/** A document found by « Rechercher dans les documents ». */
-export interface DocsDocHit {
-  path: string;
-  name: string;
-  folder: string;
-  kind: string;
-  excerpt: string;
-}
-
-export interface DocsText {
-  path: string;
-  kind: string;
-  /** Null: Escouade does not extract the text of this format (yet). */
-  text: string | null;
-  total: number;
-  from: number;
-  truncated: boolean;
-  /** What is known of a file whose content is not read (an image: its format and size). */
-  meta?: string;
-}
-
-/** A conflict between two versions of a page of the docs, handed to the writer agent (« L'agent résout » / « Annuler »). */
-export interface DocsConflict {
-  /** The pages both sides changed. */
-  files: string[];
-  /** The branch that was being merged in. */
-  target: string;
-  /** The writer agent resolving it, once « L'agent résout » was clicked. */
-  agentId: string | null;
-}
-
-/** The changes of a project's docs not shared yet. */
-export interface DocsPending {
-  files: string[];
-  count: number;
-  /** Commits of code not pushed yet: « Partager » asks to be confirmed (`withCode`) before publishing them. */
-  codeCommits: number;
-  conflict: DocsConflict | null;
-}
-
-/** How a « Partager » ended. */
-export type DocsShared =
-  | { kind: 'nothing' }
-  | { kind: 'done'; committed: number; message: string; pulled: boolean; received: number }
-  | { kind: 'conflict'; conflict: DocsConflict };
 
 /** Why a cache went cold before its time (ESC-398). */
 export type HeatBroken = 'model' | 'compaction' | 'prompt' | 'account' | 'conversation';
@@ -5204,10 +4859,11 @@ export interface AskAnswerIn {
 }
 
 /** A feature switched on or off as a whole (F-1, ESC-550, `escouade_model::features::Feature`). */
-export type Feature = 'kanban' | 'docs' | 'editor' | 'cost' | 'stats' | 'workflows' | 'scheduled' | 'overseer' | 'voice';
+export type Feature = 'kanban' | 'editor' | 'cost' | 'stats' | 'workflows' | 'scheduled' | 'overseer' | 'voice';
 
 /** The switches of the features (`Settings.features`). */
-export type Features = Record<Feature, boolean>;
+/** The switches; `docs`, the Docs space's of before (retired by ESC-848), read and saved back as it was, switching nothing. */
+export type Features = Record<Feature, boolean> & { docs?: boolean };
 
 /** A feature the installation already used when it was updated (`Core::settle_features`). */
 export interface FeatureUse {
@@ -5229,8 +4885,7 @@ export interface FeaturesTourView {
 /** A gesture on the assistant of the features (`features::TourAct`). */
 export type FeaturesTourAct = { kind: 'end' } | { kind: 'met'; features: Feature[] };
 /** What Escouade noticed of a feature switched off (F-3, ESC-558, `offers::Signal`). */
-export type OfferSignal =
-  'mcpTickets' | 'longPrompts' | 'specEdits' | 'documents' | 'usageLimit' | 'agentFiles' | 'sameMessage' | 'waitingProjects';
+export type OfferSignal = 'mcpTickets' | 'longPrompts' | 'usageLimit' | 'agentFiles' | 'sameMessage' | 'waitingProjects';
 
 /** A proposal of a feature switched off, at the right moment (`offers::Offer`). */
 export interface Offer {

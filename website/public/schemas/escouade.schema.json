@@ -410,10 +410,6 @@
     "parts": {
       "additionalProperties": false,
       "properties": {
-        "docs": {
-          "description": "The project's Docs (spec, decisions, documents, discussions): false proposes them off, true on (on when absent). A default alone: what a device chose in Settings › Project › Project parts goes first. Off, its tab, its MCP tools, what agents are told of it and its background work go for this project; its files stay. On, it starts no background work the user did not turn on.",
-          "type": "boolean"
-        },
         "kanban": {
           "description": "The project's Kanban (tickets, autopilot, workflows): false proposes it off, true on (on when absent). A default alone: what a device chose goes first. Off, the project has agents alone: its tab, its MCP tools, its autopilot and its workflows go; its tickets stay.",
           "type": "boolean"

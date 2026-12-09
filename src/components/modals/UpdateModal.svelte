@@ -40,8 +40,7 @@
 
   // The novelties (F-2, ESC-559, choice of the chief): a feature an update brought has its screen here, with the same
   // switch as the assistant's. Shown once: met as soon as they are on screen.
-  // Docs aside (ESC-847): gone from the window, it has no screen to present.
-  const fresh = $state(untrack(() => (installed ? (tour.view?.new ?? []).filter((f): f is ShownFeature => f !== 'docs') : [])));
+  const fresh = $state(untrack(() => (installed ? (tour.view?.new ?? []) : [])));
   let at = $state(0);
   $effect(() => {
     if (fresh.length) untrack(() => void metFeatures(fresh));

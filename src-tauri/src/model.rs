@@ -435,16 +435,8 @@ pub enum UiEvent {
         done: u64,
         total: u64,
     },
-    /// What a project's docs have to share (ESC-257): the changes not shared yet, and the conflict
-    /// a « Partager » stopped on, if any.
-    #[serde(rename_all = "camelCase")]
-    DocsShare {
-        project_id: String,
-        pending: u32,
-        conflict: Option<crate::docsshare::Conflict>,
-    },
-    /// A project's docs on the team server changed on this machine (TS-9): a teammate's page, decision or document
-    /// came, a conflict, a number given; the window reads them again (`team_docs_status`, and its docs).
+    /// The place of a project's shared files on the team server changed on this machine (TS-9; its memory alone since
+    /// ESC-848): the window reads it again (`team_docs_status`).
     #[serde(rename_all = "camelCase")]
     TeamDocs {
         project_id: String,
@@ -465,12 +457,6 @@ pub enum UiEvent {
         team: String,
         state: crate::teampropose::ProposedState,
         reason: String,
-    },
-    /// The pages of a project being compared to the code (ESC-263), told when one starts or ends.
-    #[serde(rename_all = "camelCase")]
-    DocsCompared {
-        project_id: String,
-        comparing: Vec<String>,
     },
 }
 

@@ -177,7 +177,9 @@ test.describe('the assistant at the update', () => {
     await expect(tour).toContainText('Tu l’utilises déjà sur 1 projet : il reste allumé.');
     const kanban = tour.getByRole('switch', { name: 'Activer le Kanban' });
     await expect(kanban).toHaveAttribute('aria-checked', 'true');
-    expect(read(file).features).toMatchObject({ kanban: true, docs: false, editor: false, cost: false });
+    expect(read(file).features).toMatchObject({ kanban: true, editor: false, cost: false });
+    // Docs is no feature any more (ESC-848): the assistant writes no key of it.
+    expect(read(file).features).not.toHaveProperty('docs');
     expect(read(file).featuresUsed).toEqual([{ feature: 'kanban', projects: 1 }]);
     await fitsAcross(page);
     await shoot(page, tour, 'assistant-mise-a-jour');

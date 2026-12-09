@@ -118,7 +118,7 @@ async fn the_acting_tools_say_what_they_take_and_that_they_change_things() {
         // pushes) may reach beyond Escouade.
         assert_eq!(
             v["annotations"]["openWorldHint"],
-            matches!(*name, "approve_ticket" | "share_docs"),
+            *name == "approve_ticket",
             "{name}: {v}"
         );
         // And of the board's flow, only an approval and a deletion cannot be taken back.

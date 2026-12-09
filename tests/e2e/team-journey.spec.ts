@@ -1,8 +1,8 @@
 // The team server from end to end (TS-18), two clients at the same time on the real app against a real
 // `escouade-team-server` started by the test: Alice makes the team and invites, Bob joins; their project becomes the
-// team's, its Kanban shared; Alice makes a ticket and launches it, Bob sees it taken by her within a second; Alice pours
-// the repository's spec to the team (« Verser à l'équipe »), Bob reads it from his machine's copy. Then the server goes
-// away: Bob's client says it is offline, he changes a ticket's title and a page meanwhile; back, both reach Alice. The
+// team's, its Kanban shared; Alice makes a ticket and launches it, Bob sees it taken by her within a second; the
+// repository's spec stays in it, shared by git: « Verser à l'équipe » no longer pours it (ESC-848). Then the server goes
+// away: Bob's client says it is offline, he changes a ticket's title meanwhile; back, it reaches Alice. The
 // other specs `team*.spec.ts` each take a part of it further (the screens of TS-3, the settings of TS-13, the list of
 // TS-8, the docs of TS-9, the attachment of TS-7, the conflicts of TS-6).
 //
@@ -29,7 +29,6 @@ const SERVER = path.join(ROOT, 'src-tauri', 'target', 'debug', `escouade-team-se
 
 const ALICE = { userName: 'Alice Martin', userId: 'a91f03c2', nameAsked: true };
 const BOB = { userName: 'Bob Durand', userId: '5d0e77b1', nameAsked: true };
-const PAGE = 'general/accueil';
 
 let server: ChildProcess | null = null;
 let host = '';
@@ -145,11 +144,13 @@ async function newTicket(page: Page, title: string) {
   await expect(form).toBeHidden();
 }
 
-test('a team from end to end: invite, join, share a Kanban, a ticket taken, the spec poured, offline and back', async ({ app }) => {
+test('a team from end to end: invite, join, share a Kanban, a ticket taken, the spec kept in the repository, offline and back', async ({
+  app,
+}) => {
   test.setTimeout(480_000);
   const alice = app.page;
 
-  // The repository has a page of spec, committed: Alice will pour it to the team.
+  // The repository has a page of spec, committed: it stays there, Bob's clone has it by git.
   fs.mkdirSync(path.join(app.repo, '.escouade', 'spec', 'general'), { recursive: true });
   fs.writeFileSync(path.join(app.repo, '.escouade', 'spec', 'general', 'accueil.md'), '# Accueil\n\nLe produit en une phrase.\n');
   git(app.repo, 'add', '.escouade');
@@ -216,19 +217,13 @@ test('a team from end to end: invite, join, share a Kanban, a ticket taken, the 
     timeout: 15_000,
   });
 
-  // « Verser à l'équipe »: the spec page goes to the server, named in the preview; Bob reads it from his copy.
+  // « Verser à l'équipe »: the spec is not offered (it stays in the repository, ESC-848); Bob's clone has the page.
   await alice.getByTestId('team-pour-open').click();
   const pour = alice.getByRole('dialog', { name: 'Verser à l’équipe' });
-  await expect(pour.getByTestId('team-pour-docs')).toContainText('spec/general/accueil.md');
-  await expect(pour.getByTestId('team-pour-submit')).toContainText('1 fichier de docs');
-  await pour.getByTestId('team-pour-submit').click();
-  await expect(pour.getByTestId('team-pour-docs-done')).toContainText('Docs versées : 1 fichier', { timeout: 30_000 });
-  await pour.getByRole('button', { name: 'Fermer' }).last().click();
-  const bobCopy = path.join(bobData, 'projects', bobPid, 'team-docs', '.escouade', 'spec', 'general', 'accueil.md');
-  await expect.poll(() => fs.existsSync(bobCopy), { timeout: 60_000 }).toBe(true);
-  await expect
-    .poll(async () => (await ipc<{ body: string }>(bob, 'docs_spec_page', { id: bobPid, path: PAGE })).body, { timeout: 30_000 })
-    .toContain('Le produit en une phrase.');
+  await expect(pour.getByTestId('team-pour-docs')).toBeVisible({ timeout: 30_000 });
+  await expect(pour.getByTestId('team-pour-docs')).not.toContainText('spec/');
+  await pour.getByRole('button', { name: 'Annuler', exact: true }).click();
+  expect(fs.readFileSync(path.join(bobRepo, '.escouade', 'spec', 'general', 'accueil.md'), 'utf8')).toContain('Le produit en une phrase.');
   // The server keeps neither the page nor the tickets' titles.
   const disk = fs
     .readdirSync(dir, { recursive: true, withFileTypes: true })
@@ -237,7 +232,7 @@ test('a team from end to end: invite, join, share a Kanban, a ticket taken, the 
     .join('');
   for (const clear of ['Le produit', 'prise atomique', 'clés communes', 'accueil']) expect(disk).not.toContain(clear);
 
-  // The server goes away: Bob's client says so; meanwhile he changes the second ticket's title and the page.
+  // The server goes away: Bob's client says so; meanwhile he changes the second ticket's title.
   const ticket = (await bob.locator('.card', { hasText: 'Les clés communes' }).getAttribute('data-ticket-id', { timeout: 15_000 }))!;
   await stopServer();
   const status = (p: Page) => ipc<{ online: boolean | null; pending: number }>(p, 'team_sync_status', { team });
@@ -246,7 +241,6 @@ test('a team from end to end: invite, join, share a Kanban, a ticket taken, the 
     id: ticket,
     draft: { title: 'Les clés communes (hors ligne)', description: '', criteria: [], maxLoops: 3 },
   });
-  await ipc(bob, 'docs_spec_write', { id: bobPid, path: PAGE, body: '# Accueil\n\nÉcrit hors ligne.\n' });
   await expect.poll(async () => (await status(bob)).pending, { timeout: 30_000 }).toBeGreaterThan(0);
 
   // Back: Bob's changes leave, and reach Alice.
@@ -254,9 +248,6 @@ test('a team from end to end: invite, join, share a Kanban, a ticket taken, the 
   await expect.poll(async () => (await status(bob)).online, { timeout: 60_000 }).toBe(true);
   await expect.poll(async () => (await status(bob)).pending, { timeout: 60_000 }).toBe(0);
   await expect(alice.locator('.card', { hasText: 'Les clés communes (hors ligne)' })).toBeVisible({ timeout: 60_000 });
-  await expect
-    .poll(async () => (await ipc<{ body: string }>(alice, 'docs_spec_page', { id: alicePid, path: PAGE })).body, { timeout: 60_000 })
-    .toContain('Écrit hors ligne.');
 
   // The keychain keeps nothing of the test: each client forgets the team.
   for (const p of [alice, bob]) {

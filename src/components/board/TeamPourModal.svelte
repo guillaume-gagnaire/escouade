@@ -149,24 +149,11 @@
             <input type="checkbox" bind:checked={takeDocs} data-testid="team-pour-docs-take" />
             {t('teamBoard.pour.docsTake')}
           </label>
-          {#if preview.docs.state === 'pending'}
-            <p class="muted small">
-              {[
-                t('teamBoard.pour.docsPages', { count: preview.docs.pages.length }),
-                t('teamBoard.pour.docsDecisions', { count: preview.docs.decisions.length }),
-                t('teamBoard.pour.docsDocuments', { count: preview.docs.documents.length }),
-              ].join(', ')} · {t('teamBoard.pour.docsHint')}
-            </p>
-          {:else}
-            <p class="muted small">{t('teamBoard.pour.memoryOnly')}</p>
-          {/if}
-          {#if preview.docs.memory === 'pending'}
-            <p class="muted small" data-testid="team-pour-memory">
-              {t('teamBoard.pour.docsMemories', { count: (preview.docs.memories ?? []).length })} · {t('teamBoard.pour.memoryHint')}
-            </p>
-          {/if}
+          <p class="muted small" data-testid="team-pour-memory">
+            {t('teamBoard.pour.docsMemories', { count: (preview.docs.memories ?? []).length })} · {t('teamBoard.pour.memoryHint')}
+          </p>
           <ul class="items mono small">
-            {#each [...(preview.docs.state === 'pending' ? [...preview.docs.pages, ...preview.docs.decisions, ...preview.docs.documents] : []), ...(preview.docs.memory === 'pending' ? (preview.docs.memories ?? []).map((m) => `memory/${m}.md`) : [])] as f (f)}<li>
+            {#each (preview.docs.memories ?? []).map((m) => `memory/${m}.md`) as f (f)}<li>
                 {f}
               </li>{/each}
           </ul>

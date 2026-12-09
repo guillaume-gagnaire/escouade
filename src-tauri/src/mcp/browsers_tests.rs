@@ -179,25 +179,6 @@ async fn a_private_projects_browsers_are_read_by_its_own_agents_alone() {
 }
 
 #[tokio::test]
-async fn a_discussion_sees_the_browsers_it_opened_alone() {
-    let h = harness("mcp-browsers-discussion");
-    let (p, _) = world(&h).await;
-    let d = put_agent(&h, &p, "Atelier", 3);
-    h.core.agent(&d.id).unwrap().lock().meta.discussion = Some(Default::default());
-    browser(&h, &p, &d.id, "http://localhost:4100/", Placement::Full);
-    let c = as_agent(&h, &d.id).await;
-    let v = read(&c, "list_browsers", json!({})).await;
-    let keys: Vec<&str> = v["browsers"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|r| r["browser"].as_str().unwrap())
-        .collect();
-    assert_eq!(keys, [d.id.as_str()]);
-    c.cancel().await.unwrap();
-}
-
-#[tokio::test]
 async fn the_switch_off_refuses_both_tools_and_takes_them_out_of_the_instructions() {
     let h = harness("mcp-browsers-switch");
     let (_, a) = world(&h).await;

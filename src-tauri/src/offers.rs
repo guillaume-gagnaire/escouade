@@ -8,8 +8,6 @@
 //! | --- | --- | --- |
 //! | Kanban | calls of `create_ticket` refused by the MCP server | [`MCP_TICKETS`] in [`MCP_TICKETS_WITHIN`] |
 //! | Kanban | agents of the user's started by hand on a long first message | [`LONG_PROMPTS`] of [`LONG_PROMPT_CHARS`]+ characters in [`LONG_PROMPTS_WITHIN`] |
-//! | Espace Docs | `SPEC.md` or `docs/` changed in commits of a project | [`SPEC_DAYS`] different days in [`SPEC_WITHIN`] |
-//! | Espace Docs | documents dropped in the conversations | [`DOCUMENTS`] in [`DOCUMENTS_WITHIN`] |
 //! | Coût | a usage limit met | [`LIMITS`] in [`LIMITS_WITHIN`] |
 //! | Workflows | skills, commands or agents of a project (`.claude/`, `.agents/`) | [`AGENT_FILES`] in one project |
 //! | Tâches programmées | the same message sent by hand at about the same hour | [`SAME_MESSAGE_DAYS`] days in a row, within [`SAME_MESSAGE_SPAN_MIN`] minutes |
@@ -50,12 +48,6 @@ pub const MCP_TICKETS_WITHIN: i64 = 7 * DAY_MS;
 pub const LONG_PROMPTS: usize = 3;
 pub const LONG_PROMPT_CHARS: usize = 300;
 pub const LONG_PROMPTS_WITHIN: i64 = 7 * DAY_MS;
-/// Espace Docs off: `SPEC.md` or `docs/` changed by commits on three different days of the last two weeks.
-pub const SPEC_DAYS: usize = 3;
-pub const SPEC_WITHIN: i64 = 14 * DAY_MS;
-/// Espace Docs off: three documents dropped in the conversations in two weeks.
-pub const DOCUMENTS: usize = 3;
-pub const DOCUMENTS_WITHIN: i64 = 14 * DAY_MS;
 /// Coût off: one usage limit met in a week.
 pub const LIMITS: usize = 1;
 pub const LIMITS_WITHIN: i64 = 7 * DAY_MS;
@@ -69,15 +61,6 @@ pub const SAME_MESSAGE_CHARS: usize = 20;
 /// Overseer off: agents waiting for an answer on three projects at once, seen in the last week.
 pub const WAITING_PROJECTS: u32 = 3;
 pub const WAITING_WITHIN: i64 = 7 * DAY_MS;
-/// How long a reading of a project's commits serves before it is read again.
-const SPEC_READ_MS: i64 = 60 * MINUTE_MS;
-
-/// The files that count as documents dropped in a conversation (an image does not).
-pub const DOCUMENT_EXTENSIONS: &[&str] = &[
-    "pdf", "doc", "docx", "odt", "rtf", "md", "markdown", "txt", "ppt", "pptx", "odp", "xls",
-    "xlsx", "ods", "csv",
-];
-
 /// Where a project keeps its skills, commands and agents.
 pub const AGENT_DIRS: &[&str] = &[".claude", ".agents"];
 
@@ -87,8 +70,6 @@ pub const AGENT_DIRS: &[&str] = &[".claude", ".agents"];
 pub enum Signal {
     McpTickets,
     LongPrompts,
-    SpecEdits,
-    Documents,
     UsageLimit,
     AgentFiles,
     SameMessage,
@@ -100,7 +81,6 @@ impl Signal {
     pub fn feature(self) -> Feature {
         match self {
             Signal::McpTickets | Signal::LongPrompts => Feature::Kanban,
-            Signal::SpecEdits | Signal::Documents => Feature::Docs,
             Signal::UsageLimit => Feature::Cost,
             Signal::AgentFiles => Feature::Workflows,
             Signal::SameMessage => Feature::Scheduled,
@@ -151,8 +131,6 @@ pub enum OfferAct {
 /// What is read of the projects now, not kept: the most a project has.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Live {
-    /// The days its spec changed in the last two weeks, and the project.
-    pub spec_days: Option<(u32, String)>,
     /// Its skills, commands and agents, and the project.
     pub agent_files: Option<(u32, String)>,
 }
@@ -179,15 +157,6 @@ fn day_of(at: i64, offset_min: i64) -> i64 {
 /// The local minute of the day of `at`.
 fn minute_of(at: i64, offset_min: i64) -> i64 {
     (at + offset_min * MINUTE_MS).rem_euclid(DAY_MS) / MINUTE_MS
-}
-
-/// The different local days of `at` in the `span` before `now`.
-pub fn days_within(at: &[i64], now: i64, span: i64, offset_min: i64) -> usize {
-    at.iter()
-        .filter(|t| **t <= now && now - **t <= span)
-        .map(|t| day_of(*t, offset_min))
-        .collect::<BTreeSet<_>>()
-        .len()
 }
 
 /// The longest run of days in a row on which the same message was sent by hand, all within
@@ -242,14 +211,6 @@ pub fn fingerprint(text: &str) -> Option<String> {
     Some(format!("{h:016x}"))
 }
 
-/// Whether the file `name` is a document (`DOCUMENT_EXTENSIONS`).
-pub fn is_document(name: &str) -> bool {
-    Path::new(name)
-        .extension()
-        .and_then(|e| e.to_str())
-        .is_some_and(|e| DOCUMENT_EXTENSIONS.contains(&e.to_ascii_lowercase().as_str()))
-}
-
 /// The skills (a folder with its `SKILL.md`), commands and agents (a `.md`) of the project in `dir`, under `.claude/`
 /// and `.agents/`; the settings and the rest do not count.
 pub fn agent_files(dir: &Path) -> u32 {
@@ -299,15 +260,6 @@ pub fn noticed(
             }
             let prompts = within(&saved.long_prompts, now, LONG_PROMPTS_WITHIN);
             (prompts >= LONG_PROMPTS).then(|| offer(Signal::LongPrompts, prompts, None))
-        }
-        Feature::Docs => {
-            if let Some((days, project)) = &live.spec_days {
-                if *days as usize >= SPEC_DAYS {
-                    return Some(offer(Signal::SpecEdits, *days as usize, Some(project)));
-                }
-            }
-            let documents = within(&saved.documents, now, DOCUMENTS_WITHIN);
-            (documents >= DOCUMENTS).then(|| offer(Signal::Documents, documents, None))
         }
         Feature::Cost => {
             let limits = within(&saved.limits, now, LIMITS_WITHIN);
@@ -385,7 +337,6 @@ pub fn prune(saved: &mut FeatureOffers, now: i64) {
     let keep = |t: &i64| now - *t <= KEPT_MS;
     saved.long_prompts.retain(keep);
     saved.mcp_tickets.retain(keep);
-    saved.documents.retain(keep);
     saved.limits.retain(keep);
     saved.waiting.retain(|w| keep(&w.at));
     saved.messages.retain(|m| keep(&m.at));
@@ -418,41 +369,6 @@ fn local_offset_min() -> i64 {
     i64::from(chrono::Local::now().offset().local_minus_utc()) / 60
 }
 
-/// The commits of the projects' spec read last: by folder, when, and their times (ms).
-static SPEC_READS: parking_lot::Mutex<BTreeMap<String, (i64, Vec<i64>)>> =
-    parking_lot::Mutex::new(BTreeMap::new());
-
-/// When the commits of `dir` changed `SPEC.md` or `docs/` in the last two weeks (ms); read again once an hour.
-async fn spec_commits(dir: &str, now: i64) -> Vec<i64> {
-    if let Some((at, times)) = SPEC_READS.lock().get(dir) {
-        if now - at < SPEC_READ_MS {
-            return times.clone();
-        }
-    }
-    let since = format!("--max-age={}", (now - SPEC_WITHIN) / 1000);
-    let times: Vec<i64> = crate::git::text(
-        dir,
-        &[
-            "log",
-            &since,
-            "--format=%ct",
-            "--",
-            ":(icase)SPEC.md",
-            "docs",
-        ],
-    )
-    .await
-    .unwrap_or_default()
-    .lines()
-    .filter_map(|l| l.trim().parse::<i64>().ok())
-    .map(|s| s * 1000)
-    .collect();
-    SPEC_READS
-        .lock()
-        .insert(dir.to_owned(), (now, times.clone()));
-    times
-}
-
 impl Core {
     /// Whether the policies (the device's, a team's) impose `f`, on or off.
     fn feature_imposed(&self, f: Feature) -> bool {
@@ -483,22 +399,17 @@ impl Core {
             match signal {
                 Signal::McpTickets => o.mcp_tickets.push(now),
                 Signal::LongPrompts => o.long_prompts.push(now),
-                Signal::Documents => o.documents.push(now),
                 Signal::UsageLimit => o.limits.push(now),
                 // Read from the projects, or with what they need (`offer_note_message`, `offer_note_waiting`).
-                Signal::SpecEdits
-                | Signal::AgentFiles
-                | Signal::SameMessage
-                | Signal::WaitingProjects => return false,
+                Signal::AgentFiles | Signal::SameMessage | Signal::WaitingProjects => return false,
             }
             true
         });
     }
 
     /// A message the user sends by hand to the agent `id` (the window, a client of the remote API), before it goes: a
-    /// long first message to an agent of the user's (Kanban), the documents dropped with it (Espace Docs), and its
-    /// fingerprint (Tâches programmées), for the features that are off.
-    pub fn offer_note_message(&self, id: &str, text: &str, files: &[String]) {
+    /// long first message to an agent of the user's (Kanban) and its fingerprint (Tâches programmées), for the features that are off.
+    pub fn offer_note_message(&self, id: &str, text: &str) {
         let Ok(h) = self.agent(id) else {
             return;
         };
@@ -506,7 +417,7 @@ impl Core {
             let rt = h.lock();
             let m = &rt.meta;
             (
-                m.ticket_id.is_none() && m.discussion.is_none() && m.created_by.is_none(),
+                m.ticket_id.is_none() && m.created_by.is_none(),
                 m.prompts == 0,
             )
         };
@@ -514,22 +425,16 @@ impl Core {
             && users
             && first
             && text.trim().chars().count() >= LONG_PROMPT_CHARS;
-        let documents = if self.feature_on(Feature::Docs) {
-            0
-        } else {
-            files.iter().filter(|f| is_document(f)).count()
-        };
         let print = (!self.feature_on(Feature::Scheduled))
             .then(|| fingerprint(text))
             .flatten();
-        if !long && documents == 0 && print.is_none() {
+        if !long && print.is_none() {
             return;
         }
         self.offers_change(|o, now| {
             if long {
                 o.long_prompts.push(now);
             }
-            o.documents.extend(std::iter::repeat_n(now, documents));
             if let Some(hash) = print {
                 o.messages.push(MessageSeen { hash, at: now });
             }
@@ -569,24 +474,10 @@ impl Core {
         });
     }
 
-    /// What is read of the projects now, for the features that are off: their spec's commits (Espace Docs) and their
-    /// skills, commands and agents (Workflows).
-    async fn offers_live(&self, now: i64, offset_min: i64) -> Live {
+    /// What is read of the projects now, for the features that are off: their skills, commands and agents (Workflows).
+    async fn offers_live(&self) -> Live {
         let projects = self.projects.read().clone();
         let mut live = Live::default();
-        if !self.feature_on(Feature::Docs) {
-            for p in &projects {
-                let days = days_within(
-                    &spec_commits(&p.path, now).await,
-                    now,
-                    SPEC_WITHIN,
-                    offset_min,
-                ) as u32;
-                if days > 0 && live.spec_days.as_ref().is_none_or(|(d, _)| days > *d) {
-                    live.spec_days = Some((days, p.name.clone()));
-                }
-            }
-        }
         if !self.feature_on(Feature::Workflows) {
             for p in &projects {
                 let n = agent_files(Path::new(&p.path));
@@ -628,8 +519,8 @@ impl Core {
     pub async fn feature_offer(&self, visible: &[String]) -> OfferView {
         let (now, offset) = (now_ms(), local_offset_min());
         self.offer_note_waiting();
-        // The spec's commits of every project: a read in the background, which takes its turns (ESC-40, ESC-68).
-        let live = crate::git::in_background(self.offers_live(now, offset)).await;
+        // What is read of the projects: in the background, which takes its turns (ESC-40, ESC-68).
+        let live = crate::git::in_background(self.offers_live()).await;
         let moment = self.offer_moment(visible);
         let features = self.settings.read().features.clone().unwrap_or_default();
         // Read before the proposals' lock: one lock at a time.

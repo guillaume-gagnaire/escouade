@@ -1,6 +1,6 @@
 //! The data of Escouade, cut out of the app's crate for it to compile faster (docs/CRATES.md): the settings, the
 //! projects, the tickets and the agents as they are saved and told to the window (`model`), and what they name (the
-//! decisions and pages they cite, a discussion, a branch's CI, a review, a cache's heat, the models a harness lists).
+//! decisions and pages they cite, a branch's CI, a review, a cache's heat, the models a harness lists).
 //! Beside them, what every part of the app stands on without the core: the data folder and the paths (`paths`), the
 //! processes (`proc`, `job`) and WSL (`wsl`). The app re-exports each where it was (`crate::model::…`, `crate::paths`,
 //! `crate::docs::Ref`…): no caller changed. What names the app's own types (`UiEvent`, the quotas' snapshot) stays in
@@ -19,9 +19,7 @@ pub mod backups;
 pub mod barrier;
 pub mod branchci;
 pub mod cputime;
-pub mod discussion;
 pub mod docs;
-pub mod docsplan;
 pub mod features;
 pub mod fence;
 pub mod git;
