@@ -9,15 +9,15 @@
 //! on.
 
 use super::journal::Kind;
-use super::runtime::{timeout_of, CallError, PhaseName, Runtime};
+use super::runtime::{timeout_of, CallError, Runtime};
 use super::{granted, PluginView, Plugins, State};
 use crate::i18n::Lang;
 use serde_json::{json, Value};
 use std::time::{Duration, Instant};
 
 pub const METHOD: &str = "permissions/decide";
-/// How long a plugin whose process does not run yet has to start and answer: once, after which
-/// it runs (`warm` starts them with the app, `warm_one` as soon as one is ready and on).
+/// How long a decision may hold an agent in all, the start of its plugin included (`warm` starts them with the app,
+/// `warm_one` as soon as one is ready and on); once its plugin runs, it has its delay (500 ms) within it.
 const COLD: Duration = Duration::from_secs(3);
 
 /// A permission an agent just asked for, as its card in the conversation has it.
@@ -152,10 +152,14 @@ pub async fn decide(
     let asks = deciders.iter().map(|(id, _)| {
         let params = params.clone();
         async move {
-            let cold = runtime.status(id).phase != PhaseName::Running;
-            let within = if cold { COLD } else { timeout_of(METHOD) };
+            // The delay of a call runs once its plugin is ready (ESC-850); a decision holds an agent, so its start may
+            // not hold it past `COLD` in all, whatever the start's own limits: the user is asked then.
             let started = Instant::now();
-            let answer = read(runtime.call_within(id, METHOD, params, within).await);
+            let answer = read(
+                runtime
+                    .call_bounded(id, METHOD, params, timeout_of(METHOD), COLD)
+                    .await,
+            );
             let ms = started.elapsed().as_millis();
             let said = match &answer {
                 Answer::Allow => format!("allowed {what} ({ms} ms)"),

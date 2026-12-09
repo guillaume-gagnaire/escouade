@@ -3,7 +3,7 @@
 // What a test asks of it is in `args.json`, beside it (a list of flags and values, as a command line was).
 //
 // `initialize` answers protocol version 1, the one of `--protocol <n>`, or the one it is offered with
-// `--protocol echo`; `--ignore-initialize` never answers it, `--ignore-shutdown` never answers
+// `--protocol echo`; `--slow-initialize <ms>` answers it that late (ESC-850); `--ignore-initialize` never answers it, `--ignore-shutdown` never answers
 // `shutdown` (else it answers, and nothing more is handed to it).
 // `echo` gives its params back, `frames` counts the frames it was given, `attach` keeps its `key` (one that starts with
 // `refused` is refused, each time: ESC-562),
@@ -326,7 +326,9 @@ function behave(id, p) {
 function answered(msg, answer) {
   if (!answer) return;
   const slow = Number(option('--slow') ?? 0);
-  if (slow > 0 && msg.method !== 'initialize') setTimeout(() => send(answer), slow);
+  const late = Number(option('--slow-initialize') ?? 0);
+  if (late > 0 && msg.method === 'initialize') setTimeout(() => send(answer), late);
+  else if (slow > 0 && msg.method !== 'initialize') setTimeout(() => send(answer), slow);
   else send(answer);
 }
 

@@ -406,10 +406,53 @@ fn an_addition_is_told_from_a_change_that_breaks() {
     );
 }
 
+#[test]
+fn a_name_another_crate_defines_is_followed_to_its_public_types_only() {
+    // A command of the app cites `Wire` and `Inner`, which it does not define: another crate does, `Wire` in public,
+    // `Inner` in private (the plugins' runtime's own, ESC-850).
+    let def = |public: bool, text: &str| Def {
+        krate: "other".into(),
+        public,
+        text: text.into(),
+        refs: BTreeSet::new(),
+    };
+    let sources = |wire: &str, inner: &str| Sources {
+        types: HashMap::from([
+            ("Wire".to_string(), vec![def(true, wire)]),
+            ("Inner".to_string(), vec![def(false, inner)]),
+        ]),
+        files: HashMap::new(),
+    };
+    let refs = || BTreeSet::from(["Wire".to_string(), "Inner".to_string()]);
+    let hash = |s: &Sources| hash_of("fn command(a: Wire, b: Inner)", refs(), "escouade", s);
+    let before = hash(&sources(
+        "struct Wire { a: u32 }",
+        "struct Inner { q: u32 }",
+    ));
+    // Its private type changed: nothing of the wire did.
+    assert_eq!(
+        hash(&sources(
+            "struct Wire { a: u32 }",
+            "struct Inner { q: u64 }"
+        )),
+        before
+    );
+    // Its public type changed: the wire may have.
+    assert_ne!(
+        hash(&sources(
+            "struct Wire { a: u64 }",
+            "struct Inner { q: u32 }"
+        )),
+        before
+    );
+}
+
 /// A definition of the workspace: its crate, its text as the wire sees it, the names it refers to.
 #[derive(Debug, Clone)]
 struct Def {
     krate: String,
+    /// Whether it is `pub` (its visibility is taken out of `text`): only such a one can be what another crate cites.
+    public: bool,
     text: String,
     refs: BTreeSet<String>,
 }
@@ -495,7 +538,7 @@ fn names_of_fields<'a>(fields: impl IntoIterator<Item = &'a syn::Field>) -> BTre
 
 fn collect(items: &[syn::Item], krate: &str, types: &mut HashMap<String, Vec<Def>>) {
     for item in items {
-        let (name, text, refs) = match item {
+        let (name, public, text, refs) = match item {
             syn::Item::Mod(m) if !is_test(&m.attrs) => {
                 if let Some((_, inner)) = &m.content {
                     collect(inner, krate, types);
@@ -503,6 +546,7 @@ fn collect(items: &[syn::Item], krate: &str, types: &mut HashMap<String, Vec<Def
                 continue;
             }
             syn::Item::Struct(s) if !is_test(&s.attrs) => {
+                let public = matches!(s.vis, syn::Visibility::Public(_));
                 let mut s = s.clone();
                 serde_only(&mut s.attrs);
                 s.vis = syn::Visibility::Inherited;
@@ -511,9 +555,15 @@ fn collect(items: &[syn::Item], krate: &str, types: &mut HashMap<String, Vec<Def
                     f.vis = syn::Visibility::Inherited;
                 }
                 let refs = names_of_fields(s.fields.iter());
-                (s.ident.to_string(), s.to_token_stream().to_string(), refs)
+                (
+                    s.ident.to_string(),
+                    public,
+                    s.to_token_stream().to_string(),
+                    refs,
+                )
             }
             syn::Item::Enum(e) if !is_test(&e.attrs) => {
+                let public = matches!(e.vis, syn::Visibility::Public(_));
                 let mut e = e.clone();
                 serde_only(&mut e.attrs);
                 e.vis = syn::Visibility::Inherited;
@@ -524,20 +574,32 @@ fn collect(items: &[syn::Item], krate: &str, types: &mut HashMap<String, Vec<Def
                     }
                 }
                 let refs = names_of_fields(e.variants.iter().flat_map(|v| v.fields.iter()));
-                (e.ident.to_string(), e.to_token_stream().to_string(), refs)
+                (
+                    e.ident.to_string(),
+                    public,
+                    e.to_token_stream().to_string(),
+                    refs,
+                )
             }
             syn::Item::Type(t) if !is_test(&t.attrs) => {
+                let public = matches!(t.vis, syn::Visibility::Public(_));
                 let mut t = t.clone();
                 t.attrs.clear();
                 t.vis = syn::Visibility::Inherited;
                 let refs = names_in(&t.ty.to_token_stream().to_string());
-                (t.ident.to_string(), t.to_token_stream().to_string(), refs)
+                (
+                    t.ident.to_string(),
+                    public,
+                    t.to_token_stream().to_string(),
+                    refs,
+                )
             }
             _ => continue,
         };
         let refs = refs.into_iter().filter(|n| *n != name).collect();
         types.entry(name).or_default().push(Def {
             krate: krate.to_string(),
+            public,
             text,
             refs,
         });
@@ -590,10 +652,11 @@ fn hash_of(text: &str, refs: BTreeSet<String>, krate: &str, sources: &Sources) -
         let Some(defs) = sources.types.get(&name) else {
             continue;
         };
-        // The referrer's crate's own first; else every one of that name.
+        // The referrer's crate's own first; else every public one of that name in another crate: a private type of
+        // another crate cannot be the one it cites (ESC-850: the `Inner` of the plugins' runtime is no command's).
         let own: Vec<&Def> = defs.iter().filter(|d| d.krate == from).collect();
         let chosen: Vec<&Def> = if own.is_empty() {
-            defs.iter().collect()
+            defs.iter().filter(|d| d.public).collect()
         } else {
             own
         };

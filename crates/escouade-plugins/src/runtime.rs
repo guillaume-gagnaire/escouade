@@ -7,8 +7,10 @@
 //! - `initialize` comes first: Escouade gives the version of the protocol it speaks and its
 //!   capabilities, the plugin answers the version it speaks and its own (as in ACP); another version
 //!   stops it, with the reason.
-//! - Every call has a delay (`timeout_of`, by method: short for a decision, long for an import);
-//!   past it, the caller's default answer applies (`call_or`).
+//! - Every call has a delay (`timeout_of`, by method: short for a decision, long for an import), which runs once the
+//!   plugin is ready (started, `initialize` answered; ESC-850): its start is bounded by its own limits (`Limits`), and a
+//!   start that fails fails the calls that wait, with its reason. Past the delay, the caller's default answer applies
+//!   (`call_or`); a decision that holds an agent bounds the whole, its start included (`call_bounded`, `decide`).
 //! - One instance serves every agent of its plugin: the calls are told apart by their ids, and what
 //!   an agent attached (`attach`) is given again to the next instance after a restart.
 //! - A crash restarts it, three times within five minutes, then stops it. While it starts again,
@@ -265,6 +267,43 @@ struct RpcError {
 struct Queued {
     ids: Vec<u64>,
     line: String,
+    /// Told once the line is on the input of a plugin that is ready (started, `initialize` answered): the delay of its
+    /// calls runs from then (ESC-850). Dropped when the line never goes (a start that failed, a queue full or cleared).
+    ready: Option<oneshot::Sender<()>>,
+}
+
+impl Queued {
+    fn new(ids: Vec<u64>, line: String) -> Self {
+        Self {
+            ids,
+            line,
+            ready: None,
+        }
+    }
+
+    /// A line of calls, and what is told once it went to the plugin ready.
+    fn calls(ids: Vec<u64>, line: String) -> (Self, oneshot::Receiver<()>) {
+        let (tx, rx) = oneshot::channel();
+        (
+            Self {
+                ids,
+                line,
+                ready: Some(tx),
+            },
+            rx,
+        )
+    }
+
+    /// Writes it on `conn`; tells it went, when it did.
+    fn write_on(&mut self, conn: &Conn, written: Option<oneshot::Sender<()>>) -> bool {
+        let went = conn.write_then(&self.line, written);
+        if went {
+            if let Some(tx) = self.ready.take() {
+                let _ = tx.send(());
+            }
+        }
+        went
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -995,7 +1034,9 @@ impl Runtime {
         serde_json::from_str(answer.get()).map_err(|e| CallError::Invalid(e.to_string()))
     }
 
-    /// `call`, or `default` when the plugin does not answer in time, fails or does not run.
+    /// `call`, or `default` when the plugin does not answer in time, fails or does not run. As `call`, it waits for a
+    /// start under way (bounded by `Limits`; one that fails gives `default` at once), then its delay; what may not wait
+    /// for a start bounds the whole (`call_bounded`).
     pub async fn call_or(&self, id: &str, method: &str, params: Value, default: Value) -> Value {
         match self.call(id, method, params).await {
             Ok(v) => v,
@@ -1014,16 +1055,48 @@ impl Runtime {
         params: &RawValue,
         within: Duration,
     ) -> Answer {
+        self.call_raw_by(id, method, params, within, None).await
+    }
+
+    /// `call_within`, its start counted too: past `total` from now, whether the plugin is ready or not, the call is no
+    /// longer waited for (`CallError::Timeout`). For a decision that holds an agent (`decide`): its start may not hold it
+    /// longer than `total`, its answer once it runs no longer than `within`.
+    pub async fn call_bounded(
+        &self,
+        id: &str,
+        method: &str,
+        params: Value,
+        within: Duration,
+        total: Duration,
+    ) -> Result<Value, CallError> {
+        let answer = self
+            .call_raw_by(id, method, &raw(&params), within, Some(total))
+            .await?;
+        serde_json::from_str(answer.get()).map_err(|e| CallError::Invalid(e.to_string()))
+    }
+
+    /// A call whose delay `within` runs once it is on the input of the plugin ready (ESC-850): a plugin that does not
+    /// run yet is started first, bounded by its own limits (its module made, `initialize`, its restarts), and a start
+    /// that fails fails the call with its reason (`CallError::Stopped`). `total`, if any, bounds the whole.
+    async fn call_raw_by(
+        &self,
+        id: &str,
+        method: &str,
+        params: &RawValue,
+        within: Duration,
+        total: Option<Duration>,
+    ) -> Answer {
         let host = self.host(id)?;
         let call = host.next_id.fetch_add(1, Ordering::Relaxed);
         let rx = host.register(call);
-        host.send(Queued {
-            ids: vec![call],
-            line: request_line(call, method, params),
-        })
-        .inspect_err(|_| {
+        let (queued, ready) = Queued::calls(vec![call], request_line(call, method, params));
+        let asked = Instant::now();
+        host.send(queued).inspect_err(|_| {
             host.pending.lock().remove(&call);
         })?;
+        let within = host
+            .until_ready(call, method, ready, asked, within, total)
+            .await?;
         host.wait(call, method, rx, within).await
     }
 
@@ -1053,16 +1126,17 @@ impl Runtime {
             waits.push((call, method.clone(), host.register(call)));
         }
         let line = format!("[{}]", lines.join(","));
-        if let Err(e) = host.send(Queued {
-            ids: ids.clone(),
-            line,
-        }) {
+        let (queued, ready) = Queued::calls(ids.clone(), line);
+        if let Err(e) = host.send(queued) {
             let mut pending = host.pending.lock();
             for id in &ids {
                 pending.remove(id);
             }
             return calls.iter().map(|_| Err(e.clone())).collect();
         }
+        // Its delay runs once the plugin is ready and the batch on its input (ESC-850); a start that fails answers
+        // each call with its reason meanwhile.
+        let _ = ready.await;
         let deadline = Instant::now() + within;
         let mut out = Vec::with_capacity(waits.len());
         for (call, method, rx) in waits {
@@ -1077,10 +1151,10 @@ impl Runtime {
     /// Tells the plugin `id` something, without waiting for an answer.
     pub fn notify(&self, id: &str, method: &str, params: Value) -> Result<(), CallError> {
         let host = self.host(id)?;
-        host.send(Queued {
-            ids: Vec::new(),
-            line: notification_line(method, &raw(&params)),
-        })
+        host.send(Queued::new(
+            Vec::new(),
+            notification_line(method, &raw(&params)),
+        ))
     }
 
     /// Tells the plugin `id` something, without waiting for an answer; the receiver is told once
@@ -1095,10 +1169,7 @@ impl Runtime {
         let host = self.host(id)?;
         let (tx, rx) = oneshot::channel();
         host.send_then(
-            Queued {
-                ids: Vec::new(),
-                line: notification_line(method, params),
-            },
+            Queued::new(Vec::new(), notification_line(method, params)),
             Some(tx),
         )?;
         Ok(rx)
@@ -1282,6 +1353,39 @@ impl Host {
             .unwrap_or_default()
     }
 
+    /// Waits until the call `id` (asked at `asked`) is on the input of the plugin ready, then gives what is left of its
+    /// delay: `within`, or less when `total` bounds the whole. Its start is bounded by its own limits: one that fails
+    /// drops `ready` (and answers the call with its reason), and `within` is then waited as before. Past `total`, the
+    /// call is no longer waited for.
+    async fn until_ready(
+        &self,
+        id: u64,
+        method: &str,
+        ready: oneshot::Receiver<()>,
+        asked: Instant,
+        within: Duration,
+        total: Option<Duration>,
+    ) -> Result<Duration, CallError> {
+        let Some(total) = total else {
+            let _ = ready.await;
+            return Ok(within);
+        };
+        match tokio::time::timeout(total.saturating_sub(asked.elapsed()), ready).await {
+            Ok(_) => Ok(within.min(total.saturating_sub(asked.elapsed()))),
+            Err(_) => {
+                self.pending.lock().remove(&id);
+                self.journal.push(
+                    Kind::Timeout,
+                    format!(
+                        "{method}: not ready within {} ms, its start included",
+                        total.as_millis()
+                    ),
+                );
+                Err(CallError::Timeout)
+            }
+        }
+    }
+
     /// Waits for the answer to `id`; past `within`, it is no longer waited for.
     async fn wait(
         &self,
@@ -1350,7 +1454,7 @@ impl Host {
     /// `send`, `written` told once it is on its input; dropped when it waits in the queue.
     fn send_then(
         self: &Arc<Self>,
-        q: Queued,
+        mut q: Queued,
         written: Option<oneshot::Sender<()>>,
     ) -> Result<(), CallError> {
         let mut start = false;
@@ -1359,11 +1463,7 @@ impl Host {
             match &inner.phase {
                 Phase::Stopped(s) => return Err(CallError::Stopped(s.clone())),
                 Phase::Running => {
-                    if inner
-                        .conn
-                        .as_ref()
-                        .is_some_and(|c| c.write_then(&q.line, written))
-                    {
+                    if inner.conn.as_ref().is_some_and(|c| q.write_on(c, written)) {
                         return Ok(());
                     }
                     // Its input closed: it is ending, and its end says what comes next.
@@ -1545,8 +1645,9 @@ impl Host {
             return;
         }
         inner.capabilities = capabilities;
-        for q in inner.queue.drain(..) {
-            conn.write(&q.line);
+        // Ready: what waited goes, and the delay of its calls runs from now (ESC-850).
+        for mut q in inner.queue.drain(..) {
+            q.write_on(&conn, None);
         }
         inner.phase = Phase::Running;
     }

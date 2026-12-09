@@ -820,3 +820,146 @@ async fn a_project_s_file_gives_its_settings_to_the_plugin_on_in_it() {
     assert_eq!(of("open").await.unwrap(), mine);
     f.rt.shutdown();
 }
+
+// ESC-850: the delay of a call runs once its plugin is ready (started, `initialize` answered), never during its start.
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_start_longer_than_the_delay_of_a_call_does_not_fail_it() {
+    // `initialize` answers in 1.5 s: more than the 500 ms each call is given below.
+    let f = fake("slow-start", &["--slow-initialize", "1500"], quick());
+    let within = Duration::from_millis(500);
+    let started = Instant::now();
+    let (one, batch) = tokio::join!(
+        f.rt.call_within(ID, "echo", json!({ "n": 1 }), within),
+        f.rt.call_batch(ID, vec![("echo".into(), json!({ "n": 2 }))], within),
+    );
+    assert!(
+        started.elapsed() >= Duration::from_millis(1500),
+        "{:?}",
+        started.elapsed()
+    );
+    assert_eq!(one, Ok(json!({ "n": 1 })), "{:#?}", f.rt.journal(ID));
+    assert_eq!(batch, vec![Ok(json!({ "n": 2 }))]);
+    assert_eq!(f.rt.status(ID).phase, PhaseName::Running);
+    assert!(!journal_has(&f.rt, Kind::Timeout, "echo"));
+
+    // A call of 5 s (the delay of most methods), the plugin started again past it: answered.
+    f.rt.stop(ID);
+    f.rt.restart(ID).unwrap();
+    let frames = RawValue::from_string(r#"{"frames":[{"type":"text"}]}"#.into()).unwrap();
+    let answer =
+        f.rt.call_raw(ID, "frames", &frames, Duration::from_secs(5))
+            .await;
+    assert_eq!(answer.unwrap().get(), r#"{"count":1}"#);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_plugin_silent_once_ready_still_fails_at_the_delay() {
+    let f = fake("slow-silent", &["--slow-initialize", "1000"], quick());
+    let started = Instant::now();
+    let silent =
+        f.rt.call_within(ID, "test/do", behave("silent"), Duration::from_millis(400))
+            .await;
+    let took = started.elapsed();
+    assert_eq!(silent, Err(CallError::Timeout));
+    // Its start (1 s) first, then its whole delay: neither cut short nor stretched past a few seconds.
+    assert!(
+        took >= Duration::from_millis(1400) && took < Duration::from_secs(15),
+        "{took:?}"
+    );
+    assert!(journal_has(
+        &f.rt,
+        Kind::Timeout,
+        "test/do: no answer within 400 ms"
+    ));
+    // Running, a silent call fails at its delay alone.
+    let started = Instant::now();
+    let silent =
+        f.rt.call_within(ID, "test/do", behave("silent"), Duration::from_millis(400))
+            .await;
+    assert_eq!(silent, Err(CallError::Timeout));
+    assert!(
+        started.elapsed() < Duration::from_millis(1400),
+        "{:?}",
+        started.elapsed()
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_start_that_fails_fails_the_calls_that_wait_with_its_reason() {
+    let limits = Limits {
+        initialize: Duration::from_millis(1500),
+        ..quick()
+    };
+    let f = fake("no-start", &["--ignore-initialize"], limits);
+    // Calls far shorter than its start: they wait for it, and its failure is what they say, not a timeout.
+    let within = Duration::from_millis(200);
+    let (one, batch, or) = tokio::join!(
+        f.rt.call_within(ID, "echo", json!({}), within),
+        f.rt.call_batch(ID, vec![("echo".into(), json!({}))], within),
+        f.rt.call_or(ID, "echo", json!({}), json!("default")),
+    );
+    let Err(CallError::Stopped(Stop::Refused { reason })) = one else {
+        panic!("{one:?}");
+    };
+    assert!(reason.contains("no answer to initialize"), "{reason}");
+    assert!(
+        matches!(&batch[0], Err(CallError::Stopped(Stop::Refused { reason })) if reason.contains("initialize")),
+        "{batch:?}"
+    );
+    assert_eq!(or, json!("default"));
+    assert!(!journal_has(&f.rt, Kind::Timeout, "echo"));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_decision_holds_an_agent_no_longer_than_its_bound_while_its_plugin_starts() {
+    use crate::decide::{decide, Verdict};
+    // A start of 5 s, past the bound of a decision (3 s in all): the user is asked, and the plugin starts on.
+    let f = fake(
+        "slow-decide",
+        &["--slow-initialize", "5000", "--decide", "allow"],
+        quick(),
+    );
+    let deciders = vec![(ID.to_string(), "Faux plugin".to_string())];
+    let params = json!({ "request": { "tool": "Bash" } });
+    let started = Instant::now();
+    let verdict = decide(&f.rt, &deciders, &params, "Bash").await;
+    let took = started.elapsed();
+    assert_eq!(verdict, Verdict::Ask);
+    assert!(
+        took >= Duration::from_secs(3) && took < Duration::from_millis(4500),
+        "{took:?}"
+    );
+    assert!(journal_has(&f.rt, Kind::Timeout, "its start included"));
+    // Once it runs, it decides within its own delay.
+    until("started", || f.rt.status(ID).phase == PhaseName::Running).await;
+    let verdict = decide(&f.rt, &deciders, &params, "Bash").await;
+    assert_eq!(
+        verdict,
+        Verdict::Allow {
+            by: "Faux plugin".into()
+        }
+    );
+
+    // A plugin that cannot start leaves the decision to the user at once, its reason in its journal.
+    let limits = Limits {
+        initialize: Duration::from_millis(500),
+        ..quick()
+    };
+    let g = fake("no-decide", &["--ignore-initialize"], limits);
+    let started = Instant::now();
+    assert_eq!(
+        decide(&g.rt, &deciders, &params, "Bash").await,
+        Verdict::Ask
+    );
+    assert!(
+        started.elapsed() < Duration::from_secs(3),
+        "{:?}",
+        started.elapsed()
+    );
+    assert!(journal_has(
+        &g.rt,
+        Kind::Decision,
+        "no answer to initialize"
+    ));
+}
