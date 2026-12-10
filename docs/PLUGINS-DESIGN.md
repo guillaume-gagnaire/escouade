@@ -114,7 +114,7 @@ Un plugin les reçoit de trois façons : `events/fact` dans son programme (`perm
 
 ### 1.7 Les autorisations et les questions
 
-**Servi pour les autorisations** (PLG-8, ESC-180, `src-tauri/src/plugins/decide.rs`). Un plugin qui a `permissions.decide` reçoit `permissions/decide` avant que la demande n'arrive à l'utilisateur : autoriser, refuser avec un message, ou laisser. Plusieurs plugins répondent en parallèle, **un refus l'emporte** ; passé 500 ms (3 s une fois pour un process pas encore lancé), la demande va à l'utilisateur. La réponse dit « Autorisé par <plugin> via Escouade » et s'inscrit au journal. La permission est montrée en rouge, n'est jamais donnée par un projet, et ne s'applique ni à `ExitPlanMode` ni aux questions. Les questions, elles, restent à l'utilisateur : aucun plugin n'y répond.
+**Servi pour les autorisations** (PLG-8, ESC-180, `src-tauri/src/plugins/decide.rs`). Un plugin qui a `permissions.decide` reçoit `permissions/decide` avant que la demande n'arrive à l'utilisateur : autoriser, refuser avec un message, ou laisser. Plusieurs plugins répondent en parallèle, **un refus l'emporte** ; passé 500 ms, la demande va à l'utilisateur ; un plugin qui démarre encore ne la retient pas plus de 3 s en tout, son démarrage compris (ESC-850 : le délai des autres appels ne court qu'une fois le plugin prêt). La réponse dit « Autorisé par <plugin> via Escouade » et s'inscrit au journal. La permission est montrée en rouge, n'est jamais donnée par un projet, et ne s'applique ni à `ExitPlanMode` ni aux questions. Les questions, elles, restent à l'utilisateur : aucun plugin n'y répond.
 
 ### 1.8 Les textes rédigés, les consignes et la passation
 

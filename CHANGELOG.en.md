@@ -4,6 +4,10 @@ Escouade's visible changes, version by version, in English. The notes of each Gi
 
 To write an entry: one or two short sentences, for a human reader. What they can now see or do, and why it helps; the details (edge cases, settings, file names, tools, ticket numbers) go in the documentation, not here. Each entry of CHANGELOG.md has its English one here, under the same version and the same heading (`## [Unreleased]` for `## [Non publié]`).
 
+## [Unreleased]
+
+- Plugins: the first call to a plugin that is starting, on a slow machine or right after an update, no longer fails for want of an answer in time (opening its view, reading its models): its delay no longer counts the start.
+
 ## [2.2.26] — 2026-12-08
 
 - With many agents and long conversations, the window no longer lags and uses almost no CPU at rest, and the state is no longer rewritten to disk for nothing. On Linux without a usable graphics card (WSL in particular), it uses far less.
