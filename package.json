@@ -1,7 +1,7 @@
 {
   "name": "escouade",
   "private": true,
-  "version": "2.2.26",
+  "version": "2.2.27",
   "license": "GPL-3.0-or-later",
   "type": "module",
   "scripts": {
