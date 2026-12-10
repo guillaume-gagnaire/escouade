@@ -38,10 +38,24 @@
   function byHand(r: Restored): string[] {
     const at = time(r.copyAt);
     if (r.error) return [t('shell.recovery.byHandFailed', { at, file: r.file, error: r.error })];
-    const out = [t('shell.recovery.byHand', { at, file: r.file, what: whatOf({ file: r.file }).toLowerCase() })];
+    const what = whatOf({ file: r.file }).toLowerCase();
+    // A file set aside by a version that could not read it, put back by itself (2.3.0-beta.16): not a choice of the user.
+    if (r.foundAgain) {
+      const out = [t('shell.recovery.foundAgain', { at, file: r.file, what })];
+      if (r.setAside) out.push(t('shell.recovery.foundAgainKept', { path: r.setAside }));
+      return out;
+    }
+    const out = [t('shell.recovery.byHand', { at, file: r.file, what })];
     if (r.setAside) out.push(t('shell.recovery.byHandKept', { path: r.setAside }));
     return out;
   }
+  const title = $derived(
+    app.recovered.length
+      ? t('shell.recovery.title')
+      : app.restored.every((r) => r.foundAgain)
+        ? t('shell.recovery.titleFoundAgain')
+        : t('shell.recovery.titleByHand'),
+  );
 
   /** The folder of every file's copies: the parent of the first one's own. */
   const where = $derived(app.recovered[0]?.copies.replace(/[\\/][^\\/]+[\\/]?$/, '') ?? '');
@@ -52,7 +66,7 @@
   <div class="recovery-band" role="alert" data-testid="recovery-band">
     <Icon name="restore" size={14} />
     <div class="msg">
-      <strong>{app.recovered.length ? t('shell.recovery.title') : t('shell.recovery.titleByHand')}</strong>
+      <strong>{title}</strong>
       {#each app.recovered as r, i (i)}
         <p data-testid="recovery-item">{lines(r).join(' ')}</p>
       {/each}

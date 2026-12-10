@@ -835,6 +835,10 @@ pub struct Restored {
     pub set_aside: Option<PathBuf>,
     /// Why it was not put back (the copy no longer reads, or is gone): the file stays as it was.
     pub error: Option<String>,
+    /// Not a copy chosen by hand: the file a start had set aside as unreadable, found to read with this version and put
+    /// back by itself (`take_back_readable`); `copy_at` is when it was last written.
+    #[serde(default)]
+    pub found_again: bool,
 }
 
 /// The copies taken back by hand not yet told: `restored.json` of the data folder, until the window's notice closes.
@@ -852,10 +856,17 @@ pub fn apply_pending(data: &Path, now: DateTime<Utc>) -> Option<Restored> {
         done_at: now,
         set_aside: done.as_ref().ok().cloned().flatten(),
         error: done.as_ref().err().map(|e| e.to_string()),
+        found_again: false,
     };
     if let Err(e) = &done {
         log::error!("{}: its copy {} not put back: {e}", p.file, p.copy);
     }
+    note_restored(data, &r);
+    Some(r)
+}
+
+/// `r` added to the copies taken back that the window tells.
+fn note_restored(data: &Path, r: &Restored) {
     let mut all = restored(data);
     all.push(r.clone());
     let written = serde_json::to_vec_pretty(&all)
@@ -864,7 +875,107 @@ pub fn apply_pending(data: &Path, now: DateTime<Utc>) -> Option<Restored> {
     if let Err(e) = written {
         log::error!("copy taken back not noted: {e}");
     }
-    Some(r)
+}
+
+/// How long after a start set a file aside as unreadable `take_back_readable` may still put it back: past it, what was
+/// done on the copy that took its place weighs more than what it held.
+pub const TAKE_BACK_DAYS: i64 = 14;
+
+/// When `path` was set aside with `label`, as its name says (`state.unreadable-20261210T070935Z.json`).
+fn set_aside_at(path: &Path, label: &str) -> Option<DateTime<Utc>> {
+    let name = path.file_name()?.to_str()?;
+    let (_, after) = name.split_once(&format!(".{label}-"))?;
+    let stamp = after.get(..16)?;
+    chrono::NaiveDateTime::parse_from_str(stamp, STAMP)
+        .ok()
+        .map(|t| t.and_utc())
+}
+
+/// At the start, first of all: for each of `FILES`, the newest file a start of the last `TAKE_BACK_DAYS` days set aside
+/// as unreadable that reads with this version, put back in its place. Such a file was not damaged: the version that set
+/// it aside could not read what the one before it wrote (2.3.0-beta.16 and a feature it no longer had), and took back an
+/// older copy. The file of now is set aside first (`before-restore`: what was done since is never lost), and the window
+/// tells it as a copy taken back. Only one set aside after the last time a file took this one's place (by this, or a
+/// copy taken back by hand, ESC-487): once, and never over a copy the user chose.
+pub fn take_back_readable(data: &Path, now: DateTime<Utc>) -> Vec<Restored> {
+    let aside = set_aside_files(data);
+    let mut out = Vec::new();
+    for file in FILES {
+        let replaced = aside
+            .iter()
+            .filter(|s| s.file == file && s.why == BEFORE_RESTORE)
+            .filter_map(|s| set_aside_at(&s.path, BEFORE_RESTORE))
+            .max();
+        let mut found: Vec<(DateTime<Utc>, PathBuf)> = aside
+            .iter()
+            .filter(|s| s.file == file && s.why == UNREADABLE)
+            .filter_map(|s| Some((set_aside_at(&s.path, UNREADABLE)?, s.path.clone())))
+            .filter(|(at, _)| now - *at <= Duration::days(TAKE_BACK_DAYS))
+            .filter(|(at, _)| replaced.is_none_or(|r| *at > r))
+            .collect();
+        found.sort_by_key(|(at, _)| std::cmp::Reverse(*at));
+        let Some(path) = found
+            .into_iter()
+            .map(|(_, p)| p)
+            .find(|p| std::fs::read(p).map(|b| reads(file, &b)).unwrap_or(false))
+        else {
+            continue;
+        };
+        let written = std::fs::metadata(&path)
+            .and_then(|m| m.modified())
+            .ok()
+            .map(DateTime::<Utc>::from);
+        let target = data.join(file);
+        let before = if target.exists() {
+            match set_aside_as(&target, now, BEFORE_RESTORE) {
+                Ok(p) => Some(p),
+                Err(e) => {
+                    log::error!(
+                        "{file}: not set aside, its file set aside at a start not put back: {e}"
+                    );
+                    continue;
+                }
+            }
+        } else {
+            None
+        };
+        let put = std::fs::rename(&path, &target).and_then(|()| crate::paths::sync_dir_of(&target));
+        if let Err(e) = put {
+            log::error!(
+                "{file}: {} not put back: {e}",
+                path.strip_prefix(data).unwrap_or(&path).display()
+            );
+            // The file of now goes back where it was: never a start without it.
+            if let Some(b) = &before {
+                if !target.exists() {
+                    let _ = std::fs::rename(b, &target);
+                }
+            }
+            continue;
+        }
+        log::warn!(
+            "{file}: {} reads with this version and is put back; the file before {}",
+            path.strip_prefix(data).unwrap_or(&path).display(),
+            match &before {
+                Some(p) => format!(
+                    "set aside as {}",
+                    p.strip_prefix(data).unwrap_or(p).display()
+                ),
+                None => "was not there".into(),
+            }
+        );
+        let r = Restored {
+            file: file.to_string(),
+            copy_at: written.unwrap_or(now),
+            done_at: now,
+            set_aside: before,
+            error: None,
+            found_again: true,
+        };
+        note_restored(data, &r);
+        out.push(r);
+    }
+    out
 }
 
 /// The copies taken back by hand not yet told.

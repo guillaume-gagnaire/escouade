@@ -136,6 +136,10 @@ export default defineZone('shell', {
     byHand: 'Escouade took back the copy of {at} of {file} ({what}), as you asked.',
     byHandKept: 'The file from before is kept as {path}.',
     byHandFailed: 'The copy of {at} of {file} couldn’t be taken back ({error}): the file stayed as it was.',
+    titleFoundAgain: 'Your data was found again',
+    foundAgain:
+      'The previous version couldn’t read {file} ({what}) and had taken back an older copy. Escouade found it as it was on {at} and put it back.',
+    foundAgainKept: 'What changed since on the older copy is kept as {path}.',
   },
   /** The update downloaded, its notes once installed, and the toasts about it. */
   update: {

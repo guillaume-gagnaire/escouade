@@ -3467,7 +3467,9 @@ pub struct Onboarding {
     /// the version that brings the switches (`Core::settle_features`). Ended or passed, never again by itself.
     pub features_due: bool,
     /// The features this installation has met, as the switches came to it or in the assistant: one a later version brings
-    /// is not among them until the window of the novelties gives it its screen.
+    /// is not among them until the window of the novelties gives it its screen. Read leniently: a feature this version no
+    /// longer has (« docs » after ESC-848) is left out, never a state that does not read (as with 2.3.0-beta.16).
+    #[serde(deserialize_with = "crate::features::lenient::set")]
     pub features_known: BTreeSet<crate::features::Feature>,
     /// The proposals of a feature switched off, at the right moment (F-3, ESC-558): what was noticed and answered.
     pub offers: crate::features::FeatureOffers,

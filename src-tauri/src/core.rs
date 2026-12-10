@@ -2390,6 +2390,9 @@ impl Core {
         // takes its place; the window tells it (`backups::notices`) until the user closes the notice.
         // First of all, the copy the user chose to take back from the screen of the copies (ESC-487): the file of
         // now set aside, the copy read back and put in its place, what happened told by the notice.
+        // Before it, a file a recent start set aside as unreadable that reads with this version (2.3.0-beta.16 could
+        // not read the state of the betas before it) takes back its place from the older copy put there.
+        escouade_model::backups::take_back_readable(data.root(), chrono::Utc::now());
         escouade_model::backups::apply_pending(data.root(), chrono::Utc::now());
         escouade_model::backups::recover_all(data.root(), chrono::Utc::now());
         // What the index retired by ESC-310 left in the projects' folders, erased once.

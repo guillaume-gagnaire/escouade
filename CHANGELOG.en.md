@@ -6,6 +6,8 @@ To write an entry: one or two short sentences, for a human reader. What they can
 
 ## [Unreleased]
 
+- Data: 2.3.0-beta.16 couldn't read the state written by the betas before it and took back an old copy (often the one from November 28): your projects, tickets and agents seemed to go back in time. Your state set aside takes back its place at startup, and what you did since is kept beside it.
+
 ## [2.3.0-beta.16] — 2026-12-10
 
 - Docs: the Docs tab is gone. The spec and decisions stay files of the repository’s `.escouade/`, kept up to date by the agents: find them with `Ctrl+K`, and read why a ticket changed things in “What changes”, when you approve it. On first launch, the spec of a docs branch or of the team server is copied once into the repository, overwriting and committing nothing.

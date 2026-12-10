@@ -3897,6 +3897,8 @@ export interface Restored {
   doneAt: string;
   setAside: string | null;
   error: string | null;
+  /** Not chosen by hand: the file a start had set aside as unreadable, found to read and put back by itself. */
+  foundAgain?: boolean;
 }
 
 /** An update installed: its version and its release notes (markdown). */

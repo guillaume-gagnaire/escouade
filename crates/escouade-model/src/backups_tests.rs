@@ -567,3 +567,126 @@ fn a_state_of_the_2_3_with_a_remark_published_alone_reads_whole() {
     let back = serde_json::to_value(&state.pr_reviews[0].notes[0]).unwrap();
     assert_eq!(back["choice"], "published");
 }
+
+/// A state of the betas before 2.3.0-beta.16, its `featuresKnown` still holding « docs » (a feature ESC-848 took away):
+/// it reads, the feature left out, never set aside as unreadable.
+fn state_of_beta_15(n: usize) -> Vec<u8> {
+    let mut v: serde_json::Value = serde_json::from_slice(&state(n)).unwrap();
+    v["onboarding"] = serde_json::json!({
+        "featuresKnown": ["kanban", "docs", "voice"],
+        "offers": { "later": { "docs": 5 }, "never": ["docs"], "documents": [1] }
+    });
+    serde_json::to_vec_pretty(&v).unwrap()
+}
+
+#[test]
+fn a_state_whose_known_features_hold_one_this_version_no_longer_has_reads() {
+    use crate::features::Feature;
+    let bytes = state_of_beta_15(2);
+    assert!(reads("state.json", &bytes));
+    let s: crate::model::PersistedState = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(s.projects.len(), 2);
+    assert_eq!(
+        s.onboarding.features_known.into_iter().collect::<Vec<_>>(),
+        vec![Feature::Kanban, Feature::Voice]
+    );
+    // Nothing to recover at the start.
+    let data = test_dir("b16-known-features");
+    std::fs::write(data.join("state.json"), &bytes).unwrap();
+    assert_eq!(
+        recover(&data, "state.json", at("2026-12-10T07:10:00Z")),
+        None
+    );
+}
+
+#[test]
+fn a_file_set_aside_as_unreadable_that_now_reads_takes_back_its_place_once_the_file_of_now_kept() {
+    let data = test_dir("b16-take-back");
+    let now = at("2026-12-10T12:00:00Z");
+    // What 2.3.0-beta.16 left: the state it could not read set aside, an older copy put back and worked on since.
+    let real = state_of_beta_15(5);
+    let aside = data.join("state.unreadable-20261210T070935Z.json");
+    std::fs::write(&aside, &real).unwrap();
+    let worked_on = state(1);
+    std::fs::write(data.join("state.json"), &worked_on).unwrap();
+    // Another file set aside, damaged for good: left as it is.
+    let zeros = data.join("settings.unreadable-20261210T070935Z.json");
+    std::fs::write(&zeros, [0u8; 64]).unwrap();
+    std::fs::write(data.join("settings.json"), b"{}").unwrap();
+
+    let done = take_back_readable(&data, now);
+    assert_eq!(done.len(), 1);
+    let r = &done[0];
+    assert_eq!(r.file, "state.json");
+    assert!(r.found_again && r.error.is_none());
+    assert_eq!(r.done_at, now);
+    assert_eq!(std::fs::read(data.join("state.json")).unwrap(), real);
+    assert!(!aside.exists(), "put back, not copied");
+    let kept = r.set_aside.clone().unwrap();
+    assert_eq!(
+        kept,
+        data.join("state.before-restore-20261210T120000Z.json")
+    );
+    assert_eq!(
+        std::fs::read(&kept).unwrap(),
+        worked_on,
+        "what was done since is kept"
+    );
+    assert!(zeros.exists());
+    assert_eq!(std::fs::read(data.join("settings.json")).unwrap(), b"{}");
+    // Told by the window, as a copy taken back.
+    assert_eq!(restored(&data), done);
+    // Once: the next start finds nothing more.
+    assert!(take_back_readable(&data, now + Duration::minutes(5)).is_empty());
+    assert_eq!(std::fs::read(data.join("state.json")).unwrap(), real);
+}
+
+#[test]
+fn a_file_set_aside_long_ago_or_still_unreadable_is_never_put_back() {
+    let data = test_dir("b16-take-back-not");
+    let now = at("2026-12-30T12:00:00Z");
+    let worked_on = state(1);
+    std::fs::write(data.join("state.json"), &worked_on).unwrap();
+    // Set aside 20 days ago: what was done since weighs more.
+    let old = data.join("state.unreadable-20261210T070935Z.json");
+    std::fs::write(&old, state(5)).unwrap();
+    // Set aside yesterday, but cut short: it does not read.
+    let cut = data.join("state.unreadable-20261229T100000Z.json");
+    std::fs::write(&cut, br#"{"projects": ["#).unwrap();
+    assert!(take_back_readable(&data, now).is_empty());
+    assert_eq!(std::fs::read(data.join("state.json")).unwrap(), worked_on);
+    assert!(old.exists() && cut.exists());
+    assert!(restored(&data).is_empty());
+    // Of two that read within the days, the newest goes back.
+    let newer = data.join("state.unreadable-20261229T110000Z.json");
+    std::fs::write(&newer, state(3)).unwrap();
+    let older = data.join("state.unreadable-20261228T110000Z.json");
+    std::fs::write(&older, state(2)).unwrap();
+    let done = take_back_readable(&data, now);
+    assert_eq!(done.len(), 1);
+    assert_eq!(std::fs::read(data.join("state.json")).unwrap(), state(3));
+    // The older one stays where it is, and never goes back at a later start.
+    assert!(older.exists());
+    assert!(take_back_readable(&data, now + Duration::minutes(5)).is_empty());
+    assert_eq!(std::fs::read(data.join("state.json")).unwrap(), state(3));
+}
+
+#[test]
+fn a_copy_taken_back_by_hand_after_the_file_was_set_aside_is_left_in_place() {
+    let data = test_dir("b16-take-back-by-hand");
+    let now = at("2026-12-11T12:00:00Z");
+    std::fs::write(
+        data.join("state.unreadable-20261210T070935Z.json"),
+        state(5),
+    )
+    .unwrap();
+    // The user then took back a copy by hand: the file it replaced set aside after.
+    std::fs::write(
+        data.join("state.before-restore-20261210T090000Z.json"),
+        state(1),
+    )
+    .unwrap();
+    std::fs::write(data.join("state.json"), state(2)).unwrap();
+    assert!(take_back_readable(&data, now).is_empty());
+    assert_eq!(std::fs::read(data.join("state.json")).unwrap(), state(2));
+}

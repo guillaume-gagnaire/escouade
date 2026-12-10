@@ -147,6 +147,11 @@ export default {
     byHand: 'Escouade a repris la copie du {at} de {file} ({what}), comme tu l’as demandé.',
     byHandKept: 'Le fichier d’avant est gardé sous {path}.',
     byHandFailed: 'La copie du {at} de {file} n’a pas pu être reprise ({error}) : le fichier est resté tel quel.',
+    /** The file a start had set aside as unreadable, found to read with this version and put back by itself. */
+    titleFoundAgain: 'Tes données ont été retrouvées',
+    foundAgain:
+      'La version d’avant n’avait pas su lire {file} ({what}) et avait repris une copie plus ancienne. Escouade l’a retrouvé tel qu’il était le {at} et l’a remis en place.',
+    foundAgainKept: 'Ce qui a changé depuis sur la copie plus ancienne est gardé sous {path}.',
   },
   /** The update downloaded, its notes once installed, and the toasts about it. */
   update: {

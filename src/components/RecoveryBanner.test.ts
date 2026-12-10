@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { setLang } from '../lib/i18n';
 import { app } from '../lib/state.svelte';
-import type { Recovery } from '../lib/types';
+import type { Recovery, Restored } from '../lib/types';
 import { fakeBackend, resetApp } from '../test/ipc';
 import RecoveryBanner from './RecoveryBanner.svelte';
 
@@ -90,5 +90,31 @@ describe('RecoveryBanner (ESC-469)', () => {
     await waitFor(() => expect(screen.queryByTestId('recovery-band')).toBeNull());
     expect(backend.called('dismiss_recovery')).toHaveLength(1);
     expect(app.recovered).toEqual([]);
+  });
+
+  it('says the state set aside by the version before was found again and put back, never “as you asked”', () => {
+    fakeBackend();
+    const restored: Restored = {
+      file: 'state.json',
+      copyAt: '2026-12-10T07:09:30Z',
+      doneAt: '2026-12-10T12:00:00Z',
+      setAside: `${DATA}\\state.before-restore-20261210T120000Z.json`,
+      error: null,
+      foundAgain: true,
+    };
+    app.restored = [restored];
+    render(RecoveryBanner);
+    expect(screen.getByTestId('recovery-band')).toHaveTextContent('Tes données ont été retrouvées');
+    const item = screen.getByTestId('restored-item');
+    expect(item).toHaveTextContent(
+      'La version d’avant n’avait pas su lire state.json (projets, tickets et agents) et avait repris une copie plus ancienne. Escouade l’a retrouvé tel qu’il était le',
+    );
+    expect(item).toHaveTextContent(
+      `Ce qui a changé depuis sur la copie plus ancienne est gardé sous ${DATA}\\state.before-restore-20261210T120000Z.json.`,
+    );
+    expect(item).not.toHaveTextContent('comme tu l’as demandé');
+    // A copy taken back by hand beside it: the title says it was taken back.
+    app.restored = [restored, { ...restored, foundAgain: false }];
+    expect(screen.getByTestId('recovery-band')).toHaveTextContent('Une copie de tes données a été reprise');
   });
 });

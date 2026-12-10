@@ -6,6 +6,8 @@ Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. 
 
 ## [Non publié]
 
+- Données : la 2.3.0-beta.16 ne savait pas lire l'état écrit par les bêtas d'avant et reprenait une copie ancienne (souvent celle du 28 novembre) : tes projets, tickets et agents semblaient revenus en arrière. Ton état mis de côté reprend sa place au démarrage, et ce que tu as fait depuis est gardé à côté.
+
 ## [2.3.0-beta.16] — 2026-12-10
 
 - Docs : l’onglet Docs disparaît. La spec et les décisions restent des fichiers de `.escouade/` du dépôt, que les agents tiennent à jour : tu les trouves par `Ctrl+K`, et le pourquoi d’un ticket se lit dans « Ce qui change », au moment de le valider. Au premier lancement, la spec d’une branche des docs ou du serveur d’équipe est recopiée une fois dans le dépôt, sans rien écraser ni commiter.
