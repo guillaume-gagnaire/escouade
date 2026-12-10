@@ -92,7 +92,7 @@ describe('RecoveryBanner (ESC-469)', () => {
     expect(app.recovered).toEqual([]);
   });
 
-  it('says the state set aside by the version before was found again and put back, never “as you asked”', () => {
+  it('says the state set aside by the version before was found again and put back, never “as you asked”', async () => {
     fakeBackend();
     const restored: Restored = {
       file: 'state.json',
@@ -115,6 +115,6 @@ describe('RecoveryBanner (ESC-469)', () => {
     expect(item).not.toHaveTextContent('comme tu l’as demandé');
     // A copy taken back by hand beside it: the title says it was taken back.
     app.restored = [restored, { ...restored, foundAgain: false }];
-    expect(screen.getByTestId('recovery-band')).toHaveTextContent('Une copie de tes données a été reprise');
+    await waitFor(() => expect(screen.getByTestId('recovery-band')).toHaveTextContent('Une copie de tes données a été reprise'));
   });
 });
