@@ -7,6 +7,7 @@ Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. 
 ## [Non publié]
 
 - Kanban : un ticket dont l'agent a fini normalement n'est plus bloqué avec « Erreur : » suivi de sa propre réponse quand Claude Code marque le tour en erreur sans cause. Une vraie erreur bloque toujours, avec sa cause pour motif, comme des actions que le mode Auto n'a pas pu vérifier et qui n'ont pas tourné.
+- Sous Windows, un terminal PowerShell ouvert pendant que le poste est occupé ne reste plus vide pour de bon : son invite s’affiche toujours.
 
 ## [2.3.0-beta.17] — 2026-12-10
 

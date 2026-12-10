@@ -603,6 +603,19 @@ async function interactive(
       if (x.id) api.termReport(x.id, r).catch(() => {});
     },
   });
+  // What xterm.js types back goes to the program from the start, not once the spawn has answered (ESC-854): its output can
+  // come in before that answer, and xterm.js answers it at once. ConPTY's first output is a cursor position query
+  // (`ESC [ 6 n`), and it runs nothing until it gets its answer: an answer lost left PowerShell blank for good, on a busy
+  // machine. What comes before the id waits for it, in order.
+  const early: string[] = [];
+  const send = (id: string, d: string) => {
+    const kind = userInput(x, performance.now());
+    // The write goes out first and waits for nothing: its number is only for the report of a slow echo.
+    const seq = api.termWrite(id, d);
+    seq.catch(() => {});
+    if (kind) watch.sent({ data: d, kind, seq });
+  };
+  term.onData((d) => (x.id ? send(x.id, d) : early.push(d)));
   // Every read of the backend is one message of the same bytes, in order: the bytes received so far name the read of an
   // echo (measured or not, every chunk counts).
   let outputBytes = 0;
@@ -621,14 +634,8 @@ async function interactive(
     throw e;
   }
   x.id = info.id;
+  for (const d of early.splice(0)) send(info.id, d);
   reportRenderer(x);
-  term.onData((d) => {
-    const kind = userInput(x, performance.now());
-    // The write goes out first and waits for nothing: its number is only for the report of a slow echo.
-    const seq = api.termWrite(info.id, d);
-    seq.catch(() => {});
-    if (kind) watch.sent({ data: d, kind, seq });
-  });
   term.onResize(tell);
   // Resized while the spawn was on its way (before it could be told).
   tell();

@@ -816,6 +816,30 @@ describe('opening a terminal', () => {
     expect(backend.called('term_spawn')[0].args).toMatchObject({ projectId: 'p1', agentId: 'a1', subdir: 'src/lib', name: 'pwsh · lib' });
   });
 
+  it('sends the answers xterm.js types back before the spawn has answered, once it has, in order (ESC-854)', async () => {
+    // ConPTY's first output, its cursor position query, can come in before the spawn's answer: xterm.js answers it at once,
+    // and ConPTY runs nothing until it gets that answer.
+    let answer!: (i: typeof info) => void;
+    const backend = fakeBackend({
+      term_spawn: () => new Promise((resolve) => (answer = resolve)),
+      term_write: () => 1,
+    });
+    const opened = openTerminal('p1', 'pwsh', 'pwsh-1');
+    await waitFor(() => expect(backend.called('term_spawn')).toHaveLength(1));
+    const term = terms.at(-1)! as FakeTerm & { input(d: string): void };
+    term.input('\x1b[1;1R');
+    expect(backend.called('term_write')).toEqual([]);
+    answer(info);
+    await opened;
+    term.input('a');
+    await waitFor(() =>
+      expect(backend.called('term_write').map((c) => c.args)).toEqual([
+        { id: 't1', data: '\x1b[1;1R' },
+        { id: 't1', data: 'a' },
+      ]),
+    );
+  });
+
   it('passes on the backend’s refusal of a place', async () => {
     fakeBackend({ term_spawn: () => Promise.reject('chemin hors du dossier : ..') });
     await expect(openTerminal('p1', 'pwsh', 'pwsh · ..', { subdir: '..' })).rejects.toBe('chemin hors du dossier : ..');
