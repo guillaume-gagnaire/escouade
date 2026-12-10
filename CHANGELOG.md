@@ -6,6 +6,8 @@ Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. 
 
 ## [Non publié]
 
+- Kanban : un ticket dont l'agent a fini normalement n'est plus bloqué avec « Erreur : » suivi de sa propre réponse quand Claude Code marque le tour en erreur sans cause. Une vraie erreur bloque toujours, avec sa cause pour motif, comme des actions que le mode Auto n'a pas pu vérifier et qui n'ont pas tourné.
+
 ## [2.3.0-beta.17] — 2026-12-10
 
 - Données : la 2.3.0-beta.16 ne savait pas lire l'état écrit par les bêtas d'avant et reprenait une copie ancienne (souvent celle du 28 novembre) : tes projets, tickets et agents semblaient revenus en arrière. Ton état mis de côté reprend sa place au démarrage, et ce que tu as fait depuis est gardé à côté.

@@ -2,7 +2,7 @@
 title: "Agent d'un ticket"
 subject: "Kanban"
 sources: ["docs/SPEC.md"]
-tickets: ["ESC-123","ESC-416","ESC-552","ESC-73","ESC-81"]
+tickets: ["ESC-123","ESC-416","ESC-552","ESC-73","ESC-81","ESC-853"]
 decisions: [227]
 compared: null
 ---
@@ -33,6 +33,10 @@ Chaque ticket lancé a son agent, dans un worktree à lui. L'agent boucle : à c
   - Sinon : boucle suivante, avec les critères manquants et leurs notes.
 - Sans bilan : un rappel, puis « Bilan des critères manquant ».
 - Stop : « Interrompu ». Erreur ou process mort : « Erreur : … ». Limite d'usage : la reprise automatique s'en charge (voir *Comptes*). Connexion que Claude Code n'a pas pu rafraîchir : la relance du process ou la nouvelle connexion s'en chargent, sans bloquer le ticket.
+- Un tour que son harness marque en erreur (ESC-853) : le motif est la cause de l'erreur, jamais la réponse de l'agent.
+  - Une vraie cause bloque le ticket : un sous-type d'erreur de Claude Code (`error_max_turns`, `error_during_execution`…), des `errors`, une erreur de l'API dite pendant le tour, un `stop_reason` qui n'est pas une fin de réponse, une erreur répondue par un harness ACP, le process mort. Des actions que le mode Auto n'a pas pu vérifier, et qui n'ont pas tourné, bloquent avec « Erreur : Le mode Auto n’a pas pu vérifier n action(s) de l’agent : elles n’ont pas tourné. Reprends-le, ou passe-le dans un autre mode. »
+  - Un drapeau d'erreur sans aucune de ces causes, dont le texte est la réponse finale de l'agent, est lu comme un tour fini : son bilan est pris et la carte avance.
+  - app.log garde, pour chaque tour pris en erreur, une ligne qui dit pourquoi : le harness, `subtype`, `stop_reason`, le nombre d'`errors` et d'actions refusées ou non vérifiées, le code d'erreur, l'erreur dite pendant le tour, et ce qu'Escouade en a fait ; jamais un mot de la conversation.
 - Tour refusé par un safeguard d'Anthropic : « Refus d'un safeguard d'Anthropic ». Rien ne le relance de lui-même, pas même le pilote auto : il serait refusé de nouveau tel quel. « Reprendre » (ou un message) repart sans le tour refusé (voir *Conversation*, « Un tour refusé par un safeguard »).
 - Un ticket bloqué libère sa place ; « Reprendre » relance son agent.
 - Au démarrage de l'app, un tour coupé par l'arrêt est repris. Une validation coupée laisse « Validation interrompue ».

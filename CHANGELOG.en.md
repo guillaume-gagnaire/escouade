@@ -6,6 +6,8 @@ To write an entry: one or two short sentences, for a human reader. What they can
 
 ## [Unreleased]
 
+- Kanban: a ticket whose agent finished normally is no longer blocked with “Error:” followed by its own reply when Claude Code flags the turn an error with no cause. A real error still blocks, with its cause as the reason, such as actions auto mode could not check and that did not run.
+
 ## [2.3.0-beta.17] — 2026-12-10
 
 - Data: 2.3.0-beta.16 couldn't read the state written by the betas before it and took back an old copy (often the one from November 28): your projects, tickets and agents seemed to go back in time. Your state set aside takes back its place at startup, and what you did since is kept beside it.

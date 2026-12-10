@@ -3,7 +3,8 @@
 // It replays the frame shapes documented in docs/PROTOCOL.md. The user message text picks the
 // scenario: "[demande]" (a request left in the box « À toi » through ask_user, ESC-509), "[decision KEY]" (a choice that settles the ticket KEY, decision: true, ESC-846), "[chef-prend KEY]" and "[chef-regle KEY]" (the squad lead takes the ticket KEY of the box in hand, or ticks it as settled, ESC-557), "[page montre]", "[page maj p-N]", "[page ferme p-N]", "[page calme]" (an agent's page shown, updated and closed by Escouade's show_page and close_page, AP-3), "[page demande]" and "[page piege]", "[pilote p-N]", "[pilote p-N encore]" and "[pilote p-N attends]" (its page driven by drive_browser, gesture by gesture, AB-8) (a review that carries a request, and a page of its own that tries to answer it alone, AP-4), "[artefact]" (an artifact published, or its skill unknown without CLAUDE_CODE_ARTIFACT; ESC-400), "[artefact vN]" (version N of an artifact published at ESCOUADE_E2E_ARTIFACT_ORIGIN, AB-10), "question", "permission" ("permission trente": a command of thirty lines), "edit", "slow", "crash", "grandchild", "raisonnement" (a thinking block
 // before the reply), "[refus]" (a safeguard refuses the turn, and every turn after it while the conversation holds that
-// message, the resumed session's read up to `--resume-session-at`; ESC-416); anything else is a
+// message, the resumed session's read up to `--resume-session-at`; ESC-416); in a ticket, "[fin-en-erreur]" and "[fin-non-verifiee]" end the turn of its
+// report flagged an error, with no cause or with actions auto mode could not check (ESC-853); anything else is a
 // plain reply ("grandchild" starts a program that lasts a minute in its folder, and says its pid; with
 // [detached] too, that program outlives the process). A `--resume=missing…` session fails like an
 // unknown session does, forked or not; with `--fork-session`, the resumed conversation goes on under a new session id, and a
@@ -1260,7 +1261,8 @@ function startSession() {
     ev({ type: 'message_stop' });
   }
 
-  function result({ isError = false, subtype = 'success' } = {}) {
+  // `said`: its `result` text (else Claude Code's words for a turn that went well, or failed); `more`: other members.
+  function result({ isError = false, subtype = 'success', said = null, more = {} } = {}) {
     usage.inputTokens += 100;
     usage.outputTokens += 20;
     usage.cacheReadInputTokens += 1000;
@@ -1271,7 +1273,8 @@ function startSession() {
       is_error: isError,
       duration_ms: 1200,
       session_id: sessionId,
-      result: isError ? 'Erreur simulée' : 'ok',
+      result: said ?? (isError ? 'Erreur simulée' : 'ok'),
+      ...more,
       modelUsage: { [`claude-${model}-test`]: { ...usage, contextWindow: 200000, canonicalModel: `claude-${model}-test` } },
     });
     const overage = overageOn();
@@ -1623,7 +1626,17 @@ function startSession() {
         ouvrir: `http://localhost:${port}/fonction`,
       };
     }
-    streamText(`Boucle ${loop} faite.\n\n\`\`\`escouade\n${JSON.stringify(report)}\n\`\`\``);
+    const said = `Boucle ${loop} faite.\n\n\`\`\`escouade\n${JSON.stringify(report)}\n\`\`\``;
+    streamText(said);
+    // Its reply flagged an error with no cause beside it (ESC-853), or (Claude Code 2.1.341) with actions that auto
+    // mode could not check, which did not run: `is_error` on a `success` whose `result` is the reply.
+    if (all.includes('[fin-en-erreur]') || all.includes('[fin-non-verifiee]')) {
+      const denials = all.includes('[fin-non-verifiee]')
+        ? [{ tool_name: 'Bash', tool_use_id: 'toolu_unchecked', tool_input: { command: 'git push' }, reason: 'auto_mode_unchecked' }]
+        : [];
+      result({ isError: true, said, more: { stop_reason: 'end_turn', permission_denials: denials } });
+      return;
+    }
     result();
   }
 

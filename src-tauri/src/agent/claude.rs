@@ -408,8 +408,8 @@ impl AgentRt {
         let TurnResult {
             id,
             failed: is_error,
-            error,
-            failure,
+            mut error,
+            mut failure,
             reply: said,
             limited,
             resets,
@@ -421,6 +421,56 @@ impl AgentRt {
             models,
         } = r;
         let interrupted = std::mem::take(&mut self.interrupted);
+        // What made it an error, if it is one (ESC-853): a flag with no cause, its text the agent's final reply, is a turn
+        // that ended as turns do; a real error keeps its cause for reason, never the agent's reply.
+        let cause = self.turn_cause.take();
+        let error_told = std::mem::take(&mut self.turn_error_told);
+        let mut is_error = is_error;
+        if is_error && !interrupted && !limited && !sign_in && !self.refused {
+            let verdict = turncause::judge(
+                i18n::ui(),
+                cause.as_ref(),
+                error_told,
+                &failure,
+                &self.final_text,
+            );
+            let read = match &verdict {
+                turncause::Verdict::Finished => "read as finished",
+                turncause::Verdict::Error(_) => "blocking",
+            };
+            let named = cause.as_ref().map_or_else(
+                || "no result seen".to_string(),
+                turncause::TurnCause::describe,
+            );
+            log::warn!(
+                "agent {}: turn flagged an error by its harness {:?}: {named} api_error={error_told}, {read}",
+                self.meta.id,
+                self.meta.engine,
+            );
+            match verdict {
+                turncause::Verdict::Finished => {
+                    is_error = false;
+                    error = None;
+                }
+                turncause::Verdict::Error(reason) => {
+                    if error.as_deref().map(str::trim) == Some(failure.trim()) {
+                        error = Some(reason.clone());
+                    }
+                    failure = reason;
+                }
+            }
+        } else if is_error && !interrupted {
+            let named = cause.as_ref().map_or_else(
+                || "no result seen".to_string(),
+                turncause::TurnCause::describe,
+            );
+            log::warn!(
+                "agent {}: turn flagged an error by its harness {:?}: {named} api_error={error_told} limited={limited} sign_in={sign_in} refused={}",
+                self.meta.id,
+                self.meta.engine,
+                self.refused,
+            );
+        }
         // The exact figures below replace the running estimate.
         self.live.clear();
         self.heat_close();

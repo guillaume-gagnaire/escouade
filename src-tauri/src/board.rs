@@ -1923,6 +1923,11 @@ mod tests {
         let mut t = ticket(1, 5);
         turn_end(Lang::Fr, &mut t, &TurnEnd::Error(String::new()), None, 1);
         assert_eq!(t.blocked.as_deref(), Some("Erreur : erreur inconnue"));
+        // A real cause named by the core (ESC-853) is the reason, whole.
+        let mut t = ticket(1, 5);
+        let cause = "Claude Code a atteint sa limite de tours (error_max_turns)";
+        assert!(turn_end(Lang::Fr, &mut t, &TurnEnd::Error(cause.into()), None, 1).blocked);
+        assert_eq!(t.blocked, Some(format!("Erreur : {cause}")));
         let mut t = ticket(1, 5);
         assert_eq!(
             turn_end(Lang::Fr, &mut t, &TurnEnd::Limited, None, 1),

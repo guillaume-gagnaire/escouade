@@ -9813,6 +9813,51 @@ async fn a_limit_of_fables_week_pauses_no_account_and_waits_for_fables_tickets_a
     assert_eq!(h.core.autopilot_pause(), None);
 }
 
+/// ESC-853: Claude Code flags an error on a turn whose text is the agent's final reply, with no cause beside it. The
+/// ticket reads its report as that of any turn, and is not blocked with « Erreur : <its reply> ».
+#[tokio::test]
+async fn a_ticket_whose_reply_is_flagged_an_error_with_no_cause_reads_its_report() {
+    let h = harness("tk-flagged");
+    let (p, _) = h.project(false).await;
+    let t = h
+        .core
+        .ticket_create(
+            &p.id,
+            draft("Finir [ok] [fin-en-erreur]", &["un", "deux"], 5),
+        )
+        .await
+        .unwrap();
+    h.wait_ticket(&t.id, "to test or blocked", |t| {
+        t.column == Column::Review || t.blocked.is_some()
+    })
+    .await;
+    let done = h.ticket(&t.id);
+    assert_eq!(done.blocked, None);
+    assert_eq!(done.column, Column::Review);
+    assert!(done.criteria.iter().all(|c| c.ok), "{:?}", done.criteria);
+}
+
+/// ESC-853: the same reply, but actions auto mode could not check did not run: a real cause, which blocks the ticket
+/// in its own words, never the agent's reply.
+#[tokio::test]
+async fn a_ticket_whose_actions_auto_mode_could_not_check_is_blocked_with_that_cause() {
+    let h = harness("tk-unchecked");
+    let (p, _) = h.project(false).await;
+    let t = h
+        .core
+        .ticket_create(&p.id, draft("Finir [ok] [fin-non-verifiee]", &["un"], 5))
+        .await
+        .unwrap();
+    h.wait_ticket(&t.id, "blocked", |t| t.blocked.is_some())
+        .await;
+    let blocked = h.ticket(&t.id);
+    assert_eq!(blocked.column, Column::Doing);
+    assert_eq!(
+        blocked.blocked.as_deref(),
+        Some("Erreur : Le mode Auto n’a pas pu vérifier 1 action(s) de l’agent : elles n’ont pas tourné. Reprends-le, ou passe-le dans un autre mode.")
+    );
+}
+
 #[tokio::test]
 async fn a_ticket_whose_turn_a_safeguard_refused_is_blocked_for_it_and_is_not_sent_again_by_itself()
 {

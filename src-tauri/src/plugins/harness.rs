@@ -3598,6 +3598,14 @@ impl ProcessEngineProcess {
             if stopped.is_some() {
                 continue;
             }
+            // How a turn ended, as its harness told it (ESC-853): the core reads it, ahead of the items of its end.
+            if let Some(cause) = batch
+                .iter()
+                .rev()
+                .find_map(|l| crate::agent::turncause::of_line(l))
+            {
+                on_frame(json!({ "turnCause": cause }));
+            }
             match self.translate_batch(batch, on_frame).await {
                 Ok(()) => {}
                 // Said once, its harness stopped (`lost`).

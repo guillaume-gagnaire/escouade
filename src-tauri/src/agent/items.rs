@@ -679,6 +679,21 @@ impl AgentRt {
                 let rest = std::mem::take(&mut self.limit_rest) && limited.is_some();
                 let failed = error.is_some() && !rest;
                 let ended_badly = failed || rest;
+                // Why it is taken in error (ESC-853): its harness's own kind of end, never a word of it. An ACP harness
+                // ends a turn in error only by an error answered to its prompt, never by its `stopReason`.
+                let cause = self.turn_cause.take();
+                let error_told = std::mem::take(&mut self.turn_error_told);
+                if ended_badly {
+                    let named = cause
+                        .as_ref()
+                        .map_or_else(|| "no end seen".to_string(), turncause::TurnCause::describe);
+                    log::warn!(
+                        "agent {}: turn in error by its harness {:?}: {named} error_told={error_told} limited={} refused={refused}",
+                        self.meta.id,
+                        self.meta.engine,
+                        limited.is_some(),
+                    );
+                }
                 // A resume planned is over (the core plans the next one, `fx.limited`), as is a move once a turn
                 // went well after it; the plan's files are read again (as the core's own translations do).
                 if self.meta.resume_at.take().is_some() {
@@ -755,6 +770,10 @@ impl AgentRt {
                     "warn" | "warning" | "error" => level,
                     _ => "info".to_string(),
                 };
+                // An error told in the turn (an API error's message): its end in error has a cause (ESC-853).
+                if level == "error" {
+                    self.turn_error_told = true;
+                }
                 let item = json!({ "kind": "notice", "id": new_id(), "ts": now_ms(), "level": level, "text": text });
                 self.append(item, fx);
             }
