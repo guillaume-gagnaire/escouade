@@ -6,6 +6,8 @@ Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. 
 
 ## [Non publié]
 
+## [2.3.0-beta.16] — 2026-12-10
+
 - Docs : l’onglet Docs disparaît. La spec et les décisions restent des fichiers de `.escouade/` du dépôt, que les agents tiennent à jour : tu les trouves par `Ctrl+K`, et le pourquoi d’un ticket se lit dans « Ce qui change », au moment de le valider. Au premier lancement, la spec d’une branche des docs ou du serveur d’équipe est recopiée une fois dans le dépôt, sans rien écraser ni commiter.
 - Plugins : le premier appel à un plugin qui démarre, sur un poste lent ou juste après une mise à jour, n'échoue plus faute de réponse à temps (ouvrir la vue de Grok, lire ses modèles) : son délai ne compte plus le démarrage.
 

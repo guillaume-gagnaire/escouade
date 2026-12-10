@@ -6,6 +6,8 @@ To write an entry: one or two short sentences, for a human reader. What they can
 
 ## [Unreleased]
 
+## [2.3.0-beta.16] — 2026-12-10
+
 - Docs: the Docs tab is gone. The spec and decisions stay files of the repository’s `.escouade/`, kept up to date by the agents: find them with `Ctrl+K`, and read why a ticket changed things in “What changes”, when you approve it. On first launch, the spec of a docs branch or of the team server is copied once into the repository, overwriting and committing nothing.
 - Plugins: the first call to a plugin that is starting, on a slow machine or right after an update, no longer fails for want of an answer in time (opening Grok's view, reading its models): its delay no longer counts the start.
 
