@@ -435,8 +435,8 @@ impl AgentRt {
                 &self.final_text,
             );
             let read = match &verdict {
-                turncause::Verdict::Finished => "read as finished",
-                turncause::Verdict::Error(_) => "blocking",
+                turncause::TurnVerdict::Finished => "read as finished",
+                turncause::TurnVerdict::Error(_) => "blocking",
             };
             let named = cause.as_ref().map_or_else(
                 || "no result seen".to_string(),
@@ -448,11 +448,11 @@ impl AgentRt {
                 self.meta.engine,
             );
             match verdict {
-                turncause::Verdict::Finished => {
+                turncause::TurnVerdict::Finished => {
                     is_error = false;
                     error = None;
                 }
-                turncause::Verdict::Error(reason) => {
+                turncause::TurnVerdict::Error(reason) => {
                     if error.as_deref().map(str::trim) == Some(failure.trim()) {
                         error = Some(reason.clone());
                     }

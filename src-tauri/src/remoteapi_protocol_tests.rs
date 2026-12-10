@@ -5,8 +5,10 @@
 //! **The shape** is read from the sources (`syn`): each command served at a distance (its scope, its class, its
 //! arguments and its result), each message of `proto` (`ToServer`, `ToClient`, the binary frames, the codes of the
 //! refusals) and the events (`subscribe`'s through its channel, the host's), each with the types they carry, followed
-//! into their definitions in the workspace (their `serde` attributes kept, their docs not). One line by command or
-//! message, with a hash of all it carries.
+//! into their definitions in the workspace (their `serde` attributes kept, their docs not). Only a type that goes on
+//! the wire is followed: one that derives or implements `Serialize` or `Deserialize` (ESC-853: the names are matched
+//! alone, and a homonym of the core's own, never serialized, led the hash to `Core` and `AgentRt`). One line by command
+//! or message, with a hash of all it carries.
 //!
 //! When it changes, [`the_shape_of_the_protocol_follows_its_number_or_its_note_additive`] fails until either:
 //! - the number is raised (`PROTOCOL` in `remoteapi/proto.rs`, and `src/lib/protocol.ts`, `escouade-mobile`'s car), then
@@ -413,6 +415,7 @@ fn a_name_another_crate_defines_is_followed_to_its_public_types_only() {
     let def = |public: bool, text: &str| Def {
         krate: "other".into(),
         public,
+        wire: true,
         text: text.into(),
         refs: BTreeSet::new(),
     };
@@ -421,6 +424,7 @@ fn a_name_another_crate_defines_is_followed_to_its_public_types_only() {
             ("Wire".to_string(), vec![def(true, wire)]),
             ("Inner".to_string(), vec![def(false, inner)]),
         ]),
+        serialized: BTreeSet::new(),
         files: HashMap::new(),
     };
     let refs = || BTreeSet::from(["Wire".to_string(), "Inner".to_string()]);
@@ -447,12 +451,51 @@ fn a_name_another_crate_defines_is_followed_to_its_public_types_only() {
     );
 }
 
+#[test]
+fn a_type_never_serialized_is_never_followed_whatever_its_name() {
+    // A command gives a `Summary`: the crate defines two, the wire's and a homonym of its core that holds the core's
+    // own state, never serialized; the wire's carries a `Stamp`, serialized by hand (ESC-853).
+    let sources = |core: &str, wire: &str, stamp: &str| {
+        let text = format!(
+            "#[derive(Debug, Clone, serde::Serialize)] pub struct Summary {{ a: {wire}, at: Stamp }}\n\
+             mod core {{ pub struct Summary {{ rt: {core} }} }}\n\
+             pub struct Stamp {{ s: {stamp} }}\n\
+             impl serde::Serialize for Stamp {{}}"
+        );
+        let file = syn::parse_file(&text).unwrap();
+        let mut s = Sources {
+            types: HashMap::new(),
+            serialized: BTreeSet::new(),
+            files: HashMap::new(),
+        };
+        collect(&file.items, "escouade", &mut s.types, &mut s.serialized);
+        s
+    };
+    let hash = |s: &Sources| {
+        hash_of(
+            "fn command() -> Summary",
+            BTreeSet::from(["Summary".to_string()]),
+            "escouade",
+            s,
+        )
+    };
+    let before = hash(&sources("u32", "u32", "u32"));
+    // The core's homonym changed: nothing of the wire did.
+    assert_eq!(hash(&sources("u64", "u32", "u32")), before);
+    // The wire's own changed, or what it carries serialized by hand: the wire may have.
+    assert_ne!(hash(&sources("u32", "u64", "u32")), before);
+    assert_ne!(hash(&sources("u32", "u32", "u64")), before);
+}
+
 /// A definition of the workspace: its crate, its text as the wire sees it, the names it refers to.
 #[derive(Debug, Clone)]
 struct Def {
     krate: String,
     /// Whether it is `pub` (its visibility is taken out of `text`): only such a one can be what another crate cites.
     public: bool,
+    /// Whether it derives `Serialize` or `Deserialize`, or is an alias: else only an `impl` of them by hand
+    /// (`Sources::serialized`) puts it on the wire (ESC-853).
+    wire: bool,
     text: String,
     refs: BTreeSet<String>,
 }
@@ -460,6 +503,8 @@ struct Def {
 /// The types of the workspace by name, and the items of the files the commands and the messages are in.
 struct Sources {
     types: HashMap<String, Vec<Def>>,
+    /// The names of the types that implement `Serialize` or `Deserialize` by hand.
+    serialized: BTreeSet<String>,
     files: HashMap<String, syn::File>,
 }
 
@@ -474,6 +519,7 @@ fn sources() -> Sources {
     files.sort();
     let mut out = Sources {
         types: HashMap::new(),
+        serialized: BTreeSet::new(),
         files: HashMap::new(),
     };
     for path in files {
@@ -492,7 +538,7 @@ fn sources() -> Sources {
         let Ok(file) = syn::parse_file(&text) else {
             continue;
         };
-        collect(&file.items, &krate, &mut out.types);
+        collect(&file.items, &krate, &mut out.types, &mut out.serialized);
         out.files.insert(rel, file);
     }
     out
@@ -536,17 +582,37 @@ fn names_of_fields<'a>(fields: impl IntoIterator<Item = &'a syn::Field>) -> BTre
         .collect()
 }
 
-fn collect(items: &[syn::Item], krate: &str, types: &mut HashMap<String, Vec<Def>>) {
+fn collect(
+    items: &[syn::Item],
+    krate: &str,
+    types: &mut HashMap<String, Vec<Def>>,
+    serialized: &mut BTreeSet<String>,
+) {
     for item in items {
-        let (name, public, text, refs) = match item {
+        let (name, public, wire, text, refs) = match item {
             syn::Item::Mod(m) if !is_test(&m.attrs) => {
                 if let Some((_, inner)) = &m.content {
-                    collect(inner, krate, types);
+                    collect(inner, krate, types, serialized);
+                }
+                continue;
+            }
+            // `impl Serialize for Foo`, `impl<'de> Deserialize<'de> for Foo`: `Foo` goes on the wire.
+            syn::Item::Impl(i) if !is_test(&i.attrs) => {
+                let by_serde = i.trait_.as_ref().is_some_and(|(_, path, _)| {
+                    path.segments
+                        .last()
+                        .is_some_and(|s| s.ident == "Serialize" || s.ident == "Deserialize")
+                });
+                if let (true, syn::Type::Path(p)) = (by_serde, &*i.self_ty) {
+                    if let Some(last) = p.path.segments.last() {
+                        serialized.insert(last.ident.to_string());
+                    }
                 }
                 continue;
             }
             syn::Item::Struct(s) if !is_test(&s.attrs) => {
                 let public = matches!(s.vis, syn::Visibility::Public(_));
+                let wire = derives_serde(&s.attrs);
                 let mut s = s.clone();
                 serde_only(&mut s.attrs);
                 s.vis = syn::Visibility::Inherited;
@@ -558,12 +624,14 @@ fn collect(items: &[syn::Item], krate: &str, types: &mut HashMap<String, Vec<Def
                 (
                     s.ident.to_string(),
                     public,
+                    wire,
                     s.to_token_stream().to_string(),
                     refs,
                 )
             }
             syn::Item::Enum(e) if !is_test(&e.attrs) => {
                 let public = matches!(e.vis, syn::Visibility::Public(_));
+                let wire = derives_serde(&e.attrs);
                 let mut e = e.clone();
                 serde_only(&mut e.attrs);
                 e.vis = syn::Visibility::Inherited;
@@ -577,10 +645,12 @@ fn collect(items: &[syn::Item], krate: &str, types: &mut HashMap<String, Vec<Def
                 (
                     e.ident.to_string(),
                     public,
+                    wire,
                     e.to_token_stream().to_string(),
                     refs,
                 )
             }
+            // An alias is what it names: followed, the names it carries tell the rest.
             syn::Item::Type(t) if !is_test(&t.attrs) => {
                 let public = matches!(t.vis, syn::Visibility::Public(_));
                 let mut t = t.clone();
@@ -590,6 +660,7 @@ fn collect(items: &[syn::Item], krate: &str, types: &mut HashMap<String, Vec<Def
                 (
                     t.ident.to_string(),
                     public,
+                    true,
                     t.to_token_stream().to_string(),
                     refs,
                 )
@@ -600,10 +671,23 @@ fn collect(items: &[syn::Item], krate: &str, types: &mut HashMap<String, Vec<Def
         types.entry(name).or_default().push(Def {
             krate: krate.to_string(),
             public,
+            wire,
             text,
             refs,
         });
     }
+}
+
+/// Whether `attrs` derive `Serialize` or `Deserialize` (`serde::` or not).
+fn derives_serde(attrs: &[syn::Attribute]) -> bool {
+    attrs.iter().any(|a| {
+        a.path().is_ident("derive") && {
+            let text = a.to_token_stream().to_string();
+            names_in(&text)
+                .iter()
+                .any(|n| n == "Serialize" || n == "Deserialize")
+        }
+    })
 }
 
 /// The names of types a text refers to: its words that begin with a capital, outside its strings.
@@ -652,11 +736,15 @@ fn hash_of(text: &str, refs: BTreeSet<String>, krate: &str, sources: &Sources) -
         let Some(defs) = sources.types.get(&name) else {
             continue;
         };
+        // Those that go on the wire alone: a type never serialized is no command's, whatever its name (ESC-853: a
+        // `Summary`, an `Outcome`, a `Run` of the core led to `Core` and `AgentRt`).
+        let by_hand = sources.serialized.contains(&name);
+        let defs: Vec<&Def> = defs.iter().filter(|d| d.wire || by_hand).collect();
         // The referrer's crate's own first; else every public one of that name in another crate: a private type of
         // another crate cannot be the one it cites (ESC-850: the `Inner` of the plugins' runtime is no command's).
-        let own: Vec<&Def> = defs.iter().filter(|d| d.krate == from).collect();
+        let own: Vec<&Def> = defs.iter().copied().filter(|d| d.krate == from).collect();
         let chosen: Vec<&Def> = if own.is_empty() {
-            defs.iter().filter(|d| d.public).collect()
+            defs.iter().copied().filter(|d| d.public).collect()
         } else {
             own
         };

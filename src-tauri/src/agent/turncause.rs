@@ -78,7 +78,7 @@ impl TurnCause {
 /// What the core makes of a turn its harness flagged an error, after a usage limit, a lost sign-in and a refusal were
 /// set apart.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Verdict {
+pub enum TurnVerdict {
     /// The flag has no cause and its text is the agent's final reply: a turn that ended as turns do.
     Finished,
     /// A real error, its reason to be shown (the harness's own, else the cause named in words).
@@ -93,12 +93,12 @@ pub fn judge(
     error_told: bool,
     failure: &str,
     reply: &str,
-) -> Verdict {
+) -> TurnVerdict {
     let reply = reply.trim();
     // The reason given is the agent's reply: no word of an error.
     let is_reply = !reply.is_empty() && failure.trim() == reply;
     let Some(c) = cause else {
-        return Verdict::Error(if is_reply {
+        return TurnVerdict::Error(if is_reply {
             tr_in!(
                 lang,
                 "Claude Code a marqué ce tour en erreur sans en donner la cause",
@@ -110,19 +110,19 @@ pub fn judge(
     };
     if c.unchecked > 0 {
         let n = c.unchecked;
-        return Verdict::Error(tr_in!(
+        return TurnVerdict::Error(tr_in!(
             lang,
             "Le mode Auto n’a pas pu vérifier {n} action(s) de l’agent : elles n’ont pas tourné. Reprends-le, ou passe-le dans un autre mode.",
             "Auto mode could not check {n} action(s) of the agent: they did not run. Resume it, or switch it to another mode."
         ));
     }
     if !is_reply {
-        return Verdict::Error(failure.to_string());
+        return TurnVerdict::Error(failure.to_string());
     }
     if !c.names_one() && !error_told {
-        return Verdict::Finished;
+        return TurnVerdict::Finished;
     }
-    Verdict::Error(words(lang, c, error_told))
+    TurnVerdict::Error(words(lang, c, error_told))
 }
 
 /// The cause named in words, when the harness gave none but the agent's reply.
