@@ -643,8 +643,105 @@ async fn started(
         )
         .await
     });
-    let api = ready_rx.await.expect("the server is ready");
+    let mut task = task;
+    let api = ready_or_why(ready_rx, &mut task).await;
     (api, stop_tx, task)
+}
+
+/// What `serve` told `ready`; when it stopped first, a panic that says why (ESC-851): its error, or its own panic's
+/// message, never a mute `RecvError`.
+async fn ready_or_why<T>(
+    ready: tokio::sync::oneshot::Receiver<T>,
+    task: &mut tokio::task::JoinHandle<anyhow::Result<()>>,
+) -> T {
+    match ready.await {
+        Ok(ready) => ready,
+        Err(_) => {
+            let why = why_not_ready(task.await);
+            // The log of a test that captures it (`capture_log`) goes nowhere else: its last lines said with it.
+            let lines = captured().lock().map(|l| l.clone()).unwrap_or_default();
+            let last = lines[lines.len().saturating_sub(40)..].join("\n  ");
+            if last.is_empty() {
+                panic!("{why}");
+            }
+            panic!("{why}\nthe last lines of the captured log:\n  {last}");
+        }
+    }
+}
+
+/// What has `file` open, as `lsof` says it (Unix); a line that says why not otherwise.
+fn holders(file: &std::path::Path) -> String {
+    if !cfg!(unix) {
+        return format!("{}: no lsof here", file.display());
+    }
+    match std::process::Command::new("lsof")
+        .arg("--")
+        .arg(file)
+        .output()
+    {
+        Ok(out) => format!(
+            "lsof {}:\n{}{}",
+            file.display(),
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        ),
+        Err(e) => format!("lsof {}: {e}", file.display()),
+    }
+}
+
+/// Why `serve`, ended as `ended`, never told `ready`.
+fn why_not_ready(ended: Result<anyhow::Result<()>, tokio::task::JoinError>) -> String {
+    match ended {
+        Ok(Err(e)) => match e.downcast_ref::<crate::headless::FolderHeld>() {
+            // Held by whom: what still has the lock's file open (a process, this one included).
+            Some(held) => format!(
+                "the server is not ready, serve failed: {e:#}\n{}",
+                holders(&held.0.join(crate::headless::LOCK_FILE))
+            ),
+            None => format!("the server is not ready, serve failed: {e:#}"),
+        },
+        Ok(Ok(())) => "the server is not ready, serve ended without telling ready".into(),
+        Err(e) if e.is_panic() => {
+            let payload = e.into_panic();
+            let message = payload
+                .downcast_ref::<&str>()
+                .map(|s| s.to_string())
+                .or_else(|| payload.downcast_ref::<String>().cloned())
+                .unwrap_or_else(|| "<a message that is not text>".into());
+            format!("the server is not ready, serve panicked: {message}")
+        }
+        Err(e) => format!("the server is not ready, its task was cancelled: {e}"),
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_server_that_cannot_start_says_why_and_never_a_mute_recv_error() {
+    // Its error: the folder held by another (the lock of a process before it).
+    let (_dir, data) = data("server-not-ready");
+    let held = crate::headless::InstanceLock::acquire(data.root()).unwrap();
+    let Err(why) = tokio::spawn(started(data.clone())).await else {
+        panic!("the server started on a folder held by another");
+    };
+    let why = why.into_panic();
+    let why = why.downcast_ref::<String>().expect("a message");
+    assert!(why.contains("serve failed"), "{why}");
+    assert!(why.contains(&data.root().display().to_string()), "{why}");
+    assert!(!why.contains("RecvError"), "{why}");
+    // And who holds the folder: what has its lock's file open (`lsof` under Unix).
+    assert!(why.contains(crate::headless::LOCK_FILE), "{why}");
+    if cfg!(unix) {
+        assert!(why.contains("lsof"), "{why}");
+    }
+    drop(held);
+    // Its panic, with its message.
+    let panicked = tokio::spawn(async { panic!("lost at start") }).await;
+    let why = why_not_ready(panicked.map(|()| Ok(())));
+    assert!(why.contains("serve panicked: lost at start"), "{why}");
+    let formatted = tokio::spawn(async { panic!("lost at {}", 3) }).await;
+    let why = why_not_ready(formatted.map(|()| Ok(())));
+    assert!(why.contains("serve panicked: lost at 3"), "{why}");
+    // And its end without `ready`.
+    assert!(why_not_ready(Ok(Ok(()))).contains("without telling ready"));
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -828,7 +925,8 @@ async fn listen_serves_on_the_address_asked_for_in_so_many_words() {
         )
         .await
     });
-    let addr = ready_rx.await.expect("the server is ready");
+    let mut task = task;
+    let addr = ready_or_why(ready_rx, &mut task).await;
     assert!(addr.ip().is_loopback() && addr.port() != 0, "{addr}");
     // It answers there: a handshake without a token is refused by the protocol, not by the network.
     let (_, refused) = hello(addr, "").await;
@@ -1272,7 +1370,8 @@ async fn the_name_a_tls_proxy_serves_the_api_under_is_taken_when_asked_for_and_a
         )
         .await
     });
-    let addr = ready_rx.await.unwrap();
+    let mut task = task;
+    let addr = ready_or_why(ready_rx, &mut task).await;
     for host in [
         "escouade.example.org",
         "Escouade.Example.org:443",
@@ -1715,7 +1814,8 @@ async fn serve_with_the_browser_s_page_serves_it_on_the_api_s_port() {
             )
             .await
         });
-        let addr = ready_rx.await.expect("the server is ready");
+        let mut task = task;
+        let addr = ready_or_why(ready_rx, &mut task).await;
         let mut s = tokio::net::TcpStream::connect(addr).await.unwrap();
         s.write_all(format!("GET / HTTP/1.1\r\nHost: {addr}\r\n\r\n").as_bytes())
             .await
@@ -1799,7 +1899,8 @@ async fn a_browser_pairs_by_its_key_and_proves_itself_and_the_log_says_neither_c
         )
         .await
     });
-    let addr = ready_rx.await.expect("the server is ready");
+    let mut task = task;
+    let addr = ready_or_why(ready_rx, &mut task).await;
     let origin = format!("http://{addr}");
     let key = TestKey::new();
     // `escouade-server pair` beside it; the page pairs with its key.
