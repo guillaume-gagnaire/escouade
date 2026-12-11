@@ -8,6 +8,7 @@ To write an entry: one or two short sentences, for a human reader. What they can
 
 - Team server: one server now holds several teams, each closed to the others. This breaks compatibility for whoever hosts a team server: it refuses earlier versions of Escouade and does not take its old database back, so export your teams first and start from an empty volume; the `init` command is gone.
 - Team: a device joins several teams of the same server with one account and one connection, each team keeping its own keys, tile and projects. An earlier team server is refused with a note that its administrator must reinstall it, and an earlier team left on the computer only offers to remove it.
+- Team settings: a version typed before the screen finished loading is no longer erased.
 - Servers: both kinds of servers now speak https by default, with a certificate of their own when nothing holds TLS in front of them. Escouade trusts it only after a proof of its fingerprint, follows on its own a certificate the server renewed, and refuses an http address other than this computer's.
 - Team: a new version of Escouade still works with an older team server as long as they share the protocol; otherwise the window says which one to update, and a feature the server doesn't have yet says it waits for its update instead of failing with an error.
 - Servers: with a server that predates compatibility by protocol, Escouade now clearly says the server needs updating, once and for all, never this computer.
