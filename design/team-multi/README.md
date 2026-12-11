@@ -1,0 +1,30 @@
+# ESC-857 — un serveur d'équipe qui porte plusieurs équipes, sans console
+
+La conception est dans [`docs/TEAM-MULTI.md`](../../docs/TEAM-MULTI.md) : le modèle, la reconnaissance d'un serveur, la prise d'un serveur neuf sans terminal, le code d'équipe, l'isolement, les abus, le protocole d'équipe 2, le passage de team.gagnaire.dev, les choix M1 à M12 et le découpage MT-0 à MT-12 et EX-1 à EX-5.
+
+Rien du produit ne change dans ce ticket : ce sont des maquettes statiques des parcours.
+
+- `maquette.html` : `#serveurs` (l'onglet Serveurs : serveurs d'équipe avec leurs équipes, serveurs d'exécution), `#ajouter` (un seul champ, la reconnaissance en cours), `#reconnu` (un serveur d'équipe reconnu, déjà pris : « Rejoindre avec un code » ou « Créer une équipe »), `#erreur` (les messages clairs), `#installer` (Escouade installe le serveur, par Coolify ou par SSH), `#prendre` (un serveur neuf reconnu, pris avec la clé de ce poste), `#code-prise` (le repli : le code du journal, ou la variable), `#execution` (un serveur d'exécution reconnu), `#creer`, `#code` (le code d'équipe et ses mots), `#rejoindre`, `#attente`, `#demande` (chez l'administrateur ; `?d=a` comparer les mots, `?d=b` choisir parmi trois), `#gerer` (gérer le serveur : qui crée des équipes, quotas, opérateurs, récupération, sauvegarde, mise à jour). `&theme=light` pour le clair. La page prend la taille de la fenêtre : 1440 × 900 ou 1024 × 728.
+- `base.css` : les styles des maquettes de `design/team-2-3/` (jetons de `src/app.css`, coque de la 2.0, réglages 2.2 en direction A) ; `icons.js` : les icônes de `src/lib/icons.ts`.
+- `captures/` : `node design/team-multi/render.mjs` (60 PNG : 15 écrans en sombre et en clair `-clair`, à 1440 et à 1024 `-1024`). Le script signale les erreurs de la page, une page vide, un texte qui déborde, ce qui sort de la fenêtre et ce qu'une boîte coupe ; la dernière passe ne signale rien. `--sheets` écrit des planches (`captures/planches/`, non versionnées) ; `--boards` écrit `captures/choix/`, quatre planches par parcours, en sombre et en clair, jointes à la demande dans « À toi ».
+
+Données fictives : le serveur d'équipe `team.acme.fr` ; les équipes **Acme**, **Bureau d'études** et **Lab** (en attente) ; les serveurs d'exécution **Travail** et **Perso** ; Malik Benali qui demande à entrer ; Hugo Lefèvre, opérateur. Le code, les mots et les clés montrés sont inventés.
+
+## Les planches
+
+| Parcours                                     | Sombre                                        | Clair                                        |
+| -------------------------------------------- | --------------------------------------------- | -------------------------------------------- |
+| 1 — Ajouter un serveur, un seul champ        | ![](captures/choix/1-ajouter-sombre.png)      | ![](captures/choix/1-ajouter-clair.png)      |
+| 2 — Sans console : installer, prendre, gérer | ![](captures/choix/2-sans-console-sombre.png) | ![](captures/choix/2-sans-console-clair.png) |
+| 3 — Les équipes : créer, code, rejoindre     | ![](captures/choix/3-equipes-sombre.png)      | ![](captures/choix/3-equipes-clair.png)      |
+| 4 — La validation par un administrateur      | ![](captures/choix/4-validation-sombre.png)   | ![](captures/choix/4-validation-clair.png)   |
+
+## La demande chez l'administrateur : deux directions (M5)
+
+- **A — comparer** : l'administrateur lit les six mots de la demande et les compare à ceux que le demandeur lui dit de vive voix.
+- **B — choisir parmi trois** (recommandée) : trois suites de six mots, une seule vraie ; l'administrateur choisit celle que le demandeur lui dit. On ne peut pas accepter d'un clic distrait, et une demande d'un intrus qui a le code ne passe pas sans la voix du vrai demandeur.
+
+| Écran       | A                                      | B                                      |
+| ----------- | -------------------------------------- | -------------------------------------- |
+| Sombre      | ![](captures/a-demande.png)            | ![](captures/b-demande.png)            |
+| Clair, 1024 | ![](captures/a-demande-clair-1024.png) | ![](captures/b-demande-clair-1024.png) |

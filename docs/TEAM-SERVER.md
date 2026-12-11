@@ -9,6 +9,7 @@ Les documents liés :
 - `docs/REMOTE.md` : la fondation du mode serveur, les espaces, l'app mobile ;
 - `docs/FACTORY.md` : l'onglet Docs et la mémoire partagée ;
 - `docs/STORE.md` : le store public, ses contrôles, sa signature et sa liste de révocation ;
+- [`docs/TEAM-MULTI.md`](TEAM-MULTI.md) : **plusieurs équipes par serveur** (ESC-857) : comptes, code d'équipe, demande validée par un administrateur, « Ajouter un serveur » sans console, le protocole d'équipe 2 ;
 - la spec d'Escouade : *Tickets partagés*, *.escouade.yml*, *Mémoire partagée*, *Réseau : proxy et certificats*, *Projets privés*.
 
 ## En bref
@@ -949,3 +950,7 @@ Le socle s'appuie sur la fondation du mode serveur (`docs/REMOTE.md`) pour le tr
 - des CRDT partout (C2-B) : environ 6 j de plus ;
 - l'annuaire OIDC et SCIM (C3-B) : environ 8 j de plus ;
 - la reprise native d'une session (C16-B) : environ 2 j par harness.
+
+## 17. Plusieurs équipes par serveur (ESC-857)
+
+L'étude du 2026-12-11 est dans [`TEAM-MULTI.md`](TEAM-MULTI.md). Elle fait porter à un serveur d'équipe autant d'équipes qu'on veut : un compte par personne et par serveur, des rôles du serveur (propriétaire, opérateurs) au-dessus des rôles par équipe, un code d'équipe qui prouve l'équipe sans faire entrer personne, et une demande qu'un administrateur valide en retrouvant les six mots du nouveau venu. Elle passe le protocole d'équipe en version 2 (l'équipe dans le chemin, plus de jeton d'`init`) et retire la console de l'installation des deux sortes de serveurs. Une fois ses choix tranchés et ses tickets (MT-0 à MT-12, EX-1 à EX-5) faits, §2.6, §3.3, §3.8 et §14 de ce document seront mis au protocole 2 (MT-12).

@@ -1,0 +1,467 @@
+<!doctype html>
+<!--
+  ESC-857 : plusieurs équipes par serveur, et ajouter un serveur sans console. Maquette statique, rien n'est branché.
+  Les écrans (#…) : serveurs (Réglages › Serveurs, les deux sortes), ajouter (un champ, la reconnaissance en cours),
+  installer (Escouade déploie le serveur), prendre (un serveur d'équipe neuf, pris par la clé de ce poste), execution
+  (un serveur d'exécution reconnu par SSH, neuf, pris de même), code-prise (le repli : le code du journal, ou la ligne à
+  coller dans Coolify), reconnu (un serveur d'équipe déjà pris : rejoindre ou créer), erreur (ce n'est pas un serveur
+  Escouade), creer (créer une équipe), code (le code d'équipe, fenêtre de l'équipe), rejoindre (le code collé, la carte
+  de l'équipe ouverte), attente (les six mots de la demande), demande (la demande dans « À toi » : ?d=a comparer, ?d=b
+  choisir parmi trois), gerer (gérer le serveur, pour son propriétaire).
+  &theme=light pour le clair. La page prend la taille de la fenêtre : 1440 × 900 ou 1024 × 728.
+  Jetons et coque : base.css (repris de design/team-2-3) ; polices de l'app (node_modules) ; icônes de src/lib/icons.ts
+  (icons.js). Données fictives. Captures : node design/team-multi/render.mjs
+-->
+<html lang="fr">
+<head>
+<meta charset="utf-8" />
+<title>ESC-857 · plusieurs équipes par serveur</title>
+<link rel="stylesheet" href="../../node_modules/@fontsource-variable/inter/opsz.css" />
+<link rel="stylesheet" href="../../node_modules/@fontsource/jetbrains-mono/400.css" />
+<link rel="stylesheet" href="../../node_modules/@fontsource/jetbrains-mono/500.css" />
+<link rel="stylesheet" href="base.css" />
+<script src="icons.js"></script>
+<style>
+  ::selection { background: oklch(from var(--brand) l c h / 0.3); }
+  .settings .sb { gap: 6px; }
+  .crumb { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; font-weight: 550; margin-bottom: 2px; }
+  .crumb .sep { color: var(--dim); }
+
+  /* La liste des serveurs : un bloc par serveur d'équipe, ses équipes dedans ; une ligne par serveur d'exécution. */
+  .kindh { display: flex; align-items: baseline; gap: 10px; margin: 14px 0 2px; }
+  .kindh b { font-size: 13px; font-weight: 640; }
+  .kindh span { color: var(--muted); font-size: 12px; }
+  .srv { border-radius: 12px; box-shadow: inset 0 0 0 1px var(--line-2); background: var(--raise); margin-top: 6px; overflow: hidden; }
+  .srv .sh { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; gap: 1px 12px; padding: 11px 14px; align-items: center; }
+  .srv .sh .ic { grid-row: span 2; width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; background: var(--well); box-shadow: inset 0 0 0 1px var(--line); color: var(--soft); }
+  .srv .sh b { font-weight: 630; font-size: 13px; display: flex; gap: 8px; align-items: center; min-width: 0; }
+  .srv .sh .s { grid-column: 2; color: var(--muted); font-size: 12px; min-width: 0; }
+  .srv .sh .r { grid-column: 3; grid-row: 1 / span 2; display: flex; gap: 6px; align-items: center; }
+  .teams { border-top: 1px solid var(--line); background: var(--panel); padding: 4px 14px 10px 56px; }
+  .trow { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; gap: 1px 12px; padding: 8px 0; align-items: center; border-top: 1px solid rgba(var(--fg-rgb), 0.05); }
+  .trow:first-child { border-top: 0; }
+  .trow .tp { grid-row: span 2; width: 26px; height: 26px; border-radius: 7px; font-size: 12px; }
+  .trow .tp.ghost { background: none; box-shadow: inset 0 0 0 1px var(--line-3); color: var(--muted); border: 1px dashed var(--line-3); }
+  .trow b { font-weight: 610; font-size: 12.5px; display: flex; gap: 7px; align-items: center; min-width: 0; }
+  .trow .s { grid-column: 2; color: var(--muted); font-size: 12px; min-width: 0; }
+  .trow .r { grid-column: 3; grid-row: 1 / span 2; display: flex; gap: 6px; align-items: center; }
+  .tacts { display: flex; gap: 8px; padding-top: 8px; border-top: 1px solid rgba(var(--fg-rgb), 0.05); margin-top: 2px; }
+  .xrow { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; gap: 1px 12px; padding: 11px 14px; align-items: center; border-radius: 12px; box-shadow: inset 0 0 0 1px var(--line); margin-top: 6px; }
+  .xrow .pl { grid-row: span 2; width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; font-weight: 720; font-size: 13px; background: var(--raise-2); box-shadow: inset 0 0 0 1px var(--line-3); }
+  .xrow b { font-weight: 630; font-size: 13px; display: flex; gap: 8px; align-items: center; min-width: 0; }
+  .xrow .s { grid-column: 2; color: var(--muted); font-size: 12px; min-width: 0; }
+  .xrow .r { grid-column: 3; grid-row: 1 / span 2; display: flex; gap: 6px; align-items: center; }
+
+  /* « Ajouter un serveur » : le champ unique, puis ce que la reconnaissance a trouvé. */
+  .addr { display: flex; gap: 8px; align-items: center; margin-top: 10px; }
+  .addr .field { flex: 1; height: 38px; font-size: 14px; padding: 0 12px; }
+  .addr .field.focus { box-shadow: inset 0 0 0 1px var(--line-3), 0 0 0 3px oklch(from var(--brand) l c h / 0.22); }
+  .addr .field.bad { box-shadow: inset 0 0 0 1px var(--del-line); }
+  .addr .btn { height: 38px; padding: 0 14px; }
+  .caret { display: inline-block; width: 1.5px; height: 16px; background: var(--brand); margin-left: 1px; vertical-align: -3px; }
+  .forms { color: var(--dim); font-size: 12px; margin-top: 2px; }
+  .probe { display: grid; gap: 6px; margin-top: 12px; padding: 12px 14px; border-radius: 10px; background: var(--well); box-shadow: inset 0 0 0 1px var(--line); font-size: 12.5px; }
+  .probe div { display: flex; gap: 9px; align-items: center; color: var(--soft); min-width: 0; }
+  .probe .ok { color: var(--run); }
+  .probe .no { color: var(--del); }
+  .probe .wait { color: var(--muted); }
+  .probe .d { color: var(--dim); margin-left: auto; font-size: 11.5px; white-space: nowrap; }
+  .spin { width: 13px; height: 13px; border-radius: 50%; border: 1.6px solid var(--line-3); border-top-color: var(--brand); flex: none; }
+  .hosts { display: grid; gap: 0; margin-top: 2px; }
+  .hosts div { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; gap: 10px; align-items: center; height: 34px; border-top: 1px solid rgba(var(--fg-rgb), 0.05); font-size: 12.5px; color: var(--soft); }
+  .hosts div:first-child { border-top: 0; }
+  .hosts .t { color: var(--muted); font-size: 12px; }
+  .kind { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; gap: 2px 14px; align-items: center; padding: 14px 16px; border-radius: 12px; background: var(--raise); box-shadow: inset 0 0 0 1px var(--line-2); margin-top: 10px; }
+  .kind .ic { grid-row: span 2; width: 40px; height: 40px; border-radius: 11px; display: grid; place-items: center; background: oklch(from var(--brand) l c h / 0.12); color: var(--teal-ink); box-shadow: inset 0 0 0 1px oklch(from var(--brand) l c h / 0.3); }
+  .kind b { font-size: 15px; font-weight: 650; letter-spacing: -0.01em; }
+  .kind .s { grid-column: 2; color: var(--muted); font-size: 12.5px; min-width: 0; }
+  .kind .r { grid-column: 3; grid-row: 1 / span 2; }
+  .claim { display: grid; gap: 10px; padding: 16px 18px; border-radius: 12px; box-shadow: inset 0 0 0 1px oklch(from var(--brand) l c h / 0.4); background: oklch(from var(--brand) l c h / 0.06); margin-top: 10px; }
+  .claim h3 { font-size: 15px; font-weight: 650; display: flex; gap: 9px; align-items: center; }
+  .claim p { color: var(--soft); font-size: 12.5px; line-height: 1.55; max-width: 70ch; }
+  .claim .acts { display: flex; gap: 8px; align-items: center; }
+  .claim .key { display: flex; gap: 8px; align-items: center; color: var(--muted); font-size: 12px; }
+  .ways { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; margin-top: 10px; }
+  .way { display: grid; gap: 9px; align-content: start; padding: 14px 16px; border-radius: 12px; background: var(--raise); box-shadow: inset 0 0 0 1px var(--line-2); min-width: 0; }
+  .way h3 { font-size: 13.5px; font-weight: 640; }
+  .way p { color: var(--muted); font-size: 12px; line-height: 1.5; }
+  .way.dis { background: none; box-shadow: inset 0 0 0 1px var(--line); }
+  .way.dis h3 { color: var(--muted); }
+  .way.pick { box-shadow: inset 0 0 0 1px var(--line-3); }
+  .cells { display: flex; gap: 5px; align-items: center; }
+  .cells span { width: 28px; height: 34px; border-radius: 7px; background: var(--well); box-shadow: inset 0 0 0 1px var(--line-2); display: grid; place-items: center; font-family: var(--mono); font-size: 14px; font-weight: 500; color: var(--text); }
+  .cells span.cur { box-shadow: inset 0 0 0 1px var(--line-3), 0 0 0 3px oklch(from var(--brand) l c h / 0.22); }
+  .cells i { width: 8px; height: 1.5px; background: var(--line-3); }
+  .envl { font-family: var(--mono); font-size: 11.5px; color: var(--code-fg); background: var(--well); box-shadow: inset 0 0 0 1px var(--line); border-radius: 8px; padding: 8px 10px; display: flex; gap: 8px; align-items: center; min-width: 0; }
+  .envl .ell { flex: 1; }
+  .errbox { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 4px 10px; padding: 13px 15px; border-radius: 12px; background: var(--del-bg); box-shadow: inset 0 0 0 1px var(--del-line); margin-top: 10px; }
+  .errbox .i { color: var(--del); margin-top: 2px; }
+  .errbox b { font-weight: 630; font-size: 13.5px; }
+  .errbox p { grid-column: 2; color: var(--soft); font-size: 12.5px; }
+  .errbox .acts { grid-column: 2; display: flex; gap: 8px; margin-top: 6px; }
+  .lbl { color: var(--muted); font-size: 12px; font-weight: 600; margin-top: 10px; }
+  .frow { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 10px 14px; align-items: center; margin-top: 8px; }
+  @media (max-width: 1100px) { .frow { grid-template-columns: 124px minmax(0, 1fr); } }
+  .frow .lb { color: var(--muted); font-size: 12.5px; }
+  .frow .field { width: 100%; }
+  .frow .seg { justify-self: start; }
+  .area { height: 52px; align-items: flex-start; padding-top: 8px; line-height: 1.45; }
+
+  /* Le code d'équipe et la carte. */
+  .codecard { display: grid; gap: 12px; padding: 16px 18px; border-radius: 12px; background: var(--raise); box-shadow: inset 0 0 0 1px var(--line-2); margin-top: 8px; }
+  .codecard .top { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
+  .bigcode { font-family: var(--mono); font-weight: 500; font-size: 24px; letter-spacing: 0.04em; color: var(--text); white-space: nowrap; }
+  @media (max-width: 1100px) { .bigcode { font-size: 20px; } }
+  .codecard .acts { display: flex; gap: 8px; margin-left: auto; }
+  .codecard .opts { display: flex; gap: 18px; align-items: center; flex-wrap: wrap; font-size: 12.5px; color: var(--muted); border-top: 1px solid var(--line); padding-top: 12px; }
+  .codecard .opts .rsel { margin-left: 6px; }
+  .tcard { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 4px 14px; padding: 14px 16px; border-radius: 12px; background: var(--raise); box-shadow: inset 0 0 0 1px var(--line-2); margin-top: 10px; align-items: center; }
+  .tcard .tp { grid-row: span 2; }
+  .tcard b { font-size: 15px; font-weight: 650; }
+  .tcard .s { color: var(--muted); font-size: 12.5px; }
+  .tcard .w { grid-column: 1 / -1; display: grid; gap: 6px; border-top: 1px solid var(--line); padding-top: 10px; margin-top: 6px; }
+  .tcard .w .t { display: flex; gap: 8px; align-items: center; color: var(--muted); font-size: 12px; }
+  .words.big span { height: 40px; padding: 0 14px; font-size: 16px; border-radius: 9px; }
+  .ok-line { display: flex; gap: 7px; align-items: center; color: var(--run); font-size: 12px; font-weight: 600; }
+
+  /* La demande vue par l'administrateur. */
+  .inbox { max-width: none; }
+  .ihead { display: flex; align-items: center; gap: 10px; padding-bottom: 6px; }
+  .ihead h2 { font-size: 17px; font-weight: 640; }
+  .req { max-width: 860px; }
+  .req .quote { color: var(--soft); font-size: 13px; line-height: 1.5; padding: 8px 12px; border-radius: 8px; background: var(--well); box-shadow: inset 0 0 0 1px var(--line); }
+  .req .facts { display: flex; gap: 6px; flex-wrap: wrap; }
+  .req .ask { font-weight: 620; font-size: 13px; margin-top: 2px; }
+  .opts3 { display: grid; gap: 6px; }
+  .opt { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 12px; align-items: center; padding: 9px 12px; border-radius: 10px; box-shadow: inset 0 0 0 1px var(--line-2); background: var(--panel); }
+  .opt.on { box-shadow: inset 0 0 0 1.5px var(--brand); background: oklch(from var(--brand) l c h / 0.06); }
+  .opt .rd { width: 16px; height: 16px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--line-3); display: grid; place-items: center; }
+  .opt.on .rd { box-shadow: inset 0 0 0 1.5px var(--brand); }
+  .opt.on .rd::after { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--brand); }
+  .opt .ws { display: flex; gap: 14px; flex-wrap: wrap; font-weight: 600; font-size: 13.5px; color: var(--text); }
+  .opt.none .ws { color: var(--muted); font-weight: 550; font-size: 12.5px; }
+  .req .acts { border-top: 1px solid var(--line); padding-top: 12px; }
+  .small { padding: 10px 14px; }
+  .small h3 { font-size: 13px; }
+
+  /* Gérer le serveur. */
+  .twin { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 4px 28px; }
+  @media (max-width: 1100px) { .twin { grid-template-columns: minmax(0, 1fr); gap: 0; } .twin .srow:nth-child(n + 4) { display: none; } }
+  .idrow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 1px 12px; padding: 8px 0; border-top: 1px solid rgba(var(--fg-rgb), 0.05); align-items: center; }
+  .idrow b { font-weight: 600; font-size: 12.5px; display: flex; gap: 8px; align-items: center; min-width: 0; }
+  .idrow .s { color: var(--muted); font-size: 12px; }
+  .idrow .r { grid-row: 1 / span 2; grid-column: 2; display: flex; gap: 6px; align-items: center; color: var(--soft); font-size: 12px; }
+  @media (max-width: 1100px) { .hide-narrow { display: none !important; } }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+const q = new URLSearchParams(location.search);
+const D = (q.get('d') || 'x').toLowerCase();
+if (q.get('theme') === 'light') document.documentElement.dataset.theme = 'light';
+const ROUTE = location.hash.slice(1) || 'serveurs';
+const ic = (n, s = 14) => `<svg class="i" viewBox="0 0 16 16" style="width:${s}px;height:${s}px" aria-hidden="true">${ICONS[n] || ''}</svg>`;
+const g = (s) => `«&nbsp;${s}&nbsp;»`;
+
+/* ───────── Les données fictives ───────── */
+const PROJ = {
+  FA: { name: 'facturation', color: 'oklch(0.72 0.12 155)', wait: true, team: true },
+  AC: { name: 'api-clients', color: 'oklch(0.72 0.12 300)', team: true },
+  PA: { name: 'portail-adherents', color: 'oklch(0.72 0.12 250)' },
+  BL: { name: 'blog', color: 'oklch(0.72 0.12 85)' },
+};
+const TEAM_WORDS = ['marée', 'cobalt', 'ferme', 'lynx', 'prisme', 'ocre'];
+const REQ_WORDS = ['falaise', 'tisane', 'orme', 'quartz', 'brume', 'lotus'];
+const DECOYS = [['ancre', 'givre', 'saule', 'opale', 'raton', 'cèdre'], ['baie', 'comète', 'tilleul', 'ivoire', 'loutre', 'sable']];
+const CODE = 'K7Q4-M2XZ-8PRT-W9HB';
+const tp = (l = 'A', cls = '') => `<span class="tp ${cls}" aria-hidden="true">${l}</span>`;
+const av = (i, cls = '') => `<span class="av ${cls}" aria-hidden="true">${i}</span>`;
+const words = (w, cls = '') => `<div class="words ${cls}">${w.map((x) => `<span>${x}</span>`).join('')}</div>`;
+
+/* ───────── La fenêtre (la coque de la 2.0) ───────── */
+function titlebar(o) {
+  const proj = o.view
+    ? `<span class="proj">${o.title}</span>`
+    : `<span class="proj"><span class="sq"></span><span class="ell">${PROJ[o.cur].name}</span>${PROJ[o.cur].team && o.teamMark !== false ? `<span class="shr">${tp()}Acme</span>` : ''}${ic('down', 12)}</span>`;
+  return `<header class="tb"><span class="logo">${ic('agents', 13)}</span><span class="lefts">${proj}</span>
+    <span class="search">${ic('search', 13)}<span class="ell">Rechercher</span><kbd>Ctrl K</kbd></span><span class="ed wide-only">${ic('code', 14)}Éditeur</span>
+    <span class="wb"><span class="wbtn">${ic('min', 13)}</span><span class="wbtn">${ic('max', 12)}</span><span class="wbtn">${ic('close', 13)}</span></span></header>`;
+}
+function rail(o) {
+  const teams = (o.teams ?? [['A', o.teamBadge]])
+    .map(([l, b]) => `<span class="tplate ${o.teamOn === l ? 'on' : ''}" aria-label="Équipe ${l}">${l}${b ? `<span class="badge">${b}</span>` : ''}</span>`)
+    .join('');
+  const tiles = ['FA', 'AC', 'PA', 'BL']
+    .map((k) => `<span class="tile ${k === o.cur && !o.view ? 'cur' : ''}" style="background:${PROJ[k].color}">${k}${PROJ[k].wait && k !== o.cur ? '<span class="wd"></span>' : ''}${PROJ[k].team && o.marks !== false ? '<span class="tm">A</span>' : ''}</span>`)
+    .join('');
+  return `<nav class="rail" aria-label="Projets"><span class="r-i ${o.inboxOn ? 'on' : ''}" aria-label="À toi">${ic('inbox', 16)}<span class="badge">${o.inbox ?? 2}</span></span><span class="r-i" aria-label="Vue d’ensemble">${ic('overview', 15)}</span>${teams}<span class="sep"></span>
+    ${tiles}<span class="r-i">${ic('plus', 15)}</span><span class="low"><span class="r-i">${ic('stats', 15)}</span><span class="r-i">${ic('puzzle', 15)}</span><span class="r-i ${o.gear ? 'on' : ''}">${ic('sliders', 15)}</span></span></nav>`;
+}
+function side() {
+  const A = [['relances-impayes', 'FAC-88', 'Attend ton autorisation', 'wt'], ['export-sepa', 'FAC-91', 'Écrit src/sepa/pain008.ts', 'on'], ['tests-factures', 'FAC-79', 'Lance vitest run'], ['revue-tva', 'FAC-85', 'À tester', 'idle']];
+  const list = A.map(([n, k, m, st]) => `<div class="agent ${st === 'on' ? 'on' : ''} ${st === 'wt' ? 'wt' : ''}"><div class="r"><span class="ring ${st === 'wt' ? 'wt' : st === 'idle' ? 'idle' : ''}"></span><span class="n ell">${n}</span><span class="key sp">${k}</span></div><div class="m ell">${m}</div></div>`).join('');
+  return `<div class="side"><div class="stabs"><span class="on">Agents<span class="c">4</span></span><span>Kanban</span><span>PR</span></div>
+    <div class="new"><span class="plus">${ic('plus', 12)}</span>Nouvel agent<kbd>Ctrl N</kbd></div>${list}
+    <div class="foot"><div class="r">${ic('folder', 13)}<span class="mono ell">~/dev/facturation</span></div><div class="r">${ic('branch', 13)}<span class="mono ell">main</span></div></div></div>`;
+}
+function statusbar() {
+  return `<footer class="status"><span><span class="dot ok"></span> <b>3</b> actifs</span><span><span class="dot wt"></span> <b>1</b> en attente</span><span><span class="dot"></span> <b>1</b> terminé</span>
+    <span class="sp wide-only">5h <b>34 %</b> · 7j <b>61 %</b></span><span>${ic('branch', 12)} <span class="mono">main</span></span></footer>`;
+}
+function conversation() {
+  return `<div class="chead"><b>export-sepa</b><span class="pill ok">En cours</span><span class="meta">${ic('branch', 12)}<span class="mono ell">escouade/export-sepa</span></span></div>
+    <div class="conv"><div class="col2">
+      <div class="bubble-me">Génère le fichier de prélèvement SEPA (pain.008) des relances de novembre.</div>
+      <div class="tool">${ic('read', 13)}<b>Lu</b> src/sepa/schema.ts · src/db/echeances.sql</div>
+      <div class="tool">${ic('edit', 13)}<b>Écrit</b> src/sepa/pain008.ts · <b>+184</b> lignes</div>
+      <div class="ai"><p>Le fichier suit le schéma pain.008.001.02 : une remise par date d’échéance. J’écris les tests des trois cas de la banque.</p></div>
+    </div></div><div class="composer"><div style="color:var(--muted)">Écris à l’agent…</div><div class="row"><span class="chip">${ic('shield', 12)}Édits auto</span><span class="chip">Opus · moyen</span><span class="sp"></span>${ic('clip', 15)}${ic('mic', 15)}<span class="send">${ic('up', 14)}</span></div></div>`;
+}
+function shell(o, main, over = '') {
+  document.documentElement.style.setProperty('--p', PROJ[o.cur || 'FA'].color);
+  return `<div class="win ${o.view ? 'view' : ''}">${titlebar(o)}${rail(o)}${o.view ? '' : side()}<div class="main">${main}</div>${statusbar()}${over}</div>`;
+}
+
+/* ───────── Les réglages, sur la page Serveurs ───────── */
+function settings(body, o = {}) {
+  const items = [['Général', 'sliders'], ['Fonctionnalités', 'star'], ['Serveurs', 'server', o.badge], ['Agents', 'agents'], ['Harness et comptes', 'user'], ['Kanban', 'kanban'], ['Notifications', 'bell'], ['Clés SSH', 'key'], ['Avancé', 'code']];
+  const nav = `<nav aria-label="Réglages"><span class="srch">${ic('search', 13)}Rechercher un réglage</span><span class="g">Escouade</span>
+    ${items.map(([n, i, b]) => `<span class="it ${n === 'Serveurs' ? 'on' : ''}">${ic(i, 14)}${n}${b ? `<span class="badge">${b}</span>` : ''}</span>`).join('')}
+    <span class="g">Projets</span>${['FA', 'AC', 'PA'].map((k) => `<span class="it sub"><span class="pdot" style="background:${PROJ[k].color}"></span><span class="ell">${PROJ[k].name}</span></span>`).join('')}</nav>`;
+  const sheet = `<div class="modal-wrap"><div class="settings" role="dialog" aria-label="Réglages">${nav}<div class="sb">${body}</div></div></div>`;
+  return shell({ cur: 'FA', gear: true, teamBadge: o.railBadge, teams: o.teams, marks: o.marks, teamMark: o.teamMark, inbox: o.inbox }, conversation(), sheet);
+}
+const head = (title, desc, acts = '', crumb = '') =>
+  `${crumb ? `<span class="crumb">${crumb}</span>` : ''}<div class="phead"><div><h2>${title}</h2>${desc ? `<p>${desc}</p>` : ''}</div><span class="acts">${acts}</span></div>`;
+const back = (to) => `${ic('left', 12)}Serveurs<span class="sep">›</span>${to}`;
+
+/* ── Réglages › Serveurs : les deux sortes ── */
+function serveurs() {
+  const team = `<div class="srv"><div class="sh"><span class="ic">${ic('team', 15)}</span><b>team.acme.fr<span class="pill ok">Connecté</span><span class="pill k">Propriétaire</span></b>
+      <span class="s ell">Serveur d’équipe · 2 équipes sur ce poste · chiffré de bout en bout</span><span class="r"><button class="btn sm">Gérer le serveur</button><button class="btn sm quiet" aria-label="Plus">${ic('more', 13)}</button></span></div>
+    <div class="teams">
+      <div class="trow">${tp('A')}<b>Acme<span class="pill wt">1 demande</span></b><span class="s ell">Administratrice · 6 membres · 3 projets</span><span class="r"><button class="btn sm">Ouvrir</button></span></div>
+      <div class="trow">${tp('B')}<b>Bureau d’études</b><span class="s ell">Membre · 4 membres · 1 projet</span><span class="r"><button class="btn sm">Ouvrir</button></span></div>
+      <div class="trow">${tp('L', 'ghost')}<b>Lab<span class="pill wt">En attente</span></b><span class="s ell">Ta demande attend un administrateur · envoyée il y a 20 min</span><span class="r"><button class="btn sm quiet">Voir les six mots</button></span></div>
+      <div class="tacts"><button class="btn sm">${ic('plus', 12)}Créer une équipe</button><button class="btn sm">${ic('key', 12)}Rejoindre avec un code</button></div>
+    </div></div>`;
+  const exec = `
+    <div class="xrow"><span class="pl">T</span><b>Travail<span class="pill ok">Connecté</span><span class="pill k">${ic('team', 11)}Machine de l’équipe Acme</span></b><span class="s ell"><span class="mono">ssh acme-escouade</span> · escouade.acme.internal · Escouade 2.4.0</span><span class="r"><button class="btn sm">Ouvrir</button><button class="btn sm quiet" aria-label="Plus">${ic('more', 13)}</button></span></div>
+    <div class="xrow"><span class="pl">P</span><b>Perso<span class="pill ok">Connecté</span></b><span class="s ell"><span class="mono">https://escouade.example.net</span> · Escouade 2.4.0</span><span class="r"><button class="btn sm">Ouvrir</button><button class="btn sm quiet" aria-label="Plus">${ic('more', 13)}</button></span></div>`;
+  return settings(`${head('Serveurs', 'Les serveurs d’équipe et d’exécution que ce poste connaît.', `<button class="btn primary">${ic('plus', 12)}Ajouter un serveur</button>`)}
+    <div class="kindh"><b>Serveurs d’équipe</b><span>Kanban, docs et mémoire partagés avec ton équipe</span></div>${team}
+    <div class="kindh"><b>Serveurs d’exécution</b><span>Tes agents y tournent quand ce poste est éteint</span></div>${exec}
+    <p class="hint" style="margin-top:10px">${ic('lock', 12)}Les clés de ce poste pour ces serveurs sont dans le trousseau du système.</p>`, { badge: 1, railBadge: 1, teams: [['A', 1], ['B']] });
+}
+
+/* ── Ajouter un serveur : le champ unique, la reconnaissance en cours ── */
+function ajouter() {
+  return settings(`${head('Ajouter un serveur', 'Son adresse suffit : Escouade reconnaît si c’est un serveur d’équipe ou d’exécution.', '', back('Ajouter'))}
+    <div class="addr"><span class="field filled focus"><span>team.acme.fr<span class="caret"></span></span></span><button class="btn primary">Continuer</button></div>
+    <p class="forms">Une adresse web (team.acme.fr), un hôte SSH (moi@machine, ou un hôte de ta config) ou un lien escouade://</p>
+    <div class="probe" role="status" aria-live="polite">
+      <div><span class="ok">${ic('check', 13)}</span>team.acme.fr répond, certificat valable<span class="d">38 ms</span></div>
+      <div><span class="spin" aria-hidden="true"></span><span class="wait">Quelle sorte de serveur ?</span></div>
+    </div>
+    <div class="lbl">Hôtes de ta config SSH</div>
+    <div class="hosts">
+      <div>${ic('server', 13)}<span class="mono ell">acme-escouade</span><span class="t">escouade@escouade.acme.internal · 22</span></div>
+      <div>${ic('server', 13)}<span class="mono ell">vps-perso</span><span class="t">debian@vps.example.net · 22</span></div>
+      <div>${ic('server', 13)}<span class="mono ell">bastion-ovh</span><span class="t">par bastion (ProxyJump)</span></div>
+    </div>
+    <p class="note" style="margin-top:12px">${ic('info', 12)}<span>Rien de secret ne part avant que la sorte soit connue. Pas encore de serveur ? <b style="color:var(--text);font-weight:600">Installer un serveur…</b></span></p>`);
+}
+
+/* ── Installer un serveur : Escouade le déploie et y inscrit la clé de ce poste ── */
+function installer() {
+  return settings(`${head('Installer un serveur', 'Escouade le déploie, y inscrit la clé de ce poste, puis le prend. Aucun terminal.', '', back('Installer'))}
+    <div class="frow"><span class="lb">Où</span><span class="seg"><span class="on">${ic('server', 13)}Coolify</span><span>Une machine par SSH</span></span></div>
+    <div class="frow"><span class="lb">Quoi</span><span class="seg"><span class="on">${ic('team', 13)}Serveur d’équipe</span><span>${ic('remote', 13)}Serveur d’exécution</span></span></div>
+    <div class="frow"><span class="lb">Adresse de Coolify</span><span class="field filled">https://coolify.acme.fr</span></div>
+    <div class="frow"><span class="lb">Jeton de l’API</span><span class="field filled"><span class="ell">•••••••••••••••••••• · gardé au trousseau</span></span></div>
+    <div class="frow"><span class="lb">Domaine du serveur</span><span class="field filled">team.acme.fr</span></div>
+    <div class="lbl">Ce que fait «&nbsp;Installer&nbsp;»</div>
+    <div class="plan">
+      <div class="prow"><span class="n">1</span><b>Créer la ressource</b><span class="s">Le Compose d’Escouade, dans le projet «&nbsp;Outils&nbsp;» de Coolify, avec le domaine et son certificat.</span></div>
+      <div class="prow"><span class="n">2</span><b>Inscrire ce poste comme propriétaire</b><span class="s">La variable <span class="mono">ESCOUADE_OWNER</span> : la clé publique de ce poste. Ce n’est pas un secret.</span></div>
+      <div class="prow"><span class="n">3</span><b>Déployer, puis prendre le serveur</b><span class="s">Escouade attend qu’il réponde, puis le prend avec la clé de ce poste.</span></div>
+    </div>
+    <div class="frow" style="grid-template-columns:auto 1fr"><span class="chk on">${ic('check', 11)}</span><span class="lb" style="color:var(--soft)">Oublier le jeton de Coolify une fois le serveur installé</span></div>
+    <div class="cbody" style="padding:0"><div class="acts"><button class="btn quiet">Annuler</button><span class="sp"></span><button class="btn primary">Installer</button></div></div>`);
+}
+
+/* ── Un serveur d'équipe neuf, qui attend la clé de ce poste ── */
+function prendre() {
+  return settings(`${head('Ajouter un serveur', '', '', back('Ajouter'))}
+    <div class="addr"><span class="field filled">team.acme.fr</span><button class="btn">Modifier</button></div>
+    <div class="kind"><span class="ic">${ic('team', 18)}</span><b>Serveur d’équipe</b><span class="s">team.acme.fr · neuf, sans propriétaire · protocole d’équipe 2</span><span class="r"><span class="pill ok">${ic('check', 11)}Reconnu</span></span></div>
+    <div class="claim"><h3>${ic('key', 15)}Ce serveur t’attend</h3>
+      <p>Il a été installé avec la clé de ce poste. Prends-le : tu en deviens propriétaire. Tu y créeras des équipes et tu choisiras qui d’autre peut en créer.</p>
+      <div class="key">${ic('monitor', 13)}DESKTOP-7QK2 · clé <span class="mono">ed25519:Q7d4…k2Zp</span>, la même que dans sa configuration</div>
+      <div class="acts"><button class="btn primary">Prendre le serveur</button><span class="hint">Personne d’autre ne peut le prendre : il n’accepte que cette clé.</span></div></div>
+    <p class="note" style="margin-top:12px">${ic('info', 12)}<span>Propriétaire, tu gères le serveur. Tu ne lis que les équipes dont tu es membre.</span></p>`);
+}
+
+/* ── Un serveur d'exécution reconnu par SSH, neuf ── */
+function execution() {
+  return settings(`${head('Ajouter un serveur', '', '', back('Ajouter'))}
+    <div class="addr"><span class="field filled"><span class="mono">acme-escouade</span></span><button class="btn">Modifier</button></div>
+    <div class="kind"><span class="ic">${ic('remote', 18)}</span><b>Serveur d’exécution</b><span class="s">par SSH : escouade@escouade.acme.internal · clé d’hôte connue · escouade-server 2.4.0, neuf</span><span class="r"><span class="pill ok">${ic('check', 11)}Reconnu</span></span></div>
+    <div class="claim"><h3>${ic('key', 15)}Ce serveur t’attend</h3>
+      <p>Il a été installé avec la clé de ce poste : prends-le. Tes agents y tourneront quand ce poste est éteint. Les autres appareils s’ajoutent ensuite depuis ses réglages.</p>
+      <div class="frow" style="margin-top:0"><span class="lb">Nom de l’espace</span><span class="field filled">Travail</span></div>
+      <div class="frow" style="margin-top:0"><span class="lb">Ce poste, vu de là-bas</span><span class="field filled">DESKTOP-7QK2 · Windows</span></div>
+      <div class="acts"><button class="btn primary">Prendre le serveur</button><span class="hint">Sans code d’appairage : la clé de ce poste suffit.</span></div></div>`);
+}
+
+/* ── Le repli : un serveur neuf qui n'attend pas cette clé ── */
+function codePrise() {
+  return settings(`${head('Ajouter un serveur', '', '', back('Ajouter'))}
+    <div class="addr"><span class="field filled">team.acme.fr</span><button class="btn">Modifier</button></div>
+    <div class="kind"><span class="ic">${ic('team', 18)}</span><b>Serveur d’équipe, sans propriétaire</b><span class="s">team.acme.fr · il n’a pas été installé avec la clé de ce poste</span><span class="r"><span class="pill ok">${ic('check', 11)}Reconnu</span></span></div>
+    <div class="ways">
+      <div class="way pick"><h3>Le code de prise</h3><p>Le serveur l’écrit dans son journal à chaque démarrage, tant qu’il n’a pas de propriétaire. Dans Coolify : ta ressource › Logs.</p>
+        <div class="cells" role="group" aria-label="Code de prise, 10 caractères"><span>H</span><span>4</span><span>N</span><span>Q</span><span>7</span><i></i><span>X</span><span>2</span><span class="cur"></span><span></span><span></span></div>
+        <div><button class="btn primary">Prendre le serveur</button></div></div>
+      <div class="way"><h3>Ou inscrire ce poste</h3><p>Ajoute cette variable à la ressource dans Coolify, puis redéploie. Ce n’est pas un secret : c’est la clé publique de ce poste.</p>
+        <div class="envl"><span class="ell">ESCOUADE_OWNER=escouade-owner:ed25519:Q7d4…k2Zp</span><button class="btn sm">${ic('copy', 12)}Copier</button></div>
+        <p>Escouade le reconnaîtra au redéploiement.</p></div>
+    </div>`);
+}
+
+/* ── Un serveur d'équipe déjà pris : rejoindre ou créer ── */
+function reconnu() {
+  return settings(`${head('Ajouter un serveur', '', '', back('Ajouter'))}
+    <div class="addr"><span class="field filled">team.acme.fr</span><button class="btn">Modifier</button></div>
+    <div class="kind"><span class="ic">${ic('team', 18)}</span><b>Serveur d’équipe</b><span class="s">team.acme.fr · protocole d’équipe 2</span><span class="r"><span class="pill ok">${ic('check', 11)}Reconnu</span></span></div>
+    <div class="ways">
+      <div class="way pick"><h3>Rejoindre avec un code</h3><p>Un administrateur t’a donné un code d’équipe, ou un lien escouade://. Ta demande attend qu’il la valide.</p>
+        <div class="addr" style="margin-top:0"><span class="field"><span class="mono">XXXX-XXXX-XXXX-XXXX</span></span></div><div><button class="btn primary">Continuer</button></div></div>
+      <div class="way dis"><h3>Créer une équipe</h3><p>Sur ce serveur, seuls les comptes qu’autorise son propriétaire créent des équipes. Demande-lui l’accès, ou installe ton propre serveur.</p></div>
+    </div>
+    <p class="note" style="margin-top:12px">${ic('info', 12)}<span>Tu as perdu tes appareils ? <b style="color:var(--text);font-weight:600">Récupérer une équipe…</b> avec ta clé de secours.</span></p>`);
+}
+
+/* ── Une adresse qui n'est pas un serveur Escouade ── */
+function erreur() {
+  return settings(`${head('Ajouter un serveur', 'Son adresse suffit : Escouade reconnaît si c’est un serveur d’équipe ou d’exécution.', '', back('Ajouter'))}
+    <div class="addr"><span class="field filled bad">intranet.acme.fr</span><button class="btn primary">Continuer</button></div>
+    <div class="errbox" role="alert"><span class="i">${ic('warn', 16)}</span><b>intranet.acme.fr répond, mais ce n’est pas un serveur Escouade.</b>
+      <p>Vérifie l’adresse avec qui a installé le serveur. Rien n’a été envoyé : ni code, ni clé.</p>
+      <div class="acts"><button class="btn sm">Modifier l’adresse</button><button class="btn sm quiet">${ic('refresh', 12)}Réessayer</button></div></div>
+    <div class="lbl">Ce qu’Escouade a essayé</div>
+    <div class="probe">
+      <div><span class="ok">${ic('check', 13)}</span>Le nom se résout, la machine répond<span class="d">41 ms</span></div>
+      <div><span class="ok">${ic('check', 13)}</span>Le certificat est valable</div>
+      <div><span class="no">${ic('close', 13)}</span>Aucune réponse <span class="mono">/.well-known/escouade</span><span class="d">404</span></div>
+      <div><span class="no">${ic('close', 13)}</span>Ni un serveur d’équipe d’avant, ni un escouade-server</div>
+      <div><span class="no">${ic('close', 13)}</span>Pas un hôte de ta config SSH</div>
+    </div>`);
+}
+
+/* ── Créer une équipe ── */
+function creer() {
+  return settings(`${head('Créer une équipe', 'Sur team.acme.fr. Tu en seras le premier administrateur.', '', back('team.acme.fr'))}
+    <div class="frow"><span class="lb">Nom de l’équipe</span><span class="field filled focus" style="height:36px;font-size:13.5px">Atlas<span class="caret"></span></span></div>
+    <div class="frow"><span class="lb">Sa plaque</span><span style="display:flex;gap:10px;align-items:center">${tp('A', 'lg')}<span class="hint">La première lettre, sur sa tuile dans la barre des projets.</span></span></div>
+    <div class="lbl">Ensuite</div>
+    <div class="plan">
+      <div class="prow run"><span class="n">1</span><b>Le nom</b><span class="s">Chiffré : team.acme.fr ne le voit pas.</span></div>
+      <div class="prow"><span class="n">2</span><b>La clé de secours</b><span class="s">24 mots à noter, et les six mots de l’équipe. Ils la ramènent si tous ses administrateurs perdent leurs appareils.</span></div>
+      <div class="prow"><span class="n">3</span><b>Le code d’équipe</b><span class="s">À donner à qui doit entrer. Chaque demande attendra ton accord.</span></div>
+    </div>
+    <div class="cbody" style="padding:0;margin-top:10px"><div class="acts"><button class="btn quiet">Annuler</button><span class="sp"></span><button class="btn primary">Continuer</button></div></div>`);
+}
+
+/* ── Le code d'équipe, dans la fenêtre de l'équipe ── */
+function code() {
+  const members = [['Léa Moreau', 'LM', 'Administratrice', 'DESKTOP-7QK2, Pixel 8', 'toi'], ['Hugo Lefèvre', 'HL', 'Administrateur', 'DESKTOP-H4N1'], ['Inès Roux', 'IR', 'Membre', 'MacBook-Air']]
+    .map(([n, i, r, d, me]) => `<div class="mrow">${av(i)}<b><span class="ell">${n}</span>${me ? '<span class="pill k">Toi</span>' : ''}</b><span class="s ell">${d}</span><span class="devs"></span><span class="role"><span class="rsel ro">${r}</span></span><span class="acts"></span></div>`)
+    .join('');
+  const sheet = `<div class="modal-wrap"><div class="tsheet" role="dialog" aria-label="Équipe Acme">
+    <div class="th">${tp('A', 'lg')}<div><b>Acme</b><div class="muted">team.acme.fr · 6 membres · 3 projets</div></div><span class="sp"></span><span class="wbtn">${ic('close', 13)}</span></div>
+    <div class="ttabs"><span class="on">Membres<span class="badge">1</span></span><span>Projets<span class="c">3</span></span><span>Réglages</span><span>Administration</span></div>
+    <div class="tbody">
+      <div class="codecard"><div class="top"><div><div class="lbl" style="margin:0 0 4px">Code d’équipe</div><span class="bigcode">${CODE}</span></div>
+        <span class="acts"><button class="btn primary">${ic('copy', 12)}Copier l’invitation</button><button class="btn">${ic('link', 12)}Copier le lien</button></span></div>
+        <p class="note">${ic('shield', 12)}<span>Le code ne fait entrer personne. Chaque demande attend un administrateur, qui retrouve les six mots de la personne.</span></p>
+        <div class="opts"><span>Arrivée comme<span class="rsel">Membre${ic('down', 11)}</span></span><span>Expire<span class="rsel">Jamais${ic('down', 11)}</span></span><span class="sp"></span><button class="btn sm quiet">${ic('refresh', 12)}Nouveau code</button><button class="btn sm quiet">Désactiver</button></div></div>
+      <div class="sec">À traiter</div>
+      <div class="wrow wt"><span class="ic">${ic('user', 13)}</span><b>Malik Benali veut entrer</b><span class="s">Par le code d’équipe · il y a 20 min · Membre</span><span class="acts"><button class="btn sm primary">Examiner</button></span></div>
+      <div class="sec">Dans l’équipe<span class="sp"></span><button class="btn sm quiet">${ic('plus', 12)}Inviter une personne</button></div>${members}
+    </div></div></div>`;
+  return shell({ cur: 'FA', teamBadge: 1, teamOn: 'A' }, conversation(), sheet);
+}
+
+/* ── Rejoindre avec un code : la carte de l'équipe ouverte ── */
+function rejoindre() {
+  return settings(`${head('Rejoindre avec un code', '', '', back('team.acme.fr'))}
+    <div class="addr" style="margin-top:4px"><span class="field filled"><span class="mono">${CODE}</span></span><button class="btn">Modifier</button></div>
+    <div class="tcard">${tp('A', 'lg')}<b>Acme</b><span class="s">sur team.acme.fr · administrateurs : Léa Moreau, Hugo Lefèvre</span>
+      <div class="w"><span class="ok-line">${ic('check', 12)}Le code ouvre la carte de l’équipe : c’est bien elle.</span><span class="t">Ses six mots, à comparer si tu veux</span>${words(TEAM_WORDS)}</div></div>
+    <div class="frow"><span class="lb">Ton nom</span><span class="field filled">Malik Benali</span></div>
+    <div class="frow" style="align-items:start"><span class="lb" style="padding-top:8px">Un mot pour eux</span><span class="field filled area">Salut Léa, c’est Malik : j’arrive lundi sur facturation.</span></div>
+    <div class="cbody" style="padding:0;margin-top:10px"><div class="acts"><span class="hint">${ic('lock', 12)}Seuls les administrateurs d’Acme lisent ton nom et ton mot.</span><span class="sp"></span><button class="btn primary">Demander à entrer</button></div></div>`,
+  { teams: [], marks: false, teamMark: false, inbox: 0 });
+}
+
+/* ── L'attente : les six mots de la demande ── */
+function attente() {
+  return settings(`${head('Demande envoyée à Acme', 'Un administrateur doit la valider. Tu peux fermer cette page : la demande attend ici.', '', back('team.acme.fr'))}
+    <div class="claim" style="margin-top:14px"><h3>Envoie ces six mots à un administrateur d’Acme</h3>
+      <p>Par un canal où il te reconnaît : de vive voix, ou ta messagerie d’équipe. Il les retrouvera dans ta demande. Ils ne sont pas secrets.</p>
+      ${words(REQ_WORDS, 'big')}
+      <div class="acts"><button class="btn">${ic('copy', 12)}Copier les six mots</button></div></div>
+    <div class="wrow k" style="margin-top:12px"><span class="ic"><span class="spin" aria-hidden="true"></span></span><b>En attente de validation</b><span class="s">Envoyée à 14:32 · expire le 18 déc. si personne ne répond</span><span class="acts"><button class="btn sm quiet">Annuler la demande</button></span></div>
+    <p class="note" style="margin-top:12px">${ic('info', 12)}<span>Une fois validée, Acme apparaît dans la barre des projets, avec ses projets à cloner.</span></p>`,
+  { teams: [], marks: false, teamMark: false, inbox: 0 });
+}
+
+/* ── La demande dans « À toi » : A comparer, B choisir parmi trois ── */
+function demande() {
+  const a = `<div class="ask">Les six mots de sa demande</div>${words(REQ_WORDS)}
+    <p class="note">${ic('info', 12)}<span>Compare-les avec ceux que Malik t’a envoyés, par un canal où tu le reconnais. S’ils diffèrent, refuse.</span></p>
+    <div class="acts"><button class="btn">Refuser${ic('down', 11)}</button><span class="sp"></span><button class="btn primary">Les mots sont les mêmes : faire entrer</button></div>`;
+  const sets = [DECOYS[0], REQ_WORDS, DECOYS[1]];
+  const b = `<div class="ask">Quels sont les six mots que Malik t’a envoyés ?</div>
+    <div class="opts3" role="radiogroup" aria-label="Les six mots de Malik">
+      ${sets.map((w, i) => `<div class="opt ${i === 1 ? 'on' : ''}" role="radio" aria-checked="${i === 1}"><span class="rd"></span><span class="ws">${w.map((x) => `<span>${x}</span>`).join('')}</span></div>`).join('')}
+      <div class="opt none" role="radio" aria-checked="false"><span class="rd"></span><span class="ws">Aucune de ces suites</span></div></div>
+    <p class="note">${ic('info', 12)}<span>Une seule suite est la sienne ; les deux autres sont tirées au hasard sur ce poste. Une autre suite refuse la demande.</span></p>
+    <div class="acts"><button class="btn">Refuser${ic('down', 11)}</button><span class="sp"></span><button class="btn primary">Faire entrer Malik</button></div>`;
+  const main = `<div class="inbox"><div class="ihead"><h2>À toi</h2><span class="pill k">2</span></div>
+    <div class="req"><div class="hd">${tp('A')}<span>Acme · demande d’entrée · il y a 20 min</span></div>
+      <h3>Malik Benali veut entrer dans Acme</h3>
+      <div class="quote">Salut Léa, c’est Malik : j’arrive lundi sur facturation.</div>
+      <div class="facts"><span class="pill k">Arrivée : Membre</span><span class="pill k">Par le code d’équipe</span><span class="pill k">Nouveau sur team.acme.fr</span></div>
+      ${D === 'b' ? b : a}</div>
+    <div class="req small"><div class="hd">${tp('A')}<span>Acme · proposition de projet · hier</span></div><h3>Inès Roux propose recettes-api</h3></div></div>`;
+  return shell({ view: true, title: 'À toi', inboxOn: true, teamBadge: 1 }, main);
+}
+
+/* ── Gérer le serveur, pour son propriétaire ── */
+function gerer() {
+  const pol = [
+    ['Qui crée des équipes', 'Fermé tant que tu ne l’ouvres pas.', 'Comptes autorisés'],
+    ['Qui s’inscrit', 'Un compte naît d’une demande avec un code valide.', 'Avec un code d’équipe'],
+    ['Quota par équipe', 'Les fichiers et les flux de chaque équipe.', '2 Gio'],
+    ['Plafond du serveur', '6,2 Gio utilisés sur ce disque.', '40 Gio'],
+    ['Équipes par compte', 'Au-delà, la création est refusée.', '3'],
+    ['Opérateurs', 'Ils gèrent le serveur avec toi.', 'Hugo Lefèvre'],
+  ].map(([t, d, v]) => `<div class="srow"><b>${t}</b><span class="d">${d}</span><span class="v"><span class="rsel">${v}${ic('down', 11)}</span></span></div>`).join('');
+  return settings(`${head('Gérer le serveur', 'Tu en es propriétaire. Tu règles le serveur ; tu ne lis que les équipes dont tu es membre.', '', back('team.acme.fr'))}
+    <div class="twin">${pol}</div>
+    <div class="sec">À traiter</div>
+    <div class="wrow wt"><span class="ic">${ic('key', 13)}</span><b>Une récupération demandée</b><span class="s">Équipe <span class="mono">t_2m9w…pd4x</span> · par le détenteur de sa clé de secours · il y a 1 h</span><span class="acts"><button class="btn sm">Refuser</button><button class="btn sm primary">Accorder</button></span></div>
+    <div class="sec">Équipes du serveur</div>
+    <div class="idrow"><b>Acme<span class="pill k">Tu en es membre</span></b><span class="s"><span class="mono">t_7f3k…2qa9</span> · 6 comptes · 14 appareils · créée le 2 déc.</span><span class="r">1,8 Gio<button class="btn sm quiet" aria-label="Plus">${ic('more', 13)}</button></span></div>
+    <div class="idrow"><b><span class="mono">t_2m9w…pd4x</span><span class="muted" style="font-weight:500">nom chiffré</span></b><span class="s">3 comptes · 5 appareils · créée le 9 déc. par Hugo Lefèvre</span><span class="r">0,4 Gio<button class="btn sm quiet" aria-label="Plus">${ic('more', 13)}</button></span></div>
+    <div class="ver" style="margin-top:10px">${ic('server', 14)}<span>escouade-team-server 2.4.0 · à jour</span><span class="sp"></span><span class="hide-narrow muted">Sauvegarde : hier, 03:12</span><button class="btn sm">${ic('download', 12)}Sauvegarder</button></div>`);
+}
+
+const ROUTES = { serveurs, ajouter, installer, prendre, execution, 'code-prise': codePrise, reconnu, erreur, creer, code, rejoindre, attente, demande, gerer };
+document.getElementById('root').innerHTML = (ROUTES[ROUTE] || serveurs)();
+</script>
+</body>
+</html>
