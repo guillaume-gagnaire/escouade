@@ -283,6 +283,10 @@ Aucun changement visible depuis la version précédente.
 - Un agent qui lit une PR de GitHub en a maintenant tout : sa description, ses commits, ses fichiers et ses fils de discussion avec leurs réponses et leur état. C’est la première pierre de la vue des PR dans Escouade.
 - Sécurité : sept constats faibles de l’audit de la 2.2.0 corrigés. Un plugin de harness n’écrit plus à travers un lien hors du dossier de l’agent ni un script à côté de ses réglages, un harness ne peut plus arrêter l’app par une longueur de message absurde, la sortie d’un plugin est plafonnée à sa mémoire par tour, les variables des tests ne sont plus lues par l’app publiée, les serveurs locaux coupent plus tôt une connexion muette, la fenêtre et le site ont des politiques de sécurité plus strictes.
 
+## [2.2.28] — 2026-12-11
+
+- Plugins : sans trousseau système (WSL notamment), les secrets d’un profil (mot de passe, configuration .ovpn) peuvent eux aussi être gardés dans un fichier lisible de toi seul, au choix sous chaque champ, comme les autres secrets d’un plugin. Merci pour le signalement (#37).
+
 ## [2.2.26] — 2026-12-08
 
 - Avec beaucoup d’agents et de longues conversations, la fenêtre ne rame plus et ne prend presque plus de CPU au repos, et l’état n’est plus réécrit sur le disque sans raison. Sous Linux sans carte graphique utilisable (WSL notamment), elle consomme bien moins.

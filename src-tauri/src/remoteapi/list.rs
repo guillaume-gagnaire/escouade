@@ -286,6 +286,7 @@ escouade_command::commands! {
         commands::plugin_profile_save,
         commands::plugin_profile_secret,
         commands::plugin_profile_delete,
+        commands::plugin_profile_secret_move,
         commands::plugin_project_set,
         commands::plugin_project_write,
         // The plugins' secrets kept in a file, without a keychain (ESC-499): the file of the core's machine.

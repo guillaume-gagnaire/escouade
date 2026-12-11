@@ -283,6 +283,10 @@ No visible change since the previous version.
 - An agent that reads a GitHub pull request now gets all of it: its description, its commits, its files and its discussion threads with their answers and their state. It is the first stone of the pull request view in Escouade.
 - Security: seven low findings of the 2.2.0 audit fixed. A harness’s plugin no longer writes through a link out of the agent’s folder nor a script beside its settings, a harness can no longer stop the app with an absurd message length, a plugin’s output is capped at its memory per turn, the tests’ variables are no longer read by the published app, the local servers cut a silent connection sooner, and the window and the website have stricter security policies.
 
+## [2.2.28] — 2026-12-11
+
+- Plugins: without a system keychain (WSL in particular), a profile’s secrets (a password, an .ovpn configuration) can now also be kept in a file only you can read, chosen under each field, like a plugin’s other secrets. Thanks for the report (#37).
+
 ## [2.2.26] — 2026-12-08
 
 - With many agents and long conversations, the window no longer lags and uses almost no CPU at rest, and the state is no longer rewritten to disk for nothing. On Linux without a usable graphics card (WSL in particular), it uses far less.

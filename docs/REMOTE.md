@@ -437,6 +437,7 @@ Elles agissent sur le cœur, quelle que soit la machine du client :
 - `plugin_profile_delete`
 - `plugin_profile_save` : les profils d'un plugin (ESC-530), gardés par le cœur
 - `plugin_profile_secret` : le secret d'un profil, au trousseau (ou dans le fichier) de la machine du cœur, comme `plugin_set_secret`
+- `plugin_profile_secret_move` : « Déplacer vers le trousseau » d'un secret de profil gardé dans le fichier (ESC-879), sur la machine du cœur, comme `plugin_secret_move`
 - `plugin_profile_secrets`
 - `plugin_project_set` : les réglages d'un plugin par projet (ESC-530), gardés par le cœur
 - `plugin_project_write` : écrit le `.escouade.yml` du projet, dans son dossier sur la machine du cœur
