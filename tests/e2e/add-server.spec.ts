@@ -55,6 +55,8 @@ test('« Ajouter un serveur »: one field, the kind recognized alone, a form of 
   const { page } = app;
   const team = await fake({ escouade: 'team', protocol: 1, minProtocol: 1, claimable: false, tls: 'public' });
   const run = await fake({ escouade: 'run', protocol: 2, minProtocol: 1, claimable: true });
+  // An execution server taken already (EX-2, ESC-874): no claim offered, a pairing code to ask its owner.
+  const taken = await fake({ escouade: 'run', protocol: 2, minProtocol: 1, claimable: false });
   const other = await fake(null);
   try {
     const settings = await openSettingsPage(page, 'Serveurs');
@@ -100,8 +102,28 @@ test('« Ajouter un serveur »: one field, the kind recognized alone, a form of 
     await expect(kind).toHaveAttribute('data-kind', 'run', { timeout: 30_000 });
     await expect(kind).toContainText('Serveur d’exécution');
     await expect(kind).toContainText('neuf, sans propriétaire');
-    await expect(add.getByTestId('add-server-run-next')).toBeVisible();
+    // New and without an owner (EX-2, ESC-874): the claim, by the line of its log or by this computer inscribed.
+    await expect(add.getByTestId('claim-code')).toBeVisible();
+    await expect(add.getByRole('textbox', { name: 'Ligne du code de prise' })).toBeVisible();
+    await expect(add.getByTestId('claim-code-go')).toBeDisabled();
+    await expect(add.getByTestId('claim-inscribe')).toBeVisible();
+    await expect(add.getByTestId('claim-owner-line')).toContainText('ESCOUADE_OWNER=escouade-owner:ed25519:');
+    await expect(add.getByTestId('add-server-run-next')).toHaveCount(0);
     await shot(page, 'execution');
+    // Nothing was claimed: no code, no key, no token sent to it.
+    for (const h of run.heads) {
+      expect(h.authorization).toBeUndefined();
+      expect(h.cookie).toBeUndefined();
+    }
+
+    // Taken already: said so, no claim offered.
+    await add.getByRole('button', { name: 'Modifier' }).click();
+    await field.fill(taken.address);
+    await add.getByTestId('add-server-submit').click();
+    await expect(add.getByTestId('add-server-run-next')).toBeVisible({ timeout: 30_000 });
+    await expect(add.getByTestId('add-server-run-next')).toContainText('Ce serveur a déjà un propriétaire');
+    await expect(add.getByTestId('claim-code')).toHaveCount(0);
+    await expect(add.getByTestId('claim-inscribe')).toHaveCount(0);
 
     // A web server that is not Escouade: said, with what was tried.
     await add.getByRole('button', { name: 'Modifier' }).click();
@@ -123,6 +145,7 @@ test('« Ajouter un serveur »: one field, the kind recognized alone, a form of 
   } finally {
     team.close();
     run.close();
+    taken.close();
     other.close();
   }
 });
