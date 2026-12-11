@@ -6,6 +6,8 @@ Ce document dessine ce que voit l'utilisateur du mode serveur, dans le client de
 
 Les demandes de l'utilisateur : « lancer Escouade sur un serveur VPS et utiliser le client ici pour piloter à distance (et laisser tourner H24) » (relayée le 2026-10-25), puis « avoir plusieurs serveurs Escouade pilotés par un seul Escouade (comme ça j'ai Escouade pour le taf, et en perso) » (2026-11-14).
 
+> **Vocabulaire (ESC-857, 2026-12-11).** La machine que ce document appelle « serveur » s'appelle maintenant, dans l'interface, un **serveur d'exécution**, à côté des **serveurs d'équipe**. « Se connecter à un serveur » devient « Ajouter un serveur », un seul champ dont l'app reconnaît la sorte : voir [`TEAM-MULTI.md`](TEAM-MULTI.md) §4 et §12.
+
 ## 0. En bref
 
 - **Un espace par machine** : ce poste (son cœur est dans l'app) et chaque serveur connu. Un espace a ses projets, ses agents, ses comptes, ses plugins, ses réglages et son serveur MCP ; rien ne passe de l'un à l'autre.
