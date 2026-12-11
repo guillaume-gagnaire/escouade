@@ -193,6 +193,9 @@ escouade_command::commands! {
         commands::team_share_resume,
         // Ses suites, relues quand la bulle de la barre de titre s'ouvre (TU-4).
         commands::team_share_follow_ups,
+        // « Ramener en local » un projet d'équipe, avant le protocole d'équipe 2 (MT-0).
+        commands::team_home_preview,
+        commands::team_home,
         // Un membre propose un projet entier, un administrateur répond (TU-3).
         commands::team_share_propose,
         commands::team_project_asks,

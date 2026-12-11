@@ -28,6 +28,7 @@
     teamShareRuns,
     ticketsToPour,
     type FollowUps,
+    type HomePreview,
     type SharePreview,
     type ShareStep,
   } from '../../lib/team-share.svelte';
@@ -39,7 +40,7 @@
 
   let { project, anchor, onclose }: { project: Project; anchor: HTMLElement; onclose: (back: boolean) => void } = $props();
 
-  type View = 'entry' | 'detail' | 'progress' | 'shared';
+  type View = 'entry' | 'detail' | 'progress' | 'shared' | 'home';
 
   const list = $derived(shareTeams(teams.list));
   const button = $derived(shareButton(project, teams.list, Object.values(app.tickets), app.settings.userName));
@@ -147,6 +148,36 @@
           ? t('teamShare.detail.board')
           : t('teamShare.detail.pour');
 
+  // « Ramener en local » (MT-0): its confirmation (what is written, what is lost), then the gesture. The team server is
+  // neither read nor written; the project leaves its team, the bubble closes.
+  let home = $state<HomePreview | null>(null);
+  let homing = $state(false);
+  async function openHome() {
+    view = 'home';
+    home = null;
+    failure = '';
+    try {
+      home = await teamShareApi.homePreview(project.id);
+    } catch (e) {
+      failure = errorText(e);
+    }
+  }
+  async function bringHome() {
+    if (!home || homing) return;
+    homing = true;
+    failure = '';
+    try {
+      const done = await teamShareApi.home(project.id);
+      app.replaceProject(done.project);
+      app.toast(t('teamShare.home.done', { project: project.name, count: done.tickets + done.ticketsSame }), 'info');
+      onclose(false);
+    } catch (e) {
+      failure = errorText(e);
+    } finally {
+      homing = false;
+    }
+  }
+
   async function share() {
     if (!preview || !canShare) return;
     const choice = choiceOf(preview, { tickets: takeTickets, docs: takeMemory, address });
@@ -205,6 +236,7 @@
       e.stopPropagation();
       // The detail goes back to the bubble; the bubble closes.
       if (view === 'detail') view = 'entry';
+      else if (view === 'home' && !homing) view = 'shared';
       else onclose(true);
     }
   }
@@ -240,7 +272,9 @@
         ? t('teamShare.progress.label', { project: project.name })
         : view === 'shared'
           ? t('teamShare.shared.label', { project: project.name, team: teamName })
-          : t('teamShare.bubble.title', { project: project.name }),
+          : view === 'home'
+            ? t('teamShare.home.label', { project: project.name })
+            : t('teamShare.bubble.title', { project: project.name }),
   );
   /** Those named in the bubble once shared: four at most, this device's user first. */
   const named = $derived(faces.slice(0, 4));
@@ -550,10 +584,49 @@
           <Icon name="plus" size={12} />{t('teamShare.shared.invite', { team: teamName })}
         </button>
       {/if}
+      <button class="btn ghost sm" onclick={openHome} data-testid="share-home">
+        <Icon name="download" size={12} />{t('teamShare.home.button')}
+      </button>
       <span class="sp"></span>
       {#if team}<button class="btn ghost sm" onclick={openTeam}>
           <Icon name="team" size={12} />{t('teamShare.bubble.openTeam', { team: team.name })}
         </button>{/if}
+    </div>
+  {:else if view === 'home'}
+    <h3>
+      <button class="back" aria-label={t('teamShare.home.cancel')} onclick={() => (view = 'shared')} disabled={homing}>
+        <Icon name="left" size={13} />
+      </button>{t('teamShare.home.title', { project: project.name })}
+    </h3>
+    <p class="small">{t('teamShare.home.lead', { team: home?.teamName || teamName })}</p>
+    {#if failure}<p class="said ko" role="alert"><Icon name="warn" size={13} /><span>{failure}</span></p>{/if}
+    {#if !home && !failure}<p class="muted small">{t('teamShare.bubble.loading')}</p>{/if}
+    {#if home}
+      <div class="home" data-testid="share-home-confirm">
+        <b>{t('teamShare.home.written')}</b>
+        {#if home.nothing}<p class="muted small">{t('teamShare.home.nothing')}</p>{/if}
+        <ul data-testid="share-home-written">
+          <li data-what="tickets">{t('teamShare.home.tickets', { count: home.tickets.length, folder: home.folder })}</li>
+          {#if home.docs.length || home.docsSame}<li data-what="docs">
+              {t('teamShare.home.docs', { count: home.docs.length + home.docsSame })}
+            </li>{/if}
+          <li data-what="memories">{t('teamShare.home.memories', { count: home.memories.length })}</li>
+          {#if home.locals}<li data-what="locals">{t('teamShare.home.locals', { count: home.locals })}</li>{/if}
+          {#if home.teamKey}<li data-what="teamKey">{t('teamShare.home.teamKey')}</li>{/if}
+          {#if home.docsLeft.length}<li class="muted" data-what="left">{t('teamShare.home.left', { count: home.docsLeft.length })}</li>{/if}
+        </ul>
+        <b>{t('teamShare.home.lost')}</b>
+        <ul class="muted" data-testid="share-home-lost">
+          {#each home.lost as l (l)}<li>{l}</li>{/each}
+        </ul>
+      </div>
+    {/if}
+    <div class="acts">
+      <button class="btn ghost sm" onclick={() => (view = 'shared')} disabled={homing}>{t('teamShare.home.cancel')}</button>
+      <span class="sp"></span>
+      <button class="btn primary" onclick={bringHome} disabled={!home || homing} data-testid="share-home-go">
+        {homing ? t('teamShare.home.going') : t('teamShare.home.go')}
+      </button>
     </div>
   {:else}
     <p class="muted small">{t('teamShare.bubble.loading')}</p>
@@ -561,6 +634,17 @@
 </div>
 
 <style>
+  .home {
+    display: grid;
+    gap: 6px;
+  }
+  .home ul {
+    margin: 0 0 4px;
+    padding-left: 18px;
+    display: grid;
+    gap: 3px;
+    font-size: 12.5px;
+  }
   .pop {
     position: fixed;
     z-index: 80;

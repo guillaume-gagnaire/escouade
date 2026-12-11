@@ -1,8 +1,8 @@
 ---
 title: "Les projets de l'équipe"
 subject: "serveur-equipe"
-sources: ["docs/TEAM-SERVER.md §5, §2.2, §2.6, §2.7, §3.8, §14, §16 (TS-8, TS-7, TS-18)","docs/TEAM-UX.md §1, §5, §7 (TU-1, TU-3, TU-4, TU-5, TU-8)","crates/escouade-team/src/catalog.rs, crates/escouade-team/src/proposals.rs, crates/escouade-team/src/fuzzing/catalog.rs","src-tauri/src/team_projects.rs, src-tauri/src/teams_catalog.rs, src-tauri/src/teamjoin.rs, src-tauri/src/teamshare.rs, src-tauri/src/teampropose.rs","src/components/inbox/TeamProjectAsk.svelte","src/components/team/ShareButton.svelte, src/components/team/ShareBubble.svelte, src/lib/team-share.svelte.ts","src/components/team/TeamProjects.svelte, src/components/team/TeamClone.svelte, src/lib/team-projects.ts"]
-tickets: ["ESC-480","ESC-493","ESC-519","ESC-60","ESC-62","ESC-63","ESC-64","ESC-67"]
+sources: ["docs/TEAM-SERVER.md §5, §2.2, §2.6, §2.7, §3.8, §14, §16 (TS-8, TS-7, TS-18)","docs/TEAM-UX.md §1, §5, §7 (TU-1, TU-3, TU-4, TU-5, TU-8)","docs/TEAM-MULTI.md §2, §11 (MT-0)","crates/escouade-team/src/catalog.rs, crates/escouade-team/src/proposals.rs, crates/escouade-team/src/fuzzing/catalog.rs","src-tauri/src/team_projects.rs, src-tauri/src/teams_catalog.rs, src-tauri/src/teamjoin.rs, src-tauri/src/teamshare.rs, src-tauri/src/teampropose.rs","src/components/inbox/TeamProjectAsk.svelte","src/components/team/ShareButton.svelte, src/components/team/ShareBubble.svelte, src/lib/team-share.svelte.ts","src-tauri/src/teamhome.rs","src/components/team/TeamProjects.svelte, src/components/team/TeamClone.svelte, src/lib/team-projects.ts"]
+tickets: ["ESC-480","ESC-493","ESC-519","ESC-60","ESC-62","ESC-63","ESC-64","ESC-67","ESC-858"]
 decisions: [186,194,199]
 compared: null
 ---
@@ -85,6 +85,19 @@ Le cœur fait d'un projet du poste un projet de l'équipe en un geste, après un
   - **Un arrêt** (hors ligne, refus du serveur) garde l'état du geste sur le poste : les étapes faites, celle qui s'est arrêtée et pourquoi. « Reprendre le partage » (`team_share_resume`), ou le geste refait, reprend là, avec les mêmes choix. Fini, cet état s'efface.
 - **Ce qui reste à l'utilisateur est rendu, jamais fait** : commiter `.escouade.yml` (son diff est donné), et retirer `.escouade/tickets/` du dépôt (les fichiers suivis par git sont nommés, avec `git rm -r -- .escouade/tickets`). Escouade ne commite ni ne retire rien.
 - **Un membre ne partage pas** un projet que la liste ne tient pas : l'aperçu le dit et le geste est refusé, rien ne part. **Il le propose** (ci-dessous). Une fois sa proposition acceptée, la liste tient le projet avec son Kanban : le geste lui est permis, et sa première étape dit « déjà fait ».
+
+## Ramener un projet en local
+
+Le chemin inverse du partage (MT-0, `docs/TEAM-MULTI.md` §11) : un projet de l’équipe revient dans son dossier, et son Kanban redevient local. Il sert avant le passage à un serveur d’équipe de protocole 2, qui ne relit pas ceux d’avant ; il marche contre un serveur de protocole 1. Dans la fenêtre, c’est « Ramener en local » de la bulle « Partager », une fois le projet partagé, pour **tout membre**.
+
+- **La confirmation** (`team_home_preview`) dit, avant d’agir, ce qui est écrit dans le dossier (le nombre de tickets et leur dossier, les pages de spec, décisions et documents, les souvenirs avec leur provenance, les tickets « Ne pas partager » qui restent sur le poste, la clé `team` de `.escouade.yml` qui part) et **ce qui se perd** : l’historique des opérations du journal (le Kanban garde son état, pas chaque changement), les prises en cours, les commits nuls et les invitations, les coûts envoyés, le fil de l’Overseer d’équipe, et les images et fichiers des tickets d’un collègue (ils n’ont jamais quitté son poste). `Échap` ou « Annuler » revient à la bulle sans rien faire.
+- **Le geste** (`team_home`) lit **la seule copie du poste**, jamais le serveur : le Kanban de l’équipe tel que le poste le tient (à jour en direct), la mémoire que ce membre en lit avec sa provenance, et la spec, les décisions et les documents d’avant Docs B5 restés dans la copie de l’équipe. Il écrit :
+  - chaque ticket de l’équipe en `.escouade/tickets/<id>.yml` (le format partagé par git), **son id gardé** : celui du fichier dont il avait été versé, sinon un id tiré de son objet dans le journal, le même à chaque passage. Sa clé, sa colonne, son texte, ses critères, et les images et fichiers que le poste en a vont avec ; un fichier figé par le partage est réécrit, dégelé ;
+  - la spec, les décisions et les documents sous `.escouade/`, là où le projet n’en a pas : rien n’est écrasé, un fichier que le projet a autrement reste tel quel ;
+  - chaque souvenir dans `.escouade/memory/`, avec en dernière ligne sa provenance : l’équipe, qui l’a écrit (à la main, versé du dépôt, ou par quel agent, son ticket, son harness et son modèle), quand, s’il était accepté ou seulement proposé, et si l’agent avait lu des données de tiers.
+- **Puis le Kanban redevient local** : le projet n’est plus d’aucune équipe, ses tickets sont ceux de ses fichiers (créés par ce membre), ceux « Ne pas partager » redeviennent des tickets du poste, la clé `team` de `.escouade.yml` part quand elle nomme cette équipe. Rien n’est commité : git montre ce qui change.
+- **Le serveur n’est pas touché** : ni lu, ni écrit, ni rien retiré ; aucune prise n’est rendue, la liste de l’équipe ne change pas. Un serveur injoignable n’arrête pas le geste.
+- **Refaire le geste ne double rien** : les tickets sont rangés par leur id, les souvenirs par leur nom ; ce qui est déjà là pareil n’est pas réécrit. Une fois le projet local, le geste est refusé (« son Kanban est déjà local »).
 
 ## Un membre propose un projet entier
 

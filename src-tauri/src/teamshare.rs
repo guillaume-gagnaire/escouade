@@ -400,6 +400,11 @@ impl Core {
         serde_json::from_str(&text).ok()
     }
 
+    /// The state of a gesture under way forgotten (« Ramener en local », MT-0: the project is of no team any more).
+    pub(crate) fn team_share_forget(&self, project_id: &str) {
+        self.share_save(project_id, None);
+    }
+
     fn share_save(&self, project_id: &str, state: Option<&ShareState>) {
         let file = self.share_file(project_id);
         let done = match state {

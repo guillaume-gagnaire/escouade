@@ -6,6 +6,7 @@ Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. 
 
 ## [Non publié]
 
+- Équipe : « Ramener en local » remet un projet partagé dans son dossier, tickets, spec, décisions, documents et mémoire compris, et son Kanban redevient local, sans rien changer au serveur d’équipe. À faire avant de passer à un serveur d’équipe neuf.
 - Serveurs : face à un serveur d’avant la compatibilité par protocole, Escouade dit clairement que c’est le serveur à mettre à jour, une fois pour toutes, et jamais ce poste.
 - Serveurs : sur un serveur plus ancien, « Ce qui change » d’un ticket n’affiche plus d’erreur pour la spec que ce serveur ne sait pas lire.
 

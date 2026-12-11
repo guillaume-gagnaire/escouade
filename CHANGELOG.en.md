@@ -6,6 +6,7 @@ To write an entry: one or two short sentences, for a human reader. What they can
 
 ## [Unreleased]
 
+- Team: “Bring back home” puts a shared project back in its folder, tickets, spec, decisions, documents and memory included, and makes its Kanban local again, without changing anything on the team server. Do it before moving to a new team server.
 - Servers: with a server that predates compatibility by protocol, Escouade now clearly says the server needs updating, once and for all, never this computer.
 - Servers: on an older server, a ticket’s “What changes” no longer shows an error for the spec that server cannot read.
 
