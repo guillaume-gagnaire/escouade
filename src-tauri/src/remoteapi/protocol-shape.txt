@@ -12,6 +12,7 @@ additive ESC-872 : rotateCertificate et certificateRotated (EX-0, le certificat 
 additive ESC-873 : servers_recognize, « Ajouter un serveur » du poste
 additive ESC-880 : plugin_profile_secret_move (la 2.2.28, ESC-879), et profile, facultatif, sur un secret du fichier (celui d'un profil)
 additive ESC-881 : rien de changé sur le fil ; l'empreinte suit un type par son chemin (le chemin écrit, son module, son use), le nom seul en repli : les homonymes sérialisés d'autres modules n'y entrent plus (le Step de servers::recognize changeait 97 commandes qui portent un workflow), et le type d'une autre crate n'est plus caché par un homonyme de la crate qui le cite
+additive ESC-874 : claim et claimChallenge (EX-2, la prise d'un serveur neuf sans console), la raison claim ; fingerprint facultatif sur le code d'appairage et le QR du téléphone, owner facultatif sur /.well-known/escouade, claimed facultatif sur la vue des serveurs du poste
 command account_add_machine computer served e79224ec433547ee
 command account_create computer served b7dd6b68b1d1d571
 command account_key computer served beadf2a621e906e8
@@ -316,7 +317,7 @@ command overseer_voice_start computer desk
 command overview_prs computer served 35a198e438ec17df
 command paste_image computer served bce447d4637f1c08
 command phone_check computer served c82913030a3b9dc0
-command phone_pair_qr computer served 8d8d2cb21ec75506
+command phone_pair_qr computer served bac596108a4454b2
 command phone_remove computer served 87a1016ddde9dd7a
 command phone_rotate_key computer served c82913030a3b9dc0
 command phone_set computer served 46dd4f591f71b8a0
@@ -410,7 +411,7 @@ command refuse_delete computer served c44ee7375d661852
 command remote_device_revoke computer served 49c94b964b0fc287
 command remote_devices computer served 0764730d7d0af4da
 command remote_image phone served cf250bbe40c2fce5
-command remote_pair_code computer served 81e8ef5a3dc4972c
+command remote_pair_code computer served 1cb085ea643ba304
 command remove_project computer served f0ca2fed7518d1e0
 command remove_workflow_file computer served b7198c726a518dcf
 command rename_agent computer served d6bc4fdf0d5598eb
@@ -486,6 +487,8 @@ command server_team_pair_cancel computer served 630b6c048d651ba5
 command server_update_ask computer desk
 command server_update_start computer served ba0d5ad786eaa8b2
 command server_update_state computer served dc82988516536b9a
+command servers_claim computer desk
+command servers_claim_lines computer desk
 command servers_recognize computer desk
 command servers_ssh_hosts computer desk
 command servers_view computer desk
@@ -715,6 +718,7 @@ message Frame 99d9815d58928c66
 message ToClient::CertificateRotated 9d6f819174460c63
 message ToClient::Challenge f2042f7bdba0f82a
 message ToClient::Channel 9eac40af71ed8b0c
+message ToClient::ClaimChallenge dd43d9209f3d57ba
 message ToClient::Error 652f721a07a28eb2
 message ToClient::Gap 2d393999685edc6f
 message ToClient::Host d5234040f5fd14a4
@@ -730,6 +734,7 @@ message ToClient::Unpaired 871ee75a1f6f197f
 message ToClient::UpdateAsked bc0f31d534b660ef
 message ToClient::Welcome c6eb736a26c5fed0
 message ToServer::Call 4be8e2b6bf85a1ff
+message ToServer::Claim 1584457d278b2e82
 message ToServer::Hello 41a764706d7f5f63
 message ToServer::Pair 232e7f93e24a9e05
 message ToServer::Ping 3144bbb9aa1faf7a
@@ -739,4 +744,4 @@ message ToServer::Resume b85ae918ef4efc29
 message ToServer::RotateCertificate b8d1d393a39e77c6
 message ToServer::Unpair f28760478d68b23a
 message ToServer::UpdateServer 3eea278f785a5d08
-message codes f04ca787895a42f8
+message codes 58aa45c7d5d9deed
