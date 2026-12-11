@@ -289,6 +289,8 @@ describe('the transport on the remote API', () => {
         code: 'version',
         error: 'Le serveur est en 2.2.9, ce client en 2.3.0 : mettre à jour le serveur.',
         serverVersion: '2.2.9',
+        protocol: 1,
+        minProtocol: 1,
         update: 'server',
         serverUpdate: { how: 'command', command: 'escouade-server update --to 2.3.0' },
       });
@@ -302,6 +304,40 @@ describe('the transport on the remote API', () => {
         serverUpdate: { how: 'command', command: 'escouade-server update --to 2.3.0' },
       });
       // No other try: nothing changes by trying again.
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(sockets).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('says a server of before the protocols is the one to update, once, never this client, whatever it said (ESC-855)', async () => {
+    vi.useFakeTimers();
+    try {
+      socket().onopen?.();
+      // Before 2.3.0-beta.14: its version alone, no protocol; here it even says the client.
+      socket().json({
+        t: 'refused',
+        code: 'version',
+        error: 'Le serveur est en 2.3.0-beta.13, ce client en 2.3.0-beta.12 : mettre à jour le client.',
+        serverVersion: '2.3.0-beta.13',
+        update: 'client',
+        serverUpdate: { how: 'command', command: 'escouade-server update --to 2.3.0-beta.18' },
+      });
+      socket().close(1008, 'version');
+      expect(connection.state).toBe('refused');
+      expect(connection.reason).toBe(
+        'Le serveur est en 2.3.0-beta.13, d’avant la compatibilité par protocole : mets le serveur à jour une fois, en 2.3.0 ou plus récent.',
+      );
+      expect(connection.reason).not.toContain('client');
+      expect(connection.refusal).toMatchObject({
+        code: 'version',
+        update: 'server',
+        beforeProtocols: true,
+        serverVersion: '2.3.0-beta.13',
+      });
+      expect(connection.refusal?.error).not.toContain('mettre à jour le client');
+      // Said once: the tries stop.
       await vi.advanceTimersByTimeAsync(1000);
       expect(sockets).toHaveLength(1);
     } finally {

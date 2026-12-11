@@ -4,6 +4,7 @@
 import { render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
+import { connection } from '../../lib/connection.svelte';
 import { setLang } from '../../lib/i18n';
 import { inbox } from '../../lib/inbox/inbox.svelte';
 import { app } from '../../lib/state.svelte';
@@ -153,6 +154,22 @@ describe('WhatChanges', () => {
     shown({ pages: [], diff: '' });
     expect(await screen.findByTestId('wc-no-page')).toHaveTextContent('Ce ticket ne change aucune page de la spec.');
     expect(screen.queryByTestId('wc-choice')).toBeNull();
+  });
+
+  it('on a server that does not serve the pages of a ticket, shows why alone and asks nothing (ESC-855)', async () => {
+    connection.served = ['subscribe', 'inbox_list'];
+    try {
+      inbox.asks = [decided()];
+      const backend = shown();
+      const region = screen.getByRole('region', { name: 'Ce qui change' });
+      expect(within(region).getByTestId('wc-choice')).toHaveTextContent('Cartes empilées');
+      expect(within(region).queryByTestId('wc-spec')).toBeNull();
+      expect(region).not.toHaveTextContent('non lu');
+      await new Promise((r) => setTimeout(r, 20));
+      expect(backend.calls.some((c) => c.cmd === 'ticket_spec')).toBe(false);
+    } finally {
+      connection.served = null;
+    }
   });
 
   it('speaks English', async () => {

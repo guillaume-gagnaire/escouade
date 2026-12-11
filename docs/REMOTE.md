@@ -959,7 +959,55 @@ Avant ESC-834, la poignée de main exigeait la même version d'Escouade des deux
 - le changement soit dit additif, avec sa note : `ESCOUADE_PROTOCOL_SHAPE="additive:ESC-123 : la commande foo" cargo nextest run -p escouade --lib -E 'test(the_shape_of_the_protocol)'` (refusé si une commande ou un message disparaît, ou si une commande se restreint) ;
 - ou le numéro monte (`proto.rs`, `protocol.ts`, la voiture), puis `ESCOUADE_PROTOCOL_SHAPE=bump` (refusé tant que le numéro n'a pas monté ; les notes du numéro d'avant partent).
 
-**Pour les e2e** : `ESCOUADE_SERVER_TEST_PROTOCOL` (build de debug seul) donne à `escouade-server` d'autres protocoles, `N` ou `MIN-N` : `0` fait un serveur trop ancien, `2-2` un serveur qui ne sert plus le protocole 1.
+**Pour les e2e** : `ESCOUADE_SERVER_TEST_PROTOCOL` (build de debug seul) donne à `escouade-server` d'autres protocoles, `N` ou `MIN-N` : `0` fait un serveur d'avant les protocoles, `2-2` un serveur qui ne sert plus le protocole 1.
+
+**Un serveur d'avant les protocoles** (avant la v2.3.0-beta.14, ESC-855) ne prend qu'un client de sa version exacte et ne dit aucun protocole dans son refus (ou `0`, celui d'un build de debug à `ESCOUADE_SERVER_TEST_PROTOCOL=0`). Le client ne le contourne pas et n'emprunte jamais sa version : il dit que c'est **le serveur à mettre à jour, une fois**, parce qu'il date d'avant la compatibilité par protocole, jamais le client, quoi que ce serveur dise dans `update` (le sien comparait les seuls trois premiers nombres). Côté TypeScript `refusedBeforeProtocols` (`src/lib/protocol.ts`), lu par le transport (`remote.error.serverBeforeProtocols`, `refusal.beforeProtocols`) et par le pairage du téléphone ; côté Rust `servers::before_protocols`, `Problem::Version { before_protocols }` et `paired_with`. L'espace du serveur le dit (`servers.problem.version.beforeProtocols`) et offre « Mettre à jour le serveur ».
+
+### Un client plus récent sur un serveur plus ancien (ESC-855, 2026-12-11)
+
+**L'inventaire de ce qui s'est ajouté depuis le premier serveur de chaque protocole servi.** Les empreintes de `protocol-shape.txt` d'avant ESC-850 et ESC-853 suivaient aussi des types jamais sérialisés : les comparer d'une étiquette à l'autre ne dit rien. Le test ignoré `what_the_protocol_added_since` lit la forme des sources d'une étiquette avec les règles d'aujourd'hui, et dit chaque commande, message ou événement nouveau ou changé, avec les définitions qui diffèrent :
+
+```
+mkdir <dossier> && git archive v2.3.0-beta.14 src-tauri/src crates | tar -x -C <dossier>
+ESCOUADE_PROTOCOL_SINCE=<dossier> cargo nextest run -p escouade --lib --run-ignored only --no-capture \
+  -E 'test(what_the_protocol_added_since)'
+```
+
+Fait au 2026-12-11 depuis la v2.3.0-beta.14 (le plus ancien serveur permis) et la v2.3.0-beta.15 (la dernière du protocole 1) : deux commandes nouvelles (`search_spec_docs`, `ticket_spec`), les autres changements sont des champs facultatifs ou ce que le protocole 2 a retiré. Chaque ajout et ce que le client en fait :
+
+| Ajout | Depuis | Absent chez un serveur plus ancien |
+| --- | --- | --- |
+| `car_agents` : `color`, `letters`, `ticket`, `title` (ESC-836) | beta.15 | Défaut : la voiture garde le nom et les initiales (`car::parse_agents`, testé par « A computer from before ESC-836 says no face ») ; Android Auto aussi (`CarContacts.kt`) |
+| `search_spec_docs` (Ctrl K, ESC-845) | beta.16 | Répondu sur place (`not-served`) ; `ConvSearch` garde les conversations seules |
+| `ticket_spec` (« Ce qui change », ESC-846) | beta.16 | **Corrigé ici** : la colonne de la spec disait « Diff de la spec non lu : « ticket_spec » n'est pas servi… » ; elle se cache, rien n'est demandé (`WhatChanges.test.ts`) |
+| `restored.foundAgain` (bêta 17) | beta.17 | Facultatif, lu comme absent (`RecoveryBanner`) |
+| `features.docs` devenu facultatif, `settings.featuresUsed` lu avec indulgence (ESC-847) | beta.16 | Un ancien serveur dit encore `docs` : la fenêtre ne montre plus les Docs (`ShownFeature`), le champ est ignoré |
+| `beforeProtocols` sur le problème de version d'un serveur (ESC-855) | ici | La vue d'un poste sur ses serveurs, jamais lue d'un serveur ; noté additif dans `protocol-shape.txt` |
+| `ToClient::Refused`, `HostEvent` | — | Empreintes changées par ESC-850 et ESC-853 seulement, rien sur le fil |
+| Les commandes des Docs retirées (ESC-848) | protocole 2 | Le client d'aujourd'hui ne les appelle plus |
+| Ce qu'un serveur du protocole 1 envoie encore des Docs : `discussion` d'un agent, `Feature::Docs`, les signaux `documents` et `specEdits`, les événements `docsShare` et `docsCompared`, les champs des Docs du manifeste et de `TeamDocsView` | protocole 1 | Ignoré : aucun écouteur, des champs en trop (le job de compatibilité le vérifie : aucune erreur dans la page) |
+| Le refus d'un serveur d'avant les protocoles, dans la voiture | ici | **Corrigé ici** : `car::conn::refusal` dit de mettre le serveur à jour, plus le texte de l'ancien serveur |
+
+Les messages de la poignée de main et le refus d'un serveur d'avant les protocoles : **corrigés ici** (ci-dessus), le texte de `servers.problem.version.text` aussi (« Il faut la même version des deux côtés », faux depuis ESC-834).
+
+**Le job de compatibilité** : « Compatibility with released servers (escouade-server) » (`ci.yml`, `compat-servers`, Linux), à part de celui du serveur d'équipe (ESC-856). Pour chaque version de `tests/compat/servers.json` :
+
+1. `node scripts/compat-server.mjs <version> <dossier>` télécharge `escouade-server-<version>-linux-x64.tar.gz` de la release GitHub, vérifie sa SHA-256 (`.sha256`) et sa signature (`.sig`, la clé de l'updater de `tauri.conf.json`, par `scripts/minisign-verify.mjs`, comme `escouade-server update`) **avant** de rien extraire, puis dit le chemin du programme. Une archive déjà là est vérifiée de nouveau.
+2. `playwright.compat.config.ts` (`tests/compat/released-server.spec.ts`, Chromium) lance ce binaire publié par le harnais du client navigateur (`tests/browser/harness.ts`) ; avec `ESCOUADE_E2E_PAGE=dist-web`, la redirection locale sert **la page du commit** (le même code que la fenêtre sur un serveur, marquée servie) et ne relaie au serveur que la WebSocket de l'API : la page d'aujourd'hui sur l'API d'hier. Le client de l'API du test dit ses protocoles.
+3. Le test : appairé par un code, un projet d'un dossier du serveur, un agent du faux `claude` et sa réponse, Ctrl K, un ticket sur le Kanban, un terminal. Aucun appel d'une commande absente de `served` n'est envoyé, aucun ne revient refusé (`unknown-command`, `not-served-yet`, `desk-only`), aucune erreur dans la page. Le rapport dit ce que ce serveur ne sert pas de la forme d'aujourd'hui (au 2026-12-11 : `search_spec_docs, ticket_spec` pour les beta.14 et 15, rien pour la beta.18).
+
+Le binaire publié ne lit aucun crochet de debug (`ESCOUADE_SERVER_TEST_*`), et n'en a pas besoin : le faux `claude` passe par `claudePath` des réglages et le plugin Claude Code vient de l'amorce de l'archive (`seed/`). Rien n'est construit depuis une étiquette.
+
+**Ajouter une version** : changer `tests/compat/servers.json`. Une nouvelle version publiée du dernier protocole remplace la sienne ; un protocole monté ajoute sa ligne quand sa première version est publiée ; `MIN_SERVER_PROTOCOL` monté retire les lignes du dessous et marque `oldest` la première version publiée du nouveau minimum. `scripts/compat-server.test.ts` vérifie la liste (un `oldest` au `MIN_SERVER_PROTOCOL`, une ligne par protocole d'avant celui d'aujourd'hui, le protocole que dit l'étiquette de chaque version quand les étiquettes sont là) et la vérification d'une archive (bonne, altérée, signée d'une autre clé).
+
+**Le lancer en local** (Linux, ou WSL : voir le souvenir de l'e2e du client navigateur pour Chromium sans `sudo`) :
+
+```
+npx vite build -c vite.web.config.ts
+bin=$(node scripts/compat-server.mjs 2.3.0-beta.14 ~/compat/2.3.0-beta.14)
+ESCOUADE_E2E_SERVER=$bin ESCOUADE_E2E_PAGE=dist-web ESCOUADE_COMPAT_VERSION=2.3.0-beta.14 ESCOUADE_PORT_BASE=<base> \
+  npx playwright test -c playwright.compat.config.ts
+```
 
 ## Le mode serveur
 

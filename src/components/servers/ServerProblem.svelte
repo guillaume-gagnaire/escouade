@@ -96,6 +96,12 @@
   {:else if problem.kind === 'noEscouade'}
     <p>{t('servers.problem.noEscouade.text')} {t('servers.problem.unchanged')}</p>
     <p class="hint">{t('servers.problem.noEscouade.install')}</p>
+  {:else if problem.kind === 'version' && problem.beforeProtocols}
+    <!-- A server of before the protocols (ESC-855): the server to update, once; never this computer. -->
+    <p data-testid="server-before-protocols">
+      {t('servers.problem.version.beforeProtocols', { client: problem.client, server: problem.server })}
+    </p>
+    <p>{t('servers.problem.version.updateServer', { client: problem.client })} {t('servers.problem.agentsGoOn')}</p>
   {:else if problem.kind === 'version'}
     <p>{t('servers.problem.version.text', { client: problem.client, server: problem.server })}</p>
     <p>

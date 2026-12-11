@@ -26,6 +26,7 @@
         client: r.clientVersion ?? app.version,
         update: r.update ?? 'server',
         serverUpdate: r.serverUpdate,
+        beforeProtocols: r.beforeProtocols,
       };
     if (r.code === 'policy') return { kind: 'policy', message: r.error };
     return { kind: 'refused', code: r.code, message: r.error };

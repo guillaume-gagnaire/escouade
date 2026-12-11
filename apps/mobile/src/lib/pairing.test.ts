@@ -131,6 +131,11 @@ describe('the pairing of a space', () => {
       expect(refusalText({ code: 'pairing', reason })).toContain(words);
     }
     expect(refusalText({ code: 'version', update: 'server' })).toContain('Mets Escouade à jour');
+    // A core of a protocol that refuses this app as too old: the app to update.
+    expect(refusalText({ code: 'version', update: 'client', protocol: 3, minProtocol: 3 })).toBe('Mets l’app à jour.');
+    // A core of before the protocols (ESC-855) says none: the core to update, never the app, whatever it said.
+    expect(refusalText({ code: 'version', update: 'client' })).toContain('Mets Escouade à jour');
+    expect(refusalText({ code: 'version', update: 'client', protocol: 0 })).toContain('Mets Escouade à jour');
     await scanQr();
     const done = pairNow();
     await answer({ t: 'refused', code: 'pairing', reason: 'expired', error: 'x' });

@@ -44,7 +44,7 @@ import { t } from './i18n';
 import { servedPage } from './poste';
 import { refuseDesk } from './poste/browser';
 import type { Purpose } from './poste/identity';
-import { MIN_SERVER_PROTOCOL, PROTOCOL, serverTooOld } from './protocol';
+import { MIN_SERVER_PROTOCOL, PROTOCOL, refusedBeforeProtocols, serverTooOld } from './protocol';
 
 type Args = Record<string, unknown> | Uint8Array | ArrayBuffer | number[];
 type Options = Parameters<typeof tauriInvoke>[2];
@@ -435,15 +435,22 @@ export class RemoteTransport {
           );
         } else if (m.t === 'refused') {
           refusal = String(m.code ?? '');
-          this.conn.reason = String(namedError(refusal, '', m.error ?? refusal));
+          const serverVersion = typeof m.serverVersion === 'string' ? m.serverVersion : undefined;
+          // A server of before the protocols (ESC-855) took a client at its exact version alone: it is the one to
+          // update, once, whatever it says; this client is never told to update itself for it.
+          const before = refusedBeforeProtocols(m);
+          this.conn.reason = before
+            ? t('remote.error.serverBeforeProtocols', { server: serverVersion ?? '?', client: this.link.version })
+            : String(namedError(refusal, '', m.error ?? refusal));
           this.conn.refusal = {
             code: refusal,
-            error: String(m.error ?? ''),
-            serverVersion: typeof m.serverVersion === 'string' ? m.serverVersion : undefined,
-            update: typeof m.update === 'string' ? m.update : undefined,
+            error: before ? this.conn.reason : String(m.error ?? ''),
+            serverVersion,
+            update: before ? 'server' : typeof m.update === 'string' ? m.update : undefined,
             clientVersion: this.link.version,
             revoked: m.revoked && typeof m.revoked === 'object' ? m.revoked : undefined,
             serverUpdate: serverUpdateOf(m),
+            ...(before ? { beforeProtocols: true } : {}),
           };
         }
         return;
