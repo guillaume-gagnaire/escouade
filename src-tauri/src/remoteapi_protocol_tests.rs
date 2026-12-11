@@ -7,8 +7,10 @@
 //! refusals) and the events (`subscribe`'s through its channel, the host's), each with the types they carry, followed
 //! into their definitions in the workspace (their `serde` attributes kept, their docs not). Only a type that goes on
 //! the wire is followed: one that derives or implements `Serialize` or `Deserialize` (ESC-853: the names are matched
-//! alone, and a homonym of the core's own, never serialized, led the hash to `Core` and `AgentRt`). One line by command
-//! or message, with a hash of all it carries.
+//! alone, and a homonym of the core's own, never serialized, led the hash to `Core` and `AgentRt`). A type is found by
+//! its path (ESC-881): the path written, else the type of that name in the module that cites it, else its `use` (or a
+//! glob's); its name alone is the fallback (a `pub use` lost, a macro's). One line by command or message, with a hash
+//! of all it carries.
 //!
 //! When it changes, [`the_shape_of_the_protocol_follows_its_number_or_its_note_additive`] fails until either:
 //! - the number is raised (`PROTOCOL` in `remoteapi/proto.rs`, and `src/lib/protocol.ts`, `escouade-mobile`'s car), then
@@ -415,6 +417,7 @@ fn a_name_another_crate_defines_is_followed_to_its_public_types_only() {
     // `Inner` in private (the plugins' runtime's own, ESC-850).
     let def = |public: bool, text: &str| Def {
         krate: "other".into(),
+        module: "other".into(),
         public,
         wire: true,
         text: text.into(),
@@ -425,8 +428,7 @@ fn a_name_another_crate_defines_is_followed_to_its_public_types_only() {
             ("Wire".to_string(), vec![def(true, wire)]),
             ("Inner".to_string(), vec![def(false, inner)]),
         ]),
-        serialized: BTreeSet::new(),
-        files: HashMap::new(),
+        ..Sources::default()
     };
     let refs = || BTreeSet::from(["Wire".to_string(), "Inner".to_string()]);
     let hash = |s: &Sources| hash_of("fn command(a: Wire, b: Inner)", refs(), "escouade", s);
@@ -464,12 +466,8 @@ fn a_type_never_serialized_is_never_followed_whatever_its_name() {
              impl serde::Serialize for Stamp {{}}"
         );
         let file = syn::parse_file(&text).unwrap();
-        let mut s = Sources {
-            types: HashMap::new(),
-            serialized: BTreeSet::new(),
-            files: HashMap::new(),
-        };
-        collect(&file.items, "escouade", &mut s.types, &mut s.serialized);
+        let mut s = Sources::default();
+        collect(&file.items, "escouade", &mut s);
         s
     };
     let hash = |s: &Sources| {
@@ -502,19 +500,15 @@ fn a_serialized_homonym_never_changes_a_command_that_does_not_carry_it() {
              mod commands {{ use crate::workflow::Workflow; use crate::servers::recognize; }}"
         );
         let file = syn::parse_file(&text).unwrap();
-        let mut s = Sources {
-            types: HashMap::new(),
-            serialized: BTreeSet::new(),
-            files: HashMap::new(),
-        };
-        collect(&file.items, "escouade", &mut s.types, &mut s.serialized);
+        let mut s = Sources::default();
+        collect(&file.items, "escouade", &mut s);
         s
     };
     let hash = |s: &Sources, text: &str, refs: &[&str]| {
         hash_of(
             text,
             refs.iter().map(|r| r.to_string()).collect(),
-            "escouade",
+            "escouade::commands",
             s,
         )
     };
@@ -525,13 +519,7 @@ fn a_serialized_homonym_never_changes_a_command_that_does_not_carry_it() {
     // Its own step changed: the wire may have.
     assert_ne!(workflow(&sources("u64", "u32")), before);
     // A path written in full leads to the one it names, by the `use` of the command's module.
-    let recognized = |s: &Sources| {
-        hash(
-            s,
-            "fn command() -> recognize::Step",
-            &["recognize::Step"],
-        )
-    };
+    let recognized = |s: &Sources| hash(s, "fn command() -> recognize::Step", &["recognize::Step"]);
     let before = recognized(&sources("u32", "u32"));
     assert_eq!(recognized(&sources("u64", "u32")), before);
     assert_ne!(recognized(&sources("u32", "u64")), before);
@@ -541,21 +529,51 @@ fn a_serialized_homonym_never_changes_a_command_that_does_not_carry_it() {
 #[derive(Debug, Clone)]
 struct Def {
     krate: String,
+    /// Its module: its crate, then the modules down to it (`escouade::servers::recognize`).
+    module: String,
     /// Whether it is `pub` (its visibility is taken out of `text`): only such a one can be what another crate cites.
     public: bool,
     /// Whether it derives `Serialize` or `Deserialize`, or is an alias: else only an `impl` of them by hand
     /// (`Sources::serialized`) puts it on the wire (ESC-853).
     wire: bool,
     text: String,
+    /// The types it refers to, as its text writes them (`Step`, `recognize::Step`, `crate::workflow::Step`).
     refs: BTreeSet<String>,
 }
 
+/// What a module brings in by its `use`: by the name it is known by there, the path written; and its globs.
+#[derive(Debug, Default)]
+struct Uses {
+    uses: HashMap<String, Vec<String>>,
+    globs: Vec<Vec<String>>,
+}
+
 /// The types of the workspace by name, and the items of the files the commands and the messages are in.
+#[derive(Default)]
 struct Sources {
     types: HashMap<String, Vec<Def>>,
     /// The names of the types that implement `Serialize` or `Deserialize` by hand.
     serialized: BTreeSet<String>,
+    /// Each module of the workspace (`escouade::servers::recognize`), with its `use`.
+    scopes: HashMap<String, Uses>,
     files: HashMap<String, syn::File>,
+}
+
+/// The module of a file of the workspace, by its path from the root (`src-tauri/src/servers/recognize.rs`):
+/// `escouade::servers::recognize`.
+fn module_of_file(rel: &str, krate: &str) -> String {
+    let inner = match rel.strip_prefix("crates/") {
+        Some(rest) => rest.split_once("/src/").map(|(_, r)| r).unwrap_or_default(),
+        None => rel.strip_prefix("src-tauri/src/").unwrap_or(rel),
+    };
+    let mut segs: Vec<&str> = inner.trim_end_matches(".rs").split('/').collect();
+    if matches!(segs.last(), Some(&("mod" | "lib" | "main"))) {
+        segs.pop();
+    }
+    std::iter::once(krate)
+        .chain(segs.into_iter().filter(|s| !s.is_empty()))
+        .collect::<Vec<_>>()
+        .join("::")
 }
 
 /// Every file of `src-tauri/src` and of the workspace's crates, read once.
@@ -572,11 +590,7 @@ fn sources_at(root: &Path) -> Sources {
         rust_files(&entry.path().join("src"), &mut files);
     }
     files.sort();
-    let mut out = Sources {
-        types: HashMap::new(),
-        serialized: BTreeSet::new(),
-        files: HashMap::new(),
-    };
+    let mut out = Sources::default();
     for path in files {
         let rel = path
             .strip_prefix(&root)
@@ -593,7 +607,7 @@ fn sources_at(root: &Path) -> Sources {
         let Ok(file) = syn::parse_file(&text) else {
             continue;
         };
-        collect(&file.items, &krate, &mut out.types, &mut out.serialized);
+        collect(&file.items, &module_of_file(&rel, &krate), &mut out);
         out.files.insert(rel, file);
     }
     out
@@ -629,26 +643,63 @@ fn serde_only(attrs: &mut Vec<syn::Attribute>) {
     attrs.retain(|a| a.path().is_ident("serde"));
 }
 
-/// The names of the types of `fields`.
-fn names_of_fields<'a>(fields: impl IntoIterator<Item = &'a syn::Field>) -> BTreeSet<String> {
+/// The types of `fields`, as they are written.
+fn paths_of_fields<'a>(fields: impl IntoIterator<Item = &'a syn::Field>) -> BTreeSet<String> {
     fields
         .into_iter()
-        .flat_map(|f| names_in(&f.ty.to_token_stream().to_string()))
+        .flat_map(|f| paths_in(&f.ty.to_token_stream().to_string()))
         .collect()
 }
 
-fn collect(
-    items: &[syn::Item],
-    krate: &str,
-    types: &mut HashMap<String, Vec<Def>>,
-    serialized: &mut BTreeSet<String>,
-) {
+/// What a `use` brings in: by the name it is known by, its path; and its globs.
+fn uses_of(tree: &syn::UseTree, prefix: &mut Vec<String>, scope: &mut Uses) {
+    match tree {
+        syn::UseTree::Path(p) => {
+            prefix.push(p.ident.to_string());
+            uses_of(&p.tree, prefix, scope);
+            prefix.pop();
+        }
+        syn::UseTree::Name(n) if n.ident == "self" => {
+            if let Some(last) = prefix.last() {
+                scope.uses.entry(last.clone()).or_insert(prefix.clone());
+            }
+        }
+        syn::UseTree::Name(n) => {
+            let mut path = prefix.clone();
+            path.push(n.ident.to_string());
+            scope.uses.entry(n.ident.to_string()).or_insert(path);
+        }
+        syn::UseTree::Rename(r) => {
+            let mut path = prefix.clone();
+            if r.ident != "self" {
+                path.push(r.ident.to_string());
+            }
+            scope.uses.entry(r.rename.to_string()).or_insert(path);
+        }
+        syn::UseTree::Glob(_) => scope.globs.push(prefix.clone()),
+        syn::UseTree::Group(g) => {
+            for t in &g.items {
+                uses_of(t, prefix, scope);
+            }
+        }
+    }
+}
+
+/// The definitions, the `use` and the impls of serde of `items`, in the module `module` (`escouade::servers`).
+fn collect(items: &[syn::Item], module: &str, out: &mut Sources) {
+    let krate = module.split("::").next().unwrap_or_default().to_string();
+    out.scopes.entry(module.to_string()).or_default();
     for item in items {
         let (name, public, wire, text, refs) = match item {
             syn::Item::Mod(m) if !is_test(&m.attrs) => {
                 if let Some((_, inner)) = &m.content {
-                    collect(inner, krate, types, serialized);
+                    collect(inner, &format!("{module}::{}", m.ident), out);
                 }
+                continue;
+            }
+            syn::Item::Use(u) if !is_test(&u.attrs) => {
+                let scope = out.scopes.entry(module.to_string()).or_default();
+                uses_of(&u.tree, &mut Vec::new(), scope);
                 continue;
             }
             // `impl Serialize for Foo`, `impl<'de> Deserialize<'de> for Foo`: `Foo` goes on the wire.
@@ -660,7 +711,7 @@ fn collect(
                 });
                 if let (true, syn::Type::Path(p)) = (by_serde, &*i.self_ty) {
                     if let Some(last) = p.path.segments.last() {
-                        serialized.insert(last.ident.to_string());
+                        out.serialized.insert(last.ident.to_string());
                     }
                 }
                 continue;
@@ -675,7 +726,7 @@ fn collect(
                     serde_only(&mut f.attrs);
                     f.vis = syn::Visibility::Inherited;
                 }
-                let refs = names_of_fields(s.fields.iter());
+                let refs = paths_of_fields(s.fields.iter());
                 (
                     s.ident.to_string(),
                     public,
@@ -696,7 +747,7 @@ fn collect(
                         serde_only(&mut f.attrs);
                     }
                 }
-                let refs = names_of_fields(e.variants.iter().flat_map(|v| v.fields.iter()));
+                let refs = paths_of_fields(e.variants.iter().flat_map(|v| v.fields.iter()));
                 (
                     e.ident.to_string(),
                     public,
@@ -711,7 +762,7 @@ fn collect(
                 let mut t = t.clone();
                 t.attrs.clear();
                 t.vis = syn::Visibility::Inherited;
-                let refs = names_in(&t.ty.to_token_stream().to_string());
+                let refs = paths_in(&t.ty.to_token_stream().to_string());
                 (
                     t.ident.to_string(),
                     public,
@@ -723,8 +774,9 @@ fn collect(
             _ => continue,
         };
         let refs = refs.into_iter().filter(|n| *n != name).collect();
-        types.entry(name).or_default().push(Def {
-            krate: krate.to_string(),
+        out.types.entry(name).or_default().push(Def {
+            krate: krate.clone(),
+            module: module.to_string(),
             public,
             wire,
             text,
@@ -771,6 +823,42 @@ fn names_in(text: &str) -> BTreeSet<String> {
     out
 }
 
+/// The types a text refers to, as it writes them (`Step`, `recognize::Step`, `crate::workflow::Step`): its paths whose
+/// last word begins with a capital, outside its strings.
+fn paths_in(text: &str) -> BTreeSet<String> {
+    let text = text.replace(" :: ", "::").replace(":: ", "::");
+    let mut out = BTreeSet::new();
+    let mut in_string = false;
+    let mut path = String::new();
+    let mut prev = '\0';
+    let chars: Vec<char> = text.chars().chain(std::iter::once(' ')).collect();
+    let mut i = 0;
+    while i < chars.len() {
+        let c = chars[i];
+        if in_string {
+            if c == '"' && prev != '\\' {
+                in_string = false;
+            }
+        } else if c == '"' {
+            in_string = true;
+        } else if c.is_ascii_alphanumeric() || c == '_' {
+            path.push(c);
+        } else if c == ':' && chars.get(i + 1) == Some(&':') && !path.is_empty() {
+            path.push_str("::");
+            i += 1;
+        } else {
+            let last = path.rsplit("::").next().unwrap_or_default();
+            if last.starts_with(|w: char| w.is_ascii_uppercase()) && !STD.contains(&last) {
+                out.insert(path.clone());
+            }
+            path.clear();
+        }
+        prev = c;
+        i += 1;
+    }
+    out
+}
+
 /// The names of the standard library and of the wire's own crates: never followed.
 const STD: &[&str] = &[
     "Self", "Option", "Some", "None", "Vec", "String", "Result", "Ok", "Err", "Box", "Arc", "Rc",
@@ -778,9 +866,10 @@ const STD: &[&str] = &[
     "Duration", "Cow", "Mutex", "RwLock",
 ];
 
-/// `text`, then the definitions of the types `refs` it carries, followed: one hash of it all.
-fn hash_of(text: &str, refs: BTreeSet<String>, krate: &str, sources: &Sources) -> String {
-    let carried = carried_of(refs, krate, sources);
+/// `text`, written in the module `from` (`escouade::commands`), then the definitions of the types `refs` it carries,
+/// followed: one hash of it all.
+fn hash_of(text: &str, refs: BTreeSet<String>, from: &str, sources: &Sources) -> String {
+    let carried = carried_of(refs, from, sources);
     let mut hasher = sha2::Sha256::new();
     hasher.update(text.as_bytes());
     for c in &carried {
@@ -795,39 +884,135 @@ fn hash_of(text: &str, refs: BTreeSet<String>, krate: &str, sources: &Sources) -
         .collect()
 }
 
-/// The definitions of the types `refs` carries, followed (`Name: its text`), as [`hash_of`] hashes them.
-fn carried_of(refs: BTreeSet<String>, krate: &str, sources: &Sources) -> BTreeSet<String> {
+/// The definitions of the types `refs` carries from the module `from`, followed (`Name: its text`), as [`hash_of`]
+/// hashes them.
+fn carried_of(refs: BTreeSet<String>, from: &str, sources: &Sources) -> BTreeSet<String> {
     let mut seen = BTreeSet::new();
     let mut carried = BTreeSet::new();
-    let mut todo: Vec<(String, String)> =
-        refs.into_iter().map(|n| (n, krate.to_string())).collect();
-    while let Some((name, from)) = todo.pop() {
-        if !seen.insert(name.clone()) {
-            continue;
-        }
+    let mut todo: Vec<(String, String)> = refs.into_iter().map(|n| (n, from.to_string())).collect();
+    while let Some((path, from)) = todo.pop() {
+        let name = path.rsplit("::").next().unwrap_or_default().to_string();
         let Some(defs) = sources.types.get(&name) else {
             continue;
         };
         // Those that go on the wire alone: a type never serialized is no command's, whatever its name (ESC-853: a
         // `Summary`, an `Outcome`, a `Run` of the core led to `Core` and `AgentRt`).
         let by_hand = sources.serialized.contains(&name);
-        let defs: Vec<&Def> = defs.iter().filter(|d| d.wire || by_hand).collect();
-        // The referrer's crate's own first; else every public one of that name in another crate: a private type of
-        // another crate cannot be the one it cites (ESC-850: the `Inner` of the plugins' runtime is no command's).
-        let own: Vec<&Def> = defs.iter().copied().filter(|d| d.krate == from).collect();
-        let chosen: Vec<&Def> = if own.is_empty() {
-            defs.iter().copied().filter(|d| d.public).collect()
-        } else {
-            own
+        let on_wire = |d: &&Def| d.wire || by_hand;
+        let (key, chosen): (String, Vec<&Def>) = match resolve(&path, &from, sources, 0) {
+            // By its path: the one it names, never a homonym of another module (ESC-881: the `Step` of
+            // `servers::recognize` changed 97 commands that carry a workflow's).
+            Some(module) => (
+                format!("{module}::{name}"),
+                defs.iter()
+                    .filter(|d| d.module == module)
+                    .filter(on_wire)
+                    .collect(),
+            ),
+            // By its name alone, the fallback: the referrer's crate's own first; else every public one of that
+            // name in another crate: a private type of another crate cannot be the one it cites (ESC-850: the
+            // `Inner` of the plugins' runtime is no command's).
+            None => {
+                let krate = from.split("::").next().unwrap_or_default();
+                let defs: Vec<&Def> = defs.iter().filter(on_wire).collect();
+                let own: Vec<&Def> = defs.iter().copied().filter(|d| d.krate == krate).collect();
+                let chosen = if own.is_empty() {
+                    defs.iter().copied().filter(|d| d.public).collect()
+                } else {
+                    own
+                };
+                (format!("?{krate}::{name}"), chosen)
+            }
         };
+        if !seen.insert(key) {
+            continue;
+        }
         for d in chosen {
             carried.insert(format!("{name}: {}", d.text));
             for r in &d.refs {
-                todo.push((r.clone(), d.krate.clone()));
+                todo.push((r.clone(), d.module.clone()));
             }
         }
     }
     carried
+}
+
+/// The module that defines the type `path` (`Step`, `recognize::Step`) written in the module `from`: the path
+/// written, else that name in `from`, else its `use` there, else a glob's. `None`: not found by its path (a type of
+/// another crate's dependency, a `pub use` lost), the name alone tells.
+fn resolve(path: &str, from: &str, sources: &Sources, depth: usize) -> Option<String> {
+    if depth > 8 {
+        return None;
+    }
+    let segs: Vec<String> = path.split("::").map(str::to_string).collect();
+    let (name, prefix) = segs.split_last()?;
+    if prefix.is_empty() {
+        return defined_in(from, name, sources, depth);
+    }
+    let module = module_at(prefix, from, sources, depth)?;
+    defined_in(&module, name, sources, depth)
+}
+
+/// The module where `name`, seen from the module `module`, is defined: there, else by its `use`, else by a glob.
+fn defined_in(module: &str, name: &str, sources: &Sources, depth: usize) -> Option<String> {
+    let here = sources
+        .types
+        .get(name)
+        .is_some_and(|defs| defs.iter().any(|d| d.module == module));
+    if here {
+        return Some(module.to_string());
+    }
+    let scope = sources.scopes.get(module)?;
+    if let Some(path) = scope.uses.get(name) {
+        let (last, prefix) = path.split_last()?;
+        let at = module_at(prefix, module, sources, depth + 1)?;
+        return defined_in(&at, last, sources, depth + 1);
+    }
+    scope.globs.iter().find_map(|glob| {
+        let at = module_at(glob, module, sources, depth + 1)?;
+        let found = sources
+            .types
+            .get(name)
+            .is_some_and(|defs| defs.iter().any(|d| d.module == at));
+        found.then_some(at)
+    })
+}
+
+/// The module a path of modules (`crate::servers`, `super`, `recognize`, `escouade_cert::client`) names from the
+/// module `from`; `None` outside the workspace (`std`, `serde`).
+fn module_at(segs: &[String], from: &str, sources: &Sources, depth: usize) -> Option<String> {
+    if depth > 8 {
+        return None;
+    }
+    let (first, rest) = segs.split_first()?;
+    let parent = |m: &str| m.rsplit_once("::").map(|(p, _)| p.to_string());
+    let krate = from.split("::").next().unwrap_or_default();
+    let mut module = match first.as_str() {
+        "crate" => krate.to_string(),
+        "self" => from.to_string(),
+        "super" => parent(from)?,
+        _ => {
+            let child = format!("{from}::{first}");
+            let other = first.replace('_', "-");
+            if sources.scopes.contains_key(&child) {
+                child
+            } else if let Some(path) = sources.scopes.get(from).and_then(|s| s.uses.get(first)) {
+                module_at(path, from, sources, depth + 1)?
+            } else if other != krate && sources.scopes.contains_key(&other) {
+                other
+            } else {
+                return None;
+            }
+        }
+    };
+    for seg in rest {
+        module = if seg == "super" {
+            parent(&module)?
+        } else {
+            format!("{module}::{seg}")
+        };
+    }
+    Some(module)
 }
 
 /// The arguments the remote call gives from what it holds, never from the client (`remoteapi::FromCall`).
@@ -874,41 +1059,44 @@ fn command_text(f: &syn::ItemFn) -> (String, BTreeSet<String>) {
                 if INJECTED.contains(&base) {
                     return None;
                 }
-                refs.extend(names_in(&ty));
+                refs.extend(paths_in(&ty));
                 Some(format!("{}: {ty}", t.pat.to_token_stream()))
             }
             syn::FnArg::Receiver(_) => None,
         })
         .collect();
     let output = f.sig.output.to_token_stream().to_string();
-    refs.extend(names_in(&output));
+    refs.extend(paths_in(&output));
     (
         format!("{} fn({}) {output}", attrs.join(" "), args.join(", ")),
         refs,
     )
 }
 
+/// The module of the messages (`ToServer`, `ToClient`), whose `use` tells what their types are.
+const PROTO: &str = "escouade::remoteapi::proto";
+
 /// The shape of the protocol now: its lines.
 fn shape() -> BTreeSet<String> {
     let sources = sources();
     shape_of(
         &sources,
-        &|text, refs| hash_of(text, refs, "escouade", &sources),
+        &|text, refs, from| hash_of(text, refs, from, &sources),
         false,
     )
 }
 
 /// The shape of the protocol in `sources`, each line ended by what `sign` makes of the text it carries and of the
-/// names of its types (a hash for the frozen shape). `lenient`: a tag's sources, where a command of today's list may
+/// paths of its types, written in a module (a hash for the frozen shape). `lenient`: a tag's sources, where a command of today's list may
 /// have no function yet (its line ends with `absent`), and a file of today may be missing.
 fn shape_of(
     sources: &Sources,
-    sign: &dyn Fn(&str, BTreeSet<String>) -> String,
+    sign: &dyn Fn(&str, BTreeSet<String>, &str) -> String,
     lenient: bool,
 ) -> BTreeSet<String> {
     let mut lines = BTreeSet::new();
     // The commands: those served, with what they carry; the others by their name alone (refused at a distance).
-    let fns: HashMap<String, &syn::ItemFn> = [
+    let fns: HashMap<String, (&syn::ItemFn, String)> = [
         "src-tauri/src/commands.rs",
         "src-tauri/src/vsx.rs",
         "src-tauri/src/fileorigin.rs",
@@ -917,12 +1105,13 @@ fn shape_of(
     .filter_map(|f| {
         let file = sources.files.get(*f);
         assert!(lenient || file.is_some(), "{f} not read");
-        file
+        file.map(|file| (file, module_of_file(f, "escouade")))
     })
-    .flat_map(|f| f.items.iter())
-    .filter_map(|i| match i {
-        syn::Item::Fn(f) => Some((f.sig.ident.to_string(), f)),
-        _ => None,
+    .flat_map(|(file, module)| {
+        file.items.iter().filter_map(move |i| match i {
+            syn::Item::Fn(f) => Some((f.sig.ident.to_string(), (f, module.clone()))),
+            _ => None,
+        })
     })
     .collect();
     for c in list::COMMANDS {
@@ -935,9 +1124,9 @@ fn shape_of(
         if c.class.served() {
             line.push(' ');
             match fns.get(c.name) {
-                Some(f) => {
+                Some((f, module)) => {
                     let (text, refs) = command_text(f);
-                    line.push_str(&sign(&text, refs));
+                    line.push_str(&sign(&text, refs, module));
                 }
                 None if lenient => line.push_str("absent"),
                 None => panic!("the function of the command {} not found", c.name),
@@ -964,12 +1153,12 @@ fn shape_of(
                         serde_only(&mut f.attrs);
                     }
                     let text = format!("{} {}", head.join(" "), v.to_token_stream());
-                    let refs = names_of_fields(v.fields.iter());
+                    let refs = paths_of_fields(v.fields.iter());
                     lines.insert(format!(
                         "message {}::{} {}",
                         e.ident,
                         v.ident,
-                        sign(&text, refs)
+                        sign(&text, refs, PROTO)
                     ));
                 }
             }
@@ -980,7 +1169,10 @@ fn shape_of(
                     v.attrs.clear();
                 }
                 let text = e.to_token_stream().to_string();
-                lines.insert(format!("message Frame {}", sign(&text, BTreeSet::new())));
+                lines.insert(format!(
+                    "message Frame {}",
+                    sign(&text, BTreeSet::new(), PROTO)
+                ));
             }
             _ => {}
         }
@@ -1004,12 +1196,12 @@ fn shape_of(
         .collect();
     lines.insert(format!(
         "message codes {}",
-        sign(&codes.join("\n"), BTreeSet::new())
+        sign(&codes.join("\n"), BTreeSet::new(), PROTO)
     ));
     // The events: the host's (`ToClient::Host`); the state's come through \`subscribe\`'s channel, in its line.
     lines.insert(format!(
         "event HostEvent {}",
-        sign("HostEvent", names_in("HostEvent"))
+        sign("HostEvent", paths_in("HostEvent"), PROTO)
     ));
     lines
 }
@@ -1063,10 +1255,10 @@ struct ReadShape {
 
 fn read_shape(sources: &Sources) -> ReadShape {
     let texts = std::cell::RefCell::new(HashMap::<String, BTreeSet<String>>::new());
-    let sign = |text: &str, refs: BTreeSet<String>| {
-        let mut carried = carried_of(refs.clone(), "escouade", sources);
+    let sign = |text: &str, refs: BTreeSet<String>, from: &str| {
+        let mut carried = carried_of(refs.clone(), from, sources);
         carried.insert(format!("(itself): {text}"));
-        let hash = hash_of(text, refs, "escouade", sources);
+        let hash = hash_of(text, refs, from, sources);
         texts.borrow_mut().insert(hash.clone(), carried);
         hash
     };
