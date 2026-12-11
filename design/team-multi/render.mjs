@@ -1,7 +1,7 @@
 // Renders the ESC-857 mockups. `node design/team-multi/render.mjs [prefix] [--sheets] [--boards]` writes
 // captures/<route>.png (dark, 1440 × 900), <route>-clair.png (light), and the same at 1024 × 728 with `-1024` before the
-// extension; the request seen by an administrator has two directions, a-demande (compare the words) and b-demande (pick
-// among three). It says any error of the page, an empty page, any text that overflows its box, anything that leaves the
+// extension; the request seen by an administrator is accepted in one click (demande), or, with the team's « Vérifier
+// chaque arrivée » on, by picking the newcomer's six words among three (b-demande, b-attente). It says any error of the page, an empty page, any text that overflows its box, anything that leaves the
 // window and anything a fixed-height box cuts off. `--sheets` writes contact sheets (captures/planches/, not versioned);
 // `--boards` writes captures/choix/, the boards joined to the request in « À toi » (dark at 1440, light at 1024).
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -34,7 +34,9 @@ const shots = [
   ['code', 'x', 'code'],
   ['rejoindre', 'x', 'rejoindre'],
   ['attente', 'x', 'attente'],
-  ['a-demande', 'a', 'demande'],
+  ['demande', 'x', 'demande'],
+  ['reglages', 'x', 'reglages'],
+  ['b-attente', 'b', 'attente'],
   ['b-demande', 'b', 'demande'],
   ['gerer', 'x', 'gerer'],
 ];
@@ -113,10 +115,10 @@ if (args.includes('--boards')) {
   mkdirSync(join(out, 'planches'), { recursive: true });
   const page = await browser.newPage({ viewport: { width: 1600, height: 1000 } });
   const boards = {
-    '1-ajouter': [['ajouter', 'Ajouter un serveur : un champ'], ['prendre', 'Reconnu, neuf : le prendre'], ['execution', 'Un serveur d’exécution, par SSH'], ['erreur', 'Ce n’est pas un serveur Escouade']],
+    '1-ajouter': [['ajouter', 'Ajouter un serveur : un champ'], ['prendre', 'Reconnu, neuf : le prendre'], ['execution', 'Un serveur d’exécution, par son adresse'], ['erreur', 'Ce n’est pas un serveur Escouade']],
     '2-sans-console': [['installer', 'Escouade installe le serveur'], ['code-prise', 'Le repli : code du journal, ou la variable'], ['reconnu', 'Un serveur déjà pris'], ['gerer', 'Gérer le serveur']],
     '3-equipes': [['serveurs', 'Réglages › Serveurs, les deux sortes'], ['creer', 'Créer une équipe'], ['code', 'Le code d’équipe'], ['rejoindre', 'Rejoindre avec un code']],
-    '4-validation': [['attente', 'L’attente : les six mots'], ['a-demande', 'M5-A : comparer, puis confirmer'], ['b-demande', 'M5-B : choisir parmi trois (recommandé)'], ['serveurs', 'Après : l’équipe sous son serveur']],
+    '4-validation': [['demande', 'La demande, prouvée par le code : un clic'], ['attente', 'L’attente du nouveau venu'], ['reglages', 'Réglages de l’équipe : « Vérifier chaque arrivée »'], ['b-demande', 'L’option allumée : choisir parmi trois']],
   };
   for (const [board, cellsOf] of Object.entries(boards))
     for (const [v, label, bg, fg] of [

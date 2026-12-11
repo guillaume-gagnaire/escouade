@@ -8,11 +8,11 @@ Les coûts sont en **heures d'agent** (h) : le temps d'un agent qui fait le tick
 
 - **Un serveur d'équipe porte autant d'équipes qu'on veut.** On l'ajoute dans Escouade, Réglages › Serveurs, par sa seule adresse. On y crée des équipes, on donne un **code d'équipe**, le nouveau venu demande à entrer, **un administrateur de l'équipe valide**.
 - **Un compte par personne et par serveur.** Ce compte a des appareils, et ces appareils sont des feuilles MLS dans chaque équipe du compte. Les rôles restent **par équipe** : administrateur, membre, machine. Au-dessus des équipes, un rôle du serveur : **le propriétaire**, avec les **opérateurs** qu'il nomme. Ce rôle gère le serveur (qui crée des équipes, les quotas, les mises à jour) et **ne lit aucune équipe** dont il n'est pas membre.
-- **Le code d'équipe n'est pas un secret d'entrée.** Il peut traîner dans un canal de discussion. Il ne fait que trouver l'équipe et en prouver l'identité : sa « carte » est scellée sous une clé tirée du code, que le serveur ne voit jamais. L'entrée tient à deux choses :
-  - la validation d'un administrateur ;
-  - **les six mots de la demande**, que l'administrateur doit retrouver parmi trois propositions.
-- **L'app reconnaît seule la sorte de serveur** (décision de l'utilisateur). Une réponse publique et sans secret (`/.well-known/escouade`) dit « équipe » ou « exécution » et le protocole. Une adresse SSH mène au serveur d'exécution. Chaque parcours s'authentifie ensuite par ses propres moyens. Un secret ne part jamais sur le mauvais parcours.
-- **Plus aucune console** (décision de l'utilisateur), pour les deux sortes de serveurs. On devient propriétaire d'un serveur neuf **par la clé de son appareil, inscrite d'avance** dans la configuration du serveur. Escouade l'y pose lui-même quand il déploie le serveur (par SSH ou par l'API de Coolify), sinon l'utilisateur la colle dans les variables de Coolify. Ce n'est pas un secret. En repli : un code tiré par le serveur et écrit dans son journal, que Coolify montre dans son interface.
+- **Le code d'équipe trouve l'équipe, prouve son identité et prouve la demande ; il ne fait entrer personne.** Le serveur ne le voit jamais. Trois clés en sont tirées : l'empreinte de recherche, la clé de la « carte » de l'équipe, et la clé qui lie chaque demande au code par un MAC. L'appareil de l'administrateur vérifie ce MAC avant de montrer la demande : le serveur ne peut ni forger une demande, ni y glisser sa clé. **L'administrateur fait entrer en un clic** (« Faire entrer Malik » ou « Refuser »), sur le nom et le message déchiffrés (décision du 2026-12-11).
+- **« Vérifier chaque arrivée »**, une option par équipe, coupée d'office : le nouveau venu envoie six mots, que l'administrateur retrouve parmi trois suites. Elle sert aux équipes sensibles : un code qui fuit ne suffit plus pour entrer sous un faux nom (§7.4).
+- **L'app reconnaît seule la sorte de serveur** (décision de l'utilisateur). Une réponse publique et sans secret (`/.well-known/escouade`) dit « équipe » ou « exécution » et le protocole. Chaque parcours s'authentifie ensuite par ses propres moyens. Un secret ne part jamais sur le mauvais parcours.
+- **Plus aucune console** (décision de l'utilisateur), pour les deux sortes de serveurs. On devient propriétaire d'un serveur neuf **par la clé de son appareil, inscrite d'avance** dans la configuration du serveur. Escouade l'y pose lui-même quand il déploie le serveur par l'API de Coolify, sinon l'utilisateur la met dans sa commande de déploiement (une variable de Coolify, `--owner`). Ce n'est pas un secret. En repli : un code tiré par le serveur et écrit dans son journal, que Coolify montre dans son interface.
+- **Plus de SSH pour joindre ni pour installer un serveur** (décision de l'utilisateur, « On supprime ssh »). On joint les deux sortes de serveurs par leur adresse https (wss) ; le tunnel `ssh -L` vers un serveur d'exécution part (EX-6), après que son remplaçant https est entré (EX-3). Escouade n'installe un serveur que par l'API de Coolify ; ailleurs, on lance l'image ou le binaire soi-même, puis on le prend depuis Escouade. Les clés SSH de Git restent (§12.4).
 - **On casse, proprement** (précision de l'utilisateur) :
   - un **protocole d'équipe 2**, où l'équipe est dans le chemin de chaque route ;
   - plus de jeton d'`init`, plus de mode « une équipe » ;
@@ -20,17 +20,33 @@ Les coûts sont en **heures d'agent** (h) : le temps d'un agent qui fait le tick
 
   Le serveur de l'utilisateur passe par un export en local, puis un nouveau partage (§11). Le serveur d'exécution n'a pas besoin de rupture : tout y est un ajout.
 
-- **Le découpage** : **MT-0 à MT-12** pour l'équipe, environ **64 h**, après ESC-856. **EX-1 à EX-5** pour l'ajout sans console, environ **25 h**, lançables sans le multi-équipes. Avec six agents en parallèle, l'ensemble tient en une journée et demie de calendrier, plus les essais réels de l'utilisateur.
+- **Le découpage** : **MT-0 à MT-12** pour l'équipe, environ **65 h**, après ESC-856. **EX-1 à EX-6** pour l'ajout sans console et le retrait de SSH, environ **27 h**, lançables sans le multi-équipes. Avec six agents en parallèle, l'ensemble tient en une journée et demie de calendrier, plus les essais réels de l'utilisateur.
 
-## 1. Ce qui est décidé
+## 1. Décidé par l'utilisateur le 2026-12-11
 
-| Date       | Décision de l'utilisateur                                                                                                                                                               | Où dans l'étude |
-| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- |
-| 2026-12-11 | « Tout le serveur gère nativement plusieurs équipes […] un code d'équipe : le nouveau venu s'inscrit, et ça demande à un admin de l'équipe de valider »                                 | tout            |
-| 2026-12-11 | On se connecte à un serveur d'équipe dans l'onglet **Serveurs**, qui distingue **serveurs d'équipe** et **serveurs d'exécution** (ces mots, tels quels)                                 | §12             |
-| 2026-12-11 | « L'app reconnaît le serveur automatiquement » : « Ajouter un serveur » n'a qu'un champ, l'adresse ; on ne demande jamais de choisir                                                    | §4              |
-| 2026-12-11 | « Simplifie au maximum […] je ne veux pas devoir passer par la console de l'image Docker, je veux tout gérer depuis l'UI d'Escouade », pour les deux sortes et toutes les installations | §5, §13         |
-| 2026-12-11 | « Si besoin de péter des choses, tu peux » : pas de migration en douceur, un protocole d'équipe neuf ; team.gagnaire.dev repassé à la main par l'overseer                               | §2, §10, §11    |
+| Date       | Décision de l'utilisateur                                                                                                                                                                  | Où dans l'étude  |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------- |
+| 2026-12-11 | « Tout le serveur gère nativement plusieurs équipes […] un code d'équipe : le nouveau venu s'inscrit, et ça demande à un admin de l'équipe de valider »                                    | tout             |
+| 2026-12-11 | On se connecte à un serveur d'équipe dans l'onglet **Serveurs**, qui distingue **serveurs d'équipe** et **serveurs d'exécution** (ces mots, tels quels)                                    | §12              |
+| 2026-12-11 | « L'app reconnaît le serveur automatiquement » : « Ajouter un serveur » n'a qu'un champ, l'adresse ; on ne demande jamais de choisir                                                       | §4               |
+| 2026-12-11 | « Simplifie au maximum […] je ne veux pas devoir passer par la console de l'image Docker, je veux tout gérer depuis l'UI d'Escouade », pour les deux sortes et toutes les installations    | §5, §13          |
+| 2026-12-11 | « Si besoin de péter des choses, tu peux » : pas de migration en douceur, un protocole d'équipe neuf ; team.gagnaire.dev repassé à la main par l'overseer                                  | §2, §10, §11     |
+| 2026-12-11 | « On supprime ssh » : SSH disparaît pour joindre et pour installer un serveur ; https (wss) seul pour les deux sortes, l'API de Coolify seule pour installer ; les clés SSH de Git restent | §4, §5, §12, §15 |
+
+**Les choix M1 à M12** (§14), retenus le 2026-12-11 (réponse à la demande a-112 : « Yes go parfait ») : toutes les recommandations, sauf M5.
+
+- **M1-C** : qui crée une équipe, au choix de l'opérateur, fermé d'office (le propriétaire, les opérateurs et les comptes qu'ils autorisent).
+- **M2-A** : un compte ne naît que d'un geste qui en a besoin (une demande avec un code valide, la prise, une équipe créée par un compte autorisé).
+- **M3-C** : un code de 16 caractères, dont le serveur ne voit qu'une empreinte, plus le lien `escouade://team/code/…`.
+- **M4-C** : un code permanent d'office, régénérable, désactivable, avec une expiration en option.
+- **M5, tranché autrement que les options** : la demande est **prouvée par le code** (un MAC sous une clé tirée du code, vérifié par l'appareil de l'administrateur, §7.3). L'administrateur valide **en un clic**. Les six mots deviennent une **option par équipe, « Vérifier chaque arrivée »**, coupée d'office ; allumée, elle remet le choix parmi trois suites (l'ancien M5-B).
+- **M6-A** : le lien d'invitation reste, pour une personne précise (« Inviter une personne », sous le code).
+- **M7-C** : les demandes arrivent dans « À toi », dans Membres › À traiter et sur la pastille de la tuile, plus une notification du téléphone qui n'offre que « Refuser ».
+- **M8-C** : un quota par équipe, un plafond du serveur et un nombre d'équipes par compte.
+- **M9** : la prise par la clé du propriétaire inscrite d'avance (P4), posée par Escouade quand il déploie par l'API de Coolify (P3, sans SSH depuis « On supprime ssh »), avec le code au journal en repli (P5). La fenêtre de première prise (P1) est écartée.
+- **M10-B** : un compte par personne ; un appareil s'ajoute au compte une fois (MT-8).
+- **M11-B, rendu obligatoire** par « On supprime ssh » : le serveur d'exécution se joint en https (EX-3), et le tunnel SSH part (EX-6).
+- **M12-A** : pas de protocole 1 à côté du 2 ; export, puis nouveau partage (MT-0, §11).
 
 Les décisions de `TEAM-SERVER.md` §15 restent :
 
@@ -45,15 +61,16 @@ Rien ici ne les rouvre. Le modèle des rôles de §2.6 gagne un niveau au-dessus
 
 ## 2. Ce qui casse, et pour qui
 
-| Ce qui casse                                                                                                                                                                                                                            | Pour qui                                                                                                                              | Ce qu'il faut faire                                                                                                                                                                                                                              |
-| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Le protocole d'équipe passe de 1 à 2 : l'équipe entre dans le chemin (`/v2/teams/{t}/…`), et l'appareil appartient à un compte et non plus à une équipe. Le serveur fixe `MIN_CLIENT_PROTOCOL = 2`, le client `MIN_SERVER_PROTOCOL = 2` | toute équipe sur un serveur 2.3 publié (bêtas 1 à 18) ; aujourd'hui, la seule en usage est celle de l'utilisateur (team.gagnaire.dev) | un Escouade à jour dit d'un serveur en protocole 1 : « Ce serveur d'équipe est d'une version d'avant. Son administrateur doit le réinstaller. » Un vieil Escouade face à un serveur neuf dit « Mets Escouade à jour » (le refus 426 existe déjà) |
-| La base du serveur d'équipe : `devices.team_id` disparaît au profit de `accounts`, `devices` (du compte), `memberships`                                                                                                                 | qui héberge un serveur d'équipe                                                                                                       | on réinstalle sur un volume vide. Le serveur neuf refuse de démarrer sur une base v1 et le dit (« base d'une version d'avant : exporte tes équipes, puis repars d'un volume vide », §11)                                                         |
-| `escouade-team-server init` et son jeton de création d'équipe disparaissent                                                                                                                                                             | les guides d'installation (site, `deploy/coolify.yml`, `docker-compose.yml`, le service systemd)                                      | le serveur se prend par la clé du propriétaire (§5) ; les guides sont réécrits (MT-12)                                                                                                                                                           |
-| L'état des équipes sur le poste (`teams/`, `teams.json`) : une équipe d'un serveur v1 ne se rouvre pas                                                                                                                                  | les postes qui ont rejoint une équipe                                                                                                 | « Ramener en local » d'abord (MT-0), puis « Retirer de cet appareil »                                                                                                                                                                            |
-| `escouade-server pair` comme seul premier appairage                                                                                                                                                                                     | personne : il reste, en plus de la prise par clé                                                                                      | rien                                                                                                                                                                                                                                             |
+| Ce qui casse                                                                                                                                                                                                                            | Pour qui                                                                                                                              | Ce qu'il faut faire                                                                                                                                                                                                                                                              |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Le protocole d'équipe passe de 1 à 2 : l'équipe entre dans le chemin (`/v2/teams/{t}/…`), et l'appareil appartient à un compte et non plus à une équipe. Le serveur fixe `MIN_CLIENT_PROTOCOL = 2`, le client `MIN_SERVER_PROTOCOL = 2` | toute équipe sur un serveur 2.3 publié (bêtas 1 à 18) ; aujourd'hui, la seule en usage est celle de l'utilisateur (team.gagnaire.dev) | un Escouade à jour dit d'un serveur en protocole 1 : « Ce serveur d'équipe est d'une version d'avant. Son administrateur doit le réinstaller. » Un vieil Escouade face à un serveur neuf dit « Mets Escouade à jour » (le refus 426 existe déjà)                                 |
+| La base du serveur d'équipe : `devices.team_id` disparaît au profit de `accounts`, `devices` (du compte), `memberships`                                                                                                                 | qui héberge un serveur d'équipe                                                                                                       | on réinstalle sur un volume vide. Le serveur neuf refuse de démarrer sur une base v1 et le dit (« base d'une version d'avant : exporte tes équipes, puis repars d'un volume vide », §11)                                                                                         |
+| `escouade-team-server init` et son jeton de création d'équipe disparaissent                                                                                                                                                             | les guides d'installation (site, `deploy/coolify.yml`, `docker-compose.yml`, le service systemd)                                      | le serveur se prend par la clé du propriétaire (§5) ; les guides sont réécrits (MT-12)                                                                                                                                                                                           |
+| L'état des équipes sur le poste (`teams/`, `teams.json`) : une équipe d'un serveur v1 ne se rouvre pas                                                                                                                                  | les postes qui ont rejoint une équipe                                                                                                 | « Ramener en local » d'abord (MT-0), puis « Retirer de cet appareil »                                                                                                                                                                                                            |
+| `escouade-server pair` comme seul premier appairage                                                                                                                                                                                     | personne : il reste, en plus de la prise par clé                                                                                      | rien                                                                                                                                                                                                                                                                             |
+| Le tunnel SSH vers un serveur d'exécution, l'appairage par SSH (« Le lancer d'ici »), la liste des hôtes de `~/.ssh/config` dans « Ajouter un serveur », l'installation par SSH                                                         | qui joint aujourd'hui un serveur d'exécution par SSH ; aujourd'hui, l'utilisateur, pour le sien sur Coolify                           | l'ordre de §12.5 : EX-3 entre, l'utilisateur rajoute son serveur par son adresse https, puis EX-6 retire SSH. Un serveur connu seulement par SSH le dit (« Ce serveur était joint par SSH, qui n'existe plus : ajoute-le par son adresse https ») et n'est pas effacé en silence |
 
-Le serveur d'exécution ne casse rien : la reconnaissance, la prise par clé et l'accès en https sont des ajouts à l'API distante. Suivant la règle d'ESC-834, ils ne montent pas son numéro (§10.2).
+Le protocole du serveur d'exécution ne casse rien : la reconnaissance, la prise par clé et l'accès en https sont des ajouts à l'API distante. Suivant la règle d'ESC-834, ils ne montent pas son numéro (§10.2).
 
 ## 3. Le modèle
 
@@ -110,17 +127,14 @@ Un seul champ, « Adresse du serveur ». Il prend :
 
 - `team.acme.fr` ou `https://team.acme.fr` ;
 - `escouade.acme.fr` ;
-- `utilisateur@machine` ou `utilisateur@machine:22` ;
-- un hôte de `~/.ssh/config` (`acme-vps`), proposé sous le champ comme aujourd'hui ;
 - un lien `escouade://team/…` (code ou invitation), collé.
 
-Rien d'autre n'est demandé avant de savoir ce qu'il y a au bout.
+Rien d'autre n'est demandé avant de savoir ce qu'il y a au bout. Plus aucune forme SSH (« On supprime ssh ») : une saisie `utilisateur@machine` reçoit « Escouade se connecte aux serveurs par leur adresse https. Donne l'adresse web du serveur. »
 
 ### 4.2 La reconnaissance, dans l'ordre
 
 1. **Un lien `escouade://team/…`** : c'est un serveur d'équipe, et le parcours « Rejoindre » s'ouvre, prérempli. Aucune requête ne part avant le geste de l'utilisateur, comme aujourd'hui.
-2. **Une forme SSH** : `utilisateur@`, `ssh://`, ou un hôte de `~/.ssh/config`. Le client lance `ssh <hôte> escouade-server status --json`, qui existe depuis ESC-706, avec `BatchMode` et `StrictHostKeyChecking` forcés. S'il répond, c'est **un serveur d'exécution** : la suite est le parcours SSH d'aujourd'hui (le tunnel, puis la prise). Une clé d'hôte inconnue ou un compte refusé sont dits comme aujourd'hui.
-3. **Une adresse web** : `GET https://<hôte>/.well-known/escouade`, par le proxy et les certificats de l'app ; en `http` seulement vers `127.0.0.1` et `localhost`. Les deux serveurs répondent, sans session :
+2. **Une adresse web** : `GET https://<hôte>/.well-known/escouade`, par le proxy et les certificats de l'app ; en `http` seulement vers `127.0.0.1` et `localhost`. Les deux serveurs répondent, sans session :
 
    ```json
    { "escouade": "team", "protocol": 2, "minProtocol": 2, "claimable": false }
@@ -129,19 +143,19 @@ Rien d'autre n'est demandé avant de savoir ce qu'il y a au bout.
 
    `escouade` dit la sorte, `team` ou `run`. `protocol` et `minProtocol` sont la plage de la sorte, selon les règles d'ESC-834 et d'ESC-856. `claimable` dit que le serveur n'a pas encore de propriétaire (§5).
 
-4. **Les serveurs déjà publiés**, qui n'ont pas cette réponse :
+3. **Les serveurs déjà publiés**, qui n'ont pas cette réponse :
    - **un serveur d'équipe en protocole 1** : `/healthz` rend `ok`, et une route `/v1/…` répond avec l'en-tête `escouade-protocol` et un refus CBOR (`{error, message}`). L'app le reconnaît et dit qu'il est d'avant (§2) ;
    - **un serveur d'exécution servi avec `--browser`** (comme escouade.gagnaire.dev) : `GET /` porte `<meta name="escouade-served" content="escouade-server">` (BC-1) ;
    - **un serveur d'exécution sans `--browser`** derrière un domaine : la poignée de main sans jeton de l'API distante (`hello`, `/remote`) répond `welcome` ou `refused` avec ses protocoles (ESC-834).
-5. **Rien de tout cela** : ce n'est pas un serveur Escouade (§4.4).
+4. **Rien de tout cela** : ce n'est pas un serveur Escouade (§4.4).
 
-Si l'adresse est aussi un hôte de `~/.ssh/config` et que le https répond « équipe », la réponse https l'emporte. Le résultat propose alors « Cette machine fait aussi tourner escouade-server : l'ajouter comme serveur d'exécution ».
+Une machine qui porte les deux sortes a deux adresses (§12.1) : on ajoute chacune à son tour.
 
 ### 4.3 La sécurité de la reconnaissance
 
 - **La sonde ne porte rien** : ni jeton, ni code, ni cookie, ni nom. Elle révèle seulement à un inconnu qu'un serveur Escouade est là, sa sorte, sa plage de protocoles, et s'il est à prendre. Elle ne dit ni le nombre d'équipes, ni leurs ids, ni une version d'Escouade (celle-ci n'est dite qu'après la session, pour l'affichage).
 - **La sorte choisit seulement le parcours.** Chaque parcours s'authentifie ensuite par ses moyens :
-  - le serveur d'exécution par la clé d'hôte SSH, ou par TLS puis le défi de l'appareil (EX-3) ;
+  - le serveur d'exécution par TLS, puis par le défi signé de l'appareil (EX-3) ;
   - le serveur d'équipe par TLS, puis par ce que garantit le bout en bout : l'empreinte de l'équipe, les six mots, le registre signé.
 
   Un serveur qui ment sur sa sorte ne gagne rien qu'il n'aurait eu par le bon parcours.
@@ -150,7 +164,7 @@ Si l'adresse est aussi un hôte de `~/.ssh/config` et que le https répond « é
 
   | Secret                                                      | Où il va, seulement                                                                                                |
   | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-  | le code d'appairage à 8 caractères d'un serveur d'exécution | dans le tunnel SSH, ou en wss vers un serveur reconnu `run`                                                        |
+  | le code d'appairage à 8 caractères d'un serveur d'exécution | en wss, vers un serveur reconnu `run`                                                                              |
   | le code de prise tiré par un serveur (§5)                   | au serveur reconnu de cette sorte, par TLS                                                                         |
   | le code d'équipe                                            | seulement son empreinte de recherche ; le code ne quitte pas l'appareil (§7)                                       |
   | le secret d'une invitation                                  | jamais : seulement son MAC, comme aujourd'hui                                                                      |
@@ -171,7 +185,7 @@ Chaque message dit ce qui s'est passé et le geste suivant, sans jargon :
 | un serveur d'équipe d'avant               | « Ce serveur d'équipe est d'une version d'avant (protocole 1). Son administrateur doit le réinstaller. »               |
 | un serveur trop récent ou trop ancien     | les mots d'ESC-834 et d'ESC-856 : « Mets Escouade à jour », ou « son administrateur doit le mettre à jour »            |
 | le proxy refuse                           | la raison du proxy, et « Réglages › Avancé › Réseau »                                                                  |
-| les erreurs SSH                           | celles d'aujourd'hui (Se connecter à un serveur, § Les états)                                                          |
+| une forme SSH (`moi@machine`)             | « Escouade se connecte aux serveurs par leur adresse https. Donne l'adresse web du serveur. »                          |
 
 ## 5. Prendre la main sur un serveur neuf, sans console
 
@@ -179,15 +193,15 @@ La question : comment devenir propriétaire d'un serveur qu'on vient de lancer, 
 
 ### 5.1 Les pistes
 
-| Piste                                                                                                                                                                                                                            | Ce qu'elle protège                                                                                                                                          | Ce qu'elle laisse ouvert                                                                                                                                                                                                                                                              | Ce que voit l'utilisateur                                                                                                        | Coût                                                                                |
-| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| **P1. La première prise dans une fenêtre courte**, verrouillée ensuite (comme Portainer)                                                                                                                                         | rien contre qui arrive avant soi                                                                                                                            | **la course**. Un certificat neuf est publié dans les journaux de transparence (CT) dès son émission, et les robots qui les lisent visitent un domaine neuf en quelques minutes. Un serveur d'équipe pris par un inconnu est à lui : il en crée les équipes, il en règle la politique | rien à copier, mais un serveur à réinstaller s'il a perdu la course, ce qu'il ne sait pas forcément                              | 2 h                                                                                 |
-| **P2. Un code dans une variable de Coolify**, tiré par Coolify (`SERVICE_PASSWORD_CLAIM`, une variable « magique » du Compose) ou tapé                                                                                           | un inconnu : il ne connaît pas le code                                                                                                                      | qui lit les variables de la ressource (les administrateurs de Coolify : ils tiennent déjà la machine) ; le code reste dans la configuration après la prise (il ne sert plus)                                                                                                          | Coolify › la ressource › Variables : copier le code, le coller dans Escouade                                                     | 3 h, et chaque installation (binaire, SSH) a son propre chemin pour montrer le code |
-| **P3. Escouade déploie lui-même**, par SSH ou par l'API de Coolify, et lit le secret sans le montrer                                                                                                                             | un inconnu, et l'œil de l'utilisateur : le secret passe de la machine à Escouade par un canal authentifié (la clé d'hôte SSH, le jeton de l'API de Coolify) | la garde du jeton de Coolify (une clé de son API, gardée au trousseau, à oublier après le déploiement si l'utilisateur le veut) ; ne couvre pas un serveur déployé à la main                                                                                                          | « Installer un serveur » : la machine (SSH) ou Coolify (adresse et jeton), la sorte, le domaine ; puis le serveur apparaît, pris | SSH 4 h, Coolify 6 h (plus un essai réel)                                           |
-| **P4. La clé du propriétaire, inscrite d'avance** (`ESCOUADE_OWNER`) : l'empreinte publique de la clé d'un appareil d'Escouade, posée dans la configuration du serveur. Seule cette clé prend le serveur, en signant un défi     | tout : la valeur **n'est pas un secret**, la lire ne donne rien. Pas de course, pas de code qui traîne                                                      | qu'il faut poser la valeur : Escouade le fait lui-même avec P3, sinon l'utilisateur colle une ligne dans les variables de Coolify ou ajoute `--owner …` à la commande d'installation                                                                                                  | « Ajouter un serveur » : l'adresse, puis « Ce serveur t'attend : prends-le »                                                     | 4 h (les deux sortes)                                                               |
-| **P5. Un code au journal** : un serveur sans propriétaire ni `ESCOUADE_OWNER` tire un code de prise (10 caractères, un essai par minute, 5 faux puis une pause) et l'écrit dans son journal à chaque démarrage, jusqu'à la prise | un inconnu : il ne lit pas le journal                                                                                                                       | qui lit le journal (Coolify, l'agrégateur de journaux s'il y en a un) jusqu'à la prise ; après, le code ne vaut plus                                                                                                                                                                  | Coolify › la ressource › Logs : copier le code ; ou Escouade le lit par SSH (P3)                                                 | 2 h                                                                                 |
+| Piste                                                                                                                                                                                                                            | Ce qu'elle protège                                                                                                                           | Ce qu'elle laisse ouvert                                                                                                                                                                                                                                                              | Ce que voit l'utilisateur                                                                                                      | Coût                                                                                   |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------- |
+| **P1. La première prise dans une fenêtre courte**, verrouillée ensuite (comme Portainer)                                                                                                                                         | rien contre qui arrive avant soi                                                                                                             | **la course**. Un certificat neuf est publié dans les journaux de transparence (CT) dès son émission, et les robots qui les lisent visitent un domaine neuf en quelques minutes. Un serveur d'équipe pris par un inconnu est à lui : il en crée les équipes, il en règle la politique | rien à copier, mais un serveur à réinstaller s'il a perdu la course, ce qu'il ne sait pas forcément                            | 2 h                                                                                    |
+| **P2. Un code dans une variable de Coolify**, tiré par Coolify (`SERVICE_PASSWORD_CLAIM`, une variable « magique » du Compose) ou tapé                                                                                           | un inconnu : il ne connaît pas le code                                                                                                       | qui lit les variables de la ressource (les administrateurs de Coolify : ils tiennent déjà la machine) ; le code reste dans la configuration après la prise (il ne sert plus)                                                                                                          | Coolify › la ressource › Variables : copier le code, le coller dans Escouade                                                   | 3 h, et chaque installation (binaire, Docker) a son propre chemin pour montrer le code |
+| **P3. Escouade déploie lui-même**, par l'API de Coolify (seule voie depuis « On supprime ssh »), et lit le secret sans le montrer                                                                                                | un inconnu, et l'œil de l'utilisateur : le secret passe de Coolify à Escouade par un canal authentifié (TLS et le jeton de l'API de Coolify) | la garde du jeton de Coolify (une clé de son API, gardée au trousseau, à oublier après le déploiement si l'utilisateur le veut) ; ne couvre pas un serveur déployé à la main                                                                                                          | « Installer un serveur » : Coolify (adresse et jeton), la sorte, le domaine ; puis le serveur apparaît, pris                   | 6 h (plus un essai réel)                                                               |
+| **P4. La clé du propriétaire, inscrite d'avance** (`ESCOUADE_OWNER`) : l'empreinte publique de la clé d'un appareil d'Escouade, posée dans la configuration du serveur. Seule cette clé prend le serveur, en signant un défi     | tout : la valeur **n'est pas un secret**, la lire ne donne rien. Pas de course, pas de code qui traîne                                       | qu'il faut poser la valeur : Escouade le fait lui-même avec P3, sinon l'utilisateur colle une ligne dans les variables de Coolify ou ajoute `--owner …` à sa commande de déploiement                                                                                                  | « Ajouter un serveur » : l'adresse, puis « Ce serveur t'attend : prends-le »                                                   | 4 h (les deux sortes)                                                                  |
+| **P5. Un code au journal** : un serveur sans propriétaire ni `ESCOUADE_OWNER` tire un code de prise (10 caractères, un essai par minute, 5 faux puis une pause) et l'écrit dans son journal à chaque démarrage, jusqu'à la prise | un inconnu : il ne lit pas le journal                                                                                                        | qui lit le journal (Coolify, l'agrégateur de journaux s'il y en a un) jusqu'à la prise ; après, le code ne vaut plus                                                                                                                                                                  | Coolify › la ressource › Logs (ou le journal de son hébergeur) : copier le code ; ou Escouade le lit par l'API de Coolify (P3) | 2 h                                                                                    |
 
-### 5.2 La recommandation : P4, posée par P3, avec P5 en repli
+### 5.2 Le retenu : P4, posée par P3, avec P5 en repli
 
 - **Le mécanisme est P4**, le même pour les deux sortes. Le serveur ne se laisse prendre que par la clé inscrite. Le défi signé porte :
   - un libellé à lui (`escouade/claim/v1`) ;
@@ -198,15 +212,16 @@ La question : comment devenir propriétaire d'un serveur qu'on vient de lancer, 
 
   Une signature ne se rejoue donc ni sur un autre serveur, ni sur l'autre sorte.
 
-- **Escouade pose la clé lui-même** quand il déploie : P3, par SSH (le binaire et son service systemd, ou Docker sur la machine) et par l'API de Coolify. L'utilisateur ne voit aucun secret.
-- **Sans déploiement par Escouade**, « Ajouter un serveur » donne la ligne à coller : « Dans Coolify, ajoute cette variable à la ressource, puis redéploie : `ESCOUADE_OWNER=escouade-owner:ed25519:…` ».
-- **P5 en repli**, pour qui a déployé sans la ligne : le champ « Code de prise » dit « dans Coolify › Logs de la ressource ».
+- **Escouade pose la clé lui-même** quand il déploie, par l'API de Coolify (P3), seule voie d'installation depuis « On supprime ssh ». L'utilisateur ne voit aucun secret.
+- **Sur une autre machine**, l'utilisateur lance lui-même l'image ou le binaire, hors Escouade, puis prend le serveur depuis Escouade, sans console, de deux façons :
+  - par `ESCOUADE_OWNER`, posé dans sa commande de déploiement : « Ajouter un serveur » et « Installer un serveur » donnent la ligne, « `ESCOUADE_OWNER=escouade-owner:ed25519:…` » (ou `--owner …`), avec les exemples Docker, Compose et systemd ;
+  - par le code de prise que montre le journal de son hébergeur (P5) : le champ « Code de prise » dit « dans les journaux du serveur (Coolify › Logs, `docker logs`, le journal du service) ».
 - **P1 est écartée** : la course est réelle sur Internet.
 - **Un serveur déjà pris** ne se reprend plus par ces voies. Le propriétaire qui a perdu tous ses appareils passe par la récupération du propriétaire : `ESCOUADE_OWNER` changé dans la configuration et un redémarrage. La configuration n'est pas la console : Coolify la montre dans son interface.
 
-**Pour le serveur d'exécution**, P4 et P5 prennent la place de `escouade-server pair` pour le premier appareil. L'appareil reçoit son jeton comme après un appairage, et Réglages › Appareils reste le chemin des suivants. `pair` reste dans la ligne de commande. Par SSH, « le lancer d'ici » (ESC-537) faisait déjà le premier appairage sans console. Ce qui manquait, c'est Coolify, où escouade-server est dans le conteneur et le tunnel demande un compte SSH sur l'hôte. EX-3 retire ce compte : le poste se connecte en https.
+**Pour le serveur d'exécution**, P4 et P5 prennent la place de `escouade-server pair` pour le premier appareil. L'appareil reçoit son jeton comme après un appairage, et Réglages › Appareils reste le chemin des suivants. `pair` reste dans la ligne de commande. « Le lancer d'ici » par SSH (ESC-537) part avec SSH (EX-6) : la prise le remplace. Sur Coolify, le tunnel demandait un compte SSH sur l'hôte ; EX-3 le rend inutile, le poste se connecte en https.
 
-Coût de la recommandation : P4 4 h (EX-2, et MT-2 pour l'équipe), P5 2 h (dans EX-2), P3 10 h (EX-4).
+Coût : P4 4 h (EX-2, et MT-2 pour l'équipe), P5 2 h (dans EX-2), P3 6 h (EX-4, Coolify seul).
 
 ## 6. Les parcours
 
@@ -236,7 +251,8 @@ Coût de la recommandation : P4 4 h (EX-2, et MT-2 pour l'équipe), P5 2 h (dans
 
   Plus son expiration (M4) et le rôle d'arrivée (Membre par défaut).
 
-- Une ligne dit ce que fait le code : « Le code ne fait entrer personne. Chaque demande attend un administrateur. »
+- Une ligne dit ce que fait le code : « Le code ne fait entrer personne. Chaque demande, liée à ce code, attend qu'un administrateur la fasse entrer. »
+- Réglages de l'équipe › **« Vérifier chaque arrivée »**, coupé d'office, pour les administrateurs : « Le nouveau venu t'envoie six mots, que tu retrouves parmi trois suites avant de le faire entrer. » Le réglage vit dans le flux chiffré de l'équipe, et la carte le porte aussi (§7.1).
 - Le lien d'invitation de §3.3 reste, à côté, pour une personne précise (M6).
 
 ### 6.4 S'inscrire et demander à rejoindre
@@ -250,22 +266,24 @@ Coût de la recommandation : P4 4 h (EX-2, et MT-2 pour l'équipe), P5 2 h (dans
    Une carte qui ne s'ouvre pas : « Ce code ne correspond à aucune équipe de ce serveur. » Le serveur ne sait pas distinguer un code faux d'un code retiré.
 
 3. Le nouveau venu donne son nom (prérempli s'il en a un dans une autre équipe) et un mot pour l'administrateur, facultatif. Puis « Demander à entrer ». Le compte est créé à ce moment s'il n'existait pas : c'est **l'inscription**.
-4. **L'attente.** L'écran montre les **six mots de la demande** : « Envoie ces six mots à un administrateur d'Acme, par un canal où il te reconnaît (de vive voix, ta messagerie d'équipe). Il les retrouvera dans ta demande. » La demande reste en attente sept jours au plus. Elle se voit sous le serveur (« En attente de validation ») et dans la tuile de l'équipe, grisée. L'app la relit en direct.
+4. **L'attente.** L'écran dit : « Demande envoyée à Acme. Un administrateur doit la valider. » Puis : « Ta demande est liée au code : ils savent qu'elle vient de quelqu'un qui l'a reçu. Ils liront ton nom et ton mot, puis te feront entrer. Rien d'autre à faire. » **Pas de six mots d'office.** Si l'équipe a allumé « Vérifier chaque arrivée » (la carte le dit), l'écran montre en plus **les six mots de la demande** : « Envoie ces six mots à un administrateur d'Acme, par un canal où il te reconnaît (de vive voix, ta messagerie d'équipe). Il les retrouvera dans ta demande. » La demande reste en attente sept jours au plus. Elle se voit sous le serveur (« En attente de validation ») et dans la tuile de l'équipe, grisée. L'app la relit en direct.
 
 ### 6.5 La demande, vue par l'administrateur
 
 - Elle arrive dans **« À toi »** et dans Membres › « À traiter », comptée sur la tuile de l'équipe. C'est le chemin des demandes d'invitation d'aujourd'hui (M7). Elle montre :
   - le nom et le mot du nouveau venu, déchiffrés sur le poste (§7.3) ;
+  - « Liée au code d'équipe : vérifié sur ce poste ». Une demande dont le MAC ne se vérifie pas n'est jamais montrée : elle est refusée par l'appareil, et le journal d'audit de l'équipe le note (« une demande au lien faux, écartée ») ;
   - l'heure ;
   - le rôle d'arrivée ;
   - « Inconnu de l'équipe », ou « Déjà dans 2 autres équipes de ce serveur sous le nom Malik B. ».
-- **La vérification** (M5, recommandation B) : « Quels sont ses six mots ? » Trois suites de six mots : la vraie, calculée sur le poste, et deux tirées au hasard, dans un ordre au hasard. Puis « Aucune de ces suites ». L'administrateur choisit celle que le nouveau venu lui a envoyée. La bonne fait entrer. Une autre suite, ou « aucune », refuse la demande et le dit (« Les mots ne sont pas les siens : la demande est refusée. Le serveur a peut-être substitué une clé, ou ce n'est pas la bonne personne. »). Les administrateurs sont prévenus, comme pour une invitation annulée.
+- **La validation, en un clic** (M5, décidé le 2026-12-11) : « Faire entrer Malik », ou « Refuser ». Une ligne le rappelle : « Le code peut avoir circulé : si tu ne reconnais pas Malik, refuse. »
+- **Avec « Vérifier chaque arrivée »** : avant le bouton, « Quels sont les six mots que Malik t'a envoyés ? » Trois suites de six mots : la vraie, calculée sur le poste, et deux tirées au hasard, dans un ordre au hasard. Puis « Aucune de ces suites ». L'administrateur choisit celle que le nouveau venu lui a envoyée. La bonne fait entrer. Une autre suite, ou « aucune », refuse la demande et le dit (« Les mots ne sont pas les siens : la demande est refusée. Ce n'est peut-être pas la bonne personne. »). Les administrateurs sont prévenus, comme pour une invitation annulée. L'appareil de l'administrateur lit l'option dans le flux chiffré de l'équipe, pas dans ce que dit le serveur : le serveur ne peut pas la couper.
 - « Refuser », et « Refuser et bloquer ce compte » : ce compte ne demande plus à entrer dans cette équipe.
 - La validation reste un geste sur l'ordinateur. Ni le MCP, ni le téléphone, ni l'Overseer d'équipe n'admettent : c'est la règle d'aujourd'hui. Le téléphone garde « Refuser ».
 
 ### 6.6 L'arrivée des clés (MLS)
 
-- Le choix fait, l'appareil de l'administrateur :
+- La demande acceptée, l'appareil de l'administrateur :
   - vérifie la signature du KeyPackage par sa feuille ;
   - fait le commit `Add` et le `Welcome`, qu'il remet au serveur ;
   - déclare l'appartenance au serveur (route d'administrateur, dans la même transaction que le commit).
@@ -288,16 +306,19 @@ Coût de la recommandation : P4 4 h (EX-2, et MT-2 pour l'équipe), P5 2 h (dans
 ### 7.1 Le code
 
 - **Seize caractères en base32 de Crockford** (80 bits, tirés par l'appareil de l'administrateur), en quatre groupes : `K7Q4-M2XZ-8PRT-W9HB`. Les O se lisent 0, les I et L se lisent 1, et la casse et les tirets ne comptent pas.
-- **Deux valeurs en sont tirées** par HKDF-SHA-256, chacune sous son libellé :
+- **Trois valeurs en sont tirées** par HKDF-SHA-256, chacune sous son libellé (`escouade/team-code/lookup`, `…/card`, `…/request-mac`), indépendantes l'une de l'autre :
   - **l'empreinte de recherche** (16 octets), la seule que voit le serveur. Il ne peut pas en retrouver le code : 80 bits ne se devinent pas ;
-  - **la clé de la carte** (32 octets), jamais envoyée.
+  - **la clé de la carte** (32 octets), jamais envoyée ;
+  - **la clé de la demande** (32 octets), jamais envoyée : elle lie chaque demande au code par un MAC (§7.3).
+- **Les administrateurs gardent le code** dans le flux chiffré de l'équipe (MLS), avec son numéro de génération : chacun de leurs appareils peut vérifier une demande. Un code remplacé reste gardé jusqu'à l'expiration des demandes faites sous lui (sept jours), pour les vérifier ; elles sont montrées avec « faite avec l'ancien code ».
 - **La carte** est scellée par XChaCha20-Poly1305 sous la clé de la carte, avec l'id de l'équipe en données associées. Elle porte :
   - le nom de l'équipe ;
   - l'id du groupe et l'empreinte de la genèse (les six mots) ;
   - les noms des administrateurs ;
   - la moitié publique de la **clé des demandes** (§7.3) ;
   - le rôle d'arrivée ;
-  - l'expiration.
+  - l'expiration ;
+  - si l'équipe vérifie chaque arrivée (pour que le nouveau venu voie ses six mots).
 
   Elle est signée par la feuille de l'administrateur qui l'a faite. Le serveur garde l'empreinte de recherche et la carte scellée.
 
@@ -309,26 +330,35 @@ Coût de la recommandation : P4 4 h (EX-2, et MT-2 pour l'équipe), P5 2 h (dans
 
 Celui qui a le code, un ancien membre par exemple, peut fabriquer une fausse carte. Mais il lui faudrait aussi le serveur pour la servir à la place de la vraie, et le Welcome d'un groupe qui porte l'empreinte de la carte : il ne l'a pas, sauf à être administrateur de la vraie équipe. Le serveur seul n'y suffit pas, et un porteur du code seul non plus.
 
-### 7.3 Ce qui garantit à l'administrateur que la personne est bien celle qu'il croit, et que le serveur n'a pas glissé sa clé
+### 7.3 Ce qui garantit à l'administrateur que la demande vient de quelqu'un qui a le code, et que le serveur n'a pas glissé sa clé
 
 - **La présentation** (nom, message) est scellée par HPKE pour **la clé des demandes**. C'est une paire X25519 de l'équipe dont la moitié privée est enveloppée pour les appareils administrateurs seuls, dans le flux d'équipe : le modèle de la clé des coûts (`costkey.rs`, TS-16). Le serveur ne lit ni le nom, ni le message.
-- **Les six mots de la demande** sont tirés de l'id de la demande, du KeyPackage MLS du nouveau venu (signé par sa feuille) et de l'empreinte de sa présentation scellée. L'appareil du nouveau venu les calcule sur ce qu'il a envoyé ; celui de l'administrateur, sur ce que le serveur lui remet. Si le serveur substitue un KeyPackage ou une présentation, les deux suites diffèrent.
-- **Le choix parmi trois** (M5-B) oblige à comparer : on ne peut pas cliquer « les mêmes » sans regarder. Les deux leurres sont tirés au hasard sur le poste. Le serveur ne les connaît pas, et ne peut donc pas faire passer sa clé pour l'une d'elles.
-- **L'identité** de la personne tient au canal par lequel ses six mots arrivent : la voix, une messagerie où l'administrateur la connaît. Les mots ne sont pas secrets : ils doivent seulement être **authentiques**. On peut donc les envoyer par écrit, et la validation peut se faire des heures plus tard. C'est ce qui rend le parcours asynchrone.
+- **La demande est prouvée par le code.** L'appareil du nouveau venu calcule un HMAC-SHA-256, sous la clé de la demande tirée du code (§7.1), sur :
+  - l'id de l'équipe et la génération du code ;
+  - l'id de la demande ;
+  - le KeyPackage MLS du nouveau venu (signé par sa feuille) ;
+  - l'empreinte de sa présentation scellée.
+
+  L'appareil de l'administrateur refait le MAC avec le code qu'il garde, **avant d'afficher la demande**, puis vérifie la signature du KeyPackage par sa feuille. Le serveur ne voit jamais le code (M3-C) : il ne peut ni fabriquer une demande qui passe, ni substituer un KeyPackage ou une présentation dans une vraie demande. Une substitution casse le MAC, et la demande est écartée.
+
+- **Ce que prouve le MAC** : que la demande vient de quelqu'un qui a le code, et qu'elle n'a pas été changée en route. **Ce qu'il ne prouve pas** : qui est cette personne. Le nom est celui qu'elle donne ; l'administrateur le lit et décide, en un clic (§6.5).
+- **« Vérifier chaque arrivée »**, pour prouver aussi la personne. **Les six mots de la demande** sont tirés de l'id de la demande, du KeyPackage et de l'empreinte de la présentation scellée. L'appareil du nouveau venu les calcule sur ce qu'il a envoyé ; celui de l'administrateur, sur ce qu'il a reçu et vérifié. Le choix parmi trois oblige à comparer : on ne peut pas cliquer « les mêmes » sans regarder. Les deux leurres sont tirés au hasard sur le poste, et le serveur ne les connaît pas. L'identité tient alors au canal par lequel les six mots arrivent : la voix, une messagerie où l'administrateur connaît la personne. Les mots ne sont pas secrets, seulement **authentiques** : on peut les envoyer par écrit, et la validation peut se faire des heures plus tard.
 
 ### 7.4 Ce qu'un code qui fuit permet
 
-- **Il permet** de voir le nom de l'équipe et de ses administrateurs, et de demander à entrer. Les demandes sont plafonnées (§9), et l'administrateur les refuse ou bloque leur compte.
-- **Il ne permet pas** d'entrer sans validation, de lire le contenu, ni de se faire passer pour un autre : les six mots ne seraient pas ceux de la personne.
-- **Le geste qui répare** : « Nouveau code ».
+**Le risque qui reste** (décision du 2026-12-11) : si le code fuit, un inconnu peut demander à entrer sous un faux nom, et l'admin doit refuser. Remplacer ou désactiver le code (M4-C) coupe la fuite, et l'option « Vérifier chaque arrivée » s'adresse aux équipes sensibles.
 
-Le code n'est donc pas le secret de §3.3. Le secret d'une invitation reste le seul qui fasse entrer avec une preuve en plus des mots (M6).
+- **Un code qui fuit permet** de voir le nom de l'équipe et de ses administrateurs, et de demander à entrer, sous le nom qu'on veut. Les demandes sont plafonnées (§9), et l'administrateur les refuse ou bloque leur compte.
+- **Il ne permet pas** d'entrer sans qu'un administrateur clique, de lire le contenu, ni de changer la demande d'un autre. Avec « Vérifier chaque arrivée », il ne permet pas non plus d'entrer sous le nom d'un autre : les six mots ne seraient pas ceux de la personne.
+- **Le geste qui répare** : « Nouveau code » ou « Désactiver ». Les demandes en attente faites sous l'ancien code restent montrées, marquées « faite avec l'ancien code », pour être refusées d'un geste (« Refuser toutes celles de l'ancien code »).
+
+Le code n'est donc pas le secret de §3.3. Le secret d'une invitation reste le seul qui fasse entrer une personne précise avec une preuve en plus du code (M6).
 
 ### 7.5 Ce que peut encore un serveur malveillant
 
 - Refuser le service, retarder ou cacher une demande, ce qui se voit chez le nouveau venu.
 - Voir qui demande à entrer où, et quand (§3.4).
-- Créer des comptes et des demandes à lui. Ses six mots ne seront ceux de personne.
+- Créer des comptes à lui. Sans le code, aucune de ses demandes ne passe le MAC : l'appareil de l'administrateur les écarte sans les montrer.
 - Ce qu'il pouvait déjà (§3.1 de `TEAM-SERVER.md`), et rien de plus.
 
 ## 8. L'isolement entre équipes
@@ -393,8 +423,8 @@ Le fuzzing gagne une cible : une suite de requêtes de deux comptes, avec l'inva
   | création d'une équipe                 | 3 par jour par compte                                                                                                                            |
 
 - **Le spam de demandes** : chaque demande attend sept jours au plus. « Refuser et bloquer » écarte un compte de l'équipe. « Nouveau code » coupe une vague. La pastille compte les demandes, pas une notification par demande.
-- **Les tailles** : une demande (KeyPackage et présentation) 16 Kio, une carte 8 Kio. Une carte, un code et une demande comptent dans le quota de l'équipe.
-- **L'audit** : `account.created`, `team.created`, `team.deleted`, `code.set`, `code.removed`, `join.requested`, `join.accepted`, `join.refused`, `account.blocked`, `server.claimed`, `server.policy`. Seulement des ids opaques ; jamais un code, une empreinte de recherche ni une présentation.
+- **Les tailles** : une demande (KeyPackage, présentation et MAC) 16 Kio, une carte 8 Kio. Une carte, un code et une demande comptent dans le quota de l'équipe.
+- **L'audit** : `account.created`, `team.created`, `team.deleted`, `code.set`, `code.removed`, `join.requested`, `join.accepted`, `join.refused`, `join.mac_failed` (signalé par l'appareil de l'administrateur), `account.blocked`, `server.claimed`, `server.policy`. Seulement des ids opaques ; jamais un code, une empreinte de recherche ni une présentation.
 
 ## 10. Le protocole
 
@@ -423,7 +453,7 @@ Les routes du protocole 2, en plus de celles d'aujourd'hui passées sous `/v2/te
 | `DELETE /v2/teams/{t}`                                                                                                                                                | administrateur de `{t}`, ou opérateur | efface l'équipe                                                                                           |
 | `PUT`, `DELETE /v2/teams/{t}/code` `{lookup, card, expires?, role}`                                                                                                   | administrateur                        | pose, remplace, retire le code                                                                            |
 | `GET /v2/codes/{lookup}`                                                                                                                                              | oui                                   | la carte scellée                                                                                          |
-| `POST /v2/teams/{t}/requests` `{lookup, key_package, intro}`                                                                                                          | oui                                   | une demande, si le code est actif et l'empreinte celle de `{t}`                                           |
+| `POST /v2/teams/{t}/requests` `{lookup, gen, key_package, intro, mac}`                                                                                                | oui                                   | une demande, si le code est actif et l'empreinte celle de `{t}`                                           |
 | `GET /v2/teams/{t}/requests`, `POST …/{r}/accept` `{commit}`, `…/refuse` `{block?}`                                                                                   | administrateur                        | les demandes ; l'entrée avec son commit, dans une transaction                                             |
 | `DELETE /v2/teams/{t}/members/me`                                                                                                                                     | oui                                   | quitter (après le commit)                                                                                 |
 | `GET`, `PUT /v2/server/policy`, `GET /v2/server/teams`, `POST /v2/server/operators`, `…/recovery`, `…/drop-entry`, `GET /v2/server/audit-key`, `…/backup`, `…/update` | propriétaire, opérateur               | gérer le serveur (§13)                                                                                    |
@@ -475,8 +505,8 @@ Réglages › Serveurs (aujourd'hui « Serveurs de ce poste », qui ne liste que
   - les demandes de ce compte en attente (« Atlas · en attente de validation ») ;
   - **« Créer une équipe »** (si permis) et **« Rejoindre avec un code »** ;
   - un menu « … » : « Ajouter un appareil à mon compte », « Récupérer une équipe », et pour le propriétaire et les opérateurs, « Gérer le serveur » (§13) ; puis « Retirer de ce poste ».
-- **Serveurs d'exécution**, les lignes d'aujourd'hui : l'espace, l'hôte SSH ou l'adresse, l'état, « Ouvrir », « Retirer ». Ils gardent leurs réglages dans leur espace (Général, Appareils, Téléphone, Réseau privé).
-- **Une même machine des deux sortes** : ce sont deux adresses (escouade-server derrière SSH ou un domaine, escouade-team-server derrière un autre domaine). Elles font deux lignes, chacune sous sa sorte. Une ligne d'exécution qui est **machine d'une équipe** le dit (« Machine de l'équipe Acme »), et l'équipe la montre dans Membres › Machines. Rien ne les fusionne : leurs droits, leurs clés et leurs mises à jour sont distincts.
+- **Serveurs d'exécution**, les lignes d'aujourd'hui : l'espace, l'adresse https, l'état, « Ouvrir », « Retirer ». Ils gardent leurs réglages dans leur espace (Général, Appareils, Téléphone, Réseau privé).
+- **Une même machine des deux sortes** : ce sont deux adresses (escouade-server derrière un domaine, escouade-team-server derrière un autre). Elles font deux lignes, chacune sous sa sorte. Une ligne d'exécution qui est **machine d'une équipe** le dit (« Machine de l'équipe Acme »), et l'équipe la montre dans Membres › Machines. Rien ne les fusionne : leurs droits, leurs clés et leurs mises à jour sont distincts.
 
 ### 12.2 Ce que deviennent les entrées d'équipe d'aujourd'hui
 
@@ -513,6 +543,20 @@ Rien ne se perd : chaque geste a sa place, et les liens gardent leur forme.
   - « Le serveur d'équipe » ne change pas de nom.
 - **Les docs** : `REMOTE.md` et `SERVER-UX.md` le disent en tête. Le site (`/docs/server/`) devient « Le serveur d'exécution » (MT-12).
 
+### 12.4 Ce qui reste de SSH : les clés de Git
+
+Les **clés SSH du cœur pour Git** restent : Réglages de l'espace › Clés SSH, ESC-4 et ESC-10, et les hôtes Git joints par la porte du réseau privé. Elles servent aux agents pour cloner et pousser, jamais à joindre ni à installer un serveur.
+
+### 12.5 La transition, sans perdre l'accès
+
+Le serveur d'exécution de l'utilisateur, sur son Coolify, est joint aujourd'hui par SSH. L'ordre :
+
+1. **EX-3 entre** : le serveur d'exécution se joint en https (wss), et le tunnel SSH marche encore.
+2. **L'utilisateur rajoute son serveur par son adresse https**, dans « Ajouter un serveur », et le prend ou l'appaire ; il vérifie qu'il s'ouvre.
+3. **EX-6 retire SSH.**
+
+Rien ne le laisse sans accès entre deux étapes. EX-6 ne part qu'une fois l'étape 2 faite et dite par l'utilisateur (dans « À toi »). Un serveur encore connu par SSH seul n'est pas effacé : il dit comment le rajouter (§2).
+
 ## 13. Tout ce qui passe encore par la console
 
 | Commande                                                        | Sorte     | Depuis l'onglet Serveurs                                                                                                                                                                                                                                                                           | Rôle                                                         |
@@ -527,21 +571,21 @@ Rien ne se perd : chaque geste a sa place, et les liens gardent leur forme.
 | sauvegarde, restauration                                        | équipe    | « Gérer le serveur » › Sauvegarde : une archive cohérente (la base par `VACUUM INTO`, les fichiers), déjà chiffrée de bout en bout, téléchargée ; la restauration sur un serveur neuf pris, par la même page                                                                                       | propriétaire                                                 |
 | `team pair`                                                     | exécution | déjà dans l'app (ESC-34)                                                                                                                                                                                                                                                                           | administrateur d'équipe (code), poste appairé à la machine   |
 | `team overseer`, `team audit`                                   | exécution | déjà dans l'app (ESC-34, AU-5)                                                                                                                                                                                                                                                                     | poste appairé                                                |
-| `pair` (premier appareil)                                       | exécution | **la prise** (§5) ; par SSH, « le lancer d'ici » existe                                                                                                                                                                                                                                            | propriétaire                                                 |
+| `pair` (premier appareil)                                       | exécution | **la prise** (§5) ; « le lancer d'ici » par SSH part (EX-6)                                                                                                                                                                                                                                        | propriétaire                                                 |
 | `pair`, `pair --qr`, `devices`, `devices revoke`                | exécution | Réglages › Appareils de l'espace (ESC-539, ESC-1)                                                                                                                                                                                                                                                  | poste appairé (portée `computer`)                            |
 | `update`, `config`                                              | exécution | Réglages › Général de l'espace (ESC-702, ESC-1)                                                                                                                                                                                                                                                    | poste appairé                                                |
 | sauvegarde, restauration                                        | exécution | Réglages › Général (ESC-35, ESC-78)                                                                                                                                                                                                                                                                | poste appairé                                                |
 | `phone …`                                                       | exécution | Réglages › Téléphone                                                                                                                                                                                                                                                                               | poste appairé                                                |
 | `connector pair`, `connectors`, `connectors remove`             | exécution | Réglages › Réseau privé                                                                                                                                                                                                                                                                            | poste appairé                                                |
 | `gate-hosts`                                                    | exécution | Réglages › Réseau privé montre les lignes `extra_hosts` à coller dans le Compose (Coolify les prend dans son interface)                                                                                                                                                                            | poste appairé                                                |
-| le compte SSH du tunnel sur l'hôte Coolify (`useradd…`)         | exécution | **disparaît** avec l'accès en https (EX-3) ; reste possible pour qui le veut                                                                                                                                                                                                                       | —                                                            |
-| `health`, `status`, `via`                                       | exécution | ne sont pas des gestes : `status` sert la reconnaissance par SSH, `via` est un `ProxyCommand`                                                                                                                                                                                                      | —                                                            |
+| le compte SSH du tunnel sur l'hôte Coolify (`useradd…`)         | exécution | **disparaît** avec l'accès en https (EX-3) et le retrait de SSH (EX-6)                                                                                                                                                                                                                             | —                                                            |
+| `health`, `status`, `via`                                       | exécution | ne sont pas des gestes ; la reconnaissance par SSH part avec SSH (EX-6)                                                                                                                                                                                                                            | —                                                            |
 
 Un ticket vérifie que chaque ligne « déjà dans l'app » l'est bien, dans un vrai conteneur de Coolify, et corrige ce qui manque (EX-5).
 
 ## 14. Les choix à trancher
 
-Le lieu de « Ajouter un serveur » (l'onglet Serveurs), la reconnaissance automatique et l'absence de console sont tranchés par l'utilisateur. Ce ne sont plus des choix.
+Le lieu de « Ajouter un serveur » (l'onglet Serveurs), la reconnaissance automatique et l'absence de console sont tranchés par l'utilisateur. **Tous les choix ci-dessous sont tranchés depuis le 2026-12-11** (§1) : les recommandations, sauf M5 (option D).
 
 **M1. Qui peut créer une équipe sur un serveur.**
 
@@ -575,13 +619,14 @@ Le lieu de « Ajouter un serveur » (l'onglet Serveurs), la reconnaissance autom
 
 **Recommandation : C**, permanent par défaut. La sécurité ne tient pas au code (§7.4).
 
-**M5. La vérification à la validation.**
+**M5. La vérification à la validation.** Tranché le 2026-12-11 par une option D.
 
 - **A. Comparer les six mots**, puis « Les mots sont les mêmes » : le geste d'aujourd'hui pour les invitations. Coût : compris.
 - **B. Choisir les six mots parmi trois suites** (§7.3), et « Aucune de ces suites ». Coût : 2 h.
 - **C. Taper deux des six mots** que le nouveau venu a envoyés. Coût : 2 h, et plus lent.
+- **D. La demande prouvée par le code** (un MAC sous une clé tirée du code, vérifié par l'appareil de l'administrateur avant d'afficher la demande), **la validation en un clic**, et B en option par équipe (« Vérifier chaque arrivée », coupée d'office). Coût : 3 h.
 
-**Recommandation : B.** A se clique sans regarder ; B oblige à comparer sans rien taper. Deux directions dans les maquettes : `a-demande` et `b-demande`. Si B est retenu, les invitations le prennent aussi (1 h).
+**Retenu : D.** Le serveur ne peut ni forger ni changer une demande, l'arrivée courante se fait en un clic, et les équipes sensibles allument la vérification des six mots. Le risque qui reste est écrit en §7.4.
 
 **M6. Le sort du lien d'invitation (§3.3).**
 
@@ -611,11 +656,11 @@ Le lieu de « Ajouter un serveur » (l'onglet Serveurs), la reconnaissance autom
 
 - **P1. Une fenêtre de première prise.** Coût : 2 h. Ouvert à la course.
 - **P2. Un code dans les variables de Coolify.** Coût : 3 h.
-- **P3. Escouade déploie** (SSH, API de Coolify). Coût : 10 h.
+- **P3. Escouade déploie** (API de Coolify ; plus de SSH depuis « On supprime ssh »). Coût : 6 h.
 - **P4. La clé du propriétaire inscrite d'avance.** Coût : 4 h.
 - **P5. Un code au journal.** Coût : 2 h.
 
-**Recommandation : P4, posée par P3, avec P5 en repli** ; P1 écartée.
+**Retenu : P4, posée par P3, avec P5 en repli** ; P1 écartée. Hors Coolify, on lance le serveur soi-même et on le prend par `ESCOUADE_OWNER` ou par le code du journal.
 
 **M10. Le compte et ses appareils.**
 
@@ -629,7 +674,7 @@ Le lieu de « Ajouter un serveur » (l'onglet Serveurs), la reconnaissance autom
 - **A. SSH seul**, comme aujourd'hui. Le compte du tunnel reste à créer sur l'hôte de Coolify, dans son terminal. Coût : rien.
 - **B. https (wss) en plus**, l'appareil du poste par un défi signé, la prise par clé. Coût : 6 h (EX-3).
 
-**Recommandation : B.** Sans lui, Coolify demande encore un terminal pour le compte du tunnel. SSH reste le chemin recommandé pour une machine sans domaine.
+**Retenu : B, et obligatoire** depuis « On supprime ssh » : https (wss) est le seul chemin. Le tunnel SSH part avec EX-6, dans l'ordre de §12.5.
 
 **M12. Garder le protocole 1 à côté du 2 sur le serveur d'équipe.**
 
@@ -638,20 +683,20 @@ Le lieu de « Ajouter un serveur » (l'onglet Serveurs), la reconnaissance autom
 
 **Recommandation : A**, que permet la précision de l'utilisateur.
 
-| N°  | Question                     | Options                                                                    | Recommandation         |
-| --- | ---------------------------- | -------------------------------------------------------------------------- | ---------------------- |
-| M1  | Qui crée une équipe          | A opérateurs et autorisés · B tout compte · C au choix, A d'office         | C                      |
-| M2  | Qui s'inscrit                | A par un geste qui en a besoin · B tous · C sur invitation de l'opérateur  | A                      |
-| M3  | Forme du code                | A court · B 16 caractères à clé · C B et lien                              | C                      |
-| M4  | Durée de vie du code         | A permanent · B expirant · C permanent, désactivable, expiration en option | C                      |
-| M5  | Vérification à la validation | A comparer · B choisir parmi trois · C taper deux mots                     | B                      |
-| M6  | Lien d'invitation            | A gardé · B retiré · C fondu                                               | A                      |
-| M7  | Où arrivent les demandes     | A « À toi », Membres, pastille · B Membres · C A et téléphone              | C                      |
-| M8  | Quotas par équipe            | A un pour tous · B par équipe · C B et plafond du serveur                  | C                      |
-| M9  | Prise sans console           | P1 fenêtre · P2 variable · P3 déploiement · P4 clé · P5 journal            | P4 par P3, P5 en repli |
-| M10 | Compte et appareils          | A par appareil · B par personne                                            | B (MT-8)               |
-| M11 | Exécution en https           | A SSH seul · B https en plus                                               | B                      |
-| M12 | Garder le protocole 1        | A non · B une version                                                      | A                      |
+| N°  | Question                     | Options                                                                        | Retenu (2026-12-11)                  |
+| --- | ---------------------------- | ------------------------------------------------------------------------------ | ------------------------------------ |
+| M1  | Qui crée une équipe          | A opérateurs et autorisés · B tout compte · C au choix, A d'office             | C                                    |
+| M2  | Qui s'inscrit                | A par un geste qui en a besoin · B tous · C sur invitation de l'opérateur      | A                                    |
+| M3  | Forme du code                | A court · B 16 caractères à clé · C B et lien                                  | C                                    |
+| M4  | Durée de vie du code         | A permanent · B expirant · C permanent, désactivable, expiration en option     | C                                    |
+| M5  | Vérification à la validation | A comparer · B choisir parmi trois · C taper deux mots · D prouvée par le code | D : un clic ; B en option par équipe |
+| M6  | Lien d'invitation            | A gardé · B retiré · C fondu                                                   | A                                    |
+| M7  | Où arrivent les demandes     | A « À toi », Membres, pastille · B Membres · C A et téléphone                  | C                                    |
+| M8  | Quotas par équipe            | A un pour tous · B par équipe · C B et plafond du serveur                      | C                                    |
+| M9  | Prise sans console           | P1 fenêtre · P2 variable · P3 déploiement · P4 clé · P5 journal                | P4 par P3 (Coolify), P5 en repli     |
+| M10 | Compte et appareils          | A par appareil · B par personne                                                | B (MT-8)                             |
+| M11 | Exécution en https           | A SSH seul · B https en plus                                                   | B, seul chemin (EX-6)                |
+| M12 | Garder le protocole 1        | A non · B une version                                                          | A                                    |
 
 ## 15. Le découpage en tickets
 
@@ -659,49 +704,50 @@ Tout part après **ESC-856** (le protocole d'équipe par versions, son garde-fou
 
 ### 15.1 Le multi-équipes (MT)
 
-| Ticket | Contenu                                                                                                                                                                                                                                                                                                                                                                                                                | Après       | Coût |
-| ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ---- |
-| MT-0   | « Ramener en local » un projet d'équipe : tickets (ids gardés), spec, décisions, documents, mémoire avec sa provenance ; le Kanban redevient local, rien n'est touché au serveur. Sert au passage de team.gagnaire.dev (§11)                                                                                                                                                                                           | —           | 3 h  |
-| MT-1   | Le serveur, protocole 2 : comptes, appareils du compte, équipes, appartenances ; l'équipe dans le chemin de chaque route ; une session et une connexion en direct par appareil ; une base neuve qui refuse une base v1 en le disant ; **`tests/isolation.rs`** (§8.2, la table lue dans le routeur) ; garde-fou de forme passé à `bump`                                                                                | ESC-856     | 8 h  |
-| MT-2   | Le propriétaire et les opérateurs : la prise par clé inscrite (`ESCOUADE_OWNER`) et par code au journal (P4, P5), `/.well-known/escouade` (si EX-1 n'est pas passé), la politique (M1, M2), les quotas par équipe et le plafond du serveur (M8), la liste des équipes de l'opérateur, suspendre et effacer une équipe                                                                                                  | MT-1        | 5 h  |
-| MT-3   | Le client (`escouade-team`) en protocole 2 : le compte et ses appareils au trousseau, la session unique, plusieurs équipes par compte sur un serveur, le direct multiplexé, `MIN_SERVER_PROTOCOL = 2` et le refus clair d'un serveur v1 ; le cœur (`teams.rs`) et ses commandes                                                                                                                                        | MT-1        | 6 h  |
-| MT-4   | Créer une équipe depuis Escouade, sans jeton : la création sous le serveur, la fin (« Donner le code d'équipe », « Inviter une personne ») ; effacer une équipe ; quitter une équipe (dernier administrateur gardé)                                                                                                                                                                                                    | MT-2, MT-3  | 3 h  |
-| MT-5   | Le code d'équipe : le tirage, l'empreinte de recherche et la clé de carte (HKDF), la carte scellée et signée, la clé des demandes (paire HPKE enveloppée pour les administrateurs, sur le modèle de `costkey.rs`), poser, remplacer, désactiver, expirer (M3, M4) ; le lien `escouade://team/code/…`                                                                                                                   | MT-3        | 6 h  |
-| MT-6   | La demande et la validation : la carte ouverte et vérifiée, la présentation scellée, les six mots de la demande, l'attente (en direct, sept jours) ; chez l'admin : « À toi », Membres, pastille, notification du téléphone (M7), le choix parmi trois (M5), l'entrée (`Add`, `Welcome`, appartenance dans une transaction), refuser, bloquer ; l'empreinte du Welcome vérifiée contre la carte ; l'e2e à deux clients | MT-5        | 6 h  |
-| MT-7   | L'onglet Serveurs : les deux sortes, les équipes sous un serveur d'équipe, « Créer une équipe », « Rejoindre avec un code », les demandes en attente, le menu du serveur ; les entrées d'aujourd'hui déplacées (§12.2) ; le vocabulaire (§12.3, fr et en, glossaire) ; la machine des deux sortes                                                                                                                      | MT-3, EX-1  | 6 h  |
-| MT-8   | Ajouter un appareil à son compte : le relais SPAKE2 au niveau du compte, une comparaison, l'entrée dans chaque équipe du compte par un commit « ses propres appareils » ; retirer un appareil de toutes les équipes (M10-B)                                                                                                                                                                                            | MT-3        | 4 h  |
-| MT-9   | Les abus : les limites de §9 route par route, les plafonds des demandes, le blocage, le balayage des comptes vides et des demandes expirées, les événements d'audit ; un test par borne (`tests/bounds.rs`)                                                                                                                                                                                                            | MT-6        | 3 h  |
-| MT-10  | Opérer le serveur d'équipe depuis l'app (« Gérer le serveur ») : la récupération demandée puis accordée, l'entrée bloquante signalée puis retirée, la clé d'audit, la version et sa mise à jour (signée pour le binaire, Coolify sinon), la sauvegarde et la restauration (§13)                                                                                                                                        | MT-2        | 7 h  |
-| MT-11  | La qualité : l'e2e à trois clients et deux équipes (créer, code, demande, validation, isolement vu de l'app, quitter), le fuzzing des nouvelles routes (l'invariant d'isolement), le job de compatibilité d'ESC-856 repris en protocole 2                                                                                                                                                                              | MT-6, MT-9  | 4 h  |
-| MT-12  | La doc : `TEAM-SERVER.md` (§2.6, §3.3, §3.8, §14) mis au protocole 2, le README du serveur, les pages de spec (§16), le site (installer sans console, le guide du RSSI : ce que voit le serveur, avec les comptes), le CHANGELOG                                                                                                                                                                                       | MT-7, MT-10 | 3 h  |
+| Ticket | Contenu                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | Après       | Coût |
+| ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------- | ---- |
+| MT-0   | « Ramener en local » un projet d'équipe : tickets (ids gardés), spec, décisions, documents, mémoire avec sa provenance ; le Kanban redevient local, rien n'est touché au serveur. Sert au passage de team.gagnaire.dev (§11)                                                                                                                                                                                                                                                                                                         | —           | 3 h  |
+| MT-1   | Le serveur, protocole 2 : comptes, appareils du compte, équipes, appartenances ; l'équipe dans le chemin de chaque route ; une session et une connexion en direct par appareil ; une base neuve qui refuse une base v1 en le disant ; **`tests/isolation.rs`** (§8.2, la table lue dans le routeur) ; garde-fou de forme passé à `bump`                                                                                                                                                                                              | ESC-856     | 8 h  |
+| MT-2   | Le propriétaire et les opérateurs : la prise par clé inscrite (`ESCOUADE_OWNER`) et par code au journal (P4, P5), `/.well-known/escouade` (si EX-1 n'est pas passé), la politique (M1, M2), les quotas par équipe et le plafond du serveur (M8), la liste des équipes de l'opérateur, suspendre et effacer une équipe                                                                                                                                                                                                                | MT-1        | 5 h  |
+| MT-3   | Le client (`escouade-team`) en protocole 2 : le compte et ses appareils au trousseau, la session unique, plusieurs équipes par compte sur un serveur, le direct multiplexé, `MIN_SERVER_PROTOCOL = 2` et le refus clair d'un serveur v1 ; le cœur (`teams.rs`) et ses commandes                                                                                                                                                                                                                                                      | MT-1        | 6 h  |
+| MT-4   | Créer une équipe depuis Escouade, sans jeton : la création sous le serveur, la fin (« Donner le code d'équipe », « Inviter une personne ») ; effacer une équipe ; quitter une équipe (dernier administrateur gardé)                                                                                                                                                                                                                                                                                                                  | MT-2, MT-3  | 3 h  |
+| MT-5   | Le code d'équipe : le tirage, l'empreinte de recherche et la clé de carte (HKDF), la carte scellée et signée, la clé de la demande (MAC), la clé des demandes (paire HPKE enveloppée pour les administrateurs, sur le modèle de `costkey.rs`), le code gardé par les administrateurs avec sa génération, poser, remplacer, désactiver, expirer (M3, M4) ; le réglage « Vérifier chaque arrivée » dans le flux et sur la carte ; le lien `escouade://team/code/…`                                                                     | MT-3        | 6 h  |
+| MT-6   | La demande et la validation : la carte ouverte et vérifiée, la présentation scellée, le MAC de la demande, l'attente (en direct, sept jours) ; chez l'admin : le MAC vérifié avant d'afficher, « À toi », Membres, pastille, notification du téléphone (M7), « Faire entrer » en un clic ; avec « Vérifier chaque arrivée », les six mots et le choix parmi trois (M5-D) ; l'entrée (`Add`, `Welcome`, appartenance dans une transaction), refuser, bloquer ; l'empreinte du Welcome vérifiée contre la carte ; l'e2e à deux clients | MT-5        | 7 h  |
+| MT-7   | L'onglet Serveurs : les deux sortes, les équipes sous un serveur d'équipe, « Créer une équipe », « Rejoindre avec un code », les demandes en attente, le menu du serveur ; les entrées d'aujourd'hui déplacées (§12.2) ; le vocabulaire (§12.3, fr et en, glossaire) ; la machine des deux sortes                                                                                                                                                                                                                                    | MT-3, EX-1  | 6 h  |
+| MT-8   | Ajouter un appareil à son compte : le relais SPAKE2 au niveau du compte, une comparaison, l'entrée dans chaque équipe du compte par un commit « ses propres appareils » ; retirer un appareil de toutes les équipes (M10-B)                                                                                                                                                                                                                                                                                                          | MT-3        | 4 h  |
+| MT-9   | Les abus : les limites de §9 route par route, les plafonds des demandes, le blocage, le balayage des comptes vides et des demandes expirées, les événements d'audit ; un test par borne (`tests/bounds.rs`)                                                                                                                                                                                                                                                                                                                          | MT-6        | 3 h  |
+| MT-10  | Opérer le serveur d'équipe depuis l'app (« Gérer le serveur ») : la récupération demandée puis accordée, l'entrée bloquante signalée puis retirée, la clé d'audit, la version et sa mise à jour (signée pour le binaire, Coolify sinon), la sauvegarde et la restauration (§13)                                                                                                                                                                                                                                                      | MT-2        | 7 h  |
+| MT-11  | La qualité : l'e2e à trois clients et deux équipes (créer, code, demande, validation, isolement vu de l'app, quitter), le fuzzing des nouvelles routes (l'invariant d'isolement), le job de compatibilité d'ESC-856 repris en protocole 2                                                                                                                                                                                                                                                                                            | MT-6, MT-9  | 4 h  |
+| MT-12  | La doc : `TEAM-SERVER.md` (§2.6, §3.3, §3.8, §14) mis au protocole 2, le README du serveur, les pages de spec (§16), le site (installer sans console, le guide du RSSI : ce que voit le serveur, avec les comptes), le CHANGELOG                                                                                                                                                                                                                                                                                                     | MT-7, MT-10 | 3 h  |
 
-En tout, environ **64 h**. Le chemin critique est ESC-856 → MT-1 → MT-3 → MT-5 → MT-6 → MT-9 → MT-11, soit environ 36 h, et le reste en parallèle. Avec six agents, une journée et demie de calendrier.
+En tout, environ **65 h**. Le chemin critique est ESC-856 → MT-1 → MT-3 → MT-5 → MT-6 → MT-9 → MT-11, soit environ 37 h, et le reste en parallèle. Avec six agents, une journée et demie de calendrier.
 
-### 15.2 L'ajout sans console (EX), lançable sans le multi-équipes
+### 15.2 L'ajout sans console et le retrait de SSH (EX), lançables sans le multi-équipes
 
-| Ticket | Contenu                                                                                                                                                                                                                                                                                                | Après                        | Coût |
-| ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------- | ---- |
-| EX-1   | « Ajouter un serveur » à un champ : la reconnaissance (§4.2 : lien, SSH, `/.well-known/escouade` sur les deux serveurs, les empreintes des serveurs publiés), les erreurs (§4.4), la sorte retenue, la suite vers le bon parcours ; pour l'équipe tant que MT n'est pas là : le parcours d'aujourd'hui | —                            | 5 h  |
-| EX-2   | La prise d'un serveur d'exécution neuf sans console : `ESCOUADE_OWNER` et le code au journal, le `hello` de prise signé (§5.2), le premier appareil sans `pair` ; les exemples de Coolify, Docker et systemd                                                                                           | EX-1                         | 4 h  |
-| EX-3   | Le serveur d'exécution joignable en https (wss) depuis le poste : l'appareil par défi signé (comme le navigateur de BC-2), la clé au trousseau, sans compte SSH sur l'hôte ; l'exemple de Coolify avec domaine                                                                                         | EX-2                         | 6 h  |
-| EX-4   | Escouade déploie le serveur, des deux sortes : par SSH (binaire et systemd, ou Docker) et par l'API de Coolify (adresse et jeton au trousseau, oublié après si on le veut) ; la clé du propriétaire posée sans que l'utilisateur voie un secret ; **essai réel sur un Coolify, par l'utilisateur**     | EX-2 (et MT-2 pour l'équipe) | 8 h  |
-| EX-5   | Le reste de la console du serveur d'exécution (§13) vérifié dans un vrai conteneur de Coolify : chaque geste depuis l'app, les lignes `gate-hosts` montrées, ce qui manque corrigé                                                                                                                     | EX-3                         | 2 h  |
+| Ticket | Contenu                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | Après                        | Coût |
+| ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------- | ---- |
+| EX-1   | « Ajouter un serveur » à un champ : la reconnaissance (§4.2 : lien, `/.well-known/escouade` sur les deux serveurs, les empreintes des serveurs publiés), les erreurs (§4.4, dont la forme SSH refusée), sans liste d'hôtes SSH, la sorte retenue, la suite vers le bon parcours ; pour l'équipe tant que MT n'est pas là : le parcours d'aujourd'hui                                                                                                                                                                                   | —                            | 4 h  |
+| EX-2   | La prise d'un serveur d'exécution neuf sans console : `ESCOUADE_OWNER` et le code au journal, le `hello` de prise signé (§5.2), le premier appareil sans `pair` ; les exemples de Coolify, Docker, Compose et systemd (la ligne `ESCOUADE_OWNER` dans la commande de déploiement)                                                                                                                                                                                                                                                      | EX-1                         | 4 h  |
+| EX-3   | Le serveur d'exécution joignable en https (wss) depuis le poste : l'appareil par défi signé (comme le navigateur de BC-2), la clé au trousseau, sans compte SSH sur l'hôte ; l'exemple de Coolify avec domaine                                                                                                                                                                                                                                                                                                                         | EX-2                         | 6 h  |
+| EX-4   | Escouade déploie le serveur, des deux sortes, par l'API de Coolify seule (adresse et jeton au trousseau, oublié après si on le veut) ; la clé du propriétaire posée sans que l'utilisateur voie un secret ; **essai réel sur un Coolify, par l'utilisateur**                                                                                                                                                                                                                                                                           | EX-2 (et MT-2 pour l'équipe) | 6 h  |
+| EX-5   | Le reste de la console du serveur d'exécution (§13) vérifié dans un vrai conteneur de Coolify : chaque geste depuis l'app, les lignes `gate-hosts` montrées, ce qui manque corrigé                                                                                                                                                                                                                                                                                                                                                     | EX-3                         | 2 h  |
+| EX-6   | Le retrait de SSH pour joindre un serveur : le tunnel `ssh -L` (`servers/tunnel.rs`), l'appairage et le lancement par SSH (`server_code_over_ssh`, `PAIR_COMMAND`, `STATUS_COMMAND`), `servers_ssh_hosts` et la lecture de `~/.ssh/config` (`servers/sshconfig.rs`), leurs tests et leurs textes ; les e2e qui utilisent `tests/fixtures/fake-ssh.mjs` réécrits en https ; un serveur connu par SSH seul dit comment le rajouter. Les clés SSH de Git et la porte du réseau privé restent (§12.4). Ne part qu'après l'étape 2 de §12.5 | EX-3                         | 5 h  |
 
-En tout, environ **25 h**. Avec ESC-856 et ses minimums, rien n'y casse.
+En tout, environ **27 h**. Le protocole de l'API distante ne casse pas ; ce qui part avec SSH est dit en §2, dans l'ordre de §12.5.
 
 ## 16. Les pages de spec à changer ou à créer
 
-| Page                                                                                                                                                      | Ce qui change                                                                                                                                        |
-| --------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `serveur-equipe/plusieurs-equipes.md` (**nouvelle**) : « Plusieurs équipes sur un serveur »                                                               | le compte, les appareils du compte, les rôles du serveur, créer, le code, la demande, la validation, quitter, effacer                                |
-| `serveur-equipe/entree.md`                                                                                                                                | « Créer une équipe » sans jeton ; le code d'équipe et la demande à côté de l'invitation ; le choix parmi trois ; les entrées déplacées dans Serveurs |
-| `serveur-equipe/serveur.md`                                                                                                                               | le protocole 2, les comptes, la prise, la politique et les quotas, les nouvelles routes, les limites, `/.well-known/escouade`, plus d'`init`         |
-| `serveur-equipe/client.md`                                                                                                                                | le compte, une session par serveur, plusieurs équipes, le refus d'un serveur v1                                                                      |
-| `a-distance/se-connecter-a-un-serveur.md`, qui devient « **Ajouter un serveur** »                                                                         | un champ, la reconnaissance, les erreurs, les deux suites                                                                                            |
-| `a-distance/mode-serveur.md`                                                                                                                              | « serveur d'exécution » ; la prise sans console ; l'accès en https ; ce qui reste à la console (rien)                                                |
-| `a-distance/les-espaces.md`                                                                                                                               | un espace est un serveur d'exécution ; Réglages › Serveurs liste les deux sortes                                                                     |
-| **nouvelle** : « Prendre la main sur un serveur neuf » (sujet `a-distance` ou `serveur-equipe`, liée depuis les deux)                                     | P4, P5, P3, la récupération du propriétaire                                                                                                          |
-| les pages qui citent « Se connecter à un serveur » ou « Réglages › Serveurs » (`atteindre-un-reseau-prive.md`, `client-navigateur.md`, `api-distante.md`) | les mots                                                                                                                                             |
+| Page                                                                                                                                                      | Ce qui change                                                                                                                                                                                       |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `serveur-equipe/plusieurs-equipes.md` (**nouvelle**) : « Plusieurs équipes sur un serveur »                                                               | le compte, les appareils du compte, les rôles du serveur, créer, le code, la demande, la validation, quitter, effacer                                                                               |
+| `serveur-equipe/entree.md`                                                                                                                                | « Créer une équipe » sans jeton ; le code d'équipe et la demande à côté de l'invitation ; « Faire entrer » en un clic et l'option « Vérifier chaque arrivée » ; les entrées déplacées dans Serveurs |
+| `serveur-equipe/serveur.md`                                                                                                                               | le protocole 2, les comptes, la prise, la politique et les quotas, les nouvelles routes, les limites, `/.well-known/escouade`, plus d'`init`                                                        |
+| `serveur-equipe/client.md`                                                                                                                                | le compte, une session par serveur, plusieurs équipes, le refus d'un serveur v1                                                                                                                     |
+| `a-distance/se-connecter-a-un-serveur.md`, qui devient « **Ajouter un serveur** »                                                                         | un champ, la reconnaissance, les erreurs, les deux suites ; plus de SSH ni d'hôtes de `~/.ssh/config`                                                                                               |
+| `a-distance/mode-serveur.md`                                                                                                                              | « serveur d'exécution » ; la prise sans console ; https seul, plus de tunnel SSH ; ce qui reste à la console (rien)                                                                                 |
+| `a-distance/les-espaces.md`                                                                                                                               | un espace est un serveur d'exécution ; Réglages › Serveurs liste les deux sortes                                                                                                                    |
+| **nouvelle** : « Prendre la main sur un serveur neuf » (sujet `a-distance` ou `serveur-equipe`, liée depuis les deux)                                     | P4, P5, P3, la récupération du propriétaire                                                                                                                                                         |
+| les pages qui citent « Se connecter à un serveur » ou « Réglages › Serveurs » (`atteindre-un-reseau-prive.md`, `client-navigateur.md`, `api-distante.md`) | les mots                                                                                                                                                                                            |
 
 ## 17. Nouveau chiffrement (à signaler à part)
 
@@ -718,8 +764,9 @@ En tout, environ **25 h**. Avec ESC-856 et ses minimums, rien n'y casse.
 **Des usages nouveaux** de ces primitives, à signaler pour la déclaration ANSSI (`anssi-crypto-declaration`) :
 
 1. **Le code d'équipe** : HKDF tire du code une empreinte de recherche et une clé, et la « carte » de l'équipe est scellée par XChaCha20-Poly1305 sous cette clé (§7.1).
-2. **La clé des demandes** : la présentation d'un nouveau venu est scellée par HPKE pour une paire de l'équipe, que seuls les administrateurs ouvrent (§7.3). C'est le motif de la clé des coûts (TS-16).
-3. **La prise d'un serveur par signature** : Ed25519 sur un défi qui nomme l'adresse et la sorte, pour les deux serveurs (§5.2). Côté exécution, c'est le motif du défi signé du navigateur (BC-2), étendu au poste.
+2. **Le MAC de la demande** (décidé le 2026-12-11) : HKDF tire du code une troisième clé, distincte des deux autres. La demande d'entrée (l'équipe, la génération du code, l'id de la demande, le KeyPackage MLS, l'empreinte de la présentation scellée) est liée au code par un HMAC-SHA-256 sous cette clé, vérifié par l'appareil de l'administrateur avant d'afficher la demande (§7.3).
+3. **La clé des demandes** : la présentation d'un nouveau venu est scellée par HPKE pour une paire de l'équipe, que seuls les administrateurs ouvrent (§7.3). C'est le motif de la clé des coûts (TS-16).
+4. **La prise d'un serveur par signature** : Ed25519 sur un défi qui nomme l'adresse et la sorte, pour les deux serveurs (§5.2). Côté exécution, c'est le motif du défi signé du navigateur (BC-2), étendu au poste.
 
 L'authentification du poste en https sur le serveur d'exécution (EX-3) est le même défi signé. Ni la reconnaissance (§4), ni le code au journal (P5, comparé par le serveur sous TLS) n'ajoutent de chiffrement.
 
@@ -733,5 +780,6 @@ Dans [`design/team-multi/`](../design/team-multi/README.md), en clair et en somb
 - la création d'une équipe ;
 - le code d'équipe ;
 - « Rejoindre avec un code » et l'attente ;
-- la demande chez l'administrateur, en deux directions pour M5 (comparer, ou choisir parmi trois) ;
+- la demande chez l'administrateur, prouvée par le code : « Faire entrer » en un clic (M5, décidé le 2026-12-11) ;
+- les réglages de l'équipe, avec « Vérifier chaque arrivée » ; allumée, l'attente montre les six mots et l'administrateur les retrouve parmi trois suites ;
 - « Gérer le serveur ».

@@ -3,11 +3,14 @@
   ESC-857 : plusieurs équipes par serveur, et ajouter un serveur sans console. Maquette statique, rien n'est branché.
   Les écrans (#…) : serveurs (Réglages › Serveurs, les deux sortes), ajouter (un champ, la reconnaissance en cours),
   installer (Escouade déploie le serveur), prendre (un serveur d'équipe neuf, pris par la clé de ce poste), execution
-  (un serveur d'exécution reconnu par SSH, neuf, pris de même), code-prise (le repli : le code du journal, ou la ligne à
+  (un serveur d'exécution reconnu par son adresse https, neuf, pris de même), code-prise (le repli : le code du journal, ou la ligne à
   coller dans Coolify), reconnu (un serveur d'équipe déjà pris : rejoindre ou créer), erreur (ce n'est pas un serveur
   Escouade), creer (créer une équipe), code (le code d'équipe, fenêtre de l'équipe), rejoindre (le code collé, la carte
-  de l'équipe ouverte), attente (les six mots de la demande), demande (la demande dans « À toi » : ?d=a comparer, ?d=b
-  choisir parmi trois), gerer (gérer le serveur, pour son propriétaire).
+  de l'équipe ouverte), attente (la demande envoyée ; ?d=b : avec « Vérifier chaque arrivée », ses six mots), demande (la
+  demande dans « À toi », prouvée par le code : faire entrer en un clic ; ?d=b : l'option allumée, choisir parmi trois),
+  reglages (les réglages de l'équipe, avec « Vérifier chaque arrivée »), gerer (gérer le serveur, pour son propriétaire).
+  Plus de SSH pour joindre ni installer un serveur (« On supprime ssh », 2026-12-11) : https seul, Coolify seul pour installer.
+  Décidé le 2026-12-11 (M5) : la demande est prouvée par le code, l'admin valide en un clic ; les six mots sont une option.
   &theme=light pour le clair. La page prend la taille de la fenêtre : 1440 × 900 ou 1024 × 728.
   Jetons et coque : base.css (repris de design/team-2-3) ; polices de l'app (node_modules) ; icônes de src/lib/icons.ts
   (icons.js). Données fictives. Captures : node design/team-multi/render.mjs
@@ -243,11 +246,11 @@ function serveurs() {
     <div class="teams">
       <div class="trow">${tp('A')}<b>Acme<span class="pill wt">1 demande</span></b><span class="s ell">Administratrice · 6 membres · 3 projets</span><span class="r"><button class="btn sm">Ouvrir</button></span></div>
       <div class="trow">${tp('B')}<b>Bureau d’études</b><span class="s ell">Membre · 4 membres · 1 projet</span><span class="r"><button class="btn sm">Ouvrir</button></span></div>
-      <div class="trow">${tp('L', 'ghost')}<b>Lab<span class="pill wt">En attente</span></b><span class="s ell">Ta demande attend un administrateur · envoyée il y a 20 min</span><span class="r"><button class="btn sm quiet">Voir les six mots</button></span></div>
+      <div class="trow">${tp('L', 'ghost')}<b>Lab<span class="pill wt">En attente</span></b><span class="s ell">Ta demande attend un administrateur · envoyée il y a 20 min</span><span class="r"><button class="btn sm quiet">Voir la demande</button></span></div>
       <div class="tacts"><button class="btn sm">${ic('plus', 12)}Créer une équipe</button><button class="btn sm">${ic('key', 12)}Rejoindre avec un code</button></div>
     </div></div>`;
   const exec = `
-    <div class="xrow"><span class="pl">T</span><b>Travail<span class="pill ok">Connecté</span><span class="pill k">${ic('team', 11)}Machine de l’équipe Acme</span></b><span class="s ell"><span class="mono">ssh acme-escouade</span> · escouade.acme.internal · Escouade 2.4.0</span><span class="r"><button class="btn sm">Ouvrir</button><button class="btn sm quiet" aria-label="Plus">${ic('more', 13)}</button></span></div>
+    <div class="xrow"><span class="pl">T</span><b>Travail<span class="pill ok">Connecté</span><span class="pill k">${ic('team', 11)}Machine de l’équipe Acme</span></b><span class="s ell"><span class="mono">https://escouade.acme.fr</span> · Escouade 2.4.0</span><span class="r"><button class="btn sm">Ouvrir</button><button class="btn sm quiet" aria-label="Plus">${ic('more', 13)}</button></span></div>
     <div class="xrow"><span class="pl">P</span><b>Perso<span class="pill ok">Connecté</span></b><span class="s ell"><span class="mono">https://escouade.example.net</span> · Escouade 2.4.0</span><span class="r"><button class="btn sm">Ouvrir</button><button class="btn sm quiet" aria-label="Plus">${ic('more', 13)}</button></span></div>`;
   return settings(`${head('Serveurs', 'Les serveurs d’équipe et d’exécution que ce poste connaît.', `<button class="btn primary">${ic('plus', 12)}Ajouter un serveur</button>`)}
     <div class="kindh"><b>Serveurs d’équipe</b><span>Kanban, docs et mémoire partagés avec ton équipe</span></div>${team}
@@ -259,24 +262,22 @@ function serveurs() {
 function ajouter() {
   return settings(`${head('Ajouter un serveur', 'Son adresse suffit : Escouade reconnaît si c’est un serveur d’équipe ou d’exécution.', '', back('Ajouter'))}
     <div class="addr"><span class="field filled focus"><span>team.acme.fr<span class="caret"></span></span></span><button class="btn primary">Continuer</button></div>
-    <p class="forms">Une adresse web (team.acme.fr), un hôte SSH (moi@machine, ou un hôte de ta config) ou un lien escouade://</p>
+    <p class="forms">Une adresse web (team.acme.fr, https://…) ou un lien escouade:// reçu d’un administrateur</p>
     <div class="probe" role="status" aria-live="polite">
       <div><span class="ok">${ic('check', 13)}</span>team.acme.fr répond, certificat valable<span class="d">38 ms</span></div>
       <div><span class="spin" aria-hidden="true"></span><span class="wait">Quelle sorte de serveur ?</span></div>
     </div>
-    <div class="lbl">Hôtes de ta config SSH</div>
+    <div class="lbl">Ce qu’Escouade reconnaît</div>
     <div class="hosts">
-      <div>${ic('server', 13)}<span class="mono ell">acme-escouade</span><span class="t">escouade@escouade.acme.internal · 22</span></div>
-      <div>${ic('server', 13)}<span class="mono ell">vps-perso</span><span class="t">debian@vps.example.net · 22</span></div>
-      <div>${ic('server', 13)}<span class="mono ell">bastion-ovh</span><span class="t">par bastion (ProxyJump)</span></div>
+      <div>${ic('team', 13)}<span class="ell">Serveur d’équipe</span><span class="t">Kanban, docs et mémoire partagés avec ton équipe</span></div>
+      <div>${ic('remote', 13)}<span class="ell">Serveur d’exécution</span><span class="t">tes agents y tournent quand ce poste est éteint</span></div>
     </div>
-    <p class="note" style="margin-top:12px">${ic('info', 12)}<span>Rien de secret ne part avant que la sorte soit connue. Pas encore de serveur ? <b style="color:var(--text);font-weight:600">Installer un serveur…</b></span></p>`);
+    <p class="note" style="margin-top:12px">${ic('info', 12)}<span>Rien de secret ne part avant que la sorte soit connue. Pas encore de serveur ? <b style="color:var(--text);font-weight:600">Installer un serveur…</b> sur ton Coolify.</span></p>`);
 }
 
 /* ── Installer un serveur : Escouade le déploie et y inscrit la clé de ce poste ── */
 function installer() {
-  return settings(`${head('Installer un serveur', 'Escouade le déploie, y inscrit la clé de ce poste, puis le prend. Aucun terminal.', '', back('Installer'))}
-    <div class="frow"><span class="lb">Où</span><span class="seg"><span class="on">${ic('server', 13)}Coolify</span><span>Une machine par SSH</span></span></div>
+  return settings(`${head('Installer un serveur', 'Escouade le déploie sur ton Coolify, y inscrit la clé de ce poste, puis le prend. Aucun terminal.', '', back('Installer'))}
     <div class="frow"><span class="lb">Quoi</span><span class="seg"><span class="on">${ic('team', 13)}Serveur d’équipe</span><span>${ic('remote', 13)}Serveur d’exécution</span></span></div>
     <div class="frow"><span class="lb">Adresse de Coolify</span><span class="field filled">https://coolify.acme.fr</span></div>
     <div class="frow"><span class="lb">Jeton de l’API</span><span class="field filled"><span class="ell">•••••••••••••••••••• · gardé au trousseau</span></span></div>
@@ -288,6 +289,7 @@ function installer() {
       <div class="prow"><span class="n">3</span><b>Déployer, puis prendre le serveur</b><span class="s">Escouade attend qu’il réponde, puis le prend avec la clé de ce poste.</span></div>
     </div>
     <div class="frow" style="grid-template-columns:auto 1fr"><span class="chk on">${ic('check', 11)}</span><span class="lb" style="color:var(--soft)">Oublier le jeton de Coolify une fois le serveur installé</span></div>
+    <p class="note" style="margin-top:8px">${ic('info', 12)}<span>Pas de Coolify ? Lance l’image ou le binaire toi-même avec la ligne <span class="mono">ESCOUADE_OWNER</span> de ce poste, puis ajoute son adresse : il t’attendra.</span></p>
     <div class="cbody" style="padding:0"><div class="acts"><button class="btn quiet">Annuler</button><span class="sp"></span><button class="btn primary">Installer</button></div></div>`);
 }
 
@@ -303,11 +305,11 @@ function prendre() {
     <p class="note" style="margin-top:12px">${ic('info', 12)}<span>Propriétaire, tu gères le serveur. Tu ne lis que les équipes dont tu es membre.</span></p>`);
 }
 
-/* ── Un serveur d'exécution reconnu par SSH, neuf ── */
+/* ── Un serveur d'exécution reconnu par son adresse https, neuf ── */
 function execution() {
   return settings(`${head('Ajouter un serveur', '', '', back('Ajouter'))}
-    <div class="addr"><span class="field filled"><span class="mono">acme-escouade</span></span><button class="btn">Modifier</button></div>
-    <div class="kind"><span class="ic">${ic('remote', 18)}</span><b>Serveur d’exécution</b><span class="s">par SSH : escouade@escouade.acme.internal · clé d’hôte connue · escouade-server 2.4.0, neuf</span><span class="r"><span class="pill ok">${ic('check', 11)}Reconnu</span></span></div>
+    <div class="addr"><span class="field filled">escouade.acme.fr</span><button class="btn">Modifier</button></div>
+    <div class="kind"><span class="ic">${ic('remote', 18)}</span><b>Serveur d’exécution</b><span class="s">escouade.acme.fr · certificat valable · escouade-server 2.4.0, neuf</span><span class="r"><span class="pill ok">${ic('check', 11)}Reconnu</span></span></div>
     <div class="claim"><h3>${ic('key', 15)}Ce serveur t’attend</h3>
       <p>Il a été installé avec la clé de ce poste : prends-le. Tes agents y tourneront quand ce poste est éteint. Les autres appareils s’ajoutent ensuite depuis ses réglages.</p>
       <div class="frow" style="margin-top:0"><span class="lb">Nom de l’espace</span><span class="field filled">Travail</span></div>
@@ -356,7 +358,6 @@ function erreur() {
       <div><span class="ok">${ic('check', 13)}</span>Le certificat est valable</div>
       <div><span class="no">${ic('close', 13)}</span>Aucune réponse <span class="mono">/.well-known/escouade</span><span class="d">404</span></div>
       <div><span class="no">${ic('close', 13)}</span>Ni un serveur d’équipe d’avant, ni un escouade-server</div>
-      <div><span class="no">${ic('close', 13)}</span>Pas un hôte de ta config SSH</div>
     </div>`);
 }
 
@@ -379,19 +380,38 @@ function code() {
   const members = [['Léa Moreau', 'LM', 'Administratrice', 'DESKTOP-7QK2, Pixel 8', 'toi'], ['Hugo Lefèvre', 'HL', 'Administrateur', 'DESKTOP-H4N1'], ['Inès Roux', 'IR', 'Membre', 'MacBook-Air']]
     .map(([n, i, r, d, me]) => `<div class="mrow">${av(i)}<b><span class="ell">${n}</span>${me ? '<span class="pill k">Toi</span>' : ''}</b><span class="s ell">${d}</span><span class="devs"></span><span class="role"><span class="rsel ro">${r}</span></span><span class="acts"></span></div>`)
     .join('');
-  const sheet = `<div class="modal-wrap"><div class="tsheet" role="dialog" aria-label="Équipe Acme">
-    <div class="th">${tp('A', 'lg')}<div><b>Acme</b><div class="muted">team.acme.fr · 6 membres · 3 projets</div></div><span class="sp"></span><span class="wbtn">${ic('close', 13)}</span></div>
-    <div class="ttabs"><span class="on">Membres<span class="badge">1</span></span><span>Projets<span class="c">3</span></span><span>Réglages</span><span>Administration</span></div>
-    <div class="tbody">
+  return teamSheet('Membres', `
       <div class="codecard"><div class="top"><div><div class="lbl" style="margin:0 0 4px">Code d’équipe</div><span class="bigcode">${CODE}</span></div>
         <span class="acts"><button class="btn primary">${ic('copy', 12)}Copier l’invitation</button><button class="btn">${ic('link', 12)}Copier le lien</button></span></div>
-        <p class="note">${ic('shield', 12)}<span>Le code ne fait entrer personne. Chaque demande attend un administrateur, qui retrouve les six mots de la personne.</span></p>
+        <p class="note">${ic('shield', 12)}<span>Le code ne fait entrer personne. Chaque demande, liée à ce code, attend qu’un administrateur la fasse entrer.</span></p>
         <div class="opts"><span>Arrivée comme<span class="rsel">Membre${ic('down', 11)}</span></span><span>Expire<span class="rsel">Jamais${ic('down', 11)}</span></span><span class="sp"></span><button class="btn sm quiet">${ic('refresh', 12)}Nouveau code</button><button class="btn sm quiet">Désactiver</button></div></div>
       <div class="sec">À traiter</div>
       <div class="wrow wt"><span class="ic">${ic('user', 13)}</span><b>Malik Benali veut entrer</b><span class="s">Par le code d’équipe · il y a 20 min · Membre</span><span class="acts"><button class="btn sm primary">Examiner</button></span></div>
-      <div class="sec">Dans l’équipe<span class="sp"></span><button class="btn sm quiet">${ic('plus', 12)}Inviter une personne</button></div>${members}
-    </div></div></div>`;
+      <div class="sec">Dans l’équipe<span class="sp"></span><button class="btn sm quiet">${ic('plus', 12)}Inviter une personne</button></div>${members}`);
+}
+function teamSheet(tab, body) {
+  const tabs = [['Membres', '<span class="badge">1</span>'], ['Projets', '<span class="c">3</span>'], ['Réglages', ''], ['Administration', '']]
+    .map(([t, x]) => `<span class="${t === tab ? 'on' : ''}">${t}${x}</span>`).join('');
+  const sheet = `<div class="modal-wrap"><div class="tsheet" role="dialog" aria-label="Équipe Acme">
+    <div class="th">${tp('A', 'lg')}<div><b>Acme</b><div class="muted">team.acme.fr · 6 membres · 3 projets</div></div><span class="sp"></span><span class="wbtn">${ic('close', 13)}</span></div>
+    <div class="ttabs">${tabs}</div><div class="tbody">${body}</div></div></div>`;
   return shell({ cur: 'FA', teamBadge: 1, teamOn: 'A' }, conversation(), sheet);
+}
+
+/* ── Les réglages de l'équipe : « Vérifier chaque arrivée » ── */
+function reglages() {
+  const row = (t, d, v) => `<div class="srow"><b>${t}</b><span class="d">${d}</span><span class="v">${v}</span></div>`;
+  const sel = (v) => `<span class="rsel">${v}${ic('down', 11)}</span>`;
+  return teamSheet('Réglages', `<div class="sec" style="margin-top:2px">Entrer dans l’équipe</div>
+      ${row('Code d’équipe', 'Actif, sans expiration. Chaque demande attend un administrateur.', `<button class="btn sm">Ouvrir</button>`)}
+      ${row('Vérifier chaque arrivée', 'Le nouveau venu t’envoie six mots, que tu retrouves parmi trois suites avant de le faire entrer. Pour une équipe qui garde des données sensibles : un code qui fuit ne suffit plus pour demander sous un faux nom.', '<span class="switch" role="switch" aria-checked="false" aria-label="Vérifier chaque arrivée"></span>')}
+      ${row('Rôle à l’arrivée', 'Le rôle d’une personne entrée par le code.', sel('Membre'))}
+      ${row('Projets ouverts à l’arrivée', 'Les projets gardés à quelques membres restent fermés.', sel('Ouverts à toute l’équipe'))}
+      <div class="sec">L’équipe</div>
+      ${row('Nom et plaque', 'Chiffrés : team.acme.fr ne les voit pas.', `<span class="muted">Acme</span>`)}
+      ${row('Qui ajoute des projets', 'Partager un projet avec l’équipe.', sel('Administrateurs'))}
+      ${row('Clé de secours', 'Notée par Léa Moreau le 2 déc.', `<button class="btn sm quiet">Vérifier</button>`)}
+      <p class="note" style="margin-top:10px">${ic('lock', 12)}<span>Ces réglages vivent dans le flux chiffré de l’équipe : le serveur ne peut pas couper la vérification.</span></p>`);
 }
 
 /* ── Rejoindre avec un code : la carte de l'équipe ouverte ── */
@@ -406,9 +426,16 @@ function rejoindre() {
   { teams: [], marks: false, teamMark: false, inbox: 0 });
 }
 
-/* ── L'attente : les six mots de la demande ── */
+/* ── L'attente : la demande envoyée ; avec « Vérifier chaque arrivée », ses six mots ── */
 function attente() {
-  return settings(`${head('Demande envoyée à Acme', 'Un administrateur doit la valider. Tu peux fermer cette page : la demande attend ici.', '', back('team.acme.fr'))}
+  const plain = `<div class="tcard" style="margin-top:14px">${tp('A', 'lg')}<b>Acme</b><span class="s">sur team.acme.fr · administrateurs : Léa Moreau, Hugo Lefèvre</span>
+      <div class="w"><span class="ok-line">${ic('check', 12)}Ta demande est liée au code : ils savent qu’elle vient de quelqu’un qui l’a reçu.</span><span class="t">Ils liront ton nom et ton mot, puis te feront entrer. Rien d’autre à faire.</span></div></div>`;
+  if (D !== 'b')
+    return settings(`${head('Demande envoyée à Acme', 'Un administrateur doit la valider. Tu peux fermer cette page : la demande attend ici.', '', back('team.acme.fr'))}${plain}
+    <div class="wrow k" style="margin-top:12px"><span class="ic"><span class="spin" aria-hidden="true"></span></span><b>En attente de validation</b><span class="s">Envoyée à 14:32 · expire le 18 déc. si personne ne répond</span><span class="acts"><button class="btn sm quiet">Annuler la demande</button></span></div>
+    <p class="note" style="margin-top:12px">${ic('info', 12)}<span>Une fois validée, Acme apparaît dans la barre des projets, avec ses projets à cloner.</span></p>`,
+    { teams: [], marks: false, teamMark: false, inbox: 0 });
+  return settings(`${head('Demande envoyée à Acme', 'Acme vérifie chaque arrivée : un administrateur te fera entrer quand il aura retrouvé tes six mots.', '', back('team.acme.fr'))}
     <div class="claim" style="margin-top:14px"><h3>Envoie ces six mots à un administrateur d’Acme</h3>
       <p>Par un canal où il te reconnaît : de vive voix, ou ta messagerie d’équipe. Il les retrouvera dans ta demande. Ils ne sont pas secrets.</p>
       ${words(REQ_WORDS, 'big')}
@@ -418,13 +445,13 @@ function attente() {
   { teams: [], marks: false, teamMark: false, inbox: 0 });
 }
 
-/* ── La demande dans « À toi » : A comparer, B choisir parmi trois ── */
+/* ── La demande dans « À toi » : prouvée par le code, en un clic ; avec l'option, choisir parmi trois ── */
 function demande() {
-  const a = `<div class="ask">Les six mots de sa demande</div>${words(REQ_WORDS)}
-    <p class="note">${ic('info', 12)}<span>Compare-les avec ceux que Malik t’a envoyés, par un canal où tu le reconnais. S’ils diffèrent, refuse.</span></p>
-    <div class="acts"><button class="btn">Refuser${ic('down', 11)}</button><span class="sp"></span><button class="btn primary">Les mots sont les mêmes : faire entrer</button></div>`;
+  const a = `<span class="ok-line">${ic('check', 12)}Liée au code d’équipe : vérifié sur ce poste. Le serveur ne peut ni l’écrire ni y glisser sa clé.</span>
+    <p class="note">${ic('info', 12)}<span>Le code peut avoir circulé : si tu ne reconnais pas Malik, refuse.</span></p>
+    <div class="acts"><button class="btn">Refuser${ic('down', 11)}</button><span class="sp"></span><button class="btn primary">Faire entrer Malik</button></div>`;
   const sets = [DECOYS[0], REQ_WORDS, DECOYS[1]];
-  const b = `<div class="ask">Quels sont les six mots que Malik t’a envoyés ?</div>
+  const b = `<span class="ok-line">${ic('check', 12)}Liée au code d’équipe : vérifié sur ce poste.</span><div class="ask">Acme vérifie chaque arrivée. Quels sont les six mots que Malik t’a envoyés ?</div>
     <div class="opts3" role="radiogroup" aria-label="Les six mots de Malik">
       ${sets.map((w, i) => `<div class="opt ${i === 1 ? 'on' : ''}" role="radio" aria-checked="${i === 1}"><span class="rd"></span><span class="ws">${w.map((x) => `<span>${x}</span>`).join('')}</span></div>`).join('')}
       <div class="opt none" role="radio" aria-checked="false"><span class="rd"></span><span class="ws">Aucune de ces suites</span></div></div>
@@ -460,7 +487,7 @@ function gerer() {
     <div class="ver" style="margin-top:10px">${ic('server', 14)}<span>escouade-team-server 2.4.0 · à jour</span><span class="sp"></span><span class="hide-narrow muted">Sauvegarde : hier, 03:12</span><button class="btn sm">${ic('download', 12)}Sauvegarder</button></div>`);
 }
 
-const ROUTES = { serveurs, ajouter, installer, prendre, execution, 'code-prise': codePrise, reconnu, erreur, creer, code, rejoindre, attente, demande, gerer };
+const ROUTES = { serveurs, ajouter, installer, prendre, execution, 'code-prise': codePrise, reconnu, erreur, creer, code, rejoindre, attente, demande, reglages, gerer };
 document.getElementById('root').innerHTML = (ROUTES[ROUTE] || serveurs)();
 </script>
 </body>
