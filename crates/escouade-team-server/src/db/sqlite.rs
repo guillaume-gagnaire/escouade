@@ -453,8 +453,10 @@ fn to_account_device(r: AccountDeviceRow) -> Result<AccountDevice> {
 
 /// Whether the base is one of protocol 1: its devices belong to a team (`devices.team_id`).
 fn old_base(c: &Connection) -> Result<bool> {
-    Ok(c.prepare("SELECT 1 FROM pragma_table_info('devices') WHERE name = 'team_id'")?
-        .exists([])?)
+    Ok(
+        c.prepare("SELECT 1 FROM pragma_table_info('devices') WHERE name = 'team_id'")?
+            .exists([])?,
+    )
 }
 
 /// A new account and its first device, in the transaction of `c`.
@@ -477,7 +479,12 @@ fn new_account(c: &Connection, public_key: &[u8; 32], now: i64) -> Result<Accoun
     )?;
     c.execute(
         "INSERT INTO devices (id, account_id, public_key, created_at) VALUES (?1, ?2, ?3, ?4)",
-        params![id.as_slice(), account.as_slice(), public_key.as_slice(), now],
+        params![
+            id.as_slice(),
+            account.as_slice(),
+            public_key.as_slice(),
+            now
+        ],
     )?;
     Ok(AccountDevice {
         id,
@@ -738,9 +745,13 @@ impl Store for Sqlite {
 
     async fn team_exists(&self, team: Id) -> Result<bool> {
         self.run(move |c| {
-            Ok(c.query_row("SELECT 1 FROM teams WHERE id = ?1", [team.as_slice()], |_| Ok(()))
-                .optional()?
-                .is_some())
+            Ok(c.query_row(
+                "SELECT 1 FROM teams WHERE id = ?1",
+                [team.as_slice()],
+                |_| Ok(()),
+            )
+            .optional()?
+            .is_some())
         })
         .await
     }

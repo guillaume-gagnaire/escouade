@@ -1,7 +1,7 @@
 #!/bin/sh
 # The team server's image, tried as a user runs it (ESC-586, crates/escouade-team-server/Dockerfile): on a new volume,
-# its root filesystem read-only and every capability dropped, `init` creates the base and prints the token that
-# creates a team, `serve` answers /healthz on the port published on 127.0.0.1 of the host, stops cleanly at
+# its root filesystem read-only and every capability dropped, `serve` makes the base at its first start (`init` is
+# gone, team protocol 2, ESC-859), answers /healthz on the port published on 127.0.0.1 of the host, stops cleanly at
 # `docker stop` (exit code 0) and starts again on the same volume, its base kept.
 #
 #   sh scripts/team-server-image-test.sh <image>
@@ -27,10 +27,6 @@ cleanup() {
 trap cleanup EXIT INT TERM
 
 hardened="--read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges"
-# shellcheck disable=SC2086 # the options are words
-token=$($docker run --rm $hardened -v "$volume:/data" "$image" init | awk 'NF == 1 && length($1) >= 20 { print $1; exit }')
-[ -n "$token" ] || fail "init printed no token"
-echo "init: a token of ${#token} characters"
 
 healthy() {
   for _ in $(seq 1 60); do
@@ -50,7 +46,6 @@ start
 user=$($docker exec "$name" id -un)
 [ "$user" = escouade-team ] || fail "runs as $user, not escouade-team"
 $docker exec "$name" test -s /data/team.db || fail "no base in /data"
-$docker logs "$name" 2>&1 | grep -qF "$token" && fail "the token is in the log"
 $docker stop -t 30 "$name" >/dev/null
 code=$($docker inspect -f '{{.State.ExitCode}}' "$name")
 [ "$code" = 0 ] || fail "exit code $code after docker stop"
@@ -58,4 +53,4 @@ $docker rm "$name" >/dev/null
 # Again on the same volume: the base is kept.
 start
 $docker exec "$name" test -s /data/team.db || fail "the base is gone after a restart"
-echo "the image of escouade-team-server: init, healthy on 127.0.0.1:$port, stopped cleanly, started again on its volume"
+echo "the image of escouade-team-server: its base made by serve, healthy on 127.0.0.1:$port, stopped cleanly, started again on its volume"

@@ -191,6 +191,19 @@ impl Server {
         Ok(token)
     }
 
+    /// **A bridge for the tests** of the crates that drive this server (the client `escouade-team` and the app), until
+    /// they speak protocol 2 (MT-3), which takes it away: a team made in the base, its founder an account whose key no
+    /// one holds, and a recovery token that enrols its first administrator. Neither a route nor a command gives it:
+    /// the token of `init`, which made a team at its first use, is gone (ESC-859).
+    #[doc(hidden)]
+    pub async fn new_team_token(&self) -> Result<String, Error> {
+        let now = util::now();
+        let founder = self.app.store.create_account(util::random(), now).await?;
+        let team: Id = util::random();
+        self.app.store.create_team(team, founder.id, now).await?;
+        self.new_recovery_token(team).await
+    }
+
     /// The exposed routes (protocol 2, `docs/TEAM-MULTI.md` §10.1).
     ///
     /// - **Outside a team**: the enrolment by a token, the two steps of the signed challenge, `/v2/me` and the live
@@ -239,7 +252,10 @@ impl Server {
                 "/v2/teams/{team}/devices/{device}/revoke",
                 post(api::revoke),
             )
-            .route("/v2/teams/{team}/devices/{device}/role", post(api::set_role))
+            .route(
+                "/v2/teams/{team}/devices/{device}/role",
+                post(api::set_role),
+            )
             // The device in the team's steps of the pairing relay.
             .route("/v2/teams/{team}/pair", post(api::pair_open))
             .route("/v2/teams/{team}/pair/{slot}", delete(api::pair_close))

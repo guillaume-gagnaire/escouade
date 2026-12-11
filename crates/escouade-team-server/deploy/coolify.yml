@@ -4,14 +4,13 @@
 #
 # 1. The domain: the team service › « Domains », https://<your name> (pointed at the Coolify machine, ports 80 and 443
 #    open). Coolify starts from SERVICE_FQDN_TEAM_8443 and routes it through its proxy (Traefik), which gets the
-#    certificate by Let's Encrypt and passes HTTPS and the WebSocket of /v1/live to the port 8443. Nothing else is
+#    certificate by Let's Encrypt and passes HTTPS and the WebSocket of /v2/live to the port 8443. Nothing else is
 #    published.
 # 2. ESCOUADE_TEAM_TAG, in the resource's environment variables: `latest` (the last stable version) by default, which
 #    does not exist before 2.3.0; `beta` (the last beta) or a version (`2.3.0-beta.3`) during the beta.
 # 3. Deploy; https://<your name>/healthz answers `ok`.
-# 4. In Coolify, the resource › Terminal (the team container): escouade-team-server init. It prints, once, the token
-#    that creates the team (one use, 24 hours).
-# 5. In Escouade, « Create a team »: the address https://<your name>, that token, a name.
+# 4. serve makes the base at its first start: there is no init any more (team protocol 2, ESC-859). The teams are made
+#    from Escouade, once it takes the server and makes teams (MT-2, MT-4): until then, no route makes a team.
 #
 # What survives a restart, a redeploy and a new image: the team-data volume (the base, the encrypted files, the audit
 # key). /tmp and the sessions are in memory: the apps reconnect. Deleting the resource with its volumes, or

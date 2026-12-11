@@ -156,7 +156,11 @@ impl Metrics {
         );
         if let Some(c) = counts {
             for (name, help, value) in [
-                ("escouade_team_accounts", "Accounts on this server.", c.accounts),
+                (
+                    "escouade_team_accounts",
+                    "Accounts on this server.",
+                    c.accounts,
+                ),
                 ("escouade_team_teams", "Teams on this server.", c.teams),
                 (
                     "escouade_team_devices",

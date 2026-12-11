@@ -2,7 +2,7 @@
 # crates/escouade-team/tests/protocol.rs : une ligne par route et méthode, type du client, trame du direct,
 # code de refus et en-tête, avec l'empreinte de ce qu'il porte. Jamais écrite à la main :
 # ESCOUADE_TEAM_PROTOCOL_SHAPE=bump (le numéro monté) ou ESCOUADE_TEAM_PROTOCOL_SHAPE="additive:<la note>".
-protocol 1
+protocol 2
 code bad_body -
 code bad_cbor -
 code bad_device -
@@ -57,53 +57,54 @@ code unknown_route -
 code void_refused -
 header escouade-protocol -
 header escouade-protocol-min -
-live Frame 7213e587a3d86ca3
-route DELETE /v1/files/{file} 9e8d9fe3db111b2d
-route DELETE /v1/pair/{slot} 9e8d9fe3db111b2d
-route DELETE /v1/projects/{project}/files/{file} 6e26ed634dec550e
-route DELETE /v1/projects/{project}/snapshot 26baf124abff1547
-route GET /v1/devices 35a2a7b89dab2e72
-route GET /v1/devices/enrollments/alerts cd98130513bb3382
-route GET /v1/dropped c1c13c0ac18173c2
-route GET /v1/files/usage a5a0277cd9498b26
-route GET /v1/files/{file} 31c23381f92bb77f
-route GET /v1/live b172c41e80a8999d
-route GET /v1/pair/{slot} 5547758461d201cc
-route GET /v1/pair/{slot}/try 31c23381f92bb77f
-route GET /v1/projects/{project}/access 1e0e87472e9cd0af
-route GET /v1/projects/{project}/claims bd8345c4c171c9f8
-route GET /v1/projects/{project}/files/{file} bd93b5765dd716cf
-route GET /v1/projects/{project}/snapshot ab3881096fdf8c61
-route GET /v1/projects/{project}/stream 71e837ee5fe0c29b
-route GET /v1/snapshots/unreadable 26bf66570c5d0345
-route GET /v1/team/leases/{name} 851eb0ec99355d76
-route GET /v1/team/stream b69b86e225fb1f26
-route POST /v1/auth/challenge 833846b37b88b8bc
-route POST /v1/auth/session 6560bba987e0966d
-route POST /v1/devices/enrollments 85850f1c219f8c0d
-route POST /v1/devices/{device}/revoke 9e8d9fe3db111b2d
-route POST /v1/devices/{device}/role be861585c8a60d06
-route POST /v1/enroll f606e3303d07fd1f
-route POST /v1/pair a135efefef2b742c
-route POST /v1/pair/{slot}/answer 2f09f72b9357fd8c
-route POST /v1/pair/{slot}/take 3231c2112bc23034
-route POST /v1/pair/{slot}/try 46a739178858456c
-route POST /v1/projects/{project}/claims/{ticket} 5062557dfcfd6587
-route POST /v1/projects/{project}/claims/{ticket}/hand c622b3af852b6ea0
-route POST /v1/projects/{project}/claims/{ticket}/release 75b6d24255387a18
-route POST /v1/projects/{project}/claims/{ticket}/renew 75b6d24255387a18
-route POST /v1/projects/{project}/claims/{ticket}/withdraw 75b6d24255387a18
-route POST /v1/projects/{project}/keys b83d285a7721b48c
-route POST /v1/projects/{project}/snapshot/unreadable b297415673337a70
-route POST /v1/projects/{project}/stream ba333b3967a3c32d
-route POST /v1/team/leases/{name} 851eb0ec99355d76
-route POST /v1/team/leases/{name}/release 2e8ab4242bed6b0e
-route POST /v1/team/leases/{name}/renew 2e8ab4242bed6b0e
-route POST /v1/team/stream 0fff2b0c5a28529d
-route PUT /v1/files/{file} 86d4274dcd5b0b31
-route PUT /v1/projects/{project}/access 6d3f4fda58640bf5
-route PUT /v1/projects/{project}/files/{file} 97f9430b8249ee89
-route PUT /v1/projects/{project}/snapshot b48fec55df35da07
+live Frame d2225aff741d97ee
+route DELETE /v2/teams/{team}/files/{file} 9028f6e1354fcf22
+route DELETE /v2/teams/{team}/pair/{slot} bbe02e23c04d19f8
+route DELETE /v2/teams/{team}/projects/{project}/files/{file} b4488e194904a33a
+route DELETE /v2/teams/{team}/projects/{project}/snapshot 18efc0b64d997422
+route GET /v2/live 1aee8471b0c9ee5b
+route GET /v2/me 5cdab2681f0d6162
+route GET /v2/pair/{slot} e261e185c51e6976
+route GET /v2/teams/{team}/devices 35a2a7b89dab2e72
+route GET /v2/teams/{team}/devices/enrollments/alerts cd98130513bb3382
+route GET /v2/teams/{team}/dropped c1c13c0ac18173c2
+route GET /v2/teams/{team}/files/usage a5a0277cd9498b26
+route GET /v2/teams/{team}/files/{file} 1f367aaea25e3e8c
+route GET /v2/teams/{team}/leases/{name} 4a744338495f425d
+route GET /v2/teams/{team}/pair/{slot}/try fcee15eba34a4e08
+route GET /v2/teams/{team}/projects/{project}/access b6235ee52eb6fc92
+route GET /v2/teams/{team}/projects/{project}/claims 684e62a067c5f631
+route GET /v2/teams/{team}/projects/{project}/files/{file} 66c2806474118625
+route GET /v2/teams/{team}/projects/{project}/snapshot 76b60eff0eb68977
+route GET /v2/teams/{team}/projects/{project}/stream a15a1e1c30556666
+route GET /v2/teams/{team}/snapshots/unreadable 26bf66570c5d0345
+route GET /v2/teams/{team}/stream b69b86e225fb1f26
+route POST /v2/auth/challenge 833846b37b88b8bc
+route POST /v2/auth/session 6560bba987e0966d
+route POST /v2/enroll d4b505be77c7cadf
+route POST /v2/pair/{slot}/take f17d6278a15b3f3d
+route POST /v2/pair/{slot}/try 5820027be589883f
+route POST /v2/teams/{team}/devices/enrollments 85850f1c219f8c0d
+route POST /v2/teams/{team}/devices/{device}/revoke 2cd862a3af5db30a
+route POST /v2/teams/{team}/devices/{device}/role 485191d001619c0f
+route POST /v2/teams/{team}/leases/{name} 4a744338495f425d
+route POST /v2/teams/{team}/leases/{name}/release 50fb34f6184ac60e
+route POST /v2/teams/{team}/leases/{name}/renew 50fb34f6184ac60e
+route POST /v2/teams/{team}/pair a135efefef2b742c
+route POST /v2/teams/{team}/pair/{slot}/answer a1afb0fda77c1f21
+route POST /v2/teams/{team}/projects/{project}/claims/{ticket} 496545b58fb1c8f6
+route POST /v2/teams/{team}/projects/{project}/claims/{ticket}/hand c564ed2632e42b9c
+route POST /v2/teams/{team}/projects/{project}/claims/{ticket}/release d3c69798a875bf09
+route POST /v2/teams/{team}/projects/{project}/claims/{ticket}/renew d3c69798a875bf09
+route POST /v2/teams/{team}/projects/{project}/claims/{ticket}/withdraw d3c69798a875bf09
+route POST /v2/teams/{team}/projects/{project}/keys 8b17fe732eeff61a
+route POST /v2/teams/{team}/projects/{project}/snapshot/unreadable b9e8d46cab07ebd8
+route POST /v2/teams/{team}/projects/{project}/stream afdb565d85c9f7f1
+route POST /v2/teams/{team}/stream 0fff2b0c5a28529d
+route PUT /v2/teams/{team}/files/{file} d07aa5f2b489471e
+route PUT /v2/teams/{team}/projects/{project}/access dfecfdfcf5545c59
+route PUT /v2/teams/{team}/projects/{project}/files/{file} ab908b9a5db78a67
+route PUT /v2/teams/{team}/projects/{project}/snapshot eae808223e09adec
 type AccessWire 03d6876604110018
 type AppendRequest 2865ce6e723e308d
 type Appended b9a7f799ac1692b1

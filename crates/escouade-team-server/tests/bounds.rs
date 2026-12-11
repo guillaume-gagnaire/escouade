@@ -458,7 +458,10 @@ async fn a_revoked_device_does_nothing_more(b: Backend) {
         (Method::POST, "/v2/teams/:t/stream".into()),
         (
             Method::GET,
-            format!("/v2/teams/:t/projects/{}/stream?since=0", hex::encode(project)),
+            format!(
+                "/v2/teams/:t/projects/{}/stream?since=0",
+                hex::encode(project)
+            ),
         ),
         (
             Method::POST,

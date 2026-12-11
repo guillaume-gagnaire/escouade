@@ -231,7 +231,10 @@ async fn serve_then_a_recovery_token() {
         log.push('\n');
     }
     // The log says the routes, never an id or a token.
-    assert!(log.contains("/v2/teams/{team}/projects/{project}/stream"), "{log}");
+    assert!(
+        log.contains("/v2/teams/{team}/projects/{project}/stream"),
+        "{log}"
+    );
     for id in [&device.team, &device.id, &project.to_vec()] {
         assert!(!log.contains(&hex::encode(id)), "an id in the log:\n{log}");
     }

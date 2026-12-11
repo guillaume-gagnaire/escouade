@@ -106,14 +106,22 @@ const ROUTES: &[(&str, &str, bool)] = &[
     ("POST", "/v2/pair/{s}/take", true),
     ("GET", "/v2/teams/{T}/stream?since=0", false),
     ("POST", "/v2/teams/{T}/stream", false),
-    ("GET", "/v2/teams/{T}/projects/{p}/stream?since=0&limit=3", false),
+    (
+        "GET",
+        "/v2/teams/{T}/projects/{p}/stream?since=0&limit=3",
+        false,
+    ),
     ("POST", "/v2/teams/{T}/projects/{p}/stream", false),
     ("GET", "/v2/teams/{T}/projects/{p}/access", false),
     ("PUT", "/v2/teams/{T}/projects/{p}/access", false),
     ("GET", "/v2/teams/{T}/projects/{p}/claims", false),
     ("POST", "/v2/teams/{T}/projects/{p}/claims/{t}", false),
     ("POST", "/v2/teams/{T}/projects/{p}/claims/{t}/renew", false),
-    ("POST", "/v2/teams/{T}/projects/{p}/claims/{t}/release", false),
+    (
+        "POST",
+        "/v2/teams/{T}/projects/{p}/claims/{t}/release",
+        false,
+    ),
     ("POST", "/v2/teams/{T}/projects/{p}/keys", false),
     ("GET", "/v2/teams/{T}/projects/{p}/snapshot", false),
     ("PUT", "/v2/teams/{T}/projects/{p}/snapshot", false),
@@ -402,8 +410,11 @@ fn one(b: &Bench, data: &[u8]) {
         );
         let admin_only = matches!(
             template,
-            "/v2/teams/{T}/devices/enrollments" | "/v2/teams/{T}/devices/enrollments/alerts" | "/v2/teams/{T}/devices/{d}/role"
-        ) || template == "/v2/teams/{T}/devices/{d}/revoke" && device != b.member.0
+            "/v2/teams/{T}/devices/enrollments"
+                | "/v2/teams/{T}/devices/enrollments/alerts"
+                | "/v2/teams/{T}/devices/{d}/role"
+        ) || template == "/v2/teams/{T}/devices/{d}/revoke"
+            && device != b.member.0
             || template == "/v2/teams/{T}/projects/{p}/access"
                 && method == "PUT"
                 && path.contains(&hex::encode(b.project))

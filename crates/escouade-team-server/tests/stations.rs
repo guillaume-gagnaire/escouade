@@ -37,7 +37,10 @@ async fn set_role(admin: &Device, device: &Device, role: Role) {
 }
 
 fn stream(project: &[u8; 16]) -> String {
-    format!("/v2/teams/:t/projects/{}/stream?since=0", hex::encode(project))
+    format!(
+        "/v2/teams/:t/projects/{}/stream?since=0",
+        hex::encode(project)
+    )
 }
 
 /// Alice (the administrator), Bob and Carol (members), and a machine of the team.

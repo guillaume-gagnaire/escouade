@@ -81,7 +81,10 @@ async fn a_token_made_by_the_administrator_enrols_once_and_its_reuse_is_told(b: 
     assert_eq!(alerts.alerts[0].token_hash, token_hash(token).to_vec());
     assert!(alerts.alerts[0].reused_at >= alerts.alerts[0].used_at);
     first.sign_in().await.unwrap();
-    let r: Answer<TokenAlerts> = first.client.get("/v2/teams/:t/devices/enrollments/alerts").await;
+    let r: Answer<TokenAlerts> = first
+        .client
+        .get("/v2/teams/:t/devices/enrollments/alerts")
+        .await;
     assert_eq!(r.refused().0, StatusCode::FORBIDDEN);
     // A member registers no token.
     assert_eq!(
@@ -269,7 +272,11 @@ async fn the_pairing_relay_takes_one_try(b: Backend) {
         post_status(&open, &try_path, &second).await,
         StatusCode::CONFLICT
     );
-    let tried: PairTry = alice.client.get(&format!("/v2/teams/:t/pair/{slot}/try")).await.ok();
+    let tried: PairTry = alice
+        .client
+        .get(&format!("/v2/teams/:t/pair/{slot}/try"))
+        .await
+        .ok();
     assert_eq!((tried.message, tried.confirm), (vec![2; 33], vec![3; 32]));
     // No answer yet; then the answer, taken once, with the token of the try only.
     let take = |token: &str| PairTake {
@@ -284,7 +291,12 @@ async fn the_pairing_relay_takes_one_try(b: Backend) {
         sealed: vec![7; 100],
     };
     assert_eq!(
-        post_status(&alice.client, &format!("/v2/teams/:t/pair/{slot}/answer"), &answer).await,
+        post_status(
+            &alice.client,
+            &format!("/v2/teams/:t/pair/{slot}/answer"),
+            &answer
+        )
+        .await,
         StatusCode::NO_CONTENT
     );
     assert_eq!(
@@ -314,7 +326,11 @@ async fn the_pairing_relay_takes_one_try(b: Backend) {
     assert_eq!(
         alice
             .client
-            .status(Method::DELETE, &format!("/v2/teams/:t/pair/{}", opened.slot), None)
+            .status(
+                Method::DELETE,
+                &format!("/v2/teams/:t/pair/{}", opened.slot),
+                None
+            )
             .await
             .0,
         StatusCode::NO_CONTENT

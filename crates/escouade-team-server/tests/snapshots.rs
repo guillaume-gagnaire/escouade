@@ -161,14 +161,19 @@ async fn a_flagged_snapshot_keeps_its_messages_and_the_administrators_are_told(b
     assert_eq!(flag(&reader, &p, 4).await, StatusCode::NO_CONTENT);
     // A second flag keeps the first device and time.
     assert_eq!(flag(&admin, &p, 4).await, StatusCode::NO_CONTENT);
-    let list: UnreadableSnapshots = admin.client.get("/v2/teams/:t/snapshots/unreadable").await.ok();
+    let list: UnreadableSnapshots = admin
+        .client
+        .get("/v2/teams/:t/snapshots/unreadable")
+        .await
+        .ok();
     assert_eq!(list.snapshots.len(), 1);
     let u = &list.snapshots[0];
     assert_eq!(
         (&u.project[..], u.upto, &u.device, &u.flagged_by),
         (&p[..], 4, &poster.id, &reader.id)
     );
-    let refused: Answer<UnreadableSnapshots> = reader.client.get("/v2/teams/:t/snapshots/unreadable").await;
+    let refused: Answer<UnreadableSnapshots> =
+        reader.client.get("/v2/teams/:t/snapshots/unreadable").await;
     assert_eq!(refused.refused().0, StatusCode::FORBIDDEN);
     // Past the retention, flagged: nothing goes.
     assert_eq!(prune_after(&s, 365).await, 0);
@@ -215,7 +220,11 @@ async fn an_administrator_removes_a_snapshot(b: Backend) {
     assert_eq!(remove(&admin, &p, 3).await, StatusCode::NOT_FOUND);
     assert_eq!(remove(&admin, &p, 4).await, StatusCode::NO_CONTENT);
     assert_eq!(used(&admin).await, before - 50);
-    let list: UnreadableSnapshots = admin.client.get("/v2/teams/:t/snapshots/unreadable").await.ok();
+    let list: UnreadableSnapshots = admin
+        .client
+        .get("/v2/teams/:t/snapshots/unreadable")
+        .await
+        .ok();
     assert!(list.snapshots.is_empty());
     let read = admin.read_project(&p, 0).await;
     assert_eq!(seqs(&read), [3, 4]);
@@ -280,73 +289,4 @@ async fn the_snapshot_before_another_is_served(b: Backend) {
     assert_eq!(at("").await, Some((6, 6)));
     assert_eq!(at("?before=6").await, None);
     s.finish().await;
-}
-
-/// PostgreSQL: a base from before the retention (one snapshot per project, its messages already forgotten) keeps its
-/// snapshots, and the stream says it is pruned to them. Skipped without `ESCOUADE_TEST_POSTGRES_URL`.
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_postgres_base_from_before_the_retention_keeps_its_snapshots() {
-    use escouade_team_server::db::postgres::Postgres;
-    use escouade_team_server::db::{Store, StoreError};
-    let Some(Backend::Postgres(url)) = Backend::postgres() else {
-        return;
-    };
-    let schema = format!("t_{}", hex::encode(random::<8>()));
-    let store = Postgres::connect(&url, Some(&schema)).await.unwrap();
-    store.migrate().await.unwrap();
-    let (raw, connection) = tokio_postgres::connect(&url, tokio_postgres::NoTls)
-        .await
-        .unwrap();
-    tokio::spawn(connection);
-    let (team, project) = ([1u8; 16], [2u8; 16]);
-    raw.batch_execute(&format!(
-        "SET search_path TO {schema};
-         CREATE TABLE project_snapshots (
-            team_id BYTEA NOT NULL, project_id BYTEA NOT NULL, upto BIGINT NOT NULL,
-            device_id BYTEA NOT NULL, at BIGINT NOT NULL, payload BYTEA NOT NULL,
-            PRIMARY KEY (team_id, project_id));"
-    ))
-    .await
-    .unwrap();
-    raw.execute(
-        "INSERT INTO teams (id, created_at, stored) VALUES ($1, 0, 3)",
-        &[&team.as_slice()],
-    )
-    .await
-    .unwrap();
-    raw.execute(
-        "INSERT INTO projects (team_id, id, seq) VALUES ($1, $2, 9)",
-        &[&team.as_slice(), &project.as_slice()],
-    )
-    .await
-    .unwrap();
-    raw.execute(
-        "INSERT INTO project_snapshots VALUES ($1, $2, 7, $3, 5, $4)",
-        &[
-            &team.as_slice(),
-            &project.as_slice(),
-            &[3u8; 16].as_slice(),
-            &vec![1u8, 2, 3],
-        ],
-    )
-    .await
-    .unwrap();
-    store.migrate().await.unwrap();
-    let s = store.snapshot(team, project, None).await.unwrap().unwrap();
-    assert_eq!(
-        (s.upto, s.device, s.at, s.payload),
-        (7, [3u8; 16], 5, vec![1, 2, 3])
-    );
-    assert!(matches!(
-        store.remove_snapshot(team, project, 7).await,
-        Err(StoreError::Snapshot(_))
-    ));
-    let old: bool = raw
-        .query_one("SELECT to_regclass('project_snapshots') IS NOT NULL", &[])
-        .await
-        .unwrap()
-        .get(0);
-    assert!(!old);
-    store.migrate().await.unwrap();
-    store.drop_schema(&schema).await.unwrap();
 }

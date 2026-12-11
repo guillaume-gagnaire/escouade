@@ -180,7 +180,10 @@ impl TestServer {
             .server
             .app()
             .store
-            .create_account(key.verifying_key().to_bytes(), escouade_team_server::util::now())
+            .create_account(
+                key.verifying_key().to_bytes(),
+                escouade_team_server::util::now(),
+            )
             .await
             .expect("an account");
         let mut device = Device {
@@ -534,7 +537,10 @@ impl Device {
     pub async fn enrollment_token(&self) -> String {
         let r: TokenResponse = self
             .client
-            .post("/v2/teams/:t/devices/enrollments", &EnrollmentRequest::default())
+            .post(
+                "/v2/teams/:t/devices/enrollments",
+                &EnrollmentRequest::default(),
+            )
             .await
             .ok();
         r.token

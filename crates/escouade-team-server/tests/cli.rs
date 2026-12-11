@@ -236,7 +236,13 @@ fn an_unknown_or_misplaced_option_is_a_usage_error() {
 fn serve_once(dir: &Path, data: &str) {
     let port = free_port();
     let mut child = Command::new(env!("CARGO_BIN_EXE_escouade-team-server"))
-        .args(["serve", "--data", data, "--listen", &format!("127.0.0.1:{port}")])
+        .args([
+            "serve",
+            "--data",
+            data,
+            "--listen",
+            &format!("127.0.0.1:{port}"),
+        ])
         .current_dir(dir)
         .env_remove("ESCOUADE_TEAM_DATA")
         .env_remove("ESCOUADE_TEAM_LISTEN")
@@ -250,7 +256,10 @@ fn serve_once(dir: &Path, data: &str) {
         if let Some(status) = child.try_wait().unwrap() {
             panic!("serve ended: {status}");
         }
-        assert!(start.elapsed() < Duration::from_secs(20), "serve never listened");
+        assert!(
+            start.elapsed() < Duration::from_secs(20),
+            "serve never listened"
+        );
         std::thread::sleep(Duration::from_millis(20));
     }
     let _ = child.kill();
@@ -282,7 +291,13 @@ fn a_base_of_protocol_1_is_refused_at_the_start() {
     let port = free_port();
     let out = run(
         dir.path(),
-        &["serve", "--data", "base", "--listen", &format!("127.0.0.1:{port}")],
+        &[
+            "serve",
+            "--data",
+            "base",
+            "--listen",
+            &format!("127.0.0.1:{port}"),
+        ],
     );
     assert_ne!(out.status.code(), Some(0));
     let said = text(&out.stderr);

@@ -3,7 +3,7 @@
 //! `tests/protocol-shape.txt`.
 //!
 //! **The shape** is read from the sources (`syn`), as `remoteapi_protocol_tests` reads the remote API's: each route of
-//! `/v1` and its methods, with its handler's signature; each type of the client's `wire.rs`; the frames of the live
+//! `/v2` and its methods, with its handler's signature; each type of the client's `wire.rs`; the frames of the live
 //! connection; the codes of the refusals; the headers of the handshake. A type is followed into the definitions of
 //! the types it carries (their `serde` attributes kept, their docs not), and only a type that goes on the wire: one
 //! that derives or implements `Serialize` or `Deserialize` (ESC-853: the names are matched alone, and a homonym never
@@ -790,7 +790,7 @@ fn shape() -> BTreeSet<String> {
     let server = |f: &str| &sources.files[&format!("crates/escouade-team-server/src/{f}")];
     let mut lines = BTreeSet::new();
 
-    // The routes of /v1, each method with its handler's signature.
+    // The routes of /v2 (protocol 2, ESC-859), each method with its handler's signature.
     let handlers: BTreeMap<&str, &syn::File> =
         [("api", server("api.rs")), ("live", server("live.rs"))]
             .into_iter()
@@ -801,7 +801,7 @@ fn shape() -> BTreeSet<String> {
         "the routes of router() are read: {routes:?}"
     );
     for (method, path, handler) in routes {
-        if !path.starts_with("/v1/") {
+        if !path.starts_with("/v2/") {
             continue;
         }
         let (module, name) = handler

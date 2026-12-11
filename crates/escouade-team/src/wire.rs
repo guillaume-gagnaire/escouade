@@ -16,8 +16,9 @@ use serde::{Deserialize, Serialize};
 /// The protocol of the team server this client speaks (ESC-856, `docs/TEAM-SERVER.md` §14): a client and a server go
 /// together as soon as their ranges meet, never by their versions of Escouade. The server says the same numbers
 /// (`escouade_team_server::PROTOCOL`, `MIN_CLIENT_PROTOCOL`), when it rises and when it does not; `tests/protocol.rs`
-/// checks they follow, and holds the shape of the protocol.
-pub const PROTOCOL: u32 = 1;
+/// checks they follow, and holds the shape of the protocol. Protocol 2 (ESC-859, MT-1) puts the team in each route
+/// and the device in an account: the server speaks it; this client's routes follow with MT-3.
+pub const PROTOCOL: u32 = 2;
 
 /// The oldest protocol of a team server this client still speaks.
 pub const MIN_SERVER_PROTOCOL: u32 = 1;

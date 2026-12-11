@@ -551,10 +551,7 @@ impl Audit {
     /// server (protocol 2): the event is the server's (`server`), not a team's.
     pub fn session_opened(&self, device: &Id, ip: Option<IpAddr>) {
         let at = self.ip(ip).map(|i| i.to_string()).unwrap_or_default();
-        if !self.once(
-            format!("session.opened {} {at}", hex::encode(device)),
-            DAY,
-        ) {
+        if !self.once(format!("session.opened {} {at}", hex::encode(device)), DAY) {
             return;
         }
         self.now(

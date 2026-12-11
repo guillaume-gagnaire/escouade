@@ -179,7 +179,10 @@ async fn an_administrator_adds_a_device_and_revokes_it(b: Backend) {
     // A member neither adds a device nor revokes another one.
     let r: Answer<TokenResponse> = bob
         .client
-        .post("/v2/teams/:t/devices/enrollments", &EnrollmentRequest::default())
+        .post(
+            "/v2/teams/:t/devices/enrollments",
+            &EnrollmentRequest::default(),
+        )
         .await;
     assert_eq!(r.refused().0, StatusCode::FORBIDDEN);
     assert_eq!(bob.revoke(&admin).await, StatusCode::FORBIDDEN);
@@ -197,10 +200,18 @@ async fn an_administrator_adds_a_device_and_revokes_it(b: Backend) {
     // The admin revokes Bob from the team: the team answers him 404 as to a stranger, his device stays his account's
     // (it signs in, for its other teams).
     assert_eq!(admin.revoke(&bob).await, StatusCode::NO_CONTENT);
-    let (status, _) = bob.client.get::<Devices>("/v2/teams/:t/devices").await.refused();
+    let (status, _) = bob
+        .client
+        .get::<Devices>("/v2/teams/:t/devices")
+        .await
+        .refused();
     assert_eq!(status, StatusCode::NOT_FOUND);
     bob.sign_in().await.unwrap();
-    let (status, _) = bob.client.get::<Devices>("/v2/teams/:t/devices").await.refused();
+    let (status, _) = bob
+        .client
+        .get::<Devices>("/v2/teams/:t/devices")
+        .await
+        .refused();
     assert_eq!(status, StatusCode::NOT_FOUND);
     let devices: Devices = admin.client.get("/v2/teams/:t/devices").await.ok();
     assert_eq!(of_bob(&devices), (Role::Member, true));
@@ -230,7 +241,11 @@ async fn the_signed_challenge_opens_a_short_session(b: Backend) {
     let mut device = Device::enroll(&s, &token).await.unwrap();
 
     // No session: every route but the open ones refuses.
-    for path in ["/v2/teams/:t/devices", "/v2/teams/:t/stream", "/v2/teams/:t/files/usage"] {
+    for path in [
+        "/v2/teams/:t/devices",
+        "/v2/teams/:t/stream",
+        "/v2/teams/:t/files/usage",
+    ] {
         assert_eq!(
             device.client.status(Method::GET, path, None).await.0,
             StatusCode::UNAUTHORIZED,
@@ -303,11 +318,19 @@ async fn the_signed_challenge_opens_a_short_session(b: Backend) {
     let devices: Devices = device.client.get("/v2/teams/:t/devices").await.ok();
     assert_eq!(devices.devices.len(), 2, "the founder and itself");
     tokio::time::sleep(Duration::from_millis(1300)).await;
-    let (status, p) = device.client.get::<Devices>("/v2/teams/:t/devices").await.refused();
+    let (status, p) = device
+        .client
+        .get::<Devices>("/v2/teams/:t/devices")
+        .await
+        .refused();
     assert_eq!(status, StatusCode::UNAUTHORIZED);
     assert_eq!(p.error, "unauthorized");
     device.sign_in().await.unwrap();
-    device.client.get::<Devices>("/v2/teams/:t/devices").await.ok();
+    device
+        .client
+        .get::<Devices>("/v2/teams/:t/devices")
+        .await
+        .ok();
 
     // An administrator revokes itself from the team: the team answers it 404 at once, its session open; its device is
     // still its account's. (Another administrator is named first: the last one is not revoked, SR2-13.)
@@ -367,7 +390,11 @@ async fn the_streams_are_numbered_and_read_again_from_n(b: Backend) {
     assert!(!rest.more);
     assert!(bob.read_team(5).await.entries.is_empty());
     // A smaller limit.
-    let one: Entries = bob.client.get("/v2/teams/:t/stream?since=0&limit=1").await.ok();
+    let one: Entries = bob
+        .client
+        .get("/v2/teams/:t/stream?since=0&limit=1")
+        .await
+        .ok();
     assert_eq!(one.entries.len(), 1);
 
     // Each project has its own numbering.
@@ -759,7 +786,10 @@ async fn the_versions_are_checked(b: Backend) {
     // Its own: through (then refused for want of a session).
     client.protocol = Some(escouade_team_server::PROTOCOL);
     assert_eq!(
-        client.status(Method::GET, "/v2/teams/:t/devices", None).await.0,
+        client
+            .status(Method::GET, "/v2/teams/:t/devices", None)
+            .await
+            .0,
         StatusCode::UNAUTHORIZED
     );
     s.finish().await;
@@ -815,7 +845,10 @@ async fn the_rates_are_limited(b: Backend) {
         ]
     );
     assert_eq!(
-        bob.client.status(Method::GET, "/v2/teams/:t/devices", None).await.0,
+        bob.client
+            .status(Method::GET, "/v2/teams/:t/devices", None)
+            .await
+            .0,
         StatusCode::OK
     );
     s.finish().await;
