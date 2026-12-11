@@ -323,11 +323,13 @@ function codePrise() {
     <div class="addr"><span class="field filled">team.acme.fr</span><button class="btn">Modifier</button></div>
     <div class="kind"><span class="ic">${ic('team', 18)}</span><b>Serveur d’équipe, sans propriétaire</b><span class="s">team.acme.fr · il n’a pas été installé avec la clé de ce poste</span><span class="r"><span class="pill ok">${ic('check', 11)}Reconnu</span></span></div>
     <div class="ways">
-      <div class="way pick"><h3>Le code de prise</h3><p>Le serveur l’écrit dans son journal à chaque démarrage, tant qu’il n’a pas de propriétaire. Dans Coolify : ta ressource › Logs.</p>
-        <div class="cells" role="group" aria-label="Code de prise, 10 caractères"><span>H</span><span>4</span><span>N</span><span>Q</span><span>7</span><i></i><span>X</span><span>2</span><span class="cur"></span><span></span><span></span></div>
+      <div class="way pick"><h3>Le code de prise</h3><p>Le serveur l’écrit dans son journal à chaque démarrage, tant qu’il n’a pas de propriétaire, avec l’empreinte de son certificat. Dans Coolify : ta ressource › Logs. Colle la ligne entière.</p>
+        <span class="field filled"><span class="mono ell">H4NQ-7X2K-PM · AB3D-EF5G-HJ6K-MN7P</span></span>
+        <span class="ok-line">${ic('check', 12)}L’empreinte est celle du certificat que présente team.acme.fr.</span>
         <div><button class="btn primary">Prendre le serveur</button></div></div>
-      <div class="way"><h3>Ou inscrire ce poste</h3><p>Ajoute cette variable à la ressource dans Coolify, puis redéploie. Ce n’est pas un secret : c’est la clé publique de ce poste.</p>
+      <div class="way"><h3>Ou inscrire ce poste</h3><p>Ajoute ces deux variables à la ressource dans Coolify, puis redéploie. La première est la clé publique de ce poste ; la seconde ne sert qu’à reconnaître son certificat, une fois.</p>
         <div class="envl"><span class="ell">ESCOUADE_OWNER=escouade-owner:ed25519:Q7d4…k2Zp</span><button class="btn sm">${ic('copy', 12)}Copier</button></div>
+        <div class="envl"><span class="ell">ESCOUADE_CLAIM_KEY=••••••••••••••••</span><button class="btn sm">${ic('copy', 12)}Copier</button></div>
         <p>Escouade le reconnaîtra au redéploiement.</p></div>
     </div>`);
 }

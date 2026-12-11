@@ -1,6 +1,6 @@
 # ESC-857 — un serveur d'équipe qui porte plusieurs équipes, sans console
 
-La conception est dans [`docs/TEAM-MULTI.md`](../../docs/TEAM-MULTI.md) : le modèle, la reconnaissance d'un serveur, la prise d'un serveur neuf sans terminal, le code d'équipe, l'isolement, les abus, le protocole d'équipe 2, le passage de team.gagnaire.dev, les choix M1 à M12 (tranchés le 2026-12-11) et le découpage MT-0 à MT-12 et EX-1 à EX-6.
+La conception est dans [`docs/TEAM-MULTI.md`](../../docs/TEAM-MULTI.md) : le modèle, la reconnaissance d'un serveur, la prise d'un serveur neuf sans terminal, le code d'équipe, l'isolement, les abus, le protocole d'équipe 2, le passage de team.gagnaire.dev, les choix M1 à M12 (tranchés le 2026-12-11) et le découpage MT-0 à MT-12 et EX-0 à EX-6, et le certificat propre au serveur (https obligatoire).
 
 Rien du produit ne change dans ce ticket : ce sont des maquettes statiques des parcours.
 
