@@ -6,6 +6,8 @@ Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. 
 
 ## [Non publié]
 
+## [2.3.0-beta.19] — 2026-12-11
+
 - Serveurs : « Ajouter un serveur » n’a plus qu’un champ, l’adresse du serveur. Escouade reconnaît seul s’il s’agit d’un serveur d’équipe ou d’exécution, sans rien envoyer de secret, et dit clairement ce qui ne va pas et quoi faire. On n’ajoute plus de serveur par SSH ; ceux déjà connus ainsi marchent comme avant.
 - Équipe : « Ramener en local » remet un projet partagé dans son dossier, tickets, spec, décisions, documents et mémoire compris, et son Kanban redevient local, sans rien changer au serveur d’équipe. À faire avant de passer à un serveur d’équipe neuf.
 - Serveurs : les deux sortes de serveurs passent en https d’office, par un certificat qui leur est propre quand rien ne tient TLS devant eux. Escouade ne s’y fie qu’après une preuve de son empreinte, suit seul un certificat renouvelé par le serveur, et refuse une adresse en http ailleurs que sur ce poste.

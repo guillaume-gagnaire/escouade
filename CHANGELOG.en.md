@@ -6,6 +6,8 @@ To write an entry: one or two short sentences, for a human reader. What they can
 
 ## [Unreleased]
 
+## [2.3.0-beta.19] — 2026-12-11
+
 - Servers: “Add a server” now has a single field, the server’s address. Escouade tells on its own whether it is a team server or an execution server, without sending anything secret, and says clearly what is wrong and what to do. Servers are no longer added over SSH; those already known that way work as before.
 - Team: “Bring back home” puts a shared project back in its folder, tickets, spec, decisions, documents and memory included, and makes its Kanban local again, without changing anything on the team server. Do it before moving to a new team server.
 - Servers: both kinds of servers now speak https by default, with a certificate of their own when nothing holds TLS in front of them. Escouade trusts it only after a proof of its fingerprint, follows on its own a certificate the server renewed, and refuses an http address other than this computer's.
