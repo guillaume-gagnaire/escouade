@@ -495,6 +495,42 @@ describe('Sidebar', () => {
     });
   });
 
+  describe('« Nommer chef d’escouade » (ESC-882)', () => {
+    const labels = () => menu.open!.items.map((i) => i.label);
+    const pick = (label: string) => menu.open!.items.find((i) => i.label === label)!.onClick!();
+
+    it('names the agent squad lead of a project without one, then takes the role back, by update_project', async () => {
+      resetApp({ projects: [project()], agents: [agent(), agent({ id: 'a2', name: 'tests-e2e', createdAt: 2 })] });
+      const backend = fakeBackend({ update_project: () => null });
+      render(Sidebar, { project: app.projects[0] });
+      await fireEvent.contextMenu(screen.getByRole('button', { name: /refacto-auth/ }));
+      expect(labels()).toContain('Nommer chef d’escouade');
+      expect(labels()).not.toContain('Retirer le rôle de chef d’escouade');
+      pick('Nommer chef d’escouade');
+      await vi.waitFor(() => expect(app.projects[0].chef).toBe('a1'));
+      expect(backend.called('update_project').at(-1)!.args.project).toMatchObject({ id: 'p1', chef: 'a1' });
+      // Another agent is offered to take its place.
+      await fireEvent.contextMenu(screen.getByRole('button', { name: /tests-e2e/ }));
+      expect(labels()).toContain('Nommer chef d’escouade');
+      await fireEvent.contextMenu(screen.getByRole('button', { name: /refacto-auth/ }));
+      expect(labels()).toContain('Retirer le rôle de chef d’escouade');
+      expect(labels()).not.toContain('Nommer chef d’escouade');
+      pick('Retirer le rôle de chef d’escouade');
+      await vi.waitFor(() => expect(app.projects[0].chef ?? null).toBeNull());
+      expect(backend.called('update_project').at(-1)!.args.project).toMatchObject({ id: 'p1', chef: null });
+    });
+
+    it('is not in the menu of an archived agent', async () => {
+      resetApp({ projects: [project()], agents: [agent(), agent({ id: 'a3', name: 'vieux', archived: true })] });
+      fakeBackend();
+      render(Sidebar, { project: app.projects[0] });
+      // The fold of « Archivés » is remembered from a test to the next: opened only if it is not.
+      if (!screen.queryByRole('button', { name: /vieux/ })) await userEvent.click(screen.getByText(/Archivés/));
+      await fireEvent.contextMenu(screen.getByRole('button', { name: /vieux/ }));
+      expect(labels().join()).not.toContain('chef d’escouade');
+    });
+  });
+
   describe('a deletion an agent asks for (ESC-511)', () => {
     const asked = { deleteAsk: { by: 'a1', at: 1, worktree: null } };
 
@@ -1986,6 +2022,7 @@ describe('Sidebar in English', () => {
       'New folder with this agent',
       'Move up',
       'Move down',
+      'Make squad lead',
       'Duplicate the conversation',
       'Archive',
       'Prepare launch',

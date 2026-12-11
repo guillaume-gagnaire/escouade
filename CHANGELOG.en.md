@@ -6,6 +6,7 @@ To write an entry: one or two short sentences, for a human reader. What they can
 
 ## [Unreleased]
 
+- Agents: right-click an agent to make it squad lead, or to remove that role, without going through the project’s settings.
 - Servers: a new execution server is now taken without a console. “Add a server” gives the line that names this computer in its configuration, or takes the code its log shows; the pairing code and the phone’s QR code carry its certificate’s fingerprint, checked before anything is sent.
 
 ## [2.3.0-beta.19] — 2026-12-11
