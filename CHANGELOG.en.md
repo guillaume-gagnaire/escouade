@@ -6,6 +6,8 @@ To write an entry: one or two short sentences, for a human reader. What they can
 
 ## [Unreleased]
 
+- Team: a new version of Escouade still works with an older team server as long as they share the protocol; otherwise the window says which one to update, and a feature the server doesn't have yet says it waits for its update instead of failing with an error.
+
 ## [2.3.0-beta.18] — 2026-12-11
 
 - Kanban: a ticket whose agent finished normally is no longer blocked with “Error:” followed by its own reply when Claude Code flags the turn an error with no cause. A real error still blocks, with its cause as the reason, such as actions auto mode could not check and that did not run.

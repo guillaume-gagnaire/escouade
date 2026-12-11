@@ -1286,6 +1286,38 @@ jobs:
   # its committed seeds, on its own runner beside the others (a few minutes, its build first). The long pass is
   # .github/workflows/fuzz.yml (weekly, or by hand). fuzz/ is a package of its own (its lock, its nightly): nothing of it
   # reaches src-tauri/Cargo.lock nor `cargo deny`.
+  # The client of the team server against the published escouade-team-server (ESC-856, docs/TEAM-SERVER.md §14.1): each
+  # version of tests/compat/team-servers.json (the oldest still allowed, the latest of each protocol, among those published
+  # with ESC-856's handshake), its Linux archive from the release checked by its .sha256 and its .sig, then
+  # crates/escouade-team/tests/compat.rs against its program. Until one is published the list is empty: the job says so
+  # and passes.
+  # A job of its own beside escouade-server's (ESC-855): they may come together later.
+  team-server-compat:
+    name: Team server (published)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Node checks the archives' signatures (scripts/minisign-verify.mjs, the updater's key).
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+
+      - name: Rust toolchain (pinned in src-tauri/rust-toolchain.toml)
+        working-directory: src-tauri
+        run: rustup toolchain install
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: src-tauri
+          key: team-server-compat
+
+      - name: The client against each published team server of the list
+        env:
+          COMPAT_DIR: ${{ runner.temp }}/team-servers
+        run: sh scripts/team-server-compat.sh
+
   fuzz:
     name: Linux (fuzzing, short pass)
     runs-on: ubuntu-latest

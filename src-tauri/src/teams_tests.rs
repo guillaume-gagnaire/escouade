@@ -6,7 +6,21 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use crate::integrations::secrets::{MemoryStore, SecretStore};
-use crate::teams::{address, is_loopback, parse_link, qr_svg, Teams, FORK, OLD_FORM};
+use crate::teams::{address, is_loopback, parse_link, qr_svg, say, Teams, FORK, OLD_FORM};
+use escouade_team::{ClientError, Error as TeamError};
+
+/// What the window says when the team server and this Escouade do not speak the same protocol, or the server has not a
+/// function yet (ESC-856): the side to update, never a raw error.
+#[test]
+fn the_window_says_which_side_to_update_and_a_function_not_served_yet() {
+    let said = |c: ClientError| say(&TeamError::Client(c));
+    assert!(said(ClientError::ClientTooOld).starts_with("Mets Escouade à jour"));
+    assert!(said(ClientError::ServerTooOld).contains("son administrateur doit le mettre à jour"));
+    assert_eq!(
+        said(ClientError::NotServed),
+        "Cette fonction demande un serveur d'équipe plus récent : son administrateur doit le mettre à jour"
+    );
+}
 
 #[test]
 fn an_address_is_https_but_on_this_machine() {

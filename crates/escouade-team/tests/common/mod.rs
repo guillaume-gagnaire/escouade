@@ -164,6 +164,9 @@ pub struct Lies {
     pub project_inject: Vec<(u64, Vec<u8>)>,
     /// Every request fails as when the network is cut, for this device alone (the relay cuts every device: OE-2).
     pub offline: bool,
+    /// The requests whose path starts with this go to a route no server has (`/v1/unserved…`): a route added since
+    /// the server (ESC-856).
+    pub unserved: Option<String>,
 }
 
 /// A transport around the real one: honest until the test sets its lies; it can hold the next commit until the
@@ -328,9 +331,15 @@ impl Liar {
 
 #[async_trait]
 impl Transport for Liar {
-    async fn call(&self, call: Call) -> Result<Reply, ClientError> {
+    async fn call(&self, mut call: Call) -> Result<Reply, ClientError> {
         if self.lies.lock().unwrap().offline {
             return Err(ClientError::Net("cut".into()));
+        }
+        let unserved = self.lies.lock().unwrap().unserved.clone();
+        if let Some(rest) =
+            unserved.and_then(|u| call.path.strip_prefix(u.as_str()).map(str::to_owned))
+        {
+            call.path = format!("/v1/unserved{rest}");
         }
         if call.path == "/v1/auth/session" {
             self.sign_ins.fetch_add(1, Ordering::SeqCst);
@@ -382,6 +391,10 @@ impl Transport for Liar {
     async fn live(&self, path: &str, token: &str) -> Result<Box<dyn LiveSocket>, ClientError> {
         self.inner.live(path, token).await
     }
+
+    fn protocol(&self) -> u32 {
+        self.inner.protocol()
+    }
 }
 
 /// A device of a test: its own folder and keychain, its transport (a liar, honest by default).
@@ -394,12 +407,21 @@ pub struct Place {
 
 impl Place {
     pub fn new(base: &str) -> Place {
+        Self::speaking(base, wire::Protocols::OURS)
+    }
+
+    /// A device that speaks `protocols` (ESC-856): a newer or an older client than this build.
+    pub fn speaking(base: &str, protocols: wire::Protocols) -> Place {
         let http = reqwest::Client::builder()
             .no_proxy()
             .timeout(Duration::from_secs(30))
             .build()
             .unwrap();
-        let transport = Arc::new(HttpTransport::new(base, http, None, None).unwrap());
+        let transport = Arc::new(
+            HttpTransport::new(base, http, None, None)
+                .unwrap()
+                .with_protocols(protocols),
+        );
         Place {
             folder: tempfile::tempdir().unwrap(),
             keychain: Arc::new(MemoryKeychain::default()),

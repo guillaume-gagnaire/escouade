@@ -125,7 +125,8 @@ Le conteneur tourne en lecture seule, sans capacité, sous son propre utilisateu
 - **Le déploiement échoue sur l’image** (`manifest unknown`, `not found`) : `ESCOUADE_TEAM_TAG` manque ou nomme une version qui n’existe pas. Mets `beta`, ou la version exacte (`2.3.0-beta.3`).
 - **Le navigateur dit que le certificat ne vaut pas, ou rien ne répond** : le domaine ne pointe pas encore vers la machine, les ports 80 et 443 sont fermés, ou « Domains » est en `http://`. Le journal du proxy de Coolify dit ce que répond Let’s Encrypt.
 - **« Ce jeton n’est pas (ou plus) valable » dans « Créer une équipe »** : le jeton a déjà servi, ou a plus de 24 heures. Relance `escouade-team-server init` pour un nouveau jeton.
-- **« Mets Escouade à jour » ou « le serveur d’équipe est en retard »** : l’app et le serveur ne parlent pas la même version du protocole (voir [Mettre à jour](#mettre-a-jour)).
+- **« Mets Escouade à jour » ou « le serveur d’équipe est trop ancien »** : l’app et le serveur n’ont plus de version du protocole en commun (voir [Mettre à jour](#mettre-a-jour)).
+- **« Cette fonction demande un serveur d’équipe plus récent »** : l’app est plus récente que le serveur et s’en sert, mais cette fonction n’existe pas encore sur lui. Mets le serveur à jour pour l’avoir ; le reste marche.
 
 ## Avec systemd
 
@@ -240,12 +241,13 @@ Pour le flux d’un projet : `--project <identifiant du projet>` au lieu de `--s
 
 Les sessions et les connexions en direct sont en mémoire : au redémarrage, les apps des membres se reconnectent et signent une nouvelle session d’elles-mêmes.
 
-**La poignée de main des versions.** Chaque requête dit la version du protocole (`Escouade-Protocol`, aujourd’hui `1`). Le serveur accepte sa version et la précédente :
+**La poignée de main des versions.** L’app et le serveur ne comparent pas leurs numéros de version, mais celui de leur protocole (`Escouade-Protocol`, aujourd’hui `1`) : tant qu’il ne change pas, une app et un serveur de versions différentes se parlent, dans un sens comme dans l’autre. Chacun dit aussi le plus ancien protocole qu’il parle encore (`Escouade-Protocol-Min`) :
 
-- une app plus ancienne est refusée, et dit « Mets Escouade à jour : le serveur d’équipe ne parle plus cette version » ;
-- une app plus récente que le serveur est refusée, et dit que le serveur d’équipe est en retard et que son administrateur doit le mettre à jour.
+- une app plus récente parle au serveur dans le protocole de celui-ci, tant qu’elle le parle encore ; une fonction que le serveur n’a pas encore se dit en attente de sa mise à jour ;
+- une app plus ancienne que ce que le serveur sert est refusée, et dit « Mets Escouade à jour » ;
+- une app qui ne parle plus le protocole du serveur dit que le serveur d’équipe est trop ancien et que son administrateur doit le mettre à jour.
 
-Mets donc à jour le serveur d’abord : il garde les apps d’une version en arrière.
+Le serveur n’a donc pas à suivre chaque version de l’app : mets-le à jour quand une fonction nouvelle le demande.
 
 ## Surveiller
 

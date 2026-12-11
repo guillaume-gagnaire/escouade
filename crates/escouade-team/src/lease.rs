@@ -46,7 +46,13 @@ pub enum LeaseState {
     },
     /// Given back: the keeper stopped.
     Stopped,
+    /// The team server has no leases (ESC-856): one of before OE-2, of the same protocol. Nothing runs in the name of
+    /// the team until its administrator updates it; the keeper asks again now and then.
+    NotServed,
 }
+
+/// How long the keeper waits before it asks again a server that has no leases: it may have been updated meanwhile.
+const NOT_SERVED_AGAIN: Duration = Duration::from_secs(60);
 
 /// A write in the name of the lease's holder refused, or not sent.
 #[derive(Debug, thiserror::Error)]
@@ -294,6 +300,10 @@ impl Inner {
         // Not held: who holds it, and until when; taken when it is free or run out.
         let seen = match self.client.lease(&self.name).await {
             Ok(a) => a,
+            Err(ClientError::NotServed) => {
+                self.set(LeaseState::NotServed, None);
+                return NOT_SERVED_AGAIN.max(self.every);
+            }
             Err(_) => {
                 self.set(LeaseState::Unknown, None);
                 return retry;
@@ -317,6 +327,10 @@ impl Inner {
             Err(ClientError::Lease { lease, .. }) => {
                 self.lost(&lease);
                 retry
+            }
+            Err(ClientError::NotServed) => {
+                self.set(LeaseState::NotServed, None);
+                NOT_SERVED_AGAIN.max(self.every)
             }
             Err(_) => {
                 self.set(LeaseState::Unknown, None);

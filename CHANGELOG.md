@@ -6,6 +6,8 @@ Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. 
 
 ## [Non publié]
 
+- Équipe : une nouvelle version d'Escouade marche encore avec un serveur d'équipe plus ancien tant que leur protocole est le même ; sinon, la fenêtre dit lequel mettre à jour, et une fonction que le serveur n'a pas encore se dit en attente de sa mise à jour au lieu d'une erreur.
+
 ## [2.3.0-beta.18] — 2026-12-11
 
 - Kanban : un ticket dont l'agent a fini normalement n'est plus bloqué avec « Erreur : » suivi de sa propre réponse quand Claude Code marque le tour en erreur sans cause. Une vraie erreur bloque toujours, avec sa cause pour motif, comme des actions que le mode Auto n'a pas pu vérifier et qui n'ont pas tourné.

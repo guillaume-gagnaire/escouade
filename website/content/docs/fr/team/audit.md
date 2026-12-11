@@ -322,7 +322,7 @@ Pour un SIEM qui normalise en OCSF (Open Cybersecurity Schema Framework), voici 
 | `killswitch.raised`, `killswitch.lifted` | Entity Management (3004) | Update |
 | `store.namespace.declared`, `store.plugin.published`, `store.plugin.revoked` | Entity Management (3004) | Create, Delete |
 | `stream.written`, `claim.*`, `handoff.*` | API Activity (6003) | Create, Update |
-| `rate.limited`, `client.too_old`, `request.too_large` | API Activity (6003) | Other, `status_id` Failure |
+| `rate.limited`, `client.too_old`, `server.too_old`, `request.too_large` | API Activity (6003) | Other, `status_id` Failure |
 | les faits des postes (`lock.refused`, `permission.answered`, `command.*`, `plugin.*`, `ticket.*`, `agent.mode.changed`, `directive.*`, `killswitch.applied`, `policy.applied`, `settings.sensitive.answered`) | API Activity (6003) | Other |
 | `team.created`, `team.fork`, `team.rollback`, `memory.*`, `budget.crossed`, `audit.dropped`, `audit.checkpoint` | aucune | à garder tels quels |
 

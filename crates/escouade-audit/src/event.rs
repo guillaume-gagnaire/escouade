@@ -420,6 +420,10 @@ detail!(RateLimited {
 });
 detail!(ClientTooOld { version: Version });
 detail!(
+    /// The oldest protocol of a team server the client speaks, newer than the server's (ESC-856).
+    ServerTooOld { version: Version }
+);
+detail!(
     /// A body refused for its size (413): the most bytes the route takes.
     TooLarge { max: u64 }
 );
@@ -668,6 +672,8 @@ events! {
     SessionRefused = "session.refused", 3, Nothing, SessionRefused;
     RateLimited = "rate.limited", 3, Nothing, RateLimited;
     ClientTooOld = "client.too_old", 1, Nothing, ClientTooOld;
+    /// A client the handshake refused because it no longer speaks the server's protocol (ESC-856): the server to update.
+    ServerTooOld = "server.too_old", 2, Nothing, ServerTooOld;
     /// A body the server refused for its size (AU-2, §3.1: « les tailles refusées »).
     RequestTooLarge = "request.too_large", 2, Nothing, TooLarge;
     ProjectAccessChanged = "project.access.changed", 3, ProjectTarget, AccessChanged;

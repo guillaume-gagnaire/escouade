@@ -1,0 +1,17 @@
+{
+  "$comment": "Les escouade-team-server publiés avant la poignée de main d'ESC-856 (protocole 1, règle stricte, sans l'en-tête du minimum), que le client sait encore parler. Hors de la CI : COMPAT_LIST=tests/compat/team-servers-before.json sh scripts/team-server-compat.sh (docs/TEAM-SERVER.md §14.1). À retirer quand MIN_SERVER_PROTOCOL dépasse 1.",
+  "repository": "guillaume-gagnaire/escouade",
+  "servers": [
+    {
+      "version": "2.3.0-beta.3",
+      "protocol": 1,
+      "without": ["leases"],
+      "why": "la plus ancienne publiée du protocole 1 ; sans les baux d'équipe (OE-2), le client y lit « non servi »"
+    },
+    {
+      "version": "2.3.0-beta.18",
+      "protocol": 1,
+      "why": "la dernière publiée avant la poignée de main d'ESC-856"
+    }
+  ]
+}
