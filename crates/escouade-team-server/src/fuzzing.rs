@@ -88,6 +88,7 @@ enum Who {
 const ROUTES: &[(&str, &str, bool)] = &[
     // (method, template, open without a session)
     ("GET", "/healthz", true),
+    ("GET", "/.well-known/escouade", true),
     ("GET", "/join/{f}", true),
     ("POST", "/v2/enroll", true),
     ("POST", "/v2/auth/challenge", true),

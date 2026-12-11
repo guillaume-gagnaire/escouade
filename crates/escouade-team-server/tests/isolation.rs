@@ -49,6 +49,8 @@ enum Line {
 /// Every route of the router, by its method and its path as `fn router` writes it.
 const TABLE: &[(&str, &str, Line)] = &[
     ("GET", "/healthz", Line::Open),
+    // What the server is, its protocols and its certificate (EX-0): nothing of a team.
+    ("GET", "/.well-known/escouade", Line::Open),
     ("GET", "/join/{id}", Line::Open),
     ("POST", "/v2/enroll", Line::Open),
     ("POST", "/v2/auth/challenge", Line::Open),
@@ -235,6 +237,7 @@ fn routes_of_the_router() -> Vec<(String, String)> {
 #[test]
 fn the_table_holds_every_route_of_the_router_and_no_other() {
     let routes = routes_of_the_router();
+    assert_eq!(escouade_cert::wellknown::PATH, "/.well-known/escouade");
     assert!(routes.len() > 40, "the router read: {routes:?}");
     for (method, path) in &routes {
         assert!(

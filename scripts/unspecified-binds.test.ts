@@ -23,6 +23,10 @@ const ALLOWED: Record<string, { count: number; why: string }> = {
     count: 1,
     why: "MagicDNS asked once a utun of Tailscale is found, the phone's network on (never in the tests: Tailscale is given)",
   },
+  'crates/escouade-cert/src/own.rs': {
+    count: 1,
+    why: "the outbound addresses for the names of a server's own certificate: UDP « connected » to a documentation address, no packet sent, the socket dropped at once",
+  },
   'crates/escouade-mobile/src/tunnel/engine.rs': {
     count: 2,
     why: "the phone's own side of the tunnel, toward the computer over the Internet (the loopback toward a core of test)",

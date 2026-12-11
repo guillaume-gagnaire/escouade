@@ -26,6 +26,10 @@
 # same network) reaches it and may try pairing codes and tokens. TLS is the proxy's: put one in front (Coolify's
 # Traefik, Caddy) or reach it through an SSH tunnel, never a port published on a public address.
 #
+# Elsewhere than the loopback, and without ESCOUADE_SERVER_BEHIND_PROXY=1 (the two examples set it: the tunnel or the
+# proxy holds TLS), the server serves https by its own certificate (EX-0), drawn at its first start in
+# /data/.escouade/tls (ECDSA P-256, 20 years, the names of ESCOUADE_TLS_NAMES); its fingerprint is in the log.
+#
 # The browser's client (BC-1) is off: ESCOUADE_SERVER_BROWSER=1 serves the interface on the same port, to a browser that
 # reaches it through the SSH tunnel (http://127.0.0.1:<port>) or a TLS proxy declared by ESCOUADE_SERVER_ALLOW_HOSTS
 # (https://<name>; http:// of a name is refused). It adds a page and the origin of that page, nothing else.

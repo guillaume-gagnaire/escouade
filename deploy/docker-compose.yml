@@ -25,6 +25,9 @@ services:
       # an SSH tunnel's (below) or a proxy's in front (Caddy, Traefik), never a port on a public address. Without it,
       # the API listens on 127.0.0.1 of the container alone, and nothing reaches it from outside.
       ESCOUADE_SERVER_LISTEN: 0.0.0.0
+      # On another address than the loopback, the server serves https by its own certificate (EX-0), unless something in
+      # front of it holds TLS: here the SSH tunnel (or a TLS proxy). Without this line, the tunnel would carry https.
+      ESCOUADE_SERVER_BEHIND_PROXY: 1
       # The private network (https://escouade.dev/docs/server/): the names on the loopback, for what ignores the proxies
       # (Maven, Gradle, a program that opens its sockets itself). The gate then also listens on an address 127.77.x.y of
       # each host of the projects' lists, on its port, and passes the bytes as they are to its connector (the certificate is

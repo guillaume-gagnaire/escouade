@@ -403,7 +403,7 @@ impl Walk<'_> {
             return Ok(());
         }
         if ft.is_file() {
-            if companion(path) || git_lock(path) {
+            if companion(path) || git_lock(path) || own_key(self.data, path) {
                 return Ok(());
             }
             let done = self.file(b, path, name);
@@ -446,6 +446,19 @@ impl Walk<'_> {
         }
         Ok(())
     }
+}
+
+/// The private key of the server's own certificate (EX-0, § 4.5), and its files under way: never in a backup. A server
+/// restored draws a new key, and its devices add it again (its certificate changed without a signature).
+fn own_key(data: &Path, path: &Path) -> bool {
+    path.parent() == Some(data.join(escouade_cert::own::DIR).as_path())
+        && path.file_name().is_some_and(|n| {
+            let n = n.to_string_lossy();
+            n != escouade_cert::own::CERT_FILE
+                && n != escouade_cert::own::ID_FILE
+                && n != escouade_cert::own::NAMES_FILE
+                && n != escouade_cert::own::ROTATIONS_FILE
+        })
 }
 
 /// The archive of `parts` written to `out` as a `tar.gz`; what it did. `left`: folders left out (the projects, when

@@ -209,21 +209,27 @@ pub fn config(net: &Net) -> Arc<rustls::ClientConfig> {
     built
 }
 
-fn build(net: &Net) -> Arc<rustls::ClientConfig> {
+/// The verifier of `net` (its roots, the proxy's inspection when the setting says so): what validates a public
+/// certificate. The pins of Escouade's servers (EX-0, `escouade-cert`) go around it.
+pub fn verifier(net: &Net) -> Arc<dyn ServerCertVerifier> {
     let p = provider();
     let checked = WebPkiServerVerifier::builder_with_provider(Arc::new(roots(net)), p.clone())
         .build()
         .expect("roots of Mozilla at least");
-    let verifier = Verifier {
+    Arc::new(Verifier {
         checked,
         unchecked_by: net.unchecked_by_proxy().then(|| net.clone()),
-        provider: p.clone(),
-    };
+        provider: p,
+    })
+}
+
+fn build(net: &Net) -> Arc<rustls::ClientConfig> {
+    let p = provider();
     let mut c = rustls::ClientConfig::builder_with_provider(p)
         .with_safe_default_protocol_versions()
         .expect("ring's protocol versions")
         .dangerous()
-        .with_custom_certificate_verifier(Arc::new(verifier))
+        .with_custom_certificate_verifier(verifier(net))
         .with_no_client_auth();
     c.alpn_protocols = vec![b"http/1.1".to_vec()];
     Arc::new(c)

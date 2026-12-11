@@ -63,6 +63,7 @@
 pub mod admin;
 pub mod autoupdate;
 pub mod backup;
+pub mod cert;
 pub mod logs;
 pub mod restore;
 pub mod secrets;
@@ -153,6 +154,11 @@ pub const CONNECTOR_LISTEN_VAR: &str = "ESCOUADE_SERVER_CONNECTOR_LISTEN";
 pub const CONNECTOR_CERT_VAR: &str = "ESCOUADE_SERVER_CONNECTOR_CERT";
 pub const CONNECTOR_KEY_VAR: &str = "ESCOUADE_SERVER_CONNECTOR_KEY";
 pub const CONNECTOR_URL_VAR: &str = "ESCOUADE_SERVER_CONNECTOR_URL";
+/// `--tls-cert`, `--tls-key` (EX-0): a certificate given, in place of its own.
+pub const TLS_CERT_VAR: &str = "ESCOUADE_SERVER_TLS_CERT";
+pub const TLS_KEY_VAR: &str = "ESCOUADE_SERVER_TLS_KEY";
+/// `--behind-proxy` (EX-0): `1`, `true`, `on` or `yes`.
+pub const BEHIND_PROXY_VAR: &str = "ESCOUADE_SERVER_BEHIND_PROXY";
 
 /// What the command line asks.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -275,6 +281,18 @@ pub struct Args {
     pub audit_flags: bool,
     /// `team overseer --engine … --model …` (OE-3).
     pub overseer: OverseerArgs,
+    /// How the API is served on another address than the loopback (EX-0): a certificate given, or behind a proxy.
+    pub tls: TlsArgs,
+}
+
+/// What the command line says of the API's TLS (EX-0, `docs/TEAM-MULTI.md` § 4.5). On the loopback, http; elsewhere,
+/// its own certificate, unless a certificate is given (`--tls-cert`, `--tls-key`) or it is behind a proxy
+/// (`--behind-proxy`, or `--allow-host`, `--trust-proxy`: the names and addresses of a TLS proxy in front of it).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct TlsArgs {
+    pub cert: Option<PathBuf>,
+    pub key: Option<PathBuf>,
+    pub behind_proxy: bool,
 }
 
 /// `--server-key`: `server-<16 hex>:ed25519:<base64>`, as `escouade-team-server audit-key` prints its two lines, or the
@@ -368,6 +386,11 @@ pub fn parse_with(
         server_keys: Default::default(),
         audit_flags: false,
         overseer: OverseerArgs::default(),
+        tls: TlsArgs {
+            cert: var(TLS_CERT_VAR).map(PathBuf::from),
+            key: var(TLS_KEY_VAR).map(PathBuf::from),
+            behind_proxy: var(BEHIND_PROXY_VAR).is_some_and(|v| on(&v)),
+        },
     };
     if let Some(v) = var(CONNECTOR_LISTEN_VAR) {
         out.connector.listen = Some(listen_of(&v)?);
@@ -459,6 +482,9 @@ pub fn parse_with(
             "--gate" => out.gate = true,
             "--gate-loopback" => out.gate_loopback = true,
             "--browser" => out.browser = true,
+            "--behind-proxy" => out.tls.behind_proxy = true,
+            "--tls-cert" => out.tls.cert = Some(PathBuf::from(value("--tls-cert")?)),
+            "--tls-key" => out.tls.key = Some(PathBuf::from(value("--tls-key")?)),
             "--connector-listen" => {
                 out.connector.listen = Some(listen_of(&value("--connector-listen")?)?)
             }
@@ -820,7 +846,9 @@ pub fn help() -> String {
          --data-dir DOSSIER  le dossier des données (sinon ~/.escouade)\n  \
          --port N            le port de l’API distante (sinon {port})\n  \
          --socket CHEMIN     écoute sur cette socket Unix à la place du port, dans un dossier 0700 qui n’est qu’à toi (pas sous Windows)\n  \
-         --listen ADRESSE    écoute sur une autre adresse que 127.0.0.1 (Docker, un tunnel, un proxy) : à ne jamais exposer sur Internet\n  \
+         --listen ADRESSE    écoute sur une autre adresse que 127.0.0.1 (Docker, un tunnel, un proxy) : à ne jamais exposer sur Internet ; en https, par le certificat propre du serveur tiré au premier démarrage dans le dossier des données (ECDSA P-256, 20 ans, pour les noms de ESCOUADE_TLS_NAMES ou ceux de la machine), sauf derrière un proxy ou avec un certificat donné\n  \
+         --tls-cert FICHIER, --tls-key FICHIER  un certificat donné, à la place du certificat propre\n  \
+         --behind-proxy      en http sur le réseau du déploiement, pour un proxy TLS seul (--allow-host et --trust-proxy le disent aussi)\n  \
          --allow-host NOM    accepte ce nom dans l’en-tête Host (celui d’un proxy TLS devant le serveur)\n  \
          --trust-proxy IP    lit X-Forwarded-For de ce proxy seul : chaque client y compte ses échecs à part\n  \
          --gate              la porte du réseau privé : le seul proxy des agents, sur 127.0.0.1\n  \
@@ -860,7 +888,9 @@ pub fn help() -> String {
          --data-dir FOLDER  the data folder (else ~/.escouade)\n  \
          --port N           the port of the remote API (else {port})\n  \
          --socket PATH      listens on this Unix socket in place of the port, in a folder 0700 that is yours alone (not under Windows)\n  \
-         --listen ADDRESS   listens on another address than 127.0.0.1 (Docker, a tunnel, a proxy): never to expose to the Internet\n  \
+         --listen ADDRESS   listens on another address than 127.0.0.1 (Docker, a tunnel, a proxy): never to expose to the Internet; in https, by the server's own certificate drawn at the first start in the data folder (ECDSA P-256, 20 years, for the names of ESCOUADE_TLS_NAMES or the machine's), unless behind a proxy or given a certificate\n  \
+         --tls-cert FILE, --tls-key FILE  a certificate given, in place of its own\n  \
+         --behind-proxy     in http on the deployment's network, for a TLS proxy alone (--allow-host and --trust-proxy say it too)\n  \
          --allow-host NAME  takes this name in the Host header (a TLS proxy's in front of the server)\n  \
          --trust-proxy IP   reads X-Forwarded-For from this proxy alone: each client behind it counts its failures apart\n  \
          --gate             the gate of the private network: the agents' one proxy, on 127.0.0.1\n  \
@@ -1807,6 +1837,7 @@ fn run(args: &Args, web: Web) -> Result<()> {
             url: args.connector.url.clone(),
             proxies: args.proxies.clone(),
         },
+        tls: args.tls.clone(),
     };
     let done = runtime.block_on(serve(
         data,
@@ -1879,6 +1910,8 @@ pub struct Endpoint {
     pub socket: Option<PathBuf>,
     /// The private network (RP-4): `--connector-listen` and its company (its `gate` is `--gate` too).
     pub private: crate::privateentry::Asked,
+    /// How the API is served elsewhere than the loopback (EX-0): a certificate given, or behind a proxy.
+    pub tls: TlsArgs,
 }
 
 impl Endpoint {
@@ -1917,7 +1950,17 @@ pub async fn serve(
     let root = data.root().to_path_buf();
     let listen = endpoint.listen;
     // Where the API listens, bound before the core starts: a socket or a port refused starts nothing.
-    let (listening, socket) = listening_of(&endpoint)?;
+    // https elsewhere than the loopback (EX-0): its own certificate, drawn at the first start, unless behind a proxy or
+    // given one.
+    let serving = cert::serving(
+        &endpoint.tls,
+        endpoint.listen,
+        endpoint.socket.is_some(),
+        !endpoint.hosts.is_empty() || !endpoint.proxies.is_empty(),
+        &root,
+        &escouade_cert::own::names_from_env(),
+    )?;
+    let (listening, socket) = listening_of(&endpoint, serving.tls.clone())?;
     // The process groups of agents a killed server left behind, stopped before any agent starts (as the app).
     crate::agentgroups::start(root.join("agent-groups.json"));
     let headless = Headless::start_locked(lock, data, host);
@@ -1933,7 +1976,21 @@ pub async fn serve(
             return Err(e);
         }
     };
-    api.allow_hosts(endpoint.hosts.clone());
+    // Its own certificate's names go in a `Host` too: the names a device reaches it by (EX-0).
+    let mut hosts = endpoint.hosts.clone();
+    if let Some(own) = &serving.own {
+        for name in escouade_cert::own::host_names(own.names()) {
+            if !hosts.contains(&name) {
+                hosts.push(name);
+            }
+        }
+    }
+    api.allow_hosts(hosts);
+    api.set_tls(crate::remoteapi::server::Served {
+        mode: serving.mode,
+        own: serving.own.clone(),
+        data: Some(root.clone()),
+    });
     api.trust_proxies(endpoint.proxies.clone());
     api.serve_page(endpoint.page.clone());
     // The phone's tunnel (ESC-567), when Réglages de l'espace › Téléphone turned it on: the same API, in the tunnel.
@@ -1991,8 +2048,9 @@ pub async fn serve(
             store.path().display()
         ),
         None => log::info!(
-            "escouade-server {} ready: remote API on ws://{shown}{}, data in {}, secrets in {}",
+            "escouade-server {} ready: remote API on {}://{shown}{}, data in {}, secrets in {}",
             env!("CARGO_PKG_VERSION"),
+            serving.scheme(),
             crate::remoteapi::proto::PATH,
             root.display(),
             store.path().display()
@@ -2090,7 +2148,10 @@ type SocketHeld = socket::Bound;
 type SocketHeld = NoSocket;
 
 /// Where the API of `endpoint` listens, bound now: its socket (`--socket`, held until the server stops) or its port.
-fn listening_of(endpoint: &Endpoint) -> Result<(Listen, Option<SocketHeld>)> {
+fn listening_of(
+    endpoint: &Endpoint,
+    tls: Option<Arc<rustls::ServerConfig>>,
+) -> Result<(Listen, Option<SocketHeld>)> {
     match &endpoint.socket {
         #[cfg(unix)]
         Some(path) => {
@@ -2102,7 +2163,19 @@ fn listening_of(endpoint: &Endpoint) -> Result<(Listen, Option<SocketHeld>)> {
             "--socket : pas de socket Unix sous Windows ; le serveur y écoute sur un port (--port)",
             "--socket: no Unix socket under Windows; the server listens on a port there (--port)"
         )),
-        None => Ok((listen_on(endpoint.listen, endpoint.port)?, None)),
+        None => {
+            let listen = listen_on(endpoint.listen, endpoint.port)?;
+            // In TLS (EX-0): its own certificate, or one given.
+            Ok(match (listen, tls) {
+                (Listen::Bound(socket), Some(config)) => (Listen::Tls(socket, config), None),
+                (Listen::Port(port), Some(config)) => {
+                    let socket = std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, port))
+                        .with_context(|| format!("127.0.0.1:{port}"))?;
+                    (Listen::Tls(socket, config), None)
+                }
+                (listen, _) => (listen, None),
+            })
+        }
     }
 }
 

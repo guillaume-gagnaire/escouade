@@ -29,6 +29,28 @@ says the whole of it.
 Everything is in the volume (`/data`): a restart, a redeploy and a new image keep it; `docker volume rm`, or deleting a
 Coolify resource with its volumes, erases it.
 
+## https: the server's own certificate (EX-0)
+
+Escouade reaches a server in https alone (http to `127.0.0.1` or `localhost` only). `escouade-server` chooses at its start:
+
+| Case | What it serves |
+|---|---|
+| a Unix socket, or `--listen` on the loopback (the default) | http, to this machine alone (the SSH tunnel's end) |
+| `--behind-proxy` (`ESCOUADE_SERVER_BEHIND_PROXY=1`), or a TLS proxy named by `--allow-host` / `--trust-proxy` | http for what holds TLS in front: the **proxy mode**. Both examples set it (the SSH tunnel or Coolify's proxy) |
+| `--tls-cert` and `--tls-key` (`ESCOUADE_SERVER_TLS_CERT`, `ESCOUADE_SERVER_TLS_KEY`, PEM) | that certificate; a server that held its own passes to it by a statement its own key signs, then erases that key |
+| else (`--listen 0.0.0.0` alone) | **its own certificate** |
+
+**Its own certificate** is drawn at the first start in the data folder's `tls/` (`/data/.escouade/tls` in the image):
+ECDSA P-256, self-signed by rcgen, 20 years, named `escouade-server <id>`, for the names of `ESCOUADE_TLS_NAMES`
+(names and addresses, comma or space separated) or else the machine's name, `localhost`, the loopback and its outbound
+addresses. Its **fingerprint** (SHA-256 of its public key, and a short form of 16 characters) is written in the log at
+each start. `tls/key.pem` **never leaves**: no command of the API gives it, and `escouade-server backup` leaves it out
+(a server restored draws a new one; its devices add it again). Escouade pins it on a proof of that fingerprint (the claim
+line of the log, the MAC of `ESCOUADE_CLAIM_KEY`, or the fingerprint pasted) and sends nothing secret before. A paired
+computer renews it (`rotateCertificate`): the new pair is signed by the old key, which is erased, and
+`/.well-known/escouade` publishes the chain, which Escouade follows without asking. A certificate changed without that
+signature is refused.
+
 ## Building the image here
 
 From the archive of `scripts/server-package.sh` (or a release's), in a folder of its own. The program carries the page of
