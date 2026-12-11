@@ -1,4 +1,4 @@
-//! What the operator sees: the binary's `init` and `serve`, TLS, the base in WAL, the metrics and the logs without
+//! What the operator sees: the binary's `serve` and `recovery-token`, TLS, the base in WAL, the metrics and the logs without
 //! any id.
 
 #[macro_use]
@@ -40,7 +40,7 @@ async fn the_metrics_say_no_id() {
         .client
         .status(
             Method::GET,
-            &format!("/v1/files/{}", hex::encode(random::<16>())),
+            &format!("/v2/teams/:t/files/{}", hex::encode(random::<16>())),
             None,
         )
         .await;
@@ -57,16 +57,19 @@ async fn the_metrics_say_no_id() {
         .unwrap();
 
     for needle in [
-        "/v1/projects/{project}/stream",
-        "/v1/files/{file}",
-        "/v1/devices/{device}/revoke",
+        "/v2/teams/{team}/projects/{project}/stream",
+        "/v2/teams/{team}/files/{file}",
+        "/v2/teams/{team}/devices/{device}/revoke",
     ] {
         assert!(text.contains(needle), "{needle} in\n{text}");
     }
     assert!(text.contains("escouade_team_epoch_conflicts_total 1"));
     assert!(text.contains("escouade_team_teams 1"));
+    assert!(text.contains("escouade_team_accounts 2"));
     assert!(text.contains("escouade_team_devices 2"));
-    assert!(text.contains("escouade_team_revoked_devices 1"));
+    assert!(text.contains("escouade_team_revoked_devices 0"));
+    assert!(text.contains("escouade_team_memberships 2"));
+    assert!(text.contains("escouade_team_revoked_memberships 1"));
     assert!(text.contains("escouade_team_files_written_total 1"));
     // No id of a team, a device, a project or a file, in hex or otherwise.
     for id in [
@@ -114,7 +117,7 @@ async fn tls_with_a_given_certificate() {
     // A device enrols and signs in over TLS.
     let mut client = Client::new(&format!("https://localhost:{port}"));
     client.http = http;
-    let token = s.team_token().await;
+    let token = s.recovery_token().await;
     let mut device = Device::enroll_on(client, &token).await.unwrap();
     device.sign_in().await.unwrap();
     assert_eq!(device.message(b"over TLS").await, 1);
@@ -151,24 +154,9 @@ fn free_port() -> u16 {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn init_then_serve() {
+async fn serve_then_a_recovery_token() {
     let dir = tempfile::tempdir().unwrap();
     let data = dir.path().join("data");
-    let out = bin().args(["init", "--data"]).arg(&data).output().unwrap();
-    assert!(
-        out.status.success(),
-        "{}",
-        String::from_utf8_lossy(&out.stderr)
-    );
-    let stdout = String::from_utf8(out.stdout).unwrap();
-    let token = stdout
-        .lines()
-        .map(str::trim)
-        .find(|l| l.len() == 43 && !l.contains(' '))
-        .expect("the token is printed")
-        .to_string();
-    assert!(data.join("team.db").exists());
-
     let port = free_port();
     let mut child = bin()
         .args(["serve", "--data"])
@@ -192,8 +180,38 @@ async fn init_then_serve() {
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
     assert!(up, "serve answers /healthz");
+    assert!(data.join("team.db").exists(), "serve made the base");
 
-    // The token of init creates the team.
+    // A team in the base (as Escouade will make it, MT-2), and the recovery token the binary prints for it.
+    let team: [u8; 16] = random();
+    {
+        use escouade_team_server::db::Store;
+        let base = Sqlite::open(&data.join("team.db")).unwrap();
+        let founder = base
+            .create_account(random(), escouade_team_server::util::now())
+            .await
+            .unwrap();
+        base.create_team(team, founder.id, escouade_team_server::util::now())
+            .await
+            .unwrap();
+    }
+    let out = bin()
+        .args(["recovery-token", "--team", &hex::encode(team), "--data"])
+        .arg(&data)
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let stdout = String::from_utf8(out.stdout).unwrap();
+    let token = stdout
+        .lines()
+        .map(str::trim)
+        .find(|l| l.len() == 43 && !l.contains(' '))
+        .expect("the token is printed")
+        .to_string();
     let mut device = Device::enroll_on(Client::new(&base), &token).await.unwrap();
     device.sign_in().await.unwrap();
     let project = random::<16>();
@@ -213,7 +231,7 @@ async fn init_then_serve() {
         log.push('\n');
     }
     // The log says the routes, never an id or a token.
-    assert!(log.contains("/v1/projects/{project}/stream"), "{log}");
+    assert!(log.contains("/v2/teams/{team}/projects/{project}/stream"), "{log}");
     for id in [&device.team, &device.id, &project.to_vec()] {
         assert!(!log.contains(&hex::encode(id)), "an id in the log:\n{log}");
     }

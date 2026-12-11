@@ -1,5 +1,7 @@
-//! The routes of the API, version 1. Every one but `/healthz`, the enrolment by a token and the two steps of the
-//! signed challenge asks for a session (`auth::Authed`).
+//! The routes of the API, protocol 2 (`docs/TEAM-MULTI.md` §10.1). Every one but `/healthz`, the enrolment by a token,
+//! the two steps of the signed challenge and the new device's steps of the pairing relay asks for a session: the
+//! device's alone (`auth::Signed`) outside a team, and its membership of the team besides (`auth::Authed`) under
+//! `/v2/teams/{team}/`, where a device outside the team is answered 404.
 
 use std::time::{Duration, Instant};
 
@@ -9,10 +11,10 @@ use axum::http::{header, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use serde::{Deserialize, Serialize};
 
-use crate::auth::{self, Authed};
+use crate::auth::{self, Authed, Signed};
 use crate::db::{
-    lease_name_ok, Claim, ClaimAsk, Entry, Fence, Kind, Lease, LeaseAsk, LeaseFence, NewEntry,
-    Page, Quotas, Role, Snapshot, StoreError, Stream,
+    lease_name_ok, Claim, ClaimAsk, Enrollee, Entry, Fence, Kind, Lease, LeaseAsk, LeaseFence,
+    NewEntry, Page, Quotas, Role, Snapshot, StoreError, Stream,
 };
 use crate::live::Event;
 use crate::metrics::Metrics;
@@ -32,12 +34,47 @@ pub mod wire {
         pub public_key: Vec<u8>,
     }
 
+    /// The device enrolled: its team, its id, its role there, and its account (protocol 2).
     #[derive(Debug, Serialize, Deserialize)]
     pub struct EnrollResponse {
         #[serde(with = "serde_bytes")]
         pub team: Vec<u8>,
         #[serde(with = "serde_bytes")]
         pub device: Vec<u8>,
+        pub role: Role,
+        #[serde(with = "serde_bytes")]
+        pub account: Vec<u8>,
+    }
+
+    /// `GET /v2/me`: the account of the device signed in, its devices, and its teams with its role in each (the
+    /// device's own memberships). The requests waiting come with MT-6.
+    #[derive(Debug, Serialize, Deserialize)]
+    pub struct Me {
+        #[serde(with = "serde_bytes")]
+        pub account: Vec<u8>,
+        #[serde(with = "serde_bytes")]
+        pub device: Vec<u8>,
+        pub devices: Vec<AccountDeviceInfo>,
+        pub teams: Vec<TeamInfo>,
+    }
+
+    /// A device of the account.
+    #[derive(Debug, Serialize, Deserialize)]
+    pub struct AccountDeviceInfo {
+        #[serde(with = "serde_bytes")]
+        pub id: Vec<u8>,
+        #[serde(with = "serde_bytes")]
+        pub public_key: Vec<u8>,
+        pub revoked: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pub seen: Option<i64>,
+    }
+
+    /// A team of the device signed in, and its role there on the server.
+    #[derive(Debug, Serialize, Deserialize)]
+    pub struct TeamInfo {
+        #[serde(with = "serde_bytes")]
+        pub team: Vec<u8>,
         pub role: Role,
     }
 
@@ -402,6 +439,45 @@ pub mod wire {
 
 use wire::*;
 
+/// The ids a route names in its path, by name: a route of a team has `{team}` beside them, which `auth::Authed`
+/// reads.
+#[derive(Deserialize)]
+pub struct InDevice {
+    device: String,
+}
+
+#[derive(Deserialize)]
+pub struct InSlot {
+    slot: String,
+}
+
+#[derive(Deserialize)]
+pub struct InProject {
+    project: String,
+}
+
+#[derive(Deserialize)]
+pub struct InTicket {
+    project: String,
+    ticket: String,
+}
+
+#[derive(Deserialize)]
+pub struct InLease {
+    name: String,
+}
+
+#[derive(Deserialize)]
+pub struct InProjectFile {
+    project: String,
+    file: String,
+}
+
+#[derive(Deserialize)]
+pub struct InFile {
+    file: String,
+}
+
 /// A day in seconds: the last passage of a device is kept to the day (TU-2).
 const DAY_SECS: i64 = 24 * 3600;
 
@@ -530,6 +606,8 @@ fn store_problem(e: StoreError) -> Problem {
             tracing::error!("base: {e}");
             Problem::internal()
         }
+        // Never on a route: the server does not start on such a base.
+        StoreError::OldBase => Problem::internal(),
     }
 }
 
@@ -573,9 +651,12 @@ pub async fn healthz(State(app): State<Shared>) -> Response {
     }
 }
 
+/// Enrols by a one-use token (an invitation, a recovery): a new device comes with its account; a device signed in
+/// (`Authorization` given) joins the token's team with its own account, its key the one it gives.
 pub async fn enroll(
     State(app): State<Shared>,
     ClientIp(ip): ClientIp,
+    signed: Option<Signed>,
     Cbor(req): Cbor<EnrollRequest>,
 ) -> Result<Cbor<EnrollResponse>, Problem> {
     let public_key: [u8; 32] = req
@@ -588,10 +669,20 @@ pub async fn enroll(
     if req.token.len() > 128 {
         return Err(store_problem(StoreError::BadToken));
     }
+    let who = match &signed {
+        None => Enrollee::New(public_key),
+        Some(s) if s.device.public_key == public_key => Enrollee::Signed(s.device.id),
+        Some(_) => {
+            return Err(Problem::bad_request(
+                "bad_key",
+                "a device signed in enrols with its own key",
+            ))
+        }
+    };
     let hash = token_hash(&req.token);
     let (device, kind) = app
         .store
-        .enroll(hash, public_key, now(), app.quotas())
+        .enroll(hash, who, now(), app.quotas())
         .await
         .map_err(|e| {
             match &e {
@@ -602,10 +693,55 @@ pub async fn enroll(
             store_problem(e)
         })?;
     app.audit.enrolled(&device, kind, ip);
+    let account = app
+        .store
+        .device(device.id)
+        .await
+        .map_err(store_problem)?
+        .ok_or_else(Problem::internal)?
+        .account;
+    // Its live connection, open already, listens to its new team at once.
+    app.hub.joined(&device.id, device.team);
     Ok(Cbor(EnrollResponse {
         team: device.team.to_vec(),
         device: device.id.to_vec(),
         role: device.role,
+        account: account.to_vec(),
+    }))
+}
+
+/// `GET /v2/me`: the account of the device signed in, its devices, and the device's teams with its role in each. Never
+/// a team of another device of the account: each device has its own memberships.
+pub async fn me(State(app): State<Shared>, signed: Signed) -> Result<Cbor<Me>, Problem> {
+    let devices = app
+        .store
+        .account_devices(signed.device.account)
+        .await
+        .map_err(store_problem)?;
+    let teams = app
+        .store
+        .memberships(signed.device.id)
+        .await
+        .map_err(store_problem)?;
+    Ok(Cbor(Me {
+        account: signed.device.account.to_vec(),
+        device: signed.device.id.to_vec(),
+        devices: devices
+            .into_iter()
+            .map(|d| AccountDeviceInfo {
+                id: d.id.to_vec(),
+                public_key: d.public_key.to_vec(),
+                revoked: d.revoked_at.is_some(),
+                seen: d.seen_at,
+            })
+            .collect(),
+        teams: teams
+            .into_iter()
+            .map(|m| TeamInfo {
+                team: m.team.to_vec(),
+                role: m.role,
+            })
+            .collect(),
     }))
 }
 
@@ -618,17 +754,18 @@ pub async fn challenge(
     let known = app.store.device(id).await.map_err(store_problem)?;
     let Some(device) = known.clone().filter(|d| d.revoked_at.is_none()) else {
         Metrics::inc(&app.metrics.auth_failures);
-        let (team, cause) = match known {
-            Some(d) => (Some(d.team), SessionRefusal::Revoked),
-            None => (None, SessionRefusal::Unknown),
+        let cause = match known {
+            Some(_) => SessionRefusal::Revoked,
+            None => SessionRefusal::Unknown,
         };
-        app.audit.session_refused(team, &id, cause, ip);
+        // A session is the device's for the whole server: its refusal is the server's event, not a team's.
+        app.audit.session_refused(None, &id, cause, ip);
         return Err(Problem::unauthorized());
     };
     let ttl = app.limits.challenge_ttl;
     let challenge = app
         .sessions
-        .challenge(id, device.team, Instant::now() + ttl)?;
+        .challenge(id, device.account, Instant::now() + ttl)?;
     Ok(Cbor(ChallengeResponse {
         challenge: challenge.to_vec(),
         expires_in: ttl.as_secs(),
@@ -649,8 +786,7 @@ pub async fn session(
             Some(d) if d.revoked_at.is_some() => SessionRefusal::Revoked,
             Some(_) => cause,
         };
-        app.audit
-            .session_refused(known.as_ref().map(|d| d.team), &id, cause, ip);
+        app.audit.session_refused(None, &id, cause, ip);
         Problem::unauthorized()
     };
     let challenge: [u8; 32] = req
@@ -681,7 +817,7 @@ pub async fn session(
             crate::db::kind_of(&format!("{e:?}"))
         );
     }
-    app.audit.session_opened(&device, ip);
+    app.audit.session_opened(&device.id, ip);
     Ok(Cbor(TokenResponse {
         token,
         expires_in: ttl.as_secs(),
@@ -773,7 +909,7 @@ pub async fn token_alerts(
 pub async fn set_role(
     State(app): State<Shared>,
     authed: Authed,
-    Path(device): Path<String>,
+    Path(InDevice { device }): Path<InDevice>,
     Cbor(req): Cbor<RoleRequest>,
 ) -> Result<StatusCode, Problem> {
     let device = path_id(&device)?;
@@ -781,7 +917,11 @@ pub async fn set_role(
         return Err(Problem::forbidden("only an administrator changes a role"));
     }
     // A machine of the team stays one (OE-1, as the roster's rules): it leaves, another is enrolled.
-    let current = app.store.device(device).await.map_err(store_problem)?;
+    let current = app
+        .store
+        .member(authed.device.team, device)
+        .await
+        .map_err(store_problem)?;
     if current
         .as_ref()
         .is_some_and(|d| d.team == authed.device.team && d.role == Role::Service)
@@ -830,11 +970,13 @@ pub async fn devices(State(app): State<Shared>, authed: Authed) -> Result<Cbor<D
     }))
 }
 
-/// An administrator revokes a device of the team, or a device itself. Its sessions and live connections end.
+/// An administrator takes a device out of the team, or a device itself. Its membership ends: the team's routes answer
+/// it 404 at once, and its live connection no longer hears the team. The device stays, with its session, for the other
+/// teams of its account (`docs/TEAM-MULTI.md` §8.2, « révocation »).
 pub async fn revoke(
     State(app): State<Shared>,
     authed: Authed,
-    Path(device): Path<String>,
+    Path(InDevice { device }): Path<InDevice>,
 ) -> Result<StatusCode, Problem> {
     let device = path_id(&device)?;
     if device != authed.device.id && !authed.is_admin() {
@@ -851,7 +993,6 @@ pub async fn revoke(
     {
         return Err(Problem::not_found());
     }
-    app.sessions.close_device(&device);
     app.hub.publish(&team, Event::Revoked(device));
     app.audit.revoked(authed.by(), &device);
     Ok(StatusCode::NO_CONTENT)
@@ -909,7 +1050,7 @@ pub async fn pair_open(
 
 pub async fn pair_message(
     State(app): State<Shared>,
-    Path(slot): Path<String>,
+    Path(InSlot { slot }): Path<InSlot>,
 ) -> Result<Cbor<PairMessage>, Problem> {
     let message = app.pairs.message(&slot).map_err(pair_problem)?;
     Ok(Cbor(PairMessage { message }))
@@ -917,7 +1058,7 @@ pub async fn pair_message(
 
 pub async fn pair_try(
     State(app): State<Shared>,
-    Path(slot): Path<String>,
+    Path(InSlot { slot }): Path<InSlot>,
     Cbor(req): Cbor<PairTry>,
 ) -> Result<Cbor<PairTried>, Problem> {
     bounded(&req.message, crate::pair::MAX_MESSAGE)?;
@@ -932,7 +1073,7 @@ pub async fn pair_try(
 pub async fn pair_tried(
     State(app): State<Shared>,
     authed: Authed,
-    Path(slot): Path<String>,
+    Path(InSlot { slot }): Path<InSlot>,
 ) -> Result<Response, Problem> {
     match app
         .pairs
@@ -947,7 +1088,7 @@ pub async fn pair_tried(
 pub async fn pair_answer(
     State(app): State<Shared>,
     authed: Authed,
-    Path(slot): Path<String>,
+    Path(InSlot { slot }): Path<InSlot>,
     Cbor(req): Cbor<PairAnswer>,
 ) -> Result<StatusCode, Problem> {
     bounded(&req.sealed, crate::pair::MAX_ANSWER)?;
@@ -960,7 +1101,7 @@ pub async fn pair_answer(
 /// The new device takes the answer with the token of its try (SR2-05).
 pub async fn pair_take(
     State(app): State<Shared>,
-    Path(slot): Path<String>,
+    Path(InSlot { slot }): Path<InSlot>,
     Cbor(req): Cbor<PairTake>,
 ) -> Result<Response, Problem> {
     if req.token.len() > 2 * crate::pair::TOKEN_BYTES {
@@ -979,7 +1120,7 @@ pub async fn pair_take(
 pub async fn pair_close(
     State(app): State<Shared>,
     authed: Authed,
-    Path(slot): Path<String>,
+    Path(InSlot { slot }): Path<InSlot>,
 ) -> Result<StatusCode, Problem> {
     app.pairs
         .close(&slot, &authed.device.id)
@@ -1084,7 +1225,12 @@ pub const TEAM_STREAMS: [Id; 10] = [
 /// of the audit of the stations are the emitters' alone, so the server, which knows the roles, refuses them to a member
 /// (AU-3). The member cannot open them anyway: they are sealed to a key it does not hold.
 pub fn reads(authed: &Authed, project: &Id) -> bool {
-    *project != AUDIT_FACTS_STREAM || authed.is_admin() || authed.is_service()
+    reads_as(authed.device.role, project)
+}
+
+/// [`reads`], by the device's role in the team.
+pub fn reads_as(role: Role, project: &Id) -> bool {
+    *project != AUDIT_FACTS_STREAM || role == Role::Admin || role == Role::Service
 }
 
 fn may_read(app: &Shared, authed: &Authed, project: &Id) -> Result<(), Problem> {
@@ -1227,7 +1373,7 @@ pub async fn append_team(
 pub async fn append_project(
     State(app): State<Shared>,
     authed: Authed,
-    Path(project): Path<String>,
+    Path(InProject { project }): Path<InProject>,
     Cbor(req): Cbor<AppendRequest>,
 ) -> Result<Cbor<Appended>, Problem> {
     let project = path_id(&project)?;
@@ -1278,7 +1424,7 @@ pub async fn append_project(
 pub async fn get_access(
     State(app): State<Shared>,
     authed: Authed,
-    Path(project): Path<String>,
+    Path(InProject { project }): Path<InProject>,
 ) -> Result<Cbor<AccessWire>, Problem> {
     let project = path_id(&project)?;
     may(&app, &authed, &project).await?;
@@ -1306,7 +1452,7 @@ pub async fn get_access(
 pub async fn put_access(
     State(app): State<Shared>,
     authed: Authed,
-    Path(project): Path<String>,
+    Path(InProject { project }): Path<InProject>,
     Cbor(req): Cbor<AccessWire>,
 ) -> Result<StatusCode, Problem> {
     let project = path_id(&project)?;
@@ -1418,7 +1564,7 @@ async fn claim_ask(
 pub async fn take_claim(
     State(app): State<Shared>,
     authed: Authed,
-    Path((project, ticket)): Path<(String, String)>,
+    Path(InTicket { project, ticket }): Path<InTicket>,
     Cbor(req): Cbor<ClaimRequest>,
 ) -> Result<Cbor<ClaimAnswer>, Problem> {
     claim_ask(
@@ -1437,7 +1583,7 @@ pub async fn take_claim(
 pub async fn renew_claim(
     State(app): State<Shared>,
     authed: Authed,
-    Path((project, ticket)): Path<(String, String)>,
+    Path(InTicket { project, ticket }): Path<InTicket>,
     Cbor(req): Cbor<TokenRequest>,
 ) -> Result<Cbor<ClaimAnswer>, Problem> {
     claim_ask(
@@ -1454,7 +1600,7 @@ pub async fn renew_claim(
 pub async fn release_claim(
     State(app): State<Shared>,
     authed: Authed,
-    Path((project, ticket)): Path<(String, String)>,
+    Path(InTicket { project, ticket }): Path<InTicket>,
     Cbor(req): Cbor<TokenRequest>,
 ) -> Result<Cbor<ClaimAnswer>, Problem> {
     claim_ask(
@@ -1472,7 +1618,7 @@ pub async fn release_claim(
 pub async fn hand_claim(
     State(app): State<Shared>,
     authed: Authed,
-    Path((project, ticket)): Path<(String, String)>,
+    Path(InTicket { project, ticket }): Path<InTicket>,
     Cbor(req): Cbor<HandRequest>,
 ) -> Result<Cbor<ClaimAnswer>, Problem> {
     let to: Id = req
@@ -1497,7 +1643,7 @@ pub async fn hand_claim(
 pub async fn withdraw_claim(
     State(app): State<Shared>,
     authed: Authed,
-    Path((project, ticket)): Path<(String, String)>,
+    Path(InTicket { project, ticket }): Path<InTicket>,
     Cbor(req): Cbor<TokenRequest>,
 ) -> Result<Cbor<ClaimAnswer>, Problem> {
     claim_ask(
@@ -1514,7 +1660,7 @@ pub async fn withdraw_claim(
 pub async fn list_claims(
     State(app): State<Shared>,
     authed: Authed,
-    Path(project): Path<String>,
+    Path(InProject { project }): Path<InProject>,
 ) -> Result<Cbor<Claims>, Problem> {
     let project = path_id(&project)?;
     may(&app, &authed, &project).await?;
@@ -1588,7 +1734,7 @@ async fn lease_ask(
 pub async fn take_lease(
     State(app): State<Shared>,
     authed: Authed,
-    Path(name): Path<String>,
+    Path(InLease { name }): Path<InLease>,
 ) -> Result<Cbor<LeaseAnswer>, Problem> {
     lease_ask(&app, &authed, &name, LeaseAsk::Take).await
 }
@@ -1597,7 +1743,7 @@ pub async fn take_lease(
 pub async fn renew_lease(
     State(app): State<Shared>,
     authed: Authed,
-    Path(name): Path<String>,
+    Path(InLease { name }): Path<InLease>,
     Cbor(req): Cbor<TokenRequest>,
 ) -> Result<Cbor<LeaseAnswer>, Problem> {
     lease_ask(&app, &authed, &name, LeaseAsk::Renew { token: req.token }).await
@@ -1607,7 +1753,7 @@ pub async fn renew_lease(
 pub async fn release_lease(
     State(app): State<Shared>,
     authed: Authed,
-    Path(name): Path<String>,
+    Path(InLease { name }): Path<InLease>,
     Cbor(req): Cbor<TokenRequest>,
 ) -> Result<Cbor<LeaseAnswer>, Problem> {
     lease_ask(&app, &authed, &name, LeaseAsk::Release { token: req.token }).await
@@ -1617,7 +1763,7 @@ pub async fn release_lease(
 pub async fn read_lease(
     State(app): State<Shared>,
     authed: Authed,
-    Path(name): Path<String>,
+    Path(InLease { name }): Path<InLease>,
 ) -> Result<Cbor<LeaseAnswer>, Problem> {
     lease_name(&authed, &name)?;
     let lease = app
@@ -1637,7 +1783,7 @@ pub async fn read_lease(
 pub async fn next_key(
     State(app): State<Shared>,
     authed: Authed,
-    Path(project): Path<String>,
+    Path(InProject { project }): Path<InProject>,
 ) -> Result<Cbor<KeyNumber>, Problem> {
     let project = path_id(&project)?;
     may(&app, &authed, &project).await?;
@@ -1678,7 +1824,7 @@ pub async fn read_team(
 pub async fn read_project(
     State(app): State<Shared>,
     authed: Authed,
-    Path(project): Path<String>,
+    Path(InProject { project }): Path<InProject>,
     Query(q): Query<Since>,
 ) -> Result<Cbor<Entries>, Problem> {
     let project = path_id(&project)?;
@@ -1714,7 +1860,7 @@ pub async fn read_project(
 pub async fn put_snapshot(
     State(app): State<Shared>,
     authed: Authed,
-    Path(project): Path<String>,
+    Path(InProject { project }): Path<InProject>,
     Cbor(req): Cbor<SnapshotPut>,
 ) -> Result<Cbor<SnapshotKept>, Problem> {
     let project = path_id(&project)?;
@@ -1763,7 +1909,7 @@ pub struct Upto {
 pub async fn get_snapshot(
     State(app): State<Shared>,
     authed: Authed,
-    Path(project): Path<String>,
+    Path(InProject { project }): Path<InProject>,
     Query(q): Query<Before>,
 ) -> Result<Cbor<SnapshotInfo>, Problem> {
     let project = path_id(&project)?;
@@ -1788,7 +1934,7 @@ pub async fn get_snapshot(
 pub async fn flag_snapshot(
     State(app): State<Shared>,
     authed: Authed,
-    Path(project): Path<String>,
+    Path(InProject { project }): Path<InProject>,
     Cbor(req): Cbor<SnapshotFlag>,
 ) -> Result<StatusCode, Problem> {
     let project = path_id(&project)?;
@@ -1817,7 +1963,7 @@ pub async fn flag_snapshot(
 pub async fn remove_snapshot(
     State(app): State<Shared>,
     authed: Authed,
-    Path(project): Path<String>,
+    Path(InProject { project }): Path<InProject>,
     Query(q): Query<Upto>,
 ) -> Result<StatusCode, Problem> {
     let project = path_id(&project)?;
@@ -2068,7 +2214,7 @@ async fn delete_file_in(
 pub async fn put_project_file(
     State(app): State<Shared>,
     authed: Authed,
-    Path((project, file)): Path<(String, String)>,
+    Path(InProjectFile { project, file }): Path<InProjectFile>,
     req: Request,
 ) -> Result<StatusCode, Problem> {
     let (project, file) = (path_id(&project)?, path_id(&file)?);
@@ -2078,7 +2224,7 @@ pub async fn put_project_file(
 pub async fn get_project_file(
     State(app): State<Shared>,
     authed: Authed,
-    Path((project, file)): Path<(String, String)>,
+    Path(InProjectFile { project, file }): Path<InProjectFile>,
 ) -> Result<Response, Problem> {
     let (project, file) = (path_id(&project)?, path_id(&file)?);
     get_file_in(app, authed, Some(project), file).await
@@ -2087,7 +2233,7 @@ pub async fn get_project_file(
 pub async fn delete_project_file(
     State(app): State<Shared>,
     authed: Authed,
-    Path((project, file)): Path<(String, String)>,
+    Path(InProjectFile { project, file }): Path<InProjectFile>,
 ) -> Result<StatusCode, Problem> {
     let (project, file) = (path_id(&project)?, path_id(&file)?);
     delete_file_in(app, authed, Some(project), file).await
@@ -2097,7 +2243,7 @@ pub async fn delete_project_file(
 pub async fn put_file(
     State(app): State<Shared>,
     authed: Authed,
-    Path(file): Path<String>,
+    Path(InFile { file }): Path<InFile>,
     req: Request,
 ) -> Result<StatusCode, Problem> {
     let file = path_id(&file)?;
@@ -2107,7 +2253,7 @@ pub async fn put_file(
 pub async fn get_file(
     State(app): State<Shared>,
     authed: Authed,
-    Path(file): Path<String>,
+    Path(InFile { file }): Path<InFile>,
 ) -> Result<Response, Problem> {
     let file = path_id(&file)?;
     get_file_in(app, authed, None, file).await
@@ -2116,7 +2262,7 @@ pub async fn get_file(
 pub async fn delete_file(
     State(app): State<Shared>,
     authed: Authed,
-    Path(file): Path<String>,
+    Path(InFile { file }): Path<InFile>,
 ) -> Result<StatusCode, Problem> {
     let file = path_id(&file)?;
     delete_file_in(app, authed, None, file).await

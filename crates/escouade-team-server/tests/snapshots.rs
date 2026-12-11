@@ -22,7 +22,7 @@ both!(
 );
 
 fn path(p: &[u8; 16]) -> String {
-    format!("/v1/projects/{}/snapshot", hex::encode(p))
+    format!("/v2/teams/:t/projects/{}/snapshot", hex::encode(p))
 }
 
 async fn put(d: &Device, p: &[u8; 16], upto: u64, payload: Vec<u8>) -> Answer<SnapshotKept> {
@@ -50,7 +50,7 @@ async fn remove(d: &Device, p: &[u8; 16], upto: u64) -> StatusCode {
 }
 
 async fn used(d: &Device) -> u64 {
-    let u: Usage = d.client.get("/v1/files/usage").await.ok();
+    let u: Usage = d.client.get("/v2/teams/:t/files/usage").await.ok();
     u.used
 }
 
@@ -109,7 +109,7 @@ async fn a_snapshot_keeps_its_messages_for_the_retention(b: Backend) {
     let commit: Answer<Appended> = admin
         .client
         .post(
-            &format!("/v1/projects/{}/stream", hex::encode(p)),
+            &format!("/v2/teams/:t/projects/{}/stream", hex::encode(p)),
             &AppendRequest {
                 own: false,
                 lease: None,
@@ -161,14 +161,14 @@ async fn a_flagged_snapshot_keeps_its_messages_and_the_administrators_are_told(b
     assert_eq!(flag(&reader, &p, 4).await, StatusCode::NO_CONTENT);
     // A second flag keeps the first device and time.
     assert_eq!(flag(&admin, &p, 4).await, StatusCode::NO_CONTENT);
-    let list: UnreadableSnapshots = admin.client.get("/v1/snapshots/unreadable").await.ok();
+    let list: UnreadableSnapshots = admin.client.get("/v2/teams/:t/snapshots/unreadable").await.ok();
     assert_eq!(list.snapshots.len(), 1);
     let u = &list.snapshots[0];
     assert_eq!(
         (&u.project[..], u.upto, &u.device, &u.flagged_by),
         (&p[..], 4, &poster.id, &reader.id)
     );
-    let refused: Answer<UnreadableSnapshots> = reader.client.get("/v1/snapshots/unreadable").await;
+    let refused: Answer<UnreadableSnapshots> = reader.client.get("/v2/teams/:t/snapshots/unreadable").await;
     assert_eq!(refused.refused().0, StatusCode::FORBIDDEN);
     // Past the retention, flagged: nothing goes.
     assert_eq!(prune_after(&s, 365).await, 0);
@@ -180,7 +180,7 @@ async fn a_flagged_snapshot_keeps_its_messages_and_the_administrators_are_told(b
         .client
         .request(
             Method::PUT,
-            &format!("/v1/projects/{}/access", hex::encode(kept)),
+            &format!("/v2/teams/:t/projects/{}/access", hex::encode(kept)),
         )
         .header("content-type", "application/cbor")
         .body(escouade_team_server::transport::cbor::encode(&AccessWire {
@@ -215,7 +215,7 @@ async fn an_administrator_removes_a_snapshot(b: Backend) {
     assert_eq!(remove(&admin, &p, 3).await, StatusCode::NOT_FOUND);
     assert_eq!(remove(&admin, &p, 4).await, StatusCode::NO_CONTENT);
     assert_eq!(used(&admin).await, before - 50);
-    let list: UnreadableSnapshots = admin.client.get("/v1/snapshots/unreadable").await.ok();
+    let list: UnreadableSnapshots = admin.client.get("/v2/teams/:t/snapshots/unreadable").await.ok();
     assert!(list.snapshots.is_empty());
     let read = admin.read_project(&p, 0).await;
     assert_eq!(seqs(&read), [3, 4]);

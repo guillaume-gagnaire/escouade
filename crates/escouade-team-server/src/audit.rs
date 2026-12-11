@@ -501,7 +501,7 @@ impl Audit {
 
     // === The events of the routes (§3.1) ===
 
-    /// `/v1/enroll`: a device enrolled, by the sort of its token; the recovery token said too (`recovery.used`).
+    /// `/v2/enroll`: a device enrolled in a team, by the sort of its token; the recovery token said too (`recovery.used`).
     pub fn enrolled(&self, device: &Device, token: TokenKind, ip: Option<IpAddr>) {
         let actor = self.actor(Some(&device.id), ip);
         self.now(
@@ -516,7 +516,6 @@ impl Audit {
                 },
                 detail: DeviceEnrolled {
                     token: match token {
-                        TokenKind::Team => EnrollToken::Init,
                         TokenKind::Device => EnrollToken::Invitation,
                         TokenKind::Recovery => EnrollToken::Recovery,
                     },
@@ -548,19 +547,20 @@ impl Audit {
         );
     }
 
-    /// A session opened: once for a device and an address, then once a day.
-    pub fn session_opened(&self, device: &Device, ip: Option<IpAddr>) {
+    /// A session opened: once for a device and an address, then once a day. A session is the device's for the whole
+    /// server (protocol 2): the event is the server's (`server`), not a team's.
+    pub fn session_opened(&self, device: &Id, ip: Option<IpAddr>) {
         let at = self.ip(ip).map(|i| i.to_string()).unwrap_or_default();
         if !self.once(
-            format!("session.opened {} {at}", hex::encode(device.id)),
+            format!("session.opened {} {at}", hex::encode(device)),
             DAY,
         ) {
             return;
         }
         self.now(
-            Some(&device.team),
+            None,
             Fact::SessionOpened {
-                actor: self.actor(Some(&device.id), ip),
+                actor: self.actor(Some(device), ip),
                 target: Nothing {},
                 detail: Nothing {},
             },
@@ -807,7 +807,7 @@ impl Audit {
     pub fn refused(
         &self,
         refusal: Refusal,
-        who: Option<(Id, Id)>,
+        who: Option<(Option<Id>, Id)>,
         ip: Option<IpAddr>,
         version: Option<&str>,
     ) {
@@ -820,7 +820,7 @@ impl Audit {
                 .map(|i| crate::transport::rate::address_key(i).to_string())
                 .unwrap_or_default(),
         };
-        let team = who.map(|(t, _)| t);
+        let team = who.and_then(|(t, _)| t);
         let actor = self.actor(who.as_ref().map(|(_, d)| d), ip);
         match refusal {
             Refusal::RateLimited => {

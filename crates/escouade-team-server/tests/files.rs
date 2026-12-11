@@ -18,7 +18,6 @@ both!(
     a_file_follows_the_access_of_its_project_on_the_disk,
     a_file_follows_the_access_of_its_project_in_s3,
     a_file_attached_to_nothing_stays_its_authors_and_the_administrators,
-    the_files_put_before_are_attached_to_nothing,
 );
 
 /// Keeps `project` to `devices` (it is written once first, so that the server knows it).
@@ -28,7 +27,7 @@ async fn keep(admin: &Device, project: &[u8; 16], devices: &[&Device]) {
         .client
         .request(
             Method::PUT,
-            &format!("/v1/projects/{}/access", hex::encode(project)),
+            &format!("/v2/teams/:t/projects/{}/access", hex::encode(project)),
         )
         .header("content-type", "application/cbor")
         .body(escouade_team_server::transport::cbor::encode(&AccessWire {
@@ -138,7 +137,7 @@ async fn a_file_follows_the_access_of_its_project(s: TestServer) {
 
     // The place of what was deleted came back; the access list of the project kept to two devices counts their ids
     // (SR2-04).
-    let usage: Usage = admin.client.get("/v1/files/usage").await.ok();
+    let usage: Usage = admin.client.get("/v2/teams/:t/files/usage").await.ok();
     assert_eq!(usage.used, 7 + 2 + 2 * 16);
     s.finish().await;
 }
@@ -187,58 +186,4 @@ async fn a_file_attached_to_nothing_stays_its_authors_and_the_administrators(b: 
     assert_eq!(bob.delete_file(&m).await, StatusCode::FORBIDDEN);
     assert_eq!(carol.delete_file(&m).await, StatusCode::NO_CONTENT);
     s.finish().await;
-}
-
-/// The files of a base made before SR2-03 are attached to nothing at its migration: no device reads more of them
-/// than before, the others than their author and the administrators read less, until one of them attaches each.
-async fn the_files_put_before_are_attached_to_nothing(b: Backend) {
-    let s = TestServer::start(&b).await;
-    let admin = s.new_team().await;
-    let bob = s.add_device(&admin).await;
-    let carol = s.add_device(&admin).await;
-    let (open, f) = (random::<16>(), random::<16>());
-    assert_eq!(put(&bob, &open, &f, b"before").await, StatusCode::CREATED);
-    assert_eq!(get(&carol, &open, &f).await.0, StatusCode::OK);
-    // The base as it was before: no project for a file.
-    let drop = "ALTER TABLE files DROP COLUMN project_id";
-    match s.schema() {
-        None => {
-            let db = rusqlite::Connection::open(s.dir.path().join("team.db")).unwrap();
-            db.execute_batch(drop).unwrap();
-        }
-        Some(schema) => {
-            let url = std::env::var("ESCOUADE_TEST_POSTGRES_URL").unwrap();
-            let (client, connection) = tokio_postgres::connect(&url, tokio_postgres::NoTls)
-                .await
-                .unwrap();
-            tokio::spawn(connection);
-            client
-                .batch_execute(&format!("SET search_path TO {schema}; {drop}"))
-                .await
-                .unwrap();
-        }
-    }
-    let store = &s.server.app().store;
-    store.migrate().await.unwrap();
-    let stored = store.file(id(&admin.team), f).await.unwrap().unwrap();
-    assert_eq!((stored.project, &stored.device[..]), (None, &bob.id[..]));
-    // Out of sight of the others, open to its author and the administrators.
-    assert_eq!(get(&carol, &open, &f).await.0, StatusCode::NOT_FOUND);
-    assert_eq!(carol.get_file(&f).await.0, StatusCode::NOT_FOUND);
-    assert_eq!(carol.delete_file(&f).await, StatusCode::NOT_FOUND);
-    assert_eq!(
-        admin.get_file(&f).await,
-        (StatusCode::OK, b"before".to_vec())
-    );
-    // Its author attaches it again by reading it under its project.
-    assert_eq!(get(&bob, &open, &f).await.0, StatusCode::OK);
-    assert_eq!(
-        get(&carol, &open, &f).await,
-        (StatusCode::OK, b"before".to_vec())
-    );
-    s.finish().await;
-}
-
-fn id(v: &[u8]) -> [u8; 16] {
-    v.try_into().unwrap()
 }

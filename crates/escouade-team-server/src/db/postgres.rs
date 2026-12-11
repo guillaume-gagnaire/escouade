@@ -9,34 +9,54 @@ use tokio_postgres::{Client, NoTls};
 use super::*;
 use crate::util::random;
 
+/// The base of protocol 2 (`docs/TEAM-MULTI.md` §3.1): accounts, their devices, teams, and the memberships of the
+/// devices in the teams. Everything of a team is keyed by its `team_id`. `members` is a device seen through its
+/// membership of a team: the view the team's routes read.
 const SCHEMA: &str = "
+CREATE TABLE IF NOT EXISTS accounts (
+    id BYTEA PRIMARY KEY,
+    created_at BIGINT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS teams (
     id BYTEA PRIMARY KEY,
     created_at BIGINT NOT NULL,
+    created_by BYTEA REFERENCES accounts(id),
     seq BIGINT NOT NULL DEFAULT 0,
     commits BIGINT NOT NULL DEFAULT 0,
-    stored BIGINT NOT NULL DEFAULT 0
+    stored BIGINT NOT NULL DEFAULT 0,
+    reserved BIGINT NOT NULL DEFAULT 0
 );
-ALTER TABLE teams ADD COLUMN IF NOT EXISTS reserved BIGINT NOT NULL DEFAULT 0;
 CREATE TABLE IF NOT EXISTS devices (
     id BYTEA PRIMARY KEY,
-    team_id BYTEA NOT NULL REFERENCES teams(id),
+    account_id BYTEA NOT NULL REFERENCES accounts(id),
     public_key BYTEA NOT NULL UNIQUE,
+    created_at BIGINT NOT NULL,
+    revoked_at BIGINT,
+    seen_at BIGINT
+);
+CREATE INDEX IF NOT EXISTS devices_account ON devices(account_id);
+CREATE TABLE IF NOT EXISTS memberships (
+    team_id BYTEA NOT NULL REFERENCES teams(id),
+    device_id BYTEA NOT NULL REFERENCES devices(id),
     role TEXT NOT NULL,
     created_at BIGINT NOT NULL,
-    revoked_at BIGINT
+    revoked_at BIGINT,
+    PRIMARY KEY (team_id, device_id)
 );
-CREATE INDEX IF NOT EXISTS devices_team ON devices(team_id);
+CREATE INDEX IF NOT EXISTS memberships_device ON memberships(device_id);
+CREATE OR REPLACE VIEW members AS
+    SELECT d.id AS id, m.team_id AS team_id, d.public_key AS public_key, m.role AS role,
+           m.created_at AS created_at, COALESCE(m.revoked_at, d.revoked_at) AS revoked_at, d.seen_at AS seen_at
+    FROM memberships m JOIN devices d ON d.id = m.device_id;
 CREATE TABLE IF NOT EXISTS tokens (
     hash BYTEA PRIMARY KEY,
     kind BIGINT NOT NULL,
     team_id BYTEA,
     created_at BIGINT NOT NULL,
-    expires_at BIGINT
+    expires_at BIGINT,
+    used_at BIGINT,
+    reused_at BIGINT
 );
-ALTER TABLE devices ADD COLUMN IF NOT EXISTS seen_at BIGINT;
-ALTER TABLE tokens ADD COLUMN IF NOT EXISTS used_at BIGINT;
-ALTER TABLE tokens ADD COLUMN IF NOT EXISTS reused_at BIGINT;
 CREATE TABLE IF NOT EXISTS team_entries (
     team_id BYTEA NOT NULL,
     seq BIGINT NOT NULL,
@@ -45,35 +65,33 @@ CREATE TABLE IF NOT EXISTS team_entries (
     device_id BYTEA NOT NULL,
     at BIGINT NOT NULL,
     payload BYTEA NOT NULL,
+    voided BIGINT NOT NULL DEFAULT 0,
     PRIMARY KEY (team_id, seq)
 );
-ALTER TABLE team_entries ADD COLUMN IF NOT EXISTS voided BIGINT NOT NULL DEFAULT 0;
-DROP INDEX IF EXISTS team_commits;
 CREATE UNIQUE INDEX IF NOT EXISTS team_live_commits ON team_entries(team_id, epoch) WHERE kind = 1 AND voided = 0;
 CREATE TABLE IF NOT EXISTS projects (
     team_id BYTEA NOT NULL,
     id BYTEA NOT NULL,
     seq BIGINT NOT NULL DEFAULT 0,
+    commits BIGINT NOT NULL DEFAULT 0,
+    reserved BIGINT NOT NULL DEFAULT 0,
+    pruned BIGINT NOT NULL DEFAULT 0,
     PRIMARY KEY (team_id, id)
 );
 CREATE TABLE IF NOT EXISTS project_entries (
     team_id BYTEA NOT NULL,
     project_id BYTEA NOT NULL,
     seq BIGINT NOT NULL,
+    kind BIGINT NOT NULL DEFAULT 0,
+    epoch BIGINT,
     device_id BYTEA NOT NULL,
     at BIGINT NOT NULL,
     payload BYTEA NOT NULL,
+    voided BIGINT NOT NULL DEFAULT 0,
     PRIMARY KEY (team_id, project_id, seq)
 );
-ALTER TABLE projects ADD COLUMN IF NOT EXISTS commits BIGINT NOT NULL DEFAULT 0;
-ALTER TABLE project_entries ADD COLUMN IF NOT EXISTS kind BIGINT NOT NULL DEFAULT 0;
-ALTER TABLE project_entries ADD COLUMN IF NOT EXISTS epoch BIGINT;
-ALTER TABLE projects ADD COLUMN IF NOT EXISTS reserved BIGINT NOT NULL DEFAULT 0;
-ALTER TABLE project_entries ADD COLUMN IF NOT EXISTS voided BIGINT NOT NULL DEFAULT 0;
-DROP INDEX IF EXISTS project_commits;
 CREATE UNIQUE INDEX IF NOT EXISTS project_live_commits ON project_entries(team_id, project_id, epoch)
     WHERE kind = 1 AND voided = 0;
-ALTER TABLE projects ADD COLUMN IF NOT EXISTS pruned BIGINT NOT NULL DEFAULT 0;
 CREATE TABLE IF NOT EXISTS snapshots (
     team_id BYTEA NOT NULL,
     project_id BYTEA NOT NULL,
@@ -91,11 +109,9 @@ CREATE TABLE IF NOT EXISTS files (
     size BIGINT NOT NULL,
     device_id BYTEA NOT NULL,
     at BIGINT NOT NULL,
+    project_id BYTEA,
     PRIMARY KEY (team_id, id)
 );
--- A base made before the files were attached to a project (SR2-03): its files attached to nothing, their author's and
--- the administrators' alone until one of them attaches each.
-ALTER TABLE files ADD COLUMN IF NOT EXISTS project_id BYTEA;
 CREATE TABLE IF NOT EXISTS project_access (
     team_id BYTEA NOT NULL,
     project_id BYTEA NOT NULL,
@@ -274,7 +290,7 @@ async fn lease_holder_ok(
     };
     let row = c
         .query_opt(
-            "SELECT role, revoked_at FROM devices WHERE id = $1 AND team_id = $2",
+            "SELECT role, revoked_at FROM members WHERE id = $1 AND team_id = $2",
             &[&holder.as_slice(), &team.as_slice()],
         )
         .await?
@@ -307,7 +323,7 @@ async fn holder_ok(
     };
     let revoked = c
         .query_opt(
-            "SELECT revoked_at FROM devices WHERE id = $1 AND team_id = $2",
+            "SELECT revoked_at FROM members WHERE id = $1 AND team_id = $2",
             &[&holder.as_slice(), &team.as_slice()],
         )
         .await?
@@ -424,6 +440,78 @@ fn to_device(r: &tokio_postgres::Row) -> Result<Device> {
 
 const DEVICE_COLUMNS: &str = "id, team_id, public_key, role, created_at, revoked_at, seen_at";
 
+const ACCOUNT_DEVICE_COLUMNS: &str = "id, account_id, public_key, created_at, revoked_at, seen_at";
+
+fn to_account_device(r: &tokio_postgres::Row) -> Result<AccountDevice> {
+    Ok(AccountDevice {
+        id: id_of(r.get(0))?,
+        account: id_of(r.get(1))?,
+        public_key: r
+            .get::<_, Vec<u8>>(2)
+            .try_into()
+            .map_err(|_| backend("a key of the wrong length"))?,
+        created_at: r.get(3),
+        revoked_at: r.get(4),
+        seen_at: r.get(5),
+    })
+}
+
+/// A new account and its first device, in the transaction of `c`.
+async fn new_account(
+    c: &impl tokio_postgres::GenericClient,
+    public_key: &[u8; 32],
+    now: i64,
+) -> Result<AccountDevice> {
+    if c.query_opt(
+        "SELECT 1 FROM devices WHERE public_key = $1",
+        &[&public_key.as_slice()],
+    )
+    .await?
+    .is_some()
+    {
+        return Err(StoreError::KeyTaken);
+    }
+    let (account, id): (Id, Id) = (random(), random());
+    c.execute(
+        "INSERT INTO accounts (id, created_at) VALUES ($1, $2)",
+        &[&account.as_slice(), &now],
+    )
+    .await?;
+    c.execute(
+        "INSERT INTO devices (id, account_id, public_key, created_at) VALUES ($1, $2, $3, $4)",
+        &[
+            &id.as_slice(),
+            &account.as_slice(),
+            &public_key.as_slice(),
+            &now,
+        ],
+    )
+    .await?;
+    Ok(AccountDevice {
+        id,
+        account,
+        public_key: *public_key,
+        created_at: now,
+        revoked_at: None,
+        seen_at: None,
+    })
+}
+
+async fn member_of(
+    c: &impl tokio_postgres::GenericClient,
+    team: &Id,
+    device: &Id,
+) -> Result<Option<Device>> {
+    c.query_opt(
+        &format!("SELECT {DEVICE_COLUMNS} FROM members WHERE team_id = $1 AND id = $2"),
+        &[&team.as_slice(), &device.as_slice()],
+    )
+    .await?
+    .as_ref()
+    .map(to_device)
+    .transpose()
+}
+
 impl Postgres {
     /// Connects, and works in `schema` if one is given (made if missing).
     pub async fn connect(url: &str, schema: Option<&str>) -> Result<Self> {
@@ -524,38 +612,20 @@ async fn read_entries(
 impl Store for Postgres {
     async fn migrate(&self) -> Result<()> {
         let client = self.client.lock().await;
-        client.batch_execute(SCHEMA).await?;
-        // A base made before a ticket could be handed (TS-17).
-        client
-            .batch_execute("ALTER TABLE claims ADD COLUMN IF NOT EXISTS handed_by BYTEA")
-            .await?;
-        // A base made before the team tokens expired (SR2-11): one not used yet lasts its bound from its making.
-        client
-            .execute(
-                "UPDATE tokens SET expires_at = created_at + $1 WHERE kind = 0 AND expires_at IS NULL",
-                &[&TEAM_TOKEN_TTL],
-            )
-            .await?;
-        // A base made before the retention (SR2-01): one snapshot per project, its messages already forgotten. The
-        // schema of the search path (a test's own, or the base's).
+        // A base of protocol 1 is never changed in place (`docs/TEAM-MULTI.md` §11): its teams are exported, and the
+        // server of protocol 2 starts on an empty volume. The schema of the search path (a test's own, or the base's).
         let old = client
-            .query_one("SELECT to_regclass('project_snapshots') IS NOT NULL", &[])
+            .query_one(
+                "SELECT EXISTS (SELECT 1 FROM information_schema.columns
+                   WHERE table_schema = current_schema() AND table_name = 'devices' AND column_name = 'team_id')",
+                &[],
+            )
             .await?
             .get::<_, bool>(0);
         if old {
-            client
-                .batch_execute(
-                    "BEGIN;
-                     INSERT INTO snapshots (team_id, project_id, upto, device_id, at, payload)
-                       SELECT team_id, project_id, upto, device_id, at, payload FROM project_snapshots
-                       ON CONFLICT DO NOTHING;
-                     UPDATE projects p SET pruned = s.upto FROM project_snapshots s
-                       WHERE s.team_id = p.team_id AND s.project_id = p.id;
-                     DROP TABLE project_snapshots;
-                     COMMIT;",
-                )
-                .await?;
+            return Err(StoreError::OldBase);
         }
+        client.batch_execute(SCHEMA).await?;
         Ok(())
     }
 
@@ -588,7 +658,7 @@ impl Store for Postgres {
     async fn enroll(
         &self,
         hash: [u8; 32],
-        public_key: [u8; 32],
+        who: Enrollee,
         now: i64,
         quotas: Quotas,
     ) -> Result<(Device, TokenKind)> {
@@ -624,54 +694,51 @@ impl Store for Postgres {
             tx.commit().await?;
             return Err(StoreError::BadToken);
         }
-        if tx
-            .query_opt(
-                "SELECT 1 FROM devices WHERE public_key = $1",
-                &[&public_key.as_slice()],
-            )
-            .await?
-            .is_some()
-        {
-            return Err(StoreError::KeyTaken);
-        }
-        let (team, role) = if kind == 0 {
-            let team: Id = random();
-            tx.execute(
-                "INSERT INTO teams (id, created_at) VALUES ($1, $2)",
-                &[&team.as_slice(), &now],
-            )
-            .await?;
-            (team, Role::Admin)
-        } else {
-            let team = id_of(team.ok_or(StoreError::BadToken)?)?;
-            // The team's row, locked: two enrolments count one after the other.
-            tx.query_one(
-                "SELECT 1 FROM teams WHERE id = $1 FOR UPDATE",
-                &[&team.as_slice()],
-            )
-            .await?;
-            // The revoked devices are kept for the history, out of the count (SR2-12).
-            let count: i64 = tx
-                .query_one(
-                    "SELECT COUNT(*) FROM devices WHERE team_id = $1 AND revoked_at IS NULL",
-                    &[&team.as_slice()],
-                )
-                .await?
-                .get(0);
-            if count >= quotas.devices as i64 {
-                return Err(StoreError::TooMany("devices"));
-            }
-            let role = if kind == TokenKind::Recovery.code() {
-                Role::Admin
-            } else {
-                Role::Member
-            };
-            (team, role)
+        let team = id_of(team.ok_or(StoreError::BadToken)?)?;
+        let kind = TokenKind::from_code(kind);
+        // The team's row, locked: two enrolments count one after the other.
+        tx.query_one(
+            "SELECT 1 FROM teams WHERE id = $1 FOR UPDATE",
+            &[&team.as_slice()],
+        )
+        .await?;
+        let device = match who {
+            Enrollee::New(key) => new_account(&tx, &key, now).await?.id,
+            Enrollee::Signed(id) => id,
         };
-        let id: Id = random();
+        let role = match member_of(&tx, &team, &device).await? {
+            // A member already: it keeps its role (a recovery token still names it an administrator).
+            Some(m) if m.revoked_at.is_none() => {
+                if kind == TokenKind::Recovery {
+                    Role::Admin
+                } else {
+                    m.role
+                }
+            }
+            _ => {
+                // The revoked members are kept for the history, out of the count (SR2-12).
+                let count: i64 = tx
+                    .query_one(
+                        "SELECT COUNT(*) FROM members WHERE team_id = $1 AND revoked_at IS NULL",
+                        &[&team.as_slice()],
+                    )
+                    .await?
+                    .get(0);
+                if count >= quotas.devices as i64 {
+                    return Err(StoreError::TooMany("devices"));
+                }
+                if kind == TokenKind::Recovery {
+                    Role::Admin
+                } else {
+                    Role::Member
+                }
+            }
+        };
         tx.execute(
-            "INSERT INTO devices (id, team_id, public_key, role, created_at) VALUES ($1, $2, $3, $4, $5)",
-            &[&id.as_slice(), &team.as_slice(), &public_key.as_slice(), &role.as_str(), &now],
+            "INSERT INTO memberships (team_id, device_id, role, created_at) VALUES ($1, $2, $3, $4)
+             ON CONFLICT (team_id, device_id) DO UPDATE SET role = excluded.role, revoked_at = NULL,
+               created_at = CASE WHEN memberships.revoked_at IS NULL THEN memberships.created_at ELSE excluded.created_at END",
+            &[&team.as_slice(), &device.as_slice(), &role.as_str(), &now],
         )
         .await?;
         // Kept used, not deleted: a second use is told apart from an unknown token.
@@ -680,32 +747,105 @@ impl Store for Postgres {
             &[&hash.as_slice(), &now],
         )
         .await?;
+        let member = member_of(&tx, &team, &device)
+            .await?
+            .ok_or_else(|| backend("a membership just made"))?;
         tx.commit().await?;
-        Ok((
-            Device {
-                id,
-                team,
-                public_key,
-                role,
-                created_at: now,
-                revoked_at: None,
-                seen_at: None,
-            },
-            TokenKind::from_code(kind),
-        ))
+        Ok((member, kind))
     }
 
-    async fn device(&self, id: Id) -> Result<Option<Device>> {
+    async fn create_account(&self, public_key: [u8; 32], now: i64) -> Result<AccountDevice> {
+        let mut client = self.client.lock().await;
+        let tx = client.transaction().await?;
+        let device = new_account(&tx, &public_key, now).await?;
+        tx.commit().await?;
+        Ok(device)
+    }
+
+    async fn create_team(&self, team: Id, admin: Id, now: i64) -> Result<()> {
+        let mut client = self.client.lock().await;
+        let tx = client.transaction().await?;
+        if tx
+            .query_opt("SELECT 1 FROM teams WHERE id = $1", &[&team.as_slice()])
+            .await?
+            .is_some()
+        {
+            return Err(StoreError::Exists);
+        }
+        tx.execute(
+            "INSERT INTO teams (id, created_at, created_by) VALUES ($1, $2, (SELECT account_id FROM devices WHERE id = $3))",
+            &[&team.as_slice(), &now, &admin.as_slice()],
+        )
+        .await?;
+        tx.execute(
+            "INSERT INTO memberships (team_id, device_id, role, created_at) VALUES ($1, $2, 'admin', $3)",
+            &[&team.as_slice(), &admin.as_slice(), &now],
+        )
+        .await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
+    async fn team_exists(&self, team: Id) -> Result<bool> {
+        Ok(self
+            .client
+            .lock()
+            .await
+            .query_opt("SELECT 1 FROM teams WHERE id = $1", &[&team.as_slice()])
+            .await?
+            .is_some())
+    }
+
+    async fn device(&self, id: Id) -> Result<Option<AccountDevice>> {
         let row = self
             .client
             .lock()
             .await
             .query_opt(
-                &format!("SELECT {DEVICE_COLUMNS} FROM devices WHERE id = $1"),
+                &format!("SELECT {ACCOUNT_DEVICE_COLUMNS} FROM devices WHERE id = $1"),
                 &[&id.as_slice()],
             )
             .await?;
-        row.as_ref().map(to_device).transpose()
+        row.as_ref().map(to_account_device).transpose()
+    }
+
+    async fn account_devices(&self, account: Id) -> Result<Vec<AccountDevice>> {
+        let rows = self
+            .client
+            .lock()
+            .await
+            .query(
+                &format!(
+                    "SELECT {ACCOUNT_DEVICE_COLUMNS} FROM devices WHERE account_id = $1 ORDER BY created_at, id"
+                ),
+                &[&account.as_slice()],
+            )
+            .await?;
+        rows.iter().map(to_account_device).collect()
+    }
+
+    async fn member(&self, team: Id, device: Id) -> Result<Option<Device>> {
+        member_of(&*self.client.lock().await, &team, &device).await
+    }
+
+    async fn memberships(&self, device: Id) -> Result<Vec<Membership>> {
+        let rows = self
+            .client
+            .lock()
+            .await
+            .query(
+                "SELECT team_id, role FROM members WHERE id = $1 AND revoked_at IS NULL ORDER BY created_at, team_id",
+                &[&device.as_slice()],
+            )
+            .await?;
+        rows.iter()
+            .map(|r| {
+                Ok(Membership {
+                    team: id_of(r.get(0))?,
+                    role: Role::parse(r.get(1)),
+                })
+            })
+            .collect()
     }
 
     async fn devices(&self, team: Id) -> Result<Vec<Device>> {
@@ -714,7 +854,7 @@ impl Store for Postgres {
             .lock()
             .await
             .query(
-                &format!("SELECT {DEVICE_COLUMNS} FROM devices WHERE team_id = $1 ORDER BY created_at, id"),
+                &format!("SELECT {DEVICE_COLUMNS} FROM members WHERE team_id = $1 ORDER BY created_at, id"),
                 &[&team.as_slice()],
             )
             .await?;
@@ -732,7 +872,7 @@ impl Store for Postgres {
         .await?;
         let Some(row) = tx
             .query_opt(
-                "SELECT role, revoked_at FROM devices WHERE id = $1 AND team_id = $2",
+                "SELECT role, revoked_at FROM members WHERE id = $1 AND team_id = $2",
                 &[&device.as_slice(), &team.as_slice()],
             )
             .await?
@@ -745,7 +885,7 @@ impl Store for Postgres {
         if Role::parse(&role) == Role::Admin && revoked.is_none() {
             let admins: i64 = tx
                 .query_one(
-                    "SELECT COUNT(*) FROM devices WHERE team_id = $1 AND role = 'admin' AND revoked_at IS NULL",
+                    "SELECT COUNT(*) FROM members WHERE team_id = $1 AND role = 'admin' AND revoked_at IS NULL",
                     &[&team.as_slice()],
                 )
                 .await?
@@ -755,7 +895,7 @@ impl Store for Postgres {
             }
         }
         tx.execute(
-            "UPDATE devices SET revoked_at = COALESCE(revoked_at, $3) WHERE id = $1 AND team_id = $2",
+            "UPDATE memberships SET revoked_at = COALESCE(revoked_at, $3) WHERE device_id = $1 AND team_id = $2",
             &[&device.as_slice(), &team.as_slice(), &now],
         )
         .await?;
@@ -786,7 +926,7 @@ impl Store for Postgres {
         .await?;
         let Some(row) = tx
             .query_opt(
-                "SELECT role, revoked_at FROM devices WHERE id = $1 AND team_id = $2",
+                "SELECT role, revoked_at FROM members WHERE id = $1 AND team_id = $2",
                 &[&device.as_slice(), &team.as_slice()],
             )
             .await?
@@ -798,7 +938,7 @@ impl Store for Postgres {
         if Role::parse(&current) == Role::Admin && role != Role::Admin && revoked.is_none() {
             let admins: i64 = tx
                 .query_one(
-                    "SELECT COUNT(*) FROM devices WHERE team_id = $1 AND role = 'admin' AND revoked_at IS NULL",
+                    "SELECT COUNT(*) FROM members WHERE team_id = $1 AND role = 'admin' AND revoked_at IS NULL",
                     &[&team.as_slice()],
                 )
                 .await?
@@ -808,7 +948,7 @@ impl Store for Postgres {
             }
         }
         tx.execute(
-            "UPDATE devices SET role = $3 WHERE id = $1 AND team_id = $2",
+            "UPDATE memberships SET role = $3 WHERE device_id = $1 AND team_id = $2",
             &[&device.as_slice(), &team.as_slice(), &role.as_str()],
         )
         .await?;
@@ -1671,6 +1811,10 @@ impl Store for Postgres {
 
     async fn counts(&self) -> Result<Counts> {
         let client = self.client.lock().await;
+        let accounts: i64 = client
+            .query_one("SELECT COUNT(*) FROM accounts", &[])
+            .await?
+            .get(0);
         let teams: i64 = client
             .query_one("SELECT COUNT(*) FROM teams", &[])
             .await?
@@ -1678,10 +1822,16 @@ impl Store for Postgres {
         let row = client
             .query_one("SELECT COUNT(*), COUNT(revoked_at) FROM devices", &[])
             .await?;
+        let members = client
+            .query_one("SELECT COUNT(*), COUNT(revoked_at) FROM memberships", &[])
+            .await?;
         Ok(Counts {
+            accounts: accounts as u64,
             teams: teams as u64,
             devices: row.get::<_, i64>(0) as u64,
             revoked_devices: row.get::<_, i64>(1) as u64,
+            memberships: members.get::<_, i64>(0) as u64,
+            revoked_memberships: members.get::<_, i64>(1) as u64,
         })
     }
 

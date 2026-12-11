@@ -1,7 +1,10 @@
-//! The live broadcast by WebSocket: a subscribed device receives the new entries of its team's streams (the team's
-//! and every project's) as they are numbered. A device that falls behind receives `lagged`, and reads again from its
-//! last number (`GET …/stream?since=n`). The socket closes when the session ends (4001) or the device is revoked
-//! (4003). In memory, for one server process.
+//! The live broadcast by WebSocket (`/v2/live`): one connection per device for the whole server (protocol 2,
+//! `docs/TEAM-MULTI.md` §8.1). It listens to each team the device is a member of, and to the teams it enters while
+//! connected; each frame says its `team`. A device receives the new entries of its teams' streams (the team's and every
+//! project's it has access to) as they are numbered; never a frame of a team it is not a member of. Taken out of a
+//! team, it receives `left` for it and hears it no more. A device that falls behind in a team receives `lagged` for
+//! it, and reads again from its last number (`GET …/stream?since=n`). The socket closes when the session ends (4001).
+//! In memory, for one server process.
 
 use std::collections::HashMap;
 use std::sync::atomic::Ordering;
@@ -12,16 +15,18 @@ use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use serde::Serialize;
-use tokio::sync::broadcast;
+use tokio::sync::{broadcast, mpsc};
 
-use crate::auth::Authed;
-use crate::db::{Claim, Entry};
+use crate::auth::Signed;
+use crate::db::{Claim, Entry, Role};
 use crate::metrics::Metrics;
 use crate::transport::{cbor, Problem};
 use crate::util::Id;
 use crate::Shared;
 
+/// The session ended: the device signs in again and reconnects.
 pub const CLOSE_SESSION_ENDED: u16 = 4001;
+/// The device is revoked from its account (MT-2 closes with it); taken out of one team, it receives `left` instead.
 pub const CLOSE_REVOKED: u16 = 4003;
 
 #[derive(Debug)]
@@ -36,8 +41,11 @@ pub enum Event {
 /// A frame to a device.
 #[derive(Serialize)]
 pub struct Frame<'a> {
-    /// `team`, `project`, `claim` or `lagged`.
+    /// `team`, `project`, `claim`, `lagged` or `left` (taken out of the team).
     pub stream: &'static str,
+    /// The team it is of (protocol 2).
+    #[serde(with = "serde_bytes")]
+    pub team: &'a [u8],
     #[serde(skip_serializing_if = "Option::is_none", with = "opt_bytes")]
     pub project: Option<&'a [u8]>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -59,6 +67,8 @@ mod opt_bytes {
 pub struct Hub {
     teams: Mutex<HashMap<Id, broadcast::Sender<Arc<Event>>>>,
     per_device: Mutex<HashMap<Id, u32>>,
+    /// The teams a device enters, for its live connections open meanwhile.
+    joins: Mutex<HashMap<Id, broadcast::Sender<Id>>>,
 }
 
 impl Hub {
@@ -73,6 +83,27 @@ impl Hub {
         }
     }
 
+    /// A device entered a team: its live connections open now listen to it too.
+    pub fn joined(&self, device: &Id, team: Id) {
+        if let Some(tx) = self
+            .joins
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(device)
+        {
+            let _ = tx.send(team);
+        }
+    }
+
+    fn joining(&self, device: Id) -> broadcast::Receiver<Id> {
+        self.joins
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .entry(device)
+            .or_insert_with(|| broadcast::channel(16).0)
+            .subscribe()
+    }
+
     fn subscribe(&self, team: Id) -> broadcast::Receiver<Arc<Event>> {
         self.teams
             .lock()
@@ -82,9 +113,13 @@ impl Hub {
             .subscribe()
     }
 
-    /// Forgets the teams nobody listens to.
+    /// Forgets the teams nobody listens to, and the devices no connection waits on.
     pub fn sweep(&self) {
         self.teams
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .retain(|_, tx| tx.receiver_count() > 0);
+        self.joins
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .retain(|_, tx| tx.receiver_count() > 0);
@@ -119,10 +154,10 @@ impl Hub {
     }
 }
 
-pub async fn upgrade(State(app): State<Shared>, authed: Authed, ws: WebSocketUpgrade) -> Response {
+pub async fn upgrade(State(app): State<Shared>, signed: Signed, ws: WebSocketUpgrade) -> Response {
     if !app
         .hub
-        .enter(authed.device.id, app.limits.max_live_per_device)
+        .enter(signed.device.id, app.limits.max_live_per_device)
     {
         return Problem::new(
             StatusCode::TOO_MANY_REQUESTS,
@@ -133,7 +168,7 @@ pub async fn upgrade(State(app): State<Shared>, authed: Authed, ws: WebSocketUpg
     }
     let seat = Seat {
         app: app.clone(),
-        device: authed.device.id,
+        device: signed.device.id,
     };
     // The client sends nothing but pings and a close: its frames stay small.
     ws.max_message_size(16 << 10)
@@ -141,7 +176,7 @@ pub async fn upgrade(State(app): State<Shared>, authed: Authed, ws: WebSocketUpg
         .on_upgrade(move |socket| async move {
             let _seat = seat;
             app.metrics.live_connections.fetch_add(1, Ordering::Relaxed);
-            run(&app, socket, authed).await;
+            run(&app, socket, signed).await;
             app.metrics.live_connections.fetch_sub(1, Ordering::Relaxed);
         })
         .into_response()
@@ -176,42 +211,121 @@ async fn admitted(app: &Shared, team: Id, project: Id, device: Id) -> bool {
     }
 }
 
-async fn run(app: &Shared, mut socket: WebSocket, authed: Authed) {
-    let me = authed.device.id;
-    let mut rx = app.hub.subscribe(authed.device.team);
-    let deadline = tokio::time::Instant::from_std(authed.expires);
+/// What a team's channel gives a connection: an event, or how many it missed.
+type Heard = (Id, Result<Arc<Event>, u64>);
+
+/// The teams a connection listens to: for each, its role there when it began to listen, and the task that forwards
+/// the team's events to the connection. A team left stops at once (its task ends); the connection's end stops them all.
+struct Listening {
+    teams: HashMap<Id, (Role, tokio::task::JoinHandle<()>)>,
+    tx: mpsc::Sender<Heard>,
+}
+
+impl Listening {
+    fn listen(&mut self, app: &Shared, team: Id, role: Role) {
+        if self.teams.contains_key(&team) {
+            return;
+        }
+        let mut rx = app.hub.subscribe(team);
+        let tx = self.tx.clone();
+        let task = tokio::spawn(async move {
+            loop {
+                let heard = match rx.recv().await {
+                    Ok(e) => Ok(e),
+                    Err(broadcast::error::RecvError::Lagged(n)) => Err(n),
+                    Err(broadcast::error::RecvError::Closed) => return,
+                };
+                if tx.send((team, heard)).await.is_err() {
+                    return;
+                }
+            }
+        });
+        self.teams.insert(team, (role, task));
+    }
+
+    fn stop(&mut self, team: &Id) {
+        if let Some((_, task)) = self.teams.remove(team) {
+            task.abort();
+        }
+    }
+}
+
+impl Drop for Listening {
+    fn drop(&mut self) {
+        for (_, task) in self.teams.values() {
+            task.abort();
+        }
+    }
+}
+
+async fn run(app: &Shared, mut socket: WebSocket, signed: Signed) {
+    let me = signed.device.id;
+    let (tx, mut heard) = mpsc::channel::<Heard>(256);
+    let mut listening = Listening {
+        teams: HashMap::new(),
+        tx,
+    };
+    // The teams it enters while connected (an invitation taken signed in), heard before its teams are read: none is
+    // missed between the two.
+    let mut joined = app.hub.joining(me);
+    match app.store.memberships(me).await {
+        Ok(teams) => {
+            for m in teams {
+                listening.listen(app, m.team, m.role);
+            }
+        }
+        Err(_) => return,
+    }
+    let deadline = tokio::time::Instant::from_std(signed.expires);
     loop {
         tokio::select! {
-            event = rx.recv() => {
+            Some((team, event)) = heard.recv() => {
+                let Some(role) = listening.teams.get(&team).map(|(r, _)| *r) else { continue };
                 let bytes = match event {
                     Ok(event) => match &*event {
+                        // Taken out of the team (or out of the server): it no longer hears it.
                         Event::Revoked(d) if *d == me => {
-                            close(&mut socket, CLOSE_REVOKED, "revoked").await;
-                            return;
+                            listening.stop(&team);
+                            cbor::encode(&Frame { stream: "left", team: &team, project: None, entry: None, claim: None })
                         }
                         Event::Revoked(_) => continue,
-                        Event::Team(entry) => cbor::encode(&Frame { stream: "team", project: None, entry: Some(entry), claim: None }),
+                        Event::Team(entry) => cbor::encode(&Frame { stream: "team", team: &team, project: None, entry: Some(entry), claim: None }),
                         // A project's frames go to the devices that have access to it alone (TS-6).
-                        Event::Project(p, _) | Event::Claim(p, _) if !admitted(app, authed.device.team, *p, me).await => continue,
+                        Event::Project(p, _) | Event::Claim(p, _) if !admitted(app, team, *p, me).await => continue,
                         // The facts of the audit of the stations go to their emitters' devices alone (AU-3).
-                        Event::Project(p, _) if !crate::api::reads(&authed, p) => continue,
+                        Event::Project(p, _) if !crate::api::reads_as(role, p) => continue,
                         Event::Project(p, entry) => {
-                            cbor::encode(&Frame { stream: "project", project: Some(p), entry: Some(entry), claim: None })
+                            cbor::encode(&Frame { stream: "project", team: &team, project: Some(p), entry: Some(entry), claim: None })
                         }
                         Event::Claim(p, claim) => {
-                            cbor::encode(&Frame { stream: "claim", project: Some(p), entry: None, claim: Some(claim) })
+                            cbor::encode(&Frame { stream: "claim", team: &team, project: Some(p), entry: None, claim: Some(claim) })
                         }
                     },
-                    Err(broadcast::error::RecvError::Lagged(_)) => {
-                        cbor::encode(&Frame { stream: "lagged", project: None, entry: None, claim: None })
-                    }
-                    Err(broadcast::error::RecvError::Closed) => return,
+                    Err(_) => cbor::encode(&Frame { stream: "lagged", team: &team, project: None, entry: None, claim: None }),
                 };
                 if socket.send(Message::Binary(bytes.into())).await.is_err() {
                     return;
                 }
                 Metrics::inc(&app.metrics.live_frames);
             }
+            team = joined.recv() => match team {
+                Ok(team) => {
+                    if let Ok(Some(m)) = app.store.member(team, me).await {
+                        if m.revoked_at.is_none() {
+                            listening.listen(app, team, m.role);
+                        }
+                    }
+                }
+                Err(broadcast::error::RecvError::Lagged(_)) => {
+                    // Missed some: its teams read again.
+                    if let Ok(teams) = app.store.memberships(me).await {
+                        for m in teams {
+                            listening.listen(app, m.team, m.role);
+                        }
+                    }
+                }
+                Err(broadcast::error::RecvError::Closed) => return,
+            },
             incoming = socket.recv() => match incoming {
                 None | Some(Err(_)) | Some(Ok(Message::Close(_))) => return,
                 Some(Ok(_)) => {}

@@ -32,7 +32,7 @@ both!(
     a_device_asking_challenges_without_end_stops_no_other,
     the_pairing_relay_is_bounded_by_address,
     every_row_counts_in_the_projects_or_the_quota,
-    the_team_token_serves_once_and_expires,
+    a_recovery_token_serves_once_and_expires,
     the_revoked_devices_leave_the_bound,
     the_last_administrator_is_not_revoked,
 );
@@ -78,7 +78,7 @@ async fn the_pairing_relay_is_bounded_by_address(b: Backend) {
     let opened: PairOpened = alice
         .client
         .post(
-            "/v1/pair",
+            "/v2/teams/:t/pair",
             &PairOpen {
                 message: vec![1; 33],
             },
@@ -100,15 +100,15 @@ async fn the_pairing_relay_is_bounded_by_address(b: Backend) {
     };
     // Three looks from one /64, then it waits; changing address within it changes nothing.
     for n in 0..3 {
-        let status = stranger("2001:db8:1:2::1", format!("/v1/pair/{:05}", n)).await;
+        let status = stranger("2001:db8:1:2::1", format!("/v2/pair/{:05}", n)).await;
         assert_eq!(status, StatusCode::NOT_FOUND);
     }
-    let status = stranger("2001:db8:1:2:ffff::9", format!("/v1/pair/{}", opened.slot)).await;
+    let status = stranger("2001:db8:1:2:ffff::9", format!("/v2/pair/{}", opened.slot)).await;
     assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
     // Its try waits too.
     let tried = s
         .client()
-        .request(Method::POST, &format!("/v1/pair/{}/try", opened.slot))
+        .request(Method::POST, &format!("/v2/pair/{}/try", opened.slot))
         .header("x-forwarded-for", "2001:db8:1:2::7")
         .header("content-type", "application/cbor")
         .body(escouade_team_server::transport::cbor::encode(&PairTry {
@@ -120,12 +120,12 @@ async fn the_pairing_relay_is_bounded_by_address(b: Backend) {
         .unwrap();
     assert_eq!(tried.status(), StatusCode::TOO_MANY_REQUESTS);
     // Another address finds the slot (it has the code), tries, and takes the answer with its token only.
-    let status = stranger("203.0.113.7", format!("/v1/pair/{}", opened.slot)).await;
+    let status = stranger("203.0.113.7", format!("/v2/pair/{}", opened.slot)).await;
     assert_eq!(status, StatusCode::OK);
     let tried: PairTried = s
         .client()
         .post(
-            &format!("/v1/pair/{}/try", opened.slot),
+            &format!("/v2/pair/{}/try", opened.slot),
             &PairTry {
                 message: vec![2; 33],
                 confirm: vec![3; 32],
@@ -137,7 +137,7 @@ async fn the_pairing_relay_is_bounded_by_address(b: Backend) {
     let (status, _) = s
         .client()
         .post::<_, PairAnswer>(
-            &format!("/v1/pair/{}/take", opened.slot),
+            &format!("/v2/pair/{}/take", opened.slot),
             &PairTake {
                 token: hex::encode(random::<16>()),
             },
@@ -164,7 +164,7 @@ async fn the_devices_and_the_projects_of_a_team_are_bounded(b: Backend) {
         (status, p.error.as_str()),
         (StatusCode::FORBIDDEN, "too_many")
     );
-    let devices: Devices = alice.client.get("/v1/devices").await.ok();
+    let devices: Devices = alice.client.get("/v2/teams/:t/devices").await.ok();
     assert_eq!(devices.devices.len(), 3);
     // Two projects, then a third refused.
     alice.append_project(&random::<16>(), b"op").await.ok();
@@ -185,7 +185,7 @@ async fn the_devices_and_the_projects_of_a_team_are_bounded(b: Backend) {
     let (status, p) = alice
         .client
         .put::<_, AccessWire>(
-            &format!("/v1/projects/{}/access", hex::encode(project)),
+            &format!("/v2/teams/:t/projects/{}/access", hex::encode(project)),
             &access,
         )
         .await
@@ -213,29 +213,26 @@ async fn a_challenge_lasts_its_time_and_says_nothing_of_who_is_known(b: Backend)
         StatusCode::UNAUTHORIZED,
         "a challenge past its time"
     );
-    // A device unknown and a device revoked: the same answer, word for word.
+    // A device unknown is refused; a device revoked from a team only is still its account's, and signs in (for its
+    // other teams): the session says nothing of the teams (protocol 2).
     let bob = s.add_device(&alice).await;
     assert_eq!(alice.revoke(&bob).await, StatusCode::NO_CONTENT);
     let unknown: Answer<ChallengeResponse> = s
         .client()
         .post(
-            "/v1/auth/challenge",
+            "/v2/auth/challenge",
             &ChallengeRequest {
                 device: random::<16>().to_vec(),
             },
         )
         .await;
-    let (u_status, u) = unknown.refused();
-    let (r_status, r) = bob.challenge().await.refused();
-    assert_eq!(
-        (u_status, &u.error, &u.message),
-        (r_status, &r.error, &r.message)
-    );
+    assert_eq!(unknown.refused().0, StatusCode::UNAUTHORIZED);
+    bob.challenge().await.ok();
     // An id of another length.
     let short: Answer<ChallengeResponse> = s
         .client()
         .post(
-            "/v1/auth/challenge",
+            "/v2/auth/challenge",
             &ChallengeRequest { device: vec![1; 3] },
         )
         .await;
@@ -275,7 +272,7 @@ async fn a_page_is_bounded_in_bytes_and_in_entries(b: Backend) {
     }
     let page: Entries = dave
         .client
-        .get("/v1/team/stream?since=0&limit=1000")
+        .get("/v2/teams/:t/stream?since=0&limit=1000")
         .await
         .ok();
     assert_eq!(page.entries.len(), 3);
@@ -292,7 +289,7 @@ async fn an_enrolment_token_lasts_at_most_its_bound_and_is_short(b: Backend) {
     let r: TokenResponse = alice
         .client
         .post(
-            "/v1/devices/enrollments",
+            "/v2/teams/:t/devices/enrollments",
             &EnrollmentRequest {
                 expires_in: Some(1_000_000_000),
                 token_hash: None,
@@ -305,7 +302,7 @@ async fn an_enrolment_token_lasts_at_most_its_bound_and_is_short(b: Backend) {
     let (status, p) = alice
         .client
         .post::<_, Registered>(
-            "/v1/devices/enrollments",
+            "/v2/teams/:t/devices/enrollments",
             &EnrollmentRequest {
                 expires_in: None,
                 token_hash: Some(vec![1; 31]),
@@ -325,7 +322,7 @@ async fn an_enrolment_token_lasts_at_most_its_bound_and_is_short(b: Backend) {
     let (status, p) = s
         .client()
         .post::<_, EnrollResponse>(
-            "/v1/enroll",
+            "/v2/enroll",
             &EnrollRequest {
                 token: r.token.clone(),
                 public_key: vec![1; 31],
@@ -376,7 +373,7 @@ async fn the_pairing_relay_bounds_what_it_carries(b: Backend) {
     let (status, _) = alice
         .client
         .post::<_, PairOpened>(
-            "/v1/pair",
+            "/v2/teams/:t/pair",
             &PairOpen {
                 message: vec![1; MAX_MESSAGE + 1],
             },
@@ -387,7 +384,7 @@ async fn the_pairing_relay_bounds_what_it_carries(b: Backend) {
     let opened: PairOpened = alice
         .client
         .post(
-            "/v1/pair",
+            "/v2/teams/:t/pair",
             &PairOpen {
                 message: vec![1; MAX_MESSAGE],
             },
@@ -398,7 +395,7 @@ async fn the_pairing_relay_bounds_what_it_carries(b: Backend) {
     // The new device's try: no session, and bounded.
     let big = s
         .client()
-        .request(Method::POST, &format!("/v1/pair/{slot}/try"))
+        .request(Method::POST, &format!("/v2/pair/{slot}/try"))
         .header("content-type", "application/cbor")
         .body(escouade_team_server::transport::cbor::encode(&PairTry {
             message: vec![2; MAX_MESSAGE + 1],
@@ -410,7 +407,7 @@ async fn the_pairing_relay_bounds_what_it_carries(b: Backend) {
     assert!(big.status().is_client_error());
     let big = s
         .client()
-        .request(Method::POST, &format!("/v1/pair/{slot}/try"))
+        .request(Method::POST, &format!("/v2/pair/{slot}/try"))
         .header("content-type", "application/cbor")
         .body(escouade_team_server::transport::cbor::encode(&PairTry {
             message: vec![2; 32],
@@ -423,7 +420,7 @@ async fn the_pairing_relay_bounds_what_it_carries(b: Backend) {
     // A refused try does not spend the slot's one try.
     let tried = s
         .client()
-        .request(Method::POST, &format!("/v1/pair/{slot}/try"))
+        .request(Method::POST, &format!("/v2/pair/{slot}/try"))
         .header("content-type", "application/cbor")
         .body(escouade_team_server::transport::cbor::encode(&PairTry {
             message: vec![2; 32],
@@ -436,7 +433,7 @@ async fn the_pairing_relay_bounds_what_it_carries(b: Backend) {
     let (status, _) = alice
         .client
         .post::<_, ()>(
-            &format!("/v1/pair/{slot}/answer"),
+            &format!("/v2/teams/:t/pair/{slot}/answer"),
             &PairAnswer {
                 sealed: vec![4; MAX_ANSWER + 1],
             },
@@ -456,55 +453,64 @@ async fn a_revoked_device_does_nothing_more(b: Backend) {
     assert_eq!(alice.revoke(&bob).await, StatusCode::NO_CONTENT);
     // With the session it had: nothing, on any route.
     let routes: Vec<(Method, String)> = vec![
-        (Method::GET, "/v1/devices".into()),
-        (Method::GET, "/v1/team/stream?since=0".into()),
-        (Method::POST, "/v1/team/stream".into()),
+        (Method::GET, "/v2/teams/:t/devices".into()),
+        (Method::GET, "/v2/teams/:t/stream?since=0".into()),
+        (Method::POST, "/v2/teams/:t/stream".into()),
         (
             Method::GET,
-            format!("/v1/projects/{}/stream?since=0", hex::encode(project)),
+            format!("/v2/teams/:t/projects/{}/stream?since=0", hex::encode(project)),
         ),
         (
             Method::POST,
-            format!("/v1/projects/{}/stream", hex::encode(project)),
+            format!("/v2/teams/:t/projects/{}/stream", hex::encode(project)),
         ),
         (
             Method::POST,
             format!(
-                "/v1/projects/{}/claims/{}",
+                "/v2/teams/:t/projects/{}/claims/{}",
                 hex::encode(project),
                 hex::encode(random::<16>())
             ),
         ),
         (
             Method::POST,
-            format!("/v1/projects/{}/keys", hex::encode(project)),
+            format!("/v2/teams/:t/projects/{}/keys", hex::encode(project)),
         ),
-        (Method::GET, "/v1/files/usage".into()),
-        (Method::POST, "/v1/devices/enrollments".into()),
-        (Method::POST, "/v1/pair".into()),
+        (Method::GET, "/v2/teams/:t/files/usage".into()),
+        (Method::POST, "/v2/teams/:t/devices/enrollments".into()),
+        (Method::POST, "/v2/teams/:t/pair".into()),
         (
             Method::POST,
-            format!("/v1/devices/{}/revoke", alice.id_hex()),
+            format!("/v2/teams/:t/devices/{}/revoke", alice.id_hex()),
         ),
     ];
-    for (method, path) in routes {
+    for (method, path) in &routes {
         let (status, _) = bob
             .client
-            .status(method.clone(), &path, Some(vec![0xa0]))
+            .status(method.clone(), path, Some(vec![0xa0]))
             .await;
-        assert_eq!(status, StatusCode::UNAUTHORIZED, "{method} {path}");
+        assert_eq!(status, StatusCode::NOT_FOUND, "{method} {path}");
     }
-    // Nor a new session.
+    // A new session (its device stays its account's, for its other teams): the team's routes still answer 404, and
+    // the team is no longer among its own.
     let mut again = Device {
         key: bob.key.clone(),
         id: bob.id.clone(),
-        team: bob.team.clone(),
+        team: Vec::new(),
+        account: bob.account.clone(),
         client: s.client(),
     };
-    assert_eq!(
-        again.sign_in().await.expect_err("refused").0,
-        StatusCode::UNAUTHORIZED
-    );
+    again.sign_in().await.unwrap();
+    again.set_team(&bob.team);
+    for (method, path) in &routes {
+        let (status, _) = again
+            .client
+            .status(method.clone(), path, Some(vec![0xa0]))
+            .await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{method} {path}");
+    }
+    let me: Me = again.client.get("/v2/me").await.ok();
+    assert!(me.teams.is_empty(), "{me:?}");
     s.finish().await;
 }
 
@@ -590,7 +596,7 @@ async fn a_trickled_body_is_cut_at_its_time() {
     .await;
     let mut tcp = tokio::net::TcpStream::connect(s.addr).await.unwrap();
     tcp.write_all(
-        b"POST /v1/enroll HTTP/1.1\r\nHost: x\r\nEscouade-Protocol: 1\r\nContent-Type: application/cbor\r\nContent-Length: 60000\r\n\r\n",
+        b"POST /v2/enroll HTTP/1.1\r\nHost: x\r\nEscouade-Protocol: 2\r\nContent-Type: application/cbor\r\nContent-Length: 60000\r\n\r\n",
     )
     .await
     .unwrap();
@@ -724,7 +730,7 @@ async fn the_connections_are_bounded_by_address_and_in_all() {
 }
 
 fn project_path(p: &[u8; 16], rest: &str) -> String {
-    format!("/v1/projects/{}{rest}", hex::encode(p))
+    format!("/v2/teams/:t/projects/{}{rest}", hex::encode(p))
 }
 
 async fn take_claim(d: &Device, p: &[u8; 16]) -> Answer<ClaimAnswer> {
@@ -759,7 +765,7 @@ async fn put_access(d: &Device, p: &[u8; 16], access: &AccessWire) -> (StatusCod
 }
 
 async fn used(d: &Device) -> u64 {
-    let usage: Usage = d.client.get("/v1/files/usage").await.ok();
+    let usage: Usage = d.client.get("/v2/teams/:t/files/usage").await.ok();
     usage.used
 }
 
@@ -827,22 +833,25 @@ async fn every_row_counts_in_the_projects_or_the_quota(b: Backend) {
     s.finish().await;
 }
 
-/// SR2-11: the token of `init` serves once, and lasts 24 hours: past them, it creates no team.
-async fn the_team_token_serves_once_and_expires(b: Backend) {
-    use escouade_team_server::db::{Quotas, StoreError, TEAM_TOKEN_TTL};
+/// SR2-11, the token of `init` gone (ESC-859): the token of `recovery-token` serves once, and lasts its bound: past it,
+/// it enrols no one.
+async fn a_recovery_token_serves_once_and_expires(b: Backend) {
+    use escouade_team_server::db::{Enrollee, Quotas, StoreError};
     use escouade_team_server::util::{now, token_hash};
     let s = TestServer::start(&b).await;
-    assert_eq!(TEAM_TOKEN_TTL, 24 * 3600);
+    let alice = s.new_team().await;
+    let team: [u8; 16] = alice.team.clone().try_into().unwrap();
+    let ttl = s.server.app().limits.enrollment_ttl_max.as_secs() as i64;
     // Once.
-    let token = s.team_token().await;
+    let token = s.server.new_recovery_token(team).await.unwrap();
     Device::enroll(&s, &token).await.expect("it serves");
     let (status, p) = Device::enroll(&s, &token).await.err().expect("refused");
     assert_eq!(
         (status, p.error.as_str()),
         (StatusCode::CONFLICT, "token_used")
     );
-    // Unused, past its 24 hours: refused, as unknown.
-    let token = s.team_token().await;
+    // Unused, past its bound: refused, as unknown.
+    let token = s.server.new_recovery_token(team).await.unwrap();
     let quotas = Quotas {
         team_bytes: 1 << 20,
         devices: 10,
@@ -854,8 +863,8 @@ async fn the_team_token_serves_once_and_expires(b: Backend) {
         .store
         .enroll(
             token_hash(&token),
-            random(),
-            now() + TEAM_TOKEN_TTL + 1,
+            Enrollee::New(random()),
+            now() + ttl + 1,
             quotas,
         )
         .await;
@@ -865,6 +874,8 @@ async fn the_team_token_serves_once_and_expires(b: Backend) {
         (status, p.error.as_str()),
         (StatusCode::UNAUTHORIZED, "bad_token")
     );
+    // A team the base does not hold has no recovery token.
+    assert!(s.server.new_recovery_token(random()).await.is_err());
     s.finish().await;
 }
 
@@ -881,7 +892,7 @@ async fn the_revoked_devices_leave_the_bound(b: Backend) {
     );
     assert_eq!(alice.revoke(&bob).await, StatusCode::NO_CONTENT);
     let carol = s.add_device(&alice).await;
-    let devices: Devices = alice.client.get("/v1/devices").await.ok();
+    let devices: Devices = alice.client.get("/v2/teams/:t/devices").await.ok();
     assert_eq!(devices.devices.len(), 3);
     assert!(devices.devices.iter().any(|d| d.id == bob.id && d.revoked));
     assert!(devices
@@ -900,7 +911,7 @@ async fn set_role(
         .client
         .request(
             Method::POST,
-            &format!("/v1/devices/{}/role", device.id_hex()),
+            &format!("/v2/teams/:t/devices/{}/role", device.id_hex()),
         )
         .header("content-type", "application/cbor")
         .body(escouade_team_server::transport::cbor::encode(
@@ -923,7 +934,7 @@ async fn the_last_administrator_is_not_revoked(b: Backend) {
         .client
         .status(
             Method::POST,
-            &format!("/v1/devices/{}/revoke", alice.id_hex()),
+            &format!("/v2/teams/:t/devices/{}/revoke", alice.id_hex()),
             None,
         )
         .await;
@@ -940,7 +951,7 @@ async fn the_last_administrator_is_not_revoked(b: Backend) {
     );
     assert_eq!(bob.revoke(&alice).await, StatusCode::NO_CONTENT);
     assert_eq!(bob.revoke(&bob).await, StatusCode::CONFLICT);
-    let devices: Devices = bob.client.get("/v1/devices").await.ok();
+    let devices: Devices = bob.client.get("/v2/teams/:t/devices").await.ok();
     assert!(devices
         .devices
         .iter()

@@ -24,7 +24,7 @@ both!(
 );
 
 fn path(p: &[u8; 16], rest: &str) -> String {
-    format!("/v1/projects/{}{rest}", hex::encode(p))
+    format!("/v2/teams/:t/projects/{}{rest}", hex::encode(p))
 }
 
 async fn take(
@@ -226,7 +226,7 @@ async fn a_write_under_a_stale_token_is_refused(b: Backend) {
     let team: Answer<Appended> = bob
         .client
         .post(
-            "/v1/team/stream",
+            "/v2/teams/:t/stream",
             &AppendRequest {
                 own: false,
                 lease: None,
@@ -338,7 +338,7 @@ async fn a_revoked_holder_holds_nothing(b: Backend) {
         .client
         .status(reqwest::Method::GET, &path(&p, "/claims"), None)
         .await;
-    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    assert_eq!(status, StatusCode::NOT_FOUND);
     let mine = take(&admin, &p, &t, None).await.ok();
     assert_eq!(
         (mine.claim.holder, mine.claim.last_holder),
