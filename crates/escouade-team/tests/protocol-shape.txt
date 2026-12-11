@@ -1,0 +1,161 @@
+# La forme du protocole du serveur d'équipe (ESC-856, docs/TEAM-SERVER.md §14), lue dans les sources par
+# crates/escouade-team/tests/protocol.rs : une ligne par route et méthode, type du client, trame du direct,
+# code de refus et en-tête, avec l'empreinte de ce qu'il porte. Jamais écrite à la main :
+# ESCOUADE_TEAM_PROTOCOL_SHAPE=bump (le numéro monté) ou ESCOUADE_TEAM_PROTOCOL_SHAPE="additive:<la note>".
+protocol 1
+additive ESC-872 : POST /v1/server/certificate/rotate (EX-0, le certificat propre du serveur renouvelé par un administrateur)
+code bad_body -
+code bad_cbor -
+code bad_device -
+code bad_hash -
+code bad_id -
+code bad_key -
+code bad_length -
+code bad_name -
+code bad_size -
+code bad_token -
+code busy -
+code claim_lost -
+code client_too_old -
+code drop_refused -
+code duplicate_device -
+code empty -
+code epoch_on_message -
+code epoch_reserved -
+code epoch_taken -
+code exists -
+code fence_on_team -
+code forbidden -
+code internal -
+code key_taken -
+code last_admin -
+code lease_lost -
+code no_access -
+code no_epoch -
+code not_admin -
+code not_cbor -
+code not_found -
+code not_in_project -
+code pair_gone -
+code pair_tried -
+code protocol_too_new -
+code quota -
+code rate_limited -
+code server_too_old -
+code service_stays -
+code slow_body -
+code snapshot_refused -
+code stale_token -
+code stale_version -
+code taken -
+code token_used -
+code too_large -
+code too_many -
+code too_many_live -
+code unauthorized -
+code unknown_device -
+code unknown_route -
+code void_refused -
+header escouade-protocol -
+header escouade-protocol-min -
+live Frame 7213e587a3d86ca3
+route DELETE /v1/files/{file} 9e8d9fe3db111b2d
+route DELETE /v1/pair/{slot} 9e8d9fe3db111b2d
+route DELETE /v1/projects/{project}/files/{file} 6e26ed634dec550e
+route DELETE /v1/projects/{project}/snapshot 26baf124abff1547
+route GET /v1/devices 35a2a7b89dab2e72
+route GET /v1/devices/enrollments/alerts cd98130513bb3382
+route GET /v1/dropped c1c13c0ac18173c2
+route GET /v1/files/usage a5a0277cd9498b26
+route GET /v1/files/{file} 31c23381f92bb77f
+route GET /v1/live b172c41e80a8999d
+route GET /v1/pair/{slot} 5547758461d201cc
+route GET /v1/pair/{slot}/try 31c23381f92bb77f
+route GET /v1/projects/{project}/access 1e0e87472e9cd0af
+route GET /v1/projects/{project}/claims bd8345c4c171c9f8
+route GET /v1/projects/{project}/files/{file} bd93b5765dd716cf
+route GET /v1/projects/{project}/snapshot ab3881096fdf8c61
+route GET /v1/projects/{project}/stream 71e837ee5fe0c29b
+route GET /v1/snapshots/unreadable 26bf66570c5d0345
+route GET /v1/team/leases/{name} 851eb0ec99355d76
+route GET /v1/team/stream b69b86e225fb1f26
+route POST /v1/auth/challenge 833846b37b88b8bc
+route POST /v1/auth/session 6560bba987e0966d
+route POST /v1/devices/enrollments 85850f1c219f8c0d
+route POST /v1/devices/{device}/revoke 9e8d9fe3db111b2d
+route POST /v1/devices/{device}/role be861585c8a60d06
+route POST /v1/enroll f606e3303d07fd1f
+route POST /v1/pair a135efefef2b742c
+route POST /v1/pair/{slot}/answer 2f09f72b9357fd8c
+route POST /v1/pair/{slot}/take 3231c2112bc23034
+route POST /v1/pair/{slot}/try 46a739178858456c
+route POST /v1/projects/{project}/claims/{ticket} 5062557dfcfd6587
+route POST /v1/projects/{project}/claims/{ticket}/hand c622b3af852b6ea0
+route POST /v1/projects/{project}/claims/{ticket}/release 75b6d24255387a18
+route POST /v1/projects/{project}/claims/{ticket}/renew 75b6d24255387a18
+route POST /v1/projects/{project}/claims/{ticket}/withdraw 75b6d24255387a18
+route POST /v1/projects/{project}/keys b83d285a7721b48c
+route POST /v1/projects/{project}/snapshot/unreadable b297415673337a70
+route POST /v1/projects/{project}/stream ba333b3967a3c32d
+route POST /v1/server/certificate/rotate 36b1ea26ac6b4d80
+route POST /v1/team/leases/{name} 851eb0ec99355d76
+route POST /v1/team/leases/{name}/release 2e8ab4242bed6b0e
+route POST /v1/team/leases/{name}/renew 2e8ab4242bed6b0e
+route POST /v1/team/stream 0fff2b0c5a28529d
+route PUT /v1/files/{file} 86d4274dcd5b0b31
+route PUT /v1/projects/{project}/access 6d3f4fda58640bf5
+route PUT /v1/projects/{project}/files/{file} 97f9430b8249ee89
+route PUT /v1/projects/{project}/snapshot b48fec55df35da07
+type AccessWire 03d6876604110018
+type AppendRequest 2865ce6e723e308d
+type Appended b9a7f799ac1692b1
+type ChallengeRequest 2f67b4dcb5b20adc
+type ChallengeResponse 90299a84abc78ef9
+type Claim 9d771851810eb9dd
+type ClaimAnswer 3e34ec824cbe7c97
+type ClaimRequest e44e40373ff8c54a
+type ClaimToken fde2e2460bb0bdba
+type Claims 6c5131c7bab6bc00
+type DeviceInfo a5d879dc4521f3f9
+type Devices a32062f725a74334
+type DroppedEntries a15db68c702b565a
+type DroppedInfo ae8b25042f2a621c
+type EnrollRequest cf223112e9f3c008
+type EnrollResponse 665c5ac1400c5996
+type EnrollmentRequest fa5806c555807857
+type Entries 5db45a33e15bf931
+type Entry 00c39b0c9ff2c08d
+type EpochTaken e6129de00b56dab5
+type FenceWire adbb87c05a3d0cba
+type Frame b739e168849dea51
+type HandRequest 587bfeb30804d32f
+type KeyNumber a93e4121d6faeff1
+type Kind b06b189896f84c6e
+type Lease 3927463d95c9b12e
+type LeaseAnswer c5b72a16e85f0d0e
+type LeaseFenceWire 9ff4cd896edf68d1
+type PairAnswer 8a6d09fb36d77474
+type PairMessage b5708496cd256659
+type PairOpen 7de75a708cf23995
+type PairOpened 1966c6e609716c89
+type PairTake a51afb258424d67b
+type PairTried 8df20eaaa5c8953d
+type PairTry 62ea59fe9908c7bb
+type Problem 0795f874c9de5c82
+type RefusedBody f6ee621c121f05b5
+type Registered fb3ea18e0e492d4c
+type Role 987ff65dcadb94e8
+type RoleRequest e62f10079ad663e2
+type SessionRequest 365192b7746f94c6
+type SnapshotFlag 4588e1af6e9c12ee
+type SnapshotInfo b5b5c81842c14d92
+type SnapshotKept 0fbefb58da232d82
+type SnapshotPut 48e18c914091cf52
+type TeamMessage e1680d4f3e1c9e68
+type TokenAlertInfo 7f19b00f38121381
+type TokenAlerts 87720b636254f583
+type TokenRequestBody 686b37e11b3b2fd1
+type TokenResponse b011372a6ab885a8
+type UnreadableInfo 253715480df1c52f
+type UnreadableSnapshots 4c9ac21ce41ca85e
+type Usage 2df634f00950844f

@@ -25,8 +25,8 @@ use ed25519_dalek::SigningKey;
 use escouade_audit::event::{
     self as ev, AccessChanged, Claim as ClaimDetail, ClaimFenced, ClientTooOld, DeviceEnrolled,
     DeviceKind, DeviceRevoked, DeviceTarget, EnrollToken, Handoff, InvitationTarget, ProjectTarget,
-    RateLimited, RateScope, Recipient, RoleChanged, RoleTarget, SessionRefusal, SessionRefused,
-    StreamTarget, TicketTarget, TooLarge,
+    RateLimited, RateScope, Recipient, RoleChanged, RoleTarget, ServerTooOld, SessionRefusal,
+    SessionRefused, StreamTarget, TicketTarget, TooLarge,
 };
 use escouade_audit::words::{Ip, Version};
 use escouade_audit::{
@@ -221,6 +221,8 @@ pub struct By {
 pub enum Refusal {
     RateLimited,
     TooOld,
+    /// The handshake refused a client that no longer speaks this server's protocol (ESC-856): the oldest it speaks.
+    ServerTooOld(u32),
     TooLarge(u64),
 }
 
@@ -882,6 +884,22 @@ impl Audit {
                         target: Nothing {},
                         detail: ClientTooOld {
                             version: Version::new(version).expect("a number is a version"),
+                        },
+                    },
+                );
+            }
+            Refusal::ServerTooOld(oldest) => {
+                if !self.once(format!("server.too_old {place} {oldest}"), HOUR) {
+                    return;
+                }
+                self.now(
+                    team.as_ref(),
+                    Fact::ServerTooOld {
+                        actor,
+                        target: Nothing {},
+                        detail: ServerTooOld {
+                            version: Version::new(oldest.to_string())
+                                .expect("a number is a version"),
                         },
                     },
                 );

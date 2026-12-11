@@ -40,11 +40,15 @@ pub fn bodies(data: &[u8]) {
     let _ = cbor::decode::<TokenRequest>(data);
     let _ = cbor::decode::<SnapshotPut>(data);
     if let Ok(v) = HeaderValue::from_bytes(data) {
-        let refused = handshake::refusal(crate::PROTOCOL, Some(&v));
+        // A client that says its protocol alone speaks that one alone: served when the server serves it.
+        let ours = handshake::Protocols::OURS;
+        let mut headers = axum::http::HeaderMap::new();
+        headers.insert(handshake::HEADER, v.clone());
+        let refused = handshake::refusal(ours, &headers);
         let said = v.to_str().ok().and_then(|s| s.trim().parse::<u32>().ok());
         assert_eq!(
             refused.is_none(),
-            said == Some(crate::PROTOCOL),
+            said.is_some_and(|p| (ours.min_client..=ours.protocol).contains(&p)),
             "the handshake on {v:?}"
         );
     }

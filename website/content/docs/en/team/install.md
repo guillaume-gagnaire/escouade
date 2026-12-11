@@ -125,7 +125,8 @@ The container runs read-only, with no capability, as its own user; only `/data` 
 - **The deployment fails on the image** (`manifest unknown`, `not found`): `ESCOUADE_TEAM_TAG` is missing or names a version that does not exist. Set `beta`, or the exact version (`2.3.0-beta.3`).
 - **The browser says the certificate is not valid, or nothing answers**: the domain does not point at the machine yet, ports 80 and 443 are closed, or “Domains” is in `http://`. The log of Coolify’s proxy says what Let’s Encrypt answers.
 - **“Create a team” says the token is not (or no longer) valid**: the token was already used, or is more than 24 hours old. Run `escouade-team-server init` again for a new token.
-- **“Update Escouade”, or the team server is behind**: the app and the server do not speak the same version of the protocol (see [Update](#update)).
+- **“Update Escouade”, or the team server is too old**: the app and the server no longer share a version of the protocol (see [Update](#update)).
+- **“This feature needs a more recent team server”**: the app is newer than the server and uses it, but this feature doesn’t exist on it yet. Update the server to get it; the rest works.
 
 ## With systemd
 
@@ -240,12 +241,13 @@ For a project’s stream: `--project <project id>` instead of `--stream team`; f
 
 Sessions and live connections are held in memory: on restart, the members’ apps reconnect and sign a new session on their own.
 
-**The version handshake.** Each request states the protocol version (`Escouade-Protocol`, `1` today). The server accepts its version and the one before:
+**The version handshake.** The app and the server don’t compare their version numbers but that of their protocol (`Escouade-Protocol`, `1` today): as long as it doesn’t change, an app and a server of different versions talk, either way round. Each also states the oldest protocol it still speaks (`Escouade-Protocol-Min`):
 
-- an older app is refused, and tells its user to update Escouade, as the team server no longer speaks that version;
-- an app newer than the server is refused, and says the team server is behind and its administrator must update it.
+- a newer app speaks to the server in the server’s protocol, as long as it still speaks it; a feature the server doesn’t have yet says it waits for the server’s update;
+- an app older than what the server serves is refused, and tells its user to update Escouade;
+- an app that no longer speaks the server’s protocol says the team server is too old and its administrator must update it.
 
-So update the server first: it keeps apps one version behind.
+So the server doesn’t have to follow every version of the app: update it when a new feature needs it.
 
 ## Monitor
 

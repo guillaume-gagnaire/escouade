@@ -41,8 +41,24 @@ use crate::transport::rate::{self, Limiter};
 use crate::transport::{body, handshake, listen};
 use crate::util::Id;
 
-/// The protocol of this server. It accepts this one and the one before (`transport::handshake`).
+/// The protocol of the team server this build speaks (ESC-856, `docs/TEAM-SERVER.md` §14): a client and a server go
+/// together as soon as their ranges meet, never by their versions of Escouade (`transport::handshake`).
+///
+/// - **A change that adds** (a route, an optional field or argument, an event of the live connection, a code) leaves it
+///   as it is: a client meets a server of before that lacks the route as « not served » (an unknown route is a 404
+///   `unknown_route`, a 404 without `Escouade-Protocol` on the servers of before ESC-856) and says it needs a newer
+///   server; a field it does not know is ignored, an event too. Its note « additive » goes in the shape
+///   (`crates/escouade-team/tests/protocol-shape.txt`).
+/// - **A change that breaks** (a route, a field, a code or a message removed, renamed or of another type, a new
+///   required field or argument) raises it, and [`MIN_CLIENT_PROTOCOL`] once the server no longer serves the one
+///   before.
+///
+/// The client says the same numbers (`escouade_team::wire::PROTOCOL`, `MIN_SERVER_PROTOCOL`): a test of
+/// `crates/escouade-team/tests/protocol.rs` checks they follow, and that the shape follows the number.
 pub const PROTOCOL: u32 = 1;
+
+/// The oldest protocol of a client this server still serves.
+pub const MIN_CLIENT_PROTOCOL: u32 = 1;
 
 pub struct App {
     pub store: Box<dyn Store>,
@@ -61,6 +77,8 @@ pub struct App {
     pub audit: audit::Audit,
     /// How it is served (EX-0): its own certificate, a certificate given, behind a proxy, or in http on the loopback.
     pub tls: std::sync::RwLock<Tls>,
+    /// The protocols it speaks: [`handshake::Protocols::OURS`] but in a test of another server's (ESC-856).
+    pub protocols: handshake::Protocols,
 }
 
 /// How the server is served (EX-0, `docs/TEAM-MULTI.md` § 4.5), as `/.well-known/escouade` says it.
@@ -152,6 +170,7 @@ impl Server {
                 own: None,
                 data: config.data.clone(),
             }),
+            protocols: config.protocols,
         });
         Ok(Server { app })
     }
@@ -320,13 +339,16 @@ impl Server {
                 "/v1/server/certificate/rotate",
                 post(api::rotate_certificate),
             )
-            .layer(middleware::from_fn_with_state(PROTOCOL, handshake::layer));
+            .layer(middleware::from_fn_with_state(
+                self.app.protocols,
+                handshake::layer,
+            ));
         Router::new()
             .route("/healthz", get(api::healthz))
             .route(escouade_cert::wellknown::PATH, get(api::well_known))
             .route("/join/{id}", get(api::join_page))
             .merge(v1)
-            .fallback(|| async { transport::Problem::not_found() })
+            .fallback(unknown_route)
             .layer(middleware::from_fn_with_state(
                 self.app.clone(),
                 limit_address,
@@ -438,6 +460,24 @@ async fn limit_pairing(State(app): State<Shared>, req: Request, next: Next) -> R
 }
 
 /// Counts and logs each request by its route's template: never a path with an id, an address or a token.
+/// A route the server does not have. Under `/v1`, a route of a newer server, perhaps (ESC-856): 404 `unknown_route`,
+/// with the server's protocols, which a client tells from a 404 of a route that has nothing at that address (a file
+/// gone) and says as « not served » (`escouade_team::ClientError::NotServed`). The servers of before ESC-856 answer
+/// `not_found` without `Escouade-Protocol` there: the client reads that too.
+async fn unknown_route(State(app): State<Shared>, uri: axum::http::Uri) -> Response {
+    if !uri.path().starts_with("/v1/") {
+        return transport::Problem::not_found().into_response();
+    }
+    let mut response = transport::Problem::new(
+        StatusCode::NOT_FOUND,
+        "unknown_route",
+        "this team server does not serve this route: it is older than this Escouade",
+    )
+    .into_response();
+    handshake::say(app.protocols, &mut response);
+    response
+}
+
 async fn observe(State(app): State<Shared>, req: Request, next: Next) -> Response {
     let started = Instant::now();
     let method = req.method().as_str().to_string();
@@ -466,6 +506,12 @@ async fn observe(State(app): State<Shared>, req: Request, next: Next) -> Respons
         let refusal = match status {
             StatusCode::TOO_MANY_REQUESTS => Some(audit::Refusal::RateLimited),
             StatusCode::UPGRADE_REQUIRED => Some(audit::Refusal::TooOld),
+            StatusCode::BAD_REQUEST => match response.extensions().get::<handshake::Refused>() {
+                Some(handshake::Refused::ServerTooOld(oldest)) => {
+                    Some(audit::Refusal::ServerTooOld(*oldest))
+                }
+                _ => None,
+            },
             StatusCode::PAYLOAD_TOO_LARGE => Some(audit::Refusal::TooLarge(
                 response
                     .extensions()

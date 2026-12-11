@@ -575,8 +575,9 @@ pub async fn well_known(State(app): State<Shared>) -> Response {
     };
     let answer = escouade_cert::WellKnown {
         escouade: "team".into(),
-        protocol: Some(crate::PROTOCOL),
-        min_protocol: Some(crate::PROTOCOL.saturating_sub(1).max(1)),
+        // The protocols of the handshake (ESC-856): Protocols::OURS, but in a test of another server's.
+        protocol: Some(app.protocols.protocol),
+        min_protocol: Some(app.protocols.min_client),
         claimable: None,
         tls: mode,
         rotations: escouade_cert::own::chain(&data),

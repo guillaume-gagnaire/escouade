@@ -70,7 +70,7 @@ Les sorties se cumulent. Chacune a son **tampon** sur le disque (`<data>/audit/f
 | `POST /v1/team/stream`, `/v1/projects/{id}/stream` | `stream.written` avec son **ancre** : le flux (`team`, un flux propre de l'équipe par son nom, `escouade.setting`, ou l'id du projet), le numéro de l'entrée, son époque (celle d'un commit, ou celle où en est le flux pour un message) et `ct`, le SHA-256 de ses octets chiffrés. Pour chaque entrée du flux de l'équipe et de ses flux propres (sauf les totaux des coûts), et pour les commits d'un projet ; jamais ses opérations (le travail de chacun, §6.2) ; `claim.fenced` pour une écriture sous un jeton de prise dépassé |
 | `PUT /v1/projects/{id}/access` | `project.access.changed` (ouvert à l'équipe, ou ses appareils, par 32 au plus) |
 | `/v1/projects/{id}/claims/{ticket}…` | `claim.taken`, `claim.released`, `claim.expired` (le bail d'un autre fini, à la reprise), `handoff.offered`, `handoff.taken`, `handoff.withdrawn` ; **jamais les renouvellements** |
-| avant toute route | `rate.limited` (une adresse ou un appareil, une fois par minute avec le nombre de refus depuis), `client.too_old` (une fois par heure pour une adresse et une version), `request.too_large` (un corps refusé pour sa taille, et la taille la plus grande de la route) |
+| avant toute route | `rate.limited` (une adresse ou un appareil, une fois par minute avec le nombre de refus depuis), `client.too_old` (une fois par heure pour une adresse et une version), `server.too_old` (un client qui ne parle plus le protocole du serveur, une fois par heure pour une adresse et son plus ancien protocole, ESC-856), `request.too_large` (un corps refusé pour sa taille, et la taille la plus grande de la route) |
 
 Les fichiers et les instantanés n'émettent rien : leurs octets sont le contenu des projets. Le serveur ne sait ni qui, ni quel projet, ni ce que fait un commit : la machine d'audit (AU-5) le nommera, par la même ancre.
 
@@ -80,10 +80,17 @@ escouade-team-server audit-key --data /var/lib/escouade-team-server | tail -1 > 
 escouade-audit verify --keys keys.json /var/log/escouade/audit*.jsonl
 ```
 
-## Le protocole (version 1)
+## Le protocole (protocole 1)
 
 - **CBOR** (RFC 8949) dans les deux sens, `Content-Type: application/cbor`. Les objets chiffrés y voyagent en chaînes d'octets, jamais en base64. Un fichier voyage en `application/octet-stream`, brut. Les corps sont dans `api::wire`.
-- **La poignée de main des versions** : chaque requête de `/v1` dit `Escouade-Protocol: <n>`. Le serveur accepte sa version et la précédente. Une plus vieille, ou pas d'en-tête, est refusée en 426 `client_too_old`, avec le message « Mets Escouade à jour ». Une plus récente est refusée en 400 `server_too_old` : le serveur est en retard. Chaque réponse dit la version du serveur dans le même en-tête.
+- **La poignée de main des protocoles** (ESC-856, `docs/TEAM-SERVER.md` §14.1, `transport/handshake.rs`) : chaque requête de `/v1` dit `Escouade-Protocol: <n>`, le protocole dans lequel elle est parlée, et `Escouade-Protocol-Min: <m>`, le plus ancien serveur que son client parle (absent : `n` seul, comme les clients d'avant). Le serveur a `PROTOCOL` et `MIN_CLIENT_PROTOCOL` (`lib.rs`), et prend un client dès que leurs plages se rencontrent, quelles que soient leurs versions d'Escouade :
+  - `n` plus ancien que `MIN_CLIENT_PROTOCOL`, ou pas d'en-tête : 426 `client_too_old`, « Mets Escouade à jour » (`client.too_old` dans l'audit) ;
+  - `m` plus récent que `PROTOCOL` : 400 `server_too_old`, son administrateur le met à jour (`server.too_old` dans l'audit) ;
+  - `n` plus récent que `PROTOCOL`, `m` pas : 400 `protocol_too_new`, avant toute route ; le client la renvoie dans le protocole du serveur ;
+  - sinon, servie, et la route sait dans quel protocole (`handshake::Spoken`).
+  Chaque réponse, un refus aussi, dit `Escouade-Protocol` (le protocole du serveur) et `Escouade-Protocol-Min` (son `MIN_CLIENT_PROTOCOL`). Le contrôle passe avant les routes ; l'authentification et les droits n'en changent pas.
+- **Une route que le serveur n'a pas** sous `/v1` (celle d'un serveur plus récent) : 404 `unknown_route`, avec les en-têtes du protocole. Le client en fait « non servi ». Un serveur d'avant ESC-856 y répondait `not_found` sans `Escouade-Protocol` ; le client le lit aussi.
+- **Quand le numéro monte** : un ajout (une route, un champ ou un argument optionnel, un événement du direct, un code) le laisse ; ce qui casse (retirer, renommer, changer de type, rendre obligatoire) le fait monter, et `MIN_CLIENT_PROTOCOL` quand le serveur ne sert plus le protocole d'avant. `crates/escouade-team/tests/protocol.rs` fige la forme et vérifie que le client dit les mêmes numéros.
 - **Un refus** est un corps CBOR `{error, message, detail?}`, avec un `error` stable pour le client.
 - **Le défi signé** : l'appareil signe `"escouade-team-server/auth/v1\0" ‖ id (16 octets) ‖ défi (32 octets)` avec sa clé Ed25519 (vérification stricte). Un défi sert une fois, pendant 60 s.
 

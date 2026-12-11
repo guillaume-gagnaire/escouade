@@ -6,6 +6,14 @@
 //! authorities, `escouade_plugins::tls::app_builder`) for the requests, and for the live connection the same proxy
 //! (an HTTP CONNECT tunnel, opened by hand as the app's live transcription does) and the same TLS configuration
 //! (`tls::config`). The tests put a transport of their own around it to play a server that lies.
+//!
+//! **The protocols** (ESC-856, `docs/TEAM-SERVER.md` §14): each request says the protocol it is spoken in
+//! (`Escouade-Protocol`) and the oldest of a server this client speaks (`Escouade-Protocol-Min`); each answer, the
+//! server's. [`HttpTransport`] speaks the highest protocol both speak: its own until a server answers, then the
+//! server's when it is older. A request a server refuses because it is spoken in a newer protocol than its own
+//! (`protocol_too_new`, or `server_too_old` from a server of before ESC-856, which knows no range) is sent again once
+//! in the server's, never in a protocol this client does not speak; a server older than every protocol it speaks is
+//! [`ClientError::ServerTooOld`]. A route the server does not have (a newer server's) is [`ClientError::NotServed`].
 
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -32,6 +40,10 @@ pub enum ClientError {
     ClientTooOld,
     #[error("le serveur d'équipe est en retard sur cette version d'Escouade : son administrateur doit le mettre à jour")]
     ServerTooOld,
+    /// A route the server does not have (ESC-856): a newer server's, added since this one. The function that needs it
+    /// is hidden or said to need a newer server, never shown as an error.
+    #[error("Cette fonction demande un serveur d'équipe plus récent : son administrateur doit le mettre à jour")]
+    NotServed,
     #[error("the server refused the sign-in: this device is unknown to it, or revoked")]
     SignInRefused,
     /// Another commit holds the epoch: process it first.
@@ -100,6 +112,9 @@ pub struct Reply {
     pub body: Vec<u8>,
     /// The seconds a 429 asks to wait (its `Retry-After`), when it says.
     pub retry_after: Option<u64>,
+    /// The server's protocol (its `Escouade-Protocol`), when it says: every answer of `/v1` does, but a route it does
+    /// not have on a server of before ESC-856.
+    pub protocol: Option<u32>,
 }
 
 /// What a live connection gives.
@@ -122,6 +137,10 @@ pub trait Transport: Send + Sync {
     async fn call(&self, call: Call) -> Result<Reply, ClientError>;
     /// Opens the live connection of `path` with the session `token`.
     async fn live(&self, path: &str, token: &str) -> Result<Box<dyn LiveSocket>, ClientError>;
+    /// The protocol it speaks to its server now (ESC-856): the highest both speak, once the server answered.
+    fn protocol(&self) -> u32 {
+        PROTOCOL
+    }
 }
 
 // === The app's transport ===
@@ -162,6 +181,10 @@ pub struct HttpTransport {
     http: reqwest::Client,
     tls: Option<Arc<rustls::ClientConfig>>,
     proxy: Option<reqwest::Url>,
+    /// The protocols this client speaks.
+    ours: Protocols,
+    /// The protocol it speaks to this server: its own until the server says an older one.
+    spoken: std::sync::atomic::AtomicU32,
 }
 
 impl HttpTransport {
@@ -186,7 +209,35 @@ impl HttpTransport {
             http,
             tls,
             proxy,
+            ours: Protocols::OURS,
+            spoken: std::sync::atomic::AtomicU32::new(PROTOCOL),
         })
+    }
+
+    /// The same, speaking `ours` instead of this build's protocols: a test that plays a newer or an older client.
+    pub fn with_protocols(mut self, ours: Protocols) -> Self {
+        self.ours = ours;
+        self.spoken = std::sync::atomic::AtomicU32::new(ours.protocol);
+        self
+    }
+
+    /// What a server said of its protocol in an answer: the protocol to speak to it from now on, if both speak one.
+    fn heard(&self, server: Option<u32>) -> Option<u32> {
+        let common = self.ours.common(server?)?;
+        self.spoken
+            .store(common, std::sync::atomic::Ordering::SeqCst);
+        Some(common)
+    }
+
+    /// The headers of the protocol of a request spoken in `spoken`.
+    fn protocol_headers(&self, spoken: u32) -> [(&'static str, String); 2] {
+        [
+            (PROTOCOL_HEADER, spoken.to_string()),
+            (
+                MIN_PROTOCOL_HEADER,
+                self.ours.min_server.min(spoken).to_string(),
+            ),
+        ]
     }
 
     fn url(&self, path: &str) -> Result<reqwest::Url, ClientError> {
@@ -205,32 +256,56 @@ impl Transport for HttpTransport {
             Method::Put => reqwest::Method::PUT,
             Method::Delete => reqwest::Method::DELETE,
         };
-        let mut r = self
-            .http
-            .request(method, self.url(&call.path)?)
-            .header("escouade-protocol", PROTOCOL.to_string());
-        if let Some(t) = &call.token {
-            r = r.bearer_auth(t);
+        let url = self.url(&call.path)?;
+        let mut again = true;
+        loop {
+            let spoken = self.protocol();
+            let mut r = self.http.request(method.clone(), url.clone());
+            for (name, value) in self.protocol_headers(spoken) {
+                r = r.header(name, value);
+            }
+            if let Some(t) = &call.token {
+                r = r.bearer_auth(t);
+            }
+            if let Some(ct) = call.content_type {
+                r = r.header("content-type", ct).body(call.body.clone());
+            }
+            let reply = r
+                .send()
+                .await
+                .map_err(|e| ClientError::Net(e.to_string()))?;
+            let status = reply.status().as_u16();
+            let header = |name| {
+                reply
+                    .headers()
+                    .get(name)
+                    .and_then(|v| v.to_str().ok())
+                    .and_then(|v| v.trim().parse::<u64>().ok())
+            };
+            let retry_after = header(reqwest::header::RETRY_AFTER.as_str());
+            let protocol = header(PROTOCOL_HEADER).and_then(|p| u32::try_from(p).ok());
+            // A server older than the request's protocol refused it before any route (`protocol_too_new`, or
+            // `server_too_old` from a server of before ESC-856): sent again once in the server's, if this client
+            // speaks it. Nothing ran on the server; its body is read and dropped.
+            if let Some(common) = self.heard(protocol) {
+                if status == 400 && common < spoken && again {
+                    again = false;
+                    let _ = read_bounded(reply, MAX_REPLY).await;
+                    continue;
+                }
+            }
+            let body = read_bounded(reply, MAX_REPLY).await?;
+            return Ok(Reply {
+                status,
+                body,
+                retry_after,
+                protocol,
+            });
         }
-        if let Some(ct) = call.content_type {
-            r = r.header("content-type", ct).body(call.body);
-        }
-        let reply = r
-            .send()
-            .await
-            .map_err(|e| ClientError::Net(e.to_string()))?;
-        let status = reply.status().as_u16();
-        let retry_after = reply
-            .headers()
-            .get(reqwest::header::RETRY_AFTER)
-            .and_then(|v| v.to_str().ok())
-            .and_then(|v| v.trim().parse::<u64>().ok());
-        let body = read_bounded(reply, MAX_REPLY).await?;
-        Ok(Reply {
-            status,
-            body,
-            retry_after,
-        })
+    }
+
+    fn protocol(&self) -> u32 {
+        self.spoken.load(std::sync::atomic::Ordering::SeqCst)
     }
 
     async fn live(&self, path: &str, token: &str) -> Result<Box<dyn LiveSocket>, ClientError> {
@@ -279,24 +354,38 @@ impl Transport for HttpTransport {
                 .parse()
                 .map_err(|_| ClientError::Net("the token".into()))?,
         );
-        headers.insert(
-            "escouade-protocol",
-            PROTOCOL
-                .to_string()
-                .parse()
-                .expect("a number is a header value"),
-        );
+        for (name, value) in self.protocol_headers(self.protocol()) {
+            headers.insert(name, value.parse().expect("a number is a header value"));
+        }
         let config = tokio_tungstenite::tungstenite::protocol::WebSocketConfig::default()
             .max_message_size(Some(MAX_LIVE_MESSAGE))
             .max_frame_size(Some(MAX_LIVE_MESSAGE));
         let (socket, _) = tokio_tungstenite::client_async_with_config(request, io, Some(config))
             .await
             .map_err(|e| match e {
-                tokio_tungstenite::tungstenite::Error::Http(r) => ClientError::Refused {
-                    status: r.status().as_u16(),
-                    error: "live".into(),
-                    message: "the live connection was refused".into(),
-                },
+                tokio_tungstenite::tungstenite::Error::Http(r) => {
+                    // Refused by the handshake: the next connection speaks the server's protocol, if this client
+                    // speaks it (the live feed connects again by itself).
+                    let server = r
+                        .headers()
+                        .get(PROTOCOL_HEADER)
+                        .and_then(|v| v.to_str().ok())
+                        .and_then(|v| v.trim().parse::<u32>().ok());
+                    match (r.status().as_u16(), server) {
+                        (400, Some(p)) if self.ours.common(p).is_none() => {
+                            ClientError::ServerTooOld
+                        }
+                        (426, _) => ClientError::ClientTooOld,
+                        (status, _) => {
+                            self.heard(server);
+                            ClientError::Refused {
+                                status,
+                                error: "live".into(),
+                                message: "the live connection was refused".into(),
+                            }
+                        }
+                    }
+                }
                 e => ClientError::Net(e.to_string()),
             })?;
         Ok(Box::new(WsSocket { socket }))
@@ -469,7 +558,18 @@ fn refusal(reply: &Reply) -> ClientError {
     let problem: Option<Problem> = wire::decode(&reply.body).ok();
     match (reply.status, problem) {
         (426, _) => ClientError::ClientTooOld,
-        (400, Some(p)) if p.error == "server_too_old" => ClientError::ServerTooOld,
+        (400, Some(p)) if p.error == "server_too_old" || p.error == "protocol_too_new" => {
+            ClientError::ServerTooOld
+        }
+        // A route the server does not have (ESC-856): `unknown_route` since ESC-856; before, the fallback's
+        // `not_found`, the one answer of the server without its protocol; a method a route does not have, 405.
+        (404, Some(p))
+            if p.error == "unknown_route"
+                || (p.error == "not_found" && reply.protocol.is_none()) =>
+        {
+            ClientError::NotServed
+        }
+        (405, _) => ClientError::NotServed,
         (409, Some(p)) if p.error == "epoch_taken" => {
             match p.detail.and_then(|d| d.deserialized::<EpochTaken>().ok()) {
                 Some(detail) => ClientError::EpochTaken(detail),
@@ -697,6 +797,11 @@ impl ServerClient {
 
     pub fn device(&self) -> [u8; 16] {
         self.device
+    }
+
+    /// The protocol this client speaks to its server now (ESC-856): the highest both speak, once the server answered.
+    pub fn protocol(&self) -> u32 {
+        self.transport.protocol()
     }
 
     /// Signs a new challenge and takes its session.

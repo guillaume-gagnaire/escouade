@@ -580,6 +580,17 @@ impl Core {
                 self.team_overseer_rest(team_id);
                 return;
             }
+            LeaseState::NotServed => {
+                // A team server of before the leases (ESC-856): said, never an error.
+                ts.state = "unknown".into();
+                ts.text = tr_in!(
+                    lang,
+                    "l’Overseer d’équipe demande un serveur d’équipe plus récent : son administrateur doit le mettre à jour",
+                    "the team's Overseer needs a newer team server: its administrator has to update it"
+                );
+                self.team_overseer_rest(team_id);
+                return;
+            }
             LeaseState::Unknown | LeaseState::Stopped => {
                 ts.state = "unknown".into();
                 ts.text = tr_in!(

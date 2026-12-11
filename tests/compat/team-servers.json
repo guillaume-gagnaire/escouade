@@ -1,0 +1,6 @@
+{
+  "$comment": "Les escouade-team-server publiés contre lesquels la CI fait tourner le client d'équipe (ESC-856, docs/TEAM-SERVER.md §14.1) : le job « Team server (published) », scripts/team-server-compat.sh. Seules les versions publiées après « after » y entrent : elles ont la poignée de main d'ESC-856 (les deux en-têtes du protocole). La plus ancienne version encore permise (son protocole >= MIN_SERVER_PROTOCOL de crates/escouade-team/src/wire.rs) et la dernière de chaque protocole. Vide, le job le dit et réussit. « without » : les fonctions ajoutées depuis, que le test attend « non servies ». Les serveurs d'avant, du protocole 1 : team-servers-before.json. crates/escouade-team/tests/protocol.rs vérifie les deux listes.",
+  "repository": "guillaume-gagnaire/escouade",
+  "after": "2.3.0-beta.18",
+  "servers": []
+}

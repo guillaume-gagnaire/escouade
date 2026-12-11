@@ -568,20 +568,21 @@ export async function takeQuota(
   day: string,
   line: string,
 ): Promise<'send' | 'first-over' | 'over'> {
+  // One statement: the count and, past the limit, the line kept for the summary are written together (under the row's
+  // lock), so no reader sees one without the other, and a process that dies here loses neither.
   const [row] = await db
     .insert(discordQuota)
     .values({ channel, login, day, sent: 1 })
     .onConflictDoUpdate({
       target: [discordQuota.channel, discordQuota.login, discordQuota.day],
-      set: { sent: sql`${discordQuota.sent} + 1` },
+      set: {
+        sent: sql`${discordQuota.sent} + 1`,
+        skipped: sql`case when ${discordQuota.sent} + 1 > ${PER_AUTHOR_DAY} then ${discordQuota.skipped} || ${JSON.stringify([line])}::jsonb else ${discordQuota.skipped} end`,
+      },
     })
     .returning({ sent: discordQuota.sent });
   const n = row!.sent;
   if (n <= PER_AUTHOR_DAY) return 'send';
-  await db
-    .update(discordQuota)
-    .set({ skipped: sql`${discordQuota.skipped} || ${JSON.stringify([line])}::jsonb` })
-    .where(and(eq(discordQuota.channel, channel), eq(discordQuota.login, login), eq(discordQuota.day, day)));
   return n === PER_AUTHOR_DAY + 1 ? 'first-over' : 'over';
 }
 

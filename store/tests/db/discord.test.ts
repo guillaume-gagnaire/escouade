@@ -322,9 +322,19 @@ describe.skipIf(!url)('the announcements on Discord', () => {
     for (let i = 0; i < PER_AUTHOR_DAY + 2; i++) ids.push((await version('io.github.sroux.ntfy', `1.0.${i}`)).id);
     for (const id of ids) await announce({ kind: 'new-version', version: id });
     // Every job worked: each channel counted all of them.
-    const counted = async () => (await db.select().from(discordQuota)).reduce((n, r) => n + r.sent, 0);
+    // Done when the counts, the lines kept for the summary and the two summaries planned (they come after the count, in
+    // the job) are all there: waiting for one alone reads the others half written.
+    const done = async () => {
+      const rows = await db.select().from(discordQuota);
+      const { rows: planned } = await pool.query('select 1 from pgboss.job where name = $1', [DISCORD_SUMMARY]);
+      return (
+        rows.reduce((n, r) => n + r.sent, 0) >= 2 * (PER_AUTHOR_DAY + 2) &&
+        rows.reduce((n, r) => n + r.skipped.length, 0) >= 4 &&
+        planned.length >= 2
+      );
+    };
     const end = Date.now() + 80_000;
-    while ((await counted()) < 2 * (PER_AUTHOR_DAY + 2) && Date.now() < end) await new Promise((r) => setTimeout(r, 200));
+    while (!(await done()) && Date.now() < end) await new Promise((r) => setTimeout(r, 200));
     expect(discord.of('fr')).toHaveLength(PER_AUTHOR_DAY);
     const rows = await db.select().from(discordQuota);
     expect(rows.map((r) => [r.channel, r.sent, r.skipped.length]).sort()).toEqual([

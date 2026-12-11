@@ -128,6 +128,12 @@ async fn own_certificate_pinned_on_a_proof_rotated_by_an_administrator_and_its_k
     assert_eq!(seen.fingerprint, own.fingerprint());
     let wk = well_known.unwrap();
     assert_eq!(wk.escouade, "team");
+    // The protocols of its handshake (ESC-856).
+    let ours = escouade_team_server::transport::handshake::Protocols::OURS;
+    assert_eq!(
+        (wk.protocol, wk.min_protocol),
+        (Some(ours.protocol), Some(ours.min_client))
+    );
     assert_eq!(wk.tls, Some(TlsMode::Own));
     assert!(wk.rotations.is_empty());
 

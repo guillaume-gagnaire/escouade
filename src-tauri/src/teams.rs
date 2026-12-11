@@ -239,7 +239,10 @@ pub fn say(e: &TeamError) -> String {
         TeamError::Crypto(CryptoError::Decrypt) => "Ces mots n’ouvrent pas la dernière clé de secours de l’équipe : est-ce la clé en vigueur ?".into(),
         TeamError::Client(ClientError::Net(m)) => format!("Le serveur d’équipe ne répond pas : {m}"),
         TeamError::Client(ClientError::SignInRefused) => "Le serveur refuse cet appareil : il a été retiré de l’équipe.".into(),
-        TeamError::Client(c @ (ClientError::ClientTooOld | ClientError::ServerTooOld)) => c.to_string(),
+        // The protocols (ESC-856): the side to update, and a function of a newer server than this one, said as such.
+        TeamError::Client(
+            c @ (ClientError::ClientTooOld | ClientError::ServerTooOld | ClientError::NotServed),
+        ) => c.to_string(),
         TeamError::Client(c) if c.code() == Some("bad_token") || c.code() == Some("token_used") => {
             "Ce jeton n’est pas (ou plus) valable : il ne sert qu’une fois.".into()
         }

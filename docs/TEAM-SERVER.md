@@ -846,7 +846,7 @@ Seulement des pistes, à étudier plus tard. **Étudiées (ESC-580)** : `docs/TE
 - **Le protocole** :
   - HTTPS pour les requêtes, WebSocket pour la diffusion ;
   - des messages en CBOR, et les objets chiffrés en binaire ;
-  - une API versionnée : le serveur accepte la version du client et la précédente, et refuse plus vieux avec « Mets Escouade à jour ».
+  - une API versionnée par un numéro de protocole : un client et un serveur vont ensemble dès que leurs plages se rencontrent, quelles que soient leurs versions d'Escouade (§14.1).
 - **L'installation, par l'équipe** :
   - une image Docker et un `docker-compose.yml` d'exemple, avec Caddy pour TLS ;
   - ou le binaire et son service systemd ;
@@ -875,6 +875,36 @@ sh scripts/fuzz.sh 3600 journal # une cible, une heure
 ```
 
 `fuzz/` est un paquet à part, à la racine : son workspace et son verrou sont à lui, rien n'en passe dans `src-tauri/Cargo.lock` ni dans `cargo deny`. Les corps des cibles sont dans les crates (`crates/escouade-team/src/fuzzing/`, `crates/escouade-team-server/src/fuzzing.rs`, derrière leur feature `fuzzing`), et leurs tests les jouent sur `fuzz/seeds/` à chaque passage de nextest : une trouvaille y devient une graine, donc un test de non-régression. Ce que chaque cible couvre, et ce qu'elle ne couvre pas, est dans le README d'`escouade-team` (« Le fuzzing »).
+
+### 14.1 Le protocole et ses versions (ESC-856)
+
+Comme l'API distante du mode serveur (ESC-834, `docs/REMOTE.md`) : tant que le protocole ne change pas, rien ne bloque.
+
+- **Les numéros.**
+  - Le serveur a `PROTOCOL` et `MIN_CLIENT_PROTOCOL`, le plus ancien protocole de client qu'il sert encore (`crates/escouade-team-server/src/lib.rs`).
+  - Le client a `PROTOCOL` et `MIN_SERVER_PROTOCOL`, le plus ancien protocole de serveur qu'il parle encore (`crates/escouade-team/src/wire.rs`).
+  - Les deux sont à 1. Un test (`crates/escouade-team/tests/protocol.rs`) vérifie que le client et le serveur d'un même arbre disent les mêmes.
+- **La poignée de main.** Chaque requête de `/v1` dit, dans `Escouade-Protocol`, le protocole dans lequel elle est parlée, et dans `Escouade-Protocol-Min` le plus ancien serveur que son client parle. Chaque réponse, un refus aussi, dit les deux numéros du serveur dans les mêmes en-têtes. Le contrôle passe avant toute route, donc avant l'authentification et les droits, qui ne changent pas.
+- **La règle** (`transport::handshake::check`) :
+  - un client plus ancien que `MIN_CLIENT_PROTOCOL` (ou sans en-tête) : 426 `client_too_old`, « Mets Escouade à jour », et `client.too_old` dans l'audit ;
+  - un client dont le plus ancien serveur est plus récent que ce serveur : 400 `server_too_old`, « son administrateur doit le mettre à jour », et `server.too_old` dans l'audit ;
+  - une requête parlée dans un protocole plus récent que celui du serveur, d'un client qui parle encore le sien : 400 `protocol_too_new`, avant toute route ; le client la renvoie une fois dans le protocole de l'en-tête ;
+  - sinon, servie.
+- **Les serveurs déjà publiés** (protocole 1, avant ESC-856) ne connaissent pas les plages : ils refusent tout en-tête plus grand que 1 par `server_too_old`, avec `Escouade-Protocol: 1` dans leur réponse. Le client fait de même qu'avec `protocol_too_new` : il lit le protocole du serveur, renvoie la requête dans le plus haut protocole commun s'il le parle, et parle ce protocole ensuite. Il ne ment jamais : chaque requête dit le protocole dans lequel elle est vraiment parlée, et il ne descend jamais sous `MIN_SERVER_PROTOCOL`. Pourquoi ce choix : la seule chose qu'un serveur publié dit de lui est l'en-tête de ses réponses, et un refus de la poignée de main arrive avant toute route, donc sans effet ; le renvoi coûte une requête par connexion à un serveur plus ancien, aucune à un serveur du même protocole.
+- **Quand le numéro monte.**
+  - **Un ajout ne le fait pas monter** : une route, un champ ou un argument optionnel, un événement du direct, un code de refus. Le client ignore un champ et un événement qu'il ne connaît pas.
+  - **Ce qui casse le fait monter** : une route, un champ, un code ou un message retiré, renommé ou d'un autre type, un champ ou un argument devenu obligatoire. `MIN_CLIENT_PROTOCOL` monte quand le serveur ne sert plus le protocole d'avant.
+  - Le garde-fou : `crates/escouade-team/tests/protocol-shape.txt` fige la forme (les routes de `/v1` et leurs méthodes, les types de `wire.rs`, les trames du direct, les codes de refus, les en-têtes), lue par `syn` dans les sources, en ne suivant que les types sérialisés (la leçon d'ESC-853). Le test échoue quand elle change. Un ajout : `ESCOUADE_TEAM_PROTOCOL_SHAPE="additive:ESC-123 : ce qui est ajouté"` (refusé si une route, une méthode, un type, une trame, un code ou un en-tête a disparu). Une rupture : monter `PROTOCOL` des deux côtés, puis `ESCOUADE_TEAM_PROTOCOL_SHAPE=bump`. Puis relancer `cargo nextest run -p escouade-team --test protocol`.
+- **Une route ajoutée, absente d'un serveur plus ancien du même protocole.** Un serveur répond 404 `unknown_route` à une route de `/v1` qu'il n'a pas ; un serveur publié avant ESC-856, un 404 `not_found` sans `Escouade-Protocol` (la seule réponse de `/v1` sans lui, vérifié sur la 2.3.0-beta.3). Une méthode absente d'une route est un 405. Le client en fait `ClientError::NotServed`, jamais une erreur brute : la fenêtre dit « Cette fonction demande un serveur d'équipe plus récent : son administrateur doit le mettre à jour ». Exemple vrai : les baux d'équipe (OE-2) manquent à la 2.3.0-beta.3 ; la machine d'équipe y attend, son Overseer d'équipe dit qu'il demande un serveur plus récent, et redemande toutes les minutes. Une liste de ce que le serveur sert n'apporterait rien de plus aux serveurs déjà publiés, qui ne la donnent pas : la tolérance au 404 suffit tant qu'aucune fonction n'est à cacher avant le premier appel. Le jour où l'une l'est, ajouter cette liste à la réponse de `/v1/auth/session` (un champ optionnel, donc un ajout).
+- **La preuve en CI** : le job « Team server (published) » (`team-server-compat` de `ci.yml`) fait tourner `crates/escouade-team/tests/compat.rs` contre chaque `escouade-team-server` publié de `tests/compat/team-servers.json` : la plus ancienne version encore permise et la dernière de chaque protocole, **parmi celles publiées avec cette poignée de main**, après la 2.3.0-beta.18 (son champ `after`). Tant qu'aucune ne l'est, la liste est vide : le job le dit et réussit (le serveur d'équipe doit devenir multi-équipes, ESC-857, sans doute avec un protocole neuf : la tenue avec les serveurs d'avant n'est plus exigée, décidé le 2026-12-11). Les serveurs du protocole 1 d'avant ESC-856, que le client sait encore parler, sont dans `tests/compat/team-servers-before.json` (2.3.0-beta.3 et 2.3.0-beta.18, essayés à la main : les six tests passent contre chacun), hors de la CI : `COMPAT_LIST=tests/compat/team-servers-before.json`. Son archive Linux x64 vient de la release GitHub et est vérifiée par son `.sha256` et son `.sig` (minisign, la clé de l'updater). Sans serveur publié, les mêmes tests tournent contre celui de l'arbre, et jouent en plus un serveur d'un autre protocole (`Config::protocols`) : les deux sens sont testés.
+  - **Ajouter une version** : à la première release qui porte cette poignée de main, une entrée `{ "version", "protocol", "why" }` dans la liste (avec `"without": ["leases"]` si elle n'a pas une fonction que le test connaît). À chaque release, la dernière de son protocole remplace la précédente. Quand le protocole monte, la dernière de l'ancien reste tant que `MIN_SERVER_PROTOCOL` la permet ; quand il la dépasse, l'entrée s'en va (le test de la liste le dit).
+  - **Le lancer chez soi** : `sh scripts/team-server-compat.sh` sous Linux. Sous Windows, la récupération dans Git Bash, puis les tests dans WSL :
+
+```sh
+COMPAT_DIR=/d/escouade-tmp/team-compat COMPAT_STEP=fetch sh scripts/team-server-compat.sh
+wsl -e bash -lc 'cd /mnt/c/<le dépôt> && COMPAT_DIR=/mnt/d/escouade-tmp/team-compat COMPAT_STEP=test \
+  CARGO_TARGET_DIR=$HOME/targets/escouade sh scripts/team-server-compat.sh'
+```
 
 ## 15. Les décisions
 
