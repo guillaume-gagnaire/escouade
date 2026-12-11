@@ -3,6 +3,7 @@
 # code de refus et en-tête, avec l'empreinte de ce qu'il porte. Jamais écrite à la main :
 # ESCOUADE_TEAM_PROTOCOL_SHAPE=bump (le numéro monté) ou ESCOUADE_TEAM_PROTOCOL_SHAPE="additive:<la note>".
 protocol 1
+additive ESC-872 : POST /v1/server/certificate/rotate (EX-0, le certificat propre du serveur renouvelé par un administrateur)
 code bad_body -
 code bad_cbor -
 code bad_device -
@@ -96,6 +97,7 @@ route POST /v1/projects/{project}/claims/{ticket}/withdraw 75b6d24255387a18
 route POST /v1/projects/{project}/keys b83d285a7721b48c
 route POST /v1/projects/{project}/snapshot/unreadable b297415673337a70
 route POST /v1/projects/{project}/stream ba333b3967a3c32d
+route POST /v1/server/certificate/rotate 36b1ea26ac6b4d80
 route POST /v1/team/leases/{name} 851eb0ec99355d76
 route POST /v1/team/leases/{name}/release 2e8ab4242bed6b0e
 route POST /v1/team/leases/{name}/renew 2e8ab4242bed6b0e

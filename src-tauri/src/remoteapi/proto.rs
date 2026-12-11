@@ -285,6 +285,11 @@ pub enum ToServer {
     /// the server, restarted at rest. A device of the scope `computer` alone (a phone is refused with `scope`);
     /// answered by [`ToClient::UpdateAsked`] or [`ToClient::Refused`] (`token`, `scope`, `update`), then closed.
     UpdateServer { token: String, version: String },
+    /// A computer renews the server's own certificate (EX-0, `docs/TEAM-MULTI.md` § 4.5): a new key, the statement signed by
+    /// the old one and added to the chain of `/.well-known/escouade`, the old key erased; the devices that pinned it follow
+    /// without asking. A device of the scope `computer` alone; answered by [`ToClient::CertificateRotated`] or
+    /// [`ToClient::Refused`] (`token`, `scope`, `unavailable` when it holds no certificate of its own), then closed.
+    RotateCertificate { token: String },
     /// After the handshake, a measure of the way to the server and back (ESC-537: the latency the status bar says):
     /// answered at once by [`ToClient::Pong`] with the same `id`.
     Ping { id: u64 },
@@ -362,6 +367,9 @@ pub enum ToClient {
     Unpaired {},
     /// The server's update asked (ESC-702): it puts `to` in place, then restarts once at rest. The connection closes.
     UpdateAsked { to: String },
+    /// The server's certificate renewed (EX-0): the old fingerprint and the new one (SHA-256 of their SPKI, in base32 by
+    /// groups of four). The connection closes.
+    CertificateRotated { old: String, new: String },
     /// The answer to [`ToServer::Ping`].
     Pong { id: u64 },
     /// What a browser's device signs to connect (BC-2): 32 bytes at random (base64url), for this connection alone,

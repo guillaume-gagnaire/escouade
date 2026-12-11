@@ -566,6 +566,92 @@ impl crate::App {
     }
 }
 
+/// `/.well-known/escouade` (EX-0, `docs/TEAM-MULTI.md` § 4.2 and § 4.5), without a session: its kind, its protocols,
+/// how it is served (`tls`) and the chain of its signed rotations. Neither its teams nor its version; never a key.
+pub async fn well_known(State(app): State<Shared>) -> Response {
+    let (mode, data) = {
+        let tls = app.tls.read().unwrap_or_else(|e| e.into_inner());
+        (tls.mode, tls.data.clone())
+    };
+    let answer = escouade_cert::WellKnown {
+        escouade: "team".into(),
+        // The protocols of the handshake (ESC-856): Protocols::OURS, but in a test of another server's.
+        protocol: Some(app.protocols.protocol),
+        min_protocol: Some(app.protocols.min_client),
+        claimable: None,
+        tls: mode,
+        rotations: escouade_cert::own::chain(&data),
+    };
+    let body = serde_json::to_vec(&answer).unwrap_or_default();
+    (
+        StatusCode::OK,
+        [
+            (
+                header::CONTENT_TYPE,
+                HeaderValue::from_static("application/json"),
+            ),
+            (header::CACHE_CONTROL, HeaderValue::from_static("no-store")),
+        ],
+        body,
+    )
+        .into_response()
+}
+
+/// What a rotation of the certificate answers: the old fingerprint, the new one (SHA-256 of their SPKI) and its date.
+#[derive(Serialize, Deserialize, Debug)]
+pub struct CertificateRotated {
+    #[serde(with = "serde_bytes")]
+    pub old: Vec<u8>,
+    #[serde(with = "serde_bytes")]
+    pub new: Vec<u8>,
+    pub at: u64,
+}
+
+/// An administrator renews the server's own certificate (EX-0, § 4.5): a new key, the statement signed by the old one
+/// and added to the chain of `/.well-known/escouade`, the old key erased. The clients that pinned it follow without
+/// asking. Refused when the server holds no certificate of its own (a certificate given, behind a proxy). The gesture
+/// is MT-10's (« Gérer le serveur » › Certificat), and MT-2 narrows it to the server's owner and operators.
+pub async fn rotate_certificate(
+    State(app): State<Shared>,
+    authed: Authed,
+) -> Result<Cbor<CertificateRotated>, Problem> {
+    if !authed.is_admin() {
+        return Err(Problem::forbidden(
+            "only an administrator renews the server's certificate",
+        ));
+    }
+    let own = app
+        .tls
+        .read()
+        .unwrap_or_else(|e| e.into_inner())
+        .own
+        .clone()
+        .ok_or_else(|| {
+            Problem::new(
+                StatusCode::CONFLICT,
+                "no-own-certificate",
+                "the server holds no certificate of its own (a certificate given, or behind a proxy)",
+            )
+        })?;
+    let rotated = tokio::task::spawn_blocking(move || own.rotate())
+        .await
+        .map_err(|_| Problem::internal())?
+        .map_err(|e| {
+            tracing::error!(error = %e, "the certificate not rotated");
+            Problem::internal()
+        })?;
+    tracing::info!(
+        old = %rotated.old,
+        new = %rotated.new,
+        "the server's certificate rotated, signed by the old key (the old key erased)"
+    );
+    Ok(Cbor(CertificateRotated {
+        old: rotated.old.0.to_vec(),
+        new: rotated.new.0.to_vec(),
+        at: rotated.at,
+    }))
+}
+
 pub async fn healthz(State(app): State<Shared>) -> Response {
     match app.store.ping().await {
         Ok(()) => (StatusCode::OK, "ok\n").into_response(),

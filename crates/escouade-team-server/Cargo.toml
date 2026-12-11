@@ -51,10 +51,13 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "env-filter", "ansi"] }
 # The server's own audit (AU-2): the model, its outputs and its buffer.
 escouade-audit = { path = "../escouade-audit" }
+# https by its own certificate (EX-0): drawn by rcgen at the first start, rotated by a statement the old key signs.
+escouade-cert = { path = "../escouade-cert", features = ["server"] }
+serde_json = "1"
 
 [dev-dependencies]
 tempfile = "3"
 tokio-tungstenite = "0.29"
 rcgen = "0.14"
-serde_json = "1"
 escouade-team-crypto = { path = "../escouade-team-crypto" }
+escouade-cert = { path = "../escouade-cert", features = ["server", "client"] }

@@ -15,6 +15,7 @@ pub mod files;
 pub mod live;
 pub mod metrics;
 pub mod pair;
+pub mod tls;
 pub mod transport;
 pub mod util;
 
@@ -74,8 +75,20 @@ pub struct App {
     pub trust_proxy: bool,
     /// The server's own audit (AU-2): off unless an output is asked.
     pub audit: audit::Audit,
+    /// How it is served (EX-0): its own certificate, a certificate given, behind a proxy, or in http on the loopback.
+    pub tls: std::sync::RwLock<Tls>,
     /// The protocols it speaks: [`handshake::Protocols::OURS`] but in a test of another server's (ESC-856).
     pub protocols: handshake::Protocols,
+}
+
+/// How the server is served (EX-0, `docs/TEAM-MULTI.md` § 4.5), as `/.well-known/escouade` says it.
+pub struct Tls {
+    /// `own` (its own certificate), `public` (a certificate given, or behind a proxy), None in http on the loopback.
+    pub mode: Option<escouade_cert::TlsMode>,
+    /// Its own certificate, which `POST /v1/server/certificate/rotate` rotates.
+    pub own: Option<Arc<escouade_cert::own::OwnCert>>,
+    /// The data folder, where the chain of its rotations is kept.
+    pub data: std::path::PathBuf,
 }
 
 pub type Shared = Arc<App>;
@@ -152,6 +165,11 @@ impl Server {
             pair_rate: Limiter::new(config.rates.pairing),
             trust_proxy: config.trust_proxy,
             audit: audit::Audit::start(&config.audit, &config.data).map_err(Error::Audit)?,
+            tls: std::sync::RwLock::new(Tls {
+                mode: None,
+                own: None,
+                data: config.data.clone(),
+            }),
             protocols: config.protocols,
         });
         Ok(Server { app })
@@ -159,6 +177,17 @@ impl Server {
 
     pub fn app(&self) -> &Shared {
         &self.app
+    }
+
+    /// How it is served (EX-0): what `/.well-known/escouade` says, and the certificate a rotation renews.
+    pub fn set_tls(
+        &self,
+        mode: Option<escouade_cert::TlsMode>,
+        own: Option<Arc<escouade_cert::own::OwnCert>>,
+    ) {
+        let mut tls = self.app.tls.write().unwrap_or_else(|e| e.into_inner());
+        tls.mode = mode;
+        tls.own = own;
     }
 
     /// A one-use token that creates a team and its first device (`init`). Only its SHA-256 is kept. It lasts
@@ -306,12 +335,17 @@ impl Server {
                     .delete(api::delete_file),
             )
             .route("/v1/live", get(live::upgrade))
+            .route(
+                "/v1/server/certificate/rotate",
+                post(api::rotate_certificate),
+            )
             .layer(middleware::from_fn_with_state(
                 self.app.protocols,
                 handshake::layer,
             ));
         Router::new()
             .route("/healthz", get(api::healthz))
+            .route(escouade_cert::wellknown::PATH, get(api::well_known))
             .route("/join/{id}", get(api::join_page))
             .merge(v1)
             .fallback(unknown_route)

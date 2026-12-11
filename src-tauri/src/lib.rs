@@ -413,6 +413,10 @@ mod parallel_tests;
 mod servers;
 #[cfg(test)]
 mod servers_tests;
+// https to Escouade's servers, own certificates pinned on a proof (EX-0, ESC-872).
+mod servertrust;
+#[cfg(test)]
+mod servertrust_tests;
 mod sessioncopy;
 mod sharing;
 #[cfg(test)]

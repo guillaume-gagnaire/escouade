@@ -8,6 +8,7 @@ additive bêta 17 : foundAgain, facultatif, sur une copie reprise (restored) : u
 additive ESC-853 : rien de changé sur le fil ; l'empreinte ne suit plus que les types sérialisés (des homonymes du cœur la menaient à Core et AgentRt)
 additive ESC-855 : beforeProtocols, facultatif, sur le problème de version d'un serveur (un serveur d'avant les protocoles, à mettre à jour)
 additive ESC-858 : team_home et team_home_preview (« Ramener en local »), commandes neuves
+additive ESC-872 : rotateCertificate et certificateRotated (EX-0, le certificat propre du serveur renouvelé)
 command account_add_machine computer served e79224ec433547ee
 command account_create computer served b7dd6b68b1d1d571
 command account_key computer served beadf2a621e906e8
@@ -706,6 +707,7 @@ command warm_agent computer served 111297db8c27f39a
 command workflow_refine_plan computer served 3c4c97fe3681ba58
 event HostEvent d084a36939db19e4
 message Frame 99d9815d58928c66
+message ToClient::CertificateRotated 9d6f819174460c63
 message ToClient::Challenge f2042f7bdba0f82a
 message ToClient::Channel 9eac40af71ed8b0c
 message ToClient::Error 652f721a07a28eb2
@@ -729,6 +731,7 @@ message ToServer::Ping 3144bbb9aa1faf7a
 message ToServer::Proof c8ab771e8cf03cd9
 message ToServer::Prove f1214a4efe542b17
 message ToServer::Resume b85ae918ef4efc29
+message ToServer::RotateCertificate b8d1d393a39e77c6
 message ToServer::Unpair f28760478d68b23a
 message ToServer::UpdateServer 3eea278f785a5d08
 message codes f04ca787895a42f8
