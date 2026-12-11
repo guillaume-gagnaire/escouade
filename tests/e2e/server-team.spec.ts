@@ -16,6 +16,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Page } from '@playwright/test';
 import { expect, openSettingsPage, test } from './fixture';
+import { knownOverSsh } from './server';
 import { letIn } from './team-admit';
 import { openTeam } from './team-window';
 
@@ -126,17 +127,8 @@ test('the server enters the team as a machine and its team’s Overseer turns on
   await ipc(alice, 'team_create', { server: host, token, name: 'ACME', escrowPublic: null, escrowHolder: null });
 
   // The window, paired to « Travail » (the setup, the last gesture in its terminal).
-  const servers = await openSettingsPage(page, 'Serveurs');
-  await servers.getByTestId('servers-connect').click();
-  const dialog = page.getByRole('dialog', { name: 'Se connecter à un serveur' });
-  await dialog.getByRole('radio').first().click();
-  await dialog.getByRole('button', { name: /^Se connecter/ }).click();
-  await expect(dialog.getByText('Appairer ce poste à travail')).toBeVisible({ timeout: 30_000 });
-  await dialog.getByTestId('pair-over-ssh').click();
-  const pairCode = dialog.getByRole('group', { name: 'Code d’appairage, 8 caractères' });
-  await expect(pairCode.getByRole('textbox').last()).not.toHaveValue('', { timeout: 30_000 });
-  await dialog.getByRole('textbox', { name: 'Nom de l’espace' }).fill('Travail');
-  await dialog.getByRole('button', { name: /^Appairer/ }).click();
+  // Known by SSH, as « Se connecter à un serveur » paired it before EX-1 (its code got over SSH): the window on it.
+  await knownOverSsh(page, 'travail', 'Travail');
   await expect(page.getByTestId('title-machine')).toContainText('Travail', { timeout: 60_000 });
 
   // Alice, in the team's window: « Inscrire une machine de l'équipe » shows the code.

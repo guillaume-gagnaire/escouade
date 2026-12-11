@@ -4,9 +4,11 @@
   import { t } from '../../lib/i18n';
   import { errorText, teamsApi, type Created } from '../../lib/teams.svelte';
 
-  let { onmade, onback }: { onmade: (c: Created) => void; onback: () => void } = $props();
+  let { onmade, onback, server: recognized = '' }: { onmade: (c: Created) => void; onback: () => void; server?: string } = $props();
 
-  let server = $state('');
+  /** The address « Ajouter un serveur » recognized (EX-1), else typed here. */
+  // svelte-ignore state_referenced_locally
+  let server = $state(recognized);
   let token = $state('');
   let name = $state('');
   let escrow = $state(false);

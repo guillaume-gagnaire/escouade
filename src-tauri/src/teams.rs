@@ -818,6 +818,8 @@ impl Teams {
         // https alone, http to localhost; a server's own certificate pinned, never trusted without a proof (EX-0).
         let data = self.root.parent().unwrap_or(&self.root);
         let ready = crate::servertrust::client_for(&settings, data, base)?;
+        // Its kind retained (EX-1, § 4.3): a server added as an execution server is not taken as a team's in silence.
+        crate::servertrust::retain_kind(data, base, crate::servertrust::ServerKind::Team)?;
         let transport = HttpTransport::new(
             base,
             ready.client,

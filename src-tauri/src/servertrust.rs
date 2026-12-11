@@ -136,3 +136,113 @@ pub fn pinned_fingerprint(data: &Path, url: &str) -> Option<String> {
     let origin = escouade_cert::verify::origin_of(url)?;
     pins(data).get(&origin).map(|p| p.fingerprint.display())
 }
+
+/// The file of the kinds retained, in the data folder (EX-1, § 4.3): by origin (`host:port`), `team` or `run`.
+pub const KINDS_FILE: &str = "server-kinds.json";
+
+/// The kind of a server, as « Ajouter un serveur » recognized it and the list keeps it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ServerKind {
+    Team,
+    Run,
+}
+
+impl ServerKind {
+    /// From what `/.well-known/escouade` says (`team`, `run`).
+    pub fn of(said: &str) -> Option<Self> {
+        match said {
+            "team" => Some(ServerKind::Team),
+            "run" => Some(ServerKind::Run),
+            _ => None,
+        }
+    }
+}
+
+fn kinds_lock() -> &'static Mutex<()> {
+    static LOCK: OnceLock<Mutex<()>> = OnceLock::new();
+    LOCK.get_or_init(Default::default)
+}
+
+fn write_kinds(data: &Path, bytes: &[u8]) -> Result<(), String> {
+    let path = data.join(KINDS_FILE);
+    let tmp = data.join(format!("{KINDS_FILE}.tmp"));
+    std::fs::write(&tmp, bytes)
+        .and_then(|()| std::fs::rename(&tmp, &path))
+        .map_err(|e| e.to_string())
+}
+
+fn read_kinds(data: &Path) -> std::collections::BTreeMap<String, ServerKind> {
+    std::fs::read(data.join(KINDS_FILE))
+        .ok()
+        .and_then(|b| serde_json::from_slice(&b).ok())
+        .unwrap_or_default()
+}
+
+/// The kind retained for `url`'s server, if it was added.
+pub fn kind_retained(data: &Path, url: &str) -> Option<ServerKind> {
+    let origin = escouade_cert::verify::origin_of(url)?;
+    let _held = kinds_lock().lock().unwrap_or_else(|e| e.into_inner());
+    read_kinds(data).get(&origin).copied()
+}
+
+/// What a server that changed its kind is told (§ 4.3): refused, never switched in silence.
+pub fn kind_changed(now: ServerKind) -> String {
+    match now {
+        ServerKind::Run => tr!(
+            "Ce serveur répond maintenant comme un serveur d’exécution : retire-le et ajoute-le de nouveau si c’est voulu.",
+            "This server now answers as an execution server: remove it and add it again if that is intended."
+        ),
+        ServerKind::Team => tr!(
+            "Ce serveur répond maintenant comme un serveur d’équipe : retire-le et ajoute-le de nouveau si c’est voulu.",
+            "This server now answers as a team server: remove it and add it again if that is intended."
+        ),
+    }
+}
+
+/// `url`'s server added as `kind`: kept from now on. Refused with [`kind_changed`] when another kind was retained.
+pub fn retain_kind(data: &Path, url: &str, kind: ServerKind) -> Result<(), String> {
+    let Some(origin) = escouade_cert::verify::origin_of(url) else {
+        return Ok(());
+    };
+    let _held = kinds_lock().lock().unwrap_or_else(|e| e.into_inner());
+    let mut kinds = read_kinds(data);
+    match kinds.get(&origin) {
+        Some(was) if *was == kind => Ok(()),
+        Some(_) => Err(kind_changed(kind)),
+        None => {
+            kinds.insert(origin, kind);
+            let bytes = serde_json::to_vec_pretty(&kinds).map_err(|e| e.to_string())?;
+            write_kinds(data, &bytes)
+        }
+    }
+}
+
+/// `url`'s server removed from this computer: its kind forgotten, a server of the other kind may be added there.
+// Branched by the removal of a server known by its address (EX-3) and of a team server (MT).
+#[cfg_attr(not(test), allow(dead_code))]
+pub fn forget_kind(data: &Path, url: &str) -> Result<(), String> {
+    let Some(origin) = escouade_cert::verify::origin_of(url) else {
+        return Ok(());
+    };
+    let _held = kinds_lock().lock().unwrap_or_else(|e| e.into_inner());
+    let mut kinds = read_kinds(data);
+    if kinds.remove(&origin).is_some() {
+        let bytes = serde_json::to_vec_pretty(&kinds).map_err(|e| e.to_string())?;
+        write_kinds(data, &bytes)?;
+    }
+    Ok(())
+}
+
+/// [`reach`], its failure kept as it is: « Ajouter un serveur » tells a certificate refused from the network (EX-1).
+pub async fn reach_why(settings: &Settings, data: &Path, url: &str) -> Result<Reached, ReachError> {
+    let pins = pins(data);
+    let net = crate::tls::Net::of(settings);
+    let builder = builder_of(settings);
+    let way = Way {
+        pins: &pins,
+        public: crate::tls::verifier(&net),
+        builder: &builder,
+    };
+    client::reach(&way, url).await
+}

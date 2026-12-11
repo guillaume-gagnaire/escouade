@@ -39,7 +39,7 @@ Ne sont refusées à distance que les commandes du poste, et celles qui changent
 
 Chaque appareil a une **portée**, choisie à son appairage et gardée avec lui (`scope`) :
 
-- **poste** (`computer`) : tout ce qui est servi. Né de « Créer un code » (la fenêtre, un poste), d'`escouade-server pair` ou de « Se connecter à un serveur ». Un appareil appairé avant les portées en est un.
+- **poste** (`computer`) : tout ce qui est servi. Né de « Créer un code » (la fenêtre, un poste), d'`escouade-server pair` ou de « Se connecter à un serveur » (par SSH, avant EX-1 ; « Ajouter un serveur » ensuite). Un appareil appairé avant les portées en est un.
 - **téléphone** (`phone`) : ce que fait l'app du téléphone, rien d'autre : la boîte « À toi » et les fichiers de ses demandes, répondre aux autorisations et aux questions, lire et écrire dans une conversation (et ce qu'elle montre : ses fichiers envoyés, ses images, ses sous-agents), ce qui attend d'un coup d'œil, le Kanban en gestes simples (lancer, reprendre, valider, renvoyer, « L'agent résout », créer un ticket). **Ni terminal, ni fichiers, ni secrets, ni plugins, ni appareils (appairer, révoquer, la liste, l'accès du téléphone), ni réglages, ni réseau, ni la mise à jour du serveur.** Né du QR code d'un téléphone ; et tout appairage par le tunnel du téléphone, ou avec la clé d'un téléphone, donne cette portée, quel que soit le code.
 
 **Chaque commande a sa portée** dans la liste unique des commandes, celle de l'appareil le plus restreint qui peut l'appeler ; une commande ajoutée sans portée ne se construit pas, et une commande du poste ou refusée à distance est d'un poste. `docs/REMOTE.md` (« Le classement des commandes ») marque d'un « · téléphone » celles qu'un téléphone peut appeler, et un essai vérifie qu'il dit la même chose que la liste.
@@ -149,7 +149,7 @@ L'appareil de la page que sert `escouade-server --browser` n'a **pas de jeton** 
 
 ## Pas encore
 
-Une adresse `wss://` d'un domaine dans le client (le tunnel SSH et « Se connecter à un serveur » : voir *Se connecter à un serveur*).
+Une adresse `wss://` d'un domaine dans le client (le tunnel SSH et « Se connecter à un serveur » : voir *Ajouter un serveur*).
 
 ## Dans le tunnel du téléphone (ESC-567)
 

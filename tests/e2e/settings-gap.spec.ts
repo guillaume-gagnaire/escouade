@@ -9,7 +9,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import type { Locator, Page } from '@playwright/test';
-import { addProject, expect, openSettingsPage, test } from './fixture';
+import { addProject, expect, test } from './fixture';
+import { knownOverSsh } from './server';
 
 // « Clés SSH » reads a folder of the test's, empty, never this computer's ~/.ssh (its keys, its known hosts).
 test.use({ appEnv: { ESCOUADE_SSH_DIR: fs.mkdtempSync(path.join(os.tmpdir(), 'esc730-ssh-')) } });
@@ -155,18 +156,8 @@ test.describe('on a server', () => {
     test.setTimeout(300_000);
     const { page } = app;
     // « Se connecter à un serveur », paired by « le lancer d'ici par SSH », then a project of the server.
-    const settings = await openSettingsPage(page, 'Serveurs');
-    await settings.getByTestId('servers-connect').click();
-    const connect = page.getByRole('dialog', { name: 'Se connecter à un serveur' });
-    await connect.getByRole('radio').first().click();
-    await connect.getByRole('button', { name: /^Se connecter/ }).click();
-    await expect(connect.getByText(/^Appairer ce poste à/)).toBeVisible({ timeout: 30_000 });
-    await connect.getByTestId('pair-over-ssh').click();
-    await expect(connect.getByRole('group', { name: 'Code d’appairage, 8 caractères' }).getByRole('textbox').last()).not.toHaveValue('', {
-      timeout: 30_000,
-    });
-    await connect.getByRole('textbox', { name: 'Nom de l’espace' }).fill('Travail');
-    await connect.getByRole('button', { name: /^Appairer/ }).click();
+    // Known by SSH, as « Se connecter à un serveur » paired it before EX-1 (its code got over SSH): the window on it.
+    await knownOverSsh(page, 'travail', 'Travail');
     await expect(page.getByTestId('title-machine')).toContainText('Travail', { timeout: 60_000 });
     await addProject(page, app.repo);
     const dialog = await openSettings(page);

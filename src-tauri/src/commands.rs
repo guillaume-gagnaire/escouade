@@ -8241,6 +8241,21 @@ pub fn servers_ssh_hosts(servers: ServersState) -> Vec<crate::servers::sshconfig
     servers.ssh_hosts()
 }
 
+/// « Ajouter un serveur » (EX-1, ESC-873): the address typed, its kind recognized in the order of `docs/TEAM-MULTI.md`
+/// § 4.2 (a team link, `/.well-known/escouade`, the servers published before it), the probe carrying nothing secret.
+#[cfg(feature = "desktop")]
+#[tauri::command]
+pub async fn servers_recognize(
+    core: CoreState<'_>,
+    input: String,
+) -> Res<crate::servers::recognize::Recognition> {
+    let settings = core.settings.read().clone();
+    let data = core.data.root().to_path_buf();
+    let held = core.inner().clone();
+    let policy = move |host: &str| held.locks.read().check_ssh_server(host);
+    Ok(crate::servers::recognize::recognize(&settings, &data, &policy, &input).await)
+}
+
 /// Where a window connects, read before each of its tries: the main window to the server it is on (none on this
 /// computer); a space's own window (ESC-539, `space`: a server's id, or `here` for this computer) to that space.
 #[cfg(feature = "desktop")]

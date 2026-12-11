@@ -701,6 +701,7 @@ escouade_command::commands! {
         // « Se connecter à un serveur » (ESC-537): this computer's servers, their tunnel and their pairing.
         commands::servers_view,
         commands::servers_ssh_hosts,
+        commands::servers_recognize,
         commands::server_link,
         commands::server_links,
         commands::space_window,

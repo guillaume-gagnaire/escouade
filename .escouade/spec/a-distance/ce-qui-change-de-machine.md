@@ -9,7 +9,7 @@ compared: "2026-12-05T03:48:11+01:00"
 
 # Ce qui change de machine
 
-Quand la fenêtre est sur un serveur (voir *Se connecter à un serveur*), le cœur, ses agents et leurs fichiers sont sur le serveur ; l'utilisateur, son navigateur, son micro, son presse-papiers et ses dossiers sont sur le poste. Cette page dit, ligne par ligne, ce que fait chaque chose qui changerait de sens d'une machine à l'autre. **Sur le poste, rien ne change.**
+Quand la fenêtre est sur un serveur (voir *Ajouter un serveur*), le cœur, ses agents et leurs fichiers sont sur le serveur ; l'utilisateur, son navigateur, son micro, son presse-papiers et ses dossiers sont sur le poste. Cette page dit, ligne par ligne, ce que fait chaque chose qui changerait de sens d'une machine à l'autre. **Sur le poste, rien ne change.**
 
 La règle commune : **rien de ce que le serveur envoie ne s'ouvre ni ne s'exécute sur le poste sans un geste de l'utilisateur** ; le poste n'écoute que sur son 127.0.0.1 ; ce qui part du poste vers le serveur est dit là où il part.
 

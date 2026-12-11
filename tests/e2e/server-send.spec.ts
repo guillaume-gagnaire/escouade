@@ -12,7 +12,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
-import { addProject, expect, openSettingsPage, test } from './fixture';
+import { addProject, expect, test } from './fixture';
+import { knownOverSsh } from './server';
 
 const ORIGIN = 'https://git.example.invalid/acme/demo-api.git';
 // The bare copy the server clones from, in place of ORIGIN (its git alone is told so, a debug build only).
@@ -25,17 +26,8 @@ const git = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd,
 
 /** « Se connecter à un serveur »: the host `travail`, the code got over SSH, the space « Travail »; the window on it. */
 async function connect(page: Page) {
-  const settings = await openSettingsPage(page, 'Serveurs');
-  await settings.getByTestId('servers-connect').click();
-  const dialog = page.getByRole('dialog', { name: 'Se connecter à un serveur' });
-  await dialog.getByRole('radio').first().click();
-  await dialog.getByRole('button', { name: /^Se connecter/ }).click();
-  await expect(dialog.getByText('Appairer ce poste à travail')).toBeVisible({ timeout: 30_000 });
-  await dialog.getByTestId('pair-over-ssh').click();
-  const code = dialog.getByRole('group', { name: 'Code d’appairage, 8 caractères' });
-  await expect(code.getByRole('textbox').last()).not.toHaveValue('', { timeout: 30_000 });
-  await dialog.getByRole('textbox', { name: 'Nom de l’espace' }).fill('Travail');
-  await dialog.getByRole('button', { name: /^Appairer/ }).click();
+  // Known by SSH, as « Se connecter à un serveur » paired it before EX-1 (its code got over SSH): the window on it.
+  await knownOverSsh(page, 'travail', 'Travail');
   await expect(page.getByTestId('title-machine')).toContainText('Travail', { timeout: 60_000 });
 }
 

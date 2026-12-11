@@ -24,6 +24,7 @@
 
 pub mod client;
 pub mod received;
+pub mod recognize;
 pub mod sshconfig;
 pub mod tunnel;
 #[cfg(feature = "desktop")]

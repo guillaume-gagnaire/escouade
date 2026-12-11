@@ -524,7 +524,7 @@
 {#if app.modal?.kind === 'newProject'}
   <NewProjectModal />
 {:else if app.modal?.kind === 'connectServer'}
-  <ConnectServerModal existing={app.modal.existing} />
+  {#if app.modal.existing}<ConnectServerModal existing={app.modal.existing} />{/if}
 {:else if app.modal?.kind === 'sendServer'}
   <SendToServerModal projectId={app.modal.projectId} />
 {:else if app.modal?.kind === 'settings'}
@@ -594,7 +594,13 @@
 {:else if app.modal?.kind === 'teamName'}
   <TeamNameModal projectId={app.modal.projectId} then={app.modal.then} />
 {:else if app.modal?.kind === 'team'}
-  <TeamModal step={app.modal.step} link={app.modal.link} teamId={app.modal.teamId} expected={app.modal.expected} />
+  <TeamModal
+    step={app.modal.step}
+    link={app.modal.link}
+    teamId={app.modal.teamId}
+    expected={app.modal.expected}
+    server={app.modal.server}
+  />
 {:else if app.modal?.kind === 'teamPour'}
   <TeamPourModal projectId={app.modal.projectId} />
 {:else if app.modal?.kind === 'teamHandoff'}

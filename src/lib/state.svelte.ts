@@ -166,6 +166,8 @@ export type Modal =
       teamId?: string;
       /** The host of the server a repository names (TS-7): shown on the screen of the entry, never reached. */
       expected?: string;
+      /** The server « Ajouter un serveur » recognized (EX-1): « Créer une équipe » prefilled with it. */
+      server?: string;
     }
   /** « Verser à l'équipe » (TS-7): the tickets of before poured into the team's Kanban, after a preview. */
   | { kind: 'teamPour'; projectId: string }

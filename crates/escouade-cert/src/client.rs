@@ -81,8 +81,20 @@ fn http_origin(url: &str) -> Option<(bool, String)> {
     ))
 }
 
+/// The error with its causes (a name that does not resolve, a connection refused, the proxy's refusal are in them):
+/// what the client tells the user from.
 fn net(e: reqwest::Error) -> ReachError {
-    ReachError::Net(e.to_string())
+    let mut text = e.to_string();
+    let mut cause = std::error::Error::source(&e);
+    while let Some(c) = cause {
+        let said = c.to_string();
+        if !text.contains(&said) {
+            text.push_str(": ");
+            text.push_str(&said);
+        }
+        cause = c.source();
+    }
+    ReachError::Net(text)
 }
 
 /// The probe: `GET /.well-known/escouade`, with a client that accepts a server's own certificate to see it, and sends

@@ -417,6 +417,9 @@ mod servers_tests;
 mod servertrust;
 #[cfg(test)]
 mod servertrust_tests;
+// « Ajouter un serveur », the kind recognized (EX-1, ESC-873).
+#[cfg(test)]
+mod recognize_tests;
 mod sessioncopy;
 mod sharing;
 #[cfg(test)]

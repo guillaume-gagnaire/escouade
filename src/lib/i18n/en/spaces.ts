@@ -38,7 +38,7 @@ export default {
   },
   logo: {
     label: 'Escouade: this computer, connect to a server',
-    connect: 'Connect to a server…',
+    connect: 'Add a server…',
     settings: 'Settings',
     about: 'About Escouade',
   },
@@ -118,7 +118,7 @@ export default {
     scopeComputerDesc: 'Everything Escouade does on this server',
     scopePhoneDesc: '“Your turn”, conversations and the Kanban; no terminal, files or secrets',
     pairTitle: 'Pair a device',
-    pairText: 'For a computer, create a code and type it in “Connect to a server”. For a phone, scan the QR code.',
+    pairText: 'For a computer, create a code and type it in “Add a server”. For a phone, scan the QR code.',
     makeCodeTitle: 'Create a pairing code?',
     makeCodeText: 'Valid for 10 minutes, for one device. It replaces the pending code.',
     makeCodeConfirm: 'Create the code',

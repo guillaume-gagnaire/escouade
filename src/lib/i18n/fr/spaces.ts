@@ -41,7 +41,7 @@ export default {
   },
   logo: {
     label: 'Escouade : ce poste, se connecter à un serveur',
-    connect: 'Se connecter à un serveur…',
+    connect: 'Ajouter un serveur…',
     settings: 'Réglages',
     about: 'À propos d’Escouade',
   },
@@ -118,7 +118,7 @@ export default {
     pairedFrom: 'appairé depuis {device}',
     none: 'Aucun appareil appairé.',
     pairTitle: 'Appairer un appareil',
-    pairText: 'Pour un poste, crée un code et tape-le dans « Se connecter à un serveur ». Pour un téléphone, scanne le QR code.',
+    pairText: 'Pour un poste, crée un code et tape-le dans « Ajouter un serveur ». Pour un téléphone, scanne le QR code.',
     // ESC-1 : le code se crée après confirmation, et se journalise.
     makeCodeTitle: 'Créer un code d’appairage ?',
     makeCodeText: 'Valable 10 minutes, pour un seul appareil. Il remplace le code en attente.',

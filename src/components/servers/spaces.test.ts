@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { connection, connectionOf, type Connection, type ServerInfo } from '../../lib/connection.svelte';
 import { setLang } from '../../lib/i18n';
 import { locks, NO_LOCKS } from '../../lib/locks.svelte';
-import { servers } from '../../lib/servers.svelte';
+import { adding, servers } from '../../lib/servers.svelte';
 import { spaceKey } from '../../lib/shortcuts';
 import {
   contentless,
@@ -357,16 +357,18 @@ describe('the machine of the title bar and its switcher (direction A, ESC-732)',
     expect(screen.getByRole('dialog', { name: 'Changer d’espace' })).toBeVisible();
   });
 
-  it('this computer alone: no machine in the title bar, « Se connecter à un serveur » in the logo’s menu', async () => {
+  it('this computer alone: no machine in the title bar, « Ajouter un serveur » in the logo’s menu', async () => {
     view([]);
     const { menu } = await import('../../lib/menu.svelte');
     render(TitleBar);
     expect(screen.queryByTestId('title-machine')).toBeNull();
     await userEvent.click(screen.getByTestId('logo-menu'));
-    const item = menu.open?.items.find((i) => i.label === 'Se connecter à un serveur…');
+    const item = menu.open?.items.find((i) => i.label === 'Ajouter un serveur…');
     expect(item).toBeDefined();
     item?.onClick?.();
-    expect(app.modal).toEqual({ kind: 'connectServer' });
+    expect(app.modal).toEqual({ kind: 'settings', page: 'servers' });
+    expect(adding.open).toBe(true);
+    adding.open = false;
     menu.open = null;
   });
 });

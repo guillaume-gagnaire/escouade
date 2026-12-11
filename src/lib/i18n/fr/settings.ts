@@ -8,7 +8,7 @@ export default {
     features: { label: 'Fonctionnalités', desc: 'Ce qu’Escouade te montre : chaque fonctionnalité s’allume ou se coupe en entier.' },
     servers: {
       label: 'Serveurs',
-      desc: 'Les serveurs Escouade que ce poste connaît. Chacun est un espace : ses projets, ses agents, ses comptes et ses réglages restent sur lui.',
+      desc: 'Les serveurs d’équipe et d’exécution que ce poste connaît.',
     },
     phone: {
       label: 'Téléphone',

@@ -1,5 +1,6 @@
-// « Se connecter à un serveur » (ESC-537, docs/SERVER-UX.md § 2, 3, 4): the dialog's steps against a fake core (the
-// hosts of ~/.ssh/config, each state of a connection, the code typed, pasted or got over SSH, the pairing), the screens
+// « Se connecter à un serveur » (ESC-537, docs/SERVER-UX.md § 2, 3, 4): the dialog that pairs again a server known by
+// SSH against a fake core (each state of a connection, the code typed, pasted or got over SSH, the pairing; no host of
+// ~/.ssh/config listed any more since EX-1, ESC-873: a new server is added by its address), the screens
 // of the states in French and in English, and the machine said: title bar, status bar, band of a cut, composer paused,
 // Réglages › Serveurs.
 
@@ -47,12 +48,7 @@ function resetConnection() {
   });
 }
 
-const HOSTS = [
-  { alias: 'acme-escouade', hostName: 'escouade.acme.internal', user: 'escouade', port: 22 },
-  { alias: 'labo-gpu', hostName: '10.4.0.12', user: 'gpu', proxyJump: 'bastion-acme' },
-];
-
-describe('the dialog « Se connecter à un serveur »', () => {
+describe('the dialog that pairs again a server known by SSH', () => {
   let backend: ReturnType<typeof fakeBackend>;
   let attempt: (a: any) => unknown;
   let pair: (a: any) => unknown;
@@ -68,9 +64,11 @@ describe('the dialog « Se connecter à un serveur »', () => {
     });
     pair = () => ({ outcome: 'ok', value: 's1' });
     overSsh = () => ({ outcome: 'ok', value: 'K7Q4-MXR9' });
+    const view = { servers: [{ ...TRAVAIL, active: false }], active: null, tokensInFile: false, thisDevice: 'DESKTOP · Windows' };
+    servers.view = view;
     backend = fakeBackend({
-      servers_ssh_hosts: () => HOSTS,
-      servers_view: () => ({ servers: [], active: null, tokensInFile: false, thisDevice: 'DESKTOP · Windows' }),
+      servers_ssh_hosts: () => [{ alias: 'labo-gpu', hostName: '10.4.0.12' }],
+      servers_view: () => view,
       server_attempt: (a) => attempt(a),
       server_pair: (a) => pair(a),
       server_code_over_ssh: (a) => overSsh(a),
@@ -78,35 +76,22 @@ describe('the dialog « Se connecter à un serveur »', () => {
       server_cancel: () => null,
     });
   });
-  afterEach(cleanup);
-
-  it('lists the hosts of ~/.ssh/config with what they point to, and connects to the one chosen', async () => {
-    render(ConnectServerModal);
-    const dialog = await screen.findByRole('dialog', { name: 'Se connecter à un serveur' });
-    const radios = await within(dialog).findAllByRole('radio');
-    expect(radios.map((r) => r.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
-      'acme-escouade ~/.ssh/config escouade@escouade.acme.internal · port 22',
-      'labo-gpu ~/.ssh/config gpu@10.4.0.12 · par bastion-acme (ProxyJump)',
-    ]);
-    expect(radios[0]).toHaveAttribute('aria-checked', 'true');
-    expect(dialog).toHaveTextContent('aucune clé n’est copiée');
-    await userEvent.click(radios[1]);
-    await userEvent.click(within(dialog).getByRole('button', { name: /Se connecter/ }));
-    expect(backend.called('server_attempt')[0].args).toMatchObject({ host: 'labo-gpu', remotePort: null });
-    // Escouade answers: the pairing step, the code's eight cells.
-    expect(await within(dialog).findByText('Appairer ce poste à labo-gpu')).toBeVisible();
-    expect(within(dialog).getByRole('group', { name: 'Code d’appairage, 8 caractères' })).toBeVisible();
-    expect(dialog).toHaveTextContent('Escouade 2.3.2 répond sur le serveur');
+  afterEach(() => {
+    cleanup();
+    servers.view = null;
   });
 
-  it('takes a host typed, with the server’s port', async () => {
-    render(ConnectServerModal);
-    const dialog = await screen.findByRole('dialog');
-    await userEvent.type(within(dialog).getByPlaceholderText('utilisateur@adresse:port'), 'escouade@vps.example.net:2222');
-    await userEvent.type(within(dialog).getByPlaceholderText('46480'), '4122');
-    await userEvent.keyboard('{Enter}');
-    await userEvent.click(within(dialog).getByRole('button', { name: /Se connecter/ }));
-    expect(backend.called('server_attempt')[0].args).toMatchObject({ host: 'escouade@vps.example.net:2222', remotePort: 4122 });
+  it('connects to the server known by its SSH host, never lists ~/.ssh/config, and asks for a code', async () => {
+    render(ConnectServerModal, { props: { existing: 's1' } });
+    const dialog = await screen.findByRole('dialog', { name: 'Se connecter à un serveur' });
+    expect(within(dialog).queryAllByRole('radio')).toEqual([]);
+    expect(within(dialog).queryByText('labo-gpu')).toBeNull();
+    // Escouade answers: the pairing step, the code's eight cells.
+    expect(await within(dialog).findByText('Appairer ce poste à acme-escouade')).toBeVisible();
+    expect(backend.called('server_attempt')[0].args).toMatchObject({ host: 'acme-escouade', remotePort: 46480, existing: 's1' });
+    expect(backend.called('servers_ssh_hosts')).toEqual([]);
+    expect(within(dialog).getByRole('group', { name: 'Code d’appairage, 8 caractères' })).toBeVisible();
+    expect(dialog).toHaveTextContent('Escouade 2.3.2 répond sur le serveur');
   });
 
   const states: [string, Problem, RegExp[]][] = [
@@ -167,19 +152,16 @@ describe('the dialog « Se connecter à un serveur »', () => {
   for (const [name, problem, says] of states) {
     it(`says what happened and what to do: ${name}`, async () => {
       attempt = () => ({ outcome: 'problem', problem });
-      render(ConnectServerModal);
+      render(ConnectServerModal, { props: { existing: 's1' } });
       const dialog = await screen.findByRole('dialog');
-      await within(dialog).findAllByRole('radio');
-      await userEvent.click(within(dialog).getByRole('button', { name: /Se connecter/ }));
       const shown = await within(dialog).findByRole('alertdialog');
       for (const s of says) expect(shown).toHaveTextContent(s);
       // The command to type is in the code font, as the block of the command (asked of ESC-537, done with ESC-539).
       if (problem.kind === 'hostKey' && !problem.changed) expect(shown.querySelector('p code')).toHaveTextContent(/^ssh acme-escouade$/);
-      // The step « Connexion » in red; « Réessayer » and « Modifier l'hôte » there.
+      // The step « Connexion » in red; « Réessayer » there, and no host to change: a new one is added by its address.
       expect(within(dialog).getAllByRole('listitem')[1]).toHaveClass('bad');
       expect(within(dialog).getByRole('button', { name: 'Réessayer' })).toBeVisible();
-      await userEvent.click(within(dialog).getByRole('button', { name: 'Modifier l’hôte' }));
-      expect(within(dialog).getByText('Quelle machine ?')).toBeVisible();
+      expect(within(dialog).queryByRole('button', { name: 'Modifier l’hôte' })).toBeNull();
     });
   }
 
@@ -195,10 +177,8 @@ describe('the dialog « Se connecter à un serveur »', () => {
             ? { outcome: 'problem', problem: { kind: 'code', reason: 'wait', message: '' } }
             : { outcome: 'ok', value: 's1' };
     };
-    render(ConnectServerModal);
+    render(ConnectServerModal, { props: { existing: 's1' } });
     const dialog = await screen.findByRole('dialog');
-    await within(dialog).findAllByRole('radio');
-    await userEvent.click(within(dialog).getByRole('button', { name: /Se connecter/ }));
     const group = await within(dialog).findByRole('group', { name: 'Code d’appairage, 8 caractères' });
     const submit = within(dialog).getByRole('button', { name: /Appairer/ });
     expect(submit).toBeDisabled();
@@ -209,7 +189,7 @@ describe('the dialog « Se connecter à un serveur »', () => {
     await userEvent.keyboard('mxr9');
     expect(submit).toBeEnabled();
     await userEvent.click(submit);
-    expect(backend.called('server_pair')[0].args).toMatchObject({ attempt: 'a1', code: 'K7Q4-MXR9', name: 'acme-escouade' });
+    expect(backend.called('server_pair')[0].args).toMatchObject({ attempt: 'a1', code: 'K7Q4-MXR9', name: 'Travail' });
     expect(await within(dialog).findByRole('alert')).toHaveTextContent('Code incorrect. Vérifie-le et réessaie.');
     expect(cells.every((c) => c.value === '')).toBe(true);
     expect(document.activeElement).toBe(cells[0]);
@@ -226,19 +206,17 @@ describe('the dialog « Se connecter à un serveur »', () => {
   });
 
   it('fills the code « le lancer d’ici par SSH », then pairs and opens the space', async () => {
-    render(ConnectServerModal);
+    render(ConnectServerModal, { props: { existing: 's1' } });
     const dialog = await screen.findByRole('dialog');
-    await within(dialog).findAllByRole('radio');
-    await userEvent.click(within(dialog).getByRole('button', { name: /Se connecter/ }));
     await userEvent.click(await within(dialog).findByTestId('pair-over-ssh'));
     const cells = within(within(dialog).getByRole('group')).getAllByRole('textbox') as HTMLInputElement[];
     await vi.waitFor(() => expect(cells.map((c) => c.value).join('')).toBe('K7Q4MXR9'));
     expect(backend.called('server_code_over_ssh')[0].args).toEqual({ attempt: 'a1' });
-    const name = within(dialog).getByDisplayValue('acme-escouade');
+    const name = within(dialog).getByDisplayValue('Travail');
     await userEvent.clear(name);
-    await userEvent.type(name, 'Travail');
+    await userEvent.type(name, 'Bureau');
     await userEvent.click(within(dialog).getByRole('button', { name: /Appairer/ }));
-    expect(backend.called('server_pair')[0].args).toMatchObject({ code: 'K7Q4-MXR9', name: 'Travail', device: 'DESKTOP · Windows' });
+    expect(backend.called('server_pair')[0].args).toMatchObject({ code: 'K7Q4-MXR9', name: 'Bureau', device: 'DESKTOP-7QK2 · Windows' });
     // Then the window goes on it (here refused, said in the dialog).
     expect(await within(dialog).findByText('stop here')).toBeVisible();
     expect(backend.called('server_open')[0].args).toEqual({ id: 's1' });
