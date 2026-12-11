@@ -803,6 +803,7 @@ Refusées à distance avec l'erreur `desk-only` : le client les fait chez lui.
 - `server_rename` : les serveurs que connaît ce poste, leur tunnel SSH et leur jeton (ESC-537) : toujours ceux du poste, quel que soit le cœur de la fenêtre
 - `server_retry` : les serveurs que connaît ce poste, leur tunnel SSH et leur jeton (ESC-537) : toujours ceux du poste, quel que soit le cœur de la fenêtre
 - `server_update_ask` : « Mettre à jour le serveur » (ESC-702) : ce poste, refusé pour sa version, demande au serveur de se mettre à la sienne, par son jeton
+- `servers_recognize` : « Ajouter un serveur » (ESC-873) : ce poste reconnaît la sorte d’une adresse, sans rien de secret : toujours depuis le poste, quel que soit le cœur de la fenêtre
 - `servers_ssh_hosts` : les serveurs que connaît ce poste, leur tunnel SSH et leur jeton (ESC-537) : toujours ceux du poste, quel que soit le cœur de la fenêtre
 - `servers_view` : les serveurs que connaît ce poste, leur tunnel SSH et leur jeton (ESC-537) : toujours ceux du poste, quel que soit le cœur de la fenêtre
 - `set_held` : la fenêtre du poste : ses liens, son état, sa fin

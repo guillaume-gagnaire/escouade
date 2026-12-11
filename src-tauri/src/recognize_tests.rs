@@ -502,7 +502,7 @@ async fn the_kind_is_retained_and_a_change_of_kind_refused() {
     assert_eq!(r.kind, ServerKind::Team);
 
     // The team client retains its servers' kind: a team opened on a server added as an execution server is refused.
-    let other = format!("https://team.acme.fr");
+    let other = "https://team.acme.fr".to_string();
     servertrust::retain_kind(dir.path(), &other, ServerKind::Run).unwrap();
     assert!(
         servertrust::retain_kind(dir.path(), "https://team.acme.fr:443/v1", ServerKind::Team)
