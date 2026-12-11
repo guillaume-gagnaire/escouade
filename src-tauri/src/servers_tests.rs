@@ -676,9 +676,10 @@ async fn another_version_of_the_same_protocol_is_taken_and_another_protocol_refu
     assert_eq!(reached.version, VERSION);
     // A server that no longer serves this computer's protocol (`ESCOUADE_SERVER_TEST_PROTOCOL`, a build of
     // development's; nextest runs each test in a process of its own), then one too old for it: the side to update.
-    for (protocols, side) in [
-        (format!("{n}-{n}", n = proto::PROTOCOL + 1), "client"),
-        ("0".to_string(), "server"),
+    // `0`: a server of before the protocols (ESC-855), the one to update, said so.
+    for (protocols, side, before) in [
+        (format!("{n}-{n}", n = proto::PROTOCOL + 1), "client", false),
+        ("0".to_string(), "server", true),
     ] {
         std::env::set_var("ESCOUADE_SERVER_TEST_PROTOCOL", &protocols);
         let b = bench(&format!("version-{side}"), VERSION, None).await;
@@ -688,9 +689,11 @@ async fn another_version_of_the_same_protocol_is_taken_and_another_protocol_refu
                 client,
                 update,
                 server_update,
+                before_protocols,
             } => {
                 assert_eq!((server.as_str(), client.as_str()), (VERSION, VERSION));
                 assert_eq!(update, side, "{protocols}");
+                assert_eq!(before_protocols, before, "{protocols}");
                 // Read before the pairing, from a refusal of the token: how is not said yet (ESC-515).
                 assert_eq!(server_update, None);
             }
@@ -963,7 +966,7 @@ fn a_refusal_of_the_versions_keeps_how_to_update_the_server() {
         code: "version".into(),
         error: "Le serveur est en 2.3.0, ce client en 2.3.1 : mettre à jour le serveur.".into(),
         server_version: Some("2.3.0".into()),
-        protocols: None,
+        protocols: Some(crate::remoteapi::proto::Protocols::OURS),
         update: Some("server".into()),
         reason: None,
         revoked: None,
@@ -975,12 +978,14 @@ fn a_refusal_of_the_versions_keeps_how_to_update_the_server() {
             client,
             update,
             server_update,
+            before_protocols,
         } => {
             assert_eq!(
                 (server.as_str(), client.as_str(), update.as_str()),
                 ("2.3.0", "2.3.1", "server")
             );
             assert_eq!(server_update, Some(how));
+            assert!(!before_protocols);
         }
         p => panic!("{p:?}"),
     }
@@ -990,9 +995,79 @@ fn a_refusal_of_the_versions_keeps_how_to_update_the_server() {
         client: "2.3.1".into(),
         update: "server".into(),
         server_update: Some(crate::remoteapi::proto::server_update("2.3.1", true)),
+        before_protocols: false,
     })
     .unwrap();
     assert_eq!(json["serverUpdate"]["how"], "image");
+    assert!(json.get("beforeProtocols").is_none());
+}
+
+/// A server of before the protocols (ESC-855: before 2.3.0-beta.14) takes a client at its exact version alone, and says
+/// no protocol in its refusal. This computer says the server is the one to update, once, for that reason: never this
+/// computer, whatever the server said (`client` from a server whose version reads newer).
+#[test]
+fn a_server_of_before_the_protocols_is_the_one_to_update_never_this_computer() {
+    for (protocols, said) in [
+        (None, Some("client")),
+        (None, Some("server")),
+        (None, None),
+        // A build of development's e2e at `ESCOUADE_SERVER_TEST_PROTOCOL=0`.
+        (
+            Some(crate::remoteapi::proto::Protocols {
+                protocol: 0,
+                min_client: 0,
+            }),
+            Some("client"),
+        ),
+    ] {
+        let refused = crate::servers::client::Refusal::Refused {
+            code: "version".into(),
+            error: "Le serveur est en 2.3.0-beta.13, ce client en 2.3.0-beta.18 : mettre à jour le client.".into(),
+            server_version: Some("2.3.0-beta.13".into()),
+            protocols,
+            update: said.map(str::to_string),
+            reason: None,
+            revoked: None,
+            server_update: None,
+        };
+        let p = Problem::of_refusal(refused, None, "2.3.0-beta.18");
+        match &p {
+            Problem::Version {
+                update,
+                before_protocols,
+                ..
+            } => {
+                assert_eq!(update, "server", "{protocols:?} {said:?}");
+                assert!(*before_protocols, "{protocols:?} {said:?}");
+            }
+            p => panic!("{p:?}"),
+        }
+        let json = serde_json::to_value(&p).unwrap();
+        assert_eq!(json["beforeProtocols"], true);
+        assert_eq!(json["update"], "server");
+    }
+    // A server of a protocol that refuses this computer as too old says so: the client to update, as it said.
+    let refused = crate::servers::client::Refusal::Refused {
+        code: "version".into(),
+        error: String::new(),
+        server_version: Some("9.0.0".into()),
+        protocols: Some(crate::remoteapi::proto::Protocols {
+            protocol: 9,
+            min_client: 9,
+        }),
+        update: Some("client".into()),
+        reason: None,
+        revoked: None,
+        server_update: None,
+    };
+    match Problem::of_refusal(refused, None, "2.3.0") {
+        Problem::Version {
+            update,
+            before_protocols,
+            ..
+        } => assert_eq!((update.as_str(), before_protocols), ("client", false)),
+        p => panic!("{p:?}"),
+    }
 }
 
 // ---------- several servers at once (ESC-539) ----------

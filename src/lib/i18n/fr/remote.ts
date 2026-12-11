@@ -15,6 +15,8 @@ export default {
     version: 'Versions différentes entre le cœur et cette fenêtre. Mets les deux à jour.',
     notServed: '« {command} » n’est pas servi à distance par ce serveur.',
     serverTooOld: 'Le serveur est en {server}, ce client en {client} : mettre à jour le serveur.',
+    serverBeforeProtocols:
+      'Le serveur est en {server}, d’avant la compatibilité par protocole : mets le serveur à jour une fois, en {client} ou plus récent.',
     tooMany: 'Trop de connexions ouvertes. Ferme une fenêtre, puis réessaie.',
     busy: 'Cœur occupé. Réessaie dans un instant.',
     tooLarge: 'Envoi trop gros pour le cœur.',

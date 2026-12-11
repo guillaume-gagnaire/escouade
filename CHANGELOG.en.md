@@ -6,6 +6,9 @@ To write an entry: one or two short sentences, for a human reader. What they can
 
 ## [Unreleased]
 
+- Servers: with a server that predates compatibility by protocol, Escouade now clearly says the server needs updating, once and for all, never this computer.
+- Servers: on an older server, a ticket’s “What changes” no longer shows an error for the spec that server cannot read.
+
 ## [2.3.0-beta.18] — 2026-12-11
 
 - Kanban: a ticket whose agent finished normally is no longer blocked with “Error:” followed by its own reply when Claude Code flags the turn an error with no cause. A real error still blocks, with its cause as the reason, such as actions auto mode could not check and that did not run.

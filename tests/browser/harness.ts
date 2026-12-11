@@ -4,6 +4,10 @@
 // come, nothing taken off (the page's Origin is that of the forward's address, as through a tunnel). The forward is what
 // a test cuts and brings back. A client of the API of its own (a device paired by a token, as a program) sets the state
 // the test needs on the server: a project, an agent.
+//
+// With ESCOUADE_E2E_PAGE (a build of the page, `dist-web`), the forward serves that page itself and relays the API's
+// WebSocket alone to the server: today's page against a published server, whose own page is of its version (ESC-855,
+// tests/compat). The page's Origin and Host stay the forward's, as through a tunnel.
 
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -11,12 +15,17 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { expect, test as base, type Page } from '@playwright/test';
+import net from 'node:net';
+import { MIN_SERVER_PROTOCOL, PROTOCOL } from '../../src/lib/protocol';
 import { forward, startBareServer, type BareServer } from '../e2e/server';
 import { agentSaying, apiClient, makeProject, pairPhone, prepareServer, ROOT } from '../../apps/mobile/scripts/local-space.mjs';
 
 const EXE = process.platform === 'win32' ? '.exe' : '';
 /** The core without a window, with the page: `ESCOUADE_WEB_DIST=dist-web cargo build --bin escouade-server`. */
 export const SERVER = process.env.ESCOUADE_E2E_SERVER ?? path.join(ROOT, 'src-tauri', 'target', 'debug', `escouade-server${EXE}`);
+
+/** A build of the page the forward serves in place of the server's own (ESC-855); none: the server's. */
+export const PAGE = process.env.ESCOUADE_E2E_PAGE ? path.resolve(process.env.ESCOUADE_E2E_PAGE) : null;
 
 /** The worktree's ports (ESCOUADE_PORT_BASE): the server on base + 7, the forward on base + 8, a page of the test's on
  * base + 9. Without a base, free ones. */
@@ -54,6 +63,8 @@ export interface BrowserSpace {
   revoke(id: string): string;
   /** A command of the core, as a client of the API of its own calls it. */
   call<T = unknown>(cmd: string, args?: Record<string, unknown>): Promise<T>;
+  /** The server's `welcome` to that client: its version, its protocols, what it serves (ESC-834). */
+  welcome: Record<string, any>;
   /** A project of the server, its repository in the test's folder. */
   project(name?: string): Promise<{ id: string; path: string }>;
   /** A repository in the test's folder, not a project yet. */
@@ -110,9 +121,11 @@ export async function startBrowserSpace(opts: SpaceOptions = {}): Promise<Browse
   let tunnel: Awaited<ReturnType<typeof forward>> | null = null;
   let api: Awaited<ReturnType<typeof apiClient>> | null = null;
   try {
-    tunnel = await forward(PORTS.forward, server.port);
+    const through = (listen: number) => (PAGE ? pageForward(listen, server.port, PAGE) : forward(listen, server.port));
+    tunnel = await through(PORTS.forward);
     const token = await pairPhone(SERVER, data, env, server.port);
-    api = await apiClient(`ws://127.0.0.1:${server.port}/remote`, token);
+    // Its protocols said (ESC-834): a server of another version takes it by them.
+    api = await apiClient(`ws://127.0.0.1:${server.port}/remote`, token, { protocol: PROTOCOL, minProtocol: MIN_SERVER_PROTOCOL });
     const own = api;
     let fwd = tunnel;
     const origin = `http://127.0.0.1:${fwd.port}`;
@@ -138,6 +151,7 @@ export async function startBrowserSpace(opts: SpaceOptions = {}): Promise<Browse
       },
       revoke: (id) => run('devices', 'revoke', id),
       call: own.call,
+      welcome: own.welcome,
       project: async (name = 'facturation') => {
         const p = await makeProject(own.call, root, name);
         return { id: p.id, path: p.path };
@@ -156,7 +170,7 @@ export async function startBrowserSpace(opts: SpaceOptions = {}): Promise<Browse
       },
       cut: () => fwd.close(),
       restore: async () => {
-        fwd = await forward(fwd.port, server.port);
+        fwd = await through(fwd.port);
       },
       stop: async () => {
         own.close();
@@ -172,6 +186,92 @@ export async function startBrowserSpace(opts: SpaceOptions = {}): Promise<Browse
     await removeLater(root);
     throw e;
   }
+}
+
+/** The types of the files of the page a forward serves (ESC-855). */
+const TYPES: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.webp': 'image/webp',
+  '.woff2': 'font/woff2',
+  '.wasm': 'application/wasm',
+  '.webmanifest': 'application/manifest+json',
+};
+
+/** The mark that tells the page it is served (`remoteapi::page::SERVED_MARK`), before the nonce's `<style>`. */
+const SERVED_MARK = '<meta name="escouade-served" content="escouade-server" />';
+
+/**
+ * A forward of `listen` that serves the page of `dir` itself (`GET`, `HEAD`: `index.html` at `/`, marked as
+ * served) and relays the requests that open a WebSocket to 127.0.0.1:`to`, their bytes as they come (ESC-855): today's
+ * page on a published server's API. Nothing outside `dir`.
+ */
+export function pageForward(listen: number, to: number, dir: string): Promise<{ port: number; close: () => void }> {
+  const sockets = new Set<net.Socket>();
+  const server = http.createServer((req, res) => {
+    const url = new URL(req.url ?? '/', 'http://page');
+    const name = url.pathname === '/' ? 'index.html' : decodeURIComponent(url.pathname.slice(1));
+    const file = path.resolve(dir, name);
+    if (
+      (req.method !== 'GET' && req.method !== 'HEAD') ||
+      !file.startsWith(dir + path.sep) ||
+      !fs.statSync(file, { throwIfNoEntry: false })?.isFile()
+    ) {
+      res.writeHead(404);
+      res.end();
+      return;
+    }
+    let body = fs.readFileSync(file);
+    if (name === 'index.html') {
+      const text = body.toString('utf8');
+      const at = text.indexOf('<style id="escouade-style-nonce">');
+      body = Buffer.from(
+        at < 0 ? text.replace('</head>', `${SERVED_MARK}</head>`) : `${text.slice(0, at)}${SERVED_MARK}\n    ${text.slice(at)}`,
+      );
+    }
+    res.writeHead(200, { 'content-type': TYPES[path.extname(file)] ?? 'application/octet-stream', 'cache-control': 'no-store' });
+    res.end(req.method === 'HEAD' ? undefined : body);
+  });
+  server.on('connection', (s) => {
+    sockets.add(s);
+    s.on('close', () => sockets.delete(s));
+  });
+  // The WebSocket's request, as the browser wrote it, to the server; then the bytes both ways.
+  server.on('upgrade', (req, client: net.Socket, head: Buffer) => {
+    const upstream = net.connect({ host: '127.0.0.1', port: to });
+    sockets.add(upstream);
+    upstream.on('close', () => sockets.delete(upstream));
+    const end = () => {
+      client.destroy();
+      upstream.destroy();
+    };
+    client.on('error', end);
+    upstream.on('error', end);
+    const lines = [`${req.method} ${req.url} HTTP/${req.httpVersion}`];
+    for (let i = 0; i < req.rawHeaders.length; i += 2) lines.push(`${req.rawHeaders[i]}: ${req.rawHeaders[i + 1]}`);
+    upstream.write(`${lines.join('\r\n')}\r\n\r\n`);
+    if (head.length) upstream.write(head);
+    client.pipe(upstream);
+    upstream.pipe(client);
+  });
+  return new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(listen, '127.0.0.1', () => {
+      const port = (server.address() as net.AddressInfo).port;
+      resolve({
+        port,
+        close: () => {
+          for (const s of sockets) s.destroy();
+          server.close();
+        },
+      });
+    });
+  });
 }
 
 /** An agent of `project` told `text` by the test's own client (the fake `claude` plays what it names). */

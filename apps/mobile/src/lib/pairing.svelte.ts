@@ -18,6 +18,7 @@
 
 import { EscouadeMobile, type EscouadeMobilePlugin, type PairingFound } from '@escouade/capacitor-mobile';
 import { t } from '$shared/lib/i18n';
+import { refusedBeforeProtocols } from '$shared/lib/protocol';
 import type { Socket } from '$shared/lib/transport';
 import { forgetCar } from './car.svelte';
 import { forgetKept } from './kept';
@@ -184,7 +185,8 @@ export function refusalText(m: Record<string, any>): string {
           return String(m.error ?? t('mobile.pair.error.other'));
       }
     case 'version':
-      return m.update === 'server' ? t('mobile.pair.error.updateServer') : t('mobile.pair.error.updateApp');
+      // A core of before the protocols (ESC-855) is the one to update, whatever it says: never this app.
+      return m.update === 'server' || refusedBeforeProtocols(m) ? t('mobile.pair.error.updateServer') : t('mobile.pair.error.updateApp');
     case 'policy':
       return t('mobile.pair.error.policy');
     default:

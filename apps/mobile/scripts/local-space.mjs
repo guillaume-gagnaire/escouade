@@ -188,23 +188,25 @@ export async function pairPhone(program, data, env, port) {
 }
 
 /**
- * A client of the API of its own (no Origin, as a program): the handshake, then `call(cmd, args)`.
- * @returns {Promise<{ call: (cmd: string, args?: Record<string, unknown>) => Promise<any>, close: () => void }>}
+ * A client of the API of its own (no Origin, as a program): the handshake, then `call(cmd, args)`. `spoken`: what
+ * its `hello` says besides (its protocols, ESC-834: a server of another version takes it by them, ESC-855).
+ * `welcome` is the server's answer to it.
+ * @returns {Promise<{ call: (cmd: string, args?: Record<string, unknown>) => Promise<any>, close: () => void, welcome: Record<string, any> }>}
  */
-export async function apiClient(url, token) {
+export async function apiClient(url, token, spoken = {}) {
   const ws = new WebSocket(url);
   let next = 1;
   const waiting = new Map();
-  await new Promise((resolve, reject) => {
+  const welcome = await new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error(`no welcome from ${url} in 20 s`)), 20_000);
-    ws.onopen = () => ws.send(JSON.stringify({ t: 'hello', version: VERSION, token }));
+    ws.onopen = () => ws.send(JSON.stringify({ t: 'hello', version: VERSION, token, ...spoken }));
     ws.onerror = () => reject(new Error(`the WebSocket to ${url} failed`));
     ws.onmessage = (e) => {
       if (typeof e.data !== 'string') return;
       const m = JSON.parse(e.data);
       if (m.t === 'welcome') {
         clearTimeout(timer);
-        resolve(undefined);
+        resolve(m);
       } else if (m.t === 'refused') reject(new Error(`refused: ${e.data}`));
       else if (m.t === 'reply') {
         const p = waiting.get(m.id);
@@ -222,6 +224,7 @@ export async function apiClient(url, token) {
         ws.send(JSON.stringify({ t: 'call', id, cmd, args }));
       }),
     close: () => ws.close(),
+    welcome,
   };
 }
 

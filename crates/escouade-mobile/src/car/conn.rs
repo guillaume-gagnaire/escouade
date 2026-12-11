@@ -115,25 +115,8 @@ impl Conn {
                     return Ok((c, session));
                 }
                 Some("refused") => {
-                    let field = |k: &str| {
-                        m.get(k)
-                            .and_then(Value::as_str)
-                            .unwrap_or_default()
-                            .to_string()
-                    };
-                    let code = field("code");
                     c.close();
-                    return Err(match code.as_str() {
-                        "token" => CarError::Revoked,
-                        "version" => CarError::Version {
-                            server: field("serverVersion"),
-                            text: field("error"),
-                        },
-                        _ => CarError::Refused {
-                            code,
-                            text: field("error"),
-                        },
-                    });
+                    return Err(refusal(&m));
                 }
                 _ => continue,
             }
@@ -204,6 +187,44 @@ impl Conn {
     }
 }
 
+/// What the core's `refused` says, for the native side. A refusal of the versions without a protocol (or protocol 0)
+/// comes from a core of before the protocols, which took only its own version: whatever it said, the core is the one to
+/// update, once, never this app (ESC-855).
+pub(crate) fn refusal(m: &Value) -> CarError {
+    let field = |k: &str| {
+        m.get(k)
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_string()
+    };
+    let code = field("code");
+    match code.as_str() {
+        "token" => CarError::Revoked,
+        "version"
+            if !m
+                .get("protocol")
+                .and_then(Value::as_u64)
+                .is_some_and(|p| p > 0) =>
+        {
+            let server = field("serverVersion");
+            CarError::Version {
+                text: format!(
+                    "the core runs {server}, from before the protocols: update the core once"
+                ),
+                server,
+            }
+        }
+        "version" => CarError::Version {
+            server: field("serverVersion"),
+            text: field("error"),
+        },
+        _ => CarError::Refused {
+            code,
+            text: field("error"),
+        },
+    }
+}
+
 /// The answer to the call `id` in `m`, if it is one.
 pub(crate) fn reply(m: &Value, id: u64) -> Option<Result<Value, CarError>> {
     if m.get("t").and_then(Value::as_str) != Some("reply")
@@ -251,5 +272,45 @@ mod tests {
             }))
         );
         assert_eq!(reply(&json!({ "t": "channel", "id": 3 }), 3), None);
+    }
+
+    #[test]
+    fn a_core_of_before_the_protocols_is_the_one_to_update_never_this_app() {
+        // ESC-855: a core of before the protocols (none said, or 0) took only its own version, and may say to update
+        // the app: the core is the one to update, once.
+        for protocol in [None, Some(0)] {
+            let mut m = json!({ "t": "refused", "code": "version", "serverVersion": "2.3.0-beta.13",
+                                "error": "Mets à jour l'app" });
+            if let Some(p) = protocol {
+                m["protocol"] = json!(p);
+            }
+            let CarError::Version { server, text } = refusal(&m) else {
+                panic!("{m}");
+            };
+            assert_eq!(server, "2.3.0-beta.13");
+            assert!(text.contains("update the core"), "{text}");
+            assert!(!text.contains("app"), "{text}");
+        }
+        // A core of a protocol says its own words.
+        let m = json!({ "t": "refused", "code": "version", "serverVersion": "2.4.0", "protocol": 3,
+                        "minProtocol": 3, "error": "update the app" });
+        assert_eq!(
+            refusal(&m),
+            CarError::Version {
+                server: "2.4.0".into(),
+                text: "update the app".into()
+            }
+        );
+        assert_eq!(
+            refusal(&json!({ "t": "refused", "code": "token" })),
+            CarError::Revoked
+        );
+        assert_eq!(
+            refusal(&json!({ "t": "refused", "code": "policy", "error": "non" })),
+            CarError::Refused {
+                code: "policy".into(),
+                text: "non".into()
+            }
+        );
     }
 }

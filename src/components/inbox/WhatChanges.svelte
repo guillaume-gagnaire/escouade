@@ -2,7 +2,9 @@
   // « Ce qui change » (ESC-846, Docs B2; design/docs-etude-2-3, direction B « Fondu dans le travail »): where the user
   // approves a ticket, why it changed. On the left, the answers of « À toi » that settled it (the question, the option
   // chosen, the day) and what its agent says it did (its report, its criteria); on the right, the pages of the spec its
-  // work changes, read in its diff as code: each opens its diff.
+  // work changes, read in its diff as code: each opens its diff. On a server that does not serve `ticket_spec` (one of
+  // before ESC-846, of the same protocol: ESC-855), the left alone: the pages are not asked.
+  import { connection, serves } from '../../lib/connection.svelte';
   import { fDateShort } from '../../lib/format';
   import { t } from '../../lib/i18n';
   import { inbox } from '../../lib/inbox/inbox.svelte';
@@ -20,12 +22,15 @@
 
   let spec = $state<TicketSpec | null>(null);
   let error = $state<string | null>(null);
+  /** The server the window is on serves the pages of a ticket (always, on this computer). */
+  const specServed = $derived(serves(connection, 'ticket_spec'));
 
   // Read again when its agent ends a loop (its work changed) or when another ticket is shown.
   $effect(() => {
     const id = ticket.id;
     void ticket.iteration;
     void ticket.column;
+    if (!specServed) return;
     let gone = false;
     error = null;
     api
@@ -95,46 +100,46 @@
       {/if}
     </div>
 
-    <div class="col">
-      <h4>{t('inboxViews.changes.spec')}</h4>
-      {#if error}
-        <p class="quiet" role="status">{t('inboxViews.changes.specError', { error })}</p>
-      {:else if !spec}
-        <p class="quiet" role="status">{t('inboxViews.changes.specLoading')}</p>
-      {:else if !spec.pages.length}
-        <p class="quiet" data-testid="wc-no-page">{t('inboxViews.changes.specNone')}</p>
-      {:else}
-        <ul class="pages" aria-label={t('inboxViews.changes.pages')}>
-          {#each spec.pages as p, i (p.path)}
-            <li>
-              <button
-                class="page"
-                data-testid="wc-page"
-                data-path={p.path}
-                aria-label={t('inboxViews.changes.open', { page: pageName(p.path) })}
-                onclick={() => open(p)}
-              >
-                <span class="head">
-                  <span class="path">{pageName(p.path)}</span>
-                  <span class="cnt">
-                    {#if p.added}<span class="add">+{p.added}</span>{/if}
-                    {#if p.removed}<span class="del">−{p.removed}</span>{/if}
+    {#if specServed}<div class="col" data-testid="wc-spec">
+        <h4>{t('inboxViews.changes.spec')}</h4>
+        {#if error}
+          <p class="quiet" role="status">{t('inboxViews.changes.specError', { error })}</p>
+        {:else if !spec}
+          <p class="quiet" role="status">{t('inboxViews.changes.specLoading')}</p>
+        {:else if !spec.pages.length}
+          <p class="quiet" data-testid="wc-no-page">{t('inboxViews.changes.specNone')}</p>
+        {:else}
+          <ul class="pages" aria-label={t('inboxViews.changes.pages')}>
+            {#each spec.pages as p, i (p.path)}
+              <li>
+                <button
+                  class="page"
+                  data-testid="wc-page"
+                  data-path={p.path}
+                  aria-label={t('inboxViews.changes.open', { page: pageName(p.path) })}
+                  onclick={() => open(p)}
+                >
+                  <span class="head">
+                    <span class="path">{pageName(p.path)}</span>
+                    <span class="cnt">
+                      {#if p.added}<span class="add">+{p.added}</span>{/if}
+                      {#if p.removed}<span class="del">−{p.removed}</span>{/if}
+                    </span>
                   </span>
-                </span>
-                {#if i === 0 && p.excerpt.length}
-                  <span class="excerpt" aria-hidden="true">
-                    {#each p.excerpt as l, j (j)}<span class="l" class:add={l.startsWith('+')} class:del={l.startsWith('-')}>
-                        {l}
-                      </span>{/each}
-                  </span>
-                {/if}
-              </button>
-            </li>
-          {/each}
-        </ul>
-      {/if}
-      <p class="note">{t('inboxViews.changes.specNote')}</p>
-    </div>
+                  {#if i === 0 && p.excerpt.length}
+                    <span class="excerpt" aria-hidden="true">
+                      {#each p.excerpt as l, j (j)}<span class="l" class:add={l.startsWith('+')} class:del={l.startsWith('-')}>
+                          {l}
+                        </span>{/each}
+                    </span>
+                  {/if}
+                </button>
+              </li>
+            {/each}
+          </ul>
+        {/if}
+        <p class="note">{t('inboxViews.changes.specNote')}</p>
+      </div>{/if}
   </div>
 </section>
 

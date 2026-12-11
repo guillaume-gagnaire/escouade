@@ -114,7 +114,10 @@ export default {
     },
     version: {
       title: '{name} a une autre version d’Escouade',
-      text: 'Ce poste a Escouade {client}, le serveur {server}. Il faut la même version des deux côtés.',
+      text: 'Ce poste a Escouade {client}, le serveur {server} : leurs protocoles ne vont pas ensemble.',
+      // ESC-855 : un serveur d’avant la v2.3.0-beta.14, qui ne prend que sa propre version.
+      beforeProtocols:
+        'Ce poste a Escouade {client}, le serveur {server}. Ce serveur date d’avant la compatibilité par protocole : il ne prend que sa propre version. Une fois à jour, il prendra aussi les versions plus récentes d’Escouade.',
       updateServer: 'Mets le serveur à jour en {client}.',
       updateClient: 'Mets ce poste à jour en {server}.',
       updateClientButton: 'Mettre à jour Escouade',
