@@ -488,6 +488,55 @@ fn a_type_never_serialized_is_never_followed_whatever_its_name() {
     assert_ne!(hash(&sources("u32", "u32", "u64")), before);
 }
 
+#[test]
+fn a_serialized_homonym_never_changes_a_command_that_does_not_carry_it() {
+    // A command gives a `Workflow`, whose steps are the `Step` of its module; another module defines a `Step` of its
+    // own, serialized too (ESC-881: `servers::recognize::Step` of ESC-873 changed 97 commands that carry a workflow).
+    let sources = |workflow: &str, recognize: &str| {
+        let text = format!(
+            "mod workflow {{\n\
+               #[derive(serde::Serialize)] pub struct Workflow {{ steps: Vec<Step> }}\n\
+               #[derive(serde::Serialize)] pub struct Step {{ a: {workflow} }}\n\
+             }}\n\
+             mod servers {{ pub mod recognize {{ #[derive(serde::Serialize)] pub enum Step {{ Reach({recognize}) }} }} }}\n\
+             mod commands {{ use crate::workflow::Workflow; use crate::servers::recognize; }}"
+        );
+        let file = syn::parse_file(&text).unwrap();
+        let mut s = Sources {
+            types: HashMap::new(),
+            serialized: BTreeSet::new(),
+            files: HashMap::new(),
+        };
+        collect(&file.items, "escouade", &mut s.types, &mut s.serialized);
+        s
+    };
+    let hash = |s: &Sources, text: &str, refs: &[&str]| {
+        hash_of(
+            text,
+            refs.iter().map(|r| r.to_string()).collect(),
+            "escouade",
+            s,
+        )
+    };
+    let workflow = |s: &Sources| hash(s, "fn command() -> Workflow", &["Workflow"]);
+    let before = workflow(&sources("u32", "u32"));
+    // The homonym changed: nothing of the workflow did.
+    assert_eq!(workflow(&sources("u32", "u64")), before);
+    // Its own step changed: the wire may have.
+    assert_ne!(workflow(&sources("u64", "u32")), before);
+    // A path written in full leads to the one it names, by the `use` of the command's module.
+    let recognized = |s: &Sources| {
+        hash(
+            s,
+            "fn command() -> recognize::Step",
+            &["recognize::Step"],
+        )
+    };
+    let before = recognized(&sources("u32", "u32"));
+    assert_eq!(recognized(&sources("u64", "u32")), before);
+    assert_ne!(recognized(&sources("u32", "u64")), before);
+}
+
 /// A definition of the workspace: its crate, its text as the wire sees it, the names it refers to.
 #[derive(Debug, Clone)]
 struct Def {
