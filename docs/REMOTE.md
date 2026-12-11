@@ -622,6 +622,8 @@ Elles agissent sur le cœur, quelle que soit la machine du client :
 - `team_docs_status`
 - `team_escrow_new`
 - `team_forget`
+- `team_home` : « Ramener en local » (MT-0, ESC-858) : le projet d'équipe écrit dans son dossier depuis la copie du poste (tickets en `.escouade/tickets/<id>.yml` aux ids gardés, spec, décisions, documents, mémoire avec sa provenance), puis son Kanban rendu local ; le serveur n'est ni lu ni écrit
+- `team_home_preview` : la confirmation de « Ramener en local » (MT-0) : ce qui serait écrit, ce qui se perd ; rien n'est fait
 - `team_invite`
 - `team_join`
 - `team_join_preview`

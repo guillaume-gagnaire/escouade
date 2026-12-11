@@ -6,6 +6,7 @@ Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. 
 
 ## [Non publié]
 
+- Équipe : « Ramener en local » remet un projet partagé dans son dossier, tickets, spec, décisions, documents et mémoire compris, et son Kanban redevient local, sans rien changer au serveur d’équipe. À faire avant de passer à un serveur d’équipe neuf.
 - Serveurs : les deux sortes de serveurs passent en https d’office, par un certificat qui leur est propre quand rien ne tient TLS devant eux. Escouade ne s’y fie qu’après une preuve de son empreinte, suit seul un certificat renouvelé par le serveur, et refuse une adresse en http ailleurs que sur ce poste.
 - Équipe : une nouvelle version d'Escouade marche encore avec un serveur d'équipe plus ancien tant que leur protocole est le même ; sinon, la fenêtre dit lequel mettre à jour, et une fonction que le serveur n'a pas encore se dit en attente de sa mise à jour au lieu d'une erreur.
 - Serveurs : face à un serveur d’avant la compatibilité par protocole, Escouade dit clairement que c’est le serveur à mettre à jour, une fois pour toutes, et jamais ce poste.

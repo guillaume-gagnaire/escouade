@@ -7,6 +7,7 @@ additive ESC-850 : rien de changé sur le fil ; l'empreinte ne suit plus les typ
 additive bêta 17 : foundAgain, facultatif, sur une copie reprise (restored) : un fichier mis de côté comme illisible, relu et remis en place au démarrage
 additive ESC-853 : rien de changé sur le fil ; l'empreinte ne suit plus que les types sérialisés (des homonymes du cœur la menaient à Core et AgentRt)
 additive ESC-855 : beforeProtocols, facultatif, sur le problème de version d'un serveur (un serveur d'avant les protocoles, à mettre à jour)
+additive ESC-858 : team_home et team_home_preview (« Ramener en local »), commandes neuves
 additive ESC-872 : rotateCertificate et certificateRotated (EX-0, le certificat propre du serveur renouvelé)
 additive ESC-880 : plugin_profile_secret_move (la 2.2.28, ESC-879), et profile, facultatif, sur un secret du fichier (celui d'un profil)
 command account_add_machine computer served e79224ec433547ee
@@ -558,6 +559,8 @@ command team_docs_choose computer served 541e00c15a87fb38
 command team_docs_status computer served b3095e80103ce0b2
 command team_escrow_new computer served 368f048f2a7e6d8d
 command team_forget computer served 9069d6564491128b
+command team_home computer served 391e39500fdf6fb2
+command team_home_preview computer served a836d82fd7cfd828
 command team_invite computer served 8abf1adb04a6438b
 command team_join computer served 24056b63cfbef9dc
 command team_join_preview computer served 15f3169d38580c7b

@@ -7157,6 +7157,25 @@ pub async fn team_share_follow_ups(
     Ok(crate::teamshare::follow_ups(&project).await)
 }
 
+/// « Ramener en local » (MT-0): what would be written in the project's folder and what is lost; nothing is done, the
+/// server is not read.
+#[tauri::command]
+pub async fn team_home_preview(
+    core: CoreState<'_>,
+    project: String,
+) -> Res<crate::teamhome::HomePreview> {
+    core.team_home_preview(&project)
+        .await
+        .map_err(|e| format!("{e:#}"))
+}
+
+/// « Ramener en local » (MT-0): the team's project written into its folder (tickets with their ids, spec, decisions,
+/// documents, memory with its provenance), its Kanban made local. The server is neither read nor written.
+#[tauri::command]
+pub async fn team_home(core: CoreState<'_>, project: String) -> Res<crate::teamhome::BroughtHome> {
+    core.team_home(&project).await.map_err(|e| format!("{e:#}"))
+}
+
 /// « Proposer à l'équipe » (TU-3): a member proposes the project to the administrators; nothing else goes before
 /// their answer.
 #[tauri::command]

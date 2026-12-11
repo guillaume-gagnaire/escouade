@@ -455,6 +455,7 @@ mod teamdocs;
 #[cfg(test)]
 mod teamdocs_tests;
 mod teamhandoff;
+mod teamhome;
 mod teamjoin;
 mod teammemory;
 mod teamoverseer;
