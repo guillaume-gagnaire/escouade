@@ -8,7 +8,7 @@ use std::process::ExitCode;
 use escouade_team_server::audit::{self, AuditConfig, IpMode};
 use escouade_team_server::config::{Config, DatabaseConfig, FilesConfig, S3Config};
 use escouade_team_server::db::{entry_digest, Kind, Page, Stream};
-use escouade_team_server::{transport, Server};
+use escouade_team_server::Server;
 
 macro_rules! storage_options {
     () => {
@@ -28,10 +28,17 @@ macro_rules! storage_options {
 
 macro_rules! serve_options {
     () => {
-        "    --listen <ADDR>           ESCOUADE_TEAM_LISTEN          [127.0.0.1:8443]
-    --tls-cert <PEM>          ESCOUADE_TEAM_TLS_CERT        TLS by rustls; without, put a reverse proxy in front
+        "    --listen <ADDR>           ESCOUADE_TEAM_LISTEN          [127.0.0.1:8443]; http on the loopback alone, https
+                                                            elsewhere: by its own certificate, drawn at the first
+                                                            start in <data>/tls (ECDSA P-256, 20 years), unless a
+                                                            certificate is given or it is behind a proxy
+                              ESCOUADE_TLS_NAMES            the names and addresses of its own certificate,
+                                                            separated by commas [the machine's name and addresses]
+    --tls-cert <PEM>          ESCOUADE_TEAM_TLS_CERT        a certificate given, in place of its own
     --tls-key <PEM>           ESCOUADE_TEAM_TLS_KEY
-    --trust-proxy             ESCOUADE_TEAM_TRUST_PROXY=1   the client is the last hop of X-Forwarded-For
+    --behind-proxy            ESCOUADE_TEAM_BEHIND_PROXY=1  http on the deployment's network, for a TLS proxy alone
+    --trust-proxy             ESCOUADE_TEAM_TRUST_PROXY=1   behind a proxy too: the client is the last hop of
+                                                            X-Forwarded-For
     --metrics-listen <ADDR>   ESCOUADE_TEAM_METRICS_LISTEN  Prometheus on /metrics, on its own address [off]
     --audit-file <PATH>       ESCOUADE_TEAM_AUDIT_FILE      the server's audit in JSON lines, <dir>/<name>.jsonl,
                                                             turned by size (100 MiB) and by day [off]
@@ -231,7 +238,12 @@ fn command_options(command: &str) -> (Vec<&'static str>, &'static [&'static str]
     match command {
         "serve" => {
             valued.extend(SERVE);
-            switches = &["--trust-proxy", "--audit-stdout", "--audit-cef"];
+            switches = &[
+                "--trust-proxy",
+                "--behind-proxy",
+                "--audit-stdout",
+                "--audit-cef",
+            ];
         }
         "audit-key" => valued = vec!["--data"],
         "recovery-token" => valued.push("--team"),
@@ -561,19 +573,20 @@ async fn run(args: Args) -> Result<(), String> {
                 .unwrap_or_else(|| "127.0.0.1:8443".into())
                 .parse()
                 .map_err(|_| "--listen takes an address and a port (0.0.0.0:8443)")?;
-            let tls = match (
-                args.get("--tls-cert", "ESCOUADE_TEAM_TLS_CERT"),
-                args.get("--tls-key", "ESCOUADE_TEAM_TLS_KEY"),
-            ) {
-                (Some(cert), Some(key)) => Some(
-                    transport::listen::tls_config(cert.as_ref(), key.as_ref())
-                        .map_err(|e| format!("TLS: {e}"))?,
-                ),
-                (None, None) => None,
-                _ => return Err("--tls-cert and --tls-key go together".into()),
-            };
             let mut config = args.config()?;
             config.audit = args.audit()?;
+            let behind_proxy = args.has("--behind-proxy", "ESCOUADE_TEAM_BEHIND_PROXY")
+                || args.has("--trust-proxy", "ESCOUADE_TEAM_TRUST_PROXY");
+            let cert = args.get("--tls-cert", "ESCOUADE_TEAM_TLS_CERT");
+            let key = args.get("--tls-key", "ESCOUADE_TEAM_TLS_KEY");
+            let serving = escouade_team_server::tls::serving(
+                cert.as_deref().map(std::path::Path::new),
+                key.as_deref().map(std::path::Path::new),
+                behind_proxy,
+                listen.ip().is_loopback(),
+                &config.data,
+                &escouade_cert::own::names_from_env(),
+            )?;
             // A server initialised before AU-2 draws its audit key at its first start.
             let (key, drawn) =
                 audit::ensure_key(&config.data).map_err(|e| format!("the audit key: {e}"))?;
@@ -584,6 +597,7 @@ async fn run(args: Args) -> Result<(), String> {
                 );
             }
             let server = Server::open(config).await.map_err(|e| e.to_string())?;
+            server.set_tls(serving.mode, serving.own.clone());
             server.spawn_sweeper();
             if let Some(addr) = args.get("--metrics-listen", "ESCOUADE_TEAM_METRICS_LISTEN") {
                 let addr: SocketAddr = addr
@@ -601,9 +615,9 @@ async fn run(args: Args) -> Result<(), String> {
             let listener = tokio::net::TcpListener::bind(listen)
                 .await
                 .map_err(|e| format!("{listen}: {e}"))?;
-            tracing::info!(addr = %listen, tls = tls.is_some(), "serving");
+            tracing::info!(addr = %listen, tls = serving.label(), "serving");
             let served = server
-                .serve(listener, tls, shutdown_signal())
+                .serve(listener, serving.tls, shutdown_signal())
                 .await
                 .map_err(|e| e.to_string());
             // What waits goes before the end (the buffer keeps what an output did not take).

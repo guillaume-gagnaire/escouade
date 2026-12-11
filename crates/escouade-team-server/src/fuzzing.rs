@@ -83,6 +83,7 @@ enum Who {
 const ROUTES: &[(&str, &str, bool)] = &[
     // (method, template, open without a session)
     ("GET", "/healthz", true),
+    ("GET", "/.well-known/escouade", true),
     ("GET", "/join/{f}", true),
     ("POST", "/v1/enroll", true),
     ("POST", "/v1/auth/challenge", true),
@@ -120,6 +121,7 @@ const ROUTES: &[(&str, &str, bool)] = &[
     ("PUT", "/v1/files/{f}", false),
     ("DELETE", "/v1/files/{f}", false),
     ("GET", "/v1/live", false),
+    ("POST", "/v1/server/certificate/rotate", false),
 ];
 
 struct Bench {
