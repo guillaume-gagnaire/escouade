@@ -149,6 +149,8 @@ escouade-base = { path = "../crates/escouade-base" }
 escouade-model = { path = "../crates/escouade-model" }
 # The gate of escouade-server (RP-1, docs/PRIVATE-NETWORK.md § 4.3): the agents’ proxy to the connectors of a private network.
 escouade-gate = { path = "../crates/escouade-gate" }
+# https for both kinds of servers (EX-0): the server's own certificate (rcgen), its rotation signed, the pins of the client.
+escouade-cert = { path = "../crates/escouade-cert", features = ["server", "client"] }
 # What an agent is getting through (`plan`, `planfiles`).
 escouade-plan = { path = "../crates/escouade-plan" }
 # The voice on the machine (`voice`): the microphone (cpal), the dictation (whisper.cpp), the reading (Piper, eSpeak NG,

@@ -344,6 +344,10 @@ impl OwnCert {
         .with_no_client_auth()
         .with_cert_resolver(self.resolver.clone());
         config.alpn_protocols = vec![b"http/1.1".to_vec()];
+        // No resumption: every connection is a full handshake, the certificate of now presented and checked; a session
+        // of before a rotation does not outlive the old key.
+        config.session_storage = Arc::new(rustls::server::NoServerSessionStorage {});
+        config.send_tls13_tickets = 0;
         Arc::new(config)
     }
 
@@ -432,4 +436,25 @@ pub fn fingerprint_of_pem_file(path: &Path) -> io::Result<Fingerprint> {
         .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e.to_string()))?;
     Fingerprint::of_cert(&cert)
         .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "certificate"))
+}
+
+/// The configuration of rustls (ring, http/1.1) of a certificate given: its chain (PEM) and its key (PEM).
+pub fn given_config(cert: &Path, key: &Path) -> io::Result<Arc<rustls::ServerConfig>> {
+    let invalid =
+        |e: rustls_pki_types::pem::Error| io::Error::new(io::ErrorKind::InvalidData, e.to_string());
+    let chain = CertificateDer::pem_file_iter(cert)
+        .map_err(invalid)?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(invalid)?;
+    let key = PrivateKeyDer::from_pem_file(key).map_err(invalid)?;
+    let mut config = rustls::ServerConfig::builder_with_provider(Arc::new(
+        rustls::crypto::ring::default_provider(),
+    ))
+    .with_safe_default_protocol_versions()
+    .map_err(|e| io::Error::other(e.to_string()))?
+    .with_no_client_auth()
+    .with_single_cert(chain, key)
+    .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e.to_string()))?;
+    config.alpn_protocols = vec![b"http/1.1".to_vec()];
+    Ok(Arc::new(config))
 }

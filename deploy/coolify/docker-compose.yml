@@ -46,6 +46,9 @@ services:
       # (plain HTTP and WebSocket, no TLS): every container of this network (on Coolify, the other resources sharing it)
       # reaches it and may try pairing codes. TLS is the tunnel's or Coolify's proxy's (the « domain » lines).
       - ESCOUADE_SERVER_LISTEN=0.0.0.0
+      # On another address than the loopback, the server serves https by its own certificate (EX-0), unless something in
+      # front of it holds TLS: here the SSH tunnel or Coolify's proxy.
+      - ESCOUADE_SERVER_BEHIND_PROXY=1
       # Coolify runs it: for a new image, Escouade says Coolify's button (Advanced › Pull Latest Images & Restart).
       - ESCOUADE_SERVER_PLATFORM=coolify
       # The private network (https://escouade.dev/docs/server/): the names on the loopback, for what ignores the proxies

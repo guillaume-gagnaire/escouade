@@ -167,6 +167,9 @@ pub fn client_config(
         .with_custom_certificate_verifier(Arc::new(PinVerifier::new(public, accept, seen)))
         .with_no_client_auth();
     c.alpn_protocols = vec![b"http/1.1".to_vec()];
+    // No resumption: the pin (or the public validation) is checked at every connection, never skipped by a session
+    // resumed from before a rotation.
+    c.resumption = rustls::client::Resumption::disabled();
     c
 }
 

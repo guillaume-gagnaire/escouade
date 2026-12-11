@@ -61,6 +61,9 @@ pub const TEST_TOKEN_VAR: &str = "ESCOUADE_REMOTE_API_TOKEN";
 
 /// How often the devices' file is looked at, for a device another process revoked (`escouade-server devices`).
 const DEVICES_EVERY: Duration = Duration::from_secs(2);
+/// The TLS handshakes under way at once on its own socket (EX-0): one that does not end holds its place for
+/// [`proto::HELLO_WAIT`] at most.
+const TLS_HANDSHAKES: usize = 64;
 
 /// The largest answer a phone is sent (ESC-99): a part of a request's file (`inbox_file`, 4 MB in base64) passes, a
 /// conversation read whole does not (`conversation_page` reads it by pages).
@@ -359,6 +362,19 @@ pub struct RemoteApi {
     hosts: Mutex<Arc<Vec<String>>>,
     /// The page of the browser's client, when it is served (`escouade-server --browser`, BC-1): none by default.
     page: Mutex<Option<Arc<Page>>>,
+    /// How it is served (EX-0): what `/.well-known/escouade` says, the certificate a rotation renews.
+    tls: Mutex<Served>,
+}
+
+/// How the API is served (EX-0, `docs/TEAM-MULTI.md` § 4.5): `/.well-known/escouade`'s `tls` and `rotations`.
+#[derive(Default, Clone)]
+pub struct Served {
+    /// `own`, `public` (a certificate given, behind a proxy), None in http on the loopback.
+    pub mode: Option<escouade_cert::TlsMode>,
+    /// Its own certificate, which `rotateCertificate` renews.
+    pub own: Option<Arc<escouade_cert::own::OwnCert>>,
+    /// The data folder, where the chain of its rotations is kept.
+    pub data: Option<std::path::PathBuf>,
 }
 
 /// Where the API listens: a port of 127.0.0.1 (0: a free one), or a socket bound already (the window's, which is told
@@ -366,6 +382,9 @@ pub struct RemoteApi {
 pub enum Listen {
     Port(u16),
     Bound(std::net::TcpListener),
+    /// A socket bound already, served in TLS (EX-0): its own certificate, or one given (`escouade-server --listen`
+    /// elsewhere than the loopback, not behind a proxy).
+    Tls(std::net::TcpListener, Arc<rustls::ServerConfig>),
     /// A Unix socket bound already (`escouade-server --socket`, ESC-706): its folder checked, its lock held
     /// (`server::socket`). Its connections come from this machine, as the loopback's.
     #[cfg(unix)]
@@ -377,7 +396,8 @@ pub enum Listen {
 
 /// What the API accepts its connections on.
 enum Listener {
-    Tcp(TcpListener),
+    /// Its connections in TLS when an acceptor is given (EX-0).
+    Tcp(TcpListener, Option<tokio_rustls::TlsAcceptor>),
     #[cfg(unix)]
     Unix(tokio::net::UnixListener),
 }
@@ -442,10 +462,18 @@ impl RemoteApi {
                 TcpListener::bind((Ipv4Addr::LOCALHOST, port))
                     .await
                     .with_context(|| format!("remote API: port {port}"))?,
+                None,
             )),
             Listen::Bound(socket) => {
                 socket.set_nonblocking(true)?;
-                Some(Listener::Tcp(TcpListener::from_std(socket)?))
+                Some(Listener::Tcp(TcpListener::from_std(socket)?, None))
+            }
+            Listen::Tls(socket, config) => {
+                socket.set_nonblocking(true)?;
+                Some(Listener::Tcp(
+                    TcpListener::from_std(socket)?,
+                    Some(tokio_rustls::TlsAcceptor::from(config)),
+                ))
             }
             #[cfg(unix)]
             Listen::Unix(socket) => {
@@ -455,9 +483,10 @@ impl RemoteApi {
             Listen::Nothing => None,
         };
         let addr = match &listener {
-            Some(Listener::Tcp(l)) => l.local_addr()?,
+            Some(Listener::Tcp(l, _)) => l.local_addr()?,
             _ => SocketAddr::from((Ipv4Addr::LOCALHOST, 0)),
         };
+        let in_tls = matches!(&listener, Some(Listener::Tcp(_, Some(_))));
         let on_socket: Option<String> = match &listener {
             #[cfg(unix)]
             Some(Listener::Unix(l)) => l
@@ -484,15 +513,42 @@ impl RemoteApi {
             stopped: Notify::new(),
             hosts: Mutex::new(Arc::new(Vec::new())),
             page: Mutex::new(None),
+            tls: Mutex::new(Served::default()),
         });
         match (&listener, on_socket) {
             (Some(_), Some(path)) => log::info!("remote API: listening on the socket {path}"),
+            (Some(_), None) if in_tls => log::info!("remote API: listening on {addr}, in TLS"),
             (Some(_), None) => log::info!("remote API: listening on {addr}"),
             (None, _) => log::info!("remote API: served in the phone's tunnel alone"),
         }
         let me = api.clone();
         tokio::spawn(async move { me.accept(listener).await });
         Ok(api)
+    }
+
+    /// How it is served, from now on (EX-0): what `/.well-known/escouade` says, and the certificate `rotateCertificate`
+    /// renews.
+    pub fn set_tls(&self, served: Served) {
+        *self.tls.lock() = served;
+    }
+
+    /// `/.well-known/escouade` (EX-0, § 4.2, § 4.5): its kind, its protocols, how it is served and the chain of its
+    /// signed rotations. Neither its devices nor its version; never a key.
+    pub fn well_known(&self) -> escouade_cert::WellKnown {
+        let served = self.tls.lock().clone();
+        let protocols = self.services.core().host.protocols();
+        escouade_cert::WellKnown {
+            escouade: "run".into(),
+            protocol: Some(protocols.protocol),
+            min_protocol: Some(protocols.min_client),
+            claimable: None,
+            tls: served.mode,
+            rotations: served
+                .data
+                .as_deref()
+                .map(escouade_cert::own::chain)
+                .unwrap_or_default(),
+        }
     }
 
     /// The names it takes in a `Host` besides the loopback's, from now on (lower case): the name a TLS proxy in front of
@@ -719,6 +775,63 @@ impl RemoteApi {
     /// no device's, or not the device of the tunnel's peer it comes through (as the handshake, SR1-10).
     /// The server's update asked by the device of `token` (ESC-702): a computer's alone, under the policies, on a
     /// server; the version it aims at, or why not (its code and its text).
+    /// The rotation of the server's own certificate asked by a device (EX-0): a computer's token alone; refused when
+    /// it holds no certificate of its own (on the loopback, behind a proxy, a certificate given).
+    async fn rotate_asked(
+        &self,
+        token: &str,
+        source: &Source,
+    ) -> Result<(String, String), (&'static str, String)> {
+        if let Err(e) = self.services.core().locks.read().check_remote_api() {
+            return Err((codes::POLICY, e.to_string()));
+        }
+        self.devices.refresh();
+        let Some(device) = self.devices.find(token) else {
+            self.failed(source);
+            return Err((
+                codes::TOKEN,
+                tr!(
+                    "Jeton d’appareil absent, inconnu ou révoqué.",
+                    "Device token missing, unknown or revoked."
+                ),
+            ));
+        };
+        if device.scope != super::Scope::Computer {
+            log::warn!(
+                "remote API: « {} » ({}) asked the certificate's rotation: refused, a computer's alone",
+                device.name,
+                device.scope.as_str()
+            );
+            return Err((
+                codes::SCOPE,
+                tr!(
+                    "Seul un poste appairé renouvelle le certificat du serveur, jamais un téléphone.",
+                    "Only a paired computer renews the server's certificate, never a phone."
+                ),
+            ));
+        }
+        let Some(own) = self.tls.lock().own.clone() else {
+            return Err((
+                codes::UNAVAILABLE,
+                tr!(
+                    "Ce serveur n’a pas de certificat propre (il est servi en http sur la boucle locale, derrière un proxy, ou par un certificat donné).",
+                    "This server holds no certificate of its own (it is served in http on the loopback, behind a proxy, or by a certificate given)."
+                ),
+            ));
+        };
+        let rotated = tokio::task::spawn_blocking(move || own.rotate())
+            .await
+            .map_err(|e| (codes::UNAVAILABLE, e.to_string()))?
+            .map_err(|e| (codes::UNAVAILABLE, e.to_string()))?;
+        log::info!(
+            "remote API: « {} » renewed the server's certificate, signed by the old key (erased): {} → {}",
+            device.name,
+            rotated.old,
+            rotated.new
+        );
+        Ok((rotated.old.display(), rotated.new.display()))
+    }
+
     fn update_asked(
         &self,
         token: &str,
@@ -1176,16 +1289,27 @@ impl RemoteApi {
     }
 
     async fn accept(self: Arc<Self>, listener: Option<Listener>) {
+        /// What the socket gave: a connection to serve, or one whose TLS is still to shake hands.
+        enum Accepted {
+            Plain(Box<dyn Io>),
+            Tls(tokio::net::TcpStream, tokio_rustls::TlsAcceptor),
+        }
         let mut devices = tokio::time::interval(DEVICES_EVERY);
+        // The TLS handshakes under way at once (EX-0): past them, a new connection is closed at once.
+        let tls_handshakes = Arc::new(tokio::sync::Semaphore::new(TLS_HANDSHAKES));
         loop {
             let accepting = async {
                 match &listener {
-                    Some(Listener::Tcp(l)) => l.accept().await.map(|(s, from)| {
+                    Some(Listener::Tcp(l, tls)) => l.accept().await.map(|(s, from)| {
                         #[cfg(test)]
                         if let Some(size) = self.limits.send_buffer {
                             let _ = socket2::SockRef::from(&s).set_send_buffer_size(size);
                         }
-                        (Box::new(s) as Box<dyn Io>, Some(from.ip()))
+                        let accepted = match tls {
+                            Some(acceptor) => Accepted::Tls(s, acceptor.clone()),
+                            None => Accepted::Plain(Box::new(s)),
+                        };
+                        (accepted, Some(from.ip()))
                     }),
                     // A connection of the socket comes from this machine (`ssh -L` to it, a command beside the
                     // server): as the loopback's, with no address.
@@ -1193,7 +1317,7 @@ impl RemoteApi {
                     Some(Listener::Unix(l)) => l
                         .accept()
                         .await
-                        .map(|(s, _)| (Box::new(s) as Box<dyn Io>, None)),
+                        .map(|(s, _)| (Accepted::Plain(Box::new(s)), None)),
                     None => std::future::pending().await,
                 }
             };
@@ -1201,8 +1325,26 @@ impl RemoteApi {
                 _ = self.stopped.notified() => break,
                 _ = devices.tick() => self.sync_devices(),
                 accepted = accepting => match accepted {
-                    Ok((stream, from)) => {
+                    Ok((Accepted::Plain(stream), from)) => {
                         let _ = self.serve_stream_from(stream, Via::Loopback, from);
+                    }
+                    // TLS (EX-0): its handshake in a task of its own, within the handshake's time, so many at once.
+                    Ok((Accepted::Tls(stream, acceptor), from)) => {
+                        let Ok(permit) = tls_handshakes.clone().try_acquire_owned() else {
+                            self.counts.turned_away.fetch_add(1, Ordering::Relaxed);
+                            continue;
+                        };
+                        let me = self.clone();
+                        tokio::spawn(async move {
+                            let _permit = permit;
+                            match tokio::time::timeout(proto::HELLO_WAIT, acceptor.accept(stream)).await {
+                                Ok(Ok(tls)) => {
+                                    let _ = me.serve_stream_from(Box::new(tls), Via::Loopback, from);
+                                }
+                                Ok(Err(e)) => log::debug!("remote API: a TLS handshake refused: {e}"),
+                                Err(_) => log::debug!("remote API: a TLS handshake not ended in time"),
+                            }
+                        });
                     }
                     Err(e) => {
                         log::warn!("remote API: accept: {e}");
@@ -1247,9 +1389,11 @@ impl RemoteApi {
             None
         };
         let browser = page.is_some();
-        let stream: Box<dyn Io> = match page {
-            None => stream,
-            Some(page) => {
+        // On its own socket, the head is read first (EX-0): `/.well-known/escouade` is answered without a session,
+        // the page's requests go to the page, and the rest to tungstenite as it came.
+        let stream: Box<dyn Io> = match way {
+            Way::Tunnel | Way::Tailscale => stream,
+            Way::Loopback => {
                 let mut stream = stream;
                 let head = tokio::select! {
                     head = tokio::time::timeout_at(deadline, read_head(&mut stream)) => head,
@@ -1264,11 +1408,22 @@ impl RemoteApi {
                         at: 0,
                         inner: stream,
                     }),
-                    Ok(Ok(Some(head))) => {
-                        self.page_request(stream, &head, &page, &hosts, proxied, source)
-                            .await;
+                    Ok(Ok(Some(head))) if is_well_known(&head) => {
+                        write_answer(stream, well_known_answer(&self.well_known())).await;
                         return;
                     }
+                    Ok(Ok(Some(head))) => match &page {
+                        Some(page) => {
+                            self.page_request(stream, &head, page, &hosts, proxied, source)
+                                .await;
+                            return;
+                        }
+                        None => Box::new(Prefixed {
+                            head,
+                            at: 0,
+                            inner: stream,
+                        }),
+                    },
                     Ok(Ok(None)) => {
                         log::warn!(
                             "remote API: refused a request from {source}: its head too large"
@@ -1617,6 +1772,27 @@ impl RemoteApi {
                             out.push(Message::Close(Some(CloseFrame {
                                 code: CloseCode::Normal,
                                 reason: "update".into(),
+                            })));
+                            out
+                        }
+                        Err((code, error)) => refuse(code, error, None, None),
+                    };
+                    send_all(&mut sink, messages).await;
+                    return;
+                }
+                // A computer renews the server's own certificate (EX-0): its token, its scope; closed either way.
+                Ok(ToServer::RotateCertificate { token }) => {
+                    let messages = match self.rotate_asked(&token_of(token), &source).await {
+                        Ok((old, new)) => {
+                            let mut out = Vec::new();
+                            if let Ok(text) =
+                                serde_json::to_string(&ToClient::CertificateRotated { old, new })
+                            {
+                                out.push(Message::text(text));
+                            }
+                            out.push(Message::Close(Some(CloseFrame {
+                                code: CloseCode::Normal,
+                                reason: "certificate".into(),
                             })));
                             out
                         }
@@ -2687,6 +2863,25 @@ fn request_of(head: &[u8]) -> std::result::Result<Request, String> {
 /// Whether `head` asks for a WebSocket (an `Upgrade` header): tungstenite reads it then, as before.
 fn is_upgrade(head: &[u8]) -> bool {
     request_of(head).is_ok_and(|req| req.headers().contains_key("upgrade"))
+}
+
+/// Whether `head` is `GET /.well-known/escouade`, its query aside (EX-0).
+fn is_well_known(head: &[u8]) -> bool {
+    request_of(head).is_ok_and(|req| {
+        req.method() == "GET" && req.uri().path() == escouade_cert::wellknown::PATH
+    })
+}
+
+/// The answer of `/.well-known/escouade`: JSON, never kept, then closed.
+fn well_known_answer(answer: &escouade_cert::WellKnown) -> Vec<u8> {
+    let body = serde_json::to_vec(answer).unwrap_or_default();
+    let mut out = format!(
+        "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncache-control: no-store\r\ncontent-length: {}\r\nconnection: close\r\n\r\n",
+        body.len()
+    )
+    .into_bytes();
+    out.extend_from_slice(&body);
+    out
 }
 
 /// `bytes` written to `stream`, then closed.

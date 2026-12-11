@@ -6,6 +6,7 @@ Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. 
 
 ## [Non publié]
 
+- Serveurs : les deux sortes de serveurs passent en https d’office, par un certificat qui leur est propre quand rien ne tient TLS devant eux. Escouade ne s’y fie qu’après une preuve de son empreinte, suit seul un certificat renouvelé par le serveur, et refuse une adresse en http ailleurs que sur ce poste.
 - Serveurs : face à un serveur d’avant la compatibilité par protocole, Escouade dit clairement que c’est le serveur à mettre à jour, une fois pour toutes, et jamais ce poste.
 - Serveurs : sur un serveur plus ancien, « Ce qui change » d’un ticket n’affiche plus d’erreur pour la spec que ce serveur ne sait pas lire.
 

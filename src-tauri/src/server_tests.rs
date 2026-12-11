@@ -60,6 +60,7 @@ fn the_command_line_reads_its_commands_and_options_and_help_is_never_a_command_r
             server_keys: Default::default(),
             audit_flags: false,
             overseer: Default::default(),
+            tls: Default::default(),
         }
     );
     // The audit machine (AU-5): `team audit` with the team server's options of the audit.

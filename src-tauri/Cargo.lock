@@ -2285,6 +2285,7 @@ dependencies = [
  "escouade-acp",
  "escouade-audit",
  "escouade-base",
+ "escouade-cert",
  "escouade-command",
  "escouade-engines",
  "escouade-forge",

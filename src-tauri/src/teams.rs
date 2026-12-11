@@ -812,15 +812,13 @@ impl Teams {
         let net = crate::tls::Net::of(&settings);
         let url = reqwest::Url::parse(base).map_err(|e| e.to_string())?;
         let host = url.host_str().unwrap_or_default().to_string();
-        let http = crate::tls::app_builder(&settings)
-            .map_err(|e| format!("Le proxy des réglages : {e}"))?
-            .timeout(Duration::from_secs(30))
-            .build()
-            .map_err(|e| e.to_string())?;
+        // https alone, http to localhost; a server's own certificate pinned, never trusted without a proof (EX-0).
+        let data = self.root.parent().unwrap_or(&self.root);
+        let ready = crate::servertrust::client_for(&settings, data, base)?;
         let transport = HttpTransport::new(
             base,
-            http,
-            Some(crate::tls::config(&net)),
+            ready.client,
+            Some(ready.tls.unwrap_or_else(|| crate::tls::config(&net))),
             crate::tls::proxy_for(&net, &host),
         )
         .map_err(|e| e.to_string())?;
