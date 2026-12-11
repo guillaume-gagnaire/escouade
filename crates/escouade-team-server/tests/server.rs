@@ -713,8 +713,45 @@ async fn the_versions_are_checked(b: Backend) {
         r.headers()["escouade-protocol"],
         escouade_team_server::PROTOCOL.to_string().as_str()
     );
+    assert_eq!(
+        r.headers()["escouade-protocol-min"],
+        escouade_team_server::MIN_CLIENT_PROTOCOL
+            .to_string()
+            .as_str()
+    );
     let p: Problem = cbor::decode(&r.bytes().await.unwrap()).unwrap();
     assert_eq!(p.error, "server_too_old");
+    // A newer one that still speaks this server's (ESC-856): to send again in it, before any route.
+    let r = client
+        .request(Method::GET, "/v1/devices")
+        .header(
+            "escouade-protocol-min",
+            escouade_team_server::PROTOCOL.to_string(),
+        )
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r.status(), StatusCode::BAD_REQUEST);
+    assert_eq!(
+        r.headers()["escouade-protocol"],
+        escouade_team_server::PROTOCOL.to_string().as_str()
+    );
+    let p: Problem = cbor::decode(&r.bytes().await.unwrap()).unwrap();
+    assert_eq!(p.error, "protocol_too_new");
+    // A route it does not have, a newer server's perhaps: told apart from a 404 of a route, with its protocols.
+    client.protocol = Some(escouade_team_server::PROTOCOL);
+    let r = client
+        .request(Method::GET, "/v1/team/a-route-of-tomorrow")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r.status(), StatusCode::NOT_FOUND);
+    assert_eq!(
+        r.headers()["escouade-protocol"],
+        escouade_team_server::PROTOCOL.to_string().as_str()
+    );
+    let p: Problem = cbor::decode(&r.bytes().await.unwrap()).unwrap();
+    assert_eq!(p.error, "unknown_route");
     // Its own: through (then refused for want of a session).
     client.protocol = Some(escouade_team_server::PROTOCOL);
     assert_eq!(

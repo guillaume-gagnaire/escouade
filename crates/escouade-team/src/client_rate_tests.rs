@@ -44,6 +44,7 @@ impl Transport for Scripted {
             status,
             body: Vec::new(),
             retry_after,
+            protocol: Some(crate::wire::PROTOCOL),
         })
     }
 

@@ -143,6 +143,10 @@ pub struct Config {
     pub data: PathBuf,
     /// The server's own audit (AU-2), off by default.
     pub audit: crate::audit::AuditConfig,
+    /// The protocols it speaks (ESC-856): its own, and the oldest of a client it serves. Always
+    /// [`Protocols::OURS`](crate::transport::handshake::Protocols::OURS) in a published server; a test sets another to
+    /// play an older or a newer server.
+    pub protocols: crate::transport::handshake::Protocols,
 }
 
 impl Config {
@@ -157,6 +161,7 @@ impl Config {
             rates: Rates::default(),
             trust_proxy: false,
             audit: Default::default(),
+            protocols: crate::transport::handshake::Protocols::OURS,
         }
     }
 }

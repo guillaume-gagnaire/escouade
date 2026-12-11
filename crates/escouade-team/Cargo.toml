@@ -65,3 +65,6 @@ proptest = { version = "1", default-features = false, features = ["std"] }
 escouade-team-crypto = { path = "../escouade-team-crypto", features = ["test-door"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "sync", "time", "io-util", "test-util"] }
 tempfile = "3"
+# The shape of the team server's protocol, read from the sources (ESC-856, tests/protocol.rs), as the app's remote API's.
+syn = { version = "2", features = ["full", "visit"] }
+quote = "1"

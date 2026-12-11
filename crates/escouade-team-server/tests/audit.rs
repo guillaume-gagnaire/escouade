@@ -369,6 +369,18 @@ async fn a_whole_journey_goes_out_in_opaque_ids_without_content_nor_secret(b: Ba
         .await
         .unwrap();
     assert_eq!(old_client.status(), StatusCode::UPGRADE_REQUIRED);
+    // A client newer than the server, which no longer speaks its protocol (ESC-856): the server to update, twice in
+    // an hour for one address and one protocol, told once; a newer client that still speaks it is not a refusal.
+    for min in [2, 2, 1] {
+        let newer = reqwest::Client::new()
+            .post(format!("{}/v1/auth/challenge", s.base))
+            .header("escouade-protocol", "3")
+            .header("escouade-protocol-min", min.to_string())
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(newer.status(), StatusCode::BAD_REQUEST);
+    }
     let big = alice
         .append_team(Kind::Message, None, &vec![1; 5000])
         .await
@@ -405,6 +417,7 @@ async fn a_whole_journey_goes_out_in_opaque_ids_without_content_nor_secret(b: Ba
     assert_eq!(count("device.revoked"), 1);
     assert_eq!(count("session.refused"), 3, "{all}");
     assert_eq!(count("client.too_old"), 1);
+    assert_eq!(count("server.too_old"), 1, "{all}");
     assert_eq!(count("request.too_large"), 1);
     // The entries: the team's commit and message, the setting, the project's commit; never its operations.
     assert_eq!(count("stream.written"), 4, "{all}");

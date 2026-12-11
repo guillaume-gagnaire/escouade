@@ -40,7 +40,7 @@ La liste est fermée et dans `src/event.rs` (macro `events!`) : un nom stable `f
 | Famille | Événements |
 | --- | --- |
 | Membres, appareils, rôles | `team.created`, `member.added`, `member.removed`, `device.added`, `device.enrolled`, `device.revoked`, `role.changed`, `epoch.opened`, `invitation.created`, `invitation.used`, `invitation.reused`, `recovery.used`, `escrow.set`, `escrow.removed`, `team.fork`, `team.rollback` |
-| Accès au serveur | `session.opened`, `session.refused`, `rate.limited`, `client.too_old`, `request.too_large`, `project.access.changed`, `stream.written` |
+| Accès au serveur | `session.opened`, `session.refused`, `rate.limited`, `client.too_old`, `server.too_old`, `request.too_large`, `project.access.changed`, `stream.written` |
 | Réglages imposés, accords des postes | `settings.changed`, `settings.signers.changed`, `settings.sensitive.answered`, `command.approved`, `command.revoked`, `policy.applied`, `lock.refused` |
 | Coupe-circuit (TS-15) | `killswitch.raised`, `killswitch.lifted`, `killswitch.applied` |
 | Store privé et plugins (TS-14) | `store.namespace.declared`, `store.plugin.published`, `store.plugin.revoked`, `plugin.installed`, `plugin.removed`, `plugin.updated`, `plugin.refused` |

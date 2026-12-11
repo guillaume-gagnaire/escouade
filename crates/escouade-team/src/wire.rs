@@ -13,8 +13,41 @@ use escouade_team_crypto::recovery::{EscrowWrap, RecoveryWrap};
 use escouade_team_crypto::Beacon;
 use serde::{Deserialize, Serialize};
 
-/// The protocol this client speaks (`Escouade-Protocol`).
+/// The protocol of the team server this client speaks (ESC-856, `docs/TEAM-SERVER.md` §14): a client and a server go
+/// together as soon as their ranges meet, never by their versions of Escouade. The server says the same numbers
+/// (`escouade_team_server::PROTOCOL`, `MIN_CLIENT_PROTOCOL`), when it rises and when it does not; `tests/protocol.rs`
+/// checks they follow, and holds the shape of the protocol.
 pub const PROTOCOL: u32 = 1;
+
+/// The oldest protocol of a team server this client still speaks.
+pub const MIN_SERVER_PROTOCOL: u32 = 1;
+
+/// The protocol a request is spoken in; of an answer, the server's.
+pub const PROTOCOL_HEADER: &str = "escouade-protocol";
+/// The oldest protocol of a server the client speaks; of an answer, the oldest of a client the server serves.
+pub const MIN_PROTOCOL_HEADER: &str = "escouade-protocol-min";
+
+/// The protocols a client speaks: its own, and the oldest of a server it speaks to. [`Protocols::OURS`] but in a test
+/// that plays a newer or an older client.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Protocols {
+    pub protocol: u32,
+    pub min_server: u32,
+}
+
+impl Protocols {
+    pub const OURS: Protocols = Protocols {
+        protocol: PROTOCOL,
+        min_server: MIN_SERVER_PROTOCOL,
+    };
+
+    /// The protocol to speak to a server that says `server` in its answers: the highest both speak, or `None` when the
+    /// server is too old for this client (its administrator updates it). A server newer than the client speaks the
+    /// client's, as long as it serves it (else it refuses the client, too old, in 426).
+    pub fn common(self, server: u32) -> Option<u32> {
+        (server >= self.min_server.min(self.protocol)).then_some(server.min(self.protocol))
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
