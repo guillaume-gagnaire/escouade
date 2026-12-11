@@ -111,6 +111,78 @@ fn init_is_gone_and_says_where() {
     }
 }
 
+/// The binary built without the feature `test-support` (the published one) has no `test-team`: an unknown command,
+/// which creates nothing. Under a build of the whole workspace the tests of the client turn the feature on: this test
+/// runs with `cargo test -p escouade-team-server`, as the server's job does.
+#[cfg(not(feature = "test-support"))]
+#[test]
+fn without_the_test_feature_test_team_is_an_unknown_command() {
+    for args in [
+        &["test-team"][..],
+        &["test-team", "--data", "base"],
+        &["help", "test-team"],
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let out = run(dir.path(), args);
+        assert_eq!(out.status.code(), Some(2), "{args:?}");
+        assert!(
+            text(&out.stderr).contains("unknown command: test-team"),
+            "{args:?}: {}",
+            text(&out.stderr)
+        );
+        assert_nothing_created(&dir);
+    }
+}
+
+/// The builds that publish the server leave `test-support` off (ESC-862): it is no default feature, and neither the
+/// Release, nor the Dockerfile, nor the CI's build of the archive and its image turn it on.
+#[test]
+fn the_published_builds_leave_the_test_feature_off() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let read = |p: &str| std::fs::read_to_string(root.join(p)).unwrap_or_else(|e| panic!("{p}: {e}"));
+    let manifest = read("Cargo.toml");
+    let features = manifest
+        .split("[features]")
+        .nth(1)
+        .and_then(|f| f.split("\n[").next())
+        .expect("the manifest has its features");
+    assert!(
+        !features
+            .lines()
+            .any(|l| l.trim_start().starts_with("default") && l.contains("test-support")),
+        "test-support is no default feature"
+    );
+    let builds = |text: &str| -> Vec<String> {
+        text.lines()
+            .filter(|l| l.contains("cargo build") && l.contains("escouade-team-server"))
+            .map(str::to_string)
+            .collect()
+    };
+    for file in ["../../.github/workflows/release.yml", "Dockerfile"] {
+        let text = read(file);
+        assert!(!text.contains("test-support"), "{file} names test-support");
+        let found = builds(&text);
+        assert!(!found.is_empty(), "{file} builds the server");
+        for line in found {
+            assert!(
+                !line.contains("--all-features") && !line.contains("--features"),
+                "{file}: {line}"
+            );
+        }
+    }
+    // The CI builds it twice: for the end-to-end tests, with the feature; for the archive and its image, without.
+    let ci = read("../../.github/workflows/ci.yml");
+    let archive = ci
+        .split("- name: Build escouade-team-server")
+        .nth(1)
+        .and_then(|step| step.lines().find(|l| l.contains("cargo build")))
+        .expect("the CI builds the archive's server");
+    assert!(
+        !archive.contains("--features") && !archive.contains("--all-features"),
+        "the archive's build: {archive}"
+    );
+}
+
 #[test]
 fn serve_help_listens_nowhere_and_creates_nothing() {
     help_of("serve", "--help", &[]);

@@ -191,11 +191,11 @@ impl Server {
         Ok(token)
     }
 
-    /// **A bridge for the tests** of the crates that drive this server (the client `escouade-team` and the app), until
-    /// they speak protocol 2 (MT-3), which takes it away: a team made in the base, its founder an account whose key no
-    /// one holds, and a recovery token that enrols its first administrator. Neither a route nor a command gives it:
-    /// the token of `init`, which made a team at its first use, is gone (ESC-859).
-    #[doc(hidden)]
+    /// **For the tests alone** (feature `test-support`, ESC-862): a team made in the base, its founder an account whose
+    /// key no one holds, and a recovery token that enrols its first administrator. Neither a route nor a command of the
+    /// published server gives it: teams are made from Escouade with MT-4. The tests of the client and of the app use
+    /// it, and the end-to-end tests by the hidden command `test-team` of a binary built with the feature.
+    #[cfg(feature = "test-support")]
     pub async fn new_team_token(&self) -> Result<String, Error> {
         let now = util::now();
         let founder = self.app.store.create_account(util::random(), now).await?;

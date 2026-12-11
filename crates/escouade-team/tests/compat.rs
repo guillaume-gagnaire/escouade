@@ -61,10 +61,12 @@ impl Drop for Bench {
     }
 }
 
-/// `init` of a published server: the one-use token it prints, a word of 20 characters or more alone on its line.
+/// A published server's team: the one-use token of its first administrator, a word of 20 characters or more alone on
+/// its line. The published servers of protocol 2 have no command for it (`init` is gone, the teams are made from
+/// Escouade, MT-4): MT-11 brings this job back against them; until then the CI's list is empty.
 fn init(program: &PathBuf, data: &PathBuf) -> String {
     let out = std::process::Command::new(program)
-        .arg("init")
+        .arg("test-team")
         .env("ESCOUADE_TEAM_DATA", data)
         .output()
         .expect("the published server runs");
@@ -176,13 +178,13 @@ impl Bench {
         Place::speaking(&self.relay.base(), protocols)
     }
 
-    /// The server's protocol, as every answer of `/v1` says it.
+    /// The server's protocol, as every answer says it.
     async fn server_protocol(&self) -> u32 {
         let r = reqwest::Client::builder()
             .no_proxy()
             .build()
             .unwrap()
-            .get(format!("{}/v1/devices", self.relay.base()))
+            .get(format!("{}/v2/me", self.relay.base()))
             .header(handshake::HEADER, wire::PROTOCOL.to_string())
             .send()
             .await
@@ -360,6 +362,30 @@ async fn a_client_that_no_longer_speaks_the_server_s_protocol_is_told_the_server
     );
 }
 
+/// A server of protocol 1 (MT-3): refused as such, whatever the gesture, with the words of `docs/TEAM-MULTI.md` §4.4.
+/// This tree's server played at protocol 1 answers as a server of protocol 1 since ESC-856 does.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_server_of_protocol_1_is_refused_with_its_words() {
+    let bench = Bench::here(|c| {
+        c.protocols = handshake::Protocols {
+            protocol: 1,
+            min_client: 1,
+        }
+    })
+    .await;
+    let place = bench.place();
+    let e = bench.create(&place, member(1)).await.err().expect("refused");
+    assert!(
+        matches!(e, Error::Client(ClientError::ServerProtocol1)),
+        "{e:?}"
+    );
+    assert_eq!(
+        e.to_string(),
+        "Ce serveur d'équipe est d'une version d'avant (protocole 1). Son administrateur doit le réinstaller."
+    );
+    assert_eq!(place.liar.protocol(), wire::PROTOCOL, "it speaks no protocol 1");
+}
+
 /// A client older than every protocol the server serves: told to update Escouade.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_client_older_than_the_server_serves_is_told_to_update() {
@@ -438,7 +464,7 @@ async fn a_route_the_server_does_not_have_is_not_served() {
         }
 
         // A route no server has.
-        pa.liar.lies.lock().unwrap().unserved = Some("/v1/team/leases".into());
+        pa.liar.lies.lock().unwrap().unserved = Some("/leases".into());
         assert!(matches!(
             client.take_lease("another").await,
             Err(ClientError::NotServed)

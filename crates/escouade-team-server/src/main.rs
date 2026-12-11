@@ -199,12 +199,24 @@ const SERVE: &[&str] = &[
     "--audit-ip",
 ];
 
+/// The hidden command of a binary built for the tests (feature `test-support`): a team and the token of its first
+/// administrator, as `init` gave before protocol 2. Never in the binary published.
+#[cfg(feature = "test-support")]
+const HELP_TEST_TEAM: &str = "\
+escouade-team-server test-team: for the tests alone, make a team and print the token of its first administrator.
+
+Usage:
+    escouade-team-server test-team [--data <DIR>] [--database <URL>]
+";
+
 fn command_help(command: &str) -> Option<&'static str> {
     match command {
         "serve" => Some(HELP_SERVE),
         "recovery-token" => Some(HELP_RECOVERY),
         "drop-entry" => Some(HELP_DROP),
         "audit-key" => Some(HELP_AUDIT_KEY),
+        #[cfg(feature = "test-support")]
+        "test-team" => Some(HELP_TEST_TEAM),
         _ => None,
     }
 }
@@ -485,6 +497,18 @@ async fn shutdown_signal() {
 
 async fn run(args: Args) -> Result<(), String> {
     match args.command.as_str() {
+        #[cfg(feature = "test-support")]
+        "test-team" => {
+            let server = Server::open(args.config()?)
+                .await
+                .map_err(|e| e.to_string())?;
+            let token = server.new_team_token().await.map_err(|e| e.to_string())?;
+            println!("A new team, for the tests: the token of its first administrator (one use):");
+            println!();
+            println!("    {token}");
+            println!();
+            Ok(())
+        }
         "recovery-token" => {
             let team = args
                 .get("--team", "ESCOUADE_TEAM_ID")

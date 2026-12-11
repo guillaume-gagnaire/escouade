@@ -53,14 +53,14 @@ impl Transport for Scripted {
     }
 }
 
-fn client(server: &Arc<Scripted>) -> ServerClient {
-    ServerClient::new(server.clone(), [1; 16], SigningKey::from_bytes(&[7; 32]))
+fn client(server: &Arc<Scripted>) -> ServerSession {
+    ServerSession::new(server.clone(), [1; 16], SigningKey::from_bytes(&[7; 32]))
 }
 
 fn read() -> Call {
     Call {
         method: Method::Get,
-        path: "/v1/team/stream?since=0".into(),
+        path: "/v2/teams/00000000000000000000000000000000/stream?since=0".into(),
         content_type: None,
         body: Vec::new(),
         token: Some("t".into()),
@@ -70,7 +70,7 @@ fn read() -> Call {
 fn write() -> Call {
     Call {
         method: Method::Post,
-        path: "/v1/team/stream".into(),
+        path: "/v2/teams/00000000000000000000000000000000/stream".into(),
         content_type: Some("application/cbor"),
         body: vec![1, 2, 3],
         token: Some("t".into()),

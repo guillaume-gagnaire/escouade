@@ -13,6 +13,10 @@ publish = false
 # The fuzzing targets' bodies (`fuzzing`), for the package `fuzz/` at the root. Never in the app nor the server shipped.
 [features]
 fuzzing = []
+# For the tests alone (ESC-862): `Server::new_team_token` and the hidden command `test-team`, which make a team and the
+# token of its first administrator, until teams are made from Escouade (MT-4). Never in the binary nor the image
+# published: the Release, the Dockerfile and `cargo build` leave it off (`tests/cli.rs` proves it).
+test-support = []
 
 [[bin]]
 name = "escouade-team-server"

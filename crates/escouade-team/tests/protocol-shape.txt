@@ -106,6 +106,7 @@ route PUT /v2/teams/{team}/projects/{project}/access dfecfdfcf5545c59
 route PUT /v2/teams/{team}/projects/{project}/files/{file} ab908b9a5db78a67
 route PUT /v2/teams/{team}/projects/{project}/snapshot eae808223e09adec
 type AccessWire 03d6876604110018
+type AccountDeviceInfo 65894161bcebd7f1
 type AppendRequest 2865ce6e723e308d
 type Appended b9a7f799ac1692b1
 type ChallengeRequest 2f67b4dcb5b20adc
@@ -120,19 +121,20 @@ type Devices a32062f725a74334
 type DroppedEntries a15db68c702b565a
 type DroppedInfo ae8b25042f2a621c
 type EnrollRequest cf223112e9f3c008
-type EnrollResponse 665c5ac1400c5996
+type EnrollResponse 0764b12b47ba84bd
 type EnrollmentRequest fa5806c555807857
 type Entries 5db45a33e15bf931
 type Entry 00c39b0c9ff2c08d
 type EpochTaken e6129de00b56dab5
 type FenceWire adbb87c05a3d0cba
-type Frame b739e168849dea51
+type Frame b86e615a91019701
 type HandRequest 587bfeb30804d32f
 type KeyNumber a93e4121d6faeff1
 type Kind b06b189896f84c6e
 type Lease 3927463d95c9b12e
 type LeaseAnswer c5b72a16e85f0d0e
 type LeaseFenceWire 9ff4cd896edf68d1
+type Me 236f90d9698061ea
 type PairAnswer 8a6d09fb36d77474
 type PairMessage b5708496cd256659
 type PairOpen 7de75a708cf23995
@@ -150,6 +152,7 @@ type SnapshotFlag 4588e1af6e9c12ee
 type SnapshotInfo b5b5c81842c14d92
 type SnapshotKept 0fbefb58da232d82
 type SnapshotPut 48e18c914091cf52
+type TeamInfo 1685649b025dd641
 type TeamMessage e1680d4f3e1c9e68
 type TokenAlertInfo 7f19b00f38121381
 type TokenAlerts 87720b636254f583

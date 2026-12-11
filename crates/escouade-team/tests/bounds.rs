@@ -14,7 +14,7 @@ use tokio::net::TcpListener;
 fn get() -> Call {
     Call {
         method: Method::Get,
-        path: "/v1/team/stream?since=0".into(),
+        path: "/v2/teams/00000000000000000000000000000000/stream?since=0".into(),
         content_type: None,
         body: Vec::new(),
         token: Some("t".into()),
@@ -126,7 +126,7 @@ async fn live_liar(sizes: Vec<usize>) -> String {
 async fn a_live_message_past_its_bound_closes_the_connection() {
     let base = live_liar(vec![1 << 20, MAX_LIVE_MESSAGE + 1]).await;
     let mut live = transport(&base)
-        .live("/v1/live", "t")
+        .live("/v2/live", "t")
         .await
         .expect("connected");
     match live.next().await {

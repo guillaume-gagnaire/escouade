@@ -16,12 +16,14 @@ use serde::{Deserialize, Serialize};
 /// The protocol of the team server this client speaks (ESC-856, `docs/TEAM-SERVER.md` §14): a client and a server go
 /// together as soon as their ranges meet, never by their versions of Escouade. The server says the same numbers
 /// (`escouade_team_server::PROTOCOL`, `MIN_CLIENT_PROTOCOL`), when it rises and when it does not; `tests/protocol.rs`
-/// checks they follow, and holds the shape of the protocol. Protocol 2 (ESC-859, MT-1) puts the team in each route
-/// and the device in an account: the server speaks it; this client's routes follow with MT-3.
+/// checks they follow, and holds the shape of the protocol. Protocol 2 (ESC-859, MT-1; this client with MT-3) puts the
+/// team in each route (`/v2/teams/{team}/…`) and the device in an account, one session and one live connection per
+/// server.
 pub const PROTOCOL: u32 = 2;
 
-/// The oldest protocol of a team server this client still speaks.
-pub const MIN_SERVER_PROTOCOL: u32 = 1;
+/// The oldest protocol of a team server this client still speaks: 2, a server of protocol 1 is refused
+/// (`ClientError::ServerProtocol1`, `docs/TEAM-MULTI.md` §2).
+pub const MIN_SERVER_PROTOCOL: u32 = 2;
 
 /// The protocol a request is spoken in; of an answer, the server's.
 pub const PROTOCOL_HEADER: &str = "escouade-protocol";
@@ -95,6 +97,40 @@ pub struct EnrollResponse {
     pub team: Vec<u8>,
     #[serde(with = "serde_bytes")]
     pub device: Vec<u8>,
+    pub role: Role,
+    /// The device's account on the server (protocol 2).
+    #[serde(with = "serde_bytes")]
+    pub account: Vec<u8>,
+}
+
+/// `GET /v2/me`: the account of the device signed in, its devices, and the device's teams with its role in each.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Me {
+    #[serde(with = "serde_bytes")]
+    pub account: Vec<u8>,
+    #[serde(with = "serde_bytes")]
+    pub device: Vec<u8>,
+    pub devices: Vec<AccountDeviceInfo>,
+    pub teams: Vec<TeamInfo>,
+}
+
+/// A device of the account.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct AccountDeviceInfo {
+    #[serde(with = "serde_bytes")]
+    pub id: Vec<u8>,
+    #[serde(with = "serde_bytes")]
+    pub public_key: Vec<u8>,
+    pub revoked: bool,
+    #[serde(default)]
+    pub seen: Option<i64>,
+}
+
+/// A team of the device, and its role there on the server.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct TeamInfo {
+    #[serde(with = "serde_bytes")]
+    pub team: Vec<u8>,
     pub role: Role,
 }
 
@@ -466,11 +502,14 @@ pub struct Problem {
     pub detail: Option<ciborium::Value>,
 }
 
-/// A frame of `/v1/live`.
+/// A frame of `/v2/live`.
 #[derive(Debug, Deserialize)]
 pub struct Frame {
-    /// `team`, `project` or `lagged`.
+    /// `team`, `project`, `claim`, `lagged` or `left` (the device taken out of the team).
     pub stream: String,
+    /// The team it is of (protocol 2): the live connection is the device's, for all its teams on the server.
+    #[serde(default, with = "opt_bytes")]
+    pub team: Option<Vec<u8>>,
     #[serde(default, with = "opt_bytes")]
     pub project: Option<Vec<u8>>,
     #[serde(default)]

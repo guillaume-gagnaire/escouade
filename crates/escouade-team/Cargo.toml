@@ -59,7 +59,7 @@ sha2_10 = { package = "sha2", version = "0.10" }
 minisign-verify = "0.3"
 
 [dev-dependencies]
-escouade-team-server = { path = "../escouade-team-server" }
+escouade-team-server = { path = "../escouade-team-server", features = ["test-support"] }
 # The convergence of the copies, whatever the order the operations come in (TS-5).
 proptest = { version = "1", default-features = false, features = ["std"] }
 escouade-team-crypto = { path = "../escouade-team-crypto", features = ["test-door"] }

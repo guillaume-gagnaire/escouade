@@ -217,6 +217,37 @@ impl Vault {
         self.delete(&Self::name(team, "keys"))?;
         self.delete(&Self::name(team, "checkpoint"))
     }
+
+    /// The name of a server's entry, the device's key for the server's account (protocol 2):
+    /// `escouade-team.server.<first 16 bytes of the SHA-256 of its host, in lower case>.keys`.
+    pub fn server_name(server: &str) -> String {
+        use sha2::Digest as _;
+        let digest = sha2::Sha256::digest(server.trim().to_ascii_lowercase().as_bytes());
+        format!("escouade-team.server.{}.keys", hex::encode(&digest[..16]))
+    }
+
+    pub(crate) fn put_server_keys(&self, server: &str, keys: &ServerKeys) -> Result<KeyPlace, Error> {
+        let text = Zeroizing::new(serde_json::to_string(keys).map_err(encoding)?);
+        self.put(&Self::server_name(server), &text)
+    }
+
+    pub(crate) fn server_keys(&self, server: &str) -> Result<Option<ServerKeys>, Error> {
+        match self.get(&Self::server_name(server))? {
+            Some((text, _)) => Ok(Some(serde_json::from_str(&text).map_err(encoding)?)),
+            None => Ok(None),
+        }
+    }
+
+    /// Forgets this device's key for a server's account (« Retirer le serveur » of this device): the account keeps its
+    /// teams, its other devices too; this one no longer signs in there.
+    pub fn forget_server(&self, server: &str) -> Result<(), Error> {
+        self.delete(&Self::server_name(server))
+    }
+
+    /// Whether this device holds a key for a server's account.
+    pub fn has_server(&self, server: &str) -> Result<bool, Error> {
+        Ok(self.get(&Self::server_name(server))?.is_some())
+    }
 }
 
 fn encoding(e: serde_json::Error) -> Error {
@@ -248,7 +279,8 @@ fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
 }
 
 /// A device's keys in a team, made on the device and never exported: its server key (Ed25519, it signs the
-/// server's challenges), its MLS leaf key (Ed25519, it signs its commits and objects), and the key its state is
+/// server's challenges; since protocol 2 the account's, the same for each team of the server, kept apart too in
+/// [`ServerKeys`]), its MLS leaf key, one per team (Ed25519, it signs its commits and objects), and the key its state is
 /// encrypted under on the disk. Its ids: the member, the device (the server's id, the same in the MLS identity), the
 /// team.
 #[derive(Serialize, Deserialize, Zeroize, ZeroizeOnDrop)]
@@ -271,6 +303,10 @@ pub(crate) struct DeviceKeys {
     /// seed the 24 words give.
     #[serde(default, with = "opt_hex", skip_serializing_if = "Option::is_none")]
     pub recovery_leaf: Option<[u8; 16]>,
+    /// The team protocol its server spoke when the device entered (MT-3): 2. Absent (0) on the keys of a team of
+    /// protocol 1, which this client no longer opens ([`Error::TeamProtocol1`]).
+    #[serde(default)]
+    pub protocol: u32,
 }
 
 /// `Option<[u8; 16]>` in hexadecimal.
@@ -292,6 +328,26 @@ mod opt_hex {
             Ok(out)
         })
         .transpose()
+    }
+}
+
+/// The device's key for its account on a server (protocol 2, `docs/TEAM-MULTI.md` §3.3): made on the device, never
+/// exported, it signs the server's challenges for every team of the device there. One per server.
+#[derive(Serialize, Deserialize, Zeroize, ZeroizeOnDrop)]
+pub(crate) struct ServerKeys {
+    #[serde(with = "hex::serde")]
+    pub account: [u8; 16],
+    #[serde(with = "hex::serde")]
+    pub device: [u8; 16],
+    #[serde(with = "hex::serde")]
+    pub auth: [u8; 32],
+}
+
+impl std::fmt::Debug for ServerKeys {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ServerKeys")
+            .field("device", &hex::encode(&self.device[..4]))
+            .finish_non_exhaustive()
     }
 }
 
@@ -362,6 +418,7 @@ mod tests {
             mls: [0xbb; 32],
             state_key: [0xdd; 32],
             recovery_leaf: None,
+            protocol: 2,
         };
         let shown = format!("{keys:?}");
         assert!(!shown.contains("aaaa") && !shown.contains("bbbb") && !shown.contains("dddd"));

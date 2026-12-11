@@ -73,10 +73,10 @@ fn a_client_speaks_the_highest_protocol_both_speak() {
 
 // ---------- the published servers the CI tries ----------
 
-/// `tests/compat/team-servers.json`, the CI's: only versions published after its `after` (those have ESC-856's
-/// handshake), so empty until one is; `tests/compat/team-servers-before.json`: those of protocol 1 from before, run by
-/// hand. In each, each version once, each of a protocol this client speaks (else the job fails on it: take it out
-/// once `MIN_SERVER_PROTOCOL` passes it), every protocol between its oldest and its newest.
+/// `tests/compat/team-servers.json`, the CI's: only versions published after its `after` (protocol 2, MT-3), so empty
+/// until one is. Each version once, each of a protocol this client speaks (else the job fails on it: take it out once
+/// `MIN_SERVER_PROTOCOL` passes it), every protocol between its oldest and its newest. The servers of protocol 1 are
+/// gone from the lists with `MIN_SERVER_PROTOCOL = 2`: the client refuses them (`ClientError::ServerProtocol1`).
 #[test]
 fn the_lists_of_the_published_servers_hold() {
     let ci = list("tests/compat/team-servers.json");
@@ -87,15 +87,12 @@ fn the_lists_of_the_published_servers_hold() {
             "{v} is not after {after}: it does not have the handshake of ESC-856"
         );
     }
-    let before = list("tests/compat/team-servers-before.json");
-    let older = servers(&before);
-    assert!(!older.is_empty());
-    for v in older {
-        assert!(
-            release(v) <= release(after),
-            "{v} is after {after}: its place is the CI's list"
-        );
-    }
+    assert!(
+        !repo_root()
+            .join("tests/compat/team-servers-before.json")
+            .exists(),
+        "the servers of protocol 1 are refused since MIN_SERVER_PROTOCOL = 2: no list holds them"
+    );
 }
 
 fn list(path: &str) -> serde_json::Value {
