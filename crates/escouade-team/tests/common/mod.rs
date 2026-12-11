@@ -357,8 +357,9 @@ impl Transport for Liar {
         let rest = in_team(&call.path).unwrap_or_default().to_string();
         let team_read = call.method == Method::Get && rest.starts_with("/stream");
         let project_path = call.path.clone();
-        let project_read =
-            call.method == Method::Get && rest.starts_with("/projects/") && rest.contains("/stream");
+        let project_read = call.method == Method::Get
+            && rest.starts_with("/projects/")
+            && rest.contains("/stream");
         let project_op = call.method == Method::Post
             && rest.starts_with("/projects/")
             && wire::decode::<wire::AppendRequest>(&call.body)
@@ -414,7 +415,7 @@ pub struct Place {
     pub keychain: Arc<MemoryKeychain>,
     pub liar: Arc<Liar>,
     pub options: Options,
-    pub servers: escouade_team::Servers,
+    pub servers: escouade_team::ServerSessions,
 }
 
 impl Place {
@@ -439,7 +440,7 @@ impl Place {
             keychain: Arc::new(MemoryKeychain::default()),
             liar: Liar::new(transport),
             options: Options::default(),
-            servers: escouade_team::Servers::default(),
+            servers: escouade_team::ServerSessions::default(),
         }
     }
 

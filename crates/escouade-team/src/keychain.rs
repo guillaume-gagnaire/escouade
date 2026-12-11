@@ -226,7 +226,11 @@ impl Vault {
         format!("escouade-team.server.{}.keys", hex::encode(&digest[..16]))
     }
 
-    pub(crate) fn put_server_keys(&self, server: &str, keys: &ServerKeys) -> Result<KeyPlace, Error> {
+    pub(crate) fn put_server_keys(
+        &self,
+        server: &str,
+        keys: &ServerKeys,
+    ) -> Result<KeyPlace, Error> {
         let text = Zeroizing::new(serde_json::to_string(keys).map_err(encoding)?);
         self.put(&Self::server_name(server), &text)
     }

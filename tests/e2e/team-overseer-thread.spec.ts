@@ -81,10 +81,13 @@ async function stopServer() {
 test.beforeAll(async () => {
   test.setTimeout(900_000);
   if (!fs.existsSync(TEAM_SERVER)) {
-    execFileSync('cargo', ['build', '-p', 'escouade-team-server'], { cwd: path.join(ROOT, 'src-tauri'), stdio: 'inherit' });
+    execFileSync('cargo', ['build', '-p', 'escouade-team-server', '--features', 'test-support'], {
+      cwd: path.join(ROOT, 'src-tauri'),
+      stdio: 'inherit',
+    });
   }
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'team-overseer-thread-'));
-  const out = execFileSync(TEAM_SERVER, ['init', '--data', dir], { encoding: 'utf8' });
+  const out = execFileSync(TEAM_SERVER, ['test-team', '--data', dir], { encoding: 'utf8' });
   token = /^\s{4}(\S+)\s*$/m.exec(out)![1];
   host = `127.0.0.1:${base ? base + 6 : await freePort()}`;
   await startServer();

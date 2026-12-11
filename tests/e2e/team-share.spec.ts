@@ -100,7 +100,10 @@ async function stopServer() {
 test.beforeAll(async () => {
   test.setTimeout(600_000);
   if (!fs.existsSync(SERVER)) {
-    execFileSync('cargo', ['build', '-p', 'escouade-team-server'], { cwd: path.join(ROOT, 'src-tauri'), stdio: 'inherit' });
+    execFileSync('cargo', ['build', '-p', 'escouade-team-server', '--features', 'test-support'], {
+      cwd: path.join(ROOT, 'src-tauri'),
+      stdio: 'inherit',
+    });
   }
   // « facturation » as its host serves it: two tickets shared by files and a page of the spec, committed.
   fs.rmSync(ORIGIN, { recursive: true, force: true });
@@ -117,7 +120,7 @@ test.beforeAll(async () => {
   git(ORIGIN, 'clone', '-q', '--bare', work, BARE);
 
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'team-share-'));
-  const out = execFileSync(SERVER, ['init', '--data', dir], { encoding: 'utf8' });
+  const out = execFileSync(SERVER, ['test-team', '--data', dir], { encoding: 'utf8' });
   token = /^\s{4}(\S+)\s*$/m.exec(out)![1];
   host = `127.0.0.1:${await freePort()}`;
   await startServer();

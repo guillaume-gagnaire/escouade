@@ -2,7 +2,8 @@
   // The window of the team (TU-5, docs/TEAM-UX.md § 1 and § 3 C): four tabs — Membres, Projets, Réglages and, for the
   // administrators alone, Administration. A tab can show one of the full screens of before in its place (the history of
   // the settings, the plugins, the Overseer, the costs…), with « Retour » to the tab. A team whose server showed an
-  // alarm shows only the alarm; a team not entered yet, the six words of its request.
+  // alarm shows only the alarm; a team not entered yet, the six words of its request; a team of protocol 1 left on this
+  // device (MT-3), only that it is to remove.
   import { untrack } from 'svelte';
   import { t } from '../../lib/i18n';
   import { placeOf, tabsOf, waitingOf, type AdminPart, type Sub, type Tab } from '../../lib/team-window';
@@ -114,7 +115,15 @@
   {#if failure}<p class="error" role="alert">{failure}</p>{/if}
 {/snippet}
 
-{#if team.alarm}
+{#if team.legacy}
+  <section class="pane" aria-label={team.name} data-testid="team-window">
+    <p class="note" data-testid="team-legacy">{t('team.card.legacy')}</p>
+    <div class="acts">
+      <button class="btn ghost" onclick={() => (forgetting = true)}>{t('team.card.forget')}</button>
+    </div>
+    {@render forgetConfirm()}
+  </section>
+{:else if team.alarm}
   <section class="pane" aria-label={team.name} data-testid="team-window">
     <ForkAlarm {team} {busy} onretry={sync} onforget={() => (forgetting = true)} />
     {@render forgetConfirm()}

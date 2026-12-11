@@ -139,7 +139,8 @@ fn without_the_test_feature_test_team_is_an_unknown_command() {
 #[test]
 fn the_published_builds_leave_the_test_feature_off() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let read = |p: &str| std::fs::read_to_string(root.join(p)).unwrap_or_else(|e| panic!("{p}: {e}"));
+    let read =
+        |p: &str| std::fs::read_to_string(root.join(p)).unwrap_or_else(|e| panic!("{p}: {e}"));
     let manifest = read("Cargo.toml");
     let features = manifest
         .split("[features]")

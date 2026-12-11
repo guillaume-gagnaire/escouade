@@ -6554,6 +6554,22 @@ pub async fn team_forget(teams: TeamsState<'_>, team: String) -> Res<()> {
     teams.forget(&team).await
 }
 
+/// « Retirer le serveur » of this device (MT-3): its teams and the device's key for its account go from this device, the
+/// account keeps its teams on the server.
+#[tauri::command]
+pub async fn team_forget_server(teams: TeamsState<'_>, server: String) -> Res<()> {
+    teams.forget_server(&server).await
+}
+
+/// This device's account on a team server (`GET /v2/me`, MT-3): its devices, and its teams with its role in each.
+#[tauri::command]
+pub async fn team_server_account(
+    teams: TeamsState<'_>,
+    server: String,
+) -> Res<crate::teams::ServerAccountView> {
+    teams.server_account(&server).await
+}
+
 // ---------- The administrator's circuit breaker (TS-15) ----------
 
 /// A team's breakers with what its revocation list withdraws (TS-14), which the circuit breaker reads.

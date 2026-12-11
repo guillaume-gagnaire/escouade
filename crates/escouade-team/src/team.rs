@@ -48,7 +48,9 @@ use openmls_traits::OpenMlsProvider;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-use crate::client::{ClientError, Enrolled, LiveFeed, ServerClient, ServerSession, Servers, Transport};
+use crate::client::{
+    ClientError, Enrolled, LiveFeed, ServerClient, ServerSession, ServerSessions, Transport,
+};
 use crate::keychain::{DeviceKeys, KeyPlace, ServerKeys, Vault};
 use crate::pairing::{PairCode, PairState, Pairing};
 use crate::storage::{SqliteStorage, TeamProvider, STATE_FILE};
@@ -87,7 +89,7 @@ pub struct Setup {
     pub options: Options,
     /// The sessions of this device's servers (protocol 2): the same for every team of the device, so the teams of one
     /// server share one session and one live connection.
-    pub servers: Servers,
+    pub servers: ServerSessions,
 }
 
 /// The device's protocol in the keys of a team it enters now.

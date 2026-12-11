@@ -224,6 +224,9 @@ escouade_command::commands! {
         commands::team_memory_of_ticket,
         commands::team_memory_set_review,
         commands::team_forget,
+        // A server of the teams (MT-3): its account on this device, and removing it from this device.
+        commands::team_forget_server,
+        commands::team_server_account,
         // The snapshots put aside (SR2-01, ESC-637).
         commands::team_remove_snapshot,
         commands::team_dismiss_snapshot,

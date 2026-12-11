@@ -1,6 +1,6 @@
 //! The client of the team server, protocol 2 (`docs/TEAM-MULTI.md` §3, §10.1): a device of an account signs the
 //! server's challenge once, and its session serves each of its teams there ([`ServerSession`], one per server and
-//! device, kept by [`Servers`]); a team's calls go under `/v2/teams/{team}/` ([`ServerClient`]): enrolment by
+//! device, kept by [`ServerSessions`]); a team's calls go under `/v2/teams/{team}/` ([`ServerClient`]): enrolment by
 //! token, the streams and their reading again from `since`, the encrypted files. One live connection per server
 //! (`/v2/live`), which comes back by itself: each frame names its team, and goes to that team's feed alone.
 //!
@@ -533,11 +533,14 @@ pub struct ServerClient {
 /// keeps one for all its teams (`Setup::servers`); each team of a server then shares its session, its 429s and its live
 /// connection.
 #[derive(Clone, Default)]
-pub struct Servers {
-    open: Arc<std::sync::Mutex<std::collections::HashMap<(String, [u8; 16]), std::sync::Weak<ServerSession>>>>,
+pub struct ServerSessions {
+    open: Arc<std::sync::Mutex<OpenSessions>>,
 }
 
-impl Servers {
+/// The sessions open, by the server's host and the device.
+type OpenSessions = std::collections::HashMap<(String, [u8; 16]), std::sync::Weak<ServerSession>>;
+
+impl ServerSessions {
     /// The session of `device` on `server` (its host, as `Setup::server` names it): the one open, else a new one on
     /// `transport`.
     pub fn session(
@@ -1889,7 +1892,7 @@ impl Default for LiveOptions {
 const FEED_QUEUE: usize = 256;
 
 /// A team's feed, as the connection sorts frames to it.
-struct Listener {
+struct LiveListener {
     team: [u8; 16],
     tx: mpsc::Sender<LiveEvent>,
     /// Events were dropped (its queue was full): it is told `Lagged` before the next one.
@@ -1897,18 +1900,22 @@ struct Listener {
 }
 
 #[derive(Default)]
-struct Listeners {
-    all: Vec<Listener>,
+struct LiveListeners {
+    all: Vec<LiveListener>,
     /// The connection is up: a feed that comes now is told `Connected` at once.
     connected: bool,
 }
 
-impl Listeners {
+impl LiveListeners {
     /// Gives `event` to the feeds of `team` (None: every feed). A full queue drops it, and that feed is told `Lagged`
     /// next: one slow team never holds back the others.
     fn give(&mut self, team: Option<[u8; 16]>, event: &LiveEvent) {
         self.all.retain(|l| !l.tx.is_closed());
-        for l in self.all.iter_mut().filter(|l| team.is_none_or(|t| t == l.team)) {
+        for l in self
+            .all
+            .iter_mut()
+            .filter(|l| team.is_none_or(|t| t == l.team))
+        {
             if l.behind {
                 match l.tx.try_send(LiveEvent::Lagged) {
                     Ok(()) => l.behind = false,
@@ -1927,7 +1934,7 @@ impl Listeners {
 /// the device is revoked (4003). Each frame says its team: it goes to that team's feeds alone, never to another's. The
 /// task stops with the last feed.
 struct LiveHub {
-    listeners: Arc<std::sync::Mutex<Listeners>>,
+    listeners: Arc<std::sync::Mutex<LiveListeners>>,
     task: tokio::task::JoinHandle<()>,
 }
 
@@ -1944,7 +1951,7 @@ impl LiveHub {
         let hub = match slot.upgrade() {
             Some(h) => h,
             None => {
-                let listeners = Arc::new(std::sync::Mutex::new(Listeners::default()));
+                let listeners = Arc::new(std::sync::Mutex::new(LiveListeners::default()));
                 let task = tokio::spawn(Self::run(server.clone(), listeners.clone(), options));
                 let h = Arc::new(LiveHub { listeners, task });
                 *slot = Arc::downgrade(&h);
@@ -1958,7 +1965,7 @@ impl LiveHub {
             if l.connected {
                 let _ = tx.try_send(LiveEvent::Connected);
             }
-            l.all.push(Listener {
+            l.all.push(LiveListener {
                 team,
                 tx,
                 behind: false,
@@ -1967,7 +1974,7 @@ impl LiveHub {
         LiveFeed { rx, _hub: hub }
     }
 
-    fn give(listeners: &std::sync::Mutex<Listeners>, team: Option<[u8; 16]>, event: LiveEvent) {
+    fn give(listeners: &std::sync::Mutex<LiveListeners>, team: Option<[u8; 16]>, event: LiveEvent) {
         listeners
             .lock()
             .unwrap_or_else(|e| e.into_inner())
@@ -1976,7 +1983,7 @@ impl LiveHub {
 
     async fn run(
         server: Arc<ServerSession>,
-        listeners: Arc<std::sync::Mutex<Listeners>>,
+        listeners: Arc<std::sync::Mutex<LiveListeners>>,
         options: LiveOptions,
     ) {
         let mut wait = options.backoff;
@@ -1987,11 +1994,11 @@ impl LiveHub {
                 .unwrap_or_else(|e| e.into_inner())
                 .connected = false;
             match stop {
-                Ok(Stop::Revoked) | Err(ClientError::SignInRefused) => {
+                Ok(LiveStop::Revoked) | Err(ClientError::SignInRefused) => {
                     Self::give(&listeners, None, LiveEvent::Revoked);
                     return;
                 }
-                Ok(Stop::Connected) => wait = options.backoff,
+                Ok(LiveStop::Connected) => wait = options.backoff,
                 Err(e) => log::debug!("team: live connection: {e}"),
             }
             tokio::time::sleep(wait).await;
@@ -2002,8 +2009,8 @@ impl LiveHub {
     /// One connection, until it closes. `Connected` once it was up (the wait starts again from the first).
     async fn connection(
         server: &Arc<ServerSession>,
-        listeners: &std::sync::Mutex<Listeners>,
-    ) -> Result<Stop, ClientError> {
+        listeners: &std::sync::Mutex<LiveListeners>,
+    ) -> Result<LiveStop, ClientError> {
         let token = server.token().await?;
         let mut socket = match server.transport.live("/v2/live", &token).await {
             Ok(s) => s,
@@ -2027,20 +2034,20 @@ impl LiveHub {
                     },
                     Err(_) => continue,
                 },
-                Ok(LiveMessage::Closed(Some(4003))) => return Ok(Stop::Revoked),
+                Ok(LiveMessage::Closed(Some(4003))) => return Ok(LiveStop::Revoked),
                 Ok(LiveMessage::Closed(Some(4001))) => {
                     server.forget_session().await;
-                    return Ok(Stop::Connected);
+                    return Ok(LiveStop::Connected);
                 }
-                Ok(LiveMessage::Closed(_)) => return Ok(Stop::Connected),
+                Ok(LiveMessage::Closed(_)) => return Ok(LiveStop::Connected),
                 Err(e) => {
                     log::debug!("team: live connection cut: {e}");
-                    return Ok(Stop::Connected);
+                    return Ok(LiveStop::Connected);
                 }
             };
             Self::give(listeners, Some(team), event);
         }
-        Ok(Stop::Connected)
+        Ok(LiveStop::Connected)
     }
 }
 
@@ -2081,7 +2088,7 @@ impl LiveFeed {
     }
 }
 
-enum Stop {
+enum LiveStop {
     Connected,
     Revoked,
 }

@@ -238,10 +238,14 @@ pub fn say(e: &TeamError) -> String {
         TeamError::Client(c) if c.code() == Some("last_admin") => LAST_ADMIN.into(),
         TeamError::Crypto(CryptoError::Decrypt) => "Ces mots n’ouvrent pas la dernière clé de secours de l’équipe : est-ce la clé en vigueur ?".into(),
         TeamError::Client(ClientError::Net(m)) => format!("Le serveur d’équipe ne répond pas : {m}"),
-        TeamError::Client(ClientError::SignInRefused) => "Le serveur refuse cet appareil : il a été retiré de l’équipe.".into(),
+        TeamError::TeamProtocol1 => escouade_team::TEAM_PROTOCOL_1.into(),
+        TeamError::Client(ClientError::SignInRefused | ClientError::NotInTeam) => "Le serveur refuse cet appareil : il a été retiré de l’équipe.".into(),
         // The protocols (ESC-856): the side to update, and a function of a newer server than this one, said as such.
         TeamError::Client(
-            c @ (ClientError::ClientTooOld | ClientError::ServerTooOld | ClientError::NotServed),
+            c @ (ClientError::ClientTooOld
+            | ClientError::ServerTooOld
+            | ClientError::ServerProtocol1
+            | ClientError::NotServed),
         ) => c.to_string(),
         TeamError::Client(c) if c.code() == Some("bad_token") || c.code() == Some("token_used") => {
             "Ce jeton n’est pas (ou plus) valable : il ne sert qu’une fois.".into()
@@ -297,6 +301,19 @@ struct Known {
     signer_name: String,
     /// When the team's server last answered this device (seconds, TS-15: « sans contact depuis N heures »).
     last_contact: Option<u64>,
+    /// The team protocol of its server when this device entered (MT-3): 2. Absent (0) on a team of protocol 1, which
+    /// this Escouade no longer opens: the window says to remove it from this device, and nothing else.
+    protocol: u32,
+}
+
+/// The team protocol of a team this device enters now.
+const TEAM_PROTOCOL: u32 = 2;
+
+impl Known {
+    /// A team of protocol 1, left on this device by an Escouade of before MT-3.
+    fn legacy(&self) -> bool {
+        self.protocol < TEAM_PROTOCOL
+    }
 }
 
 #[derive(Clone, Debug, Serialize, PartialEq, Eq)]
@@ -461,6 +478,39 @@ pub struct TeamView {
     /// badge.
     pub project_proposals: usize,
     pub last_error: Option<String>,
+    /// A team of protocol 1 left on this device (MT-3): unreadable to this Escouade, its window says to remove it.
+    pub legacy: bool,
+}
+
+/// This device's account on a server (`GET /v2/me`, MT-3): what Réglages › Serveurs lists under the server (MT-7).
+#[derive(Clone, Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ServerAccountView {
+    pub server: String,
+    pub account: String,
+    /// The account's devices not revoked.
+    pub devices: Vec<String>,
+    pub teams: Vec<ServerAccountTeamView>,
+}
+
+/// A team of the account, and the device's role there on the server.
+#[derive(Clone, Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ServerAccountTeamView {
+    pub id: String,
+    /// `admin`, `member` or `service`.
+    pub role: String,
+    /// The team is on this device (its keys are here).
+    pub on_this_device: bool,
+}
+
+fn wire_role_name(role: escouade_team::wire::Role) -> String {
+    match role {
+        escouade_team::wire::Role::Admin => "admin",
+        escouade_team::wire::Role::Member => "member",
+        escouade_team::wire::Role::Service => "service",
+    }
+    .into()
 }
 
 /// A team of this device, by its id and name.
@@ -689,6 +739,9 @@ pub struct Teams {
     heard: Mutex<team_heard::HeardMap>,
     /// The last passages the server gave of each team's devices (TU-2), kept for a reading offline.
     seen: Mutex<BTreeMap<String, BTreeMap<[u8; 16], i64>>>,
+    /// The sessions of this device's servers (protocol 2): one per server, shared by its teams there, with one live
+    /// connection.
+    servers: escouade_team::ServerSessions,
 }
 
 /// Where a reading of a team is told: the team's id (TS-9).
@@ -787,10 +840,18 @@ impl Teams {
             cost_members: Mutex::default(),
             heard: Mutex::default(),
             seen: Mutex::default(),
+            servers: escouade_team::ServerSessions::default(),
         };
         let known = teams.known.lock().clone();
         for k in known {
             let Ok(id) = hex_id(&k.id) else { continue };
+            if k.legacy() {
+                log::info!("teams: a team of protocol 1, not opened");
+                teams.update(&k.id, |k| {
+                    k.last_error = Some(escouade_team::TEAM_PROTOCOL_1.into())
+                });
+                continue;
+            }
             let opened = teams
                 .setup(&k.base, &k.host)
                 .and_then(|setup| Team::open(setup, id).map_err(|e| say(&e)));
@@ -837,6 +898,7 @@ impl Teams {
             transport: self.transport(base)?,
             server: host.to_string(),
             options: Options::default(),
+            servers: self.servers.clone(),
         })
     }
 
@@ -850,6 +912,7 @@ impl Teams {
             transport: self.transport(base)?,
             server: host.to_string(),
             options: Options::default(),
+            servers: self.servers.clone(),
         })
     }
 
@@ -958,6 +1021,7 @@ impl Teams {
             null_alerts: Vec::new(),
             project_proposals: 0,
             last_error: known.last_error.clone(),
+            legacy: known.legacy(),
         };
         let Some(team) = team.filter(|_| joined) else {
             return view;
@@ -1183,6 +1247,7 @@ impl Teams {
                 .fingerprint()
                 .map(|f| words_of(f.words()))
                 .unwrap_or_default(),
+            protocol: TEAM_PROTOCOL,
             ..Known::default()
         };
         let view = self.view_of(&known, Some(&team));
@@ -1478,6 +1543,7 @@ impl Teams {
             host,
             fingerprint: words_of(link.team().words()),
             recovery_confirmed: true,
+            protocol: TEAM_PROTOCOL,
             ..Known::default()
         };
         let view = self.view_of(&known, Some(&team));
@@ -1611,6 +1677,7 @@ impl Teams {
                 .fingerprint()
                 .map(|f| words_of(f.words()))
                 .unwrap_or_default(),
+            protocol: TEAM_PROTOCOL,
             ..Known::default()
         };
         let view = self.view_of(&known, Some(&team));
@@ -1805,6 +1872,7 @@ impl Teams {
         // Out of the list first: the watch takes it no more. A reading under way holds it a moment: waited for (its
         // state is closed before its folder goes).
         let mut held = self.open.lock().remove(id);
+        let opened = held.is_some();
         for _ in 0..300 {
             let Some(team) = held.take() else { break };
             match Arc::try_unwrap(team) {
@@ -1822,6 +1890,16 @@ impl Teams {
             self.open.lock().insert(id.to_string(), team);
             return Err("L’équipe est en cours d’usage : réessaie.".to_string());
         }
+        // A team that never opened here (one of protocol 1, its keys gone): its folder and its secrets go all the same.
+        if !opened {
+            if let Ok(team) = hex_id(id) {
+                let dir = self.root.join(id);
+                if dir.exists() {
+                    std::fs::remove_dir_all(&dir).map_err(|e| e.to_string())?;
+                }
+                self.vault().forget_team(&team).map_err(|e| say(&e))?;
+            }
+        }
         self.forget_settings(id);
         self.forget_breakers(id);
         self.cost_views.lock().remove(id);
@@ -1830,6 +1908,65 @@ impl Teams {
         self.save();
         (self.changed)();
         Ok(())
+    }
+
+    /// « Retirer le serveur » of this device (`docs/TEAM-MULTI.md` §6.7): each of its teams goes from this device (its
+    /// folder, its keys of the team), then the device's key for the server's account. Nothing is said to the server:
+    /// the account keeps its teams, and its other devices keep theirs. `server` is its address, as typed or as a team
+    /// names it.
+    pub async fn forget_server(&self, server: &str) -> Result<(), String> {
+        let (_, host) = address(server)?;
+        let ids: Vec<String> = self
+            .known
+            .lock()
+            .iter()
+            .filter(|k| k.host.eq_ignore_ascii_case(&host))
+            .map(|k| k.id.clone())
+            .collect();
+        for id in ids {
+            self.forget(&id).await?;
+        }
+        self.vault().forget_server(&host).map_err(|e| say(&e))?;
+        (self.changed)();
+        Ok(())
+    }
+
+    /// The account of this device on a server (`GET /v2/me`): its devices, and its teams with its role in each, those
+    /// on this device marked. Signs in with the device's key for the server, kept since its first team there.
+    pub async fn server_account(&self, server: &str) -> Result<ServerAccountView, String> {
+        let (base, host) = address(server)?;
+        let setup = self.setup(&base, &host)?;
+        let me = Team::account(&setup)
+            .await
+            .map_err(|e| say(&e))?
+            .ok_or_else(|| "Cet appareil n’a pas de compte sur ce serveur.".to_string())?;
+        let here: Vec<String> = self.known.lock().iter().map(|k| k.id.clone()).collect();
+        Ok(ServerAccountView {
+            server: host,
+            account: hex::encode(&me.account),
+            devices: me
+                .devices
+                .iter()
+                .filter(|d| !d.revoked)
+                .map(|d| hex::encode(&d.id))
+                .collect(),
+            teams: me
+                .teams
+                .iter()
+                .map(|t| {
+                    let id = hex::encode(&t.team);
+                    ServerAccountTeamView {
+                        on_this_device: here.contains(&id),
+                        id,
+                        role: wire_role_name(t.role),
+                    }
+                })
+                .collect(),
+        })
+    }
+
+    fn vault(&self) -> Vault {
+        Vault::new(self.keychain.clone(), self.root.join("secrets"))
     }
 
     /// What the status bar says of a team (§2.5): whether its server answers, and how many changes of this device

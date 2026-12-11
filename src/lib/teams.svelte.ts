@@ -136,6 +136,16 @@ export interface TeamView {
   /** The projects members proposed that wait for an answer (TU-3), an administrator's: they count in the team's badge. */
   projectProposals?: number;
   lastError: string | null;
+  /** A team of protocol 1 left on this device (MT-3): this Escouade no longer opens it, its window says to remove it. */
+  legacy?: boolean;
+}
+
+/** This device's account on a team server (`GET /v2/me`, MT-3). */
+export interface ServerAccountView {
+  server: string;
+  account: string;
+  devices: string[];
+  teams: { id: string; role: 'admin' | 'member' | 'service'; onThisDevice: boolean }[];
 }
 
 /** A machine of the team (OE-1): its own id in the roster, tied to the team and to no member, and its devices. */
@@ -207,6 +217,10 @@ export const teamsApi = {
     invoke<Created>('team_recover', { server, token, words, teamWords, name }),
   sync: (team: string) => invoke<TeamView>('team_sync', { team }),
   forget: (team: string) => invoke<void>('team_forget', { team }),
+  /** « Retirer le serveur » of this device (MT-3): its teams and the key of its account go from here, not from the server. */
+  forgetServer: (server: string) => invoke<void>('team_forget_server', { server }),
+  /** This device's account on a team server: its devices and its teams (MT-3; shown by Réglages › Serveurs, MT-7). */
+  serverAccount: (server: string) => invoke<ServerAccountView>('team_server_account', { server }),
   removeSnapshot: (team: string, project: string, upto: number) => invoke<TeamView>('team_remove_snapshot', { team, project, upto }),
   dismissSnapshot: (team: string, project: string, upto: number) => invoke<TeamView>('team_dismiss_snapshot', { team, project, upto }),
 };

@@ -42,8 +42,8 @@ pub mod thread;
 pub mod wire;
 
 pub use client::{
-    ClientError, Enrolled, HttpTransport, LiveEvent, LiveFeed, LiveOptions, ServerClient, ServerSession,
-    Servers, Transport, SERVER_PROTOCOL_1,
+    ClientError, Enrolled, HttpTransport, LiveEvent, LiveFeed, LiveOptions, ServerClient,
+    ServerSession, ServerSessions, Transport, SERVER_PROTOCOL_1,
 };
 pub use escouade_team_crypto as crypto;
 pub use escouade_team_crypto::Error as CryptoError;

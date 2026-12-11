@@ -58,11 +58,17 @@ async fn one_device_enters_two_teams_with_one_account_and_one_session() {
     assert_eq!(ka["auth"], kb["auth"], "the account's key, for the server");
     assert_ne!(ka["mls"], kb["mls"], "an MLS leaf per team");
     assert_ne!(ka["state_key"], kb["state_key"], "a state per team");
-    assert_eq!((ka["protocol"].as_u64(), kb["protocol"].as_u64()), (Some(2), Some(2)));
+    assert_eq!(
+        (ka["protocol"].as_u64(), kb["protocol"].as_u64()),
+        (Some(2), Some(2))
+    );
     assert_ne!(a.folder(), b.folder());
 
     // `GET /v2/me`: the account, its one device, its two teams.
-    let me = Team::account(&pa.setup()).await.unwrap().expect("an account");
+    let me = Team::account(&pa.setup())
+        .await
+        .unwrap()
+        .expect("an account");
     assert_eq!(me.device, a.identity().device.0.to_vec());
     assert_eq!(me.devices.len(), 1);
     let teams: BTreeSet<Vec<u8>> = me.teams.iter().map(|t| t.team.clone()).collect();
@@ -73,9 +79,15 @@ async fn one_device_enters_two_teams_with_one_account_and_one_session() {
 
     // Opened again from the disk, the teams share the session again.
     drop((a, b));
-    let ids = me.teams.iter().map(|t| t.team.as_slice().try_into().unwrap());
+    let ids = me
+        .teams
+        .iter()
+        .map(|t| t.team.as_slice().try_into().unwrap());
     let opened: Vec<Team> = ids.map(|id| Team::open(pa.setup(), id).unwrap()).collect();
-    assert!(Arc::ptr_eq(opened[0].client().server(), opened[1].client().server()));
+    assert!(Arc::ptr_eq(
+        opened[0].client().server(),
+        opened[1].client().server()
+    ));
     w.finish().await;
 }
 
@@ -93,8 +105,14 @@ async fn nothing_of_one_team_passes_to_the_other() {
         // One connection for Alice's two teams, each its own feed.
         let mut feed_acme = acme.live();
         let mut feed_blue = blue.live();
-        assert_eq!(drain(&mut feed_acme, Duration::from_secs(2)).await.first(), Some(&LiveEvent::Connected));
-        assert_eq!(drain(&mut feed_blue, Duration::from_secs(2)).await.first(), Some(&LiveEvent::Connected));
+        assert_eq!(
+            drain(&mut feed_acme, Duration::from_secs(2)).await.first(),
+            Some(&LiveEvent::Connected)
+        );
+        assert_eq!(
+            drain(&mut feed_blue, Duration::from_secs(2)).await.first(),
+            Some(&LiveEvent::Connected)
+        );
 
         // A project of each team, its names written.
         let pa_ = acme.create_project(None).await.unwrap();
@@ -132,7 +150,9 @@ async fn nothing_of_one_team_passes_to_the_other() {
             for e in events {
                 if let LiveEvent::Team(x) = e {
                     assert!(
-                        stream.iter().any(|s| s.seq == x.seq && s.payload == x.payload),
+                        stream
+                            .iter()
+                            .any(|s| s.seq == x.seq && s.payload == x.payload),
                         "an entry of another team in {:?}'s feed",
                         hex::encode(team.id())
                     );
@@ -144,9 +164,18 @@ async fn nothing_of_one_team_passes_to_the_other() {
         let acme_names: Vec<String> = acme.names(pa_).unwrap().into_values().collect();
         let blue_names: Vec<String> = blue.names(pb_).unwrap().into_values().collect();
         assert!(acme_names.contains(&"secret d'Acme".to_string()));
-        assert!(!blue_names.iter().any(|n| n.contains("Acme")), "{blue_names:?}");
-        assert!(blue.projects().iter().all(|p| *p != pa_), "Blue does not list Acme's project");
-        assert!(acme.projects().iter().all(|p| *p != pb_), "Acme does not list Blue's project");
+        assert!(
+            !blue_names.iter().any(|n| n.contains("Acme")),
+            "{blue_names:?}"
+        );
+        assert!(
+            blue.projects().iter().all(|p| *p != pa_),
+            "Blue does not list Acme's project"
+        );
+        assert!(
+            acme.projects().iter().all(|p| *p != pb_),
+            "Acme does not list Blue's project"
+        );
 
         // A server that lies: it serves Acme's operations in Blue's project, to Carol. Sealed under Acme's keys, they
         // open to no member of Blue: refused, and nothing of them comes into Blue's copy.
@@ -180,12 +209,17 @@ async fn nothing_of_one_team_passes_to_the_other() {
             !carol_names.iter().any(|n| n.contains("Acme")),
             "nothing of Acme in Blue: {carol_names:?} ({read:?})"
         );
-        assert!(read.is_err(), "the operations of another team are refused: {read:?}");
+        assert!(
+            read.is_err(),
+            "the operations of another team are refused: {read:?}"
+        );
 
         // The same device asks Acme's project under Blue's routes: the server keeps it to Acme, nothing comes.
         let crossed = blue.client().read_project(&pa_.0, 0, None).await;
         assert!(
-            crossed.as_ref().map_or(true, |page| page.entries.is_empty()),
+            crossed
+                .as_ref()
+                .map_or(true, |page| page.entries.is_empty()),
             "{crossed:?}"
         );
         w.finish().await;
@@ -227,7 +261,10 @@ async fn a_server_of_before_the_handshake_is_refused_as_protocol_1() {
         .err()
         .expect("refused");
     assert!(
-        matches!(e, escouade_team::Error::Client(escouade_team::ClientError::ServerProtocol1)),
+        matches!(
+            e,
+            escouade_team::Error::Client(escouade_team::ClientError::ServerProtocol1)
+        ),
         "{e:?}"
     );
     assert_eq!(e.to_string(), escouade_team::SERVER_PROTOCOL_1);

@@ -7,6 +7,7 @@ additive ESC-850 : rien de changé sur le fil ; l'empreinte ne suit plus les typ
 additive bêta 17 : foundAgain, facultatif, sur une copie reprise (restored) : un fichier mis de côté comme illisible, relu et remis en place au démarrage
 additive ESC-853 : rien de changé sur le fil ; l'empreinte ne suit plus que les types sérialisés (des homonymes du cœur la menaient à Core et AgentRt)
 additive ESC-855 : beforeProtocols, facultatif, sur le problème de version d'un serveur (un serveur d'avant les protocoles, à mettre à jour)
+additive ESC-862 : team_forget_server et team_server_account, legacy sur une équipe ; rien de changé sur le fil des autres commandes (leur empreinte suit l'homonyme Known, qui garde le protocole d'une équipe)
 command account_add_machine computer served e79224ec433547ee
 command account_create computer served b7dd6b68b1d1d571
 command account_key computer served beadf2a621e906e8
@@ -119,7 +120,7 @@ command claude_locate computer served 2b487629dd7bc732
 command claude_memory_offer computer served 1f1ffaa19982a673
 command claude_memory_take computer served ee8c8ce3e001f43b
 command claude_sides computer served 9ba22395fb59a611
-command claude_update_status computer served b169b4e1e42e1fa1
+command claude_update_status computer served 5b0d19a3b43e5b44
 command clean_worktrees computer served 3ca5d7c1e02a5851
 command clipboard_image computer not-served-yet
 command clone_jobs phone served 62760189110dd4f5
@@ -188,12 +189,12 @@ command file_origin computer not-served-yet
 command file_suggestions computer served bc4bb40977334f05
 command first_commit computer served 1784ce44a4faedde
 command folder_project phone served 828513b15faa4433
-command forge_check computer served 20a6a35d40ff8312
-command forge_connect computer served 80e6658ceccc6d8f
-command forge_disconnect computer served 74ac551c4ba74107
+command forge_check computer served 027f850c7022637c
+command forge_connect computer served ad384d1d5666a5e8
+command forge_disconnect computer served 8942e2e4b632b156
 command forge_guess computer served c3cd96ed530137e2
 command forge_token_page computer served 9227bd446257589f
-command forges computer served 20a6a35d40ff8312
+command forges computer served 027f850c7022637c
 command forget_repo computer served b5127c0a964cdb09
 command fs_base computer served b22fcea512e8a9a7
 command fs_browse phone served 20e282a9d18da64d
@@ -310,12 +311,12 @@ command overseer_view computer served e36461d850fa26b2
 command overseer_voice_start computer desk
 command overview_prs computer served 35a198e438ec17df
 command paste_image computer served bce447d4637f1c08
-command phone_check computer served 7c6f1204d39f88b9
+command phone_check computer served bbf1703a053fd422
 command phone_pair_qr computer served 8d8d2cb21ec75506
 command phone_remove computer served 87a1016ddde9dd7a
-command phone_rotate_key computer served 7c6f1204d39f88b9
-command phone_set computer served 20a69193416c94d3
-command phone_status computer served 7c6f1204d39f88b9
+command phone_rotate_key computer served bbf1703a053fd422
+command phone_set computer served e07be79f2e3e8a1b
+command phone_status computer served bbf1703a053fd422
 command play_chime computer desk
 command plugin_approve_commands computer served 70036593cc8fb02b
 command plugin_discard computer served 3061b2e5eeb82bf3
@@ -335,7 +336,7 @@ command plugin_profile_secrets computer served dc97468a29767218
 command plugin_project_set computer served adc36c2eccfe16a8
 command plugin_project_write computer served 79aa56132f6b89ef
 command plugin_remove computer served 806f56544a5721b3
-command plugin_run computer served 539cdf51dce7ae27
+command plugin_run computer served 72ccbe6619715180
 command plugin_secret_move computer served cd0bbd743bca0e7b
 command plugin_secrets computer served 7fabce0668c239c0
 command plugin_seed_offers computer served 300880129b122027
@@ -344,7 +345,7 @@ command plugin_set_permission computer served 411e4433e58b02b4
 command plugin_set_project computer served 3f3b0f8a69405551
 command plugin_set_secret computer served ca3aba4c5c5a067e
 command plugin_set_setting computer served bc25578de92f8b9b
-command plugin_start computer served 10f1a5a0492b1ef1
+command plugin_start computer served 6cb592698dc6f575
 command plugins_auto_failed computer served 613d9a69eaf81073
 command plugins_check_updates computer served 776ff86b09413fc8
 command plugins_list computer served 57c93d7c2ea352cc
@@ -371,7 +372,7 @@ command private_network_pair computer served cd85628b69c584fc
 command private_network_project computer served 97c98cfad9e1785c
 command private_network_remove computer served 49c94b964b0fc287
 command private_network_set_project computer served 658777bc3dcf27cf
-command private_network_status computer served dc223926dc17a723
+command private_network_status computer served df0ccca2d861631e
 command project_code_host computer served 3cd8d2daaeb436bf
 command project_environments computer served d1b26d0846f95ab1
 command project_environments_read computer served 48be5c981ac87828
@@ -417,7 +418,7 @@ command review_bytes computer served 2975dec27fa02c9f
 command review_keep computer served cb2959bddcb529b0
 command review_keep_all computer served efe841b831d87e6f
 command review_note computer served 41fea9f546041740
-command review_proposal computer served 4714bd33f0b355d9
+command review_proposal computer served 16a901092291ca20
 command review_refuse computer served 1ecc2be7e65bd786
 command review_send computer served ffc085d7baa4b9b0
 command review_start phone served e188812c181e7bc9
@@ -472,8 +473,8 @@ command server_restore_start computer served 1e5228ae59ad8b82
 command server_restore_status computer served f78d7b67a5fcac2f
 command server_restore_write computer served 859f55ca3a5563d1
 command server_retry computer desk
-command server_team_overseer computer served 8c06dff4d3899429
-command server_team_overseer_set computer served 57d68f16d247e52f
+command server_team_overseer computer served 86e8065fab3188d6
+command server_team_overseer_set computer served 3abf3cb0a643dfd8
 command server_team_pair computer served b9ffc01e40bb36a9
 command server_team_pair_answer computer served 9ccdd164d9f647d5
 command server_team_pair_cancel computer served 630b6c048d651ba5
@@ -538,27 +539,28 @@ command team_audit_machine computer served b6e00dc195cca56d
 command team_audit_machine_set computer served 9dcdbbea85e7b736
 command team_audit_server_key computer served 0a981db2d5b165ac
 command team_audit_switch computer served 33a577c1c49a0b83
-command team_breaker_lift computer served e9d59c43ecc2dc6f
+command team_breaker_lift computer served 472ca00b972f120b
 command team_breaker_online computer served 0e9947910e487afd
-command team_breaker_set computer served 69dcbaa07fd0349c
-command team_breakers computer served 6c272aa3681538af
-command team_breakers_retry computer served 6c272aa3681538af
+command team_breaker_set computer served 12009919fe9b540e
+command team_breakers computer served 6e33e3f9a811ec4c
+command team_breakers_retry computer served 6e33e3f9a811ec4c
 command team_confirm_words computer served 7a03497c47f44587
 command team_cost_notice computer served 134756d7afb8e935
 command team_costs computer served 371ae4886c77e382
 command team_costs_ack computer served d2f873151155be37
 command team_costs_send computer served 47458047ddbd9503
 command team_costs_untold computer served 3fc4b5788aed1b5e
-command team_create computer served 2430fd69b62e4ca7
-command team_dismiss_snapshot computer served 37a615919d7358dd
+command team_create computer served bf65957173519ef1
+command team_dismiss_snapshot computer served 6d0a9e0b9aed8c45
 command team_docs_choose computer served 541e00c15a87fb38
 command team_docs_status computer served b3095e80103ce0b2
 command team_escrow_new computer served 368f048f2a7e6d8d
 command team_forget computer served 9069d6564491128b
+command team_forget_server computer served d6a5d3b6f4c9eef2
 command team_invite computer served 8abf1adb04a6438b
-command team_join computer served 24056b63cfbef9dc
+command team_join computer served ee9384aca0eda087
 command team_join_preview computer served 15f3169d38580c7b
-command team_list computer served 3c1c05d7c0c2c386
+command team_list computer served d9cbf21f652bd389
 command team_machine_remove computer desk
 command team_members computer served 53f19c47255281df
 command team_memory_decide computer served 34e04d9824432f6f
@@ -577,7 +579,7 @@ command team_overseer_undo phone served 842228b96feb1f94
 command team_overseer_withdraw phone served b3f4a92b17b0b4e9
 command team_own_device computer served ecfaf5d9e43132a9
 command team_pair_cancel computer served 9a620cae35a631aa
-command team_pair_join computer served 8bef73c915dc7c83
+command team_pair_join computer served 28bcd654017cf6b5
 command team_pair_start computer served 54520900fb80851d
 command team_pair_step computer served 7af700343b7c539f
 command team_plugin_dismiss computer served 8a54173258d4feef
@@ -599,24 +601,25 @@ command team_project_put computer served 31a9894aaebdf5bc
 command team_project_remove computer served 012385cae8ea9d86
 command team_projects computer served e4db24f29b03d705
 command team_projects_retry computer served e4db24f29b03d705
-command team_recover computer served f7d9a04f7742f46f
-command team_refuse computer served daa233cbb7e7584e
-command team_remove_snapshot computer served 37a615919d7358dd
+command team_recover computer served fe9d6ee134bb92af
+command team_refuse computer served f7bae260415a2ea0
+command team_remove_snapshot computer served 6d0a9e0b9aed8c45
+command team_server_account computer served 46a6770c8027cf92
 command team_set_role computer desk
-command team_settings computer served 0d6beb9a4185bc4c
+command team_settings computer served 710dea9155949745
 command team_settings_check computer served c2d2220bc8dca918
-command team_settings_consent computer served 83da3db74dc4449d
-command team_settings_cosign computer served 6cc3a1a83f67babc
-command team_settings_propose computer served cc983dbaaa9ce368
-command team_settings_retry computer served 0d6beb9a4185bc4c
+command team_settings_consent computer served 5c06a4aa771c67fd
+command team_settings_cosign computer served 0841ac2f63818fde
+command team_settings_propose computer served 132c9cc20d4c2da7
+command team_settings_retry computer served 710dea9155949745
 command team_settings_seen computer served f6a0b52fe9735a5f
-command team_settings_withdraw computer served 24e3a8963084e4ac
+command team_settings_withdraw computer served ce1f989e01360fe9
 command team_share computer served 35c1f6e3eaec482a
 command team_share_follow_ups computer served 67a86728556be0c4
 command team_share_preview computer served 115e09e639f40a6e
 command team_share_propose computer served 9a6686a768628ecb
 command team_share_resume computer served f2ddf6e21496ffef
-command team_sync computer served ef86496d6f03715c
+command team_sync computer served 89f5a4c4418e2c3c
 command team_sync_status computer served 86c90c71d41026ea
 command telemetry_set computer served 44319581b4b6a1ba
 command term_kill computer served c44ee7375d661852

@@ -374,7 +374,11 @@ async fn a_server_of_protocol_1_is_refused_with_its_words() {
     })
     .await;
     let place = bench.place();
-    let e = bench.create(&place, member(1)).await.err().expect("refused");
+    let e = bench
+        .create(&place, member(1))
+        .await
+        .err()
+        .expect("refused");
     assert!(
         matches!(e, Error::Client(ClientError::ServerProtocol1)),
         "{e:?}"
@@ -383,7 +387,11 @@ async fn a_server_of_protocol_1_is_refused_with_its_words() {
         e.to_string(),
         "Ce serveur d'équipe est d'une version d'avant (protocole 1). Son administrateur doit le réinstaller."
     );
-    assert_eq!(place.liar.protocol(), wire::PROTOCOL, "it speaks no protocol 1");
+    assert_eq!(
+        place.liar.protocol(),
+        wire::PROTOCOL,
+        "it speaks no protocol 1"
+    );
 }
 
 /// A client older than every protocol the server serves: told to update Escouade.
