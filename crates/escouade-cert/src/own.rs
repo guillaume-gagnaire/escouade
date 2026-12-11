@@ -72,7 +72,9 @@ pub fn names_of(text: &str) -> Vec<String> {
 pub fn machine_names() -> Vec<String> {
     let mut text = gethostname::gethostname().to_string_lossy().into_owned();
     text.push_str(",localhost,127.0.0.1,::1");
-    // The address the system would go out by: a socket of UDP « connected » sends nothing.
+    // The address the system would go out by, for the names of the certificate.
+    // unspecified-bind: UDP, no packet ever sent (a « connect » of UDP only picks a route), the socket dropped at once:
+    // the system chooses the local address it would go out by, read and nothing more.
     for (bind, to) in [("0.0.0.0:0", "192.0.2.1:9"), ("[::]:0", "[2001:db8::1]:9")] {
         if let Ok(s) = std::net::UdpSocket::bind(bind) {
             if s.connect(to).is_ok() {
