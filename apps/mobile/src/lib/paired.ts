@@ -34,6 +34,8 @@ export interface KeptSpace {
   name: string;
   here: boolean;
   kind: 'tunnel' | 'direct';
+  /** The short fingerprint of its certificate, as its QR code gave it (ESC-874): not a secret. */
+  fingerprint?: string;
 }
 
 const LIST = 'escouade.spaces';

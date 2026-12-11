@@ -92,6 +92,12 @@ pub struct Recognized {
     /// Not taken yet by an owner (§ 5): what the next step (EX-2, MT-2) does with it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub claimable: Option<bool>,
+    /// The owner's key a new server waits for (EX-2, `ESCOUADE_OWNER`): no secret.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub owner: Option<String>,
+    /// That key is this computer's: « Ce serveur t'attend » (set by the command, which holds the keychain).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub owner_mine: Option<bool>,
     /// `public`, `own` (its own certificate, not proved yet), `pinned`, `local` (http on the loopback).
     pub certificate: String,
     /// Its own certificate, no proof of it yet: nothing secret may leave before (§ 4.5). The words of § 4.4.
@@ -410,6 +416,8 @@ pub async fn recognize(
                     protocol: w.protocol,
                     min_protocol: w.min_protocol,
                     claimable: w.claimable,
+                    owner: w.owner.clone(),
+                    owner_mine: None,
                     certificate: "own".into(),
                     needs_proof: Some(servertrust::said(&refusal)),
                     tried: steps,
@@ -447,6 +455,8 @@ async fn recognize_ready(
         protocol,
         min_protocol,
         claimable,
+        owner: None,
+        owner_mine: None,
         certificate: certificate.to_string(),
         needs_proof: None,
         tried: steps,
@@ -484,17 +494,16 @@ async fn recognize_ready(
     if let Some(w) = &well_known {
         if let Some(kind) = ServerKind::of(&w.escouade) {
             steps.push(tried(Step::WellKnown, true, Some(w.escouade.clone())));
-            return checked(
-                data,
-                found(
-                    kind,
-                    By::WellKnown,
-                    w.protocol,
-                    w.min_protocol,
-                    w.claimable,
-                    steps,
-                ),
+            let mut recognized = found(
+                kind,
+                By::WellKnown,
+                w.protocol,
+                w.min_protocol,
+                w.claimable,
+                steps,
             );
+            recognized.owner = w.owner.clone();
+            return checked(data, recognized);
         }
     }
     // No answer of Escouade there: the status it gave, for the screen (« 404 »).
@@ -626,7 +635,7 @@ async fn team_before(client: &reqwest::Client, url: &str) -> Option<u32> {
     )
 }
 
-trait Io: AsyncRead + AsyncWrite + Unpin + Send {}
+pub(crate) trait Io: AsyncRead + AsyncWrite + Unpin + Send {}
 impl<T: AsyncRead + AsyncWrite + Unpin + Send> Io for T {}
 
 /// The remote API's handshake without a token on `url`'s `/remote`: the server's protocols when Escouade answers.
@@ -705,7 +714,7 @@ async fn hello(
 }
 
 /// A TCP connection to `host:port`, through the proxy of the settings when it routes there (CONNECT).
-async fn connect(settings: &Settings, host: &str, port: u16) -> Option<Box<dyn Io>> {
+pub(crate) async fn connect(settings: &Settings, host: &str, port: u16) -> Option<Box<dyn Io>> {
     let net = crate::tls::Net::of(settings);
     match crate::tls::proxy_for(&net, host) {
         Some(proxy) => through(&proxy, host, port)

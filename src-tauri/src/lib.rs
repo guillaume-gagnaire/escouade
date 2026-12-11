@@ -420,6 +420,9 @@ mod servertrust_tests;
 // « Ajouter un serveur », the kind recognized (EX-1, ESC-873).
 #[cfg(test)]
 mod recognize_tests;
+// The claim of a new escouade-server without a console (EX-2, ESC-874).
+#[cfg(test)]
+mod claim_tests;
 mod sessioncopy;
 mod sharing;
 #[cfg(test)]

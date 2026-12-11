@@ -156,6 +156,7 @@ export default defineZone('mobile', {
     title: 'Pair this phone',
     found: '{name} · {machine} · Escouade {version}',
     foundDirect: '{address}',
+    fingerprint: 'Certificate {fingerprint}',
     here: 'This computer',
     nameLabel: 'This phone’s name on this space',
     androidName: 'Android',

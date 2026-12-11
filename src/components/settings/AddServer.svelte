@@ -2,13 +2,15 @@
   // « Ajouter un serveur » (EX-1, ESC-873, docs/TEAM-MULTI.md § 4, design/team-multi `ajouter`, `reconnu`, `erreur`):
   // one field, the address; the kind recognized by the core in the order of § 4.2, never asked. A team link opens
   // « Rejoindre » on it; a team server goes on to today's ways (join by a link, create with a token) until the teams
-  // of MT; an execution server is recognized, its claim and pairing over https come with EX-2 and EX-3. Each failure
+  // of MT; a new execution server is claimed without a console (EX-2, ClaimServer), its pairing over https comes with
+  // EX-3. Each failure
   // says what happened and the gesture after (§ 4.4), with « Ce qu'Escouade a essayé ».
   import { onDestroy, tick } from 'svelte';
   import { t } from '../../lib/i18n';
   import { adding, recognize, type AddProblem, type Recognition, type Recognized, type Tried } from '../../lib/servers.svelte';
   import { app } from '../../lib/state.svelte';
   import Icon from '../Icon.svelte';
+  import ClaimServer from './ClaimServer.svelte';
 
   let typed = $state('');
   let busy = $state(false);
@@ -190,10 +192,9 @@
         </div>
       </div>
     {:else}
-      <div class="way next" data-testid="add-server-run-next">
-        <h3><Icon name="clock" size={14} />{t('servers.add.runNext')}</h3>
-        <p>{t('servers.add.runNextText')}</p>
-      </div>
+      {#key found.url}
+        <ClaimServer {found} />
+      {/key}
     {/if}
   {:else if failed}
     <div class="errbox" role="alert" data-testid="add-server-problem" data-kind={failed.problem.kind}>
@@ -416,9 +417,6 @@
     border-radius: 12px;
     background: var(--raise);
     box-shadow: inset 0 0 0 1px var(--line-2);
-  }
-  .way.next {
-    margin-top: 10px;
   }
   .way h3 {
     display: flex;

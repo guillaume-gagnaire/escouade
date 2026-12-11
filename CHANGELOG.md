@@ -6,6 +6,7 @@ Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. 
 
 ## [Non publié]
 
+- Serveurs : un serveur d’exécution neuf se prend sans console. « Ajouter un serveur » donne la ligne qui inscrit ce poste dans sa configuration, ou prend le code que son journal affiche ; le code d’appairage et le QR du téléphone portent l’empreinte de son certificat, vérifiée avant d’envoyer quoi que ce soit.
 - Serveurs : « Ajouter un serveur » n’a plus qu’un champ, l’adresse du serveur. Escouade reconnaît seul s’il s’agit d’un serveur d’équipe ou d’exécution, sans rien envoyer de secret, et dit clairement ce qui ne va pas et quoi faire. On n’ajoute plus de serveur par SSH ; ceux déjà connus ainsi marchent comme avant.
 - Équipe : « Ramener en local » remet un projet partagé dans son dossier, tickets, spec, décisions, documents et mémoire compris, et son Kanban redevient local, sans rien changer au serveur d’équipe. À faire avant de passer à un serveur d’équipe neuf.
 - Serveurs : les deux sortes de serveurs passent en https d’office, par un certificat qui leur est propre quand rien ne tient TLS devant eux. Escouade ne s’y fie qu’après une preuve de son empreinte, suit seul un certificat renouvelé par le serveur, et refuse une adresse en http ailleurs que sur ce poste.

@@ -22,6 +22,7 @@
 //! A server is another machine: nothing it says is run here, its texts are data; nothing listens but on this
 //! computer's 127.0.0.1.
 
+pub mod claim;
 pub mod client;
 pub mod received;
 pub mod recognize;
@@ -104,6 +105,89 @@ struct Saved {
     /// The server the window is on; none: this computer.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     active: Option<String>,
+    /// The servers claimed by their https address (EX-2), their token in the keychain; their window opens over https
+    /// with EX-3.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    claimed: Vec<ClaimedServer>,
+}
+
+/// An execution server this computer claimed by its address (EX-2, `docs/TEAM-MULTI.md` § 5): its token kept as a
+/// paired server's (`server-token-<id>`), its certificate pinned when it is its own.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ClaimedServer {
+    pub id: String,
+    /// The space's name (« Travail »).
+    pub name: String,
+    /// Its address: `https://host[:port]` (`http://` on the loopback).
+    pub url: String,
+    /// This computer's name there.
+    pub device: String,
+    pub added_at: i64,
+    /// The fingerprint of its own certificate, pinned; none for a public certificate.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fingerprint: Option<String>,
+}
+
+/// What « Prendre le serveur » asks (EX-2): the address recognized, the space's name, this computer's name there, and
+/// the way: the line of the log (`code`), else this computer's owner key, with the fingerprint pasted (`pasted`)
+/// when no claim key proves it.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ServerClaimAsk {
+    pub url: String,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub device: String,
+    #[serde(default)]
+    pub code: Option<String>,
+    #[serde(default)]
+    pub pasted: Option<String>,
+}
+
+/// The secrets of the claim where the system has no keychain (Linux): in the file of the tokens, readable by its owner
+/// alone.
+struct FileSecrets(PathBuf);
+
+impl FileSecrets {
+    fn read(&self) -> BTreeMap<String, String> {
+        std::fs::read(&self.0)
+            .ok()
+            .and_then(|b| serde_json::from_slice(&b).ok())
+            .unwrap_or_default()
+    }
+
+    fn write(&self, map: &BTreeMap<String, String>) -> anyhow::Result<()> {
+        if map.is_empty() {
+            let _ = std::fs::remove_file(&self.0);
+            return Ok(());
+        }
+        Ok(crate::paths::write_private(
+            &self.0,
+            &serde_json::to_vec_pretty(map)?,
+        )?)
+    }
+}
+
+impl SecretStore for FileSecrets {
+    fn get(&self, name: &str) -> anyhow::Result<Option<String>> {
+        Ok(self.read().get(name).cloned())
+    }
+
+    fn set(&self, name: &str, secret: &str) -> anyhow::Result<()> {
+        let mut map = self.read();
+        map.insert(name.to_string(), secret.to_string());
+        self.write(&map)
+    }
+
+    fn delete(&self, name: &str) -> anyhow::Result<()> {
+        let mut map = self.read();
+        if map.remove(name).is_some() {
+            self.write(&map)?;
+        }
+        Ok(())
+    }
 }
 
 /// What went wrong with a server, as `docs/SERVER-UX.md` § 3 tells it: each says what happened, and the window says
@@ -312,6 +396,9 @@ pub struct View {
     /// while the window is on a server (whose own the window reads otherwise).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub locks: Option<crate::locks::Locks>,
+    /// The servers claimed by their address (EX-2), whose window opens over https with EX-3.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub claimed: Vec<ClaimedServer>,
 }
 
 /// How the tunnel of the active server stands.
@@ -590,7 +677,110 @@ impl Servers {
             tokens_in_file: !self.file_tokens().is_empty(),
             this_device: this_device(),
             locks: None,
+            claimed: saved.claimed.clone(),
         }
+    }
+
+    // ---------- the claim (EX-2) ----------
+
+    /// Where the secrets of the claim go: the keychain, else the file of the tokens (Linux).
+    fn claim_store(&self) -> Arc<dyn SecretStore> {
+        if self.store.present() {
+            self.store.clone()
+        } else {
+            Arc::new(FileSecrets(self.tokens_file.clone()))
+        }
+    }
+
+    /// The two lines that inscribe this computer in a server's configuration (`ESCOUADE_OWNER`, `ESCOUADE_CLAIM_KEY`).
+    pub fn claim_lines(&self) -> Result<claim::ClaimLines> {
+        claim::lines(&*self.claim_store())
+    }
+
+    /// This computer's owner key, as `ESCOUADE_OWNER` holds it: what « Ce serveur t'attend » compares.
+    pub fn owner_line(&self) -> Result<String> {
+        Ok(
+            crate::remoteapi::claim::OwnerKey::of_seed(&claim::owner_seed(&*self.claim_store())?)
+                .line(),
+        )
+    }
+
+    /// « Prendre le serveur » (EX-2): the server at `ask.url` claimed by this computer, its token kept, the server known
+    /// by its address from now on; the claim key forgotten once it proved the certificate. Its id.
+    pub async fn claim(
+        &self,
+        settings: &crate::model::Settings,
+        data: &std::path::Path,
+        ask: ServerClaimAsk,
+    ) -> Outcome<String> {
+        let host = escouade_cert::refusal::host_of(&ask.url).unwrap_or_default();
+        if let Err(e) = (self.policy)(&host) {
+            return problem(Problem::Policy {
+                message: e.to_string(),
+            });
+        }
+        let store = self.claim_store();
+        let way = match ask.code.as_deref().filter(|c| !c.trim().is_empty()) {
+            Some(line) => claim::ClaimWay::Code {
+                line: line.to_string(),
+            },
+            None => match claim::owner_seed(&*store) {
+                Ok(seed) => claim::ClaimWay::Owner {
+                    seed,
+                    claim_key: claim::claim_key(&*store),
+                    pasted: ask.pasted.clone().filter(|p| !p.trim().is_empty()),
+                },
+                Err(e) => {
+                    return problem(Problem::Refused {
+                        code: "keychain".into(),
+                        message: e.to_string(),
+                    })
+                }
+            },
+        };
+        let device = if ask.device.trim().is_empty() {
+            this_device()
+        } else {
+            ask.device.trim().to_string()
+        };
+        let claimed = match claim::claim(settings, data, &ask.url, &device, way).await {
+            Ok(c) => c,
+            Err(e) => {
+                return problem(Problem::Refused {
+                    code: format!("claim-{}", e.reason),
+                    message: e.message,
+                })
+            }
+        };
+        let id = new_id();
+        if let Err(e) = self.keep_token(&id, &claimed.token) {
+            return problem(Problem::Refused {
+                code: "keychain".into(),
+                message: e.to_string(),
+            });
+        }
+        if claimed.used_claim_key {
+            claim::forget_claim_key(&*store);
+        }
+        let name = ask.name.trim();
+        let name = if name.is_empty() {
+            host.clone()
+        } else {
+            name.chars().filter(|c| !c.is_control()).take(48).collect()
+        };
+        self.change(|s| {
+            s.claimed.retain(|c| c.url != ask.url);
+            s.claimed.push(ClaimedServer {
+                id: id.clone(),
+                name,
+                url: ask.url.clone(),
+                device: claimed.device.clone(),
+                added_at: now_ms(),
+                fingerprint: claimed.fingerprint.clone(),
+            });
+        });
+        log::info!("servers: this computer claimed the server {host}");
+        Outcome::Ok { value: id }
     }
 
     /// The hosts of `~/.ssh/config`.

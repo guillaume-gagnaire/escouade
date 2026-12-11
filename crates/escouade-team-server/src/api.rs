@@ -579,6 +579,7 @@ pub async fn well_known(State(app): State<Shared>) -> Response {
         protocol: Some(app.protocols.protocol),
         min_protocol: Some(app.protocols.min_client),
         claimable: None,
+        owner: None,
         tls: mode,
         rotations: escouade_cert::own::chain(&data),
     };

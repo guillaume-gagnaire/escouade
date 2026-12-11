@@ -26,6 +26,18 @@ export interface ServersView {
   thisDevice: string;
   /** This computer's policies (ESC-539), whichever core the window speaks to. */
   locks?: Locks;
+  /** The servers claimed by their address (EX-2), opened over https with EX-3. */
+  claimed?: ClaimedServer[];
+}
+
+/** An execution server this computer claimed by its address (`servers::ClaimedServer`). */
+export interface ClaimedServer {
+  id: string;
+  name: string;
+  url: string;
+  device: string;
+  addedAt: number;
+  fingerprint?: string;
 }
 
 /** The answer of a step of the dialog (`servers::Outcome`). */
@@ -87,6 +99,9 @@ export interface Recognized {
   protocol?: number;
   minProtocol?: number;
   claimable?: boolean;
+  /** The owner's key it waits for (EX-2, `ESCOUADE_OWNER`), and whether it is this computer's. */
+  owner?: string;
+  ownerMine?: boolean;
   certificate: 'public' | 'own' | 'pinned' | 'local';
   needsProof?: string;
   tried: Tried[];
@@ -107,6 +122,23 @@ export type Recognition =
   | { outcome: 'link'; link: string }
   | ({ outcome: 'recognized' } & Recognized)
   | { outcome: 'problem'; problem: AddProblem; tried: Tried[] };
+
+/** The two lines that inscribe this computer in a new server's configuration (EX-2): `ESCOUADE_OWNER`, public, and
+ * `ESCOUADE_CLAIM_KEY`, a secret of one use. */
+export interface ClaimLines {
+  owner: string;
+  claimKey: string;
+}
+
+export function claimLines(): Promise<ClaimLines> {
+  return local<ClaimLines>('servers_claim_lines', {});
+}
+
+/** « Prendre le serveur » (EX-2): by this computer's key (`pasted`: the fingerprint of its log, when no claim key proves
+ * its own certificate), or by the line of its log (`code`). The new server's id, or the problem. */
+export function claimServer(ask: { url: string; name: string; device: string; code?: string; pasted?: string }): Promise<Outcome<string>> {
+  return local<Outcome<string>>('servers_claim', { ask });
+}
 
 /** The kind of the server at `input`, recognized by this computer's core (the probe carries nothing secret). */
 export function recognize(input: string): Promise<Recognition> {

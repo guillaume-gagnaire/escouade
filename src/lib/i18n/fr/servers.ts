@@ -219,9 +219,45 @@ export default {
     createTitle: 'Créer une équipe',
     createText: 'Avec le jeton de création que donne l’administrateur du serveur. Tu seras le premier administrateur de l’équipe.',
     createGo: 'Créer une équipe…',
-    runNext: 'La suite vient avec la connexion https',
-    runNextText:
-      'Escouade ne sait pas encore ouvrir un serveur d’exécution par son adresse https : la prise du serveur et son appairage arrivent dans une prochaine version. Les serveurs que ce poste connaît déjà marchent comme avant.',
+    claim: {
+      waitsTitle: 'Ce serveur t’attend',
+      waitsText:
+        'Il a été installé avec la clé de ce poste : prends-le. Tes agents y tourneront quand ce poste est éteint. Les autres appareils s’ajoutent ensuite depuis ses réglages.',
+      spaceName: 'Nom de l’espace',
+      device: 'Ce poste, vu de là-bas',
+      go: 'Prendre le serveur',
+      going: 'Prise en cours…',
+      noCode: 'Sans code d’appairage : la clé de ce poste suffit.',
+      pasteTitle: 'L’empreinte de son certificat',
+      pasteText:
+        'Ce serveur a son propre certificat, et la clé de prise ne le prouve pas : colle la ligne de son journal qui donne son empreinte (« Le certificat propre du serveur : empreinte … »).',
+      pasteLabel: 'Empreinte du journal',
+      otherTitle: 'Ce serveur attend la clé d’un autre poste',
+      otherText:
+        'Il a été installé avec une autre clé que celle de ce poste. Pour le prendre d’ici, remplace ESCOUADE_OWNER par la ligne ci-dessous dans sa configuration, puis redéploie.',
+      unownedTitle: 'Serveur d’exécution, sans propriétaire',
+      codeTitle: 'Le code de prise',
+      codeText:
+        'Le serveur l’écrit dans son journal à chaque démarrage, tant qu’il n’a pas de propriétaire, avec l’empreinte de son certificat : Coolify › ta ressource › Logs, docker logs, ou le journal du service. Colle la ligne entière.',
+      codeLabel: 'Ligne du code de prise',
+      codePlaceholder: 'Code de prise : H4NQ-7X2K-PM · AB3D-EF5G-HJ6K-MN7P',
+      codeChecked: 'L’empreinte est vérifiée sur le certificat que présente {host} avant que le code parte.',
+      inscribeTitle: 'Ou inscrire ce poste',
+      inscribeText:
+        'Ajoute ces deux variables à la configuration du serveur, puis redéploie. La première est la clé publique de ce poste ; la seconde ne sert qu’à reconnaître son certificat, une fois.',
+      inscribeAfter: 'Escouade le reconnaîtra au redéploiement : ajoute-le de nouveau ici.',
+      copy: 'Copier',
+      copied: 'Copié',
+      examples: 'Exemples de déploiement',
+      takenTitle: 'Ce serveur a déjà un propriétaire',
+      takenText:
+        'Demande-lui un code d’appairage (Réglages › Appareils de l’espace) : ce poste s’y ajoutera avec la connexion https d’Escouade, qui arrive dans une prochaine version. Les serveurs que ce poste connaît déjà marchent comme avant.',
+      doneTitle: 'Le serveur est à toi',
+      doneText:
+        'Ce poste en est le premier appareil : son jeton est gardé dans le trousseau{pinned}. La fenêtre s’y ouvrira par son adresse https dans une prochaine version d’Escouade ; d’ici là, les serveurs que ce poste connaît déjà marchent comme avant.',
+      donePinned: ', et le certificat du serveur épinglé ({fingerprint})',
+      failed: 'La prise n’a pas abouti',
+    },
     tried: 'Ce qu’Escouade a essayé',
     nothingSent: 'Rien n’a été envoyé : ni code, ni clé.',
     steps: {

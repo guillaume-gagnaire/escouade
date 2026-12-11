@@ -99,6 +99,10 @@ pub struct QrPayload {
     pub code: String,
     pub expires_at: i64,
     pub tunnel: QrTunnel,
+    /// The short fingerprint of the server's own certificate (EX-2, `docs/TEAM-MULTI.md` § 4.5: 80 bits, base32 by
+    /// groups of four), when it serves one: the app pins it (EX-3). None for a public certificate or the loopback.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fingerprint: Option<String>,
 }
 
 /// The phone's WireGuard config, in the QR code.
@@ -133,6 +137,9 @@ pub struct PairQr {
     pub endpoint: String,
     /// The endpoint is a guess (no public address seen yet, none given): the window says to check it.
     pub endpoint_unknown: bool,
+    /// The short fingerprint the QR carries (EX-2), shown beside the code.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fingerprint: Option<String>,
 }
 
 /// The QR's marker and version.
@@ -775,6 +782,7 @@ impl Phone {
             host
         };
         let endpoint = format!("{host}:{}", saved.port);
+        let fingerprint = crate::remoteapi::server::fingerprint_for(data.root()).map(|f| f.short());
         let payload = QrPayload {
             escouade: QR_VERSION.into(),
             name: crate::remoteapi::this_machine().host,
@@ -782,6 +790,7 @@ impl Phone {
             version: env!("CARGO_PKG_VERSION").into(),
             code: code.text.clone(),
             expires_at: code.expires_at,
+            fingerprint: fingerprint.clone(),
             tunnel: QrTunnel {
                 private_key: stack::key_text(&private.to_bytes()),
                 peer_public_key: saved.public_key.unwrap_or_default(),
@@ -800,6 +809,7 @@ impl Phone {
             peer: peer.id,
             endpoint,
             endpoint_unknown,
+            fingerprint,
         })
     }
 

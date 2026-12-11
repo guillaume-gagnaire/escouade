@@ -213,9 +213,45 @@ export default defineZone('servers', {
     createTitle: 'Create a team',
     createText: 'With the creation token the server’s administrator gives. You will be the team’s first administrator.',
     createGo: 'Create a team…',
-    runNext: 'What comes next arrives with the https connection',
-    runNextText:
-      'Escouade cannot open an execution server by its https address yet: claiming the server and pairing with it come in a next version. The servers this computer already knows work as before.',
+    claim: {
+      waitsTitle: 'This server is waiting for you',
+      waitsText:
+        'It was installed with this computer’s key: claim it. Your agents will run there while this computer is off. Other devices are added afterwards from its settings.',
+      spaceName: 'Space name',
+      device: 'This computer, as seen from there',
+      go: 'Claim the server',
+      going: 'Claiming…',
+      noCode: 'No pairing code: this computer’s key is enough.',
+      pasteTitle: 'Its certificate’s fingerprint',
+      pasteText:
+        'This server has its own certificate, and no claim key proves it: paste the line of its log that gives its fingerprint (“The server’s own certificate: fingerprint …”).',
+      pasteLabel: 'Fingerprint from the log',
+      otherTitle: 'This server waits for another computer’s key',
+      otherText:
+        'It was installed with another key than this computer’s. To claim it from here, replace ESCOUADE_OWNER with the line below in its configuration, then redeploy.',
+      unownedTitle: 'Execution server, without an owner',
+      codeTitle: 'The claim code',
+      codeText:
+        'The server writes it in its log at each start, as long as it has no owner, with its certificate’s fingerprint: Coolify › your resource › Logs, docker logs, or the service’s journal. Paste the whole line.',
+      codeLabel: 'Claim code line',
+      codePlaceholder: 'Claim code: H4NQ-7X2K-PM · AB3D-EF5G-HJ6K-MN7P',
+      codeChecked: 'The fingerprint is checked against the certificate {host} presents before the code leaves.',
+      inscribeTitle: 'Or inscribe this computer',
+      inscribeText:
+        'Add these two variables to the server’s configuration, then redeploy. The first is this computer’s public key; the second only serves to recognize its certificate, once.',
+      inscribeAfter: 'Escouade will recognize it after the redeploy: add it again here.',
+      copy: 'Copy',
+      copied: 'Copied',
+      examples: 'Deployment examples',
+      takenTitle: 'This server has an owner already',
+      takenText:
+        'Ask them for a pairing code (the space’s Settings › Devices): this computer will be added with Escouade’s https connection, coming in a next version. The servers this computer already knows work as before.',
+      doneTitle: 'The server is yours',
+      doneText:
+        'This computer is its first device: its token is kept in the keychain{pinned}. The window will open on it by its https address in a next version of Escouade; until then, the servers this computer already knows work as before.',
+      donePinned: ', and the server’s certificate pinned ({fingerprint})',
+      failed: 'The claim did not go through',
+    },
     tried: 'What Escouade tried',
     nothingSent: 'Nothing was sent: no code, no key.',
     steps: {

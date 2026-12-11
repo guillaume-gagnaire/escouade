@@ -51,6 +51,23 @@ computer renews it (`rotateCertificate`): the new pair is signed by the old key,
 `/.well-known/escouade` publishes the chain, which Escouade follows without asking. A certificate changed without that
 signature is refused.
 
+## Taking a new server without a console (EX-2)
+
+`escouade-server pair` is no longer needed for the first device. « Ajouter un serveur » (Add a server) in Escouade gives
+two lines to put in the deployment's environment (Coolify's Environment Variables, `environment:` of Compose,
+`docker run -e`, or `sh install.sh --owner` for systemd):
+
+| Variable | What it is |
+|---|---|
+| `ESCOUADE_OWNER` (`--owner`) | `escouade-owner:ed25519:…`, the public key of the computer that takes the server: it alone may, by a signed challenge bound to the address, the server's id and its certificate. Not a secret |
+| `ESCOUADE_CLAIM_KEY` | 32 bytes (hex or base64) that prove the server's own certificate to that computer (an HMAC of its fingerprint) before it pins it; forgotten by Escouade after the claim |
+
+Without `ESCOUADE_OWNER`, the log says at each start, while no device is paired, a line
+`Code de prise : H4NQ-7X2K-PM · AB3D-EF5G-HJ6K-MN7P` (the code, then the short fingerprint of the server's own
+certificate): pasted whole in Escouade, the fingerprint is checked before the code leaves. One try a minute, a pause of
+15 minutes after 5 wrong ones. Once a device is paired, the server is taken: the next devices pair by a code, whose
+QR and line carry the same short fingerprint.
+
 ## Building the image here
 
 From the archive of `scripts/server-package.sh` (or a release's), in a folder of its own. The program carries the page of

@@ -113,6 +113,7 @@ export default {
     phoneTitle: 'Pair a phone',
     makeCode: 'Create a code',
     code: 'Code: {code} · good until {time}',
+    codeFingerprint: 'Server certificate: {fingerprint}',
     scopeComputer: 'Computer',
     scopePhone: 'Phone',
     scopeComputerDesc: 'Everything Escouade does on this server',

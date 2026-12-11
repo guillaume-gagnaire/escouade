@@ -126,6 +126,7 @@ export default {
     phoneTitle: 'Appairer un téléphone',
     makeCode: 'Créer un code',
     code: 'Code : {code} · valable jusqu’à {time}',
+    codeFingerprint: 'Certificat du serveur : {fingerprint}',
     scopeComputer: 'Poste',
     scopePhone: 'Téléphone',
     scopeComputerDesc: 'Tout ce que fait Escouade sur ce serveur',

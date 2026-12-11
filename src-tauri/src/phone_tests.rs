@@ -50,7 +50,7 @@ async fn core(name: &str, listen: Listen) -> (Headless, Arc<RemoteApi>, String) 
 }
 
 /// The access turned on, on a free port: where its UDP socket is.
-async fn turn_on(h: &Headless) -> SocketAddr {
+pub(crate) async fn turn_on(h: &Headless) -> SocketAddr {
     let port = free_udp();
     h.core
         .phone

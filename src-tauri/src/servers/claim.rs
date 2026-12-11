@@ -1,0 +1,442 @@
+//! The claim of a new execution server from this computer (EX-2, ESC-874, `docs/TEAM-MULTI.md` § 5), over the
+//! connection « Ajouter un serveur » reached: the first device gets its token without `escouade-server pair`.
+//!
+//! - **This computer's owner key** (Ed25519, its seed in the keychain, `server-owner-key`): its public half is the
+//!   line `ESCOUADE_OWNER=escouade-owner:ed25519:…` « Ajouter un serveur » gives. No secret.
+//! - **The claim key** (`server-claim-key`, 32 bytes drawn here, kept until a claim used it): the line
+//!   `ESCOUADE_CLAIM_KEY=…`, a secret of one use that binds the first contact to the certificate. The challenge of a
+//!   server that holds its own certificate carries the MAC of its fingerprint under it: checked against the
+//!   certificate **this connection** presents before anything is signed or pinned, then forgotten.
+//! - **The claim code of the log**: its line pasted whole carries the short fingerprint; compared with the certificate
+//!   presented before the code leaves, which leaves on that connection alone (`servertrust::prove`).
+//! - **Nothing blind**: a server's own certificate is pinned on one of these proofs (or the fingerprint pasted), never
+//!   on its first sight; a public certificate is validated as any site's; http to the loopback alone.
+
+use std::path::Path;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use base64::Engine as _;
+use escouade_cert::{Proof, Seen};
+use futures_util::{SinkExt, StreamExt};
+use serde::Serialize;
+use tokio_tungstenite::tungstenite::client::IntoClientRequest;
+use tokio_tungstenite::tungstenite::Message;
+
+use crate::integrations::secrets::SecretStore;
+use crate::model::Settings;
+use crate::remoteapi::claim as c;
+use crate::remoteapi::proto::{self, ToClient, ToServer};
+use crate::servertrust;
+
+use super::recognize::Io;
+
+/// This computer's owner key: its seed, in the keychain.
+pub const OWNER_SECRET: &str = "server-owner-key";
+/// The claim key that waits for its claim, in the keychain.
+pub const CLAIM_SECRET: &str = "server-claim-key";
+/// How long each step of a claim may take.
+const WAIT: Duration = Duration::from_secs(20);
+
+/// The two lines « Ajouter un serveur » and « Installer un serveur » give (§ 4.5): `ESCOUADE_OWNER`, public, and
+/// `ESCOUADE_CLAIM_KEY`, a secret of one use.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ClaimLines {
+    /// `escouade-owner:ed25519:…`.
+    pub owner: String,
+    /// 64 hexadecimal digits.
+    pub claim_key: String,
+}
+
+fn seed_of(text: &str) -> Option<[u8; 32]> {
+    base64::engine::general_purpose::URL_SAFE_NO_PAD
+        .decode(text.trim())
+        .ok()?
+        .try_into()
+        .ok()
+}
+
+fn draw() -> anyhow::Result<[u8; 32]> {
+    let mut bytes = [0u8; 32];
+    getrandom::fill(&mut bytes).map_err(|e| anyhow::anyhow!("random: {e}"))?;
+    Ok(bytes)
+}
+
+/// The secret `name` of 32 bytes, drawn and kept the first time.
+fn kept(store: &dyn SecretStore, name: &str) -> anyhow::Result<[u8; 32]> {
+    if let Some(seed) = store.get(name)?.as_deref().and_then(seed_of) {
+        return Ok(seed);
+    }
+    let seed = draw()?;
+    store.set(
+        name,
+        &base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(seed),
+    )?;
+    Ok(seed)
+}
+
+/// This computer's owner key (its seed), drawn the first time.
+pub fn owner_seed(store: &dyn SecretStore) -> anyhow::Result<[u8; 32]> {
+    kept(store, OWNER_SECRET)
+}
+
+/// The claim key that waits, if one does.
+pub fn claim_key(store: &dyn SecretStore) -> Option<[u8; 32]> {
+    store
+        .get(CLAIM_SECRET)
+        .ok()
+        .flatten()
+        .as_deref()
+        .and_then(seed_of)
+}
+
+/// The two lines to inscribe this computer in a server's configuration: the claim key drawn when none waits.
+pub fn lines(store: &dyn SecretStore) -> anyhow::Result<ClaimLines> {
+    let owner = c::OwnerKey::of_seed(&owner_seed(store)?).line();
+    let key = kept(store, CLAIM_SECRET)?;
+    Ok(ClaimLines {
+        owner,
+        claim_key: hex::encode(key),
+    })
+}
+
+/// The claim key forgotten: it bound one first contact, and is worth nothing after.
+pub fn forget_claim_key(store: &dyn SecretStore) {
+    if let Err(e) = store.delete(CLAIM_SECRET) {
+        log::warn!("servers: the claim key not forgotten by the keychain: {e:#}");
+    }
+}
+
+/// How this computer claims the server.
+#[derive(Debug, Clone)]
+pub enum ClaimWay {
+    /// By its owner key inscribed in `ESCOUADE_OWNER`; `pasted`, the fingerprint (or its line) of the server's log when
+    /// no claim key proves it.
+    Owner {
+        seed: [u8; 32],
+        claim_key: Option<[u8; 32]>,
+        pasted: Option<String>,
+    },
+    /// By the line of the server's log: the claim code and the short fingerprint.
+    Code { line: String },
+}
+
+/// A claim that passed: the device's token (to the keychain, never shown), its name there, the fingerprint pinned.
+#[derive(Debug, Clone)]
+pub struct Claimed {
+    pub token: String,
+    pub device: String,
+    /// The fingerprint pinned (its own certificate), as the screen shows it; None for a public certificate or the
+    /// loopback.
+    pub fingerprint: Option<String>,
+    /// The claim key proved the fingerprint: forget it.
+    pub used_claim_key: bool,
+}
+
+/// Why a claim did not pass: `reason` (`proof`, `fingerprint`, `mac`, `net`, and the server's: `taken`, `owner`,
+/// `code`, `wait`, `paused`, `address`, `signature`, `way`, `challenge`) and its words.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NotClaimed {
+    pub reason: String,
+    pub message: String,
+}
+
+fn not(reason: &str, message: String) -> NotClaimed {
+    NotClaimed {
+        reason: reason.into(),
+        message,
+    }
+}
+
+fn net(e: impl std::fmt::Display) -> NotClaimed {
+    not("net", e.to_string())
+}
+
+/// The WebSocket of the remote API at `url` (`https://host[:port]`, or `http://` on the loopback), over `tls` when
+/// given.
+async fn open(
+    settings: &Settings,
+    url: &str,
+    tls: Option<Arc<rustls::ClientConfig>>,
+) -> Result<tokio_tungstenite::WebSocketStream<Box<dyn Io>>, NotClaimed> {
+    let parsed = reqwest::Url::parse(url).map_err(net)?;
+    let host = parsed.host_str().unwrap_or_default().to_string();
+    let port = parsed.port_or_known_default().unwrap_or(443);
+    let tcp = tokio::time::timeout(WAIT, super::recognize::connect(settings, &host, port))
+        .await
+        .ok()
+        .flatten()
+        .ok_or_else(|| net(tr!("{host} ne répond pas.", "{host} does not answer.")))?;
+    let stream: Box<dyn Io> = match tls {
+        Some(config) => {
+            let name = rustls::pki_types::ServerName::try_from(host.clone()).map_err(net)?;
+            let tls = tokio::time::timeout(
+                WAIT,
+                tokio_rustls::TlsConnector::from(config).connect(name, tcp),
+            )
+            .await
+            .map_err(net)?
+            .map_err(net)?;
+            Box::new(tls)
+        }
+        None => tcp,
+    };
+    let ws_url = format!(
+        "{}{}",
+        url.trim_end_matches('/')
+            .replacen("https://", "wss://", 1)
+            .replacen("http://", "ws://", 1),
+        proto::PATH
+    );
+    let request = ws_url.into_client_request().map_err(net)?;
+    let (ws, _) = tokio::time::timeout(WAIT, tokio_tungstenite::client_async(request, stream))
+        .await
+        .map_err(net)?
+        .map_err(net)?;
+    Ok(ws)
+}
+
+async fn next(
+    ws: &mut tokio_tungstenite::WebSocketStream<Box<dyn Io>>,
+) -> Result<ToClient, NotClaimed> {
+    loop {
+        match tokio::time::timeout(WAIT, ws.next()).await {
+            Ok(Some(Ok(Message::Text(t)))) => {
+                return serde_json::from_str::<ToClient>(&t).map_err(net)
+            }
+            Ok(Some(Ok(Message::Ping(_) | Message::Pong(_)))) => continue,
+            Ok(_) => {
+                return Err(net(tr!(
+                    "Le serveur a fermé la connexion.",
+                    "The server closed the connection."
+                )))
+            }
+            Err(_) => {
+                return Err(net(tr!(
+                    "Le serveur n’a pas répondu à temps.",
+                    "The server did not answer in time."
+                )))
+            }
+        }
+    }
+}
+
+async fn send(
+    ws: &mut tokio_tungstenite::WebSocketStream<Box<dyn Io>>,
+    m: &ToServer,
+) -> Result<(), NotClaimed> {
+    ws.send(Message::text(serde_json::to_string(m).map_err(net)?))
+        .await
+        .map_err(net)
+}
+
+fn proof_words(e: escouade_cert::ProofError) -> NotClaimed {
+    match e {
+        escouade_cert::ProofError::Unreadable => not(
+            "fingerprint",
+            tr!(
+                "Ce n’est ni la ligne du code de prise, ni une empreinte : colle la ligne entière du journal du serveur.",
+                "This is neither the claim code's line nor a fingerprint: paste the whole line of the server's log."
+            ),
+        ),
+        escouade_cert::ProofError::Mismatch => not(
+            "fingerprint",
+            tr!(
+                "Cette empreinte n’est pas celle du certificat que présente le serveur : rien n’a été envoyé. Vérifie que c’est bien ton serveur.",
+                "This fingerprint is not the one of the certificate the server presents: nothing was sent. Check that it is your server."
+            ),
+        ),
+    }
+}
+
+/// The claim of the server at `url` (its origin, as « Ajouter un serveur » reached it), this computer named `name`
+/// there, by `way`. Nothing secret leaves, nothing is signed nor pinned, before the server's certificate is proved.
+pub async fn claim(
+    settings: &Settings,
+    data: &Path,
+    url: &str,
+    name: &str,
+    way: ClaimWay,
+) -> Result<Claimed, NotClaimed> {
+    let origin = escouade_cert::verify::origin_of(url)
+        .ok_or_else(|| not("net", tr!("Adresse illisible.", "Unreadable address.")))?;
+    let address = url.trim().trim_end_matches('/').to_string();
+    let reached = servertrust::reach_why(settings, data, url)
+        .await
+        .map_err(|e| match e {
+            escouade_cert::client::ReachError::Refused(r) => not("net", servertrust::said(&r)),
+            escouade_cert::client::ReachError::Net(e) => net(e),
+        })?;
+    // What this connection goes over, the fingerprint it signs, and the code to send.
+    let pins = servertrust::pins(data);
+    let mut used_claim_key = false;
+    let (tls, fingerprint, code, mac_check) = match (reached, &way) {
+        (escouade_cert::client::Reached::Ready(ready), _) => {
+            let fingerprint = match &ready.seen {
+                Some(Seen::Own(own)) => Some(own.fingerprint),
+                _ => None,
+            };
+            let code = match &way {
+                ClaimWay::Code { line } => Some(c::normalize_code(line).ok_or_else(|| {
+                    not(
+                        "code",
+                        tr!(
+                            "Ce n’est pas un code de prise : colle la ligne entière du journal du serveur.",
+                            "This is not a claim code: paste the whole line of the server's log."
+                        ),
+                    )
+                })?),
+                ClaimWay::Owner { .. } => None,
+            };
+            (ready.tls.clone(), fingerprint, code, None)
+        }
+        (escouade_cert::client::Reached::NeedsProof { own, .. }, ClaimWay::Code { line }) => {
+            // The fingerprint of the line, compared with the certificate presented, before the code leaves.
+            let (ready, proved) = servertrust::prove(settings, data, url, &Proof::LogLine(line))
+                .await
+                .map_err(|e| not("fingerprint", e))?;
+            let code = proved.code.as_deref().and_then(c::normalize_code);
+            (ready.tls, Some(own.fingerprint), code, None)
+        }
+        (
+            escouade_cert::client::Reached::NeedsProof { own, .. },
+            ClaimWay::Owner {
+                pasted: Some(p), ..
+            },
+        ) => {
+            let (ready, _) = servertrust::prove(settings, data, url, &Proof::Pasted(p))
+                .await
+                .map_err(|e| not("fingerprint", e))?;
+            (ready.tls, Some(own.fingerprint), None, None)
+        }
+        (
+            escouade_cert::client::Reached::NeedsProof { own, .. },
+            ClaimWay::Owner {
+                claim_key: Some(key),
+                ..
+            },
+        ) => {
+            // Its own certificate, to be proved by the MAC of its challenge: this connection accepts it to see it,
+            // and nothing is signed before the MAC holds for the very certificate it presents.
+            let seen = Arc::new(Mutex::new(None));
+            let net_of = crate::tls::Net::of(settings);
+            let config = escouade_cert::verify::client_config(
+                crate::tls::verifier(&net_of),
+                escouade_cert::Accept::Probe,
+                seen.clone(),
+            );
+            used_claim_key = true;
+            (
+                Some(Arc::new(config)),
+                Some(own.fingerprint),
+                None,
+                Some((*key, own, seen)),
+            )
+        }
+        (escouade_cert::client::Reached::NeedsProof { refusal, .. }, ClaimWay::Owner { .. }) => {
+            return Err(not("proof", servertrust::said(&refusal)))
+        }
+    };
+    let mut ws = open(settings, &address, tls).await?;
+    let key = match &way {
+        ClaimWay::Owner { seed, .. } => Some(c::OwnerKey::of_seed(seed).line()),
+        ClaimWay::Code { .. } => None,
+    };
+    send(
+        &mut ws,
+        &ToServer::Claim {
+            version: env!("CARGO_PKG_VERSION").into(),
+            address: address.clone(),
+            name: name.to_string(),
+            key,
+            code: code
+                .map(|letters| format!("{}-{}-{}", &letters[..4], &letters[4..8], &letters[8..])),
+            protocol: Some(proto::PROTOCOL),
+            min_protocol: Some(proto::MIN_SERVER_PROTOCOL),
+        },
+    )
+    .await?;
+    let mut answer = next(&mut ws).await?;
+    if let ToClient::ClaimChallenge {
+        challenge,
+        server,
+        mac,
+        ..
+    } = &answer
+    {
+        let ClaimWay::Owner { seed, .. } = &way else {
+            return Err(net("a challenge to a claim by a code"));
+        };
+        if let Some((claim_key, own, seen)) = &mac_check {
+            // The certificate of this very connection, then the MAC of its fingerprint under the claim key.
+            let on_this = seen.lock().unwrap_or_else(|e| e.into_inner()).clone();
+            let Some(Seen::Own(this)) = on_this else {
+                return Err(proof_words(escouade_cert::ProofError::Mismatch));
+            };
+            if this != *own || server != &this.server.hex() {
+                return Err(proof_words(escouade_cert::ProofError::Mismatch));
+            }
+            let mac = mac.as_deref().and_then(|m| hex::decode(m).ok()).ok_or_else(|| {
+                not(
+                    "mac",
+                    tr!(
+                        "Le serveur ne prouve pas son certificat par la clé de prise : ESCOUADE_CLAIM_KEY n’y est pas posée. Colle l’empreinte de son journal.",
+                        "The server does not prove its certificate with the claim key: ESCOUADE_CLAIM_KEY is not set there. Paste the fingerprint of its log."
+                    ),
+                )
+            })?;
+            pins.prove(
+                &origin,
+                &this,
+                &Proof::ClaimMac {
+                    key: claim_key,
+                    mac: &mac,
+                },
+                escouade_cert::now_secs(),
+            )
+            .map_err(|e| match e {
+                escouade_cert::ProofError::Mismatch => not(
+                    "mac",
+                    tr!(
+                        "La preuve du certificat ne tient pas : ce n’est pas la clé de prise de ce poste, ou pas le serveur attendu. Rien n’a été signé.",
+                        "The certificate's proof does not hold: not this computer's claim key, or not the server expected. Nothing was signed."
+                    ),
+                ),
+                other => proof_words(other),
+            })?;
+        }
+        let message = c::message(
+            &address,
+            server,
+            challenge,
+            fingerprint.map(|f| f.hex()).as_deref(),
+        );
+        send(
+            &mut ws,
+            &ToServer::Proof {
+                challenge: challenge.clone(),
+                signature: c::sign(seed, &message),
+            },
+        )
+        .await?;
+        answer = next(&mut ws).await?;
+    }
+    let _ = tokio::time::timeout(Duration::from_secs(2), ws.close(None)).await;
+    match answer {
+        ToClient::Paired { device, token, .. } if !token.is_empty() => Ok(Claimed {
+            token,
+            device: device.name,
+            fingerprint: fingerprint.map(|f| f.display()),
+            used_claim_key,
+        }),
+        ToClient::Refused {
+            reason,
+            error,
+            code,
+            ..
+        } => Err(not(reason.as_deref().unwrap_or(&code), error)),
+        other => Err(net(format!("unexpected answer: {other:?}"))),
+    }
+}

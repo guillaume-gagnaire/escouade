@@ -155,6 +155,8 @@ class EscouadeMobilePlugin : Plugin() {
                 .put("code", read.optString("code"))
                 .put("expiresAt", read.optLong("expiresAt"))
                 .put("endpoint", tunnel.optString("endpoint"))
+                // The short fingerprint of the core's own certificate (ESC-874): empty when it serves none.
+                .put("fingerprint", read.optString("fingerprint"))
         } else if (api != null) {
             kept.putOpt("kind", "direct").putOpt("api", api.trim())
             found.put("kind", "direct").put("endpoint", api.trim())

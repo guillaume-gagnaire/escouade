@@ -159,6 +159,10 @@ pub const TLS_CERT_VAR: &str = "ESCOUADE_SERVER_TLS_CERT";
 pub const TLS_KEY_VAR: &str = "ESCOUADE_SERVER_TLS_KEY";
 /// `--behind-proxy` (EX-0): `1`, `true`, `on` or `yes`.
 pub const BEHIND_PROXY_VAR: &str = "ESCOUADE_SERVER_BEHIND_PROXY";
+/// `--owner` (EX-2): the owner's key a new server waits for, `escouade-owner:ed25519:…`.
+pub const OWNER_VAR: &str = crate::remoteapi::claim::OWNER_VAR;
+/// The proof of the fingerprint at the claim (EX-2): 32 bytes drawn by Escouade, never an option of the command line.
+pub const CLAIM_KEY_VAR: &str = crate::remoteapi::claim::CLAIM_KEY_VAR;
 
 /// What the command line asks.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -283,6 +287,17 @@ pub struct Args {
     pub overseer: OverseerArgs,
     /// How the API is served on another address than the loopback (EX-0): a certificate given, or behind a proxy.
     pub tls: TlsArgs,
+    /// How a new server is claimed without a console (EX-2): `--owner`, `ESCOUADE_OWNER`, `ESCOUADE_CLAIM_KEY`.
+    pub claim: ClaimArgs,
+}
+
+/// How a new server is claimed (EX-2, `docs/TEAM-MULTI.md` § 5): the owner's key inscribed (`--owner`,
+/// `ESCOUADE_OWNER`), else the claim code of the log; `ESCOUADE_CLAIM_KEY`, the proof of its certificate's
+/// fingerprint. Read as given: `serve` says in the log a value that is none, and leaves it aside.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ClaimArgs {
+    pub owner: Option<String>,
+    pub claim_key: Option<String>,
 }
 
 /// What the command line says of the API's TLS (EX-0, `docs/TEAM-MULTI.md` § 4.5). On the loopback, http; elsewhere,
@@ -391,6 +406,10 @@ pub fn parse_with(
             key: var(TLS_KEY_VAR).map(PathBuf::from),
             behind_proxy: var(BEHIND_PROXY_VAR).is_some_and(|v| on(&v)),
         },
+        claim: ClaimArgs {
+            owner: var(OWNER_VAR).filter(|v| !v.trim().is_empty()),
+            claim_key: var(CLAIM_KEY_VAR).filter(|v| !v.trim().is_empty()),
+        },
     };
     if let Some(v) = var(CONNECTOR_LISTEN_VAR) {
         out.connector.listen = Some(listen_of(&v)?);
@@ -483,6 +502,7 @@ pub fn parse_with(
             "--gate-loopback" => out.gate_loopback = true,
             "--browser" => out.browser = true,
             "--behind-proxy" => out.tls.behind_proxy = true,
+            "--owner" => out.claim.owner = Some(value("--owner")?),
             "--tls-cert" => out.tls.cert = Some(PathBuf::from(value("--tls-cert")?)),
             "--tls-key" => out.tls.key = Some(PathBuf::from(value("--tls-key")?)),
             "--connector-listen" => {
@@ -849,6 +869,7 @@ pub fn help() -> String {
          --listen ADRESSE    écoute sur une autre adresse que 127.0.0.1 (Docker, un tunnel, un proxy) : à ne jamais exposer sur Internet ; en https, par le certificat propre du serveur tiré au premier démarrage dans le dossier des données (ECDSA P-256, 20 ans, pour les noms de ESCOUADE_TLS_NAMES ou ceux de la machine), sauf derrière un proxy ou avec un certificat donné\n  \
          --tls-cert FICHIER, --tls-key FICHIER  un certificat donné, à la place du certificat propre\n  \
          --behind-proxy      en http sur le réseau du déploiement, pour un proxy TLS seul (--allow-host et --trust-proxy le disent aussi)\n  \
+         --owner escouade-owner:ed25519:…  la clé du poste qui prendra ce serveur neuf depuis Escouade, sans console (ESCOUADE_OWNER) ; sans elle, un code de prise est écrit dans le journal\n  \
          --allow-host NOM    accepte ce nom dans l’en-tête Host (celui d’un proxy TLS devant le serveur)\n  \
          --trust-proxy IP    lit X-Forwarded-For de ce proxy seul : chaque client y compte ses échecs à part\n  \
          --gate              la porte du réseau privé : le seul proxy des agents, sur 127.0.0.1\n  \
@@ -891,6 +912,7 @@ pub fn help() -> String {
          --listen ADDRESS   listens on another address than 127.0.0.1 (Docker, a tunnel, a proxy): never to expose to the Internet; in https, by the server's own certificate drawn at the first start in the data folder (ECDSA P-256, 20 years, for the names of ESCOUADE_TLS_NAMES or the machine's), unless behind a proxy or given a certificate\n  \
          --tls-cert FILE, --tls-key FILE  a certificate given, in place of its own\n  \
          --behind-proxy     in http on the deployment's network, for a TLS proxy alone (--allow-host and --trust-proxy say it too)\n  \
+         --owner escouade-owner:ed25519:…  the key of the computer that will claim this new server from Escouade, without a console (ESCOUADE_OWNER); without it, a claim code is written in the log\n  \
          --allow-host NAME  takes this name in the Host header (a TLS proxy's in front of the server)\n  \
          --trust-proxy IP   reads X-Forwarded-For from this proxy alone: each client behind it counts its failures apart\n  \
          --gate             the gate of the private network: the agents' one proxy, on 127.0.0.1\n  \
@@ -1463,12 +1485,17 @@ fn pair(args: &Args) -> Result<()> {
     let until = chrono::DateTime::from_timestamp_millis(code.expires_at)
         .map(|t| t.with_timezone(&chrono::Local).format("%H:%M").to_string())
         .unwrap_or_default();
+    // With the short fingerprint of its own certificate (EX-2): the new device compares it before the code leaves.
+    let shown = match crate::remoteapi::server::fingerprint_for(data.root()) {
+        Some(f) => format!("{} · {}", code.text, f.short()),
+        None => code.text.clone(),
+    };
     println!(
         "{}",
         tr!(
             "Code d’appairage : {}\n\nValable une fois, {} minutes (jusqu’à {until}) ; un code faux ne l’annule pas.\nDonne-le à Escouade sur le nouvel appareil (« Se connecter à un serveur »). Un nouveau « pair » remplace ce code.",
             "Pairing code: {}\n\nGood once, for {} minutes (until {until}); a wrong code does not void it.\nGive it to Escouade on the new device (“Connect to a server”). A new “pair” replaces this code.",
-            code.text,
+            shown,
             pairing::LIFETIME_MS / 60_000
         )
     );
@@ -1838,6 +1865,7 @@ fn run(args: &Args, web: Web) -> Result<()> {
             proxies: args.proxies.clone(),
         },
         tls: args.tls.clone(),
+        claim: args.claim.clone(),
     };
     let done = runtime.block_on(serve(
         data,
@@ -1912,6 +1940,8 @@ pub struct Endpoint {
     pub private: crate::privateentry::Asked,
     /// How the API is served elsewhere than the loopback (EX-0): a certificate given, or behind a proxy.
     pub tls: TlsArgs,
+    /// How a new server is claimed (EX-2).
+    pub claim: ClaimArgs,
 }
 
 impl Endpoint {
@@ -2084,8 +2114,13 @@ pub async fn serve(
             proxies.join(", ")
         );
     }
-    // A new server: what to do to reach it, never the code itself (`pair` prints it, on its own output).
-    if api.devices().list().is_empty() {
+    // A new server (EX-2): it waits for its owner's key, or writes its claim code in the log with the short
+    // fingerprint of its own certificate, at each start until it is taken.
+    api.set_claim(Some(claim_of(&endpoint.claim, &root, &serving)?));
+    if api.claimable() {
+        let claim = api.claim_line();
+        eprintln!("{claim}");
+        log::info!("{claim}");
         log::info!("{}", first_start_hint(status::supervisor()));
     }
     // What it says of itself, for `health` and `update` beside it.
@@ -2240,6 +2275,41 @@ fn server_update(core: &Arc<crate::core::Core>) -> Option<Arc<autoupdate::Server
 }
 
 /// What the log of a server with no paired device says: how to pair one (never a code).
+/// How `serving` may be claimed (EX-2): its id, the owner's key read from `--owner`/`ESCOUADE_OWNER` (a value that is
+/// none refuses to start: no server waits for a key nobody holds), `ESCOUADE_CLAIM_KEY` (one that is none is said and
+/// left aside), and, without an owner, a claim code drawn for this start.
+pub fn claim_of(
+    args: &ClaimArgs,
+    root: &std::path::Path,
+    serving: &cert::Serving,
+) -> Result<crate::remoteapi::claim::ClaimConfig> {
+    use crate::remoteapi::claim::{self as c, ClaimConfig, CodeGate};
+    let server = c::server_id(root, serving.own.as_ref().map(|o| o.id()))?;
+    let owner = match args.owner.as_deref() {
+        None => None,
+        Some(text) => Some(c::OwnerKey::parse(text).ok_or_else(|| {
+            Invalid(tr!(
+                "ESCOUADE_OWNER (--owner) n’est pas une clé de propriétaire : copie la ligne que donne Escouade, « escouade-owner:ed25519:… »",
+                "ESCOUADE_OWNER (--owner) is not an owner's key: copy the line Escouade gives, “escouade-owner:ed25519:…”"
+            ))
+        })?),
+    };
+    let claim_key = args.claim_key.as_deref().and_then(|text| {
+        let key = c::claim_key_of(text);
+        if key.is_none() {
+            log::warn!("escouade-server: ESCOUADE_CLAIM_KEY is not 32 bytes in hexadecimal or base64: left aside");
+        }
+        key
+    });
+    let code = owner.is_none().then(c::draw_code);
+    Ok(ClaimConfig {
+        server,
+        owner,
+        claim_key,
+        code: code.map(|code| parking_lot::Mutex::new(CodeGate::shown(&code))),
+    })
+}
+
 pub fn first_start_hint(supervisor: Option<status::Supervisor>) -> String {
     let how = if supervisor == Some(status::Supervisor::Docker) {
         "docker exec <container> escouade-server pair"
@@ -2247,8 +2317,8 @@ pub fn first_start_hint(supervisor: Option<status::Supervisor>) -> String {
         "escouade-server pair"
     };
     tr!(
-        "Aucun appareil appairé. Pour en appairer un : lance « {how} » sur ce serveur, puis donne le code qu’il affiche à Escouade sur ton poste (« Se connecter à un serveur »).",
-        "No paired device. To pair one: run “{how}” on this server, then give the code it prints to Escouade on your computer (“Connect to a server”)."
+        "Aucun appareil appairé. Prends ce serveur depuis Escouade, Réglages › Serveurs › Ajouter un serveur : par la clé de ton poste inscrite (ESCOUADE_OWNER), ou par le code de prise ci-dessus. Sinon : « {how} » sur ce serveur.",
+        "No paired device. Claim this server from Escouade, Settings › Servers › Add a server: by your computer's key inscribed (ESCOUADE_OWNER), or by the claim code above. Else: “{how}” on this server."
     )
 }
 

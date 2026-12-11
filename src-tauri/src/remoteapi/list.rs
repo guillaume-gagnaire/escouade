@@ -706,6 +706,8 @@ escouade_command::commands! {
         commands::servers_view,
         commands::servers_ssh_hosts,
         commands::servers_recognize,
+        commands::servers_claim_lines,
+        commands::servers_claim,
         commands::server_link,
         commands::server_links,
         commands::space_window,

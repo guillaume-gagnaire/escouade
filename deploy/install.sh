@@ -40,6 +40,9 @@
 #   --browser         serves the page of the browser's client on the API's port (ESCOUADE_SERVER_BROWSER=1 in the unit),
 #                     kept by the next runs until --no-browser
 #   --no-browser      turns it off
+#   --owner LINE      the computer that takes this new server (ESC-874): the line « escouade-owner:ed25519:… » that
+#                     Escouade gives in « Ajouter un serveur » (Add a server), written in the unit as ESCOUADE_OWNER and
+#                     kept by the next runs; without it, the log gives a claim code at the start
 #   --archive FILE    installs this local archive (built from the sources, or downloaded apart) instead of downloading
 #                     one: FILE.sha256 and FILE.sig beside it are checked as a download's; refused without them
 #   --insecure-unsigned  with --archive, for a trial only: the signature NOT checked, said loudly
@@ -66,6 +69,7 @@ start=1
 uninstall=0
 purge=0
 browser=
+owner=
 archive=
 unsigned=0
 # How the API listens: socket, port, or empty (a new installation: the socket; one there: as it is).
@@ -98,6 +102,8 @@ while [ $# -gt 0 ]; do
     --purge) purge=1 ;;
     --browser) browser=1 ;;
     --no-browser) browser=0 ;;
+    --owner) owner=${2:?--owner needs the line of Escouade}; shift ;;
+    --owner=*) owner=${1#*=} ;;
     --archive) archive=${2:?--archive needs a file}; shift ;;
     --archive=*) archive=${1#*=} ;;
     --insecure-unsigned) unsigned=1 ;;
@@ -108,6 +114,14 @@ while [ $# -gt 0 ]; do
 done
 version=${version#v}
 [ "$purge" = 0 ] || [ "$uninstall" = 1 ] || die "--purge goes with --uninstall"
+# The line as Escouade copies it (ESCOUADE_OWNER=… too): a public key, nothing secret; its form checked here, its key by
+# the server at its start.
+owner=${owner#ESCOUADE_OWNER=}
+case "$owner" in
+  "" | escouade-owner:ed25519:*) ;;
+  *) die "--owner: not a line of Escouade (escouade-owner:ed25519:…)" ;;
+esac
+case "$owner" in *[!A-Za-z0-9:_-]*) die "--owner: not a line of Escouade (escouade-owner:ed25519:…)" ;; esac
 [ "$unsigned" = 0 ] || [ -n "$archive" ] || die "--insecure-unsigned goes with --archive"
 if [ -n "$archive" ]; then
   [ -z "$version" ] || die "--archive and --version: the archive says its version"
@@ -437,6 +451,10 @@ if [ -z "$browser" ]; then
     say "The browser's client stays on, as the service had it (--no-browser turns it off)."
   fi
 fi
+# The computer that takes it: as asked; else as the unit in place has it.
+if [ -z "$owner" ] && [ -f "$unit" ]; then
+  owner=$(sed -n 's/^Environment=ESCOUADE_OWNER=//p' "$unit" | head -n 1)
+fi
 mkdir -p "$unit_dir"
 if [ "$system" = 1 ]; then
   cat >"$tmp/unit" <<EOF
@@ -504,6 +522,11 @@ if [ "$browser" = 1 ]; then
   sed -i '/^ExecStart=/a\
 # The page of the browser'"'"'s client on the API'"'"'s port (install.sh --browser; --no-browser turns it off).\
 Environment=ESCOUADE_SERVER_BROWSER=1' "$tmp/unit"
+fi
+if [ -n "$owner" ]; then
+  sed -i "/^ExecStart=/a\\
+# The computer that takes this server without a console (install.sh --owner, ESC-874).\\
+Environment=ESCOUADE_OWNER=$owner" "$tmp/unit"
 fi
 if [ "$kept" = 1 ]; then
   say "Listening kept as the service there does: $listening (--socket or --port N to change it)."
@@ -573,6 +596,8 @@ cat <<EOF
 
 Next:
   1. A pairing code for your computer:   $pair_cmd
+     (a server listening on https by its own certificate is taken without it: « Ajouter un serveur » (Add a server),
+     its address, then the line of --owner, or the claim code of its log: journalctl $([ "$system" = 1 ] || printf -- "--user ")-u $SERVICE)
   2. On your computer, in Escouade, « Se connecter à un serveur » (Connect to a server), this server's SSH host, then
      the code: Escouade opens its SSH tunnel to the API itself ($listening). A tunnel by hand:
        $hand_tunnel

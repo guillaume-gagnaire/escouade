@@ -15,6 +15,7 @@
 //! - **The server** (`server.rs`): the WebSocket, the handshake (versions, device token), its guards.
 //! - **The pairing** (`pairing.rs`, ESC-514): a new device's code, exchanged for its token before any handshake.
 
+pub mod claim;
 pub mod devices;
 pub mod list;
 pub mod outbox;
@@ -510,6 +511,9 @@ pub mod codes {
     pub const HANDSHAKE: &str = "handshake";
     /// A pairing code refused (`pairing`): none waits, it expired, it is wrong, or it took too many tries.
     pub const PAIRING: &str = "pairing";
+    /// A claim refused (EX-2): its `reason` says why (`taken`, `owner`, `code`, `wait`, `paused`, `address`,
+    /// `signature`, `way`, `challenge`).
+    pub const CLAIM: &str = "claim";
     /// Too many connections of this device, or in all.
     pub const TOO_MANY: &str = "too-many-connections";
     /// Too many calls of this connection wait for their answer.

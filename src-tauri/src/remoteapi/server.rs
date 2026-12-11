@@ -364,6 +364,10 @@ pub struct RemoteApi {
     page: Mutex<Option<Arc<Page>>>,
     /// How it is served (EX-0): what `/.well-known/escouade` says, the certificate a rotation renews.
     tls: Mutex<Served>,
+    /// How a new server is claimed (EX-2): its id, the owner's key, the claim key, the claim code; none in the app.
+    claim: Mutex<Option<Arc<super::claim::ClaimConfig>>>,
+    /// Held while a claim adds its device: two claims at once never both find the server free.
+    claiming: Mutex<()>,
 }
 
 /// How the API is served (EX-0, `docs/TEAM-MULTI.md` § 4.5): `/.well-known/escouade`'s `tls` and `rotations`.
@@ -514,6 +518,8 @@ impl RemoteApi {
             hosts: Mutex::new(Arc::new(Vec::new())),
             page: Mutex::new(None),
             tls: Mutex::new(Served::default()),
+            claim: Mutex::new(None),
+            claiming: Mutex::new(()),
         });
         match (&listener, on_socket) {
             (Some(_), Some(path)) => log::info!("remote API: listening on the socket {path}"),
@@ -529,7 +535,40 @@ impl RemoteApi {
     /// How it is served, from now on (EX-0): what `/.well-known/escouade` says, and the certificate `rotateCertificate`
     /// renews.
     pub fn set_tls(&self, served: Served) {
+        set_served_fingerprint(
+            served.data.as_deref(),
+            served.own.as_ref().map(|o| o.fingerprint()),
+        );
         *self.tls.lock() = served;
+    }
+
+    /// How a new server is claimed, from now on (EX-2): none, the claim message is refused (`way`).
+    pub fn set_claim(&self, claim: Option<super::claim::ClaimConfig>) {
+        *self.claim.lock() = claim.map(Arc::new);
+    }
+
+    /// The line of the log of a server that waits for its owner (EX-2): its claim code with the short fingerprint of
+    /// its own certificate, or the owner's key it waits for.
+    pub fn claim_line(&self) -> String {
+        let claim = self.claim.lock().clone();
+        let code = claim
+            .as_ref()
+            .and_then(|c| c.code.as_ref())
+            .map(|g| g.lock().code().to_string());
+        let fingerprint = {
+            let served = self.tls.lock();
+            match served.mode {
+                Some(escouade_cert::TlsMode::Own) => served.own.as_ref().map(|o| o.fingerprint()),
+                _ => None,
+            }
+        };
+        super::claim::log_line(code.as_deref(), fingerprint.as_ref())
+    }
+
+    /// No device paired yet: the server waits for its owner (`/.well-known/escouade`'s `claimable`).
+    pub fn claimable(&self) -> bool {
+        self.devices.refresh();
+        self.devices.list().is_empty()
     }
 
     /// `/.well-known/escouade` (EX-0, § 4.2, § 4.5): its kind, its protocols, how it is served and the chain of its
@@ -537,11 +576,18 @@ impl RemoteApi {
     pub fn well_known(&self) -> escouade_cert::WellKnown {
         let served = self.tls.lock().clone();
         let protocols = self.services.core().host.protocols();
+        let claim = self.claim.lock().clone();
+        let claimable = claim.is_some() && self.claimable();
         escouade_cert::WellKnown {
             escouade: "run".into(),
             protocol: Some(protocols.protocol),
             min_protocol: Some(protocols.min_client),
-            claimable: None,
+            claimable: claim.as_ref().map(|_| claimable),
+            owner: claim
+                .as_ref()
+                .filter(|_| claimable)
+                .and_then(|c| c.owner)
+                .map(|k| k.line()),
             tls: served.mode,
             rotations: served
                 .data
@@ -829,6 +875,7 @@ impl RemoteApi {
             rotated.old,
             rotated.new
         );
+        set_served_fingerprint(self.tls.lock().data.as_deref(), Some(rotated.new));
         Ok((rotated.old.display(), rotated.new.display()))
     }
 
@@ -922,6 +969,236 @@ impl RemoteApi {
     /// signs. Each refusal counts as a failed handshake of its source, as a wrong token does; a challenge not answered
     /// in time is refused apart (`challenge`): the key is still good, the client tries again. The log says why, never
     /// the challenge, the signature nor the key.
+    /// The claim of a new server (EX-2, `docs/TEAM-MULTI.md` § 5): by the owner's key inscribed (`ESCOUADE_OWNER`), its
+    /// challenge signed, or by the claim code of the log; refused on a server taken already, by another key, with a
+    /// signature of another address, kind, server, challenge or certificate. A computer's device and its token, or why
+    /// not (`reason`, text); None when the connection went (cut, or let go for a newer handshake).
+    async fn claim_asked(
+        &self,
+        sink: &mut WsSink,
+        stream: &mut WsStream,
+        cancel: &Notify,
+        asked: ClaimAsked<'_>,
+    ) -> std::result::Result<(super::devices::Device, String), Option<(&'static str, String)>> {
+        use super::claim::{self as c, CodeRefusal};
+        let ClaimAsked {
+            address,
+            name,
+            key,
+            code,
+            host,
+            source,
+        } = asked;
+        let refused = |reason: &'static str, text: String, why: &str| {
+            log::warn!("remote API: a claim refused from {source}: {why}");
+            Err(Some((reason, text)))
+        };
+        if let Err(e) = self.services.core().locks.read().check_remote_api() {
+            return Err(Some(("way", e.to_string())));
+        }
+        let Some(claim) = self.claim.lock().clone() else {
+            return refused(
+                "way",
+                tr!(
+                    "Ce serveur ne se prend pas ainsi : appaire ce poste par un code.",
+                    "This server is not claimed this way: pair this computer with a code."
+                ),
+                "no claim on this process",
+            );
+        };
+        let taken = || {
+            tr!(
+                "Ce serveur a déjà un propriétaire : demande-lui un code d’appairage (Réglages › Appareils).",
+                "This server has an owner already: ask them for a pairing code (Settings › Devices)."
+            )
+        };
+        if !self.claimable() {
+            self.failed(source);
+            return refused("taken", taken(), "the server is taken already");
+        }
+        if self.failing(source, Instant::now()) {
+            return refused(
+                "wait",
+                CodeRefusal::Wait.text(),
+                "too many failed handshakes in the minute",
+            );
+        }
+        // The address it signs is the one its request came to: a claim made for another server is no use here.
+        if !host.is_some_and(|h| c::same_host(address, h)) {
+            self.failed(source);
+            return refused(
+                "address",
+                tr!(
+                    "L’adresse donnée n’est pas celle par laquelle ce serveur a été joint.",
+                    "The address given is not the one this server was reached by."
+                ),
+                "the address is not the request's Host",
+            );
+        }
+        let by = match (key, code) {
+            (Some(key), _) => {
+                let Some(owner) = claim.owner else {
+                    return refused(
+                        "way",
+                        tr!(
+                            "Ce serveur n’a pas de clé de propriétaire inscrite (ESCOUADE_OWNER) : prends-le par le code de prise de son journal.",
+                            "This server has no owner's key inscribed (ESCOUADE_OWNER): claim it with the claim code of its log."
+                        ),
+                        "a key, but no ESCOUADE_OWNER",
+                    );
+                };
+                if c::OwnerKey::parse(key) != Some(owner) {
+                    self.failed(source);
+                    return refused(
+                        "owner",
+                        tr!(
+                            "Ce serveur attend la clé d’un autre poste : celle inscrite dans ESCOUADE_OWNER.",
+                            "This server waits for another computer's key: the one inscribed in ESCOUADE_OWNER."
+                        ),
+                        "another key than ESCOUADE_OWNER",
+                    );
+                }
+                let Some(challenge) = super::proof::challenge() else {
+                    return Err(Some(("challenge", "no random bytes".into())));
+                };
+                let fingerprint = {
+                    let served = self.tls.lock();
+                    match served.mode {
+                        Some(escouade_cert::TlsMode::Own) => {
+                            served.own.as_ref().map(|o| o.fingerprint())
+                        }
+                        _ => None,
+                    }
+                };
+                let mac = claim.claim_key.zip(fingerprint).map(|(k, f)| {
+                    hex::encode(escouade_cert::proof::claim_mac(&k, &claim.server, &f))
+                });
+                let server = claim.server.hex();
+                let text = serde_json::to_string(&ToClient::ClaimChallenge {
+                    challenge: challenge.clone(),
+                    server: server.clone(),
+                    fingerprint: fingerprint.map(|f| f.hex()),
+                    mac,
+                })
+                .map_err(|_| None)?;
+                if sink.send(Message::text(text)).await.is_err() {
+                    return Err(None);
+                }
+                let sent = Instant::now();
+                let life = self.limits.challenge;
+                let answer = tokio::select! {
+                    answer = tokio::time::timeout(life, stream.next()) => answer,
+                    _ = cancel.notified() => return Err(None),
+                };
+                let (answered, signature) = match answer {
+                    Err(_) => {
+                        return refused(
+                            "challenge",
+                            tr!(
+                                "Le défi de la prise n’a pas eu sa réponse à temps : réessaie.",
+                                "The claim's challenge was not answered in time: try again."
+                            ),
+                            "the challenge not answered in time",
+                        )
+                    }
+                    Ok(Some(Ok(Message::Text(text)))) => {
+                        match serde_json::from_str::<ToServer>(&text) {
+                            Ok(ToServer::Proof {
+                                challenge,
+                                signature,
+                            }) => (challenge, signature),
+                            _ => {
+                                self.failed(source);
+                                return refused(
+                                    "signature",
+                                    tr!(
+                                        "Aucune signature en réponse au défi de la prise.",
+                                        "No signature in answer to the claim's challenge."
+                                    ),
+                                    "no proof in answer to the challenge",
+                                );
+                            }
+                        }
+                    }
+                    Ok(_) => return Err(None),
+                };
+                let message = c::message(
+                    address,
+                    &server,
+                    &challenge,
+                    fingerprint.map(|f| f.hex()).as_deref(),
+                );
+                if sent.elapsed() > life
+                    || !super::proof::same_challenge(&challenge, &answered)
+                    || !c::verify(&owner, &message, &signature)
+                {
+                    self.failed(source);
+                    return refused(
+                        "signature",
+                        tr!(
+                            "La signature de la prise n’est pas valable pour ce serveur.",
+                            "The claim's signature does not hold for this server."
+                        ),
+                        "a signature of another address, kind, server, challenge or certificate",
+                    );
+                }
+                "its owner's key"
+            }
+            (None, Some(code)) => {
+                if claim.owner.is_some() {
+                    return refused(
+                        "way",
+                        tr!(
+                            "Ce serveur attend la clé de son propriétaire (ESCOUADE_OWNER) : il ne se prend pas par un code.",
+                            "This server waits for its owner's key (ESCOUADE_OWNER): it is not claimed with a code."
+                        ),
+                        "a code, but ESCOUADE_OWNER is set",
+                    );
+                }
+                let Some(gate) = claim.code.as_ref() else {
+                    return refused("way", CodeRefusal::Wrong.text(), "no claim code drawn");
+                };
+                let tried = gate.lock().try_at(code, Instant::now());
+                if let Err(r) = tried {
+                    if r == CodeRefusal::Wrong {
+                        self.failed(source);
+                    }
+                    return refused(r.reason(), r.text(), r.reason());
+                }
+                "the claim code of its log"
+            }
+            (None, None) => {
+                return refused("way", CodeRefusal::Wrong.text(), "neither a key nor a code")
+            }
+        };
+        let name: String = name.chars().filter(|c| !c.is_control()).take(64).collect();
+        let name = if name.trim().is_empty() {
+            tr!("Poste", "Computer")
+        } else {
+            name
+        };
+        let _held = self.claiming.lock();
+        if !self.claimable() {
+            return refused("taken", taken(), "the server was taken meanwhile");
+        }
+        match self
+            .devices
+            .add_as(&name, None, super::Scope::Computer, None)
+        {
+            Ok((device, token)) => {
+                log::info!(
+                    "remote API: this server is claimed by « {} », by {by}: its first device",
+                    device.name
+                );
+                Ok((device, token))
+            }
+            Err(e) => {
+                log::error!("remote API: the claiming device not kept: {e:#}");
+                Err(Some(("way", e.to_string())))
+            }
+        }
+    }
+
     async fn prove(
         &self,
         sink: &mut WsSink,
@@ -1446,6 +1723,8 @@ impl RemoteApi {
         // The `Origin` of the browser's page this connection came with (BC-2): what its device's proof is bound to, and
         // the only one a browser's device pairs or proves itself from.
         let page_seen: Mutex<Option<String>> = Mutex::new(None);
+        // The `Host` it came with (EX-2): the host of the address a claim signs.
+        let host_seen: Mutex<Option<String>> = Mutex::new(None);
         // The callback's type is tungstenite's: its error, an HTTP answer, is large.
         #[allow(clippy::result_large_err)]
         let guard = |req: &Request, resp: Response| match guard(req, &hosts, way, browser) {
@@ -1455,6 +1734,11 @@ impl RemoteApi {
                 }
                 *header_token.lock() = device_header(req);
                 *page_seen.lock() = the_page_s(req, &hosts, way, browser);
+                *host_seen.lock() = req
+                    .headers()
+                    .get("host")
+                    .and_then(|h| h.to_str().ok())
+                    .map(str::to_string);
                 Ok(resp)
             }
             Err((status, why)) => {
@@ -1497,6 +1781,7 @@ impl RemoteApi {
         }
         let header_token = header_token.into_inner().unwrap_or_default();
         let page_seen = page_seen.into_inner();
+        let host_seen = host_seen.into_inner();
         // The token of the handshake, else the one the phone's proxy wrote in the request.
         let token_of = |given: String| -> String {
             if given.is_empty() {
@@ -1676,6 +1961,57 @@ impl RemoteApi {
                         Presented::Key(device),
                         session,
                     )
+                }
+                // The claim of a new server (EX-2): its first device and its token, or why not; closed either way.
+                Ok(ToServer::Claim {
+                    version: _,
+                    address,
+                    name,
+                    key,
+                    code,
+                    protocol: _,
+                    min_protocol: _,
+                }) => {
+                    let asked = ClaimAsked {
+                        address: &address,
+                        name: &name,
+                        key: key.as_deref(),
+                        code: code.as_deref(),
+                        host: host_seen.as_deref(),
+                        source: &source,
+                    };
+                    let messages = match self
+                        .claim_asked(&mut sink, &mut stream, &cancel, asked)
+                        .await
+                    {
+                        Ok((device, token)) => {
+                            let mut out = Vec::new();
+                            if let Ok(text) = serde_json::to_string(&ToClient::Paired {
+                                device,
+                                token,
+                                key: None,
+                            }) {
+                                out.push(Message::text(text));
+                            }
+                            out.push(Message::Close(Some(CloseFrame {
+                                code: CloseCode::Normal,
+                                reason: "claimed".into(),
+                            })));
+                            out
+                        }
+                        Err(Some((reason, error))) => refuse_with(
+                            codes::CLAIM,
+                            error,
+                            Some(self.services.core().host.version()),
+                            None,
+                            Some(reason),
+                            None,
+                            None,
+                        ),
+                        Err(None) => return,
+                    };
+                    send_all(&mut sink, messages).await;
+                    return;
                 }
                 // A new device's code, in place of the handshake (ESC-514): its token, or why not; closed either way.
                 Ok(ToServer::Pair {
@@ -2352,6 +2688,50 @@ impl RemoteApi {
 /// A device paired: it, the token to answer (empty for a phone, which derives it), and the core's public half of a
 /// phone's pairing (ESC-570).
 type Paired = (super::devices::Device, String, Option<String>);
+
+/// What a claim asks (EX-2): the address it signs, the device's name, the owner's key or the claim code, the `Host`
+/// of its request, its source.
+struct ClaimAsked<'a> {
+    address: &'a str,
+    name: &'a str,
+    key: Option<&'a str>,
+    code: Option<&'a str>,
+    host: Option<&'a str>,
+    source: &'a Source,
+}
+
+/// The fingerprint of the own certificate the API of each data folder serves (EX-2), None when it serves none: the
+/// pairing code and its QR carry its short form.
+type ServedFingerprints = HashMap<std::path::PathBuf, Option<escouade_cert::Fingerprint>>;
+
+fn served_fp() -> &'static Mutex<ServedFingerprints> {
+    static SERVED: std::sync::OnceLock<Mutex<ServedFingerprints>> = std::sync::OnceLock::new();
+    SERVED.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+fn set_served_fingerprint(
+    data: Option<&std::path::Path>,
+    fingerprint: Option<escouade_cert::Fingerprint>,
+) {
+    if let Some(data) = data {
+        served_fp().lock().insert(data.to_path_buf(), fingerprint);
+    }
+}
+
+/// The fingerprint of the own certificate of the data folder `data` (EX-2): the one its API serves in this process,
+/// else, from another process beside the server (`escouade-server pair`), the one its folder `tls/` holds while its
+/// key is there (a certificate given erases it).
+pub fn fingerprint_for(data: &std::path::Path) -> Option<escouade_cert::Fingerprint> {
+    use escouade_cert::own;
+    if let Some(served) = served_fp().lock().get(data) {
+        return *served;
+    }
+    let dir = data.join(own::DIR);
+    dir.join(own::KEY_FILE)
+        .is_file()
+        .then(|| own::fingerprint_of_pem_file(&dir.join(own::CERT_FILE)).ok())
+        .flatten()
+}
 
 /// The device a handshake presents: by its token, or a browser's device by its proof (BC-2), already checked.
 enum Presented {

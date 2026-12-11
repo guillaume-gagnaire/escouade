@@ -6,7 +6,7 @@ import { cleanup, render, screen, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setLang } from '../../lib/i18n';
-import { adding, type Recognition } from '../../lib/servers.svelte';
+import { adding, type Recognition, type Recognized } from '../../lib/servers.svelte';
 import { app } from '../../lib/state.svelte';
 import { fakeBackend, resetApp } from '../../test/ipc';
 import AddServer from './AddServer.svelte';
@@ -21,12 +21,84 @@ async function typeAndGo(text: string) {
   await userEvent.keyboard('{Enter}');
 }
 
+const OWNER = 'escouade-owner:ed25519:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
+let claimAnswer: (ask: any) => any;
+
 describe('« Ajouter un serveur »', () => {
   beforeEach(() => {
     setLang('fr');
     resetApp();
     adding.open = true;
-    backend = fakeBackend({ servers_recognize: (a: any) => answer(a.input) });
+    claimAnswer = () => ({ outcome: 'ok', value: 'srv-1' });
+    backend = fakeBackend({
+      servers_recognize: (a: any) => answer(a.input),
+      // Fictitious lines of the tests: never a real key.
+      servers_claim_lines: () => ({ owner: OWNER, claimKey: '0f'.repeat(32) }),
+      servers_claim: (a: any) => claimAnswer(a.ask),
+      servers_view: () => ({ servers: [], active: null, tokensInFile: false, thisDevice: 'DESKTOP-7QK2 · Windows' }),
+    });
+  });
+
+  const run = (over: Partial<Recognized>): Recognition => ({
+    outcome: 'recognized',
+    kind: 'run',
+    url: 'https://escouade.acme.fr',
+    host: 'escouade.acme.fr',
+    by: 'wellKnown',
+    protocol: 2,
+    minProtocol: 1,
+    certificate: 'public',
+    tried: [],
+    ...over,
+  });
+
+  it('a server installed with this computer’s key waits for it: « Prendre le serveur », no code', async () => {
+    answer = () => run({ claimable: true, owner: OWNER, ownerMine: true });
+    await typeAndGo('escouade.acme.fr');
+    const waits = await screen.findByTestId('claim-waits');
+    expect(waits).toHaveTextContent('Ce serveur t’attend');
+    expect(waits).toHaveTextContent('Sans code d’appairage : la clé de ce poste suffit.');
+    await userEvent.type(within(waits).getByRole('textbox', { name: 'Nom de l’espace' }), 'Travail');
+    await userEvent.click(screen.getByTestId('claim-go'));
+    expect(backend.called('servers_claim')[0].args).toMatchObject({
+      ask: { url: 'https://escouade.acme.fr', name: 'Travail' },
+    });
+    expect(backend.called('servers_claim')[0].args.ask.code).toBeUndefined();
+    expect(await screen.findByTestId('claim-done')).toHaveTextContent('Ce poste en est le premier appareil');
+  });
+
+  it('its own certificate without a claim key: the fingerprint of its log is asked, then given', async () => {
+    answer = () => run({ claimable: true, owner: OWNER, ownerMine: true, certificate: 'own' });
+    claimAnswer = () => ({
+      outcome: 'problem',
+      problem: { kind: 'refused', code: 'claim-proof', message: 'escouade.acme.fr a son propre certificat.' },
+    });
+    await typeAndGo('escouade.acme.fr');
+    await userEvent.click(await screen.findByTestId('claim-go'));
+    expect(await screen.findByTestId('claim-problem')).toHaveTextContent('escouade.acme.fr a son propre certificat.');
+    const pasted = screen.getByRole('textbox', { name: 'Empreinte du journal' });
+    await userEvent.type(pasted, 'AB3D-EF5G-HJ6K-MN7P');
+    claimAnswer = () => ({ outcome: 'ok', value: 'srv-1' });
+    await userEvent.click(screen.getByTestId('claim-go'));
+    expect(backend.called('servers_claim')[1].args.ask.pasted).toBe('AB3D-EF5G-HJ6K-MN7P');
+    expect(await screen.findByTestId('claim-done')).toBeInTheDocument();
+  });
+
+  it('a server that waits for another computer’s key: the lines to inscribe this one', async () => {
+    answer = () => run({ claimable: true, owner: 'escouade-owner:ed25519:other', ownerMine: false });
+    await typeAndGo('escouade.acme.fr');
+    const inscribe = await screen.findByTestId('claim-inscribe');
+    expect(inscribe).toHaveTextContent('Ce serveur attend la clé d’un autre poste');
+    expect(await screen.findByTestId('claim-owner-line')).toHaveTextContent(OWNER);
+    expect(screen.queryByTestId('claim-go')).toBeNull();
+  });
+
+  it('a server taken already says so, and no claim is offered', async () => {
+    answer = () => run({ claimable: false });
+    await typeAndGo('escouade.acme.fr');
+    expect(await screen.findByTestId('add-server-run-next')).toHaveTextContent('Ce serveur a déjà un propriétaire');
+    expect(screen.queryByTestId('claim-go')).toBeNull();
+    expect(screen.queryByTestId('claim-code-go')).toBeNull();
   });
   afterEach(cleanup);
 
@@ -78,7 +150,7 @@ describe('« Ajouter un serveur »', () => {
     expect(app.modal).toEqual({ kind: 'team', step: 'create', server: 'team.acme.fr' });
   });
 
-  it('an execution server, recognized: its own certificate said, the next step to come', async () => {
+  it('a new execution server without an owner: the claim code of its log, or this computer inscribed', async () => {
     answer = () => ({
       outcome: 'recognized',
       kind: 'run',
@@ -98,7 +170,24 @@ describe('« Ajouter un serveur »', () => {
     expect(kind).toHaveTextContent('Serveur d’exécution');
     expect(kind).toHaveTextContent('son propre certificat · protocole 2 · neuf, sans propriétaire');
     expect(screen.getByTestId('add-server')).toHaveTextContent('code de prise de son journal');
-    expect(screen.getByTestId('add-server-run-next')).toHaveTextContent('La suite vient avec la connexion https');
+    expect(await screen.findByTestId('claim-code')).toHaveTextContent('Le code de prise');
+    expect(screen.getByTestId('claim-code')).toHaveTextContent(
+      'L’empreinte est vérifiée sur le certificat que présente escouade.acme.fr avant que le code parte.',
+    );
+    // The two lines: the owner's key shown, the claim key masked.
+    expect(await screen.findByTestId('claim-owner-line')).toHaveTextContent('ESCOUADE_OWNER=escouade-owner:ed25519:');
+    expect(screen.getByTestId('claim-key-line')).toHaveTextContent('ESCOUADE_CLAIM_KEY=••••');
+    expect(screen.getByTestId('claim-inscribe')).not.toHaveTextContent('0f0f0f0f');
+    // The line of the log given to the core, whole.
+    await userEvent.type(
+      screen.getByRole('textbox', { name: 'Ligne du code de prise' }),
+      'Code de prise : H4NQ-7X2K-PM · AB3D-EF5G-HJ6K-MN7P',
+    );
+    await userEvent.click(screen.getByTestId('claim-code-go'));
+    expect(backend.called('servers_claim')[0].args).toMatchObject({
+      ask: { url: 'https://escouade.acme.fr', code: 'Code de prise : H4NQ-7X2K-PM · AB3D-EF5G-HJ6K-MN7P' },
+    });
+    expect(await screen.findByTestId('claim-done')).toHaveTextContent('Le serveur est à toi');
     // « Modifier » gives the field back.
     await userEvent.click(screen.getByRole('button', { name: 'Modifier' }));
     expect(screen.getByRole('textbox', { name: 'Adresse du serveur' })).not.toHaveAttribute('readonly');

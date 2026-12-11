@@ -461,7 +461,7 @@ describe('Réglages', () => {
         { id: 'd2', name: 'Pixel 8', createdAt: 1, scope: 'phone' },
       ],
       remote_device_revoke: () => true,
-      remote_pair_code: () => ({ code: 'ABCD-EFGH', expiresAt: Date.UTC(2026, 10, 27, 10, 0) }),
+      remote_pair_code: () => ({ code: 'ABCD-EFGH', expiresAt: Date.UTC(2026, 10, 27, 10, 0), fingerprint: 'AB3D-EF5G-HJ6K-MN7P' }),
     });
     render(DevicesPage);
     const rows = await screen.findAllByTestId('device-row');
@@ -485,6 +485,8 @@ describe('Réglages', () => {
     await userEvent.click(screen.getByRole('button', { name: /Créer un code/ }));
     await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Créer le code' }));
     expect(await screen.findByTestId('device-code')).toHaveTextContent('ABCD-EFGH');
+    // The short fingerprint of its certificate with it (ESC-874).
+    expect(screen.getByTestId('device-code-fingerprint')).toHaveTextContent('AB3D-EF5G-HJ6K-MN7P');
     expect(backend.called('remote_pair_code')).toHaveLength(1);
     expect(screen.getByRole('button', { name: /Appairer un téléphone/ })).toBeVisible();
   });
