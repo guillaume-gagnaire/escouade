@@ -91,7 +91,10 @@ fn the_lists_of_the_published_servers_hold() {
     let older = servers(&before);
     assert!(!older.is_empty());
     for v in older {
-        assert!(release(v) <= release(after), "{v} is after {after}: its place is the CI's list");
+        assert!(
+            release(v) <= release(after),
+            "{v} is after {after}: its place is the CI's list"
+        );
     }
 }
 
