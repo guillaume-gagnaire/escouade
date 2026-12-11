@@ -184,8 +184,14 @@
     {#if fileError}<p class="err" role="alert">{fileError}</p>{/if}
     {#if file.secrets.length}
       <ul class="kept" aria-label={t('plugins.settingsPage.fileTitle')}>
-        {#each file.secrets as s (s.plugin + s.key)}
-          <li><Icon name="lock" size={12} /><span>{t('plugins.settingsPage.fileSecret', { key: s.key, plugin: s.pluginName })}</span></li>
+        {#each file.secrets as s, i (i)}
+          <li>
+            <Icon name="lock" size={12} /><span>
+              {s.profile
+                ? t('plugins.settingsPage.fileProfileSecret', { key: s.key, profile: s.profile, plugin: s.pluginName })
+                : t('plugins.settingsPage.fileSecret', { key: s.key, plugin: s.pluginName })}
+            </span>
+          </li>
         {/each}
       </ul>
     {:else}

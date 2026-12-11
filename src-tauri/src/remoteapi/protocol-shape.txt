@@ -8,6 +8,7 @@ additive bêta 17 : foundAgain, facultatif, sur une copie reprise (restored) : u
 additive ESC-853 : rien de changé sur le fil ; l'empreinte ne suit plus que les types sérialisés (des homonymes du cœur la menaient à Core et AgentRt)
 additive ESC-855 : beforeProtocols, facultatif, sur le problème de version d'un serveur (un serveur d'avant les protocoles, à mettre à jour)
 additive ESC-872 : rotateCertificate et certificateRotated (EX-0, le certificat propre du serveur renouvelé)
+additive ESC-880 : plugin_profile_secret_move (la 2.2.28, ESC-879), et profile, facultatif, sur un secret du fichier (celui d'un profil)
 command account_add_machine computer served e79224ec433547ee
 command account_create computer served b7dd6b68b1d1d571
 command account_key computer served beadf2a621e906e8
@@ -332,6 +333,7 @@ command plugin_need_engine computer served 517737b579ef64da
 command plugin_profile_delete computer served 182426326cf4104d
 command plugin_profile_save computer served 964f7a7fdc7c1d88
 command plugin_profile_secret computer served a9222c1e066bab6d
+command plugin_profile_secret_move computer served ea68bdfa36e8d5f1
 command plugin_profile_secrets computer served dc97468a29767218
 command plugin_project_set computer served adc36c2eccfe16a8
 command plugin_project_write computer served 79aa56132f6b89ef
@@ -435,7 +437,7 @@ command scheduled_preview computer served 4c6954a4042d9e00
 command scheduled_update computer served 7ac47cda18f1e748
 command search_conversations phone served d0dbcc2d7ab9d7b2
 command search_spec_docs computer served 766416533d53d66d
-command secrets_file computer served 3b1c7f3dae4664ae
+command secrets_file computer served fdc831d9e73b0617
 command secrets_file_remove computer served db1606296176975a
 command send_bundle computer served 6874589c54b6fc32
 command send_export computer served c2b13edf9e29db8c

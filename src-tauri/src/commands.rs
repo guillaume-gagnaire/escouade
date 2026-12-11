@@ -1349,6 +1349,18 @@ pub fn plugin_profile_secret(
     core.plugin_profile_secret(&id, &kind, &profile, &key, &value, in_file.unwrap_or(false))
 }
 
+/// « Déplacer vers le trousseau » of a profile's secret kept in the file (ESC-879).
+#[tauri::command(async)]
+pub fn plugin_profile_secret_move(
+    core: CoreState,
+    id: String,
+    kind: String,
+    profile: String,
+    key: String,
+) -> Result<(), String> {
+    core.plugin_profile_secret_move(&id, &kind, &profile, &key)
+}
+
 /// « Supprimer le profil » (ESC-530): its secrets erased, the projects that took it with none. The plugin's view, and
 /// those projects.
 #[tauri::command(async)]

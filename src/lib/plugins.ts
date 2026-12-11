@@ -323,7 +323,8 @@ export interface SecretsFile {
   chosen: boolean;
   path: string;
   keychain: boolean;
-  secrets: { plugin: string; pluginName: string; key: string }[];
+  /** `profile`: the name of the profile it is a secret of (ESC-879), its field's key in `key`. */
+  secrets: { plugin: string; pluginName: string; key: string; profile?: string }[];
 }
 
 /** What a rejected `setSecret` says: a `SecretRefused`, or a plain text. */

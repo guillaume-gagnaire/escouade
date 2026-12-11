@@ -254,7 +254,12 @@ describe('Réglages › Plugins', () => {
         chosen,
         path: '/home/ada/.escouade/plugin-secrets.json',
         keychain: false,
-        secrets: chosen ? [{ plugin: 'dev.escouade.deepgram', pluginName: 'Deepgram', key: 'key' }] : [],
+        secrets: chosen
+          ? [
+              { plugin: 'dev.escouade.deepgram', pluginName: 'Deepgram', key: 'key' },
+              { plugin: 'dev.exemple.tunnel', pluginName: 'Tunnel', key: 'password', profile: 'Client A' },
+            ]
+          : [],
       }),
       secrets_file_remove: () => {
         chosen = false;
@@ -266,6 +271,8 @@ describe('Réglages › Plugins', () => {
     expect(kept).toHaveTextContent('Ce poste n’a pas de trousseau système');
     expect(kept).toHaveTextContent('/home/ada/.escouade/plugin-secrets.json');
     expect(kept).toHaveTextContent('key, de Deepgram');
+    // A profile's secret (ESC-879): by its field and its profile's name.
+    expect(kept).toHaveTextContent('password, du profil « Client A » de Tunnel');
     // Taken back after a confirmation that says its secrets go.
     await userEvent.click(within(kept).getByRole('button', { name: 'Retirer le fichier' }));
     const confirm = within(kept).getByRole('group', { name: 'Retirer le fichier' });

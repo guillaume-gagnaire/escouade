@@ -78,7 +78,11 @@ pub struct FileSecret {
     pub plugin: String,
     /// The plugin's name, or its id when it is no longer installed.
     pub plugin_name: String,
+    /// The key of the secret; of a profile's (ESC-879), the key of its field.
     pub key: String,
+    /// The name of the profile it is a secret of (its id when it has no name), if it is one's.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub profile: Option<String>,
 }
 
 /// The file of the plugins' secrets on this machine: chosen or not, where, what it holds, and whether a keychain is
@@ -315,15 +319,38 @@ impl Core {
                 let rest = name.strip_prefix("plugin:")?;
                 // A plugin's id has no `:` (§3.1); its key may.
                 let (plugin, key) = rest.split_once(':')?;
-                let plugin_name = self
-                    .plugins
-                    .get(plugin, lang)
-                    .map(|v| v.name)
-                    .unwrap_or_else(|| plugin.to_string());
+                let view = self.plugins.get(plugin, lang);
+                // A profile's secret (`profile:<kind>:<profile>:<key>`, ESC-879): said by its field and its profile's name.
+                let (key, profile) = match key
+                    .strip_prefix("profile:")
+                    .and_then(|r| r.split_once(':'))
+                    .and_then(|(kind, r)| r.split_once(':').map(|(p, k)| (kind, p, k)))
+                {
+                    Some((kind, pid, field)) => {
+                        let name = view
+                            .as_ref()
+                            .and_then(|v| v.manifest.as_ref())
+                            .and_then(|m| crate::plugins::profiles::kind(m, kind))
+                            .zip(self.plugins.choices(plugin))
+                            .and_then(|(k, c)| {
+                                let p = c.profiles.get(kind)?.iter().find(|p| p.id == pid)?.clone();
+                                p.values
+                                    .get(&k.name_field)
+                                    .and_then(serde_json::Value::as_str)
+                                    .map(|n| n.trim().to_string())
+                                    .filter(|n| !n.is_empty())
+                            })
+                            .unwrap_or_else(|| pid.to_string());
+                        (field.to_string(), Some(name))
+                    }
+                    None => (key.to_string(), None),
+                };
+                let plugin_name = view.map(|v| v.name).unwrap_or_else(|| plugin.to_string());
                 Some(FileSecret {
                     plugin: plugin.to_string(),
                     plugin_name,
-                    key: key.to_string(),
+                    key,
+                    profile,
                 })
             })
             .collect();
