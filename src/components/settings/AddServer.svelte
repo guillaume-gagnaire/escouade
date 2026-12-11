@@ -246,16 +246,13 @@
   .addr .field {
     flex: 1;
     min-width: 0;
-    height: 38px;
+    /* the field on the buttons' scale, beside them */
+    height: var(--control-h);
     padding: 0 12px;
     font-size: 14px;
   }
   .addr .field.bad {
     box-shadow: inset 0 0 0 1px var(--del-line, color-mix(in oklch, var(--del) 45%, transparent));
-  }
-  .addr .btn {
-    height: 38px;
-    padding: 0 14px;
   }
   .forms {
     margin: 6px 0 0;
