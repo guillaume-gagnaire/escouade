@@ -21,6 +21,7 @@ import { en } from '../../src/lib/i18n/en';
 import { fr } from '../../src/lib/i18n/fr';
 import { addProject, bandSeen, expect, test } from '../e2e/fixture';
 import { letIn } from '../e2e/team-admit';
+import { hasTestTeam } from '../e2e/team-server-bin';
 
 const ROOT = path.resolve(import.meta.dirname, '..', '..');
 const OUT = process.env.ESCOUADE_SHOTS_OUT ?? path.join(ROOT, 'website', 'public', 'images');
@@ -87,7 +88,7 @@ const freePort = () =>
 
 test.beforeAll(async () => {
   test.setTimeout(600_000);
-  if (!fs.existsSync(SERVER)) {
+  if (!hasTestTeam(SERVER)) {
     execFileSync('cargo', ['build', '-p', 'escouade-team-server', '--features', 'test-support'], {
       cwd: path.join(ROOT, 'src-tauri'),
       stdio: 'inherit',

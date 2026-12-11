@@ -182,6 +182,18 @@ fn the_published_builds_leave_the_test_feature_off() {
         !archive.contains("--features") && !archive.contains("--all-features"),
         "the archive's build: {archive}"
     );
+    // The end-to-end tests' server is built after the app: `tauri build` builds the workspace's default members, this
+    // server among them, without the feature, over the one built before (its `test-team` then unknown).
+    let e2e = ci
+        .find("cargo build -p escouade-team-server --features test-support")
+        .expect("the CI builds the end-to-end tests' server with the feature");
+    let app = ci
+        .find("run: npx tauri build --debug --no-bundle")
+        .expect("the CI builds the app for the end-to-end tests");
+    assert!(
+        app < e2e,
+        "the end-to-end tests' server is built after the app"
+    );
 }
 
 #[test]

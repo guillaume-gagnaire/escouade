@@ -18,6 +18,7 @@ import { fileURLToPath } from 'node:url';
 import type { Page } from '@playwright/test';
 import { addProject, expect, test } from './fixture';
 import { letIn } from './team-admit';
+import { hasTestTeam } from './team-server-bin';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const SERVER = path.join(ROOT, 'src-tauri', 'target', 'debug', `escouade-team-server${process.platform === 'win32' ? '.exe' : ''}`);
@@ -50,7 +51,7 @@ async function freePort(): Promise<number> {
 
 test.beforeAll(async () => {
   test.setTimeout(600_000);
-  if (!fs.existsSync(SERVER)) {
+  if (!hasTestTeam(SERVER)) {
     execFileSync('cargo', ['build', '-p', 'escouade-team-server', '--features', 'test-support'], {
       cwd: path.join(ROOT, 'src-tauri'),
       stdio: 'inherit',

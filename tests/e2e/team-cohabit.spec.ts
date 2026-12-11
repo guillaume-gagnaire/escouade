@@ -23,6 +23,7 @@ import { addProject, expect, test } from './fixture';
 import { serverProgram, startServer, type Server } from './server';
 import { letIn } from './team-admit';
 import { openTeam } from './team-window';
+import { hasTestTeam } from './team-server-bin';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const DEBUG = path.join(ROOT, 'src-tauri', 'target', 'debug');
@@ -87,7 +88,7 @@ async function stopTeamServer() {
 
 test.beforeAll(async () => {
   test.setTimeout(900_000);
-  if (!fs.existsSync(TEAM_SERVER)) {
+  if (!hasTestTeam(TEAM_SERVER)) {
     execFileSync('cargo', ['build', '-p', 'escouade-team-server', '--features', 'test-support'], {
       cwd: path.join(ROOT, 'src-tauri'),
       stdio: 'inherit',

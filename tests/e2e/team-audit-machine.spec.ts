@@ -22,6 +22,7 @@ import { addProject, expect, test } from './fixture';
 import { startBareServer, serverProgram, type BareServer } from './server';
 import { letIn } from './team-admit';
 import { openTeam } from './team-window';
+import { hasTestTeam } from './team-server-bin';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const DEBUG = path.join(ROOT, 'src-tauri', 'target', 'debug');
@@ -94,7 +95,8 @@ test.beforeAll(async () => {
     [TEAM_SERVER, ['build', '-p', 'escouade-team-server', '--features', 'test-support']],
     [AUDIT, ['build', '-p', 'escouade-audit']],
   ] as const) {
-    if (!fs.existsSync(bin)) execFileSync('cargo', [...args], { cwd: path.join(ROOT, 'src-tauri'), stdio: 'inherit' });
+    if (bin === TEAM_SERVER ? !hasTestTeam(bin) : !fs.existsSync(bin))
+      execFileSync('cargo', [...args], { cwd: path.join(ROOT, 'src-tauri'), stdio: 'inherit' });
   }
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'team-audit-machine-'));
   const out = execFileSync(TEAM_SERVER, ['test-team', '--data', dir], { encoding: 'utf8' });
