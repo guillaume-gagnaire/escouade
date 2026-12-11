@@ -851,6 +851,7 @@ pub fn run() {
                 commands::plugin_profile_save,
                 commands::plugin_profile_secret,
                 commands::plugin_profile_delete,
+                commands::plugin_profile_secret_move,
                 commands::plugin_project_set,
                 commands::plugin_project_write,
                 commands::plugin_secret_move,

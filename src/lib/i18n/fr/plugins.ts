@@ -631,6 +631,7 @@ export default {
       'Tu as choisi de garder des secrets des plugins dans {path}, en clair, lisible de ton seul compte. Un trousseau est là maintenant : déplace-les depuis la page de chaque plugin.',
     fileEmpty: 'Aucun secret dedans pour l’instant.',
     fileSecret: '{key}, de {plugin}',
+    fileProfileSecret: '{key}, du profil « {profile} » de {plugin}',
     fileRemove: 'Retirer le fichier',
     fileRemoveConfirm: 'Retirer le fichier ? Ses secrets sont effacés : il faudra les saisir à nouveau.',
     fileRemoveYes: 'Retirer et effacer',

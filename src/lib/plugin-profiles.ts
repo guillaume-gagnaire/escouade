@@ -53,6 +53,9 @@ export const profilesApi = {
   /** « Garder » (empty: « Oublier ») of a secret field of a profile. Rejects with a `SecretRefused`. */
   setSecret: (id: string, kind: string, profile: string, key: string, value: string, inFile = false) =>
     invoke<void>('plugin_profile_secret', { id, kind, profile, key, value, inFile }),
+  /** « Déplacer vers le trousseau » of a secret of a profile kept in the file (ESC-879). */
+  moveSecret: (id: string, kind: string, profile: string, key: string) =>
+    invoke<void>('plugin_profile_secret_move', { id, kind, profile, key }),
   /** « Supprimer le profil »: the plugin's view, and the projects that took it. */
   remove: (id: string, kind: string, profile: string) =>
     invoke<[PluginView, { projects: string[] }]>('plugin_profile_delete', { id, kind, profile }),

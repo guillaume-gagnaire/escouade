@@ -572,3 +572,151 @@ async fn a_setting_of_each_project_is_written_into_escouade_yml_key_by_key_and_c
         .plugin_project_set(ID, &s.atlas, "autoStart", Some(json!(true)))
         .is_err());
 }
+
+/// Issue #37, ESC-879: where the system has no keychain, a profile's secret has the file the user chooses at its field,
+/// as a simple secret does (ESC-499): refused first and never taken by itself, then kept there by the choice, read by the
+/// plugin for its profile, listed in Réglages › Plugins by its profile's name, moved to a keychain that comes, and erased
+/// with its profile; a configuration on several lines longer than a piece of the keychain (ESC-614) too.
+#[tokio::test(flavor = "multi_thread")]
+async fn without_a_keychain_a_profile_s_secrets_go_to_the_file_the_user_chooses() {
+    use crate::integrations::secrets::memory_of;
+    use crate::plugin_secrets::{FileSecret, SecretRefused};
+    use std::sync::atomic::Ordering;
+    const FILE_PASSWORD: &str = "file-password-not-real-0003";
+    let s = setup("profiles-in-file").await;
+    let h = &s.h;
+    let keychain = memory_of(&h.core.data);
+    keychain.absent.store(true, Ordering::SeqCst);
+    let c = h
+        .core
+        .plugin_profile_save(
+            ID,
+            "vpn",
+            None,
+            &map(json!({ "name": "Client C", "server": "vpn.c.example" })),
+        )
+        .unwrap();
+    // A long configuration on several lines: more than one piece of the keychain, under the cap.
+    let ovpn: String = (0..400)
+        .map(|i| format!("remote vpn-{i:03}.c.example 1194 udp\n"))
+        .collect();
+    assert!(ovpn.len() > escouade_plugins::secrets::PIECE * 3);
+
+    // « Enregistrer »: refused, said why, the file offered, nothing written.
+    for (key, value) in [("password", FILE_PASSWORD), ("ovpn", ovpn.as_str())] {
+        let refused = h
+            .core
+            .plugin_profile_secret(ID, "vpn", &c, key, value, false)
+            .unwrap_err();
+        assert_eq!(
+            refused,
+            SecretRefused {
+                message: "Pas de trousseau système sur ce poste : le secret n’a pas été gardé."
+                    .into(),
+                keychain_refused: true,
+            }
+        );
+    }
+    assert!(!h.core.data.plugin_secrets_file().exists());
+    let secret = ask(h, "secrets/get", json!({ "key": "password", "profile": c })).await;
+    assert_eq!(secret, json!({ "result": null }));
+
+    // « Garder dans un fichier lisible de toi seul », secret by secret.
+    for (key, value) in [("password", FILE_PASSWORD), ("ovpn", ovpn.as_str())] {
+        h.core
+            .plugin_profile_secret(ID, "vpn", &c, key, value, true)
+            .unwrap();
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = std::fs::metadata(h.core.data.plugin_secrets_file())
+            .unwrap()
+            .permissions()
+            .mode();
+        assert_eq!(mode & 0o777, 0o600);
+    }
+    let states = h.core.plugin_profile_secrets(ID).unwrap();
+    let mine = states.iter().find(|p| p.profile == c).unwrap();
+    let password = mine.secrets.iter().find(|x| x.key == "password").unwrap();
+    assert!(password.kept && password.in_file);
+    let config = mine.secrets.iter().find(|x| x.key == "ovpn").unwrap();
+    assert!(config.kept && config.in_file);
+    assert_eq!(
+        config.size.map(|z| (z.lines, z.bytes)),
+        Some((400, ovpn.len()))
+    );
+    // The plugin reads them for this profile, whole.
+    for (key, value) in [("password", FILE_PASSWORD), ("ovpn", ovpn.as_str())] {
+        let got = ask(h, "secrets/get", json!({ "key": key, "profile": c })).await;
+        assert_eq!(got, json!({ "result": value }), "{key}");
+    }
+    assert!(!journal(h).contains(FILE_PASSWORD));
+    // Réglages › Plugins lists them by their profile's name, never their values.
+    let file = h.core.secrets_file();
+    assert!(file.chosen && !file.keychain);
+    let mut listed = file.secrets;
+    listed.sort_by(|x, y| x.key.cmp(&y.key));
+    assert_eq!(
+        listed,
+        [
+            FileSecret {
+                plugin: ID.into(),
+                plugin_name: "Tunnel".into(),
+                key: "ovpn".into(),
+                profile: Some("Client C".into()),
+            },
+            FileSecret {
+                plugin: ID.into(),
+                plugin_name: "Tunnel".into(),
+                key: "password".into(),
+                profile: Some("Client C".into()),
+            },
+        ]
+    );
+
+    // « Oublier »: out of the file.
+    h.core
+        .plugin_profile_secret(ID, "vpn", &c, "password", "", false)
+        .unwrap();
+    let name = profiles::secret_name(ID, "vpn", &c, "password");
+    assert!(!h.core.kept.in_file(&name));
+    assert_eq!(h.core.secrets.get(&name).unwrap(), None);
+    h.core
+        .plugin_profile_secret(ID, "vpn", &c, "password", FILE_PASSWORD, true)
+        .unwrap();
+
+    // A keychain that comes: nothing moves by itself; « Déplacer vers le trousseau » moves it, whole.
+    keychain.absent.store(false, Ordering::SeqCst);
+    let ovpn_name = profiles::secret_name(ID, "vpn", &c, "ovpn");
+    assert!(h.core.kept.in_file(&ovpn_name));
+    h.core
+        .plugin_profile_secret_move(ID, "vpn", &c, "ovpn")
+        .unwrap();
+    assert!(!h.core.kept.in_file(&ovpn_name));
+    assert_eq!(
+        h.core.secrets.get(&ovpn_name).unwrap().as_deref(),
+        Some(ovpn.as_str())
+    );
+    let got = ask(h, "secrets/get", json!({ "key": "ovpn", "profile": c })).await;
+    assert_eq!(got, json!({ "result": ovpn }));
+    // Only a secret field of an existing profile of its kind moves.
+    assert!(h
+        .core
+        .plugin_profile_secret_move(ID, "vpn", &c, "server")
+        .is_err());
+    assert!(h
+        .core
+        .plugin_profile_secret_move(ID, "vpn", "0123456789abcdef", "password")
+        .is_err());
+
+    // The profile deleted: its secrets go, from the file and from the keychain.
+    h.core.plugin_profile_delete(ID, "vpn", &c).unwrap();
+    assert!(!h.core.kept.in_file(&name));
+    assert!(h.core.secrets_file().secrets.is_empty());
+    assert_eq!(h.core.secrets.get(&name).unwrap(), None);
+    assert_eq!(keychain.entry(&ovpn_name), None);
+    // The other profiles keep theirs.
+    let a = profiles::secret_name(ID, "vpn", &s.a, "password");
+    assert_eq!(h.core.secrets.get(&a).unwrap().as_deref(), Some(PASSWORD_A));
+}

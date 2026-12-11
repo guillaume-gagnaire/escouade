@@ -628,6 +628,7 @@ export default defineZone('plugins', {
       'You chose to keep plugins’ secrets in {path}, in clear, readable by your account alone. There is a keychain now: move them from each plugin’s page.',
     fileEmpty: 'No secret in it for now.',
     fileSecret: '{key}, of {plugin}',
+    fileProfileSecret: '{key}, of the profile “{profile}” of {plugin}',
     fileRemove: 'Remove the file',
     fileRemoveConfirm: 'Remove the file? Its secrets are erased: they will have to be entered again.',
     fileRemoveYes: 'Remove and erase',

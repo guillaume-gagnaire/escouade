@@ -1,9 +1,18 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
   import { locale, t } from '../../lib/i18n';
   import { fList } from '../../lib/format';
   import { acceptOf, keptLabel, readImport, tooBig, visibleLines } from '../../lib/plugin-fields';
   import { nameOf, profilesApi, titleOf, usedBy, type Profile, type ProfileField, type ProfileKind } from '../../lib/plugin-profiles';
-  import { refusedOf, textOf, type PluginView, type SecretState } from '../../lib/plugins';
+  import {
+    pluginsApi,
+    refusedOf,
+    textOf,
+    type PluginView,
+    type SecretRefused,
+    type SecretState,
+    type SecretsFile,
+  } from '../../lib/plugins';
   import { plugins } from '../../lib/plugins-view.svelte';
   import { app } from '../../lib/state.svelte';
   import Icon from '../Icon.svelte';
@@ -15,6 +24,10 @@
   // typed, it is kept with « Enregistrer », under a name of this profile's own in the keychain. A new profile is given its
   // id by Escouade at its first « Enregistrer ». « Supprimer le profil » names the projects that took it: its secrets are
   // erased, those projects have none from then on.
+  //
+  // Issue #37 (ESC-879): where the keychain refused a secret for want of one, its field says why and offers the file readable
+  // by the user alone, as a secret of the plugin does (ESC-499): never taken by itself, chosen secret by secret; the window
+  // stays open until each is settled. A secret in the file, once a keychain is there, offers to move to it.
   let {
     plugin,
     kind,
@@ -33,11 +46,35 @@
   let kept = $state<Record<string, SecretState>>(Object.fromEntries(secrets.map((s) => [s.key, s])));
   let typed = $state<Record<string, string>>({});
   let replacing = $state<Record<string, boolean>>({});
-  let refused = $state<Record<string, string>>({});
+  /** Why the last gesture on a field did nothing, by its key; `keychainRefused`: the file is offered. */
+  let refused = $state<Record<string, SecretRefused>>({});
+  let file = $state<SecretsFile | null>(null);
   let error = $state<string | null>(null);
   let asking = $state(false);
   let busy = $state(false);
   const pickers: Record<string, HTMLInputElement> = {};
+
+  onMount(() => void readFile());
+
+  async function readFile() {
+    try {
+      file = await pluginsApi.secretsFile();
+    } catch {
+      file = null;
+    }
+  }
+
+  /** What is kept of this profile's secrets, read again (where, and the lines and size of one on several lines). */
+  async function readKept() {
+    if (!id) return;
+    try {
+      const all = await profilesApi.secrets(plugin.id);
+      const mine = all.find((p) => p.kind === kind.id && p.profile === id);
+      if (mine) kept = Object.fromEntries(mine.secrets.map((s) => [s.key, s]));
+    } catch {
+      // What the window already says stays.
+    }
+  }
 
   function initial(): Record<string, unknown> {
     const out: Record<string, unknown> = {};
@@ -85,7 +122,7 @@
     refused = {};
     for (const [key, v] of Object.entries(typed)) {
       const big = v ? tooBig(v) : null;
-      if (big) refused[key] = big;
+      if (big) refused[key] = { message: big, keychainRefused: false };
     }
     if (Object.keys(refused).length) return;
     busy = true;
@@ -101,10 +138,14 @@
           replacing[key] = false;
           kept[key] = { key, kept: true, inFile: false };
         } catch (e) {
-          refused[key] = refusedOf(e).message;
+          refused[key] = refusedOf(e);
         }
       }
-      if (!Object.keys(refused).length) {
+      if (Object.keys(refused).length) {
+        // What was kept stays kept; each secret refused waits for the user's choice beside its field.
+        await readKept();
+        if (Object.values(refused).some((r) => r.keychainRefused)) await readFile();
+      } else {
         app.toast(t('plugins.profiles.saved', { name: name || pid }));
         onclose();
       }
@@ -117,12 +158,41 @@
 
   async function forget(key: string) {
     if (!id) return;
+    delete refused[key];
     try {
       await profilesApi.setSecret(plugin.id, kind.id, id, key, '');
       kept[key] = { key, kept: false, inFile: false };
     } catch (e) {
-      refused[key] = refusedOf(e).message;
+      refused[key] = refusedOf(e);
     }
+  }
+
+  /** « Garder dans un fichier lisible de toi seul »: the user's choice for this secret, the keychain having refused it. */
+  async function keepInFile(key: string) {
+    const v = typed[key];
+    if (!id || !v) return;
+    delete refused[key];
+    try {
+      await profilesApi.setSecret(plugin.id, kind.id, id, key, v, true);
+      typed[key] = '';
+      replacing[key] = false;
+      kept[key] = { key, kept: true, inFile: true };
+    } catch (e) {
+      refused[key] = refusedOf(e);
+    }
+    await Promise.all([readKept(), readFile()]);
+  }
+
+  /** « Déplacer vers le trousseau » of a secret kept in the file, now that there is a keychain. */
+  async function move(key: string) {
+    if (!id) return;
+    delete refused[key];
+    try {
+      await profilesApi.moveSecret(plugin.id, kind.id, id, key);
+    } catch (e) {
+      refused[key] = { message: String(e), keychainRefused: false };
+    }
+    await Promise.all([readKept(), readFile()]);
   }
 
   async function remove() {
@@ -146,7 +216,7 @@
     if (!chosen) return;
     const read = await readImport(chosen, imports(f) ?? []);
     delete refused[f.key];
-    if ('error' in read) refused[f.key] = read.error;
+    if ('error' in read) refused[f.key] = { message: read.error, keychainRefused: false };
     else if (f.secret) {
       typed[f.key] = read.text;
       replacing[f.key] = true;
@@ -169,6 +239,27 @@
     <button class="btn sm" type="button" onclick={() => pickers[f.key]?.click()}
       ><Icon name="import" size={13} />{replace ? t('plugins.profiles.replaceFile') : t('plugins.settings.import')}</button
     >
+  {/if}
+{/snippet}
+
+{#snippet whyOf(key: string, shown: boolean)}
+  {@const why = refused[key]}
+  {#if why}
+    <div class="why wide">
+      <p class="err" role="alert">{why.message}</p>
+      {#if why.keychainRefused && typed[key] && id}
+        <div class="offer">
+          <button class="btn sm" type="button" disabled={busy} onclick={() => keepInFile(key)}>{t('plugins.settings.keepInFile')}</button>
+          <span>{t('plugins.settings.keepInFileNote', { path: file?.path ?? '' })}</span>
+        </div>
+      {/if}
+    </div>
+  {/if}
+  {#if shown && kept[key]?.inFile && file?.keychain}
+    <div class="offer wide">
+      <button class="btn sm" type="button" onclick={() => move(key)}>{t('plugins.settings.moveToKeychain')}</button>
+      <span>{t('plugins.settings.moveNote')}</span>
+    </div>
   {/if}
 {/snippet}
 
@@ -207,7 +298,7 @@
           {:else}
             <input class="field" aria-label={label} type={f.type === 'number' ? 'number' : 'text'} bind:value={values[f.key]} />
           {/if}
-          {#if refused[f.key]}<p class="err wide" role="alert">{refused[f.key]}</p>{/if}
+          {#if refused[f.key]}<p class="err wide" role="alert">{refused[f.key].message}</p>{/if}
         </div>
       {/each}
     </section>
@@ -231,7 +322,8 @@
                       ? t('plugins.profiles.secretInFile')
                       : t('plugins.profiles.secretKept')}</span
                 >
-              {:else if !f.multiline}<span>{typed[f.key] ? t('plugins.profiles.secretTyped') : t('plugins.profiles.secretUnset')}</span
+              {:else if !f.multiline}<span
+                  >{typed[f.key] && !refused[f.key] ? t('plugins.profiles.secretTyped') : t('plugins.profiles.secretUnset')}</span
                 >{/if}
             </div>
             {#if shown}
@@ -256,7 +348,7 @@
                 bind:value={typed[f.key]}
               />
             {/if}
-            {#if refused[f.key]}<p class="err wide" role="alert">{refused[f.key]}</p>{/if}
+            {@render whyOf(f.key, !!shown)}
           </div>
         {/each}
       </section>
@@ -386,6 +478,22 @@
   }
   .err.wide {
     flex: 1 0 100%;
+  }
+  .why {
+    display: grid;
+    gap: 6px;
+  }
+  .offer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 10px;
+  }
+  .offer span {
+    flex: 1 1 260px;
+    color: var(--muted);
+    font-size: 11.5px;
+    line-height: 1.45;
   }
   .del {
     margin-right: auto;

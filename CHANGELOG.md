@@ -4,6 +4,10 @@ Les changements visibles d'Escouade, version par version. Les notes de la mise �
 
 Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. Ce qu'il voit ou peut faire de nouveau, et pourquoi c'est utile ; le détail (cas limites, réglages, noms de fichiers, outils, numéros de ticket) va dans la documentation, pas ici. Chaque entrée a sa traduction anglaise dans CHANGELOG.en.md, sous la même version et le même titre (`## [Unreleased]` pour `## [Non publié]`) : un test de la CI refuse une version sans elle.
 
+## [2.2.28]
+
+- Plugins : sans trousseau système (WSL notamment), les secrets d’un profil (mot de passe, configuration .ovpn) peuvent eux aussi être gardés dans un fichier lisible de toi seul, au choix sous chaque champ, comme les autres secrets d’un plugin. Merci pour le signalement (#37).
+
 ## [2.2.27] — 2026-12-10
 
 - Plugins : sur un poste lent ou juste après une mise à jour, le premier appel à un plugin (ouvrir sa vue, lire ses modèles) n’échoue plus faute de réponse à temps pendant qu’il démarre.

@@ -158,11 +158,23 @@ impl<R: tauri::Runtime> Core<R> {
         value: &str,
         in_file: bool,
     ) -> Result<(), SecretRefused> {
-        let k = self.plugin_kind(id, kind).map_err(refused)?;
+        let name = self
+            .profile_secret_name(id, kind, profile, key)
+            .map_err(refused)?;
+        self.plugin_secret_set_named(id, key, &name, value, in_file)
+    }
+
+    /// The name in the keychain of the secret field `key` of an existing profile of the kind `kind`; else why not.
+    fn profile_secret_name(
+        &self,
+        id: &str,
+        kind: &str,
+        profile: &str,
+        key: &str,
+    ) -> Result<String, String> {
+        let k = self.plugin_kind(id, kind)?;
         if !k.has_secret(key) {
-            return Err(refused(format!(
-                "{key}: not a secret of the profiles {kind}"
-            )));
+            return Err(format!("{key}: not a secret of the profiles {kind}"));
         }
         let exists = self.plugins.choices(id).is_some_and(|c| {
             c.profiles
@@ -170,13 +182,27 @@ impl<R: tauri::Runtime> Core<R> {
                 .is_some_and(|l| l.iter().any(|p| p.id == profile))
         });
         if !exists || !profiles::is_id(profile) {
-            return Err(refused(tr!(
+            return Err(tr!(
                 "Ce profil n'existe plus.",
                 "This profile no longer exists."
-            )));
+            ));
         }
-        let name = profiles::secret_name(id, kind, profile, key);
-        self.plugin_secret_set_named(id, key, &name, value, in_file)
+        Ok(profiles::secret_name(id, kind, profile, key))
+    }
+
+    /// « Déplacer vers le trousseau » of a profile's secret kept in the file (ESC-879): into the keychain, read back to
+    /// check, then out of the file.
+    pub fn plugin_profile_secret_move(
+        &self,
+        id: &str,
+        kind: &str,
+        profile: &str,
+        key: &str,
+    ) -> Result<(), String> {
+        let name = self.profile_secret_name(id, kind, profile, key)?;
+        self.kept
+            .move_to_keychain(&name)
+            .map_err(|e| crate::plugin_secrets::refusal(&e, ""))
     }
 
     /// « Supprimer le profil »: its secrets erased, the projects that took it with none (null), a default that named it
