@@ -109,7 +109,7 @@ fn is_link(p: &Path) -> bool {
 }
 
 /// The files of `.escouade/<moved>` under `dir`, relative to `.escouade/`, links left out (each said in `left`).
-fn folder_files(dir: &Path, left: &mut Vec<Left>) -> Vec<String> {
+pub(crate) fn folder_files(dir: &Path, left: &mut Vec<Left>) -> Vec<String> {
     fn go(base: &Path, at: &Path, out: &mut Vec<String>, left: &mut Vec<Left>, depth: usize) {
         if depth > MAX_DEPTH || out.len() >= MAX_FILES {
             return;

@@ -421,6 +421,68 @@ describe('« Partager » in the title bar (TU-4)', () => {
     expect(app.modal).toEqual({ kind: 'team', step: 'invite', teamId: ACME });
   });
 
+  it('« Ramener en local » (MT-0): the confirmation says what is written and what is lost, then the project is local', async () => {
+    const lost = ['l’historique des opérations du journal', 'les prises en cours', 'le fil de l’Overseer d’équipe'];
+    const b = fakeBackend({
+      team_share_follow_ups: () => FOLLOW,
+      team_share_preview: () => sharePreview({ shared: true }),
+      team_home_preview: () => ({
+        project: 'p1',
+        name: 'facturation',
+        team: ACME,
+        teamName: 'Acme',
+        folder: '.escouade/tickets',
+        tickets: [
+          { id: 'k7m2pq9x', key: 'FAC-1', title: 'Le bail', column: 'todo', same: false },
+          { id: 'r4tz8wn3', key: 'FAC-2', title: 'La reprise', column: 'review', same: false },
+        ],
+        locals: 1,
+        docs: ['spec/produit/regles.md'],
+        docsSame: 0,
+        docsLeft: [],
+        memories: [{ name: 'licornes', same: false }],
+        teamKey: true,
+        lost,
+        nothing: false,
+      }),
+      team_home: () => ({
+        project: FACT,
+        folder: '.escouade/tickets',
+        tickets: 2,
+        ticketsSame: 0,
+        docs: ['spec/produit/regles.md'],
+        docsSame: 0,
+        docsLeft: [],
+        memories: 1,
+        memoriesSame: 0,
+        teamKey: true,
+      }),
+    });
+    setUp(SHARED);
+    render(ShareButton, { project: SHARED });
+    await open();
+    await userEvent.click(await screen.findByTestId('share-home'));
+    const bubble = await screen.findByRole('dialog', { name: 'Ramener facturation en local' });
+    const written = await within(bubble).findByTestId('share-home-written');
+    expect(written).toHaveTextContent('2 tickets dans .escouade/tickets/, ids gardés');
+    expect(written).toHaveTextContent('1 page de spec, décision ou document sous .escouade/');
+    expect(written).toHaveTextContent('1 souvenir dans .escouade/memory/, avec sa provenance');
+    expect(written).toHaveTextContent('1 ticket « Ne pas partager » reste sur ce poste');
+    expect(written).toHaveTextContent('La clé team de .escouade.yml est retirée');
+    expect(bubble).toHaveTextContent('Le serveur de Acme n’est pas touché');
+    const gone = within(bubble).getByTestId('share-home-lost');
+    for (const l of lost) expect(gone).toHaveTextContent(l);
+    expect(b.called('team_home')).toEqual([]);
+    // Échap goes back to the bubble, nothing done.
+    await userEvent.keyboard('{Escape}');
+    expect(screen.getByTestId('share-bubble')).toHaveAttribute('data-view', 'shared');
+    await userEvent.click(screen.getByTestId('share-home'));
+    await userEvent.click(await screen.findByTestId('share-home-go'));
+    await waitFor(() => expect(b.called('team_home')[0]?.args).toEqual({ project: 'p1' }));
+    await waitFor(() => expect(screen.queryByTestId('share-bubble')).toBeNull());
+    expect(app.projects.find((p) => p.id === 'p1')?.team ?? null).toBeNull();
+  });
+
   it('closes on Échap, the focus back on the button; the detail goes back to the bubble first', async () => {
     fakeBackend({ team_share_preview: () => sharePreview() });
     setUp();
