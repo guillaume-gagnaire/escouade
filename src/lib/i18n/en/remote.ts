@@ -14,6 +14,7 @@ export default defineZone('remote', {
     version: 'The core and this window run different versions. Update both.',
     notServed: '“{command}” is not served remotely by this server.',
     serverTooOld: 'The server runs {server}, this client {client}: update the server.',
+    serverBeforeProtocols: 'The server runs {server}, from before compatibility by protocol: update the server once, to {client} or later.',
     tooMany: 'Too many connections open. Close a window, then try again.',
     busy: 'The core is busy. Try again in a moment.',
     tooLarge: 'Too large a sending for the core.',

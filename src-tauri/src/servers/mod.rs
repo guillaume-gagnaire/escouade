@@ -132,6 +132,9 @@ pub enum Problem {
     /// The pairing code refused: `wrong`, `expired`, `none`, `tries`.
     Code { reason: String, message: String },
     /// Not the same version: which side to update, and for the server how, when it said it (ESC-515).
+    ///
+    /// `before_protocols` (ESC-855): the server is of before the protocols (it says none, or 0): it takes a client at
+    /// its exact version alone. The server is then the one to update, once, never this computer.
     #[serde(rename_all = "camelCase")]
     Version {
         server: String,
@@ -139,6 +142,8 @@ pub enum Problem {
         update: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         server_update: Option<crate::remoteapi::proto::ServerUpdate>,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        before_protocols: bool,
     },
     /// This computer's token is no longer good there: revoked (when, by whom) or unknown.
     Revoked {
@@ -219,18 +224,27 @@ impl Problem {
                 code,
                 error,
                 server_version,
+                protocols,
                 update,
                 reason,
                 revoked,
                 server_update,
-                ..
             } => match code.as_str() {
-                "version" => Problem::Version {
-                    server: server_version.unwrap_or_default(),
-                    client: client_version.to_string(),
-                    update: update.unwrap_or_else(|| "server".into()),
-                    server_update,
-                },
+                "version" => {
+                    // A server of before the protocols (ESC-855): whatever it says, it is the one to update.
+                    let before_protocols = before_protocols(protocols);
+                    Problem::Version {
+                        server: server_version.unwrap_or_default(),
+                        client: client_version.to_string(),
+                        update: if before_protocols {
+                            crate::remoteapi::proto::UPDATE_SERVER.into()
+                        } else {
+                            update.unwrap_or_else(|| "server".into())
+                        },
+                        server_update,
+                        before_protocols,
+                    }
+                }
                 "token" => Problem::Revoked { revoked },
                 "pairing" => Problem::Code {
                     reason: reason.unwrap_or_else(|| "wrong".into()),
@@ -245,8 +259,15 @@ impl Problem {
     }
 }
 
+/// Whether a server that says `protocols` with its version is of before the protocols (ESC-855): it says none, or 0 (a
+/// build of development's e2e, `ESCOUADE_SERVER_TEST_PROTOCOL=0`). It takes a client at its exact version alone.
+pub fn before_protocols(protocols: Option<crate::remoteapi::proto::Protocols>) -> bool {
+    protocols.is_none_or(|p| p.protocol == 0)
+}
+
 /// Whether this computer, at `client`, goes with a server not paired yet at `server` (ESC-834): by their protocols when
-/// the server says them, else (a server of before them, or none said) by the same version. The side to update if not.
+/// the server says them, else (a server of before them, or none said) by the same version. The side to update if not:
+/// a server of before the protocols is always the one (ESC-855), never this computer, which speaks them.
 pub fn paired_with(
     server: &str,
     protocols: Option<crate::remoteapi::proto::Protocols>,
@@ -260,7 +281,7 @@ pub fn paired_with(
             client,
             Some((proto::PROTOCOL, proto::MIN_SERVER_PROTOCOL)),
         ),
-        None => (!server.is_empty() && server != client).then(|| proto::to_update(server, client)),
+        None => (!server.is_empty() && server != client).then_some(proto::UPDATE_SERVER),
     }
 }
 
@@ -705,25 +726,26 @@ impl Servers {
             Ok(s) => s,
             Err(f) => return problem(Problem::of_failure(f)),
         };
-        let (version, update) = match client::hello(stream, tunnel.port, &self.version, "").await {
-            // No token yet: refused as such, by an Escouade that says its version and its protocols.
-            Err(client::Refusal::Refused {
-                code,
-                server_version,
-                protocols,
-                ..
-            }) if code == "token" => {
-                let version = server_version.unwrap_or_default();
-                let update = paired_with(&version, protocols, &self.version);
-                (version, update)
-            }
-            Err(r) => {
-                // What `ssh` wrote of it comes in a moment after the socket closed.
-                tokio::time::sleep(Duration::from_millis(300)).await;
-                return problem(Problem::of_refusal(r, Some(&tunnel), &self.version));
-            }
-            Ok(w) => (w.version, None),
-        };
+        let (version, update, before) =
+            match client::hello(stream, tunnel.port, &self.version, "").await {
+                // No token yet: refused as such, by an Escouade that says its version and its protocols.
+                Err(client::Refusal::Refused {
+                    code,
+                    server_version,
+                    protocols,
+                    ..
+                }) if code == "token" => {
+                    let version = server_version.unwrap_or_default();
+                    let update = paired_with(&version, protocols, &self.version);
+                    (version, update, before_protocols(protocols))
+                }
+                Err(r) => {
+                    // What `ssh` wrote of it comes in a moment after the socket closed.
+                    tokio::time::sleep(Duration::from_millis(300)).await;
+                    return problem(Problem::of_refusal(r, Some(&tunnel), &self.version));
+                }
+                Ok(w) => (w.version, None, false),
+            };
         if let Some(update) = update {
             return problem(Problem::Version {
                 server: version.clone(),
@@ -731,6 +753,7 @@ impl Servers {
                 update: update.into(),
                 // Read before the pairing, from a refusal of the token: how is not said yet.
                 server_update: None,
+                before_protocols: before,
             });
         }
         let name = existing

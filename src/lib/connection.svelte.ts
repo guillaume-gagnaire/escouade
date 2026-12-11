@@ -61,7 +61,7 @@ export type ServerProblem =
   | { kind: 'hostKey'; changed: boolean; output: string; command: string }
   | { kind: 'noEscouade'; output: string; command: string }
   | { kind: 'code'; reason: string; message: string }
-  | { kind: 'version'; server: string; client: string; update: string; serverUpdate?: ServerUpdate }
+  | { kind: 'version'; server: string; client: string; update: string; serverUpdate?: ServerUpdate; beforeProtocols?: boolean }
   | { kind: 'revoked'; revoked?: { device: string; at: number; by?: string } }
   | { kind: 'refused'; code: string; message: string };
 
@@ -76,6 +76,8 @@ export interface Refusal {
   revoked?: { device: string; at: number; by?: string };
   /** For the server to update: how (ESC-515). */
   serverUpdate?: ServerUpdate;
+  /** A refusal of the versions by a server of before the protocols (ESC-855): it is the one to update, once. */
+  beforeProtocols?: boolean;
 }
 
 /** How a connection to a core stands: the window's (`connection`), or a space's own (ESC-539). */

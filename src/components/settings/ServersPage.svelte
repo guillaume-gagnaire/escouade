@@ -97,7 +97,7 @@
     if (p?.kind === 'hostKey') return t('servers.problem.hostKey.text', { command: `ssh ${s.ssh}` });
     if (p?.kind === 'unreachable' || p?.kind === 'noEscouade') return p.output.split('\n').at(-1) ?? '';
     if (p?.kind === 'version')
-      return p.update === 'client'
+      return p.update === 'client' && !p.beforeProtocols
         ? t('servers.problem.version.updateClient', { server: p.server })
         : t('servers.problem.version.updateServer', { client: p.client });
     if (p?.kind === 'revoked')

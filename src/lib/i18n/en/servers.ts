@@ -110,7 +110,9 @@ export default defineZone('servers', {
     },
     version: {
       title: '{name} runs another version of Escouade',
-      text: 'This computer has Escouade {client}, the server {server}. Both sides need the same version.',
+      text: 'This computer has Escouade {client}, the server {server}: their protocols do not match.',
+      beforeProtocols:
+        'This computer has Escouade {client}, the server {server}. This server predates compatibility by protocol: it only accepts its own version. Once updated, it also accepts newer versions of Escouade.',
       updateServer: 'Update the server to {client}.',
       updateClient: 'Update this computer to {server}.',
       updateClientButton: 'Update Escouade',

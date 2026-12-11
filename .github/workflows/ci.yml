@@ -1070,6 +1070,57 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  # Today's client against the published escouade-server (ESC-855, docs/REMOTE.md « Le protocole et ses versions »):
+  # each version of tests/compat/servers.json (the oldest MIN_SERVER_PROTOCOL allows, then the last published of each
+  # protocol) downloaded from its GitHub release, checked by its SHA-256 and its signature (the updater's key) before it
+  # is unpacked (scripts/compat-server.mjs), then this commit's page, the same code as the window on a server, served by
+  # the test's forward on its API (playwright.compat.config.ts). Nothing built in Rust; nothing published.
+  compat-servers:
+    name: Compatibility with released servers (escouade-server)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Today's page (the window's, without the phone's PWA)
+        run: npx vite build -c vite.web.config.ts
+
+      - name: Chromium for Playwright
+        run: npx playwright install --with-deps chromium
+
+      - name: Today's client against each published server
+        run: |
+          status=0
+          for version in $(node -e "console.log(JSON.parse(require('fs').readFileSync('tests/compat/servers.json','utf8')).servers.map(s=>s.version).join(' '))"); do
+            echo "::group::escouade-server $version"
+            if binary=$(node scripts/compat-server.mjs "$version" "$RUNNER_TEMP/compat/$version"); then
+              ESCOUADE_E2E_SERVER="$binary" ESCOUADE_E2E_PAGE=dist-web ESCOUADE_COMPAT_VERSION="$version" \
+                npx playwright test -c playwright.compat.config.ts --output "test-results/compat-$version" || status=1
+            else
+              echo "::error::escouade-server $version: not fetched, or its SHA-256 or its signature does not hold"
+              status=1
+            fi
+            echo "::endgroup::"
+          done
+          exit $status
+
+      - name: Upload Playwright traces
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-traces-compat-servers
+          path: test-results/
+          if-no-files-found: ignore
+          retention-days: 7
+
   # The Rust tests built once, as on Windows and macOS: compiling them took 4 min and running them 9 to 13 on one runner
   # of 4 vCPUs (2026-11-10).
   # escouade-connector (RP-6, ESC-602), as the Release builds it: Linux static (musl) and its distroless image tried as a

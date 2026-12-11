@@ -165,7 +165,8 @@ fn a_server_not_paired_yet_is_taken_by_its_protocols_else_by_its_version() {
         paired_with("9.0.0", Some(newer), "2.3.0"),
         Some(UPDATE_CLIENT)
     );
-    // A server of before the protocols: the same version, else the older one.
+    // A server of before the protocols: the same version, else the server to update (ESC-855), never this computer,
+    // which speaks them, even where its version reads older.
     assert_eq!(paired_with("2.3.0-beta.13", None, "2.3.0-beta.13"), None);
     assert_eq!(
         paired_with("2.3.0-beta.12", None, "2.3.0-beta.13"),
@@ -173,7 +174,7 @@ fn a_server_not_paired_yet_is_taken_by_its_protocols_else_by_its_version() {
     );
     assert_eq!(
         paired_with("2.3.0-beta.13", None, "2.3.0-beta.12"),
-        Some(UPDATE_CLIENT)
+        Some(UPDATE_SERVER)
     );
     assert_eq!(paired_with("", None, "2.3.0"), None);
 }
@@ -510,7 +511,12 @@ struct Sources {
 
 /// Every file of `src-tauri/src` and of the workspace's crates, read once.
 fn sources() -> Sources {
-    let root = repo_root();
+    sources_at(&repo_root())
+}
+
+/// The same, of the tree at `root` (a tag's sources, for [`what_the_protocol_added_since`]).
+fn sources_at(root: &Path) -> Sources {
+    let root = root.to_path_buf();
     let mut files = Vec::new();
     rust_files(&root.join("src-tauri/src"), &mut files);
     for entry in std::fs::read_dir(root.join("crates")).unwrap().flatten() {
@@ -725,6 +731,23 @@ const STD: &[&str] = &[
 
 /// `text`, then the definitions of the types `refs` it carries, followed: one hash of it all.
 fn hash_of(text: &str, refs: BTreeSet<String>, krate: &str, sources: &Sources) -> String {
+    let carried = carried_of(refs, krate, sources);
+    let mut hasher = sha2::Sha256::new();
+    hasher.update(text.as_bytes());
+    for c in &carried {
+        hasher.update(b"\n");
+        hasher.update(c.as_bytes());
+    }
+    hasher
+        .finalize()
+        .iter()
+        .take(8)
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+
+/// The definitions of the types `refs` carries, followed (`Name: its text`), as [`hash_of`] hashes them.
+fn carried_of(refs: BTreeSet<String>, krate: &str, sources: &Sources) -> BTreeSet<String> {
     let mut seen = BTreeSet::new();
     let mut carried = BTreeSet::new();
     let mut todo: Vec<(String, String)> =
@@ -755,18 +778,7 @@ fn hash_of(text: &str, refs: BTreeSet<String>, krate: &str, sources: &Sources) -
             }
         }
     }
-    let mut hasher = sha2::Sha256::new();
-    hasher.update(text.as_bytes());
-    for c in &carried {
-        hasher.update(b"\n");
-        hasher.update(c.as_bytes());
-    }
-    hasher
-        .finalize()
-        .iter()
-        .take(8)
-        .map(|b| format!("{b:02x}"))
-        .collect()
+    carried
 }
 
 /// The arguments the remote call gives from what it holds, never from the client (`remoteapi::FromCall`).
@@ -830,6 +842,21 @@ fn command_text(f: &syn::ItemFn) -> (String, BTreeSet<String>) {
 /// The shape of the protocol now: its lines.
 fn shape() -> BTreeSet<String> {
     let sources = sources();
+    shape_of(
+        &sources,
+        &|text, refs| hash_of(text, refs, "escouade", &sources),
+        false,
+    )
+}
+
+/// The shape of the protocol in `sources`, each line ended by what `sign` makes of the text it carries and of the
+/// names of its types (a hash for the frozen shape). `lenient`: a tag's sources, where a command of today's list may
+/// have no function yet (its line ends with `absent`), and a file of today may be missing.
+fn shape_of(
+    sources: &Sources,
+    sign: &dyn Fn(&str, BTreeSet<String>) -> String,
+    lenient: bool,
+) -> BTreeSet<String> {
     let mut lines = BTreeSet::new();
     // The commands: those served, with what they carry; the others by their name alone (refused at a distance).
     let fns: HashMap<String, &syn::ItemFn> = [
@@ -838,7 +865,12 @@ fn shape() -> BTreeSet<String> {
         "src-tauri/src/fileorigin.rs",
     ]
     .iter()
-    .flat_map(|f| sources.files[*f].items.iter())
+    .filter_map(|f| {
+        let file = sources.files.get(*f);
+        assert!(lenient || file.is_some(), "{f} not read");
+        file
+    })
+    .flat_map(|f| f.items.iter())
     .filter_map(|i| match i {
         syn::Item::Fn(f) => Some((f.sig.ident.to_string(), f)),
         _ => None,
@@ -852,12 +884,15 @@ fn shape() -> BTreeSet<String> {
         };
         let mut line = format!("command {} {} {class}", c.name, c.scope.as_str());
         if c.class.served() {
-            let f = fns
-                .get(c.name)
-                .unwrap_or_else(|| panic!("the function of the command {} not found", c.name));
-            let (text, refs) = command_text(f);
             line.push(' ');
-            line.push_str(&hash_of(&text, refs, "escouade", &sources));
+            match fns.get(c.name) {
+                Some(f) => {
+                    let (text, refs) = command_text(f);
+                    line.push_str(&sign(&text, refs));
+                }
+                None if lenient => line.push_str("absent"),
+                None => panic!("the function of the command {} not found", c.name),
+            }
         }
         lines.insert(line);
     }
@@ -885,7 +920,7 @@ fn shape() -> BTreeSet<String> {
                         "message {}::{} {}",
                         e.ident,
                         v.ident,
-                        hash_of(&text, refs, "escouade", &sources)
+                        sign(&text, refs)
                     ));
                 }
             }
@@ -896,10 +931,7 @@ fn shape() -> BTreeSet<String> {
                     v.attrs.clear();
                 }
                 let text = e.to_token_stream().to_string();
-                lines.insert(format!(
-                    "message Frame {}",
-                    hash_of(&text, BTreeSet::new(), "escouade", &sources)
-                ));
+                lines.insert(format!("message Frame {}", sign(&text, BTreeSet::new())));
             }
             _ => {}
         }
@@ -923,12 +955,90 @@ fn shape() -> BTreeSet<String> {
         .collect();
     lines.insert(format!(
         "message codes {}",
-        hash_of(&codes.join("\n"), BTreeSet::new(), "escouade", &sources)
+        sign(&codes.join("\n"), BTreeSet::new())
     ));
     // The events: the host's (`ToClient::Host`); the state's come through \`subscribe\`'s channel, in its line.
     lines.insert(format!(
         "event HostEvent {}",
-        hash_of("HostEvent", names_in("HostEvent"), "escouade", &sources)
+        sign("HostEvent", names_in("HostEvent"))
     ));
     lines
+}
+
+// ---------- what the protocol added since a tag (ESC-855) ----------
+
+/// What the protocol of today has that a tag's server had not (ESC-855, `docs/REMOTE.md`, « Le protocole et ses
+/// versions »): each command, message or event it did not have, or whose types changed, with the definitions that
+/// differ. What a client of today must do without against a server of that tag: a default for a field, a gesture hidden
+/// for a command. The shape of both is read by today's rules, so that only the wire's changes show. By hand:
+///
+/// ```text
+/// mkdir <dir> && git archive v2.3.0-beta.14 src-tauri/src crates | tar -x -C <dir>
+/// ESCOUADE_PROTOCOL_SINCE=<dir> cargo nextest run -p escouade --lib --run-ignored only --no-capture \
+///   -E 'test(what_the_protocol_added_since)'
+/// ```
+#[test]
+#[ignore = "by hand, on a tag's sources (ESCOUADE_PROTOCOL_SINCE)"]
+fn what_the_protocol_added_since() {
+    let Ok(dir) = std::env::var("ESCOUADE_PROTOCOL_SINCE") else {
+        return;
+    };
+    let then = read_shape(&sources_at(Path::new(&dir)));
+    let now = read_shape(&sources());
+    let mut out = Vec::new();
+    for (key, (sign, texts)) in &now.lines {
+        match then.lines.get(key) {
+            None => out.push(format!("+ {key} (new)")),
+            Some((before, _)) if before == "absent" => out.push(format!("+ {key} (new)")),
+            Some((before, old)) if before != sign => {
+                out.push(format!("~ {key}"));
+                // Each definition carried then and not now, and now and not then (a homonym of another crate apart).
+                for gone in old.difference(texts) {
+                    out.push(format!("    - {gone}"));
+                }
+                for added in texts.difference(old) {
+                    out.push(format!("    + {added}"));
+                }
+            }
+            _ => {}
+        }
+    }
+    println!("{}", out.join("\n"));
+}
+
+/// A shape read for [`what_the_protocol_added_since`]: by key (`command foo`), its hash and what it carries (its text,
+/// then each type followed, `Name: its definition`).
+struct ReadShape {
+    lines: BTreeMap<String, (String, BTreeSet<String>)>,
+}
+
+fn read_shape(sources: &Sources) -> ReadShape {
+    let texts = std::cell::RefCell::new(HashMap::<String, BTreeSet<String>>::new());
+    let sign = |text: &str, refs: BTreeSet<String>| {
+        let mut carried = carried_of(refs.clone(), "escouade", sources);
+        carried.insert(format!("(itself): {text}"));
+        let hash = hash_of(text, refs, "escouade", sources);
+        texts.borrow_mut().insert(hash.clone(), carried);
+        hash
+    };
+    let lines = shape_of(sources, &sign, true);
+    let texts = texts.into_inner();
+    ReadShape {
+        lines: lines
+            .iter()
+            .map(|l| {
+                let (key, sign) = match l.rsplit_once(' ') {
+                    Some((head, last))
+                        if l.starts_with("command ") && head.split(' ').count() == 4 =>
+                    {
+                        (key_of(l), last.to_string())
+                    }
+                    Some((_, last)) if !l.starts_with("command ") => (key_of(l), last.to_string()),
+                    _ => (key_of(l), String::new()),
+                };
+                let carried = texts.get(&sign).cloned().unwrap_or_default();
+                (key, (sign, carried))
+            })
+            .collect(),
+    }
 }

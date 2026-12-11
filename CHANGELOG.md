@@ -7,6 +7,8 @@ Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. 
 ## [Non publié]
 
 - Équipe : une nouvelle version d'Escouade marche encore avec un serveur d'équipe plus ancien tant que leur protocole est le même ; sinon, la fenêtre dit lequel mettre à jour, et une fonction que le serveur n'a pas encore se dit en attente de sa mise à jour au lieu d'une erreur.
+- Serveurs : face à un serveur d’avant la compatibilité par protocole, Escouade dit clairement que c’est le serveur à mettre à jour, une fois pour toutes, et jamais ce poste.
+- Serveurs : sur un serveur plus ancien, « Ce qui change » d’un ticket n’affiche plus d’erreur pour la spec que ce serveur ne sait pas lire.
 
 ## [2.3.0-beta.18] — 2026-12-11
 

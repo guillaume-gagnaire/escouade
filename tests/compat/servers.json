@@ -1,0 +1,8 @@
+{
+  "$comment": "Les escouade-server publiés contre lesquels la CI fait tourner le client d'aujourd'hui (ESC-855, docs/REMOTE.md « Le protocole et ses versions »). Le plus ancien permis par MIN_SERVER_PROTOCOL (oldest), puis le dernier publié de chaque protocole. Une version publiée d'un protocole qui n'est pas encore le dernier : remplacer sa ligne ; un protocole monté : ajouter la sienne quand sa première version est publiée ; MIN_SERVER_PROTOCOL monté : retirer les lignes en dessous et marquer oldest la première version publiée du nouveau minimum.",
+  "servers": [
+    { "version": "2.3.0-beta.14", "protocol": 1, "oldest": true },
+    { "version": "2.3.0-beta.15", "protocol": 1 },
+    { "version": "2.3.0-beta.18", "protocol": 2 }
+  ]
+}
