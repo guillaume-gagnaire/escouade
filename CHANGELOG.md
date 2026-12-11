@@ -6,6 +6,8 @@ Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. 
 
 ## [Non publié]
 
+## [2.3.0-beta.20] — 2026-12-11
+
 - Agents : le clic droit sur un agent le nomme chef d’escouade, ou lui retire ce rôle, sans passer par les réglages du projet.
 - Serveurs : un serveur d’exécution neuf se prend sans console. « Ajouter un serveur » donne la ligne qui inscrit ce poste dans sa configuration, ou prend le code que son journal affiche ; le code d’appairage et le QR du téléphone portent l’empreinte de son certificat, vérifiée avant d’envoyer quoi que ce soit.
 
