@@ -6,6 +6,8 @@ Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. 
 
 ## [Non publié]
 
+- Serveurs : les réglages Réseau privé d’un serveur montrent les lignes `extra_hosts` à coller dans son Compose pour les noms en boucle locale, et disent s’ils sont allumés ; plus besoin du terminal de Coolify pour les obtenir.
+
 ## [2.3.0-beta.20] — 2026-12-11
 
 - Agents : le clic droit sur un agent le nomme chef d’escouade, ou lui retire ce rôle, sans passer par les réglages du projet.

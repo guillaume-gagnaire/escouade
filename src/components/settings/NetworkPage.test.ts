@@ -134,6 +134,31 @@ describe('Réglages de l’espace › Réseau privé', () => {
     expect(screen.getByTestId('network-entry')).toHaveTextContent('wss://escouade.exemple.fr:8443/connector');
   });
 
+  it('shows the Compose’s extra_hosts of the gate read only, and whether the names on the loopback are on (EX-5)', async () => {
+    status = base({
+      loopback: false,
+      extraHosts: ['gitlab.acme.internal:127.77.237.168', 'nexus.acme.internal:127.77.58.106'],
+    });
+    render(NetworkPage);
+    const hosts = await screen.findByTestId('gate-hosts');
+    expect(hosts.textContent).toBe("extra_hosts:\n  - 'gitlab.acme.internal:127.77.237.168'\n  - 'nexus.acme.internal:127.77.58.106'");
+    expect(hosts.tagName).toBe('PRE');
+    expect(screen.getByTestId('gate-loopback')).toHaveTextContent('ESCOUADE_SERVER_GATE_LOOPBACK=1');
+    expect(screen.getByTestId('gate-loopback')).toHaveTextContent('Éteints');
+    // Nothing to edit there: no field, no command sent.
+    expect(within(hosts.parentElement!).queryByRole('textbox')).toBeNull();
+    cleanup();
+    status = base({ loopback: true, extraHosts: [] });
+    render(NetworkPage);
+    expect(await screen.findByTestId('gate-hosts-none')).toHaveTextContent('Aucun hôte par nom');
+    expect(screen.getByTestId('gate-loopback')).toHaveTextContent('Allumés');
+    cleanup();
+    status = base({ gate: false, extraHosts: [] });
+    render(NetworkPage);
+    await screen.findByTestId('connector-row');
+    expect(screen.queryByTestId('gate-loopback')).toBeNull();
+  });
+
   it('says a connector cut since when, and one too old', async () => {
     status = base({ connectors: [{ ...acme, state: 'down', since: NOW - 900_000, versionState: 'tooOld' }] });
     render(NetworkPage);

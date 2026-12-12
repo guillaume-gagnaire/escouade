@@ -16,6 +16,7 @@
   import {
     channelLine,
     countdown,
+    extraHostsYaml,
     fBytes,
     filterJournal,
     hostPort,
@@ -99,6 +100,18 @@
     try {
       await navigator.clipboard.writeText(command);
       app.toast(t('privateNetwork.pair.copied'), 'ok');
+    } catch (e) {
+      app.toast(String(e), 'error');
+    }
+  }
+
+  // The Compose's extra_hosts, read only (EX-5, `escouade-server gate-hosts`): what the server's lists give.
+  const hostsYaml = $derived(status?.extraHosts?.length ? extraHostsYaml(status.extraHosts) : '');
+
+  async function copyHosts() {
+    try {
+      await navigator.clipboard.writeText(hostsYaml);
+      app.toast(t('privateNetwork.gateHosts.copied'), 'ok');
     } catch (e) {
       app.toast(String(e), 'error');
     }
@@ -274,6 +287,24 @@
       <p class="l2">{t('privateNetwork.notServed')}</p>
     {/if}
   </Group>
+
+  {#if status.gate}
+    <Group title={t('privateNetwork.gateHosts.title')} note={t('privateNetwork.gateHosts.text')} anchor="gate-hosts">
+      <p class="l2" data-testid="gate-loopback">
+        {status.loopback ? t('privateNetwork.gateHosts.on') : t('privateNetwork.gateHosts.off')}
+      </p>
+      {#if hostsYaml}
+        <div class="cmd hosts">
+          <pre class="mono" data-testid="gate-hosts">{hostsYaml}</pre>
+          <button class="btn small" onclick={() => void copyHosts()}>
+            <Icon name="copy" size={12} />{t('privateNetwork.gateHosts.copy')}
+          </button>
+        </div>
+      {:else}
+        <p class="l2" data-testid="gate-hosts-none">{t('privateNetwork.gateHosts.none')}</p>
+      {/if}
+    </Group>
+  {/if}
 
   <Group title={t('privateNetwork.journal.title')} note={t('privateNetwork.journal.desc')} anchor="journal">
     <div class="filters">
@@ -483,6 +514,20 @@
   }
   .cmd code {
     overflow-wrap: anywhere;
+  }
+  .hosts {
+    align-items: flex-start;
+  }
+  .hosts pre {
+    flex: 1 1 280px;
+    margin: 0;
+    padding: 10px 12px;
+    overflow-x: auto;
+    border-radius: 8px;
+    background: var(--raise);
+    box-shadow: inset 0 0 0 1px var(--line-2);
+    font-size: 12px;
+    user-select: text;
   }
   .big {
     font-size: 20px;

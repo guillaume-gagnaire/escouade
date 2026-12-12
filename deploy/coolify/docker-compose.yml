@@ -82,8 +82,9 @@ services:
       - net.ipv4.ip_unprivileged_port_start=0
     # The names on the loopback (ESCOUADE_SERVER_GATE_LOOPBACK above): each host of the projects' lists at its address
     # 127.77.x.y, written by Docker in the container's /etc/hosts (nothing else writes it). The address of a name is the
-    # same at every start and on every server: generate these lines from the lists, then redeploy:
-    #   in Coolify, the resource › Terminal (the escouade container): escouade-server gate-hosts
+    # same at every start and on every server: copy these lines from Escouade, then redeploy:
+    #   Settings › Private network of the server's space, « Names on the loopback » (what `escouade-server gate-hosts`
+    #   prints, without a terminal)
     # extra_hosts:
     #   - 'nexus.acme.internal:127.77.58.106'
     #   - 'gitlab.acme.internal:127.77.237.168'

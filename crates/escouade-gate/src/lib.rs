@@ -401,6 +401,11 @@ impl Gate {
         l.at()
     }
 
+    /// Whether the names on the loopback are on (`--gate-loopback`), even before a list names a host.
+    pub fn loopback_on(&self) -> bool {
+        self.inner.loopback.lock().is_on()
+    }
+
     /// Where the gate listens on the loopback now, by host.
     pub fn loopback(&self) -> std::collections::BTreeMap<Target, SocketAddr> {
         self.inner.loopback.lock().at()

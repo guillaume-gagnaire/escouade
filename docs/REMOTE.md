@@ -1327,6 +1327,51 @@ La conception est `docs/TEAM-MULTI.md` §4.5, §10.2 et §12.5 (étape 1 de la s
 - **Les essais** : `ESCOUADE_SERVER_TEST_OWN_TLS=1` (une construction de développement seulement) fait servir au serveur son propre certificat sur la boucle locale, comme sur un hôte, sans écouter ailleurs.
 - **Les tests** : `https_tests.rs` (la prise par https puis la fenêtre par la porte, le relais, le secret de la porte et une page refusés ; sans clé, une autre clé, sans adresse, une clé révoquée et sa trace ; un certificat changé sans signature refusé sans rien envoyer ; « Renouveler le certificat » suivi ; l'appairage d'un deuxième poste par le code et l'empreinte courte, puis « Retirer » ; un serveur pris avec EX-2 qui rejoint les serveurs et s'ouvre ; http hors de la boucle locale refusé), `servers_tests.rs` (le tunnel SSH, inchangé), `AddServer.test.ts`, `tests/e2e/add-server-https.spec.ts` (un serveur ajouté par https, pris, ouvert).
 
+### Le serveur d'exécution dans un conteneur de Coolify, EX-5 (ESC-877, 2026-12-12) : chaque ligne « exécution » de §13 vérifiée
+
+La conception est `docs/TEAM-MULTI.md` §13 (ce qui passe encore par la console), §4.5 (le certificat propre dans `/data`) et §12.5. L'image d'`escouade-server` a été construite sur ce poste et lancée comme la lance `deploy/coolify/docker-compose.yml` : un volume sur `/data`, la racine en lecture seule, `/tmp` en mémoire, aucune capacité, `no-new-privileges`, le `sysctl` des ports bas, 4 Go et 2 048 process, `ESCOUADE_SERVER_LISTEN=0.0.0.0`, `ESCOUADE_SERVER_PLATFORM=coolify`. Deux façons :
+
+1. **Sans domaine** : l'API publiée sur `127.0.0.1` de l'hôte, en https par le certificat propre du serveur ;
+2. **Derrière un proxy** : `ESCOUADE_SERVER_BEHIND_PROXY=1` sur un réseau à lui, un Caddy devant en TLS (`tls internal`, à la place du Traefik de Coolify et de son domaine), l'API jointe par lui seul.
+
+Tout se fait depuis l'hôte comme le fait Escouade, jamais par une console : `scripts/server-coolify-check.sh <image> [<port>]` (Podman par défaut, `DOCKER=docker` sinon) et son client `scripts/server-coolify-client.mjs` (Node 24 : la sonde, l'empreinte comparée à la main avant tout envoi, la prise signée, les commandes de l'API). Les clés sont fictives ; le script retire ses conteneurs, ses volumes et son réseau. Le binaire lui-même, sur un dossier vide, est essayé par le test d'intégration `src-tauri/tests/server_binary.rs` (certificat, ligne du journal, prise par `ESCOUADE_OWNER` puis par le code du journal, redémarrage).
+
+**Construire l'image ici** (une construction de développement, sans la page du navigateur) :
+
+```sh
+# dans WSL (Ubuntu), les fichiers suivis du worktree copiés dans /var/tmp/esc877
+CARGO_BUILD_JOBS=2 cargo build --package escouade --bin escouade-server --no-default-features
+ESCOUADE_NO_WEB_PAGE=1 sh scripts/server-package.sh src-tauri/target/debug/escouade-server 2.3.0 x64 <dist> <la graine des plugins>
+# sous Windows, le dossier <dist> avec deploy/Dockerfile ; --format docker garde le HEALTHCHECK sous Podman
+podman build --format docker -f Dockerfile --build-arg VERSION=2.3.0 -t localhost/escouade-server:esc877 .
+MSYS_NO_PATHCONV=1 sh scripts/server-coolify-check.sh localhost/escouade-server:esc877 <port>
+```
+
+| Ligne de §13 (exécution) | Vérifié | Comment |
+| --- | --- | --- |
+| certificat propre : génération | oui | `/data/.escouade/tls/cert.pem` tiré au premier démarrage, `key.pem` en 600 ; le https servi présente ce certificat ; le journal dit son empreinte entière et courte (comparée à celle que calcule le client) |
+| certificat propre : gardé | oui | redémarré comme un redéploiement de Coolify (`restart`, même volume) : la même empreinte ; le test d'intégration le vérifie aussi sur le binaire |
+| certificat propre : rotation (« Renouveler le certificat », Réglages › Général de l'espace) | oui | `rotateCertificate` par le premier appareil : une nouvelle empreinte servie, la déclaration publiée dans `/.well-known/escouade` (`rotations`), gardée après le redémarrage |
+| `pair` (premier appareil) → la prise | oui | `ESCOUADE_OWNER` (une clé fictive) : `/.well-known/escouade` dit `claimable` et le propriétaire ; l'empreinte comparée au journal avant tout envoi, le défi signé, le jeton jamais au journal ; reprendre un serveur pris : refusé. Sans `ESCOUADE_OWNER`, la ligne « Code de prise : … · <empreinte courte> » prend le serveur (test d'intégration). Derrière le proxy : la même prise, sans empreinte à épingler (`tls: public`) |
+| `pair`, `pair --qr`, `devices`, `devices revoke` → Réglages › Appareils | oui | `remote_devices` liste l'appareil ; `remote_pair_code` donne un code qui porte l'empreinte courte ; un deuxième poste s'appaire par ce code, puis `remote_device_revoke` le retire et il ne se connecte plus. Le QR (`phone_pair_qr`) demande le tunnel du téléphone allumé : vérifié par `claim_tests.rs` |
+| `update`, `config` → Réglages › Général | oui | `server_overview` dit `platform: coolify` (Escouade montre alors le bouton de Coolify), `server_logs` rend la fin du journal, `server_update_state` répond ; `escouade-server update` refuse dans l'image |
+| sauvegarde, restauration → Réglages › Général | en partie | `server_backup_start` ouvre l'archive ; la restauration sur un serveur neuf reste vérifiée par `restore_tests.rs` (ESC-78) |
+| `phone …` → Réglages › Téléphone | en partie | `phone_status` répond ; allumer le tunnel WireGuard demande un port UDP publié et un vrai téléphone (à l'utilisateur) |
+| `connector pair`, `connectors`, `connectors remove` → Réglages › Réseau privé | en partie | avec `ESCOUADE_SERVER_CONNECTOR_LISTEN=0.0.0.0:8443` : l'entrée s'ouvre, `private_network_pair` fait un code ; un vrai connecteur chez un client reste à l'utilisateur (l'e2e `private-network.spec.ts` le fait avec le connecteur de test) |
+| `gate-hosts` → Réglages › Réseau privé | **corrigé** | il manquait : Réglages de l'espace › Réseau privé montre maintenant, en lecture, « Les noms en boucle locale » (les lignes `extra_hosts`, « Copier », allumés ou non). Dans le conteneur, une liste de projet écrite avec `nexus.acme.internal` : `private_network_status.extraHosts` rend la même ligne qu'`escouade-server gate-hosts` (`nexus.acme.internal:127.77.58.106`) |
+| `team pair` | noté | `server_team_overseer` répond dans le conteneur ; l'appairage à une équipe demande un serveur d'équipe et un administrateur (ESC-34, ses tests) : à l'utilisateur |
+| `team overseer`, `team audit` | noté | idem : l'état répond, le reste demande une équipe (ESC-34, AU-5) |
+| le compte SSH du tunnel (`useradd…`) | oui (disparu) | rien n'est fait sur l'hôte : la prise, les appareils, l'agent et la rotation passent par https seul |
+| `health`, `status`, `via` | oui | le `HEALTHCHECK` de l'image (`escouade-server health`) passe au démarrage et après le redémarrage ; `via` sert la porte (ci-dessous) |
+| (ticket) un agent lancé | oui | un projet sur `/data/projects/demo` (un dépôt Git du volume), un agent et un message : le faux `claude` du volume démarre (ses comptes dans `settings.json`) |
+| (ticket) un worktree et Git | oui | l'agent tourne dans `/data/projects/demo/.claude/worktrees/…`, `git worktree list` en compte deux ; `core.sshCommand` du worktree passe par `escouade-server via` |
+| (ticket) les harness présents | oui | la graine des plugins de l'image chargée (`dev.escouade.claude-code` précompilé au démarrage), `engines` trouve le `claude` du volume. Installer un vrai harness (« Installer », réseau) et s'y connecter demandent un compte : à l'utilisateur (`server-image-test.sh --harness` installe Claude Code sans compte) |
+| (ticket) la passerelle des hôtes privés | oui | `ESCOUADE_SERVER_GATE=1` : la porte tourne (`private_network_status.gate`), le `HTTPS_PROXY` de l'agent est la sienne |
+
+**Ce qui reste à l'utilisateur** : un vrai Coolify (Traefik, son domaine, Let's Encrypt : EX-4 l'essaie), un vrai compte de harness, un connecteur chez un client, le téléphone par son tunnel, une équipe pour `team pair`, `team overseer` et `team audit`.
+
+**Les pièges du poste** : Podman ignore `HEALTHCHECK` au format OCI (`--format docker`) ; sous Git Bash, `MSYS_NO_PATHCONV=1` pour Podman et WSL, et le chemin du client passé par `cygpath -m` ; le certificat de Caddy (`tls internal`) n'a pas de sujet ; la ligne du faux `claude` qui compte est celle du projet, pas celle de sa mise à jour.
+
 ### L'Overseer d'équipe sur la machine, OE-3 (ESC-613, 2026-11-28) : `escouade-server team overseer`
 
 La conception est `docs/TEAM-OVERSEER.md` (§3 à §6), la page de spec « L'Overseer d'équipe ».
