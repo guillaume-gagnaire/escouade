@@ -1982,6 +1982,10 @@ pub async fn serve(
     // Where the API listens, bound before the core starts: a socket or a port refused starts nothing.
     // https elsewhere than the loopback (EX-0): its own certificate, drawn at the first start, unless behind a proxy or
     // given one.
+    // The tests of a build of development (EX-3): its own certificate on the loopback too, as on a host, without
+    // listening elsewhere (`ESCOUADE_SERVER_TEST_OWN_TLS=1`).
+    let own_on_loopback = cfg!(debug_assertions)
+        && std::env::var("ESCOUADE_SERVER_TEST_OWN_TLS").is_ok_and(|v| v == "1");
     let serving = cert::serving(
         &endpoint.tls,
         endpoint.listen,
@@ -1989,6 +1993,11 @@ pub async fn serve(
         !endpoint.hosts.is_empty() || !endpoint.proxies.is_empty(),
         &root,
         &escouade_cert::own::names_from_env(),
+        if own_on_loopback {
+            cert::Loopback::OwnCertificate
+        } else {
+            cert::Loopback::Http
+        },
     )?;
     let (listening, socket) = listening_of(&endpoint, serving.tls.clone())?;
     // The process groups of agents a killed server left behind, stopped before any agent starts (as the app).

@@ -35,6 +35,9 @@ describe('« Ajouter un serveur »', () => {
       // Fictitious lines of the tests: never a real key.
       servers_claim_lines: () => ({ owner: OWNER, claimKey: '0f'.repeat(32) }),
       servers_claim: (a: any) => claimAnswer(a.ask),
+      servers_pair: (a: any) => claimAnswer(a.ask),
+      // Stopped before the window loads again: what it opens is the core's.
+      server_open: () => ({ outcome: 'problem', problem: { kind: 'refused', code: 'x', message: 'stop here' } }),
       servers_view: () => ({ servers: [], active: null, tokensInFile: false, thisDevice: 'DESKTOP-7QK2 · Windows' }),
     });
   });
@@ -64,7 +67,12 @@ describe('« Ajouter un serveur »', () => {
       ask: { url: 'https://escouade.acme.fr', name: 'Travail' },
     });
     expect(backend.called('servers_claim')[0].args.ask.code).toBeUndefined();
-    expect(await screen.findByTestId('claim-done')).toHaveTextContent('Ce poste en est le premier appareil');
+    const done = await screen.findByTestId('claim-done');
+    expect(done).toHaveTextContent('Ce poste en est le premier appareil');
+    expect(done).toHaveTextContent('aucun jeton ne passe sur le réseau');
+    // « Ouvrir l'espace »: the window goes on it (EX-3).
+    await userEvent.click(screen.getByTestId('claim-open'));
+    expect(backend.called('server_open')[0].args).toEqual({ id: 'srv-1' });
   });
 
   it('its own certificate without a claim key: the fingerprint of its log is asked, then given', async () => {
@@ -93,12 +101,29 @@ describe('« Ajouter un serveur »', () => {
     expect(screen.queryByTestId('claim-go')).toBeNull();
   });
 
-  it('a server taken already says so, and no claim is offered', async () => {
-    answer = () => run({ claimable: false });
+  it('a server taken already is paired by its owner’s code and the certificate shown with it, no claim offered', async () => {
+    answer = () => run({ claimable: false, certificate: 'own' });
     await typeAndGo('escouade.acme.fr');
-    expect(await screen.findByTestId('add-server-run-next')).toHaveTextContent('Ce serveur a déjà un propriétaire');
+    const taken = await screen.findByTestId('add-server-run-next');
+    expect(taken).toHaveTextContent('Ce serveur a déjà un propriétaire');
+    expect(taken).toHaveTextContent('« Créer un code »');
     expect(screen.queryByTestId('claim-go')).toBeNull();
     expect(screen.queryByTestId('claim-code-go')).toBeNull();
+    expect(screen.getByTestId('pair-go')).toBeDisabled();
+    await userEvent.type(screen.getByTestId('pair-code'), 'ABCD-EFGH');
+    await userEvent.type(screen.getByTestId('pair-fingerprint'), 'AB3D-EF5G-HJ6K-MN7P');
+    await userEvent.click(screen.getByTestId('pair-go'));
+    expect(backend.called('servers_pair')[0].args).toMatchObject({
+      ask: { url: 'https://escouade.acme.fr', code: 'ABCD-EFGH', pasted: 'AB3D-EF5G-HJ6K-MN7P' },
+    });
+    expect(await screen.findByTestId('claim-done')).toHaveTextContent('Ce poste est appairé');
+  });
+
+  it('on a public certificate, the pairing asks no fingerprint', async () => {
+    answer = () => run({ claimable: false });
+    await typeAndGo('escouade.acme.fr');
+    await screen.findByTestId('add-server-run-next');
+    expect(screen.queryByTestId('pair-fingerprint')).toBeNull();
   });
   afterEach(cleanup);
 

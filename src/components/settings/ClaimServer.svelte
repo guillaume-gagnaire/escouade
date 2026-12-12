@@ -4,9 +4,20 @@
   // (ESCOUADE_OWNER) waits for it: « Prendre le serveur ». One without an owner is taken by the line of its log (its
   // claim code and its certificate's short fingerprint, compared by the core before the code leaves), or this computer
   // is inscribed in its configuration by two lines (ESCOUADE_OWNER, ESCOUADE_CLAIM_KEY). The secrets never show: the
-  // claim key is masked, copied whole; the token stays in the core.
+  // claim key is masked, copied whole. A server taken already is paired by the code its owner made (EX-3). Either way
+  // this computer's device there is one of its key, proven at each connection over https: « Ouvrir l'espace ».
   import { t } from '../../lib/i18n';
-  import { claimLines, claimServer, loadServers, servers, type ClaimLines, type Recognized } from '../../lib/servers.svelte';
+  import {
+    claimLines,
+    claimServer,
+    goToServer,
+    loadServers,
+    pairServer,
+    servers,
+    type ClaimLines,
+    type Outcome,
+    type Recognized,
+  } from '../../lib/servers.svelte';
   import Icon from '../Icon.svelte';
 
   let { found }: { found: Recognized } = $props();
@@ -20,7 +31,9 @@
   let askPaste = $state(false);
   let busy = $state(false);
   let error = $state('');
-  let done = $state<{ fingerprint?: string } | null>(null);
+  let done = $state<{ id: string; fingerprint?: string; paired?: boolean } | null>(null);
+  let pairCode = $state('');
+  let opening = $state(false);
   let lines = $state<ClaimLines | null>(null);
   let copied = $state('');
 
@@ -38,6 +51,22 @@
         .catch(() => {});
   });
 
+  async function settle(r: Outcome<string>, paired: boolean) {
+    if (r.outcome === 'ok') {
+      const id = r.value;
+      done = { id, paired };
+      void loadServers().then(() => {
+        const s = servers.view?.servers.find((k) => k.id === id);
+        if (done && s?.https?.fingerprint) done = { ...done, fingerprint: s.https.fingerprint };
+      });
+    } else {
+      const p = r.problem as { kind: string; code?: string; message?: string };
+      error = p.message ?? p.kind;
+      // Its own certificate, nothing to prove it: its fingerprint pasted (the log's, or the one shown with the code).
+      if (['claim-proof', 'claim-mac', 'pair-proof', 'pair-fingerprint'].includes(p.code ?? '')) askPaste = true;
+    }
+  }
+
   async function take(code?: string) {
     if (busy) return;
     busy = true;
@@ -50,23 +79,41 @@
         code,
         pasted: askPaste ? pasted : undefined,
       });
-      if (r.outcome === 'ok') {
-        done = {};
-        void loadServers().then(() => {
-          const c = servers.view?.claimed?.find((s) => s.id === r.value);
-          if (done && c?.fingerprint) done = { fingerprint: c.fingerprint };
-        });
-      } else {
-        const p = r.problem as { kind: string; code?: string; message?: string };
-        error = p.message ?? p.kind;
-        // Its own certificate, no claim key to prove it: its fingerprint pasted from the log.
-        if (p.code === 'claim-proof' || p.code === 'claim-mac') askPaste = true;
-      }
+      await settle(r, false);
     } catch (e) {
       error = String(e);
     } finally {
       busy = false;
     }
+  }
+
+  async function pair() {
+    if (busy || !pairCode.trim()) return;
+    busy = true;
+    error = '';
+    try {
+      const r = await pairServer({
+        url: found.url,
+        code: pairCode.trim(),
+        name: name.trim() || found.host,
+        device: device.trim(),
+        pasted: pasted.trim() || undefined,
+      });
+      await settle(r, true);
+    } catch (e) {
+      error = String(e);
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function open() {
+    if (!done || opening) return;
+    opening = true;
+    error = '';
+    const p = await goToServer(done.id).catch((e) => ({ kind: 'refused', code: '', message: String(e) }));
+    opening = false;
+    if (p) error = 'message' in p ? String(p.message) : p.kind;
   }
 
   async function copy(text: string, which: string) {
@@ -133,12 +180,17 @@
 
 {#if done}
   <div class="way done" data-testid="claim-done" role="status">
-    <h3><Icon name="check" size={14} />{t('servers.add.claim.doneTitle')}</h3>
+    <h3><Icon name="check" size={14} />{t(done.paired ? 'servers.add.claim.pairedTitle' : 'servers.add.claim.doneTitle')}</h3>
     <p>
-      {t('servers.add.claim.doneText', {
+      {t(done.paired ? 'servers.add.claim.pairedText' : 'servers.add.claim.doneText', {
         pinned: done.fingerprint ? t('servers.add.claim.donePinned', { fingerprint: done.fingerprint }) : '',
       })}
     </p>
+    <div class="acts">
+      <button class="btn primary" disabled={opening} onclick={() => void open()} data-testid="claim-open">
+        {opening ? t('servers.add.claim.opening') : t('servers.add.claim.open')}
+      </button>
+    </div>
   </div>
 {:else if mine}
   <div class="way waits" data-testid="claim-waits">
@@ -185,8 +237,33 @@
   </div>
 {:else}
   <div class="way next" data-testid="add-server-run-next">
-    <h3><Icon name="clock" size={14} />{t('servers.add.claim.takenTitle')}</h3>
+    <h3><Icon name="key" size={14} />{t('servers.add.claim.takenTitle')}</h3>
     <p>{t('servers.add.claim.takenText')}</p>
+    <label class="row">
+      <span>{t('servers.add.claim.pairLabel')}</span>
+      <input class="field mono" bind:value={pairCode} placeholder={t('servers.add.claim.pairPlaceholder')} data-testid="pair-code" />
+    </label>
+    <label class="row">
+      <span>{t('servers.add.claim.spaceName')}</span><input class="field" bind:value={name} placeholder={found.host} />
+    </label>
+    <label class="row"><span>{t('servers.add.claim.device')}</span><input class="field" bind:value={device} /></label>
+    {#if found.certificate === 'own'}
+      <label class="row">
+        <span>{t('servers.add.claim.pairFingerprint')}</span>
+        <input
+          class="field mono"
+          bind:value={pasted}
+          placeholder={t('servers.add.claim.pairFingerprintPlaceholder')}
+          data-testid="pair-fingerprint"
+        />
+      </label>
+      <p class="sub"><Icon name="lock" size={11} /> {t('servers.add.claim.pairPasteText', { host: found.host })}</p>
+    {/if}
+    <div class="acts">
+      <button class="btn primary" disabled={busy || !pairCode.trim()} onclick={() => void pair()} data-testid="pair-go">
+        {busy ? t('servers.add.claim.pairing') : t('servers.add.claim.pair')}
+      </button>
+    </div>
   </div>
 {/if}
 

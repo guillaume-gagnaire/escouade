@@ -103,6 +103,31 @@ pub fn message(address: &str, server: &str, challenge: &str, fingerprint: Option
     .into_bytes()
 }
 
+/// The first line of what a computer's device of a key signs to connect over https (EX-3, ESC-875).
+pub const DESK_LABEL: &str = "escouade/desk-proof/v1";
+
+/// What a computer's device of a key signs, in place of a token (EX-3, ESC-875; the motive of the browser's proof,
+/// BC-2): the label, what it is for (`connect`, `forget`, `update`, `rotate`), the challenge of this connection, the
+/// address the computer reached (`https://host[:port]`, its host the request's `Host`), the fingerprint of the server's
+/// own certificate (hexadecimal; `-` when it is served in http on the loopback or behind a proxy), the device and the
+/// client's version, one per line. A signature is replayed neither on another server (its address, its certificate),
+/// nor for another purpose, device or connection.
+pub fn desk_message(
+    purpose: &str,
+    challenge: &str,
+    address: &str,
+    fingerprint: Option<&str>,
+    device: &str,
+    version: &str,
+) -> Vec<u8> {
+    format!(
+        "{DESK_LABEL}\n{purpose}\n{challenge}\n{}\n{}\n{device}\n{version}",
+        address.trim().trim_end_matches('/').to_ascii_lowercase(),
+        fingerprint.unwrap_or("-")
+    )
+    .into_bytes()
+}
+
 /// The message signed by the key of `seed`: base64url, without padding.
 pub fn sign(seed: &[u8; 32], message: &[u8]) -> String {
     let signature = SigningKey::from_bytes(seed).sign(message);

@@ -40,7 +40,7 @@ const KEPT_LINES: usize = 60;
 
 /// Where to reach a server: a host of `~/.ssh/config` (`acme-escouade`) or one typed (`escouade@vps.example.net`), and
 /// the SSH port when typed with it (`…:2222`).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Dest {
     pub target: String,

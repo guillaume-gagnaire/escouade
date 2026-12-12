@@ -8318,7 +8318,30 @@ pub async fn servers_claim(
 ) -> Res<crate::servers::Outcome<String>> {
     let settings = core.settings.read().clone();
     let data = core.data.root().to_path_buf();
-    Ok(servers.claim(&settings, &data, ask).await)
+    Ok(servers.inner().claim(&settings, &data, ask).await)
+}
+
+/// « Appairer ce poste » (EX-3): the server at `ask.url`, already taken, paired by the code its owner made, this
+/// computer's device there one of its key; nothing sent before its certificate is validated, pinned or proved. Its id,
+/// or the problem.
+#[cfg(feature = "desktop")]
+#[tauri::command]
+pub async fn servers_pair(
+    core: CoreState<'_>,
+    servers: ServersState<'_>,
+    ask: crate::servers::ServerPairAsk,
+) -> Res<crate::servers::Outcome<String>> {
+    let settings = core.settings.read().clone();
+    let data = core.data.root().to_path_buf();
+    Ok(servers.inner().pair_https(&settings, &data, ask).await)
+}
+
+/// « Renouveler le certificat » (EX-0, EX-3) of the server `id`, reached by its https address: asked by this
+/// computer's key, then the rotation followed here. The new fingerprint, or what refused it.
+#[cfg(feature = "desktop")]
+#[tauri::command]
+pub async fn server_rotate_certificate(servers: ServersState<'_>, id: String) -> Res<String> {
+    servers.inner().rotate_certificate(&id).await
 }
 
 /// Where a window connects, read before each of its tries: the main window to the server it is on (none on this

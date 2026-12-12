@@ -3,40 +3,32 @@
 # repository and the path deploy/coolify/docker-compose.yml). During the beta, the image's tag is `beta` (or the exact
 # version): `2.3` is put on the stable versions of 2.3 alone (scripts/image-tags.mjs).
 #
-# As it is, nothing goes on the Internet: the API is published on 127.0.0.1 of the Coolify host alone, and reached
-# through an SSH tunnel to it. escouade-server is in the container, not on the host: the tunnel needs an SSH account on
-# the host, best one of the tunnel alone, made in Coolify › Servers › localhost › Terminal:
-#
-#   useradd -m -s /usr/sbin/nologin escouade-tunnel
-#   install -d -m 700 -o escouade-tunnel -g escouade-tunnel /home/escouade-tunnel/.ssh
-#   echo 'restrict,port-forwarding,permitopen="127.0.0.1:46480",command="/usr/sbin/nologin" <public key>' \
-#     > /home/escouade-tunnel/.ssh/authorized_keys
-#   chown escouade-tunnel: /home/escouade-tunnel/.ssh/authorized_keys && chmod 600 /home/escouade-tunnel/.ssh/authorized_keys
-#
-# Its key opens a forward to 127.0.0.1:46480 and nothing else (no command, no other port). From your computer:
-#
-#   ssh -N -L 46480:127.0.0.1:46480 escouade-tunnel@<the Coolify host>
-#
-# In Escouade, « Connect to a server » with that host: it finds no escouade-server on the host and takes the port.
-# First pairing, without a console (ESC-874): the ESCOUADE_OWNER line below, which « Ajouter un serveur » (Add a server)
-# gives, set in the resource's Environment Variables before the deployment; or the claim code of its log (the resource ›
-# Logs). The terminal still pairs: the resource › Terminal (the escouade container): escouade-server pair. Then nothing more
-# in a terminal: the other devices, the server's state and log are in Escouade (Settings of the server's space,
-# « Devices », « General »); a new image is Advanced › Pull Latest Images & Restart. The harnesses install
-# from Escouade (Settings › Accounts and harnesses of the server's space, « Install »), into /data, that terminal as the
-# fallback; their accounts sign in there too (« Add an account… »).
+# With a domain, behind Coolify's proxy (Traefik, TLS by Let's Encrypt): no SSH account on the host, no terminal.
+# Escouade reaches the server by its https address (EX-3): in Escouade, Settings › Servers › « Ajouter un serveur » (Add
+# a server), the domain Coolify gives the resource (its « Domains » field, https://escouade.example.com). Before the
+# first deployment, set ESCOUADE_OWNER in the resource's Environment Variables: the line « Ajouter un serveur » gives,
+# your computer's public key, nothing secret. Escouade then says « Ce serveur t'attend » (This server waits for you):
+# « Prendre le serveur » (Take the server), then « Ouvrir l'espace » (Open the space). Without ESCOUADE_OWNER, the claim
+# code of its log (the resource › Logs) takes it. Your computer's device there is one of its key: no token crosses the
+# network, it signs a challenge at each connection. The other computers pair by a code made in the space (Settings ›
+# Devices, « Create a code »); the server's state and log are in Escouade (Settings › General of the space); a new image
+# is Advanced › Pull Latest Images & Restart. The harnesses install from Escouade (Settings › Accounts and harnesses of
+# the space, « Install »), into /data; their accounts sign in there too (« Add an account… »).
 #
 # What survives a restart, a redeploy and a new image: the volume escouade-data (/data: the state, the projects and
 # worktrees, the harnesses and their accounts). /tmp is in memory. Deleting the resource with its volumes, or
 # `docker volume rm`, erases everything: back it up from Escouade, the resource running (Settings › General of the server's
 # space, « Back up… »: an archive encrypted on your computer).
 #
-# With a domain, behind Coolify's proxy (Traefik, TLS by Let's Encrypt), instead of the tunnel: uncomment the two
-# lines marked « domain » and remove the `ports`. Then the API is on the Internet behind TLS: whoever reaches the domain
-# may try to pair (a code of 40 bits, valid 10 minutes, once, 5 wrong tries) or a token (256 bits); every try is in the
-# log, and too many failures close the connections for a minute. Prefer the tunnel; a domain only with an IP allow list
-# on the proxy or a private network (Tailscale, WireGuard), and never without TLS. The client of Escouade reaches a
-# server by its SSH tunnel today; the address of a domain (wss://) comes with its ticket.
+# The risk of a domain: the API is on the Internet behind TLS. Whoever reaches the domain may try a pairing code (40
+# bits, valid 10 minutes, once, 120 tries read a minute at most) or a device's proof (a key's signature, 256-bit
+# tokens for the phones); every try is in the log, bounded. Better with an IP allow list on the proxy, or a private
+# network (Tailscale, WireGuard); never without TLS. Declare Coolify's proxy (ESCOUADE_SERVER_TRUST_PROXIES below): each
+# client behind it then counts its failed tries apart.
+#
+# Without a domain, the API published on 127.0.0.1 of the host and an SSH tunnel to it: deploy/docker-compose.yml. A
+# server known by its SSH tunnel keeps working until Escouade leaves SSH; add it again by its domain, then remove the
+# old space.
 
 services:
   escouade:
@@ -44,13 +36,17 @@ services:
     image: ghcr.io/guillaume-gagnaire/escouade/escouade-server:2.3
     restart: unless-stopped
     environment:
-      # The API on the container's network (the published port, or Coolify's proxy, reaches it). There it is in clear
-      # (plain HTTP and WebSocket, no TLS): every container of this network (on Coolify, the other resources sharing it)
-      # reaches it and may try pairing codes. TLS is the tunnel's or Coolify's proxy's (the « domain » lines).
+      # The API on the container's network, for Coolify's proxy. There it is in clear (plain HTTP and WebSocket, no
+      # TLS): every container of this network (on Coolify, the other resources sharing it) reaches it and may try pairing
+      # codes. TLS is Coolify's proxy's.
       - ESCOUADE_SERVER_LISTEN=0.0.0.0
       # On another address than the loopback, the server serves https by its own certificate (EX-0), unless something in
-      # front of it holds TLS: here the SSH tunnel or Coolify's proxy.
+      # front of it holds TLS: here Coolify's proxy.
       - ESCOUADE_SERVER_BEHIND_PROXY=1
+      # The domain: Coolify makes one for the port 46480 and routes it through Traefik, in TLS.
+      - SERVICE_FQDN_ESCOUADE_46480
+      # The API takes that name in a request's Host (any other name is still refused).
+      - ESCOUADE_SERVER_ALLOW_HOSTS=${SERVICE_FQDN_ESCOUADE}
       # Coolify runs it: for a new image, Escouade says Coolify's button (Advanced › Pull Latest Images & Restart).
       - ESCOUADE_SERVER_PLATFORM=coolify
       # The computer that takes this new server without a console (ESC-874): the line Escouade gives in « Ajouter un
@@ -61,21 +57,16 @@ services:
       # each host of the projects' lists, on its port, and passes the bytes as they are to its connector (the certificate is
       # checked end to end, by the name); the extra_hosts below make each name that address. Off by default.
       # - ESCOUADE_SERVER_GATE_LOOPBACK=1
-      # domain: Coolify makes a domain for the port 46480 and routes it through Traefik, in TLS.
-      # - SERVICE_FQDN_ESCOUADE_46480
-      # domain: the API takes that name in a request's Host (any other name is still refused).
-      # - ESCOUADE_SERVER_ALLOW_HOSTS=${SERVICE_FQDN_ESCOUADE}
-      # domain: the address of Coolify's proxy on this network (docker inspect coolify-proxy), whose X-Forwarded-For
-      # is read: each client behind it counts its failed tries apart.
+      # The address of Coolify's proxy on this network (docker inspect coolify-proxy), whose X-Forwarded-For is read:
+      # each client behind it counts its failed tries apart. Set it: without it, every client counts as one.
       # - ESCOUADE_SERVER_TRUST_PROXIES=10.0.1.2
       # The browser's client stays off here: "1" serves the interface on the same port, at https://<the domain> (with
-      # ESCOUADE_SERVER_ALLOW_HOSTS above; http:// of the domain is refused) or through the SSH tunnel.
+      # ESCOUADE_SERVER_ALLOW_HOSTS above; http:// of the domain is refused).
       # - ESCOUADE_SERVER_BROWSER=1
-    ports:
-      # 127.0.0.1 of the Coolify server only: an SSH tunnel reaches it. Never "46480:46480".
-      - '127.0.0.1:46480:46480'
-      # The phone's WireGuard tunnel (escouade-server phone on): its UDP port alone, the API stays inside the tunnel.
-      # - '51820:51820/udp'
+    # No port published: Coolify's proxy reaches the API on the container's network. Never "46480:46480".
+    # ports:
+    # The phone's WireGuard tunnel (escouade-server phone on): its UDP port alone, the API stays inside the tunnel.
+    # - '51820:51820/udp'
     volumes:
       - escouade-data:/data
     read_only: true
