@@ -81,6 +81,14 @@ docker build -f deploy/Dockerfile --build-arg VERSION=2.3.0 -t escouade-server:2
 sh scripts/server-image-test.sh escouade-server:2.3.0 --harness
 ```
 
+`scripts/server-coolify-check.sh <image> [<port>]` runs it as Coolify does (the options of `coolify/docker-compose.yml`),
+without a domain (https by its own certificate, on `127.0.0.1:<port>` of the host) then behind a proxy (a Caddy in TLS
+on `<port>+1`), and tries from the host, as Escouade does and without a console, each gesture of an execution server
+the app holds: the claim by `ESCOUADE_OWNER`, the devices, the overview and the log, an agent in a worktree, the
+harnesses, the gate and its `extra_hosts`, a backup, « Renouveler le certificat » (Renew the certificate), a restart.
+Podman by default (`DOCKER=docker` else; build with `--format docker` for its `HEALTHCHECK`). `docs/REMOTE.md` (EX-5)
+says what each line checks.
+
 `scripts/server-release.sh` is the Release's part for one architecture (archive, signature checked, image pushed by
 its digest), and runs the same way as a dry run with a key of your own and without `PUSH=1`.
 `scripts/server-install-test.sh` tries `install.sh` on a machine with systemd (the CI's runner, or a container of

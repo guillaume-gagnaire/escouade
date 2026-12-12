@@ -334,6 +334,11 @@ pub struct Status {
     pub entry: Option<String>,
     /// Whether the gate runs.
     pub gate: bool,
+    /// Whether the names on the loopback are on (`--gate-loopback`, RP-7).
+    pub loopback: bool,
+    /// The Compose's `extra_hosts` for the projects' lists (`escouade-server gate-hosts`, EX-5): one
+    /// `name:127.77.x.y` per host by name, read only; empty without the gate or a host by name.
+    pub extra_hosts: Vec<String>,
     pub connectors: Vec<entry::View>,
     /// The codes that wait: the name to be and their end (never the code).
     pub pending: Vec<PendingCode>,
@@ -378,6 +383,14 @@ impl Core {
                 .then(|| registry.as_ref().and_then(|r| r.entry_url()))
                 .flatten(),
             gate: self.gate.is_on(),
+            loopback: self.gate.gate().is_some_and(|g| g.loopback_on()),
+            extra_hosts: if self.gate.is_on() {
+                escouade_gate::Lists::read(&self.lists_file())
+                    .map(|l| escouade_gate::loopback::extra_hosts(&l))
+                    .unwrap_or_default()
+            } else {
+                Vec::new()
+            },
             connectors: registry.as_ref().map(|r| r.views()).unwrap_or_default(),
             pending: registry
                 .as_ref()

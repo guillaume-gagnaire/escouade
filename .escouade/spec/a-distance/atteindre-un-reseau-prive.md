@@ -203,6 +203,7 @@ Dans `deploy/docker-compose.yml` et `deploy/coolify/docker-compose.yml` :
 ```
 
 - **`escouade-server gate-hosts`** (dans le conteneur : `docker compose exec escouade escouade-server gate-hosts` ; sur Coolify, le Terminal de la ressource) imprime le bloc `extra_hosts` des listes du dossier des données, une ligne par nom, à coller sous le service, puis `docker compose up -d` ; sans hôte par nom, un commentaire.
+- **Sans console** (EX-5, ESC-877) : Réglages de l'espace › Réseau privé montre les mêmes lignes, en lecture, dans « Les noms en boucle locale » (avec « Copier »), dès que la porte tourne, et dit si les noms en boucle locale sont allumés (`ESCOUADE_SERVER_GATE_LOOPBACK=1`) ; sans hôte par nom, il le dit. Le serveur les donne dans `private_network_status` (`loopback`, `extraHosts`), lues des listes à chaque appel ; rien ne s'y écrit depuis l'app (le Compose reste celui de Coolify).
 - **Un nouvel hôte** dans une liste veut sa ligne et un redémarrage du conteneur ; l'adresse des noms déjà là ne change pas.
 - Le `sysctl` n'ouvre rien seul : il permet aux process du conteneur d'écouter sous 1024 dans le réseau du conteneur, et à rien d'autre.
 

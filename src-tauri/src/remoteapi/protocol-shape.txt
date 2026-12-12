@@ -14,6 +14,7 @@ additive ESC-880 : plugin_profile_secret_move (la 2.2.28, ESC-879), et profile, 
 additive ESC-881 : rien de changé sur le fil ; l'empreinte suit un type par son chemin (le chemin écrit, son module, son use), le nom seul en repli : les homonymes sérialisés d'autres modules n'y entrent plus (le Step de servers::recognize changeait 97 commandes qui portent un workflow), et le type d'une autre crate n'est plus caché par un homonyme de la crate qui le cite
 additive ESC-874 : claim et claimChallenge (EX-2, la prise d'un serveur neuf sans console), la raison claim ; fingerprint facultatif sur le code d'appairage et le QR du téléphone, owner facultatif sur /.well-known/escouade, claimed facultatif sur la vue des serveurs du poste
 additive ESC-875 : desk facultatif sur pair et claim, address, update et rotate facultatifs sur prove (EX-3) ; servers_pair et server_rotate_certificate du poste ; https sur la vue des serveurs, claimed retiré
+additive ESC-877 : private_network_status porte loopback et extraHosts (les lignes de gate-hosts) ; plugin_run, plugin_start et plugin_seed_offers suivis jusqu'aux types d'escouade-plugins réexportés, leur forme inchangée
 command account_add_machine computer served e79224ec433547ee
 command account_create computer served b7dd6b68b1d1d571
 command account_key computer served beadf2a621e906e8
@@ -343,16 +344,16 @@ command plugin_profile_secrets computer served dc97468a29767218
 command plugin_project_set computer served 23f102878370dae2
 command plugin_project_write computer served 2db70b765a044712
 command plugin_remove computer served 806f56544a5721b3
-command plugin_run computer served 51cec2b97a5bdc80
+command plugin_run computer served 21acfbebcb3737bf
 command plugin_secret_move computer served cd0bbd743bca0e7b
 command plugin_secrets computer served 7fabce0668c239c0
-command plugin_seed_offers computer served 300880129b122027
+command plugin_seed_offers computer served 0fd61fd4687d87c4
 command plugin_set_enabled computer served b43237e1c8b978cf
 command plugin_set_permission computer served 464281f0f3d77742
 command plugin_set_project computer served 53a2f5a427b6ee97
 command plugin_set_secret computer served ca3aba4c5c5a067e
 command plugin_set_setting computer served dfc707b784567dc2
-command plugin_start computer served 97d3cdc7ac9f819c
+command plugin_start computer served 8f2a3f5b79631c0a
 command plugins_auto_failed computer served 613d9a69eaf81073
 command plugins_check_updates computer served e5fa97d0ae6e7f46
 command plugins_list computer served 1b4c90696dcec1b2
@@ -379,7 +380,7 @@ command private_network_pair computer served cd85628b69c584fc
 command private_network_project computer served 754d020632813a59
 command private_network_remove computer served 49c94b964b0fc287
 command private_network_set_project computer served 658777bc3dcf27cf
-command private_network_status computer served 7c0179e106e46108
+command private_network_status computer served 46fcd9696f2c1ccf
 command project_code_host computer served 3cd8d2daaeb436bf
 command project_environments computer served d1b26d0846f95ab1
 command project_environments_read computer served 48be5c981ac87828

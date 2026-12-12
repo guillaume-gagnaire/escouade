@@ -58,6 +58,16 @@ export default {
     paired: '« {name} » est appairé.',
     waiting: 'Un code attend pour « {name} » jusqu’à {time}.',
   },
+  // Les lignes extra_hosts du Compose, en lecture (escouade-server gate-hosts, RP-7, EX-5).
+  gateHosts: {
+    title: 'Les noms en boucle locale',
+    text: 'Pour ce qui ignore les proxys (Maven, Gradle, un programme qui ouvre ses sockets lui-même), la porte écoute aussi sur une adresse 127.77.x.y par hôte des listes. Ces lignes vont sous le service du Compose ; sur Coolify, dans le Compose de la ressource, puis redéploie.',
+    on: 'Allumés sur ce serveur (ESCOUADE_SERVER_GATE_LOOPBACK=1).',
+    off: 'Éteints sur ce serveur : pose ESCOUADE_SERVER_GATE_LOOPBACK=1 dans le Compose pour s’en servir.',
+    none: 'Aucun hôte par nom dans les listes des projets : pas de ligne extra_hosts.',
+    copy: 'Copier',
+    copied: 'Lignes extra_hosts copiées.',
+  },
   journal: {
     title: 'Le journal',
     desc: 'Les 1 000 dernières connexions des agents, permises ou refusées. Vidé au redémarrage du serveur.',

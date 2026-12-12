@@ -525,6 +525,41 @@ fn a_serialized_homonym_never_changes_a_command_that_does_not_carry_it() {
     assert_ne!(recognized(&sources("u32", "u64")), before);
 }
 
+#[test]
+fn a_module_re_exported_by_a_glob_leads_to_its_own_type_never_to_a_homonym() {
+    // `plugins` re-exports another crate (`pub use escouade_plugins::*`): `crate::plugins::runtime::Status` is that
+    // crate's, never the `Status` of the private network (ESC-877: a field added to it changed `plugin_run`).
+    let sources = |runtime: &str, private: &str| {
+        let core = format!(
+            "mod plugins {{ pub use escouade_plugins::*; }}\n\
+             mod privateentry {{ #[derive(serde::Serialize)] pub struct Status {{ a: {private} }} }}\n\
+             mod commands {{ #[derive(serde::Serialize)] pub struct PluginRun {{ status: crate::plugins::runtime::Status }} }}"
+        );
+        let plugins = format!(
+            "pub mod runtime {{ #[derive(serde::Serialize)] pub struct Status {{ phase: {runtime} }} }}"
+        );
+        let mut s = Sources::default();
+        collect(&syn::parse_file(&core).unwrap().items, "escouade", &mut s);
+        collect(
+            &syn::parse_file(&plugins).unwrap().items,
+            "escouade-plugins",
+            &mut s,
+        );
+        s
+    };
+    let run = |s: &Sources| {
+        hash_of(
+            "fn plugin_run() -> PluginRun",
+            ["PluginRun".to_string()].into_iter().collect(),
+            "escouade::commands",
+            s,
+        )
+    };
+    let before = run(&sources("u32", "u32"));
+    assert_eq!(run(&sources("u32", "u64")), before, "the homonym changed");
+    assert_ne!(run(&sources("u64", "u32")), before, "its own type changed");
+}
+
 /// A definition of the workspace: its crate, its text as the wire sees it, the names it refers to.
 #[derive(Debug, Clone)]
 struct Def {
@@ -1009,10 +1044,33 @@ fn module_at(segs: &[String], from: &str, sources: &Sources, depth: usize) -> Op
         module = if seg == "super" {
             parent(&module)?
         } else {
-            format!("{module}::{seg}")
+            child_of(&module, seg, sources, depth)
         };
     }
     Some(module)
+}
+
+/// The module `seg` of the module `module`: its own child, else one of a crate it re-exports by a glob (`pub use
+/// escouade_plugins::*` in `plugins`: `crate::plugins::runtime` is `escouade-plugins::runtime`). ESC-877: unresolved, the
+/// `Status` of `plugin_run` fell back to every `Status` of the crate, and a field added to the private network's
+/// changed it.
+fn child_of(module: &str, seg: &str, sources: &Sources, depth: usize) -> String {
+    let child = format!("{module}::{seg}");
+    if sources.scopes.contains_key(&child) || depth > 8 {
+        return child;
+    }
+    sources
+        .scopes
+        .get(module)
+        .and_then(|scope| {
+            scope.globs.iter().find_map(|glob| {
+                let mut path = glob.clone();
+                path.push(seg.to_string());
+                module_at(&path, module, sources, depth + 1)
+                    .filter(|m| sources.scopes.contains_key(m))
+            })
+        })
+        .unwrap_or(child)
 }
 
 /// The arguments the remote call gives from what it holds, never from the client (`remoteapi::FromCall`).
