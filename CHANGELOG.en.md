@@ -8,11 +8,14 @@ To write an entry: one or two short sentences, for a human reader. What they can
 
 - Servers: a server’s Private network settings show the `extra_hosts` lines to paste into its Compose for the names on the loopback, and say whether they are on; no need for Coolify’s terminal to get them.
 
+## [2.3.0-beta.21] — 2026-12-12
+
+- Servers: an execution server now opens by its https address, with no SSH account on its machine: this computer shows itself by its key, and no token crosses the network. A server taken already pairs with its owner’s code, and “Renew the certificate” is in the space’s settings; the servers known by SSH work as before.
+
 ## [2.3.0-beta.20] — 2026-12-11
 
 - Agents: right-click an agent to make it squad lead, or to remove that role, without going through the project’s settings.
 - Servers: a new execution server is now taken without a console. “Add a server” gives the line that names this computer in its configuration, or takes the code its log shows; the pairing code and the phone’s QR code carry its certificate’s fingerprint, checked before anything is sent.
-- Servers: an execution server now opens by its https address, with no SSH account on its machine: this computer shows itself by its key, and no token crosses the network. A server taken already pairs with its owner’s code, and “Renew the certificate” is in the space’s settings; the servers known by SSH work as before.
 
 ## [2.3.0-beta.19] — 2026-12-11
 
