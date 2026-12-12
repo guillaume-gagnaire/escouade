@@ -2,9 +2,9 @@
   // « Ajouter un serveur » (EX-1, ESC-873, docs/TEAM-MULTI.md § 4, design/team-multi `ajouter`, `reconnu`, `erreur`):
   // one field, the address; the kind recognized by the core in the order of § 4.2, never asked. A team link opens
   // « Rejoindre » on it; a team server goes on to today's ways (join by a link, create with a token) until the teams
-  // of MT; a new execution server is claimed without a console (EX-2, ClaimServer), its pairing over https comes with
-  // EX-3. Each failure
-  // says what happened and the gesture after (§ 4.4), with « Ce qu'Escouade a essayé ».
+  // of MT; a new execution server is claimed without a console (EX-2, ClaimServer), one taken already paired by its
+  // owner's code, then opened over https (EX-3). Each failure says what happened and the gesture after (§ 4.4),
+  // with « Ce qu'Escouade a essayé ».
   import { onDestroy, tick } from 'svelte';
   import { t } from '../../lib/i18n';
   import { adding, recognize, type AddProblem, type Recognition, type Recognized, type Tried } from '../../lib/servers.svelte';

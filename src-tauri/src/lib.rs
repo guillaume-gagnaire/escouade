@@ -423,6 +423,9 @@ mod recognize_tests;
 // The claim of a new escouade-server without a console (EX-2, ESC-874).
 #[cfg(test)]
 mod claim_tests;
+// An execution server reached by its https address, without SSH (EX-3, ESC-875).
+#[cfg(test)]
+mod https_tests;
 mod sessioncopy;
 mod sharing;
 #[cfg(test)]
@@ -945,6 +948,14 @@ pub fn run() {
                     servers::sshconfig::user_config(),
                 )
             };
+            // A server reached by its https address (EX-3) reads this computer's settings (its proxy) at each connection.
+            {
+                let core = Arc::downgrade(&core);
+                servers.set_settings(Arc::new(move || match core.upgrade() {
+                    Some(core) => core.settings.read().clone(),
+                    None => Default::default(),
+                }));
+            }
             servers.resume();
             app.manage(servers);
             if !paths::hidden_window() {

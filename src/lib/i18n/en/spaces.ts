@@ -272,6 +272,21 @@ export default {
     noNews: 'The server did not say how the restoration went. Check that it restarted: read this page again once reconnected.',
   },
 
+  // Settings › General of a server reached by its https address (EX-3): its own certificate, renewed.
+  certificate: {
+    title: 'Certificate of {name}',
+    pinned: 'Its own certificate, pinned on this computer',
+    pinnedDesc:
+      'This computer checks it at each connection. Renewing it draws a new one, signed by the old key: the devices of the server follow it without being asked anything.',
+    renew: 'Renew the certificate',
+    renewing: 'Renewing…',
+    confirmTitle: 'Renew the certificate of {name}?',
+    confirmText:
+      'The old key signs the new certificate, then is erased. The open connections go on; the next ones use the new certificate.',
+    confirm: 'Renew',
+    renewed: 'Renewed: this computer pinned the new certificate.',
+  },
+
   // Settings › General of a server (ESC-702): the server's own update, not this computer's.
   update: {
     title: 'Updates of {name}',

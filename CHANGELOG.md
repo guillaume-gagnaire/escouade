@@ -8,6 +8,7 @@ Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. 
 
 - Agents : le clic droit sur un agent le nomme chef d’escouade, ou lui retire ce rôle, sans passer par les réglages du projet.
 - Serveurs : un serveur d’exécution neuf se prend sans console. « Ajouter un serveur » donne la ligne qui inscrit ce poste dans sa configuration, ou prend le code que son journal affiche ; le code d’appairage et le QR du téléphone portent l’empreinte de son certificat, vérifiée avant d’envoyer quoi que ce soit.
+- Serveurs : un serveur d’exécution s’ouvre maintenant par son adresse https, sans compte SSH sur sa machine : ce poste s’y présente par sa clé, et aucun jeton ne passe sur le réseau. Un serveur déjà pris s’appaire par le code de son propriétaire, et « Renouveler le certificat » est dans les réglages de l’espace ; les serveurs connus par SSH marchent comme avant.
 
 ## [2.3.0-beta.19] — 2026-12-11
 

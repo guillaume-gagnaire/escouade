@@ -167,7 +167,9 @@ describe('the image and its examples open nothing by default', () => {
   });
 
   for (const compose of ['deploy/docker-compose.yml', 'deploy/coolify/docker-compose.yml']) {
-    it(`${compose}: the port on 127.0.0.1 of the host alone, read-only, no capability`, () => {
+    // Coolify's example has a domain (EX-3): Coolify's proxy holds TLS, no port published, no SSH account on the host.
+    const coolify = compose.includes('coolify');
+    it(`${compose}: ${coolify ? 'a domain behind Coolify’s proxy alone' : 'the port on 127.0.0.1 of the host alone'}, read-only, no capability`, () => {
       const text = read(compose);
       const active = text
         .split('\n')
@@ -180,14 +182,23 @@ describe('the image and its examples open nothing by default', () => {
       expect(text).toMatch(/ESCOUADE_SERVER_LISTEN[^\n]*0\.0\.0\.0/);
       expect(text).toMatch(/in clear/);
       const ports = [...active.matchAll(/^\s+- ["']?([^"'\s]+)["']?$/gm)].map((m) => m[1]).filter((p) => /^[\d.]*:?\d+:\d+$/.test(p));
-      expect(ports).toEqual(['127.0.0.1:46480:46480']);
+      expect(ports).toEqual(coolify ? [] : ['127.0.0.1:46480:46480']);
       expect(active).toContain('read_only: true');
       expect(active).toMatch(/cap_drop:\n\s+- ALL/);
       expect(active).toContain('no-new-privileges:true');
       expect(active).toMatch(/mem_limit: \d+[mg]/);
       expect(active).toMatch(/pids_limit: \d+/);
       // A domain only through Coolify's proxy, which holds TLS; nothing else listens on the Internet.
-      expect(active).not.toContain('SERVICE_FQDN');
+      if (coolify) {
+        expect(active).toMatch(/- SERVICE_FQDN_ESCOUADE_46480\n/);
+        expect(active).toMatch(/- ESCOUADE_SERVER_ALLOW_HOSTS=\$\{SERVICE_FQDN_ESCOUADE\}\n/);
+        expect(active).toMatch(/- ESCOUADE_SERVER_BEHIND_PROXY=1\n/);
+        expect(active).not.toMatch(/^\s+ports:/m);
+        // Neither an SSH account on the host nor a tunnel: the poste reaches it by its https address.
+        expect(text).not.toMatch(/useradd|authorized_keys|ssh -N/);
+      } else {
+        expect(active).not.toContain('SERVICE_FQDN');
+      }
       // The names on the loopback (RP-7): the sysctl of the container's network, active, no capability given back; the
       // extra_hosts of each name at its address 127.77.x.y, from `escouade-server gate-hosts`; the variable that turns
       // them on said.

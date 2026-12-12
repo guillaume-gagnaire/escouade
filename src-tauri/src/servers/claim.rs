@@ -122,10 +122,12 @@ pub enum ClaimWay {
     Code { line: String },
 }
 
-/// A claim that passed: the device's token (to the keychain, never shown), its name there, the fingerprint pinned.
+/// A claim that passed: the device's token (to the keychain, never shown; empty for a device of this computer's key,
+/// EX-3), its id and its name there, the fingerprint pinned.
 #[derive(Debug, Clone)]
 pub struct Claimed {
     pub token: String,
+    pub device_id: String,
     pub device: String,
     /// The fingerprint pinned (its own certificate), as the screen shows it; None for a public certificate or the
     /// loopback.
@@ -156,7 +158,7 @@ fn net(e: impl std::fmt::Display) -> NotClaimed {
 
 /// The WebSocket of the remote API at `url` (`https://host[:port]`, or `http://` on the loopback), over `tls` when
 /// given.
-async fn open(
+pub(crate) async fn open(
     settings: &Settings,
     url: &str,
     tls: Option<Arc<rustls::ClientConfig>>,
@@ -198,7 +200,7 @@ async fn open(
     Ok(ws)
 }
 
-async fn next(
+pub(crate) async fn next(
     ws: &mut tokio_tungstenite::WebSocketStream<Box<dyn Io>>,
 ) -> Result<ToClient, NotClaimed> {
     loop {
@@ -223,7 +225,7 @@ async fn next(
     }
 }
 
-async fn send(
+pub(crate) async fn send(
     ws: &mut tokio_tungstenite::WebSocketStream<Box<dyn Io>>,
     m: &ToServer,
 ) -> Result<(), NotClaimed> {
@@ -253,6 +255,8 @@ fn proof_words(e: escouade_cert::ProofError) -> NotClaimed {
 
 /// The claim of the server at `url` (its origin, as « Ajouter un serveur » reached it), this computer named `name`
 /// there, by `way`. Nothing secret leaves, nothing is signed nor pinned, before the server's certificate is proved.
+/// Its device has a token (EX-2's way, kept for the tests of the claim).
+#[cfg_attr(not(test), allow(dead_code))]
 pub async fn claim(
     settings: &Settings,
     data: &Path,
@@ -260,6 +264,20 @@ pub async fn claim(
     name: &str,
     way: ClaimWay,
 ) -> Result<Claimed, NotClaimed> {
+    claim_with(settings, data, url, name, way, None).await
+}
+
+/// [`claim`], its device one of this computer's key when `desk` is given (EX-3: `escouade-owner:ed25519:…`, the public
+/// half of the key the keychain keeps): no token then, the device proves itself over https at each connection.
+pub async fn claim_with(
+    settings: &Settings,
+    data: &Path,
+    url: &str,
+    name: &str,
+    way: ClaimWay,
+    desk: Option<String>,
+) -> Result<Claimed, NotClaimed> {
+    let keyed = desk.is_some();
     let origin = escouade_cert::verify::origin_of(url)
         .ok_or_else(|| not("net", tr!("Adresse illisible.", "Unreadable address.")))?;
     let address = url.trim().trim_end_matches('/').to_string();
@@ -353,6 +371,7 @@ pub async fn claim(
             key,
             code: code
                 .map(|letters| format!("{}-{}-{}", &letters[..4], &letters[4..8], &letters[8..])),
+            desk,
             protocol: Some(proto::PROTOCOL),
             min_protocol: Some(proto::MIN_SERVER_PROTOCOL),
         },
@@ -425,11 +444,84 @@ pub async fn claim(
     }
     let _ = tokio::time::timeout(Duration::from_secs(2), ws.close(None)).await;
     match answer {
-        ToClient::Paired { device, token, .. } if !token.is_empty() => Ok(Claimed {
+        ToClient::Paired { device, token, .. } if keyed || !token.is_empty() => Ok(Claimed {
             token,
+            device_id: device.id,
             device: device.name,
             fingerprint: fingerprint.map(|f| f.display()),
             used_claim_key,
+        }),
+        ToClient::Refused {
+            reason,
+            error,
+            code,
+            ..
+        } => Err(not(reason.as_deref().unwrap_or(&code), error)),
+        other => Err(net(format!("unexpected answer: {other:?}"))),
+    }
+}
+
+/// « Appairer ce poste » (EX-3) on the server at `url`, already taken: by the pairing code its owner made, this computer
+/// named `name` there, its device one of this computer's key (`desk`, `escouade-owner:ed25519:…`): no token. The code
+/// leaves only once the server's certificate is validated, pinned, or proved by `pasted` (the fingerprint shown with
+/// the code).
+pub async fn pair(
+    settings: &Settings,
+    data: &Path,
+    url: &str,
+    code: &str,
+    name: &str,
+    desk: &str,
+    pasted: Option<String>,
+) -> Result<Claimed, NotClaimed> {
+    let address = url.trim().trim_end_matches('/').to_string();
+    let reached = servertrust::reach_why(settings, data, url)
+        .await
+        .map_err(|e| match e {
+            escouade_cert::client::ReachError::Refused(r) => not("net", servertrust::said(&r)),
+            escouade_cert::client::ReachError::Net(e) => net(e),
+        })?;
+    let (tls, fingerprint) = match reached {
+        escouade_cert::client::Reached::Ready(ready) => {
+            let fingerprint = match &ready.seen {
+                Some(Seen::Own(own)) => Some(own.fingerprint),
+                _ => None,
+            };
+            (ready.tls.clone(), fingerprint)
+        }
+        escouade_cert::client::Reached::NeedsProof { own, refusal, .. } => match pasted {
+            Some(p) => {
+                let (ready, _) = servertrust::prove(settings, data, url, &Proof::Pasted(&p))
+                    .await
+                    .map_err(|e| not("fingerprint", e))?;
+                (ready.tls, Some(own.fingerprint))
+            }
+            None => return Err(not("proof", servertrust::said(&refusal))),
+        },
+    };
+    let mut ws = open(settings, &address, tls).await?;
+    send(
+        &mut ws,
+        &ToServer::Pair {
+            code: code.trim().to_string(),
+            name: name.to_string(),
+            key: None,
+            public_key: None,
+            browser: None,
+            scope: None,
+            desk: Some(desk.to_string()),
+        },
+    )
+    .await?;
+    let answer = next(&mut ws).await?;
+    let _ = tokio::time::timeout(Duration::from_secs(2), ws.close(None)).await;
+    match answer {
+        ToClient::Paired { device, .. } => Ok(Claimed {
+            token: String::new(),
+            device_id: device.id,
+            device: device.name,
+            fingerprint: fingerprint.map(|f| f.display()),
+            used_claim_key: false,
         }),
         ToClient::Refused {
             reason,

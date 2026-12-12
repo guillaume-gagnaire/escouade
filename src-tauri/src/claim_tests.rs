@@ -95,6 +95,7 @@ fn claim_message(address: &str, key: Option<String>, code: Option<&str>) -> ToSe
         name: "Portable".into(),
         key,
         code: code.map(str::to_string),
+        desk: None,
         protocol: Some(proto::PROTOCOL),
         min_protocol: Some(proto::MIN_SERVER_PROTOCOL),
     }

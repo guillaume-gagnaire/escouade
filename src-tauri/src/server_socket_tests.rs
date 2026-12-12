@@ -386,6 +386,7 @@ mod unix {
                 public_key: None,
                 browser: None,
                 scope: None,
+                desk: None,
             },
         )
         .await;

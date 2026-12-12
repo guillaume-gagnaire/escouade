@@ -18,12 +18,17 @@
 //!   goes down never touches another's.
 //! - **Forgetting a server** ([`Servers::forget`]): the server asked to revoke this computer when it answers (S15), its
 //!   token and its line forgotten here; the agents of the server go on.
+//! - **A server reached by its https address** (EX-3, ESC-875, [`https`]): no SSH; the window connects to a door of this
+//!   computer's core, which reaches the server in wss, its certificate validated or pinned (EX-0), and proves this
+//!   computer by its key (a signed challenge, no token). Taken ([`Servers::claim`]) or paired ([`Servers::pair_https`])
+//!   by its address; its own certificate renewed from the space ([`Servers::rotate_certificate`]).
 //!
 //! A server is another machine: nothing it says is run here, its texts are data; nothing listens but on this
 //! computer's 127.0.0.1.
 
 pub mod claim;
 pub mod client;
+pub mod https;
 pub mod received;
 pub mod recognize;
 pub mod sshconfig;
@@ -34,6 +39,7 @@ pub mod window;
 use crate::integrations::secrets::{keep_secret, SecretStore};
 use crate::model::{new_id, now_ms};
 use crate::remoteapi::proto::{Machine, Revoked};
+use crate::servertrust;
 use anyhow::{Context, Result};
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
@@ -72,8 +78,12 @@ pub struct Known {
     pub id: String,
     /// The space's name, the user's (« Travail »).
     pub name: String,
-    /// The SSH host.
+    /// The SSH host; none for a server reached by its https address (EX-3).
+    #[serde(default, skip_serializing_if = "no_dest")]
     pub dest: Dest,
+    /// Its https address (EX-3): the window reaches it through this computer's door, not an SSH tunnel.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub https: Option<Https>,
     /// Its address (`HostName` of the config, or the host typed): what the title bar and the policy read.
     pub host: String,
     /// The port of `escouade-server` on it.
@@ -97,6 +107,25 @@ pub struct Known {
     pub problem: Option<Problem>,
 }
 
+fn no_dest(dest: &Dest) -> bool {
+    dest.target.is_empty()
+}
+
+/// How a server reached by its https address is (EX-3, `docs/TEAM-MULTI.md` § 4.5).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Https {
+    /// `https://host[:port]` (`http://` on the loopback alone).
+    pub url: String,
+    /// The fingerprint of its own certificate, pinned (hexadecimal); none for a public certificate.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fingerprint: Option<String>,
+    /// This computer's device there, one of its key: it proves itself by a signed challenge. None: a device of a token
+    /// (claimed with EX-2, its token in the keychain as a paired server's).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub device_id: Option<String>,
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Saved {
@@ -105,14 +134,13 @@ struct Saved {
     /// The server the window is on; none: this computer.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     active: Option<String>,
-    /// The servers claimed by their https address (EX-2), their token in the keychain; their window opens over https
-    /// with EX-3.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    /// The servers claimed by their https address with EX-2, read once: they join `servers` (EX-3).
+    #[serde(default, skip_serializing)]
     claimed: Vec<ClaimedServer>,
 }
 
-/// An execution server this computer claimed by its address (EX-2, `docs/TEAM-MULTI.md` § 5): its token kept as a
-/// paired server's (`server-token-<id>`), its certificate pinned when it is its own.
+/// An execution server this computer claimed by its address with EX-2 (`docs/TEAM-MULTI.md` § 5): its token kept as a
+/// paired server's (`server-token-<id>`), its certificate pinned when it is its own. Read to join the servers known.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ClaimedServer {
@@ -142,6 +170,22 @@ pub struct ServerClaimAsk {
     pub device: String,
     #[serde(default)]
     pub code: Option<String>,
+    #[serde(default)]
+    pub pasted: Option<String>,
+}
+
+/// What « Appairer ce poste » asks of a server reached by its address (EX-3), already taken: the pairing code its owner
+/// made (« Appareils › Appairer un poste »), the space's name, this computer's name there, and the fingerprint of its
+/// own certificate when this computer does not know it yet (shown with the code).
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ServerPairAsk {
+    pub url: String,
+    pub code: String,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub device: String,
     #[serde(default)]
     pub pasted: Option<String>,
 }
@@ -240,6 +284,14 @@ pub enum Problem {
 }
 
 impl Known {
+    /// Its address as the screens show it: the https one, else the SSH host as typed back.
+    pub fn shown(&self) -> String {
+        match &self.https {
+            Some(h) => h.url.clone(),
+            None => self.dest.shown(),
+        }
+    }
+
     /// Where its tunnel goes on the server: its socket, else its port.
     pub fn remote(&self) -> Remote {
         match &self.socket {
@@ -378,7 +430,7 @@ pub struct ServerView {
     pub known: Known,
     /// The window is on it.
     pub active: bool,
-    /// The SSH host as typed back (`acme-escouade`, `escouade@vps.example.net:2222`).
+    /// The SSH host as typed back (`acme-escouade`, `escouade@vps.example.net:2222`), or its https address (EX-3).
     pub ssh: String,
 }
 
@@ -396,9 +448,6 @@ pub struct View {
     /// while the window is on a server (whose own the window reads otherwise).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub locks: Option<crate::locks::Locks>,
-    /// The servers claimed by their address (EX-2), whose window opens over https with EX-3.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub claimed: Vec<ClaimedServer>,
 }
 
 /// How the tunnel of the active server stands.
@@ -486,6 +535,8 @@ struct Live {
 #[derive(Default)]
 struct Current {
     tunnel: Option<Arc<Tunnel>>,
+    /// For a server reached by its https address (EX-3): its door, in place of a tunnel.
+    door: Option<Arc<https::Door>>,
     /// The watch stopped: a tunnel started meanwhile is stopped as it comes.
     closed: bool,
 }
@@ -493,13 +544,16 @@ struct Current {
 impl Live {
     /// The watch stopped, and its tunnel with what it started, now.
     fn close(self) {
-        let tunnel = {
+        let (tunnel, door) = {
             let mut c = self.current.lock();
             c.closed = true;
-            c.tunnel.take()
+            (c.tunnel.take(), c.door.take())
         };
         if let Some(t) = tunnel {
             t.stop();
+        }
+        if let Some(d) = door {
+            d.stop();
         }
         self.stop.notify_one();
         self.stop.notify_waiters();
@@ -509,7 +563,13 @@ impl Live {
 /// The policy of this computer for a server's address (`Locks::check_ssh_server`).
 pub type Policy = Arc<dyn Fn(&str) -> Result<()> + Send + Sync>;
 
+/// This computer's settings as they are now (its proxy, its authorities), for the servers reached over https (EX-3).
+pub type SettingsOf = Arc<dyn Fn() -> crate::model::Settings + Send + Sync>;
+
 pub struct Servers {
+    /// The data folder (the pins of the certificates, EX-0).
+    root: PathBuf,
+    settings: Mutex<Option<SettingsOf>>,
     file: PathBuf,
     tokens_file: PathBuf,
     store: Arc<dyn SecretStore>,
@@ -557,11 +617,40 @@ impl Servers {
         ssh_config: Option<PathBuf>,
     ) -> Arc<Servers> {
         let file = root.join(FILE);
-        let saved = std::fs::read(&file)
+        let mut saved = std::fs::read(&file)
             .ok()
             .and_then(|b| serde_json::from_slice::<Saved>(&b).ok())
             .unwrap_or_default();
-        Arc::new(Servers {
+        // The servers claimed with EX-2 join the others: reached by their address, with their token (EX-3).
+        let claimed = std::mem::take(&mut saved.claimed);
+        let migrated = !claimed.is_empty();
+        for c in claimed {
+            if saved.servers.iter().any(|k| k.id == c.id) {
+                continue;
+            }
+            saved.servers.push(Known {
+                id: c.id,
+                name: c.name,
+                dest: Dest::default(),
+                https: Some(Https {
+                    url: c.url.clone(),
+                    fingerprint: c.fingerprint,
+                    device_id: None,
+                }),
+                host: escouade_cert::refusal::host_of(&c.url).unwrap_or_default(),
+                remote_port: 0,
+                socket: None,
+                device: c.device,
+                added_at: c.added_at,
+                version: None,
+                machine: None,
+                last_seen: None,
+                problem: None,
+            });
+        }
+        let servers = Arc::new(Servers {
+            root: root.to_path_buf(),
+            settings: Mutex::new(None),
             tokens_file: root.join(TOKENS_FILE),
             file,
             store,
@@ -573,7 +662,25 @@ impl Servers {
             attempts: Mutex::new(HashMap::new()),
             live: Mutex::new(HashMap::new()),
             relays: Mutex::new(HashMap::new()),
-        })
+        });
+        if migrated {
+            if let Err(e) = servers.save() {
+                log::warn!("servers: {FILE} not written: {e:#}");
+            }
+        }
+        servers
+    }
+
+    /// Where this computer's settings are read when a server is reached over https (EX-3); the defaults without.
+    pub fn set_settings(&self, settings: SettingsOf) {
+        *self.settings.lock() = Some(settings);
+    }
+
+    fn settings(&self) -> crate::model::Settings {
+        match self.settings.lock().clone() {
+            Some(of) => of(),
+            None => crate::model::Settings::default(),
+        }
     }
 
     fn save(&self) -> Result<()> {
@@ -669,7 +776,7 @@ impl Servers {
                 .iter()
                 .map(|k| ServerView {
                     active: saved.active.as_deref() == Some(&k.id),
-                    ssh: k.dest.shown(),
+                    ssh: k.shown(),
                     known: k.clone(),
                 })
                 .collect(),
@@ -677,7 +784,6 @@ impl Servers {
             tokens_in_file: !self.file_tokens().is_empty(),
             this_device: this_device(),
             locks: None,
-            claimed: saved.claimed.clone(),
         }
     }
 
@@ -705,10 +811,11 @@ impl Servers {
         )
     }
 
-    /// « Prendre le serveur » (EX-2): the server at `ask.url` claimed by this computer, its token kept, the server known
-    /// by its address from now on; the claim key forgotten once it proved the certificate. Its id.
+    /// « Prendre le serveur » (EX-2): the server at `ask.url` claimed by this computer, the server known by its address
+    /// from now on, its device there one of this computer's key (EX-3: no token); the claim key forgotten once it
+    /// proved the certificate. Its id; its door kept up, as a tunnel is.
     pub async fn claim(
-        &self,
+        self: &Arc<Self>,
         settings: &crate::model::Settings,
         data: &std::path::Path,
         ask: ServerClaimAsk,
@@ -743,44 +850,241 @@ impl Servers {
         } else {
             ask.device.trim().to_string()
         };
-        let claimed = match claim::claim(settings, data, &ask.url, &device, way).await {
-            Ok(c) => c,
+        let desk = match self.owner_line() {
+            Ok(line) => line,
             Err(e) => {
                 return problem(Problem::Refused {
-                    code: format!("claim-{}", e.reason),
-                    message: e.message,
+                    code: "keychain".into(),
+                    message: e.to_string(),
                 })
             }
         };
-        let id = new_id();
-        if let Err(e) = self.keep_token(&id, &claimed.token) {
-            return problem(Problem::Refused {
-                code: "keychain".into(),
-                message: e.to_string(),
-            });
-        }
+        let claimed =
+            match claim::claim_with(settings, data, &ask.url, &device, way, Some(desk)).await {
+                Ok(c) => c,
+                Err(e) => {
+                    return problem(Problem::Refused {
+                        code: format!("claim-{}", e.reason),
+                        message: e.message,
+                    })
+                }
+            };
         if claimed.used_claim_key {
             claim::forget_claim_key(&*store);
         }
-        let name = ask.name.trim();
+        let id = self.known_by_address(&ask.url, &ask.name, &host, claimed);
+        log::info!("servers: this computer claimed the server {host}");
+        Outcome::Ok { value: id }
+    }
+
+    /// « Appairer ce poste » (EX-3) on a server reached by its address, already taken: by the pairing code its owner
+    /// made, this computer's device there one of its key. Its id; its door kept up.
+    pub async fn pair_https(
+        self: &Arc<Self>,
+        settings: &crate::model::Settings,
+        data: &std::path::Path,
+        ask: ServerPairAsk,
+    ) -> Outcome<String> {
+        let host = escouade_cert::refusal::host_of(&ask.url).unwrap_or_default();
+        if let Err(e) = (self.policy)(&host) {
+            return problem(Problem::Policy {
+                message: e.to_string(),
+            });
+        }
+        let desk = match self.owner_line() {
+            Ok(line) => line,
+            Err(e) => {
+                return problem(Problem::Refused {
+                    code: "keychain".into(),
+                    message: e.to_string(),
+                })
+            }
+        };
+        let device = if ask.device.trim().is_empty() {
+            this_device()
+        } else {
+            ask.device.trim().to_string()
+        };
+        // The code as the owner's window shows it: `ABCD-EFGH · AB3D-EF5G-HJ6K-MN7P`, the short fingerprint with it.
+        let (code, shown) = match ask.code.split_once('·') {
+            Some((code, fingerprint)) => (
+                code.trim().to_string(),
+                Some(fingerprint.trim().to_string()),
+            ),
+            None => (ask.code.trim().to_string(), None),
+        };
+        let pasted = ask
+            .pasted
+            .clone()
+            .filter(|p| !p.trim().is_empty())
+            .or(shown);
+        let paired =
+            match claim::pair(settings, data, &ask.url, &code, &device, &desk, pasted).await {
+                Ok(c) => c,
+                Err(e) => {
+                    return problem(Problem::Refused {
+                        code: format!("pair-{}", e.reason),
+                        message: e.message,
+                    })
+                }
+            };
+        let id = self.known_by_address(&ask.url, &ask.name, &host, paired);
+        log::info!("servers: this computer paired with the server {host}");
+        Outcome::Ok { value: id }
+    }
+
+    /// The server at `url`, claimed or paired (`done`), known from now on (the same address known before is replaced),
+    /// its door kept up. Its id.
+    fn known_by_address(
+        self: &Arc<Self>,
+        url: &str,
+        name: &str,
+        host: &str,
+        done: claim::Claimed,
+    ) -> String {
+        let id = new_id();
+        let name = name.trim();
         let name = if name.is_empty() {
-            host.clone()
+            host.to_string()
         } else {
             name.chars().filter(|c| !c.is_control()).take(48).collect()
         };
+        let url = url.trim().trim_end_matches('/').to_string();
+        let before: Vec<String> = self
+            .saved
+            .lock()
+            .servers
+            .iter()
+            .filter(|k| k.https.as_ref().is_some_and(|h| h.url == url))
+            .map(|k| k.id.clone())
+            .collect();
+        for old in &before {
+            self.stop_tunnel(old);
+            self.forget_token(old);
+        }
+        let device_id = if done.token.is_empty() {
+            Some(done.device_id.clone())
+        } else {
+            if let Err(e) = self.keep_token(&id, &done.token) {
+                log::warn!("servers: a server's token not kept: {e:#}");
+            }
+            None
+        };
         self.change(|s| {
-            s.claimed.retain(|c| c.url != ask.url);
-            s.claimed.push(ClaimedServer {
+            s.servers.retain(|k| !before.contains(&k.id));
+            if s.active.as_ref().is_some_and(|a| before.contains(a)) {
+                s.active = None;
+            }
+            s.servers.push(Known {
                 id: id.clone(),
                 name,
-                url: ask.url.clone(),
-                device: claimed.device.clone(),
+                dest: Dest::default(),
+                https: Some(Https {
+                    url: url.clone(),
+                    fingerprint: done.fingerprint.clone(),
+                    device_id,
+                }),
+                host: host.to_string(),
+                remote_port: 0,
+                socket: None,
+                device: done.device.clone(),
                 added_at: now_ms(),
-                fingerprint: claimed.fingerprint.clone(),
+                version: None,
+                machine: None,
+                last_seen: None,
+                problem: None,
             });
         });
-        log::info!("servers: this computer claimed the server {host}");
-        Outcome::Ok { value: id }
+        self.ensure(&id);
+        id
+    }
+
+    /// Where the door of the server `id` goes (EX-3), read at each of its connections.
+    fn upstream(&self, id: &str) -> Option<(https::Upstream, crate::model::Settings)> {
+        let known = self.known(id)?;
+        let h = known.https?;
+        let token = if h.device_id.is_none() {
+            Some(self.token(id)?)
+        } else {
+            None
+        };
+        let seed = claim::owner_seed(&*self.claim_store()).ok()?;
+        Some((
+            https::Upstream {
+                url: h.url,
+                device: h.device_id,
+                token,
+                seed,
+            },
+            self.settings(),
+        ))
+    }
+
+    /// The port and the secret of the door of the server `id` once it is up (EX-3); none when it is not, or failed.
+    async fn door_of(&self, id: &str) -> Option<(u16, String)> {
+        let port = self.up_port(id).await?;
+        let secret = self
+            .live
+            .lock()
+            .get(id)?
+            .current
+            .lock()
+            .door
+            .as_ref()
+            .map(|d| d.secret().to_string())?;
+        Some((port, secret))
+    }
+
+    /// « Renouveler le certificat » (EX-0, EX-3) on the server `id`, reached by its address, which serves its own
+    /// certificate: asked by this computer's key through its door, then its rotation followed (signed by the old key,
+    /// pinned without asking). The new fingerprint, or what refused it.
+    pub async fn rotate_certificate(self: &Arc<Self>, id: &str) -> Result<String, String> {
+        let Some(h) = self.known(id).and_then(|k| k.https) else {
+            return Err(tr!(
+                "Seul un serveur joint par son adresse https a un certificat à renouveler d’ici.",
+                "Only a server reached by its https address has a certificate to renew from here."
+            ));
+        };
+        self.ensure(id);
+        let Some((port, secret)) = self.door_of(id).await else {
+            return Err(tr!(
+                "Le serveur ne répond pas.",
+                "The server does not answer."
+            ));
+        };
+        let stream = tokio::net::TcpStream::connect(("127.0.0.1", port))
+            .await
+            .map_err(|e| e.to_string())?;
+        client::rotate(stream, port, &secret)
+            .await
+            .map_err(|r| match r {
+                client::Refusal::Refused { error, .. } => error,
+                client::Refusal::NoEscouade { detail } => detail,
+            })?;
+        // The rotation followed now (the old key signed the new certificate), the pin and the fingerprint with it.
+        let settings = self.settings();
+        let fingerprint = match servertrust::reach(&settings, &self.root, &h.url).await {
+            Ok(escouade_cert::client::Reached::Ready(ready)) => match ready.seen {
+                Some(escouade_cert::Seen::Own(own)) => Some(own.fingerprint.display()),
+                _ => None,
+            },
+            Ok(escouade_cert::client::Reached::NeedsProof { refusal, .. }) => {
+                return Err(servertrust::said(&refusal))
+            }
+            Err(e) => return Err(e),
+        };
+        self.change(|s| {
+            if let Some(k) = s.servers.iter_mut().find(|k| k.id == id) {
+                if let Some(h) = k.https.as_mut() {
+                    h.fingerprint = fingerprint.clone();
+                }
+            }
+        });
+        log::info!(
+            "servers: the certificate of {} renewed, its new one pinned",
+            escouade_cert::refusal::host_of(&h.url).unwrap_or_default()
+        );
+        Ok(fingerprint.unwrap_or_default())
     }
 
     /// The hosts of `~/.ssh/config`.
@@ -805,8 +1109,16 @@ impl Servers {
     /// tunnel down for good and why. None when it is not known.
     pub fn link_of(&self, id: &str) -> Option<Link> {
         let known = self.known(id)?;
-        let (port, tunnel) = match self.live.lock().get(id) {
-            Some(l) => (*l.port.lock(), l.state.lock().clone()),
+        let (port, tunnel, door) = match self.live.lock().get(id) {
+            Some(l) => (
+                *l.port.lock(),
+                l.state.lock().clone(),
+                l.current
+                    .lock()
+                    .door
+                    .as_ref()
+                    .map(|d| d.secret().to_string()),
+            ),
             None => (
                 0,
                 TunnelState::Failed {
@@ -815,16 +1127,23 @@ impl Servers {
                         .clone()
                         .unwrap_or(Problem::Revoked { revoked: None }),
                 },
+                None,
             ),
         };
         let active = self.active().as_deref() == Some(id);
+        // Over https (EX-3), the window's token is the door's secret: this computer's token or key never reach it.
+        let token = if known.https.is_some() {
+            door.unwrap_or_default()
+        } else {
+            self.token(id).unwrap_or_default()
+        };
         Some(Link {
             url: format!("ws://127.0.0.1:{port}{}", crate::remoteapi::proto::PATH),
-            token: self.token(id).unwrap_or_default(),
+            token,
             version: self.version.clone(),
             server: ServerView {
                 active,
-                ssh: known.dest.shown(),
+                ssh: known.shown(),
                 known,
             },
             tunnel,
@@ -1099,6 +1418,7 @@ impl Servers {
                 id: id.clone(),
                 name: name.clone(),
                 dest: a.dest.clone(),
+                https: None,
                 host: a.host.clone(),
                 remote_port: a.remote_port,
                 socket: a.socket.clone(),
@@ -1150,6 +1470,9 @@ impl Servers {
             };
             self.set_problem(id, Some(p.clone()));
             return problem(p);
+        }
+        if known.https.is_some() {
+            return self.open_https(id).await;
         }
         let Some(token) = self.token(id) else {
             let p = Problem::Revoked { revoked: None };
@@ -1223,6 +1546,36 @@ impl Servers {
         self.opened(id, &welcome);
         self.keep_up(id, tunnel);
         Outcome::Ok { value: () }
+    }
+
+    /// [`Servers::open`] for a server reached by its address (EX-3): its door up (started again when it failed), then
+    /// the handshake through it, this computer proven there by its key.
+    async fn open_https(self: &Arc<Self>, id: &str) -> Outcome<()> {
+        self.retry_of(id);
+        let checked = match self.door_of(id).await {
+            Some((port, secret)) => match tokio::net::TcpStream::connect(("127.0.0.1", port)).await
+            {
+                Ok(stream) => client::hello(stream, port, &self.version, &secret).await,
+                Err(e) => Err(client::Refusal::NoEscouade {
+                    detail: e.to_string(),
+                }),
+            },
+            None => {
+                let p = self.known(id).and_then(|k| k.problem).unwrap_or_else(gone);
+                return problem(p);
+            }
+        };
+        match checked {
+            Ok(welcome) => {
+                self.opened(id, &welcome);
+                Outcome::Ok { value: () }
+            }
+            Err(r) => {
+                let p = Problem::of_refusal(r, None, &self.version);
+                self.set_problem(id, Some(p.clone()));
+                problem(p)
+            }
+        }
     }
 
     /// The server `id` reached with this computer's token: the window's from now on (the ports relayed for the server
@@ -1313,12 +1666,95 @@ impl Servers {
             );
             return;
         }
-        if self.token(id).is_none() {
+        let keyed = known.https.as_ref().is_some_and(|h| h.device_id.is_some());
+        if !keyed && self.token(id).is_none() {
             self.set_problem(id, Some(Problem::Revoked { revoked: None }));
             return;
         }
         let port = tunnel::free_port().unwrap_or(0);
-        self.supervise(id.to_string(), None, port);
+        self.restart(id.to_string(), port);
+    }
+
+    /// The server `id` kept up from its first step: its tunnel, or its door when it is reached by its address.
+    fn restart(self: &Arc<Self>, id: String, port: u16) {
+        if self.known(&id).is_some_and(|k| k.https.is_some()) {
+            self.supervise_https(id, port);
+        } else {
+            self.supervise(id, None, port);
+        }
+    }
+
+    /// The door of the server `id`, reached by its address (EX-3), kept up as a tunnel is: up as soon as it listens on
+    /// this computer's 127.0.0.1; failed for good when the server's certificate is refused (nothing sent), until the
+    /// user does something.
+    fn supervise_https(self: &Arc<Self>, id: String, port: u16) {
+        let state = Arc::new(Mutex::new(TunnelState::Starting {
+            tries: 0,
+            since: None,
+        }));
+        let port = Arc::new(Mutex::new(port));
+        let held = Arc::new(Mutex::new(Current::default()));
+        let before = self.live.lock().insert(
+            id.clone(),
+            Live {
+                id: id.clone(),
+                port: port.clone(),
+                state: state.clone(),
+                wake: Arc::new(tokio::sync::Notify::new()),
+                stop: Arc::new(tokio::sync::Notify::new()),
+                current: held.clone(),
+            },
+        );
+        if let Some(before) = before {
+            before.close();
+        }
+        let me = Arc::downgrade(self);
+        let root = self.root.clone();
+        let fetch: https::Fetch = {
+            let me = me.clone();
+            let id = id.clone();
+            Arc::new(move || me.upgrade()?.upstream(&id))
+        };
+        let on_problem: https::OnProblem = {
+            let me = me.clone();
+            let id = id.clone();
+            let state = state.clone();
+            Arc::new(move |message: String| {
+                let p = Problem::Refused {
+                    code: https::CERTIFICATE.into(),
+                    message,
+                };
+                *state.lock() = TunnelState::Failed { problem: p.clone() };
+                if let Some(this) = me.upgrade() {
+                    this.set_problem(&id, Some(p));
+                }
+            })
+        };
+        tauri::async_runtime::spawn(async move {
+            let wanted = *port.lock();
+            match https::Door::start(Some(wanted), fetch, root, on_problem).await {
+                Ok(door) => {
+                    let mut held = held.lock();
+                    if held.closed {
+                        door.stop();
+                        return;
+                    }
+                    *port.lock() = door.port;
+                    held.door = Some(door);
+                    *state.lock() = TunnelState::Up;
+                }
+                Err(e) => {
+                    let p = Problem::Refused {
+                        code: https::UNREACHABLE.into(),
+                        message: e.to_string(),
+                    };
+                    *state.lock() = TunnelState::Failed { problem: p.clone() };
+                    if let Some(this) = me.upgrade() {
+                        this.set_problem(&id, Some(p));
+                    }
+                }
+            }
+        });
     }
 
     /// The tunnel `tunnel` (up) of the server `id` kept up from now on.
@@ -1478,7 +1914,7 @@ impl Servers {
             }
         };
         match failed {
-            Some((id, port)) => self.supervise(id, None, port),
+            Some((id, port)) => self.restart(id, port),
             None => self.ensure(id),
         }
     }
@@ -1509,6 +1945,25 @@ impl Servers {
         let Some(known) = self.known(id) else {
             return Err(tr!("serveur inconnu", "unknown server"));
         };
+        if known.https.is_some() {
+            // Through its door, this computer proven by its key (EX-3).
+            self.ensure(id);
+            let Some((port, secret)) = self.door_of(id).await else {
+                return Err(tr!(
+                    "Le serveur ne répond pas.",
+                    "The server does not answer."
+                ));
+            };
+            let stream = tokio::net::TcpStream::connect(("127.0.0.1", port))
+                .await
+                .map_err(|e| e.to_string())?;
+            return client::update_server(stream, port, &secret, version)
+                .await
+                .map_err(|r| match r {
+                    client::Refusal::Refused { error, .. } => error,
+                    client::Refusal::NoEscouade { detail } => detail,
+                });
+        }
         let Some(token) = self.token(id) else {
             return Err(tr!(
                 "ce poste n’a pas de jeton pour ce serveur",
@@ -1572,7 +2027,16 @@ impl Servers {
             return false;
         };
         let mut revoked = false;
-        if let Some(token) = self.token(id) {
+        if let Some(h) = known.https.as_ref() {
+            // Through its door, this computer proven by its key (EX-3); its pin forgotten with it.
+            self.ensure(id);
+            if let Some((port, secret)) = self.door_of(id).await {
+                if let Ok(stream) = tokio::net::TcpStream::connect(("127.0.0.1", port)).await {
+                    revoked = client::unpair(stream, port, &secret).await.is_ok();
+                }
+            }
+            servertrust::forget_pin(&self.root, &h.url);
+        } else if let Some(token) = self.token(id) {
             // Through the tunnel already up, else one of its own, briefly.
             let up = self
                 .live
@@ -1608,7 +2072,7 @@ impl Servers {
         self.change(|s| s.servers.retain(|k| k.id != id));
         log::info!(
             "servers: a server forgotten on this computer ({}){}",
-            known.dest.shown(),
+            known.shown(),
             if revoked {
                 ", this computer revoked there"
             } else {
@@ -1666,6 +2130,13 @@ impl Servers {
         let Some(known) = self.known(&id) else {
             return Err(gone());
         };
+        if known.https.is_some() {
+            // No SSH to a server reached by its address (EX-3): its ports are not relayed yet.
+            return Err(refused(tr!(
+                "Les ports d’un serveur joint par son adresse https ne se relaient pas encore jusqu’à ce poste.",
+                "The ports of a server reached by its https address are not relayed to this computer yet."
+            )));
+        }
         if let Some(t) = self.relays.lock().get(&remote).filter(|t| t.alive()) {
             if !same || t.port == remote {
                 return Ok(Relayed {

@@ -218,9 +218,20 @@ pub fn retain_kind(data: &Path, url: &str, kind: ServerKind) -> Result<(), Strin
     }
 }
 
+/// `url`'s server removed from this computer (EX-3): its pin and its kind forgotten; added again, its certificate is
+/// proved again.
+pub fn forget_pin(data: &Path, url: &str) {
+    if let Some(origin) = escouade_cert::verify::origin_of(url) {
+        if let Err(e) = pins(data).set(&origin, None) {
+            log::warn!("servers: a pin not forgotten: {e}");
+        }
+    }
+    if let Err(e) = forget_kind(data, url) {
+        log::warn!("servers: a server's kind not forgotten: {e}");
+    }
+}
+
 /// `url`'s server removed from this computer: its kind forgotten, a server of the other kind may be added there.
-// Branched by the removal of a server known by its address (EX-3) and of a team server (MT).
-#[cfg_attr(not(test), allow(dead_code))]
 pub fn forget_kind(data: &Path, url: &str) -> Result<(), String> {
     let Some(origin) = escouade_cert::verify::origin_of(url) else {
         return Ok(());

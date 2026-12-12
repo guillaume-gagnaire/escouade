@@ -2412,6 +2412,7 @@ async fn pair(
         key: None,
         public_key: None,
         browser: None,
+        desk: None,
         scope: None,
     })
     .await;
@@ -2753,6 +2754,7 @@ async fn pair_answer(api: &RemoteApi, code: &str) -> ToClient {
         key: None,
         public_key: None,
         browser: None,
+        desk: None,
         scope: None,
     })
     .await;
@@ -2779,6 +2781,7 @@ async fn pair_from(api: &Arc<RemoteApi>, from: std::net::IpAddr, code: &str) -> 
             key: None,
             public_key: None,
             browser: None,
+            desk: None,
             scope: None,
         })
         .unwrap(),
@@ -3088,6 +3091,7 @@ fn pair_message(code: &str) -> ToServer {
         key: None,
         public_key: None,
         browser: None,
+        desk: None,
         scope: None,
     }
 }
@@ -4265,6 +4269,7 @@ fn browser_pair(code: &str, key: &TestKey) -> ToServer {
         public_key: Some(key.spki()),
         browser: Some("Chromium".into()),
         scope: None,
+        desk: None,
     }
 }
 
@@ -4294,6 +4299,9 @@ fn prove_message(device: &str, forget: bool) -> ToServer {
         forget,
         protocol: None,
         min_protocol: None,
+        address: None,
+        update: None,
+        rotate: false,
     }
 }
 

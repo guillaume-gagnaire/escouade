@@ -26,18 +26,6 @@ export interface ServersView {
   thisDevice: string;
   /** This computer's policies (ESC-539), whichever core the window speaks to. */
   locks?: Locks;
-  /** The servers claimed by their address (EX-2), opened over https with EX-3. */
-  claimed?: ClaimedServer[];
-}
-
-/** An execution server this computer claimed by its address (`servers::ClaimedServer`). */
-export interface ClaimedServer {
-  id: string;
-  name: string;
-  url: string;
-  device: string;
-  addedAt: number;
-  fingerprint?: string;
 }
 
 /** The answer of a step of the dialog (`servers::Outcome`). */
@@ -138,6 +126,17 @@ export function claimLines(): Promise<ClaimLines> {
  * its own certificate), or by the line of its log (`code`). The new server's id, or the problem. */
 export function claimServer(ask: { url: string; name: string; device: string; code?: string; pasted?: string }): Promise<Outcome<string>> {
   return local<Outcome<string>>('servers_claim', { ask });
+}
+
+/** « Appairer ce poste » (EX-3): a server already taken, by the code its owner made (`ABCD-EFGH · AB3D-…`, the short
+ * fingerprint with it); this computer's device there one of its key. The server's id, or the problem. */
+export function pairServer(ask: { url: string; code: string; name: string; device: string; pasted?: string }): Promise<Outcome<string>> {
+  return local<Outcome<string>>('servers_pair', { ask });
+}
+
+/** « Renouveler le certificat » (EX-0, EX-3) of the server `id`, reached by its https address: the new fingerprint. */
+export function rotateCertificate(id: string): Promise<string> {
+  return local<string>('server_rotate_certificate', { id });
 }
 
 /** The kind of the server at `input`, recognized by this computer's core (the probe carries nothing secret). */

@@ -247,11 +247,19 @@ pub enum ToServer {
         /// `phone` for the phone's app served as a PWA (`/m/`), as narrow as the app of the stores; none, a computer's.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         scope: Option<super::Scope>,
+        /// `desk` (EX-3, ESC-875): a computer's key, reached over https (`escouade-owner:ed25519:…`, the public half of
+        /// the key its keychain keeps). The device has no token, [`ToClient::Paired`] gives none, and it connects by
+        /// [`ToServer::Prove`] with its `address`. Never with `key` nor `publicKey`; a computer's code alone.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        desk: Option<String>,
     },
-    /// In place of the handshake, a browser's device (BC-2): its id, the client's version, the session it had before a
-    /// cut, and what it proves itself for (`forget`: « Oublier ce serveur », the device revoked once proven). From the
-    /// browser's page alone. Answered by [`ToClient::Challenge`], which the page signs ([`ToServer::Proof`]), then by
-    /// [`ToClient::Welcome`] (or [`ToClient::Unpaired`]) or [`ToClient::Refused`] (`token`).
+    /// In place of the handshake, a device of a key: a browser's (BC-2), from the browser's page alone; a computer's
+    /// over https (EX-3), with `address`, the address it reached (its host the request's `Host`). Its id, the client's
+    /// version, the session it had before a cut, and what it proves itself for: a connection; `forget` (« Oublier ce
+    /// serveur », the device revoked once proven); `update` (the server's update to that version, ESC-702); `rotate`
+    /// (the server's own certificate renewed, EX-0). Answered by [`ToClient::Challenge`], which the client signs
+    /// ([`ToServer::Proof`]), then by [`ToClient::Welcome`] (or [`ToClient::Unpaired`], [`ToClient::UpdateAsked`],
+    /// [`ToClient::CertificateRotated`]) or [`ToClient::Refused`] (`token`).
     ///
     /// `protocol` and `minProtocol` (ESC-834): as [`ToServer::Hello`]'s.
     Prove {
@@ -269,6 +277,12 @@ pub enum ToServer {
             skip_serializing_if = "Option::is_none"
         )]
         min_protocol: Option<u32>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        address: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        update: Option<String>,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        rotate: bool,
     },
     /// The answer to [`ToClient::Challenge`]: the challenge answered, and its signature by the device's key (ECDSA
     /// P-256 with SHA-256, `r || s` in base64) of `remoteapi::proof::message`.
@@ -303,6 +317,9 @@ pub enum ToServer {
     ///
     /// Then [`ToClient::Paired`] (a computer's device and its token) or [`ToClient::Refused`] (`claim`, with its
     /// `reason`), and closed.
+    ///
+    /// `desk` (EX-3, ESC-875): the computer's key its device will prove itself by over https (as [`ToServer::Pair`]'s):
+    /// the device has no token then, and [`ToClient::Paired`] gives none.
     Claim {
         version: String,
         address: String,
@@ -311,6 +328,8 @@ pub enum ToServer {
         key: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         code: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        desk: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         protocol: Option<u32>,
         #[serde(

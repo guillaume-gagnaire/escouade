@@ -35,13 +35,19 @@ pub enum Purpose {
     Connect,
     /// « Oublier ce serveur »: the device revoked at its own demand (S15).
     Forget,
+    /// The server's update asked (ESC-702), by a device of a key (EX-3).
+    Update,
+    /// The server's own certificate renewed (EX-0), by a device of a key (EX-3).
+    Rotate,
 }
 
 impl Purpose {
-    fn as_str(self) -> &'static str {
+    pub fn as_str(self) -> &'static str {
         match self {
             Purpose::Connect => "connect",
             Purpose::Forget => "forget",
+            Purpose::Update => "update",
+            Purpose::Rotate => "rotate",
         }
     }
 }

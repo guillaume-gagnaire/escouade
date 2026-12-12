@@ -1982,9 +1982,17 @@ pub async fn serve(
     // Where the API listens, bound before the core starts: a socket or a port refused starts nothing.
     // https elsewhere than the loopback (EX-0): its own certificate, drawn at the first start, unless behind a proxy or
     // given one.
+    // The tests of a build of development (EX-3): its own certificate on the loopback too, as on a host, without
+    // listening elsewhere (`ESCOUADE_SERVER_TEST_OWN_TLS=1`).
+    let own_on_loopback = cfg!(debug_assertions)
+        && std::env::var("ESCOUADE_SERVER_TEST_OWN_TLS").is_ok_and(|v| v == "1");
     let serving = cert::serving(
         &endpoint.tls,
-        endpoint.listen,
+        if own_on_loopback {
+            Some(std::net::IpAddr::V4(std::net::Ipv4Addr::UNSPECIFIED))
+        } else {
+            endpoint.listen
+        },
         endpoint.socket.is_some(),
         !endpoint.hosts.is_empty() || !endpoint.proxies.is_empty(),
         &root,

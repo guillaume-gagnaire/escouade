@@ -24,6 +24,11 @@
 //! not extractable), whose public half (SPKI) the list keeps ([`BrowserKey`]), with the browser's name and the origin
 //! of the page it was paired from. It connects by signing a challenge (`remoteapi::proof`), never by a token: no token
 //! is ever found for it, and its trace once revoked is kept by its id.
+//!
+//! A computer's device reached over https (EX-3, ESC-875, `docs/TEAM-MULTI.md` § 10.2) has no token either: the public
+//! half of its key (Ed25519, its seed in that computer's keychain, the key `ESCOUADE_OWNER` names) is in the list
+//! ([`DeskKey`]). It connects by signing a challenge bound to the address it reached and to the server's own
+//! certificate (`remoteapi::claim::desk_message`), as a browser does; its trace once revoked is kept by its id too.
 
 use crate::integrations::secrets::{keep_secret, SecretStore};
 use crate::model::{new_id, now_ms};
@@ -96,6 +101,17 @@ pub struct Device {
     /// A browser's device (BC-2): its key, its browser and its page's origin; none for a device of a token.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub browser: Option<BrowserKey>,
+    /// A computer's device reached over https (EX-3): its key; none for a device of a token.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub desk: Option<DeskKey>,
+}
+
+/// What a computer's device of a key is (EX-3, ESC-875): the public half of its key, as `ESCOUADE_OWNER` writes it
+/// (`escouade-owner:ed25519:<base64url>`). Not a secret.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DeskKey {
+    pub public_key: String,
 }
 
 /// What a browser's device is (BC-2, ESC-711): the public half of its key, the browser it is and the origin of the
@@ -112,8 +128,17 @@ pub struct BrowserKey {
 }
 
 impl Device {
-    /// What the lists say of its kind: « Navigateur · Chrome · 127.0.0.1:8765 » for a browser's, none else.
+    /// Whether it proves itself by a key (a browser's, a computer's over https): it has no token.
+    pub fn keyed(&self) -> bool {
+        self.browser.is_some() || self.desk.is_some()
+    }
+
+    /// What the lists say of its kind: « Navigateur · Chrome · 127.0.0.1:8765 » for a browser's, « Poste · clé » for a
+    /// computer's of a key, none else.
     pub fn kind(&self) -> Option<String> {
+        if self.desk.is_some() {
+            return Some(tr!("Poste · clé", "Computer · key"));
+        }
         let b = self.browser.as_ref()?;
         let at = b
             .origin
@@ -205,8 +230,8 @@ fn read_known(file: &Path, store: &dyn SecretStore) -> Vec<(Device, String, bool
             _ => (store.get(&entry(&k.device.id)).ok().flatten(), false),
         };
         match token {
-            // A browser's device has no token (BC-2): its key is in the list.
-            _ if k.device.browser.is_some() => known.push((k.device, String::new(), false)),
+            // A device of a key has no token (BC-2, EX-3): its key is in the list.
+            _ if k.device.keyed() => known.push((k.device, String::new(), false)),
             Some(token) if !token.is_empty() => known.push((k.device, token, in_file)),
             _ => log::warn!(
                 "remote API: the device {} has no token any more: it cannot connect",
@@ -241,6 +266,7 @@ impl Devices {
             paired_by: None,
             scope: Scope::Computer,
             browser: None,
+            desk: None,
         };
         Self {
             file: None,
@@ -312,6 +338,7 @@ impl Devices {
             paired_by: paired_by.map(str::to_string),
             scope,
             browser: None,
+            desk: None,
         };
         let token = token
             .filter(|t| !t.is_empty())
@@ -349,9 +376,36 @@ impl Devices {
             paired_by: paired_by.map(str::to_string),
             scope,
             browser: Some(browser),
+            desk: None,
         };
         self.change(|known| known.push((device.clone(), String::new(), false)))?;
         Ok(device)
+    }
+
+    /// A new computer's device of a key named `name` (EX-3): the claim's first device, or one paired from `paired_by`
+    /// over https; no token made nor given, nothing kept in the keychain; a computer's scope.
+    pub fn add_desk(&self, name: &str, paired_by: Option<&str>, desk: DeskKey) -> Result<Device> {
+        let name = name.trim();
+        if name.is_empty() {
+            bail!(tr!("un appareil a un nom", "a device has a name"));
+        }
+        let device = Device {
+            id: new_id(),
+            name: name.to_string(),
+            created_at: now_ms(),
+            last_seen: None,
+            paired_by: paired_by.map(str::to_string),
+            scope: Scope::Computer,
+            browser: None,
+            desk: Some(desk),
+        };
+        self.change(|known| known.push((device.clone(), String::new(), false)))?;
+        Ok(device)
+    }
+
+    /// The device of a key `id` (a browser's, a computer's over https), while it is one: none for a device of a token.
+    pub fn keyed(&self, id: &str) -> Option<Device> {
+        self.get(id).filter(Device::keyed)
     }
 
     /// The browser's device `id` (BC-2), while it is one: none for a device of a token.
@@ -405,7 +459,7 @@ impl Devices {
                     name: device.name.clone(),
                     at,
                     by: by.map(str::to_string),
-                    hash: if device.browser.is_some() {
+                    hash: if device.keyed() {
                         key_trace(&device.id)
                     } else {
                         token_hash(token)
@@ -464,7 +518,7 @@ impl Devices {
     pub fn find(&self, presented: &str) -> Option<Device> {
         let mut found = None;
         for (device, token, _) in self.known.read().iter() {
-            if escouade_mcp::same_token(token, presented) && device.browser.is_none() {
+            if escouade_mcp::same_token(token, presented) && !device.keyed() {
                 found = Some(device.clone());
             }
         }
@@ -489,7 +543,8 @@ impl Devices {
             })
     }
 
-    /// The browser's device `id` was revoked (BC-2): its name, when and by whom.
+    /// The device of a key `id` was revoked (a browser's, BC-2; a computer's over https, EX-3): its name, when and by
+    /// whom.
     pub fn revoked_browser(&self, id: &str) -> Option<crate::remoteapi::proto::Revoked> {
         let file = self.file.as_ref()?.with_file_name(REVOKED_FILE);
         if id.is_empty() {

@@ -168,7 +168,7 @@ export async function startBareServer(
     await endServer(child, at, () => exitedAt);
   };
   for (const deadline = Date.now() + 90_000; Date.now() < deadline;) {
-    const ready = /ready: remote API on ws:\/\/127\.0\.0\.1:(\d+)\//.exec(log());
+    const ready = /ready: remote API on wss?:\/\/127\.0\.0\.1:(\d+)\//.exec(log());
     if (ready) return { data, port: Number(ready[1]), log, stop };
     if (socket && /ready: remote API on the socket /.test(log())) return { data, port: 0, log, stop };
     if (exited) throw new Error(`escouade-server stopped as it started (${exited}):\n${log()}`);
@@ -215,7 +215,7 @@ export async function startServer(
     // Ready when its log says where its API is.
     let port = 0;
     for (const deadline = Date.now() + 90_000; Date.now() < deadline;) {
-      const ready = /ready: remote API on ws:\/\/127\.0\.0\.1:(\d+)\//.exec(log());
+      const ready = /ready: remote API on wss?:\/\/127\.0\.0\.1:(\d+)\//.exec(log());
       if (ready) {
         port = Number(ready[1]);
         break;
