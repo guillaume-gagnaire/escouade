@@ -1988,15 +1988,16 @@ pub async fn serve(
         && std::env::var("ESCOUADE_SERVER_TEST_OWN_TLS").is_ok_and(|v| v == "1");
     let serving = cert::serving(
         &endpoint.tls,
-        if own_on_loopback {
-            Some(std::net::IpAddr::V4(std::net::Ipv4Addr::UNSPECIFIED))
-        } else {
-            endpoint.listen
-        },
+        endpoint.listen,
         endpoint.socket.is_some(),
         !endpoint.hosts.is_empty() || !endpoint.proxies.is_empty(),
         &root,
         &escouade_cert::own::names_from_env(),
+        if own_on_loopback {
+            cert::Loopback::OwnCertificate
+        } else {
+            cert::Loopback::Http
+        },
     )?;
     let (listening, socket) = listening_of(&endpoint, serving.tls.clone())?;
     // The process groups of agents a killed server left behind, stopped before any agent starts (as the app).
