@@ -6,6 +6,8 @@ Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. 
 
 ## [Non publié]
 
+## [2.3.0-beta.22] — 2026-12-12
+
 - Serveurs : les réglages Réseau privé d’un serveur montrent les lignes `extra_hosts` à coller dans son Compose pour les noms en boucle locale, et disent s’ils sont allumés ; plus besoin du terminal de Coolify pour les obtenir.
 
 ## [2.3.0-beta.21] — 2026-12-12
