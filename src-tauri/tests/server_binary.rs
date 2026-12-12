@@ -6,7 +6,7 @@
 //! that sends nothing, the fingerprint proved by what the log says, then the claim over wss pinned to it.
 //!
 //! The certificate is served on the loopback by `ESCOUADE_SERVER_TEST_OWN_TLS=1` (a build of development: as on a host,
-//! without listening elsewhere). The keys are fictitious. The port: `ESCOUADE_PORT_BASE` + 8 and + 9 when given (the
+//! without listening elsewhere). The keys are fictitious. The restart takes the port of the first start. The port: `ESCOUADE_PORT_BASE` + 8 and + 9 when given (the
 //! worktree's own ports), else one the system chooses.
 
 use std::io::Read as _;
@@ -313,10 +313,15 @@ async fn an_empty_folder_draws_its_certificate_says_it_in_the_log_and_is_claimed
         !server.log().contains(&token),
         "the token is not in the log"
     );
+    drop(ws);
+    let at = server.port;
     drop(server);
 
-    // Started again on the same folder: the same certificate, said again; taken, nothing to claim any more.
-    let again = Server::start(&data, port(8), Some(&owner));
+    // Started again on the same folder, at the same address (as Coolify's redeploy keeps its port: the client's pins
+    // are by origin, port included, and a server reached on another port is another origin, never pinned): the same
+    // certificate, said again; taken, nothing to claim any more.
+    let again = Server::start(&data, at, Some(&owner));
+    assert_eq!(again.port, at);
     assert_eq!(certificate_of(&data), fingerprint);
     says_fingerprint(&again.log(), &fingerprint);
     assert!(!again.log().contains("ESCOUADE_OWNER"), "{}", again.log());

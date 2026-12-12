@@ -157,6 +157,12 @@ describe('Réglages de l’espace › Réseau privé', () => {
     render(NetworkPage);
     await screen.findByTestId('connector-row');
     expect(screen.queryByTestId('gate-loopback')).toBeNull();
+    // A server of before, whose status carries neither: the block is left out.
+    cleanup();
+    status = base();
+    render(NetworkPage);
+    await screen.findByTestId('connector-row');
+    expect(screen.queryByTestId('gate-loopback')).toBeNull();
   });
 
   it('says a connector cut since when, and one too old', async () => {

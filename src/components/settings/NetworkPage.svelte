@@ -288,7 +288,8 @@
     {/if}
   </Group>
 
-  {#if status.gate}
+  <!-- A server of before EX-5 sends no extraHosts: nothing said rather than « éteints ». -->
+  {#if status.gate && status.extraHosts}
     <Group title={t('privateNetwork.gateHosts.title')} note={t('privateNetwork.gateHosts.text')} anchor="gate-hosts">
       <p class="l2" data-testid="gate-loopback">
         {status.loopback ? t('privateNetwork.gateHosts.on') : t('privateNetwork.gateHosts.off')}
