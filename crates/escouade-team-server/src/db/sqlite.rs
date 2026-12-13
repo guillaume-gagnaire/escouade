@@ -160,6 +160,14 @@ CREATE TABLE IF NOT EXISTS dropped_entries (
     operator TEXT NOT NULL,
     at INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS team_codes (
+    team_id BLOB PRIMARY KEY,
+    lookup BLOB NOT NULL UNIQUE,
+    card BLOB NOT NULL,
+    role TEXT NOT NULL,
+    expires_at INTEGER,
+    set_at INTEGER NOT NULL
+);
 CREATE INDEX IF NOT EXISTS dropped_team ON dropped_entries(team_id);
 CREATE UNIQUE INDEX IF NOT EXISTS team_live_commits ON team_entries(team_id, epoch)
     WHERE kind = 1 AND voided = 0;
@@ -2150,6 +2158,102 @@ impl Store for Sqlite {
         })
         .await
     }
+
+    async fn put_code(&self, team: Id, code: CodeRow, now: i64) -> Result<bool> {
+        self.run(move |c| {
+            let tx = c.transaction_with_behavior(TransactionBehavior::Immediate)?;
+            let taken: Option<Vec<u8>> = tx
+                .query_row(
+                    "SELECT team_id FROM team_codes WHERE lookup = ?1",
+                    params![code.lookup.as_slice()],
+                    |r| r.get(0),
+                )
+                .optional()?;
+            if taken.is_some_and(|t| t != team.as_slice()) {
+                return Err(StoreError::Exists);
+            }
+            let replaced = tx
+                .query_row(
+                    "SELECT 1 FROM team_codes WHERE team_id = ?1",
+                    params![team.as_slice()],
+                    |_| Ok(()),
+                )
+                .optional()?
+                .is_some();
+            tx.execute(
+                "INSERT INTO team_codes (team_id, lookup, card, role, expires_at, set_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+                 ON CONFLICT (team_id) DO UPDATE SET lookup = excluded.lookup, card = excluded.card,
+                   role = excluded.role, expires_at = excluded.expires_at, set_at = excluded.set_at",
+                params![
+                    team.as_slice(),
+                    code.lookup.as_slice(),
+                    code.card,
+                    code.role.as_str(),
+                    code.expires_at,
+                    now
+                ],
+            )?;
+            tx.commit()?;
+            Ok(replaced)
+        })
+        .await
+    }
+
+    async fn remove_code(&self, team: Id) -> Result<bool> {
+        self.run(move |c| {
+            Ok(c.execute(
+                "DELETE FROM team_codes WHERE team_id = ?1",
+                params![team.as_slice()],
+            )? > 0)
+        })
+        .await
+    }
+
+    async fn code_by_lookup(&self, lookup: [u8; 16], now: i64) -> Result<Option<(Id, CodeRow)>> {
+        self.run(move |c| {
+            let row = c
+                .query_row(
+                    "SELECT team_id, lookup, card, role, expires_at, set_at FROM team_codes
+                     WHERE lookup = ?1 AND (expires_at IS NULL OR expires_at > ?2)",
+                    params![lookup.as_slice(), now],
+                    code_row,
+                )
+                .optional()?;
+            Ok(row)
+        })
+        .await
+    }
+
+    async fn code_of(&self, team: Id) -> Result<Option<CodeRow>> {
+        self.run(move |c| {
+            let row = c
+                .query_row(
+                    "SELECT team_id, lookup, card, role, expires_at, set_at FROM team_codes WHERE team_id = ?1",
+                    params![team.as_slice()],
+                    code_row,
+                )
+                .optional()?;
+            Ok(row.map(|(_, r)| r))
+        })
+        .await
+    }
+}
+
+fn code_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<(Id, CodeRow)> {
+    let team: Vec<u8> = r.get(0)?;
+    let lookup: Vec<u8> = r.get(1)?;
+    let role: String = r.get(3)?;
+    let bad = |i| rusqlite::Error::InvalidColumnType(i, "id".into(), rusqlite::types::Type::Blob);
+    Ok((
+        team.try_into().map_err(|_| bad(0))?,
+        CodeRow {
+            lookup: lookup.try_into().map_err(|_| bad(1))?,
+            card: r.get(2)?,
+            role: Role::parse(&role),
+            expires_at: r.get(4)?,
+            set_at: r.get(5)?,
+        },
+    ))
 }
 
 #[cfg(test)]

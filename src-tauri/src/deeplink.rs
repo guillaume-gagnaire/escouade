@@ -7,6 +7,10 @@
 //! made it (clicked in a message, or scanned): it never passes through a page of the server. It opens « Rejoindre une
 //! équipe » with the link filled in, its server and the team's six words shown: joining stays the user's gesture.
 //!
+//! `escouade://team/code/<server>/<code>` (MT-5, `TEAM-MULTI.md` §6.3): a team code, as an administrator copied it. It
+//! opens « Rejoindre une équipe » with the link filled in; the code is never written in the journal, nor shown in a bad
+//! link.
+//!
 //! `escouade://overseer` (ESC-468): the Overseer's screen, as its global shortcut opens it (`hotkey`); under Wayland, where
 //! an app has no global shortcut, the desktop's own shortcut runs `xdg-open escouade://overseer`.
 
@@ -30,6 +34,8 @@ pub enum DeepLink {
     Plugin { id: String },
     /// An invitation to a team (TS-3): the link as `teams::parse_link` reads it, `escouade://team/join/<server>/<id>#…`.
     TeamJoin { link: String },
+    /// A team code (MT-5): `escouade://team/code/<server>/<code>`, the server in lower case, the code without dashes.
+    TeamCode { link: String },
     /// The Overseer's screen (ESC-468).
     Overseer,
     /// The conversation of the agent `id` (PR #47): shown, its composer focused. Navigation only, nothing sent nor started.
@@ -57,6 +63,17 @@ pub fn parse(url: &str) -> DeepLink {
             // Never shown whole: its secret.
             Err(_) => DeepLink::Bad {
                 url: "escouade://team/join/…".into(),
+            },
+        };
+    }
+    if strip_prefix_ci(rest, "team/code/").is_some() {
+        return match escouade_team::teamcode::parse_link(url) {
+            Some((server, code)) => DeepLink::TeamCode {
+                link: escouade_team::teamcode::link(&server, &code),
+            },
+            // Never shown whole: the code.
+            None => DeepLink::Bad {
+                url: "escouade://team/code/…".into(),
             },
         };
     }
@@ -127,6 +144,14 @@ pub fn deliver<R: Runtime>(app: &AppHandle<R>, urls: impl IntoIterator<Item = St
             DeepLink::TeamJoin { link } => log::info!(
                 "deep link: an invitation to a team of {}",
                 link.trim_start_matches(escouade_team::crypto::invite::LINK_PREFIX)
+                    .split('/')
+                    .next()
+                    .unwrap_or("")
+            ),
+            // The server's name, never the code.
+            DeepLink::TeamCode { link } => log::info!(
+                "deep link: a team code of {}",
+                link.trim_start_matches("escouade://team/code/")
                     .split('/')
                     .next()
                     .unwrap_or("")

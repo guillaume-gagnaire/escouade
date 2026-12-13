@@ -2702,7 +2702,7 @@ class AppState {
         }
       } else if (link.kind === 'overseer') {
         overseer.open = true;
-      } else if (link.kind === 'teamJoin') {
+      } else if (link.kind === 'teamJoin' || link.kind === 'teamCode') {
         // Joining stays the user's gesture: the link is shown with its server and the team's six words.
         this.modal = { kind: 'team', step: 'join', link: link.link };
       } else this.toast(t('plugins.deepLink.bad', { url: link.url }), 'error');

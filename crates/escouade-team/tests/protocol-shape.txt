@@ -4,6 +4,7 @@
 # ESCOUADE_TEAM_PROTOCOL_SHAPE=bump (le numéro monté) ou ESCOUADE_TEAM_PROTOCOL_SHAPE="additive:<la note>".
 protocol 2
 additive ESC-861 : la prise sans console et les routes du serveur
+additive ESC-864 : le code d'équipe (PUT et DELETE /v2/teams/{team}/code, GET /v2/codes/{lookup})
 code address -
 code bad_body -
 code bad_cbor -
@@ -12,7 +13,9 @@ code bad_hash -
 code bad_id -
 code bad_key -
 code bad_length -
+code bad_lookup -
 code bad_name -
+code bad_role -
 code bad_size -
 code bad_token -
 code busy -
@@ -27,6 +30,7 @@ code epoch_on_message -
 code epoch_reserved -
 code epoch_taken -
 code exists -
+code expired -
 code fence_on_team -
 code forbidden -
 code internal -
@@ -70,10 +74,12 @@ code way -
 header escouade-protocol -
 header escouade-protocol-min -
 live Frame d2225aff741d97ee
+route DELETE /v2/teams/{team}/code 4a0f7254eaaf1d4f
 route DELETE /v2/teams/{team}/files/{file} 9028f6e1354fcf22
 route DELETE /v2/teams/{team}/pair/{slot} bbe02e23c04d19f8
 route DELETE /v2/teams/{team}/projects/{project}/files/{file} b4488e194904a33a
 route DELETE /v2/teams/{team}/projects/{project}/snapshot 18efc0b64d997422
+route GET /v2/codes/{lookup} cb9dbe51f8a4c20b
 route GET /v2/live 1aee8471b0c9ee5b
 route GET /v2/me 5cdab2681f0d6162
 route GET /v2/pair/{slot} e261e185c51e6976
@@ -126,6 +132,7 @@ route POST /v2/teams/{team}/projects/{project}/stream afdb565d85c9f7f1
 route POST /v2/teams/{team}/stream 0fff2b0c5a28529d
 route PUT /v2/server/policy 73475a2da79a9978
 route PUT /v2/server/teams/{team}/quota 44cf6997d362fdfb
+route PUT /v2/teams/{team}/code 3939c667672c409c
 route PUT /v2/teams/{team}/files/{file} d07aa5f2b489471e
 route PUT /v2/teams/{team}/projects/{project}/access dfecfdfcf5545c59
 route PUT /v2/teams/{team}/projects/{project}/files/{file} ab908b9a5db78a67
@@ -143,6 +150,9 @@ type ClaimRequest e44e40373ff8c54a
 type ClaimToken fde2e2460bb0bdba
 type Claimed df6dd0676d346797
 type Claims 6c5131c7bab6bc00
+type CodeCard 49dab17fb202f2d3
+type CodeKept abadf64601c4fcc7
+type CodePut 08c5a7c311e378a1
 type DeviceInfo a5d879dc4521f3f9
 type Devices a32062f725a74334
 type DroppedEntries a15db68c702b565a

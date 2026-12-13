@@ -167,6 +167,10 @@ pub struct Lies {
     /// The requests of a team whose route (after `/v2/teams/<team>`) starts with this go to a route no server has (`/v2/unserved…`): a route added since
     /// the server (ESC-856).
     pub unserved: Option<String>,
+    /// Serves this card in place of the one the server answers to `GET /v2/codes/…` (MT-5).
+    pub card_swap: Option<wire::CodeCard>,
+    /// Flips a byte of the card answered to `GET /v2/codes/…`.
+    pub card_flip: bool,
 }
 
 /// A transport around the real one: honest until the test sets its lies; it can hold the next commit until the
@@ -183,7 +187,12 @@ pub struct Liar {
     >,
     pub conflicts: AtomicUsize,
     pub sign_ins: AtomicU64,
+    /// Every request this device sends, when set: its method and path, and its body (MT-5's test reads them all).
+    pub seen: Mutex<Option<Vec<Seen>>>,
 }
+
+/// A request as the test reads it: `GET /v2/…` and its body.
+pub type Seen = (String, Vec<u8>);
 
 impl Liar {
     pub fn new(inner: Arc<dyn Transport>) -> Arc<Liar> {
@@ -193,6 +202,7 @@ impl Liar {
             gate: Mutex::new(None),
             conflicts: AtomicUsize::new(0),
             sign_ins: AtomicU64::new(0),
+            seen: Mutex::new(None),
         })
     }
 
@@ -346,6 +356,13 @@ impl Transport for Liar {
         if call.path == "/v2/auth/session" {
             self.sign_ins.fetch_add(1, Ordering::SeqCst);
         }
+        if let Some(seen) = self.seen.lock().unwrap().as_mut() {
+            seen.push((
+                format!("{:?} {}", call.method, call.path),
+                call.body.clone(),
+            ));
+        }
+        let code_read = call.method == Method::Get && call.path.starts_with("/v2/codes/");
         let commit = Self::is_commit(&call);
         if commit {
             let gate = self.gate.lock().unwrap().take();
@@ -387,6 +404,19 @@ impl Transport for Liar {
         }
         if team_read && reply.status == 200 {
             self.lie(&mut reply);
+        }
+        if code_read {
+            let lies = self.lies.lock().unwrap();
+            if let Some(card) = &lies.card_swap {
+                reply.status = 200;
+                reply.body = wire::encode(card);
+            } else if lies.card_flip && reply.status == 200 {
+                if let Ok(mut card) = wire::decode::<wire::CodeCard>(&reply.body) {
+                    let i = card.card.len() / 2;
+                    card.card[i] ^= 1;
+                    reply.body = wire::encode(&card);
+                }
+            }
         }
         Ok(reply)
     }

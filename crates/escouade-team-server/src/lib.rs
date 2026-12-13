@@ -274,10 +274,11 @@ impl Server {
     ///   is a member of `{team}` (`auth::Authed`), 404 otherwise.
     /// - **The server's** (MT-2): the claim of a new server (`/v2/claim/challenge`, `/v2/claim`, without a session) and
     ///   its management (`/v2/server/…`, its owner and its operators alone, 403 to any other account).
-    /// - **To come**, beside them: the teams made and deleted (`POST /v2/teams`, `DELETE /v2/teams/{team}`, MT-4), a
-    ///   team's code (`/v2/teams/{team}/code`, `/v2/codes/{lookup}`, MT-5), the requests to enter
-    ///   (`/v2/teams/{team}/requests…`, MT-6), the accounts (`/v2/accounts…`, MT-8). Each one is a `.route` of this
-    ///   function: `tests/isolation.rs` reads them here, and fails on a route it has no line for.
+    /// - **The team code** (MT-5): set, replaced and taken away by an administrator (`/v2/teams/{team}/code`), its card
+    ///   read by its lookup (`/v2/codes/{lookup}`, with a session).
+    /// - **To come**, beside them: the teams made and deleted (`POST /v2/teams`, `DELETE /v2/teams/{team}`, MT-4), the
+    ///   requests to enter (`/v2/teams/{team}/requests…`, MT-6), the accounts (`/v2/accounts…`, MT-8). Each one is a
+    ///   `.route` of this function: `tests/isolation.rs` reads them here, and fails on a route it has no line for.
     pub fn router(&self) -> Router {
         let limits = &self.app.limits;
         let entry_max = body::Max(limits.max_entry + (4 << 10));
@@ -303,6 +304,19 @@ impl Server {
                 )),
             )
             .route("/v2/pair/{slot}/take", post(api::pair_take))
+            // A team code's card, by its lookup (MT-5): with a session, at the pace of the pairing by address (§9).
+            .route(
+                "/v2/codes/{lookup}",
+                get(api::code_card).route_layer(middleware::from_fn_with_state(
+                    self.app.clone(),
+                    limit_pairing,
+                )),
+            )
+            // The team code (MT-5): set, replaced, taken away by an administrator.
+            .route(
+                "/v2/teams/{team}/code",
+                put(api::put_code).delete(api::remove_code),
+            )
             // The claim of a new server (MT-2), without a session: by the pairing's rate, by address.
             .route(
                 "/v2/claim/challenge",

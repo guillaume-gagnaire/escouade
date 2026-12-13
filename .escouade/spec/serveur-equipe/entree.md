@@ -2,7 +2,7 @@
 title: "Entrer dans une équipe"
 subject: "serveur-equipe"
 sources: ["docs/TEAM-SERVER.md","crates/escouade-team/README.md","crates/escouade-team-server/README.md","crates/escouade-team-crypto/README.md","Revue de sécurité de la 2.3 (ESC-625), SR2-08 : la vérification hors bande à l'admission","Revue de sécurité de la 2.3 (ESC-625), SR2-05 : le relais d'appairage"]
-tickets: ["ESC-61","ESC-461","ESC-632","ESC-633","ESC-634","ESC-639","ESC-606","ESC-866"]
+tickets: ["ESC-61","ESC-461","ESC-632","ESC-633","ESC-634","ESC-639","ESC-606","ESC-864","ESC-866"]
 decisions: [173,286,288,329,332,342]
 compared: null
 ---
@@ -74,6 +74,12 @@ Créer une équipe sur un serveur d'équipe, y inviter, y ajouter ses autres app
 - Un lien `https://<serveur>/join/<id>#…` (d'avant la 2.3, qui ouvrait une page du serveur) est **refusé**, collé comme ouvert : « Ce lien d'invitation a l'ancienne forme (https://…/join/…) et ne sert plus : demande un nouveau lien à qui t'invite. Les liens d'Escouade commencent maintenant par escouade://. » Rien ne part.
 - L'appareil qui a fait une invitation avant ce changement **n'admet plus personne avec elle**, MAC valide ou non : elle est listée expirée. Son lien a pu passer par la page du serveur.
 - Ouvert dans un navigateur, un tel lien mène à la page `/join/<id>` du serveur, qui n'est plus qu'un texte fixe sans script (voir « Le serveur d'équipe »).
+
+## Le code d'équipe (MT-5)
+
+- Une équipe d'un serveur qui en porte plusieurs se trouve par **son code** : seize caractères (`K7Q4-M2XZ-8PRT-W9HB`) qu'un administrateur crée dans Membres › « Code d'équipe », et copie en invitation (« Rejoins Acme dans Escouade : team.acme.fr, code … ») ou en lien `escouade://team/code/<serveur>/<code>`, qui s'ouvre dans l'app. Le serveur n'en voit que l'empreinte de recherche. Le détail (la carte, la clé des demandes, « Nouveau code », « Désactiver », l'expiration, le rôle d'arrivée) : « Plusieurs équipes sur un serveur ».
+- **Le code ne fait entrer personne** : chaque demande, liée au code, attend qu'un administrateur la fasse entrer (la demande elle-même vient avec MT-6 ; d'ici là, un code collé dans « Rejoindre une équipe » est reconnu, et la fenêtre dit de demander une invitation).
+- **« Vérifier chaque arrivée »** (Réglages, coupé d'office, un administrateur le règle) : le nouveau venu envoie six mots, que l'administrateur retrouve parmi trois suites avant de le faire entrer. Le réglage est signé dans le flux chiffré de l'équipe et porté par la carte du code : le serveur ne peut pas le couper.
 
 ## Rejoindre
 

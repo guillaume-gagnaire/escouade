@@ -83,6 +83,8 @@ export type DeepLink =
   | { kind: 'agent'; id: string }
   /** An invitation to a team (TS-3): « Rejoindre une équipe », the link filled in. */
   | { kind: 'teamJoin'; link: string }
+  /** A team code (MT-5): « Rejoindre une équipe », the link filled in. */
+  | { kind: 'teamCode'; link: string }
   /** The Overseer's screen (ESC-468): its global shortcut, or `xdg-open escouade://overseer` under Wayland. */
   | { kind: 'overseer' }
   | { kind: 'bad'; url: string };

@@ -7,6 +7,11 @@ Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. 
 ## [Non publié]
 
 - Serveurs : Réglages › Serveurs montre les serveurs d’équipe, chacun avec ses équipes, tes demandes en attente, « Créer une équipe » et « Rejoindre avec un code », puis les serveurs d’exécution. La fenêtre « Équipes » y est fondue, et créer une équipe ne demande plus de jeton.
+- Équipe : un administrateur crée dans Membres un code d’équipe de seize caractères, à copier en invitation ou en lien, à remplacer, désactiver ou faire expirer ; le serveur n’en voit qu’une empreinte, et le code seul ne fait entrer personne. « Vérifier chaque arrivée », coupé d’office, se règle dans Réglages.
+
+## [2.3.0-beta.23] — 2026-12-13
+
+- Serveurs : l’écran d’un serveur à rajouter ou injoignable est dans la langue choisie sur ce poste, même sur un système d’une autre langue.
 - Serveur d’équipe : un serveur neuf se prend depuis Escouade, dans « Ajouter un serveur », sans console : par la clé inscrite dans sa configuration (`ESCOUADE_OWNER`) ou par le code de son journal, la prise liée à son certificat. Son propriétaire nomme des opérateurs, qui fixent qui crée des équipes et les quotas, et peuvent suspendre ou effacer une équipe sans jamais en lire le contenu.
 - Serveurs : SSH n’est plus pris en charge pour joindre un serveur. Un serveur connu par SSH le dit et s’ajoute de nouveau par son adresse https d’un clic ; les clés SSH de Git ne changent pas.
 - Serveur d’équipe : un même serveur tient plusieurs équipes, chacune fermée aux autres. Cela casse la compatibilité pour qui héberge un serveur d’équipe : il refuse les versions d’Escouade d’avant et ne reprend pas sa base, à exporter avant de repartir d’un volume vide ; la commande `init` disparaît.

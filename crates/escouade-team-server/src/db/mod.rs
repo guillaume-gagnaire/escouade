@@ -666,6 +666,8 @@ pub(crate) const TEAM_TABLES: &[&str] = &[
     "dropped_entries",
     "memberships",
     "tokens",
+    // The team code (MT-5): its lookup and its card go with the team.
+    "team_codes",
 ];
 
 /// The schema of the server's own (MT-2), the same words on both bases: the roles of the accounts on the server, and
@@ -1147,6 +1149,31 @@ pub trait Store: Send + Sync {
     async fn total_bytes(&self) -> Result<u64>;
     /// The teams an account made (the teams per account, M8-C).
     async fn teams_made_by(&self, account: Id) -> Result<u64>;
+
+    // The team code (MT-5, `docs/TEAM-MULTI.md` §7.1, §10.1): the server keeps its lookup and its sealed card, never
+    // the code.
+
+    /// Sets the team's code: its lookup, its card, the arrival role, its expiry (seconds). One code per team: a new one
+    /// replaces the one before, whose lookup no longer finds anything. `Exists` when the lookup is another team's.
+    /// Whether it replaced one.
+    async fn put_code(&self, team: Id, code: CodeRow, now: i64) -> Result<bool>;
+    /// Takes the team's code away; false when it had none.
+    async fn remove_code(&self, team: Id) -> Result<bool>;
+    /// The code found by its lookup, while it has not expired at `now`: None for a lookup nobody set, one replaced or
+    /// taken away, one expired. The same None for each.
+    async fn code_by_lookup(&self, lookup: [u8; 16], now: i64) -> Result<Option<(Id, CodeRow)>>;
+    /// The team's code as kept, expired or not.
+    async fn code_of(&self, team: Id) -> Result<Option<CodeRow>>;
+}
+
+/// A team code as the server keeps it (MT-5): its lookup and its sealed card, never the code.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CodeRow {
+    pub lookup: [u8; 16],
+    pub card: Vec<u8>,
+    pub role: Role,
+    pub expires_at: Option<i64>,
+    pub set_at: i64,
 }
 
 /// The bound of a page of entries.

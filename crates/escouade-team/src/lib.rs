@@ -39,6 +39,7 @@ pub mod settings;
 pub mod signing;
 pub mod storage;
 pub mod team;
+pub mod teamcode;
 pub mod thread;
 pub mod wire;
 
