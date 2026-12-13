@@ -38,7 +38,9 @@ fn ctx() -> Context {
 /// As the core reads a team: its stream first (the epochs, the roles), then the arrivals.
 async fn read(t: &mut Team) -> View {
     t.sync().await.expect("the team is read");
-    teamcode::read(t, &ctx()).await.expect("the arrivals are read")
+    teamcode::read(t, &ctx())
+        .await
+        .expect("the arrivals are read")
 }
 
 async fn change(t: &mut Team, g: Gesture) -> View {
@@ -131,7 +133,7 @@ async fn the_server_sees_only_the_lookup_of_the_code(backend: Backend) {
     read(&mut bob).await;
     read(&mut alice).await;
 
-    let seen: Vec<(String, Vec<u8>)> = [&pa, &pb, &pn]
+    let seen: Vec<Seen> = [&pa, &pb, &pn]
         .iter()
         .flat_map(|p| p.liar.seen.lock().unwrap().take().unwrap())
         .collect();
@@ -165,9 +167,10 @@ async fn the_server_sees_only_the_lookup_of_the_code(backend: Backend) {
         }
         // The control: the lookup goes, in the path of the card read or in the body of the code set.
         let lookup_hex = hex::encode(keys.lookup);
-        if seen.iter().any(|(what, body)| {
-            what.contains(&lookup_hex) || holds(body, &keys.lookup)
-        }) {
+        if seen
+            .iter()
+            .any(|(what, body)| what.contains(&lookup_hex) || holds(body, &keys.lookup))
+        {
             lookups_seen += 1;
         }
     }
@@ -178,7 +181,9 @@ async fn the_server_sees_only_the_lookup_of_the_code(backend: Backend) {
 /// Criterion 2: the card, sealed and signed, carries the fields of §7.1 (the server's certificate among them); under
 /// another code it finds nothing; changed by the server, served for another team, or another team's card served under
 /// this lookup, it is refused.
-async fn the_card_carries_its_fields_and_is_refused_changed_or_under_another_code(backend: Backend) {
+async fn the_card_carries_its_fields_and_is_refused_changed_or_under_another_code(
+    backend: Backend,
+) {
     let w = World::on(&backend).await;
     let pa = w.place();
     let mut alice = w.create(&pa, member(1)).await;
@@ -212,13 +217,17 @@ async fn the_card_carries_its_fields_and_is_refused_changed_or_under_another_cod
     assert_eq!(opened.author, alice.device().signature_key());
 
     // Another code: nothing on this server.
-    assert!(open(&newcomer, &TeamCode::from_bytes([3; 10])).await.is_none());
+    assert!(open(&newcomer, &TeamCode::from_bytes([3; 10]))
+        .await
+        .is_none());
 
     // The server changes a byte of the card: refused.
     pn.liar.lies.lock().unwrap().card_flip = true;
-    assert!(teamcode::open_card(newcomer.client().server(), &code, now())
-        .await
-        .is_err());
+    assert!(
+        teamcode::open_card(newcomer.client().server(), &code, now())
+            .await
+            .is_err()
+    );
     pn.liar.lies.lock().unwrap().card_flip = false;
     // The server says the card is another team's (the associated data): refused.
     let real = newcomer
@@ -232,9 +241,11 @@ async fn the_card_carries_its_fields_and_is_refused_changed_or_under_another_cod
         team: newcomer.id().to_vec(),
         ..real.clone()
     });
-    assert!(teamcode::open_card(newcomer.client().server(), &code, now())
-        .await
-        .is_err());
+    assert!(
+        teamcode::open_card(newcomer.client().server(), &code, now())
+            .await
+            .is_err()
+    );
     // The server serves under this lookup the card of another team's code: it does not open under this code.
     let pb = w.place();
     let mut other = w.create(&pb, member(5)).await;
@@ -248,9 +259,11 @@ async fn the_card_carries_its_fields_and_is_refused_changed_or_under_another_cod
         .unwrap()
         .unwrap();
     pn.liar.lies.lock().unwrap().card_swap = Some(their_card);
-    assert!(teamcode::open_card(newcomer.client().server(), &code, now())
-        .await
-        .is_err());
+    assert!(
+        teamcode::open_card(newcomer.client().server(), &code, now())
+            .await
+            .is_err()
+    );
     pn.liar.lies.lock().unwrap().card_swap = None;
     assert!(open(&newcomer, &code).await.is_some());
     w.finish().await;
@@ -298,10 +311,7 @@ async fn set_replace_disable_and_expire_with_the_generation(backend: Backend) {
     assert_eq!(v.ended.len(), 1);
     assert_eq!(v.ended[0].generation, 1);
     let kept = teamcode::codes_for_requests(&alice, now()).unwrap();
-    assert_eq!(
-        kept.iter().map(|(g, _)| *g).collect::<Vec<_>>(),
-        vec![2, 1]
-    );
+    assert_eq!(kept.iter().map(|(g, _)| *g).collect::<Vec<_>>(), vec![2, 1]);
     assert_eq!(kept[1].1, first);
     // Seven days on, only the current one.
     let later = teamcode::codes_for_requests(&alice, now() + 7 * 24 * 3600 + 1).unwrap();
@@ -381,14 +391,21 @@ async fn the_requests_key_and_the_code_are_the_administrators_alone(backend: Bac
     let b = read(&mut bob).await;
     assert!(!b.holds, "a member's device holds no key");
     assert!(b.code.is_none(), "nor reads the code");
-    assert!(teamcode::codes_for_requests(&bob, now()).unwrap().is_empty());
+    assert!(teamcode::codes_for_requests(&bob, now())
+        .unwrap()
+        .is_empty());
     // A member's gesture is refused on its device, and by the server.
-    assert!(teamcode::change(&mut bob, &ctx(), new_code()).await.is_err());
+    assert!(teamcode::change(&mut bob, &ctx(), new_code())
+        .await
+        .is_err());
     let forbidden = bob
         .client()
         .append_project(&ARRIVAL_STREAM.0, b"a key of my own")
         .await;
-    assert!(forbidden.is_err(), "the server keeps no member's entry there");
+    assert!(
+        forbidden.is_err(),
+        "the server keeps no member's entry there"
+    );
 
     // Carol leaves the administrators: the key turns, the code is sealed again to the new pair; she no longer reads
     // the code set after.
@@ -400,7 +417,10 @@ async fn the_requests_key_and_the_code_are_the_administrators_alone(backend: Bac
     let second = code_of(&v);
     let c = read(&mut carol).await;
     assert!(!c.holds);
-    assert!(c.code.is_none(), "the former administrator does not read the new code");
+    assert!(
+        c.code.is_none(),
+        "the former administrator does not read the new code"
+    );
     assert!(teamcode::codes_for_requests(&carol, now())
         .unwrap()
         .iter()
@@ -427,7 +447,10 @@ async fn verify_each_arrival_is_off_by_default_in_the_stream_and_on_the_card_out
 
     let v = change(&mut alice, Gesture::Verify(true)).await;
     assert!(v.verify_arrivals);
-    assert!(read(&mut bob).await.verify_arrivals, "a member reads it in the stream");
+    assert!(
+        read(&mut bob).await.verify_arrivals,
+        "a member reads it in the stream"
+    );
     assert!(
         open(&newcomer, &code).await.unwrap().card.verify_arrivals,
         "and the card says it"
@@ -438,7 +461,11 @@ async fn verify_each_arrival_is_off_by_default_in_the_stream_and_on_the_card_out
     assert!(!v.verify_arrivals);
     assert!(!read(&mut bob).await.verify_arrivals);
     assert!(!open(&newcomer, &code).await.unwrap().card.verify_arrivals);
-    assert!(change(&mut alice, Gesture::Verify(true)).await.verify_arrivals);
+    assert!(
+        change(&mut alice, Gesture::Verify(true))
+            .await
+            .verify_arrivals
+    );
     assert!(read(&mut bob).await.verify_arrivals);
 
     // The server slips in an entry that turns it off: signed by Bob's leaf (a member), sealed under the team's key

@@ -78,12 +78,18 @@ async fn an_administrator_sets_replaces_and_takes_the_code_away(b: Backend) {
     // « Nouveau code »: the old lookup finds nothing from then.
     let kept = put(&admin, &code(two, b"a new card", None)).await.ok();
     assert!(kept.replaced);
-    assert_eq!(card(&newcomer, &hex::encode(one)).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(
+        card(&newcomer, &hex::encode(one)).await.0,
+        StatusCode::NOT_FOUND
+    );
     assert_eq!(card(&newcomer, &hex::encode(two)).await.0, StatusCode::OK);
 
     // « Désactiver ».
     assert_eq!(remove(&admin).await, StatusCode::NO_CONTENT);
-    assert_eq!(card(&newcomer, &hex::encode(two)).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(
+        card(&newcomer, &hex::encode(two)).await.0,
+        StatusCode::NOT_FOUND
+    );
     assert_eq!(remove(&admin).await, StatusCode::NOT_FOUND);
     // A code set again after.
     assert!(!put(&admin, &code(one, b"back", None)).await.ok().replaced);
@@ -103,7 +109,9 @@ async fn a_lookup_replaced_removed_expired_or_unknown_finds_the_same_404(b: Back
     let other = s.new_team().await;
     put(&admin, &code(random(), b"card", None)).await.ok();
     // A code taken away (another team).
-    put(&other, &code(removed_team_lookup, b"card", None)).await.ok();
+    put(&other, &code(removed_team_lookup, b"card", None))
+        .await
+        .ok();
     assert_eq!(remove(&other).await, StatusCode::NO_CONTENT);
     // A code that expires in a second.
     let third = s.new_team().await;
@@ -129,12 +137,19 @@ async fn a_lookup_replaced_removed_expired_or_unknown_finds_the_same_404(b: Back
     let (status, p) = put(&admin, &code(random(), b"card", Some(now() - 1)))
         .await
         .refused();
-    assert_eq!((status, p.error.as_str()), (StatusCode::BAD_REQUEST, "expired"));
+    assert_eq!(
+        (status, p.error.as_str()),
+        (StatusCode::BAD_REQUEST, "expired")
+    );
     // Without a session: nothing.
     let anonymous = s.client();
     assert_eq!(
         anonymous
-            .status(Method::GET, &format!("/v2/codes/{}", hex::encode(replaced)), None)
+            .status(
+                Method::GET,
+                &format!("/v2/codes/{}", hex::encode(replaced)),
+                None
+            )
             .await
             .0,
         StatusCode::UNAUTHORIZED
@@ -180,7 +195,11 @@ async fn only_an_administrator_touches_the_code_and_only_with_a_proper_body(b: B
     bad.lookup = vec![1; 15];
     assert_eq!(put(&admin, &bad).await.refused().1.error, "bad_lookup");
     assert_eq!(
-        put(&admin, &code(lookup, b"", None)).await.refused().1.error,
+        put(&admin, &code(lookup, b"", None))
+            .await
+            .refused()
+            .1
+            .error,
         "empty"
     );
     assert_eq!(
@@ -212,7 +231,10 @@ async fn a_lookup_of_another_team_is_refused(b: Backend) {
     assert_eq!((status, p.error.as_str()), (StatusCode::CONFLICT, "exists"));
     let got: CodeCard =
         ciborium::from_reader(&card(&other, &hex::encode(lookup)).await.1[..]).unwrap();
-    assert_eq!((got.team, got.card), (a.team.clone(), b"card of A".to_vec()));
+    assert_eq!(
+        (got.team, got.card),
+        (a.team.clone(), b"card of A".to_vec())
+    );
     s.finish().await;
 }
 
@@ -237,7 +259,10 @@ async fn the_audit_says_code_set_and_code_removed_without_the_lookup(b: Backend)
             serde_json::from_str(l).unwrap()
         })
         .collect();
-    let set: Vec<&Value> = records.iter().filter(|r| r["event"] == "code.set").collect();
+    let set: Vec<&Value> = records
+        .iter()
+        .filter(|r| r["event"] == "code.set")
+        .collect();
     assert_eq!(set.len(), 2);
     assert_eq!(set[0]["detail"]["replaced"], false);
     assert_eq!(set[0]["detail"]["role"], "member");
@@ -260,10 +285,16 @@ async fn the_stream_of_the_arrivals_is_the_administrators(b: Backend) {
     let s = TestServer::start(&b).await;
     let admin = s.new_team().await;
     let member = s.add_device(&admin).await;
-    let (status, p) = member.append_project(&ARRIVAL_STREAM, b"a key").await.refused();
+    let (status, p) = member
+        .append_project(&ARRIVAL_STREAM, b"a key")
+        .await
+        .refused();
     assert_eq!(status, StatusCode::FORBIDDEN, "{}", p.message);
     admin.append_project(&ARRIVAL_STREAM, b"a key").await.ok();
     // Every device of the team reads it (what is secret there is sealed to the requests key).
-    assert_eq!(member.read_project(&ARRIVAL_STREAM, 0).await.entries.len(), 1);
+    assert_eq!(
+        member.read_project(&ARRIVAL_STREAM, 0).await.entries.len(),
+        1
+    );
     s.finish().await;
 }

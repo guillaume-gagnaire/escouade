@@ -842,7 +842,11 @@ async fn a_code_lookup_says_nothing_of_a_code_of_a(b: Backend) {
     let removed = other
         .member
         .client
-        .status(Method::GET, &format!("/v2/codes/{}", hex::encode(fresh)), None)
+        .status(
+            Method::GET,
+            &format!("/v2/codes/{}", hex::encode(fresh)),
+            None,
+        )
         .await;
     assert_eq!(made_up.0, StatusCode::NOT_FOUND);
     assert_eq!(made_up, removed);

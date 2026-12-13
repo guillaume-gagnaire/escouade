@@ -17,6 +17,7 @@ additive ESC-875 : desk facultatif sur pair et claim, address, update et rotate 
 additive ESC-877 : private_network_status porte loopback et extraHosts (les lignes de gate-hosts) ; plugin_run, plugin_start et plugin_seed_offers suivis jusqu'aux types d'escouade-plugins réexportés, leur forme inchangée
 additive ESC-862 : team_forget_server et team_server_account (le compte d'un serveur et ses équipes), commandes neuves ; legacy sur la vue d'une équipe, protocol sur une équipe connue
 additive ESC-876 : les commandes desk de SSH retirées (server_attempt, server_cancel, server_code_over_ssh, server_pair, server_relays, servers_ssh_hosts), servers_view sans ssh ni remotePort
+additive ESC-864 : team_code et team_code_change, du poste seulement
 command account_add_machine computer served e79224ec433547ee
 command account_create computer served b7dd6b68b1d1d571
 command account_key computer served beadf2a621e906e8
@@ -553,6 +554,8 @@ command team_breaker_online computer served addfb1c989d67c08
 command team_breaker_set computer served d1915718a2521ab1
 command team_breakers computer served 3c31da6df8fd7900
 command team_breakers_retry computer served 3c31da6df8fd7900
+command team_code computer desk
+command team_code_change computer desk
 command team_confirm_words computer served 87be4ecad549c564
 command team_cost_notice computer served 134756d7afb8e935
 command team_costs computer served 7d4fed2c8005c71a

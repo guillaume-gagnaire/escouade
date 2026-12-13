@@ -188,8 +188,11 @@ pub struct Liar {
     pub conflicts: AtomicUsize,
     pub sign_ins: AtomicU64,
     /// Every request this device sends, when set: its method and path, and its body (MT-5's test reads them all).
-    pub seen: Mutex<Option<Vec<(String, Vec<u8>)>>>,
+    pub seen: Mutex<Option<Vec<Seen>>>,
 }
+
+/// A request as the test reads it: `GET /v2/…` and its body.
+pub type Seen = (String, Vec<u8>);
 
 impl Liar {
     pub fn new(inner: Arc<dyn Transport>) -> Arc<Liar> {
@@ -354,7 +357,10 @@ impl Transport for Liar {
             self.sign_ins.fetch_add(1, Ordering::SeqCst);
         }
         if let Some(seen) = self.seen.lock().unwrap().as_mut() {
-            seen.push((format!("{:?} {}", call.method, call.path), call.body.clone()));
+            seen.push((
+                format!("{:?} {}", call.method, call.path),
+                call.body.clone(),
+            ));
         }
         let code_read = call.method == Method::Get && call.path.starts_with("/v2/codes/");
         let commit = Self::is_commit(&call);

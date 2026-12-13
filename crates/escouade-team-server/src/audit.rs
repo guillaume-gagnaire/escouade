@@ -23,10 +23,10 @@ use std::time::{Duration, Instant};
 
 use ed25519_dalek::SigningKey;
 use escouade_audit::event::{
-    self as ev, AccessChanged, Claim as ClaimDetail, CodeSet, ClaimFenced, ClientTooOld, DeviceEnrolled,
-    DeviceKind, DeviceRevoked, DeviceTarget, EnrollToken, Handoff, InvitationTarget, ProjectTarget,
-    RateLimited, RateScope, Recipient, RoleChanged, RoleTarget, ServerTooOld, SessionRefusal,
-    SessionRefused, StreamTarget, TicketTarget, TooLarge,
+    self as ev, AccessChanged, Claim as ClaimDetail, ClaimFenced, ClientTooOld, CodeSet,
+    DeviceEnrolled, DeviceKind, DeviceRevoked, DeviceTarget, EnrollToken, Handoff,
+    InvitationTarget, ProjectTarget, RateLimited, RateScope, Recipient, RoleChanged, RoleTarget,
+    ServerTooOld, SessionRefusal, SessionRefused, StreamTarget, TicketTarget, TooLarge,
 };
 use escouade_audit::words::{Ip, Version};
 use escouade_audit::{

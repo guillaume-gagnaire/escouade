@@ -359,7 +359,8 @@ impl TeamCard {
 }
 
 fn hmac(key: &[u8; 32], parts: &[&[u8]]) -> Hmac<Sha256> {
-    let mut mac = <Hmac<Sha256> as KeyInit>::new_from_slice(key).expect("HMAC takes any key length");
+    let mut mac =
+        <Hmac<Sha256> as KeyInit>::new_from_slice(key).expect("HMAC takes any key length");
     for p in parts {
         mac.update(&(p.len() as u32).to_be_bytes());
         mac.update(p);
@@ -694,46 +695,92 @@ mod tests {
         let mac = request_mac(&keys.request, &TEAM, 1, &[4; 16], kp, &[6; 32]);
         verify_request_mac(&keys.request, &TEAM, 1, &[4; 16], kp, &[6; 32], &mac).unwrap();
         let other = TeamCode::from_bytes([3; 10]).keys();
-        assert!(verify_request_mac(&other.request, &TEAM, 1, &[4; 16], kp, &[6; 32], &mac).is_err());
-        assert!(verify_request_mac(&keys.request, &[1; 16], 1, &[4; 16], kp, &[6; 32], &mac).is_err());
+        assert!(
+            verify_request_mac(&other.request, &TEAM, 1, &[4; 16], kp, &[6; 32], &mac).is_err()
+        );
+        assert!(
+            verify_request_mac(&keys.request, &[1; 16], 1, &[4; 16], kp, &[6; 32], &mac).is_err()
+        );
         assert!(verify_request_mac(&keys.request, &TEAM, 2, &[4; 16], kp, &[6; 32], &mac).is_err());
         assert!(verify_request_mac(&keys.request, &TEAM, 1, &[5; 16], kp, &[6; 32], &mac).is_err());
-        assert!(verify_request_mac(&keys.request, &TEAM, 1, &[4; 16], b"another", &[6; 32], &mac).is_err());
+        assert!(verify_request_mac(
+            &keys.request,
+            &TEAM,
+            1,
+            &[4; 16],
+            b"another",
+            &[6; 32],
+            &mac
+        )
+        .is_err());
         assert!(verify_request_mac(&keys.request, &TEAM, 1, &[4; 16], kp, &[7; 32], &mac).is_err());
         // The card key does not make it.
         assert!(verify_request_mac(&keys.card, &TEAM, 1, &[4; 16], kp, &[6; 32], &mac).is_err());
     }
 
     #[test]
-    fn the_book_and_the_presentations_open_with_the_administrators_key_alone_and_never_as_each_other() {
+    fn the_book_and_the_presentations_open_with_the_administrators_key_alone_and_never_as_each_other(
+    ) {
         let p = OpenMlsRustCrypto::default();
         let admins = RequestsKey::generate(p.crypto(), p.rand()).unwrap();
         let other = RequestsKey::generate(p.crypto(), p.rand()).unwrap();
         let device = [2u8; 16];
-        let book =
-            RequestsKey::seal_book(p.crypto(), &admins.public(), &TEAM, 1, &device, b"book").unwrap();
-        assert_eq!(admins.open_book(p.crypto(), &TEAM, 1, &device, &book).unwrap(), b"book");
-        assert!(other.open_book(p.crypto(), &TEAM, 1, &device, &book).is_err());
-        assert!(admins.open_book(p.crypto(), &TEAM, 2, &device, &book).is_err());
-        assert!(admins.open_book(p.crypto(), &TEAM, 1, &[3; 16], &book).is_err());
+        let book = RequestsKey::seal_book(p.crypto(), &admins.public(), &TEAM, 1, &device, b"book")
+            .unwrap();
+        assert_eq!(
+            admins
+                .open_book(p.crypto(), &TEAM, 1, &device, &book)
+                .unwrap(),
+            b"book"
+        );
+        assert!(other
+            .open_book(p.crypto(), &TEAM, 1, &device, &book)
+            .is_err());
+        assert!(admins
+            .open_book(p.crypto(), &TEAM, 2, &device, &book)
+            .is_err());
+        assert!(admins
+            .open_book(p.crypto(), &TEAM, 1, &[3; 16], &book)
+            .is_err());
         // A book never opens as a presentation, nor a presentation as a book.
-        assert!(admins.open_intro(p.crypto(), &TEAM, 1, &device, &book).is_err());
+        assert!(admins
+            .open_intro(p.crypto(), &TEAM, 1, &device, &book)
+            .is_err());
         let intro =
-            RequestsKey::seal_intro(p.crypto(), &admins.public(), &TEAM, 1, &device, b"Malik").unwrap();
-        assert_eq!(admins.open_intro(p.crypto(), &TEAM, 1, &device, &intro).unwrap(), b"Malik");
-        assert!(admins.open_book(p.crypto(), &TEAM, 1, &device, &intro).is_err());
+            RequestsKey::seal_intro(p.crypto(), &admins.public(), &TEAM, 1, &device, b"Malik")
+                .unwrap();
+        assert_eq!(
+            admins
+                .open_intro(p.crypto(), &TEAM, 1, &device, &intro)
+                .unwrap(),
+            b"Malik"
+        );
+        assert!(admins
+            .open_book(p.crypto(), &TEAM, 1, &device, &intro)
+            .is_err());
         // Its seed, wrapped for an administrator's device alone.
         let alice = RequestsKey::generate(p.crypto(), p.rand()).unwrap();
-        let wrap = admins.wrap_seed(p.crypto(), &alice.public(), &TEAM, 1, &device).unwrap();
+        let wrap = admins
+            .wrap_seed(p.crypto(), &alice.public(), &TEAM, 1, &device)
+            .unwrap();
         assert_eq!(
-            alice.unwrap_seed(p.crypto(), &TEAM, 1, &device, &wrap).unwrap().public(),
+            alice
+                .unwrap_seed(p.crypto(), &TEAM, 1, &device, &wrap)
+                .unwrap()
+                .public(),
             admins.public()
         );
-        assert!(other.unwrap_seed(p.crypto(), &TEAM, 1, &device, &wrap).is_err());
+        assert!(other
+            .unwrap_seed(p.crypto(), &TEAM, 1, &device, &wrap)
+            .is_err());
         // The costs' wrap of the same seed does not give it (another use).
         let costs = crate::CostKey::from_seed(p.crypto(), *admins.seed()).unwrap();
-        let cwrap = costs.wrap_seed(p.crypto(), &alice.public(), &TEAM, 1, &device).unwrap();
-        assert!(alice.unwrap_seed(p.crypto(), &TEAM, 1, &device, &cwrap).is_err());
+        let cwrap = costs
+            .wrap_seed(p.crypto(), &alice.public(), &TEAM, 1, &device)
+            .unwrap();
+        assert!(alice
+            .unwrap_seed(p.crypto(), &TEAM, 1, &device, &cwrap)
+            .is_err());
     }
 
     // ---------- the vectors ----------

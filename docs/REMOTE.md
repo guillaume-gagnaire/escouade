@@ -820,6 +820,8 @@ Refusées à distance avec l'erreur `desk-only` : le client les fait chez lui.
 - `speech_preview` : le micro, les haut-parleurs et leurs modèles : la voix tourne sur le poste
 - `speech_preview_online` : le micro, les haut-parleurs et leurs modèles : la voix tourne sur le poste
 - `team_admit` : l’admission d’un appareil dans une équipe (SR2-08) : ses six mots se comparent avec l’écran de l’invité, jamais à distance
+- `team_code` : le code d’équipe tel que cet appareil l’a lu (MT-5), qu’un administrateur seul copie, jamais à distance
+- `team_code_change` : « Nouveau code », « Désactiver », son expiration et son rôle d’arrivée, « Vérifier chaque arrivée » (MT-5), des gestes d’administrateur, jamais à distance
 - `team_machine_remove` : retirer une machine de l’équipe (OE-1), un geste d’administrateur comme l’admission, jamais à distance
 - `team_set_role` : changer le rôle d’un membre de l’équipe (TU-2), un geste d’administrateur comme l’admission, jamais à distance
 - `update_check` : l’updater du client : le client et le serveur ont chacun le leur

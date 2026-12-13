@@ -27,8 +27,8 @@ use openmls_traits::OpenMlsProvider;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-pub use crate::keyring::Alarm;
 use crate::client::ServerSession;
+pub use crate::keyring::Alarm;
 use crate::keyring::{self, provider, seal_entry, Ring, Step, Wrap};
 use crate::team::Team;
 use crate::{wire, Error};
@@ -356,7 +356,10 @@ async fn write_book(team: &Team, state: &State, book: &Book) -> Result<(), Error
     )?;
     let entry = ArrivalEntry::Book { epoch, sealed };
     team.client()
-        .append_project(&ARRIVAL_STREAM.0, &seal_entry(team, ARRIVAL_STREAM, &entry)?)
+        .append_project(
+            &ARRIVAL_STREAM.0,
+            &seal_entry(team, ARRIVAL_STREAM, &entry)?,
+        )
         .await?;
     Ok(())
 }
@@ -561,7 +564,10 @@ pub async fn change(team: &mut Team, ctx: &Context, gesture: Gesture) -> Result<
         Gesture::Verify(on) => {
             let entry = ArrivalEntry::Verify { on };
             team.client()
-                .append_project(&ARRIVAL_STREAM.0, &seal_entry(team, ARRIVAL_STREAM, &entry)?)
+                .append_project(
+                    &ARRIVAL_STREAM.0,
+                    &seal_entry(team, ARRIVAL_STREAM, &entry)?,
+                )
                 .await?;
         }
         Gesture::New { expires, .. } | Gesture::Settings { expires, .. }
@@ -697,7 +703,8 @@ mod tests {
         assert_eq!(server, "team.acme.fr");
         assert_eq!(back, code);
         // Typed by hand: case, dashes, a slash at the end.
-        let (_, back) = parse_link("ESCOUADE://team/code/Team.Acme.fr/k7q4-m2xz-8prt-w9hb/").unwrap();
+        let (_, back) =
+            parse_link("ESCOUADE://team/code/Team.Acme.fr/k7q4-m2xz-8prt-w9hb/").unwrap();
         assert_eq!(back, code);
         assert!(parse_link("escouade://team/code/team.acme.fr/K7Q4").is_none());
         assert!(parse_link("escouade://team/join/team.acme.fr/K7Q4M2XZ8PRTW9HB").is_none());

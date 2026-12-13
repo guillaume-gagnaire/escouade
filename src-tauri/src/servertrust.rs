@@ -137,6 +137,13 @@ pub fn pinned_fingerprint(data: &Path, url: &str) -> Option<String> {
     pins(data).get(&origin).map(|p| p.fingerprint.display())
 }
 
+/// The key pinned for `url` (the SHA-256 of its public key): what the team's card carries (MT-5, `TEAM-MULTI.md`
+/// §7.1), so that a newcomer pins it from the code. None for a server with a public certificate.
+pub fn pinned_key(data: &Path, url: &str) -> Option<[u8; 32]> {
+    let origin = escouade_cert::verify::origin_of(url)?;
+    pins(data).get(&origin).map(|p| p.fingerprint.0)
+}
+
 /// The file of the kinds retained, in the data folder (EX-1, § 4.3): by origin (`host:port`), `team` or `run`.
 pub const KINDS_FILE: &str = "server-kinds.json";
 

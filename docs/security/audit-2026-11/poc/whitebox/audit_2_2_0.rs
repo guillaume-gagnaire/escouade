@@ -963,6 +963,7 @@ fn fuzz_the_deep_link_gives_a_plugin_id_or_nothing() {
         b"escouade:plugin/a.b",
         b"escouade://plugin/dev%2Eexemple%2Eslack/",
         b"escouade://agent/8279e1ecf8b7",
+        b"escouade://team/code/team.acme.fr/K7Q4M2XZ8PRTW9HB",
     ];
     fuzz("deeplink::parse", |rng| {
         let seed = *rng.pick(seeds);
@@ -979,6 +980,12 @@ fn fuzz_the_deep_link_gives_a_plugin_id_or_nothing() {
                     crate::teams::parse_link(&link).is_ok(),
                     "{url:?} gave {link:?}"
                 );
+            }
+            // A team code (MT-5, after this audit): a link the team client reads again, the same.
+            DeepLink::TeamCode { link } => {
+                let (server, code) = escouade_team::teamcode::parse_link(&link)
+                    .unwrap_or_else(|| panic!("{url:?} gave {link:?}"));
+                assert_eq!(escouade_team::teamcode::link(&server, &code), link);
             }
             // The Overseer's screen (ESC-468, after this audit): it carries nothing.
             DeepLink::Overseer => {}

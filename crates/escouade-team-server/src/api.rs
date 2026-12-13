@@ -1133,10 +1133,7 @@ pub async fn put_code(
 
 /// `DELETE /v2/teams/{t}/code`, an administrator's: « Désactiver ». The lookup finds nothing from then, as for a code
 /// nobody set.
-pub async fn remove_code(
-    State(app): State<Shared>,
-    authed: Authed,
-) -> Result<StatusCode, Problem> {
+pub async fn remove_code(State(app): State<Shared>, authed: Authed) -> Result<StatusCode, Problem> {
     if !authed.is_admin() {
         return Err(Problem::forbidden(
             "only an administrator takes the team's code away",
