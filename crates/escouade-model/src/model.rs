@@ -2327,6 +2327,12 @@ pub struct TeamTicket {
     pub assigned_by: Option<String>,
     /// The stamps (hex) of the writes of its title, description or criteria by another member, as last read.
     pub foreign: Vec<String>,
+    /// Those of them this machine wrote itself, pouring another one's file (« Verser à l'équipe »): the text is still its
+    /// author's (`poured_from`, their name) until this member changes it.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub poured: Vec<String>,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub poured_from: String,
     /// Those of them this machine's user accepted (« Accepter », ESC-645).
     pub accepted: Vec<String>,
     /// Assigned to this machine's member with a text of another member not accepted yet (`awaits_accept`): neither the

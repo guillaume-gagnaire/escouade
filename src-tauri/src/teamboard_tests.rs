@@ -67,6 +67,22 @@ fn the_shared_fields_go_and_come_back_whole() {
 
 /// SR3-08: the loops a member gives a team ticket are those the window offers, never billions.
 #[test]
+fn a_text_read_is_seen_as_this_machine_would_write_it() {
+    let local = team_ticket("t1", Column::Todo, None);
+    // Criteria without `ok` nor `note`: seen in their whole form, never written again by a reading.
+    let raw = json!([{ "text": "Tests verts" }]);
+    let c = canonical(&local, "criteria", &raw);
+    let mut t = local.clone();
+    apply_field(&mut t, "criteria", &raw);
+    assert_eq!(fields_of(&t)["criteria"], c);
+    assert_ne!(c, raw);
+    // A title that is no text: seen as the ticket keeps it.
+    assert_eq!(canonical(&local, "title", &json!(42)), json!(""));
+    // A field that is no text: as it is.
+    assert_eq!(canonical(&local, "rank", &json!(3)), json!(3));
+}
+
+#[test]
 fn the_loops_of_a_team_ticket_are_bounded() {
     let mut t = team_ticket("t1", Column::Todo, None);
     for (sent, kept) in [

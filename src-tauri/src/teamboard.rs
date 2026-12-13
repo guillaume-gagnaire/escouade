@@ -159,6 +159,18 @@ pub fn apply_field(t: &mut Ticket, field: &str, v: &Value) {
     }
 }
 
+/// What `fields_of` will give back of a text field read from the journal, once in the ticket `local`: kept in `seen`, it
+/// makes a mere reading (criteria without `ok` nor `note`, a title that is no text) never written again under this
+/// machine's stamp, which would erase the text's other author (ESC-645).
+pub fn canonical(local: &Ticket, field: &str, v: &Value) -> Value {
+    if !TEXT_FIELDS.contains(&field) {
+        return v.clone();
+    }
+    let mut t = local.clone();
+    apply_field(&mut t, field, v);
+    fields_of(&t).remove(field).unwrap_or_else(|| v.clone())
+}
+
 /// Who holds a ticket, as the card says it, from its claim and the server's time (seconds).
 pub fn holder_of(
     claim: &Claim,
@@ -191,6 +203,15 @@ pub fn provisional_key(prefix: &str, n: u32) -> String {
     format!("{prefix}-L{n}")
 }
 
+/// A ticket's key as Escouade writes them (`DEM-7`, `DEM-L3`, `ACME-41`, `DEM-7@alice`): 64 characters at most, ASCII
+/// letters and digits, `-`, `_`, `#` and `@`, the first one a letter or a digit.
+pub fn plain_key(s: &str) -> bool {
+    s.len() <= 64
+        && s.starts_with(|c: char| c.is_ascii_alphanumeric())
+        && s.chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '#' | '@'))
+}
+
 pub(crate) fn object_of(hex_id: &str) -> Option<ObjectId> {
     let mut out = [0u8; 16];
     hex::decode_to_slice(hex_id, &mut out).ok()?;
@@ -201,15 +222,6 @@ fn random16() -> [u8; 16] {
     let mut b = [0u8; 16];
     getrandom::fill(&mut b).expect("the system gives randomness");
     b
-}
-
-/// A ticket's key as Escouade writes them (`DEM-7`, `DEM-L3`, `ACME-41`, `DEM-7@alice`): 64 characters at most, ASCII
-/// letters and digits, `-`, `_`, `#` and `@`, the first one a letter or a digit.
-pub fn plain_key(s: &str) -> bool {
-    s.len() <= 64
-        && s.starts_with(|c: char| c.is_ascii_alphanumeric())
-        && s.chars()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '#' | '@'))
 }
 
 /// What a refused claim says, in the interface's language.
@@ -1450,7 +1462,10 @@ async fn board_in_step(
                 continue;
             }
             let mut unmerged = false;
-            if c.field == "description" {
+            // Merged, another member's text would go under this machine's stamp and wait for « Accepter » no more
+            // (ESC-645): only with another device of this member is it merged by itself.
+            let own = team.member_of(&c.winner_stamp.device) == Some(my_member);
+            if c.field == "description" && own {
                 let base = c.base.as_ref().and_then(Value::as_str).unwrap_or_default();
                 let mine = c.value.as_str().unwrap_or_default();
                 let theirs = c.winner.as_str().unwrap_or_default();
@@ -1506,8 +1521,12 @@ async fn board_in_step(
             let Some(s) = team.field_stamp(&pid, &o.id, f).ok().flatten() else {
                 continue;
             };
-            if let Some(name) = member_name(team, &s.device) {
-                foreign.push(hex::encode(s.to_bytes()));
+            let stamp = hex::encode(s.to_bytes());
+            // Written here from another one's file (« Verser à l'équipe »): under this device's stamp, but their text.
+            let name = member_name(team, &s.device)
+                .or_else(|| tt.poured.contains(&stamp).then(|| tt.poured_from.clone()));
+            if let Some(name) = name {
+                foreign.push(stamp);
                 if !written_by.contains(&name) {
                     written_by.push(name);
                 }
@@ -1528,14 +1547,19 @@ async fn board_in_step(
             .and_then(|a| <[u8; 16]>::try_from(hex::decode(a).unwrap_or_default().as_slice()).ok())
             .is_some_and(|m| team.is_machine(&MemberId(m)));
         tt.by_overseer = team.by_overseer(&pid, &o.id);
-        // What a teammate changed: the fields that differ from what was seen.
+        // What a teammate changed: the fields that differ from what was seen (in the form this machine writes them).
+        let local = local_id
+            .as_ref()
+            .and_then(|id| snapshot.iter().find(|t| &t.id == id))
+            .cloned()
+            .unwrap_or_default();
         let pulled: BTreeMap<String, Value> = fields
             .iter()
-            .filter(|(k, v)| tt.seen.get(*k) != Some(*v))
+            .filter(|(k, v)| tt.seen.get(*k) != Some(&canonical(&local, k, v)))
             .map(|(k, v)| (k.clone(), v.clone()))
             .collect();
         for (k, v) in &pulled {
-            tt.seen.insert(k.clone(), v.clone());
+            tt.seen.insert(k.clone(), canonical(&local, k, v));
         }
         match local_id {
             Some(id) => {
