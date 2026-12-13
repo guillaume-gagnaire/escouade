@@ -15,15 +15,7 @@
   import Icon from '../Icon.svelte';
   import PairQr from './PairQr.svelte';
 
-  interface Device {
-    id: string;
-    name: string;
-    createdAt: number;
-    lastSeen?: number | null;
-    pairedBy?: string | null;
-    /** What it may call (ESC-570): `computer` when the server does not say (before the scopes). */
-    scope?: 'computer' | 'phone';
-  }
+  import { bornOf as bornIn, type Device } from '../../lib/devices';
 
   const server = $derived(connection.server);
   let devices = $state<Device[] | null>(null);
@@ -61,21 +53,8 @@
   /** This computer, as the server knows it: by the name it was paired under. */
   const mine = (d: Device) => !!server && d.name === server.device;
 
-  /** The devices paired from `d`, and from them: the server revokes them with it. */
-  function bornOf(d: Device): Device[] {
-    const all = devices ?? [];
-    const found: Device[] = [];
-    const from = [d.id];
-    while (from.length) {
-      const parent = from.pop();
-      for (const x of all)
-        if (x.pairedBy === parent && x.id !== d.id && !found.includes(x)) {
-          found.push(x);
-          from.push(x.id);
-        }
-    }
-    return found;
-  }
+  /** The devices paired from `d`, and from them: revoked by this window, it takes them with it (ESC-892: not when it leaves of itself). */
+  const bornOf = (d: Device): Device[] => bornIn(devices ?? [], d.id);
 
   const nameOf = (id: string) => devices?.find((x) => x.id === id)?.name;
 

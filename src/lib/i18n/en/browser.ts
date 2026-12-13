@@ -36,7 +36,7 @@ export default defineZone('browser', {
     lead: 'Paired to this server by a key the page can neither read nor carry away.',
     button: 'Forget this server',
     confirm: 'Forget this server? Its key is erased from this browser and the device is revoked on the server.',
-    notRevoked: 'The key is erased, but the server could not revoke this device: revoke it with escouade-server devices revoke.',
+    notRevoked: 'The key is erased, but the server could not revoke this device: revoke it from another device, in Settings › Devices.',
   },
   refused: {
     dialog:
