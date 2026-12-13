@@ -10516,7 +10516,20 @@ impl Core {
         let ticket_prefix = p.ticket_branch_prefix.trim().to_string();
         let before = self.project(&p.id)?;
         let path = before.path.clone();
+        let others: Vec<String> = self
+            .projects
+            .read()
+            .iter()
+            .filter(|o| o.id != p.id)
+            .map(|o| o.path.clone())
+            .collect();
         if let Some(why) = paths::worktrees_root_problem(&path, &worktree_dir)
+            .or_else(|| {
+                // A choice of before is not asked again at each saving.
+                (worktree_dir != before.worktree_dir.trim())
+                    .then(|| paths::worktrees_root_in_another(&path, &worktree_dir, &others))
+                    .flatten()
+            })
             .or_else(|| git::branch_prefix_problem(&agent_prefix))
             .or_else(|| git::branch_prefix_problem(&ticket_prefix))
         {

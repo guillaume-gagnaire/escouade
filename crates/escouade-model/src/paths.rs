@@ -136,6 +136,29 @@ fn worktrees_root_problem_in(
     None
 }
 
+/// Why `setting` cannot be the « Dossier des worktrees » of the project at `project` beside the projects at `others`: in
+/// the folder of one of them, an agent of this project would work there, and a private one would lose its fence
+/// (`fence::compute`). A project that holds this one is not counted: its agents already work under it.
+pub fn worktrees_root_in_another(
+    project: &str,
+    setting: &str,
+    others: &[String],
+) -> Option<String> {
+    let root = folder_key(&worktrees_root(project, setting).to_string_lossy());
+    let own = folder_key(project);
+    others
+        .iter()
+        .map(|o| folder_key(o))
+        .any(|o| crate::fence::under(&root, &o) && !crate::fence::under(&own, &o))
+        .then(|| {
+            tr_in!(
+                crate::i18n::ui(),
+                "Le dossier des worktrees ne peut pas être dans celui d’un autre projet.",
+                "The worktrees folder can’t be in another project’s folder."
+            )
+        })
+}
+
 /// Written into a folder moved to its new name: the migration is done.
 const MIGRATED: &str = ".migrated-from-claude-code-manager";
 
