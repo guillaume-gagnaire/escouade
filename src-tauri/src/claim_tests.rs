@@ -311,6 +311,36 @@ async fn the_claim_code_of_the_log_takes_a_server_without_an_owner_one_try_a_min
     .unwrap();
     assert!(welcomed(api.addr(), &claimed.token).await);
     assert!(!api.claimable());
+    // Its one device revoked: the code of the same log takes nothing any more.
+    let device = api.devices().list()[0].id.clone();
+    assert!(api.devices().revoke(&device).unwrap());
+    assert!(api.devices().list().is_empty());
+    assert!(!api.claimable());
+}
+
+/// The owner's computer, revoked, does not take the server again by its key, even after a restart; another key
+/// inscribed since takes it.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_revoked_owner_never_takes_the_server_again_by_its_key() {
+    let (_dir, _h, api) = fresh("ex2-revoked", by_owner(None)).await;
+    let addr = api.addr();
+    let address = format!("http://{addr}");
+    let sign = |s: &str, ch: &str| c::message(&format!("http://{addr}"), s, ch, None);
+    let first = claim_by_key(addr, &address, SEED, sign).await;
+    assert_eq!(reason_of(&first), None, "{first:?}");
+    let device = api.devices().list()[0].id.clone();
+    assert!(api.devices().revoke(&device).unwrap());
+    let again = claim_by_key(addr, &address, SEED, sign).await;
+    assert_eq!(reason_of(&again), Some("taken"), "{again:?}");
+    let wk = api.well_known();
+    assert_eq!((wk.claimable, wk.owner), (Some(false), None));
+    // Started again with the same key, then with another.
+    api.set_claim(Some(by_owner(None)));
+    assert!(!api.claimable());
+    let mut other = by_owner(None);
+    other.owner = Some(OwnerKey::of_seed(&OTHER));
+    api.set_claim(Some(other));
+    assert!(api.claimable());
 }
 
 /// A server that serves its own certificate on 127.0.0.1, without a device, claimed by `claim`.

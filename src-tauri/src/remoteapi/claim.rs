@@ -15,8 +15,9 @@
 //!   second line), the challenge carries the HMAC-SHA-256 of the fingerprint under it (`escouade_cert::proof::claim_mac`):
 //!   the client checks it against the certificate it sees **before** it signs or pins anything.
 //!
-//! A server taken (a device paired) is never taken again by these ways: the owner who lost every device changes
-//! `ESCOUADE_OWNER` and pairs with `escouade-server pair`. No new primitive: Ed25519, HMAC-SHA-256, SHA-256 (§ 17).
+//! A server taken (a device paired) is never taken again by these ways, its last device revoked
+//! (`devices::TAKEN_FILE`): the owner who lost every device revokes them, then inscribes another `ESCOUADE_OWNER`, or
+//! pairs with `escouade-server pair`. No new primitive: Ed25519, HMAC-SHA-256, SHA-256 (§ 17).
 
 use base64::Engine as _;
 use ed25519_dalek::{Signature, Signer, SigningKey, VerifyingKey};

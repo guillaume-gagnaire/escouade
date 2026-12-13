@@ -47,6 +47,9 @@ pub const FILE: &str = "remote-devices.json";
 /// The file of the revoked devices' traces (ESC-537), beside it.
 pub const REVOKED_FILE: &str = "remote-revoked.json";
 
+/// The mark of a server taken once (EX-2), beside it: written with the first device, it outlives them all.
+pub const TAKEN_FILE: &str = "remote-taken.json";
+
 /// The revoked devices whose trace is kept.
 pub const MAX_REVOKED: usize = 32;
 
@@ -59,6 +62,24 @@ struct Trace {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     by: Option<String>,
     hash: String,
+}
+
+/// What [`TAKEN_FILE`] holds: the owner's key inscribed (`ESCOUADE_OWNER`, its line) while the server was taken, none
+/// when none was. That key claims nothing any more; another one, inscribed since, does.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct Taken {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    owner: Option<String>,
+}
+
+/// The mark of `file`: none when it was never written (the server was never taken).
+fn read_taken(file: &Path) -> Option<Taken> {
+    match std::fs::read(file) {
+        Ok(bytes) => Some(serde_json::from_slice(&bytes).unwrap_or_default()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+        Err(_) => Some(Taken::default()),
+    }
 }
 
 /// The trace's key of a browser's device, which has no token: its id, hashed in a domain of its own. A token's hash
@@ -172,6 +193,8 @@ pub struct Devices {
     /// The file as it was last read or written (its time and length): another process of the same data folder
     /// (`escouade-server devices revoke`, ESC-514) changes it, and `refresh` reads it again.
     stamp: Mutex<Option<(SystemTime, u64)>>,
+    /// The owner's key inscribed on this process (`ESCOUADE_OWNER`, its line), for [`TAKEN_FILE`].
+    owner: Mutex<Option<String>>,
 }
 
 fn entry(id: &str) -> String {
@@ -252,6 +275,7 @@ impl Devices {
             file: Some(file),
             store,
             known: RwLock::new(known),
+            owner: Mutex::new(None),
         }
     }
 
@@ -273,6 +297,7 @@ impl Devices {
             store,
             known: RwLock::new(vec![(device, token, true)]),
             stamp: Mutex::new(None),
+            owner: Mutex::new(None),
         }
     }
 
@@ -288,7 +313,59 @@ impl Devices {
         }
         *self.known.write() = read_known(file, &*self.store);
         *stamp = now;
+        drop(stamp);
+        if let Err(e) = self.mark_taken() {
+            log::warn!("remote API: {e:#}");
+        }
         true
+    }
+
+    /// The owner's key inscribed on this process, from now on (`ESCOUADE_OWNER`, its line).
+    pub fn inscribed(&self, owner: Option<String>) {
+        *self.owner.lock() = owner;
+        if let Err(e) = self.mark_taken() {
+            log::warn!("remote API: {e:#}");
+        }
+    }
+
+    /// Whether the server still waits for its owner: no device, and it was never taken, or another owner's key was
+    /// inscribed since. The list emptied by a revocation reopens nothing (its computer's key is the claim's).
+    pub fn untaken(&self) -> bool {
+        if !self.known.read().is_empty() {
+            return false;
+        }
+        let Some(file) = &self.file else {
+            return true;
+        };
+        match read_taken(&file.with_file_name(TAKEN_FILE)) {
+            None => true,
+            Some(taken) => {
+                let owner = self.owner.lock();
+                owner.is_some() && *owner != taken.owner
+            }
+        }
+    }
+
+    /// [`TAKEN_FILE`] written while there is a device: the server is taken, with the key inscribed now (else the one
+    /// it said before).
+    fn mark_taken(&self) -> Result<()> {
+        let Some(file) = &self.file else {
+            return Ok(());
+        };
+        if self.known.read().is_empty() {
+            return Ok(());
+        }
+        let mark = file.with_file_name(TAKEN_FILE);
+        let before = read_taken(&mark);
+        let said = before.as_ref().and_then(|t| t.owner.clone());
+        let now = Taken {
+            owner: self.owner.lock().clone().or(said),
+        };
+        if before.as_ref() == Some(&now) {
+            return Ok(());
+        }
+        crate::paths::write_private(&mark, &serde_json::to_vec_pretty(&now)?)
+            .with_context(|| format!("writing {TAKEN_FILE}"))
     }
 
     /// `change` made to the devices as the file holds them now, then written, one process at a time (the file's lock):
@@ -299,7 +376,10 @@ impl Devices {
         };
         crate::headless::with_file_lock(&file, || {
             self.refresh();
+            // Before too: the last device of a server of before this mark may be the one revoked.
+            self.mark_taken()?;
             let out = change(&mut self.known.write());
+            self.mark_taken()?;
             self.save()?;
             *self.stamp.lock() = stamp_of(&file);
             Ok(out)
