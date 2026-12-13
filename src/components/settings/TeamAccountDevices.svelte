@@ -220,7 +220,12 @@
           placeholder={t('servers.teamAccount.addressHint')}
           aria-label={t('servers.teamAccount.address')}
         />
-        <input class="input mono" bind:value={code} placeholder={t('servers.teamAccount.codeHint')} aria-label={t('servers.teamAccount.code')} />
+        <input
+          class="input mono"
+          bind:value={code}
+          placeholder={t('servers.teamAccount.codeHint')}
+          aria-label={t('servers.teamAccount.code')}
+        />
         <button class="btn primary" type="submit" disabled={busy || !address.trim() || !code.trim()}>
           {t('servers.teamAccount.join')}
         </button>

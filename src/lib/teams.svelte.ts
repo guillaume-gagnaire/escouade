@@ -253,8 +253,7 @@ export const teamsApi = {
   /** The new device: the code the other shows. */
   accountJoin: (server: string, code: string) => invoke<AccountJoinView>('team_account_join', { server, code }),
   /** « Retirer » a device of the account: out of every team, refused by the server. The desktop's only. */
-  accountRemoveDevice: (server: string, device: string) =>
-    invoke<ServerAccountView>('team_account_remove_device', { server, device }),
+  accountRemoveDevice: (server: string, device: string) => invoke<ServerAccountView>('team_account_remove_device', { server, device }),
   removeSnapshot: (team: string, project: string, upto: number) => invoke<TeamView>('team_remove_snapshot', { team, project, upto }),
   dismissSnapshot: (team: string, project: string, upto: number) => invoke<TeamView>('team_dismiss_snapshot', { team, project, upto }),
 };
