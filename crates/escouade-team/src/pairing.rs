@@ -111,7 +111,7 @@ pub(crate) fn confirmation(key: &[u8]) -> [u8; 32] {
     *derive(key, b"escouade/pair/v1/confirm")
 }
 
-fn seal(key: &[u8], slot: &str, plain: &[u8]) -> Vec<u8> {
+pub(crate) fn seal(key: &[u8], slot: &str, plain: &[u8]) -> Vec<u8> {
     let k = derive(key, b"escouade/pair/v1/answer");
     let mut nonce = [0u8; 24];
     getrandom::fill(&mut nonce).expect("the system gives randomness");

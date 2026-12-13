@@ -860,6 +860,122 @@ impl ServerSession {
         ok_cbor(reply)
     }
 
+    // === The devices of the account (MT-8, `account.rs`): the side of the device already in it ===
+
+    /// Opens a slot of the relay for the account, with the PAKE's first message.
+    pub async fn account_pair_open(&self, message: &[u8]) -> Result<PairOpened, ClientError> {
+        let reply = self
+            .authed(cbor_call(
+                Method::Post,
+                "/v2/accounts/devices/pair".into(),
+                &PairOpen {
+                    message: message.to_vec(),
+                },
+            ))
+            .await?;
+        ok_cbor(reply)
+    }
+
+    /// The new device's try on the account's slot, once it is there.
+    pub async fn account_pair_tried(&self, slot: &str) -> Result<Option<PairTry>, ClientError> {
+        let reply = self
+            .authed(Call {
+                method: Method::Get,
+                path: format!("/v2/accounts/devices/pair/{}/try", slot_path(slot)?),
+                content_type: None,
+                body: Vec::new(),
+                token: None,
+            })
+            .await?;
+        if reply.status == 204 {
+            return Ok(None);
+        }
+        ok_cbor(reply).map(Some)
+    }
+
+    /// The sealed answer, and the grant: the SHA-256 of the token it holds, and the teams the new device enters.
+    pub async fn account_pair_answer(
+        &self,
+        slot: &str,
+        sealed: Vec<u8>,
+        token_hash: [u8; 32],
+        teams: &[[u8; 16]],
+    ) -> Result<(), ClientError> {
+        let reply = self
+            .authed(cbor_call(
+                Method::Post,
+                format!("/v2/accounts/devices/pair/{}/answer", slot_path(slot)?),
+                &AccountPairAnswer {
+                    sealed,
+                    token_hash: token_hash.to_vec(),
+                    teams: teams
+                        .iter()
+                        .map(|t| serde_bytes::ByteBuf::from(t.to_vec()))
+                        .collect(),
+                },
+            ))
+            .await?;
+        match reply.status {
+            204 => Ok(()),
+            _ => Err(refusal(&reply)),
+        }
+    }
+
+    pub async fn account_pair_close(&self, slot: &str) -> Result<(), ClientError> {
+        let reply = self
+            .authed(Call {
+                method: Method::Delete,
+                path: format!("/v2/accounts/devices/pair/{}", slot_path(slot)?),
+                content_type: None,
+                body: Vec::new(),
+                token: None,
+            })
+            .await?;
+        match reply.status {
+            204 | 404 => Ok(()),
+            _ => Err(refusal(&reply)),
+        }
+    }
+
+    /// Takes another device of the account out of it: out of each of its teams, revoked, its sessions closed. False
+    /// when the server knows no such device of the account (revoked already).
+    pub async fn account_revoke(&self, device: &[u8; 16]) -> Result<bool, ClientError> {
+        let reply = self
+            .authed(Call {
+                method: Method::Post,
+                path: format!("/v2/accounts/devices/{}/revoke", hex::encode(device)),
+                content_type: None,
+                body: Vec::new(),
+                token: None,
+            })
+            .await?;
+        match reply.status {
+            204 => Ok(true),
+            404 => Ok(false),
+            _ => Err(refusal(&reply)),
+        }
+    }
+
+    /// The new device enters the account with the token of the answer it opened, and its key for the server (no
+    /// session yet): its id, its account, and the teams it is in now.
+    pub async fn account_enter(
+        transport: &dyn Transport,
+        token: &str,
+        key: &SigningKey,
+    ) -> Result<AccountDeviceAdded, ClientError> {
+        let reply = transport
+            .call(cbor_call(
+                Method::Post,
+                "/v2/accounts/devices".into(),
+                &AccountDeviceRequest {
+                    token: token.to_string(),
+                    public_key: key.verifying_key().to_bytes().to_vec(),
+                },
+            ))
+            .await?;
+        ok_cbor(reply)
+    }
+
     /// How long the server still asks this client to wait, if it does.
     pub fn rate_wait(&self) -> Option<Duration> {
         let c = self.cooldown.lock().unwrap_or_else(|e| e.into_inner());

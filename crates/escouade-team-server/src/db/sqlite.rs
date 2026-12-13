@@ -859,6 +859,118 @@ impl Store for Sqlite {
         .await
     }
 
+    async fn add_account_device(
+        &self,
+        account: Id,
+        public_key: [u8; 32],
+        teams: Vec<Membership>,
+        now: i64,
+        quotas: Quotas,
+    ) -> Result<AccountDevice> {
+        self.run(move |c| {
+            let tx = c.transaction_with_behavior(TransactionBehavior::Immediate)?;
+            let taken = tx
+                .query_row(
+                    "SELECT 1 FROM devices WHERE public_key = ?1",
+                    [public_key.as_slice()],
+                    |_| Ok(()),
+                )
+                .optional()?
+                .is_some();
+            if taken {
+                return Err(StoreError::KeyTaken);
+            }
+            let id: Id = random();
+            tx.execute(
+                "INSERT INTO devices (id, account_id, public_key, created_at) VALUES (?1, ?2, ?3, ?4)",
+                params![id.as_slice(), account.as_slice(), public_key.as_slice(), now],
+            )?;
+            for m in &teams {
+                let count: i64 = tx.query_row(
+                    "SELECT COUNT(*) FROM members WHERE team_id = ?1 AND revoked_at IS NULL",
+                    [m.team.as_slice()],
+                    |r| r.get(0),
+                )?;
+                if count >= quotas.devices as i64 {
+                    return Err(StoreError::TooMany("devices"));
+                }
+                tx.execute(
+                    "INSERT INTO memberships (team_id, device_id, role, created_at) VALUES (?1, ?2, ?3, ?4)",
+                    params![m.team.as_slice(), id.as_slice(), m.role.as_str(), now],
+                )?;
+            }
+            tx.commit()?;
+            Ok(AccountDevice {
+                id,
+                account,
+                public_key,
+                created_at: now,
+                revoked_at: None,
+                seen_at: None,
+            })
+        })
+        .await
+    }
+
+    async fn revoke_account_device(
+        &self,
+        account: Id,
+        device: Id,
+        now: i64,
+    ) -> Result<Option<Vec<Id>>> {
+        self.run(move |c| {
+            let tx = c.transaction_with_behavior(TransactionBehavior::Immediate)?;
+            let found = tx
+                .query_row(
+                    "SELECT 1 FROM devices WHERE id = ?1 AND account_id = ?2 AND revoked_at IS NULL",
+                    params![device.as_slice(), account.as_slice()],
+                    |_| Ok(()),
+                )
+                .optional()?
+                .is_some();
+            if !found {
+                return Ok(None);
+            }
+            let mut teams = Vec::new();
+            {
+                let mut stmt = tx.prepare_cached(
+                    "SELECT team_id, role FROM members WHERE id = ?1 AND revoked_at IS NULL ORDER BY team_id",
+                )?;
+                let rows = stmt.query_map([device.as_slice()], |r| {
+                    Ok((r.get::<_, Vec<u8>>(0)?, r.get::<_, String>(1)?))
+                })?;
+                for r in rows {
+                    let (team, role) = r?;
+                    teams.push((id_of(team)?, Role::parse(&role)));
+                }
+            }
+            // No team loses its last administrator on the server (SR2-13): another is named first.
+            for (team, role) in &teams {
+                if *role == Role::Admin {
+                    let admins: i64 = tx.query_row(
+                        "SELECT COUNT(*) FROM members WHERE team_id = ?1 AND role = 'admin' AND revoked_at IS NULL",
+                        [team.as_slice()],
+                        |r| r.get(0),
+                    )?;
+                    if admins <= 1 {
+                        return Err(StoreError::LastAdmin);
+                    }
+                }
+            }
+            tx.execute(
+                "UPDATE memberships SET revoked_at = COALESCE(revoked_at, ?2) WHERE device_id = ?1",
+                params![device.as_slice(), now],
+            )?;
+            tx.execute(
+                "UPDATE devices SET revoked_at = ?2 WHERE id = ?1",
+                params![device.as_slice(), now],
+            )?;
+            tx.commit()?;
+            Ok(Some(teams.into_iter().map(|(t, _)| t).collect()))
+        })
+        .await
+    }
+
     async fn seen(&self, device: Id, day: i64) -> Result<()> {
         self.run(move |c| {
             c.execute(

@@ -903,6 +903,135 @@ impl Store for Postgres {
         Ok(true)
     }
 
+    async fn add_account_device(
+        &self,
+        account: Id,
+        public_key: [u8; 32],
+        teams: Vec<Membership>,
+        now: i64,
+        quotas: Quotas,
+    ) -> Result<AccountDevice> {
+        let mut client = self.client.lock().await;
+        let tx = client.transaction().await?;
+        if tx
+            .query_opt(
+                "SELECT 1 FROM devices WHERE public_key = $1",
+                &[&public_key.as_slice()],
+            )
+            .await?
+            .is_some()
+        {
+            return Err(StoreError::KeyTaken);
+        }
+        let id: Id = random();
+        tx.execute(
+            "INSERT INTO devices (id, account_id, public_key, created_at) VALUES ($1, $2, $3, $4)",
+            &[
+                &id.as_slice(),
+                &account.as_slice(),
+                &public_key.as_slice(),
+                &now,
+            ],
+        )
+        .await?;
+        for m in &teams {
+            // The team's row, locked: two enrolments count one after the other.
+            tx.query_one(
+                "SELECT 1 FROM teams WHERE id = $1 FOR UPDATE",
+                &[&m.team.as_slice()],
+            )
+            .await?;
+            let count: i64 = tx
+                .query_one(
+                    "SELECT COUNT(*) FROM members WHERE team_id = $1 AND revoked_at IS NULL",
+                    &[&m.team.as_slice()],
+                )
+                .await?
+                .get(0);
+            if count >= quotas.devices as i64 {
+                return Err(StoreError::TooMany("devices"));
+            }
+            tx.execute(
+                "INSERT INTO memberships (team_id, device_id, role, created_at) VALUES ($1, $2, $3, $4)",
+                &[&m.team.as_slice(), &id.as_slice(), &m.role.as_str(), &now],
+            )
+            .await?;
+        }
+        tx.commit().await?;
+        Ok(AccountDevice {
+            id,
+            account,
+            public_key,
+            created_at: now,
+            revoked_at: None,
+            seen_at: None,
+        })
+    }
+
+    async fn revoke_account_device(
+        &self,
+        account: Id,
+        device: Id,
+        now: i64,
+    ) -> Result<Option<Vec<Id>>> {
+        let mut client = self.client.lock().await;
+        let tx = client.transaction().await?;
+        if tx
+            .query_opt(
+                "SELECT 1 FROM devices WHERE id = $1 AND account_id = $2 AND revoked_at IS NULL FOR UPDATE",
+                &[&device.as_slice(), &account.as_slice()],
+            )
+            .await?
+            .is_none()
+        {
+            return Ok(None);
+        }
+        let rows = tx
+            .query(
+                "SELECT team_id, role FROM members WHERE id = $1 AND revoked_at IS NULL ORDER BY team_id",
+                &[&device.as_slice()],
+            )
+            .await?;
+        let mut teams = Vec::new();
+        for row in rows {
+            let team = id_of(row.get(0))?;
+            let role: String = row.get(1);
+            teams.push((team, Role::parse(&role)));
+        }
+        // No team loses its last administrator on the server (SR2-13): another is named first.
+        for (team, role) in &teams {
+            tx.query_opt(
+                "SELECT 1 FROM teams WHERE id = $1 FOR UPDATE",
+                &[&team.as_slice()],
+            )
+            .await?;
+            if *role == Role::Admin {
+                let admins: i64 = tx
+                    .query_one(
+                        "SELECT COUNT(*) FROM members WHERE team_id = $1 AND role = 'admin' AND revoked_at IS NULL",
+                        &[&team.as_slice()],
+                    )
+                    .await?
+                    .get(0);
+                if admins <= 1 {
+                    return Err(StoreError::LastAdmin);
+                }
+            }
+        }
+        tx.execute(
+            "UPDATE memberships SET revoked_at = COALESCE(revoked_at, $2) WHERE device_id = $1",
+            &[&device.as_slice(), &now],
+        )
+        .await?;
+        tx.execute(
+            "UPDATE devices SET revoked_at = $2 WHERE id = $1",
+            &[&device.as_slice(), &now],
+        )
+        .await?;
+        tx.commit().await?;
+        Ok(Some(teams.into_iter().map(|(t, _)| t).collect()))
+    }
+
     async fn seen(&self, device: Id, day: i64) -> Result<()> {
         self.client
             .lock()

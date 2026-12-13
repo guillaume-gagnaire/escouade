@@ -238,6 +238,35 @@ pub struct PairAnswer {
     pub sealed: Vec<u8>,
 }
 
+/// MT-8: the answer of an account's slot, and its grant: the SHA-256 of the token the sealed answer holds, and the
+/// teams of the device that the new one enters.
+#[derive(Debug, Serialize, Deserialize)]
+pub struct AccountPairAnswer {
+    #[serde(with = "serde_bytes")]
+    pub sealed: Vec<u8>,
+    #[serde(with = "serde_bytes")]
+    pub token_hash: Vec<u8>,
+    pub teams: Vec<serde_bytes::ByteBuf>,
+}
+
+/// MT-8: the new device enters the account, with the token of the sealed answer and its key for the server.
+#[derive(Debug, Serialize, Deserialize)]
+pub struct AccountDeviceRequest {
+    pub token: String,
+    #[serde(with = "serde_bytes")]
+    pub public_key: Vec<u8>,
+}
+
+/// MT-8: the new device, in its account and in its teams there, each with its role.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct AccountDeviceAdded {
+    #[serde(with = "serde_bytes")]
+    pub account: Vec<u8>,
+    #[serde(with = "serde_bytes")]
+    pub device: Vec<u8>,
+    pub teams: Vec<TeamInfo>,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct DeviceInfo {
     #[serde(with = "serde_bytes")]
