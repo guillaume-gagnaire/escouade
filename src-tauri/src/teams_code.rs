@@ -1,6 +1,6 @@
 //! The team code on this device (MT-5, `docs/TEAM-MULTI.md` §6.3, §7.1): read at each reading of the team after its
 //! stream (an administrator's device keeps the card on the server in step: the code, the administrators, the requests
-//! key, the server's pinned certificate); Membres › « Code d'équipe » and Réglages › « Vérifier chaque arrivée » are
+//! key, the server's pinned certificate); Membres › « Code d'équipe » and the team's Réglages, « Vérifier chaque arrivée » are
 //! its gestures, the desktop's alone. The code never leaves the device but in its link and its invitation, copied by
 //! the administrator.
 

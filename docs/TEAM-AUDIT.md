@@ -49,6 +49,9 @@ Un RSSI veut répondre à quelques questions : qui est entré, avec quels appare
 | `server.too_old` | S1 | 2 | un client refusé parce qu'il ne parle plus le protocole du serveur (ESC-856) : le serveur est à mettre à jour (`version`, le plus ancien protocole que le client parle) |
 | `request.too_large` | S1 | 2 | un corps refusé pour sa taille (413), et la taille la plus grande que prend la route (AU-2) |
 | `project.access.changed` | S1 et S2 | 3 | qui a accès à un projet (ouvert à l'équipe, ou une liste d'appareils) |
+| `server.claimed` | S1 | 4 | un serveur d'équipe neuf pris par son propriétaire (MT-2) : l'appareil, la voie (la clé inscrite `ESCOUADE_OWNER`, ou le code du journal) ; jamais le code ni la clé |
+| `server.policy` | S1 | 4 | le propriétaire ou un opérateur a changé la politique, les quotas, les opérateurs ou les comptes qui créent des équipes, ou suspendu, repris, borné ou effacé une équipe (MT-2) : des ids seulement |
+| `server.certificate.rotated` | S1 | 4 | le certificat propre du serveur renouvelé par le propriétaire ou un opérateur (MT-2), signé par l'ancienne clé |
 
 ### 1.3 Les réglages imposés et les accords des postes
 

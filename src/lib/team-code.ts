@@ -1,4 +1,4 @@
-// The team code (MT-5, docs/TEAM-MULTI.md §6.3, §7.1): Membres › « Code d'équipe » and Réglages › « Vérifier chaque
+// The team code (MT-5, docs/TEAM-MULTI.md §6.3, §7.1): Membres › « Code d'équipe » and the team's Réglages, « Vérifier chaque
 // arrivée ». The code is drawn and kept by an administrator's device; the server holds its card under its lookup alone.
 // Pure functions here, the panel in `components/team/TeamCode.svelte`.
 

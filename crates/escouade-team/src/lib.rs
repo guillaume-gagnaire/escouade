@@ -18,6 +18,7 @@
 pub mod audit;
 pub mod breaker;
 pub mod catalog;
+pub mod claim;
 pub mod client;
 pub mod costs;
 pub mod escrow;

@@ -713,6 +713,7 @@ escouade_command::commands! {
         commands::servers_recognize,
         commands::servers_claim_lines,
         commands::servers_claim,
+        commands::servers_claim_team,
         commands::servers_pair,
         commands::server_rotate_certificate,
         commands::server_link,

@@ -175,7 +175,7 @@ Rien qui ne soit dans `REMOTE.md`, mais à ne pas oublier dans MS-1 :
 - la liste des appareils d'un serveur, leur dernier passage et leur voie (SSH, WireGuard), la révocation et la création d'un code depuis un client appairé (S5) ;
 - un navigateur des dossiers (lister un dossier, ce qui est un dépôt et sa branche, ce qui est déjà un projet, la place libre du disque) ;
 - le nombre d'événements rattrapés à la reprise (« 12 événements rattrapés »), facultatif ;
-- pour un serveur joint par https (EX-3) : `servers_claim` et `servers_pair` (la prise et l'appairage, l'appareil de la clé du poste), `server_link` qui donne l'adresse de la porte du poste et son secret, `server_rotate_certificate` (« Renouveler le certificat ») ; la vue des serveurs porte `https` (l'adresse, l'empreinte épinglée).
+- pour un serveur joint par https (EX-3) : `servers_claim` et `servers_pair` (la prise et l'appairage, l'appareil de la clé du poste ; `servers_claim_team` pour la prise d'un serveur d'équipe neuf, ESC-861), `server_link` qui donne l'adresse de la porte du poste et son secret, `server_rotate_certificate` (« Renouveler le certificat ») ; la vue des serveurs porte `https` (l'adresse, l'empreinte épinglée).
 
 ## 10. Les textes, en français et en anglais
 

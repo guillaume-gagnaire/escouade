@@ -47,7 +47,7 @@ fn reach_said(e: ReachError) -> String {
 }
 
 /// The builder of the core's HTTP clients for `settings`: its proxy, a time limit.
-fn builder_of(settings: &Settings) -> impl Fn() -> reqwest::ClientBuilder + Send + Sync {
+pub(crate) fn builder_of(settings: &Settings) -> impl Fn() -> reqwest::ClientBuilder + Send + Sync {
     let settings = settings.clone();
     move || {
         crate::tls::app_builder(&settings)

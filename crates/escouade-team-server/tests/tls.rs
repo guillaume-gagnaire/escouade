@@ -1,6 +1,7 @@
 //! EX-0 (`docs/TEAM-MULTI.md` § 4.5) on the team server: its own certificate drawn at the first start when it is not
 //! behind a proxy, given one, nor on the loopback; `/.well-known/escouade`; the client that pins it on a proof alone;
-//! the rotation an administrator asks, followed without asking; the private key that no answer carries.
+//! the rotation the server's owner asks (MT-2; 403 to a team's administrator), followed without asking; the private key
+//! that no answer carries.
 
 mod common;
 
@@ -95,7 +96,7 @@ fn https_unless_on_the_loopback_behind_a_proxy_or_given_a_certificate() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn own_certificate_pinned_on_a_proof_rotated_by_the_server_alone_and_its_key_never_served() {
+async fn own_certificate_pinned_on_a_proof_rotated_by_its_owner_and_its_key_never_served() {
     let data = tempfile::tempdir().unwrap();
     let (config, _) = config(&Backend::Sqlite, data.path());
     let s = serving(None, None, false, false, data.path(), &names()).unwrap();
@@ -149,14 +150,14 @@ async fn own_certificate_pinned_on_a_proof_rotated_by_the_server_alone_and_its_k
     let mut member = Device::enroll_on(client.clone(), &enrol).await.unwrap();
     member.sign_in().await.unwrap();
 
-    // No device renews the server's certificate in protocol 2, an administrator of a team no more than a member: a
-    // team's administrator is no operator of the server (ESC-862). Its route, `POST /v2/server/certificate/rotate`,
-    // comes with the server's owners and operators (MT-2); the protocol 1 one is gone.
+    // A team's administrator renews nothing of the server, a member no more: they are no operator of it (ESC-862).
+    // `POST /v2/server/certificate/rotate` is the server's owner's and its operators' (MT-2); the protocol 1 route is
+    // gone.
     let first = own.fingerprint();
     for device in [&member, &admin] {
-        for path in [
-            "/v2/server/certificate/rotate",
-            "/v1/server/certificate/rotate",
+        for (path, status) in [
+            ("/v2/server/certificate/rotate", StatusCode::FORBIDDEN),
+            ("/v1/server/certificate/rotate", StatusCode::NOT_FOUND),
         ] {
             let r = device
                 .client
@@ -164,15 +165,47 @@ async fn own_certificate_pinned_on_a_proof_rotated_by_the_server_alone_and_its_k
                 .send()
                 .await
                 .unwrap();
-            assert_eq!(r.status(), StatusCode::NOT_FOUND, "{path}");
+            assert_eq!(r.status(), status, "{path}");
         }
     }
     assert_eq!(own.fingerprint(), first);
-    // The rotation itself, as the server does it.
-    let rotated = own.rotate().unwrap();
-    assert_eq!(rotated.old, first);
-    assert_ne!(rotated.old, rotated.new);
-    assert_eq!(rotated.new, own.fingerprint());
+    // The server's owner, by the claim code of its log (over the pinned connection), asks the rotation.
+    let mut pinned = Client::new(&url);
+    pinned.http = ready.client.clone();
+    let key = ed25519_dalek::SigningKey::from_bytes(&[4; 32]);
+    let claimed: escouade_team_server::claim::wire::Claimed = pinned
+        .post(
+            "/v2/claim",
+            &escouade_team_server::claim::wire::ServerClaimRequest {
+                address: url.clone(),
+                public_key: key.verifying_key().to_bytes().to_vec(),
+                code: s.claim_code(),
+                ..Default::default()
+            },
+        )
+        .await
+        .ok();
+    let mut owner = Device {
+        key,
+        id: claimed.device,
+        team: Vec::new(),
+        account: claimed.account,
+        client: pinned,
+    };
+    owner.sign_in().await.unwrap();
+    let rotated: escouade_team_server::server::wire::CertificateRotated = owner
+        .client
+        .post(
+            "/v2/server/certificate/rotate",
+            &ciborium::Value::Map(Vec::new()),
+        )
+        .await
+        .ok();
+    let rotated_old = Fingerprint(rotated.old.as_slice().try_into().unwrap());
+    let rotated_new = Fingerprint(rotated.new.as_slice().try_into().unwrap());
+    assert_eq!(rotated_old, first);
+    assert_ne!(rotated_old, rotated_new);
+    assert_eq!(rotated_new, own.fingerprint());
 
     // The client follows without asking: the chain from the pinned fingerprint, then the new pin.
     let Reached::Ready(ready) = reach(&way, &url).await.unwrap() else {
@@ -185,7 +218,7 @@ async fn own_certificate_pinned_on_a_proof_rotated_by_the_server_alone_and_its_k
     assert_eq!(wk.rotations.len(), 1);
     assert!(rotation::follow(
         &own.id(),
-        &rotated.old,
+        &rotated_old,
         &wk.rotations,
         &own.fingerprint()
     ));

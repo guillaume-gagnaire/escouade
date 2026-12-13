@@ -655,6 +655,54 @@ pub fn decode<T: serde::de::DeserializeOwned>(bytes: &[u8]) -> Result<T, String>
     ciborium::de::from_reader_with_buffer(bytes, &mut scratch).map_err(|e| e.to_string())
 }
 
+// ---------- the claim of a new server (MT-2, `docs/TEAM-MULTI.md` §5) ----------
+
+/// `POST /v2/claim/challenge`: what the owner's key signs, and the proof of the certificate (its fingerprint and its
+/// MAC under `ESCOUADE_CLAIM_KEY`) when the server holds its own.
+#[derive(Debug, Serialize, Deserialize)]
+pub struct ClaimChallenge {
+    pub kind: String,
+    #[serde(with = "serde_bytes")]
+    pub server: Vec<u8>,
+    #[serde(with = "serde_bytes")]
+    pub challenge: Vec<u8>,
+    pub expires_in: u64,
+    #[serde(default, with = "serde_bytes", skip_serializing_if = "Option::is_none")]
+    pub fingerprint: Option<Vec<u8>>,
+    #[serde(default, with = "serde_bytes", skip_serializing_if = "Option::is_none")]
+    pub mac: Option<Vec<u8>>,
+}
+
+/// `POST /v2/claim`: the address typed, the public key of the device that becomes the owner's, and the challenge
+/// signed by the owner's key, or the claim code of the log.
+#[derive(Debug, Default, Serialize, Deserialize)]
+pub struct ServerClaimRequest {
+    pub address: String,
+    #[serde(with = "serde_bytes")]
+    pub public_key: Vec<u8>,
+    #[serde(default, with = "serde_bytes", skip_serializing_if = "Option::is_none")]
+    pub challenge: Option<Vec<u8>>,
+    #[serde(default, with = "serde_bytes", skip_serializing_if = "Option::is_none")]
+    pub signature: Option<Vec<u8>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub code: Option<String>,
+}
+
+/// The server taken: the owner's account and device, the server's id, and the proof of its certificate.
+#[derive(Debug, Serialize, Deserialize)]
+pub struct Claimed {
+    #[serde(with = "serde_bytes")]
+    pub account: Vec<u8>,
+    #[serde(with = "serde_bytes")]
+    pub device: Vec<u8>,
+    #[serde(with = "serde_bytes")]
+    pub server: Vec<u8>,
+    #[serde(default, with = "serde_bytes", skip_serializing_if = "Option::is_none")]
+    pub fingerprint: Option<Vec<u8>>,
+    #[serde(default, with = "serde_bytes", skip_serializing_if = "Option::is_none")]
+    pub mac: Option<Vec<u8>>,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
