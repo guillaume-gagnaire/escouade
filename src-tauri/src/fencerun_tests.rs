@@ -94,7 +94,8 @@ fn escouades_eight_harnesses_are_its_own_and_copilot_is_refused_with_why() {
 
 /// Codex under the barrier (WB-4): its own sandbox, which Windows refuses to start under the token (87), made none in
 /// its arguments and in what is said to its app-server; Escouade's profile of a private project with it (the barrier
-/// holds the fence). Its approvals stay its mode's.
+/// holds the fence). Its approvals stay its mode's: `on-request`, which would
+/// ask nothing any more without a sandbox, becomes `untrusted`.
 #[test]
 fn codex_under_the_barrier_runs_without_its_own_sandbox() {
     let args: Vec<String> = [
@@ -126,7 +127,7 @@ fn codex_under_the_barrier_runs_without_its_own_sandbox() {
             "-c",
             "model_reasoning_effort=\"high\"",
             "-a",
-            "on-request",
+            "untrusted",
             "-s",
             "danger-full-access",
             "-c",
@@ -141,8 +142,21 @@ fn codex_under_the_barrier_runs_without_its_own_sandbox() {
         serde_json::from_str(&codex_line_unsandboxed(turn).unwrap()).unwrap();
     assert!(v["params"].get("permissions").is_none());
     assert_eq!(v["params"]["sandboxPolicy"]["type"], "dangerFullAccess");
-    assert_eq!(v["params"]["approvalPolicy"], "on-request");
+    assert_eq!(v["params"]["approvalPolicy"], "untrusted");
     assert_eq!(v["id"], 7);
+    // An approval alone, with no sandbox said: it too.
+    let asks =
+        r#"{"id":9,"method":"turn/start","params":{"approvalPolicy":"on-request","input":[]}}"#;
+    let v: serde_json::Value =
+        serde_json::from_str(&codex_line_unsandboxed(asks).unwrap()).unwrap();
+    assert_eq!(v["params"]["approvalPolicy"], "untrusted");
+    // The Bypass (`never`) stays as it is.
+    assert_eq!(
+        codex_line_unsandboxed(
+            r#"{"id":10,"method":"turn/start","params":{"approvalPolicy":"never"}}"#
+        ),
+        None
+    );
     let plan = r#"{"id":8,"method":"turn/start","params":{"sandboxPolicy":{"type":"readOnly"}}}"#;
     let v: serde_json::Value =
         serde_json::from_str(&codex_line_unsandboxed(plan).unwrap()).unwrap();
