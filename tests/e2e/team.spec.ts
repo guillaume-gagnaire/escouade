@@ -5,9 +5,10 @@
 // client's request whose words differ is refused, its invitation cancelled and said so. Then the alarm of a fork as
 // the window shows it. With `ESCOUADE_TEAM_SHOTS=<folder>`, the screens are kept there, dark and light.
 //
-// The ways in are those of Réglages › Serveurs (MT-7): « Ajouter un serveur », then under the team server « Créer une
-// équipe » (no token: until MT-4, the test adds the token of `test-team` to the window's call) and « Rejoindre avec un
-// code »; its menu « … » for a device of one's account and a recovery.
+// The ways in are those of Réglages › Serveurs (MT-7): « Ajouter un serveur »; the server, new, is taken first by the
+// line of its log (« Prendre le serveur », MT-2), then « Créer une équipe » (no token: until MT-4, the test adds the
+// token of `test-team` to the window's call) and « Rejoindre avec un code »; its menu « … » for a device of one's
+// account and a recovery.
 //
 // The server's binary is built when it is not there (`cargo build -p escouade-team-server --features test-support`). Its port: the worktree's
 // last one (`ESCOUADE_PORT_BASE` + 9) when the run has a range, else one the system gives.
@@ -30,6 +31,8 @@ let server: ChildProcess | null = null;
 let host = '';
 let token = '';
 let dir = '';
+/** What the server wrote, for the line of its claim code. */
+let said = '';
 
 async function freePort(): Promise<number> {
   const base = Number(process.env.ESCOUADE_PORT_BASE ?? 0);
@@ -56,7 +59,8 @@ test.beforeAll(async () => {
   token = /^\s{4}(\S+)\s*$/m.exec(out)![1];
   const port = await freePort();
   host = `127.0.0.1:${port}`;
-  server = spawn(SERVER, ['serve', '--data', dir, '--listen', host], { stdio: 'ignore' });
+  server = spawn(SERVER, ['serve', '--data', dir, '--listen', host], { stdio: ['ignore', 'pipe', 'pipe'] });
+  for (const out of [server.stdout, server.stderr]) out?.on('data', (d: Buffer) => (said += d.toString()));
   for (let i = 0; i < 100; i++) {
     try {
       if ((await fetch(`http://${host}/healthz`)).ok) return;
@@ -121,8 +125,15 @@ test('a team created, an invitation, a second client that joins and is let in by
   // Alice adds the team server, then creates the team under it: its address said, a name, no token.
   const added = await addTeamServer(page, host);
   await shoot(page, '01-serveur-reconnu');
+  // New, it is taken first, by the line of its log (MT-2); then « Créer une équipe » from there (MT-7).
+  // eslint-disable-next-line no-control-regex
+  const line = /Code de prise : [A-Z0-9-]+/.exec(said.replace(/\x1b\[[0-9;]*m/g, ''))![0];
+  await added.getByRole('textbox', { name: 'Ligne du code de prise' }).fill(line);
+  await added.getByTestId('claim-code-go').click();
+  const taken = added.getByTestId('claim-done');
+  await expect(taken).toHaveAttribute('data-kind', 'team', { timeout: 30_000 });
   await createWithToken(page, token);
-  await added.getByTestId('add-server-create').click();
+  await taken.getByTestId('claim-team-create').click();
   await expect(page.getByTestId('team-create-server')).toContainText(host);
   await expect(page.getByLabel(/[Jj]eton/)).toHaveCount(0);
   await page.getByLabel('Nom de l’équipe').fill('ACME');

@@ -6,7 +6,9 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use crate::integrations::secrets::{MemoryStore, SecretStore};
-use crate::teams::{address, is_loopback, parse_link, qr_svg, say, Teams, CREATE_REFUSED, FORK, OLD_FORM};
+use crate::teams::{
+    address, is_loopback, parse_link, qr_svg, say, Teams, CREATE_REFUSED, FORK, OLD_FORM,
+};
 use escouade_team::{ClientError, Error as TeamError};
 
 /// What the window says when the team server and this Escouade do not speak the same protocol, or the server has not a

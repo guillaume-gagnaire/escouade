@@ -221,7 +221,10 @@ fn create_refusal(e: &TeamError) -> Option<String> {
         // account has no right to create here.
         TeamError::InvitationUnknown | TeamError::InvitationUsed => Some(CREATE_REFUSED.into()),
         TeamError::Client(c)
-            if matches!(c.code(), Some("bad_token" | "token_used" | "forbidden" | "not_allowed")) =>
+            if matches!(
+                c.code(),
+                Some("bad_token" | "token_used" | "forbidden" | "not_allowed")
+            ) =>
         {
             Some(CREATE_REFUSED.into())
         }
@@ -499,6 +502,17 @@ pub struct TeamView {
     pub last_error: Option<String>,
     /// A team of protocol 1 left on this device (MT-3): unreadable to this Escouade, its window says to remove it.
     pub legacy: bool,
+}
+
+/// A team server claimed by this device (MT-2): its host, and the fingerprint pinned (its own certificate). No secret.
+#[derive(Clone, Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct TeamClaimed {
+    pub server: String,
+    pub fingerprint: Option<String>,
+    /// The claim key proved the certificate: the caller forgets it (one use).
+    #[serde(skip)]
+    pub used_claim_key: bool,
 }
 
 /// This device's account on a server (`GET /v2/me`, MT-3): what Réglages › Serveurs lists under the server (MT-7).
@@ -1980,6 +1994,44 @@ impl Teams {
                     }
                 })
                 .collect(),
+        })
+    }
+
+    /// « Prendre le serveur » of a new team server (MT-2, `docs/TEAM-MULTI.md` §5): this device becomes its owner's,
+    /// by the owner's key inscribed in its configuration or by the line of its log; nothing is signed, sent nor pinned
+    /// before its certificate is proved (`escouade_team::claim`). The device's key for the account there is kept as an
+    /// enrolment keeps it. The server's host, and the fingerprint pinned (its own certificate).
+    pub async fn claim_server(
+        &self,
+        url: &str,
+        by: escouade_team::claim::By<'_>,
+    ) -> Result<TeamClaimed, escouade_team::claim::ClaimError> {
+        use escouade_team::claim::ClaimError;
+        let (base, host) = address(url).map_err(ClaimError::Reach)?;
+        let settings = (self.settings)();
+        let data = self.root.parent().unwrap_or(&self.root).to_path_buf();
+        let pins = crate::servertrust::pins(&data);
+        let net = crate::tls::Net::of(&settings);
+        let builder = crate::servertrust::builder_of(&settings);
+        let way = escouade_cert::client::Way {
+            pins: &pins,
+            public: crate::tls::verifier(&net),
+            builder: &builder,
+        };
+        let taken =
+            escouade_team::claim::claim_for_device(&way, &base, &host, &self.vault(), by).await?;
+        // Its kind retained (EX-1): a team server from now on.
+        if let Err(e) =
+            crate::servertrust::retain_kind(&data, &base, crate::servertrust::ServerKind::Team)
+        {
+            log::warn!("teams: the kind of the server claimed is not kept: {e}");
+        }
+        log::info!("teams: this device claimed the team server {host}");
+        (self.changed)();
+        Ok(TeamClaimed {
+            server: host,
+            fingerprint: taken.fingerprint.map(|f| f.display()),
+            used_claim_key: taken.used_claim_key,
         })
     }
 

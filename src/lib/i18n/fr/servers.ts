@@ -176,6 +176,10 @@ export default {
       doneText:
         'Ce poste en est le premier appareil. Il s’y présente par sa clé, gardée dans le trousseau : aucun jeton ne passe sur le réseau{pinned}.',
       donePinned: ', et le certificat du serveur est épinglé ({fingerprint})',
+      teamWaitsText:
+        'Il a été installé avec la clé de ce poste : prends-le. Tu en seras le propriétaire, et toi seul y crées des équipes au départ.',
+      teamDoneText:
+        'Ce poste en est le propriétaire. Il s’y présente par sa propre clé, gardée dans le trousseau{pinned}. Les équipes s’y créent ensuite depuis Escouade.',
       open: 'Ouvrir l’espace',
       opening: 'Ouverture…',
       failed: 'La prise n’a pas abouti',

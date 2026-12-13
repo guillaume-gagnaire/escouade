@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use escouade_team_server::audit::{self, AuditConfig, IpMode};
-use escouade_team_server::config::{Config, DatabaseConfig, FilesConfig, S3Config};
+use escouade_team_server::config::{ClaimConfig, Config, DatabaseConfig, FilesConfig, S3Config};
 use escouade_team_server::db::{entry_digest, Kind, Page, Stream};
 use escouade_team_server::Server;
 
@@ -35,6 +35,12 @@ macro_rules! serve_options {
                                                             certificate is given or it is behind a proxy
                               ESCOUADE_TLS_NAMES            the names and addresses of its own certificate,
                                                             separated by commas [the machine's name and addresses]
+    --owner <KEY>             ESCOUADE_OWNER                the owner's key (escouade-owner:ed25519:…, no secret):
+                                                            it alone takes the new server from Escouade; changed,
+                                                            then a restart, it takes it again (the owner's recovery).
+                                                            Without it, the log shows a claim code at each start
+                              ESCOUADE_CLAIM_KEY            32 bytes Escouade gives (environment only): the claim
+                                                            proves the server's own certificate by it, then forgets it
     --tls-cert <PEM>          ESCOUADE_TEAM_TLS_CERT        a certificate given, in place of its own
     --tls-key <PEM>           ESCOUADE_TEAM_TLS_KEY
     --behind-proxy            ESCOUADE_TEAM_BEHIND_PROXY=1  http on the deployment's network, for a TLS proxy alone
@@ -204,6 +210,7 @@ const SERVE: &[&str] = &[
     "--audit-syslog",
     "--audit-syslog-ca",
     "--audit-ip",
+    "--owner",
 ];
 
 /// The hidden command of a binary built for the tests (feature `test-support`): a team and the token of its first
@@ -459,6 +466,30 @@ impl Args {
         self.command == "serve" && self.has("--audit-stdout", "ESCOUADE_TEAM_AUDIT_STDOUT")
     }
 
+    /// How a new server is taken (MT-2): `--owner` / `ESCOUADE_OWNER`, refused when it is no owner's key;
+    /// `ESCOUADE_CLAIM_KEY` (the environment alone: a secret), said in the log and left aside when it is no key.
+    fn claim(&self) -> Result<ClaimConfig, String> {
+        let owner = match self.get("--owner", escouade_cert::claim::OWNER_VAR) {
+            Some(text) => Some(escouade_cert::claim::OwnerKey::parse(&text).ok_or(
+                "--owner (ESCOUADE_OWNER) takes an owner's key, escouade-owner:ed25519:…, as Escouade gives it",
+            )?),
+            None => None,
+        };
+        let claim_key = std::env::var(escouade_cert::claim::CLAIM_KEY_VAR)
+            .ok()
+            .filter(|v| !v.trim().is_empty())
+            .and_then(|v| {
+                let key = escouade_cert::proof::read_claim_key(&v);
+                if key.is_none() {
+                    eprintln!(
+                        "ESCOUADE_CLAIM_KEY is no key of 32 bytes (64 hexadecimal digits, or base64): left aside"
+                    );
+                }
+                key
+            });
+        Ok(ClaimConfig { owner, claim_key })
+    }
+
     /// The server's audit (`serve`), off without an output.
     fn audit(&self) -> Result<AuditConfig, String> {
         let config = AuditConfig {
@@ -566,6 +597,7 @@ async fn run(args: Args) -> Result<(), String> {
                 .map_err(|_| "--listen takes an address and a port (0.0.0.0:8443)")?;
             let mut config = args.config()?;
             config.audit = args.audit()?;
+            config.claim = args.claim()?;
             let behind_proxy = args.has("--behind-proxy", "ESCOUADE_TEAM_BEHIND_PROXY")
                 || args.has("--trust-proxy", "ESCOUADE_TEAM_TRUST_PROXY");
             let cert = args.get("--tls-cert", "ESCOUADE_TEAM_TLS_CERT");
@@ -589,6 +621,11 @@ async fn run(args: Args) -> Result<(), String> {
             }
             let server = Server::open(config).await.map_err(|e| e.to_string())?;
             server.set_tls(serving.mode, serving.own.clone());
+            // The line pasted whole from the log while the server waits for its owner (MT-2): its claim code with the short
+            // fingerprint of its certificate, or the key it waits for. At each start, until it is taken.
+            if let Some(line) = server.claim_line() {
+                tracing::warn!("{line}");
+            }
             server.spawn_sweeper();
             if let Some(addr) = args.get("--metrics-listen", "ESCOUADE_TEAM_METRICS_LISTEN") {
                 let addr: SocketAddr = addr
