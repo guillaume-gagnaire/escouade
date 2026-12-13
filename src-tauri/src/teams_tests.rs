@@ -567,98 +567,103 @@ fn no_tool_of_the_mcp_server_gives_or_takes_the_role_of_service() {
 /// MT-8, end to end in the core: the laptop's account is in two teams of one server; « Ajouter un appareil à mon
 /// compte » shows a code, the phone types it, and one comparison of six words lets it into both teams, named as on the
 /// laptop. « Retirer » then takes it out of both, and the server refuses it.
+/// Patient with the server’s 429s, as a gesture of the window (`equipe-geste-patient-429`): its loops empty the device’s
+/// bucket on the Mac, and a reading then waits instead of failing.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_device_added_to_the_account_enters_both_teams_and_is_taken_out_of_both() {
-    let (server, host, task, dir) = server().await;
-    let store = Arc::new(MemoryStore::default());
-    let laptop = teams(&dir.path().join("a"), store.clone());
-    let phone = teams(&dir.path().join("b"), store.clone());
-    let acme = laptop
-        .create(&host, &server.new_team_token().await.unwrap(), "ACME", None)
-        .await
-        .unwrap()
-        .team;
-    let blue = laptop
-        .create(&host, &server.new_team_token().await.unwrap(), "Blue", None)
-        .await
-        .unwrap()
-        .team;
+    escouade_team::client::patiently(async {
+        let (server, host, task, dir) = server().await;
+        let store = Arc::new(MemoryStore::default());
+        let laptop = teams(&dir.path().join("a"), store.clone());
+        let phone = teams(&dir.path().join("b"), store.clone());
+        let acme = laptop
+            .create(&host, &server.new_team_token().await.unwrap(), "ACME", None)
+            .await
+            .unwrap()
+            .team;
+        let blue = laptop
+            .create(&host, &server.new_team_token().await.unwrap(), "Blue", None)
+            .await
+            .unwrap()
+            .team;
 
-    let shown = laptop.account_pair_start(&host).await.unwrap();
-    assert_eq!((shown.state.as_str(), shown.code.len()), ("waiting", 11));
-    let joining = {
-        let (p, host, code) = (phone.clone(), host.clone(), shown.code.clone());
-        tokio::spawn(async move { p.account_join(&host, &code).await })
-    };
-    let mut view = shown;
-    for _ in 0..200 {
-        view = laptop.account_pair_step(&host).await.unwrap();
-        if view.state != "waiting" {
-            break;
-        }
-        tokio::time::sleep(Duration::from_millis(100)).await;
-    }
-    assert_eq!(view.state, "sent");
-    assert_eq!(view.teams, 2);
-    let joined = joining.await.unwrap().unwrap();
-    let mut names: Vec<&str> = joined.teams.iter().map(|t| t.name.as_str()).collect();
-    names.sort();
-    assert_eq!(
-        names,
-        ["ACME", "Blue"],
-        "both teams, as the laptop names them"
-    );
-    assert_eq!(joined.words.len(), 6);
-    for _ in 0..100 {
-        view = laptop.account_pair_step(&host).await.unwrap();
-        if view.state == "words" {
-            break;
-        }
-        tokio::time::sleep(Duration::from_millis(100)).await;
-    }
-    assert_eq!(
-        view.words, joined.words,
-        "one comparison: the same six words"
-    );
-    let admitted = laptop.account_pair_admit(&host, &view.words).await.unwrap();
-    assert_eq!(admitted.state, "admitted");
-    for id in [&acme.id, &blue.id] {
-        let mut v = phone.sync(id).await.unwrap();
-        for _ in 0..50 {
-            if v.joined {
+        let shown = laptop.account_pair_start(&host).await.unwrap();
+        assert_eq!((shown.state.as_str(), shown.code.len()), ("waiting", 11));
+        let joining = {
+            let (p, host, code) = (phone.clone(), host.clone(), shown.code.clone());
+            tokio::spawn(async move { p.account_join(&host, &code).await })
+        };
+        let mut view = shown;
+        for _ in 0..200 {
+            view = laptop.account_pair_step(&host).await.unwrap();
+            if view.state != "waiting" {
                 break;
             }
             tokio::time::sleep(Duration::from_millis(100)).await;
-            v = phone.sync(id).await.unwrap();
         }
-        assert!(v.joined, "in {id}");
-        assert_eq!(v.role, "admin", "the laptop's role in the team");
-    }
-    let account = laptop.server_account(&host).await.unwrap();
-    assert_eq!(account.devices.len(), 2);
-    let phone_id = phone.server_account(&host).await.unwrap().me;
-    assert_eq!(
-        phone.server_account(&host).await.unwrap().account,
-        account.account
-    );
+        assert_eq!(view.state, "sent");
+        assert_eq!(view.teams, 2);
+        let joined = joining.await.unwrap().unwrap();
+        let mut names: Vec<&str> = joined.teams.iter().map(|t| t.name.as_str()).collect();
+        names.sort();
+        assert_eq!(
+            names,
+            ["ACME", "Blue"],
+            "both teams, as the laptop names them"
+        );
+        assert_eq!(joined.words.len(), 6);
+        for _ in 0..100 {
+            view = laptop.account_pair_step(&host).await.unwrap();
+            if view.state == "words" {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        assert_eq!(
+            view.words, joined.words,
+            "one comparison: the same six words"
+        );
+        let admitted = laptop.account_pair_admit(&host, &view.words).await.unwrap();
+        assert_eq!(admitted.state, "admitted");
+        for id in [&acme.id, &blue.id] {
+            let mut v = phone.sync(id).await.unwrap();
+            for _ in 0..50 {
+                if v.joined {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(100)).await;
+                v = phone.sync(id).await.unwrap();
+            }
+            assert!(v.joined, "in {id}");
+            assert_eq!(v.role, "admin", "the laptop's role in the team");
+        }
+        let account = laptop.server_account(&host).await.unwrap();
+        assert_eq!(account.devices.len(), 2);
+        let phone_id = phone.server_account(&host).await.unwrap().me;
+        assert_eq!(
+            phone.server_account(&host).await.unwrap().account,
+            account.account
+        );
 
-    // « Retirer »: out of both teams, refused by the server.
-    let after = laptop
-        .account_remove_device(&host, &phone_id)
-        .await
-        .unwrap();
-    assert_eq!(after.devices, vec![account.me.clone()]);
-    for id in [&acme.id, &blue.id] {
-        let v = laptop.sync(id).await.unwrap();
-        assert!(v.last_error.is_none());
-        assert!(phone
-            .sync(id)
+        // « Retirer »: out of both teams, refused by the server.
+        let after = laptop
+            .account_remove_device(&host, &phone_id)
             .await
-            .map(|v| v.last_error.is_some())
-            .unwrap_or(true));
-    }
-    assert!(phone.server_account(&host).await.is_err());
-    task.abort();
+            .unwrap();
+        assert_eq!(after.devices, vec![account.me.clone()]);
+        for id in [&acme.id, &blue.id] {
+            let v = laptop.sync(id).await.unwrap();
+            assert!(v.last_error.is_none());
+            assert!(phone
+                .sync(id)
+                .await
+                .map(|v| v.last_error.is_some())
+                .unwrap_or(true));
+        }
+        assert!(phone.server_account(&host).await.is_err());
+        task.abort();
+    })
+    .await;
 }
 
 /// MT-8 over the team server's own certificate (§ 4.5): the phone pins nothing before the code. Its pin comes in the

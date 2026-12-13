@@ -125,106 +125,111 @@ async fn the_members_their_devices_types_last_passage_and_roles() {
     .await;
 }
 
+/// Patient with the server’s 429s (`equipe-geste-patient-429`): on the Mac, the journal of a role changed was refused by a
+/// 429 (CI 49157986237), passed on its second try.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_role_is_changed_by_an_administrator_and_the_last_one_stays() {
-    let (server, host, task, dir) = server().await;
-    let store = Arc::new(MemoryStore::default());
-    let alice = teams(&dir.path().join("a"), store.clone());
-    let bob = teams(&dir.path().join("b"), store.clone());
-    let token = server.new_team_token().await.unwrap();
-    let id = alice
-        .create(&host, &token, "ACME", None)
-        .await
-        .unwrap()
-        .team
-        .id;
-    let invite = alice.invite(&id, "member", None).await.unwrap();
-    bob.join(&invite.url, "").await.unwrap();
-    let_in(&alice, &bob, &id).await;
-    alice.sync(&id).await.unwrap();
-    let list = alice.members(&id).await.unwrap();
-    let a = me(&list).id.clone();
-    let b = list.iter().find(|m| !m.me).unwrap().id.clone();
+    escouade_team::client::patiently(async {
+        let (server, host, task, dir) = server().await;
+        let store = Arc::new(MemoryStore::default());
+        let alice = teams(&dir.path().join("a"), store.clone());
+        let bob = teams(&dir.path().join("b"), store.clone());
+        let token = server.new_team_token().await.unwrap();
+        let id = alice
+            .create(&host, &token, "ACME", None)
+            .await
+            .unwrap()
+            .team
+            .id;
+        let invite = alice.invite(&id, "member", None).await.unwrap();
+        bob.join(&invite.url, "").await.unwrap();
+        let_in(&alice, &bob, &id).await;
+        alice.sync(&id).await.unwrap();
+        let list = alice.members(&id).await.unwrap();
+        let a = me(&list).id.clone();
+        let b = list.iter().find(|m| !m.me).unwrap().id.clone();
 
-    // A member changes no role.
-    let refused = bob.set_role(&id, &a, "member").await.unwrap_err();
-    assert!(refused.contains("Seul un administrateur"), "{refused}");
-    // The last administrator does not leave the role, said in words.
-    let refused = alice.set_role(&id, &a, "member").await.unwrap_err();
-    assert!(refused.contains("dernier administrateur"), "{refused}");
-    // No role but administrator and member (no « Lecteur » in this lot), nobody outside the team.
-    assert!(alice
-        .set_role(&id, &b, "reader")
-        .await
-        .unwrap_err()
-        .contains("administrateur"));
-    assert!(alice
-        .set_role(&id, &"00".repeat(16), "admin")
-        .await
-        .unwrap_err()
-        .contains("pas de l’équipe"));
+        // A member changes no role.
+        let refused = bob.set_role(&id, &a, "member").await.unwrap_err();
+        assert!(refused.contains("Seul un administrateur"), "{refused}");
+        // The last administrator does not leave the role, said in words.
+        let refused = alice.set_role(&id, &a, "member").await.unwrap_err();
+        assert!(refused.contains("dernier administrateur"), "{refused}");
+        // No role but administrator and member (no « Lecteur » in this lot), nobody outside the team.
+        assert!(alice
+            .set_role(&id, &b, "reader")
+            .await
+            .unwrap_err()
+            .contains("administrateur"));
+        assert!(alice
+            .set_role(&id, &"00".repeat(16), "admin")
+            .await
+            .unwrap_err()
+            .contains("pas de l’équipe"));
 
-    // Alice makes Bob an administrator: an entry of the signed journal, the server follows.
-    let view = alice.set_role(&id, &b, "admin").await.unwrap();
-    assert_eq!(view.last_error, None, "the server follows the journal");
-    assert_eq!(view.admins, 2);
-    assert_eq!(bob.sync(&id).await.unwrap().role, "admin");
-    let bob_device = {
+        // Alice makes Bob an administrator: an entry of the signed journal, the server follows.
+        let view = alice.set_role(&id, &b, "admin").await.unwrap();
+        assert_eq!(view.last_error, None, "the server follows the journal");
+        assert_eq!(view.admins, 2);
+        assert_eq!(bob.sync(&id).await.unwrap().role, "admin");
+        let bob_device = {
+            let team = bob.team(&id).unwrap();
+            let t = team.lock().await;
+            t.identity().device
+        };
+        let on_server = |devices: &[wire::DeviceInfo], d: DeviceId| {
+            devices.iter().find(|x| x.id == d.0).unwrap().role
+        };
+        let devices = {
+            let team = alice.team(&id).unwrap();
+            let t = team.lock().await;
+            t.client().devices().await.unwrap()
+        };
+        assert_eq!(on_server(&devices, bob_device), wire::Role::Admin);
+
+        // Bob then makes Alice a member; he is now the last one, and stays.
+        let view = bob.set_role(&id, &a, "member").await.unwrap();
+        assert_eq!(view.last_error, None, "the server follows the journal");
+        assert_eq!(alice.sync(&id).await.unwrap().role, "member");
+        let refused = bob.set_role(&id, &b, "member").await.unwrap_err();
+        assert!(refused.contains("dernier administrateur"), "{refused}");
+        let list = bob.members(&id).await.unwrap();
+        assert_eq!(me(&list).role, "admin");
+        assert_eq!(list.iter().find(|m| !m.me).unwrap().role, "member");
+
+        // The server's own refusal (`409 last_admin`) comes in the same words.
         let team = bob.team(&id).unwrap();
         let t = team.lock().await;
-        t.identity().device
-    };
-    let on_server = |devices: &[wire::DeviceInfo], d: DeviceId| {
-        devices.iter().find(|x| x.id == d.0).unwrap().role
-    };
-    let devices = {
-        let team = alice.team(&id).unwrap();
-        let t = team.lock().await;
-        t.client().devices().await.unwrap()
-    };
-    assert_eq!(on_server(&devices, bob_device), wire::Role::Admin);
-
-    // Bob then makes Alice a member; he is now the last one, and stays.
-    let view = bob.set_role(&id, &a, "member").await.unwrap();
-    assert_eq!(view.last_error, None, "the server follows the journal");
-    assert_eq!(alice.sync(&id).await.unwrap().role, "member");
-    let refused = bob.set_role(&id, &b, "member").await.unwrap_err();
-    assert!(refused.contains("dernier administrateur"), "{refused}");
-    let list = bob.members(&id).await.unwrap();
-    assert_eq!(me(&list).role, "admin");
-    assert_eq!(list.iter().find(|m| !m.me).unwrap().role, "member");
-
-    // The server's own refusal (`409 last_admin`) comes in the same words.
-    let team = bob.team(&id).unwrap();
-    let t = team.lock().await;
-    // The founder of a team made by the test server (`new_team_token`, an account whose key no one holds) stays an
-    // administrator on the server beside the roster's, until teams are made from Escouade (MT-4): made a member first,
-    // Bob is then the server's last one.
-    let devices = t.client().devices().await.unwrap();
-    let in_group: Vec<[u8; 16]> = t
-        .members()
-        .unwrap()
-        .into_iter()
-        .flat_map(|(_, _, devices)| devices.into_iter().map(|d| d.0))
-        .collect();
-    for d in devices
-        .iter()
-        .filter(|d| d.role == wire::Role::Admin && !d.revoked)
-    {
-        let id: [u8; 16] = d.id.as_slice().try_into().unwrap();
-        if !in_group.contains(&id) {
-            t.client().set_role(&id, wire::Role::Member).await.unwrap();
+        // The founder of a team made by the test server (`new_team_token`, an account whose key no one holds) stays an
+        // administrator on the server beside the roster's, until teams are made from Escouade (MT-4): made a member first,
+        // Bob is then the server's last one.
+        let devices = t.client().devices().await.unwrap();
+        let in_group: Vec<[u8; 16]> = t
+            .members()
+            .unwrap()
+            .into_iter()
+            .flat_map(|(_, _, devices)| devices.into_iter().map(|d| d.0))
+            .collect();
+        for d in devices
+            .iter()
+            .filter(|d| d.role == wire::Role::Admin && !d.revoked)
+        {
+            let id: [u8; 16] = d.id.as_slice().try_into().unwrap();
+            if !in_group.contains(&id) {
+                t.client().set_role(&id, wire::Role::Member).await.unwrap();
+            }
         }
-    }
-    let e = t
-        .client()
-        .set_role(&bob_device.0, wire::Role::Member)
-        .await
-        .unwrap_err();
-    assert_eq!(e.code(), Some("last_admin"));
-    assert!(say(&e.into()).contains("dernier administrateur"));
-    drop(t);
-    task.abort();
+        let e = t
+            .client()
+            .set_role(&bob_device.0, wire::Role::Member)
+            .await
+            .unwrap_err();
+        assert_eq!(e.code(), Some("last_admin"));
+        assert!(say(&e.into()).contains("dernier administrateur"));
+        drop(t);
+        task.abort();
+    })
+    .await;
 }
 
 /// ESC-72: opening « Membres » while the server makes the device wait (its bucket emptied by what it just did, as on
