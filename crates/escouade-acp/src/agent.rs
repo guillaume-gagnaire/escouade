@@ -1751,9 +1751,11 @@ impl Agent {
             "acceptEdits" | "default" if self.mode == "acceptEdits" || self.vibe || self.gemini => {
                 matches!(kind.as_str(), "edit" | "delete")
                     && !paths.is_empty()
-                    && paths
-                        .iter()
-                        .all(|f| crate::inside(f, &self.cwd) && !crate::in_git_folder(f, &self.cwd))
+                    && paths.iter().all(|f| {
+                        crate::inside(f, &self.cwd)
+                            && !crate::in_git_folder(f, &self.cwd)
+                            && !crate::in_config_folder(f, &self.cwd)
+                    })
             }
             _ => false,
         };
