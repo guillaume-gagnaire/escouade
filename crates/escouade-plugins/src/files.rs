@@ -342,8 +342,7 @@ impl Access {
         let commits = params["commits"].as_bool().unwrap_or(true);
         let (tx, rx) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
-            let git = escouade_acp::git::repo_protected(&cwd)
-                && (!commits || escouade_acp::git::hooks_protected(&cwd));
+            let git = escouade_acp::git::git_guarded(&cwd, commits);
             let _ = tx.send(git);
         });
         let protected = rx.recv_timeout(GIT_WITHIN).unwrap_or(false);

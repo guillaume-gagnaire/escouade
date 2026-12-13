@@ -106,7 +106,13 @@ fn reads_a_file(word: &str) -> bool {
 /// Whether git cannot run anything of the agent's in `cwd`: its configuration protected and, for a commit, its hooks.
 #[cfg(not(target_family = "wasm"))]
 fn guarded(cwd: &Path, commits: bool) -> bool {
-    repo_protected(cwd) && (!commits || hooks_protected(cwd))
+    git_guarded(cwd, commits)
+}
+
+/// What `guarded` and the host's `fs/gitProtected` decide: the configuration of the repository of `cwd` protected, no
+/// other repository under it that git would enter, and, for a commit, its hooks those of its `.git` with none active.
+pub fn git_guarded(cwd: &Path, commits: bool) -> bool {
+    repo_protected(cwd) && no_other_repo(cwd) && (!commits || hooks_protected(cwd))
 }
 
 /// See the native `guarded`. A module neither reads `.git` nor runs git: the host answers for the agent of `cwd`, and what
@@ -491,7 +497,41 @@ pub fn hooks_protected(cwd: &Path) -> bool {
         (Some(parent), Some(name)) if !hooks.exists() => canonical(parent).join(name),
         _ => canonical(hooks),
     };
-    hooks.starts_with(&common) && protected_dir(&common, cwd)
+    // An active hook of `.git` may run files the agent writes (pre-commit, lefthook, husky 4): asked.
+    const RUN_BY_A_COMMIT: [&str; 6] = [
+        "pre-commit",
+        "prepare-commit-msg",
+        "commit-msg",
+        "post-commit",
+        "reference-transaction",
+        "post-index-change",
+    ];
+    hooks.starts_with(&common)
+        && protected_dir(&common, cwd)
+        && RUN_BY_A_COMMIT.iter().all(|h| !hooks.join(h).exists())
+}
+
+/// Whether no other repository lies under the worktree `cwd`: neither a gitlink in its index nor a folder of its own `.git`
+/// not yet added (`git ls-files` shows it as `dir/`). Git enters one at `add -A` or `commit -a`, with its configuration
+/// (`core.fsmonitor`, a filter) that the agent wrote. A git that does not answer says no.
+pub fn no_other_repo(cwd: &Path) -> bool {
+    let run = |args: &[&str]| {
+        let mut cmd = std::process::Command::new("git");
+        cmd.args(["-c", "core.fsmonitor=false"])
+            .args(args)
+            .current_dir(cwd)
+            .stdin(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null());
+        git_within(cmd)
+    };
+    let Some(staged) = run(&["ls-files", "--stage"]) else {
+        return false;
+    };
+    if staged.lines().any(|l| l.starts_with("160000 ")) {
+        return false;
+    }
+    run(&["ls-files", "--others", "--exclude-standard"])
+        .is_some_and(|others| !others.lines().any(|l| l.ends_with('/')))
 }
 
 /// `git rev-parse` of the common folder and of the hooks folder of `cwd`, absolute, within a few
@@ -508,6 +548,11 @@ fn git_paths(cwd: &Path) -> Option<String> {
     .current_dir(cwd)
     .stdin(std::process::Stdio::null())
     .stderr(std::process::Stdio::null());
+    git_within(cmd)
+}
+
+/// What git says on its output, within a few seconds, when it succeeds.
+fn git_within(mut cmd: std::process::Command) -> Option<String> {
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -869,5 +914,44 @@ mod tests {
         assert!(!hooks_protected(&dir));
         git(&dir, &["config", "core.hooksPath", "../ailleurs"]);
         assert!(!hooks_protected(&dir));
+    }
+
+    #[test]
+    fn an_active_hook_of_the_git_folder_is_asked() {
+        let dir = test_dir("esc37-git-active-hook");
+        git(&dir, &["init", "-q"]);
+        assert!(hooks_protected(&dir));
+        // `pre-commit install`, lefthook: a launcher in `.git/hooks` that reads the worktree.
+        std::fs::write(dir.join(".git/hooks/pre-commit"), "#!/bin/sh\n").unwrap();
+        assert!(!hooks_protected(&dir));
+    }
+
+    #[test]
+    fn a_repository_under_the_worktree_is_asked() {
+        let dir = test_dir("esc37-git-nested");
+        git(&dir, &["init", "-q"]);
+        std::fs::write(dir.join("a.txt"), "a").unwrap();
+        assert!(no_other_repo(&dir));
+        let sub = dir.join("sub");
+        std::fs::create_dir_all(&sub).unwrap();
+        git(&sub, &["init", "-q"]);
+        std::fs::write(sub.join("b.txt"), "b").unwrap();
+        git(&sub, &["add", "b.txt"]);
+        git(
+            &sub,
+            &[
+                "-c",
+                "user.name=t",
+                "-c",
+                "user.email=t@t",
+                "commit",
+                "-qm",
+                "b",
+            ],
+        );
+        // Not added yet, then added as a gitlink: refused both times.
+        assert!(!no_other_repo(&dir));
+        git(&dir, &["add", "sub"]);
+        assert!(!no_other_repo(&dir));
     }
 }
