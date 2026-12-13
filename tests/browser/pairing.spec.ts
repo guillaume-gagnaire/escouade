@@ -56,7 +56,9 @@ test('paired by a code, its key not extractable, nothing kept in the clear; relo
   await page.getByTestId('browser-pair-code').fill('ABCD-EFGH');
   await page.getByTestId('browser-pair-name').fill('Navigateur de test');
   await page.getByRole('button', { name: 'Appairer', exact: true }).click();
-  await expect(page.getByTestId('browser-pair-error')).toHaveText('Aucun code n’attend sur le serveur : lance escouade-server pair.');
+  await expect(page.getByTestId('browser-pair-error')).toHaveText(
+    'Aucun code n’attend sur le serveur. Crée un code dans un espace déjà appairé à ce serveur : Réglages › Appareils › « Créer un code ».',
+  );
   expect(await keptKey(page)).toBeNull();
 
   await pair(page, space);

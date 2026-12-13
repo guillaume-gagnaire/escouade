@@ -1,13 +1,15 @@
 <script lang="ts">
-  // Réglages › Serveurs, « Serveurs d’équipe » (ESC-867, MT-8): the account this device has on each team server it is
-  // in. « Ajouter un appareil à mon compte » shows one short code for every team of the account; the new device types
-  // it, its six words come back to be compared, and « Les mots sont les mêmes » lets it into each team at once (a
-  // commit « ses propres appareils » per team). « Appareils du compte » lists the account's devices, each but this one
-  // with « Retirer »: out of every team, refused by the server. « Rejoindre mon compte par un code » is the new
-  // device's side: the server's address and the code, then the six words to tell the other device.
+  // Réglages › Serveurs, under « Serveurs d’équipe » (ESC-867, MT-8): the account this device has on a team server. The
+  // menu « … » of a server (TeamServers) asks « Ajouter un appareil à mon compte », which shows one short code for every
+  // team of the account; the new device types it, its six words come back to be compared, and « Les mots sont les
+  // mêmes » lets it into each team at once (a commit « ses propres appareils » per team). « Appareils du compte » lists
+  // the account's devices, each but this one with « Retirer »: out of every team, refused by the server. « Rejoindre
+  // mon compte par un code » is the new device's side: the server's address and the code, then the six words to tell
+  // the other device.
   import { t } from '../../lib/i18n';
   import { app } from '../../lib/state.svelte';
   import {
+    accountAsk,
     errorText,
     teams,
     teamsApi,
@@ -15,20 +17,15 @@
     type AccountPairView,
     type ServerAccountView,
   } from '../../lib/teams.svelte';
-  import Group from './Group.svelte';
 
+  // A gesture asked from a server's menu.
+  let seen = 0;
   $effect(() => {
-    if (!teams.loaded) void teams.load();
-  });
-
-  /** The team servers this device is in, each with its teams here. */
-  const hosts = $derived.by(() => {
-    const by = new Map<string, string[]>();
-    for (const team of teams.list) {
-      if (!team.joined || team.legacy) continue;
-      by.set(team.server, [...(by.get(team.server) ?? []), team.name]);
-    }
-    return [...by].map(([host, names]) => ({ host, names }));
+    const n = accountAsk.n;
+    if (n === seen || !accountAsk.host) return;
+    seen = n;
+    if (accountAsk.what === 'add') void start(accountAsk.host);
+    else if (accountAsk.what === 'devices') void showDevices(accountAsk.host);
   });
 
   let pairing = $state<AccountPairView | null>(null);
@@ -147,139 +144,105 @@
   const short = (id: string) => id.slice(0, 8);
 </script>
 
-<Group title={t('servers.teamAccount.title')} note={t('servers.teamAccount.note')} data-testid="team-account">
-  {#if hosts.length}
-    <ul class="list">
-      {#each hosts as h (h.host)}
-        <li class="row" data-testid="team-account-host">
-          <div class="main">
-            <b class="mono">{h.host}</b>
-            <span class="l2">{t('servers.teamAccount.teams', { names: h.names.join(', ') })}</span>
-          </div>
-          <div class="acts">
-            <button class="btn" disabled={busy} onclick={() => void showDevices(h.host)} data-testid="team-account-devices">
-              {t('servers.teamAccount.devices')}
-            </button>
-            <button class="btn primary" disabled={busy} onclick={() => void start(h.host)} data-testid="team-account-add">
-              {t('servers.teamAccount.add')}
-            </button>
-          </div>
-
-          {#if pairing?.server === h.host}
-            {@const p = pairing}
-            <div class="panel" data-testid="team-account-pairing" data-state={p.state}>
-              {#if p.state === 'waiting' || p.state === 'sent'}
-                <p>{t('servers.teamAccount.codeText', { host: h.host })}</p>
-                <span class="code mono" data-testid="team-account-code">{p.code}</span>
-                <p class="muted">
-                  {p.state === 'sent' ? t('servers.teamAccount.sent') : t('servers.teamAccount.waiting')}
-                </p>
-              {:else if p.state === 'words'}
-                <p>{t('servers.teamAccount.wordsText', { count: p.teams })}</p>
-                <ol class="words" data-testid="team-account-words">
-                  {#each p.words as w, i (i)}<li class="mono">{w}</li>{/each}
-                </ol>
-                <div class="acts">
-                  <button class="btn" disabled={busy} onclick={() => void refuse()}>{t('servers.teamAccount.differ')}</button>
-                  <button class="btn primary" disabled={busy} onclick={() => void admit()} data-testid="team-account-admit">
-                    {t('servers.teamAccount.same')}
-                  </button>
-                </div>
-              {:else if p.state === 'admitted'}
-                <p data-testid="team-account-admitted">{t('servers.teamAccount.admitted', { count: p.teams })}</p>
-              {:else if p.state === 'refused'}
-                <p>{t('servers.teamAccount.refused')}</p>
-              {:else}
-                <p>{t('servers.teamAccount.wrongCode')}</p>
-              {/if}
-              <div class="acts">
-                <button class="btn ghost" onclick={() => void cancel()}>
-                  {p.state === 'waiting' || p.state === 'sent' || p.state === 'words' ? t('common.cancel') : t('common.close')}
-                </button>
-              </div>
-            </div>
-          {/if}
-
-          {#if devices?.server === h.host}
-            {@const d = devices}
-            <div class="panel" data-testid="team-account-device-list">
-              <ul class="devs">
-                {#each d.devices as id (id)}
-                  <li data-testid="team-account-device">
-                    <span class="mono">{short(id)}</span>
-                    {#if id === d.me}
-                      <span class="muted">{t('servers.teamAccount.thisDevice')}</span>
-                    {:else if removing === id}
-                      <span class="muted">{t('servers.teamAccount.removeText')}</span>
-                      <button class="btn" onclick={() => (removing = null)}>{t('common.cancel')}</button>
-                      <button class="btn primary danger-bg" disabled={busy} onclick={() => void remove(id)}>
-                        {t('servers.teamAccount.remove')}
-                      </button>
-                    {:else}
-                      <button class="btn ghost danger" onclick={() => (removing = id)} data-testid="team-account-remove">
-                        {t('servers.teamAccount.remove')}
-                      </button>
-                    {/if}
-                  </li>
-                {/each}
-              </ul>
-              <div class="acts">
-                <button class="btn ghost" onclick={() => (devices = null)}>{t('common.close')}</button>
-              </div>
-            </div>
-          {/if}
-        </li>
-      {/each}
-    </ul>
+<div class="account" data-testid="team-account">
+  {#if pairing}
+    {@const p = pairing}
+    <div class="panel" data-testid="team-account-pairing" data-state={p.state}>
+      <b>{t('servers.teamAccount.add')} · <span class="mono">{p.server}</span></b>
+      {#if p.state === 'waiting' || p.state === 'sent'}
+        <p>{t('servers.teamAccount.codeText', { host: p.server })}</p>
+        <span class="code mono" data-testid="team-account-code">{p.code}</span>
+        <p class="muted">{p.state === 'sent' ? t('servers.teamAccount.sent') : t('servers.teamAccount.waiting')}</p>
+      {:else if p.state === 'words'}
+        <p>{t('servers.teamAccount.wordsText', { count: p.teams })}</p>
+        <ol class="words" data-testid="team-account-words">
+          {#each p.words as w, i (i)}<li class="mono">{w}</li>{/each}
+        </ol>
+        <div class="acts">
+          <button class="btn" disabled={busy} onclick={() => void refuse()}>{t('servers.teamAccount.differ')}</button>
+          <button class="btn primary" disabled={busy} onclick={() => void admit()} data-testid="team-account-admit">
+            {t('servers.teamAccount.same')}
+          </button>
+        </div>
+      {:else if p.state === 'admitted'}
+        <p data-testid="team-account-admitted">{t('servers.teamAccount.admitted', { count: p.teams })}</p>
+      {:else if p.state === 'refused'}
+        <p>{t('servers.teamAccount.refused')}</p>
+      {:else}
+        <p>{t('servers.teamAccount.wrongCode')}</p>
+      {/if}
+      <div class="acts">
+        <button class="btn ghost" onclick={() => void cancel()}>
+          {p.state === 'waiting' || p.state === 'sent' || p.state === 'words' ? t('common.cancel') : t('common.close')}
+        </button>
+      </div>
+    </div>
   {/if}
 
-  <form class="join" onsubmit={join} data-testid="team-account-join">
-    <b>{t('servers.teamAccount.joinTitle')}</b>
-    <p class="muted">{t('servers.teamAccount.joinText')}</p>
-    <div class="fields">
-      <input
-        class="input"
-        bind:value={address}
-        placeholder={t('servers.teamAccount.addressHint')}
-        aria-label={t('servers.teamAccount.address')}
-      />
-      <input class="input mono" bind:value={code} placeholder={t('servers.teamAccount.codeHint')} aria-label={t('servers.teamAccount.code')} />
-      <button class="btn primary" type="submit" disabled={busy || !address.trim() || !code.trim()}>
-        {t('servers.teamAccount.join')}
-      </button>
-    </div>
-    {#if joined}
-      <div class="panel" data-testid="team-account-joined">
-        <p>{t('servers.teamAccount.joinedText', { count: joined.teams.length, pins: joined.pins })}</p>
-        <ol class="words">
-          {#each joined.words as w, i (i)}<li class="mono">{w}</li>{/each}
-        </ol>
+  {#if devices}
+    {@const d = devices}
+    <div class="panel" data-testid="team-account-device-list">
+      <b>{t('servers.teamAccount.devices')} · <span class="mono">{d.server}</span></b>
+      <ul class="devs">
+        {#each d.devices as id (id)}
+          <li data-testid="team-account-device">
+            <span class="mono">{short(id)}</span>
+            {#if id === d.me}
+              <span class="muted">{t('servers.teamAccount.thisDevice')}</span>
+            {:else if removing === id}
+              <span class="muted">{t('servers.teamAccount.removeText')}</span>
+              <button class="btn" onclick={() => (removing = null)}>{t('common.cancel')}</button>
+              <button class="btn primary danger-bg" disabled={busy} onclick={() => void remove(id)}>
+                {t('servers.teamAccount.remove')}
+              </button>
+            {:else}
+              <button class="btn ghost danger" onclick={() => (removing = id)} data-testid="team-account-remove">
+                {t('servers.teamAccount.remove')}
+              </button>
+            {/if}
+          </li>
+        {/each}
+      </ul>
+      <div class="acts">
+        <button class="btn ghost" onclick={() => (devices = null)}>{t('common.close')}</button>
       </div>
-    {/if}
-  </form>
-</Group>
+    </div>
+  {/if}
+
+  <details class="join" data-testid="team-account-join-open">
+    <summary>{t('servers.teamAccount.joinTitle')}</summary>
+    <form onsubmit={join} data-testid="team-account-join">
+      <p class="muted">{t('servers.teamAccount.joinText')}</p>
+      <div class="fields">
+        <input
+          class="input"
+          bind:value={address}
+          placeholder={t('servers.teamAccount.addressHint')}
+          aria-label={t('servers.teamAccount.address')}
+        />
+        <input class="input mono" bind:value={code} placeholder={t('servers.teamAccount.codeHint')} aria-label={t('servers.teamAccount.code')} />
+        <button class="btn primary" type="submit" disabled={busy || !address.trim() || !code.trim()}>
+          {t('servers.teamAccount.join')}
+        </button>
+      </div>
+      {#if joined}
+        <div class="panel" data-testid="team-account-joined">
+          <p>{t('servers.teamAccount.joinedText', { count: joined.teams.length, pins: joined.pins })}</p>
+          <ol class="words">
+            {#each joined.words as w, i (i)}<li class="mono">{w}</li>{/each}
+          </ol>
+        </div>
+      {/if}
+    </form>
+  </details>
+</div>
 
 <style>
-  .list {
+  .account {
     display: grid;
-    margin: 12px 0 0;
-    padding: 0;
-    list-style: none;
+    gap: 10px;
+    margin-top: 12px;
   }
-  .row {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: 6px 12px;
-    align-items: center;
-    padding: 12px 0;
-    border-top: 1px solid var(--line);
-  }
-  .main {
-    display: grid;
-    gap: 3px;
-    min-width: 0;
-  }
-  .l2,
   .muted {
     color: var(--muted);
     font-size: 12px;
@@ -290,11 +253,7 @@
     gap: 8px;
     align-items: center;
   }
-  .row > .acts {
-    justify-content: flex-end;
-  }
   .panel {
-    grid-column: 1 / -1;
     display: grid;
     gap: 8px;
     padding: 12px 14px;
@@ -338,12 +297,15 @@
   .danger-bg {
     background: var(--del);
   }
-  .join {
+  .join summary {
+    cursor: pointer;
+    color: var(--soft);
+    font-size: 12.5px;
+  }
+  .join form {
     display: grid;
     gap: 6px;
-    margin-top: 14px;
-    padding-top: 12px;
-    border-top: 1px solid var(--line);
+    margin-top: 8px;
   }
   .join p {
     margin: 0;

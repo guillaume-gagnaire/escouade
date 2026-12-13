@@ -151,9 +151,9 @@ test('« Ajouter un serveur »: one field, the kind recognized alone, a form of 
     await expect(tried).toContainText('Ni un serveur d’équipe d’avant, ni un escouade-server');
     await shot(page, 'erreur');
 
-    // Back to the list by its crumb.
+    // Back to the tab by its crumb: nothing was kept, so its empty state (ESC-866).
     await page.getByTestId('add-server-back').click();
-    await expect(page.getByTestId('servers-group')).toBeVisible();
+    await expect(page.getByTestId('servers-empty')).toBeVisible();
   } finally {
     team.close();
     before.close();

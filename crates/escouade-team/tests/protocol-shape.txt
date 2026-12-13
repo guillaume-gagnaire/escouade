@@ -3,7 +3,10 @@
 # code de refus et en-tête, avec l'empreinte de ce qu'il porte. Jamais écrite à la main :
 # ESCOUADE_TEAM_PROTOCOL_SHAPE=bump (le numéro monté) ou ESCOUADE_TEAM_PROTOCOL_SHAPE="additive:<la note>".
 protocol 2
+additive ESC-861 : la prise sans console et les routes du serveur
+additive ESC-864 : le code d'équipe (PUT et DELETE /v2/teams/{team}/code, GET /v2/codes/{lookup})
 additive ESC-867 : les appareils du compte (/v2/accounts/devices…)
+code address -
 code bad_body -
 code bad_cbor -
 code bad_device -
@@ -11,12 +14,16 @@ code bad_hash -
 code bad_id -
 code bad_key -
 code bad_length -
+code bad_lookup -
 code bad_name -
+code bad_role -
 code bad_size -
 code bad_token -
 code busy -
+code challenge -
 code claim_lost -
 code client_too_old -
+code confirm -
 code drop_refused -
 code duplicate_device -
 code empty -
@@ -24,6 +31,7 @@ code epoch_on_message -
 code epoch_reserved -
 code epoch_taken -
 code exists -
+code expired -
 code fence_on_team -
 code forbidden -
 code internal -
@@ -32,10 +40,14 @@ code last_admin -
 code lease_lost -
 code no_access -
 code no_epoch -
+code no_own_certificate -
+code no_owner_key -
 code not_admin -
 code not_cbor -
 code not_found -
 code not_in_project -
+code not_operator -
+code not_owner -
 code pair_gone -
 code pair_tried -
 code protocol_too_new -
@@ -44,10 +56,12 @@ code rate_limited -
 code self -
 code server_too_old -
 code service_stays -
+code signature -
 code slow_body -
 code snapshot_refused -
 code stale_token -
 code stale_version -
+code suspended -
 code taken -
 code token_used -
 code too_large -
@@ -57,18 +71,24 @@ code unauthorized -
 code unknown_device -
 code unknown_route -
 code void_refused -
+code way -
 header escouade-protocol -
 header escouade-protocol-min -
 live Frame d2225aff741d97ee
 route DELETE /v2/accounts/devices/pair/{slot} 58f0611e59561311
+route DELETE /v2/teams/{team}/code 4a0f7254eaaf1d4f
 route DELETE /v2/teams/{team}/files/{file} 9028f6e1354fcf22
 route DELETE /v2/teams/{team}/pair/{slot} bbe02e23c04d19f8
 route DELETE /v2/teams/{team}/projects/{project}/files/{file} b4488e194904a33a
 route DELETE /v2/teams/{team}/projects/{project}/snapshot 18efc0b64d997422
 route GET /v2/accounts/devices/pair/{slot}/try 5ac0bd1f306340dc
+route GET /v2/codes/{lookup} cb9dbe51f8a4c20b
 route GET /v2/live 1aee8471b0c9ee5b
 route GET /v2/me 5cdab2681f0d6162
 route GET /v2/pair/{slot} e261e185c51e6976
+route GET /v2/server/policy 1afdf85f4ce289a2
+route GET /v2/server/roles 13da7d7334acf411
+route GET /v2/server/teams d927c7e310b76574
 route GET /v2/teams/{team}/devices 35a2a7b89dab2e72
 route GET /v2/teams/{team}/devices/enrollments/alerts cd98130513bb3382
 route GET /v2/teams/{team}/dropped c1c13c0ac18173c2
@@ -89,9 +109,17 @@ route POST /v2/accounts/devices/pair/{slot}/answer a780f90122effb25
 route POST /v2/accounts/devices/{device}/revoke 16ad1520f5fb89fe
 route POST /v2/auth/challenge 833846b37b88b8bc
 route POST /v2/auth/session 6560bba987e0966d
+route POST /v2/claim 839f4925e42bff69
+route POST /v2/claim/challenge 30cca1587699a1cb
 route POST /v2/enroll d4b505be77c7cadf
 route POST /v2/pair/{slot}/take f17d6278a15b3f3d
 route POST /v2/pair/{slot}/try 5820027be589883f
+route POST /v2/server/certificate/rotate f9518676c38075a8
+route POST /v2/server/creators c5fe909904aebd0a
+route POST /v2/server/operators c5fe909904aebd0a
+route POST /v2/server/teams/{team}/erase c7f9d01517dd652f
+route POST /v2/server/teams/{team}/resume e13c7d814cd60d56
+route POST /v2/server/teams/{team}/suspend e13c7d814cd60d56
 route POST /v2/teams/{team}/devices/enrollments 85850f1c219f8c0d
 route POST /v2/teams/{team}/devices/{device}/revoke 2cd862a3af5db30a
 route POST /v2/teams/{team}/devices/{device}/role 485191d001619c0f
@@ -109,6 +137,9 @@ route POST /v2/teams/{team}/projects/{project}/keys 8b17fe732eeff61a
 route POST /v2/teams/{team}/projects/{project}/snapshot/unreadable b9e8d46cab07ebd8
 route POST /v2/teams/{team}/projects/{project}/stream afdb565d85c9f7f1
 route POST /v2/teams/{team}/stream 0fff2b0c5a28529d
+route PUT /v2/server/policy 73475a2da79a9978
+route PUT /v2/server/teams/{team}/quota 44cf6997d362fdfb
+route PUT /v2/teams/{team}/code 3939c667672c409c
 route PUT /v2/teams/{team}/files/{file} d07aa5f2b489471e
 route PUT /v2/teams/{team}/projects/{project}/access dfecfdfcf5545c59
 route PUT /v2/teams/{team}/projects/{project}/files/{file} ab908b9a5db78a67
@@ -124,9 +155,14 @@ type ChallengeRequest 2f67b4dcb5b20adc
 type ChallengeResponse 90299a84abc78ef9
 type Claim 9d771851810eb9dd
 type ClaimAnswer 3e34ec824cbe7c97
+type ClaimChallenge 815d02f2d79b1519
 type ClaimRequest e44e40373ff8c54a
 type ClaimToken fde2e2460bb0bdba
+type Claimed df6dd0676d346797
 type Claims 6c5131c7bab6bc00
+type CodeCard 49dab17fb202f2d3
+type CodeKept abadf64601c4fcc7
+type CodePut 08c5a7c311e378a1
 type DeviceInfo a5d879dc4521f3f9
 type Devices a32062f725a74334
 type DroppedEntries a15db68c702b565a
@@ -158,6 +194,7 @@ type RefusedBody f6ee621c121f05b5
 type Registered fb3ea18e0e492d4c
 type Role 987ff65dcadb94e8
 type RoleRequest e62f10079ad663e2
+type ServerClaimRequest 91364bc0b6011737
 type SessionRequest 365192b7746f94c6
 type SnapshotFlag 4588e1af6e9c12ee
 type SnapshotInfo b5b5c81842c14d92

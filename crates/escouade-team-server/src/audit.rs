@@ -23,10 +23,10 @@ use std::time::{Duration, Instant};
 
 use ed25519_dalek::SigningKey;
 use escouade_audit::event::{
-    self as ev, AccessChanged, Claim as ClaimDetail, ClaimFenced, ClientTooOld, DeviceEnrolled,
-    DeviceKind, DeviceRevoked, DeviceTarget, EnrollToken, Handoff, InvitationTarget, ProjectTarget,
-    RateLimited, RateScope, Recipient, RoleChanged, RoleTarget, ServerTooOld, SessionRefusal,
-    SessionRefused, StreamTarget, TicketTarget, TooLarge,
+    self as ev, AccessChanged, Claim as ClaimDetail, ClaimFenced, ClientTooOld, CodeSet,
+    DeviceEnrolled, DeviceKind, DeviceRevoked, DeviceTarget, EnrollToken, Handoff,
+    InvitationTarget, ProjectTarget, RateLimited, RateScope, Recipient, RoleChanged, RoleTarget,
+    ServerTooOld, SessionRefusal, SessionRefused, StreamTarget, TicketTarget, TooLarge,
 };
 use escouade_audit::words::{Ip, Version};
 use escouade_audit::{
@@ -501,6 +501,58 @@ impl Audit {
 
     // === The events of the routes (§3.1) ===
 
+    /// The server taken by its owner (MT-2): the owner's new device, the way; never the code nor the key. The server's
+    /// event (`server`), not a team's.
+    pub fn server_claimed(
+        &self,
+        device: &Id,
+        way: escouade_audit::event::ClaimWay,
+        ip: Option<IpAddr>,
+    ) {
+        self.now(
+            None,
+            Fact::ServerClaimed {
+                actor: self.actor(Some(device), ip),
+                target: Nothing {},
+                detail: escouade_audit::event::ServerClaimed { way },
+            },
+        );
+    }
+
+    /// The owner or an operator changed the policy, a role, or a team (MT-2): by ids alone.
+    pub fn server_changed(
+        &self,
+        device: &Id,
+        ip: Option<IpAddr>,
+        change: escouade_audit::event::ServerChange,
+        team: Option<&Id>,
+        account: Option<&Id>,
+    ) {
+        self.now(
+            None,
+            Fact::ServerPolicy {
+                actor: self.actor(Some(device), ip),
+                target: escouade_audit::event::ServerTarget {
+                    team: team.map(|t| id(t)),
+                    account: account.map(|a| id(a)),
+                },
+                detail: escouade_audit::event::ServerPolicy { change },
+            },
+        );
+    }
+
+    /// The server's own certificate rotated by the owner or an operator (MT-2).
+    pub fn certificate_rotated(&self, device: &Id, ip: Option<IpAddr>) {
+        self.now(
+            None,
+            Fact::ServerCertificateRotated {
+                actor: self.actor(Some(device), ip),
+                target: Nothing {},
+                detail: Nothing {},
+            },
+        );
+    }
+
     /// `/v2/enroll`: a device enrolled in a team, by the sort of its token; the recovery token said too (`recovery.used`).
     pub fn enrolled(&self, device: &Device, token: TokenKind, ip: Option<IpAddr>) {
         let actor = self.actor(Some(&device.id), ip);
@@ -602,6 +654,34 @@ impl Audit {
                     name: None,
                 },
                 detail: DeviceRevoked { reason: None },
+            },
+        );
+    }
+
+    /// A team code set or replaced (MT-5): the arrival role and the expiry, never the code nor its lookup.
+    pub fn code_set(&self, by: By, replaced: bool, arrival: Role, expires: Option<i64>) {
+        self.now(
+            Some(&by.team),
+            Fact::CodeSet {
+                actor: self.actor(Some(&by.device), by.ip),
+                target: Nothing {},
+                detail: CodeSet {
+                    replaced,
+                    role: role(arrival),
+                    expires: expires.map(|s| Time::from_millis(s.saturating_mul(1000))),
+                },
+            },
+        );
+    }
+
+    /// The team code taken away (« Désactiver », MT-5).
+    pub fn code_removed(&self, by: By) {
+        self.now(
+            Some(&by.team),
+            Fact::CodeRemoved {
+                actor: self.actor(Some(&by.device), by.ip),
+                target: Nothing {},
+                detail: Nothing {},
             },
         );
     }

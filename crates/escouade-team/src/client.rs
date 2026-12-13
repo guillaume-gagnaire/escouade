@@ -893,6 +893,24 @@ impl ServerSession {
         ok_cbor(reply).map(Some)
     }
 
+    /// `GET /v2/codes/{lookup}` (MT-5): the card of the team code whose lookup this is, with its team; None for a
+    /// lookup that finds nothing (wrong, replaced, taken away or expired: the server does not tell them apart).
+    pub async fn code_card(&self, lookup: &[u8; 16]) -> Result<Option<CodeCard>, ClientError> {
+        let reply = self
+            .authed(Call {
+                method: Method::Get,
+                path: format!("/v2/codes/{}", hex::encode(lookup)),
+                content_type: None,
+                body: Vec::new(),
+                token: None,
+            })
+            .await?;
+        if reply.status == 404 {
+            return Ok(None);
+        }
+        ok_cbor(reply).map(Some)
+    }
+
     /// The sealed answer, and the grant: the SHA-256 of the token it holds, and the teams the new device enters.
     pub async fn account_pair_answer(
         &self,
@@ -1259,6 +1277,33 @@ impl ServerClient {
             .await?;
         match reply.status {
             204 => Ok(()),
+            _ => Err(refusal(&reply)),
+        }
+    }
+
+    /// Sets or replaces the team code (an administrator's, MT-5): its lookup and its sealed card, never the code.
+    /// Whether it replaced one.
+    pub async fn put_code(&self, code: &CodePut) -> Result<bool, ClientError> {
+        let reply = self
+            .authed(cbor_call(Method::Put, "/code".into(), code))
+            .await?;
+        Ok(ok_cbor::<CodeKept>(reply)?.replaced)
+    }
+
+    /// Takes the team code away (« Désactiver »): true when there was one.
+    pub async fn remove_code(&self) -> Result<bool, ClientError> {
+        let reply = self
+            .authed(Call {
+                method: Method::Delete,
+                path: "/code".into(),
+                content_type: None,
+                body: Vec::new(),
+                token: None,
+            })
+            .await?;
+        match reply.status {
+            204 => Ok(true),
+            404 => Ok(false),
             _ => Err(refusal(&reply)),
         }
     }

@@ -811,6 +811,7 @@ Refusées à distance avec l'erreur `desk-only` : le client les fait chez lui.
 - `server_update_ask` : « Mettre à jour le serveur » (ESC-702) : ce poste, refusé pour sa version, demande au serveur de se mettre à la sienne, par son jeton
 - `servers_claim` : « Prendre le serveur » (ESC-874) : ce poste prend un serveur d’exécution neuf par sa clé inscrite ou le code de son journal, son certificat prouvé d’abord : toujours depuis le poste, quel que soit le cœur de la fenêtre
 - `servers_claim_lines` : « Prendre le serveur » (ESC-874) : les deux lignes qui inscrivent ce poste dans la configuration d’un serveur neuf (`ESCOUADE_OWNER`, `ESCOUADE_CLAIM_KEY`) : toujours celles du poste
+- `servers_claim_team` : « Prendre le serveur » d’un serveur d’équipe neuf (ESC-861) : ce poste en devient le propriétaire par la même clé inscrite que pour l’exécution, ou par le code de son journal ; le MAC de `ESCOUADE_CLAIM_KEY` vérifié avant d’épingler, la clé de l’appareil gardée dans le trousseau des équipes, aucun secret dans la réponse : toujours depuis le poste
 - `servers_pair` : « Ajouter un serveur » par https (ESC-875) : un autre poste se fait admettre par le code du propriétaire, sa clé inscrite sur le serveur, le certificat prouvé d’abord : toujours depuis le poste
 - `servers_recognize` : « Ajouter un serveur » (ESC-873) : ce poste reconnaît la sorte d’une adresse, sans rien de secret : toujours depuis le poste, quel que soit le cœur de la fenêtre
 - `servers_view` : les serveurs que connaît ce poste, leur porte et leur clé (ESC-537, EX-6) : toujours ceux du poste, quel que soit le cœur de la fenêtre
@@ -827,6 +828,8 @@ Refusées à distance avec l'erreur `desk-only` : le client les fait chez lui.
 - `team_account_pair_admit` : l’admission d’un appareil du compte dans toutes ses équipes (MT-8) : ses six mots se comparent avec son écran, jamais à distance
 - `team_account_remove_device` : retirer un appareil du compte de toutes ses équipes (MT-8), un geste comme l’admission, jamais à distance
 - `team_admit` : l’admission d’un appareil dans une équipe (SR2-08) : ses six mots se comparent avec l’écran de l’invité, jamais à distance
+- `team_code` : le code d’équipe tel que cet appareil l’a lu (MT-5), qu’un administrateur seul copie, jamais à distance
+- `team_code_change` : « Nouveau code », « Désactiver », son expiration et son rôle d’arrivée, « Vérifier chaque arrivée » (MT-5), des gestes d’administrateur, jamais à distance
 - `team_machine_remove` : retirer une machine de l’équipe (OE-1), un geste d’administrateur comme l’admission, jamais à distance
 - `team_set_role` : changer le rôle d’un membre de l’équipe (TU-2), un geste d’administrateur comme l’admission, jamais à distance
 - `update_check` : l’updater du client : le client et le serveur ont chacun le leur

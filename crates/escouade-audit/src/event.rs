@@ -98,6 +98,25 @@ closed_enum!(
     SessionRefusal { BadSignature, Revoked, Unknown }
 );
 closed_enum!(
+    /// How a new team server was taken (MT-2): by the owner's key inscribed (`ESCOUADE_OWNER`), or the code of its log.
+    ClaimWay { OwnerKey, ClaimCode }
+);
+closed_enum!(
+    /// What the owner or an operator of a team server changed (MT-2): its policy and quotas, its operators and the
+    /// accounts allowed to make teams, a team suspended, resumed, bounded, or erased.
+    ServerChange {
+        Policy,
+        OperatorAdded,
+        OperatorRemoved,
+        CreatorAdded,
+        CreatorRemoved,
+        TeamSuspended,
+        TeamResumed,
+        TeamQuota,
+        TeamDeleted
+    }
+);
+closed_enum!(
     /// What went past its rate.
     RateScope { Address, Device }
 );
@@ -168,6 +187,16 @@ pub struct MemberTarget {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<Name>,
     pub role: Role,
+}
+
+/// What a change of a team server's owner or operator aims at (MT-2): a team, an account, by their opaque ids alone.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ServerTarget {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub team: Option<Id>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub account: Option<Id>,
 }
 
 /// A device.
@@ -403,6 +432,15 @@ detail!(
     EscrowDetail { key: Digest }
 );
 detail!(
+    /// A team code set (MT-5): whether it replaced one, the arrival role, its expiry. Never the code, nor its lookup.
+    CodeSet {
+        replaced: bool,
+        role: Role,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        expires: Option<Time>,
+    }
+);
+detail!(
     /// The heads a device saw for one epoch (a fork), or the head it went back to.
     ForkDetail {
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -419,6 +457,14 @@ detail!(RateLimited {
     count: u64
 });
 detail!(ClientTooOld { version: Version });
+detail!(
+    /// How a new team server was taken (MT-2).
+    ServerClaimed { way: ClaimWay }
+);
+detail!(
+    /// What the owner or an operator changed (MT-2).
+    ServerPolicy { change: ServerChange }
+);
 detail!(
     /// The oldest protocol of a team server the client speaks, newer than the server's (ESC-856).
     ServerTooOld { version: Version }
@@ -665,6 +711,9 @@ events! {
     RecoveryUsed = "recovery.used", 5, Nothing, Nothing;
     EscrowSet = "escrow.set", 4, Nothing, EscrowDetail;
     EscrowRemoved = "escrow.removed", 4, Nothing, EscrowDetail;
+    /// A team code set or replaced (MT-5, `docs/TEAM-MULTI.md` §9): never the code, nor its lookup.
+    CodeSet = "code.set", 3, Nothing, CodeSet;
+    CodeRemoved = "code.removed", 3, Nothing, Nothing;
     TeamFork = "team.fork", 5, Nothing, ForkDetail;
     TeamRollback = "team.rollback", 5, Nothing, ForkDetail;
     // 1.2 The accesses to the server.
@@ -677,6 +726,12 @@ events! {
     /// A body the server refused for its size (AU-2, §3.1: « les tailles refusées »).
     RequestTooLarge = "request.too_large", 2, Nothing, TooLarge;
     ProjectAccessChanged = "project.access.changed", 3, ProjectTarget, AccessChanged;
+    /// A new team server taken by its owner (MT-2): the owner's device, the way.
+    ServerClaimed = "server.claimed", 4, Nothing, ServerClaimed;
+    /// The owner or an operator changed the server's policy, its quotas, its operators, or a team (MT-2).
+    ServerPolicy = "server.policy", 4, ServerTarget, ServerPolicy;
+    /// The server's own certificate rotated by its owner or an operator (MT-2), signed by the old key.
+    ServerCertificateRotated = "server.certificate.rotated", 4, Nothing, Nothing;
     /// S1's word of an entry written to a stream (§3.1): the anchor holds its number, its epoch and the fingerprint of
     /// its encrypted bytes, which S2's event of the same entry repeats (§5.3).
     StreamWritten = "stream.written", 1, StreamTarget, Nothing;

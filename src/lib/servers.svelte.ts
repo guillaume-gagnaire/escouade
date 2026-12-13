@@ -6,9 +6,9 @@
  */
 
 import { connection, type ServerInfo, type ServerProblem } from './connection.svelte';
-import { locale, t } from './i18n';
+import { locale, setLang, t } from './i18n';
 import { app } from './state.svelte';
-import type { Locks } from './types';
+import type { LangInfo, Locks } from './types';
 import { local, remoteTransport } from './transport';
 
 export interface ServersView {
@@ -18,6 +18,8 @@ export interface ServersView {
   thisDevice: string;
   /** This computer's policies (ESC-539), whichever core the window speaks to. */
   locks?: Locks;
+  /** The languages of this computer's settings (ESC-893): the window's while the space it is on gives no state. */
+  lang?: LangInfo;
 }
 
 /** The answer of a step of the dialog (`servers::Outcome`). */
@@ -29,6 +31,9 @@ export const servers = $state<{ view: ServersView | null }>({ view: null });
 export async function loadServers(): Promise<ServersView | null> {
   try {
     servers.view = await local<ServersView>('servers_view');
+    // A space that does not answer (a server to add again, out of reach, being joined) gives no state, nor its
+    // language (ESC-893): the window speaks the one chosen on this computer until a state comes, whose language wins.
+    if (servers.view.lang && !app.ready) setLang(servers.view.lang.ui);
   } catch {
     servers.view = null;
   }
@@ -43,6 +48,7 @@ export const knowsServers = (): boolean => (servers.view?.servers.length ?? 0) >
  * `address` written in it already (a server to pair again).
  */
 export function openConnect(address = ''): void {
+  joining.open = false;
   adding.address = address;
   adding.open = true;
   app.modal = { kind: 'settings', page: 'servers' };
@@ -50,6 +56,25 @@ export function openConnect(address = ''): void {
 
 /** « Ajouter un serveur » open in Réglages › Serveurs, and the address it opens on. */
 export const adding = $state<{ open: boolean; address: string }>({ open: false, address: '' });
+
+/**
+ * « Rejoindre avec un code » open in Réglages › Serveurs (MT-7, docs/TEAM-MULTI.md § 6.4): under a team server
+ * (`server`, its host), or from « Rejoindre une équipe… » with none (a link says its server).
+ */
+export const joining = $state<{ open: boolean; server: string }>({ open: false, server: '' });
+
+/**
+ * Réglages › Serveurs (MT-7, § 12.2): where the entries of the teams go — the list (« Toutes les équipes »,
+ * « À découvrir »), « Ajouter un serveur », or « Rejoindre avec un code » (under `server` when given).
+ */
+export function openServers(gesture: 'list' | 'add' | 'join' = 'list', server = ''): void {
+  if (gesture === 'add') return openConnect();
+  adding.open = false;
+  adding.address = '';
+  joining.open = gesture === 'join';
+  joining.server = gesture === 'join' ? server : '';
+  app.modal = { kind: 'settings', page: 'servers' };
+}
 
 export type ServerKind = 'team' | 'run';
 
@@ -107,6 +132,18 @@ export function claimLines(): Promise<ClaimLines> {
  * its own certificate), or by the line of its log (`code`). The new server's id, or the problem. */
 export function claimServer(ask: { url: string; name: string; device: string; code?: string; pasted?: string }): Promise<Outcome<string>> {
   return local<Outcome<string>>('servers_claim', { ask });
+}
+
+/** A team server claimed by this computer (MT-2): its host, and the fingerprint pinned. */
+export interface TeamClaimed {
+  server: string;
+  fingerprint?: string | null;
+}
+
+/** « Prendre le serveur » of a new team server (MT-2): the same ways as an execution server's, this computer then its
+ * owner (no team yet). Its host and pin, or the problem. */
+export function claimTeamServer(ask: { url: string; code?: string; pasted?: string }): Promise<Outcome<TeamClaimed>> {
+  return local<Outcome<TeamClaimed>>('servers_claim_team', { ask });
 }
 
 /** « Appairer ce poste » (EX-3): a server already taken, by the code its owner made (`ABCD-EFGH · AB3D-…`, the short

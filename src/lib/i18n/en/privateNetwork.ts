@@ -2,7 +2,7 @@ import { defineZone } from '../types';
 
 // Space settings › Private network and Project settings › Private network (RP-5, ESC-601): see the French catalog.
 export default defineZone('privateNetwork', {
-  unavailable: 'The private network is set on a server. Connect to one in Settings › Servers.',
+  unavailable: 'The private network is set on an execution server. Add an execution server in Settings › Servers.',
   loading: 'Reading the private network…',
   intro:
     'The agents of {name} reach hosts on a company network through a connector installed there. The IT department picks the allowed hosts (the ceiling).',

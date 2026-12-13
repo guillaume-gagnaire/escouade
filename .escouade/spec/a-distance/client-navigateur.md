@@ -75,7 +75,7 @@ Décrit dans *Le store dans l'app*, « Dans le navigateur » (décision 407) : l
 
 ## La documentation (BC-8, ESC-719)
 
-La page « Le client navigateur » du site (fr, en), liée depuis « Mode serveur », « Se connecter à un serveur » et « Installer un plugin » : l'allumer, le tunnel vers la socket ou le port, l'appairage et ce que garde le navigateur, « Oublier ce serveur » et la révocation, le proxy HTTPS (un exemple de Caddy et les risques), le tableau « Dans l'app, dans le navigateur », ce qui manque, le dépannage. Une page à part plutôt qu'une section de « Mode serveur » : celle-ci décrit l'installation et l'accès d'un serveur, déjà longue ; le client navigateur est un usage à lui, avec ses gestes (appairer un navigateur, l'oublier) et son tableau.
+La page « Le client navigateur » du site (fr, en), liée depuis « Mode serveur », « Ajouter un serveur » et « Installer un plugin » : l'allumer, le tunnel vers la socket ou le port, l'appairage et ce que garde le navigateur, « Oublier ce serveur » et la révocation, le proxy HTTPS (un exemple de Caddy et les risques), le tableau « Dans l'app, dans le navigateur », ce qui manque, le dépannage. Une page à part plutôt qu'une section de « Mode serveur » : celle-ci décrit l'installation et l'accès d'un serveur, déjà longue ; le client navigateur est un usage à lui, avec ses gestes (appairer un navigateur, l'oublier) et son tableau.
 
 ## La revue de sécurité (BC-9, ESC-720)
 

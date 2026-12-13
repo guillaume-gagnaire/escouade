@@ -214,8 +214,9 @@ export interface EscrowPair {
 
 export const teamsApi = {
   list: () => invoke<TeamView[]>('team_list'),
-  create: (server: string, token: string, name: string, escrowPublic: string | null, escrowHolder: string | null) =>
-    invoke<Created>('team_create', { server, token, name, escrowPublic, escrowHolder }),
+  /** « Créer une équipe » under its server (MT-7): no token, the server decides whether this account may (M1). */
+  create: (server: string, name: string, escrowPublic: string | null, escrowHolder: string | null) =>
+    invoke<Created>('team_create', { server, name, escrowPublic, escrowHolder }),
   escrowNew: (holder: string) => invoke<EscrowPair>('team_escrow_new', { holder }),
   confirmWords: (team: string, typed: [number, string][]) => invoke<boolean>('team_confirm_words', { team, typed }),
   newRecovery: (team: string) => invoke<string[]>('team_new_recovery', { team }),
@@ -359,3 +360,13 @@ class Teams {
 }
 
 export const teams = new Teams();
+
+/** A gesture of the account asked from a team server's menu (MT-8), for Réglages › Serveurs to show: « Ajouter un
+ *  appareil à mon compte » (`add`) or « Appareils du compte » (`devices`) on `host`. `n` counts the asks. */
+export const accountAsk = $state<{ host: string | null; what: 'add' | 'devices' | null; n: number }>({ host: null, what: null, n: 0 });
+
+export function askAccount(host: string, what: 'add' | 'devices') {
+  accountAsk.host = host;
+  accountAsk.what = what;
+  accountAsk.n += 1;
+}

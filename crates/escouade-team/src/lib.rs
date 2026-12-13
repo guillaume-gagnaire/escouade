@@ -19,6 +19,7 @@ pub mod account;
 pub mod audit;
 pub mod breaker;
 pub mod catalog;
+pub mod claim;
 pub mod client;
 pub mod costs;
 pub mod escrow;
@@ -39,6 +40,7 @@ pub mod settings;
 pub mod signing;
 pub mod storage;
 pub mod team;
+pub mod teamcode;
 pub mod thread;
 pub mod wire;
 

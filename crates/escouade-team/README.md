@@ -143,6 +143,10 @@ La plus haute époque vue et sa tête vont dans leur propre entrée du trousseau
 
 Les mots sont vérifiés avant d'utiliser le jeton : une faute ne le gâche pas. Les anciens mots n'ouvrent plus rien ensuite.
 
+### Le code d'équipe (MT-5, `teamcode.rs`)
+
+Le code de seize caractères est tiré par l'appareil d'un administrateur et gardé dans le flux `escouade/arrival`, que seul un administrateur écrit : la clé des demandes (comme la clé des coûts : la clé de chaque appareil administrateur, la paire de chaque époque et ses enveloppes, tournée quand un appareil cesse d'être celui d'un administrateur), le carnet du code (le code, sa génération, les codes retirés depuis moins de sept jours) scellé à cette clé, et « Vérifier chaque arrivée », signé et scellé sous la clé de l'équipe, coupé tant qu'un administrateur ne l'allume pas. À chaque lecture (`teamcode::read`), l'appareil d'un administrateur refait la carte quand ce qu'elle dit change et la pose sous l'empreinte de recherche (`PUT /v2/teams/{t}/code`), ou la retire après « Désactiver ». `teamcode::open_card` est le côté du nouveau venu : l'empreinte et la clé de la carte tirées du code, la carte ouverte sous le code et l'équipe qu'elle dit, sinon rien. `tests/teamcode.rs` lit chaque requête de chaque appareil (seule l'empreinte passe), la carte changée, servie pour une autre équipe ou sous un autre code, les générations, l'expiration, la clé des seuls administrateurs et le réglage que le serveur ne peut pas couper.
+
 ### L'alerte de fourche
 
 `Error::alarm()` dit ce qu'une erreur montre du serveur : une fourche, un retour en arrière, une entrée réécrite. Le cœur arrête alors l'équipe sur cet appareil : il ne lit plus son flux et n'y envoie plus rien (ni invitation, ni entrée d'un invité, ni nouvel appareil, ni nouvelle clé de secours). L'app dit « Le serveur montre deux versions de l'équipe : contacte un administrateur », avec les six mots de la tête à comparer, « Réessayer » (une lecture qui passe lève l'alerte) et « Retirer l'équipe de cet appareil ».

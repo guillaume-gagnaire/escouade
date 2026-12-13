@@ -4,6 +4,7 @@
   import Rich from '../lib/i18n/Rich.svelte';
   import { api } from '../lib/ipc';
   import { OS } from '../lib/platform';
+  import { openConnect } from '../lib/servers.svelte';
   import { app } from '../lib/state.svelte';
   import { tip } from '../lib/tip';
   import type { EngineId, MachineAccount } from '../lib/types';
@@ -134,8 +135,10 @@
         <button class="btn primary" onclick={() => (app.modal = { kind: 'newProject' })}>
           <Icon name="plus" size={14} />{t('shell.welcome.addProject')}
         </button>
-        <!-- The teams of this device, to join or create one (TU-5): « Avancé » no longer has them. -->
-        <button class="btn" onclick={() => (app.modal = { kind: 'team' })}><Icon name="team" size={14} />{t('shell.welcome.team')}</button>
+        <!-- A team server (to join or create a team) or an execution server: « Ajouter un serveur » (MT-7, § 12.2). -->
+        <button class="btn" onclick={() => openConnect()} data-testid="welcome-add-server">
+          <Icon name="server" size={14} />{t('servers.connect')}
+        </button>
       {/if}
     </div>
   </div>

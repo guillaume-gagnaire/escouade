@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { knowsServers, openConnect } from '../lib/servers.svelte';
+  import { knowsServers, openConnect, openServers } from '../lib/servers.svelte';
   import { untrack } from 'svelte';
   import { fDate } from '../lib/format';
   import { t } from '../lib/i18n';
@@ -180,7 +180,8 @@
         label: t('team.entry.menu'),
         icon: 'team',
         detail: t('team.entry.menuDetail'),
-        onClick: () => (app.modal = { kind: 'team' }),
+        // Réglages › Serveurs on « Rejoindre avec un code » (MT-7, docs/TEAM-MULTI.md § 12.2).
+        onClick: () => openServers('join'),
       },
     ];
     const r = button.getBoundingClientRect();

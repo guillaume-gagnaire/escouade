@@ -9,7 +9,7 @@ import { flushSync } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { connection, type ServerInfo } from '../../lib/connection.svelte';
 import { setLang } from '../../lib/i18n';
-import { adding, nth, plateOf, servers } from '../../lib/servers.svelte';
+import { adding, loadServers, nth, plateOf, servers } from '../../lib/servers.svelte';
 import { app } from '../../lib/state.svelte';
 import { fakeBackend, resetApp } from '../../test/ipc';
 import ConnectionBand from '../ConnectionBand.svelte';
@@ -94,6 +94,38 @@ describe('a server known by SSH before EX-6', () => {
       expect(screen.getByRole('button', { name: lang === 'fr' ? 'Aller sur Ce poste' : 'Go to This computer' })).toBeVisible();
     });
   }
+
+  // ESC-893: on an English system with the interface set to French here, the space a server that does not answer, its
+  // state never comes: the window takes this computer's language from the servers' view, as soon as it opens.
+  it('speaks the language chosen on this computer while the server gives no state, then lets the server’s win', async () => {
+    setLang('en');
+    app.ready = false;
+    flushSync();
+    fakeBackend({
+      server_note: () => null,
+      server_leave: () => null,
+      servers_view: () => ({
+        servers: [{ ...OLD, problem: { kind: 'addAgain' } }],
+        active: OLD.id,
+        tokensInFile: false,
+        thisDevice: 'D',
+        lang: { ui: 'fr', system: 'en', claude: 'fr' },
+      }),
+    });
+    connection.server = OLD;
+    connection.state = 'refused';
+    connection.problem = { kind: 'addAgain' };
+    await loadServers();
+    render(ServerScreen);
+    expect(screen.getByTestId('server-add-again')).toHaveTextContent(ADD_AGAIN.fr);
+    expect(screen.getByTestId('server-add-again-open')).toHaveTextContent('Ajouter un serveur');
+    // The core the window speaks to gave its state: its language stays, the servers read again or not.
+    setLang('en');
+    app.ready = true;
+    await loadServers();
+    flushSync();
+    expect(screen.getByTestId('server-add-again')).toHaveTextContent(ADD_AGAIN.en);
+  });
 
   it('is « À rajouter » in Réglages › Serveurs, its address of before shown, « Ajouter un serveur » at a click', async () => {
     setLang('fr');

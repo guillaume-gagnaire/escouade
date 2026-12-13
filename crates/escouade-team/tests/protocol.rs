@@ -788,10 +788,14 @@ fn shape() -> BTreeSet<String> {
     let mut lines = BTreeSet::new();
 
     // The routes of /v2 (protocol 2, ESC-859), each method with its handler's signature.
-    let handlers: BTreeMap<&str, &syn::File> =
-        [("api", server("api.rs")), ("live", server("live.rs"))]
-            .into_iter()
-            .collect();
+    let handlers: BTreeMap<&str, &syn::File> = [
+        ("api", server("api.rs")),
+        ("live", server("live.rs")),
+        ("claim", server("claim.rs")),
+        ("server", server("server.rs")),
+    ]
+    .into_iter()
+    .collect();
     let routes = routes(server("lib.rs"));
     assert!(
         routes.len() > 30,

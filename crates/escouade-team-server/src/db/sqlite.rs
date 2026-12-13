@@ -160,6 +160,14 @@ CREATE TABLE IF NOT EXISTS dropped_entries (
     operator TEXT NOT NULL,
     at INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS team_codes (
+    team_id BLOB PRIMARY KEY,
+    lookup BLOB NOT NULL UNIQUE,
+    card BLOB NOT NULL,
+    role TEXT NOT NULL,
+    expires_at INTEGER,
+    set_at INTEGER NOT NULL
+);
 CREATE INDEX IF NOT EXISTS dropped_team ON dropped_entries(team_id);
 CREATE UNIQUE INDEX IF NOT EXISTS team_live_commits ON team_entries(team_id, epoch)
     WHERE kind = 1 AND voided = 0;
@@ -610,6 +618,22 @@ impl Store for Sqlite {
                 return Err(StoreError::OldBase);
             }
             c.execute_batch(SCHEMA)?;
+            c.execute_batch(
+                &SERVER_SCHEMA
+                    .replace("{BLOB}", "BLOB")
+                    .replace("{INT}", "INTEGER"),
+            )?;
+            // A team suspended by the operator, and its own quota (MT-2): added to a base of protocol 2 made before.
+            for (column, kind) in [("suspended_at", "INTEGER"), ("quota", "INTEGER")] {
+                let has = c
+                    .prepare(&format!(
+                        "SELECT 1 FROM pragma_table_info('teams') WHERE name = '{column}'"
+                    ))?
+                    .exists([])?;
+                if !has {
+                    c.execute_batch(&format!("ALTER TABLE teams ADD COLUMN {column} {kind}"))?;
+                }
+            }
             Ok(())
         })
         .await
@@ -1993,6 +2017,355 @@ impl Store for Sqlite {
         })
         .await
     }
+
+    async fn claim_server(
+        &self,
+        public_key: [u8; 32],
+        owner_key: Option<[u8; 32]>,
+        recover: bool,
+        now: i64,
+    ) -> Result<AccountDevice> {
+        self.run(move |c| {
+            let tx = c.transaction_with_behavior(TransactionBehavior::Immediate)?;
+            let owned = tx
+                .prepare("SELECT 1 FROM server_roles WHERE role = 'owner'")?
+                .exists([])?;
+            if owned && !recover {
+                return Err(StoreError::ServerTaken);
+            }
+            tx.execute("DELETE FROM server_roles WHERE role = 'owner'", [])?;
+            let device = new_account(&tx, &public_key, now)?;
+            tx.execute(
+                "INSERT INTO server_roles (account_id, role, created_at) VALUES (?1, 'owner', ?2)",
+                params![device.account.as_slice(), now],
+            )?;
+            match owner_key {
+                Some(k) => tx.execute(
+                    "INSERT INTO server_settings (name, value) VALUES ('owner_key', ?1)
+                     ON CONFLICT (name) DO UPDATE SET value = excluded.value",
+                    [hex::encode(k)],
+                )?,
+                None => tx.execute("DELETE FROM server_settings WHERE name = 'owner_key'", [])?,
+            };
+            tx.commit()?;
+            Ok(device)
+        })
+        .await
+    }
+
+    async fn server_claim(&self) -> Result<(bool, Option<[u8; 32]>)> {
+        self.run(|c| {
+            let owned = c
+                .prepare("SELECT 1 FROM server_roles WHERE role = 'owner'")?
+                .exists([])?;
+            let key: Option<String> = c
+                .query_row(
+                    "SELECT value FROM server_settings WHERE name = 'owner_key'",
+                    [],
+                    |r| r.get(0),
+                )
+                .optional()?;
+            Ok((
+                owned,
+                key.and_then(|k| hex::decode(k).ok()?.try_into().ok()),
+            ))
+        })
+        .await
+    }
+
+    async fn server_roles(&self) -> Result<Vec<ServerRoleOf>> {
+        self.run(|c| {
+            let mut stmt = c.prepare_cached(
+                "SELECT account_id, role, created_at FROM server_roles ORDER BY created_at, account_id",
+            )?;
+            let rows = stmt.query_map([], |r| {
+                Ok((r.get::<_, Vec<u8>>(0)?, r.get::<_, String>(1)?, r.get(2)?))
+            })?;
+            let mut out = Vec::new();
+            for row in rows {
+                let (account, role, since) = row?;
+                if let Some(role) = ServerRole::parse(&role) {
+                    out.push(ServerRoleOf {
+                        account: id_of(account)?,
+                        role,
+                        since,
+                    });
+                }
+            }
+            Ok(out)
+        })
+        .await
+    }
+
+    async fn set_server_role(
+        &self,
+        account: Id,
+        role: ServerRole,
+        on: bool,
+        now: i64,
+    ) -> Result<bool> {
+        self.run(move |c| {
+            let n = if on {
+                let known = c
+                    .prepare("SELECT 1 FROM accounts WHERE id = ?1")?
+                    .exists([account.as_slice()])?;
+                if !known {
+                    return Ok(false);
+                }
+                c.execute(
+                    "INSERT INTO server_roles (account_id, role, created_at) VALUES (?1, ?2, ?3)
+                     ON CONFLICT (account_id, role) DO NOTHING",
+                    params![account.as_slice(), role.as_str(), now],
+                )?
+            } else {
+                c.execute(
+                    "DELETE FROM server_roles WHERE account_id = ?1 AND role = ?2",
+                    params![account.as_slice(), role.as_str()],
+                )?
+            };
+            Ok(n > 0)
+        })
+        .await
+    }
+
+    async fn policy(&self) -> Result<Option<Policy>> {
+        self.run(|c| {
+            let text: Option<String> = c
+                .query_row(
+                    "SELECT value FROM server_settings WHERE name = 'policy'",
+                    [],
+                    |r| r.get(0),
+                )
+                .optional()?;
+            text.map(|t| serde_json::from_str(&t).map_err(backend))
+                .transpose()
+        })
+        .await
+    }
+
+    async fn set_policy(&self, policy: &Policy) -> Result<()> {
+        let text = serde_json::to_string(policy).map_err(backend)?;
+        self.run(move |c| {
+            c.execute(
+                "INSERT INTO server_settings (name, value) VALUES ('policy', ?1)
+                 ON CONFLICT (name) DO UPDATE SET value = excluded.value",
+                [text],
+            )?;
+            Ok(())
+        })
+        .await
+    }
+
+    async fn server_teams(&self) -> Result<Vec<ServerTeam>> {
+        self.run(|c| {
+            let mut stmt = c.prepare_cached(
+                "SELECT t.id, t.created_at, t.created_by, t.stored, t.suspended_at, t.quota,
+                        (SELECT COUNT(DISTINCT d.account_id) FROM members m JOIN devices d ON d.id = m.id
+                          WHERE m.team_id = t.id AND m.revoked_at IS NULL),
+                        (SELECT COUNT(*) FROM members m WHERE m.team_id = t.id AND m.revoked_at IS NULL)
+                 FROM teams t ORDER BY t.created_at, t.id",
+            )?;
+            let rows = stmt.query_map([], |r| {
+                Ok((
+                    r.get::<_, Vec<u8>>(0)?,
+                    r.get::<_, i64>(1)?,
+                    r.get::<_, Option<Vec<u8>>>(2)?,
+                    r.get::<_, i64>(3)?,
+                    r.get::<_, Option<i64>>(4)?,
+                    r.get::<_, Option<i64>>(5)?,
+                    r.get::<_, i64>(6)?,
+                    r.get::<_, i64>(7)?,
+                ))
+            })?;
+            let mut out = Vec::new();
+            for row in rows {
+                let (id, created_at, by, bytes, suspended_at, quota, accounts, devices) = row?;
+                out.push(ServerTeam {
+                    id: id_of(id)?,
+                    created_at,
+                    created_by: by.and_then(|b| b.try_into().ok()),
+                    accounts: accounts as u64,
+                    devices: devices as u64,
+                    bytes: bytes.max(0) as u64,
+                    suspended_at,
+                    quota: quota.map(|q| q.max(0) as u64),
+                });
+            }
+            Ok(out)
+        })
+        .await
+    }
+
+    async fn set_team_suspended(&self, team: Id, at: Option<i64>) -> Result<bool> {
+        self.run(move |c| {
+            Ok(c.execute(
+                "UPDATE teams SET suspended_at = ?2 WHERE id = ?1",
+                params![team.as_slice(), at],
+            )? > 0)
+        })
+        .await
+    }
+
+    async fn set_team_quota(&self, team: Id, quota: Option<u64>) -> Result<bool> {
+        self.run(move |c| {
+            Ok(c.execute(
+                "UPDATE teams SET quota = ?2 WHERE id = ?1",
+                params![
+                    team.as_slice(),
+                    quota.map(|q| q.min(i64::MAX as u64) as i64)
+                ],
+            )? > 0)
+        })
+        .await
+    }
+
+    async fn delete_team(&self, team: Id) -> Result<Option<Vec<Id>>> {
+        self.run(move |c| {
+            let tx = c.transaction_with_behavior(TransactionBehavior::Immediate)?;
+            let exists = tx
+                .prepare("SELECT 1 FROM teams WHERE id = ?1")?
+                .exists([team.as_slice()])?;
+            if !exists {
+                return Ok(None);
+            }
+            let mut files = Vec::new();
+            {
+                let mut stmt = tx.prepare("SELECT id FROM files WHERE team_id = ?1")?;
+                let rows = stmt.query_map([team.as_slice()], |r| r.get::<_, Vec<u8>>(0))?;
+                for row in rows {
+                    files.push(id_of(row?)?);
+                }
+            }
+            for table in TEAM_TABLES {
+                tx.execute(
+                    &format!("DELETE FROM {table} WHERE team_id = ?1"),
+                    [team.as_slice()],
+                )?;
+            }
+            tx.execute("DELETE FROM teams WHERE id = ?1", [team.as_slice()])?;
+            tx.commit()?;
+            Ok(Some(files))
+        })
+        .await
+    }
+
+    async fn total_bytes(&self) -> Result<u64> {
+        self.run(|c| {
+            let n: i64 = c.query_row("SELECT COALESCE(SUM(stored), 0) FROM teams", [], |r| {
+                r.get(0)
+            })?;
+            Ok(n.max(0) as u64)
+        })
+        .await
+    }
+
+    async fn teams_made_by(&self, account: Id) -> Result<u64> {
+        self.run(move |c| {
+            let n: i64 = c.query_row(
+                "SELECT COUNT(*) FROM teams WHERE created_by = ?1",
+                [account.as_slice()],
+                |r| r.get(0),
+            )?;
+            Ok(n as u64)
+        })
+        .await
+    }
+
+    async fn put_code(&self, team: Id, code: CodeRow, now: i64) -> Result<bool> {
+        self.run(move |c| {
+            let tx = c.transaction_with_behavior(TransactionBehavior::Immediate)?;
+            let taken: Option<Vec<u8>> = tx
+                .query_row(
+                    "SELECT team_id FROM team_codes WHERE lookup = ?1",
+                    params![code.lookup.as_slice()],
+                    |r| r.get(0),
+                )
+                .optional()?;
+            if taken.is_some_and(|t| t != team.as_slice()) {
+                return Err(StoreError::Exists);
+            }
+            let replaced = tx
+                .query_row(
+                    "SELECT 1 FROM team_codes WHERE team_id = ?1",
+                    params![team.as_slice()],
+                    |_| Ok(()),
+                )
+                .optional()?
+                .is_some();
+            tx.execute(
+                "INSERT INTO team_codes (team_id, lookup, card, role, expires_at, set_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+                 ON CONFLICT (team_id) DO UPDATE SET lookup = excluded.lookup, card = excluded.card,
+                   role = excluded.role, expires_at = excluded.expires_at, set_at = excluded.set_at",
+                params![
+                    team.as_slice(),
+                    code.lookup.as_slice(),
+                    code.card,
+                    code.role.as_str(),
+                    code.expires_at,
+                    now
+                ],
+            )?;
+            tx.commit()?;
+            Ok(replaced)
+        })
+        .await
+    }
+
+    async fn remove_code(&self, team: Id) -> Result<bool> {
+        self.run(move |c| {
+            Ok(c.execute(
+                "DELETE FROM team_codes WHERE team_id = ?1",
+                params![team.as_slice()],
+            )? > 0)
+        })
+        .await
+    }
+
+    async fn code_by_lookup(&self, lookup: [u8; 16], now: i64) -> Result<Option<(Id, CodeRow)>> {
+        self.run(move |c| {
+            let row = c
+                .query_row(
+                    "SELECT team_id, lookup, card, role, expires_at, set_at FROM team_codes
+                     WHERE lookup = ?1 AND (expires_at IS NULL OR expires_at > ?2)",
+                    params![lookup.as_slice(), now],
+                    code_row,
+                )
+                .optional()?;
+            Ok(row)
+        })
+        .await
+    }
+
+    async fn code_of(&self, team: Id) -> Result<Option<CodeRow>> {
+        self.run(move |c| {
+            let row = c
+                .query_row(
+                    "SELECT team_id, lookup, card, role, expires_at, set_at FROM team_codes WHERE team_id = ?1",
+                    params![team.as_slice()],
+                    code_row,
+                )
+                .optional()?;
+            Ok(row.map(|(_, r)| r))
+        })
+        .await
+    }
+}
+
+fn code_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<(Id, CodeRow)> {
+    let team: Vec<u8> = r.get(0)?;
+    let lookup: Vec<u8> = r.get(1)?;
+    let role: String = r.get(3)?;
+    let bad = |i| rusqlite::Error::InvalidColumnType(i, "id".into(), rusqlite::types::Type::Blob);
+    Ok((
+        team.try_into().map_err(|_| bad(0))?,
+        CodeRow {
+            lookup: lookup.try_into().map_err(|_| bad(1))?,
+            card: r.get(2)?,
+            role: Role::parse(&role),
+            expires_at: r.get(4)?,
+            set_at: r.get(5)?,
+        },
+    ))
 }
 
 #[cfg(test)]

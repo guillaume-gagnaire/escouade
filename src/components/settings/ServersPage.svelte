@@ -7,11 +7,19 @@
   // ESC-730: laid out as the other pages of direction A — a `Group` with its title, the keychain's note under it and
   // « Se connecter à un serveur » on the right of the title (as « Connecter… » of the code hosts); with no server, the
   // empty state says what a server is, its action beside the text. Asking to remove one opens under its row.
+  //
+  // MT-7 (docs/TEAM-MULTI.md § 12.1, design/team-multi `serveurs`): two blocks, « Serveurs d'équipe » (TeamServers: each
+  // server, its teams, the requests waiting, « Créer une équipe », « Rejoindre avec un code ») and « Serveurs
+  // d'exécution » (the rows above, by their https address; one that is a machine of a team says so). « Ajouter un
+  // serveur » is at the head of the page (SettingsModal); « Rejoindre avec un code » opens in place (`joining`).
   import { connection, type ServerInfo } from '../../lib/connection.svelte';
   import { fDate } from '../../lib/format';
   import { t } from '../../lib/i18n';
-  import { adding, forgetServer, goHome, goToServer, loadServers, openConnect, retryNow, servers } from '../../lib/servers.svelte';
+  import { adding, forgetServer, goHome, goToServer, joining, loadServers, openConnect, retryNow, servers } from '../../lib/servers.svelte';
   import AddServer from './AddServer.svelte';
+  import JoinWithCode from './JoinWithCode.svelte';
+  import TeamServers from './TeamServers.svelte';
+  import { teams, type TeamView } from '../../lib/teams.svelte';
   import { app } from '../../lib/state.svelte';
   import { lockLine } from '../../lib/locks.svelte';
   import { callIn, ownLocks, spacesState } from '../../lib/spaces.svelte';
@@ -32,8 +40,39 @@
   let confirm = $state<ServerInfo | null>(null);
 
   const list = $derived(servers.view?.servers ?? []);
+  /** No server of either kind on this computer: the empty state says what each is. */
+  const nothing = $derived(!!servers.view && list.length === 0 && teams.loaded && teams.list.length === 0);
+
+  /**
+   * The teams each execution server is the machine of (§ 12.1: « Machine de l'équipe Acme »), read from its own core
+   * when it answers; by space id.
+   */
+  let machineOf = $state<Record<string, string[]>>({});
+  /** Read again every few seconds while the page is open: a machine may enter a team meanwhile. */
+  let round = $state(0);
+  $effect(() => {
+    const timer = setInterval(() => round++, MACHINE_EVERY_MS);
+    return () => clearInterval(timer);
+  });
+  $effect(() => {
+    void round;
+    for (const s of list) {
+      if (s.problem) continue;
+      callIn<TeamView[]>(s.id, 'team_list')
+        .then((all) => {
+          const names = (all ?? []).filter((x) => x.joined && x.role === 'service').map((x) => x.name);
+          if (names.join() !== (machineOf[s.id] ?? []).join()) machineOf = { ...machineOf, [s.id]: names };
+        })
+        .catch(() => {
+          // Not connected: nothing said.
+        });
+    }
+  });
 
   type Pill = { text: string; tone: 'ok' | 'wait' | 'err' | '' };
+
+  /** How often the teams of each execution server are read again (« Machine de l'équipe … »). */
+  const MACHINE_EVERY_MS = 5000;
 
   function stateOf(s: ServerInfo): Pill {
     if (s.active) {
@@ -167,19 +206,26 @@
 
 {#if adding.open}
   <AddServer />
+{:else if joining.open}
+  <div class="joinpage" data-testid="join-page">
+    <JoinWithCode server={joining.server} autofocus />
+  </div>
+{:else if nothing}
+  <div class="empty" data-testid="servers-empty">
+    <span class="ic" aria-hidden="true"><Icon name="server" size={16} /></span>
+    <div class="what">
+      <b>{t('servers.settings.emptyTitle')}</b>
+      <p>{t('servers.settings.emptyText')}</p>
+    </div>
+    {@render connectButton()}
+  </div>
 {:else}
-  <Group
-    title={t('servers.settings.listTitle')}
-    note={servers.view
-      ? servers.view.tokensInFile
-        ? t('servers.settings.tokensInFile')
-        : t('servers.settings.tokensInKeychain')
-      : undefined}
-    data-testid="servers-group"
-  >
-    {#snippet action()}
-      {#if list.length}{@render connectButton()}{/if}
-    {/snippet}
+  <Group title={t('servers.settings.teamTitle')} note={t('servers.settings.teamNote')} data-testid="team-servers-group">
+    <TeamServers />
+    <!-- The account this device has on its team servers (ESC-867, MT-8): add a device to it, take one out. -->
+    <TeamAccountDevices />
+  </Group>
+  <Group title={t('servers.settings.runTitle')} note={t('servers.settings.runNote')} data-testid="servers-group">
     {#if list.length}
       <ul class="list" aria-label={t('servers.settings.title')}>
         {#each list as s (s.id)}
@@ -192,6 +238,11 @@
                 <span class="pill {pill.tone}">
                   {#if pill.tone === 'wait'}<Icon name="refresh" size={11} />{/if}{pill.text}
                 </span>
+                {#if machineOf[s.id]?.length}
+                  <span class="pill" data-testid="server-machine-of">
+                    <Icon name="team" size={11} />{t('servers.settings.machineOf', { team: machineOf[s.id].join(', ') })}
+                  </span>
+                {/if}
                 <span class="mono host">{s.address}</span>
               </div>
               <!-- A problem's line says how to get out of it: it wraps, never cut. -->
@@ -237,29 +288,28 @@
         {/each}
       </ul>
     {:else if servers.view}
-      <div class="empty" data-testid="servers-empty">
-        <span class="ic" aria-hidden="true"><Icon name="server" size={16} /></span>
-        <div class="what">
-          <b>{t('servers.settings.emptyTitle')}</b>
-          <p>{t('servers.settings.emptyText')}</p>
-        </div>
-        {@render connectButton()}
-      </div>
+      <p class="none" data-testid="run-servers-none">{t('servers.settings.runNone')}</p>
     {/if}
   </Group>
-
-  <!-- The account this device has on its team servers (ESC-867, MT-8): add a device to it, take one out. -->
-  <TeamAccountDevices />
-
-  <!-- A server's backup opened on this computer (ESC-35): here too, for a server that is gone. -->
-  {#if !served}
-    <Group title={t('spaces.backup.openGroup')} data-testid="servers-backups">
-      <OpenBackup />
-    </Group>
-  {/if}
 {/if}
 
-{#if policies.length && !adding.open}
+{#if servers.view && !adding.open && !joining.open}
+  <!-- The keys of this computer for these servers: in the keychain, or in a file when there is none. -->
+  <p class="foot" data-testid="servers-keys">
+    <Icon name="lock" size={12} /><span>
+      {servers.view.tokensInFile ? t('servers.settings.tokensInFile') : t('servers.settings.tokensInKeychain')}
+    </span>
+  </p>
+{/if}
+
+<!-- A server's backup opened on this computer (ESC-35): here too, for a server that is gone. -->
+{#if !served && !adding.open && !joining.open}
+  <Group title={t('spaces.backup.openGroup')} data-testid="servers-backups">
+    <OpenBackup />
+  </Group>
+{/if}
+
+{#if policies.length && !adding.open && !joining.open}
   <Group title={t('spaces.policies.title')}>
     <ul class="list">
       {#each policies as r (r.key)}
@@ -388,6 +438,27 @@
   }
   .confirm .acts {
     justify-content: flex-start;
+  }
+  .none {
+    margin: 12px 0 0;
+    color: var(--muted);
+    font-size: 12.5px;
+  }
+  .joinpage {
+    display: grid;
+    gap: 14px;
+  }
+  .foot {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    margin: 14px 0 0;
+    color: var(--muted);
+    font-size: 12px;
+    line-height: 1.5;
+  }
+  .foot :global(svg) {
+    flex: none;
   }
   /* No server yet: what one is, and the gesture right beside it. */
   .empty {

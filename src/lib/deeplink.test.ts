@@ -97,4 +97,12 @@ describe('the links of the 2.3', () => {
     expect(app.modal).toEqual({ kind: 'team', step: 'join', link });
     expect(backend.called('team_join')).toEqual([]);
   });
+
+  it('opens « Rejoindre une équipe » on a team code, the link filled in, nothing asked (MT-5)', async () => {
+    const link = 'escouade://team/code/team.acme.fr/K7Q4M2XZ8PRTW9HB';
+    const backend = fakeBackend({ deep_links_take: () => [{ kind: 'teamCode', link }] });
+    await app.takeLinks();
+    expect(app.modal).toEqual({ kind: 'team', step: 'join', link });
+    expect(backend.calls.map((c) => c.cmd).filter((c) => c !== 'deep_links_take')).toEqual([]);
+  });
 });

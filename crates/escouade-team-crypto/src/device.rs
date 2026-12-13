@@ -470,6 +470,24 @@ impl<P: OpenMlsProvider> TeamDevice<P> {
         )
     }
 
+    /// The team's card (MT-5), signed by this device's leaf and sealed under the code's card key (`TeamCard::seal`).
+    /// Only an administrator's device makes one: the newcomer checks, once in the group, that the leaf was one.
+    pub fn seal_card(
+        &self,
+        card: &crate::teamcode::TeamCard,
+        keys: &crate::teamcode::CodeKeys,
+    ) -> Result<Vec<u8>, Error> {
+        if !self.is_admin()? {
+            return Err(Error::NotAdmin);
+        }
+        card.seal_random(
+            self.provider.rand(),
+            keys,
+            self.signer.to_public_vec(),
+            |bytes| self.signer.sign(bytes).map_err(mls),
+        )
+    }
+
     /// Who signed a void: its signature good for the team's group (`project` None) or the project's, by a leaf of the
     /// epoch it names as this device holds it. None when this device does not hold that epoch (before it joined) or no
     /// leaf of it has the key; [`Error::BadSignature`] for a signature that does not hold. Whether that leaf was an

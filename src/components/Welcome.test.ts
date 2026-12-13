@@ -2,6 +2,7 @@ import { render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { setLang } from '../lib/i18n';
+import { adding } from '../lib/servers.svelte';
 import { app } from '../lib/state.svelte';
 import { OS } from '../lib/platform';
 import { BARE_ENGINE, CLAUDE_ENGINE, fakeBackend, resetApp } from '../test/ipc';
@@ -21,11 +22,14 @@ describe('Welcome', () => {
     expect(app.modal).toEqual({ kind: 'newProject' });
   });
 
-  it('opens the teams of this device beside it, to join or create one: « Avancé » no longer has them (TU-5)', async () => {
+  it('« Ajouter un serveur » beside it, for a team or an execution server: « Avancé » never has them (MT-7, § 12.2)', async () => {
     fakeBackend();
     render(Welcome);
-    await userEvent.click(screen.getByRole('button', { name: 'Rejoindre ou créer une équipe…' }));
-    expect(app.modal).toEqual({ kind: 'team' });
+    expect(screen.queryByRole('button', { name: /Rejoindre ou créer une équipe/ })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Ajouter un serveur' }));
+    expect(app.modal).toEqual({ kind: 'settings', page: 'servers' });
+    expect(adding.open).toBe(true);
+    adding.open = false;
   });
 
   it('says « Aucun harness trouvé » when none is found, with the command that installs each one, to copy', async () => {

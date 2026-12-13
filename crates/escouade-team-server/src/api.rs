@@ -128,6 +128,36 @@ pub mod wire {
         pub role: Role,
     }
 
+    /// `PUT /v2/teams/{t}/code` (MT-5): the team code's lookup (16 bytes, HKDF of the code: never the code), its card
+    /// sealed under the code, the arrival role and the expiry (seconds since 1970, None for never).
+    #[derive(Debug, Serialize, Deserialize)]
+    pub struct CodePut {
+        #[serde(with = "serde_bytes")]
+        pub lookup: Vec<u8>,
+        #[serde(with = "serde_bytes")]
+        pub card: Vec<u8>,
+        #[serde(default)]
+        pub expires: Option<i64>,
+        pub role: Role,
+    }
+
+    /// The code set: whether it replaced the one before (whose lookup no longer finds anything).
+    #[derive(Debug, Serialize, Deserialize)]
+    pub struct CodeKept {
+        pub replaced: bool,
+    }
+
+    /// `GET /v2/codes/{lookup}`: the team the code is for, and its card, sealed (opened by the code alone).
+    #[derive(Debug, Serialize, Deserialize)]
+    pub struct CodeCard {
+        #[serde(with = "serde_bytes")]
+        pub team: Vec<u8>,
+        #[serde(with = "serde_bytes")]
+        pub card: Vec<u8>,
+        #[serde(default)]
+        pub expires: Option<i64>,
+    }
+
     /// A token used again after its first use: the SHA-256 the administrator registered, and when.
     #[derive(Debug, Serialize, Deserialize)]
     pub struct TokenAlertInfo {
@@ -637,6 +667,11 @@ fn store_problem(e: StoreError) -> Problem {
         }
         // Never on a route: the server does not start on such a base.
         StoreError::OldBase => Problem::internal(),
+        StoreError::ServerTaken => Problem::new(
+            StatusCode::CONFLICT,
+            "taken",
+            "this server has its owner already",
+        ),
     }
 }
 
@@ -663,6 +698,22 @@ impl crate::App {
         }
     }
 
+    /// The quotas of a write in `team` (M8-C): its own quota or the policy's, bounded by what the server's ceiling
+    /// leaves (the bytes every team keeps, together).
+    pub(crate) async fn quotas_for(&self, team: &Id) -> Result<Quotas, Problem> {
+        let mut q = self.quotas();
+        q.team_bytes = self.server.team_bytes(team);
+        let ceiling = self.server.policy().server_bytes;
+        if ceiling > 0 {
+            let total = self.store.total_bytes().await.map_err(store_problem)?;
+            let used = self.store.used_bytes(*team).await.map_err(store_problem)?;
+            q.team_bytes = q
+                .team_bytes
+                .min(used.saturating_add(ceiling.saturating_sub(total)));
+        }
+        Ok(q)
+    }
+
     fn page(&self, limit: Option<u32>) -> Page {
         Page {
             entries: limit
@@ -673,8 +724,13 @@ impl crate::App {
     }
 }
 
-/// `/.well-known/escouade` (EX-0, `docs/TEAM-MULTI.md` § 4.2 and § 4.5), without a session: its kind, its protocols,
-/// how it is served (`tls`) and the chain of its signed rotations. Neither its teams nor its version; never a key.
+/// What `/.well-known/escouade` lists beyond the protocol (MT-2): the claim, and the server's management.
+pub const FEATURES: &[&str] = &["claim", "server"];
+
+/// `/.well-known/escouade` (EX-0, MT-2, `docs/TEAM-MULTI.md` § 4.2, § 4.5 and § 10.1), without a session: its kind, its
+/// protocols, whether it may be taken (`claimable`) and the owner's key it waits for (no secret), what it serves
+/// (`features`), how it is served (`tls`) and the chain of its signed rotations. Neither its teams nor its version;
+/// never a key of its own.
 pub async fn well_known(State(app): State<Shared>) -> Response {
     let (mode, data) = {
         let tls = app.tls.read().unwrap_or_else(|e| e.into_inner());
@@ -685,8 +741,9 @@ pub async fn well_known(State(app): State<Shared>) -> Response {
         // The protocols of the handshake (ESC-856): Protocols::OURS, but in a test of another server's.
         protocol: Some(app.protocols.protocol),
         min_protocol: Some(app.protocols.min_client),
-        claimable: None,
-        owner: None,
+        claimable: Some(app.claim.is_open()),
+        owner: app.claim.owner().map(|k| k.line()),
+        features: FEATURES.iter().map(|f| f.to_string()).collect(),
         tls: mode,
         rotations: escouade_cert::own::chain(&data),
     };
@@ -703,65 +760,6 @@ pub async fn well_known(State(app): State<Shared>) -> Response {
         body,
     )
         .into_response()
-}
-
-/// What a rotation of the certificate answers: the old fingerprint, the new one (SHA-256 of their SPKI) and its date.
-#[derive(Serialize, Deserialize, Debug)]
-pub struct CertificateRotated {
-    #[serde(with = "serde_bytes")]
-    pub old: Vec<u8>,
-    #[serde(with = "serde_bytes")]
-    pub new: Vec<u8>,
-    pub at: u64,
-}
-
-/// An administrator renews the server's own certificate (EX-0, § 4.5): a new key, the statement signed by the old one
-/// and added to the chain of `/.well-known/escouade`, the old key erased. The clients that pinned it follow without
-/// asking. Refused when the server holds no certificate of its own (a certificate given, behind a proxy). The gesture
-/// is MT-10's (« Gérer le serveur » › Certificat).
-///
-/// **Not served in protocol 2** (ESC-862): a team's administrator is no operator of the server, and must not rotate the
-/// certificate of every team's server. MT-2 serves it at `POST /v2/server/certificate/rotate`, to the server's owners
-/// and operators.
-pub async fn rotate_certificate(
-    State(app): State<Shared>,
-    authed: Authed,
-) -> Result<Cbor<CertificateRotated>, Problem> {
-    if !authed.is_admin() {
-        return Err(Problem::forbidden(
-            "only an administrator renews the server's certificate",
-        ));
-    }
-    let own = app
-        .tls
-        .read()
-        .unwrap_or_else(|e| e.into_inner())
-        .own
-        .clone()
-        .ok_or_else(|| {
-            Problem::new(
-                StatusCode::CONFLICT,
-                "no-own-certificate",
-                "the server holds no certificate of its own (a certificate given, or behind a proxy)",
-            )
-        })?;
-    let rotated = tokio::task::spawn_blocking(move || own.rotate())
-        .await
-        .map_err(|_| Problem::internal())?
-        .map_err(|e| {
-            tracing::error!(error = %e, "the certificate not rotated");
-            Problem::internal()
-        })?;
-    tracing::info!(
-        old = %rotated.old,
-        new = %rotated.new,
-        "the server's certificate rotated, signed by the old key (the old key erased)"
-    );
-    Ok(Cbor(CertificateRotated {
-        old: rotated.old.0.to_vec(),
-        new: rotated.new.0.to_vec(),
-        at: rotated.at,
-    }))
 }
 
 pub async fn healthz(State(app): State<Shared>) -> Response {
@@ -1066,6 +1064,119 @@ pub async fn set_role(
         Ok(StatusCode::NO_CONTENT)
     } else {
         Err(Problem::not_found())
+    }
+}
+
+// === The team code (MT-5, `docs/TEAM-MULTI.md` §7.1, §10.1) ===
+
+/// The largest card the server keeps (`escouade_team_crypto::teamcode::MAX_CARD`, §9).
+pub const MAX_CARD: usize = 8 << 10;
+
+/// `PUT /v2/teams/{t}/code`, an administrator's: sets or replaces the team's code. The server keeps the lookup and
+/// the sealed card; the code never comes. A new code replaces the one before: the old lookup finds nothing from then.
+pub async fn put_code(
+    State(app): State<Shared>,
+    authed: Authed,
+    Cbor(req): Cbor<CodePut>,
+) -> Result<Cbor<CodeKept>, Problem> {
+    if !authed.is_admin() {
+        return Err(Problem::forbidden(
+            "only an administrator sets the team's code",
+        ));
+    }
+    let lookup: [u8; 16] = req
+        .lookup
+        .as_slice()
+        .try_into()
+        .map_err(|_| Problem::bad_request("bad_lookup", "a code's lookup is 16 bytes"))?;
+    if req.card.len() > MAX_CARD {
+        return Err(Problem::too_large(MAX_CARD));
+    }
+    if req.card.is_empty() {
+        return Err(Problem::bad_request("empty", "a code comes with its card"));
+    }
+    if req.role == Role::Service {
+        return Err(Problem::bad_request(
+            "bad_role",
+            "a team code lets a person in: an administrator or a member",
+        ));
+    }
+    let now = now();
+    if req.expires.is_some_and(|at| at <= now) {
+        return Err(Problem::bad_request(
+            "expired",
+            "this code would expire before it is set",
+        ));
+    }
+    let replaced = app
+        .store
+        .put_code(
+            authed.device.team,
+            crate::db::CodeRow {
+                lookup,
+                card: req.card,
+                role: req.role,
+                expires_at: req.expires,
+                set_at: now,
+            },
+            now,
+        )
+        .await
+        .map_err(store_problem)?;
+    app.audit
+        .code_set(authed.by(), replaced, req.role, req.expires);
+    Ok(Cbor(CodeKept { replaced }))
+}
+
+/// `DELETE /v2/teams/{t}/code`, an administrator's: « Désactiver ». The lookup finds nothing from then, as for a code
+/// nobody set.
+pub async fn remove_code(State(app): State<Shared>, authed: Authed) -> Result<StatusCode, Problem> {
+    if !authed.is_admin() {
+        return Err(Problem::forbidden(
+            "only an administrator takes the team's code away",
+        ));
+    }
+    if app
+        .store
+        .remove_code(authed.device.team)
+        .await
+        .map_err(store_problem)?
+    {
+        app.audit.code_removed(authed.by());
+        Ok(StatusCode::NO_CONTENT)
+    } else {
+        Err(Problem::not_found())
+    }
+}
+
+#[derive(Deserialize)]
+pub struct InLookup {
+    lookup: String,
+}
+
+/// `GET /v2/codes/{lookup}`: the card of the code whose lookup this is, with its team. A lookup nobody set, one
+/// replaced or taken away, one expired, one that is not 32 hexadecimal digits: the same 404, which says nothing of
+/// which (§6.4).
+pub async fn code_card(
+    State(app): State<Shared>,
+    _signed: Signed,
+    Path(InLookup { lookup }): Path<InLookup>,
+) -> Result<Cbor<CodeCard>, Problem> {
+    let Some(lookup) = id_from_hex(&lookup) else {
+        return Err(Problem::not_found());
+    };
+    match app
+        .store
+        .code_by_lookup(lookup, now())
+        .await
+        .map_err(store_problem)?
+    {
+        Some((team, code)) => Ok(Cbor(CodeCard {
+            team: team.to_vec(),
+            card: code.card,
+            expires: code.expires_at,
+        })),
+        None => Err(Problem::not_found()),
     }
 }
 
@@ -1543,6 +1654,11 @@ pub const AUDIT_KEY_STREAM: Id = *b"escouade/audit/k";
 /// administrators and the machines of the team read it (the emitters are among them), never a member.
 pub const AUDIT_FACTS_STREAM: Id = *b"escouade/audit/f";
 
+/// The stream of the arrivals (`escouade_team::teamcode::ARRIVAL_STREAM`, MT-5): the requests key and its wraps for
+/// the administrators' devices, the team code's book sealed to it, and « Vérifier chaque arrivée ». Written by an
+/// administrator alone (the devices judge each entry's signer at the reading too).
+pub const ARRIVAL_STREAM: Id = *b"escouade/arrival";
+
 /// The streams of the audit of the stations, whose content no file of the team joins.
 pub const AUDIT_STREAMS: [Id; 2] = [AUDIT_KEY_STREAM, AUDIT_FACTS_STREAM];
 
@@ -1554,7 +1670,7 @@ pub const THREAD_STREAM: Id = *b"escouade/threads";
 /// TS-16, its private store, TS-14, the circuit breakers, TS-15, the audit of the stations, AU-3, the thread, OE-4): open to every device
 /// of the team, always (but the facts of the audit, which a member does not read). Nobody restricts them, or a member
 /// could shut the administrators out of them.
-pub const TEAM_STREAMS: [Id; 10] = [
+pub const TEAM_STREAMS: [Id; 11] = [
     CATALOG_STREAM,
     *b"escouade/setting",
     *b"escouade/propose",
@@ -1565,6 +1681,7 @@ pub const TEAM_STREAMS: [Id; 10] = [
     AUDIT_KEY_STREAM,
     AUDIT_FACTS_STREAM,
     THREAD_STREAM,
+    ARRIVAL_STREAM,
 ];
 
 /// Whether `authed` may read `project`'s entries (or its frames in the live, or its files) beyond its access: the facts
@@ -1591,13 +1708,14 @@ fn may_read(app: &Shared, authed: &Authed, project: &Id) -> Result<(), Problem> 
 
 /// The team's streams a machine of the team never writes (OE-1): all of them but the totals of the costs, where it
 /// says what it spent as every device does.
-pub const SERVICE_DENIED_STREAMS: [Id; 6] = [
+pub const SERVICE_DENIED_STREAMS: [Id; 7] = [
     CATALOG_STREAM,
     *b"escouade/setting",
     *b"escouade/propose",
     COST_KEY_STREAM,
     PLUGINS_STREAM,
     BREAKER_STREAM,
+    ARRIVAL_STREAM,
 ];
 
 async fn append(
@@ -1677,7 +1795,13 @@ async fn append(
     };
     let (entry, epoch) = app
         .store
-        .append(team, stream, entry, app.quotas(), app.page(None))
+        .append(
+            team,
+            stream,
+            entry,
+            app.quotas_for(&authed.device.team).await?,
+            app.page(None),
+        )
         .await
         .map_err(|e| {
             match (&e, stream, fence) {
@@ -1739,6 +1863,13 @@ pub async fn append_project(
     if project == COST_KEY_STREAM && !authed.is_admin() {
         return Err(Problem::forbidden(
             "only an administrator writes the key of the costs",
+        ));
+    }
+    // The arrivals (MT-5): the requests key, the team code's book, « Vérifier chaque arrivée ». A member who wrote a key
+    // there would have the newcomers' presentations sealed to it; the clients refuse it at the reading too.
+    if project == ARRIVAL_STREAM && !authed.is_admin() {
+        return Err(Problem::forbidden(
+            "only an administrator writes the team's arrivals",
         ));
     }
     // The key of the audit of the stations (AU-3): its emitters' (a machine of the team, or an administrator when the
@@ -1845,7 +1976,7 @@ pub async fn put_access(
                 devices: devices.clone(),
             },
             authed.is_admin(),
-            app.quotas(),
+            app.quotas_for(&authed.device.team).await?,
         )
         .await
         .map_err(store_problem)?;
@@ -1883,7 +2014,7 @@ async fn claim_ask(
             ask,
             at,
             lease,
-            app.quotas(),
+            app.quotas_for(&authed.device.team).await?,
         )
         .await
         .map_err(|e| {
@@ -2064,7 +2195,7 @@ async fn lease_ask(
             ask,
             at,
             length,
-            app.quotas(),
+            app.quotas_for(&authed.device.team).await?,
         )
         .await
         .map_err(store_problem)?;
@@ -2135,7 +2266,11 @@ pub async fn next_key(
     may(&app, &authed, &project).await?;
     let n = app
         .store
-        .next_key(authed.device.team, project, app.quotas())
+        .next_key(
+            authed.device.team,
+            project,
+            app.quotas_for(&authed.device.team).await?,
+        )
         .await
         .map_err(store_problem)?;
     Ok(Cbor(KeyNumber { n }))
@@ -2232,7 +2367,7 @@ pub async fn put_snapshot(
                 at: now(),
                 payload: req.payload,
             },
-            app.quotas(),
+            app.quotas_for(&authed.device.team).await?,
         )
         .await
         .map_err(store_problem)?;
@@ -2467,7 +2602,7 @@ async fn put_file_in(
             bytes.len() as u64,
             authed.device.id,
             now(),
-            app.quotas(),
+            app.quotas_for(&authed.device.team).await?,
         )
         .await
         .map_err(store_problem)?;

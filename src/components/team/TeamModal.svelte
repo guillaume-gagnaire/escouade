@@ -1,5 +1,6 @@
 <script lang="ts" module>
-  /** Where the window of the teams is (TS-3): a team's window at one of its tabs (TU-5), or a screen of its own. */
+  /** Where the window of the teams is (TS-3): a team's window at one of its tabs (TU-5), or a screen of its own. The list
+   *  of the teams (`teams`, and `home` with no team) is in Réglages › Serveurs since MT-7 (docs/TEAM-MULTI.md § 12.2). */
   export type TeamStep =
     | 'home'
     | 'teams'
@@ -24,6 +25,7 @@
 
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
+  import { openServers } from '../../lib/servers.svelte';
   import { t } from '../../lib/i18n';
   import { app } from '../../lib/state.svelte';
   import { initials } from '../../lib/team-window';
@@ -35,7 +37,6 @@
   import TeamCreated from './TeamCreated.svelte';
   import TeamDevice from './TeamDevice.svelte';
   import TeamMachine from './TeamMachine.svelte';
-  import TeamHome from './TeamHome.svelte';
   import TeamInvite from './TeamInvite.svelte';
   import TeamJoin from './TeamJoin.svelte';
   import TeamPairJoin from './TeamPairJoin.svelte';
@@ -62,6 +63,8 @@
   onMount(() => void teams.load());
 
   function go(next: TeamStep, id: string | null = teamId) {
+    // The list of the teams and their ways in: Réglages › Serveurs (MT-7).
+    if (next === 'teams') return openServers();
     teamId = id;
     step = next;
   }
@@ -87,10 +90,16 @@
   /** The team the window shows: the one asked, else the first of this device; none, the list and the ways in. */
   const shown = $derived(WINDOW.includes(step) ? (teamId ? teams.byId(teamId) : teams.list[0]) : undefined);
 
+  // Opened on the list (`teams`), or on a team's window with no team on this computer: Réglages › Serveurs, where the
+  // teams and their ways in are (MT-7, § 12.2). A team asked but not read yet waits for the list.
+  $effect(() => {
+    if (step === 'teams' || (WINDOW.includes(step) && !shown && teams.loaded && (!teamId || !teams.byId(teamId)))) openServers();
+  });
+
   type Titled = 'create' | 'words' | 'created' | 'invite' | 'join' | 'device' | 'pairJoin' | 'recover' | 'machine';
   function titleOf(s: TeamStep): string {
+    if (s === 'teams') return t('team.title.home');
     if (s === 'told') return t('teamCosts.told.title');
-    if (s === 'teams') return t('teamWindow.teams.title');
     if (WINDOW.includes(s)) return t('team.title.home');
     // « Inviter dans Acme » (TU-6), from the bubble « Partager » and from « Membres ».
     if (s === 'invite' && teamId && teams.byId(teamId)) return t('team.title.inviteIn', { team: teams.byId(teamId)!.name });
@@ -108,7 +117,7 @@
           ? ` · ${t('teamWindow.head.fingerprint', { words: shown.fingerprint.join(' · ') })}`
           : ''}
       </span>
-      <button class="btn ghost all" use:tip={{ title: t('teamWindow.head.allHint') }} onclick={() => go('teams', shown.id)}>
+      <button class="btn ghost all" use:tip={{ title: t('teamWindow.head.allHint') }} onclick={() => openServers()}>
         {t('teamWindow.head.all')}
       </button>
     {/snippet}
@@ -130,7 +139,7 @@
     {#if step === 'create'}
       <TeamCreate {server} onmade={(c) => took(c, true)} onback={() => go('teams')} />
     {:else if step === 'recover'}
-      <TeamRecover onmade={(c) => took(c, false)} onback={() => go('teams')} />
+      <TeamRecover {server} onmade={(c) => took(c, false)} onback={() => go('teams')} />
     {:else if step === 'words' && teamId}
       <RecoveryWords
         {teamId}
@@ -155,9 +164,7 @@
     {:else if step === 'join'}
       <TeamJoin {link} {expected} onback={() => go('teams')} ondone={close} />
     {:else if step === 'pairJoin'}
-      <TeamPairJoin onback={() => go('teams')} ondone={close} />
-    {:else}
-      <TeamHome onstep={(s, id) => go(s, id ?? null)} />
+      <TeamPairJoin {server} onback={() => go('teams')} ondone={close} />
     {/if}
   </Modal>
 {/if}

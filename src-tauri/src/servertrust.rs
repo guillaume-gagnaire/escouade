@@ -47,7 +47,7 @@ fn reach_said(e: ReachError) -> String {
 }
 
 /// The builder of the core's HTTP clients for `settings`: its proxy, a time limit.
-fn builder_of(settings: &Settings) -> impl Fn() -> reqwest::ClientBuilder + Send + Sync {
+pub(crate) fn builder_of(settings: &Settings) -> impl Fn() -> reqwest::ClientBuilder + Send + Sync {
     let settings = settings.clone();
     move || {
         crate::tls::app_builder(&settings)
@@ -135,6 +135,13 @@ pub async fn prove(
 pub fn pinned_fingerprint(data: &Path, url: &str) -> Option<String> {
     let origin = escouade_cert::verify::origin_of(url)?;
     pins(data).get(&origin).map(|p| p.fingerprint.display())
+}
+
+/// The key pinned for `url` (the SHA-256 of its public key): what the team's card carries (MT-5, `TEAM-MULTI.md`
+/// §7.1), so that a newcomer pins it from the code. None for a server with a public certificate.
+pub fn pinned_key(data: &Path, url: &str) -> Option<[u8; 32]> {
+    let origin = escouade_cert::verify::origin_of(url)?;
+    pins(data).get(&origin).map(|p| p.fingerprint.0)
 }
 
 /// The file of the kinds retained, in the data folder (EX-1, § 4.3): by origin (`host:port`), `team` or `run`.

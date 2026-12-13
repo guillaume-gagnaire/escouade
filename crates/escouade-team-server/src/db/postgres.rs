@@ -163,6 +163,14 @@ CREATE TABLE IF NOT EXISTS dropped_entries (
     operator TEXT NOT NULL,
     at BIGINT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS team_codes (
+    team_id BYTEA PRIMARY KEY,
+    lookup BYTEA NOT NULL UNIQUE,
+    card BYTEA NOT NULL,
+    role TEXT NOT NULL,
+    expires_at BIGINT,
+    set_at BIGINT NOT NULL
+);
 CREATE INDEX IF NOT EXISTS dropped_team ON dropped_entries(team_id);
 ";
 
@@ -626,6 +634,20 @@ impl Store for Postgres {
             return Err(StoreError::OldBase);
         }
         client.batch_execute(SCHEMA).await?;
+        client
+            .batch_execute(
+                &SERVER_SCHEMA
+                    .replace("{BLOB}", "BYTEA")
+                    .replace("{INT}", "BIGINT"),
+            )
+            .await?;
+        // A team suspended by the operator, and its own quota (MT-2): added to a base of protocol 2 made before.
+        client
+            .batch_execute(
+                "ALTER TABLE teams ADD COLUMN IF NOT EXISTS suspended_at BIGINT;
+                 ALTER TABLE teams ADD COLUMN IF NOT EXISTS quota BIGINT;",
+            )
+            .await?;
         Ok(())
     }
 
@@ -2157,4 +2179,367 @@ impl Store for Postgres {
         tx.commit().await?;
         Ok(n as u64)
     }
+
+    async fn claim_server(
+        &self,
+        public_key: [u8; 32],
+        owner_key: Option<[u8; 32]>,
+        recover: bool,
+        now: i64,
+    ) -> Result<AccountDevice> {
+        let mut client = self.client.lock().await;
+        let tx = client.transaction().await?;
+        // Two claims at once: one waits for the other, and finds the owner.
+        tx.batch_execute("LOCK TABLE server_roles IN EXCLUSIVE MODE")
+            .await?;
+        let owned = tx
+            .query_opt("SELECT 1 FROM server_roles WHERE role = 'owner'", &[])
+            .await?
+            .is_some();
+        if owned && !recover {
+            return Err(StoreError::ServerTaken);
+        }
+        tx.execute("DELETE FROM server_roles WHERE role = 'owner'", &[])
+            .await?;
+        let device = new_account(&tx, &public_key, now).await?;
+        tx.execute(
+            "INSERT INTO server_roles (account_id, role, created_at) VALUES ($1, 'owner', $2)",
+            &[&device.account.as_slice(), &now],
+        )
+        .await?;
+        match owner_key {
+            Some(k) => {
+                tx.execute(
+                    "INSERT INTO server_settings (name, value) VALUES ('owner_key', $1)
+                     ON CONFLICT (name) DO UPDATE SET value = excluded.value",
+                    &[&hex::encode(k)],
+                )
+                .await?
+            }
+            None => {
+                tx.execute("DELETE FROM server_settings WHERE name = 'owner_key'", &[])
+                    .await?
+            }
+        };
+        tx.commit().await?;
+        Ok(device)
+    }
+
+    async fn server_claim(&self) -> Result<(bool, Option<[u8; 32]>)> {
+        let client = self.client.lock().await;
+        let owned = client
+            .query_opt("SELECT 1 FROM server_roles WHERE role = 'owner'", &[])
+            .await?
+            .is_some();
+        let key = client
+            .query_opt(
+                "SELECT value FROM server_settings WHERE name = 'owner_key'",
+                &[],
+            )
+            .await?
+            .and_then(|r| hex::decode(r.get::<_, String>(0)).ok()?.try_into().ok());
+        Ok((owned, key))
+    }
+
+    async fn server_roles(&self) -> Result<Vec<ServerRoleOf>> {
+        let rows = self
+            .client
+            .lock()
+            .await
+            .query(
+                "SELECT account_id, role, created_at FROM server_roles ORDER BY created_at, account_id",
+                &[],
+            )
+            .await?;
+        let mut out = Vec::new();
+        for r in rows {
+            if let Some(role) = ServerRole::parse(&r.get::<_, String>(1)) {
+                out.push(ServerRoleOf {
+                    account: id_of(r.get(0))?,
+                    role,
+                    since: r.get(2),
+                });
+            }
+        }
+        Ok(out)
+    }
+
+    async fn set_server_role(
+        &self,
+        account: Id,
+        role: ServerRole,
+        on: bool,
+        now: i64,
+    ) -> Result<bool> {
+        let client = self.client.lock().await;
+        let n = if on {
+            if client
+                .query_opt(
+                    "SELECT 1 FROM accounts WHERE id = $1",
+                    &[&account.as_slice()],
+                )
+                .await?
+                .is_none()
+            {
+                return Ok(false);
+            }
+            client
+                .execute(
+                    "INSERT INTO server_roles (account_id, role, created_at) VALUES ($1, $2, $3)
+                     ON CONFLICT (account_id, role) DO NOTHING",
+                    &[&account.as_slice(), &role.as_str(), &now],
+                )
+                .await?
+        } else {
+            client
+                .execute(
+                    "DELETE FROM server_roles WHERE account_id = $1 AND role = $2",
+                    &[&account.as_slice(), &role.as_str()],
+                )
+                .await?
+        };
+        Ok(n > 0)
+    }
+
+    async fn policy(&self) -> Result<Option<Policy>> {
+        let row = self
+            .client
+            .lock()
+            .await
+            .query_opt(
+                "SELECT value FROM server_settings WHERE name = 'policy'",
+                &[],
+            )
+            .await?;
+        row.map(|r| serde_json::from_str(&r.get::<_, String>(0)).map_err(backend))
+            .transpose()
+    }
+
+    async fn set_policy(&self, policy: &Policy) -> Result<()> {
+        let text = serde_json::to_string(policy).map_err(backend)?;
+        self.client
+            .lock()
+            .await
+            .execute(
+                "INSERT INTO server_settings (name, value) VALUES ('policy', $1)
+                 ON CONFLICT (name) DO UPDATE SET value = excluded.value",
+                &[&text],
+            )
+            .await?;
+        Ok(())
+    }
+
+    async fn server_teams(&self) -> Result<Vec<ServerTeam>> {
+        let rows = self
+            .client
+            .lock()
+            .await
+            .query(
+                "SELECT t.id, t.created_at, t.created_by, t.stored, t.suspended_at, t.quota,
+                        (SELECT COUNT(DISTINCT d.account_id) FROM members m JOIN devices d ON d.id = m.id
+                          WHERE m.team_id = t.id AND m.revoked_at IS NULL),
+                        (SELECT COUNT(*) FROM members m WHERE m.team_id = t.id AND m.revoked_at IS NULL)
+                 FROM teams t ORDER BY t.created_at, t.id",
+                &[],
+            )
+            .await?;
+        let mut out = Vec::new();
+        for r in rows {
+            out.push(ServerTeam {
+                id: id_of(r.get(0))?,
+                created_at: r.get(1),
+                created_by: r
+                    .get::<_, Option<Vec<u8>>>(2)
+                    .and_then(|b| b.try_into().ok()),
+                bytes: r.get::<_, i64>(3).max(0) as u64,
+                suspended_at: r.get(4),
+                quota: r.get::<_, Option<i64>>(5).map(|q| q.max(0) as u64),
+                accounts: r.get::<_, i64>(6) as u64,
+                devices: r.get::<_, i64>(7) as u64,
+            });
+        }
+        Ok(out)
+    }
+
+    async fn set_team_suspended(&self, team: Id, at: Option<i64>) -> Result<bool> {
+        Ok(self
+            .client
+            .lock()
+            .await
+            .execute(
+                "UPDATE teams SET suspended_at = $2 WHERE id = $1",
+                &[&team.as_slice(), &at],
+            )
+            .await?
+            > 0)
+    }
+
+    async fn set_team_quota(&self, team: Id, quota: Option<u64>) -> Result<bool> {
+        let quota = quota.map(|q| q.min(i64::MAX as u64) as i64);
+        Ok(self
+            .client
+            .lock()
+            .await
+            .execute(
+                "UPDATE teams SET quota = $2 WHERE id = $1",
+                &[&team.as_slice(), &quota],
+            )
+            .await?
+            > 0)
+    }
+
+    async fn delete_team(&self, team: Id) -> Result<Option<Vec<Id>>> {
+        let mut client = self.client.lock().await;
+        let tx = client.transaction().await?;
+        if tx
+            .query_opt(
+                "SELECT 1 FROM teams WHERE id = $1 FOR UPDATE",
+                &[&team.as_slice()],
+            )
+            .await?
+            .is_none()
+        {
+            return Ok(None);
+        }
+        let mut files = Vec::new();
+        for r in tx
+            .query(
+                "SELECT id FROM files WHERE team_id = $1",
+                &[&team.as_slice()],
+            )
+            .await?
+        {
+            files.push(id_of(r.get(0))?);
+        }
+        for table in TEAM_TABLES {
+            tx.execute(
+                &format!("DELETE FROM {table} WHERE team_id = $1"),
+                &[&team.as_slice()],
+            )
+            .await?;
+        }
+        tx.execute("DELETE FROM teams WHERE id = $1", &[&team.as_slice()])
+            .await?;
+        tx.commit().await?;
+        Ok(Some(files))
+    }
+
+    async fn total_bytes(&self) -> Result<u64> {
+        let n: i64 = self
+            .client
+            .lock()
+            .await
+            .query_one("SELECT COALESCE(SUM(stored), 0)::BIGINT FROM teams", &[])
+            .await?
+            .get(0);
+        Ok(n.max(0) as u64)
+    }
+
+    async fn teams_made_by(&self, account: Id) -> Result<u64> {
+        let n: i64 = self
+            .client
+            .lock()
+            .await
+            .query_one(
+                "SELECT COUNT(*) FROM teams WHERE created_by = $1",
+                &[&account.as_slice()],
+            )
+            .await?
+            .get(0);
+        Ok(n as u64)
+    }
+
+    async fn put_code(&self, team: Id, code: CodeRow, now: i64) -> Result<bool> {
+        let mut client = self.client.lock().await;
+        let tx = client.transaction().await?;
+        tx.query_opt(
+            "SELECT 1 FROM teams WHERE id = $1 FOR UPDATE",
+            &[&team.as_slice()],
+        )
+        .await?;
+        let taken = tx
+            .query_opt(
+                "SELECT team_id FROM team_codes WHERE lookup = $1",
+                &[&code.lookup.as_slice()],
+            )
+            .await?
+            .map(|r| r.get::<_, Vec<u8>>(0));
+        if taken.is_some_and(|t| t != team.as_slice()) {
+            return Err(StoreError::Exists);
+        }
+        let replaced = tx
+            .query_opt(
+                "SELECT 1 FROM team_codes WHERE team_id = $1",
+                &[&team.as_slice()],
+            )
+            .await?
+            .is_some();
+        tx.execute(
+            "INSERT INTO team_codes (team_id, lookup, card, role, expires_at, set_at) VALUES ($1, $2, $3, $4, $5, $6)
+             ON CONFLICT (team_id) DO UPDATE SET lookup = EXCLUDED.lookup, card = EXCLUDED.card,
+               role = EXCLUDED.role, expires_at = EXCLUDED.expires_at, set_at = EXCLUDED.set_at",
+            &[
+                &team.as_slice(),
+                &code.lookup.as_slice(),
+                &code.card,
+                &code.role.as_str(),
+                &code.expires_at,
+                &now,
+            ],
+        )
+        .await?;
+        tx.commit().await?;
+        Ok(replaced)
+    }
+
+    async fn remove_code(&self, team: Id) -> Result<bool> {
+        let client = self.client.lock().await;
+        Ok(client
+            .execute(
+                "DELETE FROM team_codes WHERE team_id = $1",
+                &[&team.as_slice()],
+            )
+            .await?
+            > 0)
+    }
+
+    async fn code_by_lookup(&self, lookup: [u8; 16], now: i64) -> Result<Option<(Id, CodeRow)>> {
+        let client = self.client.lock().await;
+        client
+            .query_opt(
+                "SELECT team_id, lookup, card, role, expires_at, set_at FROM team_codes
+                 WHERE lookup = $1 AND (expires_at IS NULL OR expires_at > $2)",
+                &[&lookup.as_slice(), &now],
+            )
+            .await?
+            .map(|r| code_row(&r))
+            .transpose()
+    }
+
+    async fn code_of(&self, team: Id) -> Result<Option<CodeRow>> {
+        let client = self.client.lock().await;
+        Ok(client
+            .query_opt(
+                "SELECT team_id, lookup, card, role, expires_at, set_at FROM team_codes WHERE team_id = $1",
+                &[&team.as_slice()],
+            )
+            .await?
+            .map(|r| code_row(&r))
+            .transpose()?
+            .map(|(_, c)| c))
+    }
+}
+
+fn code_row(r: &tokio_postgres::Row) -> Result<(Id, CodeRow)> {
+    let role: String = r.get(3);
+    Ok((
+        id_of(r.get(0))?,
+        CodeRow {
+            lookup: id_of(r.get(1))?,
+            card: r.get(2),
+            role: Role::parse(&role),
+            expires_at: r.get(4),
+            set_at: r.get(5),
+        },
+    ))
 }

@@ -1,0 +1,359 @@
+<script lang="ts">
+  // « Serveurs d'équipe » of Réglages › Serveurs (MT-7, docs/TEAM-MULTI.md § 12.1, design/team-multi `serveurs`): a block
+  // per server, its address, its state and what this computer holds there; under it, its teams (the plaque, the name,
+  // the role, the members, what waits, « Ouvrir » their window), the requests of this account still waiting, then
+  // « Créer une équipe » and « Rejoindre avec un code ». Its menu « … »: « Ajouter un appareil à mon compte » and
+  // « Appareils du compte » (MT-8, shown under the servers by TeamAccountDevices),
+  // « Récupérer une équipe », « Retirer de ce poste ». The window « Équipes » (TeamHome) is gone into it (§ 12.2): the
+  // tile of each team and its window stay where one lives in the team.
+  import { onMount } from 'svelte';
+  import { t } from '../../lib/i18n';
+  import { menu } from '../../lib/menu.svelte';
+  import { openServers } from '../../lib/servers.svelte';
+  import { app } from '../../lib/state.svelte';
+  import { initials, waitingOf } from '../../lib/team-window';
+  import { teamServers, type TeamServerGroup } from '../../lib/team-servers';
+  import { askAccount, errorText, teams, teamsApi, type TeamView } from '../../lib/teams.svelte';
+  import { currentId, HERE } from '../../lib/spaces.svelte';
+  import { local } from '../../lib/transport';
+  import Icon from '../Icon.svelte';
+
+  /** The window on this computer: its teams are the store's, live. On a space, the store holds the space's teams (a
+   *  machine of a team): this computer's are read from its own core. */
+  const here = currentId() === HERE;
+  let mine = $state<TeamView[]>([]);
+  let mineRead = $state(false);
+
+  async function readMine() {
+    try {
+      mine = (await local<TeamView[]>('team_list')) ?? [];
+    } catch {
+      mine = [];
+    }
+    mineRead = true;
+  }
+
+  onMount(() => {
+    if (!here) void readMine();
+    else if (!teams.loaded) void teams.load();
+  });
+
+  const list = $derived(here ? teams.list : mine);
+  const loaded = $derived(here ? teams.loaded : mineRead);
+  const groups = $derived(teamServers(list));
+
+  let confirm = $state<string | null>(null);
+  let busy = $state<string | null>(null);
+
+  const roleOf = (team: TeamView) =>
+    team.role === 'admin'
+      ? t('team.card.admin')
+      : team.role === 'recovery'
+        ? t('team.card.recovery')
+        : team.role === 'service'
+          ? t('team.card.service')
+          : t('team.card.member');
+
+  function stateOf(g: TeamServerGroup): { text: string; tone: 'ok' | 'wait' | 'err' } {
+    if (g.state === 'before') return { text: t('servers.teams.before'), tone: 'wait' };
+    if (g.state === 'unreachable') return { text: t('servers.teams.unreachable'), tone: 'err' };
+    return { text: t('servers.teams.connected'), tone: 'ok' };
+  }
+
+  const openTeam = (team: TeamView) => (app.modal = { kind: 'team', step: 'home', teamId: team.id });
+
+  function more(e: MouseEvent, host: string) {
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    menu.open = {
+      x: r.right - 260,
+      y: r.bottom + 4,
+      keyboard: e.detail === 0,
+      items: [
+        // The account's devices (MT-8): one code for every team of the account, and the devices to take out.
+        ...(here
+          ? [
+              { label: t('servers.teams.addDevice'), icon: 'phone' as const, onClick: () => askAccount(host, 'add') },
+              { label: t('servers.teamAccount.devices'), icon: 'server' as const, onClick: () => askAccount(host, 'devices') },
+            ]
+          : []),
+        { label: t('servers.teams.recover'), icon: 'lock', onClick: () => (app.modal = { kind: 'team', step: 'recover', server: host }) },
+        { label: '', separator: true },
+        { label: t('servers.teams.remove'), danger: true, onClick: () => (confirm = host) },
+      ],
+    };
+  }
+
+  async function remove(host: string) {
+    confirm = null;
+    busy = host;
+    try {
+      if (here) {
+        await teamsApi.forgetServer(host);
+        await teams.load();
+      } else {
+        await local<void>('team_forget_server', { server: host });
+        await readMine();
+      }
+      app.toast(t('servers.teams.removed', { server: host }), 'ok');
+    } catch (e) {
+      app.toast(errorText(e), 'error');
+    } finally {
+      busy = null;
+    }
+  }
+</script>
+
+{#if groups.length}
+  <div class="servers">
+    {#each groups as g (g.host)}
+      {@const st = stateOf(g)}
+      <section class="srv" data-testid="team-server" data-host={g.host} aria-label={g.host}>
+        <header class="head">
+          <span class="ic" aria-hidden="true"><Icon name="team" size={15} /></span>
+          <div class="main">
+            <div class="l1">
+              <b class="host">{g.host}</b>
+              <span class="pill {st.tone}">{st.text}</span>
+            </div>
+            <span class="l2" class:said={!!g.error}>
+              {g.error ?? `${t('servers.teams.kind')} · ${t('servers.teams.count', { count: g.teams.length })}`}
+            </span>
+          </div>
+          <button
+            class="icon-btn"
+            aria-label={t('servers.teams.menu', { server: g.host })}
+            aria-haspopup="menu"
+            disabled={busy === g.host}
+            onclick={(e) => more(e, g.host)}
+            data-testid="team-server-menu"
+          >
+            <Icon name="more" size={14} />
+          </button>
+        </header>
+
+        {#if confirm === g.host}
+          <div class="confirm" role="alertdialog" aria-label={t('servers.teams.removeTitle', { server: g.host })}>
+            <b>{t('servers.teams.removeTitle', { server: g.host })}</b>
+            <p>{t('servers.teams.removeText')}</p>
+            <div class="acts">
+              <button class="btn" onclick={() => (confirm = null)}>{t('common.cancel')}</button>
+              <button class="btn primary danger-bg" onclick={() => void remove(g.host)}>{t('servers.teams.remove')}</button>
+            </div>
+          </div>
+        {/if}
+
+        <ul class="teams">
+          {#each g.teams as team (team.id)}
+            {@const n = waitingOf(team)}
+            <li class="team" data-testid="server-team" data-team={team.name}>
+              <span class="plaque" aria-hidden="true">{initials(team.name, 1)}</span>
+              <div class="main">
+                <div class="l1">
+                  <b>{team.name}</b>
+                  {#if n}<span class="pill wait" data-testid="server-team-waiting">{t('servers.teams.waiting', { count: n })}</span>{/if}
+                </div>
+                <span class="l2">{t('servers.teams.teamLine', { role: roleOf(team), count: team.members })}</span>
+              </div>
+              <button class="btn" onclick={() => openTeam(team)}>{t('servers.teams.open')}</button>
+            </li>
+          {/each}
+          {#each g.pending as team (team.id)}
+            <li class="team" data-testid="server-request" data-team={team.name}>
+              <span class="plaque dashed" aria-hidden="true">{initials(team.name, 1)}</span>
+              <div class="main">
+                <div class="l1">
+                  <b>{team.name}</b>
+                  <span class="pill wait">{t('servers.teams.pending')}</span>
+                </div>
+                <span class="l2">{t('servers.teams.pendingLine')}</span>
+              </div>
+              <button class="btn ghost" onclick={() => openTeam(team)}>{t('servers.teams.seeRequest')}</button>
+            </li>
+          {/each}
+        </ul>
+
+        <div class="ways">
+          <button
+            class="btn"
+            onclick={() => (app.modal = { kind: 'team', step: 'create', server: g.host })}
+            data-testid="team-server-create"
+          >
+            <Icon name="plus" size={13} />{t('servers.teams.create')}
+          </button>
+          <button class="btn" onclick={() => openServers('join', g.host)} data-testid="team-server-join">
+            <Icon name="key" size={13} />{t('servers.teams.join')}
+          </button>
+        </div>
+      </section>
+    {/each}
+  </div>
+{:else if loaded}
+  <p class="none" data-testid="team-servers-none">{t('servers.settings.teamNone')}</p>
+{/if}
+
+<style>
+  .servers {
+    display: grid;
+    gap: 12px;
+    margin-top: 12px;
+  }
+  .srv {
+    overflow: hidden;
+    border-radius: 10px;
+    box-shadow: inset 0 0 0 1px var(--line-2);
+  }
+  .head {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 12px;
+    align-items: center;
+    padding: 12px 14px;
+    background: var(--raise-2);
+    border-bottom: 1px solid var(--line);
+  }
+  .ic {
+    display: grid;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    border-radius: 8px;
+    color: var(--soft);
+    box-shadow: inset 0 0 0 1px var(--line-2);
+  }
+  .main {
+    display: grid;
+    gap: 3px;
+    min-width: 0;
+  }
+  .l1 {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 8px;
+    align-items: center;
+    min-width: 0;
+  }
+  .l1 b {
+    font-weight: 620;
+  }
+  .host {
+    overflow-wrap: anywhere;
+  }
+  .l2 {
+    overflow: hidden;
+    color: var(--muted);
+    font-size: 12px;
+    line-height: 1.45;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .l2.said {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .pill {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    height: 20px;
+    padding: 0 7px;
+    border-radius: 6px;
+    font-size: 11.5px;
+    font-weight: 600;
+    white-space: nowrap;
+    color: var(--soft);
+    box-shadow: inset 0 0 0 1px var(--line-2);
+  }
+  .pill.ok {
+    color: var(--run);
+    box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--run) 40%, transparent);
+  }
+  .pill.wait {
+    color: var(--wait);
+    background: var(--wait-bg);
+    box-shadow: inset 0 0 0 1px var(--wait-line);
+  }
+  .pill.err {
+    color: var(--del);
+    background: color-mix(in oklch, var(--del) 10%, transparent);
+    box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--del) 40%, transparent);
+  }
+  /* The teams under their server, a step in from its block, a hairline between them (the maquette `serveurs`). */
+  .teams {
+    display: grid;
+    margin: 0;
+    padding: 0 14px 0 56px;
+    list-style: none;
+  }
+  .team {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 12px;
+    align-items: center;
+    padding: 11px 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .plaque {
+    display: grid;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    border-radius: 7px;
+    box-shadow: inset 0 0 0 1px var(--line-3);
+    color: var(--text);
+    font-size: 12px;
+    font-weight: 700;
+  }
+  .plaque.dashed {
+    color: var(--muted);
+    box-shadow: none;
+    outline: 1px dashed var(--line-3);
+    outline-offset: -1px;
+  }
+  .team .btn {
+    white-space: nowrap;
+  }
+  .ways {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 12px 14px 14px 56px;
+  }
+  .confirm {
+    display: grid;
+    gap: 8px;
+    margin: 12px 14px 0 56px;
+    padding: 12px 14px;
+    border-radius: 10px;
+    background: var(--raise-2);
+    box-shadow: inset 0 0 0 1px var(--line-2);
+  }
+  .confirm p {
+    max-width: 64ch;
+    margin: 0;
+    color: var(--soft);
+    line-height: 1.5;
+  }
+  .acts {
+    display: flex;
+    gap: 8px;
+  }
+  .danger-bg {
+    background: var(--del);
+  }
+  .none {
+    max-width: 64ch;
+    margin: 12px 0 0;
+    color: var(--muted);
+    font-size: 12.5px;
+    line-height: 1.5;
+  }
+  @container settings (max-width: 560px) {
+    .teams,
+    .ways {
+      padding-left: 14px;
+    }
+    .confirm {
+      margin-left: 14px;
+    }
+  }
+</style>

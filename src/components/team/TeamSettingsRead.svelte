@@ -3,10 +3,13 @@
   // per setting in words — its value, its reason, who wrote it —, what is imposed apart from what is recommended, and
   // what waits for this device's consent (a proxy, a command), marked. « Historique » and « Modifier… » open the full
   // screen of the settings (TS-13), where the consents are given; then what concerns this device.
+  import { onMount } from 'svelte';
   import { t } from '../../lib/i18n';
+  import { teamCodeApi } from '../../lib/team-code';
   import { settingLines, versionLine, type SettingLine, type Sub } from '../../lib/team-window';
-  import { teams } from '../../lib/teams.svelte';
+  import { errorText, teams } from '../../lib/teams.svelte';
   import Icon from '../Icon.svelte';
+  import Switch from '../settings/Switch.svelte';
   import TeamAuditSection from '../settings/TeamAuditSection.svelte';
 
   let { teamId, admin, onsub }: { teamId: string; admin: boolean; onsub: (sub: Sub) => void } = $props();
@@ -15,6 +18,29 @@
   const lines = $derived(s ? settingLines(s) : null);
   const version = $derived(s ? versionLine(s) : null);
   const name = $derived(teams.byId(teamId)?.name ?? '');
+
+  /** « Vérifier chaque arrivée » (MT-5), as the team's encrypted stream says it: off until an administrator turns it on. */
+  let verify = $state<boolean | null>(null);
+  let verifyBusy = $state(false);
+  let verifyError = $state('');
+  onMount(() => {
+    teamCodeApi
+      .get(teamId)
+      .then((v) => (verify = v?.view.verifyArrivals ?? null))
+      .catch((e) => (verifyError = errorText(e)));
+  });
+  async function setVerify(on: boolean) {
+    verifyBusy = true;
+    verifyError = '';
+    try {
+      verify = (await teamCodeApi.verify(teamId, on)).view.verifyArrivals;
+    } catch (e) {
+      verify = !on;
+      verifyError = errorText(e);
+    } finally {
+      verifyBusy = false;
+    }
+  }
 
   /** « La raison » · who wrote it. */
   const whyOf = (l: SettingLine) =>
@@ -93,6 +119,32 @@
     {/if}
   {/if}
 
+  {#if verify !== null || verifyError}
+    <section aria-label={t('teamWindow.verify.title')} data-testid="team-verify">
+      <h4>{t('teamWindow.verify.title')}</h4>
+      {#if verify !== null}
+        <div class="line">
+          <div class="tx">
+            <span class="label">{t('teamWindow.verify.label')}</span>
+            <span class="why" id="team-verify-hint">{t('teamWindow.verify.hint')}</span>
+          </div>
+          {#if admin}
+            <Switch
+              on={verify}
+              label={t('teamWindow.verify.label')}
+              describedby="team-verify-hint"
+              disabled={verifyBusy}
+              onchange={setVerify}
+            />
+          {:else}
+            <span class="value">{verify ? t('teamWindow.verify.on') : t('teamWindow.verify.off')}</span>
+          {/if}
+        </div>
+      {/if}
+      {#if verifyError}<p class="error" role="alert">{verifyError}</p>{/if}
+    </section>
+  {/if}
+
   <section aria-label={t('teamWindow.settings.device')}>
     <h4>{t('teamWindow.settings.device')}</h4>
     <div class="links">
@@ -155,6 +207,11 @@
   }
   .muted {
     color: var(--muted);
+  }
+  .error {
+    margin: 8px 0 0;
+    color: var(--del);
+    font-size: 12.5px;
   }
   .small {
     padding-top: 8px;

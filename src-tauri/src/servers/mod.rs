@@ -383,6 +383,10 @@ pub struct View {
     /// while the window is on a server (whose own the window reads otherwise).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub locks: Option<crate::locks::Locks>,
+    /// The languages of this computer's settings (ESC-893): the window's while the space it is on gives no state (a
+    /// server to add again, out of reach), whose own language wins once its state comes.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lang: Option<crate::i18n::LangInfo>,
 }
 
 /// How the door of a server stands (`tunnel` for the window, its name of before EX-6).
@@ -675,6 +679,7 @@ impl Servers {
             tokens_in_file: !self.file_tokens().is_empty(),
             this_device: this_device(),
             locks: None,
+            lang: None,
         }
     }
 
@@ -692,6 +697,18 @@ impl Servers {
     /// The two lines that inscribe this computer in a server's configuration (`ESCOUADE_OWNER`, `ESCOUADE_CLAIM_KEY`).
     pub fn claim_lines(&self) -> Result<claim::ClaimLines> {
         claim::lines(&*self.claim_store())
+    }
+
+    /// The secrets of a claim of a team server (MT-2, `docs/TEAM-MULTI.md` §5: this computer's one owner key, for both
+    /// kinds of servers): its owner key's seed, and the claim key that waits for a claim. Never shown.
+    pub fn claim_secrets(&self) -> Result<([u8; 32], Option<[u8; 32]>)> {
+        let store = self.claim_store();
+        Ok((claim::owner_seed(&*store)?, claim::claim_key(&*store)))
+    }
+
+    /// The claim key proved a certificate: forgotten (one use).
+    pub fn claim_key_used(&self) {
+        claim::forget_claim_key(&*self.claim_store());
     }
 
     /// This computer's owner key, as `ESCOUADE_OWNER` holds it: what « Ce serveur t'attend » compares.

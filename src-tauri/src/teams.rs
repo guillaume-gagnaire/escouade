@@ -214,6 +214,28 @@ const LAST_ADMIN: &str =
     "C’est le dernier administrateur de l’équipe : nomme d’abord quelqu’un d’autre administrateur.";
 
 /// What the window says of an error of the team client, in French.
+/// A creation the server refuses for want of a right (MT-7): said as what to do, never as a token to type.
+fn create_refusal(e: &TeamError) -> Option<String> {
+    match e {
+        // The server's « bad_token » / « token_used » come back as an invitation's words: at a creation they mean the
+        // account has no right to create here.
+        TeamError::InvitationUnknown | TeamError::InvitationUsed => Some(CREATE_REFUSED.into()),
+        TeamError::Client(c)
+            if matches!(
+                c.code(),
+                Some("bad_token" | "token_used" | "forbidden" | "not_allowed")
+            ) =>
+        {
+            Some(CREATE_REFUSED.into())
+        }
+        _ => None,
+    }
+}
+
+/// The server does not let this account create a team (M1).
+pub const CREATE_REFUSED: &str =
+    "Ce serveur ne te laisse pas créer d’équipe : demande l’accès à son propriétaire, ou installe ton propre serveur.";
+
 pub fn say(e: &TeamError) -> String {
     if e.alarm().is_some() {
         return FORK.into();
@@ -480,6 +502,17 @@ pub struct TeamView {
     pub last_error: Option<String>,
     /// A team of protocol 1 left on this device (MT-3): unreadable to this Escouade, its window says to remove it.
     pub legacy: bool,
+}
+
+/// A team server claimed by this device (MT-2): its host, and the fingerprint pinned (its own certificate). No secret.
+#[derive(Clone, Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct TeamClaimed {
+    pub server: String,
+    pub fingerprint: Option<String>,
+    /// The claim key proved the certificate: the caller forgets it (one use).
+    #[serde(skip)]
+    pub used_claim_key: bool,
 }
 
 /// This device's account on a server (`GET /v2/me`, MT-3): what Réglages › Serveurs lists under the server (MT-7).
@@ -782,6 +815,9 @@ mod team_costs;
 
 #[path = "teams_account.rs"]
 mod team_account;
+#[path = "teams_code.rs"]
+mod team_code;
+pub use team_code::{CodeGesture, TeamCodeView};
 #[path = "teams_heard.rs"]
 mod team_heard;
 pub use team_account::{AccountJoinView, AccountPairView};
@@ -1219,7 +1255,9 @@ impl Teams {
         })
     }
 
-    /// Creates a team on the server with the token of `escouade-team-server init`. Gives its 24 words, shown once.
+    /// Creates a team on the server (« Créer une équipe » under it, MT-7): the window asks no token any more; the
+    /// server decides whether this account may create one (M1, MT-2/MT-4). A token given still goes (a server of
+    /// before). Gives its 24 words, shown once.
     pub async fn create(
         &self,
         server: &str,
@@ -1229,9 +1267,6 @@ impl Teams {
     ) -> Result<Created, String> {
         let (base, host) = address(server)?;
         let token = token.trim();
-        if token.is_empty() {
-            return Err("Donne le jeton que `escouade-team-server init` a affiché.".into());
-        }
         let escrow: Option<EscrowTeamHalf> = match escrow {
             Some((half, holder)) => {
                 Some(escouade_team::escrow::parse_team(&half, &holder).map_err(|e| say(&e))?)
@@ -1241,7 +1276,7 @@ impl Teams {
         let setup = self.setup(&base, &host)?;
         let (mut team, recovery) = Team::create(setup, token, MemberId(random_id()), escrow, now())
             .await
-            .map_err(|e| say(&e))?;
+            .map_err(|e| create_refusal(&e).unwrap_or_else(|| say(&e)))?;
         let _ = team.sync().await;
         let id = hex::encode(team.id());
         let words: Vec<String> = recovery.words().iter().map(|w| w.to_string()).collect();
@@ -1513,6 +1548,7 @@ impl Teams {
 
     /// What a link says before joining: its server, the team's six words, whether it is one's own device.
     pub fn join_preview(&self, link: &str) -> Result<JoinPreview, String> {
+        code_said(link)?;
         let link = parse_link(link)?;
         Ok(JoinPreview {
             server: link.server.clone(),
@@ -1523,6 +1559,7 @@ impl Teams {
 
     /// Joins by a link: the device enrols and asks; it is in once an administrator online let it in.
     pub async fn join(&self, link: &str, name: &str) -> Result<TeamView, String> {
+        code_said(link)?;
         let link = parse_link(link)?;
         self.join_by(&link, name).await
     }
@@ -1781,6 +1818,10 @@ impl Teams {
                             if plan.reads(&audit::KEY_STREAM.0) {
                                 self.read_audit(&mut t).await;
                             }
+                            // The team code (MT-5): its card follows the administrators and the key.
+                            if plan.reads(&escouade_team::teamcode::ARRIVAL_STREAM.0) {
+                                self.read_code(id, &mut t).await;
+                            }
                             Ok(())
                         }
                         Err(e) => Err(e),
@@ -1974,6 +2015,44 @@ impl Teams {
         })
     }
 
+    /// « Prendre le serveur » of a new team server (MT-2, `docs/TEAM-MULTI.md` §5): this device becomes its owner's,
+    /// by the owner's key inscribed in its configuration or by the line of its log; nothing is signed, sent nor pinned
+    /// before its certificate is proved (`escouade_team::claim`). The device's key for the account there is kept as an
+    /// enrolment keeps it. The server's host, and the fingerprint pinned (its own certificate).
+    pub async fn claim_server(
+        &self,
+        url: &str,
+        by: escouade_team::claim::By<'_>,
+    ) -> Result<TeamClaimed, escouade_team::claim::ClaimError> {
+        use escouade_team::claim::ClaimError;
+        let (base, host) = address(url).map_err(ClaimError::Reach)?;
+        let settings = (self.settings)();
+        let data = self.root.parent().unwrap_or(&self.root).to_path_buf();
+        let pins = crate::servertrust::pins(&data);
+        let net = crate::tls::Net::of(&settings);
+        let builder = crate::servertrust::builder_of(&settings);
+        let way = escouade_cert::client::Way {
+            pins: &pins,
+            public: crate::tls::verifier(&net),
+            builder: &builder,
+        };
+        let taken =
+            escouade_team::claim::claim_for_device(&way, &base, &host, &self.vault(), by).await?;
+        // Its kind retained (EX-1): a team server from now on.
+        if let Err(e) =
+            crate::servertrust::retain_kind(&data, &base, crate::servertrust::ServerKind::Team)
+        {
+            log::warn!("teams: the kind of the server claimed is not kept: {e}");
+        }
+        log::info!("teams: this device claimed the team server {host}");
+        (self.changed)();
+        Ok(TeamClaimed {
+            server: host,
+            fingerprint: taken.fingerprint.map(|f| f.display()),
+            used_claim_key: taken.used_claim_key,
+        })
+    }
+
     fn vault(&self) -> Vault {
         Vault::new(self.keychain.clone(), self.root.join("secrets"))
     }
@@ -2151,6 +2230,17 @@ pub fn watch_every() -> Duration {
 
 /// Reads the projects of the team this device follows (TS-5) and sends what waits: the copies the window will read
 /// (TS-6). A project kept to members this device is not among is left aside.
+/// A team code pasted or opened where an invitation goes (MT-5): recognized and said, never sent. The request it makes
+/// is the next step (MT-6).
+fn code_said(text: &str) -> Result<(), String> {
+    match escouade_team::teamcode::parse_link(text) {
+        Some((server, _)) => Err(format!(
+            "C’est le code d’une équipe de {server}. Entrer par un code se fait par une demande qu’un administrateur fait entrer, que cette version n’envoie pas encore : demande-lui une invitation."
+        )),
+        None => Ok(()),
+    }
+}
+
 async fn sync_projects(t: &mut Team, plan: &ReadPlan) -> Result<(), TeamError> {
     for project in t.projects() {
         // In the background, a project a frame named alone (`teams_heard.rs`).

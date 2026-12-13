@@ -554,3 +554,25 @@ Règle : jamais « serveur » seul quand la sorte compte.
 | Adresse du serveur | Server address | le seul champ |
 | Reconnu | Recognized | la pastille de la sorte reconnue |
 | Ce qu’Escouade a essayé | What Escouade tried | les étapes de la reconnaissance |
+
+## L’onglet Serveurs (MT-7, ESC-866)
+
+« Serveur d’équipe » et « serveur d’exécution » sont les mots de l’interface (`docs/TEAM-MULTI.md` § 12.3) : jamais « serveur » seul quand la sorte compte. « Le mode serveur » garde son nom (la fonction) ; la machine s’y appelle « serveur d’exécution ». Plus aucun texte ne demande un jeton de création : le serveur décide si le compte peut créer une équipe.
+
+| Français | Anglais | Note |
+|---|---|---|
+| Serveurs d’équipe | Team servers | le bloc de Réglages › Serveurs |
+| Serveurs d’exécution | Execution servers | le bloc de Réglages › Serveurs (les espaces) |
+| Créer une équipe | Create a team | sous son serveur d’équipe, sans jeton |
+| Rejoindre avec un code | Join with a code | un code d’équipe ou un lien escouade:// |
+| code d’équipe | team code | `K7Q4-M2XZ-8PRT-W9HB` |
+| Rejoindre une équipe… | Join a team… | le menu « + » de la barre des projets |
+| En attente | Pending | une demande de ce compte qu’un administrateur doit valider |
+| Ta demande attend un administrateur | Your request is waiting for an administrator | |
+| Ajouter un appareil à mon compte | Add a device to my account | le menu « … » d’un serveur d’équipe |
+| Récupérer une équipe | Recover a team | |
+| Retirer de ce poste | Remove from this computer | |
+| Machine de l’équipe {team} | Machine of the {team} team | un serveur d’exécution entré dans une équipe |
+| Propriétaire / Opérateur | Owner / Operator | le rôle du compte sur un serveur d’équipe (montré quand le serveur le dit, MT-2) |
+| Injoignable | Unreachable | |
+| D’une version d’avant | From an older version | |

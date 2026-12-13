@@ -643,6 +643,9 @@ escouade_command::commands! {
         commands::team_machine_remove,
         // A role changed (TU-2), an administrator's gesture as an admission.
         commands::team_set_role,
+        // The team code (MT-5): shown, drawn, disabled, and « Vérifier chaque arrivée », an administrator's gestures.
+        commands::team_code,
+        commands::team_code_change,
         // A server's backup sealed into a file of this computer, and opened again (ESC-35): paths of this machine.
         commands::backup_seal_open,
         commands::backup_seal_write,
@@ -720,6 +723,7 @@ escouade_command::commands! {
         commands::servers_recognize,
         commands::servers_claim_lines,
         commands::servers_claim,
+        commands::servers_claim_team,
         commands::servers_pair,
         commands::server_rotate_certificate,
         commands::server_link,

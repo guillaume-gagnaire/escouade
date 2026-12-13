@@ -6,7 +6,7 @@ import { cleanup, render, screen, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setLang } from '../../lib/i18n';
-import { teams, type AccountPairView, type TeamView } from '../../lib/teams.svelte';
+import { askAccount, teams, type AccountPairView, type TeamView } from '../../lib/teams.svelte';
 import { fakeBackend, resetApp } from '../../test/ipc';
 import TeamAccountDevices from './TeamAccountDevices.svelte';
 
@@ -52,13 +52,11 @@ describe('Serveurs d’équipe', () => {
     });
     teams.loaded = false;
     render(TeamAccountDevices);
-    const row = await screen.findByTestId('team-account-host');
-    expect(row).toHaveTextContent('team.example.test');
-    expect(row).toHaveTextContent('ACME, Blue');
-
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
-    await user.click(within(row).getByTestId('team-account-add'));
+    // « Ajouter un appareil à mon compte » from the server's menu (TeamServers).
+    askAccount('team.example.test', 'add');
     expect(await screen.findByTestId('team-account-code')).toHaveTextContent('K7Q4M-2XZ8P');
+    expect(screen.getByTestId('team-account-pairing')).toHaveTextContent('team.example.test');
 
     await vi.advanceTimersByTimeAsync(1100);
     const words = await screen.findByTestId('team-account-words');
@@ -86,7 +84,7 @@ describe('Serveurs d’équipe', () => {
     teams.loaded = false;
     render(TeamAccountDevices);
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
-    await user.click(await screen.findByTestId('team-account-devices'));
+    askAccount('team.example.test', 'devices');
     const rows = await screen.findAllByTestId('team-account-device');
     expect(rows).toHaveLength(2);
     expect(rows[0]).toHaveTextContent('cet appareil');
@@ -104,6 +102,7 @@ describe('Serveurs d’équipe', () => {
     teams.loaded = false;
     render(TeamAccountDevices);
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    await user.click(await screen.findByText('Rejoindre mon compte par un code'));
     const form = await screen.findByTestId('team-account-join');
     await user.type(within(form).getByLabelText('Adresse du serveur'), 'https://team.example.test');
     await user.type(within(form).getByLabelText('Code'), 'K7Q4M-2XZ8P');

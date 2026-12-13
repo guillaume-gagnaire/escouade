@@ -22,6 +22,7 @@
   import Icon from '../Icon.svelte';
   import TeamAdmissions from './TeamAdmissions.svelte';
   import TeamAlerts from './TeamAlerts.svelte';
+  import TeamCode from './TeamCode.svelte';
   import TeamMachines from './TeamMachines.svelte';
 
   let {
@@ -171,6 +172,9 @@
       </ul>
     </section>
   {/if}
+
+  <!-- The team code (MT-5): an administrator's alone draws, sees and copies it. -->
+  {#if admin}<TeamCode {team} />{/if}
 
   <section aria-label={t('teamWindow.members.inTeam')}>
     {#if loadError && !list}
