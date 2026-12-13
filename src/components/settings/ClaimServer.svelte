@@ -6,10 +6,13 @@
   // is inscribed in its configuration by two lines (ESCOUADE_OWNER, ESCOUADE_CLAIM_KEY). The secrets never show: the
   // claim key is masked, copied whole. A server taken already is paired by the code its owner made (EX-3). Either way
   // this computer's device there is one of its key, proven at each connection over https: « Ouvrir l'espace ».
+  // A new team server (MT-2, ESC-861) is taken the same ways (`claimTeamServer`), this computer then its owner, in no
+  // team yet: no space to open; the rest (« Créer une équipe ») is MT-4 and MT-7.
   import { t } from '../../lib/i18n';
   import {
     claimLines,
     claimServer,
+    claimTeamServer,
     goToServer,
     loadServers,
     pairServer,
@@ -22,7 +25,10 @@
 
   let { found }: { found: Recognized } = $props();
 
-  const IMAGE = 'ghcr.io/guillaume-gagnaire/escouade/escouade-server';
+  // A team server (MT-2, ESC-861) is taken the same ways, this computer then its owner: no space to open.
+  const team = $derived(found.kind === 'team');
+  const program = $derived(team ? 'escouade-team-server' : 'escouade-server');
+  const IMAGE = $derived(`ghcr.io/guillaume-gagnaire/escouade/${program}`);
 
   let name = $state('');
   let device = $state(servers.view?.thisDevice ?? '');
@@ -31,7 +37,7 @@
   let askPaste = $state(false);
   let busy = $state(false);
   let error = $state('');
-  let done = $state<{ id: string; fingerprint?: string; paired?: boolean } | null>(null);
+  let done = $state<{ id: string; fingerprint?: string; paired?: boolean; team?: boolean } | null>(null);
   let pairCode = $state('');
   let opening = $state(false);
   let lines = $state<ClaimLines | null>(null);
@@ -72,6 +78,12 @@
     busy = true;
     error = '';
     try {
+      if (team) {
+        const r = await claimTeamServer({ url: found.url, code, pasted: askPaste ? pasted : undefined });
+        if (r.outcome === 'ok') done = { id: r.value.server, fingerprint: r.value.fingerprint ?? undefined, team: true };
+        else await settle({ outcome: 'problem', problem: r.problem }, false);
+        return;
+      }
       const r = await claimServer({
         url: found.url,
         name: name.trim() || found.host,
@@ -132,15 +144,15 @@
           { label: 'Coolify', text: `${ownLine}\n${keyShown}` },
           {
             label: 'Docker',
-            text: `docker run -d --name escouade-server -e ESCOUADE_OWNER=${lines.owner} -e ESCOUADE_CLAIM_KEY=… -v escouade:/data ${IMAGE}`,
+            text: `docker run -d --name ${program} -e ESCOUADE_OWNER=${lines.owner} -e ESCOUADE_CLAIM_KEY=… -v escouade:/data ${IMAGE}`,
           },
           {
             label: 'Compose',
-            text: `services:\n  escouade-server:\n    image: ${IMAGE}\n    environment:\n      ESCOUADE_OWNER: ${lines.owner}\n      ESCOUADE_CLAIM_KEY: …`,
+            text: `services:\n  ${program}:\n    image: ${IMAGE}\n    environment:\n      ESCOUADE_OWNER: ${lines.owner}\n      ESCOUADE_CLAIM_KEY: …`,
           },
           {
             label: 'systemd',
-            text: `[Service]\nEnvironment=ESCOUADE_OWNER=${lines.owner}\nEnvironment=ESCOUADE_CLAIM_KEY=…\nExecStart=/usr/local/bin/escouade-server --listen 0.0.0.0`,
+            text: `[Service]\nEnvironment=ESCOUADE_OWNER=${lines.owner}\nEnvironment=ESCOUADE_CLAIM_KEY=…\nExecStart=/usr/local/bin/${team ? `${program} serve --data /var/lib/${program}` : `${program} --listen 0.0.0.0`}`,
           },
         ]
       : [],
@@ -179,27 +191,31 @@
 {/snippet}
 
 {#if done}
-  <div class="way done" data-testid="claim-done" role="status">
+  <div class="way done" data-testid="claim-done" data-kind={done.team ? 'team' : 'run'} role="status">
     <h3><Icon name="check" size={14} />{t(done.paired ? 'servers.add.claim.pairedTitle' : 'servers.add.claim.doneTitle')}</h3>
     <p>
-      {t(done.paired ? 'servers.add.claim.pairedText' : 'servers.add.claim.doneText', {
+      {t(done.paired ? 'servers.add.claim.pairedText' : done.team ? 'servers.add.claim.teamDoneText' : 'servers.add.claim.doneText', {
         pinned: done.fingerprint ? t('servers.add.claim.donePinned', { fingerprint: done.fingerprint }) : '',
       })}
     </p>
-    <div class="acts">
-      <button class="btn primary" disabled={opening} onclick={() => void open()} data-testid="claim-open">
-        {opening ? t('servers.add.claim.opening') : t('servers.add.claim.open')}
-      </button>
-    </div>
+    {#if !done.team}
+      <div class="acts">
+        <button class="btn primary" disabled={opening} onclick={() => void open()} data-testid="claim-open">
+          {opening ? t('servers.add.claim.opening') : t('servers.add.claim.open')}
+        </button>
+      </div>
+    {/if}
   </div>
 {:else if mine}
   <div class="way waits" data-testid="claim-waits">
     <h3><Icon name="key" size={14} />{t('servers.add.claim.waitsTitle')}</h3>
-    <p>{t('servers.add.claim.waitsText')}</p>
-    <label class="row">
-      <span>{t('servers.add.claim.spaceName')}</span><input class="field" bind:value={name} placeholder={found.host} />
-    </label>
-    <label class="row"><span>{t('servers.add.claim.device')}</span><input class="field" bind:value={device} /></label>
+    <p>{t(team ? 'servers.add.claim.teamWaitsText' : 'servers.add.claim.waitsText')}</p>
+    {#if !team}
+      <label class="row">
+        <span>{t('servers.add.claim.spaceName')}</span><input class="field" bind:value={name} placeholder={found.host} />
+      </label>
+      <label class="row"><span>{t('servers.add.claim.device')}</span><input class="field" bind:value={device} /></label>
+    {/if}
     {#if askPaste}
       <p class="sub">{t('servers.add.claim.pasteText')}</p>
       <label class="row"><span>{t('servers.add.claim.pasteLabel')}</span><input class="field mono" bind:value={pasted} /></label>

@@ -66,6 +66,10 @@ pub enum ClaimError {
     /// The server refused: its status and its reason (`taken`, `signature`, `code`, `wait`…).
     #[error("refused: {status} {error}")]
     Refused { status: u16, error: String },
+    /// The key of the account could not be kept on this device (the keychain out of reach): the claim passed, the
+    /// server is taken by a key this device lost.
+    #[error("the keychain: {0}")]
+    Keychain(String),
     #[error("{0}")]
     Net(String),
 }
@@ -275,4 +279,31 @@ async fn post<B: serde::Serialize, R: serde::de::DeserializeOwned>(
             error,
         })
     }
+}
+
+/// [`claim`] for this device: its key for the account there drawn here, then kept in `vault` under `server` (the
+/// server's host, as [`crate::Setup::server`] names it), as an enrolment keeps it. The owner's device then signs in by
+/// it, for the routes of the server and the teams it will make (MT-4). Nothing is kept when the claim fails.
+pub async fn claim_for_device(
+    way: &Way<'_>,
+    url: &str,
+    server: &str,
+    vault: &crate::Vault,
+    by: By<'_>,
+) -> Result<Taken, ClaimError> {
+    let mut seed = [0u8; 32];
+    getrandom::fill(&mut seed).map_err(net)?;
+    let auth = ed25519_dalek::SigningKey::from_bytes(&seed);
+    let taken = claim(way, url, &auth.verifying_key(), by).await?;
+    vault
+        .put_server_keys(
+            server,
+            &crate::keychain::ServerKeys {
+                account: taken.account,
+                device: taken.device,
+                auth: auth.to_bytes(),
+            },
+        )
+        .map_err(|e| ClaimError::Keychain(e.to_string()))?;
+    Ok(taken)
 }
