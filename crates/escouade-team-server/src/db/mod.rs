@@ -957,6 +957,31 @@ pub trait Store: Send + Sync {
     /// The next number of a project's tickets (§4.1): 1, 2, 3…, one at a time, never twice.
     /// It makes the project known (counted in `max_projects`, SR2-04).
     async fn next_key(&self, team: Id, project: Id, quotas: Quotas) -> Result<u64>;
+
+    // The team code (MT-5, `docs/TEAM-MULTI.md` §7.1, §10.1): the server keeps its lookup and its sealed card, never
+    // the code.
+
+    /// Sets the team's code: its lookup, its card, the arrival role, its expiry (seconds). One code per team: a new one
+    /// replaces the one before, whose lookup no longer finds anything. `Exists` when the lookup is another team's.
+    /// Whether it replaced one.
+    async fn put_code(&self, team: Id, code: CodeRow, now: i64) -> Result<bool>;
+    /// Takes the team's code away; false when it had none.
+    async fn remove_code(&self, team: Id) -> Result<bool>;
+    /// The code found by its lookup, while it has not expired at `now`: None for a lookup nobody set, one replaced or
+    /// taken away, one expired. The same None for each.
+    async fn code_by_lookup(&self, lookup: [u8; 16], now: i64) -> Result<Option<(Id, CodeRow)>>;
+    /// The team's code as kept, expired or not.
+    async fn code_of(&self, team: Id) -> Result<Option<CodeRow>>;
+}
+
+/// A team code as the server keeps it (MT-5): its lookup and its sealed card, never the code.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CodeRow {
+    pub lookup: [u8; 16],
+    pub card: Vec<u8>,
+    pub role: Role,
+    pub expires_at: Option<i64>,
+    pub set_at: i64,
 }
 
 /// The bound of a page of entries.

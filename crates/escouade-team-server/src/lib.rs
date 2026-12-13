@@ -32,7 +32,7 @@ use axum::extract::{ConnectInfo, MatchedPath, Request, State};
 use axum::http::{header, StatusCode};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{delete, get, post};
+use axum::routing::{delete, get, post, put};
 use axum::{Extension, Router};
 
 use crate::config::{Config, Limits};
@@ -241,8 +241,7 @@ impl Server {
     /// - **A team's**, under `/v2/teams/{team}/`: every route of protocol 1, each checking that the device of the session
     ///   is a member of `{team}` (`auth::Authed`), 404 otherwise.
     /// - **To come**, beside them: the server's (`/v2/server/…`, MT-2), the teams made and deleted (`POST /v2/teams`,
-    ///   `DELETE /v2/teams/{team}`, MT-4), a team's code (`/v2/teams/{team}/code`, `/v2/codes/{lookup}`, MT-5), the
-    ///   requests to enter (`/v2/teams/{team}/requests…`, MT-6), the accounts (`/v2/accounts…`, MT-2, MT-8). Each one is
+    ///   `DELETE /v2/teams/{team}`, MT-4), the requests to enter (`/v2/teams/{team}/requests…`, MT-6), the accounts (`/v2/accounts…`, MT-2, MT-8). Each one is
     ///   a `.route` of this function: `tests/isolation.rs` reads them here, and fails on a route it has no line for.
     pub fn router(&self) -> Router {
         let limits = &self.app.limits;
@@ -269,6 +268,19 @@ impl Server {
                 )),
             )
             .route("/v2/pair/{slot}/take", post(api::pair_take))
+            // A team code's card, by its lookup (MT-5): with a session, at the pace of the pairing by address (§9).
+            .route(
+                "/v2/codes/{lookup}",
+                get(api::code_card).route_layer(middleware::from_fn_with_state(
+                    self.app.clone(),
+                    limit_pairing,
+                )),
+            )
+            // The team code (MT-5): set, replaced, taken away by an administrator.
+            .route(
+                "/v2/teams/{team}/code",
+                put(api::put_code).delete(api::remove_code),
+            )
             .route("/v2/teams/{team}/devices", get(api::devices))
             .route(
                 "/v2/teams/{team}/devices/enrollments",

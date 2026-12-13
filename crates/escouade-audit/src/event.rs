@@ -403,6 +403,15 @@ detail!(
     EscrowDetail { key: Digest }
 );
 detail!(
+    /// A team code set (MT-5): whether it replaced one, the arrival role, its expiry. Never the code, nor its lookup.
+    CodeSet {
+        replaced: bool,
+        role: Role,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        expires: Option<Time>,
+    }
+);
+detail!(
     /// The heads a device saw for one epoch (a fork), or the head it went back to.
     ForkDetail {
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -665,6 +674,9 @@ events! {
     RecoveryUsed = "recovery.used", 5, Nothing, Nothing;
     EscrowSet = "escrow.set", 4, Nothing, EscrowDetail;
     EscrowRemoved = "escrow.removed", 4, Nothing, EscrowDetail;
+    /// A team code set or replaced (MT-5, `docs/TEAM-MULTI.md` §9): never the code, nor its lookup.
+    CodeSet = "code.set", 3, Nothing, CodeSet;
+    CodeRemoved = "code.removed", 3, Nothing, Nothing;
     TeamFork = "team.fork", 5, Nothing, ForkDetail;
     TeamRollback = "team.rollback", 5, Nothing, ForkDetail;
     // 1.2 The accesses to the server.

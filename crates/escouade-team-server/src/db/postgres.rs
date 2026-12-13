@@ -163,6 +163,14 @@ CREATE TABLE IF NOT EXISTS dropped_entries (
     operator TEXT NOT NULL,
     at BIGINT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS team_codes (
+    team_id BYTEA PRIMARY KEY,
+    lookup BYTEA NOT NULL UNIQUE,
+    card BYTEA NOT NULL,
+    role TEXT NOT NULL,
+    expires_at BIGINT,
+    set_at BIGINT NOT NULL
+);
 CREATE INDEX IF NOT EXISTS dropped_team ON dropped_entries(team_id);
 ";
 
@@ -2028,4 +2036,98 @@ impl Store for Postgres {
         tx.commit().await?;
         Ok(n as u64)
     }
+
+    async fn put_code(&self, team: Id, code: CodeRow, now: i64) -> Result<bool> {
+        let mut client = self.client.lock().await;
+        let tx = client.transaction().await?;
+        tx.query_opt(
+            "SELECT 1 FROM teams WHERE id = $1 FOR UPDATE",
+            &[&team.as_slice()],
+        )
+        .await?;
+        let taken = tx
+            .query_opt(
+                "SELECT team_id FROM team_codes WHERE lookup = $1",
+                &[&code.lookup.as_slice()],
+            )
+            .await?
+            .map(|r| r.get::<_, Vec<u8>>(0));
+        if taken.is_some_and(|t| t != team.as_slice()) {
+            return Err(StoreError::Exists);
+        }
+        let replaced = tx
+            .query_opt(
+                "SELECT 1 FROM team_codes WHERE team_id = $1",
+                &[&team.as_slice()],
+            )
+            .await?
+            .is_some();
+        tx.execute(
+            "INSERT INTO team_codes (team_id, lookup, card, role, expires_at, set_at) VALUES ($1, $2, $3, $4, $5, $6)
+             ON CONFLICT (team_id) DO UPDATE SET lookup = EXCLUDED.lookup, card = EXCLUDED.card,
+               role = EXCLUDED.role, expires_at = EXCLUDED.expires_at, set_at = EXCLUDED.set_at",
+            &[
+                &team.as_slice(),
+                &code.lookup.as_slice(),
+                &code.card,
+                &code.role.as_str(),
+                &code.expires_at,
+                &now,
+            ],
+        )
+        .await?;
+        tx.commit().await?;
+        Ok(replaced)
+    }
+
+    async fn remove_code(&self, team: Id) -> Result<bool> {
+        let client = self.client.lock().await;
+        Ok(client
+            .execute(
+                "DELETE FROM team_codes WHERE team_id = $1",
+                &[&team.as_slice()],
+            )
+            .await?
+            > 0)
+    }
+
+    async fn code_by_lookup(&self, lookup: [u8; 16], now: i64) -> Result<Option<(Id, CodeRow)>> {
+        let client = self.client.lock().await;
+        client
+            .query_opt(
+                "SELECT team_id, lookup, card, role, expires_at, set_at FROM team_codes
+                 WHERE lookup = $1 AND (expires_at IS NULL OR expires_at > $2)",
+                &[&lookup.as_slice(), &now],
+            )
+            .await?
+            .map(|r| code_row(&r))
+            .transpose()
+    }
+
+    async fn code_of(&self, team: Id) -> Result<Option<CodeRow>> {
+        let client = self.client.lock().await;
+        Ok(client
+            .query_opt(
+                "SELECT team_id, lookup, card, role, expires_at, set_at FROM team_codes WHERE team_id = $1",
+                &[&team.as_slice()],
+            )
+            .await?
+            .map(|r| code_row(&r))
+            .transpose()?
+            .map(|(_, c)| c))
+    }
+}
+
+fn code_row(r: &tokio_postgres::Row) -> Result<(Id, CodeRow)> {
+    let role: String = r.get(3);
+    Ok((
+        id_of(r.get(0))?,
+        CodeRow {
+            lookup: id_of(r.get(1))?,
+            card: r.get(2),
+            role: Role::parse(&role),
+            expires_at: r.get(4),
+            set_at: r.get(5),
+        },
+    ))
 }

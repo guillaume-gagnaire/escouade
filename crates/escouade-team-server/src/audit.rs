@@ -23,7 +23,7 @@ use std::time::{Duration, Instant};
 
 use ed25519_dalek::SigningKey;
 use escouade_audit::event::{
-    self as ev, AccessChanged, Claim as ClaimDetail, ClaimFenced, ClientTooOld, DeviceEnrolled,
+    self as ev, AccessChanged, Claim as ClaimDetail, CodeSet, ClaimFenced, ClientTooOld, DeviceEnrolled,
     DeviceKind, DeviceRevoked, DeviceTarget, EnrollToken, Handoff, InvitationTarget, ProjectTarget,
     RateLimited, RateScope, Recipient, RoleChanged, RoleTarget, ServerTooOld, SessionRefusal,
     SessionRefused, StreamTarget, TicketTarget, TooLarge,
@@ -602,6 +602,34 @@ impl Audit {
                     name: None,
                 },
                 detail: DeviceRevoked { reason: None },
+            },
+        );
+    }
+
+    /// A team code set or replaced (MT-5): the arrival role and the expiry, never the code nor its lookup.
+    pub fn code_set(&self, by: By, replaced: bool, arrival: Role, expires: Option<i64>) {
+        self.now(
+            Some(&by.team),
+            Fact::CodeSet {
+                actor: self.actor(Some(&by.device), by.ip),
+                target: Nothing {},
+                detail: CodeSet {
+                    replaced,
+                    role: role(arrival),
+                    expires: expires.map(|s| Time::from_millis(s.saturating_mul(1000))),
+                },
+            },
+        );
+    }
+
+    /// The team code taken away (« Désactiver », MT-5).
+    pub fn code_removed(&self, by: By) {
+        self.now(
+            Some(&by.team),
+            Fact::CodeRemoved {
+                actor: self.actor(Some(&by.device), by.ip),
+                target: Nothing {},
+                detail: Nothing {},
             },
         );
     }
