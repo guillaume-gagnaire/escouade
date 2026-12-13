@@ -1105,17 +1105,17 @@ impl Locks {
         Ok(())
     }
 
-    /// A server of the server mode reached by SSH (ESC-537), `host` its address (the `HostName` of `~/.ssh/config`, or
-    /// the host typed): refused before any connection when `servers.allowed` does not hold it. An entry is a host
-    /// (`escouade.acme.internal`, `ssh://escouade.acme.internal`, `user@host:port` read for its host) or a pattern of a
-    /// domain (`*.acme.internal`).
+    /// A server of the server mode (ESC-537), `host` the host of its address: refused before any connection when
+    /// `servers.allowed` does not hold it. An entry is a host (`escouade.acme.internal`), an address
+    /// (`https://escouade.acme.internal`; one of a list written before EX-6, `user@host:port`, read for its host) or a
+    /// pattern of a domain (`*.acme.internal`).
     ///
     /// `servers.personalSpace` to `false` (ESC-539, S16): a server must be one of `servers.allowed`; without that list,
     /// none is.
-    pub fn check_ssh_server(&self, host: &str) -> Result<()> {
+    pub fn check_run_server(&self, host: &str) -> Result<()> {
         let Some(lock) = self.get(SERVERS) else {
             if self.off(PERSONAL_SPACE) {
-                let asked = ssh_host_of(host);
+                let asked = server_host_of(host);
                 bail!(tr!(
                     "Le serveur {asked} est refusé : la stratégie de ce poste n’ajoute que les serveurs de sa liste, et n’en pose aucune.",
                     "Server {asked} is refused: this computer’s policy only adds the servers of its list, and sets none."
@@ -1123,10 +1123,10 @@ impl Locks {
             }
             return Ok(());
         };
-        let asked = ssh_host_of(host);
+        let asked = server_host_of(host);
         let allowed = lock.allowed().unwrap_or_default();
         let fits = |entry: &str| {
-            let entry = ssh_host_of(entry);
+            let entry = server_host_of(entry);
             match entry.strip_prefix("*.") {
                 Some(domain) => asked.ends_with(&format!(".{domain}")),
                 None => !entry.is_empty() && entry == asked,
@@ -1140,7 +1140,7 @@ impl Locks {
         } else {
             allowed
                 .iter()
-                .map(|a| ssh_host_of(a))
+                .map(|a| server_host_of(a))
                 .collect::<Vec<_>>()
                 .join(", ")
         };
@@ -1557,8 +1557,8 @@ pub struct Enrollment {
 }
 
 /// The host of an address as a server of the server mode is compared (ESC-537): its scheme, its user, its port and
-/// its path left out, in lower case (`ssh://escouade@Vps.Example.net:2222/` → `vps.example.net`).
-pub fn ssh_host_of(address: &str) -> String {
+/// its path left out, in lower case (`https://Vps.Example.net:8443/` → `vps.example.net`).
+pub fn server_host_of(address: &str) -> String {
     let a = address.trim();
     let a = a.split_once("://").map(|(_, rest)| rest).unwrap_or(a);
     let a = a.split('/').next().unwrap_or("");

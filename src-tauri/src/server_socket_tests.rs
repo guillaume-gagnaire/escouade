@@ -31,7 +31,7 @@ fn socket_excludes_the_port_and_the_listen_and_the_command_line_wins_over_the_ot
     for bad in [
         "--socket /run/x/s.sock --port 4300",
         "--listen 0.0.0.0 --socket /run/x/s.sock",
-        // Not absolute, no name, a colon (ssh -L reads it), too long for a socket.
+        // Not absolute, no name, a colon, too long for a socket.
         "--socket relative.sock",
         "--socket /run/x/",
         "--socket /run/x:y/s.sock",

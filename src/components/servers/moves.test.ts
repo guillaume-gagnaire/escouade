@@ -25,9 +25,8 @@ import ServerSignIn from './ServerSignIn.svelte';
 const TRAVAIL: ServerInfo = {
   id: 's1',
   name: 'Travail',
-  ssh: 'acme-escouade',
+  address: 'https://escouade.acme.internal',
   host: 'escouade.acme.internal',
-  remotePort: 46480,
   device: 'DESKTOP · Windows',
   active: true,
 };

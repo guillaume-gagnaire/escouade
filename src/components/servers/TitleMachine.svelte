@@ -1,7 +1,7 @@
 <script lang="ts">
   // The machine, first word of the title bar (ESC-537, then ESC-732: direction A « l'aiguillage », docs/SERVER-UX.md
   // § 4, 5, 6 and 11). From two spaces on, in the main window, it is the button of the switcher: its plate, its name, its
-  // SSH host (not at 1024), amber with « reconnexion » while cut, and the number of what waits in the other spaces; a
+  // address (not at 1024), amber with « reconnexion » while cut, and the number of what waits in the other spaces; a
   // click or `Ctrl+²` opens the switcher, `Échap` brings the focus back here. Its tooltip details that number space by
   // space, its right click opens the space's menu (the two borrowings from C). In a space's own window, it only says
   // the machine (`status`). On « Partout », it says « Tous les espaces ».
@@ -124,7 +124,7 @@
     {:else}
       <SpacePlate name={server?.name ?? ''} here={!server} {cut} size={20} />
       <b>{name}</b>
-      {#if server}<span class="host">{server.ssh}</span>{/if}
+      {#if server}<span class="host">{server.address}</span>{/if}
       {#if cut && connection.state !== 'refused'}<span class="re"><Icon name="refresh" size={11} />{t('servers.reconnecting')}</span>{/if}
     {/if}
     {#if elsewhere > 0}<span class="else" data-testid="title-machine-else">{elsewhere}</span>{/if}
@@ -145,13 +145,13 @@
   >
     <SpacePlate name={server?.name ?? ''} here={!server} {cut} size={20} />
     <b>{name}</b>
-    {#if server}<span class="host">{server.ssh}</span>{/if}
+    {#if server}<span class="host">{server.address}</span>{/if}
     {#if cut && connection.state !== 'refused'}<span class="re"><Icon name="refresh" size={11} />{t('servers.reconnecting')}</span>{/if}
   </span>
 {/if}
 
 <style>
-  /* The machine (ESC-537, A of ESC-732): the space's plate and name, its SSH host; amber while cut. */
+  /* The machine (ESC-537, A of ESC-732): the space's plate and name, its address; amber while cut. */
   .machine {
     display: inline-flex;
     flex: none;

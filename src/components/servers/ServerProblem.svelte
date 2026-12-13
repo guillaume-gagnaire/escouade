@@ -1,30 +1,25 @@
 <script lang="ts">
   // A state of a connection to a server (ESC-537, docs/SERVER-UX.md § 3): what happened, what did not change, and the
-  // next gesture. What ssh and the server said is shown as text, never run.
+  // next gesture. What the server said is shown as text, never run. A server known from before EX-6 (ESC-876) says to
+  // add it again by its https address, with « Ajouter un serveur ».
   import type { Snippet } from 'svelte';
-  import { SOCKET_FALLBACK, type ServerProblem } from '../../lib/connection.svelte';
+  import type { ServerProblem } from '../../lib/connection.svelte';
   import { fDate, fTime } from '../../lib/format';
   import { t } from '../../lib/i18n';
-  import Rich from '../../lib/i18n/Rich.svelte';
-
-  /** The command that meets the host's key once: `ssh <host>`. */
-  const sshTo = (h: string) => `ssh ${h}`;
+  import { openConnect } from '../../lib/servers.svelte';
   import Icon from '../Icon.svelte';
 
   let {
     problem,
     host,
     name,
-    target,
     actions,
   }: {
     problem: ServerProblem;
-    /** The SSH host as the user knows it (`acme-escouade`). */
+    /** Its address as the user knows it. */
     host: string;
     /** The space's name (« Travail »), when it is one already. */
     name?: string;
-    /** Its address (`escouade.acme.internal`). */
-    target?: string;
     actions?: Snippet;
   } = $props();
 
@@ -33,14 +28,8 @@
   /** The title of the state. */
   const title = $derived.by(() => {
     switch (problem.kind) {
-      case 'unreachable':
-        if (problem.why === 'auth') return t('servers.problem.auth.title', { host });
-        if (problem.why === 'forwarding') return t('servers.problem.forwarding.title', { host });
-        if (problem.why === 'socketForwarding') return t('servers.problem.socketForwarding.title', { host });
-        if (problem.why === 'noSsh') return t('servers.problem.noSsh.title');
-        return t('servers.problem.unreachable.title', { host });
-      case 'hostKey':
-        return problem.changed ? t('servers.problem.hostKey.changedTitle', { host }) : t('servers.problem.hostKey.title');
+      case 'addAgain':
+        return t('servers.problem.addAgain.title', { name: space });
       case 'noEscouade':
         return t('servers.problem.noEscouade.title');
       case 'version':
@@ -50,16 +39,10 @@
       case 'policy':
         return t('servers.problem.policy.title');
       case 'code':
-        return t('servers.dialog.code.wrong');
+        return t('servers.problem.code.title');
       default:
         return t('servers.problem.other.title');
     }
-  });
-
-  /** The domain's end of an address, for the cause of a VPN (`.internal`, `.lan`, `.corp`, `.local`). */
-  const privateSuffix = $derived.by(() => {
-    const m = /\.(internal|lan|corp|local|intra|home)$/i.exec(target ?? '');
-    return m ? `.${m[1]}` : null;
   });
 
   const revokedLine = $derived.by(() => {
@@ -72,30 +55,16 @@
 </script>
 
 <div class="problem" role="alertdialog" aria-label={title} data-testid="server-problem" data-kind={problem.kind}>
-  <h3 class="t" class:bad={problem.kind !== 'version' && problem.kind !== 'revoked'}>
-    <Icon name={problem.kind === 'revoked' ? 'unlink' : problem.kind === 'hostKey' ? 'key' : 'warn'} size={17} />
+  <h3 class="t" class:bad={problem.kind !== 'version' && problem.kind !== 'revoked' && problem.kind !== 'addAgain'}>
+    <Icon name={problem.kind === 'revoked' || problem.kind === 'addAgain' ? 'unlink' : 'warn'} size={17} />
     <span>{title}</span>
   </h3>
 
-  {#if problem.kind === 'unreachable'}
-    <p>
-      {#if problem.why === 'auth'}{t('servers.problem.auth.text')}
-      {:else if problem.why === 'forwarding'}{t('servers.problem.forwarding.text')}
-      {:else if problem.why === 'socketForwarding'}{t('servers.problem.socketForwarding.text')}
-      {:else if problem.why === 'noSsh'}{t('servers.problem.noSsh.text')}
-      {:else}{t('servers.problem.unreachable.text', { host: target || host })}{/if}
-      {t('servers.problem.unchanged')}
-    </p>
-  {:else if problem.kind === 'hostKey'}
-    <p>
-      {#if problem.changed}{t('servers.problem.hostKey.changedText')}{:else}<Rich k="servers.problem.hostKey.text">
-          {#snippet command()}<code class="inline">{sshTo(host)}</code>{/snippet}
-        </Rich>{/if}
-      {t('servers.problem.unchanged')}
-    </p>
+  {#if problem.kind === 'addAgain'}
+    <p data-testid="server-add-again">{t('servers.problem.addAgain.text')} {t('servers.problem.agentsGoOn')}</p>
   {:else if problem.kind === 'noEscouade'}
     <p>{t('servers.problem.noEscouade.text')} {t('servers.problem.unchanged')}</p>
-    <p class="hint">{t('servers.problem.noEscouade.install')}</p>
+    {#if problem.output}<div class="code" aria-label={t('servers.problem.output')}><span class="e">{problem.output}</span></div>{/if}
   {:else if problem.kind === 'version' && problem.beforeProtocols}
     <!-- A server of before the protocols (ESC-855): the server to update, once; never this computer. -->
     <p data-testid="server-before-protocols">
@@ -119,32 +88,16 @@
     <p>{problem.message}</p>
   {/if}
 
-  {#if 'command' in problem && (problem.command || problem.output)}
-    <div class="code" aria-label={t('servers.problem.output')}>
-      {#if problem.command}<span class="d">$ {problem.command}</span>{/if}
-      {#if problem.output}<span class="e">{problem.output}</span>{/if}
+  {#if problem.kind === 'addAgain' || actions}
+    <div class="acts">
+      {#if problem.kind === 'addAgain'}
+        <button class="btn primary" onclick={() => openConnect()} data-testid="server-add-again-open">
+          <Icon name="plus" size={13} />{t('servers.problem.addAgain.open')}
+        </button>
+      {/if}
+      {#if actions}{@render actions()}{/if}
     </div>
   {/if}
-
-  {#if problem.kind === 'unreachable' && problem.why === 'socketForwarding'}
-    <!-- The fallback (ESC-706): the service on a port, the tunnel then goes there. -->
-    <div class="lbl">{t('servers.problem.socketForwarding.fallback')}</div>
-    <div class="code" aria-label={t('servers.problem.socketForwarding.fallback')} data-testid="socket-fallback">
-      <span>{SOCKET_FALLBACK}</span>
-    </div>
-    <p class="hint"><Icon name="info" size={12} />{t('servers.problem.socketForwarding.then')}</p>
-  {/if}
-
-  {#if problem.kind === 'unreachable' && problem.why === 'unreachable'}
-    <div class="lbl">{t('servers.problem.unreachable.causes')}</div>
-    <ul class="why">
-      {#if privateSuffix}<li>{t('servers.problem.unreachable.vpn', { suffix: privateSuffix })}</li>{/if}
-      <li>{t('servers.problem.unreachable.firewall')}</li>
-      {#if target && target !== host}<li>{t('servers.problem.unreachable.config', { target })}</li>{/if}
-    </ul>
-  {/if}
-
-  {#if actions}<div class="acts">{@render actions()}</div>{/if}
 </div>
 
 <style>
@@ -195,24 +148,8 @@
     max-height: 160px;
     overflow: auto;
   }
-  .code .d {
-    color: var(--muted);
-  }
   .code .e {
     color: var(--del);
-  }
-  .lbl {
-    font-size: 12px;
-    font-weight: 600;
-    color: var(--soft);
-  }
-  .why {
-    display: grid;
-    gap: 6px;
-    margin: 0;
-    padding-left: 18px;
-    color: var(--soft);
-    font-size: 12.5px;
   }
   .acts {
     display: flex;
@@ -220,10 +157,5 @@
     align-items: center;
     padding-top: 14px;
     border-top: 1px solid var(--line);
-  }
-  /* The command of the sentence, in the code font as the block of the command (ESC-539, asked of ESC-537). */
-  .inline {
-    font-family: var(--mono);
-    font-size: 0.95em;
   }
 </style>

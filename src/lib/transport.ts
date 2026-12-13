@@ -19,9 +19,9 @@
  *   which is only shown; a server takes it by its protocol. Its `welcome` says its own (one too old for this client
  *   stops the tries, « mettre à jour le serveur ») and the commands it serves (`connection.served`): what it does not
  *   serve, the window hides (`serves`), and a call of it is answered here at once, never sent.
- * - **On a server** (ESC-537, « Se connecter à un serveur »): this computer's core says where the window connects (the
- *   local port of the SSH tunnel it keeps up, the token from its keychain: `server_link`), at the start and before each
- *   try (the tunnel may have taken another port, or stopped for good: a host key). A ping every few seconds measures the
+ * - **On a server** (ESC-537, EX-3): this computer's core says where the window connects (the local port of the door
+ *   it keeps up to the server's https address, and the door's secret: `server_link`), at the start and before each try
+ *   (the door may have taken another port, or stopped for good: a certificate refused). A ping every few seconds measures the
  *   way there and back (the status bar's latency) and finds a connection that went silent. The commands of this
  *   computer's servers (`servers_*`, `server_*`) always go to its own core (`local`).
  * - **A space in its own window** (ESC-539, S14): its page is told its space (`?space=<id>`, `here` for this

@@ -15,9 +15,8 @@ import ServersPage from './ServersPage.svelte';
 const TRAVAIL: ServerInfo = {
   id: 's1',
   name: 'Travail',
-  ssh: 'acme-escouade',
+  address: 'https://escouade.acme.internal',
   host: 'escouade.acme.internal',
-  remotePort: 46480,
   device: 'DESKTOP-7QK2 · Windows',
   version: '2.3.2',
   machine: { host: 'escouade', user: 'escouade' },
@@ -75,14 +74,14 @@ describe('Réglages › Serveurs', () => {
   });
 
   it('lists the servers, « Ajouter un serveur » on the right of the title, and asks under the row to remove one', async () => {
-    view([TRAVAIL, { ...TRAVAIL, id: 's2', name: 'Labo', ssh: 'labo-gpu', host: '10.4.0.12' }]);
+    view([TRAVAIL, { ...TRAVAIL, id: 's2', name: 'Labo', address: 'https://10.4.0.12', host: '10.4.0.12' }]);
     render(ServersPage);
     const rows = await screen.findAllByTestId('server-row');
     expect(rows).toHaveLength(2);
     expect(screen.queryByTestId('servers-empty')).toBeNull();
     expect(rows[0]).toHaveTextContent('Travail');
     expect(rows[0]).toHaveTextContent('Pas connecté');
-    expect(rows[0]).toHaveTextContent('acme-escouade → escouade.acme.internal');
+    expect(rows[0]).toHaveTextContent('https://escouade.acme.internal');
     expect(rows[0]).toHaveTextContent('Nom de ce poste : « DESKTOP-7QK2 · Windows »');
     // The action of the page, in the title's row of its group (as « Connecter… » of the code hosts).
     const heading = screen.getByRole('heading', { name: 'Serveurs' });

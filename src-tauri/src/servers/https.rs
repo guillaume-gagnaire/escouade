@@ -1,11 +1,11 @@
-//! A server reached by its https address (EX-3, ESC-875, `docs/TEAM-MULTI.md` § 4.5, § 10.2, § 12.5): no SSH, no
-//! account on its host. The window speaks to a **door** of this computer's core, on its 127.0.0.1, as it spoke to the
-//! end of an SSH tunnel; the door goes on to the server in wss and proves this computer there.
+//! A server reached by its https address (EX-3, ESC-875, `docs/TEAM-MULTI.md` § 4.5, § 10.2, § 12.5): no account on
+//! its host. The window speaks to a **door** of this computer's core, on its 127.0.0.1; the door goes on to the server in
+//! wss and proves this computer there.
 //!
 //! - **The certificate** (EX-0): each connection reaches the server by `servertrust::reach_why` first. A public
 //!   certificate is validated as any site's; a server's own one is accepted pinned alone, its signed rotation followed
 //!   without asking; a certificate changed without it, or one never proved, is refused, and **nothing is sent**: the
-//!   door stops there and says it (`certificate`), as a host key of SSH would.
+//!   door stops there and says it (`certificate`).
 //! - **The device** (the motive of the browser's proof, BC-2): this computer's key (Ed25519, its seed in the keychain,
 //!   the key `ESCOUADE_OWNER` names) signs the server's challenge, bound to the address reached, to the fingerprint of
 //!   the server's own certificate, to the device and to what it is for (`remoteapi::claim::desk_message`). No token

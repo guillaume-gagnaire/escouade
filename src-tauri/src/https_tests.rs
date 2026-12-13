@@ -1,4 +1,4 @@
-//! EX-3 (ESC-875, `docs/TEAM-MULTI.md` § 4.5, § 12.5): an execution server reached by its https address, without SSH.
+//! EX-3 (ESC-875, `docs/TEAM-MULTI.md` § 4.5, § 12.5): an execution server reached by its https address.
 //! The computer claims or pairs it, its device one of its key (no token); the window connects to the door of the
 //! computer's core, which reaches the server in wss, its own certificate pinned (EX-0), and proves the computer by a
 //! signed challenge. Refused: without the door's secret, from a web page, without the key, with a key revoked (its
@@ -22,7 +22,6 @@ use crate::remoteapi::claim::{self as c, ClaimConfig, OwnerKey};
 use crate::remoteapi::proto::{self, ToClient, ToServer};
 use crate::remoteapi::server::{Limits, Listen, RemoteApi, Served};
 use crate::remoteapi::{codes, Scope};
-use crate::servers::tunnel::Ssh;
 use crate::servers::{Outcome, Problem, ServerClaimAsk, ServerPairAsk, Servers, TunnelState};
 use crate::servertrust::{pinned_fingerprint, pins};
 
@@ -59,7 +58,7 @@ async fn own_tls(
     (dir, h, api, own)
 }
 
-/// A computer of the tests: its servers in `dir/<name>`, its keychain in memory, no SSH.
+/// A computer of the tests: its servers in `dir/<name>`, its keychain in memory.
 fn computer(dir: &std::path::Path, name: &str) -> (Arc<Servers>, std::path::PathBuf) {
     let root = dir.join(name);
     std::fs::create_dir_all(&root).unwrap();
@@ -67,10 +66,8 @@ fn computer(dir: &std::path::Path, name: &str) -> (Arc<Servers>, std::path::Path
     let servers = Servers::load(
         &root,
         store,
-        Ssh::system(),
         env!("CARGO_PKG_VERSION").into(),
         Arc::new(|_: &str| Ok(())),
-        None,
     );
     (servers, root)
 }
@@ -196,7 +193,7 @@ async fn a_computer_takes_a_server_by_its_https_address_and_its_window_opens_thr
     );
     let view = servers.view();
     let known = &view.servers[0];
-    assert_eq!(known.ssh, url);
+    assert_eq!(known.address, url);
     let https = known.known.https.clone().unwrap();
     assert_eq!(https.device_id.as_deref(), Some(devices[0].id.as_str()));
     assert_eq!(https.fingerprint, Some(own.fingerprint().display()));
@@ -566,10 +563,8 @@ async fn a_server_claimed_with_ex2_by_a_token_joins_the_servers_and_opens_over_h
     let servers = Servers::load(
         &root,
         store,
-        Ssh::system(),
         env!("CARGO_PKG_VERSION").into(),
         Arc::new(|_: &str| Ok(())),
-        None,
     );
     let view = servers.view();
     assert_eq!(view.servers.len(), 1);

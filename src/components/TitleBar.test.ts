@@ -181,7 +181,7 @@ describe('TitleBar, the machine', () => {
   it('says « Ce poste » once a server is known, and the server with its host when on it, amber while cut', async () => {
     const { connection } = await import('../lib/connection.svelte');
     const { servers } = await import('../lib/servers.svelte');
-    const travail = { id: 's1', name: 'Travail', ssh: 'acme-escouade', host: 'h', remotePort: 1, device: 'd', active: false };
+    const travail = { id: 's1', name: 'Travail', address: 'https://escouade.acme.internal', host: 'h', device: 'd', active: false };
     servers.view = { servers: [travail], active: null, tokensInFile: false, thisDevice: 'D' };
     connection.server = null;
     fakeBackend();
@@ -197,7 +197,7 @@ describe('TitleBar, the machine', () => {
     render(TitleBar);
     const machine = screen.getByTestId('title-machine');
     expect(machine).toHaveTextContent('Travail');
-    expect(machine).toHaveTextContent('acme-escouade');
+    expect(machine).toHaveTextContent('https://escouade.acme.internal');
     expect(machine).not.toHaveClass('cut');
     connection.state = 'lost';
     await Promise.resolve();

@@ -401,14 +401,14 @@ mod server_tests;
 mod server_update_tests;
 mod serverfolders;
 // « Envoyer sur un serveur… » (ESC-8): the computer's side (what leaves) and the server's (what arrives).
+mod parallel;
+#[cfg(test)]
+mod parallel_tests;
 mod receiveproject;
 mod sendproject;
 #[cfg(test)]
 mod sendproject_tests;
-// « Se connecter à un serveur » (ESC-537): the client of the server mode, its SSH tunnel and its pairing.
-mod parallel;
-#[cfg(test)]
-mod parallel_tests;
+// The execution servers this computer knows (ESC-537), reached by their https address (EX-3, EX-6).
 #[cfg(feature = "desktop")]
 mod servers;
 #[cfg(test)]
@@ -423,7 +423,7 @@ mod recognize_tests;
 // The claim of a new escouade-server without a console (EX-2, ESC-874).
 #[cfg(test)]
 mod claim_tests;
-// An execution server reached by its https address, without SSH (EX-3, ESC-875).
+// An execution server reached by its https address (EX-3, ESC-875).
 #[cfg(test)]
 mod https_tests;
 mod sessioncopy;
@@ -933,19 +933,17 @@ pub fn run() {
                 }),
             )));
             app.manage(updates::Updates::started(after_update));
-            // The servers this computer knows (ESC-537): the window goes back on the one it was on, its tunnel started.
+            // The servers this computer knows (ESC-537): the window goes back on the one it was on, its door started.
             let servers = {
                 let locks = Arc::downgrade(&core);
                 servers::Servers::load(
                     core.data.root(),
                     core.secrets.clone(),
-                    servers::tunnel::Ssh::system(),
                     app.package_info().version.to_string(),
                     Arc::new(move |host: &str| match locks.upgrade() {
-                        Some(core) => core.locks.read().check_ssh_server(host),
+                        Some(core) => core.locks.read().check_run_server(host),
                         None => Ok(()),
                     }),
-                    servers::sshconfig::user_config(),
                 )
             };
             // A server reached by its https address (EX-3) reads this computer's settings (its proxy) at each connection.

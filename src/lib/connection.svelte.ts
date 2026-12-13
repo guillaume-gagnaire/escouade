@@ -8,10 +8,9 @@ import { servedPage } from './poste';
  * `secretsInFile` (ESC-514): the core the window speaks to keeps its secrets in a file of its data readable by its owner
  * alone, not in a keychain (an `escouade-server`, which its `welcome` says): where a secret is given, the window says so.
  *
- * On a server (ESC-537, « Se connecter à un serveur »): `server` is the one the window is on (its name, its SSH host,
- * its machine), `latency` the last way there and back, `lostAt` when the connection went, `tries` and `retryAt` the
+ * On a server (ESC-537): `server` is the one the window is on (its name, its address, its machine), `latency` the last way there and back, `lostAt` when the connection went, `tries` and `retryAt` the
  * tries since and when the next one comes, `refusal` what the server answered when it stopped them (a revoked token
- * says when and by whom; another version says which side to update), `problem` why the tunnel itself stopped.
+ * says when and by whom; another version says which side to update), `problem` why its door itself stopped.
  *
  * `serverUpdate` (ESC-515), in a refusal of the versions and its problem, when the server is the one to update: how to
  * put it at this window's version, `command` (`escouade-server update --to <version>`, run on it: it checks the
@@ -30,13 +29,12 @@ export interface Machine {
 export interface ServerInfo {
   id: string;
   name: string;
-  /** The SSH host as typed back, or the https address of a server reached by it (EX-3). */
-  ssh: string;
-  /** A server reached by its https address (EX-3), not by SSH: its fingerprint pinned when it serves its own
-   * certificate. */
+  /** Its address as the screens show it: its https one, or the name a server known from before EX-6 was reached by. */
+  address: string;
+  /** Its https address (EX-3): its fingerprint pinned when it serves its own certificate. None: a server known from
+   * before EX-6 (ESC-876), to add again. */
   https?: { url: string; fingerprint?: string; deviceId?: string };
   host: string;
-  remotePort: number;
   device: string;
   version?: string;
   machine?: Machine;
@@ -52,18 +50,11 @@ export interface ServerUpdate {
   command: string;
 }
 
-/**
- * The fallback when the server's SSH refuses a forward to a Unix socket (`AllowStreamLocalForwarding no`, ESC-706):
- * its service on a port, run on the server; the tunnel then goes to the port.
- */
-export const SOCKET_FALLBACK = 'sh install.sh --port 46480';
-
 /** What went wrong with a server (`servers::Problem`, `docs/SERVER-UX.md` § 3). */
 export type ServerProblem =
   | { kind: 'policy'; message: string }
-  | { kind: 'unreachable'; why: string; output: string; command: string }
-  | { kind: 'hostKey'; changed: boolean; output: string; command: string }
-  | { kind: 'noEscouade'; output: string; command: string }
+  | { kind: 'addAgain' }
+  | { kind: 'noEscouade'; output: string }
   | { kind: 'code'; reason: string; message: string }
   | { kind: 'version'; server: string; client: string; update: string; serverUpdate?: ServerUpdate; beforeProtocols?: boolean }
   | { kind: 'revoked'; revoked?: { device: string; at: number; by?: string } }

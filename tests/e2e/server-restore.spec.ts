@@ -1,5 +1,5 @@
 // A backup restored on a new server without a terminal (ESC-78): the desktop app on an `escouade-server` (its debug
-// build) through the fake `ssh`. Paired, the server is backed up from Réglages › Général (ESC-35), then changed (an
+// build) reached by its address (EX-6). Paired, the server is backed up from Réglages › Général (ESC-35), then changed (an
 // account's file rewritten, another added). « Restaurer une sauvegarde… »: the server says it is new, the passphrase
 // and the file confirm it; the blocks opened on this computer go through the space's connection; the server checks
 // the archive, writes it apart and stops. Started again (here the test plays Docker's part), it switches, serves, and
@@ -12,7 +12,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { expect, openSettingsPage, test } from './fixture';
-import { startBareServer, type BareServer, knownOverSsh } from './server';
+import { startBareServer, type BareServer, knownOverHttps } from './server';
 
 const SHOTS = process.env.ESCOUADE_E2E_SHOTS;
 const SIZE = process.env.ESCOUADE_E2E_VIEWPORT ? `-${process.env.ESCOUADE_E2E_VIEWPORT.split('x')[0]}` : '';
@@ -48,21 +48,20 @@ async function dialogsAnswer(page: Page, answers: { open: string[]; save: string
   }, answers);
 }
 
-test.use({ sshServer: true });
+test.use({ runServer: true });
 
 test('a backup restored on a new server from this computer: checked, written apart, switched at its restart', async ({ app }, testInfo) => {
   test.setTimeout(420_000);
-  const ssh = app.ssh!;
+  const run = app.run!;
   const { page } = app;
   // The server's home (ESCOUADE_BROWSE_HOME): the test's root, its data folder in it.
-  const home = path.dirname(ssh.server.data);
+  const home = path.dirname(run.server.data);
   const account = path.join(home, '.claude', 'restore-marker.json');
   fs.mkdirSync(path.dirname(account), { recursive: true });
   fs.writeFileSync(account, '{"compte":"avant"}');
 
-  // Paired to « Travail », its code got over SSH.
-  // Known by SSH, as « Se connecter à un serveur » paired it before EX-1 (its code got over SSH): the window on it.
-  await knownOverSsh(page, 'travail', 'Travail');
+  // Known by its address, paired with a code of `escouade-server pair` (EX-6): the window on it.
+  await knownOverHttps(page, app.run!, 'Travail');
   await expect(page.getByTestId('title-machine')).toContainText('Travail', { timeout: 60_000 });
 
   const out = testInfo.outputPath('poste');
@@ -101,17 +100,17 @@ test('a backup restored on a new server from this computer: checked, written apa
   // Checked and written apart, then the server stops for its supervisor.
   await expect(group.getByTestId('restore-restarting')).toContainText('Archive vérifiée et écrite à part', { timeout: 120_000 });
   await shot(page, 'serveur-restaurer-redemarre');
-  const stage = `${ssh.server.data}.restore`;
+  const stage = `${run.server.data}.restore`;
   expect(fs.existsSync(path.join(stage, 'tree'))).toBe(true);
   // Nothing live touched before the restart.
   expect(fs.readFileSync(account, 'utf8')).toBe('{"compte":"apres"}');
-  await expect.poll(() => ssh.server.log(), { timeout: 60_000 }).toMatch(/restore: stopping/);
+  await expect.poll(() => run.server.log(), { timeout: 60_000 }).toMatch(/restore: stopping/);
 
   // Started again, as Docker or systemd would: it switches, serves, and this computer reconnects with its token.
-  await ssh.server.stop();
+  await run.server.stop();
   let again: BareServer | null = null;
   try {
-    again = await startBareServer(ssh.program, ssh.server.data, ssh.env, ssh.server.port);
+    again = await startBareServer(run.program, run.server.data, run.env, run.server.port);
     expect(again.log()).toMatch(/server restore: switched/);
     const done = group.getByTestId('restore-done');
     await expect(done).toContainText('Serveur restauré le', { timeout: 120_000 });
@@ -123,11 +122,11 @@ test('a backup restored on a new server from this computer: checked, written apa
     // The backup's state is back, the changes after it gone; the folders of before removed once it served.
     expect(fs.readFileSync(account, 'utf8')).toBe('{"compte":"avant"}');
     expect(fs.existsSync(path.join(home, '.claude', 'later.txt'))).toBe(false);
-    await expect.poll(() => fs.existsSync(`${ssh.server.data}.before-restore`) || fs.existsSync(stage), { timeout: 30_000 }).toBe(false);
+    await expect.poll(() => fs.existsSync(`${run.server.data}.before-restore`) || fs.existsSync(stage), { timeout: 30_000 }).toBe(false);
     await expect(page.getByTestId('title-machine')).toContainText('Travail');
 
     // Journaled: who asked, the archive checked, the restoration made.
-    const journal = fs.readFileSync(path.join(ssh.server.data, 'server-admin.jsonl'), 'utf8');
+    const journal = fs.readFileSync(path.join(run.server.data, 'server-admin.jsonl'), 'utf8');
     const events = journal
       .trim()
       .split('\n')

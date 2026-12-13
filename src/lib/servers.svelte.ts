@@ -1,5 +1,5 @@
 /**
- * The servers this computer knows (ESC-537, `docs/SERVER-UX.md`, « Se connecter à un serveur »): read from this
+ * The servers this computer knows (ESC-537, `docs/SERVER-UX.md`), each reached by its https address: read from this
  * computer's own core (`local`, whichever core the window speaks to), and what moves the window from one machine to
  * another. The window is on one machine at a time: going to a server, or back on this computer, loads it again on that
  * machine's core (`transport.ts` asks `server_link` as it starts).
@@ -10,14 +10,6 @@ import { locale, t } from './i18n';
 import { app } from './state.svelte';
 import type { Locks } from './types';
 import { local, remoteTransport } from './transport';
-
-export interface SshHost {
-  alias: string;
-  hostName: string;
-  user?: string;
-  port?: number;
-  proxyJump?: string;
-}
 
 export interface ServersView {
   servers: ServerInfo[];
@@ -30,14 +22,6 @@ export interface ServersView {
 
 /** The answer of a step of the dialog (`servers::Outcome`). */
 export type Outcome<T> = { outcome: 'ok'; value: T } | { outcome: 'problem'; problem: ServerProblem };
-
-export interface Reached {
-  attempt: string;
-  version: string;
-  name: string;
-  device: string;
-  host: string;
-}
 
 export const servers = $state<{ view: ServersView | null }>({ view: null });
 
@@ -55,20 +39,17 @@ export async function loadServers(): Promise<ServersView | null> {
 export const knowsServers = (): boolean => (servers.view?.servers.length ?? 0) > 0 || connection.server !== null;
 
 /**
- * « Ajouter un serveur » (EX-1, ESC-873): Réglages › Serveurs on its one field, the kind recognized by the core. With
- * `existing`, a server known by SSH whose token was revoked, paired again by the dialog of before (until EX-6).
+ * « Ajouter un serveur » (EX-1, ESC-873): Réglages › Serveurs on its one field, the kind recognized by the core;
+ * `address` written in it already (a server to pair again).
  */
-export function openConnect(existing?: string): void {
-  if (existing) {
-    app.modal = { kind: 'connectServer', existing };
-    return;
-  }
+export function openConnect(address = ''): void {
+  adding.address = address;
   adding.open = true;
   app.modal = { kind: 'settings', page: 'servers' };
 }
 
-/** « Ajouter un serveur » open in Réglages › Serveurs. */
-export const adding = $state<{ open: boolean }>({ open: false });
+/** « Ajouter un serveur » open in Réglages › Serveurs, and the address it opens on. */
+export const adding = $state<{ open: boolean; address: string }>({ open: false, address: '' });
 
 export type ServerKind = 'team' | 'run';
 

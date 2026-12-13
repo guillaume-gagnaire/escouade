@@ -6,6 +6,8 @@ To write an entry: one or two short sentences, for a human reader. What they can
 
 ## [Unreleased]
 
+- Servers: SSH is no longer supported to reach a server. A server known by SSH says so and is added again by its https address in one click; the SSH keys for Git do not change.
+
 ## [2.3.0-beta.22] — 2026-12-12
 
 - Servers: a server’s Private network settings show the `extra_hosts` lines to paste into its Compose for the names on the loopback, and say whether they are on; no need for Coolify’s terminal to get them.

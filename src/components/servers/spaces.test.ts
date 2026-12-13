@@ -34,18 +34,17 @@ import Everywhere from './Everywhere.svelte';
 import TitleBar from '../TitleBar.svelte';
 import TitleMachine from './TitleMachine.svelte';
 
-const server = (id: string, name: string, host: string, ssh: string): ServerInfo => ({
+const server = (id: string, name: string, host: string, address: string): ServerInfo => ({
   id,
   name,
-  ssh,
+  address,
   host,
-  remotePort: 46480,
   device: 'DESKTOP-7QK2 · Windows',
   version: '2.3.2',
   active: false,
 });
-const TRAVAIL = server('s1', 'Travail', 'escouade.acme.internal', 'acme-escouade');
-const PERSO = server('s2', 'Perso', 'vps.example.net', 'vps-perso');
+const TRAVAIL = server('s1', 'Travail', 'escouade.acme.internal', 'https://escouade.acme.internal');
+const PERSO = server('s2', 'Perso', 'vps.example.net', 'https://vps.example.net');
 const LABO = server('s3', 'Labo', 'labo.acme.internal', 'labo-gpu');
 
 function view(list: ServerInfo[]) {

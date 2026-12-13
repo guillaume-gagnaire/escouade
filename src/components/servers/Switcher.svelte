@@ -1,7 +1,7 @@
 <script lang="ts">
   // L'aiguillage (ESC-732, direction A of docs/SERVER-UX.md § 5, 6 and 11; the comps are design/server-2-3/captures/a-*):
   // opened by the machine of the title bar or by `Ctrl+²`, a lane per space — its plate, its name, « Ici » for the one
-  // the window is on, what waits there, its way (this computer, or its SSH host and its latency, « reconnexion » while
+  // the window is on, what waits there, its way (this computer, or its address and its latency, « reconnexion » while
   // cut), its projects, its shortcut and « Fenêtre » — with its first two requests. It never answers them (S8): `Entrée`
   // goes to the space, `Ctrl+Entrée` opens it in its own window, `Échap` closes it and gives the focus back to the
   // machine. A space whose policy denies the aggregate view gives its numbers alone (safeguard 2).
@@ -202,7 +202,7 @@
             {#if s.here}
               <Icon name="monitor" size={12} /><span class="ell">{s.host ? `${s.host} · ` : ''}{t('spaces.switcher.onHere')}</span>
             {:else}
-              <Icon name="tunnel" size={12} /><span class="ell">{t('spaces.switcher.ssh', { host: s.ssh || s.host })}</span>
+              <Icon name="tunnel" size={12} /><span class="ell">{t('spaces.switcher.address', { host: s.address || s.host })}</span>
               {#if way.cut}
                 <span class="re"><Icon name="refresh" size={11} />{t('servers.reconnecting')}</span>
               {:else if way.latency != null}

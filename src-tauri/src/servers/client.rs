@@ -1,5 +1,6 @@
-//! The first words with a server through its tunnel (ESC-537): the handshake that says whether Escouade answers there,
-//! its version and whether this computer's token holds; the pairing by a code; the forgetting (`Unpair`). Each on a
+//! The first words with a server through its door (ESC-537, EX-3): the handshake that says whether Escouade answers
+//! there, its version and whether this computer's key or token holds; the update, the renewal of its certificate, the
+//! forgetting (`Unpair`). Each on a
 //! WebSocket of its own, closed after its answer: the window then opens its own (`src/lib/transport.ts`).
 //!
 //! What the server answers is data: shown as text, never run.
@@ -32,7 +33,7 @@ pub struct Welcome {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase", tag = "kind")]
 pub enum Refusal {
-    /// Nothing answered as Escouade at the end of the tunnel (the WebSocket did not open, or closed without a word).
+    /// Nothing answered as Escouade at the end of the door (the WebSocket did not open, or closed without a word).
     NoEscouade { detail: String },
     /// The server refused (`remoteapi::codes`).
     Refused {
@@ -195,35 +196,6 @@ pub async fn hello(
             machine,
             secrets_in_file,
         }),
-        _ => Err(Refusal::NoEscouade {
-            detail: tr!("réponse inattendue", "unexpected answer"),
-        }),
-    }
-}
-
-/// The pairing by `code`, this computer named `name` there: its device's token.
-pub async fn pair(
-    stream: tokio::net::TcpStream,
-    port: u16,
-    code: &str,
-    name: &str,
-) -> Result<String, Refusal> {
-    let answer = ask(
-        stream,
-        port,
-        &ToServer::Pair {
-            code: code.to_string(),
-            name: name.to_string(),
-            key: None,
-            public_key: None,
-            browser: None,
-            scope: None,
-            desk: None,
-        },
-    )
-    .await?;
-    match answer {
-        ToClient::Paired { token, .. } if !token.is_empty() => Ok(token),
         _ => Err(Refusal::NoEscouade {
             detail: tr!("réponse inattendue", "unexpected answer"),
         }),

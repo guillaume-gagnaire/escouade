@@ -1,6 +1,6 @@
 <script lang="ts">
   // The pairing of the page escouade-server serves (BC-2, ESC-711, docs/REMOTE.md « Le client navigateur, BC-2 »): the
-  // code `escouade-server pair` shows and a name for this browser; the refusals of the code said in its words; the trace
+  // code made in a space already paired with the server (« Créer un code ») and a name for this browser; the refusals of the code said in its words; the trace
   // of a revocation that brought it back; the server forgotten. Over the whole page while it is not paired, as the
   // window's own screens of a server are. Another version of the server, once the page was reloaded for it, says so here.
   import { browserClient, pairBrowser } from '../../lib/browser-client.svelte';

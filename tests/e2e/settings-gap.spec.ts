@@ -10,7 +10,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { Locator, Page } from '@playwright/test';
 import { addProject, expect, test } from './fixture';
-import { knownOverSsh } from './server';
+import { knownOverHttps } from './server';
 
 // « Clés SSH » reads a folder of the test's, empty, never this computer's ~/.ssh (its keys, its known hosts).
 test.use({ appEnv: { ESCOUADE_SSH_DIR: fs.mkdtempSync(path.join(os.tmpdir(), 'esc730-ssh-')) } });
@@ -150,14 +150,13 @@ test.describe('with nothing yet', () => {
 });
 
 test.describe('on a server', () => {
-  test.use({ sshServer: true });
+  test.use({ runServer: true });
 
   test('every page of the space starts at the same room under the title: its devices, its network, its keys', async ({ app }) => {
     test.setTimeout(300_000);
     const { page } = app;
-    // « Se connecter à un serveur », paired by « le lancer d'ici par SSH », then a project of the server.
-    // Known by SSH, as « Se connecter à un serveur » paired it before EX-1 (its code got over SSH): the window on it.
-    await knownOverSsh(page, 'travail', 'Travail');
+    // Known by its address, paired with a code of `escouade-server pair` (EX-6): the window on it.
+    await knownOverHttps(page, app.run!, 'Travail');
     await expect(page.getByTestId('title-machine')).toContainText('Travail', { timeout: 60_000 });
     await addProject(page, app.repo);
     const dialog = await openSettings(page);

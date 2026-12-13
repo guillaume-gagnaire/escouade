@@ -12,12 +12,16 @@
   import Icon from '../Icon.svelte';
   import ClaimServer from './ClaimServer.svelte';
 
-  let typed = $state('');
+  // The address it opens on (a server to pair again), else empty.
+  let typed = $state(adding.address);
   let busy = $state(false);
   let result = $state<Recognition | null>(null);
   let field = $state<HTMLInputElement>();
 
-  onDestroy(() => (adding.open = false));
+  onDestroy(() => {
+    adding.open = false;
+    adding.address = '';
+  });
 
   $effect(() => {
     void tick().then(() => field?.focus());

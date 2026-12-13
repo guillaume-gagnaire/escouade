@@ -3200,7 +3200,7 @@ async fn the_failures_of_others_never_shut_out_the_owner_nor_a_bound_peer() {
 
 /// SR1-04: past the wrong codes of a minute from elsewhere in all (the bound that keeps a guess out of reach, whatever
 /// the number of sources), the codes from elsewhere are refused unread, never this machine's: the user still pairs
-/// from the server itself or through SSH, and the window is told.
+/// from the server itself or through a tunnel, and the window is told.
 #[tokio::test(flavor = "multi_thread")]
 async fn wrong_codes_from_elsewhere_never_refuse_those_of_this_machine() {
     let limits = crate::remoteapi::server::Limits {
@@ -4639,7 +4639,7 @@ async fn a_browser_s_proof_is_bound_to_the_origin_it_was_paired_from() {
 
 // ---------- BC9-04, revue de sécurité (ESC-720, ESC-74) ----------
 
-/// BC9-04: through `ssh -L` every connection has one source (the loopback of sshd). A page of another origin in the
+/// BC9-04: through a tunnel every connection has one source (the loopback of its end). A page of another origin in the
 /// same browser once opened 21 WebSockets to the page's port, refused for their `Origin`, and each counted as a
 /// failed handshake: the pairing from the true page said « wait » for the rest of the minute. A refusal of `Origin`,
 /// of `Host`, of form or of method guesses no secret: it is said in the log and counts for nothing; the pairing from

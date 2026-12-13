@@ -412,7 +412,7 @@
           </span>
         </span>
       {/if}
-      <!-- The tunnel to the server the window is on (ESC-537): its space, its SSH host, its latency; the next try while cut. -->
+      <!-- The connection to the server the window is on (ESC-537): its space, its address, its latency; the next try while cut. -->
       <TunnelItem />
       {#if repo}
         <span class="vsep"></span>

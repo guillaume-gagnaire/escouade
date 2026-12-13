@@ -84,8 +84,8 @@ export interface Space {
   short: string;
   /** Its address: the server's host, or this computer's name. */
   host: string;
-  /** Its SSH host (`acme-escouade`), none for this computer. */
-  ssh: string;
+  /** Its address as the screens show it (its https one), none for this computer. */
+  address: string;
   /** The window is on it. */
   current: boolean;
   /** Its rank, from 1: `Alt+index`. */
@@ -118,7 +118,7 @@ export function spaceList(): Space[] {
       name: t('servers.thisComputer'),
       short: t('spaces.here'),
       host: servers.view?.thisDevice?.split(' · ')[0] ?? '',
-      ssh: '',
+      address: '',
       current: cur === HERE,
       index: 1,
       server: null,
@@ -132,7 +132,7 @@ export function spaceList(): Space[] {
       name: s.name,
       short: s.name,
       host: s.host,
-      ssh: s.ssh,
+      address: s.address,
       current: cur === s.id,
       index: list.length + 1,
       server: s,
@@ -146,7 +146,7 @@ export const spacesShown = (): boolean => !windowSpace && spaceList().length > 1
 
 // ---------- the policies ----------
 
-/** The host of an entry of `servers.allowed` (`ssh://user@host:port`, `*.domain`), as `locks::ssh_host_of` reads it. */
+/** The host of an entry of `servers.allowed` (`https://host:port`, `*.domain`), as `locks::server_host_of` reads it. */
 function hostOf(entry: string): string {
   let h = entry.trim().toLowerCase();
   h = h.replace(/^[a-z]+:\/\//, '');

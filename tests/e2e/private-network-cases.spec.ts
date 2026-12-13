@@ -1,7 +1,7 @@
 // Atteindre un réseau privé, de bout en bout dans la fenêtre (RP-8, ESC-605, docs/PRIVATE-NETWORK.md § 1.1, § 4.3,
 // § 4.4, § 4.8): the fake private network of Acme (tests/private-network/network.mjs: a git host over SSH, a registry of
 // npm, an API in TLS signed by an authority of the test, names in *.acme.internal that only the connector resolves), an
-// `escouade-server` of the test reached by « Se connecter à un serveur », and the connector of the test (`e2e-connector`,
+// `escouade-server` of the test reached by its address, and the connector of the test (`e2e-connector`,
 // the service of escouade-connector with the test's resolver) paired from Réglages de l'espace › Réseau privé.
 //
 // An agent of the fake `claude`, that knows nothing of the connector, clones over SSH (C1), installs from the registry
@@ -17,7 +17,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Page } from '@playwright/test';
 import { addProject, expect, openSettingsPage, send, test } from './fixture';
-import { knownOverSsh } from './server';
+import { knownOverHttps } from './server';
 import { endTree } from './proctree';
 import { mountNetwork } from '../private-network/network.mjs';
 
@@ -41,7 +41,7 @@ const slash = (p: string) => p.replace(/\\/g, '/');
 // the git host, which the gate keeps and puts its ProxyCommand on), Acme's authority, Node's fetch through the proxy of
 // the environment, git's identity, a cache of npm of the test's.
 test.use({
-  sshServer: true,
+  runServer: true,
   preStart: { run: () => ({ mcpEnabled: true }) },
   appEnv: {
     ESCOUADE_SERVER_CONNECTOR_LISTEN: `127.0.0.1:${PORTS.entry}`,
@@ -77,10 +77,9 @@ function connectorEnv(): NodeJS.ProcessEnv {
   return { ...env, NO_PROXY: '127.0.0.1,localhost' };
 }
 
-/** « Se connecter à un serveur » to `travail` of the test's ~/.ssh/config, paired over SSH: the window goes on it. */
-async function connect(page: Page) {
-  // Known by SSH, as « Se connecter à un serveur » paired it before EX-1 (its code got over SSH): the window on it.
-  await knownOverSsh(page, 'travail', 'Travail');
+/** The server of the test, known by its address and paired (EX-6): the window goes on it. */
+async function connect(page: Page, run: Parameters<typeof knownOverHttps>[1]) {
+  await knownOverHttps(page, run, 'Travail');
   await expect(page.getByTestId('title-machine')).toContainText('Travail', { timeout: 60_000 });
 }
 
@@ -118,7 +117,7 @@ test('the three cases through a connector, its refusals, its cut and its return,
     );
   const acme = network!.info;
   const page = app.page;
-  await connect(page);
+  await connect(page, app.run!);
   await addProject(page, app.repo);
   // What the agent looks at the gate with, as a client of a proxy sees it (tests/private-network/probe.mjs); copied
   // once the project is added, whose dialog wants a clean repository.

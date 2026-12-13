@@ -8265,13 +8265,6 @@ pub fn servers_view(servers: ServersState, core: CoreState) -> crate::servers::V
     view
 }
 
-/// The hosts of `~/.ssh/config`, for the dialog.
-#[cfg(feature = "desktop")]
-#[tauri::command(async)]
-pub fn servers_ssh_hosts(servers: ServersState) -> Vec<crate::servers::sshconfig::SshHost> {
-    servers.ssh_hosts()
-}
-
 /// « Ajouter un serveur » (EX-1, ESC-873): the address typed, its kind recognized in the order of `docs/TEAM-MULTI.md`
 /// § 4.2 (a team link, `/.well-known/escouade`, the servers published before it), the probe carrying nothing secret.
 #[cfg(feature = "desktop")]
@@ -8284,7 +8277,7 @@ pub async fn servers_recognize(
     let settings = core.settings.read().clone();
     let data = core.data.root().to_path_buf();
     let held = core.inner().clone();
-    let policy = move |host: &str| held.locks.read().check_ssh_server(host);
+    let policy = move |host: &str| held.locks.read().check_run_server(host);
     let mut found = crate::servers::recognize::recognize(&settings, &data, &policy, &input).await;
     // « Ce serveur t'attend » (EX-2): the owner's key it waits for is this computer's.
     if let crate::servers::recognize::Recognition::Recognized(r) = &mut found {
@@ -8457,49 +8450,6 @@ pub fn space_notify(
     }
 }
 
-/// The dialog's step « Connexion »: the policy, the tunnel to `host`, the handshake without a token.
-#[cfg(feature = "desktop")]
-#[tauri::command]
-pub async fn server_attempt(
-    servers: ServersState<'_>,
-    host: String,
-    remote_port: Option<u16>,
-    existing: Option<String>,
-) -> Res<crate::servers::Outcome<crate::servers::Reached>> {
-    Ok(servers.attempt(&host, remote_port, existing).await)
-}
-
-/// « Le lancer d'ici par SSH »: the code `escouade-server pair` printed on the host.
-#[cfg(feature = "desktop")]
-#[tauri::command]
-pub async fn server_code_over_ssh(
-    servers: ServersState<'_>,
-    attempt: String,
-) -> Res<crate::servers::Outcome<String>> {
-    Ok(servers.code_over_ssh(&attempt).await)
-}
-
-/// The dialog's step « Appairage »: the server known, its token in this computer's keychain; its id.
-#[cfg(feature = "desktop")]
-#[tauri::command]
-pub async fn server_pair(
-    servers: ServersState<'_>,
-    attempt: String,
-    code: String,
-    name: String,
-    device: String,
-) -> Res<crate::servers::Outcome<String>> {
-    Ok(servers.pair(&attempt, &code, &name, &device).await)
-}
-
-/// The dialog closed before its end: its tunnel stopped.
-#[cfg(feature = "desktop")]
-#[tauri::command]
-pub fn server_cancel(servers: ServersState, attempt: String) {
-    servers.cancel(&attempt);
-}
-
-/// The window to go on the server `id` (it loads again once this answers « ok »).
 #[cfg(feature = "desktop")]
 #[tauri::command]
 pub async fn server_open(
@@ -8516,7 +8466,7 @@ pub fn server_leave(servers: ServersState) {
     servers.leave();
 }
 
-/// « Réessayer »: the tunnel started again now: the one of the server `id` (the switcher, « Partout », a space's window), or
+/// « Réessayer »: the door started again when it failed: the one of the server `id` (the switcher, « Partout », a space's window), or
 /// of the server the window is on.
 #[cfg(feature = "desktop")]
 #[tauri::command]
@@ -9339,11 +9289,17 @@ fn computer_caller(core: &crate::core::Core) -> Res<()> {
     let devices = crate::remoteapi::devices::Devices::load(&core.data, core.secrets.clone());
     match devices.get(&id) {
         Some(d) if d.scope == crate::remoteapi::Scope::Computer => Ok(()),
-        _ => Err(tr!(
-            "Un téléphone ne crée pas d’appareil : crée le code dans Escouade sur un poste, ou par « escouade-server pair » sur le serveur.",
-            "A phone does not make devices: create the code in Escouade on a computer, or with “escouade-server pair” on the server."
-        )),
+        _ => Err(phone_makes_no_device(crate::i18n::ui())),
     }
+}
+
+/// Why a phone is refused a pairing code: the gesture of the app that makes one (ESC-876), never a command of the server.
+pub(crate) fn phone_makes_no_device(lang: crate::i18n::Lang) -> String {
+    tr_in!(
+        lang,
+        "Un téléphone ne crée pas d’appareil. Crée le code sur un poste, dans un espace déjà appairé à ce serveur : Réglages › Appareils › « Créer un code ».",
+        "A phone does not make devices. Create the code on a computer, in a space already paired with this server: Settings › Devices › “Create a code”."
+    )
 }
 
 #[tauri::command(async)]
@@ -9610,13 +9566,6 @@ pub async fn server_relay(
         Ok(value) => crate::servers::Outcome::Ok { value },
         Err(problem) => crate::servers::Outcome::Problem { problem },
     })
-}
-
-/// The ports relayed now.
-#[cfg(feature = "desktop")]
-#[tauri::command]
-pub fn server_relays(servers: ServersState) -> Vec<crate::servers::Relayed> {
-    servers.relays()
 }
 
 /// What a server's host published, shown on this computer (ESC-538): `chime`, `flash`, `notify` (`title` already named

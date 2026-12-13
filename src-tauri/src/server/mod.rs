@@ -20,7 +20,7 @@
 //!   of their turn, nothing launched until `on`;
 //! - `escouade-server health`: whether the server of the folder runs and still answers (the image's `HEALTHCHECK`);
 //! - `escouade-server status [--json]` (ESC-706): what the server of the folder says of itself, where its API listens
-//!   (its socket or its port): what the desktop client reads by SSH, never guessing a socket's path;
+//!   (its socket or its port);
 //! - `escouade-server update [--to X.Y.Z [--downgrade]] [--beta] [--now] [--check]`: the server at a signed version (`update`);
 //! - `escouade-server config [automatic on|off] [channel stable|beta]` (ESC-702): the automatic update and its channel,
 //!   the server's settings (`autoupdate`);
@@ -172,8 +172,7 @@ pub enum Command {
     Devices,
     Revoke(String),
     Health,
-    /// `status [--json]` (ESC-706): what the server of the folder says of itself, where its API listens included: what
-    /// the desktop client reads by SSH to find its socket.
+    /// `status [--json]` (ESC-706): what the server of the folder says of itself, where its API listens included.
     Status,
     Update,
     /// `config …` (ESC-702): the automatic update (`automatic`) and the channel (`beta`), each when given.
@@ -1493,19 +1492,19 @@ fn pair(args: &Args) -> Result<()> {
     println!(
         "{}",
         tr!(
-            "Code d’appairage : {}\n\nValable une fois, {} minutes (jusqu’à {until}) ; un code faux ne l’annule pas.\nDonne-le à Escouade sur le nouvel appareil (« Se connecter à un serveur »). Un nouveau « pair » remplace ce code.",
-            "Pairing code: {}\n\nGood once, for {} minutes (until {until}); a wrong code does not void it.\nGive it to Escouade on the new device (“Connect to a server”). A new “pair” replaces this code.",
+            "Code d’appairage : {}\n\nValable une fois, {} minutes (jusqu’à {until}) ; un code faux ne l’annule pas.\nDonne-le à Escouade sur le nouvel appareil (Réglages › Serveurs › « Ajouter un serveur », l’adresse https de ce serveur). Un nouveau « pair » remplace ce code.",
+            "Pairing code: {}\n\nGood once, for {} minutes (until {until}); a wrong code does not void it.\nGive it to Escouade on the new device (Settings › Servers › “Add a server”, this server’s https address). A new “pair” replaces this code.",
             shown,
             pairing::LIFETIME_MS / 60_000
         )
     );
-    // On a socket (ESC-706): Escouade finds it by SSH; the tunnel by hand, for a client of another kind.
+    // On a socket (ESC-706): said, for a client beside the server.
     if let Some(path) = status::read(&data).and_then(|s| s.socket) {
         println!(
             "{}",
             tr!(
-                "L’API écoute sur la socket {path} : Escouade la trouve par SSH. Tunnel à la main : ssh -N -L {DEFAULT_PORT}:{path} <ce serveur>",
-                "The API listens on the socket {path}: Escouade finds it by SSH. A tunnel by hand: ssh -N -L {DEFAULT_PORT}:{path} <this server>"
+                "L’API écoute aussi sur la socket {path}.",
+                "The API also listens on the socket {path}."
             )
         );
     }
@@ -1772,8 +1771,8 @@ fn running_line(s: &status::Status) -> String {
     }
 }
 
-/// `status [--json]` (ESC-706): what the server of the folder says of itself, running or not. Its JSON is what the
-/// desktop client reads by SSH (`servers::read_status`): whether it runs, its version, where its API listens.
+/// `status [--json]` (ESC-706): what the server of the folder says of itself, running or not: whether it runs, its
+/// version, where its API listens.
 fn status_command(args: &Args) -> Result<()> {
     let data = data_of(args)?;
     let now = crate::model::now_ms();
