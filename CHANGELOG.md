@@ -6,6 +6,8 @@ Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. 
 
 ## [Non publié]
 
+- Serveurs : retirer un espace, ou « Oublier ce serveur », ne révoque plus que ce poste ; les appareils appairés depuis lui restent appairés, et la confirmation les nomme. Passer d’une ancienne connexion au serveur à une nouvelle ne ferme plus l’accès.
+
 ## [2.3.0-beta.22] — 2026-12-12
 
 - Serveurs : les réglages Réseau privé d’un serveur montrent les lignes `extra_hosts` à coller dans son Compose pour les noms en boucle locale, et disent s’ils sont allumés ; plus besoin du terminal de Coolify pour les obtenir.

@@ -2697,6 +2697,166 @@ async fn revoking_a_device_revokes_the_devices_paired_from_it_and_theirs_and_no_
     h.stop();
 }
 
+/// The phone paired the tablet, the tablet the laptop: their ids and tokens (`served`'s phone, its token).
+async fn a_line_of_three(
+    api: &RemoteApi,
+    h: &Headless,
+) -> (
+    String,
+    remoteapi::devices::Device,
+    String,
+    remoteapi::devices::Device,
+    String,
+) {
+    let phone = id_of(api, "Téléphone");
+    let code =
+        remoteapi::pairing::create_by(&h.core.data, crate::model::now_ms(), Some(&phone)).unwrap();
+    let (tablet, tablet_token) = pair(api, &code.text, "Tablette").await.unwrap();
+    let code =
+        remoteapi::pairing::create_by(&h.core.data, crate::model::now_ms(), Some(&tablet.id))
+            .unwrap();
+    let (laptop, laptop_token) = pair(api, &code.text, "Portable").await.unwrap();
+    (phone, tablet, tablet_token, laptop, laptop_token)
+}
+
+/// ESC-892: a device that forgets the server of itself (`Unpair` with its own token, « Oublier ce serveur », an espace
+/// removed in the app) goes alone. The devices paired from it stay, the one it paired now paired from what paired it
+/// (here nothing); the revoked journal holds it alone.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_device_that_forgets_the_server_goes_alone_and_the_devices_paired_from_it_stay() {
+    let (_dir, h, api, token) = served("remote-unpair-alone").await;
+    let (phone, tablet, tablet_token, laptop, laptop_token) = a_line_of_three(&api, &h).await;
+    let ws = open(api.addr(), proto::PATH, None, None).await.unwrap();
+    let mut c = Client {
+        ws,
+        next: 1,
+        seen: Vec::new(),
+    };
+    c.send(&ToServer::Unpair {
+        token: token.clone(),
+    })
+    .await;
+    let a = parse(&c.recv().await.expect("an answer")).unwrap();
+    assert!(matches!(a, ToClient::Unpaired {}), "{a:?}");
+
+    assert!(!api.devices().holds(&phone));
+    let left = api.devices().list();
+    let names: Vec<&str> = left.iter().map(|d| d.name.as_str()).collect();
+    assert_eq!(names, ["Tablette", "Portable"]);
+    let of = |id: &str| left.iter().find(|d| d.id == id).unwrap().clone();
+    assert_eq!(
+        of(&tablet.id).paired_by,
+        None,
+        "the tablet is paired from nothing now"
+    );
+    assert_eq!(
+        of(&laptop.id).paired_by.as_deref(),
+        Some(tablet.id.as_str())
+    );
+    // The journal of the revoked: the phone alone, by itself.
+    let trace = api.devices().revoked(&token).expect("the phone's trace");
+    assert_eq!(trace.device, "Téléphone");
+    assert_eq!(trace.by.as_deref(), Some("Téléphone"));
+    for presented in [&tablet_token, &laptop_token] {
+        assert!(api.devices().revoked(presented).is_none());
+        let (_, welcome) = Client::hello(&api, VERSION, presented).await;
+        assert!(matches!(welcome, ToClient::Welcome { .. }), "{welcome:?}");
+    }
+    let traces: Vec<serde_json::Value> = serde_json::from_slice(
+        &std::fs::read(h.core.data.root().join(remoteapi::devices::REVOKED_FILE)).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(traces.len(), 1, "{traces:?}");
+    h.stop();
+}
+
+/// ESC-892: the device left keeps the devices it paired under what paired it.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_device_that_leaves_hands_the_devices_it_paired_to_what_paired_it() {
+    let (_dir, h, api, _token) = served("remote-leave-above").await;
+    let (phone, tablet, _, laptop, _) = a_line_of_three(&api, &h).await;
+    let gone = api.devices().leave(&tablet.id, Some("Tablette")).unwrap();
+    assert_eq!(gone.map(|d| d.name).as_deref(), Some("Tablette"));
+    let laptop = api.devices().get(&laptop.id).expect("the laptop stays");
+    assert_eq!(laptop.paired_by.as_deref(), Some(phone.as_str()));
+    assert!(api.devices().holds(&phone));
+    assert!(api.devices().leave("nobody", None).unwrap().is_none());
+    h.stop();
+}
+
+/// ESC-892: revoked by another device (Réglages › Appareils › Révoquer, `revoke_by`), a device still takes with it the
+/// devices paired from it, each trace saying who revoked it.
+#[tokio::test(flavor = "multi_thread")]
+async fn revoked_by_another_device_a_device_still_takes_the_devices_paired_from_it() {
+    let (_dir, h, api, token) = served("remote-revoke-by-cascade").await;
+    let (phone, _, tablet_token, _, laptop_token) = a_line_of_three(&api, &h).await;
+    let (_, owner_token) = api.devices().add("PC du propriétaire").unwrap();
+    let born: Vec<String> = api
+        .devices()
+        .born_of(&phone)
+        .into_iter()
+        .map(|d| d.name)
+        .collect();
+    assert_eq!(born, ["Tablette", "Portable"]);
+    assert!(api
+        .devices()
+        .revoke_by(&phone, Some("PC du propriétaire"))
+        .unwrap());
+    let left: Vec<String> = api.devices().list().into_iter().map(|d| d.name).collect();
+    assert_eq!(left, ["PC du propriétaire"]);
+    for presented in [&token, &tablet_token, &laptop_token] {
+        let trace = api.devices().revoked(presented).expect("a trace");
+        assert_eq!(trace.by.as_deref(), Some("PC du propriétaire"));
+    }
+    assert!(api.devices().revoked(&owner_token).is_none());
+    h.stop();
+}
+
+/// ESC-892: a loop in `paired_by` (a file written by hand, or of before) does not stop a device leaving: the devices
+/// it paired stay, paired from nothing rather than from themselves or from one born of the device gone.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_loop_in_paired_by_does_not_stop_a_device_leaving() {
+    let (_dir, h, api, _token) = served("remote-leave-loop").await;
+    let (phone, tablet, _, laptop, _) = a_line_of_three(&api, &h).await;
+    // The phone said paired from the laptop: phone → tablet → laptop → phone.
+    let file = h.core.data.root().join(remoteapi::devices::FILE);
+    let mut all: Vec<serde_json::Value> =
+        serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+    for d in all.iter_mut().filter(|d| d["id"] == json!(phone)) {
+        d["pairedBy"] = json!(laptop.id);
+    }
+    std::fs::write(&file, serde_json::to_vec_pretty(&all).unwrap()).unwrap();
+    let devices = remoteapi::devices::Devices::load(&h.core.data, h.core.secrets.clone());
+    assert_eq!(
+        devices.get(&phone).unwrap().paired_by.as_deref(),
+        Some(laptop.id.as_str())
+    );
+    let gone = devices.leave(&phone, Some("Téléphone")).unwrap();
+    assert_eq!(gone.map(|d| d.id), Some(phone.clone()));
+    let tablet = devices.get(&tablet.id).expect("the tablet stays");
+    assert_eq!(tablet.paired_by, None);
+    let laptop = devices.get(&laptop.id).expect("the laptop stays");
+    assert_eq!(laptop.paired_by.as_deref(), Some(tablet.id.as_str()));
+    // A device said paired from itself leaves as well.
+    let mut all: Vec<serde_json::Value> =
+        serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+    for d in all.iter_mut().filter(|d| d["id"] == json!(laptop.id)) {
+        d["pairedBy"] = json!(laptop.id);
+    }
+    std::fs::write(&file, serde_json::to_vec_pretty(&all).unwrap()).unwrap();
+    let devices = remoteapi::devices::Devices::load(&h.core.data, h.core.secrets.clone());
+    assert!(devices.leave(&laptop.id, None).unwrap().is_some());
+    assert_eq!(
+        devices
+            .list()
+            .into_iter()
+            .map(|d| d.name)
+            .collect::<Vec<_>>(),
+        ["Tablette"]
+    );
+    h.stop();
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_code_asked_by_a_device_revoked_since_pairs_no_device() {
     let (_dir, h, api, _token) = served("remote-orphan-code").await;

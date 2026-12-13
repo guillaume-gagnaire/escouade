@@ -6,6 +6,8 @@ To write an entry: one or two short sentences, for a human reader. What they can
 
 ## [Unreleased]
 
+- Servers: removing a space, or “Forget this server”, now revokes this computer alone; the devices paired from it stay paired, and the confirmation names them. Moving from an old connection to a server to a new one no longer locks you out.
+
 ## [2.3.0-beta.22] — 2026-12-12
 
 - Servers: a server’s Private network settings show the `extra_hosts` lines to paste into its Compose for the names on the loopback, and say whether they are on; no need for Coolify’s terminal to get them.
