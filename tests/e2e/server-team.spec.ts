@@ -168,6 +168,12 @@ test('the server enters the team as a machine and its team’s Overseer turns on
   await alice.keyboard.press('Escape');
   await page.keyboard.press('Escape');
 
+  // Réglages › Serveurs (MT-7, § 12.1): Travail, under « Serveurs d'exécution », says it is the machine of ACME.
+  const serversPage = await openSettingsPage(page, 'Serveurs');
+  const row = serversPage.getByTestId('servers-group').getByTestId('server-row');
+  await expect(row.getByTestId('server-machine-of')).toHaveText('Machine de l’équipe ACME', { timeout: 60_000 });
+  await page.keyboard.press('Escape');
+
   // Réglages › Overseer › « Overseer d'équipe de Travail »: off, then turned on after a confirmation.
   const overseerPage = await openSettingsPage(page, 'Overseer');
   const overseer = overseerPage.getByTestId('server-team-overseer');

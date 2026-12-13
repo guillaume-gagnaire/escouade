@@ -7,9 +7,11 @@
   import { SIX, wordCount, wordsTyped } from '../../lib/team-words';
   import { errorText, teamsApi, type Created } from '../../lib/teams.svelte';
 
-  let { onmade, onback }: { onmade: (c: Created) => void; onback: () => void } = $props();
+  let { onmade, onback, server: given = '' }: { onmade: (c: Created) => void; onback: () => void; server?: string } = $props();
 
-  let server = $state('');
+  /** The team server it opens under (Réglages › Serveurs, MT-7), else typed here. */
+  // svelte-ignore state_referenced_locally
+  let server = $state(given);
   let token = $state('');
   let words = $state('');
   let teamWords = $state('');

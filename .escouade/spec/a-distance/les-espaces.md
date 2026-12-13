@@ -9,7 +9,7 @@ compared: null
 
 # Les espaces
 
-Un **espace** par machine : **Ce poste** (son cœur est dans l'app) et chaque serveur que ce poste connaît (voir *Ajouter un serveur*). Un espace a ses projets, ses agents, ses comptes, ses plugins, ses réglages et son serveur MCP ; rien ne passe de l'un à l'autre. Ce qui est à l'app sur ce poste : les serveurs connus, l'apparence et la langue, la voix, les notifications, les raccourcis, les mises à jour du client.
+Un **espace** par machine : **Ce poste** (son cœur est dans l'app) et chaque **serveur d'exécution** que ce poste connaît (voir *Ajouter un serveur*). Réglages › Serveurs liste les deux sortes, les serveurs d'équipe et les serveurs d'exécution (MT-7) ; un serveur d'équipe n'est pas un espace : ses équipes ont leur tuile dans la barre des projets. Un espace a ses projets, ses agents, ses comptes, ses plugins, ses réglages et son serveur MCP ; rien ne passe de l'un à l'autre. Ce qui est à l'app sur ce poste : les serveurs connus, l'apparence et la langue, la voix, les notifications, les raccourcis, les mises à jour du client.
 
 **Le poste ou le serveur se choisit dans la barre de titre, tout en haut** : c'est l'aiguillage de la direction A de `docs/SERVER-UX.md` (ESC-732, qui remplace pour le placement le choix B « les piles » du 2026-11-18). La machine, premier mot de la barre de titre, est le bouton qui ouvre la vue de tous les espaces ; la barre des projets ne montre que les projets de l'espace ouvert. Ce que B avait apporté reste : la vue d'ensemble devient **« Partout »**, filtrable par espace, et l'on y répond **sans changer d'espace**, avec ses trois garde-fous.
 

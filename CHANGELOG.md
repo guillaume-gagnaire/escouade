@@ -6,6 +6,7 @@ Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. 
 
 ## [Non publié]
 
+- Serveurs : Réglages › Serveurs montre les serveurs d’équipe, chacun avec ses équipes, tes demandes en attente, « Créer une équipe » et « Rejoindre avec un code », puis les serveurs d’exécution. La fenêtre « Équipes » y est fondue, et créer une équipe ne demande plus de jeton.
 - Équipe : un administrateur crée dans Membres un code d’équipe de seize caractères, à copier en invitation ou en lien, à remplacer, désactiver ou faire expirer ; le serveur n’en voit qu’une empreinte, et le code seul ne fait entrer personne. « Vérifier chaque arrivée », coupé d’office, se règle dans Réglages.
 
 ## [2.3.0-beta.23] — 2026-12-13

@@ -75,6 +75,8 @@ test.describe('an invitation to a team, opened from elsewhere (SR2-08)', () => {
     );
     expect(teams).toEqual([]);
     await dialog.getByRole('button', { name: 'Retour' }).click();
-    await expect(page.getByText('Aucune équipe sur cet appareil. Crées-en une ou rejoins-en une.')).toBeVisible();
+    // Back to Réglages › Serveurs, where the teams live under their server (MT-7): none here yet.
+    const settings = page.getByRole('dialog', { name: 'Réglages' });
+    await expect(settings.getByTestId('servers-empty')).toBeVisible();
   });
 });

@@ -277,16 +277,12 @@ describe('the window of the team (TU-5)', () => {
     expect(await tab('Membres')).toHaveAttribute('aria-selected', 'true');
   });
 
-  it('shows the teams of this device and the ways in from « Toutes les équipes »', async () => {
+  it('« Toutes les équipes » opens Réglages › Serveurs, where the teams are under their server (MT-7, § 12.2)', async () => {
     backend();
     render(TeamModal);
     await screen.findByRole('dialog', { name: 'Acme' });
     await userEvent.click(screen.getByRole('button', { name: 'Toutes les équipes' }));
-    expect(await screen.findByRole('dialog', { name: 'Toutes les équipes' })).toBeInTheDocument();
-    for (const name of [/Créer une équipe/, /Rejoindre par un lien/, /Ajouter cet appareil par un code/, /Récupérer une équipe/])
-      expect(screen.getByRole('button', { name })).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: 'Acme' }));
-    expect(await screen.findByRole('dialog', { name: 'Acme' })).toBeInTheDocument();
+    expect(app.modal).toEqual({ kind: 'settings', page: 'servers' });
   });
 
   it('speaks English', async () => {

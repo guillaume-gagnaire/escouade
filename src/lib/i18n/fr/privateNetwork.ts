@@ -3,7 +3,7 @@ import type { Tree } from '../types';
 // Réglages de l'espace › Réseau privé et Réglages du projet › Réseau privé (RP-5, ESC-601, docs/PRIVATE-NETWORK.md § 4) :
 // les connecteurs d'un serveur, leur appairage, leur journal, et les hôtes qu'un projet atteint dans leur plafond.
 export default {
-  unavailable: 'Le réseau privé se règle sur un serveur. Connecte-toi à un serveur dans Réglages › Serveurs.',
+  unavailable: 'Le réseau privé se règle sur un serveur d’exécution. Ajoute un serveur d’exécution dans Réglages › Serveurs.',
   loading: 'Lecture du réseau privé…',
   intro:
     'Les agents de {name} joignent les hôtes d’un réseau d’entreprise par un connecteur installé chez elle. Le service informatique choisit les hôtes permis (le plafond).',

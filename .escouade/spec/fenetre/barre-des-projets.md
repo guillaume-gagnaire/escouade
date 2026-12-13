@@ -63,7 +63,7 @@ Une colonne à gauche de la fenêtre, de la barre de titre à la barre de statut
 - Clic ou `Ctrl+1…9` : afficher le projet. `Alt+1…9` (`⌃1…9` sous macOS) : un espace ; `Ctrl+²` : l'aiguillage (voir *Les espaces*).
 - Ordre : glisser-déposer, ou `Alt+↑` / `Alt+↓` sur la tuile qui a le focus. L'ordre est gardé.
 - Clic droit (ou clic du milieu) sur une tuile, comme sur le nom du projet dans la barre de titre : renommer, couleur, worktree par agent, « Réglages du projet… » (onglet « Projets » des réglages), ouvrir le dossier, Monter, Descendre, fermer le projet (voir *Fermer un projet*).
-- `+` ouvre « Nouveau projet » (voir *Nouveau projet*). S'il y a des projets fermés, ou qu'un serveur est connu, il ouvre d'abord un menu : « Ajouter un projet… », les cinq derniers projets fermés (« Rouvrir »), « Tous les projets fermés… » (Réglages › Projets), puis « Ajouter un serveur… » (Réglages › Serveurs sur ce geste).
+- `+` ouvre « Nouveau projet » (voir *Nouveau projet*). S'il y a des projets fermés, ou qu'un serveur est connu, il ouvre d'abord un menu : « Ajouter un projet… », les cinq derniers projets fermés (« Rouvrir »), « Tous les projets fermés… » (Réglages › Projets), puis « Ajouter un serveur… » (Réglages › Serveurs sur ce geste) et « Rejoindre une équipe… » (Réglages › Serveurs sur « Rejoindre avec un code », MT-7).
 - « Aide » (icône d'information, infobulle « Le premier lancement, la documentation ») ouvre un menu, au clavier aussi : « Premier lancement » (le parcours refait, voir *Premier lancement*), « Documentation » (escouade.dev/docs, ou /en/docs, dans le navigateur) et « Signaler un problème » (les tickets du dépôt sur GitHub).
 - « Plugins » ouvre la vue des plugins (voir *Les plugins : vue d'ensemble*), et la referme.
 

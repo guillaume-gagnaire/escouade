@@ -1,15 +1,26 @@
 ---
 title: "Entrer dans une équipe"
 subject: "serveur-equipe"
-sources: ["docs/TEAM-SERVER.md","crates/escouade-team/README.md","crates/escouade-team-server/README.md","crates/escouade-team-crypto/README.md","Revue de sécurité de la 2.3 (ESC-625), SR2-08 : la vérification hors bande à l'admission","Revue de sécurité de la 2.3 (ESC-625), SR2-05 : le relais d'appairage","docs/TEAM-MULTI.md §6.3, §7.1 (MT-5 : le code d'équipe, « Vérifier chaque arrivée »)"]
-tickets: ["ESC-61","ESC-461","ESC-632","ESC-633","ESC-634","ESC-639","ESC-606","ESC-864"]
+sources: ["docs/TEAM-SERVER.md","crates/escouade-team/README.md","crates/escouade-team-server/README.md","crates/escouade-team-crypto/README.md","Revue de sécurité de la 2.3 (ESC-625), SR2-08 : la vérification hors bande à l'admission","Revue de sécurité de la 2.3 (ESC-625), SR2-05 : le relais d'appairage"]
+tickets: ["ESC-61","ESC-461","ESC-632","ESC-633","ESC-634","ESC-639","ESC-606","ESC-864","ESC-866"]
 decisions: [173,286,288,329,332,342]
 compared: null
 ---
 
 # Entrer dans une équipe
 
-Créer une équipe sur un serveur d'équipe, y inviter, y ajouter ses autres appareils, la récupérer. Tout est chiffré de bout en bout (seul mode) : le serveur ne voit jamais un secret d'invitation ni une clé. Chaque équipe a sa tuile dans la barre des projets, qui ouvre sa fenêtre à onglets (Membres, Projets, Réglages, Administration pour les administrateurs ; TU-5) ; « Toutes les équipes » de cette fenêtre mène à ces écrans, comme « Équipes… » du menu « + » de la barre des projets quand il montre un menu (des projets fermés ou un serveur), « Rejoindre ou créer une équipe… » de l'accueil sans projet, Aide › « À découvrir » et un lien `escouade://team/join`.
+Créer une équipe sur un serveur d'équipe, y inviter, y ajouter ses autres appareils, la récupérer. Tout est chiffré de bout en bout (seul mode) : le serveur ne voit jamais un secret d'invitation ni une clé. Chaque équipe a sa tuile dans la barre des projets, qui ouvre sa fenêtre à onglets (Membres, Projets, Réglages, Administration pour les administrateurs ; TU-5) ; **La liste des équipes est dans Réglages › Serveurs** (MT-7, `docs/TEAM-MULTI.md` § 12.2), sous leur serveur d'équipe (voir *Ajouter un serveur*) : la fenêtre « Équipes » d'avant y est fondue, et l'équipe n'est jamais dans « Avancé ». Chaque entrée d'avant mène au bon geste :
+
+| Avant | Maintenant |
+| --- | --- |
+| La fenêtre « Équipes » : Créer une équipe, Rejoindre par un lien, Ajouter cet appareil par un code, Récupérer une équipe | Réglages › Serveurs : « Ajouter un serveur », puis sous le serveur « Créer une équipe » et « Rejoindre avec un code » (le lien collé là, ou dans « Ajouter un serveur ») ; « Ajouter un appareil à mon compte » et « Récupérer une équipe » dans le menu « … » du serveur |
+| « Toutes les équipes » de la fenêtre de l'équipe | Réglages › Serveurs |
+| « Équipes… » du menu « + » de la barre des projets | « Ajouter un serveur… » et « Rejoindre une équipe… », qui ouvrent Réglages › Serveurs sur ce geste |
+| « Rejoindre ou créer une équipe… » de l'accueil sans projet | « Ajouter un serveur » |
+| Aide › « À découvrir » | Réglages › Serveurs |
+| Un lien `escouade://team/join/…` | inchangé : « Rejoindre une équipe » sur le lien |
+| La tuile de chaque équipe, sa fenêtre à onglets | inchangées : c'est là qu'on vit dans l'équipe |
+| Réglages › Général d'un espace › « L'équipe de … » | inchangé : la machine d'exécution qui entre dans une équipe |
 
 ## Où vivent les équipes sur l'appareil
 
@@ -21,7 +32,7 @@ Créer une équipe sur un serveur d'équipe, y inviter, y ajouter ses autres app
 
 ## Créer une équipe
 
-- L'adresse du serveur, le jeton qu'a affiché `escouade-team-server init` (il ne sert qu'une fois), un nom.
+- Sous son serveur, dans Réglages › Serveurs (ou depuis « Ajouter un serveur », le serveur reconnu) : un nom, c'est tout ce qu'on tape. **Aucun jeton** (protocole 2, MT-7) : le serveur décide si le compte peut créer une équipe ; un refus se dit « Ce serveur ne te laisse pas créer d'équipe : demande l'accès à son propriétaire, ou installe ton propre serveur. » (la création par le compte vient avec MT-4).
 - **La clé de secours**, obligatoire : 24 mots, montrés une fois, en grille numérotée, et sous eux **les six mots de l'équipe** (son empreinte), à noter sur la même feuille de secours : la récupération demande les deux. « J'ai noté les 24 mots et les six mots de l'équipe », puis le propriétaire retape trois des 24 mots tirés au hasard (leur numéro donné). Tant qu'il ne l'a pas fait, Membres le dit et propose « Nouvelle clé de secours » : les mots ne sont gardés qu'en mémoire, une app arrêtée avant les a perdus. « Nouvelle clé de secours » montre de même une feuille neuve.
 - **L'empreinte de l'équipe** : six mots, ceux de sa genèse, les mêmes chez chaque membre. Chaque invitation les porte, et la feuille de secours aussi.
 - **Un second administrateur** est recommandé tant qu'il n'y en a qu'un : l'écran de fin et l'onglet Membres de la fenêtre de l'équipe le disent.
@@ -72,7 +83,7 @@ Créer une équipe sur un serveur d'équipe, y inviter, y ajouter ses autres app
 
 ## Rejoindre
 
-- « Rejoindre par un lien », ou un lien `escouade://team/join` ouvert (un clic dans une messagerie, un navigateur, un QR code scanné) : la fenêtre s'ouvre sur « Rejoindre une équipe », le lien rempli, et montre le serveur et les six mots de l'équipe. **Un lien venu d'ailleurs ne fait rien d'autre** : aucune requête ne part avant « Rejoindre ». **L'invité vérifie les six mots de l'équipe** avec qui l'invite : s'ils diffèrent, il n'entre pas. Rejoindre reste son geste.
+- « Rejoindre avec un code » (sous le serveur, le lien collé), ou un lien `escouade://team/join` ouvert (un clic dans une messagerie, un navigateur, un QR code scanné) : la fenêtre s'ouvre sur « Rejoindre une équipe », le lien rempli, et montre le serveur et les six mots de l'équipe. **Un lien venu d'ailleurs ne fait rien d'autre** : aucune requête ne part avant « Rejoindre ». **L'invité vérifie les six mots de l'équipe** avec qui l'invite : s'ils diffèrent, il n'entre pas. Rejoindre reste son geste.
 - Le schéma `escouade://` est celui de l'app sur les trois systèmes : l'installeur l'enregistre sous Windows et Linux (`.deb`, `.rpm`), le bundle sous macOS, et l'app elle-même pour une AppImage.
 - La demande part ; l'écran montre le code de six mots de cet appareil (voir « Le code de six mots ») : « La personne qui t'invite compare tes six mots aux siens, puis te fait entrer : cette fenêtre le dira. » Le groupe rejoint doit avoir l'empreinte du lien.
 - **Une invitation déjà utilisée** : « Cette invitation a déjà servi : demande un nouveau lien à son administrateur, qui est prévenu. » Dans Membres, chez l'administrateur, l'invitation dit que quelqu'un l'a réutilisée après son invité, et quand : le lien a peut-être fuité.
@@ -89,8 +100,8 @@ Créer une équipe sur un serveur d'équipe, y inviter, y ajouter ses autres app
 
 ## Ajouter un de ses appareils
 
-- « Ajouter un appareil… », onglet **QR code** : le lien d'un appareil du même membre (valable une heure), à scanner ou à coller dans « Rejoindre par un lien » sur l'autre appareil. L'appareil du membre le fait entrer lui-même, une fois les six mots des deux écrans comparés (« Demandes d'entrée » sous le QR code).
-- Onglet **Code court**, sans caméra : 10 caractères en deux moitiés de cinq (`K7Q4M-2XZ8P`), à taper sur l'autre appareil dans « Ajouter cet appareil par un code », avec l'adresse du serveur. Un code a **un seul essai** et 10 minutes : un mauvais code le rend inutilisable (« Un mauvais code a été tapé : ce code ne sert plus »), il en faut un nouveau. Le code passe par un échange de clés authentifié par mot de passe (SPAKE2) : le serveur ne peut pas l'essayer hors ligne. Le bon code tapé, l'autre appareil montre ses six mots, et l'appareil du membre la demande avec les siens : « Compare les six mots qu'il affiche avec ceux de sa demande avant de le faire entrer. »
+- « Ajouter un appareil… », onglet **QR code** : le lien d'un appareil du même membre (valable une heure), à scanner ou à coller dans « Rejoindre avec un code » sur l'autre appareil. L'appareil du membre le fait entrer lui-même, une fois les six mots des deux écrans comparés (« Demandes d'entrée » sous le QR code).
+- Onglet **Code court**, sans caméra : 10 caractères en deux moitiés de cinq (`K7Q4M-2XZ8P`), à taper sur l'autre appareil dans « Ajouter un appareil à mon compte » (le menu « … » du serveur dans Réglages › Serveurs), l'adresse du serveur reprise. Un code a **un seul essai** et 10 minutes : un mauvais code le rend inutilisable (« Un mauvais code a été tapé : ce code ne sert plus »), il en faut un nouveau. Le code passe par un échange de clés authentifié par mot de passe (SPAKE2) : le serveur ne peut pas l'essayer hors ligne. Le bon code tapé, l'autre appareil montre ses six mots, et l'appareil du membre la demande avec les siens : « Compare les six mots qu'il affiche avec ceux de sa demande avant de le faire entrer. »
 - **Les cinq premiers caractères** désignent le créneau du relais du serveur, un parmi 33 millions : un inconnu qui joint le serveur ne trouve pas un code ouvert pour en brûler l'essai (voir « Le serveur d'équipe »). Les cinq autres sont le mot de passe du SPAKE2, que le serveur ne voit jamais.
 - Un membre qui n'est pas administrateur du serveur : le jeton de son nouvel appareil est demandé dans l'équipe, signé par son appareil, et un administrateur en ligne l'enregistre. En attendant, la fenêtre le dit (« En attente d'un administrateur »).
 - Les O se lisent 0, les I et L se lisent 1, majuscules et tirets indifférents.

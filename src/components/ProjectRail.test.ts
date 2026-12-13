@@ -6,6 +6,7 @@ import { teams, type TeamView } from '../lib/teams.svelte';
 import { viewUnsaved } from '../lib/vscode/unsaved.svelte';
 import { setLang } from '../lib/i18n';
 import { menu } from '../lib/menu.svelte';
+import { adding, joining } from '../lib/servers.svelte';
 import { onboarding } from '../lib/onboarding.svelte';
 import { discover, resetDiscover } from '../lib/discover.svelte';
 import { initials } from '../lib/project-rail';
@@ -361,7 +362,7 @@ describe('ProjectRail', () => {
       'legacy-billing',
       'Tous les projets fermés…',
       'Ajouter un serveur',
-      'Équipes…',
+      'Rejoindre une équipe…',
     ]);
     expect(items[1]).toMatchObject({ swatch: PROJECT_COLORS[6], hint: 'Rouvrir', detail: 'Fermé le 18 octobre 2026' });
     items[1].onClick!();
@@ -371,9 +372,12 @@ describe('ProjectRail', () => {
     // « Ajouter un serveur » (ESC-537, direction B: in the menu of « + »; EX-1: Réglages › Serveurs, its one field).
     items[3].onClick!();
     expect(app.modal).toEqual({ kind: 'settings', page: 'servers' });
-    // The team server's screens (TS-3), until the team has its place (TS-4).
+    // « Rejoindre une équipe… » (MT-7, docs/TEAM-MULTI.md § 12.2): Réglages › Serveurs on « Rejoindre avec un code ».
     items[4].onClick!();
-    expect(app.modal).toEqual({ kind: 'team' });
+    expect(app.modal).toEqual({ kind: 'settings', page: 'servers' });
+    expect(joining).toEqual({ open: true, server: '' });
+    expect(adding.open).toBe(false);
+    joining.open = false;
     items[0].onClick!();
     expect(app.modal).toEqual({ kind: 'newProject' });
   });

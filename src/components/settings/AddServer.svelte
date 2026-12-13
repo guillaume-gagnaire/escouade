@@ -1,9 +1,9 @@
 <script lang="ts">
   // « Ajouter un serveur » (EX-1, ESC-873, docs/TEAM-MULTI.md § 4, design/team-multi `ajouter`, `reconnu`, `erreur`):
   // one field, the address; the kind recognized by the core in the order of § 4.2, never asked. A team link opens
-  // « Rejoindre » on it; a new team server is claimed (MT-2, ClaimServer), one taken goes on to today's ways (join by
-  // a link, create with a token) until the teams
-  // of MT; a new execution server is claimed without a console (EX-2, ClaimServer), one taken already paired by its
+  // « Rejoindre » on it; a new team server is claimed (MT-2, ClaimServer), one taken goes on to its two ways (MT-7):
+  // « Rejoindre avec un code » in place, and « Créer une équipe », with no token; a new execution server is claimed
+  // without a console (EX-2, ClaimServer), one taken already paired by its
   // owner's code, then opened over https (EX-3). Each failure says what happened and the gesture after (§ 4.4),
   // with « Ce qu'Escouade a essayé ».
   import { onDestroy, tick } from 'svelte';
@@ -12,6 +12,7 @@
   import { app } from '../../lib/state.svelte';
   import Icon from '../Icon.svelte';
   import ClaimServer from './ClaimServer.svelte';
+  import JoinWithCode from './JoinWithCode.svelte';
 
   // The address it opens on (a server to pair again), else empty.
   let typed = $state(adding.address);
@@ -130,10 +131,6 @@
   /** The detail on the right: the time, the status, the kind said; never the kind of certificate (in the text). */
   const stepDetail = (s: Tried) => (s.step === 'certificate' || s.step === 'teamBefore' ? '' : (s.detail ?? ''));
 
-  function join() {
-    app.modal = { kind: 'team', step: 'join' };
-  }
-
   function create() {
     app.modal = { kind: 'team', step: 'create', server: found?.host };
   }
@@ -188,7 +185,7 @@
         <div class="way">
           <h3>{t('servers.add.joinTitle')}</h3>
           <p>{t('servers.add.joinText')}</p>
-          <div><button class="btn primary" onclick={join} data-testid="add-server-join">{t('servers.add.joinGo')}</button></div>
+          <JoinWithCode server={found.host} />
         </div>
         <div class="way">
           <h3>{t('servers.add.createTitle')}</h3>
@@ -196,6 +193,14 @@
           <div><button class="btn" onclick={create} data-testid="add-server-create">{t('servers.add.createGo')}</button></div>
         </div>
       </div>
+      <p class="note">
+        <Icon name="info" size={12} /><button
+          class="lnk"
+          onclick={() => (app.modal = { kind: 'team', step: 'recover', server: found?.host })}
+        >
+          {t('servers.add.recover')}
+        </button>
+      </p>
     {:else}
       {#key found.url}
         <ClaimServer {found} />
@@ -352,6 +357,19 @@
     margin: 12px 0 0;
     color: var(--muted);
     font-size: 12px;
+  }
+  .lnk {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--soft);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  .lnk:hover {
+    color: var(--text);
+    text-decoration: underline;
   }
   .kind {
     display: grid;

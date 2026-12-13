@@ -12,7 +12,7 @@ export default defineZone('teamWindow', {
   head: {
     fingerprint: 'fingerprint {words}',
     all: 'All teams',
-    allHint: 'Create, join or recover a team',
+    allHint: 'This computer’s teams, under their server, in Settings › Servers',
   },
   tile: {
     tip: 'The team’s members, projects and settings',
@@ -138,9 +138,5 @@ export default defineZone('teamWindow', {
     breakers: 'Circuit breaker',
     recovery: 'New recovery key…',
     recoveryHint: '24 words that replace the previous ones. Write them down.',
-  },
-  teams: {
-    title: 'All teams',
-    open: 'Open',
   },
 });

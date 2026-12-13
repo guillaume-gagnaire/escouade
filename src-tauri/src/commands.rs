@@ -6314,7 +6314,8 @@ pub async fn team_list(teams: TeamsState<'_>) -> Res<Vec<crate::teams::TeamView>
     Ok(teams.list().await)
 }
 
-/// Creates a team: the server's address, the token of `escouade-team-server init`, a name, and the organisation's
+/// Creates a team: the server's address, a token only for a server that still asks one (else none: a refusal is said in
+/// words), a name, and the organisation's
 /// escrow key if any (the team's half of it, `escouade-escrow-team:2:`, and who holds it). Gives the 24 words of the
 /// recovery key, shown once.
 #[tauri::command]
@@ -6322,7 +6323,7 @@ pub async fn team_create(
     core: CoreState<'_>,
     teams: TeamsState<'_>,
     server: String,
-    token: String,
+    token: Option<String>,
     name: String,
     escrow_public: Option<String>,
     escrow_holder: Option<String>,
@@ -6334,7 +6335,9 @@ pub async fn team_create(
         }
         _ => None,
     };
-    let created = teams.create(&server, &token, &name, escrow).await?;
+    let created = teams
+        .create(&server, token.as_deref().unwrap_or(""), &name, escrow)
+        .await?;
     // A team of one's own: the discovery « Ton équipe » is done (ESC-506).
     core.discover_done(crate::model::Discovery::Team);
     Ok(created)

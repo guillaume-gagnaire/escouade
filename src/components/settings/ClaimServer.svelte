@@ -7,7 +7,7 @@
   // claim key is masked, copied whole. A server taken already is paired by the code its owner made (EX-3). Either way
   // this computer's device there is one of its key, proven at each connection over https: « Ouvrir l'espace ».
   // A new team server (MT-2, ESC-861) is taken the same ways (`claimTeamServer`), this computer then its owner, in no
-  // team yet: no space to open; the rest (« Créer une équipe ») is MT-4 and MT-7.
+  // team yet: no space to open; then its two ways (MT-7), « Créer une équipe » and « Rejoindre avec un code ».
   import { t } from '../../lib/i18n';
   import {
     claimLines,
@@ -15,12 +15,14 @@
     claimTeamServer,
     goToServer,
     loadServers,
+    openServers,
     pairServer,
     servers,
     type ClaimLines,
     type Outcome,
     type Recognized,
   } from '../../lib/servers.svelte';
+  import { app } from '../../lib/state.svelte';
   import Icon from '../Icon.svelte';
 
   let { found }: { found: Recognized } = $props();
@@ -198,7 +200,21 @@
         pinned: done.fingerprint ? t('servers.add.claim.donePinned', { fingerprint: done.fingerprint }) : '',
       })}
     </p>
-    {#if !done.team}
+    {#if done.team}
+      <!-- Then its two ways (MT-7): a first team, or a team's code. -->
+      <div class="acts">
+        <button
+          class="btn primary"
+          onclick={() => (app.modal = { kind: 'team', step: 'create', server: found.host })}
+          data-testid="claim-team-create"
+        >
+          <Icon name="plus" size={12} />{t('servers.teams.create')}
+        </button>
+        <button class="btn" onclick={() => openServers('join', found.host)} data-testid="claim-team-join">
+          <Icon name="key" size={12} />{t('servers.teams.join')}
+        </button>
+      </div>
+    {:else}
       <div class="acts">
         <button class="btn primary" disabled={opening} onclick={() => void open()} data-testid="claim-open">
           {opening ? t('servers.add.claim.opening') : t('servers.add.claim.open')}

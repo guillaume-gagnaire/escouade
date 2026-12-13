@@ -1,6 +1,6 @@
 <script lang="ts">
   import ServersPage from '../settings/ServersPage.svelte';
-  import { adding } from '../../lib/servers.svelte';
+  import { adding, joining, openConnect } from '../../lib/servers.svelte';
   import DevicesPage from '../settings/DevicesPage.svelte';
   import BrowserForget from '../browser/BrowserForget.svelte';
   import BrowserMissing from '../browser/BrowserMissing.svelte';
@@ -155,7 +155,10 @@
 
   const close = () => (app.modal = null);
   // « Ajouter un serveur » does not outlive the settings: they open on the list next time.
-  onDestroy(() => (adding.open = false));
+  onDestroy(() => {
+    adding.open = false;
+    joining.open = false;
+  });
 </script>
 
 <svelte:window onkeydown={(e) => e.key === 'Escape' && close()} />
@@ -198,11 +201,26 @@
             </button>
             <h1 id="settings-title">{t('servers.add.title')}</h1>
             <p>{t('servers.add.intro')}</p>
+          {:else if info.id === 'servers' && joining.open}
+            <!-- « Rejoindre avec un code » (MT-7): its crumb back to the list, through its server when it has one. -->
+            <button class="crumb" onclick={() => (joining.open = false)} data-testid="join-back">
+              <Icon name="left" size={12} />{info.label}<span class="sep" aria-hidden="true">›</span><span>
+                {joining.server || t('servers.join.crumb')}
+              </span>
+            </button>
+            <h1 id="settings-title">{t('servers.join.title')}</h1>
+            <p>{t('servers.join.intro')}</p>
           {:else}
             <h1 id="settings-title">{ofProject && info.id === 'project' ? draft?.name.trim() || project?.name : info.label}</h1>
             <p>{info.desc}</p>
           {/if}
         </div>
+        {#if info.id === 'servers' && !adding.open && !joining.open && poste().kind !== 'browser'}
+          <!-- « Ajouter un serveur », at the head of the list (MT-7, design/team-multi `serveurs`). -->
+          <button class="btn primary head-act" onclick={() => openConnect()} data-testid="servers-add">
+            <Icon name="plus" size={13} />{t('servers.connect')}
+          </button>
+        {/if}
         <button class="icon-btn close" onclick={close} aria-label={t('common.close')}><Icon name="close" size={14} /></button>
       </div>
       <div class="s-body" bind:this={body} role="region" id="settings-panel" aria-labelledby="settings-title">
@@ -359,6 +377,15 @@
   }
   .s-head .close {
     margin-left: auto;
+  }
+  /* « Ajouter un serveur » on the right of the title, the close button after it. */
+  .s-head .head-act {
+    flex: none;
+    margin-left: auto;
+    white-space: nowrap;
+  }
+  .s-head .head-act + .close {
+    margin-left: 0;
   }
   .s-body {
     flex: 1;

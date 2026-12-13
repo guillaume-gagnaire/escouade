@@ -7,7 +7,8 @@ import { cleanup, render, screen, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { setLang } from '../../lib/i18n';
-import { adding, type Recognition, type Recognized } from '../../lib/servers.svelte';
+import { adding, joining, type Recognition, type Recognized } from '../../lib/servers.svelte';
+import { app } from '../../lib/state.svelte';
 import { fakeBackend, resetApp } from '../../test/ipc';
 import AddServer from './AddServer.svelte';
 
@@ -72,6 +73,11 @@ describe('« Prendre le serveur » of a team server', () => {
     expect(done).toHaveTextContent('Ce poste en est le propriétaire');
     expect(done).toHaveTextContent('AB3D EF5G HJ6K MN7P');
     expect(screen.queryByTestId('claim-open')).toBeNull();
+    // Then its two ways (MT-7): a first team under it, or a team's code.
+    await userEvent.click(within(done).getByTestId('claim-team-create'));
+    expect(app.modal).toMatchObject({ kind: 'team', step: 'create', server: 'team.acme.fr' });
+    await userEvent.click(within(done).getByTestId('claim-team-join'));
+    expect(joining).toMatchObject({ open: true, server: 'team.acme.fr' });
   });
 
   it('P5: without an owner’s key, the line of its log goes whole to the core, which compares its fingerprint first', async () => {
