@@ -134,6 +134,8 @@ fn the_models_of_an_account_are_what_initialize_tells_by_a_process_given_no_turn
     });
     let l = step.launch.expect("a process");
     assert!(has(&l.args, "--no-session-persistence") && has(&l.args, "--strict-mcp-config"));
+    // None of the account's settings: no `apiKeyHelper` nor hook an agent would have written.
+    assert!(l.args.windows(2).any(|w| w == ["--setting-sources", ""]));
     assert!(step.writes[0].contains("\"subtype\":\"initialize\""));
     let answer = json!({ "type": "control_response", "response": {
         "subtype": "success", "request_id": "ccm_1",

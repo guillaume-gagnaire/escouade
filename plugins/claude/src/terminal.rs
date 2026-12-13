@@ -130,9 +130,13 @@ pub fn read(r: &AccountRead) -> AccountStep {
         // The same process for both: given no turn and no session.
         "models" | "quota" => {
             let mut args: Vec<String> = BASE_ARGS.iter().map(|s| s.to_string()).collect();
+            // None of the account's settings (`settings.json`: `apiKeyHelper`, hooks): under the Windows barrier an agent
+            // may write its account's folder, and this reading runs outside it.
             args.extend([
                 "--no-session-persistence".into(),
                 "--strict-mcp-config".into(),
+                "--setting-sources".into(),
+                String::new(),
             ]);
             AccountStep::start(
                 Launch {
