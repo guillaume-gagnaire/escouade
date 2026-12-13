@@ -6,8 +6,8 @@
 #
 #   sh scripts/team-server-compat.sh [<version>...]     every version of the list by default
 #
-# COMPAT_LIST: the list, tests/compat/team-servers.json by default (the versions published with ESC-856's handshake; an
-# empty one runs nothing and succeeds); tests/compat/team-servers-before.json holds those of protocol 1 from before it.
+# COMPAT_LIST: the list, tests/compat/team-servers.json by default (the versions published in protocol 2; an empty one
+# runs nothing and succeeds). The servers of protocol 1 are refused by the client since MT-3: no list holds them.
 #
 # COMPAT_STEP: fetch (download and check), test (run the tests on what was fetched), all (the default). The CI's job
 # does all; on Windows, fetch in Git Bash (Node checks the signature) and test in WSL (the program is Linux's):

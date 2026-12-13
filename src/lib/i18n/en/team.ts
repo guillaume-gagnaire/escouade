@@ -59,6 +59,8 @@ export default defineZone('team', {
     device: 'Add a device…',
     sync: 'Refresh',
     forget: 'Remove from this device',
+    legacy:
+      'This team comes from a team server of an earlier version (protocol 1): this version of Escouade no longer opens it. Remove it from this device.',
     forgetConfirm: 'Remove “{name}” from this device? Its keys will be erased here.',
     error: 'Failed: {error}',
     invitations: 'Invitations',

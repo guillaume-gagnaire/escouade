@@ -994,11 +994,12 @@ impl RemoteApi {
                 return None;
             }
         }
-        match self.devices.revoke_with(&device.id, Some(&device.name)) {
+        // It alone goes (ESC-892): the devices paired from it stay, paired from its own `paired_by`.
+        match self.devices.leave(&device.id, Some(&device.name)) {
             Ok(gone) => {
-                self.cut(&device.id, &gone);
+                self.cut(&device.id, gone.as_slice());
                 log::info!(
-                    "remote API: device « {} » forgot this server: revoked",
+                    "remote API: device « {} » forgot this server: revoked alone, the devices paired from it kept",
                     device.name
                 );
                 Some(device)
@@ -2088,14 +2089,12 @@ impl RemoteApi {
                     };
                     if forget {
                         // « Oublier ce serveur » (S15): the device revoked at its own demand, its proof given.
-                        let messages = match self
-                            .devices
-                            .revoke_with(&device.id, Some(&device.name))
-                        {
+                        // It alone goes (ESC-892): the devices paired from it stay.
+                        let messages = match self.devices.leave(&device.id, Some(&device.name)) {
                             Ok(gone) => {
-                                self.cut(&device.id, &gone);
+                                self.cut(&device.id, gone.as_slice());
                                 log::info!(
-                                    "remote API: device « {} » forgot this server: revoked",
+                                    "remote API: device « {} » forgot this server: revoked alone, the devices paired from it kept",
                                     device.name
                                 );
                                 let mut out = Vec::new();

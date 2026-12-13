@@ -450,6 +450,43 @@ impl Devices {
             known.retain(|(d, _, _)| !ids.contains(&d.id));
             gone
         })?;
+        self.forget(&gone, by);
+        Ok(gone.into_iter().map(|(d, _, _)| d).collect())
+    }
+
+    /// The device `id` gone of itself (ESC-892: « Oublier ce serveur », an espace removed in the app), its trace kept
+    /// as `by`'s: it alone is revoked. The devices paired from it stay, each one of them it paired itself now paired
+    /// by its own `paired_by` (by none when it had none, or when that one is born of it: a loop in the file). The
+    /// cascade of `revoke_with` is for a device lost or stolen, revoked by another; one that leaves with its own
+    /// token or key takes no one with it. None: there was no `id`.
+    pub fn leave(&self, id: &str, by: Option<&str>) -> Result<Option<Device>> {
+        let gone = self.change(|known| {
+            let pos = known.iter().position(|(d, _, _)| d.id == id)?;
+            let all: Vec<Device> = known.iter().map(|(d, _, _)| d.clone()).collect();
+            let born = descendants(&all, id);
+            let above = known[pos]
+                .0
+                .paired_by
+                .clone()
+                .filter(|p| p != id && !born.contains(p));
+            let gone = known.remove(pos);
+            for (d, _, _) in known.iter_mut() {
+                if d.paired_by.as_deref() == Some(id) {
+                    d.paired_by = above.clone().filter(|p| *p != d.id);
+                }
+            }
+            Some(gone)
+        })?;
+        let Some(gone) = gone else {
+            return Ok(None);
+        };
+        self.forget(std::slice::from_ref(&gone), by);
+        Ok(Some(gone.0))
+    }
+
+    /// The devices `gone` (revoked at the demand of `by`) forgotten: their traces kept, their token, key and push
+    /// registration out of the keychain.
+    fn forget(&self, gone: &[(Device, String, bool)], by: Option<&str>) {
         if let (Some(file), false) = (&self.file, gone.is_empty()) {
             let traces = file.with_file_name(REVOKED_FILE);
             let at = now_ms();
@@ -475,7 +512,7 @@ impl Devices {
                 log::warn!("remote API: a revoked device's trace not kept: {e:#}");
             }
         }
-        for (device, _, _) in &gone {
+        for (device, _, _) in gone {
             if let Err(e) = self.store.delete(&entry(&device.id)) {
                 log::warn!("remote API: the system keychain did not forget a revoked device's token: {e:#}");
             }
@@ -487,7 +524,6 @@ impl Devices {
                 }
             }
         }
-        Ok(gone.into_iter().map(|(d, _, _)| d).collect())
     }
 
     /// The pairing key of the device `id` kept (ESC-570), in the keychain.

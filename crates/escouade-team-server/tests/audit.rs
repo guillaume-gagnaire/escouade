@@ -73,7 +73,7 @@ fn named<'a>(records: &'a [Value], event: &str) -> Vec<&'a Value> {
 }
 
 fn path(p: &[u8], rest: &str) -> String {
-    format!("/v1/projects/{}{rest}", hex::encode(p))
+    format!("/v2/teams/:t/projects/{}{rest}", hex::encode(p))
 }
 
 async fn take(d: &Device, p: &[u8; 16], t: &[u8; 16]) -> Answer<ClaimAnswer> {
@@ -145,9 +145,8 @@ async fn a_whole_journey_goes_out_in_opaque_ids_without_content_nor_secret(b: Ba
         c.limits.max_entry = 4096;
     })
     .await;
-    let team_token = s.team_token().await;
-    let mut alice = Device::enroll(&s, &team_token).await.unwrap();
-    alice.sign_in().await.unwrap();
+    // The team and its first administrator, made in the base (no route makes a team in protocol 2 yet: MT-4).
+    let mut alice = s.new_team().await;
     // A second session of the same device from the same address: not said again.
     alice.sign_in().await.unwrap();
     let team: [u8; 16] = alice.team.clone().try_into().unwrap();
@@ -157,7 +156,7 @@ async fn a_whole_journey_goes_out_in_opaque_ids_without_content_nor_secret(b: Ba
     let _: Registered = alice
         .client
         .post(
-            "/v1/devices/enrollments",
+            "/v2/teams/:t/devices/enrollments",
             &EnrollmentRequest {
                 expires_in: None,
                 token_hash: Some(token_hash(&invite).to_vec()),
@@ -330,7 +329,7 @@ async fn a_whole_journey_goes_out_in_opaque_ids_without_content_nor_secret(b: Ba
     // The roles, a revocation, the sign-ins refused (revoked, unknown, a bad signature).
     let role = |d: &Device, r| {
         let c = alice.client.clone();
-        let path = format!("/v1/devices/{}/role", d.id_hex());
+        let path = format!("/v2/teams/:t/devices/{}/role", d.id_hex());
         async move {
             let r = c
                 .request(reqwest::Method::POST, &path)
@@ -347,12 +346,17 @@ async fn a_whole_journey_goes_out_in_opaque_ids_without_content_nor_secret(b: Ba
     role(&bob, escouade_team_server::db::Role::Admin).await;
     role(&bob, escouade_team_server::db::Role::Member).await;
     assert_eq!(alice.revoke(&carol).await, StatusCode::NO_CONTENT);
-    let mut carol = carol;
-    assert!(carol.sign_in().await.is_err());
+    // Out of the team, its device stays the account's: the team's routes answer it 404 (ESC-859).
+    let (gone, _) = carol
+        .client
+        .status(reqwest::Method::GET, "/v2/teams/:t/devices", None)
+        .await;
+    assert_eq!(gone, StatusCode::NOT_FOUND);
     let stranger = Device {
         key: ed25519_dalek::SigningKey::from_bytes(&random::<32>()),
         id: random::<16>().to_vec(),
         team: team.to_vec(),
+        account: random::<16>().to_vec(),
         client: s.client(),
     };
     assert!(matches!(stranger.challenge().await, Answer::No(..)));
@@ -364,16 +368,16 @@ async fn a_whole_journey_goes_out_in_opaque_ids_without_content_nor_secret(b: Ba
 
     // The refusals before a route: a client too old, a body too large.
     let old_client = reqwest::Client::new()
-        .post(format!("{}/v1/auth/challenge", s.base))
+        .post(format!("{}/v2/auth/challenge", s.base))
         .send()
         .await
         .unwrap();
     assert_eq!(old_client.status(), StatusCode::UPGRADE_REQUIRED);
     // A client newer than the server, which no longer speaks its protocol (ESC-856): the server to update, twice in
     // an hour for one address and one protocol, told once; a newer client that still speaks it is not a refusal.
-    for min in [2, 2, 1] {
+    for min in [3, 3, 2] {
         let newer = reqwest::Client::new()
-            .post(format!("{}/v1/auth/challenge", s.base))
+            .post(format!("{}/v2/auth/challenge", s.base))
             .header("escouade-protocol", "3")
             .header("escouade-protocol-min", min.to_string())
             .send()
@@ -397,7 +401,7 @@ async fn a_whole_journey_goes_out_in_opaque_ids_without_content_nor_secret(b: Ba
     let count = |e: &str| named(&records, e).len();
 
     // Each route its event.
-    assert_eq!(count("device.enrolled"), 4, "{all}");
+    assert_eq!(count("device.enrolled"), 3, "{all}");
     assert_eq!(
         count("session.opened"),
         3,
@@ -415,7 +419,7 @@ async fn a_whole_journey_goes_out_in_opaque_ids_without_content_nor_secret(b: Ba
     assert_eq!(count("handoff.withdrawn"), 1);
     assert_eq!(count("role.changed"), 2);
     assert_eq!(count("device.revoked"), 1);
-    assert_eq!(count("session.refused"), 3, "{all}");
+    assert_eq!(count("session.refused"), 2, "{all}");
     assert_eq!(count("client.too_old"), 1);
     assert_eq!(count("server.too_old"), 1, "{all}");
     assert_eq!(count("request.too_large"), 1);
@@ -427,10 +431,10 @@ async fn a_whole_journey_goes_out_in_opaque_ids_without_content_nor_secret(b: Ba
         .iter()
         .map(|r| r["detail"]["token"].as_str().unwrap().to_owned())
         .collect();
-    assert_eq!(tokens, ["init", "invitation", "invitation", "recovery"]);
+    assert_eq!(tokens, ["invitation", "invitation", "recovery"]);
     let first = &named(&records, "device.enrolled")[0];
     assert_eq!(first["team"]["id"], hex::encode(team));
-    assert_eq!(first["target"]["device"], alice.id_hex());
+    assert_eq!(first["target"]["device"], bob.id_hex());
     assert_eq!(first["actor"]["ip"], "127.0.0.1");
     let unknown = named(&records, "session.refused")
         .into_iter()
@@ -488,8 +492,6 @@ async fn a_whole_journey_goes_out_in_opaque_ids_without_content_nor_secret(b: Ba
     let mut needles: Vec<(&str, Vec<u8>)> = vec![
         ("a title", TITLE.as_bytes().to_vec()),
         ("a secret in the content", SECRET.as_bytes().to_vec()),
-        ("the team's token", team_token.as_bytes().to_vec()),
-        ("the team token's hash", token_hash(&team_token).to_vec()),
         ("the invitation's token", invite.as_bytes().to_vec()),
         ("the invitation's hash", token_hash(&invite).to_vec()),
         ("the recovery token", recovery.as_bytes().to_vec()),
@@ -546,7 +548,7 @@ async fn enrolled_ip(b: &Backend, mode: IpMode) -> Option<String> {
         c.audit.ip = mode;
     })
     .await;
-    s.new_team().await;
+    s.enrolled_team().await;
     let records = records(&lines(&s));
     let ip = named(&records, "device.enrolled")[0]["actor"]["ip"]
         .as_str()
@@ -583,7 +585,7 @@ async fn the_rates_go_out_once_a_minute_with_their_count(b: Backend) {
     let alice = s.new_team().await;
     let mut limited = 0;
     for _ in 0..6 {
-        if let Answer::No(status, _) = alice.client.get::<Devices>("/v1/devices").await {
+        if let Answer::No(status, _) = alice.client.get::<Devices>("/v2/teams/:t/devices").await {
             assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
             limited += 1;
         }
@@ -734,13 +736,13 @@ async fn the_audit_goes_to_syslog_over_tls() {
             c.audit.cef = cef;
         })
         .await;
-        let alice = s.new_team().await;
+        let alice = s.enrolled_team().await;
         alice.message(&payload(1)).await;
         s.server.app().audit.flush();
-        // Enrolled, signed in, its entry.
-        let got = collector.wait_for(before + 3);
+        // Enrolled by the recovery token (two events), signed in, its entry.
+        let got = collector.wait_for(before + 4);
         let got = &got[before..];
-        assert_eq!(got.len(), 3, "{got:?}");
+        assert_eq!(got.len(), 4, "{got:?}");
         assert!(got[0].starts_with("<109>1 "), "{}", got[0]);
         assert!(got.iter().all(|m| m.contains(" escouade - ")));
         assert!(got.iter().all(|m| m.contains("[escouade@32473 ")));
@@ -749,7 +751,7 @@ async fn the_audit_goes_to_syslog_over_tls() {
                 .iter()
                 .all(|m| m.contains(" CEF:0|Escouade|escouade-team|")));
         } else {
-            let written = record_of(&got[2]);
+            let written = record_of(&got[3]);
             assert_eq!(written["event"], "stream.written");
             assert_eq!(written["anchor"]["ct"], Digest::of(&payload(1)).as_str());
             Record::from_value(written).unwrap();
@@ -782,7 +784,7 @@ async fn the_buffer_waits_for_syslog_and_takes_up_after_a_stop() {
     );
     let tmp = tempfile::tempdir().unwrap();
     let s = TestServer::serve(server, tmp, None, None).await;
-    let alice = s.new_team().await;
+    let alice = s.enrolled_team().await;
     for n in 0..3 {
         alice.message(&payload(n)).await;
     }
@@ -792,7 +794,10 @@ async fn the_buffer_waits_for_syslog_and_takes_up_after_a_stop() {
             .unwrap()
             .waiting()
             .unwrap();
-    assert_eq!(waiting, 5, "enrolled, signed in, three entries");
+    assert_eq!(
+        waiting, 6,
+        "enrolled by the recovery token (two events), signed in, three entries"
+    );
     // The server stops (as `serve` does at its end): its thread gone, nothing more is sent by it.
     s.server.app().audit.stop();
     s.finish().await;
@@ -806,12 +811,12 @@ async fn the_buffer_waits_for_syslog_and_takes_up_after_a_stop() {
     );
     let s = TestServer::serve(server, tempfile::tempdir().unwrap(), None, None).await;
     let mut alice = alice;
-    alice.client = s.client();
+    alice.reconnect(s.client());
     alice.sign_in().await.unwrap();
     alice.message(&payload(9)).await;
     s.server.app().audit.flush();
-    let got = collector.wait_for(7);
-    assert_eq!(got.len(), 7, "{got:?}");
+    let got = collector.wait_for(8);
+    assert_eq!(got.len(), 8, "{got:?}");
     let lines: Vec<String> = got
         .iter()
         .map(|m| serde_json::to_string(&record_of(m)).unwrap())
@@ -824,7 +829,7 @@ async fn the_buffer_waits_for_syslog_and_takes_up_after_a_stop() {
                 .unwrap()
         })
         .collect();
-    assert_eq!(seqs, (1..=7).collect::<Vec<_>>());
+    assert_eq!(seqs, (1..=8).collect::<Vec<_>>());
     let (key, _) = audit::ensure_key(dir.path()).unwrap();
     let report = verify::verify(
         lines

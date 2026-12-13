@@ -254,9 +254,9 @@ export default {
     remove: 'Retirer',
     removeTitle: 'Retirer {name} de ce poste ?',
     removeText: 'Ce poste perd son accès. Les agents du serveur continuent ; pour revenir, il faudra un nouveau code.',
+    removeKeeps: 'Les appareils appairés depuis cet espace ({names}) restent appairés.',
     removed: '{name} retiré de ce poste',
-    removedNotRevoked:
-      '{name} retiré. Serveur injoignable : retire ce poste dans un autre espace appairé à ce serveur, Réglages › Appareils › « Retirer ».',
+    removedNotRevoked: '{name} retiré. Serveur injoignable : révoque ce poste depuis un autre appareil, dans Réglages › Appareils.',
     tokensInFile: 'Pas de trousseau sur ce poste : les jetons sont dans un fichier lisible par toi seul.',
     tokensInKeychain: 'Les jetons des serveurs sont dans le trousseau de ce poste.',
   },

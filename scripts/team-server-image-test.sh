@@ -1,11 +1,11 @@
 #!/bin/sh
 # The team server's image, tried as a user runs it (ESC-586, crates/escouade-team-server/Dockerfile): on a new volume,
-# its root filesystem read-only and every capability dropped, `init` creates the base and prints the token that
-# creates a team, `serve` answers /healthz in https on the port published on 127.0.0.1 of the host, stops cleanly at
-# `docker stop` (exit code 0) and starts again on the same volume, its base kept. Without a given certificate nor a
-# proxy in front (ESC-872), the image serves https by its own certificate: drawn at the first start in /data/tls,
-# its fingerprint written in the log, the same after a restart (curl -k: this test checks the server, not the trust,
-# which the client's own tests prove).
+# its root filesystem read-only and every capability dropped, `serve` makes the base at its first start (`init` is
+# gone, team protocol 2, ESC-859), answers /healthz in https on the port published on 127.0.0.1 of the host, stops
+# cleanly at `docker stop` (exit code 0) and starts again on the same volume, its base kept. Without a given
+# certificate nor a proxy in front (ESC-872), the image serves https by its own certificate: drawn at the first start
+# in /data/tls, its fingerprint written in the log, the same after a restart (curl -k: this test checks the server,
+# not the trust, which the client's own tests prove).
 #
 #   sh scripts/team-server-image-test.sh <image>
 #
@@ -30,10 +30,6 @@ cleanup() {
 trap cleanup EXIT INT TERM
 
 hardened="--read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges"
-# shellcheck disable=SC2086 # the options are words
-token=$($docker run --rm $hardened -v "$volume:/data" "$image" init | awk 'NF == 1 && length($1) >= 20 { print $1; exit }')
-[ -n "$token" ] || fail "init printed no token"
-echo "init: a token of ${#token} characters"
 
 healthy() {
   for _ in $(seq 1 60); do
@@ -59,7 +55,6 @@ start
 user=$($docker exec "$name" id -un)
 [ "$user" = escouade-team ] || fail "runs as $user, not escouade-team"
 $docker exec "$name" test -s /data/team.db || fail "no base in /data"
-$docker logs "$name" 2>&1 | grep -qF "$token" && fail "the token is in the log"
 $docker exec "$name" test -s /data/tls/cert.pem || fail "no own certificate in /data/tls"
 $docker exec "$name" test -s /data/tls/key.pem || fail "no own key in /data/tls"
 first=$(short)
@@ -73,4 +68,4 @@ $docker rm "$name" >/dev/null
 start
 $docker exec "$name" test -s /data/team.db || fail "the base is gone after a restart"
 [ "$(short)" = "$first" ] || fail "its own certificate changed at the restart ($first, then $(short))"
-echo "the image of escouade-team-server: init, healthy in https on 127.0.0.1:$port (its own certificate $first), stopped cleanly, started again on its volume with the same certificate"
+echo "the image of escouade-team-server: its base made by serve, healthy in https on 127.0.0.1:$port (its own certificate $first), stopped cleanly, started again on its volume with the same certificate"

@@ -45,7 +45,7 @@ Devenir propriétaire d'un serveur qu'on vient de lancer, depuis Escouade seul, 
 
 ## La rotation signée
 
-- Le serveur tire une nouvelle paire, signe par l'ancienne clé `escouade/cert-rotation/v1 ‖ id ‖ ancienne empreinte ‖ nouvelle ‖ date`, efface l'ancienne et sert la nouvelle aussitôt. Demandée par un administrateur (`POST /v1/server/certificate/rotate` du serveur d'équipe) ou un poste appairé (`rotateCertificate` du serveur d'exécution, ou `prove` avec `rotate` par la clé du poste, jamais un téléphone). Le geste dans l'app : « Renouveler le certificat » de Réglages › Général de l'espace d'exécution (EX-3) ; celui du serveur d'équipe vient avec MT-10.
+- Le serveur tire une nouvelle paire, signe par l'ancienne clé `escouade/cert-rotation/v1 ‖ id ‖ ancienne empreinte ‖ nouvelle ‖ date`, efface l'ancienne et sert la nouvelle aussitôt. Demandée, sur le serveur d'équipe, par un propriétaire ou un opérateur du serveur (`POST /v2/server/certificate/rotate`, servie avec MT-2 : un administrateur d'une équipe ne tourne pas le certificat de tout le serveur) ou un poste appairé (`rotateCertificate` du serveur d'exécution, ou `prove` avec `rotate` par la clé du poste, jamais un téléphone). Le geste dans l'app : « Renouveler le certificat » de Réglages › Général de l'espace d'exécution (EX-3) ; celui du serveur d'équipe vient avec MT-10.
 - Le client suit la chaîne publiée **sans rien demander** et remplace son épingle. Une chaîne fausse, ou un certificat changé sans elle : refusé, « Le certificat de {hôte} a changé sans être signé par l’ancien. Ce n’est peut-être pas ton serveur. S’il a été réinstallé, retire-le et ajoute-le de nouveau. »
 
 ## La prise d'un serveur d'exécution (EX-2, ESC-874)

@@ -20,6 +20,7 @@ import type { Page } from '@playwright/test';
 import { addProject, expect, send, test } from './fixture';
 import { openTeam } from './team-window';
 import { letIn } from './team-admit';
+import { hasTestTeam } from './team-server-bin';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const SERVER = path.join(ROOT, 'src-tauri', 'target', 'debug', `escouade-team-server${process.platform === 'win32' ? '.exe' : ''}`);
@@ -71,11 +72,14 @@ async function stopServer() {
 
 test.beforeAll(async () => {
   test.setTimeout(600_000);
-  if (!fs.existsSync(SERVER)) {
-    execFileSync('cargo', ['build', '-p', 'escouade-team-server'], { cwd: path.join(ROOT, 'src-tauri'), stdio: 'inherit' });
+  if (!hasTestTeam(SERVER)) {
+    execFileSync('cargo', ['build', '-p', 'escouade-team-server', '--features', 'test-support'], {
+      cwd: path.join(ROOT, 'src-tauri'),
+      stdio: 'inherit',
+    });
   }
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'team-audit-'));
-  const out = execFileSync(SERVER, ['init', '--data', dir], { encoding: 'utf8' });
+  const out = execFileSync(SERVER, ['test-team', '--data', dir], { encoding: 'utf8' });
   token = /^\s{4}(\S+)\s*$/m.exec(out)![1];
   host = `127.0.0.1:${await freePort()}`;
   await startServer();

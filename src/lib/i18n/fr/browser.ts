@@ -38,7 +38,7 @@ export default {
     button: 'Oublier ce serveur',
     confirm: 'Oublier ce serveur ? Sa clé est effacée de ce navigateur et l’appareil est révoqué sur le serveur.',
     notRevoked:
-      'La clé est effacée, mais le serveur n’a pas pu révoquer cet appareil. Retire-le dans un espace déjà appairé à ce serveur : Réglages › Appareils › « Retirer ».',
+      'La clé est effacée, mais le serveur n’a pas pu révoquer cet appareil : révoque-le depuis un autre appareil, dans Réglages › Appareils.',
   },
   refused: {
     dialog:

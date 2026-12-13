@@ -249,9 +249,9 @@ export default defineZone('servers', {
     remove: 'Remove',
     removeTitle: 'Remove {name} from this computer?',
     removeText: 'This computer loses its access. The server’s agents keep working; coming back takes a new code.',
+    removeKeeps: 'The devices paired from this space ({names}) stay paired.',
     removed: '{name} removed from this computer',
-    removedNotRevoked:
-      '{name} removed. Server unreachable: remove this computer in another space paired with this server, Settings › Devices › “Remove”.',
+    removedNotRevoked: '{name} removed. Server unreachable: revoke this computer from another device, in Settings › Devices.',
     tokensInFile: 'No keychain on this computer: tokens are kept in a file only you can read.',
     tokensInKeychain: 'Server tokens are kept in this computer’s keychain.',
   },

@@ -22,6 +22,7 @@ import { addProject, expect, test } from './fixture';
 import { startBareServer, serverProgram, type BareServer } from './server';
 import { letIn } from './team-admit';
 import { openTeam } from './team-window';
+import { hasTestTeam } from './team-server-bin';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const DEBUG = path.join(ROOT, 'src-tauri', 'target', 'debug');
@@ -91,13 +92,14 @@ async function stopServer() {
 test.beforeAll(async () => {
   test.setTimeout(900_000);
   for (const [bin, args] of [
-    [TEAM_SERVER, ['build', '-p', 'escouade-team-server']],
+    [TEAM_SERVER, ['build', '-p', 'escouade-team-server', '--features', 'test-support']],
     [AUDIT, ['build', '-p', 'escouade-audit']],
   ] as const) {
-    if (!fs.existsSync(bin)) execFileSync('cargo', [...args], { cwd: path.join(ROOT, 'src-tauri'), stdio: 'inherit' });
+    if (bin === TEAM_SERVER ? !hasTestTeam(bin) : !fs.existsSync(bin))
+      execFileSync('cargo', [...args], { cwd: path.join(ROOT, 'src-tauri'), stdio: 'inherit' });
   }
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'team-audit-machine-'));
-  const out = execFileSync(TEAM_SERVER, ['init', '--data', dir], { encoding: 'utf8' });
+  const out = execFileSync(TEAM_SERVER, ['test-team', '--data', dir], { encoding: 'utf8' });
   token = /^\s{4}(\S+)\s*$/m.exec(out)![1];
   host = `127.0.0.1:${base ? base + 5 : await freePort()}`;
   await startServer();

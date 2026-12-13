@@ -4,7 +4,7 @@
 
 import { cleanup, render, screen, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { connection, type ServerInfo } from '../../lib/connection.svelte';
 import { setLang } from '../../lib/i18n';
 import { adding, servers } from '../../lib/servers.svelte';
@@ -35,7 +35,7 @@ describe('Réglages › Serveurs', () => {
   beforeEach(() => {
     setLang('fr');
     resetApp();
-    Object.assign(connection, { state: 'local', latency: null, problem: null });
+    Object.assign(connection, { server: null, state: 'local', latency: null, problem: null });
     servers.view = null;
     adding.open = false;
   });
@@ -99,6 +99,59 @@ describe('Réglages › Serveurs', () => {
     await userEvent.click(within(ask).getByRole('button', { name: 'Annuler' }));
     expect(screen.queryByRole('alertdialog')).toBeNull();
   });
+
+  /** The window on `Travail`, whose devices are this computer's, a https one paired from it, and one paired from that. */
+  function onTravail(lang: 'fr' | 'en') {
+    setLang(lang);
+    const here = { ...TRAVAIL, active: true };
+    Object.assign(connection, { server: here, state: 'open' });
+    const labo = { ...TRAVAIL, id: 's2', name: 'Labo', ssh: 'labo-gpu', host: '10.4.0.12' };
+    fakeBackend({
+      servers_view: () => ({ servers: [here, labo], active: 's1', tokensInFile: false, thisDevice: 'D' }),
+      server_forget: () => false,
+      remote_devices: () => [
+        { id: 'd1', name: 'DESKTOP-7QK2 · Windows', createdAt: 1 },
+        { id: 'd2', name: 'DESKTOP-7QK2 · https', createdAt: 2, pairedBy: 'd1' },
+        { id: 'd3', name: 'Pixel 8', createdAt: 3, pairedBy: 'd2' },
+        { id: 'd4', name: 'Portable', createdAt: 4 },
+      ],
+    });
+  }
+
+  // ESC-892: leaving of itself, this computer's device goes alone; the devices paired from it stay, said before.
+  for (const [lang, title, keeps, unreachable] of [
+    [
+      'fr',
+      'Retirer Travail de ce poste ?',
+      'Les appareils appairés depuis cet espace (DESKTOP-7QK2 · https, Pixel 8) restent appairés.',
+      'révoque ce poste depuis un autre appareil, dans Réglages › Appareils.',
+    ],
+    [
+      'en',
+      'Remove Travail from this computer?',
+      'The devices paired from this space (DESKTOP-7QK2 · https, Pixel 8) stay paired.',
+      'revoke this computer from another device, in Settings › Devices.',
+    ],
+  ] as const) {
+    it(`says, removing a space, that the devices paired from it stay paired (${lang})`, async () => {
+      onTravail(lang);
+      render(ServersPage);
+      const rows = await screen.findAllByTestId('server-row');
+      await userEvent.click(within(rows[0]).getByRole('button', { name: lang === 'fr' ? 'Retirer' : 'Remove' }));
+      const ask = screen.getByRole('alertdialog', { name: title });
+      expect(await within(ask).findByTestId('server-keeps')).toHaveTextContent(keeps);
+      expect(ask).not.toHaveTextContent('escouade-server');
+      await userEvent.click(within(ask).getByRole('button', { name: lang === 'fr' ? 'Annuler' : 'Cancel' }));
+      // A space that does not answer: nothing said of its devices; removed, unreachable, never a command to type.
+      await userEvent.click(within(rows[1]).getByRole('button', { name: lang === 'fr' ? 'Retirer' : 'Remove' }));
+      const other = screen.getByRole('alertdialog');
+      expect(within(other).queryByTestId('server-keeps')).toBeNull();
+      app.toasts = [];
+      await userEvent.click(within(other).getAllByRole('button', { name: lang === 'fr' ? 'Retirer' : 'Remove' })[0]);
+      await vi.waitFor(() => expect(app.toasts.map((x) => x.text).join()).toContain(unreachable));
+      expect(app.toasts.map((x) => x.text).join()).not.toContain('escouade-server');
+    });
+  }
 
   it('says where the tokens are kept when this computer has no keychain', async () => {
     view([TRAVAIL], true);

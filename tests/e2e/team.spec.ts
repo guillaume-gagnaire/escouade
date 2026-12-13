@@ -5,7 +5,7 @@
 // client's request whose words differ is refused, its invitation cancelled and said so. Then the alarm of a fork as
 // the window shows it. With `ESCOUADE_TEAM_SHOTS=<folder>`, the screens are kept there, dark and light.
 //
-// The server's binary is built when it is not there (`cargo build -p escouade-team-server`). Its port: the worktree's
+// The server's binary is built when it is not there (`cargo build -p escouade-team-server --features test-support`). Its port: the worktree's
 // last one (`ESCOUADE_PORT_BASE` + 9) when the run has a range, else one the system gives.
 
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
@@ -16,6 +16,7 @@ import { fileURLToPath } from 'node:url';
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixture';
 import { openTeam, openTeamsMenu } from './team-window';
+import { hasTestTeam } from './team-server-bin';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const SERVER = path.join(ROOT, 'src-tauri', 'target', 'debug', `escouade-team-server${process.platform === 'win32' ? '.exe' : ''}`);
@@ -40,11 +41,14 @@ async function freePort(): Promise<number> {
 
 test.beforeAll(async () => {
   test.setTimeout(600_000);
-  if (!fs.existsSync(SERVER)) {
-    execFileSync('cargo', ['build', '-p', 'escouade-team-server'], { cwd: path.join(ROOT, 'src-tauri'), stdio: 'inherit' });
+  if (!hasTestTeam(SERVER)) {
+    execFileSync('cargo', ['build', '-p', 'escouade-team-server', '--features', 'test-support'], {
+      cwd: path.join(ROOT, 'src-tauri'),
+      stdio: 'inherit',
+    });
   }
   dir = fs.mkdtempSync(path.join(process.env.TEMP ?? process.env.TMPDIR ?? '/tmp', 'team-server-'));
-  const out = execFileSync(SERVER, ['init', '--data', dir], { encoding: 'utf8' });
+  const out = execFileSync(SERVER, ['test-team', '--data', dir], { encoding: 'utf8' });
   token = /^\s{4}(\S+)\s*$/m.exec(out)![1];
   const port = await freePort();
   host = `127.0.0.1:${port}`;

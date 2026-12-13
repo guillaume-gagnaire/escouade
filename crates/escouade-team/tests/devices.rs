@@ -67,7 +67,7 @@ async fn a_stolen_device_is_cut_by_the_server_then_by_the_commit() {
     assert!(revoked, "the live feed says the device is revoked");
     assert!(matches!(
         laptop.sync().await,
-        Err(Error::Client(ClientError::SignInRefused))
+        Err(Error::Client(ClientError::NotInTeam))
     ));
     bob.sync().await.unwrap();
     assert!(bob

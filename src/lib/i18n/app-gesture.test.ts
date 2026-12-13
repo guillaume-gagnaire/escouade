@@ -6,7 +6,8 @@ import { describe, expect, it } from 'vitest';
 import { tIn, type Key } from '.';
 
 const CREATE = { fr: 'Réglages › Appareils › « Créer un code »', en: 'Settings › Devices › “Create a code”' };
-const REMOVE = { fr: 'Réglages › Appareils › « Retirer »', en: 'Settings › Devices › “Remove”' };
+// ESC-892: this device is gone from the space, so it is revoked from another device, in its Réglages › Appareils.
+const REMOVE = { fr: 'depuis un autre appareil, dans Réglages › Appareils', en: 'from another device, in Settings › Devices' };
 const PAIRED = { fr: 'déjà appairé à ce serveur', en: 'already paired with this server' };
 
 const messages: [Key, Record<string, string>, typeof CREATE][] = [
@@ -18,6 +19,9 @@ const messages: [Key, Record<string, string>, typeof CREATE][] = [
   ['servers.problem.revoked.hint', {}, CREATE],
   ['servers.settings.removedNotRevoked', { name: 'Travail' }, REMOVE],
 ];
+
+// ESC-892: the confirmation of a removal names the devices that stay, never a command.
+const plain: [Key, Record<string, string>][] = [['servers.settings.removeKeeps', { names: 'Pixel 8' }]];
 
 describe('the messages that gave a command of escouade-server give the gesture of the app', () => {
   for (const [key, params, gesture] of messages) {
@@ -37,5 +41,15 @@ describe('the messages that gave a command of escouade-server give the gesture o
       expect(text).toContain(lang === 'fr' ? 'Réglages › Téléphone' : 'Settings › Phone');
       expect(text).not.toMatch(/escouade-server/);
     });
+  }
+
+  for (const [key, params] of plain) {
+    for (const lang of ['fr', 'en'] as const) {
+      it(`${key} names the devices, without a command (${lang})`, () => {
+        const text = (tIn as (l: string, k: Key, p?: Record<string, string>) => string)(lang, key, params);
+        expect(text).toContain('Pixel 8');
+        expect(text).not.toMatch(/escouade-server|ssh /i);
+      });
+    }
   }
 });

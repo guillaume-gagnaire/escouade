@@ -701,16 +701,17 @@ jobs:
         working-directory: src-tauri
         run: cargo build --locked --bin escouade-fence-run
 
+      - name: Build the app for end-to-end tests
+        run: npx tauri build --debug --no-bundle
+
       # The team server the end-to-end tests of the part « team server » start (tests/e2e/team*.spec.ts, ESC-519): built
-      # once here, with the profile of the archive above (its test of the binary built it already), never in each part.
+      # once here, with the profile of the archive above, never in each part. After the app, whose build makes it again
+      # without the feature (a default member of the workspace): `test-team` is the feature's (ESC-862).
       - name: The team server, for the end-to-end tests
         working-directory: src-tauri
         env:
           CARGO_PROFILE_DEV_DEBUG: 0
-        run: cargo build -p escouade-team-server
-
-      - name: Build the app for end-to-end tests
-        run: npx tauri build --debug --no-bundle
+        run: cargo build -p escouade-team-server --features test-support
 
       - name: Upload the Rust tests
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

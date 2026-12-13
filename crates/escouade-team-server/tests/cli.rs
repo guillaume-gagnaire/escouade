@@ -90,10 +90,110 @@ fn help_of(command: &str, flag: &str, extra: &[&str]) {
     );
 }
 
+/// `init` went with protocol 1 (ESC-859): asked, it says where it went, and runs nothing.
 #[test]
-fn init_help_creates_nothing() {
-    help_of("init", "--help", &[]);
-    help_of("init", "-h", &[]);
+fn init_is_gone_and_says_where() {
+    for args in [
+        &["init"][..],
+        &["init", "--data", "base"],
+        &["init", "--help"],
+        &["help", "init"],
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let out = run(dir.path(), args);
+        assert_eq!(out.status.code(), Some(2), "{args:?}");
+        assert!(
+            text(&out.stderr).contains("init is gone (team protocol 2)"),
+            "{args:?}: {}",
+            text(&out.stderr)
+        );
+        assert_nothing_created(&dir);
+    }
+}
+
+/// The binary built without the feature `test-support` (the published one) has no `test-team`: an unknown command,
+/// which creates nothing. Under a build of the whole workspace the tests of the client turn the feature on: this test
+/// runs with `cargo test -p escouade-team-server`, as the server's job does.
+#[cfg(not(feature = "test-support"))]
+#[test]
+fn without_the_test_feature_test_team_is_an_unknown_command() {
+    for args in [
+        &["test-team"][..],
+        &["test-team", "--data", "base"],
+        &["help", "test-team"],
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let out = run(dir.path(), args);
+        assert_eq!(out.status.code(), Some(2), "{args:?}");
+        assert!(
+            text(&out.stderr).contains("unknown command: test-team"),
+            "{args:?}: {}",
+            text(&out.stderr)
+        );
+        assert_nothing_created(&dir);
+    }
+}
+
+/// The builds that publish the server leave `test-support` off (ESC-862): it is no default feature, and neither the
+/// Release, nor the Dockerfile, nor the CI's build of the archive and its image turn it on.
+#[test]
+fn the_published_builds_leave_the_test_feature_off() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let read =
+        |p: &str| std::fs::read_to_string(root.join(p)).unwrap_or_else(|e| panic!("{p}: {e}"));
+    let manifest = read("Cargo.toml");
+    let features = manifest
+        .split("[features]")
+        .nth(1)
+        .and_then(|f| f.split("\n[").next())
+        .expect("the manifest has its features");
+    assert!(
+        !features
+            .lines()
+            .any(|l| l.trim_start().starts_with("default") && l.contains("test-support")),
+        "test-support is no default feature"
+    );
+    let builds = |text: &str| -> Vec<String> {
+        text.lines()
+            .filter(|l| l.contains("cargo build") && l.contains("escouade-team-server"))
+            .map(str::to_string)
+            .collect()
+    };
+    for file in ["../../.github/workflows/release.yml", "Dockerfile"] {
+        let text = read(file);
+        assert!(!text.contains("test-support"), "{file} names test-support");
+        let found = builds(&text);
+        assert!(!found.is_empty(), "{file} builds the server");
+        for line in found {
+            assert!(
+                !line.contains("--all-features") && !line.contains("--features"),
+                "{file}: {line}"
+            );
+        }
+    }
+    // The CI builds it twice: for the end-to-end tests, with the feature; for the archive and its image, without.
+    let ci = read("../../.github/workflows/ci.yml");
+    let archive = ci
+        .split("- name: Build escouade-team-server")
+        .nth(1)
+        .and_then(|step| step.lines().find(|l| l.contains("cargo build")))
+        .expect("the CI builds the archive's server");
+    assert!(
+        !archive.contains("--features") && !archive.contains("--all-features"),
+        "the archive's build: {archive}"
+    );
+    // The end-to-end tests' server is built after the app: `tauri build` builds the workspace's default members, this
+    // server among them, without the feature, over the one built before (its `test-team` then unknown).
+    let e2e = ci
+        .find("cargo build -p escouade-team-server --features test-support")
+        .expect("the CI builds the end-to-end tests' server with the feature");
+    let app = ci
+        .find("run: npx tauri build --debug --no-bundle")
+        .expect("the CI builds the app for the end-to-end tests");
+    assert!(
+        app < e2e,
+        "the end-to-end tests' server is built after the app"
+    );
 }
 
 #[test]
@@ -117,13 +217,13 @@ fn drop_entry_help_creates_nothing() {
 #[test]
 fn help_wins_over_the_other_options() {
     // Whatever is around it, and wherever it is: help prints and nothing runs.
-    help_of("init", "--help", &["--data", "somewhere"]);
+    help_of("drop-entry", "--help", &["--data", "somewhere"]);
     help_of("recovery-token", "-h", &["--team", "nothex"]);
 }
 
 #[test]
 fn help_command_prints_the_help_of_a_subcommand() {
-    for command in ["init", "serve", "recovery-token", "drop-entry", "audit-key"] {
+    for command in ["serve", "recovery-token", "drop-entry", "audit-key"] {
         let dir = tempfile::tempdir().unwrap();
         let out = run(dir.path(), &["help", command]);
         assert_eq!(out.status.code(), Some(0));
@@ -157,7 +257,7 @@ fn version_everywhere_runs_nothing() {
     for args in [
         &["--version"][..],
         &["-V"],
-        &["init", "--version"],
+        &["drop-entry", "--version"],
         &["serve", "-V"],
         &["recovery-token", "--version"],
     ] {
@@ -175,18 +275,17 @@ fn version_everywhere_runs_nothing() {
 #[test]
 fn an_unknown_or_misplaced_option_is_a_usage_error() {
     let cases: &[&[&str]] = &[
-        &["init", "--bogus"],
-        &["init", "--bogus=1"],
-        &["init", "-x"],
-        &["init", "stray"],
-        &["init", "--listen", "127.0.0.1:1"], // a serve option, misplaced
-        &["init", "--trust-proxy"],
-        &["init", "--audit-file", "a.jsonl"], // a serve option, misplaced
-        &["init", "--audit-stdout"],
+        &["audit-key", "--bogus"],
+        &["audit-key", "--bogus=1"],
+        &["audit-key", "-x"],
+        &["audit-key", "stray"],
+        &["audit-key", "--trust-proxy"],
+        &["audit-key", "--audit-file", "a.jsonl"], // a serve option, misplaced
+        &["audit-key", "--audit-stdout"],
         &["audit-key", "--listen", "127.0.0.1:1"],
         &["audit-key", "--audit-cef"],
         &["serve", "--audit-stdout=1"],
-        &["init", "--team", "00"],
+        &["audit-key", "--team", "00"],
         &["serve", "--bogus"],
         &["serve", "--team", "00"], // a recovery-token option, misplaced
         &["serve", "--trust-proxy=1"],
@@ -196,11 +295,12 @@ fn an_unknown_or_misplaced_option_is_a_usage_error() {
         &["drop-entry", "--listen", "127.0.0.1:1"],
         &["drop-entry", "--yes=1"],
         &["drop-entry", "--team", "00", "stray"],
-        &["init", "--yes"],
-        &["--data", "x", "init"], // an option before the command
+        &["audit-key", "--yes"],
+        &["--data", "x", "serve"], // an option before the command
         &["--bogus"],
         &["bogus"],
-        &["init", "--data"], // a value is missing
+        &["audit-key", "--data"], // a value is missing
+        &["init"],
     ];
     for args in cases {
         let dir = tempfile::tempdir().unwrap();
@@ -216,17 +316,81 @@ fn an_unknown_or_misplaced_option_is_a_usage_error() {
     }
 }
 
+/// Runs `serve` in `dir` on a free port until it answers, then stops it: the base and the audit key are made at the
+/// first start (`init` is gone).
+fn serve_once(dir: &Path, data: &str) {
+    let port = free_port();
+    let mut child = Command::new(env!("CARGO_BIN_EXE_escouade-team-server"))
+        .args([
+            "serve",
+            "--data",
+            data,
+            "--listen",
+            &format!("127.0.0.1:{port}"),
+        ])
+        .current_dir(dir)
+        .env_remove("ESCOUADE_TEAM_DATA")
+        .env_remove("ESCOUADE_TEAM_LISTEN")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .expect("the binary starts");
+    let start = Instant::now();
+    while TcpStream::connect(("127.0.0.1", port)).is_err() {
+        if let Some(status) = child.try_wait().unwrap() {
+            panic!("serve ended: {status}");
+        }
+        assert!(
+            start.elapsed() < Duration::from_secs(20),
+            "serve never listened"
+        );
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let _ = child.kill();
+    let _ = child.wait();
+}
+
 #[test]
-fn init_still_creates_the_base_and_prints_a_token() {
+fn serve_makes_the_base_at_its_first_start() {
     let dir = tempfile::tempdir().unwrap();
-    let out = run(dir.path(), &["init", "--data", "base"]);
-    assert_eq!(out.status.code(), Some(0), "{}", text(&out.stderr));
-    assert!(text(&out.stdout).contains("The base is ready."));
+    serve_once(dir.path(), "base");
     assert!(dir.path().join("base").join("team.db").exists());
-    // `--opt=value` and the environment still work.
-    let out = run(dir.path(), &["init", "--data=other"]);
-    assert_eq!(out.status.code(), Some(0), "{}", text(&out.stderr));
-    assert!(dir.path().join("other").join("team.db").exists());
+    assert!(dir.path().join("base").join("audit-key").exists());
+}
+
+/// A base of protocol 1 (its devices still in one team) is refused at the start, with what to do: protocol 2 does
+/// not migrate it (ESC-859).
+#[test]
+fn a_base_of_protocol_1_is_refused_at_the_start() {
+    let dir = tempfile::tempdir().unwrap();
+    let base = dir.path().join("base");
+    std::fs::create_dir(&base).unwrap();
+    let db = rusqlite::Connection::open(base.join("team.db")).unwrap();
+    db.execute_batch(
+        "CREATE TABLE teams (id BLOB PRIMARY KEY, created_at INTEGER NOT NULL);
+         CREATE TABLE devices (id BLOB PRIMARY KEY, team_id BLOB NOT NULL, public_key BLOB NOT NULL);",
+    )
+    .unwrap();
+    drop(db);
+    let port = free_port();
+    let out = run(
+        dir.path(),
+        &[
+            "serve",
+            "--data",
+            "base",
+            "--listen",
+            &format!("127.0.0.1:{port}"),
+        ],
+    );
+    assert_ne!(out.status.code(), Some(0));
+    let said = text(&out.stderr);
+    assert!(
+        said.contains(escouade_team_server::db::OLD_BASE),
+        "the message says what to do: {said}"
+    );
+    assert!(said.contains("exporte tes équipes"), "{said}");
 }
 
 // === drop-entry (SR2-02): an entry that blocks a team goes, after a confirmation, with its line of audit ===
@@ -525,37 +689,39 @@ fn audit_key_help_creates_nothing() {
     help_of("audit-key", "-h", &["--data", "somewhere"]);
 }
 
-/// `init` draws the audit key and prints its public half; `audit-key` prints the same, and the keys' file of
-/// `escouade-audit verify`; the seed stays in the data folder, never printed.
+/// `serve` draws the audit key at its first start, and `audit-key` prints its public half and the keys' file of
+/// `escouade-audit verify` (or draws it, on a base that has none yet); the seed stays in the data folder, never printed.
 #[test]
-fn init_draws_the_audit_key_and_audit_key_prints_it() {
+fn serve_draws_the_audit_key_and_audit_key_prints_it() {
     let dir = tempfile::tempdir().unwrap();
-    let out = run(dir.path(), &["init", "--data", "base"]);
-    assert_eq!(out.status.code(), Some(0), "{}", text(&out.stderr));
-    let init = text(&out.stdout);
-    let seed = std::fs::read_to_string(dir.path().join("base").join("audit-key")).unwrap();
-    let seed = seed.trim();
-    assert_eq!(seed.len(), 64);
     let key_of = |s: &str| {
         s.split_whitespace()
             .find(|w| w.starts_with("ed25519:"))
             .expect("a public key")
             .to_owned()
     };
-    let public = key_of(&init);
-    assert!(init.contains("drawn now"), "{init}");
+    // audit-key on a folder without a key draws one, and says so.
+    let out = run(dir.path(), &["audit-key", "--data", "first"]);
+    assert_eq!(out.status.code(), Some(0), "{}", text(&out.stderr));
+    assert!(text(&out.stderr).contains("drawn now"));
+    // serve draws it at its first start; audit-key then prints it, the same at each call.
+    serve_once(dir.path(), "base");
+    let seed = std::fs::read_to_string(dir.path().join("base").join("audit-key")).unwrap();
+    let seed = seed.trim();
+    assert_eq!(seed.len(), 64);
     let out = run(dir.path(), &["audit-key", "--data", "base"]);
     assert_eq!(out.status.code(), Some(0), "{}", text(&out.stderr));
+    assert!(!text(&out.stderr).contains("drawn now"), "kept");
     let shown = text(&out.stdout);
-    assert_eq!(key_of(&shown), public);
+    let public = key_of(&shown);
     assert!(shown.contains("emitter:    server-"), "{shown}");
     let keys = shown.lines().last().unwrap();
     assert!(escouade_audit::verify::Keys::parse(keys).is_ok(), "{keys}");
-    // Run again, init keeps it.
-    let again = text(&run(dir.path(), &["init", "--data", "base"]).stdout);
+    // Served again, it keeps it.
+    serve_once(dir.path(), "base");
+    let again = text(&run(dir.path(), &["audit-key", "--data", "base"]).stdout);
     assert_eq!(key_of(&again), public);
-    assert!(again.contains("kept"));
-    for printed in [&init, &shown, &again] {
+    for printed in [&shown, &again] {
         assert!(!printed.contains(seed), "the seed is never printed");
     }
 }

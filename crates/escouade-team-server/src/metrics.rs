@@ -156,16 +156,31 @@ impl Metrics {
         );
         if let Some(c) = counts {
             for (name, help, value) in [
+                (
+                    "escouade_team_accounts",
+                    "Accounts on this server.",
+                    c.accounts,
+                ),
                 ("escouade_team_teams", "Teams on this server.", c.teams),
                 (
                     "escouade_team_devices",
-                    "Devices on this server, revoked ones included.",
+                    "Devices of the accounts on this server, revoked ones included.",
                     c.devices,
                 ),
                 (
                     "escouade_team_revoked_devices",
-                    "Revoked devices on this server.",
+                    "Devices revoked from their account.",
                     c.revoked_devices,
+                ),
+                (
+                    "escouade_team_memberships",
+                    "Devices in a team, one per team, taken out ones included.",
+                    c.memberships,
+                ),
+                (
+                    "escouade_team_revoked_memberships",
+                    "Devices taken out of a team.",
+                    c.revoked_memberships,
                 ),
             ] {
                 let _ = writeln!(

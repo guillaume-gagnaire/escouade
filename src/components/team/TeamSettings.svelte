@@ -53,8 +53,9 @@
     try {
       const v = await teamSettingsApi.get(teamId);
       teams.putSettings(v);
-      yaml = v.yaml;
-      by = v.signerName;
+      // What the administrator already typed stays: the view may be on screen before this reading answers.
+      if (!yaml) yaml = v.yaml;
+      if (!by) by = v.signerName;
       const n = v.view.applied;
       if (n !== null && n > (v.seen ?? 0)) await teamSettingsApi.seen(teamId, n);
     } catch (e) {

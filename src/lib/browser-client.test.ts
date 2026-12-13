@@ -249,7 +249,7 @@ describe('the browser’s page as a client', () => {
     m.sockets[0].close(1006, 'cut');
     await expect(forgetting).resolves.toBe(false);
     expect(await m.store.get()).toBeNull();
-    expect(m.client.browserClient.notice).toContain('Réglages › Appareils › « Retirer »');
+    expect(m.client.browserClient.notice).toContain('Réglages › Appareils');
     expect(m.client.browserClient.notice).not.toContain('escouade-server');
   });
 

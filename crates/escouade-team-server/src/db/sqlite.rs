@@ -10,10 +10,18 @@ use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 use super::*;
 use crate::util::random;
 
+/// The base of protocol 2 (`docs/TEAM-MULTI.md` §3.1): accounts, their devices, teams, and the memberships of the
+/// devices in the teams. Everything of a team is keyed by its `team_id`. `members` is a device seen through its
+/// membership of a team: the view the team's routes read.
 const SCHEMA: &str = "
+CREATE TABLE IF NOT EXISTS accounts (
+    id BLOB PRIMARY KEY,
+    created_at INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS teams (
     id BLOB PRIMARY KEY,
     created_at INTEGER NOT NULL,
+    created_by BLOB REFERENCES accounts(id),
     seq INTEGER NOT NULL DEFAULT 0,
     commits INTEGER NOT NULL DEFAULT 0,
     stored INTEGER NOT NULL DEFAULT 0,
@@ -21,14 +29,26 @@ CREATE TABLE IF NOT EXISTS teams (
 );
 CREATE TABLE IF NOT EXISTS devices (
     id BLOB PRIMARY KEY,
-    team_id BLOB NOT NULL REFERENCES teams(id),
+    account_id BLOB NOT NULL REFERENCES accounts(id),
     public_key BLOB NOT NULL UNIQUE,
-    role TEXT NOT NULL,
     created_at INTEGER NOT NULL,
     revoked_at INTEGER,
     seen_at INTEGER
 );
-CREATE INDEX IF NOT EXISTS devices_team ON devices(team_id);
+CREATE INDEX IF NOT EXISTS devices_account ON devices(account_id);
+CREATE TABLE IF NOT EXISTS memberships (
+    team_id BLOB NOT NULL REFERENCES teams(id),
+    device_id BLOB NOT NULL REFERENCES devices(id),
+    role TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    revoked_at INTEGER,
+    PRIMARY KEY (team_id, device_id)
+);
+CREATE INDEX IF NOT EXISTS memberships_device ON memberships(device_id);
+CREATE VIEW IF NOT EXISTS members AS
+    SELECT d.id AS id, m.team_id AS team_id, d.public_key AS public_key, m.role AS role,
+           m.created_at AS created_at, COALESCE(m.revoked_at, d.revoked_at) AS revoked_at, d.seen_at AS seen_at
+    FROM memberships m JOIN devices d ON d.id = m.device_id;
 CREATE TABLE IF NOT EXISTS tokens (
     hash BLOB PRIMARY KEY,
     kind INTEGER NOT NULL,
@@ -55,6 +75,7 @@ CREATE TABLE IF NOT EXISTS projects (
     seq INTEGER NOT NULL DEFAULT 0,
     commits INTEGER NOT NULL DEFAULT 0,
     reserved INTEGER NOT NULL DEFAULT 0,
+    pruned INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (team_id, id)
 );
 CREATE TABLE IF NOT EXISTS project_entries (
@@ -140,6 +161,10 @@ CREATE TABLE IF NOT EXISTS dropped_entries (
     at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS dropped_team ON dropped_entries(team_id);
+CREATE UNIQUE INDEX IF NOT EXISTS team_live_commits ON team_entries(team_id, epoch)
+    WHERE kind = 1 AND voided = 0;
+CREATE UNIQUE INDEX IF NOT EXISTS project_live_commits ON project_entries(team_id, project_id, epoch)
+    WHERE kind = 1 AND voided = 0;
 ";
 
 const CLAIM_COLUMNS: &str =
@@ -245,7 +270,7 @@ fn lease_holder_ok(c: &Connection, team: &Id, holder: Option<Id>) -> Result<bool
     };
     let row: Option<(String, Option<i64>)> = c
         .query_row(
-            "SELECT role, revoked_at FROM devices WHERE id = ?1 AND team_id = ?2",
+            "SELECT role, revoked_at FROM members WHERE id = ?1 AND team_id = ?2",
             params![holder.as_slice(), team.as_slice()],
             |r| Ok((r.get(0)?, r.get(1)?)),
         )
@@ -274,7 +299,7 @@ fn holder_ok(c: &Connection, team: &Id, project: &Id, holder: Option<Id>) -> Res
     };
     let revoked: Option<Option<i64>> = c
         .query_row(
-            "SELECT revoked_at FROM devices WHERE id = ?1 AND team_id = ?2",
+            "SELECT revoked_at FROM members WHERE id = ?1 AND team_id = ?2",
             params![holder.as_slice(), team.as_slice()],
             |r| r.get(0),
         )
@@ -356,7 +381,7 @@ fn id_of(v: Vec<u8>) -> Result<Id> {
         .map_err(|_| backend("an id of the wrong length"))
 }
 
-/// A row of `devices`: id, team, key, role, created, revoked, seen.
+/// A row of `members`: id, team, key, role, created, revoked, seen.
 type DeviceRow = (
     Vec<u8>,
     Vec<u8>,
@@ -395,6 +420,92 @@ fn to_device(r: DeviceRow) -> Result<Device> {
 }
 
 const DEVICE_COLUMNS: &str = "id, team_id, public_key, role, created_at, revoked_at, seen_at";
+
+const ACCOUNT_DEVICE_COLUMNS: &str = "id, account_id, public_key, created_at, revoked_at, seen_at";
+
+fn account_device_row(r: &rusqlite::Row) -> rusqlite::Result<AccountDeviceRow> {
+    Ok((
+        r.get(0)?,
+        r.get(1)?,
+        r.get(2)?,
+        r.get(3)?,
+        r.get(4)?,
+        r.get(5)?,
+    ))
+}
+
+/// A row of `devices`: id, account, key, created, revoked, seen.
+type AccountDeviceRow = (Vec<u8>, Vec<u8>, Vec<u8>, i64, Option<i64>, Option<i64>);
+
+fn to_account_device(r: AccountDeviceRow) -> Result<AccountDevice> {
+    Ok(AccountDevice {
+        id: id_of(r.0)?,
+        account: id_of(r.1)?,
+        public_key: r
+            .2
+            .try_into()
+            .map_err(|_| backend("a key of the wrong length"))?,
+        created_at: r.3,
+        revoked_at: r.4,
+        seen_at: r.5,
+    })
+}
+
+/// Whether the base is one of protocol 1: its devices belong to a team (`devices.team_id`).
+fn old_base(c: &Connection) -> Result<bool> {
+    Ok(
+        c.prepare("SELECT 1 FROM pragma_table_info('devices') WHERE name = 'team_id'")?
+            .exists([])?,
+    )
+}
+
+/// A new account and its first device, in the transaction of `c`.
+fn new_account(c: &Connection, public_key: &[u8; 32], now: i64) -> Result<AccountDevice> {
+    let taken = c
+        .query_row(
+            "SELECT 1 FROM devices WHERE public_key = ?1",
+            [public_key.as_slice()],
+            |_| Ok(()),
+        )
+        .optional()?
+        .is_some();
+    if taken {
+        return Err(StoreError::KeyTaken);
+    }
+    let (account, id): (Id, Id) = (random(), random());
+    c.execute(
+        "INSERT INTO accounts (id, created_at) VALUES (?1, ?2)",
+        params![account.as_slice(), now],
+    )?;
+    c.execute(
+        "INSERT INTO devices (id, account_id, public_key, created_at) VALUES (?1, ?2, ?3, ?4)",
+        params![
+            id.as_slice(),
+            account.as_slice(),
+            public_key.as_slice(),
+            now
+        ],
+    )?;
+    Ok(AccountDevice {
+        id,
+        account,
+        public_key: *public_key,
+        created_at: now,
+        revoked_at: None,
+        seen_at: None,
+    })
+}
+
+fn member_of(c: &Connection, team: &Id, device: &Id) -> Result<Option<Device>> {
+    c.query_row(
+        &format!("SELECT {DEVICE_COLUMNS} FROM members WHERE team_id = ?1 AND id = ?2"),
+        params![team.as_slice(), device.as_slice()],
+        device_row,
+    )
+    .optional()?
+    .map(to_device)
+    .transpose()
+}
 
 impl Sqlite {
     pub fn open(path: &Path) -> Result<Self> {
@@ -493,74 +604,12 @@ fn read_entries(
 impl Store for Sqlite {
     async fn migrate(&self) -> Result<()> {
         self.run(|c| {
+            // A base of protocol 1 is never changed in place (`docs/TEAM-MULTI.md` §11): its teams are exported, and the
+            // server of protocol 2 starts on an empty volume.
+            if old_base(c)? {
+                return Err(StoreError::OldBase);
+            }
             c.execute_batch(SCHEMA)?;
-            // A base made before the used tokens were kept (TS-3): their columns added.
-            for column in ["used_at", "reused_at"] {
-                let has: bool = c
-                    .prepare("SELECT 1 FROM pragma_table_info('tokens') WHERE name = ?1")?
-                    .exists([column])?;
-                if !has {
-                    c.execute_batch(&format!("ALTER TABLE tokens ADD COLUMN {column} INTEGER"))?;
-                }
-            }
-            // A base made before the projects' own groups (TS-5): their commits' columns added.
-            for (table, column, kind) in [
-                ("projects", "commits", "INTEGER NOT NULL DEFAULT 0"),
-                ("project_entries", "kind", "INTEGER NOT NULL DEFAULT 0"),
-                ("project_entries", "epoch", "INTEGER"),
-                // A base made before a ticket could be handed (TS-17).
-                ("claims", "handed_by", "BLOB"),
-                // A base made before the retention of the snapshots (SR2-01): the number the messages are gone up to.
-                ("projects", "pruned", "INTEGER NOT NULL DEFAULT 0"),
-                // A base made before the files were attached to a project (SR2-03): its files attached to nothing,
-                // their author's and the administrators' alone until one of them attaches each.
-                ("files", "project_id", "BLOB"),
-                // A base made before the voids (SR2-02): the commits declared null, the epochs kept to the administrators.
-                ("teams", "reserved", "INTEGER NOT NULL DEFAULT 0"),
-                ("team_entries", "voided", "INTEGER NOT NULL DEFAULT 0"),
-                ("projects", "reserved", "INTEGER NOT NULL DEFAULT 0"),
-                ("project_entries", "voided", "INTEGER NOT NULL DEFAULT 0"),
-                // A base made before the last passage of a device (TU-2).
-                ("devices", "seen_at", "INTEGER"),
-            ] {
-                let has: bool = c
-                    .prepare(&format!("SELECT 1 FROM pragma_table_info('{table}') WHERE name = ?1"))?
-                    .exists([column])?;
-                if !has {
-                    c.execute_batch(&format!("ALTER TABLE {table} ADD COLUMN {column} {kind}"))?;
-                }
-            }
-            // A base made before the team tokens expired (SR2-11): one not used yet lasts its bound from its making.
-            c.execute(
-                "UPDATE tokens SET expires_at = created_at + ?1 WHERE kind = 0 AND expires_at IS NULL",
-                [TEAM_TOKEN_TTL],
-            )?;
-            // One commit holds an epoch, the ones declared null aside (SR2-02).
-            c.execute_batch(
-                "DROP INDEX IF EXISTS team_commits;
-                 DROP INDEX IF EXISTS project_commits;
-                 CREATE UNIQUE INDEX IF NOT EXISTS team_live_commits ON team_entries(team_id, epoch)
-                   WHERE kind = 1 AND voided = 0;
-                 CREATE UNIQUE INDEX IF NOT EXISTS project_live_commits ON project_entries(team_id, project_id, epoch)
-                   WHERE kind = 1 AND voided = 0;",
-            )?;
-            // A base made before the retention (SR2-01): one snapshot per project, its messages already forgotten.
-            let old: bool = c
-                .prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'project_snapshots'")?
-                .exists([])?;
-            if old {
-                let tx = c.transaction()?;
-                tx.execute_batch(
-                    "INSERT OR IGNORE INTO snapshots (team_id, project_id, upto, device_id, at, payload)
-                       SELECT team_id, project_id, upto, device_id, at, payload FROM project_snapshots;
-                     UPDATE projects SET pruned = (SELECT s.upto FROM project_snapshots s
-                       WHERE s.team_id = projects.team_id AND s.project_id = projects.id)
-                     WHERE EXISTS (SELECT 1 FROM project_snapshots s
-                       WHERE s.team_id = projects.team_id AND s.project_id = projects.id);
-                     DROP TABLE project_snapshots;",
-                )?;
-                tx.commit()?;
-            }
             Ok(())
         })
         .await
@@ -593,7 +642,7 @@ impl Store for Sqlite {
     async fn enroll(
         &self,
         hash: [u8; 32],
-        public_key: [u8; 32],
+        who: Enrollee,
         now: i64,
         quotas: Quotas,
     ) -> Result<(Device, TokenKind)> {
@@ -619,62 +668,144 @@ impl Store for Sqlite {
                 tx.commit()?;
                 return Err(StoreError::BadToken);
             }
-            let taken: bool = tx
-                .query_row("SELECT 1 FROM devices WHERE public_key = ?1", [public_key.as_slice()], |_| Ok(()))
-                .optional()?
-                .is_some();
-            if taken {
-                return Err(StoreError::KeyTaken);
-            }
-            let (team, role) = if kind == 0 {
-                let team: Id = random();
-                tx.execute("INSERT INTO teams (id, created_at) VALUES (?1, ?2)", params![team.as_slice(), now])?;
-                (team, Role::Admin)
-            } else {
-                let team = id_of(team.ok_or(StoreError::BadToken)?)?;
-                let count: i64 =
-                    // The revoked devices are kept for the history, out of the count (SR2-12).
-                    tx.query_row(
-                        "SELECT COUNT(*) FROM devices WHERE team_id = ?1 AND revoked_at IS NULL",
+            let team = id_of(team.ok_or(StoreError::BadToken)?)?;
+            let kind = TokenKind::from_code(kind);
+            let role = if kind == TokenKind::Recovery { Role::Admin } else { Role::Member };
+            let device = match who {
+                Enrollee::New(key) => new_account(&tx, &key, now)?.id,
+                Enrollee::Signed(id) => id,
+            };
+            let before = member_of(&tx, &team, &device)?;
+            let role = match &before {
+                // A member already: it keeps its role (a recovery token still names it an administrator).
+                Some(m) if m.revoked_at.is_none() => {
+                    if kind == TokenKind::Recovery { Role::Admin } else { m.role }
+                }
+                _ => {
+                    // The revoked members are kept for the history, out of the count (SR2-12).
+                    let count: i64 = tx.query_row(
+                        "SELECT COUNT(*) FROM members WHERE team_id = ?1 AND revoked_at IS NULL",
                         [team.as_slice()],
                         |r| r.get(0),
                     )?;
-                if count >= quotas.devices as i64 {
-                    return Err(StoreError::TooMany("devices"));
+                    if count >= quotas.devices as i64 {
+                        return Err(StoreError::TooMany("devices"));
+                    }
+                    role
                 }
-                (team, if kind == TokenKind::Recovery.code() { Role::Admin } else { Role::Member })
             };
-            let id: Id = random();
             tx.execute(
-                "INSERT INTO devices (id, team_id, public_key, role, created_at) VALUES (?1, ?2, ?3, ?4, ?5)",
-                params![id.as_slice(), team.as_slice(), public_key.as_slice(), role.as_str(), now],
+                "INSERT INTO memberships (team_id, device_id, role, created_at) VALUES (?1, ?2, ?3, ?4)
+                 ON CONFLICT (team_id, device_id) DO UPDATE SET role = excluded.role, revoked_at = NULL,
+                   created_at = CASE WHEN memberships.revoked_at IS NULL THEN memberships.created_at ELSE excluded.created_at END",
+                params![team.as_slice(), device.as_slice(), role.as_str(), now],
             )?;
             // Kept used, not deleted: a second use is told apart from an unknown token.
             tx.execute("UPDATE tokens SET used_at = ?2 WHERE hash = ?1", params![hash.as_slice(), now])?;
+            let member = member_of(&tx, &team, &device)?.ok_or_else(|| backend("a membership just made"))?;
             tx.commit()?;
-            Ok((Device {
-                id,
-                team,
-                public_key,
-                role,
-                created_at: now,
-                revoked_at: None,
-                seen_at: None,
-            }, TokenKind::from_code(kind)))
+            Ok((member, kind))
         })
         .await
     }
 
-    async fn device(&self, id: Id) -> Result<Option<Device>> {
+    async fn create_account(&self, public_key: [u8; 32], now: i64) -> Result<AccountDevice> {
         self.run(move |c| {
-            let row = c
-                .query_row(
-                    &format!("SELECT {DEVICE_COLUMNS} FROM devices WHERE id = ?1"),
-                    [id.as_slice()],
-                    device_row,
-                )
-                .optional()?;
-            row.map(to_device).transpose()
+            let tx = c.transaction_with_behavior(TransactionBehavior::Immediate)?;
+            let device = new_account(&tx, &public_key, now)?;
+            tx.commit()?;
+            Ok(device)
+        })
+        .await
+    }
+
+    async fn create_team(&self, team: Id, admin: Id, now: i64) -> Result<()> {
+        self.run(move |c| {
+            let tx = c.transaction_with_behavior(TransactionBehavior::Immediate)?;
+            let exists = tx
+                .query_row("SELECT 1 FROM teams WHERE id = ?1", [team.as_slice()], |_| Ok(()))
+                .optional()?
+                .is_some();
+            if exists {
+                return Err(StoreError::Exists);
+            }
+            tx.execute(
+                "INSERT INTO teams (id, created_at, created_by) VALUES (?1, ?2, (SELECT account_id FROM devices WHERE id = ?3))",
+                params![team.as_slice(), now, admin.as_slice()],
+            )?;
+            tx.execute(
+                "INSERT INTO memberships (team_id, device_id, role, created_at) VALUES (?1, ?2, 'admin', ?3)",
+                params![team.as_slice(), admin.as_slice(), now],
+            )?;
+            tx.commit()?;
+            Ok(())
+        })
+        .await
+    }
+
+    async fn team_exists(&self, team: Id) -> Result<bool> {
+        self.run(move |c| {
+            Ok(c.query_row(
+                "SELECT 1 FROM teams WHERE id = ?1",
+                [team.as_slice()],
+                |_| Ok(()),
+            )
+            .optional()?
+            .is_some())
+        })
+        .await
+    }
+
+    async fn device(&self, id: Id) -> Result<Option<AccountDevice>> {
+        self.run(move |c| {
+            c.query_row(
+                &format!("SELECT {ACCOUNT_DEVICE_COLUMNS} FROM devices WHERE id = ?1"),
+                [id.as_slice()],
+                account_device_row,
+            )
+            .optional()?
+            .map(to_account_device)
+            .transpose()
+        })
+        .await
+    }
+
+    async fn account_devices(&self, account: Id) -> Result<Vec<AccountDevice>> {
+        self.run(move |c| {
+            let mut stmt = c.prepare_cached(&format!(
+                "SELECT {ACCOUNT_DEVICE_COLUMNS} FROM devices WHERE account_id = ?1 ORDER BY created_at, id"
+            ))?;
+            let rows = stmt.query_map([account.as_slice()], account_device_row)?;
+            let mut out = Vec::new();
+            for r in rows {
+                out.push(to_account_device(r?)?);
+            }
+            Ok(out)
+        })
+        .await
+    }
+
+    async fn member(&self, team: Id, device: Id) -> Result<Option<Device>> {
+        self.run(move |c| member_of(c, &team, &device)).await
+    }
+
+    async fn memberships(&self, device: Id) -> Result<Vec<Membership>> {
+        self.run(move |c| {
+            let mut stmt = c.prepare_cached(
+                "SELECT team_id, role FROM members WHERE id = ?1 AND revoked_at IS NULL ORDER BY created_at, team_id",
+            )?;
+            let rows = stmt.query_map([device.as_slice()], |r| {
+                Ok((r.get::<_, Vec<u8>>(0)?, r.get::<_, String>(1)?))
+            })?;
+            let mut out = Vec::new();
+            for r in rows {
+                let (team, role) = r?;
+                out.push(Membership {
+                    team: id_of(team)?,
+                    role: Role::parse(&role),
+                });
+            }
+            Ok(out)
         })
         .await
     }
@@ -682,7 +813,7 @@ impl Store for Sqlite {
     async fn devices(&self, team: Id) -> Result<Vec<Device>> {
         self.run(move |c| {
             let mut stmt = c.prepare_cached(&format!(
-                "SELECT {DEVICE_COLUMNS} FROM devices WHERE team_id = ?1 ORDER BY created_at, id"
+                "SELECT {DEVICE_COLUMNS} FROM members WHERE team_id = ?1 ORDER BY created_at, id"
             ))?;
             let rows = stmt.query_map([team.as_slice()], device_row)?;
             let mut out = Vec::new();
@@ -699,7 +830,7 @@ impl Store for Sqlite {
             let tx = c.transaction_with_behavior(TransactionBehavior::Immediate)?;
             let current: Option<(String, Option<i64>)> = tx
                 .query_row(
-                    "SELECT role, revoked_at FROM devices WHERE id = ?1 AND team_id = ?2",
+                    "SELECT role, revoked_at FROM members WHERE id = ?1 AND team_id = ?2",
                     params![device.as_slice(), team.as_slice()],
                     |r| Ok((r.get(0)?, r.get(1)?)),
                 )
@@ -710,7 +841,7 @@ impl Store for Sqlite {
             // The team's last administrator on the server stays (SR2-13): another is named first.
             if Role::parse(&role) == Role::Admin && revoked.is_none() {
                 let admins: i64 = tx.query_row(
-                    "SELECT COUNT(*) FROM devices WHERE team_id = ?1 AND role = 'admin' AND revoked_at IS NULL",
+                    "SELECT COUNT(*) FROM members WHERE team_id = ?1 AND role = 'admin' AND revoked_at IS NULL",
                     [team.as_slice()],
                     |r| r.get(0),
                 )?;
@@ -719,7 +850,7 @@ impl Store for Sqlite {
                 }
             }
             tx.execute(
-                "UPDATE devices SET revoked_at = COALESCE(revoked_at, ?3) WHERE id = ?1 AND team_id = ?2",
+                "UPDATE memberships SET revoked_at = COALESCE(revoked_at, ?3) WHERE device_id = ?1 AND team_id = ?2",
                 params![device.as_slice(), team.as_slice(), now],
             )?;
             tx.commit()?;
@@ -744,7 +875,7 @@ impl Store for Sqlite {
             let tx = c.transaction_with_behavior(TransactionBehavior::Immediate)?;
             let current: Option<(String, Option<i64>)> = tx
                 .query_row(
-                    "SELECT role, revoked_at FROM devices WHERE id = ?1 AND team_id = ?2",
+                    "SELECT role, revoked_at FROM members WHERE id = ?1 AND team_id = ?2",
                     params![device.as_slice(), team.as_slice()],
                     |r| Ok((r.get(0)?, r.get(1)?)),
                 )
@@ -754,7 +885,7 @@ impl Store for Sqlite {
             };
             if Role::parse(&current) == Role::Admin && role != Role::Admin && revoked.is_none() {
                 let admins: i64 = tx.query_row(
-                    "SELECT COUNT(*) FROM devices WHERE team_id = ?1 AND role = 'admin' AND revoked_at IS NULL",
+                    "SELECT COUNT(*) FROM members WHERE team_id = ?1 AND role = 'admin' AND revoked_at IS NULL",
                     [team.as_slice()],
                     |r| r.get(0),
                 )?;
@@ -763,7 +894,7 @@ impl Store for Sqlite {
                 }
             }
             tx.execute(
-                "UPDATE devices SET role = ?3 WHERE id = ?1 AND team_id = ?2",
+                "UPDATE memberships SET role = ?3 WHERE device_id = ?1 AND team_id = ?2",
                 params![device.as_slice(), team.as_slice(), role.as_str()],
             )?;
             tx.commit()?;
@@ -1559,15 +1690,24 @@ impl Store for Sqlite {
 
     async fn counts(&self) -> Result<Counts> {
         self.run(|c| {
+            let accounts: i64 = c.query_row("SELECT COUNT(*) FROM accounts", [], |r| r.get(0))?;
             let teams: i64 = c.query_row("SELECT COUNT(*) FROM teams", [], |r| r.get(0))?;
             let (devices, revoked): (i64, i64) =
                 c.query_row("SELECT COUNT(*), COUNT(revoked_at) FROM devices", [], |r| {
                     Ok((r.get(0)?, r.get(1)?))
                 })?;
+            let (memberships, left): (i64, i64) = c.query_row(
+                "SELECT COUNT(*), COUNT(revoked_at) FROM memberships",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )?;
             Ok(Counts {
+                accounts: accounts as u64,
                 teams: teams as u64,
                 devices: devices as u64,
                 revoked_devices: revoked as u64,
+                memberships: memberships as u64,
+                revoked_memberships: left as u64,
             })
         })
         .await
@@ -1748,69 +1888,12 @@ mod tests {
     use super::*;
     use crate::db::{ClaimAsk, Store, StoreError, MAX_CLAIMS};
 
-    /// A base from before the retention (SR2-01) kept one snapshot per project, its messages already forgotten: the
-    /// snapshot moves to the new table, the project says its stream is pruned to it (an administrator cannot remove
-    /// it: nothing would take its place), and the old table goes.
+    /// ESC-859: a base of protocol 1 (its devices in a team, `devices.team_id`) is refused as it is, with what to do,
+    /// and nothing of it changes: no table of protocol 2 is made beside it.
     #[tokio::test]
-    async fn a_base_from_before_the_retention_keeps_its_snapshots() {
+    async fn a_base_of_protocol_1_is_refused_and_left_as_it_is() {
         let dir = tempfile::tempdir().unwrap();
         let store = Sqlite::open(&dir.path().join("team.db")).unwrap();
-        store.migrate().await.unwrap();
-        let (team, project) = ([1u8; 16], [2u8; 16]);
-        store
-            .run(move |c| {
-                c.execute_batch(
-                    "CREATE TABLE project_snapshots (
-                        team_id BLOB NOT NULL, project_id BLOB NOT NULL, upto INTEGER NOT NULL,
-                        device_id BLOB NOT NULL, at INTEGER NOT NULL, payload BLOB NOT NULL,
-                        PRIMARY KEY (team_id, project_id))",
-                )?;
-                c.execute(
-                    "INSERT INTO teams (id, created_at, stored) VALUES (?1, 0, 3)",
-                    [team.as_slice()],
-                )?;
-                c.execute(
-                    "INSERT INTO projects (team_id, id, seq) VALUES (?1, ?2, 9)",
-                    params![team.as_slice(), project.as_slice()],
-                )?;
-                c.execute(
-                    "INSERT INTO project_snapshots VALUES (?1, ?2, 7, ?3, 5, X'010203')",
-                    params![team.as_slice(), project.as_slice(), [3u8; 16].as_slice()],
-                )?;
-                Ok(())
-            })
-            .await
-            .unwrap();
-        store.migrate().await.unwrap();
-        let s = store.snapshot(team, project, None).await.unwrap().unwrap();
-        assert_eq!(
-            (s.upto, s.device, s.at, s.payload),
-            (7, [3u8; 16], 5, vec![1, 2, 3])
-        );
-        assert!(matches!(
-            store.remove_snapshot(team, project, 7).await,
-            Err(StoreError::Snapshot(_))
-        ));
-        let gone: bool = store
-            .run(|c| {
-                Ok(
-                    c.prepare("SELECT 1 FROM sqlite_master WHERE name = 'project_snapshots'")?
-                        .exists([])?,
-                )
-            })
-            .await
-            .unwrap();
-        assert!(!gone);
-        // Again: nothing to do.
-        store.migrate().await.unwrap();
-    }
-
-    /// TU-2: a base from before the last passage gets its column; a day kept never goes back, a later one replaces it.
-    #[tokio::test]
-    async fn the_last_passage_is_a_day_that_only_moves_on() {
-        let dir = tempfile::tempdir().unwrap();
-        let store = Sqlite::open(&dir.path().join("team.db")).unwrap();
-        let (team, device) = ([1u8; 16], [2u8; 16]);
         store
             .run(move |c| {
                 c.execute_batch(
@@ -1820,19 +1903,41 @@ mod tests {
                         public_key BLOB NOT NULL UNIQUE, role TEXT NOT NULL, created_at INTEGER NOT NULL,
                         revoked_at INTEGER);",
                 )?;
-                c.execute(
-                    "INSERT INTO teams (id, created_at) VALUES (?1, 0)",
-                    [team.as_slice()],
-                )?;
-                c.execute(
-                    "INSERT INTO devices VALUES (?1, ?2, ?3, 'admin', 0, NULL)",
-                    params![device.as_slice(), team.as_slice(), [3u8; 32].as_slice()],
-                )?;
                 Ok(())
             })
             .await
             .unwrap();
+        let refused = store.migrate().await.unwrap_err();
+        assert!(matches!(refused, StoreError::OldBase));
+        assert_eq!(
+            refused.to_string(),
+            "base d'une version d'avant : exporte tes équipes, puis repars d'un volume vide"
+        );
+        let made: bool = store
+            .run(|c| {
+                Ok(c.prepare(
+                    "SELECT 1 FROM sqlite_master WHERE name IN ('accounts', 'memberships', 'members')",
+                )?
+                .exists([])?)
+            })
+            .await
+            .unwrap();
+        assert!(!made);
+        // A new base, then a base of protocol 2 opened again: no refusal.
+        let fresh = Sqlite::open(&dir.path().join("fresh.db")).unwrap();
+        fresh.migrate().await.unwrap();
+        fresh.migrate().await.unwrap();
+    }
+
+    /// TU-2: a day kept never goes back, a later one replaces it; the members of a team see it.
+    #[tokio::test]
+    async fn the_last_passage_is_a_day_that_only_moves_on() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Sqlite::open(&dir.path().join("team.db")).unwrap();
         store.migrate().await.unwrap();
+        let team = [1u8; 16];
+        let device = store.create_account([3u8; 32], 0).await.unwrap().id;
+        store.create_team(team, device, 0).await.unwrap();
         assert_eq!(store.device(device).await.unwrap().unwrap().seen_at, None);
         store.seen(device, 2 * 86_400).await.unwrap();
         store.seen(device, 86_400).await.unwrap();

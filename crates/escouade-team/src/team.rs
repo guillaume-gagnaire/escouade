@@ -48,8 +48,10 @@ use openmls_traits::OpenMlsProvider;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-use crate::client::{ClientError, LiveFeed, ServerClient, Transport};
-use crate::keychain::{DeviceKeys, KeyPlace, Vault};
+use crate::client::{
+    ClientError, Enrolled, LiveFeed, ServerClient, ServerSession, ServerSessions, Transport,
+};
+use crate::keychain::{DeviceKeys, KeyPlace, ServerKeys, Vault};
 use crate::pairing::{PairCode, PairState, Pairing};
 use crate::storage::{SqliteStorage, TeamProvider, STATE_FILE};
 use crate::wire::{self, DroppedInfo, Entry, Kind, TeamMessage};
@@ -85,7 +87,13 @@ pub struct Setup {
     /// The server's host as invitation links name it (`team.example.org`).
     pub server: String,
     pub options: Options,
+    /// The sessions of this device's servers (protocol 2): the same for every team of the device, so the teams of one
+    /// server share one session and one live connection.
+    pub servers: ServerSessions,
 }
+
+/// The device's protocol in the keys of a team it enters now.
+const KEYS_PROTOCOL: u32 = 2;
 
 #[derive(Clone, Copy, Debug)]
 pub struct Options {
@@ -362,6 +370,49 @@ fn enrolment_error(e: ClientError) -> Error {
     }
 }
 
+/// The device enters its server for a team, with the team's token: signed in by its account's key for this server when
+/// it has one (protocol 2: the same device and account in each of its teams there), else as a new device of a new
+/// account, its key then kept for the server. Gives the enrolment and the device's key for the server.
+async fn enter_server(setup: &Setup, token: &str) -> Result<(Enrolled, SigningKey), Error> {
+    // A keychain out of reach holds no key of this server: the device enters as a new one, its key then kept in the
+    // file the vault falls back to.
+    let known = setup.vault.server_keys(&setup.server).unwrap_or_else(|e| {
+        log::warn!("team: the key of the server's account is out of reach ({e}): a new account");
+        None
+    });
+    if let Some(keys) = known {
+        let auth = SigningKey::from_bytes(&keys.auth);
+        let session = setup.servers.session(
+            &setup.server,
+            setup.transport.clone(),
+            keys.device,
+            auth.clone(),
+        );
+        match session.enroll_signed(token).await {
+            Ok(enrolled) => return Ok((enrolled, auth)),
+            // The server no longer knows this device (installed again on an empty volume, or the device revoked from
+            // its account): a new device, of a new account.
+            Err(ClientError::SignInRefused) => {
+                log::info!("team: the server no longer knows this device: a new account there")
+            }
+            Err(e) => return Err(enrolment_error(e)),
+        }
+    }
+    let auth = SigningKey::from_bytes(&random::<32>());
+    let enrolled = ServerSession::enroll(&*setup.transport, token, &auth)
+        .await
+        .map_err(enrolment_error)?;
+    setup.vault.put_server_keys(
+        &setup.server,
+        &ServerKeys {
+            account: enrolled.account,
+            device: enrolled.device,
+            auth: auth.to_bytes(),
+        },
+    )?;
+    Ok((enrolled, auth))
+}
+
 fn entry_digest(e: &Entry) -> [u8; 32] {
     digest(&wire::encode(e))
 }
@@ -495,11 +546,12 @@ impl Team {
         Self::join(setup, &link.server_token(), link, member).await
     }
 
+    /// The device enters a team of its server with the team's token (protocol 2): signed in with its account's key
+    /// when it has one for this server (one account, one device, a membership more), else as a new device of a new
+    /// account, whose key is kept for the server. Its keys of the team (its MLS leaf, its state's key) are the team's
+    /// own: nothing passes from one team's group to another's.
     async fn enrol(setup: Setup, token: &str, member: MemberId) -> Result<Team, Error> {
-        let auth = SigningKey::from_bytes(&random::<32>());
-        let enrolled = ServerClient::enroll(&*setup.transport, token, &auth)
-            .await
-            .map_err(enrolment_error)?;
+        let (enrolled, auth) = enter_server(&setup, token).await?;
         let keys = DeviceKeys {
             team: enrolled.team,
             member: member.0,
@@ -508,6 +560,7 @@ impl Team {
             mls: random::<32>(),
             state_key: random::<32>(),
             recovery_leaf: None,
+            protocol: KEYS_PROTOCOL,
         };
         let place = setup.vault.put_keys(&keys)?;
         let dir = setup.folder.join(hex::encode(keys.team));
@@ -527,10 +580,31 @@ impl Team {
         ))
     }
 
+    /// The device's account on the setup's server (`GET /v2/me`): its devices, and its teams with its role in each.
+    /// None when this device holds no key for that server (it entered none of its teams, or the server was removed).
+    pub async fn account(setup: &Setup) -> Result<Option<wire::Me>, Error> {
+        let Some(keys) = setup.vault.server_keys(&setup.server)? else {
+            return Ok(None);
+        };
+        let session = setup.servers.session(
+            &setup.server,
+            setup.transport.clone(),
+            keys.device,
+            SigningKey::from_bytes(&keys.auth),
+        );
+        Ok(Some(session.me().await?))
+    }
+
     /// Opens a team this device is in, from its folder and the keychain. A state older than the keychain's
     /// checkpoint (an old backup put back) is refused: [`CryptoError::Rollback`].
+    ///
+    /// A team of protocol 1 (its keys of before MT-3) is not opened: [`Error::TeamProtocol1`], to remove it from this
+    /// device.
     pub fn open(setup: Setup, team: [u8; 16]) -> Result<Team, Error> {
         let (keys, place) = setup.vault.keys(&team)?.ok_or(Error::NoKeys)?;
+        if keys.protocol < KEYS_PROTOCOL {
+            return Err(Error::TeamProtocol1);
+        }
         let dir = setup.folder.join(hex::encode(team));
         let (device, meta, stored, project_stored) = load(&dir, &keys)?;
         let saved = setup.vault.checkpoint(&team)?;
@@ -563,7 +637,7 @@ impl Team {
             return Err(Error::Crypto(CryptoError::OtherTeam));
         }
         let auth = SigningKey::from_bytes(&random::<32>());
-        let enrolled = ServerClient::enroll(&*setup.transport, token, &auth)
+        let enrolled = ServerSession::enroll(&*setup.transport, token, &auth)
             .await
             .map_err(enrolment_error)?;
         let identity = key.identity();
@@ -575,12 +649,17 @@ impl Team {
             mls: *key.signing_seed(),
             state_key: random::<32>(),
             recovery_leaf: Some(identity.device.0),
+            protocol: KEYS_PROTOCOL,
         };
-        let client = ServerClient::new(
-            setup.transport.clone(),
-            keys.device,
-            SigningKey::from_bytes(&keys.auth),
-        );
+        let client = setup
+            .servers
+            .session(
+                &setup.server,
+                setup.transport.clone(),
+                keys.device,
+                SigningKey::from_bytes(&keys.auth),
+            )
+            .team(keys.team);
         let (group, wrap) = recovery_wrap(&client, &key, words, team_words).await?;
         let dir = setup.folder.join(hex::encode(keys.team));
         if dir.join(STATE_FILE).exists() {
@@ -673,11 +752,17 @@ impl Team {
         meta: Meta,
         saved: Option<Checkpoint>,
     ) -> Team {
-        let client = Arc::new(ServerClient::new(
-            setup.transport.clone(),
-            keys.device,
-            SigningKey::from_bytes(&keys.auth),
-        ));
+        let client = Arc::new(
+            setup
+                .servers
+                .session(
+                    &setup.server,
+                    setup.transport.clone(),
+                    keys.device,
+                    SigningKey::from_bytes(&keys.auth),
+                )
+                .team(keys.team),
+        );
         Team {
             id: keys.team,
             dir: setup.folder.join(hex::encode(keys.team)),

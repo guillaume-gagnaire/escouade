@@ -62,6 +62,8 @@ export default {
     device: 'Ajouter un appareil…',
     sync: 'Actualiser',
     forget: 'Retirer de cet appareil',
+    legacy:
+      'Cette équipe vient d’un serveur d’équipe d’une version d’avant (protocole 1) : cette version d’Escouade ne l’ouvre plus. Retire-la de cet appareil.',
     forgetConfirm: 'Retirer « {name} » de cet appareil ? Ses clés y seront effacées.',
     error: 'Échec : {error}',
     invitations: 'Invitations',

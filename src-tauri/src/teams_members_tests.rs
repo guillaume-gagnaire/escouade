@@ -43,81 +43,86 @@ fn me(list: &[TeamMemberView]) -> &TeamMemberView {
     list.iter().find(|m| m.me).unwrap()
 }
 
+/// A gesture of the user, as the window's: patient with the server's 429s (`equipe-geste-patient-429`). The Mac empties
+/// the device's bucket (80 requests, 20 a second) before the test ends: its reads wait for the server, never fail on a 429.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn the_members_their_devices_types_last_passage_and_roles() {
-    let (server, host, task, dir) = server().await;
-    let store = Arc::new(MemoryStore::default());
-    let alice = teams(&dir.path().join("a"), store.clone());
-    let bob = teams(&dir.path().join("b"), store.clone());
-    let phone = teams(&dir.path().join("b2"), store.clone());
-    let token = server.new_team_token().await.unwrap();
-    let id = alice
-        .create(&host, &token, "ACME", None)
-        .await
-        .unwrap()
-        .team
-        .id;
-    let invite = alice.invite(&id, "member", None).await.unwrap();
-    bob.join(&invite.url, "").await.unwrap();
-    let_in(&alice, &bob, &id).await;
-    // Bob's second device, by his own link.
-    let own = bob.own_device(&id).await.unwrap();
-    // Its token is registered on the server by an administrator’s reading.
-    alice.sync(&id).await.unwrap();
-    phone.join(&own.url, "").await.unwrap();
-    let_in(&bob, &phone, &id).await;
-    alice.sync(&id).await.unwrap();
+    escouade_team::client::patiently(async {
+        let (server, host, task, dir) = server().await;
+        let store = Arc::new(MemoryStore::default());
+        let alice = teams(&dir.path().join("a"), store.clone());
+        let bob = teams(&dir.path().join("b"), store.clone());
+        let phone = teams(&dir.path().join("b2"), store.clone());
+        let token = server.new_team_token().await.unwrap();
+        let id = alice
+            .create(&host, &token, "ACME", None)
+            .await
+            .unwrap()
+            .team
+            .id;
+        let invite = alice.invite(&id, "member", None).await.unwrap();
+        bob.join(&invite.url, "").await.unwrap();
+        let_in(&alice, &bob, &id).await;
+        // Bob's second device, by his own link.
+        let own = bob.own_device(&id).await.unwrap();
+        // Its token is registered on the server by an administrator’s reading.
+        alice.sync(&id).await.unwrap();
+        phone.join(&own.url, "").await.unwrap();
+        let_in(&bob, &phone, &id).await;
+        alice.sync(&id).await.unwrap();
 
-    // Two people, three devices, from the signed journal; no name nor type said yet.
-    let list = alice.members(&id).await.unwrap();
-    assert_eq!(list.len(), 2);
-    let a = me(&list);
-    let b = list.iter().find(|m| !m.me).unwrap();
-    assert_eq!((a.role.as_str(), b.role.as_str()), ("admin", "member"));
-    assert_eq!((a.devices.len(), b.devices.len()), (1, 2));
-    assert!(a.devices[0].me && !b.devices.iter().any(|d| d.me));
-    assert!(a.name.is_none() && b.name.is_none());
-    assert!(list
-        .iter()
-        .flat_map(|m| &m.devices)
-        .all(|d| d.kind == "unknown"));
-    // The last passage: the day of each device's last session, the same for all three today.
-    assert!(
-        list.iter()
+        // Two people, three devices, from the signed journal; no name nor type said yet.
+        let list = alice.members(&id).await.unwrap();
+        assert_eq!(list.len(), 2);
+        let a = me(&list);
+        let b = list.iter().find(|m| !m.me).unwrap();
+        assert_eq!((a.role.as_str(), b.role.as_str()), ("admin", "member"));
+        assert_eq!((a.devices.len(), b.devices.len()), (1, 2));
+        assert!(a.devices[0].me && !b.devices.iter().any(|d| d.me));
+        assert!(a.name.is_none() && b.name.is_none());
+        assert!(list
+            .iter()
             .flat_map(|m| &m.devices)
-            .all(|d| d.last_seen == Some(today())),
-        "{list:?}"
-    );
+            .all(|d| d.kind == "unknown"));
+        // The last passage: the day of each device's last session, the same for all three today.
+        assert!(
+            list.iter()
+                .flat_map(|m| &m.devices)
+                .all(|d| d.last_seen == Some(today())),
+            "{list:?}"
+        );
 
-    // A project of the team where each device writes its name and type.
-    let project = {
-        let team = alice.team(&id).unwrap();
-        let mut t = team.lock().await;
-        let p = t.create_project(None).await.unwrap();
-        t.sync_project(p).await.unwrap();
-        p
-    };
-    introduce(&alice, &id, project, "Alice", DeviceType::Desktop).await;
-    introduce(&bob, &id, project, "Bob", DeviceType::Desktop).await;
-    introduce(&phone, &id, project, "Bob", DeviceType::Phone).await;
-    {
-        let team = alice.team(&id).unwrap();
-        team.lock().await.sync_project(project).await.unwrap();
-    }
-    let list = alice.members(&id).await.unwrap();
-    let a = me(&list);
-    let b = list.iter().find(|m| !m.me).unwrap();
-    assert_eq!(a.name.as_deref(), Some("Alice"));
-    assert_eq!(b.name.as_deref(), Some("Bob"));
-    assert_eq!(a.devices[0].kind, "desktop");
-    let mut kinds: Vec<&str> = b.devices.iter().map(|d| d.kind.as_str()).collect();
-    kinds.sort();
-    assert_eq!(kinds, ["desktop", "phone"]);
-    // A member reads the same list, seen from their side.
-    let seen_by_bob = bob.members(&id).await.unwrap();
-    assert_eq!(me(&seen_by_bob).name.as_deref(), Some("Bob"));
-    assert_eq!(me(&seen_by_bob).devices.len(), 2);
-    task.abort();
+        // A project of the team where each device writes its name and type.
+        let project = {
+            let team = alice.team(&id).unwrap();
+            let mut t = team.lock().await;
+            let p = t.create_project(None).await.unwrap();
+            t.sync_project(p).await.unwrap();
+            p
+        };
+        introduce(&alice, &id, project, "Alice", DeviceType::Desktop).await;
+        introduce(&bob, &id, project, "Bob", DeviceType::Desktop).await;
+        introduce(&phone, &id, project, "Bob", DeviceType::Phone).await;
+        {
+            let team = alice.team(&id).unwrap();
+            team.lock().await.sync_project(project).await.unwrap();
+        }
+        let list = alice.members(&id).await.unwrap();
+        let a = me(&list);
+        let b = list.iter().find(|m| !m.me).unwrap();
+        assert_eq!(a.name.as_deref(), Some("Alice"));
+        assert_eq!(b.name.as_deref(), Some("Bob"));
+        assert_eq!(a.devices[0].kind, "desktop");
+        let mut kinds: Vec<&str> = b.devices.iter().map(|d| d.kind.as_str()).collect();
+        kinds.sort();
+        assert_eq!(kinds, ["desktop", "phone"]);
+        // A member reads the same list, seen from their side.
+        let seen_by_bob = bob.members(&id).await.unwrap();
+        assert_eq!(me(&seen_by_bob).name.as_deref(), Some("Bob"));
+        assert_eq!(me(&seen_by_bob).devices.len(), 2);
+        task.abort();
+    })
+    .await;
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -161,6 +166,7 @@ async fn a_role_is_changed_by_an_administrator_and_the_last_one_stays() {
 
     // Alice makes Bob an administrator: an entry of the signed journal, the server follows.
     let view = alice.set_role(&id, &b, "admin").await.unwrap();
+    assert_eq!(view.last_error, None, "the server follows the journal");
     assert_eq!(view.admins, 2);
     assert_eq!(bob.sync(&id).await.unwrap().role, "admin");
     let bob_device = {
@@ -179,7 +185,8 @@ async fn a_role_is_changed_by_an_administrator_and_the_last_one_stays() {
     assert_eq!(on_server(&devices, bob_device), wire::Role::Admin);
 
     // Bob then makes Alice a member; he is now the last one, and stays.
-    bob.set_role(&id, &a, "member").await.unwrap();
+    let view = bob.set_role(&id, &a, "member").await.unwrap();
+    assert_eq!(view.last_error, None, "the server follows the journal");
     assert_eq!(alice.sync(&id).await.unwrap().role, "member");
     let refused = bob.set_role(&id, &b, "member").await.unwrap_err();
     assert!(refused.contains("dernier administrateur"), "{refused}");
@@ -190,6 +197,25 @@ async fn a_role_is_changed_by_an_administrator_and_the_last_one_stays() {
     // The server's own refusal (`409 last_admin`) comes in the same words.
     let team = bob.team(&id).unwrap();
     let t = team.lock().await;
+    // The founder of a team made by the test server (`new_team_token`, an account whose key no one holds) stays an
+    // administrator on the server beside the roster's, until teams are made from Escouade (MT-4): made a member first,
+    // Bob is then the server's last one.
+    let devices = t.client().devices().await.unwrap();
+    let in_group: Vec<[u8; 16]> = t
+        .members()
+        .unwrap()
+        .into_iter()
+        .flat_map(|(_, _, devices)| devices.into_iter().map(|d| d.0))
+        .collect();
+    for d in devices
+        .iter()
+        .filter(|d| d.role == wire::Role::Admin && !d.revoked)
+    {
+        let id: [u8; 16] = d.id.as_slice().try_into().unwrap();
+        if !in_group.contains(&id) {
+            t.client().set_role(&id, wire::Role::Member).await.unwrap();
+        }
+    }
     let e = t
         .client()
         .set_role(&bob_device.0, wire::Role::Member)

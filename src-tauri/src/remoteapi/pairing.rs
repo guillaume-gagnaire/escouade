@@ -171,19 +171,19 @@ impl Refusal {
     /// Its text in `lang`: what to do next says the gesture of the app, never a command of the server (ESC-876).
     pub fn text_in(&self, lang: crate::i18n::Lang) -> String {
         match self {
-            Refusal::NoCode => tr_in!(lang, 
+            Refusal::NoCode => tr_in!(lang,
                 "Aucun code d’appairage n’attend (déjà utilisé, ou jamais demandé). Crée un code dans un espace déjà appairé à ce serveur : Réglages › Appareils › « Créer un code ».",
                 "No pairing code is waiting (used already, or never asked for). Create a code in a space already paired with this server: Settings › Devices › “Create a code”."
             ),
-            Refusal::Expired => tr_in!(lang, 
+            Refusal::Expired => tr_in!(lang,
                 "Ce code d’appairage a expiré. Crée un code dans un espace déjà appairé à ce serveur : Réglages › Appareils › « Créer un code ».",
                 "This pairing code has expired. Create a code in a space already paired with this server: Settings › Devices › “Create a code”."
             ),
-            Refusal::Wrong => tr_in!(lang, 
+            Refusal::Wrong => tr_in!(lang,
                 "Code d’appairage faux.",
                 "Wrong pairing code."
             ),
-            Refusal::Wait => tr_in!(lang, 
+            Refusal::Wait => tr_in!(lang,
                 "Trop d’essais faux en une minute : le code d’appairage vaut toujours, réessaie dans une minute.",
                 "Too many wrong tries in a minute: the pairing code still holds, try again in a minute."
             ),

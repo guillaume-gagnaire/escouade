@@ -622,6 +622,7 @@ Elles agissent sur le cœur, quelle que soit la machine du client :
 - `team_docs_status`
 - `team_escrow_new`
 - `team_forget`
+- `team_forget_server` : « Retirer le serveur » (MT-3, ESC-862) : ses équipes et la clé de l’appareil pour ce serveur effacées de ce poste, le compte gardé dans ses équipes
 - `team_home` : « Ramener en local » (MT-0, ESC-858) : le projet d'équipe écrit dans son dossier depuis la copie du poste (tickets en `.escouade/tickets/<id>.yml` aux ids gardés, spec, décisions, documents, mémoire avec sa provenance), puis son Kanban rendu local ; le serveur n'est ni lu ni écrit
 - `team_home_preview` : la confirmation de « Ramener en local » (MT-0) : ce qui serait écrit, ce qui se perd ; rien n'est fait
 - `team_invite`
@@ -665,6 +666,7 @@ Elles agissent sur le cœur, quelle que soit la machine du client :
 - `team_recover`
 - `team_refuse`
 - `team_remove_snapshot`
+- `team_server_account` : le compte de l’appareil sur un serveur (MT-3, `GET /v2/me`) : ses appareils, ses équipes et celles de ce poste
 - `team_settings`
 - `team_settings_check`
 - `team_settings_consent`
