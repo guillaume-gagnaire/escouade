@@ -6,6 +6,8 @@ To write an entry: one or two short sentences, for a human reader. What they can
 
 ## [Unreleased]
 
+## [2.3.0-beta.24] — 2026-12-13
+
 - Servers: Settings › Servers shows the team servers, each with its teams, your pending requests, “Create a team” and “Join with a code”, then the execution servers. The “Teams” window moved there, and creating a team no longer asks for a token.
 - Team: an administrator creates a sixteen-character team code in Members, to copy as an invitation or a link, renew, disable or let expire; the server only sees a fingerprint of it, and the code alone lets nobody in. “Verify each arrival”, off by default, is set in Settings.
 - Team: “Add a device to my account”, in Settings › Servers, brings a new device into all your teams on the server with one code and six words, and hands it your servers’ fingerprints. Removing a device from the account takes it out of all your teams.
