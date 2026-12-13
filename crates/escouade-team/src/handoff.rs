@@ -20,6 +20,7 @@ use escouade_team_crypto::ops::{OpBody, Value};
 use escouade_team_crypto::{DeviceId, ObjectId, ProjectId};
 use serde::{Deserialize, Serialize};
 
+use crate::replica::Replica;
 use crate::team::claims::PERSON;
 use crate::team::Team;
 use crate::Error;
@@ -88,6 +89,32 @@ impl Offer {
     }
 }
 
+/// An offer is believed only when each of its fields was last written by the device it names as `from` (a write's stamp
+/// bears the device that signed the operation), and when its `claim` is the one of its own ticket: otherwise a member
+/// would write an offer in an administrator's name, or change the branch, the patch or the session of a waiting one, and
+/// the team's machine would run it by itself.
+fn trusted(
+    replica: &Replica,
+    id: &ObjectId,
+    fields: &BTreeMap<String, Value>,
+    f: &Offer,
+) -> Result<bool, Error> {
+    for k in fields.keys() {
+        match replica.field_stamp(id, k)? {
+            Some(s) if hex::encode(s.device.0) == f.from => {}
+            _ => return Ok(false),
+        }
+    }
+    let mut t = [0u8; 16];
+    if hex::decode_to_slice(&f.ticket, &mut t).is_err() {
+        return Ok(false);
+    }
+    let claim = replica
+        .object(&ObjectId(t))?
+        .and_then(|o| o.fields.get("claim").cloned());
+    Ok(claim.as_ref().and_then(Value::as_str) == Some(f.claim.as_str()))
+}
+
 fn random16() -> Result<[u8; 16], Error> {
     let mut b = [0u8; 16];
     getrandom::fill(&mut b).map_err(|e| Error::Encoding(e.to_string()))?;
@@ -116,14 +143,20 @@ impl Team {
         Ok(object)
     }
 
-    /// The offers of the project's journal, as this device last read it.
+    /// The offers of the project's journal, as this device last read it: only those the device they name as `from`
+    /// wrote whole, for the claim of their own ticket ([`trusted`]). Any member may write any object of the journal.
     pub fn handoffs(&mut self, project: ProjectId) -> Result<Vec<(ObjectId, Offer)>, Error> {
-        Ok(self
-            .replica(&project)?
-            .objects(Some(HANDOFF))?
-            .into_iter()
-            .filter_map(|o| Offer::from_fields(&o.fields).map(|f| (o.id, f)))
-            .collect())
+        let replica = self.replica(&project)?;
+        let mut out = Vec::new();
+        for o in replica.objects(Some(HANDOFF))? {
+            let Some(f) = Offer::from_fields(&o.fields) else {
+                continue;
+            };
+            if trusted(replica, &o.id, &o.fields, &f)? {
+                out.push((o.id, f));
+            }
+        }
+        Ok(out)
     }
 
     /// The offer is over (taken or abandoned): out of the journal (sent at the next step).

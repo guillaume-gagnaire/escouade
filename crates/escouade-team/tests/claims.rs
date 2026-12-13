@@ -559,9 +559,19 @@ async fn a_ticket_handed_with_its_deposit(b: Backend) {
     let bob_device = device(&c[1].1);
     let alice_device = device(&c[0].1);
     let a = c[0].1.take_claim(p, claim, None).await.unwrap();
+    // The ticket the offer passes, with its claim: an offer for another ticket's claim is not believed.
+    let ticket = c[0]
+        .1
+        .create_ticket(
+            p,
+            [("claim".to_string(), json!(hex::encode(claim)))]
+                .into_iter()
+                .collect(),
+        )
+        .unwrap();
     let deposit = b"{\"items\":[\"le journal\"],\"patch\":\"diff --git\"}".to_vec();
     let offer_for = |file: String| Offer {
-        ticket: "00".repeat(16),
+        ticket: hex::encode(ticket.0),
         claim: hex::encode(claim),
         from: hex::encode(alice_device.0),
         to: hex::encode(bob_device.0),
@@ -593,6 +603,11 @@ async fn a_ticket_handed_with_its_deposit(b: Backend) {
     c[1].1.sync_project(p).await.unwrap();
     let offers = c[1].1.handoffs(p).unwrap();
     assert_eq!(offers, vec![(object, offer.clone())]);
+    // Another member changes the branch of Alice's offer: it is not believed any more.
+    c[1].1
+        .set_field(p, object, "branch", json!("piege"))
+        .unwrap();
+    assert!(c[1].1.handoffs(p).unwrap().is_empty());
     assert_eq!(
         c[1].1.get_file(p, file).await.unwrap(),
         Some(deposit.clone())
