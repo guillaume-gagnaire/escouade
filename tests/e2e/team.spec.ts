@@ -263,7 +263,7 @@ test('a team created, an invitation, a second client that joins and is let in by
   // The same six words, in the head of the team's window.
   await expect(page.getByRole('dialog', { name: 'ACME' })).toContainText(`empreinte ${six.join(' · ')}`);
   await shoot(page, '11-membre');
-  // « Toutes les équipes »: Réglages › Serveurs, ACME under its server; the screens of a new device by a code and of a
+  // « Toutes les équipes »: Réglages › Serveurs, ACME under its server; the account's code (MT-8) and the screen of a
   // recovery in the server's menu « … », then « Rejoindre avec un code » (MT-7).
   await page.getByRole('button', { name: 'Toutes les équipes' }).click();
   const settings = page.getByRole('dialog', { name: 'Réglages' });
@@ -275,11 +275,13 @@ test('a team created, an invitation, a second client that joins and is let in by
       .click();
   await more();
   await page.getByRole('menuitem', { name: 'Ajouter un appareil à mon compte' }).click();
-  await expect(page.getByLabel('Adresse du serveur')).toHaveValue(host);
-  await page.getByLabel('Code de 10 caractères').fill('k7q4m2xz8p');
-  await expect(page.getByLabel('Code de 10 caractères')).toHaveValue('K7Q4M-2XZ8P');
-  await shoot(page, '12-code-nouvel-appareil');
-  await page.getByRole('button', { name: 'Retour' }).click();
+  // MT-8: one code for every team of the account, shown under the servers, waiting for the new device.
+  const pairing = settings.getByTestId('team-account-pairing');
+  await expect(pairing.getByTestId('team-account-code')).toHaveText(/^[0-9A-Z]{5}-[0-9A-Z]{5}$/, { timeout: 30_000 });
+  await expect(pairing).toContainText('En attente du nouvel appareil');
+  await shoot(page, '12-code-du-compte');
+  await pairing.getByRole('button', { name: 'Annuler' }).click();
+  await expect(pairing).toHaveCount(0);
   await more();
   await page.getByRole('menuitem', { name: 'Récupérer une équipe' }).click();
   await expect(page.getByLabel(/Les six mots de l’équipe/)).toBeVisible();
