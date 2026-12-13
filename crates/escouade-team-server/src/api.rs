@@ -608,6 +608,11 @@ fn store_problem(e: StoreError) -> Problem {
         }
         // Never on a route: the server does not start on such a base.
         StoreError::OldBase => Problem::internal(),
+        StoreError::ServerTaken => Problem::new(
+            StatusCode::CONFLICT,
+            "taken",
+            "this server has its owner already",
+        ),
     }
 }
 
@@ -634,6 +639,22 @@ impl crate::App {
         }
     }
 
+    /// The quotas of a write in `team` (M8-C): its own quota or the policy's, bounded by what the server's ceiling
+    /// leaves (the bytes every team keeps, together).
+    pub(crate) async fn quotas_for(&self, team: &Id) -> Result<Quotas, Problem> {
+        let mut q = self.quotas();
+        q.team_bytes = self.server.team_bytes(team);
+        let ceiling = self.server.policy().server_bytes;
+        if ceiling > 0 {
+            let total = self.store.total_bytes().await.map_err(store_problem)?;
+            let used = self.store.used_bytes(*team).await.map_err(store_problem)?;
+            q.team_bytes = q
+                .team_bytes
+                .min(used.saturating_add(ceiling.saturating_sub(total)));
+        }
+        Ok(q)
+    }
+
     fn page(&self, limit: Option<u32>) -> Page {
         Page {
             entries: limit
@@ -644,8 +665,13 @@ impl crate::App {
     }
 }
 
-/// `/.well-known/escouade` (EX-0, `docs/TEAM-MULTI.md` § 4.2 and § 4.5), without a session: its kind, its protocols,
-/// how it is served (`tls`) and the chain of its signed rotations. Neither its teams nor its version; never a key.
+/// What `/.well-known/escouade` lists beyond the protocol (MT-2): the claim, and the server's management.
+pub const FEATURES: &[&str] = &["claim", "server"];
+
+/// `/.well-known/escouade` (EX-0, MT-2, `docs/TEAM-MULTI.md` § 4.2, § 4.5 and § 10.1), without a session: its kind, its
+/// protocols, whether it may be taken (`claimable`) and the owner's key it waits for (no secret), what it serves
+/// (`features`), how it is served (`tls`) and the chain of its signed rotations. Neither its teams nor its version;
+/// never a key of its own.
 pub async fn well_known(State(app): State<Shared>) -> Response {
     let (mode, data) = {
         let tls = app.tls.read().unwrap_or_else(|e| e.into_inner());
@@ -656,8 +682,9 @@ pub async fn well_known(State(app): State<Shared>) -> Response {
         // The protocols of the handshake (ESC-856): Protocols::OURS, but in a test of another server's.
         protocol: Some(app.protocols.protocol),
         min_protocol: Some(app.protocols.min_client),
-        claimable: None,
-        owner: None,
+        claimable: Some(app.claim.is_open()),
+        owner: app.claim.owner().map(|k| k.line()),
+        features: FEATURES.iter().map(|f| f.to_string()).collect(),
         tls: mode,
         rotations: escouade_cert::own::chain(&data),
     };
@@ -674,65 +701,6 @@ pub async fn well_known(State(app): State<Shared>) -> Response {
         body,
     )
         .into_response()
-}
-
-/// What a rotation of the certificate answers: the old fingerprint, the new one (SHA-256 of their SPKI) and its date.
-#[derive(Serialize, Deserialize, Debug)]
-pub struct CertificateRotated {
-    #[serde(with = "serde_bytes")]
-    pub old: Vec<u8>,
-    #[serde(with = "serde_bytes")]
-    pub new: Vec<u8>,
-    pub at: u64,
-}
-
-/// An administrator renews the server's own certificate (EX-0, § 4.5): a new key, the statement signed by the old one
-/// and added to the chain of `/.well-known/escouade`, the old key erased. The clients that pinned it follow without
-/// asking. Refused when the server holds no certificate of its own (a certificate given, behind a proxy). The gesture
-/// is MT-10's (« Gérer le serveur » › Certificat).
-///
-/// **Not served in protocol 2** (ESC-862): a team's administrator is no operator of the server, and must not rotate the
-/// certificate of every team's server. MT-2 serves it at `POST /v2/server/certificate/rotate`, to the server's owners
-/// and operators.
-pub async fn rotate_certificate(
-    State(app): State<Shared>,
-    authed: Authed,
-) -> Result<Cbor<CertificateRotated>, Problem> {
-    if !authed.is_admin() {
-        return Err(Problem::forbidden(
-            "only an administrator renews the server's certificate",
-        ));
-    }
-    let own = app
-        .tls
-        .read()
-        .unwrap_or_else(|e| e.into_inner())
-        .own
-        .clone()
-        .ok_or_else(|| {
-            Problem::new(
-                StatusCode::CONFLICT,
-                "no-own-certificate",
-                "the server holds no certificate of its own (a certificate given, or behind a proxy)",
-            )
-        })?;
-    let rotated = tokio::task::spawn_blocking(move || own.rotate())
-        .await
-        .map_err(|_| Problem::internal())?
-        .map_err(|e| {
-            tracing::error!(error = %e, "the certificate not rotated");
-            Problem::internal()
-        })?;
-    tracing::info!(
-        old = %rotated.old,
-        new = %rotated.new,
-        "the server's certificate rotated, signed by the old key (the old key erased)"
-    );
-    Ok(Cbor(CertificateRotated {
-        old: rotated.old.0.to_vec(),
-        new: rotated.new.0.to_vec(),
-        at: rotated.at,
-    }))
 }
 
 pub async fn healthz(State(app): State<Shared>) -> Response {
@@ -1422,7 +1390,13 @@ async fn append(
     };
     let (entry, epoch) = app
         .store
-        .append(team, stream, entry, app.quotas(), app.page(None))
+        .append(
+            team,
+            stream,
+            entry,
+            app.quotas_for(&authed.device.team).await?,
+            app.page(None),
+        )
         .await
         .map_err(|e| {
             match (&e, stream, fence) {
@@ -1590,7 +1564,7 @@ pub async fn put_access(
                 devices: devices.clone(),
             },
             authed.is_admin(),
-            app.quotas(),
+            app.quotas_for(&authed.device.team).await?,
         )
         .await
         .map_err(store_problem)?;
@@ -1628,7 +1602,7 @@ async fn claim_ask(
             ask,
             at,
             lease,
-            app.quotas(),
+            app.quotas_for(&authed.device.team).await?,
         )
         .await
         .map_err(|e| {
@@ -1809,7 +1783,7 @@ async fn lease_ask(
             ask,
             at,
             length,
-            app.quotas(),
+            app.quotas_for(&authed.device.team).await?,
         )
         .await
         .map_err(store_problem)?;
@@ -1880,7 +1854,11 @@ pub async fn next_key(
     may(&app, &authed, &project).await?;
     let n = app
         .store
-        .next_key(authed.device.team, project, app.quotas())
+        .next_key(
+            authed.device.team,
+            project,
+            app.quotas_for(&authed.device.team).await?,
+        )
         .await
         .map_err(store_problem)?;
     Ok(Cbor(KeyNumber { n }))
@@ -1977,7 +1955,7 @@ pub async fn put_snapshot(
                 at: now(),
                 payload: req.payload,
             },
-            app.quotas(),
+            app.quotas_for(&authed.device.team).await?,
         )
         .await
         .map_err(store_problem)?;
@@ -2212,7 +2190,7 @@ async fn put_file_in(
             bytes.len() as u64,
             authed.device.id,
             now(),
-            app.quotas(),
+            app.quotas_for(&authed.device.team).await?,
         )
         .await
         .map_err(store_problem)?;

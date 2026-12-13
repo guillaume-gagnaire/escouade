@@ -588,6 +588,7 @@ impl RemoteApi {
                 .filter(|_| claimable)
                 .and_then(|c| c.owner)
                 .map(|k| k.line()),
+            features: Vec::new(),
             tls: served.mode,
             rotations: served
                 .data

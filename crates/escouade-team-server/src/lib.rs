@@ -11,12 +11,14 @@
 pub mod api;
 pub mod audit;
 pub mod auth;
+pub mod claim;
 pub mod config;
 pub mod db;
 pub mod files;
 pub mod live;
 pub mod metrics;
 pub mod pair;
+pub mod server;
 pub mod tls;
 pub mod transport;
 pub mod util;
@@ -32,7 +34,7 @@ use axum::extract::{ConnectInfo, MatchedPath, Request, State};
 use axum::http::{header, StatusCode};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{delete, get, post};
+use axum::routing::{delete, get, post, put};
 use axum::{Extension, Router};
 
 use crate::config::{Config, Limits};
@@ -83,14 +85,18 @@ pub struct App {
     pub tls: std::sync::RwLock<Tls>,
     /// The protocols it speaks: [`handshake::Protocols::OURS`] but in a test of another server's (ESC-856).
     pub protocols: handshake::Protocols,
+    /// How a new server is taken without a console (MT-2): open until it has its owner.
+    pub claim: claim::Claim,
+    /// The server's own policy, quotas and teams suspended (MT-2), kept in memory and read again at each change.
+    pub server: server::ServerState,
 }
 
 /// How the server is served (EX-0, `docs/TEAM-MULTI.md` § 4.5), as `/.well-known/escouade` says it.
 pub struct Tls {
     /// `own` (its own certificate), `public` (a certificate given, or behind a proxy), None in http on the loopback.
     pub mode: Option<escouade_cert::TlsMode>,
-    /// Its own certificate, which `OwnCert::rotate` renews (its route, `POST /v2/server/certificate/rotate`, comes with
-    /// MT-2, for the server's owners and operators).
+    /// Its own certificate, which `OwnCert::rotate` renews (`POST /v2/server/certificate/rotate`, for the server's owner
+    /// and its operators alone, MT-2).
     pub own: Option<Arc<escouade_cert::own::OwnCert>>,
     /// The data folder, where the chain of its rotations is kept.
     pub data: std::path::PathBuf,
@@ -160,6 +166,11 @@ impl Server {
     pub async fn open(config: Config) -> Result<Self, Error> {
         let store = db::open(&config.database).await?;
         let blobs = files::open(&config.files)?;
+        // The server's id, as its claim signs it: its own certificate's once `set_tls` knows it, else drawn once.
+        let id = escouade_cert::claim::server_id(&config.data, None).map_err(Error::Audit)?;
+        let (owned, taken_by) = store.server_claim().await?;
+        let claim = claim::Claim::new(&config.claim, id, owned, taken_by);
+        let team_quota = config.limits.team_quota;
         let app = Arc::new(App {
             store,
             blobs,
@@ -179,8 +190,26 @@ impl Server {
                 data: config.data.clone(),
             }),
             protocols: config.protocols,
+            claim,
+            server: server::ServerState::new(team_quota),
         });
+        app.server.reload(&app).await;
         Ok(Server { app })
+    }
+
+    /// The line the log shows at each start while the server waits for its owner (MT-2): its claim code with the short
+    /// fingerprint of its own certificate (P5), or the owner's key it waits for. None once it is taken.
+    pub fn claim_line(&self) -> Option<String> {
+        let own = self
+            .app
+            .tls
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .own
+            .clone();
+        self.app
+            .claim
+            .log_line(own.as_ref().map(|o| o.fingerprint()).as_ref())
     }
 
     pub fn app(&self) -> &Shared {
@@ -193,6 +222,9 @@ impl Server {
         mode: Option<escouade_cert::TlsMode>,
         own: Option<Arc<escouade_cert::own::OwnCert>>,
     ) {
+        if let Some(own) = &own {
+            self.app.claim.set_server(own.id());
+        }
         let mut tls = self.app.tls.write().unwrap_or_else(|e| e.into_inner());
         tls.mode = mode;
         tls.own = own;
@@ -240,10 +272,12 @@ impl Server {
     ///   connection (one per device, its frames carrying their team), and the new device's steps of the pairing relay.
     /// - **A team's**, under `/v2/teams/{team}/`: every route of protocol 1, each checking that the device of the session
     ///   is a member of `{team}` (`auth::Authed`), 404 otherwise.
-    /// - **To come**, beside them: the server's (`/v2/server/…`, MT-2), the teams made and deleted (`POST /v2/teams`,
-    ///   `DELETE /v2/teams/{team}`, MT-4), a team's code (`/v2/teams/{team}/code`, `/v2/codes/{lookup}`, MT-5), the
-    ///   requests to enter (`/v2/teams/{team}/requests…`, MT-6), the accounts (`/v2/accounts…`, MT-2, MT-8). Each one is
-    ///   a `.route` of this function: `tests/isolation.rs` reads them here, and fails on a route it has no line for.
+    /// - **The server's** (MT-2): the claim of a new server (`/v2/claim/challenge`, `/v2/claim`, without a session) and
+    ///   its management (`/v2/server/…`, its owner and its operators alone, 403 to any other account).
+    /// - **To come**, beside them: the teams made and deleted (`POST /v2/teams`, `DELETE /v2/teams/{team}`, MT-4), a
+    ///   team's code (`/v2/teams/{team}/code`, `/v2/codes/{lookup}`, MT-5), the requests to enter
+    ///   (`/v2/teams/{team}/requests…`, MT-6), the accounts (`/v2/accounts…`, MT-8). Each one is a `.route` of this
+    ///   function: `tests/isolation.rs` reads them here, and fails on a route it has no line for.
     pub fn router(&self) -> Router {
         let limits = &self.app.limits;
         let entry_max = body::Max(limits.max_entry + (4 << 10));
@@ -269,6 +303,38 @@ impl Server {
                 )),
             )
             .route("/v2/pair/{slot}/take", post(api::pair_take))
+            // The claim of a new server (MT-2), without a session: by the pairing's rate, by address.
+            .route(
+                "/v2/claim/challenge",
+                post(claim::challenge).route_layer(middleware::from_fn_with_state(
+                    self.app.clone(),
+                    limit_pairing,
+                )),
+            )
+            .route(
+                "/v2/claim",
+                post(claim::claim).route_layer(middleware::from_fn_with_state(
+                    self.app.clone(),
+                    limit_pairing,
+                )),
+            )
+            // The server's own (MT-2): its owner and its operators alone, 403 to any other account.
+            .route(
+                "/v2/server/policy",
+                get(server::get_policy).put(server::put_policy),
+            )
+            .route("/v2/server/roles", get(server::roles))
+            .route("/v2/server/operators", post(server::operators))
+            .route("/v2/server/creators", post(server::creators))
+            .route("/v2/server/teams", get(server::teams))
+            .route("/v2/server/teams/{team}/suspend", post(server::suspend))
+            .route("/v2/server/teams/{team}/resume", post(server::resume))
+            .route("/v2/server/teams/{team}/quota", put(server::team_quota))
+            .route("/v2/server/teams/{team}/erase", post(server::erase))
+            .route(
+                "/v2/server/certificate/rotate",
+                post(server::rotate_certificate),
+            )
             .route("/v2/teams/{team}/devices", get(api::devices))
             .route(
                 "/v2/teams/{team}/devices/enrollments",
@@ -425,6 +491,7 @@ impl Server {
                 app.hub.sweep();
                 app.audit.sweep();
                 app.pairs.sweep();
+                app.claim.sweep();
                 if let Err(e) = app.store.sweep_tokens(util::now()).await {
                     tracing::warn!("tokens: {e}");
                 }

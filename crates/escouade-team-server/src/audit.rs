@@ -501,6 +501,58 @@ impl Audit {
 
     // === The events of the routes (§3.1) ===
 
+    /// The server taken by its owner (MT-2): the owner's new device, the way; never the code nor the key. The server's
+    /// event (`server`), not a team's.
+    pub fn server_claimed(
+        &self,
+        device: &Id,
+        way: escouade_audit::event::ClaimWay,
+        ip: Option<IpAddr>,
+    ) {
+        self.now(
+            None,
+            Fact::ServerClaimed {
+                actor: self.actor(Some(device), ip),
+                target: Nothing {},
+                detail: escouade_audit::event::ServerClaimed { way },
+            },
+        );
+    }
+
+    /// The owner or an operator changed the policy, a role, or a team (MT-2): by ids alone.
+    pub fn server_changed(
+        &self,
+        device: &Id,
+        ip: Option<IpAddr>,
+        change: escouade_audit::event::ServerChange,
+        team: Option<&Id>,
+        account: Option<&Id>,
+    ) {
+        self.now(
+            None,
+            Fact::ServerPolicy {
+                actor: self.actor(Some(device), ip),
+                target: escouade_audit::event::ServerTarget {
+                    team: team.map(|t| id(t)),
+                    account: account.map(|a| id(a)),
+                },
+                detail: escouade_audit::event::ServerPolicy { change },
+            },
+        );
+    }
+
+    /// The server's own certificate rotated by the owner or an operator (MT-2).
+    pub fn certificate_rotated(&self, device: &Id, ip: Option<IpAddr>) {
+        self.now(
+            None,
+            Fact::ServerCertificateRotated {
+                actor: self.actor(Some(device), ip),
+                target: Nothing {},
+                detail: Nothing {},
+            },
+        );
+    }
+
     /// `/v2/enroll`: a device enrolled in a team, by the sort of its token; the recovery token said too (`recovery.used`).
     pub fn enrolled(&self, device: &Device, token: TokenKind, ip: Option<IpAddr>) {
         let actor = self.actor(Some(&device.id), ip);

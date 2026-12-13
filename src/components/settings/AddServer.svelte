@@ -1,7 +1,8 @@
 <script lang="ts">
   // « Ajouter un serveur » (EX-1, ESC-873, docs/TEAM-MULTI.md § 4, design/team-multi `ajouter`, `reconnu`, `erreur`):
   // one field, the address; the kind recognized by the core in the order of § 4.2, never asked. A team link opens
-  // « Rejoindre » on it; a team server goes on to today's ways (join by a link, create with a token) until the teams
+  // « Rejoindre » on it; a new team server is claimed (MT-2, ClaimServer), one taken goes on to today's ways (join by
+  // a link, create with a token) until the teams
   // of MT; a new execution server is claimed without a console (EX-2, ClaimServer), one taken already paired by its
   // owner's code, then opened over https (EX-3). Each failure says what happened and the gesture after (§ 4.4),
   // with « Ce qu'Escouade a essayé ».
@@ -182,7 +183,7 @@
     {#if found.needsProof}
       <p class="note"><Icon name="lock" size={12} /><span>{found.needsProof}</span></p>
     {/if}
-    {#if found.kind === 'team'}
+    {#if found.kind === 'team' && !found.claimable}
       <div class="ways">
         <div class="way">
           <h3>{t('servers.add.joinTitle')}</h3>
