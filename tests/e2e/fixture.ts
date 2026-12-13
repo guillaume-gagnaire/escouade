@@ -31,6 +31,12 @@ const SECOND_EXE = path.join(path.dirname(EXE), `escouade-second${path.extname(E
  * launches it (`POLICY_PORTS`, the same as ci.yml's), not the ones `second()` would choose for it.
  */
 const POLICY_LIKE = !!process.env.ESCOUADE_E2E_POLICY_LIKE && process.env.ESCOUADE_E2E_POLICY_LIKE !== '0';
+/**
+ * `ESCOUADE_E2E_SYSTEM_LANG=en-US`: the language the window takes for the system's (`navigator.language`), as on an
+ * English runner, whatever this machine's (ESC-893). Given to WebView2 by its arguments: an elevated runner, which ignores
+ * them, is English already.
+ */
+const SYSTEM_LANG = process.env.ESCOUADE_E2E_SYSTEM_LANG?.trim() || null;
 const FAKE = path.join(ROOT, 'tests', 'fixtures', 'fake-claude.cmd');
 /** The fake `codex app-server` (tests/fixtures/fake-codex.mjs), for a test that runs agents on Codex. */
 const FAKE_CODEX = path.join(ROOT, 'tests', 'fixtures', 'fake-codex.cmd');
@@ -458,7 +464,9 @@ function webviewEnv(program: string, port: number, folder: string, firstPort: nu
     ESCOUADE_WEBVIEW_DIR: folder,
     WEBVIEW2_USER_DATA_FOLDER: undefined,
     WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS:
-      policyPort === null ? undefined : `--remote-debugging-port=${policyPort} ${RENDER_UNSEEN} ${FIXED_SCALE}`,
+      policyPort === null
+        ? undefined
+        : `--remote-debugging-port=${policyPort} ${RENDER_UNSEEN} ${FIXED_SCALE}${SYSTEM_LANG ? ` --lang=${SYSTEM_LANG}` : ''}`,
   };
 }
 
@@ -1091,12 +1099,15 @@ export const test = base.extend<{
           // A runner's window thread stops for 7 to 10 s at times while the app starts (« window thread: paused 9725 ms » in
           // its log), its page still blank: longer than the 15 s of an expect, which failed a test there before it began
           // (shell.spec.ts, tall-fields.spec.ts on the CI of 2026-11-08, ESC-393).
-          // Or the first launch (ESC-504), which takes the rail's place on a new installation.
+          // Or the first launch (ESC-504), which takes the rail's place on a new installation. Or the screen of a server the
+          // window starts on and does not reach (to add again, out of reach: ESC-893), whose state never comes.
+          // The rail's « Ajouter un projet » is there beside that screen: the first of them.
           await expect(
             page
               .getByRole('button', { name: LABELS[language].addProject })
-              .first()
-              .or(page.getByRole('region', { name: LABELS[language].firstLaunch })),
+              .or(page.getByRole('region', { name: LABELS[language].firstLaunch }))
+              .or(page.getByTestId('server-screen'))
+              .first(),
           ).toBeVisible({ timeout: 45_000 });
         } catch (e) {
           throw new Error(`${(e as Error).message.split('\n')[0]}\n${await state()}`);

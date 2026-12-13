@@ -383,6 +383,10 @@ pub struct View {
     /// while the window is on a server (whose own the window reads otherwise).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub locks: Option<crate::locks::Locks>,
+    /// The languages of this computer's settings (ESC-893): the window's while the space it is on gives no state (a
+    /// server to add again, out of reach), whose own language wins once its state comes.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lang: Option<crate::i18n::LangInfo>,
 }
 
 /// How the door of a server stands (`tunnel` for the window, its name of before EX-6).
@@ -675,6 +679,7 @@ impl Servers {
             tokens_in_file: !self.file_tokens().is_empty(),
             this_device: this_device(),
             locks: None,
+            lang: None,
         }
     }
 
