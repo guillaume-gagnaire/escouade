@@ -51,6 +51,9 @@ pub fn command(cwd: &str, args: &[&str]) -> tokio::process::Command {
         .arg("--no-optional-locks")
         // Accented paths verbatim (UTF-8) instead of "\303\251" escapes in diff headers.
         .args(["-c", "core.quotepath=false"])
+        // The `core.fsmonitor` of a repository an agent writes (a worktree's `.git`, a nested repository) starts nothing
+        // with the app's rights: a `git status` runs no command of the repository.
+        .args(["-c", "core.fsmonitor=false"])
         .args(args)
         .env("GIT_TERMINAL_PROMPT", "0")
         .stdin(Stdio::null())
@@ -283,7 +286,9 @@ pub fn blocking_output(
     if let Some(dir) = dir {
         cmd.current_dir(dir);
     }
-    cmd.args(args)
+    // As `command`: the repository's `core.fsmonitor` is never started.
+    cmd.args(["-c", "core.fsmonitor=false"])
+        .args(args)
         .env("GIT_TERMINAL_PROMPT", "0")
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -608,5 +613,19 @@ mod net_env_tests {
             .collect();
         assert!(envs.contains(&("HTTPS_PROXY".into(), "http://t@127.0.0.1:1//srv/p".into())));
         assert!(envs.contains(&("GIT_SSH_COMMAND".into(), "windows-ssh".into())));
+    }
+
+    /// The `core.fsmonitor` of a repository an agent writes does not run: every git of the core turns it off.
+    #[test]
+    fn every_git_turns_the_repository_fsmonitor_off() {
+        let cmd = command("/srv/p", &["status"]);
+        let args: Vec<String> = cmd
+            .as_std()
+            .get_args()
+            .map(|a| a.to_string_lossy().into_owned())
+            .collect();
+        let at = args.iter().position(|a| a == "core.fsmonitor=false");
+        assert!(at.is_some_and(|i| args[i - 1] == "-c"), "{args:?}");
+        assert_eq!(args.last().map(String::as_str), Some("status"));
     }
 }
