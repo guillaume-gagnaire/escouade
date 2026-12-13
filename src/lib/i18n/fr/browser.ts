@@ -37,7 +37,8 @@ export default {
     lead: 'Appairé à ce serveur par une clé que la page ne peut ni lire ni emporter.',
     button: 'Oublier ce serveur',
     confirm: 'Oublier ce serveur ? Sa clé est effacée de ce navigateur et l’appareil est révoqué sur le serveur.',
-    notRevoked: 'La clé est effacée, mais le serveur n’a pas pu révoquer cet appareil : révoque-le avec escouade-server devices revoke.',
+    notRevoked:
+      'La clé est effacée, mais le serveur n’a pas pu révoquer cet appareil : révoque-le depuis un autre appareil, dans Réglages › Appareils.',
   },
   refused: {
     dialog:

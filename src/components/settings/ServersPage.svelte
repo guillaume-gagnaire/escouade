@@ -13,7 +13,8 @@
   import AddServer from './AddServer.svelte';
   import { app } from '../../lib/state.svelte';
   import { lockLine } from '../../lib/locks.svelte';
-  import { ownLocks, spacesState } from '../../lib/spaces.svelte';
+  import { callIn, ownLocks, spacesState } from '../../lib/spaces.svelte';
+  import { bornOfMine, type Device } from '../../lib/devices';
   import type { LockedBy } from '../../lib/types';
   import Icon from '../Icon.svelte';
   import SpacePlate from '../servers/SpacePlate.svelte';
@@ -129,8 +130,27 @@
     app.toast(t('servers.dialog.pair.copied'), 'ok');
   }
 
+  /**
+   * The names of the devices paired from this computer's device on the space being removed (ESC-892): leaving of
+   * itself, it goes alone on the server, they stay paired; said in its confirmation. Read from the space when it
+   * answers, else nothing said.
+   */
+  let keeps = $state<{ id: string; names: string[] } | null>(null);
+
+  async function ask(s: ServerInfo) {
+    confirm = s;
+    keeps = null;
+    try {
+      const all = await callIn<Device[]>(s.id, 'remote_devices');
+      if (confirm?.id === s.id) keeps = { id: s.id, names: bornOfMine(all, s.device).map((d) => d.name) };
+    } catch {
+      // Not connected, or not allowed: nothing to say.
+    }
+  }
+
   async function remove(s: ServerInfo) {
     confirm = null;
+    keeps = null;
     busy = s.id;
     try {
       const revoked = await forgetServer(s.id);
@@ -200,7 +220,7 @@
                   {s.problem ? t('servers.problem.retry') : t('servers.settings.open')}
                 </button>
               {/if}
-              <button class="btn ghost danger" disabled={busy === s.id} onclick={() => (confirm = s)}>
+              <button class="btn ghost danger" disabled={busy === s.id} onclick={() => void ask(s)}>
                 {t('servers.settings.remove')}
               </button>
             </div>
@@ -209,6 +229,9 @@
               <div class="confirm" role="alertdialog" aria-label={t('servers.settings.removeTitle', { name: c.name })}>
                 <b>{t('servers.settings.removeTitle', { name: c.name })}</b>
                 <p>{t('servers.settings.removeText')}</p>
+                {#if keeps?.id === c.id && keeps.names.length}
+                  <p data-testid="server-keeps">{t('servers.settings.removeKeeps', { names: keeps.names.join(', ') })}</p>
+                {/if}
                 <div class="acts">
                   <button class="btn" onclick={() => (confirm = null)}>{t('common.cancel')}</button>
                   <button class="btn primary danger-bg" onclick={() => void remove(c)}>{t('servers.settings.remove')}</button>
