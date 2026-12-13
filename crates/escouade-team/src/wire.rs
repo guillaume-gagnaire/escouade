@@ -182,6 +182,35 @@ pub struct RoleRequest {
     pub role: Role,
 }
 
+/// `PUT /v2/teams/{t}/code` (MT-5): the team code's lookup (never the code), its sealed card, the expiry (seconds),
+/// the arrival role.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct CodePut {
+    #[serde(with = "serde_bytes")]
+    pub lookup: Vec<u8>,
+    #[serde(with = "serde_bytes")]
+    pub card: Vec<u8>,
+    #[serde(default)]
+    pub expires: Option<i64>,
+    pub role: Role,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct CodeKept {
+    pub replaced: bool,
+}
+
+/// `GET /v2/codes/{lookup}`: the team the code is for, and its card, sealed.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct CodeCard {
+    #[serde(with = "serde_bytes")]
+    pub team: Vec<u8>,
+    #[serde(with = "serde_bytes")]
+    pub card: Vec<u8>,
+    #[serde(default)]
+    pub expires: Option<i64>,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct TokenAlertInfo {
     #[serde(with = "serde_bytes")]

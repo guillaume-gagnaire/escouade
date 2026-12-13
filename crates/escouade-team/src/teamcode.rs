@@ -1,0 +1,738 @@
+//! The team code on a device (MT-5, `docs/TEAM-MULTI.md` §6.3, §7.1, §7.3): drawn by an administrator's device, kept
+//! by the administrators in the team's encrypted stream, its card put on the server under its lookup alone.
+//!
+//! - **The stream of the arrivals** ([`ARRIVAL_STREAM`]), written by an administrator alone (the server refuses anyone
+//!   else, and each device refuses at the reading an entry no administrator of its epoch signed):
+//!   - the **requests key** ([`escouade_team_crypto::RequestsKey`]), as the costs' key (`keyring.rs`): each
+//!     administrator device's own key, the pair of each epoch and its wraps for the administrators' devices alone,
+//!     turned when one of them is no longer an administrator's;
+//!   - the **book** ([`Book`]): the code, its generation, the codes replaced in the last seven days (to check the
+//!     requests made under them, MT-6), sealed to the requests key: a member's device does not read it, nor the server;
+//!   - **« Vérifier chaque arrivée »** (`Verify`), off until an administrator turns it on. It lives here, signed and
+//!     sealed under the team's key, and on the card: the server can neither forge it nor turn it off.
+//! - **The card** ([`escouade_team_crypto::TeamCard`]): made again by an administrator's device whenever what it says
+//!   changes (the code, its role or expiry, the setting, the requests key, the administrators, the server's
+//!   certificate), signed by its leaf, sealed under the code, and put on the server with the code's lookup
+//!   (`PUT /v2/teams/{t}/code`). « Désactiver » takes it away (`DELETE`). The code itself never leaves the device.
+//! - **The newcomer** ([`open_card`]): the lookup and the card key from the code typed, the card asked by the lookup,
+//!   opened under the code and the team's id: one that does not open, or expired, is « Ce code ne correspond à aucune
+//!   équipe de ce serveur ».
+
+use std::collections::BTreeMap;
+
+use escouade_team_crypto::recovery::Sealed;
+use escouade_team_crypto::teamcode::{CardAdmin, Requests};
+use escouade_team_crypto::{Arrival, Identity, OpenedCard, RequestsKey, Role, TeamCard, TeamCode};
+use openmls_traits::OpenMlsProvider;
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+
+pub use crate::keyring::Alarm;
+use crate::client::ServerSession;
+use crate::keyring::{self, provider, seal_entry, Ring, Step, Wrap};
+use crate::team::Team;
+use crate::{wire, Error};
+
+/// The stream of the arrivals: a project id no client draws (16 bytes).
+pub const ARRIVAL_STREAM: escouade_team_crypto::ProjectId =
+    escouade_team_crypto::ProjectId(*b"escouade/arrival");
+
+const STATE: &str = "teamcode";
+
+/// How long a code replaced or taken away stays kept, to check the requests made under it (§7.1): the life of a
+/// request, seven days.
+pub const KEEP_ENDED_SECS: i64 = 7 * 24 * 3600;
+
+/// The expiries offered (M4-C): never, 24 hours, 7 days, 30 days.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Expiry {
+    Never,
+    Day,
+    Week,
+    Month,
+}
+
+impl Expiry {
+    /// When a code set at `now` (seconds) stops.
+    pub fn at(self, now: i64) -> Option<i64> {
+        match self {
+            Expiry::Never => None,
+            Expiry::Day => Some(now + 24 * 3600),
+            Expiry::Week => Some(now + 7 * 24 * 3600),
+            Expiry::Month => Some(now + 30 * 24 * 3600),
+        }
+    }
+}
+
+/// A code as the administrators keep it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct KeptCode {
+    /// Its sixteen characters.
+    pub code: String,
+    pub generation: u32,
+    pub role: Arrival,
+    /// When it stops (seconds), None for never.
+    pub expires: Option<i64>,
+    pub set_at: i64,
+    /// When it was replaced or taken away.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ended_at: Option<i64>,
+}
+
+/// What the administrators keep of the team code, sealed to the requests key.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Book {
+    pub current: Option<KeptCode>,
+    /// The codes replaced or taken away in the last seven days.
+    pub ended: Vec<KeptCode>,
+    /// The last generation drawn: « Nouveau code » takes the next.
+    pub generation: u32,
+}
+
+impl Book {
+    fn prune(&mut self, now: i64) {
+        self.ended
+            .retain(|c| c.ended_at.is_some_and(|at| now - at < KEEP_ENDED_SECS));
+    }
+
+    fn end_current(&mut self, now: i64) {
+        if let Some(mut c) = self.current.take() {
+            c.ended_at = Some(now);
+            self.ended.push(c);
+        }
+    }
+}
+
+/// An entry of [`ARRIVAL_STREAM`], sealed under the team's key and signed by its author's leaf.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", tag = "kind")]
+enum ArrivalEntry {
+    Device {
+        public: Vec<u8>,
+    },
+    Key {
+        epoch: u64,
+        public: Vec<u8>,
+        wraps: Vec<Wrap>,
+    },
+    Wrap {
+        epoch: u64,
+        wraps: Vec<Wrap>,
+    },
+    /// The book, sealed by its author's device to the requests key of `epoch`.
+    Book {
+        epoch: u64,
+        sealed: Sealed,
+    },
+    /// « Vérifier chaque arrivée ».
+    Verify {
+        on: bool,
+    },
+}
+
+impl keyring::Entry for ArrivalEntry {
+    fn step(self) -> Result<Step, Self> {
+        match self {
+            ArrivalEntry::Device { public } => Ok(Step::Device { public }),
+            ArrivalEntry::Key {
+                epoch,
+                public,
+                wraps,
+            } => Ok(Step::Key {
+                epoch,
+                public,
+                wraps,
+            }),
+            ArrivalEntry::Wrap { epoch, wraps } => Ok(Step::Wrap { epoch, wraps }),
+            own => Err(own),
+        }
+    }
+
+    fn of(step: Step) -> Self {
+        match step {
+            Step::Device { public } => ArrivalEntry::Device { public },
+            Step::Key {
+                epoch,
+                public,
+                wraps,
+            } => ArrivalEntry::Key {
+                epoch,
+                public,
+                wraps,
+            },
+            Step::Wrap { epoch, wraps } => ArrivalEntry::Wrap { epoch, wraps },
+        }
+    }
+}
+
+/// The last book written, as read from the stream: who sealed it, to which key.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RawBook {
+    epoch: u64,
+    device: [u8; 16],
+    sealed: Sealed,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
+struct State {
+    #[serde(flatten)]
+    ring: Ring,
+    /// The last book of the stream, and what it says once opened (an administrator's device).
+    raw_book: Option<RawBook>,
+    book: Option<Book>,
+    /// « Vérifier chaque arrivée », as the stream says it: off until an administrator turns it on.
+    verify: bool,
+    /// The digest of the card this device last put on the server, None when it took the code away or put none.
+    published: Option<String>,
+}
+
+/// What the card says beside the code, that the stream does not hold: the core gives it.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Context {
+    /// The team's name.
+    pub name: String,
+    /// The administrators, by name.
+    pub admins: Vec<CardAdmin>,
+    /// The SHA-256 of the public key of the server's own certificate, when it has one (`docs/TEAM-MULTI.md` §4.5).
+    pub server_cert: Option<[u8; 32]>,
+    /// Now, in seconds since 1970.
+    pub now: i64,
+}
+
+/// The code as an administrator's device shows it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CodeView {
+    /// In four groups: `K7Q4-M2XZ-8PRT-W9HB`.
+    pub code: String,
+    /// Without dashes, as the link carries it.
+    pub compact: String,
+    pub generation: u32,
+    pub role: Arrival,
+    pub expires: Option<i64>,
+    pub expired: bool,
+    pub set_at: i64,
+}
+
+/// A code replaced or taken away, still kept to check the requests made under it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EndedView {
+    pub generation: u32,
+    pub ended_at: i64,
+    /// Until when it stays kept.
+    pub until: i64,
+}
+
+/// What this device knows of the team code.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct View {
+    /// This device holds the requests key (an administrator's).
+    pub holds: bool,
+    /// The code, for an administrator's device that holds the key; None without a code, or for a member.
+    pub code: Option<CodeView>,
+    pub ended: Vec<EndedView>,
+    /// « Vérifier chaque arrivée », read in the team's stream (never in an answer of the server).
+    pub verify_arrivals: bool,
+    /// The card on the server says what the stream says (this device put it).
+    pub published: bool,
+    /// A book this device cannot open although it holds the key: it waits for an administrator who can.
+    pub unreadable: bool,
+    pub alarm: Option<Alarm>,
+    pub refused: usize,
+}
+
+/// A gesture of an administrator (M4-C).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Gesture {
+    /// Draws a code (the first, or « Nouveau code », which retires the one before).
+    New { role: Arrival, expires: Option<i64> },
+    /// Changes the role or the expiry of the code in place: the same code, the same generation.
+    Settings { role: Arrival, expires: Option<i64> },
+    /// « Désactiver »: the code taken away; it stays kept seven days for the requests made under it.
+    Disable,
+    /// « Vérifier chaque arrivée », on or off.
+    Verify(bool),
+}
+
+fn load(team: &Team) -> Result<State, Error> {
+    Ok(team.load_extra(STATE)?.unwrap_or_default())
+}
+
+/// The administrators' devices of the team now: (device hex, member hex).
+fn admin_devices(team: &Team) -> Result<BTreeMap<String, String>, Error> {
+    Ok(team
+        .members()?
+        .into_iter()
+        .filter(|(_, role, _)| *role == Role::Admin)
+        .flat_map(|(m, _, devices)| {
+            devices
+                .into_iter()
+                .map(move |d| (hex::encode(d.0), hex::encode(m.0)))
+        })
+        .collect())
+}
+
+/// Who writes the stream of the arrivals: an administrator of the entry's epoch (of now, for an epoch this device did
+/// not live).
+fn by_an_administrator(team: &Team, epoch: u64, who: &Identity) -> bool {
+    keyring::admin_at(team, epoch, who)
+}
+
+async fn read_stream(team: &Team, state: &mut State) -> Result<(), Error> {
+    let mut own = Vec::new();
+    keyring::read_keys::<Requests, ArrivalEntry>(
+        team,
+        ARRIVAL_STREAM,
+        &mut state.ring,
+        &by_an_administrator,
+        &mut |entry, _, device| match entry {
+            ArrivalEntry::Book { .. } | ArrivalEntry::Verify { .. } => {
+                own.push((entry, device));
+                true
+            }
+            _ => false,
+        },
+    )
+    .await?;
+    for (entry, device) in own {
+        match entry {
+            ArrivalEntry::Verify { on } => state.verify = on,
+            ArrivalEntry::Book { epoch, sealed } => {
+                state.raw_book = Some(RawBook {
+                    epoch,
+                    device,
+                    sealed,
+                });
+                state.book = None;
+            }
+            _ => {}
+        }
+    }
+    open_book(team, state);
+    Ok(())
+}
+
+/// The last book, opened when this device holds the key it is sealed to.
+fn open_book(team: &Team, state: &mut State) {
+    if state.book.is_some() {
+        return;
+    }
+    let Some(raw) = &state.raw_book else {
+        return;
+    };
+    let Some(seed) = state.ring.seeds.get(&raw.epoch) else {
+        return;
+    };
+    let p = provider();
+    let opened = RequestsKey::from_seed(p.crypto(), *seed)
+        .and_then(|k| k.open_book(p.crypto(), &team.id(), raw.epoch, &raw.device, &raw.sealed))
+        .ok()
+        .and_then(|plain| wire::decode::<Book>(&plain).ok());
+    state.book = opened;
+}
+
+/// Writes `book`, sealed to the current requests key, in the stream.
+async fn write_book(team: &Team, state: &State, book: &Book) -> Result<(), Error> {
+    let Some((epoch, key)) = state.ring.current() else {
+        return Err(Error::Refused(
+            "the requests key is not drawn yet: try again in a moment".into(),
+        ));
+    };
+    let p = provider();
+    let sealed = RequestsKey::seal_book(
+        p.crypto(),
+        &key.public,
+        &team.id(),
+        epoch,
+        &team.identity().device.0,
+        &wire::encode(book),
+    )?;
+    let entry = ArrivalEntry::Book { epoch, sealed };
+    team.client()
+        .append_project(&ARRIVAL_STREAM.0, &seal_entry(team, ARRIVAL_STREAM, &entry)?)
+        .await?;
+    Ok(())
+}
+
+fn to_wire(role: Arrival) -> wire::Role {
+    match role {
+        Arrival::Member => wire::Role::Member,
+        Arrival::Admin => wire::Role::Admin,
+    }
+}
+
+/// The card the stream calls for now, when there is a code and a requests key.
+fn card_of(team: &Team, state: &State, ctx: &Context) -> Result<Option<(TeamCard, String)>, Error> {
+    let (Some(book), Some((epoch, key))) = (&state.book, state.ring.current()) else {
+        return Ok(None);
+    };
+    let Some(current) = &book.current else {
+        return Ok(None);
+    };
+    let mut card = TeamCard {
+        team: team.id(),
+        name: ctx.name.clone(),
+        group_id: team.device().group_id()?,
+        fingerprint: team.device().fingerprint()?.0,
+        admins: ctx.admins.clone(),
+        requests_key: key.public.clone(),
+        requests_epoch: epoch,
+        generation: current.generation,
+        role: current.role,
+        expires: current.expires.map(|e| e.max(0) as u64),
+        verify_arrivals: state.verify,
+        server_cert: ctx.server_cert,
+        made_at: 0,
+    };
+    // What the card says, without the hour it is made: the same content is not put twice.
+    let mut digest = Sha256::new();
+    digest.update(current.code.as_bytes());
+    digest.update(serde_json::to_vec(&card).map_err(|e| Error::Encoding(e.to_string()))?);
+    let digest = hex::encode(digest.finalize());
+    card.made_at = ctx.now.max(0) as u64;
+    Ok(Some((card, digest)))
+}
+
+/// Puts the card the stream calls for on the server, or takes the code away when the stream has none; nothing when
+/// the server has it already as this device put it.
+async fn reconcile(team: &Team, state: &mut State, ctx: &Context) -> Result<(), Error> {
+    let wanted = card_of(team, state, ctx)?;
+    match wanted {
+        Some((card, digest)) => {
+            if state.published.as_deref() == Some(digest.as_str()) {
+                return Ok(());
+            }
+            let current = state
+                .book
+                .as_ref()
+                .and_then(|b| b.current.clone())
+                .expect("a card has its code");
+            // A code expired stays kept, its card no longer put (the server refuses an expiry past).
+            if current.expires.is_some_and(|at| at <= ctx.now) {
+                return Ok(());
+            }
+            let code = TeamCode::parse(&current.code)?;
+            let keys = code.keys();
+            let sealed = team.device().seal_card(&card, &keys)?;
+            team.client()
+                .put_code(&wire::CodePut {
+                    lookup: keys.lookup.to_vec(),
+                    card: sealed,
+                    expires: current.expires,
+                    role: to_wire(current.role),
+                })
+                .await?;
+            state.published = Some(digest);
+        }
+        None => {
+            // The stream holds no code (taken away), and this device put one: it goes.
+            let book_read = state.book.is_some() || state.raw_book.is_none();
+            if state.published.is_some() && book_read {
+                team.client().remove_code().await?;
+                state.published = None;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// What an administrator's device does at each reading: its key of the requests written, the pair drawn or turned
+/// and wrapped (`keyring::serve`), the book sealed again to a new pair, the card put again when it changed.
+async fn serve(team: &Team, state: &mut State, ctx: &Context) -> Result<(), Error> {
+    if !team.is_admin()? || state.ring.alarm.is_some() {
+        return Ok(());
+    }
+    let admins = admin_devices(team)?;
+    if keyring::serve::<Requests, ArrivalEntry>(team, ARRIVAL_STREAM, &mut state.ring, &admins)
+        .await?
+    {
+        read_stream(team, state).await?;
+    }
+    // The book sealed to an older pair than the current: sealed again, so that an administrator who has only the new
+    // one reads it, and a former one never reads what comes after.
+    if let (Some(raw), Some((epoch, _))) = (&state.raw_book, state.ring.current()) {
+        if raw.epoch < epoch && state.ring.holds() {
+            if let Some(mut book) = state.book.clone() {
+                book.prune(ctx.now);
+                write_book(team, state, &book).await?;
+                read_stream(team, state).await?;
+            }
+        }
+    }
+    reconcile(team, state, ctx).await
+}
+
+fn view_of(state: &State, now: i64) -> View {
+    let book = state.book.as_ref();
+    View {
+        holds: state.ring.holds(),
+        code: book.and_then(|b| b.current.as_ref()).and_then(|c| {
+            let code = TeamCode::parse(&c.code).ok()?;
+            Some(CodeView {
+                code: code.grouped(),
+                compact: code.compact(),
+                generation: c.generation,
+                role: c.role,
+                expires: c.expires,
+                expired: c.expires.is_some_and(|at| at <= now),
+                set_at: c.set_at,
+            })
+        }),
+        ended: book
+            .map(|b| {
+                b.ended
+                    .iter()
+                    .filter_map(|c| {
+                        let at = c.ended_at?;
+                        (now - at < KEEP_ENDED_SECS).then_some(EndedView {
+                            generation: c.generation,
+                            ended_at: at,
+                            until: at + KEEP_ENDED_SECS,
+                        })
+                    })
+                    .collect()
+            })
+            .unwrap_or_default(),
+        verify_arrivals: state.verify,
+        published: state.published.is_some(),
+        unreadable: state.raw_book.is_some() && state.book.is_none() && state.ring.holds(),
+        alarm: state.ring.alarm,
+        refused: state.ring.refused,
+    }
+}
+
+/// Reads the stream of the arrivals, and does what an administrator's device does. What was read is kept even when
+/// the server stops answering midway.
+pub async fn read(team: &mut Team, ctx: &Context) -> Result<View, Error> {
+    let mut state = load(team)?;
+    let mut result = read_stream(team, &mut state).await;
+    if result.is_ok() {
+        result = serve(team, &mut state, ctx).await;
+    }
+    team.save_extra(STATE, &state)?;
+    result.map(|()| view_of(&state, ctx.now))
+}
+
+/// What this device knows, as last read.
+pub fn view(team: &Team, now: i64) -> Result<View, Error> {
+    Ok(view_of(&load(team)?, now))
+}
+
+/// « Vérifier chaque arrivée », as this device last read it in the team's stream.
+pub fn verifies_arrivals(team: &Team) -> Result<bool, Error> {
+    Ok(load(team)?.verify)
+}
+
+/// An administrator's gesture on the code (M4-C), or on « Vérifier chaque arrivée »: written in the stream, then the
+/// card put again (or the code taken away).
+pub async fn change(team: &mut Team, ctx: &Context, gesture: Gesture) -> Result<View, Error> {
+    if !team.is_admin()? {
+        return Err(Error::Refused(
+            "only an administrator changes the team code".into(),
+        ));
+    }
+    let mut state = load(team)?;
+    read_stream(team, &mut state).await?;
+    serve(team, &mut state, ctx).await?;
+    if state.ring.alarm.is_some() {
+        return Err(Error::Refused(
+            "the server shows the arrivals of the team changed: a human must look first".into(),
+        ));
+    }
+    if !state.ring.holds() {
+        return Err(Error::Refused(
+            "the requests key is not here yet: try again in a moment".into(),
+        ));
+    }
+    if state.raw_book.is_some() && state.book.is_none() {
+        return Err(Error::Refused(
+            "this device cannot read the team code yet: an administrator who can must open the team".into(),
+        ));
+    }
+    let now = ctx.now;
+    match gesture {
+        Gesture::Verify(on) => {
+            let entry = ArrivalEntry::Verify { on };
+            team.client()
+                .append_project(&ARRIVAL_STREAM.0, &seal_entry(team, ARRIVAL_STREAM, &entry)?)
+                .await?;
+        }
+        Gesture::New { expires, .. } | Gesture::Settings { expires, .. }
+            if expires.is_some_and(|at| at <= now) =>
+        {
+            return Err(Error::Refused("this expiry is already past".into()));
+        }
+        Gesture::New { role, expires } => {
+            let mut book = state.book.clone().unwrap_or_default();
+            book.prune(now);
+            book.end_current(now);
+            book.generation = book.generation.saturating_add(1);
+            let p = provider();
+            let code = TeamCode::generate(p.rand())?;
+            book.current = Some(KeptCode {
+                code: code.compact(),
+                generation: book.generation,
+                role,
+                expires,
+                set_at: now,
+                ended_at: None,
+            });
+            write_book(team, &state, &book).await?;
+        }
+        Gesture::Settings { role, expires } => {
+            let mut book = state.book.clone().unwrap_or_default();
+            let Some(current) = book.current.as_mut() else {
+                return Err(Error::Refused("the team has no code".into()));
+            };
+            current.role = role;
+            current.expires = expires;
+            book.prune(now);
+            write_book(team, &state, &book).await?;
+        }
+        Gesture::Disable => {
+            let mut book = state.book.clone().unwrap_or_default();
+            if book.current.is_none() {
+                return Err(Error::Refused("the team has no code".into()));
+            }
+            book.prune(now);
+            book.end_current(now);
+            write_book(team, &state, &book).await?;
+        }
+    }
+    let result = async {
+        read_stream(team, &mut state).await?;
+        reconcile(team, &mut state, ctx).await
+    }
+    .await;
+    team.save_extra(STATE, &state)?;
+    result.map(|()| view_of(&state, now))
+}
+
+/// The codes an administrator's device checks a request against (MT-6): the current one and those replaced or taken
+/// away in the last seven days, with their generation.
+pub fn codes_for_requests(team: &Team, now: i64) -> Result<Vec<(u32, TeamCode)>, Error> {
+    let state = load(team)?;
+    let Some(book) = state.book else {
+        return Ok(Vec::new());
+    };
+    let mut out = Vec::new();
+    for c in book.current.iter().chain(
+        book.ended
+            .iter()
+            .filter(|c| c.ended_at.is_some_and(|at| now - at < KEEP_ENDED_SECS)),
+    ) {
+        out.push((c.generation, TeamCode::parse(&c.code)?));
+    }
+    Ok(out)
+}
+
+/// The newcomer's side (§6.4): the card of the code typed, asked by its lookup alone and opened under the code and the
+/// team's id the server gave. None for a code that finds nothing on this server (wrong, replaced, taken away, expired:
+/// « Ce code ne correspond à aucune équipe de ce serveur »); an error for a card that does not open or holds as it
+/// should not (the server showing another team under this lookup).
+pub async fn open_card(
+    session: &ServerSession,
+    code: &TeamCode,
+    now: i64,
+) -> Result<Option<OpenedCard>, Error> {
+    let keys = code.keys();
+    let Some(found) = session.code_card(&keys.lookup).await? else {
+        return Ok(None);
+    };
+    let team: [u8; 16] = found
+        .team
+        .as_slice()
+        .try_into()
+        .map_err(|_| Error::Server("a team's id is 16 bytes".into()))?;
+    let opened = TeamCard::open(&found.card, &keys, &team)?;
+    if opened.card.expired(now.max(0) as u64) {
+        return Ok(None);
+    }
+    Ok(Some(opened))
+}
+
+/// The link of a code (§6.3): `escouade://team/code/<server>/<code>`, the code without dashes.
+pub fn link(server: &str, code: &TeamCode) -> String {
+    format!("escouade://team/code/{server}/{}", code.compact())
+}
+
+/// A link of a code read back: its server and its code. None when it is not one.
+pub fn parse_link(url: &str) -> Option<(String, TeamCode)> {
+    let rest = url.trim();
+    let scheme = rest.get(..20)?;
+    if !scheme.eq_ignore_ascii_case("escouade://team/code") {
+        return None;
+    }
+    let rest = rest[20..].strip_prefix('/')?;
+    let rest = rest.strip_suffix('/').unwrap_or(rest);
+    let (server, code) = rest.split_once('/')?;
+    let server_ok = !server.is_empty()
+        && server.len() <= 253
+        && server
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b':' | b'[' | b']'));
+    if !server_ok || code.contains('/') {
+        return None;
+    }
+    Some((server.to_ascii_lowercase(), TeamCode::parse(code).ok()?))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_link_of_a_code_goes_and_comes_back() {
+        let code = TeamCode::parse("K7Q4-M2XZ-8PRT-W9HB").unwrap();
+        let url = link("team.acme.fr", &code);
+        assert_eq!(url, "escouade://team/code/team.acme.fr/K7Q4M2XZ8PRTW9HB");
+        let (server, back) = parse_link(&url).unwrap();
+        assert_eq!(server, "team.acme.fr");
+        assert_eq!(back, code);
+        // Typed by hand: case, dashes, a slash at the end.
+        let (_, back) = parse_link("ESCOUADE://team/code/Team.Acme.fr/k7q4-m2xz-8prt-w9hb/").unwrap();
+        assert_eq!(back, code);
+        assert!(parse_link("escouade://team/code/team.acme.fr/K7Q4").is_none());
+        assert!(parse_link("escouade://team/join/team.acme.fr/K7Q4M2XZ8PRTW9HB").is_none());
+        assert!(parse_link("escouade://team/code/a b/K7Q4M2XZ8PRTW9HB").is_none());
+        assert!(parse_link("escouade://team/code//K7Q4M2XZ8PRTW9HB").is_none());
+        assert!(parse_link("escouade://team/code/team.acme.fr/K7Q4M2XZ8PRTW9HB/x").is_none());
+    }
+
+    #[test]
+    fn the_expiries_offered() {
+        assert_eq!(Expiry::Never.at(100), None);
+        assert_eq!(Expiry::Day.at(100), Some(100 + 86_400));
+        assert_eq!(Expiry::Week.at(0), Some(604_800));
+        assert_eq!(Expiry::Month.at(0), Some(2_592_000));
+    }
+
+    #[test]
+    fn a_code_ended_is_kept_seven_days() {
+        let mut book = Book {
+            current: Some(KeptCode {
+                code: "K7Q4M2XZ8PRTW9HB".into(),
+                generation: 1,
+                role: Arrival::Member,
+                expires: None,
+                set_at: 0,
+                ended_at: None,
+            }),
+            ended: Vec::new(),
+            generation: 1,
+        };
+        book.end_current(1_000);
+        assert!(book.current.is_none());
+        book.prune(1_000 + KEEP_ENDED_SECS - 1);
+        assert_eq!(book.ended.len(), 1);
+        book.prune(1_000 + KEEP_ENDED_SECS);
+        assert!(book.ended.is_empty());
+    }
+}
