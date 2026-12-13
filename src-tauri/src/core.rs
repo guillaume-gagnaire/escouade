@@ -958,6 +958,9 @@ pub struct AgentOptions {
     /// a harness that runs in Bypass alone is refused: Bypass is chosen at the computer), and in its conversation, never
     /// a terminal, so that its permissions reach the phone as the others'.
     pub from_phone: bool,
+    /// On the code of another (a fork's PR): neither the files of `worktree_copy` (.env…) copied into its worktree, nor
+    /// its setup commands (`worktree_setup`: npm install, cargo build…), which would run that code.
+    pub untrusted: bool,
 }
 
 /// The mode a new agent is asked to be in (TS-11, ESC-497): `asked`, refused when the policies do not allow it; else its
@@ -8329,7 +8332,9 @@ impl Core {
         let mut warning = None;
         match made {
             Some(Ok((path, branch, base))) => {
-                if let Err(e) =
+                if o.untrusted {
+                    // The project's secrets do not go into the worktree of another's code.
+                } else if let Err(e) =
                     testlaunch::copy_worktree_files(&project.path, &path, &project.worktree_copy)
                         .await
                 {
@@ -8434,9 +8439,11 @@ impl Core {
             }
         }
         // Its new worktree is set up (dependencies…) before it takes a message.
-        let setting_up = fresh
-            .as_ref()
-            .is_some_and(|wt| self.start_setup(&h, &project, wt));
+        // Not for the code of another (`untrusted`): its setup would run that code with the user's rights.
+        let setting_up = !o.untrusted
+            && fresh
+                .as_ref()
+                .is_some_and(|wt| self.start_setup(&h, &project, wt));
         if o.select {
             self.with_my_ui(|ui| {
                 ui.selected_agent.insert(project_id.to_string(), id.clone());

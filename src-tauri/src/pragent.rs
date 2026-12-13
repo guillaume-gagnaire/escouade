@@ -141,6 +141,8 @@ impl Core {
                 select: true,
                 branch: Some(plan.branch),
                 base,
+                // A fork's PR is a stranger's code: none of it runs without being asked.
+                untrusted: pr.fork,
                 ..Default::default()
             },
         )
