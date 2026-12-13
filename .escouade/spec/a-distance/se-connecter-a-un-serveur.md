@@ -96,7 +96,7 @@ Un serveur pris ou appairé par son adresse https (EX-3) ne donne **aucun jeton*
 
 ## Les états
 
-Chaque état dit **ce qui s'est passé**, **ce qui n'a pas changé** (« Rien n'a été changé sur ce poste ni sur le serveur », « Les agents du serveur continuent ») et **le geste suivant**, en français et en anglais.
+Chaque état dit **ce qui s'est passé**, **ce qui n'a pas changé** (« Rien n'a été changé sur ce poste ni sur le serveur », « Les agents du serveur continuent ») et **le geste suivant**, en français et en anglais. L'écran d'un espace qui ne donne pas son état (à rajouter, injoignable, en cours de connexion) est dans la langue de l'interface choisie **sur ce poste** dès l'ouverture, même sur un système d'une autre langue (ESC-893) ; dès que l'état du serveur arrive, sa langue reprend la main.
 
 | État | Ce qu'il dit, et le geste |
 | --- | --- |

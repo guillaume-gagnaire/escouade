@@ -6,6 +6,7 @@ To write an entry: one or two short sentences, for a human reader. What they can
 
 ## [Unreleased]
 
+- Servers: the screen of a server to add again or out of reach is in the language chosen on this computer, even on a system in another language.
 - Servers: SSH is no longer supported to reach a server. A server known by SSH says so and is added again by its https address in one click; the SSH keys for Git do not change.
 - Team server: one server now holds several teams, each closed to the others. This breaks compatibility for whoever hosts a team server: it refuses earlier versions of Escouade and does not take its old database back, so export your teams first and start from an empty volume; the `init` command is gone.
 - Team: a device joins several teams of the same server with one account and one connection, each team keeping its own keys, tile and projects. An earlier team server is refused with a note that its administrator must reinstall it, and an earlier team left on the computer only offers to remove it.

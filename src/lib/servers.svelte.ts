@@ -6,9 +6,9 @@
  */
 
 import { connection, type ServerInfo, type ServerProblem } from './connection.svelte';
-import { locale, t } from './i18n';
+import { locale, setLang, t } from './i18n';
 import { app } from './state.svelte';
-import type { Locks } from './types';
+import type { LangInfo, Locks } from './types';
 import { local, remoteTransport } from './transport';
 
 export interface ServersView {
@@ -18,6 +18,8 @@ export interface ServersView {
   thisDevice: string;
   /** This computer's policies (ESC-539), whichever core the window speaks to. */
   locks?: Locks;
+  /** The languages of this computer's settings (ESC-893): the window's while the space it is on gives no state. */
+  lang?: LangInfo;
 }
 
 /** The answer of a step of the dialog (`servers::Outcome`). */
@@ -29,6 +31,9 @@ export const servers = $state<{ view: ServersView | null }>({ view: null });
 export async function loadServers(): Promise<ServersView | null> {
   try {
     servers.view = await local<ServersView>('servers_view');
+    // A space that does not answer (a server to add again, out of reach, being joined) gives no state, nor its
+    // language (ESC-893): the window speaks the one chosen on this computer until a state comes, whose language wins.
+    if (servers.view.lang && !app.ready) setLang(servers.view.lang.ui);
   } catch {
     servers.view = null;
   }
