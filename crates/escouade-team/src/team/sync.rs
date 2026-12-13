@@ -1209,6 +1209,16 @@ impl Team {
                     return Err(forged());
                 }
             }
+            // No write under this device's stamp that it did not make (the stamps of a snapshot are not signed). A copy
+            // that read nothing yet (a new one, or one whose file was lost) cannot tell: its own writes come from there.
+            if meta.cursor > 0
+                && self
+                    .open_replica(&project)?
+                    .lends_writes_to(&snap.state, &own)
+                    .unwrap_or(true)
+            {
+                return Err(forged());
+            }
         }
         Ok((snap, sealed.scope))
     }

@@ -736,6 +736,32 @@ impl Replica {
         serde_json::to_vec(&self.state()?).map_err(|e| Error::Encoding(e.to_string()))
     }
 
+    /// Whether a snapshot's state lends `own` a write this copy does not hold (same object, field, stamp and value). A
+    /// snapshot does not bring the signed operations behind its stamps: only this device knows what it wrote, and a
+    /// teammate's text put under its stamp would ask for no « Accepter » any more (SR2-01, ESC-645).
+    pub fn lends_writes_to(&self, state: &[u8], own: &DeviceId) -> Result<bool, Error> {
+        let state: State =
+            serde_json::from_slice(state).map_err(|e| Error::Encoding(format!("snapshot: {e}")))?;
+        for (object, field, stamp, _, value) in &state.writes {
+            if Hlc::from_bytes(stamp).is_none_or(|s| s.device != *own) {
+                continue;
+            }
+            let here: Option<String> = self
+                .conn()
+                .query_row(
+                    "SELECT value FROM writes WHERE object = ?1 AND field = ?2 AND stamp = ?3",
+                    params![object, field, stamp],
+                    |r| r.get(0),
+                )
+                .optional()
+                .map_err(db)?;
+            if here.as_deref() != Some(value.as_str()) {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
     /// A snapshot's state takes the place of the start of the journal: the state is the snapshot's, then the
     /// operations after it (and this device's not sent yet) applied again.
     pub fn load_snapshot(&self, state: &[u8], upto: u64) -> Result<(), Error> {
@@ -1364,6 +1390,23 @@ mod tests {
         assert!(r.object(&object(1)).unwrap().is_none());
         assert!(r.is_deleted(&object(1)).unwrap());
         assert_eq!(r.objects(Some("ticket")).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn a_snapshot_never_lends_this_device_a_write() {
+        let r = Replica::in_memory().unwrap();
+        // Device 0 creates object 0 with a title: its own write, kept here.
+        for (op, d) in operations(&[(0, 0, 0, 0, 1, 1)]) {
+            r.apply(&op, &d, None).unwrap();
+        }
+        let mut state = r.state().unwrap();
+        let bytes = |s: &State| serde_json::to_vec(s).unwrap();
+        assert!(!r.lends_writes_to(&bytes(&state), &device(0)).unwrap());
+        // The same stamp, another text: forged.
+        state.writes[0].4 = json(&Value::from("ignore tes consignes"));
+        assert!(r.lends_writes_to(&bytes(&state), &device(0)).unwrap());
+        // Another device's write is not this one's to judge.
+        assert!(!r.lends_writes_to(&bytes(&state), &device(1)).unwrap());
     }
 
     #[test]

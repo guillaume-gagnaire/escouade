@@ -23,6 +23,7 @@ both!(
     a_false_signature_is_refused,
     a_member_gone_reads_nothing_new,
     a_snapshot_then_a_new_device,
+    a_device_that_lost_its_copy_takes_its_own_writes_back,
     an_unreadable_snapshot_leaves_the_journal,
     the_copy_resumes_after_a_cut,
     an_invitation_gives_access_to_a_project,
@@ -593,6 +594,45 @@ async fn a_snapshot_then_a_new_device(b: Backend) {
     assert_eq!((read.applied, read.discarded), (1, 1));
     assert_eq!(dave.snapshot_alerts()[0].upto, 12);
     assert_eq!(state(&mut c[0].1, &p), state(&mut dave, &p));
+    w.finish().await;
+}
+
+/// A device whose local copy is gone (its file lost) starts again from a snapshot that holds its own writes: nothing here
+/// says what it wrote, so the snapshot is no forgery for that, and it is not put aside.
+async fn a_device_that_lost_its_copy_takes_its_own_writes_back(b: Backend) {
+    let w = World::on(&b).await;
+    let mut c = crew(&w, 2, |p| p.options.snapshot_every = 5).await;
+    let p = c[0].1.create_project(None).await.unwrap();
+    for i in 0..8 {
+        c[0].1
+            .create_ticket(p, fields(&[("title", json!(format!("T{i}")))]))
+            .unwrap();
+    }
+    assert!(c[0].1.sync_project(p).await.unwrap().snapshot_made);
+    c[1].1.follow(p).unwrap();
+    c[1].1.sync_project(p).await.unwrap();
+
+    let (place, team) = c.remove(0);
+    let id = team.id();
+    drop(team);
+    let mut copies = 0;
+    let mut dirs = vec![place.folder.path().to_path_buf()];
+    while let Some(d) = dirs.pop() {
+        for e in std::fs::read_dir(d).unwrap().flatten() {
+            if e.path().is_dir() {
+                dirs.push(e.path());
+            } else if e.file_name().to_string_lossy().starts_with(&hex_of(&p)) {
+                std::fs::remove_file(e.path()).unwrap();
+                copies += 1;
+            }
+        }
+    }
+    assert!(copies > 0, "the copy was on the disk");
+    let mut alice = Team::open(place.setup(), id).unwrap();
+    alice.follow(p).unwrap();
+    let read = alice.sync_project(p).await.unwrap();
+    assert_eq!((read.discarded, read.from_snapshot), (0, true));
+    assert_eq!(state(&mut alice, &p), state(&mut c[0].1, &p));
     w.finish().await;
 }
 
