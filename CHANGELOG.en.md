@@ -6,12 +6,15 @@ To write an entry: one or two short sentences, for a human reader. What they can
 
 ## [Unreleased]
 
+- Team: an administrator creates a sixteen-character team code in Members, to copy as an invitation or a link, renew, disable or let expire; the server only sees a fingerprint of it, and the code alone lets nobody in. “Verify each arrival”, off by default, is set in Settings.
+
+## [2.3.0-beta.23] — 2026-12-13
+
 - Servers: the screen of a server to add again or out of reach is in the language chosen on this computer, even on a system in another language.
 - Team server: a new server is taken from Escouade, in “Add a server”, without a console: by the key set in its configuration (`ESCOUADE_OWNER`) or by the code in its log, the claim bound to its certificate. Its owner names operators, who decide who creates teams and the quotas, and can suspend or erase a team without ever reading its content.
 - Servers: SSH is no longer supported to reach a server. A server known by SSH says so and is added again by its https address in one click; the SSH keys for Git do not change.
 - Team server: one server now holds several teams, each closed to the others. This breaks compatibility for whoever hosts a team server: it refuses earlier versions of Escouade and does not take its old database back, so export your teams first and start from an empty volume; the `init` command is gone.
 - Team: a device joins several teams of the same server with one account and one connection, each team keeping its own keys, tile and projects. An earlier team server is refused with a note that its administrator must reinstall it, and an earlier team left on the computer only offers to remove it.
-- Team: an administrator creates a sixteen-character team code in Members, to copy as an invitation or a link, renew, disable or let expire; the server only sees a fingerprint of it, and the code alone lets nobody in. “Verify each arrival”, off by default, is set in Settings.
 - Team settings: a version typed before the screen finished loading is no longer erased.
 - Servers: removing a space, or “Forget this server”, now revokes this computer alone; the devices paired from it stay paired, and the confirmation names them. Moving from an old connection to a server to a new one no longer locks you out.
 
