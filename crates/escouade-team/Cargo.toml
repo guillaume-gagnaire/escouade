@@ -19,6 +19,8 @@ fuzzing = ["escouade-team-crypto/test-door"]
 # The cryptography: the MLS group, its roster and rules, the project keys by epoch, the history, the beacons.
 escouade-team-crypto = { path = "../escouade-team-crypto" }
 escouade-audit = { path = "../escouade-audit" }
+# The way to a server (its own certificate pinned on a proof alone) and the claim of a new server (MT-2).
+escouade-cert = { path = "../escouade-cert", features = ["client"] }
 openmls = "0.9.2"
 openmls_rust_crypto = "0.6"
 openmls_basic_credential = "0.6"
@@ -65,6 +67,8 @@ proptest = { version = "1", default-features = false, features = ["std"] }
 escouade-team-crypto = { path = "../escouade-team-crypto", features = ["test-door"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "sync", "time", "io-util", "test-util"] }
 tempfile = "3"
+# An authority of the « system » for the tests of the claim over a server's own certificate (MT-2).
+rcgen = "0.14"
 # The shape of the team server's protocol, read from the sources (ESC-856, tests/protocol.rs), as the app's remote API's.
 syn = { version = "2", features = ["full", "visit"] }
 quote = "1"

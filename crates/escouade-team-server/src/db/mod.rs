@@ -89,6 +89,120 @@ pub enum Enrollee {
     Signed(Id),
 }
 
+/// A role of an account on the server itself (MT-2, `docs/TEAM-MULTI.md` §3.2), apart from any team: its owner (the
+/// account that took it), its operators (the owner's rights, but naming others), the accounts the policy lets make
+/// teams (M1-C). None of them enters a team by it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ServerRole {
+    Owner,
+    Operator,
+    Creator,
+}
+
+impl ServerRole {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            ServerRole::Owner => "owner",
+            ServerRole::Operator => "operator",
+            ServerRole::Creator => "creator",
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<ServerRole> {
+        match s {
+            "owner" => Some(ServerRole::Owner),
+            "operator" => Some(ServerRole::Operator),
+            "creator" => Some(ServerRole::Creator),
+            _ => None,
+        }
+    }
+
+    /// The owner and the operators manage the server.
+    pub fn manages(self) -> bool {
+        matches!(self, ServerRole::Owner | ServerRole::Operator)
+    }
+}
+
+/// An account's role on the server, since when.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ServerRoleOf {
+    pub account: Id,
+    pub role: ServerRole,
+    pub since: i64,
+}
+
+/// Who makes teams (M1-C): the owner, the operators and the accounts they allow one by one (closed, the default), or
+/// every account under the ceilings.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Creators {
+    #[default]
+    Allowed,
+    Anyone,
+}
+
+/// Who signs up (M2-A, decided on 2026-12-11): an account is born only of a gesture that needs it (the claim, an
+/// invitation or a recovery token, and with MT-4 to MT-6 a team made by an allowed account or a request with a valid
+/// team code), never empty: no route makes an account without one of these proofs. The other options of M2 were set
+/// aside; the field keeps the place of a choice to come.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Signup {
+    #[default]
+    Gesture,
+}
+
+/// The server's policy and quotas (M1-C, M2-A, M8-C), kept in the base; the configuration gives the values until the
+/// owner sets them. A ceiling of 0 is none.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Policy {
+    pub creators: Creators,
+    pub signup: Signup,
+    /// The quota of a team that has none of its own (its files and streams).
+    pub team_bytes: u64,
+    /// The bytes of every team together (the server's ceiling): 0, none.
+    pub server_bytes: u64,
+    /// The teams of the server: 0, none.
+    pub max_teams: u32,
+    /// The teams an account makes.
+    pub teams_per_account: u32,
+}
+
+/// The teams an account makes by default (§9).
+pub const TEAMS_PER_ACCOUNT: u32 = 3;
+
+impl Policy {
+    /// The policy of a server whose owner set none: closed (M1-A), by gesture (M2-A), the configuration's quota.
+    pub fn default_with(team_bytes: u64) -> Policy {
+        Policy {
+            creators: Creators::Allowed,
+            signup: Signup::Gesture,
+            team_bytes,
+            server_bytes: 0,
+            max_teams: 0,
+            teams_per_account: TEAMS_PER_ACCOUNT,
+        }
+    }
+}
+
+/// A team as the owner and the operators see it (§3.2): what the server keeps already, never a name nor a content.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ServerTeam {
+    pub id: Id,
+    pub created_at: i64,
+    /// The account that made it.
+    pub created_by: Option<Id>,
+    /// Its accounts and devices, not revoked.
+    pub accounts: u64,
+    pub devices: u64,
+    /// The bytes it keeps.
+    pub bytes: u64,
+    pub suspended_at: Option<i64>,
+    /// Its own quota (None: the policy's).
+    pub quota: Option<u64>,
+}
+
 /// What a stream entry is, for the server: an MLS commit (ordered by epoch, the first one wins: the team's group in the
 /// team's stream, a project's own group in its stream), the void of the commit that won an epoch (SR2-02: an
 /// administrator's device says it is null, the epoch is free again) or anything else.
@@ -538,6 +652,37 @@ pub(crate) fn lease_fenced(
 /// are one per project, bounded by `max_projects`.
 pub const ROW_BYTES: u64 = 128;
 
+/// The tables keyed by a team (`team_id`), which an erased team leaves (MT-2), before its row of `teams`.
+pub(crate) const TEAM_TABLES: &[&str] = &[
+    "team_entries",
+    "project_entries",
+    "projects",
+    "snapshots",
+    "files",
+    "project_access",
+    "claims",
+    "team_leases",
+    "project_keys",
+    "dropped_entries",
+    "memberships",
+    "tokens",
+];
+
+/// The schema of the server's own (MT-2), the same words on both bases: the roles of the accounts on the server, and
+/// its settings (`policy`, in JSON; `owner_key`, the key of `ESCOUADE_OWNER` that took it).
+pub(crate) const SERVER_SCHEMA: &str = "
+CREATE TABLE IF NOT EXISTS server_roles (
+    account_id {BLOB} NOT NULL REFERENCES accounts(id),
+    role TEXT NOT NULL,
+    created_at {INT} NOT NULL,
+    PRIMARY KEY (account_id, role)
+);
+CREATE TABLE IF NOT EXISTS server_settings (
+    name TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+);
+";
+
 /// The name of an error's kind from its `Debug` (its variant), never its values (SR2-10).
 pub(crate) fn kind_of(debug: &str) -> &str {
     let end = debug
@@ -724,6 +869,9 @@ pub enum StoreError {
     /// A base of protocol 1 (one team per device, `devices.team_id`): the server of protocol 2 does not start on it.
     #[error("{OLD_BASE}")]
     OldBase,
+    /// The server has its owner already (MT-2): the claim's ways take it no more.
+    #[error("this server has its owner already")]
+    ServerTaken,
 }
 
 /// What the server says, and why it stops, on a base of before protocol 2 (`docs/TEAM-MULTI.md` §2, §11).
@@ -957,6 +1105,48 @@ pub trait Store: Send + Sync {
     /// The next number of a project's tickets (§4.1): 1, 2, 3…, one at a time, never twice.
     /// It makes the project known (counted in `max_projects`, SR2-04).
     async fn next_key(&self, team: Id, project: Id, quotas: Quotas) -> Result<u64>;
+
+    // ---------- the server's own (MT-2, `docs/TEAM-MULTI.md` §3.2) ----------
+
+    /// The claim of the server (§5): a new account and its first device (`public_key`), made its owner, in one
+    /// transaction. `owner_key` is the key of `ESCOUADE_OWNER` that took it (kept, to tell the owner's recovery at a
+    /// start); none for the claim code. Refused ([`StoreError::ServerTaken`]) when it has an owner, unless `recover`
+    /// (the recovery of the owner: `ESCOUADE_OWNER` changed, and a start): the owner before is then an owner no more.
+    async fn claim_server(
+        &self,
+        public_key: [u8; 32],
+        owner_key: Option<[u8; 32]>,
+        recover: bool,
+        now: i64,
+    ) -> Result<AccountDevice>;
+    /// The key of `ESCOUADE_OWNER` that took the server, and whether it has an owner.
+    async fn server_claim(&self) -> Result<(bool, Option<[u8; 32]>)>;
+    /// The roles of the accounts on the server: its owner, its operators, the accounts allowed to make teams.
+    async fn server_roles(&self) -> Result<Vec<ServerRoleOf>>;
+    /// Gives `role` to `account` (`on`) or takes it away: false when it changed nothing, or the account is unknown.
+    async fn set_server_role(
+        &self,
+        account: Id,
+        role: ServerRole,
+        on: bool,
+        now: i64,
+    ) -> Result<bool>;
+    /// The policy and the quotas kept (none until the owner sets them: the configuration's then).
+    async fn policy(&self) -> Result<Option<Policy>>;
+    async fn set_policy(&self, policy: &Policy) -> Result<()>;
+    /// Every team, as the operator sees it (§3.2): ids, hours, counts and bytes; never a name nor a content.
+    async fn server_teams(&self) -> Result<Vec<ServerTeam>>;
+    /// A team suspended (`at`) or resumed (None): false when there is no such team.
+    async fn set_team_suspended(&self, team: Id, at: Option<i64>) -> Result<bool>;
+    /// A team's own quota (None: the policy's): false when there is no such team.
+    async fn set_team_quota(&self, team: Id, quota: Option<u64>) -> Result<bool>;
+    /// Erases a team and everything of it from the base: the ids of its files (to remove from the store), None when
+    /// there is no such team.
+    async fn delete_team(&self, team: Id) -> Result<Option<Vec<Id>>>;
+    /// The bytes every team keeps, together (the server's ceiling, M8-C).
+    async fn total_bytes(&self) -> Result<u64>;
+    /// The teams an account made (the teams per account, M8-C).
+    async fn teams_made_by(&self, account: Id) -> Result<u64>;
 }
 
 /// The bound of a page of entries.

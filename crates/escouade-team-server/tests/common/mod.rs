@@ -77,6 +77,8 @@ pub struct TestServer {
     pub dir: tempfile::TempDir,
     stop: Option<tokio::sync::oneshot::Sender<()>>,
     schema: Option<String>,
+    /// The configuration it was opened with (`start_with`), for a restart on the same base.
+    config: Option<Config>,
 }
 
 pub fn config(backend: &Backend, dir: &std::path::Path) -> (Config, Option<String>) {
@@ -124,8 +126,14 @@ impl TestServer {
         let dir = tempfile::tempdir().unwrap();
         let (mut config, schema) = config(backend, dir.path());
         change(&mut config);
-        let server = std::sync::Arc::new(Server::open(config).await.expect("the server opens"));
-        Self::serve(server, dir, schema, None).await
+        let server = std::sync::Arc::new(
+            Server::open(config.clone())
+                .await
+                .expect("the server opens"),
+        );
+        let mut s = Self::serve(server, dir, schema, None).await;
+        s.config = Some(config);
+        s
     }
 
     pub async fn serve(
@@ -153,7 +161,79 @@ impl TestServer {
             dir,
             stop: Some(stop),
             schema,
+            config: None,
         }
+    }
+
+    /// Stops serving and opens the server again on the same base and folder, its configuration changed by `change` (a
+    /// restart, as after a change of the deployment's configuration).
+    pub async fn restart(mut self, change: impl FnOnce(&mut Config)) -> TestServer {
+        if let Some(stop) = self.stop.take() {
+            let _ = stop.send(());
+        }
+        let mut config = self.config.take().expect("a server of start_with");
+        change(&mut config);
+        let server =
+            std::sync::Arc::new(Server::open(config.clone()).await.expect("it opens again"));
+        let schema = self.schema.take();
+        let dir = std::mem::replace(&mut self.dir, tempfile::tempdir().unwrap());
+        let mut s = Self::serve(server, dir, schema, None).await;
+        s.config = Some(config);
+        s
+    }
+
+    /// The claim code of this start, as its log shows it (MT-2): None once the server is taken, or with an owner's key.
+    pub fn claim_code(&self) -> Option<String> {
+        let line = self.server.claim_line()?;
+        escouade_cert::claim::normalize_code(&line)
+    }
+
+    /// The server taken by the claim code of its log (MT-2): its owner's first device, signed in, in no team.
+    pub async fn claim_owner(&self) -> Device {
+        let code = self
+            .claim_code()
+            .expect("a server that waits for its owner");
+        let key = SigningKey::from_bytes(&random::<32>());
+        let claimed: escouade_team_server::claim::wire::Claimed = self
+            .client()
+            .post(
+                "/v2/claim",
+                &escouade_team_server::claim::wire::ServerClaimRequest {
+                    address: self.base.clone(),
+                    public_key: key.verifying_key().to_bytes().to_vec(),
+                    code: Some(code),
+                    ..Default::default()
+                },
+            )
+            .await
+            .ok();
+        let mut device = Device {
+            key,
+            id: claimed.device,
+            team: Vec::new(),
+            account: claimed.account,
+            client: self.client(),
+        };
+        device.sign_in().await.unwrap();
+        device
+    }
+
+    /// `account` named an operator by `owner`.
+    pub async fn name_operator(&self, owner: &Device, account: &[u8]) {
+        let r = owner
+            .client
+            .request(reqwest::Method::POST, "/v2/server/operators")
+            .header("content-type", "application/cbor")
+            .body(cbor::encode(
+                &escouade_team_server::server::wire::RoleChange {
+                    account: account.to_vec(),
+                    on: true,
+                },
+            ))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(r.status(), StatusCode::NO_CONTENT);
     }
 
     /// The PostgreSQL schema of the test, None on SQLite.

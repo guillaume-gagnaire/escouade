@@ -401,6 +401,14 @@ impl FromRequestParts<Shared> for Authed {
             .map_err(|_| Problem::internal())?
             .filter(|m| m.revoked_at.is_none())
             .ok_or_else(outside)?;
+        // A team the server's owner or an operator suspended (MT-2): told to its members alone, after the membership.
+        if app.server.is_suspended(&team) {
+            return Err(Problem::new(
+                axum::http::StatusCode::FORBIDDEN,
+                "suspended",
+                "this team is suspended by the server's operator",
+            ));
+        }
         if let Some(who) = parts.extensions.get::<std::sync::Arc<crate::Who>>() {
             *who.0.lock().unwrap_or_else(|e| e.into_inner()) = Some((Some(team), device.id));
         }

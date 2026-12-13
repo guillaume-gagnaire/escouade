@@ -34,6 +34,10 @@ pub struct WellKnown {
     /// while it is not taken: the client tells « Ce serveur t'attend » from « il attend la clé d'un autre poste ».
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub owner: Option<String>,
+    /// What it serves beyond its protocol (MT-2, `docs/TEAM-MULTI.md` § 10.1): `claim`, `server`… The client hides
+    /// what is not there, rather than meet a 404.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub features: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tls: Option<TlsMode>,
     /// The chain of its signed rotations, oldest first.

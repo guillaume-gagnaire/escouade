@@ -12,6 +12,7 @@
 //! primitive.
 
 pub mod brand;
+pub mod claim;
 pub mod fingerprint;
 pub mod proof;
 pub mod refusal;

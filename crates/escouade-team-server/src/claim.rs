@@ -1,0 +1,447 @@
+//! The claim of a new team server, without a console (MT-2, `docs/TEAM-MULTI.md` § 5.2 and § 4.5): the first account
+//! becomes the server's owner from Escouade, without `init` nor a terminal.
+//!
+//! - **The owner's key inscribed beforehand** (P4): `ESCOUADE_OWNER` (or `--owner`) holds the public key of a computer of
+//!   Escouade (`escouade-owner:ed25519:…`); no secret. That key alone takes the server: `POST /v2/claim/challenge` gives a
+//!   challenge, and `POST /v2/claim` carries its signature of [`escouade_cert::claim::message`]: `escouade/claim/v1`, the
+//!   address the app typed (the request's `Host`), the kind (`team`), the server's id, the challenge, the fingerprint of
+//!   its own certificate (`-` without one) and the public key of the device that becomes the owner's. A signature is
+//!   replayed neither on another server, nor on the other kind, nor through a relay that shows another certificate.
+//! - **The claim code of the log** (P5), without `ESCOUADE_OWNER`: 10 letters drawn at each start while the server has no
+//!   owner, written in its log on one line with the short fingerprint of its own certificate
+//!   (`Code de prise : H4NQ-7X2K-PM · AB3D-EF5G-HJ6K-MN7P`). One try a minute, a pause after five wrong ones.
+//! - **The certificate bound to the claim**: when `ESCOUADE_CLAIM_KEY` is set, the challenge's answer and the claim's
+//!   carry the HMAC-SHA-256 of the fingerprint under it (`escouade_cert::proof::claim_mac`): the client checks it against
+//!   the certificate it sees before it signs or pins anything. The server forgets the key once taken.
+//! - **Taken**, the server is taken by these ways no more ([`StoreError::ServerTaken`]); its owner who lost every device
+//!   changes `ESCOUADE_OWNER` and restarts it: the new key alone takes it again (the owner's recovery), the owner of
+//!   before is an owner no more.
+
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
+
+use axum::extract::State;
+use axum::http::{HeaderMap, StatusCode};
+use escouade_cert::claim::{self as c, CodeGate, CodeRefusal, OwnerKey};
+use escouade_cert::{Fingerprint, ServerId};
+use serde::{Deserialize, Serialize};
+
+use crate::config::ClaimConfig;
+use crate::db::StoreError;
+use crate::transport::{Cbor, Problem};
+use crate::util::now;
+use crate::{ClientIp, Shared};
+
+/// The kind this server says in what the owner's key signs.
+pub const KIND: &str = "team";
+/// How long a claim's challenge waits for its signature.
+pub const CHALLENGE_TTL: Duration = Duration::from_secs(120);
+/// The claim's challenges that wait at most at once.
+const MAX_CHALLENGES: usize = 32;
+
+/// How the server may be taken, from its start to its claim.
+pub struct Claim {
+    owner: Option<OwnerKey>,
+    claim_key: Mutex<Option<[u8; 32]>>,
+    server: Mutex<ServerId>,
+    open: AtomicBool,
+    recover: AtomicBool,
+    code: Mutex<Option<CodeGate>>,
+    challenges: Mutex<HashMap<[u8; 32], Instant>>,
+}
+
+impl Claim {
+    /// From the configuration and the base: `owned`, the server has an owner; `taken_by`, the key of `ESCOUADE_OWNER`
+    /// that took it. Open while it has no owner, or when `ESCOUADE_OWNER` names another key than the one that took it
+    /// (the owner's recovery); a claim code drawn when it is open without `ESCOUADE_OWNER`.
+    pub fn new(
+        config: &ClaimConfig,
+        server: ServerId,
+        owned: bool,
+        taken_by: Option<[u8; 32]>,
+    ) -> Claim {
+        let recover = owned && config.owner.is_some_and(|k| Some(k.0) != taken_by);
+        let open = !owned || recover;
+        let code = (open && config.owner.is_none()).then(|| CodeGate::shown(&c::draw_code()));
+        Claim {
+            owner: config.owner,
+            // Kept while the server may be taken: forgotten once it is.
+            claim_key: Mutex::new(config.claim_key.filter(|_| open)),
+            server: Mutex::new(server),
+            open: AtomicBool::new(open),
+            recover: AtomicBool::new(recover),
+            code: Mutex::new(code),
+            challenges: Mutex::new(HashMap::new()),
+        }
+    }
+
+    /// A claim that is closed: a server that is taken, and that no way takes again.
+    pub fn closed(server: ServerId) -> Claim {
+        Claim {
+            owner: None,
+            claim_key: Mutex::new(None),
+            server: Mutex::new(server),
+            open: AtomicBool::new(false),
+            recover: AtomicBool::new(false),
+            code: Mutex::new(None),
+            challenges: Mutex::new(HashMap::new()),
+        }
+    }
+
+    /// The server may be taken (`/.well-known/escouade` says it: `claimable`).
+    pub fn is_open(&self) -> bool {
+        self.open.load(Ordering::SeqCst)
+    }
+
+    /// It waits for the owner's recovery (`ESCOUADE_OWNER` changed).
+    pub fn is_recovery(&self) -> bool {
+        self.recover.load(Ordering::SeqCst)
+    }
+
+    /// The owner's key it waits for, while it may be taken: no secret.
+    pub fn owner(&self) -> Option<OwnerKey> {
+        self.owner.filter(|_| self.is_open())
+    }
+
+    /// The server's id, as the claim signs it.
+    pub fn server(&self) -> ServerId {
+        *self.server.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Its own certificate's id, once known (`Server::set_tls`).
+    pub fn set_server(&self, id: ServerId) {
+        *self.server.lock().unwrap_or_else(|e| e.into_inner()) = id;
+    }
+
+    /// The claim key is set (and not forgotten yet).
+    pub fn has_claim_key(&self) -> bool {
+        self.claim_key
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .is_some()
+    }
+
+    /// The line of the log at the start, while the server waits for its owner: its claim code with the short
+    /// fingerprint of its own certificate, or the key it waits for. None once it is taken.
+    pub fn log_line(&self, fingerprint: Option<&Fingerprint>) -> Option<String> {
+        if !self.is_open() {
+            return None;
+        }
+        if let Some(gate) = &*self.code.lock().unwrap_or_else(|e| e.into_inner()) {
+            return Some(c::log_line(gate.code(), fingerprint));
+        }
+        Some(if self.is_recovery() {
+            "Ce serveur attend la reprise par son propriétaire (ESCOUADE_OWNER a changé) : prends-le depuis Escouade, Réglages › Serveurs › Ajouter un serveur.".into()
+        } else {
+            "Ce serveur attend son propriétaire (ESCOUADE_OWNER) : prends-le depuis Escouade, Réglages › Serveurs › Ajouter un serveur.".into()
+        })
+    }
+
+    /// The MAC of `fingerprint` under the claim key, when it is set.
+    fn mac(&self, fingerprint: Option<&Fingerprint>) -> Option<[u8; 32]> {
+        let key = (*self.claim_key.lock().unwrap_or_else(|e| e.into_inner()))?;
+        Some(escouade_cert::proof::claim_mac(
+            &key,
+            &self.server(),
+            fingerprint?,
+        ))
+    }
+
+    fn new_challenge(&self) -> Result<[u8; 32], Problem> {
+        let mut waiting = self.challenges.lock().unwrap_or_else(|e| e.into_inner());
+        let now = Instant::now();
+        waiting.retain(|_, until| *until > now);
+        if waiting.len() >= MAX_CHALLENGES {
+            return Err(Problem::new(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "busy",
+                "too many claims at once: try again in a minute",
+            ));
+        }
+        let challenge: [u8; 32] = crate::util::random();
+        waiting.insert(challenge, now + CHALLENGE_TTL);
+        Ok(challenge)
+    }
+
+    fn take_challenge(&self, challenge: &[u8; 32]) -> bool {
+        let mut waiting = self.challenges.lock().unwrap_or_else(|e| e.into_inner());
+        waiting
+            .remove(challenge)
+            .is_some_and(|until| until > Instant::now())
+    }
+
+    /// Taken: closed, its code and its claim key forgotten.
+    fn taken(&self) {
+        self.open.store(false, Ordering::SeqCst);
+        self.recover.store(false, Ordering::SeqCst);
+        *self.code.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        *self.claim_key.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        self.challenges
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clear();
+    }
+
+    /// Forgets the challenges whose time is over.
+    pub fn sweep(&self) {
+        let now = Instant::now();
+        self.challenges
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .retain(|_, until| *until > now);
+    }
+}
+
+pub mod wire {
+    use super::*;
+
+    /// The challenge the owner's key signs, and the proof of the certificate: its fingerprint (SHA-256 of its SPKI) and
+    /// its MAC under `ESCOUADE_CLAIM_KEY`, when the server holds its own certificate (and the key is set).
+    #[derive(Debug, Serialize, Deserialize)]
+    pub struct ClaimChallenge {
+        pub kind: String,
+        #[serde(with = "serde_bytes")]
+        pub server: Vec<u8>,
+        #[serde(with = "serde_bytes")]
+        pub challenge: Vec<u8>,
+        pub expires_in: u64,
+        #[serde(
+            default,
+            with = "crate::api::wire::opt_bytes",
+            skip_serializing_if = "Option::is_none"
+        )]
+        pub fingerprint: Option<Vec<u8>>,
+        #[serde(
+            default,
+            with = "crate::api::wire::opt_bytes",
+            skip_serializing_if = "Option::is_none"
+        )]
+        pub mac: Option<Vec<u8>>,
+    }
+
+    /// A claim: the address the app typed, the public key of the device that becomes the owner's, and the challenge
+    /// with its signature by the owner's key, or the claim code of the log.
+    #[derive(Debug, Default, Serialize, Deserialize)]
+    pub struct ServerClaimRequest {
+        pub address: String,
+        #[serde(with = "serde_bytes")]
+        pub public_key: Vec<u8>,
+        #[serde(
+            default,
+            with = "crate::api::wire::opt_bytes",
+            skip_serializing_if = "Option::is_none"
+        )]
+        pub challenge: Option<Vec<u8>>,
+        #[serde(
+            default,
+            with = "crate::api::wire::opt_bytes",
+            skip_serializing_if = "Option::is_none"
+        )]
+        pub signature: Option<Vec<u8>>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pub code: Option<String>,
+    }
+
+    /// The server taken: the owner's account and device, the server's id, and the proof of its certificate (its
+    /// fingerprint, its MAC under `ESCOUADE_CLAIM_KEY`), which the client checks before it pins.
+    #[derive(Debug, Serialize, Deserialize)]
+    pub struct Claimed {
+        #[serde(with = "serde_bytes")]
+        pub account: Vec<u8>,
+        #[serde(with = "serde_bytes")]
+        pub device: Vec<u8>,
+        #[serde(with = "serde_bytes")]
+        pub server: Vec<u8>,
+        #[serde(
+            default,
+            with = "crate::api::wire::opt_bytes",
+            skip_serializing_if = "Option::is_none"
+        )]
+        pub fingerprint: Option<Vec<u8>>,
+        #[serde(
+            default,
+            with = "crate::api::wire::opt_bytes",
+            skip_serializing_if = "Option::is_none"
+        )]
+        pub mac: Option<Vec<u8>>,
+    }
+}
+
+use wire::*;
+
+fn taken() -> Problem {
+    Problem::new(
+        StatusCode::CONFLICT,
+        "taken",
+        "this server has its owner already: it is taken by these ways no more",
+    )
+}
+
+/// The fingerprint of the server's own certificate, if it holds one.
+fn fingerprint(app: &Shared) -> Option<Fingerprint> {
+    app.tls
+        .read()
+        .unwrap_or_else(|e| e.into_inner())
+        .own
+        .as_ref()
+        .map(|o| o.fingerprint())
+}
+
+/// `POST /v2/claim/challenge`, without a session: a challenge for the owner's key, and the proof of the certificate.
+/// Refused once the server is taken, and when it waits for no key (its claim code, then).
+pub async fn challenge(State(app): State<Shared>) -> Result<Cbor<ClaimChallenge>, Problem> {
+    let claim = &app.claim;
+    if !claim.is_open() {
+        return Err(taken());
+    }
+    if claim.owner().is_none() {
+        return Err(Problem::new(
+            StatusCode::CONFLICT,
+            "no_owner_key",
+            "this server waits for no owner's key: it is taken by the claim code of its log",
+        ));
+    }
+    let challenge = claim.new_challenge()?;
+    let f = fingerprint(&app);
+    Ok(Cbor(ClaimChallenge {
+        kind: KIND.into(),
+        server: claim.server().0.to_vec(),
+        challenge: challenge.to_vec(),
+        expires_in: CHALLENGE_TTL.as_secs(),
+        fingerprint: f.map(|f| f.0.to_vec()),
+        mac: claim.mac(f.as_ref()).map(|m| m.to_vec()),
+    }))
+}
+
+/// `POST /v2/claim`, without a session: the server taken by the owner's key (its challenge signed) or by the claim code
+/// of its log. The owner's account and its first device are made; the claim key is forgotten.
+pub async fn claim(
+    State(app): State<Shared>,
+    ClientIp(ip): ClientIp,
+    headers: HeaderMap,
+    Cbor(req): Cbor<ServerClaimRequest>,
+) -> Result<Cbor<Claimed>, Problem> {
+    let claim = &app.claim;
+    if !claim.is_open() {
+        return Err(taken());
+    }
+    let public_key: [u8; 32] = req
+        .public_key
+        .as_slice()
+        .try_into()
+        .ok()
+        .filter(|k| ed25519_dalek::VerifyingKey::from_bytes(k).is_ok())
+        .ok_or_else(|| Problem::bad_request("bad_key", "the public key is not an Ed25519 key"))?;
+    // The address the app typed is the one it reached: a signature for another server's address is not this one's.
+    let host = headers
+        .get(axum::http::header::HOST)
+        .and_then(|h| h.to_str().ok())
+        .unwrap_or_default();
+    if req.address.len() > 512 || !c::same_host(&req.address, host) {
+        return Err(Problem::bad_request(
+            "address",
+            "the address of the claim is not the one this request reached",
+        ));
+    }
+    let f = fingerprint(&app);
+    let way = match claim.owner() {
+        Some(owner) => {
+            let (Some(challenge), Some(signature)) = (&req.challenge, &req.signature) else {
+                return Err(Problem::bad_request(
+                    "way",
+                    "this server is taken by the owner's key: a challenge and its signature",
+                ));
+            };
+            let challenge: [u8; 32] = challenge.as_slice().try_into().map_err(|_| {
+                Problem::new(StatusCode::FORBIDDEN, "challenge", "an unknown challenge")
+            })?;
+            if !claim.take_challenge(&challenge) {
+                return Err(Problem::new(
+                    StatusCode::FORBIDDEN,
+                    "challenge",
+                    "an unknown or expired challenge: ask for another",
+                ));
+            }
+            let message = c::message(
+                KIND,
+                &req.address,
+                &claim.server().hex(),
+                &hex::encode(challenge),
+                f.map(|f| f.hex()).as_deref(),
+                &[&hex::encode(public_key)],
+            );
+            if !c::verify(&owner, &message, signature) {
+                crate::metrics::Metrics::inc(&app.metrics.auth_failures);
+                return Err(Problem::new(
+                    StatusCode::FORBIDDEN,
+                    "signature",
+                    "this is not the signature of the owner's key this server waits for",
+                ));
+            }
+            escouade_audit::event::ClaimWay::OwnerKey
+        }
+        None => {
+            let code = req.code.as_deref().unwrap_or_default();
+            let tried = {
+                let mut gate = claim.code.lock().unwrap_or_else(|e| e.into_inner());
+                match gate.as_mut() {
+                    Some(gate) => gate.try_at(code, Instant::now()),
+                    None => return Err(taken()),
+                }
+            };
+            if let Err(refused) = tried {
+                crate::metrics::Metrics::inc(&app.metrics.auth_failures);
+                return Err(match refused {
+                    CodeRefusal::Wrong => Problem::new(
+                        StatusCode::FORBIDDEN,
+                        refused.reason(),
+                        "this is not this server's claim code: copy the line of its log at its last start again",
+                    ),
+                    CodeRefusal::Wait | CodeRefusal::Paused => Problem::new(
+                        StatusCode::TOO_MANY_REQUESTS,
+                        refused.reason(),
+                        "one claim code a minute, and none for 15 minutes after five wrong ones",
+                    ),
+                });
+            }
+            escouade_audit::event::ClaimWay::ClaimCode
+        }
+    };
+    let mac = claim.mac(f.as_ref());
+    let device = app
+        .store
+        .claim_server(
+            public_key,
+            claim.owner().map(|k| k.0),
+            claim.is_recovery(),
+            now(),
+        )
+        .await
+        .map_err(|e| match e {
+            StoreError::ServerTaken => taken(),
+            StoreError::KeyTaken => Problem::new(
+                StatusCode::CONFLICT,
+                "key_taken",
+                "this key already has a device",
+            ),
+            other => {
+                tracing::error!("the claim: {other}");
+                Problem::internal()
+            }
+        })?;
+    claim.taken();
+    app.server.reload(&app).await;
+    tracing::info!(
+        "the server is taken by its owner: the claim's ways are closed, its claim key forgotten"
+    );
+    app.audit.server_claimed(&device.id, way, ip);
+    Ok(Cbor(Claimed {
+        account: device.account.to_vec(),
+        device: device.id.to_vec(),
+        server: claim.server().0.to_vec(),
+        fingerprint: f.map(|f| f.0.to_vec()),
+        mac: mac.map(|m| m.to_vec()),
+    }))
+}

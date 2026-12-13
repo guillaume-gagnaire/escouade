@@ -147,6 +147,8 @@ pub struct Config {
     /// [`Protocols::OURS`](crate::transport::handshake::Protocols::OURS) in a published server; a test sets another to
     /// play an older or a newer server.
     pub protocols: crate::transport::handshake::Protocols,
+    /// How a new server is taken without a console (MT-2, `docs/TEAM-MULTI.md` § 5): `ESCOUADE_OWNER`, `ESCOUADE_CLAIM_KEY`.
+    pub claim: ClaimConfig,
 }
 
 impl Config {
@@ -162,6 +164,27 @@ impl Config {
             trust_proxy: false,
             audit: Default::default(),
             protocols: crate::transport::handshake::Protocols::OURS,
+            claim: ClaimConfig::default(),
         }
+    }
+}
+
+/// How a new server is taken (MT-2, `docs/TEAM-MULTI.md` § 5.2): the owner's key inscribed beforehand (P4), and the
+/// claim key that proves its own certificate at the claim (§ 4.5). Without the owner's key, the claim code of the log
+/// (P5). Neither is a secret but the claim key, which is forgotten once the server is taken.
+#[derive(Clone, Default)]
+pub struct ClaimConfig {
+    /// `ESCOUADE_OWNER` (`--owner`): its key alone takes the server.
+    pub owner: Option<escouade_cert::claim::OwnerKey>,
+    /// `ESCOUADE_CLAIM_KEY`: 32 bytes; the claim's answers carry the MAC of the certificate's fingerprint under it.
+    pub claim_key: Option<[u8; 32]>,
+}
+
+impl std::fmt::Debug for ClaimConfig {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ClaimConfig")
+            .field("owner", &self.owner)
+            .field("claim_key", &self.claim_key.is_some())
+            .finish()
     }
 }

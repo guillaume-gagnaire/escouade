@@ -2,14 +2,14 @@
 title: "Prendre la main sur un serveur neuf"
 subject: "serveur-equipe"
 sources: ["docs/TEAM-MULTI.md §4.3, §4.4, §4.5, §5, §10.2, §17 (usages 5 à 8)","crates/escouade-cert (le certificat propre, les preuves, la rotation, le vérificateur du client)","crates/escouade-team-server/README.md (https : le certificat propre du serveur)","deploy/README.md (https: the server's own certificate)"]
-tickets: ["ESC-857","ESC-872","ESC-874","ESC-875"]
+tickets: ["ESC-857","ESC-872","ESC-874","ESC-875","ESC-861"]
 decisions: []
 compared: null
 ---
 
 # Prendre la main sur un serveur neuf
 
-Devenir propriétaire d'un serveur qu'on vient de lancer, depuis Escouade seul, sans qu'un inconnu le prenne avant soi, et sans console. Vaut pour les deux sortes : le serveur d'équipe (`escouade-team-server`) et le serveur d'exécution (`escouade-server`). Le mécanisme retenu (la clé du propriétaire inscrite d'avance, `ESCOUADE_OWNER`, posée par Escouade quand il déploie, et le code de prise du journal en repli) est décrit dans `docs/TEAM-MULTI.md` §5 et vient avec MT-2 (équipe) et EX-2 (exécution). **Ce qui est construit** : https obligatoire et la confiance dans le certificat du serveur, que la prise lie (EX-0, ESC-872) ; la prise d'un serveur d'exécution (EX-2, ESC-874, ci-dessous). La prise d'un serveur d'équipe vient avec MT-2.
+Devenir propriétaire d'un serveur qu'on vient de lancer, depuis Escouade seul, sans qu'un inconnu le prenne avant soi, et sans console. Vaut pour les deux sortes : le serveur d'équipe (`escouade-team-server`) et le serveur d'exécution (`escouade-server`). Le mécanisme retenu (la clé du propriétaire inscrite d'avance, `ESCOUADE_OWNER`, posée par Escouade quand il déploie, et le code de prise du journal en repli) est décrit dans `docs/TEAM-MULTI.md` §5 et vient avec MT-2 (équipe) et EX-2 (exécution). **Ce qui est construit** : https obligatoire et la confiance dans le certificat du serveur, que la prise lie (EX-0, ESC-872) ; la prise d'un serveur d'exécution (EX-2, ESC-874) et celle d'un serveur d'équipe (MT-2, ESC-861), ci-dessous.
 
 ## https obligatoire
 
@@ -45,7 +45,7 @@ Devenir propriétaire d'un serveur qu'on vient de lancer, depuis Escouade seul, 
 
 ## La rotation signée
 
-- Le serveur tire une nouvelle paire, signe par l'ancienne clé `escouade/cert-rotation/v1 ‖ id ‖ ancienne empreinte ‖ nouvelle ‖ date`, efface l'ancienne et sert la nouvelle aussitôt. Demandée, sur le serveur d'équipe, par un propriétaire ou un opérateur du serveur (`POST /v2/server/certificate/rotate`, servie avec MT-2 : un administrateur d'une équipe ne tourne pas le certificat de tout le serveur) ou un poste appairé (`rotateCertificate` du serveur d'exécution, ou `prove` avec `rotate` par la clé du poste, jamais un téléphone). Le geste dans l'app : « Renouveler le certificat » de Réglages › Général de l'espace d'exécution (EX-3) ; celui du serveur d'équipe vient avec MT-10.
+- Le serveur tire une nouvelle paire, signe par l'ancienne clé `escouade/cert-rotation/v1 ‖ id ‖ ancienne empreinte ‖ nouvelle ‖ date`, efface l'ancienne et sert la nouvelle aussitôt. Demandée, sur le serveur d'équipe, par un propriétaire ou un opérateur du serveur (`POST /v2/server/certificate/rotate`, MT-2 : 403 à tout autre compte, car un administrateur d'une équipe ne tourne pas le certificat de tout le serveur) ou un poste appairé (`rotateCertificate` du serveur d'exécution, ou `prove` avec `rotate` par la clé du poste, jamais un téléphone). Le geste dans l'app : « Renouveler le certificat » de Réglages › Général de l'espace d'exécution (EX-3) ; celui du serveur d'équipe vient avec MT-10.
 - Le client suit la chaîne publiée **sans rien demander** et remplace son épingle. Une chaîne fausse, ou un certificat changé sans elle : refusé, « Le certificat de {hôte} a changé sans être signé par l’ancien. Ce n’est peut-être pas ton serveur. S’il a été réinstallé, retire-le et ajoute-le de nouveau. »
 
 ## La prise d'un serveur d'exécution (EX-2, ESC-874)
@@ -62,3 +62,25 @@ Le premier appareil d'un `escouade-server` neuf n'a plus besoin de console : `es
 - **Rien ne part avant la preuve** : sur un certificat propre, le client compare l'empreinte de la ligne collée au certificat présenté avant d'envoyer le code, et vérifie le MAC de `ESCOUADE_CLAIM_KEY` avant d'épingler et de signer. Une fausse empreinte : « Cette empreinte n’est pas celle du certificat que présente le serveur : rien n’a été envoyé. »
 - **Ses refus**, dans la fenêtre : un autre poste attendu, une signature refusée, une autre adresse que celle que le serveur reçoit, un code faux, « un essai par minute », la pause, la mauvaise voie (un code sur un serveur qui attend une clé), le serveur déjà pris.
 - **Après** : l'appareil du poste est celui de sa clé (EX-3 : la prise porte `desk`, la moitié publique de la clé du poste, et le serveur ne rend aucun jeton) ; le serveur est gardé dans ses serveurs (son adresse, l'empreinte épinglée) et « Ouvrir l'espace » y ouvre la fenêtre en wss, le poste prouvé par un défi signé (voir *Se connecter à un serveur*, « Un serveur d'exécution par son adresse https »). Les appareils suivants s'appairent par un code ; **le code d'appairage** (Réglages › Appareils, `escouade-server pair`) **et le QR du téléphone portent l'empreinte courte** du certificat propre du serveur, que l'app mobile lit, montre (« Certificat AB3D-… ») et garde avec l'espace.
+
+## La prise d'un serveur d'équipe (MT-2, ESC-861)
+
+Un `escouade-team-server` neuf n'a pas de propriétaire. Il se prend sans console, et une seule fois.
+
+- **Il dit s'il attend son propriétaire.** `/.well-known/escouade` répond sans session et ne dit rien des équipes. Il donne `claimable` (le serveur attend son propriétaire) et `owner` (la ligne publique de la clé attendue, s'il en attend une). `features` vaut `claim` et `server`.
+- **Par la clé inscrite** : la configuration du déploiement porte `ESCOUADE_OWNER=escouade-owner:ed25519:…` (ou `--owner`). Le serveur donne un défi (`POST /v2/claim/challenge`, 2 minutes, une fois). L'app le signe par la clé de ce poste. Le message signé lie :
+  - la sorte `team` ;
+  - l'adresse (le `Host` de la requête) ;
+  - l'id du serveur ;
+  - le défi ;
+  - l'empreinte de son certificat ;
+  - la clé publique de l'appareil qui devient celui du propriétaire.
+
+  Une autre clé, un rejeu sur un autre serveur ou sur la sorte `run`, et une autre adresse sont refusés. Un code de prise n'y vaut rien.
+- **Par le code du journal** : sans `ESCOUADE_OWNER`, le serveur tire un code de 10 lettres à chaque démarrage, tant que personne ne l'a pris. Il l'écrit au journal avec l'empreinte courte de son certificat propre : `Code de prise : H4NQ-7X2K-PM · AB3D-EF5G-HJ6K-MN7P`. Les bornes : un essai par minute, et une pause de 15 minutes après cinq codes faux.
+- **Le certificat d'abord** : rien n'est signé, envoyé ni épinglé avant la preuve du certificat (client `escouade_team::claim`).
+  - **Avec la clé inscrite**, le défi porte l'empreinte du certificat et son MAC sous `ESCOUADE_CLAIM_KEY`. L'app le vérifie contre le certificat que présente cette connexion même, puis elle épingle et elle signe. La réponse de prise nomme de nouveau l'empreinte sous ce MAC, et l'app la vérifie encore. L'empreinte collée vaut aussi preuve.
+  - **Avec le code**, la ligne collée entière est comparée au certificat présenté avant que le code parte. Le code ne part que sur la connexion épinglée.
+- **Après la prise** : le serveur est fermé, et `well-known` dit `claimable: false`. Le code et la clé de prise sont oubliés. Une nouvelle tentative reçoit 409 « déjà pris ». Le poste a un compte et un appareil, et il est propriétaire. Il n'entre dans aucune équipe par ce rôle. L'audit dit `server.claimed` avec la voie de la prise.
+- **Le propriétaire a perdu tous ses appareils** : il change `ESCOUADE_OWNER` pour une nouvelle clé et redémarre le serveur. Le serveur se rouvre à cette clé seule. La prise suivante remplace l'ancien propriétaire, et les opérateurs restent.
+- **Dans l'app** : le client de la prise est prêt. Son geste vient avec l'onglet Serveurs (MT-7), et « Gérer le serveur » avec MT-10. Ce que fait ensuite le propriétaire est décrit dans « Le serveur d'équipe », *Le propriétaire, les opérateurs, la politique et les quotas*.

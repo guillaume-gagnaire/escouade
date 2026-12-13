@@ -9,6 +9,9 @@
 //! Then the live connection (a device of B hears nothing of A), `GET /v2/me` (the teams of its account only), the
 //! quotas (B full, A writes still), a device taken out of A and member of B (A: 404, B: served), and a base of
 //! protocol 1, refused at the start.
+//!
+//! The server's routes (MT-2, `/v2/server/…`, the rotation of its certificate included): 403 to every device of A
+//! and of B, 401 without a session; an operator lists the teams and reads nothing of what they hold.
 
 #[macro_use]
 mod common;
@@ -31,6 +34,8 @@ both!(
     a_full_quota_in_b_leaves_a_writing,
     a_device_taken_out_of_a_is_still_served_in_b,
     a_base_of_protocol_1_is_refused,
+    the_server_s_routes_refuse_every_account_without_its_role,
+    an_operator_reads_no_content_of_a_team,
 );
 
 /// What a route is, for the isolation.
@@ -44,6 +49,9 @@ enum Line {
     /// With a session, outside any team: what it tells is the account's own (`me_lists_the_teams_of_its_account_only`,
     /// `the_live_connection_of_b_hears_nothing_of_a`).
     Account,
+    /// Under `/v2/server/` (MT-2): the server's owner and its operators alone, 403 to any other account; what it
+    /// tells of the teams is ids, counts and sizes, never a name nor a content.
+    Server,
 }
 
 /// Every route of the router, by its method and its path as `fn router` writes it.
@@ -60,6 +68,20 @@ const TABLE: &[(&str, &str, Line)] = &[
     ("GET", "/v2/pair/{slot}", Line::Open),
     ("POST", "/v2/pair/{slot}/try", Line::Open),
     ("POST", "/v2/pair/{slot}/take", Line::Open),
+    // The claim of a new server (MT-2): nothing of a team, its key's signature or the code of its log.
+    ("POST", "/v2/claim/challenge", Line::Open),
+    ("POST", "/v2/claim", Line::Open),
+    ("GET", "/v2/server/policy", Line::Server),
+    ("PUT", "/v2/server/policy", Line::Server),
+    ("GET", "/v2/server/roles", Line::Server),
+    ("POST", "/v2/server/operators", Line::Server),
+    ("POST", "/v2/server/creators", Line::Server),
+    ("GET", "/v2/server/teams", Line::Server),
+    ("POST", "/v2/server/teams/{team}/suspend", Line::Server),
+    ("POST", "/v2/server/teams/{team}/resume", Line::Server),
+    ("PUT", "/v2/server/teams/{team}/quota", Line::Server),
+    ("POST", "/v2/server/teams/{team}/erase", Line::Server),
+    ("POST", "/v2/server/certificate/rotate", Line::Server),
     ("GET", "/v2/teams/{team}/devices", Line::Team),
     ("POST", "/v2/teams/{team}/devices/enrollments", Line::Team),
     (
@@ -249,6 +271,14 @@ fn the_table_holds_every_route_of_the_router_and_no_other() {
         assert!(
             routes.iter().any(|(m, p)| m == method && p == path),
             "{method} {path} has a line, and the router does not serve it"
+        );
+    }
+    // The server's routes are under `/v2/server/`, and only those.
+    for (_, path, line) in TABLE {
+        assert_eq!(
+            path.starts_with("/v2/server/"),
+            *line == Line::Server,
+            "{path}"
         );
     }
     // A team's route carries the team in its path, and only those.
@@ -766,4 +796,101 @@ async fn a_base_of_protocol_1_is_refused(b: Backend) {
                 .unwrap();
         }
     }
+}
+
+/// MT-2: every route of the server (its policy, its roles, its teams, the rotation of its certificate), by each device
+/// of A and of B, on A's id: 403 `not_operator`, and A as it was; without a session, 401.
+async fn the_server_s_routes_refuse_every_account_without_its_role(b: Backend) {
+    let s = TestServer::start(&b).await;
+    let a = Team::filled(&s).await;
+    let other = Team::filled(&s).await;
+    let before = a.seen().await;
+    let mut tried = 0;
+    for (method, path, line) in TABLE {
+        if *line != Line::Server {
+            continue;
+        }
+        let method: Method = method.parse().unwrap();
+        let path = a.fill(path, &a.admin.team);
+        let body = || matches!(method, Method::POST | Method::PUT).then(|| vec![0xa0]);
+        for who in [
+            &a.admin,
+            &a.member,
+            &a.machine,
+            &other.admin,
+            &other.member,
+            &other.machine,
+        ] {
+            let (status, said) = who.client.status(method.clone(), &path, body()).await;
+            assert_eq!(status, StatusCode::FORBIDDEN, "{method} {path}");
+            let problem: Problem = ciborium::from_reader(&said[..]).unwrap();
+            assert_eq!(problem.error, "not_operator", "{method} {path}");
+            tried += 1;
+        }
+        let (status, _) = s.client().status(method.clone(), &path, body()).await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED, "{method} {path}");
+    }
+    assert!(tried >= 11 * 6, "{tried} tries");
+    assert_eq!(a.seen().await, before, "nothing of A moved");
+    let teams = s.server.app().store.server_teams().await.unwrap();
+    assert!(teams
+        .iter()
+        .all(|t| t.suspended_at.is_none() && t.quota.is_none()));
+    s.finish().await;
+}
+
+/// MT-2: the operator lists the teams (ids, counts, sizes) and reads the policy and the roles: no byte of what a team
+/// holds (its entries, its snapshot, its files), and no route of a team opens to it.
+async fn an_operator_reads_no_content_of_a_team(b: Backend) {
+    let s = TestServer::start(&b).await;
+    let owner = s.claim_owner().await;
+    let a = Team::filled(&s).await;
+    let operator = s.new_account().await;
+    s.name_operator(&owner, &operator.account).await;
+    let mut said = Vec::new();
+    for path in ["/v2/server/teams", "/v2/server/policy", "/v2/server/roles"] {
+        for who in [&owner, &operator] {
+            let (status, bytes) = who.client.status(Method::GET, path, None).await;
+            assert_eq!(status, StatusCode::OK, "{path}");
+            said.extend(bytes);
+        }
+    }
+    let teams: escouade_team_server::server::wire::Teams =
+        operator.client.get("/v2/server/teams").await.ok();
+    assert!(teams.teams.iter().any(|t| t.id == a.admin.team));
+    for content in [
+        &b"a message"[..],
+        b"an operation",
+        b"a snapshot",
+        &[1; 10],
+        &[2; 10],
+        &[1; 33],
+    ] {
+        assert!(
+            !said.windows(content.len()).any(|w| w == content),
+            "{content:?} said to an operator"
+        );
+    }
+    // Its role opens no team: A's routes answer it 404, as to any account outside A.
+    for who in [&owner, &operator] {
+        let on_a = who.on(&a.admin.team);
+        for path in [
+            "/v2/teams/:t/devices",
+            "/v2/teams/:t/stream",
+            "/v2/teams/:t/files/usage",
+        ] {
+            let (status, _) = on_a.client.status(Method::GET, path, None).await;
+            assert_eq!(status, StatusCode::NOT_FOUND, "{path}");
+        }
+        let (status, _) = on_a
+            .client
+            .status(
+                Method::GET,
+                &format!("/v2/teams/:t/files/{}", hex::encode(a.file)),
+                None,
+            )
+            .await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+    }
+    s.finish().await;
 }
