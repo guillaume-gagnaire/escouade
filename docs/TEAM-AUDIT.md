@@ -35,6 +35,7 @@ Un RSSI veut répondre à quelques questions : qui est entré, avec quels appare
 | `invitation.reused` | S1 | 5 | un jeton d'invitation servi une seconde fois (l'alerte du serveur, `token_used`) |
 | `recovery.used` | S1 (`recovery-token`) et S2 | 5 | la clé de secours a servi |
 | `escrow.set`, `escrow.removed` | S2 | 4 | la clé de séquestre de l'organisation (C7-B) |
+| `code.set`, `code.removed` | S1 | 3 | le code d'équipe posé, remplacé ou désactivé (MT-5, `TEAM-MULTI.md` §9) : le rôle d'arrivée, l'expiration, qui l'a fait ; jamais le code ni son empreinte de recherche |
 | `team.fork`, `team.rollback` | S2 et S3 | 5 | un appareil a vu deux versions de l'équipe, ou un retour en arrière (l'alerte de fourche) |
 
 ### 1.2 Les accès au serveur

@@ -6462,6 +6462,40 @@ pub async fn team_set_role(
     teams.set_role(&team, &member, &role).await
 }
 
+/// Membres › « Code d'équipe » (MT-5): the code as this device last read it, its link; an administrator's alone reads
+/// the code. The desktop's only, as an admission.
+#[tauri::command]
+pub async fn team_code(teams: TeamsState<'_>, team: String) -> Res<crate::teams::TeamCodeView> {
+    teams.code_of(&team).await
+}
+
+/// « Nouveau code » (the first, or one that retires the one before), « Désactiver », the role or the expiry of the code
+/// (`gesture`: `new`, `settings`, `disable`), and « Vérifier chaque arrivée » (`verify`, with `on`). An
+/// administrator's gesture, the desktop's only.
+#[tauri::command]
+pub async fn team_code_change(
+    teams: TeamsState<'_>,
+    team: String,
+    gesture: String,
+    role: Option<escouade_team::crypto::Arrival>,
+    expiry: Option<escouade_team::teamcode::Expiry>,
+    on: Option<bool>,
+) -> Res<crate::teams::TeamCodeView> {
+    use crate::teams::CodeGesture;
+    let role = role.unwrap_or_default();
+    let gesture = match gesture.as_str() {
+        "new" => CodeGesture::New {
+            role,
+            expiry: expiry.unwrap_or(escouade_team::teamcode::Expiry::Never),
+        },
+        "settings" => CodeGesture::Settings { role, expiry },
+        "disable" => CodeGesture::Disable,
+        "verify" => CodeGesture::Verify(on.unwrap_or(false)),
+        _ => return Err("Ce geste du code d'équipe n'existe pas.".to_string()),
+    };
+    teams.code_change(&team, gesture).await
+}
+
 #[tauri::command]
 pub async fn team_pair_step(teams: TeamsState<'_>, team: String) -> Res<crate::teams::PairView> {
     teams.pair_step(&team).await

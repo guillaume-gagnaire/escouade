@@ -26,6 +26,7 @@ pub mod project;
 pub mod recovery;
 pub mod relay;
 pub mod roster;
+pub mod teamcode;
 pub mod void;
 
 #[cfg(test)]
@@ -49,6 +50,7 @@ pub use invite::{AdmissionCode, InvitationError, InviteLink, Purpose};
 pub use policy::{may_sign, Act, CommitScope};
 pub use recovery::{EscrowKey, EscrowTeamHalf, RecoveryKey};
 pub use roster::{Role, Roster, TeamFingerprint};
+pub use teamcode::{Arrival, CodeKeys, OpenedCard, RequestsKey, TeamCard, TeamCode};
 pub use void::Void;
 
 /// The suite: `MLS_128_DHKEMX25519_CHACHA20POLY1305_SHA256_Ed25519` (0x0003, RFC 9420 §17.1). X25519 and Ed25519
@@ -83,6 +85,9 @@ pub enum Error {
     BadSignature,
     #[error(transparent)]
     Invitation(#[from] InvitationError),
+    /// Not sixteen characters of Crockford's base 32 (MT-5).
+    #[error("this is not a team code: sixteen characters, such as K7Q4-M2XZ-8PRT-W9HB")]
+    BadCode,
     #[error("these words are not a recovery key")]
     Words,
     #[error("only an administrator can do this")]

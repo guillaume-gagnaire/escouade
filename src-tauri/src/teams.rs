@@ -787,6 +787,9 @@ pub use team_thread::OverseerScreen;
 #[path = "teams_costs.rs"]
 mod team_costs;
 
+#[path = "teams_code.rs"]
+mod team_code;
+pub use team_code::{CodeGesture, TeamCodeView};
 #[path = "teams_heard.rs"]
 mod team_heard;
 #[path = "teams_plugins.rs"]
@@ -1516,6 +1519,7 @@ impl Teams {
 
     /// What a link says before joining: its server, the team's six words, whether it is one's own device.
     pub fn join_preview(&self, link: &str) -> Result<JoinPreview, String> {
+        code_said(link)?;
         let link = parse_link(link)?;
         Ok(JoinPreview {
             server: link.server.clone(),
@@ -1526,6 +1530,7 @@ impl Teams {
 
     /// Joins by a link: the device enrols and asks; it is in once an administrator online let it in.
     pub async fn join(&self, link: &str, name: &str) -> Result<TeamView, String> {
+        code_said(link)?;
         let link = parse_link(link)?;
         self.join_by(&link, name).await
     }
@@ -1783,6 +1788,10 @@ impl Teams {
                             }
                             if plan.reads(&audit::KEY_STREAM.0) {
                                 self.read_audit(&mut t).await;
+                            }
+                            // The team code (MT-5): its card follows the administrators and the key.
+                            if plan.reads(&escouade_team::teamcode::ARRIVAL_STREAM.0) {
+                                self.read_code(id, &mut t).await;
                             }
                             Ok(())
                         }
@@ -2191,6 +2200,17 @@ pub fn watch_every() -> Duration {
 
 /// Reads the projects of the team this device follows (TS-5) and sends what waits: the copies the window will read
 /// (TS-6). A project kept to members this device is not among is left aside.
+/// A team code pasted or opened where an invitation goes (MT-5): recognized and said, never sent. The request it makes
+/// is the next step (MT-6).
+fn code_said(text: &str) -> Result<(), String> {
+    match escouade_team::teamcode::parse_link(text) {
+        Some((server, _)) => Err(format!(
+            "C’est le code d’une équipe de {server}. Entrer par un code se fait par une demande qu’un administrateur fait entrer, que cette version n’envoie pas encore : demande-lui une invitation."
+        )),
+        None => Ok(()),
+    }
+}
+
 async fn sync_projects(t: &mut Team, plan: &ReadPlan) -> Result<(), TeamError> {
     for project in t.projects() {
         // In the background, a project a frame named alone (`teams_heard.rs`).

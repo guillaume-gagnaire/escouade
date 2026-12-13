@@ -233,6 +233,27 @@ fn reads_an_invitation_to_a_team_and_keeps_its_secret_out_of_a_bad_one() {
 }
 
 #[test]
+fn reads_a_team_code_and_keeps_the_code_out_of_the_journal_and_of_a_bad_one() {
+    // MT-5: the link an administrator copied, handed to the window in one form (server in lower case, no dashes).
+    let url = "escouade://team/code/team.acme.fr/K7Q4M2XZ8PRTW9HB";
+    assert_eq!(parse(url), DeepLink::TeamCode { link: url.into() });
+    assert_eq!(
+        parse("Escouade://Team/Code/Team.Acme.fr/k7q4-m2xz-8prt-w9hb/"),
+        DeepLink::TeamCode { link: url.into() }
+    );
+    // A code cut, or one of another alphabet: bad, said without the code.
+    for broken in [
+        "escouade://team/code/team.acme.fr/K7Q4M2XZ8PRT",
+        "escouade://team/code/team.acme.fr/K7Q4M2XZ8PRTW9HU",
+        "escouade://team/code/team.acme.fr",
+        "escouade://team/code/team.acme.fr/K7Q4M2XZ8PRTW9HB/more",
+    ] {
+        assert_eq!(parse(broken), bad("escouade://team/code/…"), "{broken}");
+    }
+    assert_eq!(links_in(["escouade.exe", url]), vec![url.to_string()]);
+}
+
+#[test]
 fn reads_the_overseer_s_screen() {
     // ESC-468: what its global shortcut opens, and what a desktop's own shortcut runs under Wayland.
     assert_eq!(parse(crate::hotkey::OVERSEER_LINK), DeepLink::Overseer);

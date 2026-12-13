@@ -31,6 +31,7 @@ both!(
     a_file_of_a_asked_under_b_is_not_found,
     the_live_connection_of_b_hears_nothing_of_a,
     me_lists_the_teams_of_its_account_only,
+    a_code_lookup_says_nothing_of_a_code_of_a,
     a_full_quota_in_b_leaves_a_writing,
     a_device_taken_out_of_a_is_still_served_in_b,
     a_base_of_protocol_1_is_refused,
@@ -60,6 +61,12 @@ const TABLE: &[(&str, &str, Line)] = &[
     // What the server is, its protocols and its certificate (EX-0): nothing of a team.
     ("GET", "/.well-known/escouade", Line::Open),
     ("GET", "/join/{id}", Line::Open),
+    // A team code's card by its lookup (MT-5): what it tells is the card of the code one holds, nothing of a team one
+    // has no code of (`a_code_lookup_says_nothing_of_a_code_of_a`).
+    ("GET", "/v2/codes/{lookup}", Line::Account),
+    // The team code: set, replaced, taken away by an administrator of the team (MT-5).
+    ("PUT", "/v2/teams/{team}/code", Line::Team),
+    ("DELETE", "/v2/teams/{team}/code", Line::Team),
     ("POST", "/v2/enroll", Line::Open),
     ("POST", "/v2/auth/challenge", Line::Open),
     ("POST", "/v2/auth/session", Line::Open),
@@ -301,6 +308,8 @@ struct Team {
     file: [u8; 16],
     ticket: [u8; 16],
     slot: String,
+    /// The lookup of the team's code (MT-5).
+    lookup: [u8; 16],
 }
 
 const LEASE: &str = "overseer";
@@ -382,6 +391,21 @@ impl Team {
             )
             .await
             .ok();
+        let lookup: [u8; 16] = random();
+        let kept: CodeKept = admin
+            .client
+            .put(
+                "/v2/teams/:t/code",
+                &CodePut {
+                    lookup: lookup.to_vec(),
+                    card: b"a sealed card".to_vec(),
+                    expires: None,
+                    role: Role::Member,
+                },
+            )
+            .await
+            .ok();
+        assert!(!kept.replaced);
         Team {
             admin,
             member,
@@ -391,6 +415,7 @@ impl Team {
             file,
             ticket,
             slot: opened.slot,
+            lookup,
         }
     }
 
@@ -454,9 +479,14 @@ impl Team {
             )
             .await
             .0;
+        let code: Answer<CodeCard> = a
+            .client
+            .get(&format!("/v2/codes/{}", hex::encode(self.lookup)))
+            .await;
+        let code = said(code);
         format!(
             "devices {devices:?}\nteam {:?}\nproject {:?}\nsnapshot {:?}\nclaims {:?}\nlease {:?}\nusage {}\n\
-             file {:?}\nproject file {:?}\nslot {tried}",
+             file {:?}\nproject file {:?}\nslot {tried}\ncode {code}",
             team.entries.iter().map(|e| e.seq).collect::<Vec<_>>(),
             project.entries.iter().map(|e| e.seq).collect::<Vec<_>>(),
             said(snapshot),
@@ -892,5 +922,68 @@ async fn an_operator_reads_no_content_of_a_team(b: Backend) {
             .await;
         assert_eq!(status, StatusCode::NOT_FOUND);
     }
+    s.finish().await;
+}
+
+/// §8.2, `GET /v2/codes/{L}`: a device of B finds A's card only by A's lookup (the code's holder); a lookup that does
+/// not exist and the lookup of A's code taken away give the same 404, and B's code, set or taken away, never moves A's.
+async fn a_code_lookup_says_nothing_of_a_code_of_a(b: Backend) {
+    let s = TestServer::start(&b).await;
+    let a = Team::filled(&s).await;
+    let other = Team::filled(&s).await;
+    let before = a.seen().await;
+    // B's administrator sets, replaces, takes away B's code: A's stays.
+    let fresh: [u8; 16] = random();
+    let kept: CodeKept = other
+        .admin
+        .client
+        .put(
+            "/v2/teams/:t/code",
+            &CodePut {
+                lookup: fresh.to_vec(),
+                card: b"B's card".to_vec(),
+                expires: None,
+                role: Role::Member,
+            },
+        )
+        .await
+        .ok();
+    assert!(kept.replaced);
+    let (status, _) = other
+        .admin
+        .client
+        .status(Method::DELETE, "/v2/teams/:t/code", None)
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert_eq!(a.seen().await, before, "nothing of A moved");
+    // A lookup nobody set, and B's code taken away: one same 404.
+    let made_up = other
+        .member
+        .client
+        .status(
+            Method::GET,
+            &format!("/v2/codes/{}", hex::encode(random::<16>())),
+            None,
+        )
+        .await;
+    let removed = other
+        .member
+        .client
+        .status(
+            Method::GET,
+            &format!("/v2/codes/{}", hex::encode(fresh)),
+            None,
+        )
+        .await;
+    assert_eq!(made_up.0, StatusCode::NOT_FOUND);
+    assert_eq!(made_up, removed);
+    // A's lookup gives A's card, and A's team: what the holder of A's code would read.
+    let card: CodeCard = other
+        .member
+        .client
+        .get(&format!("/v2/codes/{}", hex::encode(a.lookup)))
+        .await
+        .ok();
+    assert_eq!(card.team, a.admin.team);
     s.finish().await;
 }
