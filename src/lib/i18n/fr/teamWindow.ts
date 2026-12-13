@@ -13,7 +13,7 @@ export default {
   head: {
     fingerprint: 'empreinte {words}',
     all: 'Toutes les équipes',
-    allHint: 'Créer, rejoindre, récupérer une équipe',
+    allHint: 'Les équipes de ce poste, sous leur serveur, dans Réglages › Serveurs',
   },
   tile: {
     tip: 'Membres, projets, réglages de l’équipe',
@@ -104,9 +104,5 @@ export default {
     breakers: 'Coupe-circuit',
     recovery: 'Nouvelle clé de secours…',
     recoveryHint: '24 mots qui remplacent ceux d’avant. Note-les.',
-  },
-  teams: {
-    title: 'Toutes les équipes',
-    open: 'Ouvrir',
   },
 } as const satisfies Tree;

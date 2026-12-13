@@ -10,6 +10,7 @@
 
 import { api } from './ipc';
 import { onboarding } from './onboarding.svelte';
+import { openServers } from './servers.svelte';
 import { app } from './state.svelte';
 import type { DiscoverAct, Discovery, DiscoverItem, DiscoverLane, DiscoverView, UiEvent } from './types';
 
@@ -316,7 +317,8 @@ export function go(id: ShownDiscovery) {
       app.modal = { kind: 'settings', page: 'accounts' };
       return;
     case 'team':
-      app.modal = { kind: 'team', step: 'join' };
+      // Réglages › Serveurs, where the teams are under their server (MT-7, docs/TEAM-MULTI.md § 12.2).
+      openServers();
       return;
     case 'remote':
       return;

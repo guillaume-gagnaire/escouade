@@ -36,7 +36,6 @@ export default {
     title: 'Un premier projet',
     addProject: 'Ajouter un projet…',
     /** The way to the teams with no project yet (TU-5): « Avancé » no longer has it. */
-    team: 'Rejoindre ou créer une équipe…',
   },
   /** The window that adds a project. */
   newProject: {

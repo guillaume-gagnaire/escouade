@@ -6,9 +6,11 @@
   import { errorText, teams, teamsApi } from '../../lib/teams.svelte';
   import SixWords from './SixWords.svelte';
 
-  let { onback, ondone }: { onback: () => void; ondone: () => void } = $props();
+  let { onback, ondone, server: given = '' }: { onback: () => void; ondone: () => void; server?: string } = $props();
 
-  let server = $state('');
+  /** The team server it opens under (Réglages › Serveurs, MT-7), else typed here. */
+  // svelte-ignore state_referenced_locally
+  let server = $state(given);
   let code = $state('');
   let name = $state('');
   let busy = $state(false);

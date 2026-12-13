@@ -43,6 +43,7 @@ export const knowsServers = (): boolean => (servers.view?.servers.length ?? 0) >
  * `address` written in it already (a server to pair again).
  */
 export function openConnect(address = ''): void {
+  joining.open = false;
   adding.address = address;
   adding.open = true;
   app.modal = { kind: 'settings', page: 'servers' };
@@ -50,6 +51,25 @@ export function openConnect(address = ''): void {
 
 /** « Ajouter un serveur » open in Réglages › Serveurs, and the address it opens on. */
 export const adding = $state<{ open: boolean; address: string }>({ open: false, address: '' });
+
+/**
+ * « Rejoindre avec un code » open in Réglages › Serveurs (MT-7, docs/TEAM-MULTI.md § 6.4): under a team server
+ * (`server`, its host), or from « Rejoindre une équipe… » with none (a link says its server).
+ */
+export const joining = $state<{ open: boolean; server: string }>({ open: false, server: '' });
+
+/**
+ * Réglages › Serveurs (MT-7, § 12.2): where the entries of the teams go — the list (« Toutes les équipes »,
+ * « À découvrir »), « Ajouter un serveur », or « Rejoindre avec un code » (under `server` when given).
+ */
+export function openServers(gesture: 'list' | 'add' | 'join' = 'list', server = ''): void {
+  if (gesture === 'add') return openConnect();
+  adding.open = false;
+  adding.address = '';
+  joining.open = gesture === 'join';
+  joining.server = gesture === 'join' ? server : '';
+  app.modal = { kind: 'settings', page: 'servers' };
+}
 
 export type ServerKind = 'team' | 'run';
 

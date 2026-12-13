@@ -196,7 +196,8 @@ describe('« Essayer » leads to the real screen, and never does the gesture its
     go('launch');
     expect(app.modal).toEqual({ kind: 'settings', page: 'launch', projectId: 'p1' });
     go('team');
-    expect(app.modal).toEqual({ kind: 'team', step: 'join' });
+    // Réglages › Serveurs, where the teams are under their server (MT-7, docs/TEAM-MULTI.md § 12.2).
+    expect(app.modal).toEqual({ kind: 'settings', page: 'servers' });
   });
 
   it('with no project, it starts with one', () => {

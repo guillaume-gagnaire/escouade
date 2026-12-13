@@ -6,7 +6,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use crate::integrations::secrets::{MemoryStore, SecretStore};
-use crate::teams::{address, is_loopback, parse_link, qr_svg, say, Teams, FORK, OLD_FORM};
+use crate::teams::{address, is_loopback, parse_link, qr_svg, say, Teams, CREATE_REFUSED, FORK, OLD_FORM};
 use escouade_team::{ClientError, Error as TeamError};
 
 /// What the window says when the team server and this Escouade do not speak the same protocol, or the server has not a
@@ -321,6 +321,19 @@ async fn two_teams_of_one_server_under_one_account_and_the_server_removed() {
     assert!(alice.list().await.is_empty());
     let after = alice.server_account(&host).await.unwrap_err();
     assert!(after.contains("pas de compte"), "{after}");
+    task.abort();
+}
+
+/// MT-7: « Créer une équipe » asks no token; a server that does not let this account create a team says so, as what to
+/// do, never as a token to type; nothing is kept on this device.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_team_created_without_a_right_is_refused_as_what_to_do() {
+    let (_server, host, task, dir) = server().await;
+    let alice = teams(&dir.path().join("a"), Arc::new(MemoryStore::default()));
+    let refused = alice.create(&host, "", "Acme", None).await.unwrap_err();
+    assert_eq!(refused, CREATE_REFUSED);
+    assert!(!refused.contains("jeton"), "{refused}");
+    assert!(alice.list().await.is_empty());
     task.abort();
 }
 

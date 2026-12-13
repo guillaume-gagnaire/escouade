@@ -6322,7 +6322,7 @@ pub async fn team_create(
     core: CoreState<'_>,
     teams: TeamsState<'_>,
     server: String,
-    token: String,
+    token: Option<String>,
     name: String,
     escrow_public: Option<String>,
     escrow_holder: Option<String>,
@@ -6334,7 +6334,9 @@ pub async fn team_create(
         }
         _ => None,
     };
-    let created = teams.create(&server, &token, &name, escrow).await?;
+    let created = teams
+        .create(&server, token.as_deref().unwrap_or(""), &name, escrow)
+        .await?;
     // A team of one's own: the discovery « Ton équipe » is done (ESC-506).
     core.discover_done(crate::model::Discovery::Team);
     Ok(created)

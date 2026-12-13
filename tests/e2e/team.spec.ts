@@ -5,6 +5,10 @@
 // client's request whose words differ is refused, its invitation cancelled and said so. Then the alarm of a fork as
 // the window shows it. With `ESCOUADE_TEAM_SHOTS=<folder>`, the screens are kept there, dark and light.
 //
+// The ways in are those of Réglages › Serveurs (MT-7): « Ajouter un serveur », then under the team server « Créer une
+// équipe » (no token: until MT-4, the test adds the token of `test-team` to the window's call) and « Rejoindre avec un
+// code »; its menu « … » for a device of one's account and a recovery.
+//
 // The server's binary is built when it is not there (`cargo build -p escouade-team-server --features test-support`). Its port: the worktree's
 // last one (`ESCOUADE_PORT_BASE` + 9) when the run has a range, else one the system gives.
 
@@ -15,7 +19,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixture';
-import { openTeam, openTeamsMenu } from './team-window';
+import { addTeamServer, createWithToken, openServers, openTeam, teamServer } from './team-window';
 import { hasTestTeam } from './team-server-bin';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -82,24 +86,9 @@ test.afterAll(async () => {
 
 test.use({ appEnv: { ESCOUADE_TEAMS_EVERY_MS: '800' } });
 
-/** The window of the team by its tile in the rail (TU-5); with no team yet, « + » › « Équipes… ». « Avancé » no longer
- *  speaks of the team. */
+/** The window of the team by its tile in the rail (TU-5). « Avancé » no longer speaks of the team. */
 async function openTeams(page: Page) {
-  const tile = page.getByTestId('team-tile');
-  await expect(tile.or(page.locator('nav.rail').getByRole('button', { name: 'Ajouter un projet' })).first()).toBeVisible({
-    timeout: 30_000,
-  });
-  // The team is read a moment after the start: its tile comes then.
-  if (
-    await page.evaluate(async () => {
-      const ipc = (window as unknown as { __TAURI_INTERNALS__: { invoke(c: string, a?: unknown): Promise<unknown> } }).__TAURI_INTERNALS__;
-      return ((await ipc.invoke('team_list')) as unknown[]).length > 0;
-    })
-  ) {
-    await openTeam(page);
-  } else {
-    await openTeamsMenu(page);
-  }
+  await openTeam(page);
 }
 
 /** The window in a theme, as « Thème » sets it. */
@@ -129,12 +118,13 @@ test('a team created, an invitation, a second client that joins and is let in by
   test.setTimeout(240_000);
   let page = app.page;
 
-  // Alice creates the team.
-  await openTeams(page);
-  await shoot(page, '01-equipes-vide');
-  await page.getByRole('button', { name: /Créer une équipe/ }).click();
-  await page.getByLabel('Adresse du serveur').fill(host);
-  await page.getByLabel(/Jeton de création/).fill(token);
+  // Alice adds the team server, then creates the team under it: its address said, a name, no token.
+  const added = await addTeamServer(page, host);
+  await shoot(page, '01-serveur-reconnu');
+  await createWithToken(page, token);
+  await added.getByTestId('add-server-create').click();
+  await expect(page.getByTestId('team-create-server')).toContainText(host);
+  await expect(page.getByLabel(/[Jj]eton/)).toHaveCount(0);
   await page.getByLabel('Nom de l’équipe').fill('ACME');
   await shoot(page, '02-creer');
   await page.getByRole('button', { name: 'Créer l’équipe' }).click();
@@ -176,7 +166,7 @@ test('a team created, an invitation, a second client that joins and is let in by
   await expect(page.getByText(/Prêt : la demande de l’invité apparaîtra ici/)).toBeVisible();
   await shoot(page, '06-invitation');
   expect(link).not.toMatch(/https?:/);
-  await expect(page.getByText(/l’invité le colle dans « Rejoindre par un lien »/)).toBeVisible();
+  await expect(page.getByText(/l’invité le colle dans « Rejoindre avec un code »/)).toBeVisible();
   // The page of a link of before: a fixed text, no script to read what follows the `#`.
   const id = /\/([0-9a-f]{32})#/.exec(link)![1];
   const old = `https://${host}/join/${id}#${link.split('#')[1]}`;
@@ -191,9 +181,12 @@ test('a team created, an invitation, a second client that joins and is let in by
   fs.mkdirSync(bobData);
   fs.writeFileSync(path.join(bobData, 'settings.json'), fs.readFileSync(path.join(app.data, 'settings.json')));
   page = await app.restartAs(bobData);
-  await openTeams(page);
-  await expect(page.getByText('Aucune équipe sur cet appareil. Crées-en une ou rejoins-en une.')).toBeVisible();
-  await page.getByRole('button', { name: /Rejoindre par un lien/ }).click();
+  // No server yet: « Ajouter un serveur », then « Rejoindre avec un code », the link pasted (MT-7).
+  await expect((await openServers(page)).getByTestId('servers-empty')).toBeVisible();
+  const bobAdd = await addTeamServer(page, host);
+  await bobAdd.getByRole('textbox', { name: 'Le code d’équipe, ou le lien' }).fill(link);
+  await bobAdd.getByRole('button', { name: 'Continuer' }).click();
+  await expect(page.getByLabel('Lien d’invitation')).toHaveValue(link);
   // The link of before: refused, with the word to ask for a new one; nothing sent.
   await page.getByLabel('Lien d’invitation').fill(old);
   await expect(page.getByText(/a l’ancienne forme/)).toBeVisible();
@@ -259,20 +252,32 @@ test('a team created, an invitation, a second client that joins and is let in by
   // The same six words, in the head of the team's window.
   await expect(page.getByRole('dialog', { name: 'ACME' })).toContainText(`empreinte ${six.join(' · ')}`);
   await shoot(page, '11-membre');
-  // The screens of a new device by a code, and of a recovery, from « Toutes les équipes ».
+  // « Toutes les équipes »: Réglages › Serveurs, ACME under its server; the screens of a new device by a code and of a
+  // recovery in the server's menu « … », then « Rejoindre avec un code » (MT-7).
   await page.getByRole('button', { name: 'Toutes les équipes' }).click();
-  await page.getByRole('button', { name: /Ajouter cet appareil par un code/ }).click();
+  const settings = page.getByRole('dialog', { name: 'Réglages' });
+  await expect(teamServer(settings, host).getByTestId('server-team')).toContainText('ACME', { timeout: 30_000 });
+  await shoot(page, '11b-serveurs');
+  const more = () =>
+    teamServer(settings, host)
+      .getByRole('button', { name: `Plus d’actions pour ${host}` })
+      .click();
+  await more();
+  await page.getByRole('menuitem', { name: 'Ajouter un appareil à mon compte' }).click();
+  await expect(page.getByLabel('Adresse du serveur')).toHaveValue(host);
   await page.getByLabel('Code de 10 caractères').fill('k7q4m2xz8p');
   await expect(page.getByLabel('Code de 10 caractères')).toHaveValue('K7Q4M-2XZ8P');
   await shoot(page, '12-code-nouvel-appareil');
   await page.getByRole('button', { name: 'Retour' }).click();
-  await page.getByRole('button', { name: /Récupérer une équipe/ }).click();
+  await more();
+  await page.getByRole('menuitem', { name: 'Récupérer une équipe' }).click();
   await expect(page.getByLabel(/Les six mots de l’équipe/)).toBeVisible();
   await shoot(page, '13-recuperer');
   await page.getByRole('button', { name: 'Retour' }).click();
   // The link a second time (a third data folder would be told; here, Bob himself): refused, said.
-  await page.getByRole('button', { name: /Rejoindre par un lien/ }).click();
-  await page.getByLabel('Lien d’invitation').fill(link);
+  await teamServer(settings, host).getByRole('button', { name: 'Rejoindre avec un code' }).click();
+  await settings.getByTestId('join-code-field').fill(link);
+  await settings.getByRole('button', { name: 'Continuer' }).click();
   await page.getByRole('button', { name: 'Rejoindre', exact: true }).click();
   await expect(page.getByRole('dialog').getByRole('alert')).toContainText('déjà dans l’équipe');
 

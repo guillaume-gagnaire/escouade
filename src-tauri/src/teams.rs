@@ -214,6 +214,22 @@ const LAST_ADMIN: &str =
     "C’est le dernier administrateur de l’équipe : nomme d’abord quelqu’un d’autre administrateur.";
 
 /// What the window says of an error of the team client, in French.
+/// A creation the server refuses for want of a right (MT-7): said as what to do, never as a token to type.
+fn create_refusal(e: &TeamError) -> Option<String> {
+    match e {
+        TeamError::Client(c)
+            if matches!(c.code(), Some("bad_token" | "token_used" | "forbidden" | "not_allowed")) =>
+        {
+            Some(CREATE_REFUSED.into())
+        }
+        _ => None,
+    }
+}
+
+/// The server does not let this account create a team (M1).
+pub const CREATE_REFUSED: &str =
+    "Ce serveur ne te laisse pas créer d’équipe : demande l’accès à son propriétaire, ou installe ton propre serveur.";
+
 pub fn say(e: &TeamError) -> String {
     if e.alarm().is_some() {
         return FORK.into();
@@ -1211,7 +1227,9 @@ impl Teams {
         })
     }
 
-    /// Creates a team on the server with the token of `escouade-team-server init`. Gives its 24 words, shown once.
+    /// Creates a team on the server (« Créer une équipe » under it, MT-7): the window asks no token any more; the
+    /// server decides whether this account may create one (M1, MT-2/MT-4). A token given still goes (a server of
+    /// before). Gives its 24 words, shown once.
     pub async fn create(
         &self,
         server: &str,
@@ -1221,9 +1239,6 @@ impl Teams {
     ) -> Result<Created, String> {
         let (base, host) = address(server)?;
         let token = token.trim();
-        if token.is_empty() {
-            return Err("Donne le jeton que `escouade-team-server init` a affiché.".into());
-        }
         let escrow: Option<EscrowTeamHalf> = match escrow {
             Some((half, holder)) => {
                 Some(escouade_team::escrow::parse_team(&half, &holder).map_err(|e| say(&e))?)
@@ -1233,7 +1248,7 @@ impl Teams {
         let setup = self.setup(&base, &host)?;
         let (mut team, recovery) = Team::create(setup, token, MemberId(random_id()), escrow, now())
             .await
-            .map_err(|e| say(&e))?;
+            .map_err(|e| create_refusal(&e).unwrap_or_else(|| say(&e)))?;
         let _ = team.sync().await;
         let id = hex::encode(team.id());
         let words: Vec<String> = recovery.words().iter().map(|w| w.to_string()).collect();

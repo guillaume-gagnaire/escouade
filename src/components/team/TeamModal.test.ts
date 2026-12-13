@@ -69,11 +69,35 @@ describe('the screens of the team server (TS-3)', () => {
       'L’organisation peut lire le contenu de cette équipe (clé de séquestre détenue par le RSSI d’ACME).',
     );
     expect(within(card).getByText(/Nommes-en un second/)).toBeInTheDocument();
-    // The teams of this device and the ways in, from « Toutes les équipes ».
+    // « Toutes les équipes »: Réglages › Serveurs, where the teams are under their server (MT-7, § 12.2).
     await userEvent.click(screen.getByRole('button', { name: 'Toutes les équipes' }));
-    expect(screen.getByRole('button', { name: 'ACME' })).toHaveTextContent('Administrateur');
-    for (const name of [/Créer une équipe/, /Rejoindre par un lien/, /Ajouter cet appareil par un code/, /Récupérer une équipe/])
-      expect(screen.getByRole('button', { name })).toBeInTheDocument();
+    expect(app.modal).toEqual({ kind: 'settings', page: 'servers' });
+  });
+
+  it('opened on the list of the teams, or on a team’s window with no team here, goes to Réglages › Serveurs (MT-7)', async () => {
+    fakeBackend({ team_list: () => [] });
+    render(TeamModal);
+    await waitFor(() => expect(app.modal).toEqual({ kind: 'settings', page: 'servers' }));
+    cleanup();
+    app.modal = { kind: 'team', step: 'teams' };
+    render(TeamModal, { props: { step: 'teams' } });
+    await waitFor(() => expect(app.modal).toEqual({ kind: 'settings', page: 'servers' }));
+  });
+
+  it('creates a team under its server with no token: the server is said, the name is all that is typed (MT-7)', async () => {
+    const backend = fakeBackend({ team_list: () => [], team_create: () => ({ team: team(), words: WORDS }) });
+    render(TeamModal, { props: { step: 'create', server: 'team.acme.fr' } });
+    expect(screen.getByTestId('team-create-server')).toHaveTextContent('team.acme.fr');
+    expect(screen.queryByLabelText(/Adresse du serveur/)).toBeNull();
+    expect(document.body.textContent).not.toMatch(/[Jj]eton/);
+    await fill(screen.getByLabelText(/Nom de l’équipe/), 'Bureau d’études');
+    await userEvent.click(screen.getByRole('button', { name: 'Créer l’équipe' }));
+    expect(backend.called('team_create')[0].args).toEqual({
+      server: 'team.acme.fr',
+      name: 'Bureau d’études',
+      escrowPublic: null,
+      escrowHolder: null,
+    });
   });
 
   it('says the fork, what is stopped, the head to compare, and lets the user try again or remove the team', async () => {
@@ -224,12 +248,12 @@ describe('the screens of the team server (TS-3)', () => {
     const create = screen.getByRole('button', { name: 'Créer l’équipe' });
     expect(create).toBeDisabled();
     await fill(screen.getByLabelText(/Adresse du serveur/), 'team.acme.fr');
-    await fill(screen.getByLabelText(/Jeton de création/), 'le-jeton');
+    // No token asked (MT-7): the server decides whether this account may create a team.
+    expect(screen.queryByLabelText(/[Jj]eton/)).toBeNull();
     await fill(screen.getByLabelText(/Nom de l’équipe/), 'ACME');
     await userEvent.click(create);
     expect(backend.called('team_create')[0].args).toEqual({
       server: 'team.acme.fr',
-      token: 'le-jeton',
       name: 'ACME',
       escrowPublic: null,
       escrowHolder: null,
@@ -281,7 +305,6 @@ describe('the screens of the team server (TS-3)', () => {
     });
     render(TeamModal, { props: { step: 'create' } });
     await userEvent.type(screen.getByLabelText(/Adresse du serveur/), 'team.acme.fr');
-    await userEvent.type(screen.getByLabelText(/Jeton de création/), 'le-jeton');
     await userEvent.click(screen.getByLabelText('Ajouter une clé de séquestre de l’organisation'));
     expect(screen.getByText(/L’organisation pourra lire tout le contenu. Chaque membre en est informé/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Créer l’équipe' })).toBeDisabled();

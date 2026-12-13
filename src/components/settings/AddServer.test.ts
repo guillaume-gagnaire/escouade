@@ -151,7 +151,7 @@ describe('« Ajouter un serveur »', () => {
     expect(app.modal).toEqual({ kind: 'team', step: 'join', link });
   });
 
-  it('a team server, recognized: today’s ways, « Créer une équipe » on its address', async () => {
+  it('a team server, recognized: « Rejoindre avec un code » in place, « Créer une équipe » on its address (MT-7)', async () => {
     answer = () => ({
       outcome: 'recognized',
       kind: 'team',
@@ -171,8 +171,23 @@ describe('« Ajouter un serveur »', () => {
     expect(kind).toHaveTextContent('Reconnu');
     // The field kept, read-only, with « Modifier ».
     expect(screen.getByRole('textbox', { name: 'Adresse du serveur' })).toHaveAttribute('readonly');
+    // No text asks for a creation token any more.
+    expect(document.body.textContent).not.toMatch(/[Jj]eton/);
+    // « Rejoindre avec un code »: its field in place; an invitation link goes on to « Rejoindre » on it.
+    const join = screen.getByTestId('join-code');
+    expect(within(join).getByRole('textbox', { name: 'Le code d’équipe, ou le lien' })).toHaveAttribute(
+      'placeholder',
+      'XXXX-XXXX-XXXX-XXXX',
+    );
+    // A team code: read, said as not opened yet (MT-5, MT-6), nothing sent.
+    await userEvent.type(within(join).getByRole('textbox'), 'k7q4-m2xz-8prt-w9hb');
+    await userEvent.click(within(join).getByRole('button', { name: 'Continuer' }));
+    expect(screen.getByTestId('join-code-said')).toHaveTextContent('Demande à l’administrateur un lien d’invitation.');
     await userEvent.click(screen.getByTestId('add-server-create'));
     expect(app.modal).toEqual({ kind: 'team', step: 'create', server: 'team.acme.fr' });
+    // « Récupérer une équipe » under the two ways, on its server.
+    await userEvent.click(screen.getByRole('button', { name: /Récupérer une équipe avec ta clé de secours/ }));
+    expect(app.modal).toEqual({ kind: 'team', step: 'recover', server: 'team.acme.fr' });
   });
 
   it('a new execution server without an owner: the claim code of its log, or this computer inscribed', async () => {
