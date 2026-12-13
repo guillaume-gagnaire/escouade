@@ -114,6 +114,18 @@ export function claimServer(ask: { url: string; name: string; device: string; co
   return local<Outcome<string>>('servers_claim', { ask });
 }
 
+/** A team server claimed by this computer (MT-2): its host, and the fingerprint pinned. */
+export interface TeamClaimed {
+  server: string;
+  fingerprint?: string | null;
+}
+
+/** « Prendre le serveur » of a new team server (MT-2): the same ways as an execution server's, this computer then its
+ * owner (no team yet). Its host and pin, or the problem. */
+export function claimTeamServer(ask: { url: string; code?: string; pasted?: string }): Promise<Outcome<TeamClaimed>> {
+  return local<Outcome<TeamClaimed>>('servers_claim_team', { ask });
+}
+
 /** « Appairer ce poste » (EX-3): a server already taken, by the code its owner made (`ABCD-EFGH · AB3D-…`, the short
  * fingerprint with it); this computer's device there one of its key. The server's id, or the problem. */
 export function pairServer(ask: { url: string; code: string; name: string; device: string; pasted?: string }): Promise<Outcome<string>> {

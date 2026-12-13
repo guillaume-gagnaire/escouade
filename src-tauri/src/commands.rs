@@ -8331,6 +8331,137 @@ pub async fn servers_claim(
     Ok(servers.inner().claim(&settings, &data, ask).await)
 }
 
+/// « Prendre le serveur » of a new team server (MT-2, ESC-861): the server recognized at `ask.url` claimed by this
+/// device, by this computer's owner key (the same as for an execution server, `docs/TEAM-MULTI.md` §5) or by the line
+/// of its log; nothing is signed, sent nor pinned before its certificate is proved. Its host and the fingerprint
+/// pinned, or the problem; never a secret.
+#[cfg(feature = "desktop")]
+#[tauri::command]
+pub async fn servers_claim_team(
+    servers: ServersState<'_>,
+    teams: TeamsState<'_>,
+    ask: crate::servers::ServerClaimAsk,
+) -> Res<crate::servers::Outcome<crate::teams::TeamClaimed>> {
+    Ok(claim_team(servers.inner(), teams.inner(), ask).await)
+}
+
+/// [`servers_claim_team`], without Tauri (its test drives it against a real `escouade-team-server`).
+#[cfg(feature = "desktop")]
+pub(crate) async fn claim_team(
+    servers: &crate::servers::Servers,
+    teams: &crate::teams::Teams,
+    ask: crate::servers::ServerClaimAsk,
+) -> crate::servers::Outcome<crate::teams::TeamClaimed> {
+    use crate::servers::{Outcome, Problem};
+    use escouade_team::claim::By;
+    let refused = |code: &str, message: String| Outcome::Problem {
+        problem: Problem::Refused {
+            code: format!("claim-{code}"),
+            message,
+        },
+    };
+    let line = ask.code.clone().filter(|c| !c.trim().is_empty());
+    let pasted = ask.pasted.clone().filter(|p| !p.trim().is_empty());
+    let secrets = match &line {
+        Some(_) => None,
+        None => match servers.claim_secrets() {
+            Ok(s) => Some(s),
+            Err(e) => return refused("keychain", e.to_string()),
+        },
+    };
+    let by = match (&line, &secrets) {
+        (Some(line), _) => By::Code { line },
+        (None, Some((seed, key))) => By::Owner {
+            seed,
+            claim_key: key.as_ref(),
+            pasted: pasted.as_deref(),
+        },
+        (None, None) => return refused("keychain", String::new()),
+    };
+    let by_key = line.is_none();
+    match teams.claim_server(&ask.url, by).await {
+        Ok(claimed) => {
+            if claimed.used_claim_key {
+                servers.claim_key_used();
+            }
+            Outcome::Ok { value: claimed }
+        }
+        Err(e) => {
+            log::info!(
+                "teams: a claim of a team server refused: {}",
+                claim_reason(&e, by_key)
+            );
+            refused(claim_reason(&e, by_key), claim_said(&e, by_key))
+        }
+    }
+}
+
+/// The reason of a refused claim, as the screen tells them (`claim-<reason>`): the same as an execution server's.
+#[cfg(feature = "desktop")]
+fn claim_reason(e: &escouade_team::claim::ClaimError, by_key: bool) -> &str {
+    use escouade_team::claim::ClaimError;
+    match e {
+        ClaimError::Reach(_) | ClaimError::Net(_) => "net",
+        ClaimError::Proof(_) if by_key => "mac",
+        ClaimError::Proof(_) => "fingerprint",
+        ClaimError::NeedsProof => "proof",
+        ClaimError::NotACode => "code",
+        ClaimError::Keychain(_) => "keychain",
+        ClaimError::Refused { error, .. } => error.as_str(),
+    }
+}
+
+/// What the screen says of a refused claim: never a secret (the client's errors carry none).
+#[cfg(feature = "desktop")]
+fn claim_said(e: &escouade_team::claim::ClaimError, by_key: bool) -> String {
+    use escouade_team::claim::ClaimError;
+    match e {
+        ClaimError::Reach(e) | ClaimError::Net(e) => e.clone(),
+        ClaimError::Proof(_) if by_key => tr!(
+            "La preuve du certificat ne tient pas : ce n’est pas la clé de prise de ce poste, ou pas le serveur attendu. Rien n’a été signé.",
+            "The certificate's proof does not hold: not this computer's claim key, or not the server expected. Nothing was signed."
+        ),
+        ClaimError::Proof(_) => tr!(
+            "Cette empreinte n’est pas celle du certificat que présente le serveur : rien n’a été envoyé. Vérifie que c’est bien ton serveur.",
+            "This fingerprint is not the one of the certificate the server presents: nothing was sent. Check that it is your server."
+        ),
+        ClaimError::NeedsProof => tr!(
+            "Ce serveur a son propre certificat : colle l’empreinte de son journal, ou inscris ce poste avec sa clé de prise.",
+            "This server has its own certificate: paste the fingerprint of its log, or inscribe this computer with its claim key."
+        ),
+        ClaimError::NotACode => tr!(
+            "Ce n’est pas un code de prise : colle la ligne entière du journal du serveur.",
+            "This is not a claim code: paste the whole line of the server's log."
+        ),
+        ClaimError::Keychain(e) => e.clone(),
+        ClaimError::Refused { error, .. } => match error.as_str() {
+            "taken" => tr!("Ce serveur a déjà un propriétaire.", "This server already has an owner."),
+            "signature" => tr!(
+                "Le serveur attend la clé d’un autre poste.",
+                "The server waits for another computer's key."
+            ),
+            "code" => tr!(
+                "Ce n’est pas le code de prise de ce serveur : recopie la ligne de son journal à son dernier démarrage.",
+                "This is not this server's claim code: copy the line of its log at its last start again."
+            ),
+            "wait" => tr!("Un essai par minute : réessaie dans une minute.", "One try a minute: try again in a minute."),
+            "paused" => tr!(
+                "Trop de codes faux : le serveur n’en lit plus pendant 15 minutes.",
+                "Too many wrong codes: the server reads none for 15 minutes."
+            ),
+            "way" => tr!(
+                "Ce serveur attend une autre voie de prise (sa clé inscrite, ou le code de son journal).",
+                "This server waits for another way (its inscribed key, or the code of its log)."
+            ),
+            "address" => tr!(
+                "Le serveur ne reçoit pas cette adresse : utilise celle par laquelle il est joint.",
+                "The server does not receive this address: use the one it is reached by."
+            ),
+            other => tr!("Le serveur refuse : {other}.", "The server refuses: {other}."),
+        },
+    }
+}
+
 /// « Appairer ce poste » (EX-3): the server at `ask.url`, already taken, paired by the code its owner made, this
 /// computer's device there one of its key; nothing sent before its certificate is validated, pinned or proved. Its id,
 /// or the problem.

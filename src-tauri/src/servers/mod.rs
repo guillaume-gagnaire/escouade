@@ -699,6 +699,18 @@ impl Servers {
         claim::lines(&*self.claim_store())
     }
 
+    /// The secrets of a claim of a team server (MT-2, `docs/TEAM-MULTI.md` §5: this computer's one owner key, for both
+    /// kinds of servers): its owner key's seed, and the claim key that waits for a claim. Never shown.
+    pub fn claim_secrets(&self) -> Result<([u8; 32], Option<[u8; 32]>)> {
+        let store = self.claim_store();
+        Ok((claim::owner_seed(&*store)?, claim::claim_key(&*store)))
+    }
+
+    /// The claim key proved a certificate: forgotten (one use).
+    pub fn claim_key_used(&self) {
+        claim::forget_claim_key(&*self.claim_store());
+    }
+
     /// This computer's owner key, as `ESCOUADE_OWNER` holds it: what « Ce serveur t'attend » compares.
     pub fn owner_line(&self) -> Result<String> {
         Ok(

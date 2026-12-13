@@ -171,6 +171,9 @@ export default defineZone('servers', {
       doneText:
         'This computer is its first device. It shows itself there by its key, kept in the keychain: no token crosses the network{pinned}.',
       donePinned: ', and the server’s certificate is pinned ({fingerprint})',
+      teamWaitsText: 'It was installed with this computer’s key: take it. You will be its owner, and at first only you create teams on it.',
+      teamDoneText:
+        'This computer is its owner. It shows itself there by its own key, kept in the keychain{pinned}. Teams are then created on it from Escouade.',
       open: 'Open the space',
       opening: 'Opening…',
       failed: 'The claim did not go through',
