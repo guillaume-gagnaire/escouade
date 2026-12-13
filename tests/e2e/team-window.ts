@@ -36,7 +36,8 @@ export async function addTeamServer(page: Page, host: string): Promise<Locator> 
   const dialog = await openServers(page);
   await dialog.getByRole('button', { name: 'Ajouter un serveur' }).first().click();
   const add = dialog.getByTestId('add-server');
-  await add.getByTestId('add-server-address').fill(host);
+  // A server of the test speaks http on the loopback: its scheme said, else https is tried.
+  await add.getByTestId('add-server-address').fill(/^https?:\/\//.test(host) ? host : `http://${host}`);
   await add.getByTestId('add-server-submit').click();
   await expect(add.getByTestId('add-server-kind')).toHaveAttribute('data-kind', 'team', { timeout: 30_000 });
   return add;
@@ -49,14 +50,19 @@ export function teamServer(dialog: Locator, host: string): Locator {
 
 /**
  * Until a team is created without a token (MT-4), the server of the tests creates one with the token of `test-team`:
- * the window's own « Créer une équipe » asks none, so the token is added to its call, for this page only.
+ * the window's own « Créer une équipe » asks none, so the token is added to its call, for this page only. Tauri's
+ * `invoke` and `ipc` are frozen; its IPC goes by `fetch` to the `ipc` scheme, the command at the end of the address,
+ * its arguments a JSON body: that body gets the token.
  */
 export async function createWithToken(page: Page, token: string): Promise<void> {
   await page.evaluate((token) => {
-    const ipc = (
-      window as unknown as { __TAURI_INTERNALS__: { invoke(c: string, a?: Record<string, unknown>, o?: unknown): Promise<unknown> } }
-    ).__TAURI_INTERNALS__;
-    const invoke = ipc.invoke.bind(ipc);
-    ipc.invoke = (c, a, o) => invoke(c, c === 'team_create' ? { ...a, token } : a, o);
+    const send = window.fetch.bind(window);
+    window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      if (/\/team_create(\?|$)/.test(url) && typeof init?.body === 'string') {
+        init = { ...init, body: JSON.stringify({ ...JSON.parse(init.body), token }) };
+      }
+      return send(input, init);
+    };
   }, token);
 }

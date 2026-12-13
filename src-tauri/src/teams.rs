@@ -217,6 +217,9 @@ const LAST_ADMIN: &str =
 /// A creation the server refuses for want of a right (MT-7): said as what to do, never as a token to type.
 fn create_refusal(e: &TeamError) -> Option<String> {
     match e {
+        // The server's « bad_token » / « token_used » come back as an invitation's words: at a creation they mean the
+        // account has no right to create here.
+        TeamError::InvitationUnknown | TeamError::InvitationUsed => Some(CREATE_REFUSED.into()),
         TeamError::Client(c)
             if matches!(c.code(), Some("bad_token" | "token_used" | "forbidden" | "not_allowed")) =>
         {

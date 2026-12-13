@@ -6314,7 +6314,8 @@ pub async fn team_list(teams: TeamsState<'_>) -> Res<Vec<crate::teams::TeamView>
     Ok(teams.list().await)
 }
 
-/// Creates a team: the server's address, the token of `escouade-team-server init`, a name, and the organisation's
+/// Creates a team: the server's address, a token only for a server that still asks one (else none: a refusal is said in
+/// words), a name, and the organisation's
 /// escrow key if any (the team's half of it, `escouade-escrow-team:2:`, and who holds it). Gives the 24 words of the
 /// recovery key, shown once.
 #[tauri::command]

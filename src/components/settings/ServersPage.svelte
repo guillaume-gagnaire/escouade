@@ -208,7 +208,6 @@
 {:else if joining.open}
   <div class="joinpage" data-testid="join-page">
     <JoinWithCode server={joining.server} autofocus />
-    <p class="foot"><Icon name="info" size={12} /><span>{t('servers.join.intro')}</span></p>
   </div>
 {:else if nothing}
   <div class="empty" data-testid="servers-empty">
