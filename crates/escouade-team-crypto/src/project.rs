@@ -801,8 +801,9 @@ impl<P: OpenMlsProvider> TeamDevice<P> {
     }
 
     /// Joins a project's group by a Welcome of the team's stream. False when it is not for this device (or this
-    /// device is in the group already). The group must be of this team and of that project, and every leaf a device
-    /// of a member of the team who has access.
+    /// device is in the group already). The group must be of this team and of that project, every leaf a device
+    /// of a member of the team who has access, and the Welcome's author a leaf of the team (its signature key with it):
+    /// an administrator, or this member adding its own device.
     pub fn project_accept_welcome(
         &mut self,
         project: &ProjectId,
@@ -839,6 +840,22 @@ impl<P: OpenMlsProvider> TeamDevice<P> {
             {
                 return Err(refuse("a project's leaf of no member who has access"));
             }
+        }
+        // openmls checked the author's signature with the key of its leaf: that key must be the one of a leaf of the
+        // team, or the server or a teammate would bring this device into a group whose keys they hold.
+        let team = self.team_view()?;
+        let sender = staged.welcome_sender().map_err(mls)?;
+        let sender = Leaf {
+            identity: Identity::from_credential(sender.credential())?,
+            signature_key: sender.signature_key().as_slice().to_vec(),
+        };
+        if !team.has_leaf(&sender)
+            || !(team.is_admin(&sender.identity.member)
+                || sender.identity.member == self.identity().member)
+        {
+            return Err(refuse(
+                "a project's Welcome by no administrator of the team",
+            ));
         }
         let group = staged.into_group(&self.provider).map_err(mls)?;
         let records = self

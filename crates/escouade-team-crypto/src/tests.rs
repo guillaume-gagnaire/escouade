@@ -1582,6 +1582,40 @@ fn a_project_kept_to_some_members_has_its_own_group() {
 }
 
 #[test]
+fn a_project_welcome_by_no_administrator_of_the_team_is_refused() {
+    let (mut relay, mut alice, _) = new_team(None);
+    let mut bob = join(
+        &mut relay,
+        &mut alice,
+        Purpose::NewMember(Role::Admin),
+        member(2),
+    );
+    let mut carol = join(
+        &mut relay,
+        &mut alice,
+        Purpose::NewMember(Role::Member),
+        member(3),
+    );
+    sync(&relay, &mut [&mut alice, &mut bob, &mut carol]);
+    let kps = key_packages(&[&alice, &bob, &carol]);
+    let p = project(9);
+    let mut log = Vec::new();
+    let made = bob
+        .create_project(p, [member(2), member(3)].into_iter().collect(), &kps)
+        .unwrap();
+    assert!(project_publish(&mut log, &made));
+    let welcome = bob.project_confirm(&p).unwrap().welcome.unwrap();
+    // Bob is no administrator any more when Carol reads his Welcome: he brings nobody in.
+    publish(&mut relay, alice.set_role(member(2), Role::Member).unwrap());
+    sync(&relay, &mut [&mut carol]);
+    assert!(matches!(
+        carol.project_accept_welcome(&p, &welcome),
+        Err(Error::Policy(_))
+    ));
+    assert!(!carol.in_project(&p));
+}
+
+#[test]
 fn a_project_commit_out_of_the_rules_is_refused() {
     let (mut relay, mut alice, _) = new_team(None);
     let mut bob = join(
