@@ -119,6 +119,39 @@ impl<U: Use> EpochKey<U> {
         )
     }
 
+    /// [`EpochKey::seal`] under another `info` than the use's own: a second kind of what is sealed to the same key (the
+    /// team code's book beside the newcomers' presentations, MT-5), that never opens as the first.
+    pub(crate) fn seal_as(
+        crypto: &impl OpenMlsCrypto,
+        public: &[u8],
+        info: &[u8],
+        team: &[u8; 16],
+        epoch: u64,
+        device: &[u8; 16],
+        plain: &[u8],
+    ) -> Result<Sealed, Error> {
+        hpke_seal(crypto, public, info, &aad(team, epoch, device), plain)
+    }
+
+    /// What [`EpochKey::seal_as`] sealed under `info`.
+    pub(crate) fn open_as(
+        &self,
+        crypto: &impl OpenMlsCrypto,
+        info: &[u8],
+        team: &[u8; 16],
+        epoch: u64,
+        device: &[u8; 16],
+        sealed: &Sealed,
+    ) -> Result<Vec<u8>, Error> {
+        hpke_open(
+            crypto,
+            &self.keys.private,
+            info,
+            &aad(team, epoch, device),
+            sealed,
+        )
+    }
+
     /// This pair's seed (the one of `epoch`), wrapped for the device `device`, whose own key of this use is `public`.
     pub fn wrap_seed(
         &self,
