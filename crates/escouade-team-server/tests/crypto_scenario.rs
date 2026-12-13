@@ -230,10 +230,10 @@ async fn scenario(b: Backend) {
     assert_eq!(
         bob.server
             .client
-            .status(reqwest::Method::GET, "/v1/team/stream", None)
+            .status(reqwest::Method::GET, "/v2/teams/:t/stream", None)
             .await
             .0,
-        StatusCode::UNAUTHORIZED
+        StatusCode::NOT_FOUND
     );
     sync(&mut carol).await;
     assert_eq!(carol.mls.epoch().unwrap(), 3);

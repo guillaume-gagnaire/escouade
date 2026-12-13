@@ -163,6 +163,28 @@ describe('the team’s settings on a member’s device (TS-13)', () => {
     expect(backend.called('team_settings_cosign')[0].args).toEqual({ team: 'acme', digest: 'c'.repeat(64) });
   });
 
+  it('keeps what the administrator typed when the settings arrive after it', async () => {
+    const admin = settings([V2, V1], { admin: true, signerName: 'Alice Martin', yaml: 'version: 1\n' }, { quorum: true, admins: 2 });
+    // The view is already there (the team's window read it), the screen's own reading answers late.
+    teams.settings = { acme: admin };
+    let answer: (v: TeamSettingsView) => void = () => {};
+    fakeBackend({
+      team_settings: () => new Promise<TeamSettingsView>((r) => (answer = r)),
+      team_settings_seen: () => null,
+    });
+    render(TeamSettings, { teamId: 'acme', onback: () => {} });
+    const propose = await screen.findByRole('region', { name: 'Proposer une version' });
+    const box = within(propose).getByRole('textbox', { name: 'Proposer une version' });
+    const name = within(propose).getByLabelText('Tu signes sous le nom');
+    await userEvent.type(box, 'enforced:');
+    await userEvent.type(name, 'Claire');
+    answer(admin);
+    await new Promise((r) => setTimeout(r, 0));
+    const after = screen.getByRole('region', { name: 'Proposer une version' });
+    expect(within(after).getByRole('textbox', { name: 'Proposer une version' })).toHaveValue('enforced:');
+    expect(within(after).getByLabelText('Tu signes sous le nom')).toHaveValue('Claire');
+  });
+
   it('refuses to sign what never enters, and says why', async () => {
     const admin = settings([V2, V1], { admin: true, signerName: 'Alice' });
     fakeBackend({

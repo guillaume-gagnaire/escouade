@@ -1,5 +1,6 @@
-//! `escouade-team-server init` creates the base and prints the one-use token that creates the team;
-//! `escouade-team-server serve` serves. Each option also reads an environment variable (`--help`).
+//! `escouade-team-server serve` serves (the base made at its first start). Each option also reads an environment
+//! variable (`--help`). There is no `init` any more (protocol 2, ESC-859): teams are made from Escouade, and the
+//! server is taken from Escouade too (MT-2).
 
 use std::net::SocketAddr;
 use std::path::PathBuf;
@@ -69,8 +70,7 @@ const HELP: &str = concat!(
 escouade-team-server: Escouade's team server. It keeps only encrypted bytes and runs nothing.
 
 USAGE:
-    escouade-team-server init  [OPTIONS]   create the base, print the token that creates the team
-    escouade-team-server serve [OPTIONS]   serve
+    escouade-team-server serve [OPTIONS]   serve (the base is made at the first start)
     escouade-team-server recovery-token --team <ID> [OPTIONS]
                                            print a one-use token for the holder of a team's recovery key, the
                                            day every administrator lost their devices: it enrols one device as
@@ -81,7 +81,7 @@ USAGE:
                                            line of the audit (who, when, what, its digest), never its bytes
     escouade-team-server audit-key [OPTIONS]
                                            print the public half of the server's audit key, for the roster and
-                                           escouade-audit verify (drawn at init, kept in --data)
+                                           escouade-audit verify (drawn at the first serve, kept in --data)
     escouade-team-server help [COMMAND]    this help, or a command's
 
 `escouade-team-server <COMMAND> --help` lists the options of one command.
@@ -91,20 +91,6 @@ OPTIONS (and their environment variables):
     storage_options!(),
     serve_options!(),
     "    --team <ID>               ESCOUADE_TEAM_ID              recovery-token, drop-entry: the team's id\n",
-    tail_options!(),
-);
-
-const HELP_INIT: &str = concat!(
-    "\
-escouade-team-server init: create the base (and the files' folder) if they do not exist, then print the
-one-use token that creates a team, good for 24 hours. Run again, it prints another token, for another team on the same server.
-
-USAGE:
-    escouade-team-server init [OPTIONS]
-
-OPTIONS (and their environment variables):
-",
-    storage_options!(),
     tail_options!(),
 );
 
@@ -171,8 +157,8 @@ OPTIONS (and their environment variables):
 const HELP_AUDIT_KEY: &str = concat!(
     "\
 escouade-team-server audit-key: print the public half of the server's audit key (Ed25519), its emitter's id in the
-audit, and the file of keys that escouade-audit verify --keys reads. The key is drawn at init (or at the first serve of
-a server initialised before), kept in the data folder (audit-key, never to share), and signs the audit alone. An
+audit, and the file of keys that escouade-audit verify --keys reads. The key is drawn at the first serve, kept in the data
+folder (audit-key, never to share), and signs the audit alone. An
 administrator writes its public half in the team's roster (« la clé d'audit du serveur »). It draws one when there is
 none.
 
@@ -220,13 +206,24 @@ const SERVE: &[&str] = &[
     "--audit-ip",
 ];
 
+/// The hidden command of a binary built for the tests (feature `test-support`): a team and the token of its first
+/// administrator, as `init` gave before protocol 2. Never in the binary published.
+#[cfg(feature = "test-support")]
+const HELP_TEST_TEAM: &str = "\
+escouade-team-server test-team: for the tests alone, make a team and print the token of its first administrator.
+
+Usage:
+    escouade-team-server test-team [--data <DIR>] [--database <URL>]
+";
+
 fn command_help(command: &str) -> Option<&'static str> {
     match command {
-        "init" => Some(HELP_INIT),
         "serve" => Some(HELP_SERVE),
         "recovery-token" => Some(HELP_RECOVERY),
         "drop-entry" => Some(HELP_DROP),
         "audit-key" => Some(HELP_AUDIT_KEY),
+        #[cfg(feature = "test-support")]
+        "test-team" => Some(HELP_TEST_TEAM),
         _ => None,
     }
 }
@@ -260,6 +257,19 @@ fn version_line() -> String {
     format!("escouade-team-server {}\n", env!("CARGO_PKG_VERSION"))
 }
 
+/// A command it does not have; `init`, gone with protocol 1, says where it went.
+fn unknown_command(command: &str, help: bool) -> String {
+    if command == "init" {
+        return "init is gone (team protocol 2): serve makes the base, and the teams are made from Escouade".into();
+    }
+    let list = if help {
+        "serve, recovery-token, drop-entry, audit-key, help"
+    } else {
+        "serve, recovery-token, drop-entry, audit-key"
+    };
+    format!("unknown command: {command} ({list})")
+}
+
 fn parse_from(argv: Vec<String>) -> Result<Action, String> {
     let mut it = argv.into_iter();
     let command = it.next().unwrap_or_else(|| "--help".into());
@@ -272,18 +282,14 @@ fn parse_from(argv: Vec<String>) -> Result<Action, String> {
                 Some(c) => match command_help(&c) {
                     Some(h) if it.next().is_none() => Ok(Action::Print(h.into())),
                     Some(_) => Err("help takes one command at most".into()),
-                    None => Err(format!(
-                        "unknown command: {c} (init, serve, recovery-token, drop-entry, audit-key)"
-                    )),
+                    None => Err(unknown_command(&c, false)),
                 },
             }
         }
         _ => {}
     }
     let Some(help) = command_help(&command) else {
-        return Err(format!(
-            "unknown command: {command} (init, serve, recovery-token, drop-entry, audit-key, help)"
-        ));
+        return Err(unknown_command(&command, true));
     };
     let rest: Vec<String> = it.collect();
     // Help and version win over everything, so asking for them never runs the command.
@@ -503,31 +509,16 @@ async fn shutdown_signal() {
 
 async fn run(args: Args) -> Result<(), String> {
     match args.command.as_str() {
-        "init" => {
+        #[cfg(feature = "test-support")]
+        "test-team" => {
             let server = Server::open(args.config()?)
                 .await
                 .map_err(|e| e.to_string())?;
             let token = server.new_team_token().await.map_err(|e| e.to_string())?;
-            let (key, drawn) =
-                audit::ensure_key(&args.data()).map_err(|e| format!("the audit key: {e}"))?;
-            println!("The base is ready.");
-            println!();
-            println!(
-                "The server's audit key ({}, {}): {}",
-                if drawn { "drawn now" } else { "kept" },
-                audit::emitter_id(&key),
-                audit::public_key(&key)
-            );
-            println!("It signs the server's audit alone (serve --audit-*): an administrator writes it in the team's roster.");
-            println!();
-            println!(
-                "The token that creates the team (one use, for 24 hours; keep it secret until then):"
-            );
+            println!("A new team, for the tests: the token of its first administrator (one use):");
             println!();
             println!("    {token}");
             println!();
-            println!("The first administrator gives it to Escouade with the server's address. The base and the files");
-            println!("hold only encrypted bytes: back them up, but a backup is useless without the members' keys.");
             Ok(())
         }
         "recovery-token" => {
@@ -587,7 +578,7 @@ async fn run(args: Args) -> Result<(), String> {
                 &config.data,
                 &escouade_cert::own::names_from_env(),
             )?;
-            // A server initialised before AU-2 draws its audit key at its first start.
+            // The server draws its audit key at its first start.
             let (key, drawn) =
                 audit::ensure_key(&config.data).map_err(|e| format!("the audit key: {e}"))?;
             if drawn {
@@ -702,12 +693,7 @@ async fn drop_entry(args: &Args) -> Result<(), String> {
         .await
         .map_err(|e| e.to_string())?;
     let store = &server.app().store;
-    if store
-        .devices(team)
-        .await
-        .map_err(|e| e.to_string())?
-        .is_empty()
-    {
+    if !store.team_exists(team).await.map_err(|e| e.to_string())? {
         return Err(format!("the base holds no team {}", hex::encode(team)));
     }
     let page = Page {

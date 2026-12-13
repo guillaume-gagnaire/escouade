@@ -178,6 +178,22 @@ describe('the window of the team (TU-5)', () => {
     expect(within(card).getByRole('combobox')).toHaveValue('admin');
   });
 
+  it('says of a team of protocol 1 left on this device to remove it, and offers nothing else (MT-3)', async () => {
+    const message =
+      'Cette équipe vient d’un serveur d’équipe d’une version d’avant (protocole 1) : cette version d’Escouade ne l’ouvre plus. Retire-la de cet appareil.';
+    const be = backend({ team_forget: () => null }, team({ legacy: true, joined: false, role: 'none', lastError: message }));
+    render(TeamModal);
+    const legacy = await screen.findByTestId('team-legacy');
+    expect(legacy).toHaveTextContent(message);
+    // No tab, no member, no reading: one gesture, to remove it.
+    expect(screen.queryByRole('tab')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Actualiser' })).toBeNull();
+    expect(be.called('team_members')).toHaveLength(0);
+    await userEvent.click(screen.getByRole('button', { name: 'Retirer de cet appareil' }));
+    await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Retirer de cet appareil' }));
+    await waitFor(() => expect(be.called('team_forget')[0]?.args).toEqual({ team: ID }));
+  });
+
   it('shows a member the roles without a way to change them, and no « Administration »', async () => {
     backend({}, team({ role: 'member' }));
     render(TeamModal);

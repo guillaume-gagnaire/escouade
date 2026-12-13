@@ -26,8 +26,8 @@ fn team_of(d: &Device) -> Id {
 
 fn path(project: Option<&[u8; 16]>) -> String {
     match project {
-        None => "/v1/team/stream".into(),
-        Some(p) => format!("/v1/projects/{}/stream", hex::encode(p)),
+        None => "/v2/teams/:t/stream".into(),
+        Some(p) => format!("/v2/teams/:t/projects/{}/stream", hex::encode(p)),
     }
 }
 
@@ -212,7 +212,7 @@ async fn a_void_names_the_last_commit_alone(b: Backend) {
     let (status, p) = admin
         .client
         .post::<_, Appended>(
-            "/v1/team/stream",
+            "/v2/teams/:t/stream",
             &AppendRequest {
                 own: false,
                 lease: None,

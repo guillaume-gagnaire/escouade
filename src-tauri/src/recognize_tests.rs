@@ -36,8 +36,10 @@ impl Seen {
 
 #[derive(Clone, Copy, PartialEq)]
 enum Fake {
-    /// `/.well-known/escouade` says `team`.
+    /// `/.well-known/escouade` says `team`, of the protocol this build speaks (2, MT).
     WellKnownTeam,
+    /// `/.well-known/escouade` says `team` of protocol 1: a team server of before MT, to install again (ESC-862).
+    WellKnownTeamV1,
     /// `/.well-known/escouade` says `run`, of a protocol this build does not speak yet.
     WellKnownRunTooNew,
     /// A team server of before `/.well-known/escouade`, its protocol said (ESC-856).
@@ -133,6 +135,12 @@ async fn fake(fake: Fake) -> (SocketAddr, Seen) {
                 let well_known = path == escouade_cert::wellknown::PATH;
                 let bytes = match (fake, path.as_str()) {
                     (Fake::WellKnownTeam, _) if well_known => answer(
+                        "200 OK",
+                        "application/json",
+                        "",
+                        br#"{"escouade":"team","protocol":2,"minProtocol":2,"claimable":false,"tls":"public"}"#,
+                    ),
+                    (Fake::WellKnownTeamV1, _) if well_known => answer(
                         "200 OK",
                         "application/json",
                         "",
@@ -347,17 +355,30 @@ async fn the_servers_published_before_well_known_are_recognized_by_their_marks()
     );
     nothing_secret(&seen);
 
-    let (addr, seen) = fake(Fake::TeamBefore(1)).await;
-    let Recognition::Recognized(r) = recognized(dir.path(), &format!("http://{addr}")).await else {
-        panic!()
-    };
-    assert_eq!(
-        (r.kind, r.by, r.protocol),
-        (ServerKind::Team, By::TeamBefore, Some(1))
-    );
-    let wk = r.tried.iter().find(|t| t.step == Step::WellKnown).unwrap();
-    assert_eq!((wk.ok, wk.detail.as_deref()), (false, Some("404")));
-    nothing_secret(&seen);
+    // A team server of before `/.well-known/escouade` is one of protocol 1: known by its marks, and refused since
+    // MT (ESC-862), to install again, as one that says protocol 1 by `/.well-known/escouade`.
+    for before in [Fake::TeamBefore(1), Fake::WellKnownTeamV1] {
+        let (addr, seen) = fake(before).await;
+        let Recognition::Problem { problem, tried } =
+            recognized(dir.path(), &format!("http://{addr}")).await
+        else {
+            panic!()
+        };
+        assert_eq!(
+            problem,
+            AddProblem::TeamBefore {
+                host: addr.to_string(),
+                protocol: 1
+            }
+        );
+        let wk = tried.iter().find(|t| t.step == Step::WellKnown).unwrap();
+        if before == Fake::WellKnownTeamV1 {
+            assert!(wk.ok, "its protocol read by /.well-known/escouade");
+        } else {
+            assert_eq!((wk.ok, wk.detail.as_deref()), (false, Some("404")));
+        }
+        nothing_secret(&seen);
+    }
 
     let (addr, seen) = fake(Fake::Browser).await;
     let Recognition::Recognized(r) = recognized(dir.path(), &format!("http://{addr}")).await else {

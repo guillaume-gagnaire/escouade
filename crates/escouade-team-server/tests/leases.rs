@@ -1,4 +1,4 @@
-//! OE-2: the lease of the team (`/v1/team/leases/{name}`, `docs/TEAM-OVERSEER.md` §7.1) between two machines of the
+//! OE-2: the lease of the team (`/v2/teams/:t/leases/{name}`, `docs/TEAM-OVERSEER.md` §7.1) between two machines of the
 //! team, and the writes that carry its token, against the real server, on SQLite then on PostgreSQL.
 
 #[macro_use]
@@ -23,7 +23,7 @@ both!(
     the_server_keeps_of_a_lease_a_name_a_device_and_hours,
 );
 
-const OVERSEER: &str = "/v1/team/leases/overseer";
+const OVERSEER: &str = "/v2/teams/:t/leases/overseer";
 
 /// A team: its administrator, and two machines of the team (role of service, OE-1).
 async fn team(s: &TestServer) -> (Device, Device, Device) {
@@ -39,7 +39,7 @@ async fn machine(s: &TestServer, admin: &Device) -> Device {
         .client
         .request(
             reqwest::Method::POST,
-            &format!("/v1/devices/{}/role", d.id_hex()),
+            &format!("/v2/teams/:t/devices/{}/role", d.id_hex()),
         )
         .header("content-type", "application/cbor")
         .body(cbor::encode(&RoleRequest {
@@ -79,7 +79,7 @@ fn lease_of(p: &Problem) -> Lease {
 
 /// A message of the team's stream in the name of the Overseer (an entry of the thread, OE-4), under `token`.
 async fn leased_message(d: &Device, token: u64) -> Answer<Appended> {
-    leased(d, "/v1/team/stream", token).await
+    leased(d, "/v2/teams/:t/stream", token).await
 }
 
 async fn leased(d: &Device, path: &str, token: u64) -> Answer<Appended> {
@@ -183,7 +183,7 @@ async fn a_write_under_a_stale_lease_token_is_refused(b: Backend) {
     let a = take(&one).await.ok();
     let seq = leased_message(&one, a.lease.token).await.ok().seq;
     let project = random::<16>();
-    let in_project = format!("/v1/projects/{}/stream", hex::encode(project));
+    let in_project = format!("/v2/teams/:t/projects/{}/stream", hex::encode(project));
     assert!(matches!(
         leased(&one, &in_project, a.lease.token).await,
         Answer::Ok(_)
@@ -217,7 +217,7 @@ async fn a_write_under_a_stale_lease_token_is_refused(b: Backend) {
     let r = one
         .client
         .post::<_, Appended>(
-            "/v1/team/stream",
+            "/v2/teams/:t/stream",
             &AppendRequest {
                 kind: Kind::Message,
                 epoch: None,
@@ -277,7 +277,7 @@ async fn a_members_device_is_refused(b: Backend) {
     let (status, p) = one
         .client
         .post::<_, LeaseAnswer>(
-            "/v1/team/leases/Bad%20Name",
+            "/v2/teams/:t/leases/Bad%20Name",
             &ciborium::Value::Map(Vec::new()),
         )
         .await

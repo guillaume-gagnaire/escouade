@@ -22,7 +22,7 @@ fn team_of(d: &Device) -> Id {
 }
 
 async fn dropped(d: &Device) -> Vec<DroppedInfo> {
-    let r: DroppedEntries = d.client.get("/v1/dropped").await.ok();
+    let r: DroppedEntries = d.client.get("/v2/teams/:t/dropped").await.ok();
     r.dropped
 }
 
@@ -140,7 +140,7 @@ async fn a_projects_entry_goes_and_is_listed_to_its_devices_alone(b: Backend) {
     let outsider = s.add_device(&admin).await;
     let team = team_of(&admin);
     let project: [u8; 16] = *b"a-project-of-two";
-    let path = format!("/v1/projects/{}/stream", hex::encode(project));
+    let path = format!("/v2/teams/:t/projects/{}/stream", hex::encode(project));
     let commit = |epoch: u64, payload: &[u8]| AppendRequest {
         // A member's, of their own devices (SR2-02).
         own: true,
@@ -163,7 +163,7 @@ async fn a_projects_entry_goes_and_is_listed_to_its_devices_alone(b: Backend) {
         .client
         .request(
             reqwest::Method::PUT,
-            &format!("/v1/projects/{}/access", hex::encode(project)),
+            &format!("/v2/teams/:t/projects/{}/access", hex::encode(project)),
         )
         .header("content-type", "application/cbor")
         .body(escouade_team_server::transport::cbor::encode(&access))

@@ -5,8 +5,7 @@
 #   sudo useradd --system --home-dir /var/lib/escouade-team-server --shell /usr/sbin/nologin escouade-team
 #   sudo install -m 0644 escouade-team-server.service /etc/systemd/system/
 #   sudo install -d -o escouade-team -m 0700 /var/lib/escouade-team-server
-#   sudo -u escouade-team ESCOUADE_TEAM_DATA=/var/lib/escouade-team-server escouade-team-server init
-#   sudo systemctl daemon-reload && sudo systemctl enable --now escouade-team-server
+#   sudo systemctl daemon-reload && sudo systemctl enable --now escouade-team-server   # the base is made at the first start (no init since team protocol 2)
 #
 # Its own user, apart from Escouade's server mode (docs/REMOTE.md), which runs agents and is never exposed.
 

@@ -41,11 +41,12 @@ describe('the testing feature (SEC-18)', () => {
     'escouade-mcp feature "testing"',
     'escouade-base feature "testing" (*)',
     'escouade-mcp feature "testing" (*)',
+    'escouade-team-server feature "test-support"',
     'tokio feature "test-util"',
   ].join('\n');
 
   it('names each crate that has it on, once', () => {
-    expect(withTesting(tree)).toEqual(['escouade-base', 'escouade-mcp']);
+    expect(withTesting(tree)).toEqual(['escouade-base', 'escouade-mcp', 'escouade-team-server']);
   });
 
   it('finds none in a tree without it', () => {

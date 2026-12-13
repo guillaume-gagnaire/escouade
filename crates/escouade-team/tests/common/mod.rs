@@ -164,7 +164,7 @@ pub struct Lies {
     pub project_inject: Vec<(u64, Vec<u8>)>,
     /// Every request fails as when the network is cut, for this device alone (the relay cuts every device: OE-2).
     pub offline: bool,
-    /// The requests whose path starts with this go to a route no server has (`/v1/unserved…`): a route added since
+    /// The requests of a team whose route (after `/v2/teams/<team>`) starts with this go to a route no server has (`/v2/unserved…`): a route added since
     /// the server (ESC-856).
     pub unserved: Option<String>,
 }
@@ -211,7 +211,7 @@ impl Liar {
 
     fn is_commit(call: &Call) -> bool {
         call.method == Method::Post
-            && call.path == "/v1/team/stream"
+            && in_team(&call.path) == Some("/stream")
             && wire::decode::<wire::AppendRequest>(&call.body).is_ok_and(|r| r.kind == Kind::Commit)
     }
 
@@ -336,12 +336,14 @@ impl Transport for Liar {
             return Err(ClientError::Net("cut".into()));
         }
         let unserved = self.lies.lock().unwrap().unserved.clone();
-        if let Some(rest) =
-            unserved.and_then(|u| call.path.strip_prefix(u.as_str()).map(str::to_owned))
-        {
-            call.path = format!("/v1/unserved{rest}");
+        if let Some(rest) = unserved.and_then(|u| {
+            in_team(&call.path)
+                .and_then(|r| r.strip_prefix(u.as_str()))
+                .map(str::to_owned)
+        }) {
+            call.path = format!("/v2/unserved{rest}");
         }
-        if call.path == "/v1/auth/session" {
+        if call.path == "/v2/auth/session" {
             self.sign_ins.fetch_add(1, Ordering::SeqCst);
         }
         let commit = Self::is_commit(&call);
@@ -352,13 +354,14 @@ impl Transport for Liar {
                 let _ = go.await;
             }
         }
-        let team_read = call.method == Method::Get && call.path.starts_with("/v1/team/stream");
+        let rest = in_team(&call.path).unwrap_or_default().to_string();
+        let team_read = call.method == Method::Get && rest.starts_with("/stream");
         let project_path = call.path.clone();
         let project_read = call.method == Method::Get
-            && call.path.starts_with("/v1/projects/")
-            && call.path.contains("/stream");
+            && rest.starts_with("/projects/")
+            && rest.contains("/stream");
         let project_op = call.method == Method::Post
-            && call.path.starts_with("/v1/projects/")
+            && rest.starts_with("/projects/")
             && wire::decode::<wire::AppendRequest>(&call.body)
                 .is_ok_and(|r| r.kind == Kind::Message);
         let mut reply = self.inner.call(call).await?;
@@ -397,12 +400,22 @@ impl Transport for Liar {
     }
 }
 
-/// A device of a test: its own folder and keychain, its transport (a liar, honest by default).
+/// A route of a team (`/v2/teams/<team>/…`) without its team: `/stream`, `/projects/…`. None for a route of the
+/// server (`/v2/auth/…`, `/v2/me`).
+pub fn in_team(path: &str) -> Option<&str> {
+    let rest = path.strip_prefix("/v2/teams/")?;
+    let (team, rest) = rest.split_at_checked(32)?;
+    team.bytes().all(|b| b.is_ascii_hexdigit()).then_some(rest)
+}
+
+/// A device of a test: its own folder and keychain, its transport (a liar, honest by default), its sessions (one per
+/// server, shared by its teams).
 pub struct Place {
     pub folder: tempfile::TempDir,
     pub keychain: Arc<MemoryKeychain>,
     pub liar: Arc<Liar>,
     pub options: Options,
+    pub servers: escouade_team::ServerSessions,
 }
 
 impl Place {
@@ -427,6 +440,7 @@ impl Place {
             keychain: Arc::new(MemoryKeychain::default()),
             liar: Liar::new(transport),
             options: Options::default(),
+            servers: escouade_team::ServerSessions::default(),
         }
     }
 
@@ -437,6 +451,7 @@ impl Place {
             transport: self.liar.clone(),
             server: "team.example.org".into(),
             options: self.options,
+            servers: self.servers.clone(),
         }
     }
 }

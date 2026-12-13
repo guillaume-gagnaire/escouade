@@ -3,7 +3,7 @@
 //! `tests/protocol-shape.txt`.
 //!
 //! **The shape** is read from the sources (`syn`), as `remoteapi_protocol_tests` reads the remote API's: each route of
-//! `/v1` and its methods, with its handler's signature; each type of the client's `wire.rs`; the frames of the live
+//! `/v2` and its methods, with its handler's signature; each type of the client's `wire.rs`; the frames of the live
 //! connection; the codes of the refusals; the headers of the handshake. A type is followed into the definitions of
 //! the types it carries (their `serde` attributes kept, their docs not), and only a type that goes on the wire: one
 //! that derives or implements `Serialize` or `Deserialize` (ESC-853: the names are matched alone, and a homonym never
@@ -73,10 +73,10 @@ fn a_client_speaks_the_highest_protocol_both_speak() {
 
 // ---------- the published servers the CI tries ----------
 
-/// `tests/compat/team-servers.json`, the CI's: only versions published after its `after` (those have ESC-856's
-/// handshake), so empty until one is; `tests/compat/team-servers-before.json`: those of protocol 1 from before, run by
-/// hand. In each, each version once, each of a protocol this client speaks (else the job fails on it: take it out
-/// once `MIN_SERVER_PROTOCOL` passes it), every protocol between its oldest and its newest.
+/// `tests/compat/team-servers.json`, the CI's: only versions published after its `after` (protocol 2, MT-3), so empty
+/// until one is. Each version once, each of a protocol this client speaks (else the job fails on it: take it out once
+/// `MIN_SERVER_PROTOCOL` passes it), every protocol between its oldest and its newest. The servers of protocol 1 are
+/// gone from the lists with `MIN_SERVER_PROTOCOL = 2`: the client refuses them (`ClientError::ServerProtocol1`).
 #[test]
 fn the_lists_of_the_published_servers_hold() {
     let ci = list("tests/compat/team-servers.json");
@@ -87,15 +87,12 @@ fn the_lists_of_the_published_servers_hold() {
             "{v} is not after {after}: it does not have the handshake of ESC-856"
         );
     }
-    let before = list("tests/compat/team-servers-before.json");
-    let older = servers(&before);
-    assert!(!older.is_empty());
-    for v in older {
-        assert!(
-            release(v) <= release(after),
-            "{v} is after {after}: its place is the CI's list"
-        );
-    }
+    assert!(
+        !repo_root()
+            .join("tests/compat/team-servers-before.json")
+            .exists(),
+        "the servers of protocol 1 are refused since MIN_SERVER_PROTOCOL = 2: no list holds them"
+    );
 }
 
 fn list(path: &str) -> serde_json::Value {
@@ -790,7 +787,7 @@ fn shape() -> BTreeSet<String> {
     let server = |f: &str| &sources.files[&format!("crates/escouade-team-server/src/{f}")];
     let mut lines = BTreeSet::new();
 
-    // The routes of /v1, each method with its handler's signature.
+    // The routes of /v2 (protocol 2, ESC-859), each method with its handler's signature.
     let handlers: BTreeMap<&str, &syn::File> =
         [("api", server("api.rs")), ("live", server("live.rs"))]
             .into_iter()
@@ -801,7 +798,7 @@ fn shape() -> BTreeSet<String> {
         "the routes of router() are read: {routes:?}"
     );
     for (method, path, handler) in routes {
-        if !path.starts_with("/v1/") {
+        if !path.starts_with("/v2/") {
             continue;
         }
         let (module, name) = handler

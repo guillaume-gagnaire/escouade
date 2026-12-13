@@ -1,6 +1,11 @@
-//! The client of the team server: enrolment by token, the signed challenge and its session (renewed by itself), the
-//! streams and their reading again from `since`, the encrypted files, the live connection (`/v1/live`) that comes
-//! back by itself.
+//! The client of the team server, protocol 2 (`docs/TEAM-MULTI.md` §3, §10.1): a device of an account signs the
+//! server's challenge once, and its session serves each of its teams there ([`ServerSession`], one per server and
+//! device, kept by [`ServerSessions`]); a team's calls go under `/v2/teams/{team}/` ([`ServerClient`]): enrolment by
+//! token, the streams and their reading again from `since`, the encrypted files. One live connection per server
+//! (`/v2/live`), which comes back by itself: each frame names its team, and goes to that team's feed alone.
+//!
+//! A server of protocol 1 (the 2.3 betas 1 to 18) is refused as such, [`ClientError::ServerProtocol1`]: « Ce
+//! serveur d'équipe est d'une version d'avant (protocole 1). Son administrateur doit le réinstaller. »
 //!
 //! Every byte goes through a [`Transport`]. The app's is [`HttpTransport`]: the core's reqwest client (its proxy, its
 //! authorities, `escouade_plugins::tls::app_builder`) for the requests, and for the live connection the same proxy
@@ -32,6 +37,10 @@ const AUTH_LABEL: &[u8] = b"escouade-team-server/auth/v1\0";
 /// A session is renewed this long before it ends.
 const RENEW_BEFORE: Duration = Duration::from_secs(30);
 
+/// What a server of protocol 1 is said to be (`docs/TEAM-MULTI.md` §4.4).
+pub const SERVER_PROTOCOL_1: &str =
+    "Ce serveur d'équipe est d'une version d'avant (protocole 1). Son administrateur doit le réinstaller.";
+
 #[derive(Debug, thiserror::Error)]
 pub enum ClientError {
     #[error("the team server cannot be reached: {0}")]
@@ -40,12 +49,20 @@ pub enum ClientError {
     ClientTooOld,
     #[error("le serveur d'équipe est en retard sur cette version d'Escouade : son administrateur doit le mettre à jour")]
     ServerTooOld,
+    /// A team server of protocol 1 (the 2.3 betas 1 to 18), which this client no longer speaks (MT-3,
+    /// `docs/TEAM-MULTI.md` §2): it is installed again on an empty volume, not updated.
+    #[error("{SERVER_PROTOCOL_1}")]
+    ServerProtocol1,
     /// A route the server does not have (ESC-856): a newer server's, added since this one. The function that needs it
     /// is hidden or said to need a newer server, never shown as an error.
     #[error("Cette fonction demande un serveur d'équipe plus récent : son administrateur doit le mettre à jour")]
     NotServed,
     #[error("the server refused the sign-in: this device is unknown to it, or revoked")]
     SignInRefused,
+    /// The server answers this team's stream as it answers a team the device is not in (protocol 2: 404, never saying
+    /// a team exists): the device was taken out of the team, its account still signed in.
+    #[error("this device is no longer in this team on its server")]
+    NotInTeam,
     /// Another commit holds the epoch: process it first.
     #[error("a commit already holds epoch {}", .0.expected_epoch.saturating_sub(1))]
     EpochTaken(EpochTaken),
@@ -90,7 +107,7 @@ impl ClientError {
 #[derive(Clone, Debug)]
 pub struct Call {
     pub method: Method,
-    /// From the server's root: `/v1/team/stream?since=3`.
+    /// From the server's root: `/stream?since=3`.
     pub path: String,
     pub content_type: Option<&'static str>,
     pub body: Vec<u8>,
@@ -112,8 +129,8 @@ pub struct Reply {
     pub body: Vec<u8>,
     /// The seconds a 429 asks to wait (its `Retry-After`), when it says.
     pub retry_after: Option<u64>,
-    /// The server's protocol (its `Escouade-Protocol`), when it says: every answer of `/v1` does, but a route it does
-    /// not have on a server of before ESC-856.
+    /// The server's protocol (its `Escouade-Protocol`), when it says: every answer of a server since ESC-856 does; a
+    /// server of before, never.
     pub protocol: Option<u32>,
 }
 
@@ -372,6 +389,7 @@ impl Transport for HttpTransport {
                         .and_then(|v| v.to_str().ok())
                         .and_then(|v| v.trim().parse::<u32>().ok());
                     match (r.status().as_u16(), server) {
+                        (_, Some(p)) if p < 2 => ClientError::ServerProtocol1,
                         (400, Some(p)) if self.ours.common(p).is_none() => {
                             ClientError::ServerTooOld
                         }
@@ -483,16 +501,75 @@ pub struct Enrolled {
     pub team: [u8; 16],
     pub device: [u8; 16],
     pub role: Role,
+    /// The account of the device on the server (protocol 2): the same for each team this device enters there.
+    pub account: [u8; 16],
 }
 
-/// The client of one device on one server.
-pub struct ServerClient {
+/// One device on one server (protocol 2, `docs/TEAM-MULTI.md` §3.1): its key signs the challenge once, and the session
+/// serves every team of the device there; the server's 429s are counted for the device, as the server counts them; one
+/// live connection, whose frames are sorted to the teams' feeds ([`ServerClient::live`]). A team's calls go through
+/// its [`ServerClient`], the view of one team on this session.
+pub struct ServerSession {
     transport: Arc<dyn Transport>,
     device: [u8; 16],
     key: SigningKey,
     session: Mutex<Option<Session>>,
-    /// The server's 429s: until when this client waits, and how many came in a row.
+    /// The server's 429s: until when this device waits, and how many came in a row.
     cooldown: std::sync::Mutex<Cooldown>,
+    /// The live connection of the device, while a team's feed listens to it.
+    live: std::sync::Mutex<std::sync::Weak<LiveHub>>,
+}
+
+/// The client of one team of a device on its server: the routes under `/v2/teams/{team}/`, on the device's session
+/// ([`ServerSession`]), shared with its other teams on that server.
+pub struct ServerClient {
+    server: Arc<ServerSession>,
+    team: [u8; 16],
+    /// `/v2/teams/<team>`, put before each of the team's routes.
+    prefix: String,
+}
+
+/// The sessions of this device's servers (protocol 2): one per server and device, whichever team asks for it. The app
+/// keeps one for all its teams (`Setup::servers`); each team of a server then shares its session, its 429s and its live
+/// connection.
+#[derive(Clone, Default)]
+pub struct ServerSessions {
+    open: Arc<std::sync::Mutex<OpenSessions>>,
+}
+
+/// The sessions open, by the server's host and the device.
+type OpenSessions = std::collections::HashMap<(String, [u8; 16]), std::sync::Weak<ServerSession>>;
+
+impl ServerSessions {
+    /// The session of `device` on `server` (its host, as `Setup::server` names it): the one open, else a new one on
+    /// `transport`.
+    pub fn session(
+        &self,
+        server: &str,
+        transport: Arc<dyn Transport>,
+        device: [u8; 16],
+        key: SigningKey,
+    ) -> Arc<ServerSession> {
+        let mut open = self.open.lock().unwrap_or_else(|e| e.into_inner());
+        open.retain(|_, s| s.strong_count() > 0);
+        let name = (server.to_ascii_lowercase(), device);
+        if let Some(s) = open.get(&name).and_then(std::sync::Weak::upgrade) {
+            return s;
+        }
+        let s = Arc::new(ServerSession::new(transport, device, key));
+        open.insert(name, Arc::downgrade(&s));
+        s
+    }
+
+    /// How many sessions are open: one per server and device.
+    pub fn len(&self) -> usize {
+        let open = self.open.lock().unwrap_or_else(|e| e.into_inner());
+        open.values().filter(|s| s.strong_count() > 0).count()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
 }
 
 /// The wait after a 429 grows with each one in a row (1 s, 2 s, 4 s… never under the server's `Retry-After`), up to
@@ -553,22 +630,37 @@ pub fn signed_message(device: &[u8; 16], challenge: &[u8; 32]) -> Vec<u8> {
     out
 }
 
+fn enrolled(r: EnrollResponse) -> Result<Enrolled, ClientError> {
+    Ok(Enrolled {
+        team: id16(&r.team)?,
+        device: id16(&r.device)?,
+        role: r.role,
+        account: id16(&r.account)?,
+    })
+}
+
 /// An answer that is not a success, as an error.
 fn refusal(reply: &Reply) -> ClientError {
     let problem: Option<Problem> = wire::decode(&reply.body).ok();
+    // A server of protocol 1 (MT-3): it says protocol 1 (since ESC-856), or nothing at all (before), and every route
+    // of protocol 2 is unknown to it. Said as such, whatever the route: it is installed again, not updated.
+    if reply.protocol.is_some_and(|p| p < 2)
+        || (reply.protocol.is_none()
+            && matches!(
+                (reply.status, problem.as_ref().map(|p| p.error.as_str())),
+                (404, Some("not_found")) | (400, Some("server_too_old"))
+            ))
+    {
+        return ClientError::ServerProtocol1;
+    }
     match (reply.status, problem) {
         (426, _) => ClientError::ClientTooOld,
         (400, Some(p)) if p.error == "server_too_old" || p.error == "protocol_too_new" => {
             ClientError::ServerTooOld
         }
-        // A route the server does not have (ESC-856): `unknown_route` since ESC-856; before, the fallback's
-        // `not_found`, the one answer of the server without its protocol; a method a route does not have, 405.
-        (404, Some(p))
-            if p.error == "unknown_route"
-                || (p.error == "not_found" && reply.protocol.is_none()) =>
-        {
-            ClientError::NotServed
-        }
+        // A route the server does not have (ESC-856): `unknown_route`, said with the server's protocol; a method a
+        // route does not have, 405.
+        (404, Some(p)) if p.error == "unknown_route" => ClientError::NotServed,
         (405, _) => ClientError::NotServed,
         (409, Some(p)) if p.error == "epoch_taken" => {
             match p.detail.and_then(|d| d.deserialized::<EpochTaken>().ok()) {
@@ -643,7 +735,7 @@ pub async fn pair_message(transport: &dyn Transport, slot: &str) -> Result<Vec<u
     let reply = transport
         .call(Call {
             method: Method::Get,
-            path: format!("/v1/pair/{}", slot_path(slot)?),
+            path: format!("/v2/pair/{}", slot_path(slot)?),
             content_type: None,
             body: Vec::new(),
             token: None,
@@ -662,7 +754,7 @@ pub async fn pair_try(
     let reply = transport
         .call(cbor_call(
             Method::Post,
-            format!("/v1/pair/{}/try", slot_path(slot)?),
+            format!("/v2/pair/{}/try", slot_path(slot)?),
             &PairTry { message, confirm },
         ))
         .await?;
@@ -679,7 +771,7 @@ pub async fn pair_take(
     let reply = transport
         .call(cbor_call(
             Method::Post,
-            format!("/v1/pair/{}/take", slot_path(slot)?),
+            format!("/v2/pair/{}/take", slot_path(slot)?),
             &PairTake {
                 token: token.to_string(),
             },
@@ -701,9 +793,9 @@ fn cbor_call(method: Method, path: String, body: &impl serde::Serialize) -> Call
     }
 }
 
-impl ServerClient {
-    /// Enrols a device with a single-use token: the one of `init` creates the team, an administrator's adds a device
-    /// to it. `key` is the device's server key.
+impl ServerSession {
+    /// Enrols a new device, and its new account, with a single-use token of a team (an invitation's, a recovery's):
+    /// `key` is the device's server key, kept for the server ([`crate::keychain`]).
     pub async fn enroll(
         transport: &dyn Transport,
         token: &str,
@@ -712,19 +804,30 @@ impl ServerClient {
         let reply = transport
             .call(cbor_call(
                 Method::Post,
-                "/v1/enroll".into(),
+                "/v2/enroll".into(),
                 &EnrollRequest {
                     token: token.to_string(),
                     public_key: key.verifying_key().to_bytes().to_vec(),
                 },
             ))
             .await?;
-        let r: EnrollResponse = ok_cbor(reply)?;
-        Ok(Enrolled {
-            team: id16(&r.team)?,
-            device: id16(&r.device)?,
-            role: r.role,
-        })
+        enrolled(ok_cbor(reply)?)
+    }
+
+    /// This device, signed in, enters one more team of its server with a single-use token of that team (protocol 2):
+    /// the same device and account, a new membership. Its live connection, open already, hears the team at once.
+    pub async fn enroll_signed(&self, token: &str) -> Result<Enrolled, ClientError> {
+        let reply = self
+            .authed(cbor_call(
+                Method::Post,
+                "/v2/enroll".into(),
+                &EnrollRequest {
+                    token: token.to_string(),
+                    public_key: self.key.verifying_key().to_bytes().to_vec(),
+                },
+            ))
+            .await?;
+        enrolled(ok_cbor(reply)?)
     }
 
     pub fn new(transport: Arc<dyn Transport>, device: [u8; 16], key: SigningKey) -> Self {
@@ -734,7 +837,27 @@ impl ServerClient {
             key,
             session: Mutex::new(None),
             cooldown: std::sync::Mutex::default(),
+            live: std::sync::Mutex::new(std::sync::Weak::new()),
         }
+    }
+
+    /// The view of one of the device's teams on this session.
+    pub fn team(self: &Arc<Self>, team: [u8; 16]) -> ServerClient {
+        ServerClient::new(self.clone(), team)
+    }
+
+    /// The account of the device, its devices, and its teams with its role in each (`GET /v2/me`).
+    pub async fn me(&self) -> Result<Me, ClientError> {
+        let reply = self
+            .authed(Call {
+                method: Method::Get,
+                path: "/v2/me".into(),
+                content_type: None,
+                body: Vec::new(),
+                token: None,
+            })
+            .await?;
+        ok_cbor(reply)
     }
 
     /// How long the server still asks this client to wait, if it does.
@@ -815,7 +938,7 @@ impl ServerClient {
         let reply = self
             .send(cbor_call(
                 Method::Post,
-                "/v1/auth/challenge".into(),
+                "/v2/auth/challenge".into(),
                 &ChallengeRequest {
                     device: self.device.to_vec(),
                 },
@@ -838,7 +961,7 @@ impl ServerClient {
         let reply = self
             .send(cbor_call(
                 Method::Post,
-                "/v1/auth/session".into(),
+                "/v2/auth/session".into(),
                 &SessionRequest {
                     device: self.device.to_vec(),
                     challenge: challenge.to_vec(),
@@ -890,12 +1013,68 @@ impl ServerClient {
         }
         unreachable!("two attempts at most")
     }
+}
+
+impl ServerClient {
+    /// The view of `team` on the device's session of its server.
+    pub fn new(server: Arc<ServerSession>, team: [u8; 16]) -> Self {
+        Self {
+            prefix: format!("/v2/teams/{}", hex::encode(team)),
+            server,
+            team,
+        }
+    }
+
+    /// The device's session on the server, shared by its teams there.
+    pub fn server(&self) -> &Arc<ServerSession> {
+        &self.server
+    }
+
+    /// The team this client speaks for.
+    pub fn team(&self) -> [u8; 16] {
+        self.team
+    }
+
+    /// How long the server still asks this device to wait, if it does: for all its teams on that server.
+    pub fn rate_wait(&self) -> Option<Duration> {
+        self.server.rate_wait()
+    }
+
+    pub fn device(&self) -> [u8; 16] {
+        self.server.device()
+    }
+
+    /// The protocol this client speaks to its server now (ESC-856).
+    pub fn protocol(&self) -> u32 {
+        self.server.protocol()
+    }
+
+    /// Signs a new challenge and takes its session, the device's for the whole server.
+    pub async fn sign_in(&self) -> Result<(), ClientError> {
+        self.server.sign_in().await
+    }
+
+    /// The session's token, renewed when it ends soon.
+    pub async fn token(&self) -> Result<String, ClientError> {
+        self.server.token().await
+    }
+
+    /// Forgets the session: the next call, of any team of the server, signs a new challenge.
+    pub async fn forget_session(&self) {
+        self.server.forget_session().await
+    }
+
+    /// A call of the team: its route under `/v2/teams/{team}`, with the device's session.
+    async fn authed(&self, mut call: Call) -> Result<Reply, ClientError> {
+        call.path = format!("{}{}", self.prefix, call.path);
+        self.server.authed(call).await
+    }
 
     pub async fn devices(&self) -> Result<Vec<DeviceInfo>, ClientError> {
         let reply = self
             .authed(Call {
                 method: Method::Get,
-                path: "/v1/devices".into(),
+                path: "/devices".into(),
                 content_type: None,
                 body: Vec::new(),
                 token: None,
@@ -909,7 +1088,7 @@ impl ServerClient {
         let reply = self
             .authed(cbor_call(
                 Method::Post,
-                "/v1/devices/enrollments".into(),
+                "/devices/enrollments".into(),
                 &EnrollmentRequest {
                     expires_in,
                     token_hash: None,
@@ -929,7 +1108,7 @@ impl ServerClient {
         let reply = self
             .authed(cbor_call(
                 Method::Post,
-                "/v1/devices/enrollments".into(),
+                "/devices/enrollments".into(),
                 &EnrollmentRequest {
                     expires_in: Some(expires_in),
                     token_hash: Some(hash.to_vec()),
@@ -944,7 +1123,7 @@ impl ServerClient {
         let reply = self
             .authed(Call {
                 method: Method::Get,
-                path: "/v1/devices/enrollments/alerts".into(),
+                path: "/devices/enrollments/alerts".into(),
                 content_type: None,
                 body: Vec::new(),
                 token: None,
@@ -958,7 +1137,7 @@ impl ServerClient {
         let reply = self
             .authed(cbor_call(
                 Method::Post,
-                format!("/v1/devices/{}/role", hex::encode(device)),
+                format!("/devices/{}/role", hex::encode(device)),
                 &RoleRequest { role },
             ))
             .await?;
@@ -974,7 +1153,7 @@ impl ServerClient {
         let reply = self
             .authed(cbor_call(
                 Method::Post,
-                "/v1/pair".into(),
+                "/pair".into(),
                 &PairOpen {
                     message: message.to_vec(),
                 },
@@ -988,7 +1167,7 @@ impl ServerClient {
         let reply = self
             .authed(Call {
                 method: Method::Get,
-                path: format!("/v1/pair/{}/try", slot_path(slot)?),
+                path: format!("/pair/{}/try", slot_path(slot)?),
                 content_type: None,
                 body: Vec::new(),
                 token: None,
@@ -1004,7 +1183,7 @@ impl ServerClient {
         let reply = self
             .authed(cbor_call(
                 Method::Post,
-                format!("/v1/pair/{}/answer", slot_path(slot)?),
+                format!("/pair/{}/answer", slot_path(slot)?),
                 &PairAnswer { sealed },
             ))
             .await?;
@@ -1018,7 +1197,7 @@ impl ServerClient {
         let reply = self
             .authed(Call {
                 method: Method::Delete,
-                path: format!("/v1/pair/{}", slot_path(slot)?),
+                path: format!("/pair/{}", slot_path(slot)?),
                 content_type: None,
                 body: Vec::new(),
                 token: None,
@@ -1036,7 +1215,7 @@ impl ServerClient {
         let reply = self
             .authed(Call {
                 method: Method::Post,
-                path: format!("/v1/devices/{}/revoke", hex::encode(device)),
+                path: format!("/devices/{}/revoke", hex::encode(device)),
                 content_type: None,
                 body: Vec::new(),
                 token: None,
@@ -1097,7 +1276,7 @@ impl ServerClient {
         fence: Option<FenceWire>,
     ) -> Result<u64, ClientError> {
         self.append_with(
-            format!("/v1/projects/{}/stream", hex::encode(project)),
+            format!("/projects/{}/stream", hex::encode(project)),
             Kind::Message,
             None,
             payload,
@@ -1118,8 +1297,8 @@ impl ServerClient {
         lease: LeaseFenceWire,
     ) -> Result<u64, ClientError> {
         let path = match project {
-            None => "/v1/team/stream".to_string(),
-            Some(p) => format!("/v1/projects/{}/stream", hex::encode(p)),
+            None => "/stream".to_string(),
+            Some(p) => format!("/projects/{}/stream", hex::encode(p)),
         };
         self.append_with(path, Kind::Message, None, payload, None, Some(lease), false)
             .await
@@ -1131,7 +1310,7 @@ impl ServerClient {
         let reply = self
             .authed(Call {
                 method: Method::Post,
-                path: format!("/v1/team/leases/{name}"),
+                path: format!("/leases/{name}"),
                 content_type: None,
                 body: Vec::new(),
                 token: None,
@@ -1149,7 +1328,7 @@ impl ServerClient {
         let reply = self
             .authed(cbor_call(
                 Method::Post,
-                format!("/v1/team/leases/{name}/{what}"),
+                format!("/leases/{name}/{what}"),
                 &ClaimToken { token },
             ))
             .await?;
@@ -1171,7 +1350,7 @@ impl ServerClient {
         let reply = self
             .authed(Call {
                 method: Method::Get,
-                path: format!("/v1/team/leases/{name}"),
+                path: format!("/leases/{name}"),
                 content_type: None,
                 body: Vec::new(),
                 token: None,
@@ -1185,7 +1364,7 @@ impl ServerClient {
         let reply = self
             .authed(Call {
                 method: Method::Get,
-                path: format!("/v1/projects/{}/access", hex::encode(project)),
+                path: format!("/projects/{}/access", hex::encode(project)),
                 content_type: None,
                 body: Vec::new(),
                 token: None,
@@ -1204,7 +1383,7 @@ impl ServerClient {
         let reply = self
             .authed(cbor_call(
                 Method::Put,
-                format!("/v1/projects/{}/access", hex::encode(project)),
+                format!("/projects/{}/access", hex::encode(project)),
                 access,
             ))
             .await?;
@@ -1226,7 +1405,7 @@ impl ServerClient {
             .authed(cbor_call(
                 Method::Post,
                 format!(
-                    "/v1/projects/{}/claims/{}",
+                    "/projects/{}/claims/{}",
                     hex::encode(project),
                     hex::encode(ticket)
                 ),
@@ -1247,7 +1426,7 @@ impl ServerClient {
             .authed(cbor_call(
                 Method::Post,
                 format!(
-                    "/v1/projects/{}/claims/{}/{what}",
+                    "/projects/{}/claims/{}/{what}",
                     hex::encode(project),
                     hex::encode(ticket)
                 ),
@@ -1290,7 +1469,7 @@ impl ServerClient {
             .authed(cbor_call(
                 Method::Post,
                 format!(
-                    "/v1/projects/{}/claims/{}/hand",
+                    "/projects/{}/claims/{}/hand",
                     hex::encode(project),
                     hex::encode(ticket)
                 ),
@@ -1318,7 +1497,7 @@ impl ServerClient {
         let reply = self
             .authed(Call {
                 method: Method::Get,
-                path: format!("/v1/projects/{}/claims", hex::encode(project)),
+                path: format!("/projects/{}/claims", hex::encode(project)),
                 content_type: None,
                 body: Vec::new(),
                 token: None,
@@ -1332,7 +1511,7 @@ impl ServerClient {
         let reply = self
             .authed(cbor_call(
                 Method::Post,
-                format!("/v1/projects/{}/keys", hex::encode(project)),
+                format!("/projects/{}/keys", hex::encode(project)),
                 &(),
             ))
             .await?;
@@ -1362,7 +1541,7 @@ impl ServerClient {
         own: bool,
     ) -> Result<u64, ClientError> {
         self.append_with(
-            "/v1/team/stream".into(),
+            "/stream".into(),
             Kind::Commit,
             Some(epoch),
             commit,
@@ -1383,25 +1562,29 @@ impl ServerClient {
         payload: &[u8],
     ) -> Result<u64, ClientError> {
         let path = match project {
-            None => "/v1/team/stream".to_string(),
-            Some(p) => format!("/v1/projects/{}/stream", hex::encode(p)),
+            None => "/stream".to_string(),
+            Some(p) => format!("/projects/{}/stream", hex::encode(p)),
         };
         self.append(path, Kind::Void, Some(epoch), payload).await
     }
 
     /// A message in the team's stream.
     pub async fn append_message(&self, payload: &[u8]) -> Result<u64, ClientError> {
-        self.append("/v1/team/stream".into(), Kind::Message, None, payload)
+        self.append("/stream".into(), Kind::Message, None, payload)
             .await
     }
 
     /// The team's entries after `since`, a page at most (`more` says whether there are more).
     pub async fn read_team(&self, since: u64, limit: Option<u32>) -> Result<Entries, ClientError> {
-        let mut path = format!("/v1/team/stream?since={since}");
+        let mut path = format!("/stream?since={since}");
         if let Some(l) = limit {
             path.push_str(&format!("&limit={l}"));
         }
-        self.read(path).await
+        match self.read(path).await {
+            // The team's stream is there as long as the team is: 404 says the device is out of it.
+            Err(ClientError::Refused { status: 404, .. }) => Err(ClientError::NotInTeam),
+            read => read,
+        }
     }
 
     pub async fn append_project(
@@ -1410,7 +1593,7 @@ impl ServerClient {
         payload: &[u8],
     ) -> Result<u64, ClientError> {
         self.append(
-            format!("/v1/projects/{}/stream", hex::encode(project)),
+            format!("/projects/{}/stream", hex::encode(project)),
             Kind::Message,
             None,
             payload,
@@ -1424,7 +1607,7 @@ impl ServerClient {
         since: u64,
         limit: Option<u32>,
     ) -> Result<Entries, ClientError> {
-        let mut path = format!("/v1/projects/{}/stream?since={since}", hex::encode(project));
+        let mut path = format!("/projects/{}/stream?since={since}", hex::encode(project));
         if let Some(l) = limit {
             path.push_str(&format!("&limit={l}"));
         }
@@ -1441,7 +1624,7 @@ impl ServerClient {
         own: bool,
     ) -> Result<u64, ClientError> {
         self.append_with(
-            format!("/v1/projects/{}/stream", hex::encode(project)),
+            format!("/projects/{}/stream", hex::encode(project)),
             Kind::Commit,
             Some(epoch),
             commit,
@@ -1463,7 +1646,7 @@ impl ServerClient {
         let reply = self
             .authed(cbor_call(
                 Method::Put,
-                format!("/v1/projects/{}/snapshot", hex::encode(project)),
+                format!("/projects/{}/snapshot", hex::encode(project)),
                 &SnapshotPut { upto, payload },
             ))
             .await?;
@@ -1477,7 +1660,7 @@ impl ServerClient {
         project: &[u8; 16],
         before: Option<u64>,
     ) -> Result<Option<SnapshotInfo>, ClientError> {
-        let mut path = format!("/v1/projects/{}/snapshot", hex::encode(project));
+        let mut path = format!("/projects/{}/snapshot", hex::encode(project));
         if let Some(b) = before {
             path.push_str(&format!("?before={b}"));
         }
@@ -1502,7 +1685,7 @@ impl ServerClient {
         let reply = self
             .authed(cbor_call(
                 Method::Post,
-                format!("/v1/projects/{}/snapshot/unreadable", hex::encode(project)),
+                format!("/projects/{}/snapshot/unreadable", hex::encode(project)),
                 &SnapshotFlag { upto },
             ))
             .await?;
@@ -1522,7 +1705,7 @@ impl ServerClient {
         let reply = self
             .authed(Call {
                 method: Method::Delete,
-                path: format!("/v1/projects/{}/snapshot?upto={upto}", hex::encode(project)),
+                path: format!("/projects/{}/snapshot?upto={upto}", hex::encode(project)),
                 content_type: None,
                 body: Vec::new(),
                 token: None,
@@ -1540,7 +1723,7 @@ impl ServerClient {
         let reply = self
             .authed(Call {
                 method: Method::Get,
-                path: "/v1/snapshots/unreadable".into(),
+                path: "/snapshots/unreadable".into(),
                 content_type: None,
                 body: Vec::new(),
                 token: None,
@@ -1555,7 +1738,7 @@ impl ServerClient {
         let reply = self
             .authed(Call {
                 method: Method::Get,
-                path: "/v1/dropped".into(),
+                path: "/dropped".into(),
                 content_type: None,
                 body: Vec::new(),
                 token: None,
@@ -1650,7 +1833,7 @@ impl ServerClient {
         let reply = self
             .authed(Call {
                 method: Method::Get,
-                path: "/v1/files/usage".into(),
+                path: "/files/usage".into(),
                 content_type: None,
                 body: Vec::new(),
                 token: None,
@@ -1659,19 +1842,21 @@ impl ServerClient {
         ok_cbor(reply)
     }
 
-    /// Subscribes to the live connection, which comes back by itself (`LiveFeed`).
-    pub fn live(self: &Arc<Self>) -> LiveFeed {
-        LiveFeed::start(self.clone(), LiveOptions::default())
+    /// Subscribes to the team's frames of the device's live connection, which comes back by itself (`LiveFeed`):
+    /// one connection per server, shared by the device's teams there.
+    pub fn live(&self) -> LiveFeed {
+        self.live_with(LiveOptions::default())
     }
 
-    pub fn live_with(self: &Arc<Self>, options: LiveOptions) -> LiveFeed {
-        LiveFeed::start(self.clone(), options)
+    /// The same, the connection coming back with `options` when this feed opens it.
+    pub fn live_with(&self, options: LiveOptions) -> LiveFeed {
+        LiveHub::subscribe(&self.server, self.team, options)
     }
 }
 
 // === The live connection ===
 
-/// What the live feed says.
+/// What the live feed of a team says.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum LiveEvent {
     /// Connected, the first time or again: what came while it was away is read from the streams, from their last
@@ -1681,9 +1866,9 @@ pub enum LiveEvent {
     Project([u8; 16], Entry),
     /// A ticket of a project taken, renewed or given back (TS-6).
     Claim([u8; 16], Claim),
-    /// The server dropped frames for this device (it fell behind): read the streams again.
+    /// The server dropped frames of this team for this device (it fell behind): read the streams again.
     Lagged,
-    /// The device is revoked: the feed stops.
+    /// The device is revoked, or taken out of this team (`left`): the feed stops.
     Revoked,
 }
 
@@ -1703,118 +1888,215 @@ impl Default for LiveOptions {
     }
 }
 
-/// The live feed of a device: a task that holds the connection, opens it again after a cut (with a growing wait),
-/// renews the session when the server ends it (4001), and stops when the device is revoked (4003). Dropped, it
-/// stops.
-pub struct LiveFeed {
-    rx: mpsc::Receiver<LiveEvent>,
+/// How many events wait for a team's feed before its next ones are dropped (and it is told `Lagged`).
+const FEED_QUEUE: usize = 256;
+
+/// A team's feed, as the connection sorts frames to it.
+struct LiveListener {
+    team: [u8; 16],
+    tx: mpsc::Sender<LiveEvent>,
+    /// Events were dropped (its queue was full): it is told `Lagged` before the next one.
+    behind: bool,
+}
+
+#[derive(Default)]
+struct LiveListeners {
+    all: Vec<LiveListener>,
+    /// The connection is up: a feed that comes now is told `Connected` at once.
+    connected: bool,
+}
+
+impl LiveListeners {
+    /// Gives `event` to the feeds of `team` (None: every feed). A full queue drops it, and that feed is told `Lagged`
+    /// next: one slow team never holds back the others.
+    fn give(&mut self, team: Option<[u8; 16]>, event: &LiveEvent) {
+        self.all.retain(|l| !l.tx.is_closed());
+        for l in self
+            .all
+            .iter_mut()
+            .filter(|l| team.is_none_or(|t| t == l.team))
+        {
+            if l.behind {
+                match l.tx.try_send(LiveEvent::Lagged) {
+                    Ok(()) => l.behind = false,
+                    Err(_) => continue,
+                }
+            }
+            if l.tx.try_send(event.clone()).is_err() {
+                l.behind = true;
+            }
+        }
+    }
+}
+
+/// The live connection of a device to its server (protocol 2, one for all its teams there): a task that holds it,
+/// opens it again after a cut (with a growing wait), renews the session when the server ends it (4001), and stops when
+/// the device is revoked (4003). Each frame says its team: it goes to that team's feeds alone, never to another's. The
+/// task stops with the last feed.
+struct LiveHub {
+    listeners: Arc<std::sync::Mutex<LiveListeners>>,
     task: tokio::task::JoinHandle<()>,
 }
 
-impl Drop for LiveFeed {
+impl Drop for LiveHub {
     fn drop(&mut self) {
         self.task.abort();
     }
 }
 
-impl LiveFeed {
-    fn start(client: Arc<ServerClient>, options: LiveOptions) -> Self {
-        let (tx, rx) = mpsc::channel(256);
-        let task = tokio::spawn(async move {
-            let mut wait = options.backoff;
-            loop {
-                match Self::session(&client, &tx).await {
-                    Ok(Stop::Revoked) => {
-                        let _ = tx.send(LiveEvent::Revoked).await;
-                        return;
-                    }
-                    Ok(Stop::Gone) => return,
-                    Ok(Stop::Connected) => wait = options.backoff,
-                    Err(ClientError::SignInRefused) => {
-                        let _ = tx.send(LiveEvent::Revoked).await;
-                        return;
-                    }
-                    Err(e) => log::debug!("team: live connection: {e}"),
-                }
-                if tx.is_closed() {
+impl LiveHub {
+    /// A feed of `team`, on the device's connection open, else on a new one.
+    fn subscribe(server: &Arc<ServerSession>, team: [u8; 16], options: LiveOptions) -> LiveFeed {
+        let mut slot = server.live.lock().unwrap_or_else(|e| e.into_inner());
+        let hub = match slot.upgrade() {
+            Some(h) => h,
+            None => {
+                let listeners = Arc::new(std::sync::Mutex::new(LiveListeners::default()));
+                let task = tokio::spawn(Self::run(server.clone(), listeners.clone(), options));
+                let h = Arc::new(LiveHub { listeners, task });
+                *slot = Arc::downgrade(&h);
+                h
+            }
+        };
+        drop(slot);
+        let (tx, rx) = mpsc::channel(FEED_QUEUE);
+        {
+            let mut l = hub.listeners.lock().unwrap_or_else(|e| e.into_inner());
+            if l.connected {
+                let _ = tx.try_send(LiveEvent::Connected);
+            }
+            l.all.push(LiveListener {
+                team,
+                tx,
+                behind: false,
+            });
+        }
+        LiveFeed { rx, _hub: hub }
+    }
+
+    fn give(listeners: &std::sync::Mutex<LiveListeners>, team: Option<[u8; 16]>, event: LiveEvent) {
+        listeners
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .give(team, &event);
+    }
+
+    async fn run(
+        server: Arc<ServerSession>,
+        listeners: Arc<std::sync::Mutex<LiveListeners>>,
+        options: LiveOptions,
+    ) {
+        let mut wait = options.backoff;
+        loop {
+            let stop = Self::connection(&server, &listeners).await;
+            listeners
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .connected = false;
+            match stop {
+                Ok(LiveStop::Revoked) | Err(ClientError::SignInRefused) => {
+                    Self::give(&listeners, None, LiveEvent::Revoked);
                     return;
                 }
-                tokio::time::sleep(wait).await;
-                wait = (wait * 2).min(options.max_backoff);
+                Ok(LiveStop::Connected) => wait = options.backoff,
+                Err(e) => log::debug!("team: live connection: {e}"),
             }
-        });
-        Self { rx, task }
+            tokio::time::sleep(wait).await;
+            wait = (wait * 2).min(options.max_backoff);
+        }
     }
 
     /// One connection, until it closes. `Connected` once it was up (the wait starts again from the first).
-    async fn session(
-        client: &Arc<ServerClient>,
-        tx: &mpsc::Sender<LiveEvent>,
-    ) -> Result<Stop, ClientError> {
-        let token = client.token().await?;
-        let mut socket = match client.transport.live("/v1/live", &token).await {
+    async fn connection(
+        server: &Arc<ServerSession>,
+        listeners: &std::sync::Mutex<LiveListeners>,
+    ) -> Result<LiveStop, ClientError> {
+        let token = server.token().await?;
+        let mut socket = match server.transport.live("/v2/live", &token).await {
             Ok(s) => s,
             Err(ClientError::Refused { status: 401, .. }) => {
-                client.forget_session().await;
+                server.forget_session().await;
                 return Err(ClientError::Net("the session was refused".into()));
             }
             Err(e) => return Err(e),
         };
-        if tx.send(LiveEvent::Connected).await.is_err() {
-            return Ok(Stop::Gone);
+        {
+            let mut l = listeners.lock().unwrap_or_else(|e| e.into_inner());
+            l.connected = true;
+            l.give(None, &LiveEvent::Connected);
         }
         while let Some(message) = socket.next().await {
-            let event = match message {
+            let (team, event) = match message {
                 Ok(LiveMessage::Binary(bytes)) => match wire::decode::<Frame>(&bytes) {
-                    Ok(f) => match (f.stream.as_str(), f.project, f.entry) {
-                        ("claim", Some(p), _) => match (p.as_slice().try_into(), f.claim) {
-                            (Ok(p), Some(c)) => LiveEvent::Claim(p, c),
-                            _ => continue,
-                        },
-                        ("team", _, Some(entry)) => LiveEvent::Team(entry),
-                        ("project", Some(p), Some(entry)) => match p.as_slice().try_into() {
-                            Ok(p) => LiveEvent::Project(p, entry),
-                            Err(_) => continue,
-                        },
-                        ("lagged", _, _) => LiveEvent::Lagged,
-                        _ => continue,
+                    Ok(f) => match sorted(f) {
+                        Some(sorted) => sorted,
+                        None => continue,
                     },
                     Err(_) => continue,
                 },
-                Ok(LiveMessage::Closed(Some(4003))) => return Ok(Stop::Revoked),
+                Ok(LiveMessage::Closed(Some(4003))) => return Ok(LiveStop::Revoked),
                 Ok(LiveMessage::Closed(Some(4001))) => {
-                    client.forget_session().await;
-                    return Ok(Stop::Connected);
+                    server.forget_session().await;
+                    return Ok(LiveStop::Connected);
                 }
-                Ok(LiveMessage::Closed(_)) => return Ok(Stop::Connected),
+                Ok(LiveMessage::Closed(_)) => return Ok(LiveStop::Connected),
                 Err(e) => {
                     log::debug!("team: live connection cut: {e}");
-                    return Ok(Stop::Connected);
+                    return Ok(LiveStop::Connected);
                 }
             };
-            if tx.send(event).await.is_err() {
-                return Ok(Stop::Gone);
-            }
+            Self::give(listeners, Some(team), event);
         }
-        Ok(Stop::Connected)
-    }
-
-    /// The next event; None once the feed stopped.
-    pub async fn next(&mut self) -> Option<LiveEvent> {
-        self.rx.recv().await
+        Ok(LiveStop::Connected)
     }
 }
 
-enum Stop {
+/// A frame of the live connection, sorted: its team and what it says to that team's feeds. A frame without its team
+/// (a server of before protocol 2), or that says nothing this client knows, goes nowhere.
+fn sorted(f: Frame) -> Option<([u8; 16], LiveEvent)> {
+    let team: [u8; 16] = f.team.as_deref()?.try_into().ok()?;
+    let project = |p: Option<Vec<u8>>| -> Option<[u8; 16]> { p?.as_slice().try_into().ok() };
+    let event = match f.stream.as_str() {
+        "claim" => LiveEvent::Claim(project(f.project)?, f.claim?),
+        "team" => LiveEvent::Team(f.entry?),
+        "project" => LiveEvent::Project(project(f.project)?, f.entry?),
+        "lagged" => LiveEvent::Lagged,
+        "left" => LiveEvent::Revoked,
+        _ => return None,
+    };
+    Some((team, event))
+}
+
+/// The live feed of one team: the frames of that team from the device's connection to its server. Dropped, it stops
+/// listening; the connection stops with the last feed of the server.
+pub struct LiveFeed {
+    rx: mpsc::Receiver<LiveEvent>,
+    _hub: Arc<LiveHub>,
+}
+
+impl LiveFeed {
+    /// The next event; None once the feed stopped.
+    pub async fn next(&mut self) -> Option<LiveEvent> {
+        match self.rx.recv().await {
+            // Revoked is the last word of a feed: the connection may go on for the device's other teams.
+            Some(LiveEvent::Revoked) => {
+                self.rx.close();
+                Some(LiveEvent::Revoked)
+            }
+            other => other,
+        }
+    }
+}
+
+enum LiveStop {
     Connected,
     Revoked,
-    Gone,
 }
 
 /// The route of a file attached to `project` (SR2-03).
 fn file_path(project: &[u8; 16], id: &[u8; 16]) -> String {
     format!(
-        "/v1/projects/{}/files/{}",
+        "/projects/{}/files/{}",
         hex::encode(project),
         hex::encode(id)
     )

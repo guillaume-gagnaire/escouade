@@ -1,5 +1,5 @@
 // « Ramener en local » (MT-0, docs/TEAM-MULTI.md §11) on the real app, against a real `escouade-team-server` of today
-// (protocol 1) started by the test. Léa, the administrator of Acme, shares her clone of « facturation » (two tickets of
+// (protocol 2, its team made by `test-team`) started by the test. Léa, the administrator of Acme, shares her clone of « facturation » (two tickets of
 // `.escouade/tickets/`, a page of the spec and a memory of `.escouade/memory/`), adds a ticket to the team's Kanban and a
 // page to the spec, and takes the memory out of the repository: it is the team's now. Then, from the bubble of
 // « Partager »: « Ramener en local », whose confirmation says what is written and what is lost. The server is stopped:
@@ -19,6 +19,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Page } from '@playwright/test';
 import { addProject, expect, test } from './fixture';
+import { hasTestTeam } from './team-server-bin';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const SERVER = path.join(ROOT, 'src-tauri', 'target', 'debug', `escouade-team-server${process.platform === 'win32' ? '.exe' : ''}`);
@@ -106,8 +107,11 @@ async function stopServer() {
 
 test.beforeAll(async () => {
   test.setTimeout(600_000);
-  if (!fs.existsSync(SERVER)) {
-    execFileSync('cargo', ['build', '-p', 'escouade-team-server'], { cwd: path.join(ROOT, 'src-tauri'), stdio: 'inherit' });
+  if (!hasTestTeam(SERVER)) {
+    execFileSync('cargo', ['build', '-p', 'escouade-team-server', '--features', 'test-support'], {
+      cwd: path.join(ROOT, 'src-tauri'),
+      stdio: 'inherit',
+    });
   }
   // « facturation » as its host serves it: two tickets shared by files, a page of the spec and a memory, committed.
   fs.rmSync(ORIGIN, { recursive: true, force: true });
@@ -126,7 +130,7 @@ test.beforeAll(async () => {
   git(ORIGIN, 'clone', '-q', '--bare', work, BARE);
 
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'team-home-'));
-  const out = execFileSync(SERVER, ['init', '--data', dir], { encoding: 'utf8' });
+  const out = execFileSync(SERVER, ['test-team', '--data', dir], { encoding: 'utf8' });
   token = /^\s{4}(\S+)\s*$/m.exec(out)![1];
   host = `127.0.0.1:${await freePort()}`;
   await startServer();

@@ -24,7 +24,7 @@ async fn register(admin: &Device, token: &str, expires_in: Option<u64>) -> Answe
     admin
         .client
         .post(
-            "/v1/devices/enrollments",
+            "/v2/teams/:t/devices/enrollments",
             &EnrollmentRequest {
                 expires_in,
                 token_hash: Some(token_hash(token).to_vec()),
@@ -48,7 +48,7 @@ async fn a_token_made_by_the_administrator_enrols_once_and_its_reuse_is_told(b: 
     let bad: Answer<Registered> = admin
         .client
         .post(
-            "/v1/devices/enrollments",
+            "/v2/teams/:t/devices/enrollments",
             &EnrollmentRequest {
                 expires_in: None,
                 token_hash: Some(vec![1; 31]),
@@ -58,7 +58,7 @@ async fn a_token_made_by_the_administrator_enrols_once_and_its_reuse_is_told(b: 
     assert_eq!(bad.refused().1.error, "bad_hash");
     let alerts: TokenAlerts = admin
         .client
-        .get("/v1/devices/enrollments/alerts")
+        .get("/v2/teams/:t/devices/enrollments/alerts")
         .await
         .ok();
     assert!(alerts.alerts.is_empty());
@@ -74,14 +74,17 @@ async fn a_token_made_by_the_administrator_enrols_once_and_its_reuse_is_told(b: 
     // The administrators see it, by the hash they registered; a member does not read the alerts.
     let alerts: TokenAlerts = admin
         .client
-        .get("/v1/devices/enrollments/alerts")
+        .get("/v2/teams/:t/devices/enrollments/alerts")
         .await
         .ok();
     assert_eq!(alerts.alerts.len(), 1);
     assert_eq!(alerts.alerts[0].token_hash, token_hash(token).to_vec());
     assert!(alerts.alerts[0].reused_at >= alerts.alerts[0].used_at);
     first.sign_in().await.unwrap();
-    let r: Answer<TokenAlerts> = first.client.get("/v1/devices/enrollments/alerts").await;
+    let r: Answer<TokenAlerts> = first
+        .client
+        .get("/v2/teams/:t/devices/enrollments/alerts")
+        .await;
     assert_eq!(r.refused().0, StatusCode::FORBIDDEN);
     // A member registers no token.
     assert_eq!(
@@ -95,7 +98,7 @@ async fn a_token_made_by_the_administrator_enrols_once_and_its_reuse_is_told(b: 
     let other = s.new_team().await;
     let alerts: TokenAlerts = other
         .client
-        .get("/v1/devices/enrollments/alerts")
+        .get("/v2/teams/:t/devices/enrollments/alerts")
         .await
         .ok();
     assert!(alerts.alerts.is_empty());
@@ -126,7 +129,7 @@ async fn post_status(client: &Client, path: &str, body: &impl serde::Serialize) 
 async fn set_role(admin: &Device, device: &Device, role: Role) -> StatusCode {
     post_status(
         &admin.client,
-        &format!("/v1/devices/{}/role", device.id_hex()),
+        &format!("/v2/teams/:t/devices/{}/role", device.id_hex()),
         &RoleRequest { role },
     )
     .await
@@ -147,7 +150,7 @@ async fn the_roles_follow_the_administrator_and_one_stays(b: Backend) {
         set_role(&alice, &bob, Role::Admin).await,
         StatusCode::NO_CONTENT
     );
-    let devices: Devices = alice.client.get("/v1/devices").await.ok();
+    let devices: Devices = alice.client.get("/v2/teams/:t/devices").await.ok();
     assert!(devices
         .devices
         .iter()
@@ -181,7 +184,7 @@ async fn the_devices_say_the_day_they_were_last_seen(b: Backend) {
     register(&alice, token, None).await.ok();
     let carol = Device::enroll(&s, token).await.unwrap();
     let today = escouade_team_server::util::now().div_euclid(86_400) * 86_400;
-    let devices: Devices = bob.client.get("/v1/devices").await.ok();
+    let devices: Devices = bob.client.get("/v2/teams/:t/devices").await.ok();
     let seen = |id: &[u8]| devices.devices.iter().find(|d| d.id == id).unwrap().seen;
     assert_eq!(seen(&alice.id), Some(today));
     assert_eq!(seen(&bob.id), Some(today));
@@ -197,7 +200,7 @@ async fn the_recovery_token_enrols_an_administrator_of_the_team(b: Backend) {
     let mut rescuer = Device::enroll(&s, &token).await.unwrap();
     assert_eq!(rescuer.team, alice.team);
     rescuer.sign_in().await.unwrap();
-    let devices: Devices = rescuer.client.get("/v1/devices").await.ok();
+    let devices: Devices = rescuer.client.get("/v2/teams/:t/devices").await.ok();
     assert!(devices
         .devices
         .iter()
@@ -217,7 +220,7 @@ async fn the_pairing_relay_takes_one_try(b: Backend) {
     let opened: PairOpened = alice
         .client
         .post(
-            "/v1/pair",
+            "/v2/teams/:t/pair",
             &PairOpen {
                 message: vec![1; 33],
             },
@@ -228,7 +231,7 @@ async fn the_pairing_relay_takes_one_try(b: Backend) {
     let slot = opened.slot.clone();
     // The new device, not enrolled, reads the first message.
     let m: PairMessage = open
-        .get(&format!("/v1/pair/{}", slot.to_lowercase()))
+        .get(&format!("/v2/pair/{}", slot.to_lowercase()))
         .await
         .ok();
     assert_eq!(m.message, vec![1; 33]);
@@ -236,7 +239,7 @@ async fn the_pairing_relay_takes_one_try(b: Backend) {
     assert_eq!(
         alice
             .client
-            .status(Method::GET, &format!("/v1/pair/{slot}/try"), None)
+            .status(Method::GET, &format!("/v2/teams/:t/pair/{slot}/try"), None)
             .await
             .0,
         StatusCode::NO_CONTENT
@@ -244,13 +247,13 @@ async fn the_pairing_relay_takes_one_try(b: Backend) {
     assert_eq!(
         other
             .client
-            .status(Method::GET, &format!("/v1/pair/{slot}/try"), None)
+            .status(Method::GET, &format!("/v2/teams/:t/pair/{slot}/try"), None)
             .await
             .0,
         StatusCode::FORBIDDEN
     );
     // One try; a second is refused.
-    let try_path = format!("/v1/pair/{slot}/try");
+    let try_path = format!("/v2/pair/{slot}/try");
     let first = PairTry {
         message: vec![2; 33],
         confirm: vec![3; 32],
@@ -269,13 +272,17 @@ async fn the_pairing_relay_takes_one_try(b: Backend) {
         post_status(&open, &try_path, &second).await,
         StatusCode::CONFLICT
     );
-    let tried: PairTry = alice.client.get(&format!("/v1/pair/{slot}/try")).await.ok();
+    let tried: PairTry = alice
+        .client
+        .get(&format!("/v2/teams/:t/pair/{slot}/try"))
+        .await
+        .ok();
     assert_eq!((tried.message, tried.confirm), (vec![2; 33], vec![3; 32]));
     // No answer yet; then the answer, taken once, with the token of the try only.
     let take = |token: &str| PairTake {
         token: token.to_string(),
     };
-    let take_path = format!("/v1/pair/{slot}/take");
+    let take_path = format!("/v2/pair/{slot}/take");
     assert_eq!(
         post_status(&open, &take_path, &take(&token)).await,
         StatusCode::NO_CONTENT
@@ -284,7 +291,12 @@ async fn the_pairing_relay_takes_one_try(b: Backend) {
         sealed: vec![7; 100],
     };
     assert_eq!(
-        post_status(&alice.client, &format!("/v1/pair/{slot}/answer"), &answer).await,
+        post_status(
+            &alice.client,
+            &format!("/v2/teams/:t/pair/{slot}/answer"),
+            &answer
+        )
+        .await,
         StatusCode::NO_CONTENT
     );
     assert_eq!(
@@ -294,7 +306,7 @@ async fn the_pairing_relay_takes_one_try(b: Backend) {
     let a: PairAnswer = open.post(&take_path, &take(&token)).await.ok();
     assert_eq!(a.sealed, vec![7; 100]);
     assert_eq!(
-        open.status(Method::GET, &format!("/v1/pair/{slot}"), None)
+        open.status(Method::GET, &format!("/v2/pair/{slot}"), None)
             .await
             .0,
         StatusCode::NOT_FOUND
@@ -304,7 +316,7 @@ async fn the_pairing_relay_takes_one_try(b: Backend) {
     let opened: PairOpened = alice
         .client
         .post(
-            "/v1/pair",
+            "/v2/teams/:t/pair",
             &PairOpen {
                 message: vec![1; 33],
             },
@@ -314,20 +326,24 @@ async fn the_pairing_relay_takes_one_try(b: Backend) {
     assert_eq!(
         alice
             .client
-            .status(Method::DELETE, &format!("/v1/pair/{}", opened.slot), None)
+            .status(
+                Method::DELETE,
+                &format!("/v2/teams/:t/pair/{}", opened.slot),
+                None
+            )
             .await
             .0,
         StatusCode::NO_CONTENT
     );
     assert_eq!(
-        open.status(Method::GET, &format!("/v1/pair/{}", opened.slot), None)
+        open.status(Method::GET, &format!("/v2/pair/{}", opened.slot), None)
             .await
             .0,
         StatusCode::NOT_FOUND
     );
     let r: Answer<PairOpened> = open
         .post(
-            "/v1/pair",
+            "/v2/teams/:t/pair",
             &PairOpen {
                 message: vec![1; 33],
             },

@@ -45,17 +45,48 @@ impl Role {
     }
 }
 
+/// A device as a member of a team (protocol 2, `docs/TEAM-MULTI.md` §3.1): the device of an account, seen through its
+/// membership of `team`. Its role is the membership's; it is revoked when its membership, or the device itself, is.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Device {
     pub id: Id,
     pub team: Id,
     pub public_key: [u8; 32],
     pub role: Role,
+    /// When it entered the team.
     pub created_at: i64,
     pub revoked_at: Option<i64>,
     /// The day it last opened a session (TU-2): seconds since the epoch at midnight UTC, the day alone. None before
     /// its first session since the server kept it.
     pub seen_at: Option<i64>,
+}
+
+/// A device of an account (protocol 2): the key it signs in with, for every team of its account. It belongs to an
+/// account, never to a team; its teams are its memberships.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AccountDevice {
+    pub id: Id,
+    pub account: Id,
+    pub public_key: [u8; 32],
+    pub created_at: i64,
+    pub revoked_at: Option<i64>,
+    /// The day it last opened a session (TU-2), midnight UTC.
+    pub seen_at: Option<i64>,
+}
+
+/// A team a device is a member of, with its role there on the server (in step with the team's MLS roster).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Membership {
+    pub team: Id,
+    pub role: Role,
+}
+
+/// Who a token enrols: a new device (its account made with it), or a device already signed in, which joins the
+/// token's team with its own account.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Enrollee {
+    New([u8; 32]),
+    Signed(Id),
 }
 
 /// What a stream entry is, for the server: an MLS commit (ordered by epoch, the first one wins: the team's group in the
@@ -507,9 +538,6 @@ pub(crate) fn lease_fenced(
 /// are one per project, bounded by `max_projects`.
 pub const ROW_BYTES: u64 = 128;
 
-/// How long the token of `init` lasts, in seconds (SR2-11): one use, then none, and 24 hours at most unused.
-pub const TEAM_TOKEN_TTL: i64 = 24 * 3600;
-
 /// The name of an error's kind from its `Debug` (its variant), never its values (SR2-10).
 pub(crate) fn kind_of(debug: &str) -> &str {
     let end = debug
@@ -528,8 +556,6 @@ pub struct Quotas {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TokenKind {
-    /// From `init`: creates a team, and its first device as administrator.
-    Team,
     /// From an administrator: adds a device to the team (the entry point of TS-3's invitations).
     Device,
     /// From the operator (`escouade-team-server recovery-token`): adds a device to a team as an administrator of the
@@ -540,7 +566,6 @@ pub enum TokenKind {
 impl TokenKind {
     pub fn code(self) -> i64 {
         match self {
-            TokenKind::Team => 0,
             TokenKind::Device => 1,
             TokenKind::Recovery => 2,
         }
@@ -548,7 +573,6 @@ impl TokenKind {
 
     pub fn from_code(c: i64) -> TokenKind {
         match c {
-            0 => TokenKind::Team,
             2 => TokenKind::Recovery,
             _ => TokenKind::Device,
         }
@@ -697,16 +721,28 @@ pub enum StoreError {
     StaleLease(Box<Lease>),
     #[error("the base: {0}")]
     Backend(String),
+    /// A base of protocol 1 (one team per device, `devices.team_id`): the server of protocol 2 does not start on it.
+    #[error("{OLD_BASE}")]
+    OldBase,
 }
+
+/// What the server says, and why it stops, on a base of before protocol 2 (`docs/TEAM-MULTI.md` §2, §11).
+pub const OLD_BASE: &str =
+    "base d'une version d'avant : exporte tes équipes, puis repars d'un volume vide";
 
 pub type Result<T> = std::result::Result<T, StoreError>;
 
 /// Counts for the metrics, with no id.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Counts {
+    pub accounts: u64,
     pub teams: u64,
     pub devices: u64,
     pub revoked_devices: u64,
+    /// A device in a team: one per team it is in (protocol 2).
+    pub memberships: u64,
+    /// Taken out of their team, kept for its history.
+    pub revoked_memberships: u64,
 }
 
 #[async_trait]
@@ -723,24 +759,41 @@ pub trait Store: Send + Sync {
         expires_at: Option<i64>,
         now: i64,
     ) -> Result<()>;
-    /// Uses a token once: a team token makes a team and its administrator, a device token a member of its team, a
-    /// recovery token an administrator of its team. A used token stays, used, until its time is over (then a week):
-    /// a second use is `TokenUsed`, and noted for the team's administrators (`token_alerts`).
-    /// Answers the device and the sort of the token it used.
+    /// Uses a token once: a device token makes a member of its team, a recovery token an administrator of its team. A
+    /// new device comes with its account; a device signed in joins with its own (a device that is a member already
+    /// keeps its role, a revoked membership comes back). A used token stays, used, until its time is over (then a
+    /// week): a second use is `TokenUsed`, and noted for the team's administrators (`token_alerts`). Answers the
+    /// member and the sort of the token it used.
     async fn enroll(
         &self,
         hash: [u8; 32],
-        public_key: [u8; 32],
+        who: Enrollee,
         now: i64,
         quotas: Quotas,
     ) -> Result<(Device, TokenKind)>;
 
-    async fn device(&self, id: Id) -> Result<Option<Device>>;
+    /// A new account and its first device (`KeyTaken` when the key has a device already). No route makes one yet
+    /// but the enrolment by a token: MT-2 (the server taken) and MT-6 (a request with a team's code) will.
+    async fn create_account(&self, public_key: [u8; 32], now: i64) -> Result<AccountDevice>;
+    /// A new team, the device `admin` its first administrator on the server (`Exists` when the id is taken). No route
+    /// makes one yet: MT-4 will (`POST /v2/teams`).
+    async fn create_team(&self, team: Id, admin: Id, now: i64) -> Result<()>;
+    async fn team_exists(&self, team: Id) -> Result<bool>;
+
+    /// A device of an account, whatever its teams.
+    async fn device(&self, id: Id) -> Result<Option<AccountDevice>>;
+    /// The devices of an account, the oldest first.
+    async fn account_devices(&self, account: Id) -> Result<Vec<AccountDevice>>;
+    /// A device as a member of `team`, revoked or not; None when it never was one.
+    async fn member(&self, team: Id, device: Id) -> Result<Option<Device>>;
+    /// The teams a device is a member of now: its memberships not revoked, the device not revoked.
+    async fn memberships(&self, device: Id) -> Result<Vec<Membership>>;
+    /// The members of `team`, the revoked ones too.
     async fn devices(&self, team: Id) -> Result<Vec<Device>>;
-    /// Revokes a device of `team`; false if it is not one. The last administrator not revoked stays (`LastAdmin`,
-    /// SR2-13).
+    /// Ends the membership of a device in `team`; false if it is not one. The last administrator not revoked stays
+    /// (`LastAdmin`, SR2-13). The device stays, for its other teams.
     async fn revoke(&self, team: Id, device: Id, now: i64) -> Result<bool>;
-    /// Sets the role of a device of `team` on the server; false if it is not one. The last administrator not revoked
+    /// Sets the role of a member of `team` on the server; false if it is not one. The last administrator not revoked
     /// is never made a member (`LastAdmin`).
     async fn set_role(&self, team: Id, device: Id, role: Role) -> Result<bool>;
     /// Notes the day a device opened a session (TU-2): `day` is midnight UTC, kept only when later than the one kept.

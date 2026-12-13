@@ -1,5 +1,8 @@
 //! The harness of the integration tests: a real server on localhost, on a temporary SQLite base, or on PostgreSQL
 //! when `ESCOUADE_TEST_POSTGRES_URL` is set (a schema of its own per test), and a client that speaks its CBOR.
+//!
+//! **A team's routes** are written `/v2/teams/:t/…`: the client puts its device's team in place of `:t` (protocol 2,
+//! the team in the path of each route). A test that aims at another team writes its id.
 #![allow(dead_code)]
 
 use std::net::SocketAddr;
@@ -162,16 +165,76 @@ impl TestServer {
         Client::new(&self.base)
     }
 
-    pub async fn team_token(&self) -> String {
-        self.server.new_team_token().await.unwrap()
+    /// A new team, and its first device signed in, its administrator: an account and a team made in the base, as the
+    /// routes of MT-2 and MT-4 will (no route makes a team in protocol 2 yet).
+    pub async fn new_team(&self) -> Device {
+        let mut device = self.new_account().await;
+        self.add_team(&mut device).await;
+        device
     }
 
-    /// A new team, and its first device signed in.
-    pub async fn new_team(&self) -> Device {
-        let token = self.team_token().await;
-        let mut device = Device::enroll(self, &token)
+    /// A new account and its first device, signed in, in no team yet.
+    pub async fn new_account(&self) -> Device {
+        let key = SigningKey::from_bytes(&random::<32>());
+        let made = self
+            .server
+            .app()
+            .store
+            .create_account(
+                key.verifying_key().to_bytes(),
+                escouade_team_server::util::now(),
+            )
             .await
-            .expect("the first device enrols");
+            .expect("an account");
+        let mut device = Device {
+            key,
+            id: made.id.to_vec(),
+            team: Vec::new(),
+            account: made.account.to_vec(),
+            client: self.client(),
+        };
+        device.sign_in().await.unwrap();
+        device
+    }
+
+    /// A new team, `device` its first administrator; the device now speaks to it.
+    pub async fn add_team(&self, device: &mut Device) -> Vec<u8> {
+        let team: [u8; 16] = random();
+        let id: [u8; 16] = device.id.as_slice().try_into().unwrap();
+        self.server
+            .app()
+            .store
+            .create_team(team, id, escouade_team_server::util::now())
+            .await
+            .expect("a team");
+        device.set_team(&team);
+        team.to_vec()
+    }
+
+    /// A recovery token of a new team (its founder an account of its own, left aside): the device it enrols is the
+    /// team's administrator, as the token of `init` once made it.
+    pub async fn recovery_token(&self) -> String {
+        let store = &self.server.app().store;
+        let now = escouade_team_server::util::now();
+        let founder = store
+            .create_account(random(), now)
+            .await
+            .expect("an account");
+        let team: [u8; 16] = random();
+        store
+            .create_team(team, founder.id, now)
+            .await
+            .expect("a team");
+        self.server
+            .new_recovery_token(team)
+            .await
+            .expect("a recovery token")
+    }
+
+    /// A new team whose administrator enrolled by its recovery token, signed in: its audit says `device.enrolled`.
+    pub async fn enrolled_team(&self) -> Device {
+        let token = self.recovery_token().await;
+        let mut device = Device::enroll(self, &token).await.expect("it enrols");
         device.sign_in().await.unwrap();
         device
     }
@@ -218,6 +281,8 @@ pub struct Client {
     pub base: String,
     pub protocol: Option<u32>,
     pub token: Option<String>,
+    /// The team put in place of `:t` in a path, in hexadecimal.
+    pub team: Option<String>,
 }
 
 pub enum Answer<T> {
@@ -251,11 +316,22 @@ impl Client {
             base: base.to_string(),
             protocol: Some(PROTOCOL),
             token: None,
+            team: None,
+        }
+    }
+
+    /// A path with its `:t` given its team.
+    pub fn path(&self, path: &str) -> String {
+        match &self.team {
+            Some(t) => path.replacen("/teams/:t", &format!("/teams/{t}"), 1),
+            None => path.to_string(),
         }
     }
 
     pub fn request(&self, method: reqwest::Method, path: &str) -> reqwest::RequestBuilder {
-        let mut r = self.http.request(method, format!("{}{path}", self.base));
+        let mut r = self
+            .http
+            .request(method, format!("{}{}", self.base, self.path(path)));
         if let Some(p) = self.protocol {
             r = r.header("escouade-protocol", p.to_string());
         }
@@ -325,10 +401,13 @@ impl Client {
     }
 }
 
+#[derive(Clone)]
 pub struct Device {
     pub key: SigningKey,
     pub id: Vec<u8>,
+    /// The team it speaks to (`:t`).
     pub team: Vec<u8>,
+    pub account: Vec<u8>,
     pub client: Client,
 }
 
@@ -342,7 +421,7 @@ impl Device {
         let key = SigningKey::from_bytes(&random::<32>());
         let answer: Answer<EnrollResponse> = client
             .post(
-                "/v1/enroll",
+                "/v2/enroll",
                 &EnrollRequest {
                     token: token.to_string(),
                     public_key: key.verifying_key().to_bytes().to_vec(),
@@ -350,12 +429,17 @@ impl Device {
             )
             .await;
         match answer {
-            Answer::Ok(r) => Ok(Device {
-                key,
-                id: r.device,
-                team: r.team,
-                client,
-            }),
+            Answer::Ok(r) => {
+                let mut d = Device {
+                    key,
+                    id: r.device,
+                    team: Vec::new(),
+                    account: r.account,
+                    client,
+                };
+                d.set_team(&r.team);
+                Ok(d)
+            }
             Answer::No(s, p) => Err((s, p)),
         }
     }
@@ -364,10 +448,48 @@ impl Device {
         hex::encode(&self.id)
     }
 
+    /// Speaks through another client (a server started again), to the same team.
+    pub fn reconnect(&mut self, client: Client) {
+        self.client = client;
+        let team = self.team.clone();
+        self.set_team(&team);
+    }
+
+    /// The team it speaks to from now on.
+    pub fn set_team(&mut self, team: &[u8]) {
+        self.team = team.to_vec();
+        self.client.team = Some(hex::encode(team));
+    }
+
+    /// The same device, session and all, speaking to another team.
+    pub fn on(&self, team: &[u8]) -> Device {
+        let mut d = self.clone();
+        d.set_team(team);
+        d
+    }
+
+    /// The team's id in hexadecimal.
+    pub fn team_hex(&self) -> String {
+        hex::encode(&self.team)
+    }
+
+    /// Takes an invitation of another team, signed in: the device joins it with its own account (protocol 2).
+    pub async fn join(&self, token: &str) -> Answer<EnrollResponse> {
+        self.client
+            .post(
+                "/v2/enroll",
+                &EnrollRequest {
+                    token: token.to_string(),
+                    public_key: self.key.verifying_key().to_bytes().to_vec(),
+                },
+            )
+            .await
+    }
+
     pub async fn challenge(&self) -> Answer<ChallengeResponse> {
         self.client
             .post(
-                "/v1/auth/challenge",
+                "/v2/auth/challenge",
                 &ChallengeRequest {
                     device: self.id.clone(),
                 },
@@ -387,7 +509,7 @@ impl Device {
     pub async fn session(&self, challenge: &[u8], signature: Vec<u8>) -> Answer<TokenResponse> {
         self.client
             .post(
-                "/v1/auth/session",
+                "/v2/auth/session",
                 &SessionRequest {
                     device: self.id.clone(),
                     challenge: challenge.to_vec(),
@@ -415,7 +537,10 @@ impl Device {
     pub async fn enrollment_token(&self) -> String {
         let r: TokenResponse = self
             .client
-            .post("/v1/devices/enrollments", &EnrollmentRequest::default())
+            .post(
+                "/v2/teams/:t/devices/enrollments",
+                &EnrollmentRequest::default(),
+            )
             .await
             .ok();
         r.token
@@ -429,7 +554,7 @@ impl Device {
     ) -> Answer<Appended> {
         self.client
             .post(
-                "/v1/team/stream",
+                "/v2/teams/:t/stream",
                 &AppendRequest {
                     own: false,
                     lease: None,
@@ -457,7 +582,7 @@ impl Device {
     pub async fn commit_own(&self, epoch: u64, payload: &[u8]) -> Answer<Appended> {
         self.client
             .post(
-                "/v1/team/stream",
+                "/v2/teams/:t/stream",
                 &AppendRequest {
                     own: true,
                     lease: None,
@@ -473,7 +598,7 @@ impl Device {
     pub async fn append_project(&self, project: &[u8; 16], payload: &[u8]) -> Answer<Appended> {
         self.client
             .post(
-                &format!("/v1/projects/{}/stream", hex::encode(project)),
+                &format!("/v2/teams/:t/projects/{}/stream", hex::encode(project)),
                 &AppendRequest {
                     own: false,
                     lease: None,
@@ -488,7 +613,7 @@ impl Device {
 
     pub async fn read_team(&self, since: u64) -> Entries {
         self.client
-            .get(&format!("/v1/team/stream?since={since}"))
+            .get(&format!("/v2/teams/:t/stream?since={since}"))
             .await
             .ok()
     }
@@ -496,7 +621,7 @@ impl Device {
     pub async fn read_project(&self, project: &[u8; 16], since: u64) -> Entries {
         self.client
             .get(&format!(
-                "/v1/projects/{}/stream?since={since}",
+                "/v2/teams/:t/projects/{}/stream?since={since}",
                 hex::encode(project)
             ))
             .await
@@ -507,14 +632,14 @@ impl Device {
         self.client
             .status(
                 reqwest::Method::POST,
-                &format!("/v1/devices/{}/revoke", device.id_hex()),
+                &format!("/v2/teams/:t/devices/{}/revoke", device.id_hex()),
                 None,
             )
             .await
             .0
     }
 
-    /// A file attached to `project` (SR2-03): `PUT`, `GET` and `DELETE /v1/projects/{project}/files/{file}`.
+    /// A file attached to `project` (SR2-03): `PUT`, `GET` and `DELETE /v2/teams/{t}/projects/{project}/files/{file}`.
     pub async fn file_in(
         &self,
         method: reqwest::Method,
@@ -526,7 +651,7 @@ impl Device {
             .status(
                 method,
                 &format!(
-                    "/v1/projects/{}/files/{}",
+                    "/v2/teams/:t/projects/{}/files/{}",
                     hex::encode(project),
                     hex::encode(file)
                 ),
@@ -539,7 +664,7 @@ impl Device {
         self.client
             .status(
                 reqwest::Method::PUT,
-                &format!("/v1/files/{}", hex::encode(file)),
+                &format!("/v2/teams/:t/files/{}", hex::encode(file)),
                 Some(bytes),
             )
             .await
@@ -550,7 +675,7 @@ impl Device {
         self.client
             .status(
                 reqwest::Method::GET,
-                &format!("/v1/files/{}", hex::encode(file)),
+                &format!("/v2/teams/:t/files/{}", hex::encode(file)),
                 None,
             )
             .await
@@ -560,7 +685,7 @@ impl Device {
         self.client
             .status(
                 reqwest::Method::DELETE,
-                &format!("/v1/files/{}", hex::encode(file)),
+                &format!("/v2/teams/:t/files/{}", hex::encode(file)),
                 None,
             )
             .await
@@ -570,7 +695,7 @@ impl Device {
     /// A live connection.
     pub async fn live(&self, server: &TestServer) -> Live {
         use tokio_tungstenite::tungstenite::client::IntoClientRequest;
-        let mut request = format!("ws://{}/v1/live", server.addr)
+        let mut request = format!("ws://{}/v2/live", server.addr)
             .into_client_request()
             .unwrap();
         request
@@ -598,6 +723,9 @@ pub struct Live {
 #[derive(Debug, serde::Deserialize)]
 pub struct Frame {
     pub stream: String,
+    /// The team it is of (protocol 2).
+    #[serde(with = "serde_bytes")]
+    pub team: Vec<u8>,
     #[serde(default, with = "serde_bytes")]
     pub project: Option<Vec<u8>>,
     #[serde(default)]

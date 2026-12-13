@@ -2,7 +2,7 @@
 title: "Le client de l'équipe"
 subject: "serveur-equipe"
 sources: ["docs/TEAM-SERVER.md","crates/escouade-team/README.md","crates/escouade-team-crypto/README.md","crates/escouade-team-server/README.md"]
-tickets: ["ESC-458","ESC-461","ESC-466","ESC-471","ESC-632","ESC-635"]
+tickets: ["ESC-458","ESC-461","ESC-466","ESC-471","ESC-632","ESC-635","ESC-862"]
 decisions: [168,173,178,288,330]
 compared: null
 ---
@@ -10,6 +10,13 @@ compared: null
 # Le client de l'équipe
 
 Ce que fait Escouade, sur chaque appareil, pour être dans une équipe d'un serveur d'équipe : la crate `escouade-team`, sur MLS (RFC 9420). Elle est branchée dans l'app : le trousseau de l'app, son réseau (proxy et certificats), le dossier `teams` des données. Créer une équipe, y inviter et y entrer : voir « Entrer dans une équipe ». La synchronisation des projets (le journal d'opérations, la copie locale, la file d'envoi hors ligne) : voir « La synchronisation des projets ». Les espaces et les réglages de l'équipe viendront avec TS-4.
+
+## Le compte et ses équipes
+
+- Sur un serveur d'équipe (protocole 2), un appareil a un compte, et ce compte est dans une ou plusieurs équipes du serveur. La première entrée sur un serveur crée le compte et la clé de l'appareil pour ce serveur ; une entrée suivante dans une autre équipe du même serveur la réutilise : elle signe l'entrée avec la session déjà ouverte, et le serveur ajoute l'équipe au compte.
+- Chaque équipe garde le sien : ses clés MLS (sa feuille, l'état chiffré de son groupe), sa tuile, sa fenêtre, ses projets, son dossier sous `teams`. Rien d'une équipe ne passe dans une autre : chaque requête nomme son équipe (`/v2/teams/{équipe}/…`), et un objet signé ou un commit d'une autre équipe ne s'ouvre pas sous ses clés.
+- L'app lit le compte d'un serveur (ses appareils, ses équipes, celles présentes sur ce poste) par `/v2/me`.
+- **Retirer un serveur** efface d'ici ses clés et les équipes de ce serveur sur ce poste. Le compte, lui, reste dans ses équipes : les autres appareils du compte n'en sont pas touchés.
 
 ## L'équipe est un groupe MLS
 
@@ -20,7 +27,7 @@ Ce que fait Escouade, sur chaque appareil, pour être dans une équipe d'un serv
 
 ## Les clés au trousseau
 
-- Les clés de l'appareil sont créées sur l'appareil et ne le quittent jamais : sa clé pour le serveur, sa clé de feuille MLS, la clé de son état sur le disque. Elles vont au trousseau du système, le même que celui des comptes de l'app, sous un préfixe propre au dossier de données.
+- Les clés de l'appareil sont créées sur l'appareil et ne le quittent jamais : sa clé pour le serveur (une par serveur, rangée avec le compte), et pour chaque équipe sa clé de feuille MLS et la clé de son état sur le disque. Elles vont au trousseau du système, le même que celui des comptes de l'app, sous un préfixe propre au dossier de données.
 - Sans trousseau (Linux sans Secret Service), elles vont dans un fichier lisible de son seul propriétaire, et l'interface le dit, comme pour les comptes. Le fichier passe au trousseau dès que celui-ci les accepte.
 
 ## L'état sur le disque
@@ -32,11 +39,17 @@ Ce que fait Escouade, sur chaque appareil, pour être dans une équipe d'un serv
 
 ## Le serveur
 
-- L'appareil entre par le jeton à usage unique de `init` (il crée l'équipe), par celui d'une invitation (dérivé du secret du lien), ou par celui de récupération. Il s'authentifie ensuite par le défi signé, et sa session se renouvelle seule.
+- L'appareil entre par le jeton à usage unique qui crée l'équipe, par celui d'une invitation (dérivé du secret du lien), ou par celui de récupération. Il s'authentifie ensuite par le défi signé, et sa session se renouvelle seule.
+- **Une session par serveur** : toutes les équipes d'un même serveur sur ce poste partagent la session de l'appareil, et une seule connexion en direct (`/v2/live`). Chaque trame nomme son équipe, et le client la remet à l'équipe qu'elle nomme seulement. Une trame qui dit que l'appareil a quitté une équipe arrête le direct de cette équipe, pas celui des autres.
 - Il lit le flux d'équipe depuis le dernier numéro lu, écrit ses commits et ses messages, et garde dans une boîte d'envoi, sur le disque, ce que le serveur n'a pas encore pris.
-- La connexion en direct revient seule après une coupure ou un redémarrage du serveur. À chaque retour, l'appareil relit les flux depuis leur dernier numéro. Elle s'arrête quand l'appareil est révoqué. L'app tient la connexion en direct de chaque équipe : une trame du serveur déclenche la lecture de l'équipe et de ses projets suivis ; la relecture toutes les 15 s ne sert que si le direct ne passe pas.
+- La connexion en direct revient seule après une coupure ou un redémarrage du serveur. À chaque retour, l'appareil relit les flux depuis leur dernier numéro. Elle s'arrête quand l'appareil est révoqué. Pour chaque équipe, l'app suit le direct du serveur : une trame du serveur déclenche la lecture de l'équipe et de ses projets suivis ; la relecture toutes les 15 s ne sert que si le direct ne passe pas.
 - Les fichiers (documents, images) partent chiffrés et signés.
 - Tout passe par le proxy et les certificats de l'app (Réglages › Avancé › Réseau).
+
+## Un serveur ou une équipe d'avant
+
+- Un serveur du protocole 1 (d'avant les comptes) est refusé, avec ces mots : « Ce serveur d'équipe est d'une version d'avant (protocole 1). Son administrateur doit le réinstaller. »
+- Une équipe d'avant restée sur ce poste (ses clés sont du protocole 1) ne s'ouvre plus. Sa tuile et sa fenêtre disent : « Cette équipe vient d’un serveur d’équipe d’une version d’avant (protocole 1) : cette version d’Escouade ne l’ouvre plus. Retire-la de cet appareil. », avec le seul geste « Retirer de cet appareil », qui efface son dossier et ses clés d'ici.
 
 ## Les commits concurrents
 

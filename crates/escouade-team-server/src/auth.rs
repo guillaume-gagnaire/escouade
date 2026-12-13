@@ -5,21 +5,25 @@
 //! `challenge_ttl`; a session lasts `session_ttl`, then the device signs a new challenge. Both live in memory: a
 //! restart only asks the devices to sign again.
 //!
-//! **Bounded by device and by team** (SR2-06): a device has at most `PER_DEVICE` challenges waiting and
-//! `SESSIONS_PER_DEVICE` sessions open (a new one takes the place of its oldest), a team at most `PER_TEAM` challenges
-//! waiting, and the server `MAX_PENDING` of each. A device, or a team, that asks without end fills only its own
-//! places: the other teams still sign in.
+//! **One session per device for the whole server** (protocol 2, `docs/TEAM-MULTI.md` §3.1): the session says no team;
+//! each route of a team checks the device's membership of it at each call ([`Authed`]), and answers 404 to a device
+//! outside it.
+//!
+//! **Bounded by device and by account** (SR2-06): a device has at most `PER_DEVICE` challenges waiting and
+//! `SESSIONS_PER_DEVICE` sessions open (a new one takes the place of its oldest), an account at most `PER_TEAM`
+//! challenges waiting, and the server `MAX_PENDING` of each. A device, or an account, that asks without end fills only
+//! its own places: the others still sign in.
 
 use std::collections::{HashMap, VecDeque};
 use std::sync::Mutex;
 use std::time::Instant;
 
-use axum::extract::FromRequestParts;
+use axum::extract::{FromRequestParts, RawPathParams};
 use axum::http::request::Parts;
 use axum::http::{header, StatusCode};
 use ed25519_dalek::{Signature, VerifyingKey};
 
-use crate::db::{Device, Role};
+use crate::db::{AccountDevice, Device, Role};
 use crate::metrics::Metrics;
 use crate::transport::{rate, Problem};
 use crate::util::{random, token_hash, Id};
@@ -269,10 +273,92 @@ pub fn verify(public_key: &[u8; 32], device: &Id, challenge: &[u8; 32], signatur
         .is_ok()
 }
 
-/// A request of a signed-in device: its session is valid, the device is not revoked, its rate is not exceeded.
+/// A request of a signed-in device, for the whole server (protocol 2: one session per device, whatever its teams): its
+/// session is valid, the device is not revoked, its rate is not exceeded. The routes outside a team take it (`/v2/me`,
+/// `/v2/live`).
+#[derive(Clone, Debug)]
+pub struct Signed {
+    pub device: AccountDevice,
+    pub expires: Instant,
+    /// The client's address, whole: for the audit (AU-2), which `--audit-ip` cuts.
+    pub ip: Option<std::net::IpAddr>,
+}
+
+impl FromRequestParts<Shared> for Signed {
+    type Rejection = Problem;
+
+    async fn from_request_parts(parts: &mut Parts, app: &Shared) -> Result<Self, Self::Rejection> {
+        let refuse = || {
+            Metrics::inc(&app.metrics.auth_failures);
+            Problem::unauthorized()
+        };
+        let token = parts
+            .headers
+            .get(header::AUTHORIZATION)
+            .and_then(|v| v.to_str().ok())
+            .and_then(|v| v.strip_prefix("Bearer "))
+            .map(str::trim)
+            .ok_or_else(refuse)?;
+        let session = app.sessions.session(token).ok_or_else(refuse)?;
+        let device = app
+            .store
+            .device(session.device)
+            .await
+            .map_err(|_| Problem::internal())?
+            .filter(|d| d.revoked_at.is_none())
+            .ok_or_else(refuse)?;
+        if let Some(who) = parts.extensions.get::<std::sync::Arc<crate::Who>>() {
+            *who.0.lock().unwrap_or_else(|e| e.into_inner()) = Some((None, device.id));
+        }
+        // The rate before the team (ESC-859): a device that knocks at teams not its own is bounded as any other.
+        if let Err(wait) = app.device_rate.take(&device.id) {
+            Metrics::inc(&app.metrics.rate_limited);
+            return Err(rate::refused(wait));
+        }
+        Ok(Signed {
+            ip: crate::client_ip(app, parts),
+            device,
+            expires: session.expires,
+        })
+    }
+}
+
+/// A session when one is given (`Authorization`), none otherwise: the enrolment, where a device signed in joins a team
+/// with its own account. A session given and refused is refused.
+impl axum::extract::OptionalFromRequestParts<Shared> for Signed {
+    type Rejection = Problem;
+
+    async fn from_request_parts(
+        parts: &mut Parts,
+        app: &Shared,
+    ) -> Result<Option<Self>, Self::Rejection> {
+        if !parts.headers.contains_key(header::AUTHORIZATION) {
+            return Ok(None);
+        }
+        <Signed as FromRequestParts<Shared>>::from_request_parts(parts, app)
+            .await
+            .map(Some)
+    }
+}
+
+/// The team a route names (`/v2/teams/{team}/…`), as its path says it.
+async fn team_of(parts: &mut Parts, app: &Shared) -> Option<Id> {
+    let params = RawPathParams::from_request_parts(parts, app).await.ok()?;
+    params
+        .iter()
+        .find(|(k, _)| *k == "team")
+        .and_then(|(_, v)| crate::util::id_from_hex(v))
+}
+
+/// A request of a member of the team its route names (`/v2/teams/{team}/…`, `docs/TEAM-MULTI.md` §8.1): signed in
+/// ([`Signed`]), and its membership of that team checked at each call, not revoked. A device that is no member of the
+/// team, or a team that does not exist, is answered 404 alike: the server never says a team exists to a device outside
+/// it. `device` is the device as a member of that team: its role is its role there.
 #[derive(Clone, Debug)]
 pub struct Authed {
     pub device: Device,
+    /// The account the device belongs to.
+    pub account: Id,
     pub expires: Instant,
     /// The client's address, whole: for the audit (AU-2), which `--audit-ip` cuts.
     pub ip: Option<std::net::IpAddr>,
@@ -302,36 +388,27 @@ impl FromRequestParts<Shared> for Authed {
     type Rejection = Problem;
 
     async fn from_request_parts(parts: &mut Parts, app: &Shared) -> Result<Self, Self::Rejection> {
-        let refuse = || {
-            Metrics::inc(&app.metrics.auth_failures);
-            Problem::unauthorized()
+        let signed = Signed::from_request_parts(parts, app).await?;
+        let outside = || {
+            Metrics::inc(&app.metrics.refused_access);
+            Problem::not_found()
         };
-        let token = parts
-            .headers
-            .get(header::AUTHORIZATION)
-            .and_then(|v| v.to_str().ok())
-            .and_then(|v| v.strip_prefix("Bearer "))
-            .map(str::trim)
-            .ok_or_else(refuse)?;
-        let session = app.sessions.session(token).ok_or_else(refuse)?;
+        let team = team_of(parts, app).await.ok_or_else(outside)?;
         let device = app
             .store
-            .device(session.device)
+            .member(team, signed.device.id)
             .await
             .map_err(|_| Problem::internal())?
-            .filter(|d| d.revoked_at.is_none())
-            .ok_or_else(refuse)?;
+            .filter(|m| m.revoked_at.is_none())
+            .ok_or_else(outside)?;
         if let Some(who) = parts.extensions.get::<std::sync::Arc<crate::Who>>() {
-            *who.0.lock().unwrap_or_else(|e| e.into_inner()) = Some((device.team, device.id));
-        }
-        if let Err(wait) = app.device_rate.take(&device.id) {
-            Metrics::inc(&app.metrics.rate_limited);
-            return Err(rate::refused(wait));
+            *who.0.lock().unwrap_or_else(|e| e.into_inner()) = Some((Some(team), device.id));
         }
         Ok(Authed {
-            ip: crate::client_ip(app, parts),
             device,
-            expires: session.expires,
+            account: signed.device.account,
+            expires: signed.expires,
+            ip: signed.ip,
         })
     }
 }

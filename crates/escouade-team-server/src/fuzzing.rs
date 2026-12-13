@@ -6,8 +6,9 @@
 //!   before), and the address is the peer's or one the header names, never anything else.
 //! - [`requests`]: the real routes, in memory, on a server of small bounds over a temporary SQLite base: a request
 //!   made of the bytes (a route and its ids, a session or none, the version, the type, the body) from no one, from a
-//!   revoked device, from a member or from an administrator of a team. The server never fails (no 5xx); nothing but
-//!   the open routes answers without a session, nor to the revoked device; a member never does what is the
+//!   device taken out of the team, from a member or from an administrator of a team, on that team or another. The
+//!   server never fails (no 5xx); nothing but the open routes answers without a session; no route of a team answers
+//!   the device taken out of it, nor anyone on a team they are not a member of; a member never does what is the
 //!   administrator's (enrol a device, change a role, revoke another device, change who has access to a project that
 //!   exists, write the team's list of projects).
 
@@ -83,49 +84,57 @@ enum Who {
     Admin,
 }
 
-/// The routes, by method and template: `{d}` a device, `{p}` a project, `{t}` a ticket, `{f}` a file, `{s}` a slot.
+/// The routes, by method and template: `{T}` the team, `{d}` a device, `{p}` a project, `{t}` a ticket, `{f}` a file, `{s}` a slot.
 const ROUTES: &[(&str, &str, bool)] = &[
     // (method, template, open without a session)
     ("GET", "/healthz", true),
     ("GET", "/.well-known/escouade", true),
     ("GET", "/join/{f}", true),
-    ("POST", "/v1/enroll", true),
-    ("POST", "/v1/auth/challenge", true),
-    ("POST", "/v1/auth/session", true),
-    ("GET", "/v1/devices", false),
-    ("POST", "/v1/devices/enrollments", false),
-    ("GET", "/v1/devices/enrollments/alerts", false),
-    ("POST", "/v1/devices/{d}/revoke", false),
-    ("POST", "/v1/devices/{d}/role", false),
-    ("POST", "/v1/pair", false),
-    ("GET", "/v1/pair/{s}", true),
-    ("DELETE", "/v1/pair/{s}", false),
-    ("POST", "/v1/pair/{s}/try", true),
-    ("GET", "/v1/pair/{s}/try", false),
-    ("POST", "/v1/pair/{s}/answer", false),
-    ("POST", "/v1/pair/{s}/take", true),
-    ("GET", "/v1/team/stream?since=0", false),
-    ("POST", "/v1/team/stream", false),
-    ("GET", "/v1/projects/{p}/stream?since=0&limit=3", false),
-    ("POST", "/v1/projects/{p}/stream", false),
-    ("GET", "/v1/projects/{p}/access", false),
-    ("PUT", "/v1/projects/{p}/access", false),
-    ("GET", "/v1/projects/{p}/claims", false),
-    ("POST", "/v1/projects/{p}/claims/{t}", false),
-    ("POST", "/v1/projects/{p}/claims/{t}/renew", false),
-    ("POST", "/v1/projects/{p}/claims/{t}/release", false),
-    ("POST", "/v1/projects/{p}/keys", false),
-    ("GET", "/v1/projects/{p}/snapshot", false),
-    ("PUT", "/v1/projects/{p}/snapshot", false),
-    ("GET", "/v1/projects/{p}/files/{f}", false),
-    ("PUT", "/v1/projects/{p}/files/{f}", false),
-    ("DELETE", "/v1/projects/{p}/files/{f}", false),
-    ("GET", "/v1/files/usage", false),
-    ("GET", "/v1/files/{f}", false),
-    ("PUT", "/v1/files/{f}", false),
-    ("DELETE", "/v1/files/{f}", false),
-    ("GET", "/v1/live", false),
-    ("POST", "/v1/server/certificate/rotate", false),
+    ("POST", "/v2/enroll", true),
+    ("POST", "/v2/auth/challenge", true),
+    ("POST", "/v2/auth/session", true),
+    ("GET", "/v2/teams/{T}/devices", false),
+    ("POST", "/v2/teams/{T}/devices/enrollments", false),
+    ("GET", "/v2/teams/{T}/devices/enrollments/alerts", false),
+    ("POST", "/v2/teams/{T}/devices/{d}/revoke", false),
+    ("POST", "/v2/teams/{T}/devices/{d}/role", false),
+    ("POST", "/v2/teams/{T}/pair", false),
+    ("GET", "/v2/pair/{s}", true),
+    ("DELETE", "/v2/teams/{T}/pair/{s}", false),
+    ("POST", "/v2/pair/{s}/try", true),
+    ("GET", "/v2/teams/{T}/pair/{s}/try", false),
+    ("POST", "/v2/teams/{T}/pair/{s}/answer", false),
+    ("POST", "/v2/pair/{s}/take", true),
+    ("GET", "/v2/teams/{T}/stream?since=0", false),
+    ("POST", "/v2/teams/{T}/stream", false),
+    (
+        "GET",
+        "/v2/teams/{T}/projects/{p}/stream?since=0&limit=3",
+        false,
+    ),
+    ("POST", "/v2/teams/{T}/projects/{p}/stream", false),
+    ("GET", "/v2/teams/{T}/projects/{p}/access", false),
+    ("PUT", "/v2/teams/{T}/projects/{p}/access", false),
+    ("GET", "/v2/teams/{T}/projects/{p}/claims", false),
+    ("POST", "/v2/teams/{T}/projects/{p}/claims/{t}", false),
+    ("POST", "/v2/teams/{T}/projects/{p}/claims/{t}/renew", false),
+    (
+        "POST",
+        "/v2/teams/{T}/projects/{p}/claims/{t}/release",
+        false,
+    ),
+    ("POST", "/v2/teams/{T}/projects/{p}/keys", false),
+    ("GET", "/v2/teams/{T}/projects/{p}/snapshot", false),
+    ("PUT", "/v2/teams/{T}/projects/{p}/snapshot", false),
+    ("GET", "/v2/teams/{T}/projects/{p}/files/{f}", false),
+    ("PUT", "/v2/teams/{T}/projects/{p}/files/{f}", false),
+    ("DELETE", "/v2/teams/{T}/projects/{p}/files/{f}", false),
+    ("GET", "/v2/teams/{T}/files/usage", false),
+    ("GET", "/v2/teams/{T}/files/{f}", false),
+    ("PUT", "/v2/teams/{T}/files/{f}", false),
+    ("DELETE", "/v2/teams/{T}/files/{f}", false),
+    ("GET", "/v2/live", false),
+    ("GET", "/v2/me", false),
 ];
 
 struct Bench {
@@ -133,8 +142,10 @@ struct Bench {
     router: axum::Router,
     admin: (Id, String),
     member: (Id, String),
+    /// Taken out of the team: its session stays, for the routes outside a team.
     revoked: (Id, String),
     project: Id,
+    team: Id,
 }
 
 async fn call(
@@ -147,7 +158,7 @@ async fn call(
     let mut r = Request::builder()
         .method(method)
         .uri(path)
-        .header("escouade-protocol", "1")
+        .header("escouade-protocol", crate::PROTOCOL.to_string())
         .header("content-type", cbor::CONTENT_TYPE);
     if let Some(t) = token {
         r = r.header("authorization", format!("Bearer {t}"));
@@ -169,7 +180,7 @@ async fn enrol(router: &axum::Router, token: &str, seed: u8) -> (Id, String) {
     let (status, body) = call(
         router,
         Method::POST,
-        "/v1/enroll",
+        "/v2/enroll",
         None,
         cbor::encode(&EnrollRequest {
             token: token.into(),
@@ -180,10 +191,15 @@ async fn enrol(router: &axum::Router, token: &str, seed: u8) -> (Id, String) {
     assert_eq!(status, StatusCode::OK, "enrolled");
     let e: EnrollResponse = cbor::decode(&body).expect("an enrolment");
     let id: Id = e.device.as_slice().try_into().expect("an id");
+    (id, sign_in(router, &key, id).await)
+}
+
+/// A session of the device `id` of key `key`.
+async fn sign_in(router: &axum::Router, key: &SigningKey, id: Id) -> String {
     let (_, body) = call(
         router,
         Method::POST,
-        "/v1/auth/challenge",
+        "/v2/auth/challenge",
         None,
         cbor::encode(&ChallengeRequest {
             device: id.to_vec(),
@@ -196,7 +212,7 @@ async fn enrol(router: &axum::Router, token: &str, seed: u8) -> (Id, String) {
     let (_, body) = call(
         router,
         Method::POST,
-        "/v1/auth/session",
+        "/v2/auth/session",
         None,
         cbor::encode(&SessionRequest {
             device: id.to_vec(),
@@ -206,7 +222,7 @@ async fn enrol(router: &axum::Router, token: &str, seed: u8) -> (Id, String) {
     )
     .await;
     let t: TokenResponse = cbor::decode(&body).expect("a session");
-    (id, t.token)
+    t.token
 }
 
 impl Bench {
@@ -235,16 +251,28 @@ impl Bench {
             per_device: fast,
             pairing: fast,
         };
-        let (router, admin, member, revoked, project) = rt.block_on(async {
+        let (router, admin, member, revoked, project, team) = rt.block_on(async {
             let server = Server::open(config).await.expect("the server opens");
             let router = server.router();
-            let first = server.new_team_token().await.expect("a token");
-            let admin = enrol(&router, &first, 1).await;
+            // The team and its first administrator, as MT-4 will make them (no route yet).
+            let key = SigningKey::from_bytes(&[1; 32]);
+            let store = &server.app().store;
+            let first = store
+                .create_account(key.verifying_key().to_bytes(), crate::util::now())
+                .await
+                .expect("an account");
+            let team: Id = crate::util::random();
+            store
+                .create_team(team, first.id, crate::util::now())
+                .await
+                .expect("a team");
+            let admin = (first.id, sign_in(&router, &key, first.id).await);
+            let at = |rest: &str| format!("/v2/teams/{}{rest}", hex::encode(team));
             let more = |router: axum::Router, token: String| async move {
                 let (_, body) = call(
                     &router,
                     Method::POST,
-                    "/v1/devices/enrollments",
+                    &at("/devices/enrollments"),
                     Some(&token),
                     cbor::encode(&EnrollmentRequest::default()),
                 )
@@ -258,7 +286,7 @@ impl Bench {
             let (status, _) = call(
                 &router,
                 Method::POST,
-                &format!("/v1/devices/{}/revoke", hex::encode(revoked.0)),
+                &at(&format!("/devices/{}/revoke", hex::encode(revoked.0))),
                 Some(&admin.1),
                 Vec::new(),
             )
@@ -272,13 +300,13 @@ impl Bench {
             let (status, _) = call(
                 &router,
                 Method::POST,
-                &format!("/v1/projects/{}/stream", hex::encode(project)),
+                &at(&format!("/projects/{}/stream", hex::encode(project))),
                 Some(&admin.1),
                 append,
             )
             .await;
             assert!(status.is_success(), "a project made: {status}");
-            (router, admin, member, revoked, project)
+            (router, admin, member, revoked, project, team)
         });
         Bench {
             rt,
@@ -287,6 +315,7 @@ impl Bench {
             member,
             revoked,
             project,
+            team,
         }
     }
 }
@@ -328,7 +357,15 @@ fn one(b: &Bench, data: &[u8]) {
         .replace("{p}", &id(b.project))
         .replace("{t}", &id([9; 16]))
         .replace("{f}", &id([8; 16]))
-        .replace("{s}", ["AB1", "000", "ZZZ", "a/b"][usize::from(pick) % 4]);
+        .replace("{s}", ["AB1", "000", "ZZZ", "a/b"][usize::from(pick) % 4])
+        .replace(
+            "{T}",
+            &match pick % 5 {
+                // Another team, which nobody is a member of: 404 to everyone.
+                4 => hex::encode([5u8; 16]),
+                _ => hex::encode(b.team),
+            },
+        );
     let protocol = next();
     let kind = next();
     let body: Vec<u8> = data.get(6..).unwrap_or_default().to_vec();
@@ -337,7 +374,7 @@ fn one(b: &Bench, data: &[u8]) {
         0 => r = r.header("escouade-protocol", "1"),
         1 => {}
         2 => r = r.header("escouade-protocol", "0"),
-        _ => r = r.header("escouade-protocol", "2"),
+        _ => r = r.header("escouade-protocol", crate::PROTOCOL.to_string()),
     }
     match kind % 3 {
         0 => r = r.header("content-type", cbor::CONTENT_TYPE),
@@ -368,23 +405,35 @@ fn one(b: &Bench, data: &[u8]) {
         "{status} for {who:?} {method} {path}"
     );
     if status.is_success() {
+        assert!(
+            !template.starts_with("/v2/teams/") || path.contains(&hex::encode(b.team)),
+            "{status} on a team nobody here is a member of: {who:?} {method} {path}"
+        );
         let admin_only = matches!(
             template,
-            "/v1/devices/enrollments" | "/v1/devices/enrollments/alerts" | "/v1/devices/{d}/role"
-        ) || template == "/v1/devices/{d}/revoke" && device != b.member.0
-            || template == "/v1/projects/{p}/access"
+            "/v2/teams/{T}/devices/enrollments"
+                | "/v2/teams/{T}/devices/enrollments/alerts"
+                | "/v2/teams/{T}/devices/{d}/role"
+        ) || template == "/v2/teams/{T}/devices/{d}/revoke"
+            && device != b.member.0
+            || template == "/v2/teams/{T}/projects/{p}/access"
                 && method == "PUT"
                 && path.contains(&hex::encode(b.project))
-            || template == "/v1/projects/{p}/stream"
+            || template == "/v2/teams/{T}/projects/{p}/stream"
                 && method == "POST"
                 && path.contains(&hex::encode(CATALOG_STREAM));
         match who {
-            Who::Nobody | Who::Garbage | Who::Revoked => {
+            Who::Nobody | Who::Garbage => {
                 assert!(
                     open,
                     "{status} without a valid session for {who:?} {method} {path}"
                 )
             }
+            // Out of the team, its session alive: the routes outside a team only, never one of the team.
+            Who::Revoked => assert!(
+                open || !template.starts_with("/v2/teams/"),
+                "{status} for a device out of the team: {method} {path}"
+            ),
             Who::Member => assert!(
                 !admin_only,
                 "a member did what is the administrator's: {method} {path}"

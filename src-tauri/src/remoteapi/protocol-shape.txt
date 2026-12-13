@@ -15,6 +15,7 @@ additive ESC-881 : rien de changé sur le fil ; l'empreinte suit un type par son
 additive ESC-874 : claim et claimChallenge (EX-2, la prise d'un serveur neuf sans console), la raison claim ; fingerprint facultatif sur le code d'appairage et le QR du téléphone, owner facultatif sur /.well-known/escouade, claimed facultatif sur la vue des serveurs du poste
 additive ESC-875 : desk facultatif sur pair et claim, address, update et rotate facultatifs sur prove (EX-3) ; servers_pair et server_rotate_certificate du poste ; https sur la vue des serveurs, claimed retiré
 additive ESC-877 : private_network_status porte loopback et extraHosts (les lignes de gate-hosts) ; plugin_run, plugin_start et plugin_seed_offers suivis jusqu'aux types d'escouade-plugins réexportés, leur forme inchangée
+additive ESC-862 : team_forget_server et team_server_account (le compte d'un serveur et ses équipes), commandes neuves ; legacy sur la vue d'une équipe, protocol sur une équipe connue
 command account_add_machine computer served e79224ec433547ee
 command account_create computer served b7dd6b68b1d1d571
 command account_key computer served beadf2a621e906e8
@@ -563,18 +564,19 @@ command team_costs computer served 7d4fed2c8005c71a
 command team_costs_ack computer served d2f873151155be37
 command team_costs_send computer served 47458047ddbd9503
 command team_costs_untold computer served 3fc4b5788aed1b5e
-command team_create computer served 8423fbc5acf25ff4
-command team_dismiss_snapshot computer served fd638bbe25374c91
+command team_create computer served 8728b0037d410d5d
+command team_dismiss_snapshot computer served d70b3fb36cdf24f4
 command team_docs_choose computer served 541e00c15a87fb38
 command team_docs_status computer served b3095e80103ce0b2
 command team_escrow_new computer served 0ac172e399291549
 command team_forget computer served 8095992b19622bef
+command team_forget_server computer served 4a44325f6bd7bcc9
 command team_home computer served a4625eecd7bc6057
 command team_home_preview computer served a836d82fd7cfd828
 command team_invite computer served b4913ec069928922
-command team_join computer served 9b3edc2614950305
+command team_join computer served b747647966bf7897
 command team_join_preview computer served 8f8477fcf163c2ca
-command team_list computer served 80239a9aef32bd1b
+command team_list computer served 5e3f2b28e921e073
 command team_machine_remove computer desk
 command team_members computer served f399836b168c3a65
 command team_memory_decide computer served 57d4a5d293bd1c15
@@ -593,7 +595,7 @@ command team_overseer_undo phone served 95e4ced657254e53
 command team_overseer_withdraw phone served 274480655d5b75b8
 command team_own_device computer served 3246c2b1bb19f3bd
 command team_pair_cancel computer served f85be00720b0c22b
-command team_pair_join computer served fe36ae238f3133ec
+command team_pair_join computer served 4bab90d47de23c8c
 command team_pair_start computer served f0d775320cc1043d
 command team_pair_step computer served 38f88bc55ad4955a
 command team_plugin_dismiss computer served 016fe64b17d8b3db
@@ -615,9 +617,10 @@ command team_project_put computer served 8b6066ffccb26b80
 command team_project_remove computer served cd608ef67c09d534
 command team_projects computer served 371e30106d55040e
 command team_projects_retry computer served 371e30106d55040e
-command team_recover computer served aa6ea907bca6ab90
-command team_refuse computer served 8d40d76cadf17eba
-command team_remove_snapshot computer served fd638bbe25374c91
+command team_recover computer served 86799688faa26ade
+command team_refuse computer served c8b160460d97d934
+command team_remove_snapshot computer served d70b3fb36cdf24f4
+command team_server_account computer served 7fe283c49afad4eb
 command team_set_role computer desk
 command team_settings computer served b5a7aad505c92549
 command team_settings_check computer served 9d357c83e749a62e
@@ -632,7 +635,7 @@ command team_share_follow_ups computer served 67a86728556be0c4
 command team_share_preview computer served b5b4ad4168f5404c
 command team_share_propose computer served 3b70d3fe6fe4c317
 command team_share_resume computer served 0549c70c34cb666d
-command team_sync computer served 6ba8a0922fd6bce6
+command team_sync computer served 73e9ca52698fb177
 command team_sync_status computer served 80449a1ed32da036
 command telemetry_set computer served 44319581b4b6a1ba
 command term_kill computer served c44ee7375d661852

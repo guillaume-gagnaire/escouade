@@ -1,8 +1,10 @@
 //! Escouade's team server (TS-1, `docs/TEAM-SERVER.md` §2.1, §2.3, §2.6, §3.8, §14 and §16).
 //!
 //! **Blind**: it keeps encrypted bytes and the metadata of §3.8, runs nothing (no agent, command, plugin or harness)
-//! and holds no content key. It knows devices (an id, an Ed25519 public key, a team, a role, revoked or not), signs
-//! them in by a challenge, numbers and keeps the team's stream (the MLS messages: the first commit of an epoch wins)
+//! and holds no content key. It holds **many teams** (protocol 2, `docs/TEAM-MULTI.md` §3): accounts, their devices (an
+//! id, an Ed25519 public key, revoked or not), teams, and the memberships of the devices in the teams (a role each). It
+//! signs the devices in by a challenge, one session per device for the whole server, checks at each route of a team
+//! that the device is a member of it (404 otherwise), numbers and keeps the team's stream (the MLS messages: the first commit of an epoch wins)
 //! and each project's stream (TS-5's encrypted operations), keeps encrypted files on the disk or in S3, and
 //! broadcasts the new entries by WebSocket. `README.md` says what it sees, how to install it, and what is left.
 
@@ -30,7 +32,7 @@ use axum::extract::{ConnectInfo, MatchedPath, Request, State};
 use axum::http::{header, StatusCode};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post};
+use axum::routing::{delete, get, post};
 use axum::{Extension, Router};
 
 use crate::config::{Config, Limits};
@@ -55,10 +57,12 @@ use crate::util::Id;
 ///
 /// The client says the same numbers (`escouade_team::wire::PROTOCOL`, `MIN_SERVER_PROTOCOL`): a test of
 /// `crates/escouade-team/tests/protocol.rs` checks they follow, and that the shape follows the number.
-pub const PROTOCOL: u32 = 1;
+pub const PROTOCOL: u32 = 2;
 
-/// The oldest protocol of a client this server still serves.
-pub const MIN_CLIENT_PROTOCOL: u32 = 1;
+/// The oldest protocol of a client this server still serves. Protocol 2 (ESC-859, `docs/TEAM-MULTI.md` §10.1) broke
+/// protocol 1 on purpose: the team in the path of each route, the device of an account; a client of protocol 1 is told
+/// to update (426 `client_too_old`), on `/v1` too.
+pub const MIN_CLIENT_PROTOCOL: u32 = 2;
 
 pub struct App {
     pub store: Box<dyn Store>,
@@ -85,7 +89,8 @@ pub struct App {
 pub struct Tls {
     /// `own` (its own certificate), `public` (a certificate given, or behind a proxy), None in http on the loopback.
     pub mode: Option<escouade_cert::TlsMode>,
-    /// Its own certificate, which `POST /v1/server/certificate/rotate` rotates.
+    /// Its own certificate, which `OwnCert::rotate` renews (its route, `POST /v2/server/certificate/rotate`, comes with
+    /// MT-2, for the server's owners and operators).
     pub own: Option<Arc<escouade_cert::own::OwnCert>>,
     /// The data folder, where the chain of its rotations is kept.
     pub data: std::path::PathBuf,
@@ -93,10 +98,11 @@ pub struct Tls {
 
 pub type Shared = Arc<App>;
 
-/// Which device a request is of, once its session is read (`auth::Authed` fills it): what `observe` tells the audit of
-/// a refusal that comes after (a device over its rate, a body too large).
+/// Which device a request is of, once its session is read (`auth::Signed` fills it, `auth::Authed` adds the team once
+/// the membership is checked): what `observe` tells the audit of a refusal that comes after (a device over its rate, a
+/// body too large).
 #[derive(Default)]
-pub struct Who(pub std::sync::Mutex<Option<(Id, Id)>>);
+pub struct Who(pub std::sync::Mutex<Option<(Option<Id>, Id)>>);
 
 /// The address of a request's client, whole (the audit's, which `--audit-ip` cuts): the peer, or the last hop of
 /// `X-Forwarded-For` behind a trusted proxy.
@@ -135,6 +141,8 @@ pub enum Error {
     Blobs(#[from] files::BlobError),
     #[error("the audit: {0}")]
     Audit(std::io::Error),
+    #[error("the base holds no such team")]
+    NoTeam,
 }
 
 impl From<db::StoreError> for Error {
@@ -190,29 +198,14 @@ impl Server {
         tls.own = own;
     }
 
-    /// A one-use token that creates a team and its first device (`init`). Only its SHA-256 is kept. It lasts
-    /// `db::TEAM_TOKEN_TTL` (24 hours, SR2-11): one shown in a terminal and never served creates nothing afterwards.
-    pub async fn new_team_token(&self) -> Result<String, Error> {
-        let token = util::new_token();
-        let now = util::now();
-        self.app
-            .store
-            .add_token(
-                util::token_hash(&token),
-                TokenKind::Team,
-                None,
-                Some(now + db::TEAM_TOKEN_TTL),
-                now,
-            )
-            .await?;
-        Ok(token)
-    }
-
     /// A one-use token that adds a device to `team` as an administrator of the server
     /// (`escouade-team-server recovery-token`): for the holder of the team's recovery key, the day every administrator
     /// lost their devices (TS-3, `docs/TEAM-SERVER.md` §3.5). It gives no key: the words of the recovery key do. It
     /// lasts `enrollment_ttl_max`.
     pub async fn new_recovery_token(&self, team: Id) -> Result<String, Error> {
+        if !self.app.store.team_exists(team).await? {
+            return Err(Error::NoTeam);
+        }
         let token = util::new_token();
         let now = util::now();
         self.app
@@ -228,116 +221,163 @@ impl Server {
         Ok(token)
     }
 
-    /// The exposed routes.
+    /// **For the tests alone** (feature `test-support`, ESC-862): a team made in the base, its founder an account whose
+    /// key no one holds, and a recovery token that enrols its first administrator. Neither a route nor a command of the
+    /// published server gives it: teams are made from Escouade with MT-4. The tests of the client and of the app use
+    /// it, and the end-to-end tests by the hidden command `test-team` of a binary built with the feature.
+    #[cfg(feature = "test-support")]
+    pub async fn new_team_token(&self) -> Result<String, Error> {
+        let now = util::now();
+        let founder = self.app.store.create_account(util::random(), now).await?;
+        let team: Id = util::random();
+        self.app.store.create_team(team, founder.id, now).await?;
+        self.new_recovery_token(team).await
+    }
+
+    /// The exposed routes (protocol 2, `docs/TEAM-MULTI.md` §10.1).
+    ///
+    /// - **Outside a team**: the enrolment by a token, the two steps of the signed challenge, `/v2/me` and the live
+    ///   connection (one per device, its frames carrying their team), and the new device's steps of the pairing relay.
+    /// - **A team's**, under `/v2/teams/{team}/`: every route of protocol 1, each checking that the device of the session
+    ///   is a member of `{team}` (`auth::Authed`), 404 otherwise.
+    /// - **To come**, beside them: the server's (`/v2/server/…`, MT-2), the teams made and deleted (`POST /v2/teams`,
+    ///   `DELETE /v2/teams/{team}`, MT-4), a team's code (`/v2/teams/{team}/code`, `/v2/codes/{lookup}`, MT-5), the
+    ///   requests to enter (`/v2/teams/{team}/requests…`, MT-6), the accounts (`/v2/accounts…`, MT-2, MT-8). Each one is
+    ///   a `.route` of this function: `tests/isolation.rs` reads them here, and fails on a route it has no line for.
     pub fn router(&self) -> Router {
         let limits = &self.app.limits;
         let entry_max = body::Max(limits.max_entry + (4 << 10));
-        let v1 = Router::new()
-            .route("/v1/enroll", post(api::enroll))
-            .route("/v1/auth/challenge", post(api::challenge))
-            .route("/v1/auth/session", post(api::session))
-            .route("/v1/devices", get(api::devices))
-            .route("/v1/devices/enrollments", post(api::create_enrollment))
-            .route("/v1/devices/enrollments/alerts", get(api::token_alerts))
-            .route("/v1/devices/{device}/revoke", post(api::revoke))
-            .route("/v1/devices/{device}/role", post(api::set_role))
-            .route("/v1/pair", post(api::pair_open))
-            // The new device's steps without a session have their own rate by address (SR2-05); `DELETE` and
-            // reading the try are the device in the team's, signed in.
+        let v2 = Router::new()
+            .route("/v2/enroll", post(api::enroll))
+            .route("/v2/auth/challenge", post(api::challenge))
+            .route("/v2/auth/session", post(api::session))
+            .route("/v2/me", get(api::me))
+            .route("/v2/live", get(live::upgrade))
+            // The new device's steps of the pairing relay, without a session, have their own rate by address (SR2-05).
             .route(
-                "/v1/pair/{slot}",
-                get(api::pair_message)
-                    .route_layer(middleware::from_fn_with_state(
-                        self.app.clone(),
-                        limit_pairing,
-                    ))
-                    .delete(api::pair_close),
+                "/v2/pair/{slot}",
+                get(api::pair_message).route_layer(middleware::from_fn_with_state(
+                    self.app.clone(),
+                    limit_pairing,
+                )),
             )
             .route(
-                "/v1/pair/{slot}/try",
-                post(api::pair_try)
-                    .route_layer(middleware::from_fn_with_state(
-                        self.app.clone(),
-                        limit_pairing,
-                    ))
-                    .get(api::pair_tried),
+                "/v2/pair/{slot}/try",
+                post(api::pair_try).route_layer(middleware::from_fn_with_state(
+                    self.app.clone(),
+                    limit_pairing,
+                )),
             )
-            .route("/v1/pair/{slot}/answer", post(api::pair_answer))
-            .route("/v1/pair/{slot}/take", post(api::pair_take))
+            .route("/v2/pair/{slot}/take", post(api::pair_take))
+            .route("/v2/teams/{team}/devices", get(api::devices))
             .route(
-                "/v1/team/stream",
+                "/v2/teams/{team}/devices/enrollments",
+                post(api::create_enrollment),
+            )
+            .route(
+                "/v2/teams/{team}/devices/enrollments/alerts",
+                get(api::token_alerts),
+            )
+            .route(
+                "/v2/teams/{team}/devices/{device}/revoke",
+                post(api::revoke),
+            )
+            .route(
+                "/v2/teams/{team}/devices/{device}/role",
+                post(api::set_role),
+            )
+            // The device in the team's steps of the pairing relay.
+            .route("/v2/teams/{team}/pair", post(api::pair_open))
+            .route("/v2/teams/{team}/pair/{slot}", delete(api::pair_close))
+            .route("/v2/teams/{team}/pair/{slot}/try", get(api::pair_tried))
+            .route(
+                "/v2/teams/{team}/pair/{slot}/answer",
+                post(api::pair_answer),
+            )
+            .route(
+                "/v2/teams/{team}/stream",
                 get(api::read_team)
                     .post(api::append_team)
                     .layer(Extension(entry_max)),
             )
             .route(
-                "/v1/projects/{project}/stream",
+                "/v2/teams/{team}/projects/{project}/stream",
                 get(api::read_project)
                     .post(api::append_project)
                     .layer(Extension(entry_max)),
             )
             .route(
-                "/v1/projects/{project}/access",
+                "/v2/teams/{team}/projects/{project}/access",
                 get(api::get_access).put(api::put_access),
             )
             .route(
-                "/v1/team/leases/{name}",
+                "/v2/teams/{team}/leases/{name}",
                 get(api::read_lease).post(api::take_lease),
             )
-            .route("/v1/team/leases/{name}/renew", post(api::renew_lease))
-            .route("/v1/team/leases/{name}/release", post(api::release_lease))
-            .route("/v1/projects/{project}/claims", get(api::list_claims))
             .route(
-                "/v1/projects/{project}/claims/{ticket}",
+                "/v2/teams/{team}/leases/{name}/renew",
+                post(api::renew_lease),
+            )
+            .route(
+                "/v2/teams/{team}/leases/{name}/release",
+                post(api::release_lease),
+            )
+            .route(
+                "/v2/teams/{team}/projects/{project}/claims",
+                get(api::list_claims),
+            )
+            .route(
+                "/v2/teams/{team}/projects/{project}/claims/{ticket}",
                 post(api::take_claim),
             )
             .route(
-                "/v1/projects/{project}/claims/{ticket}/renew",
+                "/v2/teams/{team}/projects/{project}/claims/{ticket}/renew",
                 post(api::renew_claim),
             )
             .route(
-                "/v1/projects/{project}/claims/{ticket}/release",
+                "/v2/teams/{team}/projects/{project}/claims/{ticket}/release",
                 post(api::release_claim),
             )
             .route(
-                "/v1/projects/{project}/claims/{ticket}/hand",
+                "/v2/teams/{team}/projects/{project}/claims/{ticket}/hand",
                 post(api::hand_claim),
             )
             .route(
-                "/v1/projects/{project}/claims/{ticket}/withdraw",
+                "/v2/teams/{team}/projects/{project}/claims/{ticket}/withdraw",
                 post(api::withdraw_claim),
             )
-            .route("/v1/projects/{project}/keys", post(api::next_key))
             .route(
-                "/v1/projects/{project}/snapshot",
+                "/v2/teams/{team}/projects/{project}/keys",
+                post(api::next_key),
+            )
+            .route(
+                "/v2/teams/{team}/projects/{project}/snapshot",
                 get(api::get_snapshot)
                     .put(api::put_snapshot)
                     .delete(api::remove_snapshot)
                     .layer(Extension(body::Max(limits.max_file + (4 << 10)))),
             )
             .route(
-                "/v1/projects/{project}/snapshot/unreadable",
+                "/v2/teams/{team}/projects/{project}/snapshot/unreadable",
                 post(api::flag_snapshot),
             )
-            .route("/v1/snapshots/unreadable", get(api::unreadable_snapshots))
-            .route("/v1/dropped", get(api::dropped))
             .route(
-                "/v1/projects/{project}/files/{file}",
+                "/v2/teams/{team}/snapshots/unreadable",
+                get(api::unreadable_snapshots),
+            )
+            .route("/v2/teams/{team}/dropped", get(api::dropped))
+            .route(
+                "/v2/teams/{team}/projects/{project}/files/{file}",
                 get(api::get_project_file)
                     .put(api::put_project_file)
                     .delete(api::delete_project_file),
             )
-            .route("/v1/files/usage", get(api::usage))
+            .route("/v2/teams/{team}/files/usage", get(api::usage))
             .route(
-                "/v1/files/{file}",
+                "/v2/teams/{team}/files/{file}",
                 get(api::get_file)
                     .put(api::put_file)
                     .delete(api::delete_file),
-            )
-            .route("/v1/live", get(live::upgrade))
-            .route(
-                "/v1/server/certificate/rotate",
-                post(api::rotate_certificate),
             )
             .layer(middleware::from_fn_with_state(
                 self.app.protocols,
@@ -345,9 +385,10 @@ impl Server {
             ));
         Router::new()
             .route("/healthz", get(api::healthz))
-            .route(escouade_cert::wellknown::PATH, get(api::well_known))
+            // `escouade_cert::wellknown::PATH`, written out for the isolation table (`tests/isolation.rs`).
+            .route("/.well-known/escouade", get(api::well_known))
             .route("/join/{id}", get(api::join_page))
-            .merge(v1)
+            .merge(v2)
             .fallback(unknown_route)
             .layer(middleware::from_fn_with_state(
                 self.app.clone(),
@@ -459,13 +500,30 @@ async fn limit_pairing(State(app): State<Shared>, req: Request, next: Next) -> R
     limit_by(&app, &app.pair_rate, req, next).await
 }
 
-/// Counts and logs each request by its route's template: never a path with an id, an address or a token.
-/// A route the server does not have. Under `/v1`, a route of a newer server, perhaps (ESC-856): 404 `unknown_route`,
-/// with the server's protocols, which a client tells from a 404 of a route that has nothing at that address (a file
-/// gone) and says as « not served » (`escouade_team::ClientError::NotServed`). The servers of before ESC-856 answer
-/// `not_found` without `Escouade-Protocol` there: the client reads that too.
-async fn unknown_route(State(app): State<Shared>, uri: axum::http::Uri) -> Response {
-    if !uri.path().starts_with("/v1/") {
+/// A route the server does not have.
+///
+/// - Under `/v1`: protocol 1, which this server no longer serves (ESC-859): the handshake's refusal, 426
+///   `client_too_old` « Mets Escouade à jour », to the clients of before ESC-856 (no header) as to those after (they say
+///   protocol 1). An Escouade of before thus says to update, rather than « not found ».
+/// - Under `/v2`, a route of a newer server, perhaps (ESC-856): 404 `unknown_route`, with the server's protocols, which a
+///   client tells from a 404 of a route that has nothing at that address (a file gone) and says as « not served »
+///   (`escouade_team::ClientError::NotServed`).
+async fn unknown_route(
+    State(app): State<Shared>,
+    headers: axum::http::HeaderMap,
+    uri: axum::http::Uri,
+) -> Response {
+    let path = uri.path();
+    if path.starts_with("/v1/") {
+        if let Some((problem, refused)) = handshake::refusal(app.protocols, &headers) {
+            let mut response = problem.into_response();
+            if let Some(r) = refused {
+                response.extensions_mut().insert(r);
+            }
+            handshake::say(app.protocols, &mut response);
+            return response;
+        }
+    } else if !path.starts_with("/v2/") {
         return transport::Problem::not_found().into_response();
     }
     let mut response = transport::Problem::new(
@@ -478,6 +536,7 @@ async fn unknown_route(State(app): State<Shared>, uri: axum::http::Uri) -> Respo
     response
 }
 
+/// Counts and logs each request by its route's template: never a path with an id, an address or a token.
 async fn observe(State(app): State<Shared>, req: Request, next: Next) -> Response {
     let started = Instant::now();
     let method = req.method().as_str().to_string();

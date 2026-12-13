@@ -6,6 +6,9 @@ To write an entry: one or two short sentences, for a human reader. What they can
 
 ## [Unreleased]
 
+- Team server: one server now holds several teams, each closed to the others. This breaks compatibility for whoever hosts a team server: it refuses earlier versions of Escouade and does not take its old database back, so export your teams first and start from an empty volume; the `init` command is gone.
+- Team: a device joins several teams of the same server with one account and one connection, each team keeping its own keys, tile and projects. An earlier team server is refused with a note that its administrator must reinstall it, and an earlier team left on the computer only offers to remove it.
+- Team settings: a version typed before the screen finished loading is no longer erased.
 - Servers: removing a space, or “Forget this server”, now revokes this computer alone; the devices paired from it stay paired, and the confirmation names them. Moving from an old connection to a server to a new one no longer locks you out.
 
 ## [2.3.0-beta.22] — 2026-12-12

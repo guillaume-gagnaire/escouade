@@ -42,7 +42,8 @@ pub mod thread;
 pub mod wire;
 
 pub use client::{
-    ClientError, HttpTransport, LiveEvent, LiveFeed, LiveOptions, ServerClient, Transport,
+    ClientError, Enrolled, HttpTransport, LiveEvent, LiveFeed, LiveOptions, ServerClient,
+    ServerSession, ServerSessions, Transport, SERVER_PROTOCOL_1,
 };
 pub use escouade_team_crypto as crypto;
 pub use escouade_team_crypto::Error as CryptoError;
@@ -54,6 +55,9 @@ pub use team::{
     Applied, DropAlert, Invited, NullAlert, Options, RefusalAlert, Served, Setup, SnapshotAlert,
     Synced, Team,
 };
+
+/// What a team of protocol 1 left on this device is said to be.
+pub const TEAM_PROTOCOL_1: &str = "Cette équipe vient d’un serveur d’équipe d’une version d’avant (protocole 1) : cette version d’Escouade ne l’ouvre plus. Retire-la de cet appareil.";
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -69,6 +73,10 @@ pub enum Error {
     Encoding(String),
     #[error("this device has no keys for this team")]
     NoKeys,
+    /// A team this device joined on a server of protocol 1 (MT-3): its state and keys are of a form this client no
+    /// longer reads. Its projects were brought back home before the update (MT-0); it is removed from this device.
+    #[error("{TEAM_PROTOCOL_1}")]
+    TeamProtocol1,
     #[error("this device has no state for this team")]
     NoState,
     #[error(

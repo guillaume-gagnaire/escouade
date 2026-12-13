@@ -69,7 +69,7 @@ async fn members_join_leave_and_the_keys_rotate() {
     );
     assert!(matches!(
         bob.sync().await,
-        Err(Error::Client(ClientError::SignInRefused))
+        Err(Error::Client(ClientError::NotInTeam))
     ));
     carol.sync().await.unwrap();
     assert_eq!(carol.epoch().unwrap(), 3);

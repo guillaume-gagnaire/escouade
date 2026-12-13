@@ -9,13 +9,13 @@ use std::time::Duration;
 use common::*;
 use escouade_team_server::api::wire::*;
 use escouade_team_server::db::{Kind, Role};
-use escouade_team_server::live::{CLOSE_REVOKED, CLOSE_SESSION_ENDED};
+use escouade_team_server::live::CLOSE_SESSION_ENDED;
 use escouade_team_server::transport::cbor;
 use escouade_team_server::util::random;
 use reqwest::{Method, StatusCode};
 
 both!(
-    the_init_token_enrols_once,
+    a_recovery_token_enrols_an_admin_once,
     an_administrator_adds_a_device_and_revokes_it,
     the_signed_challenge_opens_a_short_session,
     the_streams_are_numbered_and_read_again_from_n,
@@ -37,7 +37,7 @@ async fn a_snapshot_takes_the_place_of_the_start_of_a_projects_stream(b: Backend
     let alice = s.new_team().await;
     let bob = s.add_device(&alice).await;
     let p = random::<16>();
-    let path = format!("/v1/projects/{}/snapshot", hex::encode(p));
+    let path = format!("/v2/teams/:t/projects/{}/snapshot", hex::encode(p));
     let none: Answer<SnapshotInfo> = bob.client.get(&path).await;
     assert_eq!(none.refused().0, StatusCode::NOT_FOUND);
     for i in 1..=4u8 {
@@ -46,7 +46,7 @@ async fn a_snapshot_takes_the_place_of_the_start_of_a_projects_stream(b: Backend
     let r: Answer<Appended> = alice
         .client
         .post(
-            &format!("/v1/projects/{}/stream", hex::encode(p)),
+            &format!("/v2/teams/:t/projects/{}/stream", hex::encode(p)),
             &AppendRequest {
                 own: false,
                 lease: None,
@@ -62,7 +62,7 @@ async fn a_snapshot_takes_the_place_of_the_start_of_a_projects_stream(b: Backend
     let used = |d: &Device| {
         let c = d.client.clone();
         async move {
-            let u: Usage = c.get("/v1/files/usage").await.ok();
+            let u: Usage = c.get("/v2/teams/:t/files/usage").await.ok();
             u.used
         }
     };
@@ -124,9 +124,9 @@ async fn a_snapshot_takes_the_place_of_the_start_of_a_projects_stream(b: Backend
     s.finish().await;
 }
 
-async fn the_init_token_enrols_once(b: Backend) {
+async fn a_recovery_token_enrols_an_admin_once(b: Backend) {
     let s = TestServer::start(&b).await;
-    let token = s.team_token().await;
+    let token = s.recovery_token().await;
     let admin = Device::enroll(&s, &token).await.expect("first use");
     assert_eq!(admin.id.len(), 16);
     assert_eq!(admin.team.len(), 16);
@@ -142,24 +142,25 @@ async fn the_init_token_enrols_once(b: Backend) {
     let r: Answer<EnrollResponse> = s
         .client()
         .post(
-            "/v1/enroll",
+            "/v2/enroll",
             &EnrollRequest {
-                token: s.team_token().await,
+                token: s.recovery_token().await,
                 public_key: vec![1; 31],
             },
         )
         .await;
     assert_eq!(r.refused().1.error, "bad_key");
-    // The admin is one.
+    // The admin is one, beside the team's founder.
     let mut admin = admin;
     admin.sign_in().await.unwrap();
-    let devices: Devices = admin.client.get("/v1/devices").await.ok();
-    assert_eq!(devices.devices.len(), 1);
-    assert_eq!(devices.devices[0].role, Role::Admin);
-    assert_eq!(
-        devices.devices[0].public_key,
-        admin.key.verifying_key().to_bytes()
-    );
+    let devices: Devices = admin.client.get("/v2/teams/:t/devices").await.ok();
+    assert_eq!(devices.devices.len(), 2);
+    let mine = devices
+        .devices
+        .iter()
+        .find(|d| d.public_key == admin.key.verifying_key().to_bytes())
+        .unwrap();
+    assert_eq!(mine.role, Role::Admin);
     s.finish().await;
 }
 
@@ -178,11 +179,14 @@ async fn an_administrator_adds_a_device_and_revokes_it(b: Backend) {
     // A member neither adds a device nor revokes another one.
     let r: Answer<TokenResponse> = bob
         .client
-        .post("/v1/devices/enrollments", &EnrollmentRequest::default())
+        .post(
+            "/v2/teams/:t/devices/enrollments",
+            &EnrollmentRequest::default(),
+        )
         .await;
     assert_eq!(r.refused().0, StatusCode::FORBIDDEN);
     assert_eq!(bob.revoke(&admin).await, StatusCode::FORBIDDEN);
-    let devices: Devices = bob.client.get("/v1/devices").await.ok();
+    let devices: Devices = bob.client.get("/v2/teams/:t/devices").await.ok();
     assert_eq!(devices.devices.len(), 2);
     let bob_id = bob.id.clone();
     let of_bob = move |d: &Devices| {
@@ -193,21 +197,29 @@ async fn an_administrator_adds_a_device_and_revokes_it(b: Backend) {
             .unwrap()
     };
     assert_eq!(of_bob(&devices), (Role::Member, false));
-    // The admin revokes Bob: his session ends, he cannot sign in again.
+    // The admin revokes Bob from the team: the team answers him 404 as to a stranger, his device stays his account's
+    // (it signs in, for its other teams).
     assert_eq!(admin.revoke(&bob).await, StatusCode::NO_CONTENT);
-    let (status, _) = bob.client.get::<Devices>("/v1/devices").await.refused();
-    assert_eq!(status, StatusCode::UNAUTHORIZED);
-    assert_eq!(
-        bob.sign_in().await.err().unwrap().0,
-        StatusCode::UNAUTHORIZED
-    );
-    let devices: Devices = admin.client.get("/v1/devices").await.ok();
+    let (status, _) = bob
+        .client
+        .get::<Devices>("/v2/teams/:t/devices")
+        .await
+        .refused();
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    bob.sign_in().await.unwrap();
+    let (status, _) = bob
+        .client
+        .get::<Devices>("/v2/teams/:t/devices")
+        .await
+        .refused();
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let devices: Devices = admin.client.get("/v2/teams/:t/devices").await.ok();
     assert_eq!(of_bob(&devices), (Role::Member, true));
     // An enrolment token past its life is refused.
     let r: TokenResponse = admin
         .client
         .post(
-            "/v1/devices/enrollments",
+            "/v2/teams/:t/devices/enrollments",
             &EnrollmentRequest {
                 expires_in: Some(1),
                 token_hash: None,
@@ -225,11 +237,15 @@ async fn an_administrator_adds_a_device_and_revokes_it(b: Backend) {
 
 async fn the_signed_challenge_opens_a_short_session(b: Backend) {
     let s = TestServer::start_with(&b, |c| c.limits.session_ttl = Duration::from_secs(1)).await;
-    let token = s.team_token().await;
+    let token = s.recovery_token().await;
     let mut device = Device::enroll(&s, &token).await.unwrap();
 
     // No session: every route but the open ones refuses.
-    for path in ["/v1/devices", "/v1/team/stream", "/v1/files/usage"] {
+    for path in [
+        "/v2/teams/:t/devices",
+        "/v2/teams/:t/stream",
+        "/v2/teams/:t/files/usage",
+    ] {
         assert_eq!(
             device.client.status(Method::GET, path, None).await.0,
             StatusCode::UNAUTHORIZED,
@@ -240,7 +256,7 @@ async fn the_signed_challenge_opens_a_short_session(b: Backend) {
     assert_eq!(
         device
             .client
-            .status(Method::GET, "/v1/devices", None)
+            .status(Method::GET, "/v2/teams/:t/devices", None)
             .await
             .0,
         StatusCode::UNAUTHORIZED
@@ -289,7 +305,7 @@ async fn the_signed_challenge_opens_a_short_session(b: Backend) {
     let r: Answer<ChallengeResponse> = device
         .client
         .post(
-            "/v1/auth/challenge",
+            "/v2/auth/challenge",
             &ChallengeRequest {
                 device: random::<16>().to_vec(),
             },
@@ -299,24 +315,32 @@ async fn the_signed_challenge_opens_a_short_session(b: Backend) {
 
     // The good signature opens a session, which ends after its life.
     device.sign_in().await.unwrap();
-    let devices: Devices = device.client.get("/v1/devices").await.ok();
-    assert_eq!(devices.devices.len(), 1);
+    let devices: Devices = device.client.get("/v2/teams/:t/devices").await.ok();
+    assert_eq!(devices.devices.len(), 2, "the founder and itself");
     tokio::time::sleep(Duration::from_millis(1300)).await;
-    let (status, p) = device.client.get::<Devices>("/v1/devices").await.refused();
+    let (status, p) = device
+        .client
+        .get::<Devices>("/v2/teams/:t/devices")
+        .await
+        .refused();
     assert_eq!(status, StatusCode::UNAUTHORIZED);
     assert_eq!(p.error, "unauthorized");
     device.sign_in().await.unwrap();
-    device.client.get::<Devices>("/v1/devices").await.ok();
+    device
+        .client
+        .get::<Devices>("/v2/teams/:t/devices")
+        .await
+        .ok();
 
-    // A revoked device gets no challenge, and its open session is refused. (Another administrator is named first: the
-    // last one is not revoked, SR2-13.)
+    // An administrator revokes itself from the team: the team answers it 404 at once, its session open; its device is
+    // still its account's. (Another administrator is named first: the last one is not revoked, SR2-13.)
     let admin = device;
     let other = s.add_device(&admin).await;
     let named = admin
         .client
         .request(
             Method::POST,
-            &format!("/v1/devices/{}/role", other.id_hex()),
+            &format!("/v2/teams/:t/devices/{}/role", other.id_hex()),
         )
         .header("content-type", "application/cbor")
         .body(escouade_team_server::transport::cbor::encode(
@@ -331,15 +355,12 @@ async fn the_signed_challenge_opens_a_short_session(b: Backend) {
     assert_eq!(
         admin
             .client
-            .status(Method::GET, "/v1/devices", None)
+            .status(Method::GET, "/v2/teams/:t/devices", None)
             .await
             .0,
-        StatusCode::UNAUTHORIZED
+        StatusCode::NOT_FOUND
     );
-    assert_eq!(
-        admin.challenge().await.refused().0,
-        StatusCode::UNAUTHORIZED
-    );
+    admin.challenge().await.ok();
     s.finish().await;
 }
 
@@ -369,7 +390,11 @@ async fn the_streams_are_numbered_and_read_again_from_n(b: Backend) {
     assert!(!rest.more);
     assert!(bob.read_team(5).await.entries.is_empty());
     // A smaller limit.
-    let one: Entries = bob.client.get("/v1/team/stream?since=0&limit=1").await.ok();
+    let one: Entries = bob
+        .client
+        .get("/v2/teams/:t/stream?since=0&limit=1")
+        .await
+        .ok();
     assert_eq!(one.entries.len(), 1);
 
     // Each project has its own numbering.
@@ -398,7 +423,7 @@ async fn the_streams_are_numbered_and_read_again_from_n(b: Backend) {
         epoch: Some(epoch),
         payload,
     };
-    let path = format!("/v1/projects/{}/stream", hex::encode(p1));
+    let path = format!("/v2/teams/:t/projects/{}/stream", hex::encode(p1));
     let r: Answer<Appended> = alice.client.post(&path, &project_commit(0, vec![1])).await;
     assert_eq!(r.ok().seq, 3);
     let r: Answer<Appended> = bob.client.post(&path, &project_commit(0, vec![2])).await;
@@ -487,7 +512,7 @@ async fn the_first_commit_of_an_epoch_wins(b: Backend) {
         tasks.push(tokio::spawn(async move {
             let r: Answer<Appended> = client
                 .post(
-                    "/v1/team/stream",
+                    "/v2/teams/:t/stream",
                     &AppendRequest {
                         own: false,
                         lease: None,
@@ -556,7 +581,7 @@ async fn files_and_quotas(b: Backend) {
         StatusCode::INSUFFICIENT_STORAGE
     );
     alice.message(&[9; 400]).await;
-    let usage: Usage = alice.client.get("/v1/files/usage").await.ok();
+    let usage: Usage = alice.client.get("/v2/teams/:t/files/usage").await.ok();
     assert_eq!(
         (usage.used, usage.quota, usage.max_file),
         (2400, 2500, 1000)
@@ -579,7 +604,7 @@ async fn files_and_quotas(b: Backend) {
     assert_eq!(
         alice
             .client
-            .status(Method::GET, "/v1/files/zz", None)
+            .status(Method::GET, "/v2/teams/:t/files/zz", None)
             .await
             .0,
         StatusCode::BAD_REQUEST
@@ -621,22 +646,28 @@ async fn the_live_connection_receives_the_new_entries(b: Backend) {
         .next(Duration::from_millis(300))
         .await
         .is_none());
-    // A revoked device's connection closes.
+    // A device revoked from the team receives `left` for it, and hears it no more; its connection stays (its device
+    // is still its account's, for its other teams).
     assert_eq!(alice.revoke(&bob).await, StatusCode::NO_CONTENT);
     match bob_live.next(Duration::from_secs(5)).await {
-        Some(LiveEvent::Closed(code)) => assert_eq!(code, Some(CLOSE_REVOKED)),
-        _ => panic!("the connection stays open"),
+        Some(LiveEvent::Frame(f)) => {
+            assert_eq!((f.stream.as_str(), &f.team), ("left", &alice.team));
+        }
+        Some(LiveEvent::Closed(code)) => panic!("closed: {code:?}"),
+        None => panic!("no left"),
     }
+    alice.message(b"after").await;
+    assert!(bob_live.next(Duration::from_millis(300)).await.is_none());
     // Without a session, no live connection.
     let mut request =
         tokio_tungstenite::tungstenite::client::IntoClientRequest::into_client_request(format!(
-            "ws://{}/v1/live",
+            "ws://{}/v2/live",
             s.addr
         ))
         .unwrap();
     request
         .headers_mut()
-        .insert("escouade-protocol", "1".parse().unwrap());
+        .insert("escouade-protocol", "2".parse().unwrap());
     assert!(tokio_tungstenite::connect_async(request).await.is_err());
     s.finish().await;
 }
@@ -653,13 +684,13 @@ async fn the_live_connection_closes_with_the_session(b: Backend) {
     // A third connection of the same device is refused.
     let mut request =
         tokio_tungstenite::tungstenite::client::IntoClientRequest::into_client_request(format!(
-            "ws://{}/v1/live",
+            "ws://{}/v2/live",
             s.addr
         ))
         .unwrap();
     request
         .headers_mut()
-        .insert("escouade-protocol", "1".parse().unwrap());
+        .insert("escouade-protocol", "2".parse().unwrap());
     request.headers_mut().insert(
         "authorization",
         format!("Bearer {}", alice.client.token.as_ref().unwrap())
@@ -689,7 +720,7 @@ async fn the_versions_are_checked(b: Backend) {
         client.protocol = protocol;
         let (status, p) = client
             .post::<_, EnrollResponse>(
-                "/v1/enroll",
+                "/v2/enroll",
                 &EnrollRequest {
                     token: "x".into(),
                     public_key: vec![],
@@ -704,7 +735,7 @@ async fn the_versions_are_checked(b: Backend) {
     // A newer one: the server is late.
     client.protocol = Some(escouade_team_server::PROTOCOL + 1);
     let r = client
-        .request(Method::GET, "/v1/devices")
+        .request(Method::GET, "/v2/teams/:t/devices")
         .send()
         .await
         .unwrap();
@@ -723,7 +754,7 @@ async fn the_versions_are_checked(b: Backend) {
     assert_eq!(p.error, "server_too_old");
     // A newer one that still speaks this server's (ESC-856): to send again in it, before any route.
     let r = client
-        .request(Method::GET, "/v1/devices")
+        .request(Method::GET, "/v2/teams/:t/devices")
         .header(
             "escouade-protocol-min",
             escouade_team_server::PROTOCOL.to_string(),
@@ -741,7 +772,7 @@ async fn the_versions_are_checked(b: Backend) {
     // A route it does not have, a newer server's perhaps: told apart from a 404 of a route, with its protocols.
     client.protocol = Some(escouade_team_server::PROTOCOL);
     let r = client
-        .request(Method::GET, "/v1/team/a-route-of-tomorrow")
+        .request(Method::GET, "/v2/teams/:t/a-route-of-tomorrow")
         .send()
         .await
         .unwrap();
@@ -755,7 +786,10 @@ async fn the_versions_are_checked(b: Backend) {
     // Its own: through (then refused for want of a session).
     client.protocol = Some(escouade_team_server::PROTOCOL);
     assert_eq!(
-        client.status(Method::GET, "/v1/devices", None).await.0,
+        client
+            .status(Method::GET, "/v2/teams/:t/devices", None)
+            .await
+            .0,
         StatusCode::UNAUTHORIZED
     );
     s.finish().await;
@@ -797,7 +831,7 @@ async fn the_rates_are_limited(b: Backend) {
         statuses.push(
             alice
                 .client
-                .status(Method::GET, "/v1/devices", None)
+                .status(Method::GET, "/v2/teams/:t/devices", None)
                 .await
                 .0,
         );
@@ -811,7 +845,10 @@ async fn the_rates_are_limited(b: Backend) {
         ]
     );
     assert_eq!(
-        bob.client.status(Method::GET, "/v1/devices", None).await.0,
+        bob.client
+            .status(Method::GET, "/v2/teams/:t/devices", None)
+            .await
+            .0,
         StatusCode::OK
     );
     s.finish().await;
@@ -852,11 +889,12 @@ async fn the_sizes_are_bounded(b: Backend) {
         .await
         .ok();
     let token = alice.client.token.clone().unwrap();
+    let team = alice.team_hex();
     // A length announced far too large is refused at once, without reading.
     let line = raw(
         s.addr,
         &format!(
-            "POST /v1/team/stream HTTP/1.1\r\nHost: x\r\nescouade-protocol: 1\r\nAuthorization: Bearer {token}\r\n\
+            "POST /v2/teams/{team}/stream HTTP/1.1\r\nHost: x\r\nescouade-protocol: 2\r\nAuthorization: Bearer {token}\r\n\
              Content-Type: application/cbor\r\nContent-Length: 10000000000\r\n\r\n"
         ),
         b"\xa0",
@@ -866,7 +904,7 @@ async fn the_sizes_are_bounded(b: Backend) {
     let line = raw(
         s.addr,
         &format!(
-            "PUT /v1/files/{} HTTP/1.1\r\nHost: x\r\nescouade-protocol: 1\r\nAuthorization: Bearer {token}\r\n\
+            "PUT /v2/teams/{team}/files/{} HTTP/1.1\r\nHost: x\r\nescouade-protocol: 2\r\nAuthorization: Bearer {token}\r\n\
              Content-Length: 999999999999\r\n\r\n",
             hex::encode(random::<16>())
         ),
@@ -877,7 +915,7 @@ async fn the_sizes_are_bounded(b: Backend) {
     // The open routes too.
     let line = raw(
         s.addr,
-        "POST /v1/enroll HTTP/1.1\r\nHost: x\r\nescouade-protocol: 1\r\nContent-Type: application/cbor\r\n\
+        "POST /v2/enroll HTTP/1.1\r\nHost: x\r\nescouade-protocol: 2\r\nContent-Type: application/cbor\r\n\
          Content-Length: 70000\r\n\r\n",
         b"",
     )
@@ -891,7 +929,7 @@ async fn the_sizes_are_bounded(b: Backend) {
     bomb.extend_from_slice(b"abc");
     let r = alice
         .client
-        .request(Method::POST, "/v1/team/stream")
+        .request(Method::POST, "/v2/teams/:t/stream")
         .header("content-type", "application/cbor")
         .body(bomb)
         .send()
@@ -901,7 +939,7 @@ async fn the_sizes_are_bounded(b: Backend) {
     // An array announcing 2^62 items.
     let r = alice
         .client
-        .request(Method::POST, "/v1/devices/enrollments")
+        .request(Method::POST, "/v2/teams/:t/devices/enrollments")
         .header("content-type", "application/cbor")
         .body(vec![0x9b, 0x40, 0, 0, 0, 0, 0, 0, 0, 1])
         .send()
@@ -911,7 +949,7 @@ async fn the_sizes_are_bounded(b: Backend) {
     // Not CBOR.
     let r = alice
         .client
-        .request(Method::POST, "/v1/team/stream")
+        .request(Method::POST, "/v2/teams/:t/stream")
         .header("content-type", "application/json")
         .body("{}")
         .send()
@@ -956,7 +994,7 @@ async fn the_teams_do_not_see_each_other(b: Backend) {
     }
     // Z's admin cannot revoke A's device.
     assert_eq!(z.revoke(&a).await, StatusCode::NOT_FOUND);
-    let devices: Devices = z.client.get("/v1/devices").await.ok();
+    let devices: Devices = z.client.get("/v2/teams/:t/devices").await.ok();
     assert_eq!(devices.devices.len(), 1);
     s.finish().await;
 }

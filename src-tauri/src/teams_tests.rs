@@ -282,6 +282,83 @@ async fn two_data_folders_of_one_machine_a_team_an_invitation_and_its_admission(
     task.abort();
 }
 
+/// MT-3: one device enters two teams of one server with one account; its account lists both, each team keeps its own
+/// tile; « Retirer le serveur » takes them and the server's key from this device, the account no more readable here.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn two_teams_of_one_server_under_one_account_and_the_server_removed() {
+    let (server, host, task, dir) = server().await;
+    let store = Arc::new(MemoryStore::default());
+    let alice = teams(&dir.path().join("a"), store.clone());
+
+    let acme = alice
+        .create(&host, &server.new_team_token().await.unwrap(), "ACME", None)
+        .await
+        .unwrap()
+        .team;
+    let blue = alice
+        .create(&host, &server.new_team_token().await.unwrap(), "Blue", None)
+        .await
+        .unwrap()
+        .team;
+    assert_ne!(acme.id, blue.id);
+    let listed = alice.list().await;
+    assert_eq!(listed.len(), 2, "two tiles, one per team");
+    assert!(listed.iter().all(|t| !t.legacy && t.last_error.is_none()));
+
+    let account = alice.server_account(&host).await.unwrap();
+    assert_eq!(account.devices.len(), 1, "one device, one account");
+    let mut ids: Vec<&str> = account.teams.iter().map(|t| t.id.as_str()).collect();
+    ids.sort();
+    let mut want = vec![acme.id.as_str(), blue.id.as_str()];
+    want.sort();
+    assert_eq!(ids, want);
+    assert!(account
+        .teams
+        .iter()
+        .all(|t| t.on_this_device && t.role == "admin"));
+
+    alice.forget_server(&host).await.unwrap();
+    assert!(alice.list().await.is_empty());
+    let after = alice.server_account(&host).await.unwrap_err();
+    assert!(after.contains("pas de compte"), "{after}");
+    task.abort();
+}
+
+/// MT-3: a team of protocol 1 left in this data folder (its entry without a protocol) is not opened; its tile says to
+/// remove it from this device, never a raw error, and removing it takes it away.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_team_of_protocol_1_left_here_says_to_remove_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("a");
+    std::fs::create_dir_all(&root).unwrap();
+    let id = "0123456789abcdef0123456789abcdef";
+    std::fs::write(
+        root.join("teams.json"),
+        format!(r#"[{{"id":"{id}","name":"Ancienne","base":"https://old.example","host":"old.example"}}]"#),
+    )
+    .unwrap();
+    let store = Arc::new(MemoryStore::default());
+    let alice = teams(&root, store);
+    let listed = alice.list().await;
+    assert_eq!(listed.len(), 1);
+    assert!(listed[0].legacy);
+    assert_eq!(
+        listed[0].last_error.as_deref(),
+        Some(escouade_team::TEAM_PROTOCOL_1)
+    );
+    alice.forget(id).await.unwrap();
+    assert!(alice.list().await.is_empty());
+    // The words of a server of protocol 1, and of a team of before, as the window says them.
+    assert_eq!(
+        say(&TeamError::Client(ClientError::ServerProtocol1)),
+        escouade_team::SERVER_PROTOCOL_1
+    );
+    assert_eq!(
+        say(&TeamError::TeamProtocol1),
+        escouade_team::TEAM_PROTOCOL_1
+    );
+}
+
 #[test]
 fn the_status_says_offline_and_the_changes_waiting() {
     use crate::teams::SyncStatusView;

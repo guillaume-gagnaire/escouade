@@ -13,7 +13,6 @@ use escouade_cert::client::{prove, reach, Reached, Way};
 use escouade_cert::own::{self, OwnCert};
 use escouade_cert::verify::{origin_of, public_verifier};
 use escouade_cert::{rotation, Fingerprint, PinStore, Proof, Seen, TlsMode, WellKnown};
-use escouade_team_server::api::CertificateRotated;
 use escouade_team_server::tls::serving;
 use escouade_team_server::Server;
 use reqwest::{Method, StatusCode};
@@ -96,7 +95,7 @@ fn https_unless_on_the_loopback_behind_a_proxy_or_given_a_certificate() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn own_certificate_pinned_on_a_proof_rotated_by_an_administrator_and_its_key_never_served() {
+async fn own_certificate_pinned_on_a_proof_rotated_by_the_server_alone_and_its_key_never_served() {
     let data = tempfile::tempdir().unwrap();
     let (config, _) = config(&Backend::Sqlite, data.path());
     let s = serving(None, None, false, false, data.path(), &names()).unwrap();
@@ -142,7 +141,7 @@ async fn own_certificate_pinned_on_a_proof_rotated_by_an_administrator_and_its_k
     let (ready, _) = prove(&way, &url, &Proof::Pasted(&pasted)).await.unwrap();
     let mut client = Client::new(&url);
     client.http = ready.client.clone();
-    let token = s.team_token().await;
+    let token = s.recovery_token().await;
     let mut admin = Device::enroll_on(client.clone(), &token).await.unwrap();
     admin.sign_in().await.unwrap();
     assert_eq!(admin.message(b"over its own certificate").await, 1);
@@ -150,27 +149,30 @@ async fn own_certificate_pinned_on_a_proof_rotated_by_an_administrator_and_its_k
     let mut member = Device::enroll_on(client.clone(), &enrol).await.unwrap();
     member.sign_in().await.unwrap();
 
-    // A member does not renew the certificate; an administrator does.
+    // No device renews the server's certificate in protocol 2, an administrator of a team no more than a member: a
+    // team's administrator is no operator of the server (ESC-862). Its route, `POST /v2/server/certificate/rotate`,
+    // comes with the server's owners and operators (MT-2); the protocol 1 one is gone.
     let first = own.fingerprint();
-    let (status, _) = member
-        .client
-        .post::<_, CertificateRotated>("/v1/server/certificate/rotate", &())
-        .await
-        .refused();
-    assert_eq!(status, StatusCode::FORBIDDEN);
-    let r = admin
-        .client
-        .request(Method::POST, "/v1/server/certificate/rotate")
-        .send()
-        .await
-        .unwrap();
-    assert_eq!(r.status(), StatusCode::OK);
-    let bytes = r.bytes().await.unwrap().to_vec();
-    let rotated: CertificateRotated = ciborium::from_reader(&bytes[..]).unwrap();
-    answers.push(bytes);
-    assert_eq!(rotated.old, first.0.to_vec());
+    for device in [&member, &admin] {
+        for path in [
+            "/v2/server/certificate/rotate",
+            "/v1/server/certificate/rotate",
+        ] {
+            let r = device
+                .client
+                .request(Method::POST, path)
+                .send()
+                .await
+                .unwrap();
+            assert_eq!(r.status(), StatusCode::NOT_FOUND, "{path}");
+        }
+    }
+    assert_eq!(own.fingerprint(), first);
+    // The rotation itself, as the server does it.
+    let rotated = own.rotate().unwrap();
+    assert_eq!(rotated.old, first);
     assert_ne!(rotated.old, rotated.new);
-    assert_eq!(rotated.new, own.fingerprint().0.to_vec());
+    assert_eq!(rotated.new, own.fingerprint());
 
     // The client follows without asking: the chain from the pinned fingerprint, then the new pin.
     let Reached::Ready(ready) = reach(&way, &url).await.unwrap() else {
@@ -183,7 +185,7 @@ async fn own_certificate_pinned_on_a_proof_rotated_by_an_administrator_and_its_k
     assert_eq!(wk.rotations.len(), 1);
     assert!(rotation::follow(
         &own.id(),
-        &Fingerprint(rotated.old.clone().try_into().unwrap()),
+        &rotated.old,
         &wk.rotations,
         &own.fingerprint()
     ));
@@ -196,7 +198,7 @@ async fn own_certificate_pinned_on_a_proof_rotated_by_an_administrator_and_its_k
         "/.well-known/escouade",
         "/healthz",
         "/join/00",
-        "/v1/devices",
+        "/v2/teams/:t/devices",
     ] {
         let r = admin
             .client
@@ -206,7 +208,7 @@ async fn own_certificate_pinned_on_a_proof_rotated_by_an_administrator_and_its_k
             .unwrap();
         answers.push(r.bytes().await.unwrap().to_vec());
     }
-    let raw: WellKnown = serde_json::from_slice(&answers[1]).unwrap();
+    let raw: WellKnown = serde_json::from_slice(&answers[0]).unwrap();
     assert_eq!(raw.tls, Some(TlsMode::Own));
     for answer in &answers {
         for form in first_key.iter().chain(second_key.iter()) {
