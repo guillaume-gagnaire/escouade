@@ -2260,8 +2260,14 @@ pub struct Shared {
     pub after: Vec<String>,
     /// The ticket of an outside service it was imported from, as its file says it.
     pub external: Option<SharedExternal>,
-    /// Its author is this machine's user (`Person::id`): only then may the autopilot start it.
+    /// Its author is this machine's user (`Person::id`) and it was shared from here: only then may
+    /// the autopilot start it.
     pub mine: bool,
+    /// Shared from this machine, and its text (title, description, criteria) changed since by it
+    /// alone. The file never decides whose the ticket is: its `author.id` is a text anyone may
+    /// write. True by default, for the tickets saved before.
+    #[serde(default = "crate::model::yes")]
+    pub here: bool,
     /// The fingerprint of its file as last read or written: one that differs was changed outside
     /// Escouade (a pull, a checkout, a hand).
     pub seen: String,
