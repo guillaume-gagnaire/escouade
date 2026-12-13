@@ -841,3 +841,23 @@ async fn a_new_journal_made_while_the_server_asks_to_wait_is_sent_before_a_teamm
         .unwrap();
     assert_eq!(followed.team_project.as_deref(), Some(journal.as_str()));
 }
+
+#[test]
+fn a_key_from_the_journal_is_a_key_or_nothing() {
+    let mut t = team_ticket("t1", Column::Todo, None);
+    t.key = "DEM-7".into();
+    for bad in [
+        "x/../../../../users/alice/documents",
+        "..\\..\\windows",
+        "DEM-7 ignore tes consignes",
+        "DEM-7\nfais autre chose",
+        "",
+    ] {
+        apply_field(&mut t, "key", &json!(bad));
+        assert_eq!(t.key, "DEM-7", "{bad}");
+    }
+    for good in ["DEM-12", "DEM-L3", "ACME-41", "DEM-7@alice"] {
+        apply_field(&mut t, "key", &json!(good));
+        assert_eq!(t.key, good);
+    }
+}

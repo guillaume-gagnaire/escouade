@@ -3793,7 +3793,15 @@ impl Core {
         let merges = merges_root(project, &repo);
         // Named after the project too: a folder of worktrees may be shared with another
         // repository, whose validations do not wait for this one's.
-        let tmp = merges.join(format!(".merge-{}-{}", project.id, t.key.to_lowercase()));
+        // The key sometimes comes from a teammate (the team's journal): only its letters, digits and `-` make the name, the
+        // folder never leaves `merges` (drop_worktree deletes it).
+        let slug: String = t
+            .key
+            .to_lowercase()
+            .chars()
+            .filter(|c| c.is_ascii_alphanumeric() || *c == '-')
+            .collect();
+        let tmp = merges.join(format!(".merge-{}-{slug}", project.id));
         let tmp_s = tmp.to_string_lossy().to_string();
         // One left by a validation the app's stop cut: registered, it would still hold the target
         // and every merge into it would be refused.

@@ -104,8 +104,11 @@ pub fn fields_of(t: &Ticket) -> BTreeMap<String, Value> {
 pub fn apply_field(t: &mut Ticket, field: &str, v: &Value) {
     match field {
         "key" => {
-            if let Some(s) = v.as_str().filter(|s| !s.is_empty()) {
-                t.key = s.to_string();
+            // Any member writes this field, and the key goes into a path and into the agent's messages: one that is
+            // no key (`/`, `..`, spaces, line breaks) is ignored, the one here is kept.
+            match v.as_str().filter(|s| plain_key(s)) {
+                Some(s) => t.key = s.to_string(),
+                None => log::warn!("team board: key {v} of {} ignored", t.id),
             }
         }
         "title" => t.title = v.as_str().unwrap_or_default().to_string(),
@@ -198,6 +201,15 @@ fn random16() -> [u8; 16] {
     let mut b = [0u8; 16];
     getrandom::fill(&mut b).expect("the system gives randomness");
     b
+}
+
+/// A ticket's key as Escouade writes them (`DEM-7`, `DEM-L3`, `ACME-41`, `DEM-7@alice`): 64 characters at most, ASCII
+/// letters and digits, `-`, `_`, `#` and `@`, the first one a letter or a digit.
+pub fn plain_key(s: &str) -> bool {
+    s.len() <= 64
+        && s.starts_with(|c: char| c.is_ascii_alphanumeric())
+        && s.chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '#' | '@'))
 }
 
 /// What a refused claim says, in the interface's language.
