@@ -278,12 +278,18 @@ describe('Réglages › Serveurs', () => {
     const server = await screen.findByTestId('team-server');
     await userEvent.click(within(server).getByRole('button', { name: 'Plus d’actions pour team.acme.fr' }));
     const items = menu.open!.items.filter((i) => !i.separator);
-    expect(items.map((i) => i.label)).toEqual(['Ajouter un appareil à mon compte', 'Récupérer une équipe', 'Retirer de ce poste']);
+    expect(items.map((i) => i.label)).toEqual([
+      'Ajouter un appareil à mon compte',
+      'Appareils du compte',
+      'Récupérer une équipe',
+      'Retirer de ce poste',
+    ]);
+    // The account's code (MT-8), shown under the servers.
     items[0].onClick!();
-    expect(app.modal).toEqual({ kind: 'team', step: 'pairJoin', server: 'team.acme.fr' });
-    items[1].onClick!();
-    expect(app.modal).toEqual({ kind: 'team', step: 'recover', server: 'team.acme.fr' });
+    await vi.waitFor(() => expect(backend.called('team_account_pair_start')[0]?.args).toEqual({ server: 'team.acme.fr' }));
     items[2].onClick!();
+    expect(app.modal).toEqual({ kind: 'team', step: 'recover', server: 'team.acme.fr' });
+    items[3].onClick!();
     const ask = await screen.findByRole('alertdialog', { name: 'Retirer team.acme.fr de ce poste ?' });
     expect(ask).toHaveTextContent('Tu restes dans ces équipes');
     await userEvent.click(within(ask).getByRole('button', { name: 'Retirer de ce poste' }));

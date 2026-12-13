@@ -943,6 +943,25 @@ pub trait Store: Send + Sync {
     /// Ends the membership of a device in `team`; false if it is not one. The last administrator not revoked stays
     /// (`LastAdmin`, SR2-13). The device stays, for its other teams.
     async fn revoke(&self, team: Id, device: Id, now: i64) -> Result<bool>;
+    /// MT-8: a new device of `account` (`KeyTaken` when the key has a device already), and its memberships of `teams`,
+    /// each with its role, in one go: a team at its quota of devices refuses it all (`TooMany`).
+    async fn add_account_device(
+        &self,
+        account: Id,
+        public_key: [u8; 32],
+        teams: Vec<Membership>,
+        now: i64,
+        quotas: Quotas,
+    ) -> Result<AccountDevice>;
+    /// MT-8: a device taken out of its account: every membership ends, and the device is revoked (no session any
+    /// more). Refused as a whole when it is the last administrator of a team (`LastAdmin`). Answers the teams it
+    /// left; None when the device is not one of the account, or revoked already.
+    async fn revoke_account_device(
+        &self,
+        account: Id,
+        device: Id,
+        now: i64,
+    ) -> Result<Option<Vec<Id>>>;
     /// Sets the role of a member of `team` on the server; false if it is not one. The last administrator not revoked
     /// is never made a member (`LastAdmin`).
     async fn set_role(&self, team: Id, device: Id, role: Role) -> Result<bool>;

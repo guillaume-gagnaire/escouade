@@ -424,7 +424,7 @@ fn now() -> u64 {
         .unwrap_or(0)
 }
 
-fn random<const N: usize>() -> [u8; N] {
+pub(crate) fn random<const N: usize>() -> [u8; N] {
     let mut out = [0u8; N];
     getrandom::fill(&mut out).expect("the system gives randomness");
     out
@@ -552,10 +552,48 @@ impl Team {
     /// own: nothing passes from one team's group to another's.
     async fn enrol(setup: Setup, token: &str, member: MemberId) -> Result<Team, Error> {
         let (enrolled, auth) = enter_server(&setup, token).await?;
+        Self::new_keys(setup, enrolled.team, member, enrolled.device, &auth)
+    }
+
+    /// A team this device entered on the server already, by its account (MT-8, [`crate::account`]): its own device's
+    /// invitation of that team (`link`, of the member the link names), the request sent with the six words to compare.
+    /// Its keys of the team are new, its key for the server its account's.
+    pub async fn join_by_account(
+        setup: Setup,
+        team: [u8; 16],
+        link: &InviteLink,
+    ) -> Result<Team, Error> {
+        let member = link
+            .member
+            .map(MemberId)
+            .ok_or_else(|| Error::Refused("not an invitation of one's own device".into()))?;
+        let server = setup
+            .vault
+            .server_keys(&setup.server)?
+            .ok_or(Error::NoKeys)?;
+        let auth = SigningKey::from_bytes(&server.auth);
+        let mut team = Self::new_keys(setup, team, member, server.device, &auth)?;
+        team.step(|t| {
+            let request = t.device.request_join(link)?;
+            t.meta.outbox.push(TeamMessage::JoinRequest(request));
+            Ok(())
+        })?;
+        team.flush().await?;
+        Ok(team)
+    }
+
+    /// A device's new keys of a team (its MLS leaf, its state's key), kept in the keychain, and its empty state.
+    fn new_keys(
+        setup: Setup,
+        team: [u8; 16],
+        member: MemberId,
+        device: [u8; 16],
+        auth: &SigningKey,
+    ) -> Result<Team, Error> {
         let keys = DeviceKeys {
-            team: enrolled.team,
+            team,
             member: member.0,
-            device: enrolled.device,
+            device,
             auth: auth.to_bytes(),
             mls: random::<32>(),
             state_key: random::<32>(),
@@ -1023,6 +1061,17 @@ impl Team {
     /// invites to compare with theirs (SR2-08).
     pub fn join_words(&self) -> Option<[&'static str; 6]> {
         self.device.join_code().map(|c| c.words())
+    }
+
+    /// The code of this device's join request, while it waits for its Welcome (MT-8: the account's six words are
+    /// drawn from those of each team, [`crate::account::AccountCode`]).
+    pub fn join_code(&self) -> Option<AdmissionCode> {
+        self.device.join_code()
+    }
+
+    /// Whether this device is in the group (its Welcome taken), not removed.
+    pub fn is_in(&self) -> bool {
+        self.device.group_id().is_ok() && !self.device.is_removed()
     }
 
     /// The invitations of the team cancelled because the six words differed (SR2-08), the newest first.
@@ -2487,6 +2536,41 @@ impl Team {
             None => None,
         };
         self.apply(Change::SetEscrow(escrow)).await
+    }
+
+    // === Another device of one's account (MT-8, `account.rs`) ===
+
+    /// An invitation of this member's own device (an hour), kept on this device alone: no token for the server, since
+    /// the new device enters the team on the server by its account ([`crate::account`]); its request is admitted here
+    /// by the six words of the account.
+    pub fn invite_by_account(&mut self, now: u64) -> Result<InviteLink, Error> {
+        let me = self.identity().member;
+        let server = self.setup.server.clone();
+        self.step(|t| {
+            Ok(t.device
+                .invite(Purpose::OwnDevice(me), now, OWN_DEVICE_LIFETIME, &server)?)
+        })
+    }
+
+    /// Takes a device of this member's account out of the group (MT-8): the server cut it already, for every team of
+    /// the account; the commit takes it out of this one, and the epoch's keys turn. None when it is not in the group.
+    pub async fn remove_account_device(
+        &mut self,
+        device: DeviceId,
+    ) -> Result<Option<Applied>, Error> {
+        self.sync().await?;
+        let Some(leaf) = self
+            .device
+            .leaves()?
+            .into_iter()
+            .find(|i| i.device == device)
+        else {
+            return Ok(None);
+        };
+        if leaf.member != self.identity().member && !self.device.is_admin()? {
+            return Err(CryptoError::NotAdmin.into());
+        }
+        self.apply(Change::RemoveDevice(device)).await.map(Some)
     }
 
     // === Another device of one's own, by a short code (`pairing.rs`) ===

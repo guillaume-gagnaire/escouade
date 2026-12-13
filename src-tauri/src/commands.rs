@@ -6509,6 +6509,71 @@ pub fn team_pair_cancel(teams: TeamsState<'_>, team: String) {
     teams.pair_cancel(&team)
 }
 
+/// « Ajouter un appareil à mon compte » (MT-8): a short code for this device's account on a team server.
+#[tauri::command]
+pub async fn team_account_pair_start(
+    teams: TeamsState<'_>,
+    server: String,
+) -> Res<crate::teams::AccountPairView> {
+    teams.account_pair_start(&server).await
+}
+
+/// One step of the account's code: the try read, the answer sent, then the new device's requests and its six words.
+#[tauri::command]
+pub async fn team_account_pair_step(
+    teams: TeamsState<'_>,
+    server: String,
+) -> Res<crate::teams::AccountPairView> {
+    teams.account_pair_step(&server).await
+}
+
+#[tauri::command]
+pub async fn team_account_pair_cancel(teams: TeamsState<'_>, server: String) -> Res<()> {
+    teams.account_pair_cancel(&server).await;
+    Ok(())
+}
+
+/// « Les mots sont les mêmes » for a new device of the account (MT-8): admitted in every team of the account. The
+/// desktop's only, as an admission (SR2-08).
+#[tauri::command]
+pub async fn team_account_pair_admit(
+    teams: TeamsState<'_>,
+    server: String,
+    words: Vec<String>,
+) -> Res<crate::teams::AccountPairView> {
+    teams.account_pair_admit(&server, &words).await
+}
+
+/// « Les mots diffèrent »: nothing admitted, the invitations of the code cancelled.
+#[tauri::command]
+pub async fn team_account_pair_refuse(
+    teams: TeamsState<'_>,
+    server: String,
+) -> Res<crate::teams::AccountPairView> {
+    teams.account_pair_refuse(&server).await
+}
+
+/// The new device: it joins the account of the other by the code it shows, and every team of that account.
+#[tauri::command]
+pub async fn team_account_join(
+    teams: TeamsState<'_>,
+    server: String,
+    code: String,
+) -> Res<crate::teams::AccountJoinView> {
+    teams.account_join(&server, &code).await
+}
+
+/// « Retirer » a device of the account (MT-8): out of every team, refused by the server. The desktop's only, as an
+/// admission.
+#[tauri::command]
+pub async fn team_account_remove_device(
+    teams: TeamsState<'_>,
+    server: String,
+    device: String,
+) -> Res<crate::teams::ServerAccountView> {
+    teams.account_remove_device(&server, &device).await
+}
+
 /// The new device, by the short code shown on the other.
 #[tauri::command]
 pub async fn team_pair_join(

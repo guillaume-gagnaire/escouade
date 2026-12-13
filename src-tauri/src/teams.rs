@@ -523,6 +523,8 @@ pub struct ServerAccountView {
     pub account: String,
     /// The account's devices not revoked.
     pub devices: Vec<String>,
+    /// This device, among them (MT-8: the others may be taken out from here).
+    pub me: String,
     pub teams: Vec<ServerAccountTeamView>,
 }
 
@@ -744,6 +746,8 @@ pub struct Teams {
     /// key is offered).
     words: Mutex<BTreeMap<String, RecoveryKey>>,
     pairings: Mutex<BTreeMap<String, Arc<tokio::sync::Mutex<Pairing>>>>,
+    /// « Ajouter un appareil à mon compte » under way (MT-8), by the server's host.
+    account_pairings: team_account::AccountPairings,
     /// The live feed of each team (TS-5): a frame of the server reads the team at once, instead of waiting for the
     /// watch.
     live: Mutex<BTreeMap<String, tokio::task::JoinHandle<()>>>,
@@ -809,11 +813,14 @@ pub use team_thread::OverseerScreen;
 #[path = "teams_costs.rs"]
 mod team_costs;
 
+#[path = "teams_account.rs"]
+mod team_account;
 #[path = "teams_code.rs"]
 mod team_code;
 pub use team_code::{CodeGesture, TeamCodeView};
 #[path = "teams_heard.rs"]
 mod team_heard;
+pub use team_account::{AccountJoinView, AccountPairView};
 #[path = "teams_plugins.rs"]
 mod team_plugins;
 pub use team_costs::month_now;
@@ -863,6 +870,7 @@ impl Teams {
             open: Mutex::default(),
             words: Mutex::default(),
             pairings: Mutex::default(),
+            account_pairings: Default::default(),
             live: Mutex::default(),
             settings_views: Mutex::default(),
             on_settings: Mutex::default(),
@@ -1985,6 +1993,7 @@ impl Teams {
         Ok(ServerAccountView {
             server: host,
             account: hex::encode(&me.account),
+            me: hex::encode(&me.device),
             devices: me
                 .devices
                 .iter()

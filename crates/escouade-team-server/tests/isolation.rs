@@ -31,6 +31,7 @@ both!(
     a_file_of_a_asked_under_b_is_not_found,
     the_live_connection_of_b_hears_nothing_of_a,
     me_lists_the_teams_of_its_account_only,
+    the_account_routes_of_b_touch_nothing_of_a,
     a_code_lookup_says_nothing_of_a_code_of_a,
     a_full_quota_in_b_leaves_a_writing,
     a_device_taken_out_of_a_is_still_served_in_b,
@@ -75,6 +76,22 @@ const TABLE: &[(&str, &str, Line)] = &[
     ("GET", "/v2/pair/{slot}", Line::Open),
     ("POST", "/v2/pair/{slot}/try", Line::Open),
     ("POST", "/v2/pair/{slot}/take", Line::Open),
+    // The devices of an account (MT-8): the new device enters by the token of its answer (nothing without it); the
+    // other steps touch the account's own slots and devices alone (`the_account_routes_of_b_touch_nothing_of_a`).
+    ("POST", "/v2/accounts/devices", Line::Open),
+    ("POST", "/v2/accounts/devices/pair", Line::Account),
+    ("DELETE", "/v2/accounts/devices/pair/{slot}", Line::Account),
+    ("GET", "/v2/accounts/devices/pair/{slot}/try", Line::Account),
+    (
+        "POST",
+        "/v2/accounts/devices/pair/{slot}/answer",
+        Line::Account,
+    ),
+    (
+        "POST",
+        "/v2/accounts/devices/{device}/revoke",
+        Line::Account,
+    ),
     // The claim of a new server (MT-2): nothing of a team, its key's signature or the code of its log.
     ("POST", "/v2/claim/challenge", Line::Open),
     ("POST", "/v2/claim", Line::Open),
@@ -681,6 +698,108 @@ async fn me_lists_the_teams_of_its_account_only(b: Backend) {
         s.client().status(Method::GET, "/v2/me", None).await.0,
         StatusCode::UNAUTHORIZED
     );
+    s.finish().await;
+}
+
+/// MT-8: every route of an account, by each device of B, on A's slot of its account, A's devices and A's teams: 404
+/// (a machine of B, 403 before anything: it adds no device), and nothing of A moves: its slot still waits for its
+/// try, its devices are served, its teams have the same members.
+async fn the_account_routes_of_b_touch_nothing_of_a(b: Backend) {
+    let s = TestServer::start(&b).await;
+    let a = Team::filled(&s).await;
+    let other = Team::filled(&s).await;
+    let opened: PairOpened = a
+        .admin
+        .client
+        .post(
+            "/v2/accounts/devices/pair",
+            &PairOpen {
+                message: vec![1; 33],
+            },
+        )
+        .await
+        .ok();
+    let slot = opened.slot;
+    let before = a.seen().await;
+    let routes = routes_of_the_router();
+    let mut tried = 0;
+    for (method, path) in &routes {
+        if !path.starts_with("/v2/accounts/") || path == "/v2/accounts/devices" {
+            continue;
+        }
+        let method: Method = method.parse().unwrap();
+        for who in [&other.admin, &other.member] {
+            for device in [&a.admin, &a.member] {
+                let path = path
+                    .replace("{slot}", &slot)
+                    .replace("{device}", &device.id_hex());
+                let body = (method == Method::POST).then(|| {
+                    if path.ends_with("/answer") {
+                        // B's slot would be its own: A's teams, named under A's slot.
+                        cbor::encode(&AccountPairAnswer {
+                            sealed: vec![1; 8],
+                            token_hash: vec![0; 32],
+                            teams: vec![serde_bytes::ByteBuf::from(a.admin.team.clone())],
+                        })
+                    } else {
+                        cbor::encode(&PairOpen {
+                            message: vec![1; 33],
+                        })
+                    }
+                });
+                let r = who
+                    .client
+                    .request(method.clone(), &path)
+                    .header("content-type", "application/cbor");
+                let r = match body {
+                    Some(b) => r.body(b),
+                    None => r,
+                };
+                let status = r.send().await.unwrap().status();
+                if path == "/v2/accounts/devices/pair" {
+                    // B opens its own slot: nothing of A.
+                    assert_eq!(status, StatusCode::OK, "{method} {path}");
+                } else {
+                    assert_eq!(status, StatusCode::NOT_FOUND, "{method} {path}");
+                }
+                tried += 1;
+            }
+        }
+        // A machine of B: refused before anything.
+        if path == "/v2/accounts/devices/pair" {
+            let (status, _) = other
+                .machine
+                .client
+                .status(
+                    method.clone(),
+                    path,
+                    Some(cbor::encode(&PairOpen {
+                        message: vec![1; 33],
+                    })),
+                )
+                .await;
+            assert!(status.is_client_error(), "{status}");
+        }
+    }
+    assert!(tried >= 5 * 4, "{tried} tries");
+    // A's slot waits still, for A's device alone.
+    assert_eq!(
+        a.admin
+            .client
+            .status(
+                Method::GET,
+                &format!("/v2/accounts/devices/pair/{slot}/try"),
+                None
+            )
+            .await
+            .0,
+        StatusCode::NO_CONTENT
+    );
+    for d in [&a.admin, &a.member] {
+        let me: Me = d.client.get("/v2/me").await.ok();
+        assert!(me.devices.iter().all(|x| !x.revoked));
+    }
+    assert_eq!(a.seen().await, before, "nothing of A moved");
     s.finish().await;
 }
 

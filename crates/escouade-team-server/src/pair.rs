@@ -19,6 +19,12 @@
 //! **Hard to find** (SR2-05): a slot is one of 32^5 (33 million), a few thousand open at most, and the steps without a
 //! session (the message, the try) have their own rate by address (`Rates::pairing`); the answer goes only with the
 //! token of the try, so that reading it is not a matter of finding the slot.
+//!
+//! **At the level of the account** (MT-8, `docs/TEAM-MULTI.md` §3.3): the same relay, a slot opened by a device for
+//! its account (`/v2/accounts/devices/pair…`). Its answer leaves, beside the sealed answer, a **grant**: the SHA-256 of
+//! a token drawn by the device (the token itself is in the sealed answer, which the server cannot open), and the teams
+//! the device names. The new device, with the token, enters the account and those teams at once
+//! (`POST /v2/accounts/devices`), once, within the slot's 10 minutes.
 
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -55,7 +61,8 @@ pub const MAX_ANSWER: usize = 4096;
 pub type Try = (Vec<u8>, Vec<u8>);
 
 struct Slot {
-    team: Id,
+    /// The team the slot is for, or the account (MT-8): what `MAX_PER_TEAM` counts.
+    scope: Id,
     device: Id,
     message: Vec<u8>,
     tried: Option<Try>,
@@ -78,9 +85,33 @@ pub enum PairError {
     Full,
 }
 
+/// The new device's entry into an account (MT-8): left with the answer of an account's slot, taken once with its
+/// token.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Grant {
+    pub account: Id,
+    /// The device that opened the slot: the new one enters the teams it is in, with its role there.
+    pub by: Id,
+    pub teams: Vec<Id>,
+    until: Instant,
+}
+
+/// At most so many teams in a grant.
+pub const MAX_GRANT_TEAMS: usize = 64;
+
+/// What the device that opened an account's slot leaves after the try: its sealed answer, and the grant.
+pub struct AccountAnswer {
+    pub sealed: Vec<u8>,
+    /// The SHA-256 of the token the sealed answer holds.
+    pub token_hash: [u8; 32],
+    pub teams: Vec<Id>,
+}
+
 #[derive(Default)]
 pub struct Pairs {
     slots: Mutex<HashMap<String, Slot>>,
+    /// By the SHA-256 of their token.
+    grants: Mutex<HashMap<[u8; 32], Grant>>,
 }
 
 fn slot_name() -> String {
@@ -115,12 +146,13 @@ impl Pairs {
         }
     }
 
-    /// Opens a slot for `device` of `team` with the PAKE's first message.
-    pub fn open(&self, team: Id, device: Id, message: Vec<u8>) -> Result<String, PairError> {
+    /// Opens a slot for `device` of `scope` (its team, or its account) with the PAKE's first message.
+    pub fn open(&self, scope: Id, device: Id, message: Vec<u8>) -> Result<String, PairError> {
         let mut map = self.lock();
         let now = Instant::now();
         map.retain(|_, s| s.until > now);
-        if map.len() >= MAX_SLOTS || map.values().filter(|s| s.team == team).count() >= MAX_PER_TEAM
+        if map.len() >= MAX_SLOTS
+            || map.values().filter(|s| s.scope == scope).count() >= MAX_PER_TEAM
         {
             return Err(PairError::Full);
         }
@@ -134,7 +166,7 @@ impl Pairs {
         map.insert(
             name.clone(),
             Slot {
-                team,
+                scope,
                 device,
                 message,
                 tried: None,
@@ -222,10 +254,58 @@ impl Pairs {
         Ok(())
     }
 
-    /// Forgets the slots whose time is over.
+    /// The answer of an account's slot (MT-8), with its grant: the SHA-256 of the token the sealed answer holds, and
+    /// the teams the new device enters. It lives as the slot did, and is taken once ([`Pairs::take_grant`]).
+    pub fn answer_account(
+        &self,
+        slot: &str,
+        device: &Id,
+        account: Id,
+        answer: AccountAnswer,
+    ) -> Result<(), PairError> {
+        let mut map = self.lock();
+        let s = Self::live(&mut map, slot)?;
+        if s.device != *device || s.scope != account {
+            return Err(PairError::NotYours);
+        }
+        if s.tried.is_none() {
+            return Err(PairError::Gone);
+        }
+        let until = s.until;
+        let mut grants = self.grants.lock().unwrap_or_else(|e| e.into_inner());
+        let now = Instant::now();
+        grants.retain(|_, g| g.until > now);
+        if grants.len() >= MAX_SLOTS {
+            return Err(PairError::Full);
+        }
+        grants.insert(
+            answer.token_hash,
+            Grant {
+                account,
+                by: *device,
+                teams: answer.teams,
+                until,
+            },
+        );
+        s.answer = Some(answer.sealed);
+        Ok(())
+    }
+
+    /// The grant of a token, once: None when there is none, or its time is over.
+    pub fn take_grant(&self, token: &str) -> Option<Grant> {
+        let mut grants = self.grants.lock().unwrap_or_else(|e| e.into_inner());
+        let grant = grants.remove(&digest(token))?;
+        (grant.until > Instant::now()).then_some(grant)
+    }
+
+    /// Forgets the slots and the grants whose time is over.
     pub fn sweep(&self) {
         let now = Instant::now();
         self.lock().retain(|_, s| s.until > now);
+        self.grants
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .retain(|_, g| g.until > now);
     }
 }
 
@@ -294,6 +374,48 @@ mod tests {
             pairs.open([0xff; 16], [2; 16], vec![1]),
             Err(PairError::Full)
         );
+    }
+
+    /// MT-8: an account's slot leaves its grant with its answer, after the try, by the device that opened it; the token
+    /// takes it once.
+    #[test]
+    fn an_account_slot_leaves_a_grant_taken_once() {
+        let pairs = Pairs::default();
+        let (account, a, team) = ([1; 16], [2; 16], [3; 16]);
+        let slot = pairs.open(account, a, b"m1".to_vec()).unwrap();
+        let token = "f".repeat(32);
+        let answer = || AccountAnswer {
+            sealed: b"s".to_vec(),
+            token_hash: digest(&token),
+            teams: vec![team],
+        };
+        assert_eq!(
+            pairs.answer_account(&slot, &a, account, answer()),
+            Err(PairError::Gone),
+            "no try yet"
+        );
+        let tried = pairs
+            .try_once(&slot, b"m2".to_vec(), b"c".to_vec())
+            .unwrap();
+        assert_eq!(
+            pairs.answer_account(&slot, &[9; 16], account, answer()),
+            Err(PairError::NotYours)
+        );
+        assert_eq!(
+            pairs.answer_account(&slot, &a, [8; 16], answer()),
+            Err(PairError::NotYours),
+            "another account's slot"
+        );
+        assert!(pairs.take_grant(&token).is_none());
+        pairs.answer_account(&slot, &a, account, answer()).unwrap();
+        assert!(pairs.take_grant(&"e".repeat(32)).is_none());
+        let grant = pairs.take_grant(&token).unwrap();
+        assert_eq!(
+            (grant.account, grant.by, grant.teams),
+            (account, a, vec![team])
+        );
+        assert!(pairs.take_grant(&token).is_none(), "once");
+        assert_eq!(pairs.take_answer(&slot, &tried).unwrap().unwrap(), b"s");
     }
 
     #[test]

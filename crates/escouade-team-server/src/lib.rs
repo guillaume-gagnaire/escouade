@@ -270,6 +270,8 @@ impl Server {
     ///
     /// - **Outside a team**: the enrolment by a token, the two steps of the signed challenge, `/v2/me` and the live
     ///   connection (one per device, its frames carrying their team), and the new device's steps of the pairing relay.
+    /// - **An account's** (MT-8), under `/v2/accounts/devices`: a device adds another to its account by the relay, and
+    ///   takes one out of it; the new device enters by the token of its answer.
     /// - **A team's**, under `/v2/teams/{team}/`: every route of protocol 1, each checking that the device of the session
     ///   is a member of `{team}` (`auth::Authed`), 404 otherwise.
     /// - **The server's** (MT-2): the claim of a new server (`/v2/claim/challenge`, `/v2/claim`, without a session) and
@@ -277,7 +279,7 @@ impl Server {
     /// - **The team code** (MT-5): set, replaced and taken away by an administrator (`/v2/teams/{team}/code`), its card
     ///   read by its lookup (`/v2/codes/{lookup}`, with a session).
     /// - **To come**, beside them: the teams made and deleted (`POST /v2/teams`, `DELETE /v2/teams/{team}`, MT-4), the
-    ///   requests to enter (`/v2/teams/{team}/requests…`, MT-6), the accounts (`/v2/accounts…`, MT-8). Each one is a
+    ///   requests to enter (`/v2/teams/{team}/requests…`, MT-6). Each one is a
     ///   `.route` of this function: `tests/isolation.rs` reads them here, and fails on a route it has no line for.
     pub fn router(&self) -> Router {
         let limits = &self.app.limits;
@@ -304,6 +306,32 @@ impl Server {
                 )),
             )
             .route("/v2/pair/{slot}/take", post(api::pair_take))
+            // The devices of an account (MT-8): the new device enters by the token of its answer, without a session,
+            // at the rate of the pairing; the other steps are the account's own devices'.
+            .route(
+                "/v2/accounts/devices",
+                post(api::account_device_add).route_layer(middleware::from_fn_with_state(
+                    self.app.clone(),
+                    limit_pairing,
+                )),
+            )
+            .route("/v2/accounts/devices/pair", post(api::account_pair_open))
+            .route(
+                "/v2/accounts/devices/pair/{slot}",
+                delete(api::account_pair_close),
+            )
+            .route(
+                "/v2/accounts/devices/pair/{slot}/try",
+                get(api::account_pair_tried),
+            )
+            .route(
+                "/v2/accounts/devices/pair/{slot}/answer",
+                post(api::account_pair_answer),
+            )
+            .route(
+                "/v2/accounts/devices/{device}/revoke",
+                post(api::account_device_revoke),
+            )
             // A team code's card, by its lookup (MT-5): with a session, at the pace of the pairing by address (§9).
             .route(
                 "/v2/codes/{lookup}",

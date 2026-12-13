@@ -215,6 +215,35 @@ pub mod wire {
         pub sealed: Vec<u8>,
     }
 
+    /// MT-8: the answer of an account's slot, and its grant: the SHA-256 of the token the sealed answer holds, and the
+    /// teams of the device that the new one enters.
+    #[derive(Debug, Serialize, Deserialize)]
+    pub struct AccountPairAnswer {
+        #[serde(with = "serde_bytes")]
+        pub sealed: Vec<u8>,
+        #[serde(with = "serde_bytes")]
+        pub token_hash: Vec<u8>,
+        pub teams: Vec<serde_bytes::ByteBuf>,
+    }
+
+    /// MT-8: the new device enters the account, with the token of the sealed answer and its key for the server.
+    #[derive(Debug, Serialize, Deserialize)]
+    pub struct AccountDeviceRequest {
+        pub token: String,
+        #[serde(with = "serde_bytes")]
+        pub public_key: Vec<u8>,
+    }
+
+    /// MT-8: the new device, in its account and in its teams there, each with its role.
+    #[derive(Debug, Serialize, Deserialize)]
+    pub struct AccountDeviceAdded {
+        #[serde(with = "serde_bytes")]
+        pub account: Vec<u8>,
+        #[serde(with = "serde_bytes")]
+        pub device: Vec<u8>,
+        pub teams: Vec<TeamInfo>,
+    }
+
     pub mod opt_bytes {
         pub fn serialize<S: serde::Serializer>(
             v: &Option<Vec<u8>>,
@@ -1327,6 +1356,232 @@ pub async fn pair_close(
     app.pairs
         .close(&slot, &authed.device.id)
         .map_err(pair_problem)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+// === The devices of an account (MT-8, `docs/TEAM-MULTI.md` §3.3) ===
+
+/// `POST /v2/accounts/devices/pair`: a device opens a slot of the relay for its account. A machine of a team (the role
+/// of service somewhere) adds no device to an account: refused.
+pub async fn account_pair_open(
+    State(app): State<Shared>,
+    signed: Signed,
+    Cbor(req): Cbor<PairOpen>,
+) -> Result<Cbor<PairOpened>, Problem> {
+    bounded(&req.message, crate::pair::MAX_MESSAGE)?;
+    no_machine(&app, &signed).await?;
+    let slot = app
+        .pairs
+        .open(signed.device.account, signed.device.id, req.message)
+        .map_err(account_pair_problem)?;
+    Ok(Cbor(PairOpened {
+        slot,
+        expires_in: crate::pair::TTL.as_secs(),
+    }))
+}
+
+/// A slot of another device, or another account's: 404, as a team not one's own (`tests/isolation.rs`).
+fn account_pair_problem(e: crate::pair::PairError) -> Problem {
+    match e {
+        crate::pair::PairError::NotYours => Problem::not_found(),
+        e => pair_problem(e),
+    }
+}
+
+async fn no_machine(app: &Shared, signed: &Signed) -> Result<(), Problem> {
+    let memberships = app
+        .store
+        .memberships(signed.device.id)
+        .await
+        .map_err(store_problem)?;
+    if memberships.iter().any(|m| m.role == Role::Service) {
+        return Err(Problem::forbidden(
+            "a machine of a team adds no device to its account",
+        ));
+    }
+    Ok(())
+}
+
+pub async fn account_pair_tried(
+    State(app): State<Shared>,
+    signed: Signed,
+    Path(InSlot { slot }): Path<InSlot>,
+) -> Result<Response, Problem> {
+    match app
+        .pairs
+        .tried(&slot, &signed.device.id)
+        .map_err(account_pair_problem)?
+    {
+        Some((message, confirm)) => Ok(Cbor(PairTry { message, confirm }).into_response()),
+        None => Ok(StatusCode::NO_CONTENT.into_response()),
+    }
+}
+
+/// `POST /v2/accounts/devices/pair/{slot}/answer`: the sealed answer, and the grant: the teams named must each be one
+/// of the device's, not revoked (404 otherwise, as for a team not its own).
+pub async fn account_pair_answer(
+    State(app): State<Shared>,
+    signed: Signed,
+    Path(InSlot { slot }): Path<InSlot>,
+    Cbor(req): Cbor<AccountPairAnswer>,
+) -> Result<StatusCode, Problem> {
+    bounded(&req.sealed, crate::pair::MAX_ANSWER)?;
+    let token_hash: [u8; 32] = req
+        .token_hash
+        .as_slice()
+        .try_into()
+        .map_err(|_| Problem::bad_request("bad_size", "a token's hash is 32 bytes"))?;
+    if req.teams.len() > crate::pair::MAX_GRANT_TEAMS {
+        return Err(Problem::bad_request("bad_size", "too many teams"));
+    }
+    no_machine(&app, &signed).await?;
+    let mine = app
+        .store
+        .memberships(signed.device.id)
+        .await
+        .map_err(store_problem)?;
+    let mut teams = Vec::new();
+    for t in &req.teams {
+        let team = device_id(t)?;
+        if !mine.iter().any(|m| m.team == team) {
+            Metrics::inc(&app.metrics.refused_access);
+            return Err(Problem::not_found());
+        }
+        if !teams.contains(&team) {
+            teams.push(team);
+        }
+    }
+    app.pairs
+        .answer_account(
+            &slot,
+            &signed.device.id,
+            signed.device.account,
+            crate::pair::AccountAnswer {
+                sealed: req.sealed,
+                token_hash,
+                teams,
+            },
+        )
+        .map_err(account_pair_problem)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+pub async fn account_pair_close(
+    State(app): State<Shared>,
+    signed: Signed,
+    Path(InSlot { slot }): Path<InSlot>,
+) -> Result<StatusCode, Problem> {
+    app.pairs
+        .close(&slot, &signed.device.id)
+        .map_err(account_pair_problem)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// `POST /v2/accounts/devices`: the new device enters the account with the token of the answer it opened (once), and
+/// the teams of the grant, each with the role there of the device that opened the slot, if it still is in them.
+pub async fn account_device_add(
+    State(app): State<Shared>,
+    ClientIp(ip): ClientIp,
+    Cbor(req): Cbor<AccountDeviceRequest>,
+) -> Result<Cbor<AccountDeviceAdded>, Problem> {
+    let public_key: [u8; 32] = req
+        .public_key
+        .as_slice()
+        .try_into()
+        .ok()
+        .filter(|k| ed25519_dalek::VerifyingKey::from_bytes(k).is_ok())
+        .ok_or_else(|| Problem::bad_request("bad_key", "the public key is not an Ed25519 key"))?;
+    let refused = || {
+        Metrics::inc(&app.metrics.auth_failures);
+        store_problem(StoreError::BadToken)
+    };
+    if req.token.len() > 2 * 32 {
+        return Err(refused());
+    }
+    let grant = app.pairs.take_grant(&req.token).ok_or_else(refused)?;
+    // The device that opened the slot, still of the account, and its teams still its own.
+    let by = app
+        .store
+        .device(grant.by)
+        .await
+        .map_err(store_problem)?
+        .filter(|d| d.revoked_at.is_none() && d.account == grant.account)
+        .ok_or_else(refused)?;
+    let theirs = app.store.memberships(by.id).await.map_err(store_problem)?;
+    let teams: Vec<crate::db::Membership> = theirs
+        .into_iter()
+        .filter(|m| grant.teams.contains(&m.team) && m.role != Role::Service)
+        .collect();
+    let now = now();
+    let device = app
+        .store
+        .add_account_device(grant.account, public_key, teams.clone(), now, app.quotas())
+        .await
+        .map_err(store_problem)?;
+    for m in &teams {
+        app.audit.enrolled(
+            &crate::db::Device {
+                id: device.id,
+                team: m.team,
+                public_key,
+                role: m.role,
+                created_at: now,
+                revoked_at: None,
+                seen_at: None,
+            },
+            crate::db::TokenKind::Device,
+            ip,
+        );
+    }
+    Ok(Cbor(AccountDeviceAdded {
+        account: device.account.to_vec(),
+        device: device.id.to_vec(),
+        teams: teams
+            .into_iter()
+            .map(|m| TeamInfo {
+                team: m.team.to_vec(),
+                role: m.role,
+            })
+            .collect(),
+    }))
+}
+
+/// `POST /v2/accounts/devices/{device}/revoke`: another device of the account is taken out of the account: out of each
+/// of its teams (each hears it), revoked, its sessions closed. A device of another account, or none: 404. A device
+/// does not revoke itself here.
+pub async fn account_device_revoke(
+    State(app): State<Shared>,
+    signed: Signed,
+    Path(InDevice { device }): Path<InDevice>,
+) -> Result<StatusCode, Problem> {
+    let device = path_id(&device)?;
+    if device == signed.device.id {
+        return Err(Problem::bad_request(
+            "self",
+            "a device does not revoke itself from its account",
+        ));
+    }
+    let Some(teams) = app
+        .store
+        .revoke_account_device(signed.device.account, device, now())
+        .await
+        .map_err(store_problem)?
+    else {
+        Metrics::inc(&app.metrics.refused_access);
+        return Err(Problem::not_found());
+    };
+    app.sessions.close_device(&device);
+    for team in teams {
+        app.hub.publish(&team, Event::Revoked(device));
+        app.audit.revoked(
+            crate::audit::By {
+                team,
+                device: signed.device.id,
+                ip: signed.ip,
+            },
+            &device,
+        );
+    }
     Ok(StatusCode::NO_CONTENT)
 }
 

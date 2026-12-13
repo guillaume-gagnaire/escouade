@@ -5,6 +5,7 @@
 protocol 2
 additive ESC-861 : la prise sans console et les routes du serveur
 additive ESC-864 : le code d'équipe (PUT et DELETE /v2/teams/{team}/code, GET /v2/codes/{lookup})
+additive ESC-867 : les appareils du compte (/v2/accounts/devices…)
 code address -
 code bad_body -
 code bad_cbor -
@@ -74,11 +75,13 @@ code way -
 header escouade-protocol -
 header escouade-protocol-min -
 live Frame d2225aff741d97ee
+route DELETE /v2/accounts/devices/pair/{slot} 58f0611e59561311
 route DELETE /v2/teams/{team}/code 4a0f7254eaaf1d4f
 route DELETE /v2/teams/{team}/files/{file} 9028f6e1354fcf22
 route DELETE /v2/teams/{team}/pair/{slot} bbe02e23c04d19f8
 route DELETE /v2/teams/{team}/projects/{project}/files/{file} b4488e194904a33a
 route DELETE /v2/teams/{team}/projects/{project}/snapshot 18efc0b64d997422
+route GET /v2/accounts/devices/pair/{slot}/try 5ac0bd1f306340dc
 route GET /v2/codes/{lookup} cb9dbe51f8a4c20b
 route GET /v2/live 1aee8471b0c9ee5b
 route GET /v2/me 5cdab2681f0d6162
@@ -100,6 +103,10 @@ route GET /v2/teams/{team}/projects/{project}/snapshot 76b60eff0eb68977
 route GET /v2/teams/{team}/projects/{project}/stream a15a1e1c30556666
 route GET /v2/teams/{team}/snapshots/unreadable 26bf66570c5d0345
 route GET /v2/teams/{team}/stream b69b86e225fb1f26
+route POST /v2/accounts/devices d531412ddd671ab7
+route POST /v2/accounts/devices/pair 75f586da8d92ce48
+route POST /v2/accounts/devices/pair/{slot}/answer a780f90122effb25
+route POST /v2/accounts/devices/{device}/revoke 16ad1520f5fb89fe
 route POST /v2/auth/challenge 833846b37b88b8bc
 route POST /v2/auth/session 6560bba987e0966d
 route POST /v2/claim 839f4925e42bff69
@@ -138,7 +145,10 @@ route PUT /v2/teams/{team}/projects/{project}/access dfecfdfcf5545c59
 route PUT /v2/teams/{team}/projects/{project}/files/{file} ab908b9a5db78a67
 route PUT /v2/teams/{team}/projects/{project}/snapshot eae808223e09adec
 type AccessWire 03d6876604110018
+type AccountDeviceAdded a8af79fc158f83e8
 type AccountDeviceInfo 65894161bcebd7f1
+type AccountDeviceRequest 93ac294dff5501ae
+type AccountPairAnswer 645b772538d2f03a
 type AppendRequest 2865ce6e723e308d
 type Appended b9a7f799ac1692b1
 type ChallengeRequest 2f67b4dcb5b20adc

@@ -599,6 +599,11 @@ Elles agissent sur le cœur, quelle que soit la machine du client :
 - `suggest_worktree_steps`
 - `target_cis`
 - `task_output` · téléphone
+- `team_account_join` : le nouvel appareil entre dans le compte par le code court de l’autre (MT-8), et dans chacune de ses équipes
+- `team_account_pair_cancel`
+- `team_account_pair_refuse` : « Les mots diffèrent » : rien n’entre, les invitations du code annulées
+- `team_account_pair_start` : « Ajouter un appareil à mon compte » (MT-8) : un code court pour toutes les équipes du compte
+- `team_account_pair_step`
 - `team_audit`
 - `team_audit_exports`
 - `team_audit_machine`
@@ -820,6 +825,8 @@ Refusées à distance avec l'erreur `desk-only` : le client les fait chez lui.
 - `speech_info` : le micro, les haut-parleurs et leurs modèles : la voix tourne sur le poste
 - `speech_preview` : le micro, les haut-parleurs et leurs modèles : la voix tourne sur le poste
 - `speech_preview_online` : le micro, les haut-parleurs et leurs modèles : la voix tourne sur le poste
+- `team_account_pair_admit` : l’admission d’un appareil du compte dans toutes ses équipes (MT-8) : ses six mots se comparent avec son écran, jamais à distance
+- `team_account_remove_device` : retirer un appareil du compte de toutes ses équipes (MT-8), un geste comme l’admission, jamais à distance
 - `team_admit` : l’admission d’un appareil dans une équipe (SR2-08) : ses six mots se comparent avec l’écran de l’invité, jamais à distance
 - `team_code` : le code d’équipe tel que cet appareil l’a lu (MT-5), qu’un administrateur seul copie, jamais à distance
 - `team_code_change` : « Nouveau code », « Désactiver », son expiration et son rôle d’arrivée, « Vérifier chaque arrivée » (MT-5), des gestes d’administrateur, jamais à distance

@@ -2,7 +2,8 @@
   // « Serveurs d'équipe » of Réglages › Serveurs (MT-7, docs/TEAM-MULTI.md § 12.1, design/team-multi `serveurs`): a block
   // per server, its address, its state and what this computer holds there; under it, its teams (the plaque, the name,
   // the role, the members, what waits, « Ouvrir » their window), the requests of this account still waiting, then
-  // « Créer une équipe » and « Rejoindre avec un code ». Its menu « … »: « Ajouter un appareil à mon compte »,
+  // « Créer une équipe » and « Rejoindre avec un code ». Its menu « … »: « Ajouter un appareil à mon compte » and
+  // « Appareils du compte » (MT-8, shown under the servers by TeamAccountDevices),
   // « Récupérer une équipe », « Retirer de ce poste ». The window « Équipes » (TeamHome) is gone into it (§ 12.2): the
   // tile of each team and its window stay where one lives in the team.
   import { onMount } from 'svelte';
@@ -12,7 +13,7 @@
   import { app } from '../../lib/state.svelte';
   import { initials, waitingOf } from '../../lib/team-window';
   import { teamServers, type TeamServerGroup } from '../../lib/team-servers';
-  import { errorText, teams, teamsApi, type TeamView } from '../../lib/teams.svelte';
+  import { askAccount, errorText, teams, teamsApi, type TeamView } from '../../lib/teams.svelte';
   import { currentId, HERE } from '../../lib/spaces.svelte';
   import { local } from '../../lib/transport';
   import Icon from '../Icon.svelte';
@@ -68,11 +69,13 @@
       y: r.bottom + 4,
       keyboard: e.detail === 0,
       items: [
-        {
-          label: t('servers.teams.addDevice'),
-          icon: 'phone',
-          onClick: () => (app.modal = { kind: 'team', step: 'pairJoin', server: host }),
-        },
+        // The account's devices (MT-8): one code for every team of the account, and the devices to take out.
+        ...(here
+          ? [
+              { label: t('servers.teams.addDevice'), icon: 'phone' as const, onClick: () => askAccount(host, 'add') },
+              { label: t('servers.teamAccount.devices'), icon: 'server' as const, onClick: () => askAccount(host, 'devices') },
+            ]
+          : []),
         { label: t('servers.teams.recover'), icon: 'lock', onClick: () => (app.modal = { kind: 'team', step: 'recover', server: host }) },
         { label: '', separator: true },
         { label: t('servers.teams.remove'), danger: true, onClick: () => (confirm = host) },

@@ -29,6 +29,7 @@
   import SpacePlate from '../servers/SpacePlate.svelte';
   import Group from './Group.svelte';
   import OpenBackup from './OpenBackup.svelte';
+  import TeamAccountDevices from './TeamAccountDevices.svelte';
   import { served } from '../../lib/transport';
 
   $effect(() => {
@@ -221,6 +222,8 @@
 {:else}
   <Group title={t('servers.settings.teamTitle')} note={t('servers.settings.teamNote')} data-testid="team-servers-group">
     <TeamServers />
+    <!-- The account this device has on its team servers (ESC-867, MT-8): add a device to it, take one out. -->
+    <TeamAccountDevices />
   </Group>
   <Group title={t('servers.settings.runTitle')} note={t('servers.settings.runNote')} data-testid="servers-group">
     {#if list.length}

@@ -20,6 +20,7 @@ additive ESC-876 : les commandes desk de SSH retirées (server_attempt, server_c
 additive ESC-861 : servers_claim_team, la prise d'un serveur d'équipe
 additive ESC-864 : team_code et team_code_change, du poste seulement
 additive ESC-866 : team_create, le jeton devient facultatif (MT-7, le serveur décide si le compte peut créer)
+additive ESC-867 : les appareils du compte (team_account_*), et me dans team_server_account
 command account_add_machine computer served e79224ec433547ee
 command account_create computer served b7dd6b68b1d1d571
 command account_key computer served beadf2a621e906e8
@@ -545,6 +546,13 @@ command suggest_worktree_steps computer served 08210841b4adacf1
 command suggest_worktree_steps_at computer served 9a9540a93f664901
 command target_cis computer served fd44c7ac189cb200
 command task_output phone served a8a71daf77769e80
+command team_account_join computer served 50d29fe23e165ed2
+command team_account_pair_admit computer desk
+command team_account_pair_cancel computer served 4a44325f6bd7bcc9
+command team_account_pair_refuse computer served f6ce113eef048eb1
+command team_account_pair_start computer served f6ce113eef048eb1
+command team_account_pair_step computer served f6ce113eef048eb1
+command team_account_remove_device computer desk
 command team_admit computer desk
 command team_audit computer served 5f28fbe4b124fc5b
 command team_audit_exports computer served ae4f3f5f1cca3346
@@ -621,7 +629,7 @@ command team_projects_retry computer served 371e30106d55040e
 command team_recover computer served 86799688faa26ade
 command team_refuse computer served c8b160460d97d934
 command team_remove_snapshot computer served d70b3fb36cdf24f4
-command team_server_account computer served 7fe283c49afad4eb
+command team_server_account computer served 07fd378e9c41e5b9
 command team_set_role computer desk
 command team_settings computer served b5a7aad505c92549
 command team_settings_check computer served 9d357c83e749a62e

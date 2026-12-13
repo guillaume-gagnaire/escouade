@@ -2,7 +2,7 @@
 title: "Le serveur d'équipe"
 subject: "serveur-equipe"
 sources: ["docs/TEAM-SERVER.md","crates/escouade-team-server/README.md","crates/escouade-team-crypto/README.md","crates/escouade-team/README.md","crates/escouade-team-server/Dockerfile","crates/escouade-team-server/deploy/coolify.yml",".github/workflows/release.yml","website/content/docs/fr/team/install.md","Revue de sécurité de la 2.3 (ESC-625), SR2-05, SR2-06, SR2-07 : le serveur d'équipe borné","Revue de sécurité de la 2.3 (ESC-625), SR2-04, SR2-10 à SR2-13 : quotas, journaux, jeton d'init, révoqués, dernier administrateur","docs/TEAM-AUDIT.md §3.1, §4.4 (AU-2, ESC-609 : les options du serveur et sa clé d'audit)","docs/TEAM-MULTI.md §3, §8, §10.1 (MT-1, ESC-859 : plusieurs équipes par serveur, protocole 2)","docs/TEAM-MULTI.md §3.2, §5, §9, §14 (MT-2, ESC-861 : le propriétaire, les opérateurs, la politique et les quotas)"]
-tickets: ["ESC-456","ESC-458","ESC-461","ESC-466","ESC-586","ESC-637","ESC-633","ESC-636","ESC-635","ESC-639","ESC-638","ESC-642","ESC-609","ESC-856","ESC-859","ESC-872","ESC-862","ESC-861"]
+tickets: ["ESC-456","ESC-458","ESC-461","ESC-466","ESC-586","ESC-637","ESC-633","ESC-636","ESC-635","ESC-639","ESC-638","ESC-642","ESC-609","ESC-856","ESC-859","ESC-872","ESC-862","ESC-861","ESC-867"]
 decisions: [167,168,173,178,369,371,286,314,330,332,340,344,360]
 compared: null
 ---
@@ -64,6 +64,7 @@ Un binaire à part, `escouade-team-server`, que l'équipe héberge elle-même (D
 
 - Un relais en mémoire pour « Ajouter un appareil » par un code de 10 caractères : l'appareil dans l'équipe ouvre un créneau (5 caractères, la tête du code, un parmi 33 millions), le nouvel appareil, pas encore inscrit, y fait **un seul essai**, qui lui rend un jeton de 128 bits, puis prend la réponse scellée avec ce jeton. Un créneau dure 10 minutes ; quatre au plus par équipe.
 - Il ne porte que les messages d'un PAKE (SPAKE2) et une réponse scellée : rien qui permette au serveur d'essayer des codes.
+- **Le même relais sert au compte** (MT-8, `/v2/accounts/devices/pair…`) : la réponse y pose en plus un octroi à usage unique, qui inscrit le nouvel appareil au compte et dans les équipes nommées, celles de l'appareil qui l'ouvre (voir « Plusieurs équipes sur un serveur »). `POST /v2/accounts/devices/{appareil}/revoke` retire un appareil du compte de toutes ses équipes et le révoque.
 - **Difficile à trouver** (SR2-05) : lire le message d'un créneau et y faire son essai, sans session, ont leur propre limite de débit par adresse (10 d'un coup, puis une toutes les 5 secondes ; une adresse IPv6 par son /64), et la réponse ne se prend qu'avec le jeton de l'essai (403 sous un autre). Un inconnu du réseau ne parcourt pas les créneaux pour brûler l'unique essai d'un autre.
 
 ## La page d'un lien d'invitation de l'ancienne forme
