@@ -6,6 +6,8 @@ To write an entry: one or two short sentences, for a human reader. What they can
 
 ## [Unreleased]
 
+## [2.3.0-beta.23] — 2026-12-13
+
 - Servers: the screen of a server to add again or out of reach is in the language chosen on this computer, even on a system in another language.
 - Team server: a new server is taken from Escouade, in “Add a server”, without a console: by the key set in its configuration (`ESCOUADE_OWNER`) or by the code in its log, the claim bound to its certificate. Its owner names operators, who decide who creates teams and the quotas, and can suspend or erase a team without ever reading its content.
 - Servers: SSH is no longer supported to reach a server. A server known by SSH says so and is added again by its https address in one click; the SSH keys for Git do not change.
