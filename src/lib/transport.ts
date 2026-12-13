@@ -39,6 +39,7 @@
 
 import { Channel as TauriChannel, invoke as tauriInvoke } from '@tauri-apps/api/core';
 import { connection, type Connection, type Refusal, type ServerInfo, type ServerProblem, type ServerUpdate } from './connection.svelte';
+import { DESK_COMMANDS } from './desk-commands';
 import { fSize } from './format';
 import { t } from './i18n';
 import { servedPage } from './poste';
@@ -488,7 +489,8 @@ export class RemoteTransport {
   private welcome(m: Record<string, any>): void {
     const again = this.everOpen;
     this.session = typeof m.session === 'string' ? m.session : null;
-    this.desk = new Set(Array.isArray(m.desk) ? m.desk : []);
+    // This computer's only: a server does not choose what the window has its core play.
+    this.desk = new Set(Array.isArray(m.desk) ? m.desk.filter((c: unknown) => typeof c === 'string' && DESK_COMMANDS.has(c)) : []);
     // What it serves this connection (ESC-834): what it does not, the window hides.
     const served = Array.isArray(m.served) ? m.served.filter((c: unknown): c is string => typeof c === 'string') : null;
     this.served = served ? new Set(served) : null;

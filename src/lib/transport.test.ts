@@ -152,6 +152,19 @@ describe('the transport on the remote API', () => {
     expect(socket().calls()).toEqual([]);
   });
 
+  it('never sends the core of this computer a command that is not its own, whatever the server says', async () => {
+    socket().onopen?.();
+    socket().json({ t: 'welcome', ...SPOKEN, session: 's1', desk: ['open_url', 'save_settings'] });
+    await tick();
+    void transport.invoke('save_settings', { settings: {} }).catch(() => {});
+    expect(local).not.toHaveBeenCalledWith('save_settings', expect.anything(), undefined);
+    expect(
+      socket()
+        .calls()
+        .map((c) => c.cmd),
+    ).toEqual(['save_settings']);
+  });
+
   it('hands a channel its JSON messages and a terminal its numbered bytes once, in order', async () => {
     welcome();
     const events: unknown[] = [];
