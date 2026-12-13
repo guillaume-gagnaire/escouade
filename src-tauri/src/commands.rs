@@ -8312,6 +8312,7 @@ type ServersState<'a> = State<'a, Arc<crate::servers::Servers>>;
 pub fn servers_view(servers: ServersState, core: CoreState) -> crate::servers::View {
     let mut view = servers.view();
     view.locks = Some(core.locks.read().clone());
+    view.lang = Some(core.lang());
     view
 }
 
