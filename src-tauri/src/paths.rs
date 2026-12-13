@@ -108,6 +108,18 @@ pub(crate) fn trim_test_path() {
     });
 }
 
+/// A test's folder for a Unix socket, whose path is at most 103 bytes (`server::socket::MAX_PATH`): under `/tmp` (a
+/// sticky folder of root, as the folders above a socket may be), not the temporary folder, whose path alone takes
+/// 74 bytes and more on the runners of macOS (`/private/var/folders/…/T/escouade-tests/<pid>`, ESC-72). Unix only, as
+/// its one user, `server_socket_tests`: Windows' Clippy does not see it (ESC-876 took it away with the SSH tests).
+#[cfg(all(test, unix))]
+pub fn socket_test_dir(name: &str) -> PathBuf {
+    let dir = Path::new("/tmp").join(format!("ccm-{}-{name}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    dir.canonicalize().unwrap()
+}
+
 #[cfg(test)]
 pub fn test_dir(name: &str) -> PathBuf {
     #[cfg(windows)]
