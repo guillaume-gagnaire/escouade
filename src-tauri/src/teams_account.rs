@@ -12,7 +12,9 @@ use escouade_team::account::{self, AccountAdmission, AccountPairState, AccountPa
 use escouade_team::{HttpTransport, PairCode, Team, Transport};
 use serde::Serialize;
 
-use super::{address, now, say, words_of, Known, Shared, TeamView, Teams, PAIR_WAIT, TEAM_PROTOCOL};
+use super::{
+    address, now, say, words_of, Known, Shared, TeamView, Teams, PAIR_WAIT, TEAM_PROTOCOL,
+};
 
 /// The device in the account, while its code is shown, then while the six words wait.
 #[derive(Clone, Debug, Serialize, PartialEq, Eq)]
@@ -49,7 +51,8 @@ pub(super) struct Under {
     state: String,
 }
 
-pub(super) type AccountPairings = parking_lot::Mutex<std::collections::BTreeMap<String, Arc<tokio::sync::Mutex<Under>>>>;
+pub(super) type AccountPairings =
+    parking_lot::Mutex<std::collections::BTreeMap<String, Arc<tokio::sync::Mutex<Under>>>>;
 
 impl Teams {
     /// The teams of this device on `host`, open, in the order of their ids (they are locked in that order).
@@ -169,7 +172,11 @@ impl Teams {
     }
 
     /// « Les mots sont les mêmes »: the new device is admitted in every team; other words, nothing.
-    pub async fn account_pair_admit(&self, server: &str, words: &[String]) -> Result<AccountPairView, String> {
+    pub async fn account_pair_admit(
+        &self,
+        server: &str,
+        words: &[String],
+    ) -> Result<AccountPairView, String> {
         let (_, host) = address(server)?;
         let under = self
             .account_pairings
@@ -233,7 +240,10 @@ impl Teams {
             return;
         };
         let u = under.lock().await;
-        if let Ok(Some(session)) = self.setup(&base, &host).map(|s| account::session(&s).ok().flatten()) {
+        if let Ok(Some(session)) = self
+            .setup(&base, &host)
+            .map(|s| account::session(&s).ok().flatten())
+        {
             u.pairing.cancel(&session).await;
         }
     }
@@ -339,7 +349,8 @@ impl Teams {
     ) -> Result<super::ServerAccountView, String> {
         let (base, host) = address(server)?;
         let mut id = [0u8; 16];
-        hex::decode_to_slice(device.trim(), &mut id).map_err(|_| "Cet appareil n’existe pas.".to_string())?;
+        hex::decode_to_slice(device.trim(), &mut id)
+            .map_err(|_| "Cet appareil n’existe pas.".to_string())?;
         let setup = self.setup(&base, &host)?;
         let session = account::session(&setup)
             .map_err(|e| say(&e))?

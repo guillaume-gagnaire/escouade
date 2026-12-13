@@ -151,7 +151,8 @@ impl Pairs {
         let mut map = self.lock();
         let now = Instant::now();
         map.retain(|_, s| s.until > now);
-        if map.len() >= MAX_SLOTS || map.values().filter(|s| s.scope == scope).count() >= MAX_PER_TEAM
+        if map.len() >= MAX_SLOTS
+            || map.values().filter(|s| s.scope == scope).count() >= MAX_PER_TEAM
         {
             return Err(PairError::Full);
         }
@@ -393,7 +394,9 @@ mod tests {
             Err(PairError::Gone),
             "no try yet"
         );
-        let tried = pairs.try_once(&slot, b"m2".to_vec(), b"c".to_vec()).unwrap();
+        let tried = pairs
+            .try_once(&slot, b"m2".to_vec(), b"c".to_vec())
+            .unwrap();
         assert_eq!(
             pairs.answer_account(&slot, &[9; 16], account, answer()),
             Err(PairError::NotYours)

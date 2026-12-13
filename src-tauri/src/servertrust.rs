@@ -261,7 +261,11 @@ pub async fn reach_why(settings: &Settings, data: &Path, url: &str) -> Result<Re
 /// A client pinned to `own`, the certificate `url` presented to a probe, kept in memory alone (MT-8): for the steps of
 /// a short code (the PAKE's messages, which carry nothing secret), before the pin comes by the PAKE itself. Nothing is
 /// written: the pin of the data folder is born of a proof alone ([`prove`]).
-pub fn client_seen(settings: &Settings, url: &str, own: &escouade_cert::Own) -> Result<Ready, String> {
+pub fn client_seen(
+    settings: &Settings,
+    url: &str,
+    own: &escouade_cert::Own,
+) -> Result<Ready, String> {
     let origin = escouade_cert::verify::origin_of(url).ok_or_else(|| said(&Refusal::Http))?;
     let seen = PinStore::in_memory();
     seen.set(
@@ -303,7 +307,11 @@ pub fn pins_to_give(data: &Path) -> Vec<escouade_team::account::ServerPin> {
 
 /// The pins the other device of the account gave (MT-8), for servers other than the one being joined: kept where this
 /// data folder pins nothing yet (a pin it holds is never replaced from afar). Answers how many were kept.
-pub fn keep_given_pins(data: &Path, given: &[escouade_team::account::ServerPin], except: &str) -> usize {
+pub fn keep_given_pins(
+    data: &Path,
+    given: &[escouade_team::account::ServerPin],
+    except: &str,
+) -> usize {
     let store = pins(data);
     let mut kept = 0;
     for p in given {

@@ -1396,11 +1396,7 @@ pub async fn account_device_add(
         .map_err(store_problem)?
         .filter(|d| d.revoked_at.is_none() && d.account == grant.account)
         .ok_or_else(refused)?;
-    let theirs = app
-        .store
-        .memberships(by.id)
-        .await
-        .map_err(store_problem)?;
+    let theirs = app.store.memberships(by.id).await.map_err(store_problem)?;
     let teams: Vec<crate::db::Membership> = theirs
         .into_iter()
         .filter(|m| grant.teams.contains(&m.team) && m.role != Role::Service)

@@ -8,7 +8,6 @@
 #[macro_use]
 mod common;
 
-
 use common::*;
 use ed25519_dalek::SigningKey;
 use escouade_team_server::api::wire::*;
@@ -97,10 +96,7 @@ async fn paired(s: &TestServer, by: &Device, teams: &[&[u8]]) -> String {
     assert_eq!(r.status(), StatusCode::NO_CONTENT);
     let taken: PairAnswer = s
         .client()
-        .post(
-            &format!("/v2/pair/{slot}/take"),
-            &PairTake { token: tried },
-        )
+        .post(&format!("/v2/pair/{slot}/take"), &PairTake { token: tried })
         .await
         .ok();
     assert_eq!(taken.sealed, b"the sealed answer");
@@ -161,14 +157,24 @@ async fn a_new_device_enters_the_account_and_each_of_its_teams_in_one_go(b: Back
     teams.sort_by(|x, y| x.0.cmp(&y.0));
     let mut expected = vec![(first.clone(), Role::Admin), (second.clone(), Role::Member)];
     expected.sort_by(|x, y| x.0.cmp(&y.0));
-    assert_eq!(teams, expected, "each team, with the role of the device that added it");
+    assert_eq!(
+        teams, expected,
+        "each team, with the role of the device that added it"
+    );
     // Its `me`, and the old device's: one account, two devices.
     let me: Me = new.client.get("/v2/me").await.ok();
     assert_eq!(me.account, a.account);
     assert_eq!(me.teams.len(), 2);
     let me: Me = a.client.get("/v2/me").await.ok();
-    let devices: Vec<_> = me.devices.iter().map(|d| (d.id.clone(), d.revoked)).collect();
-    assert_eq!(devices, [(a.id.clone(), false), (new.id.clone(), false)]);
+    let mut devices: Vec<_> = me
+        .devices
+        .iter()
+        .map(|d| (d.id.clone(), d.revoked))
+        .collect();
+    devices.sort_by(|x, y| x.0.cmp(&y.0));
+    let mut expected = vec![(a.id.clone(), false), (new.id.clone(), false)];
+    expected.sort_by(|x, y| x.0.cmp(&y.0));
+    assert_eq!(devices, expected, "one account, two devices, in any order");
     // It reads and writes each team's stream.
     for team in [&first, &second] {
         let on = new.on(team);
@@ -232,7 +238,10 @@ async fn a_slot_takes_one_try_and_a_grant_one_use(b: Backend) {
         Some(StatusCode::UNAUTHORIZED)
     );
     enter(&s, &token).await.unwrap();
-    assert_eq!(enter(&s, &token).await.err(), Some(StatusCode::UNAUTHORIZED));
+    assert_eq!(
+        enter(&s, &token).await.err(),
+        Some(StatusCode::UNAUTHORIZED)
+    );
     s.finish().await;
 }
 
@@ -267,9 +276,11 @@ async fn a_grant_names_only_the_teams_of_its_device(b: Backend) {
             &format!("/v2/teams/:t/devices/{}/role", machine.id_hex()),
         )
         .header("content-type", "application/cbor")
-        .body(escouade_team_server::transport::cbor::encode(&RoleRequest {
-            role: Role::Service,
-        }))
+        .body(escouade_team_server::transport::cbor::encode(
+            &RoleRequest {
+                role: Role::Service,
+            },
+        ))
         .send()
         .await
         .unwrap();
@@ -406,7 +417,10 @@ async fn the_last_administrator_of_a_team_stays(b: Backend) {
         token
     };
     let (third, added) = enter(&s, &token2).await.unwrap();
-    assert!(added.teams.is_empty(), "a grant of no team: the account alone");
+    assert!(
+        added.teams.is_empty(),
+        "a grant of no team: the account alone"
+    );
     let (status, said) = third
         .client
         .status(

@@ -95,7 +95,7 @@ pub struct AccountCode(pub [u8; 32]);
 impl AccountCode {
     pub fn of(parts: &[([u8; 16], AdmissionCode)]) -> AccountCode {
         let mut parts = parts.to_vec();
-        parts.sort_by(|a, b| a.0.cmp(&b.0));
+        parts.sort_by_key(|p| p.0);
         let mut h = Sha256::new();
         h.update(b"escouade/account-admission/v1\0");
         h.update((parts.len() as u32).to_be_bytes());
@@ -229,7 +229,8 @@ impl AccountPairing {
             teams: gift_teams,
             pins: pins.to_vec(),
         };
-        let plain = Zeroizing::new(serde_json::to_vec(&gift).map_err(|e| Error::Encoding(e.to_string()))?);
+        let plain =
+            Zeroizing::new(serde_json::to_vec(&gift).map_err(|e| Error::Encoding(e.to_string()))?);
         let sealed = seal(&key, &self.code.slot, &plain);
         let hash: [u8; 32] = Sha256::digest(token.as_bytes()).into();
         session
@@ -287,12 +288,7 @@ pub fn admission(
             .find(|a| a.invitation == *invitation)?;
         found.push((*team_id, a));
     }
-    let code = AccountCode::of(
-        &found
-            .iter()
-            .map(|(t, a)| (*t, a.code))
-            .collect::<Vec<_>>(),
-    );
+    let code = AccountCode::of(&found.iter().map(|(t, a)| (*t, a.code)).collect::<Vec<_>>());
     Some(AccountAdmission { code, teams: found })
 }
 
@@ -407,7 +403,9 @@ pub async fn enter(setup: &Setup, gift: &Gift) -> Result<(AccountDeviceAdded, Ve
     let mut teams = Vec::new();
     for t in &gift.teams {
         if !added.teams.iter().any(|i| i.team == t.team) {
-            log::info!("team: a team of the gift the server did not put this device in: passed over");
+            log::info!(
+                "team: a team of the gift the server did not put this device in: passed over"
+            );
             continue;
         }
         let link = InviteLink::parse(&t.link)?;
@@ -437,7 +435,11 @@ pub async fn remove_device(
     }
     let mut removed = 0;
     for team in teams.iter_mut() {
-        if team.remove_account_device(DeviceId(device)).await?.is_some() {
+        if team
+            .remove_account_device(DeviceId(device))
+            .await?
+            .is_some()
+        {
             removed += 1;
         }
     }

@@ -72,7 +72,11 @@ const TABLE: &[(&str, &str, Line)] = &[
         "/v2/accounts/devices/pair/{slot}/answer",
         Line::Account,
     ),
-    ("POST", "/v2/accounts/devices/{device}/revoke", Line::Account),
+    (
+        "POST",
+        "/v2/accounts/devices/{device}/revoke",
+        Line::Account,
+    ),
     ("GET", "/v2/teams/{team}/devices", Line::Team),
     ("POST", "/v2/teams/{team}/devices/enrollments", Line::Team),
     (
@@ -706,7 +710,13 @@ async fn the_account_routes_of_b_touch_nothing_of_a(b: Backend) {
             let (status, _) = other
                 .machine
                 .client
-                .status(method.clone(), path, Some(cbor::encode(&PairOpen { message: vec![1; 33] })))
+                .status(
+                    method.clone(),
+                    path,
+                    Some(cbor::encode(&PairOpen {
+                        message: vec![1; 33],
+                    })),
+                )
                 .await;
             assert!(status.is_client_error(), "{status}");
         }

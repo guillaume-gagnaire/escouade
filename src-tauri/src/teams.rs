@@ -780,10 +780,10 @@ pub use team_thread::OverseerScreen;
 #[path = "teams_costs.rs"]
 mod team_costs;
 
-#[path = "teams_heard.rs"]
-mod team_heard;
 #[path = "teams_account.rs"]
 mod team_account;
+#[path = "teams_heard.rs"]
+mod team_heard;
 pub use team_account::{AccountJoinView, AccountPairView};
 #[path = "teams_plugins.rs"]
 mod team_plugins;

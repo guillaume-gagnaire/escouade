@@ -26,7 +26,9 @@ struct Two {
 async fn two_teams(w: &World, laptop: &Place, carol: &Place) -> Two {
     let a = w.create(laptop, member(1)).await;
     let mut carol_team = w.create(carol, member(7)).await;
-    let b = w.join(&mut carol_team, laptop, member(2), Role::Member).await;
+    let b = w
+        .join(&mut carol_team, laptop, member(2), Role::Member)
+        .await;
     assert_eq!(
         a.identity().device,
         b.identity().device,
@@ -81,7 +83,11 @@ async fn added(w: &World, two: &mut Two, phone: &Place) -> (AccountPairing, Vec<
     let (pairing, gift) = pair(two, phone, |c| c.shown()).await;
     assert_eq!(pairing.state, AccountPairState::Sent);
     let gift = gift.expect("the new device opens the answer");
-    assert_eq!(gift.pins, pins(), "the pins of the servers came by the PAKE");
+    assert_eq!(
+        gift.pins,
+        pins(),
+        "the pins of the servers came by the PAKE"
+    );
     assert_eq!(gift.teams.len(), 2);
     let (entered, mut teams) = account::enter(&phone.setup(), &gift).await.unwrap();
     assert_eq!(teams.len(), 2, "both teams, in one gesture");
@@ -221,9 +227,17 @@ async fn a_device_taken_out_of_the_account_leaves_every_team_and_is_refused_ever
         .await
         .unwrap();
     assert_eq!(removed, 2, "a commit in each team");
-    assert!(two.a.epoch().unwrap() > epoch_a && two.b.epoch().unwrap() > epoch_b, "the keys turned");
+    assert!(
+        two.a.epoch().unwrap() > epoch_a && two.b.epoch().unwrap() > epoch_b,
+        "the keys turned"
+    );
     for t in [&two.a, &two.b] {
-        assert!(t.device().leaves().unwrap().iter().all(|i| i.device != phone_id));
+        assert!(t
+            .device()
+            .leaves()
+            .unwrap()
+            .iter()
+            .all(|i| i.device != phone_id));
     }
     // Carol's device sees it gone from B.
     two.carol.sync().await.unwrap();
@@ -240,7 +254,8 @@ async fn a_device_taken_out_of_the_account_leaves_every_team_and_is_refused_ever
         assert!(
             matches!(
                 refused,
-                Err(Error::Client(ClientError::SignInRefused)) | Err(Error::Client(ClientError::NotInTeam))
+                Err(Error::Client(ClientError::SignInRefused))
+                    | Err(Error::Client(ClientError::NotInTeam))
             ),
             "{refused:?}"
         );

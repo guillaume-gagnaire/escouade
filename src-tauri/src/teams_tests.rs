@@ -588,7 +588,11 @@ async fn a_device_added_to_the_account_enters_both_teams_and_is_taken_out_of_bot
     let joined = joining.await.unwrap().unwrap();
     let mut names: Vec<&str> = joined.teams.iter().map(|t| t.name.as_str()).collect();
     names.sort();
-    assert_eq!(names, ["ACME", "Blue"], "both teams, as the laptop names them");
+    assert_eq!(
+        names,
+        ["ACME", "Blue"],
+        "both teams, as the laptop names them"
+    );
     assert_eq!(joined.words.len(), 6);
     for _ in 0..100 {
         view = laptop.account_pair_step(&host).await.unwrap();
@@ -597,7 +601,10 @@ async fn a_device_added_to_the_account_enters_both_teams_and_is_taken_out_of_bot
         }
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
-    assert_eq!(view.words, joined.words, "one comparison: the same six words");
+    assert_eq!(
+        view.words, joined.words,
+        "one comparison: the same six words"
+    );
     let admitted = laptop.account_pair_admit(&host, &view.words).await.unwrap();
     assert_eq!(admitted.state, "admitted");
     for id in [&acme.id, &blue.id] {
@@ -615,7 +622,10 @@ async fn a_device_added_to_the_account_enters_both_teams_and_is_taken_out_of_bot
     let account = laptop.server_account(&host).await.unwrap();
     assert_eq!(account.devices.len(), 2);
     let phone_id = phone.server_account(&host).await.unwrap().me;
-    assert_eq!(phone.server_account(&host).await.unwrap().account, account.account);
+    assert_eq!(
+        phone.server_account(&host).await.unwrap().account,
+        account.account
+    );
 
     // « Retirer »: out of both teams, refused by the server.
     let after = laptop
@@ -626,8 +636,167 @@ async fn a_device_added_to_the_account_enters_both_teams_and_is_taken_out_of_bot
     for id in [&acme.id, &blue.id] {
         let v = laptop.sync(id).await.unwrap();
         assert!(v.last_error.is_none());
-        assert!(phone.sync(id).await.map(|v| v.last_error.is_some()).unwrap_or(true));
+        assert!(phone
+            .sync(id)
+            .await
+            .map(|v| v.last_error.is_some())
+            .unwrap_or(true));
     }
     assert!(phone.server_account(&host).await.is_err());
+    task.abort();
+}
+
+/// MT-8 over the team server's own certificate (§ 4.5): the phone pins nothing before the code. Its pin comes in the
+/// answer the code seals, checked against the certificate the phone sees before the token leaves: never on first
+/// sight. Typed under another address, which the laptop has no pin for, the phone stops and pins nothing. The pins of
+/// the laptop's other servers come too, without replacing one the phone holds.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_new_device_gets_the_servers_pins_by_the_code_never_on_first_sight() {
+    use escouade_cert::own::OwnCert;
+    use escouade_cert::{Fingerprint, Kind, Pin, Proof, ServerId, TlsMode};
+
+    let dir = tempfile::tempdir().unwrap();
+    let config = escouade_team_server::config::Config::in_folder(dir.path().join("server"));
+    let server = Arc::new(escouade_team_server::Server::open(config).await.unwrap());
+    let (own, _) = OwnCert::load_or_create(
+        &dir.path().join("server-tls"),
+        Kind::Team,
+        &["127.0.0.1".into(), "localhost".into()],
+    )
+    .unwrap();
+    let own = Arc::new(own);
+    server.set_tls(Some(TlsMode::Own), Some(own.clone()));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let (s, tls) = (server.clone(), own.server_config());
+    let task = tokio::spawn(async move {
+        let _ = s.serve(listener, Some(tls), std::future::pending()).await;
+    });
+    let url = format!("https://127.0.0.1:{port}");
+    let other_name = format!("https://localhost:{port}");
+    let (laptop_data, phone_data) = (dir.path().join("laptop"), dir.path().join("phone"));
+    let store = Arc::new(MemoryStore::default());
+    let laptop = teams(&laptop_data.join("teams"), store.clone());
+    let phone = teams(&phone_data.join("teams"), store.clone());
+    let settings = crate::model::Settings::default();
+    let fingerprint = own.fingerprint();
+
+    // The laptop: the server pinned by a proof, two teams; another server of its pinned too.
+    crate::servertrust::prove(
+        &settings,
+        &laptop_data,
+        &url,
+        &Proof::Pasted(&fingerprint.display()),
+    )
+    .await
+    .unwrap();
+    let elsewhere = "https://run.example.test";
+    let pin = |b: u8| Pin {
+        fingerprint: Fingerprint([b; 32]),
+        server: ServerId([b; 16]),
+        kind: Kind::Run,
+        since: 1,
+    };
+    crate::servertrust::pins(&laptop_data)
+        .set(elsewhere, Some(pin(7)))
+        .unwrap();
+    let third = "https://third.example.test";
+    crate::servertrust::pins(&laptop_data)
+        .set(third, Some(pin(8)))
+        .unwrap();
+    crate::servertrust::pins(&phone_data)
+        .set(third, Some(pin(9)))
+        .unwrap();
+    let acme = laptop
+        .create(&url, &server.new_team_token().await.unwrap(), "ACME", None)
+        .await
+        .unwrap()
+        .team;
+    let blue = laptop
+        .create(&url, &server.new_team_token().await.unwrap(), "Blue", None)
+        .await
+        .unwrap()
+        .team;
+    assert!(crate::servertrust::pinned_fingerprint(&phone_data, &url).is_none());
+
+    // Under an address the laptop has no pin for: the phone stops before the token, and pins nothing.
+    let shown = laptop.account_pair_start(&url).await.unwrap();
+    let joining = {
+        let (p, other, code) = (phone.clone(), other_name.clone(), shown.code.clone());
+        tokio::spawn(async move { p.account_join(&other, &code).await })
+    };
+    for _ in 0..200 {
+        if laptop.account_pair_step(&url).await.unwrap().state != "waiting" || joining.is_finished()
+        {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    let e = joining.await.unwrap().unwrap_err();
+    assert!(e.contains("rien n’a été envoyé"), "{e}");
+    assert!(crate::servertrust::pinned_fingerprint(&phone_data, &other_name).is_none());
+    assert!(crate::servertrust::pinned_fingerprint(&phone_data, &url).is_none());
+    assert!(crate::servertrust::pins(&phone_data)
+        .get(elsewhere)
+        .is_none());
+    assert!(
+        phone.server_account(&url).await.is_err(),
+        "not in the account"
+    );
+    laptop.account_pair_cancel(&url).await;
+
+    // Under the server's own address: the pin comes by the code, and is the certificate the phone sees.
+    let shown = laptop.account_pair_start(&url).await.unwrap();
+    let joining = {
+        let (p, url, code) = (phone.clone(), url.clone(), shown.code.clone());
+        tokio::spawn(async move { p.account_join(&url, &code).await })
+    };
+    let mut view = shown;
+    for _ in 0..200 {
+        view = laptop.account_pair_step(&url).await.unwrap();
+        if view.state != "waiting" {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    assert_eq!(view.state, "sent");
+    let joined = joining.await.unwrap().unwrap();
+    assert_eq!(
+        joined.pins, 1,
+        "the other server's pin; the third one held already"
+    );
+    assert_eq!(
+        crate::servertrust::pinned_fingerprint(&phone_data, &url),
+        Some(fingerprint.display())
+    );
+    let phone_pins = crate::servertrust::pins(&phone_data);
+    assert_eq!(
+        phone_pins.get(elsewhere).map(|p| p.fingerprint),
+        Some(Fingerprint([7; 32]))
+    );
+    assert_eq!(
+        phone_pins.get(third).map(|p| p.fingerprint),
+        Some(Fingerprint([9; 32]))
+    );
+    for _ in 0..100 {
+        view = laptop.account_pair_step(&url).await.unwrap();
+        if view.state == "words" {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    assert_eq!(view.words, joined.words);
+    laptop.account_pair_admit(&url, &view.words).await.unwrap();
+    for id in [&acme.id, &blue.id] {
+        let mut v = phone.sync(id).await.unwrap();
+        for _ in 0..50 {
+            if v.joined {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            v = phone.sync(id).await.unwrap();
+        }
+        assert!(v.joined, "in {id}, over the pinned certificate");
+    }
     task.abort();
 }
