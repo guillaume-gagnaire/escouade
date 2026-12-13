@@ -136,6 +136,9 @@ export default {
       archive: 'Archiver',
       archiveHint: 'garde la conversation',
       prepareLaunch: 'Préparer le lancement',
+      // The project's squad lead (ESC-882), as Réglages › Projets › Équipe names it.
+      makeChef: 'Nommer chef d’escouade',
+      removeChef: 'Retirer le rôle de chef d’escouade',
       // The project's launch commands, to run in its worktree.
       launch: 'Lancer',
       openTerminal: 'Ouvrir un terminal',

@@ -1,5 +1,6 @@
 <script lang="ts">
   import ServersPage from '../settings/ServersPage.svelte';
+  import { adding } from '../../lib/servers.svelte';
   import DevicesPage from '../settings/DevicesPage.svelte';
   import BrowserForget from '../browser/BrowserForget.svelte';
   import BrowserMissing from '../browser/BrowserMissing.svelte';
@@ -153,6 +154,8 @@
   let downOnOverlay = false;
 
   const close = () => (app.modal = null);
+  // « Ajouter un serveur » does not outlive the settings: they open on the list next time.
+  onDestroy(() => (adding.open = false));
 </script>
 
 <svelte:window onkeydown={(e) => e.key === 'Escape' && close()} />
@@ -188,8 +191,17 @@
           </span>
         {/if}
         <div class="hd">
-          <h1 id="settings-title">{ofProject && info.id === 'project' ? draft?.name.trim() || project?.name : info.label}</h1>
-          <p>{info.desc}</p>
+          {#if info.id === 'servers' && adding.open}
+            <!-- « Ajouter un serveur » (EX-1): its crumb back to the list. -->
+            <button class="crumb" onclick={() => (adding.open = false)} data-testid="add-server-back">
+              <Icon name="left" size={12} />{info.label}<span class="sep" aria-hidden="true">›</span><span>{t('servers.add.crumb')}</span>
+            </button>
+            <h1 id="settings-title">{t('servers.add.title')}</h1>
+            <p>{t('servers.add.intro')}</p>
+          {:else}
+            <h1 id="settings-title">{ofProject && info.id === 'project' ? draft?.name.trim() || project?.name : info.label}</h1>
+            <p>{info.desc}</p>
+          {/if}
         </div>
         <button class="icon-btn close" onclick={close} aria-label={t('common.close')}><Icon name="close" size={14} /></button>
       </div>
@@ -432,5 +444,23 @@
       background: var(--wait-bg);
       box-shadow: 0 0 0 6px var(--wait-bg);
     }
+  }
+  .crumb {
+    display: inline-flex;
+    gap: 6px;
+    align-items: center;
+    margin: 0 0 6px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--muted);
+    font-size: 12px;
+    cursor: pointer;
+  }
+  .crumb:hover {
+    color: var(--text);
+  }
+  .crumb .sep {
+    color: var(--dim);
   }
 </style>

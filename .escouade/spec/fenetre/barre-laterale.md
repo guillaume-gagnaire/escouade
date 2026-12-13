@@ -79,6 +79,7 @@ Au clic droit sur sa carte :
 - « Déplacer vers » : un sous-menu à côté du menu de la carte (comme « Lancer »), avec chaque autre dossier du projet, « Nouveau dossier » et, pour un agent d'un dossier, « Hors dossier ». Pas pour un agent archivé.
 - « Nouveau dossier avec cet agent » pour un agent hors dossier ; « Faire de cet agent l'agent principal » ou « Retirer le rôle d'agent principal » pour un agent d'un dossier.
 - Monter, Descendre : d'un cran, comme `Alt+↑` / `Alt+↓`.
+- « Nommer chef d'escouade » pour un agent non archivé qui n'est pas le chef d'escouade de son projet, que le projet n'en ait aucun ou qu'un autre agent le soit (il prend sa place) ; « Retirer le rôle de chef d'escouade » pour le chef, qui laisse le projet sans chef. L'enregistrement est celui de Réglages › Projets › Équipe › « Chef d'escouade » (même réglage, gardé sur ce poste), et la page le montre, ouverte ou non. Tant que Réglages › Agents › « Les agents peuvent répondre… » ne vaut pas « Seulement le chef d'escouade », nommer reste permis et l'infobulle de l'entrée dit qu'il est sans effet. C'est un geste de l'utilisateur dans la fenêtre : aucun outil du serveur MCP ne nomme le chef. Aucun repère sur la carte du chef.
 - « Dupliquer la conversation » (ci-dessous).
 - Archiver : l'agent passe dans l'historique du projet, d'où il se rouvre.
 - « Lancer » : pour un agent à worktree non archivé, dans un projet qui a des commandes de lancement ; son sous-menu liste les commandes (voir *Lancement* ci-dessous, et *Fenêtre*, « Menus »).

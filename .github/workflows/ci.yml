@@ -627,9 +627,10 @@ jobs:
     if: github.actor != 'dependabot[bot]'
     needs: escouade-js
     runs-on: windows-latest
-    # 55: a build without its cache (a new Cargo.lock) takes 37 min, and the cache's save after it 3 more; cut at 40, the
-    # cache was never saved, so each run started cold again (release/2.3, 2026-11-22).
-    timeout-minutes: 55
+    # 90: a build without its cache never ends under the limit, so it never saves the cache and each run starts cold again
+    # (release/2.3, cut at 40 on 2026-11-22, at 55 on 2026-12-12). Cold on 2026-12-12, the cache evicted by the repository's
+    # 10 GB: the tests' archive 28 min, escouade-server and escouade-connector 11, the app past 9, then the cache's save.
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 

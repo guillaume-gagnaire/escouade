@@ -38,7 +38,7 @@ export default {
   },
   logo: {
     label: 'Escouade: this computer, connect to a server',
-    connect: 'Connect to a server…',
+    connect: 'Add a server…',
     settings: 'Settings',
     about: 'About Escouade',
   },
@@ -113,12 +113,13 @@ export default {
     phoneTitle: 'Pair a phone',
     makeCode: 'Create a code',
     code: 'Code: {code} · good until {time}',
+    codeFingerprint: 'Server certificate: {fingerprint}',
     scopeComputer: 'Computer',
     scopePhone: 'Phone',
     scopeComputerDesc: 'Everything Escouade does on this server',
     scopePhoneDesc: '“Your turn”, conversations and the Kanban; no terminal, files or secrets',
     pairTitle: 'Pair a device',
-    pairText: 'For a computer, create a code and type it in “Connect to a server”. For a phone, scan the QR code.',
+    pairText: 'For a computer, create a code and type it in “Add a server”. For a phone, scan the QR code.',
     makeCodeTitle: 'Create a pairing code?',
     makeCodeText: 'Valid for 10 minutes, for one device. It replaces the pending code.',
     makeCodeConfirm: 'Create the code',
@@ -269,6 +270,21 @@ export default {
     stopped: 'Restoration stopped: nothing changed on the server.',
     failed: 'Restoration refused: {error}',
     noNews: 'The server did not say how the restoration went. Check that it restarted: read this page again once reconnected.',
+  },
+
+  // Settings › General of a server reached by its https address (EX-3): its own certificate, renewed.
+  certificate: {
+    title: 'Certificate of {name}',
+    pinned: 'Its own certificate, pinned on this computer',
+    pinnedDesc:
+      'This computer checks it at each connection. Renewing it draws a new one, signed by the old key: the devices of the server follow it without being asked anything.',
+    renew: 'Renew the certificate',
+    renewing: 'Renewing…',
+    confirmTitle: 'Renew the certificate of {name}?',
+    confirmText:
+      'The old key signs the new certificate, then is erased. The open connections go on; the next ones use the new certificate.',
+    confirm: 'Renew',
+    renewed: 'Renewed: this computer pinned the new certificate.',
   },
 
   // Settings › General of a server (ESC-702): the server's own update, not this computer's.

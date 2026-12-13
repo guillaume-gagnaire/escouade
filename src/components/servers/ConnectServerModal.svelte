@@ -1,25 +1,22 @@
 <script lang="ts">
-  // « Se connecter à un serveur » (ESC-537, docs/SERVER-UX.md § 2, design/server-2-3 `x-hote`, `*-connexion`,
-  // `*-erreur`): the SSH host (from ~/.ssh/config, or typed), the connection (ssh, then Escouade), the pairing the first
-  // time (the code typed, or got « d'ici par SSH »), then the space opens. Every failure has its state (§ 3).
+  // Pairing again a server known by SSH whose token was revoked (ESC-537, docs/SERVER-UX.md § 2, design/server-2-3
+  // `*-connexion`, `*-erreur`): the connection (ssh, then Escouade), the pairing (the code typed, or got « d'ici par
+  // SSH »), then the space opens. Every failure has its state (§ 3). A new server is added by its https address in
+  // « Ajouter un serveur » (EX-1, ESC-873): no SSH host is typed nor listed here any more; this dialog goes with EX-6.
   import { onDestroy, onMount, tick } from 'svelte';
   import { SOCKET_FALLBACK, type ServerProblem as Problem } from '../../lib/connection.svelte';
   import { trapFocus } from '../../lib/focus';
   import { t } from '../../lib/i18n';
-  import { goToServer, servers, type Outcome, type Reached, type SshHost } from '../../lib/servers.svelte';
+  import { goToServer, servers, type Outcome, type Reached } from '../../lib/servers.svelte';
   import { app } from '../../lib/state.svelte';
   import { local } from '../../lib/transport';
   import Icon from '../Icon.svelte';
   import ServerProblem from './ServerProblem.svelte';
 
-  let { existing }: { existing?: string } = $props();
+  let { existing }: { existing: string } = $props();
 
-  type Step = 'host' | 'connecting' | 'problem' | 'pair' | 'space';
-  let step = $state<Step>('host');
-  let hosts = $state<SshHost[]>([]);
-  let chosen = $state<string>('');
-  let typed = $state('');
-  let serverPort = $state('');
+  type Step = 'connecting' | 'problem' | 'pair' | 'space';
+  let step = $state<Step>('connecting');
   let reached = $state<Reached | null>(null);
   let problem = $state<Problem | null>(null);
   const LENGTH = 8;
@@ -31,28 +28,18 @@
   let overSsh = $state(false);
   let copied = $state(false);
   let cells = $state<HTMLInputElement[]>([]);
-  let typedField = $state<HTMLInputElement>();
 
   const known = $derived(existing ? servers.view?.servers.find((s) => s.id === existing) : undefined);
-  /** The host given to ssh: the one chosen in the list, else the one typed. */
-  const host = $derived(known ? known.ssh : typed.trim() || chosen);
-  const target = $derived(known?.host ?? hosts.find((h) => h.alias === host)?.hostName ?? host.split('@').pop()?.split(':')[0] ?? host);
+  /** The SSH host it is known by. */
+  const host = $derived(known?.ssh ?? '');
+  const target = $derived(known?.host ?? host);
   const ALPHABET = /[A-HJ-NP-Z2-9]/;
   /** The command that shows a code, on the server. */
   const PAIR = 'escouade-server pair';
 
   onMount(async () => {
     if (!servers.view) void import('../../lib/servers.svelte').then((m) => m.loadServers());
-    if (existing) {
-      void connect();
-      return;
-    }
-    try {
-      hosts = await local<SshHost[]>('servers_ssh_hosts');
-      if (hosts.length && !chosen) chosen = hosts[0].alias;
-    } catch {
-      hosts = [];
-    }
+    void connect();
   });
 
   onDestroy(() => {
@@ -63,12 +50,6 @@
     app.modal = null;
   }
 
-  function describe(h: SshHost): string {
-    const at = h.user ? `${h.user}@${h.hostName}` : h.hostName;
-    const via = h.proxyJump ? ` · ${t('servers.dialog.host.via', { jump: h.proxyJump })}` : '';
-    return `${at}${h.port ? ` · ${t('servers.dialog.host.port', { port: h.port })}` : ''}${via}`;
-  }
-
   async function connect() {
     if (!host || busy) return;
     busy = true;
@@ -76,9 +57,9 @@
     step = 'connecting';
     if (reached) void local('server_cancel', { attempt: reached.attempt });
     reached = null;
-    const port = Number(serverPort) || (known ? known.remotePort : null);
+    const port = known ? known.remotePort : null;
     try {
-      const r = await local<Outcome<Reached>>('server_attempt', { host, remotePort: port, existing: existing ?? null });
+      const r = await local<Outcome<Reached>>('server_attempt', { host, remotePort: port, existing });
       if (r.outcome === 'problem') {
         problem = r.problem;
         step = 'problem';
@@ -206,12 +187,6 @@
     }
   }
 
-  function editHost() {
-    problem = null;
-    step = 'host';
-    void tick().then(() => typedField?.focus());
-  }
-
   function onkeydown(e: KeyboardEvent) {
     if (e.key === 'Escape') {
       e.stopPropagation();
@@ -221,9 +196,9 @@
 
   type State = 'done' | 'cur' | 'bad' | '';
   const steps = $derived.by((): [string, string, State][] => {
-    const connectState: State = step === 'problem' ? 'bad' : step === 'connecting' ? 'cur' : step === 'host' ? '' : 'done';
+    const connectState: State = step === 'problem' ? 'bad' : step === 'connecting' ? 'cur' : 'done';
     return [
-      [t('servers.dialog.steps.host'), step === 'host' ? t('servers.dialog.steps.hostHint') : host, step === 'host' ? 'cur' : 'done'],
+      [t('servers.dialog.steps.host'), host, 'done'],
       [
         t('servers.dialog.steps.connect'),
         reached ? `SSH · Escouade ${reached.version}` : t('servers.dialog.steps.connectHint'),
@@ -256,58 +231,7 @@
     </div>
 
     <div class="cbody">
-      {#if step === 'host'}
-        <h3>{t('servers.dialog.host.title')}</h3>
-        <p>{t('servers.dialog.host.intro')}</p>
-        {#if hosts.length}
-          <div class="hosts" role="radiogroup" aria-label={t('servers.dialog.host.fromConfig')}>
-            {#each hosts as h (h.alias)}
-              <button
-                class="hostrow"
-                class:on={chosen === h.alias && !typed.trim()}
-                role="radio"
-                aria-checked={chosen === h.alias && !typed.trim()}
-                onclick={() => {
-                  chosen = h.alias;
-                  typed = '';
-                }}
-                ondblclick={() => void connect()}
-              >
-                <span class="radio" class:on={chosen === h.alias && !typed.trim()}></span>
-                <b class="mono">{h.alias}</b>
-                <span class="cfg">{t('servers.dialog.host.fromConfig')}</span>
-                <span class="s">{describe(h)}</span>
-              </button>
-            {/each}
-          </div>
-        {:else}
-          <p class="hint">{t('servers.dialog.host.none')}</p>
-        {/if}
-        <label class="fieldset">
-          <span class="lbl">{t('servers.dialog.host.other')}</span>
-          <input
-            bind:this={typedField}
-            class="field mono"
-            bind:value={typed}
-            placeholder={t('servers.dialog.host.otherPlaceholder')}
-            spellcheck="false"
-            autocomplete="off"
-            onkeydown={(e) => e.key === 'Enter' && void connect()}
-          />
-        </label>
-        <label class="fieldset port">
-          <span class="lbl">{t('servers.dialog.host.serverPort')}</span>
-          <input class="field mono" bind:value={serverPort} placeholder="46480" inputmode="numeric" spellcheck="false" />
-        </label>
-        <div class="acts">
-          <span class="hint"><Icon name="info" size={12} />{t('servers.dialog.host.hint')}</span>
-          <span class="sp"></span>
-          <button class="btn" onclick={close}>{t('common.cancel')}</button>
-          <button class="btn primary" disabled={!host} onclick={() => void connect()}>
-            {t('servers.dialog.host.submit')}<kbd>{t('format.keys.enter')}</kbd>
-          </button>
-        </div>
-      {:else if step === 'connecting'}
+      {#if step === 'connecting'}
         <h3>{t('servers.dialog.connecting.title', { host })}</h3>
         <p class="wait">
           <span class="spin" aria-hidden="true"><Icon name="refresh" size={14} /></span>{t('servers.dialog.connecting.ssh')}
@@ -332,7 +256,6 @@
               </button>
             {/if}
             <span class="sp"></span>
-            {#if !existing}<button class="btn" onclick={editHost}>{t('servers.problem.editHost')}</button>{/if}
             <button class="btn primary" onclick={() => void connect()}>
               <Icon name="refresh" size={12} />{t('servers.problem.retry')}
             </button>
@@ -391,7 +314,6 @@
           </label>
         </div>
         <div class="acts">
-          {#if !existing}<button class="btn ghost" onclick={editHost}>{t('servers.dialog.pair.back')}</button>{/if}
           <span class="sp"></span>
           <button class="btn" onclick={close}>{t('common.cancel')}</button>
           <button class="btn primary" disabled={!complete || busy} onclick={() => void pair()}>
@@ -556,65 +478,10 @@
       animation: none;
     }
   }
-  .hosts {
-    display: grid;
-    gap: 4px;
-  }
-  .hostrow {
-    display: grid;
-    grid-template-columns: 22px minmax(0, 1fr) auto;
-    gap: 2px 10px;
-    align-items: center;
-    padding: 9px 10px;
-    border-radius: 9px;
-    text-align: left;
-    background: none;
-    color: var(--text);
-  }
-  .hostrow:hover {
-    background: var(--hover);
-  }
-  .hostrow.on {
-    background: var(--raise);
-    box-shadow: inset 0 0 0 1px var(--brand);
-  }
-  .hostrow b {
-    font-size: 12.5px;
-    font-weight: 500;
-  }
-  .hostrow .s {
-    grid-column: 2;
-    font-size: 12px;
-    color: var(--muted);
-  }
-  .radio {
-    width: 16px;
-    height: 16px;
-    border-radius: 50%;
-    box-shadow: inset 0 0 0 1.5px var(--line-3);
-  }
-  .radio.on {
-    box-shadow: inset 0 0 0 5px var(--brand);
-  }
-  .cfg {
-    display: inline-flex;
-    align-items: center;
-    height: 21px;
-    padding: 0 7px;
-    border-radius: 6px;
-    font-size: 11.5px;
-    font-weight: 550;
-    color: var(--muted);
-    white-space: nowrap;
-    box-shadow: inset 0 0 0 1px var(--line-2);
-  }
   .fieldset {
     display: grid;
     gap: 6px;
     min-width: 0;
-  }
-  .fieldset.port {
-    max-width: 220px;
   }
   .lbl {
     font-size: 12px;

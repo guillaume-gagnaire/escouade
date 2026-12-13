@@ -82,6 +82,37 @@ export default {
     copied: 'Commande copiée : {command}',
     invite: 'Inviter dans {team}',
   },
+  home: {
+    button: 'Ramener en local',
+    title: 'Ramener {project} en local',
+    label: 'Ramener {project} en local',
+    lead: 'Le projet revient dans son dossier, et son Kanban redevient local. Le serveur de {team} n’est pas touché : rien n’y est écrit ni retiré.',
+    written: 'Écrit dans le dossier',
+    tickets: { one: '{count} ticket dans {folder}/, id gardé', other: '{count} tickets dans {folder}/, ids gardés' },
+    docs: {
+      one: '{count} page de spec, décision ou document sous .escouade/',
+      other: '{count} pages de spec, décisions ou documents sous .escouade/',
+    },
+    memories: {
+      one: '{count} souvenir dans .escouade/memory/, avec sa provenance',
+      other: '{count} souvenirs dans .escouade/memory/, avec leur provenance',
+    },
+    locals: {
+      one: '{count} ticket « Ne pas partager » reste sur ce poste',
+      other: '{count} tickets « Ne pas partager » restent sur ce poste',
+    },
+    teamKey: 'La clé team de .escouade.yml est retirée',
+    nothing: 'Tout est déjà dans le dossier : rien à écrire.',
+    left: {
+      one: '{count} fichier déjà présent autrement : laissé tel quel',
+      other: '{count} fichiers déjà présents autrement : laissés tels quels',
+    },
+    lost: 'Ce qui se perd',
+    go: 'Ramener en local',
+    going: 'Retour en cours…',
+    cancel: 'Annuler',
+    done: '{project} est revenu en local : {count} tickets écrits. Commite le dossier .escouade/ quand tu veux.',
+  },
   propose: {
     button: 'Proposer à {team}',
     what: 'Rien ne part avant la réponse d’un administrateur.',

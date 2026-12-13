@@ -71,6 +71,17 @@ pub(crate) struct Two {
     _dir: tempfile::TempDir,
 }
 
+impl Two {
+    /// The server out of reach of both devices.
+    pub(crate) fn relay_cut(&self) {
+        self.relay.cut();
+    }
+
+    pub(crate) fn relay_restore(&self) {
+        self.relay.restore();
+    }
+}
+
 /// Bob's own machine, with a project of a new repository (a harness costs seconds: only the test of a member has it).
 pub(crate) async fn bob_side(w: &Two, name: &str) -> (Harness, Project, std::path::PathBuf) {
     let hb = harness(&format!("{name}-bob"));

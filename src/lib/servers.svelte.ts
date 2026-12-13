@@ -54,9 +54,94 @@ export async function loadServers(): Promise<ServersView | null> {
 /** Whether this computer knows a server: the machine is said from then on (the title bar, the rail). */
 export const knowsServers = (): boolean => (servers.view?.servers.length ?? 0) > 0 || connection.server !== null;
 
-/** « Se connecter à un serveur »: the dialog, on its first step (or pairing again `existing`). */
+/**
+ * « Ajouter un serveur » (EX-1, ESC-873): Réglages › Serveurs on its one field, the kind recognized by the core. With
+ * `existing`, a server known by SSH whose token was revoked, paired again by the dialog of before (until EX-6).
+ */
 export function openConnect(existing?: string): void {
-  app.modal = existing ? { kind: 'connectServer', existing } : { kind: 'connectServer' };
+  if (existing) {
+    app.modal = { kind: 'connectServer', existing };
+    return;
+  }
+  adding.open = true;
+  app.modal = { kind: 'settings', page: 'servers' };
+}
+
+/** « Ajouter un serveur » open in Réglages › Serveurs. */
+export const adding = $state<{ open: boolean }>({ open: false });
+
+export type ServerKind = 'team' | 'run';
+
+/** What a step of the recognition found (`servers::recognize::Tried`). */
+export interface Tried {
+  step: 'reach' | 'certificate' | 'wellKnown' | 'teamBefore' | 'page' | 'hello';
+  ok: boolean;
+  detail?: string;
+}
+
+export interface Recognized {
+  kind: ServerKind;
+  url: string;
+  host: string;
+  by: 'wellKnown' | 'teamBefore' | 'page' | 'hello';
+  protocol?: number;
+  minProtocol?: number;
+  claimable?: boolean;
+  /** The owner's key it waits for (EX-2, `ESCOUADE_OWNER`), and whether it is this computer's. */
+  owner?: string;
+  ownerMine?: boolean;
+  certificate: 'public' | 'own' | 'pinned' | 'local';
+  needsProof?: string;
+  tried: Tried[];
+}
+
+/** Why an address is not added (`servers::recognize::AddProblem`, § 4.4). */
+export type AddProblem =
+  | { kind: 'empty' | 'ssh' | 'http' | 'link' }
+  | { kind: 'policy'; message: string }
+  | { kind: 'noName' | 'certificate' | 'certificateChanged' | 'notEscouade'; host: string }
+  | { kind: 'unreachable'; host: string; detail: string }
+  | { kind: 'proxy'; host: string; reason: string }
+  | { kind: 'teamBefore'; host: string; protocol: number }
+  | { kind: 'version'; host: string; serverKind: ServerKind; update: 'client' | 'server' }
+  | { kind: 'kindChanged'; host: string; was: ServerKind; now: ServerKind; message: string };
+
+export type Recognition =
+  | { outcome: 'link'; link: string }
+  | ({ outcome: 'recognized' } & Recognized)
+  | { outcome: 'problem'; problem: AddProblem; tried: Tried[] };
+
+/** The two lines that inscribe this computer in a new server's configuration (EX-2): `ESCOUADE_OWNER`, public, and
+ * `ESCOUADE_CLAIM_KEY`, a secret of one use. */
+export interface ClaimLines {
+  owner: string;
+  claimKey: string;
+}
+
+export function claimLines(): Promise<ClaimLines> {
+  return local<ClaimLines>('servers_claim_lines', {});
+}
+
+/** « Prendre le serveur » (EX-2): by this computer's key (`pasted`: the fingerprint of its log, when no claim key proves
+ * its own certificate), or by the line of its log (`code`). The new server's id, or the problem. */
+export function claimServer(ask: { url: string; name: string; device: string; code?: string; pasted?: string }): Promise<Outcome<string>> {
+  return local<Outcome<string>>('servers_claim', { ask });
+}
+
+/** « Appairer ce poste » (EX-3): a server already taken, by the code its owner made (`ABCD-EFGH · AB3D-…`, the short
+ * fingerprint with it); this computer's device there one of its key. The server's id, or the problem. */
+export function pairServer(ask: { url: string; code: string; name: string; device: string; pasted?: string }): Promise<Outcome<string>> {
+  return local<Outcome<string>>('servers_pair', { ask });
+}
+
+/** « Renouveler le certificat » (EX-0, EX-3) of the server `id`, reached by its https address: the new fingerprint. */
+export function rotateCertificate(id: string): Promise<string> {
+  return local<string>('server_rotate_certificate', { id });
+}
+
+/** The kind of the server at `input`, recognized by this computer's core (the probe carries nothing secret). */
+export function recognize(input: string): Promise<Recognition> {
+  return local<Recognition>('servers_recognize', { input });
 }
 
 /** The window loads again, on the machine the core says. */

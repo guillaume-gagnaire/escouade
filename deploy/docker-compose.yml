@@ -3,6 +3,9 @@
 #   docker compose up -d
 #   docker compose exec escouade escouade-server pair      # a pairing code, once, for 10 minutes
 #
+# Or no console at all (ESC-874): the ESCOUADE_OWNER line below, which « Ajouter un serveur » (Add a server) gives, and
+# Escouade takes the server by its address; without it, the claim code of the log (docker compose logs escouade).
+#
 # Then, on your computer, a tunnel to the API, which is published on 127.0.0.1 of the server alone (never on its public
 # address):
 #
@@ -28,6 +31,11 @@ services:
       # On another address than the loopback, the server serves https by its own certificate (EX-0), unless something in
       # front of it holds TLS: here the SSH tunnel (or a TLS proxy). Without this line, the tunnel would carry https.
       ESCOUADE_SERVER_BEHIND_PROXY: 1
+      # The computer that takes this new server without a console (ESC-874): the line that Escouade gives in « Ajouter un
+      # serveur » (Add a server), a public key, nothing secret. Its second line, ESCOUADE_CLAIM_KEY, proves the server's
+      # own certificate (https without a proxy). Without them, a claim code is in the log at the start.
+      # ESCOUADE_OWNER: escouade-owner:ed25519:<the line of Escouade>
+      # ESCOUADE_CLAIM_KEY: <the line of Escouade>
       # The private network (https://escouade.dev/docs/server/): the names on the loopback, for what ignores the proxies
       # (Maven, Gradle, a program that opens its sockets itself). The gate then also listens on an address 127.77.x.y of
       # each host of the projects' lists, on its port, and passes the bytes as they are to its connector (the certificate is

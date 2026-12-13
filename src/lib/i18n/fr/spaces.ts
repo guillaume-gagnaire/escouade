@@ -41,7 +41,7 @@ export default {
   },
   logo: {
     label: 'Escouade : ce poste, se connecter à un serveur',
-    connect: 'Se connecter à un serveur…',
+    connect: 'Ajouter un serveur…',
     settings: 'Réglages',
     about: 'À propos d’Escouade',
   },
@@ -118,7 +118,7 @@ export default {
     pairedFrom: 'appairé depuis {device}',
     none: 'Aucun appareil appairé.',
     pairTitle: 'Appairer un appareil',
-    pairText: 'Pour un poste, crée un code et tape-le dans « Se connecter à un serveur ». Pour un téléphone, scanne le QR code.',
+    pairText: 'Pour un poste, crée un code et tape-le dans « Ajouter un serveur ». Pour un téléphone, scanne le QR code.',
     // ESC-1 : le code se crée après confirmation, et se journalise.
     makeCodeTitle: 'Créer un code d’appairage ?',
     makeCodeText: 'Valable 10 minutes, pour un seul appareil. Il remplace le code en attente.',
@@ -126,6 +126,7 @@ export default {
     phoneTitle: 'Appairer un téléphone',
     makeCode: 'Créer un code',
     code: 'Code : {code} · valable jusqu’à {time}',
+    codeFingerprint: 'Certificat du serveur : {fingerprint}',
     scopeComputer: 'Poste',
     scopePhone: 'Téléphone',
     scopeComputerDesc: 'Tout ce que fait Escouade sur ce serveur',
@@ -280,6 +281,21 @@ export default {
     failed: 'Restauration refusée : {error}',
     noNews: 'Le serveur n’a pas dit comment s’est passée la restauration. Regarde s’il a redémarré : relis cette page une fois reconnecté.',
   },
+  // Réglages › Général d'un serveur joint par son adresse https (EX-3) : son certificat propre, renouvelé.
+  certificate: {
+    title: 'Certificat de {name}',
+    pinned: 'Son certificat propre, épinglé sur ce poste',
+    pinnedDesc:
+      'Ce poste le vérifie à chaque connexion. Le renouveler en tire un nouveau, signé par l’ancienne clé : les appareils du serveur le suivent sans qu’on leur demande rien.',
+    renew: 'Renouveler le certificat',
+    renewing: 'Renouvellement…',
+    confirmTitle: 'Renouveler le certificat de {name} ?',
+    confirmText:
+      'L’ancienne clé signe le nouveau certificat, puis elle est effacée. Les connexions ouvertes continuent ; les suivantes prennent le nouveau certificat.',
+    confirm: 'Renouveler',
+    renewed: 'Renouvelé : ce poste a épinglé le nouveau certificat.',
+  },
+
   // Réglages › Général d'un serveur (ESC-702) : la mise à jour du serveur, la sienne, pas celle de ce poste.
   update: {
     title: 'Mises à jour de {name}',

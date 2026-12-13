@@ -24,6 +24,7 @@
   import LanguageServers from './LanguageServers.svelte';
   import Row from './Row.svelte';
   import ServerBackup from './ServerBackup.svelte';
+  import ServerCertificate from './ServerCertificate.svelte';
   import ServerState from './ServerState.svelte';
   import ServerTeam from './ServerTeam.svelte';
   import ServerUpdates from './ServerUpdates.svelte';
@@ -234,6 +235,10 @@
   <!-- Its backup, encrypted on this computer (ESC-35): no terminal on the server for it either. -->
   <ServerBackup name={connection.server.name} />
   <ServerUpdates name={connection.server.name} />
+  {#if connection.server.https?.fingerprint}
+    <!-- Reached by its https address on its own certificate (EX-3): « Renouveler le certificat », EX-0's signed rotation. -->
+    <ServerCertificate id={connection.server.id} name={connection.server.name} fingerprint={connection.server.https.fingerprint} />
+  {/if}
 {:else if inBrowserPage()}
   <!-- In the page a server serves (BC-3): the page is the server's, in its program; it updates with it, then reloads. -->
   <Group title={t('settings.groups.updates')}>

@@ -417,6 +417,15 @@ mod servers_tests;
 mod servertrust;
 #[cfg(test)]
 mod servertrust_tests;
+// « Ajouter un serveur », the kind recognized (EX-1, ESC-873).
+#[cfg(test)]
+mod recognize_tests;
+// The claim of a new escouade-server without a console (EX-2, ESC-874).
+#[cfg(test)]
+mod claim_tests;
+// An execution server reached by its https address, without SSH (EX-3, ESC-875).
+#[cfg(test)]
+mod https_tests;
 mod sessioncopy;
 mod sharing;
 #[cfg(test)]
@@ -455,6 +464,7 @@ mod teamdocs;
 #[cfg(test)]
 mod teamdocs_tests;
 mod teamhandoff;
+mod teamhome;
 mod teamjoin;
 mod teammemory;
 mod teamoverseer;
@@ -938,6 +948,14 @@ pub fn run() {
                     servers::sshconfig::user_config(),
                 )
             };
+            // A server reached by its https address (EX-3) reads this computer's settings (its proxy) at each connection.
+            {
+                let core = Arc::downgrade(&core);
+                servers.set_settings(Arc::new(move || match core.upgrade() {
+                    Some(core) => core.settings.read().clone(),
+                    None => Default::default(),
+                }));
+            }
             servers.resume();
             app.manage(servers);
             if !paths::hidden_window() {

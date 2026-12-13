@@ -56,6 +56,15 @@ export default defineZone('privateNetwork', {
     paired: '“{name}” is paired.',
     waiting: 'A code waits for “{name}” until {time}.',
   },
+  gateHosts: {
+    title: 'Names on the loopback',
+    text: 'For what ignores proxies (Maven, Gradle, a program that opens its own sockets), the gate also listens on a 127.77.x.y address for each host of the lists. These lines go under the Compose service; on Coolify, in the resource’s Compose, then redeploy.',
+    on: 'On for this server (ESCOUADE_SERVER_GATE_LOOPBACK=1).',
+    off: 'Off for this server: set ESCOUADE_SERVER_GATE_LOOPBACK=1 in the Compose to use them.',
+    none: 'No host by name in the projects’ lists: no extra_hosts line.',
+    copy: 'Copy',
+    copied: 'extra_hosts lines copied.',
+  },
   journal: {
     title: 'Journal',
     desc: 'The agents’ last 1,000 connections, allowed or refused. Cleared when the server restarts.',

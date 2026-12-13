@@ -1612,7 +1612,13 @@ impl Core {
     }
 
     /// Writes a ticket's file, and the images and files of a ticket of ours beside it.
-    fn write_shared_file(&self, dir: &Path, sid: &str, text: &str, tid: &str) -> Result<()> {
+    pub(crate) fn write_shared_file(
+        &self,
+        dir: &Path,
+        sid: &str,
+        text: &str,
+        tid: &str,
+    ) -> Result<()> {
         // Never through a link, nor out of the project (ESC-199).
         if let Some(why) = crate::workflowfiles::unsafe_dir(dir) {
             bail!(why);

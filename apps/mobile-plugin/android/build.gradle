@@ -65,6 +65,10 @@ repositories {
     mavenCentral()
 }
 
+configurations {
+    robolectricAndroidAll
+}
+
 dependencies {
     implementation project(':capacitor-android')
     // What UniFFI's Kotlin bindings load the library with.
@@ -85,4 +89,27 @@ dependencies {
     testImplementation 'androidx.test:core:1.7.0'
     testImplementation 'androidx.car.app:app-testing:1.7.0'
     testImplementation 'org.jetbrains.kotlinx:kotlinx-coroutines-test:1.10.2'
+
+    // ESC-883: the Android framework the Robolectric tests run on, the jar Robolectric 4.16 wants for sdk=34
+    // (src/test/resources/robolectric.properties, the tests' @Config): DefaultSdkProvider's "14-robolectric-10818077",
+    // preinstrumented "i7". Left to itself, Robolectric fetches it bare from Maven Central at the tests' start, without
+    // cache nor retry (a cut of the network failed the CI of 2026-12-11); Gradle fetches it here with its retries and its
+    // cache, and the tests run Robolectric offline on it (below). Robolectric raised, or another sdk: this line follows.
+    robolectricAndroidAll('org.robolectric:android-all-instrumented:14-robolectric-10818077-i7') {
+        transitive = false
+    }
+}
+
+// Robolectric offline (robolectric.offline, robolectric.dependency.dir: its LegacyDependencyResolver) looks for
+// <artifactId>-<version>.jar in one folder: the jars of the configuration above, put there by Gradle.
+def robolectricJarsDir = layout.buildDirectory.dir('robolectric-jars')
+def robolectricJars = tasks.register('robolectricJars', Sync) {
+    from configurations.robolectricAndroidAll
+    into robolectricJarsDir
+}
+tasks.withType(Test).configureEach {
+    dependsOn robolectricJars
+    inputs.files(configurations.robolectricAndroidAll).withPropertyName('robolectricAndroidAll')
+    systemProperty 'robolectric.offline', 'true'
+    systemProperty 'robolectric.dependency.dir', robolectricJarsDir.get().asFile.absolutePath
 }

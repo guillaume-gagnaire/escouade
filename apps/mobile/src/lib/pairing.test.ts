@@ -31,6 +31,7 @@ function fakePlugin(over: Record<string, unknown> = {}) {
           code: r.code,
           expiresAt: r.expiresAt,
           endpoint: r.tunnel.endpoint,
+          ...(r.fingerprint ? { fingerprint: r.fingerprint } : {}),
         };
       }
       return { kind: 'direct' as const, endpoint: o.api };
@@ -119,6 +120,22 @@ describe('the pairing of a space', () => {
     // Nothing of a key or a token in what the page keeps.
     expect(JSON.stringify(localStorage)).not.toMatch(/token|key|ABCD/i);
     expect(pairing.open).toBe(false);
+  });
+
+  it('reads the short fingerprint of the QR code, shows it and keeps it with the space (ESC-874)', async () => {
+    const withFp = JSON.stringify({ ...JSON.parse(QR), fingerprint: 'AB3D-EF5G-HJ6K-MN7P' });
+    usePairingDeps({
+      plugin,
+      scan: async () => withFp,
+      open: (u) => (sockets.push(new FakeSocket(u)), sockets[sockets.length - 1]),
+      waitMs: 2_000,
+    });
+    await scanQr();
+    expect(pairing.found?.fingerprint).toBe('AB3D-EF5G-HJ6K-MN7P');
+    const done = pairNow();
+    await answer({ t: 'paired', device: { id: 'd1', name: 'Pixel' }, token: '', key: 'Y29yZS1wdWJsaWMta2V5' });
+    const kept = await done;
+    expect(keptSpaces()).toEqual([{ id: kept!.id, name: 'Ce poste', here: true, kind: 'tunnel', fingerprint: 'AB3D-EF5G-HJ6K-MN7P' }]);
   });
 
   it('says each refusal in its words, and refuses a core that would send the token', async () => {

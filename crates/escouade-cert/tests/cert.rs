@@ -576,6 +576,7 @@ fn own_well_known(cert: &OwnCert) -> WellKnown {
         protocol: Some(3),
         min_protocol: Some(1),
         claimable: None,
+        owner: None,
         tls: Some(TlsMode::Own),
         rotations: cert.chain(),
     }

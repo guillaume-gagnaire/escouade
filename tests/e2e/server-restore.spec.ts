@@ -12,7 +12,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { expect, openSettingsPage, test } from './fixture';
-import { startBareServer, type BareServer } from './server';
+import { startBareServer, type BareServer, knownOverSsh } from './server';
 
 const SHOTS = process.env.ESCOUADE_E2E_SHOTS;
 const SIZE = process.env.ESCOUADE_E2E_VIEWPORT ? `-${process.env.ESCOUADE_E2E_VIEWPORT.split('x')[0]}` : '';
@@ -61,17 +61,8 @@ test('a backup restored on a new server from this computer: checked, written apa
   fs.writeFileSync(account, '{"compte":"avant"}');
 
   // Paired to « Travail », its code got over SSH.
-  const settings = await openSettingsPage(page, 'Serveurs');
-  await settings.getByTestId('servers-connect').click();
-  const dialog = page.getByRole('dialog', { name: 'Se connecter à un serveur' });
-  await dialog.getByRole('radio').first().click();
-  await dialog.getByRole('button', { name: /^Se connecter/ }).click();
-  await expect(dialog.getByText('Appairer ce poste à travail')).toBeVisible({ timeout: 30_000 });
-  await dialog.getByTestId('pair-over-ssh').click();
-  const code = dialog.getByRole('group', { name: 'Code d’appairage, 8 caractères' });
-  await expect(code.getByRole('textbox').last()).not.toHaveValue('', { timeout: 30_000 });
-  await dialog.getByRole('textbox', { name: 'Nom de l’espace' }).fill('Travail');
-  await dialog.getByRole('button', { name: /^Appairer/ }).click();
+  // Known by SSH, as « Se connecter à un serveur » paired it before EX-1 (its code got over SSH): the window on it.
+  await knownOverSsh(page, 'travail', 'Travail');
   await expect(page.getByTestId('title-machine')).toContainText('Travail', { timeout: 60_000 });
 
   const out = testInfo.outputPath('poste');

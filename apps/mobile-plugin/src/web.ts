@@ -118,6 +118,7 @@ export class EscouadeMobileWeb extends WebPlugin implements EscouadeMobilePlugin
         code: read.code,
         expiresAt: read.expiresAt,
         endpoint: read.tunnel.endpoint,
+        ...(typeof read.fingerprint === 'string' && read.fingerprint ? { fingerprint: read.fingerprint } : {}),
       };
     }
     if (!options.api?.trim()) throw this.fail('a QR code or an address', 'BadConfig');

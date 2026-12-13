@@ -360,7 +360,7 @@ describe('ProjectRail', () => {
       'Ajouter un projet…',
       'legacy-billing',
       'Tous les projets fermés…',
-      'Se connecter à un serveur',
+      'Ajouter un serveur',
       'Équipes…',
     ]);
     expect(items[1]).toMatchObject({ swatch: PROJECT_COLORS[6], hint: 'Rouvrir', detail: 'Fermé le 18 octobre 2026' });
@@ -368,9 +368,9 @@ describe('ProjectRail', () => {
     expect(app.modal).toEqual({ kind: 'newProject', path: 'C:\\code\\legacy', historyId: 'old' });
     items[2].onClick!();
     expect(app.modal).toEqual({ kind: 'settings', page: 'allProjects' });
-    // « Se connecter à un serveur » (ESC-537, direction B: in the menu of « + »).
+    // « Ajouter un serveur » (ESC-537, direction B: in the menu of « + »; EX-1: Réglages › Serveurs, its one field).
     items[3].onClick!();
-    expect(app.modal).toEqual({ kind: 'connectServer' });
+    expect(app.modal).toEqual({ kind: 'settings', page: 'servers' });
     // The team server's screens (TS-3), until the team has its place (TS-4).
     items[4].onClick!();
     expect(app.modal).toEqual({ kind: 'team' });

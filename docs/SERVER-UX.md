@@ -14,6 +14,7 @@ Les demandes de l'utilisateur : « lancer Escouade sur un serveur VPS et utilise
 - **Un seul espace ne coûte rien** : la fenêtre est celle d'aujourd'hui. Les espaces n'apparaissent qu'au deuxième.
 - **La machine se lit partout où une erreur coûterait** : barre de titre, barre d'état, terminal, « Nouveau projet », fichiers des agents, secrets, connexion d'un compte, notifications (§ 4).
 - **Se connecter** : l'hôte SSH (pris dans `~/.ssh/config`), la connexion, le code d'appairage la première fois, le nom de l'espace. Chaque échec dit ce qui s'est passé, ce qui n'a pas changé, et quoi faire (§ 3).
+- **Depuis EX-3 (ESC-875)**, un serveur d'exécution s'ajoute par son **adresse https** (« Ajouter un serveur », un seul champ, la sorte reconnue) : neuf, « Prendre le serveur » ; déjà pris, « Appairer ce poste » par le code de son propriétaire ; puis « Ouvrir l'espace ». Ni hôte SSH, ni compte sur son hôte, ni terminal : le poste s'y présente par sa clé (un défi signé), son certificat validé ou épinglé. Le parcours SSH ci-dessous reste celui des serveurs déjà connus ainsi, jusqu'à EX-6 (§ 2 bis).
 - **Trois directions** pour ranger les espaces : **A l'aiguillage** (rien de permanent, la machine en tête de la barre de titre ouvre une vue de tous les espaces), **B les piles** (les espaces dans le rail des projets, une vue « Partout »), **C la colonne** (une colonne d'espaces à la Slack). **Recommandée : A**, avec deux emprunts à C (§ 6).
 - **À trancher** : S1 à S16 (§ 7), avec une réponse par défaut pour chacune. **Puis trois tickets** : le client, la table « Ce qui change de machine », les espaces multiples (§ 8).
 
@@ -37,6 +38,14 @@ Les demandes de l'utilisateur : « lancer Escouade sur un serveur VPS et utilise
 8. **Gérer** : Réglages › Serveurs (ce que ce poste connaît, leurs états, les retirer ; `x-etats`), en groupe des réglages de la direction A (ESC-730) : « Serveurs de ce poste », la note du trousseau sous le titre, « Se connecter à un serveur » à droite du titre ; sans serveur, ce qu'est un serveur et le bouton à côté du texte ; « Retirer » demande sous la rangée du serveur ; Réglages de l'espace › Appareils (les appareils appairés au serveur, en retirer un, créer un code ; `*-appareils`).
 9. **Retirer un serveur de ce poste** : oublie son jeton et sa connexion ici, et demande au serveur de révoquer ce poste s'il est joignable ; les agents du serveur continuent (S15).
 
+### 2 bis. Par l'adresse https (EX-3, ESC-875)
+
+1. **Réglages › Serveurs › « Ajouter un serveur »** : l'adresse (`escouade.acme.fr`, `https://…`) ; Escouade reconnaît un serveur d'exécution (voir la page de spec « Se connecter à un serveur »).
+2. **Neuf** : « Ce serveur t'attend » (installé avec la clé de ce poste) et « Prendre le serveur », ou la ligne du code de prise de son journal. **Déjà pris** : « Ce serveur a déjà un propriétaire » ; « Appairer ce poste » avec le code créé dans l'espace par son propriétaire (Réglages › Appareils, « Créer un code ») et, sur un certificat propre, le certificat du serveur affiché sous le code. Le nom de l'espace, et celui de ce poste vu du serveur.
+3. « Le serveur est à toi » ou « Ce poste est appairé » : la clé de ce poste est au trousseau, aucun jeton ne passe sur le réseau, le certificat épinglé est dit ; **« Ouvrir l'espace »**.
+4. **Ensuite**, comme un espace joint par SSH : le sélecteur, « Partout », la reprise, « Mettre à jour le serveur », « Retirer ». En plus : **« Renouveler le certificat »** dans Réglages › Général de l'espace (son empreinte épinglée, une confirmation). En moins, pour l'instant : les ports relayés jusqu'à ce poste (« Lancement », le retour d'une connexion sur `localhost`), qui passent encore par SSH.
+5. **Sortir de SSH** (`TEAM-MULTI.md` § 12.5, étape 2) : rajouter son serveur par son adresse https, le prendre ou l'appairer, vérifier qu'il s'ouvre, puis retirer l'ancien espace joint par SSH.
+
 ## 3. La connexion et ses états
 
 Chaque état dit **ce qui s'est passé**, **ce qui n'a pas changé** (les agents du serveur continuent ; rien n'a été écrit sur ce poste ni sur le serveur) et **le geste suivant**. Les textes en anglais sont au § 10.
@@ -52,6 +61,7 @@ Chaque état dit **ce qui s'est passé**, **ce qui n'a pas changé** (les agents
 | Tunnel tombé, reprise            | Le bandeau ambre de l'espace ; la machine en ambre (barre de titre, plaque, état) | « Connexion à Travail perdue à 14:32 · nouvel essai dans 4 s (6ᵉ) · les agents continuent sur le serveur ; ce que tu vois date de 14:32 » ; la conversation en retrait, l'envoi suspendu, le brouillon gardé ; « Réessayer », « Aller sur Ce poste »                              | `*-coupure`            |
 | Reconnecté                       | Un message bref en haut de la fenêtre                                             | « Reconnecté à Travail · 12 événements rattrapés » ; l'écran reprend l'état entier (`InitialState`)                                                                                                                                                                               | `x-notifs`             |
 | Jeton révoqué                    | L'espace entier ; Réglages › Serveurs                                             | « Ce poste n'est plus appairé à Travail », quand et depuis quel appareil ; « Appairer de nouveau » (un nouveau code), « Aller sur Ce poste », « Retirer Travail de ce poste »                                                                                                     | `x-jeton`, `x-etats`   |
+| Certificat refusé (EX-3)         | L'espace entier ; Réglages › Serveurs                                             | Le certificat présenté n'est pas celui épinglé, et l'ancienne clé ne l'a pas signé : « rien n'a été envoyé » ; l'espace reste arrêté jusqu'à un geste (le retirer et le rajouter, si la réinstallation est voulue) |                        |
 | Refusé par la stratégie du poste | Le dialogue, avant toute connexion                                                | « Le serveur … est refusé : la stratégie de ce poste ne permet que *.acme.internal » (le texte de la spec)                                                                                                                                                                        | (texte, § 10)          |
 
 - **La reprise** suit celle de la fondation 2b (250 ms, 500 ms, 1 s, 2 s, 4 s, puis toutes les 5 s), le tunnel SSH relancé au même rythme quand c'est lui qui est tombé ; « Réessayer » force un essai. Au-delà de 15 min, la session du serveur est oubliée : l'écran revient entier, mais un terminal ne reprend pas ce qu'il a écrit entre-temps (la fenêtre écrit ce qui est perdu). Un espace qui reprend ne gêne pas les autres : chacun a sa connexion, son tunnel et son jeton.
@@ -158,7 +168,8 @@ Rien qui ne soit dans `REMOTE.md`, mais à ne pas oublier dans MS-1 :
 - le nom de l'appareil et la date de sa révocation, quand un jeton est refusé (« depuis MacBook-Air, le 16 nov. ») ;
 - la liste des appareils d'un serveur, leur dernier passage et leur voie (SSH, WireGuard), la révocation et la création d'un code depuis un client appairé (S5) ;
 - un navigateur des dossiers (lister un dossier, ce qui est un dépôt et sa branche, ce qui est déjà un projet, la place libre du disque) ;
-- le nombre d'événements rattrapés à la reprise (« 12 événements rattrapés »), facultatif.
+- le nombre d'événements rattrapés à la reprise (« 12 événements rattrapés »), facultatif ;
+- pour un serveur joint par https (EX-3) : `servers_claim` et `servers_pair` (la prise et l'appairage, l'appareil de la clé du poste), `server_link` qui donne l'adresse de la porte du poste et son secret, `server_rotate_certificate` (« Renouveler le certificat ») ; la vue des serveurs porte `https` (l'adresse, l'empreinte épinglée).
 
 ## 10. Les textes, en français et en anglais
 

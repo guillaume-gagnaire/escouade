@@ -218,6 +218,7 @@ pub async fn pair(
             public_key: None,
             browser: None,
             scope: None,
+            desk: None,
         },
     )
     .await?;
@@ -248,6 +249,29 @@ pub async fn update_server(
     .await?
     {
         ToClient::UpdateAsked { to } => Ok(to),
+        _ => Err(Refusal::NoEscouade {
+            detail: tr!("réponse inattendue", "unexpected answer"),
+        }),
+    }
+}
+
+/// The server's own certificate renewed (EX-0, « Renouveler le certificat »), by this computer's token (or, through the
+/// door of a server reached by its address, its key, EX-3): the old fingerprint and the new one.
+pub async fn rotate(
+    stream: tokio::net::TcpStream,
+    port: u16,
+    token: &str,
+) -> Result<(String, String), Refusal> {
+    match ask(
+        stream,
+        port,
+        &ToServer::RotateCertificate {
+            token: token.to_string(),
+        },
+    )
+    .await?
+    {
+        ToClient::CertificateRotated { old, new } => Ok((old, new)),
         _ => Err(Refusal::NoEscouade {
             detail: tr!("réponse inattendue", "unexpected answer"),
         }),

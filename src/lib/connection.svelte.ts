@@ -30,7 +30,11 @@ export interface Machine {
 export interface ServerInfo {
   id: string;
   name: string;
+  /** The SSH host as typed back, or the https address of a server reached by it (EX-3). */
   ssh: string;
+  /** A server reached by its https address (EX-3), not by SSH: its fingerprint pinned when it serves its own
+   * certificate. */
+  https?: { url: string; fingerprint?: string; deviceId?: string };
   host: string;
   remotePort: number;
   device: string;

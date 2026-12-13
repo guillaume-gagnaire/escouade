@@ -116,7 +116,47 @@ export interface ShareDone {
   followUps: FollowUps;
 }
 
+/** A file left where it was by « Ramener en local »: the project has it otherwise. */
+export interface HomeLeft {
+  path: string;
+  why: string;
+}
+
+/** The confirmation of « Ramener en local » (MT-0): what is written in the project's folder, what is lost. */
+export interface HomePreview {
+  project: string;
+  name: string;
+  team: string;
+  teamName: string;
+  folder: string;
+  tickets: { id: string; key: string; title: string; column: string; same: boolean }[];
+  locals: number;
+  docs: string[];
+  docsSame: number;
+  docsLeft: HomeLeft[];
+  memories: { name: string; same: boolean }[];
+  teamKey: boolean;
+  lost: string[];
+  nothing: boolean;
+}
+
+export interface BroughtHome {
+  project: Project;
+  folder: string;
+  tickets: number;
+  ticketsSame: number;
+  docs: string[];
+  docsSame: number;
+  docsLeft: HomeLeft[];
+  memories: number;
+  memoriesSame: number;
+  teamKey: boolean;
+}
+
 export const teamShareApi = {
+  /** « Ramener en local » (MT-0): its confirmation, then the gesture; the team server is neither read nor written. */
+  homePreview: (project: string) => invoke<HomePreview>('team_home_preview', { project }),
+  home: (project: string) => invoke<BroughtHome>('team_home', { project }),
   preview: (project: string, team: string) => invoke<SharePreview>('team_share_preview', { project, team }),
   share: (project: string, team: string, choice: ShareChoice | null) => invoke<ShareDone>('team_share', { project, team, choice }),
   resume: (project: string) => invoke<ShareDone>('team_share_resume', { project }),

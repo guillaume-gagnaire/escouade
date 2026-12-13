@@ -38,9 +38,19 @@ impl Serving {
     }
 }
 
+/// What a server on the loopback is served with: http, as always, or its own certificate as on a host
+/// (`ESCOUADE_SERVER_TEST_OWN_TLS=1` of a build of development, EX-3: the tests reach it in wss without listening
+/// elsewhere). Never read from a socket: a Unix socket stays http.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Loopback {
+    #[default]
+    Http,
+    OwnCertificate,
+}
+
 /// The choice of § 4.5: `tls` (a certificate given, behind a proxy), `listen` (another address than the loopback),
 /// `socket` (a Unix socket), `proxied` (a TLS proxy named by `--allow-host` or `--trust-proxy`), `data` (where its own
-/// certificate is kept), `names` (its names).
+/// certificate is kept), `names` (its names), `loopback` (what the loopback is served with).
 pub fn serving(
     tls: &TlsArgs,
     listen: Option<IpAddr>,
@@ -48,6 +58,7 @@ pub fn serving(
     proxied: bool,
     data: &Path,
     names: &[String],
+    loopback: Loopback,
 ) -> Result<Serving> {
     match (&tls.cert, &tls.key) {
         (Some(cert), Some(key)) => {
@@ -83,7 +94,8 @@ pub fn serving(
             .into())
         }
     }
-    if socket || listen.is_none_or(|ip| ip.is_loopback()) {
+    let local = listen.is_none_or(|ip| ip.is_loopback());
+    if socket || (local && loopback == Loopback::Http) {
         return Ok(Serving::default());
     }
     if tls.behind_proxy || proxied {

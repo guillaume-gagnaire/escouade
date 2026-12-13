@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { connection, connectionOf, type Connection, type ServerInfo } from '../../lib/connection.svelte';
 import { setLang } from '../../lib/i18n';
 import { locks, NO_LOCKS } from '../../lib/locks.svelte';
-import { servers } from '../../lib/servers.svelte';
+import { adding, servers } from '../../lib/servers.svelte';
 import { spaceKey } from '../../lib/shortcuts';
 import {
   contentless,
@@ -357,16 +357,18 @@ describe('the machine of the title bar and its switcher (direction A, ESC-732)',
     expect(screen.getByRole('dialog', { name: 'Changer d’espace' })).toBeVisible();
   });
 
-  it('this computer alone: no machine in the title bar, « Se connecter à un serveur » in the logo’s menu', async () => {
+  it('this computer alone: no machine in the title bar, « Ajouter un serveur » in the logo’s menu', async () => {
     view([]);
     const { menu } = await import('../../lib/menu.svelte');
     render(TitleBar);
     expect(screen.queryByTestId('title-machine')).toBeNull();
     await userEvent.click(screen.getByTestId('logo-menu'));
-    const item = menu.open?.items.find((i) => i.label === 'Se connecter à un serveur…');
+    const item = menu.open?.items.find((i) => i.label === 'Ajouter un serveur…');
     expect(item).toBeDefined();
     item?.onClick?.();
-    expect(app.modal).toEqual({ kind: 'connectServer' });
+    expect(app.modal).toEqual({ kind: 'settings', page: 'servers' });
+    expect(adding.open).toBe(true);
+    adding.open = false;
     menu.open = null;
   });
 });
@@ -459,7 +461,7 @@ describe('Réglages', () => {
         { id: 'd2', name: 'Pixel 8', createdAt: 1, scope: 'phone' },
       ],
       remote_device_revoke: () => true,
-      remote_pair_code: () => ({ code: 'ABCD-EFGH', expiresAt: Date.UTC(2026, 10, 27, 10, 0) }),
+      remote_pair_code: () => ({ code: 'ABCD-EFGH', expiresAt: Date.UTC(2026, 10, 27, 10, 0), fingerprint: 'AB3D-EF5G-HJ6K-MN7P' }),
     });
     render(DevicesPage);
     const rows = await screen.findAllByTestId('device-row');
@@ -483,6 +485,8 @@ describe('Réglages', () => {
     await userEvent.click(screen.getByRole('button', { name: /Créer un code/ }));
     await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Créer le code' }));
     expect(await screen.findByTestId('device-code')).toHaveTextContent('ABCD-EFGH');
+    // The short fingerprint of its certificate with it (ESC-874).
+    expect(screen.getByTestId('device-code-fingerprint')).toHaveTextContent('AB3D-EF5G-HJ6K-MN7P');
     expect(backend.called('remote_pair_code')).toHaveLength(1);
     expect(screen.getByRole('button', { name: /Appairer un téléphone/ })).toBeVisible();
   });

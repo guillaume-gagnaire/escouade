@@ -61,6 +61,7 @@ fn the_command_line_reads_its_commands_and_options_and_help_is_never_a_command_r
             audit_flags: false,
             overseer: Default::default(),
             tls: Default::default(),
+            claim: Default::default(),
         }
     );
     // The audit machine (AU-5): `team audit` with the team server's options of the audit.
@@ -572,6 +573,7 @@ async fn pair(addr: SocketAddr, code: &str, name: &str) -> ToClient {
             public_key: None,
             browser: None,
             scope: None,
+            desk: None,
         },
     )
     .await;
@@ -1916,6 +1918,7 @@ async fn a_browser_pairs_by_its_key_and_proves_itself_and_the_log_says_neither_c
             public_key: Some(key.spki()),
             browser: Some("Chromium".into()),
             scope: None,
+            desk: None,
         },
     )
     .await;
@@ -1939,6 +1942,9 @@ async fn a_browser_pairs_by_its_key_and_proves_itself_and_the_log_says_neither_c
             forget: false,
             protocol: None,
             min_protocol: None,
+            address: None,
+            update: None,
+            rotate: false,
         },
     )
     .await;

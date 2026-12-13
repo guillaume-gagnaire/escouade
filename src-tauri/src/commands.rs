@@ -1349,6 +1349,18 @@ pub fn plugin_profile_secret(
     core.plugin_profile_secret(&id, &kind, &profile, &key, &value, in_file.unwrap_or(false))
 }
 
+/// « Déplacer vers le trousseau » of a profile's secret kept in the file (ESC-879).
+#[tauri::command(async)]
+pub fn plugin_profile_secret_move(
+    core: CoreState,
+    id: String,
+    kind: String,
+    profile: String,
+    key: String,
+) -> Result<(), String> {
+    core.plugin_profile_secret_move(&id, &kind, &profile, &key)
+}
+
 /// « Supprimer le profil » (ESC-530): its secrets erased, the projects that took it with none. The plugin's view, and
 /// those projects.
 #[tauri::command(async)]
@@ -7161,6 +7173,25 @@ pub async fn team_share_follow_ups(
     Ok(crate::teamshare::follow_ups(&project).await)
 }
 
+/// « Ramener en local » (MT-0): what would be written in the project's folder and what is lost; nothing is done, the
+/// server is not read.
+#[tauri::command]
+pub async fn team_home_preview(
+    core: CoreState<'_>,
+    project: String,
+) -> Res<crate::teamhome::HomePreview> {
+    core.team_home_preview(&project)
+        .await
+        .map_err(|e| format!("{e:#}"))
+}
+
+/// « Ramener en local » (MT-0): the team's project written into its folder (tickets with their ids, spec, decisions,
+/// documents, memory with its provenance), its Kanban made local. The server is neither read nor written.
+#[tauri::command]
+pub async fn team_home(core: CoreState<'_>, project: String) -> Res<crate::teamhome::BroughtHome> {
+    core.team_home(&project).await.map_err(|e| format!("{e:#}"))
+}
+
 /// « Proposer à l'équipe » (TU-3): a member proposes the project to the administrators; nothing else goes before
 /// their answer.
 #[tauri::command]
@@ -8257,6 +8288,78 @@ pub fn servers_ssh_hosts(servers: ServersState) -> Vec<crate::servers::sshconfig
     servers.ssh_hosts()
 }
 
+/// « Ajouter un serveur » (EX-1, ESC-873): the address typed, its kind recognized in the order of `docs/TEAM-MULTI.md`
+/// § 4.2 (a team link, `/.well-known/escouade`, the servers published before it), the probe carrying nothing secret.
+#[cfg(feature = "desktop")]
+#[tauri::command]
+pub async fn servers_recognize(
+    core: CoreState<'_>,
+    servers: ServersState<'_>,
+    input: String,
+) -> Res<crate::servers::recognize::Recognition> {
+    let settings = core.settings.read().clone();
+    let data = core.data.root().to_path_buf();
+    let held = core.inner().clone();
+    let policy = move |host: &str| held.locks.read().check_ssh_server(host);
+    let mut found = crate::servers::recognize::recognize(&settings, &data, &policy, &input).await;
+    // « Ce serveur t'attend » (EX-2): the owner's key it waits for is this computer's.
+    if let crate::servers::recognize::Recognition::Recognized(r) = &mut found {
+        if let Some(owner) = r.owner.as_deref() {
+            use crate::remoteapi::claim::OwnerKey;
+            let mine = servers.owner_line().ok();
+            let theirs = OwnerKey::parse(owner);
+            r.owner_mine =
+                Some(theirs.is_some() && theirs == mine.as_deref().and_then(OwnerKey::parse));
+        }
+    }
+    Ok(found)
+}
+
+/// The two lines that inscribe this computer in a new server's configuration (EX-2, `docs/TEAM-MULTI.md` § 4.5):
+/// `ESCOUADE_OWNER` (public) and `ESCOUADE_CLAIM_KEY` (a secret of one use, kept here until a claim used it).
+#[cfg(feature = "desktop")]
+#[tauri::command(async)]
+pub fn servers_claim_lines(servers: ServersState) -> Res<crate::servers::claim::ClaimLines> {
+    servers.claim_lines().map_err(err)
+}
+
+/// « Prendre le serveur » (EX-2): the server recognized at `ask.url` claimed by this computer, by its owner key or by
+/// the line of its log; nothing is signed, sent nor pinned before its certificate is proved. Its id, or the problem.
+#[cfg(feature = "desktop")]
+#[tauri::command]
+pub async fn servers_claim(
+    core: CoreState<'_>,
+    servers: ServersState<'_>,
+    ask: crate::servers::ServerClaimAsk,
+) -> Res<crate::servers::Outcome<String>> {
+    let settings = core.settings.read().clone();
+    let data = core.data.root().to_path_buf();
+    Ok(servers.inner().claim(&settings, &data, ask).await)
+}
+
+/// « Appairer ce poste » (EX-3): the server at `ask.url`, already taken, paired by the code its owner made, this
+/// computer's device there one of its key; nothing sent before its certificate is validated, pinned or proved. Its id,
+/// or the problem.
+#[cfg(feature = "desktop")]
+#[tauri::command]
+pub async fn servers_pair(
+    core: CoreState<'_>,
+    servers: ServersState<'_>,
+    ask: crate::servers::ServerPairAsk,
+) -> Res<crate::servers::Outcome<String>> {
+    let settings = core.settings.read().clone();
+    let data = core.data.root().to_path_buf();
+    Ok(servers.inner().pair_https(&settings, &data, ask).await)
+}
+
+/// « Renouveler le certificat » (EX-0, EX-3) of the server `id`, reached by its https address: asked by this
+/// computer's key, then the rotation followed here. The new fingerprint, or what refused it.
+#[cfg(feature = "desktop")]
+#[tauri::command]
+pub async fn server_rotate_certificate(servers: ServersState<'_>, id: String) -> Res<String> {
+    servers.inner().rotate_certificate(&id).await
+}
+
 /// Where a window connects, read before each of its tries: the main window to the server it is on (none on this
 /// computer); a space's own window (ESC-539, `space`: a server's id, or `here` for this computer) to that space.
 #[cfg(feature = "desktop")]
@@ -9237,6 +9340,10 @@ pub fn push_web_unsubscribe(core: CoreState) -> Res<bool> {
 pub struct PairCode {
     pub code: String,
     pub expires_at: i64,
+    /// The short fingerprint of the server's own certificate (EX-2, `docs/TEAM-MULTI.md` § 4.5), when it serves one:
+    /// shown beside the code (`ABCD-EFGH · AB3D-EF5G-HJ6K-MN7P`), compared by the new device before the code leaves.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fingerprint: Option<String>,
 }
 
 /// The window, or a device of the scope `computer` (ESC-570): a phone never makes devices, even should its command's
@@ -9274,6 +9381,7 @@ pub fn remote_pair_code(core: CoreState) -> Res<PairCode> {
     Ok(PairCode {
         code: code.text,
         expires_at: code.expires_at,
+        fingerprint: crate::remoteapi::server::fingerprint_for(core.data.root()).map(|f| f.short()),
     })
 }
 

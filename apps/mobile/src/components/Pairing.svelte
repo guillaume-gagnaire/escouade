@@ -82,6 +82,10 @@
             {/if}
           </span>
         </p>
+        {#if found?.fingerprint}
+          <!-- The short fingerprint of its certificate, as its QR code carries it (ESC-874): the same as its log says. -->
+          <p class="row fp" data-testid="pair-fingerprint">{t('mobile.pair.fingerprint', { fingerprint: found.fingerprint })}</p>
+        {/if}
       </div>
       <label class="fld">
         <span class="mk-label">{t('mobile.pair.nameLabel')}</span>
@@ -346,6 +350,12 @@
     flex: none;
     display: grid;
     color: var(--teal-ink);
+  }
+  .fp {
+    min-height: 40px;
+    font-family: var(--mono);
+    font-size: var(--small);
+    color: var(--muted);
   }
   .found {
     min-width: 0;

@@ -591,6 +591,24 @@ class SettingsForm {
     this.projects[p.id] = structuredClone(d);
   }
 
+  /**
+   * « Nommer chef d’escouade » / « Retirer le rôle… » from an agent's menu (ESC-882): the project's draft takes the chef
+   * (an agent's id, null for none) and is saved at once, as when it is chosen on Réglages › Projets › Équipe — same
+   * draft, same `update_project` —, so the page shows it, open or opened later. Its draft is read from the app first
+   * (made if the window was never opened, else made fresh unless it holds changes of the user's, which go with it).
+   */
+  setChef(projectId: string, chef: string | null): Promise<boolean> {
+    const p = app.projects.find((x) => x.id === projectId);
+    if (!p) return Promise.resolve(false);
+    if (!this.projects[projectId]) {
+      const d = draftOf(p);
+      this.#base = { ...this.#base, projects: { ...this.#base.projects, [projectId]: d } };
+      this.projects[projectId] = structuredClone(d);
+    } else this.refresh(p);
+    this.projects[projectId].chef = chef ?? '';
+    return this.flush();
+  }
+
   /** A launch command for the project on screen in the modal, run by the first shell found. */
   addCommand() {
     this.project?.runCommands.push({

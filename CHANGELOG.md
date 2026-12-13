@@ -9,6 +9,24 @@ Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. 
 - Serveur d’équipe : un même serveur tient plusieurs équipes, chacune fermée aux autres. Cela casse la compatibilité pour qui héberge un serveur d’équipe : il refuse les versions d’Escouade d’avant et ne reprend pas sa base, à exporter avant de repartir d’un volume vide ; la commande `init` disparaît.
 - Équipe : un appareil entre dans plusieurs équipes d’un même serveur avec un seul compte et une seule connexion, chaque équipe gardant ses clés, sa tuile et ses projets. Un serveur d’équipe d’avant est refusé en disant que son administrateur doit le réinstaller, et une équipe d’avant restée sur le poste propose seulement de la retirer.
 - Réglages d’équipe : une version tapée avant la fin du chargement de l’écran n’est plus effacée.
+
+## [2.3.0-beta.22] — 2026-12-12
+
+- Serveurs : les réglages Réseau privé d’un serveur montrent les lignes `extra_hosts` à coller dans son Compose pour les noms en boucle locale, et disent s’ils sont allumés ; plus besoin du terminal de Coolify pour les obtenir.
+
+## [2.3.0-beta.21] — 2026-12-12
+
+- Serveurs : un serveur d’exécution s’ouvre maintenant par son adresse https, sans compte SSH sur sa machine : ce poste s’y présente par sa clé, et aucun jeton ne passe sur le réseau. Un serveur déjà pris s’appaire par le code de son propriétaire, et « Renouveler le certificat » est dans les réglages de l’espace ; les serveurs connus par SSH marchent comme avant.
+
+## [2.3.0-beta.20] — 2026-12-11
+
+- Agents : le clic droit sur un agent le nomme chef d’escouade, ou lui retire ce rôle, sans passer par les réglages du projet.
+- Serveurs : un serveur d’exécution neuf se prend sans console. « Ajouter un serveur » donne la ligne qui inscrit ce poste dans sa configuration, ou prend le code que son journal affiche ; le code d’appairage et le QR du téléphone portent l’empreinte de son certificat, vérifiée avant d’envoyer quoi que ce soit.
+
+## [2.3.0-beta.19] — 2026-12-11
+
+- Serveurs : « Ajouter un serveur » n’a plus qu’un champ, l’adresse du serveur. Escouade reconnaît seul s’il s’agit d’un serveur d’équipe ou d’exécution, sans rien envoyer de secret, et dit clairement ce qui ne va pas et quoi faire. On n’ajoute plus de serveur par SSH ; ceux déjà connus ainsi marchent comme avant.
+- Équipe : « Ramener en local » remet un projet partagé dans son dossier, tickets, spec, décisions, documents et mémoire compris, et son Kanban redevient local, sans rien changer au serveur d’équipe. À faire avant de passer à un serveur d’équipe neuf.
 - Serveurs : les deux sortes de serveurs passent en https d’office, par un certificat qui leur est propre quand rien ne tient TLS devant eux. Escouade ne s’y fie qu’après une preuve de son empreinte, suit seul un certificat renouvelé par le serveur, et refuse une adresse en http ailleurs que sur ce poste.
 - Équipe : une nouvelle version d'Escouade marche encore avec un serveur d'équipe plus ancien tant que leur protocole est le même ; sinon, la fenêtre dit lequel mettre à jour, et une fonction que le serveur n'a pas encore se dit en attente de sa mise à jour au lieu d'une erreur.
 - Serveurs : face à un serveur d’avant la compatibilité par protocole, Escouade dit clairement que c’est le serveur à mettre à jour, une fois pour toutes, et jamais ce poste.
@@ -283,6 +301,10 @@ Aucun changement visible depuis la version précédente.
 - Les stratégies du poste couvrent maintenant tout ce qu’un service informatique peut imposer (proxy et certificats, plugins, projets privés, voix, mises à jour, modèles et effort, serveurs, clients MCP extérieurs), et s’appliquent sans redémarrer quand il les change. Escouade est livré avec son ADMX, un profil MDM d’exemple et une page de la doc qui dit comment les déployer.
 - Un agent qui lit une PR de GitHub en a maintenant tout : sa description, ses commits, ses fichiers et ses fils de discussion avec leurs réponses et leur état. C’est la première pierre de la vue des PR dans Escouade.
 - Sécurité : sept constats faibles de l’audit de la 2.2.0 corrigés. Un plugin de harness n’écrit plus à travers un lien hors du dossier de l’agent ni un script à côté de ses réglages, un harness ne peut plus arrêter l’app par une longueur de message absurde, la sortie d’un plugin est plafonnée à sa mémoire par tour, les variables des tests ne sont plus lues par l’app publiée, les serveurs locaux coupent plus tôt une connexion muette, la fenêtre et le site ont des politiques de sécurité plus strictes.
+
+## [2.2.28] — 2026-12-11
+
+- Plugins : sans trousseau système (WSL notamment), les secrets d’un profil (mot de passe, configuration .ovpn) peuvent eux aussi être gardés dans un fichier lisible de toi seul, au choix sous chaque champ, comme les autres secrets d’un plugin. Merci pour le signalement (#37).
 
 ## [2.2.26] — 2026-12-08
 

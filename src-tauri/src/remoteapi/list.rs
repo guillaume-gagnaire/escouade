@@ -193,6 +193,9 @@ escouade_command::commands! {
         commands::team_share_resume,
         // Ses suites, relues quand la bulle de la barre de titre s'ouvre (TU-4).
         commands::team_share_follow_ups,
+        // « Ramener en local » un projet d'équipe, avant le protocole d'équipe 2 (MT-0).
+        commands::team_home_preview,
+        commands::team_home,
         // Un membre propose un projet entier, un administrateur répond (TU-3).
         commands::team_share_propose,
         commands::team_project_asks,
@@ -286,6 +289,7 @@ escouade_command::commands! {
         commands::plugin_profile_save,
         commands::plugin_profile_secret,
         commands::plugin_profile_delete,
+        commands::plugin_profile_secret_move,
         commands::plugin_project_set,
         commands::plugin_project_write,
         // The plugins' secrets kept in a file, without a keychain (ESC-499): the file of the core's machine.
@@ -704,6 +708,11 @@ escouade_command::commands! {
         // « Se connecter à un serveur » (ESC-537): this computer's servers, their tunnel and their pairing.
         commands::servers_view,
         commands::servers_ssh_hosts,
+        commands::servers_recognize,
+        commands::servers_claim_lines,
+        commands::servers_claim,
+        commands::servers_pair,
+        commands::server_rotate_certificate,
         commands::server_link,
         commands::server_links,
         commands::space_window,

@@ -41,6 +41,10 @@ export interface NetworkStatus {
   /** The entry's address, while it is open. */
   entry?: string;
   gate: boolean;
+  /** Whether the names on the loopback are on (`--gate-loopback`, RP-7). */
+  loopback?: boolean;
+  /** The Compose's `extra_hosts` for the projects' lists, `name:127.77.x.y` (`escouade-server gate-hosts`, EX-5). */
+  extraHosts?: string[];
   connectors: ConnectorView[];
   pending: { name: string; expiresAt: number }[];
   removed: RemovedConnector[];
@@ -204,6 +208,11 @@ export function versionNote(c: Pick<ConnectorView, 'versionState'>): 'outdated' 
 /** The command the IT department runs on the connector's machine. */
 export function pairCommand(entry: string, code: string): string {
   return `escouade-connector pair ${entry} ${code}`;
+}
+
+/** The `extra_hosts` to paste under the service of the Compose, as `escouade-server gate-hosts` writes them (EX-5). */
+export function extraHostsYaml(lines: string[]): string {
+  return ['extra_hosts:', ...lines.map((l) => `  - '${l}'`)].join('\n');
 }
 
 /** The time a code has left, `m:ss`; null once it expired. */

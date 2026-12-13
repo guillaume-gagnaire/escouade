@@ -269,6 +269,21 @@ async fn a_project_s_list_is_written_within_its_connector_s_ceiling_and_the_gate
     assert!(h.core.set_project_hosts("no-project", vec![]).is_err());
     // The list kept as it was; emptied, the project reaches nothing of the private network.
     assert_eq!(h.core.project_hosts(&p.id).unwrap().hosts.len(), 2);
+    // The Compose's extra_hosts shown read only (EX-5, `escouade-server gate-hosts`): one line per host by name, the
+    // same as the command gives; the names on the loopback stay off without --gate-loopback.
+    let status = h.core.private_network_status();
+    let lists = escouade_gate::Lists::read(&h.core.lists_file()).unwrap();
+    assert_eq!(
+        status.extra_hosts,
+        escouade_gate::loopback::extra_hosts(&lists)
+    );
+    assert_eq!(status.extra_hosts.len(), 2, "{:?}", status.extra_hosts);
+    assert!(status
+        .extra_hosts
+        .iter()
+        .any(|l| l.starts_with("gitlab.acme.internal:127.77.")));
+    assert!(crate::privatenet::extra_hosts_yaml(&lists).contains(&status.extra_hosts[0]));
+    assert!(!status.loopback);
     h.core.set_project_hosts(&p.id, vec![]).unwrap();
     assert!(h.core.project_hosts(&p.id).unwrap().hosts.is_empty());
     let status = h.core.private_network_status();
@@ -284,7 +299,8 @@ async fn a_core_that_serves_no_private_network_refuses_the_pairing_and_shows_not
     let err = h.core.pair_connector("Acme").unwrap_err().to_string();
     assert!(err.contains("--connector-listen"), "{err}");
     let status = h.core.private_network_status();
-    assert!(!status.served && !status.gate);
+    assert!(!status.served && !status.gate && !status.loopback);
     assert!(status.connectors.is_empty() && status.entry.is_none());
+    assert!(status.extra_hosts.is_empty());
     assert!(h.core.gate_journal().is_empty());
 }

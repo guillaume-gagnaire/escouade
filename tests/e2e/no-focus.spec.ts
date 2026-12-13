@@ -7,7 +7,8 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
-import { addProject, expect, openSettingsPage, SHOW, test, unfoldSections } from './fixture';
+import { addProject, expect, SHOW, test, unfoldSections } from './fixture';
+import { knownOverSsh } from './server';
 import { appWindows, watchForeground } from './foreground';
 
 const EXE = process.env.ESCOUADE_E2E_EXE ?? path.join(process.cwd(), 'src-tauri', 'target', 'debug', 'escouade.exe');
@@ -16,17 +17,8 @@ test.use({ sshServer: true, preStart: { run: () => ({ osNotifications: true, sou
 
 /** « Se connecter à un serveur » to `travail`, paired over SSH: the main window goes on it. */
 async function connect(page: Page) {
-  const settings = await openSettingsPage(page, 'Serveurs');
-  await settings.getByTestId('servers-connect').click();
-  const dialog = page.getByRole('dialog', { name: 'Se connecter à un serveur' });
-  await dialog.getByRole('radio').filter({ hasText: 'travail' }).first().click();
-  await dialog.getByRole('button', { name: /^Se connecter/ }).click();
-  await expect(dialog.getByText('Appairer ce poste à travail')).toBeVisible({ timeout: 30_000 });
-  await dialog.getByTestId('pair-over-ssh').click();
-  const code = dialog.getByRole('group', { name: 'Code d’appairage, 8 caractères' });
-  await expect(code.getByRole('textbox').last()).not.toHaveValue('', { timeout: 30_000 });
-  await dialog.getByRole('textbox', { name: 'Nom de l’espace' }).fill('Travail');
-  await dialog.getByRole('button', { name: /^Appairer/ }).click();
+  // Known by SSH, as « Se connecter à un serveur » paired it before EX-1 (its code got over SSH): the window on it.
+  await knownOverSsh(page, 'travail', 'Travail');
   await expect(page.getByTestId('title-machine')).toContainText('Travail', { timeout: 60_000 });
 }
 

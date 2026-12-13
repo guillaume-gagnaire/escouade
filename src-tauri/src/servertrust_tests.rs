@@ -22,7 +22,8 @@ use crate::remoteapi::proto::{self, ToClient, ToServer};
 use crate::remoteapi::server::{Limits, Listen, Served};
 use crate::remoteapi::{self, codes};
 use crate::remoteapi_tests::code_of;
-use crate::server::{cert, TlsArgs};
+use crate::server::cert::{self, Loopback};
+use crate::server::TlsArgs;
 use crate::servertrust::{client_for, pinned_fingerprint, prove, reach};
 
 fn names() -> Vec<String> {
@@ -39,7 +40,7 @@ fn the_run_server_serves_https_but_on_the_loopback_a_socket_behind_a_proxy_or_by
     let none = TlsArgs::default();
     // The loopback (the default), a Unix socket: http, from this machine alone; nothing drawn.
     for (listen, socket) in [(None, false), (loopback, false), (any, true)] {
-        let s = cert::serving(&none, listen, socket, false, d, &names()).unwrap();
+        let s = cert::serving(&none, listen, socket, false, d, &names(), Loopback::Http).unwrap();
         assert!(s.tls.is_none() && s.mode.is_none() && s.own.is_none());
         assert_eq!(s.scheme(), "ws");
     }
@@ -49,20 +50,20 @@ fn the_run_server_serves_https_but_on_the_loopback_a_socket_behind_a_proxy_or_by
         ..Default::default()
     };
     for (args, proxied) in [(&behind, false), (&none, true)] {
-        let s = cert::serving(args, any, false, proxied, d, &names()).unwrap();
+        let s = cert::serving(args, any, false, proxied, d, &names(), Loopback::Http).unwrap();
         assert!(s.tls.is_none() && s.own.is_none());
         assert_eq!(s.mode, Some(TlsMode::Public));
     }
     assert!(!d.join(own::DIR).exists());
 
     // Elsewhere: its own certificate, drawn at the first start, kept at the next.
-    let s = cert::serving(&none, any, false, false, d, &names()).unwrap();
+    let s = cert::serving(&none, any, false, false, d, &names(), Loopback::Http).unwrap();
     assert_eq!(s.mode, Some(TlsMode::Own));
     assert_eq!(s.scheme(), "wss");
     let first = s.own.as_ref().unwrap().fingerprint();
     assert_eq!(s.own.as_ref().unwrap().kind(), Kind::Run);
     assert!(d.join(own::DIR).join(own::KEY_FILE).exists());
-    let again = cert::serving(&none, any, false, false, d, &names()).unwrap();
+    let again = cert::serving(&none, any, false, false, d, &names(), Loopback::Http).unwrap();
     assert_eq!(again.own.unwrap().fingerprint(), first);
 
     // A certificate without its key, or the reverse: refused.
@@ -79,7 +80,7 @@ fn the_run_server_serves_https_but_on_the_loopback_a_socket_behind_a_proxy_or_by
             ..Default::default()
         },
     ] {
-        assert!(cert::serving(&half, any, false, false, d, &names()).is_err());
+        assert!(cert::serving(&half, any, false, false, d, &names(), Loopback::Http).is_err());
     }
     // A certificate given: served, said public; its own passes to it by a statement its key signs, then erased.
     let args = TlsArgs {
@@ -87,7 +88,7 @@ fn the_run_server_serves_https_but_on_the_loopback_a_socket_behind_a_proxy_or_by
         key: Some(given_dir.join(own::KEY_FILE)),
         behind_proxy: false,
     };
-    let s = cert::serving(&args, any, false, false, d, &names()).unwrap();
+    let s = cert::serving(&args, any, false, false, d, &names(), Loopback::Http).unwrap();
     assert!(s.tls.is_some() && s.own.is_none());
     assert_eq!(s.mode, Some(TlsMode::Public));
     assert!(!d.join(own::DIR).join(own::KEY_FILE).exists());
@@ -95,6 +96,79 @@ fn the_run_server_serves_https_but_on_the_loopback_a_socket_behind_a_proxy_or_by
     let last = chain.last().unwrap();
     assert_eq!((last.old, last.new), (first, given.fingerprint()));
     assert!(last.verify());
+}
+
+#[test]
+fn a_server_on_the_loopback_takes_its_own_certificate_only_when_told_never_by_a_false_address() {
+    let dir = tempfile::tempdir().unwrap();
+    let d = dir.path();
+    let loopback: Option<IpAddr> = Some("127.0.0.1".parse().unwrap());
+    let none = TlsArgs::default();
+    // Http, the default: the loopback stays http.
+    for listen in [None, loopback] {
+        let s = cert::serving(
+            &none,
+            listen,
+            false,
+            false,
+            d,
+            &names(),
+            Loopback::default(),
+        )
+        .unwrap();
+        assert!(s.tls.is_none() && s.mode.is_none() && s.own.is_none());
+    }
+    assert!(!d.join(own::DIR).exists());
+    // A Unix socket stays http whatever it is told.
+    let s = cert::serving(
+        &none,
+        None,
+        true,
+        false,
+        d,
+        &names(),
+        Loopback::OwnCertificate,
+    )
+    .unwrap();
+    assert!(s.tls.is_none() && s.mode.is_none());
+    assert!(!d.join(own::DIR).exists());
+    // Told so (EX-3's tests): its own certificate on the loopback, as on a host, drawn once and kept.
+    for listen in [None, loopback] {
+        let s = cert::serving(
+            &none,
+            listen,
+            false,
+            false,
+            d,
+            &names(),
+            Loopback::OwnCertificate,
+        )
+        .unwrap();
+        assert_eq!(s.mode, Some(TlsMode::Own));
+        assert_eq!(s.scheme(), "wss");
+        assert_eq!(s.own.as_ref().unwrap().kind(), Kind::Run);
+    }
+    assert!(d.join(own::DIR).join(own::KEY_FILE).exists());
+    // A certificate given still comes first.
+    let elsewhere = tempfile::tempdir().unwrap();
+    OwnCert::load_or_create(elsewhere.path(), Kind::Run, &names()).unwrap();
+    let given = elsewhere.path().join(own::DIR);
+    let args = TlsArgs {
+        cert: Some(given.join(own::CERT_FILE)),
+        key: Some(given.join(own::KEY_FILE)),
+        behind_proxy: false,
+    };
+    let s = cert::serving(
+        &args,
+        loopback,
+        false,
+        false,
+        d,
+        &names(),
+        Loopback::OwnCertificate,
+    )
+    .unwrap();
+    assert_eq!(s.mode, Some(TlsMode::Public));
 }
 
 /// The first answer of the API to `message` over wss, with `tls` (the client's configuration): Err when the handshake

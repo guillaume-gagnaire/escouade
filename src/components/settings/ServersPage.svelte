@@ -9,7 +9,8 @@
   import { connection, type ServerInfo } from '../../lib/connection.svelte';
   import { fDate } from '../../lib/format';
   import { t } from '../../lib/i18n';
-  import { forgetServer, goHome, goToServer, loadServers, openConnect, retryNow, servers } from '../../lib/servers.svelte';
+  import { adding, forgetServer, goHome, goToServer, loadServers, openConnect, retryNow, servers } from '../../lib/servers.svelte';
+  import AddServer from './AddServer.svelte';
   import { app } from '../../lib/state.svelte';
   import { lockLine } from '../../lib/locks.svelte';
   import { ownLocks, spacesState } from '../../lib/spaces.svelte';
@@ -149,89 +150,95 @@
   </button>
 {/snippet}
 
-<Group
-  title={t('servers.settings.listTitle')}
-  note={servers.view
-    ? servers.view.tokensInFile
-      ? t('servers.settings.tokensInFile')
-      : t('servers.settings.tokensInKeychain')
-    : undefined}
-  data-testid="servers-group"
->
-  {#snippet action()}
-    {#if list.length}{@render connectButton()}{/if}
-  {/snippet}
-  {#if list.length}
-    <ul class="list" aria-label={t('servers.settings.title')}>
-      {#each list as s (s.id)}
-        {@const pill = stateOf(s)}
-        <li class="srow" data-testid="server-row" data-state={s.problem?.kind ?? (s.active ? connection.state : 'idle')}>
-          <SpacePlate name={s.name} size={28} cut={pill.tone === 'wait'} />
-          <div class="main">
-            <div class="l1">
-              <b>{s.name}</b>
-              <span class="pill {pill.tone}">
-                {#if pill.tone === 'wait'}<Icon name="refresh" size={11} />{/if}{pill.text}
-              </span>
-              <span class="mono host">{s.ssh}{s.host && s.host !== s.ssh ? ` → ${s.host}` : ''}</span>
-            </div>
-            <!-- A problem's line says how to get out of it (the ssh command of an unknown key): it wraps, never cut. -->
-            <span class="l2" class:said={!!s.problem}>{lineOf(s)}</span>
-          </div>
-          <div class="acts">
-            {#if s.active}
-              {#if connection.state === 'open'}
-                <button class="btn" onclick={() => void goHome()}>{t('servers.backHome')}</button>
-              {:else}
-                <button class="btn" onclick={() => void retryNow()}>{t('servers.problem.retry')}</button>
-              {/if}
-            {:else if s.problem?.kind === 'hostKey'}
-              <button class="btn" onclick={() => void copy(`ssh ${s.ssh}`)}>
-                <Icon name="copy" size={12} />{t('servers.problem.hostKey.copy')}
-              </button>
-            {:else if s.problem?.kind === 'revoked'}
-              <button class="btn" onclick={() => openConnect(s.id)}>{t('servers.problem.revoked.again')}</button>
-            {:else}
-              <button class="btn" disabled={busy === s.id} onclick={() => void open(s)}>
-                {s.problem ? t('servers.problem.retry') : t('servers.settings.open')}
-              </button>
-            {/if}
-            <button class="btn ghost danger" disabled={busy === s.id} onclick={() => (confirm = s)}>{t('servers.settings.remove')}</button>
-          </div>
-          {#if confirm?.id === s.id}
-            {@const c = confirm}
-            <div class="confirm" role="alertdialog" aria-label={t('servers.settings.removeTitle', { name: c.name })}>
-              <b>{t('servers.settings.removeTitle', { name: c.name })}</b>
-              <p>{t('servers.settings.removeText')}</p>
-              <div class="acts">
-                <button class="btn" onclick={() => (confirm = null)}>{t('common.cancel')}</button>
-                <button class="btn primary danger-bg" onclick={() => void remove(c)}>{t('servers.settings.remove')}</button>
+{#if adding.open}
+  <AddServer />
+{:else}
+  <Group
+    title={t('servers.settings.listTitle')}
+    note={servers.view
+      ? servers.view.tokensInFile
+        ? t('servers.settings.tokensInFile')
+        : t('servers.settings.tokensInKeychain')
+      : undefined}
+    data-testid="servers-group"
+  >
+    {#snippet action()}
+      {#if list.length}{@render connectButton()}{/if}
+    {/snippet}
+    {#if list.length}
+      <ul class="list" aria-label={t('servers.settings.title')}>
+        {#each list as s (s.id)}
+          {@const pill = stateOf(s)}
+          <li class="srow" data-testid="server-row" data-state={s.problem?.kind ?? (s.active ? connection.state : 'idle')}>
+            <SpacePlate name={s.name} size={28} cut={pill.tone === 'wait'} />
+            <div class="main">
+              <div class="l1">
+                <b>{s.name}</b>
+                <span class="pill {pill.tone}">
+                  {#if pill.tone === 'wait'}<Icon name="refresh" size={11} />{/if}{pill.text}
+                </span>
+                <span class="mono host">{s.ssh}{s.host && s.host !== s.ssh ? ` → ${s.host}` : ''}</span>
               </div>
+              <!-- A problem's line says how to get out of it (the ssh command of an unknown key): it wraps, never cut. -->
+              <span class="l2" class:said={!!s.problem}>{lineOf(s)}</span>
             </div>
-          {/if}
-        </li>
-      {/each}
-    </ul>
-  {:else if servers.view}
-    <div class="empty" data-testid="servers-empty">
-      <span class="ic" aria-hidden="true"><Icon name="server" size={16} /></span>
-      <div class="what">
-        <b>{t('servers.settings.emptyTitle')}</b>
-        <p>{t('servers.settings.emptyText')}</p>
+            <div class="acts">
+              {#if s.active}
+                {#if connection.state === 'open'}
+                  <button class="btn" onclick={() => void goHome()}>{t('servers.backHome')}</button>
+                {:else}
+                  <button class="btn" onclick={() => void retryNow()}>{t('servers.problem.retry')}</button>
+                {/if}
+              {:else if s.problem?.kind === 'hostKey'}
+                <button class="btn" onclick={() => void copy(`ssh ${s.ssh}`)}>
+                  <Icon name="copy" size={12} />{t('servers.problem.hostKey.copy')}
+                </button>
+              {:else if s.problem?.kind === 'revoked'}
+                <button class="btn" onclick={() => openConnect(s.id)}>{t('servers.problem.revoked.again')}</button>
+              {:else}
+                <button class="btn" disabled={busy === s.id} onclick={() => void open(s)}>
+                  {s.problem ? t('servers.problem.retry') : t('servers.settings.open')}
+                </button>
+              {/if}
+              <button class="btn ghost danger" disabled={busy === s.id} onclick={() => (confirm = s)}>
+                {t('servers.settings.remove')}
+              </button>
+            </div>
+            {#if confirm?.id === s.id}
+              {@const c = confirm}
+              <div class="confirm" role="alertdialog" aria-label={t('servers.settings.removeTitle', { name: c.name })}>
+                <b>{t('servers.settings.removeTitle', { name: c.name })}</b>
+                <p>{t('servers.settings.removeText')}</p>
+                <div class="acts">
+                  <button class="btn" onclick={() => (confirm = null)}>{t('common.cancel')}</button>
+                  <button class="btn primary danger-bg" onclick={() => void remove(c)}>{t('servers.settings.remove')}</button>
+                </div>
+              </div>
+            {/if}
+          </li>
+        {/each}
+      </ul>
+    {:else if servers.view}
+      <div class="empty" data-testid="servers-empty">
+        <span class="ic" aria-hidden="true"><Icon name="server" size={16} /></span>
+        <div class="what">
+          <b>{t('servers.settings.emptyTitle')}</b>
+          <p>{t('servers.settings.emptyText')}</p>
+        </div>
+        {@render connectButton()}
       </div>
-      {@render connectButton()}
-    </div>
-  {/if}
-</Group>
-
-<!-- A server's backup opened on this computer (ESC-35): here too, for a server that is gone. -->
-{#if !served}
-  <Group title={t('spaces.backup.openGroup')} data-testid="servers-backups">
-    <OpenBackup />
+    {/if}
   </Group>
+
+  <!-- A server's backup opened on this computer (ESC-35): here too, for a server that is gone. -->
+  {#if !served}
+    <Group title={t('spaces.backup.openGroup')} data-testid="servers-backups">
+      <OpenBackup />
+    </Group>
+  {/if}
 {/if}
 
-{#if policies.length}
+{#if policies.length && !adding.open}
   <Group title={t('spaces.policies.title')}>
     <ul class="list">
       {#each policies as r (r.key)}

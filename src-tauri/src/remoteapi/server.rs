@@ -364,6 +364,10 @@ pub struct RemoteApi {
     page: Mutex<Option<Arc<Page>>>,
     /// How it is served (EX-0): what `/.well-known/escouade` says, the certificate a rotation renews.
     tls: Mutex<Served>,
+    /// How a new server is claimed (EX-2): its id, the owner's key, the claim key, the claim code; none in the app.
+    claim: Mutex<Option<Arc<super::claim::ClaimConfig>>>,
+    /// Held while a claim adds its device: two claims at once never both find the server free.
+    claiming: Mutex<()>,
 }
 
 /// How the API is served (EX-0, `docs/TEAM-MULTI.md` § 4.5): `/.well-known/escouade`'s `tls` and `rotations`.
@@ -514,6 +518,8 @@ impl RemoteApi {
             hosts: Mutex::new(Arc::new(Vec::new())),
             page: Mutex::new(None),
             tls: Mutex::new(Served::default()),
+            claim: Mutex::new(None),
+            claiming: Mutex::new(()),
         });
         match (&listener, on_socket) {
             (Some(_), Some(path)) => log::info!("remote API: listening on the socket {path}"),
@@ -529,7 +535,40 @@ impl RemoteApi {
     /// How it is served, from now on (EX-0): what `/.well-known/escouade` says, and the certificate `rotateCertificate`
     /// renews.
     pub fn set_tls(&self, served: Served) {
+        set_served_fingerprint(
+            served.data.as_deref(),
+            served.own.as_ref().map(|o| o.fingerprint()),
+        );
         *self.tls.lock() = served;
+    }
+
+    /// How a new server is claimed, from now on (EX-2): none, the claim message is refused (`way`).
+    pub fn set_claim(&self, claim: Option<super::claim::ClaimConfig>) {
+        *self.claim.lock() = claim.map(Arc::new);
+    }
+
+    /// The line of the log of a server that waits for its owner (EX-2): its claim code with the short fingerprint of
+    /// its own certificate, or the owner's key it waits for.
+    pub fn claim_line(&self) -> String {
+        let claim = self.claim.lock().clone();
+        let code = claim
+            .as_ref()
+            .and_then(|c| c.code.as_ref())
+            .map(|g| g.lock().code().to_string());
+        let fingerprint = {
+            let served = self.tls.lock();
+            match served.mode {
+                Some(escouade_cert::TlsMode::Own) => served.own.as_ref().map(|o| o.fingerprint()),
+                _ => None,
+            }
+        };
+        super::claim::log_line(code.as_deref(), fingerprint.as_ref())
+    }
+
+    /// No device paired yet: the server waits for its owner (`/.well-known/escouade`'s `claimable`).
+    pub fn claimable(&self) -> bool {
+        self.devices.refresh();
+        self.devices.list().is_empty()
     }
 
     /// `/.well-known/escouade` (EX-0, § 4.2, § 4.5): its kind, its protocols, how it is served and the chain of its
@@ -537,11 +576,18 @@ impl RemoteApi {
     pub fn well_known(&self) -> escouade_cert::WellKnown {
         let served = self.tls.lock().clone();
         let protocols = self.services.core().host.protocols();
+        let claim = self.claim.lock().clone();
+        let claimable = claim.is_some() && self.claimable();
         escouade_cert::WellKnown {
             escouade: "run".into(),
             protocol: Some(protocols.protocol),
             min_protocol: Some(protocols.min_client),
-            claimable: None,
+            claimable: claim.as_ref().map(|_| claimable),
+            owner: claim
+                .as_ref()
+                .filter(|_| claimable)
+                .and_then(|c| c.owner)
+                .map(|k| k.line()),
             tls: served.mode,
             rotations: served
                 .data
@@ -636,12 +682,14 @@ impl RemoteApi {
     /// refusal's code and text. A refused code counts as a failed handshake of its source; past the failures of its
     /// source, or the wrong codes of all those of its reach (this machine, or elsewhere) in the minute, the code is
     /// refused unread (`Wait`), the code waiting on (ESC-654, SR1-04). The log says neither the code nor the token.
+    #[allow(clippy::too_many_arguments)]
     fn pair(
         &self,
         code: &str,
         name: &str,
         key: Option<&str>,
         browser: Option<(super::devices::BrowserKey, super::Scope)>,
+        desk: Option<super::devices::DeskKey>,
         tunnel: bool,
         source: &Source,
     ) -> std::result::Result<Paired, (&'static str, String, Option<&'static str>)> {
@@ -741,6 +789,27 @@ impl RemoteApi {
                 }
             };
         }
+        // A computer's device of a key (EX-3): its key kept, no token made nor given; a computer's code alone.
+        if let Some(desk) = desk {
+            if redeemed.scope != super::Scope::Computer {
+                log::warn!("remote API: a computer's pairing refused: the code is a phone's");
+                let refusal = super::pairing::Refusal::NoCode;
+                return Err((codes::PAIRING, refusal.text(), Some(refusal.code())));
+            }
+            return match self.devices.add_desk(&name, paired_by.as_deref(), desk) {
+                Ok(device) => {
+                    log::info!(
+                        "remote API: device « {} » paired (a computer's key, over https)",
+                        device.name
+                    );
+                    Ok((device, String::new(), None))
+                }
+                Err(e) => {
+                    log::error!("remote API: a paired computer not kept: {e:#}");
+                    Err((codes::PAIRING, e.to_string(), None))
+                }
+            };
+        }
         let given = derived.as_ref().map(|d| d.token.clone());
         match self
             .devices
@@ -796,6 +865,18 @@ impl RemoteApi {
                 ),
             ));
         };
+        self.rotate_for(&device).await
+    }
+
+    /// The rotation of the server's own certificate asked by `device`, known by its token or by its proof (EX-3): a
+    /// computer's alone; refused when it holds no certificate of its own.
+    async fn rotate_for(
+        &self,
+        device: &super::devices::Device,
+    ) -> Result<(String, String), (&'static str, String)> {
+        if let Err(e) = self.services.core().locks.read().check_remote_api() {
+            return Err((codes::POLICY, e.to_string()));
+        }
         if device.scope != super::Scope::Computer {
             log::warn!(
                 "remote API: « {} » ({}) asked the certificate's rotation: refused, a computer's alone",
@@ -829,6 +910,7 @@ impl RemoteApi {
             rotated.old,
             rotated.new
         );
+        set_served_fingerprint(self.tls.lock().data.as_deref(), Some(rotated.new));
         Ok((rotated.old.display(), rotated.new.display()))
     }
 
@@ -853,6 +935,20 @@ impl RemoteApi {
                 ),
             ));
         };
+        self.update_for(&device, version)
+    }
+
+    /// The server's update to `version` asked by `device`, known by its token or by its proof (EX-3): a computer's
+    /// alone, under the policies, on a server.
+    fn update_for(
+        &self,
+        device: &super::devices::Device,
+        version: &str,
+    ) -> Result<String, (&'static str, String)> {
+        let core = self.services.core().clone();
+        if let Err(e) = core.locks.read().check_remote_api() {
+            return Err((codes::POLICY, e.to_string()));
+        }
         if device.scope != super::Scope::Computer {
             log::warn!(
                 "remote API: « {} » ({}) asked the server's update: refused, a computer's alone",
@@ -922,6 +1018,269 @@ impl RemoteApi {
     /// signs. Each refusal counts as a failed handshake of its source, as a wrong token does; a challenge not answered
     /// in time is refused apart (`challenge`): the key is still good, the client tries again. The log says why, never
     /// the challenge, the signature nor the key.
+    /// The claim of a new server (EX-2, `docs/TEAM-MULTI.md` § 5): by the owner's key inscribed (`ESCOUADE_OWNER`), its
+    /// challenge signed, or by the claim code of the log; refused on a server taken already, by another key, with a
+    /// signature of another address, kind, server, challenge or certificate. A computer's device and its token, or why
+    /// not (`reason`, text); None when the connection went (cut, or let go for a newer handshake).
+    async fn claim_asked(
+        &self,
+        sink: &mut WsSink,
+        stream: &mut WsStream,
+        cancel: &Notify,
+        asked: ClaimAsked<'_>,
+    ) -> std::result::Result<(super::devices::Device, String), Option<(&'static str, String)>> {
+        use super::claim::{self as c, CodeRefusal};
+        let ClaimAsked {
+            address,
+            name,
+            key,
+            code,
+            desk,
+            host,
+            source,
+        } = asked;
+        let refused = |reason: &'static str, text: String, why: &str| {
+            log::warn!("remote API: a claim refused from {source}: {why}");
+            Err(Some((reason, text)))
+        };
+        if let Err(e) = self.services.core().locks.read().check_remote_api() {
+            return Err(Some(("way", e.to_string())));
+        }
+        let Some(claim) = self.claim.lock().clone() else {
+            return refused(
+                "way",
+                tr!(
+                    "Ce serveur ne se prend pas ainsi : appaire ce poste par un code.",
+                    "This server is not claimed this way: pair this computer with a code."
+                ),
+                "no claim on this process",
+            );
+        };
+        let taken = || {
+            tr!(
+                "Ce serveur a déjà un propriétaire : demande-lui un code d’appairage (Réglages › Appareils).",
+                "This server has an owner already: ask them for a pairing code (Settings › Devices)."
+            )
+        };
+        if !self.claimable() {
+            self.failed(source);
+            return refused("taken", taken(), "the server is taken already");
+        }
+        if self.failing(source, Instant::now()) {
+            return refused(
+                "wait",
+                CodeRefusal::Wait.text(),
+                "too many failed handshakes in the minute",
+            );
+        }
+        // The computer's key its device will prove itself by over https (EX-3), read before anything is tried: a key
+        // that is none leaves the code untouched.
+        let desk = match desk {
+            None => None,
+            Some(text) => match c::OwnerKey::parse(text) {
+                Some(k) => Some(super::devices::DeskKey {
+                    public_key: k.line(),
+                }),
+                None => {
+                    self.failed(source);
+                    return refused(
+                        "key",
+                        tr!(
+                            "La clé de ce poste est illisible : mets Escouade à jour.",
+                            "This computer's key is unreadable: update Escouade."
+                        ),
+                        "a computer's key that is none",
+                    );
+                }
+            },
+        };
+        // The address it signs is the one its request came to: a claim made for another server is no use here.
+        if !host.is_some_and(|h| c::same_host(address, h)) {
+            self.failed(source);
+            return refused(
+                "address",
+                tr!(
+                    "L’adresse donnée n’est pas celle par laquelle ce serveur a été joint.",
+                    "The address given is not the one this server was reached by."
+                ),
+                "the address is not the request's Host",
+            );
+        }
+        let by = match (key, code) {
+            (Some(key), _) => {
+                let Some(owner) = claim.owner else {
+                    return refused(
+                        "way",
+                        tr!(
+                            "Ce serveur n’a pas de clé de propriétaire inscrite (ESCOUADE_OWNER) : prends-le par le code de prise de son journal.",
+                            "This server has no owner's key inscribed (ESCOUADE_OWNER): claim it with the claim code of its log."
+                        ),
+                        "a key, but no ESCOUADE_OWNER",
+                    );
+                };
+                if c::OwnerKey::parse(key) != Some(owner) {
+                    self.failed(source);
+                    return refused(
+                        "owner",
+                        tr!(
+                            "Ce serveur attend la clé d’un autre poste : celle inscrite dans ESCOUADE_OWNER.",
+                            "This server waits for another computer's key: the one inscribed in ESCOUADE_OWNER."
+                        ),
+                        "another key than ESCOUADE_OWNER",
+                    );
+                }
+                let Some(challenge) = super::proof::challenge() else {
+                    return Err(Some(("challenge", "no random bytes".into())));
+                };
+                let fingerprint = {
+                    let served = self.tls.lock();
+                    match served.mode {
+                        Some(escouade_cert::TlsMode::Own) => {
+                            served.own.as_ref().map(|o| o.fingerprint())
+                        }
+                        _ => None,
+                    }
+                };
+                let mac = claim.claim_key.zip(fingerprint).map(|(k, f)| {
+                    hex::encode(escouade_cert::proof::claim_mac(&k, &claim.server, &f))
+                });
+                let server = claim.server.hex();
+                let text = serde_json::to_string(&ToClient::ClaimChallenge {
+                    challenge: challenge.clone(),
+                    server: server.clone(),
+                    fingerprint: fingerprint.map(|f| f.hex()),
+                    mac,
+                })
+                .map_err(|_| None)?;
+                if sink.send(Message::text(text)).await.is_err() {
+                    return Err(None);
+                }
+                let sent = Instant::now();
+                let life = self.limits.challenge;
+                let answer = tokio::select! {
+                    answer = tokio::time::timeout(life, stream.next()) => answer,
+                    _ = cancel.notified() => return Err(None),
+                };
+                let (answered, signature) = match answer {
+                    Err(_) => {
+                        return refused(
+                            "challenge",
+                            tr!(
+                                "Le défi de la prise n’a pas eu sa réponse à temps : réessaie.",
+                                "The claim's challenge was not answered in time: try again."
+                            ),
+                            "the challenge not answered in time",
+                        )
+                    }
+                    Ok(Some(Ok(Message::Text(text)))) => {
+                        match serde_json::from_str::<ToServer>(&text) {
+                            Ok(ToServer::Proof {
+                                challenge,
+                                signature,
+                            }) => (challenge, signature),
+                            _ => {
+                                self.failed(source);
+                                return refused(
+                                    "signature",
+                                    tr!(
+                                        "Aucune signature en réponse au défi de la prise.",
+                                        "No signature in answer to the claim's challenge."
+                                    ),
+                                    "no proof in answer to the challenge",
+                                );
+                            }
+                        }
+                    }
+                    Ok(_) => return Err(None),
+                };
+                let message = c::message(
+                    address,
+                    &server,
+                    &challenge,
+                    fingerprint.map(|f| f.hex()).as_deref(),
+                );
+                if sent.elapsed() > life
+                    || !super::proof::same_challenge(&challenge, &answered)
+                    || !c::verify(&owner, &message, &signature)
+                {
+                    self.failed(source);
+                    return refused(
+                        "signature",
+                        tr!(
+                            "La signature de la prise n’est pas valable pour ce serveur.",
+                            "The claim's signature does not hold for this server."
+                        ),
+                        "a signature of another address, kind, server, challenge or certificate",
+                    );
+                }
+                "its owner's key"
+            }
+            (None, Some(code)) => {
+                if claim.owner.is_some() {
+                    return refused(
+                        "way",
+                        tr!(
+                            "Ce serveur attend la clé de son propriétaire (ESCOUADE_OWNER) : il ne se prend pas par un code.",
+                            "This server waits for its owner's key (ESCOUADE_OWNER): it is not claimed with a code."
+                        ),
+                        "a code, but ESCOUADE_OWNER is set",
+                    );
+                }
+                let Some(gate) = claim.code.as_ref() else {
+                    return refused("way", CodeRefusal::Wrong.text(), "no claim code drawn");
+                };
+                let tried = gate.lock().try_at(code, Instant::now());
+                if let Err(r) = tried {
+                    if r == CodeRefusal::Wrong {
+                        self.failed(source);
+                    }
+                    return refused(r.reason(), r.text(), r.reason());
+                }
+                "the claim code of its log"
+            }
+            (None, None) => {
+                return refused("way", CodeRefusal::Wrong.text(), "neither a key nor a code")
+            }
+        };
+        let name: String = name.chars().filter(|c| !c.is_control()).take(64).collect();
+        let name = if name.trim().is_empty() {
+            tr!("Poste", "Computer")
+        } else {
+            name
+        };
+        let _held = self.claiming.lock();
+        if !self.claimable() {
+            return refused("taken", taken(), "the server was taken meanwhile");
+        }
+        let added = match desk {
+            Some(desk) => self
+                .devices
+                .add_desk(&name, None, desk)
+                .map(|d| (d, String::new())),
+            None => self
+                .devices
+                .add_as(&name, None, super::Scope::Computer, None),
+        };
+        match added {
+            Ok((device, token)) => {
+                log::info!(
+                    "remote API: this server is claimed by « {} », by {by}: its first device{}",
+                    device.name,
+                    if token.is_empty() {
+                        ", of a key (https)"
+                    } else {
+                        ""
+                    }
+                );
+                Ok((device, token))
+            }
+            Err(e) => {
+                log::error!("remote API: the claiming device not kept: {e:#}");
+                Err(Some(("way", e.to_string())))
+            }
+        }
+    }
+
     async fn prove(
         &self,
         sink: &mut WsSink,
@@ -934,50 +1293,98 @@ impl RemoteApi {
             device,
             version,
             origin,
+            address,
+            host,
             header_token,
             source,
         } = asked;
         let refused_as = |code: &'static str, why: &str, revoked: Option<proto::Revoked>| {
             self.failed(source);
-            log::warn!("remote API: a browser's device refused from {source}: {why}");
+            log::warn!("remote API: a device of a key refused from {source}: {why}");
             Err(NotProven::Refused { code, revoked })
         };
         let refused =
             |why: &str, revoked: Option<proto::Revoked>| refused_as(codes::TOKEN, why, revoked);
-        let Some(origin) = origin else {
-            return refused("not from the browser's page", None);
-        };
         // A device of a key never comes with a token, not even the one a phone's proxy writes.
         if !header_token.is_empty() {
-            return refused("a token given with a browser's device", None);
+            return refused("a token given with a device of a key", None);
         }
         self.devices.refresh();
-        let Some(known) = self.devices.browser(device) else {
+        let Some(known) = self.devices.keyed(device) else {
             let revoked = self.devices.revoked_browser(device);
             return refused(
                 if self.devices.holds(device) {
-                    "a device of a token, presented as a browser's"
+                    "a device of a token, presented as one of a key"
                 } else if revoked.is_some() {
-                    "a revoked browser's device"
+                    "a revoked device of a key"
                 } else {
                     "an unknown device"
                 },
                 revoked,
             );
         };
-        let Some(paired) = known.browser.as_ref() else {
+        // What its key signs: a browser's, bound to the origin of its page (BC-2); a computer's, bound to the address
+        // it reached and the server's own certificate (EX-3).
+        enum Check {
+            Browser {
+                key: String,
+                origin: String,
+            },
+            Desk {
+                key: super::claim::OwnerKey,
+                address: String,
+                fingerprint: Option<String>,
+            },
+        }
+        let check = if let Some(paired) = known.browser.as_ref() {
+            let Some(origin) = origin else {
+                return refused("a browser's device, not from the browser's page", None);
+            };
+            // Bound to the origin it was paired from: its key, in another page of that origin, would sign anything.
+            if !paired.origin.eq_ignore_ascii_case(origin) {
+                return refused(
+                    "a browser's device from another origin than its pairing's",
+                    None,
+                );
+            }
+            Check::Browser {
+                key: paired.public_key.clone(),
+                origin: origin.to_string(),
+            }
+        } else if let Some(desk) = known.desk.as_ref() {
+            // A computer's key is in its core, never in a page: a page that presents it is no computer.
+            if origin.is_some() {
+                return refused("a computer's device from a browser's page", None);
+            }
+            let Some(address) = address else {
+                return refused("a computer's device without the address it reached", None);
+            };
+            // The address it signs is the one its request came to: a proof made for another server is no use here.
+            if !host.is_some_and(|h| super::claim::same_host(address, h)) {
+                return refused("a computer's address that is not the request's Host", None);
+            }
+            let Some(key) = super::claim::OwnerKey::parse(&desk.public_key) else {
+                return refused("a computer's key that is none", None);
+            };
+            let fingerprint = {
+                let served = self.tls.lock();
+                match served.mode {
+                    Some(escouade_cert::TlsMode::Own) => {
+                        served.own.as_ref().map(|o| o.fingerprint().hex())
+                    }
+                    _ => None,
+                }
+            };
+            Check::Desk {
+                key,
+                address: address.to_string(),
+                fingerprint,
+            }
+        } else {
             return refused("a device without a key", None);
         };
-        // Bound to the origin it was paired from: its key, in another page of that origin, would sign anything.
-        if !paired.origin.eq_ignore_ascii_case(origin) {
-            return refused(
-                "a browser's device from another origin than its pairing's",
-                None,
-            );
-        }
-        let key = paired.public_key.clone();
         let Some(challenge) = super::proof::challenge() else {
-            log::error!("remote API: no random bytes for a browser's challenge");
+            log::error!("remote API: no random bytes for a device's challenge");
             return Err(NotProven::Refused {
                 code: codes::TOKEN,
                 revoked: None,
@@ -1024,8 +1431,29 @@ impl RemoteApi {
         if !super::proof::same_challenge(&challenge, &answered) {
             return refused("the proof of another challenge", None);
         }
-        let message = super::proof::message(purpose, &challenge, origin, &known.id, version);
-        if !super::proof::verify(&key, &message, &signature) {
+        let holds = match &check {
+            Check::Browser { key, origin } => {
+                let message =
+                    super::proof::message(purpose, &challenge, origin, &known.id, version);
+                super::proof::verify(key, &message, &signature)
+            }
+            Check::Desk {
+                key,
+                address,
+                fingerprint,
+            } => {
+                let message = super::claim::desk_message(
+                    purpose.as_str(),
+                    &challenge,
+                    address,
+                    fingerprint.as_deref(),
+                    &known.id,
+                    version,
+                );
+                super::claim::verify(key, &message, &signature)
+            }
+        };
+        if !holds {
             return refused("a signature that is not its key's", None);
         }
         Ok(known)
@@ -1446,6 +1874,8 @@ impl RemoteApi {
         // The `Origin` of the browser's page this connection came with (BC-2): what its device's proof is bound to, and
         // the only one a browser's device pairs or proves itself from.
         let page_seen: Mutex<Option<String>> = Mutex::new(None);
+        // The `Host` it came with (EX-2): the host of the address a claim signs.
+        let host_seen: Mutex<Option<String>> = Mutex::new(None);
         // The callback's type is tungstenite's: its error, an HTTP answer, is large.
         #[allow(clippy::result_large_err)]
         let guard = |req: &Request, resp: Response| match guard(req, &hosts, way, browser) {
@@ -1455,6 +1885,11 @@ impl RemoteApi {
                 }
                 *header_token.lock() = device_header(req);
                 *page_seen.lock() = the_page_s(req, &hosts, way, browser);
+                *host_seen.lock() = req
+                    .headers()
+                    .get("host")
+                    .and_then(|h| h.to_str().ok())
+                    .map(str::to_string);
                 Ok(resp)
             }
             Err((status, why)) => {
@@ -1497,6 +1932,7 @@ impl RemoteApi {
         }
         let header_token = header_token.into_inner().unwrap_or_default();
         let page_seen = page_seen.into_inner();
+        let host_seen = host_seen.into_inner();
         // The token of the handshake, else the one the phone's proxy wrote in the request.
         let token_of = |given: String| -> String {
             if given.is_empty() {
@@ -1579,7 +2015,8 @@ impl RemoteApi {
                     Presented::Token(token_of(token)),
                     session,
                 ),
-                // A browser's device (BC-2): its challenge signed, or refused and closed.
+                // A device of a key, a browser's (BC-2) or a computer's over https (EX-3): its challenge signed, or
+                // refused and closed.
                 Ok(ToServer::Prove {
                     version,
                     device,
@@ -1587,9 +2024,16 @@ impl RemoteApi {
                     forget,
                     protocol,
                     min_protocol,
+                    address,
+                    update,
+                    rotate,
                 }) => {
                     let purpose = if forget {
                         super::proof::Purpose::Forget
+                    } else if update.is_some() {
+                        super::proof::Purpose::Update
+                    } else if rotate {
+                        super::proof::Purpose::Rotate
                     } else {
                         super::proof::Purpose::Connect
                     };
@@ -1603,6 +2047,8 @@ impl RemoteApi {
                                 device: &device,
                                 version: &version,
                                 origin: page_seen.as_deref(),
+                                address: address.as_deref(),
+                                host: host_seen.as_deref(),
                                 header_token: &header_token,
                                 source: &source,
                             },
@@ -1670,12 +2116,110 @@ impl RemoteApi {
                         send_all(&mut sink, messages).await;
                         return;
                     }
+                    // « Mettre à jour le serveur » (ESC-702) by a device of a key (EX-3), its proof given.
+                    if let Some(to) = update.as_deref() {
+                        let messages = match self.update_for(&device, to) {
+                            Ok(to) => {
+                                let mut out = Vec::new();
+                                if let Ok(text) =
+                                    serde_json::to_string(&ToClient::UpdateAsked { to })
+                                {
+                                    out.push(Message::text(text));
+                                }
+                                out.push(Message::Close(Some(CloseFrame {
+                                    code: CloseCode::Normal,
+                                    reason: "update".into(),
+                                })));
+                                out
+                            }
+                            Err((code, error)) => refuse(code, error, None, None),
+                        };
+                        send_all(&mut sink, messages).await;
+                        return;
+                    }
+                    // « Renouveler le certificat » (EX-0) by a device of a key (EX-3), its proof given.
+                    if rotate {
+                        let messages = match self.rotate_for(&device).await {
+                            Ok((old, new)) => {
+                                let mut out = Vec::new();
+                                if let Ok(text) =
+                                    serde_json::to_string(&ToClient::CertificateRotated {
+                                        old,
+                                        new,
+                                    })
+                                {
+                                    out.push(Message::text(text));
+                                }
+                                out.push(Message::Close(Some(CloseFrame {
+                                    code: CloseCode::Normal,
+                                    reason: "certificate".into(),
+                                })));
+                                out
+                            }
+                            Err((code, error)) => refuse(code, error, None, None),
+                        };
+                        send_all(&mut sink, messages).await;
+                        return;
+                    }
                     (
                         version,
                         spoken(protocol, min_protocol),
                         Presented::Key(device),
                         session,
                     )
+                }
+                // The claim of a new server (EX-2): its first device and its token, or why not; closed either way.
+                Ok(ToServer::Claim {
+                    version: _,
+                    address,
+                    name,
+                    key,
+                    code,
+                    desk,
+                    protocol: _,
+                    min_protocol: _,
+                }) => {
+                    let asked = ClaimAsked {
+                        address: &address,
+                        name: &name,
+                        key: key.as_deref(),
+                        code: code.as_deref(),
+                        desk: desk.as_deref(),
+                        host: host_seen.as_deref(),
+                        source: &source,
+                    };
+                    let messages = match self
+                        .claim_asked(&mut sink, &mut stream, &cancel, asked)
+                        .await
+                    {
+                        Ok((device, token)) => {
+                            let mut out = Vec::new();
+                            if let Ok(text) = serde_json::to_string(&ToClient::Paired {
+                                device,
+                                token,
+                                key: None,
+                            }) {
+                                out.push(Message::text(text));
+                            }
+                            out.push(Message::Close(Some(CloseFrame {
+                                code: CloseCode::Normal,
+                                reason: "claimed".into(),
+                            })));
+                            out
+                        }
+                        Err(Some((reason, error))) => refuse_with(
+                            codes::CLAIM,
+                            error,
+                            Some(self.services.core().host.version()),
+                            None,
+                            Some(reason),
+                            None,
+                            None,
+                        ),
+                        Err(None) => return,
+                    };
+                    send_all(&mut sink, messages).await;
+                    return;
                 }
                 // A new device's code, in place of the handshake (ESC-514): its token, or why not; closed either way.
                 Ok(ToServer::Pair {
@@ -1685,8 +2229,50 @@ impl RemoteApi {
                     public_key,
                     browser: browser_name,
                     scope: browser_scope,
+                    desk,
                 }) => {
                     let tunnel = matches!(via, Via::Tunnel(_));
+                    // A computer's key, over https (EX-3): never with a phone's or a browser's, never from a page nor
+                    // through the phone's tunnel; read before the code is, a key that is none leaves the code waiting.
+                    let desk = match desk {
+                        None => Ok(None),
+                        Some(_) if key.is_some() || public_key.is_some() => {
+                            Err("a computer's key with a phone's or a browser's")
+                        }
+                        Some(_) if tunnel || page_seen.is_some() => {
+                            Err("a computer's key through the phone's tunnel or from a page")
+                        }
+                        Some(text) => match super::claim::OwnerKey::parse(&text) {
+                            Some(k) => Ok(Some(super::devices::DeskKey {
+                                public_key: k.line(),
+                            })),
+                            None => Err("a computer's key that is none"),
+                        },
+                    };
+                    let desk = match desk {
+                        Ok(d) => d,
+                        Err(why) => {
+                            self.failed(&source);
+                            log::warn!("remote API: pairing refused from {source}: {why}");
+                            send_all(
+                                &mut sink,
+                                refuse_with(
+                                    codes::PAIRING,
+                                    tr!(
+                                        "La clé de ce poste est illisible : mets Escouade à jour.",
+                                        "This computer's key is unreadable: update Escouade."
+                                    ),
+                                    None,
+                                    None,
+                                    Some("key"),
+                                    None,
+                                    None,
+                                ),
+                            )
+                            .await;
+                            return;
+                        }
+                    };
                     // A browser's key (BC-2): from the browser's page alone, of the form of a key of P-256, never with
                     // a phone's; read before the code is, a key that is none leaves the code waiting.
                     let browser_key = match public_key {
@@ -1734,6 +2320,7 @@ impl RemoteApi {
                         &name,
                         key.as_deref(),
                         browser_key.map(|k| (k, browser_scope.unwrap_or_default())),
+                        desk,
                         tunnel,
                         &source,
                     ) {
@@ -1864,7 +2451,7 @@ impl RemoteApi {
         // The device presented: by its token, or a browser's by its proof (BC-2), never found by a token.
         let (found, token) = match presented {
             Presented::Token(token) => (self.devices.find(&token), token),
-            Presented::Key(device) => (self.devices.browser(&device.id), String::new()),
+            Presented::Key(device) => (self.devices.keyed(&device.id), String::new()),
         };
         let refused = if let Err(e) = core.locks.read().check_remote_api() {
             Err(refuse(codes::POLICY, e.to_string(), None, None))
@@ -2353,6 +2940,52 @@ impl RemoteApi {
 /// phone's pairing (ESC-570).
 type Paired = (super::devices::Device, String, Option<String>);
 
+/// What a claim asks (EX-2): the address it signs, the device's name, the owner's key or the claim code, the `Host`
+/// of its request, its source.
+struct ClaimAsked<'a> {
+    address: &'a str,
+    name: &'a str,
+    key: Option<&'a str>,
+    code: Option<&'a str>,
+    /// The computer's key its device will prove itself by over https (EX-3): no token then.
+    desk: Option<&'a str>,
+    host: Option<&'a str>,
+    source: &'a Source,
+}
+
+/// The fingerprint of the own certificate the API of each data folder serves (EX-2), None when it serves none: the
+/// pairing code and its QR carry its short form.
+type ServedFingerprints = HashMap<std::path::PathBuf, Option<escouade_cert::Fingerprint>>;
+
+fn served_fp() -> &'static Mutex<ServedFingerprints> {
+    static SERVED: std::sync::OnceLock<Mutex<ServedFingerprints>> = std::sync::OnceLock::new();
+    SERVED.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+fn set_served_fingerprint(
+    data: Option<&std::path::Path>,
+    fingerprint: Option<escouade_cert::Fingerprint>,
+) {
+    if let Some(data) = data {
+        served_fp().lock().insert(data.to_path_buf(), fingerprint);
+    }
+}
+
+/// The fingerprint of the own certificate of the data folder `data` (EX-2): the one its API serves in this process,
+/// else, from another process beside the server (`escouade-server pair`), the one its folder `tls/` holds while its
+/// key is there (a certificate given erases it).
+pub fn fingerprint_for(data: &std::path::Path) -> Option<escouade_cert::Fingerprint> {
+    use escouade_cert::own;
+    if let Some(served) = served_fp().lock().get(data) {
+        return *served;
+    }
+    let dir = data.join(own::DIR);
+    dir.join(own::KEY_FILE)
+        .is_file()
+        .then(|| own::fingerprint_of_pem_file(&dir.join(own::CERT_FILE)).ok())
+        .flatten()
+}
+
 /// The device a handshake presents: by its token, or a browser's device by its proof (BC-2), already checked.
 enum Presented {
     Token(String),
@@ -2377,6 +3010,9 @@ struct ProofAsked<'a> {
     device: &'a str,
     version: &'a str,
     origin: Option<&'a str>,
+    /// The address a computer's device reached (EX-3), and the request's `Host`.
+    address: Option<&'a str>,
+    host: Option<&'a str>,
     header_token: &'a str,
     source: &'a Source,
 }

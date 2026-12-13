@@ -48,7 +48,8 @@
     link = '',
     teamId: firstTeam = null,
     expected = '',
-  }: { step?: TeamStep; link?: string; teamId?: string | null; expected?: string } = $props();
+    server = '',
+  }: { step?: TeamStep; link?: string; teamId?: string | null; expected?: string; server?: string } = $props();
 
   let step = $state<TeamStep>(untrack(() => first));
   let teamId = $state<string | null>(untrack(() => firstTeam));
@@ -127,7 +128,7 @@
 {:else}
   <Modal title={titleOf(step)} width={wide ? 640 : 520} onclose={close}>
     {#if step === 'create'}
-      <TeamCreate onmade={(c) => took(c, true)} onback={() => go('teams')} />
+      <TeamCreate {server} onmade={(c) => took(c, true)} onback={() => go('teams')} />
     {:else if step === 'recover'}
       <TeamRecover onmade={(c) => took(c, false)} onback={() => go('teams')} />
     {:else if step === 'words' && teamId}

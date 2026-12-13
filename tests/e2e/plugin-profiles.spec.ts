@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Locator, Page } from '@playwright/test';
-import { addProject, expect, test } from './fixture';
+import { addProject, expect, openSettingsPage, test } from './fixture';
 
 // A plugin's profiles and the page Plugins of a project (ESC-530, issues #38 and #39, docs/PLUGINS-CONTRACT-STUDY.md §2.2,
 // §2.3 and §3.1; renders `b-plugin`, `b-profil`, `b-projet` of design/plugins-contract-2-3 on release/2.3). A plugin of test
@@ -176,7 +176,10 @@ async function projectIds(data: string, names: string[]): Promise<Record<string,
   let ids: Record<string, string> = {};
   await expect
     .poll(() => {
-      const state = JSON.parse(fs.readFileSync(path.join(data, 'state.json'), 'utf8')) as { projects: { id: string; name: string }[] };
+      // Written once a second at most (ESC-829): not there yet right after the project is added.
+      const file = path.join(data, 'state.json');
+      if (!fs.existsSync(file)) return false;
+      const state = JSON.parse(fs.readFileSync(file, 'utf8')) as { projects: { id: string; name: string }[] };
       ids = Object.fromEntries(state.projects.map((p) => [p.name, p.id]));
       return names.every((n) => n in ids);
     })
@@ -463,5 +466,83 @@ test.describe('in English', () => {
     const views = await invoke<{ id: string; choices: { profiles?: Record<string, { id: string }[]> } }[]>('plugins_list');
     for (const p of views.find((v) => v.id === ID)?.choices.profiles?.vpn ?? [])
       await invoke('plugin_profile_delete', { id: ID, kind: 'vpn', profile: p.id });
+  });
+});
+
+// Issue #37, ESC-879: a machine without a keychain (`ESCOUADE_TEST_KEYCHAIN=absent`, as WSL without Secret Service). A
+// profile's secret refused offers the file readable by the user alone, as a plugin's secret does (ESC-499): nothing in the
+// file before the choice, the window open until it is made; the plugin reads it for the project that chose the profile;
+// Réglages › Plugins lists it by its profile; the profile deleted takes it out of the file.
+test.describe('without a system keychain', () => {
+  test.use({ appEnv: { ESCOUADE_TEST_KEYCHAIN: 'absent' } });
+
+  test('a profile’s secret refused offers the file, kept there once chosen, read by the plugin, gone with its profile', async ({ app }) => {
+    test.setTimeout(240_000);
+    const { page } = app;
+    const invoke = invokeOn(page);
+    const atlas = repoNamed(app.root, 'atlas-web');
+    await addProject(page, atlas, { name: 'atlas-web' });
+    const ids = await projectIds(app.data, ['atlas-web']);
+    const src = path.join(app.root, 'tunnel-plugin');
+    tunnelPlugin(src);
+    const { token } = await invoke<{ token: string }>('plugin_inspect_folder', { path: src });
+    await invoke('plugin_install', { token });
+    await openPluginSettings(page, FR.installed, FR.settingsTab);
+    const group = page.getByRole('tabpanel', { name: 'Réglages' }).getByRole('region', { name: FR.group });
+
+    await page.getByRole('button', { name: FR.add }).click();
+    let dialog = page.getByRole('dialog', { name: FR.newTitle });
+    await dialog.getByLabel(FR.name).fill('Client A');
+    await dialog.getByLabel(FR.server).fill('vpn.client-a.example');
+    await dialog.getByPlaceholder(FR.paste).fill(SECRET_A);
+    await dialog.getByRole('button', { name: FR.save }).click();
+
+    // Refused, said why, the file offered; nothing written, the window open (on the profile now made, its title its name).
+    dialog = page.getByRole('dialog', { name: 'Profil « Client A »' });
+    const pw = dialog.getByRole('group', { name: 'Mot de passe' });
+    await expect(pw.getByRole('alert')).toHaveText('Pas de trousseau système sur ce poste : le secret n’a pas été gardé.');
+    const file = path.join(app.data, 'plugin-secrets.json');
+    await expect(pw).toContainText(`en clair sur le disque, dans ${file}`);
+    expect(fs.existsSync(file)).toBe(false);
+    await expect(dialog).toBeVisible();
+    await shoot(page, 'no-keychain-refused');
+
+    // Chosen: kept in the file, said so; « Enregistrer » ends.
+    await pw.getByRole('button', { name: 'Garder dans un fichier lisible de toi seul' }).click();
+    await expect(pw).toContainText('Gardé dans un fichier lisible de toi seul');
+    await expect(pw.getByRole('alert')).toHaveCount(0);
+    expect(fs.readFileSync(file, 'utf8')).toContain(SECRET_A);
+    await shoot(page, 'no-keychain-in-file');
+    await dialog.getByRole('button', { name: FR.save }).click();
+    await expect(dialog).toBeHidden();
+    await expect(group.getByRole('group', { name: 'Client A' })).toContainText('1 secret gardé');
+
+    // The plugin reads it on a fact of the project that chose the profile, its journal masking it.
+    const views = await invoke<{ id: string; choices: { profiles?: Record<string, { id: string }[]> } }[]>('plugins_list');
+    const pid = views.find((v) => v.id === ID)!.choices.profiles!.vpn[0].id;
+    await invoke('plugin_project_set', { id: ID, project: ids['atlas-web'], key: 'profile', value: pid, clear: false });
+    await invoke('ticket_create', {
+      projectId: ids['atlas-web'],
+      draft: { title: 'Tunnel de atlas-web', description: '', criteria: [], maxLoops: 5, after: [] },
+    });
+    const journal = () =>
+      invoke<{ journal: { text: string }[] }>('plugin_run', { id: ID }).then((r) => r.journal.map((e) => e.text).join('\n'));
+    await expect.poll(journal, { timeout: 60_000 }).toContain('was given its secret "password" of profile "Client A"');
+    expect(await journal()).not.toContain(SECRET_A);
+
+    // Réglages › Plugins lists it by its profile.
+    const settings = await openSettingsPage(page, 'Plugins');
+    const kept = settings.getByRole('region', { name: 'Secrets gardés dans un fichier' });
+    await expect(kept).toContainText('password, du profil « Client A » de Tunnel');
+    await kept.scrollIntoViewIfNeeded();
+    await shoot(page, 'no-keychain-settings');
+    await page.getByRole('dialog', { name: 'Réglages' }).locator('.s-head .close').click();
+
+    // The profile deleted: its secret out of the file.
+    await group.getByRole('group', { name: 'Client A' }).getByRole('button', { name: 'Modifier' }).click();
+    await dialog.getByRole('button', { name: 'Supprimer le profil' }).click();
+    await dialog.getByRole('button', { name: 'Supprimer', exact: true }).click();
+    await expect(dialog).toBeHidden();
+    expect(fs.readFileSync(file, 'utf8')).not.toContain(SECRET_A);
   });
 });

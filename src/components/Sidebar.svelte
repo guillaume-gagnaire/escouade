@@ -56,6 +56,8 @@
   import { runIn } from '../lib/launch-actions';
   import { shortBranch } from '../lib/branches';
   import { menu, type MenuItem } from '../lib/menu.svelte';
+  import { chefMenuItem } from '../lib/chef-menu';
+  import { settingsForm } from '../lib/settings.svelte';
   import { modeLabel, modelLabel, MODES, planResume } from '../lib/models';
   import HeatFigure from './HeatFigure.svelte';
   import { planView } from '../lib/plan';
@@ -569,6 +571,15 @@
     menu.show(e, [
       { label: t('common.rename'), onClick: () => startRename(a) },
       ...folderItems(a),
+      // The project's squad lead (ESC-882), saved as Réglages › Projets › Équipe saves it.
+      ...[
+        chefMenuItem(
+          app.projects.find((x) => x.id === a.projectId) ?? project,
+          a,
+          app.settings.agentsAnswer === 'chef',
+          (chef) => void settingsForm.setChef(a.projectId, chef),
+        ),
+      ].filter((x): x is MenuItem => x !== null),
       // Only for a harness that copies a conversation.
       ...(a.archived || !canFork(a)
         ? []

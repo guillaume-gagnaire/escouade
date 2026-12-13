@@ -15,7 +15,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { Locator, Page } from '@playwright/test';
 import { addProject, expect, openSettingsPage, send, test } from './fixture';
-import { serverCommand } from './server';
+import { serverCommand, knownOverSsh } from './server';
 
 const policyDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ccm-spaces-policies-'));
 const POLICIES = path.join(policyDir, 'policies.json');
@@ -40,26 +40,12 @@ async function shot(page: Page, name: string) {
   await page.evaluate(() => delete document.documentElement.dataset.theme);
 }
 
-/** « Se connecter à un serveur » to `host` of ~/.ssh/config, paired with `code` (else by « le lancer d'ici par SSH »). */
+/**
+ * A server known by SSH, `host` of ~/.ssh/config, as « Se connecter à un serveur » paired it before EX-1 (ESC-873): with
+ * `code` (else by « le lancer d'ici par SSH »); the window on it.
+ */
 async function connect(page: Page, host: string, name: string, opts: { port?: number; code?: () => string } = {}) {
-  const settings = await openSettingsPage(page, 'Serveurs');
-  await settings.getByTestId('servers-connect').click();
-  const dialog = page.getByRole('dialog', { name: 'Se connecter à un serveur' });
-  await expect(dialog).toBeVisible();
-  await dialog.getByRole('radio').filter({ hasText: host }).first().click();
-  if (opts.port) await dialog.getByPlaceholder('46480').fill(String(opts.port));
-  await dialog.getByRole('button', { name: /^Se connecter/ }).click();
-  await expect(dialog.getByText(`Appairer ce poste à ${host}`)).toBeVisible({ timeout: 30_000 });
-  const code = dialog.getByRole('group', { name: 'Code d’appairage, 8 caractères' });
-  if (opts.code) {
-    await code.getByRole('textbox').first().click();
-    await page.keyboard.type(opts.code().replace('-', ''));
-  } else {
-    await dialog.getByTestId('pair-over-ssh').click();
-    await expect(code.getByRole('textbox').last()).not.toHaveValue('', { timeout: 30_000 });
-  }
-  await dialog.getByRole('textbox', { name: 'Nom de l’espace' }).fill(name);
-  await dialog.getByRole('button', { name: /^Appairer/ }).click();
+  await knownOverSsh(page, host, name, opts);
   await expect(page.getByTestId('title-machine')).toContainText(name, { timeout: 60_000 });
 }
 
@@ -142,18 +128,18 @@ test('two servers as spaces: the switcher of the title bar, « Partout » answer
   const { page } = app;
   const exe = path.join(path.dirname(ssh.program), `escouade${path.extname(ssh.program)}`);
   // One space: the window of today, no machine, nothing of the spaces in the rail. At the first start, the logo alone
-  // (choice 49): its menu, with « Se connecter à un serveur », comes with a project (spaces.test.ts).
+  // (choice 49): its menu, with « Ajouter un serveur », comes with a project (spaces.test.ts).
   await expect(page.getByTestId('title-machine')).toHaveCount(0);
   await expect(page.getByTestId('rail-space')).toHaveCount(0);
   await expect(page.getByTestId('logo-menu')).toHaveCount(0);
-  // A project on this computer: the logo opens its menu, where « Se connecter à un serveur » is (direction A, `a-un`).
+  // A project on this computer: the logo opens its menu, where « Ajouter un serveur » is (direction A, `a-un`).
   await addProject(page, app.repo);
   await page.getByTestId('logo-menu').click();
-  await expect(page.getByRole('menuitem', { name: 'Se connecter à un serveur…' })).toBeVisible();
+  await expect(page.getByRole('menuitem', { name: 'Ajouter un serveur…' })).toBeVisible();
   await page.waitForTimeout(1500);
   await shot(page, 'espaces-un');
   await page.keyboard.press('Escape');
-  await expect(page.getByRole('menuitem', { name: 'Se connecter à un serveur…' })).toHaveCount(0);
+  await expect(page.getByRole('menuitem', { name: 'Ajouter un serveur…' })).toHaveCount(0);
   const before = await memory(page, exe);
 
   // Travail, paired over SSH: the window goes on it; a request there.
@@ -262,7 +248,7 @@ test('two servers as spaces: the switcher of the title bar, « Partout » answer
   const devices = await openSettingsPage(page, 'Appareils');
   await expect(devices.getByTestId('device-row').first()).toContainText('Ce poste');
   await expect(devices.getByTestId('device-scope').first()).toHaveText('Poste');
-  await expect(devices.getByText(/Pour un poste, crée un code et tape-le dans « Se connecter à un serveur »/)).toBeVisible();
+  await expect(devices.getByText(/Pour un poste, crée un code et tape-le dans « Ajouter un serveur »/)).toBeVisible();
   await devices.getByRole('button', { name: 'Créer un code' }).click();
   // After a confirmation (ESC-1).
   await devices.getByRole('alertdialog', { name: 'Créer un code d’appairage ?' }).getByRole('button', { name: 'Créer le code' }).click();

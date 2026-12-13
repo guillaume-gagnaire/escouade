@@ -184,7 +184,7 @@ Reversée dans la 2.3, la boîte est servie par l'API distante du cœur. C'est l
 
 ### L'écran et ce qu'Escouade y verse, à distance (ESC-540)
 
-Reversés dans la 2.3 avec la 2.2.4, l'écran (IN-2) et les vues (IN-3) sont servis de même : une fenêtre connectée à un serveur (*Se connecter à un serveur*) lit et règle la boîte du serveur, comme un client distant.
+Reversés dans la 2.3 avec la 2.2.4, l'écran (IN-2) et les vues (IN-3) sont servis de même : une fenêtre connectée à un serveur (*Ajouter un serveur*) lit et règle la boîte du serveur, comme un client distant.
 
 - **Servies à un client distant** : `inbox_views` (les vues, lues dans l'état du cœur à chaque lecture, avec `blocking` et `total`), `inbox_view_act` (le geste de la source, sur la vue lue : « Accepter » une décision la fait accepter au registre du cœur), `inbox_view_snooze` (« Plus tard » sur une vue, gardé dans l'état durable du cœur) et `inbox_track` (ce que la fenêtre voit de la boîte, compté sur le cœur dont c'est la boîte). L'événement `inbox` dit au client que la boîte a bougé, une décision proposée comme une demande déposée.
 - **« Enregistrer sous… »** (`inbox_save_file`) ouvre le dialogue du système de la machine du cœur et y écrit la copie : comme « Ouvrir », elle change de machine en mode serveur et est refusée à distance (`not-served-yet`), jusqu'à ce qu'elle devienne un téléchargement enregistré par le client (`inbox_file_bytes` sert déjà les octets). Ni l'une ni l'autre n'est « du poste seulement » : une telle commande part au cœur du poste, qui n'a pas la demande.

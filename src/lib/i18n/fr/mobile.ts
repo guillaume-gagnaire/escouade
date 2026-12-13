@@ -164,6 +164,7 @@ export default {
     title: 'Appairer ce téléphone',
     found: '{name} · {machine} · Escouade {version}',
     foundDirect: '{address}',
+    fingerprint: 'Certificat {fingerprint}',
     here: 'Ce poste',
     nameLabel: 'Le nom de ce téléphone sur cet espace',
     androidName: 'Android',

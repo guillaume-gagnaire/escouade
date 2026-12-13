@@ -123,7 +123,8 @@ async fn without_a_keychain_keep_says_why_and_the_chosen_file_keeps_what_the_plu
         [FileSecret {
             plugin: ID.into(),
             plugin_name: "VPN".into(),
-            key: "password".into()
+            key: "password".into(),
+            profile: None,
         }]
     );
     assert_eq!(

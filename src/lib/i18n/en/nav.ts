@@ -110,6 +110,9 @@ export default defineZone('nav', {
       archive: 'Archive',
       archiveHint: 'keeps the conversation',
       prepareLaunch: 'Prepare launch',
+      // The project's squad lead (ESC-882), as Settings › Projects › Team names it.
+      makeChef: 'Make squad lead',
+      removeChef: 'Remove squad lead role',
       // The project's launch commands, to run in its worktree.
       launch: 'Run',
       openTerminal: 'Open a terminal',

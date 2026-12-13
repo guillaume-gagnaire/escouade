@@ -30,6 +30,10 @@ pub struct WellKnown {
     pub min_protocol: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub claimable: Option<bool>,
+    /// The owner's key a new server waits for (EX-2, `ESCOUADE_OWNER`, `escouade-owner:ed25519:…`): no secret. Said
+    /// while it is not taken: the client tells « Ce serveur t'attend » from « il attend la clé d'un autre poste ».
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub owner: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tls: Option<TlsMode>,
     /// The chain of its signed rotations, oldest first.

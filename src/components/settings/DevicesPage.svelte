@@ -30,14 +30,14 @@
   let failed = $state('');
   let confirm = $state<Device | null>(null);
   let busy = $state(false);
-  let code = $state<{ code: string; expiresAt: number } | null>(null);
+  let code = $state<{ code: string; expiresAt: number; fingerprint?: string } | null>(null);
   /** « Créer un code » asked: it waits for its confirmation (ESC-1), the server journals it. */
   let confirmCode = $state(false);
 
   async function makeCode() {
     confirmCode = false;
     try {
-      code = await invoke<{ code: string; expiresAt: number }>('remote_pair_code');
+      code = await invoke<{ code: string; expiresAt: number; fingerprint?: string }>('remote_pair_code');
     } catch (e) {
       app.toast(String(e), 'error');
     }
@@ -192,6 +192,12 @@
             time: new Date(code.expiresAt).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }),
           })}
         </p>
+        {#if code.fingerprint}
+          <!-- The short fingerprint of the server's own certificate (ESC-874): the computer that types the code checks it. -->
+          <p class="mono" data-testid="device-code-fingerprint">
+            {t('spaces.devices.codeFingerprint', { fingerprint: code.fingerprint })}
+          </p>
+        {/if}
       {/if}
     </div>
   </div>

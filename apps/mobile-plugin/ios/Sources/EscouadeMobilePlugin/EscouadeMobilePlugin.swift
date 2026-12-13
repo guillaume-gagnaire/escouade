@@ -148,6 +148,8 @@ public class EscouadeMobilePlugin: CAPPlugin, CAPBridgedPlugin {
                 "code": read["code"] as? String ?? "",
                 "expiresAt": read["expiresAt"] as? Double ?? 0,
                 "endpoint": tunnel["endpoint"] as? String ?? "",
+                // The short fingerprint of the core's own certificate (ESC-874): empty when it serves none.
+                "fingerprint": read["fingerprint"] as? String ?? "",
             ]
         } else if let api = call.getString("api") {
             let address = api.trimmingCharacters(in: .whitespaces)

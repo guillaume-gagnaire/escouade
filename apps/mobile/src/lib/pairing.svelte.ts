@@ -291,7 +291,13 @@ export async function pairNow(): Promise<KeptSpace | null> {
     fail(t('mobile.pair.error.other'));
     return null;
   }
-  const kept: KeptSpace = { id: space, name: nameOf(found), here: found.here === true, kind: found.kind };
+  const kept: KeptSpace = {
+    id: space,
+    name: nameOf(found),
+    here: found.here === true,
+    kind: found.kind,
+    ...(found.fingerprint ? { fingerprint: found.fingerprint } : {}),
+  };
   keepSpace(kept);
   space = '';
   code = '';

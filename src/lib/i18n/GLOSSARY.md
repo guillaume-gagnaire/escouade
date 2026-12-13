@@ -541,3 +541,16 @@ La liste sous la carte d’un agent, la puce de sa carte et la vue de chaque tâ
 | Garder le mien / Prendre le sien | Keep mine / Take theirs | un fichier en conflit git |
 | Ton nom | Your name | Réglages › Général › Toi (“You”), et par projet |
 | Kanban partagé | Shared Kanban | le groupe de Réglages › Projets |
+
+## Ajouter un serveur (EX-1, ESC-873)
+
+Règle : jamais « serveur » seul quand la sorte compte.
+
+| Français | Anglais | Note |
+|---|---|---|
+| Ajouter un serveur | Add a server | l’entrée de Réglages › Serveurs (avant : « Se connecter à un serveur » → “Connect to a server”) |
+| serveur d’équipe | team server | Kanban, docs et mémoire partagés |
+| serveur d’exécution | execution server | `escouade-server`, où tournent les agents |
+| Adresse du serveur | Server address | le seul champ |
+| Reconnu | Recognized | la pastille de la sorte reconnue |
+| Ce qu’Escouade a essayé | What Escouade tried | les étapes de la reconnaissance |

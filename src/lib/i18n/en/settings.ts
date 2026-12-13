@@ -7,7 +7,7 @@ export default defineZone('settings', {
     features: { label: 'Features', desc: 'What Escouade shows you: each feature turns on or off as a whole.' },
     servers: {
       label: 'Servers',
-      desc: 'The Escouade servers this computer knows. Each one is a space: its projects, agents, accounts and settings stay on it.',
+      desc: 'The team and execution servers this computer knows.',
     },
     phone: {
       label: 'Phone',

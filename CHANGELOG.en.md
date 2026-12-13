@@ -9,6 +9,24 @@ To write an entry: one or two short sentences, for a human reader. What they can
 - Team server: one server now holds several teams, each closed to the others. This breaks compatibility for whoever hosts a team server: it refuses earlier versions of Escouade and does not take its old database back, so export your teams first and start from an empty volume; the `init` command is gone.
 - Team: a device joins several teams of the same server with one account and one connection, each team keeping its own keys, tile and projects. An earlier team server is refused with a note that its administrator must reinstall it, and an earlier team left on the computer only offers to remove it.
 - Team settings: a version typed before the screen finished loading is no longer erased.
+
+## [2.3.0-beta.22] — 2026-12-12
+
+- Servers: a server’s Private network settings show the `extra_hosts` lines to paste into its Compose for the names on the loopback, and say whether they are on; no need for Coolify’s terminal to get them.
+
+## [2.3.0-beta.21] — 2026-12-12
+
+- Servers: an execution server now opens by its https address, with no SSH account on its machine: this computer shows itself by its key, and no token crosses the network. A server taken already pairs with its owner’s code, and “Renew the certificate” is in the space’s settings; the servers known by SSH work as before.
+
+## [2.3.0-beta.20] — 2026-12-11
+
+- Agents: right-click an agent to make it squad lead, or to remove that role, without going through the project’s settings.
+- Servers: a new execution server is now taken without a console. “Add a server” gives the line that names this computer in its configuration, or takes the code its log shows; the pairing code and the phone’s QR code carry its certificate’s fingerprint, checked before anything is sent.
+
+## [2.3.0-beta.19] — 2026-12-11
+
+- Servers: “Add a server” now has a single field, the server’s address. Escouade tells on its own whether it is a team server or an execution server, without sending anything secret, and says clearly what is wrong and what to do. Servers are no longer added over SSH; those already known that way work as before.
+- Team: “Bring back home” puts a shared project back in its folder, tickets, spec, decisions, documents and memory included, and makes its Kanban local again, without changing anything on the team server. Do it before moving to a new team server.
 - Servers: both kinds of servers now speak https by default, with a certificate of their own when nothing holds TLS in front of them. Escouade trusts it only after a proof of its fingerprint, follows on its own a certificate the server renewed, and refuses an http address other than this computer's.
 - Team: a new version of Escouade still works with an older team server as long as they share the protocol; otherwise the window says which one to update, and a feature the server doesn't have yet says it waits for its update instead of failing with an error.
 - Servers: with a server that predates compatibility by protocol, Escouade now clearly says the server needs updating, once and for all, never this computer.
@@ -283,6 +301,10 @@ No visible change since the previous version.
 - Device policies now cover everything an IT department can impose (proxy and certificates, plugins, private projects, voice, updates, models and effort, servers, outside MCP clients), and apply without a restart when it changes them. Escouade comes with its ADMX, an example MDM profile and a documentation page on how to deploy them.
 - An agent that reads a GitHub pull request now gets all of it: its description, its commits, its files and its discussion threads with their answers and their state. It is the first stone of the pull request view in Escouade.
 - Security: seven low findings of the 2.2.0 audit fixed. A harness’s plugin no longer writes through a link out of the agent’s folder nor a script beside its settings, a harness can no longer stop the app with an absurd message length, a plugin’s output is capped at its memory per turn, the tests’ variables are no longer read by the published app, the local servers cut a silent connection sooner, and the window and the website have stricter security policies.
+
+## [2.2.28] — 2026-12-11
+
+- Plugins: without a system keychain (WSL in particular), a profile’s secrets (a password, an .ovpn configuration) can now also be kept in a file only you can read, chosen under each field, like a plugin’s other secrets. Thanks for the report (#37).
 
 ## [2.2.26] — 2026-12-08
 

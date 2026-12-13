@@ -168,7 +168,7 @@ export async function startBareServer(
     await endServer(child, at, () => exitedAt);
   };
   for (const deadline = Date.now() + 90_000; Date.now() < deadline;) {
-    const ready = /ready: remote API on ws:\/\/127\.0\.0\.1:(\d+)\//.exec(log());
+    const ready = /ready: remote API on wss?:\/\/127\.0\.0\.1:(\d+)\//.exec(log());
     if (ready) return { data, port: Number(ready[1]), log, stop };
     if (socket && /ready: remote API on the socket /.test(log())) return { data, port: 0, log, stop };
     if (exited) throw new Error(`escouade-server stopped as it started (${exited}):\n${log()}`);
@@ -215,7 +215,7 @@ export async function startServer(
     // Ready when its log says where its API is.
     let port = 0;
     for (const deadline = Date.now() + 90_000; Date.now() < deadline;) {
-      const ready = /ready: remote API on ws:\/\/127\.0\.0\.1:(\d+)\//.exec(log());
+      const ready = /ready: remote API on wss?:\/\/127\.0\.0\.1:(\d+)\//.exec(log());
       if (ready) {
         port = Number(ready[1]);
         break;
@@ -252,4 +252,42 @@ export async function startServer(
     await kill();
     throw e;
   }
+}
+
+/**
+ * A server known by SSH, as a version before EX-1 (ESC-873) added it through « Se connecter à un serveur » (its SSH
+ * host, then the code typed or got by « le lancer d'ici par SSH »): the core's commands of that dialog, which stay until
+ * EX-6 for the servers known that way, called from the page; then the window on it, as the dialog did. « Ajouter un
+ * serveur » no longer takes an SSH host: this is how the e2e of the servers keep one known by SSH.
+ */
+export async function knownOverSsh(
+  page: import('@playwright/test').Page,
+  host: string,
+  name: string,
+  opts: { port?: number; code?: () => string; open?: boolean } = {},
+): Promise<string> {
+  const code = opts.code?.();
+  const id = await page.evaluate(
+    async ({ host, name, port, code }) => {
+      const invoke = (window as any).__TAURI_INTERNALS__.invoke;
+      const attempt = await invoke('server_attempt', { host, remotePort: port ?? null, existing: null });
+      if (attempt.outcome !== 'ok') throw new Error(`server_attempt: ${JSON.stringify(attempt.problem)}`);
+      let typed = code;
+      if (!typed) {
+        const got = await invoke('server_code_over_ssh', { attempt: attempt.value.attempt });
+        if (got.outcome !== 'ok') throw new Error(`server_code_over_ssh: ${JSON.stringify(got.problem)}`);
+        typed = got.value as string;
+      }
+      const paired = await invoke('server_pair', { attempt: attempt.value.attempt, code: typed, name, device: attempt.value.device });
+      if (paired.outcome !== 'ok') throw new Error(`server_pair: ${JSON.stringify(paired.problem)}`);
+      return paired.value as string;
+    },
+    { host, name, port: opts.port, code },
+  );
+  if (opts.open !== false) {
+    const opened = await page.evaluate((id) => (window as any).__TAURI_INTERNALS__.invoke('server_open', { id }), id);
+    if (opened.outcome !== 'ok') throw new Error(`server_open: ${JSON.stringify(opened.problem)}`);
+    await page.evaluate(() => setTimeout(() => location.reload(), 0));
+  }
+  return id;
 }

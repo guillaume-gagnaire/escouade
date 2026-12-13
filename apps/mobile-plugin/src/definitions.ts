@@ -216,6 +216,8 @@ export interface PairingFound {
   expiresAt?: number;
   /** Where the phone reaches it (`host:port`). */
   endpoint?: string;
+  /** The short fingerprint of its own certificate (`AB3D-EF5G-HJ6K-MN7P`), when it serves one (ESC-874). */
+  fingerprint?: string;
 }
 
 export interface PairingKey {

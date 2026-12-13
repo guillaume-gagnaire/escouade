@@ -1,7 +1,7 @@
 // « Se connecter à un serveur » (ESC-537, docs/SERVER-UX.md § 2 and 3): the desktop app reaches an `escouade-server`
 // (its debug build) through a tunnel the app starts itself — the fake `ssh` of tests/fixtures/fake-ssh.mjs, which makes the
-// local forward as `ssh -L` would: never a real SSH. From this computer: the hosts of ~/.ssh/config, an unknown host key
-// refused, a wrong code, the code got « d'ici par SSH », the pairing; then on the server: a project, an agent of the fake
+// local forward as `ssh -L` would: never a real SSH. From this computer: « Ajouter un serveur » refuses a form of SSH
+// (EX-1); a server known by SSH before: an unknown host key refused, the code got « d'ici par SSH », the pairing; then on the server: a project, an agent of the fake
 // `claude` and its reply, the machine said; the tunnel cut and back (sending paused meanwhile); the token revoked on the
 // server; the way back to this computer. At both sizes (ESCOUADE_E2E_VIEWPORT=1024x728).
 //
@@ -11,7 +11,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { addProject, expect, openSettingsPage, send, test } from './fixture';
-import { serverCommand, startBareServer, type BareServer } from './server';
+import { serverCommand, startBareServer, type BareServer, knownOverSsh } from './server';
 
 test.use({ sshServer: true });
 
@@ -39,52 +39,36 @@ test('connects to a server through an SSH tunnel: pairing, an agent, a cut and b
   // On this computer, nothing of a server yet: the title bar says no machine.
   await expect(page.getByTestId('title-machine')).toHaveCount(0);
 
-  // Réglages › Serveurs › « Se connecter à un serveur ».
+  // Réglages › Serveurs › « Ajouter un serveur » (EX-1, ESC-873): one field, no host of ~/.ssh/config listed, a form of
+  // SSH refused before anything runs.
+  const runs = () => (fs.existsSync(path.join(ssh.dir, 'runs.log')) ? fs.readFileSync(path.join(ssh.dir, 'runs.log'), 'utf8') : '');
   const settings = await openSettingsPage(page, 'Serveurs');
   await expect(settings.getByText(/^Aucun serveur/)).toBeVisible();
   await shot(page, 'serveurs-vide');
   await settings.getByTestId('servers-connect').click();
-  const dialog = page.getByRole('dialog', { name: 'Se connecter à un serveur' });
-  await expect(dialog).toBeVisible();
-  // The hosts of ~/.ssh/config, with what they point to; the pattern `Host *` is not one.
-  const hosts = dialog.getByRole('radio');
-  await expect(hosts).toHaveCount(2);
-  await expect(hosts.first()).toContainText('travail');
-  await expect(hosts.first()).toContainText('escouade@escouade.test.internal');
-  await expect(hosts.nth(1)).toContainText('par travail (ProxyJump)');
-  await shot(page, 'hote');
+  const add = page.getByTestId('add-server');
+  await expect(add.getByRole('textbox', { name: 'Adresse du serveur' })).toBeVisible();
+  await expect(add.getByRole('radio')).toHaveCount(0);
+  await expect(add).not.toContainText('travail');
+  const before = runs();
+  await add.getByRole('textbox', { name: 'Adresse du serveur' }).fill('escouade@escouade.test.internal');
+  await add.getByTestId('add-server-submit').click();
+  await expect(add.getByRole('alert')).toContainText(
+    'Escouade se connecte aux serveurs par leur adresse https. Donne l’adresse web du serveur.',
+  );
+  expect(runs()).toBe(before);
+  await page.keyboard.press('Escape');
 
-  // An unknown host key: refused, never accepted in the user's place.
-  await hosts.nth(1).click();
-  await dialog.getByRole('button', { name: /^Se connecter/ }).click();
-  const problem = dialog.getByRole('alertdialog');
-  await expect(problem).toContainText('Clé d’hôte inconnue', { timeout: 30_000 });
-  await expect(problem).toContainText('Connecte-toi une fois avec ssh labo-inconnu');
-  await expect(problem).toContainText('Rien n’a changé sur ce poste ni sur le serveur.');
-  await shot(page, 'cle-inconnue');
-  const runs = fs.readFileSync(path.join(ssh.dir, 'runs.log'), 'utf8');
-  expect(runs).toContain('StrictHostKeyChecking=yes');
-  expect(runs).not.toMatch(/StrictHostKeyChecking=(no|accept-new)/);
-
-  // The server's host: Escouade answers, the pairing step.
-  await dialog.getByRole('button', { name: 'Modifier l’hôte' }).click();
-  await dialog.getByRole('radio').first().click();
-  await dialog.getByRole('button', { name: /^Se connecter/ }).click();
-  await expect(dialog.getByText('Appairer ce poste à travail')).toBeVisible({ timeout: 30_000 });
-  const code = dialog.getByRole('group', { name: 'Code d’appairage, 8 caractères' });
-  // A wrong code (one waits on the server): said, emptied.
-  serverCommand(ssh.program, ['pair', '--data-dir', ssh.server.data], ssh.env);
-  await code.getByRole('textbox').first().click();
-  await page.keyboard.type('ZZZZZZZZ');
-  await dialog.getByRole('button', { name: /^Appairer/ }).click();
-  await expect(dialog.getByRole('alert')).toHaveText('Code incorrect. Vérifie-le et réessaie.');
-  // « Le lancer d'ici par SSH »: `escouade-server pair` run through the same host, its code filled in.
-  await dialog.getByTestId('pair-over-ssh').click();
-  await expect(code.getByRole('textbox').last()).not.toHaveValue('', { timeout: 30_000 });
-  const name = dialog.getByRole('textbox', { name: 'Nom de l’espace' });
-  await name.fill('Travail');
-  await shot(page, 'connexion');
-  await dialog.getByRole('button', { name: /^Appairer/ }).click();
+  // A server known by SSH before EX-1 goes on working until EX-6 (§ 12.5): the core's way of the dialog of before. An
+  // unknown host key, refused, never accepted in the user's place.
+  const hostKey = await page.evaluate(() =>
+    (window as any).__TAURI_INTERNALS__.invoke('server_attempt', { host: 'labo-inconnu', remotePort: null, existing: null }),
+  );
+  expect(hostKey).toMatchObject({ outcome: 'problem', problem: { kind: 'hostKey' } });
+  expect(runs()).toContain('StrictHostKeyChecking=yes');
+  expect(runs()).not.toMatch(/StrictHostKeyChecking=(no|accept-new)/);
+  // `travail`, its code got over SSH (« le lancer d'ici par SSH »).
+  await knownOverSsh(page, 'travail', 'Travail');
 
   // The window on the server: the machine said in the title bar, the rail, the status bar.
   await expect(page.getByTestId('title-machine')).toContainText('Travail', { timeout: 60_000 });
@@ -168,6 +152,24 @@ test('connects to a server through an SSH tunnel: pairing, an agent, a cut and b
   await expect(row).toContainText('Travail');
   await expect(row).toContainText('Accès révoqué', { timeout: 15_000 });
   await shot(page, 'etats');
+
+  // « Appairer de nouveau »: the server known by SSH paired again by its dialog, no host to choose (until EX-6).
+  await row.getByRole('button', { name: 'Appairer de nouveau' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Se connecter à un serveur' });
+  await expect(dialog.getByText('Appairer ce poste à travail')).toBeVisible({ timeout: 30_000 });
+  await expect(dialog.getByRole('radio')).toHaveCount(0);
+  const code = dialog.getByRole('group', { name: 'Code d’appairage, 8 caractères' });
+  // A wrong code (one waits on the server): said, emptied.
+  serverCommand(ssh.program, ['pair', '--data-dir', ssh.server.data], ssh.env);
+  await code.getByRole('textbox').first().click();
+  await page.keyboard.type('ZZZZZZZZ');
+  await dialog.getByRole('button', { name: /^Appairer/ }).click();
+  await expect(dialog.getByRole('alert')).toHaveText('Code incorrect. Vérifie-le et réessaie.');
+  await dialog.getByTestId('pair-over-ssh').click();
+  await expect(code.getByRole('textbox').last()).not.toHaveValue('', { timeout: 30_000 });
+  await shot(page, 'connexion');
+  await dialog.getByRole('button', { name: /^Appairer/ }).click();
+  await expect(page.getByTestId('title-machine')).toContainText('Travail', { timeout: 60_000 });
 });
 
 // ESC-706 (BC-5): the server on its Unix socket. Under Linux, a real `escouade-server --socket`; under Windows, where the
@@ -192,34 +194,27 @@ test('reaches a server on its Unix socket, read by SSH; a forward refused there 
     fs.writeFileSync(path.join(ssh.dir, 'socket'), linux ? socket : `${socket}=${server.port}`);
     // The host's SSH refuses forwards to a socket (AllowStreamLocalForwarding no): its own state, and the fallback.
     fs.writeFileSync(path.join(ssh.dir, 'no-streamlocal'), '');
-    const settings = await openSettingsPage(page, 'Serveurs');
-    await settings.getByTestId('servers-connect').click();
-    const dialog = page.getByRole('dialog', { name: 'Se connecter à un serveur' });
-    await dialog.getByRole('radio').first().click();
-    await dialog.getByRole('button', { name: /^Se connecter/ }).click();
-    const problem = dialog.getByRole('alertdialog');
-    await expect(problem).toContainText('travail refuse la redirection vers la socket', { timeout: 30_000 });
-    await expect(problem).toContainText('AllowStreamLocalForwarding no');
-    await expect(dialog.getByTestId('socket-fallback')).toHaveText('sh install.sh --port 46480');
-    await expect(dialog.getByTestId('copy-socket-fallback')).toBeVisible();
-    await expect(problem).toContainText(`:${socket} travail`);
-    await shot(page, 'socket-refusee');
-    // Forwards allowed again: « Réessayer » reads where it listens, the tunnel goes to the socket, Escouade answers.
+    const attempt = () =>
+      page.evaluate(() =>
+        (window as any).__TAURI_INTERNALS__.invoke('server_attempt', { host: 'travail', remotePort: null, existing: null }),
+      );
+    const refused = await attempt();
+    expect(refused).toMatchObject({ outcome: 'problem', problem: { kind: 'unreachable', why: 'socketForwarding' } });
+    expect(refused.problem.output).toContain('administratively prohibited');
+    expect(refused.problem.command).toContain(`:${socket} travail`);
+    // Forwards allowed again: trying again reads where it listens, the tunnel goes to the socket, Escouade answers.
     fs.rmSync(path.join(ssh.dir, 'no-streamlocal'));
-    await dialog.getByRole('button', { name: 'Réessayer' }).click();
-    await expect(dialog.getByText('Appairer ce poste à travail')).toBeVisible({ timeout: 30_000 });
     const runs = fs.readFileSync(path.join(ssh.dir, 'runs.log'), 'utf8');
     expect(runs).toContain('status --json');
-    // The forward goes to the socket's path: `-L 127.0.0.1:<free port>:<socket>`.
-    const forwards = runs.split('\n').filter((l) => l.includes('"-L"'));
-    expect(forwards.some((l) => /"127\.0\.0\.1:\d+:/.test(l) && l.includes(`:${socket}"`))).toBe(true);
     // Paired by a code of the server on the socket; servers.json keeps the socket beside the port.
     const printed = serverCommand(ssh.program, ['pair', '--data-dir', data], ssh.env);
     const code = /([A-HJ-NP-Z2-9]{4})-([A-HJ-NP-Z2-9]{4})/.exec(printed)!;
-    await dialog.getByRole('group', { name: 'Code d’appairage, 8 caractères' }).getByRole('textbox').first().click();
-    await page.keyboard.type(code[1] + code[2]);
-    await dialog.getByRole('textbox', { name: 'Nom de l’espace' }).fill('Socket');
-    await dialog.getByRole('button', { name: /^Appairer/ }).click();
+    await knownOverSsh(page, 'travail', 'Socket', { code: () => `${code[1]}-${code[2]}` });
+    const forwards = fs
+      .readFileSync(path.join(ssh.dir, 'runs.log'), 'utf8')
+      .split('\n')
+      .filter((l) => l.includes('"-L"'));
+    expect(forwards.some((l) => /"127\.0\.0\.1:\d+:/.test(l) && l.includes(`:${socket}"`))).toBe(true);
     await expect(page.getByTestId('title-machine')).toContainText('Socket', { timeout: 60_000 });
     const saved = JSON.parse(fs.readFileSync(path.join(app.data, 'servers.json'), 'utf8'));
     expect(saved.servers[0]).toMatchObject({ name: 'Socket', socket, remotePort: 46480 });

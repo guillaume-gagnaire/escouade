@@ -210,7 +210,7 @@ Sur la page Plugins, entre « Proposés par Escouade » et « Sécurité », seu
 
 ## Serveurs (ESC-537)
 
-Une page d'Escouade de plus, juste après Général : **« Serveurs »**, « Les serveurs Escouade que ce poste connaît, leur état, s'y connecter ou les retirer ». Elle est à l'app sur ce poste, quel que soit le cœur où est la fenêtre, et ne règle aucune clé des réglages : la liste des serveurs a son propre fichier. Ce qu'elle montre et ses gestes sont décrits dans *Escouade à distance › Se connecter à un serveur* ; la barre devient « Escouade » : Général, Serveurs, Agents, Comptes et harness, Services connectés, Voix, Notifications, Plugins, Avancé.
+Une page d'Escouade de plus, juste après Général : **« Serveurs »**, « Les serveurs d'équipe et d'exécution que ce poste connaît » : « Ajouter un serveur » en tête, leur état, les retirer. Elle est à l'app sur ce poste, quel que soit le cœur où est la fenêtre, et ne règle aucune clé des réglages : la liste des serveurs a son propre fichier. Ce qu'elle montre et ses gestes sont décrits dans *Escouade à distance › Ajouter un serveur* ; la barre devient « Escouade » : Général, Serveurs, Agents, Comptes et harness, Services connectés, Voix, Notifications, Plugins, Avancé.
 
 ## Fonctionnalités (ESC-550)
 

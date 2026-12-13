@@ -247,11 +247,19 @@ pub enum ToServer {
         /// `phone` for the phone's app served as a PWA (`/m/`), as narrow as the app of the stores; none, a computer's.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         scope: Option<super::Scope>,
+        /// `desk` (EX-3, ESC-875): a computer's key, reached over https (`escouade-owner:ed25519:…`, the public half of
+        /// the key its keychain keeps). The device has no token, [`ToClient::Paired`] gives none, and it connects by
+        /// [`ToServer::Prove`] with its `address`. Never with `key` nor `publicKey`; a computer's code alone.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        desk: Option<String>,
     },
-    /// In place of the handshake, a browser's device (BC-2): its id, the client's version, the session it had before a
-    /// cut, and what it proves itself for (`forget`: « Oublier ce serveur », the device revoked once proven). From the
-    /// browser's page alone. Answered by [`ToClient::Challenge`], which the page signs ([`ToServer::Proof`]), then by
-    /// [`ToClient::Welcome`] (or [`ToClient::Unpaired`]) or [`ToClient::Refused`] (`token`).
+    /// In place of the handshake, a device of a key: a browser's (BC-2), from the browser's page alone; a computer's
+    /// over https (EX-3), with `address`, the address it reached (its host the request's `Host`). Its id, the client's
+    /// version, the session it had before a cut, and what it proves itself for: a connection; `forget` (« Oublier ce
+    /// serveur », the device revoked once proven); `update` (the server's update to that version, ESC-702); `rotate`
+    /// (the server's own certificate renewed, EX-0). Answered by [`ToClient::Challenge`], which the client signs
+    /// ([`ToServer::Proof`]), then by [`ToClient::Welcome`] (or [`ToClient::Unpaired`], [`ToClient::UpdateAsked`],
+    /// [`ToClient::CertificateRotated`]) or [`ToClient::Refused`] (`token`).
     ///
     /// `protocol` and `minProtocol` (ESC-834): as [`ToServer::Hello`]'s.
     Prove {
@@ -269,6 +277,12 @@ pub enum ToServer {
             skip_serializing_if = "Option::is_none"
         )]
         min_protocol: Option<u32>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        address: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        update: Option<String>,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        rotate: bool,
     },
     /// The answer to [`ToClient::Challenge`]: the challenge answered, and its signature by the device's key (ECDSA
     /// P-256 with SHA-256, `r || s` in base64) of `remoteapi::proof::message`.
@@ -293,6 +307,38 @@ pub enum ToServer {
     /// After the handshake, a measure of the way to the server and back (ESC-537: the latency the status bar says):
     /// answered at once by [`ToClient::Pong`] with the same `id`.
     Ping { id: u64 },
+    /// In place of the handshake, the claim of a new server by its first device (EX-2, `docs/TEAM-MULTI.md` § 5),
+    /// without `escouade-server pair`: `address`, the server's address as the client typed it (its host is the
+    /// request's `Host`), `name`, the device's.
+    ///
+    /// - `key`, the owner's key inscribed in `ESCOUADE_OWNER` (`escouade-owner:ed25519:…`): answered by
+    ///   [`ToClient::ClaimChallenge`], which the client signs ([`ToServer::Proof`], `remoteapi::claim::message`);
+    /// - or `code`, the claim code the server wrote in its log, without `ESCOUADE_OWNER`.
+    ///
+    /// Then [`ToClient::Paired`] (a computer's device and its token) or [`ToClient::Refused`] (`claim`, with its
+    /// `reason`), and closed.
+    ///
+    /// `desk` (EX-3, ESC-875): the computer's key its device will prove itself by over https (as [`ToServer::Pair`]'s):
+    /// the device has no token then, and [`ToClient::Paired`] gives none.
+    Claim {
+        version: String,
+        address: String,
+        name: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        key: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        code: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        desk: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        protocol: Option<u32>,
+        #[serde(
+            default,
+            rename = "minProtocol",
+            skip_serializing_if = "Option::is_none"
+        )]
+        min_protocol: Option<u32>,
+    },
 }
 
 /// The machine a server runs on (ESC-537), as the client says it: « escouade@vps.example.net ».
@@ -375,6 +421,19 @@ pub enum ToClient {
     /// What a browser's device signs to connect (BC-2): 32 bytes at random (base64url), for this connection alone,
     /// worth `remoteapi::proof::CHALLENGE_LIFE`, once.
     Challenge { challenge: String },
+    /// What the owner's key signs to claim the server (EX-2): the challenge (32 bytes at random, base64url, for this
+    /// connection alone), the server's id (hexadecimal) and, when it serves its own certificate, its fingerprint
+    /// (hexadecimal) with, when `ESCOUADE_CLAIM_KEY` is set, the HMAC-SHA-256 of it under that key
+    /// (`escouade_cert::proof::claim_mac`, hexadecimal): the client checks it against the certificate it sees before
+    /// it signs or pins anything.
+    ClaimChallenge {
+        challenge: String,
+        server: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        fingerprint: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        mac: Option<String>,
+    },
     /// The pairing passed (ESC-514): the new device and its token, which the client keeps and gives at each handshake
     /// from now on. Given once; the connection then closes.
     /// For a phone that gave its key (ESC-570), `token` is empty and `key` is the core's public key: the phone derives

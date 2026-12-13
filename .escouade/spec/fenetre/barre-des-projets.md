@@ -63,14 +63,14 @@ Une colonne à gauche de la fenêtre, de la barre de titre à la barre de statut
 - Clic ou `Ctrl+1…9` : afficher le projet. `Alt+1…9` (`⌃1…9` sous macOS) : un espace ; `Ctrl+²` : l'aiguillage (voir *Les espaces*).
 - Ordre : glisser-déposer, ou `Alt+↑` / `Alt+↓` sur la tuile qui a le focus. L'ordre est gardé.
 - Clic droit (ou clic du milieu) sur une tuile, comme sur le nom du projet dans la barre de titre : renommer, couleur, worktree par agent, « Réglages du projet… » (onglet « Projets » des réglages), ouvrir le dossier, Monter, Descendre, fermer le projet (voir *Fermer un projet*).
-- `+` ouvre « Nouveau projet » (voir *Nouveau projet*). S'il y a des projets fermés, ou qu'un serveur est connu, il ouvre d'abord un menu : « Ajouter un projet… », les cinq derniers projets fermés (« Rouvrir »), « Tous les projets fermés… » (Réglages › Projets), puis « Se connecter à un serveur… ».
+- `+` ouvre « Nouveau projet » (voir *Nouveau projet*). S'il y a des projets fermés, ou qu'un serveur est connu, il ouvre d'abord un menu : « Ajouter un projet… », les cinq derniers projets fermés (« Rouvrir »), « Tous les projets fermés… » (Réglages › Projets), puis « Ajouter un serveur… » (Réglages › Serveurs sur ce geste).
 - « Aide » (icône d'information, infobulle « Le premier lancement, la documentation ») ouvre un menu, au clavier aussi : « Premier lancement » (le parcours refait, voir *Premier lancement*), « Documentation » (escouade.dev/docs, ou /en/docs, dans le navigateur) et « Signaler un problème » (les tickets du dépôt sur GitHub).
 - « Plugins » ouvre la vue des plugins (voir *Les plugins : vue d'ensemble*), et la referme.
 
 ### Barre de titre
 
 - 44 px de haut, au-dessus de la zone de travail.
-- À gauche, au-dessus de la barre des projets et sur son axe : le logo d'Escouade (Windows, Linux) ou les feux de macOS. Tant que ce poste ne connaît aucun serveur, un clic sur le logo ouvre un menu court : « Ce poste », « Se connecter à un serveur… », « Réglages », « À propos d'Escouade ».
+- À gauche, au-dessus de la barre des projets et sur son axe : le logo d'Escouade (Windows, Linux) ou les feux de macOS. Tant que ce poste ne connaît aucun serveur, un clic sur le logo ouvre un menu court : « Ce poste », « Ajouter un serveur… », « Réglages », « À propos d'Escouade ».
 - **La machine**, dès que ce poste connaît un serveur, premier mot de la barre : la plaque et le nom de l'espace avant le projet, avec l'hôte SSH d'un serveur (masqué sous 1100 px de large), « Ce poste » sur ce poste ; en ambre avec « reconnexion » quand la connexion est coupée ; le nombre de ce qui attend dans les autres espaces ; un chevron. **C'est le bouton de l'aiguillage** (`aria-haspopup="dialog"`, `Ctrl+²`), son clic droit ouvre le menu de l'espace (voir *Les espaces*). Sur « Partout », « Tous les espaces / Vue d'ensemble » : aucune machine en particulier, chaque ligne dit la sienne, et le bouton ouvre toujours l'aiguillage. Une fenêtre d'espace a sa propre barre, donc sa machine, qui n'y est qu'un `status`.
 - Puis le projet affiché : pastille de couleur, nom, cadenas, `Δ n`, menu.
 - Au centre : « Rechercher » (`Ctrl+K`, voir *Rechercher dans les conversations*).
