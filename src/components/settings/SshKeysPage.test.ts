@@ -110,7 +110,7 @@ function serve() {
 beforeEach(() => {
   setLang('fr');
   resetApp({ projects: [], agents: [] });
-  connection.server = { id: 's1', name: 'Travail', ssh: 'travail', host: 'vps', remotePort: 1, device: 'Poste', active: true };
+  connection.server = { id: 's1', name: 'Travail', address: 'travail', host: 'vps', device: 'Poste', active: true };
   state = { dir: '~/.ssh', keys: [], known: [], hosts: [], gate: false, privateHosts: [], suggestedName: 'id_ed25519' };
   tested = null;
   serve();

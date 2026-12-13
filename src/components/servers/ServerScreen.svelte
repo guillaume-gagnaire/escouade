@@ -1,7 +1,8 @@
 <script lang="ts">
   // The window on a server that does not answer it (ESC-537, design/server-2-3 `x-jeton`, `x-version`): the whole space
-  // says why — this computer's token revoked (when, by whom), another version, a host key, the policy — or that it is
-  // still being reached; with the way back to this computer always there.
+  // says why — this computer's token revoked (when, by whom), another version, the policy, a server known from before
+  // EX-6 to add again by its https address — or that it is still being reached; with the way back to this computer
+  // always there.
   import { connection, type ServerProblem as Problem } from '../../lib/connection.svelte';
   import { t } from '../../lib/i18n';
   import { forgetServer, goHome, nth, openConnect, plateOf, retryNow } from '../../lib/servers.svelte';
@@ -46,9 +47,9 @@
   const seconds = $derived(connection.retryAt ? Math.max(0, Math.ceil((connection.retryAt - now) / 1000)) : 0);
 
   async function pairAgain() {
-    // A new code, through a new pairing of the same server: its line kept, its token replaced.
+    // A new code, through « Ajouter un serveur » on its address: paired again, its line replaced.
     await local('server_leave');
-    openConnect(server.id);
+    openConnect(server.https?.url ?? '');
   }
 
   async function remove() {
@@ -65,15 +66,20 @@
     <span class="plate" aria-hidden="true">{plateOf(server.name)}</span>
     {#if problem?.kind === 'version' && problem.update !== 'client'}
       <!-- « Mettre à jour le serveur » (ESC-702): the server asked by this computer's token, or the image's command. -->
-      <ServerProblem {problem} host={server.ssh} name={server.name} target={server.host} />
+      <ServerProblem {problem} host={server.address} name={server.name} />
       <UpdateServer id={server.id} name={server.name} version={problem.client} how={problem.serverUpdate} />
     {:else if problem}
-      <ServerProblem {problem} host={server.ssh} name={server.name} target={server.host}>
+      <ServerProblem {problem} host={server.address} name={server.name}>
         {#snippet actions()}
           {#if problem?.kind === 'revoked'}
             <button class="btn primary" onclick={() => void pairAgain()}>
               <Icon name="key" size={12} />{t('servers.problem.revoked.again')}
             </button>
+            <button class="btn" onclick={() => void goHome()}>{t('servers.backHome')}</button>
+            <button class="btn ghost danger" onclick={() => void remove()}>
+              {t('servers.problem.revoked.remove', { name: server.name })}
+            </button>
+          {:else if problem?.kind === 'addAgain'}
             <button class="btn" onclick={() => void goHome()}>{t('servers.backHome')}</button>
             <button class="btn ghost danger" onclick={() => void remove()}>
               {t('servers.problem.revoked.remove', { name: server.name })}

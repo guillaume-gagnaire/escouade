@@ -58,8 +58,7 @@ pub struct Status {
     pub version: String,
     /// Where its API listens: an address, or the path of its socket.
     pub api: String,
-    /// The Unix socket its API listens on (`--socket`, ESC-706), none on a port: what `ssh -L` reaches, read by the
-    /// desktop client through `escouade-server status --json`.
+    /// The Unix socket its API listens on (`--socket`, ESC-706), none on a port.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub socket: Option<String>,
     pub started_at: i64,

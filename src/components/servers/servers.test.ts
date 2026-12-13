@@ -1,20 +1,18 @@
-// « Se connecter à un serveur » (ESC-537, docs/SERVER-UX.md § 2, 3, 4): the dialog that pairs again a server known by
-// SSH against a fake core (each state of a connection, the code typed, pasted or got over SSH, the pairing; no host of
-// ~/.ssh/config listed any more since EX-1, ESC-873: a new server is added by its address), the screens
-// of the states in French and in English, and the machine said: title bar, status bar, band of a cut, composer paused,
-// Réglages › Serveurs.
+// The servers of this computer (ESC-537, EX-6, docs/SERVER-UX.md § 2, 3, 4) against a fake core: a server known by SSH
+// before EX-6 says to add it again by its https address, with « Ajouter un serveur » (EX-6, ESC-876); the screens of
+// the states in French and in English, each message that gave a command of `escouade-server` now giving the gesture of
+// the app; and the machine said: title bar, status bar, band of a cut, composer paused, Réglages › Serveurs.
 
 import { cleanup, render, screen, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { flushSync } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { connection, type ServerInfo, type ServerProblem as Problem } from '../../lib/connection.svelte';
+import { connection, type ServerInfo } from '../../lib/connection.svelte';
 import { setLang } from '../../lib/i18n';
-import { nth, plateOf, servers } from '../../lib/servers.svelte';
+import { adding, nth, plateOf, servers } from '../../lib/servers.svelte';
 import { app } from '../../lib/state.svelte';
 import { fakeBackend, resetApp } from '../../test/ipc';
 import ConnectionBand from '../ConnectionBand.svelte';
-import ConnectServerModal from './ConnectServerModal.svelte';
 import ServerProblem from './ServerProblem.svelte';
 import ServerScreen from './ServerScreen.svelte';
 import TunnelItem from './TunnelItem.svelte';
@@ -23,13 +21,28 @@ import ServersPage from '../settings/ServersPage.svelte';
 const TRAVAIL: ServerInfo = {
   id: 's1',
   name: 'Travail',
-  ssh: 'acme-escouade',
+  address: 'https://escouade.acme.internal',
   host: 'escouade.acme.internal',
-  remotePort: 46480,
+  https: { url: 'https://escouade.acme.internal' },
   device: 'DESKTOP-7QK2 · Windows',
   version: '2.3.2',
   machine: { host: 'escouade', user: 'escouade' },
   active: true,
+};
+
+/** A server known by SSH before EX-6: no https address, its address of before shown. */
+const OLD: ServerInfo = {
+  id: 's9',
+  name: 'Ancien',
+  address: 'acme-escouade',
+  host: 'escouade.acme.internal',
+  device: 'DESKTOP-7QK2 · Windows',
+  active: true,
+};
+
+const ADD_AGAIN = {
+  fr: 'Ce serveur était joint par SSH, qui n’est plus pris en charge. Rajoute-le par son adresse https.',
+  en: 'This server was reached over SSH, which is no longer supported. Add it again by its https address.',
 };
 
 function resetConnection() {
@@ -48,178 +61,60 @@ function resetConnection() {
   });
 }
 
-describe('the dialog that pairs again a server known by SSH', () => {
-  let backend: ReturnType<typeof fakeBackend>;
-  let attempt: (a: any) => unknown;
-  let pair: (a: any) => unknown;
-  let overSsh: (a: any) => unknown;
-
-  beforeEach(() => {
-    setLang('fr');
-    resetApp();
-    resetConnection();
-    attempt = () => ({
-      outcome: 'ok',
-      value: { attempt: 'a1', version: '2.3.2', name: 'acme-escouade', device: 'DESKTOP · Windows', host: 'x' },
-    });
-    pair = () => ({ outcome: 'ok', value: 's1' });
-    overSsh = () => ({ outcome: 'ok', value: 'K7Q4-MXR9' });
-    const view = { servers: [{ ...TRAVAIL, active: false }], active: null, tokensInFile: false, thisDevice: 'DESKTOP · Windows' };
-    servers.view = view;
-    backend = fakeBackend({
-      servers_ssh_hosts: () => [{ alias: 'labo-gpu', hostName: '10.4.0.12' }],
-      servers_view: () => view,
-      server_attempt: (a) => attempt(a),
-      server_pair: (a) => pair(a),
-      server_code_over_ssh: (a) => overSsh(a),
-      server_open: () => ({ outcome: 'problem', problem: { kind: 'refused', code: 'x', message: 'stop here' } }),
-      server_cancel: () => null,
-    });
-  });
+describe('a server known by SSH before EX-6', () => {
   afterEach(() => {
-    cleanup();
     servers.view = null;
   });
-
-  it('connects to the server known by its SSH host, never lists ~/.ssh/config, and asks for a code', async () => {
-    render(ConnectServerModal, { props: { existing: 's1' } });
-    const dialog = await screen.findByRole('dialog', { name: 'Se connecter à un serveur' });
-    expect(within(dialog).queryAllByRole('radio')).toEqual([]);
-    expect(within(dialog).queryByText('labo-gpu')).toBeNull();
-    // Escouade answers: the pairing step, the code's eight cells.
-    expect(await within(dialog).findByText('Appairer ce poste à acme-escouade')).toBeVisible();
-    expect(backend.called('server_attempt')[0].args).toMatchObject({ host: 'acme-escouade', remotePort: 46480, existing: 's1' });
-    expect(backend.called('servers_ssh_hosts')).toEqual([]);
-    expect(within(dialog).getByRole('group', { name: 'Code d’appairage, 8 caractères' })).toBeVisible();
-    expect(dialog).toHaveTextContent('Escouade 2.3.2 répond sur le serveur');
+  beforeEach(() => {
+    resetApp();
+    resetConnection();
+    adding.open = false;
+    adding.address = '';
   });
+  afterEach(cleanup);
 
-  const states: [string, Problem, RegExp[]][] = [
-    [
-      'unreachable',
-      {
-        kind: 'unreachable',
-        why: 'unreachable',
-        output: 'ssh: connect to host escouade.acme.internal port 22: Connection timed out',
-        command: 'ssh -N -L 47831:127.0.0.1:46480 acme-escouade',
-      },
-      [
-        /acme-escouade ne répond pas/,
-        /Rien n’a changé sur ce poste ni sur le serveur/,
-        /Connection timed out/,
-        /VPN de l’entreprise est coupé : l’adresse se termine en \.internal/,
-        /HostName escouade\.acme\.internal/,
-      ],
-    ],
-    [
-      'unknown host key',
-      { kind: 'hostKey', changed: false, output: 'Host key verification failed.', command: 'ssh -N …' },
-      [/Clé d’hôte inconnue/, /Connecte-toi une fois avec ssh acme-escouade/],
-    ],
-    [
-      'no Escouade',
-      { kind: 'noEscouade', output: 'channel 2: open failed', command: 'ssh' },
-      [/Pas d’Escouade sur le serveur/, /Vérifie qu’il est installé et lancé/],
-    ],
-    [
-      'another version',
-      { kind: 'version', server: '2.3.0', client: '2.3.2', update: 'server' },
-      [/autre version d’Escouade/, /Ce poste a Escouade 2\.3\.2, le serveur 2\.3\.0/, /Mets le serveur à jour en 2\.3\.2/],
-    ],
-    [
-      'the policy',
-      { kind: 'policy', message: 'Le serveur x.example est refusé : la stratégie de ce poste ne permet que *.acme.internal.' },
-      [/Refusé par la stratégie de ce poste/, /ne permet que \*\.acme\.internal/],
-    ],
-    [
-      'an account refused',
-      { kind: 'unreachable', why: 'auth', output: 'Permission denied (publickey).', command: 'ssh' },
-      [/refuse la connexion SSH/, /ssh-add/],
-    ],
-    [
-      // ESC-706: the server listens on a Unix socket, its SSH refuses the forward there; the fallback is the port.
-      'a forward to the socket refused',
-      {
-        kind: 'unreachable',
-        why: 'socketForwarding',
-        output: 'channel 2: open failed: administratively prohibited: open failed',
-        command: 'ssh -N -L 47831:/run/user/1000/escouade/server.sock acme-escouade',
-      },
-      [/refuse la redirection vers la socket/, /AllowStreamLocalForwarding no/, /sh install\.sh --port 46480/, /Réessayer/],
-    ],
-  ];
-
-  for (const [name, problem, says] of states) {
-    it(`says what happened and what to do: ${name}`, async () => {
-      attempt = () => ({ outcome: 'problem', problem });
-      render(ConnectServerModal, { props: { existing: 's1' } });
-      const dialog = await screen.findByRole('dialog');
-      const shown = await within(dialog).findByRole('alertdialog');
-      for (const s of says) expect(shown).toHaveTextContent(s);
-      // The command to type is in the code font, as the block of the command (asked of ESC-537, done with ESC-539).
-      if (problem.kind === 'hostKey' && !problem.changed) expect(shown.querySelector('p code')).toHaveTextContent(/^ssh acme-escouade$/);
-      // The step « Connexion » in red; « Réessayer » there, and no host to change: a new one is added by its address.
-      expect(within(dialog).getAllByRole('listitem')[1]).toHaveClass('bad');
-      expect(within(dialog).getByRole('button', { name: 'Réessayer' })).toBeVisible();
-      expect(within(dialog).queryByRole('button', { name: 'Modifier l’hôte' })).toBeNull();
+  for (const lang of ['fr', 'en'] as const) {
+    it(`says to add it again by its https address, with « Ajouter un serveur » (${lang})`, async () => {
+      setLang(lang);
+      flushSync();
+      fakeBackend({ server_note: () => null, server_leave: () => null });
+      connection.server = OLD;
+      connection.state = 'refused';
+      connection.problem = { kind: 'addAgain' };
+      render(ServerScreen);
+      const shown = screen.getByRole('alertdialog');
+      expect(screen.getByTestId('server-add-again')).toHaveTextContent(ADD_AGAIN[lang]);
+      expect(shown).not.toHaveTextContent(/escouade-server|ssh -/);
+      const open = screen.getByTestId('server-add-again-open');
+      expect(open).toHaveTextContent(lang === 'fr' ? 'Ajouter un serveur' : 'Add a server');
+      await userEvent.click(open);
+      expect(app.modal).toEqual({ kind: 'settings', page: 'servers' });
+      expect(adding).toEqual({ open: true, address: '' });
+      // The way back to this computer, and « Retirer », are there too.
+      expect(screen.getByRole('button', { name: lang === 'fr' ? 'Aller sur Ce poste' : 'Go to This computer' })).toBeVisible();
     });
   }
 
-  it('reads a code typed cell by cell, says a wrong one and an expired one, empties it and goes back to it', async () => {
-    let tries = 0;
-    pair = () => {
-      tries++;
-      return tries === 1
-        ? { outcome: 'problem', problem: { kind: 'code', reason: 'wrong', message: '' } }
-        : tries === 2
-          ? { outcome: 'problem', problem: { kind: 'code', reason: 'expired', message: '' } }
-          : tries === 3
-            ? { outcome: 'problem', problem: { kind: 'code', reason: 'wait', message: '' } }
-            : { outcome: 'ok', value: 's1' };
-    };
-    render(ConnectServerModal, { props: { existing: 's1' } });
-    const dialog = await screen.findByRole('dialog');
-    const group = await within(dialog).findByRole('group', { name: 'Code d’appairage, 8 caractères' });
-    const submit = within(dialog).getByRole('button', { name: /Appairer/ });
-    expect(submit).toBeDisabled();
-    // Each letter moves to the next cell; a letter of no code (O, 0, 1, I) is not taken.
-    await userEvent.keyboard('k7q4O');
-    const cells = within(group).getAllByRole('textbox') as HTMLInputElement[];
-    expect(cells.map((c) => c.value).join('')).toBe('K7Q4');
-    await userEvent.keyboard('mxr9');
-    expect(submit).toBeEnabled();
-    await userEvent.click(submit);
-    expect(backend.called('server_pair')[0].args).toMatchObject({ attempt: 'a1', code: 'K7Q4-MXR9', name: 'Travail' });
-    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Code incorrect. Vérifie-le et réessaie.');
-    expect(cells.every((c) => c.value === '')).toBe(true);
-    expect(document.activeElement).toBe(cells[0]);
-    // A code pasted whole, with its dash.
-    await userEvent.paste('ABCD-EFGH');
-    expect(cells.map((c) => c.value).join('')).toBe('ABCDEFGH');
-    // Backspace goes back a cell.
-    await userEvent.keyboard('{Enter}');
-    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Code expiré. Relance escouade-server pair.');
-    // Too many wrong tries in the minute (ESC-654): the code still holds, the user is told to wait, not to start over.
-    await userEvent.paste('ABCD-EFGH');
-    await userEvent.keyboard('{Enter}');
-    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Trop d’essais. Réessaie dans une minute avec le même code.');
-  });
-
-  it('fills the code « le lancer d’ici par SSH », then pairs and opens the space', async () => {
-    render(ConnectServerModal, { props: { existing: 's1' } });
-    const dialog = await screen.findByRole('dialog');
-    await userEvent.click(await within(dialog).findByTestId('pair-over-ssh'));
-    const cells = within(within(dialog).getByRole('group')).getAllByRole('textbox') as HTMLInputElement[];
-    await vi.waitFor(() => expect(cells.map((c) => c.value).join('')).toBe('K7Q4MXR9'));
-    expect(backend.called('server_code_over_ssh')[0].args).toEqual({ attempt: 'a1' });
-    const name = within(dialog).getByDisplayValue('Travail');
-    await userEvent.clear(name);
-    await userEvent.type(name, 'Bureau');
-    await userEvent.click(within(dialog).getByRole('button', { name: /Appairer/ }));
-    expect(backend.called('server_pair')[0].args).toMatchObject({ code: 'K7Q4-MXR9', name: 'Bureau', device: 'DESKTOP-7QK2 · Windows' });
-    // Then the window goes on it (here refused, said in the dialog).
-    expect(await within(dialog).findByText('stop here')).toBeVisible();
-    expect(backend.called('server_open')[0].args).toEqual({ id: 's1' });
+  it('is « À rajouter » in Réglages › Serveurs, its address of before shown, « Ajouter un serveur » at a click', async () => {
+    setLang('fr');
+    flushSync();
+    fakeBackend({
+      servers_view: () => ({
+        servers: [{ ...OLD, active: false, problem: { kind: 'addAgain' } }],
+        active: null,
+        tokensInFile: false,
+        thisDevice: 'D',
+      }),
+    });
+    render(ServersPage);
+    const [row] = await screen.findAllByTestId('server-row');
+    expect(row).toHaveTextContent('Ancien');
+    expect(row).toHaveTextContent('acme-escouade');
+    expect(row).toHaveTextContent('À rajouter');
+    expect(row).toHaveTextContent(ADD_AGAIN.fr);
+    expect(within(row).queryByRole('button', { name: 'Ouvrir' })).toBeNull();
+    await userEvent.click(within(row).getByRole('button', { name: 'Ajouter un serveur' }));
+    expect(adding.open).toBe(true);
   });
 });
 
@@ -232,11 +127,11 @@ describe('the states of a server, said', () => {
   });
   afterEach(cleanup);
 
-  it('says a revoked token: when and from which device, what goes on, and how to pair again', () => {
+  it('says a revoked token: when and from which device, what goes on, and the gesture of the app for a new code', () => {
     render(ServerProblem, {
       props: {
         problem: { kind: 'revoked', revoked: { device: 'Poste', at: Date.UTC(2026, 10, 16, 17, 4), by: 'MacBook-Air' } },
-        host: 'acme-escouade',
+        host: 'https://escouade.acme.internal',
         name: 'Travail',
       },
     });
@@ -244,31 +139,38 @@ describe('the states of a server, said', () => {
     expect(shown).toHaveTextContent('Ce poste n’est plus appairé à Travail');
     expect(shown).toHaveTextContent('depuis MacBook-Air');
     expect(shown).toHaveTextContent('Les agents de Travail continuent sur le serveur');
-    expect(shown).toHaveTextContent('escouade-server pair');
+    expect(shown).toHaveTextContent(
+      'Il faut un nouveau code. Crée-le dans un espace déjà appairé à ce serveur : Réglages › Appareils › « Créer un code ».',
+    );
+    expect(shown).not.toHaveTextContent('escouade-server');
   });
 
-  it('says the states in English too', () => {
+  it('says the states in English too: a revoked token with the gesture of the app, no Escouade, the policy', () => {
     setLang('en');
     flushSync();
-    render(ServerProblem, {
-      props: {
-        problem: { kind: 'unreachable', why: 'unreachable', output: 'timed out', command: 'ssh' },
-        host: 'acme-escouade',
-        target: 'escouade.acme.internal',
-      },
-    });
-    expect(screen.getByRole('alertdialog')).toHaveTextContent('acme-escouade isn’t answering');
+    render(ServerProblem, { props: { problem: { kind: 'revoked' }, host: 'https://escouade.acme.internal', name: 'Travail' } });
+    expect(screen.getByRole('alertdialog')).toHaveTextContent(
+      'You need a new code. Create it in a space already paired with this server: Settings › Devices › “Create a code”.',
+    );
+    expect(screen.getByRole('alertdialog')).not.toHaveTextContent('escouade-server');
+    cleanup();
+    render(ServerProblem, { props: { problem: { kind: 'noEscouade', output: '404' }, host: 'https://escouade.acme.internal' } });
     expect(screen.getByRole('alertdialog')).toHaveTextContent('Nothing changed on this computer or on the server.');
     cleanup();
-    render(ServerProblem, { props: { problem: { kind: 'hostKey', changed: false, output: '', command: '' }, host: 'bastion-test' } });
-    expect(screen.getByRole('alertdialog')).toHaveTextContent('Connect once with ssh bastion-test to accept the key');
+    render(ServerProblem, { props: { problem: { kind: 'policy', message: 'refused here' }, host: 'https://x.example' } });
+    expect(screen.getByRole('alertdialog')).toHaveTextContent('refused here');
+  });
+
+  it('says no Escouade at the address and another version', () => {
+    render(ServerProblem, { props: { problem: { kind: 'noEscouade', output: '404' }, host: 'https://escouade.acme.internal' } });
+    expect(screen.getByRole('alertdialog')).toHaveTextContent('Pas d’Escouade à cette adresse');
+    expect(screen.getByRole('alertdialog')).toHaveTextContent('Vérifie qu’il est installé et lancé');
     cleanup();
     render(ServerProblem, {
-      props: { problem: { kind: 'unreachable', why: 'socketForwarding', output: '', command: '' }, host: 'acme-escouade' },
+      props: { problem: { kind: 'version', server: '2.3.0', client: '2.3.2', update: 'server' }, host: 'h', name: 'Travail' },
     });
-    expect(screen.getByRole('alertdialog')).toHaveTextContent('acme-escouade refuses the forward to the socket');
-    expect(screen.getByRole('alertdialog')).toHaveTextContent('AllowStreamLocalForwarding no');
-    expect(screen.getByTestId('socket-fallback')).toHaveTextContent('sh install.sh --port 46480');
+    expect(screen.getByRole('alertdialog')).toHaveTextContent('Ce poste a Escouade 2.3.2, le serveur 2.3.0');
+    expect(screen.getByRole('alertdialog')).toHaveTextContent('Mets le serveur à jour en 2.3.2');
   });
 
   it('shows the whole space on a revoked token, with the way back to this computer', async () => {
@@ -281,6 +183,18 @@ describe('the states of a server, said', () => {
     expect(screen.getByRole('button', { name: 'Appairer de nouveau' })).toBeVisible();
     expect(screen.getByRole('button', { name: 'Aller sur Ce poste' })).toBeVisible();
     expect(screen.getByRole('button', { name: 'Retirer Travail de ce poste' })).toBeVisible();
+  });
+
+  it('pairs again through « Ajouter un serveur » on its https address', async () => {
+    fakeBackend({ server_leave: () => null, server_note: () => null });
+    adding.open = false;
+    connection.server = TRAVAIL;
+    connection.state = 'refused';
+    connection.refusal = { code: 'token', error: '' };
+    render(ServerScreen);
+    await userEvent.click(screen.getByRole('button', { name: 'Appairer de nouveau' }));
+    await vi.waitFor(() => expect(adding).toEqual({ open: true, address: 'https://escouade.acme.internal' }));
+    expect(app.modal).toEqual({ kind: 'settings', page: 'servers' });
   });
 
   it('says another version with the side to update', () => {
@@ -307,7 +221,7 @@ describe('the machine said, and a cut', () => {
     connection.state = 'open';
     connection.latency = 38;
     render(TunnelItem);
-    expect(screen.getByTestId('status-tunnel')).toHaveTextContent('Travail · ssh acme-escouade · 38 ms');
+    expect(screen.getByTestId('status-tunnel')).toHaveTextContent('Travail · https://escouade.acme.internal · 38 ms');
     connection.state = 'lost';
     connection.retryAt = Date.now() + 4000;
     flushSync();
@@ -353,6 +267,8 @@ describe('Réglages › Serveurs', () => {
   afterEach(cleanup);
 
   it('lists the servers known with their state and their gesture, and removes one after asking', async () => {
+    adding.open = false;
+    servers.view = null;
     setLang('fr');
     resetApp();
     resetConnection();
@@ -362,16 +278,18 @@ describe('Réglages › Serveurs', () => {
         ...TRAVAIL,
         id: 's2',
         name: 'Bastion',
-        ssh: 'bastion-test',
+        address: 'bastion-test',
         host: 'bastion.example',
+        https: undefined,
         active: false,
-        problem: { kind: 'hostKey', changed: false, output: '', command: '' },
+        problem: { kind: 'addAgain' },
       },
       {
         ...TRAVAIL,
         id: 's3',
         name: 'Ancien VPS',
-        ssh: 'old-vps',
+        address: 'https://old.example',
+        https: { url: 'https://old.example' },
         host: 'old.example',
         active: false,
         problem: { kind: 'revoked', revoked: { device: 'P', at: 1_700_000_000_000, by: 'MacBook-Air' } },
@@ -387,12 +305,10 @@ describe('Réglages › Serveurs', () => {
     expect(rows[0]).toHaveTextContent('Travail');
     expect(rows[0]).toHaveTextContent('Pas connecté');
     expect(within(rows[0]).getByRole('button', { name: 'Ouvrir' })).toBeVisible();
-    expect(rows[1]).toHaveTextContent('Clé d’hôte inconnue');
-    expect(within(rows[1]).getByRole('button', { name: 'Copier la commande' })).toBeVisible();
+    expect(rows[1]).toHaveTextContent('À rajouter');
+    expect(within(rows[1]).getByRole('button', { name: 'Ajouter un serveur' })).toBeVisible();
     expect(rows[2]).toHaveTextContent('Accès révoqué');
     expect(rows[2]).toHaveTextContent('depuis MacBook-Air');
-    await userEvent.click(within(rows[2]).getByRole('button', { name: 'Appairer de nouveau' }));
-    expect(app.modal).toEqual({ kind: 'connectServer', existing: 's3' });
     expect(screen.getByText(/dans le trousseau de ce poste/)).toBeVisible();
     // Remove: asked, then the server revokes this computer.
     await userEvent.click(within(rows[0]).getByRole('button', { name: 'Retirer' }));
@@ -401,6 +317,11 @@ describe('Réglages › Serveurs', () => {
     expect(backend.called('server_forget')[0].args).toEqual({ id: 's1' });
     await vi.waitFor(() => expect(app.toasts.map((t) => t.text)).toContain('Travail retiré de ce poste'));
     expect(servers.view).not.toBeNull();
+    // « Appairer de nouveau »: « Ajouter un serveur » on its https address.
+    await userEvent.click(within(rows[2]).getByRole('button', { name: 'Appairer de nouveau' }));
+    expect(adding).toEqual({ open: true, address: 'https://old.example' });
+    expect(app.modal).toEqual({ kind: 'settings', page: 'servers' });
+    adding.open = false;
   });
 });
 

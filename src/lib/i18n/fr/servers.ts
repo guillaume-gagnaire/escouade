@@ -1,7 +1,7 @@
 import type { Tree } from '../types';
 
-// « Se connecter à un serveur » (ESC-537, docs/SERVER-UX.md § 2, 3, 4 and 10): the dialog, the states of a connection,
-// the machine said wherever a mistake would cost, Réglages › Serveurs.
+// The servers of this computer (ESC-537, docs/SERVER-UX.md § 2, 3, 4 and 10): the states of a connection, the machine
+// said wherever a mistake would cost, Réglages › Serveurs, « Ajouter un serveur ».
 export default {
   connect: 'Ajouter un serveur',
   thisComputer: 'Ce poste',
@@ -11,106 +11,18 @@ export default {
   backHome: 'Aller sur Ce poste',
   reconnecting: 'reconnexion',
   goTo: 'Aller sur {name}',
-  dialog: {
-    title: 'Se connecter à un serveur',
-    steps: {
-      host: 'Hôte SSH',
-      hostHint: '~/.ssh/config',
-      connect: 'Connexion',
-      connectHint: 'SSH, puis Escouade',
-      pair: 'Appairage',
-      pairHint: 'Une seule fois',
-      space: 'L’espace',
-      spaceHint: 'Nom, projets',
-    },
-    host: {
-      title: 'Quelle machine ?',
-      intro: 'La connexion passe par le ssh de ce poste, avec ta config et tes clés ; aucune clé n’est copiée.',
-      fromConfig: '~/.ssh/config',
-      via: 'par {jump} (ProxyJump)',
-      port: 'port {port}',
-      none: 'Aucun hôte dans ~/.ssh/config.',
-      other: 'Ou un autre hôte',
-      otherPlaceholder: 'utilisateur@adresse:port',
-      serverPort: 'Port d’Escouade sur le serveur',
-      hint: 'Les hôtes à motif (Host *) et ceux sans HostName ne sont pas listés.',
-      submit: 'Se connecter',
-    },
-    connecting: {
-      title: 'Connexion à {host}…',
-      ssh: 'Ouverture du tunnel SSH.',
-    },
-    pair: {
-      title: 'Appairer ce poste à {host}',
-      intro: 'Escouade {version} répond sur le serveur. Appaire ce poste avec un code, une seule fois.',
-      run: '1. Sur le serveur, lance',
-      or: 'ou',
-      overSsh: 'le lancer d’ici par SSH',
-      overSshRunning: 'escouade-server pair tourne sur le serveur…',
-      type: '2. Tape le code qu’il affiche',
-      codeLabel: 'Code d’appairage, 8 caractères',
-      lasts: 'Valable 10 minutes, pour un appareil.',
-      spaceName: 'Nom de l’espace',
-      device: 'Nom de ce poste sur le serveur',
-      submit: 'Appairer',
-      back: 'Retour',
-      copied: 'Copié',
-      copy: 'Copier',
-    },
-    code: {
-      wrong: 'Code incorrect. Vérifie-le et réessaie.',
-      expired: 'Code expiré. Relance escouade-server pair.',
-      tries: 'Trop d’essais : ce code est annulé. Relance escouade-server pair.',
-      wait: 'Trop d’essais. Réessaie dans une minute avec le même code.',
-    },
-    space: {
-      title: 'Ouverture de {name}…',
-      text: 'Ce poste est appairé. Tu vois maintenant les projets et les agents de {name}.',
-    },
-  },
   problem: {
     unchanged: 'Rien n’a changé sur ce poste ni sur le serveur.',
     agentsGoOn: 'Les agents du serveur continuent.',
-    unreachable: {
-      title: '{host} ne répond pas',
-      text: 'ssh n’a pas pu joindre {host}.',
-      causes: 'Causes possibles',
-      vpn: 'Le VPN de l’entreprise est coupé : l’adresse se termine en {suffix}.',
-      firewall: 'Le serveur est éteint, ou son pare-feu bloque le port SSH.',
-      config: 'L’hôte de ~/.ssh/config vise une autre machine : HostName {target}.',
+    addAgain: {
+      title: '{name} est à rajouter',
+      text: 'Ce serveur était joint par SSH, qui n’est plus pris en charge. Rajoute-le par son adresse https.',
+      open: 'Ajouter un serveur',
     },
-    auth: {
-      title: '{host} refuse la connexion SSH',
-      text: 'Le serveur refuse tes clés. Charge ta clé dans l’agent SSH (ssh-add), puis réessaie.',
-    },
-    forwarding: {
-      title: '{host} refuse la redirection',
-      text: 'Le serveur SSH interdit les redirections de port. Mets AllowTcpForwarding yes dans sa config sshd.',
-    },
-    socketForwarding: {
-      title: '{host} refuse la redirection vers la socket',
-      text: 'Le serveur SSH interdit les redirections vers une socket Unix (AllowStreamLocalForwarding no).',
-      fallback: 'Sinon, lance le service sur un port, sur le serveur :',
-      then: 'Puis clique sur « Réessayer ».',
-      copy: 'Copier la commande',
-    },
-    noSsh: {
-      title: 'Pas de ssh sur ce poste',
-      text: 'Installe OpenSSH sur ce poste, puis réessaie.',
-    },
-    hostKey: {
-      title: 'Clé d’hôte inconnue',
-      changedTitle: 'La clé de {host} a changé',
-      // {command}: « ssh <hôte> », written in the code font.
-      text: 'Connecte-toi une fois avec {command} pour accepter la clé, puis réessaie.',
-      changedText:
-        'Ce peut être une réinstallation ou une attaque. Vérifie la clé avec l’administrateur avant de la remplacer dans known_hosts.',
-      copy: 'Copier la commande',
-    },
+    code: { title: 'Code d’appairage refusé' },
     noEscouade: {
-      title: 'Pas d’Escouade sur le serveur',
-      text: 'escouade-server ne répond pas. Vérifie qu’il est installé et lancé.',
-      install: 'Installation : page « Installer Escouade sur un VPS » du site.',
+      title: 'Pas d’Escouade à cette adresse',
+      text: 'Le serveur ne répond pas comme Escouade. Vérifie qu’il est installé et lancé.',
     },
     version: {
       title: '{name} a une autre version d’Escouade',
@@ -145,14 +57,12 @@ export default {
       text: 'Les agents de {name} continuent sur le serveur. Appaire ce poste de nouveau pour les revoir.',
       again: 'Appairer de nouveau',
       remove: 'Retirer {name} de ce poste',
-      hint: 'Il faut un nouveau code : lance escouade-server pair sur le serveur.',
+      hint: 'Il faut un nouveau code. Crée-le dans un espace déjà appairé à ce serveur : Réglages › Appareils › « Créer un code ».',
     },
     policy: { title: 'Refusé par la stratégie de ce poste' },
     other: { title: 'Échec de la connexion' },
-    tryInTerminal: 'Copier la commande ssh',
-    editHost: 'Modifier l’hôte',
     retry: 'Réessayer',
-    output: 'Sortie de ssh',
+    output: 'Réponse du serveur',
   },
   band: {
     lost: 'Connexion à {name} perdue à {time}',
@@ -166,13 +76,13 @@ export default {
     paused: 'Envoi en pause jusqu’à la reconnexion. Ton brouillon est gardé.',
   },
   status: {
-    tunnel: '{name} · ssh {ssh}',
+    tunnel: '{name} · {address}',
     latency: '{ms} ms',
     reconnecting: '{name} · reconnexion dans {seconds} s',
     reconnectingNow: '{name} · reconnexion…',
     connecting: '{name} · connexion…',
     refused: '{name} · connexion refusée',
-    title: 'Tunnel SSH vers {name} ({ssh}) : {ms} ms',
+    title: 'Connexion à {name} ({address}) : {ms} ms',
   },
   sidebar: {
     on: '{name} :',
@@ -332,8 +242,7 @@ export default {
     connected: 'Connecté',
     reconnecting: 'Reconnexion',
     notConnected: 'Pas connecté',
-    unreachable: 'Injoignable',
-    hostKey: 'Clé d’hôte inconnue',
+    addAgain: 'À rajouter',
     noEscouade: 'Pas d’Escouade',
     version: 'Version différente',
     revoked: 'Accès révoqué',

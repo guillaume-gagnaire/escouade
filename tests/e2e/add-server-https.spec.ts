@@ -88,7 +88,7 @@ test('an execution server added by its https address, taken by this computer’s
     await shot(page, 'https-pris');
     const view = (await page.evaluate(() => (window as any).__TAURI_INTERNALS__.invoke('servers_view', {}))) as any;
     expect(view.servers).toHaveLength(1);
-    expect(view.servers[0]).toMatchObject({ name: 'Coolify', ssh: url, https: { url } });
+    expect(view.servers[0]).toMatchObject({ name: 'Coolify', address: url, https: { url } });
     expect(view.servers[0].https.deviceId).toBeTruthy();
     // No SSH run, no SSH host kept.
     expect(view.servers[0].dest).toBeUndefined();

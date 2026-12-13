@@ -14,7 +14,7 @@
 //!   without the lock is kept too. Anything else at that path is never removed.
 //! - **The socket is `0600`**, and removed at the clean stop (when it is still the one bound: its inode).
 //!
-//! Not under Windows: its sockets are not those of `ssh -L`, and `--socket` is refused there (`server::parse`).
+//! Not under Windows: `--socket` is refused there (`server::parse`).
 
 use std::path::Path;
 
@@ -77,10 +77,10 @@ pub fn path_refusal(path: &Path) -> Option<String> {
     }
     let text = path.to_string_lossy();
     if text.chars().any(|c| c.is_control()) || text.contains(':') {
-        // `ssh -L <port>:<socket>` reads its colons: a path with one could not be reached.
+        // A colon separates the parts of a forward to it (`<port>:<socket>`): a path with one could not be reached.
         return Some(tr!(
-            "--socket : « {shown} » a un caractère que ssh -L ne lit pas (deux-points, caractère de contrôle)",
-            "--socket: “{shown}” has a character ssh -L cannot read (a colon, a control character)"
+            "--socket : « {shown} » a un caractère refusé (deux-points, caractère de contrôle)",
+            "--socket: “{shown}” has a refused character (a colon, a control character)"
         ));
     }
     if text.len() > MAX_PATH {

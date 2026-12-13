@@ -793,28 +793,22 @@ Refusées à distance avec l'erreur `desk-only` : le client les fait chez lui.
 - `restart_for_restore` : la fenêtre du poste : ses liens, son état, sa fin
 - `save_image` : un dialogue du poste : le client enregistre l’image lui-même
 - `server_alert` : ce qui change de machine, côté poste (ESC-538) : les fichiers reçus du serveur, ses ports relayés, ses notifications montrées, les réglages de la voix
-- `server_attempt` : les serveurs que connaît ce poste, leur tunnel SSH et leur jeton (ESC-537) : toujours ceux du poste, quel que soit le cœur de la fenêtre
-- `server_cancel` : les serveurs que connaît ce poste, leur tunnel SSH et leur jeton (ESC-537) : toujours ceux du poste, quel que soit le cœur de la fenêtre
-- `server_code_over_ssh` : les serveurs que connaît ce poste, leur tunnel SSH et leur jeton (ESC-537) : toujours ceux du poste, quel que soit le cœur de la fenêtre
-- `server_forget` : les serveurs que connaît ce poste, leur tunnel SSH et leur jeton (ESC-537) : toujours ceux du poste, quel que soit le cœur de la fenêtre
-- `server_leave` : les serveurs que connaît ce poste, leur tunnel SSH et leur jeton (ESC-537) : toujours ceux du poste, quel que soit le cœur de la fenêtre
-- `server_link` : les serveurs que connaît ce poste, leur tunnel SSH et leur jeton (ESC-537) : toujours ceux du poste, quel que soit le cœur de la fenêtre
+- `server_forget` : les serveurs que connaît ce poste, leur porte et leur clé (ESC-537, EX-6) : toujours ceux du poste, quel que soit le cœur de la fenêtre
+- `server_leave` : les serveurs que connaît ce poste, leur porte et leur clé (ESC-537, EX-6) : toujours ceux du poste, quel que soit le cœur de la fenêtre
+- `server_link` : les serveurs que connaît ce poste, leur porte et leur clé (ESC-537, EX-6) : toujours ceux du poste, quel que soit le cœur de la fenêtre
 - `server_links` : les espaces (ESC-539) : le lien de chaque serveur connu, pour les connexions de l'aiguillage et de « Partout »
-- `server_note` : les serveurs que connaît ce poste, leur tunnel SSH et leur jeton (ESC-537) : toujours ceux du poste, quel que soit le cœur de la fenêtre
-- `server_open` : les serveurs que connaît ce poste, leur tunnel SSH et leur jeton (ESC-537) : toujours ceux du poste, quel que soit le cœur de la fenêtre
-- `server_pair` : les serveurs que connaît ce poste, leur tunnel SSH et leur jeton (ESC-537) : toujours ceux du poste, quel que soit le cœur de la fenêtre
+- `server_note` : les serveurs que connaît ce poste, leur porte et leur clé (ESC-537, EX-6) : toujours ceux du poste, quel que soit le cœur de la fenêtre
+- `server_open` : les serveurs que connaît ce poste, leur porte et leur clé (ESC-537, EX-6) : toujours ceux du poste, quel que soit le cœur de la fenêtre
 - `server_relay` : ce qui change de machine, côté poste (ESC-538) : les fichiers reçus du serveur, ses ports relayés, ses notifications montrées, les réglages de la voix
-- `server_relays` : ce qui change de machine, côté poste (ESC-538) : les fichiers reçus du serveur, ses ports relayés, ses notifications montrées, les réglages de la voix
-- `server_rename` : les serveurs que connaît ce poste, leur tunnel SSH et leur jeton (ESC-537) : toujours ceux du poste, quel que soit le cœur de la fenêtre
-- `server_retry` : les serveurs que connaît ce poste, leur tunnel SSH et leur jeton (ESC-537) : toujours ceux du poste, quel que soit le cœur de la fenêtre
+- `server_rename` : les serveurs que connaît ce poste, leur porte et leur clé (ESC-537, EX-6) : toujours ceux du poste, quel que soit le cœur de la fenêtre
+- `server_retry` : les serveurs que connaît ce poste, leur porte et leur clé (ESC-537, EX-6) : toujours ceux du poste, quel que soit le cœur de la fenêtre
 - `server_rotate_certificate` : « Renouveler le certificat » (ESC-875) : ce poste demande à un serveur d’exécution joint en https de changer son certificat propre, puis suit la nouvelle empreinte épinglée : toujours depuis le poste
 - `server_update_ask` : « Mettre à jour le serveur » (ESC-702) : ce poste, refusé pour sa version, demande au serveur de se mettre à la sienne, par son jeton
 - `servers_claim` : « Prendre le serveur » (ESC-874) : ce poste prend un serveur d’exécution neuf par sa clé inscrite ou le code de son journal, son certificat prouvé d’abord : toujours depuis le poste, quel que soit le cœur de la fenêtre
 - `servers_claim_lines` : « Prendre le serveur » (ESC-874) : les deux lignes qui inscrivent ce poste dans la configuration d’un serveur neuf (`ESCOUADE_OWNER`, `ESCOUADE_CLAIM_KEY`) : toujours celles du poste
 - `servers_pair` : « Ajouter un serveur » par https (ESC-875) : un autre poste se fait admettre par le code du propriétaire, sa clé inscrite sur le serveur, le certificat prouvé d’abord : toujours depuis le poste
 - `servers_recognize` : « Ajouter un serveur » (ESC-873) : ce poste reconnaît la sorte d’une adresse, sans rien de secret : toujours depuis le poste, quel que soit le cœur de la fenêtre
-- `servers_ssh_hosts` : les serveurs que connaît ce poste, leur tunnel SSH et leur jeton (ESC-537) : toujours ceux du poste, quel que soit le cœur de la fenêtre
-- `servers_view` : les serveurs que connaît ce poste, leur tunnel SSH et leur jeton (ESC-537) : toujours ceux du poste, quel que soit le cœur de la fenêtre
+- `servers_view` : les serveurs que connaît ce poste, leur porte et leur clé (ESC-537, EX-6) : toujours ceux du poste, quel que soit le cœur de la fenêtre
 - `set_held` : la fenêtre du poste : ses liens, son état, sa fin
 - `set_unsaved` : la fenêtre du poste : ses liens, son état, sa fin
 - `space_notify` : les espaces (ESC-539) : la notification d’un autre serveur, nommée par son espace, rendue par ce poste
@@ -1029,23 +1023,15 @@ ESCOUADE_E2E_SERVER=$bin ESCOUADE_E2E_PAGE=dist-web ESCOUADE_COMPAT_VERSION=2.3.
   - Les données vont dans `~/.escouade`, comme aujourd'hui.
   - `escouade-server pair` affiche un code d'appairage pour un nouvel appareil.
 - **Sur le PC.**
-  - Escouade › « Se connecter à un serveur » : l'hôte SSH (pris dans `~/.ssh/config` s'il y est), puis le code d'appairage la première fois.
+  - Réglages › Serveurs › « Ajouter un serveur » : l'adresse https du serveur, puis sa prise ou le code d'appairage la première fois (EX-2, EX-3). Depuis EX-6, plus de SSH pour joindre ou installer un serveur.
   - La barre de titre dit sur quelle machine on est. On repasse en local d'un clic.
 - **H24.** Fermer le client, éteindre le PC ou couper le réseau ne touche à aucun agent : ils tournent sur le serveur, et le client n'en est qu'une vue.
 
-### Le tunnel : SSH d'abord
+### La connexion : l'adresse https (EX-6)
 
-- **Pourquoi SSH.** Un VPS s'administre déjà par SSH, avec des clés.
-- **Comment.** Le client lance le `ssh` du système (présent sous Windows 10 et plus, macOS et Linux) :
-
-  ```
-  ssh -N -L <port local>:127.0.0.1:<port du serveur> <hôte>
-  ```
-
-  - Il prend la config, l'agent et les `known_hosts` de l'utilisateur.
-  - Rien de nouveau n'est exposé sur le VPS, et Escouade ne gère aucune clé SSH.
-  - Une seule redirection suffit à l'API : les terminaux passent dans sa connexion ; un serveur de test ou le retour d'une connexion de compte prend une redirection de plus, à la demande (ESC-538).
-- **Plus tard.** WireGuard intégré (celui du téléphone, plus bas) et Tailscale s'il est installé, pour qui n'a pas SSH, ou pour un téléphone.
+- **Avant EX-6.** Le client lançait le `ssh` du système (`ssh -N -L <port local>:127.0.0.1:<port du serveur> <hôte>`), avec la config, l'agent et les `known_hosts` de l'utilisateur. Retiré par ESC-876 (§ « Le retrait de SSH, EX-6 »).
+- **Depuis.** Le cœur du poste ouvre une porte sur sa boucle locale (`servers::https`), qui joint le serveur en wss par son adresse https et prouve ce poste par un défi signé (EX-3). Un serveur de test ou le retour d'une connexion de compte sur `localhost` ne se relaient pas encore jusqu'au poste.
+- **Plus tard.** WireGuard intégré (celui du téléphone, plus bas) et Tailscale s'il est installé, pour un téléphone.
 
 ### Ce qui change de machine
 
@@ -1127,6 +1113,8 @@ La page du site « Mode serveur » (`website/content/docs/*/server.md`) est le g
 
 ### Le client, MS-3 (ESC-537, 2026-11-18) : « Se connecter à un serveur »
 
+> Depuis EX-6 (ESC-876) : le tunnel, `~/.ssh/config`, l'appairage par SSH et ce dialogue sont retirés ; un serveur se joint par son adresse https (§ « Le retrait de SSH, EX-6 »).
+
 La spec le décrit (« Escouade à distance › Se connecter à un serveur ») ; le parcours et les états viennent de [`SERVER-UX.md`](SERVER-UX.md) (§ 2, 3, 4), la direction était B (« les piles », S1), un serveur à la fois ; depuis ESC-732, le poste ou le serveur se choisit dans la barre de titre (direction A).
 
 - **Les serveurs connus** (`src-tauri/src/servers/`, du bureau seulement) : `servers.json` dans les données de l'app (le nom de l'espace, l'hôte SSH, le port d'`escouade-server`, le nom de ce poste là-bas, la version et la machine vues, le dernier état), jamais de jeton. Le jeton : au trousseau du poste, une entrée par serveur (`server-token-<id>`), ou, sans trousseau (Linux), dans `servers-tokens.json` lisible du seul propriétaire ; jamais dans les réglages ni le journal.
@@ -1142,6 +1130,8 @@ La spec le décrit (« Escouade à distance › Se connecter à un serveur ») ;
 - **Pas encore** : ce qui change de machine (MS-4 : le navigateur des dossiers du serveur…), la mise à jour du serveur depuis le client (le dialogue de version dit la commande), la palette de commandes (il n'y en a pas : l'entrée est dans le menu du « + » dès qu'un serveur est connu ou qu'un projet a été fermé, et dans Réglages › Serveurs), le menu du tray.
 
 ### La socket Unix, BC-5 (ESC-706, 2026-11-28)
+
+> Depuis EX-6 (ESC-876) : le client de bureau ne joint plus la socket par SSH ; l'option `--socket` du serveur reste, pour un proxy de la même machine.
 
 La spec le décrit (« Escouade à distance › Le mode serveur » et « Se connecter à un serveur ») ; la conception vient de [`BROWSER-CLIENT-STUDY.md`](BROWSER-CLIENT-STUDY.md), § 4, choix B3 (décision 355). Sur une machine où d'autres comptes existent, le port de la boucle locale est joignable par tous, et l'un d'eux peut le prendre pendant un redémarrage : le client revenu par son tunnel lui donnerait son jeton. Une socket dans un dossier `0700` ferme les deux.
 
@@ -1373,6 +1363,17 @@ MSYS_NO_PATHCONV=1 sh scripts/server-coolify-check.sh localhost/escouade-server:
 **Ce qui reste à l'utilisateur** : un vrai Coolify (Traefik, son domaine, Let's Encrypt : EX-4 l'essaie), un vrai compte de harness, un connecteur chez un client, le téléphone par son tunnel, une équipe pour `team pair`, `team overseer` et `team audit`.
 
 **Les pièges du poste** : Podman ignore `HEALTHCHECK` au format OCI (`--format docker`) ; sous Git Bash, `MSYS_NO_PATHCONV=1` pour Podman et WSL, et le chemin du client passé par `cygpath -m` ; le certificat de Caddy (`tls internal`) n'a pas de sujet ; la ligne du faux `claude` qui compte est celle du projet, pas celle de sa mise à jour.
+
+### Le retrait de SSH, EX-6 (ESC-876, 2026-12-13) : un serveur se joint par son adresse https seule
+
+La conception vient de [`TEAM-MULTI.md`](TEAM-MULTI.md) (§ 4.1 à 4.4, § 12.4, § 12.5, § 13, § 15 EX-6).
+
+- **Retirés** : le tunnel `ssh -L` (`servers/tunnel.rs`), la lecture de `~/.ssh/config` (`servers/sshconfig.rs`), l'appairage et le lancement par SSH (`PAIR_COMMAND`, `STATUS_COMMAND`, les commandes `server_attempt`, `server_code_over_ssh`, `server_pair`, `server_cancel`, `server_relays`, `servers_ssh_hosts`), le dialogue « Se connecter à un serveur » (`ConnectServerModal.svelte`) et ses textes, le faux `ssh` des e2e (`tests/fixtures/fake-ssh.mjs`, `tests/fixtures/ssh-config`). La politique `servers.allowed` se lit sur l'hôte de l'adresse (`Locks::check_run_server`).
+- **Un état d'avant** : `servers.json` se lit sans erreur (un champ d'avant, `dest`, `remotePort`, `socket`, un état retiré comme `hostKey` ou `unreachable`, est lu puis ignoré ; `dest` est gardé pour montrer l'ancienne adresse). Un serveur sans adresse https n'est jamais joint : son état est `addAgain` (« Ce serveur était joint par SSH, qui n'est plus pris en charge. Rajoute-le par son adresse https. »), avec « Ajouter un serveur » d'un clic, et « Retirer » l'oublie sur ce poste seul (rien ne le joint).
+- **Les ports d'un serveur** : `server_relay` refuse toujours (« Les ports d'un serveur joint par son adresse https ne se relaient pas encore jusqu'à ce poste. ») ; un serveur de test d'un agent et le retour d'une connexion de compte sur `localhost` attendent un relais par la porte.
+- **Les textes qui disaient de lancer `escouade-server`** (un code qui n'attend pas ou a expiré, un téléphone qui ne crée pas d'appareil, la page du navigateur, l'app du téléphone, un appareil révoqué, un serveur retiré sans révocation) disent le geste de l'app : « Crée un code dans un espace déjà appairé à ce serveur : Réglages › Appareils › « Créer un code ». »
+- **Restent** : les clés SSH de Git (ESC-4, ESC-10), la porte des hôtes privés (`--connector-listen`, § 12.4), le refus d'une forme SSH dans « Ajouter un serveur » (EX-1), la ligne `ssh -L` à copier de la page du navigateur (BC-3), l'option `--socket` du serveur (son client est un proxy de la même machine).
+- **Les essais** : Rust (`servers_tests` : un `servers.json` d'avant lu, son serveur à rajouter, jamais joint, oublié ; les messages d'appairage en français et en anglais ; `remoteapi_protocol_tests` : une commande `desk` retirée ne casse pas le protocole), Vitest (le message et le bouton, chaque message réécrit en français et en anglais), e2e (`server-connect.spec.ts` et les autres specs du serveur : `escouade-server` sur la boucle locale par son adresse `http://127.0.0.1:<port>`, derrière un relais du test que `cut()` ferme ; un état d'avant avec un serveur SSH).
 
 ### L'Overseer d'équipe sur la machine, OE-3 (ESC-613, 2026-11-28) : `escouade-server team overseer`
 

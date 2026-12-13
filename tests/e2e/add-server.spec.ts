@@ -53,7 +53,9 @@ async function fake(wellKnown: object | null): Promise<{ address: string; heads:
 test('« Ajouter un serveur »: one field, the kind recognized alone, a form of SSH refused, what is not Escouade said', async ({ app }) => {
   test.setTimeout(180_000);
   const { page } = app;
-  const team = await fake({ escouade: 'team', protocol: 1, minProtocol: 1, claimable: false, tls: 'public' });
+  // A team server of the protocol this build speaks (2, since the teams of ESC-862), and one of before, of protocol 1.
+  const team = await fake({ escouade: 'team', protocol: 2, minProtocol: 2, claimable: false, tls: 'public' });
+  const before = await fake({ escouade: 'team', protocol: 1, minProtocol: 1, claimable: false, tls: 'public' });
   const run = await fake({ escouade: 'run', protocol: 2, minProtocol: 1, claimable: true });
   // An execution server taken already (EX-2, ESC-874): no claim offered, a pairing code to ask its owner.
   const taken = await fake({ escouade: 'run', protocol: 2, minProtocol: 1, claimable: false });
@@ -78,6 +80,16 @@ test('« Ajouter un serveur »: one field, the kind recognized alone, a form of 
     await expect(add.getByRole('alert')).toContainText(
       'Escouade se connecte aux serveurs par leur adresse https. Donne l’adresse web du serveur.',
     );
+
+    // A team server of before the teams (protocol 1, ESC-862): refused, its administrator to install it again.
+    await field.fill(before.address);
+    await add.getByTestId('add-server-submit').click();
+    const refused = add.getByTestId('add-server-problem');
+    await expect(refused).toHaveAttribute('data-kind', 'teamBefore', { timeout: 30_000 });
+    await expect(refused).toContainText('Ce serveur d’équipe est d’une version d’avant (protocole 1).');
+    await expect(refused).toContainText('Son administrateur doit le réinstaller.');
+    await expect(add.getByTestId('add-server-kind')).toHaveCount(0);
+    await shot(page, 'equipe-d-avant');
 
     // A team server: « Reconnu », and today's ways.
     await field.fill(team.address);
@@ -144,6 +156,7 @@ test('« Ajouter un serveur »: one field, the kind recognized alone, a form of 
     await expect(page.getByTestId('servers-group')).toBeVisible();
   } finally {
     team.close();
+    before.close();
     run.close();
     taken.close();
     other.close();

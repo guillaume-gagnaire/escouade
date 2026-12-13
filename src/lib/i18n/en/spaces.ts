@@ -25,7 +25,7 @@ export default {
     },
     here: 'Here',
     onHere: 'on this computer',
-    ssh: 'ssh {host}',
+    address: '{host}',
     latency: '{ms} ms',
     window: 'Window',
     windowLabel: 'Open {name} in a new window',

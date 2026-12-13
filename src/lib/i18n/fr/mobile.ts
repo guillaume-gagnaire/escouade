@@ -150,7 +150,7 @@ export default {
     title: 'Escouade sur ce téléphone',
     text: 'Appaire ce téléphone à ton poste ou à un serveur pour répondre à tes agents.',
     step1: 'Sur ton poste',
-    step1Text: 'Réglages › Téléphone › « Appairer un téléphone ». Sur un serveur : escouade-server pair --qr.',
+    step1Text: 'Réglages › Téléphone › « Appairer un téléphone », sur ton poste ou dans l’espace d’un serveur.',
     step2: 'Scanne le QR code',
     step2Text: 'Ou tape le code à 8 caractères et l’adresse de l’espace.',
     scan: 'Scanner le QR code',
@@ -465,7 +465,7 @@ export default {
   },
   pwa: {
     pairTitle: 'Appairer ce téléphone',
-    pairLead: 'Sur le serveur, lance « escouade-server pair » et tape le code affiché.',
+    pairLead: 'Crée un code dans un espace déjà appairé à ce serveur : Réglages › Appareils › « Créer un code ». Tape-le ici.',
     code: 'Code d’appairage',
     name: 'Nom de ce téléphone',
     defaultName: 'Mon téléphone',

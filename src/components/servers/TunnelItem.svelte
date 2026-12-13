@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The status bar's item of a server (ESC-537, docs/SERVER-UX.md § 4): « Travail · ssh acme-escouade · 38 ms », or in
+  // The status bar's item of a server (ESC-537, docs/SERVER-UX.md § 4): « Travail · https://escouade.acme.fr · 38 ms », or in
   // amber « Travail · reconnexion dans 4 s » while the connection is cut. Nothing on this computer.
   import { connection } from '../../lib/connection.svelte';
   import { t } from '../../lib/i18n';
@@ -21,10 +21,14 @@
 {#if server}
   <span class="vsep"></span>
   {#if connection.state === 'open'}
-    <span class="it tunnel" data-testid="status-tunnel" use:tip={t('servers.status.title', { name: server.name, ssh: server.ssh, ms })}>
+    <span
+      class="it tunnel"
+      data-testid="status-tunnel"
+      use:tip={t('servers.status.title', { name: server.name, address: server.address, ms })}
+    >
       <Icon name="tunnel" size={13} />{t('servers.status.tunnel', {
         name: server.name,
-        ssh: server.ssh,
+        address: server.address,
       })}{#if connection.latency !== null}{' · '}<b>{t('servers.status.latency', { ms })}</b>{/if}
     </span>
   {:else}

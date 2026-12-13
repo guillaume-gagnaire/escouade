@@ -433,7 +433,7 @@ describe('the transport to a server through its tunnel (ESC-537)', () => {
     sockets.push(s);
     return s;
   };
-  const server = { id: 's1', name: 'Travail', ssh: 'acme-escouade', host: 'h', remotePort: 46480, device: 'd', active: true };
+  const server = { id: 's1', name: 'Travail', address: 'https://escouade.acme.internal', host: 'h', device: 'd', active: true };
   const link = (url: string, tunnel?: object) => ({ url, token: 'secret', version: '2.3.2', server, tunnel: tunnel as never });
   beforeEach(() => {
     setLang('fr');

@@ -1,7 +1,7 @@
 // The spaces (ESC-539; placed by ESC-732 in the title bar, direction A « l'aiguillage », docs/SERVER-UX.md § 5, 6 and
-// 11): two `escouade-server` (their debug build) behind the fake `ssh` of tests/fixtures/fake-ssh.mjs, each its own
-// local forward — never a real SSH. Two spaces paired from the window; a request on each; the machine of the title bar
-// and its switcher (its lanes, the keys, `Ctrl+²`, `Ctrl+Entrée`, `Échap`); a rail with the projects alone, every tile
+// 11): two `escouade-server` (their debug build), each reached by its address on the loopback behind a relay of its
+// own that the test cuts. Two spaces paired from the window; a request on each; the machine of the title bar and its
+// switcher (its lanes, the keys, `Ctrl+²`, `Ctrl+Entrée`, `Échap`); a rail with the projects alone, every tile
 // on the same axis; « Partout », the machine on each request and on its gesture, a request answered from there on the
 // right server; one server cut without touching the other; the policy that leaves the numbers alone; a space in its own
 // window, one at most; Réglages de l'espace › Appareils; the memory of three connections, measured. At both sizes
@@ -15,13 +15,13 @@ import os from 'node:os';
 import path from 'node:path';
 import type { Locator, Page } from '@playwright/test';
 import { addProject, expect, openSettingsPage, send, test } from './fixture';
-import { serverCommand, knownOverSsh } from './server';
+import { knownOverHttps } from './server';
 
 const policyDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ccm-spaces-policies-'));
 const POLICIES = path.join(policyDir, 'policies.json');
 fs.writeFileSync(POLICIES, '{}');
 
-test.use({ sshServer: 2, appEnv: { ESCOUADE_TEST_POLICIES: POLICIES } });
+test.use({ runServer: 2, appEnv: { ESCOUADE_TEST_POLICIES: POLICIES } });
 
 const SHOTS = process.env.ESCOUADE_E2E_SHOTS;
 const NARROW = process.env.ESCOUADE_E2E_VIEWPORT?.startsWith('1024');
@@ -40,12 +40,9 @@ async function shot(page: Page, name: string) {
   await page.evaluate(() => delete document.documentElement.dataset.theme);
 }
 
-/**
- * A server known by SSH, `host` of ~/.ssh/config, as « Se connecter à un serveur » paired it before EX-1 (ESC-873): with
- * `code` (else by « le lancer d'ici par SSH »); the window on it.
- */
-async function connect(page: Page, host: string, name: string, opts: { port?: number; code?: () => string } = {}) {
-  await knownOverSsh(page, host, name, opts);
+/** A server of the test known by its address (EX-6), paired with a code of `escouade-server pair`; the window on it. */
+async function connect(page: Page, reached: Parameters<typeof knownOverHttps>[1], name: string, program: string) {
+  await knownOverHttps(page, reached, name, { program });
   await expect(page.getByTestId('title-machine')).toContainText(name, { timeout: 60_000 });
 }
 
@@ -123,10 +120,10 @@ test('two servers as spaces: the switcher of the title bar, « Partout » answer
   app,
 }, testInfo) => {
   test.setTimeout(600_000);
-  const ssh = app.ssh!;
-  const second = ssh.second!;
+  const run = app.run!;
+  const second = run.second!;
   const { page } = app;
-  const exe = path.join(path.dirname(ssh.program), `escouade${path.extname(ssh.program)}`);
+  const exe = path.join(path.dirname(run.program), `escouade${path.extname(run.program)}`);
   // One space: the window of today, no machine, nothing of the spaces in the rail. At the first start, the logo alone
   // (choice 49): its menu, with « Ajouter un serveur », comes with a project (spaces.test.ts).
   await expect(page.getByTestId('title-machine')).toHaveCount(0);
@@ -142,8 +139,8 @@ test('two servers as spaces: the switcher of the title bar, « Partout » answer
   await expect(page.getByRole('menuitem', { name: 'Ajouter un serveur…' })).toHaveCount(0);
   const before = await memory(page, exe);
 
-  // Travail, paired over SSH: the window goes on it; a request there.
-  await connect(page, 'travail', 'Travail');
+  // Travail, by its address: the window goes on it; a request there.
+  await connect(page, run, 'Travail', run.program);
   await waitingAgent(page, app.repo);
   // Two spaces: the machine, first word of the title bar, is the button of the switcher; the rail, the projects alone.
   const machine = page.getByTestId('title-machine');
@@ -153,14 +150,8 @@ test('two servers as spaces: the switcher of the title bar, « Partout » answer
   await expect(page.getByTestId('rail-piles')).toHaveCount(0);
   await shot(page, 'espaces-deux');
 
-  // Perso, its code typed (its port on the server: 46481): the window goes on it; a request there too.
-  await connect(page, 'perso', 'Perso', {
-    port: 46481,
-    code: () => {
-      const printed = serverCommand(ssh.program, ['pair', '--data-dir', second.server.data], second.env);
-      return /([A-Z2-9]{4}-[A-Z2-9]{4})/.exec(printed)![1];
-    },
-  });
+  // Perso, by its own address: the window goes on it; a request there too.
+  await connect(page, second, 'Perso', run.program);
   await waitingAgent(page, app.repo);
 
   // Three spaces: the machine counts Travail's request; the rail never scrolls, every tile on the same axis.
@@ -213,8 +204,7 @@ test('two servers as spaces: the switcher of the title bar, « Partout » answer
   await expect(page.getByTestId('title-machine-else')).toHaveCount(0, { timeout: 20_000 });
 
   // Travail cut, and unreachable a while: its section greyed, with no gesture, its lane « reconnexion »; Perso untouched.
-  fs.writeFileSync(path.join(ssh.dir, 'down-travail'), '');
-  fs.writeFileSync(path.join(ssh.dir, 'cut-travail'), '');
+  run.cut();
   await expect(travail.getByRole('heading')).toContainText('reconnexion', { timeout: 30_000 });
   await expect(travail.getByRole('button', { name: /Autoriser|Ouvrir/ })).toHaveCount(0);
   await expect(page.getByTestId('connection-band')).toHaveCount(0);
@@ -223,7 +213,7 @@ test('two servers as spaces: the switcher of the title bar, « Partout » answer
   await expect(dialog.getByRole('option', { name: 'Travail, reconnexion (Alt 2)' })).toBeVisible();
   await page.keyboard.press('Escape');
   await shot(page, 'espaces-coupe');
-  fs.rmSync(path.join(ssh.dir, 'down-travail'));
+  await run.restore();
   await expect(travail.getByRole('heading')).not.toContainText('reconnexion', { timeout: 60_000 });
 
   // This computer's policy denies the aggregate view: Travail's numbers alone, no text, no gesture; in the switcher too.

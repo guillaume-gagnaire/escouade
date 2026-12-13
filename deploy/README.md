@@ -11,20 +11,11 @@ The user's guide is the site's page, [Server mode](https://escouade.dev/en/docs/
 | `install.sh` | systemd without Docker: the archive checked (SHA-256, signature), a service of the user or of the system, idempotent, `--browser` / `--no-browser`, `--archive <file>`, `--uninstall [--purge]` |
 
 What none of them does: publish the API without TLS on the Internet. By default the API listens on `127.0.0.1` (of the
-container, in Docker); the examples publish it on `127.0.0.1` of the host, for an SSH tunnel:
-
-```sh
-ssh -N -L 46480:127.0.0.1:46480 <the server>
-```
-
-With the image, `escouade-server` is in the container, not on the host: the tunnel needs an SSH account on the host,
-best one of the tunnel alone, whose key opens that port and nothing else (in `authorized_keys`:
-`restrict,port-forwarding,permitopen="127.0.0.1:46480",command="/usr/sbin/nologin" <public key>`, its shell
-`/usr/sbin/nologin`). The client finds no `escouade-server status --json` on such a host and takes the port
-(`src-tauri/src/servers_tests.rs`, the restricted account behind `tests/fixtures/fake-ssh.mjs`); the pairing code is
-asked for in the container (`docker exec escouade escouade-server pair`, or the resource's terminal on Coolify), and the
-harnesses install from Escouade (Settings › Accounts and harnesses, « Install »), that terminal as the fallback. The site's page [SSH access to the host](https://escouade.dev/en/docs/server/#ssh-access-to-the-host)
-says the whole of it.
+container, in Docker); Escouade reaches it by its https address alone (EX-6: no SSH tunnel any more), behind the proxy
+of Coolify in TLS, or in its own certificate (below). The pairing code of a new device is made from a space already
+paired with the server (Settings › Devices › « Create a code »), else asked for in the container (`docker exec escouade
+escouade-server pair`, or the resource's terminal on Coolify); the harnesses install from Escouade (Settings › Accounts
+and harnesses, « Install »).
 
 Everything is in the volume (`/data`): a restart, a redeploy and a new image keep it; `docker volume rm`, or deleting a
 Coolify resource with its volumes, erases it.
@@ -35,8 +26,8 @@ Escouade reaches a server in https alone (http to `127.0.0.1` or `localhost` onl
 
 | Case | What it serves |
 |---|---|
-| a Unix socket, or `--listen` on the loopback (the default) | http, to this machine alone (the SSH tunnel's end) |
-| `--behind-proxy` (`ESCOUADE_SERVER_BEHIND_PROXY=1`), or a TLS proxy named by `--allow-host` / `--trust-proxy` | http for what holds TLS in front: the **proxy mode**. Both examples set it (the SSH tunnel or Coolify's proxy) |
+| a Unix socket, or `--listen` on the loopback (the default) | http, to this machine alone (a proxy or a client of this machine) |
+| `--behind-proxy` (`ESCOUADE_SERVER_BEHIND_PROXY=1`), or a TLS proxy named by `--allow-host` / `--trust-proxy` | http for what holds TLS in front: the **proxy mode**. Both examples set it (a proxy of the host, or Coolify's) |
 | `--tls-cert` and `--tls-key` (`ESCOUADE_SERVER_TLS_CERT`, `ESCOUADE_SERVER_TLS_KEY`, PEM) | that certificate; a server that held its own passes to it by a statement its own key signs, then erases that key |
 | else (`--listen 0.0.0.0` alone) | **its own certificate** |
 

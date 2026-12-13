@@ -153,7 +153,6 @@ export type Modal =
   /** The question of the first start: the usage statistics. */
   | { kind: 'telemetry' }
   /** « Se connecter à un serveur » (ESC-537); `existing`: paired again, a server known whose token was revoked. */
-  | { kind: 'connectServer'; existing?: string }
   /** « Envoyer sur un serveur… » (ESC-8): the project of this computer sent to a server with its Kanban. */
   | { kind: 'sendServer'; projectId: string }
   /** The first launch's other question (ESC-190): the user's name for the team; `then`, what waited for it (a share). */

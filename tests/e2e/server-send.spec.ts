@@ -1,5 +1,5 @@
 // « Envoyer sur un serveur… » (ESC-8, docs/REMOTE.md « Envoyer un projet sur un serveur »), on an `escouade-server`
-// reached through the fake `ssh` (tests/fixtures/fake-ssh.mjs), as ESC-537's e2e. A project of this computer with an
+// reached by its address (EX-6), as ESC-537's e2e. A project of this computer with an
 // `origin` (an https address of no one, which the server's git sends to a bare copy of the test's: ESCOUADE_CLONE_CONFIG)
 // and two tickets: from the project's menu, its commit not pushed said with « Pousser d'abord », then sent with its
 // Kanban, « Déplacer ». The server clones it on its branch with its settings; the tickets arrive by the remote API (no file
@@ -13,21 +13,21 @@ import os from 'node:os';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { addProject, expect, test } from './fixture';
-import { knownOverSsh } from './server';
+import { knownOverHttps } from './server';
 
 const ORIGIN = 'https://git.example.invalid/acme/demo-api.git';
 // The bare copy the server clones from, in place of ORIGIN (its git alone is told so, a debug build only).
 const forge = fs.mkdtempSync(path.join(os.tmpdir(), 'esc8-'));
 const bare = path.join(forge, 'demo-api.git').replace(/\\/g, '/');
 
-test.use({ sshServer: true, appEnv: { ESCOUADE_CLONE_CONFIG: `url.${bare}.insteadOf=${ORIGIN}` } });
+test.use({ runServer: true, appEnv: { ESCOUADE_CLONE_CONFIG: `url.${bare}.insteadOf=${ORIGIN}` } });
 
 const git = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, encoding: 'utf8' });
 
-/** « Se connecter à un serveur »: the host `travail`, the code got over SSH, the space « Travail »; the window on it. */
-async function connect(page: Page) {
-  // Known by SSH, as « Se connecter à un serveur » paired it before EX-1 (its code got over SSH): the window on it.
-  await knownOverSsh(page, 'travail', 'Travail');
+/** The server of the test, known by its address, the space « Travail »; the window on it. */
+async function connect(page: Page, run: Parameters<typeof knownOverHttps>[1]) {
+  // Known by its address, paired with a code of `escouade-server pair` (EX-6): the window on it.
+  await knownOverHttps(page, run, 'Travail');
   await expect(page.getByTestId('title-machine')).toContainText('Travail', { timeout: 60_000 });
 }
 
@@ -63,7 +63,7 @@ test('sends a project of this computer and its Kanban to a server: cloned there,
   app,
 }) => {
   test.setTimeout(300_000);
-  const ssh = app.ssh!;
+  const run = app.run!;
   const { page } = app;
   // The repository's origin: pushed to the bare copy, then a commit not pushed.
   git(forge, 'clone', '-q', '--bare', app.repo, bare);
@@ -75,7 +75,7 @@ test('sends a project of this computer and its Kanban to a server: cloned there,
   git(app.repo, 'commit', '-qm', 'feat: factures');
 
   // A server known, the window back on this computer.
-  await connect(page);
+  await connect(page, app.run!);
   await goTo(page, /^Ce poste,/);
   await expect(page.getByTestId('title-machine')).toContainText('Ce poste', { timeout: 30_000 });
 
@@ -113,7 +113,7 @@ test('sends a project of this computer and its Kanban to a server: cloned there,
   // On the server: its clone on `main` with the last commit, no file of tickets in it; journaled.
   const journal = () =>
     fs
-      .readFileSync(path.join(ssh.server.data, 'received-projects.jsonl'), 'utf8')
+      .readFileSync(path.join(run.server.data, 'received-projects.jsonl'), 'utf8')
       .trim()
       .split('\n')
       .map((l) => JSON.parse(l));

@@ -5,7 +5,7 @@ import type { Tree } from '../types';
 export default {
   pair: {
     title: 'Appairer ce navigateur',
-    lead: 'Sur le serveur, lance escouade-server pair : il affiche un code valable 10 minutes. Tape-le ici avec un nom pour ce navigateur.',
+    lead: 'Crée un code dans un espace déjà appairé à ce serveur : Réglages › Appareils › « Créer un code ». Il vaut 10 minutes. Tape-le ici avec un nom pour ce navigateur.',
     keyNote: 'Ce navigateur garde une clé qui ne quitte jamais cette page, ni ne se lit : aucun jeton n’est enregistré.',
     portNote:
       'Garde ce port local à Escouade seul, un port peu commun : un autre programme servi sur ce port, avant ou après, agit comme ce navigateur tant qu’une de ses pages reste ouverte ou en cache. Après l’avoir prêté, fais « Oublier ce serveur » (Réglages › Serveurs), puis appaire de nouveau.',
@@ -22,8 +22,8 @@ export default {
       'Ce navigateur ne sait pas garder une clé (WebCrypto ou IndexedDB absents) : ouvre la page dans un navigateur récent, en http://127.0.0.1 ou en https.',
     unreachable: 'Le serveur ne répond pas : vérifie le tunnel, puis réessaie.',
     reason: {
-      none: 'Aucun code n’attend sur le serveur : lance escouade-server pair.',
-      expired: 'Ce code a expiré : demande-en un nouveau (escouade-server pair).',
+      none: 'Aucun code n’attend sur le serveur. Crée un code dans un espace déjà appairé à ce serveur : Réglages › Appareils › « Créer un code ».',
+      expired: 'Ce code a expiré. Crée un code dans un espace déjà appairé à ce serveur : Réglages › Appareils › « Créer un code ».',
       wrong: 'Ce code n’est pas le bon : vérifie-le et réessaie.',
       wait: 'Trop d’essais faux depuis cette adresse : attends une minute.',
       key: 'La clé de ce navigateur n’a pas été acceptée : recharge la page et réessaie.',

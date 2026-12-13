@@ -165,20 +165,25 @@ pub enum Refusal {
 
 impl Refusal {
     pub fn text(&self) -> String {
+        self.text_in(crate::i18n::ui())
+    }
+
+    /// Its text in `lang`: what to do next says the gesture of the app, never a command of the server (ESC-876).
+    pub fn text_in(&self, lang: crate::i18n::Lang) -> String {
         match self {
-            Refusal::NoCode => tr!(
-                "Aucun code d’appairage n’attend (déjà utilisé, ou jamais demandé) : lance « escouade-server pair » sur le serveur.",
-                "No pairing code is waiting (used already, or never asked for): run “escouade-server pair” on the server."
+            Refusal::NoCode => tr_in!(lang,
+                "Aucun code d’appairage n’attend (déjà utilisé, ou jamais demandé). Crée un code dans un espace déjà appairé à ce serveur : Réglages › Appareils › « Créer un code ».",
+                "No pairing code is waiting (used already, or never asked for). Create a code in a space already paired with this server: Settings › Devices › “Create a code”."
             ),
-            Refusal::Expired => tr!(
-                "Ce code d’appairage a expiré : lance « escouade-server pair » de nouveau.",
-                "This pairing code has expired: run “escouade-server pair” again."
+            Refusal::Expired => tr_in!(lang,
+                "Ce code d’appairage a expiré. Crée un code dans un espace déjà appairé à ce serveur : Réglages › Appareils › « Créer un code ».",
+                "This pairing code has expired. Create a code in a space already paired with this server: Settings › Devices › “Create a code”."
             ),
-            Refusal::Wrong => tr!(
+            Refusal::Wrong => tr_in!(lang,
                 "Code d’appairage faux.",
                 "Wrong pairing code."
             ),
-            Refusal::Wait => tr!(
+            Refusal::Wait => tr_in!(lang,
                 "Trop d’essais faux en une minute : le code d’appairage vaut toujours, réessaie dans une minute.",
                 "Too many wrong tries in a minute: the pairing code still holds, try again in a minute."
             ),

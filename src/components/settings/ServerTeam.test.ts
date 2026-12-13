@@ -19,9 +19,8 @@ vi.mock('../../lib/terminals', () => ({ launchLog: () => ({}), disposeLog() {} }
 const TRAVAIL: ServerInfo = {
   id: 's1',
   name: 'Travail',
-  ssh: 'acme-escouade',
+  address: 'https://escouade.acme.internal',
   host: 'escouade.acme.internal',
-  remotePort: 46480,
   device: 'DESKTOP-7QK2 · Windows',
   version: '2.3.0',
   machine: { host: 'escouade', user: 'escouade' },

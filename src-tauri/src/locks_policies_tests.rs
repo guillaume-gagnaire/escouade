@@ -391,16 +391,17 @@ async fn an_agent_of_a_harness_no_longer_allowed_stops_between_two_turns_and_say
 }
 
 #[test]
-fn a_server_reached_by_ssh_is_refused_before_any_connection_when_the_list_does_not_hold_it() {
-    // ESC-537: `servers.allowed` holds hosts and domains (`*.acme.internal`), written however.
+fn an_execution_server_is_refused_before_any_connection_when_the_list_does_not_hold_it() {
+    // ESC-537: `servers.allowed` holds hosts and domains (`*.acme.internal`), written however (an entry written before
+    // EX-6, `user@host:port`, read for its host).
     let listed = locks(&[(
         SERVERS,
-        json!(["*.acme.internal", "ssh://escouade@VPS.example.net:2222"]),
+        json!(["*.acme.internal", "escouade@VPS.example.net:2222"]),
     )]);
-    assert!(listed.check_ssh_server("escouade.acme.internal").is_ok());
-    assert!(listed.check_ssh_server("vps.example.net").is_ok());
+    assert!(listed.check_run_server("escouade.acme.internal").is_ok());
+    assert!(listed.check_run_server("vps.example.net").is_ok());
     let err = listed
-        .check_ssh_server("autre.example.org")
+        .check_run_server("autre.example.org")
         .unwrap_err()
         .to_string();
     assert!(
@@ -408,9 +409,9 @@ fn a_server_reached_by_ssh_is_refused_before_any_connection_when_the_list_does_n
         "{err}"
     );
     // The domain itself is not one of its machines' names.
-    assert!(listed.check_ssh_server("acme.internal").is_err());
+    assert!(listed.check_run_server("acme.internal").is_err());
     // Without the policy, any server.
-    assert!(locks(&[]).check_ssh_server("x.example").is_ok());
+    assert!(locks(&[]).check_run_server("x.example").is_ok());
 }
 
 #[test]
@@ -420,18 +421,18 @@ fn without_the_personal_space_only_a_server_of_the_list_is_added() {
         (PERSONAL_SPACE, json!(false)),
         (SERVERS, json!(["*.acme.internal"])),
     ]);
-    assert!(listed.check_ssh_server("escouade.acme.internal").is_ok());
-    assert!(listed.check_ssh_server("vps.example.net").is_err());
+    assert!(listed.check_run_server("escouade.acme.internal").is_ok());
+    assert!(listed.check_run_server("vps.example.net").is_err());
     // Without the list, none.
     let none = locks(&[(PERSONAL_SPACE, json!(false))]);
     let err = none
-        .check_ssh_server("vps.example.net")
+        .check_run_server("vps.example.net")
         .unwrap_err()
         .to_string();
     assert!(err.contains("vps.example.net"), "{err}");
     // `true` imposes nothing.
     assert!(locks(&[(PERSONAL_SPACE, json!(true))])
-        .check_ssh_server("vps.example.net")
+        .check_run_server("vps.example.net")
         .is_ok());
 }
 

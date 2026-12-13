@@ -6,6 +6,7 @@ Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. 
 
 ## [Non publié]
 
+- Serveurs : SSH n’est plus pris en charge pour joindre un serveur. Un serveur connu par SSH le dit et s’ajoute de nouveau par son adresse https d’un clic ; les clés SSH de Git ne changent pas.
 - Serveur d’équipe : un même serveur tient plusieurs équipes, chacune fermée aux autres. Cela casse la compatibilité pour qui héberge un serveur d’équipe : il refuse les versions d’Escouade d’avant et ne reprend pas sa base, à exporter avant de repartir d’un volume vide ; la commande `init` disparaît.
 - Équipe : un appareil entre dans plusieurs équipes d’un même serveur avec un seul compte et une seule connexion, chaque équipe gardant ses clés, sa tuile et ses projets. Un serveur d’équipe d’avant est refusé en disant que son administrateur doit le réinstaller, et une équipe d’avant restée sur le poste propose seulement de la retirer.
 - Réglages d’équipe : une version tapée avant la fin du chargement de l’écran n’est plus effacée.

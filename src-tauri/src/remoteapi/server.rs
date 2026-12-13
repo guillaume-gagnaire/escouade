@@ -4,7 +4,7 @@
 //!   port (never a release: a variable opens nothing there), a process without a window when it asks
 //!   (`Headless::serve_remote`); never while the policies of the device forbid it (`servers.remoteApi`), checked at
 //!   the start and at each connection.
-//! - **On the loopback alone**: it listens on 127.0.0.1, and is reached through a tunnel (SSH, WireGuard: the server
+//! - **On the loopback alone**: it listens on 127.0.0.1, and is reached through a tunnel (a proxy in https, WireGuard: the server
 //!   mode's). No TLS here.
 //! - **Before the WebSocket opens**: the path, a `Host` of the loopback (DNS rebinding), and no `Origin` but the one of
 //!   Escouade's own window (a web page of the machine is refused). Bounded ([`Limits`]): the handshakes under way (all
@@ -409,7 +409,7 @@ enum Listener {
 /// Where a connection comes from (ESC-567), which says the `Host` and the `Origin` it may give.
 #[derive(Clone)]
 pub enum Via {
-    /// A port of the loopback: the window, another machine's client through SSH.
+    /// A port of the loopback: the window, another machine's client through a tunnel or a proxy.
     Loopback,
     /// The phone's WireGuard tunnel, from one of its peers.
     Tunnel(Arc<dyn TunnelPeer>),
@@ -1506,7 +1506,7 @@ impl RemoteApi {
 
     /// A failed handshake of `source` that guessed a secret: a wrong pairing code, a wrong proof, a wrong token, a key
     /// that is none (a phone's or a browser's). Never a refusal of `Origin`, of `Host`, of form or of method, which
-    /// guesses nothing: through `ssh -L` every connection has one source, and a page of another origin in the same
+    /// guesses nothing: through a tunnel every connection has one source, and a page of another origin in the same
     /// browser would shut the pairing of the true one by its refused WebSockets (BC9-04). Those are said in the log.
     fn failed(&self, source: &Source) {
         let now = Instant::now();
@@ -1576,8 +1576,8 @@ impl RemoteApi {
                     // Said to the window too: never a code burnt, nor a pairing held up, behind the user's back.
                     self.services.core().hub.emit(crate::model::UiEvent::Toast {
                         text: tr!(
-                            "{n} codes d’appairage faux en une minute venus du réseau : les codes venus d’ailleurs que cette machine sont refusés jusqu’à la fin de la minute. Le code qui attend vaut toujours, et se donne depuis cette machine ou par SSH.",
-                            "{n} wrong pairing codes in a minute from the network: codes from elsewhere than this machine are refused until the minute ends. The code that waits still holds, and can be given from this machine or through SSH."
+                            "{n} codes d’appairage faux en une minute venus du réseau : les codes venus d’ailleurs que cette machine sont refusés jusqu’à la fin de la minute. Le code qui attend vaut toujours, et se donne depuis cette machine.",
+                            "{n} wrong pairing codes in a minute from the network: codes from elsewhere than this machine are refused until the minute ends. The code that waits still holds, and can be given from this machine."
                         ),
                     });
                 }
@@ -1740,7 +1740,7 @@ impl RemoteApi {
                         };
                         (accepted, Some(from.ip()))
                     }),
-                    // A connection of the socket comes from this machine (`ssh -L` to it, a command beside the
+                    // A connection of the socket comes from this machine (a tunnel to it, a command beside the
                     // server): as the loopback's, with no address.
                     #[cfg(unix)]
                     Some(Listener::Unix(l)) => l
@@ -3279,7 +3279,7 @@ pub(crate) struct Source {
     reach: Reach,
 }
 
-/// Whether a source is this machine (the loopback: its window, its command line, a client through SSH) or anywhere
+/// Whether a source is this machine (the loopback: its window, its command line, a client through a tunnel) or anywhere
 /// else (the tunnel, Tailscale, the network of `--listen`, a client behind a proxy): the wrong pairing codes from
 /// elsewhere are bounded apart, and never refuse those of this machine (SR1-04).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

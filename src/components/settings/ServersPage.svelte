@@ -1,7 +1,8 @@
 <script lang="ts">
   // Réglages › Serveurs (ESC-537, docs/SERVER-UX.md § 2 step 8, design `x-etats`): the servers this computer knows, each
-  // with its state and its gesture — open, try again, copy the ssh command of an unknown key, pair again, remove (S15:
-  // revoked on the server when it answers) — and « Se connecter à un serveur ». Nothing here is a server's setting.
+  // with its state and its gesture — open, try again, pair again, add again by its https address one known from before
+  // EX-6 (ESC-876), remove (S15: revoked on the server when it answers) — and « Ajouter un serveur ». Nothing here is a
+  // server's setting.
   //
   // ESC-730: laid out as the other pages of direction A — a `Group` with its title, the keychain's note under it and
   // « Se connecter à un serveur » on the right of the title (as « Connecter… » of the code hosts); with no server, the
@@ -76,10 +77,8 @@
     const p = s.problem;
     if (!p) return null;
     switch (p.kind) {
-      case 'unreachable':
-        return { text: t('servers.settings.unreachable'), tone: 'err' };
-      case 'hostKey':
-        return { text: t('servers.settings.hostKey'), tone: 'err' };
+      case 'addAgain':
+        return { text: t('servers.settings.addAgain'), tone: 'err' };
       case 'noEscouade':
         return { text: t('servers.settings.noEscouade'), tone: 'err' };
       case 'version':
@@ -96,8 +95,8 @@
   /** The line under its name: what its state says, or its version and when it was seen. */
   function lineOf(s: ServerInfo): string {
     const p = s.problem;
-    if (p?.kind === 'hostKey') return t('servers.problem.hostKey.text', { command: `ssh ${s.ssh}` });
-    if (p?.kind === 'unreachable' || p?.kind === 'noEscouade') return p.output.split('\n').at(-1) ?? '';
+    if (p?.kind === 'addAgain') return t('servers.problem.addAgain.text');
+    if (p?.kind === 'noEscouade') return p.output.split('\n').at(-1) ?? '';
     if (p?.kind === 'version')
       return p.update === 'client' && !p.beforeProtocols
         ? t('servers.problem.version.updateClient', { server: p.server })
@@ -123,11 +122,6 @@
     } finally {
       busy = null;
     }
-  }
-
-  async function copy(text: string) {
-    await navigator.clipboard.writeText(text).catch(() => {});
-    app.toast(t('servers.dialog.pair.copied'), 'ok');
   }
 
   /**
@@ -197,9 +191,9 @@
                 <span class="pill {pill.tone}">
                   {#if pill.tone === 'wait'}<Icon name="refresh" size={11} />{/if}{pill.text}
                 </span>
-                <span class="mono host">{s.ssh}{s.host && s.host !== s.ssh ? ` → ${s.host}` : ''}</span>
+                <span class="mono host">{s.address}</span>
               </div>
-              <!-- A problem's line says how to get out of it (the ssh command of an unknown key): it wraps, never cut. -->
+              <!-- A problem's line says how to get out of it: it wraps, never cut. -->
               <span class="l2" class:said={!!s.problem}>{lineOf(s)}</span>
             </div>
             <div class="acts">
@@ -209,12 +203,12 @@
                 {:else}
                   <button class="btn" onclick={() => void retryNow()}>{t('servers.problem.retry')}</button>
                 {/if}
-              {:else if s.problem?.kind === 'hostKey'}
-                <button class="btn" onclick={() => void copy(`ssh ${s.ssh}`)}>
-                  <Icon name="copy" size={12} />{t('servers.problem.hostKey.copy')}
+              {:else if s.problem?.kind === 'addAgain'}
+                <button class="btn" onclick={() => openConnect()} data-testid="server-add-again-open">
+                  {t('servers.problem.addAgain.open')}
                 </button>
               {:else if s.problem?.kind === 'revoked'}
-                <button class="btn" onclick={() => openConnect(s.id)}>{t('servers.problem.revoked.again')}</button>
+                <button class="btn" onclick={() => openConnect(s.https?.url ?? '')}>{t('servers.problem.revoked.again')}</button>
               {:else}
                 <button class="btn" disabled={busy === s.id} onclick={() => void open(s)}>
                   {s.problem ? t('servers.problem.retry') : t('servers.settings.open')}

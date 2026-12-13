@@ -250,6 +250,7 @@ describe('the browser’s page as a client', () => {
     await expect(forgetting).resolves.toBe(false);
     expect(await m.store.get()).toBeNull();
     expect(m.client.browserClient.notice).toContain('Réglages › Appareils');
+    expect(m.client.browserClient.notice).not.toContain('escouade-server');
   });
 
   it('unregisters every service worker of its origin first, before it reads its key', async () => {

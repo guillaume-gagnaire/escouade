@@ -1,25 +1,23 @@
 // What changes machines in server mode (ESC-538, docs/REMOTE.md « Ce qui change de machine », docs/SERVER-UX.md § 4,
-// S12, S13), on an `escouade-server` reached through the fake `ssh` (tests/fixtures/fake-ssh.mjs), as ESC-537's e2e:
+// S12, S13), on an `escouade-server` reached by its address (EX-6), as ESC-537's e2e:
 // - « Nouveau projet » on the server: « Cloner un dépôt » first, then « Un dossier du serveur », its folders (a
 //   repository and its branch), its disk; a project made in a folder of the server, nothing on this computer;
 // - a file joined to a message: always a copy, sent through the remote API (it lands in the server's data);
 // - the files an agent sent: downloaded to this computer when opened (`<root>/downloads/Escouade/Travail`), a script only
 //   downloaded and shown in its folder, never opened; « Voir sur le serveur »;
-// - a test server of the server relayed to a port of this computer, a link to it opened at this computer's address;
+// - a port of a server reached by its https address: not relayed to this computer yet (EX-6), said so;
 // - a notification of the server shown here, named by its space;
-// - the sign-in of a Codex account on the server (the fake `codex login`, which waits for its return on localhost): its
-//   page opened on this computer at a click, its return relayed to the server on the same port, the account signed in
-//   and kept on the server; the secrets said kept in a file on the server.
+// - the sign-in of a Codex account on the server: its page opened on this computer at a click, the account said kept
+//   on the server.
 // At both sizes (ESCOUADE_E2E_VIEWPORT=1024x728). With ESCOUADE_E2E_SHOTS=<folder>, the screens, dark and light.
 
 import fs from 'node:fs';
-import http from 'node:http';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { expect, FAKE_CODEX, openNewProject, openSettingsPage, send, test } from './fixture';
-import { knownOverSsh } from './server';
+import { knownOverHttps } from './server';
 
-test.use({ sshServer: true, appEnv: { ESCOUADE_CODEX: FAKE_CODEX, FAKE_CODEX_LOGIN_RELAY: '1' } });
+test.use({ runServer: true, appEnv: { ESCOUADE_CODEX: FAKE_CODEX, FAKE_CODEX_LOGIN_RELAY: '1' } });
 
 const SHOTS = process.env.ESCOUADE_E2E_SHOTS;
 const SIZE = process.env.ESCOUADE_E2E_VIEWPORT ? `-${process.env.ESCOUADE_E2E_VIEWPORT.split('x')[0]}` : '';
@@ -36,10 +34,10 @@ async function shot(page: Page, name: string) {
   await page.evaluate(() => delete document.documentElement.dataset.theme);
 }
 
-/** « Se connecter à un serveur »: the host `travail`, the code got over SSH, the space « Travail »; the window on it. */
-async function connect(page: Page) {
-  // Known by SSH, as « Se connecter à un serveur » paired it before EX-1 (its code got over SSH): the window on it.
-  await knownOverSsh(page, 'travail', 'Travail');
+/** The server of the test, known by its address, the space « Travail »; the window on it. */
+async function connect(page: Page, run: Parameters<typeof knownOverHttps>[1]) {
+  // Known by its address, paired with a code of `escouade-server pair` (EX-6): the window on it.
+  await knownOverHttps(page, run, 'Travail');
   await expect(page.getByTestId('title-machine')).toContainText('Travail', { timeout: 60_000 });
 }
 
@@ -65,19 +63,17 @@ function alerts(root: string): { kind: string; title?: string; body?: string }[]
     : [];
 }
 
-test('what changes machines on a server: its folders, the files sent and received, a port relayed, a notification, a sign-in relayed', async ({
+test('what changes machines on a server: its folders, the files sent and received, a port not relayed yet, a notification, a sign-in opened here', async ({
   app,
 }) => {
   test.setTimeout(360_000);
   const { page } = app;
-  await connect(page);
+  await connect(page, app.run!);
 
   // ---------- « Nouveau projet » on the server ----------
   await openNewProject(page);
   const wizard = page.getByRole('dialog', { name: 'Nouveau projet' });
-  await expect(wizard.getByTestId('server-lead')).toContainText(
-    'Les dossiers sont ceux de Travail (escouade.test.internal), pas de ce poste',
-  );
+  await expect(wizard.getByTestId('server-lead')).toContainText('Les dossiers sont ceux de Travail (127.0.0.1), pas de ce poste');
   // « Cloner un dépôt » first, and chosen; the system's picker never there.
   const tabs = wizard.getByRole('tab');
   await expect(tabs.first()).toHaveText('Cloner un dépôt');
@@ -97,7 +93,7 @@ test('what changes machines on a server: its folders, the files sent and receive
   await expect(wizard).toBeHidden();
   // The project is the server's: in its state, not in this computer's.
   await expect
-    .poll(() => fs.readFileSync(path.join(app.ssh!.server.data, 'state.json'), 'utf8'), { timeout: 20_000 })
+    .poll(() => fs.readFileSync(path.join(app.run!.server.data, 'state.json'), 'utf8'), { timeout: 20_000 })
     .toContain('demo-api');
   const own = path.join(app.data, 'state.json');
   expect(fs.existsSync(own) ? fs.readFileSync(own, 'utf8') : '').not.toContain('demo-api');
@@ -133,7 +129,7 @@ test('what changes machines on a server: its folders, the files sent and receive
           .map(String)
           .filter((f) => f.endsWith('export-du-poste.zip'))
       : [];
-  await expect.poll(() => copies(path.join(app.ssh!.server.data, 'attachments')).length, { timeout: 20_000 }).toBeGreaterThan(0);
+  await expect.poll(() => copies(path.join(app.run!.server.data, 'attachments')).length, { timeout: 20_000 }).toBeGreaterThan(0);
   expect(copies(path.join(app.data, 'attachments'))).toEqual([]);
 
   // ---------- a notification of the server, named by its space ----------
@@ -180,29 +176,15 @@ test('what changes machines on a server: its folders, the files sent and receive
   expect(opened(app.root)).not.toContain(`path ${path.join(downloads, 'etude.docx')}`);
   await shot(page, 'fichier');
 
-  // ---------- a test server of the server, relayed to this computer ----------
-  const dev = http.createServer((_, res) => res.end('serveur de test du serveur'));
-  await new Promise<void>((ok) => dev.listen(0, '127.0.0.1', ok));
-  const port = (dev.address() as { port: number }).port;
-  try {
-    await send(page, `regarde http://localhost:${port}/app`);
-    const link = page.locator('.assistant .md a', { hasText: `http://localhost:${port}/app` }).last();
-    await link.click();
-    // Opened at a port of this computer (the server's is taken here: both are this machine), which relays it.
-    await expect.poll(() => opened(app.root).find((l) => l.startsWith('url http://localhost:')), { timeout: 30_000 }).toBeTruthy();
-    const url = opened(app.root)
-      .find((l) => l.startsWith('url http://localhost:'))!
-      .slice(4);
-    const here = Number(new URL(url).port);
-    expect(here).not.toBe(port);
-    expect(new URL(url).pathname).toBe('/app');
-    const got = await fetch(`http://127.0.0.1:${here}/app`).then((r) => r.text());
-    expect(got).toBe('serveur de test du serveur');
-  } finally {
-    dev.close();
-  }
+  // ---------- a test server of the server: not relayed to this computer (EX-6) ----------
+  // The ports of a server reached by its https address are not relayed yet: a link to its loopback opens nothing here.
+  const relayed = (await page.evaluate(() =>
+    (window as any).__TAURI_INTERNALS__.invoke('server_relay', { port: 5173, same: false }),
+  )) as any;
+  expect(relayed.outcome).toBe('problem');
+  expect(relayed.problem.message).toContain('ne se relaient pas encore');
 
-  // ---------- the sign-in of a Codex account on the server, relayed ----------
+  // ---------- the sign-in of a Codex account on the server ----------
   const accounts = await openSettingsPage(page, 'Comptes et harness');
   // The secrets of the server: in a file of its data, not this computer's keychain.
   await accounts.getByRole('button', { name: 'Ajouter un compte Codex…' }).click();
@@ -213,27 +195,12 @@ test('what changes machines on a server: its folders, the files sent and receive
   const band = signIn.getByTestId('server-signin');
   await expect(band).toContainText('La page de connexion est prête', { timeout: 30_000 });
   await shot(page, 'compte');
+  // The page opens on this computer, at the user's click; the account is the server's.
   await band.getByRole('button', { name: 'Ouvrir la page sur ce poste' }).click();
   await expect(band).toContainText('La page de connexion s’est ouverte sur ce poste.');
-  await expect(band).toContainText(/Le retour par localhost:\d+ est relayé à Travail/);
   await expect(band).toContainText('Le compte sera gardé sur Travail, pas sur ce poste.');
-  const page_ = opened(app.root)
-    .find((l) => l.startsWith('url https://auth.openai.com/'))!
-    .slice(4);
-  const back = new URL(new URL(page_).searchParams.get('redirect_uri')!);
-  // The browser of this computer comes back to localhost: relayed to the server's harness, which signs in.
-  const done = await fetch(`http://127.0.0.1:${back.port}/auth/callback?code=abc`).then((r) => r.text());
-  expect(done).toContain('Signed in to Codex');
-  await expect(signIn.getByRole('status')).toHaveText('Connecté au compte codex@example.com', { timeout: 30_000 });
-  // The account is the server's: its sign-in in the server's data, nothing in this computer's.
-  const signedIn = (dir: string) =>
-    fs.existsSync(dir)
-      ? fs
-          .readdirSync(dir, { recursive: true })
-          .map(String)
-          .some((f) => f.endsWith('auth.json'))
-      : false;
-  expect(signedIn(path.join(app.ssh!.server.data, 'codex'))).toBe(true);
-  expect(signedIn(path.join(app.data, 'codex'))).toBe(false);
-  await signIn.getByRole('button', { name: 'Terminé' }).click();
+  await expect.poll(() => opened(app.root).some((l) => l.startsWith('url https://auth.openai.com/')), { timeout: 30_000 }).toBe(true);
+  // Not signed in here (the return to localhost is not relayed yet): only its × closes it, the account stays.
+  await signIn.getByRole('button', { name: 'Fermer' }).click();
+  await expect(signIn).toHaveCount(0);
 });

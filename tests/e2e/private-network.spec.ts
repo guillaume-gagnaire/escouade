@@ -13,7 +13,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Page } from '@playwright/test';
 import { addProject, expect, openSettingsPage, test } from './fixture';
-import { knownOverSsh } from './server';
+import { knownOverHttps } from './server';
 import { endTree } from './proctree';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -91,10 +91,10 @@ const TLS = certificates(DIR);
 const PORT = entryPort();
 const ENTRY = `wss://127.0.0.1:${PORT}/connector`;
 
-// The window in the server's space, as the user reaches it (« Se connecter à un serveur », paired over SSH through the
-// fake `ssh`, spaces.spec.ts): its Réglages de l'espace are the server's.
+// The window in the server's space, as the user reaches it (known by its address and paired,
+// spaces.spec.ts): its Réglages de l'espace are the server's.
 test.use({
-  sshServer: true,
+  runServer: true,
   appEnv: {
     ESCOUADE_SERVER_CONNECTOR_LISTEN: `127.0.0.1:${PORT}`,
     ESCOUADE_SERVER_CONNECTOR_CERT: TLS.cert,
@@ -112,10 +112,9 @@ function connectorEnv(): NodeJS.ProcessEnv {
   return { ...env, NO_PROXY: '127.0.0.1,localhost' };
 }
 
-/** « Se connecter à un serveur » to `travail` of the test's ~/.ssh/config, paired over SSH: the window goes on it. */
-async function connect(page: Page) {
-  // Known by SSH, as « Se connecter à un serveur » paired it before EX-1 (its code got over SSH): the window on it.
-  await knownOverSsh(page, 'travail', 'Travail');
+/** The server of the test, known by its address and paired (EX-6): the window goes on it. */
+async function connect(page: Page, run: Parameters<typeof knownOverHttps>[1]) {
+  await knownOverHttps(page, run, 'Travail');
   await expect(page.getByTestId('title-machine')).toContainText('Travail', { timeout: 60_000 });
 }
 
@@ -124,9 +123,9 @@ test('the private network of a server: a connector paired, connected and removed
 }) => {
   test.setTimeout(240_000);
   if (!fs.existsSync(CONNECTOR)) throw new Error(`build the connector first: cargo build --bin escouade-connector (missing ${CONNECTOR})`);
-  const server = app.ssh!.server;
+  const server = app.run!.server;
   const page = app.page;
-  await connect(page);
+  await connect(page, app.run!);
   await addProject(page, app.repo);
   await expect(page.getByRole('button', { name: /demo-api/ }).first()).toBeVisible();
   // Then the repository proposes its hosts (read again by the server as the file changes): one in the ceiling, one out of

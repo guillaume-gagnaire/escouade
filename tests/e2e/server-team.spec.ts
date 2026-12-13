@@ -1,6 +1,6 @@
 // The server enters the team as a machine, and its team's Overseer, without a terminal (ESC-34): a real
 // `escouade-team-server` started by the test, Alice's app (a second app) makes the team and shows « Inscrire une machine
-// de l'équipe »; the window, paired to an `escouade-server` (its debug build, through the fake `ssh`), types that code in
+// de l'équipe »; the window, paired to an `escouade-server` (its debug build, reached by its address), types that code in
 // Réglages › Général › « L'équipe de Travail » of the server's space, confirms, and shows the six words of the machine's
 // request; Alice lets it in with those words. Then Réglages › Overseer › « Overseer d'équipe de Travail »: turned on,
 // stopped, turned off, each confirmed, what it does read from the server. Every gesture is in the server's journal, never
@@ -16,7 +16,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Page } from '@playwright/test';
 import { expect, openSettingsPage, test } from './fixture';
-import { knownOverSsh } from './server';
+import { knownOverHttps } from './server';
 import { letIn } from './team-admit';
 import { openTeam } from './team-window';
 import { hasTestTeam } from './team-server-bin';
@@ -88,7 +88,7 @@ test.afterAll(async () => {
 // the tests is a copy of the desktop app run as a server: `ESCOUADE_TEAM_MACHINE` makes it a machine, as
 // `escouade-server` is (a build of development only; the windows of the test have no Overseer of a team turned on).
 test.use({
-  sshServer: true,
+  runServer: true,
   appEnv: { ESCOUADE_TEAMS_EVERY_MS: '800', ESCOUADE_TEAM_OVERSEER_EVERY_MS: '1000', ESCOUADE_TEAM_MACHINE: '1' },
 });
 
@@ -118,7 +118,7 @@ async function shot(page: Page, name: string, what?: ReturnType<Page['locator']>
 
 test('the server enters the team as a machine and its team’s Overseer turns on, stops and off, from Escouade', async ({ app }) => {
   test.setTimeout(420_000);
-  const ssh = app.ssh!;
+  const run = app.run!;
   const { page } = app;
 
   // Alice, a second app, makes the team.
@@ -131,8 +131,8 @@ test('the server enters the team as a machine and its team’s Overseer turns on
   await ipc(alice, 'team_create', { server: host, token, name: 'ACME', escrowPublic: null, escrowHolder: null });
 
   // The window, paired to « Travail » (the setup, the last gesture in its terminal).
-  // Known by SSH, as « Se connecter à un serveur » paired it before EX-1 (its code got over SSH): the window on it.
-  await knownOverSsh(page, 'travail', 'Travail');
+  // Known by its address, paired with a code of `escouade-server pair` (EX-6): the window on it.
+  await knownOverHttps(page, app.run!, 'Travail');
   await expect(page.getByTestId('title-machine')).toContainText('Travail', { timeout: 60_000 });
 
   // Alice, in the team's window: « Inscrire une machine de l'équipe » shows the code.
@@ -199,9 +199,9 @@ test('the server enters the team as a machine and its team’s Overseer turns on
 
   // The server's own setting, as `escouade-server team overseer` writes it; every gesture journaled, never the code nor
   // the words.
-  const config = JSON.parse(fs.readFileSync(path.join(ssh.server.data, 'teams', 'overseer.json'), 'utf8'));
+  const config = JSON.parse(fs.readFileSync(path.join(run.server.data, 'teams', 'overseer.json'), 'utf8'));
   expect(config).toMatchObject({ enabled: false, stopped: true });
-  const journal = fs.readFileSync(path.join(ssh.server.data, 'server-admin.jsonl'), 'utf8');
+  const journal = fs.readFileSync(path.join(run.server.data, 'server-admin.jsonl'), 'utf8');
   for (const event of ['team-pair', 'team-pair-answer', 'team-overseer']) expect(journal).toContain(`"event":"${event}"`);
   expect(journal).toContain('"team":"ACME"');
   expect(journal).not.toContain(code);

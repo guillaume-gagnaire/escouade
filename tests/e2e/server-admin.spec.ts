@@ -1,5 +1,5 @@
-// The server without a terminal (ESC-1): the desktop app on an `escouade-server` (its debug build) through the fake
-// `ssh`. Once paired, nothing more on the server's command line: Réglages › Général of its space says its state and the
+// The server without a terminal (ESC-1): the desktop app on an `escouade-server` (its debug build) reached by
+// its address. Once paired, nothing more on the server's command line: Réglages › Général of its space says its state and the
 // end of its log; Réglages › Appareils makes a code for a new device after a confirmation, the device pairs with it, and
 // is removed after a confirmation; each gesture is in the server's journal (server-admin.jsonl) and its log. At both
 // sizes and at 1028 × 779 (ESCOUADE_E2E_VIEWPORT).
@@ -10,7 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { expect, openSettingsPage, test } from './fixture';
-import { firstAnswer, knownOverSsh } from './server';
+import { firstAnswer, knownOverHttps } from './server';
 
 const SHOTS = process.env.ESCOUADE_E2E_SHOTS;
 const SIZE = process.env.ESCOUADE_E2E_VIEWPORT ? `-${process.env.ESCOUADE_E2E_VIEWPORT.split('x')[0]}` : '';
@@ -26,16 +26,15 @@ async function shot(page: Page, name: string) {
   await page.evaluate(() => delete document.documentElement.dataset.theme);
 }
 
-test.use({ sshServer: true });
+test.use({ runServer: true });
 
 test('the server without a terminal: its state, its log, a code, a device paired then removed, each gesture journaled', async ({ app }) => {
   test.setTimeout(240_000);
-  const ssh = app.ssh!;
+  const run = app.run!;
   const { page } = app;
 
-  // Paired to « Travail », its code got over SSH: the setup, the last gesture on the server.
-  // Known by SSH, as « Se connecter à un serveur » paired it before EX-1 (its code got over SSH): the window on it.
-  await knownOverSsh(page, 'travail', 'Travail');
+  // Known by its address, paired with a code of `escouade-server pair` (EX-6): the window on it.
+  await knownOverHttps(page, app.run!, 'Travail');
   await expect(page.getByTestId('title-machine')).toContainText('Travail', { timeout: 60_000 });
 
   // Réglages › Général of the space: its state and the end of its log.
@@ -64,7 +63,7 @@ test('the server without a terminal: its state, its log, a code, a device paired
   expect(typed).toBeTruthy();
 
   // A new device pairs with it, as « Se connecter à un serveur » would on another computer.
-  const paired = await firstAnswer(`ws://127.0.0.1:${ssh.server.port}/remote`, { t: 'pair', code: typed, name: 'Tablette' });
+  const paired = await firstAnswer(`ws://127.0.0.1:${run.server.port}/remote`, { t: 'pair', code: typed, name: 'Tablette' });
   expect(paired.t).toBe('paired');
   await page.keyboard.press('Escape');
 
@@ -80,7 +79,7 @@ test('the server without a terminal: its state, its log, a code, a device paired
   await page.keyboard.press('Escape');
 
   // Each gesture journaled, with who asked and never the code; and said in the server's log, read from Escouade.
-  const journal = path.join(ssh.server.data, 'server-admin.jsonl');
+  const journal = path.join(run.server.data, 'server-admin.jsonl');
   await expect
     .poll(() => (fs.existsSync(journal) ? fs.readFileSync(journal, 'utf8') : ''), { timeout: 20_000 })
     .toContain('"event":"revoke"');

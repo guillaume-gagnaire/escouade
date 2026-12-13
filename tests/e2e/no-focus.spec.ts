@@ -8,17 +8,17 @@ import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { addProject, expect, SHOW, test, unfoldSections } from './fixture';
-import { knownOverSsh } from './server';
+import { knownOverHttps } from './server';
 import { appWindows, watchForeground } from './foreground';
 
 const EXE = process.env.ESCOUADE_E2E_EXE ?? path.join(process.cwd(), 'src-tauri', 'target', 'debug', 'escouade.exe');
 
-test.use({ sshServer: true, preStart: { run: () => ({ osNotifications: true, sound: true }) } });
+test.use({ runServer: true, preStart: { run: () => ({ osNotifications: true, sound: true }) } });
 
-/** « Se connecter à un serveur » to `travail`, paired over SSH: the main window goes on it. */
-async function connect(page: Page) {
-  // Known by SSH, as « Se connecter à un serveur » paired it before EX-1 (its code got over SSH): the window on it.
-  await knownOverSsh(page, 'travail', 'Travail');
+/** The server of the test, known by its address and paired: the main window goes on it. */
+async function connect(page: Page, run: Parameters<typeof knownOverHttps>[1]) {
+  // Known by its address, paired with a code of `escouade-server pair` (EX-6): the window on it.
+  await knownOverHttps(page, run, 'Travail');
   await expect(page.getByTestId('title-machine')).toContainText('Travail', { timeout: 60_000 });
 }
 
@@ -73,7 +73,7 @@ test('the app’s windows never come in front nor on a screen: a space’s windo
       .toBe(true);
 
     // A space in its own window: the window goes on Travail, then this computer opens in a window of its own.
-    await connect(page);
+    await connect(page, app.run!);
     const born = page.context().waitForEvent('page');
     await page.getByTestId('title-machine').click();
     await expect(page.getByRole('dialog', { name: 'Changer d’espace' })).toBeVisible();

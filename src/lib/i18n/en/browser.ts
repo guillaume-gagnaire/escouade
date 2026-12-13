@@ -4,7 +4,7 @@ import { defineZone } from '../types';
 export default defineZone('browser', {
   pair: {
     title: 'Pair this browser',
-    lead: 'On the server, run escouade-server pair: it shows a code valid for 10 minutes. Type it here with a name for this browser.',
+    lead: 'Create a code in a space already paired with this server: Settings › Devices › “Create a code”. It holds for 10 minutes. Type it here with a name for this browser.',
     keyNote: 'This browser keeps a key that never leaves this page and cannot be read: no token is stored.',
     portNote:
       'Keep this local port to Escouade alone, an uncommon one: another program served on this port, before or after, acts as this browser as long as one of its pages stays open or cached. After lending it, use “Forget this server” (Settings › Servers), then pair again.',
@@ -21,8 +21,8 @@ export default defineZone('browser', {
       'This browser cannot keep a key (no WebCrypto or IndexedDB): open the page in a recent browser, on http://127.0.0.1 or in https.',
     unreachable: 'The server does not answer: check the tunnel, then try again.',
     reason: {
-      none: 'No code waits on the server: run escouade-server pair.',
-      expired: 'This code expired: ask for a new one (escouade-server pair).',
+      none: 'No code waits on the server. Create a code in a space already paired with this server: Settings › Devices › “Create a code”.',
+      expired: 'This code expired. Create a code in a space already paired with this server: Settings › Devices › “Create a code”.',
       wrong: 'This is not the right code: check it and try again.',
       wait: 'Too many wrong tries from this address: wait a minute.',
       key: 'This browser’s key was not accepted: reload the page and try again.',

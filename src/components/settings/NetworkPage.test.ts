@@ -104,7 +104,7 @@ function serve() {
 beforeEach(() => {
   setLang('fr');
   resetApp({ projects: [project({ id: 'p1', name: 'Démo' })], agents: [] });
-  connection.server = { id: 's1', name: 'Travail', ssh: 'travail', host: 'vps', remotePort: 1, device: 'Poste', active: true };
+  connection.server = { id: 's1', name: 'Travail', address: 'travail', host: 'vps', device: 'Poste', active: true };
   status = base();
   view = { hosts: [] };
   serve();

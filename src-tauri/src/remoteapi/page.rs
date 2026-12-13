@@ -521,7 +521,7 @@ impl Page {
     ///   bytes from the binary, never kept without asking again (`no-cache`: a new page is a new script), and
     ///   `Service-Worker-Allowed: /m/`, its own folder and no wider. It never serves `/` nor the API.
     /// - **Any other** (BC-2, ESC-711): a service worker of this origin that is not Escouade's is another page's, left by
-    ///   a server that held the port before (another `ssh -L`, an agent's server of development) to serve its own page
+    ///   a server that held the port before (another tunnel, an agent's server of development) to serve its own page
     ///   and sign with the browser's key at each opening. The browser fetches its script again to update it; it gets
     ///   [`SERVICE_WORKER_GONE`], which puts itself in its place, unregisters and reloads the windows it held, kept
     ///   nowhere.

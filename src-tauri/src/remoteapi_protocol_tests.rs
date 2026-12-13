@@ -301,14 +301,17 @@ fn key_of(line: &str) -> String {
 }
 
 /// Why the change from `before` to `now` is no addition, if it is not one: a command or a message gone, or a command
-/// no longer served, or served to a computer alone where a phone had it.
+/// no longer served, or served to a computer alone where a phone had it. A command of the computer's own window
+/// (`desk`), never served, is not on the wire: its going breaks no client (ESC-876).
 fn not_additive(before: &BTreeSet<String>, now: &BTreeSet<String>) -> Vec<String> {
     let now_by: BTreeMap<String, &String> = now.iter().map(|l| (key_of(l), l)).collect();
     let mut why = Vec::new();
     for old in before {
         let key = key_of(old);
         let Some(new) = now_by.get(&key) else {
-            why.push(format!("gone: {key}"));
+            if !(key.starts_with("command ") && old.split(' ').nth(3) == Some("desk")) {
+                why.push(format!("gone: {key}"));
+            }
             continue;
         };
         if key.starts_with("command ") {
@@ -409,6 +412,9 @@ fn an_addition_is_told_from_a_change_that_breaks() {
             "gone: message ToServer::Hello"
         ]
     );
+    // A command of the window alone, gone: nothing of the wire.
+    let desk = set(&["command a phone served 01", "command d computer desk"]);
+    assert!(not_additive(&desk, &set(&["command a phone served 01"])).is_empty());
 }
 
 #[test]

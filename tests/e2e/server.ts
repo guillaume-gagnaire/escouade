@@ -1,6 +1,6 @@
 // `escouade-server` for the e2e (ESC-514, docs/REMOTE.md « Le mode serveur »): the core without a window started on a
-// data folder of its own, a device paired by `escouade-server pair`, and a local forward to its API (what `ssh -L` is
-// for a client of a VPS), which the desktop app's window then speaks to (`ESCOUADE_REMOTE_URL`).
+// data folder of its own, a device paired by `escouade-server pair`, and a local forward to its API, which
+// the desktop app’s window then speaks to (`ESCOUADE_REMOTE_URL`).
 
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
@@ -70,7 +70,7 @@ export function serverCommand(program: string, args: string[], env: NodeJS.Proce
   return execFileSync(program, args, { env, encoding: 'utf8', timeout: 60_000 });
 }
 
-/** A local forward of `listen` (0: a free port) to 127.0.0.1:`to`, as `ssh -L` gives: its port and its end. */
+/** A local forward of `listen` (0: a free port) to 127.0.0.1:`to`: its port and its end (closed: the network cut). */
 export function forward(listen: number, to: number): Promise<{ port: number; close: () => void }> {
   const sockets = new Set<net.Socket>();
   const server = net.createServer((client) => {
@@ -127,7 +127,7 @@ function ownLog(out: string, from: number): () => string {
   return () => (fs.existsSync(out) ? fs.readFileSync(out).subarray(from).toString('utf8') : '');
 }
 
-/** An `escouade-server` started, not paired yet (ESC-537: the client pairs it itself, through a fake `ssh`). */
+/** An `escouade-server` started, not paired yet (ESC-537: the client pairs it itself, by its address). */
 export interface BareServer {
   data: string;
   port: number;
@@ -254,35 +254,36 @@ export async function startServer(
   }
 }
 
+/** The code `escouade-server pair` prints on `data`, as the owner would read it. */
+export function pairCode(program: string, data: string, env: NodeJS.ProcessEnv): string {
+  const printed = serverCommand(program, ['pair', '--data-dir', data], env);
+  const code = /([A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4})/.exec(printed);
+  if (!code) throw new Error(`no pairing code in:\n${printed}`);
+  return code[1];
+}
+
 /**
- * A server known by SSH, as a version before EX-1 (ESC-873) added it through « Se connecter à un serveur » (its SSH
- * host, then the code typed or got by « le lancer d'ici par SSH »): the core's commands of that dialog, which stay until
- * EX-6 for the servers known that way, called from the page; then the window on it, as the dialog did. « Ajouter un
- * serveur » no longer takes an SSH host: this is how the e2e of the servers keep one known by SSH.
+ * The server at `reached.url` (the loopback, EX-6) known by this computer: paired with a code `escouade-server pair`
+ * makes (or `opts.code`), as « Ajouter un serveur » pairs it, then opened (unless `open: false`) and the window
+ * reloaded on it. Its id.
  */
-export async function knownOverSsh(
+export async function knownOverHttps(
   page: import('@playwright/test').Page,
-  host: string,
+  reached: { url: string; server: BareServer; program?: string; env: NodeJS.ProcessEnv },
   name: string,
-  opts: { port?: number; code?: () => string; open?: boolean } = {},
+  opts: { program?: string; code?: () => string; open?: boolean } = {},
 ): Promise<string> {
-  const code = opts.code?.();
+  const program = opts.program ?? reached.program;
+  if (!program) throw new Error('knownOverHttps: the program of the server');
+  const code = opts.code?.() ?? pairCode(program, reached.server.data, reached.env);
   const id = await page.evaluate(
-    async ({ host, name, port, code }) => {
+    async ({ url, name, code }) => {
       const invoke = (window as any).__TAURI_INTERNALS__.invoke;
-      const attempt = await invoke('server_attempt', { host, remotePort: port ?? null, existing: null });
-      if (attempt.outcome !== 'ok') throw new Error(`server_attempt: ${JSON.stringify(attempt.problem)}`);
-      let typed = code;
-      if (!typed) {
-        const got = await invoke('server_code_over_ssh', { attempt: attempt.value.attempt });
-        if (got.outcome !== 'ok') throw new Error(`server_code_over_ssh: ${JSON.stringify(got.problem)}`);
-        typed = got.value as string;
-      }
-      const paired = await invoke('server_pair', { attempt: attempt.value.attempt, code: typed, name, device: attempt.value.device });
-      if (paired.outcome !== 'ok') throw new Error(`server_pair: ${JSON.stringify(paired.problem)}`);
+      const paired = await invoke('servers_pair', { ask: { url, code, name, device: '' } });
+      if (paired.outcome !== 'ok') throw new Error(`servers_pair: ${JSON.stringify(paired.problem)}`);
       return paired.value as string;
     },
-    { host, name, port: opts.port, code },
+    { url: reached.url, name, code },
   );
   if (opts.open !== false) {
     const opened = await page.evaluate((id) => (window as any).__TAURI_INTERNALS__.invoke('server_open', { id }), id);

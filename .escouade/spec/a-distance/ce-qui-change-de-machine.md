@@ -24,10 +24,10 @@ Le **client navigateur** (la page que sert `escouade-server --browser`, voir *Le
 | Joindre un fichier | Une copie envoyée en octets bruts | Le sélecteur du navigateur, le glisser-déposer ou le collage, puis la même copie, par la connexion de la page (aucune autre route) ; jamais le chemin du fichier |
 | Coller une image | Le presse-papiers du poste | Les fichiers du collage, sinon le presse-papiers du navigateur, lu au geste |
 | Un fichier d'un agent | Copié dans `Téléchargements/Escouade/<espace>`, une image ou un PDF ouvert | **Téléchargé, jamais ouvert** : voir ci-dessous |
-| Un lien | Le navigateur du poste ; une adresse de bouclage du serveur relayée | Un nouvel onglet, coupé de la page (`http`, `https`, `mailto`, `tel` seuls) ; une adresse de bouclage du serveur dite (le tunnel à ouvrir), jamais réécrite |
-| Les ports d'un serveur de test | Relayés par une redirection SSH de plus | **Absents** : « Ouvre un tunnel vers le port 5173 du serveur », la ligne `ssh -L` à copier, puis « Ouvrir localhost:5173 » |
+| Un lien | Le navigateur du poste ; une adresse de bouclage du serveur pas encore relayée (EX-6) | Un nouvel onglet, coupé de la page (`http`, `https`, `mailto`, `tel` seuls) ; une adresse de bouclage du serveur dite (le tunnel à ouvrir), jamais réécrite |
+| Les ports d'un serveur de test | **Pas encore relayés** depuis EX-6 : le relai passait par SSH | **Absents** : « Ouvre un tunnel vers le port 5173 du serveur », la ligne `ssh -L` à copier, puis « Ouvrir localhost:5173 » |
 | Les notifications, le son | Celles du système du poste | Celles du navigateur (voir ci-dessous) ; le carillon après un premier geste ; ce qui attend compté dans le titre de l'onglet |
-| La connexion d'un compte | La page ouverte sur le poste, le retour par `localhost` relayé, sinon le code | La page dans un onglet ; pour un retour par `localhost` (Codex 1455, Gemini), la ligne `ssh -L` de son port à copier ; le code quand le harness en donne un |
+| La connexion d'un compte | La page ouverte sur le poste ; le retour par `localhost` pas encore relayé (EX-6), sinon le code | La page dans un onglet ; pour un retour par `localhost` (Codex 1455, Gemini), la ligne `ssh -L` de son port à copier ; le code quand le harness en donne un |
 | La voix | Celle du poste | **Absente**, et dit : le micro est grisé, Réglages › Voix le dit |
 | La mise à jour | Celle de l'app, et celle du serveur | **Rien à faire dans la page** : elle est celle du serveur, se met à jour avec lui (`escouade-server update`) et se recharge ; c'est dit dans Réglages › Général |
 | « Afficher dans l'Explorateur » | Le panneau Fichiers | Le panneau Fichiers ; un chemin du serveur n'est jamais ouvert |
@@ -98,8 +98,8 @@ Un nom de la liste dont les octets disent autre chose (un « texte » qui contie
 
 ## Les ports des serveurs de test
 
-- La page d'un lancement (« Lancement ») et tout lien vers l'adresse de bouclage du serveur (`localhost`, `127.0.0.1`, `0.0.0.0`) s'ouvrent **sur un port du poste relayé vers le 127.0.0.1 du serveur**, WebSocket du rechargement à chaud comprise. Le même numéro quand il est libre sur le poste, sinon un autre ; l'adresse ouverte est celle du poste.
-- Le relai passe par l'hôte SSH du tunnel : une redirection de plus (`ssh -N -L 127.0.0.1:<port du poste>:127.0.0.1:<port du serveur>`), avec les mêmes options sûres que le tunnel (rien demandé, aucune clé acceptée à la place de l'utilisateur). Il n'écoute que sur le 127.0.0.1 du poste. Il dure tant que la fenêtre est sur ce serveur, et s'arrête quand on revient sur ce poste ou qu'on quitte l'app.
+- **Depuis EX-6 (ESC-876), les ports d'un serveur ne se relaient pas encore jusqu'au poste** : le relai passait par une redirection SSH de plus, et un serveur se joint maintenant par son adresse https (la porte du cœur). La page d'un lancement et un lien vers l'adresse de bouclage du serveur (`localhost`, `127.0.0.1`, `0.0.0.0`) le disent : « Les ports d'un serveur joint par son adresse https ne se relaient pas encore jusqu'à ce poste. » ; le retour d'une connexion de compte sur `localhost` aussi (le code, quand le harness en donne un, marche).
+- Avant EX-6, ils s'ouvraient sur un port du poste relayé vers le 127.0.0.1 du serveur (`ssh -N -L 127.0.0.1:<port du poste>:127.0.0.1:<port du serveur>`), le même numéro quand il était libre.
 
 ## Les notifications, le son et le clignotement
 

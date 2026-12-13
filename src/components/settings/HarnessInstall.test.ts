@@ -30,9 +30,8 @@ const info = (e: typeof CLAUDE_ENGINE, state: EngineInfo['state'], version: stri
 const TRAVAIL = {
   id: 'srv-travail',
   name: 'Travail',
-  ssh: 'travail',
+  address: 'travail',
   host: 'vps.example.net',
-  remotePort: 46480,
   device: 'Poste',
   active: true,
 };

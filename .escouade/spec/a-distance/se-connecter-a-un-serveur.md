@@ -2,7 +2,7 @@
 title: "Ajouter un serveur"
 subject: "a-distance"
 sources: ["docs/TEAM-MULTI.md (§ 4 « Ajouter un serveur », § 12.5 la transition ; étude ESC-857)","design/team-multi (planche 1-ajouter, captures ajouter, reconnu, execution, erreur)","src-tauri/src/servers/recognize.rs, src-tauri/src/servertrust.rs (la sorte retenue), src/components/settings/AddServer.svelte","src-tauri/src/recognize_tests.rs, src/components/settings/AddServer.test.ts, tests/e2e/add-server.spec.ts","docs/SERVER-UX.md (§ 2 le parcours, § 3 la connexion et ses états, § 4 dire sur quelle machine on est, § 7 S1, S4, S10, S11, S15, § 9, § 10, § 11)","design/server-2-3 (maquettes et captures : x-hote, b-connexion, b-erreur, b-coupure, x-etats, x-version, x-jeton, b-deux)","docs/REMOTE.md, « Le mode serveur », « Le tunnel : SSH d'abord », « Le client, MS-3 (ESC-537) », « La socket Unix, BC-5 (ESC-706) »","docs/BROWSER-CLIENT-STUDY.md, § 4 (ESC-655, choix B3)","src-tauri/src/servers (mod.rs, sshconfig.rs, tunnel.rs, client.rs, https.rs : la porte du poste, EX-3)","src-tauri/src/https_tests.rs, tests/e2e/add-server-https.spec.ts (EX-3)","src-tauri/src/remoteapi (proto.rs, server.rs, devices.rs, pairing.rs)","src/lib/transport.ts, src/lib/servers.svelte.ts, src/components/servers","tests/fixtures/fake-ssh.mjs, tests/e2e/server-connect.spec.ts, src-tauri/src/servers_tests.rs","crates/escouade-model/src/job.rs (le job des tunnels, ESC-541)"]
-tickets: ["ESC-873","ESC-875","ESC-537","ESC-539","ESC-541","ESC-654","ESC-706","ESC-732"]
+tickets: ["ESC-876","ESC-873","ESC-875","ESC-537","ESC-539","ESC-541","ESC-654","ESC-706","ESC-732"]
 decisions: [212,218,220,289,355,379,392]
 compared: null
 ---
@@ -82,31 +82,17 @@ Pris ou appairé par son adresse, le serveur d'exécution est un espace comme un
 - **La porte du poste** : la fenêtre ne voit ni la clé ni le certificat. Elle se connecte, comme au bout d'un tunnel, à une porte du cœur sur `127.0.0.1` (un port libre, gardé tant qu'il l'est) ; la porte n'accepte que son propre `Host` sur la boucle locale, l'`Origin` de la fenêtre d'Escouade (ou aucun), et un premier message qui porte son secret, tiré pour ce lancement et lu par la fenêtre avec le lien de l'espace (`server_link`). Puis elle joint le serveur (proxy du poste compris), fait la preuve de la clé, et relaie les messages dans les deux sens.
 - **Le certificat** : à chaque connexion, avant tout envoi. Changé sans la signature de l'ancienne clé (une réinstallation, ou quelqu'un entre les deux) : refusé, rien n'est envoyé, l'espace reste arrêté sur « certificate » jusqu'à un geste de l'utilisateur. Une rotation signée est suivie sans rien demander.
 - **« Renouveler le certificat »** : Réglages › Général de l'espace, pour un serveur au certificat propre. La carte montre l'empreinte épinglée ; le geste, confirmé, demande la rotation par la clé du poste (un poste, jamais un téléphone), puis le poste suit la nouvelle paire et l'épingle. Les autres appareils la suivent à leur prochaine connexion.
-- **Ce qui marche comme sur un serveur connu par SSH** : l'ouverture, la reprise au démarrage, « Partout » et le sélecteur, « Mettre à jour le serveur » (demandé par la clé), « Retirer » (l'appareil révoqué là-bas par la clé, puis l'épingle et la sorte oubliées ici). **Pas encore** : les ports du serveur relayés jusqu'au poste (« Lancement », le retour d'une connexion sur `localhost`), qui passent par SSH ; un serveur joint par https le dit.
+- **Ce qui marche** : l'ouverture, la reprise au démarrage, « Partout » et le sélecteur, « Mettre à jour le serveur » (demandé par la clé), « Retirer » (l'appareil révoqué là-bas par la clé, puis l'épingle et la sorte oubliées ici). **Pas encore** : les ports du serveur relayés jusqu'au poste (« Lancement », le retour d'une connexion sur `localhost`) : « Les ports d'un serveur joint par son adresse https ne se relaient pas encore jusqu'à ce poste. »
 - **http** : vers `localhost` et `127.0.0.1` seuls, pour le développement ; ailleurs, refusé avant que rien ne parte.
 - **Un serveur pris avec EX-2** (son appareil à jeton) rejoint les serveurs au premier lancement : il s'ouvre aussi par la porte, son jeton gardé au trousseau et porté par le cœur seul, au-dessus du TLS épinglé.
 
-## Les serveurs d'exécution connus par SSH, jusqu'à EX-6
+## Les serveurs d'exécution connus par SSH (avant EX-6)
 
-Les serveurs d'exécution ajoutés avant par « Se connecter à un serveur » (un hôte SSH, puis un code) **marchent encore** : leur tunnel, leurs états, leur reprise, leur jeton, tout ce qui suit sur cette page. On n'en ajoute simplement plus de nouveaux par SSH ; pour sortir de SSH, on rajoute le même serveur par son adresse https (« Ajouter un serveur »), on le prend ou on l'appaire, puis on retire l'ancien espace. Leur jeton révoqué, « Appairer de nouveau » rouvre le dialogue d'avant sur leur hôte SSH (sans liste d'hôtes ni hôte à changer) : **Connexion**, **Appairage** (le code tapé, ou « le lancer d'ici par SSH »), **L'espace**. L'ordre de la transition (EX-3 : le serveur d'exécution en https ; l'utilisateur le rajoute par son adresse ; EX-6 : le retrait de SSH) est celui de `docs/TEAM-MULTI.md` § 12.5 : rien ne laisse sans accès entre deux étapes.
-
-### Le dialogue d'avant
-
-Pour un serveur ajouté par SSH : la stratégie du poste d'abord (`servers.allowed`), puis **où écoute le serveur**, lu par SSH (voir *Le tunnel*), puis le tunnel, puis la poignée de main sans jeton (Escouade répond ? dans quelle version ?) ; puis l'appairage : « Sur le serveur, lance `escouade-server pair` » (copiable), **ou « le lancer d'ici par SSH »**, qui lance `escouade-server pair` par le même hôte (cherché dans le `PATH`, `~/.local/bin`, `/usr/local/bin`, `/opt/escouade`) et remplit le code. Le code a huit cases (un `group` « Code d'appairage, 8 caractères ») : chaque lettre passe à la case suivante, un collage entier les remplit, `Retour arrière` revient en arrière, une lettre qui ne peut pas être d'un code (0, O, 1, I) n'est pas prise. Puis le nom de l'espace et le nom de ce poste vu du serveur (« DESKTOP-7QK2 · Windows »).
-
-## Le tunnel
-
-- **Où écoute le serveur** (ESC-706) : sans port tapé, le client lance d'abord par le même hôte `escouade-server status --json` (cherché comme `pair`) et en lit la socket du serveur ; **jamais devinée** (`%t` dépend de l'uid du serveur). Un chemin que `-L` ne lirait pas (relatif, un deux-points, un espace, un caractère de contrôle, trop long), un serveur arrêté, sur un port ou trop ancien pour `status` : le port. Un échec de SSH lui-même (une clé d'hôte, un compte refusé, un hôte injoignable) est dit comme le tunnel le dirait. Un port tapé est pris tel quel, sans rien lire.
-- Le `ssh` du système (sous Windows, OpenSSH de `System32`, sans console) : `ssh -N -L 127.0.0.1:<port local libre>:<socket du serveur> <hôte>` vers une socket, `ssh -N -L 127.0.0.1:<port local libre>:127.0.0.1:<port du serveur> <hôte>` vers un port, avec la config, l'agent et les `known_hosts` de l'utilisateur. **Escouade ne lit, ne copie ni ne garde aucune clé.**
-- **Jamais une clé d'hôte acceptée à la place de l'utilisateur** : `BatchMode=yes` et `StrictHostKeyChecking=yes` sont donnés sur la ligne de commande, qui l'emporte sur la config. Aucun mot de passe n'est tapé. Les mêmes options valent vers une socket.
-- **Rien n'écoute ailleurs que sur 127.0.0.1 de ce poste.** Rien n'est envoyé au port local avant que `ssh` dise que la redirection écoute.
-- **Le serveur garde sa socket** : la liste des serveurs connus garde le chemin de la socket à côté du port. Quand rien ne répond là en ouvrant l'espace (« Pas d'Escouade »), le client relit une fois où écoute le serveur (il a pu être réinstallé sur l'autre) et réessaie.
-- **Surveillé** : sa sortie est lue ; tombé, il est relancé aux délais de la fenêtre (250 ms, 500 ms, 1 s, 2 s, 4 s, puis toutes les 5 s), sur le même port local s'il est libre ; une fin que réessayer ne répare pas (une clé, un compte refusé, une redirection refusée) l'arrête et le dit. Il s'arrête avec l'app. **Chaque serveur connu garde le sien**, ouvert au démarrage de l'app, avec ses propres essais ; aller sur ce poste ne le ferme pas (voir *Les espaces*).
-- **Aucun tunnel ne survit à ce qui l'a ouvert** : `ssh` et ce qu'il lance (un `ProxyCommand`) tournent dans un job (un Job object sous Windows, un groupe de process ailleurs), le tunnel de chaque serveur comme chaque port relayé. Ils s'arrêtent ensemble, tout de suite : quand le dialogue se ferme, quand un serveur est retiré, quand la fenêtre quitte le serveur (ses ports relayés), quand ce qui les tient disparaît sans les arrêter, et quand l'app quitte, même pour une mise à jour. Sous Windows, le système arrête aussi le job quand l'app finit sans s'arrêter proprement (plantage, process tué). Le `ssh` qui lance `escouade-server pair` ou `status` suit la même règle.
+SSH ne sert plus à joindre ni à installer un serveur (EX-6, ESC-876) : plus de tunnel `ssh -L`, de lecture de `~/.ssh/config`, d'appairage « le lancer d'ici par SSH », ni de dialogue « Se connecter à un serveur ». Un serveur ajouté avant par un hôte SSH reste lu avec le reste de l'état, sans erreur, mais **n'est plus jamais joint** : l'espace entier et sa ligne de Réglages › Serveurs (« À rajouter ») disent « Ce serveur était joint par SSH, qui n'est plus pris en charge. Rajoute-le par son adresse https. », avec **« Ajouter un serveur »**, qui ouvre ce geste. On le rajoute par son adresse https, on le prend ou on l'appaire, puis « Retirer » oublie l'ancien sur ce poste seul (rien ne le joint plus pour le révoquer là-bas). Les clés SSH de Git restent (voir *Le mode serveur › Les clés SSH du serveur*).
 
 ## Le jeton
 
-Le jeton d'appareil reçu à l'appairage est gardé **dans le trousseau du poste, un par serveur** ; sans trousseau (Linux), dans un fichier des données de l'app lisible du seul propriétaire, et Réglages › Serveurs le dit. **Jamais dans les réglages ni dans le journal.** La liste des serveurs connus (nom de l'espace, hôte SSH, port et socket, nom de ce poste là-bas, version et machine vues, dernier état) est dans les données de l'app, sans jeton.
+Un serveur pris ou appairé par son adresse https (EX-3) ne donne **aucun jeton** : le poste s'y présente par sa clé (au trousseau). Un serveur pris avec EX-2 garde son jeton d'appareil **dans le trousseau du poste, un par serveur** ; sans trousseau (Linux), dans un fichier des données de l'app lisible du seul propriétaire, et Réglages › Serveurs le dit. **Jamais dans les réglages ni dans le journal.** La liste des serveurs connus (nom de l'espace, adresse https, nom de ce poste là-bas, version et machine vues, dernier état) est dans les données de l'app, sans jeton.
 
 ## Les états
 
@@ -114,17 +100,12 @@ Chaque état dit **ce qui s'est passé**, **ce qui n'a pas changé** (« Rien n'
 
 | État | Ce qu'il dit, et le geste |
 | --- | --- |
-| Injoignable | « acme-escouade ne répond pas » ; la commande `ssh` et sa sortie ; les causes plausibles (le VPN pour une adresse `.internal`, `.lan`, `.corp`…, le serveur ou son pare-feu, le `HostName` de la config) ; « Copier la commande ssh », « Modifier l'hôte », « Réessayer » |
-| Compte refusé | « … refuse la connexion SSH » ; charger sa clé dans l'agent (`ssh-add`) |
-| Redirection interdite | « … refuse la redirection » (`AllowTcpForwarding no`), que le refus vienne au démarrage du tunnel ou à la connexion (« open failed: administratively prohibited ») |
-| Redirection vers la socket refusée (ESC-706) | « … refuse la redirection vers la socket » (`AllowStreamLocalForwarding no`) ; le repli : « le service sur un port, à lancer sur le serveur », `sh install.sh --port 46480` à copier, puis « Réessayer », qui relit où écoute le serveur et passe par le port. Réessayer seul ne le répare pas : le tunnel n'est pas relancé de lui-même |
-| Clé d'hôte inconnue | « Escouade n'accepte pas de clé à ta place : connecte-toi une fois par `ssh <hôte>` » ; « Copier la commande » |
-| Clé d'hôte changée | La vérifier avec l'administrateur avant de la remplacer dans `known_hosts` |
-| Pas d'Escouade sur le serveur | « escouade-server ne répond pas sur le serveur : est-il installé et lancé ? » (aussi quand l'utilisateur SSH n'est pas celui du service, à qui seul est la socket) |
-| Code faux, ou expiré | Sous le code : « Ce code n'est pas le bon. » / « Ce code a expiré : relance escouade-server pair. » / « Trop d'essais faux en une minute : le code vaut toujours, réessaie dans une minute. » (ESC-654 ; un serveur d'avant disait encore « trop d'essais : ce code ne vaut plus ») ; le code se vide, le focus y revient |
+| À rajouter (EX-6) | Un serveur connu par SSH seul, jamais joint : « Ce serveur était joint par SSH, qui n'est plus pris en charge. Rajoute-le par son adresse https. » ; « Ajouter un serveur », « Aller sur Ce poste », « Retirer » |
+| Pas d'Escouade à cette adresse | « Le serveur ne répond pas comme Escouade. Vérifie qu'il est installé et lancé. », et ce qu'il a répondu |
+| Code faux, ou expiré | « Ce code n'est pas le bon. » / « Ce code d'appairage a expiré. Crée un code dans un espace déjà appairé à ce serveur : Réglages › Appareils › « Créer un code ». » / aucun code n'attend, le même geste / « Trop d'essais faux en une minute : le code vaut toujours, réessaie dans une minute. » (ESC-654) |
 | Version différente | Les deux versions et le côté à mettre à jour ; pour ce poste, « Mettre à jour Escouade » ; pour le serveur, « Mettre à jour le serveur » (voir *Le mode serveur*) |
 | Coupure et reprise | Voir plus bas |
-| Jeton révoqué | L'espace entier : « Ce poste n'est plus appairé à Travail », quand et depuis quel appareil (ou « depuis le serveur ») ; « Appairer de nouveau », « Aller sur Ce poste », « Retirer Travail de ce poste » |
+| Accès révoqué | L'espace entier : « Ce poste n'est plus appairé à Travail », quand et depuis quel appareil (ou « depuis le serveur ») ; « Appairer de nouveau » (« Ajouter un serveur » sur son adresse, un nouveau code créé dans un espace déjà appairé : Réglages › Appareils › « Créer un code »), « Aller sur Ce poste », « Retirer Travail de ce poste » |
 | Refusé par la stratégie | Avant toute connexion : « Le serveur … est refusé : la stratégie de ce poste ne permet que … » |
 
 ## La coupure et la reprise
@@ -138,8 +119,8 @@ Chaque état dit **ce qui s'est passé**, **ce qui n'a pas changé** (« Rien n'
 
 Dès qu'un serveur est connu :
 
-- **La barre de titre** : la plaque (une lettre pour un serveur, un écran pour ce poste) et le nom de l'espace avant le projet, avec l'hôte SSH (masqué sous 1100 px de large) ; « Ce poste » sur ce poste. C'est le bouton de l'aiguillage (`aria-haspopup="dialog"`), qui mène aux autres espaces ; dans la fenêtre d'un espace, un `status`.
-- **La barre d'état** : « Travail · ssh acme-escouade · 38 ms » (la latence d'un aller-retour), ou la reprise en ambre.
+- **La barre de titre** : la plaque (une lettre pour un serveur, un écran pour ce poste) et le nom de l'espace avant le projet, avec son adresse (masquée sous 1100 px de large) ; « Ce poste » sur ce poste. C'est le bouton de l'aiguillage (`aria-haspopup="dialog"`), qui mène aux autres espaces ; dans la fenêtre d'un espace, un `status`.
+- **La barre d'état** : « Travail · https://escouade.acme.fr · 38 ms » (la latence d'un aller-retour), ou la reprise en ambre.
 - **La barre des projets** : les projets de l'espace ouvert, rien de plus (voir *Les espaces*).
 - **Le pied de la barre latérale** : « Travail : » devant le dossier du projet, l'icône d'un serveur.
 - **L'en-tête d'un terminal** : « Travail · escouade@vps.example.net ».
@@ -147,13 +128,13 @@ Dès qu'un serveur est connu :
 
 ## Revenir sur ce poste, Réglages › Serveurs
 
-- Aller d'une machine à l'autre recharge la fenêtre sur l'autre cœur. L'app rouvre sur la dernière machine où était la fenêtre, les tunnels de tous les serveurs connus relancés.
-- **Réglages › Serveurs** (une page de l'app, sur ce poste ; titre « Serveurs », « Les serveurs d'équipe et d'exécution que ce poste connaît. ») : « Ajouter un serveur » en tête, les serveurs d'exécution connus, chacun avec sa plaque, son hôte, son état (« Connecté » dès que sa connexion est ouverte, qu'il soit l'espace ouvert ou un autre, « Reconnexion », « Pas connecté », « Injoignable », « Clé d'hôte inconnue », « Pas d'Escouade », « Version différente », « Jeton révoqué », « Refusé par la stratégie ») et son geste (« Ouvrir », « Réessayer », « Copier la commande », « Appairer de nouveau », « Aller sur Ce poste ») ; « Retirer », après confirmation.
+- Aller d'une machine à l'autre recharge la fenêtre sur l'autre cœur. L'app rouvre sur la dernière machine où était la fenêtre, les connexions de tous les serveurs connus rouvertes.
+- **Réglages › Serveurs** (une page de l'app, sur ce poste ; titre « Serveurs », « Les serveurs d'équipe et d'exécution que ce poste connaît. ») : « Ajouter un serveur » en tête, les serveurs d'exécution connus, chacun avec sa plaque, son adresse, son état (« Connecté » dès que sa connexion est ouverte, qu'il soit l'espace ouvert ou un autre, « Reconnexion », « Pas connecté », « À rajouter », « Pas d'Escouade », « Version différente », « Accès révoqué », « Refusé par la stratégie ») et son geste (« Ouvrir », « Réessayer », « Ajouter un serveur », « Appairer de nouveau », « Aller sur Ce poste ») ; « Retirer », après confirmation.
 - **Retirer un serveur** : le serveur est prié de révoquer ce poste s'il est joignable (le refus suivant dira « depuis » ce poste), puis le jeton et la ligne sont oubliés ici. Les agents du serveur continuent ; revenir demandera un nouveau code. **Seul ce poste est révoqué** (ESC-892) : les appareils appairés depuis cet espace restent appairés, et la confirmation les nomme quand l'espace répond (« Les appareils appairés depuis cet espace (Coolify https, Pixel 8) restent appairés. »). Un serveur injoignable : « Travail retiré. Serveur injoignable : révoque ce poste depuis un autre appareil, dans Réglages › Appareils. » ; aucun texte ne renvoie à la console.
 
 ## Ce que le serveur donne au client
 
-- `escouade-server status --json`, lu par SSH : s'il tourne, sa version, où écoute son API (`api`, `socket`), rien d'autre.
+- `/.well-known/escouade` : la sorte, le protocole, s'il est à prendre, son certificat (voir plus haut).
 - Le message d'accueil de l'API porte la machine du serveur (son nom et le compte du service).
 - `ping` et sa réponse, aussitôt : la latence.
 - Le refus d'un jeton porte la version du serveur, et, pour un appareil révoqué, son nom, la date et qui l'a révoqué (le serveur garde une trace des 32 derniers appareils révoqués : nom, date, auteur et empreinte du jeton, jamais le jeton).
@@ -162,7 +143,6 @@ Dès qu'un serveur est connu :
 
 ## La sécurité
 
-- Un serveur est une autre machine : le client n'exécute rien de ce qu'il dit ; ses textes (et ceux de `ssh`, et la réponse de `status --json`) sont montrés ou lus comme des données.
+- Un serveur est une autre machine : le client n'exécute rien de ce qu'il dit ; ses textes sont montrés ou lus comme des données.
 - La politique de contenu de la fenêtre ne lui permet que les WebSockets de `127.0.0.1`.
-- Sur une socket (le service d'`install.sh`), les autres comptes de la machine du serveur n'atteignent pas l'API et ne peuvent pas prendre sa place pendant un redémarrage : le tunnel revenu ne donne jamais le jeton du poste à un autre programme qu'à `escouade-server`.
 - Les stratégies imposées du poste valent : `servers.allowed` (des hôtes ou des domaines, `*.acme.internal`) refuse un serveur avant toute connexion, à l'ouverture d'un serveur connu comme au démarrage de l'app.

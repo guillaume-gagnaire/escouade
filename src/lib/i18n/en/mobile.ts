@@ -142,7 +142,7 @@ export default defineZone('mobile', {
     title: 'Escouade on this phone',
     text: 'Pair this phone with your computer or a server to answer your agents.',
     step1: 'On your computer',
-    step1Text: 'Settings › Phone › “Pair a phone”. On a server: escouade-server pair --qr.',
+    step1Text: 'Settings › Phone › “Pair a phone”, on your computer or in a server’s space.',
     step2: 'Scan the QR code',
     step2Text: 'Or type the 8-character code and the space’s address.',
     scan: 'Scan the QR code',
@@ -449,7 +449,7 @@ export default defineZone('mobile', {
   },
   pwa: {
     pairTitle: 'Pair this phone',
-    pairLead: 'On the server, run “escouade-server pair” and type the code it shows.',
+    pairLead: 'Create a code in a space already paired with this server: Settings › Devices › “Create a code”. Type it here.',
     code: 'Pairing code',
     name: 'Name of this phone',
     defaultName: 'My phone',
