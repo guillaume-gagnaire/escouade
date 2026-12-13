@@ -21,6 +21,7 @@
   import SpacePlate from '../servers/SpacePlate.svelte';
   import Group from './Group.svelte';
   import OpenBackup from './OpenBackup.svelte';
+  import TeamAccountDevices from './TeamAccountDevices.svelte';
   import { served } from '../../lib/transport';
 
   $effect(() => {
@@ -246,6 +247,9 @@
       </div>
     {/if}
   </Group>
+
+  <!-- The account this device has on its team servers (ESC-867, MT-8): add a device to it, take one out. -->
+  <TeamAccountDevices />
 
   <!-- A server's backup opened on this computer (ESC-35): here too, for a server that is gone. -->
   {#if !served}

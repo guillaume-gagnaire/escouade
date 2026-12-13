@@ -61,6 +61,9 @@ pub struct GiftTeam {
     #[serde(with = "hex::serde")]
     pub team: [u8; 16],
     pub link: String,
+    /// The name the device in the account gives the team (a name of this person's, never the server's).
+    #[serde(default)]
+    pub name: String,
 }
 
 /// The answer of an account's slot, opened by the new device alone.
@@ -170,11 +173,12 @@ impl AccountPairing {
     }
 
     /// One step: reads the new device's try; on a wrong code, closes the slot; on the right one, makes an invitation
-    /// of one's own device in each of `teams` and sends the gift (with `pins`) and the grant.
+    /// of one's own device in each of `teams` (named as `names` says) and sends the gift (with `pins`) and the grant.
     pub async fn step(
         &mut self,
         session: &ServerSession,
         teams: &mut [&mut Team],
+        names: &[([u8; 16], String)],
         pins: &[ServerPin],
         now: u64,
     ) -> Result<AccountPairState, Error> {
@@ -211,6 +215,11 @@ impl AccountPairing {
             gift_teams.push(GiftTeam {
                 team: team.id(),
                 link: link.to_url(),
+                name: names
+                    .iter()
+                    .find(|(id, _)| *id == team.id())
+                    .map(|(_, n)| n.clone())
+                    .unwrap_or_default(),
             });
         }
         let token = hex::encode(crate::team::random::<16>());
@@ -245,6 +254,19 @@ pub struct AccountAdmission {
     pub code: AccountCode,
     /// (team, its admission).
     pub teams: Vec<([u8; 16], Admission)>,
+}
+
+/// The session of this device's account on `setup`'s server: None when it holds no key for that server.
+pub fn session(setup: &Setup) -> Result<Option<std::sync::Arc<ServerSession>>, Error> {
+    let Some(keys) = setup.vault.server_keys(&setup.server)? else {
+        return Ok(None);
+    };
+    Ok(Some(setup.servers.session(
+        &setup.server,
+        setup.transport.clone(),
+        keys.device,
+        ed25519_dalek::SigningKey::from_bytes(&keys.auth),
+    )))
 }
 
 /// The admission of `invitations`, once each team's request came (each read by [`Team::sync`]); None before.
@@ -447,6 +469,7 @@ mod tests {
             teams: vec![GiftTeam {
                 team: [1; 16],
                 link: "escouade://team/join/x".into(),
+                name: String::new(),
             }],
             pins: Vec::new(),
         };

@@ -65,7 +65,7 @@ async fn pair(
     let until = std::time::Instant::now() + WAIT;
     loop {
         let state = pairing
-            .step(&session, &mut [&mut two.a, &mut two.b], &pins, NOW)
+            .step(&session, &mut [&mut two.a, &mut two.b], &[], &pins, NOW)
             .await
             .unwrap();
         if state != AccountPairState::Waiting || std::time::Instant::now() > until {

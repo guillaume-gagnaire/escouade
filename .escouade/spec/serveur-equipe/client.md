@@ -2,7 +2,7 @@
 title: "Le client de l'équipe"
 subject: "serveur-equipe"
 sources: ["docs/TEAM-SERVER.md","crates/escouade-team/README.md","crates/escouade-team-crypto/README.md","crates/escouade-team-server/README.md"]
-tickets: ["ESC-458","ESC-461","ESC-466","ESC-471","ESC-632","ESC-635","ESC-862"]
+tickets: ["ESC-458","ESC-461","ESC-466","ESC-471","ESC-632","ESC-635","ESC-862","ESC-867"]
 decisions: [168,173,178,288,330]
 compared: null
 ---
@@ -16,6 +16,7 @@ Ce que fait Escouade, sur chaque appareil, pour être dans une équipe d'un serv
 - Sur un serveur d'équipe (protocole 2), un appareil a un compte, et ce compte est dans une ou plusieurs équipes du serveur. La première entrée sur un serveur crée le compte et la clé de l'appareil pour ce serveur ; une entrée suivante dans une autre équipe du même serveur la réutilise : elle signe l'entrée avec la session déjà ouverte, et le serveur ajoute l'équipe au compte.
 - Chaque équipe garde le sien : ses clés MLS (sa feuille, l'état chiffré de son groupe), sa tuile, sa fenêtre, ses projets, son dossier sous `teams`. Rien d'une équipe ne passe dans une autre : chaque requête nomme son équipe (`/v2/teams/{équipe}/…`), et un objet signé ou un commit d'une autre équipe ne s'ouvre pas sous ses clés.
 - L'app lit le compte d'un serveur (ses appareils, ses équipes, celles présentes sur ce poste) par `/v2/me`.
+- **Un appareil s'ajoute au compte une fois pour toutes ses équipes** : un code court, six mots comparés, puis un commit « ses propres appareils » dans chaque équipe ; les empreintes épinglées des serveurs passent par ce canal, sans TOFU. Voir « Plusieurs équipes, un compte ».
 - **Retirer un serveur** efface d'ici ses clés et les équipes de ce serveur sur ce poste. Le compte, lui, reste dans ses équipes : les autres appareils du compte n'en sont pas touchés.
 
 ## L'équipe est un groupe MLS
@@ -61,6 +62,7 @@ Ce que fait Escouade, sur chaque appareil, pour être dans une équipe d'un serv
 
 - **Retirer un membre** : le serveur coupe d'abord tous ses appareils (sessions et connexions en direct), puis un commit le retire du groupe et du registre. La nouvelle époque lui échappe, et l'ancien contenu n'est pas rechiffré. Les groupes des projets gardés à quelques membres le retirent aussi, à leur époque suivante.
 - **Révoquer un appareil volé** : de même, le serveur d'abord, puis le commit. Le serveur ne laisse que ses administrateurs couper un autre appareil. Un membre qui révoque son propre autre appareil s'en remet donc au commit seul.
+- **Retirer un appareil du compte** le retire de toutes ses équipes : le serveur le révoque d'abord, partout, puis un commit par équipe le retire du groupe (voir « Plusieurs équipes, un compte »).
 - **Changer les clés de l'équipe** ouvre une nouvelle époque à la demande.
 - **Les rôles du serveur suivent le registre** : un appareil administrateur du serveur corrige, à chaque nouvelle époque, le rôle sur le serveur des appareils dont le rôle au registre a changé.
 

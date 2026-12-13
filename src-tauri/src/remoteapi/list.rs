@@ -213,6 +213,12 @@ escouade_command::commands! {
         commands::team_pair_step,
         commands::team_pair_cancel,
         commands::team_pair_join,
+        // « Ajouter un appareil à mon compte » (MT-8): the code, its steps, and the new device's side.
+        commands::team_account_pair_start,
+        commands::team_account_pair_step,
+        commands::team_account_pair_cancel,
+        commands::team_account_pair_refuse,
+        commands::team_account_join,
         commands::team_recover,
         commands::team_sync,
         commands::team_sync_status,
@@ -629,6 +635,10 @@ escouade_command::commands! {
         // An admission confirms six words compared with the invitee's screen (SR2-08): on the desktop only, never
         // at a distance.
         commands::team_admit,
+        // The same for a new device of the account (MT-8), admitted in every team; and a device of the account taken
+        // out of all of them.
+        commands::team_account_pair_admit,
+        commands::team_account_remove_device,
         // A machine of the team taken out (OE-1), an administrator's gesture as an admission.
         commands::team_machine_remove,
         // A role changed (TU-2), an administrator's gesture as an admission.

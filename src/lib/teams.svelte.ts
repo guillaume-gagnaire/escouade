@@ -145,6 +145,8 @@ export interface ServerAccountView {
   server: string;
   account: string;
   devices: string[];
+  /** This device's own id, hex: never offered to « Retirer » (MT-8). */
+  me: string;
   teams: { id: string; role: 'admin' | 'member' | 'service'; onThisDevice: boolean }[];
 }
 
@@ -185,6 +187,25 @@ export interface PairView {
   state: PairState;
 }
 
+/** « Ajouter un appareil à mon compte » (MT-8), on the device in the account: the code shown, then the six words. */
+export interface AccountPairView {
+  code: string;
+  server: string;
+  expiresAt: number;
+  state: 'waiting' | 'sent' | 'words' | 'admitted' | 'refused' | 'wrongCode';
+  words: string[];
+  /** How many teams of the account the new device enters. */
+  teams: number;
+}
+
+/** The new device, entered in the account by the code: its teams, its six words, the pins of other servers it got. */
+export interface AccountJoinView {
+  server: string;
+  words: string[];
+  teams: TeamView[];
+  pins: number;
+}
+
 export interface EscrowPair {
   public: string;
   secret: string;
@@ -221,6 +242,18 @@ export const teamsApi = {
   forgetServer: (server: string) => invoke<void>('team_forget_server', { server }),
   /** This device's account on a team server: its devices and its teams (MT-3; shown by Réglages › Serveurs, MT-7). */
   serverAccount: (server: string) => invoke<ServerAccountView>('team_server_account', { server }),
+  /** « Ajouter un appareil à mon compte » (MT-8): one code for every team of this device's account on the server. */
+  accountPairStart: (server: string) => invoke<AccountPairView>('team_account_pair_start', { server }),
+  accountPairStep: (server: string) => invoke<AccountPairView>('team_account_pair_step', { server }),
+  accountPairCancel: (server: string) => invoke<void>('team_account_pair_cancel', { server }),
+  /** « Faire entrer »: the six words shown, given back; admitted in every team. The desktop's only. */
+  accountPairAdmit: (server: string, words: string[]) => invoke<AccountPairView>('team_account_pair_admit', { server, words }),
+  accountPairRefuse: (server: string) => invoke<AccountPairView>('team_account_pair_refuse', { server }),
+  /** The new device: the code the other shows. */
+  accountJoin: (server: string, code: string) => invoke<AccountJoinView>('team_account_join', { server, code }),
+  /** « Retirer » a device of the account: out of every team, refused by the server. The desktop's only. */
+  accountRemoveDevice: (server: string, device: string) =>
+    invoke<ServerAccountView>('team_account_remove_device', { server, device }),
   removeSnapshot: (team: string, project: string, upto: number) => invoke<TeamView>('team_remove_snapshot', { team, project, upto }),
   dismissSnapshot: (team: string, project: string, upto: number) => invoke<TeamView>('team_dismiss_snapshot', { team, project, upto }),
 };
