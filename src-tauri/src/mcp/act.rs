@@ -52,8 +52,8 @@ use super::tools::{
     CreateTicketArgs, DecisionArg, DeleteAgentArgs, DeleteFolderArgs, DeleteTicketArgs,
     DismissBlockArgs, MoveAgentArgs, MoveTicketArgs, PositionArg, QuestionAnswer, RejectTicketArgs,
     ReportProgressArgs, ResolveConflictArgs, ResumeTicketArgs, SendMessageArgs, SetBoardArgs,
-    SplitTicketArgs, StartTicketArgs, StopAgentArgs, SubTicket, ToolError, UpdateFolderArgs,
-    UpdateTicketArgs, SPLIT_MAX,
+    SplitTicketArgs, StartTicketArgs, StopAgentArgs, SubTicket, SwitchAgentAccountArgs, ToolError,
+    UpdateFolderArgs, UpdateTicketArgs, SPLIT_MAX,
 };
 use super::wait;
 use super::Caller;
@@ -64,6 +64,7 @@ use crate::core::{AgentOptions, Core};
 use crate::folders;
 use crate::git;
 use crate::i18n;
+use crate::manual_switch::Switch;
 use crate::model::{
     BoardSettings, Column, EngineId, PauseReason, Project, Ticket, PROGRESS_LINE_MAX,
 };
@@ -2270,6 +2271,47 @@ pub(super) async fn stop_agent(
         .is_ok_and(|h| h.lock().meta.status.is_active());
     core.interrupt(&found.id).await.map_err(failure)?;
     json(&json!({ "id": found.id, "name": found.name, "interrupted": interrupted }))
+}
+
+/// `switch_agent_account`: the agent goes on on the account asked for, its session with it, as the
+/// « Compte » chip moves it: at once at rest, else at the end of its turn (`Core::request_account`).
+/// An agent may move itself: it goes once its own turn is over.
+pub(super) async fn switch_agent_account(
+    core: &Arc<Core>,
+    caller: &Caller,
+    a: SwitchAgentAccountArgs,
+) -> Result<String, ToolError> {
+    let scope = a
+        .project
+        .as_deref()
+        .map(|p| resolve::project(core, caller, p))
+        .transpose()?;
+    let found = resolve::agent(core, caller, &a.agent, scope.as_ref())?;
+    may_act_on(core, caller, &found.project_id)?;
+    // `auto`: empty, the account a new agent of its project would go to.
+    let account = account_setting(core, Some(&a.account)).unwrap_or_default();
+    let state = core
+        .request_account(&found.id, &account)
+        .await
+        .map_err(|e| ToolError::Refused(e.to_string()))?;
+    let now = core
+        .agent(&found.id)
+        .map(|h| {
+            let rt = h.lock();
+            rt.meta
+                .pending_account
+                .clone()
+                .filter(|p| !p.is_empty())
+                .unwrap_or_else(|| rt.meta.account.clone())
+        })
+        .unwrap_or_default();
+    let state = match state {
+        Switch::Done => "done",
+        Switch::Pending => "pending",
+        Switch::Cancelled => "cancelled",
+        Switch::Unchanged => "unchanged",
+    };
+    json(&json!({ "id": found.id, "name": found.name, "account": now, "state": state }))
 }
 
 /// `delete_agent`: the user is asked, in the window, to delete an agent the caller made
