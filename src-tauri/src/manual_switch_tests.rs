@@ -291,7 +291,6 @@ async fn an_agent_stopped_by_the_limit_goes_on_at_once() {
         (m.account.as_str(), m.moved_from.as_deref(), m.resume_at),
         ("equipe", Some("pro"), None)
     );
-    assert_eq!(m.kept_account.as_deref(), Some("equipe"));
     let cwd = cwd(&h, &id);
     h.wait("the continue answered", |h| {
         h.stdin_messages(&cwd).len() == 2 && !h.agent(&id).status.is_active()
@@ -392,4 +391,86 @@ async fn another_move_forgets_the_account_kept() {
     assert_eq!(h.agent(&id).kept_account.as_deref(), Some("equipe"));
     h.core.move_session(&id, "pro").await.unwrap();
     assert_eq!(h.agent(&id).kept_account, None);
+}
+
+#[tokio::test]
+async fn a_request_applied_by_a_reading_after_a_limit_still_sends_continue() {
+    let h = harness("manual-limit-reading");
+    let (p, _) = h.project(true).await;
+    crate::core_tests::pro_out_of_quota_and_team(&h);
+    // No automatic resume: nothing waits for the reset, as when it is switched off.
+    h.set_settings(|s| s.auto_resume = false);
+    let id = agent_on(&h, &p, "pro").await.id;
+    turn_over(&h, &id, "Bonjour la limite").await;
+    assert_eq!(h.agent(&id).resume_at, None);
+    h.core.agent(&id).unwrap().lock().meta.pending_account = Some("equipe".into());
+    // A reading of its quota comes: `switch_soon` (one may already be on its way).
+    h.core.switch_if_over(&id).await;
+    h.wait("on Équipe", |h| h.agent(&id).account == "equipe")
+        .await;
+    let m = h.agent(&id);
+    assert_eq!(
+        (m.account.as_str(), m.moved_from.as_deref()),
+        ("equipe", Some("pro"))
+    );
+    let cwd = cwd(&h, &id);
+    h.wait("the continue answered", |h| {
+        h.stdin_messages(&cwd).len() == 2 && !h.agent(&id).status.is_active()
+    })
+    .await;
+    assert_eq!(
+        h.stdin_messages(&cwd).last().unwrap()["message"]["content"],
+        "continue"
+    );
+}
+
+#[tokio::test]
+async fn the_account_chosen_is_kept_through_the_continue_of_a_resume() {
+    let h = harness("manual-limit-kept");
+    let (p, _) = h.project(true).await;
+    let (_pro, team) = crate::core_tests::pro_out_of_quota_and_team(&h);
+    std::fs::create_dir_all(&team.config_dir).unwrap();
+    let perso = extra_account(&h, "perso", "Perso");
+    std::fs::create_dir_all(&perso.config_dir).unwrap();
+    // Équipe past « Changer de compte à »: chosen by hand all the same.
+    h.set_settings(|s| s.switch_at = 95);
+    uses(&team, "fake-pct", 96);
+    crate::switching_tests::read_as(&h, "equipe", 96.0);
+    let id = agent_on(&h, &p, "pro").await.id;
+    turn_over(&h, &id, "Bonjour la limite").await;
+    h.wait("its resume planned", |h| h.agent(&id).resume_at.is_some())
+        .await;
+    assert_eq!(
+        h.core.request_account(&id, "equipe").await.unwrap(),
+        Switch::Done
+    );
+    let cwd = cwd(&h, &id);
+    h.wait("the continue answered", |h| {
+        h.stdin_messages(&cwd).len() == 2 && !h.agent(&id).status.is_active()
+    })
+    .await;
+    let m = h.agent(&id);
+    assert_eq!(
+        (m.account.as_str(), m.kept_account.as_deref()),
+        ("equipe", Some("equipe"))
+    );
+}
+
+#[tokio::test]
+async fn a_move_that_cannot_be_done_cancels_the_request_and_says_why() {
+    let h = harness("manual-cannot");
+    let (p, _) = h.project(true).await;
+    let (pro, _) = pro_and_team(&h);
+    let id = agent_on(&h, &p, "pro").await.id;
+    turn_over(&h, &id, "Bonjour").await;
+    // Its session is no longer in Pro's folder: it cannot be copied, now or later.
+    std::fs::remove_dir_all(&pro.config_dir).unwrap();
+    std::fs::create_dir_all(&pro.config_dir).unwrap();
+    let r = h.core.request_account(&id, "equipe").await.unwrap();
+    assert_eq!(r, Switch::Cancelled);
+    let m = h.agent(&id);
+    assert_eq!((m.account.as_str(), m.pending_account), ("pro", None));
+    assert!(notices(&h, &id)
+        .iter()
+        .any(|n| n.starts_with("Le changement de compte vers Équipe est annulé : ")));
 }

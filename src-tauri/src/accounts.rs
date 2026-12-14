@@ -2425,6 +2425,13 @@ impl Core {
     /// automatic resume sends it. The resume it waited for is dropped. If the turn that follows
     /// fails there, the agent remembers where it came from (`back_to_previous_account`).
     pub async fn resume_on_account(self: &Arc<Self>, id: &str, account: &str) -> Result<()> {
+        self.move_to_resume(id, account).await?;
+        self.send_continue(id).await
+    }
+
+    /// « Reprendre sur <compte> » but its "continue": the session moved, where it came from kept,
+    /// and its conversation told.
+    pub(crate) async fn move_to_resume(self: &Arc<Self>, id: &str, account: &str) -> Result<()> {
         let Moved { from, resume_at } = self.move_session(id, account).await?;
         let to = get(&self.settings.read(), account);
         self.with_agent(id, |rt, fx| {
@@ -2443,8 +2450,7 @@ impl Core {
                 fx,
             );
             Ok(())
-        })?;
-        self.send_continue(id).await
+        })
     }
 
     /// « Revenir sur <compte> »: a resume on another account failed, and the agent goes back to

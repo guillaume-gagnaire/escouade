@@ -10823,17 +10823,21 @@ async fn an_agent_with_no_session_changes_account_and_its_warm_process_restarts_
     let off = h.core.set_agent_account(&a.id, "pro").await.unwrap_err();
     assert_eq!(off.to_string(), "Le compte « Pro » est désactivé.");
     assert_eq!(h.agent(&a.id).account, "principal");
-    // After its first message, the account asked for by hand is accepted, and kept until its
-    // session can go there (Principal has no folder of sessions in tests: manual_switch_tests moves
-    // one between two accounts that have).
+    // After its first message, the account asked for by hand is accepted; its session goes there,
+    // or the request is dropped saying why (Principal has no folder of sessions in tests:
+    // manual_switch_tests moves one between two accounts that have).
     change_settings(&h, |s| s.accounts[1].active = true);
     h.turn(&a.id, "Bonjour").await;
     h.core.set_agent_account(&a.id, "pro").await.unwrap();
     let m = h.agent(&a.id);
     assert_eq!(
         (m.account.as_str(), m.pending_account.as_deref()),
-        ("principal", Some("pro"))
+        ("principal", None)
     );
+    assert!(h.items(&a.id).iter().any(|i| i["kind"] == "notice"
+        && i["text"]
+            .as_str()
+            .is_some_and(|t| t.starts_with("Le changement de compte vers Pro est annulé : "))));
     // A copy resumes its original's session: it goes once it has one of its own, after its first turn.
     let copy = h.core.duplicate_agent(&a.id).await.unwrap().meta;
     h.core.set_agent_account(&copy.id, "pro").await.unwrap();

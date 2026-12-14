@@ -113,21 +113,26 @@ impl Core {
         self.request_save();
         let moved = self.apply_pending_account(id, false).await;
         // A reading of its quota may have moved it meanwhile, by `switch_if_over`.
-        let there = {
+        let (there, dropped) = {
             let rt = h.lock();
-            rt.meta.account == to.id && rt.meta.pending_account.is_none()
+            let none = rt.meta.pending_account.is_none();
+            (rt.meta.account == to.id && none, none)
         };
         Ok(if moved || there {
             Switch::Done
+        } else if dropped {
+            // It could not go there: its conversation says why.
+            Switch::Cancelled
         } else {
             Switch::Pending
         })
     }
 
     /// The account asked for by hand moved to, when the agent is free (`free_to_move`). One stopped
-    /// by the usage limit (`at_limit`: its turn just ended there; or waiting for its reset) goes on
-    /// at once, sent "continue", as « Reprendre sur <compte> ». One it may no longer go to is
-    /// dropped, and its conversation says why. True when it moved.
+    /// by the usage limit (`at_limit`: its turn just ended there; or its last turn ended there)
+    /// goes on at once, sent "continue", as « Reprendre sur <compte> ». One it may no longer go to,
+    /// or whose session cannot go there, is dropped, and its conversation says why. True when it
+    /// moved.
     pub(crate) async fn apply_pending_account(self: &Arc<Self>, id: &str, at_limit: bool) -> bool {
         let Ok(h) = self.agent(id) else { return false };
         let Some(asked) = h.lock().meta.pending_account.clone() else {
@@ -136,94 +141,129 @@ impl Core {
         if !self.free_to_move(id, true) {
             return false;
         }
-        let lang = crate::i18n::ui();
         let to = match self.check_target(id, &asked) {
             Ok(to) => to,
             Err(why) => {
-                let name = name_in(lang, &accounts::get(&self.settings.read(), &asked));
-                let _ = self.with_agent(id, |rt, fx| {
-                    rt.meta.pending_account = None;
-                    rt.notice(
-                        "warn",
-                        tr!(
-                            "Le changement de compte vers {name} est annulé : {why}",
-                            "The switch to the {name} account is cancelled: {why}"
-                        ),
-                        fx,
-                    );
-                    Ok(())
-                });
+                self.drop_request(id, &asked, &why.to_string());
                 return false;
             }
         };
-        let (current, waiting) = {
-            let rt = h.lock();
+        let (current, limited) = {
+            let mut rt = h.lock();
+            // Its last turn stopped by the limit: whatever reads it first (a reading of the quota
+            // comes before the resume is planned, and none is with the automatic resume off).
+            let last_limited = rt.conv.with_items(|items| {
+                items
+                    .iter()
+                    .rev()
+                    .find(|i| i["kind"] == "turn")
+                    .is_some_and(|t| t["limited"] == true)
+            });
             (
                 rt.meta.account.clone(),
-                at_limit || rt.meta.resume_at.is_some(),
+                at_limit || rt.meta.resume_at.is_some() || last_limited,
             )
         };
         if to.id == current {
-            let _ = self.with_agent(id, |rt, _| {
-                rt.meta.pending_account = None;
-                Ok(())
-            });
+            self.forget_request(id, &asked);
             return false;
         }
         let kept = (!asked.is_empty()).then(|| to.id.clone());
-        if waiting {
-            // Stopped by the limit: it goes on there, sent "continue", as « Reprendre sur ».
-            // Boxed: its "continue" reaches the end of a turn, which looks at the account asked for again.
-            if let Err(e) = Box::pin(self.resume_on_account(id, &to.id)).await {
-                log::warn!(
-                    "agent {id}: no resume on the account {} asked for: {e:#}",
-                    to.id
-                );
-                return false;
-            }
-            let _ = self.with_agent(id, |rt, _| {
-                rt.meta.pending_account = None;
-                rt.meta.kept_at = kept.as_ref().map(|_| now_ms());
-                rt.meta.kept_account = kept;
-                Ok(())
-            });
-            self.pin_ticket_account(id, &to.id);
-            return true;
-        }
-        let moved = match self.move_session(id, &to.id).await {
+        let moved = if limited {
+            self.move_to_resume(id, &to.id).await.map(|()| None)
+        } else {
+            self.move_session(id, &to.id).await.map(Some)
+        };
+        let moved = match moved {
             Ok(m) => m,
             Err(e) => {
-                // Its turn begun meanwhile: the next time it is free looks again.
                 log::warn!(
                     "agent {id}: no move to the account {} asked for: {e:#}",
                     to.id
                 );
+                // Its turn begun meanwhile: the next time it is free looks again. Free still, the
+                // move cannot be done (its session not found, not copied): dropped, said.
+                if self.free_to_move(id, true) {
+                    self.drop_request(id, &asked, &e.to_string());
+                }
                 return false;
             }
         };
-        log::info!(
-            "agent {id}: from the account {} to {}, asked by hand",
-            moved.from.id,
-            to.id
-        );
-        let (to_name, from_name) = (name_in(lang, &to), name_in(lang, &moved.from));
+        let lang = crate::i18n::ui();
+        let line = moved.map(|m| {
+            log::info!(
+                "agent {id}: from the account {} to {}, asked by hand",
+                m.from.id,
+                to.id
+            );
+            let (to_name, from_name) = (name_in(lang, &to), name_in(lang, &m.from));
+            tr!(
+                "L’agent passe sur le compte {to_name}, à ta demande (il était sur {from_name}).",
+                "The agent goes on on the {to_name} account, as you asked (it was on {from_name})."
+            )
+        });
+        // Kept before its "continue" runs a turn, whose end looks at « Changer de compte à ».
         let _ = self.with_agent(id, |rt, fx| {
-            rt.meta.pending_account = None;
+            if rt.meta.pending_account.as_deref() == Some(asked.as_str()) {
+                rt.meta.pending_account = None;
+            }
             rt.meta.kept_at = kept.as_ref().map(|_| now_ms());
-                rt.meta.kept_account = kept;
+            rt.meta.kept_account = kept;
+            if let Some(line) = line {
+                rt.notice("switch", line, fx);
+            }
+            Ok(())
+        });
+        self.pin_ticket_account(id, &to.id);
+        if limited {
+            // Boxed: its "continue" reaches the end of a turn, which looks at the account asked for.
+            if let Err(e) = Box::pin(self.send_continue(id)).await {
+                log::warn!("agent {id}: no continue on the account {}: {e:#}", to.id);
+            }
+        } else {
+            self.warm(id);
+        }
+        true
+    }
+
+    /// The account `asked` for by hand forgotten, unless another was asked for since.
+    fn forget_request(self: &Arc<Self>, id: &str, asked: &str) {
+        let _ = self.with_agent(id, |rt, _| {
+            if rt.meta.pending_account.as_deref() == Some(asked) {
+                rt.meta.pending_account = None;
+            }
+            Ok(())
+        });
+    }
+
+    /// The account `asked` for by hand dropped, unless another was asked for since, and its
+    /// conversation told why.
+    fn drop_request(self: &Arc<Self>, id: &str, asked: &str, why: &str) {
+        let settings = self.settings.read().clone();
+        let lang = crate::i18n::ui();
+        let name = match asked {
+            "" => "Auto".to_string(),
+            other => settings
+                .accounts
+                .iter()
+                .find(|a| a.id == other)
+                .map_or_else(|| other.to_string(), |a| name_in(lang, a)),
+        };
+        let _ = self.with_agent(id, |rt, fx| {
+            if rt.meta.pending_account.as_deref() != Some(asked) {
+                return Ok(());
+            }
+            rt.meta.pending_account = None;
             rt.notice(
-                "switch",
+                "warn",
                 tr!(
-                    "L’agent passe sur le compte {to_name}, à ta demande (il était sur {from_name}).",
-                    "The agent goes on on the {to_name} account, as you asked (it was on {from_name})."
+                    "Le changement de compte vers {name} est annulé : {why}",
+                    "The switch to the {name} account is cancelled: {why}"
                 ),
                 fx,
             );
             Ok(())
         });
-        self.pin_ticket_account(id, &to.id);
-        self.warm(id);
-        true
     }
 
     /// The ticket of the agent set on an account (« Compte », ESC-153) set on `account` too: the
