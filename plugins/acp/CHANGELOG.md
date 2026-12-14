@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.2.6
+
+- It always asks before writing into a folder of an agent's own settings (`.vibe`, `.gemini`, `.claude`, `.cursor`, `.opencode`, `.agents`, `.husky`, `.githooks`, `.mcp.json`, `.goose*`), even in « Édits auto »: an agent would run what is written there at its next start (escouade-acp 0.1.10, PR #71 by @OshOEz).
+
 ## 2.2.5
 
 - After a restart, an agent whose harness does not take its session back (`loadSession: false`, or a session lost) says so, and its new session gets its instructions again with a summary of what it did. A manifest can say how its harness resumes a session (`acp.resume`).

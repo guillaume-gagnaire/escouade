@@ -140,3 +140,9 @@ Le verdict est **go** (le 2026-11-29), après l’essai réel lancé par le chef
 ## Vu en passant (ESC-710)
 
 Claude Code 2.1.332 porte un bac à sable de Windows natif à lui (`claude sandbox install` : un compte `srt-sandbox` et des filtres réseau, une élévation). Escouade ne l'active pas : il n'est ni étudié ni essayé ici, et la voie B reste celle choisie. À regarder avant WB-1.
+
+## Codex sous la barrière (PR #71)
+
+Sous la barrière, Codex tourne sans son propre bac à sable et demanderait presque chaque commande. Les commandes de la liste du projet passent sans carte : lectures de git, tests, build et lint des outils courants (`Project::codex_commands`), réglées dans le projet sous « Commandes de Codex sans demander », une par ligne. La commande que Codex exécute est relue mot à mot, et elle doit être celle qu'il montre. Un opérateur du shell (`;`, `|`, `>`, `$(…)`) ou une option de git qui écrit ou lance un programme (`--output`, `--ext-diff`, `--textconv`) passe toujours par une carte. Sur une autre commande, « Toujours autoriser » ajoute son début à la liste du projet (`npm run deploy`, ou la commande entière quand son premier mot dirait tout, comme `node x.js`). La protection reste la barrière, pas la liste : un test exécute le code que l'agent écrit.
+
+La barrière refuse aussi les comptes réservés à d'autres projets et le dossier de harness de chacun de leurs agents. Le « Dossier des worktrees » d'un projet ne peut pas être dans celui d'un autre projet, ni par les réglages ni par `.escouade.yml` (`worktrees.dir`) : il lèverait le cloisonnement d'un projet privé.

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.2.8
+
+- It always asks before writing into a folder of an agent's own settings (`.vibe`, `.gemini`, `.claude`, `.cursor`, `.opencode`, `.agents`, `.husky`, `.githooks`, `.mcp.json`, `.goose*`), even in « Édits auto »: Vibe or another agent would run what is written there at its next start (escouade-acp 0.1.10, PR #71 by @OshOEz).
+
 ## 2.2.7
 
 - Under Windows, its Vibe view puts the folder of `escouade-hook` first on the `PATH` only when it is whole (a drive and its root, or a share, with no `;` nor `"`): an `escouade-hook` at a drive's root no longer makes it `C:`, the drive's current folder (escouade-acp 0.1.6, ESC-433).

@@ -2,7 +2,7 @@
   "$schema": "https://escouade.dev/schemas/plugin-1.json",
   "id": "dev.escouade.cursor-cli",
   "name": { "fr": "Cursor CLI (ancien)", "en": "Cursor CLI (legacy)" },
-  "version": "2.2.6",
+  "version": "2.2.7",
   "description": {
     "fr": "L'ancien Cursor CLI (`agent`) comme harness, par ACP : Cursor est devenu Grok Build, dont le plugin Grok Build sert le CLI. La conversation, sa vue terminal, les permissions, les modèles et l'usage du compte.",
     "en": "The legacy Cursor CLI (`agent`) as a harness, over ACP: Cursor became Grok Build, whose CLI the Grok Build plugin serves. The conversation, its terminal view, permissions, models and the account's usage."

@@ -383,3 +383,9 @@ Un serveur peut faire joindre à ses agents le réseau privé d'une entreprise p
 - `secrets.json` garde aussi la clé du serveur pour les connecteurs, la clé publique de chacun et les codes qui attendent (leur clé prépartagée, jamais le code) ; `connectors.json`, à côté (0600), leur liste et la trace des retirés, sans aucune clé.
 - Le journal dit l'entrée ouverte, son adresse et si elle a son propre TLS, chaque connecteur appairé, connecté ou coupé, chaque code faux et sa source ; jamais un code ni une clé.
 - La stratégie `servers.privateNetwork` à `false` posée sur le serveur ferme l'entrée, ne laisse pas la porte s'ouvrir au démarrage et refuse l'appairage.
+
+## Un serveur pris le reste (PR #71)
+
+Le premier appareil appairé marque le serveur comme pris (`remote-taken.json`, à côté de la liste des appareils), avec la clé `ESCOUADE_OWNER` inscrite à ce moment. Révoquer tous les appareils ne le rouvre pas, et retirer `ESCOUADE_OWNER` non plus. Seule une autre clé `ESCOUADE_OWNER`, inscrite dans sa configuration puis prise en compte au redémarrage, le rend à prendre : c'est la reprise par le propriétaire, comme sur le serveur d'équipe.
+
+La fenêtre n'envoie au cœur de l'ordinateur que les commandes de l'ordinateur, sur une liste fixe (`src/lib/desk-commands.ts`, la même que `remoteapi/list.rs`). Un serveur dit les siennes dans son `welcome`, mais il n'en ajoute aucune à cette liste : un serveur hostile ne fait pas jouer `save_settings` sur le poste.

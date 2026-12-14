@@ -150,3 +150,19 @@ Réglages › Projets, groupe « Git ». Un dossier ou un préfixe refusé l'est
 - Par défaut : 340 px à côté de la conversation, 44 % de la zone de travail côte à côte. Jamais moins de 340 px (ses onglets tiennent) ; jamais au point de laisser moins de 356 px à la conversation (ce que lui laissait une fenêtre de 1 024 px), ni plus de 1 200 px.
 - Deux largeurs gardées, une par forme (à côté de la conversation, côte à côte), les mêmes pour toute l'app, d'un lancement à l'autre. Une fenêtre trop étroite dessine le panneau plus étroit sans oublier la largeur choisie, rendue quand la place revient.
 - Les onglets suivent sa largeur : sous 420 px ils se resserrent comme dit plus haut, tous les trois toujours là.
+
+## Les hooks d'un `git add` ou d'un `git commit` acceptés d'office (PR #71)
+
+Un `git add` ou un `git commit` qu'un harness accepte sans carte (Codex, OpenCode, Copilot CLI en « Accepter les modifications ») ne lance que git lui-même. Escouade relit avant chaque commande ce que git lancerait de lui-même dans le worktree :
+- le `core.fsmonitor` de la configuration, pour un `git add` comme pour un commit ;
+- les hooks d'un commit, dans `.git/hooks` ou dans le dossier de `core.hooksPath` (husky : le dossier `_` et celui au-dessus).
+
+Un hook jamais vu, ou modifié depuis, passe par une carte : « Hook git nouveau ou modifié : … ». L'autoriser d'un clic l'accepte dans tout le projet, jusqu'à sa prochaine modification. Seul le clic de l'utilisateur l'accepte, jamais une règle, le chef d'escouade ni un client MCP. Les empreintes sont gardées par projet dans le dossier de données (`git-hooks.json`), jamais dans le dépôt.
+
+Un autre dépôt glissé sous le worktree (un dossier avec son propre `.git`, ou un sous-module) demande aussi : git y entrerait avec la configuration que l'agent a écrite. Chaque `git` lancé par l'app elle-même coupe le `core.fsmonitor` du dépôt (`-c core.fsmonitor=false`).
+
+Limite : l'empreinte couvre les fichiers du dossier des hooks, pas ce qu'ils appellent. Un `pre-commit` accepté qui lance `npm test` exécute le code du worktree.
+
+## Un agent sur la PR d'un fork (PR #71)
+
+Le code d'une PR venue d'un fork est celui d'un tiers. Son worktree ne reçoit pas les fichiers copiés du projet (`.env`…), et ni le setup ni le teardown ne s'y lancent d'eux-mêmes. La conversation propose « Lancer le setup (code de …) », entre deux tours ; un clic le lance, et il est alors retenu pour ce worktree. Une copie de l'agent garde cette retenue. Un agent qui exécute lui-même des commandes (un mode sans permissions) lance toujours le code du fork.

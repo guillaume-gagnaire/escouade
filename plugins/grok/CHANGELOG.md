@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.3.6
+
+- It always asks before writing into a folder of an agent's own settings (`.vibe`, `.gemini`, `.claude`, `.cursor`, `.opencode`, `.agents`, `.husky`, `.githooks`, `.mcp.json`, `.goose*`), even in « Édits auto »: an agent would run what is written there at its next start (escouade-acp 0.1.10, PR #71 by @OshOEz).
+
 ## 2.3.5
 
 - A mode that changes Grok’s launch options (to or from « Édits auto » and Bypass) on a running agent starts `grok` again with the options of the new mode, on its session (`session/load`): at once towards fewer rights (a turn under way stopped), at the end of the turn towards more; a relaunch that fails stops the agent, said. « Demander » to Plan starts nothing again (ESC-96).

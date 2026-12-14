@@ -113,3 +113,7 @@ Le reversement de la 2.2.8 dans la 2.3 applique au serveur d'équipe (TS-7) les 
 
 - **Figer** n'écrit la ligne `# Frozen: …` qu'à travers aucun lien posé depuis la lecture, et ne touche pas un fichier de plus de 64 Kio : non lu, il reste tel quel. Un dossier de plus de 2 000 fichiers n'est pas figé du tout.
 - **« Verser à l'équipe »** refuse un dossier de plus de 2 000 fichiers, l'aperçu comme le versement : « Le dossier des tickets partagés a plus de 2000 fichiers : Escouade ne le lit pas. » Un fichier trop gros y arrive comme un ticket illisible, comme sur le Kanban.
+
+## « Accepter » un ticket venu d'un fichier (PR #71)
+
+Un ticket arrivé par un fichier du dépôt n'a pas été partagé d'ici, quel que soit l'auteur que le fichier nomme : le fichier ne dit pas à qui est un ticket. Tant que l'utilisateur ne l'a pas accepté, le pilote auto ne le lance pas ; « Accepter » sur la carte le lui rend, et « Lancer » le lance toujours. Un texte changé hors d'Escouade (titre, description, critères, images) redemande « Accepter ». Pour un ticket d'équipe, le texte d'un autre, même versé sous le tampon de cet appareil, attend aussi « Accepter » après une synchronisation.

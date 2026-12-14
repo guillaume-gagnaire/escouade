@@ -90,3 +90,9 @@ Jusqu'à TS-6, le serveur servait un projet à tout appareil de l'équipe, et se
 ## Ce que l'appareil lit du serveur, borné (TS-18)
 
 Un serveur qui ment ne fait pas non plus allouer sans borne l'appareil qui le lit : une réponse annoncée plus longue que 32 Mio (une page d'un flux, un fichier ou un instantané, et leur enveloppe) est refusée avant d'en lire un octet, une réponse sans longueur dès qu'elle la dépasse, et un message de la connexion en direct de plus de 4 Mio la ferme ; l'appareil le prend comme un serveur qui ne répond pas. Une lecture essaie au plus 16 instantanés illisibles à la suite avant de lire le journal. Ce que vérifient les cibles de fuzzing de ces lectures (la convergence, les signatures fausses, les fourches et les retours en arrière, les instantanés) est dans `docs/TEAM-SERVER.md` §14 et le README d'`escouade-team`.
+
+## Des instantanés signés (PR #71)
+
+Un instantané porte les opérations qui font l'état du projet, chacune telle que son auteur l'a signée, plutôt qu'un état que l'appareil qui le pose pourrait écrire au nom d'un autre. Un appareil qui part d'un instantané vérifie chaque signature, la chaîne complète de chaque appareil jusqu'au numéro annoncé, et que chaque numéro répond à une demande. L'état est compressé (deflate, 512 Mio au plus une fois décompressé). Un instantané d'avant la 2.3 est écarté et le journal est lu à la place. Si le journal du projet a déjà été élagué, un nouvel appareil ne peut plus le lire. Un appareil qui n'a pas toutes les opérations signées laisse un autre poser l'instantané.
+
+Un « Welcome » de projet n'est accepté que d'un administrateur de l'équipe, ou du membre qui ajoute son propre appareil. Une offre de passage n'est crue que si chacun de ses champs a été écrit par l'appareil qu'elle nomme et pour la prise de son ticket. Une clé de ticket reçue de l'équipe ne sert de nom de dossier qu'après nettoyage.

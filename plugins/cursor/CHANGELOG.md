@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.2.7
+
+- It always asks before writing into a folder of an agent's own settings (`.vibe`, `.gemini`, `.claude`, `.cursor`, `.opencode`, `.agents`, `.husky`, `.githooks`, `.mcp.json`, `.goose*`), even in « Édits auto »: an agent would run what is written there at its next start (escouade-acp 0.1.10, PR #71 by @OshOEz).
+
 ## 2.2.6
 
 - Cursor became Grok Build: the plugin is now “Cursor CLI (legacy)” (« Cursor CLI (ancien) »), and its description sends to the Grok Build plugin.

@@ -6,6 +6,15 @@ To write an entry: one or two short sentences, for a human reader. What they can
 
 ## [Unreleased]
 
+- Security: before a `git add` or `git commit` accepted on its own, a new or changed git hook (husky, pre-commit, `core.fsmonitor`…) asks once, then goes until it next changes. A repository slipped into the worktree asks too. Thanks to @OshOEz (#71).
+- Security: Gemini CLI, Vibe, Grok Build, Cursor and ACP agents always ask before writing into an agent’s settings folder (`.gemini`, `.vibe`, `.claude`, `.husky`…), even in “Auto edits”. Thanks to @OshOEz (#71).
+- Security: a ticket that came through a file of the repository, or whose text changed outside Escouade, waits for “Accept” before the autopilot starts it. Thanks to @OshOEz (#71).
+- Security: an agent on a fork’s PR starts without its setup nor `.env` files. “Run the setup (code by …)” runs them when you decide. Thanks to @OshOEz (#71).
+- Private project on Windows: Codex no longer asks for every command. Those of the project’s list (tests, build, git readings) go through, and “Always allow” adds the start of another one to it. Thanks to @OshOEz (#71).
+- Servers: a server once taken stays taken, even with no device left. Its owner takes it back by setting another `ESCOUADE_OWNER` key. Thanks to @OshOEz (#71).
+- Team: a snapshot carries each device’s signed operations, and a snapshot from before is put aside for the journal. A project whose journal was already pruned can therefore no longer be read on a new device. Thanks to @OshOEz (#71).
+- Security: about ten more hardenings with no change in use: the app’s git, the Windows barrier, driven browsers, servers, the team and the build of plugins. Thanks to @OshOEz (#71).
+
 ## [2.3.0-beta.24] — 2026-12-13
 
 - Servers: Settings › Servers shows the team servers, each with its teams, your pending requests, “Create a team” and “Join with a code”, then the execution servers. The “Teams” window moved there, and creating a team no longer asks for a token.
