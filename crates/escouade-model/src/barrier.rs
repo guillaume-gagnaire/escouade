@@ -105,6 +105,9 @@ pub struct Places {
     /// Ce qu'il lit dans un dossier refusé : son fichier de réglages (`DataDir::fence_settings`), sa config MCP
     /// (`DataDir::mcp_agent_config`), le fichier des hooks de sa vue terminal.
     pub readable: Vec<PathBuf>,
+    /// What serves other sets only: the accounts reserved to their projects, and the harness folder of each of their
+    /// agents (`DataDir::agent_home`). Refused whole, the same for the whole set.
+    pub elsewhere: Vec<PathBuf>,
 }
 
 /// La barrière d'un agent : ce qu'Escouade pose pour son ensemble. Vide sans projet privé.
@@ -453,6 +456,20 @@ fn derive_with(g: &Ground, p: &Places, guard: &Guard, strict: bool) -> Result<Ba
         }
         deny.push(Deny {
             path,
+            scope: Scope::Tree,
+            make: false,
+        });
+    }
+
+    // The accounts and the harness folders of the other sets, which the folder that holds them (left, it holds this
+    // agent's) does not refuse: their sessions, their sign-in, and the hooks their harness would run.
+    for path in &p.elsewhere {
+        let key = key_of(path);
+        if holds(&key) || key == data_key || is_root(path) || under(&key_of(home), &key) {
+            continue;
+        }
+        deny.push(Deny {
+            path: path.clone(),
             scope: Scope::Tree,
             make: false,
         });

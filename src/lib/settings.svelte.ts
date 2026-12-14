@@ -57,6 +57,7 @@ type ProjectFields = Pick<
   | 'worktreeBase'
   | 'runCommands'
   | 'worktreeCopy'
+  | 'codexCommands'
   | 'worktreeSetup'
   | 'worktreeTeardown'
   | 'commitMode'
@@ -107,6 +108,7 @@ export interface ProjectDraft {
   runCommands: RunCommand[];
   /** The patterns of the files copied into new worktrees, one per line. */
   copy: string;
+  codexCommands: string[];
   worktreeSetup: WorktreeStep[];
   worktreeTeardown: WorktreeStep[];
   /** « Commit »: the agent writes the commits, or the app commits with the message the user read. */
@@ -163,6 +165,7 @@ function draftOf(p: Project): ProjectDraft {
     worktreeBase,
     runCommands,
     worktreeCopy,
+    codexCommands,
     worktreeSetup,
     worktreeTeardown,
     commitMode,
@@ -204,6 +207,8 @@ function draftOf(p: Project): ProjectDraft {
     worktreeBase: worktreeBase ?? { kind: 'head' },
     runCommands,
     copy: worktreeCopy.join('\n'),
+    // Absent from a project of the window's tests made before.
+    codexCommands: codexCommands ?? [],
     worktreeSetup,
     worktreeTeardown,
     commitMode,
@@ -288,6 +293,7 @@ function fieldsOf(d: ProjectDraft): ProjectFields {
       .split('\n')
       .map((l) => l.trim())
       .filter(Boolean),
+    codexCommands: d.codexCommands,
     worktreeSetup: stepsOf(d.worktreeSetup),
     worktreeTeardown: stepsOf(d.worktreeTeardown),
     commitMode: d.commitMode,

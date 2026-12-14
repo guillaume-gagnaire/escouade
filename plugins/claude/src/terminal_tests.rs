@@ -134,6 +134,17 @@ fn the_models_of_an_account_are_what_initialize_tells_by_a_process_given_no_turn
     });
     let l = step.launch.expect("a process");
     assert!(has(&l.args, "--no-session-persistence") && has(&l.args, "--strict-mcp-config"));
+    // Its settings are read (`apiKeyHelper`), but while agents run under the barrier: one may have written them.
+    let apart = |l: &Launch| l.args.windows(2).any(|w| w == ["--setting-sources", ""]);
+    assert!(!apart(&l));
+    for what in ["models", "quota"] {
+        let step = read(&AccountRead {
+            read: what.into(),
+            env_names: vec!["ESCOUADE_BARRIER".into()],
+            ..AccountRead::default()
+        });
+        assert!(apart(&step.launch.expect("a process")), "{what}");
+    }
     assert!(step.writes[0].contains("\"subtype\":\"initialize\""));
     let answer = json!({ "type": "control_response", "response": {
         "subtype": "success", "request_id": "ccm_1",

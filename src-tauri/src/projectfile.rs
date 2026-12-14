@@ -2156,6 +2156,38 @@ fn read_into(
     applied
 }
 
+/// The file's « Dossier des worktrees » left aside when it is in another project's folder, and said: the one from before
+/// stays, or the default when that one is there too.
+fn refuse_worktrees_in_another(
+    p: &mut Project,
+    before: &Project,
+    others: &[String],
+    applied: &mut Applied,
+) {
+    const DIR: &str = "worktrees.dir";
+    let by_file = !p.shared.local.iter().any(|k| k == DIR)
+        && p.shared
+            .file
+            .as_ref()
+            .is_some_and(|f| f.values.contains_key(DIR));
+    if !by_file && p.worktree_dir == before.worktree_dir {
+        return;
+    }
+    let problem = |dir: &str| crate::paths::worktrees_root_in_another(&p.path, dir, others);
+    let Some(why) = problem(&p.worktree_dir) else {
+        return;
+    };
+    let kept = match problem(&before.worktree_dir) {
+        None => before.worktree_dir.clone(),
+        Some(_) => String::new(),
+    };
+    p.worktree_dir = kept;
+    applied.changed.retain(|k| k != DIR);
+    if let Some(file) = p.shared.file.as_mut() {
+        file.warnings.push(warn(None, format!("{DIR} : {why}")));
+    }
+}
+
 /// What the team `name` sets on the plugins of its project (`plugins.<id>.<key>`, ESC-532): what the page Plugins of the
 /// project marks, and what `settings/get` ranks. None when it sets nothing on them.
 fn team_plugins(
@@ -2404,13 +2436,19 @@ impl Core {
         let team = named.as_ref().map(|(_, l)| l.clone());
         let (before, after, applied) = {
             let mut projects = self.projects.write();
+            let others: Vec<String> = projects
+                .iter()
+                .filter(|p| p.id != project_id)
+                .map(|p| p.path.clone())
+                .collect();
             let p = projects.iter_mut().find(|p| p.id == project_id)?;
             if !opened && p.shared.seen.as_deref() == Some(&seen_of(text.as_deref(), team.as_ref()))
             {
                 return None;
             }
             let before = p.clone();
-            let applied = read_into(p, text.as_deref(), &locks, team.as_ref());
+            let mut applied = read_into(p, text.as_deref(), &locks, team.as_ref());
+            refuse_worktrees_in_another(p, &before, &others, &mut applied);
             p.shared.team_plugins = named.as_ref().and_then(|(n, l)| team_plugins(n, l));
             p.shared.team_parts = named.as_ref().and_then(|(n, l)| team_parts(n, l));
             (before, p.clone(), applied)

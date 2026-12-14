@@ -75,7 +75,7 @@ pub fn under(path: &str, root: &str) -> bool {
 pub struct Side {
     pub id: String,
     pub private: bool,
-    /// Its folder, its worktrees' folder, and its agents' folders (worktrees made elsewhere).
+    /// Its folder (first), its worktrees' folder, and its agents' folders (worktrees made elsewhere).
     pub folders: Vec<PathBuf>,
     /// Its data in Escouade's folder: the folders of its agents' joined files and of its tickets.
     pub data: Vec<PathBuf>,
@@ -320,11 +320,13 @@ pub(crate) fn raw(g: &Ground) -> Vec<PathBuf> {
     }
     paths.extend(g.files.iter().cloned());
     // Never what the agent works in, nor a folder above it (a project inside another's folder):
-    // refused, it could not work.
+    // refused, it could not work. Its project's own folder alone with it: never its worktrees' folder nor
+    // another agent's, which a `.escouade.yml` of the repository chooses (`worktrees.dir: ../privé/x` would lift
+    // the refusal of the private project).
     let keep: Vec<String> = g
         .keep
         .iter()
-        .chain(own.map(|o| o.folders.iter()).into_iter().flatten())
+        .chain(own.and_then(|o| o.folders.first()))
         .map(|p| key_of(p))
         .collect();
     paths.retain(|p| {
@@ -381,9 +383,9 @@ mod tests {
         let mut projects = vec![side("a", false, root), side("b", false, root)];
         for p in &mut projects {
             p.private = private.contains(&p.id.as_str());
-            // Folders as Claude Code names them in this test's `projects`.
-            p.folders = vec![PathBuf::from(format!("x/{}", p.id))];
-            p.folders.push(root.join(&p.id));
+            // Its folder first, then as Claude Code names it in this test's `projects`.
+            p.folders = vec![root.join(&p.id)];
+            p.folders.push(PathBuf::from(format!("x/{}", p.id)));
         }
         Ground {
             own: own.into(),
@@ -406,6 +408,30 @@ mod tests {
 
     fn has(f: &Fence, p: &Path) -> bool {
         f.covers(&p.to_string_lossy())
+    }
+
+    /// A worktrees folder the repository points into a private project does not lift its refusal.
+    #[test]
+    fn a_worktrees_folder_pointed_into_a_private_project_keeps_it_refused() {
+        let root = test_dir("fence-worktrees-dir");
+        let mut g = ground(&root, "a", &["b"]);
+        let a = g.projects.iter_mut().find(|p| p.id == "a").unwrap();
+        a.folders.push(root.join("b").join("x"));
+        let f = compute(&g);
+        assert!(has(&f, &root.join("b").join("src/main.rs")));
+        assert!(!has(&f, &root.join("a").join("src/main.rs")));
+    }
+
+    #[test]
+    fn a_worktrees_folder_is_never_in_another_project() {
+        let others = ["/code/acme".to_string(), "/code".to_string()];
+        let why = |dir: &str| crate::paths::worktrees_root_in_another("/code/oss", dir, &others);
+        assert!(why("../acme/x").is_some());
+        assert!(why("../acme").is_some());
+        // `/code` holds the project itself; a name that starts alike is no folder of it.
+        assert!(why("../oss-worktrees").is_none());
+        assert!(why("../acme-worktrees").is_none());
+        assert!(why("").is_none());
     }
 
     #[test]

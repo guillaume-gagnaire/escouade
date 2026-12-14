@@ -977,3 +977,76 @@ async fn a_codex_agent_says_its_plugin_is_off_and_talks_again_once_it_is_on() {
     h.wait("its answer", answered).await;
     h.core.stop_for_good();
 }
+
+/// Behind the barrier, « Toujours autoriser » keeps the start of a command in the project's list: it asks no more. The
+/// barrier is forced while a card is judged alone: no agent starts behind it elsewhere than on Windows.
+#[tokio::test]
+async fn behind_the_barrier_a_command_allowed_for_good_is_not_asked_again() {
+    let h = harness("codex-allow");
+    let (p, _) = h.project(false).await;
+    codex_accounts(&h);
+    let options = AgentOptions {
+        engine: Some(EngineId::CODEX),
+        ..Default::default()
+    };
+    let made = h.core.create_agent_with(&p.id, options).await.unwrap();
+    let id = made.meta.id;
+    let cards = |h: &Harness| -> Vec<Value> {
+        let items = h.items(&id).into_iter();
+        items.filter(|i| i["kind"] == "permission").collect()
+    };
+    let barrier = |on: bool| {
+        h.core
+            .barrier_forced
+            .store(on, std::sync::atomic::Ordering::Relaxed)
+    };
+    let ask = |nth: usize| {
+        let (h, id, cards) = (&h, &id, &cards);
+        async move {
+            h.core
+                .send_message(id, "commande".into(), vec![])
+                .await
+                .unwrap();
+            h.wait("the card", |h| cards(h).len() == nth).await;
+            cards(h)[nth - 1]["id"].as_str().unwrap().to_string()
+        }
+    };
+    let first = ask(1).await;
+    assert!(!h.core.codex_allows(&id, &first), "no barrier: no list");
+    // A private project beside this one: every agent of the machine is behind the barrier.
+    let private = crate::model::Project {
+        id: "private".into(),
+        private: true,
+        ..h.core.project(&p.id).unwrap()
+    };
+    h.core.projects.write().push(private);
+    barrier(true);
+    assert!(!h.core.codex_allows(&id, &first));
+    let said = cards(&h)[0]["description"].clone();
+    assert!(
+        said.as_str()
+            .is_some_and(|d| d.ends_with("retiendra pour ce projet : rm -rf build")),
+        "{said}"
+    );
+    h.core
+        .answer_permission(&id, &first, "always", None)
+        .unwrap();
+    let list = h.core.project(&p.id).unwrap().codex_commands;
+    assert_eq!(list.last().unwrap(), "rm -rf build");
+    barrier(false);
+    h.core.projects.write().retain(|x| !x.private);
+    h.wait("its end", |h| !h.agent(&id).status.is_active())
+        .await;
+
+    let second = ask(2).await;
+    let private = crate::model::Project {
+        id: "private".into(),
+        private: true,
+        ..h.core.project(&p.id).unwrap()
+    };
+    h.core.projects.write().push(private);
+    barrier(true);
+    assert!(h.core.codex_allows(&id, &second));
+    let card = &cards(&h)[1];
+    assert_eq!(card["decision"], "allow", "{card}");
+}

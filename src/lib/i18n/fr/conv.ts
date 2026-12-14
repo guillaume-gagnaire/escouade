@@ -352,6 +352,9 @@ export default {
     showOutput: 'Voir la sortie',
     outputLabel: 'Sortie de {step}',
     noOutput: 'Pas encore de sortie.',
+    /** On a fork's PR: its setup runs on this click alone. `heldFork` when its author is not known. */
+    held: 'Lancer le setup (code de {author})',
+    heldFork: 'un fork',
     /** Before the first message of an agent whose worktree waits for it (ESC-156). */
     later: 'Le worktree sera créé au premier message, au nom de l’agent.',
   },

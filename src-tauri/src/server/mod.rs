@@ -2129,7 +2129,11 @@ pub async fn serve(
         let claim = api.claim_line();
         eprintln!("{claim}");
         log::info!("{claim}");
-        log::info!("{}", first_start_hint(status::supervisor()));
+        if api.devices().list().is_empty() {
+            log::info!("{}", first_start_hint(status::supervisor()));
+        }
+    } else if api.devices().list().is_empty() {
+        log::warn!("escouade-server: no device any more, and this server was taken already: inscribe another owner's key (ESCOUADE_OWNER), then restart it");
     }
     // What it says of itself, for `health` and `update` beside it.
     let writer = tauri::async_runtime::spawn(write_status(

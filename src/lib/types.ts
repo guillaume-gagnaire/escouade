@@ -1021,6 +1021,8 @@ export interface Project {
   board: BoardSettings;
   /** Untracked files of the project copied into every new worktree (glob patterns). */
   worktreeCopy: string[];
+  /** The starts of the commands Codex runs without a card behind the barrier of « Projet privé » (Windows). */
+  codexCommands?: string[];
   /** Run in every new worktree, one after the other, before its agent's first message. */
   worktreeSetup: WorktreeStep[];
   /** Run in a worktree before the app removes it. */
@@ -1861,6 +1863,8 @@ export interface Shared {
   external: { source: string; key: string; url: string } | null;
   /** Its author is this machine's user: only then does the autopilot start it. */
   mine: boolean;
+  /** « Accepter » : its text was read here, the autopilot may start it. */
+  accepted?: boolean;
   seen: string;
   /** Why its file is not read (a git conflict, a file that cannot be read). */
   problem: string | null;
@@ -2146,6 +2150,8 @@ export interface Worktree {
   namedBranch?: boolean;
   /** Of a project of several repositories (ESC-169): `path` is its folder, with a worktree of each of these at `path/<repo>`, all on `branch`. */
   repos?: RepoWorktree[];
+  /** The code of another (a fork's PR): the project's setup waits for « Lancer le setup (code de …) » (`setup`: clicked). */
+  stranger?: { author: string; setup: boolean };
 }
 
 /** The worktree of one repository in an agent's folder (ESC-169). */

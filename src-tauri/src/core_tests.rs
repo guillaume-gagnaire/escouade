@@ -7867,6 +7867,97 @@ async fn a_failed_setup_is_said_and_stops_there_but_the_agent_still_works() {
     assert!(!h.core.setup_outputs().contains_key(&id));
 }
 
+/// The card of a commit a hook holds says which one; the user's click alone lets that hook run from then on.
+#[tokio::test]
+async fn allowing_a_commit_once_lets_its_hook_run_until_it_changes() {
+    let h = harness("git-hook-accept");
+    let (p, _) = h.project(false).await;
+    let id = h.core.create_agent(&p.id, None).await.unwrap().meta.id;
+    let cwd = PathBuf::from(h.view(&id).meta.cwd);
+    // What its harness asks the host before it shows the card (`fs/gitProtected`).
+    let judged = || {
+        let hook = escouade_acp::git::Hook {
+            name: "pre-commit".into(),
+            content: "npm test".into(),
+        };
+        let hooks = h.core.plugin_runtime.git_hooks();
+        hooks.let_run(&p.id, &cwd, &[hook])
+    };
+    for (by, decision, then) in [
+        (None, "deny", false),
+        (Some("Claude Desktop"), "allow", false),
+        (None, "allow", true),
+    ] {
+        assert!(!judged());
+        h.core
+            .send_message(&id, "permission commit".into(), vec![])
+            .await
+            .unwrap();
+        h.wait("the card", |h| h.agent(&id).status == AgentStatus::Waiting)
+            .await;
+        let said = h.notices(&id, "info");
+        assert!(
+            said.last()
+                .is_some_and(|n| n.starts_with("Hook git nouveau ou modifié : pre-commit.")),
+            "{said:?}"
+        );
+        h.core
+            .answer_permission_by(&id, "req_perm", decision, None, by)
+            .unwrap();
+        h.wait("the turn over", |h| !h.agent(&id).status.is_active())
+            .await;
+        assert_eq!(judged(), then, "{by:?} {decision}");
+    }
+}
+
+/// An agent on a fork's PR: no .env, no setup, no teardown; the setup runs once the user asks, the .env never comes.
+#[tokio::test]
+async fn a_strangers_code_is_set_up_on_a_click_alone() {
+    let h = harness("wt-setup-stranger");
+    let (p, r) = h.project(true).await;
+    let mark = |file: &str| {
+        wt_step(
+            &format!(
+                r#"node -e "require('fs').writeFileSync(require('path').join(process.env.ESCOUADE_PROJECT_DIR, '{file}'), '')""#
+            ),
+            "",
+        )
+    };
+    h.set_worktree_steps(&p.id, vec![mark("up.txt")], vec![mark("down.txt")]);
+    std::fs::write(r.join(".env"), "KEY=x").unwrap();
+    h.core
+        .update_project(Project {
+            worktree_copy: vec![".env".into()],
+            ..h.core.project(&p.id).unwrap()
+        })
+        .unwrap();
+    let on_fork = || AgentOptions {
+        stranger: Some(Stranger {
+            author: "mallory".into(),
+            setup: false,
+        }),
+        ..Default::default()
+    };
+    let a = h.core.create_agent_with(&p.id, on_fork()).await.unwrap();
+    let id = a.meta.id.clone();
+    let dir = PathBuf::from(&a.meta.worktree.unwrap().path);
+    h.turn(&id, "Bonjour").await;
+    // Its copy is on the same code.
+    let copy = h.core.duplicate_agent(&id).await.unwrap().meta;
+    assert!(copy.worktree.as_ref().unwrap().stranger.is_some());
+    h.core.wait_setup(&copy.id).await;
+    h.core.delete_agent(&copy.id, true).await.unwrap();
+    for f in ["up.txt", "down.txt"] {
+        assert!(!r.join(f).exists(), "{f}");
+    }
+    h.core.run_held_setup(&id).unwrap();
+    h.core.wait_setup(&id).await;
+    assert!(r.join("up.txt").exists());
+    assert!(!dir.join(".env").exists());
+    h.core.delete_agent(&id, true).await.unwrap();
+    assert!(r.join("down.txt").exists());
+}
+
 #[tokio::test]
 async fn an_agent_without_a_worktree_is_not_set_up() {
     let h = harness("wt-setup-none");

@@ -44,6 +44,7 @@ pub mod events;
 pub mod facts;
 // `files/read`: a file of the plugin's own folder, for both transports (ESC-321).
 pub mod files;
+pub mod githooks;
 // The host of an address.
 pub mod hosts;
 // Where the isola CLI is (`proc/*`).

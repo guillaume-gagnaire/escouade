@@ -407,6 +407,7 @@ export const SETTINGS_ROWS: RowInfo[] = [
 
   // Confidentialité.
   row('private', 'privacy', 'settings.project.private', { project: ['private'] }),
+  row('codexCommands', 'privacy', 'settings.project.codexCommands', { project: ['codexCommands'] }),
   row('sharedOnLimit', 'privacy', 'accounts.private.sharedOnLimit', { project: ['sharedOnLimit'] }),
   row('projectRemote', 'privacy', 'settings.project.remote', { project: ['remoteControl'] }),
   row('projectPlugins', 'privacy', 'plugins.projects.title'),

@@ -104,8 +104,11 @@ pub fn fields_of(t: &Ticket) -> BTreeMap<String, Value> {
 pub fn apply_field(t: &mut Ticket, field: &str, v: &Value) {
     match field {
         "key" => {
-            if let Some(s) = v.as_str().filter(|s| !s.is_empty()) {
-                t.key = s.to_string();
+            // Any member writes this field, and the key goes into a path and into the agent's messages: one that is
+            // no key (`/`, `..`, spaces, line breaks) is ignored, the one here is kept.
+            match v.as_str().filter(|s| plain_key(s)) {
+                Some(s) => t.key = s.to_string(),
+                None => log::warn!("team board: key {v} of {} ignored", t.id),
             }
         }
         "title" => t.title = v.as_str().unwrap_or_default().to_string(),
@@ -156,6 +159,18 @@ pub fn apply_field(t: &mut Ticket, field: &str, v: &Value) {
     }
 }
 
+/// What `fields_of` will give back of a text field read from the journal, once in the ticket `local`: kept in `seen`, it
+/// makes a mere reading (criteria without `ok` nor `note`, a title that is no text) never written again under this
+/// machine's stamp, which would erase the text's other author (ESC-645).
+pub fn canonical(local: &Ticket, field: &str, v: &Value) -> Value {
+    if !TEXT_FIELDS.contains(&field) {
+        return v.clone();
+    }
+    let mut t = local.clone();
+    apply_field(&mut t, field, v);
+    fields_of(&t).remove(field).unwrap_or_else(|| v.clone())
+}
+
 /// Who holds a ticket, as the card says it, from its claim and the server's time (seconds).
 pub fn holder_of(
     claim: &Claim,
@@ -186,6 +201,15 @@ pub fn team_key(prefix: &str, n: u64) -> String {
 /// A key of this machine (« Ne pas partager », or while the server is not reached): never one of the team's numbers.
 pub fn provisional_key(prefix: &str, n: u32) -> String {
     format!("{prefix}-L{n}")
+}
+
+/// A ticket's key as Escouade writes them (`DEM-7`, `DEM-L3`, `ACME-41`, `DEM-7@alice`): 64 characters at most, ASCII
+/// letters and digits, `-`, `_`, `#` and `@`, the first one a letter or a digit.
+pub fn plain_key(s: &str) -> bool {
+    s.len() <= 64
+        && s.starts_with(|c: char| c.is_ascii_alphanumeric())
+        && s.chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '#' | '@'))
 }
 
 pub(crate) fn object_of(hex_id: &str) -> Option<ObjectId> {
@@ -333,6 +357,15 @@ struct Outcome {
     prefix: Option<String>,
     /// The claims were read from the server.
     claims_read: bool,
+}
+
+/// Why « Accepter » is refused: what its card showed is not its text any more.
+fn text_changed(key: &str) -> String {
+    tr!(
+        "Le texte de {key} vient de changer : relis-le, puis accepte-le.",
+        "The text of {key} just changed: read it again, then accept it.",
+        key = key
+    )
 }
 
 impl Core {
@@ -1024,9 +1057,18 @@ impl Core {
     /// « Accepter » a ticket of the team assigned to this machine's member whose text another member wrote (ESC-645,
     /// SR3-02): the writes `seen` (those its card showed, `TeamTicket::foreign`) are accepted, and the autopilot, the
     /// Overseer, the MCP server and « Lancer » may start it. Refused when its text changed meanwhile: read again first.
+    /// Also another one's ticket shared by a file (ESC-190): `seen` is then that file's fingerprint (`Shared::seen`).
     pub(crate) fn team_accept(self: &Arc<Self>, id: &str, seen: &[String]) -> Result<Ticket> {
         let t = self.edit_ticket(id, |t| {
             let key = t.key.clone();
+            // Shared by a file of the repository: what was read is the file's fingerprint.
+            if let Some(s) = t.shared.as_mut().filter(|_| t.team.is_none()) {
+                if s.problem.is_some() || seen != std::slice::from_ref(&s.seen) {
+                    bail!(text_changed(&key));
+                }
+                s.accepted = true;
+                return Ok(t.clone());
+            }
             let Some(tt) = t.team.as_mut() else {
                 bail!(tr!(
                     "Ce ticket n’est pas de l’équipe.",
@@ -1036,11 +1078,7 @@ impl Core {
             let same =
                 tt.foreign.len() == seen.len() && seen.iter().all(|s| tt.foreign.contains(s));
             if !same {
-                bail!(tr!(
-                    "Le texte de {key} vient de changer : relis-le, puis accepte-le.",
-                    "The text of {key} just changed: read it again, then accept it.",
-                    key = key
-                ));
+                bail!(text_changed(&key));
             }
             for s in seen {
                 if !tt.accepted.contains(s) {
@@ -1438,7 +1476,10 @@ async fn board_in_step(
                 continue;
             }
             let mut unmerged = false;
-            if c.field == "description" {
+            // Merged, another member's text would go under this machine's stamp and wait for « Accepter » no more
+            // (ESC-645): only with another device of this member is it merged by itself.
+            let own = team.member_of(&c.winner_stamp.device) == Some(my_member);
+            if c.field == "description" && own {
                 let base = c.base.as_ref().and_then(Value::as_str).unwrap_or_default();
                 let mine = c.value.as_str().unwrap_or_default();
                 let theirs = c.winner.as_str().unwrap_or_default();
@@ -1494,8 +1535,12 @@ async fn board_in_step(
             let Some(s) = team.field_stamp(&pid, &o.id, f).ok().flatten() else {
                 continue;
             };
-            if let Some(name) = member_name(team, &s.device) {
-                foreign.push(hex::encode(s.to_bytes()));
+            let stamp = hex::encode(s.to_bytes());
+            // Written here from another one's file (« Verser à l'équipe »): under this device's stamp, but their text.
+            let name = member_name(team, &s.device)
+                .or_else(|| tt.poured.contains(&stamp).then(|| tt.poured_from.clone()));
+            if let Some(name) = name {
+                foreign.push(stamp);
                 if !written_by.contains(&name) {
                     written_by.push(name);
                 }
@@ -1516,14 +1561,19 @@ async fn board_in_step(
             .and_then(|a| <[u8; 16]>::try_from(hex::decode(a).unwrap_or_default().as_slice()).ok())
             .is_some_and(|m| team.is_machine(&MemberId(m)));
         tt.by_overseer = team.by_overseer(&pid, &o.id);
-        // What a teammate changed: the fields that differ from what was seen.
+        // What a teammate changed: the fields that differ from what was seen (in the form this machine writes them).
+        let local = local_id
+            .as_ref()
+            .and_then(|id| snapshot.iter().find(|t| &t.id == id))
+            .cloned()
+            .unwrap_or_default();
         let pulled: BTreeMap<String, Value> = fields
             .iter()
-            .filter(|(k, v)| tt.seen.get(*k) != Some(*v))
+            .filter(|(k, v)| tt.seen.get(*k) != Some(&canonical(&local, k, v)))
             .map(|(k, v)| (k.clone(), v.clone()))
             .collect();
         for (k, v) in &pulled {
-            tt.seen.insert(k.clone(), v.clone());
+            tt.seen.insert(k.clone(), canonical(&local, k, v));
         }
         match local_id {
             Some(id) => {

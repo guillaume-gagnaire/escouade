@@ -1,6 +1,6 @@
 [package]
 name = "escouade-plugin-opencode"
-version = "2.2.7"
+version = "2.2.8"
 description = "Le plugin OpenCode d'Escouade : OpenCode comme harness, par son serveur HTTP"
 authors = ["Guillaume Gagnaire"]
 license = "GPL-3.0-or-later"
@@ -13,6 +13,7 @@ rust-version = "1.88"
 crate-type = ["cdylib"]
 
 [dependencies]
+escouade-acp = "0.1.4"
 escouade-plugin-kit = "0.1.1"
 escouade-plugin-protocol = "0.1.2"
 serde = { version = "1", features = ["derive"] }

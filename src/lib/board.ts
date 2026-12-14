@@ -1,7 +1,7 @@
 // The board's labels and counts, without state: what its header, columns and cards say.
 
 import { fList, fPct, fTime, fUsd, fWhen } from './format';
-import { elsewhere, isTheirs, theirsLine } from './sharing';
+import { awaitsAccept, elsewhere, theirsLine } from './sharing';
 import { t } from './i18n';
 import type { IconName } from './icons';
 import { fSpentUsd, spent, type Spent } from './spend';
@@ -128,8 +128,8 @@ export function waitLabel(
   if (ticket.forced) return t('boardSettings.wait.forced');
   // A teammate's text assigned to me, not accepted (ESC-645): nothing starts it.
   if (ticket.team?.toAccept) return t('boardSettings.wait.toAccept');
-  // Another one's shared ticket (ESC-190): the autopilot never starts it.
-  if (isTheirs(ticket)) return theirsLine(ticket) ?? t('boardSettings.wait.autopilotOff');
+  // Another one's shared ticket (ESC-190): the autopilot starts it once accepted.
+  if (awaitsAccept(ticket)) return theirsLine(ticket) ?? t('boardSettings.wait.autopilotOff');
   if (!s.autopilot) return t('boardSettings.wait.autopilotOff');
   // « Pause quand la CI de la cible est rouge » (ESC-63): the autopilot's alone, « Lancer » starts it all the same.
   if (redTarget) return t('boardSettings.wait.redTarget');
@@ -194,7 +194,7 @@ export function canStart(
   pause: AutopilotPause | null = null,
   redTarget = false,
 ): boolean {
-  // Another one's shared ticket (ESC-190) is launched by hand whatever the autopilot: it never starts it. One whose file
+  // Another one's shared ticket (ESC-190) is launched by hand until it is accepted, whatever the autopilot. One whose file
   // cannot be read never starts. Held by a red target (ESC-63), the autopilot starts none: « Lancer » does.
   if (ticket.shared?.problem) return false;
   // Sent to a server with « Déplacer » (ESC-8): it runs there, never here.
@@ -205,7 +205,12 @@ export function canStart(
   // board) is launched by hand too.
   const notGiven = !!ticket.team && !ticket.team.assignedMe && !s.teamTakeTodo;
   return (
-    !issue && !pause && (!s.autopilot || isTheirs(ticket) || notGiven || redTarget) && !ticket.forced && !quota && busyCount < s.maxParallel
+    !issue &&
+    !pause &&
+    (!s.autopilot || awaitsAccept(ticket) || notGiven || redTarget) &&
+    !ticket.forced &&
+    !quota &&
+    busyCount < s.maxParallel
   );
 }
 

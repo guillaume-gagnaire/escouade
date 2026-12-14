@@ -753,6 +753,18 @@ pub fn check(folder: &Path, cargo_file: &str) -> Result<toml::Table, Refusal> {
     if let Some(file) = config_under(folder, folder) {
         return Err(Refusal::Config(file));
     }
+    // Without a `[workspace]` of its own, a `Cargo.toml` higher up is the root cargo takes: its `[patch]` and its
+    // `Cargo.lock` would go in place of the ones read here.
+    let own_root = manifest.contains_key("workspace");
+    let mut up = dir.parent().filter(|_| !own_root);
+    while let Some(d) = up.filter(|d| d.starts_with(folder)) {
+        if d.join("Cargo.toml").is_file() {
+            let shown = d.strip_prefix(folder).unwrap_or(d).join("Cargo.toml");
+            let shown = shown.to_string_lossy().replace('\\', "/");
+            return Err(Refusal::Config(shown));
+        }
+        up = d.parent();
+    }
     for key in ["patch", "replace"] {
         if manifest.contains_key(key) {
             return Err(Refusal::Patch(key.to_string()));
@@ -793,6 +805,8 @@ pub fn check(folder: &Path, cargo_file: &str) -> Result<toml::Table, Refusal> {
                 root.to_string(),
             ));
         }
+        // A root named elsewhere in the folder: for the same reason.
+        return Err(Refusal::Config("package.workspace".into()));
     }
     let name = package
         .and_then(|p| p.get("name"))

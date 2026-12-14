@@ -13,9 +13,14 @@ export function sharedFile(ticket: Ticket): string | null {
   return ticket.shared ? `${SHARED_DIR}/${ticket.shared.id}.yml` : null;
 }
 
-/** Shared by another one of the team: never started by the autopilot, « Lancer » alone does. */
+/** Shared by another one of the team. */
 export function isTheirs(ticket: Ticket): boolean {
   return !!ticket.shared && !ticket.shared.mine;
+}
+
+/** Another one's text nobody accepted here: « Accepter » lets the autopilot start it. */
+export function awaitsAccept(ticket: Ticket): boolean {
+  return isTheirs(ticket) && !ticket.shared?.accepted;
 }
 
 /** Shared by this machine's user. */
@@ -60,6 +65,7 @@ export function theirsLine(ticket: Ticket): string | null {
   if (!s || s.problem || heldHere(ticket) || ticket.startedAt) return null;
   // One of ours tells who took it, once a teammate did.
   if (s.mine && (ticket.column === 'todo' || !s.takenBy)) return null;
+  if (s.accepted && ticket.column === 'todo') return null;
   const by = s.takenBy?.name || authorName(ticket);
   switch (ticket.column) {
     case 'todo':

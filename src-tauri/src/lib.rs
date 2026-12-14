@@ -67,6 +67,7 @@ mod closed_tests;
 mod codex_tests;
 #[cfg(test)]
 mod codex_tui_tests;
+mod codexallow;
 mod commands;
 #[cfg(test)]
 mod compat22_tests;

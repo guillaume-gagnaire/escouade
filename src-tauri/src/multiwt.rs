@@ -267,6 +267,7 @@ impl Core {
             *notice = Some(notes.join("\n"));
         }
         Ok(Worktree {
+            stranger: None,
             path: folder.to_string_lossy().into_owned(),
             branch,
             base_branch: list[0].base_branch.clone(),

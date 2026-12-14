@@ -599,6 +599,8 @@ export default defineZone('settings', {
     nextName: '<name>',
     copy: 'Files copied into worktrees',
     copyDesc: 'Only files git ignores, never committed. One pattern per line: .env* at the root, **/.env* everywhere.',
+    codexCommands: 'Codex commands without asking',
+    codexCommandsDesc: 'Behind the barrier, Codex asks for nearly every command. Those starting like these go through; one per line.',
     commit: 'Commit',
     commitDesc: 'Direct: Escouade suggests a message, you review it, and you commit yourself.',
     pagesOpen: 'Open the launches’ pages',

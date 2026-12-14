@@ -189,9 +189,58 @@ pub fn in_git_folder(path: &str, dir: &str) -> bool {
     p.strip_prefix(d.as_slice()).unwrap_or(&p).iter().any(name)
 }
 
+/// Whether `path` is in a folder (or is a file) of an agent's own configuration under `dir`: its hooks, its MCP servers and
+/// its skills, run at the next start of any agent in that folder (`.vibe`, `.gemini`, `.claude`, `.husky`…). A write there
+/// is no work of the agent's, even in a mode that lets its edits through: it asks. Names folded as `in_git_folder` does;
+/// what cannot be placed is in it.
+pub fn in_config_folder(path: &str, dir: &str) -> bool {
+    let (Some((_, p)), Some((_, d))) = (parts_of(path, true), parts_of(dir, true)) else {
+        return true;
+    };
+    let name = |part: &String| {
+        let part = part.split(':').next().unwrap_or(part);
+        let part = part.trim_end_matches(['.', ' ']);
+        matches!(
+            part,
+            ".vibe"
+                | ".gemini"
+                | ".agents"
+                | ".husky"
+                | ".githooks"
+                | ".claude"
+                | ".cursor"
+                | ".opencode"
+                | ".mcp.json"
+        ) || part.starts_with(".goose")
+    };
+    p.strip_prefix(d.as_slice()).unwrap_or(&p).iter().any(name)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_configuration_folders_of_the_agents_are_told() {
+        for path in [
+            "/w/proj/.vibe/hooks.toml",
+            "/w/proj/.gemini/settings.json",
+            "/w/proj/.Claude/settings.json",
+            "/w/proj/sous/.husky/pre-commit",
+            "/w/proj/.mcp.json",
+            "/w/proj/.goosehints",
+            r"C:\w\proj\.gemini.\settings.json",
+        ] {
+            assert!(in_config_folder(path, "/w/proj"), "{path}");
+        }
+        for path in [
+            "/w/proj/src/main.rs",
+            "/w/proj/vibe/a.txt",
+            "/w/proj/.github/ci.yml",
+        ] {
+            assert!(!in_config_folder(path, "/w/proj"), "{path}");
+        }
+    }
 
     #[test]
     fn the_git_folder_is_told_whatever_it_is_called() {

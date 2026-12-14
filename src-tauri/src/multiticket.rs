@@ -78,6 +78,7 @@ impl Core {
                 repo: c.repo.clone(),
                 repo_dir,
                 one: Worktree {
+                    stranger: None,
                     path: c.dir.clone(),
                     branch: wt.branch.clone(),
                     base_branch: c.base.clone(),

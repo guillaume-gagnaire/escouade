@@ -134,6 +134,12 @@ pub fn read(r: &AccountRead) -> AccountStep {
                 "--no-session-persistence".into(),
                 "--strict-mcp-config".into(),
             ]);
+            // None of the account's settings (`settings.json`: `apiKeyHelper`, hooks) while agents run under the Windows
+            // barrier: one may write its account's folder, and this reading runs outside it. Elsewhere that file is no
+            // boundary, and an account signed in by its `apiKeyHelper` needs it.
+            if r.env_names.iter().any(|n| n == "ESCOUADE_BARRIER") {
+                args.extend(["--setting-sources".into(), String::new()]);
+            }
             AccountStep::start(
                 Launch {
                     args,

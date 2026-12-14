@@ -270,6 +270,7 @@ fn shared_by(t: &mut Ticket, who: &Person, sid: &str) {
         key: t.key.clone(),
         author: who.clone(),
         mine: true,
+        here: true,
         ..Default::default()
     });
 }
@@ -369,6 +370,37 @@ fn another_ones_ticket_comes_in_todo_with_its_author_never_started_by_the_autopi
 }
 
 #[test]
+fn an_accepted_ticket_starts_until_its_text_changes() {
+    let mut files = BTreeMap::new();
+    let mut f = doc();
+    f.author = alice();
+    f.images.clear();
+    files.insert("q4w7c2na".into(), sh::write(&f));
+    let mut his = Vec::new();
+    sync(&mut his, &mut files, &bob());
+    let board = BoardSettings {
+        autopilot: true,
+        max_parallel: 3,
+        ..Default::default()
+    };
+    let starts = |t: &[Ticket]| !board::to_start(t, P, &board, |_| false).is_empty();
+    his[0].after.clear();
+    assert!(sh::to_accept(&his[0]) && !starts(&his));
+    his[0].shared.as_mut().unwrap().accepted = true;
+    assert!(starts(&his) && sh::start_refusal(Lang::Fr, &his[0]).is_none());
+    // Its file changes without its text: still accepted.
+    f.updated = "2026-10-27T09:00:00+01:00".into();
+    files.insert("q4w7c2na".into(), sh::write(&f));
+    sync(&mut his, &mut files, &bob());
+    assert!(!sh::to_accept(&his[0]));
+    // Another description: to accept again.
+    f.description = "Autre chose".into();
+    files.insert("q4w7c2na".into(), sh::write(&f));
+    sync(&mut his, &mut files, &bob());
+    assert!(sh::to_accept(&his[0]) && !starts(&his));
+}
+
+#[test]
 fn bob_starts_alices_ticket_and_its_status_comes_back_to_her() {
     let mut hers = vec![ticket("DEM-12", "Export PDF")];
     shared_by(&mut hers[0], &alice(), "h8m2v6kd");
@@ -426,7 +458,8 @@ fn a_file_changed_outside_is_followed_unless_an_agent_here_holds_it() {
     sync(&mut tickets, &mut files, &bob());
     assert_eq!(tickets[0].title, "Journal d’audit");
     assert_eq!(tickets[0].column, Column::Doing);
-    assert!(tickets[0].shared.as_ref().unwrap().mine, "still Bob's");
+    // Its text comes from Alice: the card stays at Bob's, the autopilot starts it no more.
+    assert!(!tickets[0].shared.as_ref().unwrap().mine, "Alice's text");
     // Bob's agent had it too: his column stays, and his next write says he took it.
     tickets[0].column = Column::Review;
     tickets[0].agent_id = Some("b1".into());
@@ -439,6 +472,20 @@ fn a_file_changed_outside_is_followed_unless_an_agent_here_holds_it() {
     let now = ok(&files["q4w7c2na"]);
     assert_eq!(now.status, Column::Review);
     assert_eq!(now.taken_by, Some(bob()));
+}
+
+#[test]
+fn a_file_that_names_me_as_author_is_never_mine() {
+    // A file another person committed, with Bob's id (public: it is in each ticket he shares).
+    let mut his = vec![ticket("DEM-3", "Le sien")];
+    let mut f = doc();
+    f.author = bob();
+    let mut files = BTreeMap::new();
+    files.insert("z9z9z9z9".into(), sh::write(&f));
+    sync(&mut his, &mut files, &bob());
+    let t = his.iter().find(|t| t.shared.is_some()).unwrap();
+    assert!(!t.shared.as_ref().unwrap().mine);
+    assert!(sh::theirs(t));
 }
 
 #[test]

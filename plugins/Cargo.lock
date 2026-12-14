@@ -386,10 +386,11 @@ dependencies = [
 
 [[package]]
 name = "escouade-plugin-opencode"
-version = "2.2.7"
+version = "2.2.8"
 dependencies = [
  "anyhow",
  "base64 0.23.1",
+ "escouade-acp",
  "escouade-plugin-kit",
  "escouade-plugin-protocol",
  "getrandom 0.4.3",

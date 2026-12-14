@@ -49,6 +49,15 @@ fn refused(text: String) -> ToolError {
     ToolError::Refused(text)
 }
 
+/// The tab moved to an origin without leave between the call and its gesture: nothing done.
+#[cfg(feature = "desktop")]
+fn moved_refused() -> ToolError {
+    refused(tr!(
+        "La page a changé d’origine depuis ta demande : rien n’est fait. Relis list_browsers.",
+        "The page changed origin since your call: nothing is done. Read list_browsers again."
+    ))
+}
+
 fn not_shown() -> ToolError {
     refused(tr!(
         "Le navigateur n’est pas affiché : l’utilisateur ne le voit pas. Il se pilote quand il est à l’écran (open_browser le montre à côté de ta conversation).",
@@ -752,6 +761,16 @@ pub(super) async fn drive(
     let act = act_of(&args, &row)?;
     let raw = args.target.as_deref().or(args.frame.as_deref());
     let pages = pages_of(core).unwrap_or_default();
+    // The origin the tab shows now, judged as the line was: the launch, or an origin allowed to this agent. A page that
+    // moved since (a redirect, a link followed) gets neither gesture nor capture.
+    let launch = browsers::reader(core, caller, None)
+        .ok()
+        .map(|w| Launch::of(core, &w.project));
+    let may = |url: &str| {
+        row.line == Line::AgentPage
+            || launch.as_ref().is_some_and(|l| l.holds(url))
+            || origin_of(url).is_some_and(|o| pages.granted(&row.key, &row.agent, &o))
+    };
     // The tiers: outside the launch, to act waits for the user's leave (C4), the one of read_browser.
     let leave = match &row.line {
         Line::Outside(o) => pages.granted(&row.key, &row.agent, o),
@@ -826,8 +845,8 @@ pub(super) async fn drive(
     let mut at: Option<(f64, f64)> = None;
     if (act.target().is_some() && act.tier() == drive::Tier::Act) || matches!(act, Act::Press(_)) {
         let (w, a) = (webview.clone(), act.clone());
-        let (kind, bx) =
-            tokio::task::spawn_blocking(move || -> Result<(drive::Kind, Value), String> {
+        let (kind, bx, live) =
+            tokio::task::spawn_blocking(move || -> Result<(drive::Kind, Value, String), String> {
                 let v = match &a {
                     Act::Press(_) => drive::run(&w, json!({ "run": "focused" }))?,
                     a => {
@@ -845,11 +864,15 @@ pub(super) async fn drive(
                 Ok((
                     serde_json::from_value(v["kind"].clone()).unwrap_or_default(),
                     v["box"].clone(),
+                    v["url"].as_str().unwrap_or_default().to_string(),
                 ))
             })
             .await
             .map_err(|e| ToolError::Failed(e.to_string()))?
             .map_err(|e| page_failed(&e, raw))?;
+        if !may(&live) {
+            return Err(moved_refused());
+        }
         let password = kind.password
             && matches!(act, Act::Type { .. })
             && row.line == Line::Launch
@@ -894,8 +917,10 @@ pub(super) async fn drive(
     tell(core, &row.key);
     keep_polling(core, pages.clone(), row.key.clone(), row.label.clone());
     let now = extra["url"].as_str().unwrap_or(&row.url);
-    let unread = matches!(&row.line, Line::Outside(_))
-        && !origin_of(now).is_some_and(|o| pages.granted(&row.key, &row.agent, &o));
+    let moved_off = !may(now);
+    let unread = moved_off
+        || (matches!(&row.line, Line::Outside(_))
+            && !origin_of(now).is_some_and(|o| pages.granted(&row.key, &row.agent, &o)));
     let (url, title) = told(unread, now, extra["title"].as_str().unwrap_or(""));
     let mut answer = json!({
         "done": true,
@@ -918,7 +943,12 @@ pub(super) async fn drive(
         answer["synthetic"] = json!(true);
     }
     let mut blocks = Vec::new();
-    if args.look.unwrap_or(false) {
+    if args.look.unwrap_or(false) && moved_off {
+        answer["look"] = json!(tr!(
+            "pas de capture : la page est maintenant sur une origine que l’utilisateur ne t’a pas permise",
+            "no capture: the page is now on an origin the user did not allow you"
+        ));
+    } else if args.look.unwrap_or(false) {
         match look(&pages, &row, webview.clone()).await {
             Ok(img) => blocks.push(img),
             Err(e) => answer["look"] = json!(e),

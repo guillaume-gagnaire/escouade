@@ -142,6 +142,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "dunce"
+version = "1.0.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "92773504d58c093f6de2459af4af33faa518c13451eb8f2b5698ed3d36e7c813"
+
+[[package]]
+name = "escouade-acp"
+version = "0.1.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "38717333782edf58bf924553713480bea0ea832649934f6630812e6155e3ff73"
+dependencies = [
+ "base64 0.22.1",
+ "dunce",
+ "escouade-plugin-protocol",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "escouade-plugin-kit"
 version = "0.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -160,10 +179,11 @@ dependencies = [
 
 [[package]]
 name = "escouade-plugin-opencode"
-version = "2.2.7"
+version = "2.2.8"
 dependencies = [
  "anyhow",
  "base64 0.23.1",
+ "escouade-acp",
  "escouade-plugin-kit",
  "escouade-plugin-protocol",
  "getrandom 0.4.3",

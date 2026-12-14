@@ -175,6 +175,7 @@ impl World {
                 data.join("mcp").join(format!("ag-{own}.json")),
                 data.join("fence").join(format!("ag-{own}.json")),
             ],
+            elsewhere: Vec::new(),
         }
     }
 
@@ -264,6 +265,35 @@ fn the_barrier_of_a_public_agent_refuses_the_private_project_and_escouade_s_stat
             .any(|o| d.scope == Scope::Tree && d.path.starts_with(&o.path));
         assert!(!others, "{} est sous un autre", d.path.display());
     }
+}
+
+/// The account reserved to a private project and the harness folder of its agent, kept with the others', are refused to
+/// the public set; the agent's own account and folder stay its own.
+#[test]
+fn an_account_reserved_to_another_set_and_its_agents_homes_are_refused() {
+    let w = World::new("reserved");
+    let data = w.data();
+    for d in ["claude/client", "agent-homes/ag-a", "agent-homes/ag-b"] {
+        std::fs::create_dir_all(data.join(d)).unwrap();
+    }
+    let mut g = w.ground("a", &["b"]);
+    g.homes.push(Home {
+        kind: HomeKind::Claude,
+        dir: data.join("claude/client"),
+    });
+    let mut p = w.places("a", false);
+    p.harness_homes.push(data.join("agent-homes/ag-a"));
+    p.elsewhere = vec![data.join("claude/client"), data.join("agent-homes/ag-b")];
+    let b = derive(&g, &p, &w.guard()).unwrap();
+    assert!(denied(&b, &data.join("claude/client/history.jsonl")));
+    assert!(denied(&b, &data.join("claude/client/settings.json")));
+    assert!(denied(&b, &data.join("agent-homes/ag-b/sessions/s.jsonl")));
+    assert!(!denied(&b, &data.join("claude/pro/settings.json")));
+    assert!(!denied(&b, &data.join("agent-homes/ag-a/settings.json")));
+    // Never what the agent holds, even given by mistake.
+    p.elsewhere.push(data.join("claude/pro"));
+    let b = derive(&g, &p, &w.guard()).unwrap();
+    assert!(!denied(&b, &data.join("claude/pro/settings.json")));
 }
 
 #[test]

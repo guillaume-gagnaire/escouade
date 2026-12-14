@@ -5,7 +5,8 @@ export default defineZone('share', {
   card: {
     mark: 'Shared with the team · {file}',
     by: 'Added by {name}',
-    theirsTodo: 'Added by {name} · the autopilot never starts it',
+    theirsTodo: 'Added by {name} · the autopilot waits for your approval',
+    acceptHint: 'Accept the text by {name}: the autopilot may start this ticket, until its text changes',
     takenBy: 'Taken by {name}',
     reviewAt: 'To review at {name}’s',
     prAt: 'In review at {name}’s',

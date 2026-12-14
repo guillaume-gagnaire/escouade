@@ -388,6 +388,8 @@ pub struct Runtime {
     logs: PathBuf,
     /// The temporary folders of the plugins, one each.
     temps: PathBuf,
+    /// The git hooks the user let run.
+    hooks: Arc<super::githooks::GitHooks>,
     app_version: String,
     limits: Limits,
     hosts: Mutex<HashMap<String, Arc<Host>>>,
@@ -498,6 +500,11 @@ impl Runtime {
     /// (ESC-562). It runs on the start of the instance: it must not wait.
     pub fn on_attach_refused(&self, f: impl Fn(&str, &str, &CallError) + Send + Sync + 'static) {
         *self.attach_refused.write() = Some(Arc::new(f));
+    }
+
+    /// The git hooks the user let run, by project.
+    pub fn git_hooks(&self) -> &super::githooks::GitHooks {
+        &self.hooks
     }
 
     /// What the account `key` (`accounts::budget_key`) has left of its calls, as last said.
@@ -649,6 +656,7 @@ impl Runtime {
             secrets,
             logs: data.plugin_logs_dir(),
             temps: data.plugin_temp_dir(),
+            hooks: Arc::new(super::githooks::GitHooks::new(data.git_hooks_file())),
             app_version: app_version.to_string(),
             limits,
             hosts: Mutex::new(HashMap::new()),
@@ -1748,6 +1756,7 @@ impl Host {
             &self.folder,
             rt.temps.join(&self.id),
             self.agents.clone(),
+            rt.hooks.clone(),
         )
     }
 

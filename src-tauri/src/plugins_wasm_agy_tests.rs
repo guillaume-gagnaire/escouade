@@ -48,7 +48,15 @@ fn hosted(module: wasmtime::Module, home: &Path) -> Hosted {
             ..AgentPlace::default()
         },
     );
-    let access = Access::new(&manifest, home, home.join("temp"), agents);
+    let access = Access::new(
+        &manifest,
+        home,
+        home.join("temp"),
+        agents,
+        Arc::new(crate::plugins::githooks::GitHooks::new(
+            home.join("git-hooks.json"),
+        )),
+    );
     let calls: wasm::Calls = Arc::new(move |m, p| access.serve(m, p, &|_, _| {}));
     let fetcher = Fetcher::new("dev.escouade.antigravity-cli", &[], &Net::default());
     Hosted::start_with(module, fetcher, Some(calls))

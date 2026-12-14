@@ -147,12 +147,19 @@ pub(crate) fn no_launcher_in(lang: crate::i18n::Lang) -> String {
 /// Codex under the barrier (WB-4): its own Windows sandbox makes a restricted token from its own, which Windows refuses
 /// to a token already restricted (`CreateRestrictedToken failed: 87`, WB-1). It runs without it, the barrier its
 /// fence: its arguments without Escouade's permissions profiles nor a sandbox of its own, `danger-full-access` said.
-/// Its approvals stay its mode's.
+/// Its approvals stay its mode's: without a sandbox, `on-request` would ask nothing any more (a command is submitted
+/// only to leave it), it becomes `untrusted`, which asks by itself (`codex_approval_unsandboxed`).
 pub(crate) fn codex_args_unsandboxed(args: Vec<String>) -> Vec<String> {
     let mut out = Vec::with_capacity(args.len() + 2);
     let mut it = args.into_iter();
     while let Some(a) = it.next() {
         match a.as_str() {
+            "-a" | "--ask-for-approval" => {
+                out.push(a);
+                if let Some(v) = it.next() {
+                    out.push(codex_approval_unsandboxed(&v).to_string());
+                }
+            }
             "-s" | "--sandbox" => {
                 out.push(a);
                 if it.next().is_some() {
@@ -181,10 +188,23 @@ pub(crate) fn codex_args_unsandboxed(args: Vec<String>) -> Vec<String> {
 /// Codex's sandbox, none (`codex_args_unsandboxed`).
 const CODEX_UNSANDBOXED: &str = "danger-full-access";
 
+/// Codex's approval without its sandbox: `on-request` asks nothing there, `untrusted` asks before any command that is
+/// not a safe reading. The others (the Bypass's `never`) stay as they are.
+fn codex_approval_unsandboxed(policy: &str) -> &str {
+    if policy == "on-request" {
+        "untrusted"
+    } else {
+        policy
+    }
+}
+
 /// A message to Codex's app-server under the barrier (`codex_args_unsandboxed`): a thread's or a turn's sandbox, or
 /// Escouade's permissions profile in its place, made none. None when it says none of them.
 pub(crate) fn codex_line_unsandboxed(line: &str) -> Option<String> {
-    if !line.contains("\"sandbox") && !line.contains("\"permissions\"") {
+    if !line.contains("\"sandbox")
+        && !line.contains("\"permissions\"")
+        && !line.contains("\"approvalPolicy\"")
+    {
         return None;
     }
     let mut v: serde_json::Value = serde_json::from_str(line).ok()?;
@@ -192,6 +212,16 @@ pub(crate) fn codex_line_unsandboxed(line: &str) -> Option<String> {
     let params = v.get_mut("params")?.as_object_mut()?;
     let profile = params.remove("permissions").is_some();
     let mut changed = profile;
+    if let Some(policy) = params.get_mut("approvalPolicy") {
+        let to = policy
+            .as_str()
+            .map(codex_approval_unsandboxed)
+            .map(str::to_owned);
+        if let Some(to) = to.filter(|to| policy.as_str() != Some(to.as_str())) {
+            *policy = to.into();
+            changed = true;
+        }
+    }
     if params.contains_key("sandboxPolicy") || (profile && !method.starts_with("thread/")) {
         params.insert(
             "sandboxPolicy".into(),
@@ -221,6 +251,13 @@ impl Core {
             && crate::paths::sandbox_dir().is_some()
             && std::env::var_os(E2E_BARRIER_VAR).is_none_or(|v| v != "1");
         cfg!(windows) && !cfg!(test) && !e2e
+    }
+
+    /// Told to the process that reads an account (its models, its quota) while agents run under the barrier, which that
+    /// process does not: its plugin loads none of the settings an agent may have written in the account's folder.
+    pub(crate) fn barrier_env(&self) -> Option<(String, String)> {
+        (self.barrier_on() && self.projects.read().iter().any(|p| p.private))
+            .then(|| ("ESCOUADE_BARRIER".to_string(), "1".to_string()))
     }
 
     /// Where Escouade keeps what the barrier reads without writing it: the sets' copies of Git and the file of roots.

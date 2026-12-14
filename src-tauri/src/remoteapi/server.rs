@@ -544,6 +544,8 @@ impl RemoteApi {
 
     /// How a new server is claimed, from now on (EX-2): none, the claim message is refused (`way`).
     pub fn set_claim(&self, claim: Option<super::claim::ClaimConfig>) {
+        let owner = claim.as_ref().and_then(|c| c.owner).map(|k| k.line());
+        self.devices.inscribed(owner);
         *self.claim.lock() = claim.map(Arc::new);
     }
 
@@ -565,10 +567,11 @@ impl RemoteApi {
         super::claim::log_line(code.as_deref(), fingerprint.as_ref())
     }
 
-    /// No device paired yet: the server waits for its owner (`/.well-known/escouade`'s `claimable`).
+    /// The server waits for its owner (`/.well-known/escouade`'s `claimable`): it was never taken. Once taken, it never
+    /// waits again, its last device revoked, unless another owner's key was inscribed since (its recovery).
     pub fn claimable(&self) -> bool {
         self.devices.refresh();
-        self.devices.list().is_empty()
+        self.devices.untaken()
     }
 
     /// `/.well-known/escouade` (EX-0, § 4.2, § 4.5): its kind, its protocols, how it is served and the chain of its
@@ -1274,6 +1277,9 @@ impl RemoteApi {
                         ""
                     }
                 );
+                if let Err(e) = self.devices.taken_by(claim.owner.map(|k| k.line())) {
+                    log::warn!("remote API: {e:#}");
+                }
                 Ok((device, token))
             }
             Err(e) => {

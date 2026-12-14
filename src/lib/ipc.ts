@@ -607,6 +607,7 @@ export const api = {
   /** « Revenir sur <compte> »: a resume on another account failed; the agent goes back to the account it came from. */
   backToPreviousAccount: (agentId: string) => invoke<void>('back_to_previous_account', { agentId }),
   /** Renames the agent, and its own branch after it: why the branch kept its name, when it did. */
+  runHeldSetup: (id: string) => invoke<void>('run_held_setup', { id }),
   renameAgent: (id: string, name: string) => invoke<string | null>('rename_agent', { id, name }),
   /** A copy of the agent, « <nom> (copie) », whose Claude Code session forks the original’s (refused during its turn). */
   duplicateAgent: (id: string) => invoke<Agent>('duplicate_agent', { id }),

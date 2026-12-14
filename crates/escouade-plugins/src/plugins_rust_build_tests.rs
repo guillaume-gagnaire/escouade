@@ -261,6 +261,26 @@ fn what_would_change_the_compilation_is_refused() {
 }
 
 #[test]
+fn a_manifest_under_another_one_is_refused() {
+    // The Cargo.toml of the root would be cargo's workspace, with its `[patch]` and its lock.
+    let root = "[workspace]\nmembers = [\"sub\"]\n\n[patch.crates-io]\nserde = { git = \"https://x.example/serde\" }\n";
+    let sub = CDYLIB.replace("\n[workspace]\n", "");
+    let dir = folder(
+        "nested-manifest",
+        &[
+            ("Cargo.toml", root),
+            ("sub/Cargo.toml", &sub),
+            ("sub/Cargo.lock", LOCK),
+        ],
+    );
+    let why = rust::check(&dir, "sub/Cargo.toml").expect_err("nested");
+    assert_eq!(why, Refusal::Config("Cargo.toml".into()));
+    let elsewhere = sub.replace("edition", "workspace = \"root\"\nedition");
+    let why = refused("workspace-elsewhere", &[("Cargo.toml", &elsewhere)]);
+    assert_eq!(why, Refusal::Config("package.workspace".into()));
+}
+
+#[test]
 fn a_manifest_that_is_not_there_or_does_not_read_is_refused() {
     let dir = folder("manifests", &[]);
     assert_eq!(

@@ -961,6 +961,10 @@ pub fn apply(
     ids: &BTreeMap<String, String>,
     me: &Person,
 ) {
+    // A text changed outside Escouade is not ours any more: the autopilot starts it no more, « Lancer » does.
+    let same_text = t.title == f.title
+        && t.description == f.description
+        && t.criteria.iter().map(|c| &c.text).eq(f.criteria.iter());
     t.title = f.title.clone();
     t.description = f.description.clone();
     let old = std::mem::take(&mut t.criteria);
@@ -1009,7 +1013,9 @@ pub fn apply(
     s.created = f.created.clone();
     s.after = f.after.clone();
     s.external = f.external.clone();
-    s.mine = !me.id.is_empty() && f.author.id == me.id;
+    s.here = s.here && same_text;
+    s.accepted = s.accepted && same_text;
+    s.mine = s.here && !me.id.is_empty() && f.author.id == me.id;
     s.problem = None;
     s.conflict = false;
     s.newer = newer;
@@ -1101,6 +1107,7 @@ pub fn reconcile(
                 if let Some(i) = twin {
                     tickets[i].shared = Some(Shared {
                         id: sid.clone(),
+                        here: false,
                         ..Default::default()
                     });
                     ids.insert(sid.clone(), tickets[i].id.clone());
@@ -1121,6 +1128,8 @@ pub fn reconcile(
             shared: Some(Shared {
                 id: sid.clone(),
                 seen: String::new(),
+                // A file that came by the repository was not shared from here, whoever its author is.
+                here: false,
                 ..Default::default()
             }),
             ..Default::default()
@@ -1157,6 +1166,7 @@ pub fn reconcile(
                 if f.author.id.is_empty() {
                     f.author = me.clone();
                     t.shared.as_mut().unwrap().author = me.clone();
+                    t.shared.as_mut().unwrap().here = true;
                     t.shared.as_mut().unwrap().mine = true;
                 }
                 let text = write(&f);
@@ -1214,6 +1224,8 @@ pub fn reconcile(
                         .iter()
                         .map(|m| &m.file)
                         .ne(was.files.iter().map(|i| &i.file));
+                // Its agent reads them too: accepted again with them.
+                sh.accepted = sh.accepted && !media_changed;
                 if media_changed && !sh.mine {
                     out.media.push((t.id.clone(), s.id.clone()));
                 }
@@ -1263,9 +1275,14 @@ pub fn theirs(t: &Ticket) -> bool {
     t.shared.as_ref().is_some_and(|s| !s.mine)
 }
 
-/// What refuses an agent the start of another one's shared ticket (choice 130).
+/// Another one's shared ticket whose text the user has not accepted: only their « Lancer » starts it.
+pub fn to_accept(t: &Ticket) -> bool {
+    theirs(t) && t.shared.as_ref().is_some_and(|s| !s.accepted)
+}
+
+/// What refuses an agent the start of another one's shared ticket (choice 130), until the user accepts its text.
 pub fn start_refusal(lang: Lang, t: &Ticket) -> Option<String> {
-    let s = t.shared.as_ref().filter(|s| !s.mine)?;
+    let s = t.shared.as_ref().filter(|_| to_accept(t))?;
     let who = if s.author.name.is_empty() {
         tr_in!(lang, "quelqu’un d’autre", "someone else")
     } else {
@@ -1571,7 +1588,7 @@ impl Core {
             // Whose each ticket is, as the id of the settings says now.
             for t in tickets.iter_mut().filter(|t| t.project_id == project_id) {
                 if let Some(s) = t.shared.as_mut() {
-                    s.mine = !me.id.is_empty() && s.author.id == me.id;
+                    s.mine = s.here && !me.id.is_empty() && s.author.id == me.id;
                 }
             }
             let out = reconcile(&mut tickets, project_id, &files, &me, &now, lang);
@@ -1759,7 +1776,8 @@ impl Core {
                 if s.created.is_empty() {
                     s.created = created;
                 }
-                s.mine = s.author.id == me.id;
+                s.here = s.author.id == me.id;
+                s.mine = s.here;
                 s.seen = String::new();
                 s.gone = false;
                 s.left = false;

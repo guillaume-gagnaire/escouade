@@ -1327,6 +1327,7 @@ mod tests {
         let meta = AgentMeta {
             cwd: root.clone(),
             worktree: Some(Worktree {
+                stranger: None,
                 repos: Vec::new(),
                 path: root.clone(),
                 branch: "ticket/x".into(),
@@ -1424,6 +1425,7 @@ mod worktree_run_tests {
             name: "refacto-auth".into(),
             cwd: path.clone(),
             worktree: Some(Worktree {
+                stranger: None,
                 repos: Vec::new(),
                 path,
                 branch: "refacto-auth".into(),

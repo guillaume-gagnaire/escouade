@@ -168,6 +168,34 @@ impl crate::core::Core {
         wanted
     }
 
+    /// The harness folders that serve other sets than `sid` alone (`barrier::Places::elsewhere`): the accounts reserved
+    /// to projects none of which is of this set (« Réservé aux projets »), and the own folder of each agent of the
+    /// others (`DataDir::agent_home`). An account no project reserves is shared, as its screen says.
+    fn other_sets_homes(&self, sid: &str, settings: &crate::model::Settings) -> Vec<PathBuf> {
+        let private: std::collections::HashSet<String> = self
+            .projects
+            .read()
+            .iter()
+            .filter(|p| p.private)
+            .map(|p| p.id.clone())
+            .collect();
+        let of_set = |project: &str| barrier::set_sid(project, private.contains(project)) == sid;
+        let accounts = settings
+            .accounts
+            .iter()
+            .filter(|a| !a.projects.is_empty() && !a.projects.iter().any(|p| of_set(p)))
+            .map(|a| crate::accounts::config_dir(a, settings));
+        // Read apart: an agent's lock is never held with the list's.
+        let handles: Vec<crate::agent::AgentHandle> =
+            self.agents.read().values().cloned().collect();
+        let homes = handles.iter().filter_map(|h| {
+            let m = &h.lock().meta;
+            (crate::paths::is_agent_folder_id(&m.id) && !of_set(&m.project_id))
+                .then(|| self.data.agent_home(&m.id))
+        });
+        accounts.chain(homes).collect()
+    }
+
     /// What the barrier of the agent `id` is derived from: None with no private project.
     fn barrier_inputs(
         &self,
@@ -202,12 +230,15 @@ impl crate::core::Core {
         let mut files = vec![self.data.fence_settings(id), self.data.mcp_agent_config(id)];
         files.extend(self.terminal_files(id));
         files.extend(readable);
+        let sid = barrier::set_sid(&project, private);
+        let elsewhere = self.other_sets_homes(&sid, &settings);
         let places = barrier::Places {
-            sid: barrier::set_sid(&project, private),
+            sid,
             folders: vec![PathBuf::from(&cwd)],
             temp: Some(self.data.agent_temp(id)),
             harness_homes,
             readable: files,
+            elsewhere,
         };
         let guard = barrier::Guard {
             home: crate::accounts::app_env().1,

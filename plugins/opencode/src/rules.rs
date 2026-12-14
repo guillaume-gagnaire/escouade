@@ -48,13 +48,15 @@ pub fn agent_of(mode: &str) -> &'static str {
 
 /// The rules of a session in Escouade's mode (OpenCode has no sandbox: only they protect), as
 /// Codex's modes are: the files of the agent's folder changed without a question, a command asked,
-/// `git add` and `git commit` accepted at once in « Accepter les modifications » as long as they are
-/// plain (`git_rules`), and what git or OpenCode run stays on a card (`KEPT`). The last rule that
+/// `git add` and `git commit` asked too in « Accepter les modifications » (the plugin answers the plain ones without a
+/// card, once the host judged the repository; only « Sans permissions » lets them go by a rule, `git_rules`), and what git or OpenCode run stays on a card (`KEPT`). The last rule that
 /// matches wins, and a session adds them to those it has: each mode gives all of them.
 pub fn rules(mode: &str, fence: &[String], worktree: Option<&str>) -> Value {
     let (bash, git, edit, web, outside) = match mode {
         "bypassPermissions" => ("allow", "allow", "allow", "allow", "allow"),
-        "acceptEdits" => ("ask", "allow", "allow", "ask", "ask"),
+        // `git add` and `git commit` are asked of this plugin, which answers the plain ones itself (`translate`): their
+        // text says neither which repository git opens nor what its hooks run.
+        "acceptEdits" => ("ask", "ask", "allow", "ask", "ask"),
         // The plan agent edits nothing but its plan.
         "plan" => ("ask", "ask", "ask", "ask", "ask"),
         _ => ("ask", "ask", "allow", "ask", "ask"),
@@ -766,8 +768,8 @@ mod tests {
         }
         assert_eq!(action("default", "edit", "a.py"), "allow");
         assert_eq!(action("default", "bash", "git commit -m x"), "ask");
-        assert_eq!(action("acceptEdits", "bash", "git add a"), "allow");
-        assert_eq!(action("acceptEdits", "bash", "git commit -m x"), "allow");
+        assert_eq!(action("acceptEdits", "bash", "git add a"), "ask");
+        assert_eq!(action("acceptEdits", "bash", "git commit -m x"), "ask");
         assert_eq!(action("acceptEdits", "bash", "rm -rf build"), "ask");
         assert_eq!(action("default", "external_directory", "/x"), "ask");
         assert_eq!(action("default", "websearch", "rust"), "ask");

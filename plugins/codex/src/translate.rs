@@ -584,7 +584,12 @@ impl Translator {
                 } else if !same_dir(cwd, c.cwd) {
                     description = Some(said(c.lang, format!("Dans {cwd}"), format!("In {cwd}")));
                 }
-                ("Bash".to_string(), json!({ "command": command }))
+                let mut input = json!({ "command": command });
+                // What runs, for Escouade to judge it by the project's list: in the agent's folder alone.
+                if same_dir(cwd, c.cwd) {
+                    input["run"] = p["command"].clone();
+                }
+                ("Bash".to_string(), input)
             }
             "item/fileChange/requestApproval" => {
                 let changes = self.changes.get(&at).cloned().unwrap_or_default();

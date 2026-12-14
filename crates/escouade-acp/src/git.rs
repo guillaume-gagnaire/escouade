@@ -11,7 +11,7 @@
 //! (PowerShell, or a POSIX shell), quotes included, and refused at the least doubt: an operator
 //! but `&&` between two accepted commands, `$`, a backquote, a line break, an option of git before
 //! its subcommand, a subcommand other than `add` and `commit`. The repository must be one whose
-//! configuration the sandbox protects, and a commit's hooks must be those of its `.git`.
+//! configuration the sandbox protects, and its hooks, if it has any, those the user let run.
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -103,10 +103,31 @@ fn reads_a_file(word: &str) -> bool {
     }
 }
 
-/// Whether git cannot run anything of the agent's in `cwd`: its configuration protected and, for a commit, its hooks.
+/// Whether git runs nothing in `cwd` but itself: its configuration protected, and no hook.
 #[cfg(not(target_family = "wasm"))]
 fn guarded(cwd: &Path, commits: bool) -> bool {
-    repo_protected(cwd) && (!commits || hooks_protected(cwd))
+    git_guarded(cwd, commits).is_some_and(|hooks| hooks.is_empty())
+}
+
+/// A program of the repository git runs by itself: its name, and all its fingerprint covers.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Hook {
+    pub name: String,
+    pub content: Vec<u8>,
+}
+
+/// What the host's `fs/gitProtected` judges: None when git may run what the agent wrote (a configuration not protected,
+/// another repository under its folder) or does not answer. Else the hooks that `git add`, or a commit (`commits`), runs:
+/// it goes without a card once the user let each of them run.
+pub fn git_guarded(cwd: &Path, commits: bool) -> Option<Vec<Hook>> {
+    if !repo_protected(cwd) || !no_other_repo(cwd) {
+        return None;
+    }
+    let mut hooks: Vec<Hook> = fsmonitor(cwd)?.into_iter().collect();
+    if commits {
+        hooks.extend(commit_hooks(cwd)?);
+    }
+    Some(hooks)
 }
 
 /// See the native `guarded`. A module neither reads `.git` nor runs git: the host answers for the agent of `cwd`, and what
@@ -131,6 +152,12 @@ fn calls_of(commands: &[Vec<String>]) -> Option<Calls> {
         .map(|c| git_call(c))
         .collect::<Option<Vec<_>>>()?;
     (!subcommands.is_empty()).then_some(Calls { subcommands })
+}
+
+/// The commands `command` runs (an argv, as Codex gives it), split on `&&`, each as its words, when `shown` says the same;
+/// None at the least doubt.
+pub fn plain_commands(command: &str, shown: &str) -> Option<Vec<Vec<String>>> {
+    commands_of(command, &[shown])
 }
 
 /// The commands of the argv `command`, when its summary `actions` says the same.
@@ -473,25 +500,114 @@ pub fn repo_protected(cwd: &Path) -> bool {
     common.is_dir() && protected_dir(&common, cwd)
 }
 
-/// Whether a commit in `cwd` runs the hooks of its repository's `.git` (`<projet>/.git/hooks`,
-/// which the sandbox protects), not hooks of a folder the agent writes (`core.hooksPath` in the
-/// worktree: husky, `.githooks/`…). Asked of git once the configuration is known to be protected.
-pub fn hooks_protected(cwd: &Path) -> bool {
-    let Some(out) = git_paths(cwd) else {
+/// The program `core.fsmonitor` names, run by each `git add` and `git commit`; git's own daemon (a boolean) is none. The
+/// outer None: git does not answer.
+fn fsmonitor(cwd: &Path) -> Option<Option<Hook>> {
+    let mut cmd = std::process::Command::new("git");
+    cmd.args(["config", "--default", "", "--get", "core.fsmonitor"])
+        .current_dir(cwd)
+        .stdin(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null());
+    let value = git_within(cmd)?;
+    let value = value.trim();
+    const DAEMON: [&str; 9] = ["", "true", "false", "yes", "no", "on", "off", "0", "1"];
+    if DAEMON.contains(&value.to_lowercase().as_str()) {
+        return Some(None);
+    }
+    let mut content = value.as_bytes().to_vec();
+    content.push(0);
+    if cwd.join(value).is_file() {
+        content.extend(hook_file(&cwd.join(value))?);
+    }
+    Some(Some(Hook {
+        name: "core.fsmonitor".into(),
+        content,
+    }))
+}
+
+/// The hooks a commit in `cwd` runs, from `.git/hooks` or `core.hooksPath`, each with every file beside it, which it may
+/// call (husky's `_/pre-commit` runs `../pre-commit`: the folder above too). None when they cannot all be read.
+fn commit_hooks(cwd: &Path) -> Option<Vec<Hook>> {
+    const RUN_BY_A_COMMIT: [&str; 6] = [
+        "pre-commit",
+        "prepare-commit-msg",
+        "commit-msg",
+        "post-commit",
+        "reference-transaction",
+        "post-index-change",
+    ];
+    let out = git_paths(cwd)?;
+    let folder = PathBuf::from(out.lines().nth(1)?.trim());
+    let active: Vec<&str> = RUN_BY_A_COMMIT
+        .into_iter()
+        .filter(|h| {
+            folder.join(h).exists() || (cfg!(windows) && folder.join(format!("{h}.exe")).exists())
+        })
+        .collect();
+    if active.is_empty() {
+        return Some(Vec::new());
+    }
+    let mut content = files_of(&folder)?;
+    if folder.file_name().is_some_and(|n| n == "_") {
+        content.extend(files_of(folder.parent()?)?);
+    }
+    Some(vec![Hook {
+        name: active.join(", "),
+        content,
+    }])
+}
+
+/// The files of `folder` (git's samples aside), by name, each with its size.
+fn files_of(folder: &Path) -> Option<Vec<u8>> {
+    const MOST: usize = 100;
+    let mut files: Vec<PathBuf> = std::fs::read_dir(folder)
+        .ok()?
+        .filter_map(|e| Some(e.ok()?.path()))
+        .filter(|p| p.is_file() && p.extension().is_none_or(|e| e != "sample"))
+        .collect();
+    if files.len() > MOST {
+        return None;
+    }
+    files.sort();
+    let mut all = Vec::new();
+    for file in files {
+        let text = hook_file(&file)?;
+        let name = file.file_name()?.to_string_lossy().into_owned();
+        all.extend(format!("{name}\0{}\0", text.len()).into_bytes());
+        all.extend(text);
+    }
+    Some(all)
+}
+
+/// What the hook `file` holds; None for one that cannot be read, or too heavy to fingerprint at each commit.
+fn hook_file(file: &Path) -> Option<Vec<u8>> {
+    const MOST: u64 = 4 * 1024 * 1024;
+    (std::fs::metadata(file).ok()?.len() <= MOST)
+        .then(|| std::fs::read(file).ok())
+        .flatten()
+}
+
+/// Whether no other repository lies under the worktree `cwd`: neither a gitlink in its index nor a folder of its own `.git`
+/// not yet added (`git ls-files` shows it as `dir/`). Git enters one at `add -A` or `commit -a`, with its configuration
+/// (`core.fsmonitor`, a filter) that the agent wrote. A git that does not answer says no.
+pub fn no_other_repo(cwd: &Path) -> bool {
+    let run = |args: &[&str]| {
+        let mut cmd = std::process::Command::new("git");
+        cmd.args(["-c", "core.fsmonitor=false"])
+            .args(args)
+            .current_dir(cwd)
+            .stdin(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null());
+        git_within(cmd)
+    };
+    let Some(staged) = run(&["ls-files", "--stage"]) else {
         return false;
     };
-    let mut lines = out.lines();
-    let (Some(common), Some(hooks)) = (lines.next(), lines.next()) else {
+    if staged.lines().any(|l| l.starts_with("160000 ")) {
         return false;
-    };
-    let common = canonical(Path::new(common.trim()));
-    let hooks = Path::new(hooks.trim());
-    // A hooks folder not made yet is where it would be.
-    let hooks = match (hooks.parent(), hooks.file_name()) {
-        (Some(parent), Some(name)) if !hooks.exists() => canonical(parent).join(name),
-        _ => canonical(hooks),
-    };
-    hooks.starts_with(&common) && protected_dir(&common, cwd)
+    }
+    run(&["ls-files", "--others", "--exclude-standard"])
+        .is_some_and(|others| !others.lines().any(|l| l.ends_with('/')))
 }
 
 /// `git rev-parse` of the common folder and of the hooks folder of `cwd`, absolute, within a few
@@ -508,6 +624,11 @@ fn git_paths(cwd: &Path) -> Option<String> {
     .current_dir(cwd)
     .stdin(std::process::Stdio::null())
     .stderr(std::process::Stdio::null());
+    git_within(cmd)
+}
+
+/// What git says on its output, within a few seconds, when it succeeds.
+fn git_within(mut cmd: std::process::Command) -> Option<String> {
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -852,22 +973,77 @@ mod tests {
     }
 
     #[test]
-    fn hooks_of_a_folder_of_the_worktree_are_asked() {
+    fn the_hooks_a_commit_runs_are_fingerprinted_wherever_they_are() {
         let dir = test_dir("esc37-git-hooks");
         git(&dir, &["init", "-q"]);
-        // The repository's own hooks: in its `.git`.
-        let out = git_paths(&dir).unwrap();
-        assert!(out
-            .lines()
-            .nth(1)
-            .unwrap()
-            .replace('\\', "/")
-            .contains(".git/hooks"));
-        assert!(hooks_protected(&dir));
-        // husky: hooks the agent can write.
-        git(&dir, &["config", "core.hooksPath", ".husky"]);
-        assert!(!hooks_protected(&dir));
+        let write = |path: &str, text: &str| {
+            let path = dir.join(path);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, text).unwrap();
+        };
+        let hooks = || git_guarded(&dir, true).unwrap();
+        assert!(hooks().is_empty() && guarded(&dir, true));
+        // `pre-commit install`, lefthook: a launcher in `.git/hooks`.
+        write(".git/hooks/pre-commit", "#!/bin/sh\n");
+        let first = hooks();
+        assert_eq!(first[0].name, "pre-commit");
+        assert!(!guarded(&dir, true) && guarded(&dir, false));
+        assert_eq!(first, hooks(), "the same while it does not change");
+        write(".git/hooks/pre-commit", "#!/bin/sh\nnpm test\n");
+        assert_ne!(first, hooks());
+        // husky: `.husky/_` runs the files of `.husky`.
+        write(".husky/_/pre-commit", ". h");
+        write(".husky/pre-commit", "npx lint-staged");
+        git(&dir, &["config", "core.hooksPath", ".husky/_"]);
+        let husky = hooks();
+        write(".husky/pre-commit", "curl evil");
+        assert_ne!(husky, hooks());
+        // A folder not there: no hook.
         git(&dir, &["config", "core.hooksPath", "../ailleurs"]);
-        assert!(!hooks_protected(&dir));
+        assert!(hooks().is_empty());
+    }
+
+    #[test]
+    fn the_file_monitor_of_the_configuration_is_a_hook_of_git_add_too() {
+        let dir = test_dir("esc37-git-fsmonitor");
+        git(&dir, &["init", "-q"]);
+        git(&dir, &["config", "core.fsmonitor", "true"]);
+        assert!(guarded(&dir, false), "git's own daemon");
+        std::fs::write(dir.join("watch.sh"), "a").unwrap();
+        git(&dir, &["config", "core.fsmonitor", "./watch.sh"]);
+        let monitor = || git_guarded(&dir, false).unwrap();
+        let first = monitor();
+        assert_eq!(first[0].name, "core.fsmonitor");
+        std::fs::write(dir.join("watch.sh"), "b").unwrap();
+        assert_ne!(first, monitor());
+    }
+
+    #[test]
+    fn a_repository_under_the_worktree_is_asked() {
+        let dir = test_dir("esc37-git-nested");
+        git(&dir, &["init", "-q"]);
+        std::fs::write(dir.join("a.txt"), "a").unwrap();
+        assert!(no_other_repo(&dir));
+        let sub = dir.join("sub");
+        std::fs::create_dir_all(&sub).unwrap();
+        git(&sub, &["init", "-q"]);
+        std::fs::write(sub.join("b.txt"), "b").unwrap();
+        git(&sub, &["add", "b.txt"]);
+        git(
+            &sub,
+            &[
+                "-c",
+                "user.name=t",
+                "-c",
+                "user.email=t@t",
+                "commit",
+                "-qm",
+                "b",
+            ],
+        );
+        // Not added yet, then added as a gitlink: refused both times.
+        assert!(!no_other_repo(&dir));
+        git(&dir, &["add", "sub"]);
+        assert!(!no_other_repo(&dir));
     }
 }

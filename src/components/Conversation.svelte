@@ -62,6 +62,7 @@
   import { pageCall } from '../lib/agentpages.svelte';
   import DriveRow from './conv/DriveRow.svelte';
   import { driveCall } from '../lib/drives.svelte';
+  import HeldSetup from './conv/HeldSetup.svelte';
   import SetupProgress from './conv/SetupProgress.svelte';
   import Thinking from './conv/Thinking.svelte';
   import WorkBlock from './conv/WorkBlock.svelte';
@@ -1207,6 +1208,8 @@
           <SetupProgress {agent} />
         {:else if agent.worktreePending}
           <p class="later">{t('conv.setup.later')}</p>
+        {:else}
+          <HeldSetup {agent} />
         {/if}
       </div>
     </div>

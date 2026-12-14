@@ -13,9 +13,11 @@
 //! the events, and the session its `POST /session` made.
 
 use crate::rules::{plan_approval, tr, SERVER};
+use escouade_acp::git;
 use escouade_plugin_protocol::engine::{hunks_of, Item, TurnUsage};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::path::Path;
 
 /// What the translation keeps of OpenCode's conversation between its events.
 #[derive(Default)]
@@ -77,6 +79,16 @@ pub struct Translator {
     called: HashSet<String>,
     streaming: HashSet<String>,
     said: HashSet<String>,
+    /// « Accepter les modifications »: `git add` and `git commit` go without a card when git runs nothing but itself.
+    accepting: bool,
+    /// The commands under way, by call: whether each runs in the agent's folder (its `workdir`).
+    in_folder: HashMap<String, bool>,
+    /// The `git add` and `git commit` asked before their call said where it runs, by call.
+    unplaced: HashMap<String, (Value, Option<String>)>,
+    /// The permissions to answer « once » without a card, for the session to answer.
+    pub(crate) approved: Vec<String>,
+    /// Those answered: their `permission.replied` has no card.
+    answered: HashSet<String>,
 }
 
 /// Where an event of OpenCode belongs.
@@ -105,6 +117,11 @@ impl Translator {
     /// fence's `deny`s, and wins over them.
     pub(crate) fn set_fenced(&mut self, fenced: bool) {
         self.fenced = fenced;
+    }
+
+    /// The mode of the agent's session: its rules ask for every command, `git add` and `git commit` are judged here.
+    pub(crate) fn set_mode(&mut self, mode: &str) {
+        self.accepting = mode == "acceptEdits";
     }
 
     /// The user stopped the turn.
@@ -286,6 +303,9 @@ impl Translator {
                 let Some(rid) = p["requestID"].as_str() else {
                     return;
                 };
+                if self.answered.remove(rid) {
+                    return;
+                }
                 let (decision, answers) = match kind {
                     "permission.replied" => (
                         Some(match p["reply"].as_str() {
@@ -573,6 +593,14 @@ impl Translator {
         if tool == "question" || status == "pending" {
             return;
         }
+        if tool == "bash" && self.accepting {
+            let dir = state["input"]["workdir"].as_str().unwrap_or_default();
+            self.in_folder
+                .insert(call.to_string(), dir.is_empty() || dir == self.cwd);
+            if let Some((asked, parent)) = self.unplaced.remove(call) {
+                self.on_permission(&asked, parent, out);
+            }
+        }
         let (name, input) = tool_of(tool, &state["input"], &self.cwd);
         if tool == "task" {
             if let Some(child) = state["metadata"]["sessionId"].as_str() {
@@ -656,6 +684,24 @@ impl Translator {
         };
         let call = p["tool"]["callID"].as_str().unwrap_or(&rid).to_string();
         let meta = &p["metadata"];
+        if self.accepting && p["permission"] == "bash" && p["tool"]["callID"].is_string() {
+            let command = meta["command"].as_str().unwrap_or_default();
+            if command.starts_with("git add") || command.starts_with("git commit") {
+                // OpenCode may ask before it says in which folder the command runs.
+                let Some(&here) = self.in_folder.get(&call) else {
+                    self.unplaced.insert(call, (p.clone(), parent));
+                    return;
+                };
+                // Read as any shell would, no option that reads a file, its hooks those the user let run.
+                if here
+                    && git::accepts_script(command, None, &[command], Path::new(&self.cwd), true)
+                {
+                    self.answered.insert(rid.clone());
+                    self.approved.push(rid);
+                    return;
+                }
+            }
+        }
         let strings = |v: &Value| -> Vec<String> {
             v.as_array()
                 .into_iter()

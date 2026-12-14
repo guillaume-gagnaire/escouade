@@ -958,6 +958,9 @@ pub struct AgentOptions {
     /// a harness that runs in Bypass alone is refused: Bypass is chosen at the computer), and in its conversation, never
     /// a terminal, so that its permissions reach the phone as the others'.
     pub from_phone: bool,
+    /// On the code of another (a fork's PR): neither the files of `worktree_copy` (.env…) copied into its worktree, nor
+    /// its setup commands (`worktree_setup`: npm install, cargo build…) until the user asks.
+    pub stranger: Option<Stranger>,
 }
 
 /// The mode a new agent is asked to be in (TS-11, ESC-497): `asked`, refused when the policies do not allow it; else its
@@ -1645,6 +1648,11 @@ async fn copy_worktree(
     Ok((path, branch, wt.base_branch.clone()))
 }
 
+/// Whether `command` is one of those a plugin judges by the git hooks it runs (`fs/gitProtected`).
+fn adds_or_commits(command: &str) -> bool {
+    command.contains("git") && (command.contains("add") || command.contains("commit"))
+}
+
 /// Haiku's role when it names an agent from its first message.
 pub(crate) fn naming_system(lang: i18n::Lang) -> String {
     tr_in!(
@@ -1977,6 +1985,7 @@ pub(crate) fn blank_project(path: &str) -> Project {
         run_commands: Vec::new(),
         board: BoardSettings::default(),
         worktree_copy: default_worktree_copy(),
+        codex_commands: crate::model::default_codex_commands(),
         worktree_setup: Vec::new(),
         worktree_teardown: Vec::new(),
         integrations: ProjectIntegrations::default(),
@@ -4122,11 +4131,20 @@ impl Core {
         if changed {
             self.update_tray();
         }
+        let (mut asks, mut notify) = (fx.asked, fx.notify);
+        let before = asks.len();
+        asks.retain(|a| !self.codex_allows(id, &a.request_id));
+        if before > 0 && asks.is_empty() {
+            notify = None;
+        }
+        for asked in &asks {
+            self.say_git_hooks(id, &asked.input);
+        }
         // The plugins that decide answer first (PLG-8): the user is told only if they leave it.
-        let notify = if fx.asked.is_empty() {
-            fx.notify
+        let notify = if asks.is_empty() {
+            notify
         } else {
-            self.plugins_decide(id, project_id, name, fx.asked, fx.notify)
+            self.plugins_decide(id, project_id, name, asks, notify)
         };
         if let Some(alert) = notify {
             self.notify_agent_now(alert, id, project_id, name);
@@ -4142,6 +4160,31 @@ impl Core {
             );
             self.on_turn_end(id, end);
         }
+    }
+
+    /// The card of a `git add` or a `git commit` is there for a hook the user never let run: the conversation says which.
+    fn say_git_hooks(self: &Arc<Self>, id: &str, input: &serde_json::Value) {
+        if !input["command"].as_str().is_some_and(adds_or_commits) {
+            return;
+        }
+        let Ok(h) = self.agent(id) else { return };
+        let cwd = h.lock().meta.cwd.clone();
+        let hooks = self.plugin_runtime.git_hooks().asked(Path::new(&cwd));
+        if hooks.is_empty() {
+            return;
+        }
+        let hooks = hooks.join(", ");
+        let _ = self.with_agent(id, |rt, fx| {
+            rt.notice(
+                "info",
+                tr!(
+                    "Hook git nouveau ou modifié : {hooks}. L’autoriser une fois l’accepte dans ce projet, jusqu’à sa prochaine modification.",
+                    "Git hook new or changed: {hooks}. Allowing it once accepts it in this project, until it next changes."
+                ),
+                fx,
+            );
+            Ok(())
+        });
     }
 
     fn notify_agent_now(
@@ -5213,7 +5256,8 @@ impl Core {
         let version = engine::registry::version(harness, &program)
             .await
             .unwrap_or_default();
-        let env = [settings.agent_env(), accounts::launch_env(&account)].concat();
+        let mut env = [settings.agent_env(), accounts::launch_env(&account)].concat();
+        env.extend(self.barrier_env());
         let dir = std::env::temp_dir();
         self.before_claude(&account).await;
         match harness.read_told_models(program, env, &dir).await {
@@ -7773,11 +7817,29 @@ impl Core {
             .agent(id)
             .ok()
             .and_then(|h| h.lock().pending_tool(request_id));
+        // Kept by Escouade for the project, not by Codex for its session.
+        let decision =
+            if decision == "always" && by.is_none() && self.codex_allow_from_now(id, request_id)? {
+                "allow"
+            } else {
+                decision
+            };
         self.with_agent(id, |rt, fx| {
             let auto = self.takes_auto(rt.meta.engine, &rt.meta.account, &rt.meta.model);
             rt.answer_permission_in(request_id, decision, message, by, auto, fx)
         })?;
         if let Some((tool, command)) = asked {
+            // The user's own click lets its hooks run from now on: no rule, no Overseer, no MCP client does.
+            if decision != "deny"
+                && by.is_none()
+                && decider == crate::teamaudit::Decider::Member
+                && command.as_deref().is_some_and(adds_or_commits)
+            {
+                let cwd = self.agent(id)?.lock().meta.cwd.clone();
+                if let Err(e) = self.plugin_runtime.git_hooks().accept(Path::new(&cwd)) {
+                    log::warn!("agent {id}: its git hooks accepted were not saved: {e}");
+                }
+            }
             self.audit_permission(id, &tool, command.as_deref(), decision, decider);
         }
         Ok(())
@@ -8329,7 +8391,14 @@ impl Core {
         let mut warning = None;
         match made {
             Some(Ok((path, branch, base))) => {
-                if let Err(e) =
+                // A copy holds its original's code.
+                let stranger = o
+                    .stranger
+                    .clone()
+                    .or_else(|| copied_from.and_then(|wt| wt.stranger.clone()));
+                if stranger.is_some() {
+                    // The project's secrets do not go into the worktree of another's code.
+                } else if let Err(e) =
                     testlaunch::copy_worktree_files(&project.path, &path, &project.worktree_copy)
                         .await
                 {
@@ -8370,6 +8439,7 @@ impl Core {
                     base_branch: base,
                     existing: o.branch.is_some() && !o.new_branch,
                     named_branch: o.new_branch,
+                    stranger,
                 });
             }
             // Refused as it is (a code the window reads, or a sentence): nothing was made.
@@ -8539,8 +8609,11 @@ impl Core {
 
     /// Starts the project's setup in the agent's new worktree `wt`, in the background (an earlier
     /// one of the agent stops); its messages wait for it (`wait_setup`), and its process starts
-    /// once it is over. False when the project has none.
+    /// once it is over. False when the project has none, and on a stranger's code the user did not ask it for.
     fn start_setup(self: &Arc<Self>, h: &AgentHandle, project: &Project, wt: &Worktree) -> bool {
+        if !wt.runs_commands() {
+            return false;
+        }
         let steps = worktrees::runnable(&project.worktree_setup);
         if steps.is_empty() {
             return false;
@@ -8574,6 +8647,34 @@ impl Core {
             earlier.task.abort();
         }
         true
+    }
+
+    /// « Lancer le setup (code de …) » of an agent on a fork's PR: the project's setup, held until now, runs in its worktree.
+    pub fn run_held_setup(self: &Arc<Self>, id: &str) -> Result<()> {
+        let h = self.agent(id)?;
+        let project = self.project(&h.lock().meta.project_id)?;
+        let wt = {
+            let mut rt = h.lock();
+            if rt.meta.status.is_active() || rt.setup.is_some() {
+                bail!(tr!(
+                    "Attends la fin du tour de {name} pour lancer le setup.",
+                    "Wait for the end of {name}’s turn to run the setup.",
+                    name = rt.meta.name
+                ));
+            }
+            let Some(wt) = rt.meta.worktree.as_mut() else {
+                return Ok(());
+            };
+            let Some(stranger) = wt.stranger.as_mut() else {
+                return Ok(());
+            };
+            stranger.setup = true;
+            wt.clone()
+        };
+        self.start_setup(&h, &project, &wt);
+        self.emit_agent(&h);
+        self.request_save();
+        Ok(())
     }
 
     /// The setup's steps, one after the other, the agent showing the one running and the window
@@ -8828,6 +8929,7 @@ impl Core {
                     self.agent_worktree(&project, &held, &slug, from.as_deref(), &mut notice)
                         .await
                         .map(|(path, branch, base)| Worktree {
+                            stranger: None,
                             repos: Vec::new(),
                             path,
                             branch,
@@ -8973,7 +9075,7 @@ impl Core {
         }
         let mut problems = Vec::new();
         let steps = worktrees::runnable(&project.worktree_teardown);
-        if !steps.is_empty() {
+        if !steps.is_empty() && wt.runs_commands() {
             let settings = self.settings.read().clone();
             let shells = crate::pty::detect_shells(&settings);
             let mut env = if settings.proxy_terminals {
@@ -9108,12 +9210,12 @@ impl Core {
                         self.watch_project(&project);
                     }
                 }
-                let copied = testlaunch::copy_worktree_files(
-                    &project.path,
-                    &wt.path,
-                    &project.worktree_copy,
-                )
-                .await;
+                let copied = if wt.stranger.is_some() {
+                    Ok(Vec::new())
+                } else {
+                    testlaunch::copy_worktree_files(&project.path, &wt.path, &project.worktree_copy)
+                        .await
+                };
                 self.start_setup(&h, &project, &wt);
                 copied.err().map(|e| files_not_copied(&e))
             }
@@ -10509,7 +10611,20 @@ impl Core {
         let ticket_prefix = p.ticket_branch_prefix.trim().to_string();
         let before = self.project(&p.id)?;
         let path = before.path.clone();
+        let others: Vec<String> = self
+            .projects
+            .read()
+            .iter()
+            .filter(|o| o.id != p.id)
+            .map(|o| o.path.clone())
+            .collect();
         if let Some(why) = paths::worktrees_root_problem(&path, &worktree_dir)
+            .or_else(|| {
+                // A choice of before is not asked again at each saving.
+                (worktree_dir != before.worktree_dir.trim())
+                    .then(|| paths::worktrees_root_in_another(&path, &worktree_dir, &others))
+                    .flatten()
+            })
             .or_else(|| git::branch_prefix_problem(&agent_prefix))
             .or_else(|| git::branch_prefix_problem(&ticket_prefix))
         {
@@ -10582,6 +10697,7 @@ impl Core {
         cur.git_fetch = p.git_fetch.clamped();
         cur.run_commands = p.run_commands;
         cur.worktree_copy = p.worktree_copy;
+        cur.codex_commands = p.codex_commands;
         cur.worktree_setup = p.worktree_setup;
         cur.worktree_teardown = p.worktree_teardown;
         cur.commit_mode = p.commit_mode;
@@ -12771,7 +12887,8 @@ impl Core {
                 }
             }
         }
-        let env = [settings.claude_env(), accounts::launch_env(account)].concat();
+        let mut env = [settings.claude_env(), accounts::launch_env(account)].concat();
+        env.extend(self.barrier_env());
         let dir = accounts::config_dir(account, settings);
         match engine.read_quota(program, env, &dir).await {
             Ok(Some(usage::Reading::NotSignedIn)) => {

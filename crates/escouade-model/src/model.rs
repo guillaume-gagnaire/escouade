@@ -1256,6 +1256,9 @@ pub struct Project {
     /// Untracked files of the project copied into every new worktree (glob patterns).
     #[serde(default = "default_worktree_copy")]
     pub worktree_copy: Vec<String>,
+    /// The starts of the commands Codex runs without a card behind the barrier of « Projet privé » (`codexallow`).
+    #[serde(default = "default_codex_commands")]
+    pub codex_commands: Vec<String>,
     /// Run in every new worktree, one after the other, before its agent's first message
     /// (dependencies, generated code…).
     #[serde(default)]
@@ -1807,6 +1810,38 @@ pub fn yes() -> bool {
     true
 }
 
+/// Tests, builds, and git's readings.
+pub fn default_codex_commands() -> Vec<String> {
+    [
+        "git status",
+        "git diff",
+        "git log",
+        "git show",
+        "npm test",
+        "npm run test",
+        "npm run build",
+        "npm run lint",
+        "pnpm test",
+        "pnpm build",
+        "pnpm lint",
+        "yarn test",
+        "yarn build",
+        "bun test",
+        "cargo test",
+        "cargo build",
+        "cargo check",
+        "cargo clippy",
+        "go test",
+        "go build",
+        "dotnet test",
+        "dotnet build",
+        "pytest",
+        "python -m pytest",
+    ]
+    .map(String::from)
+    .to_vec()
+}
+
 pub fn default_worktree_copy() -> Vec<String> {
     vec![".env*".into()]
 }
@@ -2260,8 +2295,16 @@ pub struct Shared {
     pub after: Vec<String>,
     /// The ticket of an outside service it was imported from, as its file says it.
     pub external: Option<SharedExternal>,
-    /// Its author is this machine's user (`Person::id`): only then may the autopilot start it.
+    /// Its author is this machine's user (`Person::id`) and it was shared from here: only then may
+    /// the autopilot start it.
     pub mine: bool,
+    /// Shared from this machine, and its text (title, description, criteria) changed since by it
+    /// alone. The file never decides whose the ticket is: its `author.id` is a text anyone may
+    /// write. True by default, for the tickets saved before.
+    #[serde(default = "crate::model::yes")]
+    pub here: bool,
+    /// « Accepter »: the user read another one's text, the autopilot may start it. Off again once that text changes.
+    pub accepted: bool,
     /// The fingerprint of its file as last read or written: one that differs was changed outside
     /// Escouade (a pull, a checkout, a hand).
     pub seen: String,
@@ -2321,6 +2364,12 @@ pub struct TeamTicket {
     pub assigned_by: Option<String>,
     /// The stamps (hex) of the writes of its title, description or criteria by another member, as last read.
     pub foreign: Vec<String>,
+    /// Those of them this machine wrote itself, pouring another one's file (« Verser à l'équipe »): the text is still its
+    /// author's (`poured_from`, their name) until this member changes it.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub poured: Vec<String>,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub poured_from: String,
     /// Those of them this machine's user accepted (« Accepter », ESC-645).
     pub accepted: Vec<String>,
     /// Assigned to this machine's member with a text of another member not accepted yet (`awaits_accept`): neither the
@@ -2643,6 +2692,20 @@ pub struct Worktree {
     /// worktree, as before.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub repos: Vec<RepoWorktree>,
+    /// It holds the code of another (a fork's PR): the project's setup and teardown would run that code, and its files
+    /// to copy (.env…) would be in its reach.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stranger: Option<Stranger>,
+}
+
+/// Whose code a worktree holds (`Worktree::stranger`).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Stranger {
+    /// As the host names them; empty when it does not say.
+    pub author: String,
+    /// « Lancer le setup (code de …) » was clicked: the project's commands may run in it.
+    pub setup: bool,
 }
 
 /// The worktree of one repository in an agent's folder (`Worktree::repos`).
@@ -2666,6 +2729,11 @@ pub struct Checkout {
 }
 
 impl Worktree {
+    /// Whether the project's setup and teardown may run in it: not on a stranger's code until the user asks.
+    pub fn runs_commands(&self) -> bool {
+        self.stranger.as_ref().is_none_or(|s| s.setup)
+    }
+
     /// Its checkouts: each repository's worktree, or itself.
     pub fn checkouts(&self) -> Vec<Checkout> {
         if self.repos.is_empty() {

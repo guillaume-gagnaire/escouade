@@ -88,6 +88,7 @@ impl Session {
         };
         let mut translator = Translator::new(&a.cwd, &a.model, a.session.clone(), &a.lang);
         translator.set_fenced(!a.fence.is_empty());
+        translator.set_mode(&a.mode);
         Arc::new(Session {
             agent: a.agent.clone(),
             server: Mutex::new(None),
@@ -119,7 +120,11 @@ impl Session {
                 s.session = a.session.clone();
             }
         }
-        self.translator.lock().set_fenced(!a.fence.is_empty());
+        {
+            let mut t = self.translator.lock();
+            t.set_fenced(!a.fence.is_empty());
+            t.set_mode(&a.mode);
+        }
         *self.instructions.lock() = instructions(a);
         if let Some(server) = server {
             *self.server.lock() = Some(server);
@@ -230,6 +235,14 @@ impl Session {
             }
         }
         self.emit(frame);
+        let approved = std::mem::take(&mut self.translator.lock().approved);
+        for rid in approved {
+            self.fire(
+                "POST",
+                format!("/permission/{rid}/reply"),
+                Some(json!({ "reply": "once" })),
+            );
+        }
         if let Some(parts) = next {
             let _ = self.prompt(parts);
         } else if close {
@@ -344,14 +357,16 @@ impl Session {
     async fn change_mode(&self, mode: &str) -> Result<()> {
         let was = std::mem::replace(&mut self.state.lock().settings.mode, mode.to_string());
         let Some(id) = self.state.lock().session.clone() else {
+            self.translator.lock().set_mode(mode);
             return Ok(());
         };
         let set = match self.srv() {
             Ok(srv) => self.set_rules(&srv, &id).await,
             Err(e) => Err(e),
         };
-        if set.is_err() {
-            self.state.lock().settings.mode = was;
+        match &set {
+            Ok(()) => self.translator.lock().set_mode(mode),
+            Err(_) => self.state.lock().settings.mode = was,
         }
         set
     }

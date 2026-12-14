@@ -80,7 +80,7 @@ test('Alice shares a ticket, Bob sees it in « À faire » with her name, launch
   const hers = page.getByRole('region', { name: 'À faire' }).getByRole('button', { name: /DEM-1 Export des factures en PDF/ });
   await expect(hers).toBeVisible();
   await expect(hers.locator('.who')).toHaveAccessibleName('Ajouté par Alice Martin');
-  await expect(hers.getByText('Ajouté par Alice Martin · le pilote auto ne le lance pas')).toBeVisible();
+  await expect(hers.getByText('Ajouté par Alice Martin · le pilote auto attend ton accord')).toBeVisible();
   // His autopilot leaves it: still « À faire » a while later, no agent started.
   await page.waitForTimeout(3000);
   await expect(hers).toBeVisible();

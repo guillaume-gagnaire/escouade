@@ -287,6 +287,20 @@ async fn two_devices_pour_the_files_at_once_and_twice_without_a_double() {
         let jira = find(h, p, "Importé de Jira").unwrap();
         assert_eq!(jira.key, "ACME-7", "an imported ticket keeps its key");
     }
+    // Poured by this machine, the text is still the one of its file's author: assigned to the one who poured it, it
+    // waits for « Accepter » on both sides (ESC-645), and once accepted it waits no more.
+    for (h, p) in [(ha, &w.pa.id), (hb, &w.pb.id)] {
+        let bail = find(h, p, "Le bail").unwrap();
+        h.core.team_assign(&bail.id, true).await.unwrap();
+        read(h, p).await;
+        let tt = find(h, p, "Le bail").unwrap().team.unwrap();
+        assert!(tt.assigned_me && tt.to_accept, "{tt:?}");
+        assert!(!tt.written_by.is_empty(), "{tt:?}");
+        h.core.team_accept(&bail.id, &tt.foreign).unwrap();
+        read(h, p).await;
+        let tt = find(h, p, "Le bail").unwrap().team.unwrap();
+        assert!(!tt.to_accept, "{tt:?}");
+    }
     let bail_a = find(ha, &w.pa.id, "Le bail").unwrap();
     let bail_b = find(hb, &w.pb.id, "Le bail").unwrap();
     assert_eq!(bail_a.key, bail_b.key, "one key on both boards");

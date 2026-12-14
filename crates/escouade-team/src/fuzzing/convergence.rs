@@ -167,7 +167,7 @@ pub fn convergence(data: &[u8]) {
     }
     let later = Replica::in_memory().expect("a copy");
     later
-        .load_snapshot(&first.dump().expect("a dump"), cut as u64)
+        .load_snapshot(&first.state().expect("its state"), cut as u64)
         .expect("loaded");
     for (k, j) in order.iter().enumerate().skip(cut) {
         later

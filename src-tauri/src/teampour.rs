@@ -427,7 +427,19 @@ impl Core {
                     },
                 )
                 .map_err(|e| anyhow!(e.to_string()))?;
+                // Another one's text goes under this device's stamp: kept here as theirs, it still waits for « Accepter »
+                // (ESC-645).
+                let mut poured = Vec::new();
+                if local.is_none_or(sharing::theirs) {
+                    for field in crate::teamboard::TEXT_FIELDS {
+                        if let Ok(Some(s)) = team.field_stamp(&pid, &object, field) {
+                            poured.push(hex::encode(s.to_bytes()));
+                        }
+                    }
+                }
                 t.team = Some(TeamTicket {
+                    poured,
+                    poured_from: f.author.name.clone(),
                     object: o,
                     claim: hex::encode(claim),
                     seen: seen.into_iter().collect::<BTreeMap<String, Value>>(),
