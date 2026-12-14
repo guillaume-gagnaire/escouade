@@ -6,6 +6,8 @@ To write an entry: one or two short sentences, for a human reader. What they can
 
 ## [Unreleased]
 
+- Codex: the cache temperature now also prices the savings and a cold message on GPT-6.3 Astra, GPT-6.2 Sol, GPT-6.2 Astra and GPT-6.1 Terra; GPT-5.6 Sol is back at its listed price.
+
 ## [2.3.0-beta.24] — 2026-12-13
 
 - Servers: Settings › Servers shows the team servers, each with its teams, your pending requests, “Create a team” and “Join with a code”, then the execution servers. The “Teams” window moved there, and creating a team no longer asks for a token.

@@ -6,6 +6,8 @@ Pour écrire une entrée : une ou deux phrases courtes, pour un lecteur humain. 
 
 ## [Non publié]
 
+- Codex : la température du cache chiffre aussi l’économie et le prix d’un message à froid sur GPT-6.3 Astra, GPT-6.2 Sol, GPT-6.2 Astra et GPT-6.1 Terra ; GPT-5.6 Sol reprend son prix publié.
+
 ## [2.3.0-beta.24] — 2026-12-13
 
 - Serveurs : Réglages › Serveurs montre les serveurs d’équipe, chacun avec ses équipes, tes demandes en attente, « Créer une équipe » et « Rejoindre avec un code », puis les serveurs d’exécution. La fenêtre « Équipes » y est fondue, et créer une équipe ne demande plus de jeton.

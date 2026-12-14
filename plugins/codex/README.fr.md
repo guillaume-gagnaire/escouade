@@ -6,7 +6,7 @@ Il s’adresse à qui a déjà Codex et un compte ChatGPT.
 
 ## Ce qu’il demande
 
-- Codex installé sur la machine (`npm install -g @openai/codex`, essayé avec la 0.163.0).
+- Codex installé sur la machine (`npm install -g @openai/codex`, essayé avec la 0.163.0, protocole vérifié jusqu’à la 0.177.4).
 - Un compte Codex ajouté dans Réglages › Comptes et harness : sans compte, aucun agent ne démarre.
 
 ## Ce qu’il peut faire

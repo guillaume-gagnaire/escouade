@@ -8,7 +8,7 @@ Trois étapes : Codex sur ta machine, le plugin dans Escouade, puis un compte.
 npm install -g @openai/codex
 ```
 
-Escouade lance le binaire natif du paquet npm (sous Windows, le `codex.exe` du paquet, pas son lanceur). L’app de bureau de Codex installe souvent une version plus ancienne, que le `PATH` peut trouver d’abord : Réglages › Comptes et harness montre l’exécutable trouvé et sa version. Le plugin a été essayé avec Codex 0.163.0. `npm install -g @openai/codex@latest` le met à jour.
+Escouade lance le binaire natif du paquet npm (sous Windows, le `codex.exe` du paquet, pas son lanceur). L’app de bureau de Codex installe souvent une version plus ancienne, que le `PATH` peut trouver d’abord : Réglages › Comptes et harness montre l’exécutable trouvé et sa version. Le plugin a été essayé avec Codex 0.163.0, et son protocole vérifié jusqu’à la 0.177.4. `npm install -g @openai/codex@latest` le met à jour.
 
 ## 2. Installer le plugin
 

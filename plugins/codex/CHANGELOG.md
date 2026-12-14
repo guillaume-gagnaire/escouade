@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.2.9
+
+- A turn on GPT-6.3 Astra, GPT-6.2 Sol, GPT-6.2 Astra or GPT-6.1 Terra now shows its estimated cost, and GPT-5.6 Sol’s is at its listed price again.
+- Tested up to Codex 0.177.4, whose menu lists these models.
+
 ## 2.2.8
 
 - Its card for a patch gives every file of it (`changes`), so that Escouade’s editor reads the whole patch before it is written, its files opened together (ESC-55).
