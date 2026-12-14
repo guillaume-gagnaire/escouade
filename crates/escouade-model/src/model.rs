@@ -2657,6 +2657,20 @@ pub struct Worktree {
     /// worktree, as before.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub repos: Vec<RepoWorktree>,
+    /// It holds the code of another (a fork's PR): the project's setup and teardown would run that code, and its files
+    /// to copy (.env…) would be in its reach.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stranger: Option<Stranger>,
+}
+
+/// Whose code a worktree holds (`Worktree::stranger`).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Stranger {
+    /// As the host names them; empty when it does not say.
+    pub author: String,
+    /// « Lancer le setup (code de …) » was clicked: the project's commands may run in it.
+    pub setup: bool,
 }
 
 /// The worktree of one repository in an agent's folder (`Worktree::repos`).
@@ -2680,6 +2694,11 @@ pub struct Checkout {
 }
 
 impl Worktree {
+    /// Whether the project's setup and teardown may run in it: not on a stranger's code until the user asks.
+    pub fn runs_commands(&self) -> bool {
+        self.stranger.as_ref().is_none_or(|s| s.setup)
+    }
+
     /// Its checkouts: each repository's worktree, or itself.
     pub fn checkouts(&self) -> Vec<Checkout> {
         if self.repos.is_empty() {

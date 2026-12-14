@@ -2148,6 +2148,8 @@ export interface Worktree {
   namedBranch?: boolean;
   /** Of a project of several repositories (ESC-169): `path` is its folder, with a worktree of each of these at `path/<repo>`, all on `branch`. */
   repos?: RepoWorktree[];
+  /** The code of another (a fork's PR): the project's setup waits for « Lancer le setup (code de …) » (`setup`: clicked). */
+  stranger?: { author: string; setup: boolean };
 }
 
 /** The worktree of one repository in an agent's folder (ESC-169). */

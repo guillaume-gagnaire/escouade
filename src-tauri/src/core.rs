@@ -959,8 +959,8 @@ pub struct AgentOptions {
     /// a terminal, so that its permissions reach the phone as the others'.
     pub from_phone: bool,
     /// On the code of another (a fork's PR): neither the files of `worktree_copy` (.env…) copied into its worktree, nor
-    /// its setup commands (`worktree_setup`: npm install, cargo build…), which would run that code.
-    pub untrusted: bool,
+    /// its setup commands (`worktree_setup`: npm install, cargo build…) until the user asks.
+    pub stranger: Option<Stranger>,
 }
 
 /// The mode a new agent is asked to be in (TS-11, ESC-497): `asked`, refused when the policies do not allow it; else its
@@ -8333,7 +8333,12 @@ impl Core {
         let mut warning = None;
         match made {
             Some(Ok((path, branch, base))) => {
-                if o.untrusted {
+                // A copy holds its original's code.
+                let stranger = o
+                    .stranger
+                    .clone()
+                    .or_else(|| copied_from.and_then(|wt| wt.stranger.clone()));
+                if stranger.is_some() {
                     // The project's secrets do not go into the worktree of another's code.
                 } else if let Err(e) =
                     testlaunch::copy_worktree_files(&project.path, &path, &project.worktree_copy)
@@ -8376,6 +8381,7 @@ impl Core {
                     base_branch: base,
                     existing: o.branch.is_some() && !o.new_branch,
                     named_branch: o.new_branch,
+                    stranger,
                 });
             }
             // Refused as it is (a code the window reads, or a sentence): nothing was made.
@@ -8440,11 +8446,9 @@ impl Core {
             }
         }
         // Its new worktree is set up (dependencies…) before it takes a message.
-        // Not for the code of another (`untrusted`): its setup would run that code with the user's rights.
-        let setting_up = !o.untrusted
-            && fresh
-                .as_ref()
-                .is_some_and(|wt| self.start_setup(&h, &project, wt));
+        let setting_up = fresh
+            .as_ref()
+            .is_some_and(|wt| self.start_setup(&h, &project, wt));
         if o.select {
             self.with_my_ui(|ui| {
                 ui.selected_agent.insert(project_id.to_string(), id.clone());
@@ -8547,8 +8551,11 @@ impl Core {
 
     /// Starts the project's setup in the agent's new worktree `wt`, in the background (an earlier
     /// one of the agent stops); its messages wait for it (`wait_setup`), and its process starts
-    /// once it is over. False when the project has none.
+    /// once it is over. False when the project has none, and on a stranger's code the user did not ask it for.
     fn start_setup(self: &Arc<Self>, h: &AgentHandle, project: &Project, wt: &Worktree) -> bool {
+        if !wt.runs_commands() {
+            return false;
+        }
         let steps = worktrees::runnable(&project.worktree_setup);
         if steps.is_empty() {
             return false;
@@ -8582,6 +8589,34 @@ impl Core {
             earlier.task.abort();
         }
         true
+    }
+
+    /// « Lancer le setup (code de …) » of an agent on a fork's PR: the project's setup, held until now, runs in its worktree.
+    pub fn run_held_setup(self: &Arc<Self>, id: &str) -> Result<()> {
+        let h = self.agent(id)?;
+        let project = self.project(&h.lock().meta.project_id)?;
+        let wt = {
+            let mut rt = h.lock();
+            if rt.meta.status.is_active() || rt.setup.is_some() {
+                bail!(tr!(
+                    "Attends la fin du tour de {name} pour lancer le setup.",
+                    "Wait for the end of {name}’s turn to run the setup.",
+                    name = rt.meta.name
+                ));
+            }
+            let Some(wt) = rt.meta.worktree.as_mut() else {
+                return Ok(());
+            };
+            let Some(stranger) = wt.stranger.as_mut() else {
+                return Ok(());
+            };
+            stranger.setup = true;
+            wt.clone()
+        };
+        self.start_setup(&h, &project, &wt);
+        self.emit_agent(&h);
+        self.request_save();
+        Ok(())
     }
 
     /// The setup's steps, one after the other, the agent showing the one running and the window
@@ -8836,6 +8871,7 @@ impl Core {
                     self.agent_worktree(&project, &held, &slug, from.as_deref(), &mut notice)
                         .await
                         .map(|(path, branch, base)| Worktree {
+                            stranger: None,
                             repos: Vec::new(),
                             path,
                             branch,
@@ -8981,7 +9017,7 @@ impl Core {
         }
         let mut problems = Vec::new();
         let steps = worktrees::runnable(&project.worktree_teardown);
-        if !steps.is_empty() {
+        if !steps.is_empty() && wt.runs_commands() {
             let settings = self.settings.read().clone();
             let shells = crate::pty::detect_shells(&settings);
             let mut env = if settings.proxy_terminals {
@@ -9116,12 +9152,12 @@ impl Core {
                         self.watch_project(&project);
                     }
                 }
-                let copied = testlaunch::copy_worktree_files(
-                    &project.path,
-                    &wt.path,
-                    &project.worktree_copy,
-                )
-                .await;
+                let copied = if wt.stranger.is_some() {
+                    Ok(Vec::new())
+                } else {
+                    testlaunch::copy_worktree_files(&project.path, &wt.path, &project.worktree_copy)
+                        .await
+                };
                 self.start_setup(&h, &project, &wt);
                 copied.err().map(|e| files_not_copied(&e))
             }

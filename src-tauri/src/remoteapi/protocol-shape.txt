@@ -23,7 +23,7 @@ additive ESC-866 : team_create, le jeton devient facultatif (MT-7, le serveur d�
 additive ESC-867 : les appareils du compte (team_account_*), et me dans team_server_account
 additive durcissements : les champs facultatifs here d’un ticket partagé, poured et pouredFrom d’un ticket d’équipe
 additive un ticket partagé par fichier s’accepte
-additive un ticket partagé par fichier s’accepte
+additive run_held_setup, et stranger dans le worktree d’un agent
 command account_add_machine computer served e79224ec433547ee
 command account_create computer served b7dd6b68b1d1d571
 command account_key computer served beadf2a621e906e8
@@ -45,7 +45,7 @@ command agent_folder_principal computer served a522e6479ce63741
 command agent_folder_rename computer served 680991ce3735857b
 command agent_git_sync computer served 50ca270ab258f867
 command agent_habits phone served 2d0e70904e360546
-command agent_launch phone served 0ab400ba6b49f60f
+command agent_launch phone served 08a6641f00d00358
 command agent_local_bytes computer served 0538743026f51410
 command agent_local_image computer served 2cd913659fee25fe
 command agent_local_open computer not-served-yet
@@ -158,9 +158,9 @@ command conversation_send computer served b291339d4adb11b5
 command conversation_start computer desk
 command conversation_stop computer desk
 command crash_resume phone served 79679112c707d64f
-command create_agent computer served 7c4900bc4ac21291
-command create_agent_on_branch computer served 5629c0286d69489f
-command create_agent_on_pr computer served 6e12d0ed0c43dfb3
+command create_agent computer served 555d70b07c18280a
+command create_agent_on_branch computer served c079a19831adb2a9
+command create_agent_on_pr computer served 4a1a6c0a0c92225e
 command create_project computer served 977bc1f0e3f3ea6f
 command data_dir computer served f59257fe85607780
 command deep_links_take computer desk
@@ -187,7 +187,7 @@ command discover_act computer served d7df8b7c551226e2
 command discover_view computer served 61115890a2c662f6
 command dismiss_crash phone served 241de1029e68b1a9
 command dismiss_recovery computer served 241de1029e68b1a9
-command duplicate_agent computer served 83d6c33ca6b2d200
+command duplicate_agent computer served 5244e3d64b93c4e0
 command effective_workflows computer served aa19fd6688284241
 command engine_order_set computer served bff8a7d13434e994
 command engines computer served 8b27141796a0728b
@@ -441,6 +441,7 @@ command review_send computer served ffc085d7baa4b9b0
 command review_start phone served e188812c181e7bc9
 command review_turn phone served fe9059ff4f16c309
 command review_undo computer served 72dce49132cf9ed7
+command run_held_setup computer served c44ee7375d661852
 command run_start computer served 9c2f546a98367b1e
 command save_image computer desk
 command save_settings computer served 2a3aa04039868433
@@ -542,7 +543,7 @@ command store_refresh computer served aaed63f072e38850
 command store_suggestions computer served 608e1edc9ae42bc2
 command store_view computer served 5aa6058f2d810e01
 command subagent_transcript phone served 73299a1fbbda95fd
-command subscribe phone served 39086a5ef28b030d
+command subscribe phone served 689681e200a620ec
 command suggest_run_commands computer served 3c82badeb93dbce9
 command suggest_run_commands_at computer served bdf53b0091b39a62
 command suggest_worktree_steps computer served 08210841b4adacf1

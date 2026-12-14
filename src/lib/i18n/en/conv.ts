@@ -294,6 +294,8 @@ export default defineZone('conv', {
     showOutput: 'Show output',
     outputLabel: 'Output of {step}',
     noOutput: 'No output yet.',
+    held: 'Run the setup (code by {author})',
+    heldFork: 'a fork',
     later: 'The worktree will be created at the first message, under the agent’s name.',
   },
 

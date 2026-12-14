@@ -7867,6 +7867,54 @@ async fn a_failed_setup_is_said_and_stops_there_but_the_agent_still_works() {
     assert!(!h.core.setup_outputs().contains_key(&id));
 }
 
+/// An agent on a fork's PR: no .env, no setup, no teardown; the setup runs once the user asks, the .env never comes.
+#[tokio::test]
+async fn a_strangers_code_is_set_up_on_a_click_alone() {
+    let h = harness("wt-setup-stranger");
+    let (p, r) = h.project(true).await;
+    let mark = |file: &str| {
+        wt_step(
+            &format!(
+                r#"node -e "require('fs').writeFileSync(require('path').join(process.env.ESCOUADE_PROJECT_DIR, '{file}'), '')""#
+            ),
+            "",
+        )
+    };
+    h.set_worktree_steps(&p.id, vec![mark("up.txt")], vec![mark("down.txt")]);
+    std::fs::write(r.join(".env"), "KEY=x").unwrap();
+    h.core
+        .update_project(Project {
+            worktree_copy: vec![".env".into()],
+            ..h.core.project(&p.id).unwrap()
+        })
+        .unwrap();
+    let on_fork = || AgentOptions {
+        stranger: Some(Stranger {
+            author: "mallory".into(),
+            setup: false,
+        }),
+        ..Default::default()
+    };
+    let a = h.core.create_agent_with(&p.id, on_fork()).await.unwrap();
+    let id = a.meta.id.clone();
+    let dir = PathBuf::from(&a.meta.worktree.unwrap().path);
+    h.turn(&id, "Bonjour").await;
+    // Its copy is on the same code.
+    let copy = h.core.duplicate_agent(&id).await.unwrap().meta;
+    assert!(copy.worktree.as_ref().unwrap().stranger.is_some());
+    h.core.wait_setup(&copy.id).await;
+    h.core.delete_agent(&copy.id, true).await.unwrap();
+    for f in ["up.txt", "down.txt"] {
+        assert!(!r.join(f).exists(), "{f}");
+    }
+    h.core.run_held_setup(&id).unwrap();
+    h.core.wait_setup(&id).await;
+    assert!(r.join("up.txt").exists());
+    assert!(!dir.join(".env").exists());
+    h.core.delete_agent(&id, true).await.unwrap();
+    assert!(r.join("down.txt").exists());
+}
+
 #[tokio::test]
 async fn an_agent_without_a_worktree_is_not_set_up() {
     let h = harness("wt-setup-none");

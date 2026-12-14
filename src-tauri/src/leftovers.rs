@@ -289,6 +289,7 @@ impl Core {
         for c in wt.checkouts() {
             let repo_dir = crate::repos::join(&project.path, &c.repo);
             let one = Worktree {
+                stranger: None,
                 path: c.dir.clone(),
                 branch: wt.branch.clone(),
                 base_branch: c.base.clone(),

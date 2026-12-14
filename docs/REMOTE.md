@@ -525,6 +525,7 @@ Elles agissent sur le cœur, quelle que soit la machine du client :
 - `review_start` · téléphone : la relecture en direct (LR-2, ESC-54) : le contenu du début du tour d’un fichier, le côté gauche du diff du tour dans l’éditeur (null pour un nouveau fichier) ; servi au téléphone en lecture (LR-6)
 - `review_turn` · téléphone : la relecture en direct (LR-1, ESC-53) : les fichiers du tour d’un agent, +N −M, leurs blocs, leur état et leur empreinte ; servi au téléphone en lecture (LR-6 : la liste du tour et le diff d’un fichier, garder et refuser restant au poste)
 - `review_undo` : la relecture en direct (LR-1, ESC-53) : « Annuler » d’un refus, 10 s (un nouveau fichier supprimé : la session)
+- `run_held_setup`
 - `run_start`
 - `save_settings`
 - `scheduled_accept`

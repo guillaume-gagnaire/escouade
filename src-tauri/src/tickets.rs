@@ -2594,7 +2594,7 @@ impl Core {
                     cwd: None,
                     judge: true,
                     from_phone: false,
-                    untrusted: false,
+                    stranger: None,
                 },
             )
             .await;

@@ -142,7 +142,10 @@ impl Core {
                 branch: Some(plan.branch),
                 base,
                 // A fork's PR is a stranger's code: none of it runs without being asked.
-                untrusted: pr.fork,
+                stranger: pr.fork.then(|| crate::model::Stranger {
+                    author: pr.author.clone(),
+                    setup: false,
+                }),
                 ..Default::default()
             },
         )

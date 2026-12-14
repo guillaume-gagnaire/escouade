@@ -382,6 +382,7 @@ escouade_command::commands! {
         commands::continue_on_engine,
         commands::back_to_previous_account,
         commands::rename_agent,
+        commands::run_held_setup,
         commands::duplicate_agent,
         commands::archive_agent,
         commands::delete_agent,

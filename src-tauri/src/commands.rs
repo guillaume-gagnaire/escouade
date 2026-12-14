@@ -3071,6 +3071,12 @@ pub async fn rename_agent(core: CoreState<'_>, id: String, name: String) -> Res<
     core.rename_agent(&id, &name).await.map_err(err)
 }
 
+/// « Lancer le setup (code de …) » of an agent on a fork's PR.
+#[tauri::command]
+pub async fn run_held_setup(core: CoreState<'_>, id: String) -> Res<()> {
+    core.run_held_setup(&id).map_err(err)
+}
+
 #[tauri::command]
 pub async fn duplicate_agent(core: CoreState<'_>, id: String) -> Res<AgentView> {
     core.duplicate_agent(&id).await.map_err(err)
