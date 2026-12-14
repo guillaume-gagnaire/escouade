@@ -189,16 +189,20 @@ impl Core {
     /// is a choice again once reset. With none, it stays, and its conversation says why, once for that account. True when
     /// it moved.
     pub(crate) async fn switch_if_over(self: &Arc<Self>, id: &str) -> bool {
+        if !self.switching.lock().insert(id.to_string()) {
+            return false;
+        }
+        let _looking = Switching(self, id.to_string());
+        // An account asked for by hand comes first, whatever « Changer de compte à » says.
+        if self.apply_pending_account(id, false).await {
+            return true;
+        }
         let settings = self.settings.read().clone();
         let threshold = board::switch_threshold(&settings);
         // « À la limite »: nothing moves before it.
         if threshold >= 100 {
             return false;
         }
-        if !self.switching.lock().insert(id.to_string()) {
-            return false;
-        }
-        let _looking = Switching(self, id.to_string());
         let Ok(h) = self.agent(id) else { return false };
         if !self.free_to_move(id, false) {
             return false;

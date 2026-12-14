@@ -111,17 +111,18 @@ impl Core {
         }
         self.emit_agent(&h);
         self.request_save();
-        Ok(if self.apply_pending_account(id).await {
+        Ok(if self.apply_pending_account(id, false).await {
             Switch::Done
         } else {
             Switch::Pending
         })
     }
 
-    /// The account asked for by hand moved to, when the agent is free (`free_to_move`; one waiting
-    /// for the reset of a usage limit goes on at once, as « Reprendre sur <compte> »). One it may no
-    /// longer go to is dropped, and its conversation says why. True when it moved.
-    pub(crate) async fn apply_pending_account(self: &Arc<Self>, id: &str) -> bool {
+    /// The account asked for by hand moved to, when the agent is free (`free_to_move`). One stopped
+    /// by the usage limit (`at_limit`: its turn just ended there; or waiting for its reset) goes on
+    /// at once, sent "continue", as « Reprendre sur <compte> ». One it may no longer go to is
+    /// dropped, and its conversation says why. True when it moved.
+    pub(crate) async fn apply_pending_account(self: &Arc<Self>, id: &str, at_limit: bool) -> bool {
         let Ok(h) = self.agent(id) else { return false };
         let Some(asked) = h.lock().meta.pending_account.clone() else {
             return false;
@@ -151,7 +152,10 @@ impl Core {
         };
         let (current, waiting) = {
             let rt = h.lock();
-            (rt.meta.account.clone(), rt.meta.resume_at.is_some())
+            (
+                rt.meta.account.clone(),
+                at_limit || rt.meta.resume_at.is_some(),
+            )
         };
         if to.id == current {
             let _ = self.with_agent(id, |rt, _| {
@@ -163,7 +167,8 @@ impl Core {
         let kept = (!asked.is_empty()).then(|| to.id.clone());
         if waiting {
             // Stopped by the limit: it goes on there, sent "continue", as « Reprendre sur ».
-            if let Err(e) = self.resume_on_account(id, &to.id).await {
+            // Boxed: its "continue" reaches the end of a turn, which looks at the account asked for again.
+            if let Err(e) = Box::pin(self.resume_on_account(id, &to.id)).await {
                 log::warn!(
                     "agent {id}: no resume on the account {} asked for: {e:#}",
                     to.id
@@ -175,6 +180,7 @@ impl Core {
                 rt.meta.kept_account = kept;
                 Ok(())
             });
+            self.pin_ticket_account(id, &to.id);
             return true;
         }
         let moved = match self.move_session(id, &to.id).await {
@@ -207,7 +213,31 @@ impl Core {
             );
             Ok(())
         });
+        self.pin_ticket_account(id, &to.id);
         self.warm(id);
         true
+    }
+
+    /// The ticket of the agent set on an account (« Compte », ESC-153) set on `account` too: the
+    /// user moved its agent there, and so it goes on there when it is started again.
+    pub(crate) fn pin_ticket_account(&self, agent_id: &str, account: &str) {
+        let pinned = self
+            .tickets
+            .read()
+            .iter()
+            .find(|t| {
+                t.agent_id.as_deref() == Some(agent_id)
+                    && t.column != Column::Done
+                    && !t.account.is_empty()
+            })
+            .map(|t| t.id.clone());
+        if let Some(ticket) = pinned {
+            if let Err(e) = self.edit_ticket(&ticket, |t| {
+                t.account = account.to_string();
+                Ok(())
+            }) {
+                log::warn!("ticket {ticket}: its account not set to {account}: {e:#}");
+            }
+        }
     }
 }

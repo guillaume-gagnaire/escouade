@@ -160,3 +160,194 @@ async fn the_chip_after_the_first_message_goes_through_the_request() {
     assert_eq!(h.agent(&id).account, "equipe");
     assert_eq!(asked(&h, &id).len(), 1);
 }
+
+/// An agent on Pro holding a question: its turn is not over until it is answered.
+async fn asking(h: &Harness, p: &Project) -> String {
+    let id = agent_on(h, p, "pro").await.id;
+    h.core
+        .send_message(&id, "Une question".into(), vec![])
+        .await
+        .unwrap();
+    h.wait("the question", |h| {
+        h.agent(&id).status == AgentStatus::Waiting
+    })
+    .await;
+    id
+}
+
+fn answer(h: &Harness, id: &str) {
+    h.core
+        .answer_question(
+            id,
+            "req_question",
+            json!({"Quelle base de données ?": "SQLite"}),
+        )
+        .unwrap();
+}
+
+#[tokio::test]
+async fn at_work_the_request_waits_for_the_end_of_the_turn() {
+    let h = harness("manual-at-work");
+    let (p, _) = h.project(true).await;
+    let (pro, team) = pro_and_team(&h);
+    let id = asking(&h, &p).await;
+    let r = h.core.request_account(&id, "equipe").await.unwrap();
+    assert_eq!(r, Switch::Pending);
+    let m = h.agent(&id);
+    assert_eq!(
+        (m.account.as_str(), m.pending_account.as_deref()),
+        ("pro", Some("equipe"))
+    );
+    answer(&h, &id);
+    h.wait("on Équipe once the turn is over", |h| {
+        h.agent(&id).account == "equipe"
+    })
+    .await;
+    h.wait("started again on Équipe", |h| {
+        config_dirs(h, &cwd(h, &id)).len() == 2
+    })
+    .await;
+    assert_eq!(
+        config_dirs(&h, &cwd(&h, &id)),
+        [json!(pro.config_dir), json!(team.config_dir)]
+    );
+    assert_eq!(h.agent(&id).pending_account, None);
+    // After the end of the turn that had the question.
+    let items = h.items(&id);
+    let turn = items.iter().position(|i| i["kind"] == "turn").unwrap();
+    let notice = items.iter().position(|i| i["kind"] == "notice").unwrap();
+    assert!(turn < notice, "{items:?}");
+}
+
+#[tokio::test]
+async fn the_last_request_of_a_turn_wins() {
+    let h = harness("manual-last-wins");
+    let (p, _) = h.project(true).await;
+    pro_and_team(&h);
+    let perso = extra_account(&h, "perso", "Perso");
+    std::fs::create_dir_all(&perso.config_dir).unwrap();
+    let id = asking(&h, &p).await;
+    h.core.request_account(&id, "equipe").await.unwrap();
+    h.core.request_account(&id, "perso").await.unwrap();
+    answer(&h, &id);
+    h.wait("on Perso", |h| h.agent(&id).account == "perso")
+        .await;
+    h.wait("started again once", |h| {
+        config_dirs(h, &cwd(h, &id)).len() == 2
+    })
+    .await;
+    assert_eq!(asked(&h, &id).len(), 1);
+}
+
+#[tokio::test]
+async fn a_target_switched_off_meanwhile_cancels_the_request() {
+    let h = harness("manual-target-off");
+    let (p, _) = h.project(true).await;
+    pro_and_team(&h);
+    let id = asking(&h, &p).await;
+    h.core.request_account(&id, "equipe").await.unwrap();
+    h.set_settings(|s| {
+        for a in s.accounts.iter_mut().filter(|a| a.id == "equipe") {
+            a.active = false;
+        }
+    });
+    answer(&h, &id);
+    h.wait("the request dropped", |h| {
+        h.agent(&id).pending_account.is_none()
+    })
+    .await;
+    assert_eq!(h.agent(&id).account, "pro");
+    assert!(notices(&h, &id)
+        .iter()
+        .any(|n| n.starts_with("Le changement de compte vers Équipe est annulé : ")));
+}
+
+#[tokio::test]
+async fn it_applies_with_the_at_the_limit_setting() {
+    let h = harness("manual-at-the-limit-setting");
+    let (p, _) = h.project(true).await;
+    pro_and_team(&h);
+    h.set_settings(|s| s.switch_at = 100);
+    let id = asking(&h, &p).await;
+    h.core.request_account(&id, "equipe").await.unwrap();
+    answer(&h, &id);
+    h.wait("on Équipe", |h| h.agent(&id).account == "equipe")
+        .await;
+}
+
+#[tokio::test]
+async fn an_agent_stopped_by_the_limit_goes_on_at_once() {
+    let h = harness("manual-limit");
+    let (p, _) = h.project(true).await;
+    let (_pro, _team) = crate::core_tests::pro_out_of_quota_and_team(&h);
+    let id = agent_on(&h, &p, "pro").await.id;
+    turn_over(&h, &id, "Bonjour la limite").await;
+    h.wait("its resume planned", |h| h.agent(&id).resume_at.is_some())
+        .await;
+    let r = h.core.request_account(&id, "equipe").await.unwrap();
+    assert_eq!(r, Switch::Done);
+    let m = h.agent(&id);
+    assert_eq!(
+        (m.account.as_str(), m.moved_from.as_deref(), m.resume_at),
+        ("equipe", Some("pro"), None)
+    );
+    assert_eq!(m.kept_account.as_deref(), Some("equipe"));
+    let cwd = cwd(&h, &id);
+    h.wait("the continue answered", |h| {
+        h.stdin_messages(&cwd).len() == 2 && !h.agent(&id).status.is_active()
+    })
+    .await;
+    assert_eq!(
+        h.stdin_messages(&cwd).last().unwrap()["message"]["content"],
+        "continue"
+    );
+}
+
+#[tokio::test]
+async fn a_pinned_ticket_follows_the_switch() {
+    let h = harness("manual-pinned");
+    let (p, _) = h.project(true).await;
+    pro_and_team(&h);
+    let id = asking(&h, &p).await;
+    h.core.tickets.write().push(Ticket {
+        id: "t-1".into(),
+        project_id: p.id.clone(),
+        key: "DEM-1".into(),
+        column: Column::Review,
+        agent_id: Some(id.clone()),
+        account: "pro".into(),
+        ..Default::default()
+    });
+    h.core.request_account(&id, "equipe").await.unwrap();
+    // Kept only: the ticket stays where it is set.
+    assert_eq!(h.core.ticket("t-1").unwrap().account, "pro");
+    answer(&h, &id);
+    h.wait("on Équipe", |h| h.agent(&id).account == "equipe")
+        .await;
+    assert_eq!(h.core.ticket("t-1").unwrap().account, "equipe");
+}
+
+#[tokio::test]
+async fn archiving_drops_the_request() {
+    let h = harness("manual-archive");
+    let (p, _) = h.project(true).await;
+    pro_and_team(&h);
+    let id = asking(&h, &p).await;
+    h.core.request_account(&id, "equipe").await.unwrap();
+    h.core.archive_agent(&id, true).await.unwrap();
+    assert_eq!(h.agent(&id).pending_account, None);
+}
+
+#[tokio::test]
+async fn a_kept_request_is_saved_with_the_agent() {
+    let h = harness("manual-saved");
+    let (p, _) = h.project(true).await;
+    pro_and_team(&h);
+    let id = asking(&h, &p).await;
+    h.core.request_account(&id, "equipe").await.unwrap();
+    h.core.save_now();
+    let app = tauri::test::mock_app();
+    let (reloaded, _rx) = crate::core::Core::load(app.handle().clone(), h.core.data.clone());
+    let meta = reloaded.agent(&id).unwrap().lock().meta.clone();
+    assert_eq!(meta.pending_account.as_deref(), Some("equipe"));
+}
