@@ -330,7 +330,7 @@ mod tests {
             ("gpt-6-luna", 0.10 + 0.01 + 0.50),
             ("GPT-6-Luna", 0.10 + 0.01 + 0.50),
             ("gpt-5.6-terra", 2.0 + 0.2 + 12.0),
-            ("gpt-5.6-sol", 4.0 + 0.4 + 20.0),
+            ("gpt-5.6-sol", 5.0 + 0.5 + 30.0),
             ("gpt-5.4-mini", 0.75 + 0.075 + 4.5),
             ("gpt-5.4", 2.5 + 0.25 + 15.0),
             // A dated or Codex variant is its model's.

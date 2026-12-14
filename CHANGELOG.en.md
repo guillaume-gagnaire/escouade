@@ -14,6 +14,7 @@ To write an entry: one or two short sentences, for a human reader. What they can
 - Servers: a server once taken stays taken, even with no device left. Its owner takes it back by setting another `ESCOUADE_OWNER` key. Thanks to @OshOEz (#71).
 - Team: a snapshot carries each device’s signed operations, and a snapshot from before is put aside for the journal. A project whose journal was already pruned can therefore no longer be read on a new device. Thanks to @OshOEz (#71).
 - Security: about ten more hardenings with no change in use: the app’s git, the Windows barrier, driven browsers, servers, the team and the build of plugins. Thanks to @OshOEz (#71).
+- Codex: the cache temperature now also prices the savings and a cold message on GPT-6.3 Astra, GPT-6.2 Sol, GPT-6.2 Astra and GPT-6.1 Terra; GPT-5.6 Sol is back at its listed price.
 
 ## [2.3.0-beta.24] — 2026-12-13
 

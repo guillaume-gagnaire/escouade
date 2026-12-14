@@ -9,14 +9,19 @@ pub struct Price {
 }
 
 /// OpenAI's models: id, then USD per million tokens of input, cached input and output, at the
-/// standard tier and short context (developers.openai.com/api/docs/pricing, read on 2026-10-17).
+/// standard tier and short context (developers.openai.com/api/docs/pricing, read on 2026-10-17;
+/// gpt-6.3-astra, gpt-6.2-sol, gpt-6.2-astra, gpt-6.1-terra and gpt-5.6-sol on 2026-12-14).
 /// Codex's own variants (`gpt-5-codex`) are their model's but where the grid names them.
-const GRID: [(&str, f64, f64, f64); 24] = [
+const GRID: [(&str, f64, f64, f64); 28] = [
+    ("gpt-6.3-astra", 8.0, 0.4, 40.0),
+    ("gpt-6.2-astra", 8.0, 0.4, 40.0),
+    ("gpt-6.2-sol", 2.0, 0.1, 10.0),
+    ("gpt-6.1-terra", 1.0, 0.05, 5.0),
     ("gpt-6-astra", 10.0, 1.0, 50.0),
     ("gpt-6.1-sol", 2.0, 0.1, 10.0),
     ("gpt-6-sol", 2.0, 0.2, 10.0),
     ("gpt-6-luna", 0.1, 0.01, 0.5),
-    ("gpt-5.6-sol", 4.0, 0.4, 20.0),
+    ("gpt-5.6-sol", 5.0, 0.5, 30.0),
     ("gpt-5.6-terra", 2.0, 0.2, 12.0),
     ("gpt-5.6-luna", 0.2, 0.02, 1.2),
     ("gpt-5.5", 5.0, 0.5, 30.0),
@@ -75,7 +80,7 @@ mod tests {
         for (model, sum) in [
             ("gpt-6-luna", 0.10 + 0.01 + 0.50),
             ("gpt-5.6-terra", 2.0 + 0.2 + 12.0),
-            ("gpt-5.6-sol", 4.0 + 0.4 + 20.0),
+            ("gpt-5.6-sol", 5.0 + 0.5 + 30.0),
             ("gpt-5.4-mini", 0.75 + 0.075 + 4.5),
             ("gpt-5.4", 2.5 + 0.25 + 15.0),
             ("gpt-5-2025-08-07", 1.25 + 0.125 + 10.0),
@@ -95,5 +100,60 @@ mod tests {
         let cost = estimate("gpt-6-luna", 1_000_000, 1_000_000, 1_000_000).unwrap();
         assert!(close(cost, 0.61));
         assert_eq!(estimate("claude-opus-5-5", 1, 1, 1), None);
+    }
+
+    #[test]
+    fn gpt_6_3_astra_is_priced() {
+        // developers.openai.com/api/docs/pricing, 2026-12-14: standard tier, short context.
+        let listed = Price {
+            input: 8.0,
+            cached: 0.4,
+            output: 40.0,
+        };
+        assert_eq!(price("gpt-6.3-astra"), Some(listed));
+    }
+
+    #[test]
+    fn gpt_6_2_sol_is_priced() {
+        // developers.openai.com/api/docs/pricing, 2026-12-14: standard tier, short context.
+        let listed = Price {
+            input: 2.0,
+            cached: 0.1,
+            output: 10.0,
+        };
+        assert_eq!(price("gpt-6.2-sol"), Some(listed));
+    }
+
+    #[test]
+    fn gpt_6_2_astra_is_priced() {
+        // developers.openai.com/api/docs/pricing, 2026-12-14: standard tier, short context.
+        let listed = Price {
+            input: 8.0,
+            cached: 0.4,
+            output: 40.0,
+        };
+        assert_eq!(price("gpt-6.2-astra"), Some(listed));
+    }
+
+    #[test]
+    fn gpt_6_1_terra_is_priced() {
+        // developers.openai.com/api/docs/pricing, 2026-12-14: standard tier, short context.
+        let listed = Price {
+            input: 1.0,
+            cached: 0.05,
+            output: 5.0,
+        };
+        assert_eq!(price("gpt-6.1-terra"), Some(listed));
+    }
+
+    #[test]
+    fn gpt_5_6_sol_is_priced() {
+        // developers.openai.com/api/docs/pricing, 2026-12-14: standard tier, short context.
+        let listed = Price {
+            input: 5.0,
+            cached: 0.5,
+            output: 30.0,
+        };
+        assert_eq!(price("gpt-5.6-sol"), Some(listed));
     }
 }
