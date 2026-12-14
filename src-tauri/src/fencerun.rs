@@ -253,6 +253,13 @@ impl Core {
         cfg!(windows) && !cfg!(test) && !e2e
     }
 
+    /// Told to the process that reads an account (its models, its quota) while agents run under the barrier, which that
+    /// process does not: its plugin loads none of the settings an agent may have written in the account's folder.
+    pub(crate) fn barrier_env(&self) -> Option<(String, String)> {
+        (self.barrier_on() && self.projects.read().iter().any(|p| p.private))
+            .then(|| ("ESCOUADE_BARRIER".to_string(), "1".to_string()))
+    }
+
     /// Where Escouade keeps what the barrier reads without writing it: the sets' copies of Git and the file of roots.
     /// Out of its data folder (refused to the sets), at the user's integrity level: an agent reads and runs them,
     /// without writing them.

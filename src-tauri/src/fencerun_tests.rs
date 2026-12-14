@@ -709,3 +709,23 @@ mod windows {
         h.core.stop_for_good();
     }
 }
+
+/// The reads of an account are told of the barrier only while there is one: a private project, and the barrier posed.
+#[tokio::test]
+async fn an_account_is_read_without_its_settings_only_under_the_barrier() {
+    let h = crate::core_tests::harness("barrier-env");
+    let (p, _) = h.project(false).await;
+    assert_eq!(h.core.barrier_env(), None);
+    h.core.barrier_forced.store(true, Ordering::Relaxed);
+    assert_eq!(h.core.barrier_env(), None, "no private project");
+    h.core
+        .projects
+        .write()
+        .iter_mut()
+        .filter(|x| x.id == p.id)
+        .for_each(|x| x.private = true);
+    assert_eq!(
+        h.core.barrier_env(),
+        Some(("ESCOUADE_BARRIER".into(), "1".into()))
+    );
+}

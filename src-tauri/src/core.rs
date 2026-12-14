@@ -5216,7 +5216,8 @@ impl Core {
         let version = engine::registry::version(harness, &program)
             .await
             .unwrap_or_default();
-        let env = [settings.agent_env(), accounts::launch_env(&account)].concat();
+        let mut env = [settings.agent_env(), accounts::launch_env(&account)].concat();
+        env.extend(self.barrier_env());
         let dir = std::env::temp_dir();
         self.before_claude(&account).await;
         match harness.read_told_models(program, env, &dir).await {
@@ -12791,7 +12792,8 @@ impl Core {
                 }
             }
         }
-        let env = [settings.claude_env(), accounts::launch_env(account)].concat();
+        let mut env = [settings.claude_env(), accounts::launch_env(account)].concat();
+        env.extend(self.barrier_env());
         let dir = accounts::config_dir(account, settings);
         match engine.read_quota(program, env, &dir).await {
             Ok(Some(usage::Reading::NotSignedIn)) => {

@@ -130,14 +130,16 @@ pub fn read(r: &AccountRead) -> AccountStep {
         // The same process for both: given no turn and no session.
         "models" | "quota" => {
             let mut args: Vec<String> = BASE_ARGS.iter().map(|s| s.to_string()).collect();
-            // None of the account's settings (`settings.json`: `apiKeyHelper`, hooks): under the Windows barrier an agent
-            // may write its account's folder, and this reading runs outside it.
             args.extend([
                 "--no-session-persistence".into(),
                 "--strict-mcp-config".into(),
-                "--setting-sources".into(),
-                String::new(),
             ]);
+            // None of the account's settings (`settings.json`: `apiKeyHelper`, hooks) while agents run under the Windows
+            // barrier: one may write its account's folder, and this reading runs outside it. Elsewhere that file is no
+            // boundary, and an account signed in by its `apiKeyHelper` needs it.
+            if r.env_names.iter().any(|n| n == "ESCOUADE_BARRIER") {
+                args.extend(["--setting-sources".into(), String::new()]);
+            }
             AccountStep::start(
                 Launch {
                     args,
