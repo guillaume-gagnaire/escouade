@@ -63,10 +63,10 @@ mod clipboard;
 mod closed;
 #[cfg(test)]
 mod closed_tests;
+#[cfg(test)]
 mod codex_tests;
 #[cfg(test)]
 mod codex_tui_tests;
-#[cfg(test)]
 mod codexallow;
 mod commands;
 #[cfg(test)]

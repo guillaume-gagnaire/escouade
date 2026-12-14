@@ -1364,7 +1364,7 @@ impl Team {
             if meta.scope.is_none() {
                 meta.scope = Some(*scope);
             }
-            opened.prove(&r)?;
+            opened.prove(r)?;
             r.load_snapshot(&opened.state, snap.upto)?;
             r.set_meta(&meta)?;
             return Ok(true);
@@ -1394,7 +1394,7 @@ impl Team {
             Ok(Some(opened)) => {
                 let r = self.open_replica(&project)?;
                 // A copy made before 2.3 takes the operations as signed it did not keep.
-                opened.prove(&r)?;
+                opened.prove(r)?;
                 let mut meta = r.meta()?;
                 meta.snapshot = Some(info.upto);
                 r.set_meta(&meta)

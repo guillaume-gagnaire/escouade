@@ -691,7 +691,8 @@ export default {
     copy: 'Fichiers copiés dans les worktrees',
     copyDesc: 'Seuls ceux que git ignore, jamais commités ; un motif par ligne : .env* à la racine, **/.env* partout.',
     codexCommands: 'Commandes de Codex sans demander',
-    codexCommandsDesc: 'Derrière la barrière, Codex demande pour presque chaque commande. Celles qui commencent ainsi passent ; une par ligne.',
+    codexCommandsDesc:
+      'Derrière la barrière, Codex demande pour presque chaque commande. Celles qui commencent ainsi passent ; une par ligne.',
     commit: 'Commit',
     commitDesc: 'Direct : Escouade propose un message, tu le relis et tu commites toi-même.',
     pagesOpen: 'Ouvrir les pages des lancements',
