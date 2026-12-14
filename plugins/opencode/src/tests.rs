@@ -580,6 +580,64 @@ fn an_unfenced_card_offers_always_as_it_did() {
     assert_eq!(body["reply"], "always");
 }
 
+/// « Accepter les modifications »: a plain commit goes by itself when git runs nothing but itself, wherever its call said
+/// it runs, before the permission or after; a hook, another folder or an option that reads a file gets its card.
+#[test]
+fn a_plain_commit_goes_without_a_card_unless_git_runs_a_hook() {
+    let wt = std::env::temp_dir().join(format!("opencode-git-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&wt);
+    std::fs::create_dir_all(&wt).unwrap();
+    let init = std::process::Command::new("git")
+        .args(["init", "-q"])
+        .current_dir(&wt)
+        .status();
+    assert!(init.unwrap().success());
+    let mut t =
+        crate::translate::Translator::new(&wt.to_string_lossy(), "m", Some("ses_1".into()), "fr");
+    t.set_mode("acceptEdits");
+    let mut number = 0;
+    // The cards shown, and the permissions answered.
+    let mut asks = |command: &str, workdir: &str, first: bool| {
+        number += 1;
+        let call = format!("call_{number}");
+        let asked = json!({ "type": "permission.asked", "properties": {
+            "id": format!("per_{number}"), "sessionID": "ses_1", "permission": "bash",
+            "patterns": [command], "always": [], "metadata": { "command": command },
+            "tool": { "callID": call },
+        } });
+        let running = json!({ "type": "message.part.updated", "properties": {
+            "sessionID": "ses_1", "part": {
+                "id": format!("prt_{number}"), "type": "tool", "tool": "bash", "callID": call,
+                "state": { "status": "running", "input": { "command": command, "workdir": workdir } },
+            },
+        } });
+        let mut items = Vec::new();
+        for frame in if first {
+            [&asked, &running]
+        } else {
+            [&running, &asked]
+        } {
+            t.frame(frame, &mut items);
+        }
+        let cards = items
+            .iter()
+            .filter(|i| matches!(i, escouade_plugin_protocol::engine::Item::Permission { .. }))
+            .count();
+        (cards, std::mem::take(&mut t.approved).len())
+    };
+    for first in [true, false] {
+        assert_eq!(asks("git commit -m x", "", first), (0, 1));
+        assert_eq!(asks("git commit -m x", "sub", first), (1, 0));
+        assert_eq!(asks("git commit -F x", "", first), (1, 0));
+        assert_eq!(asks("git commit -m x && curl y", "", first), (1, 0));
+        assert_eq!(asks("rm -rf build", "", first), (1, 0));
+    }
+    std::fs::write(wt.join(".git/hooks/pre-commit"), "#!/bin/sh\n").unwrap();
+    assert_eq!(asks("git commit -m x", "", true), (1, 0));
+    assert_eq!(asks("git add a", "", true), (0, 1));
+    let _ = std::fs::remove_dir_all(wt);
+}
+
 #[test]
 fn a_session_gone_starts_a_new_one_and_a_server_that_fails_refuses_it() {
     let mut f = Fake::default();

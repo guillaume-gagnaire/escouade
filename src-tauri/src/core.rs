@@ -1648,6 +1648,11 @@ async fn copy_worktree(
     Ok((path, branch, wt.base_branch.clone()))
 }
 
+/// Whether `command` is one of those a plugin judges by the git hooks it runs (`fs/gitProtected`).
+fn adds_or_commits(command: &str) -> bool {
+    command.contains("git") && (command.contains("add") || command.contains("commit"))
+}
+
 /// Haiku's role when it names an agent from its first message.
 pub(crate) fn naming_system(lang: i18n::Lang) -> String {
     tr_in!(
@@ -4125,6 +4130,9 @@ impl Core {
         if changed {
             self.update_tray();
         }
+        for asked in &fx.asked {
+            self.say_git_hooks(id, &asked.input);
+        }
         // The plugins that decide answer first (PLG-8): the user is told only if they leave it.
         let notify = if fx.asked.is_empty() {
             fx.notify
@@ -4145,6 +4153,31 @@ impl Core {
             );
             self.on_turn_end(id, end);
         }
+    }
+
+    /// The card of a `git add` or a `git commit` is there for a hook the user never let run: the conversation says which.
+    fn say_git_hooks(self: &Arc<Self>, id: &str, input: &serde_json::Value) {
+        if !input["command"].as_str().is_some_and(adds_or_commits) {
+            return;
+        }
+        let Ok(h) = self.agent(id) else { return };
+        let cwd = h.lock().meta.cwd.clone();
+        let hooks = self.plugin_runtime.git_hooks().asked(Path::new(&cwd));
+        if hooks.is_empty() {
+            return;
+        }
+        let hooks = hooks.join(", ");
+        let _ = self.with_agent(id, |rt, fx| {
+            rt.notice(
+                "info",
+                tr!(
+                    "Hook git nouveau ou modifié : {hooks}. L’autoriser une fois l’accepte dans ce projet, jusqu’à sa prochaine modification.",
+                    "Git hook new or changed: {hooks}. Allowing it once accepts it in this project, until it next changes."
+                ),
+                fx,
+            );
+            Ok(())
+        });
     }
 
     fn notify_agent_now(
@@ -7782,6 +7815,17 @@ impl Core {
             rt.answer_permission_in(request_id, decision, message, by, auto, fx)
         })?;
         if let Some((tool, command)) = asked {
+            // The user's own click lets its hooks run from now on: no rule, no Overseer, no MCP client does.
+            if decision != "deny"
+                && by.is_none()
+                && decider == crate::teamaudit::Decider::Member
+                && command.as_deref().is_some_and(adds_or_commits)
+            {
+                let cwd = self.agent(id)?.lock().meta.cwd.clone();
+                if let Err(e) = self.plugin_runtime.git_hooks().accept(Path::new(&cwd)) {
+                    log::warn!("agent {id}: its git hooks accepted were not saved: {e}");
+                }
+            }
             self.audit_permission(id, &tool, command.as_deref(), decision, decider);
         }
         Ok(())

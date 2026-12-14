@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.2.8
+
+- In Accept edits, a plain `git add` or `git commit` goes through without a card only when Escouade finds the repository safe: no hook the user has not let run, no repository inside it (`fs/gitProtected`, `permissions.files: agentRepo`).
+
 ## 2.2.7
 
 - The 2.2 and 2.3 lines of Escouade ship the same plugin again: each turn’s spend by model, a subagent’s steps on their message’s model (`turnModels`, 2.2.6 and ESC-662), still written in JSON on the published protocol crate (ESC-701).

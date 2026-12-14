@@ -517,7 +517,15 @@ impl Files {
                 ..AgentPlace::default()
             },
         );
-        let access = Access::new(&manifest, &base.join("plugin"), base.join("temp"), agents);
+        let access = Access::new(
+            &manifest,
+            &base.join("plugin"),
+            base.join("temp"),
+            agents,
+            Arc::new(crate::plugins::githooks::GitHooks::new(
+                base.join("git-hooks.json"),
+            )),
+        );
         Files { base, access }
     }
 

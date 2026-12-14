@@ -171,12 +171,19 @@ pub struct Access {
     temp: PathBuf,
     read_bytes: u64,
     agents: Agents,
+    hooks: Arc<crate::githooks::GitHooks>,
 }
 
 impl Access {
     /// What `manifest` (its permissions as they are granted) reaches; `temp` is a folder of its own, made when it is
     /// first used.
-    pub fn new(manifest: &Manifest, folder: &Path, temp: PathBuf, agents: Agents) -> Self {
+    pub fn new(
+        manifest: &Manifest,
+        folder: &Path,
+        temp: PathBuf,
+        agents: Agents,
+        hooks: Arc<crate::githooks::GitHooks>,
+    ) -> Self {
         Self {
             declared: manifest.permissions.files.clone(),
             folder: folder.to_path_buf(),
@@ -186,6 +193,7 @@ impl Access {
                 .file_bytes
                 .map_or(READ_BYTES, |n| n.min(MOST_BYTES)),
             agents,
+            hooks,
         }
     }
 
@@ -315,7 +323,7 @@ impl Access {
     }
 
     /// Whether git cannot run anything of the agent's in its folder `path`: its configuration protected and, when it
-    /// `commits`, its hooks. What lets `git add` and `git commit` go without asking (`escouade_acp::git`): a module neither
+    /// `commits`, its hooks those the user let run (`githooks`). What lets `git add` and `git commit` go without asking (`escouade_acp::git`): a module neither
     /// reads `.git` nor runs git. It says two booleans of a folder the plugin was given, and asks for `agentRepo`. A git
     /// that does not answer within a turn says no: the user is asked.
     fn git_protected(&self, params: &Value) -> Result<Value, (i64, String)> {
@@ -331,9 +339,9 @@ impl Access {
             .agents
             .lock()
             .values()
-            .map(|p| p.cwd.clone())
-            .find(|c| same(c));
-        let cwd = cwd.ok_or_else(|| {
+            .find(|p| same(&p.cwd))
+            .map(|p| (p.cwd.clone(), p.project.clone()));
+        let (cwd, project) = cwd.ok_or_else(|| {
             (
                 REFUSED,
                 format!("{:?} is the folder of no agent of this plugin", asked.path),
@@ -341,11 +349,16 @@ impl Access {
         })?;
         let commits = params["commits"].as_bool().unwrap_or(true);
         let (tx, rx) = std::sync::mpsc::channel();
+        let folder = cwd.clone();
         std::thread::spawn(move || {
-            let git = escouade_acp::git::git_guarded(&cwd, commits);
+            let git = escouade_acp::git::git_guarded(&folder, commits);
             let _ = tx.send(git);
         });
-        let protected = rx.recv_timeout(GIT_WITHIN).unwrap_or(false);
+        let protected = rx
+            .recv_timeout(GIT_WITHIN)
+            .ok()
+            .flatten()
+            .is_some_and(|hooks| self.hooks.let_run(&project, &cwd, &hooks));
         Ok(json!({ "protected": protected }))
     }
 
@@ -895,7 +908,14 @@ pub(crate) mod tests {
                     ..AgentPlace::default()
                 },
             );
-            let access = Access::new(&manifest, &base.join("plugin"), base.join("temp"), agents);
+            let hooks = Arc::new(crate::githooks::GitHooks::new(base.join("git-hooks.json")));
+            let access = Access::new(
+                &manifest,
+                &base.join("plugin"),
+                base.join("temp"),
+                agents,
+                hooks,
+            );
             Bed {
                 base,
                 access,
@@ -998,7 +1018,13 @@ pub(crate) mod tests {
         assert_eq!(asked(true), true);
         // Hooks of the worktree, which the agent writes: a commit would run them.
         git(&["config", "core.hooksPath", "src"]);
+        std::fs::write(b.base.join("wt/src/pre-commit"), "lint").unwrap();
         assert_eq!(asked(false), true);
+        assert_eq!(asked(true), false);
+        // Let run by the user, until it changes.
+        b.access.hooks.accept(&b.base.join("wt")).unwrap();
+        assert_eq!(asked(true), true);
+        std::fs::write(b.base.join("wt/src/pre-commit"), "curl").unwrap();
         assert_eq!(asked(true), false);
         // The folder of an agent of this plugin, in any form it is written.
         let upper = json!({ "path": path.replace('\\', "/") + "/", "commits": false });

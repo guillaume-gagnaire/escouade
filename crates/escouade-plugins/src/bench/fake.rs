@@ -212,7 +212,15 @@ fn capabilities(
         told: told.clone(),
         processes: manifest.limits.processes,
     });
-    let access = files::Access::new(manifest, folder, scratch.join("temp"), agents);
+    let access = files::Access::new(
+        manifest,
+        folder,
+        scratch.join("temp"),
+        agents,
+        Arc::new(crate::githooks::GitHooks::new(
+            scratch.join("git-hooks.json"),
+        )),
+    );
     wasm::Capabilities::new(access, procs, told)
 }
 

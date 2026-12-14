@@ -4178,10 +4178,13 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
         },
       ]);
     // A permission with a long summary, still answered from the list (ESC-249).
-    if (text.includes('permission longue')) {
+    // "permission commit": a `git commit`, whose card may be there for a hook.
+    if (text.includes('permission longue') || text.includes('permission commit')) {
       const tuid = `toolu_p${msg}`;
       const input = {
-        command: 'npx playwright test tests/e2e/checkout-sdk-surcharge-avec-la-bascule-sandbox.spec.ts --project=chromium --reporter=line',
+        command: text.includes('commit')
+          ? 'git commit -m x'
+          : 'npx playwright test tests/e2e/checkout-sdk-surcharge-avec-la-bascule-sandbox.spec.ts --project=chromium --reporter=line',
         description: 'Lance les tests de la page de démo',
       };
       assistant({ type: 'tool_use', id: tuid, name: 'Bash', input });
