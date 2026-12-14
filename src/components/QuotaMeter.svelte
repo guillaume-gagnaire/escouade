@@ -9,6 +9,7 @@
     projectionMode,
     projectionTip,
     quotaTip,
+    HOT_PCT,
   } from '../lib/accounts';
   import { fCountdown, fPct } from '../lib/format';
   import { t } from '../lib/i18n';
@@ -63,7 +64,7 @@
   <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
   <span
     class="bar gauge"
-    class:hot={pct > 80}
+    class:hot={pct > HOT_PCT}
     role="meter"
     tabindex={focusable && !detail ? 0 : undefined}
     aria-label={name}
