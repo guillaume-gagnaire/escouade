@@ -2331,6 +2331,10 @@ export interface Agent {
   account: string;
   /** The account it ran on before « Reprendre sur <compte> » moved it, until a turn ends on the new one: a turn that fails there is the resume’s failure. */
   movedFrom: string | null;
+  /** The account asked for by hand, moved to as soon as the agent is free ('' : « Auto »). */
+  pendingAccount?: string | null;
+  /** The account chosen by hand that « Changer de compte à » does not leave before its reset. */
+  keptAccount?: string | null;
   /** The harness it left by a handover (« Continuer sur <harness> »): set aside until `until` (the reset of its quota; null: left with quota to spare), then offered back, never gone back to by itself. */
   handedFrom: HandedFrom | null;
   /** Stopped by a sign-in of its account that Claude Code could not refresh (ESC-162): the account is to sign in again, and the agent goes on by itself once it has. */

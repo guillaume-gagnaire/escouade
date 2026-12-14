@@ -2969,6 +2969,12 @@ pub struct AgentMeta {
     /// The resume it waited for on that account (`resume_at`), which the move dropped: where it waits
     /// again when it goes back, if the account's windows no longer say when it resets.
     pub moved_resume_at: Option<i64>,
+    /// The account asked for by hand (the « Compte » chip, `switch_agent_account`), moved to as soon
+    /// as the agent is free; empty: « Auto », the account a new agent of its project would go to.
+    pub pending_account: Option<String>,
+    /// The account chosen by hand it runs on, which « Changer de compte à » does not leave before
+    /// the reset of the window that would make it leave.
+    pub kept_account: Option<String>,
     /// The harness it left by a handover (« Continuer sur <harness> »), until it goes back: set
     /// aside until its quota resets, then offered back (« Revenir sur <harness> »), never gone
     /// back to by itself.
@@ -4366,6 +4372,20 @@ mod tests {
         .unwrap();
         assert_eq!(v["movedFrom"], json!("principal"));
         assert_eq!(v["movedResumeAt"], json!(1_790_000_000_000_i64));
+        // Nor an account asked for by hand, nor one kept from the threshold's switch.
+        let m: AgentMeta =
+            serde_json::from_value(json!({ "id": "a1", "sessionId": "s1" })).unwrap();
+        assert_eq!((m.pending_account, m.kept_account), (None, None));
+        let v = serde_json::to_value(AgentMeta {
+            pending_account: Some("equipe".into()),
+            kept_account: Some("pro".into()),
+            ..Default::default()
+        })
+        .unwrap();
+        assert_eq!(v["pendingAccount"], json!("equipe"));
+        assert_eq!(v["keptAccount"], json!("pro"));
+        let v = serde_json::to_value(AgentMeta::default()).unwrap();
+        assert_eq!(v["pendingAccount"], json!(null));
     }
 
     #[test]
