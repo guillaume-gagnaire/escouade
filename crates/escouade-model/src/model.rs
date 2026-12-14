@@ -2975,6 +2975,8 @@ pub struct AgentMeta {
     /// The account chosen by hand it runs on, which « Changer de compte à » does not leave before
     /// the reset of the window that would make it leave.
     pub kept_account: Option<String>,
+    /// When it was chosen (ms): only a reading of its quota after it can tell its window reset.
+    pub kept_at: Option<i64>,
     /// The harness it left by a handover (« Continuer sur <harness> »), until it goes back: set
     /// aside until its quota resets, then offered back (« Revenir sur <harness> »), never gone
     /// back to by itself.

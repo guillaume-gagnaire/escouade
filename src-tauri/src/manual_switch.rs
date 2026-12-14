@@ -183,6 +183,7 @@ impl Core {
             }
             let _ = self.with_agent(id, |rt, _| {
                 rt.meta.pending_account = None;
+                rt.meta.kept_at = kept.as_ref().map(|_| now_ms());
                 rt.meta.kept_account = kept;
                 Ok(())
             });
@@ -208,7 +209,8 @@ impl Core {
         let (to_name, from_name) = (name_in(lang, &to), name_in(lang, &moved.from));
         let _ = self.with_agent(id, |rt, fx| {
             rt.meta.pending_account = None;
-            rt.meta.kept_account = kept;
+            rt.meta.kept_at = kept.as_ref().map(|_| now_ms());
+                rt.meta.kept_account = kept;
             rt.notice(
                 "switch",
                 tr!(

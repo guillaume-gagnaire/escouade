@@ -6,7 +6,7 @@ use crate::codex_tui_tests::new_codex_agent;
 use crate::core_tests::{agent_on, config_dirs, extra_account, harness, Harness};
 use crate::manual_switch::Switch;
 use crate::model::*;
-use crate::switching_tests::{cwd, notices, pro_and_team, turn_over};
+use crate::switching_tests::{cwd, notices, pro_and_team, turn_over, uses};
 use serde_json::json;
 
 /// The notices of the agent that say it moved by hand.
@@ -350,4 +350,46 @@ async fn a_kept_request_is_saved_with_the_agent() {
     let (reloaded, _rx) = crate::core::Core::load(app.handle().clone(), h.core.data.clone());
     let meta = reloaded.agent(&id).unwrap().lock().meta.clone();
     assert_eq!(meta.pending_account.as_deref(), Some("equipe"));
+}
+
+#[tokio::test]
+async fn a_chosen_account_past_the_threshold_is_kept_until_its_reset() {
+    let h = harness("manual-kept");
+    let (p, _) = h.project(true).await;
+    let (_pro, team) = pro_and_team(&h);
+    uses(&team, "fake-pct", 96);
+    let id = agent_on(&h, &p, "pro").await.id;
+    turn_over(&h, &id, "Bonjour").await;
+    assert_eq!(
+        h.core.request_account(&id, "equipe").await.unwrap(),
+        Switch::Done
+    );
+    // Past « Changer de compte à » (95 %), but chosen by hand: it stays, and says nothing of it.
+    turn_over(&h, &id, "Encore").await;
+    turn_over(&h, &id, "Et encore").await;
+    assert_eq!(h.agent(&id).account, "equipe");
+    assert_eq!(notices(&h, &id).len(), 1);
+    // Équipe reset: kept no more.
+    uses(&team, "fake-pct", 10);
+    turn_over(&h, &id, "Remis à zéro").await;
+    h.wait("kept no more", |h| h.agent(&id).kept_account.is_none())
+        .await;
+    // Past the threshold again: the switch has its say once more.
+    uses(&team, "fake-pct", 96);
+    turn_over(&h, &id, "Encore plein").await;
+    h.wait("back on Pro", |h| h.agent(&id).account == "pro")
+        .await;
+}
+
+#[tokio::test]
+async fn another_move_forgets_the_account_kept() {
+    let h = harness("manual-kept-forgotten");
+    let (p, _) = h.project(true).await;
+    pro_and_team(&h);
+    let id = agent_on(&h, &p, "pro").await.id;
+    turn_over(&h, &id, "Bonjour").await;
+    h.core.request_account(&id, "equipe").await.unwrap();
+    assert_eq!(h.agent(&id).kept_account.as_deref(), Some("equipe"));
+    h.core.move_session(&id, "pro").await.unwrap();
+    assert_eq!(h.agent(&id).kept_account, None);
 }

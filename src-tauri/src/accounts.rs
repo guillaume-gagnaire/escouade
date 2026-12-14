@@ -2558,6 +2558,9 @@ impl Core {
         let resume_at = {
             let mut rt = h.lock();
             rt.meta.account = to.id.clone();
+            // Kept by hand on the account it leaves: nothing to keep any more.
+            rt.meta.kept_account = None;
+            rt.meta.kept_at = None;
             let lang = crate::i18n::ui();
             rt.fact(crate::facts::Body::AccountSwitched {
                 from: name_in(lang, &from),

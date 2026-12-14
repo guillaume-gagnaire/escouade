@@ -221,8 +221,27 @@ impl Core {
         .leaving;
         let Some(meter) = leaving else {
             self.switch_told.lock().remove(id);
+            // Its window reset, as a reading after the choice tells: an account chosen by hand is
+            // the switch's again.
+            let kept_at = h.lock().meta.kept_at;
+            let read_after = |at: i64| {
+                usage
+                    .iter()
+                    .any(|u| u.id == account.id && !u.meters.is_empty() && u.updated_at > at)
+            };
+            if kept_at.is_some_and(read_after) {
+                let _ = self.with_agent(id, |rt, _| {
+                    rt.meta.kept_account = None;
+                    rt.meta.kept_at = None;
+                    Ok(())
+                });
+            }
             return false;
         };
+        // Chosen by hand: it stays until that window resets, saying nothing (the user knows).
+        if h.lock().meta.kept_account.as_deref() == Some(account.id.as_str()) {
+            return false;
+        }
         let lang = i18n::ui();
         let from = accounts::name_in(lang, &account);
         let target = match self.other_account(id, board::pick_threshold(&settings)) {
