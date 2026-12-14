@@ -154,6 +154,12 @@ fn calls_of(commands: &[Vec<String>]) -> Option<Calls> {
     (!subcommands.is_empty()).then_some(Calls { subcommands })
 }
 
+/// The commands `command` runs (an argv, as Codex gives it), split on `&&`, each as its words, when `shown` says the same;
+/// None at the least doubt.
+pub fn plain_commands(command: &str, shown: &str) -> Option<Vec<Vec<String>>> {
+    commands_of(command, &[shown])
+}
+
 /// The commands of the argv `command`, when its summary `actions` says the same.
 fn commands_of(command: &str, actions: &[&str]) -> Option<Vec<Vec<String>>> {
     let argv = posix_words(command)?;

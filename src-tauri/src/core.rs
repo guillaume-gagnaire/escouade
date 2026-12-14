@@ -1985,6 +1985,7 @@ pub(crate) fn blank_project(path: &str) -> Project {
         run_commands: Vec::new(),
         board: BoardSettings::default(),
         worktree_copy: default_worktree_copy(),
+        codex_commands: crate::model::default_codex_commands(),
         worktree_setup: Vec::new(),
         worktree_teardown: Vec::new(),
         integrations: ProjectIntegrations::default(),
@@ -4130,14 +4131,20 @@ impl Core {
         if changed {
             self.update_tray();
         }
-        for asked in &fx.asked {
+        let (mut asks, mut notify) = (fx.asked, fx.notify);
+        let before = asks.len();
+        asks.retain(|a| !self.codex_allows(id, &a.request_id));
+        if before > 0 && asks.is_empty() {
+            notify = None;
+        }
+        for asked in &asks {
             self.say_git_hooks(id, &asked.input);
         }
         // The plugins that decide answer first (PLG-8): the user is told only if they leave it.
-        let notify = if fx.asked.is_empty() {
-            fx.notify
+        let notify = if asks.is_empty() {
+            notify
         } else {
-            self.plugins_decide(id, project_id, name, fx.asked, fx.notify)
+            self.plugins_decide(id, project_id, name, asks, notify)
         };
         if let Some(alert) = notify {
             self.notify_agent_now(alert, id, project_id, name);
@@ -7810,6 +7817,13 @@ impl Core {
             .agent(id)
             .ok()
             .and_then(|h| h.lock().pending_tool(request_id));
+        // Kept by Escouade for the project, not by Codex for its session.
+        let decision =
+            if decision == "always" && by.is_none() && self.codex_allow_from_now(id, request_id)? {
+                "allow"
+            } else {
+                decision
+            };
         self.with_agent(id, |rt, fx| {
             let auto = self.takes_auto(rt.meta.engine, &rt.meta.account, &rt.meta.model);
             rt.answer_permission_in(request_id, decision, message, by, auto, fx)
@@ -10683,6 +10697,7 @@ impl Core {
         cur.git_fetch = p.git_fetch.clamped();
         cur.run_commands = p.run_commands;
         cur.worktree_copy = p.worktree_copy;
+        cur.codex_commands = p.codex_commands;
         cur.worktree_setup = p.worktree_setup;
         cur.worktree_teardown = p.worktree_teardown;
         cur.commit_mode = p.commit_mode;

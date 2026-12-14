@@ -237,6 +237,21 @@
   >
     <Switch label={t('settings.project.private')} bind:on={draft.private} />
   </Row>
+  {#if barrier?.applies}
+    <Row label={t('settings.project.codexCommands')} desc={t('settings.project.codexCommandsDesc')} descId="codex-commands-desc" wide>
+      <textarea
+        class="field mono commands"
+        rows="6"
+        aria-label={t('settings.project.codexCommands')}
+        aria-describedby="codex-commands-desc"
+        value={draft.codexCommands.join('\n')}
+        onchange={(e) =>
+          (draft.codexCommands = e.currentTarget.value
+            .split('\n')
+            .map((l) => l.trim())
+            .filter(Boolean))}></textarea>
+    </Row>
+  {/if}
   {#if draft.private}
     {@const harness = engineName(privateEngine)}
     {#if switchedOn && barrier?.applies}
@@ -429,6 +444,12 @@
 </Group>
 
 <style>
+  .commands {
+    width: 320px;
+    max-width: 100%;
+    resize: vertical;
+    font-size: 12px;
+  }
   /* What `accounts.reservation` imposes (ESC-564): a padlock and who imposes it, as a locked row says it. */
   .lock {
     display: flex;

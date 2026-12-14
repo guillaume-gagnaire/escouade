@@ -1378,6 +1378,30 @@ impl AgentRt {
         Some((p.view.tool.clone(), command))
     }
 
+    /// All the request `request_id` was asked with.
+    pub(crate) fn pending_input(&self, request_id: &str) -> Option<Value> {
+        let p = self.pending.iter().find(|p| p.item_id == request_id)?;
+        Some(p.input.clone())
+    }
+
+    /// The card of `request_id` says what « Toujours autoriser » keeps (`said`), for good and not for the session.
+    pub(crate) fn offer_always(&mut self, request_id: &str, said: &str, fx: &mut Effects) {
+        let Some(p) = self.pending.iter_mut().find(|p| p.item_id == request_id) else {
+            return;
+        };
+        let said = match &p.view.description {
+            Some(d) => format!("{d}\n{said}"),
+            None => said.to_string(),
+        };
+        p.view.description = Some(said.clone());
+        p.view.always_scope = None;
+        self.patch(
+            request_id,
+            json!({ "description": said, "alwaysScope": null }),
+            fx,
+        );
+    }
+
     #[cfg(test)]
     pub fn has_pending(&self, request_id: &str) -> bool {
         self.pending.iter().any(|p| p.item_id == request_id)

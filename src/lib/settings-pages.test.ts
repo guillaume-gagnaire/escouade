@@ -125,6 +125,7 @@ const PROJECT_KEYS: Record<Exclude<keyof ProjectDraft, 'board'>, true> = {
   worktreeBase: true,
   runCommands: true,
   copy: true,
+  codexCommands: true,
   worktreeSetup: true,
   worktreeTeardown: true,
   commitMode: true,

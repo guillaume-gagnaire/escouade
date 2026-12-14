@@ -1256,6 +1256,9 @@ pub struct Project {
     /// Untracked files of the project copied into every new worktree (glob patterns).
     #[serde(default = "default_worktree_copy")]
     pub worktree_copy: Vec<String>,
+    /// The starts of the commands Codex runs without a card behind the barrier of « Projet privé » (`codexallow`).
+    #[serde(default = "default_codex_commands")]
+    pub codex_commands: Vec<String>,
     /// Run in every new worktree, one after the other, before its agent's first message
     /// (dependencies, generated code…).
     #[serde(default)]
@@ -1805,6 +1808,38 @@ pub struct WorktreeStep {
 /// `true`, for a setting on by default.
 pub fn yes() -> bool {
     true
+}
+
+/// Tests, builds, and git's readings.
+pub fn default_codex_commands() -> Vec<String> {
+    [
+        "git status",
+        "git diff",
+        "git log",
+        "git show",
+        "npm test",
+        "npm run test",
+        "npm run build",
+        "npm run lint",
+        "pnpm test",
+        "pnpm build",
+        "pnpm lint",
+        "yarn test",
+        "yarn build",
+        "bun test",
+        "cargo test",
+        "cargo build",
+        "cargo check",
+        "cargo clippy",
+        "go test",
+        "go build",
+        "dotnet test",
+        "dotnet build",
+        "pytest",
+        "python -m pytest",
+    ]
+    .map(String::from)
+    .to_vec()
 }
 
 pub fn default_worktree_copy() -> Vec<String> {

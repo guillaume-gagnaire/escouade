@@ -1021,6 +1021,8 @@ export interface Project {
   board: BoardSettings;
   /** Untracked files of the project copied into every new worktree (glob patterns). */
   worktreeCopy: string[];
+  /** The starts of the commands Codex runs without a card behind the barrier of « Projet privé » (Windows). */
+  codexCommands?: string[];
   /** Run in every new worktree, one after the other, before its agent's first message. */
   worktreeSetup: WorktreeStep[];
   /** Run in a worktree before the app removes it. */
