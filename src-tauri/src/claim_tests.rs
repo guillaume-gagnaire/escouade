@@ -343,6 +343,44 @@ async fn a_revoked_owner_never_takes_the_server_again_by_its_key() {
     assert!(api.claimable());
 }
 
+/// The owner lost the computer that claimed the server, and a device is still paired: another key inscribed takes it
+/// again, as the team server does (MT-2), however many times it started meanwhile; then that key is the one that took it.
+#[tokio::test(flavor = "multi_thread")]
+async fn another_owner_s_key_takes_the_server_again_though_a_device_is_left() {
+    let (_dir, _h, api) = fresh("ex2-recover", by_owner(None)).await;
+    let addr = api.addr();
+    let address = format!("http://{addr}");
+    let sign = |s: &str, ch: &str| c::message(&format!("http://{addr}"), s, ch, None);
+    let first = claim_by_key(addr, &address, SEED, sign).await;
+    assert_eq!(reason_of(&first), None, "{first:?}");
+    let other = || {
+        let mut other = by_owner(None);
+        other.owner = Some(OwnerKey::of_seed(&OTHER));
+        other
+    };
+    api.set_claim(Some(other()));
+    assert!(api.claimable(), "its device is still there");
+    api.set_claim(Some(other()));
+    assert!(api.claimable(), "started once more before the claim");
+    let lost = claim_by_key(addr, &address, SEED, sign).await;
+    assert_ne!(reason_of(&lost), None, "the key of before: {lost:?}");
+    let again = claim_by_key(addr, &address, OTHER, sign).await;
+    assert_eq!(reason_of(&again), None, "{again:?}");
+    assert_eq!(
+        api.devices().list().len(),
+        2,
+        "the one of before is the owner's to revoke"
+    );
+    assert!(!api.claimable());
+    for device in api.devices().list() {
+        assert!(api.devices().revoke(&device.id).unwrap());
+    }
+    api.set_claim(Some(other()));
+    assert!(!api.claimable(), "taken by that key");
+    api.set_claim(Some(by_owner(None)));
+    assert!(api.claimable(), "another one than that key");
+}
+
 /// A server that serves its own certificate on 127.0.0.1, without a device, claimed by `claim`.
 async fn own_tls(
     name: &str,

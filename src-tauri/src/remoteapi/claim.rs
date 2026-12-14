@@ -16,8 +16,8 @@
 //!   the client checks it against the certificate it sees **before** it signs or pins anything.
 //!
 //! A server taken (a device paired) is never taken again by these ways, its last device revoked
-//! (`devices::TAKEN_FILE`): the owner who lost every device revokes them, then inscribes another `ESCOUADE_OWNER`, or
-//! pairs with `escouade-server pair`. No new primitive: Ed25519, HMAC-SHA-256, SHA-256 (§ 17).
+//! (`devices::TAKEN_FILE`): the owner who lost their computer inscribes another `ESCOUADE_OWNER` and restarts it, the new
+//! key alone takes it again, as on the team server. No new primitive: Ed25519, HMAC-SHA-256, SHA-256 (§ 17).
 
 use base64::Engine as _;
 use ed25519_dalek::{Signature, Signer, SigningKey, VerifyingKey};

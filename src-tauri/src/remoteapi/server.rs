@@ -567,8 +567,8 @@ impl RemoteApi {
         super::claim::log_line(code.as_deref(), fingerprint.as_ref())
     }
 
-    /// No device was ever paired: the server waits for its owner (`/.well-known/escouade`'s `claimable`). Once taken, it
-    /// never waits again, its last device revoked, unless another owner's key was inscribed since.
+    /// The server waits for its owner (`/.well-known/escouade`'s `claimable`): it was never taken. Once taken, it never
+    /// waits again, its last device revoked, unless another owner's key was inscribed since (its recovery).
     pub fn claimable(&self) -> bool {
         self.devices.refresh();
         self.devices.untaken()
@@ -1277,6 +1277,9 @@ impl RemoteApi {
                         ""
                     }
                 );
+                if let Err(e) = self.devices.taken_by(claim.owner.map(|k| k.line())) {
+                    log::warn!("remote API: {e:#}");
+                }
                 Ok((device, token))
             }
             Err(e) => {

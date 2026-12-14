@@ -64,8 +64,9 @@ struct Trace {
     hash: String,
 }
 
-/// What [`TAKEN_FILE`] holds: the owner's key inscribed (`ESCOUADE_OWNER`, its line) while the server was taken, none
-/// when none was. That key claims nothing any more; another one, inscribed since, does.
+/// What [`TAKEN_FILE`] holds: the owner's key that took the server (`ESCOUADE_OWNER`, its line), none when none was
+/// inscribed. That key claims nothing any more; another one, inscribed since, does (the owner's recovery, as on the team
+/// server: MT-2).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 struct Taken {
@@ -328,17 +329,14 @@ impl Devices {
         }
     }
 
-    /// Whether the server still waits for its owner: no device, and it was never taken, or another owner's key was
-    /// inscribed since. The list emptied by a revocation reopens nothing (its computer's key is the claim's).
+    /// Whether the server waits for its owner: it was never taken, or another owner's key than the one that took it was
+    /// inscribed since, its devices left or not. The list emptied by a revocation reopens nothing.
     pub fn untaken(&self) -> bool {
-        if !self.known.read().is_empty() {
-            return false;
-        }
         let Some(file) = &self.file else {
-            return true;
+            return self.known.read().is_empty();
         };
         match read_taken(&file.with_file_name(TAKEN_FILE)) {
-            None => true,
+            None => self.known.read().is_empty(),
             Some(taken) => {
                 let owner = self.owner.lock();
                 owner.is_some() && *owner != taken.owner
@@ -346,8 +344,20 @@ impl Devices {
         }
     }
 
-    /// [`TAKEN_FILE`] written while there is a device: the server is taken, with the key inscribed now (else the one
-    /// it said before).
+    /// The server was taken by `owner`, the key inscribed (none: by the code of its log): what its claim says.
+    pub fn taken_by(&self, owner: Option<String>) -> Result<()> {
+        let Some(file) = &self.file else {
+            return Ok(());
+        };
+        crate::paths::write_private(
+            &file.with_file_name(TAKEN_FILE),
+            &serde_json::to_vec_pretty(&Taken { owner })?,
+        )
+        .with_context(|| format!("writing {TAKEN_FILE}"))
+    }
+
+    /// [`TAKEN_FILE`] written once there is a device, when it was not yet: the server is taken, with the key inscribed
+    /// now. Never written over: the key that took the server stays, whichever is inscribed since.
     fn mark_taken(&self) -> Result<()> {
         let Some(file) = &self.file else {
             return Ok(());
@@ -355,17 +365,11 @@ impl Devices {
         if self.known.read().is_empty() {
             return Ok(());
         }
-        let mark = file.with_file_name(TAKEN_FILE);
-        let before = read_taken(&mark);
-        let said = before.as_ref().and_then(|t| t.owner.clone());
-        let now = Taken {
-            owner: self.owner.lock().clone().or(said),
-        };
-        if before.as_ref() == Some(&now) {
+        if read_taken(&file.with_file_name(TAKEN_FILE)).is_some() {
             return Ok(());
         }
-        crate::paths::write_private(&mark, &serde_json::to_vec_pretty(&now)?)
-            .with_context(|| format!("writing {TAKEN_FILE}"))
+        let owner = self.owner.lock().clone();
+        self.taken_by(owner)
     }
 
     /// `change` made to the devices as the file holds them now, then written, one process at a time (the file's lock):
