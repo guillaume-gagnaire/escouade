@@ -149,11 +149,11 @@ checksum = "92773504d58c093f6de2459af4af33faa518c13451eb8f2b5698ed3d36e7c813"
 
 [[package]]
 name = "escouade-acp"
-version = "0.1.6"
+version = "0.1.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3d0e005bb0a29845df80b2d6728bec60fd753bd8e79872b80e6bcea70fcbf9f3"
+checksum = "9f4164eda35da8f24fcf326225db0f4a0e3aca6b90bcbd3ab062fc60cf4c80a8"
 dependencies = [
- "base64 0.22.1",
+ "base64 0.23.1",
  "dunce",
  "escouade-plugin-protocol",
  "serde",
@@ -179,7 +179,7 @@ dependencies = [
 
 [[package]]
 name = "escouade-plugin-mistral"
-version = "2.2.7"
+version = "2.2.8"
 dependencies = [
  "escouade-acp",
  "escouade-plugin-protocol",
@@ -189,9 +189,9 @@ dependencies = [
 
 [[package]]
 name = "escouade-plugin-protocol"
-version = "0.1.2"
+version = "0.1.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "231d0e1e9409841e4d47285f2624e50dafea15403cca1f5ed7f444ba890e2fff"
+checksum = "d853dabc1de634ae1de336e37d62075f12b11d7ef5802de3e2a2d7455d2055ce"
 dependencies = [
  "serde",
  "serde_json",
