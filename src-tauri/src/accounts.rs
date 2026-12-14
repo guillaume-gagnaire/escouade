@@ -1683,7 +1683,7 @@ pub struct MachineAccount {
 }
 
 /// Refused: no account has the id the window gave (removed meanwhile).
-fn unknown(id: &str) -> anyhow::Error {
+pub(crate) fn unknown(id: &str) -> anyhow::Error {
     anyhow::anyhow!(tr!(
         "compte « {id} » introuvable",
         "account “{id}” not found"
@@ -1698,7 +1698,7 @@ pub(crate) struct Moved {
 }
 
 /// Refused: the account is reserved to other projects (« Réservé aux projets »).
-fn reserved(account: &Account) -> anyhow::Error {
+pub(crate) fn reserved(account: &Account) -> anyhow::Error {
     anyhow::anyhow!(tr!(
         "Le compte « {name} » est réservé à d’autres projets.",
         "The account “{name}” is reserved to other projects.",
@@ -1838,7 +1838,7 @@ pub(crate) fn no_account_issue(engine: EngineId) -> String {
 
 /// Refused, in `lang`: `account` runs Claude Code on the other side of WSL than the agent's
 /// (`in_wsl`: it runs it in WSL, the agent's account on Windows).
-fn other_side(lang: Lang, account: &Account, in_wsl: bool) -> anyhow::Error {
+pub(crate) fn other_side(lang: Lang, account: &Account, in_wsl: bool) -> anyhow::Error {
     let name = name_in(lang, account);
     anyhow::anyhow!(if in_wsl {
         tr_in!(
@@ -1856,7 +1856,7 @@ fn other_side(lang: Lang, account: &Account, in_wsl: bool) -> anyhow::Error {
 }
 
 /// Refused: the account is switched off, nothing goes to it.
-fn switched_off(account: &Account) -> anyhow::Error {
+pub(crate) fn switched_off(account: &Account) -> anyhow::Error {
     anyhow::anyhow!(tr!(
         "Le compte « {name} » est désactivé.",
         "The account “{name}” is switched off.",
@@ -2355,6 +2355,19 @@ impl Core {
     /// its conversation is filed in its account: it stays there.
     pub async fn set_agent_account(self: &Arc<Self>, id: &str, account: &str) -> Result<()> {
         let h = self.agent(id)?;
+        // Started, on a harness whose session goes from an account to another: asked by hand, moved
+        // as soon as it is free (`request_account`), before the lock it takes to move it.
+        let by_hand = {
+            let rt = h.lock();
+            let started = rt.meta.session_id.is_some()
+                || rt.meta.fork_of.is_some()
+                || rt.meta.prompts > 0
+                || rt.meta.status.is_active();
+            started && engine::by_id(rt.meta.engine).caps().resume_other_account
+        };
+        if by_hand {
+            return self.request_account(id, account).await.map(|_| ());
+        }
         let lock = self.spawn_lock(id);
         let _guard = lock.lock().await;
         let settings = self.settings.read().clone();

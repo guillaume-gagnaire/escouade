@@ -197,6 +197,9 @@ mod launchenv;
 mod leftovers;
 mod locks;
 mod lsp;
+mod manual_switch;
+#[cfg(test)]
+mod manual_switch_tests;
 mod mcp;
 mod memory;
 #[cfg(feature = "desktop")]
